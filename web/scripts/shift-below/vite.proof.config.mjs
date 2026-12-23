@@ -18,8 +18,8 @@ const shiftBelow = () => ({
     const at = sql.indexOf("  ('cookie', 'Evil Toy Penguin Caller Cookie'");
     if (at < 0) throw new Error("shift-below proof: vm_bosses rows not found");
     // The realm refuses a member who appears in the mine without passing a door. The road there is a long quest away,
-    // so this build has a door by the bedroll, and one back; the rule itself is left alone.
-    const door = `\ninsert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values ('proof_mine', 'over', 0, -16, 20, 'mine', 17000, 4, null), ('proof_back', 'mine', 17000, 30, 60, 'over', 0, -16, null);\n`
+    // so this build has a door by the bedroll, one by Bram's grove, and one back; the rule itself is left alone.
+    const door = `\ninsert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values ('proof_mine', 'over', 0, -16, 20, 'mine', 17000, 4, null), ('proof_grove', 'over', 40, 109, 30, 'mine', 17000, 4, null), ('proof_back', 'mine', 17000, 30, 60, 'over', 0, -16, null);\n`
       + `insert into vm_quests (id, def) values ('q_shift_below', '${JSON.stringify(SHIFT_QUEST).replaceAll("'", "''")}'::jsonb);\n`;
     return `export default ${JSON.stringify(sql.slice(0, at) + row + sql.slice(at) + door)}`;
   },

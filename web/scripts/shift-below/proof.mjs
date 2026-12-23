@@ -100,8 +100,8 @@ try {
   await V("renderMin", 1e6);
   await V("god", false);
   ok("Bram falls first, by blows the realm priced");
-  await V("teleport", 0, -12, "over"); await V("beat");
-  await V("teleport", OX.mine, 2, "mine"); await V("beat");
+  await V("teleport", 40, 109, "over"); await V("beat");
+  await V("teleport", OX.mine, 4, "mine"); await V("beat");
   if (part === "errand") {
   await V("teleport", OX.mine - 0.4, 7, "mine"); await V("face", Math.atan2(3, -2.4), 0.2); await step(4, true);
   await shot("b-tag-at-the-pithead");
@@ -138,6 +138,7 @@ try {
   assert.equal(await hp(), before, "five pieces of steel swallow one chain");
   ok("steel takes a chain strike whole");
   await kit("wpn_bram_maul");
+  await V("beat");
   await until("a blow to break", (b) => b.st === "swaytell");
   { const b = await boss(); await V("teleport", b.x + 0.4, b.z - 2.4, "mine"); await look(0.2); }
   await V("strike", ID, 20);
@@ -167,7 +168,7 @@ try {
 
   await until("chain tell", (b) => b.st === "lashtell");
   await stand(-0.6, 57);
-  await step(8); await look();
+  await step(24); await look();
   await shot("2-chain-tell");
   // answer it with a real dodge, sideways
   await V("heal"); before = await hp();

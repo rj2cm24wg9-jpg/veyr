@@ -109,7 +109,7 @@ export default function App() {
   const booting = !hud || hud.mode === "loading";
   const loadingZone = error ? null : booting ? "over" : hud.loadingZone;
   return (
-    <div className="vm-root">
+    <div className="vm-root" data-fall={hud?.fall || undefined}>
       <canvas ref={canvas} className="vm-canvas" />
       <div ref={overlay} className="vm-overlay" />
       {error && <div className="vm-error" role="alert">This device could not start WebGL: {error}</div>}

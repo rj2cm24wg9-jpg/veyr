@@ -69,10 +69,24 @@ try {
       el.style.pointerEvents = was;
       return top && (el.contains(top) || top.contains(el)) && r.y >= 0 && r.bottom <= innerHeight ? o : 0;
     };
+    /** what of the HUD lies over the boss's head just now, and whether it can be seen */
+    const HUD = [".vm-home-entry:not(.vm-home-toggle)", ".vm-vitals", ".vm-top", ".vm-tip", ".vm-toast", ".vm-hotbar", ".vm-minimap", ".vm-topright"];
+    const over = (h) => {
+      if (!h) return [];
+      const x = h.x * innerWidth, y = h.y * innerHeight, r = h.r * innerHeight;
+      return HUD.flatMap((q) => {
+        const el = document.querySelector(q), b = el?.getBoundingClientRect();
+        if (!b?.width || Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom)) >= r) return [];
+        let o = getComputedStyle(el).visibility === "hidden" ? 0 : 1;
+        for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+        return [{ q, o }];
+      });
+    };
     const tick = () => {
       const b = window.__veyr.bossState(boss);
       const e = document.querySelector(".vm-banner");
-      rec.push({ t: performance.now(), st: b?.st, act: window.__veyr.state().action, mode: window.__veyr.state().mode, words: e?.textContent ?? "", o: e ? see(".vm-banner div") : 0, body: window.__veyr.bossOnScreen?.(boss) ?? null });
+      const body = window.__veyr.bossOnScreen?.(boss) ?? null;
+      rec.push({ over: body?.shot ? over(body.headOn) : [], t: performance.now(), st: b?.st, act: window.__veyr.state().action, mode: window.__veyr.state().mode, words: e?.textContent ?? "", o: e ? see(".vm-banner div") : 0, body });
       requestAnimationFrame(tick);
     };
     tick();
@@ -98,13 +112,23 @@ try {
     await shot(p, i, "1-fallen");
     log(`P${i + 1} at the fall:`, JSON.stringify({ boss: await p.V("bossState", id), me: await p.state().then((s) => ({ x: s.x, z: s.z, act: s.action })), body: await p.V("bossOnScreen", id) }));
     const seen = (await until(async () => { const s = await p.V("bossOnScreen", id, true); return s?.met !== null && s; }, { timeout: 8000, every: 150 })).value || null;
-    log(`P${i + 1} in front of the body:`, seen?.front ?? "nothing", "| its body fills", seen?.met, "% of the picture,", seen?.open, "% of it uncovered, its head", seen?.head, "% at", JSON.stringify(seen?.headAt));
+    log(`P${i + 1} in front of the body:`, seen?.front ?? "nothing", "| its body fills", seen?.met, "% of the picture,", seen?.open, "% of it uncovered, its head", seen?.head, "% at", JSON.stringify(seen?.headAt), JSON.stringify(seen?.headOn));
     if (!measure) assert.ok(seen && !seen.front, `P${i + 1} has a clear view of the body`);
     // on a phone the seven bodies fill 0.74 to 4.9 % where they lie in plain sight, and one sunk under the floor 0
     if (!measure) assert.ok(seen.met >= 0.3, `P${i + 1} sees a body where the boss fell, not bare floor`);
     // what the ground itself hides does not count; a stone floor does: the good views measure 70 and up, Bram behind his pillar 52 with 22 of the head
     if (!measure) assert.ok(seen.open >= 60, `P${i + 1}: ferns, pillars and the like leave the body in sight`);
     if (!measure && seen.head !== null) assert.ok(seen.head >= 75, `P${i + 1} sees its head`);
+    // every frame drawn since the view came to rest on it, not only this one
+    const lay = await p.page.evaluate(() => {
+      const shot = window.__finish.filter((f) => f.body?.shot), still = shot.filter((f) => f.t - shot[0].t > 900);
+      const by = {};
+      for (const f of still) for (const { q, o } of f.over) (by[q] ??= { there: 0, seen: 0 }), by[q].there++, (by[q].seen += o > 0.05 ? 1 : 0);
+      return { frames: still.length, by, notice: !!document.querySelector(".vm-home-entry:not(.vm-home-toggle)") };
+    });
+    log(`P${i + 1} over its head in ${lay.frames} frames:`, JSON.stringify(lay.by), "| the notice is", lay.notice ? "on this screen" : "not on this screen");
+    if (!measure) assert.ok(lay.frames > 0 && !lay.by[".vm-home-entry:not(.vm-home-toggle)"]?.seen, `P${i + 1}: the notice never lies over its head`);
+    if (!measure) assert.ok(!lay.by[".vm-tip"]?.seen, `P${i + 1}: nor does a hint`);
     const prize = await until(async () => (await mode()) === "reward", { timeout: 60000, every: 100 });
     assert.ok(prize.ok, "the prize screen opens");
     await shot(p, i, "2-prize");
@@ -115,6 +139,10 @@ try {
     await shot(p, i, "3-level");
     // the words run their course before the count is read
     await until(async () => p.page.evaluate(() => !/^Level /.test(window.__finish.at(-1).words)), { timeout: 45000, every: 250 });
+    if (lay.notice) {
+      const back = await until(() => p.page.evaluate(() => { const e = document.querySelector(".vm-home-entry:not(.vm-home-toggle)"); return !!e && getComputedStyle(e).visibility === "visible" && Number(getComputedStyle(e).opacity) > 0.95; }), { timeout: 8000, every: 100 });
+      assert.ok(back.ok, `P${i + 1}: the notice is back once the fall is over`);
+    }
     // the journal's bestiary knows it
     await p.page.locator('button[aria-label*="ournal"]').first().click({ timeout: 15000 });
     await until(async () => (await mode()) === "journal", { timeout: 8000 });

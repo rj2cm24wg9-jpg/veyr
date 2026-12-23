@@ -1022,6 +1022,9 @@ input {
   font-size: var(--fs-body);
 }
 .vm-home-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+/* a boss has gone down and the view is on it: the notice, which would lie across its head, steps out of the picture and comes back after */
+.vm-home-entry:not(.vm-home-toggle) { transition: opacity 0.4s ease, visibility 0s; }
+.vm-root[data-fall] .vm-home-entry:not(.vm-home-toggle) { opacity: 0; visibility: hidden; transition: opacity 0.2s ease, visibility 0s 0.2s; }
 .vm-builder {
   position: absolute;
   left: calc(16px + var(--sal));

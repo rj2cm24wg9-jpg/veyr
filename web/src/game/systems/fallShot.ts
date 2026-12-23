@@ -12,6 +12,8 @@ export type Hides = (bearing: number) => boolean;
 /** beside the hero first, then round towards the far side; never from behind the hero, who would be in the way */
 const SIDES = [1, 1.2, 1.4, 0.8, 1.6, 1.8, 2, 2.2, 2.4, 2.6, 2.8, 3].flatMap((s) => [s, -s]);
 const RADS = [5, 4.2, 3.6];
+/** on a phone held upright a body its full length needs more room */
+const RADS_NARROW = [7.4, 6.6, 5.8, 5];
 /** the room the view itself needs */
 const ROOM = 0.6;
 /** how far the head or the feet may lie from where it stood, half the width of either, and that with air round it */
@@ -46,13 +48,14 @@ function sees(hit: Solid, x0: number, z0: number, x1: number, z1: number, short:
  * `toHero`: the bearing from the body to the hero. `yaw`: the way it faced; it lies along that line, most often on its
  * back with its head away. `raised`: it lies on top of something, which is under the view and not in its way.
  */
-export function fallView(hit: Solid, x: number, z: number, toHero: number, yaw: number, raised = false, hides?: Hides): FallView {
+export function fallView(hit: Solid, x: number, z: number, toHero: number, yaw: number, raised = false, hides?: Hides, narrow = false): FallView {
+  const rads = narrow ? RADS_NARROW : RADS;
   // [how far along the way it faced, what a clear sight of it is worth]: the head before the rest
   const parts = raised ? [[0, 1]] : [[-LENGTH, 4], [-LENGTH / 2, 3], [0, 3], [LENGTH, 1]];
   const all = parts.reduce((n, [, worth]) => n + 3 * worth, 0);
   let best: FallView | null = null;
   let bestN = -Infinity;
-  for (const rad of raised ? RADS.slice(0, 1) : RADS)
+  for (const rad of raised && !narrow ? rads.slice(0, 1) : rads)
     for (const side of SIDES) {
       if (hides?.(toHero + side)) continue;
       const vx = x + Math.sin(toHero + side) * rad;
@@ -66,8 +69,9 @@ export function fallView(hit: Solid, x: number, z: number, toHero: number, yaw: 
       const from = toHero + side - yaw;
       const across = Math.abs(Math.sin(from));
       // end on it is all crown or all boots, and no picture of a body: worth going round to a side that sees a little less
-      const look = raised ? 0 : across - 0.35 * Math.cos(from) + share(AIRY) - 5 * Math.max(0, 0.7 - across);
-      const n = 12 * share(HALF) + look - 0.1 * Math.abs(Math.abs(side) - 1) - 0.1 * (RADS[0] - rad);
+      // up on something there are no stones to mind, and its own chest hides the face from square on: well round to the head's end
+      const look = raised ? across - Math.cos(from) : across - 0.35 * Math.cos(from) + share(AIRY) - 5 * Math.max(0, 0.7 - across);
+      const n = 12 * share(HALF) + look - 0.1 * Math.abs(Math.abs(side) - 1) - (narrow ? 0.6 : 0.1) * (rads[0] - rad);
       if (n > bestN) (best = { side, rad, up: 2.1 }), (bestN = n);
     }
   return best ?? { side: SIDES[0], rad: 3.4, up: 6 };

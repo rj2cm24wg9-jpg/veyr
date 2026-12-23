@@ -240,6 +240,8 @@ export type Hud = {
   defence: number;
   /** a full-screen announcement (KINGDOM UNLOCKED, a level, a finished quest) */
   banner: Banner | null;
+  /** the view is on a boss that has gone down: what lies over the middle of the picture makes way */
+  fall?: boolean;
   journal: JournalEntry[];
   /** shrines for fast travel: open while resting at one */
   map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[]; chart: Chart } | null;
@@ -2250,7 +2252,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             : [],
         };
       }),
-      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner: banners.view,
+      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner: banners.view, fall: !!fallShot && fallShot.out === 0,
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx(), followQuest) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
@@ -6294,16 +6296,30 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (mode === "reward") f.prize = true;
       // it holds on the body until the prize is taken. Once the last blows are over, being struck, a dodge or a swing gives the view straight back, and so does walking once it lies still
       const stay = mode === "reward" || (mode === "play" && !f.prize && f.down < FALL_HOLD && b.hp <= 0 && !(f.down > 0 && Math.hypot(P.vx, P.vz) > 0.5) && (f.t < 1.2 || P.action === "none") && Math.hypot(P.x - b.x, P.z - b.z) < 30);
+      const held = f.out === 0;
       if (!stay || f.out > 0) f.out += rdt / 0.5;
+      if (held && f.out > 0) push();
       if (f.out >= 1 || P.dead || P.zone !== b.def.zone) {
         fallShot = null;
         fallBrush.release();
+        push();
       } else {
         const w = Math.min(1, f.t / FALL_IN) * (1 - f.out);
         const e = w * w * (3 - 2 * w);
         const { side, rad, up } = f.view;
         f.flat = e;
         const lies = bodyMiddle(b);
+        if (camera.aspect < 0.8) {
+          // a narrow picture is centred nearer the head, which is the big end
+          const top = (b as { rig?: { group?: THREE.Object3D } }).rig?.group;
+          let neck: THREE.Object3D | null = null;
+          top?.traverseVisible((o) => { if ((o as THREE.Bone).isBone && /head$/i.test(o.name)) neck = o; });
+          if (neck) {
+            const at = new THREE.Vector3().setFromMatrixPosition((neck as THREE.Object3D).matrixWorld);
+            lies.x += (at.x - lies.x) * 0.5;
+            lies.z += (at.z - lies.z) * 0.5;
+          }
+        }
         f.ax += (lies.x - f.ax) * Math.min(1, rdt * 3);
         f.az += (lies.z - f.az) * Math.min(1, rdt * 3);
         const a0 = Math.atan2(P.x - b.x, P.z - b.z) + side + f.t * 0.02;
@@ -7202,6 +7218,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return { x: b.x + dx * k, z: b.z + dz * k };
   }
 
+  /** The middle of a boss's head, and half its size: the points of its skin that hang on the head bone (which itself is at the neck). */
+  function headOf(b: Boss) {
+    const box = new THREE.Box3(), p = new THREE.Vector3();
+    (b as { rig?: { group?: THREE.Object3D } }).rig?.group?.traverseVisible((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (m.isSkinnedMesh) {
+        const bone = m.skeleton.bones.findIndex((x) => /head$/i.test(x.name));
+        const { skinIndex: ix, skinWeight: w, position } = m.geometry.attributes;
+        if (bone < 0 || !ix || !w) return;
+        for (let i = 0; i < position.count; i += Math.max(1, Math.floor(position.count / 1500)))
+          for (let c = 0; c < 4; c++) if (ix.getComponent(i, c) === bone && w.getComponent(i, c) > 0.6) box.expandByPoint(m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld));
+      } else if (m.isMesh) {
+        // a body built of parts: what is hung on the head joint
+        for (let q: THREE.Object3D | null = m.parent; q; q = q.parent) if (/head$/i.test(q.name)) return void box.expandByObject(m);
+      }
+    });
+    return box.isEmpty() ? null : { at: box.getCenter(new THREE.Vector3()), r: box.getSize(p).length() / 2 / Math.sqrt(3) };
+  }
+
   /** The moment a boss goes down: its name is said, and the view turns to it from the side nothing stands in. */
   function bossFell(b: Boss) {
     showBanner(b.def.name.split(",")[0], "has fallen", "fell");
@@ -7211,9 +7246,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const lies = b.yaw + turn;
     if (FREEZE || CALM_FLASH) return;
     const a0 = Math.atan2(P.x - b.x, P.z - b.z);
-    fallShot = { flat: 0, b, t: 0, down: 0, prize: false, out: 0, ax: b.x, az: b.z, view: fallView(solid, b.x, b.z, a0, lies, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at)) };
+    fallShot = { flat: 0, b, t: 0, down: 0, prize: false, out: 0, ax: b.x, az: b.z, view: fallView(solid, b.x, b.z, a0, lies, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at), camera.aspect < 0.8) };
     const { side, rad } = fallShot.view;
     fallBrush.find(scene, { x: b.x + Math.sin(a0 + side) * rad, z: b.z + Math.cos(a0 + side) * rad }, b, lies);
+    flushTips();
+    push();
   }
 
   function finishCookie() {
@@ -8770,7 +8807,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
   function tipBlocked() {
-    return compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
+    // a fallen boss has the picture: a hint keeps until the view is back on the hero
+    return !!fallShot || compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
   }
   function flushTips() {
     const blocked = tipBlocked();
@@ -8779,7 +8817,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       tip = null;
       push();
     }
-    if (tip) return;
+    if (tip || fallShot) return;
     if (pausedTip) {
       if (blocked) return;
       tip = { ...pausedTip, at: performance.now() };
@@ -10056,18 +10094,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (p1.some((v, k) => k % 4 < 3 && v > 0)) {
             const differ = (a: Uint8Array, c: Uint8Array, k: number) => a[k] !== c[k] || a[k + 1] !== c[k + 1] || a[k + 2] !== c[k + 2];
             // where its head lies: from the boss, forward of the way it faced and to its left, and in the small picture
-            let skull: THREE.Vector3 | null = null;
-            body.traverseVisible((o) => {
-              if ((o as THREE.Bone).isBone && /head$/i.test(o.name)) skull = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
-            });
-            const to = skull as THREE.Vector3 | null;
+            const skull = headOf(b), to = skull?.at, reach = skull ? ((skull.r * camera.projectionMatrix.elements[5]) / to!.distanceTo(camera.position) / 2) * h : 0;
             if (to) headAt = [(to.x - b.x) * Math.sin(b.yaw) + (to.z - b.z) * Math.cos(b.yaw), (to.x - b.x) * Math.cos(b.yaw) - (to.z - b.z) * Math.sin(b.yaw)].map((v) => Math.round(v * 100) / 100);
             const px = to?.clone().project(camera);
             const hx = px ? ((px.x + 1) / 2) * w : -99, hy = px ? ((px.y + 1) / 2) * h : -99;
             let n = 0, all = 0, hn = 0, hall = 0;
             for (let k = 0; k < p0.length; k += 4) {
               const seen = differ(p0, p1, k), own = differ(p2, p3, k);
-              const atHead = Math.hypot(((k / 4) % w) - hx, Math.floor(k / 4 / w) - hy) < 6;
+              const atHead = Math.hypot(((k / 4) % w) - hx, Math.floor(k / 4 / w) - hy) < reach;
               if (seen) n++, (hn += atHead ? 1 : 0);
               if (own) all++, (hall += atHead ? 1 : 0);
             }
@@ -10078,7 +10112,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       }
       const v = at.project(camera);
-      return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? { x: (v.x + 1) / 2, y: (1 - v.y) / 2, shot: !!fallShot, front, met, open, head, headAt } : null;
+      // where its head is on the screen (0..1 across and down) and how big, against the height of the picture
+      const skull = headOf(b), top = skull?.at, away = top ? top.distanceTo(camera.position) : 1;
+      top?.project(camera);
+      const headOn = top && top.z < 1 ? { x: (top.x + 1) / 2, y: (1 - top.y) / 2, r: (skull!.r * camera.projectionMatrix.elements[5]) / away / 2 } : null;
+      return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? { x: (v.x + 1) / 2, y: (1 - v.y) / 2, shot: !!fallShot, front, met, open, head, headAt, headOn } : null;
     },
     bossState: (id: string) => {
       const b = bosses.get(id);

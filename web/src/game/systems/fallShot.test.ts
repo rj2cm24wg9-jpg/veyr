@@ -85,3 +85,26 @@ test("where no side sees the whole length, one with a clear middle still beats l
   for (const z of [-2, 2]) col.circle(0, z, 0.9);
   assert.equal(fallView((x, z, p) => col.hit(x, z, p), 0, 0, 0.3, Math.PI).up, 2.1);
 });
+
+test("Cookie, on his back on the music box, is seen from his head's end and not over his boots, wherever the hero stands", () => {
+  let n = 0;
+  for (let a = -2; a <= 2; a += 0.1) {
+    // he falls facing the hero, or nearly; his head lies away from the way he faced
+    for (const off of [-0.3, 0, 0.3]) {
+      const yaw = Math.PI + a + off, v = fallView(() => false, 0, 0, Math.PI + a, yaw, true, lidHides);
+      const from = Math.PI + a + v.side - yaw;
+      n++;
+      assert.ok(Math.cos(from) < 0.2, `hero at ${a}, turned ${off}: ${Math.cos(from)}`);
+      assert.ok(!lidHides(Math.PI + a + v.side));
+    }
+  }
+  assert.ok(n > 100);
+});
+
+test("an upright phone sees it from further back, where there is room, and never from behind a pillar for the sake of it", () => {
+  assert.equal(fallView(() => false, 0, 0, 0, 0, false, undefined, true).rad, 7.4);
+  // walls six metres off on every side: as far as they let it
+  const v = fallView((x, z, p) => Math.hypot(x, z) > 6.8 - p, 0, 0, 0, 0, false, undefined, true);
+  assert.equal(v.rad, 5.8);
+  assert.equal(v.up, 2.1);
+});

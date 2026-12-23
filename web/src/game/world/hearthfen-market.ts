@@ -49,13 +49,24 @@ const closingOf = (ctx: Ctx) => closings.get(ctx) ?? closings.set(ctx, new Closi
 type Mark = "anvil" | "bench" | "hive" | "bed" | "north" | "east" | "trade" | "notice";
 /** x, z, yaw (the painted face looks along it), mark */
 export const SIGNS: readonly (readonly [number, number, number, Mark])[] = [
-  [8.2, 12.6, -0.3, "anvil"], [4.2, 15.8, 0.3, "bench"], [16.6, -8.8, -1.2, "hive"], [-7.0, -9.6, 1.4, "bed"],
+  [8.2, 12.6, -0.3, "anvil"], [4.2, 15.8, 0.3, "bench"], [11.4, -11.0, -1.1, "hive"], [-7.0, -9.6, 1.4, "bed"],
   [4.2, 27.6, Math.PI, "north"], [27.5, 3.4, -Math.PI / 2, "east"], [3.9, -8.1, -2.45, "trade"],
 ];
 const WORDS: Record<Mark, string> = {
   anvil: "SMITHY", bench: "WORKBENCH", hive: "HIVES", bed: "HOME", north: "NORTH GATE", east: "EAST ROAD", trade: "MARKET", notice: "NOTICES",
 };
 const MARKS = Object.keys(WORDS) as Mark[];
+
+/** A signpost's board, in metres. It has the painted cell's 2:1. */
+export const SIGN_BOARD = { w: 1.5, h: 0.75 } as const;
+
+/** What is lettered where on a signpost's 256×128 cell. One word goes under its picture; a longer name takes both lines. */
+export function signLayout(mark: Mark) {
+  const words = mark === "bench" ? ["WORK", "BENCH"] : WORDS[mark].split(" ");
+  if (words.length > 1) return { icon: false, lines: words.map((text, i) => ({ text, size: 52, y: 58 + i * 54 })) };
+  const [text] = words;
+  return { icon: true, lines: [{ text, size: Math.min(58, Math.floor(240 / (text.length * 0.72))), y: 112 }] };
+}
 
 /** Every paper on the board: where it lies on the sheet (pixels) and on the planks (metres from the board's middle, turned a little). */
 export const PAPERS = [
@@ -193,7 +204,7 @@ export function buildSigns(ctx: Ctx) {
     const m = frame(ctx, { x, z, yaw });
     ctx.batch.add("flat", ctx.M.flat, tint(new CylinderGeometry(0.1, 0.1, 1.9, lowTier() ? 3 : 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.95, 0).applyMatrix4(m), 0x4a3f34));
     ctx.col.circle(x, z, 0.15);
-    plaque(m, mark, 1.1, 0.55, 1.62, 0.09);
+    plaque(m, mark, SIGN_BOARD.w, SIGN_BOARD.h, 1.62, 0.09);
   }
   const board = frame(ctx, MARKET.board);
   // what hangs: the two signs on their straps, the well's bucket on its rope, and the papers by their nails
@@ -336,9 +347,17 @@ function paintSign(g: Pen, mark: Mark, r: () => number) {
     g.fillRect(64, 96, 128, 4);
     return;
   }
-  write(g, WORDS[mark], 128, 107, WORDS[mark].length > 8 ? 31 : 38);
-  g.translate(128, 42); g.strokeStyle = g.fillStyle = "#e2ae58";
-  drawMark(g, mark);
+  const { icon, lines } = signLayout(mark);
+  for (const l of lines) write(g, l.text, 128, l.y, l.size);
+  g.strokeStyle = g.fillStyle = "#e2ae58";
+  // the picture sits over a single word; two-line names have their arrows at either side instead
+  for (const x of icon ? [128] : [27, 229]) {
+    g.save();
+    g.translate(x, icon ? 38 : 64);
+    g.scale(icon ? 0.85 : 0.6, icon ? 0.85 : 0.6);
+    drawMark(g, mark);
+    g.restore();
+  }
 }
 
 /** A trade's own mark, about its middle, in the pen's colour: on its sign, and beside its owner's name on the board. */

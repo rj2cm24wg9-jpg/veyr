@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
-import { MARKET, PAPERS, SIGNS, buildMarket, unpackMarket } from "./hearthfen-market.ts";
+import { MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 
 function build() {
@@ -77,5 +77,45 @@ describe("Hearthfen market", () => {
 
   it("keeps all seven signs, with one draw between them", () => {
     assert.deepEqual(SIGNS.map((s) => s[3]).sort(), ["anvil", "bed", "bench", "east", "hive", "north", "trade"]);
+  });
+});
+
+// Read on a phone from the lane, 11 cm capitals were six or seven pixels tall.
+describe("the signposts can be read from the lane", () => {
+  it("letters every post with capitals at least 20 cm high that stay on the board", () => {
+    assert.equal(SIGN_BOARD.w / SIGN_BOARD.h, 2, "the painted cell is 2:1, so anything else stretches it");
+    for (const [, , , mark] of SIGNS) {
+      const { lines, icon } = signLayout(mark);
+      assert.ok(lines.length >= 1 && lines.length <= 2, mark);
+      let above = icon ? 60 : 8;
+      for (const { text, size, y } of lines) {
+        const cap = size * 0.7;
+        assert.ok((cap / 128) * SIGN_BOARD.h >= 0.2, `${mark}: ${text} is ${((cap / 128) * SIGN_BOARD.h).toFixed(2)} m`);
+        assert.ok(text.length * size * 0.72 <= 240, `${mark}: ${text} runs off the board`);
+        assert.ok(y - cap >= above && y <= 118, `${mark}: ${text} is crowded`);
+        above = y;
+      }
+    }
+    assert.deepEqual(signLayout("bench").lines.map((l) => l.text), ["WORK", "BENCH"]);
+    assert.deepEqual(signLayout("north").lines.map((l) => l.text), ["NORTH", "GATE"]);
+  });
+});
+
+// The HIVES post stood inside Old Penn's house, where nobody ever saw it.
+describe("the signposts stand in the open", () => {
+  it("keeps every post and both ends of its board outside every house", () => {
+    const src = readFileSync(new URL("./overworld.ts", import.meta.url), "utf8");
+    const num = (s: string) => Function(`return (${s.replace(/Math\.PI/g, String(Math.PI))})`)() as number;
+    const houses = [...src.matchAll(/buildVillageHouse\(ctx, ([^,]+), ([^,]+), ([^,]+), ([^,]+), ([^,]+),/g)].map((m) => m.slice(1, 6).map(num));
+    assert.ok(houses.length >= 8, "found the village");
+    for (const [sx, sz, yaw, mark] of SIGNS) {
+      for (const along of [-SIGN_BOARD.w / 2, 0, SIGN_BOARD.w / 2]) {
+        const px = sx + along * Math.cos(yaw), pz = sz - along * Math.sin(yaw);
+        for (const [x, z, w, d, rot] of houses) {
+          const dx = px - x, dz = pz - z, lx = dx * Math.cos(rot) - dz * Math.sin(rot), lz = dx * Math.sin(rot) + dz * Math.cos(rot);
+          assert.ok(Math.abs(lx) > w / 2 + 0.25 || Math.abs(lz) > d / 2 + 0.25, `${mark} is in the house at ${x}, ${z}`);
+        }
+      }
+    }
   });
 });

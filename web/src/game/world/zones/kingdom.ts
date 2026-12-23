@@ -11,6 +11,7 @@ import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
 import { banditSack, buildBanditFire } from "../bandit-fire";
+import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
 import {
@@ -1053,10 +1054,13 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   };
   let campFire: ReturnType<typeof buildBanditFire>;
   {
-    tent(105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52);
-    tent(88.4, -70.6, 0.4, 2.4, 0x6a5a48);
-    tent(106.8, -91.6, -0.8, 2.6, 0x8a7a5a);
-    tent(82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a);
+    for (const [x, z, rot, w, color] of [
+      [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
+      [106.8, -91.6, -0.8, 2.6, 0x8a7a5a], [82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a],
+    ] as const) {
+      banditTent(put, ctx, F(x, z, rot), w, color, { x: W(91.6), z: -79.4 });
+      col.box(W(x), z, w, 2.6, rot);
+    }
     campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6));
     col.circle(W(91.6), -79.4, 0.8);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 200, 250, 5);
@@ -1086,7 +1090,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     for (let k = 0; k < 5; k++) put(ctx, "stoneGrey", boxUV(0.9, 0.5, 0.6, 1, 1), F(103.6 + (k % 3) * 0.95, -84.6 + Math.floor(k / 3) * 0.7), 0, 0.25 + Math.floor(k / 3) * 0.5, 0, 0, k * 0.2, 0, 0xc0c0c0);
     col.box(W(104.6), -84.3, 3.0, 1.4, 0);
     // bedrolls
-    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) box("flat", 0.8, 0.12, 1.9, F(x, z, a), 0, 0.06, 0, 0, 0, 0, 0x6a5a48, false);
+    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) bed(put, ctx, F(x, z, a), 0, 0, 0, 0x6a5a48);
     anchors.banditCamp = new THREE.Vector3(W(CAMP.x), hL(CAMP.x, CAMP.z), CAMP.z);
   }
   // the roadside ambush on the Kingsroad: a broken cart, a lean-to

@@ -7,6 +7,7 @@ import { tag } from "../engine/tag.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
+import { paving } from "./hearthfen-paving.ts";
 import type { Ctx } from "./props";
 
 /**
@@ -21,6 +22,9 @@ export const MARKET = {
   board: { x: 5, z: -12.4, yaw: -2.29, w: 2.7, d: 0.5 },
   barrow: { x: 7.9, z: -9.4, yaw: 0.7, w: 1.6, d: 2 },
 } as const;
+
+/** The middle of the lane between the stall and the well; its x runs from one to the other. */
+const CROSSING = { x: 0.75, z: -5.05, yaw: -0.2 } as const;
 
 type Mark = "anvil" | "bench" | "hive" | "bed" | "north" | "east" | "trade" | "notice";
 /** x, z, yaw (the painted face looks along it), mark */
@@ -99,6 +103,10 @@ export function buildMarket(ctx: Ctx) {
   const stall = frame(ctx, MARKET.stall), board = frame(ctx, MARKET.board);
   ctx.batch.add("planks", ctx.M.planks, boxUV(3, 0.9, 1, 1, 1).translate(0, 0.45, 0.55).applyMatrix4(stall));
   trodden(ctx, stall, 0, 1.45, 2.2, 1.3, 6, true); // where his customers stand
+  const flags = paving(ctx, [
+    { m: stall, x: 0, z: 2, long: 4, wide: 1.9, seed: 11, sunk: 0.12 },
+    { m: frame(ctx, CROSSING), x: 0, z: 0, long: 4.8, wide: 1.25, seed: 23, sunk: 0.4 }, // over the lane to the well
+  ]);
   for (const x of [-0.95, 0.95]) lantern(ctx, stall, x, 1.92, 1.0);
   lantern(ctx, board, -1.38, 1.96, 0.38);
 
@@ -117,7 +125,7 @@ export function buildMarket(ctx: Ctx) {
   }
 
   const feet = spots.map(([key]) => MARKET[key]);
-  const covers = (x: number, z: number) => feet.some((s) => {
+  const covers = (x: number, z: number) => flags.covers(x, z) || feet.some((s) => {
     const dx = x - s.x, dz = z - s.z, c = Math.cos(s.yaw), i = Math.sin(s.yaw);
     return Math.abs(dx * c - dz * i) < s.w / 2 + 0.25 && Math.abs(dx * i + dz * c) < s.d / 2 + 0.25;
   });

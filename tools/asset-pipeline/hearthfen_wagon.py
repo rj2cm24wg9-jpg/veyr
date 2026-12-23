@@ -16,7 +16,7 @@ w = Piece(31)
 
 def wheel(x, z, r, near):
     """Facing +z; the far pair is only seen as a rim under the body."""
-    n = 10
+    n = 10 if near else 8
     ring = lambda q, k, d: (x + math.cos(2 * math.pi * k / n) * q, r + math.sin(2 * math.pi * k / n) * q, z + d)
     for k in range(n):
         v = [ring(q, k + e, d) for e in (0, 1) for q in (r * 0.84, r) for d in (-0.04, 0.04)]
@@ -59,7 +59,7 @@ w.box((-2.75, 0.25, 0), (0.09, 0.5, 0.09), DARK, skip=("bottom", "top"))
 # what is still aboard, seen through the open tail
 w.box((1.08, 1.0, 0.26), (0.5, 0.34, 0.46), PALE, (0, 0.12, 0), skip=("bottom",))
 for z, y, c in ((-0.36, 0.86, MADDER), (-0.14, 0.86, MOSS), (-0.25, 1.03, (0x96, 0x72, 0x42))):                    # bolts of cloth on the tailboard
-    w.lathe((1.52, y, z), [(0, 0.1), (0.46, 0.1)], c, 6, tuple(min(255, q * 1.35) for q in c), (0, 0, -math.pi / 2 - 0.1), True)
+    w.lathe((1.52, y, z), [(0, 0.1), (0.46, 0.1)], c, 5, tuple(min(255, q * 1.35) for q in c), (0, 0, -math.pi / 2 - 0.1), True)
 # what is already down: a hen coop with its hens, a sack, a basket of eggs
 cx, cz = 0.0, 1.56
 w.box((cx, 0.06, cz), (0.92, 0.08, 0.6), OAK, skip=("bottom",)); w.box((cx, 0.62, cz), (0.96, 0.05, 0.64), OAK)
@@ -70,7 +70,6 @@ for x, z, c, t in ((-0.2, 0.05, (0xe4, 0xd8, 0xbc), 1), (0.2, 0.02, (0xb8, 0x6c,
     w.ball((cx + x, 0.27, cz + z), 0.17, c, 0.85, 0)
     w.ball((cx + x + t * 0.1, 0.44, cz + z + 0.06), 0.08, c, 1.1, 0)
     w.box((cx + x + t * 0.1, 0.53, cz + z + 0.06), (0.07, 0.05, 0.02), (0xb2, 0x3c, 0x26), skip=("bottom",))
-for x, z, q in ((0.1, 0.1, 1.75), (0.5, 1.6, 1.0)): w.ball((x, 0, z), q, (0x5c, 0x58, 0x36), 0.04, 0)      # earth worn bare
 sack(w, (1.0, 0, 1.4), 0.25, (0x8d, 0x5c, 0x36))
 w.detail = True
 for z in (-0.66, 0.66): w.rod((1.45, 1.24, z), (1.94, 0.74, z * 0.9), 0.012, IRON)

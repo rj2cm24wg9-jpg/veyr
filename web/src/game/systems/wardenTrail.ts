@@ -67,7 +67,7 @@ export type TrailView = {
   /** what the turned child has for the player: the trail to take up, a second look, or nothing yet */
   child: "offer" | "look" | null;
   /** the lit hand: the place it stands over (world metres), or the person it follows */
-  marker: { zone: ZoneId; x: number; z: number; over: "child" | "stone" | "boss" | "grove" } | { npc: string } | null;
+  marker: { zone: ZoneId; x: number; z: number; over: "child" | "stone" | "boss" | "grove" | "gate" | "roof" } | { npc: string } | null;
   /** Bram is down in this world: the way to the grove is lit for everybody in it */
   lit: boolean;
 };

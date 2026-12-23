@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { BOSSES } from "../data/bosses.ts";
 import { BOSS_NEWS, TROPHY_REMARKS } from "../data/npc-reactions.ts";
 import type { QuestBook, QuestCtx } from "./quests.ts";
-import { BRAM_MAUL, GROVE_BACK, backAtGrove, closingLines, epilogueMarker, readStage } from "./wardenEpilogue.ts";
+import { ZONES, firstPortalToward } from "../data/zones.ts";
+import { RECIPES } from "../data/items.ts";
+import { GATE } from "../world/layout.ts";
+import { BRAM_MAUL, HATCHET, HEARTWOOD, GROVE_BACK, backAtGrove, closingLines, epilogueMarker, readStage } from "./wardenEpilogue.ts";
 import { GROVE_LANTERNS, OATH_QUEST } from "./wardenTrail.ts";
 
 const ctx = (bram = true, x = 0, z = 0): QuestCtx => ({
@@ -28,7 +31,7 @@ test("Sera says only what the game already has her and Hearthfen say", () => {
   assert.equal(closingLines("sera", BRAM_MAUL, done, ctx(), 1), null, "once");
 });
 
-test("the hand goes from Sera to the grove and then out for good", () => {
+test("the hand goes from Sera to the grove, and without his heartwood no further", () => {
   assert.deepEqual(epilogueMarker(done, ctx(), 0), { npc: "sera" });
   assert.deepEqual(epilogueMarker(done, ctx(), 1), { zone: "over", x: BOSSES.bram.x, z: BOSSES.bram.z, over: "grove" });
   assert.equal(epilogueMarker(done, ctx(), 2), null);
@@ -45,5 +48,22 @@ test("the grove counts as seen again only after Sera's word, past the last lante
 });
 
 test("a lost or damaged note starts it over and never past its end", () => {
-  assert.deepEqual([null, "", "x", "0", "1", "2", "3"].map(readStage), [0, 0, 0, 0, 1, 2, 0]);
+  assert.deepEqual([null, "", "x", "0", "1", "2", "3", "4"].map(readStage), [0, 0, 0, 0, 1, 2, 3, 0]);
+});
+
+test("with his heartwood in the bag the hand leads to the smith who can work it, and goes out once he has", () => {
+  const bag = (items: string[], over: Partial<QuestCtx> = {}): QuestCtx => ({ ...ctx(), worldFlag: (f) => f === "bram" || f === "gate", count: (i) => (items.includes(i) ? 1 : 0), ...over });
+  const road = firstPortalToward("over", "kingdom")!;
+  assert.deepEqual(epilogueMarker(done, bag([HEARTWOOD]), 2), { zone: "over", x: GATE.x, z: GATE.z, over: "gate" });
+  assert.deepEqual(epilogueMarker(done, bag([HEARTWOOD], { x: GATE.x + 5 }), 2), { zone: "over", x: road.x, z: road.z, over: "gate" });
+  const yard = { x: ZONES.kingdom.ox - 16, z: 16 };
+  assert.deepEqual(epilogueMarker(done, bag([HEARTWOOD], { zone: "kingdom", x: ZONES.kingdom.ox - 146, z: 0 }), 2), { zone: "kingdom", ...yard, over: "roof" }, "over his roof, to be seen from the square");
+  assert.deepEqual(epilogueMarker(done, bag([HEARTWOOD], { zone: "kingdom", x: yard.x + 3, z: yard.z }), 2), { npc: "holt" }, "and over him in his yard");
+  assert.equal(epilogueMarker(done, bag([HEARTWOOD], { worldFlag: (f) => f === "bram" }), 2), null, "the Green Gate is shut");
+  assert.equal(epilogueMarker(done, bag([]), 2), null, "sold or spent");
+  assert.equal(epilogueMarker(done, bag([HEARTWOOD, HATCHET]), 2), null, "made");
+  assert.equal(epilogueMarker(done, bag([HEARTWOOD]), 3), null, "over");
+  const r = RECIPES.find((x) => x.out === HATCHET)!;
+  assert.equal(r.station, "blacksmith", "Mara's forge cannot make it, so the hand must not stop there");
+  assert.ok(r.inputs.some((i) => i.id === HEARTWOOD));
 });

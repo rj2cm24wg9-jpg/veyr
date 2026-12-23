@@ -5,7 +5,7 @@ import type { Colliders } from "./collide";
 import type { ZoneId } from "../data/zones";
 import type { QuestBook, QuestCtx } from "../systems/quests";
 import { BOSSES } from "../data/bosses";
-import { BRAM_MAUL, backAtGrove, closingLines, epilogueMarker, readStage, type EpilogueStage } from "../systems/wardenEpilogue";
+import { BRAM_MAUL, HATCHET, HATCHET_WORDS, HEARTWOOD, HEARTWOOD_WORDS, backAtGrove, closingLines, epilogueMarker, readStage, type EpilogueStage } from "../systems/wardenEpilogue";
 import { CHILDREN, CHILD_LINES, GROVE_LANTERNS, OATH_QUEST, TRAIL_QUEST, TURNED_CHILD, WALL_HAND, carryFollow, trailView, type TrailView } from "../systems/wardenTrail";
 
 /**
@@ -164,7 +164,7 @@ function markerMesh(): THREE.Mesh {
 }
 
 /** how high the hand hangs over each kind of place, and how near a player may come before it bows out */
-const HANG = { child: [1.75, 1.6], stone: [3.05, 2.6], boss: [5.4, 17], grove: [5.4, 14], npc: [2.45, 2.2] } as const;
+const HANG = { child: [1.75, 1.6], stone: [3.05, 2.6], boss: [5.4, 17], grove: [5.4, 14], gate: [4.2, 9], roof: [5.6, 3], npc: [2.45, 2.2] } as const;
 
 export class WardenTrail {
   private marker = markerMesh();
@@ -176,6 +176,10 @@ export class WardenTrail {
   private wait = 0;
   /** embers still to rise, one lantern after another towards the shrine; null when none are due */
   private rise: { next: number; at: number } | null = null;
+  /** seconds until the word on the heartwood, once the grove's own banner has been read; null when none is due */
+  private hint: number | null = null;
+  /** this character had the heartwood with them on the way to the smith, so a hatchet in the bag is newly made */
+  private carried = "";
   private walked: { char: string; stage: EpilogueStage } = { char: "", stage: 0 };
 
   constructor(private host: TrailHost) {}
@@ -228,8 +232,24 @@ export class WardenTrail {
     this.rise = null;
   }
 
+  /** The heartwood on its way to the smith, and the hatchet he makes of it. */
+  private smithing(ctx: QuestCtx, stage: EpilogueStage) {
+    if (stage !== 2) return;
+    const char = this.host.char();
+    if (ctx.count(HATCHET) > 0) {
+      this.walk(3);
+      if (this.carried !== char) return;
+      this.host.embers(ctx.x, this.host.ground(ctx.x, ctx.z) + 0.5, ctx.z, 10);
+      this.host.banner(HATCHET_WORDS.title, HATCHET_WORDS.sub);
+    } else if (ctx.count(HEARTWOOD) > 0) this.carried = char;
+  }
+
   update(dt: number, time: number) {
     this.revisit(dt);
+    if (this.hint !== null && (this.hint -= dt) <= 0) {
+      this.hint = null;
+      if (this.stage() === 2 && this.host.ctx().count(HEARTWOOD) > 0) this.host.banner(HEARTWOOD_WORDS.title, HEARTWOOD_WORDS.sub);
+    }
     if ((this.wait -= dt) <= 0) {
       this.wait = 0.25;
       this.view = trailView(this.host.book(), this.host.ctx());
@@ -239,9 +259,11 @@ export class WardenTrail {
       if (backAtGrove(book, ctx, stage)) {
         this.walk(2);
         this.rise = { next: 0, at: 0 };
+        this.hint = 6;
         const { seal } = this.host.bramText; // "The thorn maul · The shrine is quiet again."
         this.host.banner("Ruined shrine", this.host.held() === BRAM_MAUL ? seal : seal.split(" · ").pop()!);
       }
+      this.smithing(ctx, stage);
       this.dress();
     }
     this.hang(time);
@@ -288,7 +310,10 @@ export class WardenTrail {
     this.marker.rotation.y = Math.atan2(eye.x - at.x, eye.z - at.z);
     // grows a little with distance so it can be found through the trees
     this.marker.scale.setScalar(1.15 + Math.min(1.6, d / 32));
-    (this.marker.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (d - near) / 1.5);
+    const mat = this.marker.material as THREE.MeshBasicMaterial;
+    mat.opacity = Math.min(1, (d - near) / 1.5);
+    // tall houses stand all round the smithy: in town the hand glows through them
+    mat.depthTest = !("over" in m && m.over === "roof");
     this.marker.visible = true;
   }
 

@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import * as THREE from "three";
+import { heartwoodHatchet } from "./heartwood-hatchet.ts";
 import { thornMaul } from "./thorn-maul.ts";
 import { weaponModel } from "./weapons.ts";
 // @ts-expect-error a plain script, no types
-import { MODEL, ROW, SEAM, wire } from "../../../scripts/thorn-maul/seam.mjs";
+import { MODELS, SEAM, wire } from "../../../scripts/thorn-maul/seam.mjs";
 
 const tris = (o: THREE.Object3D) => {
   let n = 0;
@@ -28,6 +29,15 @@ test("it stands along +y with the hand on the haft, at a maul's size", () => {
   assert.ok(Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) < 0.17);
 });
 
+test("so does the hatchet: no heavier than the plain axe, its edge forward, at an axe's size", () => {
+  const hatchet = heartwoodHatchet(false), axe = weaponModel("wpn_iron_axe");
+  assert.ok(tris(hatchet) <= tris(axe), `${tris(hatchet)} triangles against ${tris(axe)}`);
+  assert.equal(meshes(hatchet), meshes(axe));
+  const b = new THREE.Box3().setFromObject(hatchet), a = new THREE.Box3().setFromObject(axe);
+  assert.ok(b.max.z > -b.min.z, "the edge is on +z");
+  assert.ok(Math.abs(b.max.y - a.max.y) < 0.12 && Math.abs(b.min.y - a.min.y) < 0.12, "it reaches as far as it did");
+});
+
 test("two mauls never share the small geometry, so putting one away cannot spoil the other", () => {
   const g = (o: THREE.Group) => (o.children[0] as THREE.Mesh).geometry;
   assert.notEqual(g(thornMaul(false)), g(thornMaul(false)));
@@ -41,6 +51,8 @@ test("the seam fits the files in this tree, once, and a moved anchor is refused"
     for (const s of SEAM) if (s.file === f) assert.equal(wired.split(s.add).length, 2, s.add);
     assert.throws(() => wire(f, "nothing here"), /stands 0 times/);
   }
-  assert.ok(existsSync(new URL("scripts/thorn-maul/" + MODEL, web)));
-  assert.equal(ROW.replace(/"[^"]*"/g, "").split(",").length, 12, "a register row has twelve columns");
+  for (const m of MODELS) {
+    assert.ok(existsSync(new URL(m.from, new URL("scripts/thorn-maul/", web))), m.file);
+    assert.equal(m.row.replace(/"[^"]*"/g, "").split(",").length, 12, "a register row has twelve columns");
+  }
 });

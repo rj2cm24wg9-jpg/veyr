@@ -70,6 +70,8 @@ export default defineConfig({
           if (/\/src\/game\/world\/hearthfen-[^/]+\.ts$/.test(id)) return "hearthfen";
           // the creek and river: mostly shader text, and Game-*.js has no room to spare for it
           if (/\/src\/game\/engine\/(river|riverlife|ford|reeds|shoals)\.ts$/.test(id)) return "water";
+          // The ore seams' packed rocks and spoil tub: data alone, for the same reason.
+          if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

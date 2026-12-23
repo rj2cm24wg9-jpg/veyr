@@ -8,7 +8,7 @@ import { bramRest } from "./bram-rest";
 import { makeWay, roomy, row } from "./make-way";
 import { clawWay, toyRoad, type Part } from "./toy-road";
 import { RUN_LENGTH } from "./toy-road-line";
-import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, TRAIL, WATCHPOST, within, type Spot } from "./warden-line";
+import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, TRAIL, TRAIL_SIZE, TRAIL_SUNK, WATCHPOST, within, type Spot } from "./warden-line";
 
 /**
  * W10: the first sight of Bram's ground. Past the fork the wardens' old watch-post still has its lantern lit; that is the
@@ -229,7 +229,7 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
     ];
     if (sign) for (const [name, glow] of [["sign", 0], ["sign_lamp", -2.6]] as const) {
       const g = (sign.scene.getObjectByName(name) as THREE.Mesh).geometry.clone();
-      parts.push({ g: living(g.applyMatrix4(m.compose(new THREE.Vector3(TRAIL.x, h(TRAIL.x, TRAIL.z) - 0.1, TRAIL.z), new THREE.Quaternion().setFromAxisAngle(up, TRAIL.yaw), new THREE.Vector3(1.4, 1.4, 1.4))), glow), way: trail });
+      parts.push({ g: living(g.applyMatrix4(m.compose(new THREE.Vector3(TRAIL.x, h(TRAIL.x, TRAIL.z) - TRAIL_SUNK, TRAIL.z), new THREE.Quaternion().setFromAxisAngle(up, TRAIL.yaw), new THREE.Vector3().setScalar(TRAIL_SIZE))), glow), way: trail });
     }
     if (low) for (const part of parts) part.g = seen(part.g, h, part.way === "strand" ? 0 : 0.003);
     // Low: the embers of the world's fires, all in one small mesh; copied in here, and the original shown when this is not

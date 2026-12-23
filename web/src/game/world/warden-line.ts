@@ -45,11 +45,16 @@ export const WATCHPOST: Spot = (() => {
 })();
 
 /** The miners' trail sign, just outside the door and turned to whoever comes out of it: the same sign waits by the lamps of the
- *  mine (shift-approach.ts), and its lamp is lit once Bram is beaten. */
+ *  mine (shift-approach.ts), and its lamp is lit once Bram is beaten. It stands on the left as you come out: on the right it
+ *  passed behind the quest on an upright phone. */
 export const TRAIL: Spot = (() => {
-  const p = toShrine(WAKE_S - 8, 3.7);
+  const p = toShrine(WAKE_S - 7.8, -4.2);
   return { ...p, yaw: p.yaw + Math.PI };
 })();
+
+/** How deep its post is set: a waymark to the hip, so that on an upright phone it stands below the quest and the compass, even from under the door, where the roots push the view up. */
+export const TRAIL_SUNK = 1.12;
+export const TRAIL_SIZE = 1.05;
 
 /** Roots standing up beyond the old stones and leaning in. None behind the shrine from the path, where they would hide him. */
 export const CLAWS: readonly (Spot & { size: number })[] = [0.55, 1.2, 1.9, 2.5, 4.08, 4.62, 5.15, 5.75].map((a, i) => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SEAMS, mineCenter } from "../data/mining.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
-import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, onTreadle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
+import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, SETTLE, onTreadle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
 
 const DT = 0.05;
 const run = (r: ShaftRun, secs: number, open: boolean, at: Spot[]) => {
@@ -186,4 +186,81 @@ test("the treadle and the signs: between the ring and the line, off the rails, o
     assert.ok(mineInside(p.x, p.z) && Math.abs(p.x - (mineCenter(p.z) - 1)) > 0.52 + 0.8 + 0.12, `rails at ${p.z}`);
     for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - p.x, s.z - p.z) > 1.4, `${s.id} from ${p.z}`);
   }
+});
+
+test("a friend who comes in late finds the line as the others have it", () => {
+  const plate = { x: TREADLE.x, z: TREADLE.z };
+  /** Ada plays it out alone; whoever joins at that moment is given her note, and from then on both see the same */
+  const join = (ada: ShaftRun, at: Spot, note = true) => {
+    const bel = new ShaftRun(), me = mouth, ev: ShaftEvent[] = [];
+    for (let t = 0; t < 12; t += DT) {
+      ev.push(...bel.step(DT, true, [me, at], [{ ...at, note: note ? ada.note : undefined }]));
+      ada.step(DT, true, [at, me], [{ ...me, note: bel.note }]);
+      if (note) assert.deepEqual([bel.st, bel.gold < Infinity, bel.wants], [ada.st, ada.gold < Infinity, ada.wants], `at ${t.toFixed(2)}`);
+    }
+    return { bel, ev };
+  };
+  const clean = () => {
+    const r = new ShaftRun();
+    run(r, 8, true, [mouth]);
+    run(r, 6, true, [by]);
+    assert.ok(run(r, 6, true, [plate]).includes("clean"));
+    return r;
+  };
+  const gold = join(clean(), hall);
+  assert.deepEqual(gold.ev, ["wake", "met"], "told once, and nothing is played through again");
+  assert.ok(gold.bel.wave < 0 && gold.bel.lift === 1 && gold.bel.lit === 1, "burning the whole way, lamps and all");
+
+  // struck as it fell: wound up again, but no gold, though she is still on the treadle
+  const struck = new ShaftRun();
+  run(struck, 8, true, [mouth]);
+  run(struck, 6, true, [LANDING]);
+  run(struck, 6, true, [plate]);
+  const { bel } = join(struck, plate);
+  assert.deepEqual([bel.st, bel.gold], ["up", Infinity]);
+  // waiting beside it, out on the line where it might as well be up; and in the middle of the bells
+  const waits = new ShaftRun();
+  run(waits, 8, true, [mouth]);
+  run(waits, 6, true, [by]);
+  assert.equal(join(waits, { x: -2.5, z: 53.5 }).bel.st, "down");
+  const rings = new ShaftRun();
+  run(rings, 8, true, [mouth]);
+  run(rings, 1, true, [by]);
+  assert.deepEqual(join(rings, by).ev.filter((e) => e !== "wake"), ["bell", "land"], "the last bell, and the fall");
+
+  // with no note to go by, a friend on the treadle under a hanging cage has wound it
+  const guess = join(clean(), plate, false);
+  assert.ok(guess.ev.includes("met") && guess.bel.gold < Infinity);
+  assert.ok(!join(clean(), hall, false).ev.includes("met"));
+
+  // word of the friend comes a second after you do; one who is only now walking up to the treadle has wound nothing
+  const slow = new ShaftRun(), at = (p: Spot) => slow.step(DT, true, [mouth, p], [p]);
+  run(slow, 1, true, [mouth]);
+  assert.deepEqual(at(plate), ["wake", "met"]);
+  const beside = new ShaftRun();
+  run(beside, 1, true, [mouth]);
+  for (let t = 0; t < 5; t += DT) assert.ok(!beside.step(DT, true, [mouth, by], [by]).includes("bell"));
+  assert.equal(beside.st, "down", "it does not fall a second time for you");
+  const walks = new ShaftRun();
+  walks.step(DT, true, [mouth, hall], [hall]);
+  assert.ok(!walks.step(DT, true, [mouth, plate], [plate]).includes("met") && walks.gold === Infinity);
+});
+
+test("a note is only taken when it is one, when you are new, and when Bram has fallen", () => {
+  for (const note of [undefined, null, "9", NaN, -1, 0, 6, 7, 9.5, 1e9, {}]) {
+    const r = new ShaftRun();
+    r.step(DT, true, [mouth, hall], [{ ...hall, note }]);
+    assert.deepEqual([r.st, r.gold], ["up", Infinity], String(note));
+  }
+  const r = new ShaftRun();
+  run(r, 2, false, [mouth]);
+  r.step(DT, false, [mouth, hall], [{ ...hall, note: 9 }]);
+  assert.deepEqual([r.st, r.gold, r.note], ["sealed", Infinity, undefined]);
+  const old = new ShaftRun();
+  run(old, SETTLE + 1, true, [mouth]);
+  old.step(DT, true, [mouth, hall], [{ ...hall, note: 9 }]);
+  assert.equal(old.gold, Infinity, "you were here first");
+  assert.ok(Number.isInteger(old.note));
+  old.leave();
+  assert.equal(old.note, undefined);
 });

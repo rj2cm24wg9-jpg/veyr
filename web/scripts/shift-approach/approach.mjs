@@ -1,12 +1,13 @@
 // The way down to the Shift Below, on the player's own realm: held down by Bram's roots; he is beaten by real blows; then the
 // trail sign at his door, the lamps, the bells, the cage, a retreat, the treadle and its gold, being caught, and the same after a reload.
+// --sign: only the trail sign against the quest text; --counts: only the draws.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/shift-approach/approach.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile] [--tier high]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { OX, arg, open } from "../lib/harness.mjs";
 import { mineCenter } from "../../src/game/data/mining.ts";
-import { GROVE, TRAIL } from "../../src/game/world/warden-line.ts";
+import { GROVE, TRAIL, TRAIL_SIZE, TRAIL_SUNK, WAKE_S, toShrine } from "../../src/game/world/warden-line.ts";
 import { DIAL, LANDING, LINE, SHAFT, TREADLE } from "../../src/game/world/shift-approach-run.ts";
 
 const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low"), mobile = arg("profile", "desktop") === "mobile";
@@ -32,6 +33,33 @@ const walk = async (to, max, done) => {
   return at();
 };
 const says = async (re, max = 240) => { for (let n = 0; n < max; n += 6) { if (re.test(await text())) return true; await V("step", 6); await page.waitForTimeout(20); } return false; };
+/** How the camera rests behind you as you walk (Game.ts eases a lower one up to this). */
+const REST = 0.3;
+/** The board and lamp of the trail sign on the screen, against the quest and the compass, on the way out from where he fell. */
+const clear = async (beaten = true) => {
+  const g = (await V("ground", TRAIL.x, TRAIL.z)).y - TRAIL_SUNK, seen = [];
+  const spots = [...(beaten ? [{ x: GROVE.x - 8, z: GROVE.z - 1.5 }] : []), ...[1, 3, 4.5, 6].map((d) => toShrine(WAKE_S - d))];
+  for (const p of spots) for (const pitch of [0.22, REST]) {
+    await V("teleport", p.x, p.z, "over"); await V("face", Math.atan2(TRAIL.x - p.x, TRAIL.z - p.z), pitch); await step(30);
+    await V("face", Math.atan2(TRAIL.x - p.x, TRAIL.z - p.z), pitch); await draw();
+    const s = await V("state"), v = await V("perspective"), lock = await V("lock");
+    const feet = (await V("ground", s.x, s.z)).y + 1.55, w = mobile ? 390 : 1280, tall = mobile ? 844 : 720;
+    const right = [-Math.cos(lock.camYaw), Math.sin(lock.camYaw)], side = mobile ? 0 : 0.405;
+    const f = [s.x + right[0] * side - v.eye[0], feet - v.eye[1], s.z + right[1] * side - v.eye[2]], n = Math.hypot(...f);
+    const flat = Math.hypot(f[0], f[2]), F = f.map((q) => q / n), R = [-f[2] / flat, 0, f[0] / flat], U = [R[1] * F[2] - R[2] * F[1], R[2] * F[0] - R[0] * F[2], R[0] * F[1] - R[1] * F[0]];
+    const k = tall / 2 / Math.tan((v.fovNow * Math.PI) / 360), box = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 };
+    for (const u of [-0.32, 0.32]) for (const h of [1.05, 2.0]) {
+      const d = [TRAIL.x + Math.cos(TRAIL.yaw) * u * TRAIL_SIZE - v.eye[0], g + h * TRAIL_SIZE - v.eye[1], TRAIL.z - Math.sin(TRAIL.yaw) * u * TRAIL_SIZE - v.eye[2]];
+      const dot = (q) => d[0] * q[0] + d[1] * q[1] + d[2] * q[2], x = w / 2 + (dot(R) / dot(F)) * k, y = tall / 2 - (dot(U) / dot(F)) * k;
+      box.l = Math.min(box.l, x); box.r = Math.max(box.r, x); box.t = Math.min(box.t, y); box.b = Math.max(box.b, y);
+    }
+    const hud = await page.evaluate(() => [...document.querySelectorAll(".vm-objective, .vm-compass")].map((e) => { const q = e.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom }; }));
+    assert.ok(hud.length >= 2, "the quest and the compass are up");
+    seen.push({ away: +Math.hypot(TRAIL.x - s.x, TRAIL.z - s.z).toFixed(1), pitch, top: Math.round(box.t), under: Math.round(Math.max(...hud.map((q) => q.b))), hit: hud.some((q) => q.l < box.r && q.r > box.l && q.t < box.b && q.b > box.t) });
+  }
+  console.log(name, "the trail sign, top edge and foot of the quest text:", seen.map((q) => `${q.away} m ${q.top}/${q.under}${q.hit ? " HIT" : ""}`).join(", "));
+  assert.ok(seen.every((q) => !q.hit), "the quest text covers the sign");
+};
 const DOWN = { x: mineCenter(26) - 1, z: 26 };
 const mine = async (open, pic) => {
   await V("loadZone", "mine"); await stand(0.8, 4, DOWN, 0.02); await V("god", true); await step(6);
@@ -130,7 +158,8 @@ try {
   await h.enter("Winder");
   await V("god", true); await V("beat");
   const me = await V("state");
-  if (process.argv.includes("--counts")) {
+  if (process.argv.includes("--sign")) { await V("teleport", toShrine(4).x, toShrine(4).z, "over"); await V("beat"); await page.waitForTimeout(6000); await step(60); await clear(false); }
+  else if (process.argv.includes("--counts")) {
     await mine(); console.log(name, "sealed or absent", JSON.stringify(await counts()));
   } else {
     await mine();
@@ -157,8 +186,9 @@ try {
 
     // the way on, from where he fell: the miners' sign beyond the door has its lamp lit
     await V("teleport", GROVE.x - 8, GROVE.z - 1.5, "over"); await V("setHour", 18.6); await step(12);
-    for (let n = 0; n < 3; n++) { await V("face", Math.atan2(TRAIL.x - GROVE.x + 8, TRAIL.z - GROVE.z + 1.5), 0.04); await draw(); await page.waitForTimeout(2300); }
+    for (let n = 0; n < 3; n++) { await V("face", Math.atan2(TRAIL.x - GROVE.x + 8, TRAIL.z - GROVE.z + 1.5), REST); await draw(); await page.waitForTimeout(2300); }
     await shot("a-0-trail");
+    await clear();
     await V("teleport", TRAIL.x + Math.sin(TRAIL.yaw) * 3.4 - 0.9, TRAIL.z + Math.cos(TRAIL.yaw) * 3.4, "over"); await step(6);
     { const s = await V("state"); await V("face", Math.atan2(TRAIL.x - s.x, TRAIL.z - s.z), 0.06); } await shot("a-0-sign");
 

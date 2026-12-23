@@ -3,7 +3,9 @@
  * cage is doing. No drawing and no browser, so the tests can walk it. shift-approach.ts draws it.
  *
  * Everything follows from two things every client already has: whether Bram has fallen (the world's own saved flag) and
- * where the players stand. So nothing new is saved or sent, a reload finds it as it was, and friends see the same thing.
+ * where the players stand. So nothing is saved, a reload finds it as it was, and friends down here together see the same thing.
+ * Whoever comes late missed how it got that way (whether the last lift was a clean one is over and done), so they take it
+ * from a friend: from his `note`, one small number, when it comes with where he stands, and else from his weight on the treadle.
  */
 
 export type Spot = { x: number; z: number };
@@ -69,7 +71,12 @@ function arc(a: number, r: number) {
 
 /** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. */
 export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise";
-export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean";
+export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met";
+/** Somebody else down here, with the note their game sends of what they see. */
+export type Friend = Spot & { note?: unknown };
+const STATES: readonly CageState[] = ["sealed", "up", "tell", "fall", "down", "rise"];
+/** this long after you come in, a friend's note is still taken for the truth; after that yours is as good */
+export const SETTLE = 6;
 
 const away = (p: Spot) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z);
 /** How far down the line somebody has come: 0 at its start, 1 at the landing. Beyond the landing is all of it. */
@@ -98,6 +105,10 @@ export class ShaftRun {
   private base = 0;
   private bells = 0;
   private seen = false;
+  /** seconds down here, until what you see is settled */
+  private fresh = 0;
+  /** you have had sight of a friend on this visit */
+  private met = false;
 
   /** Forget the visit (the zone was left): the next look finds the world as it stands, without playing it through. */
   leave() {
@@ -105,7 +116,7 @@ export class ShaftRun {
   }
 
   /** `open`: Bram has fallen. `players`: everybody alive in the mine, in its own coordinates. */
-  step(dt: number, open: boolean, players: readonly Spot[]): ShaftEvent[] {
+  step(dt: number, open: boolean, players: readonly Spot[], friends: readonly Friend[] = []): ShaftEvent[] {
     const out: ShaftEvent[] = [];
     const near = players.some((p) => away(p) < SHAFT.near);
     const by = players.some((p) => away(p) < SHAFT.leave);
@@ -117,12 +128,33 @@ export class ShaftRun {
       // somebody is already beside it (a friend, or you after a reload): it is down already, and falls on nobody
       this.go(!open ? "sealed" : near ? "down" : "up");
       this.lift = this.st === "up" ? 1 : 0;
-      this.lit = 0;
+      this.fresh = 0;
       this.press = 0;
       this.stale = false;
       this.gold = Infinity;
       this.wound = false;
       this.clear = true;
+      this.lit = 0;
+      this.met = false;
+    }
+    if (this.fresh < SETTLE) {
+      this.fresh += dt;
+      // word of where friends stand can come a moment after you do: the first sight of them counts as the first look
+      if (open && !this.met && friends.length) {
+        this.met = true;
+        const lit = reach(open, friends);
+        if (this.lit === 0 && lit > 0) out.push("wake");
+        this.lit = Math.max(this.lit, lit); // the lamps are lit already for whoever is further down
+        if ((this.st === "up" || this.st === "tell") && friends.some((p) => away(p) < SHAFT.near)) {
+          this.go("down");
+          this.lift = 0;
+        } else if (this.st === "up" && friends.some(onTreadle)) {
+          // the cage hangs, and a friend is on the treadle: he has just wound it up
+          this.gold = SHAFT.wave;
+          out.push("met");
+        }
+      }
+      if (open) for (const f of friends) if (this.take(f.note, out)) break;
     }
     this.t += dt;
     this.gold += dt;
@@ -137,8 +169,7 @@ export class ShaftRun {
     }
     this.seal = Math.max(open ? 0 : 1, this.seal - dt / 1.6);
 
-    const deep = players.reduce((a, p) => Math.max(a, p.z), -Infinity);
-    const goal = open && deep > SHAFT.from - SHAFT.ahead ? along(deep + SHAFT.ahead) : 0;
+    const goal = reach(open, players);
     const was = this.lit;
     // the lamps run ahead of you quickly and go out behind you slowly
     this.lit = goal > was ? Math.min(goal, was + (dt * 10) / RUN) : Math.max(goal, was - (dt * 5) / RUN);
@@ -191,6 +222,33 @@ export class ShaftRun {
     return out;
   }
 
+  /** What a friend who comes in now would have missed, in one small number; nothing while you are finding out yourself. */
+  get note(): number | undefined {
+    if (!this.seen || this.fresh < SETTLE || this.st === "sealed") return undefined;
+    const bits = [this.gold < Infinity, this.wound, this.clear, this.stale].reduce((n, b, i) => n + (b ? 8 << i : 0), 0);
+    return STATES.indexOf(this.st) + bits + 128 * Math.min(63, Math.round(this.t * 20));
+  }
+  /** Take things as a friend has them. False if his note is no note. */
+  private take(note: unknown, out: ShaftEvent[]) {
+    if (typeof note !== "number" || !Number.isInteger(note) || note < 1 || note >= 128 * 64) return false;
+    const st = STATES[note & 7];
+    if (!st || st === "sealed") return false;
+    const had = this.gold < Infinity;
+    this.go(st);
+    this.t = (note >> 7) / 20;
+    this.seal = this.base = 0;
+    this.lift = st === "up" || st === "tell" ? 1 : 0;
+    this.bells = Math.min(3, Math.floor(this.t / SHAFT.stroke) + 1);
+    this.gold = note & 8 ? SHAFT.wave : Infinity;
+    this.wound = !!(note & 16);
+    this.clear = !!(note & 32);
+    this.stale = !!(note & 64);
+    if (this.stale) this.press = 1;
+    this.fresh = SETTLE;
+    if (note & 8 && !had) out.push("met");
+    return true;
+  }
+
   /** 0..1: how near the fall is, for the ring on the floor */
   get warn() {
     return this.st === "tell" ? Math.min(1, this.t / SHAFT.tell) : this.st === "fall" ? 1 : 0;
@@ -226,6 +284,11 @@ export class ShaftRun {
   }
 }
 
+/** How far along the line the lamps should be lit for these people. */
+const reach = (open: boolean, players: readonly Spot[]) => {
+  const deep = players.reduce((a, p) => Math.max(a, p.z), -Infinity);
+  return open && deep > SHAFT.from - SHAFT.ahead ? along(deep + SHAFT.ahead) : 0;
+};
 /** Is this spot under the cage as it lands? */
 export const under = (p: Spot) => away(p) < SHAFT.r;
 /** A warning, never a death: it leaves the last of your health alone. */

@@ -19,6 +19,7 @@ import { buildMine } from "./zones/mine";
  * ring, as it will in the fight. Step back over the painted line during the bells, which shows green, and it is called off; walk
  * away over it afterwards and it is hauled up, to ring again when you return. Or stay, and stand on the treadle: your weight
  * winds it up, and if nobody was under it when it fell, gold runs up the whole line and burns there until it rings again.
+ * A friend who comes in late finds it as you have it (ShaftRun.note).
  *
  * It wraps the mine's own builder and changes nothing in it. The rules are in shift-approach-run.ts. It saves nothing: it
  * reads the world's flag for Bram. When the Shift Below itself is registered it comes up at this very spot, so then this
@@ -233,6 +234,9 @@ function bellX(i: 0 | 1) {
   return (X + POSTS[i].x + Math.cos(POSTS[i].turn) * BELL.out).toFixed(3);
 }
 
+const { bounds: B } = ZONES.mine;
+const inMine = (p: { x: number; z: number }) => p.x - X > B.minX - 5 && p.x - X < B.maxX + 5 && p.z > B.minZ - 10 && p.z < B.maxZ + 5;
+
 export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.shift_below): ZoneBuild {
   const run = new ShaftRun();
   const { mesh: line, u, dress } = drawLine(!fight);
@@ -296,19 +300,26 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
 
   /** how far through the peal it is */
   let peal: number = PEAL.length;
+  /** until you are told of a lift you came too late for */
+  let late = 0;
   let last = -9, cued = -99, click = 0, looked = false, struck = 9;
   const update = (dt: number, t: number) => {
     // it only runs while you are down here: a gap is a visit that ended
-    if (t - last > 1 || t < last) run.leave();
+    if (t - last > 1 || t < last) {
+      run.leave();
+      late = 0;
+    }
     last = t;
     time.value = u.uT.value = t;
-    const all = env.players().filter((p) => !p.dead && p.zone === "mine");
+    // a friend's zone is known a moment before their place is: until then they stand somewhere far outside the mine
+    const all = env.players().filter((p) => !p.dead && p.zone === "mine" && inMine(p));
     const me = env.players()[0], here = !!me && !me.dead && me.zone === "mine";
     const mine = here ? { x: me.x - X, z: me.z } : null;
     const close = mine ? Math.hypot(mine.x - LANDING.x, mine.z - LANDING.z) : 99;
     const spots = all.map((p) => ({ x: p.x - X, z: p.z }));
     // with the fight in place nobody comes near this cage, because there is none
-    const events = run.step(dt, env.flag("bram"), fight ? spots.filter((p) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z) > SHAFT.leave) : spots);
+    const events = run.step(dt, env.flag("bram"), fight ? spots.filter((p) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z) > SHAFT.leave) : spots,
+      fight ? [] : all.filter((p) => p !== me).map((p) => ({ x: p.x - X, z: p.z, note: (p as { zs?: unknown }).zs })));
     settle += dt;
     struck += dt;
     for (const e of events) {
@@ -316,12 +327,14 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       if (e === "land") settle = 0;
       if (e === "wake" && mine && mine.z > SHAFT.from - SHAFT.ahead - 1) {
         env.audio.clack();
-        if (t - cued > 25) env.say("The cable is running. There is nobody at the crank.");
+        if (t - cued > 25 && !events.includes("met")) env.say("The cable is running. There is nobody at the crank.");
         cued = t;
       } else if (e === "clean" && mine) {
         // for everybody down here: it runs past whoever is on the line, or at the dial
         peal = 0;
         env.say(close < 16 ? "A clean lift, and nobody under it. The whole line answers." : "Gold runs up the line. A clean lift, down at the landing.");
+      } else if (e === "met") {
+        late = 1.4; // when you have got your bearings
       } else if (e === "bell" && close > 16) {
         // heard up the shaft by whoever is reading the dial
         if (mine && Math.hypot(mine.x - DIAL.x, mine.z - DIAL.z) < 9) env.audio.bell(0.05, 330);
@@ -344,6 +357,10 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         env.audio.bell(0.12, 196);
         struck = 0;
       }
+    }
+    if (late > 0 && (late -= dt) <= 0 && u.uGold.value) {
+      peal = 2; // the end of the peal, still in the air
+      env.say("Gold, all down the line. Somebody made a clean lift before you came.");
     }
     // the bells climb with the gold
     if (peal < PEAL.length && run.gold >= peal * 0.42) env.audio.bell(close < 16 ? 0.2 : 0.09, PEAL[peal++]);
@@ -398,6 +415,8 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       act: () => env.say(run.stale ? "It is trodden down already. Step off it, and on again." : "It wants a body's weight. Stand on it, and the drum will turn."),
     }];
   }
+  // what a friend who comes in late would have missed goes out with where you stand
+  if (!fight) Object.assign(b, { share: () => run.note });
   const before = b.update;
   b.update = (dt, t) => {
     before?.(dt, t);

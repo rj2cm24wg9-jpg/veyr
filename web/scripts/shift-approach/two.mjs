@@ -106,6 +106,28 @@ try {
   assert.ok((await until(async () => (await both(line)).every((l) => l.uGold === 1), { timeout: 30000 })).ok, "and gold for both: " + JSON.stringify(await both(line)));
   for (const p of [A, B]) assert.ok((await says(p, /clean lift/)).ok, p.name + " is told");
   await both((p) => face(p)); await shot(A, "desktop", "gold"); await shot(B, "mobile", "gold");
+  // Bel comes in late: the game closed and opened again, while Ada is still on the treadle
+  await B.closeTab(); await B.reopen(); await B.V("god", true);
+  assert.equal((await line(B)).uGold, 0, "she has missed it");
+  const told = says(B, /made a clean lift before you came/, 30000);
+  await go(B, ...BACK);
+  assert.ok((await told).ok, "Bel is told, late");
+  const now = await both(line);
+  assert.deepEqual(now.map((l) => [l.uGold, l.uTurn > 1.8, l.uCall, l.uRed]), [[1, true, 0, 0], [1, true, 0, 0]], "one line for both: " + JSON.stringify(now));
+  await face(B); await shot(B, "mobile", "late");
+  console.log("a friend who joins after it finds the gold burning, and is told");
+  if (process.argv.includes("--note")) {
+    // the same with nobody on the treadle to go by: only her friend's note can tell her (ZoneBuild.share, PlayerState.zs)
+    const again = async (x, z) => { await B.teleport("over", GROVE.x - 30, GROVE.z - 30); await go(A, x, z); await sleep(8000); await go(B, ...MOUTH); await sleep(2500); return both(line); };
+    let l = await again(...HALL);
+    assert.deepEqual(l.map((q) => [q.uGold, q.uTurn > 1.8]), [[1, true], [1, true]], "gold with Ada back in the hall: " + JSON.stringify(l));
+    await B.V("face", 0, 0.05); await shot(B, "mobile", "late-mouth");
+    await go(A, ...BESIDE); await until(async () => (await line(A)).uCall === 1, { timeout: 20000 });
+    l = await again(LANDING.x, LANDING.z - 7.9);
+    assert.deepEqual(l.map((q) => [q.uGold, q.uCall, q.uTurn < -1.5]), [[0, 1, true], [0, 1, true]], "down, with Ada waiting at the line: " + JSON.stringify(l));
+    console.log("and by Ada's note alone: gold with nobody on the treadle, and a cage that is down");
+    await go(A, TREADLE.x, TREADLE.z); assert.ok((await until(async () => (await both(line)).every((q) => q.uGold === 1), { timeout: 30000 })).ok, "wound up again, gold for both");
+  }
   await go(B, ...BESIDE); assert.ok((await until(async () => (await both(line)).every((l) => l.uGold === 0), { timeout: 15000 })).ok, "Bel brings it down again, and the gold goes out for both");
   assert.ok((await until(async () => (await both(line)).every((l) => l.uCall === 1), { timeout: 20000 })).ok, "down once more");
   await go(A, ...NEAR);

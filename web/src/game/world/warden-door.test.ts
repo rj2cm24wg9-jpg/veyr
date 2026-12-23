@@ -36,6 +36,7 @@ test("nothing solid stands inside the fight, in the way in, or shuts anyone in",
   // the fight reaches a stride and a half past his ring (bosses/bram.ts, inRing)
   for (const p of [...feet, ...CLAWS, WATCHPOST]) assert.ok(Math.hypot(p.x - GROVE.x, p.z - GROVE.z) > BOSSES.bram.r + 1.2, "outside the fight");
   assert.ok(within(TRAIL.x, TRAIL.z) < -5 && distToPolyline(TRAIL.x, TRAIL.z, PATH_SHRINE) - 0.15 > 2.8, "the trail sign too");
+  assert.ok(CREEPERS.every((c) => c.pts.every((p) => Math.hypot(p.x - TRAIL.x, p.z - TRAIL.z) > p.r + 0.5)) && Math.hypot(WATCHPOST.x - TRAIL.x, WATCHPOST.z - TRAIL.z) > 3, "clear of the roots and the watch-post");
   assert.ok(Math.sin(TRAIL.yaw) * (GROVE.x - TRAIL.x) + Math.cos(TRAIL.yaw) * (GROVE.z - TRAIL.z) > 0, "and it faces whoever comes from him");
   for (const p of feet) assert.ok(distToPolyline(p.x, p.z, PATH_SHRINE) - 0.75 > 2.8, "the protected width of the path is clear");
   assert.ok(distToPolyline(WATCHPOST.x, WATCHPOST.z, PATH_SHRINE) > 4);

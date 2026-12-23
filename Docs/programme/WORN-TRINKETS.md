@@ -7,7 +7,7 @@ collar goes home to Elspeth, she gives you his bell, you put it on, and nothing 
 | --- | --- |
 | `trk_hound_bell` | hangs on red leather at the left hip, outside the cloak, and swings as you move |
 | `trk_home_sapphire_amulet`, `trk_home_ruby_amulet` | a jewelled collar over the cloak (over the steel of a breastplate), a cut stone before and behind |
-| `trk_home_amethyst_ring` | a ring strapped to a jewelled cuff on the sword arm; the ring alone on the hand in first person |
+| `trk_home_amethyst_ring` | a ring strapped to a cuff on the sword arm, its jewel and silk standing clear of the cloak; the ring alone on the hand in first person |
 | `wpn_smacko` | a chewed blade with Boe's red collar for a guard, its bell still on; was a plain sword with a ball on it. New icon too |
 
 Looks only. Items, numbers, saves, the server and what players send each other are untouched.
@@ -21,7 +21,7 @@ Looks only. Items, numbers, saves, the server and what players send each other a
 | | Low | Medium and High |
 | --- | --- | --- |
 | Smacko | 116 triangles (was 140), 1 draw (was 1) | 1,216 triangles, 1 draw, 104 kB |
-| A trinket | 132 to 136 triangles, **no extra draw** | the same |
+| A trinket | 130 to 136 triangles, **no extra draw** | the same |
 
 The hidden body the hero is posed by still issues a draw call with no triangles in it. While a trinket is worn that empty
 call is skipped, which pays for the trinket's own. For the owner of `engine/realskin.ts`: `rig.mesh.layers.disable(0)`

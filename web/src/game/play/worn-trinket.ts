@@ -1,6 +1,6 @@
 /**
  * The worn trinket, on the hero: Elspeth's hound bell swings from the belt, an amulet hangs from a jewelled collar worn over
- * the cloak, a ring is chained to a cuff on the sword arm (and sits on the hand you see in first person). Made to be read from
+ * the cloak, a ring is strapped to a cuff on the sword arm whose jewel stands clear of the cloak (and sits on the hand you see in first person). Made to be read from
  * behind on a phone, which is where the player looks from. Looks only: the item, its numbers and the save are untouched.
  *
  * It costs no draw. The body the hero is posed by stays in the scene behind the painted one with none of its triangles
@@ -15,6 +15,7 @@ import { Shapes, houndBell, type P } from "./trinket-shapes.ts";
 type Bone = "hips" | "chest" | "handR";
 type Place = { bone: Bone; at: P; turn?: P; swings?: boolean };
 
+const SILK: P = [156, 102, 204];
 const GOLD: P = [188, 142, 66], SILVER: P = [186, 192, 200], BRONZE: P = [176, 122, 70], RED: P = [158, 46, 38];
 const GEMS: Record<string, [gem: P, lit: P, metal: P]> = {
   trk_home_amethyst_ring: [[134, 82, 196], [196, 156, 240], BRONZE],
@@ -65,12 +66,15 @@ function shape(id: string, bare = false): number[] {
   }
   const [gem, lit, metal] = GEMS[id];
   if (id.endsWith("_ring")) {
-    ring(s, 0, bare ? 0 : -70, bare ? 0 : 30, 13, 6, 5, gem, lit, metal);
+    ring(s, 0, bare ? 0 : -70, bare ? 0 : 30, 13, 6, bare ? 5 : 4, gem, lit, metal);
     if (bare) return s.rows;
-    // the ring's cuff, a stone on every side the arm shows, and the strap between them
-    band(s, 0, 62, 0, 50, 8, 40, 6, metal);
-    for (const [x, z] of [[-1, -0.75], [-1, 0.6], [0.3, 1]]) { const d = unit([x, 0, z]); stone(s, along([0, 62, 0], [d, 50]), d, 4, 36, 42, 24, gem, lit); }
-    s.strap([0, 24, 52], [0, -64, 46], [1, 0, 0], 11, 5, metal);
+    // the ring's cuff. Behind the hero only the outer side of the wrist clears the cloak and the bow, so its jewel stands
+    // off that side in a bronze setting, facing the player, with a favour of violet silk hung from it
+    band(s, 0, 62, 0, 50, 8, 34, 5, metal);
+    s.strap([0, 30, 52], [0, -64, 46], [1, 0, 0], 11, 5, metal);
+    stone(s, [-112, 62, -14], [-0.25, 0.1, -1], 4, 88, 88, 12, metal, metal);
+    stone(s, [-118, 63, -27], [-0.25, 0.1, -1], 6, 56, 64, 34, gem, lit);
+    s.strap([-118, 4, -18], [-172, -152, -34], [0.94, -0.34, 0], 54, 6, SILK);
     return dusk(s.rows);
   }
   collar(s, gem, lit, metal);

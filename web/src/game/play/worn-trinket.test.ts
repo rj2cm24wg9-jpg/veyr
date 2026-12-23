@@ -50,6 +50,19 @@ test("an amulet is seen from behind as well as before, and lies over a breastpla
   assert.equal(depth("arm_leather_chest"), 1);
 });
 
+test("the ring's jewel and silk stand off the outer side of the wrist and face the player behind", () => {
+  const g = trinketMesh("trk_home_amethyst_ring")!.geometry, p = g.getAttribute("position"), n = g.getAttribute("normal"), c = g.getAttribute("color");
+  let seen = 0;
+  for (let i = 0; i < p.count; i += 3) {
+    const at = (k: number) => new THREE.Vector3().fromBufferAttribute(p, i + k), a = at(0), b = at(1), d = at(2);
+    const violet = c.getZ(i) > c.getY(i) * 1.3 && c.getZ(i) > c.getX(i), clear = Math.max(a.x, b.x, d.x) < -0.05;
+    // the part of it turned to a camera behind the hero, in square centimetres
+    if (violet && clear) seen += Math.max(0, -n.getZ(i)) * b.clone().sub(a).cross(d.clone().sub(a)).length() * 5000;
+  }
+  assert.ok(seen > 110, `${seen.toFixed(0)} cm2 of violet faces back`);
+  assert.ok(new THREE.Box3().setFromObject(trinketMesh("trk_home_amethyst_ring", true)!).max.x < 0.03, "the ring on the first-person hand stays a ring");
+});
+
 test("it follows the hero onto a rebuilt body (a change of armour) and onto the skin when that loads", () => {
   const w = new TrinketWear(), a = body(), b = body();
   w.update(wear("trk_hound_bell"), a, null, 0.016);

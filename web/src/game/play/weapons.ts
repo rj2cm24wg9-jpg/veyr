@@ -30,6 +30,11 @@ function blade(len: number, w: number, color: number, shininess = 70) {
   return mesh(g, phong(color, shininess));
 }
 
+/** What other players are told about a shield: 1 wood, 2 iron, 3 steel (any non-zero still reads as "has a shield"). */
+const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite"];
+export const shieldCode = (id: string | undefined) => (id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
+export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
+
 export function weaponModel(id: string): THREE.Group {
   const raw = buildWeapon(id);
   const out = new THREE.Group();
@@ -239,8 +244,8 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
         const kite = new THREE.CylinderGeometry(0.3, 0.12, 0.74, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.18);
         g.add(mesh(kite, phong(0x9aa0a6, 70)));
       } else {
-        g.add(mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.07, 6), phong(0x6a6e74, 60), 0, 0, 0, Math.PI / 2, 0, 0));
-        g.add(mesh(new THREE.TorusGeometry(0.33, 0.025, 5, 6), phong(0x3a3c40), 0, 0, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.07, 6), phong(0x8a94a4, 60), 0, 0, 0, Math.PI / 2, 0, 0));
+        g.add(mesh(new THREE.TorusGeometry(0.33, 0.025, 5, 6), phong(0x8a7a5a), 0, 0, 0));
       }
       g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 8), phong(0x55595e), 0, 0, 0.05, Math.PI / 2, 0, 0));
       break;

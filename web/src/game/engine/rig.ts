@@ -250,7 +250,7 @@ export type ArmourLook = Partial<Record<"head" | "chest" | "hands" | "legs" | "f
 export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk"];
 export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
-  iron: { base: 0x6a6d72, trim: 0x45484d, accent: 0x8a7a5a },
+  iron: { base: 0x868f9e, trim: 0x585f6c, accent: 0x9a8458 },
   steel: { base: 0xb4b9c2, trim: 0x707682, accent: 0xb08a3e },
   hound: { base: 0x221e1b, trim: 0x8a2420, accent: 0x3e352e },
   bk: { base: 0x18181c, trim: 0x2e2e36, accent: 0xa07e36 },
@@ -573,7 +573,8 @@ const SOLE_OUTLINE = [[-0.034, -0.021], [0.034, -0.021], [0.047, 0.06], [0.028, 
 
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
 function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
-  const metalFor = (style: ArmourStyle) => style === "iron" || style === "steel" || style === "bk";
+  // iron is left matte: fully metallic with nothing to reflect, it rendered near black. Steel is the shiny step up.
+  const metalFor = (style: ArmourStyle) => style === "steel" || style === "bk";
   const add = (bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal = false) => b.part(bone, geo, color, metal);
   const band = (bone: string, bottom: number, top: number, height: number, y: number, zScale: number, color: number, metal: boolean, segments = 10) => {
     const lo = y - height / 2, hi = y + height / 2;

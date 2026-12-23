@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ARMOUR_STYLES, buildHuman, buildRealisticHuman, type ArmourLook, type ArmourStyle, type Rig } from "./rig.ts";
+import { ARMOUR_STYLES, ARM_COL, buildHuman, buildRealisticHuman, type ArmourLook, type ArmourStyle, type Rig } from "./rig.ts";
 import * as realskin from "./realskin.ts";
 
 function fakeMeshy(): THREE.Group {
@@ -167,7 +167,7 @@ test("every armour style stays within the triangle budget and each piece is clos
 });
 
 test("the merged hero armour carries per-vertex PBR values for leather and steel", () => {
-  for (const [style, expectedMetalness] of [["leather", 0], ["steel", 0.85]] as const) {
+  for (const [style, expectedMetalness] of [["leather", 0], ["iron", 0], ["steel", 0.85]] as const) {
     const { skin } = setup(style);
     const mesh = skin.armour!;
     assert.ok(mesh, `${style} armour is merged`);
@@ -376,3 +376,10 @@ test("leg armour is a short skirt over separate legs, not a gown to the shins", 
     skin.dispose();
   }
 });
+
+test("iron reads in dim light: lighter than leather, still well below steel", () => {
+  const light = (hex: number) => 0.2126 * ((hex >> 16) & 255) + 0.7152 * ((hex >> 8) & 255) + 0.0722 * (hex & 255);
+  assert.ok(light(ARM_COL.iron.base) > 135 && light(ARM_COL.iron.base) > light(ARM_COL.leather.base) + 30);
+  assert.ok(light(ARM_COL.steel.base) - light(ARM_COL.iron.base) > 30);
+});
+

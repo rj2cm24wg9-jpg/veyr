@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface";
 import { SEAMS, mineCenter, mineWidth } from "../../data/mining";
 import { ZONES } from "../../data/zones";
 import { Batch, WATER, boxUV, painted } from "../../engine/kit";
@@ -155,7 +156,7 @@ function stillWater(lightAt: (x: number, y: number, z: number, out: THREE.Color)
   }
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute("bake", new THREE.Float32BufferAttribute(bake, 3));
-  const mat = selfLit(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false }));
+  const mat = selfLit(surface({ vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false }));
   const lit = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     lit.call(mat, shader, renderer);
@@ -324,7 +325,7 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
       glow.add(need(gem, "mushroom_a"), set(sp.x, mineFloor(sp.x, sp.z) - 0.02, sp.z, sp.away, sp.scale), gemTint, null, 0.95);
     }
 
-    const stoneMesh = stone.mesh(selfLit(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7)), "cave-dressing");
+    const stoneMesh = stone.mesh(selfLit(painted(surface({ vertexColors: true }), 0.7)), "cave-dressing");
     stoneMesh.castShadow = stoneMesh.receiveShadow = true;
     // crystals are light, not lit: unlit colour, bright enough to bloom
     root.add(stoneMesh, glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), "cave-crystals"));

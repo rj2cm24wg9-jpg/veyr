@@ -6904,6 +6904,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       n.mesh.scale.setScalar(s);
     }
     woodcutting.update(dt, zones.get(P.zone)?.nodes, nodeLeft, (id) => nodeState.get(id)?.regrow ?? 0, P, chopping);
+    world.yard.enter(online?.room);
     world.yard.update(dt, online?.room.cid ?? "me", P.zone === "over" && !P.dead ? P : null,
       livePeers().filter((q) => q.zone === "over" && !q.dead).map((q) => ({ id: q.cid ?? "", x: q.x, y: q.y, z: q.z })),
       online?.room.peers.size ? (ev) => online?.room.event(ev) : undefined);

@@ -8,8 +8,9 @@ import type { Ctx } from "./props.ts";
  * The loose crates and barrels in the smithy's yard: lean on one and it slides, tips or rolls (systems/tumble.ts).
  *
  * They are corners of the village's own merged meshes, moved in place, so they add no draw. Nothing is saved: the yard
- * is tidy again when the world is next loaded. Online, whoever last put a shoulder to them works them out (the
- * "keeper") and everybody else follows; a higher `turn` wins, then the lower id, so two players always end up agreeing.
+ * is tidy again when a world is next entered. Online, each has a keeper, whoever last put a shoulder to it or knocked
+ * something into it: they work out where it goes and everybody else follows. The later `turn` wins, then the lower id,
+ * so all end up with the same yard, and two players can each push their own at once.
  */
 export const YARD_PROPS = { x: 12.4, z: 1.2, r: 7 } as const;
 const CRATE: Kind = { shape: "crate", half: 0.325, mass: 22 };
@@ -19,7 +20,7 @@ const lying = (a: number): Q => { const s = Math.SQRT1_2; return [s * Math.cos(a
 /** x, height above the ground, z */
 const TIDY: readonly [Kind, V, Q][] = [
   [CRATE, [13.8, 0.325, 2.6], spin(0.06)], [CRATE, [14.52, 0.325, 2.66], spin(-0.05)], [CRATE, [14.14, 0.975, 2.62], spin(0.3)],
-  [CRATE, [12.7, 0.325, 2.9], spin(0.7)], [BARREL, [8.7, 0.45, 1.7], spin(0)], [BARREL, [11.2, 0.36, 1.9], lying(1.45)],
+  [CRATE, [12.7, 0.325, 2.9], spin(0.7)], [BARREL, [8.7, 0.45, 1.7], spin(0)], [BARREL, [11.2, 0.36, 1.4], lying(1.45)],
 ];
 /** What props come up against that a walker does not: the smithy's stone floor, and the sack beside it. */
 const FLOOR = { x0: 7.8, x1: 13.2, z0: 3.8, z1: 11.2 }, SACK = { x: 9.4, z: 2.7, r: 0.28 };
@@ -57,8 +58,12 @@ const shapeOf = (k: Kind): Part[] => {
   ];
 };
 
-/** The numbers a pose travels as: millimetres from the yard's middle, and the turn in thousandths. */
-const pack = (b: Body[], y: number) => b.flatMap(({ p, q }) => [...[p[0] - YARD_PROPS.x, p[1] - y, p[2] - YARD_PROPS.z].map((v) => Math.round(v * 1000)), ...q.map((v) => Math.round(v * 10000))]);
+type Pose = { p: V; q: Q };
+/** Who works one of them out, and how fresh that is. `goal` is where its keeper last said it was. */
+type Claim = { turn: number; keeper: string; moving: boolean; heard: number; sent: number; tell: boolean; goal: Pose | null };
+const unclaimed = (): Claim => ({ turn: 0, keeper: "", moving: false, heard: 99, sent: 99, tell: false, goal: null });
+/** Turns run round and round, so that no message can use them up. */
+const later = (a: number, b: number) => b === 0 || ((a - b) | 0) > 0;
 
 export class YardProps {
   readonly tumble: Tumble;
@@ -70,16 +75,10 @@ export class YardProps {
   private stops: { c: Circle; b: Box; lies: boolean }[];
   private asking = false;
   private was = new Map<string, { x: number; z: number }>();
-  // who works it out, and how fresh that is
-  turn = 0;
-  keeper = "";
-  private heard = 99;
-  private moving = false;
-  private sent = 99;
+  readonly claims: Claim[] = TIDY.map(unclaimed);
+  private room: unknown;
   private loud = 0;
   private lastHit = 0;
-  private tell = false;
-  private goal: { p: V; q: Q }[] | null = null;
   /** Something knocked, at this loudness (0 to 1). */
   knocked: (at: { x: number; y: number; z: number }, vol: number) => void = () => {};
 
@@ -87,7 +86,7 @@ export class YardProps {
     this.col = ctx.col;
     this.ground = ctx.h;
     this.base = ctx.h(YARD_PROPS.x, YARD_PROPS.z);
-    const bodies = TIDY.map(([kind, p, q]): Body => ({ kind, p: [p[0], ctx.h(p[0], p[2]) + p[1], p[2]], q: [...q], v: [0, 0, 0], w: [0, 0, 0] }));
+    const bodies = this.tidy();
     this.tumble = new Tumble(bodies, { ground: ctx.h, solid: (x, z, r) => this.solid(x, z, r), hit: (at, v) => this.hit(at, v) });
     bodies.forEach((b, body) => {
       if (!ctx.batch || !ctx.M) return;
@@ -110,6 +109,20 @@ export class YardProps {
     this.block();
   }
   private first: number[][] = [];
+  private tidy() {
+    return TIDY.map(([kind, p, q]): Body => ({ kind, p: [p[0], this.ground(p[0], p[2]) + p[1], p[2]], q: [...q], v: [0, 0, 0], w: [0, 0, 0] }));
+  }
+  /** Another world, or this one entered afresh, starts with a tidy yard. */
+  enter(room: unknown) {
+    if (room === this.room) return;
+    this.room = room;
+    if (!this.claims.some((c) => c.turn)) return;
+    this.tidy().forEach((b, i) => { Object.assign(this.tumble.bodies[i], b); this.claims[i] = unclaimed(); });
+    this.tumble.sleep();
+    this.was.clear();
+    this.block();
+    this.draw();
+  }
 
   /** Finds its corners again in the meshes they were merged into. */
   bind(meshes: readonly THREE.Mesh[]) {
@@ -199,99 +212,92 @@ export class YardProps {
    * `send` puts a message in this player's next bundle, and is absent when nobody else is in the world.
    */
   update(dt: number, id: string, me: { x: number; y: number; z: number } | null, others: readonly { id: string; x: number; y: number; z: number }[] = [], send?: (ev: YardEv) => void) {
-    const t = this.tumble;
-    this.heard += dt;
-    this.sent += dt;
+    const t = this.tumble, { bodies } = t, claims = this.claims;
     this.lastHit -= dt;
-    const seen = me ? [{ id, ...me }, ...others] : others, who: Pusher[] = [];
-    for (const h of seen) {
+    const who: Pusher[] = [];
+    let mine: Pusher | undefined;
+    for (const h of me ? [{ id, x: me.x, y: me.y, z: me.z }, ...others] : others) {
       const o = this.was.get(h.id), k = dt > 0 ? 1 / Math.max(dt, 1 / 144) : 0;
       this.was.set(h.id, { x: h.x, z: h.z });
       if (Math.abs(h.y - this.ground(h.x, h.z)) > 0.6 || Math.hypot(h.x - YARD_PROPS.x, h.z - YARD_PROPS.z) > YARD_PROPS.r + 1.5) continue;
       const vx = o ? (h.x - o.x) * k : 0, vz = o ? (h.z - o.z) * k : 0, far = Math.hypot(vx, vz) > 12;
       who.push({ x: h.x, y: h.y, z: h.z, vx: far ? 0 : vx, vz: far ? 0 : vz });
-      if (h.id !== id || this.keeping(id) && t.awake || !t.touched(who[who.length - 1])) continue;
-      // a shoulder to it: ours to work out, unless somebody else is in the middle of doing so
-      if (this.keeping(id) || !this.moving || this.heard > ORPHAN) this.take(id);
+      if (h.id === id) mine = who[who.length - 1];
     }
     if (this.was.size > 16) this.was.clear();
-    // whoever was working it out has gone, and left it in the air
-    if (!this.keeping(id) && this.moving && this.heard > ORPHAN * 1.5) this.take(id);
-    if (this.keeping(id)) {
-      if (t.awake) { t.update(dt, who); this.block(); this.draw(); }
-    } else if (this.goal) this.follow(dt);
-    if (!send || !this.turn) { this.tell = false; return; }
-    const mine = this.keeping(id), over = mine && this.moving && !t.awake;
-    if ((this.tell && this.sent > 0.5) || (mine ? over || this.sent > (t.awake ? TICK : BEAT) : Math.min(this.heard, this.sent) > BEAT * 2.5)) {
-      send({ k: "yd", e: this.turn, o: this.keeper, m: mine && t.awake ? 1 : 0, h: Math.round(this.loud * 100) / 100, b: pack(this.goal && !mine ? t.bodies.map((b, i) => ({ ...b, ...this.goal![i] })) : t.bodies, this.base) });
-      this.sent = this.loud = 0;
-      this.tell = false;
-      if (mine) this.moving = t.awake;
-    }
-  }
-  private keeping(id: string) { return this.turn > 0 && this.keeper === id; }
-  private take(id: string) {
-    if (!this.keeping(id)) {
-      if (this.goal) this.tumble.bodies.forEach((b, i) => { b.p = [...this.goal![i].p]; b.q = [...this.goal![i].q]; });
-      this.goal = null;
-      this.turn++;
-      this.keeper = id;
-    }
-    this.sent = 99;
-    this.moving = true;
-    this.tumble.wake();
-  }
-  private follow(dt: number) {
-    const k = 1 - Math.exp(-dt * 14);
-    let left = 0;
-    this.tumble.bodies.forEach((b, i) => {
-      const g = this.goal![i], s = b.q.reduce((n, v, j) => n + v * g.q[j], 0) < 0 ? -1 : 1;
-      left = Math.max(left, Math.hypot(...b.p.map((v, j) => g.p[j] - v)), 1 - Math.abs(b.q.reduce((n, v, j) => n + v * g.q[j], 0)));
-      b.p = b.p.map((v, j) => v + (g.p[j] - v) * k) as V;
-      const q = b.q.map((v, j) => v + (g.q[j] * s - v) * k) as Q, l = Math.hypot(...q);
-      b.q = q.map((v) => v / l) as Q;
+    // walking into it, not only standing by it
+    const into = (i: number) => !!mine && (bodies[i].p[0] - mine.x) * mine.vx + (bodies[i].p[2] - mine.z) * mine.vz > 0.12 && t.touches(i, mine);
+    let stir = false;
+    claims.forEach((c, i) => {
+      c.heard += dt;
+      c.sent += dt;
+      const ours = c.turn !== 0 && c.keeper === id, busy = !ours && c.moving && c.heard < ORPHAN;
+      // a shoulder to it, or something of ours against it; or whoever had it has gone and left it in the air
+      const wanted = (!busy && (((!ours || t.rest[i]) && into(i)) || (!ours && t.met.has(i)))) || (!ours && c.moving && c.heard > ORPHAN * 1.5);
+      if (!wanted) return;
+      if (!ours) {
+        if (c.goal) Object.assign(bodies[i], { p: [...c.goal.p], q: [...c.goal.q] });
+        Object.assign(bodies[i], { v: [0, 0, 0], w: [0, 0, 0] });
+        Object.assign(c, { turn: (c.turn + 1) | 0 || 1, keeper: id, goal: null, sent: 99 });
+      }
+      stir = true;
+      t.held[i] = false;
+      t.wake(i);
     });
-    if (left < 1e-4 && !this.moving) return this.settle(this.goal!);
-    this.block();
-    this.draw();
+    const follows = claims.map((c, i) => c.goal !== null && this.follow(i, c, dt));
+    claims.forEach((c, i) => (t.held[i] = c.turn === 0 || c.keeper !== id));
+    t.update(dt, who);
+    if (stir || t.awake || follows.includes(true) || claims.some((c) => c.keeper === id && c.moving)) { this.block(); this.draw(); }
+    const due: number[] = [];
+    claims.forEach((c, i) => {
+      if (c.turn === 0) return;
+      if (c.keeper !== id) { if ((c.tell && c.sent > 0.5) || Math.min(c.heard, c.sent) > BEAT * 2.5) due.push(i); return; }
+      const live = !t.rest[i];
+      if ((c.moving && !live) || c.sent > (live ? TICK : BEAT) || (c.tell && c.sent > 0.5)) due.push(i);
+      c.moving = live;
+    });
+    if (!due.length || !send) return;
+    claims.forEach((c, i) => { if (c.turn && c.keeper === id && c.sent > BEAT / 2 && !due.includes(i)) due.push(i); }); // the quiet ones go together
+    send({ k: "yd", h: Math.round(this.loud * 100) / 100, b: due.map((i) => {
+      const c = claims[i], { p, q } = c.goal ?? bodies[i];
+      c.sent = 0;
+      c.tell = false;
+      return [i, c.turn, c.keeper, c.moving && c.keeper === id ? 1 : 0, ...[p[0] - YARD_PROPS.x, p[1] - this.base, p[2] - YARD_PROPS.z].map((v) => Math.round(v * 1000)), ...q.map((v) => Math.round(v * 10000))];
+    }) });
+    this.loud = 0;
   }
-  private settle(at: { p: V; q: Q }[]) {
-    this.tumble.bodies.forEach((b, i) => { b.p = [...at[i].p]; b.q = [...at[i].q]; });
-    this.tumble.sleep();
-    this.goal = null;
-    this.moving = false;
-    this.block();
-    this.draw();
+  /** Eases one towards where its keeper has it. */
+  private follow(i: number, c: Claim, dt: number) {
+    const b = this.tumble.bodies[i], g = c.goal!, k = 1 - Math.exp(-dt * 14), on = b.q.reduce((n, v, j) => n + v * g.q[j], 0), from = b.p;
+    if (!c.moving && Math.hypot(...b.p.map((v, j) => g.p[j] - v)) < 1e-4 && Math.abs(on) > 0.99999) {
+      Object.assign(b, { p: g.p, q: g.q, v: [0, 0, 0], w: [0, 0, 0] });
+      c.goal = null;
+      return true;
+    }
+    b.p = b.p.map((v, j) => v + (g.p[j] - v) * k) as V;
+    b.v = b.p.map((v, j) => (dt > 0 ? (v - from[j]) / dt : 0)) as V;
+    const q = b.q.map((v, j) => v + (g.q[j] * (on < 0 ? -1 : 1) - v) * k), l = Math.hypot(...q);
+    b.q = q.map((v) => v / l) as Q;
+    return true;
   }
 
-  /** What another player's client says of the yard. Anything malformed or out of the yard is dropped. */
+  /** What another player's client says of the yard. Anything malformed, or out of reach or of the yard, is dropped. */
   receive(ev: { [key: string]: unknown }, id: string) {
-    const { e, o, b } = ev, n = this.tumble.bodies.length;
-    if (typeof e !== "number" || !Number.isSafeInteger(e) || e < 1 || e > 1e9 || typeof o !== "string" || !o || o.length > 64) return;
-    if (!Array.isArray(b) || b.length !== n * 7 || !b.every((v) => typeof v === "number" && Number.isFinite(v))) return;
-    const goal = this.tumble.bodies.map((_, i) => {
-      const [x, y, z, ...q] = b.slice(i * 7, i * 7 + 7) as number[], l = Math.hypot(...q);
-      return { p: [YARD_PROPS.x + x / 1000, this.base + y / 1000, YARD_PROPS.z + z / 1000] as V, q: q.map((v) => v / l) as Q, ok: l > 1000 && Math.hypot(x, z) < (YARD_PROPS.r + 0.5) * 1000 && Math.abs(y) < 5000 };
-    });
-    if (!goal.every((g) => g.ok)) return;
-    if (e < this.turn || (e === this.turn && o > this.keeper)) { this.tell = true; return; } // behind the times
-    if (o === id) {
-      // others remember this player's work from before they left and came back
-      if (this.keeping(id) && e === this.turn) return;
-      this.turn = e;
-      this.keeper = id;
-      this.settle(goal);
-      return;
+    if (!Array.isArray(ev.b) || ev.b.length > TIDY.length) return;
+    let went = 0.02, at: V | null = null;
+    for (const row of ev.b as unknown[]) {
+      if (!Array.isArray(row) || row.length !== 11) continue;
+      const [i, turn, keeper, m, ...n] = row as [number, number, string, number, ...number[]];
+      const c = Number.isInteger(i) ? this.claims[i] : undefined;
+      if (!c || !Number.isInteger(turn) || turn === 0 || (turn | 0) !== turn || typeof keeper !== "string" || !keeper || keeper.length > 64 || !n.every((v) => typeof v === "number" && Number.isFinite(v))) continue;
+      const p: V = [YARD_PROPS.x + n[0] / 1000, this.base + n[1] / 1000, YARD_PROPS.z + n[2] / 1000], l = Math.hypot(...n.slice(3)), up = p[1] - this.ground(p[0], p[2]);
+      if (l < 1000 || Math.hypot(n[0], n[2]) > (YARD_PROPS.r + 0.5) * 1000 || up < 0.15 || up > 1.8) continue;
+      if (turn === c.turn ? keeper > c.keeper : !later(turn, c.turn)) { c.tell = true; continue; } // behind the times
+      if (keeper === id && c.keeper === id && turn === c.turn) continue;
+      const b = this.tumble.bodies[i], far = Math.hypot(...p.map((v, j) => v - b.p[j]));
+      if (far > went) { went = far; at = p; }
+      Object.assign(c, { turn, keeper, goal: { p, q: n.slice(3).map((v) => v / l) as Q }, heard: 0, moving: m === 1 && keeper !== id, tell: false });
     }
-    if (this.keeper !== o) this.tumble.sleep();
-    this.turn = e;
-    this.keeper = o;
-    this.goal = goal;
-    this.heard = 0;
-    this.moving = ev.m === 1;
-    if (typeof ev.h === "number" && ev.h > 0.05) {
-      const went = goal.map((g, i) => Math.hypot(...g.p.map((v, j) => v - this.tumble.bodies[i].p[j]))), [x, y, z] = goal[went.indexOf(Math.max(...went))].p;
-      this.knocked({ x, y, z }, Math.min(1, ev.h));
-    }
+    if (at && typeof ev.h === "number" && ev.h > 0.05) this.knocked({ x: at[0], y: at[1], z: at[2] }, Math.min(1, ev.h));
   }
 }

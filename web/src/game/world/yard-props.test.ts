@@ -73,14 +73,14 @@ test("yard: both pushing at once, from two sides and starting on the same frame,
   a.go = [0, -3.4]; b.go = [0, -3.4];
   l.run(12);
   assert.ok(apart(a, b) < 0.003, `apart ${apart(a, b)}`);
-  assert.equal(a.yard.keeper, b.yard.keeper);
+  assert.deepEqual(a.yard.claims.map((c) => c.keeper), b.yard.claims.map((c) => c.keeper));
 });
 
 test("yard: turn about, and someone who comes late or comes back is told how it stands", () => {
   const a = new Client("a", 14, -1), b = new Client("b", 11.5, 0), l = new Link([a, b], 0.15);
   a.go = [0, 3.4]; l.run(2); a.go = [0, -3.4]; l.run(5);
   b.go = [0, 3.4]; l.run(2); b.go = [0, -3.4]; l.run(5);
-  assert.equal(a.yard.keeper, "b");
+  assert.ok(a.yard.claims.some((c) => c.keeper === "b"));
   const c = new Client("c", 5, -6);
   l.all.push(c);
   l.run(6);
@@ -112,8 +112,8 @@ test("yard: idle it says next to nothing, and rubbish from the wire is dropped",
   const n = l.sent, was = JSON.stringify(places(b));
   l.run(20);
   assert.ok(l.sent - n <= 6, `${l.sent - n} in 20 s`);
-  const ok = { k: "yd", e: 99, o: "z", m: 0, b: Array(42).fill(0) };
-  for (const bad of [{ ...ok }, { ...ok, e: "9" }, { ...ok, e: NaN }, { ...ok, o: 5 }, { ...ok, b: [1] }, { ...ok, b: Array(42).fill(1e7) }, { ...ok, b: Array(42).fill(null) }, {}]) b.yard.receive(bad, "b");
+  const row = [0, 99, "z", 0, 0, 325, 0, 0, 0, 0, 10000], swap = (k: number, v: unknown) => ({ k: "yd", b: [row.map((o, n) => (n === k ? v : o))] });
+  for (const bad of [{}, { k: "yd", b: 4 }, { k: "yd", b: [row.slice(1)] }, swap(0, 9), swap(0, "0"), swap(1, 0.5), swap(1, 2 ** 40), swap(2, 5), swap(4, 9000), swap(5, 4900), swap(5, -4900), swap(5, NaN), swap(10, 0), swap(10, null)]) b.yard.receive(bad, "b");
   l.run(1);
   assert.equal(JSON.stringify(places(b)), was);
 });
@@ -152,4 +152,58 @@ test("yard: it moves its own corners of the merged meshes and nobody else's", ()
     assert.ok(now.slice(0, 72).every((v, k) => v === was[i][k]) && now.slice(n - 72).every((v, k) => v === was[i][n - 72 + k]), m.name);
     if (m.name === "planks") assert.ok(now.some((v, k) => v !== was[i][k]));
   });
+});
+
+test("yard: two players can each push their own at once, as freely as alone", () => {
+  const shove = (both: boolean) => {
+    const a = new Client("a", 14, 0.4), b = new Client("b", 8.7, -0.4), l = new Link(both ? [a, b] : [b], 0.15);
+    a.go = [0, 3.4]; b.go = [0, 3.4];
+    const from = b.at.z;
+    l.run(1.4);
+    const went = b.at.z - from;
+    a.go = b.go = [0, -3.4];
+    l.run(12);
+    if (both) assert.ok(apart(a, b) < 0.003, `apart ${apart(a, b)}`);
+    return went;
+  };
+  const alone = shove(false), together = shove(true);
+  assert.ok(together > alone * 0.9, `${together} m against ${alone} m alone`);
+});
+
+test("yard: another world starts tidy, and does not take on the mess from the last one", () => {
+  const a = new Client("solo", 14, -1), l = new Link([a]);
+  a.yard.enter("mine");
+  a.go = [0, 3.4]; l.run(2.5);
+  a.yard.enter("mine");
+  assert.ok(moved(a) > 0.4);
+  a.yard.enter("theirs");
+  assert.ok(moved(a) < 1e-9 && !a.yard.tumble.awake);
+  a.id = "a2"; a.at = { x: 5, y: h(5), z: -6 }; a.go = [0, 0];
+  const b = new Client("b", 6, -6), l2 = new Link([a, b]);
+  l2.run(15);
+  assert.ok(moved(b) < 1e-9 && l2.sent === 0);
+});
+
+test("yard: no turn a message can carry stops the next push from being heard", () => {
+  for (const turn of [2 ** 31 - 1, -(2 ** 31), 1e9]) {
+    const a = new Client("a", 14, -1), b = new Client("b", 5, -6), l = new Link([a, b]);
+    for (const c of [a, b]) c.yard.receive({ k: "yd", b: [[0, turn, "!", 0, 1400, 320, 1400, 0, 0, 0, 10000]] }, c.id);
+    a.go = [0, 3.4]; l.run(2.5); a.go = [0, -3.4]; l.run(12);
+    assert.ok(apart(a, b) < 0.003 && moved(b) > 0.4, `turn ${turn}: apart ${apart(a, b)}`);
+  }
+});
+
+test("yard: someone standing against a wedged crate does not keep it awake", () => {
+  const a = new Client("a", 12.7, 1.4), l = new Link([a]);
+  a.go = [0, 3.4];
+  l.run(4); // up against the smithy's step
+  let awake = 0;
+  a.go = [0, 0];
+  l.run(3);
+  l.run(4, () => (awake += a.yard.tumble.awake ? 1 : 0));
+  assert.equal(awake, 0);
+  const was = places(a)[3][0];
+  a.at = { x: was - 1.1, y: 0, z: places(a)[3][2] }; a.at.y = h(a.at.x); a.go = [3.4, 0];
+  l.run(1.5);
+  assert.ok(places(a)[3][0] > was + 0.2, "and it still shifts when next shoved");
 });

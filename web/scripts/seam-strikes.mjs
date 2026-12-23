@@ -67,9 +67,8 @@ try {
   await sql("select vm_equip_def($1::uuid, $2)", [char, "wpn_stone_pick"]);
   await V("refresh");
   const wallAt = async (id) => { const w = await seam(id); await stand("mine", w, -Math.sign(w.x - 17004) * 2.6, -1); };
-  await V("loadZone", "mine");
-  await V("teleport", 17004, 12, "mine");
-  await settle(6);
+  const descend = async () => { await V("loadZone", "mine"); await V("teleport", 17004, 12, "mine"); await settle(6); };
+  await descend();
   const id = "seam_mine_copper_0";
   await wallAt(id);
   await shot("1-whole");
@@ -86,8 +85,26 @@ try {
   await hold(800);
   await shot("4-yield");
   assert.equal(await count("mat_copper"), had + 3);
-  await hold(90000);
+  await hold(80000);
   await shot("5-sprouting");
+  if (!before) {
+    // 80 seconds on: the realm's row and the note of the break are both moved back, then the page is really reloaded
+    await sql("update vm_mine_state set regrow_at = regrow_at - interval '80 seconds' where character_id = $1::uuid", [char]);
+    await page.evaluate((id) => {
+      const k = "veyrmarch.seams." + localStorage.getItem("veyrmarch.char"), notes = JSON.parse(localStorage.getItem(k));
+      notes[id] -= 80000;
+      localStorage.setItem(k, JSON.stringify(notes));
+    }, id);
+    await V("beat");
+    await enter("Quarrier");
+    await until(() => window.__veyr.mining().available);
+    await V("god", true);
+    await V("renderMin", 24);
+    await descend();
+    await wallAt(id);
+    assert.equal((await seam(id)).left, 0, "still broken after the reload");
+    await shot("5b-after-reload");
+  }
   // the realm's own clock is moved on, not the rule: the row falls due, and the client's copy of it with it
   await sql("update vm_mine_state set regrow_at = now() where character_id = $1::uuid", [char]);
   await hold(null);
@@ -101,9 +118,9 @@ try {
   await page.waitForTimeout(1500);
   assert.equal(await strike(id), 3, "the returned seam can be struck again");
   log("returned and struck again");
+  await wallAt("seam_mine_amethyst_0");
+  await shot("7-gem-wall");
   if (!phone) {
-    await wallAt("seam_mine_amethyst_0");
-    await shot("7-gem-wall");
     await V("loadZone", "over");
     await V("teleport", -9, 43, "over");
     await settle(6);

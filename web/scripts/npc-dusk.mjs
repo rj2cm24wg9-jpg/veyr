@@ -1,6 +1,7 @@
 // Hearthfen's evening in the real village: somebody is at the lanterns as they catch, everyone gets home, and pictures of it.
 //   node scripts/npc-dusk.mjs --url http://127.0.0.1:4173/ --out /tmp/dusk --tag after --quality low --phone
 //   --dawn: the morning instead: out of their doors one by one, lanterns put out, off to work
+//   --noon: midday instead: work stops, they sit down to eat at the supper table, and go back
 //   --before: only the pictures, for a build without the evening routine
 // Software WebGL: pictures and counts only, never a frame rate.
 import { mkdirSync } from "node:fs";
@@ -48,6 +49,7 @@ const look = (x, z, lx, lz, settleFrames = 5) => h.view("over", x, z, Math.atan2
 try {
   await enterOnce("Watcher");
   if (process.argv.includes("--dawn")) await dawn();
+  else if (process.argv.includes("--noon")) await noon();
   else await dusk();
   console.log("counts", JSON.stringify(await h.V("perf")));
   check(h.errors.length === 0, "no page errors " + h.errors.slice(0, 3).join(" | "));
@@ -67,6 +69,47 @@ async function beside(v, away, r = 3.2, settle = 1) {
   // aim past their shoulder, so they are not behind the player
   const d = Math.hypot(v.x - px, v.z - pz) || 1;
   await look(px, pz, v.x + ((v.z - pz) / d) * 1.5, v.z - ((v.x - px) / d) * 1.5, settle);
+}
+
+async function noon() {
+  const table = [9, -14.4], seated = (v) => v.clip === "sit" || v.clip === "eat";
+  const who = () => h.V("villagers");
+  // a new character is put by their bedroll a moment after they enter: go and stand by the table until that has happened
+  const stand = async (x, z, settle = 3) => {
+    for (let i = 0; i < 6; i++) {
+      await look(x, z, table[0], table[1], settle);
+      const at = await h.V("state");
+      if (Math.hypot(at.x - x, at.z - z) < 0.6) return;
+    }
+    check(false, `could not stand at ${x}, ${z}`);
+  };
+  await pin(11);
+  await h.settle(6);
+  await stand(5, -16.4);
+  if (before) { await page.evaluate(() => window.__until(12.8)); await stand(5, -16.4); await shot("eating"); return; }
+  await page.evaluate(() => window.__until(11.9));
+  check((await who()).every((v) => v.day === "out"), "everybody at work before noon");
+  const said = new Set();
+  let shown = 0;
+  for (let i = 0; i < 60; i++) {
+    const s = await page.evaluate(() => new Promise((ok) => { window.__pass(1); requestAnimationFrame(() => requestAnimationFrame(() => ok({ text: [...document.querySelectorAll(".vm-npc p")].map((e) => e.textContent), sat: window.__veyr.villagers().filter((v) => v.clip === "sit" || v.clip === "eat").length }))); }));
+    for (const t of s.text) if (t) said.add(t);
+    if (s.sat >= 2 && !shown++) { await stand(5, -16.4, 1); await shot("gathering"); }
+  }
+  await page.evaluate(() => { if (window.__pin < 12.85) window.__until(12.85); });
+  await stand(5, -16.4, 5);
+  const at = await who();
+  console.log("noon", at.map((v) => `${v.id}:${v.x.toFixed(1)},${v.z.toFixed(1)}:${v.clip}:${v.day}`).join(" "));
+  console.log("said", [...said].join(" | "));
+  check(at.length > 0 && at.every((v) => v.day === "noon"), "everybody has stopped work");
+  check(at.filter(seated).length >= 6, `sat down to eat: ${at.filter(seated).length}`);
+  await shot("eating");
+  await stand(7.2, -11.2, 5);
+  await shot("table");
+  check(said.size > 0, "somebody is heard to say something at midday");
+  const b = await page.evaluate(() => { window.__until(14); return window.__veyr.villagers(); });
+  check(b.every((v) => v.day === "out" && v.clip !== "sit" && v.clip !== "eat"), "everybody back at work by two " + b.map((v) => `${v.id}:${v.x.toFixed(1)},${v.z.toFixed(1)}:${v.clip}`).join(" "));
+  check(b.every((v) => !(Math.hypot(v.x - table[0], v.z - table[1]) < 1)), "nobody left at the table");
 }
 
 async function dawn() {

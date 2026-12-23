@@ -1,12 +1,12 @@
 import { walk } from "../world/hearthfen-lanterns.ts";
 
 /**
- * Hearthfen at dusk and dawn: who goes round with the lanterns, who lives behind which door, and the ways between. Moved by
+ * Hearthfen at dusk and dawn (midday is village-noon.ts): who goes round with the lanterns, who lives behind which door, and the ways between. Moved by
  * play/crowd.ts. Cosmetic and per client, like the villagers: the hour is the realm's, the rest is not sent. The lights
  * themselves belong to world/hearthfen-lanterns.ts.
  */
 
-export type Pt = { x: number; z: number; /** stepped over: a garden rail between here and the last point */ hop?: boolean };
+export type Pt = { x: number; z: number; /** stepped over: a garden rail between here and the last point */ hop?: boolean; /** stepped in to or out of: a bench at a table */ step?: boolean };
 
 /** lamplighters set out as the sun goes down; everyone else drifts off between LEAVE and LEAVE + LEAVE_SPREAD */
 export const DUSK = 18.2, LEAVE = 19.1, LEAVE_SPREAD = 0.7;

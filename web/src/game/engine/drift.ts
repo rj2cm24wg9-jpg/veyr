@@ -60,13 +60,13 @@ export class DriftLayer {
           float d = max(0.1, -mv.z);
           gl_Position = projectionMatrix * mv;
           gl_PointSize = clamp(mix(0.055, 0.17 + s * 0.13, leaf) * uPx / d, mix(1.5, 3.0, leaf), 40.0);
-          // fade in at the box's edge and out in front of the lens, so nothing pops
+          // fade in at the box's edge and out between the lens and the hero, so nothing pops or covers a fight
           vec3 e = abs(o) / (BOX * 0.5);
-          float a = (1.0 - smoothstep(0.75, 1.0, max(e.x, max(e.y, e.z)))) * smoothstep(1.2, 3.0, d);
+          float a = (1.0 - smoothstep(0.75, 1.0, max(e.x, max(e.y, e.z)))) * smoothstep(3.0, 6.0, d);
           float spin = ph + uTime * (0.8 + s * 1.6);
           vTurn = vec4(cos(spin), sin(spin), 0.35 + 0.65 * abs(cos(uTime * (1.3 + s) + ph)), leaf);
           float tone = fract(s * 7.31);
-          vec3 col = tone < 0.35 ? vec3(0.62, 0.36, 0.08) : tone < 0.6 ? vec3(0.5, 0.17, 0.05) : tone < 0.85 ? vec3(0.42, 0.4, 0.1) : vec3(0.2, 0.27, 0.08);
+          vec3 col = tone < 0.35 ? vec3(0.62, 0.36, 0.08) : tone < 0.6 ? vec3(0.5, 0.17, 0.05) : tone < 0.85 ? vec3(0.42, 0.27, 0.08) : vec3(0.24, 0.23, 0.08);
           vC = vec4(mix(vec3(1.0, 0.82, 0.45), col, leaf), a * mix(0.6 + 0.3 * sin(uTime * 1.1 + ph), 1.0, leaf));
         }`,
       fragmentShader: /* glsl */ `
@@ -80,7 +80,7 @@ export class DriftLayer {
             float w = 0.52 * vTurn.z * (1.0 - q.y * q.y);
             a = 1.0 - smoothstep(w - 0.12, w, abs(q.x));
             shade = 0.72 + 0.28 * vTurn.z + (q.x > 0.0 ? 0.12 : -0.06);
-          } else a = smoothstep(1.0, 0.1, dot(q, q));
+          } else { a = max(0.0, 1.0 - dot(q, q)); a *= a * a; }
           a *= vC.a;
           if (a < 0.03) discard;
           gl_FragColor = vec4(vC.rgb * uLight * shade, a);

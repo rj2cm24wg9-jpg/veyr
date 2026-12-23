@@ -64,7 +64,7 @@ async function gather(p, kind, id, n) {
 }
 const BOARD = { x: -2.1, z: -15.3 }, FX = Math.sin(Math.PI - 0.5), FZ = Math.cos(Math.PI - 0.5);
 /** A giver's thanks can open a moment after the talk that earned it. */
-const hush = (p) => until(async () => { if ((await p.state()).mode !== "talk") return true; await p.V("press", "talk"); return false; }, { timeout: 20000, every: 150 });
+const hush = (p) => until(async () => { if ((await p.state()).mode !== "talk") return true; const t = await p.V("talkView"); if (t?.choices.length && !t.more) await p.V("choose", t.choices.at(-1).i); else await p.V("press", "talk"); return false; }, { timeout: 20000, every: 150 });
 async function before(p, d) { await hush(p); await p.teleport("over", BOARD.x + FX * d, BOARD.z + FZ * d); await p.V("face", Math.atan2(-FX, -FZ)); await p.V("renderMin", 1); await p.frames(5); }
 /** What the game's own HUD says when the board's button does not come up. */
 const why = async (p) => ({ state: await p.state(), hud: await p.page.evaluate(() => {

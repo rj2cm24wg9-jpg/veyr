@@ -1,18 +1,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Hud } from "../game/Game";
-import { MORE_LINES } from "../game/content";
+import { DIALOGUES } from "../game/data/dialogues";
 import { seraSays } from "../game/systems/cap-loop.ts";
 import { capOf, useBoardRead } from "./boardRead";
 
+/** How Sera greets someone she has no other business with, by day, by night and while her hunt is out. */
+const GREETINGS = ["hello", "night", "warg_wait", "after"].map((id) => DIALOGUES.sera.nodes[id].lines![0]);
+
 /**
- * Sera's part in the first armour (game/systems/cap-loop.ts). While the tracker sends a player to her, her two idle lines
- * are about the hides she paid; an offer, a quest step or anyone else's talk is passed on exactly as the game wrote it.
+ * Sera's part in the first armour (game/systems/cap-loop.ts). While the tracker sends a player to her, she greets them with
+ * the hides she paid; her replies, an offer, a quest step or anyone else's talk are passed on exactly as the game wrote them.
  */
 export function CapTalk({ hud, children }: { hud: Hud; children: (hud: Hud) => ReactNode }) {
   const { state, mark } = useBoardRead(capOf(`${hud.online?.code ?? ""}.${hud.name}`));
-  const [lines] = useState(() => (state === "new" || state === "read" ? seraSays((id) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0)) : null));
-  const talk = hud.talk, at = lines && talk?.name === "Sera" ? MORE_LINES.sera.indexOf(talk.text) : -1;
-  const said = at === 1 && state === "new";
-  useEffect(() => { if (said) mark("read"); }, [said, mark]);
-  return <>{children(lines?.[at] && talk ? { ...hud, talk: { ...talk, text: lines[at] } } : hud)}</>;
+  const [lines] = useState(() => (state === "new" || state === "read" ? seraSays((id) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0)).join(" ") : null));
+  const talk = hud.talk, said = !!lines && talk?.name === "Sera" && GREETINGS.includes(talk.text);
+  useEffect(() => { if (said && state === "new") mark("read"); }, [said, state, mark]);
+  return <>{children(said && talk ? { ...hud, talk: { ...talk, text: lines! } } : hud)}</>;
 }

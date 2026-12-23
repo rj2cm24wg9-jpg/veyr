@@ -95,8 +95,10 @@ async function talkTo(who) {
     await V("step", 5); await V("interact"); await page.waitForTimeout(60);
   }
   { const p = await V("state"); assert.equal(p.mode, "talk", `${who} answers: prompt ${JSON.stringify(await V("prompt"))}, player ${p.x.toFixed(1)},${p.z.toFixed(1)}, ${who} ${JSON.stringify(await V("npc", who))}`); }
-  for (let i = 0; i < 60 && (await V("state")).mode === "talk"; i++) { await V("press", "talk"); await V("step", 4); await page.waitForTimeout(60); }
+  for (let i = 0; i < 60 && (await V("state")).mode === "talk"; i++) { await onward(); await V("step", 4); await page.waitForTimeout(60); }
 }
+/** On to the next line; where the villager waits for a reply, take the last one, which is the goodbye. */
+async function onward() { const t = await V("talkView"); if (t?.choices.length && !t.more) await V("choose", t.choices.at(-1).i); else await V("press", "talk"); }
 const count = async (id) => Number((await V("state")).items.find((s) => s.startsWith(id + ":"))?.split(":")[1] ?? 0);
 /** To the nearest spot that still has something, `d` metres short of it, facing it. */
 async function toSpot(kind, d) {
@@ -246,7 +248,7 @@ async function playCap() {
   for (let i = 0; i < 60 && (await V("state")).mode !== "talk"; i++) { if (i % 6 === 0) { const n = await V("npc", "sera"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 2); } await V("step", 5); await V("interact"); await page.waitForTimeout(60); }
   for (let i = 0; i < 20 && (await V("state")).mode === "talk"; i++) {
     const t = await page.locator(".vm-talk p").getAttribute("aria-label").catch(() => null); if (t && !said.includes(t)) { said.push(t); await page.waitForTimeout(1800); if (said.length === 1) await page.screenshot({ path: `${out}/${only}-${before ? "before" : "cap"}-h2-sera.png` }); }
-    await V("press", "talk"); await page.waitForTimeout(250);
+    await onward(); await page.waitForTimeout(250);
   }
   note("Sera says:", said.join(" / "));
   if (!before) { assert.match(said.join(" "), /cover your head.*Those hides I paid you/); await expect("Gather fibre", 2, ["Leather 2/2", "Fibre 0/1"]); }

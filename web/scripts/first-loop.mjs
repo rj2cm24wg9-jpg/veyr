@@ -2,6 +2,7 @@
 // --beat wolves plays the one after it instead, from Sera's first word to the hide by the board (it is handed the knife).
 // --beat copper goes on from there: a Stone Pick at the bench, copper out of the creek, Mara, and her lantern by the board.
 // --beat sword starts as Mara is paid (handed the pick and her copper): copper again, wood and flint, her forge, and the castle road.
+// --beat castle starts armed (handed the sword): the forest road, the brass weight, the rocking horse, Cookie, and the board again.
 // --beat penn is Old Penn's errand, picked off the board as soon as Tanic is answered: the hives, four fibre, and the shelf of honey.
 // Every material is gathered where the gold marker stands; nothing is handed over in the first loop.
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
@@ -11,7 +12,7 @@ import assert from "node:assert/strict";
 import { arg, open } from "./lib/harness.mjs";
 
 const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
-const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword", penn = beat === "penn";
+const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword", penn = beat === "penn", castle = beat === "castle";
 const [width, height] = screens[only];
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", dpr: Number(arg("dpr", 1)), seed: 41, serviceWorkers: "block",
@@ -57,11 +58,18 @@ async function expect(title, step, needs = []) {
   note("ok:", title, needs.join(", "));
 }
 const BOARD = { x: -2.1, z: -15.3 }, FRONT = { x: Math.sin(Math.PI - 0.5), z: Math.cos(Math.PI - 0.5) };
+/** The game's own HUD state, as the interface was last handed it. */
+const hudNow = () => page.evaluate(() => {
+  const r = document.querySelector(".vm-tracker"); let f = r && r[Object.keys(r).find((k) => k.startsWith("__reactFiber"))];
+  while (f && !f.memoizedProps?.hud) f = f.return;
+  const u = f?.memoizedProps.hud; return u && { prompt: u.prompt, combat: u.combat, building: u.home?.building, chest: u.home?.chest, zone: u.zone, online: !!u.online, first: u.view.first, now: performance.now() };
+});
 async function readBoard() {
   await V("teleport", BOARD.x + FRONT.x * 1.9, BOARD.z + FRONT.z * 1.9, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z));
   await V("step", 12); await V("renderMin", 1); await V("step", 3);
   const b = page.locator(".vm-nb-cluster button");
   for (let i = 0; i < 40 && !(await b.count()); i++) { await V("step", 3); await page.waitForTimeout(100); }
+  if (!(await b.count())) note("no board button:", JSON.stringify(await hudNow()), JSON.stringify((await V("perspective")).eye));
   await b.click({ force: true }); // it bobs, so it is never "stable"
   await page.waitForSelector(".vm-nb"); await V("renderMin", 12); await page.waitForTimeout(350);
 }
@@ -201,7 +209,57 @@ async function playSword() {
   assert.doesNotMatch(await page.locator(".vm-nb-note.is-now").innerText(), /Make a Copper Sword/);
   await page.screenshot({ path: `${out}/${only}-sword-s4-board.png` });
   await closeBoard();
-  await until(async () => !(await card()), "the ordinary tracker is back");
+  await expect("Find Cookie's Castle", 1); // the castle road takes over at once
+}
+/** The castle road. The walk is skipped and Cookie's blows are not felt; every step is ended by the game's own rules. */
+async function playCastle() {
+  await V("god", true);
+  await talkTo("tanic"); await handKnife(); if (!before) await tapCard("Equip it");
+  await expect("Return to Tanic", 5); await talkTo("tanic");
+  await until(async () => /Sera/.test((await V("objective")).text ?? ""), "Sera's work is next");
+  await V("give", "wpn_copper_sword", 1); // armed: the starter path has nothing more to ask
+  await until(async () => /Castle/.test((await V("objective")).text ?? ""), "the road is next");
+  if (!before) {
+    await readBoard();
+    assert.match(await page.locator(".vm-nb-note.is-now, .vm-nb-note", { hasText: /Caller Cookie/i }).first().innerText(), /Find Cookie's Castle/);
+    await page.screenshot({ path: `${out}/${only}-castle-k0-board.png` });
+    await closeBoard();
+  }
+  const door = (await V("anchors")).castleDoor;
+  await V("teleport", door.x, door.z - 26, "over"); await V("face", 0); await V("step", 12);
+  await expect("Find Cookie's Castle", 1); await quiet(); await shot("k1-road");
+  await V("loadZone", "castle"); const OX = 1200, d = (await V("anchors")).dun; // the castle stands 1200 m east of everything else
+  await V("teleport", OX, d.weightHome.z - 6, "castle"); await V("aim", d.weightHome.x, d.weightHome.z); await V("soloPlace"); await V("step", 12);
+  await expect("Move the brass weight", 2); await quiet(); await shot("k2-weight");
+  for (let i = 0; i < 40 && !(await V("state")).flags.slab; i++) { // 1.6 m along its rails at every heave
+    const x = d.weightHome.x + Math.min(9, 1.6 * (i % 7));
+    await V("teleport", x, d.weightHome.z - 1.9, "castle"); await V("aim", x, d.weightHome.z); await V("step", 4);
+    if (/Heave/.test(await V("prompt"))) { await V("interact"); await V("step", 8); }
+  }
+  await expect("Silence the horse", 3);
+  const horse = async () => (await V("zoneMobs", "castle")).find((m) => m.k === "horse");
+  { const m = await horse(); await V("teleport", m.x, m.z - 8, "castle"); await V("face", 0); await V("step", 6); await quiet(); await shot("k3-horse"); }
+  await until(async () => { const m = await horse(); if (!m?.alive) return true; await V("teleport", m.x, m.z - 1.6, "castle"); await V("step", 2); await V("hitMob", "horse", 40); return false; }, "the horse is still");
+  await until(async () => { if ((await V("state")).flags.nursery) return true; await V("teleport", d.nurseryDoor.x, d.nurseryDoor.z - 1.5, "castle"); await V("aim", d.nurseryDoor.x, d.nurseryDoor.z); await V("soloPlace"); await V("step", 3); await V("interact"); return false; }, "the painted door opens");
+  await expect("Defeat Cookie", 4); // from here the game puts the boss's own bar in the tracker's place until it is over
+  await V("teleport", OX, 96, "castle"); await V("face", 0); await V("soloPlace"); await V("step", 10);
+  await until(async () => !["intro", "dormant"].includes((await V("bossState", "cookie"))?.st), "Cookie is up"); await quiet(); await shot("k4-cookie");
+  for (let i = 0; i < 260 && !(await V("state")).flags.cookie; i++) {
+    const b = await V("bossState", "cookie");
+    if (b && !["intro", "phase", "climb", "dying", "dead"].includes(b.st)) await V("strike", "cookie", 40);
+    await V("step", 14); await page.waitForTimeout(150); // the realm takes a blow only every quarter second
+  }
+  assert.ok((await V("state")).flags.cookie, "Cookie falls");
+  await until(async () => { const m = (await V("state")).mode; if (m === "play") return true; if (m === "reward") await V("press", "rewardClose"); return false; }, "the reward is put away");
+  await expect("Cookie is beaten", 4); await quiet(); await shot("k5-beaten");
+  await V("teleport", BOARD.x + FRONT.x * 3.4, BOARD.z + FRONT.z * 3.4, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("step", 20); await page.waitForTimeout(700);
+  await quiet(); await expect("Cookie is beaten", 4); await shot("k6-board-road");
+  if (before) return;
+  await readBoard();
+  assert.match(await page.locator(".vm-nb-won").innerText(), /The castle is quiet/);
+  await page.screenshot({ path: `${out}/${only}-castle-k7-board.png` });
+  await closeBoard();
+  await until(async () => !(await card())?.title.includes("Cookie"), "the good news gives way");
 }
 /** Off the starter path by the player's own choice, and back onto it. */
 async function playPenn() {
@@ -284,7 +342,7 @@ try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

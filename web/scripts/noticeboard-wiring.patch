@@ -1,4 +1,4 @@
-Puts the noticeboard, the first loop's guide, Sera's wolves, Mara's copper, the Copper Sword and Old Penn's errand after it in Hearthfen. Not applied: it edits shared files.
+Puts the noticeboard, the first loop's guide, Sera's wolves, Mara's copper, the Copper Sword, the castle road and Old Penn's errand after it in Hearthfen. Not applied: it edits shared files.
 
   git apply web/scripts/noticeboard-wiring.patch      (from the repository root)
 

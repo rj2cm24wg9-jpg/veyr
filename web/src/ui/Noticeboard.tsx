@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
 import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts";
+import { CASTLE_ID } from "../game/systems/castle-loop.ts";
 import { PENN_ID } from "../game/systems/penn-loop.ts";
 import { SWORD_ID } from "../game/systems/sword-loop.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
-import { boardRead, markBoard, nextRead, copperOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
+import { boardRead, markBoard, nextRead, castleOf, copperOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { usePanelFocus } from "./usePanelFocus";
 import "./noticeboard.css";
@@ -30,7 +31,8 @@ export function NoticeboardPrompt({ api, hud }: { api: GameApi; hud: Hud }) {
     const t = setInterval(() => setNear(canRead(first ? REACH.first : innerHeight > innerWidth ? REACH.tall : REACH.wide, performance.now())), 150);
     return () => clearInterval(t);
   }, [there, first]);
-  const show = near && there && !hud.prompt && !hud.combat && !hud.home?.building && !hud.home?.chest;
+  // not hidden "in combat": the game says so for as long as any foe is still after the player, even one stuck outside the stakes
+  const show = near && there && !hud.prompt && !hud.home?.building && !hud.home?.chest;
   useEffect(() => {
     if (!show) return;
     const key = (e: KeyboardEvent) => {
@@ -75,6 +77,8 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [third] = useState(() => paid && ["new", "done"].includes(boardRead(copperOf(who))));
   const armed = hud.items.some((i) => i.id === SWORD_ID);
   const [fourth] = useState(() => armed && ["new", "done"].includes(boardRead(swordOf(who))));
+  const beaten = notices.some((n) => n.id === CASTLE_ID && n.state === "done");
+  const [sixth] = useState(() => beaten && ["new", "done"].includes(boardRead(castleOf(who))));
   const smoked = notices.some((n) => n.id === PENN_ID && n.state === "done");
   const [fifth] = useState(() => smoked && ["new", "read", "done"].includes(boardRead(pennOf(who))));
   const { state: bees, mark: markBees } = useBoardRead(pennOf(who));
@@ -84,6 +88,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   useEffect(() => { if (taken && boardRead(pennOf(who)) === "read") markBoard(pennOf(who), "new"); }, [who, taken]);
   useEffect(() => { if (smoked) markBoard(pennOf(who), "over"); }, [who, smoked]);
   const news: [boolean, string, string][] = [ // the newest first; one is enough
+    [sixth, "The castle is quiet.", "Cookie is beaten, and the road east is open."],
     [fifth, "Smoke and Bees answered.", "Old Penn has left a skep and honey on the board's shelf."],
     [fourth, "Armed for the road.", "Your Copper Sword is made."],
     [third, "Third notice answered.", "Mara has hung a copper lantern by the board."],
@@ -95,6 +100,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   useEffect(() => { if (quiet) markBoard(wolvesOf(who), "over"); }, [who, quiet]);
   useEffect(() => { if (paid) markBoard(copperOf(who), "over"); }, [who, paid]);
   useEffect(() => { if (fourth) markBoard(swordOf(who), "over"); }, [who, fourth]);
+  useEffect(() => { if (sixth) markBoard(castleOf(who), "over"); }, [who, sixth]);
   useEffect(() => markBoard(who, nextRead(boardRead(who), hud.ember)), [who, hud.ember]);
   return (
     <div className="vm-panel-screen">

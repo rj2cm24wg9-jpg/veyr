@@ -5,7 +5,7 @@ import { QUESTS } from "../data/quests.ts";
  * A new character's first loop: wake, read the noticeboard, speak to Tanic, gather, make a knife, go back to him, done.
  * It only words and orders what the game already asks for ("The Bell Rang"); the quest itself decides every step.
  */
-export type LoopStage = "read" | "speak" | "gather" | "make" | "equip" | "hunt" | "dress" | "return" | "done";
+export type LoopStage = "read" | "speak" | "gather" | "make" | "equip" | "hunt" | "dress" | "road" | "weight" | "horse" | "fight" | "return" | "done";
 /** What the marker in the world stands over; "goal" is wherever the game's own objective is. */
 export type LoopMark = "board" | "goal" | "hives" | "mat_flint" | "mat_wood" | "mat_fibre" | "mat_copper" | null;
 export type LoopView = {

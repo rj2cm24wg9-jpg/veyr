@@ -60,11 +60,11 @@ test("CLIP_ALIAS maps the shared pose names to the Warlord's Meshy clips", () =>
   assert.ok(MOBS_TS.includes('a.pose(cn("Running_A")'), "run pose does not go through cn()");
 });
 
-test("the Warlord GLB carries exactly the four clips the alias maps to", () => {
+test("the Warlord GLB carries the four clips the alias maps to, and the shared idle, stagger and death", () => {
   const buf = readFileSync(at("../../../public/models/shared_boss_warlord_ironclad.glb"));
   const jsonLen = buf.readUInt32LE(12);
   const j = JSON.parse(buf.toString("utf8", 20, 20 + jsonLen));
-  assert.deepEqual((j.animations ?? []).map((a: { name?: string }) => a.name), ["Running", "Walking", "Attack", "Axe_Spin_Attack"]);
+  assert.deepEqual((j.animations ?? []).map((a: { name?: string }) => a.name).sort(), ["Attack", "Axe_Spin_Attack", "Death_A", "Hit_A", "Idle", "Idle_Combat", "Running", "Walking"]);
 });
 
 test("spawn wl1 is the Warlord, standing with the redcaps in the Giant Forest", () => {

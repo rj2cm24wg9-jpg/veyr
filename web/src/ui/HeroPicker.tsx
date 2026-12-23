@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GameApi, Look } from "../game/Game";
 import type { StackJson } from "../net/realm";
 import { PICKABLE, heroOf } from "../game/heroes";
-import { BODY_NAMES, COATS, HAIRS, HAIR_STYLES, SKINS, heroLook } from "../game/look";
+import { ARCHER_GREEN, BODY_NAMES, COATS, HAIRS, HAIR_STYLES, SKINS, heroLook } from "../game/look";
 
 /**
  * CHAR-HEROES: the hero selection screen. The chosen hero stands as the live 3D model on the
@@ -19,7 +19,7 @@ const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"
 /** "Ser Hallam Voss" is Hallam, "The Unmarked" is Unmarked */
 const shortName = (n: string) => n.replace(/^(Ser|Brother|The) /, "").split(" ")[0];
 /** the player's own character: no hero, so the build, hair, beard and coat are theirs to choose */
-const UNMARKED = { id: "unmarked", name: "The Unmarked", title: "No class, no mark", blurb: "The seals do not know you. Make them your own.", colours: COATS, colourSlot: "coat" } as const;
+const UNMARKED = { id: "unmarked", name: "The Unmarked", title: "No class, no mark", blurb: "The seals do not know you. Make them your own.", colours: [ARCHER_GREEN, ...COATS.slice(1)], colourSlot: "coat" } as const;
 const entry = (i: number) => heroOf(i) ?? UNMARKED;
 const STYLES = HAIR_STYLES.map((s) => (s === "bald" ? "Shaved" : s[0].toUpperCase() + s.slice(1)));
 const SLOT_LABEL = { cloak: "Cloak", tabard: "Tabard", coat: "Coat", fur: "Furs", sash: "Sash" } as const;
@@ -190,6 +190,7 @@ export function HeroPicker({
                   Bearded
                 </button>
               </div>
+              <p className="vm-hero-note">Your hood covers your hair and beard.</p>
             </div>
           </>
         )}

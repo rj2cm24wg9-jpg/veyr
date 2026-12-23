@@ -8,7 +8,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { loadGobkit } from "./gobkit";
 import { armourFromCode } from "./gear";
 import { heroModelUrl } from "../heroes";
-import { dyeHero } from "../engine/hero-dye";
+import { dyeArcher, dyeHero } from "../engine/hero-dye";
 import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
 import { type ModelActor, dressAdventurer, loadModel, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
 
@@ -133,7 +133,9 @@ export class RemotePlayer {
       // as the local player is dressed (Game.ts buildPlayer): weapon and shield stay on the rig, the skin adopts them
       void loadGobkit(REAL_SKIN_URL).then((t) => {
         if (this.rig !== rig) return;
-        this.skin = new RealSkin(rig, sharedClone(t.scene));
+        const model = sharedClone(t.scene);
+        dyeArcher(model, this.look);
+        this.skin = new RealSkin(rig, model);
       }, () => {});
       return;
     }
@@ -154,6 +156,7 @@ export class RemotePlayer {
     loadMeshyPlayer().then((tpl) => {
       if (this.rig !== rig) return;
       const a = makeMeshyPlayer(tpl);
+      dyeArcher(a.root, this.look);
       for (const c of rig.group.children) c.visible = false;
       rig.group.add(a.root);
       this.actor = a;

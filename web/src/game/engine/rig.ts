@@ -104,7 +104,7 @@ class RigBuilder {
 
 // ------------------------------------------------------------ part shapes (bone space)
 
-import type { HeroPaint } from "./hero-dye.ts";
+import type { ArcherPaint, HeroPaint } from "./hero-dye.ts";
 import { heroHead, heroMaterial, heroOutfit, type BeardStyle, type Features, type HeroHair, type Outfit } from "./hero-parts.ts";
 import { ell, cap, cyl, box, cone, rot, at, closedLathe, curvedPlate, arcShell, type ShellRing } from "./shapes.ts";
 /** Sky-coloured rim light for anything alive, so figures lift off the ground behind them. */
@@ -192,6 +192,8 @@ export type HumanLook = {
   models?: HeroModels;
   /** the colours those bodies are painted in (hero-dye.ts) */
   paint?: HeroPaint;
+  /** the look the shared archer body is painted in; other coats and skins are dyed on (hero-dye.ts) */
+  archer?: ArcherPaint;
   features?: Features;
   beardStyle?: BeardStyle;
   outfit?: Outfit;

@@ -711,7 +711,7 @@ input {
   background: radial-gradient(circle at 50% 35%, rgba(46, 38, 30, 0.92), rgba(14, 12, 10, 0.92));
   color: var(--gold);
   font-family: var(--font-display);
-  font-size: 34px;
+  font-size: var(--fs-h2);
   line-height: 1;
   padding-bottom: 4px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
@@ -770,7 +770,6 @@ input {
   .vm-hero-arrow {
     width: 44px;
     height: 44px;
-    font-size: 28px;
   }
 }
 

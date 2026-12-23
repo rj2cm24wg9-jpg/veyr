@@ -152,7 +152,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { loadGobkit } from "./play/gobkit";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 import { heroModelUrl, heroOf } from "./heroes";
-import { dyeHero } from "./engine/hero-dye";
+import { dyeArcher, dyeHero } from "./engine/hero-dye";
 
 // ------------------------------------------------------------------ public types
 
@@ -1793,6 +1793,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
         });
         if (heroUrl) dyeHero(model, lookToHuman(look));
+        else dyeArcher(model, lookToHuman(look));
         show();
         playerSkin = new RealSkin(rig, model, { armour: !heroUrl, keepTorso: !!heroUrl });
       }, show);

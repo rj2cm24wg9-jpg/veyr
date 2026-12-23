@@ -69,7 +69,7 @@ export default defineConfig({
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
           if (/\/src\/game\/world\/hearthfen-[^/]+\.ts$/.test(id)) return "hearthfen";
           // The hero roster and the shapes its bodies are built from: the same, for the same reason.
-          if (/\/src\/game\/(heroes|engine\/hero-parts|engine\/shapes)\.ts$/.test(id)) return "heroes";
+          if (/\/src\/game\/(heroes|engine\/hero-parts|engine\/hero-dye|engine\/shapes)\.ts$/.test(id)) return "heroes";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

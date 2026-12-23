@@ -17,6 +17,8 @@ export type Look = { body: 0 | 1 | 2; skin: number; hair: 0 | 1 | 2 | 3; hairCol
 export const SKINS = [0xf0d8c0, 0xe2c0a0, 0xc8a080, 0xa07858, 0x6e4a32];
 export const HAIRS = [0x2a2118, 0x5a3a22, 0x8a5a2a, 0xb89a6a, 0x9a3a22, 0xd8d0c4];
 export const COATS = [0x7a6248, 0x5e6b45, 0x6a3b2a, 0x3c4458, 0x8a7a5a, 0x2e2a26];
+/** the first coat as the shared archer body shows it: the green it is painted in (hero-dye.ts dyes the others on) */
+export const ARCHER_GREEN = 0x44683a;
 export const HAIR_STYLES = ["tied", "short", "long", "bald"] as const;
 export const BODY_NAMES = ["Slight", "Average", "Broad"];
 
@@ -43,6 +45,7 @@ export function lookToHuman(l: Look, armour?: ArmourLook): HumanLook {
     return out;
   }
   return {
+    archer: { coat: COATS[0], skin: SKINS[1] },
     armour,
     skin,
     hair,

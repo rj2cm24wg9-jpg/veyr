@@ -48,7 +48,7 @@ export const EVENINGS: Record<string, Evening> = {
   "south-bed": { home: "west", lamps: true, hop: { x: -13.2, z: -18.4 } },
   "well-carrier": { home: "corner", lamps: true },
   "road-walker": { home: "east" },
-  "west-bed": { home: "west" },
+  "west-bed": { home: "west", hop: { x: -17.6, z: 4.6 } },
   "bell-a": { home: "corner" },
   "bell-b": { home: "north" },
   "smithy-sweeper": { home: "lane" },

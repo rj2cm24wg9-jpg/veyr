@@ -223,12 +223,17 @@ export class Crowd {
     });
   }
 
+  /** somebody who takes turns talking, close enough to talk to: not while the other is away at work */
+  private company(m: Member) {
+    return this.members.some((o) => o !== m && o.job?.turn !== undefined && o.day === "out" && Math.hypot(o.p.x - m.p.x, o.p.z - m.p.z) < 2.6);
+  }
+
   /** what a person does when they are where they mean to be */
   private atRest(m: Member): Clip {
     if (m.job) {
       const clip = m.job.stops[m.at].clip ?? (m.job.gait === "carry" ? "hold" : "idle");
       if (m.job.turn === undefined || clip !== "talk") return clip;
-      return Math.floor(this.clock / TURN) % 2 === m.job.turn ? "talk" : "idle";
+      return Math.floor(this.clock / TURN) % 2 === m.job.turn && this.company(m) ? "talk" : "idle";
     }
     return Math.floor(this.clock / TURN + m.p.phase * 3) % 3 === 0 ? "talk" : "idle";
   }
@@ -289,12 +294,18 @@ export class Crowd {
       m.rest -= dt;
       m.hail -= dt;
       const seated = m.sat && !!m.place?.from;
+      // at work, and which work: a passer-by gets a word, and then they get on with it
+      const stop = m.job && m.day === "out" && !m.path.length ? m.job.stops[m.at] : null;
+      // work is done at the thing itself, not a step short of it
+      const near = stop?.clip ? 0.08 : 0.3;
+      const task = dist <= near ? stop : null;
+      const busy = !!task?.clip && task.clip !== "talk";
       if (m.answer > 0 && (m.answer -= dt) <= 0 && m.sat) this.say(m, REPLY_LINES);
       if (m.job && dpl < 3.6 && m.rest <= 0 && m.hail <= 0) {
         m.hail = HAIL;
         m.rest = HAIL_REST;
         const early = isMorning(hour), late = isEvening(hour);
-        const lines = m.day === "noon" ? NOON_LINES : early ? (m.lamp ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : EVENING_LINES) : m.job.lines;
+        const lines = m.day === "noon" ? NOON_LINES : early ? (m.lamp ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : EVENING_LINES) : task?.say ?? m.job.lines;
         m.said = lines[(m.heard++ + (early || late || m.day === "noon" ? this.members.indexOf(m) : 1)) % lines.length];
       }
       if (seated) {
@@ -304,9 +315,24 @@ export class Crowd {
         p.z += (m.tz - p.z) * ease;
         turnTo(p, m.place!.face, dt * 6);
         p.clip = m.hail > 0 || Math.floor(this.clock / TURN) % 3 === m.slot % 3 ? "sit" : "eat";
+      } else if (task?.clip === "weave") {
+        // sat to it on a bench: they talk without getting up
+        const ease = Math.min(1, dt * 6);
+        p.x += dx * ease;
+        p.z += dz * ease;
+        turnTo(p, task.face ?? p.yaw, dt * 6);
+        p.clip = "weave";
+        m.wait -= dt;
+        if (m.wait <= 0) this.next(m);
       } else if (dpl < 1 && !m.hop && m.p.clip !== "light") {
         // step aside from the player rather than stand in their way
-        const ax = (p.x - player.x) / (dpl || 1), az = (p.z - player.z) / (dpl || 1);
+        let ax = (p.x - player.x) / (dpl || 1), az = (p.z - player.z) / (dpl || 1);
+        if (stop && !stop.wait && dist < 1.6) this.next(m); // stood on the corner they were turning at: near enough
+        else if (dist > near) {
+          // on their way somewhere: round the player on the side that gets them there, not back and forth
+          const side = az * dx - ax * dz < 0 ? -1 : 1;
+          [ax, az] = [ax * 0.5 + az * side * 0.87, az * 0.5 - ax * side * 0.87];
+        }
         pace = 1.6;
         const s = resolve(p.x + ax * 1.6 * dt, p.z + az * 1.6 * dt);
         p.x = s.x;
@@ -321,7 +347,7 @@ export class Crowd {
         m.yawn -= dt;
         p.clip = "wake";
         turnTo(p, Math.atan2(dx, dz), dt * 3);
-      } else if (dist > 0.3) {
+      } else if (dist > near) {
         const step = Math.min(dist, pace * dt);
         const nx = p.x + (dx / dist) * step, nz = p.z + (dz / dist) * step;
         const s = m.hop ? { x: nx, z: nz } : resolve(nx, nz);
@@ -333,7 +359,8 @@ export class Crowd {
         p.clip = walk;
         if (m.stuck > (m.job ? 1.5 : 0.1)) {
           m.stuck = 0;
-          if (m.path.length) this.corner(m);
+          if (this.detour(m, clear)) this.corner(m);
+          else if (m.path.length) this.corner(m);
           else if (m.job && m.day === "out") this.next(m);
           else {
             m.tx = p.x;
@@ -350,10 +377,10 @@ export class Crowd {
         const stop = m.job.stops[m.at];
         m.wait -= dt;
         if (m.wait <= 0 && m.job.stops.length > 1) this.next(m);
-        // somebody close by gets their attention; otherwise they mind their work
+        // somebody close by gets the attention of anyone with nothing in hand
         if (stop.wait > 0) {
-          p.clip = dpl < 2.6 ? (m.job.gait === "carry" ? "hold" : "idle") : this.atRest(m);
-          if (dpl < 2.6) turnTo(p, toPlayer, dt * 3);
+          p.clip = dpl < 2.6 && !busy ? (m.job.gait === "carry" ? "hold" : "idle") : this.atRest(m);
+          if (dpl < 2.6 && !busy) turnTo(p, toPlayer, dt * 3);
           else if (stop.face !== undefined) turnTo(p, stop.face, dt * 2.5);
         }
       } else {
@@ -376,6 +403,15 @@ export class Crowd {
     }
     this.batches.forEach((b, k) => b?.flush(this.clock, live[k]));
     this.yard?.update(dt, night, visible, groundAt, resolve, player, cam);
+  }
+
+  /** caught on something: the way round it to where they were going, if there is one that is not the way they tried */
+  private detour(m: Member, clear: (x: number, z: number) => boolean) {
+    if (!m.job || m.hop) return false;
+    const way = wayHome(m.p, { x: m.tx, z: m.tz }, clear);
+    if (!way || way.length < 2) return false;
+    m.path.unshift(...way);
+    return true;
   }
 
   private corner(m: Member) {

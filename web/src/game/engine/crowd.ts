@@ -29,16 +29,16 @@ export type Outfit = { skin: number; hair: number; top: number; bottom: number }
 
 /** 12 frames of each clip, one after another, as rows of the texture */
 export const FRAMES = 12;
-export const CLIPS = ["idle", "walk", "talk", "sweep", "hoe", "carry", "hold", "light", "wake", "sit", "eat"] as const;
+export const CLIPS = ["idle", "walk", "talk", "sweep", "hoe", "carry", "hold", "light", "wake", "sit", "eat", "draw", "feed", "hammer", "weave", "stow"] as const;
 export type Clip = (typeof CLIPS)[number];
 export const ROWS = FRAMES * CLIPS.length;
 /** cycles a second of the clips that stay on the spot; walking clips run at pace / STRIDE */
-const RATE: Record<Clip, number> = { idle: 0.22, walk: 1, talk: 0.32, sweep: 0.5, hoe: 0.45, carry: 1, hold: 0.22, light: 0.4, wake: 0.34, sit: 0.3, eat: 0.2 };
+const RATE: Record<Clip, number> = { idle: 0.22, walk: 1, talk: 0.32, sweep: 0.5, hoe: 0.45, carry: 1, hold: 0.22, light: 0.4, wake: 0.34, sit: 0.3, eat: 0.2, draw: 0.55, feed: 0.4, hammer: 0.75, weave: 0.35, stow: 0.22 };
 /** metres covered by one walk cycle at full height: twice the ground a planted foot passes under the hip */
 const SWING = 0.36;
 export const STRIDE = 4 * 0.93 * Math.sin(SWING);
 
-type Kind = "static" | "legL" | "legR" | "shinL" | "shinR" | "armL" | "armR" | "foreL" | "foreR" | "head" | "torso" | "broom" | "hoe" | "basket";
+type Kind = "static" | "legL" | "legR" | "shinL" | "shinR" | "armL" | "armR" | "foreL" | "foreR" | "head" | "torso" | "broom" | "hoe" | "basket" | "load";
 type Part = { geo: THREE.BufferGeometry; kind: Kind };
 /** which of a person's colours a vertex takes; 0 keeps the vertex colour as it is */
 const FIXED = 0, SKIN = 1, HAIR = 2, TOP = 3, BOTTOM = 4;
@@ -183,7 +183,7 @@ function parts(c: Costume): Part[] {
   basket.translate(0, -0.01, 0.03);
   add(tint(basket, FIXED, 0x9a7440), "basket");
   add(slab(0.24, 0.02, 0.24, V(0, 0.04, 0.03), FIXED, 0x4a3a26), "basket");
-  for (const [x, z, c] of [[-0.06, 0, 0x8a4630], [0.06, 0.04, 0x9a7a3a]] as const) add(ball(V(x, 0.075, 0.03 + z), V(0.066, 0.06, 0.066), FIXED, c, 5, 3), "basket");
+  for (const [x, z, c] of [[-0.06, 0, 0x8a4630], [0.06, 0.04, 0x9a7a3a]] as const) add(ball(V(x, 0.075, 0.03 + z), V(0.066, 0.06, 0.066), FIXED, c, 5, 3), "load");
   return out;
 }
 
@@ -198,7 +198,14 @@ type Pose = {
   toolTilt: number;
   /** seated: the basket, shrunk to a bowl, is in the left hand, and the skirts lie over the lap */
   seated?: true;
+  /** the tool made to another size, held somewhere other than between the hands, or a basket with nothing in it */
+  toolSize?: readonly [number, number, number];
+  toolAt?: readonly [number, number, number];
+  empty?: true;
 };
+
+/** how much smaller than the basket the bowl is */
+const BOWL = 0.46;
 
 /** One frame of a clip; `ph` runs 0..2π over the clip. Negative x swings a limb forward. */
 function poseAt(clip: Clip, ph: number, stride: number): Pose {
@@ -279,6 +286,79 @@ function poseAt(clip: Clip, ph: number, stride: number): Pose {
       p.nod = -0.42;
       p.sway = s * 0.01;
       break;
+    case "draw":
+      // winding a well: both hands round the crank, the back going with them
+      p.armL = p.armR = -1.12 - 0.26 * s;
+      p.elbL = p.elbR = -0.55 - 0.32 * co;
+      p.hug = 0.3;
+      p.pitch = 0.16 + 0.1 * s;
+      p.nod = 0.12;
+      p.sway = 0;
+      break;
+    case "feed": {
+      // a basket on the left hip; the right hand goes in it, and out again in a wide cast
+      const cast = Math.max(0, s) ** 0.6;
+      p.tool = "basket";
+      p.empty = true;
+      p.toolSize = [0.8, 0.8, 0.8];
+      p.toolAt = [-0.2, 1.06, 0.2];
+      p.armL = -0.2;
+      p.elbL = -1.25;
+      p.armR = -0.35 - 0.75 * cast;
+      p.elbR = -1.45 + 1.15 * cast;
+      p.yaw = 0.3 - 0.55 * cast;
+      p.pitch = 0.14;
+      p.nod = 0.26;
+      p.sway = 0;
+      break;
+    }
+    case "hammer": {
+      // up slowly, down fast; the left hand steadies what is being mended. The mallet is the broom, cut short
+      const lift = Math.pow(0.5 - 0.5 * co, 1.7);
+      p.armR = -0.6 - 0.95 * lift;
+      p.elbR = -0.75 - 0.65 * lift;
+      p.armL = -0.8;
+      p.elbL = -0.4;
+      p.pitch = 0.22 - 0.1 * lift;
+      p.nod = 0.24;
+      p.sway = 0;
+      p.tool = "broom";
+      p.toolSize = [0.85, 0.32, 0.85];
+      p.toolTilt = -1.3 - 1.0 * lift;
+      break;
+    }
+    case "weave":
+      // sat with an empty basket on the lap, one hand holding the rim and the other drawing a withy through
+      p.seated = true;
+      p.bob = 0.55 - HIP;
+      p.legL = p.legR = -1.47;
+      p.kneeL = 1.42;
+      p.kneeR = 1.34;
+      p.tool = "basket";
+      p.empty = true;
+      p.toolSize = [0.9, 0.9, 0.9];
+      p.toolAt = [0, 1.12, 0.33];
+      p.armL = -0.5;
+      p.elbL = -0.95;
+      p.armR = -0.62 - 0.38 * Math.max(0, s);
+      p.elbR = -0.95 - 0.55 * Math.max(0, s);
+      p.hug = 0.12;
+      p.pitch = 0.14;
+      p.nod = 0.34 - 0.1 * Math.max(0, s);
+      p.sway = 0;
+      break;
+    case "stow": {
+      // a full basket set down with a straight arm and a bent back, looked over, and lifted again
+      const down = 0.5 - 0.5 * co;
+      p.armL = p.armR = -0.12 - 0.5 * down;
+      p.elbL = p.elbR = -1.15 + 0.8 * down;
+      p.hug = 0.06;
+      p.pitch = 0.72 * down - 0.03;
+      p.nod = 0.1 * down;
+      p.sway = 0;
+      p.tool = "basket";
+      break;
+    }
     case "sit":
     case "eat": {
       // on a bench 0.47 m up, a bowl in the left hand; the right goes from bowl to mouth, or makes a point
@@ -291,6 +371,7 @@ function poseAt(clip: Clip, ph: number, stride: number): Pose {
       p.armL = -0.42;
       p.elbL = -1.25;
       p.tool = "basket";
+      p.toolSize = [BOWL, BOWL, BOWL];
       p.hug = 0.16;
       p.sway = 0;
       if (clip === "eat") {
@@ -340,9 +421,6 @@ function lapPoint(p: THREE.Vector3) {
   p.set(p.x * 0.72, HIP - 0.06 + 0.15 * front, p.z * 0.6 + Math.min(d, 0.34) * front);
 }
 
-/** how much smaller than the basket the bowl is */
-const BOWL = 0.46;
-
 export type Baked = {
   /** rest geometry: position, normal, color, aPart, indexed */
   geometry: THREE.BufferGeometry;
@@ -362,18 +440,20 @@ export function bakeCostume(c: Costume): Baked {
   const n = pos.count;
   if (n > 4096) throw new Error(`crowd body has ${n} vertices; the baked frames take at most 4096`);
   const data = new Float32Array(n * ROWS * 4);
-  const tmp = new THREE.Vector3(), hands = new THREE.Vector3(), other = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), hands = new THREE.Vector3(), other = new THREE.Vector3(), size = new THREE.Vector3();
   const stride = c.cut === "cloak" ? 0.7 : 1;
   for (let row = 0; row < ROWS; row++) {
     const k = poseAt(CLIPS[Math.floor(row / FRAMES)], ((row % FRAMES) / FRAMES) * Math.PI * 2, stride);
     armPoint(hands.set(-(SX + 0.027), WRIST - 0.06, 0.03), -1, true, k);
     armPoint(other.set(SX + 0.027, WRIST - 0.06, 0.03), 1, true, k);
-    if (!k.seated) hands.add(other).multiplyScalar(0.5);
+    if (k.toolAt) hands.set(...k.toolAt);
+    else if (k.tool === "broom" && k.toolSize) hands.copy(other);
+    else if (!k.seated) hands.add(other).multiplyScalar(0.5);
     else hands.add(other.set(0.05, 0.04, 0.02));
     let i = 0;
     for (const p of ps) {
       const cnt = p.geo.getAttribute("position").count;
-      const tool = p.kind === "broom" || p.kind === "hoe" || p.kind === "basket";
+      const tool = p.kind === "broom" || p.kind === "hoe" || p.kind === "basket" || p.kind === "load";
       for (let j = 0; j < cnt; j++, i++) {
         tmp.fromBufferAttribute(pos, i);
         let upper = true;
@@ -386,9 +466,9 @@ export function bakeCostume(c: Costume): Baked {
           case "armR": case "foreR": armPoint(tmp, 1, p.kind === "foreR", k); break;
           case "head": rotAbout(tmp, 0, SHOULDER, 0, k.nod - k.pitch * 0.5, k.turn - k.yaw * 0.6, 0); break;
           case "static": if (k.seated) lapPoint(tmp); upper = false; break;
-          case "broom": case "hoe": case "basket":
+          case "broom": case "hoe": case "basket": case "load":
             // a tool nobody is using folds to a point inside the chest
-            if (k.tool === p.kind) { if (k.seated) tmp.multiplyScalar(BOWL); rotAbout(tmp, 0, 0, 0, k.toolTilt, 0, 0); tmp.add(hands); } else tmp.set(0, 1.2, 0);
+            if (k.tool === p.kind || (p.kind === "load" && k.tool === "basket" && !k.empty)) { if (k.toolSize) tmp.multiply(size.set(...k.toolSize)); rotAbout(tmp, 0, 0, 0, k.toolTilt, 0, 0); tmp.add(hands); } else tmp.set(0, 1.2, 0);
             break;
         }
         if (upper) rotAbout(tmp, 0, HIP, 0, k.pitch, k.yaw, k.sway * 0.5);
@@ -413,6 +493,15 @@ export function bakeCostume(c: Costume): Baked {
   for (const g of geos) g.dispose();
   merged.dispose();
   return { geometry: rest, vat: tex, triangles: (merged.index ? merged.index.count : n) / 3 };
+}
+
+/** The baked frames as the GPU gets them: half floats, good to a millimetre at a person's size, in half the memory. */
+function halve(tex: THREE.DataTexture) {
+  const full = tex.image.data as Float32Array, half = new Uint16Array(full.length);
+  for (let i = 0; i < full.length; i++) half[i] = THREE.DataUtils.toHalfFloat(full[i]);
+  tex.image.data = half;
+  tex.type = THREE.HalfFloatType;
+  return tex;
 }
 
 /** seconds a person takes to go from one clip to the next */
@@ -489,6 +578,7 @@ export class CrowdBatch {
     const count = people.length;
     this.count = count;
     this.baked = bakeCostume(costume);
+    halve(this.baked.vat);
     this.uniforms = { uVat: { value: this.baked.vat }, uTime: { value: 0 } };
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, side: THREE.DoubleSide });
     this.mat.onBeforeCompile = (s) => {

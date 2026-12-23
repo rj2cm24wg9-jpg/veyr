@@ -787,7 +787,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, worn = false) {
       }
     }
   }
-  if (a.trinket) for (const t of trinketParts(a.trinket, !!a.chest)) add(t.bone, t.geo, t.color, t.metal);
+  if (a.trinket) for (const t of trinketParts(a.trinket, !!a.chest, cuirass)) add(t.bone, t.geo, t.color, t.metal);
   if (a.hands === "studded") {
     // Bone-Studded Bracers: a long leather forearm guard with bone studs; the fingers stay bare
     for (const side of ["L", "R"]) {

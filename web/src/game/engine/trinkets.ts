@@ -12,9 +12,10 @@ export type TrinketPart = { bone: "chest" | "handR" | "hips"; geo: THREE.BufferG
 
 /**
  * The pieces in their bone's frame, a touch larger than life so they read on a phone.
- * `plate`: a chest piece is worn, so the amulet lies further out to clear it.
+ * `plate`: a chest piece is worn, so the amulet lies further out to clear it; `fitted`: that piece is the slim
+ * iron cuirass, so it lies closer in.
  */
-export function trinketParts(kind: TrinketLook, plate: boolean): TrinketPart[] {
+export function trinketParts(kind: TrinketLook, plate: boolean, fitted = false): TrinketPart[] {
   const metal = SETTING[kind];
   if (kind === "bell") {
     const cup = new THREE.CylinderGeometry(0.02, 0.045, 0.07, 8).translate(0.12, -0.09, 0.085);
@@ -27,7 +28,7 @@ export function trinketParts(kind: TrinketLook, plate: boolean): TrinketPart[] {
     const stone = new THREE.OctahedronGeometry(0.022).translate(-0.032, -0.06, 0);
     return [{ bone: "handR", geo: band, color: metal, metal: true }, { bone: "handR", geo: stone, color: GEM.ring, metal: false }];
   }
-  const z = plate ? 0.16 : 0.125;
+  const z = fitted ? 0.16 : plate ? 0.222 : 0.125;
   const chain = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.09, 0.21, z - 0.06), new THREE.Vector3(-0.06, 0.13, z - 0.02), new THREE.Vector3(0, 0.055, z),
     new THREE.Vector3(0.06, 0.13, z - 0.02), new THREE.Vector3(0.09, 0.21, z - 0.06),

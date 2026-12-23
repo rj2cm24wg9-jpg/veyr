@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FALL_SECONDS, fallAngle } from "../woodcutting.ts";
 import { Colliders } from "../world/collide.ts";
-import { CROWN, CUSHION, FallingTree, LOG_HALF, LOG_R, LogPile, STUMP_R, STUMP_TOP, TRUNK, clearFall, newLog, trunkRadius, type Ground, type LogBody } from "./timber.ts";
+import { CROWN, CUSHION, FallingTree, LOG_HALF, LOG_R, LogPile, STUMP_R, STUMP_TOP, TRUNK, clearFall, newLog, trunkRadius, type Ground, type LogBody, type Solid } from "./timber.ts";
 
 const LANDS: Record<string, Ground> = {
   flat: () => 2,
@@ -152,4 +152,149 @@ test("timber: walking into a resting log rolls it, and a wall stops it", () => {
   const m = newLog(0, 2 + LOG_R, 0, 0, 0, 3, 0, 0, 1);
   settle([m], () => 2, 60, 5, (x, z, r) => ({ x, z: Math.min(z, 0.8 - r) }));
   assert.ok(m.z < 0.8 && m.asleep);
+});
+
+/** The two ends of a log's core, `f` of its half length out. */
+const tips = (l: LogBody, f: number) => [-1, 1].map((e) => {
+  const h = LOG_HALF * l.size * f * e, c = Math.cos(l.pitch);
+  return { x: l.x + Math.cos(l.yaw) * c * h, y: l.y + Math.sin(l.pitch) * h, z: l.z - Math.sin(l.yaw) * c * h };
+});
+type P = { x: number; y: number; z: number };
+const apart = ([a, b]: P[], [c, d]: P[]) => {
+  let least = Infinity;
+  const vx = d.x - c.x, vy = d.y - c.y, vz = d.z - c.z, vv = vx * vx + vy * vy + vz * vz;
+  for (let i = 0; i <= 20; i++) {
+    const x = a.x + (b.x - a.x) * i / 20 - c.x, y = a.y + (b.y - a.y) * i / 20 - c.y, z = a.z + (b.z - a.z) * i / 20 - c.z;
+    const t = Math.min(1, Math.max(0, (x * vx + y * vy + z * vz) / vv));
+    least = Math.min(least, Math.hypot(x - vx * t, y - vy * t, z - vz * t));
+  }
+  return least;
+};
+/** Six logs thrown one after another on one spot, the way cuts throw them, with or without a trunk coming down there. */
+function heap(ground: Ground, seed: number, trunk: boolean) {
+  let r = seed * 7919 + 1;
+  const any = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  const pile = new LogPile(ground), logs: LogBody[] = [], size = [1, 1.5, 1.9][seed % 3];
+  const trees = trunk ? [new FallingTree({ x: -1.2, y: ground(-1.2, 0), z: 0, size, fx: 1, fz: 0, side: 1 }, ground, fallAngle, FALL_SECONDS)] : [];
+  for (let f = 0; f < 480; f++) {
+    if (logs.length < 6 && f >= logs.length * 20) logs.push(newLog(any() * 0.1, ground(0, 0) + 0.85 + any() * 0.4, any() * 0.1, 0.7 + any() * 0.6, 2.4, 0.7 + any() * 0.6, any() * 6.3, 1.6, logs.length % 3 ? 1 : 1.25));
+    for (const t of trees) t.update(1 / 60);
+    pile.update(1 / 60, [...logs], trees);
+  }
+  return { pile, logs, trees };
+}
+
+for (const [name, ground] of [...Object.entries(LANDS), ["a steep bank", (x: number) => 2 + x * 0.4] as [string, Ground]]) test(`timber: logs heaped on ${name} lie across each other, still, and not in each other`, () => {
+  let raised = 0;
+  for (let seed = 0; seed < 12; seed++) for (const trunk of [false, true]) {
+    const { pile, logs, trees } = heap(ground, seed, trunk), what = `heap ${seed}${trunk ? " with a trunk" : ""}`;
+    assert.ok(logs.every((l) => l.asleep), `${what} comes to rest`);
+    for (const [i, l] of logs.entries()) {
+      const r = LOG_R * l.size;
+      for (const e of tips(l, 1)) assert.ok(e.y - r - ground(e.x, e.z) > -0.02, `${what}: log ${i} is in the ground`);
+      if (l.y - ground(l.x, l.z) > r * 1.8) raised++;
+      for (const o of logs.slice(i + 1)) assert.ok(apart(tips(l, 0.8), tips(o, 0.8)) > r + LOG_R * o.size - 0.012, `${what}: two logs overlap`);
+      for (const t of trees) assert.ok(apart(tips(l, 0.8), [along(t, 0), along(t, TRUNK)]) > r + trunkRadius(TRUNK) * t.at.size - 0.012, `${what}: a log is in the trunk`);
+    }
+    const was = JSON.stringify(logs);
+    for (let i = 0; i < 120; i++) pile.update(1 / 60, [...logs], trees);
+    assert.equal(JSON.stringify(logs), was, `${what} does not stir again`);
+  }
+  assert.ok(raised > 0, "some lie on others");
+});
+
+test("timber: take the bottom log away and what lay on it comes down", () => {
+  let fell = 0;
+  for (let seed = 0; seed < 12; seed++) {
+    const { pile, logs } = heap(() => 2, seed, false), top = logs.findIndex((l) => l.y > 2 + LOG_R * l.size * 1.8);
+    if (top < 0) continue;
+    const l = logs[top], was = l.y;
+    for (let i = 0; i < 240; i++) pile.update(1 / 60, [l], []);
+    assert.ok(l.asleep && l.y < was - 0.03 && Math.abs(l.y - 2 - LOG_R * l.size) < 0.01, `left at ${(l.y - 2).toFixed(2)}`);
+    fell++;
+  }
+  assert.ok(fell > 2);
+});
+
+test("timber: a second trunk comes to rest across the first, and down when the first has gone", () => {
+  let crossed = 0;
+  for (const ground of [LANDS.flat, LANDS["a side slope"], LANDS["broken ground"]]) for (const z of [-3, -4.5, -6]) for (const size of [1, 1.5]) {
+    const live: FallingTree[] = [], add = (x: number, tz: number, s: number, fx: number, fz: number) => {
+      const t = new FallingTree({ x, y: ground(x, tz), z: tz, size: s, fx, fz, side: 1 }, ground, fallAngle, FALL_SECONDS, () => live);
+      live.push(t); return t;
+    };
+    const first = add(0, 0, 1, 1, 0);
+    for (let i = 0; i < 240; i++) first.update(1 / 60);
+    const lay = JSON.stringify([first.a, first.b]), second = add(2.6, z, size, 0, 1);
+    let jump = 0;
+    for (let i = 0; i < 300; i++) { const a = second.a.y, b = second.b.y; second.update(1 / 60); jump = Math.max(jump, second.a.y - a, second.b.y - b); }
+    assert.ok(second.asleep && jump < 0.2, `it stops, and is not thrown up (${jump.toFixed(2)})`);
+    assert.equal(JSON.stringify([first.a, first.b]), lay, "the first is not disturbed");
+    const gap = apart([along(second, 0), along(second, TRUNK)], [along(first, 0), along(first, TRUNK)]);
+    assert.ok(gap > trunkRadius(TRUNK) * (1 + size) - 0.02, `${gap.toFixed(3)} between them`);
+    if (gap > 0.4 * (1 + size)) continue; // it missed
+    crossed++;
+    const high = second.b.y + second.a.y;
+    live.shift();
+    for (let i = 0; i < 300; i++) second.update(1 / 60);
+    assert.ok(second.asleep && second.b.y + second.a.y <= high + 0.01);
+  }
+  assert.ok(crossed > 5, `${crossed} crossed`);
+});
+
+for (const [name, ground] of Object.entries(LANDS)) test(`timber: the three logs of one tree, thrown alike on ${name}, end in one heap`, () => {
+  let met = 0, up = 0;
+  for (let turn = 0; turn < 12; turn++) {
+    const c = Math.cos(turn * 0.52), s = Math.sin(turn * 0.52), pile = new LogPile(ground), logs: LogBody[] = [];
+    for (let f = 0; f < 300; f++) {
+      if (logs.length < 3 && f >= logs.length * 54) logs.push(newLog(c * 0.29, ground(0, 0) + 0.85, s * 0.29, c * 1.98, 2.4, s * 1.98, Math.atan2(c, s) + 0.25, 1.6, 1));
+      pile.update(1 / 60, [...logs], []);
+    }
+    assert.ok(logs.every((l) => l.asleep), "at rest");
+    const near = logs.filter((l) => logs.some((o) => o !== l && apart(tips(l, 0.8), tips(o, 0.8)) < 2 * LOG_R + 0.03)).length;
+    if (near === 3) met++;
+    if (logs.some((l) => l.y - ground(l.x, l.z) > LOG_R * 1.4)) up++;
+  }
+  assert.ok(met >= 9, `all three met in ${met} of 12`);
+  if (name === "flat") assert.equal(up, 12, "and one lies up on the others");
+});
+
+test("timber: as a log dwindles away what lay on it settles with it, and nothing hangs", () => {
+  let tried = 0;
+  for (let seed = 0; seed < 12; seed++) {
+    const { pile, logs } = heap(() => 2, seed, false), top = logs.findIndex((l) => l.y > 2 + LOG_R * l.size * 1.8);
+    if (top < 0) continue;
+    tried++;
+    const l = logs[top];
+    let drop = 0;
+    for (let i = 1; i <= 60; i++) {
+      for (const o of logs) if (o !== l) o.fade = 1 - i / 60;
+      const was = l.y;
+      pile.update(1 / 60, [...logs], []);
+      drop = Math.max(drop, was - l.y);
+    }
+    assert.ok(l.y - 2 - LOG_R * l.size < 0.05, `left ${(l.y - 2).toFixed(2)} up`);
+    assert.ok(drop < 0.05, `it sinks and does not drop: ${drop.toFixed(3)} in a frame`);
+  }
+  assert.ok(tried > 2);
+});
+
+test("timber: a log that comes down on its end topples", () => {
+  for (const ground of Object.values(LANDS)) for (let turn = 0; turn < 8; turn++) {
+    const l = newLog(0, ground(0, 0) + 0.9, 0, 0.2, 0, 0, turn, 0, 1.25), pile = new LogPile(ground), mid = l.y, k = LOG_HALF * 1.25 / Math.sqrt(3);
+    for (const [e, s] of [[l.a, 1], [l.b, -1]] as const) { e.x = s * k * 0.12; e.z = 0; e.y = mid + s * k * 0.99; }
+    for (let i = 0; i < 360; i++) pile.update(1 / 60, [l], []);
+    assert.ok(l.asleep && Math.abs(l.pitch) < 0.6, `left standing at ${l.pitch.toFixed(2)}`);
+  }
+});
+
+test("timber: a log leaves the tree it was cut from at the speed it was thrown, and is still stopped by a wall", () => {
+  const solid: Solid = (x, z, r) => { const d = Math.hypot(x, z), out = 0.4 + r; return d < out && d > 1e-4 ? { x: x / d * out, z: z / d * out } : { x: Math.min(x, 1.5 - r), z }; };
+  const l = newLog(0.29, 2.85, 0, 2, 2.4, 0, Math.PI / 2, 1.6, 1), pile = new LogPile(() => 2, solid);
+  for (let i = 0; i < 240; i++) {
+    const was = l.x;
+    pile.update(1 / 60, [l], []);
+    if (i && i < 18) assert.ok(Math.abs((l.x - was) * 60 - 2) < 0.1, `${((l.x - was) * 60).toFixed(2)} m/s`);
+    assert.ok(l.x < 1.5);
+  }
 });

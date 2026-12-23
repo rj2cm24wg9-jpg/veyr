@@ -544,8 +544,10 @@ test("GP-mining: the migration can be run twice and restores only the mining fea
     await pg.exec(sql);
     await pg.exec(sql);
     const { rows } = await pg.query("select id, x, z, tier, hits, drops from vm_mine_defs order by id");
-    assert.equal(rows.length, SEAMS.length);
-    for (const s of SEAMS) {
+    // the cave seams came later, with CAVES-01.sql (checked in caves01.test.mjs); this rollout carries the rest
+    const shipped = SEAMS.filter((s) => !s.zone.startsWith("cave_"));
+    assert.equal(rows.length, shipped.length);
+    for (const s of shipped) {
       const row = rows.find((r) => r.id === s.id);
       const d = ORES[s.ore];
       assert.ok(Math.abs(row.x - (ZONES[s.zone].ox + s.x)) < 0.002);
@@ -2486,6 +2488,8 @@ test("GP-craft-level: the owner's migration is items.ts's levels, and runs twice
   await db.exec("update vm_recipes set level = 1");
   await db.exec(sql);
   await db.exec(sql);
+  // the cave recipes and their levels came later, with CAVES-01.sql: a realm runs both, in order
+  await db.exec(readFileSync(new URL("./migrations/CAVES-01.sql", import.meta.url), "utf8"));
   for (const r of RECIPES) assert.equal((await one("select level from vm_recipes where id = $1", [r.id])).level, r.level ?? 1, r.id);
 });
 

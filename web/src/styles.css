@@ -1327,6 +1327,19 @@ input {
   border-radius: var(--r-sm);
 }
 .vm-prompt svg { flex-shrink: 0; }
+/* a cave's name, danger and warning: all of it is read before going in, so it wraps and is never cut */
+.vm-prompt.is-long {
+  width: max-content;
+  height: auto;
+  min-height: 46px;
+  padding: 6px 14px 6px 12px;
+  border-radius: 16px;
+  font-size: var(--fs-body-s);
+  line-height: 1.25;
+  white-space: normal;
+  text-align: left;
+}
+.vm-prompt.is-long span { overflow: visible; }
 .vm-prompt-announcement {
   position: absolute;
   width: 1px;
@@ -2780,7 +2793,8 @@ input {
 .vm-chart-key i { width: 19px; height: 19px; }
 .vm-chart-pin svg { width: 17px; height: 17px; }
 .vm-chart-key svg { width: 13px; height: 13px; }
-.vm-chart :is(.me, .goal, .way, .shrine, .npc, .shop, .ally) { --pin-ink: #342419; }
+.vm-chart :is(.me, .goal, .way, .cave, .shrine, .npc, .shop, .ally) { --pin-ink: #342419; }
+.vm-chart .cave { --pin-ground: #b9a58a; }
 .vm-chart .me { --pin-ink: var(--c-text); --pin-ground: #372822; }
 .vm-chart .goal { --pin-ground: #f1c369; }
 .vm-chart .way { --pin-ground: #d7bc90; }
@@ -2821,6 +2835,16 @@ input {
 .vm-lands li { padding: 2px 8px; border-radius: var(--r-2xl-l); background: rgba(231, 220, 200, 0.08); color: var(--bone); }
 .vm-lands li.unseen { color: var(--muted); font-style: italic; }
 .vm-lands li.here { background: rgba(var(--gold-rgb), 0.28); color: #fff1cc; }
+.vm-caves { display: grid; gap: 3px; font-size: var(--fs-caption); color: var(--bone); }
+.vm-caves > b { color: var(--gold); font-weight: 400; }
+.vm-caves ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 132px; overflow-y: auto; }
+.vm-caves li { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 2px 8px; border-radius: var(--r-2xl-l); background: rgba(231, 220, 200, 0.06); }
+.vm-caves li.unseen .vm-cave-name { color: var(--muted); font-style: italic; }
+.vm-caves li.here { background: rgba(var(--gold-rgb), 0.22); }
+.vm-cave-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-cave-land { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-cave-tier { white-space: nowrap; letter-spacing: 0.02em; }
+.vm-cave-level { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px), (max-height: 460px) {
   .vm-minimap-button {
     width: 88px;
@@ -3440,6 +3464,8 @@ html.vm-sheet-page body {
     bottom: 112px;
     max-width: min(250px, calc(100vw - 310px - var(--sal) - var(--sar)));
   }
+  /* it sits level with the first-person button, which ends 216px in */
+  .vm-prompt.is-long { max-width: clamp(170px, calc(100vw - 478px - var(--sal) - var(--sar)), 250px); }
   .vm-banner {
     top: 27%;
   }

@@ -432,7 +432,9 @@ test("regression: wild animals keep their old kinds' network places; the rabbit 
   assert.equal(kinds[6], "deer");
   assert.equal(kinds[27], "rabbit");
   // AI-02 appended the Warlord (it was missing, so its snapshots sent kind -1)
-  assert.equal(kinds[kinds.length - 1], "warlord");
+  assert.equal(kinds[28], "warlord");
+  // CAVES-01 appended the cave creatures after it, so every older kind keeps its place
+  assert.deepEqual(kinds.slice(29), ["cave_spider", "cave_bat"]);
   assert.equal(new Set(kinds).size, kinds.length);
 });
 

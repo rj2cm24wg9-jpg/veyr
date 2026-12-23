@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Chart, ChartMark } from "../game/data/chart";
+import { CAVE_TIERS } from "../game/data/caves";
+import { CaveSketch } from "./CaveSketch";
 import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
 const labels: Record<Kind, string> = {
-  me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion", place: "Place",
+  me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion", place: "Place", cave: "Cave",
 };
-const rank: Record<Kind, number> = { me: 0, goal: 1, way: 2, shrine: 3, place: 4, shop: 5, npc: 6, ally: 7 };
+const rank: Record<Kind, number> = { me: 0, goal: 1, way: 2, cave: 3, shrine: 4, place: 5, shop: 6, npc: 7, ally: 8 };
 const order = (Object.keys(rank) as Kind[]).sort((a, b) => rank[a] - rank[b]);
 const symbol: Record<Kind, React.ReactNode> = {
   me: <path d="m8 2 5 11-5-2-5 2Z" fill="currentColor" />,
@@ -16,6 +18,7 @@ const symbol: Record<Kind, React.ReactNode> = {
   shrine: <path d="M8 2c1 3.5 3.7 4.4 3.7 7a3.7 3.7 0 0 1-7.4 0C4.3 7 6 6 8 2ZM3 14h10" />,
   npc: <><circle cx="8" cy="5" r="2.4" /><path d="M3.4 14v-1.5a4.6 4.6 0 0 1 9.2 0V14Z" /></>,
   shop: <path d="M3 7.5V14h10V7.5M6 14v-3.7h4V14M2 7.5l1.5-4.3h9L14 7.5ZM6.5 3.2 6 7.5m3.5-4.3.5 4.3" />,
+  cave: <><path d="M1.5 14 5 5.5l2 2L9.5 3l5 11Z" /><path d="M6 14a2 2.6 0 0 1 4 0" fill="currentColor" /></>,
   ally: <><circle cx="5.5" cy="5.5" r="2" /><path d="M2 13v-1a3.5 3.5 0 0 1 7 0v1Zm8-9.5a2 2 0 0 1 0 4m1.4 1.2a3.5 3.5 0 0 1 2.6 3.4v.9h-2.5" /></>,
 };
 
@@ -25,7 +28,7 @@ function Seal({ kind, yaw }: { kind: Kind; yaw?: number }) {
 }
 
 function layOut(c: Chart, size: { w: number; h: number; dpr: number }) {
-  const marks = [{ ...c.me, k: "me" as const, label: "Your position" }, ...c.marks];
+  const marks: (ChartMark | (Chart["me"] & { k: "me"; label: string; tier?: undefined }))[] = [{ ...c.me, k: "me" as const, label: "Your position" }, ...c.marks];
   const used: { x: number; y: number }[] = [];
   const totals = new Map<string, number>();
   return marks.sort((a, b) => rank[a.k] - rank[b.k]).map((mark) => {
@@ -60,6 +63,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const [focus, setFocus] = useState<string>();
   const [selection, setSelection] = useState<string>();
   const { zone, survey, name, marks, explored, goalElsewhere, alliesElsewhere, lands, me } = chart;
+  const { caves } = chart;
 
   useLayoutEffect(() => {
     const node = field.current!;
@@ -102,7 +106,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         </svg>
         {pins.map((pin) => (
           <button key={pin.id} type="button" className={`vm-chart-pin ${pin.k}`}
-            style={{ left: pin.x, top: pin.y }} aria-label={`${labels[pin.k]}: ${pin.label}`}
+            style={{ left: pin.x, top: pin.y, ...(pin.tier ? { "--pin-ground": CAVE_TIERS[pin.tier].color } as React.CSSProperties : null) }} aria-label={`${labels[pin.k]}: ${pin.label}`}
             aria-pressed={selection === pin.id}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(pin.id); }}
             onPointerLeave={() => setHover(undefined)}
@@ -122,6 +126,23 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}
       {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}
       {alliesElsewhere.map((a) => <p className="vm-chart-note" key={a.name}><b>{a.name}:</b> in {a.land}</p>)}
+      {caves.length > 0 && (
+        <div className="vm-caves" aria-label="Cave journal">
+          <b>Caves found</b>
+          <ul>
+            {caves.map((c) => (
+              <li key={c.id} data-cave={c.id} className={`${c.here ? "here" : ""} ${c.entered ? "" : "unseen"}`}>
+                <span className="vm-cave-name">{c.name}</span>
+                <span className="vm-cave-land">{c.land}</span>
+                <span className="vm-cave-tier" style={{ color: CAVE_TIERS[c.tier].color }}
+                  aria-label={`${CAVE_TIERS[c.tier].name}, danger ${c.skulls} of 5`}>{CAVE_TIERS[c.tier].name} {"◆".repeat(c.skulls)}</span>
+                <span className="vm-cave-level">{c.level}</span>
+              </li>
+            ))}
+          </ul>
+          {caves.map((c) => c.sketch && <CaveSketch key={c.sketch.id} sketch={c.sketch} />)}
+        </div>
+      )}
       <ol className="vm-lands" aria-label="Lands">
         {lands.map((l) => (
           <li key={l.id} data-zone={l.id} className={`${l.here ? "here" : ""} ${l.visited ? "" : "unseen"}`} aria-current={l.here ? "location" : undefined}>

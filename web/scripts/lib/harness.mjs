@@ -50,7 +50,7 @@ export async function open({ url, width = 1280, height = 720, dpr = 1, quality =
     await page.waitForSelector(".vm-title");
     await click("^Single Player");
     for (let i = 0; i < 300 && !(await inPlay()); i++) {
-      if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", name).catch(() => {}); await click("^(Create|Wake in Hearthfen)$"); }
+      if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", name, { timeout: 3000 }).catch(() => {}); /* the screen can close between the look and the fill */ await click("^(Create|Wake in Hearthfen)$"); }
       else (await click("^(Continue|Play)$")) || (await click("^(New Character|New World|Create)"));
       await page.waitForTimeout(1500);
     }

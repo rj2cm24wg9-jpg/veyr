@@ -190,7 +190,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{prompt}</div>
       {!hud.home?.building && !hud.home?.chest && <div className="vm-cluster">
         {prompt && (
-          <button type="button" className="vm-btn vm-prompt" onClick={() => api.press("interact")}>
+          <button type="button" className={`vm-btn vm-prompt${prompt.length > 34 ? " is-long" : ""}`} onClick={() => api.press("interact")}>
             <Glyph name={promptIcon as "hand"} size={22} />
             <span>{prompt}</span>
             {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}

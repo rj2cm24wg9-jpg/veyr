@@ -2,9 +2,13 @@
 // revealed can be tested without the game. Positions are zone-local metres; nothing here moves anything.
 import { PORTALS, SHRINES, ZONES, ZONE_IDS, toLocal, zoneAt, type ZoneId } from "./zones.ts";
 import { decodeSurvey, exploredPercent, pointRevealed } from "./discovery.ts";
+import { sketchSeen, type CaveSketch } from "./caveSketch.ts";
+import { CAVES, CAVE_TIERS, isCave, levelText, type CaveTier } from "./caves.ts";
 import { BURGER_GATE, WAYFARERS_REST } from "../world/burgerPlaces.ts";
 
-export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop" | "place"; x: number; z: number; label: string };
+export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop" | "place" | "cave"; x: number; z: number; label: string; tier?: CaveTier };
+/** A cave in the journal: one the player has seen the mouth of or been inside. */
+export type CaveNote = { id: string; name: string; land: string; tier: CaveTier; level: string; skulls: number; entered: boolean; here: boolean; sketch?: CaveSketch };
 export type Chart = {
   zone: ZoneId;
   name: string;
@@ -20,6 +24,8 @@ export type Chart = {
   alliesElsewhere: { name: string; land: string }[];
   /** the nine lands in the order of the road; an unvisited land keeps its name hidden */
   lands: { id: ZoneId; name: string; level: number; here: boolean; visited: boolean }[];
+  /** the cave journal: every cave whose mouth has been surveyed or that has been entered, nothing else */
+  caves: CaveNote[];
 };
 
 export type ChartInput = {
@@ -31,6 +37,8 @@ export type ChartInput = {
   /** zone ids the player has set foot in */
   visited: readonly string[];
   survey?: string;
+  /** every land's survey, so the cave journal can list mouths seen in other lands */
+  surveys?: Partial<Record<string, string>>;
   /** NPCs and shop counters in world coordinates. */
   places?: readonly { k: "npc" | "shop"; x: number; z: number; label: string }[];
   /** the tracked objective, world position; `land` when that position is only the way toward another land */
@@ -44,11 +52,26 @@ export function chartOf(i: ChartInput): Chart {
   const survey = decodeSurvey(i.survey);
   const b = def.bounds;
   const marks: ChartMark[] = [];
+  /** a cave mouth is on the map once the ground around it is surveyed (a hidden one only once entered) */
+  const known = (c: (typeof CAVES)[number], survey?: string) => {
+    if (i.visited.includes(c.id)) return true;
+    if ("hidden" in c && c.hidden) return false;
+    const s = c.host === i.zone ? survey : i.surveys?.[c.host];
+    return pointRevealed(decodeSurvey(s), ZONES[c.host].bounds, c.x, c.z);
+  };
   // only shrines already found: the map never reveals one
   for (const s of SHRINES) if (s.zone === i.zone && i.shrines.has(s.id)) marks.push({ k: "shrine", x: s.x, z: s.z, label: s.name });
   const seenWays = new Set<string>();
   for (const p of PORTALS) {
     if (p.from !== i.zone) continue;
+    if (isCave(p.to)) {
+      const c = CAVES.find((v) => v.id === p.to)!;
+      if (!known(c, i.survey)) continue;
+      const t = CAVE_TIERS[c.tier];
+      const name = i.visited.includes(c.id) ? c.name : "A cave mouth";
+      marks.push({ k: "cave", x: p.x, z: p.z, label: `${name} · ${t.name} · ${levelText(c)}`, tier: c.tier });
+      continue;
+    }
     // two doors to the same land a few metres apart are one mark
     const key = `${p.to}:${Math.round(p.x / 20)}:${Math.round(p.z / 20)}`;
     if (seenWays.has(key)) continue;
@@ -93,6 +116,17 @@ export function chartOf(i: ChartInput): Chart {
     marks,
     goalElsewhere,
     alliesElsewhere,
+    caves: CAVES.filter((c) => known(c, i.survey)).map((c) => ({
+      id: c.id,
+      name: i.visited.includes(c.id) ? c.name : "An unexplored cave",
+      land: ZONES[c.host].name,
+      tier: c.tier,
+      level: levelText(c),
+      skulls: CAVE_TIERS[c.tier].skulls,
+      entered: i.visited.includes(c.id),
+      here: c.id === i.zone,
+      sketch: sketchSeen(c.id, c.id === i.zone ? i.survey : i.surveys?.[c.id]),
+    })),
     lands: ZONE_IDS.map((id) => ({ id, name: ZONES[id].name, level: ZONES[id].level, here: id === i.zone, visited: id === i.zone || i.visited.includes(id) })),
   };
 }

@@ -1,0 +1,62 @@
+/* names over Hearthfen's people, and what they call out as you pass (play/npc-plates.ts) */
+.vm-npc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  text-align: center;
+}
+.vm-npc b,
+.vm-npc i {
+  font-style: normal;
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: rgba(24, 18, 14, 0.58);
+  text-shadow: 0 1px 2px rgba(var(--shade-rgb), 0.95), 0 0 7px rgba(var(--shade-rgb), 0.8);
+}
+.vm-npc b {
+  font-family: var(--font-display);
+  font-size: max(13px, var(--fs-caption));
+  letter-spacing: 0.06em;
+  color: #f0d9a0;
+}
+.vm-npc i {
+  margin-top: -3px;
+  font-family: var(--font-body);
+  font-size: max(12px, var(--fs-caption));
+  color: rgba(244, 234, 214, 0.9);
+}
+.vm-npc p {
+  position: relative;
+  margin: 0 0 4px;
+  max-width: 190px;
+  padding: 5px 10px 6px;
+  border: 1px solid rgba(201, 162, 78, 0.55);
+  border-radius: 8px;
+  background: rgba(24, 18, 14, 0.86);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.25;
+  color: #f4ead6;
+}
+.vm-npc p::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  border: solid rgba(201, 162, 78, 0.55);
+  border-width: 0 1px 1px 0;
+  background: rgb(24, 18, 14);
+  transform: translateX(-50%) rotate(45deg);
+}
+.vm-npc :empty {
+  display: none;
+}

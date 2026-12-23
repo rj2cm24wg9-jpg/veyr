@@ -71,7 +71,8 @@ try {
     window.requestAnimationFrame = (cb) => raf((t) => { window.__veyr.setHour(22); cb(t); });
   });
   await h.settle(4);
-  check(await h.V("talkNpc", "sera"), "Sera is in Hearthfen");
+  // the hour and the greeting in one go: a heartbeat between two calls could turn it back to day
+  check(await h.page.evaluate(() => { window.__veyr.setHour(22); return window.__veyr.talkNpc("sera"); }), "Sera is in Hearthfen");
   await h.settle(6);
   const first = await toReplies();
   console.log("sera at night:", JSON.stringify(first));

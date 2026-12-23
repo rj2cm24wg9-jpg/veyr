@@ -1,6 +1,7 @@
 import { CylinderGeometry } from "three";
 import { boxUV } from "../engine/kit.ts";
 import { lowTier } from "../engine/lowTier.ts";
+import { buildHoney } from "./hearthfen-honey.ts";
 import { frame, lantern, unpackMarket } from "./hearthfen-market.ts";
 import { WELL_MESH, YARD_MESH } from "./hearthfen-well-meshes.ts";
 import { buildSupper } from "./hearthfen-supper.ts";
@@ -38,8 +39,8 @@ export function buildWellYard(ctx: Ctx) {
   return { covers };
 }
 
-/** The village's lived-in ground beyond the market stall: the well, Tanic's workshop, the supper table by the gate and the carter's wagon across from it. */
+/** The village's lived-in ground beyond the market stall: the well, Tanic's workshop, the supper table by the gate, the carter's wagon across from it and Penn's honey lean-to. */
 export function buildWell(ctx: Ctx) {
-  const yards = [buildWellYard(ctx), buildWorkshop(ctx), buildSupper(ctx), buildWagon(ctx)];
+  const yards = [buildWellYard(ctx), buildWorkshop(ctx), buildSupper(ctx), buildWagon(ctx), buildHoney(ctx)];
   return { covers: (x: number, z: number) => yards.some((y) => y.covers(x, z)) };
 }

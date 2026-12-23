@@ -1,6 +1,7 @@
 // The ore seams, played in Single Player: strike copper until it breaks, see the ore leap out and be paid, watch the
 // heap sprout, have it return and strike it again, all in Lanternvein; then a loose rock above ground. HEADLESS: counts are counts, never frame rate.
-//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before]
+//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film]
+// --phone also reloads the page on a half-mined seam. --film takes only a blow, the break and the return, a frame every 50 ms of the seam's own time.
 // --before takes the same views on a build from before this change. Needs a Vite dev server (it arranges a pick).
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -8,6 +9,7 @@ import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
 
 const phone = process.argv.includes("--phone"), before = process.argv.includes("--before");
+const filming = process.argv.includes("--film");
 const out = arg("out", "seam-shots"), tag = (before ? "before-" : "") + (phone ? "phone-" : "");
 mkdirSync(out, { recursive: true });
 const { browser, ctx, page, V, settle, enter, errors } = await open({
@@ -56,6 +58,19 @@ const strike = async (id) => {
   await until(([id, left]) => { const ok = window.__veyr.mining().nodes.find((n) => n.id === id).left < left; if (ok) window.__at = window.__real(); return ok; }, [id, left]);
   return (await seam(id)).left;
 };
+const film = async (name, ms) => {
+  await V("renderMin", 1);
+  await page.evaluate(() => { clearInterval(window.__hour); window.__hour = setInterval(() => window.__veyr.setHour(10), 30); });
+  for (let t = 0; t <= ms; t += 50) {
+    await hold(t);
+    await settle(2);
+    await page.screenshot({ path: join(out, `film-${name}-${String(t).padStart(4, "0")}.jpg`), type: "jpeg", quality: 88, clip: { x: 200, y: 30, width: 520, height: 400 } });
+  }
+  await page.evaluate(() => clearInterval(window.__hour));
+  await V("renderMin", 24);
+  await hold(null);
+  log("filmed", name);
+};
 try {
   await enter("Quarrier");
   log("in play");
@@ -81,12 +96,28 @@ try {
   await wallAt(id);
   await shot("1-whole");
   assert.equal(await strike(id), 3);
+  if (filming) await film("1-blow", 1100);
   await hold(130);
   await shot("2a-blow-lands");
   await hold(220);
   await shot("2-first-blow");
   await hold(null);
   assert.equal(await strike(id), 2);
+  if (phone && !before) {
+    await page.waitForTimeout(2000);
+    await aside();
+    await shot("3h-half-mined");
+    await V("beat");
+    await enter("Quarrier");
+    await until(() => window.__veyr.mining().available);
+    await V("god", true);
+    await V("renderMin", 24);
+    await descend();
+    await aside();
+    assert.equal((await seam(id)).left, 2, "still half mined after the reload");
+    await shot("3h-half-mined-after-reload");
+    await wallAt(id);
+  }
   assert.equal(await strike(id), 1);
   await page.waitForTimeout(2000);
   await shot("3-one-blow-left");
@@ -95,6 +126,7 @@ try {
   await wallAt(id);
   const had = await count("mat_copper");
   assert.equal(await strike(id), 0);
+  if (filming) await film("2-break", 1800);
   for (const ms of [140, 280, 420]) { await hold(ms); await shot(`4a-break-${ms}`); }
   await hold(800);
   await shot("4-yield");
@@ -105,7 +137,7 @@ try {
   await wallAt(id);
   await hold(80000);
   await shot("5-sprouting");
-  if (!before) {
+  if (!before && !phone && !filming) {
     // 80 seconds on: the realm's row and the note of the break are both moved back, then the page is really reloaded
     await sql("update vm_mine_state set regrow_at = regrow_at - interval '80 seconds' where character_id = $1::uuid", [char]);
     await page.evaluate((id) => {
@@ -130,6 +162,7 @@ try {
   await until((id) => window.__veyr.mining().nodes.find((n) => n.id === id).left === 4, id);
   await settle(2); // the rock is told on the next frame
   await page.evaluate(() => { window.__at = window.__real(); });
+  if (filming) { await film("3-return", 1300); log("PASS"); await browser.close(); process.exit(0); }
   await hold(350);
   await shot("6-returning");
   await hold(620);

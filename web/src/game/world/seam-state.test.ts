@@ -6,7 +6,7 @@ import { ORES, seamDamage, SEAM_RESPAWN_SECONDS, type Ore } from "../data/mining
 import { changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt, heapAt, HEAP_GROWN, HEAP_LOW } from "./seam-state.ts";
 import { noteBreak, noteWound, sinceBreak, woundOf } from "./seam-memory.ts";
 import { CHUNKS, lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
-import { seamMesh } from "./seam-rock.ts";
+import { seamMesh, slopeAt } from "./seam-rock.ts";
 
 test("every blow on every ore knocks at least one lump off, and only the last clears the rock", () => {
   for (const { hits } of Object.values(ORES)) {
@@ -226,4 +226,18 @@ test("the rock comes apart in chunks of several facets, each moving as one", () 
     assert.equal(facets.size, CHUNKS, shape);
     assert.ok([...facets.values()].filter((n) => n >= 3).length >= CHUNKS * 0.7, `${shape}: ${[...facets.values()]}`);
   }
+});
+
+test("what a seam pays is always ore already lying at its foot when the last blow lands", () => {
+  for (const [name, ore] of Object.entries(ORES)) for (const left of [1, 2])
+    assert.ok(LUMPS - lumpsFor(left, ore.hits) >= ore.yield, `${name}, ${left} left`);
+});
+
+test("ore knocked off a rock on a bank is told how the bank lies, in the rock's own space", () => {
+  const rock = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(10, 3, -4);
+  const near = (a: number[], b: number[]) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} is not ${b}`));
+  near(slopeAt(rock, () => 3), [0, 0]);
+  near(slopeAt(rock, (x) => x * 0.2), [0, 0.2]); // turned a quarter, the rock's z runs along the world's x
+  near(slopeAt(rock, (_x, z) => z * 0.2), [-0.2, 0]);
+  near(slopeAt(rock, (x) => x * 9), [0, 0.7]); // a cliff is not followed
 });

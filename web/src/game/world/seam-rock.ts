@@ -46,7 +46,7 @@ const VERTEX_HEAD = /* glsl */ `
   attribute vec4 aLump;
   attribute vec4 aLook;  // lumps now, lumps before, when it changed, 1 while spent
   attribute vec3 aWound; // where the pick went in
-  attribute vec2 aTurns; // the order the lumps fall in, nearest the wound first (seam-wound.ts packs it)
+  attribute vec4 aTurns; // the order the lumps fall in, nearest the wound first (seam-wound.ts packs it), and the slope of the ground
   attribute vec3 aKind;  // ore the break pays, hits gone 0..1, 1 for a gem
   uniform float uClock, uTop; // the clock, and how tall the whole rock stands
   varying float vPart, vCrack, vHot, vLive, vOpen;
@@ -119,22 +119,39 @@ const VERTEX_BODY = /* glsl */ `
     vec3 shape = position - aLump.xyz, at = aLump.xyz, out2 = vec3(normalize(aLump.xz + 0.001), 0.0);
     if (aKind.z > 0.5) shape *= vec3(0.72, 1.55, 0.72); // gems stand as crystals
     float size = 0.0;
-    if (spent && id <= aKind.x && age < 1.75) {
-      // the yield: what the break pays leaps out, hangs turning over the heap, and is gathered up
-      float a = 6.283 * id / aKind.x + age * 1.6, lift = 1.0 - pow(1.0 - clamp(age / 0.45, 0.0, 1.0), 3.0), take = smoothstep(1.25, 1.7, age);
-      at = vec3(cos(a) * 0.8 * lift * (1.0 - take), 0.45 + 1.7 * lift + 0.08 * sin(age * 5.0 + id) + 0.5 * take, sin(a) * 0.8 * lift * (1.0 - take));
-      shape = spun(shape, age * 4.0 + id, 0.35);
-      size = 1.2 * rise(age / 0.25) * (1.0 - take);
-      vHot = 0.22 + 0.6 * exp(-age * 5.0);
-    } else if (id > aLook.x + 0.5 && id < aLook.y + 0.5 && age < 1.9) {
-      // knocked off: thrown clear, one bounce, gone
-      float t = min(age, 0.62), hop = max(0.0, age - 0.62), throwUp = 1.5 + 0.5 * fract(id * 0.37);
-      float y = at.y + throwUp * t - 6.5 * t * t;
-      at.xz += out2.xy * (1.15 * t + 0.35 * min(hop, 0.3));
-      at.y = max(0.1, y) + max(0.0, 1.2 * hop - 4.0 * hop * hop);
-      shape = spun(shape, min(age, 0.9) * (7.0 + id), min(age, 0.9) * 6.0);
-      size = 1.0 - smoothstep(1.35, 1.85, age);
-      vHot = 0.7 * exp(-age * 3.0);
+    // where a lump knocked off comes to lie: clear of the rock, and not in its neighbour's place
+    float drop = 1.5 + 0.5 * fract(id * 0.37), land;
+    vec2 clear = out2.xy * 0.72 + vec2(-out2.y, out2.x) * (fract(id * 0.618) - 0.5) * 1.1, rolled = out2.xy * 0.12;
+    float floorY = 0.1 + dot(at.xz + clear + rolled, aTurns.zw);
+    vec3 lying = vec3(at.xz + clear + rolled, floorY).xzy;
+    land = (drop + sqrt(drop * drop + 26.0 * max(0.0, at.y - floorY))) / 13.0;
+    if (spent && age < 1.9) {
+      // the break gathers up all that was knocked loose. What it pays leaps out, hangs turning over the heap, and is taken
+      vec3 start = id > aLook.y + 0.5 ? lying : hollowed(at, 0.7 * (1.0 - aLook.y / 8.0));
+      float share = 9.0 - id, lift = 1.0 - pow(1.0 - clamp(age / 0.45, 0.0, 1.0), 3.0), take = smoothstep(1.25, 1.7, age);
+      if (share <= aKind.x) {
+        float a = 6.283 * share / aKind.x + age * 1.6;
+        vec3 hang = vec3(cos(a) * 0.8 * (1.0 - take), 2.15 + 0.08 * sin(age * 5.0 + share) + 0.5 * take, sin(a) * 0.8 * (1.0 - take));
+        at = mix(start, hang, lift);
+        shape = spun(shape, age * 4.0 + id, 0.35);
+        size = mix(0.72, 1.2, rise(age / 0.25)) * (1.0 - take);
+        vHot = 0.22 + 0.6 * exp(-age * 5.0);
+      } else {
+        // the rest is drawn in after it, one behind another
+        float g = smoothstep(0.0, 1.0, (age - 0.1 - 0.05 * share) / 0.6);
+        at = mix(start, vec3(0.0, 2.15, 0.0), g * g);
+        shape = spun(shape, id + age * 5.0, age * 3.0);
+        size = 0.72 * (1.0 - smoothstep(0.55, 1.0, g));
+        vHot = 0.12 + 0.4 * g;
+      }
+    } else if (!spent && id > aLook.x + 0.5) {
+      // knocked off: thrown clear, one bounce, and there it lies until the rock breaks
+      float fell = id < aLook.y + 0.5 ? age : 60.0, t = min(fell, land), hop = min(max(0.0, fell - land), 0.3);
+      at.xz += clear * t / land + rolled * hop / 0.3;
+      at.y = max(floorY, at.y + drop * t - 6.5 * t * t) + max(0.0, 1.2 * hop - 4.0 * hop * hop);
+      shape = spun(shape, (t + hop) * (7.0 + id), (t + hop) * 6.0);
+      size = 1.0 - 0.28 * hop / 0.3;
+      vHot = 0.06 + 0.64 * exp(-fell * 3.0);
     } else if (spent) {
       // the ore comes back one sprout at a time, so the heap says how long is left
       float turn = turns - (8.0 - id); // the struck side comes back first
@@ -199,6 +216,13 @@ const FRAGMENT_COLOR = /* glsl */ `
     diffuseColor.rgb *= mix(stone, vec3(0.021, 0.014, 0.013), crack * (1.0 - raw) * 0.92);
   }`;
 
+/** How the ground falls away along a rock's own two axes, so ore knocked off it lies on a bank and not over it. */
+export function slopeAt(rock: THREE.Matrix4, ground: (x: number, z: number) => number): [number, number] {
+  const height = (x: number, z: number) => { const p = new THREE.Vector3(x, 0, z).applyMatrix4(rock); return ground(p.x, p.z); };
+  const fall = (a: number, b: number) => Math.max(-0.7, Math.min(0.7, (a - b) / 3 || 0));
+  return [fall(height(1.5, 0), height(-1.5, 0)), fall(height(0, 1.5), height(0, -1.5))];
+}
+
 /** One draw a shape and zone, as before; all the motion is in the shader. */
 export function seamMesh(shape: SeamShape, count: number) {
   const geo = unpack(shape);
@@ -207,7 +231,7 @@ export function seamMesh(shape: SeamShape, count: number) {
   geo.setAttribute("aLook", looks);
   geo.setAttribute("aKind", kinds);
   const wounds = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  const turns = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  const turns = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute("aWound", wounds);
   geo.setAttribute("aTurns", turns);
   const rock = geo.getAttribute("position"), part = geo.getAttribute("aLump");
@@ -237,7 +261,7 @@ export function seamMesh(shape: SeamShape, count: number) {
   return {
     mesh,
     /** Tells one seam its hits: call as often as you like, it acts only on a change. */
-    seam(id: string, i: number, max: number, pays: number, gem: boolean) {
+    seam(id: string, i: number, max: number, pays: number, gem: boolean, slope: [number, number] = [0, 0]) {
       let shown = max, look: SeamLook = settled(max, max, now());
       const write = () => {
         looks.setXYZW(i, look.lumps, look.before, look.since, look.stage === "spent" ? 1 : 0);
@@ -252,7 +276,7 @@ export function seamMesh(shape: SeamShape, count: number) {
         const wound = (kept && corners.find((c) => c.every((v, k) => Math.abs(v - kept[k]) < 0.005))) ?? woundAt(corners, [from.x, from.y, from.z], shape === "wall");
         if (blow) noteWound(id, wound);
         wounds.setXYZ(i, ...wound);
-        turns.setXY(i, ...packTurns(lumpTurns(lumps, wound)));
+        turns.setXYZW(i, ...packTurns(lumpTurns(lumps, wound)), ...slope);
         wounds.needsUpdate = turns.needsUpdate = true;
       };
       write();

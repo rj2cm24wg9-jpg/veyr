@@ -1,3 +1,4 @@
+import { trinketParts, type TrinketLook } from "./trinkets.ts";
 import * as THREE from "three";
 import { tag } from "./tag.ts";
 import { swingKeys } from "./procedural-locomotion.ts";
@@ -251,7 +252,7 @@ export const characterMaterial = charMat;
 
 /** Armour sets with a look of their own (the item's `set`). */
 export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "grave" | "bronze" | "silver" | "gold";
-export type ArmourLook = Partial<Record<"legs", ArmourStyle>> & { hands?: ArmourStyle | "studded"; feet?: ArmourStyle | "trail"; head?: ArmourStyle | "circlet"; chest?: ArmourStyle | "hardened" };
+export type ArmourLook = Partial<Record<"legs", ArmourStyle>> & { hands?: ArmourStyle | "studded"; feet?: ArmourStyle | "trail"; trinket?: TrinketLook; head?: ArmourStyle | "circlet"; chest?: ArmourStyle | "hardened" };
 export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "grave", "bronze", "silver", "gold"];
 const BONE_STUD = 0xe6dab4;
 const TRAIL_COL = { base: 0x7a7040, trim: 0xd9c48a, accent: 0xd9c48a };
@@ -781,6 +782,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       }
     }
   }
+  if (a.trinket) for (const t of trinketParts(a.trinket, !!a.chest)) add(t.bone, t.geo, t.color, t.metal);
   if (a.hands === "studded") {
     // Bone-Studded Bracers: a long leather forearm guard with bone studs; the fingers stay bare
     for (const side of ["L", "R"]) {

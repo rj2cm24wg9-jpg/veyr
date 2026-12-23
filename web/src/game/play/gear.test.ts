@@ -29,3 +29,18 @@ test("studded bracers and trail boots look unlike leather gloves and houndhide b
     assert.deepEqual(armourFromCode(armourCode(look(mine))), look(mine), mine);
   }
 });
+
+test("every trinket is seen on the wearer and by others, and older gear codes still read", () => {
+  const seen = new Set<string>();
+  for (const id of ["trk_home_amethyst_ring", "trk_home_sapphire_amulet", "trk_home_ruby_amulet", "trk_hound_bell"]) {
+    const look = armourLook([ITEMS[id], ITEMS.arm_iron_chest]);
+    assert.ok(look.trinket, id);
+    seen.add(look.trinket);
+    assert.deepEqual(armourFromCode(armourCode(look)), look, id);
+  }
+  assert.equal(seen.size, 4, "each its own look");
+  // five letters as before when no trinket is worn, so a code from an older client reads the same
+  const plain = armourLook([ITEMS.arm_iron_chest]);
+  assert.equal(armourCode(plain).length, 5);
+  assert.deepEqual(armourFromCode(armourCode(plain)), plain);
+});

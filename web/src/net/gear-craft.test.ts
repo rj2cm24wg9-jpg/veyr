@@ -112,3 +112,16 @@ test("boots and gloves can be crafted, worn, taken off and put back on, and stay
   assert.equal(after.hands, "leather");
   assert.equal(after.feet, "leather");
 });
+
+test("an amethyst ring crafted at the jeweller's bench is worn and seen", async () => {
+  const home = BASE_RECIPES.find((r) => r.out === "trk_home_amethyst_ring")!;
+  const cell: Piece = { kind: BASE_STATIONS[home.station].kind, i: 0, j: 0, turn: 0, tier: home.stationTier };
+  const piece: Piece = { ...cell, ...piecePoint(cell) };
+  await pg.query("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", ["homestead." + char, JSON.stringify({ pieces: [piece], chests: {}, bed: null })]);
+  await standAt(piecePoint(piece).x, piecePoint(piece).z);
+  await give(home.inputs);
+  await pg.transaction((t: Transaction) => craftAtHomestead(t, char, world, home.id));
+  const uid = (await pg.query<{ uid: string }>("select uid from vm_items where character_id = $1 and def = $2 limit 1", [char, home.out])).rows[0].uid;
+  await call("vm_equip", { ...p, p_char: char, p_uid: uid });
+  assert.equal(armourLook(await worn()).trinket, "ring");
+});

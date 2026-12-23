@@ -1,3 +1,4 @@
+import { firstPersonRing } from "./trinkets.ts";
 import * as THREE from "three";
 import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
 import { tag } from "./tag.ts";
@@ -114,12 +115,15 @@ export class FirstPerson {
   private yaw = 0;
   private inverse = new THREE.Quaternion();
 
+  private ring: THREE.BufferGeometry | null = null;
+
   constructor(look: HumanLook) {
     this.hand = sculpt(look, false);
     this.sleeve = sculpt(look, true);
     const l = new THREE.Mesh(this.hand, this.material);
     l.scale.x = -1;
     this.left.add(l);
+    if (look.armour?.trinket === "ring") { this.ring = firstPersonRing(); this.right.add(new THREE.Mesh(this.ring, this.material)); }
     this.right.add(new THREE.Mesh(this.hand, this.material));
     this.armL = new THREE.Mesh(this.sleeve, this.material);
     this.armR = new THREE.Mesh(this.sleeve, this.material);
@@ -313,6 +317,7 @@ export class FirstPerson {
     this.string.material.dispose();
     this.hand.dispose();
     this.sleeve.dispose();
+    this.ring?.dispose();
     this.material.dispose();
     this.scene.clear();
   }

@@ -10,6 +10,7 @@ import { buildCaveShell, selfLit, type CaveLight } from "../cave";
 import { Dressing, caveWater, pieces } from "../caveKit";
 import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineRock, mineHeadroom, mineInside, mineRegion, mineTight, mineWater } from "../mineLayout";
 import { seamNodes } from "../mining";
+import type { Seat } from "../seam-ride";
 import { Frame, lamp, put, type Ctx } from "../props";
 import { END } from "../seam-line";
 import { lowPost } from "../seam-low";
@@ -83,7 +84,7 @@ function mushroomSpots(): Cluster[] {
   return out;
 }
 
-export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneBuild {
+export function buildMine({ M, col, players, hurt, say, shake, audio }: ZoneEnv): ZoneBuild {
   const root = new THREE.Group();
   root.name = "mine";
   const low = lowTier();
@@ -240,10 +241,14 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
 
   // Collapse warning at the deepest chamber: crossing it is survivable only if the player moves on.
   let collapseCooldown = 0;
-  const nodes = seamNodes(root, "mine", groundAt);
+  let clock = 0;
+  const seat: Seat = { stops: [], lift: () => 0, say };
+  const tub = Object.assign(seat, { audio, players });
+  const nodes = seamNodes(root, "mine", groundAt, undefined, tub); // its seams stay open to walk through
   batch.build(root);
   return {
-    root, groundAt, ceiling, nodes, anchors: {},
+    root, ceiling, nodes, anchors: {}, interacts: seat.stops,
+    groundAt: (x, z) => groundAt(x, z) + seat.lift(x, z), // whoever rides the tub stands on its tail board
     blocked: (x, z) => !mineInside(x - X, z),
     waterAt: (x, z) => mineWater(x - X, z),
     surfaceAt: () => "stone",
@@ -257,10 +262,13 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
     },
     fires: ctx.lamps, lamps: [], glows: ctx.glows,
     fog: { color: 0x1c1a26, density: 0.026 },
-    update: (dt) => {
+    update: (dt, t) => {
+      // a menu in a world of one's own holds everything still, but this still runs, at half the time that has passed (Game.ts)
+      seat.held = Math.abs(t - clock - dt) > 1e-6;
+      clock = t;
       const player = players().find((p) => !p.dead);
       collapseCooldown = Math.max(0, collapseCooldown - dt);
-      if (!player) return;
+      if (!player || seat.held) return;
       // A loose roof at the bottom gives the deep route a readable danger beat.
       if (collapseCooldown <= 0 && player.z > 70 && Math.abs(player.x - X - 5) < 4.8) {
         collapseCooldown = 8;

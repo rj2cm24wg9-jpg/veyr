@@ -1,4 +1,5 @@
 import { BOSSES } from "../game/data/bosses.ts";
+import { ITEMS, RECIPES } from "../game/data/items.ts";
 import { QUESTS, QUEST_BY_ID, type QuestDef } from "../game/data/quests.ts";
 import { STATIONS } from "../game/data/zones.ts";
 import { nextWork, progressText, tracked, type QuestBook, type QuestCtx } from "../game/systems/quests.ts";
@@ -70,6 +71,19 @@ export function journeyOf(c: Hero): Journey {
 
 /** Where every new character starts, for the hero picker. */
 export const newJourney = () => journeyOf({ level: 1, items: [], flags: {} });
+
+/** What the first session in Hearthfen puts in a new hero's hands, in the order the village asks for it (systems/starter.ts). Every hero is given the same. */
+export type FirstGear = { item: string; name: string; how: string };
+const FIRST_GEAR: { quest?: string; recipe?: string; how: string }[] = [
+  { recipe: "recipe_stone_knife", how: "Tanic's errand" },
+  { quest: "q_wolves", how: "Sera's wolves" },
+  { recipe: "recipe_stone_pick", how: "To dig copper" },
+  { recipe: "recipe_copper_sword", how: "Mara" },
+];
+export const firstGear = (): FirstGear[] => FIRST_GEAR.map(({ quest, recipe, how }) => {
+  const made = RECIPES.find((r) => r.id === recipe), item = made?.out ?? QUEST_BY_ID[quest!].rewards.items[0][0];
+  return { item, name: ITEMS[item].name, how: how + (made?.level ? `, level ${made.level}` : "") };
+});
 
 /** What a character had when they last set out. */
 export type Mark = { level: number; xp: number; crowns: number; done: string[] };

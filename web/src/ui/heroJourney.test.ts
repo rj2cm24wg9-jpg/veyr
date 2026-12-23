@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { QUEST_BY_ID } from "../game/data/quests.ts";
-import { earned, journeyOf, markOf, newJourney, pays } from "./heroJourney.ts";
+import { ITEMS } from "../game/data/items.ts";
+import { starterBeat } from "../game/systems/starter.ts";
+import { earned, firstGear, journeyOf, markOf, newJourney, pays } from "./heroJourney.ts";
 
 const item = (def: string, count = 1) => ({ uid: def, def, count, equipped: false }) as never;
 const done = { s: 9, b: 0, done: true };
@@ -13,6 +15,19 @@ test("a new hero starts at level 1 with Tanic to see, and is told what he pays",
   const { xp, crowns } = QUEST_BY_ID.q_bell.rewards;
   assert.equal(j.next?.pays, `${xp} XP · ${crowns} crowns · the ember`);
   assert.deepEqual([j.done, j.foes, j.crowns], [[], [], 0]);
+});
+
+test("the gear promised to a new hero is what the village then asks for, in the same order", () => {
+  const got: Record<string, number> = { wpn_stone_knife: 1 }, book: Record<string, typeof done> = { q_bell: done }, seen = ["wpn_stone_knife"];
+  for (let i = 0; i < 9; i++) {
+    const beat = starterBeat(book, { level: 3, content: 2, zone: "over", x: 0, z: 0, count: (id) => got[id] ?? 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false });
+    if (!beat) break;
+    if (beat.kind === "craft") { got[beat.item] = 1; seen.push(beat.item); }
+    else { book[beat.quest.id] = done; const paid = beat.quest.rewards.items[0]?.[0]; if (beat.quest.id === "q_wolves") seen.push(paid); }
+  }
+  assert.deepEqual(firstGear().map((g) => g.item), seen);
+  assert.ok(firstGear().every((g) => g.name === ITEMS[g.item].name));
+  assert.match(firstGear().at(-1)!.how, /level 3$/);
 });
 
 test("after Tanic the next step is Sera, as in the world, and the level bar moves", () => {

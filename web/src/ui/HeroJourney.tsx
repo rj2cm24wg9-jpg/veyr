@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { heroOf } from "../game/heroes";
 import type { CharacterJson, WorldCard } from "../net/realm";
-import { earned, journeyOf, lastSetOut, markOf, newJourney, type NextStep } from "./heroJourney.ts";
+import { earned, firstGear, journeyOf, lastSetOut, markOf, newJourney, type NextStep } from "./heroJourney.ts";
+import { ItemIcon } from "./icons";
 import { dayPart, resumeAt, type Seen } from "./leftOff.ts";
 
 const Next = ({ label, next }: { label: string; next: NextStep }) => (
@@ -49,8 +50,17 @@ export function HeroPlate({ c, worlds, seen, join, onResume, onChoose }: { c: Ch
   );
 }
 
-/** The hero picker's line for a new character: where they start, and the first thing worth earning. */
+/** The hero picker's promise to a new character: the first thing to do in Hearthfen, and the gear the first session earns. */
 export function FirstStep() {
   const { level, next } = newJourney();
-  return next && <div className="vm-journey"><Next label={`Starts at level ${level}`} next={next} /></div>;
+  return next && (
+    <section className="vm-journey vm-first" aria-label="Your first session in Hearthfen">
+      <Next label={`First in Hearthfen · Starts at level ${level}`} next={next} />
+      <ol className="vm-first-gear" aria-label="Gear you will earn, in order">
+        {firstGear().map((g) => (
+          <li key={g.item}><ItemIcon id={g.item} size={30} /><b>{g.name}</b><span>{g.how}</span></li>
+        ))}
+      </ol>
+    </section>
+  );
 }

@@ -588,7 +588,7 @@ input {
 .vm-hero-panel {
   width: min(390px, 48vw);
   gap: 12px;
-  padding: 10px 8px 14px;
+  padding: 10px 8px 0;
 }
 /* a short screen scrolls the panel; it never squeezes one part under the next */
 .vm-hero-panel > * {
@@ -632,7 +632,6 @@ input {
   font-size: var(--fs-body);
   line-height: 1.5;
   font-style: italic;
-  min-height: 4.5em;
 }
 .vm-hero-roster {
   display: grid;
@@ -766,6 +765,42 @@ input {
 .vm-journey-next em {
   color: var(--gold);
 }
+/* Create stays in reach however long the choices run */
+.vm-hero-panel .vm-creator-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0 10px;
+  background: rgb(12, 10, 8);
+}
+.vm-first {
+  padding: 8px 10px;
+  border: 1px solid rgba(var(--gold-rgb), 0.35);
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, rgba(44, 32, 40, 0.86), rgba(20, 14, 18, 0.9));
+}
+.vm-first-gear {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 6px 0 0;
+  border-top: 1px solid rgba(var(--gold-rgb), 0.25);
+  list-style: none;
+}
+.vm-first-gear li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  text-align: center;
+  line-height: 1.25;
+}
+.vm-first-gear b {
+  color: var(--bone);
+  font-weight: 600;
+}
+.vm-first-gear span {
+  font-size: var(--fs-caption);
+}
 .vm-hero-stage {
   position: relative;
   flex: 1 1 auto;
@@ -870,12 +905,6 @@ input {
   .vm-hero-blurb {
     display: none;
   }
-  .vm-hero-panel .vm-creator-actions {
-    position: sticky;
-    bottom: 0;
-    padding: 8px 0 10px;
-    background: rgb(12, 10, 8);
-  }
   .vm-hero-stage {
     position: absolute;
     inset: var(--sat) 0 50%;
@@ -891,8 +920,7 @@ input {
 }
 @media (max-height: 460px) {
   .vm-hero-blurb {
-    min-height: 0;
-    font-size: var(--fs-body-s);
+    display: none;
   }
   .vm-hero-roster button {
     min-height: 44px;

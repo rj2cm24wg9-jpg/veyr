@@ -66,8 +66,11 @@ try {
   await button("Single Player"); await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.waitForTimeout(2500);
   const start = await p.locator(".vm-heroes .vm-journey").innerText();
   check(/starts at level 1/i.test(start) && /Speak to Tanic/.test(start) && /80 XP · 10 crowns · the ember/.test(start), "the picker tells where a new hero starts and what the first errand pays");
+  check(["Stone Knife", "Leather", "Stone Pick", "Copper Sword"].every((g, i, all) => start.indexOf(g) > (i ? start.indexOf(all[i - 1]) : 0)), "it shows the gear the first session earns, in order");
+  const seen = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), f = r(".vm-first"), a = r(".vm-hero-panel .vm-creator-actions"); return { f: [f.top, f.bottom], a: [a.top, a.bottom], h: innerHeight }; });
+  check(seen.f[0] >= 0 && seen.f[1] <= seen.a[0] + 0.5 && seen.a[1] <= seen.h, `the whole promise and Create show together without scrolling (${JSON.stringify(seen)})`);
   check((await fits()).length === 0, `it fits (${await fits()})`);
-  await p.locator(".vm-heroes .vm-journey").scrollIntoViewIfNeeded(); await settle(3); await shot("1-picker");
+  await p.waitForTimeout(5000); await settle(6); await shot("1-picker");
   await p.locator(".vm-heroes input").fill("Tester"); await button("Create$");
   await p.waitForSelector(".vm-select .vm-journey"); await p.waitForTimeout(2500);
   const fresh = await journey();

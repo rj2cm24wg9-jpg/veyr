@@ -155,6 +155,7 @@ export function HeroPicker({
         </h2>
         <div className="vm-hero-title">{hero.title}</div>
         <p className="vm-hero-blurb">{hero.blurb}</p>
+        {mode === "new" && <FirstStep />}
         <div className="vm-hero-roster" role="listbox" aria-label="Heroes">
           {picks.map(entry).map((h, i) => (
             <button key={h.id} role="option" aria-selected={i === idx} className={i === idx ? "on" : ""} onClick={() => choose(i)} title={h.name}>
@@ -231,7 +232,6 @@ export function HeroPicker({
             <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
           </div>
         )}
-        {mode === "new" && <FirstStep />}
         <p className="vm-hero-note">Appearance only. Everyone levels, fights and wears armour the same way, and you can change it later from your character list.</p>
         <div className="vm-creator-actions">
           <button className="vm-mbtn" onClick={back}>

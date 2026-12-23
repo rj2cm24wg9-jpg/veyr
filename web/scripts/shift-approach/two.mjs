@@ -83,8 +83,10 @@ try {
 
   // both go in; the picture is of the bells, and then of the cage
   await both((p) => p.frames(2, 60000));
+  // listened for from before they set out: the words are gone again in a few seconds
+  const heard = Promise.all([A, B].map((p) => says(p, /Look in the cage|clear of the red/, 45000)));
   await Promise.all([go(A, ...BESIDE), go(B, ...NEAR)]); await both((p) => face(p));
-  for (const p of [A, B]) assert.ok((await says(p, /Look in the cage|clear of the red/)).ok, p.name + " is told");
+  for (const [i, q] of (await heard).entries()) assert.ok(q.ok, [A, B][i].name + " is told");
   await sleep(4500);
   await both(async (p) => { await p.clearModals(); await face(p); });
   await shot(A, "desktop", "landed"); await shot(B, "mobile", "landed");
@@ -101,10 +103,11 @@ try {
 
   // Ada stands on the treadle; it goes up for Bel too, and the gold runs past both of them
   assert.ok((await both(line)).every((l) => l.uCall === 1 && l.uGold === 0), "the treadle's lamp is lit for both");
+  const clean = Promise.all([A, B].map((p) => says(p, /clean lift/, 60000)));
   await go(B, ...BACK); await go(A, TREADLE.x, TREADLE.z);
   assert.ok((await until(async () => (await line(B)).uPress === 1, { timeout: 15000 })).ok, "Bel sees it go down under Ada");
   assert.ok((await until(async () => (await both(line)).every((l) => l.uGold === 1), { timeout: 30000 })).ok, "and gold for both: " + JSON.stringify(await both(line)));
-  for (const p of [A, B]) assert.ok((await says(p, /clean lift/)).ok, p.name + " is told");
+  for (const [i, q] of (await clean).entries()) assert.ok(q.ok, [A, B][i].name + " is told");
   await both((p) => face(p)); await shot(A, "desktop", "gold"); await shot(B, "mobile", "gold");
   // Bel comes in late: the game closed and opened again, while Ada is still on the treadle
   await B.closeTab(); await B.reopen(); await B.V("god", true);

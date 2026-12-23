@@ -47,7 +47,7 @@ export class Cookie implements Boss {
   readonly stageLight = true;
   rig: Rig;
   poser: Poser;
-  mat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
   x = DUN.arena.x;
   z = DUN.arena.z - 4.6;
   y = 0;
@@ -109,7 +109,7 @@ export class Cookie implements Boss {
 
   constructor(private env: BossEnv, parent: THREE.Object3D, blockMats: THREE.Material[], private musicLid: THREE.Object3D) {
     this.rig = buildCookie();
-    this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+    this.mat = characterMaterial.clone() as THREE.MeshStandardMaterial;
     this.rig.mesh.material = this.mat;
     this.poser = new Poser(this.rig);
     this.blockMats = blockMats;
@@ -982,7 +982,8 @@ export class Cookie implements Boss {
         this.boxRate = Math.max(0.25, 1 - this.deadT * 0.3);
         action = this.deadT < 2.4 ? "spin" : "dead";
         at = this.deadT < 2.4 ? 0 : (this.deadT - 2.4) / 1.2;
-        if (this.y > 0) this.y = Math.max(0, this.y - dt * 4);
+        // struck down on the music box it lies on the lid, where it can be seen: sinking to the floor put the body inside
+        if (!this.onBox && this.y > 0) this.y = Math.max(0, this.y - dt * 4);
         if (rng() < dt * 30) env.dust.emit({ x: this.x + (rng() - 0.5), y: this.y + 1.5 + rng(), z: this.z + (rng() - 0.5), vx: (rng() - 0.5) * 3, vy: 2 + rng() * 2, vz: (rng() - 0.5) * 3, life: 1.2, size: 0.15, color: rng() < 0.5 ? 0xe8dcc6 : 0xb5893a, grav: 5 });
         if (this.t <= 0) {
           this.st = "dead";

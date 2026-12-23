@@ -29,15 +29,13 @@ export type QuestCtx = {
 };
 
 const ACT1_MISSIONS = new Set(["q_first_hearth", "q_stilt_camp", "q_bridge_timber"]);
-/** Quests a hosted realm may not have a row for yet: each is offered there only once the realm answers for it. */
-const harrenvaleCommissions = new Set(["q_bram", "q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"]);
+const harrenvaleCommissions = new Set(["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"]);
 
-/** False only on a hosted realm that has not answered for this quest. */
-export function questHosted(id: string, hostedQuestIds?: ReadonlySet<string>): boolean {
+function questAvailable(id: string, hostedQuestIds?: ReadonlySet<string>): boolean {
   return !hostedQuestIds || !harrenvaleCommissions.has(id) || hostedQuestIds.has(id);
 }
 /** Act I missions need a realm that has them (GP-missions-act1); Harrenvale commissions need one that hosts them (GP-missions-kingdom). */
-const canOffer = (q: QuestDef, ctx: QuestCtx) => (!!ctx.act1Missions || !ACT1_MISSIONS.has(q.id)) && questHosted(q.id, ctx.hostedQuestIds);
+const canOffer = (q: QuestDef, ctx: QuestCtx) => (!!ctx.act1Missions || !ACT1_MISSIONS.has(q.id)) && questAvailable(q.id, ctx.hostedQuestIds);
 
 export async function hostedQuestCatalogue(
   kind: Backend["kind"],

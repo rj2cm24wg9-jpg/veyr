@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { Batch, ChunkBatch, Scatter, boxUV, bushGeo, fernGeo, grassGeo, logGeo, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, rng, smoothPath, smoothstep } from "../../engine/noise";
@@ -407,7 +408,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     bg.computeVertexNormals();
     bg.translate(0, -1.2, 0);
     place(bg, X - 7.2, H(-7.2, -126) + 4.4, -126 - 0.68, 0.04, Math.PI, 0);
-    const m = new THREE.Mesh(bg, new THREE.MeshLambertMaterial({ map: bannerTex(), side: THREE.DoubleSide, color: 0x9a948c }));
+    const m = new THREE.Mesh(bg, surface({ map: bannerTex(), side: THREE.DoubleSide, color: 0x9a948c }));
     m.castShadow = true;
     root.add(m);
   }
@@ -727,7 +728,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     }
     put(ctx, "planksDark", boxUV(8.4, 0.55, 0.6, 2, 1), mf, 0, 5.05, 131.4, 0, 0, 0.01, 0x6a5a48);
     // the sign board on the lintel
-    const signMat = new THREE.MeshLambertMaterial({ map: kennelSignTex() });
+    const signMat = surface({ map: kennelSignTex() });
     const board = new THREE.Mesh(tint(new THREE.BoxGeometry(3.6, 1.35, 0.08), 0x8a7458), [M.planksDark, M.planksDark, M.planksDark, M.planksDark, M.planksDark, signMat]);
     board.position.set(X + CAVE.x, YCm + 5.95, 131.0);
     board.rotation.z = 0.03;

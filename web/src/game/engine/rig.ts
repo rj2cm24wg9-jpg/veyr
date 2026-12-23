@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "./surface.ts";
 import { tag } from "./tag.ts";
 import { swingKeys } from "./procedural-locomotion.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -218,7 +219,7 @@ function arcShell(profile: readonly ShellRing[], start: number, length: number, 
 
 /** Sky-coloured rim light for anything alive, so figures lift off the ground behind them. */
 export const rim = { color: { value: new THREE.Color(0xbfd4ee) }, power: { value: 0.55 } };
-const charMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const charMat = surface({ vertexColors: true, roughness: 0.82 });
 /** Give any Lambert material the figures' rim light (bosses in black plate and fur need it most). */
 export function rimmed<T extends THREE.Material>(mat: T): T {
   mat.onBeforeCompile = rimPatch;
@@ -245,15 +246,17 @@ export const characterMaterial = charMat;
 // ------------------------------------------------------------ humanoids
 
 /** Armour sets with a look of their own (the item's `set`). */
-export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk";
+export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "grave";
 export type ArmourLook = Partial<Record<"head" | "chest" | "hands" | "legs" | "feet", ArmourStyle>>;
-export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk"];
+export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "grave"];
 export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
-  iron: { base: 0x6a6d72, trim: 0x45484d, accent: 0x8a7a5a },
+  iron: { base: 0x868f9e, trim: 0x585f6c, accent: 0x9a8458 },
   steel: { base: 0xb4b9c2, trim: 0x707682, accent: 0xb08a3e },
   hound: { base: 0x221e1b, trim: 0x8a2420, accent: 0x3e352e },
-  bk: { base: 0x18181c, trim: 0x2e2e36, accent: 0xa07e36 },
+  bk: { base: 0x45434e, trim: 0x696775, accent: 0xb89244 },
+  // grave iron: moss-cold iron, bone, and verdigris where the metal has wept
+  grave: { base: 0x536a5c, trim: 0xc2b79c, accent: 0x5fa88c },
 };
 
 export type HumanLook = {
@@ -416,7 +419,7 @@ export function buildHuman(look: HumanLook): Rig {
   } else if (look.hat === "straw") {
     b.part("head", cyl(0.25, 0.25, 0.02, 0, 0.2, 0, 14), 0xb59a55);
     b.part("head", cyl(0.13, 0.11, 0.1, 0, 0.25, 0, 12), 0xb59a55);
-  } else if (look.hairStyle !== "bald" && look.armour?.head !== "bk") {
+  } else if (look.hairStyle !== "bald" && look.armour?.head !== "bk" && look.armour?.head !== "grave") {
     const hairCap = capG(H * 1.1);
     hairCap.scale(1, 1.08, 1.1);
     hairCap.translate(0, 0.12 * hs, -0.012);
@@ -540,7 +543,7 @@ export function buildRealisticHuman(look: HumanLook): Rig {
   high.parent?.remove(high);
   lod.addLevel(high, 0);
   const low = new THREE.Group();
-  const lowMat = new THREE.MeshLambertMaterial({ color: 0x777064 });
+  const lowMat = surface({ color: 0x777064 });
   const lowParts = [
     [new THREE.CapsuleGeometry(0.22, 0.58, 2, 6), 0, 0.92, 0],
     [new THREE.SphereGeometry(0.14, 6, 4), 0, 1.62, 0],
@@ -573,7 +576,13 @@ const SOLE_OUTLINE = [[-0.034, -0.021], [0.034, -0.021], [0.047, 0.06], [0.028, 
 
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
 function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
-  const metalFor = (style: ArmourStyle) => style === "iron" || style === "steel" || style === "bk";
+  // iron is left matte: fully metallic with nothing to reflect, it rendered near black. Steel is the shiny step up.
+  const metalFor = (style: ArmourStyle) => style === "steel" || style === "bk" || style === "grave";
+  // the two late plate sets share their greaves, gauntlets and sabatons
+  const heavy = (style: ArmourStyle) => style === "bk" || style === "grave";
+  const CLOTH = 0x1e1b1c; // the black cloth under grave iron
+  const spike = (bone: string, r: number, h: number, color: number, x: number, y: number, z: number, roll: number) =>
+    add(bone, closedLathe([[0, 0], [r, 0], [r * 0.6, h * 0.45], [0, h], [0, 0]], 5).rotateZ(roll).translate(x, y, z), color, false);
   const add = (bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal = false) => b.part(bone, geo, color, metal);
   const band = (bone: string, bottom: number, top: number, height: number, y: number, zScale: number, color: number, metal: boolean, segments = 10) => {
     const lo = y - height / 2, hi = y + height / 2;
@@ -663,13 +672,26 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
         panel("head", [[-0.03, -0.006], [0.03, -0.006], [0.03, 0.006], [-0.03, 0.006]], c.accent, metal, 0, 0.143, 0.092, 0.004, 0.004);
         break;
       }
+      case "grave": {
+        // closed all round, with a narrow slit: no face, unlike every helm below it
+        add("head", closedLathe([
+          [0, 0.215], [0.028, 0.205], [0.07, 0.17], [0.1, 0.13], [0.11, 0.07],
+          [0.108, 0.0], [0.1, -0.045], [0, -0.045], [0, 0.215],
+        ], 12, 1.18).translate(0, 0, headZ), c.base, metal);
+        panel("head", [[-0.075, -0.007], [0.075, -0.007], [0.075, 0.007], [-0.075, 0.007]], 0x0a0c0b, false, 0, 0.082, 0.1, 0.008, 0.012);
+        panel("head", [[-0.011, -0.05], [0.011, -0.05], [0.008, 0.075], [0, 0.09], [-0.008, 0.075]], c.trim, false, 0, 0.13, 0.082, 0.012, 0.004);
+        for (const side of [-1, 1]) spike("head", 0.022, 0.12, c.trim, side * 0.09, 0.12, headZ, side * -0.75);
+        break;
+      }
     }
   }
   if (a.chest) {
     const c = ARM_COL[a.chest], metal = metalFor(a.chest);
     // a waist band on the spine bone: the chest plate (spine2) and the hip skirt (hips) leave the hero's belly and
     // quiver straps uncovered between them (y 1.13 to 1.31 on the hero), which showed through as a band of cloth
-    band("spine", 0.226, 0.214, 0.2, 0.12, 1.06, c.trim, metal, 14);
+    band("spine", 0.226, 0.214, 0.2, 0.12, 1.06, a.chest === "grave" ? c.base : c.trim, metal, 14); // grave: bone there would swallow the ribs
+    if (a.chest === "bk") band("spine", 0.234, 0.23, 0.035, 0.045, 1.06, c.accent, true, 14);
+    if (a.chest === "grave") band("spine", 0.234, 0.23, 0.045, 0.045, 1.06, CLOTH, false, 14);
     const torso = closedLathe([
       [0, 0.22], [0.055, 0.215], [0.12, 0.195], [0.17, 0.15], [0.202, 0.08],
       [0.196, -0.025], [0.165, -0.12], [0.15, -0.2], [0.12, -0.27], [0, -0.27], [0, 0.22],
@@ -685,6 +707,16 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       }
     } else if (a.chest === "hound") {
       band("neck", 0.105, 0.13, 0.08, -0.01, 0.95, c.accent, false, 10);
+    } else if (a.chest === "grave") {
+      // bone ribs over the breast, and a bone spike on each shoulder
+      for (const [y, w] of [[0.13, 0.15], [0.06, 0.135], [-0.01, 0.115]] as const) {
+        panel("chest", [[-w, -0.004], [-w, 0.02], [0, -0.006], [w, 0.02], [w, -0.004], [0, -0.03]], c.trim, false, 0, y, 0.146, 0.008, 0.012);
+      }
+      band("neck", 0.1, 0.12, 0.05, -0.012, 1, c.base, true, 10);
+      for (const side of [-1, 1]) {
+        panel("chest", [[-0.09, -0.035], [-0.065, 0.04], [-0.025, 0.075], [0.04, 0.055], [0.092, -0.02], [0.05, -0.075], [-0.025, -0.07]], c.base, true, side * 0.17 * f, 0.15, 0.085, 0.012, 0.014, side * -0.28);
+        for (const [x, h] of [[0.185, 0.13], [0.24, 0.09]] as const) spike("chest", 0.026, h, c.trim, side * x * f, 0.19, 0.03, side * -0.55);
+      }
     } else {
       for (const side of [-1, 1]) {
         panel("chest", [[-0.09, -0.035], [-0.065, 0.04], [-0.025, 0.075], [0.04, 0.055], [0.092, -0.02], [0.05, -0.075], [-0.025, -0.07]], c.base, true, side * 0.16 * f, 0.145, 0.085, 0.01, 0.014, side * -0.28);
@@ -704,8 +736,8 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
   if (a.legs) {
     const c = ARM_COL[a.legs], metal = metalFor(a.legs);
     const skirt = closedLathe([
-      [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.13],
-      [0.24 * f, -0.34], [0.3 * f, -0.58], [0, -0.58], [0, 0.08],
+      [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.08],
+      [0.215 * f, -0.2], [0, -0.2], [0, 0.08],
     ], 12, 0.78);
     add("hips", skirt, c.base, metal);
     for (const side of ["L", "R"]) {
@@ -714,18 +746,27 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
         [0.07 * f, -0.32], [0, -0.32], [0, 0.005],
       ], 8, 1.15);
       add("thigh" + side, thigh, c.base, metal);
-      if (a.legs === "steel" || a.legs === "bk") {
+      if (a.legs === "steel" || heavy(a.legs)) {
         const greave = closedLathe([
           [0, 0.135], [0.052, 0.135], [0.064, 0.015], [0.064, -0.09], [0.057, -0.22],
           [0.045, -0.32], [0.038, -0.34], [0, -0.34], [0, 0.135],
         ], 10, 1.14).translate(0, 0, 0.09);
         add("shin" + side, greave, c.base, true);
         if (a.legs === "steel") {
-          for (const z of [0.0, 0.095]) panel("hips", [[-0.055, -0.14], [-0.045, 0.025], [0.045, 0.025], [0.055, -0.14], [0.035, -0.2], [-0.035, -0.2]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.22, z + 0.11, 0.006, 0.008);
+          for (const z of [0.0, 0.095]) panel("hips", [[-0.055, -0.14], [-0.045, 0.025], [0.045, 0.025], [0.055, -0.14], [0.035, -0.2], [-0.035, -0.2]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.1, z + 0.11, 0.006, 0.008);
+        } else if (a.legs === "grave") {
+          // no side plates: a split black tabard, front and back, over the short skirt
+          if (side === "L") for (const z of [0.168, -0.13]) panel("hips", [[-0.062, -0.25], [-0.075, 0.06], [0.075, 0.06], [0.062, -0.25], [0.02, -0.21], [0, -0.26], [-0.02, -0.21]], CLOTH, false, 0, -0.02, z, 0.006, 0.006);
         } else {
-          panel("hips", [[-0.06, -0.17], [-0.045, 0.025], [0.045, 0.025], [0.06, -0.17], [0.04, -0.23], [-0.04, -0.23]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.2, 0.18, 0.008, 0.01);
+          panel("hips", [[-0.06, -0.17], [-0.045, 0.025], [0.045, 0.025], [0.06, -0.17], [0.04, -0.23], [-0.04, -0.23]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.07, 0.18, 0.008, 0.01);
         }
-      } else if (a.legs === "iron") {
+      } else {
+        // the lower leg, below the short skirt: an iron greave, or the leggings' own cloth gathered into the boot
+        add("shin" + side, closedLathe([
+          [0, 0.02], [0.056 * f, 0.02], [0.062 * f, -0.08], [0.048 * f, -0.26], [0.042 * f, -0.33], [0, -0.33], [0, 0.02],
+        ], 8, 1.12), a.legs === "iron" ? c.trim : c.base, metal);
+      }
+      if (a.legs === "iron") {
         panel("shin" + side, [[-0.052, -0.025], [-0.04, 0.035], [0.04, 0.035], [0.052, -0.025], [0.035, -0.09], [-0.035, -0.09]], c.trim, true, 0, -0.02, 0.095, 0.006, 0.007);
       }
     }
@@ -750,12 +791,12 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       if (a.hands === "iron") {
         panel("fore" + side, [[-0.046, -0.045], [-0.035, 0.02], [0.035, 0.02], [0.046, -0.045], [0.03, -0.065], [-0.03, -0.065]], c.base, true, 0, -0.245, 0.044, 0.005, 0.007);
       }
-      if (a.hands === "steel" || a.hands === "bk") {
+      if (a.hands === "steel" || heavy(a.hands)) {
         panel("hand" + side, [[-0.03, -0.025], [0, 0.008], [0.03, -0.025], [0.02, -0.058], [-0.02, -0.058]], c.trim, true, 0, -0.04, 0.036, 0.003, 0.003);
         for (const x of [-0.022, 0, 0.022]) {
           panel("hand" + side, [[-0.009, -0.012], [0.009, -0.012], [0, 0.012]], c.base, true, x, -0.092, 0.038, 0.002, 0.002);
         }
-        if (a.hands === "bk") panel("hand" + side, [[-0.018, -0.006], [0, 0.008], [0.018, -0.006]], c.accent, true, 0, -0.035, 0.041, 0.002, 0.002);
+        if (heavy(a.hands)) panel("hand" + side, [[-0.018, -0.006], [0, 0.008], [0.018, -0.006]], c.accent, true, 0, -0.035, 0.041, 0.002, 0.002);
       }
     }
   }
@@ -763,7 +804,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     const c = ARM_COL[a.feet];
     const bootColor = a.feet === "iron" ? ARM_COL.leather.base : c.base;
     for (const side of ["L", "R"]) {
-      if (a.feet !== "steel" && a.feet !== "bk") {
+      if (a.feet !== "steel" && !heavy(a.feet)) {
         const shaft = closedLathe([
           [0, -0.36], [0.043, -0.36], [0.05, -0.31], [0.058, -0.16], [0.065, -0.045],
           [0.071, 0.025], [0.064, 0.045], [0.054, 0.02], [0.05, -0.19], [0.043, -0.32], [0, -0.36],
@@ -774,7 +815,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       const shoe = closedLathe([
         [0, -0.023], [0.052, 0.002], [0.055, 0.05], [0.05, 0.103], [0.027, 0.148], [0, -0.023],
       ], 8, 1.25).rotateX(Math.PI / 2).translate(0, -0.035, 0);
-      const shoeMetal = a.feet === "steel" || a.feet === "bk";
+      const shoeMetal = a.feet === "steel" || heavy(a.feet);
       add("foot" + side, shoe, bootColor, shoeMetal);
       // the sole: a flat welt under the shoe, wider than the rounded underside it sits against and in a darker
       // leather, so the boot reads against the ground. It ends where the shoe ends: the feet stand as before.
@@ -791,7 +832,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
           plate.rotateX(Math.PI / 2).translate(0, 0.064, z + 0.015);
           add("foot" + side, plate, c.base, true);
         }
-        if (a.feet === "bk") {
+        if (heavy(a.feet)) {
           const gilt = curvedPlate([[-0.015, -0.008], [0, 0.014], [0.015, -0.008]], 0.003, 0, 0.003);
           gilt.rotateX(Math.PI / 2).translate(0, 0.069, 0.157);
           add("foot" + side, gilt, c.accent, true);
@@ -1001,7 +1042,7 @@ export function buildCookie(): Rig {
   const bell = new THREE.Group();
   const bellMesh = new THREE.Mesh(
     new THREE.LatheGeometry([new THREE.Vector2(0.02, 0), new THREE.Vector2(0.1, 0.03), new THREE.Vector2(0.13, 0.2), new THREE.Vector2(0.2, 0.32), new THREE.Vector2(0.0, 0.32)], 12),
-    new THREE.MeshLambertMaterial({ color: brass }),
+    surface({ color: brass, roughness: 0.4, metalness: 0.85 }),
   );
   bellMesh.rotation.x = Math.PI;
   bellMesh.position.y = -0.95;

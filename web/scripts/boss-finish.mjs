@@ -87,6 +87,9 @@ try {
     await until(async () => (await p.V("bossState", id)).st === "dead", { timeout: 90000, every: 100 });
     await shot(p, i, "1-fallen");
     log(`P${i + 1} at the fall:`, JSON.stringify({ boss: await p.V("bossState", id), me: await p.state().then((s) => ({ x: s.x, z: s.z, act: s.action })), body: await p.V("bossOnScreen", id) }));
+    const seen = await p.V("bossOnScreen", id, true);
+    log(`P${i + 1} in front of the body:`, seen?.front ?? "nothing");
+    if (!measure) assert.ok(seen && !seen.front, `P${i + 1} has a clear view of the body`);
     const prize = await until(async () => (await mode()) === "reward", { timeout: 60000, every: 100 });
     assert.ok(prize.ok, "the prize screen opens");
     await shot(p, i, "2-prize");

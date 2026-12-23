@@ -38,5 +38,6 @@ export function wolfLoop({ objective, sub, answered, sheathed }: WolfView): Loop
   return null;
 }
 
-/** The game's own announcement that Sera has been answered. */
-export const wolvesAnswered = (b: { title: string; sub: string } | null) => !!b && b.title === WOLVES.name && b.sub.startsWith("Quest complete");
+/** The game's own announcement that a quest's giver has been answered. */
+export const questAnswered = (id: string, b: { title: string; sub: string } | null) =>
+  !!b && b.title === QUESTS.find((q) => q.id === id)!.name && b.sub.startsWith("Quest complete");

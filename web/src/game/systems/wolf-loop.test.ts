@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { onHide, setHide, setLoopGoal, takeLoopGoal } from "../world/loop-mark-spot.ts";
-import { wolfLoop, wolvesAnswered } from "./wolf-loop.ts";
+import { onHung, setHung, setLoopGoal, takeLoopGoal } from "../world/loop-mark-spot.ts";
+import { wolfLoop, questAnswered } from "./wolf-loop.ts";
 
 const at = (objective: string, sub = "", answered = false) => wolfLoop({ objective, sub, answered });
 
@@ -24,18 +24,22 @@ test("only Sera's work is dressed up, and only the game says it is finished", ()
   const bare = wolfLoop({ objective: "Thin the wolves", sub: "x · 1/5", answered: false, sheathed: "Stone Knife" })!;
   assert.deepEqual([bare.stage, bare.act, bare.needs[0].have], ["equip", "equip", 1], "no one is sent at wolves with bare hands");
   assert.equal(at("Dress the deer", "x · 1/3"), null);
-  assert.ok(wolvesAnswered({ title: "Wolves at Dusk", sub: "Quest complete · 120 XP" }));
-  assert.ok(!wolvesAnswered({ title: "Level 2", sub: "Health 110" }));
-  assert.ok(!wolvesAnswered(null));
+  assert.ok(questAnswered("q_wolves", { title: "Wolves at Dusk", sub: "Quest complete · 120 XP" }));
+  assert.ok(!questAnswered("q_wolves", { title: "Level 2", sub: "Health 110" }));
+  assert.ok(!questAnswered("q_wolves", null));
 });
 
 test("a goal is handed over once; the hide reaches a world built later", () => {
   setLoopGoal({ ang: 1, dist: 20 });
   assert.deepEqual(takeLoopGoal(), { ang: 1, dist: 20 });
   assert.equal(takeLoopGoal(), null);
-  setHide(true);
+  setHung("hide", true);
   const heard: boolean[] = [];
-  onHide((v) => heard.push(v));
-  setHide(true); setHide(false);
+  onHung("hide", (v) => heard.push(v));
+  setHung("hide", true); setHung("hide", false);
   assert.deepEqual(heard, [true, false]);
+  const lantern: boolean[] = [];
+  onHung("lantern", (v) => lantern.push(v));
+  setHung("hide", true);
+  assert.deepEqual(lantern, [false], "each keepsake answers to its own giver");
 });

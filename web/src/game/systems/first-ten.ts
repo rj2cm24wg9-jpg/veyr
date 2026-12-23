@@ -1,5 +1,6 @@
 import { ITEMS, RECIPES } from "../data/items.ts";
 import { QUESTS, type QuestDef } from "../data/quests.ts";
+import { PICK_BENCH } from "./copper-loop.ts";
 
 /**
  * Hearthfen's noticeboard: the first ten minutes as one readable list (Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md,
@@ -31,14 +32,16 @@ export type BoardView = {
 const ORDER: { id: string; who: string; where: string; plea?: string }[] = [
   { id: "q_bell", who: "Tanic", where: "Workshop lane, west of the bell", plea: "New faces, see me first. Nobody goes past the stakes without an edge." },
   { id: "q_wolves", who: "Sera", where: "By the north stakes" },
+  { id: "q_mara", who: "Mara", where: "At her forge, east of the bell" }, // where the objective line goes next (systems/starter.ts)
   { id: "q_penn", who: "Old Penn", where: "By the hives, east of the road" },
-  { id: "q_mara", who: "Mara", where: "At her forge, east of the bell" },
   { id: "q_cookie", who: "Tanic", where: "North through the Giant Forest", plea: "There is a castle on the hill past the forest. Go armed, and go fed." },
 ];
 export const FIRST_TEN = ORDER.map((o) => o.id);
 
 const quest = (id: string) => QUESTS.find((q) => q.id === id)!;
-const KNIFE = RECIPES.find((r) => r.id === "recipe_stone_knife")!;
+const KNIFE = RECIPES.find((r) => r.id === "recipe_stone_knife")!, PICK = RECIPES.find((r) => r.id === "recipe_stone_pick")!;
+const PICKS = Object.values(ITEMS).filter((i) => i.moveset.includes("pick")).map((i) => i.id);
+const COPPER = quest("q_mara").steps[0];
 
 function pay(q: QuestDef) {
   const { xp, crowns, items } = q.rewards;
@@ -59,11 +62,18 @@ export function firstTen(view: BoardView): Notice[] {
     // the main road starts by itself; anything else begins with a word to its giver
     const ask = q.offer.length ? [{ text: `Speak to ${who}`, where }] : [];
     const at = entry?.done ? Infinity : entry ? ask.length + entry.stepN - 1 : 0;
-    const steps = [...ask, ...q.steps.map((s) => ({ text: s.text, where: s.sub }))].map((s, i) => ({
+    const steps: Notice["steps"] = [...ask, ...q.steps.map((s) => ({ text: s.text, where: s.sub }))].map((s, i) => ({
       ...s, progress: i === at && entry ? entry.progress : "", state: i < at ? "done" as const : i === at ? "now" as const : "next" as const,
     }));
-    const needs = id === "q_bell" && taken && entry.stepN === 2
-      ? KNIFE.inputs.map((i) => ({ id: i.id, name: ITEMS[i.id].name, n: i.n, have: Math.min(i.n, view.count(i.id)) })) : [];
+    // Mara's copper sits in veins only a pick breaks: without one, making it comes before anything else
+    const pickless = id === "q_mara" && !entry?.done && !gate && !PICKS.some((p) => view.count(p) > 0) && view.count(COPPER.item!) < COPPER.n!;
+    if (pickless) {
+      const now = steps.find((s) => s.state === "now");
+      if (now) now.state = "next";
+      steps.splice(taken ? 1 : 0, 0, { text: `Make a ${ITEMS[PICK.out].name}`, where: PICK_BENCH, progress: "", state: "now" });
+    }
+    const made = pickless ? PICK : id === "q_bell" && taken && entry.stepN === 2 ? KNIFE : null;
+    const needs = (made?.inputs ?? []).map((i) => ({ id: i.id, name: ITEMS[i.id].name, n: i.n, have: Math.min(i.n, view.count(i.id)) }));
     return { id, title: q.name, giver: who, plea: plea ?? q.offer[0], state, taken, begun: taken && (q.offer.length > 0 || entry.stepN > 1), tracked: !!entry?.tracked && taken, steps, needs, pay: pay(q), gate };
   });
 }

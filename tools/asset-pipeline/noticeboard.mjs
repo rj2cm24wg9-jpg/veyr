@@ -13,7 +13,7 @@ const doc = await io.read(from);
 for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
   const paint = prim.getAttribute("COLOR_1") ?? prim.getAttribute("COLOR_0");
   prim.setAttribute("COLOR_0", paint).setAttribute("COLOR_1", null);
-  if (!paint || paint.getMinNormalized([])[0] > 0.9) throw new Error("no painted colours on the model");
+  if (!paint || Math.min(...paint.getMinNormalized([])) > 0.9) throw new Error("no painted colours on the model");
 }
 await doc.transform(weld(), meshopt({ encoder: MeshoptEncoder, level: "medium", quantizePosition: 14, quantizeNormal: 10 }));
 await io.write(to, doc);

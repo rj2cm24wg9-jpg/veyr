@@ -35,10 +35,10 @@ export function setLoopGoal(g: LoopGoal | null) { goal = g; }
 /** The newest goal, once: null when nothing new has been said. */
 export function takeLoopGoal() { const g = goal; goal = null; return g; }
 
-// the hide Sera hangs by the board, for a character who has answered her
-let hung = false;
-let hearHide: ((v: boolean) => void) | null = null;
-export function setHide(v: boolean) { if (v !== hung) { hung = v; hearHide?.(v); } }
-export function onHide(f: (v: boolean) => void) { hearHide = f; f(hung); }
+/** What the village hangs by the board for a character who has answered it: Sera's hide, Mara's lantern. */
+export type Keepsake = "hide" | "lantern";
+const hung = new Map<Keepsake, boolean>(), hearHung = new Map<Keepsake, (v: boolean) => void>();
+export function setHung(k: Keepsake, v: boolean) { if (v !== !!hung.get(k)) { hung.set(k, v); hearHung.get(k)?.(v); } }
+export function onHung(k: Keepsake, f: (v: boolean) => void) { hearHung.set(k, f); f(!!hung.get(k)); }
 
 export function onLoopMark(f: (m: LoopMark) => void) { hear = f; f(want); }

@@ -58,7 +58,7 @@ try {
   if (!before) {
     await readBoard(only === "desktop");
     let n = await notices();
-    assert.deepEqual(n.map((x) => x.stamp), ["Start here", "Later", "Open", "Later", "Later"]);
+    assert.deepEqual(n.map((x) => x.stamp), ["Start here", "Later", "Later", "Open", "Later"]);
     assert.equal(n[0].now, "Speak to Tanic");
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${out}/${only}-after-3-board.png` });

@@ -3,10 +3,11 @@ import { useCallback, useSyncExternalStore } from "react";
 /**
  * How far this character has got with the noticeboard, kept on this device and never in the save:
  * "" not seen in the first loop, "new" in it, "read" has read the board, "over" read it again once Tanic was answered.
- * Sera's wolves keep their own entry: "new" on the hunt, "done" answered and not yet acknowledged, "over" after that.
+ * Sera's wolves and Mara's copper each keep their own entry: "new" under way, "done" answered and not yet acknowledged, "over" after that.
  */
 export type BoardRead = "" | "new" | "read" | "done" | "over";
 export const wolvesOf = (who: string) => `${who}.wolves`;
+export const copperOf = (who: string) => `${who}.copper`;
 const key = (who: string) => `veyrmarch.board.${who}`;
 const held = new Map<string, BoardRead>();
 const ears = new Set<() => void>();

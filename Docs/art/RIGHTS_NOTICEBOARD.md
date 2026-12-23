@@ -12,3 +12,12 @@
   `web/scripts/assets/build-wolfhide.py` (Blender 5.3), packed by the same script. 704 triangles, one mesh, one material, no textures.
 - Checked first: the Drive library has one hide, `polypizza_animal-hide_zsky.glb` (Zsky, CC-BY 3.0, a flat 124-triangle floor rug).
   It was looked at and not used: no head, tail or fur colour, so it does not read as a wolf hung up. Nothing of it is in this model.
+
+## Copper lantern on its other side
+
+- File: `over_prop_copperlantern_a.glb` (staged the same way). Source: "Hanging Lantern" by Kay Lousberg, in the owner's Drive library as
+  `pp_hanging-lantern_kay-lousberg.glb` (Drive id `17ViQZ856vsHKX8lfbHRqZaT7GDXR27nE`).
+- Licence: CC0 1.0. Its author's pack is published as public domain at <https://poly.pizza/bundle/Halloween-Bits-5J1jHdy21M> (page read
+  23 December 2026; the file's own mesh and material names match the pack: `HalloweenBits`). Credit is not required; it is given here.
+- Changed by `web/scripts/assets/build-copperlantern.py` (Blender 5.3): texture dropped, frame repainted on the vertices as aged copper, oak
+  arm and iron strap added, then packed by the same script. 540 triangles, one mesh, two materials (the panes are drawn unlit), no textures.

@@ -31,6 +31,9 @@
 .vm-loop-act:focus-visible { outline: 2px solid #fff1cf; outline-offset: 2px; }
 .vm-top .vm-loop .vm-loop-act { margin-left: 19px; }
 @media (orientation: landscape) and (max-height: 500px) {
+  /* three things to gather stay on one row: a second would reach the thumb stick */
+  #root .vm-top .vm-loop:has(.vm-loop-needs em:nth-child(3)) { width: max-content; max-width: 292px; }
+  .vm-loop-needs:has(em:nth-child(3)) { flex-wrap: nowrap; white-space: nowrap; }
   /* the last card says the most: one line each, wider instead of taller */
   #root .vm-top .vm-loop.is-done { width: max-content; max-width: 330px; }
   /* no room under the card before the thumb stick: the button stands beside it */

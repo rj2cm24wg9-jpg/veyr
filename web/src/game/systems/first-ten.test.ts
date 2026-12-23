@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { QUESTS } from "../data/quests.ts";
 import { BOARD, REACH, canRead, sightBoard } from "../world/noticeboard-sight.ts";
+import { starterBeat } from "./starter.ts";
 import { FIRST_TEN, boardTally, firstTen, type BoardView } from "./first-ten.ts";
 
 const view = (journal: Partial<BoardView["journal"][number]>[] = [], level = 1, bag: Record<string, number> = {}) =>
@@ -11,7 +12,7 @@ const DONE = (id: string) => ({ id, done: true });
 
 test("a newcomer is led to Tanic, and told what everything else waits for", () => {
   const n = view();
-  assert.deepEqual(states(n), { q_bell: "now", q_wolves: "later", q_penn: "open", q_mara: "later", q_cookie: "later" });
+  assert.deepEqual(states(n), { q_bell: "now", q_wolves: "later", q_mara: "later", q_penn: "open", q_cookie: "later" });
   assert.equal(n[0].steps[0].text, "Speak to Tanic");
   assert.equal(n[0].steps[0].state, "now");
   assert.equal(n[1].gate, "After Tanic's work");
@@ -26,18 +27,32 @@ test("the knife step lists what is still to gather", () => {
 
 test("one notice leads at a time, in the order the work is best done", () => {
   const after = view([DONE("q_bell"), { id: "q_cookie", tracked: true }]);
-  assert.deepEqual(states(after), { q_bell: "done", q_wolves: "now", q_penn: "open", q_mara: "later", q_cookie: "open" });
+  assert.deepEqual(states(after), { q_bell: "done", q_wolves: "now", q_mara: "later", q_penn: "open", q_cookie: "open" });
   assert.deepEqual([after[4].taken, after[4].begun], [true, false], "the castle road opens by itself; it is not under way yet");
   assert.equal(after[1].steps[0].text, "Speak to Sera");
-  assert.equal(after[3].gate, "When you reach level 2");
+  assert.equal(after[2].gate, "When you reach level 2");
   const hunting = view([DONE("q_bell"), { id: "q_wolves", progress: "2/5" }], 2);
   assert.deepEqual(hunting[1].steps.map((s) => [s.state, s.progress]), [["done", ""], ["now", "2/5"], ["next", ""]]);
-  assert.equal(hunting[3].state, "open");
+  assert.equal(hunting[2].state, "open");
   for (let k = 0; k <= FIRST_TEN.length; k++) {
     const n = view(FIRST_TEN.slice(0, k).map(DONE), 9);
     assert.equal(n.filter((x) => x.state === "now").length, k < FIRST_TEN.length ? 1 : 0);
     assert.deepEqual(boardTally(n), { done: k, of: 5 });
   }
+});
+
+test("after the wolves the board leads where the objective line does: a pick first, then Mara", () => {
+  const done = [DONE("q_bell"), DONE("q_wolves")], quest = Object.fromEntries(["q_bell", "q_wolves"].map((id) => [id, { s: 0, b: 0, done: true }]));
+  const bag: Record<string, number> = { mat_flint: 1 }, count = (id: string) => bag[id] ?? 0;
+  const beat = () => starterBeat(quest as never, { level: 3, zone: "over", count, content: {} } as never);
+  const mara = view(done, 3, bag)[2];
+  assert.deepEqual([mara.id, mara.state, beat()?.id], ["q_mara", "now", "pick"]);
+  assert.deepEqual(mara.steps.map((s) => [s.text, s.state]), [["Make a Stone Pick", "now"], ["Speak to Mara", "next"], ["Bring Mara four copper", "next"]]);
+  assert.deepEqual(mara.needs.map((n) => `${n.name} ${n.have}/${n.n}`), ["Flint 1/3", "Wood 0/2", "Fibre 0/1"]);
+  bag.wpn_stone_pick = 1;
+  assert.deepEqual([view(done, 3, bag)[2].steps[0].text, beat()?.id], ["Speak to Mara", "mara"]);
+  const lost = view([...done, { id: "q_mara", progress: "0/4" }], 3)[2]; // the pick sold with the work taken
+  assert.deepEqual(lost.steps.map((s) => s.state), ["done", "now", "next"]);
 });
 
 test("notices say what the quests say", () => {

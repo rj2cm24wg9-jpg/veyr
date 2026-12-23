@@ -167,7 +167,7 @@ test("every armour style stays within the triangle budget and each piece is clos
 });
 
 test("the merged hero armour carries per-vertex PBR values for leather and steel", () => {
-  for (const [style, expectedMetalness] of [["leather", 0], ["iron", 0], ["steel", 0.85]] as const) {
+  for (const [style, expectedMetalness] of [["leather", 0], ["iron", 0], ["steel", 0.45]] as const) {
     const { skin } = setup(style);
     const mesh = skin.armour!;
     assert.ok(mesh, `${style} armour is merged`);

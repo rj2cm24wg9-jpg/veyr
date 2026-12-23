@@ -34,15 +34,16 @@ export function sinceBreak(id: string, at = Date.now()): number | null {
   return t === undefined ? null : (at - t) / 1000;
 }
 
-/** Where the spoil tub stands along the rails, the seam it is there for, and the ore each load in it came with (seam-tub.ts). */
-export type TubNote = { z: number; face?: number; loads: string[]; heap: string[] };
+/** Where the spoil tub stands along the rails, the seam it is there for, and the ore each load in it came with (seam-tub.ts).
+ *  `heap` is the one at the deep tip, `upper` the one in the galleries, which older notes do not have. */
+export type TubNote = { z: number; face?: number; loads: string[]; heap: string[]; upper: string[] };
 export function noteTub(note: TubNote) {
   try { localStorage.setItem(key("tub"), JSON.stringify(note)); } catch { /* storage unavailable */ }
 }
 export function tubNote(): TubNote | null {
   try {
     const saved = JSON.parse(localStorage.getItem(key("tub")) ?? "null") as TubNote | null, words = (a: unknown) => (Array.isArray(a) ? a.filter((o) => typeof o === "string") : []);
-    return saved && Number.isFinite(saved.z) && Array.isArray(saved.loads) ? { z: saved.z, ...(Number.isFinite(saved.face) && { face: saved.face }), loads: words(saved.loads), heap: words(saved.heap) } : null;
+    return saved && Number.isFinite(saved.z) && Array.isArray(saved.loads) ? { z: saved.z, ...(Number.isFinite(saved.face) && { face: saved.face }), loads: words(saved.loads), heap: words(saved.heap), upper: words(saved.upper) } : null;
   } catch { return null; }
 }
 

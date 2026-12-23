@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { unpackMarket } from "./hearthfen-market.ts";
-import { WELL_MESH, YARD_MESH } from "./hearthfen-well-meshes.ts";
+import { HOOKS_MESH, PAIL_MESH, WELL_MESH, YARD_MESH } from "./hearthfen-well-meshes.ts";
 import { WELL, buildWellYard } from "./hearthfen-well.ts";
 
 function build() {
@@ -30,7 +30,8 @@ describe("Hearthfen well", () => {
   });
 
   it("stays small, smaller on Low, stands on the ground and is painted", () => {
-    let full = 0, low = 0;
+    const hung = [PAIL_MESH, HOOKS_MESH, HOOKS_MESH].map((m) => [tris(unpackMarket(m)), tris(unpackMarket(m, true))]);
+    let full = hung.reduce((n, [f]) => n + f, 0), low = hung.reduce((n, [, l]) => n + l, 0);
     for (const m of [WELL_MESH, YARD_MESH]) {
       const g = unpackMarket(m);
       full += tris(g); low += tris(unpackMarket(m, true));

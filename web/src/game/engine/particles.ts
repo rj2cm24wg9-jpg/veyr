@@ -159,20 +159,23 @@ export function buildGlows(spots: { x: number; y: number; z: number; size: numbe
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */ `
-      attribute vec3 gcolor; attribute float gsize; uniform float uScale; uniform float uI; uniform float uTime; varying vec3 vC;
+      attribute vec3 gcolor; attribute float gsize; uniform float uScale; uniform float uI; uniform float uTime; varying vec3 vC; varying float vWarm;
       void main() {
         float flick = 0.88 + 0.12 * sin(uTime * 9.0 + position.x * 3.1 + position.z * 1.7);
         vC = gcolor * uI * flick;
+        // flame colours (lanterns, windows, braziers) spill further than the cave's pale light and spores
+        vWarm = step(gcolor.b * 2.0, gcolor.r) * smoothstep(0.45, 1.15, uI);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = min(300.0, gsize * uScale / max(0.1, -mv.z));
+        gl_PointSize = min(300.0, gsize * (1.0 + 0.35 * vWarm) * uScale / max(0.1, -mv.z));
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vC;
+      varying vec3 vC; varying float vWarm;
       void main() {
         vec2 d = gl_PointCoord - 0.5;
         float r = dot(d, d) * 4.0;
-        float a = exp(-r * 4.0) * 0.9;
+        // after dark a warm light has a bright heart and a wide amber pool around it
+        float a = mix(exp(-r * 4.0) * 0.9, exp(-r * 11.0) * 0.95 + exp(-r * 2.8) * 0.22 * (1.0 - r), vWarm);
         gl_FragColor = vec4(vC * a, a);
         #include <colorspace_fragment>
       }`,

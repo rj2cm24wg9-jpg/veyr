@@ -61,6 +61,8 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
+import { createFireflies } from "./engine/fireflies.ts";
+import { skyPhase } from "./engine/sky-phase.ts";
 import { installIbl, iblIntensity } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
@@ -637,6 +639,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const dust = new Particles(900, false, pxScale);
   const sparks = new Particles(700, true, pxScale);
   const weather = new WeatherScaffold(quality);
+  const fireflies = createFireflies(quality === "low" ? 36 : 90, pxScale);
+  scene.add(fireflies.points);
   scene.add(dust.points, sparks.points);
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
@@ -6022,7 +6026,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.color.lerp(fogC, Math.min(1, rdt * 2));
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
-    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure });
+    // fireflies keep to the green lands, after dark and out of the rain
+    const flyLand = !menu && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
+    fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
     // LIVING-02: the wild animals read the same sky
     const wild = (env.sky ??= { dark: 0, foul: 0 });
     wild.dark = 1 - dayK;

@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as THREE from "three";
+import { BURNS, Crossing } from "./crossing.ts";
+import { Ford } from "./ford.ts";
+import { type Course, River, stations } from "./river.ts";
+import { lifeGeometry, RiverLife, type Scene } from "./riverlife.ts";
+
+const ditch = (_x: number, z: number) => Math.min(0.6, (Math.abs(z) / 3.2) * 1.25 - 1.25);
+const course: Course = { pts: Array.from({ length: 61 }, (_, i) => [i, 0] as [number, number]), depth: 1.25, half: 4.2, strips: 8, speed: 1 };
+const ford = new Ford(stations(course, ditch)[30], 3.5);
+const world = () => {
+  const v = { value: new THREE.Vector3(0, 1, 0) }, root = new THREE.Group();
+  const shared = { uWTime: { value: 0 }, uWSun: v, uWSunCol: { value: new THREE.Color() }, uWZenith: { value: new THREE.Color() } };
+  const river = new River(root, [course], { x: 0, z: 0, gap: 6, count: 4 }, new THREE.Texture(), shared as never, ditch, ford);
+  return { river, root, shared };
+};
+/** Walks a body through points, at a walk. */
+const walk = (c: Crossing, b: { x: number; z: number }, to: [number, number][], clock = { t: 1000 }) => {
+  let lit = 0;
+  for (const [x, z] of to) while (Math.hypot(x - b.x, z - b.z) > 0.01) {
+    const d = Math.hypot(x - b.x, z - b.z), k = Math.min(1, 0.05 / d);
+    b.x += (x - b.x) * k; b.z += (z - b.z) * k;
+    c.update((clock.t += 1 / 60), 1 / 60, [b], 0, () => lit++);
+  }
+  return lit;
+};
+
+test("coming over lights the far lamp once, by the stones or wading beside them", () => {
+  for (const x of [30, 32.2]) {
+    const c = new Crossing(ford, world().river), b = { x, z: -6 };
+    assert.equal(walk(c, b, [[x, 2.5]]), 0, "not in midstream");
+    assert.equal(walk(c, b, [[x, 5]]), 1);
+    assert.ok(c.lamps[1].left > 0 && c.lamps[0].left === 0, "the lamp of the bank come to");
+    assert.ok(Math.sign(c.lamps[1].z) === 1);
+    assert.equal(walk(c, b, [[x, 0], [x, 5]]), 0, "in and out again is no crossing");
+    assert.equal(walk(c, b, [[x, -5]]), 1, "back over is");
+  }
+});
+
+test("no lamp for walking the bank, being set down there, or going over somewhere else", () => {
+  const { river } = world();
+  let c = new Crossing(ford, river);
+  assert.equal(walk(c, { x: 20, z: 5 }, [[40, 5]]), 0);
+  c = new Crossing(ford, river);
+  const b = { x: 30, z: -5 };
+  walk(c, b, [[30, -4.5]]);
+  b.z = 5;
+  assert.equal(walk(c, b, [[30, 5.5]]), 0);
+  c = new Crossing(ford, river);
+  assert.equal(walk(c, { x: 30, z: -5 }, [[40, -5], [40, 5], [30, 5]]), 0);
+});
+
+test("a lamp burns its time and goes out; at night both keep a small flame", () => {
+  const c = new Crossing(ford, world().river), clock = { t: 0 };
+  walk(c, { x: 30, z: -5 }, [[30, 5]], clock);
+  const run = (s: number, dark: number) => { for (let i = 0; i < s * 60; i++) c.update((clock.t += 1 / 60), 1 / 60, [], dark, () => {}); };
+  run(2, 0);
+  assert.ok(c.lamps[1].glow > 0.95 && c.lamps[0].glow === 0);
+  run(BURNS + 4, 0);
+  assert.equal(c.lamps[1].glow, 0);
+  run(4, 1);
+  assert.ok(c.lamps.every((l) => l.glow > 0.4 && l.glow < 0.6));
+});
+
+test("leaves go down the stream, over the wet stones, and round whoever is there; the same for everyone", () => {
+  const { river } = world(), a = new Crossing(ford, river), b = new Crossing(ford, river);
+  const was = a.leaves.map(() => NaN);
+  let over = 0;
+  for (let i = 0; i < 60 * 40; i++) {
+    a.update(500 + i / 60, 1 / 60, [], 0, () => {});
+    a.leaves.forEach((l, k) => {
+      if (l.x > was[k]) assert.ok(l.x - was[k] < 0.1, "no leaf jumps");
+      else if (l.x < was[k] - 0.02) assert.ok(was[k] - l.x > 10, "nor goes back up");
+      if (Math.abs(l.x - 30) < 0.1 && l.size > 1) { over++; assert.ok(ford.stones.some((s) => s.top < 0 && Math.abs(s.z - l.z) < 0.3)); }
+      was[k] = l.x;
+    });
+  }
+  assert.ok(over > 5);
+  b.update(500 + (60 * 40 - 1) / 60, 1 / 60, [], 0, () => {});
+  a.leaves.forEach((l, k) => assert.ok(Math.hypot(l.x - b.leaves[k].x, l.z - b.leaves[k].z) < 1e-6));
+  const wader = { x: 32, z: ford.stones[4].z };
+  let near = 99;
+  for (let i = 0; i < 60 * 60; i++) { b.update(600 + i / 60, 1 / 60, [wader], 0, () => {}); for (const l of b.leaves) near = Math.min(near, Math.hypot(l.x - wader.x, l.z - wader.z)); }
+  assert.ok(near > 0.22, `${near} m from the wader's middle`);
+});
+
+test("cairns stand on the banks, clear of the way; no mesh is added and little is drawn", () => {
+  for (const c of ford.cairns) assert.ok(ditch(c.x, c.z) > ford.face && Math.abs(c.x - 30) > 0.9);
+  const tris = ford.geometries(ditch).reduce((n, g) => n + g.getIndex()!.count / 3, 0);
+  assert.ok(tris < 1100, `${tris}`);
+  const { river, root, shared } = world(), had = root.children.length, cues: string[] = [];
+  const life = new RiverLife(root, [], river, shared as never, () => 0, ford);
+  assert.equal(root.children.length, had + 1);
+  const b = { x: 30, z: -5 }, s: Scene = { now: 0, dt: 1 / 60, eye: b, bodies: [b], dark: 0, foul: 0, quality: "low" };
+  while (b.z < 5) { b.z += 0.05; s.now += 1 / 60; life.update(s, (_x, _y, _z, _h, cue) => cues.push(cue)); }
+  assert.equal(cues.filter((c) => c === "kindle").length, 1);
+  assert.ok(life.shown().tris < 400, `${life.shown().tris}`);
+  assert.ok(life.mesh.visible);
+  assert.ok(lifeGeometry().getIndex()!.count > 0);
+});

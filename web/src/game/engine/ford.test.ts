@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { Ford, STONES } from "./ford.ts";
+import { LAMPS, LEAVES } from "./crossing.ts";
+import { CAIRN, Ford, STONES } from "./ford.ts";
 import { River, stations, type Course } from "./river.ts";
 import { DRY, haunts, lifeGeometry, RiverLife, type Scene } from "./riverlife.ts";
 
@@ -38,7 +39,7 @@ test("some stones are dry and some awash, and a step to the side is in the creek
 test("slabs stand on the bed with their tops where feet go, facing out", () => {
   const geos = ford.geometries(ditch);
   let tris = 0;
-  geos.forEach((g, i) => {
+  geos.slice(0, STONES).forEach((g, i) => {
     g.computeBoundingBox();
     const s = ford.stones[i];
     assert.ok(Math.abs(g.boundingBox!.max.y - (ford.face + s.top)) < 0.02);
@@ -47,6 +48,15 @@ test("slabs stand on the bed with their tops where feet go, facing out", () => {
     tris += g.getIndex()!.count / 3;
   });
   assert.ok(tris < 650, `${tris} triangles`);
+  // then the two cairns, standing on the ground
+  const cairns = geos.slice(STONES).map((g) => (g.computeBoundingBox(), g));
+  assert.equal(cairns.length, 8);
+  assert.ok(cairns.reduce((n, g) => n + g.getIndex()!.count / 3, 0) < 520);
+  ford.cairns.forEach((c, i) => {
+    const pile = cairns.slice(i * 4, i * 4 + 4).map((g) => g.boundingBox!), y = ditch(c.x, c.z);
+    assert.ok(pile[0].min.y < y && Math.abs(pile[3].max.y - y - CAIRN) < 0.02);
+    for (let k = 1; k < 4; k++) assert.ok(pile[k].min.y < pile[k - 1].max.y, "no gap in the pile");
+  });
 });
 
 test("crossing slaps up splashes and rings on the wet stones only; no trout lies in the way", () => {
@@ -57,7 +67,7 @@ test("crossing slaps up splashes and rings on the wet stones only; no trout lies
   const body = { ...way[0] };
   const scene: Scene = { now: 1000, dt: 1 / 60, eye: { x: 30, z: 300 }, bodies: [body], dark: 0, foul: 0, quality: "low" };
   const wet: boolean[] = [];
-  for (const p of way) { Object.assign(body, p); life.update(scene, (x, _y, z) => wet.push(ford.awash(x, z))); }
+  for (const p of way) { Object.assign(body, p); life.update(scene, (x, _y, z, _hard, cue) => { if (cue !== "kindle") wet.push(ford.awash(x, z)); }); }
   assert.ok(wet.length >= 3 && wet.every(Boolean), `${wet.length} splashes`);
   assert.ok(river.live() >= wet.length, "and a ring from every stone");
   life.update({ ...scene, now: 1010, eye: { x: 30, z: 0 }, bodies: [] }, () => {});
@@ -104,7 +114,8 @@ test("rain wets every stone; the sheen costs few triangles", () => {
   const { life, scene } = world();
   life.update({ ...scene, foul: 1, rain: 1 }, () => {});
   assert.ok(life.shown().wet!.every((w) => w > 0.9));
-  assert.ok((lifeGeometry(ford).getIndex()!.count - lifeGeometry().getIndex()!.count) / 3 <= 6 * 27, "six dry stones, 27 each");
+  const drift = LEAVES * 4 + LAMPS * 38;
+  assert.ok((lifeGeometry(ford).getIndex()!.count - lifeGeometry().getIndex()!.count) / 3 - drift <= 6 * 27, "six dry stones, 27 each");
 });
 
 test("a walk on the bank dries the feet before the stones", () => {

@@ -158,6 +158,16 @@ export class River {
     return top;
   }
 
+  /** The middle of whichever course runs by a place, and how far down it that is. */
+  courseBy(x: number, z: number): { line: readonly Station[]; along: number; speed: number } {
+    let best = { line: this.courses[0].line as readonly Station[], along: 0, speed: this.courses[0].course.speed }, near = Infinity;
+    for (const { line, course } of this.courses) for (const s of line) {
+      const off = (s.x - x) ** 2 + (s.z - z) ** 2;
+      if (off < near) { near = off; best = { line, along: s.along, speed: course.speed }; }
+    }
+    return best;
+  }
+
   /** A ring spreads from here, already `out` metres wide; `strength` 1 is a leaping fish. The oldest makes way. */
   ring(x: number, z: number, strength: number, out = 0) {
     this.rings[this.next].set(x, z, Math.max(0, out - 0.12) / 0.85, strength);

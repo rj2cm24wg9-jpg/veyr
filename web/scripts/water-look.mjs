@@ -23,7 +23,7 @@ const VIEWS = [
   ["creek", 9, 40, 0.75, 0.3, 17.2, 4.5], ["bridge", 3, 36, 0.15, 0.42, 10, 5], ["river", 71, 16, 0.9, 0.3, 17.2, 5],
   ["span", 82, 0, 0.1, 0.35, 11, 5], ["wade", 24, 48.4, 1.4, 0.45, 12, 4.5], ["night", 9, 40, 0.75, 0.3, 22.5, 4.5],
   ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["ford", -18.5, 37.4, 0.55, 0.34, 17.2, 3.6], ["cross", -14.4, 37.2, 0, 0.5, 12, 3.6],
-  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["settled", 0, 0, 0, 0.04, 12, 4], ["scatter", 0, 0, 0, 0.04, 12, 4], ["resettled", 0, 0, 0, 0.04, 12, 4], ["skim", 0, 0, 0, 0.16, 17.2, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
+  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["settled", 0, 0, 0, 0.04, 12, 4], ["scatter", 0, 0, 0, 0.04, 12, 4], ["resettled", 0, 0, 0, 0.04, 12, 4], ["skim", 0, 0, 0, 0.16, 17.2, 4], ["arrive", 0, 0, 0, 0.2, 17.2, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
 ];
 let feeding = true;
 try {
@@ -218,6 +218,29 @@ try {
       } else await step(2);
     }
     // hold W over the creek by the hunters' ford and write down how it went; the still is taken in midstream
+    // the whole way over the ford by real input: coming up to it, midstream, and as the far lamp catches
+    if (name === "arrive") {
+      const [a, b] = [{ x: -14.28, z: 37.86 }, { x: -15.51, z: 44.71 }], yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      await V("teleport", a.x - Math.sin(yaw) * 5, a.z - Math.cos(yaw) * 5, "over");
+      await V("face", yaw, pitch);
+      await step(40);
+      const shot = async (k) => { await step(1); await page.screenshot({ path: `${out}/${tag}-${phone ? "phone-" : ""}${quality}-arrive-${k}.png` }); };
+      await shot("near");
+      const cdp = phone && (await page.context().newCDPSession(page)), thumb = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 96, y, id: 1 }] });
+      if (phone) { await thumb("touchStart", 294); for (const y of [280, 262, 244]) await thumb("touchMove", y); } else await page.keyboard.down("KeyW");
+      log.arrive = [];
+      for (let k = 0, mid = false; k < 160; k++) {
+        await V("renderMin", 100000);
+        await V("step", 4);
+        const s = await V("state"), c = (await V("river")).crossing;
+        log.arrive.push([+s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2), c?.crossed]);
+        if (!mid && s.z > 40.6) { mid = true; await shot("mid"); }
+        if (c?.crossed || s.z > 47) break;
+      }
+      if (phone) await thumb("touchEnd"); else await page.keyboard.up("KeyW");
+      await step(50);
+      log.arrive.push((await V("river")).crossing, (await V("river")).heard);
+    }
     if (name === "cross") {
       const walk = (log.cross = []);
       // (an older build has no stones: the same line is waded)

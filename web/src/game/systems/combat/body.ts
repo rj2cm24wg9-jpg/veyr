@@ -146,7 +146,7 @@ export const BOSS_TAKES = 0.22;
 // ---------------------------------------------------------------- where a blow lands
 
 /** What an attack covers: 0 ring, 1 cone, 2 lane (length `size`, half-width `width`). */
-export type Reach = { shape: 0 | 1 | 2; size: number; half: number; width: number };
+export type Reach = { shape: 0 | 1 | 2; size: number; half: number; width: number; /** a weapon's thrust: nothing touches the ground */ thrust?: boolean };
 /** A Reach set down on the ground. */
 export type Mark = Reach & { x: number; z: number; yaw: number };
 
@@ -178,7 +178,7 @@ export function reachOf(a: Blow, radius: number, body: boolean): Reach {
   if (body) return { shape: 2, size: go + touch(radius), half: 0, width: touch(radius) };
   if (a.shape === 0) return { shape: 0, size: a.size + 0.3, half: 0, width: 0 };
   if (a.shape === 1) return { shape: 1, size: a.size * 0.85 + 0.3 + go, half: Math.min(Math.PI, (a.half ?? 0.6) + 0.3), width: 0 };
-  return { shape: 2, size: a.size * 0.9 + go, half: 0, width: (a.width ?? 0.7) + 0.35 };
+  return { shape: 2, size: a.size * 0.9 + go, half: 0, width: (a.width ?? 0.7) + 0.35, thrust: true };
 }
 
 /** Whether someone standing at `p` is on the mark. */

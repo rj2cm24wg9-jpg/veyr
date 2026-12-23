@@ -692,7 +692,7 @@ export class Finlay implements Boss {
     this.live.clear();
     const at = this.puppet && this.net ? this.net : this;
     if (st === "swing") this.live.set({ ...this.swingReach(), x: at.x, z: at.z, yaw: at.yaw }, this.y, this.red, this.dur * 0.7);
-    else if (st === "lunge") this.live.set({ shape: 2, size: LUNGE_LEN + RUSH_R, half: 0, width: RUSH_R, x: at.x, z: at.z, yaw: at.yaw }, this.y, this.red, this.dur);
+    else if (st === "lunge") this.live.set({ shape: 2, size: LUNGE_LEN + RUSH_R, half: 0, width: RUSH_R, x: at.x, z: at.z, yaw: at.yaw }, this.y, this.red, this.dur, this);
     else if (st === "slam") this.live.set({ shape: 0, size: 2.8, half: 0, width: 0, x: this.tx, z: this.tz, yaw: 0 }, this.y, this.red, 0.12);
     else if (st === "ripost") this.live.set({ shape: 1, size: 3.4 + STEP, half: 1.0, width: 0, x: at.x, z: at.z, yaw: at.yaw }, this.y, 0xfff0c0, this.dur);
     switch (st) {

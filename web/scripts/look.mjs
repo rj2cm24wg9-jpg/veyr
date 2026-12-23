@@ -81,7 +81,7 @@ try {
       if (m.st !== st) {
         log.trace.push([i * 2, st, m.st, +m.x.toFixed(2), +m.z.toFixed(2)]);
         if (m.st === "tell" && ++tells === 1) { await V("face", Math.atan2(m.x - (await V("state")).x, m.z - (await V("state")).z), 0.62); await step(+arg("into", 18)); await shot("mob-tell"); }
-        else if (m.st === "active" && tells >= 1) { await V("renderMin", 1); await V("step", 2); await shot("mob-strike"); st = m.st; break; }
+        else if (m.st === "active" && tells >= 1) { await V("renderMin", 1); await V("step", 2); await shot("mob-strike"); await step(80); await shot("mob-ground"); st = m.st; break; }
         st = (await mob()).st;
       }
     }
@@ -132,7 +132,7 @@ try {
       if (b.st !== st) {
         log.trace.push([i * 2, st, b.st, +b.x.toFixed(2), +b.z.toFixed(2)]);
         if (/tell/.test(b.st) && shots === 0) { const s = await V("state"); await V("face", Math.atan2(b.x - s.x, b.z - s.z), 0.62); await step(24); await shot("boss-tell"); shots = 1; log.tell = b.st; }
-        else if (shots === 1 && !/tell/.test(b.st)) { await V("renderMin", 1); await V("step", 3); await shot("boss-strike"); shots = 2; log.strike = b.st; }
+        else if (shots === 1 && !/tell/.test(b.st)) { await V("renderMin", 1); await V("step", 3); await shot("boss-strike"); await step(75); await shot("boss-ground"); shots = 2; log.strike = b.st; }
         st = (await V("bossState", id)).st;
       }
       if (shots === 2) {

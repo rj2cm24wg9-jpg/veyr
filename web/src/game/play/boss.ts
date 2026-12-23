@@ -239,7 +239,7 @@ export class Cookie implements Boss {
     const at = this.puppet && this.net ? this.net : this;
     const here = { x: at.x, z: at.z, yaw: at.yaw };
     if (st === "peck") this.live.set({ ...here, shape: 1, size: cookiePeck.reach, half: cookiePeck.half, width: 0 }, 0, 0xd9663a, 0.12);
-    else if (st === "slide") this.live.set({ ...here, shape: 2, size: SLIDE.speed * SLIDE.time + SLIDE_R, half: 0, width: SLIDE_R }, 0, 0xd9663a, this.dur);
+    else if (st === "slide") this.live.set({ ...here, shape: 2, size: SLIDE.speed * SLIDE.time + SLIDE_R, half: 0, width: SLIDE_R }, 0, 0xd9663a, this.dur, this);
     else if (st === "spin") this.live.set({ ...here, shape: 0, size: SPIN_R, half: 0, width: 0 }, 0, 0xd9663a, this.dur);
     else if (st === "beam") this.live.set({ ...here, shape: 2, size: cookieBeam.reach, half: 0, width: cookieBeam.half }, 0, 0xe8b04a, this.dur);
     else if (st === "slam") this.live.set({ x: this.tx, z: this.tz, yaw: 0, shape: 0, size: SLAM_R, half: 0, width: 0 }, 0, 0xd9663a, this.dur);

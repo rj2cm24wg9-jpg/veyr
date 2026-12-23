@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { StrikeScars } from "./scars.ts";
 
 /**
  * PAINTED-DUSK-01: the look of the light, for the pictures that have no post chain of their own.
@@ -181,6 +182,7 @@ export class ContactShadows {
   }
 
   update(bodies: readonly Standing[], groundAt: (x: number, z: number) => number, strength: number) {
+    StrikeScars.ground = groundAt;
     const n = Math.min(MAX, bodies.length);
     for (let i = 0; i < n; i++) {
       const b = bodies[i];
@@ -199,6 +201,7 @@ export class ContactShadows {
   }
 
   dispose() {
+    StrikeScars.ground = null;
     this.mesh.parent?.remove(this.mesh);
     this.mesh.geometry.dispose();
     this.mat.dispose();

@@ -1409,7 +1409,7 @@ class Boe implements Boss {
     const at = this.puppet && this.net ? this.net : this;
     const here = { x: at.x, z: at.z, yaw: at.yaw };
     const there = { x: this.tx, z: this.tz, yaw: 0, shape: 0 as const, half: 0, width: 0 };
-    if (st === "charge") this.live.set({ ...here, shape: 2, size: this.len + RUSH_R, half: 0, width: RUSH_R }, 0, 0xd9663a, this.dur);
+    if (st === "charge") this.live.set({ ...here, shape: 2, size: this.len + RUSH_R, half: 0, width: RUSH_R }, 0, 0xd9663a, this.dur, this);
     else if (st === "nip") this.live.set({ ...here, shape: 1, size: NIP.reach + NIP.step, half: NIP.half, width: 0 }, 0, 0xd9663a, this.dur);
     else if (st === "pounce") this.live.set({ ...there, size: 2.6 }, 0, 0xd9663a, this.dur);
     else if (st === "dive") this.live.set({ ...there, size: 2.8 }, 0, 0xc8402a, this.dur);

@@ -536,7 +536,7 @@ export class Bram implements Boss {
     this.live.clear();
     const at = this.puppet && this.net ? this.net : this;
     if (st === "swing") this.live.set({ ...this.swingReach(), x: at.x, z: at.z, yaw: at.yaw }, this.y, DANGER, this.dur * 0.7);
-    else if (st === "charge") this.live.set({ shape: 2, size: CHARGE_LEN + CHARGE_RADIUS, half: 0, width: CHARGE_RADIUS, x: at.x, z: at.z, yaw: at.yaw }, this.y, DANGER, this.dur);
+    else if (st === "charge") this.live.set({ shape: 2, size: CHARGE_LEN + CHARGE_RADIUS, half: 0, width: CHARGE_RADIUS, x: at.x, z: at.z, yaw: at.yaw }, this.y, DANGER, this.dur, this);
     else if (st === "slam") this.live.set({ shape: 0, size: 2.8, half: 0, width: 0, x: this.tx, z: this.tz, yaw: 0 }, this.y, DANGER, 0.12);
     switch (st) {
       case "swing":

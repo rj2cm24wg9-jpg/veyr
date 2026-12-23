@@ -1513,7 +1513,7 @@ export class Mob {
     const z = atk.target ? this.aimZ : at.z + Math.cos(at.yaw) * ahead;
     const mark: Mark = { ...this.reach(atk), x, z, yaw: at.yaw };
     // a ground blow lands halfway through; the rest are live for the whole of it
-    this.live.set(mark, this.env.groundAt(x, z), atk.color ?? 0xd9663a, atk.ground ? atk.active * 0.5 : atk.active);
+    this.live.set(mark, this.env.groundAt(x, z), atk.color ?? 0xd9663a, atk.ground ? atk.active * 0.5 : atk.active, this);
   }
 
   /** Whether the blow has reached someone: they stand on its mark, and the lunging body is near enough by now. */

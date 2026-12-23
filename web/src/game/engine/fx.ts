@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { tag } from "./tag.ts";
+import { StrikeScars } from "./scars.ts";
 
 /**
  * Ground telegraphs, swing arcs, shockwaves and beams. A tell is a pose, a shape and a sound
@@ -98,7 +99,13 @@ export class DecalPool {
   private all: Decal[] = [];
   private parent: THREE.Object3D;
   private time: { value: number };
-  constructor(parent: THREE.Object3D, time: { value: number }) { this.parent = parent; this.time = time; }
+  /** BODY-02: the ground the marked blows have broken */
+  readonly scars: StrikeScars;
+  constructor(parent: THREE.Object3D, time: { value: number }) {
+    this.parent = parent;
+    this.time = time;
+    this.scars = new StrikeScars(parent, time);
+  }
   get() {
     let d = this.all.find((x) => !x.busy);
     if (!d) {

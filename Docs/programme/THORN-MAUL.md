@@ -1,4 +1,4 @@
-# Bram's two gifts: the Thorn Maul and the Heartwood Hatchet
+# Boss gifts with their own look: Bram's maul and hatchet, Cookie's blade and pickaxe
 
 `wpn_bram_maul` is Bram's unique reward and the end of the Cookie to Bram loop, but it was drawn as the plain metal mace,
 in the world and in the bag. Hearthfen's shipped lines say it has bark on it. Now it does: twisted roots, moss, bone
@@ -12,7 +12,7 @@ The files are all new, and nothing uses them until, from `web/`:
 
     node scripts/thorn-maul/seam.mjs --write
 
-It adds two imports and two lines to `weapons.ts`, two imports and two cases to `icons.tsx`, copies the two models to
+It adds three imports and four lines to `weapons.ts`, three imports and four lines to `icons.tsx`, copies the four models to
 `public/models/` and appends their rows to `ASSET_REGISTER.csv`. The test fails if an anchor moves.
 It needs nothing from the Warden trail or its missions and can merge alone.
 
@@ -23,17 +23,26 @@ the plain axe. Now it is red heartwood wrapped in moss under a hooked iron blade
 hand, on the back, in first person and in the bag. Looks only, through the same seam. The last leg of the Warden trail
 (`WARDEN-TRAIL.md`) leads the player to the smith who makes it.
 
+## Cookie's Blade and Cookie's Pickaxe
+
+Both are Cookie's reward, and their shipped text promises "painted wood over brass" and "brass head, nursery-red haft".
+They were a red strip and the copper pick recoloured. Now they are a wind-up toy's things: chipped red boards edged in
+brass, a clock gear with a keyhole in the guard and on the pick's head, a winding key for a pommel. Same seam, looks only.
+
 ## Not covered: other players' screens
 
-Friends see neither, nor any other weapon: remote players' hands are empty in the shipped game. The cause and a tested
-patch for the owner of `engine/models.ts` are in `REMOTE-WEAPON-HANDS.md`. Once it is in, both show there with no more work.
+Friends see none of these, nor any other weapon: remote players' hands are empty in the shipped game. The cause and a tested
+patch for the owner of `engine/models.ts` are in `REMOTE-WEAPON-HANDS.md`. Once it is in, all four show there with no more work.
 
 ## Two versions
 
-| | Maul | Hatchet | Draws | Download |
+| Triangles | Maul | Hatchet | Blade | Pickaxe |
 | --- | --- | --- | --- | --- |
-| Low, and every tier until the model arrives | 174 triangles (plain mace: 176) | 56 (plain axe: 76) | 1, as before | none (built from numbers in the bundle) |
-| Medium and High (the switch the Stonebound hammer uses) | 1,470 | 1,500 | 1 | 116 kB and 132 kB, one 512 KTX2 map each |
+| Low, and every tier until the model arrives | 174 (was 176) | 56 (was 76) | 212 (was 296) | 40 (was 46) |
+| Medium and High (the switch the Stonebound hammer uses) | 1,470 | 1,500 | 1,096 | 1,036 |
+| Download, Medium and High only | 116 kB | 132 kB | 110 kB | 101 kB |
+
+One draw each on every tier, as before, with one 512 KTX2 map. The Low ones are built from numbers in the bundle.
 
 If the model fails to load, the small one stays.
 
@@ -46,9 +55,14 @@ licence file itself was not re-read here. Credit is not required. No new generat
 The hatchet is "Leaf Hand Axe", Elven Weapons by the same author (https://polyyai.itch.io/3d-elven-weapons-pack), CC0 1.0,
 D-R2-019, on the same terms, reworked by `scripts/heartwood-hatchet/make_heartwood_hatchet.py`.
 
+Cookie's Pickaxe starts from "Pickaxe", RPG Tools Bits by Kay Lousberg (https://kaylousberg.itch.io/rpg-tools-bits), CC0
+1.0, D-R2-476. Cookie's Blade is modelled here by script to match it: the library's "Gear-Toothed Sword" (D-R2-333) was
+tried first, but is over the 3,000-triangle limit and fell apart when thinned. Both: `scripts/cookie-gifts/make_cookie_gifts.py`.
+
 ## Check
 
 `npm run mp:build && node scripts/thorn-maul/look.mjs <folder>` pictures it in each place on the local realm
 (`PHONE=1`, `QUALITY=low|medium|high`; about four and a half minutes in a software renderer).
 `scripts/heartwood-hatchet/loop.mjs` plays the hatchet's own part, from the grove to the forge to a felled tree and a
 reload (about two minutes on Low).
+`scripts/cookie-gifts/look.mjs` pictures Cookie's two and has the pick break iron (about a minute and a half on Low).

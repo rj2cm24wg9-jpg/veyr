@@ -11,6 +11,11 @@ export type Spot = { x: number; z: number };
 /** Local to the mine. The landing is where the Shift Below comes up (bosses/shift-below.ts, SHIFT_BELOW.x and .z). */
 export const LANDING = { x: -2.5, z: 61.4 } as const;
 
+/** The lift's dial, in the Lantern Room just inside the mouth: its needle is wherever the cage is. */
+export const DIAL = { x: 5, z: 9.2, r: 0.45 } as const;
+/** The needle's turn from straight up, clockwise as you face it: the bottom of the shaft on the left, the top on the right. */
+export const needle = (lift: number) => (lift * 2 - 1) * 1.9;
+
 export const SHAFT = {
   /** the line starts here, just past the Cart Hall */
   from: 47,

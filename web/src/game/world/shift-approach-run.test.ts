@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SEAMS, mineCenter } from "../data/mining.ts";
 import { mineInside } from "./mineLayout.ts";
-import { LANDING, SHAFT, ShaftRun, along, blow, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
+import { DIAL, LANDING, SHAFT, ShaftRun, along, blow, needle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
 
 const DT = 0.05;
 const run = (r: ShaftRun, secs: number, open: boolean, at: Spot[]) => {
@@ -96,4 +96,11 @@ test("the cage on the floor leaves the mine open and covers no ore", () => {
     }
     assert.ok(best > 1.4, `a way past at z ${z}: ${best.toFixed(1)} m of the middle ${mineCenter(z).toFixed(1)}`);
   }
+});
+
+test("the dial at the mouth stands clear of the rails and the ore, and its needle has two plain ends", () => {
+  assert.ok(mineInside(DIAL.x + 1.6, DIAL.z) && mineInside(DIAL.x, DIAL.z + 1.6));
+  assert.ok(DIAL.x - DIAL.r - (mineCenter(DIAL.z) - 1 + 0.8) > 1.6, "room to walk beside the rails");
+  for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - DIAL.x, s.z - DIAL.z) > 1.6, s.id);
+  assert.ok(needle(0) < -1.5 && needle(1) > 1.5 && needle(0.5) === 0);
 });

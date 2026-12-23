@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { OX, arg, open } from "../lib/harness.mjs";
 import { mineCenter } from "../../src/game/data/mining.ts";
 import { GROVE } from "../../src/game/world/warden-line.ts";
-import { LANDING, SHAFT } from "../../src/game/world/shift-approach-run.ts";
+import { DIAL, LANDING, SHAFT } from "../../src/game/world/shift-approach-run.ts";
 
 const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low"), mobile = arg("profile", "desktop") === "mobile";
 mkdirSync(out, { recursive: true });
@@ -52,9 +52,17 @@ const wolves = async () => {
   console.log("wolves left", JSON.stringify(await V("mobs")));
 };
 
+/** Reads the dial inside the mouth, walking up to it from the way in. */
+const dial = async (re, pic) => {
+  await stand(DIAL.x - 2, DIAL.z - 3.6, { x: DIAL.x - 0.9, z: DIAL.z }, 0.08); await step(6); if (pic) await shot(pic);
+  await walk(DIAL, 150); assert.ok(Math.abs((await at()).z - DIAL.z) > 0.3, "the dial is solid");
+  await V("interact"); assert.ok(await says(re, 30), "the dial reads " + re);
+};
+
 /** From the Cart Hall to the landing and back, twice. `tag` names the pictures. */
 const visit = async (tag, pictures) => {
   await wolves(); await stand(mineCenter(30), 30); await step(260);
+  await dial(/past the Cart Hall/, pictures && tag + "-0-dial");
   await stand(mineCenter(43.5) - 0.6, 43.5, { x: mineCenter(50) - 1, z: 50 }, 0.02);
   assert.ok(await says(/The cable is running/), "the cue on the way in");
   await step(60); await face({ x: mineCenter(50) - 1, z: 50 }, 0.02);
@@ -89,7 +97,7 @@ const visit = async (tag, pictures) => {
 };
 const counts = async () => {
   const r = {};
-  for (const [k, x, z, to] of [["hall", mineCenter(43.5) - 0.6, 43.5, LANDING], ["landing", 0.3, 55.4, LANDING], ["deep", 1, 69, LANDING]]) {
+  for (const [k, x, z, to] of [["mouth", 0.6, 3.6, DIAL], ["hall", mineCenter(43.5) - 0.6, 43.5, LANDING], ["landing", 0.3, 55.4, LANDING], ["deep", 1, 69, LANDING]]) {
     await stand(x, z, to, 0.12); await step(12); await draw();
     const s = await V("perf"); r[k] = `${s.calls}/${s.tris}`;
   }
@@ -104,6 +112,7 @@ try {
     await mine(); console.log(name, "sealed or absent", JSON.stringify(await counts()));
   } else {
     await mine();
+    await dial(/stiff with roots/, "0-dial");
     await stand(-1.2, LANDING.z - 6); await step(12);
     await face(LANDING, 0.12); await shot("0-sealed"); await step(240);
     const w = await walk(LANDING, 200); assert.ok(Math.hypot(w.x - LANDING.x, w.z - LANDING.z) > 1, "solid");

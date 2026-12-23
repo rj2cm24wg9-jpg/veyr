@@ -2,7 +2,7 @@
  * WATER-01: what the creek's own life sounds like. Every cue is built from the game's oscillators and filtered noise, so
  * there is nothing to download, and each is small: they are heard close by, under everything that matters in a fight.
  */
-export type RiverCue = "leap" | "fall" | "rise" | "foot" | "patter" | "land" | "call" | "reeds" | "heron" | "whirr";
+export type RiverCue = "leap" | "fall" | "rise" | "foot" | "patter" | "land" | "call" | "reeds" | "heron" | "whirr" | "skip" | "sink" | "clack";
 
 /** The two voices of `Audio` these are made of. */
 export type Voices = {
@@ -11,7 +11,7 @@ export type Voices = {
 };
 
 /** Seconds before the same cue may sound again, so that a crowd in the reeds is still only reeds. */
-export const REST: Record<RiverCue, number> = { leap: 0.1, fall: 0.1, rise: 0.25, foot: 0.12, patter: 0.09, land: 0.2, call: 2.5, reeds: 0.28, heron: 3, whirr: 0.35 };
+export const REST: Record<RiverCue, number> = { leap: 0.1, fall: 0.1, rise: 0.25, foot: 0.12, patter: 0.09, land: 0.2, call: 2.5, reeds: 0.28, heron: 3, whirr: 0.35, skip: 0.04, sink: 0.1, clack: 0.1 };
 
 export function riverCue(v: Voices, cue: RiverCue, dice: () => number = Math.random) {
   const r = 0.88 + dice() * 0.24;
@@ -29,6 +29,10 @@ export function riverCue(v: Voices, cue: RiverCue, dice: () => number = Math.ran
     case "call": v.tone(690 * r, 0.13, "sawtooth", 0.035, { to: 980 * r, attack: 0.012 }); v.hiss(0.13, 2100, 0.03, { q: 4 }); break;
     // and a heron: one long harsh one, that breaks downward
     case "heron": v.tone(300 * r, 0.36, "sawtooth", 0.06, { to: 205 * r, attack: 0.02 }); v.hiss(0.34, 1500 * r, 0.09, { to: 900, q: 2.5 }); break;
+    // a stone: off the water, into it, and onto the bank
+    case "skip": wash(0.08, 3000, 0.08); plop(540, 0.07); break;
+    case "sink": wash(0.12, 1500, 0.07); plop(230, 0.12, 0.01); break;
+    case "clack": v.hiss(0.05, 2600 * r, 0.14, { q: 5 }); v.tone(840 * r, 0.05, "triangle", 0.05, { to: 610 * r }); break;
     // dry wings, twice
     case "whirr": v.hiss(0.12, 4300 * r, 0.045, { to: 5600, q: 3 }); v.hiss(0.16, 5000 * r, 0.035, { delay: 0.1, to: 3600, q: 3 }); break;
     case "reeds": v.hiss(0.3, 3400 * r, 0.05, { to: 5200, q: 0.8 }); v.hiss(0.16, 5200 * r, 0.03, { delay: 0.11, q: 1.4 }); break;

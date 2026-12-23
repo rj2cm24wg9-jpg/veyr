@@ -107,8 +107,13 @@ export class River {
   private rings = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, 99, 0));
   private next = 0;
   private rain = { value: 0 };
+  private courses: { line: Station[]; course: Course; far: number }[];
+  /** the ground under the water, and beside it */
+  readonly bedAt: (x: number, z: number) => number;
 
   constructor(parent: THREE.Object3D, courses: readonly Course[], piers: Piers, ripples: THREE.Texture, shared: typeof WATER, heightAt: (x: number, z: number) => number, ford?: Ford) {
+    this.bedAt = heightAt;
+    this.courses = courses.map((course) => ({ course, line: stations(course, heightAt), far: course.half + 6 }));
     this.material = new THREE.MeshPhongMaterial({
       color: 0xffffff, specular: 0x000000, shininess: 10, transparent: true, depthWrite: false,
       normalMap: ripples, normalScale: new THREE.Vector2(0.001, 0.001), // sampled by the code below; the light sees flat water
@@ -134,6 +139,23 @@ export class River {
     this.mesh.receiveShadow = true;
     this.mesh.renderOrder = 2;
     parent.add(this.mesh);
+  }
+
+  /** How high the drawn water stands at a place, or null where the ground is above it. */
+  faceAt(x: number, z: number): number | null {
+    let top: number | null = null;
+    for (const { line, course, far } of this.courses) {
+      let near = far * far, y = 0;
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1], b = line[i], dx = b.x - a.x, dz = b.z - a.z;
+        const k = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const off = (a.x + dx * k - x) ** 2 + (a.z + dz * k - z) ** 2;
+        if (off < near) { near = off; y = a.y + (b.y - a.y) * k; }
+      }
+      if (near > course.half ** 2 || (course.keep?.(x, z) ?? 1) < 0.5 || y - this.bedAt(x, z) < 0.06) continue;
+      if (top === null || y > top) top = y;
+    }
+    return top;
   }
 
   /** A ring spreads from here, already `out` metres wide; `strength` 1 is a leaping fish. The oldest makes way. */

@@ -23,7 +23,7 @@ const VIEWS = [
   ["creek", 9, 40, 0.75, 0.3, 17.2, 4.5], ["bridge", 3, 36, 0.15, 0.42, 10, 5], ["river", 71, 16, 0.9, 0.3, 17.2, 5],
   ["span", 82, 0, 0.1, 0.35, 11, 5], ["wade", 24, 48.4, 1.4, 0.45, 12, 4.5], ["night", 9, 40, 0.75, 0.3, 22.5, 4.5],
   ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["ford", -18.5, 37.4, 0.55, 0.34, 17.2, 3.6], ["cross", -14.4, 37.2, 0, 0.5, 12, 3.6],
-  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["settled", 0, 0, 0, 0.04, 12, 4], ["scatter", 0, 0, 0, 0.04, 12, 4], ["resettled", 0, 0, 0, 0.04, 12, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
+  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["settled", 0, 0, 0, 0.04, 12, 4], ["scatter", 0, 0, 0, 0.04, 12, 4], ["resettled", 0, 0, 0, 0.04, 12, 4], ["skim", 0, 0, 0, 0.16, 17.2, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
 ];
 let feeding = true;
 try {
@@ -133,6 +133,34 @@ try {
         await step(5);
         await page.keyboard.up("KeyW");
       }
+    }
+    // from the bank at --at, turned --yaw: the offer, then a stone on its way, and what the thrower is told
+    if (name === "skim") {
+      // (nobody is offered a stone with a wolf after them: the first quiet place of --at x,z;x,z)
+      for (const at of arg("at", "36,44.5;44,44.4;50,44.6;30,44.4").split(";")) {
+        const [ax, az] = at.split(",").map(Number);
+        await V("teleport", ax, az, "over");
+        await V("face", +arg("yaw", 1.3), pitch);
+        let quiet = false;
+        await V("renderMin", 100000);
+        for (let k = 0; k < 8 && !quiet; k++) { await V("step", 40); quiet = (await V("prompt")) === "Skim a stone"; }
+        if (quiet) break;
+      }
+      await step(1);
+      log.skim = [{ prompt: await V("prompt").catch(() => null), me: await V("state") }];
+      const shot = (k) => page.screenshot({ path: `${out}/${tag}-${phone ? "phone-" : ""}${quality}-skim-${k}.png` });
+      await shot(0);
+      await V("press", "interact");
+      for (let k = 0, touch = 0; k < 90; k++) {
+        await V("renderMin", 100000); // drawn only where a still is taken
+        await V("step", 2);
+        const f = (await V("river")).hurls?.[0];
+        if (f && !log.skim[1]) log.skim.push(f);
+        const n = f ? f.touches.filter((q) => q.t < f.t - 0.03).length : 0;
+        if (n > touch && ++touch === 3) { await step(1); await shot(1); }
+        if (f && f.t > f.touches.at(-1).t + 0.1) break;
+      }
+      await step(4);
     }
     // the heron nearest --pool, from as near as it allows; with its bill in the water; and put up (an older build shows the same bank)
     if (name === "heron" || name === "stab" || name === "heronup") {

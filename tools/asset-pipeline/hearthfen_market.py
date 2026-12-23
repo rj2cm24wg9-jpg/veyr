@@ -134,4 +134,22 @@ for k in range(7):
     c.ball((1.05 + math.cos(a) * q, 0.31 + (0.07 if k == 6 else 0), 0.62 + math.sin(a) * q), 0.085, (0xb2, 0x3c, 0x26) if k % 3 else (0xc8, 0x9a, 0x3a), 0.95, 1)
 pumpkin(c, (0.98, 0, 0.02), 0.2)
 
-write(sys.argv[sys.argv.index("--") + 1], "hearthfen_market.py", (("STALL", s, "Corrin's stall"), ("AWNING", awning, "its striped awning"), ("GOODS", goods, "what lies on its counter"), ("SHUTTERS", shut, "its two shutters, down"), ("CRATES", crates, "the crates and the keg beside it"), ("BOARD", b, "the noticeboard, without its papers"), ("BARROW", c, "a farm barrow and a basket of apples"), *stock))
+# Corrin's windfall: apples rolled loose about the lane, the barrow heaped once they are back, and his full basket
+RED, SUN = (0xb2, 0x3c, 0x26), (0xc8, 0x9a, 0x3a)
+apples = Piece(53)
+for k, (x, z) in enumerate(((0, 0), (0.24, 0.07), (-0.1, 0.22))):
+    apples.ball((x, 0.095, z), 0.1, SUN if k == 2 else RED, 0.92, 1)
+    apples.rod((x, 0.18, z), (x + 0.015, 0.23, z), 0.008, DARK)
+heap = Piece(59)
+for k in range(16):
+    a, up = k * 2.4, 0 if k < 10 else 0.11 if k < 15 else 0.2
+    q = 0.32 - up * 1.3
+    heap.ball((math.cos(a) * q, 1.08 + up, -0.12 + math.sin(a) * q * 1.25), 0.095, SUN if k % 4 == 0 else RED, 0.92, 0)
+full = Piece(61)
+basket(full, (0, 0, 0), 0.23, 0.2)
+for k in range(8):
+    a = k * 0.9
+    q = 0.13 if k < 7 else 0
+    full.ball((math.cos(a) * q, 0.22 + (0.07 if k == 7 else 0), math.sin(a) * q), 0.075, SUN if k % 3 == 0 else RED, 0.92, 0)
+
+write(sys.argv[sys.argv.index("--") + 1], "hearthfen_market.py", (("STALL", s, "Corrin's stall"), ("AWNING", awning, "its striped awning"), ("GOODS", goods, "what lies on its counter"), ("SHUTTERS", shut, "its two shutters, down"), ("CRATES", crates, "the crates and the keg beside it"), ("BOARD", b, "the noticeboard, without its papers"), ("BARROW", c, "a farm barrow and a basket of apples"), *stock, ("APPLES", apples, "three fallen apples"), ("HEAP", heap, "apples heaped on the barrow"), ("BASKET", full, "a full basket")))

@@ -38,11 +38,13 @@ export class Stock {
     this.dirty = true;
   }
   /** `closing`: how far the stall is shut up. `gap`: ms since it was last looked at. Night is once the goods are under
-   * the counter; morning is when they start out again, so they rise full. */
+   * the counter; morning is when they start out again, so they rise full. True on the frame it restocks. */
   clock(closing: Closing, gap: number) {
     const stowed = closing.done("goods") === 1;
-    if (gap > AWAY_MS || (this.night && !stowed)) this.restock();
+    const morning = gap > AWAY_MS || (this.night && !stowed);
+    if (morning) this.restock();
     if (stowed) this.night = true;
+    return morning;
   }
   /** True once after anything changed. */
   redraw() {

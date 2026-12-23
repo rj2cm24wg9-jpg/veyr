@@ -1,0 +1,94 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { Float32BufferAttribute, Matrix4 } from "three";
+import { STATIONS } from "../data/zones.ts";
+import { Colliders } from "./collide.ts";
+import { MARKET, SIGNS, buildMarket, signReads, unpackMarket } from "./hearthfen-market.ts";
+import { Stock } from "./hearthfen-stock.ts";
+import { Closing } from "./hearthfen-closing.ts";
+import { APPLES, HAND_IN, Windfall, buildWindfall, windfall } from "./hearthfen-windfall.ts";
+import { APPLES_MESH, BASKET_MESH, HEAP_MESH } from "./hearthfen-market-meshes.ts";
+
+const col = () => {
+  const ctx = { batch: { add: () => {} }, M: {}, col: new Colliders(), h: () => 0, glows: [], smoke: [], fires: [], lamps: [] };
+  buildMarket(ctx as never);
+  return ctx.col;
+};
+const blocked = (c: Colliders, x: number, z: number, r: number) => { const p = c.resolve(x, z, r); return Math.hypot(p.x - x, p.z - z) > 1e-6; };
+
+describe("Corrin's windfall", () => {
+  it("lies where a player can walk up to it without fighting another prompt", () => {
+    const c = col();
+    assert.equal(APPLES.length, 5);
+    APPLES.forEach(([x, z], i) => {
+      assert.ok(!blocked(c, x, z, 0.45), `${i} is inside something`);
+      for (const s of STATIONS.filter((t) => t.zone === "over")) assert.ok(Math.hypot(x - s.x, z - s.z) > Math.min(2.8, s.r) + 0.3, `${i} at ${s.name}`);
+      for (const [cx, cz] of [[4.6, -4.2], [4.8, -6.4]]) assert.ok(Math.hypot(x - cx, z - cz) > 2.4, `${i} under Corrin`);
+      assert.ok(Math.hypot(x - MARKET.board.x, z - MARKET.board.z) > 4.5, `${i} hides the noticeboard's prompt`);
+      for (const [sx, sz, , mark] of SIGNS) assert.ok(Math.hypot(x - sx, z - sz) > 1.9, `${i} at the ${mark} post`);
+      for (const [j, [ox, oz]] of APPLES.entries()) if (j !== i) assert.ok(Math.hypot(x - ox, z - oz) > 2.5);
+    });
+    // the barrow is solid: the reach must pass its sides
+    assert.ok(HAND_IN.r > Math.hypot(MARKET.barrow.w / 2, 0) + 0.8);
+  });
+  it("is one round: gather five, tip them in, and it is done until dawn", () => {
+    const w = new Windfall(), said: string[] = [], uses = w.uses((t) => said.push(t));
+    const apples = uses.slice(0, 5), barrow = uses[5];
+    assert.equal(barrow.label(), null);
+    apples.forEach((a, i) => {
+      assert.equal(a.label(), "Pick up the windfall");
+      a.act();
+      assert.equal(a.label(), null);
+      a.act(); // twice is once
+      assert.equal(w.carried, i + 1);
+      assert.equal(barrow.label() !== null, i === 4);
+    });
+    barrow.act();
+    assert.ok(w.given);
+    assert.equal(barrow.label(), null);
+    for (const t of said) assert.ok(t.length <= 80, t);
+    assert.match(said.at(-1)!, /Corrin/);
+    w.reset();
+    assert.equal(w.given, false);
+    assert.equal(apples[0].label(), "Pick up the windfall");
+  });
+  it("shows what is lying, then what was given", () => {
+    const w = new Windfall();
+    const made = buildWindfall((m) => unpackMarket(m), [0.5, 0.5], () => 0, new Matrix4(), new Matrix4(), w);
+    const at = new Float32BufferAttribute(new Float32Array(made.corners * 3), 3), nor = new Float32BufferAttribute(new Float32Array(made.corners * 3), 3);
+    const size = (m: string) => unpackMarket(m).getAttribute("position").count;
+    const sizes = [...APPLES.map(() => size(APPLES_MESH)), size(HEAP_MESH), size(BASKET_MESH)];
+    assert.equal(made.corners, sizes.reduce((a, b) => a + b));
+    const shown = () => {
+      made.pose(at, nor, 0);
+      let from = 0;
+      return sizes.map((n) => { const p = at.array.slice(from * 3, (from += n) * 3); return +p.some((v, k) => v !== p[k % 3]); }).join("");
+    };
+    assert.equal(shown(), "1111100");
+    w.uses(() => {})[2].act();
+    assert.equal(shown(), "1101100");
+    w.uses(() => {}).slice(0, 5).forEach((u) => u.act());
+    w.uses(() => {})[5].act();
+    assert.equal(shown(), "0000011");
+  });
+  it("is offered with the signs, and the market post says so while apples lie", () => {
+    windfall.reset();
+    const said: string[] = [], reads = signReads((t) => said.push(t), () => false);
+    assert.equal(reads.length, SIGNS.length + 6);
+    const market = reads[SIGNS.findIndex((s) => s[3] === "trade")];
+    market.act();
+    assert.match(said.at(-1)!, /apples/);
+    assert.ok(said.at(-1)!.length <= 80);
+    windfall.given = true;
+    market.act();
+    assert.match(said.at(-1)!, /Corrin trades/);
+  });
+  it("spills again when the stall restocks", () => {
+    const s = new Stock(), c = new Closing();
+    c.at = 8;
+    assert.equal(s.clock(c, 16), false);
+    c.at = 0;
+    assert.equal(s.clock(c, 16), true);
+    assert.equal(s.clock(c, 16), false);
+  });
+});

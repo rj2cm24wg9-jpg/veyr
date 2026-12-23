@@ -1,3 +1,4 @@
+import { buildWindfall, windfall } from "./hearthfen-windfall.ts";
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
   type BufferAttribute, type DirectionalLight, type ShaderMaterial,
@@ -71,11 +72,13 @@ const READS: Record<Exclude<Mark, "notice">, (open: boolean) => string> = {
 
 /** The signposts as things to press. A reading gives way to any person, station or find in reach. */
 export function signReads(say: (text: string) => void, gateOpen: () => boolean) {
-  return SIGNS.map(([x, z, , mark]) => ({
+  const signs = SIGNS.map(([x, z, , mark]) => ({
     x, z, r: 1.8, fallback: () => true,
     label: () => `Read the sign · ${WORDS[mark].toLowerCase().replace(/(^| )./g, (c) => c.toUpperCase())}`,
-    act: () => say(READS[mark as keyof typeof READS](gateOpen())),
+    // the market post tells of the windfall while there is one
+    act: () => say(mark === "trade" && !windfall.given ? "Corrin's apples are down in the lane. Gather five into his barrow." : READS[mark as keyof typeof READS](gateOpen())),
   }));
+  return [...signs, ...windfall.uses(say)];
 }
 
 /** A signpost's board, in metres. It has the painted cell's 2:1. */
@@ -248,6 +251,10 @@ export function buildSigns(ctx: Ctx) {
     })),
   ];
   corrinStock.restock(); // a world newly built has a full counter
+  windfall.reset(); // and apples in the lane
+  const dot = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const;
+  const apples = buildWindfall((m) => unpackMarket(m, lowTier()), dot, ctx.h, frame(ctx, MARKET.barrow), frame(ctx, MARKET.stall));
+  parts.push(apples.geo);
   const tags = buildTags([SOLD[0] / SHEET.w, 1 - (SOLD[1] + SOLD[3]) / SHEET.h, SOLD[2] / SHEET.w, SOLD[3] / SHEET.h], frame(ctx, MARKET.stall), closingOf(ctx));
   parts.push(tags.geo); // before what hangs: the frame below counts its pieces from the end
   const sway = new Sway(hung), hanging = buildSway(hung, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h], sway);
@@ -277,7 +284,9 @@ export function buildSigns(ctx: Ctx) {
     if (!you || dt <= 0 || Math.hypot(you.x - FEED[0][0], you.z - FEED[0][1]) > 60) return;
     const night = (glow.uniforms.uI.value - 0.15) / 1.1;
     const moved = closing.step(dt, night, now - last > 3000);
-    corrinStock.clock(closing, last ? now - last : 0);
+    // a new morning's stall has a new windfall, once the last one is in
+    if (corrinStock.clock(closing, last ? now - last : 0) && windfall.given) windfall.reset();
+    if (windfall.redraw() || moved) apples.pose(at, normal, at.count - birds.corners - stalls.corners - hanging.corners - tags.corners - apples.corners, closing.done("goods") > 0);
     if (corrinStock.redraw() || moved) {
       stalls.pose(at, normal, color, at.count - birds.corners - stalls.corners);
       tags.pose(at, normal, at.count - birds.corners - stalls.corners - hanging.corners - tags.corners);

@@ -151,8 +151,8 @@ describe("reading a signpost", () => {
   const reads = signReads((t) => said.push(t), () => open);
   const read = (mark: string) => { const it = reads[SIGNS.findIndex((s) => s[3] === mark)]; it.act(); return { it, text: said.at(-1)! }; };
   it("offers one reading at the foot of every post, giving way to anything else in reach", () => {
-    assert.equal(reads.length, SIGNS.length);
-    reads.forEach((it, i) => {
+    // the windfall's own prompts follow the posts (hearthfen-windfall.test.ts counts them)
+    reads.slice(0, SIGNS.length).forEach((it, i) => {
       assert.deepEqual([it.x, it.z], [SIGNS[i][0], SIGNS[i][1]]);
       assert.equal(it.fallback?.(), true);
       assert.match(it.label()!, /^Read the sign · /);

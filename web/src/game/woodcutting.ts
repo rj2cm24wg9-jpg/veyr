@@ -366,7 +366,7 @@ export class Woodcutting {
     const hop = l.mine ? smooth((l.t - REST) / HOP) : 0;
     pos.set(b.x + (hero.x - b.x) * hop, b.y + (hero.y + 1.05 - b.y) * hop + Math.sin(hop * Math.PI) * 0.5, b.z + (hero.z - b.z) * hop);
     quat.setFromAxisAngle(UP, b.yaw).multiply(yaw.setFromAxisAngle(axis.set(0, 0, 1), b.pitch)).multiply(yaw.setFromAxisAngle(axis.set(1, 0, 0), b.roll));
-    const size = l.mine ? 1 - hop * 0.6 : 1 - smooth((l.t - 4) / 1);
+    const size = l.mine ? 1 - hop * 0.6 : (b.fade = 1 - smooth((l.t - 4) / 1));
     m4.compose(pos, quat, scale.setScalar(size * b.size));
     this.put(id, true);
     return true;

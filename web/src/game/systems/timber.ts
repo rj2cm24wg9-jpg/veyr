@@ -288,6 +288,10 @@ type End = P3 & { ox: number; oy: number; oz: number; vx: number; vy: number; vz
 export type LogBody = P3 & {
   yaw: number; pitch: number; roll: number; spin: number;
   size: number; age: number; still: number; asleep: boolean;
+  /** how much of its size is left as it dwindles away: 1 until then */
+  fade: number;
+  /** clear of the tree it was cut from */
+  clear: boolean;
   /** held up by, or against, something other than the ground */
   propped: boolean;
   /** how many things hold it up: found in this step, and in the last */
@@ -304,11 +308,12 @@ const CORE = (LOG_HALF - LOG_R * 0.5) / LOG_HALF;
 export function newLog(x: number, y: number, z: number, vx: number, vy: number, vz: number, yaw: number, turn: number, size: number): LogBody {
   const pitch = 0.5, k = LOG_HALF * size * SEAT, c = Math.cos(pitch), ax = Math.cos(yaw) * c * k, ay = Math.sin(pitch) * k, az = -Math.sin(yaw) * c * k;
   const end = (s: number): End => ({ x: x + ax * s, y: y + ay * s, z: z + az * s, ox: 0, oy: 0, oz: 0, vx: vx + az * turn * s, vy, vz: vz - ax * turn * s });
-  return { x, y, z, yaw, pitch, roll: 0, spin: 5, size, age: 0, still: 0, asleep: false, propped: false, holds: 0, held: 0, a: end(1), b: end(-1), g: { y: 0, sx: 0, sz: 0, x, z, a: 0, b: 0, load: 0 } };
+  return { x, y, z, yaw, pitch, roll: 0, spin: 5, size, age: 0, still: 0, asleep: false, fade: 1, clear: false, propped: false, holds: 0, held: 0, a: end(1), b: end(-1), g: { y: 0, sx: 0, sz: 0, x, z, a: 0, b: 0, load: 0 } };
 }
 
 export type Walker = P3;
-const girth = (l: LogBody) => LOG_R * l.size;
+const big = (l: LogBody) => l.size * Math.max(0.05, l.fade);
+const girth = (l: LogBody) => LOG_R * big(l);
 /** How many times a step the pile is gone over until nothing overlaps. */
 const PASSES = 6;
 /** What a log's own weight presses it down by in one step. */
@@ -330,6 +335,8 @@ export class LogPile {
   update(dt: number, logs: readonly LogBody[], felled: readonly FallingTree[], walker?: Walker) {
     const trees = felled.filter((t) => t.lies);
     const n = this.clock.steps(dt);
+    if (!n) return;
+    for (const l of logs) if (l.fade < 1) this.wake(l); // the heap sinks as one of it dwindles
     if (this.logs.some((l) => !logs.includes(l)) || this.trunks.some((t) => !trees.includes(t.tree)))
       for (const l of logs) if (l.propped) this.wake(l); // what it leaned on may have gone
     this.logs = logs;
@@ -377,9 +384,16 @@ export class LogPile {
         e.x += e.vx * h; e.y += e.vy * h; e.z += e.vz * h;
       }
       this.survey(l);
-      if (this.solid) for (const s of [0, CORE, -CORE]) {
-        const p = spot(l, s, pa), r = girth(l), out = this.solid(p.x, p.z, s ? r : r * 1.5), dx = out.x - p.x, dz = out.z - p.z, d = Math.hypot(dx, dz);
-        if (d > 1e-4) { const m = Math.min(d, 2.5 * h) / d; this.shift(l, s, dx * m, 0, dz * m); }
+      if (this.solid) {
+        let free = true;
+        for (const s of [0, CORE, -CORE]) {
+          const p = spot(l, s, pa), r = girth(l), out = this.solid(p.x, p.z, s ? r : r * 1.5), dx = out.x - p.x, dz = out.z - p.z, d = Math.hypot(dx, dz);
+          if (d <= 1e-4) continue;
+          free = false;
+          // it comes off inside its own tree's girth, and leaves that by the throw it was given
+          if (l.clear || l.age > 0.5) { const m = Math.min(d, 2.5 * h) / d; this.shift(l, s, dx * m, 0, dz * m); }
+        }
+        l.clear ||= free;
       }
     }
     for (let pass = 0; pass < PASSES; pass++) {
@@ -438,7 +452,7 @@ export class LogPile {
     if (!load) return;
     if (count) l.holds++;
     // it grips by its weight and what lies on it, however hard it is being lifted clear
-    load = Math.min(load, Math.max(0, WEIGHT * (l.propped ? 5 : 1.3) - g.load));
+    load = Math.min(load, Math.max(0, WEIGHT * (l.propped ? 5 : 1.3) - g.load)) * Math.min(1, (Math.hypot(a.x - b.x, a.z - b.z) / (2 * LOG_HALF * big(l) * SEAT)) ** 2); // on its end, it topples
     g.load += load;
     // grass stops it in the end, however long the hill, and sooner jammed against another
     const dx = a.x - b.x, dz = a.z - b.z, f = Math.hypot(dx, dz) || 1, ax = dx / f, az = dz / f;
@@ -450,7 +464,7 @@ export class LogPile {
   }
 
   private stiffen(l: LogBody) {
-    const { a, b } = l, dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d = Math.hypot(dx, dy, dz) || 1e-6, k = (d - 2 * LOG_HALF * l.size * SEAT) / d / 2;
+    const { a, b } = l, dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d = Math.hypot(dx, dy, dz) || 1e-6, k = (d - 2 * LOG_HALF * big(l) * SEAT) / d / 2;
     a.x -= dx * k; a.y -= dy * k; a.z -= dz * k; b.x += dx * k; b.y += dy * k; b.z += dz * k;
   }
 
@@ -477,7 +491,7 @@ export class LogPile {
   /** How well a log on top of something holds against a move: held up at one place only, it grips along itself but rolls off sideways. */
   private grip(l: LogBody, x: number, y: number, z: number, slip: number) {
     if (l.held > 1) return 1;
-    const { a, b } = l, c = (x * (a.x - b.x) + y * (a.y - b.y) + z * (a.z - b.z)) / slip / (2 * LOG_HALF * l.size * SEAT);
+    const { a, b } = l, c = (x * (a.x - b.x) + y * (a.y - b.y) + z * (a.z - b.z)) / slip / (2 * LOG_HALF * big(l) * SEAT);
     return 0.1 + 0.9 * Math.min(1, c * c);
   }
 

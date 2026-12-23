@@ -4,8 +4,8 @@ import test from "node:test";
 import type { InstancedBufferAttribute } from "three";
 import { ORES, seamDamage, SEAM_RESPAWN_SECONDS, type Ore } from "../data/mining.ts";
 import { changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt, heapAt, HEAP_GROWN, HEAP_LOW } from "./seam-state.ts";
-import { noteBreak, sinceBreak } from "./seam-memory.ts";
-import { lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
+import { noteBreak, noteWound, sinceBreak, woundOf } from "./seam-memory.ts";
+import { CHUNKS, lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
 import { seamMesh } from "./seam-rock.ts";
 
 test("every blow on every ore knocks at least one lump off, and only the last clears the rock", () => {
@@ -170,4 +170,60 @@ test("later blows go into the wound the first one opened", () => {
   assert.deepEqual([wound.getX(0), wound.getZ(0)], first);
   show(4); show(3);
   assert.ok(wound.getX(0) < -0.3, "a seam that returned is opened afresh");
+});
+
+test("a rock found worked keeps the side it was struck from, for that character", () => {
+  const saved = new Map<string, string>([["veyrmarch.char", "a"]]);
+  Object.assign(globalThis, { localStorage: { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) } });
+  const visit = (x: number) => {
+    const { mesh, seam } = seamMesh("pillar", 1), wound = mesh.geometry.getAttribute("aWound");
+    mesh.onBeforeRender(null as never, null as never, { matrixWorld: new THREE.Matrix4().makeTranslation(x, 1, 0) } as never, null as never, null as never, null as never);
+    return { show: seam("p", 0, 6, 3, false), at: () => [wound.getX(0), wound.getY(0), wound.getZ(0)] };
+  };
+  const first = visit(5);
+  assert.equal(woundOf("p"), null, "looking at a rock notes nothing");
+  first.show(5);
+  const struck = first.at();
+  assert.ok(struck[0] > 0.3);
+  // reloaded and seen from the other side: many hits down, or only one, which reads just like a first blow
+  for (const left of [2, 5]) {
+    const again = visit(-5);
+    again.show(left);
+    assert.deepEqual(again.at(), struck);
+  }
+  // broken: kept while it regrows, and let go once it has returned, seen or not
+  noteBreak("p", 1000);
+  assert.ok(woundOf("p", 1000 + 80_000));
+  assert.equal(woundOf("p", 1000 + 400_000), null);
+  noteWound("p", struck as Point);
+  const back = visit(-5);
+  back.show(1); back.show(0); back.show(6); back.show(5);
+  assert.ok(back.at()[0] < -0.3, "a seam that returned is opened afresh");
+  saved.set("veyrmarch.char", "b");
+  const other = visit(-5);
+  other.show(2);
+  assert.ok(other.at()[0] < -0.3, "another character's rock has its own wound");
+  // a note that cannot be right is passed over
+  for (const raw of ["{", "7", "[]", '{"p":"x"}', '{"p":null}', '{"p":{"at":[1,2]}}', '{"p":{"at":[9,9,9]}}']) {
+    saved.set("veyrmarch.wounds.b", raw);
+    const v = visit(-5); v.show(2);
+    assert.ok(v.at().every(Number.isFinite) && v.at()[0] < -0.3, raw);
+  }
+  noteWound("q", [0.1234, 1, 2]);
+  assert.deepEqual(woundOf("q"), [0.123, 1, 2]);
+});
+
+test("the rock comes apart in chunks of several facets, each moving as one", () => {
+  for (const shape of ["boulder", "pillar", "wall"] as const) {
+    const geo = seamMesh(shape, 1).mesh.geometry, p = geo.getAttribute("position"), l = geo.getAttribute("aLump");
+    const facets = new Map<string, number>();
+    for (let i = 0; i < p.count; i += 3) if (!l.getW(i)) {
+      const at = (k: number) => [l.getX(k), l.getY(k), l.getZ(k)].join();
+      assert.ok(at(i) === at(i + 1) && at(i) === at(i + 2), "a facet is never torn");
+      assert.ok(Math.hypot(l.getX(i) - p.getX(i), l.getY(i) - p.getY(i), l.getZ(i) - p.getZ(i)) < 1.8, "a chunk is close by its facets");
+      facets.set(at(i), (facets.get(at(i)) ?? 0) + 1);
+    }
+    assert.equal(facets.size, CHUNKS, shape);
+    assert.ok([...facets.values()].filter((n) => n >= 3).length >= CHUNKS * 0.7, `${shape}: ${[...facets.values()]}`);
+  }
 });

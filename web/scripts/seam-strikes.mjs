@@ -81,6 +81,8 @@ try {
   await wallAt(id);
   await shot("1-whole");
   assert.equal(await strike(id), 3);
+  await hold(130);
+  await shot("2a-blow-lands");
   await hold(220);
   await shot("2-first-blow");
   await hold(null);
@@ -93,6 +95,7 @@ try {
   await wallAt(id);
   const had = await count("mat_copper");
   assert.equal(await strike(id), 0);
+  for (const ms of [140, 280, 420]) { await hold(ms); await shot(`4a-break-${ms}`); }
   await hold(800);
   await shot("4-yield");
   assert.equal(await count("mat_copper"), had + 3);
@@ -129,6 +132,10 @@ try {
   await page.evaluate(() => { window.__at = window.__real(); });
   await hold(350);
   await shot("6-returning");
+  await hold(620);
+  await shot("6a-returning-later");
+  await hold(1300);
+  await shot("6b-returned");
   await hold(null);
   await page.waitForTimeout(1500);
   assert.equal(await strike(id), 3, "the returned seam can be struck again");

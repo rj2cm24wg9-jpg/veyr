@@ -51,6 +51,21 @@ const journal = async (name) => {
   await page.waitForFunction(() => window.__veyr.state().mode === "play", null, { timeout: 30_000 });
   return pages;
 };
+/** Reloads the page and goes on as the same character. h.enter would make a second one if the list is slow to load. */
+const resume = async () => {
+  await page.reload();
+  await page.waitForSelector(".vm-title");
+  await h.click("^Single Player");
+  const end = Date.now() + 120_000;
+  while (!(await page.evaluate(() => window.__veyr?.state?.()?.mode === "play").catch(() => false))) {
+    if (Date.now() > end) throw new Error("never got back into play");
+    await h.click("^(Continue|Play)$");
+    await page.waitForTimeout(1000);
+  }
+  await h.settle(4);
+};
+/** the character on screen, and how many there are */
+const who = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /codex/i.test(k)).length + " journals, " + (document.body.innerText.match(/Delver( II)?/i)?.[0] ?? "nobody"));
 const says = (t) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout: 15_000 }).then(() => true, () => false);
 const budget = async (where) => {
   const p = (await V("benchFrame")).passes;
@@ -81,10 +96,10 @@ try {
   check(await walk([[-1.4, 85.5], [-1.4, 89]]), "the way on to the shaft is open");
   await V("soloPlace");
   await page.waitForTimeout(3000);
-  await h.enter("Delver");
+  await resume();
   await V("god", true);
   j = await journal();
-  check(j.length === 2 && j[1].title === sketch.title, "after a reload both pages are still there");
+  check(j.length === 2 && j[1].title === sketch.title, `after a reload both pages are still there (${await who()}: ${j.map((p) => p.title).join(", ") || "no pages"})`);
   check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);
 } catch (e) {
   check(false, String(e).split("\n")[0]);

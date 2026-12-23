@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Colliders } from "../../world/collide.ts";
 import { SPEEDS } from "../../content.ts";
 import { FixedStep, STEP } from "./step.ts";
-import { type Body, type World, fall, firstHit, GRAVITY, lungePush, newBody, rollTravel, stepBody } from "./controller.ts";
+import { type Body, type World, fall, firstHit, GRAVITY, lungePush, newBody, Roll, rollTravel, stepBody } from "./controller.ts";
 import { dipAt, landing } from "./landing.ts";
 
 const RATES = [20, 30, 60, 120];
@@ -45,10 +45,27 @@ describe("the same inputs end in the same place at 20, 30, 60 and 120 frames a s
     close(d, 0.05, "roll");
     assert.ok(Math.abs(d[2] - 2.986) < 0.03);
   });
-  it("a sword lunge is one push, and carries as far as it does today at 60", () => {
-    const heavy = RATES.concat(59, 75, 144).map((f) => play(f, 1.2, open(), (b) => void (b.kz = lungePush(2.4)), () => 0).z);
-    close(heavy, 0.02, "heavy lunge");
-    assert.ok(Math.abs(heavy[2] - 0.574) < 0.01, String(heavy[2]));
+  it("a lunge is one push that carries exactly what the old frame-by-frame push did at 60", () => {
+    // the old loop, as Game.ts runs it
+    const old = (dur: number, hitAt: number, fps: number) => {
+      let at = 0, n = 0;
+      for (;;) {
+        at += 1 / fps;
+        if (at >= dur * hitAt * 0.95) n++;
+        if (at >= dur * hitAt) return n;
+      }
+    };
+    for (const dur of [0.3, 0.34, 0.38, 0.44, 0.5, 0.6, 0.72, 0.9]) for (const hitAt of [0.3, 0.36, 0.42, 0.5]) assert.equal(lungePush(1.5, dur, hitAt), 1.5 * old(dur, hitAt, 60), `${dur} ${hitAt}`);
+    const push = lungePush(2.4, 0.6, 0.3);
+    close(RATES.concat(59, 75, 144).map((f) => play(f, 1.2, open(), (b) => void (b.kz = push), () => 0).z), 0.02, "lunge");
+  });
+  it("a roll run through the clock covers the same ground at any frame rate", () => {
+    close(RATES.concat(59, 75, 144, 240).map((fps) => {
+      const b = newBody(0, 0, 0), clock = new FixedStep(), roll = new Roll(0.46, 1);
+      for (let i = 0; i < fps; i++) clock.advance(1 / fps, (h) => void stepBody(b, { x: 0, z: 0 }, open(), h, roll.done ? undefined : { x: 0, z: roll.next(h) }));
+      assert.ok(Math.abs(b.z - 3.0) < 0.02, `${fps}: ${b.z}`);
+      return b.z;
+    }), 0.01, "roll");
   });
   it("a 4 m fall lands at the same time and place", () => {
     const ledge = open((_x, z) => (z < 1 ? 4 : 0));
@@ -150,6 +167,45 @@ describe("standing, stepping and falling", () => {
   });
 });
 
+describe("traps a body must get out of", () => {
+  const step = (b: Body, w: World, n: number, z = 4.2) => { for (let i = 0; i < n; i++) stepBody(b, { x: 0, z }, w, STEP); return b; };
+  it("is pushed out of a wall while standing still", () => {
+    const col = new Colliders();
+    col.box(0, 0, 10, 0.6);
+    const w: World = { ...open(), resolve: (x, z, r, y) => col.resolve(x, z, r, y) };
+    assert.ok(step(newBody(0, 0, 0.1), w, 1, 0).z > 0.7);
+  });
+  it("walks off barred ground, out from under a low roof and up out of a steep pit", () => {
+    const mid = (z: number) => Math.abs(z) < 0.3;
+    for (const w of [
+      { ...open(), blocked: (_x: number, z: number) => mid(z) },
+      { ...open(), ceiling: (_x: number, z: number) => (mid(z) ? 1.6 : 9) },
+      { ...open((_x, z) => Math.abs(z) * 0.8), steep: (_x: number, z: number) => Math.abs(z) < 3 },
+    ] satisfies World[]) assert.ok(step(newBody(0, 0, 0), w, 120).z > 3);
+  });
+  it("is never lifted while it is falling", () => {
+    const deck = open((_x, z, feet) => (z >= 1 && z < 6 && feet + 0.58 >= 2 ? 2 : 0));
+    for (const h of [3.5, 4, 4.5]) for (let s = 0; s < 40; s++) {
+      const b = newBody(0, h, -s / 40);
+      b.grounded = false;
+      b.vz = 6.4;
+      for (let i = 0; i < 80; i++) {
+        const y = b.y, falling = b.vy < 0;
+        stepBody(b, { x: 0, z: 6.4 }, deck, STEP);
+        if (falling) assert.ok(b.y - y <= 0.11, `from ${h} start ${s}: rose ${b.y - y}`);
+      }
+    }
+  });
+  it("stays on its feet down one dug block", () => {
+    const b = step(newBody(0, 0.5, 0), open((_x, z) => (z < 1 ? 0.5 : 0)), 60);
+    assert.deepEqual([b.y, b.grounded], [0, true]);
+    const c = newBody(0, 0.5, 0.95);
+    stepBody(c, { x: 0, z: 6.4 }, open((_x, z) => (z < 1 ? 0.5 : 0)), STEP);
+    for (let i = 0; i < 5; i++) stepBody(c, { x: 0, z: 6.4 }, open((_x, z) => (z < 1 ? 0.5 : 0)), STEP);
+    assert.ok(c.grounded);
+  });
+});
+
 describe("the clock", () => {
   it("never runs more than five steps for one frame, and keeps no debt", () => {
     const c = new FixedStep();
@@ -158,6 +214,15 @@ describe("the clock", () => {
     assert.equal(n, 5);
     assert.ok(c.alpha >= 0 && c.alpha <= 1);
     assert.equal(c.advance(0, () => void n++), 0);
+  });
+  it("is not stopped for good by a bad frame time", () => {
+    for (const bad of [NaN, -1, Infinity]) {
+      const c = new FixedStep();
+      c.advance(bad, () => {});
+      let n = 0;
+      for (let i = 0; i < 60; i++) c.advance(1 / 60, () => void n++);
+      assert.ok(n >= 59 && Number.isFinite(c.alpha), `${bad}: ${n}`);
+    }
   });
   it("draws between two steps, so motion on a fast screen is even", () => {
     const c = new FixedStep();

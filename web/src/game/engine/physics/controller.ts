@@ -10,8 +10,10 @@ export { STEP_UP };
 /** heavier than the real 9.8, so that a drop from a roof reads as weight and not as floating */
 export const GRAVITY = 18;
 export const TERMINAL = 30;
-/** a body on its feet follows the ground down this far in one step before it is falling */
-export const SNAP_DOWN = 0.35;
+/** a body on its feet follows the ground down this far in one step before it is falling: one dug block and a little */
+export const SNAP_DOWN = 0.55;
+/** a falling body is lifted onto a floor no higher above its feet than this: it cannot climb back onto a ledge it has missed */
+export const AIR_STEP = 0.1;
 /** how a shove dies away, and how quickly feet gain and lose speed: the numbers Game.ts has always used */
 export const KNOCK_DECAY = 9;
 const GAIN = 10;
@@ -91,22 +93,29 @@ export function stepBody(b: Body, want: { x: number; z: number }, w: World, h: n
   b.kx *= Math.exp(-h * KNOCK_DECAY);
   b.kz *= Math.exp(-h * KNOCK_DECAY);
   const feet = b.y;
-  // the floor under the feet before the move, so that a thin deck cannot be fallen through between two steps
-  const to = dx || dz
-    ? travel(b, dx, dz, b.r, {
-        blocked: (x, z) => {
-          if (w.blocked(x, z)) return true;
-          const f = w.floor(x, z, feet);
-          if (f - feet > STEP_UP) return true;
-          if (f > feet + 1e-4 && w.steep?.(x, z)) return true;
-          return w.ceiling !== undefined && w.ceiling(x, z, feet) - Math.max(f, feet) < b.height;
-        },
-        resolve: (x, z, r) => w.resolve(x, z, r, feet),
-      })
-    : b;
+  // in the air only floors just above the feet are offered, so nothing is climbed on the way down
+  const step = b.grounded ? STEP_UP : AIR_STEP;
+  const floorAt = (x: number, z: number) => w.floor(x, z, feet - (STEP_UP - step));
+  const low = (x: number, z: number) => w.ceiling !== undefined && w.ceiling(x, z, feet) - Math.max(floorAt(x, z), feet) < b.height;
+  // a body already somewhere it may not be (knocked or fallen there) is let walk out
+  const wasBarred = w.blocked(b.x, b.z);
+  const wasSteep = w.steep?.(b.x, b.z) === true;
+  const wasLow = low(b.x, b.z);
+  // called even with no movement, so that a body standing inside a wall is still pushed out of it.
+  // The floor under the feet before the move is used, so that a thin deck cannot be fallen through between two steps.
+  const to = travel(b, dx, dz, b.r, {
+    blocked: (x, z) => {
+      if (!wasBarred && w.blocked(x, z)) return true;
+      const f = floorAt(x, z);
+      if (f - feet > step) return true;
+      if (!wasSteep && f > feet + 1e-4 && w.steep?.(x, z)) return true;
+      return !wasLow && low(x, z);
+    },
+    resolve: (x, z, r) => w.resolve(x, z, r, feet),
+  });
   b.x = to.x;
   b.z = to.z;
-  return fall(b, w.floor(b.x, b.z, feet), h);
+  return fall(b, floorAt(b.x, b.z), h);
 }
 
 /** Ground covered by a roll between two moments of it (s). Exact, so it is the same at any frame rate. */
@@ -119,10 +128,42 @@ export function rollTravel(from: number, to: number, dur: number, mul: number): 
 }
 
 /**
- * The single push of a sword lunge. The old code pushed on every frame of a short window: twice at 60 frames a second,
- * once or three times at others. Two pushes' worth, given once, keeps the reach players have at 60.
+ * A roll as the body clock sees it. Its own time runs in fixed steps, apart from the action's timer: a frame can hold
+ * none, one or several steps, and the roll must cover the same ground whichever it is.
  */
-export const lungePush = (perFrame: number) => perFrame * 2;
+export class Roll {
+  private t = 0;
+  private readonly dur: number;
+  private readonly mul: number;
+  constructor(dur: number, mul: number) {
+    this.dur = dur;
+    this.mul = mul;
+  }
+  get done() {
+    return this.t >= this.dur;
+  }
+  /** ground covered in the next `h` seconds of the roll */
+  next(h: number): number {
+    const from = this.t;
+    this.t += h;
+    return rollTravel(from, this.t, this.dur, this.mul);
+  }
+}
+
+/**
+ * The single push of a lunge. The old code pushed on every frame from 95% of the hit time until the hit: once for some
+ * weapons and twice for others at 60 frames a second, and a different number at other rates. This replays that window at
+ * 60 and gives the whole of it once, so every weapon keeps the reach it has there.
+ */
+export function lungePush(perFrame: number, dur: number, hitAt: number): number {
+  let at = 0;
+  let n = 0;
+  for (;;) {
+    at += 1 / 60;
+    if (at >= dur * hitAt * 0.95) n++;
+    if (at >= dur * hitAt) return perFrame * n;
+  }
+}
 
 /** Where a flying point first meets something solid on its way, or null. Looks every 7 cm: half the thinnest fence. */
 export function firstHit(x: number, z: number, dx: number, dz: number, solid: (x: number, z: number) => boolean): { x: number; z: number } | null {

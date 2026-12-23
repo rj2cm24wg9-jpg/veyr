@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Points, ShaderMaterial, Vector3, type InstancedBufferGeometry } from "three";
 import { BURGER_TRACK } from "./burgerPlaces.ts";
-import { SHAFTS, buildTollLight } from "./toll-light.ts";
-
-const SPOT = { x: -102.5, z: 5.7, rot: Math.PI + 0.45 };
+import { SHAFTS, TOLL_SPOT as SPOT, buildTollLight } from "./toll-light.ts";
 
 /** props.ts Frame, which node cannot load (parameter properties) */
 const frame = () => {

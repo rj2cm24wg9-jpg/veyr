@@ -21,6 +21,9 @@ import type { Ctx, Frame, put as Put } from "./props.ts";
 const HEART = 2.98, SEEN = 120;
 const SHAFT = 0, HALO = 1, POOL = 2, MOTE = 3, LAMP = 4;
 
+/** Where it stands in the Kingdom, and which way its pay window faces. */
+export const TOLL_SPOT = { x: -102.5, z: 5.7, rot: Math.PI + 0.45 } as const;
+
 /** Where each shaft lands, in the bell-house's own directions (+z the road, +x the yard), and how wide it has grown. */
 export const SHAFTS: readonly (readonly [x: number, z: number, wide: number, power: number])[] = [
   [-2.7, 5.2, 1.7, 0.7], [0.4, 6.4, 2.3, 1], [3.2, 4.8, 1.6, 0.8],
@@ -55,7 +58,9 @@ void main() {
     vec3 side = cross(normalize(axis), normalize(p));
     float face = length(side);                 // looked at end on, a ribbon is a smear: let it go
     vPow *= smoothstep(0.12, 0.5, face);
-    mv = vec4(p + side / max(face, 1e-3) * position.x * mix(a.w, b.w, s), 1.0);
+    // across is worked out per pixel from these two: a ribbon that widens is two triangles, and would bend its bright middle
+    float wide = mix(a.w, b.w, s); vP = vec2(position.x * wide, wide);
+    mv = vec4(p + side / max(face, 1e-3) * vP.x, 1.0);
     vS = vec2(s, seed);
   } else if (kind.x > 1.5 && kind.x < 2.5) {  // a pool, laid along the slope
     // drawn out the way its shaft falls, so that the two read as one stroke
@@ -76,7 +81,7 @@ void main() {
   float d = length(mv.xyz);
   // the air takes it with distance, and no veil is drawn over a player who walks through it
   vPow *= exp(-d * 0.013) * smoothstep(${SEEN}.0, ${SEEN - 25}.0, d);
-  if (kind.x < 0.5 || kind.x > 2.5) vPow *= smoothstep(0.8, 3.5, d);
+  if (kind.x < 0.5 || kind.x > 2.5 || (kind.x < 1.5 && b.x < 0.0)) vPow *= smoothstep(0.8, 3.5, d);
   vPow *= kind.x < 0.5 ? mix(0.52, 0.5, uNight) : kind.x < 1.5 ? mix(0.95, 0.9, uNight) : kind.x < 2.5 ? mix(0.26, 0.32, uNight) : mix(0.7, 1.0, uNight);
   gl_Position = projectionMatrix * mv;
 }`;
@@ -85,10 +90,10 @@ varying vec2 vP; varying vec2 vS; varying float vKind; varying float vPow; varyi
 void main() {
   float f; vec3 rgb = vec3(1.0, 0.4, 0.1); // deep: laid over a sunlit field, a paler amber turns to milk
   if (vKind < 0.5) {
-    float x = abs(vP.x);
+    float across = vP.x / vP.y, x = abs(across);
     // two soft strokes laid over each other, a little off, as a brush would leave them
     float core = exp(-x * x * 7.0) * 0.5, wash = (1.0 - x) * (1.0 - x) * 0.6;
-    float grain = 0.8 + 0.2 * sin(vP.x * 5.0 + vS.y * 9.0) * sin(vS.x * 6.0 + vS.y * 5.0);
+    float grain = 0.8 + 0.2 * sin(across * 5.0 + vS.y * 9.0) * sin(vS.x * 6.0 + vS.y * 5.0);
     f = (core + wash) * grain * (1.0 - x * x) * smoothstep(0.0, 0.06, vS.x) * pow(1.0 - vS.x, 1.35) * 1.25;
     rgb = mix(vec3(1.0, 0.5, 0.15), vec3(1.0, 0.34, 0.07), vS.x);
   } else {

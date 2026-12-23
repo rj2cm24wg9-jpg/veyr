@@ -13,7 +13,12 @@
 - A spent seam is a heap of cold ash. Ore then sprouts on it a lump at a time over the respawn, while the heap swells and its colour climbs from the foot, so how far along it is shows at a glance. When it is ready it heaves back up, and a slow gleam passes over ore that can be worked. A reload finds the sprouts where they were (kept with the character on the device).
 - Ore on a gallery wall no longer fills the screen when the camera backs into it.
 - Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).
+### Light, surfaces and air (rendering upgrade)
 
+- Every tier: nearly everything in the world is now a physically based material, so brass, steel, wet stone, wood and cloth each answer the light in their own way. The image-based light turns with the game's sun, so highlights agree with the shadows. Haze follows true distance, turns bluer far off and warms toward a low sun. On Low, matt surfaces still use the cheap lighting program and no draw call is added.
+- Medium and High: stone, planks, plaster, shingle, thatch, bark and flagstone have relief and uneven shine, made on load from the textures the game already ships (nothing new to download).
+- High: contact shadows where things meet the ground, reflections of the real scene in water and polished surfaces, temporal anti-aliasing (the shimmer in distant leaves is gone) and motion blur that follows both camera and moving bodies. Settings has a Motion blur switch, and it stays off when your device asks for reduced motion.
+- Known limits: swaying leaves, crowds and the companion dog blur with the camera only, and first-person hands are drawn after these effects, as before.
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

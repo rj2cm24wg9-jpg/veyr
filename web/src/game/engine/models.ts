@@ -15,6 +15,7 @@ import { loadClips } from "./anim/markers.ts";
 import { meshy18Ktx2Urls } from "./meshy18.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
 import { weapons01Ktx2Urls } from "./weapons01.ts";
+import { NIGHT_CREATURE_MODELS } from "./nightCreatures.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -48,6 +49,7 @@ const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy18Ktx2Urls(), ...meshy2
 for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
 // STEVIE-01: the boss of Burger Land carries a KTX2 atlas
 KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
+for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
 
 export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);
@@ -203,7 +205,8 @@ export class ModelActor {
       if (!mine) {
         mine = src.clone();
         mine.color.multiply(new THREE.Color(tint));
-        mine.roughness = Math.max(mine.roughness, 0.85);
+        // flat-colour atlases ship too glossy; a body with a real roughness map knows better
+        if (!mine.roughnessMap) mine.roughness = Math.max(mine.roughness, 0.85);
         own.set(src, mine);
         this.allMats.push(mine);
         if (!src.emissiveMap && src.emissive.getHex() === 0) this.mats.push(mine);
@@ -367,7 +370,7 @@ export class ModelActor {
       if (!mat) {
         mat = from.clone();
         mat.color.multiply(new THREE.Color(tint));
-        mat.roughness = Math.max(mat.roughness, 0.85);
+        if (!mat.roughnessMap) mat.roughness = Math.max(mat.roughness, 0.85);
         own.set(from, mat);
         this.allMats.push(mat);
         this.mats.push(mat);

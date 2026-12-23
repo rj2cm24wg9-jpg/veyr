@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { mineCenter, ORES, SEAMS } from "../data/mining";
-import { ZONES, type ZoneId } from "../data/zones";
+import { mineCenter, ORES, SEAMS } from "../data/mining";import { ZONES, type ZoneId } from "../data/zones";
 import type { Colliders } from "./collide";
 import type { SeamNode } from "./nodes";
 import { seamMesh, slopeAt, type SeamShape } from "./seam-rock";
@@ -13,8 +12,7 @@ export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number
     const seams = at.filter((s) => s.face === face);
     if (!seams.length) continue;
     const shape: SeamShape = !face ? "boulder" : zone === "mine" ? "wall" : "pillar";
-    const { mesh, seam } = seamMesh(shape, seams.length);
-    mesh.name = face ? "mining-rock-faces" : "mining-rocks";
+    const { mesh, seam } = seamMesh(shape, seams.length);    mesh.name = face ? "mining-rock-faces" : "mining-rocks";
     root.add(mesh);
     const transform = new THREE.Object3D();
     for (const [i, s] of seams.entries()) {

@@ -25,7 +25,7 @@ export function secondBellSet(ctx: Ctx, house: VillageHouse, bellX: number, bell
   const f = new Frame(house.frame.x, ctx.h(WIFE.x, WIFE.z), house.frame.z, house.frame.rot);
   const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, c: number, rx = 0, ry = 0, rz = 0) => put(ctx, "flat", g, f, x, y, z, rx, ry, rz, c);
   // her table, a cloth, one bowl that stays, two spoons; her stool is the one pushed in, his stands ready
-  const tx = 1.62, tz = 4.2, top = 0.76;
+  const tx = -1.6, tz = 4.2, top = 0.76;
   put(ctx, "planks", new THREE.BoxGeometry(1.25, 0.06, 0.7), f, tx, top, tz, 0, 0, 0, 0xc0a07a);
   for (const sx of [-0.52, 0.52]) for (const sz of [-0.26, 0.26]) flat(cyl(0.035, 0.045, top, 6), tx + sx, top / 2, tz + sz, WOOD);
   flat(new THREE.BoxGeometry(1.1, 0.05, 0.05), tx, 0.3, tz, WOOD);
@@ -36,14 +36,12 @@ export function secondBellSet(ctx: Ctx, house: VillageHouse, bellX: number, bell
   flat(cyl(0.18, 0.17, 0.05, 10), tx + 0.02, 0.45, tz + 0.72, WOOD);
   for (const a of [0.4, 2.5, 4.6]) flat(cyl(0.022, 0.03, 0.44, 5), tx + 0.02 + Math.cos(a) * 0.12, 0.22, tz + 0.72 + Math.sin(a) * 0.12, WOOD);
   ctx.col.box(f.at(tx, 0, tz).x, f.at(tx, 0, tz).z, 1.25, 0.7, house.frame.rot);
-  // a broad board over her door: the lintel the chalk hand comes to
-  put(ctx, "flat", new THREE.BoxGeometry(1.66, 0.42, 0.08), house.frame, 0, 2.78, 2.42, 0, 0, 0, DARK);
   // the cut length of rope, dropped in loops under the bell
   const g = new Frame(bellX, ctx.h(bellX, bellZ), bellZ, 0.2);
   put(ctx, "flat", new THREE.TorusGeometry(0.34, 0.035, 5, 18), g, 0.25, 0.05, 0.3, Math.PI / 2, 0, 0, ROPE);
   put(ctx, "flat", new THREE.TorusGeometry(0.27, 0.035, 5, 16, 5), g, 0.33, 0.1, 0.24, Math.PI / 2, 0, 0.6, ROPE);
   put(ctx, "flat", cyl(0.035, 0.035, 0.9, 5), g, -0.38, 0.05, 0.55, Math.PI / 2, 0, 1.1, ROPE);
-  return { bowl: f.at(tx - 0.05, top + 0.04, tz + 0.18), lintel: house.frame.at(0, 2.72, 2.475), face: house.frame.rot };
+  return { bowl: f.at(tx - 0.05, top + 0.04, tz + 0.18), print: house.frame.at(0, 2.02, 2.4), face: house.frame.rot };
 }
 export type SecondBellSet = ReturnType<typeof secondBellSet>;
 
@@ -156,7 +154,7 @@ export class SecondBell {
     this.bowl.position.copy(d.at.bowl);
     this.bowl.castShadow = true;
     this.hand = mesh(merge(chalkHand(1.15)), "hand");
-    this.hand.position.copy(d.at.lintel);
+    this.hand.position.copy(d.at.print);
     this.hand.rotation.y = d.at.face;
     this.dig = mesh(digging(), "digging");
     this.digY = d.ground(DIGGING.x, DIGGING.z);
@@ -216,7 +214,7 @@ export class SecondBell {
     if (pending && byBell && a.playing) this.near += dt;
     const due = this.hour >= 0 && tolls(this.hour, a.hour);
     this.hour = a.hour;
-    if (here && (due ? this.since > HUSH : pending && this.near > FIRST_TOLL && this.since > 20)) this.ring(a);
+    if (here && (due ? this.since > HUSH : pending && byBell && a.playing && this.near > FIRST_TOLL && this.since > 20)) this.ring(a);
 
     // no hand is on it: dust jumps off the bell and out of the ground below, three times
     if (this.pulse >= 0) {
@@ -237,7 +235,7 @@ export class SecondBell {
 
     // her second bowl
     const laid = bowlLaid(a.hour, this.since, pending);
-    if (was < QUIET && this.since >= QUIET && seen(d.at.bowl.x, d.at.bowl.z, 30)) {
+    if (!pending && was < QUIET && this.since >= QUIET && seen(d.at.bowl.x, d.at.bowl.z, 30)) {
       d.lift(true);
       if (a.playing) d.say(WORDS.quiet);
     }
@@ -269,12 +267,12 @@ export class SecondBell {
     }
 
     this.bowl.visible = this.laid && seen(d.at.bowl.x, d.at.bowl.z, 32);
-    this.hand.visible = a.cookie && seen(d.at.lintel.x, d.at.lintel.z, 45);
+    this.hand.visible = a.cookie && seen(d.at.print.x, d.at.print.z, 45);
     this.dig.visible = d.lived("knocks") && seen(DIGGING.x, DIGGING.z, 90);
   }
 
   /** test hook */
   state() {
-    return { laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, lintel: { x: this.d.at.lintel.x, z: this.d.at.lintel.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
+    return { laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
   }
 }

@@ -2835,7 +2835,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     (codex.sb ??= []).push(id);
     saveCodex(codexId, codex);
   };
-  /** Cookie is down in this world: the chalk hand is the world's, so a party sees the same lintel. */
+  /** Cookie is down in this world: the chalk hand is the world's, so a party sees the same door. */
   const cookieDown = () => flags.cookie || !!worldFlags.cookie;
   function buildSecondBell(w: Overworld, material: THREE.Material) {
     const wife = npcs.find((n) => n.def.id === WIFE.id);
@@ -2856,7 +2856,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!reducedMotion.matches) shake = Math.max(shake, k * (Number.isFinite(pct) ? pct / 100 : 1));
       },
       say, lived: beatLived, live: liveBeat,
-      lift: (on) => { if (wife) wife.gesture = on ? (npcQuality.detail ? "gather" : "talk") : null; },
+      lift: (on) => { if (wife) wife.gesture = on ? "talk" : null; },
     });
   }
   function secondBellPrompts() {
@@ -2869,8 +2869,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push(
       { x: sb.stone[0], z: sb.stone[1], r: 2.4, zone: "over", height: 0.4, radius: 0.8, label: () => (beatLived("knocks") ? "Look at the laid stone" : null),
         act: () => read("The old digging", "By the creek", BELL_WORDS.lunch, () => { if (!beatLived("lunch")) { liveBeat("lunch"); say("Remembered · Journal"); } }) },
-      { x: w.anchors.minerDoor.x, z: w.anchors.minerDoor.z, r: 1.9, zone: "over", height: 2.6, radius: 0.9, label: () => (cookieDown() ? "Look at the lintel" : null),
-        act: () => read("The miner's house", "Over the door", [BELL_WORDS.hand], () => { if (!beatLived("hand")) { liveBeat("hand"); say("Remembered · Journal"); } }) },
+      { x: w.anchors.minerDoor.x, z: w.anchors.minerDoor.z, r: 1.9, zone: "over", height: 2.6, radius: 0.9, label: () => (cookieDown() ? "Look at the chalk hand" : null),
+        act: () => read("The miner's house", "On the door", [BELL_WORDS.hand], () => { if (!beatLived("hand")) { liveBeat("hand"); say("Remembered · Journal"); } }) },
       { x: DUN.arena.x + Math.cos(NURSERY_HAND.a) * (DUN.arena.r - 1.6), z: DUN.arena.z + Math.sin(NURSERY_HAND.a) * (DUN.arena.r - 1.6), r: 2.2, zone: "castle", height: 1.3,
         label: () => (flags.cookie ? "Look at the chalk hand" : null), act: () => say(BELL_WORDS.nursery) },
     );
@@ -3596,7 +3596,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!ropeSeen) {
           ropeSeen = true;
           talkShop = null;
-          openTalkLines("The village bell", "Hearthfen", [...BELL_WORDS.rope], () => liveBeat("bell"));
+          openTalkLines("The village bell", "Hearthfen", beatLived("bell") ? [...BELL_WORDS.rope] : [BELL_WORDS.rope[0]]);
           return;
         }
         ringT = 3;
@@ -4157,7 +4157,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
           online?.room.event({ k: "node", id: n.id, l: r.node.left, rg: Math.round(rg) });
           const label = item(r.item).name;
-          if (answers(n.kind, false)) secondBell?.struck(n.x, n.z);
+          if (P.zone === "over" && answers(n.kind, false)) secondBell?.struck(n.x, n.z);
           if (r.got === 0) {
             terrainPickups.refresh();
             floater(`${label} dropped on the ground`, n.x, n.y + 1.4, n.z, "heal");

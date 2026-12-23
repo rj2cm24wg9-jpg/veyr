@@ -58,7 +58,7 @@ export const WORDS = {
     "Two cups. One heel of bread, gone to stone. No tin.",
     "Small wheels have marked the dirt, too narrow for a barrow. Toy wheels. They go north, uphill.",
   ],
-  hand: "A child's hand, in chalk, on the lintel. The same small hand as the one on the nursery wall.",
+  hand: "A child's hand, in chalk, high on the miner's door. The same small hand as the one on the nursery wall.",
   nursery: "A child's hand, in chalk, low on the nursery wall.",
 } as const;
 
@@ -86,7 +86,7 @@ export function storyView(sb: Lived, cookieDown: boolean): StoryEntry[] {
     { id: "bowl", name: "The second bowl", text: "The miner's wife lays supper for two. When the mine goes quiet she takes one bowl away. She asked for his tin, if it is ever found." },
     { id: "knocks", name: "Three knocks", text: "The rock gave way, and something underneath knocked three times.", lead: has(sb, "lunch") ? undefined : "The creek bank slipped, west of the footbridge north of Hearthfen" },
     { id: "lunch", name: "A place laid for two", text: "An old digging by the creek. Two cups, one heel of bread, no tin. Toy wheels had marked the dirt.", lead: cookieDown ? undefined : "The wheel marks go north through the Giant Forest, up the hill" },
-    { id: "hand", name: "The same small hand", text: "A child's chalk hand on the nursery wall, and the same hand over the miner's door in Hearthfen." },
+    { id: "hand", name: "The same small hand", text: "A child's chalk hand on the nursery wall, and the same hand on the miner's door in Hearthfen." },
   ];
   return all.filter((e) => has(sb, e.id)).reverse();
 }

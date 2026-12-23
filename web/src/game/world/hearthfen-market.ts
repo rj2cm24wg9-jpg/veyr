@@ -93,7 +93,7 @@ export function buildMarket(ctx: Ctx) {
   }
   const stall = frame(ctx, MARKET.stall), board = frame(ctx, MARKET.board);
   ctx.batch.add("planks", ctx.M.planks, boxUV(3, 0.9, 1, 1, 1).translate(0, 0.45, 0.55).applyMatrix4(stall));
-  trodden(ctx, stall, 0, 1.8, 2.3, 1.7, 6); // where his customers stand
+  trodden(ctx, stall, 0, 1.45, 2.2, 1.3, 6, true); // where his customers stand
   for (const x of [-0.95, 0.95]) lantern(ctx, stall, x, 1.92, 1.0);
   lantern(ctx, board, -1.38, 1.96, 0.38);
 

@@ -1,3 +1,4 @@
+import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -362,7 +363,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
                 onChange={e => api.setView({ [key]: Number(e.target.value) })} />
               <output>{shown}</output>
             </label>); })}
-          <p>Reduced motion on your device turns off head bob and camera shake.</p>
+          <p>Reduced motion on your device turns off head bob, camera shake and motion blur.</p>
         </>}
       </div>
       <div className="vm-field">
@@ -374,7 +375,20 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             </button>
           ))}
         </div>
-        <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
+        {quality === "high" && (
+          <div className="vm-vol">
+            <span>Motion blur</span>
+            <div className="vm-seg" role="group" aria-label="Motion blur">
+              <button className={hud.motionBlur ? "on" : ""} aria-pressed={hud.motionBlur} onClick={() => api.setMotionBlur(true)}>
+                On
+              </button>
+              <button className={!hud.motionBlur ? "on" : ""} aria-pressed={!hud.motionBlur} onClick={() => api.setMotionBlur(false)}>
+                Off
+              </button>
+            </div>
+          </div>
+        )}
+        <p>High adds reflections, contact shadows, smoother edges, light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
       </div>
       <div className="vm-field">
         <label>Sound</label>
@@ -737,6 +751,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
       {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
+      {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
       {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
@@ -1600,7 +1615,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
-  const { name, role, text, shop, more, trades } = hud.talk!;
+  const { name, role, text, shop, more, trades, choices } = hud.talk!;
   const [shown, setShown] = useState(0);
   useEffect(() => {
     setShown(0);
@@ -1625,6 +1640,15 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             </button>
           </div>
         )}
+        {!!choices?.length && done && (
+          <div className="vm-replies" onClick={(e) => e.stopPropagation()}>
+            {choices.map((c) => (
+              <button key={c.i} className="vm-mbtn small vm-reply" onClick={() => api.choose(c.i)}>
+                {c.text}
+              </button>
+            ))}
+          </div>
+        )}
         {trades.length > 0 && done && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
             {trades.map((tr) => (
@@ -1634,7 +1658,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             ))}
           </div>
         )}
-        <div className="vm-talk-more">{done ? (more ? "Tap to continue" : "Tap to close") : ""}</div>
+        <div className="vm-talk-more">{done ? (more ? "Tap to continue" : choices?.length ? "Choose a reply" : "Tap to close") : ""}</div>
       </div>
     </div>
   );

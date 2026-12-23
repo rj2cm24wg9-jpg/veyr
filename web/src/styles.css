@@ -964,6 +964,15 @@ input {
 .vm-float-dmg {
   color: #fff4dc;
 }
+.vm-float-guard {
+  color: #b9c0d8;
+  font-size: var(--fs-body);
+}
+/* a blow you took: never mistaken for one you dealt */
+.vm-float-hurt {
+  color: #ff7a5c;
+  font-size: var(--fs-h3-s);
+}
 .vm-bar {
   position: absolute;
   left: 0;
@@ -975,10 +984,23 @@ input {
   box-shadow: 0 0 0 1px rgba(var(--shade-rgb), 0.5);
   overflow: hidden;
 }
-.vm-bar i {
-  display: block;
-  height: 100%;
+.vm-bar i,
+.vm-bar b {
+  position: absolute;
+  inset: 0 auto 0 0;
   background: #c0503a;
+}
+.vm-bar i {
+  z-index: 1;
+}
+/* what the last blow took, draining after it */
+.vm-bar b {
+  background: #f0d9a8;
+  transition: width 0.3s ease-in 0.12s;
+}
+/* reeling: it cannot strike back, and blows land harder */
+.vm-bar.reel {
+  box-shadow: 0 0 0 1.5px #e2a53c;
 }
 
 /* ------------------------------------------------ touch controls */
@@ -1055,6 +1077,35 @@ input {
   border-radius: 50%;
   box-shadow: 0 0 0 1px #15100b;
 }
+.vm-home-reticle { transform: translate(-50%, -50%); }
+.vm-home-reticle.is-valid { border-color: #9df0b4; background: #70ed9a66; }
+.vm-home-reticle.is-invalid { border-color: #ff9c90; background: #ff5c5466; }
+/* First person: the verdict sits under the crosshair, where the eye already is. */
+.vm-build-aim {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  top: 68%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  max-width: min(360px, 80vw);
+  padding: 4px 10px;
+  text-align: center;
+  color: #f6ead0;
+  background: #17110bcc;
+  border: 1px solid;
+  border-radius: var(--r-md-l);
+  font-size: var(--fs-body-s);
+}
+.vm-build-aim span { color: #d8c8a6; font-size: var(--fs-caption); }
+.vm-build-aim.is-valid { border-color: #7fcf95; }
+.vm-build-aim.is-invalid { border-color: #e0776c; }
+.vm-build-aim.is-valid b { color: #8ff0ac; }
+.vm-build-aim.is-invalid b { color: #ff9c90; }
+@media (pointer: coarse) { .vm-build-aim { top: auto; bottom: calc(50% + 28px); } .vm-build-aim span { display: none; } }
 .vm-home-modal { position: absolute; z-index: 11; inset: 0; display: grid; place-items: center; background: #18110ac4; }
 
 /* ------------------------------------------------ item hotbar */
@@ -1151,6 +1202,12 @@ input {
   .vm-build-actions button { min-height: 44px; }
   .vm-build-help, .vm-builder kbd, .vm-home-toggle kbd { display: none; }
   .vm-home-entry { bottom: calc(174px + var(--sab)); }
+}
+/* A phone on its side: one row of pieces and no ledger, so the piece being placed is in view beside the panel. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .vm-builder { right: auto; width: 270px; }
+  .vm-builder .vm-settlement { display: none; }
+  .vm-builder .vm-build-picker { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 54px; overflow-x: auto; touch-action: pan-x; }
 }
 .vm-touch {
   position: absolute;
@@ -1615,6 +1672,20 @@ input {
   flex-wrap: wrap;
   gap: 6px;
   margin: 6px 0;
+}
+/* NPC-03: the player's replies, one per line, read top to bottom */
+.vm-replies {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+.vm-replies .vm-reply {
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 44px;
+  white-space: normal;
 }
 
 /* ------------------------------------------------ death, reward, ending */
@@ -4371,4 +4442,45 @@ html.vm-sheet-page body {
   #root .vm-craftbook .vm-bag-cats { grid-column: 1 / -1; }
   #root .vm-craftbook .vm-craft-detail { max-height: none; }
   #root .vm-craft-act { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* W10 solo starter cut. The grid keeps north up in both camera modes. */
+.earth-entry, .earth-panel {
+  position: absolute; z-index: 14; pointer-events: auto; left: 50%; transform: translateX(-50%);
+  bottom: calc(104px + var(--sab));
+}
+.earth-panel {
+  bottom: calc(16px + var(--sab)); width: min(368px, 94vw); padding: 12px;
+  border: 1px solid var(--gold); border-radius: var(--r-2xl); color: var(--bone);
+  background: linear-gradient(150deg, #302518fa, #100d0afa); box-shadow: 0 8px 32px #0009;
+  display: grid; gap: 8px; font-size: var(--fs-body);
+}
+.earth-panel header, .earth-tools, .earth-body { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.earth-panel header b { font: 17px var(--font-display); color: var(--gold); }
+.earth-panel button { color: var(--bone); background: #30271e; border: 1px solid #856537; border-radius: var(--r-md); min-height: 40px; cursor: pointer; font: inherit; }
+.earth-panel header button { width: 40px; font-size: var(--fs-h3-s); }
+.earth-tools button { flex: 1; }
+.earth-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; width: 55%; }
+.earth-grid button { min-width: 0; padding: 0; font-size: var(--fs-small); }
+.earth-grid .dug { background: #0d0b08; color: #ffcf78; }
+.earth-panel button[aria-pressed=true], .earth-panel > button:enabled {
+  background: linear-gradient(#ffdc88,#cd933a); color: #25180c; font-weight: bold;
+}
+.earth-panel button:disabled { opacity: .6; cursor: default; }
+.earth-options { display: grid; width: 43%; gap: 6px; }
+.earth-options span { color: var(--gold); }
+@media (max-height: 470px) {
+  .earth-panel { padding: 6px; gap: 4px; bottom: 50%; transform: translate(-50%,50%); max-height: 98vh; overflow: auto; }
+  .earth-grid button { min-height: 34px; }
+  .earth-entry { bottom: calc(14px + var(--sab)); }
+}
+@media (min-width: 760px) {
+  .earth-panel { left: auto; right: calc(12px + var(--sar)); transform: none; }
+}
+@media (min-width: 760px) and (max-height: 470px) {
+  .earth-panel { transform: translateY(50%); }
+}
+/* portrait phones: beside the view button, clear of the attack buttons */
+@media (orientation: portrait) and (max-width: 759px) {
+  .earth-entry { left: calc(68px + var(--sal)); bottom: calc(236px + var(--sab)); transform: none; }
 }

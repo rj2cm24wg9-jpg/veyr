@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CrowdBatch, type Costume, type Person } from "../engine/crowd.ts";
 import type { DisposeLater } from "../engine/dispose";
 import type { Stop } from "./npcs";
+import { YardView } from "./yardView.ts";
 
 /**
  * Background villagers: people at the edges of the street scenes who are there when you talk to nobody. They
@@ -89,11 +90,14 @@ export class Crowd {
   private members: Member[] = [];
   private rand: () => number;
   private clock = 0;
+  /** Hearthfen only: the hens and the yard cat, who come and go with the villagers */
+  private yard: YardView | null = null;
   readonly people: number;
   readonly zone: string;
 
   constructor(parent: THREE.Object3D, zone: string, spots: Spot[], tier: CrowdTier, seed: string, groundAt: (x: number, z: number) => number) {
     this.zone = zone;
+    if (zone === "over") this.yard = new YardView(parent, tier, groundAt);
     const budget = CROWD_BUDGET[tier];
     this.rand = stream(hash(seed));
     const costumes = COSTUMES.slice(0, budget.costumes);
@@ -198,6 +202,7 @@ export class Crowd {
       this.batches[m.batch]?.set(m.slot, p, pace);
     }
     this.batches.forEach((b, k) => b?.flush(this.clock, live[k]));
+    this.yard?.update(dt, night, visible, groundAt, resolve, player, cam);
   }
 
   triangles() {
@@ -210,6 +215,8 @@ export class Crowd {
 
   dispose(defer?: DisposeLater) {
     for (const b of this.batches) b?.dispose(defer);
+    this.yard?.dispose(defer);
+    this.yard = null;
     this.batches = [];
     this.members = [];
   }

@@ -5,6 +5,7 @@ import { registerHooks } from "node:module";
 import * as THREE from "three";
 import { BOSSES, bossHp } from "../../data/bosses.ts";
 import { PRESS_MIN_TELL } from "../../data/bosstune.ts";
+import { SEAMS } from "../../data/mining.ts";
 import { ITEMS } from "../../data/items.ts";
 import { ZONES } from "../../data/zones.ts";
 import { mineFloor, mineHeadroom, mineInside } from "../../world/mineLayout.ts";
@@ -29,7 +30,7 @@ const DT = 1 / 30;
 type Hurt = { q: PlayerState; dmg: number; x: number; z: number; o: HurtOpts };
 type Show = { shape: number; x: number; z: number; yaw: number; r: number; p: number; color?: number };
 
-function world(at: [number, number][] = [[-4, 66.5]]) {
+function world(at: [number, number][] = [[-2.5, 63.9]]) {
   const hurts: Hurt[] = [];
   const words: string[] = [];
   const shows: Show[] = [];
@@ -44,7 +45,7 @@ function world(at: [number, number][] = [[-4, 66.5]]) {
       release: (d: unknown) => void (d && out--),
     },
     hurt: (q: PlayerState, dmg: number, x: number, z: number, o: HurtOpts) => (hurts.push({ q, dmg, x, z, o }), true),
-    col: { resolve: (x: number, z: number) => ({ x, z }) },
+    col: { resolve: (x: number, z: number, _r?: number) => ({ x, z }) },
     groundAt: (x: number, z: number) => mineFloor(x - OX, z),
     blocked: (x: number, z: number) => !mineInside(x - OX, z),
   };
@@ -72,7 +73,7 @@ function world(at: [number, number][] = [[-4, 66.5]]) {
   const toPhase = (n: 2 | 3) => {
     if (boss.st === "dormant") boss.startIntro();
     until(() => boss.st === "haul");
-    hit(Math.floor(boss.max * (n === 2 ? 0.55 : 0.2)));
+    hit(Math.floor(boss.max * (n === 2 ? 0.6 : 0.3)));
     until(() => boss.phaseN === n && boss.st === "haul");
   };
   return { boss, env, foes, hurts, words, shows, parent, tick, until, hit, toPhase, held: () => out };
@@ -92,10 +93,11 @@ test("the landing: both cranks and the whole floor can be reached, and a raised 
       const r = 0.7; // somewhere to stand on every side of the post
       assert.ok(mineInside(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r), `crank ${c.x} at ${a}`);
     }
+    for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - c.x, s.z - c.z) > 1.35 + SHIFT.crank.r, `ore ${s.id} leaves the crank's ring clear`);
     assert.ok(Math.hypot(c.x - SHIFT_BELOW.x, c.z - SHIFT_BELOW.z) < SHIFT_BELOW.r, "inside the arena");
   }
   assert.ok(CRANKS[0].x < SHIFT_BELOW.x && CRANKS[1].x > SHIFT_BELOW.x, "one each side");
-  assert.ok(mineHeadroom(SHIFT_BELOW.x, SHIFT_BELOW.z) > 4.4 + 3.3, "4.4 m of lift and a 3.3 m cage");
+  assert.ok(mineHeadroom(SHIFT_BELOW.x, SHIFT_BELOW.z) > 4 + 3.3, "4 m of lift and a 3.3 m cage");
 });
 
 test("tells are long enough to answer: hook and chain 0.65 s, falling cages 1.2 s and half a second standing still", () => {
@@ -144,7 +146,7 @@ test("the hook hits only in front, can be blocked and parried, and a parry opens
 
 test("the chain can be blocked but not parried, and misses whoever steps off its line", () => {
   for (const step of [false, true]) {
-    const w = world([[-4, 70]]);
+    const w = world([[-2.5, 67.4]]);
     w.boss.startIntro();
     w.until(() => w.boss.st === "lashtell" && w.boss.t < 0.3);
     if (step) {
@@ -171,11 +173,11 @@ test("the drop follows, then holds still; walking out of it is enough, and the j
     const ring = w.shows.at(-1)!;
     w.hurts.length = 0;
     let secs = 0;
-    while (w.boss.st !== "jam") {
+    while ((w.boss.st as string) !== "jam") {
       if (walk) w.foes[0].z += 4 * DT; // an ordinary walk
       w.tick();
       secs += DT;
-      if (w.boss.st !== "jam") assert.deepEqual([w.shows.at(-1)!.x, w.shows.at(-1)!.z], [ring.x, ring.z]);
+      if ((w.boss.st as string) !== "jam") assert.deepEqual([w.shows.at(-1)!.x, w.shows.at(-1)!.z], [ring.x, ring.z]);
     }
     assert.ok(Math.abs(secs - 0.7) < 0.1, `${secs}`);
     assert.equal(w.hurts.length, walk ? 0 : 1);
@@ -186,11 +188,23 @@ test("the drop follows, then holds still; walking out of it is enough, and the j
 });
 
 test("the drop goes to whoever hangs back, and never into rock", () => {
-  const w = world([[-4, 65.5], [-10.8, 64]]);
+  const w = world([[-2.5, 62.9], [-9, 62.5]]);
   w.boss.startIntro();
   w.until(() => w.boss.st === "fall");
-  assert.ok(w.boss.x < OX - 8, "the far player");
+  assert.ok(w.boss.x < OX - 6.5, "the far player");
   assert.ok(mineInside(w.boss.x - OX, w.boss.z));
+});
+
+test("neither cage comes down on an ore boulder", () => {
+  const w = world([[-4.6, 65.4]]); // up against the black iron at (-5.1, 66)
+  const ore = SEAMS.find((s) => s.id === "seam_mine_blackiron_1")!;
+  w.env.col.resolve = (x: number, z: number, r = 0) => {
+    const d = Math.hypot(x - OX - ore.x, z - ore.z), need = 1.35 + r;
+    return d >= need ? { x, z } : { x: OX + ore.x + ((x - OX - ore.x) / d) * need, z: ore.z + ((z - ore.z) / d) * need };
+  };
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "jam");
+  assert.ok(Math.hypot(w.boss.x - OX - ore.x, w.boss.z - ore.z) >= 1.35 + 0.8 - 0.06);
 });
 
 test("phase two waits for the blow under way, then sends a second cage after the first", () => {
@@ -343,4 +357,5 @@ test("the model has every piece, within the boss budget", () => {
   for (const n of ["frame", "lamps", "drum", "hook", "chain", "cage_b", "crank_post", "crank_wheel"]) assert.ok(names.has(n), n);
   const tris = json.meshes.reduce((s: number, m: { primitives: { indices: number }[] }) => s + m.primitives.reduce((a, p) => a + json.accessors[p.indices].count / 3, 0), 0);
   assert.ok(tris < 12000, `${tris}`);
+  for (const m of json.meshes) for (const p of m.primitives) assert.ok("COLOR_0" in p.attributes, "painted: without it the ironwork draws black");
 });

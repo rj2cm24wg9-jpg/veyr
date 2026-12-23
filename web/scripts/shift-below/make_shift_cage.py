@@ -14,8 +14,12 @@ out_dir = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "."
 bpy.ops.wm.read_factory_settings(use_empty=True)
 rnd = random.Random(1903)
 
-IRON, SOOT, RUST = (0.115, 0.108, 0.115), (0.045, 0.042, 0.05), (0.27, 0.105, 0.04)
-OAK, TIN, BRASS = (0.17, 0.095, 0.05), (0.36, 0.35, 0.33), (0.42, 0.24, 0.07)
+IRON, SOOT, RUST = (0.085, 0.085, 0.105), (0.05, 0.05, 0.062), (0.3, 0.1, 0.035)
+OAK, TIN, BRASS = (0.13, 0.075, 0.042), (0.4, 0.39, 0.38), (0.5, 0.28, 0.08)
+
+
+# the exporter writes COLOR_0 only for a mesh that has a material and a named colour layer; the game brings its own material
+PAINT = bpy.data.materials.new("paint")
 
 
 class Part:
@@ -112,6 +116,7 @@ class Part:
         self.bm.free()
         ob = bpy.data.objects.new(name, me)
         ob.location = at
+        me.materials.append(PAINT)
         bpy.context.scene.collection.objects.link(ob)
         return ob
 
@@ -143,7 +148,7 @@ frame = f.done("frame")
 # ---- two miners' lamps where a face would be
 l = Part()
 for s in (-1, 1):
-    l.box(I, (0.17, 0.12, 0.2), (s * 0.27, -0.52, 1.88), (1, 1, 1))
+    l.box(I, (0.24, 0.16, 0.26), (s * 0.4, -0.9, 1.86), (1, 1, 1))
 lamps = l.done("lamps")
 
 # ---- the axle: a winding drum across the front
@@ -203,5 +208,5 @@ for o in objs:
     tris[o.name] = len(o.data.loop_triangles)
 path = os.path.join(out_dir, "shared_shift_cage_a.glb")
 bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
-                          export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_materials="NONE", export_normals=True)
+                          export_vertex_color="NAME", export_vertex_color_name="Color", export_all_vertex_colors=False, export_materials="EXPORT", export_normals=True)
 print("EXPORTED", sum(tris.values()), "tris", tris, os.path.getsize(path), "bytes")

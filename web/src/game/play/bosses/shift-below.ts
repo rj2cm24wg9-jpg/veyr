@@ -28,7 +28,7 @@ import type { Mob } from "../mobs.ts";
  * one of the chapter's own deposits.
  */
 export const SHIFT_BELOW: BossDef = {
-  id: "shift_below", name: "The Shift Below", title: "Eighteen on the board. Nineteen came up.", zone: "mine", x: -4, z: 64, r: 7.5, reach: 24,
+  id: "shift_below", name: "The Shift Below", title: "Eighteen on the board. Nineteen came up.", zone: "mine", x: -2.5, z: 61.4, r: 7.5, reach: 24,
   hp: 660, scale: 0.6, xp: 800, crowns: 170, rewards: [["mat_silver", 3]], flag: "shift_below", music: "boss_boe",
 };
 
@@ -48,8 +48,9 @@ const BUSY: St[] = ["swaytell", "sway", "lashtell", "lash", "hoist", "fall"];
 
 /** Every number a player has to learn, in one place. Times in seconds, lengths in metres. */
 export const SHIFT = {
-  phase2: 0.6,
-  phase3: 0.25,
+  // the thirds the health bar is marked in
+  phase2: 0.66,
+  phase3: 0.33,
   sway: { tell: 0.85, back: 0.65, swing: 0.3, r: 3.7, half: 1.1, dmg: 20 },
   lash: { tell: 0.85, lock: 0.35, out: 0.24, len: 8.4, w: 0.85, dmg: 18 },
   drop: { hoist: 1.3, lock: 0.5, fall: 0.2, r: 2.5, dmg: 28 },
@@ -63,8 +64,8 @@ export const SHIFT = {
   crank: { r: 1.35, hold: 1, cool: 9, pin: 14 },
 } as const;
 
-/** Where the hand cranks stand (local to the mine): one each side of the landing. */
-export const CRANKS = [{ x: -10.3, z: 64 }, { x: 1.9, z: 63.6 }] as const;
+/** Where the hand cranks stand (local to the mine): one each side of the landing, clear of the ore. */
+export const CRANKS = [{ x: -7.6, z: 63 }, { x: 0.2, z: 59.7 }] as const;
 
 const ORDER: Record<1 | 2 | 3, readonly ("sway" | "lash" | "drop")[]> = {
   1: ["sway", "lash", "sway", "drop"],
@@ -72,7 +73,7 @@ const ORDER: Record<1 | 2 | 3, readonly ("sway" | "lash" | "drop")[]> = {
   3: ["sway", "sway", "drop"],
 };
 
-const LIFT = 4.4;
+const LIFT = 4;
 const DANGER = 0xd8452a; // the coach teaches "red on the ground is a blow coming"
 const HELP = 0x4fbf9a; // verdigris: a ring you want to stand in
 const MODEL = "/models/shared_shift_cage_a.glb";
@@ -488,13 +489,17 @@ export class ShiftBelow implements Boss {
     this.yaw += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
   }
 
-  /** The nearest spot to x, z that the cage can come down on: on the landing, clear of the walls. */
+  /** The nearest spot to x, z that the cage can come down on: on the landing, clear of the walls and the ore. */
   private onLanding(x: number, z: number, inset = 1.2) {
     const dx = x - this.cx;
     const dz = z - this.cz;
     const d = Math.hypot(dx, dz) || 1;
     let k = Math.min(1, (this.def.r - inset) / d);
-    while (k > 0.05 && this.env.blocked(this.cx + dx * k, this.cz + dz * k)) k -= 0.08;
+    const clear = (px: number, pz: number) => {
+      const s = this.env.col.resolve(px, pz, 0.8);
+      return !this.env.blocked(px, pz) && Math.hypot(s.x - px, s.z - pz) < 0.05;
+    };
+    while (k > 0.05 && !clear(this.cx + dx * k, this.cz + dz * k)) k -= 0.08;
     return { x: this.cx + dx * k, z: this.cz + dz * k };
   }
 
@@ -503,7 +508,7 @@ export class ShiftBelow implements Boss {
     this.clearTells();
     this.second = null;
     this.pinned = 0;
-    this.go("dying", 3.2);
+    this.go("dying", 2.4);
     this.env.speak("That one was for the dog. He used to bring the last man out.");
   }
 
@@ -772,7 +777,8 @@ export class ShiftBelow implements Boss {
     const glow = open ? 0.75 + 0.25 * Math.sin(env.time * 9) : 0;
     this.axle.emissive.setRGB(1 * glow, 0.36 * glow, 0.07 * glow);
     const hot = this.flash > 0 ? 0.55 : 0;
-    this.iron.emissive.setRGB(hot, hot * 0.6, hot * 0.35);
+    // a little of the lamps' own warmth, so the ironwork never sinks into the dark behind it
+    this.iron.emissive.setRGB(hot + 0.03, hot * 0.6 + 0.02, hot * 0.35 + 0.014);
     this.lampMat.color.setHex(down ? 0x1a1512 : this.phaseN === 3 ? 0xff5a30 : this.phaseN === 2 ? 0xff8a3c : 0xffb46a);
 
     // the hook: drawn back to one side, then through
@@ -813,7 +819,7 @@ export class ShiftBelow implements Boss {
     } else {
       env.decals.release(this.decalB);
       this.decalB = null;
-      this.cageB.position.set(this.cx + 1.6, this.ground(this.cx, this.cz) + LIFT + 1.1, this.cz + 3.4);
+      this.cageB.position.set(this.cx + 1.2, this.ground(this.cx, this.cz) + LIFT + 0.6, this.cz + 2.6);
       this.cageB.rotation.y = this.pinned > 0 ? 0 : Math.sin(env.time * 0.8) * 0.3;
     }
 

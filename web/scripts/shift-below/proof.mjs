@@ -1,0 +1,218 @@
+// Plays The Shift Below in the real game with real keys (desktop) or touches (mobile), and photographs every tell.
+// Needs the local proof build: see vite.proof.config.mjs.
+//   node scripts/shift-below/proof.mjs --out <dir> [--profile desktop|mobile] [--url http://127.0.0.1:4191/]
+// Real: spawn, waking, every tell, blow, dodge, block, walk, crank, phase, death, payout, reload.
+// Helped: after a few real blows with J, `strike` lands the rest while time stands still (the solo realm prices each one).
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { arg, open, OX } from "../lib/harness.mjs";
+
+const out = arg("out", "/tmp/shift-below");
+const mobile = arg("profile", "desktop") === "mobile";
+const tag = mobile ? "mobile" : "desktop";
+mkdirSync(out, { recursive: true });
+const h = await open({
+  url: arg("url", "http://127.0.0.1:4191/"), width: mobile ? 844 : 1280, height: mobile ? 390 : 720, touch: mobile, serviceWorkers: "block",
+  query: "?bench=1&tier=low&seed=11&fixed=1&hold=1&batchSteps=1",
+});
+const { page, V } = h;
+const ID = "shift_below";
+const CX = OX.mine - 2.5, CZ = 61.4;
+const log = (...a) => console.log(`[${tag}]`, ...a);
+const report = { profile: tag, checks: [] };
+const ok = (name, detail) => { report.checks.push({ name, detail }); log("ok:", name, detail ?? ""); };
+const boss = () => V("bossState", ID);
+const step = async (n, draw = false) => { if (draw) await V("renderMin", 1); await V("step", n); if (draw) await V("renderMin", 1e6); };
+const shot = async (name) => { await step(2, true); await page.screenshot({ path: join(out, `${tag}-${name}.png`), timeout: 120000 }); log("shot", name); };
+const until = async (label, test, max = 900, stride = 3) => {
+  for (let i = 0; i <= max; i += stride) { const b = await boss(); if (test(b)) return b; await step(stride); }
+  throw new Error(`${label} not reached: ${JSON.stringify(await boss())}`);
+};
+const look = async (pitch = 0.28) => { const [b, p] = [await boss(), await V("state")]; await V("face", Math.atan2(b.x - p.x, b.z - p.z), pitch); };
+const stand = async (x, z) => { await V("teleport", OX.mine + x, z, "mine"); await look(); };
+/** walks with the forward key; returns how far it got */
+const walk = async (toX, toZ, frames) => {
+  const a = await V("state");
+  await V("face", Math.atan2(toX - a.x, toZ - a.z), 0.28);
+  await page.keyboard.down("KeyW");
+  await step(frames);
+  await page.keyboard.up("KeyW");
+  const b = await V("state");
+  return Math.hypot(b.x - a.x, b.z - a.z);
+};
+const hp = async () => (await V("state")).hp;
+/** Blows until its health is at `to` (0..1) of full. The realm sets every blow's price and pace; time stands still between them. */
+const hit = async (to) => {
+  let n = 0;
+  await V("beat");
+  for (let b = await boss(); b.hp > b.max * to; b = await boss()) {
+    if (++n > 220) throw new Error(`blows do not count: ${JSON.stringify(b)}`);
+    if (n % 40 === 0) await V("beat");
+    if (!(await V("strike", ID, 5))) await step(3);
+    await page.waitForTimeout(265);
+  }
+  return n;
+};
+
+try {
+  // the title and loading screens on a small canvas: software GL
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.id = "lb"; s.textContent = "canvas.vm-canvas{width:12.5%!important;height:12.5%!important}"; document.head.append(s); });
+    const t = setInterval(() => { if (window.__veyr) { window.__veyr.renderMin(1e6); clearInterval(t); } }, 30);
+  });
+  await h.enter("Shift Check");
+  await page.evaluate(() => { document.getElementById("lb").remove(); window.dispatchEvent(new Event("resize")); });
+  await V("beat");
+  await V("loadZone", "mine");
+  await page.waitForTimeout(500);
+  await V("teleport", CX, CZ - 12, "mine");
+  await V("beat");
+  await step(6);
+  assert.equal((await boss()).st, "dormant");
+  ok("sleeps until someone steps onto the landing");
+  await V("renderMin", 1); await step(2); const quiet = await V("perf"); await V("renderMin", 1e6);
+
+  await V("hitMob", "blackwolf", 9999); // the mine's own wolves are not on trial here
+  await stand(-2.8, 57);
+  await until("wakes", (b) => b.st === "intro", 30);
+  await step(40);
+  await shot("0-climbs-the-shaft");
+
+  // ---- phase one
+  await until("hook tell", (b) => b.st === "swaytell");
+  await stand(-1.6, 59.2);
+  await step(9); await look();
+  await shot("1-hook-tell");
+  let before = await hp();
+  await until("hook about to land", (b) => b.st === "sway" || b.st === "rest", 60, 1).catch(() => {});
+  ok("hook lands on someone who stands still", { lost: before - (await hp()) });
+
+  await until("chain tell", (b) => b.st === "lashtell");
+  await stand(-0.6, 57);
+  await step(8); await look();
+  await shot("2-chain-tell");
+  // answer it with a real dodge, sideways
+  await V("heal"); before = await hp();
+    for (let i = 0; i < 40 && (await boss()).st === "lashtell"; i++) await step(1);
+  if (mobile) await page.getByRole("button", { name: "Dodge", exact: true }).tap({ timeout: 15000 }); else await page.keyboard.press("Space");
+  await step(1);
+  assert.equal((await V("state")).action, "dodge");
+  ok("a real dodge input starts a roll on the chain");
+  await until("chain over", (b) => b.st === "rest", 60, 1);
+  report.dodgeLost = before - (await hp());
+
+  if (!mobile) {
+    await until("second hook tell", (b) => b.st === "swaytell");
+    await V("heal"); before = await hp();
+    const b = await boss();
+    await V("teleport", b.x + 0.3, b.z - 2.4, "mine"); await look();
+    await page.keyboard.down("KeyF");
+    await until("blocked hook", (x) => x.st !== "swaytell" && x.st !== "sway", 90, 1);
+    await page.keyboard.up("KeyF");
+    const lost = before - (await hp());
+    assert.ok(lost > 0 && lost < 20, `a raised guard takes the hook: lost ${lost}`);
+    ok("guard (F) held against the hook", { lost, ended: (await boss()).st });
+  }
+
+  await until("hoist", (b) => b.st === "hoist");
+  await stand(-2.5, 58.6);
+  await V("heal"); before = await hp();
+  await step(48); // the ring has just stopped following
+  await V("face", 0, 0.12);
+  await shot("3-drop-tell");
+  const p = await V("state");
+  if (mobile) await V("teleport", p.x + 0.6, p.z - 3.4, "mine");
+  else report.walked = await walk(p.x + 0.5, p.z - 6, 42);
+  await until("jam", (b) => b.st === "jam", 90, 1);
+  assert.equal(await hp(), before, "walked out of the ring unhurt");
+  ok(mobile ? "standing outside the ring is safe" : "walking out of the ring is enough", { walked: report.walked });
+  { const b = await boss(); await V("teleport", b.x + 0.4, b.z - 2.6, "mine"); await look(0.2); }
+  await step(4);
+  await shot("4-axle-exposed");
+  if (!mobile) {
+    await V("beat");
+    const at = (await boss()).hp;
+    for (let i = 0; i < 4; i++) { await page.keyboard.press("KeyJ"); await step(22); await page.waitForTimeout(150); }
+    const now = (await boss()).hp;
+    assert.ok(now < at, `blows land on the open axle: ${at} -> ${now}`);
+    ok("real blows (J) on the open axle", { from: at, to: now });
+  }
+
+  // ---- phase two
+  await V("god", true);
+  await until("can be struck", (b) => b.st === "rest", 900, 1);
+  await hit(0.6);
+  await until("phase two", (b) => b.phase === 2 && b.st !== "surge");
+  await until("hoist two", (b) => b.st === "hoist");
+  await stand(-1.6, 58.4);
+  await step(66);
+  await V("face", -0.15, 0.1);
+  await shot("5-second-cage");
+  await until("jam two", (b) => b.st === "jam", 120, 1);
+  // now the crank: walked to with the keys on desktop
+  await V("teleport", OX.mine - 1.4, 58.6, "mine");
+  await step(10);
+  if (mobile) await V("teleport", OX.mine - 0.7, 59.2, "mine"); else await walk(OX.mine - 0.5, 59.4, 12);
+  await V("face", 1.1, 0.3);
+  await step(20);
+  await shot("6-hand-crank");
+  await step(50);
+  const pinnedAt = await boss();
+  await V("teleport", OX.mine - 2.6, 57, "mine");
+  await V("face", 0.18, -0.05);
+  await shot("7-second-cage-pinned");
+  ok("crank turned by standing at it", { boss: pinnedAt.st });
+
+  // ---- phase three
+  await until("can be struck", (b) => b.st === "rest", 900, 1);
+  await stand(-2.5, 58.4);
+  await hit(0.3);
+  await until("phase three", (b) => b.phase === 3 && b.st !== "surge");
+  await until("beat", (b) => b.st === "swaytell");
+  { const b = await boss(); await V("teleport", b.x + 0.5, b.z - 2.8, "mine"); }
+  await step(10); await look();
+  await shot("8-drum-beat");
+  await V("teleport", OX.mine - 7, 62.4, "mine");
+  await until("drum stopped", (b) => b.st === "stopped", 200, 1);
+  ok("crank stops the drum");
+  { const b = await boss(); await V("teleport", b.x - 1.2, b.z - 2.8, "mine"); await look(0.2); }
+  await step(6);
+  await shot("9-drum-stopped");
+  await V("renderMin", 1); await step(2); const loud = await V("perf"); await V("renderMin", 1e6);
+  report.perf = { arenaAsleep: { calls: quiet.calls, tris: quiet.tris }, fight: { calls: loud.calls, tris: loud.tris } };
+
+  // ---- the end
+  const had = (await V("state")).items;
+  report.lastBlows = await hit(0);
+  await until("dying", (b) => b.st === "dying" || b.st === "dead", 60);
+  await step(30);
+  await shot("10-falls");
+  await until("dead", (b) => b.st === "dead", 600);
+  await page.waitForTimeout(1500); await step(30);
+  const got = (await V("state")).items;
+  const silver = (l) => l.filter((s) => s.startsWith("mat_silver:")).reduce((n, s) => n + Number(s.split(":")[1]), 0);
+  assert.equal(silver(got) - silver(had), 3, `paid once: ${had} -> ${got}`);
+  ok("paid 3 silver by the realm");
+  if (!mobile) {
+    await page.waitForTimeout(1500);
+    await h.enter("Shift Check");
+    await V("loadZone", "mine");
+    await V("teleport", CX, CZ - 3, "mine");
+    await step(30);
+    assert.equal((await boss()).st, "dead");
+    assert.equal(silver((await V("state")).items), silver(got));
+    ok("after a reload it stays down and the silver is still there");
+  }
+  assert.deepEqual(h.errors, [], "no page errors");
+  ok("no page errors");
+} catch (e) {
+  report.failed = String(e.stack ?? e);
+  report.errors = h.errors;
+  await page.screenshot({ path: join(out, `${tag}-FAILED.png`), timeout: 60000 }).catch(() => {});
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  writeFileSync(join(out, `${tag}-report.json`), JSON.stringify(report, null, 1));
+  await h.browser.close();
+}

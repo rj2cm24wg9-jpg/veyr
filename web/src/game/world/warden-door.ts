@@ -4,7 +4,8 @@ import { painted } from "../engine/kit";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import type { Colliders } from "./collide";
-import { toyRoad } from "./toy-road";
+import { makeWay } from "./make-way";
+import { clawWay, toyRoad, type Part } from "./toy-road";
 import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, WATCHPOST, within, type Spot } from "./warden-line";
 
 /**
@@ -74,7 +75,7 @@ export function creeper({ pts: all, heave }: { pts: readonly { x: number; z: num
         const k = open ? wide : 0.01, p = row[mid], q = row[mid + side];
         return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k + 0.015, p[2] + (q[2] - p[2]) * k];
       };
-const crown = (row: number[][]) => [row[mid][0], row[mid][1] + 0.02, row[mid][2]];
+      const crown = (row: number[][]) => [row[mid][0], row[mid][1] + 0.02, row[mid][2]];
       const [a0, b0] = [split(i - 1), split(i + 1)], amber = [1, 0.3, 0.035];
       if (road) { // down from the crown on the side the road sees, and on the other where there is triangle to spare
         quad(sap, [lip(a, -1, a0), crown(a), lip(b, -1, b0), crown(b)], amber, heave, i);
@@ -107,28 +108,30 @@ export function seen(g: Geo, h: Ground): Geo {
 
 /** Metres between two pulses of sap on the road's root, and how fast they run: a little quicker than a sprint, always towards Bram. */
 export const PULSE = { gap: 22, speed: 9 } as const;
+/** How far the pulse has run at a time of day: by the clock and not the page's age, so two players on the road see the same one pass. */
+export const pulseAt = (ms: number) => ((ms / 1000) * PULSE.speed) % PULSE.gap;
 
 export function livingMaterial(low: boolean) {
-  const uniforms = { uWake: { value: 0 }, uBreath: { value: 1 }, uTime: { value: 0 } };
+  const uniforms = { uWake: { value: 0 }, uBreath: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 } };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aLive; varying vec2 vLive; varying float vRun; uniform float uWake; uniform float uTime;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 aLive; varying vec2 vLive; varying float vRun; uniform float uWake; uniform float uTime; uniform float uRun;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vLive = aLive.xy; vRun = aLive.w;
-        if (aLive.w > 0.0) { float b = mod(uTime * PULSE_SPEED - aLive.w, PULSE_GAP); transformed.y += 0.07 * exp(-b * b * 0.35); }
+        if (aLive.w > 0.0) { float b = mod(uRun - aLive.w, PULSE_GAP); transformed.y += 0.07 * exp(-b * b * 0.35); }
         transformed.y += aLive.z * uWake * 0.09 * max(0.0, sin(uTime * 1.5 + position.x * 0.55 + position.z * 0.4));`)
-      .replace(/PULSE_SPEED/g, PULSE.speed.toFixed(1)).replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
+      .replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vLive; varying float vRun; uniform float uBreath; uniform float uTime;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vLive; varying float vRun; uniform float uBreath; uniform float uRun;")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         // a bright head with a tail behind it, over a seam that never quite goes out
-        float behind = mod(uTime * PULSE_SPEED - vRun, PULSE_GAP);
+        float behind = mod(uRun - vRun, PULSE_GAP);
         float glow = vRun > 0.0 ? 0.35 + PULSE_PEAK * exp(-behind * 0.42) * smoothstep(0.0, 0.5, behind) : mix(1.0, uBreath, vLive.y);
         totalEmissiveRadiance += vColor.rgb * vLive.x * glow;
         diffuseColor.rgb *= 1.0 - min(vLive.x, 1.0);`)
-      .replace("PULSE_PEAK", low ? "1.1" : "3.0").replace(/PULSE_SPEED/g, PULSE.speed.toFixed(1)).replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
+      .replace("PULSE_PEAK", low ? "1.1" : "3.0").replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
   };
   mat.customProgramCacheKey = () => "warden-living" + low;
   return { mat, uniforms };
@@ -176,13 +179,14 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
     const q = local(DOOR, u * (FOOT + 0.15), 0);
     col.circle(q.x, q.z, 0.75);
   }
-  for (const p of claws) col.circle(p.x, p.z, 0.35 * p.size);
-  col.box(WATCHPOST.x, WATCHPOST.z, 2.7, 0.6, WATCHPOST.yaw);
+  const way = makeWay(parent), post = { x: WATCHPOST.x, z: WATCHPOST.z, r: 1.6 }, posted = way.solid(post, post.r);
+  for (const p of claws) col.circle(p.x, p.z, 0.35 * p.size, way.solid(p, clawWay(p).r));
+  col.box(WATCHPOST.x, WATCHPOST.z, 2.7, 0.6, WATCHPOST.yaw, posted);
   const stump = local(WATCHPOST, 2.35, 0.35), staff = local(WATCHPOST, -1.9, -0.35);
-  col.circle(stump.x, stump.z, 0.6);
-  col.circle(staff.x, staff.z, 0.2);
+  col.circle(stump.x, stump.z, 0.6, posted);
+  col.circle(staff.x, staff.z, 0.2, posted);
 
-  const road = toyRoad(h, col, low);
+  const road = toyRoad(h, col, low, way);
 
   const lod = new THREE.LOD();
   lod.name = "warden-door";
@@ -202,28 +206,31 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
     const m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
     const place = (name: string, p: Spot, size = 1, sink = 0) =>
       (t.scene.getObjectByName(name) as THREE.Mesh).geometry.clone().applyMatrix4(m.compose(new THREE.Vector3(p.x, h(p.x, p.z) - DEEP * size - sink, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.yaw), new THREE.Vector3(size, size, size)));
-    const parts = [
-      living(place("door", DOOR)), living(place("door_sap", DOOR), 1, 1),
-      living(place("post", WATCHPOST)), living(place("post_lit", WATCHPOST), 2.4),
-      ...claws.flatMap((p) => [living(place("claw", p, p.size, 0.1)), living(place("claw_sap", p, p.size, 0.1), 1, 1)]),
-      ...CREEPERS.filter((_, i) => !low || i !== 1).flatMap((c) => creeper(c, h, low)), // Low: one strand to the ring
+    const parts: Part[] = [
+      { g: living(place("door", DOOR)) }, { g: living(place("door_sap", DOOR), 1, 1) },
+      { g: living(place("post", WATCHPOST)), way: post }, { g: living(place("post_lit", WATCHPOST), 2.4), way: post },
+      ...claws.flatMap((p) => [living(place("claw", p, p.size, 0.1)), living(place("claw_sap", p, p.size, 0.1), 1, 1)].map((g) => ({ g, way: clawWay(p) }))),
+      ...CREEPERS.filter((_, i) => !low || i !== 1).flatMap((c) => creeper(c, h, low)).map((g) => ({ g, way: "strand" as const })), // Low: one strand to the ring
       ...toys((name, p, size) => place(name, p, size, 0.1)),
     ];
-    if (low) parts.splice(0, parts.length, ...parts.map((g) => seen(g, h)));
+    if (low) for (const part of parts) part.g = seen(part.g, h);
     // Low: the embers of the world's fires, all in one small mesh; copied in here, and the original shown when this is not
     const embers = low ? (parent.children.find((o) => o.name === "ember") as THREE.Mesh | undefined) : undefined;
     if (embers) {
       const { r, g, b } = (embers.material as THREE.MeshBasicMaterial).color, e = embers.geometry.clone();
       e.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: e.getAttribute("position").count }, () => [r, g, b]).flat(), 3));
-      parts.push(living(e, 1));
+      parts.push({ g: living(e, 1) });
     }
     const { mat, uniforms } = livingMaterial(low);
-    const all = tag(new THREE.Mesh(mergeGeometries(parts)!, painted(mat)), "prop", "over");
+    const all = tag(new THREE.Mesh(mergeGeometries(parts.map((q) => q.g))!, painted(mat)), "prop", "over");
     all.name = "warden-living";
     all.castShadow = all.receiveShadow = !low;
+    const settle = way.settle(all.geometry, parts.map((q) => ({ count: q.g.getAttribute("position").count, way: q.way })));
     all.onBeforeRender = (_r, _s, camera) => {
+      settle();
       const s = performance.now() / 1000, w = waking(Math.hypot(camera.position.x - DOOR.x, camera.position.z - DOOR.z));
       uniforms.uTime.value = s;
+      uniforms.uRun.value = pulseAt(Date.now());
       uniforms.uWake.value = w;
       uniforms.uBreath.value = (low ? 0.7 : 1) * (0.2 + w * (0.85 + 0.35 * Math.sin(s * 1.5)));
     };

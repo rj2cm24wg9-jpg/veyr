@@ -219,6 +219,7 @@ try {
 
   await until("hoist", (b) => b.st === "hoist");
   await stand(-2.5, 58.6);
+  await V("face", 0, 0.12); // turned now, so the camera has settled by the time of the picture
   await V("heal"); before = await hp();
   await step(48); // the ring has just stopped following
   await V("face", 0, 0.12);

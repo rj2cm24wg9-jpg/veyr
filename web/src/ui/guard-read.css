@@ -1,0 +1,46 @@
+/* The parry loop's plaque, between the hero's feet and the hotbar. */
+.vm-guard-read {
+  position: fixed;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 210px;
+  padding: 7px 16px 8px;
+  border: 1px solid rgba(var(--gold-rgb), 0.35);
+  border-radius: 4px;
+  background: rgba(20, 12, 9, 0.84);
+  color: var(--bone);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.vm-guard-read strong { font: 700 var(--fs-h3-s) / 1.05 var(--font-display); color: var(--gold); }
+.vm-guard-read span { font: 600 var(--fs-small) / 1.2 var(--font-body); }
+.vm-guard-read i { width: 100%; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(var(--gold-rgb), 0.18); }
+.vm-guard-read b { display: block; height: 100%; background: var(--gold); transform-origin: left; }
+.vm-guard-read.is-open, .vm-guard-read.is-won { border-color: #ffa62e; }
+.vm-guard-read:is(.is-open, .is-won) strong { font-size: var(--fs-h2); color: #ffc265; }
+.vm-guard-read.is-open b { background: #ffa62e; transform-origin: center; transition: transform 0.1s linear; }
+
+/* red wants your feet; a mistake says why in plain bone */
+.vm-guard-read.is-flee { border-color: #ff5a3c; }
+.vm-guard-read.is-flee strong { font-size: var(--fs-h2); color: #ff8a6b; }
+.vm-guard-read.is-flee i { background: rgba(255, 90, 60, 0.22); }
+.vm-guard-read.is-flee b { background: #ff5a3c; transform-origin: center; }
+.vm-guard-read.is-miss { border-color: rgba(255, 90, 60, 0.45); }
+.vm-guard-read.is-miss strong { color: var(--bone); }
+body:has(.vm-guard-read.is-flee) .vm-dodge { box-shadow: 0 0 0 3px #ff5a3c, 0 0 20px 4px rgba(255, 90, 60, 0.6); }
+
+/* while the riposte is there to take, the button that takes it is lit */
+body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0 22px 4px rgba(255, 166, 46, 0.6); }
+
+@media (max-height: 480px) {
+  .vm-guard-read { bottom: 21%; padding: 5px 12px 6px; }
+  .vm-guard-read:is(.is-open, .is-won, .is-flee) strong { font-size: var(--fs-h3); }
+  .vm-guard-read:is(.is-open, .is-flee) span { display: none; } /* the lit button says the rest */
+}
+@media (prefers-reduced-motion: reduce) { .vm-guard-read b { transition: none !important; } }

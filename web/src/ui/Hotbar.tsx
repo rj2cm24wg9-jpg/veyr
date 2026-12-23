@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { REF_LAYOUT, useMedia } from "./useMedia";
 import type { GameApi, Hud } from "../game/Game";
 import { ItemIcon } from "./icons";
+import { GuardRead } from "./GuardRead";
 import { hotbarKey } from "./hotbarKey";
 
 /** Item hotbar: 10 numbered slots (1-9, then 0) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. */
@@ -26,8 +27,9 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
     const timer = window.setTimeout(() => setVisible(false), 2500);
     return () => window.clearTimeout(timer);
   }, [selectionKey]);
-  if (!bar || !bar.slots.some((s) => s.id)) return null;
-  return (
+  if (!bar || !bar.slots.some((s) => s.id)) return <GuardRead hud={hud} />;
+  return (<>
+    <GuardRead hud={hud} />
     <div className="vm-hotbar" role="toolbar" aria-label="Hotbar">
       {bar.slots.map((s, i) => {
         const k = hotbarKey(i);
@@ -78,5 +80,5 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
     </div>
-  );
+  </>);
 }

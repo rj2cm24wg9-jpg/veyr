@@ -6,26 +6,44 @@ import { Colliders } from "../world/collide.ts";
 
 const at = (v: { side: number; rad: number }, x: number, z: number) => [x + Math.sin(v.side) * v.rad, z + Math.cos(v.side) * v.rad] as const;
 
-test("in the open the view stands beside the hero, low", () => {
-  const v = fallView(() => false, 0, 0, 0, 0);
-  assert.deepEqual(v, { side: 1, rad: 5, up: 2.1 });
+/** how near the line of sight to the body's middle passes to a point */
+const misses = (v: { side: number; rad: number }, x: number, z: number) => {
+  const [vx, vz] = at(v, 0, 0);
+  const k = Math.max(0, Math.min(1, ((x - vx) * -vx + (z - vz) * -vz) / (vx * vx + vz * vz)));
+  return Math.hypot(x - vx * (1 - k), z - vz * (1 - k));
+};
+// it faces the hero and falls back, so the head lies at (0, -2)
+const open = fallView(() => false, 0, 0, 0, 0);
+
+test("in the open the view is low, sees the body side-on with its head at the near end, and never from behind the hero", () => {
+  assert.equal(open.rad, 5);
+  assert.equal(open.up, 2.1);
+  const [x, z] = at(open, 0, 0);
+  assert.ok(Math.abs(x) > 4, "side-on");
+  assert.ok(z < 0, "the head's end");
+  assert.ok(Math.abs(open.side) >= 0.8);
 });
 
-test("a pillar on that side sends it to the other", () => {
+test("a pillar on that line sends it where the line is clear", () => {
   const col = new Colliders();
-  col.circle(Math.sin(1) * 3, Math.cos(1) * 3, 0.6);
-  const v = fallView((x, z, p) => col.hit(x, z, p), 0, 0, 0, 0);
-  assert.equal(v.side, -1);
+  const [x, z] = [Math.sin(open.side) * 3, Math.cos(open.side) * 3];
+  col.circle(x, z, 0.6);
+  const v = fallView((a, b, p) => col.hit(a, b, p), 0, 0, 0, 0);
+  assert.notEqual(v.side, open.side);
   assert.equal(v.up, 2.1);
+  assert.ok(misses(v, x, z) > 0.6);
 });
 
 test("a solid just across a grid cell's edge still counts against the view's own room", () => {
   // the view would stand at 7.7; the pillar begins at 8.1, in the next cell, where a padded question never looks
   const col = new Colliders();
-  const x = 7.7 - Math.sin(1) * 5;
-  col.circle(8.6, Math.cos(1) * 5 + 2, 0.5);
-  assert.equal(col.hit(7.7, Math.cos(1) * 5 + 2, 0.9), false, "the padded question misses it");
-  assert.equal(fallView((a, b, p) => col.hit(a, b, p), x, 2, 0, 0).side, -1);
+  const [ox, oz] = at(open, 0, 0);
+  const x = 7.7 - ox;
+  col.circle(8.6, 2 + oz, 0.5);
+  assert.equal(col.hit(7.7, 2 + oz, 0.9), false, "the padded question misses it");
+  const v = fallView((a, b, p) => col.hit(a, b, p), x, 2, 0, 0);
+  const [vx, vz] = at(v, x, 2);
+  assert.ok(Math.hypot(vx - 8.6, vz - 2 - oz) > 1, "it stands clear of it");
 });
 
 test("shut in on every side, it looks over the top", () => {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { FallBrush, outside } from "./fallBrush.ts";
 import { tag } from "../engine/tag.ts";
+import { Gathered } from "../engine/kit.ts";
 
 const plants = (at: [number, number][], cat: "foliage" | "prop" = "foliage", tall = 0.66) => {
   const geo = new THREE.BoxGeometry(1, tall, 1).translate(0, tall / 2, 0);
@@ -55,4 +56,28 @@ test("released, or found anew, every plant is exactly what it was", () => {
   b.press(1);
   b.release();
   assert.deepEqual(Array.from(m.instanceMatrix.array), was);
+});
+
+test("plants that are laid out anew as the view moves are pressed again, and all stand once it is over", () => {
+  const spots = [[3, 0], [2, 0.4], [-3, 0], [30, 0], [0, 1]];
+  const geo = new THREE.BoxGeometry(1, 0.66, 1).translate(0, 0.33, 0);
+  const sown = () => new Gathered({ geo, mat: new THREE.MeshBasicMaterial() }, spots.map(([x, z]) => new THREE.Matrix4().makeTranslation(x, 0, z)));
+  const g = sown(), plain = sown();
+  tag(g.mesh, "foliage");
+  const root = new THREE.Group();
+  root.add(g.mesh);
+  const heights = (m: THREE.InstancedMesh) => Object.fromEntries(Array.from({ length: m.count }, (_, i) => [m.instanceMatrix.array[i * 16 + 12], height(m, i)]));
+  g.cull(0, 0, 80);
+  const b = new FallBrush();
+  b.find(root, view, body, 0);
+  // the far one falls out of the draw, and every plant after it changes place
+  for (const [x, dist] of [[0, 80], [2, 80], [4, 24], [-6, 24], [-6, 80]]) {
+    g.cull(x, 0, dist);
+    plain.cull(x, 0, dist);
+    b.press(1);
+    const now = heights(g.mesh), was = heights(plain.mesh);
+    for (const at of Object.keys(was)) assert.ok(Math.abs(now[at] - was[at] * (["3", "2", "0"].includes(at) ? 0.1 : 1)) < 1e-6, `plant at ${at}, view at ${x}`);
+  }
+  b.release();
+  assert.deepEqual(heights(g.mesh), heights(plain.mesh));
 });

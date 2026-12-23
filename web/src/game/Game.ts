@@ -625,6 +625,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       grassView.focalPixels = canvas.clientHeight * camera.projectionMatrix.elements[5] * 0.5;
       cullGrass(40, grassView);
     }
+    if (fallShot) fallBrush.press(fallShot.flat);
     passCounter.begin();
     encodeAir(false);
     if (post.enabled) post.render(rdt);
@@ -1110,7 +1111,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let introCam = 0;
   /** the fallen boss has the screen: the view leaves the hero for the body, and waits on it behind the prize (seconds in, seconds since it lay still, and how far the shot has let go) */
   const fallBrush = new FallBrush();
-  let fallShot: { b: Boss; t: number; down: number; prize: boolean; out: number; view: FallView; ax: number; az: number } | null = null;
+  let fallShot: { b: Boss; t: number; down: number; prize: boolean; out: number; view: FallView; ax: number; az: number; flat: number } | null = null;
   const FALL_IN = 0.7;
   const FALL_HOLD = 2.6;
   let introBoss: { x: number; y: number; z: number; def: BossDef } | null = null;
@@ -6293,12 +6294,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (f.out >= 1 || P.dead || P.zone !== b.def.zone) {
         fallShot = null;
         fallBrush.release();
-      }
-      else {
+      } else {
         const w = Math.min(1, f.t / FALL_IN) * (1 - f.out);
         const e = w * w * (3 - 2 * w);
         const { side, rad, up } = f.view;
-        fallBrush.press(e);
+        f.flat = e;
         const lies = bodyMiddle(b);
         f.ax += (lies.x - f.ax) * Math.min(1, rdt * 3);
         f.az += (lies.z - f.az) * Math.min(1, rdt * 3);
@@ -7193,7 +7193,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     showBanner(b.def.name.split(",")[0], "has fallen", "fell");
     if (FREEZE || CALM_FLASH) return;
     const a0 = Math.atan2(P.x - b.x, P.z - b.z);
-    fallShot = { b, t: 0, down: 0, prize: false, out: 0, ax: b.x, az: b.z, view: fallView((x, z, pad) => env.col.hit(x, z, pad), b.x, b.z, a0, b.yaw, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at)) };
+    fallShot = { flat: 0, b, t: 0, down: 0, prize: false, out: 0, ax: b.x, az: b.z, view: fallView((x, z, pad) => env.col.hit(x, z, pad), b.x, b.z, a0, b.yaw, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at)) };
     const { side, rad } = fallShot.view;
     fallBrush.find(scene, { x: b.x + Math.sin(a0 + side) * rad, z: b.z + Math.cos(a0 + side) * rad }, b, b.yaw);
   }

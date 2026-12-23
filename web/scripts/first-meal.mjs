@@ -1,0 +1,107 @@
+// A new character's first hot meal in the real game: Tanic's knife, then meat, a stick of wood, the glade fire, the roast, eating it.
+// The meat is handed over (a rabbit hunt is aim and luck); the wood, the fire, the cooking and the eating are all played.
+//   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
+//   node scripts/first-meal.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir> [--before 1]
+// --before: the same places in a build without the beat, for comparison.
+import assert from "node:assert/strict";
+import { arg, open } from "./lib/harness.mjs";
+
+const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
+const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", "");
+const [width, height] = screens[only], FIRE = { x: -11, z: 53 };
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", seed: 41, serviceWorkers: "block", query: "?bench=1&tier=low&seed=41&fixed=1&hold=1&batchSteps=1" });
+const { page } = h, t0 = Date.now();
+const note = (...a) => console.log(only, `${Math.round((Date.now() - t0) / 1000)}s`, ...a);
+const V = async (fn, ...a) => {
+  if (fn !== "step") return h.V(fn, ...a);
+  if ((await h.V("state")).mode !== "play") return page.waitForTimeout(80);
+  await Promise.race([h.V("step", ...a), new Promise((r) => setTimeout(r, 8000))]);
+};
+await page.addInitScript(() => { const t = setInterval(() => { if (window.__veyr) { window.__veyr.renderMin(12); clearInterval(t); } }, 50); });
+const until = async (ok, what, n = 80) => { for (let i = 0; i < n; i++) { if (await ok()) return; await V("step", 4); await page.waitForTimeout(80); } assert.fail(what); };
+const shot = async (n) => {
+  for (let i = 0; i < 80 && await page.locator(".vm-place").count(); i++) { await V("step", 2); await page.waitForTimeout(100); }
+  await V("renderMin", 1); await V("step", 6); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}/${only}-${before ? "before" : "meal"}-${n}.png` });
+  const p = await h.V("perf"); note(n, `calls ${p.calls} tris ${p.tris}`);
+  await V("renderMin", 12);
+};
+const count = async (id) => Number((await V("state")).items.find((s) => s.startsWith(id + ":"))?.split(":")[1] ?? 0);
+const onward = async () => { const t = await V("talkView"); if (t?.choices.length && !t.more) await V("choose", t.choices.at(-1).i); else await V("press", "talk"); };
+async function tanic() {
+  for (let i = 0; i < 40 && (await V("state")).mode !== "talk"; i++) {
+    if (i % 6 === 0) { const n = await V("npc", "tanic"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 2); }
+    await V("step", 5); await V("interact"); await page.waitForTimeout(60);
+  }
+  assert.equal((await V("state")).mode, "talk", "Tanic answers");
+  for (let i = 0; i < 60 && (await V("state")).mode === "talk"; i++) { await onward(); await V("step", 4); await page.waitForTimeout(60); }
+}
+const meal = () => page.evaluate(() => {
+  const c = document.querySelector(".vm-meal"); if (!c) return null;
+  const a = c.getBoundingClientRect(), over = [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright", ".vm-vitals", ".vm-compass", ".vm-tracker", ".vm-hotbar", ".vm-touch button"].filter((s) => [...document.querySelectorAll(s)].some((e) => { const o = e.getBoundingClientRect(); return o.width && a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom; }));
+  return { title: c.querySelector(".vm-meal-title").textContent, off: a.left < 0 || a.right > innerWidth || a.bottom > innerHeight, over };
+});
+async function expect(title) {
+  if (before) return V("step", 8);
+  await until(async () => (await meal())?.title === title, `the card says "${title}", not ${JSON.stringify(await meal())}`);
+  const m = await meal(); assert.deepEqual([m.off, m.over], [false, []], title); note("ok:", title);
+}
+// from beside it, so the player does not stand in front of the flames
+const atFire = async () => { await V("teleport", FIRE.x - 1.7, FIRE.z - 1.6, "over"); await V("face", 0.35); await V("camDistance", 6); await V("step", 30); };
+
+try {
+  await h.enter("Newcomer"); await V("god", true); await V("setHour", 18.4);
+  if (!before) assert.equal(await meal(), null, "nothing about supper before Tanic has seen the knife");
+  await tanic(); await V("give", "wpn_stone_knife", 1); await V("step", 10); await tanic();
+  await V("hungerTest", 62);
+  await expect("Catch your supper"); await V("teleport", 0, 8, "over"); await V("step", 20); await shot("1-hungry");
+  await V("give", "mat_meat", 2);
+  if (!(await count("mat_wood"))) {
+    await expect("Fetch a stick of wood");
+    for (let i = 0; i < 25 && !(await count("mat_wood")); i++) {
+      const p = await V("state"), n = (await V("nodes", "wood")).filter((x) => x.left > 0 && !x.id.startsWith("oak")).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+      await V("teleport", n.x + 1, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 10); await V("interact"); await V("step", 60); await page.waitForTimeout(200);
+    }
+    assert.ok(await count("mat_wood"), "the wood is gathered");
+    await V("step", 10);
+    if ((await V("state")).mode === "bag") await V("press", "bag");
+  }
+  await expect("Stir up the hunters' fire");
+  await atFire(); if (!before) assert.equal(await V("prompt"), "Stir up the fire"); await shot("2-cold");
+  const wood = await count("mat_wood");
+  await V("interact"); await V("step", 30);
+  if (!before) {
+    await expect("Roast the meat"); assert.equal(await count("mat_wood"), wood, "the wood is kept");
+    assert.equal(await V("prompt"), "Roast the meat"); await shot("3-fire");
+    await V("interact"); await page.waitForSelector(".vm-panel.bag");
+  }
+  if (before) { if ((await V("state")).mode !== "bag") await V("press", "bag"); await page.waitForSelector(".vm-panel.bag"); }
+  const tab = (re) => page.evaluate((s) => [...document.querySelectorAll(".vm-panel.bag button, .vm-tabs button")].find((b) => new RegExp(s).test(b.textContent.trim()))?.click(), re);
+  await tab("^Craft");
+  await page.waitForSelector('button[aria-label^="Craft Roast Meat"]:not([disabled])', { timeout: 60000 });
+  await page.evaluate(() => document.querySelector('button[aria-label^="Craft Roast Meat"]:not([disabled])').click());
+  await until(async () => (await count("cons_roast")) === 1, "the roast is cooked");
+  await V("press", "bag"); await V("step", 10);
+  await expect("Eat while it's hot"); await atFire(); await shot("4-cooked");
+  await V("press", "bag"); await page.waitForSelector(".vm-panel.bag"); await tab("^Backpack$");
+  await page.getByRole("button", { name: "Roast Meat", exact: true }).first().evaluate((e) => e.click());
+  await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => b.textContent.trim() === "Eat")?.click());
+  await until(async () => (await count("cons_roast")) === 0, "the roast is eaten");
+  await V("press", "bag"); await V("step", 10);
+  await expect("A hot meal");
+  if (!before) assert.equal((await V("hungerTest")).state, "well_fed");
+  await atFire(); await shot("5-fed");
+  if (!before) {
+    await page.reload(); await h.enter("Newcomer"); await V("god", true); await V("hungerTest", 30); await atFire(); await V("step", 30);
+    assert.equal(await meal(), null, "once is enough: no card after a reload, even hungry");
+    assert.equal(await V("prompt"), "Hunters' campfire", "and the fire is just the fire again");
+    await shot("6-after-reload");
+  }
+  assert.deepEqual(h.errors, []);
+  note("passed");
+} catch (e) {
+  note("FAIL", e.message.slice(0, 500), JSON.stringify(await meal().catch(() => null)));
+  await page.screenshot({ path: `${out}/${only}-fail.png` }).catch(() => {});
+  process.exitCode = 1;
+}
+await h.browser.close();

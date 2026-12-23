@@ -1,3 +1,4 @@
+import { MealCard } from "./ui/MealCard";
 import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
@@ -751,6 +752,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
       {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
+      {showControls && !building && hud.meal && <MealCard meal={hud.meal} />}
       {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
       {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">

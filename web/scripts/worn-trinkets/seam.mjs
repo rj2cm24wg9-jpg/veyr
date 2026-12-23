@@ -10,7 +10,7 @@ const web = new URL("../../", import.meta.url);
 export const SEAM = [
   {
     file: "src/game/Game.ts",
-    after: `import { weaponModel } from "./play/weapons";\n`,
+    after: `import { weaponModel, shieldCode } from "./play/weapons";\n`,
     add: `import { TrinketWear } from "./play/worn-trinket";\n`,
   },
   {

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
 import { vertexPbr } from "../engine/surface.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
+import { homeAxe, homeBlade, homeSpear } from "./home-arms.ts";
 
 /** One draw per weapon: steel, brass, wood and hide keep their own shine through a per-vertex attribute. */
 const heldMat = vertexPbr(new THREE.MeshStandardMaterial({ vertexColors: true }));
@@ -38,6 +39,9 @@ export const shieldCode = (id: string | undefined) => (id === "arm_gi_shield" ? 
 export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
 
 export function weaponModel(id: string): THREE.Group {
+  if (id === "wpn_home_forged_blade") return homeBlade(heldModels.hammer);
+  if (id === "wpn_home_forged_axe") return homeAxe(heldModels.hammer);
+  if (id === "wpn_home_tongspear") return homeSpear(heldModels.hammer);
   const raw = buildWeapon(id);
   const out = new THREE.Group();
   if (GLB_HELD[id]) wearGlb(out, id);

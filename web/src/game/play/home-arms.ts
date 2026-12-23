@@ -1,5 +1,5 @@
 // What a player forges at home, in a hand and on a back: the Hearthforged Blade, the Riveted War Axe and the Ember-Tip Spear.
-// Looks only: weapons.ts asks here (scripts/home-arms/seam.mjs holds the exact lines).
+// Looks only: weapons.ts asks here.
 import { facets, heldLook } from "./held-look.ts";
 import { Shapes, type P } from "./trinket-shapes.ts";
 

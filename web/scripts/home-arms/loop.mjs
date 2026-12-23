@@ -1,8 +1,8 @@
 // The three weapons a player forges at home, played in Single Player on its own saved realm: a forge and an anvil are built and
 // improved, all three are made there, each goes to the hand and is seen in third and first person, mid-blow and on the back;
-// then they are put on the hotbar and swapped, the game is reloaded, one is put away for another, and the two not held are sold. Needs seam.mjs --write.
+// then they are put on the hotbar and swapped, the game is reloaded, one is put away for another, and the two not held are sold.
 //   npm run mp:build && npx vite preview --outDir scripts/mp/.build/test --host 127.0.0.1 --port 4180 --strictPort
-//   node scripts/home-arms/loop.mjs --url http://127.0.0.1:4180/ --out <folder>     PHONE=1  QUALITY=low|medium|high  BEFORE=1 (seam left out: pictures only)  SWAP=1 (no views: made, taken up, swapped, reloaded, sold)
+//   node scripts/home-arms/loop.mjs --url http://127.0.0.1:4180/ --out <folder>     PHONE=1  QUALITY=low|medium|high  BEFORE=1 (a build without these looks: pictures only)  SWAP=1 (no views: made, taken up, swapped, reloaded, sold)
 // Set up, not played: the materials, level 8, and the way there. The game has no "take off" for a weapon: one is put away by taking up another, and only then can it be sold.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -13,9 +13,9 @@ const out = arg("out", "/tmp/home-arms"), quality = process.env.QUALITY ?? "low"
 mkdirSync(out, { recursive: true });
 const t0 = Date.now(), log = (...a) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s`, ...a), counts = {};
 const ARMS = [
-  { name: "Hearthforged Blade", def: "wpn_home_forged_blade", look: "homeblade" },
-  { name: "Riveted War Axe", def: "wpn_home_forged_axe", look: "homeaxe" },
-  { name: "Ember-Tip Spear", def: "wpn_home_tongspear", look: "homespear" },
+  { name: "Hearthforged Blade", def: "wpn_home_forged_blade", look: "homeblade", slot: 5 },
+  { name: "Riveted War Axe", def: "wpn_home_forged_axe", look: "homeaxe", slot: 7 },
+  { name: "Ember-Tip Spear", def: "wpn_home_tongspear", look: "homespear", slot: 9 },
 ];
 const h = await open({ url: arg("url", "http://127.0.0.1:4180/"), width: phone ? 844 : 1280, height: phone ? 390 : 720, touch: phone, quality, query: "?bench=1" });
 const { page, V } = h;
@@ -161,17 +161,24 @@ try {
     return false;
   });
   await wear(ARMS[0], "home-1-bag");
-  // put on the hotbar, if not there already (without the seam it refuses them all: "before" ends here)
+  // put on the hotbar, if not there already ("before" ends here)
   if (before) { log("PASS (pictures only)"); await h.browser.close(); process.exit(0); }
+  // where the player wants them, which is nowhere the game would put them by itself: slots 5, 7 and 9
+  const slotOf = (name) => page.evaluate((n) => [...document.querySelectorAll(".vm-hot-slot")].findIndex((b) => b.getAttribute("aria-label").startsWith(n)) + 1, name);
+  const inPlace = async () => { for (const a of ARMS) if ((await slotOf(a.name)) !== a.slot) return false; return true; };
   await V("press", "bag");
-  for (const [i, a] of ARMS.entries()) await has(`the ${a.name} is given a place on the hotbar`, async () => {
+  for (const a of ARMS) await has(`the ${a.name} is put in slot ${a.slot} from the bag`, async () => {
     await click(`.vm-item[aria-label*="${a.name}"]`);
     await page.waitForTimeout(400);
-    if (await page.$(`.vm-hot-pick button[aria-label^="Remove ${a.name} from hotbar"]`)) return true;
-    await page.evaluate((n) => document.querySelectorAll(".vm-hot-pick button")[n]?.click(), i);
+    if (await page.$(`.vm-hot-pick button[aria-label^="Remove ${a.name} from hotbar slot ${a.slot}"]`)) return true;
+    await click(`.vm-hot-pick button[aria-label^="Put ${a.name} in hotbar slot ${a.slot}"]`);
+    await page.waitForTimeout(400);
     return false;
   });
+  await page.evaluate(() => document.querySelector(".vm-hot-pick")?.scrollIntoView({ block: "center" }));
+  await shot("home-1-assign");
   await V("press", "close");
+  await has("all three stand in those slots", inPlace);
   const swap = (a) => has(`the hotbar swaps to the ${a.name}`, async () => { if ((await held()) === a.name) return true; await click(`.vm-hot-slot[aria-label^="${a.name}"]`); return false; });
   for (const a of [ARMS[1], ARMS[2], ARMS[0], ARMS[2]]) {
     await swap(a);
@@ -188,6 +195,7 @@ try {
   if (!before) await has("in its own look", async () => (await drawn("homespear")) > 0);
   for (const a of ARMS) assert.ok(await carries(a.def), `${a.name} is still carried`);
   await V("camDistance", 2.1);
+  await has("and all three are still in their slots", inPlace);
   await shot("home-3-reloaded");
 
   // put away: the axe is taken up, so the spear goes from the hand to the back; then the two not held are sold

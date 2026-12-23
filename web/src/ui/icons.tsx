@@ -1,4 +1,5 @@
 import { PLAY_ITEMS as ITEMS, type Rarity } from "../game/data/items";
+import { EmberTipArt, HearthforgedArt, RivetedAxeArt } from "./HomeArmsIcons";
 /** Hand-drawn item icons in the art bible's palette. */
 
 const S = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
@@ -58,6 +59,9 @@ export function ItemIcon({ id, size = 44 }: { id: string; size?: number }) {
 }
 
 function art(id: string) {
+  if (id === "wpn_home_forged_blade") return <HearthforgedArt />;
+  if (id === "wpn_home_forged_axe") return <RivetedAxeArt />;
+  if (id === "wpn_home_tongspear") return <EmberTipArt />;
   switch (id) {
     case "mat_wood":
       return (

@@ -17,24 +17,16 @@ is these three, so they are modelled here in Blender from nothing: no Meshy, no 
 
 One draw each on every tier. Low never loads the models. Looks only, but for the hotbar below: no item, recipe, stat, save, message or database change.
 
-**A bug this found, fixed in the seam.** `systems/hotbar.ts` looks items up in `ITEMS`, which leaves out everything made at home,
-so no homemade weapon, pick, salve or meal can be put on the hotbar, and a homemade weapon never shows on the back. The bag offers
-the slots and silently does nothing. One word mends it (`PLAY_ITEMS as ITEMS`); saved hotbars read as before.
-`systems/combat/weapon-swap.ts` has the same import, behind the `cb16` flag that is off: for its owner, not touched here.
-
-## Putting it in
-
-`weapons.ts`, `icons.tsx` and `hotbar.ts` belong to other lanes, so the lines wait in a script; it also copies the models and adds their
-register rows. Independent of the other weapons' seams, in any order.
-
-    node web/scripts/home-arms/seam.mjs            # does it still fit?
-    node web/scripts/home-arms/seam.mjs --write    # the one step left at merge
+**The hotbar.** `systems/hotbar.ts` looked items up in `ITEMS`, which leaves out everything made at home, so no homemade weapon,
+pick, salve or meal could go on the hotbar, and a homemade weapon never showed on the back. It now reads `PLAY_ITEMS`, as the rest
+of the game does. Saved hotbars read as before. `systems/combat/weapon-swap.ts` has the same import, behind the `cb16` flag that is
+off: for its owner, not touched here.
 
 ## Checking it
 
 `web/scripts/home-arms/loop.mjs` plays it in Single Player on the game's own save: builds and improves the forge and the anvil,
-makes all three, looks at each (front, first person, behind, mid-blow), equips from the bag, puts them on the hotbar and swaps,
-reloads, puts one away for another, sells the two not held, and reloads again. The materials, level 8 and the walking are set up,
+makes all three, looks at each (front, first person, behind, mid-blow), equips from the bag, puts them in slots 5, 7 and 9 and swaps,
+reloads, finds them in the same slots, puts one away for another, sells the two not held, and reloads again. The materials, level 8 and the walking are set up,
 not played.
 
 - **The game has no "take off" for a weapon.** One is put away by taking up another; the stall and the chest refuse what is in hand.

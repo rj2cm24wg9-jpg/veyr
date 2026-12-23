@@ -1,18 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three";
-import { homeAxe, homeBlade, homeSpear } from "./home-arms.ts";
+import { HOME_AXE_URL, HOME_BLADE_URL, HOME_SPEAR_URL, homeAxe, homeBlade, homeSpear } from "./home-arms.ts";
 import { weaponModel } from "./weapons.ts";
-// @ts-expect-error plain script
-import { MODELS, SEAM } from "../../../scripts/home-arms/seam.mjs";
-// @ts-expect-error plain script
-import { SEAM as KING } from "../../../scripts/king-arms/seam.mjs";
-// @ts-expect-error plain script
-import { SEAM as BOSS } from "../../../scripts/boss-arms/seam.mjs";
-// @ts-expect-error plain script
-import { SEAM as TRINKETS, wire } from "../../../scripts/worn-trinkets/seam.mjs";
+import { BASE_ITEMS } from "../data/items.ts";
+import { HOTBAR_SIZE, assignHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, stowedWeaponId } from "../systems/hotbar.ts";
 
 const tris = (g: THREE.Object3D) => { let n = 0; g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; }); return n; };
 const box = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g);
@@ -50,30 +43,22 @@ test("each reaches about as far as the plain shape did, and the axe bites toward
   assert.ok(b.max.z > 0.2 && b.max.z > -b.min.z, `${b.min.z} to ${b.max.z}`);
 });
 
-test("the seam fits the files in this tree, once, alone or with the other weapons' seams in either order", () => {
-  const web = new URL("../../../", import.meta.url);
-  for (const f of new Set<string>(SEAM.map((s: { file: string }) => s.file))) {
-    const src = readFileSync(new URL(f, web), "utf8");
-    for (const order of [[SEAM], [SEAM, KING, BOSS, TRINKETS], [TRINKETS, BOSS, KING, SEAM]]) {
-      const wired = order.reduce((s, seam) => wire(f, s, seam), src);
-      for (const s of order.flat()) if (s.file === f) assert.equal(wired.split(s.add).length, 2, s.add);
-    }
-    assert.throws(() => wire(f, "nothing here", SEAM), /stands 0 times/);
-  }
-  for (const m of MODELS) {
-    assert.ok(existsSync(new URL(m.from, new URL("scripts/home-arms/", web))), m.file);
-    assert.equal(m.row.replace(/"[^"]*"/g, "").split(",").length, 12, "a register row has twelve columns");
-  }
+test("the game draws them, and the models wait where it looks", () => {
+  for (const [id, look] of [["wpn_home_forged_blade", "homeblade"], ["wpn_home_forged_axe", "homeaxe"], ["wpn_home_tongspear", "homespear"]])
+    assert.ok(weaponModel(id).children.some((c) => c.name.startsWith(look)), id);
+  for (const url of [HOME_BLADE_URL, HOME_AXE_URL, HOME_SPEAR_URL]) assert.ok(existsSync(new URL("../../../public" + url, import.meta.url)), url);
 });
 
-test("with the seam in, what is made at home can go on the hotbar, survive a save there, and show on the back", async () => {
-  const web = new URL("../../../", import.meta.url), f = "src/game/systems/hotbar.ts";
-  const wired = wire(f, readFileSync(new URL(f, web), "utf8"), SEAM).replace("../data/items.ts", new URL("src/game/data/items.ts", web).href);
-  const bar = await import("data:text/javascript," + encodeURIComponent(stripTypeScriptTypes(wired)));
-  const bag = ["wpn_home_forged_blade", "wpn_home_forged_axe", "wpn_home_tongspear"].map((def, i) => ({ uid: "u" + i, def, count: 1, equipped: i === 0 }));
-  let slots: string[] = Array(bar.HOTBAR_SIZE).fill("");
-  bag.forEach((s, i) => { slots = bar.assignHotbarSlot(slots, i, s.def, bag); });
-  assert.deepEqual(slots.slice(0, 3), bag.map((s) => s.def));
-  assert.deepEqual(bar.decodeHotbarAssignment(bar.encodeHotbarAssignment(slots)), slots);
-  assert.equal(bar.stowedWeaponId(slots, "wpn_home_tongspear"), "wpn_home_forged_blade");
+test("what is made at home goes on the hotbar where the player puts it, survives a save there, and shows on the back", () => {
+  const made = BASE_ITEMS.filter((d) => d.kind === "weapon" || d.kind === "consumable");
+  for (const id of ["wpn_home_forged_blade", "wpn_home_forged_axe", "wpn_home_tongspear", "cons_home_salve"]) assert.ok(made.some((d) => d.id === id), id);
+  const bag = made.map((d, i) => ({ uid: "u" + i, def: d.id, count: 1, equipped: false }));
+  for (const [i, d] of made.entries()) {
+    const at = i % HOTBAR_SIZE, slots = assignHotbarSlot(Array(HOTBAR_SIZE).fill(""), at, d.id, bag);
+    assert.equal(slots[at], d.id);
+    assert.deepEqual(reconcileHotbar(decodeHotbarAssignment(encodeHotbarAssignment(slots))!, bag), slots, d.id);
+  }
+  const three = ["", "wpn_home_forged_blade", "wpn_home_tongspear"];
+  assert.equal(stowedWeaponId(three, "wpn_home_tongspear"), "wpn_home_forged_blade");
+  assert.ok(deriveHotbar(bag.slice(0, 1)).includes(made[0].id), "and is there by itself for a player who never chose");
 });

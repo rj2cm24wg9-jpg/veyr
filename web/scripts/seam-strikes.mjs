@@ -1,0 +1,121 @@
+// The ore seams, played in Single Player: strike copper until it breaks, see the ore leap out and be paid, watch the
+// heap sprout, have it return and strike it again, all in Lanternvein; then a loose rock above ground. HEADLESS: counts are counts, never frame rate.
+//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before]
+// --before takes the same views on a build from before this change. Needs a Vite dev server (it arranges a pick).
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { arg, open } from "./lib/harness.mjs";
+
+const phone = process.argv.includes("--phone"), before = process.argv.includes("--before");
+const out = arg("out", "seam-shots"), tag = (before ? "before-" : "") + (phone ? "phone-" : "");
+mkdirSync(out, { recursive: true });
+const { browser, ctx, page, V, settle, enter, errors } = await open({
+  url: arg("url", "http://127.0.0.1:5173/"), width: phone ? 844 : 960, height: phone ? 390 : 540, touch: phone, dpr: +arg("dpr", 1), seed: 31,
+  query: "?bench=1&weather=zone&tier=low&seed=31",
+});
+page.setDefaultTimeout(90000);
+// the drawing clock can be held, so a moment that lasts half a second can be photographed on a software renderer
+await ctx.addInitScript(() => {
+  const real = performance.now.bind(performance), date = Date.now.bind(Date);
+  window.__real = real; window.__hold = null; window.__later = 0;
+  performance.now = () => window.__hold ?? real();
+  Date.now = () => date() + window.__later;
+});
+const t0 = Date.now();
+const log = (...a) => console.log(tag || "desk", `${Math.round((Date.now() - t0) / 1000)}s`, ...a);
+const until = (fn, a) => page.waitForFunction(fn, a, { polling: 30 });
+const hold = (ms) => page.evaluate((ms) => { window.__hold = ms === null ? null : window.__at + ms; }, ms);
+const count = async (def) => (await V("state")).items.reduce((n, s) => (s.startsWith(def + ":") ? n + Number(s.split(":")[1]) : n), 0);
+const seam = async (id) => (await V("mining")).nodes.find((s) => s.id === id);
+const sql = (text, args) => page.evaluate(async ([text, args]) => {
+  const { Realm } = await import("/src/net/realm.ts");
+  await (await Realm.openSolo()).backend.exec(text, args);
+}, [text, args]);
+const shot = async (name, hour = 10) => {
+  await V("renderMin", 1);
+  await page.evaluate((h) => { clearInterval(window.__hour); window.__hour = setInterval(() => window.__veyr.setHour(h), 30); }, hour);
+  await settle(3);
+  await page.screenshot({ path: join(out, `${tag}${name}.png`), timeout: 120000 });
+  await page.evaluate(() => clearInterval(window.__hour));
+  const { passes } = await V("excavation").catch(() => ({}));
+  await V("renderMin", 24);
+  log(name, passes ? JSON.stringify(passes.main) : "");
+};
+const stand = async (zone, s, dx, dz) => {
+  await V("teleport", s.x + dx, s.z + dz, zone);
+  await V("face", Math.atan2(-dx, -dz), 0.24);
+  await V("camDistance", 5);
+  await V("soloPlace");
+  await settle(6);
+};
+const strike = async (id) => {
+  const { left } = await seam(id);
+  await until(() => window.__veyr.state().action === "none" && /^Mine /.test(window.__veyr.prompt() ?? ""));
+  await V("interact");
+  await until(([id, left]) => { const ok = window.__veyr.mining().nodes.find((n) => n.id === id).left < left; if (ok) window.__at = window.__real(); return ok; }, [id, left]);
+  return (await seam(id)).left;
+};
+try {
+  await enter("Quarrier");
+  log("in play");
+  await V("god", true);
+  await V("renderMin", 24);
+  await until(() => window.__veyr.mining().available);
+  const { char } = await V("net");
+  await sql("select vm_add_item($1::uuid, $2, 1)", [char, "wpn_stone_pick"]);
+  await sql("select vm_equip_def($1::uuid, $2)", [char, "wpn_stone_pick"]);
+  await V("refresh");
+  const wallAt = async (id) => { const w = await seam(id); await stand("mine", w, -Math.sign(w.x - 17004) * 2.6, -1); };
+  await V("loadZone", "mine");
+  await V("teleport", 17004, 12, "mine");
+  await settle(6);
+  const id = "seam_mine_copper_0";
+  await wallAt(id);
+  await shot("1-whole");
+  assert.equal(await strike(id), 3);
+  await hold(220);
+  await shot("2-first-blow");
+  await hold(null);
+  assert.equal(await strike(id), 2);
+  assert.equal(await strike(id), 1);
+  await page.waitForTimeout(2000);
+  await shot("3-one-blow-left");
+  const had = await count("mat_copper");
+  assert.equal(await strike(id), 0);
+  await hold(800);
+  await shot("4-yield");
+  assert.equal(await count("mat_copper"), had + 3);
+  await hold(90000);
+  await shot("5-sprouting");
+  // the realm's own clock is moved on, not the rule: the row falls due, and the client's copy of it with it
+  await sql("update vm_mine_state set regrow_at = now() where character_id = $1::uuid", [char]);
+  await hold(null);
+  await page.evaluate(() => { window.__later = 151000; });
+  await until((id) => window.__veyr.mining().nodes.find((n) => n.id === id).left === 4, id);
+  await settle(2); // the rock is told on the next frame
+  await page.evaluate(() => { window.__at = window.__real(); });
+  await hold(350);
+  await shot("6-returning");
+  await hold(null);
+  await page.waitForTimeout(1500);
+  assert.equal(await strike(id), 3, "the returned seam can be struck again");
+  log("returned and struck again");
+  if (!phone) {
+    await wallAt("seam_mine_amethyst_0");
+    await shot("7-gem-wall");
+    await V("loadZone", "over");
+    await V("teleport", -9, 43, "over");
+    await settle(6);
+    await stand("over", await seam("seam_over_stone_1"), 0.7, -2.4);
+    assert.equal(await strike("seam_over_stone_1"), 2);
+    await page.waitForTimeout(2000);
+    await shot("8-loose-rock");
+  }
+  assert.deepEqual(errors, []);
+  log("PASS");
+} catch (e) {
+  await page.screenshot({ path: join(out, `${tag}fail.png`), timeout: 60000 }).catch(() => {});
+  log("FAIL", String(e.stack).slice(0, 700), await V("prompt").catch(() => ""), errors.slice(0, 4));
+  process.exitCode = 1;
+} finally { await browser.close(); }

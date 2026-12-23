@@ -1,0 +1,158 @@
+import * as THREE from "three";
+import { SEAM_RESPAWN_SECONDS } from "../data/mining.ts";
+import { SEAM_MESHES } from "./seam-meshes.ts";
+import { changed, LUMPS, settled, SPENT_PLAYED, type SeamLook } from "./seam-state.ts";
+
+export type SeamShape = keyof typeof SEAM_MESHES;
+
+/** Seconds on the drawing clock; every seam's shader reads it, so a rock costs nothing while nobody strikes it. */
+const clock = { value: 0 };
+const now = () => performance.now() / 1000;
+
+function unpack(shape: SeamShape): THREE.BufferGeometry {
+  const bytes = Uint8Array.from(atob(SEAM_MESHES[shape]), (c) => c.charCodeAt(0));
+  const view = new DataView(bytes.buffer), n = view.getUint16(0, true) * 3;
+  const position = new Float32Array(n * 3), color = new Float32Array(n * 3), lump = new Float32Array(n * 4);
+  let at = 2;
+  const metres = () => { at += 2; return view.getInt16(at - 2, true) / 1000; };
+  for (let i = 0; i < n; i += 3) {
+    const part = bytes[at++], pivot = [metres(), metres(), metres()];
+    for (let k = i; k < i + 3; k++) {
+      lump.set([...pivot, part], k * 4);
+      for (let c = 0; c < 3; c++) position[k * 3 + c] = metres();
+      for (let c = 0; c < 3; c++) color[k * 3 + c] = (bytes[at++] / 255) ** 2.2;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(color, 3));
+  geo.setAttribute("aLump", new THREE.BufferAttribute(lump, 4)); // the lump's middle, and its number (0 is the rock)
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const VERTEX_HEAD = /* glsl */ `
+  attribute vec4 aLump;
+  attribute vec4 aLook;  // lumps now, lumps before, when it changed, 1 while spent
+  attribute vec3 aKind;  // ore the break pays, hits gone 0..1, 1 for a gem
+  uniform float uClock;
+  varying float vPart, vCrack, vHot;
+  varying vec3 vRock, vOre;
+  float rise(float t) { t = clamp(t, 0.0, 1.0) - 1.0; return 1.0 + t * t * (2.7 * t + 1.7); } // overshoots, then settles
+  vec3 spun(vec3 p, float a, float tilt) {
+    float c = cos(a), s = sin(a);
+    p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);
+    c = cos(tilt); s = sin(tilt);
+    return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+  }`;
+
+const VERTEX_BODY = /* glsl */ `
+  float id = aLump.w, age = uClock - aLook.z;
+  bool spent = aLook.w > 0.5, struck = !spent && aLook.x < aLook.y, reborn = !spent && aLook.y < 0.5;
+  float up = reborn ? mix(0.12, 1.0, rise(age / 0.8)) : 1.0;
+  vPart = id; vOre = instanceColor; vRock = transformed; vCrack = spent ? 1.0 : aKind.y;
+  vHot = struck ? 0.55 * exp(-age * 7.0) : reborn ? 0.5 * exp(-max(0.0, age - 0.3) * 3.0) : 0.0;
+  if (id < 0.5) {
+    if (spent) {
+      // the rock drops into a low heap of its own facets
+      float fall = smoothstep(0.0, 0.26, age), heap = 0.09 + 0.09 * fract(sin(dot(floor(position.xz * 3.1), vec2(12.9, 78.2))) * 437.5);
+      transformed.y *= mix(1.0, heap, fall);
+      transformed.xz *= mix(1.0, 0.72, fall);
+      vHot = 0.5 * exp(-age * 5.0);
+    } else {
+      // a blow rocks it back and it rings
+      float ring = struck ? exp(-age * 10.0) * cos(age * 46.0) : 0.0;
+      transformed.y *= up * (1.0 - 0.07 * ring);
+      transformed.xz *= 1.0 + 0.05 * ring;
+    }
+  } else {
+    vec3 shape = position - aLump.xyz, at = aLump.xyz, out2 = vec3(normalize(aLump.xz + 0.001), 0.0);
+    if (aKind.z > 0.5) shape *= vec3(0.72, 1.55, 0.72); // gems stand as crystals
+    float size = 0.0;
+    if (spent && id <= aKind.x && age < 1.75) {
+      // the yield: what the break pays leaps out, hangs turning over the heap, and is gathered up
+      float a = 6.283 * id / aKind.x + age * 1.6, lift = 1.0 - pow(1.0 - clamp(age / 0.45, 0.0, 1.0), 3.0), take = smoothstep(1.25, 1.7, age);
+      at = vec3(cos(a) * 0.8 * lift * (1.0 - take), 0.45 + 1.7 * lift + 0.08 * sin(age * 5.0 + id) + 0.5 * take, sin(a) * 0.8 * lift * (1.0 - take));
+      shape = spun(shape, age * 4.0 + id, 0.35);
+      size = 1.2 * rise(age / 0.25) * (1.0 - take);
+      vHot = 0.22 + 0.6 * exp(-age * 5.0);
+    } else if (id > aLook.x + 0.5 && id < aLook.y + 0.5 && age < 1.9) {
+      // knocked off: thrown clear, one bounce, gone
+      float t = min(age, 0.62), hop = max(0.0, age - 0.62), throwUp = 1.5 + 0.5 * fract(id * 0.37);
+      float y = at.y + throwUp * t - 6.5 * t * t;
+      at.xz += out2.xy * (1.15 * t + 0.35 * min(hop, 0.3));
+      at.y = max(0.1, y) + max(0.0, 1.2 * hop - 4.0 * hop * hop);
+      shape = spun(shape, min(age, 0.9) * (7.0 + id), min(age, 0.9) * 6.0);
+      size = 1.0 - smoothstep(1.35, 1.85, age);
+      vHot = 0.7 * exp(-age * 3.0);
+    } else if (spent) {
+      // the ore comes back one sprout at a time, so the heap says how long is left
+      float turn = (age - ${SPENT_PLAYED.toFixed(1)}) / ${((SEAM_RESPAWN_SECONDS - SPENT_PLAYED) / LUMPS).toFixed(3)} - (id - 1.0);
+      at = vec3(aLump.x * 0.92, 0.12 + 0.08 * fract(id * 0.61), aLump.z * 0.92); // round the foot of the heap, in the open
+      size = 0.62 * rise(turn * 6.0) * step(0.0, turn);
+      vHot = 0.16 + 0.5 * exp(-max(0.0, turn) * 18.0);
+    } else if (id < aLook.x + 0.5) {
+      at.y *= up;
+      size = reborn ? rise((age - 0.25 - id * 0.06) / 0.35) * step(0.25 + id * 0.06, age) : 1.0;
+      vHot += 0.07 + 0.05 * sin(uClock * 1.3 + id * 2.4);
+    }
+    transformed = at + shape * size;
+  }`;
+
+const FRAGMENT_COLOR = /* glsl */ `
+  if (vPart > 0.5) {
+    diffuseColor.rgb *= vOre;
+  } else {
+    // dark rock threaded with the ore, cracking as the blows land
+    vec3 p = vRock;
+    float u = atan(p.z, p.x);
+    float thread = smoothstep(0.86, 0.98, sin(5.0 * p.y + 3.0 * u + 0.7 * sin(u * 7.0))) * smoothstep(-0.2, 0.5, sin(7.0 * p.x + 3.0 * p.z));
+    float a = abs(sin(3.0 * u + p.y * 1.7 + 0.5 * sin(p.y * 9.0 + u * 3.0)));
+    float b = abs(p.y - 0.9 - 0.4 * sin(u * 3.0) - 0.1 * sin(u * 17.0));
+    float fissure = min(a, vCrack > 0.45 ? b * 1.6 : 1.0);
+    float crack = step(0.01, vCrack) * (1.0 - smoothstep(0.03, 0.06 + vCrack * 0.1, fissure));
+    diffuseColor.rgb *= mix(mix(vec3(0.25, 0.21, 0.21), vOre, thread * 0.7), vec3(0.021, 0.014, 0.013), crack * 0.92);
+  }`;
+
+/** One draw a shape and zone, as before; all the motion is in the shader. */
+export function seamMesh(shape: SeamShape, count: number) {
+  const geo = unpack(shape);
+  const looks = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const kinds = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute("aLook", looks);
+  geo.setAttribute("aKind", kinds);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uClock = clock;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + VERTEX_HEAD).replace("#include <begin_vertex>", "#include <begin_vertex>" + VERTEX_BODY);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vPart, vCrack, vHot;\nvarying vec3 vRock, vOre;")
+      // vertex colour is the baked shade; instance colour is the ore's, and only the ore wears it
+      .replace("#include <color_fragment>", "diffuseColor.rgb *= vShade;" + FRAGMENT_COLOR)
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.3), vOre, step(0.5, vPart)) * vHot * (vPart > 0.5 ? 1.0 : 0.22);")
+      .replace("varying float vPart", "varying vec3 vShade;\nvarying float vPart");
+    shader.vertexShader = shader.vertexShader.replace("varying float vPart", "varying vec3 vShade;\n  varying float vPart").replace("vPart = id;", "vShade = color; vPart = id;");
+  };
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.receiveShadow = true;
+  mesh.onBeforeRender = () => { clock.value = now(); };
+  return {
+    mesh,
+    /** Tells one seam its hits: call as often as you like, it acts only on a change. */
+    seam(i: number, max: number, pays: number, gem: boolean) {
+      let shown = max, look: SeamLook = settled(max, max, now());
+      const write = () => {
+        looks.setXYZW(i, look.lumps, look.before, look.since, look.stage === "spent" ? 1 : 0);
+        kinds.setXYZ(i, pays, 1 - Math.max(0, shown) / max, gem ? 1 : 0);
+        looks.needsUpdate = kinds.needsUpdate = true;
+      };
+      write();
+      return (left: number) => {
+        if (left === shown) return;
+        look = changed(look, shown, left, max, now());
+        shown = left;
+        write();
+      };
+    },
+  };
+}

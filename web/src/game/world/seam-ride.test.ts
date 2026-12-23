@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SEAMS } from "../data/mining.ts";
+import { SEAMS, type Ore } from "../data/mining.ts";
 import { Colliders } from "./collide.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
-import { HALTS } from "./seam-halts.ts";
-import { DRIVE, ENDS, ROLL, type Seat } from "./seam-ride.ts";
+import { board as slate, HALTS } from "./seam-halts.ts";
+import { DRIVE, ENDS, ROLL, TUBFUL, type Seat } from "./seam-ride.ts";
 import { railAt, TIPS } from "./seam-line.ts";
 import { gaze } from "./seam-rock.ts";
 import type { Voice } from "./seam-sound.ts";
@@ -363,4 +363,70 @@ test("others who ride are seen on a tub, and yours stays yours", () => {
   mate.y += 0.385; mate.zone = "over"; s.step();
   assert.equal(tubs().length, 1);
   assert.equal(s.tub.state().z, 24);
+});
+
+test("ore aboard is hauled straight up to the Lantern Room and weighed there, once", () => {
+  for (const drive of [false, true]) {
+    store.clear();
+    const s = stand({ z: 62, loads: ["iron", "silver"], heap: [], upper: [] }), told = (re: RegExp) => s.said.filter((t) => re.test(t)).length;
+    const beside = (way: number) => { const { z } = s.tub.state(), { x, yaw } = railAt(z); Object.assign(s.me, { x: OX + x + 1.4 * Math.cos(yaw), z: z - 1.4 * Math.sin(yaw), vx: 0, vz: 0 }); gaze.set(0, 0, way); s.step(); s.step(); return s.offers().map((o) => o.label()); };
+    assert.deepEqual(beside(1), ["Ride to Dangerous Depths"], "going down it is a ride as ever");
+    assert.deepEqual(beside(-1), ["Haul to Lantern Room"]);
+    assert.equal(s.tub.signs!.bound(), 0);
+    s.key("Haul to Lantern Room"); s.run(0.6);
+    if (drive) { s.run(2, 0, -4.2); s.run(0.3); }
+    assert.equal(told(/^Hauling/), 1);
+    for (let i = 0; i < 60 * 30 && s.ridden(); i++) s.step();
+    s.run(1);
+    assert.equal(s.tub.state().z, ENDS[0], "past every stop on the way");
+    assert.deepEqual(beside(-1), ["Weigh the haul"]);
+    const heard = s.heard.n;
+    s.key("Weigh the haul"); s.run(0.4);
+    assert.ok(!s.ridden() && s.heard.n > heard);
+    assert.equal(told(/^Haul weighed: worth 14 crowns at Holt's Smithy/), 1);
+    assert.deepEqual(slate.haul, { ores: [["silver", 2], ["iron", 3]], crowns: 14 });
+    assert.equal(s.tub.signs!.lit(), 0);
+    assert.deepEqual(beside(-1), ["Ride to Abandoned Cut"], "weighed once");
+    assert.equal(s.tub.state().loads, 2, "the tub's own work goes on");
+    // and not again after a reload
+    const b = stand(JSON.parse(store.get("veyrmarch.tub.local")!));
+    Object.assign(s, b); assert.ok(!beside(1).includes("Weigh the haul"));
+  }
+});
+
+test("the ore of a tub that filled and tipped itself is still owed its weighing, and nothing is weighed twice", () => {
+  assert.equal(TUBFUL, FULL);
+  const s = stand({ z: 6, loads: ["iron"], heap: [], upper: [] });
+  const by = () => { s.run(30); s.tub.come(7.6); s.run(12); const { z } = s.tub.state(), { x } = railAt(z); Object.assign(s.me, { x: OX + x + 1.4, z }); s.step(); s.step(); };
+  const mine = (...ores: Ore[]) => { for (const o of ores) { s.tub.load(o, OX, 1, 8); s.run(2); } };
+  by(); s.key("Weigh the haul");
+  assert.deepEqual(slate.haul?.ores, [["iron", 3]]);
+  // four more fill it, and off it goes with all of them
+  mine("gold", "coal", "tin", "coal"); by();
+  assert.equal(s.tub.state().loads, 0);
+  s.key("Weigh the haul");
+  assert.deepEqual(slate.haul?.ores, [["gold", 2], ["coal", 6], ["tin", 3]]);
+  // seven in a rush: five are tipped, and the same ore over again is no ore weighed before
+  for (let i = 0; i < 7; i++) s.tub.load("iron", OX, 1, 8);
+  by(); s.key("Weigh the haul");
+  assert.deepEqual(slate.haul?.ores, [["iron", 21]]);
+  assert.equal(s.tub.state().loads, 2);
+  assert.ok(!s.offers().some((o) => o.label() === "Weigh the haul"));
+  // a reload while it is on its way to the tip
+  mine("silver", "silver", "silver"); s.run(1);
+  assert.ok(s.tub.state().out);
+  const b = stand(JSON.parse(store.get("veyrmarch.tub.local")!)), { z } = b.tub.state();
+  Object.assign(b.me, { x: OX + railAt(z).x + 1.4, z }); gaze.set(0, 0, -1); b.step(); b.step();
+  assert.deepEqual(b.offers().map((o) => o.label()), [z < 10 ? "Weigh the haul" : "Haul to Lantern Room"]);
+});
+
+test("the slate and what was weighed are each character's own", () => {
+  const s = stand({ z: 6, loads: ["iron"], heap: [], upper: [] });
+  const by = () => { const { z } = s.tub.state(), { x } = railAt(z); Object.assign(s.me, { x: OX + x + 1.4, z }); s.step(); s.step(); };
+  by(); s.key("Weigh the haul");
+  store.set("veyrmarch.tub.b", JSON.stringify({ z: 6, loads: ["iron"], heap: [], upper: [] }));
+  store.set("veyrmarch.char", "b");
+  by();
+  assert.equal(slate.haul, null);
+  s.key("Weigh the haul");
 });

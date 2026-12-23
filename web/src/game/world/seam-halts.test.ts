@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ORES, SEAMS } from "../data/mining.ts";
+import { SHOPS, SELL_RATE } from "../data/shops.ts";
+import { PLAY_ITEMS } from "../data/items.ts";
+import { ORES, seamDrops, SEAMS } from "../data/mining.ts";
 import { Colliders } from "./collide.ts";
 import { CHAMBERS, mineFloor, mineHeadroom, mineInside } from "./mineLayout.ts";
-import { called, HALTS, haltAfter, haltFrom, haltSigns, tidings } from "./seam-halts.ts";
+import { called, HALTS, reckoning, weigh, haltAfter, haltFrom, haltSigns, tidings } from "./seam-halts.ts";
 import { railAt, TIPS } from "./seam-line.ts";
 
 const OX = 17000;
@@ -44,13 +46,13 @@ test("the boards stand on open floor, over everybody's head and out of everybody
   const signs = haltSigns(root, floor, OX, land), p = signs.mesh.geometry.getAttribute("position"), sign = signs.mesh.geometry.getAttribute("aSign");
   assert.ok(p.count / 3 <= 760, `${p.count / 3} triangles`);
   assert.equal(root.children.length, 1, "one draw");
-  for (const { z, side } of HALTS) {
+  for (const { sign: z, side } of HALTS) {
     const { x, yaw } = railAt(z), at = (k: number): [number, number] => [x + side * k * Math.cos(yaw), z - side * k * Math.sin(yaw)], [px, pz] = at(2.35);
     assert.ok(mineInside(...at(2.7)));
     for (const k of [0.28, 1.35, 2.35]) assert.ok(mineHeadroom(...at(k)) > 3.25);
     for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - px, s.z - pz) > 1.7, `${s.id} is ${Math.hypot(s.x - px, s.z - pz).toFixed(2)} off`);
     // the chamber's own lamp, as zones/mine.ts stands them
-    const i = HALTS.findIndex((h) => h.z === z), c = CHAMBERS[i], lamp = [c.x + (i === 0 ? -1 : 1) * c.r * 0.55, c.z];
+    const i = HALTS.findIndex((h) => h.sign === z), c = CHAMBERS[i], lamp = [c.x + (i === 0 ? -1 : 1) * c.r * 0.55, c.z];
     for (const k of [0.36, 1.35, 2.35]) assert.ok(Math.hypot(at(k)[0] - lamp[0], at(k)[1] - lamp[1]) > 1.2, `a lamp in front of the ${c.name} board`);
     for (const tip of TIPS) assert.ok(Math.abs(tip.z - z) > 3);
     const [bx, bz] = at(1.35), under = land.resolve(OX + bx, bz, 0.42);
@@ -59,7 +61,7 @@ test("the boards stand on open floor, over everybody's head and out of everybody
     assert.equal(land.hit(OX + px, pz, 0.25), false, "which stops neither the camera nor a bolt");
   }
   for (let i = 0; i < p.count; i++) {
-    const h = HALTS[sign.getX(i)], { x, yaw } = railAt(h.z), across = Math.abs((p.getX(i) - x) * Math.cos(yaw) - (p.getZ(i) - h.z) * Math.sin(yaw));
+    const h = HALTS[sign.getX(i)], { x, yaw } = railAt(h.sign), across = Math.abs((p.getX(i) - x) * Math.cos(yaw) - (p.getZ(i) - h.sign) * Math.sin(yaw));
     if (across < 2.2) assert.ok(p.getY(i) - mineFloor(p.getX(i), p.getZ(i)) > 1.9, "nothing hangs lower than a tall man");
   }
 });
@@ -73,4 +75,20 @@ test("one lantern comes up as the last goes down", () => {
   assert.equal(signs.lit(), 1);
   for (let i = 0; i < 60; i++) signs.light(-1, 1 / 60);
   assert.equal(signs.lit(), -1);
+});
+
+test("a haul is what those seams pay into the bag, at what the smith outside gives for it", () => {
+  const haul = weigh({ iron: 2, silver: 1, gold: 1 });
+  assert.deepEqual(haul.ores, [["gold", 2], ["silver", 2], ["iron", 6]]);
+  // the same sum the long way: every drop of every seam, sold one by one as the realm does it
+  const paid = (["iron", "silver", "iron", "gold"] as const).flatMap((o) => seamDrops(o, 9)).reduce((n, [id, k]) => n + k * Math.floor(PLAY_ITEMS[id].value * SELL_RATE), 0);
+  assert.equal(haul.crowns, paid);
+  const holt = SHOPS.find((s) => s.name === "Holt's Smithy")!;
+  assert.ok(holt.buys && holt.zone === "kingdom");
+  const said = reckoning(haul, "wpn_iron_pick");
+  assert.equal(said, `Haul weighed: worth ${paid} crowns at Holt's Smithy in Harrenvale. Next pick: Fangbreaker Pickaxe.`);
+  assert.equal(reckoning(haul, "wpn_iron_sword"), said, "with a sword drawn as well");
+  assert.ok(!reckoning(weigh({ graveiron: 1 }), "wpn_iron_sword").includes("Next pick"));
+  assert.equal(reckoning(weigh({ tin: 1 }), "wpn_soulbreaker_pick"), "Haul weighed: nobody buys it raw. Keep it for the forge.");
+  assert.equal(weigh({ stone: 4, tin: 1 }).crowns, 0);
 });

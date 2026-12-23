@@ -2,14 +2,20 @@
  * Riding the spoil tub: you stand on the board at its tail, look where you want to go, and it rolls that way to the
  * next stop (seam-halts.ts). Push along the rails to drive it on past, or the other way to brake and turn back; push aside, roll, or press the key again to step off. It takes no part in what a seam pays, and each player rides their own.
  *
+ * With ore that has not been weighed it goes up to the Lantern Room without a halt, to be weighed there: the board
+ * says what the seams broken since gave, and what the smith outside pays for it. The ore itself is in the bag all along.
+ *
  * Zones are updated after the player has moved and before the camera is placed (Game.ts). So each frame this reads where the
  * player's own legs would have taken them from where it last put them, which is what they are pushing at, and puts them back.
  */
 import type { PlayerState } from "../play/env";
 import { mineInside } from "./mineLayout.ts";
-import { haltAfter, haltFrom, HALTS, tidings } from "./seam-halts.ts";
+import { ORES, type Ore } from "../data/mining.ts";
+import { board as slate, haltAfter, haltFrom, HALTS, reckoning, tidings, weigh } from "./seam-halts.ts";
 import { railAt, TIPS } from "./seam-line.ts";
+import { tubNote, whose } from "./seam-memory.ts";
 import { gaze } from "./seam-rock.ts";
+import type { Voice } from "./seam-sound.ts";
 import type { ZoneInteract } from "./zone";
 
 type Rider = Pick<PlayerState, "x" | "y" | "z"> & Partial<Pick<PlayerState, "yaw" | "dead" | "zone" | "action" | "main">> & {
@@ -25,6 +31,8 @@ export type Seat = { stops: ZoneInteract[]; lift: (x: number, z: number) => numb
 export const ENDS = [HALTS[0].z, HALTS[HALTS.length - 1].z] as const;
 /** Rolling by itself, and driven. */
 export const ROLL = 5.5, DRIVE = 8.5;
+/** The loads that fill it (FULL in seam-tub.ts, which builds on this file). */
+export const TUBFUL = 5;
 const TAIL = 1, BOARD = 0.385, REACH = 2.2, GAP = 1.2;
 /** Seconds to get up, to get down, to stand at a stop before getting down, and to be under way before being told how. */
 const UP = 0.35, DOWN = 0.28, REST = 0.6, TOLD = 3.4;
@@ -44,7 +52,7 @@ export type Reins = {
   heaped: (tip: number) => boolean;
 };
 
-export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z: number) => number, ox: number, tub: Reins) {
+export function rides(seat: Seat & Partial<Pick<Voice, "audio">>, players: () => Rider[], ground: (x: number, z: number) => number, ox: number, tub: Reins) {
   let phase: "off" | "up" | "on" | "down" = "off", t = 0, way = 1, end = -1, rested = 0, told = false;
   // the stop it is making for, and whether it is being driven, and so may yet go by it
   let to = 0, driven = false, cried = -1;
@@ -57,8 +65,49 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
   const frame = () => { const z = tub.z(), { x, yaw } = railAt(z); return { x: ox + x, z, c: Math.cos(yaw), s: Math.sin(yaw), yaw }; };
   const tail = () => { const f = frame(); return { x: f.x + end * TAIL * f.s, z: f.z + end * TAIL * f.c }; };
   const lifted = () => (phase === "up" ? t / UP : phase === "down" ? 1 - t / DOWN : phase === "on" ? 1 : 0);
+  /** The loads last seen aboard, and how many seams of each ore are yet to be weighed: a tub that fills goes and tips itself, but the
+   *  ore those seams gave is in the bag, and is still owed a weighing. Each character's own, kept on the device. */
+  let book: { seen: string[]; owed: Partial<Record<Ore, number>> } = { seen: [], owed: {} }, keeper: string | null = null;
+  const page = () => `veyrmarch.haul.${keeper}`;
+  const file = () => { try { localStorage.setItem(page(), JSON.stringify(book)); } catch { /* storage unavailable: it lasts as long as the mine does */ } };
+  const mind = () => {
+    if (keeper !== whose()) {
+      keeper = whose(); slate.haul = null; slate.flare = 0;
+      book = { seen: [], owed: {} };
+      try {
+        const saved = JSON.parse(localStorage.getItem(page()) ?? "null") as typeof book | null;
+        if (Array.isArray(saved?.seen)) book.seen = saved.seen;
+        for (const [o, n] of Object.entries(saved?.owed ?? {})) if (o in ORES && n > 0) book.owed[o as Ore] = Math.floor(n);
+      } catch { /* a spoilt note is no note */ }
+    } else if (tub.idle()) return;
+    const now = tubNote()?.loads ?? [], { seen } = book;
+    if (now.length === seen.length) return;
+    // fewer than there were: it has gone to tip its five
+    for (const o of now.slice(now.length > seen.length ? seen.length : Math.max(0, seen.length - TUBFUL))) if (o in ORES) book.owed[o as Ore] = (book.owed[o as Ore] ?? 0) + 1;
+    book.seen = now;
+    file();
+  };
+  const owing = () => Object.keys(book.owed).length > 0;
+  /** Ore is weighed where it comes up, so a tub with any goes the whole way; else it is the next stop. */
+  const bids = (way: number) => (way < 0 && owing() ? 0 : haltFrom(tub.z(), way));
+  const scales = () => phase === "off" && tub.idle() && tub.z() < ENDS[0] + 4 && owing();
+  const weighIn = () => {
+    const haul = weigh(book.owed);
+    book.owed = {};
+    file();
+    slate.haul = haul; slate.flare = 5;
+    seat.say?.(reckoning(haul, players()[0]?.main));
+    // the iron of the scales, and then the count
+    seat.audio?.tone(196, 0.3, "triangle", 0.12, { attack: 0.002 });
+    [587, 740, 880, 1175].forEach((f, i) => seat.audio?.tone(f, 0.5, "triangle", 0.1, { delay: 0.18 + i * 0.11, attack: 0.004 }));
+  };
   /** Makes for that stop, and says what is to be had there. */
-  const make = (i: number) => { to = i; driven = false; if (i !== cried) seat.say?.(tidings(cried = i, players()[0]?.main)); };
+  const make = (i: number) => {
+    to = i; driven = false;
+    if (i === cried) return;
+    cried = i;
+    seat.say?.(i === 0 && owing() ? "Hauling the ore up to the Lantern Room, to be weighed." : tidings(i, players()[0]?.main));
+  };
   /** Which way whoever got on now would go: where they look, or the only way there is. */
   const heads = () => {
     const z = tub.z(), f = frame();
@@ -70,6 +119,7 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
   const board = () => {
     const p = players()[0];
     if (!p || p.dead || phase !== "off" || !tub.idle()) return;
+    if (scales()) return weighIn();
     const f = frame();
     way = heads();
     end = -way;
@@ -78,7 +128,7 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
     if (p.yaw !== undefined) p.yaw = f.yaw + (way > 0 ? 0 : Math.PI);
     tub.step("wood");
     cried = -1;
-    make(haltFrom(tub.z(), way));
+    make(bids(way));
     tub.drive(HALTS[to].z, ROLL);
   };
   /** Down on that side of the rails if there is clear floor there, or else on the other. */
@@ -95,13 +145,14 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
     tub.step("stone");
   };
 
+  const offer = () => { const i = bids(heads()); return scales() ? "Weigh the haul" : `${i === 0 && owing() ? "Haul" : "Ride"} to ${HALTS[i].name}`; };
   const nearest = (i: number) => Math.round((tub.z() - ENDS[0]) / GAP) === i;
   const near = () => { const p = players()[0]; return !!p && !p.dead && Math.hypot(p.x - ox - railAt(tub.z()).x, p.z - tub.z()) < REACH; };
   for (let i = 0, z: number = ENDS[0]; z <= ENDS[1] + GAP / 2; i++, z += GAP) {
     const x = ox + railAt(z).x;
     // a prompt of last resort, so it can be generous to whoever stands by it: whatever else is in reach, and the seam above
     // all, comes first
-    const up: ZoneInteract & { fallback: () => boolean; height: number; radius: number } = { x, z, r: REACH + GAP, height: 2, radius: 1.7, fallback: () => true, label: () => (phase === "off" && nearest(i) && tub.idle() && near() ? `Ride to ${HALTS[haltFrom(tub.z(), heads())].name}` : null), act: board };
+    const up: ZoneInteract & { fallback: () => boolean; height: number; radius: number } = { x, z, r: REACH + GAP, height: 2, radius: 1.7, fallback: () => true, label: () => (phase === "off" && nearest(i) && tub.idle() && near() ? offer() : null), act: board };
     // and once up, one that is there whichever way you look
     const off: ZoneInteract & { height: number; radius: number } = { x, z, r: TAIL + GAP, height: 5, radius: 9, label: () => ((phase === "on" || phase === "up") && nearest(i) ? `Step off · ${HALTS[to].name}` : null), act: () => alight() };
     seat.stops.push(up, off);
@@ -111,10 +162,13 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
   return {
     up: () => phase !== "off",
     /** The stop it is making for, or would for whoever stands by it, or -1. */
-    bound: () => (phase === "up" || phase === "on" ? to : phase === "off" && tub.idle() && near() ? haltFrom(tub.z(), heads()) : -1),
+    bound: () => (phase === "up" || phase === "on" ? to : phase === "off" && tub.idle() && near() ? (scales() ? 0 : bids(heads())) : -1),
     drop,
     /** Before the tub moves: what the rider is pushing at. */
     push(dt: number) {
+      mind();
+      // wiped once it is out of sight
+      if (slate.haul && tub.z() > 16) slate.haul = null;
       if (phase === "off") return;
       const p = players()[0], dx = p ? p.x - put.x : 0, dz = p ? p.z - put.z : 0, far = Math.hypot(dx, dz);
       // dead, sent elsewhere, or gone to another land: they are let go where they are
@@ -134,11 +188,11 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
       if (along > 0.12) {
         way = Math.sign(a); driven = true;
         // where it would halt if they let go of it now
-        to = haltAfter(tub.z(), way, tub.speed());
+        to = way < 0 && owing() ? 0 : haltAfter(tub.z(), way, tub.speed());
         tub.drive(ENDS[way > 0 ? 1 : 0], DRIVE);
       } else {
         // not for one who is getting off, nor where the line ends
-        if (driven && !along && !aside && !tub.still()) make(haltAfter(tub.z(), way, tub.speed()));
+        if (driven && !along && !aside && !tub.still()) make(way < 0 && owing() ? 0 : haltAfter(tub.z(), way, tub.speed()));
         if (!driven) tub.drive(HALTS[to].z, ROLL);
       }
       if (!told && t > TOLD) { told = true; seat.say?.("Push along the rails to drive on past a stop. Push aside to step off."); }

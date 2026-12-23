@@ -2,10 +2,12 @@
  * The stops on the Lanternvein rails, one to each of the mine's named chambers. A tub that is ridden and left to itself halts
  * at the next of them; each has a board with its name, the ore to be had there and the pick that opens it, and the lantern
  * is lit on the board of the stop the tub is making for. What a stop serves is read off the seams themselves (data/mining.ts).
+ * The Lantern Room's board also tells what was hauled up to it.
  */
 import * as THREE from "three";
 import { PLAY_ITEMS } from "../data/items.ts";
 import { ORES, pickFor, SEAMS, type Ore } from "../data/mining.ts";
+import { SELL_RATE, SHOPS } from "../data/shops.ts";
 import { tag } from "../engine/tag.ts";
 import type { Colliders } from "./collide";
 import { CHAMBERS } from "./mineLayout.ts";
@@ -21,17 +23,19 @@ const HOP = 4;
 
 /** Where the tub halts, and the side its board stands on: clear of the seams, the lamps, both tips and whoever steps off,
  * and going down not on the side the camera looks over the shoulder from. */
-const AT = [{ z: 6, side: -1 }, { z: 27, side: 1 }, { z: 45, side: 1 }, { z: 64, side: 1 }, { z: 83.6, side: 1 }] as const;
+// the first stands on toward the daylight, before the eyes of whoever weighs a haul there, but no nearer the door than whoever
+// comes in by it: behind them it would hang before the camera
+const AT = [{ z: 6, side: 1, sign: 4.1 }, { z: 27, side: 1, sign: 27 }, { z: 45, side: 1, sign: 45 }, { z: 64, side: 1, sign: 64 }, { z: 83.6, side: 1, sign: 83.6 }] as const;
 const CALLED: Partial<Record<Ore, string>> = { blackiron: "black iron", graveiron: "grave iron" };
 export const called = (ore: Ore) => CALLED[ore] ?? ore;
 
 const best = (a: Ore, b: Ore) => ORES[b].tier - ORES[a].tier;
 const near = (z: number) => AT.reduce((n, h, i) => (Math.abs(h.z - z) < Math.abs(AT[n].z - z) ? i : n), 0);
-export const HALTS = AT.map(({ z, side }, i) => {
+export const HALTS = (AT as readonly { z: number; side: number; sign: number }[]).map(({ z, side, sign }, i) => {
   // the seams nearer this stop than any other, the hardest ore first; four are as many as the board has room for
   const ores = [...new Set(SEAMS.filter((s) => s.zone === "mine" && near(s.z) === i).map((s) => s.ore))].sort(best).slice(0, 4);
   const tier = ORES[ores[0]].tier;
-  return { z, side, name: CHAMBERS[i].name.replace(/^The /, ""), ores, tier, pick: pickFor(tier) ?? `Tier ${tier} pick` };
+  return { z, side, sign, name: CHAMBERS[i].name.replace(/^The /, ""), ores, tier, pick: pickFor(tier) ?? `Tier ${tier} pick` };
 });
 
 /** The stop a tub at `z` will make, going that way at `v`: the first it can brake for, and further off than `least`. */
@@ -43,14 +47,33 @@ export function haltAfter(z: number, way: number, v = 0, least = 0): number {
 /** The one somebody getting on there would be taken to. */
 export const haltFrom = (z: number, way: number) => haltAfter(z, way, 0, HOP);
 
+const pickIn = (held?: string) => { const d = held === undefined ? undefined : PLAY_ITEMS[held]; return d?.moveset.includes("pick") ? d.tier : 0; };
 /** What to tell whoever rides there with this in their hand. */
 export function tidings(i: number, held?: string) {
-  const { name, ores, tier, pick } = HALTS[i], d = held === undefined ? undefined : PLAY_ITEMS[held], can = d?.moveset.includes("pick") ? d.tier : 0;
+  const { name, ores, tier, pick } = HALTS[i], can = pickIn(held);
   const top = ores.filter((o) => ORES[o].tier === tier).map(called);
   const what = top.length > 1 ? `${top.slice(0, -1).join(", ")} and ${top.at(-1)}` : top[0];
   const need = `you need ${tier >= 6 ? "the" : /^[AEIOU]/.test(pick) ? "an" : "a"} ${pick}`;
   return `Next stop: the ${name}. ${what[0].toUpperCase()}${what.slice(1)}: ${can >= tier ? "your pick will do" : need}.`;
 }
+
+/** Who buys ore, just out of the mine, in the shop's own counting (data/shops.ts). The realm pays nobody inside it. */
+const BUYER = SHOPS.find((s) => s.id === "hv_holt")!;
+export type Haul = { ores: [Ore, number][]; crowns: number };
+/** What that many broken seams of each ore gave, the dearest first, and what it is worth there. */
+export function weigh(seams: Partial<Record<Ore, number>>): Haul {
+  const worth = (o: Ore) => Math.floor(PLAY_ITEMS[ORES[o].item].value * SELL_RATE);
+  const ores = (Object.keys(seams) as Ore[]).sort((a, b) => worth(b) - worth(a)).map((o): [Ore, number] => [o, ORES[o].yield * seams[o]!]);
+  return { ores, crowns: ores.reduce((n, [o, k]) => n + worth(o) * k, 0) };
+}
+const crown = (n: number) => `${n} crown${n > 1 ? "s" : ""}`;
+/** Told when it is weighed; the board has the amounts. Whoever broke those seams had the pick for it, whatever is in their hand now. */
+export function reckoning({ ores, crowns }: Haul, held?: string) {
+  const can = Math.max(pickIn(held), ...ores.map(([o]) => ORES[o].tier)), next = HALTS.find((h) => h.tier > can);
+  return `${crowns ? `Haul weighed: worth ${crown(crowns)} at ${BUYER.name} in Harrenvale.` : "Haul weighed: nobody buys it raw. Keep it for the forge."}${next ? ` Next pick: ${next.pick}.` : ""}`;
+}
+/** The haul on the Lantern Room's board, and for how long its lantern flares over it. */
+export const board: { haul: Haul | null; flare: number } = { haul: null, flare: 0 };
 
 const CELL = [512, 256] as const, W = CELL[0] * 2, H = CELL[1] * 3;
 /** The five boards painted on one sheet, two abreast; the sixth place is left white, for everything that is not a board. */
@@ -67,16 +90,17 @@ function paint() {
     g.fillText(text, x, y);
   };
   const DISPLAY = 'Cinzel, "Iowan Old Style", Palatino, Georgia, serif', PLAIN = '"Alegreya Sans", "Avenir Next", system-ui, sans-serif';
-  for (const [i, h] of HALTS.entries()) {
+  /** One board: its name, a lump of each ore over a word about it, and a line along the foot. */
+  const write = (i: number, name: string, ores: readonly (readonly [Ore, string])[], foot: string) => {
     g.save();
     g.translate((i % 2) * CELL[0], Math.floor(i / 2) * CELL[1]);
     g.fillStyle = "#33241a"; g.fillRect(0, 0, ...CELL);
     // three planks
     for (const y of [85, 170]) { g.fillStyle = "#1c130e"; g.fillRect(0, y, CELL[0], 3); g.fillStyle = "#47332399"; g.fillRect(0, y + 3, CELL[0], 2); }
     g.strokeStyle = "#a8843f"; g.lineWidth = 6; g.strokeRect(9, 9, CELL[0] - 18, CELL[1] - 18);
-    g.fillStyle = "#f2e4c4"; word(h.name.toUpperCase(), 256, 50, 66, 466, DISPLAY);
-    const step = 460 / h.ores.length;
-    for (const [k, ore] of h.ores.entries()) {
+    g.fillStyle = "#f2e4c4"; word(name.toUpperCase(), 256, 50, 66, 466, DISPLAY);
+    const step = 460 / ores.length;
+    for (const [k, [ore, about]] of ores.entries()) {
       const x = 26 + step * (k + 0.5), y = 113, r = 30;
       // the ore as it sits in the seam: a cut lump, light on one side
       const p = [0, 1, 2, 3, 4].map((n) => [x + r * Math.sin(n * 1.257 + k), y - r * Math.cos(n * 1.257 + k)]);
@@ -86,15 +110,23 @@ function paint() {
         g.fillStyle = `#${col.clone().multiplyScalar(0.62 + 0.38 * Math.max(0, Math.cos(n * 1.257 + k + 1.3))).getHexString()}`;
         g.beginPath(); g.moveTo(x - 5, y - 6); g.lineTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.closePath(); g.fill();
       });
-      g.fillStyle = "#f2e4c4"; word(called(ore), x, 166, 40, step - 8, PLAIN);
+      g.fillStyle = "#f2e4c4"; word(about, x, 166, 40, step - 8, PLAIN);
     }
-    g.fillStyle = "#e3b95c"; word(h.pick, 256, 216, 44, 450, PLAIN);
+    g.fillStyle = "#e3b95c"; word(foot, 256, 216, 44, 450, PLAIN);
     g.restore();
-  }
+  };
+  const own = (i: number) => write(i, HALTS[i].name, HALTS[i].ores.map((o) => [o, called(o)] as const), HALTS[i].pick);
+  HALTS.forEach((_, i) => own(i));
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  return map;
+  /** The Lantern Room's board tells the last haul weighed there, or with none, what it always does. */
+  const chalk = (last: Haul | null) => {
+    if (last) write(0, "Haul weighed", last.ores.slice(0, 5).map(([o, n]) => [o, `${n} ${called(o)}`] as const), last.crowns ? `Worth ${crown(last.crowns)} at ${BUYER.name}` : "Keep it for the forge");
+    else own(0);
+    map.needsUpdate = true;
+  };
+  return { map, chalk };
 }
 
 /** Stands the boards beside the rails. `light(i, dt)` lights the lantern of that stop, or none for -1. */
@@ -105,8 +137,8 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
   const own = { half: 0.84, high: 0.42, x: 1.35, y: 2.45, thick: 0.047 }; // the board of ore_tub.py
   const blank = [0.75, 0.17];
   for (const [i, h] of HALTS.entries()) {
-    const { x, yaw } = railAt(h.z);
-    m.makeRotationAxis(up, h.side < 0 ? yaw + Math.PI : yaw).setPosition(x, ground(ox + x, h.z), h.z);
+    const { x, yaw } = railAt(h.sign);
+    m.makeRotationAxis(up, h.side < 0 ? yaw + Math.PI : yaw).setPosition(x, ground(ox + x, h.sign), h.sign);
     for (let k = 0; k < n; k++) {
       v.fromArray(position, k * 3).applyMatrix4(m);
       pos.push(...v.toArray()); col.push(color[k * 3], color[k * 3 + 1], color[k * 3 + 2]); uv.push(...blank);
@@ -130,7 +162,10 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   const uLit = { value: HALTS.map(() => 0) };
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: typeof document === "undefined" ? null : paint() });
+  const sheet = typeof document === "undefined" ? null : paint();
+  let told = board.haul;
+  if (told) sheet?.chalk(told);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: sheet?.map ?? null });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uLit });
     shader.vertexShader = shader.vertexShader
@@ -152,7 +187,9 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
     mesh,
     light(on: number, dt: number) {
       const all = uLit.value;
-      for (let i = 0; i < all.length; i++) all[i] += Math.max(-dt * 3, Math.min(dt * 5, (i === on ? 1 : 0) - all[i]));
+      board.flare = Math.max(0, board.flare - dt);
+      for (let i = 0; i < all.length; i++) all[i] += Math.max(-dt * 3, Math.min(dt * 5, (i === 0 && board.flare ? 1.6 : i === on ? 1 : 0) - all[i]));
+      if (told !== board.haul) sheet?.chalk(told = board.haul);
     },
     lit: () => uLit.value.map((l) => l > 0.5).indexOf(true),
   };

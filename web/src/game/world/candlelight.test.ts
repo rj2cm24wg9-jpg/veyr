@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Color, type BufferGeometry, MeshLambertMaterial, Vector3 } from "three";
+import { Color, type BufferGeometry, DirectionalLight, MeshLambertMaterial, MeshStandardMaterial, PerspectiveCamera, ShaderLib, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from "three";
 import { BUILD, emptyHomestead, pieceKinds, piecePoint, snapPiece, type Piece } from "../systems/homestead.ts";
-import { BINS, candlelit, FIRES, inDaylight, kindle, lampsOf, REACH, SLOTS, wallsOf, wallsRound } from "./candlelight.ts";
+import { BINS, candlelit, FIRES, inDaylight, kindle, lampsOf, REACH, SLOTS, wallsOf, wallsRound, warmHands } from "./candlelight.ts";
 
 const flat = () => 0;
 const plotOf = (...pieces: Piece[]) => ({ ...emptyHomestead(), pieces });
@@ -112,4 +112,59 @@ test("firelight is whole at night and faint at noon", () => {
   assert.equal(inDaylight(0.12), 1);
   assert.ok(inDaylight(1.6) > 0.7 && inDaylight(2.6) < 0.25);
   assert.ok(REACH > 4);
+});
+
+test("the ground and the grass catch the same light, keep what they already did, and give it back", () => {
+  const solid = new MeshLambertMaterial(), fires = candlelit(solid);
+  for (const [mat, lib] of [[new MeshLambertMaterial(), ShaderLib.lambert], [new MeshStandardMaterial(), ShaderLib.standard]] as const) {
+    let own = 0;
+    const compile = () => { own++; }, key = () => "ground";
+    Object.assign(mat, { onBeforeCompile: compile, customProgramCacheKey: key });
+    fires.light(mat);
+    const shader = { uniforms: {}, fragmentShader: lib.fragmentShader } as WebGLProgramParametersWithUniforms;
+    mat.onBeforeCompile(shader, null as unknown as WebGLRenderer);
+    assert.equal(own, 1, "its own patch still runs");
+    assert.equal(shader.uniforms.uLamp, fires.uLamp, "one set of fires for all");
+    assert.ok(shader.fragmentShader.includes("uHearth.w") && !shader.fragmentShader.includes("vColor.r > 1.5"), "no painted ground can burn");
+    assert.ok(mat.customProgramCacheKey().startsWith("ground|"));
+    mat.addEventListener("dispose", () => assert.fail("not ours to dispose"));
+    solid.addEventListener("dispose", () => assert.deepEqual([mat.onBeforeCompile, mat.customProgramCacheKey], [compile, key]));
+  }
+  solid.dispose();
+});
+
+test("the ball round the fires holds all they reach, and is nothing when they are out", () => {
+  const fires = candlelit(new MeshLambertMaterial()), torches = [snapPiece("torch", 1, 1, 0), snapPiece("torch", 9, 1, 0)];
+  fires.refresh(plotOf(...torches), flat);
+  fires.aim(new Vector3(5, 1.7, 0), 1);
+  const ball = fires.uHearth.value;
+  for (const l of fires.uLamp.value.filter((l) => l.w > 0)) for (const side of [-REACH, REACH])
+    assert.ok((l.x + side - ball.x) ** 2 + (l.y - ball.y) ** 2 + (l.z - ball.z) ** 2 <= ball.w + 1e-6);
+  fires.refresh(plotOf(), flat);
+  assert.equal(ball.w, 0, "at once, for a homestead put away is not aimed again");
+});
+
+test("hands warm by a fire, from its side, not through a wall, and cool when it is gone", () => {
+  const solid = new MeshLambertMaterial(), fires = candlelit(solid), torch = snapPiece("torch", 1, 1, 0), at = piecePoint(torch);
+  const hands = new DirectionalLight(), camera = new PerspectiveCamera();
+  const stand = (x: number, plot = plotOf(torch)) => {
+    camera.position.set(x, 1.7, at.z); // looks along -z, so +x is to the right
+    camera.updateMatrixWorld();
+    fires.refresh(plot, flat);
+    fires.aim(camera.position, 1);
+    warmHands(hands, camera);
+    return hands.intensity;
+  };
+  const near = stand(at.x - 1.5), far = stand(at.x - 4);
+  assert.ok(near > far && far > 0 && hands.position.x > 0.5, `${near} ${far}`);
+  stand(at.x + 1.5);
+  assert.ok(hands.position.x < -0.5, "from the left with the fire on the left");
+  assert.equal(stand(at.x + REACH + 1), 0);
+  assert.ok(stand(at.x + 3) > 0);
+  assert.equal(stand(at.x + 3, plotOf(torch, snapPiece("wall", at.x + 1, at.z, 1))), 0, "a wall between");
+  assert.equal(stand(at.x + 1.5, plotOf()), 0);
+  stand(at.x + 1.5);
+  solid.dispose();
+  warmHands(hands, camera);
+  assert.equal(hands.intensity, 0, "nor by a homestead that has been left");
 });

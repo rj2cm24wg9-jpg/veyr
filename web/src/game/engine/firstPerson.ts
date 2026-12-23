@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
 import { tag } from "./tag.ts";
+import { warmHands } from "../world/candlelight.ts";
 import type { Family } from "../data/items.ts";
 
 type Ring = [x: number, y: number, z: number, width: number, height: number];
@@ -81,6 +82,7 @@ export class FirstPerson {
   private camera = new THREE.PerspectiveCamera(62, 1, .015, 5);
   private key = new THREE.DirectionalLight();
   private ambient = new THREE.HemisphereLight();
+  private fire = new THREE.DirectionalLight(0xff9a4c, 0);
   private material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 12, specular: 0x18140f });
   private hand: THREE.BufferGeometry;
   private sleeve: THREE.BufferGeometry;
@@ -122,7 +124,7 @@ export class FirstPerson {
     this.right.add(new THREE.Mesh(this.hand, this.material));
     this.armL = new THREE.Mesh(this.sleeve, this.material);
     this.armR = new THREE.Mesh(this.sleeve, this.material);
-    this.scene.add(this.left, this.right, this.armL, this.armR, this.key, this.ambient);
+    this.scene.add(this.left, this.right, this.armL, this.armR, this.key, this.ambient, this.fire);
     this.left.add(this.shield);
     this.string.frustumCulled = false;
     this.string.visible = false;
@@ -299,6 +301,7 @@ export class FirstPerson {
     this.key.color.copy(sun.color);
     this.key.intensity = sun.intensity + .5;
     this.key.position.copy(sun.position).sub(sun.target.position).normalize().applyQuaternion(this.inverse.copy(camera.quaternion).invert());
+    warmHands(this.fire, camera);
     const clear = renderer.autoClear;
     try {
       renderer.autoClear = false;

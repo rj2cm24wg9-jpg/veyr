@@ -98,9 +98,53 @@ export function wallsRound(lamp: Pick<Lamp, "x" | "y" | "z">, walls: readonly Wa
   }
 }
 
+/** The glow at a pixel, added to what the material has already worked out: `paint` is the colour it falls on. */
+const glow = (paint: string) => `{
+		// a row vector times viewMatrix undoes its turn: back to world space, where the walls are known
+		vec3 here = cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz;
+		vec3 hearth = here - uHearth.xyz;
+		if ( dot( hearth, hearth ) < uHearth.w ) {
+			vec3 up = ( vec4( normal, 0.0 ) * viewMatrix ).xyz;
+			float pool = 0.0;
+			for ( int i = 0; i < ${SLOTS}; i ++ ) {
+				vec3 ray = here - uLamp[ i ].xyz;
+				float far = dot( ray, ray );
+				if ( uLamp[ i ].w <= 0.0 || far >= ${(REACH * REACH).toFixed(1)} ) continue;
+				float facing = 0.2 - dot( up, ray ) * inversesqrt( far + 1e-4 );
+				if ( facing <= 0.0 ) continue;
+				float run = abs( ray.x ) + abs( ray.z ) + 1e-4;
+				float turn = ray.z < 0.0 ? 0.75 + 0.25 * ray.x / run : 0.25 - 0.25 * ray.x / run;
+				vec4 wall = textureLod( uWalls, vec2( turn + ${(0.5 / BINS).toFixed(8)}, ( float( i ) + 0.5 ) * ${(1 / SLOTS).toFixed(8)} ), 0.0 );
+				vec2 past = smoothstep( 0.0, 0.05, run - 1.0 / max( wall.rg, 1e-4 ) );
+				float rise = ray.y / run;
+				float open = smoothstep( -0.02, 0.02, min( rise - wall.b, wall.a - rise ) );
+				float fade = 1.0 - far * far * ${(1 / REACH ** 4).toFixed(8)};
+				pool += uLamp[ i ].w * facing / 1.2 * fade * fade / ( 0.8 + far ) * ( 1.0 - past.x ) * ( 1.0 - past.y * ( 1.0 - open ) );
+			}
+			// amber by the flame, a dull dusk rose where it gives out
+			outgoingLight += ${paint} * pool * mix( vec3( 0.72, 0.42, 0.34 ), vec3( 1.0, 0.56, 0.24 ), min( 1.0, pool * 4.0 ) );
+		}
+	}`;
+/** Amber on true green is an acid yellow: by firelight the land is seen half in its own colour, half as plain warm earth. */
+const TURF = "mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.4, 0.5, 0.1 ) ) ) * vec3( 1.5, 0.95, 0.7 ), 0.6 )";
+const FLAMES = "\n\tif ( vColor.r > 1.5 ) outgoingLight = vec3( 1.0, vColor.gb * 0.85 ) * 1.25;";
+
+/** The homestead now standing: the hands are drawn apart from the world, in a scene of their own, and ask here. */
+let hearths: { reaching(at: THREE.Vector3, from: THREE.Vector3): number } | null = null;
+const at = new THREE.Vector3(), turnBack = new THREE.Quaternion();
+/** Turns the light in the hands' own scene towards the fires near the player, or puts it out. */
+export function warmHands(light: THREE.DirectionalLight, camera: THREE.Camera) {
+  const glow = hearths?.reaching(at.setFromMatrixPosition(camera.matrixWorld).setY(at.y - 0.3), light.position) ?? 0;
+  light.intensity = glow * HANDS;
+  if (!glow) return;
+  // from a little above and behind as well: a fire straight ahead would leave the side that is seen in the dark
+  light.position.normalize().applyQuaternion(turnBack.setFromRotationMatrix(camera.matrixWorld).invert()).add(at.set(0, 0.5, 0.7));
+}
+const HANDS = 6;
+
 /**
  * The fires the player has built, worked out by the homestead's own material. Real lights would be paid for by every lit
- * surface on screen; these cost no draw and only touch what has been built. Walls stop them; furniture does not.
+ * surface on screen; these cost no draw and touch only the materials told to catch them. Walls stop them; furniture does not.
  */
 export function candlelit(material: THREE.MeshLambertMaterial) {
   const half = new Uint16Array(BINS * SLOTS * 4), row = new Float32Array(BINS * 4);
@@ -110,9 +154,11 @@ export function candlelit(material: THREE.MeshLambertMaterial) {
   map.needsUpdate = true;
   /** world position, and how brightly it burns now (0: out) */
   const uLamp = { value: Array.from({ length: SLOTS }, () => new THREE.Vector4()) };
+  /** a ball round every fire that burns, so that ground far from them all is told so by one test */
+  const uHearth = { value: new THREE.Vector4() };
   const slots = Array.from({ length: SLOTS }, () => ({ lamp: null as Lamp | null, level: 0 }));
   let lamps: Lamp[] = [], wanted: Lamp[] = [], walls: Wall[] = [], built = false, before = 0;
-  const chosenAt = new THREE.Vector3(Infinity, 0, 0);
+  const mid = new THREE.Vector4(), chosenAt = new THREE.Vector3(Infinity, 0, 0);
   const know = (i: number) => {
     wallsRound(slots[i].lamp!, walls, row);
     for (let k = 0; k < row.length; k++) half[i * row.length + k] = THREE.DataUtils.toHalfFloat(row[k]);
@@ -143,57 +189,71 @@ export function candlelit(material: THREE.MeshLambertMaterial) {
       else uLamp.value[i].w = 0;
     });
     built = false;
+    const lit = uLamp.value.filter((l) => l.w > 0), ball = uHearth.value.set(0, 0, 0, 0);
+    if (!lit.length) return;
+    for (const l of lit) ball.add(mid.set(l.x, l.y, l.z, 0));
+    ball.divideScalar(lit.length);
+    ball.w = (Math.max(...lit.map((l) => Math.hypot(l.x - ball.x, l.y - ball.y, l.z - ball.z))) + REACH) ** 2;
   }
 
   let frame = -1, sun: THREE.DirectionalLight | undefined;
   const eye = new THREE.Vector3();
-  // three calls this for every object drawn with the material, whichever is in view, before it sends the uniforms
-  material.onBeforeRender = (renderer, scene, camera) => {
-    if (renderer.info.render.frame === frame) return;
-    frame = renderer.info.render.frame;
-    if (sun?.parent !== scene) sun = scene.children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight);
-    aim(eye.setFromMatrixPosition(camera.matrixWorld), performance.now() / 1000, inDaylight(sun?.intensity ?? 0));
-  };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uLamp = uLamp;
-    shader.uniforms.uWalls = { value: map };
-    const swap = (from: string, to: string) => {
-      if (!shader.fragmentShader.includes(from)) throw new Error("candlelight: no " + from);
-      shader.fragmentShader = shader.fragmentShader.replace(from, to);
+  const undo: (() => void)[] = [];
+  /** Lets a Lambert material catch the firelight. `flames` is for the one whose vertices may themselves be burning. */
+  function light(mat: THREE.Material, flames = false) {
+    const { onBeforeCompile, onBeforeRender, customProgramCacheKey } = mat, key = customProgramCacheKey.call(mat);
+    // three calls this for every object drawn with the material, whichever is in view, before it sends the uniforms
+    mat.onBeforeRender = (renderer, scene, camera, ...rest) => {
+      onBeforeRender.call(mat, renderer, scene, camera, ...rest);
+      if (renderer.info.render.frame === frame) return;
+      frame = renderer.info.render.frame;
+      if (sun?.parent !== scene) sun = scene.children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight);
+      aim(eye.setFromMatrixPosition(camera.matrixWorld), performance.now() / 1000, inDaylight(sun?.intensity ?? 0));
     };
-    swap("#include <common>", `#include <common>
+    mat.onBeforeCompile = (shader, renderer) => {
+      onBeforeCompile.call(mat, shader, renderer);
+      Object.assign(shader.uniforms, { uLamp, uHearth, uWalls: { value: map } });
+      const swap = (from: string, to: string) => {
+        if (!shader.fragmentShader.includes(from)) throw new Error("candlelight: no " + from);
+        shader.fragmentShader = shader.fragmentShader.replace(from, to);
+      };
+      swap("#include <common>", `#include <common>
 uniform vec4 uLamp[ ${SLOTS} ];
+uniform vec4 uHearth;
 uniform highp sampler2D uWalls;`);
-    swap("#include <opaque_fragment>", `{
-		// a row vector times viewMatrix undoes its turn: back to world space, where the walls are known
-		vec3 here = cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz;
-		vec3 up = ( vec4( normal, 0.0 ) * viewMatrix ).xyz;
-		float pool = 0.0;
-		for ( int i = 0; i < ${SLOTS}; i ++ ) {
-			vec3 ray = here - uLamp[ i ].xyz;
-			float far = dot( ray, ray );
-			if ( uLamp[ i ].w <= 0.0 || far >= ${(REACH * REACH).toFixed(1)} ) continue;
-			float facing = 0.2 - dot( up, ray ) * inversesqrt( far + 1e-4 );
-			if ( facing <= 0.0 ) continue;
-			float run = abs( ray.x ) + abs( ray.z ) + 1e-4;
-			float turn = ray.z < 0.0 ? 0.75 + 0.25 * ray.x / run : 0.25 - 0.25 * ray.x / run;
-			vec4 wall = textureLod( uWalls, vec2( turn + ${(0.5 / BINS).toFixed(8)}, ( float( i ) + 0.5 ) * ${(1 / SLOTS).toFixed(8)} ), 0.0 );
-			vec2 past = smoothstep( 0.0, 0.05, run - 1.0 / max( wall.rg, 1e-4 ) );
-			float rise = ray.y / run;
-			float open = smoothstep( -0.02, 0.02, min( rise - wall.b, wall.a - rise ) );
-			float fade = 1.0 - far * far * ${(1 / REACH ** 4).toFixed(8)};
-			pool += uLamp[ i ].w * facing / 1.2 * fade * fade / ( 0.8 + far ) * ( 1.0 - past.x ) * ( 1.0 - past.y * ( 1.0 - open ) );
-		}
-		// amber by the flame, a dull dusk rose where it gives out
-		outgoingLight += diffuseColor.rgb * pool * mix( vec3( 0.72, 0.42, 0.34 ), vec3( 1.0, 0.56, 0.24 ), min( 1.0, pool * 4.0 ) );
-	}
-	if ( vColor.r > 1.5 ) outgoingLight = vec3( 1.0, vColor.gb * 0.85 ) * 1.25;
-	#include <opaque_fragment>`);
-  };
-  material.customProgramCacheKey = () => "homestead-firelight";
-  material.addEventListener("dispose", () => map.dispose());
+      swap("#include <opaque_fragment>", (flames ? glow("diffuseColor.rgb") + FLAMES : glow(TURF)) + "\n\t#include <opaque_fragment>");
+    };
+    mat.customProgramCacheKey = () => key + "|firelight" + (flames ? 2 : 1);
+    mat.needsUpdate = true;
+    undo.push(() => { Object.assign(mat, { onBeforeCompile, onBeforeRender, customProgramCacheKey }); mat.needsUpdate = true; });
+  }
+  light(material, true);
+
+  /** How much firelight reaches a point, whichever way it faces, and from where. The shader's sum, for what it cannot draw. */
+  function reaching(at: THREE.Vector3, from: THREE.Vector3) {
+    let sum = 0;
+    from.set(0, 0, 0);
+    uLamp.value.forEach((l, i) => {
+      const x = at.x - l.x, y = at.y - l.y, z = at.z - l.z, far = x * x + y * y + z * z;
+      if (l.w <= 0 || far >= REACH * REACH) return;
+      const run = Math.abs(x) + Math.abs(z) + 1e-4, turn = z < 0 ? 0.75 + 0.25 * x / run : 0.25 - 0.25 * x / run;
+      const o = (i * BINS + Math.round(turn * BINS) % BINS) * 4, [solid, wall, sill, head] = [0, 1, 2, 3].map((k) => THREE.DataUtils.fromHalfFloat(half[o + k]));
+      if (run * solid > 1 || run * wall > 1 && (y / run < sill || y / run > head)) return;
+      const fade = 1 - far * far / REACH ** 4, glow = l.w * fade * fade / (0.8 + far);
+      sum += glow;
+      from.x -= x * glow; from.y -= y * glow; from.z -= z * glow;
+    });
+    return sum;
+  }
+  const burning = { reaching };
+  material.addEventListener("dispose", () => {
+    map.dispose();
+    for (const f of undo) f();
+    if (hearths === burning) hearths = null;
+  });
+  hearths = burning;
   return {
-    aim, uLamp, map,
+    aim, light, reaching, uLamp, uHearth, map,
     /** After anything is built, taken down or chosen as home. A fire that is still there burns on; one that is gone is out. */
     refresh(plot: Homestead, yOf: (p: Piece) => number) {
       lamps = lampsOf(plot, yOf);
@@ -203,6 +263,7 @@ uniform highp sampler2D uWalls;`);
         if (slot.lamp) know(i);
         else uLamp.value[i].w = slot.level = 0;
       });
+      if (!lamps.length) uHearth.value.w = 0;
       built = true;
     },
   };

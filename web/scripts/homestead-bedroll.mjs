@@ -67,7 +67,7 @@ try {
   await until(() => window.__veyr.prompt()?.includes("Set home respawn"), null, "the prompt");
   await V("setHour", 23); await step(3);
   await shot("4b-placed-night");
-  const dark = await glow("4b-placed-night");
+  const dark = await glow("4b-placed-night"), sun0 = (await V("lights")).sun;
   await V("setHour", 19.5); await step(3);
   await shot("4c-placed-dusk");
   if (touch) await page.locator(".vm-prompt").first().tap({ force: true }); else await page.keyboard.press("KeyE");
@@ -77,10 +77,12 @@ try {
   const home = await shot("5-home");
   await V("setHour", 23); await step(3);
   await shot("6-home-night");
-  const lit = await glow("6-home-night");
+  const lit = await glow("6-home-night"), sun1 = (await V("lights")).sun;
   console.log("wall above the bed at 23:00, 0-255: before", dark, "with the home candle", lit);
   const [out0, out1] = [await glow("4b-placed-night", GRASS), await glow("6-home-night", GRASS)];
-  assert.ok(Math.max(...out0, ...out1) < 40, `it is night outside in both pictures: ${out0} / ${out1}`);
+  // the candle reaches the grass outside the open front, so the second picture's night is read from the sun itself
+  assert.ok(Math.max(sun0, sun1) < 0.2 && Math.max(...out0) < 40, `it is night outside in both pictures: sun ${sun0} / ${sun1}, unlit grass ${out0}`);
+  assert.ok(out1[0] > out0[0] + 10 && out1[0] > out1[2] * 1.5, `the candle warms the ground in front of the bed: ${out0} to ${out1}`);
   assert.ok(lit[0] > dark[0] + 25 && lit[0] > lit[2] * 1.5, "the candle lights the wall, and warmly");
   await reload();
   await V("setHour", 23); await step(3);

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
-import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
+import { BUILD, BUILD_LIMIT, emptyHomestead, isWall, PLOT, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
 import { bedrollGeometry, createHomeBed } from "./bedroll";
 import { candlelit, kindle } from "./candlelight";
 import type { Colliders } from "./collide";
@@ -123,6 +123,17 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   }
   const fires = candlelit(solid);
   const homeBed = createHomeBed(root, solid, yOf);
+  // the land it is built on catches the firelight too, from the moment it stands there
+  const land = () => {
+    const mats = new Set<THREE.Material>();
+    root.parent!.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && (m.name === "terrain" || m.geometry.userData.grassBlades)) mats.add(m.material as THREE.Material);
+    });
+    for (const m of mats) fires.light(m);
+    root.removeEventListener("added", land);
+  };
+  root.addEventListener("added", land);
   return {
     root,
     refresh(plot: Homestead, enabled: boolean) {
@@ -133,7 +144,10 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       floorCells.clear();
       surfaces = enabled ? plot.pieces.filter((p) => BUILD[p.kind].footprint === "floor" || p.kind === "roof" || p.kind === "stairs") : [];
       for (const p of surfaces) if (BUILD[p.kind].footprint === "floor") floorCells.add(`${p.i}:${p.j}`);
-      if (!enabled) return;
+      if (!enabled) {
+        fires.refresh(emptyHomestead(), yOf); // or the ground would stay lit by what is no longer there
+        return;
+      }
       const scoped = col.scoped("homestead");
       for (const kind of pieceKinds()) {
         const pieces = plot.pieces.filter((p) => p.kind === kind);

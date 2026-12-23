@@ -1,5 +1,6 @@
 // Two rooms side by side, open to the south, seen from outside at night: each fire lights its own room and a wall keeps it there.
-//   node scripts/homestead-firelight.mjs --url http://127.0.0.1:4184/ --out <dir> [--touch] [--tier low|high]
+// --ground instead: a campfire on the bare ground beside a wall, for the grass round it and the hands before it.
+//   node scripts/homestead-firelight.mjs [--ground] --url http://127.0.0.1:4184/ --out <dir> [--touch] [--tier low|high]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
@@ -11,7 +12,7 @@ const h = await open({ url: arg("url", "http://127.0.0.1:4184/"), width: touch ?
 const { V, page } = h;
 const NODRAW = 1e6, X = 12, Z = -49.4, FIRE = [11, -46], WALL = [12, -46];
 /** Ground points in the fire's own room and clear of the fire, straight behind the wall, and at the back of the other room. */
-const POINTS = { own: [9.5, -46], behind: [13, -46], far: [14.6, -45.6] };
+const GROUND = process.argv.includes("--ground"), POINTS = { own: [9.5, -46], behind: [13, -46], far: [14.6, -45.6] };
 const step = (n) => page.evaluate((k) => window.__veyr.step(k), n);
 const until = async (fn, a, what) => { for (let n = 0; n < 200; n++) { if (await page.evaluate(fn, a)) return; await step(3); await page.waitForTimeout(20); } throw new Error(`never: ${what}; the builder says ${await page.locator(".vm-build-status").allInnerTexts()}`); };
 const press = async (key, n) => { if (touch) await page.locator(".vm-build-actions button").nth(n).tap(); else await page.keyboard.press(key); await step(3); };
@@ -74,6 +75,7 @@ async function see(name, hour = 23) {
   const m = (await V("benchFrame")).passes.main, at = {};
   const home = (await V("attribution", 2000)).heaviest.filter((r) => r.pass === "main" && r.owner === "homestead").reduce((n, r) => n + r.calls, 0);
   for (const [k, [x, z]] of Object.entries(POINTS)) at[k] = await V("homesteadScreen", x, z);
+  if (GROUND) at.hand = { x: page.viewportSize().width / 2 - 0.78 * page.viewportSize().height, y: 0.87 * page.viewportSize().height };
   await V("renderMin", NODRAW);
   const seen = await page.evaluate(async ([src, at]) => {
     const img = new Image(); img.src = src; await img.decode();
@@ -95,6 +97,27 @@ try {
   await V("god", true);
   await V("homesteadTestFund", [["mat_wood", 60], ["mat_stone", 40], ["mat_coal", 6], ["mat_copper", 4], ["mat_plank", 4], ["mat_iron", 2], ["mat_glass", 1]]);
   await step(6);
+  if (GROUND) {
+    await place("Wall", ...WALL, 1);
+    const dark = await see("g-dark"), noonDark = await see("g-noon-dark", 12.5);
+    await place("Campfire", ...FIRE);
+    const lit = await see("g-campfire");
+    await see("g-dusk", 19.5);
+    const noon = await see("g-noon", 12.5);
+    await salvage(...FIRE, 1.3);
+    const gone = await see("g-gone");
+    assert.ok(lit.own[0] > dark.own[0] + 20 && lit.own[0] > lit.own[2] * 1.5, `the ground is lit, and warmly: ${dark.own} to ${lit.own}`);
+    assert.ok(lit.hand[0] > dark.hand[0] + 20 && lit.hand[0] > lit.hand[2] * 1.2, `so are the hands: ${dark.hand} to ${lit.hand}`);
+    near(lit.behind, dark.behind, 4, "not the ground behind the wall");
+    assert.equal(lit.home, dark.home + 1, "only the campfire itself is drawn");
+    assert.ok(noon.own[0] - noonDark.own[0] < 20 && noon.hand[0] - noonDark.hand[0] < 20, `faint by day: ${noonDark.own} ${noonDark.hand} to ${noon.own} ${noon.hand}`);
+    for (const k of ["own", "hand"]) near(gone[k], dark[k], 4, k + " is dark again without it");
+    assert.deepEqual(h.errors, []);
+    console.log("ok ", label, "ground");
+    process.exitCode = 0;
+    await h.browser.close();
+    process.exit();
+  }
   for (const x of [9, 11, 13, 15]) await place("Wall", x, -45);
   for (const x of [9, 11, 13, 15]) await place("Floor", x, -46);
   await place("Wall", ...WALL, 1);

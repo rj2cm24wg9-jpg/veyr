@@ -9,7 +9,7 @@ import { ORES, pickFor, SEAMS } from "../game/data/mining.ts";
 import { NIGHT_SLOTS } from "../game/data/night.ts";
 import { SHOPS } from "../game/data/shops.ts";
 import { MOB_LOOT, MOB_SPAWNS, NODE_DEFS } from "../game/data/world.ts";
-import { STATION_NAMES, ZONES, type ZoneId } from "../game/data/zones.ts";
+import { STATION_NAMES, ZONES, type ZoneId, STATIONS, type Station } from "../game/data/zones.ts";
 
 const order = Object.keys(ZONES);
 // short enough for one line on a phone: "Hearthfen & the Giant Forest" is Hearthfen
@@ -80,4 +80,12 @@ export function materialHint(id: string): string | null {
   // a counter in another land is no help while there is a way to it here
   const elsewhere = order.some((z) => z !== shop.zone && found.includes(`in ${at(z as ZoneId)}`));
   return elsewhere ? found : `${found} · also sold at ${shop.name}`;
+}
+
+/** Which counter or fire to walk to for a recipe: the one in this land if there is one. */
+export function stationHint(kind: string, here?: ZoneId): string | null {
+  const station = STATIONS.find((s) => s.kind === kind && s.zone === here) ?? STATIONS.find((s) => s.kind === kind);
+  if (!station) return null;
+  const name = station.name === STATION_NAMES[station.kind as Station] ? `the ${station.name}` : station.name.replace(/^The /, "the ");
+  return `${name} in ${at(station.zone)}`;
 }

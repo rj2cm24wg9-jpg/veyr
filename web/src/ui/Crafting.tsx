@@ -6,7 +6,7 @@ import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/dat
 import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
-import { materialHint } from "./materialHint.ts";
+import { materialHint, stationHint } from "./materialHint.ts";
 import { handBackAfterUpgrade, type ToolUpgrade } from "../game/play/tool-upgrade.ts";
 
 type Craft = Hud["crafts"][number];
@@ -35,6 +35,10 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
   const n = Math.min(qty, max);
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
+  // away from the station: which one to walk to (homestead pieces say their own piece)
+  const goTo = sel && !sel.up && !sel.c.can && !sel.c.stationLock && !sel.c.stationNeed ? stationHint(sel.c.station, hud.zone) : null;
+  // with every material in hand the walk is the next step, so it leads the panel
+  const walkFirst = !!goTo && !!sel && !sel.up && sel.c.inputs.every((i) => i.have >= i.n);
 
   // the held tool can go into its own upgrade (stone pick into copper pick): hand the new one back
   const upgrade = useRef<ToolUpgrade | null>(null);
@@ -136,9 +140,10 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 </div>
               </div>
               {/* short of something: what to fetch comes above the flavour text, where a phone can see it */}
+              {walkFirst && <p className="vm-craft-where need">Needs {sel.station} · go to {goTo}</p>}
               <Needs inputs={sel.c.inputs} quantity={n} />
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
-              <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>
+              {!walkFirst && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : `${sel.c.can ? "At" : "Needs"} ${sel.station}`}{goTo && ` · go to ${goTo}`}</p>}
               {selLock && <p className="vm-craft-where need">{selLock}</p>}
               {sel.c.locked && <p className="vm-craft-where need">Unlocks at level {sel.c.level}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}

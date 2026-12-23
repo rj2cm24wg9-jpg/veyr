@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { materialHint } from "./materialHint.ts";
+import { materialHint, stationHint } from "./materialHint.ts";
 import { BASE_RECIPES, RECIPES } from "../game/data/items.ts";
 
 test("every ingredient of every recipe says where to get it", () => {
@@ -28,4 +28,12 @@ test("a hint fits a phone line: short land names, and no shop in another land", 
   assert.equal(materialHint("mat_wood"), "Gather in Hearthfen");
   assert.equal(materialHint("mat_leather"), "Dropped by Deer in Hearthfen · also sold at Corrin's Stall");
   assert.equal(materialHint("herb_marigold"), "Gather in the Medieval Kingdom · also sold at Harrenvale Market");
+});
+
+test("every station a recipe asks for says where to walk, the one in this land first", () => {
+  for (const r of RECIPES) if (r.station !== "hand") assert.ok(stationHint(r.station), r.id + " at " + r.station);
+  assert.equal(stationHint("forge", "over"), "Mara's Forge in Hearthfen");
+  assert.equal(stationHint("forge", "kingdom"), "Holt's Forge in the Medieval Kingdom");
+  assert.equal(stationHint("bench"), "the Workbench in Hearthfen");
+  assert.equal(stationHint("hand"), null);
 });

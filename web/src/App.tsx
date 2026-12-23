@@ -362,7 +362,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
                 onChange={e => api.setView({ [key]: Number(e.target.value) })} />
               <output>{shown}</output>
             </label>); })}
-          <p>Reduced motion on your device turns off head bob and camera shake.</p>
+          <p>Reduced motion on your device turns off head bob, camera shake and motion blur.</p>
         </>}
       </div>
       <div className="vm-field">
@@ -374,7 +374,20 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             </button>
           ))}
         </div>
-        <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
+        {quality === "high" && (
+          <div className="vm-vol">
+            <span>Motion blur</span>
+            <div className="vm-seg" role="group" aria-label="Motion blur">
+              <button className={hud.motionBlur ? "on" : ""} aria-pressed={hud.motionBlur} onClick={() => api.setMotionBlur(true)}>
+                On
+              </button>
+              <button className={!hud.motionBlur ? "on" : ""} aria-pressed={!hud.motionBlur} onClick={() => api.setMotionBlur(false)}>
+                Off
+              </button>
+            </div>
+          </div>
+        )}
+        <p>High adds reflections, contact shadows, smoother edges, light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
       </div>
       <div className="vm-field">
         <label>Sound</label>

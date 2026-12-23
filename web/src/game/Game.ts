@@ -29,6 +29,7 @@ import { ShadowCache } from "./engine/shadow-cache";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
+import { retierSurfaces, surface } from "./engine/surface.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
@@ -53,7 +54,8 @@ import { toolkitUrl } from "./engine/toolkit";
 import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
-import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
+import { WATER, rockGeo, shared } from "./engine/kit";
+import { encodeAir, installShading, setAir } from "./engine/shading";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
@@ -61,7 +63,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { installIbl, iblIntensity } from "./engine/ibl";
+import { alignEnvironment, installIbl, iblIntensity, iblSpecular } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -245,6 +247,7 @@ export type Hud = {
   musicMuted: boolean;
   nowPlaying: string | null;
   perfHud: boolean;
+  motionBlur: boolean;
   vol: { master: number; music: number; ambience: number; sfx: number };
   combat: boolean;
   charge: number;
@@ -339,6 +342,7 @@ export type GameApi = {
   chest: (type: "deposit" | "withdraw", id: string) => void;
   setView: (change: Partial<View>) => void;
   setQuality: (q: Quality) => void;
+  setMotionBlur: (on: boolean) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
   perfLog: (seconds: number) => void;
@@ -452,12 +456,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   })();
   let simMs = 0;
   /** frames a frozen benchmark view still holds back from drawing; endless until the script has placed the camera */
+  /** High only; the player's own switch, on top of the system's reduced-motion setting. */
+  let motionBlurOn = localStorage.getItem("veyrmarch.motionblur") !== "off";
   let benchGate = BENCH && FREEZE ? Infinity : 0;
   let stepLeft = 0;
   let stepDone: (() => void) | null = null;
   const simNow = () => (FIXED ? simMs : performance.now());
   const wallT = () => (FREEZE ? 0 : simNow() / 1000);
-  installHeightFog();
+  installShading();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance", stencil: false });
   // PERF-FLICKER: three.js asks for every new program's link status and info log as it is made, which makes the browser
   // finish that compile on the spot and gives up its parallel shader compile: a stall wherever a new material is first
@@ -594,13 +600,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       cullGrass(40, grassView);
     }
     passCounter.begin();
+    encodeAir(false);
     if (post.enabled) post.render(rdt);
     else if (hasFire()) {
       // the layer tone-maps itself: give it the renderer's exposure so this path and renderer.render look the same
       fireLayer.exposure = renderer.toneMappingExposure;
       fireLayer.render(scene, camera);
     }
-    else renderer.render(scene, camera);
+    else {
+      encodeAir(true);
+      renderer.render(scene, camera);
+    }
     if (atEye && hands && !building) hands.draw(renderer, scene, camera, sun, hemi);
     passCounter.end();
   };
@@ -608,7 +618,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
   setModelRenderer(renderer); // MESHY-19 GLBs carry embedded KTX2 textures whatever that flag says (engine/models.ts)
   setLowTierModels(() => quality === "low"); // PERF-02: Low wolves load shared_mob_wolf_a_lod1.glb
+  retierSurfaces(); // materials made at import time did not know the tier yet
   post.setLite(quality !== "high");
+  const applyMotionBlur = () => post.setMotionBlur(motionBlurOn && !reducedMotion.matches ? 1 : 0);
+  applyMotionBlur();
+  reducedMotion.addEventListener("change", applyMotionBlur);
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
     const l = new THREE.PointLight(0xff9a50, 0, 16, 1.6);
@@ -2174,7 +2188,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }) : [],
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
-      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, view, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
+      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, view, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, motionBlur: motionBlurOn, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
       inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents), focusFree: focusFree(),
       online: online ? onlineHud() : null,
@@ -2239,7 +2253,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ world build (async so the loader can paint)
   const tick = () => new Promise<void>((res) => requestAnimationFrame(() => res()));
-  const blockMats = ["A", "B", "C"].map((L, i) => own(new THREE.MeshLambertMaterial({ map: blockTex(L, ["#8e2f2f", "#b5893a", "#cdbba6"][i]) }), "shared"));
+  const blockMats = ["A", "B", "C"].map((L, i) => own(surface({ roughness: 0.62, map: blockTex(L, ["#8e2f2f", "#b5893a", "#cdbba6"][i]) }), "shared"));
 
   function loadWorldProp(url: string, parent: THREE.Object3D, position: THREE.Vector3, scale = 1, yaw = 0) {
     void loadModel(url).then((tpl) => {
@@ -3322,7 +3336,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // shrines: rest, wake here after a fall, and travel between the ones you know
     if (homeTravelEnabled && online?.realm.solo) {
       if (!homeMarker) {
-        homeMarker = tag(new THREE.Mesh(rockGeo(73, true, 0x7d8897), new THREE.MeshLambertMaterial({ vertexColors: true })), "prop");
+        homeMarker = tag(new THREE.Mesh(rockGeo(73, true, 0x7d8897), surface({ vertexColors: true })), "prop");
         homeMarker.scale.set(0.57, 1.26, 0.57);
         world.root.add(homeMarker);
       }
@@ -5650,6 +5664,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const tz = P.z;
     camPos.set(tx - Math.sin(camYaw) * camDist, P.y + 3, tz - Math.cos(camYaw) * camDist);
     camera.position.copy(camPos);
+    post.cut();
   }
 
   function updateCamera(dt: number, rdt: number) {
@@ -5659,6 +5674,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const first = view.first && inWorld && !P.dead && !(introCam > 0 && introBoss && mode === "play");
     const returning = atEye && !first;
     if (returning) hands?.lower();
+    if (atEye !== first) post.cut();
     atEye = first;
     if (playerRig && (first || returning)) playerRig.group.visible = !first;
     const near = first ? 0.045 : 0.15;
@@ -5828,7 +5844,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const shadowUp = new THREE.Vector3();
   const shadowUpW = new THREE.Vector3(0, 1, 0);
   const shadowFocus = new THREE.Vector3();
-  const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
+  const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sky: 1, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
   // PERF-01: updateLighting ran a linear child scan, a fresh grade object and a fresh sorted
   // light-candidate list on every frame. The window mesh is looked up once, the night grade is one
   // reused object, and the light list is re-sorted at most 4x/s (or on zone / day-night change).
@@ -5842,6 +5858,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let lightCandsZ = 0;
   let lightCandsZone: ZoneId | null = null;
   let lightCandsNight = false;
+  const airGlow = new THREE.Color();
   function lerpHex(a: number, b: number, t: number, out: THREE.Color) {
     return out.copy(cA.setHex(a)).lerp(cB.setHex(b), t);
   }
@@ -5975,6 +5992,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     {
       const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || BENCH || FREEZE;
       const k = snapLit ? 1 : 1 - Math.exp(-rdt * 3);
+      litEased.sky += ((!ZONES[P.zone].indoor || openSky || mode === "title" ? 1 : 0) - litEased.sky) * k;
       litEased.ready = true;
       litEased.zone = P.zone;
       litEased.sunI += (sun.intensity - litEased.sunI) * k;
@@ -6027,6 +6045,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const wild = (env.sky ??= { dark: 0, foul: 0 });
     wild.dark = 1 - dayK;
     wild.foul = wxOpen ? Math.max(wx.precip, wx.storm, wx.fog) : 0;
+    // haze lights up around a low sun; cloud and night put it out, and a roof keeps it out
+    const lowSun = 1 - 0.7 * THREE.MathUtils.smoothstep(sunDir.y, 0.1, 0.85);
+    airGlow.copy(fog.color).lerp(sun.color, 0.7).multiplyScalar(1.15);
+    const spec = THREE.MathUtils.lerp(iblSpecular(true, fog.color), iblSpecular(false, fog.color), litEased.sky);
+    setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
+    alignEnvironment(scene, sunDir);
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -6096,7 +6120,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       windowMeshSearched = true;
       windowMesh = world.root.children.find((c) => c.name === "window") as THREE.Mesh | undefined;
     }
-    if (windowMesh) (windowMesh.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + night * 1.6;
+    if (windowMesh) (windowMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + night * 1.6;
     for (const s of world.shafts) s.visible = P.zone === "over" && dayK > 0.5 && quality !== "low";
     (world.shafts[0]?.material as THREE.MeshBasicMaterial | undefined)?.opacity !== undefined &&
       // fades from zero where the shafts appear (dayK 0.5), so they do not pop in at a fixed hour
@@ -8710,6 +8734,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       disposed = true;
       cancelAnimationFrame(raf);
       hands?.dispose();
+      reducedMotion.removeEventListener("change", applyMotionBlur);
       perfHud.dispose();
       steed?.dispose();
       companion.dispose();
@@ -8919,6 +8944,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     perfLog: (seconds) => void perfHud.log(seconds),
     setView,
+    setMotionBlur(on) {
+      motionBlurOn = on;
+      localStorage.setItem("veyrmarch.motionblur", on ? "on" : "off");
+      applyMotionBlur();
+      push();
+    },
     setQuality(q) {
       quality = q;
       shadowCache.invalidate();
@@ -8927,6 +8958,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.enabled = q !== "low";
       post.setLite(q !== "high");
       post.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, renderer.getPixelRatio());
+      retierSurfaces();
       renderer.shadowMap.enabled = q !== "low";
       sun.castShadow = q !== "low";
       renderer.shadowMap.type = THREE.PCFShadowMap;

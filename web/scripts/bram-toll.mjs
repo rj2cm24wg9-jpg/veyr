@@ -98,13 +98,15 @@ try {
       await V("step", 40); // a breath after the lane has stopped turning
       const p0 = await me(), b0 = await boss(); let took = 0, bitten = p0.action === "hurt";
       assert.equal(b0.st, "chargetell", "still winding up");
+      const asideOf = (q) => +((q.x - b0.x) * Math.cos(b0.yaw) - (q.z - b0.z) * Math.sin(b0.yaw)).toFixed(2); // metres off the middle of his lane
       const way = [], side = go && await openWay(p0, [1, -1].map((k) => b0.yaw + (k * Math.PI) / 2));
-      if (go) { await V("face", side, 0.42); await page.keyboard.down("KeyW"); }
-      for (let i = 0; i < 90 && ["chargetell", "charge"].includes((await boss()).st); i++) { const at = await me(), was = at.hp; if (i % 8 === 0) way.push(+Math.hypot(at.x - p0.x, at.z - p0.z).toFixed(2)); await V("step", 1); if ((await boss()).st !== "chargetell") took = Math.max(took, was - (await me()).hp); else bitten ||= (await me()).hp < was - 0.5; }
-      if (go) await page.keyboard.up("KeyW");
+      const key = Math.cos(side - b0.yaw - Math.PI / 2) > 0 ? "KeyD" : "KeyA"; // facing him and stepping aside: the camera keeps to him, so "forward" would bend along the lane
+      if (go) { await look(); await page.keyboard.down(key); }
+      for (let i = 0; i < 90 && ["chargetell", "charge"].includes((await boss()).st); i++) { const at = await me(), was = at.hp; if (i % 6 === 0) way.push(asideOf(at)); await V("step", 1); if ((await boss()).st !== "chargetell") took = Math.max(took, was - (await me()).hp); else bitten ||= (await me()).hp < was - 0.5; }
+      if (go) await page.keyboard.up(key);
       await V("god", true);
-      const p1 = await me(), dx = p1.x - b0.x, dz = p1.z - b0.z;
-      console.log(name, "charge:", go ? "walks aside" : "stays", JSON.stringify({ took: Math.round(took), moved: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), aside: +(dx * Math.cos(b0.yaw) - dz * Math.sin(b0.yaw)).toFixed(2), ran: +Math.hypot((await boss()).x - b0.x, (await boss()).z - b0.z).toFixed(1), way }));
+      const p1 = await me();
+      console.log(name, "charge:", go ? "walks aside" : "stays", JSON.stringify({ took: Math.round(took), moved: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), bitten, ran: +Math.hypot((await boss()).x - b0.x, (await boss()).z - b0.z).toFixed(1), way }));
       if (go && took >= 20 && bitten && tries < 5) { console.log(name, "bitten on the way: again"); await V("step", 40); continue; }
       if (go) assert.ok(took < 20, "beside the lane: not his"); else assert.ok(took > 20, "in the lane: struck");
       await V("step", 40);

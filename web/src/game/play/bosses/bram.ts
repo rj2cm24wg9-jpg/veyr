@@ -5,7 +5,7 @@ import { selectDisposable, type DisposeLater } from "../../engine/dispose.ts";
 import type { Decal } from "../../engine/fx.ts";
 import { Poser, buildHuman, characterMaterial, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig.ts";
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
-import { BossPoise, Pressure } from "../../data/bosstune.ts";
+import { BossPoise, Pressure, fightersOf } from "../../data/bosstune.ts";
 import { Flinch } from "../../systems/combat/react.ts";
 import { drive } from "../../systems/combat/body.ts";
 import { StrikeMark, carry, rock } from "../strikemark.ts";
@@ -13,7 +13,7 @@ import { ff } from "../../../ui/flags.ts";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
-import type { Mob } from "../mobs.ts";
+import { Mob, MOB_KINDS, type MobSnap } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
 
 /**
@@ -41,14 +41,18 @@ const TELLS: St[] = ["tell", "chargetell", "leaptell", "leap"];
 const COMMITTED: St[] = ["intro", "enrage", "leap", "slam", "charge", "dying", "dead", "dormant"];
 
 const CHARGE_LEN = 11;
+const CHARGE_RADIUS = 1.6;
 const CHARGE_T = 0.5;
-/** How near a body the rush strikes: the lane it draws is as wide, and ends as far past its last step. */
-const RUSH_R = 1.6;
 /** How far the step into a blow carries him: the mark is drawn that much longer. */
 const STEP = 0.45;
 /** How much of a boss's own weight his stride answers to (systems/combat/body.ts). */
 const STRIDE = 0.5;
-const LEAP_TELL = 0.3;
+const CHARGE_TELL = 0.9;
+const LEAP_TELL = 0.8;
+/** The coach teaches "red on the ground is a blow coming"; moss green vanished into the grass here. */
+const DANGER = 0xd8452a;
+/** He picks his spot, then commits to it: the ring stands still this long before he leaves the ground. */
+const LEAP_LOCK = 0.35;
 const LEAP_AIR = 0.45;
 
 export type BramSnap = {
@@ -56,6 +60,7 @@ export type BramSnap = {
   eg: number; tx: number; tz: number; mv: number; cb: number; sd: number;
   /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
   pp?: number;
+  adds?: MobSnap[];
 };
 
 const LOOK: HumanLook = {
@@ -194,12 +199,37 @@ export class Bram implements Boss {
     this.lastHit.clear();
   }
 
+  private clearAdds(defer?: DisposeLater) {
+    for (const add of this.adds) add.dispose(defer);
+    this.adds.length = 0;
+  }
+
+  private makeAdd(key: string, x: number, z: number) {
+    const add = new Mob("goblin", x, z, this.def.zone, this.env, false);
+    add.key = key;
+    add.summoned = true;
+    this.adds.push(add);
+    return add;
+  }
+
+  private summon() {
+    const fighters = fightersOf(Math.max(this.env.party?.(this.def.id) ?? 1, this.foes().filter((q) => this.inRing(q)).length));
+    const offsets = fighters >= 3 ? [-4, 4] : [4];
+    for (const [i, offset] of offsets.entries()) {
+      const spot = this.env.col.resolve(this.cx + offset, this.cz + 1, 0.45);
+      const add = this.makeAdd(`${this.def.id}-add-${i}`, spot.x, spot.z);
+      add.state = "chase";
+      add.aggro = true;
+      add.cd = 1.5;
+      this.env.dust.burst(16, add.x, add.y + 0.4, add.z, 3, 0x8aa040, 0.65, 0.3);
+    }
+  }
+
   dispose(defer?: DisposeLater) {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearAdds(defer);
     this.clearFight();
-    for (const mob of this.adds) mob.dispose(defer);
-    this.adds.length = 0;
     const actor = this.actor;
     actor?.dispose(defer);
     this.actor = null;
@@ -220,6 +250,7 @@ export class Bram implements Boss {
 
   reset() {
     this.clearFight();
+    this.clearAdds();
     this.tide.reset();
     this.hp = this.max;
     this.st = "dormant";
@@ -239,6 +270,7 @@ export class Bram implements Boss {
 
   setDead() {
     this.clearFight();
+    this.clearAdds();
     this.st = "dead";
     this.hp = 0;
     this.phaseN = 2;
@@ -311,6 +343,7 @@ export class Bram implements Boss {
   setPuppet(on: boolean) {
     if (this.puppet === on) return;
     this.puppet = on;
+    this.clearAdds();
     this.net = null;
     this.target = null;
     if (!on && this.fighting && !["intro", "stalk", "enrage", "stagger", "hurt", "recover"].includes(this.st)) {
@@ -326,6 +359,7 @@ export class Bram implements Boss {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw),
       hp: this.hp, ph: this.phaseN, eg: this.enraged ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), cb: this.comboI, sd: this.side,
       pp: this.tide.party,
+      adds: this.adds.map((add) => add.snap()),
     };
   }
 
@@ -347,6 +381,7 @@ export class Bram implements Boss {
       // what the state's marks are drawn from, before it begins
       this.phaseN = sn.ph;
       this.comboI = sn.cb;
+      this.comboN = sn.ph >= 3 ? 4 : sn.ph === 2 ? 3 : 2;
       this.tx = sn.tx;
       this.tz = sn.tz;
       this.dur = Math.max(0.001, sn.d);
@@ -364,7 +399,27 @@ export class Bram implements Boss {
     this.tz = sn.tz;
     this.mv = sn.mv;
     this.comboI = sn.cb;
+    this.comboN = sn.ph >= 3 ? 4 : sn.ph === 2 ? 3 : 2;
     this.side = sn.sd || 1;
+    if (this.puppet) {
+      // Older runners omit adds. Only mirror the two reserved goblin slots,
+      // never arbitrary mob keys from a stale or malformed zone packet.
+      const incoming = this.fighting && sn.eg && Array.isArray(sn.adds)
+        ? sn.adds.slice(0, 2).filter((a) => Array.isArray(a) &&
+            (a[0] === `${this.def.id}-add-0` || a[0] === `${this.def.id}-add-1`) &&
+            a.length >= 9 && a.slice(1, 9).every(Number.isFinite) && MOB_KINDS[a[8]] === "goblin")
+        : [];
+      for (let i = this.adds.length - 1; i >= 0; i--) {
+        if (incoming.some(([key]) => key === this.adds[i].key)) continue;
+        this.adds[i].dispose();
+        this.adds.splice(i, 1);
+      }
+      for (const snap of incoming) {
+        const add = this.adds.find((m) => m.key === snap[0]) ?? this.makeAdd(snap[0], snap[1], snap[2]);
+        add.setPuppet(true);
+        add.applySnap(snap);
+      }
+    }
   }
 
   update(dt: number, inArena: boolean) {
@@ -373,7 +428,10 @@ export class Bram implements Boss {
     const glow = this.phaseN >= 3 && this.fighting ? 0x2a3a0c : this.phaseN === 2 && this.fighting ? 0x1a2408 : 0x000000;
     this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : glow);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.6;
-    if (this.puppet) return this.puppetUpdate(dt);
+    if (this.puppet) {
+      for (const add of this.adds) add.update(dt);
+      return this.puppetUpdate(dt);
+    }
     // the roots answer under whoever crowds him, from phase two on
     if (this.fighting && this.st !== "intro" && this.st !== "enrage") {
       for (const h of this.tide.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - this.cx, q.z - this.cz) <= this.def.reach), this.x, this.z)) {
@@ -395,6 +453,7 @@ export class Bram implements Boss {
       return;
     }
     this.think(dt);
+    for (const add of this.adds) add.update(dt);
   }
 
   // ------------------------------------------------------------ helpers
@@ -476,9 +535,9 @@ export class Bram implements Boss {
     // BODY-01: the ground is fixed as the blow begins, and it is what the blow is judged by
     this.live.clear();
     const at = this.puppet && this.net ? this.net : this;
-    if (st === "swing") this.live.set({ ...this.swingReach(), x: at.x, z: at.z, yaw: at.yaw }, this.y, 0x8aa040, this.dur * 0.7);
-    else if (st === "charge") this.live.set({ shape: 2, size: CHARGE_LEN + RUSH_R, half: 0, width: RUSH_R, x: at.x, z: at.z, yaw: at.yaw }, this.y, 0x8aa040, this.dur);
-    else if (st === "slam") this.live.set({ shape: 0, size: 2.8, half: 0, width: 0, x: this.tx, z: this.tz, yaw: 0 }, this.y, 0x8aa040, 0.12);
+    if (st === "swing") this.live.set({ ...this.swingReach(), x: at.x, z: at.z, yaw: at.yaw }, this.y, DANGER, this.dur * 0.7);
+    else if (st === "charge") this.live.set({ shape: 2, size: CHARGE_LEN + CHARGE_RADIUS, half: 0, width: CHARGE_RADIUS, x: at.x, z: at.z, yaw: at.yaw }, this.y, DANGER, this.dur);
+    else if (st === "slam") this.live.set({ shape: 0, size: 2.8, half: 0, width: 0, x: this.tx, z: this.tz, yaw: 0 }, this.y, DANGER, 0.12);
     switch (st) {
       case "swing":
         this.sfx.swing(this.comboI >= 2);
@@ -578,7 +637,7 @@ export class Bram implements Boss {
 
   /** What a combo blow covers, his step into it included: drawn by the tell, judged by the swing. */
   private swingReach() {
-    const last = this.comboI >= (this.puppet ? Math.min(4, this.phaseN + 1) : this.comboN) - 1;
+    const last = this.comboI >= this.comboN - 1;
     return { shape: 1 as const, size: (last ? 3.4 : 3.1) + STEP, half: last ? 0.75 : 1.05, width: 0 };
   }
 
@@ -591,15 +650,14 @@ export class Bram implements Boss {
     if (this.st === "dying" || this.st === "dead") return;
     this.env.decals.release(this.decal);
     this.decal = null;
+    this.clearAdds();
     this.kx = this.kz = 0;
     this.mv = 0;
     this.go("dying", 3.5);
   }
 
-  /** Starts the next combo blow's tell (≥ 0.5 s). */
   private startBlow(first: boolean) {
-    const t = first ? 0.55 : 0.5;
-    this.go("tell", t);
+    this.go("tell", first ? 0.8 : 0.65);
   }
 
   // ------------------------------------------------------------ the fight (runs where the world runs)
@@ -613,11 +671,14 @@ export class Bram implements Boss {
     let strafe = 0;
 
     // phase change: the forest rages, once
-    if (this.fighting && !COMMITTED.includes(this.st) && !this.enraged && this.hp <= this.max * 0.5) {
+    // never mid-attack: a tell on the ground always plays out, so the dodge or block it asks for still counts
+    const free = this.fighting && !COMMITTED.includes(this.st) && !TELLS.includes(this.st) && this.st !== "swing";
+    if (free && !this.enraged && this.hp <= this.max * 0.5) {
       this.enraged = true;
       this.phaseN = 2;
       this.go("enrage", 1.5);
-    } else if (this.fighting && this.phaseN === 2 && !COMMITTED.includes(this.st) && ff("poise") && this.hp <= this.max * 0.2) {
+      this.summon();
+    } else if (free && this.phaseN === 2 && ff("poise") && this.hp <= this.max * 0.2) {
       // the heartwood splits, once: shorter pauses, four-hit combos, more leaps and charges
       this.phaseN = 3;
       this.env.floater("The heartwood splits!", this.x, this.y + 2.8, this.z, "crit");
@@ -649,7 +710,7 @@ export class Bram implements Boss {
           if (d > 5 && d < 14 && r < 0.45) {
             this.tx = p.x;
             this.tz = p.z;
-            this.go("chargetell", 0.6);
+            this.go("chargetell", CHARGE_TELL);
             break;
           }
           if (this.phaseN >= 2 && d > 3.5 && d < 13 && r >= 0.45 && r < 0.8) {
@@ -698,7 +759,7 @@ export class Bram implements Boss {
           else if (this.phaseN >= 2 && rng() < (this.phaseN === 3 ? 0.5 : 0.35) && p && d > 4) {
             this.tx = p.x;
             this.tz = p.z;
-            this.go("chargetell", 0.6);
+            this.go("chargetell", CHARGE_TELL);
           } else this.go("recover", this.phaseN === 3 ? 0.25 : this.phaseN === 2 ? 0.35 : 0.6);
         }
         break;
@@ -719,14 +780,13 @@ export class Bram implements Boss {
         const sp = CHARGE_LEN / CHARGE_T;
         const bumped = carry(this, Math.sin(this.yaw) * sp * dt, Math.cos(this.yaw) * sp * dt, 0.7, env.col);
         if (rng() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: rng() - 0.5, vy: 0.8, vz: rng() - 0.5, life: 0.5, size: 0.35, color: 0x4a4438, a: 0.5, grav: 1 });
-        this.strike((q) => this.live.has(q) && Math.hypot(q.x - this.x, q.z - this.z) < RUSH_R, 22 + (Math.min(this.phaseN, 2) - 1) * 2, { knock: 3 });
+        this.strike((q) => this.live.has(q) && Math.hypot(q.x - this.x, q.z - this.z) < CHARGE_RADIUS, 22 + (Math.min(this.phaseN, 2) - 1) * 2, { knock: 3 });
         if (this.t <= 0 || bumped) this.go("recover", 0.7);
         break;
       }
       case "leaptell":
         this.faceTo(this.tx, this.tz, 6, dt);
-        // he picks his spot, then commits to it: the ring stands still before he leaves the ground
-        if (p && k < 0.6) {
+        if (p && this.t > LEAP_LOCK) {
           this.tx += (p.x - this.tx) * Math.min(1, dt * 4);
           this.tz += (p.z - this.tz) * Math.min(1, dt * 4);
         }
@@ -862,7 +922,6 @@ export class Bram implements Boss {
     let action: HumanAction = "none";
     let at = 0;
     let over: Over = null;
-    const green = 0x8aa040;
     switch (this.st) {
       case "intro":
         over = k < 0.7 ? "low" : null;
@@ -873,7 +932,7 @@ export class Bram implements Boss {
       case "tell":
         action = blow;
         at = split * ease(k);
-        this.decal?.show(1, this.x, this.y, this.z, this.yaw, this.swingReach().size, k, { half: this.swingReach().half, color: green });
+        this.decal?.show(1, this.x, this.y, this.z, this.yaw, this.swingReach().size, k, { half: this.swingReach().half, color: DANGER });
         break;
       case "swing":
         action = blow;
@@ -882,7 +941,7 @@ export class Bram implements Boss {
       case "chargetell":
         action = "thrust";
         at = 0.35 * ease(k);
-        this.decal?.show(2, this.x, this.y, this.z, this.yaw, CHARGE_LEN + RUSH_R, k, { w: RUSH_R, color: green });
+        this.decal?.show(2, this.x, this.y, this.z, this.yaw, CHARGE_LEN + CHARGE_RADIUS, k, { w: CHARGE_RADIUS, color: DANGER });
         break;
       case "charge":
         action = "thrust";
@@ -892,14 +951,14 @@ export class Bram implements Boss {
         action = "charge";
         at = k * 0.5;
         const pk = (k * LEAP_TELL) / (LEAP_TELL + LEAP_AIR);
-        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: green });
+        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: DANGER });
         break;
       }
       case "leap": {
         action = "heavy";
         at = 0.2 * k;
         const pk = (LEAP_TELL + k * LEAP_AIR) / (LEAP_TELL + LEAP_AIR);
-        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: green });
+        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: DANGER });
         break;
       }
       case "slam":

@@ -64,6 +64,7 @@ export class Decal {
     });
     const g = new THREE.PlaneGeometry(2, 2);
     g.rotateX(-Math.PI / 2);
+    g.rotateY(Math.PI); // laid flat, its far end faces -Z; whoever casts it faces +Z
     this.mesh = tag(new THREE.Mesh(g, this.mat), "fx");
     this.mesh.renderOrder = 4;
     this.mesh.visible = false;

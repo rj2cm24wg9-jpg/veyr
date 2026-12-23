@@ -69,6 +69,7 @@ import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import type { Scene as RiverScene } from "./engine/riverlife";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
@@ -636,6 +637,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const glowI = { value: 0 };
   const dust = new Particles(900, false, pxScale);
   const sparks = new Particles(700, true, pxScale);
+  // the running water of Hearthfen (engine/river.ts, engine/riverlife.ts)
+  const riverBodies: { x: number; z: number }[] = [];
+  const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low" };
+  // the time of day, so that everyone on a bank sees the same leap
+  const riverClock = () => (FREEZE || FIXED ? wallT() : Date.now() / 1000);
+  const riverSplash = (x: number, y: number, z: number, hard: number) =>
+    dust.burst(Math.round(4 + hard * 8), x, y + 0.05, z, 0.5 + hard * 0.7, 0xc4d0cc, 0.45, 0.07, { up: 1 + hard * 1.5, grav: 9, a: 0.75, spread: 0.4 });
   const weather = new WeatherScaffold(quality);
   scene.add(dust.points, sparks.points);
   scene.add(weather.root);
@@ -6424,6 +6432,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       n.mesh.scale.setScalar(s);
     }
     // water and gate
+    if (P.zone === "over") {
+      riverBodies.length = 0;
+      riverBodies.push(P);
+      if (online) for (const r of online.remotes.values()) if (r.state.zone === "over" && r.live(performance.now())) riverBodies.push(r.rig.group.position);
+      riverScene.now = riverClock();
+      riverScene.dt = dt;
+      riverScene.eye = P;
+      riverScene.dark = env.sky?.dark ?? 0;
+      riverScene.foul = env.sky?.foul ?? 0;
+      riverScene.quality = quality;
+      world.stream.update(dt, env.sky ? wx.precip : 0);
+      world.riverLife.update(riverScene, riverSplash);
+    }
     world.gate.sealMat.uniforms.uTime.value = t;
     if (gateOpening) {
       gateT += dt;
@@ -9197,6 +9218,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     combatLog: () => combatLog.slice(),
     /** ARCHERY-02: arrows now in the air or stuck where they struck */
     arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
+    river: () => world && { ...world.riverLife.shown(), rings: world.stream.live() },
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),

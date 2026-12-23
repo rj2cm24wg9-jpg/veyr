@@ -1,7 +1,7 @@
-// A bedroll in the corner of a small house, in first person: previewed, turned, placed, made home, woken in, reloaded and salvaged.
+// A bedroll in the corner of a small house, in first person: previewed, turned, placed, made home (its candle lights the room), woken in, reloaded and salvaged.
 //   node scripts/homestead-bedroll.mjs --url http://127.0.0.1:4184/ --out <dir> [--touch] [--tier low|high]
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const out = arg("out", "homestead-bedroll"), touch = process.argv.includes("--touch"), tier = arg("tier", "low"), label = (touch ? "phone-" : "desktop-") + tier;
@@ -12,6 +12,14 @@ const { V, page } = h;
 const NODRAW = 1e6, X = 11, Z = -48.2, BED = [11, -46];
 const step = (n) => page.evaluate((k) => window.__veyr.step(k), n);
 const shot = async (name) => { await V("renderMin", 1); await step(3); await page.screenshot({ path: `${out}/${label}-${name}.png`, timeout: 90000 }); const m = (await V("benchFrame")).passes.main; await V("renderMin", NODRAW); return { calls: m.calls, tris: m.tris }; };
+/** Mean red, green and blue of a patch of the picture: the wall behind the bed, and the grass outside. */
+const WALL = [0.42, 0.18, 0.12, 0.1], GRASS = [0.42, 0.8, 0.12, 0.05];
+const glow = async (name, at = WALL) => page.evaluate(async ([src, [x, y, w, d]]) => {
+  const img = new Image(); img.src = src; await img.decode();
+  const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+  c.drawImage(img, img.width * x, img.height * y, img.width * w, img.height * d, 0, 0, 1, 1);
+  return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+}, ["data:image/png;base64," + readFileSync(`${out}/${label}-${name}.png`, "base64"), at]);
 const until = async (fn, a, what) => { for (let n = 0; n < 200; n++) { if (await page.evaluate(fn, a)) return; await step(3); await page.waitForTimeout(20); } throw new Error(`never: ${what}; the builder says ${await page.locator(".vm-build-status").allInnerTexts()}, the prompt ${await V("prompt")}`); };
 const press = async (key, n) => { if (touch) await page.locator(".vm-build-actions button").nth(n).tap(); else await page.keyboard.press(key); await step(3); };
 const says = (t) => until((t) => document.querySelector(".vm-build-status")?.textContent.includes(t), t, t);
@@ -57,12 +65,25 @@ try {
   const placed = await shot("4-placed");
   console.log("ok  previewed, turned and placed for 2 wood and 2 fibre");
   await until(() => window.__veyr.prompt()?.includes("Set home respawn"), null, "the prompt");
+  await V("setHour", 23); await step(3);
+  await shot("4b-placed-night");
+  const dark = await glow("4b-placed-night");
+  await V("setHour", 19.5); await step(3);
+  await shot("4c-placed-dusk");
   if (touch) await page.locator(".vm-prompt").first().tap({ force: true }); else await page.keyboard.press("KeyE");
   await until(() => /Home respawn set/.test(document.body.innerText), null, "home set");
+  await shot("5a-home-dusk");
+  await V("setHour", 15); await step(3);
   const home = await shot("5-home");
   await V("setHour", 23); await step(3);
   await shot("6-home-night");
+  const lit = await glow("6-home-night");
+  console.log("wall above the bed at 23:00, 0-255: before", dark, "with the home candle", lit);
+  const [out0, out1] = [await glow("4b-placed-night", GRASS), await glow("6-home-night", GRASS)];
+  assert.ok(Math.max(...out0, ...out1) < 40, `it is night outside in both pictures: ${out0} / ${out1}`);
+  assert.ok(lit[0] > dark[0] + 25 && lit[0] > lit[2] * 1.5, "the candle lights the wall, and warmly");
   await reload();
+  await V("setHour", 23); await step(3);
   await shot("7-reloaded");
   await V("god", false);
   await V("teleport", X - 12, Z - 6, "over");

@@ -78,6 +78,7 @@ import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, to
 import { signReads } from "./world/hearthfen-market";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { createCampMeal, type CampMeal, type MealHud } from "./world/camp-meal";
+import { mealHeld } from "./systems/meal-loop.ts";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
 import { STARTER_EXIT } from "./world/excavationProtection";
@@ -5939,6 +5940,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const at = world.anchors.gladeCamp;
     meal.tick(dt, {
       key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
+      held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),
       count: (id) => countOf(items, id), away: P.zone === "over" ? Math.hypot(P.x - at.x, P.z - at.z) : null,
     });
   }

@@ -31,6 +31,12 @@ export function mealBegins(f: { level: number; bellDone: boolean; hunger: number
   return f.bellDone && f.level <= MEAL_LEVEL && (f.meat > 0 || f.roast > 0 || f.hunger < 70 || f.near);
 }
 
+/**
+ * A newcomer has one task at a time: supper is not put to them until a piece of armour is on. Past the newcomer levels,
+ * or once the castle road has been walked, there is no armour step left to wait for.
+ */
+export const mealHeld = (f: { level: number; armoured: boolean; castleBegun: boolean }) => f.level <= MEAL_LEVEL && !f.armoured && !f.castleBegun;
+
 export type MealLine = { title: string; sub: string };
 export function mealLine(stage: MealStage): MealLine {
   switch (stage) {

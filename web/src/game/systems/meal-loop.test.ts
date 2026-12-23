@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { RECIPES } from "../data/items.ts";
 import { MOB_LOOT } from "../data/world.ts";
 import { STATIONS } from "../data/zones.ts";
-import { MEAL_LEVEL, mealBegins, mealLine, mealStage } from "./meal-loop.ts";
+import { MEAL_LEVEL, mealBegins, mealHeld, mealLine, mealStage } from "./meal-loop.ts";
 
 const f = (v: Partial<Parameters<typeof mealStage>[0]> = {}) => ({ meat: 0, wood: 0, roast: 0, lit: false, ...v });
 
@@ -27,4 +27,10 @@ test("what the card asks for exists: rabbits drop meat, and the glade fire roast
   const roast = RECIPES.find((r) => r.out === "cons_roast" && r.station === "cook");
   assert.deepEqual(roast?.inputs, [{ id: "mat_meat", n: 1 }]);
   for (const s of ["meat", "wood", "light", "cook", "eat", "done"] as const) assert.ok(mealLine(s).title && mealLine(s).sub.length <= 90, s);
+});
+
+test("supper waits for a newcomer's first armour, and for nobody past that", () => {
+  const at = { level: 3, armoured: false, castleBegun: false };
+  assert.equal(mealHeld(at), true);
+  for (const why of [{ armoured: true }, { castleBegun: true }, { level: MEAL_LEVEL + 1 }]) assert.equal(mealHeld({ ...at, ...why }), false);
 });

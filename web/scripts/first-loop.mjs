@@ -255,7 +255,7 @@ async function playCap() {
   await capOn();
 }
 /** From Sera having hides to talk about to the cap on the head. */
-async function capOn() {
+async function capOn(at = {}) {
   await V("teleport", 0, 14, "over"); await V("face", 0); await V("step", 10); await expect("Speak to Sera", 1); await quiet(); await shot("h1-speak");
   const said = [];
   for (let i = 0; i < 60 && (await V("state")).mode !== "talk"; i++) { if (i % 6 === 0) { const n = await V("npc", "sera"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 2); } await V("step", 5); await V("interact"); await page.waitForTimeout(60); }
@@ -274,6 +274,7 @@ async function capOn() {
   await V("teleport", 5, 6, "over"); await V("face", 0.2); await V("step", 10); await quiet(); await shot("h4-bench");
   await V("teleport", 7.6, 13, "over"); await V("step", 10);
   if (before) { await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await tipless(); await shot("h6-dressed"); return; }
+  await at.before?.();
   if (only === "portrait") { // one that was found instead: it waits in the bag for a tap
     await V("give", "arm_leather_head", 1); await expect("Put on your armour", 3); await quiet(); await shot("h5-wear"); await tapCard("Put it on");
   } else { await shot("h5-make"); await craft("Leather Cap", "arm_leather_head"); }
@@ -495,6 +496,8 @@ async function until(ok, what, steps = 8) {
 const trail = () => page.evaluate(() => [...document.querySelectorAll(".vm-toy")].map((c) => c.textContent).join(" "));
 /** A player who opens the chest, leaves the pick for later and goes after the wolves first. */
 async function playNewcomer() {
+  // supper waits for the armour: note any sight of its card until the cap is on
+  await page.evaluate(() => new MutationObserver(() => { if (document.querySelector(".vm-meal")) window.__supper = true; }).observe(document.body, { childList: true, subtree: true }));
   await playWolves(async () => {
     await V("teleport", -7, -14.3, "over"); await V("face", -Math.PI / 2 - 0.5); await V("step", 40);
     await until(async () => (await V("prompt")) === "Open your chest", "the chest can be opened", 30);
@@ -508,7 +511,9 @@ async function playNewcomer() {
   await errand();
   assert.doesNotMatch(await trail(), /pick/i, "no detour to stone afterwards");
   await swordOn();
-  await capOn();
+  await capOn({ before: async () => { assert.ok((await count("mat_meat")) > 0, "there is meat for supper"); assert.equal(await page.evaluate(() => !!window.__supper), false, "no supper card before the armour"); note("ok: no supper card up to the cap"); } });
+  await until(async () => (await page.locator(".vm-meal").count()) === 1, "supper is put to them once dressed", 30);
+  await quiet(); await shot("n2-supper"); note("ok: supper once dressed", await page.locator(".vm-meal").innerText());
 }
 let ok = false;
 try {

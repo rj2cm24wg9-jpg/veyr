@@ -11,6 +11,8 @@ import { MEAL_LEVEL, mealBegins, mealLine, mealStage, type MealStage } from "../
 export type MealHud = { stage: MealStage; title: string; sub: string; away: number | null };
 export type MealTick = {
   key: string; level: number; bellDone: boolean; hunger: number;
+  /** something else comes first: no card, mark or prompt yet (mealHeld) */
+  held: boolean;
   count: (item: string) => number;
   /** metres from the fire, or null in another zone */
   away: number | null;
@@ -79,7 +81,7 @@ export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground:
       else {
         if (!kept.on && mealBegins({ level: f.level, bellDone: f.bellDone, hunger: f.hunger, meat: facts.meat, roast: facts.roast, near: away !== null && away < 12 })) keep({ on: true });
         // out of the Hearthfen country, or grown past it, there is nothing to say (the card waits rather than follows)
-        stage = kept.on && away !== null && f.level <= MEAL_LEVEL ? mealStage(facts) : null;
+        stage = kept.on && !f.held && away !== null && f.level <= MEAL_LEVEL ? mealStage(facts) : null;
       }
       // the fire: once stirred it burns while you are about
       flame.visible = !!kept.lit && away !== null && away < 70;

@@ -61,6 +61,11 @@ try {
   await V("give", "wpn_stone_knife", 1);
   if (!before) { const equip = page.locator(".vm-loop button", { hasText: "Equip it" }); await until(async () => (await equip.count()) > 0, "the card offers to equip the knife"); await equip.click(); await V("step", 10); }
   await tanic();
+  // supper is put to a newcomer only once a piece of armour is on (mealHeld)
+  await V("give", "arm_leather_head", 1); await V("press", "bag"); await page.waitForSelector(".vm-panel.bag");
+  await page.getByRole("button", { name: "Leather Cap", exact: true }).first().evaluate((e) => e.click());
+  await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => b.textContent.trim() === "Equip")?.click());
+  await V("step", 10); await V("press", "bag"); await V("step", 10);
   await V("hungerTest", 62);
   await expect("Catch your supper"); await V("teleport", 0, 8, "over"); await V("step", 20); await shot("1-hungry");
   await V("give", "mat_meat", 2);

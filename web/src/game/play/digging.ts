@@ -12,6 +12,7 @@ import { type Aim, type Cell, LAMP, regionOf } from "../world/digField.ts";
 /** Mining by hand: what the player aims at, each blow, putting ground back, lamps, and moving about below the grass. */
 export const REACH = 3.4;
 export const SWING = 0.55;
+const EYE_GAP = 0.44;
 /** Hands and a rough sense of the rock come first; hearing ore through it comes with experience. */
 export const PROSPECT_LEVEL = 3;
 export const LAMP_COST = [["mat_wood", 1], ["mat_fibre", 1]] as const;
@@ -249,7 +250,17 @@ export class Digging {
     for (; s < far; s += 0.1) if (this.field.solid(Math.floor(t.x + dx * s), Math.floor(t.y + dy * s), Math.floor(t.z + dz * s))) break;
     return Math.max(0.5, s - 0.35);
   }
-  ceiling(p: Body) { return this.under(p) ? this.field.roof(p.x, p.y + 0.5, p.z, 6) : Infinity; }
+  /** The smoothed rock stands proud of its block, so the eye keeps further from a wall or roof than the shoulders do. */
+  eye(p: Body, y: number) {
+    const f = this.field, i = Math.floor(p.x), j = Math.floor(y), l = Math.floor(p.z);
+    let x = p.x, z = p.z;
+    if (f.solid(i - 1, j, l)) x = Math.max(x, i + EYE_GAP);
+    if (f.solid(i + 1, j, l)) x = Math.min(x, i + 1 - EYE_GAP);
+    if (f.solid(i, j, l - 1)) z = Math.max(z, l + EYE_GAP);
+    if (f.solid(i, j, l + 1)) z = Math.min(z, l + 1 - EYE_GAP);
+    return { x, z };
+  }
+  ceiling(p: Body) { return this.under(p) ? this.field.roof(p.x, p.y + 0.5, p.z, 6) - (EYE_GAP - 0.16) : Infinity; }
   cameraFloor(x: number, z: number, y: number) { return this.field.near(x, z, 0) ? this.field.floor(x, y, z) : this.field.height(x, z); }
 
   // ---------------------------------------------------------------- aiming

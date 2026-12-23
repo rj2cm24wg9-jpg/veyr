@@ -1026,6 +1026,7 @@ input {
 .vm-mining p { margin: 0; }
 .vm-mining p span { opacity: 0.8; }
 .vm-mining div { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (pointer: coarse) { .vm-mining kbd { display: none; } }
 .vm-mining button { display: flex; align-items: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 10px; }
 .vm-builder {
   position: absolute;
@@ -3537,11 +3538,12 @@ html.vm-sheet-page body {
   }
   .vm-home-entry.vm-mining {
     display: grid;
-    left: auto;
-    right: calc(64px + var(--sar));
-    top: calc(64px + var(--sat));
+    left: calc(12px + var(--sal));
+    top: calc(108px + var(--sat));
     bottom: auto;
-    padding: 6px 8px;
+    padding: 4px 8px;
+    gap: 2px;
+    max-width: 290px;
   }
 }
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) {

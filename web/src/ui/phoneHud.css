@@ -175,7 +175,7 @@
   #root:not(:has(.vm-builder)) .vm-eye { bottom: calc(206px + var(--sab)); }
   /* online there is no Homestead button but a notice about it: the view button takes the free spot, the notice is a quiet line under the objective */
   #root:not(:has(.vm-builder)):not(:has(.vm-home-toggle)) .vm-eye { bottom: calc(162px + var(--sab)); }
-  #root .vm-home-entry:not(.vm-home-toggle) {
+  #root .vm-home-entry:not(.vm-home-toggle):not(.vm-mining) {
     top: calc(262px + var(--sat));
     bottom: auto;
     padding: 0 6px;
@@ -186,5 +186,8 @@
     text-shadow: 0 1px 3px #000, 0 0 8px rgba(var(--shade-rgb), 0.8);
     pointer-events: none;
   }
-  #root .vm-home-entry:not(.vm-home-toggle):has(~ .vm-hud .has-party) { top: calc(326px + var(--sat)); }
+  #root .vm-home-entry:not(.vm-home-toggle):not(.vm-mining):has(~ .vm-hud .has-party) { top: calc(326px + var(--sat)); }
+  /* the mining panel takes the same lane: below the objective, above the thumbs */
+  #root .vm-home-entry.vm-mining { top: calc(256px + var(--sat)); bottom: auto; left: calc(12px + var(--sal)); }
+  #root .vm-home-entry.vm-mining:has(~ .vm-hud .has-party) { top: calc(326px + var(--sat)); }
 }

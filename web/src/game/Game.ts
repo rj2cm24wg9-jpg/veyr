@@ -5984,7 +5984,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // Stay on the resolved player centre, never advance the lens through
       // a wall or interpolate across a corner. Clamp separately for stairs.
       const y = eyeHeight(P.y, excavatedFloor(P.x, P.z, P.y), ceiling, eyeStature, riding && steed ? steed.seat : null, bob);
-      camera.position.set(P.x, y, P.z);
+      const at = P.zone === "over" && digging?.near(P) ? digging.eye(P, y) : P;
+      camera.position.set(at.x, y, at.z);
       const jolt = reducedMotion.matches ? 0 : Math.min(0.025, shake * 0.08);
       shake = Math.max(0, shake - rdt * 1.6);
       camera.rotation.set(-camPitch + jolt, Math.PI + camYaw, 0, "YXZ");

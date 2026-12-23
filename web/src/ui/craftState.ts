@@ -10,7 +10,7 @@ export type CraftStateKind = "ready" | "station" | "missing" | "locked" | "full"
 export type CraftState = { kind: CraftStateKind; text: string };
 
 /** The most that can be made in one go: what the materials allow, inside the healing-item limit. */
-export function craftMax(c: Pick<Recipe, "inputs" | "limit">): number {
+function craftMax(c: Pick<Recipe, "inputs" | "limit">): number {
   return Math.min(craftableTimes(c.inputs), c.limit ?? Infinity);
 }
 

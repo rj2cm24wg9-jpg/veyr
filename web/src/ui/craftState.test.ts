@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { carriedCounts, carriedText, craftMax, craftState } from "./craftState.ts";
+import { carriedCounts, carriedText, craftState } from "./craftState.ts";
 
 const recipe = { ok: false, can: true, locked: false, inputs: [{ n: 2, have: 6 }, { n: 1, have: 4 }] };
 
 test("a recipe the game says can be made is craftable now, with how many times", () => {
   assert.deepEqual(craftState({ ...recipe, ok: true }), { kind: "ready", text: "Craftable now ×3" });
   assert.equal(craftState({ ...recipe, ok: true, limit: 1 }).text, "Craftable now", "the healing limit caps it");
-  assert.equal(craftMax({ ...recipe, limit: 2 }), 2);
+  assert.equal(craftState({ ...recipe, ok: true, limit: 2 }).text, "Craftable now ×2");
 });
 
 test("a recipe that cannot be made says which kind of thing is in the way", () => {

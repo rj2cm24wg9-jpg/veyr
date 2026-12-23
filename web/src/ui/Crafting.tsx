@@ -1,12 +1,12 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
-import { carriedCounts, carriedText, craftMax, craftState } from "./craftState.ts";
+import { carriedCounts, carriedText, craftState } from "./craftState.ts";
 import { useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
 import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
-import { CRAFT_CATS, craftCategory, type CraftCat } from "./craftCategory.ts";
+import { CRAFT_CATS, craftCategory, craftableTimes, type CraftCat } from "./craftCategory.ts";
 
 type Craft = Hud["crafts"][number];
 type Upgrade = Hud["stationUpgrades"][number];
@@ -37,7 +37,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const shown = readyOnly ? inTab.filter((r) => canMake(r) || r.key === selKey) : inTab;
   const carried = carriedCounts(hud.items);
   const sel = shown.find((r) => r.key === selKey) ?? shown.find(canMake) ?? shown[0] ?? null;
-  const max = sel && !sel.up && sel.c.ok ? craftMax(sel.c) : 1;
+  const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
   const n = Math.min(qty, max);
 
   const craft = async (id: string, times: number) => {

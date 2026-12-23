@@ -969,7 +969,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const [tab, setTab] = useState<"bag" | "craft" | "gear">(() => {
     const hint = bagTabHint.current;
     bagTabHint.current = null;
-    return hint ?? (station !== "hand" ? "craft" : "bag");
+    return hint ?? (station !== "hand" || hud.craftFirst ? "craft" : "bag");
   });
   const [sel, setSel] = useState<string | null>(null);
   const [cat, setCat] = useState<BagCat>("all");

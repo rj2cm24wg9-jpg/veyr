@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A room you can live in
+
+- **Sleep in your own bed.** Under a roof with walls all round, a built bed mends you and moves the clock on: to morning by night, two hours by day. In the open it still sets your home, and says what the room lacks.
+- **Prompts say what will happen.** The bed says whether you will sleep or rest, the chest how full it is, and a homestead bench opens the bag at Craft.
+- **Walls go up beside furniture.** A bench or chest near a wall line no longer refuses the wall.
+- Single player only, with no change to saved homesteads. Route: `web/scripts/homestead-interior.mjs [--touch]`.
+
 ### Building through your own eyes (B01)
 
 - Building now works properly in first person. Press B, look at the ground and click: the mouse keeps turning your head, the wheel picks a piece, R or right click turns it, X salvages. Before, build mode let go of the mouse and the piece followed the cursor.

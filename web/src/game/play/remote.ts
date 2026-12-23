@@ -79,6 +79,31 @@ function viewer(from: THREE.Object3D) {
   return own?.position ?? null;
 }
 
+/**
+ * Kneeling to someone, or to a fallen animal: the right knee on the ground, the back bent over, both hands reaching down.
+ * Each line is a bone, the point further along it, and the way it should lie from the body; parents come first.
+ */
+const KNEEL: [string, string, number, number, number][] = [
+  ["spine", "head", 0, 0.82, 0.57],
+  ["thighL", "shinL", 0.16, -0.12, 1], ["shinL", "footL", 0, -1, 0.05],
+  ["thighR", "shinR", -0.1, -1, 0.22], ["shinR", "footR", -0.05, -0.08, -1],
+  ["armL", "foreL", 0.14, -0.62, 0.77], ["foreL", "handL", -0.16, -0.7, 0.7],
+  ["armR", "foreR", -0.14, -0.62, 0.77], ["foreR", "handR", 0.16, -0.7, 0.7],
+];
+/** how far the hips come down, metres */
+const KNEEL_DROP = 0.42;
+/** the hero's names for the same bones; "head" is the top of the back */
+const HERO: Record<string, string> = {
+  spine: "Spine", head: "Neck", thighL: "LeftUpLeg", shinL: "LeftLeg", footL: "LeftFoot", thighR: "RightUpLeg", shinR: "RightLeg", footR: "RightFoot",
+  armL: "LeftArm", foreL: "LeftForeArm", handL: "LeftHand", armR: "RightArm", foreR: "RightForeArm", handR: "RightHand",
+};
+
+/**
+ * Which jobs are done on the knees, told by how long they last, which is all that is sent: a helping hand to a downed friend
+ * or the dressing of a kill (1.1 s), and the longer held revive. Mining and chopping never take these times.
+ */
+export const kneels = (action: HumanAction, dur: number) => action === "gather" && (Math.abs(dur - 1.1) < 0.005 || dur >= 2.5);
+
 type Arm = { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; rest: THREE.Quaternion[]; side: number };
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
 
@@ -117,6 +142,10 @@ export class RemotePlayer {
   /** how far the arm is up, 0..1, and the arm it is */
   private lift = 0;
   private arm: Arm | null = null;
+  /** how far down on one knee, 0..1; the bones that takes, and how the body's own pose left them */
+  private down = 0;
+  private legs: { bone: THREE.Object3D; tip: THREE.Object3D; x: number; y: number; z: number; rest: THREE.Quaternion }[] | null = null;
+  private bent = false;
   /** how plainly the name shows, 0..1, and what was last written to the page */
   private near = 0;
   private shown = -1;
@@ -145,6 +174,8 @@ export class RemotePlayer {
     this.actor?.dispose();
     this.actor = null;
     this.arm = null;
+    this.legs = null;
+    this.bent = false;
     this.skin?.dispose();
     this.skin = null;
     if (/[a-z]/.test(this.armour) && realSkinOn()) {
@@ -199,6 +230,7 @@ export class RemotePlayer {
       this.held = null;
       if (n.w && n.w !== "wpn_fists") {
         this.held = weaponModel(n.w);
+        this.held.name = "peer-held";
         this.held.scale.multiplyScalar(k);
         (this.actor?.handR ?? this.rig.sockets.gripR).add(this.held);
       }
@@ -353,6 +385,30 @@ export class RemotePlayer {
     if (!this.lift) this.arm = null;
   }
 
+  private kneel() {
+    const a = this.actor;
+    if (!this.legs) {
+      const find = (n: string) => (a ? a.root.getObjectByName("mixamorig" + HERO[n]) : n === "spine" ? this.rig.bones.chest : n === "head" ? this.rig.bones.head : n.startsWith("hand") ? this.rig.sockets["grip" + n.slice(-1)] : this.rig.bones[n]);
+      this.legs = [];
+      for (const [from, to, x, y, z] of KNEEL) {
+        const bone = find(from), tip = find(to);
+        if (bone && tip) this.legs.push({ bone, tip, x, y, z, rest: new THREE.Quaternion() });
+      }
+    }
+    const k = this.down * this.down * (3 - 2 * this.down);
+    for (const l of this.legs) l.rest.copy(l.bone.quaternion);
+    this.rig.group.position.y -= KNEEL_DROP * k;
+    for (const l of this.legs) aim(l.bone, l.tip, this.rig.group, l.x, l.y, l.z, k);
+    this.bent = true;
+  }
+
+  /** Puts the knees, back and arms back as the body's own pose left them. */
+  private stand() {
+    if (!this.bent) return;
+    for (const l of this.legs ?? []) l.bone.quaternion.copy(l.rest);
+    this.bent = false;
+  }
+
   update(dt: number, now: number, time: number, localZone: ZoneId) {
     const n = this.net;
     const g = this.rig.group;
@@ -398,14 +454,21 @@ export class RemotePlayer {
     const waving = this.wave >= 0;
     // the KayKit stand-in, worn only if the hero failed to load, has its own cheer
     const own = !this.actor || this.actor.meshy;
+    const knee = kneels(this.action, this.dur);
+    this.down += ((knee ? 1 : 0) - this.down) * Math.min(1, dt * 9);
+    if (this.down < 0.01) this.down = 0;
+    // both hands are on the one they are helping
+    if (this.held) this.held.visible = this.down < 0.3;
     const hp = {
-      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: waving && !own ? "cheer" as const : this.action, at: waving && !own ? this.wave / WAVE : this.at,
-      block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
+      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: knee ? "none" as const : waving && !own ? "cheer" as const : this.action, at: waving && !own ? this.wave / WAVE : this.at,
+      block: !!n.b && this.action === "none" && !knee, armed: !!n.w && n.w !== "wpn_fists",
     };
     this.lower();
+    this.stand();
     if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
     if (own && this.lift) this.raise();
+    if (own && this.down) this.kneel();
     this.skin?.sync();
   }
 

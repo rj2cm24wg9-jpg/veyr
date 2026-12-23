@@ -26,6 +26,7 @@ import { ff } from "../ui/flags";
 import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
+import { snowTracks } from "./engine/snowtracks";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, freezing, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
@@ -7355,6 +7356,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // network timers run on wall time, even when a slow frame stretches game time
       if (online) netFrame(Math.min(real, 1));
+      // SNOW: whoever is on the ground presses prints into lying snow (engine/snowtracks.ts ignores the rest)
+      if (mode === "play") {
+        if (Math.abs(P.y - groundAt(P.x, P.z)) < 0.5) snowTracks.walk("me", P.x, P.z);
+        if (online) for (const r of online.remotes.values()) if (r.live(now) && r.state.zone === P.zone && Math.abs(r.state.y - groundAt(r.state.x, r.state.z)) < 0.5) snowTracks.walk("remote:" + r.cid, r.state.x, r.state.z);
+        for (const n of npcs) if (n.zone === P.zone) snowTracks.walk("npc:" + n.def.id, n.x, n.z);
+      }
       // AUDIO-02: remote players and NPCs step from their own positions (never the local player: it is stepped above)
       if (online) for (const r of online.remotes.values()) {
         if (!r.live(now) || r.state.zone !== P.zone) continue;

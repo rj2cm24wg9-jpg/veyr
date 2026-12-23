@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { snowTracks, SPAN } from "./snowtracks.ts";
 import { lowTier } from "./lowTier.ts";
 
 /**
@@ -189,6 +190,9 @@ export const GROUND_SKY = {
   uGrTime: { value: 0 },
   /** how deep the snow lies, 0..1 */
   uGrSnow: { value: 0 },
+  /** footprints pressed into it, and the point that map is centred on */
+  uGrTracks: { value: snowTracks.texture },
+  uGrTrackAt: { value: snowTracks.at },
   /** how far the wind has carried the mist, in metres */
   uGrDrift: { value: new THREE.Vector2() },
 };
@@ -198,7 +202,7 @@ const SNOW = "vec3(0.56, 0.6, 0.73)";
 
 /** Puddles, wet earth, rain rings and drifting mist. `rings` is the number of ripple layers (1 on Low). */
 const SKY_PARS = (rings: number) => `
-uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow;
+uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow; uniform sampler2D uGrTracks; uniform vec2 uGrTrackAt;
 varying float vGrUp;
 float grPud = 0.0; float grRing = 0.0;
 float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -241,6 +245,15 @@ if (uGrSnow > 0.001) {
   diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (0.9 + 0.2 * grNoise(gu * 2.6)), cover * 0.93);
   grN *= 1.0 - cover * 0.6;
   grPud *= 1.0 - cover;
+  // footprints: trodden snow is shaded and violet, and its sides catch the light
+  vec2 tq = abs(vGrW.xz - uGrTrackAt);
+  if (cover > 0.0 && max(tq.x, tq.y) < ${(SPAN / 2 - 1).toFixed(1)}) {
+    vec2 tu = vGrW.xz / ${SPAN.toFixed(1)};
+    float tr = smoothstep(0.08, 0.7, texture2D(uGrTracks, tu).r);
+    vec2 slope = vec2(texture2D(uGrTracks, tu + vec2(0.0039, 0.0)).r, texture2D(uGrTracks, tu + vec2(0.0, 0.0039)).r) - tr;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.46, 0.48, 0.63), tr * cover);
+    grN += slope * 1.2 * cover;
+  }
 }
 `;
 

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { DriftLayer } from "./drift.ts";
 import { GROUND_SKY } from "./ground.ts";
+import { snowTracks } from "./snowtracks.ts";
 import { tag } from "./tag.ts";
 
 /** Cheap, data-only atmosphere knobs per land. The weather itself is systems/weather.ts. */
@@ -153,6 +154,8 @@ export class WeatherScaffold {
     // a thaw leaves the earth running with meltwater
     if (!this.frozen && this.lie > 0.05) this.wet = Math.max(this.wet, Math.min(0.75, this.lie));
     GROUND_SKY.uGrSnow.value = open && this.lie > 0.01 ? this.lie : 0;
+    snowTracks.follow(center.x, center.z);
+    snowTracks.age(dt, GROUND_SKY.uGrSnow.value, snow > 0.02, this.frozen, rain);
     GROUND_SKY.uGrWet.value = open && this.wet > 0.01 ? this.wet : 0;
     GROUND_SKY.uGrRain.value = rain;
     GROUND_SKY.uGrMist.value = open ? Math.min(1, Math.max(0, (this.mist - 0.08) * 1.35)) : 0;

@@ -135,8 +135,12 @@ const cell = (m: Mark) => { const i = MARKS.indexOf(m); return [(i % 2) * 256, M
 /** All the village's painted wood and paper in one mesh and one sheet. */
 export function buildSigns(ctx: Ctx) {
   const parts: BufferGeometry[] = [];
-  const plaque = (m: Matrix4, mark: Mark, w: number, h: number, y: number, z: number) =>
-    parts.push(onSheet(new BoxGeometry(w, h, 0.06), cell(mark)).translate(0, y, z).applyMatrix4(m));
+  const hidden = lowTier() ? 12 : 6; // the board's under edge, and on Low its top one: 6 cm nobody looks at
+  const plaque = (m: Matrix4, mark: Mark, w: number, h: number, y: number, z: number) => {
+    const g = onSheet(new BoxGeometry(w, h, 0.06), cell(mark)), faces = [...g.index!.array];
+    faces.splice(24 - hidden, hidden); // sides, top, bottom, front, back: six corners each
+    parts.push(g.setIndex(faces).translate(0, y, z).applyMatrix4(m));
+  };
   for (const [x, z, yaw, mark] of SIGNS) {
     const m = frame(ctx, { x, z, yaw });
     ctx.batch.add("flat", ctx.M.flat, tint(new CylinderGeometry(0.1, 0.1, 1.9, 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.95, 0).applyMatrix4(m), 0x4a3f34));

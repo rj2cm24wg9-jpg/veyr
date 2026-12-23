@@ -17,7 +17,7 @@ import type { Ctx } from "./props";
  * Draws: the flames, pools and moths share one instanced mesh with the village's halos, which it takes over from the
  * game's own halo points. One draw replaces one draw.
  */
-const FIRST = 0.08, LAST = 0.55, REACH = 2.1;
+const FIRST = 0.02, LAST = 0.3, REACH = 2.1;
 const HALO = 0, FLAME = 1, POOL = 2, MOTH = 3;
 const hung = new WeakSet<Vector3>();
 /** Marks a lamp a player can reach up to. */
@@ -75,18 +75,19 @@ void main() {
   float gust = 0.9 + 0.06 * sin(uTime * 13.0 + seed) + 0.04 * sin(uTime * 23.0 + seed * 2.0);
   vec3 at = spot.xyz;
   float power = uI * flick * level, near = 0.0;
-  if (kind == 0.0 && tone.x < 0.0) near = 0.15;
-  if (kind == 1.0) { power = 1.5 * gust * level; near = 0.16; size *= 0.7 + 0.3 * level + 0.8 * level * (1.0 - level); }
-  if (kind == 2.0) { power = 0.62 * night * gust * level; near = 0.35; }
+  vec3 rgb = abs(tone.rgb);
+  if (kind == 0.0 && tone.x < 0.0) { near = 0.15; power = max(uI, 0.6) * flick * level; }
+  if (kind == 1.0) { power = 1.05 * gust * level; near = 0.16; size *= 0.7 + 0.3 * level + 0.8 * level * (1.0 - level); }
+  if (kind == 2.0) { power = 0.8 * night * gust * level; near = 0.3; rgb = vec3(1.0, 0.5, 0.17); }
   if (kind == 3.0) {
     float a = uTime * (1.3 + fract(seed) * 1.1) + seed * 5.0;
     at += vec3(cos(a) * 0.3, 0.12 * sin(a * 2.3) + 0.05 * sin(a * 7.0), sin(a * 1.17) * 0.3);
     power = 0.9 * night * step(0.6, level) * (0.45 + 0.55 * abs(sin(uTime * 19.0 + seed)));
   }
   // the flame reddens as it dies
-  vC = vec4(abs(tone.rgb) * power * (kind == 1.0 ? mix(vec3(1.0, 0.35, 0.2), vec3(1.0), level) : vec3(1.0)), kind);
+  vC = vec4(rgb * power * (kind == 1.0 ? mix(vec3(1.0, 0.35, 0.2), vec3(1.0), level) : vec3(1.0)), kind);
   if (power <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  if (kind == 2.0) at += vec3(position.x, 0.0, -position.y) * size * 0.5;
+  if (kind == 2.0) at += vec3(position.x, position.x * tone.x - position.y * tone.y, -position.y) * size * 0.5; // lies along the slope
   vec4 mv = viewMatrix * vec4(at, 1.0);
   float d = length(mv.xyz);
   if (kind != 2.0) mv.xy += position.xy * 0.5 * min(size, 300.0 * max(0.1, -mv.z) / uScale);
@@ -98,7 +99,7 @@ varying vec2 vP; varying vec4 vC;
 void main() {
   float r = dot(vP, vP);
   if (r > 1.0) discard;
-  float a = abs(vC.w - 2.0) < 0.5 ? (1.0 - r) * (1.0 - r) * 0.55 : exp(-r * 4.0) * 0.9;
+  float a = abs(vC.w - 2.0) < 0.5 ? (1.0 - r) * (1.0 - r) * (1.0 - r) * 0.62 : exp(-r * 4.0) * 0.9;
   gl_FragColor = vec4(vC.rgb * a, a);
   #include <colorspace_fragment>
 }`;
@@ -118,8 +119,9 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
     owner.push(lamp);
   };
   lamps.forEach((p, i) => {
-    add(p, 0.62, [1, 0.62, 0.22], FLAME, i);
-    add({ x: p.x, y: ctx.h(p.x, p.z) + 0.05, z: p.z }, 5, [1, 0.5, 0.17], POOL, i);
+    add(p, 0.55, [1, 0.6, 0.22], FLAME, i);
+    const slope = (x: number, z: number) => (ctx.h(p.x + x, p.z + z) - ctx.h(p.x - x, p.z - z)) / 2.4;
+    add({ x: p.x, y: ctx.h(p.x, p.z) + 0.05, z: p.z }, 4.6, [slope(1.2, 0), slope(0, 1.2), 0], POOL, i);
     if (hung.has(p)) for (let k = 0; k < moths; k++) add({ x: p.x + k * 0.04, y: p.y + 0.05, z: p.z }, 0.055, [1, 0.86, 0.6], MOTH, i);
   });
 
@@ -189,7 +191,7 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
       if (level.array[k] !== to) { level.array[k] = to; moved = true; }
     });
     level.needsUpdate ||= moved;
-    panes.forEach((pane, i) => pane?.show(round.lit[i] || night < FIRST));
+    panes.forEach((pane, i) => pane?.show(round.lit[i] || night < FIRST || !hung.has(lamps[i])));
     if (now - looked > 100 && sun) {
       looked = now;
       hand.look(sun.target.position, lamps, round.lit);
@@ -203,7 +205,7 @@ function nearestSpot(at: BufferAttribute, p: Vector3) {
   return -1;
 }
 
-/** The glass of each lamp inside the village's one window mesh, which can only glow all together: a dark lantern's is folded away. */
+/** The glass of each lamp inside the village's one window mesh, which can only glow all together: that of a hung one that is out is folded away. */
 export function findPanes(root: Object3D | null | undefined, lamps: readonly Vector3[]) {
   const glass = (root?.children ?? []).filter((o): o is Mesh => o.name === "window" && (o as Mesh).isMesh);
   return lamps.map((p) => {

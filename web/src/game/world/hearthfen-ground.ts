@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3, type Matrix4 } from "three";
+import { lowTier } from "../engine/lowTier.ts";
 import type { Ctx } from "./props";
 
-const SIDES = 9;
 const EARTH = new Color(0x6f6040), TURF = new Color(0x57673a), EDGE = EARTH.clone().lerp(TURF, 0.35);
 
 /**
@@ -9,6 +9,7 @@ const EARTH = new Color(0x6f6040), TURF = new Color(0x57673a), EDGE = EARTH.clon
  * rim. With `lane` its front (+z) runs on, bare, to meet a road. Centre and radii are in the piece's own metres. It joins the village's "flat" batch, so it adds no draw.
  */
 export function trodden(ctx: Ctx, m: Matrix4, x: number, z: number, rx: number, rz: number, seed: number, lane = false) {
+  const SIDES = lowTier() ? 8 : 9;
   const p = new Vector3(), pos: number[] = [], col: number[] = [];
   const put = (side: number, ring: number) => {
     const i = side % SIDES, a = (i / SIDES) * Math.PI * 2;

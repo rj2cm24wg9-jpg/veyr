@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
+import { HOME_TOAST_MS, shelterCard, shelterNext, type ShelterState } from "../game/systems/shelter-lead.ts";
 import { BOX_TOAST, FOUND_MS, opened, soldierLies, toyCard, type ToyState } from "../game/systems/toy-lead.ts";
 import { setToy, toyWay } from "../game/world/toy-find";
-import { toyOf, useBoardRead } from "./boardRead";
+import { shelterOf, toyOf, useBoardRead } from "./boardRead";
 import { Glyph } from "./icons";
 import "./toy-lead.css";
 
-/** The soldier on the road: its pick-up button, then the side card that points the way to the box by the creek. */
+/** A newcomer's side leads, one card at a time: the chest by the home door, and the soldier on the road with the box it points to. */
 export function ToyLead({ api, hud }: { api: GameApi; hud: Hud }) {
   const who = `${hud.online?.code ?? ""}.${hud.name}`;
   const { state: kept, mark } = useBoardRead(toyOf(who));
@@ -16,16 +17,33 @@ export function ToyLead({ api, hud }: { api: GameApi; hud: Hud }) {
   const here = hud.zone === "over" && !!hud.online && !hud.home?.building && !hud.prologue;
   const lies = here && soldierLies(state, hud);
   const seeking = here && state === "read";
-  useEffect(() => { setToy({ lies, seeking }); return () => setToy({ lies: false, seeking: false }); }, [lies, seeking]);
+
+  // the shelter: the bedroll and chest by the home door
+  const { state: homeKept, mark: markHome } = useBoardRead(shelterOf(who));
+  const shelter = (homeKept === "read" || homeKept === "done" || homeKept === "over" ? homeKept : "") as ShelterState;
+  useEffect(() => {
+    if (!here) return;
+    const next = shelterNext(shelter, { ember: hud.ember, level: hud.level, open: hud.homeChest });
+    if (next !== shelter) markHome(next);
+  }, [here, shelter, hud.ember, hud.level, hud.homeChest, markHome]);
+  useEffect(() => {
+    if (shelter !== "done") return;
+    const t = setTimeout(() => markHome("over"), HOME_TOAST_MS);
+    return () => clearTimeout(t);
+  }, [shelter, markHome]);
+  // one side card at a time: a soldier picked up is followed first, and the supper card has the place while it is up
+  const atHome = here && !seeking && state !== "done" && !hud.meal ? shelterCard(shelter) : null;
+  const homing = !!atHome && !atHome.done;
+  useEffect(() => { setToy({ lies, seeking, home: homing }); return () => setToy({ lies: false, seeking: false, home: false }); }, [lies, seeking, homing]);
 
   const first = hud.view.first, wide = innerWidth >= innerHeight;
   const [way, setWay] = useState<ReturnType<typeof toyWay>>(null);
   useEffect(() => {
-    if (!lies && !seeking) return setWay(null);
+    if (!lies && !seeking && !homing) return setWay(null);
     // while nothing is being drawn the last reading stands
     const t = setInterval(() => { const w = toyWay({ first, wide }, performance.now()); if (w) setWay(w); }, 150);
     return () => clearInterval(t);
-  }, [lies, seeking, first, wide]);
+  }, [lies, seeking, homing, first, wide]);
 
   // the box opened, whether or not anyone was looking for it
   const found = hud.toast === BOX_TOAST;
@@ -55,7 +73,9 @@ export function ToyLead({ api, hud }: { api: GameApi; hud: Hud }) {
   }, [near, mark]);
 
   // the supper card has this place on the screen while it is up
-  const card = here && !hud.meal ? toyCard(state) : null;
+  const toy = here && !hud.meal ? toyCard(state) : null;
+  const card = toy ?? atHome;
+  const to = toy ? way?.box : way?.chest;
   // out of the tracker's column: the button and the card take the places the game's own do
   return createPortal(
     <>
@@ -72,10 +92,10 @@ export function ToyLead({ api, hud }: { api: GameApi; hud: Hud }) {
         <div className={`vm-toy${card.done ? " is-done" : ""}`} role="status">
           <b>{card.title}</b>
           <span>{card.sub}</span>
-          {!card.done && way && (
+          {!card.done && to && (
             <em>
-              <i style={{ transform: `rotate(${way.box.turn}rad)` }} aria-hidden="true">▲</i>
-              {Math.round(way.box.dist)} m
+              <i style={{ transform: `rotate(${to.turn}rad)` }} aria-hidden="true">▲</i>
+              {Math.round(to.dist)} m
             </em>
           )}
         </div>

@@ -10,6 +10,7 @@ import { useCallback, useSyncExternalStore } from "react";
  */
 export type BoardRead = "" | "new" | "read" | "done" | "over";
 export const toyOf = (who: string) => `${who}.toy`;
+export const shelterOf = (who: string) => `${who}.shelter`;
 export const dawnOf = (who: string) => `${who}.dawn`;
 export const wolvesOf = (who: string) => `${who}.wolves`;
 export const copperOf = (who: string) => `${who}.copper`;

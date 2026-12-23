@@ -37,7 +37,7 @@ async function tanic() {
 }
 const card = () => page.evaluate(() => {
   const c = document.querySelector(".vm-toy"); if (!c) return null;
-  const a = c.getBoundingClientRect(), over = [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright", ".vm-vitals", ".vm-compass", ".vm-tracker", ".vm-hotbar", ".vm-touch button", ".vm-meal"].filter((s) => [...document.querySelectorAll(s)].some((e) => { const o = e.getBoundingClientRect(); return o.width && a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom; }));
+  const a = c.getBoundingClientRect(), over = [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright", ".vm-vitals", ".vm-compass", ".vm-tracker", ".vm-hotbar", ".vm-touch button", ".vm-meal", ".vm-loop"].filter((s) => [...document.querySelectorAll(s)].some((e) => { const o = e.getBoundingClientRect(); return o.width && a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom; }));
   return { title: c.querySelector("b").textContent, way: c.querySelector("em")?.textContent ?? "", off: a.left < 0 || a.right > innerWidth || a.bottom > innerHeight, over };
 });
 const says = async (title) => {
@@ -58,7 +58,7 @@ try {
   await V("camDistance", 5.8); await V("teleport", TOY.x - 1.5, TOY.z - 1.5, "over"); await V("face", 0); await V("step", 30);
   await until(async () => (await pick.count()) > 0, "the soldier can be picked up", 100); note("ok: pick up"); await shot("1-soldier");
   assert.ok(await pick.evaluate((e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.right <= innerWidth && r.bottom <= innerHeight && r.x >= 0 && r.y >= 0 && e.contains(t); }), "the button is on screen and a tap reaches it"); note("ok: tappable");
-  assert.equal(await card(), null);
+  assert.equal((await card())?.title, "Your shelter", "the chest at home is the first lead");
   await pick.evaluate((e) => e.click()); await V("step", 10);
   await says("A soldier, lost"); assert.match((await card()).way, /\d+ m/); await shot("2-lead");
   await V("teleport", BOX.x + 9, BOX.z, "over"); await V("face", -Math.PI / 2); await V("step", 40); await page.waitForTimeout(500);
@@ -69,7 +69,7 @@ try {
   await V("interact"); await V("step", 10);
   await says("Found by the creek"); assert.ok((await count("mat_copper")) >= 2, "the copper is in the bag"); await shot("4-found");
   await page.reload(); await h.enter("Newcomer"); await V("god", true); await V("teleport", TOY.x, TOY.z - 1.2, "over"); await V("face", 0); await V("step", 40); await page.waitForTimeout(600);
-  assert.equal(await pick.count(), 0, "once is enough"); assert.ok((await card()) === null || (await card()).title === "Found by the creek"); note("ok: after reload");
+  assert.equal(await pick.count(), 0, "once is enough"); assert.notEqual((await card())?.title, "A soldier, lost"); note("ok: after reload");
   assert.deepEqual(h.errors, []);
   note("passed");
 } catch (e) {

@@ -208,6 +208,8 @@ export type Hud = {
   /** the opening scene on the Kingsroad is playing: nothing about Hearthfen's errands belongs on screen */
   prologue: boolean;
   ember: boolean;
+  /** this character has opened the chest by the home door */
+  homeChest: boolean;
   emberReady: boolean;
   /** the view is held on one foe */
   locked: boolean;
@@ -2222,7 +2224,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hunger: Math.round(hunger), hungerState: hungerState(hunger),
       meal: meal?.hud() ?? null,
       prologue: !!cold,
-      ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
+      ember: flags.ember, homeChest: flags.chest, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,

@@ -187,13 +187,18 @@ export const GROUND_SKY = {
   /** ground mist, 0..1 */
   uGrMist: { value: 0 },
   uGrTime: { value: 0 },
+  /** how deep the snow lies, 0..1 */
+  uGrSnow: { value: 0 },
   /** how far the wind has carried the mist, in metres */
   uGrDrift: { value: new THREE.Vector2() },
 };
 
+/** Snow in the shade of a painted dusk: faintly violet, never paper white. */
+const SNOW = "vec3(0.56, 0.6, 0.73)";
+
 /** Puddles, wet earth, rain rings and drifting mist. `rings` is the number of ripple layers (1 on Low). */
 const SKY_PARS = (rings: number) => `
-uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift;
+uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow;
 varying float vGrUp;
 float grPud = 0.0; float grRing = 0.0;
 float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -227,6 +232,15 @@ if (uGrWet > 0.001) {
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
   grN *= 1.0 - grPud;
   if (uGrRain > 0.02 && grPud > 0.0) grRing = grRings(gu) * min(1.0, uGrRain * 1.6) * (1.0 - smoothstep(18.0, 34.0, gDist));
+}
+if (uGrSnow > 0.001) {
+  // high ground takes it first and keeps it longest; steep faces and trodden earth show through
+  float depth = uGrSnow * (1.0 + 0.6 * smoothstep(3.0, 16.0, vGrW.y));
+  float sn = grNoise(gu * 0.21 + 7.0) * 0.6 + grNoise(gu * 1.3) * 0.25 + grNoise(gu * 6.0) * 0.15;
+  float cover = smoothstep(0.0, 0.22, depth * 1.12 - sn - gw.y * 0.45) * smoothstep(0.72, 0.92, vGrUp);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (0.9 + 0.2 * grNoise(gu * 2.6)), cover * 0.93);
+  grN *= 1.0 - cover * 0.6;
+  grPud *= 1.0 - cover;
 }
 `;
 
@@ -329,5 +343,44 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
       .replace("#include <opaque_fragment>", `${SKY_LIGHT}\n#include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|ground${lowTier() ? 1 : 2}|sky1`;
+  return mat;
+}
+
+/**
+ * Snow on the things that stand on the ground: thatch and shingle (only their upward faces) and grass blades.
+ * The same uniform as the ground, so roofs whiten and thaw with it; no extra geometry or draws.
+ */
+export function frosted<T extends THREE.Material>(mat: T, blade = false): T {
+  const prev = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev?.call(mat, shader, renderer);
+    shader.uniforms.uGrSnow = GROUND_SKY.uGrSnow;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFrostW;")
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+        {
+          vec4 fw = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            fw = instanceMatrix * fw;
+          #endif
+          vFrostW = (modelMatrix * fw).xyz;
+        }`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uGrSnow; varying vec3 vFrostW;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        if (uGrSnow > 0.001) {
+          float fn = fract(sin(dot(floor(vFrostW.xz * 5.0), vec2(127.1, 311.7))) * 43758.5453);
+          float cover = smoothstep(0.0, 0.7, uGrSnow) * ${blade ? "(0.5 + 0.3 * fn)" : "smoothstep(0.25, 0.6, normalize(cross(dFdx(vFrostW), dFdy(vFrostW))).y) * (0.72 + 0.2 * fn)"};
+          diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW}, cover);
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|frost${blade ? "b" : ""}`;
   return mat;
 }

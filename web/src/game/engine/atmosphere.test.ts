@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { soakStep, WeatherScaffold } from "./atmosphere.ts";
+import { lieStep, soakStep, WeatherScaffold } from "./atmosphere.ts";
 import { GROUND_SKY } from "./ground.ts";
 
 test("weather amount thins the drawn layer and near-zero amount clears it", () => {
@@ -41,4 +41,27 @@ test("rain wets the ground only under an open sky", () => {
   assert.ok(GROUND_SKY.uGrMist.value > 0.9);
   w.update(0.05, at.set(3000, 5, 0), 42);
   assert.equal(GROUND_SKY.uGrWet.value, 0, "a dry land does not inherit the last one's puddles");
+});
+
+test("snow settles while it falls, keeps in a frost and goes in a thaw", () => {
+  const settled = lieStep(0, 0.7, true, 0, 60);
+  assert.ok(settled > 0.8);
+  assert.ok(lieStep(settled, 0, true, 0, 60) > settled * 0.9, "a hard frost keeps it");
+  const thawed = lieStep(settled, 0, false, 0, 60);
+  assert.ok(thawed < settled * 0.6, "it melts once it warms");
+  assert.ok(lieStep(settled, 0, false, 0.7, 60) < thawed, "rain takes it quicker");
+});
+
+test("a thaw leaves meltwater, and a roof keeps the snow off", () => {
+  const w = new WeatherScaffold("low");
+  const at = new THREE.Vector3();
+  w.setWeather("snow", 0.7, 0.3, 0);
+  w.update(0.05, at, 0);
+  assert.ok(GROUND_SKY.uGrSnow.value > 0.9, "a land already snowing is already white");
+  for (let t = 0.5; t < 40; t += 0.5) { w.setWeather("rain", 0, 0, 0); w.update(0.05, at, t); }
+  assert.ok(GROUND_SKY.uGrSnow.value < 0.7);
+  assert.ok(GROUND_SKY.uGrWet.value > 0.5);
+  w.setWeather("snow", 0.7, 0, -1);
+  w.update(0.05, at, 41);
+  assert.equal(GROUND_SKY.uGrSnow.value, 0);
 });

@@ -27,7 +27,7 @@ import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
-import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
+import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, freezing, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { retierSurfaces, surface } from "./engine/surface.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
@@ -686,6 +686,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** the weather as drawn and heard: eased toward what systems/weather.ts says the sky is doing */
   const wx: Weather = { ...CLEAR };
   let wxLabel: WeatherLabel = "clear";
+  /** below freezing where you stand: what falls is snow, and what lies keeps */
+  let wxCold = false;
   let wxLineT = 30;
   let wxWraps = 0, wxHourWas = -1, wxDayWas = -1;
   let boltT = 6, boltGlow = 0, thunderIn = -1;
@@ -6314,6 +6316,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const menu = mode === "title" || mode === "select" || mode === "create";
     const live = requestedWeather !== "zone";
     let wxTo: Weather = CLEAR;
+    wxCold = requestedWeather === "snow" || !!CLIMATE[P.zone]?.cold;
     if (live && !menu) {
       if (requestedWeather === "live") {
         // world time that never runs backwards: the server's day, plus midnights this client has seen since
@@ -6322,7 +6325,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         else if (wxHourWas >= 0 && hour < wxHourWas - 12) wxWraps++;
         wxHourWas = hour;
         const climate = CLIMATE[P.zone] ?? CLIMATE[WX_LAND[P.zone] ?? ""];
-        if (climate) wxTo = weatherAt(weatherSeed(online?.worldId ?? "solo"), (dayNow + wxWraps) * 24 + hour, climate);
+        if (climate) {
+          const seed = weatherSeed(online?.worldId ?? "solo"), at = (dayNow + wxWraps) * 24 + hour;
+          wxTo = weatherAt(seed, at, climate);
+          wxCold = freezing(seed, at, climate);
+        }
       } else wxTo = fixedWeather(requestedWeather as WeatherLabel);
     }
     // a sky held by a script is there at once; only the world's own weather drifts in
@@ -6395,7 +6402,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shared.wind.value += ((live ? 0.75 + wx.wind * 1.5 : 1) - shared.wind.value) * Math.min(1, rdt * 0.8);
     if (requestedWeather === "live" && !menu) {
       wxLineT -= rdt;
-      const label = weatherLabel(wxTo, !!CLIMATE[P.zone]?.cold);
+      const label = weatherLabel(wxTo, wxCold);
       if (label !== wxLabel && wxLineT <= 0) {
         const line = weatherLine(wxLabel, label);
         wxLabel = label;
@@ -6455,7 +6462,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     } else {
       const wet = wxOpen ? wx.precip : 0;
-      weather.setWeather(requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain", wet, wx.wind, wxOpen ? wx.fog : -1);
+      weather.setWeather(wxCold ? "snow" : "rain", wet, wx.wind, wxOpen ? wx.fog : -1);
       // rain cools and flattens the grade it falls through (day or night), rather than replacing it
       if (wet > 0.05) {
         wxTint.setHex(gradeNow.tint);

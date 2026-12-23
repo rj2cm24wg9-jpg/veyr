@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Building through your own eyes (B01)
+
+- Building now works properly in first person. Press B, look at the ground and click: the mouse keeps turning your head, the wheel picks a piece, R or right click turns it, X salvages. Before, build mode let go of the mouse and the piece followed the cursor.
+- The preview lands where you are looking on any hill. It used to aim at sea level, so on high ground it slid away from the crosshair.
+- The preview shows the real piece, tinted green or red with its edges drawn, and says why a spot is refused beside the crosshair. A piece starts out facing you, a chest goes in front of a wall and not behind it, and nothing can be placed out of sight.
+- Walls are solid wherever they stand. A wall on ground higher than 2.4 m could be walked straight through.
+- Roads, the castle door, shrines and other protected places refuse new pieces, and so does a tree or rock anywhere under a piece. Everything already built stays, can be salvaged, and the old homestead plot is as free as before.
+- On a phone held sideways the build panel is smaller, so the piece being placed is in view.
+
 ### Ore seams show what is left in them
 
 - Every ore seam is a new rock studded with eight lumps of its ore. Each blow rocks it and knocks lumps off, so what is left can be counted at a glance; gems stand as crystals.

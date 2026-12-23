@@ -151,13 +151,14 @@ export class Colliders {
     return false;
   }
 
-  /** True if the point is inside any active box or circle (for camera pull-in). */
-  hit(x: number, z: number, pad = 0.2) {
+  /** True if the point is inside any active box or circle (for camera pull-in). `except` leaves out what one owner added. */
+  hit(x: number, z: number, pad = 0.2, except?: string) {
     const v = this.grid.get(this.key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!v) return false;
-    for (const c of v.c) if ((!c.on || c.on()) && Math.hypot(x - c.x, z - c.z) < c.r + pad) return true;
+    const skip = except === undefined ? undefined : this.owned.get(except);
+    for (const c of v.c) if (!skip?.has(c) && (!c.on || c.on()) && Math.hypot(x - c.x, z - c.z) < c.r + pad) return true;
     for (const b of v.b) {
-      if (b.on && !b.on()) continue;
+      if (skip?.has(b) || (b.on && !b.on())) continue;
       const dx = x - b.x;
       const dz = z - b.z;
       const lx = dx * b.c - dz * b.s;

@@ -17,3 +17,21 @@ test("the shield another player is sent stays the tier they hold, and any code s
   assert.equal(shieldSent(1), "shield");
   assert.ok(shieldCode(undefined) > 0);
 });
+
+test("black iron weapons are not flat black and carry gold the steel ones do not", () => {
+  const colours = (id: string) => {
+    const out: THREE.Color[] = [];
+    weaponModel(id).traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshPhongMaterial | undefined;
+      const c = (o as THREE.Mesh).geometry?.getAttribute("color");
+      if (c) for (let i = 0; i < c.count; i++) out.push(new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)));
+      else if (m?.color) out.push(m.color);
+    });
+    return out.map((c) => c.getHex());
+  };
+  for (const id of ["wpn_blackiron_sword", "wpn_blackiron_mace"]) {
+    assert.ok(colours(id).includes(0xb89244), `${id} has its gold`);
+    assert.ok(!colours(id).includes(0x2a2c30) && !colours(id).includes(0x34363a), `${id} metal is lifted`);
+  }
+  assert.ok(!colours("wpn_steel_sword").includes(0xb89244));
+});

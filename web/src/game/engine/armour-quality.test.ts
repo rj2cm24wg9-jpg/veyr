@@ -383,3 +383,11 @@ test("iron reads in dim light: lighter than leather, still well below steel", ()
   assert.ok(light(ARM_COL.steel.base) - light(ARM_COL.iron.base) > 30);
 });
 
+
+test("black iron is dark but not a silhouette: below iron, with edges and gold that stand out", () => {
+  const light = (hex: number) => 0.2126 * ((hex >> 16) & 255) + 0.7152 * ((hex >> 8) & 255) + 0.0722 * (hex & 255);
+  const { base, trim, accent } = ARM_COL.bk;
+  assert.ok(light(base) > 60 && light(ARM_COL.iron.base) - light(base) > 50, "a charcoal, well under iron");
+  assert.ok((base & 255) > ((base >> 16) & 255), "cool violet, not brown");
+  assert.ok(light(trim) - light(base) > 25 && light(accent) - light(base) > 70, "edges and gold read against it");
+});

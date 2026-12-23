@@ -173,9 +173,9 @@ function buildWeapon(id: string): THREE.Group {
 /** Metal by tier: iron grey, steel bright, black iron near-black; a few items have their own. */
 function metalOf(id: string, tier: number) {
   if (id === "wpn_ember_sword") return 0xd8a070;
-  if (id === "wpn_finlay_longsword" || id === "wpn_blackiron_sword") return 0x2a2c30;
+  if (id === "wpn_finlay_longsword") return 0x2a2c30;
   if (id === "wpn_fangbreaker") return 0xe8e0cc;
-  return tier >= 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
+  return tier === 6 ? 0x55535f : tier > 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
 }
 
 /** Weapons and shields without a hand-made model: built from their family and tier. */
@@ -189,7 +189,7 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       const big = d.family === "greatsword";
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.024, big ? 0.34 : 0.2, 6), grip, 0, big ? -0.04 : 0.02, 0));
       g.add(mesh(new THREE.SphereGeometry(big ? 0.05 : 0.04, 6, 5), phong(0x8a6a40), 0, big ? -0.22 : -0.1, 0));
-      g.add(mesh(new THREE.BoxGeometry(big ? 0.34 : 0.24, 0.035, 0.05), phong(d.tier >= 6 ? 0x1c1c20 : 0x55595e), 0, 0.13, 0));
+      g.add(mesh(new THREE.BoxGeometry(big ? 0.34 : 0.24, 0.035, 0.05), phong(d.tier === 6 ? 0xb89244 : d.tier > 6 ? 0x1c1c20 : 0x55595e), 0, 0.13, 0));
       const b = blade(big ? 1.15 : 0.88, big ? 0.095 : 0.07, metal, 100);
       b.position.y = 0.14;
       g.add(b);
@@ -214,6 +214,7 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
     case "mace": {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.6, 6), grip, 0, 0.2, 0));
       g.add(mesh(new THREE.SphereGeometry(0.075, 8, 6), phong(metal, 80), 0, 0.53, 0));
+      if (d.tier === 6) g.add(mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 8), phong(0xb89244, 70), 0, 0.43, 0));
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         g.add(mesh(new THREE.BoxGeometry(0.02, 0.14, 0.06), phong(metal, 80), Math.cos(a) * 0.07, 0.53, Math.sin(a) * 0.07, 0, -a, 0));

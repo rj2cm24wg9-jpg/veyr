@@ -253,7 +253,7 @@ export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: 
   iron: { base: 0x868f9e, trim: 0x585f6c, accent: 0x9a8458 },
   steel: { base: 0xb4b9c2, trim: 0x707682, accent: 0xb08a3e },
   hound: { base: 0x221e1b, trim: 0x8a2420, accent: 0x3e352e },
-  bk: { base: 0x18181c, trim: 0x2e2e36, accent: 0xa07e36 },
+  bk: { base: 0x45434e, trim: 0x696775, accent: 0xb89244 },
 };
 
 export type HumanLook = {
@@ -671,6 +671,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     // a waist band on the spine bone: the chest plate (spine2) and the hip skirt (hips) leave the hero's belly and
     // quiver straps uncovered between them (y 1.13 to 1.31 on the hero), which showed through as a band of cloth
     band("spine", 0.226, 0.214, 0.2, 0.12, 1.06, c.trim, metal, 14);
+    if (a.chest === "bk") band("spine", 0.234, 0.23, 0.035, 0.045, 1.06, c.accent, true, 14);
     const torso = closedLathe([
       [0, 0.22], [0.055, 0.215], [0.12, 0.195], [0.17, 0.15], [0.202, 0.08],
       [0.196, -0.025], [0.165, -0.12], [0.15, -0.2], [0.12, -0.27], [0, -0.27], [0, 0.22],

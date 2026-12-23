@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { Batch, boxUV, prep, tint } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
@@ -387,7 +388,7 @@ export function bellFrame(ctx: Ctx, x: number, z: number, rot: number) {
   const bell = new THREE.Group();
   const bm = new THREE.Mesh(
     new THREE.LatheGeometry([new THREE.Vector2(0.06, 0), new THREE.Vector2(0.22, 0.05), new THREE.Vector2(0.28, 0.35), new THREE.Vector2(0.42, 0.62), new THREE.Vector2(0.44, 0.68), new THREE.Vector2(0.0, 0.68)], 16),
-    new THREE.MeshPhongMaterial({ color: 0xa8743a, shininess: 70, specular: 0x886644 }),
+    surface({ color: 0xcc9450, roughness: 0.36, metalness: 0.9 }),
   );
   bm.rotation.x = Math.PI;
   bm.position.y = -0.05;

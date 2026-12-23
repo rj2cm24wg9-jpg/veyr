@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface.ts";
 import { fbm } from "../engine/noise";
 import { groundy, splatOf } from "../engine/ground";
 import { painted } from "../engine/kit";
@@ -132,7 +133,7 @@ export function buildCaveShell(spec: CaveSpec): CaveShell {
     geo.setAttribute("bake", new THREE.Float32BufferAttribute(bake, 3));
     if (!roof) geo.setAttribute("splat", new THREE.Float32BufferAttribute(splat, 3));
     geo.computeVertexNormals();
-    const base = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: roof });
+    const base = surface({ vertexColors: true, flatShading: roof });
     const mat = roof ? selfLit(painted(base, 0.7)) : selfLit(groundy(painted(base, 0.6), 1.2));
     const mesh = tag(new THREE.Mesh(geo, mat), "terrain");
     mesh.name = roof ? "cave-roof" : "cave-floor";

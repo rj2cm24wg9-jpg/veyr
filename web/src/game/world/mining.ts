@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { ORES, SEAMS } from "../data/mining";
 import { ZONES, type ZoneId } from "../data/zones";
 import { rockGeo } from "../engine/kit";
@@ -15,7 +16,7 @@ export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number
     const geo = rockGeo(face ? 963 : 337, false, 0x938683);
     const damage = new THREE.InstancedBufferAttribute(new Float32Array(seams.length), 1).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("aCrack", damage);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mat = surface({ vertexColors: true });
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", `#include <common>

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "./surface.ts";
 import { tag } from "./tag.ts";
 import { swingKeys } from "./procedural-locomotion.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -218,7 +219,7 @@ function arcShell(profile: readonly ShellRing[], start: number, length: number, 
 
 /** Sky-coloured rim light for anything alive, so figures lift off the ground behind them. */
 export const rim = { color: { value: new THREE.Color(0xbfd4ee) }, power: { value: 0.55 } };
-const charMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const charMat = surface({ vertexColors: true, roughness: 0.82 });
 /** Give any Lambert material the figures' rim light (bosses in black plate and fur need it most). */
 export function rimmed<T extends THREE.Material>(mat: T): T {
   mat.onBeforeCompile = rimPatch;
@@ -540,7 +541,7 @@ export function buildRealisticHuman(look: HumanLook): Rig {
   high.parent?.remove(high);
   lod.addLevel(high, 0);
   const low = new THREE.Group();
-  const lowMat = new THREE.MeshLambertMaterial({ color: 0x777064 });
+  const lowMat = surface({ color: 0x777064 });
   const lowParts = [
     [new THREE.CapsuleGeometry(0.22, 0.58, 2, 6), 0, 0.92, 0],
     [new THREE.SphereGeometry(0.14, 6, 4), 0, 1.62, 0],
@@ -1001,7 +1002,7 @@ export function buildCookie(): Rig {
   const bell = new THREE.Group();
   const bellMesh = new THREE.Mesh(
     new THREE.LatheGeometry([new THREE.Vector2(0.02, 0), new THREE.Vector2(0.1, 0.03), new THREE.Vector2(0.13, 0.2), new THREE.Vector2(0.2, 0.32), new THREE.Vector2(0.0, 0.32)], 12),
-    new THREE.MeshLambertMaterial({ color: brass }),
+    surface({ color: brass, roughness: 0.4, metalness: 0.85 }),
   );
   bellMesh.rotation.x = Math.PI;
   bellMesh.position.y = -0.95;

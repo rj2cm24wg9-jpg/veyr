@@ -50,6 +50,8 @@ export function tubSound({ audio, players }: Voice, at: Pick<Vector3, "x" | "y" 
       }
       if (braked) audio.tone(1180, 0.42, "triangle", 0.045 * g, { to: 940, pan, attack: 0.08 });
     },
+    /** Somebody steps up on the tail board, or down from it. */
+    foot(surface: "wood" | "stone") { knock(surface, 0.9); },
     /** A load comes down in the box, the `nth` in it: on bare planks first, then more and more on stone. */
     land(nth: number) {
       const h = heard();

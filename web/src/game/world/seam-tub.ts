@@ -11,12 +11,13 @@ import { lowLine } from "./seam-low.ts";
 import { deepLine, HEAP, railAt, SPOIL, tipOf, TIPS } from "./seam-line.ts";
 import { noteTub, tubNote, whose } from "./seam-memory.ts";
 import { facets, now } from "./seam-rock.ts";
+import { ENDS, mates, rides, ROLL, type Seat } from "./seam-ride.ts";
 import { tubSound, type Voice } from "./seam-sound.ts";
 import { TUB_MESH } from "./seam-tub-mesh.ts";
 
 export const FULL = 5;
 const BESIDE = 1.6, WHEEL = 0.17;
-const FAST = 5.5, PULL = 3.2;
+const PULL = 3.2;
 /** Seconds a load is in the air, first piece to last, and how long a full tub waits before it goes. */
 export const THROWN = 1.15;
 const REST = 0.7;
@@ -24,15 +25,15 @@ const REST = 0.7;
 const OVER = [0.35, 1.15, 2.1, 2.9];
 
 /** Where the tub waits for a seam: a little toward the mouth of it, on the rails and out of the miner's way. */
-export const berth = (z: number) => Math.max(4, Math.min(83.6, z - BESIDE));
+export const berth = (z: number) => Math.max(ENDS[0], Math.min(ENDS[1], z - BESIDE));
 
 /** The same for a tub at `from`: one that comes from deeper in stops on that side, and never rolls through whoever is at work. */
-export const beside = (from: number, z: number) => (from > z ? Math.min(83.6, z + BESIDE) : berth(z));
+export const beside = (from: number, z: number) => (from > z ? Math.min(ENDS[1], z + BESIDE) : berth(z));
 
 /** One step along the rails toward `goal`: gathers way, and brakes in time to stop there. */
-export function roll(z: number, v: number, goal: number, dt: number): [number, number] {
+export function roll(z: number, v: number, goal: number, dt: number, fast = ROLL): [number, number] {
   const away = goal - z, brake = Math.sqrt(2 * PULL * Math.abs(away)) * Math.sign(away);
-  const want = Math.abs(brake) < FAST ? brake : FAST * Math.sign(away);
+  const want = Math.abs(brake) < fast ? brake : fast * Math.sign(away);
   const next = v + Math.max(-PULL * 1.5 * dt, Math.min(PULL * 1.5 * dt, want - v)), to = z + next * dt;
   return Math.abs(away) < 0.03 || (goal - to) * away <= 0 ? [goal, 0] : [to, next];
 }
@@ -44,14 +45,11 @@ const HULL = [[0, -0.98, 0, 0.98], [-0.41, -0.74, -0.41, 0.74], [0.41, -0.74, 0.
 const PIECES = 6;
 type Load = { ore: Ore; from: THREE.Vector3 | null };
 
-export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) => number, ox: number, col?: Colliders, voice?: Voice) {
-  const { position, color, lump } = facets(TUB_MESH), geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(position, 3));
-  geo.setAttribute("color", new THREE.BufferAttribute(color, 3));
-  geo.setAttribute("aPart", new THREE.BufferAttribute(lump, 4)); // the point it moves about; 0 the box, 1 to 4 wheels, 5 the frame, from 10 on the spoil
-  geo.computeVertexNormals();
+/** One tub in the scene, standing on the rails, and what its shader is told. */
+function tubMesh(root: THREE.Object3D, ground: (x: number, z: number) => number, ox: number, shape?: THREE.BufferGeometry) {
+  const geo = shape ?? tubShape();
   const uTub = { value: new THREE.Vector4() }; // how far the wheels have turned, loads, seconds since the last was thrown, sway
-  const uTip = { value: new THREE.Vector3() }; // how far over the box is, seconds since it started over, and to which side
+  const uTip = { value: new THREE.Vector3(0, 0, 1) }; // how far over the box is, seconds since it started over, and to which side
   const uFrom = { value: new THREE.Vector3() };
   const uOres = { value: Array.from({ length: FULL }, () => new THREE.Color()) };
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -101,31 +99,50 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
   const mesh = tag(new THREE.Mesh(geo, mat), "prop");
   mesh.name = "spoil-tub";
   mesh.receiveShadow = true;
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 4.5); // room for a load in the air
   root.add(mesh);
+  /** Stands it at `z`; gives where that is, and how the rails run there. */
+  const put = (z: number) => {
+    const { x, yaw } = railAt(z), y = ground(ox + x, z);
+    mesh.position.set(ox + x, y, z);
+    mesh.rotation.set(Math.atan2(ground(ox + x, z - 0.5) - ground(ox + x, z + 0.5), 1), yaw, 0, "YXZ");
+    return { x: ox + x, yaw };
+  };
+  return { mesh, geo, uTub, uTip, uFrom, uOres, put };
+}
 
+function tubShape() {
+  const { position, color, lump } = facets(TUB_MESH), geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(color, 3));
+  geo.setAttribute("aPart", new THREE.BufferAttribute(lump, 4)); // the point it moves about; 0 the box, 1 to 4 wheels, 5 the frame, from 10 on the spoil
+  geo.computeVertexNormals();
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 4.5); // room for a load in the air
+  return geo;
+}
+
+export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) => number, ox: number, col?: Colliders, voice?: Voice & Partial<Seat>) {
+  const own = tubMesh(root, ground, ox), { mesh, uTub, uTip, uFrom, uOres } = own;
   const line = deepLine(root, ground, ox, col), sound = voice && tubSound(voice, mesh.position);
   // solid, and it moves; a little off the middle, so that it puts you off toward the open gallery
   const solid = col ? HULL.map(([x0, z0, x1, z1]) => (
-    { x: (x0 + x1) / 2 - 0.02, z: (z0 + z1) / 2, turn: Math.atan2(x1 - x0, z1 - z0), half: Math.hypot(x1 - x0, z1 - z0) / 2, line: lowLine(col, ox, 42, 48) })) : [];
+    { x: (x0 + x1) / 2 - 0.02, z: (z0 + z1) / 2, turn: Math.atan2(x1 - x0, z1 - z0), half: Math.hypot(x1 - x0, z1 - z0) / 2, line: lowLine(col, ox, 42, 48, () => !ride?.up()) })) : [];
   let z = berth(12), v = 0, goal = z, next = z, out = false, thrown = 60, last = 0, turned = 0, owner: string | null = null, face: number | null = null;
   // `next` is where it is wanted when it comes back
   let loads: Ore[] = [], due: Load[] = [], heaps: Ore[][] = TIPS.map(() => []), tip = 0, tipping = 0;
   // how far up the top of the heap is; a full one is trodden down while the next tub is on its way, so that every tub raises it
-  let risen = 1, trodden: Ore[] | null = null;
+  let risen = 1, trodden: Ore[] | null = null, fast = ROLL;
   const keep = () => noteTub({ z: next, face: face ?? undefined, heap: heaps[1], upper: heaps[0], loads: [...(out ? [] : loads), ...due.map((d) => d.ore)] });
   const place = () => {
-    const { x, yaw } = railAt(z), y = ground(ox + x, z);
-    mesh.position.set(ox + x, y, z);
+    const { x, yaw } = own.put(z);
     // a little off its middle, so that a rolling tub shoulders you toward the open gallery and does not carry you along
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    for (const l of solid) l.line.set(ox + x + l.x * c + l.z * s, z - l.x * s + l.z * c, yaw + l.turn, l.half);
-    mesh.rotation.set(Math.atan2(ground(ox + x, z - 0.5) - ground(ox + x, z + 0.5), 1), yaw, 0, "YXZ");
+    for (const l of solid) l.line.set(x + l.x * c + l.z * s, z - l.x * s + l.z * c, yaw + l.turn, l.half);
   };
   const take = ({ ore, from }: Load) => {
     uOres.value[loads.length].set(ORES[ore].color).multiplyScalar(1.15);
     loads.push(ore);
-    if (!from) return;
+    // one that broke as the tub was ridden away is simply in it: nothing is thrown the length of the mine
+    if (!from || Math.abs(from.z - z) > 6) return;
     thrown = 0;
     mesh.updateWorldMatrix(true, false);
     uFrom.value.copy(mesh.worldToLocal(from.clone())).clampLength(0, 6);
@@ -133,10 +150,43 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
   const show = () => uTub.value.set(turned, loads.length, thrown, thrown < 3 ? 0.09 * Math.sin((thrown - 0.75) * 17) * Math.exp(-3.5 * Math.abs(thrown - 0.75)) * (thrown > 0.7 ? 1 : 0) : 0);
   place();
 
-  /** Every frame. Does nothing at all while the tub stands idle. */
+  const idle = () => z === goal && v === 0 && !out && !due.length && loads.length < FULL && thrown > THROWN;
+  const ride = voice?.stops ? rides(voice as Voice & Seat, voice.players, ground, ox, {
+    z: () => z, idle, still: () => z === goal && v === 0,
+    drive(to, speed) {
+      goal = to; fast = speed;
+      // noted as it goes, so that a reload finds it near where it was
+      if (Math.abs(z - next) > 8) { next = z; keep(); }
+    },
+    leave() {
+      next = goal = Math.max(ENDS[0], Math.min(ENDS[1], z + Math.sign(v) * v * v / (2 * PULL)));
+      fast = ROLL;
+      keep();
+    },
+    step: (surface) => sound?.foot(surface),
+    heaped: (i) => heaps[i].length > 0,
+  }) : null;
+  const others = voice?.players && mates(voice.players, ground, ox, () => {
+    const { mesh, uTub, put } = tubMesh(root, ground, ox, own.geo);
+    uTub.value.z = 60;
+    return { mesh, put(z) { uTub.value.x = z / WHEEL; put(z); } };
+  });
+
+  /** Every frame. */
   const tick = () => {
     const t = now(), dt = Math.min(0.25, Math.max(0, t - last));
+    // the mine stands still while its player is elsewhere, and whoever left it left the tub
+    if (last && t - last > 1) ride?.drop();
     last = t;
+    others?.();
+    if (voice?.held && ride?.up()) return;
+    if (owner !== whose()) ride?.drop(true);
+    ride?.push(dt);
+    move(dt);
+    ride?.carry(dt);
+  };
+  /** Does nothing at all while the tub stands idle. */
+  const move = (dt: number) => {
     // the mine outlives a trip to the title, so whoever comes back may be somebody else, with a tub and a heap of their own
     if (owner !== whose()) {
       // by now the character is known: the tub is where they left it, with what they had put in it
@@ -164,10 +214,12 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     }
     if (!still) {
       const was = z;
-      [z, v] = roll(z, v, goal, dt);
+      [z, v] = roll(z, v, goal, dt, fast);
       turned += (z - was) / WHEEL;
       place();
       sound?.roll(was, z, v, loads.length / FULL);
+    } else if (ride?.up()) {
+      // nothing is thrown at whoever stands on it
     } else if (out && trodden) {
       // it stands at the tip until there is room on the heap
     } else if (out && tipping < OVER[3]) {
@@ -206,6 +258,7 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     come(at: number) {
       const was = next;
       face = at;
+      if (ride?.up()) return;
       next = beside(z, at);
       if (!out && loads.length < FULL) goal = next;
       if (next !== was) keep();

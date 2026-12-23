@@ -4,6 +4,7 @@ import { BRONZE_COL } from "../engine/bronze-armour.ts";
 import { bronzeShield } from "./bronze-shield.ts";
 import { SILVER_COL } from "../engine/silver-armour.ts";
 import { silverShield } from "./silver-shield.ts";
+import { GOLD_COL, RUBY } from "../engine/gold-armour.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 
 const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
@@ -186,6 +187,8 @@ function metalOf(id: string, tier: number) {
   if (id === "wpn_fangbreaker") return 0xe8e0cc;
   if (id.startsWith("wpn_home_bronze_")) return BRONZE_COL.base; // yellower than copper
   if (id.startsWith("wpn_home_silver_")) return SILVER_COL.base;
+  if (id === "wpn_home_gold_greatsword") return GOLD_COL.base;
+  if (id === "wpn_home_ruby_blade") return RUBY;
   return tier === 6 ? 0x55535f : tier > 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
 }
 
@@ -200,8 +203,9 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       const big = d.family === "greatsword";
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.024, big ? 0.34 : 0.2, 6), grip, 0, big ? -0.04 : 0.02, 0));
       g.add(mesh(new THREE.SphereGeometry(big ? 0.05 : 0.04, 6, 5), phong(0x8a6a40), 0, big ? -0.22 : -0.1, 0));
-      g.add(mesh(new THREE.BoxGeometry(big ? 0.34 : 0.24, 0.035, 0.05), phong(isGrave(id) ? GRAVE.bone : id.startsWith("wpn_home_silver_") ? SILVER_COL.accent : d.tier === 6 ? 0xb89244 : d.tier > 6 ? 0x1c1c20 : 0x55595e), 0, 0.13, 0));
+      g.add(mesh(new THREE.BoxGeometry(big ? 0.34 : 0.24, 0.035, 0.05), phong(isGrave(id) ? GRAVE.bone : id.startsWith("wpn_home_silver_") ? SILVER_COL.accent : id === "wpn_home_gold_greatsword" ? GOLD_COL.accent : id === "wpn_home_ruby_blade" ? GOLD_COL.base : d.tier === 6 ? 0xb89244 : d.tier > 6 ? 0x1c1c20 : 0x55595e), 0, 0.13, 0));
       if (isGrave(id)) g.add(mesh(new THREE.OctahedronGeometry(0.035), phong(GRAVE.verdigris, 80), 0, 0.135, 0.035));
+      if (id === "wpn_home_gold_greatsword") g.add(mesh(new THREE.OctahedronGeometry(0.045), phong(RUBY, 90), 0, 0.135, 0.035));
       const b = blade(big ? 1.15 : 0.88, big ? 0.095 : 0.07, metal, 100);
       b.position.y = 0.14;
       g.add(b);

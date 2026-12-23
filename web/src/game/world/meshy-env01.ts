@@ -3,6 +3,7 @@ import { loadGobkit } from "../play/gobkit";
 import { tag } from "../engine/tag";
 import type { ModelTemplate } from "../engine/models";
 import type { Colliders } from "./collide";
+import { buildWarbandApproach } from "./warband-approach";
 
 /**
  * MESHY-ENV-01 (visuals only): 36 Meshy library models (CC-BY-4.0, CREDITS.md) placed in the overworld.
@@ -75,6 +76,7 @@ function share(t: ModelTemplate) {
 }
 
 export function buildMeshyEnv01(parent: THREE.Object3D, groundAt: (x: number, z: number) => number, col: Colliders, quality: "low" | "medium" | "high") {
+  buildWarbandApproach(parent, groundAt, col, quality); // W10: every tier, Low too
   if (quality === "low") return; // see the header: Low shows none of them
   const root = new THREE.Group();
   root.name = "meshy-env01";

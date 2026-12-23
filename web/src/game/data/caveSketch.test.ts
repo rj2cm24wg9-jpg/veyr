@@ -54,6 +54,7 @@ test("the journal shows the page from the saved survey in any land, and nothing 
 test("everything in the grotto stands on open floor, clear of the way through, the ore and the finds", () => {
   const paths = L.tunnels.map((t) => t.pts), seams = caveSeams(def), finds = caveFinds(def);
   for (const c of [...GLOWCAPS, ...CAPLETS, ...DRIPS]) assert.ok(L.inside(c.x, c.z), `${c.x}, ${c.z} is in the rock`);
+  assert.deepEqual(def.keep, GLOWCAPS.map((c) => [c.x, c.z]), "the ore keeps off every tall cap");
   for (const c of GLOWCAPS) {
     const stem = 0.16 + c.h * 0.14;
     assert.ok(Math.min(...paths.map((p) => distToPolyline(c.x, c.z, p))) - stem > 1.4, `the cap at ${c.x}, ${c.z} crowds the path`);

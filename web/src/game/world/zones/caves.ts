@@ -13,6 +13,7 @@ import { Dressing, caveWater, pieces } from "../caveKit";
 import { glowcapGrotto } from "../glowcapGrotto";
 import { rimeGate } from "../rimeGate";
 import { lowRoof } from "../caveView";
+import { caveWall, solidOre } from "../caveOre";
 import { seamNodes } from "../mining";
 import { Frame, lamp, put, type Ctx } from "../props";
 import type { ZoneBuild, ZoneBuilder, ZoneEnv } from "../zone";
@@ -496,6 +497,8 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
   }, (err) => console.warn(`${def.id}: cave kit failed to load`, err));
 
   const nodes = seamNodes(root, def.id as CaveId, groundAt);
+  const here = () => players().filter((p) => p.zone === def.id && !p.dead);
+  const oreAt = solidOre(nodes, col, here);
   batch.build(root);
 
   // ---------------------------------------------------------------- dangers
@@ -510,8 +513,9 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
   void tierColor;
   return {
     root, groundAt, ceiling, nodes, anchors: {},
-    rock: { floor: groundAt, roof: (x, z) => overhead(x - X, z) },
-    blocked: (x, z) => !L.inside(x - X, z),
+    // ore stands to the roof as far as the camera goes: it comes in front of a deposit, never behind one
+    rock: { floor: (x, z) => (oreAt(x, z) ? Infinity : groundAt(x, z)), roof: (x, z) => overhead(x - X, z) },
+    blocked: caveWall((x, z) => L.inside(x - X, z), here),
     waterAt: (x, z) => (look.burns ? 0 : L.water(x - X, z)),
     surfaceAt: () => "stone",
     // a sight is named where it opens up in front of you, not back in the tunnel

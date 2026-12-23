@@ -69,6 +69,8 @@ export type CaveDef = {
   branches?: RoomRole[];
   /** ore seams: how many of each */
   ores: [Ore, number][];
+  /** where something placed by hand stands (data/caveSketch.ts): no ore grows there */
+  keep?: [number, number][];
   /** what lives here: kind and how many */
   mobs: [string, number][];
   /** a hidden room up a crawl, with what was left in it */
@@ -109,6 +111,7 @@ export const CAVES = [
     id: "cave_mosshollow", name: "Moss Hollow", sub: "Behind the fall of stones, a quiet green", host: "over", x: -70, z: 168, yaw: 0,
     tier: "beginner", level: [3, 5], biome: "crystal", size: "small", seed: 1327, hidden: true, peaceful: true, vein: "v_over_mosshollow",
     rooms: ["falls", "crystal"], ores: [["duskquartz", 3], ["amethyst", 1], ["copper", 2]], mobs: [],
+    keep: [[-7.7, 24.2], [-3, 24.1], [-9.3, 23], [-9.4, 19.6], [-8.5, 18], [-1.4, 22.9], [-2.6, 18.4]],
     hoard: [["arm_delver_head", 1], ["gem_amethyst", 1], ["coin_crown", 40]],
     lore: "\"Nobody fights in the hollow. The water is too loud, and the light too kind. Sit a while.\"",
   },
@@ -441,9 +444,26 @@ const TIER: Record<Ore, number> = {
 };
 export const oreTierForLayout = TIER;
 
-/** Seams on the room walls: common ore near the mouth, the rare ore in the deepest rooms. */
-export function caveSeams(def: CaveDef): CaveSeam[] {
+/** How far a deposit's rock stands out from its middle, and half a walker's width (Game.ts moves a body of 0.42). */
+export const ORE_ROCK = 1.35, WALKER = 0.42;
+
+/** Every way through a cave: down the middle of each tunnel, from room to room, and across the room to where a crawl begins. */
+export function caveWays(def: CaveDef): [number, number][][] {
   const L = caveLayout(def);
+  return L.tunnels.map((t) => {
+    if (!t.crawl) return t.pts;
+    const from = L.roomAt(...t.pts[0]);
+    return [[from.x, from.z], ...t.pts];
+  });
+}
+
+/** Seams on the room walls, never in the way through: common ore near the mouth, the rare ore in the deepest rooms. */
+export function caveSeams(def: CaveDef): CaveSeam[] {
+  const L = caveLayout(def), ways = caveWays(def), finds = caveFinds(def), lairs = caveSpawns(def);
+  const inTheWay = (x: number, z: number) => ways.some((w) => distToPolyline(x, z, w) < ORE_ROCK + WALKER + 0.25)
+    || finds.some((f) => Math.hypot(f.x - x, f.z - z) < ORE_ROCK + 1.4)
+    || !!def.keep?.some(([kx, kz]) => Math.hypot(kx - x, kz - z) < ORE_ROCK + 1)
+    || lairs.some((m) => Math.hypot(m.x - x, m.z - z) < ORE_ROCK + 0.9);
   const r = rng(def.seed + 7);
   const rooms = L.rooms.filter((o) => o.role !== "mouth" && o.role !== "secret").sort((a, b) => a.depth - b.depth || a.i - b.i);
   const ores = [...def.ores].sort((a, b) => TIER[a[0]] - TIER[b[0]]);
@@ -452,11 +472,11 @@ export function caveSeams(def: CaveDef): CaveSeam[] {
   ores.forEach(([ore, n], k) => {
     const t = ores.length > 1 ? k / (ores.length - 1) : 0.5;
     for (let i = 0; i < n; i++) {
-      for (let tries = 0; tries < 60; tries++) {
-        const pick = clamp(Math.round(t * (rooms.length - 1) + (r() - 0.5) * 1.6), 0, rooms.length - 1);
+      for (let tries = 0; tries < 200; tries++) {
+        const pick = clamp(Math.round(t * (rooms.length - 1) + (r() - 0.5) * (1.6 + tries * 0.02)), 0, rooms.length - 1);
         const room = rooms[pick];
-        const at = onRoomWall(L, room, r() * Math.PI * 2, 1.0);
-        if (!at || L.water(at[0], at[1]) > 0 || L.tight(at[0], at[1]) || taken.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < 2.6)) continue;
+        const at = onRoomWall(L, room, r() * Math.PI * 2, 0.3); // set well into the wall, so there is no gap behind it to be caught in
+        if (!at || L.water(at[0], at[1]) > 0 || L.tight(at[0], at[1]) || inTheWay(at[0], at[1]) || taken.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < 2 * (ORE_ROCK + WALKER) + 0.4)) continue; // room to walk between any two
         taken.push(at);
         out.push({ cave: def.id as CaveId, ore, x: Math.round(at[0] * 10) / 10, z: Math.round(at[1] * 10) / 10, i });
         break;

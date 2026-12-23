@@ -1077,7 +1077,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // and the black holds until it is. fadeHold is the longest it may still hold, in seconds.
   let lightCut = false;
   let clockAsked = false; // the realm has been asked for the hour and has not answered yet
-  let sleptAt = 0; // when the realm last told a rest its hour: news of the clock asked for before that is old
+  let clockSeq = 0; // counts questions to the realm about the hour, and the answers to a rest
+  let sleptSeq = 0; // the last rest answered: news of the clock asked for before that is old
   let restAsk = 0; // the latest rest asked for: a slow answer to an earlier one must not open the eyes on a later one
   let fadeHold = 0;
   let hurtAt = 0;
@@ -3523,7 +3524,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     interacts.push({
       x: a.bed.x, z: a.bed.z, r: 2.0, zone: "over", label: () => "Rest (your bedroll)",
-      act: () => fadeThen(() => {
+      act: () => !(fade > 0 || fadeTarget) && fadeThen(() => { // eyes already shut: a second tap must not sleep twice
         if (!online) {
           cutClock(hour > 18 || hour < 6 ? 6.6 : hour + 2);
         } else {
@@ -3538,7 +3539,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
               if (online !== o || ask !== restAsk) return;
               cutClock(r.hour);
               o.day = r.day;
-              sleptAt = Date.now();
+              sleptSeq = ++clockSeq;
               if (!r.slept) say("Others are about. The world's clock keeps its own time.");
             })
             .catch(() => {})
@@ -4473,7 +4474,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     hour = h;
     if (fade < 1) return;
     lightCut = true;
-    if (fadeHold <= 0) fadeHold = 1; // a rest already counting keeps its own limit: the two waits never add up
+    if (fadeHold === 0) fadeHold = 1; // a wait already counting, or run out (-1), keeps its own limit: two waits never add up
   }
 
   function restAtShrine(id: string, x: number, z: number) {
@@ -7289,6 +7290,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     env.time += dt;
     if (fade === 1 && !fadeCb && fadeHold > 0 && (clockAsked || lightCut || (!ZONES[P.zone].indoor && skyEnv?.waiting))) {
       if (!still) fadeHold -= FREEZE || FIXED ? 1 / 60 : real;
+      if (fadeHold <= 0) fadeHold = -1;
     } else if (fade !== fadeTarget || fadeCb) {
       // Transitions run on wall-clock time, not capped frame time: on slow
       // hardware a frame can take seconds, and advancing by rdt (capped at
@@ -8525,13 +8527,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const play = Math.floor(o.playAcc);
     o.playAcc -= play;
     const sent = Date.now();
+    const asked = ++clockSeq;
     return rpc<HeartbeatJson>("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: play })
       .then((h) => {
         if (online !== o) return;
         // PROG-01: the realm now holds this position, so it can record the zone as walked
         if (realmMarks && zoneToNote(h, P.zone, realmZones)) markNote("zone");
         // asked before the eyes opened, answered after: the hour in it is the night just slept through
-        if (sent >= sleptAt) {
+        if (asked > sleptSeq) {
           let dh = h.hour - hour;
           if (dh > 12) dh -= 24;
           if (dh < -12) dh += 24;

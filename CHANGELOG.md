@@ -6,6 +6,7 @@
 
 - Every ore seam is a new rock studded with eight lumps of its ore. Each blow rocks it and knocks lumps off, so what is left can be counted at a glance; gems stand as crystals.
 - The last blow drops the rock into a heap and throws up exactly the ore it paid, which hangs turning before it is gathered.
+- The pick opens the rock where it lands: a hollow that deepens with every blow, with cracks running out from it and the nearest ore falling first. The ore sprouts again from that side, and the hollow closes as the seam returns.
 - A spent seam is a heap of cold ash. Ore then sprouts on it a lump at a time over the respawn, while the heap swells and its colour climbs from the foot, so how far along it is shows at a glance. When it is ready it heaves back up, and a slow gleam passes over ore that can be worked. A reload finds the sprouts where they were (kept with the character on the device).
 - Ore on a gallery wall no longer fills the screen when the camera backs into it.
 - Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).

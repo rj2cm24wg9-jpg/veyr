@@ -1,9 +1,11 @@
+import * as THREE from "three";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { InstancedBufferAttribute } from "three";
 import { ORES, seamDamage, SEAM_RESPAWN_SECONDS, type Ore } from "../data/mining.ts";
 import { changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt, heapAt, HEAP_GROWN, HEAP_LOW } from "./seam-state.ts";
 import { noteBreak, sinceBreak } from "./seam-memory.ts";
+import { lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
 import { seamMesh } from "./seam-rock.ts";
 
 test("every blow on every ore knocks at least one lump off, and only the last clears the rock", () => {
@@ -131,4 +133,41 @@ test("spent, sprouting and ready each stand at their own height, and never drop 
     geo.computeBoundingBox();
     assert.ok(geo.boundingBox!.max.y > HEAP_GROWN * 1.5, shape);
   }
+});
+
+test("the wound opens on the side struck, and the ore nearest it falls first", () => {
+  for (const shape of ["boulder", "pillar", "wall"] as const) {
+    const geo = seamMesh(shape, 1).mesh.geometry, p = geo.getAttribute("position"), part = geo.getAttribute("aLump");
+    const corners: Point[] = [], lumps: Point[] = [];
+    for (let i = 0; i < p.count; i++) {
+      if (part.getW(i)) lumps[part.getW(i) - 1] = [part.getX(i), part.getY(i), part.getZ(i)];
+      else corners.push([p.getX(i), p.getY(i), p.getZ(i)]);
+    }
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2, from: Point = [Math.sin(a) * 4, 2, Math.cos(a) * 4], w = woundAt(corners, from, shape === "wall");
+      assert.ok(corners.includes(w));
+      assert.ok(w[1] > 0.3 && w[1] < 2.2, `${shape} wound at ${w[1]} m: within a swing`);
+      if (shape === "wall") assert.ok(w[2] > 0, "a wall is struck on its open side");
+      else assert.ok((w[0] * from[0] + w[2] * from[2]) / 4 / Math.hypot(w[0], w[2]) > 0.7, `${shape} from ${k}: faces the striker`);
+      const turns = lumpTurns(lumps, w), packed = packTurns(turns), away = lumps.map((l) => Math.hypot(l[0] - w[0], l[1] - w[1], l[2] - w[2]));
+      assert.deepEqual([...turns].sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
+      assert.equal(away[turns.indexOf(8)], Math.min(...away));
+      assert.equal(away[turns.indexOf(1)], Math.max(...away));
+      // what the shader unpacks
+      assert.deepEqual(turns.map((_, i) => (Math.floor(packed[i < 4 ? 0 : 1] / 8 ** (i % 4)) % 8) + 1), turns);
+    }
+    assert.ok(woundAt(corners, [0, 0, 0], false).every(Number.isFinite), "standing on it is no trouble");
+  }
+});
+
+test("later blows go into the wound the first one opened", () => {
+  const { mesh, seam } = seamMesh("boulder", 1), show = seam("w", 0, 4, 3, false), wound = mesh.geometry.getAttribute("aWound");
+  const look = (x: number, z: number) => mesh.onBeforeRender(null as never, null as never, { matrixWorld: new THREE.Matrix4().makeTranslation(x, 1, z) } as never, null as never, null as never, null as never);
+  look(5, 0); show(3);
+  const first = [wound.getX(0), wound.getZ(0)];
+  assert.ok(first[0] > 0.3);
+  look(-5, 0); show(2); show(1); show(0);
+  assert.deepEqual([wound.getX(0), wound.getZ(0)], first);
+  show(4); show(3);
+  assert.ok(wound.getX(0) < -0.3, "a seam that returned is opened afresh");
 });

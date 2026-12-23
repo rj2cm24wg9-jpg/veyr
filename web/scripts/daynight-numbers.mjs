@@ -7,6 +7,7 @@ import { arg, open } from "./lib/harness.mjs";
 const url = arg("url", "http://127.0.0.1:4173/");
 const out = arg("out", "./daynight.json");
 const quality = arg("quality", "low");
+const envGain = arg("envGain", "");
 const yaws = arg("yaws", "0,1.57,3.14,4.71").split(",").map(Number);
 const hours = arg("hours", "0,3,5,5.6,6.2,6.8,7.6,10,12.5,15,17,18.2,19.4,20,20.6,22").split(",").map(Number);
 // Software GL runs under 24 fps, where the game lowers its own quality (twice at most). For Medium or High the
@@ -36,6 +37,7 @@ try {
   await V("god", true);
   await page.addStyleTag({ content: ".vm-hud,.vm-touch,.vm-toast,.vm-region{opacity:0!important}" });
   if (quality !== "low") await pinTier(quality);
+  if (envGain !== "") await page.evaluate((g) => window.__veyr.setEnvGain?.(g), Number(envGain));
   await V("teleport", 3, 42);
   for (const hour of hours) {
     await page.evaluate((h) => { window.__pinHour = h; }, hour);
@@ -84,7 +86,7 @@ try {
     if ((await V("perfSample")).downgrades.length !== (quality === "low" ? 0 : 2)) throw new Error("unexpected quality change at hour " + hour);
     const avg = (k) => +(per.reduce((s, p) => s + p.lum[k], 0) / per.length).toFixed(1);
     const lum = { all: avg("all"), sky: avg("sky"), ground: avg("ground"), n: per.length, spread: +(Math.max(...per.map((p) => p.lum.all)) - Math.min(...per.map((p) => p.lum.all))).toFixed(1) };
-    const row = { hour, lum, sun: +kept.sun.toFixed(2), hemi: +kept.hemi.toFixed(2), exp: +kept.exp.toFixed(3), fog: +kept.fog.toFixed(4), fogC: kept.fogC };
+    const row = { hour, lum, sun: +kept.sun.toFixed(2), hemi: +kept.hemi.toFixed(2), exp: +kept.exp.toFixed(3), fog: +kept.fog.toFixed(4), fogC: kept.fogC, env: kept.env, envI: kept.envI == null ? null : +kept.envI.toFixed(3), skyMean: kept.skyMean == null ? null : +kept.skyMean.toFixed(4), hdrMean: kept.hdrMean == null ? null : +kept.hdrMean.toFixed(4), progs: (await V("perf")).progs };
     rows.push(row);
     console.log(JSON.stringify(row));
   }

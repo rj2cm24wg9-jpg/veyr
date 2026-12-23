@@ -20,9 +20,9 @@ export function iblIntensity(dayK: number, indoor: boolean) {
 /** Where the sun sits in the HDR (measured from its brightest pixel), as an angle from +x toward +z. */
 export const HDR_SUN_AZIMUTH = 0.684;
 /** Turn the environment so its sun stands where the game's does: highlights and reflections then agree with the shadows. */
-export function alignEnvironment(scene: THREE.Scene, sunDir: THREE.Vector3) {
+export function alignEnvironment(scene: THREE.Scene, sunDir: THREE.Vector3, envSunAzimuth = HDR_SUN_AZIMUTH) {
   if (Math.abs(sunDir.x) + Math.abs(sunDir.z) < 1e-3) return;
-  scene.environmentRotation.y = HDR_SUN_AZIMUTH - Math.atan2(sunDir.z, sunDir.x);
+  scene.environmentRotation.y = envSunAzimuth - Math.atan2(sunDir.z, sunDir.x);
 }
 /**
  * The diffuse share of the HDR is held low (IBL_DAY) because the hemisphere light already fills the shade. A mirror
@@ -44,6 +44,7 @@ export async function installIbl(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   pmrem.compileEquirectangularShader();
   const env = pmrem.fromEquirectangular(hdr).texture;
   env.name = "polyhaven-toposcope-sunset-ibl";
+  env.userData.meanLum = equirectMeanLum(hdr);
   scene.environment = env;
   // LIGHTING-01: was 0.28 — the sunset HDR already adds warm ambient on top of
   // the hemisphere light, so a lower intensity keeps PBR reflections without
@@ -52,4 +53,140 @@ export async function installIbl(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   hdr.dispose();
   pmrem.dispose();
   return env;
+}
+
+/** Rec. 709 luminance */
+const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/** Mean luminance of an equirectangular HDR over the sphere (rows weighted by cos latitude). Half or float data. */
+export function equirectMeanLum(tex: THREE.DataTexture | THREE.Texture): number {
+  const img = (tex as THREE.DataTexture).image as { data: ArrayLike<number>; width: number; height: number };
+  const half = img.data instanceof Uint16Array;
+  const v = (i: number) => (half ? THREE.DataUtils.fromHalfFloat(img.data[i]) : img.data[i]);
+  const stride = Math.round(img.data.length / (img.width * img.height));
+  let sum = 0, wsum = 0;
+  for (let y = 0; y < img.height; y += 2) {
+    const w = Math.cos(((y + 0.5) / img.height - 0.5) * Math.PI);
+    for (let x = 0; x < img.width; x += 2) {
+      const i = (y * img.width + x) * stride;
+      sum += w * lum(v(i), v(i + 1), v(i + 2));
+      wsum += w;
+    }
+  }
+  return wsum > 0 ? sum / wsum : 0;
+}
+
+/** How much to scale the sky environment so its overall level matches the HDR the lighting was tuned on
+ *  (LIGHTING-01, #132): colour and direction come from the sky, brightness stays where it was. Capped so a
+ *  near-black night sky is not amplified into grey. */
+export const SKY_ENV_MAX_GAIN = 6;
+export function skyEnvGain(hdrMean: number, skyMean: number) {
+  if (!(hdrMean > 0) || !(skyMean > 0)) return 1;
+  return Math.min(SKY_ENV_MAX_GAIN, hdrMean / skyMean);
+}
+
+/** Daylight lift on top of the level match. Matching mean luminance leaves the sky darker on lit surfaces than the
+ *  HDR's sun lobe was (Medium measured 2-7 points under main by day); x1.5 brings every day hour back within ~2.
+ *  Eases in with the same curve as iblIntensity, so nights (dayK 0) keep the plain match. */
+export const SKY_ENV_DAY_LIFT = 1.5;
+export function skyEnvLift(dayK: number) {
+  const t = Math.min(1, Math.max(0, dayK / 0.5));
+  return 1 + (SKY_ENV_DAY_LIFT - 1) * t * t * (3 - 2 * t);
+}
+
+/** Size of the sky environment cube. Matches the HDR's PMREM (256 from a 1k equirect), so switching between the
+ *  two (entering an interior, dropping to Low) never changes the cube-UV defines and never recompiles a material. */
+export const SKY_ENV_SIZE = 256;
+/** Game hours between sky re-renders while the sun is near the horizon and the colours move fast (a game hour is 90 s). */
+export const SKY_ENV_STEP_H = 0.2;
+/** The same under a high sun or a full night, where only the sun's place changes and alignEnvironment turns the sky to it. */
+export const SKY_ENV_STEADY_STEP_H = 0.6;
+export const skyEnvStep = (dayK: number) => (dayK > 0 && dayK < 1 ? SKY_ENV_STEP_H : SKY_ENV_STEADY_STEP_H);
+
+/** Hours apart on a 24 h clock (23.9 and 0.1 are 0.2 apart). */
+export function hoursApart(a: number, b: number) {
+  const d = Math.abs(a - b) % 24;
+  return Math.min(d, 24 - d);
+}
+
+/** Whether the sky environment is stale: first use, another zone sky or cloud bucket, or the clock moved a step. */
+export function skyEnvStale(last: { hour: number; key: string } | null, hour: number, key: string, step = SKY_ENV_STEP_H) {
+  return !last || last.key !== key || hoursApart(last.hour, hour) >= step - 1e-6;
+}
+
+/** One capture of the sky: its light, and the state it was taken in (level and turn must follow the capture, not the clock). */
+export type SkyCapture = { texture: THREE.Texture; hour: number; key: string; dayK: number; sunAzimuth: number; meanLum: number };
+type SkyNow = { hour: number; key: string; dayK: number; sunDir: THREE.Vector3; ground: THREE.Color; settled: boolean };
+
+/** Medium/High (VISUAL_AUDIT Q2): light from the sky actually overhead instead of a fixed sunset photograph.
+ *  Renders the existing sky dome and cloud deck (shared geometry and materials) over a plain ground into a PMREM, only
+ *  when skyEnvStale says so. Low and interiors keep the HDR (installIbl), so Low's cost is unchanged. The sky's
+ *  brightness is read back without waiting for the GPU, and a capture is handed out only once its brightness is known. */
+export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, deck: THREE.Mesh) {
+  const gen = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const envDome = new THREE.Mesh(dome.geometry, dome.material);
+  envDome.scale.copy(dome.scale);
+  envDome.frustumCulled = false;
+  envDome.renderOrder = -3;
+  const envDeck = new THREE.Mesh(deck.geometry, deck.material);
+  envDeck.frustumCulled = false;
+  envDeck.renderOrder = -2;
+  // the dome runs on below the horizon; without a ground, undersides and puddle edges would be lit by a second sky
+  const groundMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthTest: false, depthWrite: false, transparent: true });
+  const ground = new THREE.Mesh(new THREE.SphereGeometry(100, 16, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), groundMat);
+  ground.frustumCulled = false;
+  ground.renderOrder = -1;
+  envScene.add(envDome, envDeck, ground);
+  // a 4 px cube of the same sky, read back once per capture (96 pixels) for its mean brightness
+  const probe = new THREE.WebGLCubeRenderTarget(4, { type: THREE.HalfFloatType });
+  const probeCam = new THREE.CubeCamera(0.1, 1000, probe);
+  const faces = Array.from({ length: 6 }, () => new Uint16Array(4 * 4 * 4));
+  let shown: { rt: THREE.WebGLRenderTarget; cap: SkyCapture } | null = null;
+  let pending = false;
+  let dead = false;
+  const mean = () => {
+    let sum = 0;
+    for (const px of faces) for (let i = 0; i < 64; i += 4) sum += lum(THREE.DataUtils.fromHalfFloat(px[i]), THREE.DataUtils.fromHalfFloat(px[i + 1]), THREE.DataUtils.fromHalfFloat(px[i + 2]));
+    return sum / 96;
+  };
+  return {
+    get current(): SkyCapture | null {
+      return shown?.cap ?? null;
+    },
+    /** The current capture (null until the first is ready), starting a new one if it is stale. `key` names the zone sky
+     *  and cloud state. settled: false while the sky is still easing towards a new sun (after a clock jump); the old
+     *  capture is kept until it settles, so the light never holds a half-moved sun. */
+    update({ hour, key, dayK, sunDir, ground: groundColor, settled }: SkyNow): SkyCapture | null {
+      if (!pending && settled && skyEnvStale(shown?.cap ?? null, hour, key, skyEnvStep(dayK))) {
+        pending = true;
+        envDeck.visible = deck.visible;
+        groundMat.color.copy(groundColor);
+        const rt = gen.fromScene(envScene, 0, 0.1, 1000, { size: SKY_ENV_SIZE });
+        rt.texture.name = "sky-env";
+        probeCam.update(renderer, envScene);
+        const cap = { texture: rt.texture, hour, key, dayK, sunAzimuth: Math.atan2(sunDir.z, sunDir.x), meanLum: 0 };
+        void Promise.all(faces.map((px, face) => renderer.readRenderTargetPixelsAsync(probe, 0, 0, 4, 4, px, face))).then(
+          () => {
+            if (dead) return rt.dispose();
+            const old = shown;
+            shown = { rt, cap: { ...cap, meanLum: mean() } };
+            pending = false;
+            old?.rt.dispose();
+          },
+          () => rt.dispose(), // a device that cannot read it back stays on the HDR (pending is left set: no retry every frame)
+        );
+      }
+      return shown?.cap ?? null;
+    },
+    dispose() {
+      dead = true;
+      shown?.rt.dispose();
+      shown = null;
+      ground.geometry.dispose();
+      groundMat.dispose();
+      probe.dispose();
+      gen.dispose();
+    },
+  };
 }

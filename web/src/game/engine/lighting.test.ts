@@ -67,3 +67,55 @@ test("lighting: image-based light follows the sun down outdoors, holds indoors",
   assert.ok(IBL_NIGHT_SHARE >= 0.2 && IBL_NIGHT_SHARE <= 0.4, "night share outside the hemisphere's own night ratio");
   assert.ok(read("src/game/Game.ts").includes("scene.environmentIntensity = iblIntensity(dayK"), "Game.ts no longer drives IBL from daylight");
 });
+
+test("lighting: the sky environment (Medium/High) re-renders only on a clock step, a new zone sky or new cloud", async () => {
+  const { skyEnvStale, hoursApart, SKY_ENV_SIZE, SKY_ENV_STEP_H, SKY_ENV_STEADY_STEP_H, skyEnvStep } = await import("./ibl.ts");
+  assert.ok(Math.abs(hoursApart(23.9, 0.1) - 0.2) < 1e-9);
+  assert.equal(skyEnvStale(null, 12, "hearthfen|false|0"), true, "first use renders");
+  const last = { hour: 12, key: "hearthfen|false|0" };
+  assert.equal(skyEnvStale(last, 12 + SKY_ENV_STEP_H / 2, last.key), false, "half a step is not enough");
+  assert.equal(skyEnvStale(last, 12 + SKY_ENV_STEP_H, last.key), true, "a full step re-renders");
+  assert.equal(skyEnvStale(last, 12, "mire|false|0"), true, "another zone sky re-renders");
+  assert.equal(skyEnvStale(last, 12, "hearthfen|false|3"), true, "new cloud cover re-renders");
+  // the HDR's PMREM is 256 (1k equirect): a different size would change the cube-UV defines and recompile materials
+  assert.equal(SKY_ENV_SIZE, 256);
+  assert.equal(skyEnvStep(0.5), SKY_ENV_STEP_H, "dawn and dusk follow closely");
+  assert.equal(skyEnvStep(1), SKY_ENV_STEADY_STEP_H);
+  assert.equal(skyEnvStep(0), SKY_ENV_STEADY_STEP_H);
+  const game = read("src/game/Game.ts");
+  assert.ok(/quality !== "low" && !indoorNow && hdrMean\) \{\s*skyEnv \?\?= createSkyEnv/.test(game), "the sky environment must stay off Low and out of interiors");
+  assert.ok(game.includes("skyEnv?.dispose();"), "the sky environment is not disposed");
+  // after a clock jump the sun eases over about a second; capturing mid-ease held a half-moved sun (night sky at noon,
+  // lit at the x6 cap) until the next step. The capture waits for the sun to settle, and the level follows the capture.
+  assert.match(game, /settled: sunGap < 0\.02 \}/, "the sky environment must wait for the eased sun to settle");
+  assert.match(game, /iblIntensity\(liveSky\.dayK, false\) \* skyEnvGain\(hdrMean, liveSky\.meanLum\) \* skyEnvLift\(liveSky\.dayK\)/, "the sky light level must follow the captured sky");
+  const ibl = readFileSync(new URL("./ibl.ts", import.meta.url), "utf8");
+  assert.match(ibl, /!pending && settled && skyEnvStale\(/, "one capture at a time, and only under a settled sun");
+  assert.doesNotMatch(ibl, /readRenderTargetPixels\(/, "a blocking read-back stalls the frame it lands on");
+  // between captures the sky is turned so its sun stays over the game's
+  assert.ok(game.includes("alignEnvironment(scene, sunDir, liveSky ? liveSky.sunAzimuth : HDR_SUN_AZIMUTH)"));
+});
+
+test("lighting: the sky environment keeps the HDR's overall level; only colour and direction change", async () => {
+  const THREE = await import("three");
+  const { equirectMeanLum, skyEnvGain, SKY_ENV_MAX_GAIN } = await import("./ibl.ts");
+  // a flat 8x4 float equirect of luminance 2 averages to 2, whatever the row weights
+  const data = new Float32Array(8 * 4 * 4);
+  for (let i = 0; i < 32; i++) data.set([2, 2, 2, 1], i * 4);
+  const flat = new THREE.DataTexture(data, 8, 4, THREE.RGBAFormat, THREE.FloatType);
+  assert.ok(Math.abs(equirectMeanLum(flat) - 2) < 1e-6);
+  // half-float data decodes the same way
+  const half = new Uint16Array(8 * 4 * 4);
+  for (let i = 0; i < 32; i++) half.set([THREE.DataUtils.toHalfFloat(2), THREE.DataUtils.toHalfFloat(2), THREE.DataUtils.toHalfFloat(2), THREE.DataUtils.toHalfFloat(1)], i * 4);
+  assert.ok(Math.abs(equirectMeanLum(new THREE.DataTexture(half, 8, 4, THREE.RGBAFormat, THREE.HalfFloatType)) - 2) < 1e-3);
+  assert.equal(skyEnvGain(0.6, 0.3), 2, "a sky half as bright as the HDR is doubled");
+  assert.equal(skyEnvGain(0.6, 1.2), 0.5, "a brighter sky is turned down");
+  assert.equal(skyEnvGain(0.6, 0.001), SKY_ENV_MAX_GAIN, "a near-black night sky is not amplified into grey");
+  assert.equal(skyEnvGain(0, 0.3), 1);
+  assert.equal(skyEnvGain(0.6, 0), 1);
+  const { skyEnvLift, SKY_ENV_DAY_LIFT } = await import("./ibl.ts");
+  assert.equal(skyEnvLift(0), 1, "nights keep the plain level match");
+  assert.equal(skyEnvLift(0.5), SKY_ENV_DAY_LIFT, "full lift once the sun is 3 degrees up");
+  assert.equal(skyEnvLift(1), SKY_ENV_DAY_LIFT);
+  assert.ok(skyEnvLift(0.25) > 1 && skyEnvLift(0.25) < SKY_ENV_DAY_LIFT);
+});

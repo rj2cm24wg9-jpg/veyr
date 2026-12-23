@@ -2,6 +2,21 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { ModelActor } from "./models";
 
+/**
+ * Low tier: let the renderer skip a townsperson who is out of view. A skinned mesh is normally drawn wherever the camera
+ * looks, because its bounds follow its bones; a fixed sphere wider than any pose and any held tool is safe instead.
+ * Call it once the actor is sized and dressed, before it is placed in the world.
+ */
+export function cullOutOfView(a: ModelActor) {
+  a.root.updateMatrixWorld(true);
+  a.root.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isMesh) return;
+    mesh.frustumCulled = true;
+    if (mesh.isSkinnedMesh) mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5).applyMatrix4(mesh.matrixWorld.clone().invert());
+  });
+}
+
 /** PERF-03: join an actor's visible skinned parts that share a skeleton and a material into one SkinnedMesh. Returns draw calls saved. */
 export function mergeSkinnedParts(a: ModelActor): number {
   a.root.updateMatrixWorld(true);

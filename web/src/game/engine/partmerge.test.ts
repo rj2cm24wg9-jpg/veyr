@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { ModelActor } from "./models.ts";
-import { mergeSkinnedParts } from "./partmerge.ts";
+import { cullOutOfView, mergeSkinnedParts } from "./partmerge.ts";
 
 function geometry(offset: number, quantized = false) {
   const position = [
@@ -201,4 +201,36 @@ test("adventurer dressing merges skinned parts only when lowTier() is enabled", 
     assert.ok(source.includes("mergeSkinnedParts("), `${path} calls mergeSkinnedParts`);
     assert.ok(source.includes("lowTier()"), `${path} gates merging on lowTier()`);
   }
+});
+
+test("a townsperson out of view is skipped, and one even partly in view never is", () => {
+  const { actor, parts } = fixture();
+  actor.root.scale.set(0.9, 1.1, 0.8);
+  mergeSkinnedParts(actor);
+  cullOutOfView(actor);
+  const place = new THREE.Group();
+  place.add(actor.root);
+  const camera = new THREE.PerspectiveCamera(50, 390 / 844, 0.1, 200);
+  camera.position.set(0, 2, 0);
+  camera.updateMatrixWorld(true);
+  const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const joint = actor.root.getObjectByName("joint_a") as THREE.Bone;
+  let skipped = 0, drawn = 0;
+  for (let i = 0; i < 360; i++) {
+    const a = (i / 360) * Math.PI * 2;
+    place.position.set(Math.sin(a) * 9, 0, -Math.cos(a) * 9);
+    place.rotation.y = i;
+    joint.rotation.set(Math.sin(i) * 1.5, 0, Math.cos(i) * 1.5);
+    place.updateMatrixWorld(true);
+    actor.root.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const draws = !mesh.frustumCulled || view.intersectsObject(mesh);
+      if (worldVertices(mesh).some((v) => view.containsPoint(v))) assert.ok(draws, `${mesh.name} in view at ${i} degrees`);
+      if (draws) drawn++;
+      else skipped++;
+    });
+  }
+  assert.ok(drawn > 0 && skipped > drawn * 2, `${drawn} drawn, ${skipped} skipped`);
+  assert.ok(parts.length > 0);
 });

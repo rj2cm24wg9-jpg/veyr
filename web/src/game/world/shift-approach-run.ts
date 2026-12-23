@@ -37,8 +37,28 @@ export const SHAFT = {
 } as const;
 
 /** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. */
+const down = Math.atan(0.13); // the mine's floor falls away as it goes in (mineLayout.ts)
+/** What lies flat down here is tipped by this about x, or its near half is under the floor. */
+export const TIP = down;
+/** The signal posts, one each side of the way in; `turn` points the arm, and its bell, over the landing. */
+export const POSTS = [{ x: -5.3, z: 58.4, turn: 0 }, { x: 0.3, z: 58.4, turn: Math.PI }] as const;
+/** The bell's place on its post. */
+export const BELL = { out: 0.55, up: 2.2 } as const;
+/** Strokes of paint just outside the ring: stand behind these. */
+export const EDGE: readonly (Spot & { yaw: number })[] = Array.from({ length: 14 }, (_, i) => arc((i / 14) * Math.PI * 2, SHAFT.r + 0.3));
+/** The line to step back over, on both ways out. Past it the bells stop, and a landed cage is hauled up again. */
+export const LINE: readonly (Spot & { yaw: number })[] = [
+  ...Array.from({ length: 11 }, (_, i) => arc(Math.PI + (i - 5) * 0.098, SHAFT.leave + 0.1)),
+  ...Array.from({ length: 11 }, (_, i) => arc((i - 5) * 0.098, SHAFT.leave + 0.1)),
+];
+/** The short lamps at the ends of the line. */
+export const MARKS: readonly Spot[] = [Math.PI - 0.55, Math.PI + 0.6, -0.6, 0.43].map((a) => arc(a, SHAFT.leave + 0.1));
+function arc(a: number, r: number) {
+  return { x: LANDING.x + Math.sin(a) * r, z: LANDING.z + Math.cos(a) * r, yaw: a };
+}
+
 export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise";
-export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul";
+export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "ready";
 
 const away = (p: Spot) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z);
 /** How far down the line somebody has come: 0 at its start, 1 at the landing. Beyond the landing is all of it. */
@@ -122,7 +142,10 @@ export class ShaftRun {
     } else if (this.st === "rise") {
       const k = Math.min(1, this.t / SHAFT.rise);
       this.lift = this.base + (1 - this.base) * k * k * (3 - 2 * k);
-      if (k === 1) this.go("up");
+      if (k === 1) {
+        out.push("ready");
+        this.go("up");
+      }
     }
     return out;
   }
@@ -130,6 +153,13 @@ export class ShaftRun {
   /** 0..1: how near the fall is, for the ring on the floor */
   get warn() {
     return this.st === "tell" ? Math.min(1, this.t / SHAFT.tell) : this.st === "fall" ? 1 : 0;
+  }
+  /** 0..1: how strongly the line you can step back over is shown: full while the bells ring, steady while the cage waits
+   *  for you to go, fading as it is hauled up */
+  get back() {
+    if (this.st === "tell" || this.st === "fall") return 1;
+    if (this.st === "down") return 0.75;
+    return this.st === "rise" ? 1 - Math.min(1, this.t / SHAFT.rise) : 0;
   }
   /** on the floor, so it is in your way and can be looked into */
   get landed() {

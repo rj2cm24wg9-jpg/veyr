@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { OX, arg, open } from "../lib/harness.mjs";
 import { mineCenter } from "../../src/game/data/mining.ts";
 import { GROVE } from "../../src/game/world/warden-line.ts";
-import { DIAL, LANDING, SHAFT } from "../../src/game/world/shift-approach-run.ts";
+import { DIAL, LANDING, LINE, SHAFT } from "../../src/game/world/shift-approach-run.ts";
 
 const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low"), mobile = arg("profile", "desktop") === "mobile";
 mkdirSync(out, { recursive: true });
@@ -73,9 +73,10 @@ const visit = async (tag, pictures) => {
   assert.ok(await says(/Three bells/, 60), "the tell");
   await step(40); await face(LANDING, 0.12);
   if (pictures) await shot(tag + "-2-bells");
+  if (pictures) { await V("teleport", OX.mine - 1.2, LINE[5].z + 1.4, "mine"); await face(LANDING, 0.3); await shot(tag + "-2b-line"); }
   // turn back while they ring
   await walk({ x: mineCenter(48), z: 48 }, 400, (a) => Math.hypot(a.x - LANDING.x, a.z - LANDING.z) > SHAFT.leave + 0.4);
-  assert.ok(await says(/The bells stop/, 60), "called off by walking away");
+  assert.ok(await says(/The bells stop\. It waits/, 60), "called off by walking away");
   await step(200);
   // back again, and stand clear
   await walk(LANDING, 400, (a) => Math.hypot(a.x - LANDING.x, a.z - LANDING.z) < 5);
@@ -89,7 +90,10 @@ const visit = async (tag, pictures) => {
   await V("interact"); assert.ok(await says(/still warm/, 30), "looked into");
   if (pictures) await shot(tag + "-4-look");
   // gone, hauled up; then caught under it on purpose
-  await stand(mineCenter(50), 50); await step(420);
+  await walk({ x: mineCenter(49), z: 49 }, 400, (a) => Math.hypot(a.x - LANDING.x, a.z - LANDING.z) > SHAFT.leave + 0.6);
+  assert.ok(await says(/Up it goes again/, 200), "hauled up once you are over the line");
+  if (pictures) { await face(LANDING, 0.12); await step(60); await face(LANDING, 0.12); await shot(tag + "-5-hauled"); }
+  await step(320);
   await stand(LANDING.x, LANDING.z, { x: LANDING.x, z: 66 }); 
   const [lost, left] = await fall();
   assert.ok(lost >= 1 && lost <= SHAFT.dmg, `a knock, not a death: ${lost}, leaving ${left}`);

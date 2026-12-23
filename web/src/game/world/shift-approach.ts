@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BOSSES } from "../data/bosses";
 import { mineCenter } from "../data/mining";
 import { ZONES } from "../data/zones";
@@ -6,7 +7,7 @@ import { Decal } from "../engine/fx";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import { mineFloor } from "./mineLayout";
-import { DIAL, LANDING, SHAFT, ShaftRun, along, blow, needle, under } from "./shift-approach-run";
+import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, ShaftRun, TIP, along, blow, needle, under } from "./shift-approach-run";
 import type { ZoneBuild, ZoneEnv } from "./zone";
 import { buildMine } from "./zones/mine";
 
@@ -14,7 +15,8 @@ import { buildMine } from "./zones/mine";
  * The way down to the Shift Below. While Bram stands, the lift at the old landing is on the floor with his roots round it
  * and the haulage line is dark. Once he has fallen the roots let go, and the cable runs with nobody at the crank: its
  * lamps wake ahead of you from the Cart Hall, and at the landing three bells ring and an empty cage comes down on the red
- * ring, as it will in the fight. Step back during the bells and it is called off; walk away and it is hauled up again.
+ * ring, as it will in the fight. Step back over the painted line during the bells, which shows green, and it is called off; walk
+ * away over it afterwards and it is hauled up, to ring again when you return.
  *
  * It wraps the mine's own builder and changes nothing in it. The rules are in shift-approach-run.ts. It saves nothing: it
  * reads the world's flag for Bram. When the Shift Below itself is registered it comes up at this very spot, so then this
@@ -23,11 +25,13 @@ import { buildMine } from "./zones/mine";
 
 const X = ZONES.mine.ox;
 const MODEL = "/models/shared_shift_cage_a.glb"; // Blender, scripts/shift-below/make_shift_cage.py
+const DRESSING = "/models/shared_shift_landing_a.glb"; // Blender, scripts/shift-approach/make_shift_landing.py
+const DUST = 0xb89a80;
 const DANGER = 0xd8452a; // the red the coach teaches, and the fight's own
 const CAGE_H = 2.73;
 
-/** What a part of the line does, besides the lamps along it (above 0: the share of the line it waits for). */
-const STILL = 0, ROOT = -1, SAP = -2, NEEDLE = -3, SIGNAL = -4;
+/** What a part of the line does (STILL hangs with the cable and shakes with it, STEADY does not), besides the lamps along it (above 0: the share of the line it waits for). */
+const STILL = 0, ROOT = -1, SAP = -2, NEEDLE = -3, SIGNAL = -4, BELLS = -5, BACK = -6, STUB = -7, STEADY = -8;
 
 /** Boxes and tubes in one mesh, each part with what it does. */
 class Line {
@@ -47,6 +51,18 @@ class Line {
       this.col.push(this.c.r * k, this.c.g * k, this.c.b * k);
       this.at.push(at);
     }
+  }
+  /** A painted piece from the kit. Nothing down here lights this mesh, so its paint is lifted and shaded from above and in front. */
+  piece(src: THREE.BufferGeometry, m: THREE.Matrix4, at: number, lift = 1.5) {
+    const g = (src.index ? src.toNonIndexed() : src.clone()).applyMatrix4(m);
+    const p = g.getAttribute("position"), n = g.getAttribute("normal"), c = g.getAttribute("color");
+    for (let i = 0; i < p.count; i++) {
+      this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      const k = lift * (0.5 + 0.32 * n.getY(i) + 0.18 * Math.abs(n.getX(i)) + 0.12 * Math.max(0, -n.getZ(i)));
+      this.col.push(c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+      this.at.push(at);
+    }
+    g.dispose();
   }
   geometry() {
     const g = new THREE.BufferGeometry();
@@ -116,23 +132,36 @@ function drawLine(landing: boolean) {
     for (const [p, r] of roots) line.add(tube(p, r, 6, 18), 0x5b4433, ROOT);
     line.add(new THREE.IcosahedronGeometry(0.2, 1).scale(1, 1.25, 0.6).translate(X + LANDING.x + 0.05, f + 1.5, LANDING.z - 1.1), 0xffa640, SAP);
   }
-  const u = { uLit: { value: 0 }, uRed: { value: 0 }, uSeal: { value: 1 }, uSway: { value: 0 }, uT: { value: 0 }, uTurn: { value: needle(0) } };
+  const u = { uLit: { value: 0 }, uRed: { value: 0 }, uSeal: { value: 1 }, uSway: { value: 0 }, uT: { value: 0 }, uTurn: { value: needle(0) }, uSwing: { value: 0 }, uBack: { value: 0 } };
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float aAt;\nuniform float uLit, uRed, uSeal, uSway, uT, uTurn;")
+      .replace("#include <common>", "#include <common>\nattribute float aAt;\nuniform float uLit, uRed, uSeal, uSway, uT, uTurn, uSwing, uBack;")
       .replace("#include <color_vertex>", `#include <color_vertex>
         if (aAt > 0.0) {
           float on = smoothstep(aAt - 0.04, aAt, uLit) * step(0.001, uLit);
           float gut = 0.88 + 0.12 * sin(uT * 7.0 + aAt * 40.0);
           vColor.rgb = mix(vec3(0.055, 0.042, 0.036), mix(vec3(1.05, 0.42, 0.09) * gut, vec3(1.15, 0.045, 0.02), uRed), on);
+        } else if (aAt < -6.5) {
+        } else if (aAt < -5.5) {
+          // the line to step back over: worn paint, until it is the way out
+          vColor.rgb = mix(vColor.rgb, vec3(0.015, 0.36, 0.2), uBack);
+        } else if (aAt < -4.5) {
         } else if (aAt < -3.5) {
           // the signal lamp by the dial: lit once the roots have let go, red while the bells ring
           vColor.rgb = mix(vec3(0.055, 0.042, 0.036), mix(vec3(1.05, 0.42, 0.09), vec3(1.15, 0.045, 0.02), uRed), 1.0 - uSeal);
         } else if (aAt < -1.5 && aAt > -2.5) vColor.rgb *= 1.0 + 0.45 * sin(uT * 1.6);`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        if (aAt < -3.5) {
+        if (aAt < -7.5) {
+        } else if (aAt < -6.5) transformed.y -= uSeal * 1.3; // the stubs are what the roots leave
+        else if (aAt < -5.5) {
+        } else if (aAt < -4.5) {
+          vec2 h = vec2(${landing ? `position.x < ${(X + LANDING.x).toFixed(2)} ? ${bellX(0)} : ${bellX(1)}, ${(mineFloor(POSTS[0].x, POSTS[0].z) + BELL.up).toFixed(3)}` : "0.0"});
+          vec2 q = transformed.xy - h;
+          float c = cos(uSwing), s = sin(uSwing);
+          transformed.xy = h + vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+        } else if (aAt < -3.5) {
         } else if (aAt < -2.5) {
           vec2 q = transformed.xy - ${hub};
           float c = cos(uTurn), s = sin(uTurn);
@@ -143,12 +172,40 @@ function drawLine(landing: boolean) {
   mat.customProgramCacheKey = () => "shift-line|" + hub;
   const mesh = tag(new THREE.Mesh(line.geometry(), mat), "prop");
   mesh.name = "shift-line";
-  return { mesh, u };
+  /** The landing's dressing goes into the same mesh once its kit is here, so it costs no draw of its own. */
+  const dress = (kit: (n: string) => THREE.BufferGeometry) => {
+    const m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
+    const put = (n: string, x: number, z: number, at: number, o: { yaw?: number; up?: number; flat?: boolean; size?: number; lift?: number; lean?: number } = {}) => {
+      q.setFromEuler(e.set(o.flat ? TIP : 0, o.yaw ?? 0, o.lean ?? 0, "XYZ"));
+      line.piece(kit(n), m.compose(new THREE.Vector3(X + x, mineFloor(x, z) + (o.up ?? 0), z), q, new THREE.Vector3().setScalar(o.size ?? 1)), at, o.lift);
+    };
+    POSTS.forEach((p) => {
+      put("bell_post", p.x, p.z, STEADY, { yaw: p.turn, lean: 0.03 });
+      put("bell", p.x + Math.cos(p.turn) * BELL.out, p.z, BELLS, { up: mineFloor(p.x, p.z) - mineFloor(p.x + Math.cos(p.turn) * BELL.out, p.z) + BELL.up });
+    });
+    put("scar", LANDING.x, LANDING.z, STEADY, { flat: true, up: 0.03 });
+    for (const d of EDGE) put("dash", d.x, d.z, STEADY, { yaw: d.yaw, flat: true, up: 0.03, lift: 0.62 });
+    for (const d of LINE) put("dash", d.x, d.z, BACK, { yaw: d.yaw, flat: true, up: 0.03, size: 1.25, lift: 0.62 });
+    for (const d of MARKS) {
+      put("marker", d.x, d.z, STEADY);
+      put("glass", d.x, d.z, BACK);
+    }
+    // where each of the roots went into the ground
+    for (const [x, z, yaw, size] of [[-1.7, -1.1, 2.6, 1.15], [1.6, -1.2, 0.5, 1.2], [-1.3, 0.95, 3.7, 0.9], [1.6, 0.4, 0, 0.8], [1.7, 1.0, 5.6, 1], [-1.5, 1.35, 4, 1.1]] as const)
+      put("stump", LANDING.x + x, LANDING.z + z, STUB, { yaw, size });
+    mesh.geometry.dispose();
+    mesh.geometry = line.geometry();
+  };
+  return { mesh, u, dress };
+}
+/** Where a post's bell hangs, as the shader wants it. */
+function bellX(i: 0 | 1) {
+  return (X + POSTS[i].x + Math.cos(POSTS[i].turn) * BELL.out).toFixed(3);
 }
 
 export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.shift_below): ZoneBuild {
   const run = new ShaftRun();
-  const { mesh: line, u } = drawLine(!fight);
+  const { mesh: line, u, dress } = drawLine(!fight);
   b.root.add(line);
   const x = X + LANDING.x, z = LANDING.z, floor = b.groundAt(x, z);
   const top = Math.min(floor + 8, b.ceiling?.(x, z) ?? floor + 7);
@@ -161,18 +218,27 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   if (!fight) {
     b.root.add(hoist, ring!.mesh);
     env.col.circle(x, z, 1.1, () => run.landed);
+    for (const p of POSTS) env.col.circle(X + p.x, p.z, 0.2);
+    for (const p of MARKS) env.col.circle(X + p.x, p.z, 0.1);
     for (const s of [-1, 0, 1]) env.col.circle(X + DIAL.x + s * 0.5, DIAL.z, 0.22);
-    void loadModel(MODEL).then(({ scene }) => {
-      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x120c08 });
-      const piece = (n: string) => {
-        const o = scene.getObjectByName(n) as THREE.Mesh | undefined;
+    void Promise.all([loadModel(MODEL), loadModel(DRESSING)]).then(([{ scene }, kit]) => {
+      const geo = (from: THREE.Object3D, n: string) => {
+        const o = from.getObjectByName(n) as THREE.Mesh | undefined;
         if (!o?.geometry) throw new Error(`shift approach: missing piece ${n}`);
-        const m = tag(new THREE.Mesh(o.geometry, mat), "prop");
+        return o.geometry;
+      };
+      dress((n) => geo(kit.scene, n));
+      // the scores and the sprung strap are part of the cage: one mesh, and they ride with it
+      const worn = mergeGeometries([geo(scene, "cage_b"), geo(kit.scene, "wear")]);
+      if (!worn) throw new Error("shift approach: the cage and its wear do not fit together");
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x120c08 });
+      const piece = (n: string, g = geo(scene, n)) => {
+        const m = tag(new THREE.Mesh(g, mat), "prop");
         m.name = "shift-approach-" + n;
         hoist.add(m);
         return m;
       };
-      cage = piece("cage_b");
+      cage = piece("cage_b", worn);
       cage.castShadow = cage.receiveShadow = true;
       chain = piece("chain");
       drum = piece("drum");
@@ -181,18 +247,21 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     }, (err) => console.warn("shift approach: the cage failed to load", err));
   }
 
+  /** seconds since it landed; none yet on this visit */
+  let settle = Infinity;
   const pose = () => {
     if (!cage || !chain || !drum) return;
     const y = run.lift * high, shake = run.st === "tell" ? Math.sin(time.value * 37) * 0.03 : 0;
     cage.position.set(shake, y, 0);
-    cage.rotation.y = run.st === "sealed" ? 0.12 : Math.sin(time.value * 0.7) * 0.06 * run.lift;
+    // its burst side is turned to the way in; once down it settles onto the slope
+    cage.rotation.set(run.st === "down" ? TIP * Math.min(1, run.lift === 0 ? settle * 6 : 0) : 0, Math.PI + (run.st === "sealed" ? 0.12 : Math.sin(time.value * 0.7) * 0.06 * run.lift), 0);
     // the chain hangs from the drum: 8 m of links, drawn up to fit
     chain.position.set(shake, drumY - floor, 0);
     chain.scale.y = Math.max(0.05, (drumY - floor - y - CAGE_H + 0.1) / 8);
     drum.rotation.x = -y * 2.2;
   };
 
-  let last = -9, cued = -99, click = 0, looked = false;
+  let last = -9, cued = -99, click = 0, looked = false, struck = 9;
   const update = (dt: number, t: number) => {
     // it only runs while you are down here: a gap is a visit that ended
     if (t - last > 1 || t < last) run.leave();
@@ -205,7 +274,11 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     const spots = all.map((p) => ({ x: p.x - X, z: p.z }));
     // with the fight in place nobody comes near this cage, because there is none
     const events = run.step(dt, env.flag("bram"), fight ? spots.filter((p) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z) > SHAFT.leave) : spots);
+    settle += dt;
+    struck += dt;
     for (const e of events) {
+      if (e === "bell") struck = 0;
+      if (e === "land") settle = 0;
       if (e === "wake" && mine && mine.z > SHAFT.from - SHAFT.ahead - 1) {
         env.audio.clack();
         if (t - cued > 25) env.say("The cable is running. There is nobody at the crank.");
@@ -219,12 +292,17 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         if (run.t < SHAFT.stroke) env.say("Three bells. Stand clear of the red.");
       } else if (e === "slack") {
         env.audio.clack();
-        env.say("The bells stop. Whatever it was, it waits.");
+        env.say("The bells stop. It waits while you stand behind the line.");
       } else if (e === "land") {
         env.audio.thud();
         env.shake(close < 8 ? 0.4 : 0.15);
         const dmg = mine && under(mine) ? blow(me.hp) : 0;
         if (dmg) env.hurt(dmg, x, z);
+      } else if (e === "haul" && settle < 1e6) env.say("Up it goes again.");
+      else if (e === "ready") {
+        // one low stroke: it hangs at the top, and will come again
+        env.audio.bell(0.12, 196);
+        struck = 0;
       }
     }
     if (run.st === "rise" && close < 16 && (click -= dt) <= 0) {
@@ -239,10 +317,14 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     u.uSway.value = run.st === "tell" || run.st === "rise" ? 1 : run.lit * 0.25;
     if (ring) {
       if (run.warn > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.warn, { color: DANGER });
+      else if (settle < 0.55) ring.show(0, x, floor, z, 0, SHAFT.r * (0.7 + settle * 1.6), 0, { color: DUST, alpha: 1 - settle / 0.55 }); // the dust it throws out
       else ring.hide();
+      ring.mesh.rotation.x = TIP; // the floor falls away: level, its near half would be under it
     }
     // an old needle: it trembles while the drum is turning
     u.uTurn.value = needle(run.lift) + (run.st === "rise" || run.st === "tell" ? Math.sin(t * 23) * 0.025 : 0);
+    u.uSwing.value = struck < 4 ? Math.sin(struck * 9) * 0.5 * Math.exp(-struck * 1.3) : 0;
+    u.uBack.value = run.back * (run.st === "down" ? 0.85 + 0.15 * Math.sin(t * 2.4) : 1);
     pose();
   };
 
@@ -260,7 +342,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       act: () => {
         if (run.st === "sealed") return env.say("A warden's roots, sealed with sap. Bram's. It will not move while he stands.");
         env.audio.clack();
-        env.say(looked ? "Still empty. Leave it, and it will go back up." : "Empty. The bar is still warm, as if somebody had just stepped out.");
+        env.say(looked ? "Still empty. Go back over the green line and it will be hauled up." : "Empty. The bar is still warm, as if somebody had just stepped out.");
         looked = true;
       },
     }];

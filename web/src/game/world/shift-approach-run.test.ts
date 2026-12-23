@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SEAMS, mineCenter } from "../data/mining.ts";
-import { mineInside } from "./mineLayout.ts";
-import { DIAL, LANDING, SHAFT, ShaftRun, along, blow, needle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
+import { mineFloor, mineInside } from "./mineLayout.ts";
+import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, TIP, ShaftRun, along, blow, needle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
 
 const DT = 0.05;
 const run = (r: ShaftRun, secs: number, open: boolean, at: Spot[]) => {
@@ -49,7 +49,7 @@ test("once everybody has gone, either way, it is hauled up and the lamps go out"
     run(r, 1, true, [mouth]);
     run(r, 6, true, [by]);
     assert.deepEqual(run(r, 8, true, [by, off]), [], "not while a friend is still beside it");
-    assert.deepEqual(run(r, 8, true, [off]), ["haul"]);
+    assert.deepEqual(run(r, 8, true, [off]), ["haul", "ready"]);
     assert.deepEqual([r.st, r.lift], ["up", 1]);
     assert.equal(r.lit, off === mouth ? 0 : 1);
   }
@@ -59,7 +59,7 @@ test("Bram falls while a friend is down here: the roots let go and it is hauled 
   const r = new ShaftRun();
   run(r, 2, false, [far]);
   const ev = run(r, 8, true, [far]);
-  assert.deepEqual(ev.filter((e) => e !== "wake"), ["haul"]);
+  assert.deepEqual(ev.filter((e) => e !== "wake"), ["haul", "ready"]);
   assert.deepEqual([r.st, r.seal], ["up", 0]);
 });
 
@@ -103,4 +103,33 @@ test("the dial at the mouth stands clear of the rails and the ore, and its needl
   assert.ok(DIAL.x - DIAL.r - (mineCenter(DIAL.z) - 1 + 0.8) > 1.6, "room to walk beside the rails");
   for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - DIAL.x, s.z - DIAL.z) > 1.6, s.id);
   assert.ok(needle(0) < -1.5 && needle(1) > 1.5 && needle(0.5) === 0);
+});
+
+test("the line on the floor is where turning back counts, and it is shown exactly while it matters", () => {
+  const off = (p: Spot) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z);
+  for (const p of LINE) assert.ok(off(p) >= SHAFT.leave && off(p) < SHAFT.leave + 0.3 && mineInside(p.x, p.z), `${p.x},${p.z}`);
+  for (const p of EDGE) assert.ok(off(p) > SHAFT.r, "behind the paint is clear of the blow");
+  const r = new ShaftRun();
+  run(r, 1, true, [mouth]);
+  assert.equal(r.back, 0, "dull while it hangs");
+  run(r, 1, true, [by]);
+  assert.equal(r.back, 1, "bright while the bells ring");
+  run(r, 4, true, [by]);
+  assert.ok(r.back > 0.5, "and while it waits for you to go");
+  // over the line, then the whole of it again, as often as you like
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(run(r, 6, true, [{ x: LINE[5].x, z: LINE[5].z - 0.2 }]), ["haul", "ready"]);
+    assert.equal(r.back, 0);
+    assert.deepEqual(run(r, 4, true, [by]), ["bell", "bell", "bell", "land"]);
+  }
+});
+
+test("posts and marker lamps are off the rails, off the ore, out of the ring and inside the mine", () => {
+  for (const [p, solid] of [...POSTS.map((p) => [p, 0.2] as const), ...MARKS.map((p) => [p, 0.1] as const)]) {
+    assert.ok(mineInside(p.x, p.z) && Math.hypot(p.x - LANDING.x, p.z - LANDING.z) > SHAFT.r + 1, `${p.x},${p.z}`);
+    assert.ok(Math.abs(p.x - (mineCenter(p.z) - 1)) > 0.52 + 0.8 + solid, `rails at ${p.z}`);
+    for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - p.x, s.z - p.z) > 1.3 + solid, `${s.id} from ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+  }
+  for (const p of POSTS) assert.ok(Math.abs(p.x + Math.cos(p.turn) * BELL.out - LANDING.x) < Math.abs(p.x - LANDING.x), "the arm reaches inwards");
+  assert.ok(Math.abs(mineFloor(LANDING.x, LANDING.z + 2) - (mineFloor(LANDING.x, LANDING.z) - Math.tan(TIP) * 2)) < 0.01, "tipped as the floor is");
 });

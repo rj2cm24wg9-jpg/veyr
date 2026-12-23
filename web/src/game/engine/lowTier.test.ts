@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readGlb } from "./glbInfo.ts";
-import { LOW_TIER_MODELS, setLowTierModels, starterScatter, tierModelUrl } from "./lowTier.ts";
+import { LOW_TIER_MODELS, LOW_TIER_PROPS, setLowTierModels, starterScatter, tierModelUrl, tierPropUrl } from "./lowTier.ts";
 
 test("starter scatter reductions are opt-in and exclusive to Low", () => {
   assert.equal(starterScatter("low", false), null);
@@ -77,6 +77,23 @@ for (const [baseUrl, lowUrl] of Object.entries(LOW_TIER_MODELS)) {
   });
 }
 
+test("the Low warlord moves on the same skeleton and clips, at a quarter of the triangles", () => {
+  const url = "/models/shared_boss_warlord_ironclad.glb";
+  const files = [url, LOW_TIER_MODELS[url]!].map((u) => MODELS_DIR + u.split("/").pop());
+  assert.ok(readGlb(files[1]!).tris <= 7600);
+  type Rigged = { nodes: { name?: string; children?: number[] }[]; skins: { joints: number[] }[]; animations: { channels: { target: { node: number; path: string } }[] }[] };
+  const [base, low] = files.map((f) => {
+    const j = readGlbJson(f) as unknown as Rigged;
+    const name = (i: number) => j.nodes[i]!.name;
+    return {
+      joints: j.skins[0]!.joints.map(name),
+      tree: Object.fromEntries(j.nodes.map((n) => [n.name, (n.children ?? []).map(name).sort()])),
+      tracks: j.animations.map((a) => a.channels.map((c) => `${name(c.target.node)}.${c.target.path}`).sort()),
+    };
+  });
+  assert.deepEqual(low, base);
+});
+
 test("tierModelUrl selects Low stand-ins only on the Low tier", () => {
   const [baseUrl, lowUrl] = Object.entries(LOW_TIER_MODELS)[0]!;
   try {
@@ -93,4 +110,23 @@ test("tierModelUrl selects Low stand-ins only on the Low tier", () => {
 test("model loading and mob spawning use the Low-tier resolver", () => {
   assert.ok(readFileSync(at("./models.ts"), "utf8").includes("LOW_TIER_MODELS"));
   assert.ok(readFileSync(at("../play/mobs.ts"), "utf8").includes("tierModelUrl("));
+});
+
+test("still props load a lighter, shipped and registered model on Low only", () => {
+  assert.ok(readFileSync(at("./models.ts"), "utf8").includes("tierPropUrl("), "loadModel makes the choice");
+  const register = readFileSync(REGISTER_CSV, "utf8");
+  try {
+    for (const [base, low] of Object.entries(LOW_TIER_PROPS)) {
+      const [b, l] = [base, low].map((u) => MODELS_DIR + u.split("/").pop());
+      assert.ok(readGlb(l!).tris <= readGlb(b!).tris * 0.6);
+      assert.ok(!readGlbJson(b!).skins && !readGlbJson(b!).animations, "a still prop");
+      assert.ok(register.includes(low.slice(1)));
+      setLowTierModels(() => false);
+      assert.equal(tierPropUrl(base), base);
+      setLowTierModels(() => true);
+      assert.equal(tierPropUrl(base), low);
+    }
+  } finally {
+    setLowTierModels(() => false);
+  }
 });

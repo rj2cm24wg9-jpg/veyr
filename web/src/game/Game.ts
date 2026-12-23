@@ -26,8 +26,9 @@ import { ff } from "../ui/flags";
 import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
+import { snowTracks } from "./engine/snowtracks";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
-import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
+import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, freezing, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { retierSurfaces, surface } from "./engine/surface.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
@@ -75,6 +76,8 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { SecondBell } from "./world/second-bell";
+import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
@@ -270,7 +273,7 @@ export type Hud = {
   /** minimap: [right, ahead, kind] in metres around the player, turned with the camera */
   radar: { r: number; pts: [number, number, string][] } | null;
   /** bestiary and deeds, filled while the journal is open */
-  codex: { beasts: { id: string; name: string; where: string; lore: string; kills: number; seen: boolean; boss: boolean; rank: number; notes: string[]; next: string }[]; deeds: { id: string; name: string; text: string; done: boolean }[]; bounties: { id: string; name: string; text: string; n: number; of: number; paid: boolean; reward: string }[]; finds: { caches: number; stones: number }; talents: { free: number; trees: { id: string; name: string; sub: string; list: { id: string; name: string; rank: number; max: number; text: string; next: string }[] }[] } ; disciplines: DisciplinesView; marks: MarkView[]; places: PlaceView[]; card: Card } | null;
+  codex: { beasts: { id: string; name: string; where: string; lore: string; kills: number; seen: boolean; boss: boolean; rank: number; notes: string[]; next: string }[]; deeds: { id: string; name: string; text: string; done: boolean }[]; bounties: { id: string; name: string; text: string; n: number; of: number; paid: boolean; reward: string }[]; story: StoryEntry[]; finds: { caches: number; stones: number }; talents: { free: number; trees: { id: string; name: string; sub: string; list: { id: string; name: string; rank: number; max: number; text: string; next: string }[] }[] } ; disciplines: DisciplinesView; marks: MarkView[]; places: PlaceView[]; card: Card } | null;
   /** unspent talent points */
   talentFree: number;
   /** open Techniques that could be taken into an empty focus slot */
@@ -692,6 +695,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** the weather as drawn and heard: eased toward what systems/weather.ts says the sky is doing */
   const wx: Weather = { ...CLEAR };
   let wxLabel: WeatherLabel = "clear";
+  /** below freezing where you stand: what falls is snow, and what lies keeps */
+  let wxCold = false;
   let wxLineT = 30;
   let wxWraps = 0, wxHourWas = -1, wxDayWas = -1;
   let boltT = 6, boltGlow = 0, thunderIn = -1;
@@ -1115,6 +1120,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let promptAct: (() => void) | null = null;
   let deadMobs = new Set<string>();
   let ringT = 0;
+  /** the cut rope has been looked at this visit; after that the bell can still be rung with a pebble */
+  let ropeSeen = false;
   let bossDoneT = -1;
   let revealT = 0;
   let revealed = false;
@@ -2430,6 +2437,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const d of NPCS) npcs.push(new Npc(d, world.root));
     for (const d of VOSS_NPCS) npcs.push(new Npc(d, world.root));
     addCrowd("over", NPCS, world.root);
+    secondBell = buildSecondBell(world, M.flat);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -2838,6 +2846,54 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     (codex.en ??= []).push(id);
     saveCodex(codexId, codex);
   };
+  // ------------------------------------------------------------ The Second Bell (world/second-bell.ts)
+  let secondBell: SecondBell | null = null;
+  const beatLived = (id: string) => !!codex.sb?.includes(id);
+  const liveBeat = (id: string) => {
+    if (beatLived(id)) return;
+    (codex.sb ??= []).push(id);
+    saveCodex(codexId, codex);
+  };
+  /** Cookie is down in this world: the chalk hand is the world's, so a party sees the same door. */
+  const cookieDown = () => flags.cookie || !!worldFlags.cookie;
+  function buildSecondBell(w: Overworld, material: THREE.Material) {
+    const wife = npcs.find((n) => n.def.id === WIFE.id);
+    return new SecondBell({
+      root: w.root, bell: w.bell, at: w.secondBell, material, ground: groundAt,
+      solid: (x, z, r, on) => w.col.circle(x, z, r, on),
+      toll: (loud) => {
+        ringT = 3;
+        if (loud <= 0) return;
+        audio.bell(0.3 * loud, 330);
+        audio.tone(82, 2.6, "sine", 0.14 * loud, { to: 70, attack: 0.05 });
+      },
+      knock: (pos, id, soft) => audio.thud({ pos: new THREE.Vector3(pos.x, pos.y, pos.z), eventId: "second-bell:" + id, vol: soft ? 0.35 : 1 }),
+      dust: (n, x, y, z, speed, size) => dust.burst(n, x, y, z, speed, 0xb8a78a, 1.3, size, { up: 0.7, grav: 1.6, drag: 1.4, a: 0.5, grow: 0.5 }),
+      ripple: (x, y, z, r) => flashes.ring(x, y, z, r, 0xd8c8a4, 0.9),
+      shake: (k) => {
+        const pct = Number(localStorage.getItem("veyrmarch.shake") ?? 100);
+        if (!reducedMotion.matches) shake = Math.max(shake, k * (Number.isFinite(pct) ? pct / 100 : 1));
+      },
+      say, lived: beatLived, live: liveBeat,
+      lift: (on) => { if (wife) wife.gesture = on ? "talk" : null; },
+    });
+  }
+  function secondBellPrompts() {
+    const sb = secondBell, w = world;
+    if (!sb || !w) return;
+    const read = (name: string, role: string, lines: readonly string[], done?: () => void) => {
+      talkShop = null;
+      openTalkLines(name, role, [...lines], done);
+    };
+    interacts.push(
+      { x: sb.stone[0], z: sb.stone[1], r: 2.4, zone: "over", height: 0.4, radius: 0.8, label: () => (beatLived("knocks") ? "Look at the laid stone" : null),
+        act: () => read("The old digging", "By the creek", BELL_WORDS.lunch, () => { if (!beatLived("lunch")) { liveBeat("lunch"); say("Remembered · Journal"); } }) },
+      { x: w.anchors.minerDoor.x, z: w.anchors.minerDoor.z, r: 1.9, zone: "over", height: 2.6, radius: 0.9, label: () => (cookieDown() ? "Look at the chalk hand" : null),
+        act: () => read("The miner's house", "On the door", [BELL_WORDS.hand], () => { if (!beatLived("hand")) { liveBeat("hand"); say("Remembered · Journal"); } }) },
+      { x: DUN.arena.x + Math.cos(NURSERY_HAND.a) * (DUN.arena.r - 1.6), z: DUN.arena.z + Math.sin(NURSERY_HAND.a) * (DUN.arena.r - 1.6), r: 2.2, zone: "castle", height: 1.3,
+        label: () => (flags.cookie ? "Look at the chalk hand" : null), act: () => say(BELL_WORDS.nursery) },
+    );
+  }
   /** What the game can see when judging an encounter: the hour, today's date, the bag. */
   const encounterCtx = (): EncounterCtx => ({
     hour,
@@ -3116,7 +3172,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const got = f.kind === "vein" ? broken(codex.mg, f.id) : f.kind === "grave" ? laid(codex.nd, f.id) || carried === f.id : found(f.id);
       const wall = f.kind === "vein" ? m.root.getObjectByName("wall") : null;
       if (wall) wall.visible = !got;
-      m.root.visible = !sharedNow();
+      // Low: a hidden cache is six small draws, so it is drawn only from where it can be made out
+      m.root.visible = !sharedNow() && !(quality === "low" && f.kind === "cache" && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) > 45);
       m.glow.visible = !got;
       if (!got) {
         m.glow.position.y = (f.kind === "cache" ? 1.0 : f.kind === "vein" ? 2.1 : 1.35) + Math.sin(findT * 2 + m.x) * 0.06;
@@ -3440,6 +3497,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       interacts.push({ x: w.x, z: w.z, r: Math.min(2.8, st.r), zone: st.zone, label: () => st.name, act: () => openBag() });
     }
     for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });
+    secondBellPrompts();
     // caches beyond Hearthfen: once per character per world (the server checks you stand by it)
     for (const c of CACHE_DEFS) {
       if (c.zone === "over" || !zones.has(c.zone)) continue;
@@ -3557,8 +3615,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       interacts.push({ x: w.x, z: w.z, r: 2.6, zone: sh.zone, label: () => "Rest at the " + sh.name.toLowerCase().replace(/^the /, ""), act: () => restAtShrine(sh.id, w.x, w.z) });
     }
     interacts.push({
-      x: a.bell.x, z: a.bell.z, r: 2.6, zone: "over", label: () => "Ring the bell",
+      x: a.bell.x, z: a.bell.z, r: 2.6, zone: "over", label: () => (ropeSeen ? "Toss a pebble at the bell" : "Look at the cut rope"),
       act: () => {
+        if (!ropeSeen) {
+          ropeSeen = true;
+          talkShop = null;
+          openTalkLines("The village bell", "Hearthfen", beatLived("bell") ? [...BELL_WORDS.rope] : [BELL_WORDS.rope[0]]);
+          return;
+        }
         ringT = 3;
         audio.bell(0.3, 330);
         online?.room.event({ k: "bell" });
@@ -4073,6 +4137,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
       floater(drops, n.x, n.y + 1.65, n.z, "heal");
       say(drops + " · Seam depleted");
+      if (P.zone === "over") secondBell?.struck(n.x, n.z);
     }).catch((e: Error) => {
       if (online !== o) return;
       if (miningMissing(e)) {
@@ -4116,6 +4181,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
           online?.room.event({ k: "node", id: n.id, l: r.node.left, rg: Math.round(rg) });
           const label = item(r.item).name;
+          if (P.zone === "over" && answers(n.kind, false)) secondBell?.struck(n.x, n.z);
           if (r.got === 0) {
             terrainPickups.refresh();
             floater(`${label} dropped on the ground`, n.x, n.y + 1.4, n.z, "heal");
@@ -4338,6 +4404,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       lines = pick(L.corrin);
       trades = true;
     } else if (id.startsWith("child")) lines = flags.cookie ? L.childAfter : L.child;
+    else if (id === WIFE.id) {
+      lines = wifeLines(codex.sb, cookieDown());
+      end = () => liveBeat("bowl");
+    }
     else if (id === "hale") lines = flags.gate ? L.haleOpen : L.haleShut;
     else if (id.startsWith("guard")) lines = flags.gate ? L.guardOpen : pick(L.guard);
     else if (id === "bran") {
@@ -6345,6 +6415,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const menu = mode === "title" || mode === "select" || mode === "create";
     const live = requestedWeather !== "zone";
     let wxTo: Weather = CLEAR;
+    wxCold = requestedWeather === "snow" || !!CLIMATE[P.zone]?.cold;
     if (live && !menu) {
       if (requestedWeather === "live") {
         // world time that never runs backwards: the server's day, plus midnights this client has seen since
@@ -6353,7 +6424,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         else if (wxHourWas >= 0 && hour < wxHourWas - 12) wxWraps++;
         wxHourWas = hour;
         const climate = CLIMATE[P.zone] ?? CLIMATE[WX_LAND[P.zone] ?? ""];
-        if (climate) wxTo = weatherAt(weatherSeed(online?.worldId ?? "solo"), (dayNow + wxWraps) * 24 + hour, climate);
+        if (climate) {
+          const seed = weatherSeed(online?.worldId ?? "solo"), at = (dayNow + wxWraps) * 24 + hour;
+          wxTo = weatherAt(seed, at, climate);
+          wxCold = freezing(seed, at, climate);
+        }
       } else wxTo = fixedWeather(requestedWeather as WeatherLabel);
     }
     // a sky held by a script is there at once; only the world's own weather drifts in
@@ -6428,7 +6503,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shared.wind.value += ((live ? 0.75 + wx.wind * 1.5 : 1) - shared.wind.value) * Math.min(1, rdt * 0.8);
     if (requestedWeather === "live" && !menu) {
       wxLineT -= rdt;
-      const label = weatherLabel(wxTo, !!CLIMATE[P.zone]?.cold);
+      const label = weatherLabel(wxTo, wxCold);
       if (label !== wxLabel && wxLineT <= 0) {
         const line = weatherLine(wxLabel, label);
         wxLabel = label;
@@ -6510,7 +6585,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     } else {
       const wet = wxOpen ? wx.precip : 0;
-      weather.setWeather(requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain", wet, wx.wind);
+      weather.setWeather(wxCold ? "snow" : "rain", wet, wx.wind, wxOpen ? wx.fog : -1);
       // rain cools and flattens the grade it falls through (day or night), rather than replacing it
       if (wet > 0.05) {
         wxTint.setHex(gradeNow.tint);
@@ -6894,6 +6969,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     world.gate.seal.visible = !flags.gate;
     // bell, sails, key, banners, toy blocks
+    secondBell?.update(dt, { who: codexId, zone: P.zone, x: P.x, z: P.z, camX: camera.position.x, camZ: camera.position.z, hour, playing: mode === "play", cookie: cookieDown() });
     if (ringT > 0) ringT -= dt;
     world.bell.rotation.x = ringT > 0 ? Math.sin(t * 7) * 0.45 * (ringT / 3) : Math.sin(t * 0.6) * 0.02;
     world.sails.rotation.z += dt * 0.5;
@@ -7094,7 +7170,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // npcs
     const night = hour >= 21 || hour < 5.6;
     for (const n of npcs) {
-      const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < 70;
+      const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < (quality === "low" && n.def.id === WIFE.id ? 26 : 70);
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
     for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position);
@@ -7398,6 +7474,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // network timers run on wall time, even when a slow frame stretches game time
       if (online) netFrame(Math.min(real, 1));
+      // SNOW: whoever is on the ground presses prints into lying snow (engine/snowtracks.ts ignores the rest)
+      if (mode === "play") {
+        if (Math.abs(P.y - groundAt(P.x, P.z)) < 0.5) snowTracks.walk("me", P.x, P.z);
+        if (online) for (const r of online.remotes.values()) if (r.live(now) && r.state.zone === P.zone && Math.abs(r.state.y - groundAt(r.state.x, r.state.z)) < 0.5) snowTracks.walk("remote:" + r.cid, r.state.x, r.state.z);
+        for (const n of npcs) if (n.zone === P.zone) snowTracks.walk("npc:" + n.def.id, n.x, n.z);
+      }
       // AUDIO-02: remote players and NPCs step from their own positions (never the local player: it is stepped above)
       if (online) for (const r of online.remotes.values()) {
         if (!r.live(now) || r.state.zone !== P.zone) continue;
@@ -8366,6 +8448,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             const key = "node:" + from + ":" + id + ":" + num(ev.l);
             audio.gather(n.item, nodeAt(n, key));
             if (num(ev.l) <= 0) audio.spent(n.item, nodeAt(n, key + ":spent"));
+            if (answers(n.kind, false) && Math.hypot(n.x - P.x, n.z - P.z) < 25) secondBell?.struck(n.x, n.z);
           }
         }
         return;
@@ -8756,6 +8839,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           return { id, name: d.name, text: d.text, n: Math.min(b.n[i], d.n), of: d.n, paid: b.paid[i], reward: `${d.crowns} crowns` + (d.item ? ` · ${d.item[1]} ${item(d.item[0]).name}` : "") };
         }).filter((x) => x.name);
       })(),
+      story: storyView(codex.sb, cookieDown() || !!codex.k.boss_cookie || isDone(quests, "q_cookie")),
       finds: { caches: FINDS.filter((f) => f.kind === "cache" && found(f.id)).length, stones: FINDS.filter((f) => f.kind === "stone" && found(f.id)).length },
       talents: {
         free: talentFree(level, talents),
@@ -9526,6 +9610,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.mana = P.maxMana;
       for (const k of Object.keys(killCounts)) delete killCounts[k];
       codexId = c.id;
+      ropeSeen = false;
       loadHotbar(c.id);
       try {
         const saved = localStorage.getItem("veyrmarch.companion." + codexId);
@@ -9796,6 +9881,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
+    /** test hook: where The Second Bell stands (world/second-bell.ts) */
+    secondBell: () => secondBell?.state() ?? null,
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),

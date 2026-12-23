@@ -126,6 +126,8 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
   canopy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   stumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   canopy.receiveShadow = stumps.receiveShadow = true;
+  stumps.visible = false; // no draw until something has been felled
+  let felled = 0;
   root.add(canopy, stumps);
   const matrix = new THREE.Object3D();
   const nodes = trees.map(({ d, x, y, z }, i) => {
@@ -139,6 +141,7 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
       const nextSpent = left <= 0;
       const nextFall = nextSpent ? Math.min(1, fall + dt * 2.1) : 0;
       if (dt && nextSpent === spent && nextFall === fall) return;
+      if (nextSpent !== spent) stumps.visible = (felled += nextSpent ? 1 : -1) > 0;
       spent = nextSpent;
       fall = nextFall;
       matrix.position.set(x, y, z);

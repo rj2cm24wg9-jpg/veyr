@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { leafy, seeThrough } from "./dusk.ts";
 import { painted, windy, windyBaked } from "./kit.ts";
+import { withRelief } from "./surface.ts";
 import {
   foliageTex,
-  barkTex, fernTex, flagstoneTex, nurseryPaintTex, planksTex, plasterTex, shingleTex, stoneTex, thatchTex, wallpaperTex, wheatTex,
+  barkTex, fernTex, flagstoneTex, nurseryPaintTex, planksTex, plasterTex, reliefTex, shingleTex, stoneTex, thatchTex, wallpaperTex, wheatTex, type ReliefOptions,
 } from "./textures.ts";
 
 /** Shared materials. Vertex colour multiplies the map, so one material serves many tints. */
@@ -13,23 +14,25 @@ export function makeMaterials() {
   // atlas rather than allocating a second image for the PBR pass.
   const B = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, ...o });
   const L = (o: THREE.MeshStandardMaterialParameters, roughness = 0.82) => painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness, ...o }));
+  /** painted, with the relief its own texture implies (Medium and High) */
+  const R = (map: THREE.Texture, roughness: number, relief: ReliefOptions) => withRelief(L({ map }, roughness), () => reliefTex(map, relief));
   return {
-    plaster: L({ map: plasterTex() }, 0.92),
-    stone: L({ map: stoneTex("bone") }, 0.9),
-    stoneGrey: L({ map: stoneTex("grey") }, 0.9),
-    stoneDark: L({ map: stoneTex("dark") }, 0.94),
-    thatch: L({ map: thatchTex() }, 0.97),
-    shingle: L({ map: shingleTex() }, 0.88),
-    planks: L({ map: planksTex("warm") }, 0.78),
-    planksDark: L({ map: planksTex("dark") }, 0.82),
-    paint: L({ map: nurseryPaintTex() }, 0.86),
-    wallpaper: L({ map: wallpaperTex() }, 0.9),
-    flagstone: L({ map: flagstoneTex() }, 0.92),
+    plaster: R(plasterTex(), 0.96, { depth: 2, darkProud: true, wear: 0.25 }),
+    stone: R(stoneTex("bone"), 0.95, { depth: 3.4, wear: 0.7 }),
+    stoneGrey: R(stoneTex("grey"), 0.95, { depth: 4, wear: 0.8 }),
+    stoneDark: R(stoneTex("dark"), 0.96, { depth: 5, wear: 1 }),
+    thatch: R(thatchTex(), 1, { depth: 2.4, wear: 0.2 }),
+    shingle: R(shingleTex(), 0.94, { depth: 3.4, wear: 0.8 }),
+    planks: R(planksTex("warm"), 0.88, { depth: 2.8, wear: 0.7 }),
+    planksDark: R(planksTex("dark"), 0.9, { depth: 3.4, wear: 0.8 }),
+    paint: R(nurseryPaintTex(), 0.86, { depth: 0.8, wear: 0.2 }),
+    wallpaper: R(wallpaperTex(), 0.94, { depth: 0.3, wear: 0.1 }),
+    flagstone: R(flagstoneTex(), 0.92, { depth: 3.4, wear: 1 }),
     flat: L({}, 1),
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.24 }),
     window: new THREE.MeshStandardMaterial({ color: 0x2a2018, emissive: 0xffb050, emissiveIntensity: 0, roughness: 0.28 }),
     ember: new THREE.MeshBasicMaterial({ color: 0xff7a2a }),
-    bark: L({ map: barkTex(false) }, 0.96),
+    bark: R(barkTex(false), 1, { depth: 4, wear: 0.3 }),
     fern: leafy(painted(windy(B({ map: fernTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.08, 0.1, 1), 0.6)),
     grass: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 0.12, 0.05, 0.6),
     wheat: leafy(painted(windy(B({ map: wheatTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.16, 0.2, 1.2), 0.6)),

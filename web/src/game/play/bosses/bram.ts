@@ -86,7 +86,7 @@ export class Bram implements Boss {
   readonly cz: number;
   rig: Rig;
   poser: Poser;
-  mat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
   holder = new THREE.Group();
   actor: ModelActor | null = null;
   x: number;
@@ -155,7 +155,7 @@ export class Bram implements Boss {
     this.hp = this.def.hp;
     this.max = this.def.hp;
     this.rig = buildHuman(LOOK);
-    this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+    this.mat = characterMaterial.clone() as THREE.MeshStandardMaterial;
     this.rig.mesh.material = this.mat;
     this.rig.group.updateMatrixWorld(true);
     this.holder.add(weaponModel(o.weapon ?? "wpn_bram_maul"));

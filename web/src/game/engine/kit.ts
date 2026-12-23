@@ -3,6 +3,7 @@ import { catOfKey, tag, type Cat } from "./tag.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { fbm, noise2, range, rng, type Rand } from "./noise.ts";
 import { lowTier } from "./lowTier.ts";
+import { leafTint, treeHeight, WIND_GLSL } from "./wind.ts";
 
 /**
  * Geometry kit. Every generated geometry carries position, normal, uv and color so
@@ -85,7 +86,7 @@ export function aoTint(geo: THREE.BufferGeometry, base: THREE.ColorRepresentatio
   });
 }
 
-/** Inject a wind sway into a Lambert material. Vertices above `from` metres sway more with height. */
+/** Inject a wind sway into a material. Vertices above `from` metres bend downwind, more with height; instanced plants also vary in height and tone. */
 export function windy<T extends THREE.Material>(mat: T, strength: number, from: number, scale = 10): T {
   const uniforms = {
     uWindStrength: { value: Number(strength.toFixed(3)) },
@@ -97,20 +98,30 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
     shader.uniforms.uWind = shared.wind;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;")
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;\n" + WIND_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         {
-          vec3 wp = position;
+          mat3 wm = mat3(modelMatrix);
+          vec3 wo = modelMatrix[3].xyz;
           #ifdef USE_INSTANCING
-            wp = (instanceMatrix * vec4(position, 1.0)).xyz;
+            wm = wm * mat3(instanceMatrix);
+            wo = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
           #endif
           float k = max(0.0, position.y - uWindFrom) / uWindScale;
-          float ph = uTime * 1.4 + wp.x * 0.21 + wp.z * 0.17;
-          float sw = (sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3) * uWindStrength * k * uWind;
-          transformed.x += sw;
-          transformed.z += sw * 0.6;
+          #ifdef USE_INSTANCING
+            // no two clumps alike: height by plant, and drifts of moss and straw across the sward
+            float ph = fract(sin(dot(floor(wo.xz * 8.0), vec2(12.9898, 78.233)) * 0.01) * 43758.5453);
+            float drift = 0.5 + 0.3 * sin(wo.x * 0.19 + wo.z * 0.11) + 0.2 * sin(wo.z * 0.31 - wo.x * 0.07);
+            transformed.y *= 0.78 + 0.5 * ph;
+            #ifdef USE_COLOR
+              vColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.94, 0.78), vec3(1.28, 1.06, 0.68), clamp(drift * 0.75 + ph * 0.25, 0.0, 1.0)), min(1.0, k * 1.4));
+            #endif
+          #endif
+          vec2 at = wo.xz + (wm * position).xz;
+          float bend = uWindStrength * k * uWind * (vPush(at, uTime) + 0.22 * sin(uTime * 6.3 + at.x * 2.1 + at.y * 1.7));
+          transformed += vLocal(wm, VWIND * bend);
         }`,
       );
   };
@@ -126,15 +137,20 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
     shader.uniforms.uWind = shared.wind;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;")
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;\n" + WIND_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         {
-          float ph = uTime * 1.4 + position.x * 0.21 + position.z * 0.17;
-          float sw = (sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3) * uWindBakedStrength * aSway * uWind;
-          transformed.x += sw;
-          transformed.z += sw * 0.6;
+          mat4 wm = modelMatrix;
+          #ifdef USE_INSTANCING
+            wm = wm * instanceMatrix;
+          #endif
+          vec3 at = (wm * vec4(position, 1.0)).xyz;
+          transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * aSway * uWind * vPush(at.xz, uTime)));
+          // leaf cards shiver, harder in a gust; wood samples the atlas corner (uv 0.012) and stays stiff
+          float leaf = step(0.03, uv.x) * min(1.0, aSway * 5.0) * uWind * (0.35 + vGust(at.xz, uTime));
+          transformed += leaf * 0.055 * vec3(sin(uTime * 5.3 + dot(at, vec3(2.7, 1.9, 3.3))), sin(uTime * 6.1 + dot(at, vec3(1.7, 3.1, 2.3))), sin(uTime * 4.7 + dot(at, vec3(3.1, 2.3, 1.3))));
         }`,
       );
   };
@@ -173,6 +189,7 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
         "#include <common>",
         `#include <common>
         varying vec3 vPaintW;
+        float pMottle = 0.5;
         float pHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float pNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -192,9 +209,19 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
           float n3 = pNoise(pu * 7.0 + 51.0);
           float m = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
           float k = uPaintAmount;
+          pMottle = m;
           diffuseColor.rgb *= 1.0 + (m - 0.5) * 0.3 * k;
           diffuseColor.rgb += (n1 - 0.5) * vec3(0.018, 0.004, -0.022) * k;
         }`,
+      )
+      // no surface is evenly worn (Standard materials only: Lambert has no such chunk, so this does nothing there)
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        #ifdef VK_RELIEF
+          roughnessFactor *= texture2D(normalMap, vNormalMapUv).a;
+        #endif
+        roughnessFactor = clamp(roughnessFactor + (pMottle - 0.5) * 0.22, 0.04, 1.0);`,
       )
       .replace(
         "#include <opaque_fragment>",
@@ -219,6 +246,19 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
 export const LOD_NEAR_LOW = 70;
 
 export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDist: number };
+
+/** Give one plant's leaves (not its wood, which samples the atlas corner) their own tone. */
+function toneLeaves(g: THREE.BufferGeometry, x: number, z: number) {
+  const uv = g.getAttribute("uv"), col = g.getAttribute("color");
+  if (!uv || !col) return;
+  let broad: ReturnType<typeof leafTint> | undefined, pine: typeof broad;
+  for (let i = 0; i < col.count; i++) {
+    const u = uv.getX(i);
+    if (u < 0.03) continue;
+    const t = u < 0.5 && uv.getY(i) > 0.5 ? (pine ??= leafTint(x, z, true)) : (broad ??= leafTint(x, z, false));
+    col.setXYZ(i, col.getX(i) * t[0], col.getY(i) * t[1], col.getZ(i) * t[2]);
+  }
+}
 
 /**
  * Static scatter baked into one mesh per chunk per material. All tree species share one
@@ -246,6 +286,8 @@ export class ChunkBatch implements Cullable {
       b = { cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, mat, shadow, geos: [], farGeos: [], key };
       this.buckets.set(k, b);
     }
+    // trees (sway starts well off the ground) vary in height too; their girth, and so their collision, does not
+    if (sway && sway.from >= 2) sy *= treeHeight(x, z);
     m4.compose(v.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), s.set(sc, sy, sc));
     const bake = (src: THREE.BufferGeometry) => {
       const g = src.clone();
@@ -254,6 +296,7 @@ export class ChunkBatch implements Cullable {
         const a = new Float32Array(pos.count);
         for (let i = 0; i < pos.count; i++) a[i] = Math.max(0, pos.getY(i) - sway.from) / sway.scale;
         g.setAttribute("aSway", new THREE.BufferAttribute(a, 1));
+        toneLeaves(g, x, z);
       }
       g.applyMatrix4(m4);
       return prep(g);
@@ -851,51 +894,35 @@ export class Batch {
   }
 }
 
-/** Bake a group of meshes into one mesh with vertex colours: one draw call instead of hundreds. */
-export function flatten(group: THREE.Object3D, mat: THREE.Material) {
+/**
+ * Bake a group of meshes into one mesh with vertex colours: one draw call instead of hundreds. With `pbr`, each part's
+ * roughness and metalness go into a vertex attribute too, for a material made with `vertexPbr` (engine/surface.ts).
+ */
+export function flatten(group: THREE.Object3D, mat: THREE.Material, pbr = false) {
   group.updateMatrixWorld(true);
   const geos: THREE.BufferGeometry[] = [];
+  const shine: number[] = [];
   group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const g = m.geometry.clone();
     g.applyMatrix4(m.matrixWorld);
     if (!g.getAttribute("color")) {
-      const c = (m.material as THREE.MeshLambertMaterial).color ?? new THREE.Color(0xffffff);
+      const c = (m.material as THREE.MeshStandardMaterial).color ?? new THREE.Color(0xffffff);
       tint(g, c);
     }
     geos.push(prep(g));
+    if (pbr) {
+      const s = m.material as THREE.MeshStandardMaterial;
+      for (let i = g.getAttribute("position").count; i > 0; i--) shine.push(s.roughness ?? 0.85, s.metalness ?? 0);
+    }
   });
-  return new THREE.Mesh(merge(geos), mat);
+  const geo = merge(geos);
+  if (pbr) geo.setAttribute("pbr", new THREE.Float32BufferAttribute(shine, 2));
+  return new THREE.Mesh(geo, mat);
 }
 
 export const rand = { range, rng };
-
-/**
- * Height fog for every fogged material: air thickens below eye level and thins above it,
- * so mist pools in hollows while hilltops, towers and treetops stand clear of it.
- */
-export function installHeightFog() {
-  THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
-	varying float vFogDepth;
-	varying float vFogRise;
-#endif`;
-  THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
-	vFogDepth = - mvPosition.z;
-	vFogRise = dot(mvPosition.xyz, vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]));
-#endif`;
-  THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace("varying float vFogDepth;", "varying float vFogDepth;\n\tvarying float vFogRise;");
-  THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
-	#ifdef FOG_EXP2
-		float fogH = mix(0.62, 1.45, exp(-max(0.0, vFogRise * 0.5 + 4.0) * 0.16));
-		float fogD = vFogDepth * fogH;
-		float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogD * fogD );
-	#else
-		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
-	#endif
-	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
-#endif`;
-}
 
 /** Shared by every water surface; the game sets these once a frame. */
 export const WATER = {
@@ -956,7 +983,7 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
         vec3 wN = normalize(vec3(rip.x * 0.32, 1.0, rip.y * 0.32));
         vec3 wV = normalize(cameraPosition - vWPos);
         float cosV = clamp(dot(wN, wV), 0.0, 1.0);
-        float wf = 0.03 + 0.97 * pow(1.0 - cosV, 4.0);
+        float wf = 0.02 + 0.98 * pow(1.0 - cosV, 5.0); // Schlick, for water's index of 1.33
         vec3 wR = reflect(-wV, wN);
         #ifdef USE_FOG
           vec3 hor = fogColor;
@@ -964,6 +991,11 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
           vec3 hor = uWZenith;
         #endif
         vec3 skyC = mix(hor * 0.92, uWZenith, pow(clamp(wR.y, 0.0, 1.0), 0.55));
+        #ifdef USE_SHADOWMAP
+          // banks, reeds and walls where last frame's picture shows them; the sky everywhere else
+          vec4 wSsr = vkReflect(-vViewPosition, normalize((viewMatrix * vec4(wN, 0.0)).xyz), normalize(vViewPosition), 0.05);
+          skyC = mix(skyC, wSsr.rgb, wSsr.a);
+        #endif
         float sunUp = smoothstep(-0.05, 0.15, uWSun.y);
         float sd = max(dot(wR, normalize(uWSun)), 0.0);
         vec3 glit = uWSunCol * (pow(sd, 420.0) * 3.0 + pow(sd, 36.0) * 0.22) * sunUp;

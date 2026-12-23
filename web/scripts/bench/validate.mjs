@@ -8,9 +8,10 @@ const BOX = 12; // triangles in a box
 // a full-screen pass is one call of one triangle; bloom is its 13 full-screen steps (threshold, 5 x 2 blurs, composite, blend)
 export const EXPECTED = {
   low: { main: [10, 10 * BOX], shadow: [0, 0], ui: [0, 0] },
-  medium: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:2:bloom": [13, 13], "post:3:grade": [1, 1] },
-  // High adds ambient occlusion: 4 full-screen steps (occlusion, denoise, depth copy, blend); its scene normals come from the main pass
-  high: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:1:gtao": [4, 4], "post:2:bloom": [13, 13], "post:3:grade": [1, 1] },
+  medium: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:5:bloom": [13, 13], "post:6:grade": [1, 1] },
+  // High adds ambient occlusion: 4 full-screen steps (occlusion, denoise, depth copy, blend); its scene normals come from the main pass.
+  // Then velocity (one step, plus a redraw of whatever moved: nothing here), the temporal resolve and the shutter, a step each
+  high: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:1:gtao": [4, 4], "post:2:velocity": [1, 1], "post:3:taa": [1, 1], "post:4:motion": [1, 1], "post:5:bloom": [13, 13], "post:6:grade": [1, 1] },
 };
 
 // the tiers run side by side: software rendering takes minutes to load each one

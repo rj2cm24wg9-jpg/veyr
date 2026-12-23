@@ -37,6 +37,18 @@ export const MOB_LOOT: Record<string, [string, number, number][]> = {
   undead_knight: [["coin_crown", 50, 1], ["mat_grave_iron", 1, 0.5], ["mat_black_iron", 1, 0.4]],
   standard_bearer: [["coin_crown", 160, 1], ["mat_grave_iron", 3, 1], ["mat_ruined_banner", 1, 1], ["cons_last_rites", 1, 1]],
   grave_confessor: [["coin_crown", 220, 1], ["mat_grave_iron", 3, 1], ["mat_grave_dust", 5, 1], ["cons_last_rites", 2, 1]],
+  // NIGHT-01: the night's creatures; fangs, claws, moonbone and the brood heart are the rare trophies
+  spider: [["mat_spider_silk", 2, 0.9], ["mat_venom_sac", 1, 0.35]],
+  spiderling: [["mat_spider_silk", 1, 0.5]],
+  broodmother: [["mat_brood_heart", 1, 1], ["mat_spider_silk", 5, 1], ["mat_venom_sac", 2, 1], ["coin_crown", 40, 1]],
+  warg: [["mat_warg_pelt", 1, 0.8], ["mat_meat", 2, 0.7], ["mat_bone", 1, 0.6], ["mat_warg_fang", 1, 0.18]],
+  gravewolf: [["mat_ashen_fur", 1, 0.7], ["mat_bone", 2, 0.8], ["mat_grave_dust", 1, 0.3], ["mat_warg_fang", 1, 0.06]],
+  bear: [["mat_bear_pelt", 1, 1], ["mat_meat", 3, 1], ["mat_bone", 2, 0.7], ["mat_bear_claw", 1, 0.3]],
+  bat: [["mat_bat_wing", 1, 0.8]],
+  ooze: [["mat_ooze_jelly", 2, 1], ["coin_crown", 8, 0.3]],
+  oozeling: [["mat_ooze_jelly", 1, 0.5]],
+  skel_archer: [["mat_bone", 2, 1], ["coin_crown", 14, 0.6], ["mat_grave_dust", 1, 0.4], ["mat_moonbone", 1, 0.12]],
+  wraith: [["mat_grave_dust", 2, 1], ["coin_crown", 30, 0.8], ["mat_wraith_essence", 1, 0.6], ["mat_ember_shard", 1, 0.2]],
 };
 
 /** Placed enemies: [key, kind, x, z, zone]. Keys are stable forever (the server remembers deaths by key). */

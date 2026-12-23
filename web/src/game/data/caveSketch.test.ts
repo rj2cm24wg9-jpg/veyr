@@ -166,14 +166,16 @@ test("the foes past the fall leave the view alone and are met one at a time", ()
   const def = CAVE_BY_ID.cave_rimefall, foes = caveSpawns(def), at = (n: number) => foes.find((f) => f.key === `cv_rimefall_${n}`)!;
   // how far off each kind notices you (MOB_CFG in play/mobs.ts), and how near a roused one has to be to rouse the next
   const NOTICE = { skeleton: 14, ghost: 16 }, RALLY = 8;
-  const [ghost, guard, last] = [at(2), at(3), at(4)], bank = RIME_WAY[RIME_WAY.length - 1], off = (f: { x: number; z: number }, x: number, z: number) => Math.hypot(f.x - x, f.z - z);
-  assert.deepEqual([ghost, guard, last].map((f) => f.kind), ["ghost", "skeleton", "skeleton"], "the same foes under the same keys");
-  for (const f of [ghost, guard, last]) {
+  const [ghost, guard, second] = [at(2), at(3), at(4)], bank = RIME_WAY[RIME_WAY.length - 1], off = (f: { x: number; z: number }, x: number, z: number) => Math.hypot(f.x - x, f.z - z);
+  assert.deepEqual([ghost, guard, second].map((f) => f.kind), ["ghost", "skeleton", "skeleton"], "the same foes under the same keys");
+  for (const f of [ghost, guard, second]) {
     assert.ok(R.inside(f.x, f.z) && !R.water(f.x, f.z), `${f.key} stands on dry ground`);
     assert.ok(off(f, bank[0], bank[1]) > NOTICE[f.kind as keyof typeof NOTICE] + 1, `${f.key} would come for you at the view of the fall`);
   }
   assert.ok(off(guard, bank[0], bank[1]) < 18, "but the first one is in sight on the far bank");
-  assert.ok(off(ghost, guard.x, guard.z) > RALLY + 4 && off(ghost, last.x, last.z) > RALLY + 4 && off(ghost, HOLLOW_WAY[0][0], HOLLOW_WAY[0][1]) > NOTICE.ghost + 4, "none wakes another, or sees you fight the one before");
+  assert.ok(off(second, guard.x, guard.z) > RALLY + 3 && off(ghost, second.x, second.z) > RALLY + 8, "none wakes another");
+  assert.ok(off(second, HOLLOW_WAY[0][0], HOLLOW_WAY[0][1]) > NOTICE.skeleton + 4, "the second does not see you fight the first at the pool");
+  for (const [x, z] of HOLLOW_WAY) assert.ok(off(ghost, x, z) > NOTICE.ghost + 8, "the ghost, which backs away and draws you after it, is no part of the way to the hollow");
   // standing them by hand moves nothing else
   const bare = { ...def, posts: undefined };
   assert.deepEqual(caveSeams(def), caveSeams(bare));

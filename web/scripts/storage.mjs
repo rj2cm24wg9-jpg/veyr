@@ -16,7 +16,10 @@ const url = arg("url", "http://127.0.0.1:5173/");
 const width = Number(arg("width", "1280"));
 const height = Number(arg("height", "720"));
 const { browser, page, V, settle, enter, errors } = await open({ url, width, height, query: "?bench=1&tier=low&seed=31", seed: 31 });
-page.setDefaultTimeout(60000);
+// No ?freeze=1 here (test 11 gathers, which needs game time), so the software renderer in a cloud
+// container competes with the Solo DB worker: one chest placement measured 73 s there. Waits are long;
+// every assertion stays exact.
+page.setDefaultTimeout(300000);
 let failed = 0;
 const check = (ok, what) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; };
 const shot = (name) => page.screenshot({ path: join(out, `${name}-${width}x${height}.png`), timeout: 120000 });
@@ -318,7 +321,7 @@ try {
   await render();
   const flintBefore = (await V("state")).items.filter((s) => s.startsWith("mat_flint:")).reduce((n, s) => n + Number(s.split(":")[1]), 0);
   await V("interact");
-  const gathered = await page.waitForFunction((n) => window.__veyr.state().items.filter((s) => s.startsWith("mat_flint:")).reduce((a, s) => a + Number(s.split(":")[1]), 0) > n, flintBefore, { timeout: 60000 }).then(() => true, () => false);
+  const gathered = await page.waitForFunction((n) => window.__veyr.state().items.filter((s) => s.startsWith("mat_flint:")).reduce((a, s) => a + Number(s.split(":")[1]), 0) > n, flintBefore).then(() => true, () => false);
   const why = await page.evaluate(() => document.querySelector(".vm-toast")?.textContent ?? "");
   check(gathered, `11 gathering flint with room in the backpack still works (prompt "${await V("prompt")}", toast "${why}")`);
   check(errors.length === 0, `no page errors (${errors.slice(0, 3).join(" | ")})`);

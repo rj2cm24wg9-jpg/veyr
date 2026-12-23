@@ -274,7 +274,7 @@ class ChainedBoe implements Boss {
     this.env.dust.burst(26, x, y + 0.9, z, 5, 0x9a7048, 0.9, 0.22, { up: 2.5 });
     this.env.sparks.burst(16, x, y + 1.6, z, 4, 0xffb060, 0.5, 0.14, { up: 2 });
     this.env.flashes.ring(x, y, z, 2.6, 0xffc070, 0.5);
-    this.env.floater(this.chains.loose ? "The last chain breaks!" : "The post shears!", x, y + 3.2, z, "crit");
+    this.env.floater(this.chains.loose ? "The last chain breaks!" : "The post shears!", x, y + 4.6, z, "crit");
     this.sfx.thud();
     this.sfx.clack();
     this.sfx.hiss(0.35, 900, 0.25, { type: "bandpass", to: 300 });
@@ -285,7 +285,7 @@ class ChainedBoe implements Boss {
   private whistle() {
     this.sfx.tone(1900, 0.22, "sine", 0.1, { to: 2500 });
     this.sfx.tone(2500, 0.5, "sine", 0.1, { to: 1500, delay: 0.26 });
-    this.env.floater("A whistle. He turns to it.", this.x, 3.6, this.z, "info");
+    this.env.floater("A whistle. He turns to it.", this.x, 2.7, this.z, "info");
   }
 
   // ---------------------------------------------------------- what you see
@@ -310,7 +310,7 @@ class ChainedBoe implements Boss {
       }
       const d = (this.decals[i] ??= this.env.decals.get());
       if (tell) d?.show(2, x, this.posts[i].position.y, z, Math.atan2(b.x - x, b.z - z), Math.max(0.5, len), k, { w: BURN_W, color: 0xe8401c });
-      else d?.show(0, x, this.posts[i].position.y, z, 0, 1.9, 1, { color: 0x9adbd8, alpha: 0.55 });
+      else d?.show(0, x, this.posts[i].position.y, z, 0, 1.25, 1, { color: 0x9adbd8, alpha: 0.4 });
     });
     this.hang(dt, st);
   }

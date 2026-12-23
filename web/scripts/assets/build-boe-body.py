@@ -40,7 +40,7 @@ for s, k in (("L", 1), ("R", -1)):
              "hp" + s: [((k * .18, -.63, -.64), (k * .18, -.80, -.58), .06), ((k * .18, -.81, -.58), (k * .18, -.82, -.48), .06)]}
 
 srgb = lambda h: np.array([((c / 12.92) if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for c in ((h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255)])
-DEEP, COAT, SHEEN = srgb(0x120f15), srgb(0x2e2932), srgb(0x746a7c)
+DEEP, COAT, SHEEN = srgb(0x231d29), srgb(0x4b4453), srgb(0xa094b0)
 GREY, NOSE, GUM, TONGUE, TOOTH = srgb(0x6b646a), srgb(0x0d0b0c), srgb(0x32100f), srgb(0xb0525a), srgb(0xd8cdb4)
 
 # ------------------------------------------------------------------ the source

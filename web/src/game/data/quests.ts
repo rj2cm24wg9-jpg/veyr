@@ -193,11 +193,12 @@ export const QUESTS: QuestDef[] = [
   },
   {
     id: "q_first_hearth", shared: true, name: "Where the Hearth Was Lit", main: false, giver: "v3", requires: ["q_bell"], level: 2,
-    offer: ["They lit the first hearth on a stone, not in a house. Go see what they carved on it.", "Then follow the path east to the ruined shrine. Come tell me which has stood the years better."],
+    offer: ["They lit the first hearth on a stone, not in a house. Go see what they carved on it.", "Then take the east fork until you see the ruined shrine. Look from the path: something sleeps in those stones. Come tell me which has stood the years better."],
     thanks: ["A hearth needs someone to tend it. Stone can wait."],
     steps: [
       { k: "reach", zone: "over", x: -34, z: 62, r: 8, text: "Find the first hearth stone", sub: "West of the forest path, beyond the creek" },
-      { k: "reach", zone: "over", x: 40, z: 115.6, r: 8, text: "Visit the ruined shrine", sub: "Take the east fork deeper in the forest" },
+      // short of the standing stones: Bram wakes for anyone inside them, and this is level 2 work
+      { k: "reach", zone: "over", x: 22, z: 110, r: 6, text: "Look on the ruined shrine", sub: "From the east fork. Stay out of the standing stones" },
       { k: "talk", npc: "v3", text: "Speak to Old Mabry", sub: "Near the workshop lane in Hearthfen" },
     ],
     rewards: { xp: 65, crowns: 12, items: [["cons_bandage", 1]] },

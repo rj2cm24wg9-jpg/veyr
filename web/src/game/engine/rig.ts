@@ -3,6 +3,7 @@ import { surface } from "./surface.ts";
 import { tag } from "./tag.ts";
 import { swingKeys } from "./procedural-locomotion.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { Stagger } from "../combat/stagger.ts";
 
 /**
  * Procedural characters. Each body is one SkinnedMesh: parts are modelled in bone space,
@@ -1097,6 +1098,7 @@ const displayedEuler = new THREE.Euler();
 
 export class Poser {
   private k = 1;
+  stagger?: Stagger;
   public rig: Rig;
   constructor(rig: Rig) {
     this.rig = rig;
@@ -1203,7 +1205,11 @@ function groundedHipsY(p: Poser, hipPitch: number, thighL: number, shinL: number
 
 export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   const { t, move, phase, action, at } = pose;
-  p.begin(dt, action === "dodge" || action.startsWith("light") || action === "heavy" ? 26 : 13);
+  // `plant` marks the player's own hero (on foot): nobody else staggers from a broken guard here
+  const stagger = pose.plant === undefined ? undefined : (p.stagger ??= new Stagger());
+  stagger?.step(action, at, pose.block, dt);
+  stagger?.show(p.rig.group);
+  p.begin(dt, action === "dodge" || action.startsWith("light") || action === "heavy" || stagger?.sweep ? 26 : 13);
   const run = Math.min(1, Math.max(0, move - 1) / 0.6);
   const amp = Math.min(1, move) * (0.55 + run * 0.35);
   const sw = Math.sin(phase);
@@ -1260,6 +1266,24 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
     armLz = 0.45;
     foreL = -1.35;
     chestY += 0.15;
+    // a guard about to go: the shield sinks and the shoulders come down over it
+    const s = stagger?.strain ?? 0;
+    armLx += 0.35 * s;
+    chestX += 0.3 * s;
+    headX += 0.2 * s;
+  }
+  if (stagger && stagger.turned >= 0 && action === "none") {
+    // a parry: the shield throws the blow up and aside, then the sword is drawn back over the shoulder to answer
+    const w = stagger.sweep, r = stagger.ready;
+    armRx = lerp(armRx, -2.3, r);
+    armRz = lerp(armRz, -0.55, r);
+    foreR = lerp(foreR, -0.9, r);
+    chestY = lerp(chestY, -0.35, r);
+    armLx = lerp(armLx, -1.9, w);
+    armLz = lerp(armLz, 1.35, w);
+    foreL = lerp(foreL, -0.3, w);
+    chestY = lerp(chestY, 0.7, w);
+    lean += 0.12 * w;
   }
   // BOW-STAFF-01: a bow is drawn and loosed, a staff is raised and brought down, for every attack-like action
   const styled = !!pose.style && (action.startsWith("light") || action === "heavy" || action === "charge" || action === "cast" || action === "thrust");
@@ -1442,6 +1466,23 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
       armLz = 0.5 * k;
       armRz = -0.5 * k;
       lean = -0.2 * k;
+      const o = stagger?.open ?? 0;
+      if (o > 0) {
+        // the guard is gone: shield arm flung wide, sword arm dropped, a step back to stay standing
+        armLx = lerp(armLx, 0.35, o);
+        armLz = lerp(armLz, 1.75, o);
+        foreL = lerp(foreL, -0.25, o);
+        armRx = lerp(armRx, 0.45, o);
+        armRz = lerp(armRz, -0.75, o);
+        foreR = lerp(foreR, -0.1, o);
+        chestX = lerp(chestX, -0.4, o);
+        chestY = lerp(chestY, 0.5, o);
+        lean = lerp(lean, -0.45, o);
+        thighL = lerp(thighL, 0.45, o);
+        shinL = lerp(shinL, 0.35, o);
+        thighR = lerp(thighR, -0.55, o);
+        shinR = lerp(shinR, 0.25, o);
+      }
       break;
     }
     case "dodge": {

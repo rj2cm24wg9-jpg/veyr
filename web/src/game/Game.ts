@@ -26,8 +26,9 @@ import { ff } from "../ui/flags";
 import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
+import { snowTracks } from "./engine/snowtracks";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
-import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
+import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, freezing, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { retierSurfaces, surface } from "./engine/surface.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
@@ -45,6 +46,7 @@ import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
+import { kitOf } from "./play/bosses/shift-kit";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { LootPop } from "./engine/lootpop";
 import { Lanes } from "./systems/combat/struck";
@@ -65,7 +67,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { alignEnvironment, installIbl, iblIntensity, iblSpecular } from "./engine/ibl";
+import { alignEnvironment, createSkyEnv, HDR_SUN_AZIMUTH, iblIntensity, iblSpecular, installIbl, skyEnvGain, skyEnvLift, type SkyCapture } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -73,7 +75,13 @@ import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { signReads } from "./world/hearthfen-market";
+import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { createCampMeal, type CampMeal, type MealHud } from "./world/camp-meal";
+import { mealHeld } from "./systems/meal-loop.ts";
+import { SecondBell } from "./world/second-bell";
+import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
@@ -95,6 +103,9 @@ import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
+import { HEARTHFEN_LIFE } from "./play/village-life";
+import { NpcPlates, type Label } from "./play/npc-plates";
+import "./play/npc-plates.css";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
@@ -124,6 +135,8 @@ import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, isNightHour, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import { makeProtectedVolumeCheck } from "./world/protectedVolumes";
+import { footprint, planEarth, type Work, type Fill, type Earth, type Intent } from "./systems/earthworks";
 import type { Block } from "./world/excavation";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
@@ -196,7 +209,13 @@ export type Hud = {
   /** SURVIVAL-01: this character's own hunger meter (0 to 100) and its state */
   hunger: number;
   hungerState: HungerState;
+  /** the first hot meal, while there is a step to show (world/camp-meal.ts) */
+  meal: MealHud | null;
+  /** the opening scene on the Kingsroad is playing: nothing about Hearthfen's errands belongs on screen */
+  prologue: boolean;
   ember: boolean;
+  /** this character has opened the chest by the home door */
+  homeChest: boolean;
   emberReady: boolean;
   /** the view is held on one foe */
   locked: boolean;
@@ -267,7 +286,7 @@ export type Hud = {
   /** minimap: [right, ahead, kind] in metres around the player, turned with the camera */
   radar: { r: number; pts: [number, number, string][] } | null;
   /** bestiary and deeds, filled while the journal is open */
-  codex: { beasts: { id: string; name: string; where: string; lore: string; kills: number; seen: boolean; boss: boolean; rank: number; notes: string[]; next: string }[]; deeds: { id: string; name: string; text: string; done: boolean }[]; bounties: { id: string; name: string; text: string; n: number; of: number; paid: boolean; reward: string }[]; finds: { caches: number; stones: number }; talents: { free: number; trees: { id: string; name: string; sub: string; list: { id: string; name: string; rank: number; max: number; text: string; next: string }[] }[] } ; disciplines: DisciplinesView; marks: MarkView[]; places: PlaceView[]; card: Card } | null;
+  codex: { beasts: { id: string; name: string; where: string; lore: string; kills: number; seen: boolean; boss: boolean; rank: number; notes: string[]; next: string }[]; deeds: { id: string; name: string; text: string; done: boolean }[]; bounties: { id: string; name: string; text: string; n: number; of: number; paid: boolean; reward: string }[]; story: StoryEntry[]; finds: { caches: number; stones: number }; talents: { free: number; trees: { id: string; name: string; sub: string; list: { id: string; name: string; rank: number; max: number; text: string; next: string }[] }[] } ; disciplines: DisciplinesView; marks: MarkView[]; places: PlaceView[]; card: Card } | null;
   /** unspent talent points */
   talentFree: number;
   /** open Techniques that could be taken into an empty focus slot */
@@ -287,6 +306,9 @@ export type Hud = {
     buried: BuriedProgress;
     waking: boolean;
   } | null;
+  earth: { cells: { x: number; z: number; depth: number; actor: boolean; index: number }[];
+    work: Work; fill: Fill; turn: number; open: boolean; busy: boolean; soil: number; stones: number;
+    revision: number; valid: boolean; status: string } | null;
   home: { enabled: boolean; building: boolean; /** seen through the character's eyes */ first: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
@@ -348,6 +370,7 @@ export type GameApi = {
   recall: () => void;
   piecesNear: (kind: PieceKind | null, radius: number) => Piece[];
   upgradeStation: (key: string) => void;
+  earthCommand: (command: string, x?: number, z?: number) => void;
   build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
   chest: (type: "deposit" | "withdraw", id: string) => void;
@@ -419,6 +442,7 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   boe: { title: "Boe rests", sub: "The collar goes dark. He licks your hand, once, and lies down.", seal: "The red collar · Elspeth will want it back." },
   finlay: { title: "Finlay falls", sub: "The captain of the March kneels in the black rain and does not get up.", seal: "The Black Keep is silent. Beyond the ring, a stair runs down into ash." },
   bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
+  shift_below: { title: "The shift is over", sub: "The drum winds down. The board is full, and one small collar tag is left over.", seal: "Blue ore under the broken floor · The nineteenth tin has a toll number on it. Show Voss." },
   stevie: { title: "Stevie is flipped", sub: "He sits down on the bun, winded. The grill hisses on without him.", seal: "Stevie's Flipper · Burger Land is yours to wander." },
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
 };
@@ -649,7 +673,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(sky.mesh);
   // The HDR is local and filtered once into a PMREM; failure is non-fatal so a
   // device with an unusual HDR decoder still gets the physical sky and lights.
-  void installIbl(renderer, scene).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
+  // hdrEnv: the sunset HDR (Low, interiors, and until the first sky render); skyEnv: the live sky (Medium/High outdoors)
+  let hdrEnv: THREE.Texture | null = null;
+  let skyEnv: ReturnType<typeof createSkyEnv> | null = null;
+  let envGain = 1; // test hook (setEnvGain): scales the sky environment for calibration runs
+  void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
@@ -664,7 +692,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const sparks = new Particles(700, true, pxScale);
   const weather = new WeatherScaffold(quality);
   scene.add(dust.points, sparks.points);
-  const woodcutting = new Woodcutting({ burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)) });
+  const woodcutting = new Woodcutting({
+    burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)),
+    dropped: (at) => audio.thud({ ...nodeAt(at), vol: 0.5 }),
+    ground: (x, z) => groundAt(x, z), solid: (x, z, r) => world?.col.resolve(x, z, r) ?? { x, z },
+  });
   scene.add(woodcutting.root);
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
@@ -680,6 +712,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** the weather as drawn and heard: eased toward what systems/weather.ts says the sky is doing */
   const wx: Weather = { ...CLEAR };
   let wxLabel: WeatherLabel = "clear";
+  /** below freezing where you stand: what falls is snow, and what lies keeps */
+  let wxCold = false;
   let wxLineT = 30;
   let wxWraps = 0, wxHourWas = -1, wxDayWas = -1;
   let boltT = 6, boltGlow = 0, thunderIn = -1;
@@ -690,6 +724,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let loading = 0;
   let loadingZone: ZoneId | null = null;
   let world: Overworld | null = null;
+  let meal: CampMeal | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
   /** every boss built so far (one per zone at most), by id */
@@ -806,7 +841,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const addCrowd = (z: ZoneId, defs: NpcDef[], parent: THREE.Object3D) => {
     if (crowds.has(z)) return;
     const spots = crowdSpots(defs.flatMap((d) => d.stops), CROWD_BUDGET[quality].people);
-    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt));
+    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt, z === "over" ? HEARTHFEN_LIFE : []));
   };
   const fakePeers: RemotePlayer[] = [];
 
@@ -1055,6 +1090,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let fade = 0;
   let fadeTarget = 0;
   let fadeCb: (() => void) | null = null;
+  // a clock moved on purpose (a night slept, a world entered) while the screen is black: the light is there at once,
+  // and the black holds until it is. fadeHold is the longest it may still hold, in seconds.
+  let lightCut = false;
+  let clockAsked = false; // the realm has been asked for the hour and has not answered yet
+  let clockSeq = 0; // counts questions to the realm about the hour, and the answers to a rest
+  let sleptSeq = 0; // the last rest answered: news of the clock asked for before that is old
+  let restAsk = 0; // the latest rest asked for: a slow answer to an earlier one must not open the eyes on a later one
+  let fadeHold = 0;
   let hurtAt = 0;
   let combatT = 0;
   // the steed (data/steed.ts): whistled for, then ridden across the open lands; built once, kept while the game lives
@@ -1097,6 +1140,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let promptAct: (() => void) | null = null;
   let deadMobs = new Set<string>();
   let ringT = 0;
+  /** the cut rope has been looked at this visit; after that the bell can still be rung with a pebble */
+  let ropeSeen = false;
   let bossDoneT = -1;
   let revealT = 0;
   let revealed = false;
@@ -1379,6 +1424,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     floater: (t, x, y, z, k) => floater(t, x, y, z, k),
     combat: () => (combatT = 3),
     parent: (zn) => zoneRoot(zn),
+    flag: (f) => !!worldFlags[f],
+    say: (text) => say(text),
   };
   const companion = new DogCompanion(readCompanion(null));
   let companionAttached = false;
@@ -1455,7 +1502,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return { x: (v3.x * 0.5 + 0.5) * canvas.clientWidth, y: (-v3.y * 0.5 + 0.5) * canvas.clientHeight };
   }
 
+  const npcPlates = new NpcPlates(overlay);
+  const npcLabels: Label[] = [];
+  /** names over the people near you, and whatever they are calling out (play/npc-plates.ts) */
+  function updateNpcPlates(dt: number) {
+    npcLabels.length = 0;
+    if (mode === "play" && world) {
+      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.hail });
+      crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
+    }
+    npcPlates.update(dt, npcLabels, P, camera.position, project, (x, z) => world!.col.hit(x, z, 0));
+  }
+
   function updateOverlay(dt: number) {
+    updateNpcPlates(dt);
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
@@ -1625,6 +1685,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function syncGear() {
     P.calm = items.some((s) => s.equipped && s.def === "trk_hound_bell");
+    P.main = mainWeapon().id;
+    P.kit = kitOf(equippedDefs());
     if (!playerRig) return;
     // armour is part of the body mesh: a change of armour rebuilds the body (this runs again from there)
     const code = armourCode(armourLook(equippedDefs()));
@@ -2195,7 +2257,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       mode, ending, loading, loadingZone, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       hunger: Math.round(hunger), hungerState: hungerState(hunger),
-      ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
+      meal: meal?.hud() ?? null,
+      prologue: !!cold,
+      ember: flags.ember, homeChest: flags.chest, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
@@ -2275,6 +2339,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           waking,
         };
       })() : null,
+      earth: earthHud(),
       home: P.zone === "over" && mode === "play" ? {
         enabled: homeReady, building, first: view.first, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
@@ -2339,6 +2404,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    const camp = world.anchors.gladeCamp;
+    meal = createCampMeal(world.root, camp, groundAt(camp.x, camp.z), meshy19Url("over_prop_roast_a.glb"));
     // MESHY-19 world props reuse existing node positions and anchors; they have no interaction of their own.
     const woods = world.nodes.filter((n) => n.kind === "wood").slice(0, 3);
     for (const n of woods) loadWorldProp(meshy19Url("over_tree_birch_a.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
@@ -2371,7 +2438,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loadWorldProp(meshy18Url("shared_prop_lantern_rustic.glb"), world.root, new THREE.Vector3(-7.4, world.groundAt(-7.4, -12.2), -12.2), 0.9, 0.2);
     loadWorldProp(meshy18Url("shared_prop_chest_woodland.glb"), world.root, new THREE.Vector3(world.anchors.chest.x, world.groundAt(world.anchors.chest.x, world.anchors.chest.z), world.anchors.chest.z), 1.1, Math.PI / 2);
     addFireAnchors("over", world.root, world.fires);
-    homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
+    homeView = createHomesteadView(world.col, (x, z) => excavatedFloor(x, z, Infinity));
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
@@ -2392,7 +2459,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
-    zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
+    zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();
@@ -2407,6 +2474,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const d of NPCS) npcs.push(new Npc(d, world.root));
     for (const d of VOSS_NPCS) npcs.push(new Npc(d, world.root));
     addCrowd("over", NPCS, world.root);
+    secondBell = buildSecondBell(world, M.flat);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -2815,6 +2883,54 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     (codex.en ??= []).push(id);
     saveCodex(codexId, codex);
   };
+  // ------------------------------------------------------------ The Second Bell (world/second-bell.ts)
+  let secondBell: SecondBell | null = null;
+  const beatLived = (id: string) => !!codex.sb?.includes(id);
+  const liveBeat = (id: string) => {
+    if (beatLived(id)) return;
+    (codex.sb ??= []).push(id);
+    saveCodex(codexId, codex);
+  };
+  /** Cookie is down in this world: the chalk hand is the world's, so a party sees the same door. */
+  const cookieDown = () => flags.cookie || !!worldFlags.cookie;
+  function buildSecondBell(w: Overworld, material: THREE.Material) {
+    const wife = npcs.find((n) => n.def.id === WIFE.id);
+    return new SecondBell({
+      root: w.root, bell: w.bell, at: w.secondBell, material, ground: groundAt,
+      solid: (x, z, r, on) => w.col.circle(x, z, r, on),
+      toll: (loud) => {
+        ringT = 3;
+        if (loud <= 0) return;
+        audio.bell(0.3 * loud, 330);
+        audio.tone(82, 2.6, "sine", 0.14 * loud, { to: 70, attack: 0.05 });
+      },
+      knock: (pos, id, soft) => audio.thud({ pos: new THREE.Vector3(pos.x, pos.y, pos.z), eventId: "second-bell:" + id, vol: soft ? 0.35 : 1 }),
+      dust: (n, x, y, z, speed, size) => dust.burst(n, x, y, z, speed, 0xb8a78a, 1.3, size, { up: 0.7, grav: 1.6, drag: 1.4, a: 0.5, grow: 0.5 }),
+      ripple: (x, y, z, r) => flashes.ring(x, y, z, r, 0xd8c8a4, 0.9),
+      shake: (k) => {
+        const pct = Number(localStorage.getItem("veyrmarch.shake") ?? 100);
+        if (!reducedMotion.matches) shake = Math.max(shake, k * (Number.isFinite(pct) ? pct / 100 : 1));
+      },
+      say, lived: beatLived, live: liveBeat,
+      lift: (on) => { if (wife) wife.gesture = on ? "talk" : null; },
+    });
+  }
+  function secondBellPrompts() {
+    const sb = secondBell, w = world;
+    if (!sb || !w) return;
+    const read = (name: string, role: string, lines: readonly string[], done?: () => void) => {
+      talkShop = null;
+      openTalkLines(name, role, [...lines], done);
+    };
+    interacts.push(
+      { x: sb.stone[0], z: sb.stone[1], r: 2.4, zone: "over", height: 0.4, radius: 0.8, label: () => (beatLived("knocks") ? "Look at the laid stone" : null),
+        act: () => read("The old digging", "By the creek", BELL_WORDS.lunch, () => { if (!beatLived("lunch")) { liveBeat("lunch"); say("Remembered · Journal"); } }) },
+      { x: w.anchors.minerDoor.x, z: w.anchors.minerDoor.z, r: 1.9, zone: "over", height: 2.6, radius: 0.9, label: () => (cookieDown() ? "Look at the chalk hand" : null),
+        act: () => read("The miner's house", "On the door", [BELL_WORDS.hand], () => { if (!beatLived("hand")) { liveBeat("hand"); say("Remembered · Journal"); } }) },
+      { x: DUN.arena.x + Math.cos(NURSERY_HAND.a) * (DUN.arena.r - 1.6), z: DUN.arena.z + Math.sin(NURSERY_HAND.a) * (DUN.arena.r - 1.6), r: 2.2, zone: "castle", height: 1.3,
+        label: () => (flags.cookie ? "Look at the chalk hand" : null), act: () => say(BELL_WORDS.nursery) },
+    );
+  }
   /** What the game can see when judging an encounter: the hour, today's date, the bag. */
   const encounterCtx = (): EncounterCtx => ({
     hour,
@@ -3093,7 +3209,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const got = f.kind === "vein" ? broken(codex.mg, f.id) : f.kind === "grave" ? laid(codex.nd, f.id) || carried === f.id : found(f.id);
       const wall = f.kind === "vein" ? m.root.getObjectByName("wall") : null;
       if (wall) wall.visible = !got;
-      m.root.visible = !sharedNow();
+      // Low: a hidden cache is six small draws, so it is drawn only from where it can be made out
+      m.root.visible = !sharedNow() && !(quality === "low" && f.kind === "cache" && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) > 45);
       m.glow.visible = !got;
       if (!got) {
         m.glow.position.y = (f.kind === "cache" ? 1.0 : f.kind === "vein" ? 2.1 : 1.35) + Math.sin(findT * 2 + m.x) * 0.06;
@@ -3414,9 +3531,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const st of STATIONS) {
       if (!zones.has(st.zone)) continue;
       const w = toWorld(st.zone, st.x, st.z);
-      interacts.push({ x: w.x, z: w.z, r: Math.min(2.8, st.r), zone: st.zone, label: () => st.name, act: () => openBag() });
+      const fire = st.id === "glade_camp";
+      interacts.push({ x: w.x, z: w.z, r: Math.min(2.8, st.r), zone: st.zone, label: () => (fire && meal?.prompt()) || st.name, act: () => { if (fire && meal?.use()) { audio.craft(); push(); } else openBag(); } });
     }
     for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });
+    secondBellPrompts();
     // caches beyond Hearthfen: once per character per world (the server checks you stand by it)
     for (const c of CACHE_DEFS) {
       if (c.zone === "over" || !zones.has(c.zone)) continue;
@@ -3440,22 +3559,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     interacts.push({
       x: a.bed.x, z: a.bed.z, r: 2.0, zone: "over", label: () => "Rest (your bedroll)",
-      act: () => fadeThen(() => {
+      act: () => !(fade > 0 || fadeTarget) && fadeThen(() => { // eyes already shut: a second tap must not sleep twice
         if (!online) {
-          if (hour > 18 || hour < 6) hour = 6.6;
-          else hour += 2;
+          cutClock(hour > 18 || hour < 6 ? 6.6 : hour + 2);
         } else {
           // the world's clock moves on only if nobody else is here (it belongs to everyone)
           const o = online;
+          const ask = ++restAsk;
+          clockAsked = true;
+          fadeHold = 1.5; // eyes stay shut until the world says what hour it is; a slow realm does not keep them shut
           heartbeat()
             .then(() => rpc<{ hour: number; day: number; slept: boolean }>("vm_rest"))
             .then((r) => {
-              if (online !== o) return;
-              hour = r.hour;
+              if (online !== o || ask !== restAsk) return;
+              cutClock(r.hour);
               o.day = r.day;
+              sleptSeq = ++clockSeq;
               if (!r.slept) say("Others are about. The world's clock keeps its own time.");
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+              if (ask === restAsk) clockAsked = false;
+            });
         }
         P.hp = P.maxHp;
         P.stam = P.maxStam;
@@ -3529,8 +3654,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       interacts.push({ x: w.x, z: w.z, r: 2.6, zone: sh.zone, label: () => "Rest at the " + sh.name.toLowerCase().replace(/^the /, ""), act: () => restAtShrine(sh.id, w.x, w.z) });
     }
     interacts.push({
-      x: a.bell.x, z: a.bell.z, r: 2.6, zone: "over", label: () => "Ring the bell",
+      x: a.bell.x, z: a.bell.z, r: 2.6, zone: "over", label: () => (ropeSeen ? "Toss a pebble at the bell" : "Look at the cut rope"),
       act: () => {
+        if (!ropeSeen) {
+          ropeSeen = true;
+          talkShop = null;
+          openTalkLines("The village bell", "Hearthfen", beatLived("bell") ? [...BELL_WORDS.rope] : [BELL_WORDS.rope[0]]);
+          return;
+        }
         ringT = 3;
         audio.bell(0.3, 330);
         online?.room.event({ k: "bell" });
@@ -3790,7 +3921,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else if (removing) buildIssue = removalIssue(homestead, candidate) ?? "";
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
-        if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
+        if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => excavatedFloor(x, z, Infinity)) ?? "";
         if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
           buildIssue = "Something is in the way.";
         if (!buildIssue && atEye) {
@@ -3840,7 +3971,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateBuild();
       if (command === "place" && buildPiece && !buildIssue) {
         if (removing) void changePlot({ type: "remove", key: pieceKey(buildPiece) }, "Piece salvaged. Half of each cost returned, rounded down.");
-        else void changePlot({ type: "place", piece: buildPiece, terrain: terrainSamples(buildPiece.kind, piecePoint(buildPiece), buildPiece.turn, (x, z) => groundAt(x, z)) }, BUILD[buildPiece.kind].name + " placed.");
+        else void changePlot({ type: "place", piece: buildPiece, terrain: terrainSamples(buildPiece.kind, piecePoint(buildPiece), buildPiece.turn, (x, z) => excavatedFloor(x, z, Infinity)) }, BUILD[buildPiece.kind].name + " placed.");
       }
     } else homeView?.preview(null, false);
     push();
@@ -3907,16 +4038,102 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     snapCam();
     void heartbeat();
   }
-  function finishExcavation(block: Block) {
-    const session = online;
-    const excavation = world?.terrain.excavation;
-    if (!session?.realm.solo || P.zone !== "over" || !excavation) return;
+  let earth: Earth = { revision: 0, soil: 0, stoneCells: [] };
+  let work: Work = "Backfill", fill: Fill = "Soil", turn = 0;
+  let workOpen = false, earthBusy = false;
+  let selected: number[] | null = null;
+  const protectedCut = makeProtectedVolumeCheck("over", 0, (x, z) => groundAt(x, z));
+
+  function earthPlan(intent: Intent) {
+    const area = world;
+    const field = area?.terrain.excavation?.field;
+    if (!area || !field || !online?.realm.solo || !homeReady || building || riding || mode !== "play" || P.zone !== "over")
+      return "Earthworks unavailable.";
     const pick = mainWeapon();
-    if (!pick.moveset.includes("pick") || !seamDamage("stone", pick.tier) || !excavation.field.cut(block)) return;
-    excavation.rebuild();
-    audio.thud();
-    void (session.realm.backend as SoloBackend).saveExcavation(session.worldId, excavation.field.snapshot())
-      .catch((error) => { if (online === session) netError(error); });
+    return planEarth({ field, earth, stones: countOf(items, "mat_stone"), room: LOAD_LIMIT - packLoad(items),
+      pick: pick.moveset.includes("pick") && !!seamDamage("stone", pick.tier),
+      check: (block, cutting) => {
+        const v = field.volume(block);
+        if (field.protectedVolume(v) || protectedCut(v)) return "Protected ground.";
+        const x = v.min[0] + 1, z = v.min[2] + 1;
+        const touches = (a: { x: number; z: number }, r: number) =>
+          Math.abs(a.x - x) < 1 + r && Math.abs(a.z - z) < 1 + r;
+        if (Math.hypot(x - P.x, z - P.z) > 5 || Math.abs(v.max[1] - P.y) > 4.5) return "Out of reach.";
+        if (area.inRiver(x, z)) return "Keep the waterway clear.";
+        if ((!cutting || !("cut" in intent)) && touches(P, 0.42)) return "Step off the marked cell.";
+        if (area.col.occupiesCell(x, z)) return "Occupied by a solid object.";
+        if (homestead.pieces.some(p => touches(piecePoint(p), 1)) ||
+            mobs.some(m => m.zone === "over" && m.alive && touches(m, m.cfg.radius)) ||
+            npcs.some(n => n.zone === "over" && touches(n, 0.45))) return "That cell is occupied.";
+        if (area.nodes.some(n => touches(n, 0.25))) return "Occupied by a resource.";
+        return null;
+      },
+    }, intent);
+  }
+
+  function earthIntent(): Exclude<Intent, { cut: Block }> {
+    const cells = footprint(P.x, P.z, camYaw, work, turn);
+    if (selected) {
+      const [x, z] = cells[0];
+      for (const c of cells) { c[0] += selected[0] - x; c[1] += selected[1] - z; }
+    }
+    return { cells, work, fill };
+  }
+
+  function earthHud() {
+    const field = world?.terrain.excavation?.field;
+    if (!field || !online?.realm.solo || !homeReady || riding || building || P.zone !== "over" || mode !== "play" ||
+        P.x < field.patch.minX - 3 || P.x > field.patch.maxX + 3 || P.z < field.patch.minZ - 3 || P.z > field.patch.maxZ + 3)
+      return null;
+    const intent = earthIntent();
+    const plan = workOpen ? earthPlan(intent) : "";
+    const cells = [];
+    const removed = field.snapshot();
+    for (let j = 2; j >= -2; j--) for (let i = -2; i <= 2; i++) {
+      const x = Math.floor(P.x / 2) + i, z = Math.floor(P.z / 2) + j;
+      const depth = removed.filter(b => b[0] === x && b[1] === z).length;
+      cells.push({ x, z, depth, actor: !i && !j, index: intent.cells.findIndex(c => c[0] === x && c[1] === z) });
+    }
+    const change = typeof plan === "string" ? 0 : plan.earth.soil - earth.soil;
+    return { cells, work, fill, turn, open: workOpen, busy: earthBusy, soil: earth.soil, stones: countOf(items, "mat_stone"),
+      revision: earth.revision, valid: typeof plan !== "string", status: typeof plan === "string" ? plan :
+        (change > 0 || plan.stoneDelta > 0 ? "Recover " : "Use ") +
+        [change && Math.abs(change) + " soil", plan.stoneDelta && Math.abs(plan.stoneDelta) + " stone"].filter(Boolean).join(" · ") };
+  }
+
+  function earthCommand(command: string, x?: number, z?: number) {
+    if (earthBusy || !earthHud()) return;
+    if (command === "toggle") { workOpen = !workOpen; selected = null; }
+    else if (command === "rotate") turn = (turn + 1) % 4;
+    else if (command === "material") fill = fill === "Soil" ? "Stone" : "Soil";
+    else if (command === "select" && x !== undefined && z !== undefined) selected = [x, z];
+    else if (command === "Backfill" || command === "Flatten" || command === "Terrace") work = command;
+    else if (command === "apply" && workOpen && x === earth.revision && P.action === "none")
+      void applyEarth(earthIntent());
+    push();
+  }
+
+  async function applyEarth(intent: Intent) {
+    const session = online, excavation = world?.terrain.excavation;
+    if (earthBusy || !session?.realm.solo || !excavation) return;
+    const issue = earthPlan(intent);
+    if (typeof issue === "string") { say(issue); return; }
+    earthBusy = true;
+    try {
+      const result = await (session.realm.backend as SoloBackend).commitEarth(session.worldId, session.charId,
+        () => online === session ? earthPlan(intent) : "Session changed.");
+      if (online !== session) return;
+      earth = result.change.earth;
+      excavation.field.restore(result.change.removed);
+      excavation.rebuild();
+      if (result.change.stoneDelta) setItems(result.items);
+      audio.thud();
+      if (!("cut" in intent)) say(intent.work + " complete.");
+    } catch (error) {
+      if (online === session) netError(error);
+    } finally {
+      if (online === session) { earthBusy = false; push(); }
+    }
   }
   let chopping = false;
 
@@ -3959,6 +4176,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
       floater(drops, n.x, n.y + 1.65, n.z, "heal");
       say(drops + " · Seam depleted");
+      if (P.zone === "over") secondBell?.struck(n.x, n.z);
     }).catch((e: Error) => {
       if (online !== o) return;
       if (miningMissing(e)) {
@@ -4002,6 +4220,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
           online?.room.event({ k: "node", id: n.id, l: r.node.left, rg: Math.round(rg) });
           const label = item(r.item).name;
+          if (P.zone === "over" && answers(n.kind, false)) secondBell?.struck(n.x, n.z);
           if (r.got === 0) {
             terrainPickups.refresh();
             floater(`${label} dropped on the ground`, n.x, n.y + 1.4, n.z, "heal");
@@ -4224,6 +4443,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       lines = pick(L.corrin);
       trades = true;
     } else if (id.startsWith("child")) lines = flags.cookie ? L.childAfter : L.child;
+    else if (id === WIFE.id) {
+      lines = wifeLines(codex.sb, cookieDown());
+      end = () => liveBeat("bowl");
+    }
     else if (id === "hale") lines = flags.gate ? L.haleOpen : L.haleShut;
     else if (id.startsWith("guard")) lines = flags.gate ? L.guardOpen : pick(L.guard);
     else if (id === "bran") {
@@ -4279,6 +4502,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function fadeThen(cb: () => void) {
     fadeTarget = 1;
     fadeCb = cb;
+  }
+
+  /** The hour jumps to `h`, or another land's sky begins. Behind a black screen the light cuts to it; in view it eases. */
+  function cutClock(h = hour) {
+    hour = h;
+    if (fade < 1) return;
+    lightCut = true;
+    if (fadeHold === 0) fadeHold = 1; // a wait already counting, or run out (-1), keeps its own limit: two waits never add up
   }
 
   function restAtShrine(id: string, x: number, z: number) {
@@ -4465,6 +4696,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       applyRole(true);
     }
     if (mode === "play") preloadAdjacent(z);
+    lightCut = true; // a waystone moves you in plain view: the picture cuts to the new land, so its light must too
+    cutClock(); // arriving through the black, this land's own light and air are there at first sight
   }
 
   // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
@@ -5432,7 +5665,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.z = at.z;
     P.yaw = Math.PI / 2;
     P.y = groundAt(P.x, P.z);
-    hour = 23.5;
+    cutClock(23.5);
     const k = world.col.resolve(g.x - 4, g.z, 0.7);
     const m = new Mob("undead_knight", k.x, k.z, "over", env, true);
     m.key = "cold_open";
@@ -5465,7 +5698,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.iframe = 0;
       P.action = "none";
       P.kx = P.kz = 0;
-      hour = 7.5;
+      cutClock(7.5);
       camYaw = P.yaw;
       snapCam();
       mode = "play";
@@ -5747,7 +5980,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  function tickMeal(dt: number) {
+    if (!meal || !world) return;
+    const at = world.anchors.gladeCamp;
+    meal.tick(dt, {
+      key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
+      full: roomFor(items, "cons_roast") < 1,
+      held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),
+      count: (id) => countOf(items, id), away: P.zone === "over" ? Math.hypot(P.x - at.x, P.z - at.z) : null,
+    });
+  }
+
   function tickHunger(dt: number, inCombat: boolean) {
+    tickMeal(dt);
     setHunger(drainHunger(hunger, dt, inCombat));
     P.hp = starveHp(P.hp, P.maxHp, hunger, dt);
     if ((hungerSaveT += dt) >= 30) setHunger(hunger, true);
@@ -5756,6 +6001,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Fill the meter after the bag has given the food up (never before, so nothing is eaten twice or for free). */
   function fed(nourish: number, name: string, healed: number) {
     setHunger(hunger + nourish, true);
+    if (!name.endsWith(" raw")) meal?.ate();
     if (nourish > 0) floater("+" + Math.round(nourish) + " food", P.x, P.y + 2.4, P.z, "info");
     say(`Ate ${name}.` + (healed > 0 ? ` +${healed} health.` : "") + ` ${hungerName(hunger)}.`);
   }
@@ -6050,13 +6296,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dirZ = -Math.cos(camYaw) * cp;
     const dirY = Math.sin(camPitch);
     let lift = 0;
+    const close = bossOn && !!camBoss.hides; // The Shift Below only: rocks all round, so the camera comes in rather than up
     for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
       const mineWall = P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z));
-      if (mineWall || env.col.hit(x, z, 0.25)) {
-        dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(2.4, s - 0.35);
-        if (!mineWall) lift = (camDist - dist) * 0.55;
+      const rock = close && camBoss.hides!(x, camTgt.y + dirY * s, z);
+      if (mineWall || rock || env.col.hit(x, z, 0.25)) {
+        dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(close ? 1.3 : 2.4, s - 0.35);
+        if (!mineWall) lift = close ? 0 : (camDist - dist) * 0.55;
         break;
       }
     }
@@ -6117,6 +6365,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const shadowUp = new THREE.Vector3();
   const shadowUpW = new THREE.Vector3(0, 1, 0);
   const shadowFocus = new THREE.Vector3();
+  let sunGap = 0;
   const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sky: 1, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
   // PERF-01: updateLighting ran a linear child scan, a fresh grade object and a fresh sorted
   // light-candidate list on every frame. The window mesh is looked up once, the night grade is one
@@ -6132,6 +6381,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let lightCandsZone: ZoneId | null = null;
   let lightCandsNight = false;
   const airGlow = new THREE.Color();
+  const envGround = new THREE.Color();
   function lerpHex(a: number, b: number, t: number, out: THREE.Color) {
     return out.copy(cA.setHex(a)).lerp(cB.setHex(b), t);
   }
@@ -6146,8 +6396,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
-    // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
-    if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
@@ -6221,6 +6469,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const menu = mode === "title" || mode === "select" || mode === "create";
     const live = requestedWeather !== "zone";
     let wxTo: Weather = CLEAR;
+    wxCold = requestedWeather === "snow" || !!CLIMATE[P.zone]?.cold;
     if (live && !menu) {
       if (requestedWeather === "live") {
         // world time that never runs backwards: the server's day, plus midnights this client has seen since
@@ -6229,12 +6478,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         else if (wxHourWas >= 0 && hour < wxHourWas - 12) wxWraps++;
         wxHourWas = hour;
         const climate = CLIMATE[P.zone] ?? CLIMATE[WX_LAND[P.zone] ?? ""];
-        if (climate) wxTo = weatherAt(weatherSeed(online?.worldId ?? "solo"), (dayNow + wxWraps) * 24 + hour, climate);
+        if (climate) {
+          const seed = weatherSeed(online?.worldId ?? "solo"), at = (dayNow + wxWraps) * 24 + hour;
+          wxTo = weatherAt(seed, at, climate);
+          wxCold = freezing(seed, at, climate);
+        }
       } else wxTo = fixedWeather(requestedWeather as WeatherLabel);
     }
     // a sky held by a script is there at once; only the world's own weather drifts in
     if (menu || !live) Object.assign(wx, CLEAR);
     else if (requestedWeather !== "live") Object.assign(wx, wxTo);
+    else if (lightCut) Object.assign(wx, wxTo); // hours have gone by unseen: the front has already arrived
     else stepToward(wx, wxTo, rdt);
     /** under the sky itself: the open lands, and the roofless courts of the Keep */
     const wxOpen = live && !menu && (!ZONES[P.zone].indoor || openSky);
@@ -6263,7 +6517,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a new zone, the menus and the frozen benchmark views still take them at once. The weather's cloud cover above is
     // part of what is eased; its lightning below is added after, so a flash stays a flash.
     {
-      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || BENCH || FREEZE;
+      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || lightCut || BENCH || FREEZE;
       const k = snapLit ? 1 : 1 - Math.exp(-rdt * 3);
       litEased.sky += ((!ZONES[P.zone].indoor || openSky || mode === "title" ? 1 : 0) - litEased.sky) * k;
       litEased.ready = true;
@@ -6277,6 +6531,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hemi.groundColor.copy(litEased.hemiG.lerp(hemi.groundColor, k));
       zen.copy(litEased.zen.lerp(zen, k));
       hor.copy(litEased.hor.lerp(hor, k));
+      sunGap = snapLit ? 0 : litEased.dir.angleTo(sunDir); // how far the eased sun still is from this hour's
       sunDir.copy(litEased.dir.lerp(sunDir, k).normalize());
     }
     // lightning: a flash on the lens and across the land, then the thunder some seconds behind it
@@ -6302,7 +6557,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shared.wind.value += ((live ? 0.75 + wx.wind * 1.5 : 1) - shared.wind.value) * Math.min(1, rdt * 0.8);
     if (requestedWeather === "live" && !menu) {
       wxLineT -= rdt;
-      const label = weatherLabel(wxTo, !!CLIMATE[P.zone]?.cold);
+      const label = weatherLabel(wxTo, wxCold);
       if (label !== wxLabel && wxLineT <= 0) {
         const line = weatherLine(wxLabel, label);
         wxLabel = label;
@@ -6310,10 +6565,33 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else wxLabel = weatherLabel(wx);
     const fog = scene.fog as THREE.FogExp2;
-    fog.color.lerp(fogC, Math.min(1, rdt * 2));
-    fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
-    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
+    fog.color.lerp(fogC, lightCut ? 1 : Math.min(1, rdt * 2));
+    fog.density += (density - fog.density) * (lightCut ? 1 : Math.min(1, rdt * 1.5));
+    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (lightCut ? 1 : Math.min(1, rdt * 2));
+    if (lightCut) post.settleGrade();
+    const cutNow = lightCut;
+    lightCut = false;
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
+    // zone sky and the cloud deck). Low and interiors: the sunset HDR, dimmed with the sun so it does not light the night.
+    const indoorNow = !!ZONES[P.zone]?.indoor;
+    const hdrMean = hdrEnv?.userData.meanLum as number | undefined;
+    let liveSky: SkyCapture | null = null;
+    if (quality !== "low" && !indoorNow && hdrMean) {
+      skyEnv ??= createSkyEnv(renderer, sky.dome, sky.deck);
+      envGround.copy(hemi.groundColor).multiplyScalar(litEased.hemiI); // the eased level: a lightning flash must not be captured
+      liveSky = skyEnv.update({ hour: h, key: `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`, dayK, sunDir, ground: envGround, settled: sunGap < 0.02 });
+    }
+    if (liveSky && hdrMean) {
+      scene.environment = liveSky.texture;
+      // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the
+      // sky. The level follows the clock, not the capture, or dusk would dim in steps
+      scene.environmentIntensity = iblIntensity(dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(dayK) * envGain;
+    } else {
+      scene.environment = hdrEnv;
+      scene.environmentIntensity = iblIntensity(dayK, indoorNow);
+    }
+    if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
     // LIVING-02: the wild animals read the same sky
     const wild = (env.sky ??= { dark: 0, foul: 0 });
     wild.dark = 1 - dayK;
@@ -6323,7 +6601,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     airGlow.copy(fog.color).lerp(sun.color, 0.7).multiplyScalar(1.15);
     const spec = THREE.MathUtils.lerp(iblSpecular(true, fog.color), iblSpecular(false, fog.color), litEased.sky);
     setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
-    alignEnvironment(scene, sunDir);
+    alignEnvironment(scene, sunDir, liveSky ? liveSky.sunAzimuth : HDR_SUN_AZIMUTH);
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -6333,6 +6611,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sunNdc.copy(camera.position).addScaledVector(sunDir, 800).project(camera);
     const sunSeen = sunNdc.z < 1 && Math.abs(sunNdc.x) < 1.5 && Math.abs(sunNdc.y) < 1.5;
     const openAir = !ZONES[P.zone].indoor || openSky || mode === "title";
+    post.setDaylight(ZONES[P.zone].indoor && mode !== "title" ? 0 : dayK);
     post.setSun(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, sunSeen && openAir ? profile.shafts * (0.25 + 0.45 * (1 - Math.min(1, sunDir.y * 1.4))) * dayK : 0, sun.color);
     const night = 1 - dayK;
     const baseGrade = mode === "title" || mode === "select" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
@@ -6362,7 +6641,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     } else {
       const wet = wxOpen ? wx.precip : 0;
-      weather.setWeather(requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain", wet, wx.wind);
+      weather.setWeather(wxCold ? "snow" : "rain", wet, wx.wind, wxOpen ? wx.fog : -1);
       // rain cools and flattens the grade it falls through (day or night), rather than replacing it
       if (wet > 0.05) {
         wxTint.setHex(gradeNow.tint);
@@ -6406,7 +6685,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
     // while a boss is being shown, the same light keys it from the camera so it is not a silhouette
     const keyed = introCam > 0.4;
-    lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * Math.min(1, rdt * 3);
+    lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * (cutNow ? 1 : Math.min(1, rdt * 3));
     lantern.distance = keyed ? 26 : 13;
     if (keyed) lantern.position.set(camera.position.x, camera.position.y + 0.8, camera.position.z);
     else lantern.position.set(P.x, P.y + 2.1, P.z);
@@ -6536,7 +6815,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           pendingGather = null;
         }
         if (P.action === "gather" && pendingExcavation) {
-          finishExcavation(pendingExcavation);
+          void applyEarth({ cut: pendingExcavation });
           pendingExcavation = null;
         }
         if (P.action === "gather" && pendingDress) {
@@ -6579,7 +6858,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
     let target = 0;
     if (playing && canMove && mag > 0.08) {
-      target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul * tech.speedMul(playTime);
+      target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul * tech.speedMul(playTime) * (zoneBoss()?.footing?.() ?? 1);
       if (P.blocking) target = Math.min(target, 2.0);
       const wet = P.zone === "over" ? world.terrain.waterAt(P.x, P.z) : (zones.get(P.zone)?.waterAt?.(P.x, P.z) ?? 0);
       if (wet > 0.3) target *= 0.7;
@@ -6746,6 +7025,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     world.gate.seal.visible = !flags.gate;
     // bell, sails, key, banners, toy blocks
+    secondBell?.update(dt, { who: codexId, zone: P.zone, x: P.x, z: P.z, camX: camera.position.x, camZ: camera.position.z, hour, playing: mode === "play", cookie: cookieDown() });
     if (ringT > 0) ringT -= dt;
     world.bell.rotation.x = ringT > 0 ? Math.sin(t * 7) * 0.45 * (ringT / 3) : Math.sin(t * 0.6) * 0.02;
     world.sails.rotation.z += dt * 0.5;
@@ -6946,10 +7226,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // npcs
     const night = hour >= 21 || hour < 5.6;
     for (const n of npcs) {
-      const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < 70;
+      const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < (quality === "low" && n.def.id === WIFE.id ? 26 : 70);
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
-    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position);
+    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, c.zone === "over" ? world!.lamps : undefined);
     unloadIdleZones();
     void rdt;
   }
@@ -7056,7 +7336,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (done) requestAnimationFrame(() => done());
     }
     env.time += dt;
-    if (fade !== fadeTarget) {
+    if (fade === 1 && !fadeCb && fadeHold > 0 && (clockAsked || lightCut || (!ZONES[P.zone].indoor && skyEnv?.waiting))) {
+      if (!still) fadeHold -= FREEZE || FIXED ? 1 / 60 : real;
+      if (fadeHold <= 0) fadeHold = -1;
+    } else if (fade !== fadeTarget || fadeCb) {
       // Transitions run on wall-clock time, not capped frame time: on slow
       // hardware a frame can take seconds, and advancing by rdt (capped at
       // 0.05s) would stretch a ~0.3s fade over tens of seconds, delaying
@@ -7065,6 +7348,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fade += Math.sign(fadeTarget - fade) * fadeDt * 3.2;
       if (fade >= 1) {
         fade = 1;
+        fadeHold = 0;
         fadeCb?.();
         fadeCb = null;
         fadeTarget = 0;
@@ -7082,6 +7366,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (sim) {
         hour = (hour + dt / 90) % 24;
+        corrinStock.tick(hour); // a new morning fills Corrin's counter
         playTime += rdt;
         combatT = Math.max(0, combatT - dt);
       }
@@ -7247,6 +7532,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // network timers run on wall time, even when a slow frame stretches game time
       if (online) netFrame(Math.min(real, 1));
+      // SNOW: whoever is on the ground presses prints into lying snow (engine/snowtracks.ts ignores the rest)
+      if (mode === "play") {
+        if (Math.abs(P.y - groundAt(P.x, P.z)) < 0.5) snowTracks.walk("me", P.x, P.z);
+        if (online) for (const r of online.remotes.values()) if (r.live(now) && r.state.zone === P.zone && Math.abs(r.state.y - groundAt(r.state.x, r.state.z)) < 0.5) snowTracks.walk("remote:" + r.cid, r.state.x, r.state.z);
+        for (const n of npcs) if (n.zone === P.zone) snowTracks.walk("npc:" + n.def.id, n.x, n.z);
+      }
       // AUDIO-02: remote players and NPCs step from their own positions (never the local player: it is stepped above)
       if (online) for (const r of online.remotes.values()) {
         if (!r.live(now) || r.state.zone !== P.zone) continue;
@@ -8052,7 +8343,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
       mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0,
-      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode,
+      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, kt: P.kit,
     };
   }
 
@@ -8215,6 +8506,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             const key = "node:" + from + ":" + id + ":" + num(ev.l);
             audio.gather(n.item, nodeAt(n, key));
             if (num(ev.l) <= 0) audio.spent(n.item, nodeAt(n, key + ":spent"));
+            if (answers(n.kind, false) && Math.hypot(n.x - P.x, n.z - P.z) < 25) secondBell?.struck(n.x, n.z);
           }
         }
         return;
@@ -8284,16 +8576,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const play = Math.floor(o.playAcc);
     o.playAcc -= play;
     const sent = Date.now();
+    const asked = ++clockSeq;
     return rpc<HeartbeatJson>("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: play })
       .then((h) => {
         if (online !== o) return;
         // PROG-01: the realm now holds this position, so it can record the zone as walked
         if (realmMarks && zoneToNote(h, P.zone, realmZones)) markNote("zone");
-        let dh = h.hour - hour;
-        if (dh > 12) dh -= 24;
-        if (dh < -12) dh += 24;
-        if (Math.abs(dh) > 0.08) hour = h.hour;
-        o.day = h.day;
+        // asked before the eyes opened, answered after: the hour in it is the night just slept through
+        if (asked > sleptSeq) {
+          let dh = h.hour - hour;
+          if (dh > 12) dh -= 24;
+          if (dh < -12) dh += 24;
+          if (Math.abs(dh) > 0.08) hour = h.hour;
+          o.day = h.day;
+        }
         for (const [f, on] of Object.entries(h.flags ?? {})) if (on) applyWorldFlag(f);
         for (const [id, st] of Object.entries(h.boss ?? {})) {
           if (!st) continue;
@@ -8408,6 +8704,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       level, content: questContent(), zone: P.zone, x: P.x, z: P.z,
       act1Missions: online?.act1Missions ?? false,
+      entered: flags.entered,
       hostedQuestIds: online?.hostedQuestIds,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),
@@ -8604,6 +8901,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           return { id, name: d.name, text: d.text, n: Math.min(b.n[i], d.n), of: d.n, paid: b.paid[i], reward: `${d.crowns} crowns` + (d.item ? ` · ${d.item[1]} ${item(d.item[0]).name}` : "") };
         }).filter((x) => x.name);
       })(),
+      story: storyView(codex.sb, cookieDown() || !!codex.k.boss_cookie || isDone(quests, "q_cookie")),
       finds: { caches: FINDS.filter((f) => f.kind === "cache" && found(f.id)).length, stones: FINDS.filter((f) => f.kind === "stone" && found(f.id)).length },
       talents: {
         free: talentFree(level, talents),
@@ -8893,7 +9191,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       id: sh.id, name: sh.name, buys: sh.buys,
       stock: sh.stock.map(([it, price]) => {
         const p = price ?? ITEMS[it]?.value ?? 1;
-        return { id: it, name: item(it).name, price: p, ok: crowns >= p };
+        return { id: it, name: item(it).name, price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
       }),
       sell: sh.buys
         ? items
@@ -8920,13 +9218,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function buy(itemId: string, n: number) {
     if (!shopId || healFull(itemId, n)) return;
+    // Corrin sells only what is on the counter (hearthfen-stock.ts)
+    const corrin = shopId === "hf_corrin", answered = corrin ? corrinStock.hold(itemId, n, hour) : undefined;
+    if (answered === null) return say("Corrin: “Sold out. There’s more at dawn.”");
     rpc<{ items: StackJson[]; crowns: number }>("vm_buy", { p_shop: shopId, p_item: itemId, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (corrin) corrinStock.sold(itemId, n, hour);
         say(`Bought ${n > 1 ? n + " " : ""}${item(itemId).name}`);
       })
-      .catch(netError);
+      .catch(netError)
+      .finally(() => answered?.());
   }
 
   function sell(uid: string, n: number) {
@@ -8952,6 +9255,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    earthBusy = workOpen = false;
+    selected = null;
     pendingExcavation = null;
     const excavation = world?.terrain.excavation;
     if (excavation?.stats().addedTriangles) {
@@ -9031,6 +9336,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   const api: GameApi = {
     piecesNear: (kind, radius) => P.zone === "over" ? piecesNear(homestead, kind, P, radius) : [],
+    earthCommand,
     build,
     hotbarSelect,
     hotbarCycle,
@@ -9063,6 +9369,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       window.removeEventListener("wheel", onHotbarWheel);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
+      skyEnv?.dispose();
       renderer.dispose();
       delete window.__veyr;
     },
@@ -9317,7 +9624,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const excavation = world?.terrain.excavation;
       if (realm.solo && excavation) {
         const edits = await (realm.backend as SoloBackend).loadExcavation(w.id);
+        const savedEarth = await (realm.backend as SoloBackend).loadEarth(w.id, c.id);
         if (disposed || !isCurrent()) return;
+        earth = savedEarth;
         excavation.field.restore(edits);
         if (excavation.field.snapshot().length) excavation.rebuild();
       }
@@ -9368,6 +9677,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.mana = P.maxMana;
       for (const k of Object.keys(killCounts)) delete killCounts[k];
       codexId = c.id;
+      ropeSeen = false;
       loadHotbar(c.id);
       try {
         const saved = localStorage.getItem("veyrmarch.companion." + codexId);
@@ -9637,6 +9947,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
+    /** test hook: where The Second Bell stands (world/second-bell.ts) */
+    secondBell: () => secondBell?.state() ?? null,
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),
@@ -9802,13 +10114,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       });
       return out;
     },
-    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity }),
+    /** calibration only: scale the Medium/High sky environment light (1 = as shipped) */
+    setEnvGain: (g: number) => { envGain = g; },
+    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity, skyMean: skyEnv?.current?.meanLum ?? null, envHour: skyEnv?.current?.hour ?? null, hdrMean: (hdrEnv?.userData.meanLum as number | undefined) ?? null }),
     perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs?.length ?? 0, fps }),
     cookiePos: () => (cookie ? { x: cookie.x, z: cookie.z, yaw: cookie.yaw, st: cookie.st } : null),
     npc: (id: string) => {
       const n = npcs.find((x) => x.def.id === id);
       return n ? { x: n.x, z: n.z } : null;
     },
+    /** background villagers of this zone: who, where, doing what */
+    villagers: () => crowds.get(P.zone)?.roll() ?? [],
+    /** let the villagers live `seconds` of the day at once, clock and all, against the real walls */
+    villagePass: (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        hour = (hour + 0.05 / 90) % 24;
+        crowds.get("over")?.update(0.05, hour >= 21 || hour < 5.6, P.zone === "over", groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, world!.lamps);
+      }
+    },
+    /** where a lantern is burning in the overworld */
+    lampsLit: () => world?.lamps.map((l) => [l.x, l.z]) ?? [],
+    /** true where a person cannot stand in Hearthfen (a wall, a post, a fence) */
+    solid: (x: number, z: number) => world?.col.hit(x, z, 0.3) ?? false,
     nodes: (kind: string) => (world ? world.nodes.filter((n) => !n.seam && n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
     anchors: () => (world ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: dun ? Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) : null } : null),
     swing: (heavy: boolean) => {

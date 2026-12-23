@@ -103,6 +103,30 @@ const GradeShader = {
 const CONTACT = 0.72;
 const REFLECTION = 0.9;
 
+/** Sky brightness (linear) from which it starts to glow, and at which it glows in full. The sun disc is 4 (sky.ts). */
+export const SKY_GLOW = [1.6, 3.4] as const;
+/** How much of it is then taken: the halo around the sun is wide, and in full it still whites out the view into the light. */
+export const SKY_GLOW_SHARE = 0.22;
+export const BLOOM_SOURCE = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform sampler2D tDepth;
+  uniform float luminosityThreshold;
+  uniform float smoothWidth;
+  uniform float uDay;
+  varying vec2 vUv;
+  void main() {
+    vec4 texel = texture2D( tDiffuse, vUv );
+    float v = luminance( texel.xyz );
+    float k = smoothstep( luminosityThreshold, luminosityThreshold + smoothWidth, v );
+    // this pass is drawn small, so its colour is an average and one depth sample is not: with leaves against the sky a
+    // single tap would flip from frame to frame. Any sky nearby makes it sky
+    vec2 px = 1.5 / vec2( textureSize( tDepth, 0 ) );
+    float far = max( max( texture2D( tDepth, vUv + px ).r, texture2D( tDepth, vUv - px ).r ),
+      max( texture2D( tDepth, vUv + vec2( px.x, - px.y ) ).r, texture2D( tDepth, vUv + vec2( - px.x, px.y ) ).r ) );
+    if ( far >= 1.0 ) k = mix( k, ${SKY_GLOW_SHARE.toFixed(2)} * smoothstep( ${SKY_GLOW[0].toFixed(2)}, ${SKY_GLOW[1].toFixed(2)}, v ), uDay );
+    gl_FragColor = vec4( texel.rgb * k, k );
+  }`;
+
 /**
  * Medium: bloom, tone mapping, colour grade, vignette and a soft damage flash.
  * High adds ambient occlusion, velocity, temporal anti-aliasing and motion blur, and hands the resolved picture back to
@@ -142,6 +166,13 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const temporal = createTemporal(scene, camera, depth);
   for (const pass of [temporal.velocity, temporal.resolve, temporal.shutter]) composer.addPass(pass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.55, 0.95);
+  // The stock filter passes a bright pixel on whole. Under an open noon sky that is half the picture, and the wide
+  // blurs spread it into a white veil over the land. Lamps and fires still glow as they did; the sky itself (nothing
+  // was drawn there, so its depth is clear) glows only where the sun and its halo are. After dark the sky is no
+  // longer bright, and flames, sparks and the moon stand against it, so the rule goes with the daylight.
+  bloom.materialHighPassFilter.uniforms.tDepth = { value: depth };
+  const uDay = (bloom.materialHighPassFilter.uniforms.uDay = { value: 0 });
+  bloom.materialHighPassFilter.fragmentShader = BLOOM_SOURCE;
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   grade.material.toneMapped = false;
@@ -151,6 +182,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const target = { ...DEFAULT_GRADE };
   const tint = new THREE.Color();
   let flash = 0;
+  let settle = false;
   let rays = 0;
   let bloomScale: number = POST_TIERS.full.bloomScale;
   let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => boolean) | null = null;
@@ -191,6 +223,10 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       u.uRayColor.value.copy(color);
       rays = this.lite ? 0 : strength;
     },
+    /** 0 (night, or under a roof) to 1: by day the open sky is not a lamp. */
+    setDaylight(k: number) {
+      uDay.value = k;
+    },
     setSize(w: number, h: number, pr: number) {
       composer.setPixelRatio(pr);
       composer.setSize(w, h);
@@ -211,12 +247,17 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setWeatherGrade(g: WeatherGrade) {
       weather = g;
     },
+    /** Take the grade at once on the next frame instead of easing to it (the clock was moved behind a black screen). */
+    settleGrade() {
+      settle = true;
+    },
     flash(color: number, amount: number) {
       u.uFlashColor.value.setHex(color);
       flash = Math.max(flash, amount);
     },
     render(dt: number) {
-      const k = Math.min(1, dt * 1.5);
+      const k = settle ? 1 : Math.min(1, dt * 1.5);
+      settle = false;
       u.uTint.value.lerp(tint.setHex(weather.tint ?? target.tint), k);
       u.uSat.value += (target.sat - u.uSat.value) * k;
       u.uContrast.value += (target.contrast - u.uContrast.value) * k;

@@ -7,7 +7,7 @@ import { ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
 import { StruckPaint } from "./struckpaint.ts";
 import { foldBind, usedBones } from "./skin.ts";
-import { LOW_TIER_MODELS, lowTier } from "./lowTier.ts";
+import { LOW_TIER_MODELS, lowTier, tierPropUrl } from "./lowTier.ts";
 import { mergeSkinnedParts } from "./partmerge.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 import { meshy19Ktx2Urls } from "./meshy19.ts";
@@ -17,6 +17,7 @@ import { meshy18Ktx2Urls } from "./meshy18.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
 import { weapons01Ktx2Urls } from "./weapons01.ts";
 import { NIGHT_CREATURE_MODELS } from "./nightCreatures.ts";
+import { BEAST_MODELS } from "./beasts.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -51,8 +52,11 @@ for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
 // STEVIE-01: the boss of Burger Land carries a KTX2 atlas
 KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
 for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
+// the boar and the crocodile: without this they never load, and the stand-in body stays
+for (const u of BEAST_MODELS) KTX2_URLS.add(u);
 
-export function loadModel(url: string): Promise<ModelTemplate> {
+export function loadModel(asked: string): Promise<ModelTemplate> {
+  const url = tierPropUrl(asked);
   const hit = pending.get(url);
   if (hit) return hit;
   loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);

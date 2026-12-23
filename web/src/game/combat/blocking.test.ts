@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { GuardView, GuardWatch, type GuardInput } from "./blocking.ts";
+import { weaponModel } from "../play/weapons.ts";
+import { GuardView, GuardWatch, parryLight, type GuardInput } from "./blocking.ts";
 
 const DT = 1 / 60;
 const up = (stam: number, action = "none"): GuardInput => ({ blocking: true, action, stam, maxStam: 100 });
@@ -97,4 +98,72 @@ test("with no shield the hands keep their own guard", () => {
   const { left, frame } = rig(false);
   for (let i = 0; i < 30; i++) frame(up(100));
   assert.equal(left.position.x, -0.36);
+});
+
+test("each shield the game can hand you is in view when raised, and leaves the foe's face clear", () => {
+  const eye = new THREE.PerspectiveCamera(62, 16 / 9, 0.015, 5);
+  eye.updateMatrixWorld(true);
+  for (const id of ["shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"]) {
+    const { left, frame } = rig(true);
+    // as FirstPerson.gear hangs it on the hand
+    const disc = weaponModel(id);
+    disc.rotation.set(0, -0.45, 0);
+    disc.position.set(-0.06, -0.035, -0.075);
+    disc.scale.setScalar(0.83);
+    left.children[0].add(disc);
+    for (let i = 0; i < 60; i++) frame(up(100));
+    left.updateMatrixWorld(true);
+    const middle = disc.getWorldPosition(new THREE.Vector3()).project(eye);
+    const box = new THREE.Box3().setFromObject(disc);
+    const top = new THREE.Vector3(0, box.max.y, (box.min.z + box.max.z) / 2).project(eye);
+    assert.ok(middle.y > -0.75 && middle.x > -0.8 && middle.x < 0, `${id}: middle at ${middle.x.toFixed(2)}, ${middle.y.toFixed(2)}`);
+    assert.ok(top.y > -0.2 && top.y < 0.55, `${id}: top at ${top.y.toFixed(2)}`);
+  }
+});
+
+test("the shield glints only while a block still counts as timed", () => {
+  const at = (blockT: number, blocking = true) => parryLight({ ...up(100), blocking, blockT });
+  assert.equal(at(0), 1);
+  assert.ok(at(0.2) > 0);
+  assert.equal(at(0.22), 0);
+  assert.equal(at(0, false), 0);
+  const { view, frame } = rig(true);
+  frame({ ...up(100), blockT: 0.05 });
+  assert.equal(view.sparks.count, 2);
+  frame({ ...up(100), blockT: 0.5 });
+  assert.equal(view.sparks.visible, false);
+  const bare = rig(false);
+  bare.frame({ ...up(100), blockT: 0.05 });
+  assert.equal(bare.view.sparks.visible, false, "no shield, no glint");
+});
+
+test("the raised shield cracks as stamina runs out, and only then", () => {
+  const { view, frame } = rig(true);
+  const drawn = (stam: number, blocking = true) => {
+    for (let i = 0; i < 90; i++) frame({ ...up(stam), blocking });
+    return view.sparks.visible ? view.sparks.count : 0;
+  };
+  assert.equal(drawn(60), 0, "a sound guard shows nothing");
+  const some = drawn(25), most = drawn(2);
+  assert.ok(some > 0 && most > some, `${some} then ${most}`);
+  assert.equal(drawn(2, false), 0, "lowered, the cracks are gone");
+});
+
+test("a broken guard burns ember for the length of the stagger, in the one draw and inside the pool", () => {
+  for (const shielded of [true, false]) {
+    const { view, frame } = rig(shielded);
+    for (let i = 0; i < 30; i++) frame(up(6));
+    const broke = { blocking: false, action: "hurt", stam: 0, maxStam: 100 };
+    frame(broke);
+    const pool = view.sparks.instanceMatrix.count, c = new THREE.Color();
+    assert.ok(view.sparks.count > 20 && view.sparks.count <= pool, `${view.sparks.count} of ${pool}`);
+    for (let i = 0; i < view.sparks.count; i++) {
+      view.sparks.getColorAt(i, c);
+      assert.ok(c.r > c.g * 1.5, "never the gold of a parry");
+    }
+    for (let i = 0; i < 45; i++) frame(broke);
+    assert.ok(view.sparks.visible, "still burning at 0.75 s");
+    for (let i = 0; i < 12; i++) frame({ ...broke, action: "none" });
+    assert.equal(view.sparks.visible, false, "gone when you can move");
+  }
 });

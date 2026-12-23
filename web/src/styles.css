@@ -4443,3 +4443,44 @@ html.vm-sheet-page body {
   #root .vm-craftbook .vm-craft-detail { max-height: none; }
   #root .vm-craft-act { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* W10 solo starter cut. The grid keeps north up in both camera modes. */
+.earth-entry, .earth-panel {
+  position: absolute; z-index: 14; pointer-events: auto; left: 50%; transform: translateX(-50%);
+  bottom: calc(104px + var(--sab));
+}
+.earth-panel {
+  bottom: calc(16px + var(--sab)); width: min(368px, 94vw); padding: 12px;
+  border: 1px solid var(--gold); border-radius: var(--r-2xl); color: var(--bone);
+  background: linear-gradient(150deg, #302518fa, #100d0afa); box-shadow: 0 8px 32px #0009;
+  display: grid; gap: 8px; font-size: var(--fs-body);
+}
+.earth-panel header, .earth-tools, .earth-body { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.earth-panel header b { font: 17px var(--font-display); color: var(--gold); }
+.earth-panel button { color: var(--bone); background: #30271e; border: 1px solid #856537; border-radius: var(--r-md); min-height: 40px; cursor: pointer; font: inherit; }
+.earth-panel header button { width: 40px; font-size: var(--fs-h3-s); }
+.earth-tools button { flex: 1; }
+.earth-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; width: 55%; }
+.earth-grid button { min-width: 0; padding: 0; font-size: var(--fs-small); }
+.earth-grid .dug { background: #0d0b08; color: #ffcf78; }
+.earth-panel button[aria-pressed=true], .earth-panel > button:enabled {
+  background: linear-gradient(#ffdc88,#cd933a); color: #25180c; font-weight: bold;
+}
+.earth-panel button:disabled { opacity: .6; cursor: default; }
+.earth-options { display: grid; width: 43%; gap: 6px; }
+.earth-options span { color: var(--gold); }
+@media (max-height: 470px) {
+  .earth-panel { padding: 6px; gap: 4px; bottom: 50%; transform: translate(-50%,50%); max-height: 98vh; overflow: auto; }
+  .earth-grid button { min-height: 34px; }
+  .earth-entry { bottom: calc(14px + var(--sab)); }
+}
+@media (min-width: 760px) {
+  .earth-panel { left: auto; right: calc(12px + var(--sar)); transform: none; }
+}
+@media (min-width: 760px) and (max-height: 470px) {
+  .earth-panel { transform: translateY(50%); }
+}
+/* portrait phones: beside the view button, clear of the attack buttons */
+@media (orientation: portrait) and (max-width: 759px) {
+  .earth-entry { left: calc(68px + var(--sal)); bottom: calc(236px + var(--sab)); transform: none; }
+}

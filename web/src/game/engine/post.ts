@@ -118,7 +118,12 @@ export const BLOOM_SOURCE = /* glsl */ `
     vec4 texel = texture2D( tDiffuse, vUv );
     float v = luminance( texel.xyz );
     float k = smoothstep( luminosityThreshold, luminosityThreshold + smoothWidth, v );
-    if ( texture2D( tDepth, vUv ).r >= 1.0 ) k = mix( k, ${SKY_GLOW_SHARE.toFixed(2)} * smoothstep( ${SKY_GLOW[0].toFixed(2)}, ${SKY_GLOW[1].toFixed(2)}, v ), uDay );
+    // this pass is drawn small, so its colour is an average and one depth sample is not: with leaves against the sky a
+    // single tap would flip from frame to frame. Any sky nearby makes it sky
+    vec2 px = 1.5 / vec2( textureSize( tDepth, 0 ) );
+    float far = max( max( texture2D( tDepth, vUv + px ).r, texture2D( tDepth, vUv - px ).r ),
+      max( texture2D( tDepth, vUv + vec2( px.x, - px.y ) ).r, texture2D( tDepth, vUv + vec2( - px.x, px.y ) ).r ) );
+    if ( far >= 1.0 ) k = mix( k, ${SKY_GLOW_SHARE.toFixed(2)} * smoothstep( ${SKY_GLOW[0].toFixed(2)}, ${SKY_GLOW[1].toFixed(2)}, v ), uDay );
     gl_FragColor = vec4( texel.rgb * k, k );
   }`;
 
@@ -217,7 +222,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       u.uRayColor.value.copy(color);
       rays = this.lite ? 0 : strength;
     },
-    /** 0 (night) to 1: by day the open sky is not a lamp. */
+    /** 0 (night, or under a roof) to 1: by day the open sky is not a lamp. */
     setDaylight(k: number) {
       uDay.value = k;
     },

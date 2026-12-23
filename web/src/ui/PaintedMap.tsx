@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Chart, ChartMark } from "../game/data/chart";
 import { CAVE_TIERS } from "../game/data/caves";
+import { CaveSketch } from "./CaveSketch";
 import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
@@ -139,6 +140,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
               </li>
             ))}
           </ul>
+          {caves.map((c) => c.sketch && <CaveSketch key={c.sketch.id} sketch={c.sketch} />)}
         </div>
       )}
       <ol className="vm-lands" aria-label="Lands">

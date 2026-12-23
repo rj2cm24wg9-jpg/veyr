@@ -76,6 +76,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { signReads } from "./world/hearthfen-market";
+import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
@@ -100,6 +101,9 @@ import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
+import { HEARTHFEN_LIFE } from "./play/village-life";
+import { NpcPlates, type Label } from "./play/npc-plates";
+import "./play/npc-plates.css";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
@@ -828,7 +832,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const addCrowd = (z: ZoneId, defs: NpcDef[], parent: THREE.Object3D) => {
     if (crowds.has(z)) return;
     const spots = crowdSpots(defs.flatMap((d) => d.stops), CROWD_BUDGET[quality].people);
-    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt));
+    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt, z === "over" ? HEARTHFEN_LIFE : []));
   };
   const fakePeers: RemotePlayer[] = [];
 
@@ -1489,7 +1493,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return { x: (v3.x * 0.5 + 0.5) * canvas.clientWidth, y: (-v3.y * 0.5 + 0.5) * canvas.clientHeight };
   }
 
+  const npcPlates = new NpcPlates(overlay);
+  const npcLabels: Label[] = [];
+  /** names over the people near you, and whatever they are calling out (play/npc-plates.ts) */
+  function updateNpcPlates(dt: number) {
+    npcLabels.length = 0;
+    if (mode === "play" && world) {
+      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.hail });
+      crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
+    }
+    npcPlates.update(dt, npcLabels, P, camera.position, project, (x, z) => world!.col.hit(x, z, 0));
+  }
+
   function updateOverlay(dt: number) {
+    updateNpcPlates(dt);
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
@@ -7185,7 +7202,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < (quality === "low" && n.def.id === WIFE.id ? 26 : 70);
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
-    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position);
+    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, c.zone === "over" ? world!.lamps : undefined);
     unloadIdleZones();
     void rdt;
   }
@@ -7322,6 +7339,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (sim) {
         hour = (hour + dt / 90) % 24;
+        corrinStock.tick(hour); // a new morning fills Corrin's counter
         playTime += rdt;
         combatT = Math.max(0, combatT - dt);
       }
@@ -9146,7 +9164,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       id: sh.id, name: sh.name, buys: sh.buys,
       stock: sh.stock.map(([it, price]) => {
         const p = price ?? ITEMS[it]?.value ?? 1;
-        return { id: it, name: item(it).name, price: p, ok: crowns >= p };
+        return { id: it, name: item(it).name, price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
       }),
       sell: sh.buys
         ? items
@@ -9173,13 +9191,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function buy(itemId: string, n: number) {
     if (!shopId || healFull(itemId, n)) return;
+    // Corrin sells only what is on the counter (hearthfen-stock.ts)
+    const corrin = shopId === "hf_corrin", answered = corrin ? corrinStock.hold(itemId, n, hour) : undefined;
+    if (answered === null) return say("Corrin: “Sold out. There’s more at dawn.”");
     rpc<{ items: StackJson[]; crowns: number }>("vm_buy", { p_shop: shopId, p_item: itemId, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (corrin) corrinStock.sold(itemId, n, hour);
         say(`Bought ${n > 1 ? n + " " : ""}${item(itemId).name}`);
       })
-      .catch(netError);
+      .catch(netError)
+      .finally(() => answered?.());
   }
 
   function sell(uid: string, n: number) {
@@ -10073,6 +10096,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const n = npcs.find((x) => x.def.id === id);
       return n ? { x: n.x, z: n.z } : null;
     },
+    /** background villagers of this zone: who, where, doing what */
+    villagers: () => crowds.get(P.zone)?.roll() ?? [],
+    /** let the villagers live `seconds` of the day at once, clock and all, against the real walls */
+    villagePass: (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        hour = (hour + 0.05 / 90) % 24;
+        crowds.get("over")?.update(0.05, hour >= 21 || hour < 5.6, P.zone === "over", groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, world!.lamps);
+      }
+    },
+    /** where a lantern is burning in the overworld */
+    lampsLit: () => world?.lamps.map((l) => [l.x, l.z]) ?? [],
+    /** true where a person cannot stand in Hearthfen (a wall, a post, a fence) */
+    solid: (x: number, z: number) => world?.col.hit(x, z, 0.3) ?? false,
     nodes: (kind: string) => (world ? world.nodes.filter((n) => !n.seam && n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
     anchors: () => (world ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: dun ? Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) : null } : null),
     swing: (heavy: boolean) => {

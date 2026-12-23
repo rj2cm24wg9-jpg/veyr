@@ -25,29 +25,70 @@ export const UNITS: readonly { mesh: string; item: Item; n: number }[] = ([
 /** The stall stands shut for nearly twelve game hours (90 s each): gone for eleven, you may have missed the whole night. */
 export const AWAY_MS = 11 * 90_000;
 
+/** The hour a new morning's goods are out: resting through a night wakes you at 6.6. */
+const DAWN = 6.5;
+/** The most the clock ever jumps on (resting from dusk to dawn): more than this is it being put right, backwards. */
+const SKIP = 13;
+
 export class Stock {
   /** `kept`: the name it is remembered by over a reload; none, and it is not. */
   private kept?: string;
   constructor(kept?: string) { this.kept = kept; }
   private owner = "";
-  private keep() { if (this.kept) note(this.kept, this.left); }
+  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen }); }
+  /** The last game hour it was told. */
+  private seen?: number;
+  /** Told the hour as the clock moves, so a dawn is seen once however it came: waited for, or slept through. */
+  tick(hour: number) {
+    const from = this.seen;
+    if (from === undefined) return void (this.seen = hour);
+    const gone = (hour - from + 24) % 24, toDawn = (DAWN - from + 24) % 24;
+    if (gone >= 23) return; // a hair backwards: keep what was seen, so dawn is not crossed twice
+    this.seen = hour;
+    if (toDawn > 0 && gone >= toDawn && gone <= SKIP) {
+      this.sync();
+      this.seen = hour;
+      this.restock();
+    }
+  }
   /** Another character may be playing in the same tab: theirs is another note. */
   sync() { if (this.kept && this.owner !== whose()) this.load(); }
   /** As the character left it, unless a night has passed since. */
   load() {
+    this.seen = undefined;
     this.owner = whose();
     this.restock(false); // full, without writing over the note
     const n = this.kept ? recall(this.kept) : undefined;
     if (!n || n.age > AWAY_MS) return;
+    if (typeof n.v.hour === "number" && n.v.hour >= 0 && n.v.hour < 24) this.seen = n.v.hour;
     for (const item of ITEMS) {
       const q = n.v[item];
       if (typeof q === "number" && Number.isInteger(q) && q >= 0 && q <= STOCK[item]) this.left[item] = q;
     }
   }
   left: Record<Item, number> = { ...STOCK };
+  private asked: Partial<Record<Item, number>> = {};
+  /** Ask for `n` before the sale is sent: null if the counter has not got them, counting sales not yet answered.
+   * Call what it returns once the answer is in. */
+  hold(item: string, n: number, hour?: number): (() => void) | null {
+    if (!(item in STOCK)) return () => {};
+    this.sync();
+    if (hour !== undefined) this.tick(hour);
+    const k = item as Item, waiting = this.asked[k] ?? 0;
+    if (n > this.left[k] - waiting) return null;
+    this.asked[k] = waiting + n;
+    return () => { this.asked[k] = (this.asked[k] ?? 0) - n; };
+  }
   private night = false;
   private dirty = false;
-  sold(item: string, n: number) {
+  /** Is there one left to buy: what the shop window greys its button by. */
+  has(item: string, hour: number) {
+    const done = this.hold(item, 1, hour);
+    done?.();
+    return done !== null;
+  }
+  sold(item: string, n: number, hour?: number) {
+    if (hour !== undefined) this.tick(hour);
     if (!(item in STOCK) || !(n > 0)) return;
     this.sync();
     this.left[item as Item] = Math.max(0, this.left[item as Item] - Math.floor(n));
@@ -65,7 +106,7 @@ export class Stock {
   clock(closing: Closing, gap: number) {
     const stowed = closing.done("goods") === 1;
     const morning = gap > AWAY_MS || (this.night && !stowed);
-    if (morning) this.restock();
+    if (morning && (gap > AWAY_MS || this.seen === undefined)) this.restock(); // else tick() has it
     if (stowed) this.night = true;
     return morning;
   }

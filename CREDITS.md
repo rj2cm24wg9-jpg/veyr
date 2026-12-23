@@ -39,6 +39,7 @@ Licence basis: recorded under the Meshy library's published policy and Terms of 
 - shared_mob_wolf_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clip renamed from "Armature|Unreal Take|baselayer" to "Walk"
 - shared_npc_guardian_mossmound.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 3
 - shared_boss_warlord_ironclad.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_boss_warlord_ironclad_lod1.glb — modified: the same model with fewer triangles (30234 to 7497), shown on the Low graphics setting
 - over_rock_boulder_weathered.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.5
 - shared_prop_drum_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 0.6
 
@@ -125,7 +126,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_friar_a.glb` | Friar by the Church of the March (Harrenvale), static |
 | `web/public/models/shared_npc_jovial_a.glb` | Walking body of Corrin the Trader (Hearthfen); rigged for free in Blender (NPC-RIG-02), clips retargeted at load |
 | `web/public/models/shared_npc_weary_a.glb` | Walking body of Old Penn the beekeeper (Hearthfen); rigged for free in Blender (NPC-RIG-03), clips retargeted at load |
-| `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
+| `web/public/models/shared_npc_maiden_a.glb` | Walking body of the miner's wife (Hearthfen); sleeves mended and rigged for free in Blender, clips retargeted at load |
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-ENV-01

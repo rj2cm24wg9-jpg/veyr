@@ -43,7 +43,7 @@ export type Print = { slot: number; mark: number; x: number; z: number; yaw: num
 
 /** A stretch of ground a thrown body has just slid over, going `yaw`; `end` where it came to rest, or where a charge
  * dug its feet in. With `step`, one footfall at a run instead: `light` for a person's. */
-export type Slide = { x: number; z: number; yaw: number; speed: number; r: number; under: Underfoot; end: boolean; step?: boolean; light?: boolean };
+export type Slide = { x: number; z: number; yaw: number; speed: number; r: number; under: Underfoot; end: boolean; step?: boolean; light?: boolean; /** a slam this wide (`r`) has landed */ slam?: boolean };
 
 type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean; /** metres slid so far, the fastest it went, and which way */ run?: number; top?: number; way?: number; /** how fast it has been going of late, and seconds it has stood since */ pace?: number; still?: number };
 

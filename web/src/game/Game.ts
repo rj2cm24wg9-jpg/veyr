@@ -6065,7 +6065,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     } else {
       const wet = wxOpen ? wx.precip : 0;
-      weather.setWeather(requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain", wet, wx.wind);
+      weather.setWeather(requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain", wet, wx.wind, wxOpen ? wx.fog : -1);
       // rain cools and flattens the grade it falls through (day or night), rather than replacing it
       if (wet > 0.05) {
         wxTint.setHex(gradeNow.tint);

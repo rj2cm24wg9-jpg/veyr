@@ -175,6 +175,95 @@ export function splatOf(r: number, g: number, b: number, slope: number, path = 0
   return [turf, soil, rock];
 }
 
+/**
+ * What the sky has done to the ground: one set of uniforms shared by every groundy material, written each frame by
+ * engine/atmosphere.ts. All zero under a dry or roofed sky, and the shader then skips the whole block.
+ */
+export const GROUND_SKY = {
+  /** how soaked the ground is, 0..1: it outlasts the rain and dries slowly */
+  uGrWet: { value: 0 },
+  /** rain falling on it now, 0..1: rings in the puddles */
+  uGrRain: { value: 0 },
+  /** ground mist, 0..1 */
+  uGrMist: { value: 0 },
+  uGrTime: { value: 0 },
+  /** how far the wind has carried the mist, in metres */
+  uGrDrift: { value: new THREE.Vector2() },
+};
+
+/** Puddles, wet earth, rain rings and drifting mist. `rings` is the number of ripple layers (1 on Low). */
+const SKY_PARS = (rings: number) => `
+uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift;
+varying float vGrUp;
+float grPud = 0.0; float grRing = 0.0;
+float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float grNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(grHash(i), grHash(i + vec2(1.0, 0.0)), f.x), mix(grHash(i + vec2(0.0, 1.0)), grHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float grDrop(vec2 p, float k) {
+  vec2 i = floor(p), f = fract(p) - 0.5;
+  float h = grHash(i + k);
+  float t = fract(uGrTime * (1.1 + h * 0.5) + h * 7.0);
+  float d = length(f - (vec2(grHash(i + k + 3.1), grHash(i + k + 9.7)) - 0.5) * 0.4);
+  return (1.0 - smoothstep(0.0, 0.045, abs(d - t * 0.3))) * (1.0 - t);
+}
+float grRings(vec2 p) { return grDrop(p * 1.7, 0.0)${rings > 1 ? " + grDrop(p * 2.3 + 0.5, 17.0)" : ""}; }
+`;
+
+const SKY_COLOR = `
+if (uGrWet > 0.001) {
+  // water stands where the ground is low and bare, and only on the flat
+  float n = grNoise(gu * 0.34) * 0.64 + grNoise(gu * 1.05 + 19.0) * 0.36;
+  float flat_ = smoothstep(0.93, 0.99, vGrUp);
+  float level = mix(0.9, 0.7, uGrWet) - gw.y * 0.09 + gw.z * 0.12;
+  grPud = smoothstep(level, level + 0.07, n) * flat_ * smoothstep(0.15, 0.6, uGrWet);
+  // soaked earth is darker and richer; turf less so than soil
+  float soak = uGrWet * (gw.x * 0.2 + gw.y * 0.36 + gw.z * 0.28);
+  diffuseColor.rgb *= 1.0 - soak;
+  // a dark muddy rim, then the water itself
+  diffuseColor.rgb *= 1.0 - 0.22 * uGrWet * smoothstep(level - 0.08, level, n) * flat_;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
+  grN *= 1.0 - grPud;
+  if (uGrRain > 0.02 && grPud > 0.0) grRing = grRings(gu) * min(1.0, uGrRain * 1.6) * (1.0 - smoothstep(18.0, 34.0, gDist));
+}
+`;
+
+// after the lights: the sky in the water and a glint of whatever sun is left, then the mist over everything
+const SKY_LIGHT = `
+if (uGrWet > 0.001) {
+  vec3 grV = normalize(vViewPosition);
+  vec3 grNn = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), grPud));
+  float fres = pow(1.0 - clamp(dot(grNn, grV), 0.0, 1.0), 3.0);
+  #ifdef USE_FOG
+  vec3 grSkyC = fogColor * vec3(0.34, 0.37, 0.52) + vec3(0.008, 0.008, 0.022);
+  #else
+  vec3 grSkyC = vec3(0.22, 0.24, 0.3);
+  #endif
+  // the far bank of a puddle shows darker shapes than the open sky above it
+  float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0);
+  outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.2 + 0.6 * fres, 0.0, 0.6));
+  outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud);
+  #if NUM_DIR_LIGHTS > 0
+  float glint = pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 40.0);
+  outgoingLight += directionalLights[0].color * glint * (grPud * 0.5 + uGrWet * 0.04);
+  #endif
+  outgoingLight += (grSkyC * 0.7 + 0.025) * grRing * grPud;
+}
+if (uGrMist > 0.001) {
+  vec2 mp = vGrW.xz - uGrDrift;
+  float m = grNoise(mp * 0.085) * 0.68 + grNoise(mp * 0.23 - uGrDrift * 0.11 + 41.0) * 0.32;
+  m = smoothstep(0.42, 0.78, m) * uGrMist * smoothstep(5.0, 16.0, length(vViewPosition));
+  #ifdef USE_FOG
+  vec3 mc = fogColor * 1.28 + 0.025;
+  #else
+  vec3 mc = vec3(0.4, 0.42, 0.46);
+  #endif
+  outgoingLight = mix(outgoingLight, mc, m * 0.72);
+}
+`;
+
 /** Adds the three-layer ground to a Lambert terrain material. The geometry needs a vec3 `splat` attribute. */
 export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
   const prev = mat.onBeforeCompile;
@@ -185,20 +274,22 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
     uGrSoil: { value: layerTex("soil") },
     uGrRock: { value: layerTex("rock") },
     uGrBump: { value: Number(bump.toFixed(2)) },
+    ...GROUND_SKY,
   };
   mat.onBeforeCompile = (shader, renderer) => {
     prev?.call(mat, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 splat;\nvarying vec3 vGrSplat;\nvarying vec3 vGrW;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvGrSplat = splat;\nvGrW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      .replace("#include <common>", "#include <common>\nattribute vec3 splat;\nvarying vec3 vGrSplat;\nvarying vec3 vGrW;\nvarying float vGrUp;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvGrSplat = splat;\nvGrW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGrUp = normalize(mat3(modelMatrix) * objectNormal).y;");
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
         uniform sampler2D uGrTurf; uniform sampler2D uGrSoil; uniform sampler2D uGrRock; uniform float uGrBump;
         varying vec3 vGrSplat; varying vec3 vGrW;
-        vec2 grN = vec2(0.0);`,
+        vec2 grN = vec2(0.0);
+        ${SKY_PARS(far ? 2 : 1)}`,
       )
       .replace(
         "#include <color_fragment>",
@@ -224,14 +315,16 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
           // turf: a little warm-cool drift so a meadow is not one green
           diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 1.0, 0.86) + (ta.a - 0.5) * vec3(0.0, 0.12, 0.0), gw.x * 0.6);
           grN = (gl.gb - 0.5) * 2.0 * uGrBump * (1.0 - smoothstep(70.0, 160.0, gDist) * 0.7);
+          ${SKY_COLOR}
         }`,
       )
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         normal = normalize(normal + (viewMatrix * vec4(grN.x, 0.0, grN.y, 0.0)).xyz);`,
-      );
+      )
+      .replace("#include <opaque_fragment>", `${SKY_LIGHT}\n#include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|ground${far ? 2 : 1}`;
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|ground${far ? 2 : 1}|sky1`;
   return mat;
 }

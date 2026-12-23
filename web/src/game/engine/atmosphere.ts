@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GROUND_SKY } from "./ground.ts";
 import { tag } from "./tag.ts";
 
 /** Cheap, data-only atmosphere knobs per land. The weather itself is systems/weather.ts. */
@@ -19,6 +20,19 @@ export const ATMOSPHERE: Record<string, AtmosphereProfile> = {
 };
 
 export type WeatherKind = "clear" | "rain" | "snow";
+
+/** Seconds (time constants) for the ground to soak in the rain, and to dry once it stops. */
+export const SOAK_S = 5;
+export const DRY_S = 50;
+
+/**
+ * How wet the ground is after `dt` seconds under `rain` (0..1). It soaks fast and dries slowly, so puddles and
+ * dark earth are still there when the sky has cleared.
+ */
+export function soakStep(wet: number, rain: number, dt: number): number {
+  const to = Math.min(1, Math.max(0, rain) * 1.5);
+  return wet + (to - wet) * (1 - Math.exp(-Math.max(0, dt) / (to > wet ? SOAK_S : DRY_S)));
+}
 
 /** A cheap repeatable 0..1 for drop `k`, stream `n`. */
 function h01(k: number, n: number): number {
@@ -41,6 +55,11 @@ export class WeatherScaffold {
   private wind = 0;
   private fall = 0;
   private drift = 0;
+  /** ground mist under the open sky, or -1 where the weather does not reach the ground (roofed, menus, fixed air) */
+  private mist = -1;
+  private wet = 0;
+  private wetAt = -1;
+  private wetX = 0;
   private readonly rainN: number;
   private readonly snowN: number;
   private readonly rainPos: Float32Array;
@@ -68,8 +87,12 @@ export class WeatherScaffold {
     this.root.add(this.snow);
   }
 
-  /** `amount` 0..1 is how much of the layer falls; `wind` 0..1 leans it. */
-  setWeather(kind: WeatherKind, amount = 1, wind = 0) {
+  /**
+   * `amount` 0..1 is how much of the layer falls; `wind` 0..1 leans it. `mist` is the ground mist under an open
+   * sky (0..1); leave it at -1 where the sky does not reach the ground, which then stays dry.
+   */
+  setWeather(kind: WeatherKind, amount = 1, wind = 0, mist = -1) {
+    this.mist = Math.min(1, mist);
     const a = Math.min(1, Math.max(0, amount));
     this.kind = a < 0.02 ? "clear" : kind;
     this.amount = a;
@@ -89,7 +112,28 @@ export class WeatherScaffold {
     return this.kind === "rain" ? Math.floor(this.rainN * this.amount) : this.kind === "snow" ? Math.floor(this.snowN * this.amount) : 0;
   }
 
+  /** The ground's side of the weather: wetness with a memory, rings while it rains, mist. See engine/ground.ts. */
+  private soak(center: THREE.Vector3, time: number) {
+    const rain = this.mist >= 0 && this.kind === "rain" ? this.amount : 0;
+    // wall time, not the frame step: a slow device's ground is as wet as a fast one's
+    let dt = this.wetAt < 0 ? 0 : Math.min(1, Math.max(0, time - this.wetAt));
+    this.wetAt = time;
+    // lands lie thousands of metres apart: a new one is as wet as its own sky, not as the last one's
+    if (Math.abs(center.x - this.wetX) > 300) { this.wet = rain > 0.05 ? Math.min(1, rain * 1.5) : 0; dt = 0; }
+    this.wetX = center.x;
+    this.wet = soakStep(this.wet, rain, dt);
+    const open = this.mist >= 0;
+    GROUND_SKY.uGrWet.value = open && this.wet > 0.01 ? this.wet : 0;
+    GROUND_SKY.uGrRain.value = rain;
+    GROUND_SKY.uGrMist.value = open ? Math.min(1, Math.max(0, (this.mist - 0.08) * 1.35)) : 0;
+    GROUND_SKY.uGrTime.value = time % 3600;
+    const d = GROUND_SKY.uGrDrift.value;
+    d.x = (d.x + dt * (0.35 + this.wind * 1.6)) % 2048;
+    d.y = (d.y + dt * (0.14 + this.wind * 0.5)) % 2048;
+  }
+
   update(dt: number, center: THREE.Vector3, time: number) {
+    this.soak(center, time);
     if (this.kind === "clear") return;
     const d = Math.min(0.1, Math.max(0, dt));
     const W = 26, H = 16;

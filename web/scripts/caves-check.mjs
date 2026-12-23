@@ -5,15 +5,42 @@ import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { CAVES, CAVE_TIERS, caveOx } from "../src/game/data/caves.ts";
 import { PORTALS, toWorld } from "../src/game/data/zones.ts";
+import { BOSSES } from "../src/game/data/bosses.ts";
 
 const out = arg("out", "/tmp/caves");
 mkdirSync(out, { recursive: true });
 const only = arg("only", "");
-const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 1280, height: 720, quality: "low" });
+const doors = arg("doors", "fernhollow,smugglers").split(",");
+const from = arg("from", "");
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: +arg("w", 1280), height: +arg("h", 720), quality: "low" });
 let failed = 0;
-const check = (ok, what) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; };
+const T0 = Date.now();
+const stamp = () => `${String(Math.round((Date.now() - T0) / 1000)).padStart(5)}s `;
+const step = (what) => { if (process.env.TRACE) console.log(stamp() + "     " + what); };
+const check = (ok, what) => { console.log(stamp() + (ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; };
 // the solo realm may put a long first move back; writing the place and moving again makes it stick
 const go = async (x, z, zone) => { for (let k = 0; k < 2; k++) { await h.V("teleport", x, z, zone); await h.V("soloPlace"); await h.settle(3); } };
+/** Opens a boss-gated cave the only way the realm allows: the boss falls (the realm refuses a boss flag set by hand). */
+const beat = async (id) => {
+  const b = BOSSES[id];
+  const w = toWorld(b.zone, b.x, b.z - 6);
+  await h.V("loadZone", b.zone);
+  await go(w.x, w.z, b.zone);
+  await waitZone(b.zone);
+  const t0 = Date.now();
+  let s = null;
+  while (Date.now() - t0 < 900_000) {
+    s = await h.V("bossState", id);
+    if (s && (s.hp <= 0 || s.st === "dead" || s.st === "dying")) break;
+    if (s && !["intro", "dormant"].includes(s.st)) await h.V("strike", id, 100);
+    await h.page.waitForTimeout(1000);
+  }
+  // the fall reaches the realm, and the realm's answer comes back as the world's flag
+  await h.page.waitForFunction((f) => !!window.__veyr.net()?.flags?.[f], b.flag, { timeout: 120_000 }).catch(() => {});
+  return s;
+};
+/** Reads a dialog to its end, as a player tapping through it would. */
+const closeTalk = async () => { for (let i = 0; i < 20 && (await h.V("state")).mode === "talk"; i++) { await h.V("press", "talk"); await h.page.waitForTimeout(300); } };
 const waitZone = (z) => h.page.waitForFunction((z) => window.__veyr.state().zone === z && window.__veyr.state().mode === "play", z, { timeout: 600_000 });
 try {
   await h.enter("Delver");
@@ -22,15 +49,19 @@ try {
   const kit = s0.items.filter((i) => !i.startsWith("arm_cloth:"));
   check(kit.length === 0, `a new character starts with nothing but the clothes they wear (${kit.join(", ") || "empty bag"})`);
   await h.V("god", true);
-  for (const c of CAVES) {
+  for (const c of CAVES.slice(Math.max(0, CAVES.findIndex((v) => v.id === "cave_" + from)))) {
     if (only && !c.id.includes(only)) continue;
     const t = CAVE_TIERS[c.tier];
     const inP = PORTALS.find((p) => p.id === `${c.host}_${c.id}`);
     const outP = PORTALS.find((p) => p.id === `${c.id}_${c.host}`);
     // stand where you arrive when you climb out, which is just outside the mouth
     const w = toWorld(c.host, outP.tx, outP.tz);
+    // a land must be built before you can stand in it
+    await h.V("loadZone", c.host);
     await go(w.x, w.z, c.host);
     await waitZone(c.host);
+    // the clock runs on through a long check; midday keeps every mouth picture readable
+    await h.V("setHour", 12);
     await h.settle(6);
     const g = await h.V("ground", w.x, w.z);
     check(Number.isFinite(g.y) && !g.blocked, `${c.id}: the ground before the mouth is open (y ${g.y.toFixed(2)})`);
@@ -42,22 +73,46 @@ try {
     const prompt = await h.V("prompt");
     if (!c.flag && !c.vein) check(String(prompt).includes(c.name) && String(prompt).includes(t.name), `${c.id}: the prompt names it and its danger ("${prompt}")`);
     // the picture is taken from where you stand when you climb out, looking at the mouth
+    step("to the viewpoint");
     await go(w.x - Math.sin(c.yaw) * 3, w.z - Math.cos(c.yaw) * 3, c.host);
+    step("face");
     await h.V("face", c.yaw, 0.15);
+    step("settle");
     await h.settle(12);
+    step("screenshot");
     await h.page.screenshot({ path: `${out}/${c.id}-mouth.png` });
     if (c.flag || c.vein) {
       const r = await h.V("travel", inP.id);
       check(r && r.open === false, `${c.id}: shut before ${c.flag ?? c.vein} (${r?.shut})`);
       await h.settle(4);
-      if (c.flag) await h.V("setWorldFlag", c.flag);
-      else await h.page.evaluate((id) => { const v = window.__veyr; return v.breakVein?.(id); }, c.vein);
+      await closeTalk();
+      check((await h.V("state")).mode === "play", `${c.id}: the shut notice closes and play goes on`);
+      if (c.flag) {
+        const s = await beat(c.flag);
+        check(s && (s.hp <= 0 || s.st === "dead" || s.st === "dying"), `${c.id}: ${BOSSES[c.flag].name} falls (${s?.st}, hp ${s?.hp})`);
+        // back to the mouth, to go in through it
+        await h.V("loadZone", c.host);
+        await go(w.x, w.z, c.host);
+        await waitZone(c.host);
+        await h.settle(4);
+      }
     }
-    const r = await h.V("travel", inP.id);
-    if (c.vein && !r?.open) { check(true, `${c.id}: stays shut until its ore wall is broken (no test hook to break it)`); continue; }
-    check(r && r.open, `${c.id}: the way in is open`);
-    await waitZone(c.id);
-    await h.settle(20);
+    // two caves go through the real door both ways (one open, one boss-gated); the rest are entered directly,
+    // because a door trip under software rendering takes many minutes
+    const viaDoor = doors.includes(c.id.slice(5));
+    if (c.vein) {
+      check(true, `${c.id}: stays shut until its ore wall is broken (tested in mining; no hook breaks a wall here)`);
+      await h.V("loadZone", c.id);
+      await go(caveOx(CAVES.indexOf(c)), 3, c.id);
+    } else if (viaDoor) {
+      const r = await h.V("travel", inP.id);
+      check(r && r.open, `${c.id}: the way in is open`);
+      await waitZone(c.id);
+      await h.settle(20);
+    } else {
+      await h.V("loadZone", c.id);
+      await go(caveOx(CAVES.indexOf(c)), 3, c.id);
+    }
     const s = await h.V("state");
     const g2 = await h.V("ground", s.x, s.z);
     check(Number.isFinite(s.y) && !g2.blocked, `${c.id}: you arrive on the cave floor (${s.x.toFixed(1)}, ${s.z.toFixed(1)})`);
@@ -69,9 +124,14 @@ try {
     await h.V("face", 0, 0.29);
     await h.settle(12);
     await h.page.screenshot({ path: `${out}/${c.id}-inside.png` });
-    const back = await h.V("travel", outP.id);
-    check(back && back.open, `${c.id}: the way out is open`);
-    await waitZone(c.host);
+    if (viaDoor) {
+      const back = await h.V("travel", outP.id);
+      check(back && back.open, `${c.id}: the way out is open`);
+      await waitZone(c.host);
+    } else {
+      const exit = PORTALS.find((p) => p.id === `${c.id}_${c.host}`);
+      check(exit && exit.from === c.id && exit.to === c.host, `${c.id}: a way out leads back to ${c.host}`);
+    }
   }
   check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);
 } finally {

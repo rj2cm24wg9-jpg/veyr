@@ -17,10 +17,10 @@ vec3 duskGrade( vec3 c ) {
 	vec3 g = sqrt( clamp( c, 0.0, 1.0 ) );
 	float l = dot( g, vec3( 0.2126, 0.7152, 0.0722 ) );
 	float shade = 1.0 - smoothstep( 0.0, 0.45, l );
-	g += vec3( 0.013, 0.012, 0.028 ) * shade * shade + g * shade * vec3( 0.165, 0.145, 0.21 );
-	g = mix( vec3( dot( g, vec3( 0.2126, 0.7152, 0.0722 ) ) ), g, 1.1 );
+	g += vec3( 0.030, 0.026, 0.038 ) * shade * shade + g * shade * vec3( 0.20, 0.19, 0.23 );
+	g = mix( vec3( dot( g, vec3( 0.2126, 0.7152, 0.0722 ) ) ), g, 1.04 );
 	g = ( g - 0.5 ) * 1.05 + 0.5;
-	g += mix( vec3( -0.006, -0.006, 0.018 ), vec3( 0.024, 0.008, -0.022 ), smoothstep( 0.15, 0.8, l ) );
+	g += mix( vec3( -0.003, -0.005, 0.010 ), vec3( 0.024, 0.008, -0.022 ), smoothstep( 0.15, 0.8, l ) );
 	g = clamp( g, 0.0, 1.0 );
 	return g * g;
 }
@@ -37,13 +37,13 @@ export function duskGrade(c: readonly [number, number, number]): [number, number
   let g = c.map((v) => Math.sqrt(cl(v)));
   const l = lum(g);
   const shade = 1 - ss(0, 0.45, l);
-  const add = [0.013, 0.012, 0.028];
-  const mul = [0.165, 0.145, 0.21];
+  const add = [0.03, 0.026, 0.038];
+  const mul = [0.2, 0.19, 0.23];
   g = g.map((v, i) => v + add[i] * shade * shade + v * shade * mul[i]);
   const l2 = lum(g);
-  g = g.map((v) => l2 + (v - l2) * 1.1);
+  g = g.map((v) => l2 + (v - l2) * 1.04);
   g = g.map((v) => (v - 0.5) * 1.05 + 0.5);
-  const cool = [-0.006, -0.006, 0.018];
+  const cool = [-0.003, -0.005, 0.01];
   const warm = [0.024, 0.008, -0.022];
   const t = ss(0.15, 0.8, l);
   return g.map((v, i) => cl(v + cool[i] + (warm[i] - cool[i]) * t) ** 2) as [number, number, number];

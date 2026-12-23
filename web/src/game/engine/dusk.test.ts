@@ -24,6 +24,14 @@ test("dusk grade: shade leans violet, light leans amber", () => {
   assert.ok(light[0] > light[1] && light[1] > light[2], `light ${light}`);
 });
 
+test("dusk grade: shade opens, it is never darker than the plain tone curve left it", () => {
+  // deep shade up to mid tones, for grey, mud and grass
+  for (const tint of [[1, 1, 1], [1.5, 0.85, 0.5], [0.8, 1.15, 0.4]]) for (let v = 0.004; v < 0.12; v += 0.004) {
+    const c = tint.map((k) => k * v) as [number, number, number];
+    assert.ok(lum(duskGrade(c)) >= lum(c), `${tint} at ${v.toFixed(3)}`);
+  }
+});
+
 test("dusk grade: goes into the shared tone curve once, and leaves the others alone", () => {
   const r = { toneMapping: THREE.NoToneMapping } as unknown as THREE.WebGLRenderer;
   installDuskTone(r);

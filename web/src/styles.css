@@ -3846,7 +3846,7 @@ html.vm-sheet-page body {
 
 @media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
   /* PAINTED-DUSK-01: a slimmer plate that lets the world through; health is the one bar at full height */
-  #root .vm-vitals { width: 236px; padding: 7px 10px 8px; gap: 4px; background: linear-gradient(180deg, rgba(38, 30, 34, 0.72), rgba(16, 13, 16, 0.6)); border-color: rgba(var(--gold-rgb), 0.3); box-shadow: 0 4px 14px rgba(var(--shade-rgb), 0.35); }
+  #root .vm-vitals { width: 236px; padding: 7px 10px 8px; gap: 4px; background: linear-gradient(180deg, rgba(38, 30, 34, 0.84), rgba(16, 13, 16, 0.76)); border-color: rgba(var(--gold-rgb), 0.3); box-shadow: 0 4px 14px rgba(var(--shade-rgb), 0.35); }
   #root .vm-portrait { display: block; width: 40px; height: 40px; }
   #root .vm-id .vm-name { font-size: var(--fs-body); }
   #root .vm-vbar, #root .vm-vbar.stam, #root .vm-vbar.mana, #root .vm-vbar.food { height: 15px; }

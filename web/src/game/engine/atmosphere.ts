@@ -41,6 +41,8 @@ export const SETTLE_S = 25;
 export const THAW_S = 90;
 export const WASH_S = 15;
 export const FROST_S = 900;
+/** How much rain a thaw's meltwater drips are worth, to the puddles' rings. */
+export const DRIP = 0.3;
 
 /** How deep the snow lies after `dt` seconds (0..1): it builds while it falls and keeps as long as it freezes. */
 export function lieStep(lie: number, snow: number, frozen: boolean, rain: number, dt: number): number {
@@ -157,7 +159,9 @@ export class WeatherScaffold {
     snowTracks.follow(center.x, center.z);
     snowTracks.age(dt, GROUND_SKY.uGrSnow.value, snow > 0.02, this.frozen, rain);
     GROUND_SKY.uGrWet.value = open && this.wet > 0.01 ? this.wet : 0;
-    GROUND_SKY.uGrRain.value = rain;
+    // a thaw drips: the odd ring on the meltwater though nothing is falling
+    const drip = open && !this.frozen && this.lie > 0.05 ? DRIP : 0;
+    GROUND_SKY.uGrRain.value = Math.max(rain, drip);
     GROUND_SKY.uGrMist.value = open ? Math.min(1, Math.max(0, (this.mist - 0.08) * 1.35)) : 0;
     GROUND_SKY.uGrTime.value = time % 3600;
     const d = GROUND_SKY.uGrDrift.value;

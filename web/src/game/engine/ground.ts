@@ -204,7 +204,7 @@ const SNOW = "vec3(0.56, 0.6, 0.73)";
 const SKY_PARS = (rings: number) => `
 uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow; uniform sampler2D uGrTracks; uniform vec2 uGrTrackAt;
 varying float vGrUp;
-float grPud = 0.0; float grRing = 0.0;
+float grPud = 0.0; float grRing = 0.0; float grMud = 0.0;
 float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float grNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -216,9 +216,9 @@ float grDrop(vec2 p, float k) {
   float h = grHash(i + k);
   float t = fract(uGrTime * (1.1 + h * 0.5) + h * 7.0);
   float d = length(f - (vec2(grHash(i + k + 3.1), grHash(i + k + 9.7)) - 0.5) * 0.4);
-  return (1.0 - smoothstep(0.0, 0.045, abs(d - t * 0.3))) * (1.0 - t);
+  return (1.0 - smoothstep(0.0, ${rings > 1 ? "0.05" : "0.085"}, abs(d - t * 0.34))) * (1.0 - t);
 }
-float grRings(vec2 p) { return grDrop(p * 1.7, 0.0)${rings > 1 ? " + grDrop(p * 2.3 + 0.5, 17.0)" : ""}; }
+float grRings(vec2 p) { return grDrop(p * ${rings > 1 ? "1.7" : "1.15"}, 0.0)${rings > 1 ? " + grDrop(p * 2.3 + 0.5, 17.0)" : ""}; }
 `;
 
 const SKY_COLOR = `
@@ -231,6 +231,9 @@ if (uGrWet > 0.001) {
   // soaked earth is darker and richer; turf less so than soil
   float soak = uGrWet * (gw.x * 0.2 + gw.y * 0.36 + gw.z * 0.28);
   diffuseColor.rgb *= 1.0 - soak;
+  // trodden earth turns to mud: a deeper umber, slick in patches (the shine is added after the lights)
+  grMud = clamp(gw.y * 1.15 + gw.z * 0.25, 0.0, 1.0) * uGrWet * flat_;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.74, 0.56), grMud);
   // a dark muddy rim, then the water itself
   diffuseColor.rgb *= 1.0 - 0.22 * uGrWet * smoothstep(level - 0.08, level, n) * flat_;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
@@ -245,6 +248,9 @@ if (uGrSnow > 0.001) {
   diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (0.9 + 0.2 * grNoise(gu * 2.6)), cover * 0.93);
   grN *= 1.0 - cover * 0.6;
   grPud *= 1.0 - cover;
+  grMud *= 1.0 - cover;
+  // where thawing snow meets the earth it goes to dark slush
+  diffuseColor.rgb *= 1.0 - 0.3 * uGrWet * cover * (1.0 - cover) * 4.0 * (1.0 - cover);
   // footprints: trodden snow is shaded and violet, and its sides catch the light
   vec2 tq = abs(vGrW.xz - uGrTrackAt);
   if (cover > 0.0 && max(tq.x, tq.y) < ${(SPAN / 2 - 1).toFixed(1)}) {
@@ -269,14 +275,21 @@ if (uGrWet > 0.001) {
   vec3 grSkyC = vec3(0.22, 0.24, 0.3);
   #endif
   // the far bank of a puddle shows darker shapes than the open sky above it
-  float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0);
+  // the wind shivers what the water holds
+  float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0 + uGrDrift * 0.9);
   outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
   outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud);
+  // broad streaks of shine on the mud, so a wet lane reads even on a small screen
+  float slick = smoothstep(0.48, 0.72, grNoise(vGrW.xz * vec2(1.5, 0.8) + 11.0)) * grMud * (1.0 - grPud);
+  outgoingLight += (grSkyC * 0.55 + vec3(0.012, 0.008, 0.004)) * slick * (0.35 + 0.65 * fres);
+  #if NUM_DIR_LIGHTS > 0
+  outgoingLight += directionalLights[0].color * slick * pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 8.0) * 0.07;
+  #endif
   #if NUM_DIR_LIGHTS > 0
   float glint = pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 40.0);
   outgoingLight += directionalLights[0].color * glint * (grPud * 0.5 + uGrWet * 0.04);
   #endif
-  outgoingLight += (grSkyC * 0.7 + 0.025) * grRing * grPud;
+  outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPud;
 }
 if (uGrMist > 0.001) {
   vec2 mp = vGrW.xz - uGrDrift;

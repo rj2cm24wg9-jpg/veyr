@@ -61,6 +61,7 @@ test("a thaw leaves meltwater, and a roof keeps the snow off", () => {
   for (let t = 0.5; t < 40; t += 0.5) { w.setWeather("rain", 0, 0, 0); w.update(0.05, at, t); }
   assert.ok(GROUND_SKY.uGrSnow.value < 0.7);
   assert.ok(GROUND_SKY.uGrWet.value > 0.5);
+  assert.equal(GROUND_SKY.uGrRain.value, 0.3, "meltwater drips into the puddles while it thaws");
   w.setWeather("snow", 0.7, 0, -1);
   w.update(0.05, at, 41);
   assert.equal(GROUND_SKY.uGrSnow.value, 0);

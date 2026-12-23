@@ -66,7 +66,15 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
   #root .vm-banner small { margin-top: 3px; max-width: 44vw; font-size: var(--fs-small); line-height: 1.2; }
 }
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
-  #root .vm-banner { top: calc(144px + var(--sat)); left: calc(-40px + var(--sal)); }
+  /* too narrow for a banner between the messages and the buttons: it goes under the map, right of lock and over block */
+  #root .vm-banner { top: calc(151px + var(--sat)); left: auto; right: calc(6px + var(--sar)); width: 182px; transform-origin: 60%; background: rgba(20, 17, 14, 0.62); border-radius: var(--r-sm); }
+  #root .vm-banner div { display: block; padding: 2px 0; font-size: 15px; line-height: 1.15; letter-spacing: 0.03em; background: none; }
+  #root .vm-banner small { margin: 0; padding: 2px 4px 3px; max-width: none; line-height: 1.15; text-wrap: balance; }
+}
+@media (orientation: landscape) and (max-height: 370px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
+  #root .vm-banner { top: calc(149px + var(--sat)); }
+  #root .vm-banner div { padding: 1px 0; font-size: 13px; letter-spacing: 0; }
+  #root .vm-banner small { padding: 1px 1px 2px; line-height: 1.05; }
 }
 /* a second row of items takes the plaque's lane: it moves over beside the stick, or under the vitals */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 800px) and (pointer: coarse) {

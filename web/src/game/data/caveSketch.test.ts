@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CAPLETS, CAVE_SKETCHES, CRAWL_AT, curtainTip, DRIPS, GLOWCAPS, HOLLOW_BLOOMS, HOLLOW_CAPLETS, HOLLOW_CAPS, HOLLOW_WAY, hollowWayAt, inSight, RIME_BLOOMS, RIME_COLUMNS, RIME_CURTAIN, RIME_WAY, RIME_WAY_LENGTH, rimeWayAt, sketchesSeen, STILLED_FALL } from "./caveSketch.ts";
-import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams, caveWays } from "./caves.ts";
+import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams, caveSpawns, caveWays } from "./caves.ts";
 import { chartOf, type ChartInput } from "./chart.ts";
 import { revealSurvey, type Discovery } from "./discovery.ts";
 import { distToPolyline } from "../engine/noise.ts";
@@ -160,4 +160,22 @@ test("the light runs on from the pool to the hollow without a gap, and nothing i
     assert.ok(R.inside(c.x, c.z) && R.headroom(c.x, c.z) > c.h + 0.8);
     assert.ok(distToPolyline(c.x, c.z, [...way, [cache.x, cache.z]]) > stem + 0.3, "you can walk in to the cache");
   }
+});
+
+test("the foes past the fall leave the view alone and are met one at a time", () => {
+  const def = CAVE_BY_ID.cave_rimefall, foes = caveSpawns(def), at = (n: number) => foes.find((f) => f.key === `cv_rimefall_${n}`)!;
+  // how far off each kind notices you (MOB_CFG in play/mobs.ts), and how near a roused one has to be to rouse the next
+  const NOTICE = { skeleton: 14, ghost: 16 }, RALLY = 8;
+  const [ghost, guard, last] = [at(2), at(3), at(4)], bank = RIME_WAY[RIME_WAY.length - 1], off = (f: { x: number; z: number }, x: number, z: number) => Math.hypot(f.x - x, f.z - z);
+  assert.deepEqual([ghost, guard, last].map((f) => f.kind), ["ghost", "skeleton", "skeleton"], "the same foes under the same keys");
+  for (const f of [ghost, guard, last]) {
+    assert.ok(R.inside(f.x, f.z) && !R.water(f.x, f.z), `${f.key} stands on dry ground`);
+    assert.ok(off(f, bank[0], bank[1]) > NOTICE[f.kind as keyof typeof NOTICE] + 1, `${f.key} would come for you at the view of the fall`);
+  }
+  assert.ok(off(guard, bank[0], bank[1]) < 18, "but the first one is in sight on the far bank");
+  assert.ok(off(ghost, guard.x, guard.z) > RALLY + 4 && off(ghost, last.x, last.z) > RALLY + 4 && off(ghost, HOLLOW_WAY[0][0], HOLLOW_WAY[0][1]) > NOTICE.ghost + 4, "none wakes another, or sees you fight the one before");
+  // standing them by hand moves nothing else
+  const bare = { ...def, posts: undefined };
+  assert.deepEqual(caveSeams(def), caveSeams(bare));
+  assert.deepEqual(foes.map((f) => [f.key, f.kind]), caveSpawns(bare).map((f) => [f.key, f.kind]));
 });

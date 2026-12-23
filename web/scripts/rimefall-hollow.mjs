@@ -1,5 +1,5 @@
 // Past the Stilled Fall on foot: up the crawl to the Warm Hollow, its cache and journal page, the light home, and a page reload, on a production build:
-// node --experimental-strip-types scripts/rimefall-hollow.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low)
+// node --experimental-strip-types scripts/rimefall-hollow.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on)
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
@@ -18,6 +18,37 @@ const state = () => V("state");
 const sketch = CAVE_SKETCHES.find((s) => s.id === "warmhollow"), c = CAVE_BY_ID[sketch.cave];
 const X = toWorld(c.id, 0, 0).x;
 const local = async () => { const s = await state(); return [s.x - X, s.z]; };
+/** A middling sword for the level, no armour, no healing. The realm's bag sync takes a test's sword back, so it is held on to. */
+const SWORD = "wpn_steel_sword";
+const fights = { most: 0, killed: 0, low: 1 };
+/** Every creature in the cave that is up and after you, nearest first. */
+const awake = async () => {
+  const s = await state(), x = s.x - X, z = s.z;
+  if (fights.max) fights.low = Math.min(fights.low, s.hp / fights.max);
+  return (await V("zoneMobs", c.id)).filter((m) => m.alive && m.st !== "idle" && m.st !== "return").map((m) => ({ ...m, x: m.x - X, d: Math.hypot(m.x - X - x, m.z - z) })).sort((a, b) => a.d - b.d);
+};
+/** Fights what has come close as a careful player would: out of the way of a blow being wound up, and in when it is spent. */
+const fight = async () => {
+  const end = Date.now() + 75_000;
+  let foes, moving = false, rolled = 0;
+  const go = async (on) => { if (on !== moving) { moving = on; await page.keyboard[on ? "down" : "up"]("w"); } };
+  const all = async () => (await V("zoneMobs", c.id)).filter((m) => m.alive).length, before = await all();
+  while ((foes = (await awake()).filter((m) => m.d < 11)).length) {
+    const m = foes[0], [x, z] = await local(), s = await state();
+    fights.most = Math.max(fights.most, foes.length);
+    if (!s.items.some((i) => i.startsWith(SWORD))) await V("wield", SWORD);
+    if (s.hp <= 0) throw new Error(`killed by the ${m.k}`);
+    if (Date.now() > end) break;
+    await V("face", Math.atan2(m.x - x, m.z - z), 0.15);
+    if (m.st === "tell" && (m.d < 4 || m.k === "ghost") && Date.now() - rolled > 900) { rolled = Date.now(); await page.keyboard.press("k"); }
+    else if (m.d < 2.2) { await go(false); await page.keyboard.press("j"); }
+    else await go(true);
+    if (!fights.shot && m.st === "tell" && m.d < 5) { fights.shot = true; await shot("2-the-fight"); }
+    await page.waitForTimeout(50);
+  }
+  await go(false);
+  fights.killed += before - await all();
+};
 /** Walks on the W key through cave-local points, turning toward each; true when the last is reached. */
 const walk = async (pts, each) => {
   await page.keyboard.down("w");
@@ -28,6 +59,7 @@ const walk = async (pts, each) => {
       const [x, z] = await local();
       if (Math.hypot(tx - x, tz - z) < 0.9) break;
       if (Date.now() > end) { ok = false; break; }
+      if ((await awake()).some((m) => m.d < 11)) { await page.keyboard.up("w"); await fight(); await page.keyboard.down("w"); }
       await V("face", Math.atan2(tx - x, tz - z), 0.15);
       if (await each?.(x, z)) { await page.keyboard.up("w"); return true; }
       await page.waitForTimeout(60);
@@ -74,12 +106,21 @@ const budget = async (where) => {
 const mine = async () => { const s = await state(), f = (await V("finds")).find((v) => v.id === sketch.find); return { got: f.got, x: f.at.x - X, z: f.at.z, bag: s.bag ?? s.inventory }; };
 try {
   await h.enter("Delver");
-  await V("god", true);
+  await V("god", true); // only until the fall is in front of you
+  await V("soloXp", c.level[0]);
+  await V("wield", SWORD);
   await V("loadZone", c.id);
   const bank = RIME_WAY.at(-1);
   for (let k = 0; k < 2; k++) { await V("teleport", X + bank[0], bank[1], c.id); await V("soloPlace"); await h.settle(3); }
   await V("face", Math.atan2(STILLED_FALL.x - bank[0], STILLED_FALL.z - bank[1]), 0.05);
-  await page.waitForTimeout(5000);
+  await V("heal");
+  fights.max = (await state()).hp;
+  await V("god", false);
+  // the discovery is yours to look at: nothing comes for you while the light climbs the fall
+  let hunted = 0;
+  for (let i = 0; i < 16; i++) { hunted = Math.max(hunted, (await awake()).length); await page.waitForTimeout(500); }
+  await shot("0-the-view");
+  check(!hunted && (await state()).hp === fights.max, `nothing hunts you while you look at the fall (${hunted} awake, ${Math.round((await state()).hp)} of ${fights.max} health)`);
   let j = await journal();
   check(!j.some((p) => p.title === sketch.title), "the page is not in the journal yet");
   check(await walk([[-1.4, 85.5], HOLLOW_WAY[1]]), "past the fall and over the bank");
@@ -98,6 +139,7 @@ try {
   await shot("4-hollow");
   await budget("in the hollow");
   check(!f.got && await says("Open the cache"), "the cache can be opened");
+  check(fights.killed >= 1 && fights.most === 1, `every fight on the way was with one foe (${fights.killed} beaten, at most ${fights.most} at once, never under ${Math.round(fights.low * 100)}% health)`);
   await page.keyboard.press("e");
   await page.waitForTimeout(900);
   await shot("5-opened");
@@ -111,10 +153,10 @@ try {
   check(await walk([...HOLLOW_WAY].reverse().slice(1).concat([[-1.4, 84.5], [bank[0], bank[1]]])), "followed the light back to the pool");
   await V("face", Math.atan2(RIME_WAY.at(-2)[0] - bank[0], RIME_WAY.at(-2)[1] - bank[1]), 0.05); await page.waitForTimeout(1500);
   await shot("8-way-home"); await page.waitForTimeout(900); await shot("9-way-home");
+  check((await state()).hp > 0, `back alive, on ${Math.round((await state()).hp)} of ${fights.max} health`);
   await V("soloPlace");
   await page.waitForTimeout(3000);
   await resume();
-  await V("god", true);
   j = await journal();
   check((await V("finds")).find((v) => v.id === sketch.find).got && j.at(-1)?.title === sketch.title, `after a reload the cache stays open and the page is still there (${await who()}: ${j.map((p) => p.title).join(", ") || "no pages"})`);
   check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);

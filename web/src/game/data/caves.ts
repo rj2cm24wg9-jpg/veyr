@@ -73,6 +73,8 @@ export type CaveDef = {
   keep?: [number, number][];
   /** what lives here: kind and how many */
   mobs: [string, number][];
+  /** creatures stood by hand, by their number in the cave: where each is seen before it sees you, and met one at a time */
+  posts?: Record<number, readonly [x: number, z: number]>;
   /** a hidden room up a crawl, with what was left in it */
   secret?: [string, number][];
   /** what is said over it, where the room has a story of its own */
@@ -172,6 +174,8 @@ export const CAVES = [
     id: "cave_rimefall", name: "Rimefall Grotto", sub: "Cold that came up from below the ash", host: "waste", x: -96, z: 20, yaw: Math.PI / 2,
     tier: "expert", level: [14, 17], biome: "frost", size: "large", seed: 5113,
     rooms: ["hall", "crystal", "lake", "shaft", "treasure"], branches: ["crystal", "hall"], ores: [["rimeglass", 4], ["sapphire", 2], ["blackiron", 2], ["silver", 2]], mobs: [["ghost", 3], ["skeleton", 3], ["cave_bat", 3], ["undead_knight", 1]],
+    // the pool's skeleton on the far bank instead of in the water, the ghost beyond the shaft, and the last one behind its hoard
+    posts: { 2: [-3.4, 105.5], 3: [-1.7, 90.5], 4: [-5.5, 120.8] },
     secret: [["wpn_rimefang", 1], ["mat_rimeglass", 3], ["coin_crown", 200]],
     secretText: "The lid lifts, and the light turns for home. You sketch the place, then follow it.",
     hoard: [["mat_rimeglass", 3], ["gem_sapphire", 1], ["cons_greater_draught", 2], ["coin_crown", 220]],
@@ -462,7 +466,7 @@ export function caveWays(def: CaveDef): [number, number][][] {
 
 /** Seams on the room walls, never in the way through: common ore near the mouth, the rare ore in the deepest rooms. */
 export function caveSeams(def: CaveDef): CaveSeam[] {
-  const L = caveLayout(def), ways = caveWays(def), finds = caveFinds(def), lairs = caveSpawns(def);
+  const L = caveLayout(def), ways = caveWays(def), finds = caveFinds(def), lairs = caveSpawns({ ...def, posts: undefined }); // a post moved by hand never moves the ore
   const inTheWay = (x: number, z: number) => ways.some((w) => distToPolyline(x, z, w) < ORE_ROCK + WALKER + 0.25)
     || finds.some((f) => Math.hypot(f.x - x, f.z - z) < ORE_ROCK + 1.4)
     || !!def.keep?.some(([kx, kz]) => Math.hypot(kx - x, kz - z) < ORE_ROCK + 1)
@@ -508,6 +512,7 @@ export function caveSpawns(def: CaveDef): CaveSpawn[] {
         const tx = room.x + Math.cos(a) * d, tz = room.z + Math.sin(a) * d;
         if (L.inside(tx, tz) && !L.water(tx, tz)) { x = tx; z = tz; break; }
       }
+      [x, z] = def.posts?.[n] ?? [x, z];
       out.push({ key: `cv_${def.id.slice(5)}_${n}`, kind, cave: def.id as CaveId, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
       n++;
     }

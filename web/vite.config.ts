@@ -68,6 +68,8 @@ export default defineConfig({
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
           if (/\/src\/game\/world\/hearthfen-[^/]+\.ts$/.test(id)) return "hearthfen";
+          // the sky's shaders and the fireflies: the same arrangement, for the same budget
+          if (/\/src\/game\/engine\/(sky|sky-dusk|sky-phase|fireflies)\.ts$/.test(id)) return "sky";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

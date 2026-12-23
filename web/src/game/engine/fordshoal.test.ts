@@ -71,6 +71,19 @@ test("somebody on the bank or standing far off is nothing to it", () => {
   assert.ok(Math.abs(s.at.x - 30 - POOL.mid) < 1.2);
 });
 
+test("it is as quick off the mark on a slow screen as on a fast one", () => {
+  const flight = (fps: number) => {
+    const s = shoal(), who = { x: 30, z: -5 };
+    run(s, 0, 2, [], undefined, fps);
+    let most = 0;
+    const marks = run(s, 2, 3, [who], (t) => { who.z = -5 + t * 2; most = Math.max(most, s.haste); }, fps);
+    return { most, dart: marks.find((m) => m.cue)?.t ?? 99 };
+  };
+  const fast = flight(60), slow = flight(3);
+  assert.ok(fast.most > 0.4 && slow.most > 0.4, `${fast.most} and ${slow.most}`);
+  assert.ok(Math.abs(fast.dart - slow.dart) < 0.5, `${fast.dart} s and ${slow.dart} s`);
+});
+
 test("a slow screen or a crowd does it no harm", () => {
   const s = shoal(), who = Array.from({ length: 6 }, (_, i) => ({ x: 31 + i, z: i % 2 ? 1 : -1 }));
   run(s, 0, 20, who, (t) => who.forEach((w, i) => { w.x = 31 + i + Math.sin(t + i); }), 4);

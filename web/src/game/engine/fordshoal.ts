@@ -64,8 +64,14 @@ export class FordShoal implements Pick<Shoal, "fish" | "haste" | "at" | "pool" |
     return p;
   }
 
-  update(clock: number, step: number, bodies: readonly { x: number; z: number }[], ring: (x: number, z: number, cue?: "dart") => void) {
-    const dt = Math.min(step, 0.1), { x: ox, z: oz, tx, tz } = this.o;
+  /** A long frame is gone through in short steps, so that on a slow phone they are as quick off the mark as anywhere. */
+  update(clock: number, dt: number, bodies: readonly { x: number; z: number }[], ring: (x: number, z: number, cue?: "dart") => void) {
+    const steps = Math.max(1, Math.min(12, Math.ceil(dt / 0.05)));
+    for (let k = steps - 1; k >= 0; k--) this.step(clock - (k * dt) / steps, Math.min(0.1, dt / steps), bodies, ring);
+  }
+
+  private step(clock: number, dt: number, bodies: readonly { x: number; z: number }[], ring: (x: number, z: number, cue?: "dart") => void) {
+    const { x: ox, z: oz, tx, tz } = this.o;
     // who is about, how near each may come, and who has stood longest by the water
     const about: { u: number; v: number; r: number }[] = [];
     let host: { u: number; v: number } | undefined, most = WARY.over;
@@ -74,7 +80,7 @@ export class FordShoal implements Pick<Shoal, "fish" | "haste" | "at" | "pool" |
       let was = this.seen.get(b);
       if (!was) this.seen.set(b, (was = { x: b.x, z: b.z, still: 0 }));
       if (Math.hypot(b.x - was.x, b.z - was.z) > 0.12) Object.assign(was, { x: b.x, z: b.z, still: 0 });
-      else was.still += step;
+      else was.still += dt;
       const ease = Math.min(1, Math.max(0, (was.still - 0.6) / (WARY.over - 0.6)));
       about.push({ u, v, r: WARY.moving + (WARY.still - WARY.moving) * ease });
       const by = this.inside({ u, v });

@@ -60,7 +60,7 @@ import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
 import { leafy, lookAtPlayer, seeThrough, ContactShadows, installDuskTone, type Standing } from "./engine/dusk";
 import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
-import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
+import { Poser, buildRealisticHuman, poseHuman, rim, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { installIbl, iblIntensity } from "./engine/ibl";
@@ -1419,6 +1419,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function updateOverlay(dt: number) {
+    // callouts over a boss stop under its name and bar instead of printing across them, one line each
+    const roof = floaters.length && zoneBoss()?.fighting ? (document.querySelector(".vm-boss")?.getBoundingClientRect().bottom ?? 0) + 16 : 0;
+    let held = 0;
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
@@ -1430,7 +1433,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         continue;
       }
       const k = f.life / f.max;
-      f.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%) scale(${0.85 + Math.min(1, (1 - k) * 6) * 0.25})`;
+      f.el.style.transform = `translate3d(${p.x}px, ${roof && p.y < roof + held * 26 ? roof + held++ * 26 : p.y}px, 0) translate(-50%, -50%) scale(${0.85 + Math.min(1, (1 - k) * 6) * 0.25})`;
       f.el.style.opacity = String(Math.min(1, k * 3));
     }
     const seen = new Set<number>();
@@ -4480,7 +4483,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     if (held) lockDecal.show(0, t.x, t.y, t.z, 0, t.r + 0.55 + Math.sin(performance.now() / 180) * 0.05, 0, { color: 0xff6a3a, alpha: 0.9 });
-    else lockDecal.show(0, t.x, t.y, t.z, 0, t.r + 0.45, 0, { color: 0xffd27a, alpha: 0.55 });
+    else lockDecal.show(0, t.x, t.y, t.z, 0, t.r + 0.45, 0, { color: 0xffd27a, alpha: 0.4 });
   }
 
   function attack(heavy: boolean) {
@@ -5885,6 +5888,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
     // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
+    rim.power.value = ZONES[P.zone]?.indoor ? 0.4 : 0.2 + 0.35 * Math.min(1, Math.max(0, dayK || 0));
     if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);

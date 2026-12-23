@@ -68,7 +68,7 @@ test("see-through: the rule reaches the shader, on top of what the material alre
   const m = seeThrough(leafy(new THREE.MeshStandardMaterial()));
   const sh = { fragmentShader: THREE.ShaderLib.standard.fragmentShader, vertexShader: "", uniforms: {} as Record<string, unknown> };
   m.onBeforeCompile(sh as never, null as never);
-  assert.ok(sh.uniforms.uSee && sh.fragmentShader.includes("uniform vec3 uSee;") && sh.fragmentShader.includes("open * 0.97"));
+  assert.ok(sh.uniforms.uSee && sh.fragmentShader.includes("uniform vec3 uSee;") && sh.fragmentShader.includes("smoothstep( 0.0, 0.7, open )"));
   assert.ok(sh.fragmentShader.includes("float faceDirection = 1.0;"));
   assert.ok(m.customProgramCacheKey().endsWith("|leafy|see"));
 });

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { tag } from "./tag.ts";
+import { rimmed } from "./rig.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -201,7 +202,7 @@ export class ModelActor {
       const src = m.material as THREE.MeshStandardMaterial;
       let mine = own.get(src);
       if (!mine) {
-        mine = src.clone();
+        mine = rimmed(src.clone()); // PAINTED-DUSK-01: the edge light the block figures always had
         mine.color.multiply(new THREE.Color(tint));
         mine.roughness = Math.max(mine.roughness, 0.85);
         own.set(src, mine);
@@ -365,7 +366,7 @@ export class ModelActor {
       const from = m.material as THREE.MeshStandardMaterial;
       let mat = own.get(from);
       if (!mat) {
-        mat = from.clone();
+        mat = rimmed(from.clone());
         mat.color.multiply(new THREE.Color(tint));
         mat.roughness = Math.max(mat.roughness, 0.85);
         own.set(from, mat);

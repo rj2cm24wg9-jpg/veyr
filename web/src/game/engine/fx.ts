@@ -40,9 +40,10 @@ const decalFrag = /* glsl */ `
     float front = fill * smoothstep(uP - 0.16, uP, s) * (1.0 - uHot);
     float late = smoothstep(0.7, 1.0, uP) * (1.0 - uHot);
     float pulse = 1.0 - 0.3 * late * (0.5 + 0.5 * sin(uTime * 26.0));
-    float a = 0.2 + fill * (0.2 + 0.14 * late) + front * 0.3 + edge * 0.6 * pulse + uHot * 0.22;
+    float a = 0.18 + fill * (0.17 + 0.1 * late) + front * 0.3 + edge * 0.62 * pulse + uHot * 0.12;
     vec3 col = mix(uC * 0.32, uC, clamp(fill * 0.75 + edge + uHot, 0.0, 1.0));
-    col = mix(col, vec3(1.0, 0.86, 0.62), clamp(front * 0.55 + edge * 0.25 * late + uHot * (0.3 + 0.45 * edge), 0.0, 0.85));
+    col = mix(col, vec3(1.0, 0.13, 0.03), uHot * 0.7); // ember inside, bone-white rim
+    col = mix(col, vec3(1.0, 0.86, 0.62), clamp(front * 0.5 + edge * 0.25 * late + uHot * edge * 0.95, 0.0, 0.95));
     gl_FragColor = vec4(col, clamp(a, 0.0, 0.92) * uA);
     #include <colorspace_fragment>
   }`;

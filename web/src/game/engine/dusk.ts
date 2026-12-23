@@ -115,7 +115,9 @@ export function seeThrough<T extends THREE.Material>(mat: T): T {
 		float along = dot( - vViewPosition, seeD );
 		float side = length( - vViewPosition - seeD * along );
 		float open = max( ( 1.0 - smoothstep( seeL - 1.6, seeL - 0.6, along ) ) * ( 1.0 - smoothstep( 1.1, 2.4, side ) ), 1.0 - smoothstep( 1.2, 3.0, length( vViewPosition ) ) );
-		if ( open * 0.97 > fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;
+		// a hollow trunk shows its dark inside: the far wall goes first, then the stipple
+		if ( open > 0.2 && ! gl_FrontFacing ) discard;
+		if ( smoothstep( 0.0, 0.7, open ) * 0.93 > fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;
 	}`);
   };
   mat.customProgramCacheKey = () => `${prevKey?.call(mat) ?? ""}|see`;

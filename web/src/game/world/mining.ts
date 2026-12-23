@@ -3,7 +3,7 @@ import { mineCenter, ORES, SEAMS } from "../data/mining";
 import { ZONES, type ZoneId } from "../data/zones";
 import type { Colliders } from "./collide";
 import type { SeamNode } from "./nodes";
-import { seamMesh, type SeamShape } from "./seam-rock";
+import { seamMesh, slopeAt, type SeamShape } from "./seam-rock";
 
 /** An instanced mesh for each shape a zone uses: loose rocks and tall deposits, or a mine's own walls. */
 export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders): SeamNode[] {
@@ -27,7 +27,7 @@ export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number
       transform.updateMatrix();
       mesh.setMatrixAt(i, transform.matrix);
       mesh.setColorAt(i, new THREE.Color(data.color));
-      const show = seam(s.id, i, data.hits, data.yield, data.item.startsWith("gem_"));
+      const show = seam(s.id, i, data.hits, data.yield, data.item.startsWith("gem_"), slopeAt(transform.matrix, ground));
       let shown: number = data.hits;
       const showDamage = (left: number) => { shown = left; show(left); };
       col?.circle(x, z, face ? 1.35 : 1, () => shown > 0);

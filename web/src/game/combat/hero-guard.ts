@@ -6,8 +6,14 @@
 
 /** The parry window before Still Hand widens it (s): `hurtPlayer` in Game.ts. */
 export const PARRY_WINDOW = 0.22;
-/** How long the plaque names a landed riposte, and how long after a parry it shows the Mark (s). */
-const LANDED = 1.8, TOLD = 2.4;
+/** How long the plaque names a landed riposte, how long after a parry it shows the Mark, and how long a mistake (s). */
+const LANDED = 1.8, TOLD = 2.4, ERRED = 2;
+/** The answer a blow wants: a shield raised at the last moment, or your feet. */
+export type Answer = "parry" | "dodge";
+/** How long after its ground mark is gone a blow can still be the one that hit you: a charge has its lane to run (s). */
+const LATE = { parry: 0.35, dodge: 1.2 };
+/** A shield raised this long before the blow was meant to parry it; one held longer was only a guard (s). */
+const TRIED = 0.8;
 
 export const heroGuard = {
   /** game seconds, counted by the hero's own pose, so a held frame or a pause holds these too */
@@ -23,7 +29,51 @@ export const heroGuard = {
   landAt: -99,
   /** Still Hand as markBonuses (data/marks.ts) last read it: parries so far, the next rank's count, ranks held */
   mark: { have: 0, need: 8, rank: 0, wider: 0 },
+  /** Ghoststep, the same way (-1: not read yet), and when a roll last carried you through a blow */
+  roll: { have: -1, need: 12, rank: 0 },
+  rollAt: -99,
+  /** the last blow the cue called (parry-cue.ts): what it wants, when it was last in the air, how full its mark was */
+  call: { wants: "parry" as Answer, at: -99, progress: 0 },
+  raisedAt: -99,
+  blockAt: -99,
+  /** the last blow answered wrongly */
+  miss: { wants: "parry" as Answer, how: "struck" as "struck" | "early" | "blocked", at: -99 },
+  hp: 0,
 };
+
+/** Ghoststep's count, as the Marks read it: one more since the last reading is a roll through a blow just now. */
+export function noteRolls(have: number, need: number, rank: number) {
+  if (heroGuard.roll.have >= 0 && have === heroGuard.roll.have + 1) heroGuard.rollAt = heroGuard.clock;
+  heroGuard.roll = { have, need, rank };
+}
+
+/** A blow is in the air (parry-cue.ts, each frame of it): what was said of an earlier one is old advice. */
+export function noteCall(wants: Answer, progress: number) {
+  heroGuard.call = { wants, at: heroGuard.clock, progress };
+  if (heroGuard.clock - heroGuard.miss.at > 0.6) heroGuard.miss.at = -99;
+}
+
+/** Whether the called blow can be what just reached you: while its mark still fills, someone else hit you. */
+const called = () => {
+  const { at, wants, progress } = heroGuard.call, since = heroGuard.clock - at;
+  return since < LATE[wants] && (progress > 0.85 || since > 0.1);
+};
+const miss = (how: "struck" | "early" | "blocked") => { heroGuard.miss = { wants: heroGuard.call.wants, how, at: heroGuard.clock }; };
+
+/** A blow met your guard and was not parried. */
+export function noteBlock() {
+  heroGuard.blockAt = heroGuard.clock;
+  if (!called()) return;
+  if (heroGuard.call.wants === "dodge") miss("blocked");
+  else if (heroGuard.clock - heroGuard.raisedAt < TRIED) miss("early");
+}
+
+/** Your health, from each HUD snapshot: a real drop just after a called blow, with no guard up, is that blow. */
+export function noteHealth(hp: number) {
+  const lost = heroGuard.hp - hp;
+  heroGuard.hp = hp;
+  if (lost >= 3 && called() && heroGuard.clock - Math.max(heroGuard.blockAt, heroGuard.parryAt) > 0.4) miss("struck");
+}
 
 export function noteParry() {
   heroGuard.parries++;
@@ -38,10 +88,25 @@ export function noteLanded(): boolean {
   return true;
 }
 
-export type GuardLine = { tone: "open" | "won" | "mark"; title: string; note: string; fill: number };
+export type GuardLine = { tone: "open" | "won" | "mark" | "flee" | "miss"; title: string; note: string; fill: number };
 
-/** What the plaque says now: strike, what the riposte did, and how far the parries have brought Still Hand. */
+const WHY = {
+  parry: { early: ["Too early", "Raise your shield as the star closes"], struck: ["Struck", "A star can be parried: raise as it closes"], blocked: ["Blocked", ""] },
+  dodge: { early: ["Blocked", ""], struck: ["Struck", "A red cross cannot be parried: roll through it"], blocked: ["Blocked", "A red cross cannot be parried: roll through it"] },
+} as const;
+
+/** What the plaque says now: dodge, strike, what your answer did, and how far it has brought the Mark it feeds. */
 export function guardLine(g: typeof heroGuard, window: number): GuardLine | null {
+  if (g.call.wants === "dodge" && g.clock - g.call.at < 0.12) return { tone: "flee", title: "Dodge", note: "This blow cannot be parried", fill: 1 - g.call.progress };
+  const last = Math.max(g.parryAt, g.landAt, g.rollAt);
+  if (g.miss.at > last && g.clock - g.miss.at < ERRED) {
+    const [title, why] = WHY[g.miss.wants][g.miss.how];
+    return { tone: "miss", title, note: why, fill: 0 };
+  }
+  if (g.rollAt >= Math.max(g.parryAt, g.landAt) && g.clock - g.rollAt < TOLD) {
+    const r = g.roll, name = `Ghoststep${r.rank ? ` ${"I".repeat(r.rank)}` : ""}`;
+    return { tone: "mark", title: "Dodged", note: r.rank >= 3 ? `${name} · lightest roll` : `${name} · ${Math.min(r.have, r.need)} of ${r.need} clean rolls to a lighter roll`, fill: r.rank >= 3 ? 1 : Math.min(1, r.have / r.need) };
+  }
   const parried = g.clock - g.parryAt, won = g.clock - g.landAt;
   const m = g.mark, held = m.rank ? ` ${"I".repeat(m.rank)}` : "";
   const top = m.rank >= 3;

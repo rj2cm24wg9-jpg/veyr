@@ -8,8 +8,8 @@ import { loadCodex } from "../data/codex.ts";
 import { hitFeedback, swingHit } from "../systems/combat/cues.ts";
 import { guardFeedback } from "../systems/combat/impact.ts";
 import { riposteFor } from "../systems/combat/riposte.ts";
-import { guardLine, heroGuard, noteParry, PARRY_WINDOW } from "./hero-guard.ts";
-import { closing, FOE, ParryCue, readTell, threatens } from "./parry-cue.ts";
+import { guardLine, heroGuard, noteBlock, noteHealth, noteParry, noteRolls, PARRY_WINDOW } from "./hero-guard.ts";
+import { closing, FOE, GREAT, ParryCue, readTell, threatens } from "./parry-cue.ts";
 
 const DT = 1 / 60;
 const blow = () => swingHit({ attacker: "me", target: "foe", family: "sword", slot: "light1", t: 0, at: { x: 0, y: 1, z: 0 }, dmg: 10 });
@@ -24,14 +24,14 @@ test("the ground marks still say what the cue reads from them", () => {
   d.show(2, 3, 0, 4, 0.5, 3.6, 0.4, { color: FOE, w: 0.6 });
   const line = readTell(d.mesh)!;
   assert.ok(Math.hypot(line.x - 3, line.z - 4) < 1e-6 && Math.abs(line.reach - 3.6) < 1e-6);
-  d.show(1, 3, 0, 4, 0.5, 2.6, 0.4);
-  assert.equal(readTell(d.mesh), null, "a boss's colour: not every blow of theirs can be parried");
+  d.show(0, 3, 0, 4, 0, 0.9, 0.4, { color: 0x4fbf9a });
+  assert.equal(readTell(d.mesh), null, "a ring you want to stand in");
   const mobs = readFileSync(new URL("../play/mobs.ts", import.meta.url), "utf8");
   assert.ok(mobs.includes(`0x${FOE.toString(16)}`) && mobs.includes("parryable: true"));
 });
 
 test("only a blow that would reach you is called", () => {
-  const t = { x: 0, y: 0, z: 0, yaw: 0, reach: 2.6, ring: false, progress: 0.5 };
+  const t = { x: 0, y: 0, z: 0, yaw: 0, reach: 2.6, half: 2.6, great: false, ring: false, progress: 0.5, wants: "parry" as const };
   assert.ok(threatens(t, 0, 2));
   assert.ok(!threatens(t, 0, -2), "behind it");
   assert.ok(!threatens(t, 0, 6), "out of reach");
@@ -106,4 +106,63 @@ test("parry, strike, riposte: the plaque says each, and only a riposte bursts", 
   noteParry();
   heroGuard.clock += 1;
   assert.equal(say()!.tone, "mark", "not taken: still counted");
+});
+
+test("a great foe's swing can be parried; its lanes and rings want your feet", () => {
+  const d = new Decal({ value: 0 });
+  for (const color of GREAT) {
+    d.show(1, 0, 0, 0, 0, 3, 0.4, { color });
+    assert.equal(readTell(d.mesh)!.wants, "parry");
+    // Bram and the Shift Below turn their cone round to draw it
+    d.show(1, 0, 0, 0, Math.PI, 3, 0.4, { color });
+    assert.ok(threatens(readTell(d.mesh)!, 0, 2));
+    d.show(0, 0, 0, 0, 0, 3, 0.4, { color });
+    assert.equal(readTell(d.mesh)!.wants, "dodge");
+    d.show(2, 0, 0, 0, 0, 14, 0.4, { color, w: 1.4 });
+    const lane = readTell(d.mesh)!;
+    assert.equal(lane.wants, "dodge");
+    assert.ok(threatens(lane, 1, 9) && !threatens(lane, 4, 9) && !threatens(lane, 0, -3), "only in its way");
+  }
+});
+
+test("the bosses keep to that rule", () => {
+  // their files belong to other work: a new blow or colour there must be looked at here, or the cue would lie
+  const swings = { "boss.ts": 1, "bosses/boe.ts": 1, "bosses/bram.ts": 1, "bosses/finlay.ts": 2, "bosses/shift-below.ts": 1 };
+  for (const [file, n] of Object.entries(swings)) {
+    const src = readFileSync(new URL(`../play/${file}`, import.meta.url), "utf8");
+    assert.equal(src.split("parryable: true").length - 1, n, `${file}: blows that can be parried`);
+    for (const line of src.split("\n").filter((l) => /\.show\([012],/.test(l)))
+      for (const c of line.match(/0x[0-9a-f]{6}/g) ?? []) assert.ok(GREAT.has(Number(c)) || c === "0xb04a3a", `${file}: ${c}`); // 0xb04a3a: things falling from the roof
+  }
+});
+
+test("the cross stands from the start and the plaque says dodge, then what came of it", () => {
+  heroGuard.clock += 100;
+  heroGuard.mark = { have: 3, need: 8, rank: 0, wider: 0 };
+  const scene = new THREE.Scene(), hero = new THREE.Group(), d = new Decal({ value: 0 }), cue = new ParryCue();
+  scene.add(d.mesh, hero);
+  hero.position.set(0, 0, 5);
+  const say = () => guardLine(heroGuard, 0.8), run = (color: number, shape: 1 | 2) => {
+    for (let t = 0; t < 0.8; t += DT) { heroGuard.clock += DT; d.show(shape, 0, 0, 0, 0, 14, t / 0.8, { color, w: 1.4 }); cue.step(hero, DT); if (t > 0.1) assert.equal(say()?.tone === "flee", shape === 2); }
+    d.hide(); cue.step(hero, DT); heroGuard.clock += 0.15;
+  };
+  noteHealth(100); noteRolls(4, 12, 0);
+  run(0xd96a3a, 2);
+  assert.equal(say(), null, "walked clear: nothing to say");
+  run(0xd96a3a, 2); noteHealth(84);
+  assert.equal(say()!.title, "Struck"); assert.match(say()!.note, /cannot be parried/);
+  run(0xd96a3a, 2);
+  assert.equal(say(), null, "the next blow clears old advice");
+  heroGuard.clock += 3; run(0xd96a3a, 2); noteBlock(); noteHealth(80);
+  assert.equal(say()!.title, "Blocked", "the health a block lets through is not a second mistake");
+  heroGuard.clock += 3; run(0xd96a3a, 2); noteRolls(5, 12, 0);
+  assert.equal(say()!.title, "Dodged"); assert.match(say()!.note, /5 of 12/);
+  heroGuard.clock += 3; run(0xd96a3a, 1); heroGuard.raisedAt = heroGuard.clock - 0.5; noteBlock();
+  assert.equal(say()!.title, "Too early");
+  heroGuard.clock += 3; heroGuard.raisedAt = heroGuard.clock - 5; run(0xd96a3a, 1); noteBlock(); noteHealth(76);
+  assert.equal(say(), null, "a shield simply held is no mistake");
+  heroGuard.clock += 3; noteHealth(60);
+  heroGuard.call = { wants: "dodge", at: heroGuard.clock, progress: 0.4 }; noteHealth(50); heroGuard.clock += 0.13;
+  assert.equal(say(), null, "a helper's blow, while the great foe still winds up");
+  assert.equal(say(), null, "hurt by something no mark called");
 });

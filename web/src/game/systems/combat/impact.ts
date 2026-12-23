@@ -5,7 +5,7 @@
  * block, parry) the effects/sfx layer should use, how long the local hit-stop runs, and whether a
  * repeat of the same event may play feedback again. It never reads or writes damage.
  */
-import { noteParry } from "../../combat/hero-guard.ts";
+import { noteBlock, noteParry } from "../../combat/hero-guard.ts";
 import { hitFeedback, type HitFeedback } from "./cues.ts";
 import type { HitEvent } from "./types.ts";
 
@@ -32,6 +32,7 @@ export type Reaction = {
 export function guardFeedback(outcome: "block" | "parry"): { hitStop: number; shake: number } {
   // your own guard only: the third-person hero answers it (combat/stagger.ts)
   if (outcome === "parry") noteParry();
+  else noteBlock();
   return guardNumbers(outcome);
 }
 

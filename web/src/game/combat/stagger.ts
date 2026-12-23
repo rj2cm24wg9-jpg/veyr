@@ -24,6 +24,7 @@ export class Stagger {
   private parries = heroGuard.parries;
   private cue = new ParryCue();
   private dt = 0;
+  private up = false;
   private guarded = false;
   private last = 0;
   private long = false;
@@ -32,6 +33,8 @@ export class Stagger {
   /** Once a frame, with the pose's own clock (`at`, 0 to 1 through the action). */
   step(action: string, at: number, block: boolean, dt: number) {
     heroGuard.clock += this.dt = dt;
+    if (block && !this.up) heroGuard.raisedAt = heroGuard.clock;
+    this.up = block;
     if (this.turned >= 0 && ((this.turned += dt) >= RIPOSTE_WINDOW || SPENT.has(action))) this.turned = -1;
     if (heroGuard.parries !== this.parries) {
       this.parries = heroGuard.parries;

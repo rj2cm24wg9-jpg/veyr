@@ -1,5 +1,5 @@
 // Stevie's Flipper, played on the local realm by two real clients: Stevie holds it, falls to the Warden's own blows, it is
-// won and goes to the hero's hand, is seen in third and first person and by the friend beside them; a reload keeps it. Then Finlay with his own longsword, and the hero with it. Needs seam.mjs --write first.
+// won and goes to the hero's hand, is seen in third and first person and by the friend beside them; a reload keeps it. Then Finlay with his own longsword, and the hero with it.
 //   npm run mp:build && node scripts/boss-arms/loop.mjs <folder>
 //   HANDS=1 (engine/models.ts mended: a friend must see it)  PHONE=1  QUALITY=low|medium|high  PART=stevie|finlay (one half)  BEFORE=1 (seam left out: pictures only)
 // Set up, not played: the way to each boss, a strong sword for the fight, and Finlay's longsword in the bag.

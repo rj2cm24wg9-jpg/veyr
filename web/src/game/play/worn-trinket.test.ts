@@ -1,13 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { PLAY_ITEMS } from "../data/items.ts";
 import { smacko } from "./smacko.ts";
 import { weaponModel } from "./weapons.ts";
 import { TrinketWear, WORN_TRINKETS, trinketMesh } from "./worn-trinket.ts";
-// @ts-expect-error a plain script, no types
-import { MODELS, SEAM, wire } from "../../../scripts/worn-trinkets/seam.mjs";
 
 const tris = (m: THREE.Mesh) => m.geometry.getAttribute("position").count / 3;
 const wear = (def: string) => [{ def, equipped: true }];
@@ -114,18 +111,4 @@ test("on the Low tier Smacko costs no more than the plain shape it replaces (140
   assert.ok(tris(g.children[0] as THREE.Mesh) <= 140, String(tris(g.children[0] as THREE.Mesh)));
   assert.ok(Math.abs(b.max.y - 0.86) < 0.05 && b.min.y > -0.15, "reach");
   assert.ok(weaponModel("wpn_smacko").children.length > 0);
-});
-
-test("the seam fits the files in this tree, once, and a moved anchor is refused", () => {
-  const web = new URL("../../../", import.meta.url);
-  for (const f of new Set<string>(SEAM.map((s: { file: string }) => s.file))) {
-    const wired = wire(f, readFileSync(new URL(f, web), "utf8"));
-    assert.equal(wire(f, wired), wired);
-    for (const s of SEAM) if (s.file === f) assert.equal(wired.split(s.add).length, 2, s.add);
-    assert.throws(() => wire(f, "nothing here"), /stands 0 times/);
-  }
-  for (const m of MODELS) {
-    assert.ok(existsSync(new URL(m.from, new URL("scripts/worn-trinkets/", web))), m.file);
-    assert.equal(m.row.replace(/"[^"]*"/g, "").split(",").length, 12, "a register row has twelve columns");
-  }
 });

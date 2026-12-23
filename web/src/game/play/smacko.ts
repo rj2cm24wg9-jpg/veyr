@@ -1,5 +1,5 @@
 // Smacko as it looks in a hand and on a back: a chewed blade with Boe's red collar for a guard and the bell still on it.
-// Looks only. weapons.ts asks for it (scripts/worn-trinkets/seam.mjs holds the exact lines).
+// Looks only. weapons.ts asks for it.
 import { facets, heldLook } from "./held-look.ts";
 import { Shapes, type P } from "./trinket-shapes.ts";
 

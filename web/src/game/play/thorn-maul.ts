@@ -1,5 +1,5 @@
 // Bram's Thorn Maul as it looks in a hand, on a back and in Bram's own grip. Looks only: the item, its numbers and
-// its saves are untouched. weapons.ts asks for it (scripts/thorn-maul/seam.mjs holds the exact lines).
+// its saves are untouched. weapons.ts asks for it.
 import { facets, heldLook } from "./held-look.ts";
 import { THORN_MAUL_LOW } from "./thorn-maul-low.ts";
 

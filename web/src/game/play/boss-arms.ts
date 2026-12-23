@@ -1,6 +1,6 @@
 // Two boss rewards in a hand and on a back: Stevie's grill flipper and Captain Finlay's black longsword. Their first owners
 // carry them too, and so does every friend's screen: all three ask weapons.ts, which asks here.
-// Looks only (scripts/boss-arms/seam.mjs holds the exact lines).
+// Looks only.
 import { facets, heldLook } from "./held-look.ts";
 import { Shapes, type P } from "./trinket-shapes.ts";
 

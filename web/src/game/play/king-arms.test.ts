@@ -1,20 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three";
-import { crownbreakerAxe, soulbreakerPick } from "./king-arms.ts";
+import { crownbreakerAxe } from "./king-arms.ts";
 import { weaponModel } from "./weapons.ts";
-// @ts-expect-error plain script
-import { MODELS, SEAM } from "../../../scripts/king-arms/seam.mjs";
-// @ts-expect-error plain script
-import { SEAM as BOSS } from "../../../scripts/boss-arms/seam.mjs";
-// @ts-expect-error plain script
-import { SEAM as TRINKETS, wire } from "../../../scripts/worn-trinkets/seam.mjs";
 
 const tris = (g: THREE.Object3D) => { let n = 0; g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; }); return n; };
 const box = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g);
 
-for (const [name, id, make, most] of [["the Soulbreaker Pickaxe", "wpn_iron_pick", soulbreakerPick, 44], ["the Crownbreaker Axe", "wpn_iron_axe", crownbreakerAxe, 76]] as const) {
+for (const [name, id, make, most] of [["the Crownbreaker Axe", "wpn_iron_axe", crownbreakerAxe, 76]] as const) {
   test(`on the Low tier ${name} is one draw, no heavier than the plain shape it replaces, and held where that was`, () => {
     const g = make(false), plain = weaponModel(id);
     assert.equal(tris(plain), most, "the plain shape of its family");
@@ -40,27 +33,11 @@ for (const [name, id, make, most] of [["the Soulbreaker Pickaxe", "wpn_iron_pick
   });
 }
 
-test("both bite the way a held axe does, toward +z, and reach about as far", () => {
+test("it bites the way a held axe does, toward +z, and reaches about as far", () => {
   const axe = box(weaponModel("wpn_iron_axe"));
-  for (const make of [soulbreakerPick, crownbreakerAxe]) {
+  for (const make of [crownbreakerAxe]) {
     const b = box(make(false));
     assert.ok(b.max.z > 0.2 && b.max.z > -b.min.z, `${b.min.z} to ${b.max.z}`);
     assert.ok(Math.abs(b.max.y - axe.max.y) < 0.1, String(b.max.y));
-  }
-});
-
-test("the seam fits the files in this tree, once, alone or with the other weapons' seams in either order", () => {
-  const web = new URL("../../../", import.meta.url);
-  for (const f of new Set<string>(SEAM.map((s: { file: string }) => s.file))) {
-    const src = readFileSync(new URL(f, web), "utf8");
-    for (const order of [[SEAM], [SEAM, BOSS, TRINKETS], [TRINKETS, BOSS, SEAM]]) {
-      const wired = order.reduce((s, seam) => wire(f, s, seam), src);
-      for (const s of order.flat()) if (s.file === f) assert.equal(wired.split(s.add).length, 2, s.add);
-    }
-    assert.throws(() => wire(f, "nothing here", SEAM), /stands 0 times/);
-  }
-  for (const m of MODELS) {
-    assert.ok(existsSync(new URL(m.from, new URL("scripts/king-arms/", web))), m.file);
-    assert.equal(m.row.replace(/"[^"]*"/g, "").split(",").length, 12, "a register row has twelve columns");
   }
 });

@@ -12,14 +12,9 @@ The boss, your hand, your back, first person and a friend's hand all ask `weapon
 their own icon on the reward card, in the bag and on the hotbar. Looks only: items, numbers, reach, saves, the server and
 what players send each other are untouched.
 
-## Seam
+## In the game
 
-All files are new, and nothing uses them until, from `web/`:
-
-    node scripts/boss-arms/seam.mjs --write
-
-One import and two lines each in `weapons.ts` and `icons.tsx`, two models, two rows in `ASSET_REGISTER.csv`. It goes in
-alone, or with `scripts/worn-trinkets/seam.mjs` in either order (tested).
+`weapons.ts` and `icons.tsx` ask for each by its item id; `own-look.test.ts` fails if one is left out.
 
 ## Cost
 

@@ -12,23 +12,16 @@ collar goes home to Elspeth, she gives you his bell, you put it on, and nothing 
 
 Looks only. Items, numbers, saves, the server and what players send each other are untouched.
 
-## Seam
+## In the game
 
-All files are new, and nothing uses them until, from `web/`:
-
-    node scripts/worn-trinkets/seam.mjs --write
-
-It adds one import and two lines to `Game.ts`, one import and one line each to `weapons.ts` and `icons.tsx`, copies one
-model to `public/models/` and appends its row to `ASSET_REGISTER.csv`. The test fails if an anchor moves. It fits beside
-`scripts/thorn-maul/seam.mjs` (Bram's and Cookie's gifts) and needs nothing from either Cookie to Bram road.
-`held-look.ts` is the same file, byte for byte, as on `claude/cookie-bram-quest-followon`.
+`weapons.ts` and `icons.tsx` ask for each by its item id, and `Game.ts` dresses the hero in the trinket; `own-look.test.ts` fails if one is left out.
 
 ## Cost
 
 | | Low | Medium and High |
 | --- | --- | --- |
 | Smacko | 116 triangles (was 140), 1 draw (was 1) | 1,216 triangles, 1 draw, 104 kB |
-| A trinket | 92 to 132 triangles, **no extra draw** | the same |
+| A trinket | 132 to 136 triangles, **no extra draw** | the same |
 
 The hidden body the hero is posed by still issues a draw call with no triangles in it. While a trinket is worn that empty
 call is skipped, which pays for the trinket's own. For the owner of `engine/realskin.ts`: `rig.mesh.layers.disable(0)`

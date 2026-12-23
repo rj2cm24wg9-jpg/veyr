@@ -2,6 +2,12 @@ import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
 import { vertexPbr } from "../engine/surface.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
+import { thornMaul } from "./thorn-maul.ts";
+import { heartwoodHatchet } from "./heartwood-hatchet.ts";
+import { cookieBlade, cookiePick } from "./cookie-gifts.ts";
+import { crownbreakerAxe } from "./king-arms.ts";
+import { finlayLongsword, stevieFlipper } from "./boss-arms.ts";
+import { smacko } from "./smacko.ts";
 import { homeAxe, homeBlade, homeSpear } from "./home-arms.ts";
 import { addTierTool } from "./tier-tools.ts";
 
@@ -40,6 +46,14 @@ export const shieldCode = (id: string | undefined) => (id === "arm_gi_shield" ? 
 export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
 
 export function weaponModel(id: string): THREE.Group {
+  if (id === "wpn_bram_maul") return thornMaul(heldModels.hammer);
+  if (id === "wpn_heartwood_axe") return heartwoodHatchet(heldModels.hammer);
+  if (id === "wpn_cookie_blade") return cookieBlade(heldModels.hammer);
+  if (id === "wpn_cookie_pick") return cookiePick(heldModels.hammer);
+  if (id === "wpn_crownbreaker_axe") return crownbreakerAxe(heldModels.hammer);
+  if (id === "wpn_stevie_flipper") return stevieFlipper(heldModels.hammer);
+  if (id === "wpn_finlay_longsword") return finlayLongsword(heldModels.hammer);
+  if (id === "wpn_smacko") return smacko(heldModels.hammer);
   if (id === "wpn_home_forged_blade") return homeBlade(heldModels.hammer);
   if (id === "wpn_home_forged_axe") return homeAxe(heldModels.hammer);
   if (id === "wpn_home_tongspear") return homeSpear(heldModels.hammer);

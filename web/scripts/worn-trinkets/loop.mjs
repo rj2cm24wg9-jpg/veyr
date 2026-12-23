@@ -1,6 +1,6 @@
 // The red collar's reward, played on the local realm by one real client: Boe falls to the player's own blows and Smacko
 // is won, the collar goes home to Elspeth, she gives his bell, it is worn from the bag, shows on the belt, swings, and is
-// still there after a reload. Then the three jewels. Needs seam.mjs --write first. Set up, not played: the road to Boe.
+// still there after a reload. Then the three jewels. Set up, not played: the road to Boe.
 //   npm run mp:build && node scripts/worn-trinkets/loop.mjs <folder>
 //   PHONE=1  QUALITY=low|medium|high  BEFORE=1 (seam left out: pictures only)  FROM=bell (skips the fight and Elspeth)
 import assert from "node:assert/strict";

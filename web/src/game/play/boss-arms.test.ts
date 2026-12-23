@@ -1,14 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three";
 import { finlayLongsword, stevieFlipper } from "./boss-arms.ts";
 import { Shapes } from "./trinket-shapes.ts";
 import { weaponModel } from "./weapons.ts";
-// @ts-expect-error plain script
-import { MODELS, SEAM } from "../../../scripts/boss-arms/seam.mjs";
-// @ts-expect-error plain script
-import { SEAM as TRINKETS, wire } from "../../../scripts/worn-trinkets/seam.mjs";
 
 const tris = (g: THREE.Object3D) => { let n = 0; g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; }); return n; };
 const box = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g);
@@ -54,20 +49,4 @@ test("the longsword reaches as far as the plain one did; the flipper is the size
   assert.ok(Math.abs(box(finlayLongsword(false)).max.y - box(weaponModel("wpn_steel_greatsword")).max.y) < 0.03);
   const b = box(stevieFlipper(false));
   assert.ok(b.max.y > 0.8 && b.max.x - b.min.x > 0.25);
-});
-
-test("the seam fits the files in this tree, once, alone or with the trinkets' seam in either order", () => {
-  const web = new URL("../../../", import.meta.url);
-  for (const f of new Set<string>(SEAM.map((s: { file: string }) => s.file))) {
-    const src = readFileSync(new URL(f, web), "utf8");
-    for (const order of [[SEAM], [SEAM, TRINKETS], [TRINKETS, SEAM]]) {
-      const wired = order.reduce((s, seam) => wire(f, s, seam), src);
-      for (const s of order.flat()) if (s.file === f) assert.equal(wired.split(s.add).length, 2, s.add);
-    }
-    assert.throws(() => wire(f, "nothing here", SEAM), /stands 0 times/);
-  }
-  for (const m of MODELS) {
-    assert.ok(existsSync(new URL(m.from, new URL("scripts/boss-arms/", web))), m.file);
-    assert.equal(m.row.replace(/"[^"]*"/g, "").split(",").length, 12, "a register row has twelve columns");
-  }
 });

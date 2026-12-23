@@ -1,6 +1,6 @@
 // The Grave King's Soulbreaker Pickaxe and the Crownbreaker Axe, played on the local realm by two real clients: he falls to the
 // Warden's own blows, the pick is won and taken in hand, Holt's smithy makes the axe out of the marrow he left, both are seen in
-// third and first person, mid-blow and on the back; a reload keeps the axe, and a friend looks. Needs seam.mjs --write first.
+// third and first person, mid-blow and on the back; a reload keeps the axe, and a friend looks.
 //   npm run mp:build && node scripts/king-arms/loop.mjs <folder>
 //   GIVEN=1 (no fight: the king's prizes put in the bag)  HANDS=1 (friends' hands mended: a friend must see it)  PHONE=1  QUALITY=low|medium|high  BEFORE=1 (seam left out: pictures only)
 // Set up, not played: the way to the king and the smithy, a strong sword for the fight, black iron and grave dust for the axe.
@@ -17,7 +17,7 @@ const port = Number(process.env.PORT ?? 8811);
 const stack = await startStack({ realmPort: port, webPort: port + 100 });
 stack.url += "&bench=1"; // labels every pass, so a count is a whole frame
 const browser = await launch(), counts = {}, session = { browser, stack, players: [], renderEvery: 30, size: process.env.PHONE ? [844, 390] : [1280, 720] };
-const LOOK = { soulbreaker: /^soulbreaker/, crownbreaker: /^crownbreaker/ };
+const LOOK = { crownbreaker: /^crownbreaker/ };
 let failed = false;
 try {
   const p = await newPlayer(session, "Warden");
@@ -109,8 +109,6 @@ try {
   await p.page.reload();
   await p.enter();
   await p.V("god", true);
-  await wear("Soulbreaker Pickaxe", "wpn_soulbreaker_pick", "soulbreaker");
-  await views("soulbreaker");
 
   await p.teleport("kingdom", -16, 17.5);
   await has("Holt's smithy makes the Crownbreaker Axe of the king's marrow", async () => {

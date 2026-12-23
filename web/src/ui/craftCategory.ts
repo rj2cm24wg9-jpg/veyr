@@ -33,3 +33,14 @@ export function craftableTimes(inputs: readonly { n: number; have: number }[]): 
   if (!inputs.length) return 0;
   return Math.max(0, Math.min(...inputs.map((i) => Math.floor(i.have / Math.max(1, i.n)))));
 }
+
+/**
+ * Why a homestead recipe is locked, unless the screen already says it. The lock can be the same words as the
+ * "Unlocks at level N" line or, beside the station, a restatement of "Needs <station>".
+ */
+export function craftLockNote(c: { stationLock?: string; locked: boolean; level: number }, stationShown?: string): string | null {
+  if (!c.stationLock) return null;
+  if (c.locked && c.stationLock === `Unlocks at level ${c.level}`) return null;
+  if (stationShown && c.stationLock === `Requires ${stationShown}`) return null;
+  return c.stationLock;
+}

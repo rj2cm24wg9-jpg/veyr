@@ -180,7 +180,8 @@ export class ContactShadows {
           vTint = vec3( 0.0 );
           vP = position.xz;
           vKind = vec2( floor( aKind.x ), fract( aKind.x ) );
-          if ( aKind.x > 6.5 && aKind.x < ${MARK.fall.toFixed(1)} ) {
+          // by the whole number: the roll behind the point would carry half the scrapes over
+          if ( vKind.x > 6.5 && vKind.x < 8.5 ) {
             // the matrix of these holds no turn: how fast it was thrown, its size and growth, and where from
             float age = uNow - aKind.y;
             float t = age / aKind.z;
@@ -192,7 +193,7 @@ export class ContactShadows {
             float turn = vKind.y * 6.2831853 + ( puff ? 0.0 : age * 9.0 );
             vP = position.xz;
             vWash = t;
-            vTint = aKind.w < 0.5 ? vec3( 0.36, 0.26, 0.16 ) : aKind.w < 1.5 ? vec3( 0.10, 0.13, 0.03 ) : aKind.w < 2.5 ? vec3( 0.22, 0.195, 0.18 ) : aKind.w < 3.5 ? vec3( 0.062, 0.046, 0.036 ) : vec3( 0.17, 0.195, 0.23 );
+            vTint = aKind.w < 0.5 ? vec3( 0.36, 0.26, 0.16 ) : aKind.w < 1.5 ? vec3( 0.10, 0.13, 0.03 ) : aKind.w < 2.5 ? vec3( 0.22, 0.195, 0.18 ) : aKind.w < 3.5 ? vec3( 0.062, 0.046, 0.036 ) : aKind.w < 4.5 ? vec3( 0.17, 0.195, 0.23 ) : vec3( 0.36, 0.25, 0.14 );
             if ( ! puff && aKind.w < 0.5 ) vTint *= 0.35;
             vec4 b = viewMatrix * vec4( c, 1.0 );
             vec2 o = vec2( position.x, - position.z ) * size;
@@ -202,7 +203,7 @@ export class ContactShadows {
             return;
           }
           // 0 dry, 1 washed out; it spreads as it goes, blood the most
-          vWash = vKind.x < 0.5 ? 0.0 : clamp( ( uRain - aKind.w ) / ( vKind.x > 8.5 ? ${SOAK.fall.toFixed(1)} : vKind.x > 5.5 ? ${SOAK.skid.toFixed(1)} : vKind.x > 4.5 ? ${SOAK.blood.toFixed(1)} : ${SOAK.print.toFixed(1)} ), 0.0, 1.0 );
+          vWash = vKind.x < 0.5 ? 0.0 : clamp( ( uRain - aKind.w ) / ( vKind.x > 11.5 ? ${SOAK.heap.toFixed(1)} : vKind.x > 10.5 ? ${SOAK.scratch.toFixed(1)} : vKind.x > 9.5 ? ${SOAK.scuff.toFixed(1)} : vKind.x > 8.5 ? ${SOAK.fall.toFixed(1)} : vKind.x > 5.5 ? ${SOAK.skid.toFixed(1)} : vKind.x > 4.5 ? ${SOAK.blood.toFixed(1)} : ${SOAK.print.toFixed(1)} ), 0.0, 1.0 );
           vec4 v = viewMatrix * instanceMatrix * vec4( position.x * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.25 ) ), position.y, position.z * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.0 ) ), 1.0 );
           vFar = 1.0 - smoothstep( 22.0, 34.0, -v.z );
           if ( aKind.x > 0.5 ) vFar = ( 1.0 - smoothstep( 20.0, 32.0, -v.z ) ) * ( 1.0 - smoothstep( 0.75, 1.0, ( uNow - aKind.y ) / aKind.z ) ) * ( 1.0 - smoothstep( 0.1, 1.0, vWash ) );
@@ -213,6 +214,41 @@ export class ContactShadows {
         // an oval pressed at c, r across and long: 1 inside, soft at the rim, and softer as rain works at it
         float dent( vec2 p, vec2 c, vec2 r ) { return 1.0 - smoothstep( 0.55 - 0.55 * vWash, 1.0, length( ( p - c ) / r ) ); }
         void main() {
+          if ( vKind.x > 11.5 ) {
+            // earth pushed up in a crescent ahead of what slid: lit on the near side, dark beyond; scraped bare behind it
+            float s = vKind.y * 6.2831853;
+            float r = length( ( vP - vec2( 0.0, -0.4 ) ) / vec2( 1.0, 1.25 ) ) + 0.05 * sin( vP.x * 7.0 + s ) + 0.03 * sin( vP.x * 17.0 + s * 3.0 );
+            float front = smoothstep( -0.25, 0.3, vP.y );
+            float bank = smoothstep( 0.52, 0.72, r ) * ( 1.0 - smoothstep( 0.86, 1.04, r ) ) * front;
+            float bare = ( 1.0 - smoothstep( 0.35, 0.75, r ) ) * smoothstep( -0.95, -0.2, vP.y );
+            float pool = smoothstep( 0.35, 0.8, uWet.x ) * ( 1.0 - smoothstep( 0.3, 0.55, r ) ) * smoothstep( -0.7, -0.2, vP.y );
+            vec3 c = mix( vec3( 0.2, 0.135, 0.085 ) * ( 1.0 - 0.65 * uWet.x ), vec3( 0.03, 0.02, 0.018 ), smoothstep( 0.74, 0.92, r ) );
+            c = mix( vec3( 0.045, 0.03, 0.022 ), c, bank );
+            c = mix( c, vec3( 0.15, 0.165, 0.195 ), pool * 0.8 );
+            gl_FragColor = vec4( c * mix( 0.1, 1.0, uDay ), max( bank * 0.85, max( bare * 0.5, pool * 0.75 ) ) * vFar );
+            #include <colorspace_fragment>
+            return;
+          }
+          if ( vKind.x > 9.5 ) {
+            // stone is scuffed pale, planks are scratched to the raw; the lines keep their places along the whole slide
+            bool wood = vKind.x > 10.5;
+            float s = vKind.y * 6.2831853;
+            float m = 0.0;
+            for ( int i = 0; i < 6; i ++ ) {
+              float k = float( i );
+              float x = -0.7 + 0.28 * k + 0.1 * sin( k * 5.3 + s );
+              float w = 0.075 + 0.04 * sin( k * 2.7 + s );
+              m = max( m, ( 1.0 - smoothstep( w * 0.2, w, abs( vP.x - x ) ) ) * ( 0.6 + 0.35 * sin( k * 3.7 + s ) ) );
+            }
+            float haze = 1.0 - smoothstep( 0.0, 1.0, abs( vP.x ) );
+            // each length fades out as the next fades in
+            m = max( m, haze * ( wood ? 0.15 : 0.45 ) ) * ( 1.0 - smoothstep( 0.6, 1.0, abs( vP.y ) ) );
+            // wet stone shows no dust, only where the water was wiped aside
+            vec3 c = wood ? vec3( 0.34, 0.23, 0.13 ) * ( 1.0 - 0.45 * uWet.x ) : mix( vec3( 0.33, 0.29, 0.25 ), vec3( 0.17, 0.19, 0.225 ), uWet.x );
+            gl_FragColor = vec4( c * mix( 0.1, 1.0, uDay ), m * 0.6 * vFar );
+            #include <colorspace_fragment>
+            return;
+          }
           if ( vKind.x > 8.5 ) {
             // where a body fell: pressed dark in the middle, a broken pale lip pushed up round it; in the wet it holds water
             float s = vKind.y * 6.2831853;
@@ -262,9 +298,15 @@ export class ContactShadows {
             else if ( vKind.x < 4.5 ) m = max( dent( p, vec2( 0.0, -0.38 ), vec2( 0.62, 0.5 ) ), max( dent( q, vec2( 0.27, 0.62 ), vec2( 0.24, 0.36 ) ), dent( q, vec2( 0.72, 0.2 ), vec2( 0.24, 0.34 ) ) ) );
             else if ( vKind.x > 5.5 ) {
               // two ragged ruts and the turf rubbed between them; the ends overlap the next length
-              float w = 0.05 * sin( p.y * 3.0 + vKind.y * 6.2831853 ) + 0.03 * sin( p.y * 13.0 + vKind.y * 40.0 );
+              // straight where it meets the next, so a long scrape reads as one
+              float w = ( 0.05 * sin( p.y * 3.0 + vKind.y * 6.2831853 ) + 0.02 * sin( p.y * 7.0 + vKind.y * 40.0 ) ) * ( 1.0 - smoothstep( 0.2, 0.6, abs( p.y ) ) );
               m = max( 1.0 - smoothstep( 0.12, 0.3, abs( q.x - 0.5 + w ) ) * ( 1.0 - 0.4 * vWash ), 0.4 * ( 1.0 - smoothstep( 0.5, 0.95, q.x + w ) ) );
+              // in the wet the ruts run with water
+              float deep = ( 1.0 - smoothstep( 0.05, 0.17, abs( q.x - 0.5 + w ) ) ) * smoothstep( 0.35, 0.8, uWet.x );
               m *= 0.75 * ( 1.0 - smoothstep( 0.6, 1.0, abs( p.y ) ) );
+              gl_FragColor = vec4( mix( vec3( 0.013, 0.008, 0.012 ), vec3( 0.15, 0.165, 0.195 ), deep * 0.6 ) * mix( 0.1, 1.0, uDay ), m * 0.75 * vFar );
+              #include <colorspace_fragment>
+              return;
             }
             else {
               float s = vKind.y * 6.2831853;

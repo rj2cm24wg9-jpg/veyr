@@ -1,9 +1,9 @@
 HELD, not applied: for the owner of web/src/game/Game.ts. Apply with `git apply` from the repository root.
 In the order of the file:
-1. The player, struck backwards, scrapes the ground and throws it up as foes do (engine/tracks.ts, engine/spray.ts). Type-checked only.
+1. The player, struck backwards, scrapes the ground and throws it up as foes do (engine/tracks.ts, engine/spray.ts). Type-checked only. No longer needed since SKID-02, which reads the blow from the player itself; harmless if applied.
 2. Single-player riders are thrown off the moment they mount, because `online` is also set in a solo realm. Tried in a throwaway build: riding works.
 3. No dry dust under a player sprinting in the rain; engine/spray.ts draws the splash. Type-checked only.
-Bosses are left out: their shared type (play/boss.ts) has no knock-back speed to read.
+Bosses need nothing here either: SKID-02 reads theirs the same way.
 
 diff --git a/web/src/game/Game.ts b/web/src/game/Game.ts
 index 6dc754d3..f4be0489 100644

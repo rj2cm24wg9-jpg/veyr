@@ -16,7 +16,7 @@ export const SPRAY = SLID + STEPPED;
 /** The numbers the shader knows these by, after the prints' own. */
 export const PUFF = 7;
 export const CLOD = 8;
-export const TINT = { earth: 0, turf: 1, stone: 2, mud: 3, water: 4 } as const;
+export const TINT = { earth: 0, turf: 1, stone: 2, mud: 3, water: 4, wood: 5 } as const;
 
 export type Bit = { mark: number; tint: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; grow: number; lasts: number; seed: number };
 
@@ -33,7 +33,7 @@ export const GRAVITY = 9.8;
 
 /** What one stretch of slide, or the end of one, throws up. `roll` gives 0..1. */
 export function kick(s: Slide, wet: number, roll: () => number): Bit[] {
-  if (s.under === "wood") return [];
+  if (s.under === "wood") return s.step || s.slam || s.fall ? [] : splinter(s, wet, roll);
   if (s.step) return tread(s, wet, roll);
   if (s.slam) return crash(s, wet, roll);
   if (s.fall) return thud(s, s.fall, wet, roll);
@@ -61,6 +61,23 @@ export function kick(s: Slide, wet: number, roll: () => number): Bit[] {
     const on = s.end ? 0.4 + 1.8 * roll() : 0.2 + hard * 1.6 * roll();
     const vy = 1.5 + 1.6 * hard * roll() + (s.end ? 0.5 : 0);
     out.push({ mark: CLOD, tint: s.under === "stone" ? TINT.water : muddy ? TINT.mud : s.under === "grass" && i % 2 ? TINT.turf : TINT.earth, x: s.x + fz * Math.sign(side) * 0.2 * big, y: 0.06, z: s.z - fx * Math.sign(side) * 0.2 * big, vx: fx * on + fz * side, vy, vz: fz * on - fx * side, size: (muddy ? 0.12 : 0.075) * drop * big * (0.7 + 0.7 * roll()), grow: 0, lasts: (2 * vy) / GRAVITY + 0.03, seed: roll() });
+  }
+  return out;
+}
+
+/** Planks do not come up as dust: chips of them do, and what rain lay on them. */
+function splinter(s: Slide, wet: number, roll: () => number): Bit[] {
+  const big = Math.min(1.7, Math.max(0.7, s.r / 0.5));
+  const fx = Math.sin(s.yaw);
+  const fz = Math.cos(s.yaw);
+  const out: Bit[] = [];
+  const chips = s.end ? 7 : 1;
+  for (let i = 0; i < chips + (wet >= MUDDY ? chips : 0); i++) {
+    const water = i >= chips;
+    const side = (i % 2 ? 1 : -1) * (0.3 + 1.2 * roll());
+    const on = 0.3 + (s.end ? 1.9 : 0.9) * roll();
+    const vy = 1.4 + 1.5 * roll();
+    out.push({ mark: CLOD, tint: water ? TINT.water : TINT.wood, x: s.x + fz * Math.sign(side) * 0.2 * big, y: 0.06, z: s.z - fx * Math.sign(side) * 0.2 * big, vx: fx * on + fz * side, vy, vz: fz * on - fx * side, size: 0.05 * big * (0.7 + 0.7 * roll()), grow: 0, lasts: (2 * vy) / GRAVITY + 0.03, seed: roll() });
   }
   return out;
 }

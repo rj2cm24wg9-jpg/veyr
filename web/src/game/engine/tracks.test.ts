@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { BEASTS, footOf, LASTS, MARK, PEOPLE, PRINTS, SOAK, Tracks, type Print, type Underfoot, type Walker } from "./tracks.ts";
+import { BEASTS, footOf, LASTS, MARK, PEOPLE, PRINTS, SOAK, soakOf, Tracks, type Print, type Underfoot, type Walker } from "./tracks.ts";
 import { ContactShadows } from "./dusk.ts";
 
 const flat = () => 0;
@@ -57,7 +57,7 @@ test("a body thrown back scrapes the ground without a gap, and does not step", (
   const p = walk(body("boot", { thrown: true }), 5, 3);
   assert.ok(p.length > 5 && p.every((q) => q.mark === MARK.skid));
   for (let i = 1; i < p.length; i++) assert.ok(p[i].z - p[i].long < p[i - 1].z + p[i - 1].long, "each length meets the last");
-  assert.equal(walk(body("boot", { thrown: true }), 5, 3, "stone").length, 0);
+  assert.ok(walk(body("boot", { thrown: true }), 5, 3, "stone").every((q) => q.mark === MARK.scuff), "stone is scuffed, not rutted");
 });
 
 test("a crowd never rubs out a trail, and the oldest print gives way", () => {
@@ -161,4 +161,94 @@ test("a print made in the rain starts whole: only rain that falls on it counts",
   for (let i = 0; i < 60; i++) { w.z += 0.05; now += 1 / 60; look(); }
   assert.ok(c.mesh.count > 0);
   c.dispose();
+});
+
+/** Shoved along -z, facing +z, by a blow that dies away; everything laid, and where it came to rest. */
+function shove(more: Partial<Walker>, who: object, under: Underfoot = "dirt", speed = 12) {
+  const t = new Tracks();
+  const w = body("boot", { who, yaw: 0, ...more });
+  const out: Print[] = [];
+  const ends: number[] = [];
+  let now = 5;
+  for (let v = speed; now < 6.5; v *= 0.9) {
+    if ("kz" in who) (who as { kx: number; kz: number }).kz = -v;
+    w.z -= v / 60; now += 1 / 60;
+    out.push(...t.step([w], now, on(under), flat));
+    ends.push(...t.slides.filter((s) => s.end).map((s) => s.z));
+  }
+  return { out, ends, z: w.z };
+}
+
+test("a slide leaves the floor's own scrape, and a heap where it stops in earth", () => {
+  const marks = (u: Underfoot) => [...new Set(shove({ thrown: true }, {}, u).out.map((p) => p.mark))];
+  assert.deepEqual(marks("dirt"), [MARK.skid, MARK.heap]);
+  assert.deepEqual(marks("grass"), [MARK.skid, MARK.heap]);
+  assert.deepEqual(marks("stone"), [MARK.scuff]);
+  assert.deepEqual(marks("wood"), [MARK.scratch]);
+  const { out, ends, z } = shove({ thrown: true }, {});
+  const heaps = out.filter((p) => p.mark === MARK.heap);
+  assert.equal(heaps.length, 1);
+  assert.equal(ends.length, 1);
+  assert.equal(new Set(out.filter((p) => p.mark === MARK.skid).map((p) => p.seed)).size, 1, "one scrape, one grain");
+  assert.ok(heaps[0].z < ends[0] && Math.abs(heaps[0].z - z) < 0.6, "ahead of the body, the way it was going");
+});
+
+test("a heavier body leaves a wider scrape and a bigger heap", () => {
+  const [a, b] = [0.5, 1].map((r) => shove({ thrown: true, r }, {}).out);
+  assert.ok(b[0].wide > a[0].wide * 1.5 && b.at(-1)!.wide > a.at(-1)!.wide * 1.5);
+});
+
+test("a player struck back slides too: by its own word here, by how it moves on another's screen", () => {
+  const skids = (r: { out: Print[] }) => r.out.filter((p) => p.mark === MARK.skid).length;
+  assert.ok(skids(shove({}, { kx: 0, kz: 0 })) > 3);
+  assert.ok(skids(shove({}, { cid: "b" })) > 3);
+  assert.equal(skids(shove({ yaw: Math.PI }, { kx: 0, kz: 0 })), 0, "a lunge is not a shove");
+  assert.equal(skids(shove({ foot: "shoe" }, { kx: 0, kz: 0 })), 0, "nor does a rider scrape");
+  assert.equal(skids(shove({}, { cid: "b" }, "dirt", 3)), 0, "backing away from a foe is walking");
+  assert.equal(skids(shove({}, { kx: 0, kz: 0, y: 2, def: { id: "boe" } })), 0, "a boss in the air touches nothing");
+});
+
+test("a charge that stops short heaps the earth up", () => {
+  const t = new Tracks();
+  const w = body("paw", { r: 0.95, who: {} });
+  const out: Print[] = [];
+  for (let i = 0; i < 90; i++) { if (i < 60) w.z += 9 / 60; out.push(...t.step([w], 5 + i / 60, on("dirt"), flat)); }
+  const heap = out.filter((p) => p.mark === MARK.heap);
+  assert.equal(heap.length, 1);
+  assert.ok(heap[0].z > w.z);
+});
+
+test("every mark fades by itself, and rain takes each in its own time", () => {
+  for (const mark of Object.values(MARK)) assert.ok(soakOf(mark) > 0);
+  assert.equal(soakOf(MARK.heap), SOAK.heap);
+  assert.equal(soakOf(MARK.paw), SOAK.print);
+  assert.ok(shove({ thrown: true }, {}, "stone").out.every((p) => p.lasts <= LASTS.people));
+});
+
+test("the shader tells marks apart by the whole number, never by the roll behind the point", () => {
+  const c = new ContactShadows(new THREE.Group());
+  const { vertexShader, fragmentShader } = c.mesh.material as THREE.ShaderMaterial;
+  c.dispose();
+  // a skid of 6.7 once went the way of the spray, and lay across its own trail
+  assert.deepEqual([...vertexShader.matchAll(/aKind\.x\s*[<>]=?\s*([\d.]+)/g)].map((m) => m[1]).filter((n) => +n > 1 && +n % 1), [], "a half-way mark splits a kind in two");
+  assert.ok(!fragmentShader.includes("aKind"));
+});
+
+test("a slide ends once, though it stutters or the body is taken away first", () => {
+  const go = (speeds: number[], gone: boolean) => {
+    const t = new Tracks();
+    const w = body("boot", { who: {}, thrown: true, yaw: 0 });
+    const out: Print[] = [];
+    let ends = 0;
+    let now = 5;
+    const look = (l: Walker[]) => { out.push(...t.step(l, now, on("dirt"), flat)); ends += t.slides.filter((s) => s.end).length; };
+    for (const v of speeds) { now += 0.1; w.z -= v * 0.1; look([w]); }
+    if (gone) for (let i = 0; i < 20; i++) { now += 0.1; look([]); }
+    return { slots: new Set(out.filter((p) => p.mark === MARK.heap).map((p) => p.slot)).size, ends };
+  };
+  assert.deepEqual(go([0, 9, 9, 0, 9, 9, 0, 0], false), { slots: 1, ends: 1 });
+  assert.deepEqual(go([0, 9, 9, 9], true), { slots: 1, ends: 1 });
+  assert.deepEqual(go([0, 9, 9, 0, 0], true), { slots: 1, ends: 1 });
+  const twice = go([0, 9, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 9, 0], false);
+  assert.deepEqual(twice, { slots: 2, ends: 2 }, "two blows, two heaps");
 });

@@ -36,12 +36,14 @@ test("walking, a shuffle and a body in the air throw up nothing", () => {
   assert.equal(thrown(foe({ y: 1 }), 12).length, 0);
 });
 
-test("dry earth is dust and clods, grass has turf in it, stone only grit, planks nothing", () => {
+test("dry earth is dust and clods, grass has turf in it, stone only grit, planks only chips", () => {
   const of = (under: Underfoot, wet = 0) => kick(slide({ under, end: true }), wet, dice());
   assert.ok(of("dirt").some((b) => b.mark === PUFF) && of("dirt").some((b) => b.mark === CLOD));
   assert.ok(of("grass").some((b) => b.tint === TINT.turf));
   assert.ok(of("stone").length && of("stone").every((b) => b.mark === PUFF && b.tint === TINT.stone));
-  assert.equal(of("wood").length, 0);
+  assert.ok(of("wood").length && of("wood").every((b) => b.mark === CLOD && b.tint === TINT.wood));
+  assert.ok(of("wood", 1).every((b) => b.tint === TINT.wood || b.tint === TINT.water));
+  assert.equal(kick(slide({ under: "wood", step: true }), 1, dice()).length, 0, "feet leave planks alone");
   assert.ok(of("dirt", 1).length && of("dirt", 1).every((b) => b.tint === TINT.mud && b.lasts < 0.8), "wet: mud, and nothing hangs in the air");
   assert.ok(of("stone", 1).every((b) => b.tint === TINT.water));
   assert.ok(of("dirt").length > kick(slide(), 0, dice()).length, "the stop is the bigger kick");

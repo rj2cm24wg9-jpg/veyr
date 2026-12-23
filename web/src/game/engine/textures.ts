@@ -253,8 +253,112 @@ export const barkTex = (pale = false) =>
 export const leafTex = (kind: "oak" | "beech" | "pine" | "bush" = "oak") =>
   make("leaf_" + kind, 256, 256, (g, w, h, r) => paintLeaves(g, w, h, r, kind), { repeat: false });
 
+/** Below this alpha a leaf texel is cut away; the same number as `alphaTest` on the foliage material. */
+export const FOLIAGE_CUTOFF = 0.45;
+
+const toLinear = Float32Array.from({ length: 256 }, (_, i) => (i <= 10 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4));
+/** Linear 0..1 to an sRGB byte; indexed by the square root so the dark end keeps its steps. */
+const SRGB = Uint8Array.from({ length: 4097 }, (_, i) => {
+  const v = (i / 4096) ** 2;
+  return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+});
+const toByte = (v: number) => SRGB[Math.round(Math.sqrt(Math.min(1, v)) * 4096)];
+
+/** Passes of a small blur per mip level: the near levels stay crisp, the far ones become soft clumps several pixels wide. */
+const FAR_BLUR = [0, 1, 4, 6, 4];
+/** How far each level's leaf colour moves to that of the level two smaller, so a far crown is masses of tone and not single leaves. */
+const FAR_CALM = [0, 0.15, 0.55, 0.8, 0.8];
+
+/**
+ * The mip chain for cut-out leaves, built by hand because the GPU's own chain turns distant crowns to grain:
+ * it averages in the black behind the leaves, thins them out until single pixels survive, and leaves
+ * pixel-sized holes that nothing smooths on Low (no antialiasing there).
+ * Each level here averages leaf colour only, softens with distance, and keeps the share of texels that pass
+ * the alpha test equal to the full-size painting, separately for each of the `tiles` x `tiles` leaf kinds.
+ * Input is canvas RGBA (top row first); output is texture order (bottom row first). No shader or draw cost.
+ */
+export function foliageMips(src: ArrayLike<number>, size: number, tiles: number, cutoff = FOLIAGE_CUTOFF) {
+  // premultiplied linear colour, so empty texels carry no weight
+  const pyramid: { n: number; px: Float32Array }[] = [];
+  const base = new Float32Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4, o = ((size - 1 - y) * size + x) * 4;
+      const a = src[i + 3] / 255;
+      for (let c = 0; c < 3; c++) base[o + c] = toLinear[src[i + c]] * a;
+      base[o + 3] = a;
+    }
+  }
+  pyramid.push({ n: size, px: base });
+  while (pyramid[pyramid.length - 1].n > 1) {
+    const { n: m, px: from } = pyramid[pyramid.length - 1];
+    const n = m / 2, px = new Float32Array(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let c = 0; c < 4; c++) {
+      const i = (y * 2 * m + x * 2) * 4 + c;
+      px[(y * n + x) * 4 + c] = (from[i] + from[i + 4] + from[i + m * 4] + from[i + m * 4 + 4]) / 4;
+    }
+    pyramid.push({ n, px });
+  }
+  // colour behind the leaves: from the next smaller level, so the edge of a leaf fades into leaf and never into black
+  const colour: Float32Array[] = [];
+  for (let l = pyramid.length - 1; l >= 0; l--) {
+    const { n, px } = pyramid[l], up = n > tiles ? colour[l + 1] : undefined, out = new Float32Array(n * n * 3);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y * n + x, a = px[i * 4 + 3], p = ((y >> 1) * (n >> 1) + (x >> 1)) * 3;
+      for (let c = 0; c < 3; c++) out[i * 3 + c] = up ? px[i * 4 + c] + (1 - a) * up[p + c] : px[i * 4 + c] / (a || 1);
+    }
+    colour[l] = out;
+  }
+  const calm = (level: number, x: number, y: number, c: number) => {
+    const { n } = pyramid[level], own = colour[level][(y * n + x) * 3 + c], amount = FAR_CALM[Math.min(level, FAR_CALM.length - 1)];
+    if (!amount) return own;
+    const far = Math.min(level + 2, pyramid.length - 1 - Math.log2(tiles)); // never past one texel per tile
+    if (far <= level) return own;
+    // bilinear, held inside the tile
+    const f = pyramid[far].n, step = n / f, per = f / tiles, tx = Math.floor((x * tiles) / n) * per, ty = Math.floor((y * tiles) / n) * per;
+    const u = Math.min(tx + per - 1, Math.max(tx, (x + 0.5) / step - 0.5)), v = Math.min(ty + per - 1, Math.max(ty, (y + 0.5) / step - 0.5));
+    const x0 = Math.floor(u), y0 = Math.floor(v), x1 = Math.min(tx + per - 1, x0 + 1), y1 = Math.min(ty + per - 1, y0 + 1);
+    const at = (px: number, py: number) => colour[far][(py * f + px) * 3 + c];
+    const top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * (u - x0), low = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * (u - x0);
+    return own + (top + (low - top) * (v - y0) - own) * amount;
+  };
+  const want: number[] = [];
+  return pyramid.map(({ n, px }, level) => {
+    const data = new Uint8Array(n * n * 4);
+    const t = Math.max(1, Math.floor(n / tiles)), across = Math.floor(n / t);
+    for (let tile = 0; tile < across * across; tile++) {
+      const x0 = (tile % across) * t, y0 = Math.floor(tile / across) * t;
+      let alpha = new Float32Array(t * t);
+      for (let i = 0; i < t * t; i++) alpha[i] = px[((y0 + Math.floor(i / t)) * n + x0 + (i % t)) * 4 + 3];
+      for (let k = FAR_BLUR[Math.min(level, FAR_BLUR.length - 1)]; k > 0; k--) alpha = blur(alpha, t);
+      if (level === 0) want[tile] = alpha.reduce((s, a) => s + (a > cutoff ? 1 : 0), 0) / (t * t);
+      else if (across === tiles) {
+        // put the cut at the level that keeps `want`, with the full 0..1 range either side of it so rounding to a byte loses nothing
+        const sorted = Float32Array.from(alpha).sort(), last = t * t - 1;
+        const cut = sorted[Math.min(last, Math.round((1 - want[tile]) * t * t))], span = sorted[last] - sorted[0];
+        if (span > 0) for (let i = 0; i <= last; i++) alpha[i] = cutoff + 0.004 + (alpha[i] - cut) / span;
+      }
+      for (let i = 0; i < t * t; i++) {
+        const o = (y0 + Math.floor(i / t)) * n + x0 + (i % t);
+        for (let c = 0; c < 3; c++) data[o * 4 + c] = toByte(calm(level, x0 + (i % t), y0 + Math.floor(i / t), c));
+        data[o * 4 + 3] = Math.max(0, Math.min(255, Math.round(alpha[i] * 255)));
+      }
+    }
+    return { data, width: n, height: n };
+  });
+}
+
+/** One 1-2-1 pass each way, held inside the tile so one leaf kind never bleeds into the next. */
+function blur(a: Float32Array, t: number) {
+  const mid = new Float32Array(t * t), out = new Float32Array(t * t);
+  const lo = (i: number) => Math.max(0, i - 1), hi = (i: number) => Math.min(t - 1, i + 1);
+  for (let y = 0; y < t; y++) for (let x = 0; x < t; x++) mid[y * t + x] = (a[y * t + lo(x)] + 2 * a[y * t + x] + a[y * t + hi(x)]) / 4;
+  for (let y = 0; y < t; y++) for (let x = 0; x < t; x++) out[y * t + x] = (mid[lo(y) * t + x] + 2 * mid[y * t + x] + mid[hi(y) * t + x]) / 4;
+  return out;
+}
+
 /** All foliage in one texture: oak, beech, pine, bush quadrants, plus a solid patch that trunks sample. */
-export const foliageTex = () =>
+const foliagePaint = () =>
   make("foliage", 512, 512, (g, w, h, r) => {
     g.clearRect(0, 0, w, h);
     const quads: [string, number, number][] = [["oak", 0, 256], ["beech", 256, 256], ["pine", 0, 0], ["bush", 256, 0]];
@@ -270,6 +374,29 @@ export const foliageTex = () =>
     g.fillStyle = "rgb(214,206,194)";
     g.fillRect(0, h - 12, 12, 12);
   }, { repeat: false });
+
+let foliageMap: THREE.Texture | undefined;
+/** The painted foliage with its own mip chain (see foliageMips). */
+export const foliageTex = (): THREE.Texture => (foliageMap ??= foliageFrom(foliagePaint()));
+
+/** `painted` with hand-built mips, or `painted` itself where its pixels cannot be read or cannot be trusted. */
+export function foliageFrom(painted: THREE.Texture): THREE.Texture {
+  const c = painted.image as HTMLCanvasElement;
+  const src = c.getContext("2d")?.getImageData(0, 0, c.width, c.height)?.data;
+  // a browser guarding against fingerprinting hands back made-up pixels: trust the read only if the trunk patch and an empty corner are right
+  const px = (x: number, y: number, channel: number) => src![(y * c.width + x) * 4 + channel];
+  const near = (v: number, want: number) => Math.abs(v - want) < 12;
+  if (!src || ![214, 206, 194, 255].every((v, i) => near(px(6, c.height - 6, i), v)) || !near(px(c.width - 1, 0, 3), 0)) return painted;
+  const mips = foliageMips(src, c.width, 2);
+  const t = new THREE.DataTexture(mips[0].data, c.width, c.height);
+  t.mipmaps = mips;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.anisotropy = painted.anisotropy;
+  t.needsUpdate = true;
+  return t;
+}
 
 function paintLeaves(g: CanvasRenderingContext2D, w: number, h: number, r: Rand, kind: "oak" | "beech" | "pine" | "bush") {
   {

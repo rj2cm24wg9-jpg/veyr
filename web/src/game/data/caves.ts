@@ -75,6 +75,8 @@ export type CaveDef = {
   mobs: [string, number][];
   /** a hidden room up a crawl, with what was left in it */
   secret?: [string, number][];
+  /** what is said over it, where the room has a story of its own */
+  secretText?: string;
   /** the cache in the deepest room */
   hoard: [string, number][];
   /** a rune stone near the mouth */
@@ -171,6 +173,7 @@ export const CAVES = [
     tier: "expert", level: [14, 17], biome: "frost", size: "large", seed: 5113,
     rooms: ["hall", "crystal", "lake", "shaft", "treasure"], branches: ["crystal", "hall"], ores: [["rimeglass", 4], ["sapphire", 2], ["blackiron", 2], ["silver", 2]], mobs: [["ghost", 3], ["skeleton", 3], ["cave_bat", 3], ["undead_knight", 1]],
     secret: [["wpn_rimefang", 1], ["mat_rimeglass", 3], ["coin_crown", 200]],
+    secretText: "The lid lifts, and the light turns for home. You sketch the place, then follow it.",
     hoard: [["mat_rimeglass", 3], ["gem_sapphire", 1], ["cons_greater_draught", 2], ["coin_crown", 220]],
     lore: "\"It is not winter. Winter ends. This is the cold the Grave King kept for himself, and he has stopped needing it.\"",
   },
@@ -522,6 +525,6 @@ export function caveFinds(def: CaveDef): CaveFind[] {
   const deep = trunk[trunk.length - 1];
   out.push({ id: `c_${def.id}`, cave: def.id as CaveId, x: deep.x, z: deep.z + deep.r * 0.4, kind: "cache", loot: [...def.hoard], text: `A hoard in ${deep.name.replace(/^The /, "the ")} of ${def.name}. Whoever stacked it meant to come back.` });
   const secret = L.rooms.find((o) => o.role === "secret");
-  if (secret && def.secret) out.push({ id: `c_${def.id}_secret`, cave: def.id as CaveId, x: secret.x, z: secret.z, kind: "cache", loot: [...def.secret], text: `Up a crawl nobody was meant to find: a cache in ${def.name}.` });
+  if (secret && def.secret) out.push({ id: `c_${def.id}_secret`, cave: def.id as CaveId, x: secret.x, z: secret.z, kind: "cache", loot: [...def.secret], text: def.secretText ?? `Up a crawl nobody was meant to find: a cache in ${def.name}.` });
   return out;
 }

@@ -2473,6 +2473,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         worldFlag(f).catch(() => (worldFlags[f] = false));
       },
       say,
+      found,
       players: () => env.players(),
       hurt: (d, sx, sz) => void hurtPlayer(d, sx, sz, { knock: 1.2 }),
       shake: (a) => (shake = Math.max(shake, a)),
@@ -4531,6 +4532,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       visited: codex.z,
       survey: codex.survey?.[P.zone],
       surveys: codex.survey,
+      finds: codex.fd,
       places,
       objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text, land } : null,
       allies,

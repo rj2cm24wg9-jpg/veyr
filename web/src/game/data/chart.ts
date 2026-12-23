@@ -39,6 +39,8 @@ export type ChartInput = {
   survey?: string;
   /** every land's survey, so the cave journal can list mouths seen in other lands */
   surveys?: Partial<Record<string, string>>;
+  /** finds already taken (data/explore.ts), which some journal pages wait for */
+  finds?: readonly string[];
   /** NPCs and shop counters in world coordinates. */
   places?: readonly { k: "npc" | "shop"; x: number; z: number; label: string }[];
   /** the tracked objective, world position; `land` when that position is only the way toward another land */
@@ -125,7 +127,7 @@ export function chartOf(i: ChartInput): Chart {
       skulls: CAVE_TIERS[c.tier].skulls,
       entered: i.visited.includes(c.id),
       here: c.id === i.zone,
-      sketches: sketchesSeen(c.id, c.id === i.zone ? i.survey : i.surveys?.[c.id]),
+      sketches: sketchesSeen(c.id, c.id === i.zone ? i.survey : i.surveys?.[c.id], i.finds),
     })),
     lands: ZONE_IDS.map((id) => ({ id, name: ZONES[id].name, level: ZONES[id].level, here: id === i.zone, visited: id === i.zone || i.visited.includes(id) })),
   };

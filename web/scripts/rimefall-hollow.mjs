@@ -1,0 +1,112 @@
+// Past the Stilled Fall on foot: up the crawl to the Warm Hollow, its cache and journal page, the light home, and a page reload, on a production build:
+// node --experimental-strip-types scripts/rimefall-hollow.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low)
+import { mkdirSync } from "node:fs";
+import { arg, open } from "./lib/harness.mjs";
+import { CAVE_BY_ID } from "../src/game/data/caves.ts";
+import { CAVE_SKETCHES, HOLLOW_WAY, RIME_WAY, STILLED_FALL } from "../src/game/data/caveSketch.ts";
+import { toWorld } from "../src/game/data/zones.ts";
+
+const out = arg("out", "scripts/mp/.build/rimefall-hollow");
+mkdirSync(out, { recursive: true });
+const t0 = Date.now();
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: +arg("w", 844), height: +arg("h", 390), quality: "low", touch: true, query: "?bench=1&seed=7&tier=low" });
+const { V, page } = h;
+let bad = 0;
+const check = (ok, what) => { if (!ok) bad++; console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${ok ? "ok  " : "FAIL"} ${what}`); };
+const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+const state = () => V("state");
+const sketch = CAVE_SKETCHES.find((s) => s.id === "warmhollow"), c = CAVE_BY_ID[sketch.cave];
+const X = toWorld(c.id, 0, 0).x;
+const local = async () => { const s = await state(); return [s.x - X, s.z]; };
+/** Walks on the W key through cave-local points, turning toward each; true when the last is reached. */
+const walk = async (pts, each) => {
+  await page.keyboard.down("w");
+  let ok = true;
+  for (const [tx, tz] of pts) {
+    const end = Date.now() + 60_000;
+    for (;;) {
+      const [x, z] = await local();
+      if (Math.hypot(tx - x, tz - z) < 0.9) break;
+      if (Date.now() > end) { ok = false; break; }
+      await V("face", Math.atan2(tx - x, tz - z), 0.15);
+      if (await each?.(x, z)) { await page.keyboard.up("w"); return true; }
+      await page.waitForTimeout(60);
+    }
+  }
+  await page.keyboard.up("w");
+  return ok;
+};
+/** Opens the map from its button and reads the journal's pages as a player sees them. */
+const journal = async (name) => {
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /map/i.test(b.getAttribute("aria-label") || ""))?.click());
+  await page.waitForSelector(".vm-chart-pin", { state: "attached", timeout: 30_000 });
+  const pages = await page.evaluate(() => [...document.querySelectorAll(".vm-sketch")].map((f) => {
+    f.scrollIntoView({ block: "center" });
+    const b = f.getBoundingClientRect(), cap = f.querySelector("figcaption");
+    return { title: f.querySelector("b").textContent, fits: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight && cap.scrollWidth <= cap.clientWidth + 1 };
+  }));
+  await page.waitForTimeout(300);
+  if (name) await shot(name);
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.offsetParent && /close/i.test(b.getAttribute("aria-label") || ""))?.click());
+  await page.waitForFunction(() => window.__veyr.state().mode === "play", null, { timeout: 30_000 });
+  return pages;
+};
+const says = (t) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout: 15_000 }).then(() => true, () => false);
+const budget = async (where) => {
+  const p = (await V("benchFrame")).passes;
+  check(p.main.calls <= 120 && p.main.tris <= 250_000 && p.shadow.tris === 0, `${where}: inside the Low budget (${p.main.calls} calls, ${p.main.tris} triangles, ${p.shadow.tris} shadow)`);
+};
+const mine = async () => { const s = await state(), f = (await V("finds")).find((v) => v.id === sketch.find); return { got: f.got, x: f.at.x - X, z: f.at.z, bag: s.bag ?? s.inventory }; };
+try {
+  await h.enter("Delver");
+  await V("god", true);
+  await V("loadZone", c.id);
+  const bank = RIME_WAY.at(-1);
+  for (let k = 0; k < 2; k++) { await V("teleport", X + bank[0], bank[1], c.id); await V("soloPlace"); await h.settle(3); }
+  await V("face", Math.atan2(STILLED_FALL.x - bank[0], STILLED_FALL.z - bank[1]), 0.05);
+  await page.waitForTimeout(5000);
+  let j = await journal();
+  check(!j.some((p) => p.title === sketch.title), "the page is not in the journal yet");
+  check(await walk([[-1.4, 85.5], HOLLOW_WAY[1]]), "past the fall and over the bank");
+  await V("face", 0, 0.1); await page.waitForTimeout(1500);
+  await shot("1-frost-goes-on");
+  check(await walk([HOLLOW_WAY[2], [-4.8, 93.7]]), "into the shaft");
+  await V("face", Math.atan2(HOLLOW_WAY[3][0] - HOLLOW_WAY[2][0], HOLLOW_WAY[3][1] - HOLLOW_WAY[2][1]), 0.05); await page.waitForTimeout(1800);
+  await shot("2-warm-crack");
+  await budget("in the shaft");
+  check(await walk([HOLLOW_WAY[3], [-12, 92.4]]), "into the crawl");
+  await page.waitForTimeout(700);
+  await shot("3-crawl");
+  check(await walk([HOLLOW_WAY[4]]) && await says(sketch.title), `the hollow is named as you step in`);
+  let f = await mine();
+  await V("face", Math.atan2(f.x - HOLLOW_WAY[4][0], f.z - HOLLOW_WAY[4][1]), 0.05); await page.waitForTimeout(1500);
+  await shot("4-hollow");
+  await budget("in the hollow");
+  check(!f.got && await says("Open the cache"), "the cache can be opened");
+  await page.keyboard.press("e");
+  await page.waitForTimeout(900);
+  await shot("5-opened");
+  f = await mine();
+  check(f.got, "it opens");
+  await page.waitForTimeout(2500);
+  j = await journal("6-journal");
+  check(j.at(-1)?.title === sketch.title && j.every((p) => p.fits), `the journal has the page, whole on the phone (${j.map((p) => p.title).join(", ")})`);
+  await V("face", Math.atan2(HOLLOW_WAY[3][0] - HOLLOW_WAY[4][0], HOLLOW_WAY[3][1] - HOLLOW_WAY[4][1]), 0.05); await page.waitForTimeout(900);
+  await shot("7-home-a"); await page.waitForTimeout(900); await shot("7-home-b");
+  check(await walk([...HOLLOW_WAY].reverse().slice(1).concat([[-1.4, 84.5], [bank[0], bank[1]]])), "followed the light back to the pool");
+  await V("face", Math.atan2(RIME_WAY.at(-2)[0] - bank[0], RIME_WAY.at(-2)[1] - bank[1]), 0.05); await page.waitForTimeout(1500);
+  await shot("8-way-home"); await page.waitForTimeout(900); await shot("9-way-home");
+  await V("soloPlace");
+  await page.waitForTimeout(3000);
+  await h.enter("Delver");
+  await V("god", true);
+  j = await journal();
+  check((await V("finds")).find((v) => v.id === sketch.find).got && j.at(-1)?.title === sketch.title, "after a reload the cache stays open and the page is still there");
+  check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);
+} catch (e) {
+  check(false, String(e).split("\n")[0]);
+  await shot("crash").catch(() => {});
+}
+await h.browser.close();
+console.log(bad ? `${bad} failed` : "all ok");
+process.exit(bad ? 1 : 0);

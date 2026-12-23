@@ -18,10 +18,11 @@ import type { Glow } from "./props";
  * so the grotto adds two draw calls on any tier: the pools, and the drops and spores in the air.
  */
 
-const AMBER = 0xffa038, HONEY = 0xffb95c, SKIN = 0xffa51c, POOL = 0x3fb7c4;
+export const AMBER = 0xffa038, HONEY = 0xffb95c, SKIN = 0xffa51c;
+const POOL = 0x3fb7c4;
 
 /** A glowcap one metre tall. `color.x` is how brightly each part burns: gills hottest, crown dimmest. */
-function capGeometry(segments: number) {
+export function capGeometry(segments: number) {
   const profile: [r: number, y: number, burn: number][] = [
     [0.11, -0.04, 0.22], [0.07, 0.3, 0.4], [0.075, 0.78, 0.8], [0.3, 0.74, 1], [0.47, 0.64, 0.92],
     [0.5, 0.67, 0.72], [0.43, 0.82, 0.42], [0.27, 0.94, 0.28], [0.001, 1, 0.22],
@@ -38,7 +39,7 @@ function capGeometry(segments: number) {
   return flat;
 }
 
-type Placer = (x: number, y: number, z: number, yaw: number, sx: number, sy?: number, tiltX?: number, tiltZ?: number) => THREE.Matrix4;
+export type Placer = (x: number, y: number, z: number, yaw: number, sx: number, sy?: number, tiltX?: number, tiltZ?: number) => THREE.Matrix4;
 
 export function glowcapGrotto(ox: number, L: CaveLayout, low: boolean, col: Colliders, audio: Audio) {
   const sketch = CAVE_SKETCHES.find((s) => s.id === "glowcaps")!;

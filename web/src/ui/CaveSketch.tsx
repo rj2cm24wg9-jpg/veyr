@@ -47,6 +47,26 @@ const DRAWINGS: Record<Sketch["id"], { alt: string; lines: React.ReactNode }> = 
       </>
     ),
   },
+  warmhollow: {
+    alt: "A sketch of an open chest in a small round cave, ringed by tall leaning mushrooms, with little ones leading out along a low passage",
+    lines: (
+      <>
+        <ellipse cx="82" cy="60" rx="72" ry="46" fill="#e2a044" fillOpacity="0.32" stroke="none" />
+        <path d="M8 98Q2 40 44 17T120 15Q152 28 154 58M154 58Q176 62 196 60M150 92Q176 88 196 90" />
+        <path d="M60 14l3 14 3-15M84 11l2 17 3-17M108 13l2 11 3-10" fill="#cfe3ec" fillOpacity="0.8" strokeWidth="0.8" />
+        <g fill="#e2a044" fillOpacity="0.6">
+          <path d="M27 98Q29 72 34 58L39 59Q35 76 34 98ZM16 60Q24 38 40 42Q54 47 54 66Q36 58 16 60Z" />
+          <path d="M54 90Q55 62 58 46L62 46Q61 66 61 90ZM40 50Q46 28 62 28Q78 31 80 50Q60 43 40 50Z" />
+          <path d="M106 90Q105 66 102 50L106 49Q111 66 112 90ZM84 54Q88 33 104 32Q121 34 126 53Q104 46 84 54Z" />
+          <path d="M132 97Q132 82 128 71L132 70Q137 82 138 97ZM114 75Q117 60 129 58Q142 60 146 73Q130 69 114 75Z" />
+          <path d="M160 95v-6M155 89q5-7 10 0ZM174 93v-5M170 88q4-6 8 0ZM187 93v-4M184 89q3-5 6 0ZM167 64v-4M164 60q3-5 6 0Z" strokeWidth="0.8" />
+        </g>
+        <path d="M68 100V86H100V100ZM68 86L72 74H104L100 86M100 100L104 95V74M74 86V100M94 86V100M81 89h6v4h-6Z" fill="#8a6a44" fillOpacity="0.4" />
+        <path d="M78 71l-2-7M86 70v-8M94 71l2-7" strokeWidth="0.7" />
+        <path d="M20 106Q80 112 140 105M44 110l16 1M104 111l20-1" strokeWidth="0.8" />
+      </>
+    ),
+  },
   stilledfall: {
     alt: "A sketch of a great frozen waterfall broken off above a dark pool, with small frost blooms leading up to it",
     lines: (

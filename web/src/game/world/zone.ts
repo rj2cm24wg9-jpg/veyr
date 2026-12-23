@@ -67,6 +67,8 @@ export type ZoneEnv = {
   /** ask the server to set a world flag (it checks the rules in data/world.ts WORLD_FLAGS) */
   setFlag: (f: string) => void;
   say: (text: string) => void;
+  /** whether the local player has taken a find (data/explore.ts) */
+  found: (id: string) => boolean;
   /** every player in the world, the local one first (their `zone` tells where they are) */
   players: () => PlayerState[];
   /** hurt the local player (traps): damage, from where */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CAPLETS, CAVE_SKETCHES, curtainTip, DRIPS, GLOWCAPS, inSight, RIME_BLOOMS, RIME_COLUMNS, RIME_CURTAIN, RIME_WAY, RIME_WAY_LENGTH, rimeWayAt, sketchesSeen, STILLED_FALL } from "./caveSketch.ts";
+import { CAPLETS, CAVE_SKETCHES, CRAWL_AT, curtainTip, DRIPS, GLOWCAPS, HOLLOW_BLOOMS, HOLLOW_CAPLETS, HOLLOW_CAPS, HOLLOW_WAY, hollowWayAt, inSight, RIME_BLOOMS, RIME_COLUMNS, RIME_CURTAIN, RIME_WAY, RIME_WAY_LENGTH, rimeWayAt, sketchesSeen, STILLED_FALL } from "./caveSketch.ts";
 import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams, caveWays } from "./caves.ts";
 import { chartOf, type ChartInput } from "./chart.ts";
 import { revealSurvey, type Discovery } from "./discovery.ts";
@@ -122,5 +122,42 @@ test("the fall stands clear of every way through the pool room", () => {
     const x = STILLED_FALL.x + Math.cos(STILLED_FALL.yaw) * u, z = STILLED_FALL.z - Math.sin(STILLED_FALL.yaw) * u;
     for (const w of caveWays(CAVE_BY_ID[fall.cave])) assert.ok(distToPolyline(x, z, w) > 0.35 + 0.42 + 0.3, `in the way at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     for (const s of caveSeams(CAVE_BY_ID[fall.cave])) assert.ok(Math.hypot(s.x - x, s.z - z) > 2);
+  }
+});
+
+const hollow = CAVE_SKETCHES.find((v) => v.id === "warmhollow")!, cache = caveFinds(CAVE_BY_ID[hollow.cave]).find((f) => f.id === hollow.find)!;
+
+test("the Warm Hollow is named only inside it, and its page waits for the cache that stands there", () => {
+  const room = R.rooms[hollow.room], survey: Discovery = {};
+  assert.equal(room.role, "secret");
+  assert.ok(cache && Math.hypot(cache.x - room.x, cache.z - room.z) < 0.5, "the cache its page waits for is in it");
+  for (const w of caveWays(CAVE_BY_ID[hollow.cave])) for (const [x, z] of w) {
+    revealSurvey(survey, hollow.cave, toWorld(hollow.cave, x, z).x, z);
+    if (Math.hypot(x - room.x, z - room.z) > room.r + 1) assert.equal(inSight(hollow, x, z), false);
+  }
+  assert.equal(inSight(hollow, room.x, room.z), true);
+  const pages = (finds?: string[], s: string | undefined = survey[hollow.cave]) => sketchesSeen(hollow.cave, s, finds).map((v) => v.id);
+  assert.deepEqual(pages(), ["rimefall", "stilledfall"], "walking the whole cave does not give it away");
+  assert.deepEqual(pages(["c_cave_rimefall"]), ["rimefall", "stilledfall"], "nor does another cache");
+  assert.deepEqual(pages([hollow.find!]), ["rimefall", "stilledfall", "warmhollow"]);
+  assert.deepEqual(sketchesSeen(hollow.cave, undefined, [hollow.find!]).map((v) => v.id), ["warmhollow"], "a cache opened before surveys were saved still has its page");
+  assert.deepEqual(sketchesSeen("cave_mosshollow", undefined, [hollow.find!]), []);
+  const chart = chartOf({ zone: "over", shrines: new Set<string>(), objective: null, allies: [], me: { x: 0, z: 0, yaw: 0 }, visited: ["over", hollow.cave], finds: [hollow.find!] });
+  assert.deepEqual(chart.caves.find((c) => c.id === hollow.cave)?.sketches.map((v) => v.id), ["warmhollow"]);
+});
+
+test("the light runs on from the pool to the hollow without a gap, and nothing it wakes stands in the way", () => {
+  const way = HOLLOW_WAY as [number, number][], steps = [...HOLLOW_BLOOMS, ...HOLLOW_CAPLETS].map((b) => b.at).sort((a, b) => a - b);
+  assert.ok(steps[0] < 2);
+  steps.forEach((at, i) => { if (i) assert.ok(at - steps[i - 1] < 5, `a gap before ${at.toFixed(1)} m`); });
+  for (const b of HOLLOW_BLOOMS) {
+    assert.ok(b.at < CRAWL_AT && R.inside(b.x, b.z) && !R.water(b.x, b.z));
+    assert.ok(Math.abs(hollowWayAt(b.x, b.z) - b.at) < 1.8, "the light would reach it out of turn");
+  }
+  for (const c of HOLLOW_CAPLETS) assert.ok(R.inside(c.x, c.z) && distToPolyline(c.x, c.z, way) > 0.6, `underfoot at ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`);
+  for (const c of HOLLOW_CAPS) {
+    const stem = 0.16 + c.h * 0.14 + 0.42;
+    assert.ok(R.inside(c.x, c.z) && R.headroom(c.x, c.z) > c.h + 0.8);
+    assert.ok(distToPolyline(c.x, c.z, [...way, [cache.x, cache.z]]) > stem + 0.3, "you can walk in to the cache");
   }
 });

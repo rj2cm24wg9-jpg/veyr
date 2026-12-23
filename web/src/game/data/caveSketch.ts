@@ -2,7 +2,8 @@
  * Sights worth a page in the cave journal. A sight is known from the cave's own survey, which is
  * already saved with the character: each has a mark that comes within survey reach exactly where
  * the sight comes into view, so first sight, the place title and the journal page always agree
- * and nothing new is saved. Pure data and maths; world/glowcapGrotto.ts draws the grotto.
+ * and nothing new is saved. A sight that hides a cache is drawn once the cache is opened, which is saved too.
+ * Pure data and maths; world/glowcapGrotto.ts draws the grotto.
  */
 import { distToPolyline } from "../engine/noise.ts";
 import { caveLayout, caveSeams, caveWays, CAVE_BY_ID, ORE_ROCK, type CaveId } from "./caves.ts";
@@ -10,7 +11,7 @@ import { decodeSurvey, pointRevealed, SURVEY_SIZE } from "./discovery.ts";
 import { ZONES } from "./zones.ts";
 
 export type CaveSketch = {
-  id: "glowcaps" | "rimefall" | "stilledfall";
+  id: "glowcaps" | "rimefall" | "stilledfall" | "warmhollow";
   cave: CaveId;
   title: string;
   /** what the delver wrote under the drawing */
@@ -18,7 +19,9 @@ export type CaveSketch = {
   /** the room it fills (index in the cave's layout) */
   room: number;
   /** a survey cell, 26 m past the point where the room opens up in front of you */
-  cell: readonly [col: number, row: number];
+  cell?: readonly [col: number, row: number];
+  /** or the cache that has to be opened there (data/explore.ts FINDS) */
+  find?: string;
 };
 
 export const CAVE_SKETCHES: readonly CaveSketch[] = [
@@ -34,26 +37,32 @@ export const CAVE_SKETCHES: readonly CaveSketch[] = [
     id: "stilledfall", cave: "cave_rimefall", title: "The Stilled Fall", room: 4, cell: [13, 24],
     note: "I found where my lamp's warmth went. It ran ahead of me through the frost, bloom to bloom, down to a river that stopped halfway and never finished falling.",
   },
+  {
+    id: "warmhollow", cave: "cave_rimefall", title: "The Warm Hollow", room: 9, find: "c_cave_rimefall_secret",
+    note: "Every lamp that ever went cold in Rimefall went cold for this. They have grown fat on it. I took what the last delver left, and the light walked me home.",
+  },
 ];
 
 /** How far revealSurvey (discovery.ts) reaches. */
 const REACH = 26;
 
 /** The sketches of a cave whose sights have been seen, from the mouth inward. */
-export function sketchesSeen(cave: string, survey?: string): CaveSketch[] {
-  const all = survey ? CAVE_SKETCHES.filter((v) => v.cave === cave) : [];
+export function sketchesSeen(cave: string, survey?: string, finds: readonly string[] = []): CaveSketch[] {
+  const all = CAVE_SKETCHES.filter((v) => v.cave === cave);
   if (!all.length) return all;
   const seen = decodeSurvey(survey);
-  return all.filter((s) => pointRevealed(seen, ZONES[s.cave].bounds, ...cellCentre(s)));
+  return all.filter((s) => s.cell ? pointRevealed(seen, ZONES[s.cave].bounds, ...cellCentre(s)) : finds.includes(s.find!));
 }
 
 function cellCentre(s: CaveSketch): [number, number] {
   const b = ZONES[s.cave].bounds;
-  return [b.minX + (s.cell[0] + 0.5) * (b.maxX - b.minX) / SURVEY_SIZE, b.minZ + (s.cell[1] + 0.5) * (b.maxZ - b.minZ) / SURVEY_SIZE];
+  return [b.minX + (s.cell![0] + 0.5) * (b.maxX - b.minX) / SURVEY_SIZE, b.minZ + (s.cell![1] + 0.5) * (b.maxZ - b.minZ) / SURVEY_SIZE];
 }
 
 /** Whether a cave-local point is inside the sight: in its room, and past the point where it is first seen. */
 export function inSight(s: CaveSketch, x: number, z: number): boolean {
+  const room = caveLayout(CAVE_BY_ID[s.cave]).rooms[s.room];
+  if (!s.cell) return Math.hypot(x - room.x, z - room.z) < room.r + 0.6;
   const [cx, cz] = cellCentre(s);
   return caveLayout(CAVE_BY_ID[s.cave]).roomAt(x, z).i === s.room && Math.hypot(x - cx, z - cz) <= REACH;
 }
@@ -110,12 +119,15 @@ export const RIME_WAY: readonly (readonly [number, number])[] = (() => {
   out.push([from[0] + (end[0] - from[0]) * s / far, from[1] + (end[1] - from[1]) * s / far]);
   return out;
 })();
-const legs = RIME_WAY.slice(1).map(([x, z], i) => { const [a, b] = RIME_WAY[i]; return { a, b, dx: x - a, dz: z - b, len: Math.hypot(x - a, z - b) }; });
+const legsOf = (way: readonly (readonly [number, number])[]) => way.slice(1).map(([x, z], i) => { const [a, b] = way[i]; return { a, b, dx: x - a, dz: z - b, len: Math.hypot(x - a, z - b) }; });
+type Leg = ReturnType<typeof legsOf>[number];
+const legs = legsOf(RIME_WAY);
 export const RIME_WAY_LENGTH = legs.reduce((n, l) => n + l.len, 0);
 
 /** How far along the way down a point is, or -1 where it is off it, in a side passage. */
-export function rimeWayAt(x: number, z: number): number {
-  let best = 7, at = -1, run = 0;
+export const rimeWayAt = (x: number, z: number) => along(legs, 7, x, z);
+function along(legs: readonly Leg[], off: number, x: number, z: number): number {
+  let best = off, at = -1, run = 0;
   for (const l of legs) {
     const k = Math.max(0, Math.min(1, ((x - l.a) * l.dx + (z - l.b) * l.dz) / (l.len * l.len))), d = Math.hypot(x - l.a - l.dx * k, z - l.b - l.dz * k);
     if (d < best) { best = d; at = run + k * l.len; }
@@ -125,12 +137,13 @@ export function rimeWayAt(x: number, z: number): number {
 }
 
 /** Frost blooms either side of the way, clear of its middle, of the ore and of the water; `at` is how far down each one is. */
-export const RIME_BLOOMS: readonly { x: number; z: number; at: number }[] = (() => {
+export const RIME_BLOOMS = bloomsBeside(RIME_WAY, legs, 3.5, RIME_WAY_LENGTH);
+function bloomsBeside(way: readonly (readonly [number, number])[], legs: readonly Leg[], start: number, stop: number): readonly { x: number; z: number; at: number }[] {
   const def = CAVE_BY_ID.cave_rimefall, L = caveLayout(def), seams = caveSeams(def), out: { x: number; z: number; at: number }[] = [];
   const fits = (x: number, z: number) => L.inside(x, z) && !L.water(x, z) && [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].every(([a, b]) => L.inside(x + a, z + b))
-    && seams.every((s) => Math.hypot(s.x - x, s.z - z) > ORE_ROCK + 0.45) && distToPolyline(x, z, RIME_WAY as [number, number][]) > 1;
+    && seams.every((s) => Math.hypot(s.x - x, s.z - z) > ORE_ROCK + 0.45) && distToPolyline(x, z, way as [number, number][]) > 1;
   let side = 1;
-  for (let at = 3.5; at < RIME_WAY_LENGTH; at += 2.1) {
+  for (let at = start; at < stop; at += 2.1) {
     let s = at, k = 0;
     while (s > legs[k].len) s -= legs[k++].len;
     const l = legs[k], x = l.a + l.dx * s / l.len, z = l.b + l.dz * s / l.len;
@@ -143,7 +156,46 @@ export const RIME_BLOOMS: readonly { x: number; z: number; at: number }[] = (() 
     }
   }
   return out;
-})();
+}
 
 /** The fall itself: where its middle stands in the pool, the way it faces, and half its width. */
 export const STILLED_FALL = { x: 2.7, z: 82.9, yaw: Math.atan2(0.6 - 2.7, 79 - 82.9), half: 2 } as const;
+
+// ------------------------------------------------------------------ the Warm Hollow, up the crawl off the shaft, cave-local metres
+
+/** Where the light goes on from the fall: over the pool's far bank, across the shaft, and up the crawl to the hollow. */
+const crawl = caveLayout(CAVE_BY_ID.cave_rimefall).tunnels.find((t) => t.crawl)!.pts;
+export const HOLLOW_WAY: readonly (readonly [number, number])[] = (() => {
+  const L = caveLayout(CAVE_BY_ID.cave_rimefall), down = caveWays(CAVE_BY_ID.cave_rimefall)[5], [a, b] = down;
+  let k = 0;
+  while (L.water(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k) > 0) k += 0.02;
+  // it cuts across the shaft to the crawl, short of the middle of the room
+  return [[a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], b, [-3.4, 93.4], crawl[0], crawl[1]];
+})();
+const hollowLegs = legsOf(HOLLOW_WAY);
+export const HOLLOW_WAY_LENGTH = hollowLegs.reduce((n, l) => n + l.len, 0);
+/** How far along the way a point is, or -1 off it. */
+export const hollowWayAt = (x: number, z: number) => along(hollowLegs, 7, x, z);
+/** Where the crawl begins: frost up to here, and past it what the warmth has grown. */
+export const CRAWL_AT = HOLLOW_WAY_LENGTH - hollowLegs[hollowLegs.length - 1].len;
+export const HOLLOW_BLOOMS = bloomsBeside(HOLLOW_WAY, hollowLegs, 1, CRAWL_AT - 1.2);
+
+const hollow = caveLayout(CAVE_BY_ID.cave_rimefall).rooms.find((o) => o.role === "secret")!;
+/** Tall glowcaps in a ring round the cache, open where the crawl comes in, and low at the back, where the camera stands when you turn to leave. `turn` is measured from the way in. */
+export const HOLLOW_CAPS: readonly { x: number; z: number; h: number }[] = ([[1.0, 1.3], [1.7, 2.4], [2.45, 1.4], [3.83, 1.25], [4.55, 2.2], [5.28, 1.2]] as const).map(([turn, h]) => {
+  const [a, b] = crawl[1], way = Math.atan2(b - hollow.z, a - hollow.x) + turn;
+  return { x: hollow.x + Math.cos(way) * 2.3, z: hollow.z + Math.sin(way) * 2.3, h };
+});
+/** Little ones along the foot of the crawl's walls, thicker and larger toward the hollow, and among the tall ones. */
+export const HOLLOW_CAPLETS: readonly { x: number; z: number; s: number; at: number }[] = (() => {
+  const l = hollowLegs[hollowLegs.length - 1], out: { x: number; z: number; s: number; at: number }[] = [];
+  for (let d = -0.4, i = 0; d < l.len; d += 1.15 - 0.05 * d, i++) {
+    const e = (i % 2 ? 0.72 : -0.72), k = d / l.len;
+    out.push({ x: l.a + l.dx * k - l.dz / l.len * e, z: l.b + l.dz * k + l.dx / l.len * e, s: 0.6 + 0.6 * Math.max(0, k), at: CRAWL_AT + d });
+  }
+  for (let i = 0; i < HOLLOW_CAPS.length - 1; i++) {
+    const [a, b] = [HOLLOW_CAPS[i], HOLLOW_CAPS[i + 1]];
+    out.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, s: 0.8 + (i % 3) * 0.2, at: HOLLOW_WAY_LENGTH });
+  }
+  return out;
+})();

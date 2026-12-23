@@ -529,12 +529,15 @@ async function supper() {
   // the chest's bandages and Mara's fill the pouch: nothing more to carry until one is used on a wound
   await meal("Make room for the roast"); await shot("d0-full");
   await V("god", false);
-  const hurt = async () => { const p = await V("state"); return p.hp < 100; };
-  for (let i = 0; i < 60 && !(await hurt()); i++) {
+  // any lost health will do: armoured and fed, a bite is small and soon mends, so look after every few steps
+  let bitten = false;
+  for (let i = 0; i < 60 && !bitten; i++) {
     const w = (await wild()).find((m) => m.alive); assert.ok(w, "a wolf is about");
-    await V("teleport", w.x, w.z - 1.5, "over"); await V("step", 90); await page.waitForTimeout(150);
+    await V("teleport", w.x, w.z - 1.5, "over");
+    for (let k = 0; k < 9 && !bitten; k++) { await V("step", 10); const p = await V("hungerTest"); bitten = p.hp < p.maxHp; }
+    await page.waitForTimeout(150);
   }
-  assert.ok(await hurt(), "a wolf has bitten");
+  assert.ok(bitten, `a wolf has bitten ${JSON.stringify(await V("hungerTest"))}`);
   await V("god", true);
   const bandages = await count("cons_bandage");
   await V("press", "heal"); await V("step", 20);

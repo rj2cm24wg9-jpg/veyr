@@ -7,8 +7,9 @@ const TONE = { up: lift("--c-good"), down: lift("--c-danger"), same: "var(--c-te
 const MARK = { up: "▲", down: "▼", same: "=" } as const;
 
 /** One line under a piece of gear: its tier and what changing to it would do. */
-export function GearCompare({ id, held, tier = false }: { id: string; held: Held[]; tier?: boolean }) {
-  const c = gearCompare(id, held);
+export function GearCompare({ id, held, uid, tier = false }: { id: string; held: (Held & { uid: string })[]; uid?: string; tier?: boolean }) {
+  // the selected stack is left out, so a carried pick is not compared with itself
+  const c = gearCompare(id, held.filter((h) => h.uid !== uid));
   if (!c) return null;
   return (
     <span className="vm-gear-compare" style={{ display: "block", color: TONE[c.tone] }}>

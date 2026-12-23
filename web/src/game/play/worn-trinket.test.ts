@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import * as THREE from "three";
+import { PLAY_ITEMS } from "../data/items.ts";
+import { smacko } from "./smacko.ts";
+import { weaponModel } from "./weapons.ts";
+import { TrinketWear, WORN_TRINKETS, trinketMesh } from "./worn-trinket.ts";
+// @ts-expect-error a plain script, no types
+import { MODELS, SEAM, wire } from "../../../scripts/worn-trinkets/seam.mjs";
+
+const tris = (m: THREE.Mesh) => m.geometry.getAttribute("position").count / 3;
+const wear = (def: string) => [{ def, equipped: true }];
+function body() {
+  const group = new THREE.Group(), mesh = new THREE.Mesh();
+  const bones = Object.fromEntries(["hips", "chest", "handR"].map((n) => { const b = new THREE.Bone(); mesh.add(b); return [n, b]; }));
+  group.add(mesh);
+  return { group, mesh, bones };
+}
+/** What RealSkin does: whatever hangs on a bone moves into an anchor on it. */
+function skin(b: ReturnType<typeof body>) {
+  const anchors = new Map(Object.entries(b.bones).map(([n, bone]) => { const a = new THREE.Group(); a.add(...bone.children); bone.add(a); return [n, a]; }));
+  return { holder: (n: string) => anchors.get(n) ?? null };
+}
+
+test("every trinket in the game shows on the hero, and nothing else does", () => {
+  const all = Object.values(PLAY_ITEMS).filter((d) => d.slot === "trinket").map((d) => d.id).sort();
+  assert.deepEqual([...WORN_TRINKETS].sort(), all);
+  for (const id of all) assert.ok(tris(trinketMesh(id)!) <= 140, `${id}: ${tris(trinketMesh(id)!)} triangles`);
+  assert.equal(trinketMesh("wpn_iron_sword"), null);
+});
+
+test("it is worn only while equipped, one at a time, and leaves nothing behind", () => {
+  const w = new TrinketWear(), b = body(), s = skin(b);
+  const worn = () => { const out: string[] = []; b.group.traverse((o) => { if (o.name.startsWith("worn:")) out.push(o.name.slice(5)); }); return out; };
+  w.update([{ def: "trk_hound_bell", equipped: false }], b, s, 0.016);
+  assert.deepEqual(worn(), []);
+  w.update(wear("trk_hound_bell"), b, s, 0.016);
+  assert.deepEqual(worn(), ["trk_hound_bell"]);
+  w.update(wear("trk_home_ruby_amulet"), b, s, 0.016);
+  assert.deepEqual(worn(), ["trk_home_ruby_amulet"]);
+  w.update([], b, s, 0.016);
+  assert.deepEqual(worn(), []);
+});
+
+test("it follows the hero onto a rebuilt body (a change of armour) and onto the skin when that loads", () => {
+  const w = new TrinketWear(), a = body(), b = body();
+  w.update(wear("trk_hound_bell"), a, null, 0.016);
+  assert.ok(a.group.getObjectByName("worn:trk_hound_bell"));
+  const s = skin(a);
+  w.update(wear("trk_hound_bell"), a, s, 0.016);
+  assert.equal(a.group.getObjectByName("worn:trk_hound_bell")!.parent, s.holder("hips"));
+  w.update(wear("trk_hound_bell"), b, null, 0.016);
+  assert.ok(b.group.getObjectByName("worn:trk_hound_bell"));
+  assert.ok(!a.group.getObjectByName("worn:trk_hound_bell"));
+});
+
+test("it pays for its own draw: the empty body is skipped while a trinket is worn over the skin, and only then", () => {
+  const w = new TrinketWear(), b = body(), eye = new THREE.Layers();
+  w.update(wear("trk_hound_bell"), b, null, 0.016);
+  assert.ok(b.mesh.layers.test(eye), "without the painted skin the body itself is what you see");
+  const s = skin(b);
+  w.update(wear("trk_hound_bell"), b, s, 0.016);
+  assert.ok(!b.mesh.layers.test(eye));
+  assert.ok(b.group.getObjectByName("worn:trk_hound_bell")!.layers.test(eye));
+  w.update([], b, s, 0.016);
+  assert.ok(b.mesh.layers.test(eye));
+});
+
+test("the bell swings when the hero sets off, never into the leg, and comes to rest", () => {
+  const w = new TrinketWear(), b = body(), s = skin(b);
+  const bell = () => b.group.getObjectByName("worn:trk_hound_bell")!.rotation;
+  const run = (n: number, vx: number, vz: number) => {
+    let most = 0;
+    for (let i = 0; i < n; i++) {
+      b.group.position.x += vx / 60; b.group.position.z += vz / 60;
+      b.group.updateMatrixWorld(true);
+      w.update(wear("trk_hound_bell"), b, s, 1 / 60);
+      assert.ok(bell().z >= 0 && bell().z <= 0.6 && Math.abs(bell().x) <= 0.7);
+      most = Math.max(most, Math.abs(bell().x), bell().z);
+    }
+    return most;
+  };
+  assert.ok(run(5, 0, 0) < 0.01);
+  assert.ok(run(20, 0, 5) > 0.1, "it moves");
+  run(30, 4, -4);
+  run(400, 0, 0);
+  assert.ok(Math.abs(bell().x) < 0.03 && bell().z < 0.03, "it settles");
+  b.group.position.x += 300;
+  assert.ok(run(3, 0, 0) < 0.03, "a doorway does not fling it");
+});
+
+test("a ring also sits on the hand seen in first person", () => {
+  const w = new TrinketWear(), b = body(), hand = new THREE.Group();
+  w.update(wear("trk_home_amethyst_ring"), b, skin(b), 0.016, hand);
+  assert.equal(hand.children.length, 1);
+  w.update(wear("trk_hound_bell"), b, skin(b), 0.016, hand);
+  assert.equal(hand.children.length, 0);
+});
+
+test("on the Low tier Smacko costs no more than the plain shape it replaces (140 triangles, one draw) and reaches as far", () => {
+  const g = smacko(false), b = new THREE.Box3().setFromObject(g);
+  assert.equal(g.children.length, 1);
+  assert.ok(tris(g.children[0] as THREE.Mesh) <= 140, String(tris(g.children[0] as THREE.Mesh)));
+  assert.ok(Math.abs(b.max.y - 0.86) < 0.05 && b.min.y > -0.15, "reach");
+  assert.ok(weaponModel("wpn_smacko").children.length > 0);
+});
+
+test("the seam fits the files in this tree, once, and a moved anchor is refused", () => {
+  const web = new URL("../../../", import.meta.url);
+  for (const f of new Set<string>(SEAM.map((s: { file: string }) => s.file))) {
+    const wired = wire(f, readFileSync(new URL(f, web), "utf8"));
+    assert.equal(wire(f, wired), wired);
+    for (const s of SEAM) if (s.file === f) assert.equal(wired.split(s.add).length, 2, s.add);
+    assert.throws(() => wire(f, "nothing here"), /stands 0 times/);
+  }
+  for (const m of MODELS) {
+    assert.ok(existsSync(new URL(m.from, new URL("scripts/worn-trinkets/", web))), m.file);
+    assert.equal(m.row.replace(/"[^"]*"/g, "").split(",").length, 12, "a register row has twelve columns");
+  }
+});

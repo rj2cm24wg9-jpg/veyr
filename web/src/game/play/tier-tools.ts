@@ -1,14 +1,17 @@
 import * as THREE from "three";
-import { TIER_PICKS, type PickShape } from "./tier-picks.data.ts";
+import { TIER_TOOLS, type ToolShape } from "./tier-tools.data.ts";
+
+/** Drawn blade to +x like the picks, but an axe here faces +z in the hand. */
+const AXES = new Set(["wpn_stone_hatchet"]);
 
 /**
- * Each pick tier's own shape in the hand, designed in Blender (tools/asset-pipeline/tier-picks.py) and
+ * Each pick's own shape, and the stone hatchet's, in the hand, designed in Blender (tools/asset-pipeline/tier-tools.py) and
  * lofted here from the same parameters. weaponModel() flattens what is added into its one
- * vertex-coloured mesh, so a pick stays one draw.
+ * vertex-coloured mesh, so a tool stays one draw.
  */
 type Ring = [number, number, number][];
 
-function rings([kind, , , sides, d]: PickShape): Ring[] {
+function rings([kind, , , sides, d]: ToolShape): Ring[] {
   if (kind === "s") {
     const z = d[0];
     return [0.44, 0.6].map((y) => [[-0.012, y, z - 0.005], [0.012, y, z - 0.005], [0.012, y, z + 0.005], [-0.012, y, z + 0.005]]);
@@ -31,7 +34,7 @@ function rings([kind, , , sides, d]: PickShape): Ring[] {
 }
 
 /** The rings skinned into a closed solid with cut facets, its faces turned outward. */
-export function pickGeometry(shape: PickShape): THREE.BufferGeometry {
+export function toolGeometry(shape: ToolShape): THREE.BufferGeometry {
   const r = rings(shape), n = r[0].length;
   const pos: number[] = [];
   const tri = (a: number[], b: number[], c: number[]) => pos.push(...a, ...b, ...c);
@@ -60,13 +63,14 @@ export function pickGeometry(shape: PickShape): THREE.BufferGeometry {
   return g;
 }
 
-/** Adds the pick's parts to `g`; false when this id has no shape of its own here. */
-export function addTierPick(g: THREE.Group, id: string): boolean {
-  const shapes = TIER_PICKS[id];
+/** Adds the tool's parts to `g`; false when this id has no shape of its own here. */
+export function addTierTool(g: THREE.Group, id: string): boolean {
+  const shapes = TIER_TOOLS[id];
   if (!shapes) return false;
   for (const s of shapes) {
     const [, color, metal] = s;
-    const m = new THREE.Mesh(pickGeometry(s), new THREE.MeshStandardMaterial({ color, metalness: metal ? 0.45 : 0, roughness: metal ? 0.45 : 0.85 }));
+    const m = new THREE.Mesh(toolGeometry(s), new THREE.MeshStandardMaterial({ color, metalness: metal ? 0.45 : 0, roughness: metal ? 0.45 : 0.85 }));
+    if (AXES.has(id)) m.rotation.y = -Math.PI / 2;
     m.castShadow = true;
     g.add(m);
   }

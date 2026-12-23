@@ -1,0 +1,105 @@
+/**
+ * TRACKS-01: whoever walks on earth or grass leaves prints, each kind its own, and a wounded beast leaves blood between
+ * them, so a deer that bolts can be followed to where it stopped. Only a picture: made on each screen from bodies it
+ * already draws, never saved or sent. Drawn by ContactShadows (engine/dusk.ts) in the draw call it already has.
+ *
+ * Pure: no scene, no clock.
+ */
+export type Foot = "boot" | "hoof" | "shoe" | "paw" | "none";
+export type Underfoot = "grass" | "dirt" | "stone" | "wood";
+
+/** The number the shader knows a mark by; 0 is a contact shadow. */
+export const MARK = { boot: 1, hoof: 2, shoe: 3, paw: 4, blood: 5 } as const;
+
+/** Prints kept at once. Beasts have their own share, so a busy street never rubs out a trail. */
+export const PEOPLE = 96;
+export const BEASTS = 224;
+export const PRINTS = PEOPLE + BEASTS;
+/** Seconds a print can be seen. */
+export const LASTS = { people: 45, beast: 120 };
+
+/** What a creature walks on. */
+export function footOf(kind: string, fourLegged: boolean): Foot {
+  if (kind === "ghost") return "none";
+  if (kind === "deer" || kind === "boar") return "hoof";
+  if (kind === "horse") return "shoe";
+  return fourLegged || kind === "croc" ? "paw" : "boot";
+}
+
+type Shape = { stride: number; apart: number; wide: number; long: number };
+const SHAPE: Record<Exclude<Foot, "none">, Shape> = {
+  boot: { stride: 0.62, apart: 0.13, wide: 0.115, long: 0.215 },
+  hoof: { stride: 0.55, apart: 0.12, wide: 0.15, long: 0.185 },
+  shoe: { stride: 0.8, apart: 0.17, wide: 0.17, long: 0.19 },
+  paw: { stride: 0.55, apart: 0.13, wide: 0.165, long: 0.185 },
+};
+
+export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean };
+export type Print = { slot: number; mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number };
+
+type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number };
+
+/** Further than this between two looks is a door or a road taken, not a step. */
+const LEAP = 2.5;
+
+export class Tracks {
+  private gaits = new WeakMap<object, Gait>();
+  private next = { people: 0, beast: 0 };
+  private seed = 0;
+
+  /** Follows everyone to where they now stand and gives the prints they left on the way, to be drawn over the slots named. */
+  step(bodies: readonly Walker[], now: number, under: (x: number, z: number) => Underfoot, ground: (x: number, z: number) => number): Print[] {
+    const out: Print[] = [];
+    for (const b of bodies) {
+      if (!b.who || !b.foot || b.foot === "none") continue;
+      const g = this.gaits.get(b.who);
+      if (!g || now - g.at > 1 || Math.hypot(b.x - g.x, b.z - g.z) > LEAP) {
+        this.gaits.set(b.who, { x: b.x, z: b.z, at: now, gone: 0, left: g?.left ?? false, n: g?.n ?? 0 });
+        continue;
+      }
+      const dx = b.x - g.x;
+      const dz = b.z - g.z;
+      const d = Math.hypot(dx, dz);
+      const dt = now - g.at;
+      g.at = now;
+      g.x = b.x;
+      g.z = b.z;
+      if (d < 1e-4 || dt <= 0) continue;
+      g.gone += d;
+      const s = SHAPE[b.foot];
+      const big = Math.min(1.5, Math.max(0.55, b.r / 0.5));
+      // faster is further apart: a bolting deer's prints say that it bolted
+      const stride = s.stride * big * (1 + Math.min(8, d / dt) * 0.16);
+      if (g.gone < stride) continue;
+      g.gone = 0;
+      g.left = !g.left;
+      g.n++;
+      // in the air, or up on something that is not the ground
+      if (Math.abs(b.y - ground(b.x, b.z)) > 0.2) continue;
+      const soft = under(b.x, b.z);
+      const yaw = Math.atan2(dx, dz);
+      const side = (g.left ? 1 : -1) * s.apart * big;
+      const share = b.foot === "boot" ? "people" : "beast";
+      if (soft === "grass" || soft === "dirt")
+        out.push({ slot: this.slot(share), mark: MARK[b.foot], x: b.x + Math.cos(yaw) * side, z: b.z - Math.sin(yaw) * side, yaw, wide: s.wide * big, long: s.long * big, lasts: LASTS[share], seed: this.roll() });
+      // blood shows on any floor
+      if (b.hurt && g.n % 2 === 0) {
+        const r = 0.15 + 0.1 * this.roll();
+        out.push({ slot: this.slot("beast"), mark: MARK.blood, x: b.x - Math.cos(yaw) * side * 0.6, z: b.z + Math.sin(yaw) * side * 0.6, yaw: this.roll() * 6.28, wide: r, long: r * 1.25, lasts: LASTS.beast, seed: this.roll() });
+      }
+    }
+    return out;
+  }
+
+  /** The oldest of its share gives way. */
+  private slot(share: "people" | "beast") {
+    const i = this.next[share]++;
+    return share === "people" ? i % PEOPLE : PEOPLE + (i % BEASTS);
+  }
+
+  /** Not the game's own dice. */
+  private roll() {
+    const s = Math.sin(++this.seed * 12.9898) * 43758.5453;
+    return s - Math.floor(s);
+  }
+}

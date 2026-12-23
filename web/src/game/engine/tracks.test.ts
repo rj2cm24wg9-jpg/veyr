@@ -1,0 +1,89 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "three";
+import { BEASTS, footOf, LASTS, MARK, PEOPLE, PRINTS, Tracks, type Print, type Underfoot, type Walker } from "./tracks.ts";
+import { ContactShadows } from "./dusk.ts";
+
+const flat = () => 0;
+const on = (u: Underfoot) => () => u;
+/** Walks a body along +z at `speed` for `metres`, looked at 60 times a second. */
+function walk(w: Walker, speed: number, metres: number, under: Underfoot = "grass", t = new Tracks()): Print[] {
+  const out: Print[] = [];
+  let now = 10;
+  t.step([w], now, on(under), flat);
+  for (let d = 0; d < metres; d += speed / 60) { w.z += speed / 60; now += 1 / 60; out.push(...t.step([w], now, on(under), flat)); }
+  return out;
+}
+const body = (foot: Walker["foot"], more: Partial<Walker> = {}): Walker => ({ x: 5, y: 0, z: 0, r: 0.5, who: {}, foot, ...more });
+
+test("each kind leaves its own print, a ghost none", () => {
+  assert.deepEqual([footOf("deer", true), footOf("horse", true), footOf("wolf", true), footOf("goblin", false), footOf("ghost", false)], ["hoof", "shoe", "paw", "boot", "none"]);
+  assert.ok(walk(body("hoof"), 2, 5).every((p) => p.mark === MARK.hoof));
+  assert.equal(walk(body("none"), 2, 5).length, 0);
+});
+
+test("prints fall left and right of the way it went, and point along it", () => {
+  const p = walk(body("boot"), 2, 6);
+  assert.ok(p.length > 4);
+  for (let i = 0; i < p.length; i++) {
+    assert.ok(Math.abs(p[i].yaw) < 1e-6);
+    if (i) assert.ok((p[i].x - 5) * (p[i - 1].x - 5) < 0, "one foot after the other");
+  }
+});
+
+test("a bolting deer's prints are further apart than a grazing one's", () => {
+  assert.ok(walk(body("hoof"), 8, 20).length < walk(body("hoof"), 1, 20).length * 0.6);
+});
+
+test("stone and planks take no print; blood shows on both", () => {
+  for (const u of ["stone", "wood"] as const) {
+    assert.equal(walk(body("paw"), 2, 6, u).length, 0);
+    const b = walk(body("paw", { hurt: true }), 2, 6, u);
+    assert.ok(b.length > 1 && b.every((p) => p.mark === MARK.blood));
+  }
+  assert.ok(walk(body("hoof"), 2, 6).every((p) => p.mark !== MARK.blood), "unhurt, no blood");
+});
+
+test("nothing is printed by standing, by a door taken, or in the air", () => {
+  const t = new Tracks();
+  const w = body("boot");
+  for (let i = 0; i < 60; i++) assert.equal(t.step([w], i / 60, on("grass"), flat).length, 0);
+  w.x += 40;
+  assert.equal(t.step([w], 1.02, on("grass"), flat).length, 0);
+  assert.equal(walk(body("boot", { y: 1 }), 3, 8).length, 0);
+});
+
+test("a crowd never rubs out a trail, and the oldest print gives way", () => {
+  const t = new Tracks();
+  const deer = walk(body("hoof"), 2, 5, "grass", t).map((p) => p.slot);
+  const crowd = walk(body("boot"), 2, 200, "grass", t).map((p) => p.slot);
+  assert.ok(crowd.length > PEOPLE && Math.max(...crowd) < PEOPLE);
+  assert.ok(deer.every((s) => s >= PEOPLE && s < PRINTS));
+  assert.equal(BEASTS + PEOPLE, PRINTS);
+});
+
+test("prints share the shadows' one draw call, and are gone when they have faded", () => {
+  const scene = new THREE.Group();
+  const c = new ContactShadows(scene);
+  const w = { ...body("hoof"), yaw: 0, far: true };
+  let now = 1;
+  const look = () => c.update([w], flat, 0.7, { now, day: 1, under: on("grass") });
+  look();
+  assert.equal(c.mesh.count, 0, "too far off for a shadow");
+  for (let i = 0; i < 120; i++) { w.z += 0.05; now += 1 / 60; look(); }
+  const size = (i: number) => Math.abs(c.mesh.instanceMatrix.array[i * 16]) + Math.abs(c.mesh.instanceMatrix.array[i * 16 + 2]);
+  const sized = () => { let n = 0; for (let i = 0; i < c.mesh.count; i++) if (size(i) > 0) n++; return n; };
+  const prints = sized();
+  assert.ok(prints > 1);
+  assert.equal(scene.children.length, 1);
+  w.far = false;
+  look();
+  assert.equal(sized(), prints + 1, "and its shadow");
+  w.far = true;
+  look();
+  assert.equal(sized(), prints, "the shadow goes with it, the prints stay");
+  now += LASTS.beast + 1;
+  look();
+  assert.equal(c.mesh.count, 0);
+  c.dispose();
+});

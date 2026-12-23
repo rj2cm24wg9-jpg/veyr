@@ -58,6 +58,7 @@ import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
+import { footOf, type Foot } from "./engine/tracks";
 import { leafy, lookAtPlayer, seeThrough, ContactShadows, installDuskTone, type Standing } from "./engine/dusk";
 import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, rim, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
@@ -644,22 +645,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const decals = new DecalPool(scene, shared.time);
   const contact = new ContactShadows(scene);
   const standing: Standing[] = [];
+  let groundLight = 1;
   /** PAINTED-DUSK-01: the soft dark under everyone near enough to see, nearest first */
   const groundBodies = () => {
     standing.length = 0;
-    const add = (o: { x: number; z: number; yaw: number }, y: number, r: number, long = 1) => {
-      if (Math.abs(o.x - camera.position.x) < 34 && Math.abs(o.z - camera.position.z) < 34) standing.push({ x: o.x, y, z: o.z, yaw: o.yaw, r, long });
+    // TRACKS-01: beasts are followed further off than a shadow shows, so that there is a trail to find
+    const add = (o: { x: number; z: number; yaw: number }, y: number, r: number, long = 1, foot: Foot = "boot", hurt = false) => {
+      const off = Math.max(Math.abs(o.x - camera.position.x), Math.abs(o.z - camera.position.z));
+      if (off < (long > 1 ? 70 : 34)) standing.push({ x: o.x, y, z: o.z, yaw: o.yaw, r, long, who: o, foot, hurt, far: off >= 34 });
     };
     if (mode !== "loading") {
-      if (!atEye && playerRig?.group.visible) add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1);
+      if (!atEye && playerRig?.group.visible) add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1, riding ? "shoe" : "boot");
       for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) add(n, n.y, 0.5);
       if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone && r.rig.group.visible) add(r.state, r.state.y, 0.5);
-      for (const m of mobs) if (m.zone === P.zone && m.rig.group.visible && m.alive) add(m, m.y, m.cfg.radius * (m.fourLegged ? 0.95 : 1.15), m.fourLegged ? 1.7 : 1);
-      for (const b of bosses.values()) if (b.def.zone === P.zone && b.st !== "dead") add(b, groundAt(b.x, b.z), b.def.id === "cookie" ? 1.5 : 0.95, b.def.id === "boe" ? 1.6 : 1);
+      for (const m of mobs) if (m.zone === P.zone && m.rig.group.visible && m.alive) add(m, m.y, m.cfg.radius * (m.fourLegged ? 0.95 : 1.15), m.fourLegged ? 1.7 : 1, footOf(m.kind, m.fourLegged), m.fourLegged && m.hp < m.max * 0.75);
+      for (const b of bosses.values()) if (b.def.zone === P.zone && b.st !== "dead") add(b, groundAt(b.x, b.z), b.def.id === "cookie" ? 1.5 : 0.95, b.def.id === "boe" ? 1.6 : 1, b.def.id === "boe" || b.def.id === "cookie" ? "paw" : "boot");
     }
     if (standing.length > 40) standing.sort((a, b) => (a.x - camera.position.x) ** 2 + (a.z - camera.position.z) ** 2 - (b.x - camera.position.x) ** 2 - (b.z - camera.position.z) ** 2);
     // real shadows do most of the work on Medium and High
-    contact.update(standing, groundAt, quality === "low" ? 0.78 : 0.4);
+    contact.update(standing, groundAt, quality === "low" ? 0.78 : 0.4, { now: shared.time.value, day: groundLight, under: (x, z) => surfaceAt(P.zone, x, z) });
   };
   const flashes = new Flashes(scene);
   const beam = new Beam(scene);
@@ -5888,7 +5892,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
     // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
-    rim.power.value = ZONES[P.zone]?.indoor ? 0.4 : 0.2 + 0.35 * Math.min(1, Math.max(0, dayK || 0));
+    groundLight = ZONES[P.zone]?.indoor ? 0.4 : Math.min(1, Math.max(0, dayK || 0));
+    rim.power.value = ZONES[P.zone]?.indoor ? 0.4 : 0.2 + 0.35 * groundLight;
     if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);

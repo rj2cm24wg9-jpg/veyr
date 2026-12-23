@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { StrikeScars } from "./scars.ts";
+import { PRINTS, Tracks, type Underfoot, type Walker } from "./tracks.ts";
 
 /**
  * PAINTED-DUSK-01: the look of the light, for the pictures that have no post chain of their own.
@@ -125,14 +126,16 @@ export function seeThrough<T extends THREE.Material>(mat: T): T {
   return mat;
 }
 
-export type Standing = { x: number; y: number; z: number; yaw: number; r: number; long?: number };
+/** `far`: too far off for a shadow to be seen under it, near enough to leave tracks. */
+export type Standing = Walker & { yaw: number; long?: number; far?: boolean };
 
 /** Most bodies grounded at once; the nearest come first from the caller. */
 const MAX = 40;
 
 /**
  * The soft dark under everything that stands. Low has no shadows at all, so bodies floated; this is one instanced quad
- * for the whole scene (one draw call, two triangles a body), and under real shadows it is only a hint.
+ * for the whole scene (one draw call, two triangles a body), and under real shadows it is only a hint. The prints those
+ * bodies leave (engine/tracks.ts) are more of the same quads: the shadows have the first places, the prints those after.
  */
 export class ContactShadows {
   readonly mesh: THREE.InstancedMesh;
@@ -144,23 +147,55 @@ export class ContactShadows {
   private n = new THREE.Vector3();
   private s = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
+  private tracks = new Tracks();
+  /** what each quad is: mark (0 a shadow), when it was made, how long it lasts, a number of its own */
+  private kind = new THREE.InstancedBufferAttribute(new Float32Array((PRINTS + MAX) * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  private ends = new Float64Array(PRINTS);
+  private shown = 0;
 
   constructor(parent: THREE.Object3D) {
     const g = new THREE.PlaneGeometry(2, 2);
     g.rotateX(-Math.PI / 2);
+    g.setAttribute("aKind", this.kind);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uA: { value: 0.6 } },
+      uniforms: { uA: { value: 0.6 }, uNow: { value: 0 }, uDay: { value: 1 } },
       vertexShader: /* glsl */ `
-        varying vec2 vP; varying float vFar;
+        attribute vec4 aKind; uniform float uNow;
+        varying vec2 vP; varying float vFar; varying vec2 vKind;
         void main() {
           vP = position.xz;
+          vKind = aKind.xw;
           vec4 v = viewMatrix * instanceMatrix * vec4( position, 1.0 );
           vFar = 1.0 - smoothstep( 22.0, 34.0, -v.z );
+          if ( aKind.x > 0.5 ) vFar = ( 1.0 - smoothstep( 20.0, 32.0, -v.z ) ) * ( 1.0 - smoothstep( 0.6, 1.0, ( uNow - aKind.y ) / aKind.z ) );
           gl_Position = projectionMatrix * v;
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uA; varying vec2 vP; varying float vFar;
+        uniform float uA; uniform float uDay; varying vec2 vP; varying float vFar; varying vec2 vKind;
+        // an oval pressed at c, r across and long: 1 inside, soft at the rim
+        float dent( vec2 p, vec2 c, vec2 r ) { return 1.0 - smoothstep( 0.55, 1.0, length( ( p - c ) / r ) ); }
         void main() {
+          if ( vKind.x > 0.5 ) {
+            // z is forward; x is folded where the foot is the same on both sides
+            vec2 p = vP; vec2 q = vec2( abs( p.x ), p.y );
+            float m;
+            if ( vKind.x < 1.5 ) m = max( dent( p, vec2( 0.0, 0.3 ), vec2( 0.8, 0.66 ) ), dent( p, vec2( 0.0, -0.62 ), vec2( 0.6, 0.38 ) ) );
+            else if ( vKind.x < 2.5 ) m = max( dent( q, vec2( 0.4 - 0.12 * p.y, 0.1 ), vec2( 0.36, 0.86 ) ), 0.7 * dent( q, vec2( 0.42, -0.85 ), vec2( 0.17, 0.14 ) ) );
+            else if ( vKind.x < 3.5 ) m = dent( p, vec2( 0.0, 0.05 ), vec2( 0.95 ) ) * ( 1.0 - dent( p, vec2( 0.0, -0.3 ), vec2( 0.52, 0.9 ) ) );
+            else if ( vKind.x < 4.5 ) m = max( dent( p, vec2( 0.0, -0.38 ), vec2( 0.62, 0.5 ) ), max( dent( q, vec2( 0.27, 0.62 ), vec2( 0.24, 0.36 ) ), dent( q, vec2( 0.72, 0.2 ), vec2( 0.24, 0.34 ) ) ) );
+            else {
+              float s = vKind.y * 6.2831853;
+              float a = atan( p.y, p.x );
+              float d = length( p ) / ( 0.62 + 0.13 * sin( a * 3.0 + s ) + 0.09 * sin( a * 7.0 + s * 3.0 ) );
+              m = max( 1.0 - smoothstep( 0.8, 1.0, d ), dent( p, vec2( cos( s ), sin( s ) ) * 0.83, vec2( 0.13 ) ) );
+              gl_FragColor = vec4( vec3( 0.10, 0.006, 0.006 ) * mix( 0.1, 1.0, uDay ), m * 0.9 * vFar );
+              #include <colorspace_fragment>
+              return;
+            }
+            gl_FragColor = vec4( vec3( 0.013, 0.008, 0.012 ) * mix( 0.1, 1.0, uDay ), m * 0.75 * vFar );
+            #include <colorspace_fragment>
+            return;
+          }
           float d = dot( vP, vP );
           if ( d > 1.0 ) discard;
           float a = 1.0 - d;
@@ -173,7 +208,8 @@ export class ContactShadows {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    this.mesh = new THREE.InstancedMesh(g, this.mat, MAX);
+    this.mesh = new THREE.InstancedMesh(g, this.mat, PRINTS + MAX);
+    this.mesh.instanceMatrix.array.fill(0); // an empty place has no size
     this.mesh.name = "contact-shadows";
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
@@ -181,23 +217,50 @@ export class ContactShadows {
     parent.add(this.mesh);
   }
 
-  update(bodies: readonly Standing[], groundAt: (x: number, z: number) => number, strength: number) {
+  /** `walk` says what is underfoot, when it is and how light (0..1, nothing here is lit by the scene); without it nobody leaves tracks. */
+  update(bodies: readonly Standing[], groundAt: (x: number, z: number) => number, strength: number, walk?: { now: number; day: number; under: (x: number, z: number) => Underfoot }) {
     StrikeScars.ground = groundAt;
-    const n = Math.min(MAX, bodies.length);
-    for (let i = 0; i < n; i++) {
-      const b = bodies[i];
-      // lie along the slope, unless the ground beside the body belongs to another floor
-      const e = 0.35;
-      const lean = (v: number) => (Math.abs(v - b.y) < 0.5 ? v - b.y : 0);
-      this.n.set(-lean(groundAt(b.x + e, b.z)), e, -lean(groundAt(b.x, b.z + e))).normalize();
-      this.q.setFromUnitVectors(this.up, this.n).multiply(this.turn.setFromAxisAngle(this.up, b.yaw));
-      this.m.compose(this.p.set(b.x, b.y + 0.035, b.z), this.q, this.s.set(b.r, 1, b.r * (b.long ?? 1)));
-      this.mesh.setMatrixAt(i, this.m);
+    const at = this.mesh.instanceMatrix;
+    at.clearUpdateRanges();
+    this.kind.clearUpdateRanges();
+    const now = walk?.now ?? 0;
+    if (walk) {
+      this.mat.uniforms.uNow.value = now;
+      this.mat.uniforms.uDay.value = walk.day;
+      for (const p of this.tracks.step(bodies, now, walk.under, groundAt)) {
+        const i = MAX + p.slot;
+        this.lay(i, p.x, groundAt(p.x, p.z), p.z, p.yaw, p.wide, p.long, 0.025, groundAt);
+        this.kind.setXYZW(i, p.mark, now, p.lasts, p.seed);
+        this.ends[p.slot] = now + p.lasts;
+        at.addUpdateRange(i * 16, 16);
+        this.kind.addUpdateRange(i * 4, 4);
+      }
     }
-    this.mesh.count = n;
-    this.mesh.visible = n > 0;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    let n = 0;
+    for (const b of bodies) {
+      if (b.far || n === MAX) continue;
+      this.lay(n++, b.x, b.y, b.z, b.yaw, b.r, b.r * (b.long ?? 1), 0.035, groundAt);
+    }
+    at.array.fill(0, n * 16, Math.max(n, this.shown) * 16); // whoever has gone takes their shadow along
+    at.addUpdateRange(0, Math.max(n, this.shown) * 16);
+    this.shown = n;
+    let last = PRINTS;
+    while (last > 0 && this.ends[last - 1] <= now) last--;
+    this.mesh.count = last ? MAX + last : n;
+    this.mesh.visible = this.mesh.count > 0;
+    at.needsUpdate = true;
+    this.kind.needsUpdate = true;
     this.mat.uniforms.uA.value = strength;
+  }
+
+  /** Lays quad `i` along the slope, unless the ground beside it belongs to another floor. */
+  private lay(i: number, x: number, y: number, z: number, yaw: number, wide: number, long: number, lift: number, groundAt: (x: number, z: number) => number) {
+    const e = 0.35;
+    const lean = (v: number) => (Math.abs(v - y) < 0.5 ? v - y : 0);
+    this.n.set(-lean(groundAt(x + e, z)), e, -lean(groundAt(x, z + e))).normalize();
+    this.q.setFromUnitVectors(this.up, this.n).multiply(this.turn.setFromAxisAngle(this.up, yaw));
+    this.m.compose(this.p.set(x, y + lift, z), this.q, this.s.set(wide, 1, long));
+    this.mesh.setMatrixAt(i, this.m);
   }
 
   dispose() {

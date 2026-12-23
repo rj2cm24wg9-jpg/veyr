@@ -56,10 +56,10 @@ for (const a of MESHY_CREATURES) {
   });
 }
 
-test("batch total is 51,480 tris", () => {
+test("batch total is 82,585 tris", () => {
   assert.equal(
     MESHY_CREATURES.reduce((n, a) => n + a.tris, 0),
-    51480,
+    82585,
   );
 });
 
@@ -71,11 +71,14 @@ test("the boar is rigged here; the rest are Meshy rigs, each with its own clips"
     ["shared_mob_caiman_a", 1, 7],
     ["shared_mob_amberfang_a", 1, 7],
     ["shared_mob_pathfinder_a", 1, 7],
+    ["shared_mob_outlaw_ragged_a", 1, 7],
+    ["shared_mob_outlaw_cutthroat_a", 1, 7],
+    ["shared_mob_outlaw_packman_a", 1, 7],
   ]);
   assert.deepEqual(MESHY_CREATURES.filter((x) => x.rig !== "meshy").map((a) => [a.key, a.rig, a.skins, a.animations]), [["shared_mob_boar_a", "veyrmarch", 1, 7]]);
 });
 
-test("the three procedural replacements and the three variants are wired as the sheet says", () => {
+test("the three procedural replacements and the six variants are wired as the sheet says", () => {
   assert.deepEqual(
     MESHY_CREATURES.map((a) => [a.key, a.mobKind, a.wiring]),
     [
@@ -85,6 +88,9 @@ test("the three procedural replacements and the three variants are wired as the 
       ["shared_mob_caiman_a", "croc", "replaces-procedural"],
       ["shared_mob_amberfang_a", "hound", "variant"],
       ["shared_mob_pathfinder_a", "bandit", "variant"],
+      ["shared_mob_outlaw_ragged_a", "bandit", "variant"],
+      ["shared_mob_outlaw_cutthroat_a", "bandit", "variant"],
+      ["shared_mob_outlaw_packman_a", "bandit", "variant"],
     ],
   );
 });

@@ -1014,7 +1014,7 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   goblin: { urls: [GOB.minion, GOB_MORE.minionB, GOB_MORE.minionC, GOB_MORE.minionD], gob: true, tint: 0xffffff, size: 0.8 },
   redcap: { urls: [GOB.orc, GOB_MORE.legionary, GOB_MORE.ironguard, GOB_MORE.chainbrute], gob: true, tint: 0xffffff },
   soldier: { urls: [ADV.knight], adv: true, tint: 0xc8c0b8 },
-  bandit: { urls: [GOB.boar, GOB.queen, "/models/shared_mob_pathfinder_a.glb", GOB_MORE.butcher], gob: true, tint: 0xffffff },
+  bandit: { urls: ["/models/shared_mob_outlaw_ragged_a.glb", "/models/shared_mob_outlaw_cutthroat_a.glb", "/models/shared_mob_pathfinder_a.glb", "/models/shared_mob_outlaw_packman_a.glb"], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
   kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
   // WARLORD-01: the Meshy Ironclad Orc Warlord as a rare elite. Its own colours

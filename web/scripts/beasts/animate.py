@@ -280,9 +280,10 @@ def tris(mesh):
     return len(mesh.data.loop_triangles)
 
 
-def light_copy(mesh, target, coat, out, up=1, reach=.12):
+def light_copy(mesh, target, coat, out, up=1, reach=.12, layers=False):
     """A welded, reduced copy with a clean unwrap, the old colours baked onto one small texture (`out`).
-    `up`: the axis its length runs along, 1 (Y) seen from above and below, 2 (Z) seen from front and back."""
+    `up`: the axis its length runs along, 1 (Y) seen from above and below, 2 (Z) seen from front and back.
+    `layers`: unwrapped piece by piece instead, for a body with something worn behind or over it."""
     low = mesh.copy()
     low.data = mesh.data.copy()
     bpy.context.scene.collection.objects.link(low)
@@ -315,6 +316,11 @@ def light_copy(mesh, target, coat, out, up=1, reach=.12):
         for i in f.loop_indices:
             p = pts[low.data.loops[i].vertex_index]
             uv[i].uv = (side + p.x / span, .5 + (p[up] - mid) / span)
+    if layers:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.006)
+        bpy.ops.object.mode_set(mode="OBJECT")
 
     def paint(obj, image, glow):
         mat = bpy.data.materials.new(image.name)
@@ -340,7 +346,9 @@ def light_copy(mesh, target, coat, out, up=1, reach=.12):
     bpy.ops.object.bake(type="EMIT", use_selected_to_active=True, cage_extrusion=reach, max_ray_distance=reach * 2.5, margin=6)
     image.filepath_raw, image.file_format = out, "PNG"
     image.save()
+    called = mesh.name
     bpy.data.objects.remove(mesh)
+    low.name = called
     low.data.materials.clear()
     return low
 

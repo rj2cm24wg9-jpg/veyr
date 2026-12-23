@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ANIMAL_BODIES, BANDIT_BODY, BANDIT_CLIPS, BEAST_CLIPS, BEAST_MODELS, beastLow, clipsOf, RAIDER_BODY, RAIDER_CLIPS, WARLORD_BODY } from "./beasts.ts";
+import { ANIMAL_BODIES, BANDIT_BODIES, BANDIT_CLIPS, BEAST_CLIPS, BEAST_MODELS, beastLow, clipsOf, RAIDER_BODY, RAIDER_CLIPS, WARLORD_BODY } from "./beasts.ts";
 import { LOW_TIER_MODELS } from "./lowTier.ts";
 
 const web = new URL("../../../", import.meta.url);
@@ -64,11 +64,13 @@ test("the hound's two bodies are asked for the same clips", () => {
   for (const clip of BEAST_CLIPS) assert.ok(husky.includes(clip), clip);
 });
 
-test("the bandit has every clip a Gobkit body is asked for, and hands for its weapon", () => {
+test("all four bandits have every clip a Gobkit body is asked for, and hands for their weapons", () => {
   const src = text("src/game/play/mobs.ts"), from = src.indexOf("private animateGob(");
   const block = src.slice(from, src.indexOf("\n  }", from));
   for (const clip of BANDIT_CLIPS) assert.ok(block.includes(`"${clip}"`), clip);
-  for (const url of [BANDIT_BODY, beastLow(BANDIT_BODY)]) for (const slot of ["handslot.r", "handslot.l"]) assert.ok(gltf(url).nodes?.some((n) => n.name === slot), `${url} ${slot}`);
+  assert.equal(BANDIT_BODIES.length, 4);
+  assert.match(src, new RegExp(`bandit: \\{ urls: \\[(?:"/models/shared_mob_(?:pathfinder|outlaw_\\w+)_a\\.glb"(?:, )?){4}\\]`)); // none of the big-headed Gobkit men
+  for (const url of BANDIT_BODIES.flatMap((u) => [u, beastLow(u)])) for (const slot of ["handslot.r", "handslot.l"]) assert.ok(gltf(url).nodes?.some((n) => n.name === slot), `${url} ${slot}`);
 });
 
 test("the warlord idles, reels and falls by the shared names", () => {

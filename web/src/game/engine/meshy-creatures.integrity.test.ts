@@ -47,8 +47,8 @@ describe('MESHY_CREATURES array', () => {
     assert.ok(!Object.isFrozen(MESHY_CREATURES)); // readonly is type-level only
   });
 
-  it('contains exactly 6 entries', () => {
-    assert.equal(MESHY_CREATURES.length, 6);
+  it('contains exactly 9 entries', () => {
+    assert.equal(MESHY_CREATURES.length, 9);
   });
 
   it('has unique keys', () => {
@@ -74,6 +74,9 @@ describe('MESHY_CREATURES array', () => {
       'shared_mob_caiman_a',
       'shared_mob_amberfang_a',
       'shared_mob_pathfinder_a',
+      'shared_mob_outlaw_ragged_a',
+      'shared_mob_outlaw_cutthroat_a',
+      'shared_mob_outlaw_packman_a',
     ];
     assert.deepStrictEqual(
       MESHY_CREATURES.map((a) => a.key),
@@ -284,9 +287,10 @@ describe('cross-entry checks', () => {
     assert.ok(kinds.has('croc'));
   });
 
-  it('variant entries: skeleton, hound, bandit (exactly 3)', () => {
+  it('variant entries: skeleton, hound and four bandits (exactly 6)', () => {
     const v = MESHY_CREATURES.filter((a) => a.wiring === 'variant');
-    assert.equal(v.length, 3);
+    assert.equal(v.length, 6);
+    assert.equal(v.filter((a) => a.mobKind === 'bandit').length, 4);
     const kinds = new Set(v.map((a) => a.mobKind));
     assert.ok(kinds.has('skeleton'));
     assert.ok(kinds.has('hound'));
@@ -300,7 +304,7 @@ describe('cross-entry checks', () => {
 
   it('total triangle count matches sum of individual tris', () => {
     const total = MESHY_CREATURES.reduce((s, a) => s + a.tris, 0);
-    assert.equal(total, 3632 + 11950 + 11577 + 11610 + 2496 + 10215);
+    assert.equal(total, 3632 + 11950 + 11577 + 11610 + 2496 + 10215 + 10712 + 10999 + 9394);
   });
 
   it('all entries with rig "meshy" have skins >= 1', () => {
@@ -311,8 +315,9 @@ describe('cross-entry checks', () => {
     }
   });
 
-  it('no two entries share the same mobKind', () => {
-    const kinds = MESHY_CREATURES.map((a) => a.mobKind);
+  it('no two entries share the same mobKind, but for the four bandits', () => {
+    const kinds = MESHY_CREATURES.map((a) => a.mobKind === 'bandit' ? a.key : a.mobKind);
+    assert.equal(kinds.filter((k) => k.startsWith('shared_mob_')).length, 4);
     assert.equal(new Set(kinds).size, kinds.length);
   });
 });

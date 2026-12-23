@@ -22,7 +22,7 @@ Made with: Meshy — https://www.meshy.ai
 - shared_prop_lantern_rustic.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
 - shared_prop_chest_woodland.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
 
-Per-file licence evidence: Docs/art/RIGHTS_MESHY_18.md and Docs/art/ASSET_REGISTER.csv. All six source models are Meshy Community free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_18.md).
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_18.md and Docs/art/ASSET_REGISTER.csv. All nine source models are Meshy Community free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_18.md).
 
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-19
 
@@ -200,8 +200,11 @@ Licence basis: recorded under the Meshy library's published policy and Terms of 
 - shared_mob_caiman_a.glb — modified: Blender-decimated 0.55 (21,112 → 11,610 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animated in Blender for Veyrmarch; shared_mob_caiman_a_lod1.glb is a lighter copy (2,600 tris) with its colours re-baked at 512 px
 - shared_mob_amberfang_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clips renamed to the game's beast names (dog_walk → Walk, dog_run → Gallop, wolf_dead → Death, leopard_skill_shuaiwei1 → Attack); unused dog_dog_over clip dropped; reshaped from a fox into a feral hound, repainted and given three more clips in Blender for Veyrmarch; shared_mob_amberfang_a_lod1.glb is a lighter copy (1,198 tris)
 - shared_mob_pathfinder_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.15; animation clips renamed to the Gobkit names (Walking → Walk, Running → Run, Dead → Death); unused Casual_Walk, Run_03 and Unsteady_Walk clips dropped; repainted, and given four of the stock KayKit skeletons' clips and hand slots in Blender for Veyrmarch; shared_mob_pathfinder_a_lod1.glb is a lighter copy with its colours re-baked at 512 px
+- shared_mob_outlaw_ragged_a.glb — modified: reduced from 30,995 to 10,712 tris; rescaled to 1.8 m; repainted, and given the stock KayKit characters' clips and hand slots in Blender for Veyrmarch; embedded texture capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; shared_mob_outlaw_ragged_a_lod1.glb is a lighter copy (2,699 tris) with its colours re-baked at 512 px
+- shared_mob_outlaw_cutthroat_a.glb — modified: the model of shared_npc_weary_a.glb; rescaled to 1.8 m; repainted, and given the stock KayKit characters' clips and hand slots in Blender for Veyrmarch; embedded texture capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; shared_mob_outlaw_cutthroat_a_lod1.glb is a lighter copy (2,599 tris) with its colours re-baked at 512 px
+- shared_mob_outlaw_packman_a.glb — modified: the model of shared_npc_outrider_a.glb; rescaled to 1.8 m; repainted, and given the stock KayKit characters' clips and hand slots in Blender for Veyrmarch; embedded texture capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; shared_mob_outlaw_packman_a_lod1.glb is a lighter copy (2,900 tris) with its colours re-baked at 512 px
 
-Per-file licence evidence: Docs/art/RIGHTS_MESHY_CREATURES.md and Docs/art/ASSET_REGISTER.csv. All six source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_CREATURES.md).
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_CREATURES.md and Docs/art/ASSET_REGISTER.csv. All nine source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_CREATURES.md).
 
 Other third-party assets are listed in `THIRD-PARTY-NOTICES.md`.
 

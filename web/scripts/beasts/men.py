@@ -70,12 +70,12 @@ def repaint(src, dst):
     img.save()
 
 
-def finish(name, arm, mesh, kit, coat, target):
+def finish(name, arm, mesh, kit, coat, target, **how):
     bpy.data.objects.remove(kit)
     mesh.data.materials.clear()
     export(f"{OUT}/{name}.glb")
     print("MAN", name, tris(mesh), "triangles", [t.name for t in arm.animation_data.nla_tracks])
-    low = light_copy(mesh, target, coat, f"{OUT}/{name}_light.png", up=2, reach=.03)
+    low = light_copy(mesh, target, coat, f"{OUT}/{name}_light.png", **{"up": 2, "reach": .03, **how})
     export(f"{OUT}/{name}_lod1.glb")
     print("MAN", name, "light", tris(low))
 
@@ -97,5 +97,6 @@ def warlord():
     finish("warlord", arm, mesh, kit, f"{SRC}/warlord_coat.png", 5400)
 
 
-bandit()
-warlord()
+if __name__ == "__main__":
+    bandit()
+    warlord()

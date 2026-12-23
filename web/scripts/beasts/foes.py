@@ -150,7 +150,7 @@ def level_arms(arm):
     for side, x in (("Left", 1), ("Right", -1)):
         chain = [M + side + b for b in ("Arm", "ForeArm", "Hand", "HandMiddle4")]
         for a, b in zip(chain, chain[1:]):
-            turn[a] = (at(b) - at(a)).rotation_difference(Vector((x, 0, 0)))
+            turn[a] = (at(b) - at(a)).rotation_difference(Vector((x, 0, 0))) if b in arm.data.bones else turn[chain[1]]  # no fingers: as the forearm
     return turn
 
 

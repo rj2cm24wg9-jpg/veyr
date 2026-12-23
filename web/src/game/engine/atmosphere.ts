@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DriftLayer } from "./drift.ts";
 import { GROUND_SKY } from "./ground.ts";
 import { tag } from "./tag.ts";
 
@@ -50,6 +51,8 @@ export class WeatherScaffold {
   readonly root = tag(new THREE.Group(), "fx");
   private readonly rain: THREE.LineSegments;
   private readonly snow: THREE.Points;
+  /** leaves and pollen on the wind, in the lands that have living woods */
+  readonly leaves: DriftLayer;
   private kind: WeatherKind = "clear";
   private amount = 1;
   private wind = 0;
@@ -85,6 +88,8 @@ export class WeatherScaffold {
     this.snow.frustumCulled = false;
     this.snow.visible = false;
     this.root.add(this.snow);
+    this.leaves = new DriftLayer(quality);
+    this.root.add(this.leaves.points);
   }
 
   /**
@@ -134,6 +139,7 @@ export class WeatherScaffold {
 
   update(dt: number, center: THREE.Vector3, time: number) {
     this.soak(center, time);
+    this.leaves.update(Math.min(0.1, Math.max(0, dt)), center, this.kind === "snow");
     if (this.kind === "clear") return;
     const d = Math.min(0.1, Math.max(0, dt));
     const W = 26, H = 16;

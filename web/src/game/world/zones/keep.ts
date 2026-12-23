@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { Batch, boxUV, merge, place, prep, rockGeo, tint, treeGeo } from "../../engine/kit";
 import { fbm, noise2, rng } from "../../engine/noise";
@@ -463,7 +464,7 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
       g.translate(X + x, 0.012, z);
       parts.push(g);
     }
-    const m = new THREE.Mesh(merge(parts), new THREE.MeshPhongMaterial({ color: 0x14161a, specular: 0x8a929c, shininess: 120, vertexColors: true }));
+    const m = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.07, metalness: 0, vertexColors: true }));
     m.receiveShadow = true;
     root.add(m);
   }
@@ -848,7 +849,7 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
     }
     const g = new THREE.PlaneGeometry(320, 320);
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x1a2018 }));
+    const m = new THREE.Mesh(g, surface({ color: 0x1a2018 }));
     m.position.set(X, -46, 110);
     root.add(m);
   }
@@ -912,7 +913,7 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ finish
   if (bannerGeos.length) {
-    const m = new THREE.Mesh(merge(bannerGeos), new THREE.MeshLambertMaterial({ map: keepBannerTex(), side: THREE.DoubleSide, vertexColors: true, alphaTest: 0.4 }));
+    const m = new THREE.Mesh(merge(bannerGeos), surface({ map: keepBannerTex(), side: THREE.DoubleSide, vertexColors: true, alphaTest: 0.4 }));
     m.castShadow = true;
     root.add(m);
   }

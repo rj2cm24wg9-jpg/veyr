@@ -264,11 +264,10 @@ if (uGrMist > 0.001) {
 }
 `;
 
-/** Adds the three-layer ground to a Lambert terrain material. The geometry needs a vec3 `splat` attribute. */
+/** Adds the three-layer ground to a terrain material. The geometry needs a vec3 `splat` attribute. */
 export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
-  const far = !lowTier();
   const uniforms = {
     uGrTurf: { value: layerTex("turf") },
     uGrSoil: { value: layerTex("soil") },
@@ -277,6 +276,7 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
     ...GROUND_SKY,
   };
   mat.onBeforeCompile = (shader, renderer) => {
+    const far = !lowTier(); // read as each program is built: a quality change rebuilds it (engine/surface.ts)
     prev?.call(mat, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -288,7 +288,7 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
         `#include <common>
         uniform sampler2D uGrTurf; uniform sampler2D uGrSoil; uniform sampler2D uGrRock; uniform float uGrBump;
         varying vec3 vGrSplat; varying vec3 vGrW;
-        vec2 grN = vec2(0.0);
+        vec2 grN = vec2(0.0); float grR = 0.95;
         ${SKY_PARS(far ? 2 : 1)}`,
       )
       .replace(
@@ -314,10 +314,13 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
           diffuseColor.rgb *= 0.5 + gl.r;
           // turf: a little warm-cool drift so a meadow is not one green
           diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 1.0, 0.86) + (ta.a - 0.5) * vec3(0.0, 0.12, 0.0), gw.x * 0.6);
+          // turf is matt, trodden soil a little less, and stone catches the light; what stands proud is worn smoother
+          grR = dot(gw, vec3(0.97, 0.92, 0.8)) - (gl.a - 0.5) * 0.14;
           grN = (gl.gb - 0.5) * 2.0 * uGrBump * (1.0 - smoothstep(70.0, 160.0, gDist) * 0.7);
           ${SKY_COLOR}
         }`,
       )
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(grR, 0.5, 1.0);")
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
@@ -325,6 +328,6 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
       )
       .replace("#include <opaque_fragment>", `${SKY_LIGHT}\n#include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|ground${far ? 2 : 1}|sky1`;
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|ground${lowTier() ? 1 : 2}|sky1`;
   return mat;
 }

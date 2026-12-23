@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -37,6 +37,59 @@ export type NetPlayer = {
   ar?: string;
 };
 
+/** Metres from the eye: the ground ring is whole up to the first, gone by the second. Someone who is down keeps theirs much further. */
+const RING_NEAR = 12;
+const RING_FAR = 28;
+const RING_FAR_DOWN = 48;
+const RING_AMBER = 0xffb257;
+const RING_DOWN = 0xd9533a;
+
+/**
+ * One ring, soft at both edges, with a notch ahead of it for the way its owner faces: flat on the ground, +z forward, 1 draw.
+ * Colour is white with the softness in the alpha, so each player's material gives it its warmth.
+ */
+function ringShape() {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const at = (r: number, a: number, alpha: number) => {
+    pos.push(Math.sin(a) * r, 0, Math.cos(a) * r);
+    col.push(1, 1, 1, alpha);
+  };
+  const bands: [number, number][] = [[0.4, 0], [0.5, 1], [0.64, 1], [0.76, 0]];
+  const n = 40;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const b = ((i + 1) / n) * Math.PI * 2;
+    for (let j = 0; j + 1 < bands.length; j++) {
+      const [r, x] = bands[j];
+      const [q, y] = bands[j + 1];
+      at(r, a, x); at(q, a, y); at(q, b, y);
+      at(r, a, x); at(q, b, y); at(r, b, x);
+    }
+  }
+  at(1.14, 0, 1); at(0.78, -0.32, 0.85); at(0.78, 0.32, 0.85);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
+  return g;
+}
+const ringGeometry = ringShape();
+const _eye = new THREE.Vector3();
+const _at = new THREE.Vector3();
+
+/** The mesh fades itself as it is drawn, by how far the camera is from it: nothing to work out for those nobody is looking at. */
+function ring() {
+  const m = new THREE.MeshBasicMaterial({ color: RING_AMBER, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mesh = new THREE.Mesh(ringGeometry, m);
+  mesh.name = "peer-ring";
+  mesh.onBeforeRender = (_r, _s, camera) => {
+    const d = _eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(_at.setFromMatrixPosition(mesh.matrixWorld));
+    const down = !!mesh.userData.down;
+    m.opacity = (down ? 0.9 : 0.7) * (1 - THREE.MathUtils.smoothstep(d, RING_NEAR, down ? RING_FAR_DOWN : RING_FAR));
+  };
+  return mesh;
+}
+
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
 
 /**
@@ -66,6 +119,8 @@ export class RemotePlayer {
   private off: THREE.Object3D | null = null;
   private armour = "";
   private actor: ModelActor | null = null;
+  /** the ring on the ground; it hangs beside the body, which is rebuilt and hidden under it as armour and models change */
+  private ring = ring();
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
     this.rig = buildRealisticHuman(look);
@@ -244,6 +299,7 @@ export class RemotePlayer {
     const g = this.rig.group;
     if (!n || !this.live(now)) {
       g.visible = false;
+      this.ring.visible = false;
       return;
     }
     const s = this.sample(now);
@@ -258,9 +314,16 @@ export class RemotePlayer {
     // the zone may have been built here after this player went into it
     if (!g.parent && n.zn === localZone) this.parent(n.zn)?.add(g);
     g.visible = n.zn === localZone && !!g.parent;
+    this.ring.visible = g.visible;
     if (!g.visible) return;
     g.position.set(s.x, s.y, s.z);
     g.rotation.y = s.yaw;
+    if (this.ring.parent !== g.parent) g.parent!.add(this.ring);
+    // just clear of the ground they stand on
+    this.ring.position.set(s.x, s.y + 0.06, s.z);
+    this.ring.rotation.y = s.yaw;
+    this.ring.userData.down = this.state.dead;
+    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(this.state.dead ? RING_DOWN : RING_AMBER);
     const speed = dt > 0 ? Math.min(9, Math.hypot(s.x - ox, s.z - oz) / dt) : 0;
     this.phase += (speed / (n.sp ? 1.6 : 1.15)) * dt * Math.PI;
     if (this.action === "dead") this.at += dt;
@@ -282,5 +345,7 @@ export class RemotePlayer {
     this.skin = null;
     this.rig.group.parent?.remove(this.rig.group);
     this.plate.remove();
+    this.ring.parent?.remove(this.ring);
+    (this.ring.material as THREE.Material).dispose();
   }
 }

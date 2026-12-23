@@ -255,7 +255,7 @@ test("Bram telegraphs the opening and follow-up swings, and their hits still off
   assert.equal(w.bram.dur, 0.8);
   const cone = w.calls.find((c) => c.kind === "decal" && c.shape === 1);
   assert.ok(cone && typeof cone.yaw === "number");
-  assert.ok(Math.cos(cone.yaw - w.bram.yaw) < -0.999, "the decal's -Z axis faces the swing");
+  assert.ok(Math.cos(cone.yaw - w.bram.yaw) > 0.999, "the cone faces the swing (the shape itself points ahead: engine/fx.test.ts)");
   const ink = (cone.o as { color: number }).color;
   assert.ok((ink >> 16) > 2 * ((ink >> 8) & 255), "the tell is red, as the coach teaches, not green on grass");
   assert.equal(w.calls.filter((c) => c.kind === "hurt").length, 0);
@@ -538,4 +538,83 @@ test("poise (ff.poise): heavy blows break the bar and stagger him, then he is im
   } finally {
     seedRng(null);
   }
+});
+
+/** Runs the fight to the first frame of `st`, holding the foe where `at` says. */
+function runTo(world: ReturnType<typeof makeWorld>, st: string, at: () => { x: number; z: number }, max = 4000) {
+  for (let i = 0; i < max; i++) {
+    Object.assign(world.foe, at());
+    world.env.time += 1 / 60;
+    world.bram.update(1 / 60, true);
+    if (world.bram.st === st) return;
+  }
+  assert.fail(`never reached ${st}`);
+}
+const hurts = (world: ReturnType<typeof makeWorld>) => world.calls.filter((c) => c.kind === "hurt").length;
+
+test("BODY-01: the charge strikes the lane he drew, and only that lane", () => {
+  for (const [off, struck] of [[1.4, true], [1.8, false], [-1.4, true], [-1.8, false]] as const) {
+    seedRng(5);
+    try {
+      const world = makeWorld({ x: 41, z: 116.5 });
+      toStalk(world);
+      runTo(world, "chargetell", () => ({ x: 40, z: world.bram.z - 9 }));
+      runTo(world, "charge", () => ({ x: world.foe.x, z: world.foe.z }));
+      const drawn = world.calls.filter((c) => c.kind === "decal").at(-1)!;
+      const { x, z, yaw } = world.bram;
+      // step aside by `off` from the middle of the lane, half way along it
+      const spot = { x: x + Math.sin(yaw) * 5 + Math.cos(yaw) * off, z: z + Math.cos(yaw) * 5 - Math.sin(yaw) * off };
+      const before = hurts(world);
+      for (let i = 0; i < 40; i++) {
+        Object.assign(world.foe, spot);
+        world.bram.update(1 / 60, true);
+      }
+      assert.equal(hurts(world) > before, struck, `${off} m off the middle`);
+      assert.equal((drawn.o as { w: number }).w, 1.6, "and the lane drawn is that wide");
+    } finally {
+      seedRng(null);
+    }
+  }
+});
+
+test("BODY-01: the ground of a swing is fixed when the wind-up ends, and stays lit through the blow", () => {
+  seedRng(5);
+  try {
+    const world = makeWorld({ x: 41, z: 116.5 });
+    toStalk(world);
+    runTo(world, "swing", () => ({ x: 40, z: world.bram.z - 2.2 }));
+    const from = world.calls.length;
+    const yaw = world.bram.yaw;
+    // the foe is already behind him: he may not turn the blow after it
+    for (let i = 0; i < 8; i++) {
+      Object.assign(world.foe, { x: world.bram.x - Math.sin(yaw) * 2, z: world.bram.z - Math.cos(yaw) * 2 });
+      world.bram.update(1 / 60, true);
+    }
+    const lit = world.calls.slice(from).filter((c) => c.kind === "decal");
+    assert.ok(lit.length >= 6, `lit for ${lit.length} frames`);
+    assert.equal(new Set(lit.map((c) => `${c.x},${c.z},${c.yaw}`)).size, 1, "the mark does not move");
+    assert.equal(world.calls.slice(from).filter((c) => c.kind === "hurt").length, 0);
+  } finally {
+    seedRng(null);
+  }
+});
+
+test("BODY-01: a heavy blow rocks him back a hand's breadth, a light one less, and a charge is not turned aside", () => {
+  const pushed = (heavy: boolean) => {
+    seedRng(5);
+    try {
+      const world = makeWorld({ x: 41, z: 116.5 });
+      toStalk(world);
+      runTo(world, "recover", () => ({ x: 40, z: world.bram.z - 2.2 }));
+      for (let i = 0; i < 12; i++) world.bram.update(1 / 60, true);
+      const z = world.bram.z;
+      world.bram.netHit(590, world.bram.x, z - 1.5, heavy, false);
+      for (let i = 0; i < 12; i++) world.bram.update(1 / 60, true);
+      return world.bram.z - z;
+    } finally {
+      seedRng(null);
+    }
+  };
+  assert.ok(pushed(true) > 0.1 && pushed(true) < 0.4, `heavy ${pushed(true)}`);
+  assert.ok(pushed(false) > 0.02 && pushed(false) < pushed(true), `light ${pushed(false)}`);
 });

@@ -12,6 +12,10 @@ import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { MOB_KINDS, Mob, type MobSnap } from "./mobs";
 import type { DisposeLater } from "../engine/dispose";
+import { drive } from "../systems/combat/body.ts";
+import { Flinch } from "../systems/combat/react";
+import { ff } from "../../ui/flags";
+import { StrikeMark, carry, rock } from "./strikemark.ts";
 
 /**
  * Evil Toy Penguin Caller Cookie (design bible §22.1).
@@ -32,6 +36,13 @@ const STATES: St[] = [
   "dormant", "intro", "idle", "waddle", "pecktell", "peck", "slidetell", "slide", "call", "bow", "spin", "beamtell", "beam",
   "dizzy", "phase", "climb", "perch", "slamtell", "slam", "land", "hurt", "dying", "dead",
 ];
+/** How near his body the slide strikes, and how wide the slam lands: his marks are drawn from these. */
+const SLIDE_R = 1.7;
+const SLIDE = { speed: 13, time: 1.05 };
+const SLAM_R = 4.3;
+const SPIN_R = 3.5;
+/** When a blow can shift him: on his feet and not in the middle of his own. */
+const LOOSE: St[] = ["idle", "waddle", "pecktell", "slidetell", "bow", "call", "dizzy", "hurt", "land"];
 const TELLS: St[] = ["pecktell", "slidetell", "bow", "beamtell", "slamtell"];
 
 export type BossSnap = {
@@ -97,6 +108,10 @@ export class Cookie implements Boss {
   private blockGeo = new THREE.BoxGeometry(1.4, 1.4, 1.4);
   private blockMats: THREE.Material[];
   private disposed = false;
+  /** BODY-01: the ground his current blow is landing on, the speed of his own stride, and the lean away from a blow */
+  private live: StrikeMark;
+  private v = { x: 0, z: 0 };
+  private flinch = new Flinch();
 
   /** The local player is in the castle, near enough to hear Cookie. */
   get heard() {
@@ -108,6 +123,7 @@ export class Cookie implements Boss {
   }
 
   constructor(private env: BossEnv, parent: THREE.Object3D, blockMats: THREE.Material[], private musicLid: THREE.Object3D) {
+    this.live = new StrikeMark(env.decals);
     this.rig = buildCookie();
     this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
     this.rig.mesh.material = this.mat;
@@ -145,6 +161,9 @@ export class Cookie implements Boss {
 
   /** Clears everything a fight leaves around: toys, falling blocks, the floor mark, the beam. */
   private clearFight() {
+    this.live.clear();
+    this.flinch.clear();
+    this.v.x = this.v.z = this.kx = this.kz = 0;
     for (const m of this.toys) m.remove();
     this.toys = [];
     for (const d of this.drops) this.clearDrop(d);
@@ -211,6 +230,28 @@ export class Cookie implements Boss {
     this.dur = Math.max(0.001, dur);
     this.hitDone = false;
     this.hitSet.clear();
+    this.markStrike(st);
+  }
+
+  /** BODY-01: the ground is fixed as the blow begins; it stays lit until the blow is spent (runner and puppets alike). */
+  private markStrike(st: St) {
+    this.live.clear();
+    const at = this.puppet && this.net ? this.net : this;
+    const here = { x: at.x, z: at.z, yaw: at.yaw };
+    if (st === "peck") this.live.set({ ...here, shape: 1, size: cookiePeck.reach, half: cookiePeck.half, width: 0 }, 0, 0xd9663a, 0.12);
+    else if (st === "slide") this.live.set({ ...here, shape: 2, size: SLIDE.speed * SLIDE.time + SLIDE_R, half: 0, width: SLIDE_R }, 0, 0xd9663a, this.dur, this);
+    else if (st === "spin") this.live.set({ ...here, shape: 0, size: SPIN_R, half: 0, width: 0 }, 0, 0xd9663a, this.dur);
+    else if (st === "beam") this.live.set({ ...here, shape: 2, size: cookieBeam.reach, half: 0, width: cookieBeam.half }, 0, 0xe8b04a, this.dur);
+    else if (st === "slam") this.live.set({ x: this.tx, z: this.tz, yaw: 0, shape: 0, size: SLAM_R, half: 0, width: 0 }, 0, 0xd9663a, this.dur);
+  }
+
+  /** Lays the lean away from a blow on his body. */
+  private leanAway(dt: number) {
+    const g = this.rig.group;
+    const lean = this.flinch.step(dt, this.st === "hurt" || this.st === "dizzy");
+    g.rotation.order = "YXZ";
+    g.rotation.x = lean?.pitch ?? 0;
+    g.rotation.z = lean?.roll ?? 0;
   }
 
   /** Players Cookie can hurt: in the castle and standing. */
@@ -296,6 +337,8 @@ export class Cookie implements Boss {
       this.env.beam.hide();
       this.go("hurt", 1.1);
     }
+    if (ff("reacts") && !this.onBox) this.flinch.hit(this, { x: fromX, z: fromZ }, heavy);
+    if (!this.puppet && !this.onBox && LOOSE.includes(this.st)) rock(this, { x: fromX, z: fromZ }, heavy, fire);
     this.hp = Math.max(0, Math.min(this.hp, hp));
     this.flash = 0.12;
     this.env.dust.burst(fire ? 6 : 10, this.x + (fromX - this.x) * 0.3, this.y + 1.6, this.z + (fromZ - this.z) * 0.3, 3, 0xe8dcc6, 0.6, 0.14, { up: 1.5 });
@@ -325,7 +368,14 @@ export class Cookie implements Boss {
       this.yaw = sn.yw;
     }
     this.net = { x: sn.x, z: sn.z, y: sn.y, yaw: sn.yw };
-    if (st !== this.st) this.puppetEnter(st, this.st);
+    if (st !== this.st) {
+      // what the state's marks are drawn from, before it begins
+      this.tx = sn.tx;
+      this.tz = sn.tz;
+      this.dur = Math.max(0.001, sn.d);
+      this.puppetEnter(st, this.st);
+      this.markStrike(st);
+    }
     if (st !== this.st || Math.abs(this.t - sn.t) > 0.25) {
       this.t = sn.t;
       this.dur = Math.max(0.001, sn.d);
@@ -470,7 +520,7 @@ export class Cookie implements Boss {
         break;
       case "slidetell":
         action = "pecktell";
-        this.decal?.show(2, this.x, 0, this.z, this.yaw, 14, k, { w: 1.4 });
+        this.decal?.show(2, this.x, 0, this.z, this.yaw, SLIDE.speed * SLIDE.time + SLIDE_R, k, { w: SLIDE_R });
         break;
       case "slide":
         action = "slide";
@@ -481,7 +531,7 @@ export class Cookie implements Boss {
         break;
       case "bow":
         action = "bow";
-        this.decal?.show(0, this.x, 0, this.z, 0, 3.5, k);
+        this.decal?.show(0, this.x, 0, this.z, 0, SPIN_R, k);
         break;
       case "spin":
         action = "spin";
@@ -519,7 +569,7 @@ export class Cookie implements Boss {
         break;
       case "slamtell":
         action = "slamtell";
-        this.decal?.show(0, this.tx, 0, this.tz, 0, 4.2, k);
+        this.decal?.show(0, this.tx, 0, this.tz, 0, SLAM_R, k);
         break;
       case "land":
         action = "hurt";
@@ -544,6 +594,8 @@ export class Cookie implements Boss {
     if (this.spinV === 0) this.spin *= Math.exp(-dt * 4);
     this.place();
     this.rig.group.rotation.y = this.yaw;
+    this.live.update(dt);
+    this.leanAway(dt);
     this.musicLid.rotation.x = -1.9 + (this.phaseN >= 3 && this.fighting ? Math.sin(env.time * 8) * 0.12 : 0);
     poseCookie(this.poser, { t: env.time, move: this.mv / 2.3, phase: this.gait, action, at, coat: this.coat, armature: this.armature, spin: this.spin }, dt);
   }
@@ -755,25 +807,20 @@ export class Cookie implements Boss {
         if (k < 0.6) {
           this.faceTo(p.x, p.z, 5, dt);
         }
-        this.decal?.show(2, this.x, 0, this.z, this.yaw, 14, k, { w: 1.4 });
+        this.decal?.show(2, this.x, 0, this.z, this.yaw, SLIDE.speed * SLIDE.time + SLIDE_R, k, { w: SLIDE_R });
         if (this.t <= 0) {
           env.decals.release(this.decal);
           this.decal = null;
-          this.go("slide", 1.05);
+          this.go("slide", SLIDE.time);
           this.sfx.swing(true);
         }
         break;
       case "slide": {
         action = "slide";
-        const sp = 13;
-        const nx = this.x + Math.sin(this.yaw) * sp * dt;
-        const nz = this.z + Math.cos(this.yaw) * sp * dt;
-        const s = env.col.resolve(nx, nz, 1.0);
-        const bumped = Math.abs(s.x - nx) + Math.abs(s.z - nz) > 0.05;
-        this.x = s.x;
-        this.z = s.z;
+        const step = SLIDE.speed * dt;
+        const bumped = carry(this, Math.sin(this.yaw) * step, Math.cos(this.yaw) * step, 1.0, env.col);
         env.dust.emit({ x: this.x, y: 0.2, z: this.z, vx: (rng() - 0.5), vy: 1, vz: (rng() - 0.5), life: 0.6, size: 0.4, color: 0xd8c8b0, a: 0.6, grav: 1 });
-        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.7, 16, this.x, this.z, { knock: 3 });
+        this.strike((q) => this.live.has(q) && Math.hypot(q.x - this.x, q.z - this.z) < SLIDE_R, 16, this.x, this.z, { knock: 3 });
         if (this.t <= 0 || bumped) {
           if (bumped) {
             this.sfx.thud();
@@ -795,7 +842,7 @@ export class Cookie implements Boss {
         break;
       case "bow":
         action = "bow";
-        this.decal?.show(0, this.x, 0, this.z, 0, 3.5, k);
+        this.decal?.show(0, this.x, 0, this.z, 0, SPIN_R, k);
         if (this.t <= 0) {
           env.decals.release(this.decal);
           this.decal = null;
@@ -809,7 +856,7 @@ export class Cookie implements Boss {
         this.spinV = 16;
         this.faceTo(p.x, p.z, 1.5, dt);
         this.hitTick -= dt;
-        if (this.hitTick <= 0 && this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 3.5, 10, this.x, this.z, { knock: 2.4 }, true)) this.hitTick = 0.45;
+        if (this.hitTick <= 0 && this.strike((q) => this.live.has(q), 10, this.x, this.z, { knock: 2.4 }, true)) this.hitTick = 0.45;
         if (rng() < dt * 20) env.sparks.emit({ x: this.x + (rng() - 0.5) * 3, y: 1.2, z: this.z + (rng() - 0.5) * 3, vy: 2, life: 0.4, size: 0.18, color: 0xffd08a, grav: 4 });
         if (this.t <= 0) {
           this.spinV = 0;
@@ -938,7 +985,7 @@ export class Cookie implements Boss {
           this.tx += (p.x - this.tx) * Math.min(1, dt * 3);
           this.tz += (p.z - this.tz) * Math.min(1, dt * 3);
         }
-        this.decal?.show(0, this.tx, 0, this.tz, 0, 4.2, k);
+        this.decal?.show(0, this.tx, 0, this.tz, 0, SLAM_R, k);
         if (this.t <= 0) {
           env.decals.release(this.decal);
           this.decal = null;
@@ -961,7 +1008,7 @@ export class Cookie implements Boss {
           env.dust.burst(30, this.x, 0.3, this.z, 6, 0xd8c8b0, 0.9, 0.35, { up: 1.5 });
           this.sfx.thud();
           if (this.heard) env.shake(0.6);
-          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 4.3, 22, this.x, this.z, { knock: 3.4 });
+          this.strike((q) => this.live.has(q), 22, this.x, this.z, { knock: 3.4 });
           env.floater("Dizzy!", this.x, 3.6, this.z, "info");
           this.go("land", 2.0);
         }
@@ -1009,13 +1056,10 @@ export class Cookie implements Boss {
     this.updateDrops(dt, true);
 
     // motion
-    if (this.mv > 0 && this.st !== "slide") {
-      const nx = this.x + Math.sin(this.yaw) * this.mv * dt;
-      const nz = this.z + Math.cos(this.yaw) * this.mv * dt;
-      const s = env.col.resolve(nx, nz, 1.0);
-      this.x = s.x;
-      this.z = s.z;
-    }
+    // BODY-01: a wide, heavy body that takes a moment to get going and to stop; the slide and the leap carry him
+    if (this.onBox || ["slide", "slam", "climb"].includes(this.st)) this.v.x = this.v.z = 0;
+    else drive(this.v, Math.sin(this.yaw) * this.mv, Math.cos(this.yaw) * this.mv, 0.4, dt);
+    if (this.v.x || this.v.z) carry(this, this.v.x * dt, this.v.z * dt, 1.0, env.col);
     this.settle(dt, action, at);
   }
 
@@ -1059,9 +1103,7 @@ export class Cookie implements Boss {
   private settle(dt: number, action: CookieAction, at: number) {
     const env = this.env;
     if ((this.kx || this.kz) && this.st !== "slam" && this.st !== "slamtell" && this.st !== "climb") {
-      const s = env.col.resolve(this.x + this.kx * dt, this.z + this.kz * dt, 1.0);
-      this.x = s.x;
-      this.z = s.z;
+      carry(this, this.kx * dt, this.kz * dt, 1.0, env.col);
       this.kx *= Math.exp(-dt * 6);
       this.kz *= Math.exp(-dt * 6);
       if (Math.abs(this.kx) + Math.abs(this.kz) < 0.05) this.kx = this.kz = 0;
@@ -1085,6 +1127,8 @@ export class Cookie implements Boss {
     if (this.spinV === 0) this.spin *= Math.exp(-dt * 4);
     this.place();
     this.rig.group.rotation.y = this.yaw;
+    this.live.update(dt);
+    this.leanAway(dt);
     this.musicLid.rotation.x = -1.9 + (this.phaseN >= 3 && this.fighting ? Math.sin(env.time * 8) * 0.12 : 0);
     poseCookie(this.poser, { t: env.time, move: this.mv / 2.3, phase: this.gait, action, at, coat: this.coat, armature: this.armature, spin: this.spin }, dt);
   }

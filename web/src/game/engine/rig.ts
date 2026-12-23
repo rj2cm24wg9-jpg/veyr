@@ -217,7 +217,7 @@ function arcShell(profile: readonly ShellRing[], start: number, length: number, 
 }
 
 /** Sky-coloured rim light for anything alive, so figures lift off the ground behind them. */
-export const rim = { color: { value: new THREE.Color(0xbfd4ee) }, power: { value: 0.55 } };
+export const rim = { color: { value: new THREE.Color(0xc4c8f0) }, power: { value: 0.55 } };
 const charMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 /** Give any Lambert material the figures' rim light (bosses in black plate and fur need it most). */
 export function rimmed<T extends THREE.Material>(mat: T): T {

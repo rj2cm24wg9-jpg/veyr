@@ -1,6 +1,7 @@
 // Fire you can place in any three.js scene (WebGL2). A FireLayer owns the passes; each Fire it makes is an Object3D
 // holding the lights, so it goes in your scene like anything else. See README.md.
 import * as THREE from 'three';
+import { DUSK_GLSL } from '../../engine/dusk.ts';
 import { LOOP, MAX_EMBERS, burstVertex, emberFragment, emberVertex, fireGLSL, flicker, windBend } from './shader.js';
 
 export { LOOP, flicker };
@@ -514,10 +515,12 @@ export class FireLayer {
 				const mat3 outM = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
 				return clamp(outM * rrtOdt(inM * (x / 0.6)), 0.0, 1.0);
 			}
+			// PAINTED-DUSK-01 (Veyrmarch): the colour grade three.js materials get from engine/dusk.ts, for the same reason.
+			${DUSK_GLSL}
 			vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 			void main() {
 				vec3 c = texture(tHdr, vUv).rgb + texture(tBloom, vUv).rgb * uBloom;
-				c = toSrgb(aces(c * uExposure));
+				c = toSrgb(duskGrade(aces(c * uExposure)));
 				float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 				outC = vec4(c + (n - 0.5) / 255.0, 1.0);
 			}`,

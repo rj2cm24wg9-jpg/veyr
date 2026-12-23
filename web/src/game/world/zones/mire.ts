@@ -1377,6 +1377,6 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     anchors,
     npcs: MIRE_NPCS,
     update,
-    fog: { color: 0x26301f, density: 0.028 },
+    fog: { color: 0x4c5838, density: 0.028 },
   };
 }

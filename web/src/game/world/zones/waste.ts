@@ -418,7 +418,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     anchors,
     npcs: WASTE_NPCS,
     update,
-    fog: { color: 0x6a645c, density: 0.0085 },
+    fog: { color: 0x7c6a56, density: 0.0085 },
     sky: { zen: 0x4a4650, hor: 0xa08a78, sun: 0xffc9a0, dim: 0.8, mix: 0.82 },
   };
 }

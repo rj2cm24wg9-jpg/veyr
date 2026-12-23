@@ -32,6 +32,11 @@ function blade(len: number, w: number, color: number, shininess = 70) {
   return mesh(g, phong(color, shininess));
 }
 
+/** What other players are told about a shield: 1 wood, 2 iron, 3 steel, 4 grave iron (any non-zero still reads as "has a shield"). */
+const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"];
+export const shieldCode = (id: string | undefined) => (id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
+export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
+
 export function weaponModel(id: string): THREE.Group {
   const raw = buildWeapon(id);
   const out = new THREE.Group();
@@ -168,11 +173,16 @@ function buildWeapon(id: string): THREE.Group {
 }
 
 /** Metal by tier: iron grey, steel bright, black iron near-black; a few items have their own. */
+/** Grave iron: the moss-green metal and bone of its armour. */
+const isGrave = (id: string) => id.startsWith("wpn_graveiron_") || id === "wpn_grave_blade";
+const GRAVE = { metal: 0x6f8a7a, bone: 0xc2b79c, verdigris: 0x5fa88c };
+
 function metalOf(id: string, tier: number) {
+  if (isGrave(id)) return GRAVE.metal;
   if (id === "wpn_ember_sword") return 0xd8a070;
-  if (id === "wpn_finlay_longsword" || id === "wpn_blackiron_sword") return 0x2a2c30;
+  if (id === "wpn_finlay_longsword") return 0x2a2c30;
   if (id === "wpn_fangbreaker") return 0xe8e0cc;
-  return tier >= 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
+  return tier === 6 ? 0x55535f : tier > 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
 }
 
 /** Weapons and shields without a hand-made model: built from their family and tier. */
@@ -186,7 +196,8 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       const big = d.family === "greatsword";
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.024, big ? 0.34 : 0.2, 6), grip, 0, big ? -0.04 : 0.02, 0));
       g.add(mesh(new THREE.SphereGeometry(big ? 0.05 : 0.04, 6, 5), phong(0x8a6a40), 0, big ? -0.22 : -0.1, 0));
-      g.add(mesh(new THREE.BoxGeometry(big ? 0.34 : 0.24, 0.035, 0.05), phong(d.tier >= 6 ? 0x1c1c20 : 0x55595e), 0, 0.13, 0));
+      g.add(mesh(new THREE.BoxGeometry(big ? 0.34 : 0.24, 0.035, 0.05), phong(isGrave(id) ? GRAVE.bone : d.tier === 6 ? 0xb89244 : d.tier > 6 ? 0x1c1c20 : 0x55595e), 0, 0.13, 0));
+      if (isGrave(id)) g.add(mesh(new THREE.OctahedronGeometry(0.035), phong(GRAVE.verdigris, 80), 0, 0.135, 0.035));
       const b = blade(big ? 1.15 : 0.88, big ? 0.095 : 0.07, metal, 100);
       b.position.y = 0.14;
       g.add(b);
@@ -195,7 +206,7 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
     }
     case "dagger": {
       g.add(mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.14, 6), grip, 0, 0.02, 0));
-      g.add(mesh(new THREE.BoxGeometry(0.14, 0.025, 0.04), phong(0x55595e), 0, 0.1, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.14, 0.025, 0.04), phong(isGrave(id) ? GRAVE.bone : 0x55595e), 0, 0.1, 0));
       const b = blade(0.32, 0.055, metal, 100);
       b.position.y = 0.11;
       g.add(b);
@@ -206,11 +217,13 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       const head = mesh(new THREE.BoxGeometry(0.03, 0.2, 0.22), phong(metal, 80), 0, 0.6, 0.1);
       g.add(head);
       g.add(mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 10, 1, false, 0, Math.PI), phong(metal, 90), 0, 0.6, 0.2, 0, 0, Math.PI / 2));
+      if (isGrave(id)) g.add(mesh(new THREE.ConeGeometry(0.035, 0.17, 5), phong(GRAVE.bone), 0, 0.73, 0));
       break;
     }
     case "mace": {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.6, 6), grip, 0, 0.2, 0));
       g.add(mesh(new THREE.SphereGeometry(0.075, 8, 6), phong(metal, 80), 0, 0.53, 0));
+      if (d.tier === 6) g.add(mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 8), phong(0xb89244, 70), 0, 0.43, 0));
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         g.add(mesh(new THREE.BoxGeometry(0.02, 0.14, 0.06), phong(metal, 80), Math.cos(a) * 0.07, 0.53, Math.sin(a) * 0.07, 0, -a, 0));
@@ -236,13 +249,25 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       break;
     }
     case "shield": {
+      if (id === "arm_gi_shield") {
+        // the Grave Iron Ward: a tall coffin of a shield, bone-crossed
+        const coffin = (k: number, depth: number) => {
+          const sh = new THREE.Shape([[-0.17, 0.4], [0.17, 0.4], [0.27, 0.2], [0.14, -0.4], [-0.14, -0.4], [-0.27, 0.2]].map(([x, y]) => new THREE.Vector2(x * k, y * k)));
+          return new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+        };
+        g.add(mesh(coffin(1.06, 0.04), phong(GRAVE.bone, 20)));
+        g.add(mesh(coffin(0.94, 0.06), phong(GRAVE.metal, 60)));
+        for (const [bw, bh, y] of [[0.055, 0.66, 0], [0.4, 0.055, 0.17]] as const) g.add(mesh(new THREE.BoxGeometry(bw, bh, 0.02), phong(GRAVE.bone, 20), 0, y, 0.038));
+        g.add(mesh(new THREE.OctahedronGeometry(0.065), phong(GRAVE.verdigris, 90), 0, 0.17, 0.055));
+        break;
+      }
       if (id === "arm_steel_kite") {
-        const s = mesh(new THREE.CylinderGeometry(0.3, 0.12, 0.8, 4, 1), phong(0x9aa0a6, 70), 0, 0, 0, Math.PI / 2, Math.PI / 4, 0);
-        s.scale.set(1, 1, 0.18);
-        g.add(s);
+        // wide at the shoulders, narrow at the foot, flat: turned and flattened in the geometry so it stands upright, face on +z
+        const kite = new THREE.CylinderGeometry(0.3, 0.12, 0.74, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.18);
+        g.add(mesh(kite, phong(0x9aa0a6, 70)));
       } else {
-        g.add(mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.07, 6), phong(0x6a6e74, 60), 0, 0, 0, Math.PI / 2, 0, 0));
-        g.add(mesh(new THREE.TorusGeometry(0.33, 0.025, 5, 6), phong(0x3a3c40), 0, 0, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.07, 6), phong(0x8a94a4, 60), 0, 0, 0, Math.PI / 2, 0, 0));
+        g.add(mesh(new THREE.TorusGeometry(0.33, 0.025, 5, 6), phong(0x8a7a5a), 0, 0, 0));
       }
       g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 8), phong(0x55595e), 0, 0, 0.05, Math.PI / 2, 0, 0));
       break;

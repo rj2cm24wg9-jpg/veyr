@@ -16,6 +16,8 @@ import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
 import { reactDone, reactOffset, reactSide, type ReactSide } from "../systems/combat/react";
+import { FLASH_TIME, flashLevel, matterOf, struckLook, type StruckLook } from "../systems/combat/struck";
+import { StruckPaint } from "../engine/struckpaint";
 import { ff } from "../../ui/flags";
 import { CLEAVE_PIERCE, guardFactor } from "../systems/combat/axe";
 import { shadeTint, wildlifeVariant } from "./wildlife";
@@ -1181,6 +1183,9 @@ export class Mob {
   kx = 0;
   kz = 0;
   flash = 0;
+  /** CB-02: how the last blow looked, and the paint of a foe built here rather than loaded */
+  look: StruckLook | null = null;
+  private paint: StruckPaint | null = null;
   deadT = 0;
   respawnT = 0;
   aggro = false;
@@ -1335,7 +1340,7 @@ export class Mob {
   }
 
   private animateModel(a: ModelActor, dt: number, k: number) {
-    a.flash(this.flash > 0);
+    a.flash(flashLevel(this.flash), this.look?.tint, this.look?.gain);
     if (this.clips) return this.animateBeast(a, this.clips, dt, k);
     if (this.gob) return this.animateGob(a, dt, k);
     if (this.beast) {
@@ -1574,6 +1579,31 @@ export class Mob {
     this.decal = null;
   }
 
+  /**
+   * CB-02: everything a blow shows on this foe, and nothing it does: the light on it, the lean away, and
+   * what flies off where it was struck. A foe another client runs shows it too (its health is theirs).
+   */
+  showBlow(fromX: number, fromZ: number, heavy: boolean, fire = false, guarded = false) {
+    const env = this.env;
+    const look = (this.look = struckLook({ matter: matterOf(this.kind), heavy, guarded, fire }));
+    this.flash = FLASH_TIME;
+    if (ff("reacts")) this.react = { side: reactSide(this, { x: fromX, z: fromZ }), t: 0, heavy };
+    if (this.zone !== env.player.zone) return;
+    const dx = this.x - fromX;
+    const dz = this.z - fromZ;
+    const l = Math.hypot(dx, dz) || 1;
+    const r = Math.min(l * 0.5, this.cfg.radius * 0.8);
+    const x = this.x - (dx / l) * r;
+    const y = this.y + Math.min(1.7, this.cfg.height * 0.8);
+    const z = this.z - (dz / l) * r;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    if (look.cut) env.flashes.cut(x, y, z, look.cut, heavy ? side * 1.25 : side * 0.5, look.cutColor);
+    // off a guard the sparks come back at the striker; otherwise what is knocked loose goes on with the blow
+    const away = (guarded ? -1.6 : heavy ? 3.2 : 2) / l;
+    if (look.sparks[0]) env.sparks.burst(look.sparks[0], x, y, z, heavy ? 3.6 : 2.6, look.sparks[1], 0.32, 0.07, { up: 1.2, grav: 9, vx: dx * away, vz: dz * away });
+    if (look.chips[0]) env.dust.burst(look.chips[0], x, y, z, heavy ? 2.2 : 1.4, look.chips[1], 0.5, 0.065, { up: 1.3, grav: 9, vx: dx * away, vz: dz * away });
+  }
+
   /** Returns damage dealt. */
   takeHit(dmg: number, fromX: number, fromZ: number, heavy: boolean, fire = false, by?: PlayerState, family?: string, hard = false) {
     if (!this.alive) return 0;
@@ -1588,6 +1618,7 @@ export class Mob {
       this.struck.add(who);
       if (cfg.family === "hound" && (!this.target || this.ignores(this.target))) this.target = who;
     }
+    let guarded = false;
     // a shield: half from the front unless the blow is heavy or the foe reels
     if (cfg.front != null && !heavy && this.state !== "stagger") {
       const fx = fromX - this.x;
@@ -1596,13 +1627,12 @@ export class Mob {
       if ((fx * Math.sin(this.yaw) + fz * Math.cos(this.yaw)) / l > 0.3) {
         // CB-10: an axe's cleave ignores 40% of the frontal guard (veyrmarch.ff.cb10)
         d = Math.max(1, Math.round(d * (family === "axe" && ff("cb10") ? guardFactor(cfg.front, CLEAVE_PIERCE) : cfg.front)));
-        env.sparks.burst(8, this.x + (fx / l) * 0.6, this.y + 1.2, this.z + (fz / l) * 0.6, 3, 0xffd8a0, 0.3, 0.06, { up: 1, grav: 6 });
+        guarded = true;
         this.sfx.block();
       }
     }
     this.hp -= d;
-    this.flash = 0.12;
-    if (ff("reacts")) this.react = { side: reactSide(this, { x: fromX, z: fromZ }), t: 0, heavy };
+    this.showBlow(fromX, fromZ, heavy, fire, guarded);
     const dx = this.x - fromX;
     const dz = this.z - fromZ;
     const len = Math.hypot(dx, dz) || 1;
@@ -1888,8 +1918,7 @@ export class Mob {
   private puppetUpdate(dt: number) {
     const env = this.env;
     if (this.flash > 0) this.flash -= dt;
-    this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
-    this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
+    if (!this.actor && (this.look || this.paint)) (this.paint ??= new StruckPaint([this.mat])).set(flashLevel(this.flash), this.look?.tint, this.look?.gain);
     if (this.state === "dead") {
       this.lie(dt);
       this.animate(dt);
@@ -2107,8 +2136,7 @@ export class Mob {
     const env = this.env;
     const p = this.choose(dt);
     if (this.flash > 0) this.flash -= dt;
-    this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
-    this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
+    if (!this.actor && (this.look || this.paint)) (this.paint ??= new StruckPaint([this.mat])).set(flashLevel(this.flash), this.look?.tint, this.look?.gain);
     if (this.state === "dead") {
       this.lie(dt);
       this.respawnT -= dt;

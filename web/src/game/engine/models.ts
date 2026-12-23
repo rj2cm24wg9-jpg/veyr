@@ -5,6 +5,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
+import { StruckPaint } from "./struckpaint.ts";
 import { foldBind, usedBones } from "./skin.ts";
 import { LOW_TIER_MODELS, lowTier } from "./lowTier.ts";
 import { mergeSkinnedParts } from "./partmerge.ts";
@@ -559,11 +560,10 @@ export class ModelActor {
     if (this.head && this.headScale !== 1) this.head.scale.setScalar(this.headScale);
   }
 
-  flash(on: boolean) {
-    for (const m of this.mats) {
-      m.emissive.setHex(on ? 0xff8866 : 0x000000);
-      m.emissiveIntensity = on ? 0.9 : 0;
-    }
+  private struckPaint: StruckPaint | null = null;
+  /** The light of a blow, 0..1 (see StruckPaint). */
+  flash(k: number, tint?: number, gain?: number) {
+    if (k > 0 || this.struckPaint) (this.struckPaint ??= new StruckPaint(this.mats)).set(k, tint, gain);
   }
 
   private ownMesh(mesh: THREE.Mesh) {

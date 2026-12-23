@@ -408,6 +408,12 @@ export const SCENARIOS = [
     // only the runner applies damage: the non-runner's copy is a puppet and it sent a `hit` rather than deciding
     const pup = (await other.online()).mobs.find((m) => m.key === key)?.puppet;
     S.check("only the runner applies damage", pup === true && dealtO?.alive !== false, `the other player's foe is a puppet: ${pup}`);
+    // CB-02: a heavy blow by the runner's player is seen on the other's screen too, and changes nothing there
+    const lit = async () => (await other.online()).mobs.find((m) => m.key === key)?.lit ?? 0;
+    const at = await run.mob("over", key), lit0 = await lit(), hpL = await hp(other);
+    await run.forge({ k: "hx", m: key, hv: 1, f: 0, x: at.x, z: at.z - 1.2 });
+    const shown = await until(async () => (await lit()) > lit0, { timeout: 4000, every: 100 });
+    S.check("the other player sees the blow land", shown.ok && (await hp(other)) === hpL, `light ${lit0} → ${await lit()}; health ${hpL} → ${await hp(other)}`);
     // the same event twice (a retry or a duplicate delivery)
     const ev = { k: "hit", m: key, d: 3, hv: 0, f: 0, x: 0, z: 0 };
     const m = await run.mob("over", key);

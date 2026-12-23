@@ -87,6 +87,18 @@ export class Stock {
     done?.();
     return done !== null;
   }
+  /** What the shop window writes after a name: how many are on the counter. */
+  tail(item: string) {
+    if (!(item in STOCK)) return "";
+    this.sync();
+    const left = this.left[item as Item];
+    return left ? ` · ${left} left` : " · sold out";
+  }
+  /** And after the stall's own name, once anything has gone: when to come back. */
+  sign() {
+    this.sync();
+    return ITEMS.some((i) => !this.left[i]) ? " · more at dawn" : "";
+  }
   sold(item: string, n: number, hour?: number) {
     if (hour !== undefined) this.tick(hour);
     if (!(item in STOCK) || !(n > 0)) return;

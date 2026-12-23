@@ -167,6 +167,21 @@ describe("buying from Corrin", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     assert.match(game, /hour = \(hour \+ dt \/ 90\) % 24;\s*corrinStock\.tick\(hour\);/);
   });
+  it("says in the shop window what is left, what has gone and when it is back", () => {
+    const s = new Stock();
+    assert.equal(s.tail("cons_bandage"), " · 3 left");
+    assert.equal(s.tail("cons_apple"), "");
+    assert.equal(s.sign(), "");
+    s.sold("wpn_stone_pick", 1);
+    assert.equal(s.tail("wpn_stone_pick"), " · sold out");
+    assert.equal(s.sign(), " · more at dawn");
+    s.restock();
+    assert.equal(s.sign(), "");
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    const view = game.slice(game.indexOf("  function shopView("), game.indexOf("  function buy("));
+    assert.match(view, /corrinStock\.tail\(it\)/);
+    assert.match(view, /corrinStock\.sign\(\)/);
+  });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     const buy = game.slice(game.indexOf("  function buy("), game.indexOf("  function sell("));

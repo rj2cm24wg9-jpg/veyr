@@ -3,6 +3,8 @@ import { tag } from "../engine/tag";
 import { BOARD } from "./noticeboard-sight";
 import { nearestSpot, onLoopMark, takeLoopGoal, type Spot } from "./loop-mark-spot";
 
+/** Old Penn's hives: where to look for them before the game itself points at them. */
+const HIVES = { x: 16.6, z: -8.8 };
 /**
  * The gold lozenge over what the first loop asks for: the noticeboard, the nearest flint or wood still standing,
  * or the objective itself (Sera, a wolf, a carcass), where it steps aside once the player is close enough to see.
@@ -30,7 +32,7 @@ export function placeLoopMark(root: THREE.Object3D, nodes: readonly Spot[], h: (
       const k = goal.set && Math.hypot(x - goal.x, z - goal.z) < 5 ? 0.25 : 1;
       goal.x += (x - goal.x) * k; goal.z += (z - goal.z) * k; goal.set = true;
     }
-    const spot = want === "board" ? BOARD : want === "goal" ? (goal.set && Math.hypot(goal.x - px, goal.z - pz) > 6 ? goal : null) : want ? nearestSpot(nodes, want, px, pz) : null;
+    const spot = want === "board" ? BOARD : want === "hives" ? (Math.hypot(HIVES.x - px, HIVES.z - pz) > 4 ? HIVES : null) : want === "goal" ? (goal.set && Math.hypot(goal.x - px, goal.z - pz) > 6 ? goal : null) : want ? nearestSpot(nodes, want, px, pz) : null;
     if (!spot) { mark.matrixWorld.makeScale(0, 0, 0); return; }
     const far = Math.max(1, Math.hypot(spot.x - e[12], spot.z - e[14]) / 13); // the same size on screen from far off
     at.set(spot.x, h(spot.x, spot.z) + (want === "board" ? 2.75 : want === "goal" ? 2.2 : 1.5) + 0.35 * far + Math.sin(t * 2.4) * 0.07, spot.z);

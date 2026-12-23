@@ -11,6 +11,7 @@ const URL = "/models/over_prop_noticeboard_a.glb";
 const KEEPSAKES: Record<Keepsake, { url: string; up: number }> = {
   hide: { url: "/models/over_prop_wolfhide_a.glb", up: 0.46 },
   lantern: { url: "/models/over_prop_copperlantern_a.glb", up: 1.16 },
+  honey: { url: "/models/over_prop_honeyshelf_a.glb", up: 0.42 },
 };
 /** The lantern's panes: they shine by themselves, so there is no light to pay for. */
 const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });

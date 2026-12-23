@@ -7,7 +7,7 @@ import { QUESTS } from "../data/quests.ts";
  */
 export type LoopStage = "read" | "speak" | "gather" | "make" | "equip" | "hunt" | "dress" | "return" | "done";
 /** What the marker in the world stands over; "goal" is wherever the game's own objective is. */
-export type LoopMark = "board" | "goal" | "mat_flint" | "mat_wood" | "mat_fibre" | "mat_copper" | null;
+export type LoopMark = "board" | "goal" | "hives" | "mat_flint" | "mat_wood" | "mat_fibre" | "mat_copper" | null;
 export type LoopView = {
   /** the game's own objective line */
   objective: string;

@@ -2,6 +2,7 @@
 // --beat wolves plays the one after it instead, from Sera's first word to the hide by the board (it is handed the knife).
 // --beat copper goes on from there: a Stone Pick at the bench, copper out of the creek, Mara, and her lantern by the board.
 // --beat sword starts as Mara is paid (handed the pick and her copper): copper again, wood and flint, her forge, and the castle road.
+// --beat penn is Old Penn's errand, picked off the board as soon as Tanic is answered: the hives, four fibre, and the shelf of honey.
 // Every material is gathered where the gold marker stands; nothing is handed over in the first loop.
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
 //   node scripts/first-loop.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir> [--before 1]
@@ -10,7 +11,7 @@ import assert from "node:assert/strict";
 import { arg, open } from "./lib/harness.mjs";
 
 const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
-const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword";
+const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword", penn = beat === "penn";
 const [width, height] = screens[only];
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", dpr: Number(arg("dpr", 1)), seed: 41, serviceWorkers: "block",
@@ -202,6 +203,42 @@ async function playSword() {
   await closeBoard();
   await until(async () => !(await card()), "the ordinary tracker is back");
 }
+/** Off the starter path by the player's own choice, and back onto it. */
+async function playPenn() {
+  await V("god", true);
+  await talkTo("tanic"); await handKnife(); if (!before) await tapCard("Equip it");
+  await expect("Return to Tanic", 5); await talkTo("tanic");
+  await until(async () => /Sera/.test((await V("objective")).text ?? ""), "Sera's work is next");
+  if (!before) {
+    await readBoard();
+    const n = page.locator(".vm-nb-note", { hasText: /Smoke and Bees/i });
+    await n.locator("button", { hasText: "Show on objective line" }).click();
+    assert.match(await n.innerText(), /Picked/i); assert.match(await n.innerText(), /Speak to Old Penn/);
+    await n.scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
+    await page.screenshot({ path: `${out}/${only}-penn-p0-board.png` });
+    // and it can be put back, and picked again
+    await n.locator("button", { hasText: "Put it back" }).click(); await n.locator("button", { hasText: "Show on objective line" }).click();
+    await closeBoard();
+  }
+  await V("teleport", 6, -12, "over"); await V("face", 1.3); await V("step", 10);
+  await expect("Speak to Old Penn", 1); await quiet(); await shot("p1-speak");
+  await talkTo("penn");
+  await expect("Gather fibre", 2, ["Fibre 0/4"]);
+  if (!before) assert.match((await V("objective")).text, /four fibre/, "the game's own objective follows it too");
+  await toSpot("fibre", 5); await quiet(); await shot("p2-gather");
+  await gather("fibre", "mat_fibre", 4);
+  await expect("Return to Old Penn", 3, ["Fibre 4/4"]);
+  await V("teleport", 6, -12, "over"); await V("face", 1.3); await V("step", 10); await quiet(); await shot("p3-return");
+  await talkTo("penn"); await expect("Penn's notice done", 3);
+  await V("teleport", BOARD.x + FRONT.x * 3.4, BOARD.z + FRONT.z * 3.4, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("step", 20); await page.waitForTimeout(700);
+  await quiet(); await expect("Penn's notice done", 3); await shot("p4-done");
+  if (before) return;
+  await readBoard();
+  assert.match(await page.locator(".vm-nb-won").innerText(), /Smoke and Bees answered/);
+  await page.screenshot({ path: `${out}/${only}-penn-p5-board.png` });
+  await closeBoard();
+  await expect("Speak to Sera", 1); // the starter path has its place back
+}
 /** From Sera's thanks to Mara's: nothing is handed over, and each step waits for the card to ask for it. */
 async function playCopper() {
   await untilSera();
@@ -247,7 +284,7 @@ try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

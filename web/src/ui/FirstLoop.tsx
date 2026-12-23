@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
 import { copperLoop } from "../game/systems/copper-loop.ts";
+import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
-import { copperOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
+import { copperOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import "./first-loop.css";
 
@@ -16,7 +17,7 @@ const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } cat
 /** Keeps one giver's loop on this device: under way, answered (for a minute, or until the board is read), and its keepsake hung. */
 function useBeat(over: boolean, state: BoardRead, mark: (v: BoardRead) => void, stage: string | undefined, keepsake?: Keepsake) {
   useEffect(() => { if (stage && stage !== "done" && state !== "new") mark("new"); }, [stage, state, mark]);
-  const answered = state === "new" && over;
+  const answered = (state === "new" || state === "read") && over;
   useEffect(() => { if (answered) mark("done"); }, [answered, mark]);
   useEffect(() => {
     if (stage !== "done") return;
@@ -34,7 +35,7 @@ function useGiveWay(next: LoopCard | null, state: BoardRead, mark: (v: BoardRead
 
 /**
  * In the quest tracker's place while a new character is on the first loop, on Sera's wolves, on Mara's
- * copper or on the sword after those: the step in hand, where, and what is still to gather. Anyone else gets the
+ * copper, on the sword after those, or on Old Penn's errand if they picked it off the board: the step in hand, where, and what is still to gather. Anyone else gets the
  * tracker passed in. Only this device remembers the board was read; saves are untouched.
  */
 export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud: Hud; onCraft: () => void; children: ReactNode }) {
@@ -43,6 +44,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const { state: hunt, mark: markHunt } = useBoardRead(wolvesOf(who));
   const { state: ore, mark: markOre } = useBoardRead(copperOf(who));
   const { state: edge, mark: markEdge } = useBoardRead(swordOf(who));
+  const { state: bees, mark: markBees } = useBoardRead(pennOf(who));
   const [open, setOpen] = useState(() => load(OPEN_KEY) !== "0");
   const here = hud.zone === "over" && !!hud.online && !hud.home?.building;
   const blade = hud.weaponId === "wpn_fists" ? hud.items.filter((i) => i.kind === "weapon" && !i.equipped).sort((a, b) => b.dmg - a.dmg)[0] : undefined;
@@ -55,14 +57,21 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const wolves = here ? wolfLoop({ objective: hud.objective, sub: hud.objectiveSub, answered: hunt === "done", sheathed: blade?.name }) : null;
   const copper = here ? copperLoop({ objective: hud.objective, count, atBench: hud.station === "bench", answered: ore === "done" || ore === "over" ? ore : "" }) : null;
   const sword = here ? swordLoop({ objective: hud.objective, count, atForge: hud.station === "forge", made: edge === "done" || edge === "over" ? edge : "" }) : null;
-  const card = wolves && wolves.stage !== "speak" ? wolves : first ?? wolves ?? copper ?? sword;
+  const penn = here ? pennLoop({ objective: hud.objective, count, picked: bees === "read", answered: bees === "done" }) : null;
+  const road = wolves && wolves.stage !== "speak" ? wolves : first ?? wolves ?? copper ?? sword;
+  const card = penn ?? road; // Penn's errand is only ever here by the player's own choice
   const stage = first?.stage;
   useBeat(questAnswered("q_wolves", hud.banner), hunt, markHunt, wolves?.stage, "hide");
   useBeat(questAnswered("q_mara", hud.banner), ore, markOre, copper?.stage, "lantern");
   useBeat(count(SWORD_ID) > 0, edge, markEdge, sword?.stage);
+  useBeat(questAnswered(PENN_ID, hud.banner), bees, markBees, penn && penn.stage !== "speak" ? penn.stage : undefined, "honey");
+  // picked on the board and now taken: the objective line follows it, as the board said it would
+  const taken = bees === "read" && pennTaken(hud.toast);
+  useEffect(() => { if (taken) { markBees("new"); api.follow(PENN_ID); } }, [taken, markBees, api]);
   useGiveWay(wolves, stage === "done" ? "done" : state, mark);
   useGiveWay(copper, hunt, markHunt);
   useGiveWay(sword, ore, markOre);
+  useGiveWay(road, bees, markBees);
   useEffect(() => { if (stage && stage !== "done" && (state === "" || state === "over")) mark("new"); }, [stage, state, mark]);
   // the good news stays a minute, or until the board is read again; then the next objective has its place back
   useEffect(() => {

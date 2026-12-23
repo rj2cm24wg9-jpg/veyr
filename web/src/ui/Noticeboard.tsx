@@ -2,9 +2,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
 import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts";
+import { PENN_ID } from "../game/systems/penn-loop.ts";
 import { SWORD_ID } from "../game/systems/sword-loop.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
-import { boardRead, markBoard, nextRead, copperOf, swordOf, wolvesOf } from "./boardRead";
+import { boardRead, markBoard, nextRead, copperOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { usePanelFocus } from "./usePanelFocus";
 import "./noticeboard.css";
@@ -74,6 +75,22 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [third] = useState(() => paid && ["new", "done"].includes(boardRead(copperOf(who))));
   const armed = hud.items.some((i) => i.id === SWORD_ID);
   const [fourth] = useState(() => armed && ["new", "done"].includes(boardRead(swordOf(who))));
+  const smoked = notices.some((n) => n.id === PENN_ID && n.state === "done");
+  const [fifth] = useState(() => smoked && ["new", "read", "done"].includes(boardRead(pennOf(who))));
+  const { state: bees, mark: markBees } = useBoardRead(pennOf(who));
+  const taken = notices.some((n) => n.id === PENN_ID && n.taken);
+  // Tanic's knife comes before any errand; after that, Penn's can be picked at any time
+  const pick = notices[0].state === "done" && !taken && !smoked ? { on: bees === "read", set: (on: boolean) => markBees(on ? "read" : "") } : undefined;
+  useEffect(() => { if (taken && boardRead(pennOf(who)) === "read") markBoard(pennOf(who), "new"); }, [who, taken]);
+  useEffect(() => { if (smoked) markBoard(pennOf(who), "over"); }, [who, smoked]);
+  const news: [boolean, string, string][] = [ // the newest first; one is enough
+    [fifth, "Smoke and Bees answered.", "Old Penn has left a skep and honey on the board's shelf."],
+    [fourth, "Armed for the road.", "Your Copper Sword is made."],
+    [third, "Third notice answered.", "Mara has hung a copper lantern by the board."],
+    [second, "Second notice answered.", "Sera has hung a wolf's hide by the board."],
+    [closing, "First notice answered.", "Tanic has seen your knife."],
+  ];
+  const won = news.find(([on]) => on);
   // answered on another device: the board catches up, and what was hung for it goes up here too
   useEffect(() => { if (quiet) markBoard(wolvesOf(who), "over"); }, [who, quiet]);
   useEffect(() => { if (paid) markBoard(copperOf(who), "over"); }, [who, paid]);
@@ -88,13 +105,10 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
             <Glyph name="close" size={22} />
           </button>
         </div>
-        {fourth && <p className="vm-nb-won" role="status"><b>Armed for the road.</b> Your Copper Sword is made.{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
-        {third && !fourth && <p className="vm-nb-won" role="status"><b>Third notice answered.</b> Mara has hung a copper lantern by the board.{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
-        {second && !third && !fourth && <p className="vm-nb-won" role="status"><b>Second notice answered.</b> Sera has hung a wolf's hide by the board.{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
-        {closing && !second && !third && !fourth && <p className="vm-nb-won" role="status"><b>First notice answered.</b> Tanic has seen your knife.{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
+        {won && <p className="vm-nb-won" role="status"><b>{won[1]}</b> {won[2]}{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
         <p className="vm-nb-lead">{done === of ? "Every notice here is answered. The road is yours." : `Work for a newcomer, in the order it is best done. ${done} of ${of} done.`}</p>
         <ol className="vm-nb-list vm-scroll">
-          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} />)}
+          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={n.id === PENN_ID ? pick : undefined} />)}
         </ol>
         <button type="button" className="vm-mbtn vm-nb-journal" onClick={onJournal}>Open the Journal</button>
       </div>
@@ -102,14 +116,15 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   );
 }
 
-function Pinned({ n, onFollow }: { n: Notice; onFollow: () => void }) {
-  const live = n.state === "now" || n.begun;
+/** `pick`: work off the main path, put on the objective line from here before its giver has been spoken to. */
+function Pinned({ n, onFollow, pick }: { n: Notice; onFollow: () => void; pick?: { on: boolean; set: (on: boolean) => void } }) {
+  const live = n.state === "now" || n.begun || !!pick?.on;
   const step = n.steps.find((s) => s.state === "now");
   return (
     <li className={`vm-nb-note is-${n.state}`} aria-current={n.state === "now" ? "step" : undefined}>
       <div className="vm-nb-top">
         <b>{n.title}</b>
-        <em className="vm-nb-stamp">{n.begun ? "Under way" : STAMP[n.state]}</em>
+        <em className="vm-nb-stamp">{n.begun ? "Under way" : pick?.on ? "Picked" : STAMP[n.state]}</em>
       </div>
       {n.state !== "done" && <q>{n.plea}</q>}
       {live && (
@@ -132,6 +147,9 @@ function Pinned({ n, onFollow }: { n: Notice; onFollow: () => void }) {
         <span>{n.giver}</span>
         <span>{n.pay}</span>
       </div>
+      {pick && (pick.on
+        ? <span className="vm-nb-track">On your objective line<button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(false)}>Put it back</button></span>
+        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(true)}>Show on objective line</button>)}
       {live && n.taken && (n.tracked
         ? <span className="vm-nb-track">On your objective line</span>
         : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={onFollow}>Show on objective line</button>)}

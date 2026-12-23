@@ -21,3 +21,10 @@
   23 December 2026; the file's own mesh and material names match the pack: `HalloweenBits`). Credit is not required; it is given here.
 - Changed by `web/scripts/assets/build-copperlantern.py` (Blender 5.3): texture dropped, frame repainted on the vertices as aged copper, oak
   arm and iron strap added, then packed by the same script. 540 triangles, one mesh, two materials (the panes are drawn unlit), no textures.
+
+## Honey shelf under the notices
+
+- File: `over_prop_honeyshelf_a.glb` (staged the same way). Source: none. Modelled from nothing for Veyrmarch by
+  `web/scripts/assets/build-honeyshelf.py` (Blender 5.3), packed by the same script. 890 triangles, one mesh, one material, no textures.
+- Checked first: the Drive library's beekeeping pack (`3dassets_beekeeping-and-honey-farm-glb.zip`). Its honey jar (screw lid, glass, label)
+  and steel smoker were looked at and not used: both are modern. It has no straw skep. Nothing of it is in this model.

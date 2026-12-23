@@ -4,7 +4,7 @@ import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
 import { CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
 import { copperLoop } from "../game/systems/copper-loop.ts";
 import { BRAMBLE_ID, brambleLoop, brambleTaken } from "../game/systems/bramble-loop.ts";
-import { lostLine, lostTaken, type LostWork } from "../game/systems/lost-path.ts";
+import { copperLine, lostLine, lostMark, lostTaken, type LostWork } from "../game/systems/lost-path.ts";
 import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
@@ -59,12 +59,12 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
     objective: hud.objective, ember: hud.ember, read: state !== "" && state !== "new", begun: state !== "" && state !== "over",
     count,
   }) : null;
-  // put back on the objective line from the board, because friends' progress had taken it off
-  const line = (work: LostWork, on: BoardRead) => (on === "read" ? lostLine(work, count) : hud.objective);
-  const back = (c: LoopCard | null, on: BoardRead, giver: "sera" | "mara") => (c && on === "read" && c.mark === "goal" ? { ...c, mark: c.stage === "speak" ? giver : null } : c);
-  const wolves = here ? back(wolfLoop({ objective: line("wolves", hunt), sub: hud.objectiveSub, answered: hunt === "done", sheathed: blade?.name }), hunt, "sera") : null;
-  const copper = here ? back(copperLoop({ objective: line("copper", ore), count, atBench: hud.station === "bench", answered: ore === "done" || ore === "over" ? ore : "" }), ore, "mara") : null;
-  const sword = here ? swordLoop({ objective: hud.objective, count, atForge: hud.station === "forge", made: edge === "done" || edge === "over" ? edge : "" }) : null;
+  // put back on the objective line from the board, because friends' progress had taken it off: the game's own goal is elsewhere then
+  const line = (work: LostWork, on: BoardRead) => (on === "read" ? lostLine(work, count) : work === "copper" ? copperLine(hud.objective, count) : hud.objective);
+  const place = (c: LoopCard | null, work: LostWork, on: BoardRead) => (c?.mark === "goal" && line(work, on) !== hud.objective ? { ...c, mark: lostMark(work, c.stage) } : c);
+  const wolves = here ? place(wolfLoop({ objective: line("wolves", hunt), sub: hud.objectiveSub, answered: hunt === "done", sheathed: blade?.name }), "wolves", hunt) : null;
+  const copper = here ? place(copperLoop({ objective: line("copper", ore), count, atBench: hud.station === "bench", answered: ore === "done" || ore === "over" ? ore : "" }), "copper", ore) : null;
+  const sword = here ? place(swordLoop({ objective: line("sword", edge), count, atForge: hud.station === "forge", made: edge === "done" || edge === "over" ? edge : "" }), "sword", edge) : null;
   const inside = hud.zone === "castle";
   const castle = here || (inside && !!hud.online) ? castleLoop({ objective: hud.objective, inside, hunger: hud.hungerState, answered: keep === "done" }) : null;
   const penn = here ? pennLoop({ objective: hud.objective, count, picked: bees === "read", answered: bees === "done" }) : null;
@@ -76,7 +76,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const stage = first?.stage;
   useBeat(questAnswered("q_wolves", hud.banner), hunt, markHunt, hunt === "read" ? undefined : wolves?.stage, "hide");
   useBeat(questAnswered("q_mara", hud.banner), ore, markOre, ore === "read" ? undefined : copper?.stage, "lantern");
-  useBeat(count(SWORD_ID) > 0, edge, markEdge, sword?.stage);
+  useBeat(count(SWORD_ID) > 0, edge, markEdge, edge === "read" ? undefined : sword?.stage);
   useBeat(questAnswered(CASTLE_ID, hud.banner), keep, markKeep, castle?.stage, "hat");
   useBeat(questAnswered(PENN_ID, hud.banner), bees, markBees, penn && penn.stage !== "speak" ? penn.stage : undefined, "honey");
   useBeat(questAnswered(BRAMBLE_ID, hud.banner), walk, markWalk, bramble && bramble.stage !== "speak" ? bramble.stage : undefined, "fire");

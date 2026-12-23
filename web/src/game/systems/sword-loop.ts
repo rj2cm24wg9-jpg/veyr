@@ -1,5 +1,7 @@
 import { ITEMS, RECIPES } from "../data/items.ts";
+import { PICK_BENCH } from "./copper-loop.ts";
 import type { LoopCard } from "./first-loop.ts";
+import { hasPick } from "./lost-path.ts";
 
 /**
  * The beat after Mara's copper: a Copper Sword off her forge, and then the castle road. Gather for it, forge it, armed.
@@ -31,6 +33,8 @@ export function swordLoop({ objective, count, atForge, made }: SwordView): LoopC
   if (made || (objective !== `Gather for a ${OUT.name}` && objective !== `Make a ${OUT.name}`)) return null;
   const needs = SWORD.inputs.map((i) => ({ id: i.id, name: ITEMS[i.id].name, n: i.n, have: Math.min(i.n, count(i.id)) }));
   const miss = needs.find((i) => i.have < i.n);
+  // the game says "Gather for" and has asked for a pick already; put back from the board (lost-path.ts), nobody has
+  if (miss?.id === "mat_copper" && objective.startsWith("Make") && !hasPick(count)) return card({ stage: "gather", step: 1, title: "Make a Stone Pick", where: `Copper needs one. ${PICK_BENCH}`, mark: "bench", needs });
   if (miss) return card({ stage: "gather", step: 1, title: `Gather ${miss.name.toLowerCase()}`, where: FROM[miss.id], mark: miss.id as LoopCard["mark"], needs });
   return atForge ? card({ stage: "make", step: 2, title: `Make a ${OUT.name}`, where: "You have everything it takes", needs, act: "craft", mark: null })
     : card({ stage: "make", step: 2, title: `Make a ${OUT.name}`, where: SWORD_FORGE, needs });

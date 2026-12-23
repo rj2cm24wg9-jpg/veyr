@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
  * How far this character has got with the noticeboard, kept on this device and never in the save:
  * "" not seen in the first loop, "new" in it, "read" has read the board, "over" read it again once Tanic was answered.
  * Old Penn's and Captain Bramble's errands have one more: "read" is picked on the board, the giver not spoken to yet.
- * So do Sera's wolves and Mara's copper once friends in a shared world have taken them off the objective line (systems/lost-path.ts).
+ * So do Sera's wolves, Mara's copper and the sword once friends in a shared world have taken them off the objective line (systems/lost-path.ts).
  * Sera's wolves, Mara's copper, the sword and the castle each keep their own entry: "new" under way, "done" answered (or made) and not yet acknowledged, "over" after that.
  */
 export type BoardRead = "" | "new" | "read" | "done" | "over";

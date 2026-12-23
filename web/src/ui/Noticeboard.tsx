@@ -78,27 +78,27 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const paid = notices.some((n) => n.id === "q_mara" && n.state === "done");
   const [third] = useState(() => paid && ["new", "read", "done"].includes(boardRead(copperOf(who))));
   const armed = hud.items.some((i) => i.id === SWORD_ID);
-  const [fourth] = useState(() => armed && ["new", "done"].includes(boardRead(swordOf(who))));
+  const [fourth] = useState(() => armed && ["new", "read", "done"].includes(boardRead(swordOf(who))));
   const beaten = notices.some((n) => n.id === CASTLE_ID && n.state === "done");
   const [sixth] = useState(() => beaten && ["new", "done"].includes(boardRead(castleOf(who))));
   const smoked = notices.some((n) => n.id === PENN_ID && n.state === "done");
   const [fifth] = useState(() => smoked && ["new", "read", "done"].includes(boardRead(pennOf(who))));
   const walked = notices.some((n) => n.id === BRAMBLE_ID && n.state === "done");
   const [seventh] = useState(() => walked && ["new", "read", "done"].includes(boardRead(brambleOf(who))));
-  const errand: Record<string, ReturnType<typeof useBoardRead>> = { [PENN_ID]: useBoardRead(pennOf(who)), [BRAMBLE_ID]: useBoardRead(brambleOf(who)), q_wolves: useBoardRead(wolvesOf(who)), q_mara: useBoardRead(copperOf(who)) };
+  const errand: Record<string, ReturnType<typeof useBoardRead>> = { [PENN_ID]: useBoardRead(pennOf(who)), [BRAMBLE_ID]: useBoardRead(brambleOf(who)), q_wolves: useBoardRead(wolvesOf(who)), q_mara: useBoardRead(copperOf(who)), [CASTLE_ID]: useBoardRead(swordOf(who)) };
   const lost = pathLost(hud.journal);
-  // Tanic's knife comes before any errand; after that, each can be picked once it is open, one at a time. Sera's and Mara's work
-  // is on the objective line by itself, until friends open the castle: then it can be put back from here
+  // Tanic's knife comes before any errand; after that, each can be picked once it is open, one at a time. Sera's and Mara's work, and the sword,
+  // are on the objective line by itself, until friends open the castle: then it can be put back from here
   const pick = (n: Notice) => {
     const own = errand[n.id];
-    if (!own || (LOST[n.id] && !lost) || notices[0].state !== "done" || n.taken || n.gate || n.state === "done") return undefined;
+    if (!own || (LOST[n.id] && !lost) || notices[0].state !== "done" || (n.id === CASTLE_ID ? !n.arm : n.taken) || n.gate || n.state === "done") return undefined;
     return { on: own.state === "read", set: (on: boolean) => {
       if (on) for (const o of Object.values(errand)) if (o !== own && o.state === "read") o.mark("");
       own.mark(on ? "read" : "");
     } };
   };
   // its giver was spoken to while nobody was looking: it is under way, not still to be asked for
-  const stale = Object.keys(errand).find((id) => errand[id].state === "read" && notices.some((n) => n.id === id && n.taken));
+  const stale = Object.keys(errand).find((id) => id !== CASTLE_ID && errand[id].state === "read" && notices.some((n) => n.id === id && n.taken));
   useEffect(() => { if (stale) errand[stale].mark("new"); }, [stale]);
   useEffect(() => { if (smoked) markBoard(pennOf(who), "over"); }, [who, smoked]);
   useEffect(() => { if (walked) markBoard(brambleOf(who), "over"); }, [who, walked]);
@@ -146,7 +146,7 @@ function Pinned({ n, onFollow, pick }: { n: Notice; onFollow: () => void; pick?:
     <li className={`vm-nb-note is-${n.state}`} aria-current={n.state === "now" ? "step" : undefined}>
       <div className="vm-nb-top">
         <b>{n.title}</b>
-        <em className="vm-nb-stamp">{n.begun ? "Under way" : pick?.on ? "Picked" : STAMP[n.state]}</em>
+        <em className="vm-nb-stamp">{pick?.on ? "Picked" : n.begun ? "Under way" : STAMP[n.state]}</em>
       </div>
       {n.state !== "done" && <q>{n.plea}</q>}
       {live && (
@@ -172,7 +172,7 @@ function Pinned({ n, onFollow, pick }: { n: Notice; onFollow: () => void; pick?:
       {pick && (pick.on
         ? <span className="vm-nb-track">On your objective line<button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(false)}>Put it back</button></span>
         : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(true)}>Show on objective line</button>)}
-      {live && n.taken && (n.tracked
+      {live && n.taken && !pick && (n.tracked
         ? <span className="vm-nb-track">On your objective line</span>
         : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={onFollow}>Show on objective line</button>)}
     </li>

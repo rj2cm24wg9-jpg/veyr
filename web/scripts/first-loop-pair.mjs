@@ -2,8 +2,9 @@
 // errand, then Ash runs it too. After every step both screens are read: each tracker, gold marker, board and hung keepsake
 // must follow its own player only. Uses the multiplayer driver (local realm + relay, one browser context per player).
 // --beat castle: Ash and Bryn take Cookie's castle together while Cole, new to the village, runs Old Penn's errand.
+// --beat sword: Bryn, new to a world whose castle Ash already stands before, goes from a bare knife to Mara's copper and the sword.
 //   put a VITE_MP_TEST=1 build with the wiring patch applied in scripts/mp/.build/test, then
-//   node scripts/first-loop-pair.mjs --out <dir> [--beat castle] [--realm-port 8791] [--web-port 4191]
+//   node scripts/first-loop-pair.mjs --out <dir> [--beat castle|sword] [--realm-port 8791] [--web-port 4191]
 import { arg } from "./lib/harness.mjs";
 import { launch, Player, startStack, until } from "./mp/driver.mjs";
 
@@ -41,9 +42,11 @@ const still = async (p, was, why) => { const now = await see(p); check(`${p.name
 async function shot(p, name) { await p.V("renderMin", 1); await p.frames(4); await p.page.screenshot({ path: `${out}/pair-${name}-${p.name}.png` }); await p.V("renderMin", 12); }
 
 async function talk(p, who) {
+  let side = 1;
   const r = await until(async () => {
     if ((await p.state()).mode === "talk") return true;
-    const n = await p.V("npc", who); await p.teleport("over", n.x + 1.2, n.z); await p.V("face", -Math.PI / 2); await p.frames(2); await p.V("interact"); await nap(150);
+    if ((await p.state()).mode === "bag") { await p.V("press", "bag"); side = -side; } // a station was the nearer thing: come up on the other side
+    const n = await p.V("npc", who); await p.teleport("over", n.x + 1.2 * side, n.z); await p.V("face", -side * Math.PI / 2); await p.frames(2); await p.V("interact"); await nap(150);
     return (await p.state()).mode === "talk";
   }, { timeout: 40000, every: 100 });
   check(`${who} answers ${p.name}`, r.ok);
@@ -171,6 +174,59 @@ async function loops() {
   check("Bryn's shelf is there after a reload", (await see(B)).hung.includes("honey"), await see(B));
   finish([A, B]);
 }
+/** Crafting from the tracker's own button, at the station it sends you to. */
+async function craft(p, name, id) {
+  await until(async () => (await p.page.locator(".vm-loop-act").count()) > 0, { timeout: 15000 });
+  await p.page.evaluate(() => document.querySelector(".vm-loop-act").click());
+  const r = await until(async () => { if (await count(p, id)) return true; await p.page.evaluate((n) => document.querySelector(`button[aria-label^="Craft ${n}"]:not([disabled])`)?.click(), name); return false; }, { timeout: 30000, every: 900 });
+  await p.V("press", "bag"); check(`${p.name} makes a ${name}`, r.ok);
+}
+/** Mara's copper and the sword, for a newcomer whose friend's world already stands open at Cookie's door. */
+async function craftBeat() {
+  const A = await join("Ash"), B = await join("Bryn", A.code);
+  console.log(T(), "both in", A.code);
+  await A.closeTab(); await B.closeTab();
+  await stack.dev("story", { char: A.char, done: ["q_bell", "q_wolves", "q_mara"], xp: 340 }); await stack.dev("give", { char: A.char, def: "wpn_copper_sword", n: 1, equip: true }); await stack.dev("give", { char: A.char, def: "wpn_stone_pick", n: 1 });
+  await stack.dev("story", { char: B.char, done: ["q_bell", "q_wolves"], xp: 200 }); await stack.dev("give", { char: B.char, def: "wpn_stone_knife", n: 1, equip: true });
+  for (const flag of ["slab", "nursery"]) await stack.dev("flag", { world: A.world, flag });
+  await A.reopen(); await B.reopen();
+  for (const p of [A, B]) { await p.V("god", true); await p.V("setHour", 11); }
+  await expect(B, "Defeat Cookie"); await expect(A, "Defeat Cookie"); const a0 = await see(A);
+  const own = async (why) => { const n = await see(A); check(`Ash's tracker, record and shelf are untouched ${why}`, n.title === a0.title && n.needs === a0.needs && n.hung.join() === a0.hung.join() && !Object.keys(n.kept).some((k) => /^Bryn/.test(k)), n); };
+  const over = async (what, x, z) => { await B.V("renderMin", 1); await B.frames(4); const m = (await see(B)).mark; check(`Bryn's marker stands over ${what}`, near(m, x, z, 1.5), m); await B.V("renderMin", 12); };
+
+  // the pick, from nothing
+  await openBoard(B); await pick(B, /Copper for Mara/i); await closeBoard(B);
+  await expect(B, "Gather flint", "Flint 0/3, Wood 0/2, Fibre 0/1"); await shot(B, "s1-put-back");
+  await gather(B, "flint", "mat_flint", 3); await gather(B, "wood", "mat_wood", 2); await gather(B, "fibre", "mat_fibre", 1);
+  await expect(B, "Make a Stone Pick"); await B.teleport("over", 6, 6); await over("the workbench", 6.6, 14.3);
+  await B.teleport("over", 7.6, 13); await craft(B, "Stone Pick", "wpn_stone_pick");
+  await expect(B, "Speak to Mara"); await B.teleport("over", 0, 0); await over("Mara's forge", 9.4, 7.4); await own("while Bryn makes a pick");
+
+  // the same creek, side by side
+  await talk(B, "mara"); await expect(B, "Mine copper", "Copper 0/4"); check("the realm has Bryn's work and not Ash's", !!(await quests(B)).q_mara && (await quests(A)).q_mara?.done === true);
+  const rock = await toNode(B, "copper"); await A.teleport("over", rock.x - 1, rock.z); await A.V("face", Math.PI / 2); await nap(1500); await shot(B, "s2-same-copper");
+  await gather(A, "copper", "mat_copper", 1); await nap(800); check("copper Ash mines is not counted for Bryn", (await count(B, "mat_copper")) === 0 && (await see(B)).needs === "Copper 0/4", await see(B));
+  await gather(B, "copper", "mat_copper", 4); await expect(B, "Return to Mara"); await talk(B, "mara"); await expect(B, "Third notice done"); await own("when Mara pays Bryn");
+  check("Mara's lantern hangs for Bryn", (await until(async () => (await see(B)).hung.includes("lantern"), { timeout: 15000 })).ok, await see(B));
+
+  // the sword: nobody's quest, so only the board can bring it back
+  await openBoard(B); check("the castle's notice asks for the sword first", /Make a Copper Sword/.test(await B.page.locator(".vm-nb-note", { hasText: /Caller Cookie/i }).innerText()));
+  await pick(B, /Caller Cookie/i); await B.page.evaluate(() => [...document.querySelectorAll(".vm-nb-note")].find((n) => /Caller Cookie/.test(n.textContent)).scrollIntoView({ block: "center" })); await shot(B, "s3-sword-notice"); await closeBoard(B);
+  await expect(B, "Gather copper"); await B.closeTab(); await B.reopen(); await B.V("god", true); await B.V("setHour", 11);
+  await expect(B, "Gather copper"); // the choice outlives a reload
+  await gather(B, "copper", "mat_copper", 5); if (!(await count(B, "mat_wood"))) await gather(B, "wood", "mat_wood", 1); if (!(await count(B, "mat_flint"))) await gather(B, "flint", "mat_flint", 1);
+  await expect(B, "Make a Copper Sword", "Copper 5/5, Wood 1/1, Flint 1/1"); await B.teleport("over", 0, 0); await over("Mara's forge again", 9.4, 7.4);
+  await B.teleport("over", 8.4, 4.4); await craft(B, "Copper Sword", "wpn_copper_sword"); await expect(B, "Armed for the road"); await shot(B, "s4-armed");
+  check("the sword is Bryn's own, and Ash still has just the one", (await count(B, "wpn_copper_sword")) === 1 && (await count(A, "wpn_copper_sword")) === 1); await own("when Bryn is armed");
+  await openBoard(B); const won = await B.page.locator(".vm-nb-won").innerText({ timeout: 4000 }).catch(() => "no news"); check("Bryn's board says armed", /Armed for the road/.test(won), won);
+  check("and no longer asks for a sword", !/Make a Copper Sword/.test(await B.page.locator(".vm-nb").innerText())); await closeBoard(B); await expect(B, "Defeat Cookie");
+
+  const [qa, qb] = await Promise.all([A, B].map(quests)); check("the realm saved each player's own quests", qb.q_mara?.done && !qb.q_cookie?.done && !qa.q_penn, { qa, qb });
+  await B.closeTab(); await B.reopen(); await until(async () => (await see(B)).hung.includes("lantern"), { timeout: 20000 });
+  const b = await see(B); check("after a reload Bryn has the sword, the lantern and the castle road", b.hung.includes("lantern") && b.title === "Defeat Cookie" && (await count(B, "wpn_copper_sword")) === 1, b);
+  finish([A, B]);
+}
 function finish(all) {
   for (const p of all) {
     const fails = p.rpcFails.filter((f) => f.error !== "network");
@@ -247,7 +303,7 @@ async function castle() {
   await C.teleport("castle", 0, 90); await nap(6000); console.log(T(), "note: Cole at the castle after Cookie fell:", JSON.stringify({ ...(await see(C)), objective: await C.V("objective"), cookie: (await C.V("bossState", "cookie"))?.st }));
   finish([A, B, C]);
 }
-try { await (arg("beat", "") === "castle" ? castle() : loops());
+try { await (arg("beat", "") === "castle" ? castle() : arg("beat", "") === "sword" ? craftBeat() : loops());
 } catch (e) { bad++; console.log(T(), "FAIL", e.message.slice(0, 600)); for (const p of session.players) { console.log(p.name, JSON.stringify(await see(p).catch(() => null))); await p.page.screenshot({ path: `${out}/pair-fail-${p.name}.png` }).catch(() => {}); } }
 console.log(T(), bad ? `${bad} FAILED` : "passed");
 await browser.close(); stack.stop(); process.exit(bad ? 1 : 0);

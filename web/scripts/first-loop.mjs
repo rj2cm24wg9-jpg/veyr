@@ -5,7 +5,7 @@
 // --beat castle starts armed (handed the sword): the forest road, the brass weight, the rocking horse, Cookie, and the board again.
 // --beat penn is Old Penn's errand, picked off the board as soon as Tanic is answered: the hives, four fibre, and the shelf of honey.
 // --beat bramble is Captain Bramble's errand, picked off the board: the bridge, and the watch-fire at the board's foot.
-// --beat lost is the starter path taken away by a castle already opened, and put back from the board: Sera, a wolf, then Mara's pick.
+// --beat lost is the starter path taken away by a castle already opened, and put back from the board: Sera, Mara's pick and copper, then the sword.
 // Every material is gathered where the gold marker stands; nothing is handed over in the first loop.
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
 //   node scripts/first-loop.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir> [--before 1]
@@ -83,9 +83,11 @@ async function tapCard(label) {
 }
 const closeBoard = async () => { await page.locator(".vm-nb [aria-label=Close]").click(); await page.waitForSelector(".vm-nb", { state: "detached" }); };
 async function talkTo(who) {
+  let side = 1;
   const t0 = Date.now(); // a hand-in refused for coming too far in one stride is held off for some seconds before it is asked again
   for (let i = 0; (i < 30 || Date.now() - t0 < 20000) && (await V("state")).mode !== "talk"; i++) {
-    if (i % 6 === 0) { const n = await V("npc", who); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 2); await V("beat"); } // the realm checks the last place it was told of
+    if ((await V("state")).mode === "bag") { await V("press", "bag"); side = -side; i = 0; } // her forge was the nearer thing: come up on the other side
+    if (i % 6 === 0) { const n = await V("npc", who); await V("teleport", n.x + 1.2 * side, n.z, "over"); await V("face", -side * Math.PI / 2); await V("step", 2); await V("beat"); } // the realm checks the last place it was told of
     await V("step", 5); await V("interact"); await page.waitForTimeout(60);
   }
   { const p = await V("state"); assert.equal(p.mode, "talk", `${who} answers: prompt ${JSON.stringify(await V("prompt"))}, player ${p.x.toFixed(1)},${p.z.toFixed(1)}, ${who} ${JSON.stringify(await V("npc", who))}`); }
@@ -367,6 +369,12 @@ async function playLost() {
   await pick(/Copper for Mara/i, "l3-board");
   await expect("Gather flint", 1, ["Flint 0/3", "Wood 0/2", "Fibre 0/1"]); await V("teleport", 0, 0, "over"); await V("step", 6); await quiet(); await shot("l4-pick");
   await V("give", "wpn_stone_pick", 1); await expect("Speak to Mara", 3); await talkTo("mara"); await expect("Mine copper", 4, ["Copper 0/4"]);
+  await V("give", "mat_copper", 4); await expect("Return to Mara", 5, ["Copper 4/4"]); await talkTo("mara"); await expect("Third notice done", 5);
+  await quiet(); await pick(/Caller Cookie/i, "l5-board");
+  await expect("Gather copper", 1, ["Copper 0/5", "Wood 0/1", "Flint 0/1"]);
+  for (const [id, n] of [["mat_copper", 5], ["mat_wood", 1], ["mat_flint", 1]]) await V("give", id, n);
+  await V("teleport", 0, 0, "over"); await V("face", 0.9); await V("step", 10);
+  await expect("Make a Copper Sword", 2, ["Copper 5/5", "Wood 1/1", "Flint 1/1"]); await quiet(); await shot("l6-forge");
 }
 async function playCopper() {
   await untilSera();

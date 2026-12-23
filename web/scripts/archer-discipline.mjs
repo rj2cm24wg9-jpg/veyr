@@ -1,9 +1,9 @@
 // DISC-02 browser check (HEADLESS SwiftShader): the Archer Discipline is open; its Techniques open with arrows
 // landed (Deadeye) and the level; the journal takes them into focus; and Steady Draw changes a real shot: a full
-// draw at a foe 14 m off falls short without it and lands with it. Quick Nock needs a roll through a real attack,
-// which no hook stages; its rules are covered by systems/techniques.test.ts.
-// Needs a server with the test hooks (the Vite dev server, or a preview build).
-//   node scripts/archer-discipline.mjs --url http://127.0.0.1:5173/ --out archer-shots
+// draw at a foe 14 m off falls short without it and lands with it. Quick Nock is played for real: a foe swings, the
+// player rolls through it with the Dodge key (or, with --touch, the Dodge button), and the next arrow is a critical.
+// Needs the test hooks: the Vite dev server, or a VITE_MP_TEST=1 build (npm run mp:build) on vite preview.
+//   node scripts/archer-discipline.mjs --url http://127.0.0.1:5173/ --out archer-shots [--touch] [--only draw|nock]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -11,10 +11,11 @@ import { arg, open } from "./lib/harness.mjs";
 
 const out = arg("out", process.env.HOME + "/archer-shots");
 mkdirSync(out, { recursive: true });
+const touch = process.argv.includes("--touch"), tag = touch ? "phone" : "desktop";
 const url = arg("url", "http://127.0.0.1:5173/");
-const { browser, page, V, settle, enter, errors } = await open({ url, width: 1280, height: 720, query: "?bench=1&tier=low&seed=42", seed: 42 });
+const { browser, page, V, settle, enter, errors } = await open({ url, width: touch ? 844 : 1280, height: touch ? 390 : 720, touch, serviceWorkers: "block", query: "?bench=1&tier=low&seed=42", seed: 42 });
 page.setDefaultTimeout(60000);
-const shot = (name) => page.screenshot({ path: join(out, name + ".png"), timeout: 120000 });
+const shot = (name) => page.screenshot({ path: join(out, `${tag}-${name}.png`), timeout: 120000 });
 const tech = () => V("techniques");
 const pressTechnique = (name) => page.locator(".vm-technique", { hasText: name }).evaluate((e) => e.click());
 const openDisciplines = async () => {
@@ -82,12 +83,75 @@ async function fullDrawAt(dist, focus) {
   throw new Error("no foe kept its distance for a fair shot");
 }
 
+const FOE = "deserter";
+/** Stand up to a foe and roll as its blow falls, a little earlier or later each try, until one goes through us. */
+async function rollThrough(again = false) {
+  if (!again) await V("teleport", 52, 37, "over");
+  if (!(await V("online")).mobs.some((m) => m.key?.startsWith("bench-"))) await V("spawnTest", FOE, 1);
+  await V("god", false); // the test god is never struck, so nothing could be rolled through
+  let late = 0;
+  for (let tries = 1; tries <= 16; tries++) {
+    const res = await page.evaluate(async ([wait, touch]) => {
+      const v = window.__veyr, foe = () => v.online().mobs.find((m) => m.key?.startsWith("bench-"));
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      const until = performance.now() + 12000;
+      while (foe()?.st === "tell" && performance.now() < until) await frame();
+      while (foe()?.st !== "tell") { if (!foe() || performance.now() > until) return false; await frame(); }
+      const t = v.state().time;
+      while (v.state().time - t < wait) await frame();
+      const f = foe();
+      v.aim(f.x, f.z);
+      if (touch) void window.tapDodge(); // a real touch on the Dodge button
+      else window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", bubbles: true }));
+      const pressed = v.state().time;
+      let lag = null;
+      for (let i = 0; i < 40; i++) {
+        await frame();
+        if (lag === null && v.state().action === "dodge") lag = v.state().time - pressed;
+        if (v.techniques().nocked) return { ok: true };
+      }
+      return { ok: false, lag };
+    }, [Math.max(0, 0.44 + (tries % 5) * 0.06 - late), touch]);
+    if (!touch) await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", bubbles: true })));
+    if (touch && res && res.lag) late = res.lag; // how long a touch takes to become a roll here
+    if (res && res.ok) { await V("god", true); return { kind: FOE, tries }; }
+  }
+  throw new Error("no roll went through a blow");
+}
+/** One quick arrow at the staged foe. */
+const loose = () => page.evaluate(async () => {
+  const v = window.__veyr, foe = () => v.online().mobs.find((m) => m.key?.startsWith("bench-"));
+  while (v.state().action !== "none") await new Promise((r) => requestAnimationFrame(r));
+  const a = foe(), was = v.techniques().nocked;
+  v.aim(a.x, a.z);
+  v.swing(false);
+  for (let i = 0; i < 90; i++) { await new Promise((r) => requestAnimationFrame(r)); const b = foe(); if (!b || b.hp < a.hp) return { was, after: v.techniques().nocked, lost: a.hp - (b?.hp ?? 0) }; }
+  return { was, after: v.techniques().nocked, lost: 0 };
+});
+
 try {
   await enter("Archer Check");
+  if (touch) {
+    // two thumbs: the stick pushed towards the foe, then the Dodge button (a roll with the stick at rest goes backwards)
+    const cdp = await page.context().newCDPSession(page);
+    const mid = async (q) => { const b = await page.locator(q).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    const send = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    let at, dodge;
+    await page.exposeFunction("tapDodge", async () => {
+      at ??= { ...(await mid(".vm-stick")), id: 1 };
+      dodge ??= { ...(await mid(".vm-dodge")), id: 2 };
+      const up = { ...at, y: at.y - 45 };
+      await send("touchStart", at);
+      await send("touchMove", up);
+      await send("touchStart", up, dodge);
+      await send("touchEnd");
+    });
+  }
   await V("god", true);
   await settle(20);
 
   // 1. Arrows landed without the level open nothing; with the level, both Archer Techniques open
+  await V("arrowsTest", 160); // in the save as well, so the realm's own answers agree with it
   await V("tally", "bo", 160);
   assert.deepEqual((await tech()).open, [], "Deadeye without the level");
   await V("setLevel", 20);
@@ -106,16 +170,37 @@ try {
   console.log("HEADLESS: Steady Draw and Quick Nock in focus from the journal");
   await closePanel();
 
+  const only = arg("only", ""); // --only draw or --only nock runs one half
   // 3. a full draw at 14 m: beyond a Hunting Bow's 12 m without Steady Draw, inside its 16 m with it
   await V("give", "wpn_hunting_bow", 1);
   await V("wield", "wpn_hunting_bow");
   await settle(4);
-  // (the miss comes first: the journal will not change focus in the middle of a fight, and a hit starts one)
-  const without = await fullDrawAt(14, ["Quick Nock"]);
-  const withDraw = await fullDrawAt(14, ["Steady Draw", "Quick Nock"]);
-  await shot("02-steady-draw-lands");
-  assert.ok(withDraw.lost > 0, "Steady Draw carries a full draw to 14 m");
-  assert.equal(without.lost, 0, "a Hunting Bow's full draw does not reach 14 m on its own");
+  if (only !== "nock") {
+    // (the miss comes first: the journal will not change focus in the middle of a fight, and a hit starts one)
+    const without = await fullDrawAt(14, ["Quick Nock"]);
+    const withDraw = await fullDrawAt(14, ["Steady Draw", "Quick Nock"]);
+    await shot("02-steady-draw-lands");
+    assert.ok(withDraw.lost > 0, "Steady Draw carries a full draw to 14 m");
+    assert.equal(without.lost, 0, "a Hunting Bow's full draw does not reach 14 m on its own");
+  }
+
+  if (only !== "draw") {
+    // 4. Quick Nock: roll through a real blow, and the next arrow, only that one, is a certain critical
+    const nock = await rollThrough();
+    const readied = await loose();
+    console.log(`HEADLESS: rolled through a ${nock.kind}'s blow on try ${nock.tries}; the readied arrow took ${readied.lost} (still readied after: ${readied.after})`);
+    await shot("03-quick-nock-critical");
+    assert.ok(readied.was && !readied.after, "the readied arrow is spent when loosed");
+    // the same first arrow of a string, with nothing readied; luck may make one of them a critical, not all
+    const plain = [];
+    for (let i = 0; i < 3; i++) { await page.waitForTimeout(2500); plain.push(await loose()); }
+    console.log("  arrows with nothing readied took " + plain.map((p) => p.lost).join(", "));
+    assert.ok(plain.every((p) => !p.was), "nothing is readied without a roll");
+    const base = Math.min(...plain.map((p) => p.lost).filter(Boolean));
+    assert.ok(readied.lost >= base * 1.4, "the readied arrow is a critical");
+    await rollThrough(true);
+    await shot("04-quick-nock-readied");
+  }
 
   const bad = errors.filter((e) => !/favicon|fonts\.|ERR_FAILED|net::/.test(e));
   assert.deepEqual(bad, [], "no page errors");

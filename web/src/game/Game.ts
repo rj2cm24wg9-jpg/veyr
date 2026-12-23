@@ -9538,6 +9538,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             if (typeof v === "number") setHunger(v, true);
             return { hunger, state: hungerState(hunger), hp: P.hp, maxHp: P.maxHp };
           },
+          /** DISC-02: gives this Single Player character arrows landed, in its own local save, as if they had been shot */
+          arrowsTest: async (n: number) => {
+            const o = online;
+            if (!o?.realm.solo) throw new Error("Single Player only");
+            await (o.realm.backend as SoloBackend).exec("update vm_characters set marks = coalesce(marks, '{}'::jsonb) || jsonb_build_object('arrows', $2::int) where id = $1", [o.charId, n]);
+          },
           homesteadTestFund: async (materials: [string, number][]) => {
             const o = online;
             if (!o?.realm.solo || P.zone !== "over") throw new Error("Solo homestead required");

@@ -5,6 +5,7 @@
  * - `struckLook`: a blow on flesh, bone, wood, metal or a spirit throws different matter and warms or
  *   cools the foe's own paint for a moment, so a guard, plate and bare flesh are told apart at a glance.
  * - `Lanes`: numbers and words on screen never print over one another; the newest keeps its place.
+ * - `keepClear`: the HUD's own boxes, told by the HUD. A word that would rise onto one stops under it.
  */
 
 export type Matter = "flesh" | "bone" | "wood" | "metal" | "spirit";
@@ -61,7 +62,21 @@ export function flashLevel(left: number, dur = FLASH_TIME): number {
   return k * k * (3 - 2 * k);
 }
 
-type Box = { x: number; y: number; w: number; h: number };
+/** Centre and size, px. */
+export type Box = { x: number; y: number; w: number; h: number };
+
+let hud: readonly Box[] = [];
+/** Where the objective, the party, the boss's bar and the other HUD boxes stand now: words stay off them. */
+export function keepClear(boxes: readonly Box[]) {
+  hud = boxes;
+}
+/** A foe's bar is drawn at its foe whatever is there; anything taller is a word, and gives way to the HUD. */
+const BAR = 10;
+/** The furthest a word is moved down, px. */
+const REACH = 170;
+/** Below any screen. */
+export const AWAY = 1e5;
+const hits = (b: Box, x: number, y: number, w: number, h: number) => Math.abs(b.x - x) < (b.w + w) / 2 && Math.abs(b.y - y) < (b.h + h) / 2 - 0.01;
 
 /** Screen places taken this frame. Offer the newest text first: later ones give way upward. */
 export class Lanes {
@@ -70,16 +85,27 @@ export class Lanes {
   begin() {
     this.n = 0;
   }
-  /** The y (px, centre) at which a `w` by `h` box centred on `x` clears everything placed so far, at or above `y`. */
+  /** The y (px, centre) at which a `w` by `h` box centred on `x` clears everything placed so far: at or above `y`, or under the HUD if that is in the way, or `AWAY`. */
   place(x: number, y: number, w: number, h: number): number {
     for (let moved = true, guard = 0; moved && guard < 32; guard++) {
       moved = false;
       for (let i = 0; i < this.n; i++) {
         const b = this.taken[i];
-        if (Math.abs(b.x - x) >= (b.w + w) / 2 || Math.abs(b.y - y) >= (b.h + h) / 2 - 0.01) continue;
+        if (!hits(b, x, y, w, h)) continue;
         y = b.y - (b.h + h) / 2;
         moved = true;
       }
+    }
+    if (h > BAR && hud.some((b) => hits(b, x, y, w, h))) {
+      // no way up: down, past the HUD and the words already waiting under it
+      const from = y;
+      for (let moved = true, guard = 0; moved && guard < 32; guard++) {
+        moved = false;
+        for (const b of hud) if (hits(b, x, y, w, h)) { y = b.y + (b.h + h) / 2; moved = true; }
+        for (let i = 0; i < this.n; i++) if (hits(this.taken[i], x, y, w, h)) { y = this.taken[i].y + (this.taken[i].h + h) / 2; moved = true; }
+      }
+      // nowhere near its foe: it waits out of sight, and comes back if a place opens while it lasts
+      if (y - from > REACH) return AWAY;
     }
     const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0 });
     b.x = x; b.y = y; b.w = w; b.h = h;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FLASH_TIME, Lanes, flashLevel, matterOf, struckLook } from "./struck.ts";
+import { AWAY, FLASH_TIME, Lanes, flashLevel, keepClear, matterOf, struckLook } from "./struck.ts";
 
 test("flesh, plate and a guard are told apart", () => {
   const flesh = struckLook({ matter: matterOf("bandit") });
@@ -45,4 +45,26 @@ test("texts never overlap, the newest stays put, and far apart texts do not move
   assert.equal(l.place(300, 200, 40, 20), 200);
   l.begin();
   assert.equal(l.place(100, 200, 40, 20), 200, "a new frame starts empty");
+});
+
+test("a word that would rise onto the HUD stops under it, one under another; a foe's bar stays with its foe", () => {
+  const l = new Lanes(), objective = { x: 130, y: 250, w: 230, h: 50 }, plaque = { x: 195, y: 330, w: 230, h: 58 };
+  try {
+    keepClear([objective, plaque]);
+    l.begin();
+    assert.equal(l.place(190, 260, 90, 20), 285, "one word fits between the objective and the plaque");
+    assert.equal(l.place(190, 262, 90, 20), 369, "the next goes under both");
+    assert.equal(l.place(130, 250, 50, 10), 250, "a bar does not move");
+    assert.equal(l.place(320, 250, 60, 20), 250, "beside the objective is free");
+    keepClear([objective]);
+    l.begin();
+    assert.equal(l.place(190, 400, 60, 20), 400);
+    assert.equal(l.place(190, 270, 60, 20), 285);
+    assert.equal(l.place(190, 285, 60, 20), 305, "pushed up it would meet the objective: down instead");
+    keepClear([objective, plaque, { x: 195, y: 470, w: 390, h: 222 }]);
+    l.begin();
+    assert.equal(l.place(190, 260, 90, 20), 285);
+    assert.equal(l.place(190, 262, 90, 20), AWAY, "no room short of the buttons: it steps aside rather than cover them");
+    assert.equal(l.place(330, 285, 60, 20), 285, "and takes no one's place");
+  } finally { keepClear([]); }
 });

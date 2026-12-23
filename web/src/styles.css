@@ -2061,8 +2061,13 @@ input {
   text-align: center;
   pointer-events: none;
   z-index: 30;
-  animation: vm-banner 5.2s ease forwards;
+  transition: opacity 0.55s ease;
+  animation: vm-banner 0.5s ease backwards;
 }
+/* how long it stays is the game's to say (systems/banners.ts): time behind a prize or a hitch is not time read */
+.vm-banner.out { opacity: 0; }
+.vm-banner.fell div { font-size: clamp(20px, 3.6vw, 40px); letter-spacing: 0.12em; max-width: 78vw; }
+.vm-banner.fell small { font-family: var(--font-display); letter-spacing: 0.3em; text-transform: uppercase; }
 .vm-banner div {
   display: inline-block;
   padding: 6px 28px;
@@ -2083,20 +2088,16 @@ input {
   color: var(--bone);
   text-shadow: 0 1px 6px #000;
 }
+/* on a phone held sideways: between the vitals and the prompt, not across them */
+@media (orientation: landscape) and (max-height: 460px) {
+  .vm-banner div { font-size: clamp(18px, 3.3vw, 30px); letter-spacing: 0.14em; }
+  .vm-banner small { max-width: 36vw; }
+  .vm-banner.fell div { max-width: 50vw; font-size: clamp(18px, 3.3vw, 30px); }
+}
 @keyframes vm-banner {
-  0% {
+  from {
     opacity: 0;
     transform: scale(1.08);
-  }
-  10% {
-    opacity: 1;
-    transform: none;
-  }
-  85% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
   }
 }
 .vm-journal {

@@ -773,7 +773,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {hud.mode === "journal" && <Journal api={api} hud={hud} />}
       {hud.mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
       {hud.banner && hud.mode !== "title" && (
-        <div className="vm-banner" key={hud.banner.at}>
+        <div className={`vm-banner${hud.banner.kind ? " " + hud.banner.kind : ""}${hud.banner.out ? " out" : ""}`} key={hud.banner.at}>
           <div>{hud.banner.title}</div>
           <small>{hud.banner.sub}</small>
         </div>

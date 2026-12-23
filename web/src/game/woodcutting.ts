@@ -25,12 +25,12 @@ export const MARK_RANGE = 38;
 export const REGROW_SECONDS = 75;
 export const FALL_SECONDS = 1.7;
 const CRACK = 0.35, LIE = 2.9, SINK = 1.2, SHUDDER = 0.45, RISE = 2.6;
-const MAX_TREES = 16, MAX_LOGS = 6;
+const MAX_TREES = 16, MAX_LOGS = 9;
 /**
  * The player's own logs lie where they land, in one heap, until the chopping stops: this long after the last cut, or
  * this long once the tree is down and the heap can be seen to settle. Then the top one comes to hand, and the next.
  */
-const REST = 1.7, HEAPED = 3, HOP = 0.38, NEXT = 0.16;
+const REST = 2.6, HEAPED = 3, HOP = 0.38, NEXT = 0.16;
 /** Walking this far off from the stump brings them along at once. */
 const LEAVE = 4.5;
 
@@ -358,12 +358,14 @@ export class Woodcutting {
 
   private drop(tree: Tree, mine: boolean) {
     let i = this.logs.indexOf(null);
-    if (i < 0) i = this.logs.reduce((a, l, k) => (l!.t > this.logs[a]!.t ? k : a), 0);
+    // none to spare: the oldest gives way, another player's before one of this player's own
+    const age = (l: Log | null) => l!.t - (l!.mine && l!.hop < 0 ? 100 : 0);
+    if (i < 0) i = this.logs.reduce((a, l, k) => (age(l) > age(this.logs[a]) ? k : a), 0);
     this.level = tree.node.y;
     const n = tree.node, side = tree.i % 2 ? 1 : -1, big = tree.size > 1 ? 1.25 : 1;
-    // off to one side of the cut, where the player can see it land, turned so that it rolls on the way it was thrown
-    const sx = tree.dx * 0.6 + tree.dz * side, sz = tree.dz * 0.6 - tree.dx * side;
-    this.logs[i] = { t: 0, mine, hop: -1, tree, body: newLog(n.x + sx * 0.25, n.y + 0.85 * tree.size, n.z + sz * 0.25, sx * 1.7, 2.4, sz * 1.7, Math.atan2(sx, sz) + side * 0.25, side * 1.6, big) };
+    // beside the tree and a little past it, in view of whoever is looking at the cut, turned so that it rolls on the way it was thrown
+    const sx = tree.dz * side - tree.dx * 0.3, sz = -tree.dx * side - tree.dz * 0.3;
+    this.logs[i] = { t: 0, mine, hop: -1, tree, body: newLog(n.x + sx * 0.25, n.y + 0.85 * tree.size, n.z + sz * 0.25, sx * 1.85, 2.4, sz * 1.85, Math.atan2(sx, sz) + side * 0.25, side * 1.6, big) };
   }
 
   /** Sends the player's own logs to hand, one after another from the top of the heap, once they are done with the tree. */

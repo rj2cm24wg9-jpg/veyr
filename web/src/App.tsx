@@ -1,3 +1,4 @@
+import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -754,6 +755,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {showControls && <Controls api={api} hud={hud} />}
       {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
       {showControls && <NoticeboardPrompt api={api} hud={hud} />}
+      {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
       {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">

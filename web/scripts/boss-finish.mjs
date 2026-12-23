@@ -88,10 +88,13 @@ try {
     await shot(p, i, "1-fallen");
     log(`P${i + 1} at the fall:`, JSON.stringify({ boss: await p.V("bossState", id), me: await p.state().then((s) => ({ x: s.x, z: s.z, act: s.action })), body: await p.V("bossOnScreen", id) }));
     const seen = (await until(async () => { const s = await p.V("bossOnScreen", id, true); return s?.met !== null && s; }, { timeout: 8000, every: 150 })).value || null;
-    log(`P${i + 1} in front of the body:`, seen?.front ?? "nothing", "| its body fills", seen?.met, "% of the picture");
+    log(`P${i + 1} in front of the body:`, seen?.front ?? "nothing", "| its body fills", seen?.met, "% of the picture,", seen?.open, "% of it uncovered, its head", seen?.head, "% at", JSON.stringify(seen?.headAt));
     if (!measure) assert.ok(seen && !seen.front, `P${i + 1} has a clear view of the body`);
     // on a phone the seven bodies fill 0.74 to 4.9 % where they lie in plain sight, and one sunk under the floor 0
     if (!measure) assert.ok(seen.met >= 0.3, `P${i + 1} sees a body where the boss fell, not bare floor`);
+    // what the ground itself hides does not count; a stone floor does: the good views measure 70 and up, Bram behind his pillar 52 with 22 of the head
+    if (!measure) assert.ok(seen.open >= 60, `P${i + 1}: ferns, pillars and the like leave the body in sight`);
+    if (!measure && seen.head !== null) assert.ok(seen.head >= 75, `P${i + 1} sees its head`);
     const prize = await until(async () => (await mode()) === "reward", { timeout: 60000, every: 100 });
     assert.ok(prize.ok, "the prize screen opens");
     await shot(p, i, "2-prize");

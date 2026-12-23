@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ARMOUR_STYLES, ARM_COL, buildHuman, buildRealisticHuman, type ArmourLook, type ArmourStyle, type Rig } from "./rig.ts";
 import * as realskin from "./realskin.ts";
+import { armourCode, armourFromCode, armourLook } from "../play/gear.ts";
+import type { ItemDef } from "../data/items.ts";
 
 function fakeMeshy(): THREE.Group {
   const scene = new THREE.Group();
@@ -390,4 +392,17 @@ test("black iron is dark but not a silhouette: below iron, with edges and gold t
   assert.ok(light(base) > 60 && light(ARM_COL.iron.base) - light(base) > 50, "a charcoal, well under iron");
   assert.ok((base & 255) > ((base >> 16) & 255), "cool violet, not brown");
   assert.ok(light(trim) - light(base) > 25 && light(accent) - light(base) > 70, "edges and gold read against it");
+});
+
+test("grave iron is its own armour: moss iron and bone, not the Black Knight's charcoal and gold", () => {
+  const worn = (slot: string) => ({ id: `arm_gi_${slot}`, kind: "armour", slot }) as ItemDef;
+  const look = armourLook(["head", "chest", "hands", "legs", "feet"].map(worn));
+  assert.deepEqual(look, { head: "grave", chest: "grave", hands: "grave", legs: "grave", feet: "grave" });
+  assert.deepEqual(armourFromCode(armourCode(look)), look, "and other players receive it");
+  const { base, trim } = ARM_COL.grave;
+  assert.ok(((base >> 8) & 255) > ((base >> 16) & 255) && ((base >> 8) & 255) > (base & 255), "green iron");
+  assert.ok(((trim >> 16) & 255) > 170, "bone trim");
+  const LOOK = { skin: 0xc9a07c, hair: 0x3a2a1a, hairStyle: "short", shirt: 0x555555, coat: 0x444444, trousers: 0x333333, boots: 0x222222 } as const;
+  const parts = (l: ArmourLook) => buildHuman({ ...LOOK, armour: l, keepArmour: true }).armour!.length;
+  assert.ok(parts(look) !== parts({ head: "bk", chest: "bk", hands: "bk", legs: "bk", feet: "bk" }), "its own shape");
 });

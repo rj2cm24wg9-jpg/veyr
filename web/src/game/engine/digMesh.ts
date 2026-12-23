@@ -282,9 +282,10 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         vec3 gx = dFdx(vDigW) * 1.3, gy = dFdy(vDigW) * 1.3;
         vec2 dx = w.y > max(w.x, w.z) ? gx.xz : sideX ? gx.zy : gx.xy, dy = w.y > max(w.x, w.z) ? gy.xz : sideX ? gy.zy : gy.xy;
         vec4 f = textureGrad(uDigCut, near, dx, dy);
-        vec4 crumb = textureGrad(uDigSoil, near * 2.6, dx * 2.6, dy * 2.6);
+        float spread = max(length(dx), length(dy));
+        vec4 crumb = textureLod(uDigSoil, near * 2.6, log2(max(spread * 2.6 * float(textureSize(uDigSoil, 0).x), 1.0)));
         float grain = min(crumb.r, 0.54);
-        float spread = max(length(dx), length(dy)), close = 1.0 - smoothstep(0.004, 0.014, spread), fp = max(spread * 1.6, 0.012);
+        float close = 1.0 - smoothstep(0.004, 0.014, spread), fp = max(spread * 1.6, 0.012);
         float roll = sin(vDigW.x * 0.31 + sin(vDigW.z * 0.23) * 1.7) * 0.3 + sin(vDigW.z * 0.53 + vDigW.x * 0.17) * 0.2;
         float bed = (vDigW.y + roll) * 2.5 + (e.a - 0.4) * 0.42 + sin((vDigW.x + vDigW.z) * 2.3) * 0.07;
         float n = floor(bed), in01 = bed - n, soft = clamp(fwidth(bed), 0.015, 0.5);
@@ -347,7 +348,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-27";
+  mat.customProgramCacheKey = () => "dug-ground-28";
   return mat;
 }
 

@@ -7,6 +7,7 @@ import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
 import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
+import { buildTags, corrinStock } from "./hearthfen-stock.ts";
 import { SWAY_REACH, Sway, buildSway, type Hung } from "./hearthfen-sway.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
@@ -107,6 +108,8 @@ const WHITE = [944, 440, 64, 64] as const;
 const LEAF = [868, 354, 152, 82] as const;
 /** and the well's own board */
 const WATER = [706, 450, 234, 60] as const;
+/** and Corrin's SOLD OUT tag */
+const SOLD = [960, 0, 64, 48] as const;
 
 /** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points (11, 10 and 11 bits across the piece), three 5-bit shades a face, the piece's colours (16-bit), which one each face has, the way from its first corner to the other two, and the steps from one first corner to the next. The faces Low leaves out come last. */
 export function unpackMarket(packed: string, low = false) {
@@ -244,6 +247,9 @@ export function buildSigns(ctx: Ctx) {
       on: board.clone().multiply(new Matrix4().makeRotationZ(p.turn).setPosition(p.x, p.y, 0.052 + i * 0.004)), geos: [onSheet(new PlaneGeometry(p.w, p.h), p.px)], swing: 0, long: 1, lift: p.h / 2,
     })),
   ];
+  corrinStock.restock(); // a world newly built has a full counter
+  const tags = buildTags([SOLD[0] / SHEET.w, 1 - (SOLD[1] + SOLD[3]) / SHEET.h, SOLD[2] / SHEET.w, SOLD[3] / SHEET.h], frame(ctx, MARKET.stall), closingOf(ctx));
+  parts.push(tags.geo); // before what hangs: the frame below counts its pieces from the end
   const sway = new Sway(hung), hanging = buildSway(hung, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h], sway);
   parts.push(hanging.geo);
   const white = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const, low = lowTier();
@@ -270,8 +276,11 @@ export function buildSigns(ctx: Ctx) {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), you = sun?.target.position;
     if (!you || dt <= 0 || Math.hypot(you.x - FEED[0][0], you.z - FEED[0][1]) > 60) return;
     const night = (glow.uniforms.uI.value - 0.15) / 1.1;
-    if (closing.step(dt, night, now - last > 3000)) {
+    const moved = closing.step(dt, night, now - last > 3000);
+    corrinStock.clock(closing, last ? now - last : 0);
+    if (corrinStock.redraw() || moved) {
       stalls.pose(at, normal, color, at.count - birds.corners - stalls.corners);
+      tags.pose(at, normal, at.count - birds.corners - stalls.corners - hanging.corners - tags.corners);
       flock.rest(closing.done("awning") > 0 ? byNight : byDay);
     }
     last = now;
@@ -297,6 +306,12 @@ function paintSheet() {
   g.lineCap = g.lineJoin = "round";
   g.textAlign = "center";
   for (const m of MARKS) { const [x, y] = cell(m); g.save(); g.translate(x, y); paintSign(g, m, r); g.restore(); }
+  const [sx, sy, sw, sh] = SOLD;
+  g.fillStyle = "#e6d3a3"; g.fillRect(sx, sy, sw, sh);
+  g.strokeStyle = "#7c3320"; g.lineWidth = 4; g.strokeRect(sx + 3, sy + 3, sw - 6, sh - 6);
+  g.fillStyle = "#7c3320";
+  write(g, "SOLD", sx + sw / 2, sy + 23, 19, FACE, 700, sw - 10);
+  write(g, "OUT", sx + sw / 2, sy + 41, 19, FACE, 700, sw - 10);
   for (const p of PAPERS) {
     const [x, y, w, h] = p.px;
     g.save();

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { craftAtHomestead, loadHomestead } from "./homestead-save.ts";
 import { BASE_STATIONS } from "../game/data/base-stations.ts";
-import { BASE_RECIPES, PLAY_ITEMS, RECIPES } from "../game/data/items.ts";
+import { BASE_RECIPES, DESCRIPTIONS, PLAY_ITEMS, RECIPES } from "../game/data/items.ts";
 import { piecePoint, type Piece } from "../game/systems/homestead.ts";
 import { armourCode, armourFromCode, armourLook } from "../game/play/gear.ts";
 
@@ -124,4 +124,45 @@ test("an amethyst ring crafted at the jeweller's bench is worn and seen", async 
   const uid = (await pg.query<{ uid: string }>("select uid from vm_items where character_id = $1 and def = $2 limit 1", [char, home.out])).rows[0].uid;
   await call("vm_equip", { ...p, p_char: char, p_uid: uid });
   assert.equal(armourLook(await worn()).trinket, "ring");
+});
+
+test("iron mined at the seams becomes the worn iron cuirass, with its stats, and is still worn after a reload", async () => {
+  const miner = (await call("vm_create_character", { ...p, p_name: "Delver", p_look: {} })).id as string;
+  const at = { p_world: world, p_char: miner };
+  await call("vm_enter", { ...p, ...at });
+  await pg.query("update vm_characters set xp = 10000000 where id = $1", [miner]);
+  await pg.query("select vm_add_item($1::uuid, 'wpn_iron_pick', 1)", [miner]);
+  await pg.query("select vm_equip_def($1::uuid, 'wpn_iron_pick')", [miner]);
+  const stand = (x: number, z: number, zone: string) => pg.query("update vm_members set zone = $2, x = $3, z = $4, pos_at = now() where character_id = $1", [miner, zone, x, z]);
+  const count = async (def: string) => Number((await pg.query<{ n: number }>("select vm_count($1::uuid, $2) as n", [miner, def])).rows[0].n);
+
+  const { rows: seams } = await pg.query<{ id: string; x: number; z: number; zone: string; hits: number }>("select id, x, z, zone, hits from vm_mine_defs where id in ('seam_kingdom_iron_0', 'seam_kingdom_iron_1') order by id");
+  for (const seam of seams) {
+    for (let i = 0; i < seam.hits; i++) {
+      await stand(seam.x, seam.z, seam.zone);
+      await pg.query("update vm_characters set flags = flags - 'mine_at' where id = $1", [miner]); // the swing cooldown
+      await call("vm_mine", { ...p, ...at, p_node: seam.id, p_strike: crypto.randomUUID() });
+    }
+  }
+  assert.equal(await count("mat_iron"), 6, "two seams yield six iron");
+
+  const recipe = RECIPES.find((r) => r.id === "recipe_iron_chest")!;
+  assert.deepEqual([recipe.out, recipe.station], ["arm_iron_chest", "armourer"], "saved ids are unchanged");
+  await pg.query("select vm_add_item($1::uuid, 'mat_leather', 2)", [miner]);
+  const { rows: [anvil] } = await pg.query<{ x: number; z: number; zone: string }>("select x, z, zone from vm_stations where kind = 'armourer' limit 1");
+  await stand(anvil.x, anvil.z, anvil.zone);
+  await call("vm_craft", { ...p, ...at, p_recipe: recipe.id, p_station: "armourer" });
+  assert.deepEqual([await count("mat_iron"), await count("mat_leather")], [1, 0], "the materials are spent");
+
+  const item = PLAY_ITEMS.arm_iron_chest;
+  const { rows: [def] } = await pg.query<{ defence: number; slot: string }>("select defence, slot from vm_item_defs where id = 'arm_iron_chest'");
+  assert.deepEqual(def, { defence: item.defence, slot: item.slot });
+  assert.equal(DESCRIPTIONS.arm_iron_chest, "Chest armour, +9 defence.");
+
+  // a reload reads the character again: still worn, and others are still told to draw it
+  await call("vm_enter", { ...p, ...at });
+  const saved = (await call("vm_character", { ...p, p_char: miner })) as { items: { def: string; equipped: boolean }[] };
+  const look = armourLook(saved.items.filter((i) => i.equipped).map((i) => PLAY_ITEMS[i.def]));
+  assert.equal(look.chest, "iron");
+  assert.equal(armourFromCode(armourCode(look)).chest, "iron");
 });

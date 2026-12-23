@@ -1005,7 +1005,10 @@ type Worn = {
   scale?: number;
   /** metres the body hangs above the ground (its clips are centred on its feet) */
   lift?: number;
-  urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
+  urls: string[]; tint?: number;
+  /** a tint for one of `urls`, by its place there, where the kind's own does not suit it */
+  tints?: Record<number, number>;
+  adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
   gob?: boolean; size?: number; roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number;
   /** NIGHT-01: a creature with its own named clips; the map says which clip plays for each state and attack */
   beast?: BeastClips;
@@ -1047,9 +1050,9 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   boar: { urls: ["/models/shared_mob_boar_a.glb"], quad: true, tint: 0x9a8a78, roughness: 0.9 },
   croc: { urls: ["/models/shared_mob_caiman_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
   // MESHY-CREATURES Batch A: the Meshy Skeleton Raider joins the skeleton variants.
-  // Its Meshy-named clips (Running, Walking, Crouch_and_Step_Back) are mapped in
-  // CLIP_ALIAS below; Death/Hit/Idle/attacks hold the last pose (Warlord precedent).
-  skeleton: { urls: [SK.minion, SK.warrior, SK.rogue, "/models/shared_mob_raider_a.glb"] },
+  // It carries the stock skeletons' own clips and hand slots, so it fights, falls and holds
+  // its weapon as they do (scripts/beasts/foes.py, engine/beasts.ts).
+  skeleton: { urls: [SK.minion, SK.warrior, SK.rogue, "/models/shared_mob_raider_a.glb"], tints: { 3: 0xffffff } }, // its bones are painted old already
   necromancer: { urls: [SK.mage] },
   undead_knight: { urls: [SK.warrior] },
   standard_bearer: { urls: [SK.warrior], tint: 0xc8b890 },
@@ -1106,10 +1109,7 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
  *  target a Blender rig the Warlord does not have, so `adv` cannot animate it.
  *  Death/Hit/Idle have no Warlord equivalent: those states hold the last pose
  *  (the corpse sinks after 3.5 s, as for every mob).
- *  MESHY-CREATURES Batch A: the Skeleton Raider is the same shape — Running and
- *  Walking map onto the shared names; its Crouch_and_Step_Back has no shared
- *  equivalent and is left unmapped. The KayKit skeleton files are unaffected:
- *  they take the `Walking_D_Skeletons` branch before `cn()` is consulted. */
+ *  The skeletons, the Raider included, are unaffected: their files carry the shared names. */
 const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
   warlord: {
     Walking_A: "Walking",
@@ -1118,10 +1118,6 @@ const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
     "1H_Melee_Attack_Slice_Diagonal": "Attack",
     "1H_Melee_Attack_Stab": "Attack",
     "2H_Melee_Attack_Chop": "Axe_Spin_Attack",
-  },
-  skeleton: {
-    Walking_A: "Walking",
-    Running_A: "Running",
   },
 };
 // height of the stock model once its head is shrunk to the game's proportions
@@ -1293,7 +1289,7 @@ export class Mob {
     // Asset Upgrade 4: the loaded GLB takes the same seeded coat shade as the rig fallback,
     // so a wolf/deer/horse keeps its individual colour once its model loads. Tint only —
     // the model's scale (and the mob's collision radius) never changes.
-    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
+    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tints?.[this.id % worn.urls.length] ?? worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
     if (worn.scale) actor.root.scale.setScalar(worn.scale);
     else if (worn.quad) actor.fit(this.cfg.height);
     if (worn.lift) actor.root.position.y = worn.lift;

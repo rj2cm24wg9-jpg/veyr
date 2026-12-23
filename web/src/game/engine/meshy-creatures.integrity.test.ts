@@ -226,7 +226,7 @@ describe('pinned shipped values', () => {
     assert.equal(a.wiring, 'variant');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
-    assert.equal(a.animations, 3);
+    assert.equal(a.animations, 9);
   });
 
   it('shared_mob_rat_a: tris=11577, mobKind=mouse, wiring=replaces-procedural, rig=meshy', () => {
@@ -256,7 +256,7 @@ describe('pinned shipped values', () => {
     assert.equal(a.wiring, 'variant');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
-    assert.equal(a.animations, 4);
+    assert.equal(a.animations, 7);
   });
 
   it('shared_mob_pathfinder_a: tris=10215, mobKind=bandit, wiring=variant, rig=meshy', () => {

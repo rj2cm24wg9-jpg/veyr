@@ -66,10 +66,10 @@ test("batch total is 51,480 tris", () => {
 test("the boar is rigged here; the rest are Meshy rigs, each with its own clips", () => {
   const rigged = MESHY_CREATURES.filter((a) => a.rig === "meshy").map((a) => [a.key, a.skins, a.animations]);
   assert.deepEqual(rigged, [
-    ["shared_mob_raider_a", 1, 3],
+    ["shared_mob_raider_a", 1, 9],
     ["shared_mob_rat_a", 1, 1],
     ["shared_mob_caiman_a", 1, 7],
-    ["shared_mob_amberfang_a", 1, 4],
+    ["shared_mob_amberfang_a", 1, 7],
     ["shared_mob_pathfinder_a", 1, 3],
   ]);
   assert.deepEqual(MESHY_CREATURES.filter((x) => x.rig !== "meshy").map((a) => [a.key, a.rig, a.skins, a.animations]), [["shared_mob_boar_a", "veyrmarch", 1, 7]]);

@@ -280,8 +280,9 @@ def tris(mesh):
     return len(mesh.data.loop_triangles)
 
 
-def light_copy(mesh, target, coat, out):
-    """A welded, reduced copy with a clean unwrap, the old colours baked onto one small texture (`out`)."""
+def light_copy(mesh, target, coat, out, up=1, reach=.12):
+    """A welded, reduced copy with a clean unwrap, the old colours baked onto one small texture (`out`).
+    `up`: the axis its length runs along, 1 (Y) seen from above and below, 2 (Z) seen from front and back."""
     low = mesh.copy()
     low.data = mesh.data.copy()
     bpy.context.scene.collection.objects.link(low)
@@ -301,17 +302,19 @@ def light_copy(mesh, target, coat, out):
     bpy.ops.object.modifier_move_to_index(modifier="low", index=0)
     bpy.ops.object.modifier_apply(modifier="low")
     bpy.ops.object.shade_smooth()
-    # a crocodile is flat: its back fills the left half of the texture and its belly the right, one seam round the edge
+    # seen flat: one face fills the left half of the texture and the other the right, one seam round the edge
     at = low.matrix_world
     pts = [at @ v.co for v in low.data.vertices]
-    span = max(max(abs(p.x) for p in pts) * 2, max(abs(p.y) for p in pts)) * 2.04
+    mid = 0 if up == 1 else (max(p.z for p in pts) + min(p.z for p in pts)) / 2
+    span = max(max(abs(p.x) for p in pts) * 2, max(abs(p[up] - mid) for p in pts)) * 2.04
     turn = at.to_3x3().inverted().transposed()
     uv = low.data.uv_layers.active.data
     for f in low.data.polygons:
-        side = .25 if (turn @ f.normal).normalized().z > -.2 else .75
+        n = (turn @ f.normal).normalized()
+        side = .25 if (n.z > -.2 if up == 1 else n.y < .1) else .75
         for i in f.loop_indices:
             p = pts[low.data.loops[i].vertex_index]
-            uv[i].uv = (side + p.x / span, .5 + p.y / span)
+            uv[i].uv = (side + p.x / span, .5 + (p[up] - mid) / span)
 
     def paint(obj, image, glow):
         mat = bpy.data.materials.new(image.name)
@@ -334,7 +337,7 @@ def light_copy(mesh, target, coat, out):
     sc.render.engine = "CYCLES"
     sc.cycles.samples = 1
     mesh.select_set(True)
-    bpy.ops.object.bake(type="EMIT", use_selected_to_active=True, cage_extrusion=.12, max_ray_distance=.3, margin=6)
+    bpy.ops.object.bake(type="EMIT", use_selected_to_active=True, cage_extrusion=reach, max_ray_distance=reach * 2.5, margin=6)
     image.filepath_raw, image.file_format = out, "PNG"
     image.save()
     bpy.data.objects.remove(mesh)
@@ -376,33 +379,38 @@ def preview(name, arm, clips):
     arm.animation_data.action = None
 
 
-only = args[3].split(",") if len(args) > 3 else ("boar", "caiman")
-for name, clips, root in (("boar", boar_clips(), "root"), ("caiman", croc_clips(), "Bone_000")):
-    if name not in only:
-        continue
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.context.scene.render.fps = FPS
-    bpy.ops.import_scene.gltf(filepath=f"{SRC}/shared_mob_{name}_a.glb")
-    for o in [o for o in bpy.data.objects if o.type == "MESH" and (o.name.startswith("Icosphere") or not o.data.uv_layers)]:
-        bpy.data.objects.remove(o)
-    mesh = next(o for o in bpy.data.objects if o.type == "MESH")
-    mesh.data.materials.clear()
-    if name == "boar":
-        mesh.data.transform(mesh.matrix_world)
-        mesh.matrix_world = Matrix()
-        arm = rig_boar(mesh)
-    else:
-        arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-        arm.animation_data_clear()
-        for pb in arm.pose.bones:
-            pb.custom_shape = None
-    bake(arm, clips, root)
-    if PREVIEW:
-        preview(name, arm, clips)
-    else:
-        export(f"{OUT}/{name}.glb")
-        print("BEAST", name, tris(mesh), "triangles", "clips", len(clips), "bones", len(arm.data.bones))
-        if name == "caiman":  # its texture is cut into thousands of patches, which any plain reduction tears
-            low = light_copy(mesh, 2600, f"{SRC}/caiman_coat.png", f"{OUT}/caiman_light.png")
-            export(f"{OUT}/caiman_lod1.glb")
-            print("BEAST caiman light", tris(low))
+def main():
+    only = args[3].split(",") if len(args) > 3 else ("boar", "caiman")
+    for name, clips, root in (("boar", boar_clips(), "root"), ("caiman", croc_clips(), "Bone_000")):
+        if name not in only:
+            continue
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.context.scene.render.fps = FPS
+        bpy.ops.import_scene.gltf(filepath=f"{SRC}/shared_mob_{name}_a.glb")
+        for o in [o for o in bpy.data.objects if o.type == "MESH" and (o.name.startswith("Icosphere") or not o.data.uv_layers)]:
+            bpy.data.objects.remove(o)
+        mesh = next(o for o in bpy.data.objects if o.type == "MESH")
+        mesh.data.materials.clear()
+        if name == "boar":
+            mesh.data.transform(mesh.matrix_world)
+            mesh.matrix_world = Matrix()
+            arm = rig_boar(mesh)
+        else:
+            arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+            arm.animation_data_clear()
+            for pb in arm.pose.bones:
+                pb.custom_shape = None
+        bake(arm, clips, root)
+        if PREVIEW:
+            preview(name, arm, clips)
+        else:
+            export(f"{OUT}/{name}.glb")
+            print("BEAST", name, tris(mesh), "triangles", "clips", len(clips), "bones", len(arm.data.bones))
+            if name == "caiman":  # its texture is cut into thousands of patches, which any plain reduction tears
+                low = light_copy(mesh, 2600, f"{SRC}/caiman_coat.png", f"{OUT}/caiman_light.png")
+                export(f"{OUT}/caiman_lod1.glb")
+                print("BEAST caiman light", tris(low))
+
+
+if __name__ == "__main__":
+    main()

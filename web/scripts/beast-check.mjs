@@ -1,12 +1,12 @@
-// The boar in the kingdom's north-west field and the crocodile in the Mire: each wears its own body, moves, strikes and
-// falls.   node scripts/beast-check.mjs --url http://127.0.0.1:4173/ --out /tmp/beasts [--only boar] [--quality low]
+// The boar and the hounds in the kingdom, the crocodile in the Mire, the skeletons on the ash road: each wears its own body, moves, strikes and
+// falls.   node scripts/beast-check.mjs --url http://127.0.0.1:4173/ --out /tmp/beasts [--only boar,croc,hound,skeleton] [--quality low]
 import { mkdirSync } from "node:fs";
 import { arg, open, OX } from "./lib/harness.mjs";
 
 const out = arg("out", "/tmp/beasts"); mkdirSync(out, { recursive: true });
 const only = arg("only", "boar,croc").split(",");
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 844, height: 390, quality: arg("quality", "low"), touch: true, query: "?bench=1" });
-const PLACES = { boar: [OX.kingdom - 60, 72, "kingdom"], croc: [OX.mire + 60, 10, "mire"] };
+const PLACES = { boar: [OX.kingdom - 60, 72, "kingdom"], croc: [OX.mire + 60, 10, "mire"], hound: [OX.kingdom - 96, -66, "kingdom"], skeleton: [OX.waste - 8, -120, "waste"] };
 let failed = 0;
 const check = (ok, what) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; };
 const stand = [];
@@ -26,6 +26,10 @@ try {
     if (!m) continue;
     check(m.body, `the ${kind} wears its own body`);
     const shot = async (name) => { const at = await near(); if (at) await h.V("aim", at.x, at.z); await h.settle(1); await h.page.screenshot({ path: `${out}/${kind}_${name}.png` }); };
+    const others = async () => (await h.V("mobs")).filter((n) => n.k === kind);
+    for (let i = 0; i < 20 && !(await others()).every((n) => n.body); i++) await h.settle(2);
+    const all = await others();
+    check(all.every((n) => n.body), `every ${kind} there does (${all.filter((n) => n.body).length} of ${all.length})`);
     await shot("calm");
     await h.V("teleport", m.x + 1.6, m.z + 2.4, zone);
     const hp = m.hp, from = { x: m.x, z: m.z }; let moved = 0;

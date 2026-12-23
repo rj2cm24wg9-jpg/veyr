@@ -48,7 +48,7 @@ export const MESHY_CREATURES: readonly MeshyCreaturesAsset[] = [
     key: 'shared_mob_raider_a', file: 'shared_mob_raider_a.glb', gateClass: 'creature', tris: 11950,
     sourceFile: '03-humanoid-enemies/browser-download-20261208T004039.739417275Z-12-Meshy_AI_Skeleton_Raider_20261121_animate.glb',
     mobKind: 'skeleton', wiring: 'variant',
-    skins: 1, animations: 3, rig: RIG, ...LIC,
+    skins: 1, animations: 9, rig: RIG, ...LIC, // its own bones; the stock skeletons' clips (scripts/beasts/foes.py)
   },
   {
     key: 'shared_mob_rat_a', file: 'shared_mob_rat_a.glb', gateClass: 'creature', tris: 11577,
@@ -69,7 +69,7 @@ export const MESHY_CREATURES: readonly MeshyCreaturesAsset[] = [
     key: 'shared_mob_amberfang_a', file: 'shared_mob_amberfang_a.glb', gateClass: 'creature', tris: 2496,
     sourceFile: '00-unsorted/browser-download-20261208T152135.203423395Z-13-Meshy_AI_Amber_Fang_20261202_animate.glb',
     mobKind: 'hound', wiring: 'variant',
-    skins: 1, animations: 4, rig: RIG, ...LIC,
+    skins: 1, animations: 7, rig: RIG, ...LIC, // a fox reshaped into a hound (scripts/beasts/foes.py)
   },
   {
     key: 'shared_mob_pathfinder_a', file: 'shared_mob_pathfinder_a.glb', gateClass: 'creature', tris: 10215,

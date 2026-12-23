@@ -133,6 +133,8 @@ export class Tumble {
   /** Which of those something of ours has come up against. */
   readonly met = new Set<number>();
   private quiet: number[];
+  /** Where the people stood whom each was leaning on when it came to rest: it stirs when one of them goes. */
+  private props: { x: number; z: number }[][];
   private acc = 0;
   private old: Contact[] = [];
   private light: number[];
@@ -148,6 +150,7 @@ export class Tumble {
     this.held = bodies.map(() => false);
     this.rest = bodies.map(() => true);
     this.quiet = bodies.map(() => 0);
+    this.props = bodies.map(() => []);
     this.light = bodies.map((b) => 1 / b.kind.mass);
     this.ease = bodies.map(({ kind: k }) => {
       if (k.shape === "crate") { const i = 1.5 / (k.mass * k.half * k.half); return [i, i, i]; } // boards, not a solid block
@@ -166,12 +169,14 @@ export class Tumble {
   wake(i?: number) {
     if (i === undefined) return this.bodies.forEach((_, k) => this.wake(k));
     this.rest[i] = false;
+    this.props[i] = [];
     this.quiet[i] = 0;
     this.weigh(i);
   }
   sleep(i?: number) {
     if (i === undefined) return this.bodies.forEach((_, k) => this.sleep(k));
     this.rest[i] = true;
+    this.props[i] = [];
     if (!this.held[i]) Object.assign(this.bodies[i], { v: [0, 0, 0], w: [0, 0, 0] });
   }
   private weigh(i: number) {
@@ -181,6 +186,9 @@ export class Tumble {
   }
   update(dt: number, who: readonly Pusher[]) {
     this.met.clear();
+    this.props.forEach((on, i) => {
+      if (on.length && !this.held[i] && on.some((o) => !who.some((h) => Math.hypot(h.x - o.x, h.z - o.z) < 0.05))) this.wake(i);
+    });
     if (!this.awake) { this.acc = 0; this.old = []; return; }
     this.bodies.forEach((_, i) => this.weigh(i));
     this.acc += Math.min(dt, 0.05);
@@ -239,7 +247,7 @@ export class Tumble {
     return out;
   }
   private step(who: readonly Pusher[]) {
-    const all: Contact[] = [], B = this.bodies, { ground, solid } = this.world, rolls: boolean[] = [], stirred: number[] = [], done: number[] = [];
+    const all: Contact[] = [], B = this.bodies, { ground, solid } = this.world, rolls: boolean[] = [], leant: { c: Contact; i: number; x: number; z: number }[] = [], stirred: number[] = [], done: number[] = [];
     this.ax = B.map((b) => axes(b.q));
     const still = (i: number) => this.im[i] === 0, pace = B.map((b) => Math.hypot(...b.v) + Math.hypot(...b.w) * 0.35);
     B.forEach((b, i) => { if (!still(i)) b.v[1] -= G * STEP; });
@@ -252,8 +260,8 @@ export class Tumble {
         if (m) for (const t of m.at) all.push(this.add(8192 + i * 64 + j, i, j, m.n, t.p, t.d));
         if (!m || still(i) === still(j)) continue;
         const [at, by] = still(i) ? [i, j] : [j, i];
-        if (this.held[at]) this.met.add(at);
-        else if (pace[by] > STILL * 2) stirred.push(at);
+        if (pace[by] <= STILL * 2) continue;
+        if (this.held[at]) this.met.add(at); else stirred.push(at);
       }
       if (still(i)) return;
       const feet = this.feet(b), base = ground(b.p[0], b.p[2]);
@@ -277,7 +285,7 @@ export class Tumble {
         if (!m || l < 0.3) continue;
         const n: V = [m.n[0] / l, 0, m.n[2] / l], deep = Math.max(...m.at.map((t) => t.d));
         const aim = Math.min(PUSH.speed, Math.max((deep - 0.012) * 26, 0, h.vx * n[0] + h.vz * n[2]));
-        if (deep > 0) for (const t of m.at) all.push(this.add(-2, i, -1, n, t.p, t.d, (PUSH.force * STEP) / m.at.length, aim, 0.1));
+        if (deep > 0) for (const t of m.at) { const c = this.add(-2, i, -1, n, t.p, t.d, (PUSH.force * STEP) / m.at.length, aim, 0.1); all.push(c); leant.push({ c, i, x: h.x, z: h.z }); }
       }
     });
     for (let k = 0; k < ROUNDS; k++) for (const c of all) {
@@ -311,6 +319,6 @@ export class Tumble {
       if (still(i) || !B.every((_, k) => still(k) || root(k) !== root(i) || this.quiet[k] > REST)) return;
       done.push(i);
     });
-    for (const i of done) { this.sleep(i); this.weigh(i); }
+    for (const i of done) { this.sleep(i); this.weigh(i); this.props[i] = leant.filter((l) => l.i === i && l.c.jn > 0); }
   }
 }

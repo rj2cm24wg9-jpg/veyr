@@ -1,9 +1,11 @@
 // The smithy yard's loose crates and barrels: what stops a walker, the village's meshes, and two players agreeing.
 //   node --experimental-strip-types --test src/game/world/yard-props.test.ts
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three";
 import { Colliders } from "./collide.ts";
+import { axes } from "../systems/tumble.ts";
 import { YARD_PROPS, YardProps, type YardEv } from "./yard-props.ts";
 
 const h = (x: number) => 0.02 * x;
@@ -67,7 +69,7 @@ test("yard: two players see the same yard after one pushes, over a slow link tha
 });
 
 test("yard: both pushing at once, from two sides and starting on the same frame, still ends the same for both", () => {
-  const a = new Client("a", 14, -1), b = new Client("b", 8.6, 0.5), l = new Link([a, b], 0.2);
+  const a = new Client("a", 14, -1), b = new Client("b", 9.7, 0.4), l = new Link([a, b], 0.2);
   a.go = [0, 3.4]; b.go = [0.4, 3.4];
   l.run(3);
   a.go = [0, -3.4]; b.go = [0, -3.4];
@@ -156,7 +158,7 @@ test("yard: it moves its own corners of the merged meshes and nobody else's", ()
 
 test("yard: two players can each push their own at once, as freely as alone", () => {
   const shove = (both: boolean) => {
-    const a = new Client("a", 14, 0.4), b = new Client("b", 8.7, -0.4), l = new Link(both ? [a, b] : [b], 0.15);
+    const a = new Client("a", 14, 0.4), b = new Client("b", 9.7, -0.2), l = new Link(both ? [a, b] : [b], 0.15);
     a.go = [0, 3.4]; b.go = [0, 3.4];
     const from = b.at.z;
     l.run(1.4);
@@ -206,4 +208,65 @@ test("yard: someone standing against a wedged crate does not keep it awake", () 
   a.at = { x: was - 1.1, y: 0, z: places(a)[3][2] }; a.at.y = h(a.at.x); a.go = [3.4, 0];
   l.run(1.5);
   assert.ok(places(a)[3][0] > was + 0.2, "and it still shifts when next shoved");
+});
+
+test("yard: tidy, it keeps out of the way of the villagers' rounds", () => {
+  const src = readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8") + readFileSync(new URL("../play/village-life.ts", import.meta.url), "utf8");
+  let rounds = 0;
+  for (const [, list] of src.matchAll(/stops: \[(.*?)\]/g)) {
+    const at = [...list.matchAll(/x: (-?[\d.]+), z: (-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]);
+    rounds++;
+    at.forEach(([x, z], i) => {
+      const [X, Z] = at[(i + 1) % at.length], l = (X - x) ** 2 + (Z - z) ** 2 || 1;
+      for (const p of places(new Client("a", 0, 0))) {
+        const t = Math.max(0, Math.min(1, ((p[0] - x) * (X - x) + (p[2] - z) * (Z - z)) / l));
+        assert.ok(Math.hypot(x + (X - x) * t - p[0], z + (Z - z) * t - p[2]) > 0.8, `${p} is on the way from ${x}, ${z} to ${X}, ${Z}`);
+      }
+    });
+  }
+  assert.ok(rounds > 5, `${rounds} rounds read`);
+});
+
+/** How far each has yet to fall, in degrees: what stirring it now would turn it. */
+const tilt = (c: Client) => {
+  const up = () => c.yard.tumble.bodies.map((b) => axes(b.q).map((a) => a[1])), was = up();
+  c.yard.tumble.held.fill(false);
+  c.yard.tumble.wake();
+  for (let i = 0; i < 240; i++) c.yard.tumble.update(1 / 60, []);
+  return Math.max(...up().map((a, i) => (Math.acos(Math.min(1, a.reduce((n, v, k) => n + v * was[i][k], 0) + (1 - Math.hypot(...a) * Math.hypot(...was[i])))) * 180) / Math.PI));
+};
+test("yard: what leans on somebody drops back when they walk off", () => {
+  let held = 0;
+  for (let k = 0; k < 30; k++) {
+    const i = k % 6, a = new Client("a", 0, 0), l = new Link([a]), b = a.yard.tumble.bodies[i].p, way = k * 0.7;
+    a.at = { x: b[0] - Math.cos(way) * 1.3, y: 0, z: b[2] - Math.sin(way) * 1.3 };
+    a.at.y = h(a.at.x);
+    a.go = [Math.cos(way) * 3.4, Math.sin(way) * 3.4];
+    l.run(0.4 + (k % 5) * 0.2);
+    a.go = [0, 0];
+    l.run(2);
+    const leaning = a.yard.tumble.bodies.map((o) => Math.max(...axes(o.q).map((x) => Math.abs(x[1])))).some((u) => u < 0.99 && u > 0.2);
+    if (leaning) held++;
+    a.at = { x: 0, y: 0, z: -20 };
+    l.run(6);
+    assert.equal(a.yard.tumble.awake, false);
+    assert.ok(tilt(a) < 4, `run ${k}: ${tilt(a)} degrees still to fall`);
+  }
+  assert.ok(held > 0, "none leant on anybody");
+});
+
+test("yard: a crate somebody else only nudged is as easy to push as any", () => {
+  const push = (nudge: boolean) => {
+    const a = new Client("a", 12.7, nudge ? 4.1 : -6), b = new Client("b", 12.7, 5.2), l = new Link([a, b], 0.15);
+    if (nudge) a.go = [0, -3.4];
+    l.run(0.35);
+    a.go = [3.4, 0]; b.go = [0, -3.4];
+    l.run(2.2);
+    b.go = [0, 3.4];
+    l.run(10);
+    assert.ok(apart(a, b) < 0.003, `apart ${apart(a, b)}`);
+    return places(new Client("c", 0, 0))[3][2] - places(b)[3][2];
+  };
+  const alone = push(false), after = push(true);
+  assert.ok(alone > 0.5 && after > alone * 0.8, `${after} m against ${alone} m`);
 });

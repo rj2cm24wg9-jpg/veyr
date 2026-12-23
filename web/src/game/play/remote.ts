@@ -10,7 +10,8 @@ import { type ModelActor, dressAdventurer, poseAdventurer } from "../engine/mode
 import { REAL_SKIN_URL, RealSkin } from "../engine/realskin";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "../engine/procedural-locomotion";
 import { ITEMS } from "../data/items";
-import { dressWeapon, heldSide, loadShield } from "./held";
+import { backSocket, dressWeapon, heldSide, loadShield } from "./held";
+import { stowedWeaponId } from "../systems/hotbar";
 import { loadGobkit } from "./gobkit";
 import { BlowWatch, strikePeak } from "./peerblow";
 import { type Job, type Spot, jobOf, kneels, stationJob, stationYaw, workPeak, workPose } from "./peerwork";
@@ -47,6 +48,8 @@ export type NetPlayer = {
   ar?: string;
   /** the kind of station something was made at in the last moments (data/zones.ts Station); older clients do not send it */
   wk?: string;
+  /** the weapon on their back, "" for none; clients that do not send it leave it to be told from what they put away */
+  bk?: string;
 };
 
 /** Seconds a tool stays in the hand after the last stroke, so a run of strokes does not juggle it with the weapon. */
@@ -57,6 +60,17 @@ const STATION_BEAT = 0.625;
 /** Everyone drawn here, so that one player's work can be told by who lies beside them. */
 const everyone = new Set<RemotePlayer>();
 const nearest = (d: number, p: { x: number; z: number }, x: number, z: number) => Math.min(d, Math.hypot(p.x - x, p.z - z));
+
+/** What each character was seen to put away, the latest first: kept while the game runs, so a dropped line does not lose it. */
+const putAway = new Map<string, string[]>();
+
+/** A code-built weapon: its shape is this one's alone, so it goes with it (drop). */
+const standIn = (id: string) => { const g = weaponModel(id); g.userData.own = true; return g; };
+/** Takes a held thing away, and a code-built one out of graphics memory; loaded models are shared and stay. */
+function drop(o: THREE.Object3D | null | undefined) {
+  o?.parent?.remove(o);
+  if (o?.userData.own) o.traverse((c) => { const g = (c as THREE.Mesh).geometry; if (g && g.userData.owner !== "shared") g.dispose(); });
+}
 
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
 
@@ -86,6 +100,8 @@ export class RemotePlayer {
   private fx: PeerFx | null = null;
   private weapon = "";
   private shield = 0;
+  private stowed = "";
+  private back: THREE.Object3D | null = null;
   private held: THREE.Object3D | null = null;
   private job: Job | null = null;
   private jobLeft = 0;
@@ -178,12 +194,13 @@ export class RemotePlayer {
 
   /** Empties both hands. */
   private empty() {
-    this.held?.parent?.remove(this.held);
-    this.off?.parent?.remove(this.off);
-    this.held = this.off = null;
-    for (const t of this.tools.values()) t.parent?.remove(t);
+    drop(this.held);
+    drop(this.off);
+    drop(this.back);
+    this.held = this.off = this.back = null;
+    for (const t of this.tools.values()) drop(t);
     this.tools.clear();
-    this.weapon = "";
+    this.weapon = this.stowed = "";
     this.shield = 0;
   }
 
@@ -196,7 +213,7 @@ export class RemotePlayer {
   private wield(tool: string | null | undefined) {
     if (tool && !this.tools.has(tool)) {
       const k = this.actor ? 1 / this.actor.root.scale.x : 1;
-      const stand = tool === "ladle" ? ladle() : weaponModel(tool);
+      const stand = tool === "ladle" ? ladle() : standIn(tool);
       stand.scale.multiplyScalar(k);
       this.tools.set(tool, stand);
       (this.actor?.handR ?? this.rig.sockets.gripR).add(stand);
@@ -204,37 +221,57 @@ export class RemotePlayer {
       if (w) dressWeapon(stand, w, () => this.tools.get(tool) === stand, (model) => {
         model.scale.setScalar(k);
         model.visible = stand.visible;
+        drop(stand);
         this.tools.set(tool, model);
       });
     }
     if (this.held) this.held.visible = tool === undefined;
     for (const [id, t] of this.tools) t.visible = id === tool;
+    // the pick or axe they work with is the one they took from their back
+    if (this.back) this.back.visible = !tool || ITEMS[tool]?.family !== ITEMS[this.stowed]?.family;
   }
 
   private gear(n: NetPlayer) {
     const k = this.actor ? 1 / this.actor.root.scale.x : 1;
     if (n.w !== this.weapon) {
+      const was = this.weapon;
+      if (was) putAway.set(this.charId, [was, ...(putAway.get(this.charId) ?? []).filter((id) => id !== was)].slice(0, 4));
       this.weapon = n.w;
-      if (this.held) this.held.parent?.remove(this.held);
+      drop(this.held);
       this.held = null;
       const w = ITEMS[n.w];
       if (w?.family === "bow") readyArrow();
       if (w && n.w !== "wpn_fists") {
-        const held = weaponModel(n.w);
+        const held = standIn(n.w);
         held.scale.multiplyScalar(k);
         this.held = held;
         const side = heldSide(w);
         ((side === "L" ? this.actor?.handL : this.actor?.handR) ?? this.rig.sockets["grip" + side]).add(held);
         dressWeapon(held, w, () => this.held === held, (model) => {
           model.scale.setScalar(k);
+          drop(held);
           this.held = model;
         });
+      }
+    }
+    // the same choice the wearer's own game makes from their hotbar: a weapon before a tool, never what is in the hand
+    const stowed = (!this.skin ? null : stowedWeaponId(n.bk === undefined ? putAway.get(this.charId) ?? [] : [n.bk], n.w)) ?? "";
+    if (stowed !== this.stowed) {
+      this.stowed = stowed;
+      drop(this.back);
+      this.back = null;
+      if (stowed) {
+        const back = standIn(stowed);
+        back.name = "stowed:" + stowed;
+        this.back = back;
+        backSocket(this.rig, !["", "leather"].includes(armourFromCode(this.armour).chest ?? "")).add(back);
+        dressWeapon(back, ITEMS[stowed], () => this.back === back, (model) => { drop(back); this.back = model; });
       }
     }
     const sh = Number(n.sh) || 0;
     if (sh !== this.shield) {
       this.shield = sh;
-      if (this.off) this.off.parent?.remove(this.off);
+      drop(this.off);
       this.off = null;
       if (this.shield) {
         const hang = (o: THREE.Object3D) => {
@@ -242,14 +279,14 @@ export class RemotePlayer {
           this.off = o;
           (this.actor?.handL ?? this.skin?.holder("foreL") ?? this.rig.bones.foreL).add(o);
         };
-        const off = weaponModel("shield");
+        const off = standIn("shield");
         off.rotation.set(0, Math.PI / 2, 0);
         if (!this.actor?.handL) off.position.set(0.06, 0.05, -0.1);
         hang(off);
         void loadShield({ id: "", family: "shield", moveset: "shield" }).then((model) => {
           if (!model || this.off !== off) return;
           if (this.actor?.handL) model.position.set(0, 0, 0);
-          off.parent?.remove(off);
+          drop(off);
           hang(model);
         });
       }
@@ -429,7 +466,7 @@ export class RemotePlayer {
 
   /** What others see on this player (browser checks). */
   drawn() {
-    return { ...drawnGear(this.rig, this.held), weapon: this.weapon, code: this.armour, skin: !!this.skin, blows: { ...(this.fx?.count ?? { slash: 0, arrow: 0, ember: 0, work: 0, rise: 0 }), drawing: this.fx?.drawing() ?? 0, flying: this.fx?.flying() ?? [] }, pose: this.posed, work: this.job?.work ?? "", tool: this.held?.visible ? this.weapon : [...this.tools].find(([, t]) => t.visible)?.[0] ?? "", speed: this.speed };
+    return { ...drawnGear(this.rig, this.held), weapon: this.weapon, back: this.back?.visible ? this.stowed : "", code: this.armour, skin: !!this.skin, blows: { ...(this.fx?.count ?? { slash: 0, arrow: 0, ember: 0, work: 0, rise: 0 }), drawing: this.fx?.drawing() ?? 0, flying: this.fx?.flying() ?? [] }, pose: this.posed, work: this.job?.work ?? "", tool: this.held?.visible ? this.weapon : [...this.tools].find(([, t]) => t.visible)?.[0] ?? "", speed: this.speed };
   }
 
   remove() {

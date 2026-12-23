@@ -1,0 +1,13 @@
+diff --git a/web/src/game/Game.ts b/web/src/game/Game.ts
+index ef4cf6d6..792e9328 100644
+--- a/web/src/game/Game.ts
++++ b/web/src/game/Game.ts
+@@ -7763,7 +7763,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
+     return {
+       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
+       mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0,
+-      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? 1 : 0, ar: wornCode,
++      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? 1 : 0, ar: wornCode, bk: stowedId ?? "",
+     };
+   }
+ 

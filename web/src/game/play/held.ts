@@ -3,6 +3,7 @@ import { loadModel } from "../engine/models";
 import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
 import { meshy18Url, resolveMeshy18Held } from "../engine/meshy18";
 import type { ItemDef } from "../data/items";
+import type { Rig } from "../engine/rig";
 
 // What the hands hold, the same for the local player (Game.ts) and for everyone else (remote.ts): a code-built stand-in
 // first, then the modelled item once it has loaded.
@@ -52,4 +53,25 @@ export function loadShield(shield: { id: string; family: string; moveset: string
     lit(model);
     return model;
   }, () => null);
+}
+
+/** Where the weapon put away lies across the back, on the standing body (Game.ts STOW, for the local player). */
+export const STOW = { at: [-0.18, 1.62, -0.22], rot: [0, 0, -2.6] } as const;
+
+/** How much further out it lies over a hard cuirass, which stands off the body: any closer and the blade runs through the plate. */
+export const PLATE_CLEAR = 0.1;
+
+/** The place on a body's back for the weapon put away: on the chest itself, as the local player's is, once the hero skin is on. */
+export function backSocket(rig: Rig, plated = false): THREE.Object3D {
+  const had = rig.group.getObjectByName("stow:back");
+  if (had) return had;
+  const socket = new THREE.Group();
+  socket.name = "stow:back";
+  socket.position.set(...STOW.at);
+  socket.rotation.set(...STOW.rot);
+  // the body may be in the middle of a stride: measured from the chest at rest, where every bone is unturned
+  for (const b of ["root", "hips", "spine", "chest"]) if (rig.rest[b]) socket.position.sub(rig.rest[b]);
+  if (plated) socket.position.z -= PLATE_CLEAR;
+  rig.bones.chest.add(socket);
+  return socket;
 }

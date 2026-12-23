@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { mineCenter, ORES, type Ore } from "../data/mining.ts";
 import { smoothstep } from "../engine/noise.ts";
 import { tag } from "../engine/tag.ts";
+import type { Colliders } from "./collide";
+import { lowLine } from "./seam-low.ts";
 import { facets } from "./seam-rock.ts";
 import { LINE_MESH } from "./seam-tub-mesh.ts";
 
@@ -17,6 +19,8 @@ export const TIP = 71.2;
 export const SIDE = -1;
 /** How many full tubs the heap shows; after that it is trodden down as fast as it rises. */
 export const HEAP = 4;
+/** How far out the heap reaches after each tip. */
+const WIDE = [0, 0.72, 1.08, 1.12, 1.16];
 const TURNOUT = 57.5, CLEAR = 63.2, END = 85.2, STEP = 1.7;
 
 const railX = (z: number) => mineCenter(z) - 1 + 1.2 * smoothstep(TURNOUT, CLEAR, z);
@@ -26,7 +30,7 @@ export const railAt = (z: number) => ({ x: railX(z), yaw: Math.atan2(railX(z + 0
 /** The waste rock of a deep seam or a shallow one, before the ore left in it is put to it. */
 export const SPOIL = "vec3(0.52, 0.44, 0.41)";
 
-export function deepLine(root: THREE.Object3D, ground: (x: number, z: number) => number, ox: number) {
+export function deepLine(root: THREE.Object3D, ground: (x: number, z: number) => number, ox: number, solids?: Colliders) {
   const { n, position, color, lump } = facets(LINE_MESH);
   const pos: number[] = [], col: number[] = [], part: number[] = [];
   const m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
@@ -79,12 +83,23 @@ export function deepLine(root: THREE.Object3D, ground: (x: number, z: number) =>
   mesh.receiveShadow = true;
   mesh.position.x = ox;
   root.add(mesh);
+
+  // nobody walks through the stop, nor through the heap, which takes up more floor the higher it is
+  const stop = railAt(END), tip = railAt(TIP), away = SIDE * 2.25;
+  if (solids) for (const back of [0.25, -0.1, 0.6])
+    lowLine(solids, ox + stop.x, END, 2).set(ox + stop.x + back * Math.sin(stop.yaw), END + back * Math.cos(stop.yaw), stop.yaw + Math.PI / 2, 0.75);
+  const mound = solids ? [0, -0.39, 0.39, -0.78, 0.78, -1.12, 1.12].map((off) => ({ off, line: lowLine(solids, ox + tip.x + away * Math.cos(tip.yaw), TIP - away * Math.sin(tip.yaw), 2, () => uHeap.value > 0) })) : [];
   return {
     mesh,
     /** The heap as these tips left it, the last of them only so far up. */
     heap(tips: Ore[], risen = 1) {
       for (const [i, ore] of tips.entries()) uOres.value[i].set(ORES[ore].color).multiplyScalar(1.15);
-      uHeap.value = Math.max(0, tips.length - 1 + risen);
+      const h = uHeap.value = Math.max(0, tips.length - 1 + risen), i = Math.min(HEAP - 1, Math.floor(h));
+      const wide = WIDE[i] + (WIDE[i + 1] - WIDE[i]) * (h - i);
+      for (const { off, line } of mound) {
+        const by = Math.sign(off) * Math.min(Math.abs(off), wide), side = away + by;
+        line.set(ox + tip.x + side * Math.cos(tip.yaw), TIP - side * Math.sin(tip.yaw), tip.yaw, Math.sqrt(wide * wide - by * by));
+      }
     },
     height: () => uHeap.value,
   };

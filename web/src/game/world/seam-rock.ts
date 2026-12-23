@@ -14,6 +14,8 @@ export const call = { value: new THREE.Vector4(0, 0, 0, -1) };
 export const now = () => performance.now() / 1000;
 /** Where the player last looked from: a blow comes from that side. */
 export const lens = new THREE.Vector3();
+/** The way that camera looks. */
+export const gaze = new THREE.Vector3(0, 0, -1);
 
 /** The facets a Blender script packed (ore_seam.py, ore_tub.py): each corner with the point its part moves about, and the part's number. */
 export function facets(packed: string) {
@@ -288,7 +290,7 @@ export function seamMesh(shape: SeamShape, count: number) {
   };
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   mesh.receiveShadow = true;
-  mesh.onBeforeRender = (_r, _s, camera) => { clock.value = now(); lens.setFromMatrixPosition(camera.matrixWorld); };
+  mesh.onBeforeRender = (_r, _s, camera) => { clock.value = now(); lens.setFromMatrixPosition(camera.matrixWorld); gaze.setFromMatrixColumn(camera.matrixWorld, 2).negate(); };
   const frame = new THREE.Matrix4(), from = new THREE.Vector3();
   return {
     mesh,

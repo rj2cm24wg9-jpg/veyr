@@ -6,14 +6,19 @@ import type { SeamNode } from "./nodes";
 import { GLANCE, nextDig, proven, prospector, WALK, type Dig } from "./seam-prospect";
 import { lens, seamMesh, slopeAt, type SeamShape } from "./seam-rock";
 import { struck } from "./seam-state";
+import type { Voice } from "./seam-sound";
 import { spoilTub } from "./seam-tub";
 
+/** The land's colliders, which every zone shares: the surface is always built first, and zones/mine.ts passes none on. */
+let land: Colliders | undefined;
+
 /** An instanced mesh for each shape a zone uses: loose rocks and tall deposits, or a mine's own walls. */
-export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders): SeamNode[] {
+export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders, voice?: Voice): SeamNode[] {
+  if (zone === "over") land = col;
   const out: SeamNode[] = [];
   const at = SEAMS.filter((s) => s.zone === zone);
   const digs: Dig[] = [], sounding = at.length > 1 ? prospector(root, ground, zone === "mine" ? ZONES.mine.ox : null) : null;
-  const tub = zone === "mine" ? spoilTub(root, ground, ZONES.mine.ox) : null;
+  const tub = zone === "mine" ? spoilTub(root, ground, ZONES.mine.ox, land?.scoped("mine"), voice) : null;
   for (const face of [false, true]) {
     const seams = at.filter((s) => s.face === face);
     if (!seams.length) continue;

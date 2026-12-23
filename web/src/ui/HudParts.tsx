@@ -32,12 +32,15 @@ export function CraftGlyph({ size = 24 }: { size?: number }) {
 }
 
 const TRACKER_KEY = "veyrmarch.quest.open";
+/** Landscape phones start with the title alone (a tap opens the rest), so the middle of the screen stays clear. */
+const SHORT_PHONE = "(orientation: landscape) and (max-height: 460px) and (pointer: coarse)";
 
 /** The quest tracker: the current objective's title, its description, and a toggle that folds it to the title alone. The choice is kept on this device. */
 export function QuestTracker({ title, sub }: { title: string; sub: string }) {
   const [open, setOpen] = useState(() => {
     try {
-      return localStorage.getItem(TRACKER_KEY) !== "0";
+      const kept = localStorage.getItem(TRACKER_KEY);
+      return kept === null ? !window.matchMedia(SHORT_PHONE).matches : kept !== "0";
     } catch {
       return true;
     }

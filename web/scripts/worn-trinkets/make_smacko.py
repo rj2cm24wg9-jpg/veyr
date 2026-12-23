@@ -132,6 +132,9 @@ def outward(bm):
             bmesh.ops.reverse_faces(bm, faces=piece)
 
 
+CHIPS = .60, .64  # where the noise turns to dirt; higher is cleaner
+
+
 def finish(bm, kinds):
     outward(bm)
     layer = bm.loops.layers.color.new("paint")
@@ -174,7 +177,7 @@ def finish(bm, kinds):
     chips.inputs["Scale"].default_value, chips.inputs["Detail"].default_value = 26, 6
     l.new(at.outputs["Object"], chips.inputs["Vector"])
     where = new("ShaderNodeMapRange")
-    where.inputs["From Min"].default_value, where.inputs["From Max"].default_value = .60, .64
+    where.inputs["From Min"].default_value, where.inputs["From Max"].default_value = CHIPS
     l.new(chips.outputs[0], where.inputs["Value"])
     chipped = new("ShaderNodeMix", data_type="RGBA")
     chipped.inputs[7].default_value = (.055, .035, .025, 1)

@@ -1,11 +1,12 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
 import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
+import { handBackAfterUpgrade, type ToolUpgrade } from "../game/play/tool-upgrade.ts";
 
 type Craft = Hud["crafts"][number];
 type Upgrade = Hud["stationUpgrades"][number];
@@ -34,7 +35,18 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const n = Math.min(qty, max);
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
 
+  // the held tool can go into its own upgrade (stone pick into copper pick): hand the new one back
+  const upgrade = useRef<ToolUpgrade | null>(null);
+  useEffect(() => {
+    const uid = upgrade.current && handBackAfterUpgrade(upgrade.current, hud.items);
+    if (!uid) return;
+    upgrade.current = null;
+    api.use(uid);
+  }, [hud.items, api]);
+
   const craft = async (id: string, times: number) => {
+    const recipe = crafts.find((c) => c.id === id);
+    upgrade.current = recipe ? { before: hud.items, made: recipe.out, inputs: recipe.inputs.map((i) => i.id) } : null;
     setBusy(true);
     try {
       await api.craft(id, times);

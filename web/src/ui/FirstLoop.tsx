@@ -140,7 +140,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { setLoopMark(target); }, [target]);
   useEffect(() => { if (target === "goal" && hud.bearing !== null) setLoopGoal({ ang: hud.bearing + hud.camYaw, dist: hud.dist }); }, [target, hud]);
   useEffect(() => () => setLoopMark(null), []);
-  if (!card) return <>{children}<ToyLead api={api} hud={hud} /></>;
+  if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!(copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
   return (
     <>
@@ -176,7 +176,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
       </div>
       <span className="vm-loop-sr" role="status">{done ? card.title : `Step ${card.step} of ${card.of}: ${card.title}`}</span>
     </div>
-    <ToyLead api={api} hud={hud} />
+    <ToyLead api={api} hud={hud} busy={!!(copper ?? sword ?? cover)} />
     </>
   );
 }

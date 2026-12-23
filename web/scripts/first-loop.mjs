@@ -2,6 +2,8 @@
 // --beat wolves plays the one after it instead, from Sera's first word to the hide by the board (it is handed the knife).
 // --beat copper goes on from there: a Stone Pick at the bench, copper out of the creek, Mara, and her lantern by the board.
 // --beat sword starts as Mara is paid (handed the pick and her copper): copper again, wood and flint, her forge, and the castle road.
+// --beat newcomer is one run with nothing handed over after the knife: the chest at home, Sera's wolves before any pick, then Mara,
+//   the sword and the cap. The first-pick trail (ui/ToyLead.tsx) must stand down once her errand asks for the pick.
 // --beat cap starts as the sword is made: Sera, a fibre, the bench, and a Leather Cap on the head.
 // --beat castle starts armed (handed the sword): the forest road, the brass weight, the rocking horse, Cookie, and the board again.
 // --beat penn is Old Penn's errand, picked off the board as soon as Tanic is answered: the hives, four fibre, and the shelf of honey.
@@ -134,13 +136,14 @@ async function handKnife() {
   await V("give", "wpn_stone_knife", 1);
 }
 /** Every wolf by the game's own rules: struck down, then knelt by and dressed. */
-async function playWolves() {
+async function playWolves(atHome = async () => {}) {
   await V("god", true);
   await talkTo("tanic"); await handKnife();
   if (!before) { await expect("Equip your weapon", 4); await quiet(); await shot("w0-equip"); await tapCard("Equip it"); }
   await expect("Return to Tanic", 5);
   await talkTo("tanic");
   await until(async () => /Sera/.test((await V("objective")).text ?? ""), "Sera's work is next");
+  await atHome();
   if (!before) { await readBoard(); await closeBoard(); } // Tanic's good news is acknowledged
   await V("teleport", 1.5, 2, "over"); await V("face", 0); await V("step", 10);
   await expect("Speak to Sera", 1); await quiet(); await shot("w1-speak");
@@ -163,7 +166,7 @@ async function playWolves() {
   assert.match(await page.locator(".vm-nb-won").innerText(), /Second notice answered/);
   await page.screenshot({ path: `${out}/${only}-wolves-w6-board.png` });
   await closeBoard();
-  await expect("Gather flint", 1, ["Flint 0/3", "Wood 0/2", "Fibre 0/1"]); // the next beat takes over at once
+  await expect("Gather flint", 1, ["Flint 0/3", `Wood ${await count("mat_wood")}/2`, `Fibre ${await count("mat_fibre") ? 1 : 0}/1`]); // the next beat takes over at once
 }
 /** As far as Sera's thanks. */
 async function untilSera() {
@@ -195,6 +198,10 @@ async function playSword() {
   await until(async () => /Speak to Mara/.test((await V("objective")).text ?? ""), "Mara's work is next");
   await talkTo("mara"); await until(async () => /four copper/.test((await V("objective")).text ?? ""), "it is taken");
   await talkTo("mara"); await expect("Third notice done", 5); await V("step", 60); await expect("Third notice done", 5);
+  await swordOn();
+}
+/** The road on from Mara paid: copper again, wood and flint, her forge. */
+async function swordOn() {
   const needs = async () => [`Copper ${Math.min(5, await count("mat_copper"))}/5`, `Wood ${Math.min(1, await count("mat_wood"))}/1`, `Flint ${Math.min(1, await count("mat_flint"))}/1`];
   if (!before) {
     await readBoard();
@@ -206,7 +213,9 @@ async function playSword() {
   }
   await toSpot("copper", 5); await expect("Gather copper", 1, await needs()); await quiet(); await shot("s1-gather");
   await gather("copper", "mat_copper", 5); await expect("Gather wood", 1, await needs());
-  await gather("wood", "mat_wood", 1); await expect("Make a Copper Sword", 2, await needs());
+  await gather("wood", "mat_wood", 1);
+  if (!(await count("mat_flint"))) { await expect("Gather flint", 1, await needs()); await gather("flint", "mat_flint", 1); }
+  await expect("Make a Copper Sword", 2, await needs());
   await V("teleport", 5, 0, "over"); await V("face", 0.7); await V("step", 10); await quiet(); await shot("s2-forge");
   await V("teleport", 8.4, 4.4, "over"); await V("step", 10);
   await craft("Copper Sword", "wpn_copper_sword");
@@ -243,6 +252,10 @@ async function playCap() {
     await slip.locator("button", { hasText: "Put it back" }).click(); await closeBoard(); await expect("Find Cookie's Castle", 1);
     await readBoard(); await slip.locator("button", { hasText: "Show on objective line" }).click(); await closeBoard();
   }
+  await capOn();
+}
+/** From Sera having hides to talk about to the cap on the head. */
+async function capOn() {
   await V("teleport", 0, 14, "over"); await V("face", 0); await V("step", 10); await expect("Speak to Sera", 1); await quiet(); await shot("h1-speak");
   const said = [];
   for (let i = 0; i < 60 && (await V("state")).mode !== "talk"; i++) { if (i % 6 === 0) { const n = await V("npc", "sera"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 2); } await V("step", 5); await V("interact"); await page.waitForTimeout(60); }
@@ -251,9 +264,13 @@ async function playCap() {
     await onward(); await page.waitForTimeout(250);
   }
   note("Sera says:", said.join(" / "));
-  if (!before) { assert.match(said.join(" "), /cover your head.*Those hides I paid you/); await expect("Gather fibre", 2, ["Leather 2/2", "Fibre 0/1"]); }
-  await toSpot("fibre", 5); await V("step", 10); await quiet(); await shot("h3-fibre");
-  await gather("fibre", "mat_fibre", 1); await expect("Make a Leather Cap", 3, ["Leather 2/2", "Fibre 1/1"]);
+  if (!before) assert.match(said.join(" "), /cover your head.*Those hides I paid you/);
+  if (!(await count("mat_fibre"))) {
+    if (!before) await expect("Gather fibre", 2, ["Leather 2/2", "Fibre 0/1"]);
+    await toSpot("fibre", 5); await V("step", 10); await quiet(); await shot("h3-fibre");
+    await gather("fibre", "mat_fibre", 1);
+  }
+  await expect("Make a Leather Cap", 3, ["Leather 2/2", "Fibre 1/1"]);
   await V("teleport", 5, 6, "over"); await V("face", 0.2); await V("step", 10); await quiet(); await shot("h4-bench");
   await V("teleport", 7.6, 13, "over"); await V("step", 10);
   if (before) { await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await tipless(); await shot("h6-dressed"); return; }
@@ -433,6 +450,10 @@ async function playLost() {
 }
 async function playCopper() {
   await untilSera();
+  await errand();
+}
+/** From Sera paid to Mara paid: the pick, the creek, her forge. */
+async function errand() {
   if (!before) {
     await readBoard();
     const top = page.locator(".vm-nb-note.is-now"), words = await top.innerText();
@@ -443,8 +464,8 @@ async function playCopper() {
   const needs = async () => [`Flint ${Math.min(3, await count("mat_flint"))}/3`, `Wood ${Math.min(2, await count("mat_wood"))}/2`, `Fibre ${Math.min(1, await count("mat_fibre"))}/1`];
   await toSpot("flint", 6); await expect("Gather flint", 1, await needs()); await quiet(); await shot("c1-gather");
   await gather("flint", "mat_flint", 3); await expect("Gather wood", 1, await needs());
-  await gather("wood", "mat_wood", 2); await expect("Gather fibre", 1, await needs());
-  await gather("fibre", "mat_fibre", 1);
+  await gather("wood", "mat_wood", 2);
+  if (!(await count("mat_fibre"))) { await expect("Gather fibre", 1, await needs()); await gather("fibre", "mat_fibre", 1); } // the chest may have covered it
   await V("teleport", 6.6, 7, "over"); await V("face", 0); await V("step", 10); await expect("Make a Stone Pick", 2, await needs()); await shot("c2-bench");
   await V("teleport", 6.6, 12.4, "over"); await V("step", 10);
   await craft("Stone Pick", "wpn_stone_pick");
@@ -466,17 +487,35 @@ async function playCopper() {
 }
 /** Let a banner pass, so a picture shows the game under it. */
 const quiet = () => until(async () => !(await page.locator(".vm-banner").count()), "the banner passes");
-const tipless = () => until(async () => !(await page.locator(".vm-tip").count()), "the tip passes");
+const tipless = () => until(async () => !(await page.locator(".vm-tip").count()), "the tip passes", 30);
 async function until(ok, what, steps = 8) {
   for (let i = 0; i < 90; i++) { if (await ok()) return; await V("step", steps); await page.waitForTimeout(90); }
   assert.fail(what);
+}
+const trail = () => page.evaluate(() => [...document.querySelectorAll(".vm-toy")].map((c) => c.textContent).join(" "));
+/** A player who opens the chest, leaves the pick for later and goes after the wolves first. */
+async function playNewcomer() {
+  await playWolves(async () => {
+    await V("teleport", -7, -14.3, "over"); await V("face", -Math.PI / 2 - 0.5); await V("step", 40);
+    await until(async () => (await V("prompt")) === "Open your chest", "the chest can be opened", 30);
+    await page.waitForTimeout(6000); await V("step", 10); await V("interact"); await V("step", 10);
+    await until(async () => (await count("mat_fibre")) === 2, "the chest is opened", 30);
+    await until(async () => /stone pick/i.test(await trail()), "the pick trail starts", 60); note("ok: pick trail started");
+  });
+  await until(async () => /Stone Pick/.test((await V("objective")).text ?? ""), "Mara's errand asks for the pick");
+  await until(async () => !/pick/i.test(await trail()), "the trail stands down", 30);
+  assert.equal(await page.locator(".vm-loop").count(), 1); await quiet(); await shot("n1-one-ask"); note("ok: one ask for the pick");
+  await errand();
+  assert.doesNotMatch(await trail(), /pick/i, "no detour to stone afterwards");
+  await swordOn();
+  await capOn();
 }
 let ok = false;
 try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

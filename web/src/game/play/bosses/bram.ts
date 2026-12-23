@@ -120,6 +120,8 @@ export class Bram implements Boss {
   /** how far through the leap's warning it was, for the stroke as the ring is fixed; and the leaps told in words in this fight */
   private tolledTo = 0;
   private told = 0;
+  /** seconds until the roots he has called have struck */
+  private rootsT = 0;
   /** how hard he fights for this many fighters, and his pressure attack (data/bosstune.ts) */
   private tide: Pressure<PlayerState>;
   private net: { x: number; z: number; y: number; yaw: number } | null = null;
@@ -186,7 +188,7 @@ export class Bram implements Boss {
 
   private clearFight() {
     this.toll.hide();
-    this.told = this.tolledTo = 0;
+    this.told = this.tolledTo = this.rootsT = 0;
     this.env.decals.release(this.decal);
     this.decal = null;
     this.lastHit.clear();
@@ -435,9 +437,11 @@ export class Bram implements Boss {
       for (const add of this.adds) add.update(dt);
       return this.puppetUpdate(dt);
     }
-    // the roots answer under whoever crowds him, from phase two on
-    if (this.fighting && this.st !== "intro" && this.st !== "enrage") {
+    // the roots answer under whoever crowds him, from phase two on; never under the bell's ring, nor the ring over them: one circle at a time
+    if (this.rootsT > 0) this.rootsT -= dt;
+    if (this.fighting && this.st !== "intro" && this.st !== "enrage" && !LEAPS.includes(this.st)) {
       for (const h of this.tide.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - this.cx, q.z - this.cz) <= this.def.reach), this.x, this.z)) {
+        this.rootsT = Math.max(this.rootsT, h.t);
         this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
       }
     }
@@ -708,7 +712,7 @@ export class Bram implements Boss {
             this.go("chargetell", CHARGE_TELL);
             break;
           }
-          if (this.phaseN >= 2 && d > 3.5 && d < 13 && r >= 0.45 && r < 0.8) {
+          if (this.phaseN >= 2 && this.rootsT <= 0 && d > 3.5 && d < 13 && r >= 0.45 && r < 0.8) {
             this.tx = p.x;
             this.tz = p.z;
             this.sx = this.x;

@@ -39,7 +39,12 @@ try {
   assert.ok((await until(async () => { await A.V("strike", "bram", 50); return (await boss(A)).phase >= 2; }, { timeout: 60000, every: 280 })).ok, "the forest rages");
   const runs = await both(boss); console.log("puppet:", runs.map((b) => b.puppet));
   assert.equal(runs.filter((b) => b.puppet).length, 1, "one of them runs him, the other is shown him");
-  const seen = (p) => p.page.evaluate(() => { const l = window.__toll, on = l.findLast(([n, v]) => n === "uFixed" && v === 1), top = Math.max(0, ...l.filter(([n]) => n === "uAt").map(([, v]) => v)); return { fixed: on?.[2] ?? 0, top, n: l.length }; });
+  // when the ring was a third of the way along, read between the frames that drew it (few, on a software renderer), and how full it got
+  const seen = (p) => p.page.evaluate(() => {
+    const l = window.__toll, at = l.filter(([n]) => n === "uAt"), k = at.findIndex(([, v]) => v >= 0.343);
+    const [a, b] = [at[k - 1], at[k]];
+    return { third: a && b ? Math.round(a[2] + ((0.343 - a[1]) / (b[1] - a[1])) * (b[2] - a[2])) : 0, fixed: l.some(([n, v]) => n === "uFixed" && v === 1), top: Math.max(0, ...at.map(([, v]) => v)), n: at.length };
+  });
   let shots = 0, told = null; const trace = [], t0 = Date.now();
   await until(async () => {
     await both((p) => p.clearModals());
@@ -48,17 +53,20 @@ try {
     if (b.st === "stalk") { const s = b.x > 40 ? -1 : 1; await Promise.all([A.V("teleport", b.x + s * 6, 117, "over"), B.V("teleport", b.x + s * 6.5, 111, "over")]); }
     await both(async (p) => { const s = await p.state(), q = await boss(p); await p.V("face", Math.atan2(q.x - s.x, q.z - s.z), 0.42); });
     if (b.st === "leaptell") {
-      await both((p, i) => p.page.screenshot({ path: join(out, `two-${i ? "phone" : "desk"}-${++shots}.png`), timeout: 60000 }));
+      // one leap for the pictures, which hold the page up; the next for the clock
+      const pictures = !shots++;
+      if (pictures) await both((p) => p.page.screenshot({ path: join(out, `two-${p === B ? "phone" : "desk"}.png`), timeout: 60000 }));
       await until(async () => !["leaptell", "leap"].includes((await boss(A)).st), { timeout: 8000, every: 50 });
       const s = await both(seen);
-      if (s.every((q) => q.fixed && q.top > 0.8)) told = s;
+      if (!pictures && s.every((q) => q.third && q.fixed && q.top > 0.8)) told = s; else trace.push([Date.now() - t0, JSON.stringify(s)]);
+      await both((p) => p.page.evaluate(() => { window.__toll.length = 0; }));
     }
     return told;
-  }, { timeout: 90000, every: 60 });
+  }, { timeout: 120000, every: 60 });
   if (!told) console.log(JSON.stringify(trace.slice(-60)));
   assert.ok(told, "the ring was drawn, fixed and filled for both: " + JSON.stringify(await both(seen)));
-  console.log("both:", JSON.stringify(told), "fixed", Math.abs(told[0].fixed - told[1].fixed), "ms apart");
-  assert.ok(Math.abs(told[0].fixed - told[1].fixed) < 500, "at the same moment");
+  console.log("both:", JSON.stringify(told), Math.abs(told[0].third - told[1].third), "ms apart");
+  assert.ok(Math.abs(told[0].third - told[1].third) < 500, "at the same moment");
 } finally {
   await browser.close(); await stack.stop?.(); await stack.close?.();
 }

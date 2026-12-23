@@ -49,9 +49,8 @@ try {
   await until("leap"); await V("step", 10); await shot("3-in-the-air");
   await until("slam"); await shot("4-lands");
   if (process.argv.includes("--look")) process.exit(0);
-  await V("god", false);
   for (const go of [false, true]) {
-    await V("heal"); await slam();
+    await V("god", true); await slam(); await V("heal"); await V("god", false);
     await V("step", 38); // a breath after the second stroke
     const p0 = await me(), way = []; let hp = p0.hp, took = 0;
     // out toward the open glade, on the real key, from the very middle; what the goblin or the roots do is not the slam's

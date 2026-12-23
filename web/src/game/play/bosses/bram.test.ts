@@ -335,6 +335,31 @@ test("the bell slam: the ring lies still from the second stroke, to its edge it 
   }
 });
 
+test("the roots and the bell take turns: never two circles on the ground at once", () => {
+  let leaps = 0, roots = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    seedRng(seed);
+    const w = makeWorld({ x: 46, z: 116.5 });
+    w.bram.applySnap({ ...w.bram.snap(), s: 2, t: 0, d: 1, ph: 2, eg: 1, hp: 280 });
+    let struck = -1;
+    for (let i = 0, was = ""; i < 3600; i++) {
+      w.foe.x = w.bram.x > 40 ? w.bram.x - 6 : w.bram.x + 6;
+      const n = w.calls.length;
+      step(w, 1, 1 / 60);
+      const under = w.bram.st === "leaptell" || w.bram.st === "leap";
+      for (const c of w.calls.slice(n)) if (c.kind === "hazard") {
+        roots++;
+        assert.ok(!under, "no roots under the ring");
+        struck = w.env.time + (c.h as { t: number }).t;
+      }
+      if (under && was !== "leaptell" && was !== "leap") { leaps++; assert.ok(w.env.time >= struck - 0.05, "no ring over the roots"); }
+      was = w.bram.st;
+    }
+  }
+  seedRng(null);
+  assert.ok(leaps > 5 && roots > 5, `both still come: ${leaps} leaps, ${roots} roots`);
+});
+
 test("phase-two reinforcements spawn once, mirror on puppets, and retire on handoff, death and reset", () => {
   for (const [party, n] of [[1, 1], [2, 1], [3, 2], [4, 2]]) {
     const w = makeWorld({ x: 40, z: 114 }, party);

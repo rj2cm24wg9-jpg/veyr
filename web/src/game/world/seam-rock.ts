@@ -196,30 +196,35 @@ const FRAGMENT_COLOR = /* glsl */ `
     vec3 p = vRock;
     float u = atan(p.z, p.x);
     float thread = smoothstep(0.86, 0.98, sin(5.0 * p.y + 3.0 * u + 0.7 * sin(u * 7.0))) * smoothstep(-0.2, 0.5, sin(7.0 * p.x + 3.0 * p.z));
-    // cracks run out from the wound, further with every blow
-    vec3 off = p - vWound;
-    float r = length(off), turn = atan(off.y, dot(off.xz, normalize(vec2(-vWound.z, vWound.x) + 0.001)));
-    float wander = turn + 0.32 * sin(r * 5.0) + 0.13 * sin(r * 13.0 + turn);
-    float reach = 1.0 - smoothstep(0.55, 1.0, r / (0.7 + 2.3 * vCrack));
-    float crack = step(0.01, vCrack) * reach * (1.0 - smoothstep(0.012, 0.03 + 0.03 * vCrack, abs(sin(wander * 2.5)) * r / 2.5 + 0.02 * (1.0 - reach)));
-    // the hollow: a jagged mouth, pick marks cut in hard planes, dark under its upper lip, lit on the lower, ore thick inside
-    float around = (turn / 6.2832 + 0.5) * 9.0, sector = floor(around);
-    float jag = mix(chip(vec2(sector, 3.0)), chip(vec2(mod(sector + 1.0, 9.0), 3.0)), fract(around));
-    float mouth = (0.26 + 0.6 * vOpen) * (0.72 + 0.5 * jag), deep = clamp(1.0 - r / mouth, 0.0, 1.0);
-    float raw = step(0.01, vOpen) * step(r, mouth);
-    vec2 across = vec2(dot(off.xz, normalize(vec2(-vWound.z, vWound.x) + 0.001)), off.y);
-    // broken stone: rings of chips about the pick, each ring cut its own way
-    float band = floor(r * 6.5 + 0.45 * sin(turn * 3.0 + 1.0) + 0.3 * sin(turn * 7.0));
-    vec2 cut = vec2(floor(turn * (1.1 + 0.55 * band) + 6.0 * chip(vec2(band, 5.0))), band);
-    vec3 pit = vec3(0.4, 0.325, 0.29) * (0.72 + 0.5 * chip(cut));
-    pit = mix(pit, vOre * (0.75 + 0.4 * chip(cut + 7.0)), step(0.74 - 0.4 * deep, chip(cut + 3.0)));
-    float under = clamp(0.35 + 0.75 * across.y / mouth, 0.0, 1.0); // the light comes from above
-    pit = mix(pit, vec3(0.05, 0.036, 0.05), clamp(0.72 * under + 0.35 * smoothstep(0.2, 0.9, deep), 0.0, 0.88));
-    float lip = step(0.01, vOpen) * (1.0 - smoothstep(0.0, 0.05, r - mouth)) * step(mouth, r) * clamp(0.5 - across.y / mouth, 0.0, 1.0);
-    // struck iron and harder: the bitten stone glows, amber at the heart to red at the rim, and cools
-    // it stays in the hollow, chip by chip, and runs out along the cracks
-    float bite = vGlow * max(raw * (0.25 + 0.75 * deep) * step(0.3, chip(cut + 11.0)) * (0.6 + 0.4 * chip(cut + 13.0)), 0.8 * crack * (1.0 - raw));
-    heat = vec3(1.0, 0.2 + 0.3 * bite * bite, 0.03) * bite;
+    // most rocks in sight are whole, and skip all of this
+    float crack = 0.0, raw = 0.0, lip = 0.0;
+    vec3 pit = vec3(0.0);
+    if (max(vCrack, vOpen) > 0.004) {
+      // cracks run out from the wound, further with every blow
+      vec3 off = p - vWound;
+      float r = length(off), turn = atan(off.y, dot(off.xz, normalize(vec2(-vWound.z, vWound.x) + 0.001)));
+      float wander = turn + 0.32 * sin(r * 5.0) + 0.13 * sin(r * 13.0 + turn);
+      float reach = 1.0 - smoothstep(0.55, 1.0, r / (0.7 + 2.3 * vCrack));
+      crack = step(0.01, vCrack) * reach * (1.0 - smoothstep(0.012, 0.03 + 0.03 * vCrack, abs(sin(wander * 2.5)) * r / 2.5 + 0.02 * (1.0 - reach)));
+      // the hollow: a jagged mouth, pick marks cut in hard planes, dark under its upper lip, lit on the lower, ore thick inside
+      float around = (turn / 6.2832 + 0.5) * 9.0, sector = floor(around);
+      float jag = mix(chip(vec2(sector, 3.0)), chip(vec2(mod(sector + 1.0, 9.0), 3.0)), fract(around));
+      float mouth = (0.26 + 0.6 * vOpen) * (0.72 + 0.5 * jag), deep = clamp(1.0 - r / mouth, 0.0, 1.0);
+      raw = step(0.01, vOpen) * step(r, mouth);
+      vec2 across = vec2(dot(off.xz, normalize(vec2(-vWound.z, vWound.x) + 0.001)), off.y);
+      // broken stone: rings of chips about the pick, each ring cut its own way
+      float band = floor(r * 6.5 + 0.45 * sin(turn * 3.0 + 1.0) + 0.3 * sin(turn * 7.0));
+      vec2 cut = vec2(floor(turn * (1.1 + 0.55 * band) + 6.0 * chip(vec2(band, 5.0))), band);
+      pit = vec3(0.4, 0.325, 0.29) * (0.72 + 0.5 * chip(cut));
+      pit = mix(pit, vOre * (0.75 + 0.4 * chip(cut + 7.0)), step(0.74 - 0.4 * deep, chip(cut + 3.0)));
+      float under = clamp(0.35 + 0.75 * across.y / mouth, 0.0, 1.0); // the light comes from above
+      pit = mix(pit, vec3(0.05, 0.036, 0.05), clamp(0.72 * under + 0.35 * smoothstep(0.2, 0.9, deep), 0.0, 0.88));
+      lip = step(0.01, vOpen) * (1.0 - smoothstep(0.0, 0.05, r - mouth)) * step(mouth, r) * clamp(0.5 - across.y / mouth, 0.0, 1.0);
+      // struck iron and harder: the bitten stone glows, amber at the heart to red at the rim, and cools
+      // it stays in the hollow, chip by chip, and runs out along the cracks
+      float bite = vGlow * max(raw * (0.25 + 0.75 * deep) * step(0.3, chip(cut + 11.0)) * (0.6 + 0.4 * chip(cut + 13.0)), 0.8 * crack * (1.0 - raw));
+      heat = vec3(1.0, 0.2 + 0.3 * bite * bite, 0.03) * bite;
+    }
     // spent rock is cold ash; life climbs it from the foot, with a warm ember of the ore along its edge
     float over = p.y / uTop + 0.05 * sin(u * 5.0) + 0.025 * sin(u * 13.0) - vLive * 1.12;
     float live = 1.0 - smoothstep(-0.03, 0.03, over);

@@ -45,3 +45,47 @@ export function gearCompare(id: string, held: Held[]): Comparison | null {
   // a shield's number is used when blocking; it is not part of the Defence total
   return against(d.defence, worn?.defence ?? 0, d.slot === "off" ? "shield defence" : "defence", worn?.name ?? null);
 }
+
+export type StatRow = { label: string; yours: number | null; theirs: number; tone: Comparison["tone"] };
+export type ShopView = {
+  /** what is being compared against; null for an empty slot */
+  versus: string | null;
+  rows: StatRow[];
+  /** the one-line verdict, the same words the bag uses */
+  verdict: Comparison | null;
+  /** "wearing": this very piece is on; "equip": bought and waiting in the bag; "buy": not owned */
+  state: "wearing" | "equip" | "buy";
+  /** the stack to put on when state is "equip" */
+  uid: string | null;
+};
+
+/** `lower` marks a cost, where a smaller number is the better one. */
+function row(label: string, yours: number | null, theirs: number, lower = false): StatRow {
+  const gain = (theirs - (yours ?? 0)) * (lower ? -1 : 1);
+  return { label, yours, theirs, tone: gain > 0 ? "up" : gain < 0 ? "down" : "same" };
+}
+
+/** A shop row's side-by-side: each stat of the piece on sale beside the one it would replace. */
+export function shopView(id: string, held: (Held & { uid: string })[]): ShopView | null {
+  const d = ITEMS[id];
+  if (!d || d.slot === "none" || (d.kind !== "armour" && d.kind !== "weapon")) return null;
+  const owned = held.filter((h) => h.id === id);
+  if (owned.some((h) => h.equipped)) return { versus: null, rows: [], verdict: null, state: "wearing", uid: null };
+  // a copy already bought is not something to measure the piece against
+  const others = held.filter((h) => h.id !== id);
+  const worn = others.map((h) => (h.equipped ? ITEMS[h.id] : undefined)).find((o) => o && o.slot === d.slot);
+  const carriedPick = others.map((h) => ITEMS[h.id]).filter((o): o is ItemDef => !!o && isPick(o)).sort((a, b) => b.tier - a.tier)[0];
+  const was = isPick(d) ? carriedPick : worn ?? (d.slot === "main" ? ITEMS.wpn_fists : undefined);
+
+  const rows: StatRow[] = [row("Tier", was ? was.tier : null, d.tier)];
+  if (d.kind === "weapon") {
+    rows.push(row("Damage", was ? was.damage : null, d.damage));
+    // reach and stamina only when the two differ, and only against a real weapon
+    if (was && was.id !== "wpn_fists") {
+      if (was.range !== d.range) rows.push(row("Reach", was.range, d.range));
+      if (was.stamLight !== d.stamLight) rows.push(row("Stamina a swing", was.stamLight, d.stamLight, true));
+    }
+  } else rows.push(row(d.slot === "off" ? "Shield defence" : "Defence", was ? was.defence : null, d.defence));
+
+  return { versus: was?.name ?? null, rows, verdict: gearCompare(id, others), state: owned.length ? "equip" : "buy", uid: owned[0]?.uid ?? null };
+}

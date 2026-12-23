@@ -1,0 +1,20 @@
+/* Gear comparison, shop and bag. The moss and red tokens are too dark for small text on the panel
+   (3.1:1 and 2.2:1), so better and worse are both lifted toward parchment. */
+.vm-gear-compare { display: block; }
+.vm-gear-compare.up, .vm-gear-shop tr.up td:last-child, .vm-gear-shop tr.up td:nth-child(3) { color: color-mix(in srgb, #7fa650 62%, var(--parch)); }
+.vm-gear-compare.down, .vm-gear-shop tr.down td:last-child, .vm-gear-shop tr.down td:nth-child(3) { color: color-mix(in srgb, #d0553f 68%, var(--parch)); }
+.vm-gear-compare.same { color: var(--c-text-dim); }
+.vm-gear-shop table { width: 100%; max-width: 15rem; border-collapse: collapse; margin: 3px 0; font-size: 0.78rem; line-height: 1.35; }
+.vm-gear-shop th, .vm-gear-shop td { padding: 1px 6px 1px 0; text-align: right; font-weight: 400; color: var(--c-text-dim); }
+.vm-gear-shop th:first-child { text-align: left; }
+.vm-gear-shop thead th { font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 1px solid var(--c-line); }
+.vm-gear-shop td:nth-child(3) { font-weight: 700; }
+#root .vm-gear-equip, .vm-gear-equip { margin-top: 6px; min-height: 44px; }
+/* the shop colours every span in a card; the arrows take their row's colour */
+.vm-gear-shop td span, .vm-gear-compare span { color: inherit; font-size: inherit; }
+.vm-gear-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* a card with a comparison needs more room than the shop's usual 250px column, or Buy is pushed out */
+.vm-crafts:has(.vm-gear-shop) { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+.vm-craft:has(.vm-gear-shop) { grid-template-columns: 44px minmax(0, 1fr) auto; align-items: start; }
+.vm-craft:has(.vm-gear-shop) > .vm-mbtn { align-self: center; }
+.vm-craft-text:has(.vm-gear-shop) { min-width: 0; }

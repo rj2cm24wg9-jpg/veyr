@@ -1249,7 +1249,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                   <div className="vm-craft-text">
                     <b>{it.name}</b>
                     <span>{price}</span>
-                    <GearCompare id={it.id} held={carried} tier />
+                    <GearCompare id={it.id} held={carried} onEquip={api.equip} />
                   </div>
                   <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
                     Buy

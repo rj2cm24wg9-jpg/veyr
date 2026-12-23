@@ -278,13 +278,17 @@ if (uGrWet > 0.001) {
   // the wind shivers what the water holds
   float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0 + uGrDrift * 0.9);
   outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
-  outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud);
-  // broad streaks of shine on the mud, so a wet lane reads even on a small screen
-  float slick = smoothstep(0.48, 0.72, grNoise(vGrW.xz * vec2(1.5, 0.8) + 11.0)) * grMud * (1.0 - grPud);
-  outgoingLight += (grSkyC * 0.55 + vec3(0.012, 0.008, 0.004)) * slick * (0.35 + 0.65 * fres);
-  #if NUM_DIR_LIGHTS > 0
-  outgoingLight += directionalLights[0].color * slick * pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 8.0) * 0.07;
-  #endif
+  outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud) * (1.0 - grMud);
+  // broad streaks of shine on the mud, so a wet lane reads even on a small screen. Umber, not the sky's blue:
+  // only the brightness of the air is borrowed, so it still dims at night.
+  if (grMud > 0.01) {
+    float slick = smoothstep(0.48, 0.72, grNoise(vGrW.xz * vec2(1.5, 0.8) + 11.0)) * grMud * (1.0 - grPud);
+    float air = dot(grSkyC, vec3(1.0));
+    outgoingLight += (air * vec3(0.17, 0.105, 0.055) + vec3(0.01, 0.006, 0.002)) * slick * (0.35 + 0.65 * fres);
+    #if NUM_DIR_LIGHTS > 0
+    outgoingLight += directionalLights[0].color * vec3(1.0, 0.72, 0.42) * slick * pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 8.0) * 0.045;
+    #endif
+  }
   #if NUM_DIR_LIGHTS > 0
   float glint = pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 40.0);
   outgoingLight += directionalLights[0].color * glint * (grPud * 0.5 + uGrWet * 0.04);

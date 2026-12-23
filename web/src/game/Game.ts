@@ -3621,7 +3621,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     if (atEye) camera.updateMatrixWorld();
-    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing, atEye);
+    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing, atEye, edgePiece(buildKind));
     // at eye level a piece 3 m off fills the view, so looking out past reach holds the ghost further away
     const ahead = atEye ? 4.6 : 3.1;
     const fallback = { x: P.x + Math.sin(camYaw) * ahead, z: P.z + Math.cos(camYaw) * ahead };
@@ -3637,8 +3637,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
         if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
-        // furniture standing against a wall line does not refuse the wall; furniture on the line does
-        if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3, edgePiece(candidate.kind) ? "homestead" : undefined) || world.col.hit(loc.x, loc.z, 0.05) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
+        // furniture does not refuse the wall beside it or the roof above it; furniture on the wall line itself does
+        const edge = edgePiece(candidate.kind), pastOwn = edge || candidate.kind === "roof" ? "homestead" : undefined;
+        if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3, pastOwn) || (edge && world.col.hit(loc.x, loc.z, 0.05)) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
           buildIssue = "Something is in the way.";
         if (!buildIssue && atEye) {
           const seen = buildSeen.set(loc.x, groundAt(loc.x, loc.z) + (isWall(candidate.kind) ? 1.2 : 0.1), loc.z).project(camera);
@@ -9334,7 +9335,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
-    ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
+    ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z), solid: env.col.hit(x, z, 0.3) }),
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),

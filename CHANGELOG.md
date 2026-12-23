@@ -6,7 +6,7 @@
 
 - **Sleep in your own bed.** Under a roof with walls all round, a built bed mends you and moves the clock on: to morning by night, two hours by day. In the open it still sets your home, and says what the room lacks.
 - **Prompts say what will happen.** The bed says whether you will sleep or rest, the chest how full it is, and a homestead bench opens the bag at Craft.
-- **Walls go up beside furniture.** A bench or chest near a wall line no longer refuses the wall.
+- **Finish a furnished room.** A bench or chest no longer refuses the wall beside it or the roof above it, and a wall is aimed past the furniture in front of it.
 - Single player only, with no change to saved homesteads. Route: `web/scripts/homestead-interior.mjs [--touch]`.
 
 ### Building through your own eyes (B01)

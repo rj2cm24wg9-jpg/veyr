@@ -12,7 +12,7 @@ import {
 
 const VALID_MOB_KINDS = ['boar', 'skeleton', 'mouse', 'croc', 'hound', 'bandit'] as const;
 const VALID_WIRINGS: readonly string[] = ['replaces-procedural', 'variant'];
-const VALID_RIGS: readonly string[] = ['none', 'meshy'];
+const VALID_RIGS: readonly string[] = ['none', 'meshy', 'veyrmarch'];
 
 // ---------------------------------------------------------------------------
 // MESHY_CREDIT_LINE

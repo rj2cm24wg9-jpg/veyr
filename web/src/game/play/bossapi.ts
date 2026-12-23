@@ -56,6 +56,11 @@ export interface Boss {
   readonly phaseNames: string[];
   /** a light that follows it during the fight, if it wants one */
   readonly stageLight?: boolean;
+  /** scenery with no collider that the camera must stay in front of during this fight (world coordinates). A boss that has it
+   *  also gets a camera that comes in close past any obstacle, without climbing */
+  hides?(x: number, y: number, z: number): boolean;
+  /** the local player's pace in this fight (1 when absent) */
+  footing?(): number;
   reset(): void;
   setDead(): void;
   startIntro(): void;

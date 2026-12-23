@@ -30,7 +30,6 @@ export function bevelledBox(w: number, h: number, d: number, bevel = 0.08) {
   s.quadraticCurveTo(-x, y, -x, y - b); s.lineTo(-x, -y + b); s.quadraticCurveTo(-x, -y, -x + b, -y);
   const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bevel * 0.45, bevelThickness: bevel * 0.35, bevelSegments: 1, curveSegments: 1 });
   g.translate(0, 0, -d / 2);
-  g.rotateX(Math.PI / 2);
   bevelCache.set(key, g);
   return g.clone();
 }
@@ -59,6 +58,14 @@ export function roofModule(ctx: Ctx, f: Frame, w: number, d: number, top: number
   }
   put(ctx, key, new THREE.CylinderGeometry(thick * 0.8, thick * 0.8, w + over * 2, 6), f, 0, ridge + thick * 0.45, 0, 0, 0, Math.PI / 2, roof === "thatch" ? 0xc8b48c : 0xbbbbbb);
   return { rise, ridge };
+}
+
+/** The triangle of wall under a roof's end, with a post up its middle. */
+export function gable(ctx: Ctx, f: Frame, x: number, d: number, top: number, rise: number) {
+  const s = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, rise)]);
+  put(ctx, "plaster", new THREE.ExtrudeGeometry(s, { depth: 0.14, bevelEnabled: false }).translate(0, 0, -0.07).rotateY(Math.PI / 2), f, x, top, 0);
+  put(ctx, "flat", boxUV(0.2, rise * 0.94, 0.16), f, x, top + rise * 0.47, 0, 0, 0, 0, WOOD, false);
+  put(ctx, "flat", boxUV(0.2, 0.18, d), f, x, top, 0, 0, 0, 0, WOOD, false);
 }
 
 export function doorModule(ctx: Ctx, f: Frame, x: number, z: number, plinth: number) {
@@ -92,6 +99,7 @@ export function buildVillageHouse(ctx: Ctx, x: number, z: number, w: number, d: 
   wallPanel(ctx, f, w, H, d, plinth + H / 2, !!spec.stoneGround);
   for (const side of [-1, 1]) timberFrame(ctx, f, w, H, side * (d / 2 + 0.035), !spec.stoneGround);
   const roof = roofModule(ctx, f, w, d, top, pitch, spec.roof ?? "thatch");
+  for (const side of [-1, 1]) gable(ctx, f, side * (w / 2 - 0.08), d, top, roof.rise);
   const dx = spec.doorX ?? 0;
   const door = doorModule(ctx, f, dx, d / 2 + 0.08, plinth);
   for (const [wx, wz, wr] of [[-w / 2 + 1.1, d / 2 + 0.06, 0], [w / 2 - 1.1, d / 2 + 0.06, 0], [0, -d / 2 - 0.06, Math.PI]]) {

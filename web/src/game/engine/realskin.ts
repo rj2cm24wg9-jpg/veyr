@@ -494,8 +494,8 @@ export class RealSkin {
       const local = head < 0 ? packedXYZ(position)
         : shrinkHoodVertices(packedXYZ(position), skinIndex, skinWeight, head, sm.skeleton.boneInverses[head].clone().multiply(sm.bindMatrix), HELM_HOOD, HELM_FACE_TOP);
       const heroBindPositions = transformPositions(local, heroToRoot);
-      entry = {
-        positions: tuckUnderArmour(
+      // kept in the hero mesh's own space: the space worked in above moves with wherever this character stands
+      const tucked = tuckUnderArmour(
           heroBindPositions,
           skinIndex,
           skinWeight,
@@ -504,16 +504,17 @@ export class RealSkin {
           armourSkinIndex,
           armourSkinWeight,
           bindSegments(armour.skeleton, rootInverse),
-        ),
+        );
+      entry = {
+        positions: transformPositions(tucked, heroToRoot.clone().invert()),
         uncachedMs: performance.now() - started,
       };
       cacheTuck(key, entry);
     }
 
-    const rootToHero = sm.bindMatrix.clone().invert().multiply(this.root.matrixWorld);
     this.tucked = { sm, source: sm.geometry, armour };
     const geometry = sm.geometry.clone();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(transformPositions(entry.positions, rootToHero), 3));
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(entry.positions.slice(), 3));
     geometry.computeVertexNormals();
     const info = { lookCode, cacheHit, uncachedMs: entry.uncachedMs };
     geometry.userData.armourTuck = info;

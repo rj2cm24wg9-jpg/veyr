@@ -323,3 +323,21 @@ test("the skin fit derives from HUMAN_BASE_HEIGHT, not a copied 1.8 literal", ()
   assert.match(src, /HUMAN_BASE_HEIGHT \/ h/);
   assert.doesNotMatch(src, /1\.8 \/ h/);
 });
+
+test("a look already fitted once is not displaced when it is built again somewhere else", () => {
+  const build = (x: number, z: number) => {
+    const rig = buildRealisticHuman({ skin: 0xc9a07c, hair: 0x3a2a1a, hairStyle: "short", shirt: 0x555555, coat: 0x444444, trousers: 0x333333, boots: 0x222222, armour: { hands: "iron", feet: "iron" }, keepArmour: true });
+    rig.group.position.set(x, 0, z);
+    rig.group.rotation.y = x;
+    const model = fakeMeshy();
+    new RealSkin(rig, model);
+    let skin: THREE.SkinnedMesh | null = null;
+    model.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!skin && m.isSkinnedMesh && m.name !== "real-skin-armour") skin = m; });
+    const geo = (skin as unknown as THREE.SkinnedMesh).geometry;
+    return { hit: geo.userData.armourTuck.cacheHit as boolean, pos: Array.from(geo.getAttribute("position").array) };
+  };
+  const first = build(0, 0), again = build(7, -12);
+  assert.ok(again.hit, "the second build reuses the fit");
+  const off = Math.max(...again.pos.map((v, i) => Math.abs(v - first.pos[i])));
+  assert.ok(off < 1e-3, `the body moved ${off} between builds`);
+});

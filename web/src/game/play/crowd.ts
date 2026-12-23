@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { CrowdBatch, type Clip, type Costume, type Outfit, type Person } from "../engine/crowd.ts";
 import { HAIL_REST, outfit, type Job } from "./village-life.ts";
-import { DUSK, EVENINGS, EVENING_LINES, HOMES, LAMP_LINES, LAST_HOME, LEAVE, LEAVE_SPREAD, isEvening, lanternRound, underLamp, villageClock, wayHome, type Evening, type Lantern, type Pt } from "./village-dusk.ts";
+import { DUSK, EVENINGS, EVENING_LINES, HOMES, LAMP_LINES, LAST_HOME, LEAVE, LEAVE_SPREAD, isEvening, roundOf, underLamp, villageClock, wayHome, type Evening, type Lantern, type Pt } from "./village-dusk.ts";
 import type { DisposeLater } from "../engine/dispose";
 import type { Stop } from "./npcs";
+import { YardView } from "./yardView.ts";
 
 /**
  * Background villagers: people at the edges of the street scenes who are there when you talk to nobody. Those with
@@ -143,16 +144,19 @@ export class Crowd {
   private members: Member[] = [];
   private rand: () => number;
   private clock = 0;
+  /** Hearthfen only: the hens and the yard cat, who come and go with the villagers */
+  private yard: YardView | null = null;
   readonly people: number;
   readonly zone: string;
   /** the village's lanterns in the order they are lit, those burning now, and those somebody is seeing to */
-  private round: Lantern[] | null = null;
+  private round: Lantern[] = [];
   private burning: readonly Pt[] = [];
   private seen = new Set<Lantern>();
   private hour = 12;
 
   constructor(parent: THREE.Object3D, zone: string, spots: Spot[], tier: CrowdTier, seed: string, groundAt: (x: number, z: number) => number, jobs: Job[] = []) {
     this.zone = zone;
+    if (zone === "over") this.yard = new YardView(parent, tier, groundAt);
     this.rand = stream(hash(seed));
     const plan = crowdPlan(spots, jobs, tier, seed);
     this.people = plan.length;
@@ -214,8 +218,7 @@ export class Crowd {
     if (lamps) {
       villageClock.hour = hour;
       this.burning = lamps;
-      // by day every lamp of the overworld is in the list; the round is the village's own
-      if (!this.round && hour > 7 && hour < DUSK) this.round = lanternRound(lamps.filter((l) => Math.hypot(l.x, l.z) < 40));
+      this.round = roundOf(lamps);
     }
     const clear = (x: number, z: number) => {
       const s = resolve(x, z);
@@ -265,7 +268,7 @@ export class Crowd {
         p.z = s.z;
         p.clip = walk;
         turnTo(p, Math.atan2(ax, az), dt * 8);
-      } else if (m.hail > HAIL - HAIL_STILL && !m.hop) {
+      } else if (m.hail > HAIL - HAIL_STILL && !m.hop && p.clip !== "light") {
         // a word with whoever has come up to them, then back to it
         p.clip = walk === "carry" ? "hold" : "talk";
         turnTo(p, toPlayer, dt * 5);
@@ -321,6 +324,7 @@ export class Crowd {
       this.batches[m.batch]?.set(m.slot, p, pace);
     }
     this.batches.forEach((b, k) => b?.flush(this.clock, live[k]));
+    this.yard?.update(dt, night, visible, groundAt, resolve, player, cam);
   }
 
   private corner(m: Member) {
@@ -348,7 +352,7 @@ export class Crowd {
     const eve = m.eve!;
     m.wick = 0;
     m.lamp = null;
-    if (eve.lamps) for (const l of this.round ?? []) {
+    if (eve.lamps) for (const l of this.round) {
       // a way round is longer than the straight line, and the hour is 90 seconds long
       const there = this.hour + (Math.hypot(l.x - from.x, l.z - from.z) * 1.25) / LAMP_PACE / 90;
       if (this.seen.has(l) || there > l.due) continue;
@@ -434,6 +438,8 @@ export class Crowd {
 
   dispose(defer?: DisposeLater) {
     for (const b of this.batches) b?.dispose(defer);
+    this.yard?.dispose(defer);
+    this.yard = null;
     this.batches = [];
     this.members = [];
   }

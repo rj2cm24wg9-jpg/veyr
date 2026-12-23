@@ -1,4 +1,4 @@
-// Hearthfen's evening in the real village: everyone gets home, every lantern is lit by hand, and pictures of it.
+// Hearthfen's evening in the real village: somebody is at the lanterns as they catch, everyone gets home, and pictures of it.
 //   node scripts/npc-dusk.mjs --url http://127.0.0.1:4173/ --out /tmp/dusk --tag after --quality low --phone
 //   --before: only the pictures, for a build without the evening routine
 // Software WebGL: pictures and counts only, never a frame rate.
@@ -46,37 +46,58 @@ const shot = async (name) => { await page.screenshot({ path: `${out}/${tag}-${ph
 const look = (x, z, lx, lz, settleFrames = 5) => h.view("over", x, z, Math.atan2(lx - x, lz - z), undefined, { settleFrames });
 try {
   await enterOnce("Watcher");
-  await pin(18.45);
-  await look(-1, -14, 2.5, 2);
+  if (process.argv.includes("--roster")) console.log("lamps", JSON.stringify(await h.V("lampsLit")));
+  await pin(before ? 18.8 : 17.9);
+  await look(2, -13, 4, -4);
   if (!before) {
-    await page.evaluate(() => window.__pass(20));
-    const s = await h.V("villageLights");
-    check(Object.keys(s).filter((k) => k.startsWith("lamp:")).length === 8, "eight lanterns found");
-    check(Object.values(s).every((k) => k === 0), "all dark before anybody has been round " + JSON.stringify(s));
-    const at = await page.evaluate(() => { for (let i = 0; i < 600; i++) { window.__pass(0.25); const v = window.__veyr.villagers().find((p) => p.clip === "light"); if (v) return { ...v, hour: window.__pin }; } return null; });
-    check(!!at, "somebody lights a lantern: " + JSON.stringify(at));
-    if (at) await look(at.x + 3.2, at.z - 3.2, at.x, at.z, 2);
-    await page.evaluate(() => window.__pass(1.6));
-    await h.settle(2);
-  } else { await pin(19.05); await look(4, -20, 2.4, -16); }
-  await shot("lighting");
-  await look(-1, -14, 2.5, 2);
-  if (!before) await page.evaluate(() => window.__until(19.45));
-  else await pin(19.45);
+    await page.evaluate(() => window.__until(18.5));
+    // a second of the evening per frame, as the lanterns come on: who is at each one, and a picture of the first
+    const caught = [];
+    let was = new Set((await h.V("lampsLit")).map(String)), taken = false;
+    for (let i = 0; i < 75; i++) {
+      const s = await page.evaluate(() => new Promise((ok) => {
+        window.__pass(1);
+        requestAnimationFrame(() => requestAnimationFrame(() => ok({ hour: window.__pin, lit: window.__veyr.lampsLit().map(String), who: window.__veyr.villagers().filter((v) => v.clip === "light") })));
+      }));
+      for (const l of s.lit) if (!was.has(l)) {
+        const [x, z] = l.split(",").map(Number), by = s.who.find((v) => Math.hypot(v.x - x, v.z - z) < 1.6);
+        caught.push(`${x.toFixed(1)},${z.toFixed(1)}@${s.hour.toFixed(3)} by ${by?.id ?? "-"}`);
+        if (by && !taken && caught.length > 1) {
+          taken = true;
+          // from the side, on open ground, near enough to see the reach
+          const [px, pz] = await page.evaluate(([x, z, vx, vz]) => {
+            const a = Math.atan2(vx - x, vz - z), V = window.__veyr;
+            for (const k of [1.3, -1.3, 0.8, -0.8, 1.8, -1.8]) {
+              const at = (r) => [vx + Math.sin(a + k) * r, vz + Math.cos(a + k) * r];
+              if ([2, 3, 4, 5, 6, 7, 8].every((r) => !V.solid(...at(r)))) return at(3.2);
+            }
+            return [vx + Math.sin(a) * 3, vz + Math.cos(a) * 3];
+          }, [x, z, by.x, by.z]);
+          await look(px, pz, by.x, by.z, 1);
+          await shot("lighting");
+        }
+      }
+      was = new Set(s.lit);
+    }
+    console.log("caught", caught.join(" | "));
+    check(caught.filter((c) => !c.endsWith("by -")).length >= 4, "somebody is reaching up at lanterns as they catch");
+    check(taken, "pictured");
+  } else await shot("lighting");
+  await look(-1, -14, 2.5, 2, 2);
+  if (!before) await page.evaluate(() => window.__until(19.4));
+  else await pin(19.4);
   await h.settle(4);
   await shot("green");
-  console.log("counts", JSON.stringify(await h.V("perf")));
   if (!before) {
-    console.log("19.45h", JSON.stringify(await h.V("villageLights")), (await h.V("villagers")).map((v) => `${v.id}:${v.day}`).join(" "));
+    console.log("19.4h", (await h.V("villagers")).map((v) => `${v.id}:${v.day}`).join(" "));
     await h.V("teleport", 60, 0);
-    const l = await page.evaluate(() => { window.__until(20.38); return window.__veyr.villageLights(); });
-    check(Object.entries(l).every(([k, v]) => !k.startsWith("lamp:") || v === 1), "every lantern lit by hand by 20:23 " + JSON.stringify(l));
     const late = await page.evaluate(() => { window.__until(20.95); return window.__veyr.villagers().filter((v) => v.day !== "in"); });
     check(!late.length, "everybody home before night " + JSON.stringify(late));
     await pin(6.3);
     const v = await page.evaluate(() => { window.__pass(110); return window.__veyr.villagers(); });
     check(v.every((q) => q.day === "out"), "everybody back at work in the morning " + v.map((q) => `${q.id}:${q.x.toFixed(1)},${q.z.toFixed(1)}:${q.clip}`).join(" "));
   }
+  console.log("counts", JSON.stringify(await h.V("perf")));
   check(h.errors.length === 0, "no page errors " + h.errors.slice(0, 3).join(" | "));
 } finally { await h.browser.close(); }
 process.exit(failed ? 1 : 0);

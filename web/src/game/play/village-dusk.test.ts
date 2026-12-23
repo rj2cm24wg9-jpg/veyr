@@ -1,23 +1,17 @@
-// Hearthfen's evening: who lights what, the way home round the houses, and lights that wait for whoever lights them.
+// Hearthfen's evening: who goes round with the lanterns, and the way home round the houses.
 //   node --experimental-strip-types --test src/game/play/village-dusk.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { Crowd, CROWD_BUDGET } from "./crowd.ts";
 import { HEARTHFEN_LIFE } from "./village-life.ts";
-import { EVENINGS, HOMES, LAMPS, VillageLights, burns, underLamp, wayHome, type LampId } from "./village-dusk.ts";
+import { MARKET } from "../world/hearthfen-market.ts";
+import { EVENINGS, HOMES, ROUND, ROUND_FROM, lanternRound, underLamp, wayHome } from "./village-dusk.ts";
 
-test("every villager has a home, and Low's few people light every lantern once", () => {
+test("every villager has a home, and Low's few people include the lamplighters", () => {
   for (const j of HEARTHFEN_LIFE) assert.ok(HOMES[EVENINGS[j.id].home], j.id);
-  const low = HEARTHFEN_LIFE.slice(0, CROWD_BUDGET.low.people).flatMap((j) => EVENINGS[j.id].lamps ?? []);
-  assert.deepEqual([...low].sort(), Object.keys(LAMPS).sort());
-});
-
-test("lights are as they always were by day and late at night, and wait to be lit in between", () => {
-  for (const lamp of [true, false]) {
-    assert.ok(burns(lamp, false, 12) && burns(lamp, false, 23) && burns(lamp, false, 2));
-    assert.ok(!burns(lamp, false, 19.5) && burns(lamp, true, 19.5));
-  }
+  const lamps = HEARTHFEN_LIFE.map((j) => !!EVENINGS[j.id].lamps);
+  assert.ok(lamps.filter(Boolean).length >= 4 && lamps.lastIndexOf(true) < CROWD_BUDGET.low.people);
 });
 
 test("the way home goes round a wall, and says so when there is none", () => {
@@ -32,62 +26,44 @@ test("the way home goes round a wall, and says so when there is none", () => {
   assert.equal(wayHome({ x: -8, z: 0 }, { x: 8, z: 0 }, (x) => Math.abs(x) > 1), null);
 });
 
-/** the village as the lights see it: a glow at every lantern and one window per home, and one pane mesh */
-function village() {
-  const scene = new THREE.Scene(), root = new THREE.Group();
-  scene.add(root);
-  const lamps = (Object.keys(LAMPS) as LampId[]).map((k) => new THREE.Vector3(LAMPS[k].x, 2.1, LAMPS[k].z + 0.6));
-  const spots = [...lamps, ...Object.values(HOMES).map((h) => new THREE.Vector3(h.house.x + 2, 1.6, h.house.z)), new THREE.Vector3(80, 2, 80)];
-  const g = new THREE.BufferGeometry().setFromPoints(spots);
-  g.setAttribute("gcolor", new THREE.BufferAttribute(new Float32Array(spots.length * 3).fill(0.5), 3));
-  scene.add(new THREE.Points(g));
-  const pane = new THREE.BufferGeometry().setFromPoints(spots);
-  pane.setAttribute("color", new THREE.BufferAttribute(new Float32Array(spots.length * 3).fill(1), 3));
-  const m = new THREE.Mesh(pane, new THREE.MeshStandardMaterial());
-  m.name = "window";
-  root.add(m);
-  return { root, lamps, glow: g.getAttribute("gcolor"), pane: pane.getAttribute("color"), n: spots.length };
-}
+const LAMPS = [[3.5, -18], [-1.8, -8], [3.4, 1.5], [-1.6, 13], [3.6, 22], [8, 3.5], [22, 3.2], [-6, -2]].map(([x, z]) => ({ x, z }));
 
-test("a lantern goes dark at dusk, comes on when lit, and gives its real light back", () => {
-  const v = village(), all = v.lamps.length;
-  const L = new VillageLights(v.root, v.lamps);
-  L.update(1, 12);
-  assert.equal(v.lamps.length, all);
-  for (let i = 0; i < 100; i++) L.update(0.1, 19);
-  assert.equal(v.lamps.length, 0);
-  assert.equal(v.glow.getX(0), 0);
-  assert.equal(v.pane.getX(0), 0);
-  assert.equal(v.glow.getX(v.n - 1), 0.5, "a light outside the village is left alone");
-  L.light("gate");
-  for (let i = 0; i < 20; i++) L.update(0.1, 19);
-  assert.equal(v.lamps.length, 1);
-  assert.equal(L.roll()["lamp:gate"], 1);
-  assert.equal(L.roll()["lamp:well"], 0);
-  for (let i = 0; i < 20; i++) L.update(0.1, 23);
-  assert.equal(v.lamps.length, all, "all lit by night, whoever was late");
+test("the round is the village's own: from Corrin's stall, one after another, inside its half hour", () => {
+  assert.deepEqual({ x: MARKET.stall.x, z: MARKET.stall.z }, ROUND_FROM);
+  const round = lanternRound(LAMPS);
+  assert.deepEqual(new Set(round.map((l) => l.lamp)), new Set(LAMPS));
+  assert.equal(round[0].due, ROUND[0]);
+  assert.equal(round.at(-1)!.due, ROUND[1]);
+  for (let i = 1; i < round.length; i++) assert.ok(round[i].due > round[i - 1].due);
 });
 
-test("an evening on Low: every lantern lit by hand, everyone home, and out again in the morning", () => {
-  const v = village();
-  const crowd = new Crowd(v.root, "over", [], "low", "t", () => 0, HEARTHFEN_LIFE);
+test("a lantern is reached from the side they come from, or round the back when that is blocked", () => {
+  const l = { x: 0, z: 0 };
+  assert.ok(underLamp(l, { x: 0, z: 9 }, () => true)!.z > 0.5);
+  assert.ok(underLamp(l, { x: 0, z: 9 }, (_x, z) => z < 0)!.z < 0);
+  assert.equal(underLamp(l, { x: 0, z: 9 }, () => false), null);
+});
+
+test("an evening on Low: somebody is reaching up as lanterns catch, everyone gets home, and out again in the morning", () => {
+  const live = [...LAMPS]; // as the game keeps it: one list, emptied and filled
+  const crowd = new Crowd(new THREE.Group(), "town", [], "low", "t", () => 0, HEARTHFEN_LIFE);
   const free = (x: number, z: number) => ({ x, z }), away = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
-  const run = (from: number, to: number) => { for (let h = from; h < to; h += 0.1 / 90) crowd.update(0.1, false, true, () => 0, free, away, cam, h, v.lamps); };
-  run(18.5, 18.8);
+  const due = new Map(lanternRound(LAMPS).map((l) => [l.lamp as object, l.due]));
+  const attended = new Set<object>();
+  const run = (from: number, to: number) => {
+    for (let h = from; h < to; h += 0.1 / 90) {
+      crowd.update(0.1, false, true, () => 0, free, away, cam, h, live);
+      live.splice(0, live.length, ...LAMPS.filter((l) => h > due.get(l)!));
+      for (const l of LAMPS) if (Math.abs(h - due.get(l)!) < 0.2 / 90 && crowd.roll().some((p) => p.clip === "light" && Math.hypot(p.x - l.x, p.z - l.z) < 1.2)) attended.add(l);
+    }
+  };
+  run(17.5, 18.1);
   assert.ok(crowd.roll().every((p) => p.day === "out"));
-  run(18.8, 20.35);
-  const lit = crowd.lights!.roll();
-  for (const k of Object.keys(LAMPS)) assert.equal(lit["lamp:" + k], 1, `${k} lit before the hour lights it`);
-  run(20.35, 20.9);
+  run(18.1, 19.3);
+  assert.ok(attended.size >= 5, `${attended.size} of ${LAMPS.length} lanterns had somebody at them`);
+  run(19.3, 20.9);
   assert.ok(crowd.roll().every((p) => p.day === "in" && !p.show), JSON.stringify(crowd.roll()));
   run(6.3, 6.4);
   assert.ok(crowd.roll().every((p) => p.day === "out" && p.show));
   crowd.dispose();
-});
-
-test("a lantern is reached from the green side, within arm's length", () => {
-  for (const k of Object.keys(LAMPS) as LampId[]) {
-    const s = underLamp(k);
-    assert.ok(Math.hypot(s.x, s.z) < Math.hypot(LAMPS[k].x, LAMPS[k].z));
-  }
 });

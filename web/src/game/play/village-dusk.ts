@@ -11,7 +11,7 @@ export type Pt = { x: number; z: number; /** stepped over: a garden rail between
 /** lamplighters set out as the sun goes down; everyone else drifts off between LEAVE and LEAVE + LEAVE_SPREAD */
 export const DUSK = 18.2, LEAVE = 19.1, LEAVE_SPREAD = 0.7;
 /** the first and last lantern's turn, and where the round begins (Corrin's stall) */
-export const ROUND = [18.55, 19.05] as const, ROUND_FROM = { x: 4.2, z: -7.2 };
+export const ROUND = [18.55, 19.05] as const, ROUND_FROM = { x: 6.4, z: -4.5 };
 /** the last hour anybody still walking home in front of you is let finish the walk */
 export const LAST_HOME = 22;
 
@@ -60,8 +60,17 @@ export type Lantern = { x: number; z: number; /** the hour its turn comes */ due
  * clock, so all players see the same round whether or not anybody walks it; this is so somebody is there as it happens.
  */
 export function lanternRound(lamps: readonly Pt[]): Lantern[] {
-  const order = walk(lamps, ROUND_FROM);
+  // the keep's two gate lamps, far to the north, are on the list and are not the village's
+  const order = walk(lamps.filter((l) => Math.hypot(l.x, l.z) < 40), ROUND_FROM);
   return order.map((lamp, i) => ({ x: lamp.x, z: lamp.z, due: ROUND[0] + ((ROUND[1] - ROUND[0]) * i) / Math.max(1, order.length - 1), lamp }));
+}
+
+const rounds = new WeakMap<readonly Pt[], { of: number; round: Lantern[] }>();
+/** The round of a live list, which only names every lantern until the village is first drawn, and then those burning. */
+export function roundOf(live: readonly Pt[]) {
+  let r = rounds.get(live);
+  if (!r || live.length > r.of) rounds.set(live, (r = { of: live.length, round: lanternRound(live) }));
+  return r.round;
 }
 
 /** where somebody can stand to reach a lantern, on the side they come from if there is room */

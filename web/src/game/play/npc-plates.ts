@@ -6,8 +6,8 @@
 export type Label = { id: string; x: number; y: number; z: number; name: string; role: string; say: string };
 
 const NEAR = 9, HEAR = 14;
-/** what a label must not lie under: touch buttons, the prompt and the hint card */
-const HUD = ".vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-home-toggle";
+/** what a label must not lie under: touch buttons, the prompt, the hint card, the compass and the objective */
+const HUD = ".vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-home-toggle, .vm-compass, .vm-tracker";
 
 /** Which labels to show, nearest first: `max` in all and at most two of them speaking. */
 export function pickLabels(all: Label[], me: { x: number; z: number }, max: number): { l: Label; d: number }[] {
@@ -83,6 +83,7 @@ export class NpcPlates {
       this.boxes = [...document.querySelectorAll(HUD)].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 0).map((q) => ({ l: q.left, t: q.top, r: q.right, b: q.bottom }));
     }
     for (const p of this.plates.values()) p.picked = false;
+    const taken = [...this.boxes];
     for (const { l, d } of pickLabels(labels, me, w < 1000 ? 3 : 5)) {
       const at = project(l.x, l.y + (l.name ? 0.3 : 0.12), l.z);
       if (!at || at.x < 0 || at.x > w || at.y < 0 || underHud(at.x, at.y, w, window.innerHeight)) continue;
@@ -108,7 +109,9 @@ export class NpcPlates {
         p.w = p.el.offsetWidth;
         p.h = p.el.offsetHeight;
       }
-      const y = dodge(at.x, at.y, p.w, p.h, this.boxes);
+      const y = dodge(at.x, at.y, p.w, p.h, taken);
+      // the next one along keeps clear of this one too
+      if (y !== null && !p.hidden) taken.push({ l: at.x - p.w / 2, t: y - p.h, r: at.x + p.w / 2, b: y });
       const far = l.say ? 1 : Math.min(1, (NEAR - d) / 2);
       p.a += ((p.hidden || y === null ? 0 : far) - p.a) * Math.min(1, dt * 8);
       p.el.style.opacity = p.a.toFixed(2);

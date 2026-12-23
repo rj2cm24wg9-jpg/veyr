@@ -135,10 +135,11 @@ import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, zoneToNote, type MarkView, type RealmMarks } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, isWall, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
+import { facingTurn, footprintPoints, siteIssue } from "./systems/build-site";
 import { createHomesteadView } from "./world/homestead-view";
 import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
@@ -286,7 +287,7 @@ export type Hud = {
     buried: BuriedProgress;
     waking: boolean;
   } | null;
-  home: { enabled: boolean; building: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
+  home: { enabled: boolean; building: boolean; /** seen through the character's eyes */ first: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[];
@@ -1145,6 +1146,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let removing = false;
   let buildKind: PieceKind = "floor";
   let buildTurn = 0;
+  /** the last protected-site answer: the ghost asks every frame, the ground only changes with the spot */
+  const buildSeen = new THREE.Vector3();
+  let buildSite = { spot: "", issue: "" };
   let buildPiece: Piece | null = null;
   let buildIssue = "";
   let hotbar: string[] = Array(HOTBAR_SIZE).fill("");
@@ -2272,7 +2276,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       })() : null,
       home: P.zone === "over" && mode === "play" ? {
-        enabled: homeReady, building, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
+        enabled: homeReady, building, first: view.first, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
@@ -3771,8 +3775,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     if (atEye) camera.updateMatrixWorld();
-    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing);
-    const fallback = { x: P.x + Math.sin(camYaw) * 3.1, z: P.z + Math.cos(camYaw) * 3.1 };
+    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing, atEye);
+    // at eye level a piece 3 m off fills the view, so looking out past reach holds the ghost further away
+    const ahead = atEye ? 4.6 : 3.1;
+    const fallback = { x: P.x + Math.sin(camYaw) * ahead, z: P.z + Math.cos(camYaw) * ahead };
     const at = aim && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
     const snapped = snapPiece(buildKind, at.x, at.z, buildTurn);
     const candidate = removing ? aim?.piece ?? [...piecesNear(homestead, null, at, 1.35)].reverse()[0] : snapped;
@@ -3785,7 +3791,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
         if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
-        if (!buildIssue && world && world.col.hit(loc.x, loc.z, 0.3)) buildIssue = "Something is in the way.";
+        if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
+          buildIssue = "Something is in the way.";
+        if (!buildIssue && atEye) {
+          const seen = buildSeen.set(loc.x, groundAt(loc.x, loc.z) + (isWall(candidate.kind) ? 1.2 : 0.1), loc.z).project(camera);
+          if (seen.z > 1 || Math.abs(seen.x) > 1 || Math.abs(seen.y) > 1) buildIssue = "Look down to see where it goes.";
+        }
+        if (!buildIssue) {
+          const spot = `${candidate.kind}:${loc.x}:${loc.z}:${candidate.turn}`;
+          if (buildSite.spot !== spot) buildSite = { spot, issue: siteIssue(candidate, (x, z) => groundAt(x, z)) ?? "" };
+          buildIssue = buildSite.issue;
+        }
         if (!buildIssue && BUILD[candidate.kind].collision?.length) {
           const yaw = candidate.turn * Math.PI / 2;
           const dx = P.x - loc.x, dz = P.z - loc.z;
@@ -3806,6 +3822,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!building && P.zone !== "over") { say("Build in the open world, within reach."); return; }
       building = !building;
       buildAim = null;
+      if (building && view.first) buildTurn = facingTurn(camYaw);
       removing = false;
       chestKey = null;
       P.holding = P.blocking = false;
@@ -3815,7 +3832,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (command === "rotate") buildTurn = (buildTurn + 1) % 4;
       if (command === "removal") removing = !removing;
       if ((command === "next" || command === "previous") && !kind) {
-        const kinds = pieceKinds();
+        const known = new Set(knownPieces());
+        const kinds = pieceKinds().filter((k) => known.has(k) || k === buildKind); // the picker's own list
         buildKind = kinds[(kinds.indexOf(buildKind) + kinds.length + (command === "next" ? 1 : -1)) % kinds.length];
         removing = false;
       }
@@ -7401,6 +7419,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // with CB-06's canvas wheel handler, which steps the lock while a foe is held;
   // when locked on, the wheel belongs to the lock, not the hotbar.
   const onHotbarWheel = (e: WheelEvent) => {
+    if (e.deltaY && mode === "play" && building && document.pointerLockElement) { build(e.deltaY > 0 ? "next" : "previous"); return; }
     if (!e.deltaY || mode !== "play" || building || chestKey || lockOn) return;
     hotbarCycle(e.deltaY > 0 ? 1 : -1);
   };
@@ -9120,6 +9139,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     look(dx, dy) {
       if (mode !== "play" || chestKey) return;
+      if (building && view.first) buildAim = null; // turning the head aims the piece
       const scale = view.first ? view.sensitivity / 100 : 1;
       camYaw -= dx * (view.first ? 0.0045 : 0.0065) * scale;
       camPitch = pitchLimit(camPitch + dy * 0.004 * scale, view.first);
@@ -9987,8 +10007,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           passes: passCounter.passes(),
         };
       },
+      homesteadPieces: () => homestead.pieces.map((p) => ({ ...p })),
       homesteadScreen: (x: number, z: number) => {
-        const v = new THREE.Vector3(x, 0, z).project(camera);
+        const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);
         const box = canvas.getBoundingClientRect();
         return { x: box.left + (v.x + 1) * box.width / 2, y: box.top + (1 - v.y) * box.height / 2 };
       },

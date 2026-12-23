@@ -1077,6 +1077,35 @@ input {
   border-radius: 50%;
   box-shadow: 0 0 0 1px #15100b;
 }
+.vm-home-reticle { transform: translate(-50%, -50%); }
+.vm-home-reticle.is-valid { border-color: #9df0b4; background: #70ed9a66; }
+.vm-home-reticle.is-invalid { border-color: #ff9c90; background: #ff5c5466; }
+/* First person: the verdict sits under the crosshair, where the eye already is. */
+.vm-build-aim {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  top: 68%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  max-width: min(360px, 80vw);
+  padding: 4px 10px;
+  text-align: center;
+  color: #f6ead0;
+  background: #17110bcc;
+  border: 1px solid;
+  border-radius: var(--r-md-l);
+  font-size: var(--fs-body-s);
+}
+.vm-build-aim span { color: #d8c8a6; font-size: var(--fs-caption); }
+.vm-build-aim.is-valid { border-color: #7fcf95; }
+.vm-build-aim.is-invalid { border-color: #e0776c; }
+.vm-build-aim.is-valid b { color: #8ff0ac; }
+.vm-build-aim.is-invalid b { color: #ff9c90; }
+@media (pointer: coarse) { .vm-build-aim { top: auto; bottom: calc(50% + 28px); } .vm-build-aim span { display: none; } }
 .vm-home-modal { position: absolute; z-index: 11; inset: 0; display: grid; place-items: center; background: #18110ac4; }
 
 /* ------------------------------------------------ item hotbar */
@@ -1173,6 +1202,12 @@ input {
   .vm-build-actions button { min-height: 44px; }
   .vm-build-help, .vm-builder kbd, .vm-home-toggle kbd { display: none; }
   .vm-home-entry { bottom: calc(174px + var(--sab)); }
+}
+/* A phone on its side: one row of pieces and no ledger, so the piece being placed is in view beside the panel. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .vm-builder { right: auto; width: 270px; }
+  .vm-builder .vm-settlement { display: none; }
+  .vm-builder .vm-build-picker { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 54px; overflow-x: auto; touch-action: pan-x; }
 }
 .vm-touch {
   position: absolute;

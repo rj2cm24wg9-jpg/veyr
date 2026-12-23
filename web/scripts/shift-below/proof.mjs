@@ -131,6 +131,9 @@ try {
     await until("up", (b) => b.st !== "intro", 400);
     const around = [["south", -0.6, 57], ["at-the-rack", 0.3, 55.2], ["south-east", 1, 58.6], ["east", 1.2, 61.4], ["north-east", 1, 65], ["north-west", -4.4, 64.8], ["west", -5.8, 61.4], ["south-west", -5, 58]];
     for (const [name, x, z] of around) { await stand(x, z); await step(24); await look(); await step(20); await shot(`cam-${name}`); }
+    // and a full turn on two spots, since a player may look anywhere
+    for (const [name, x, z] of [["turn-south", -2.5, 58.6], ["turn-east", 0.4, 61.4]])
+      for (let i = 0; i < 8; i++) { await V("teleport", OX.mine + x, z, "mine"); await V("face", (i * Math.PI) / 4, 0.12); await step(40); await V("face", (i * Math.PI) / 4, 0.12); await shot(`cam-${name}-${i}`); }
   }
 
   if (part === "camera") {

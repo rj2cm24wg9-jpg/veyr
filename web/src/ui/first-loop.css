@@ -40,3 +40,9 @@
   #root .vm-top .vm-loop { position: relative; }
   .vm-top .vm-loop .vm-loop-act { position: absolute; left: 100%; top: 0; margin: 0 0 0 8px; white-space: nowrap; }
 }
+/* the small completion moment when the first morning's notice is taken */
+.vm-dawn-won { position: fixed; left: 50%; top: 69%; transform: translateX(-50%); z-index: 20; pointer-events: none; text-align: center; white-space: nowrap; padding: 10px 40px; color: #f6ead0; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); background: linear-gradient(90deg, transparent, rgba(40, 24, 44, 0.82) 22%, rgba(40, 24, 44, 0.82) 78%, transparent); animation: vm-dawn-won 3.6s ease both; }
+.vm-dawn-won small { display: block; color: var(--gold); letter-spacing: 0.18em; text-transform: uppercase; }
+.vm-dawn-won b { font-size: 1.7rem; font-weight: 600; }
+@keyframes vm-dawn-won { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@media (orientation: portrait) { .vm-dawn-won { top: 61%; } }

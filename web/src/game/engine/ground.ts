@@ -216,7 +216,9 @@ float grDrop(vec2 p, float k) {
   float h = grHash(i + k);
   float t = fract(uGrTime * (1.1 + h * 0.5) + h * 7.0);
   float d = length(f - (vec2(grHash(i + k + 3.1), grHash(i + k + 9.7)) - 0.5) * 0.4);
-  return (1.0 - smoothstep(0.0, ${rings > 1 ? "0.05" : "0.085"}, abs(d - t * 0.34))) * (1.0 - t);
+  // fewer cells are struck as the rain eases, so it thins out rather than only dimming
+  float struck = clamp((uGrRain * 1.3 - grHash(i + k + 5.3)) * 6.0, 0.0, 1.0);
+  return (1.0 - smoothstep(0.0, ${rings > 1 ? "0.05" : "0.085"}, abs(d - t * 0.34))) * (1.0 - t) * struck;
 }
 float grRings(vec2 p) { return grDrop(p * ${rings > 1 ? "1.7" : "1.15"}, 0.0)${rings > 1 ? " + grDrop(p * 2.3 + 0.5, 17.0)" : ""}; }
 `;
@@ -238,7 +240,8 @@ if (uGrWet > 0.001) {
   diffuseColor.rgb *= 1.0 - 0.22 * uGrWet * smoothstep(level - 0.08, level, n) * flat_;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
   grN *= 1.0 - grPud;
-  if (uGrRain > 0.02 && grPud > 0.0) grRing = grRings(gu) * min(1.0, uGrRain * 1.6) * (1.0 - smoothstep(18.0, 34.0, gDist));
+  // drops ring the standing water and the wet path alike (not the turf)
+  if (uGrRain > 0.02 && (grPud > 0.0 || grMud > 0.5)) grRing = grRings(gu) * min(1.0, uGrRain * 1.6) * (1.0 - smoothstep(18.0, 34.0, gDist));
 }
 if (uGrSnow > 0.001) {
   // high ground takes it first and keeps it longest; steep faces and trodden earth show through
@@ -294,6 +297,8 @@ if (uGrWet > 0.001) {
   outgoingLight += directionalLights[0].color * glint * (grPud * 0.5 + uGrWet * 0.04);
   #endif
   outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPud;
+  // on the mud the ring is a fainter, warmer splash
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.24, 0.2, 0.15) + vec3(0.024, 0.018, 0.011)) * grRing * smoothstep(0.5, 0.8, grMud) * (1.0 - grPud);
 }
 if (uGrMist > 0.001) {
   vec2 mp = vGrW.xz - uGrDrift;

@@ -8,6 +8,7 @@ import { tag } from "../engine/tag.ts";
 import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
 import { trodden } from "./hearthfen-ground.ts";
+import { handprint } from "./hearthfen-handprint.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 import { paving } from "./hearthfen-paving.ts";
@@ -188,6 +189,9 @@ export function buildSigns(ctx: Ctx) {
     ctx.col.circle(x, z, 0.15);
     plaque(m, mark, 1.1, 0.55, 1.62, 0.09);
   }
+  // first in the mesh, so it can be left out of the draw until Cookie is down (the moving parts are found from the end)
+  const chalk = handprint(ctx.h, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h]), unmarked = chalk.index!.count;
+  parts.unshift(chalk);
   const board = frame(ctx, MARKET.board);
   plaque(board, "notice", 0.92, 0.46, 2.62, 0.52);
   PAPERS.forEach((p, i) => parts.push(onSheet(new PlaneGeometry(p.w, p.h), p.px).rotateZ(p.turn).translate(p.x, p.y, 0.052 + i * 0.004).applyMatrix4(board)));
@@ -209,7 +213,9 @@ export function buildSigns(ctx: Ctx) {
   mesh.add(lanterns); // it hangs in the scene itself, like these signs
   const at = mesh.geometry.getAttribute("position") as BufferAttribute, normal = mesh.geometry.getAttribute("normal") as BufferAttribute, color = mesh.geometry.getAttribute("color") as BufferAttribute;
   let sun: DirectionalLight | undefined, last = 0;
+  mesh.geometry.drawRange.start = unmarked;
   mesh.onBeforeRender = (_r, scene) => {
+    mesh.geometry.drawRange.start = mesh.parent?.userData.cookieDown ? 0 : unmarked; // the game says so on the world's root
     // the game's sun always aims at the player, and its glow says how dark it is
     sun ??= scene.children.find((o): o is DirectionalLight => (o as DirectionalLight).isDirectionalLight);
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), you = sun?.target.position;

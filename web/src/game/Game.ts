@@ -6750,6 +6750,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.bell.rotation.x = ringT > 0 ? Math.sin(t * 7) * 0.45 * (ringT / 3) : Math.sin(t * 0.6) * 0.02;
     world.sails.rotation.z += dt * 0.5;
     if (!flags.cookie) world.key.rotation.y += dt * 0.35;
+    world.root.userData.cookieDown = flags.cookie || !!worldFlags.cookie; // Hearthfen answers: a chalk hand on Penn's lintel
     for (const b of world.banners) b.rotation.y = -Math.PI / 2 + Math.sin(t * 2 + b.position.z) * 0.12;
     if (!flags.cookie && P.zone === "over") {
       for (const tb of world.toyBlocks) {

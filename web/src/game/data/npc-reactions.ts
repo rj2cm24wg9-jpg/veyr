@@ -21,7 +21,7 @@ export const BOSS_NEWS: Record<string, Partial<Record<BossFlag, string>>> = {
     grave_king: "A king's marrow in my fire. I'll be telling that one when I can't lift a hammer.",
   },
   penn: {
-    cookie: "The hives went quiet the night the castle stopped. First proper sleep they've had all year.",
+    cookie: "The hives went quiet the night the castle stopped. And there's a child's hand chalked on my door. We've no child.",
     bram: "The trees on the north side don't lean so much. The bees noticed before I did.",
     boe: "The dogs up north have stopped howling, they say. Good. Neither have my bees.",
     finlay: "A knight, they say. In my day the knights came to us for honey, not the other way round.",

@@ -12,7 +12,7 @@ const DONE = (id: string) => ({ id, done: true });
 
 test("a newcomer is led to Tanic, and told what everything else waits for", () => {
   const n = view();
-  assert.deepEqual(states(n), { q_bell: "now", q_wolves: "later", q_mara: "later", q_penn: "open", q_cookie: "later" });
+  assert.deepEqual(states(n), { q_bell: "now", q_wolves: "later", q_mara: "later", q_cookie: "later", q_penn: "open" });
   assert.equal(n[0].steps[0].text, "Speak to Tanic");
   assert.equal(n[0].steps[0].state, "now");
   assert.equal(n[1].gate, "After Tanic's work");
@@ -27,8 +27,8 @@ test("the knife step lists what is still to gather", () => {
 
 test("one notice leads at a time, in the order the work is best done", () => {
   const after = view([DONE("q_bell"), { id: "q_cookie", tracked: true }]);
-  assert.deepEqual(states(after), { q_bell: "done", q_wolves: "now", q_mara: "later", q_penn: "open", q_cookie: "open" });
-  assert.deepEqual([after[4].taken, after[4].begun], [true, false], "the castle road opens by itself; it is not under way yet");
+  assert.deepEqual(states(after), { q_bell: "done", q_wolves: "now", q_mara: "later", q_cookie: "open", q_penn: "open" });
+  assert.deepEqual([after[3].taken, after[3].begun], [true, false], "the castle road opens by itself; it is not under way yet");
   assert.equal(after[1].steps[0].text, "Speak to Sera");
   assert.equal(after[2].gate, "When you reach level 2");
   const hunting = view([DONE("q_bell"), { id: "q_wolves", progress: "2/5" }], 2);
@@ -53,6 +53,19 @@ test("after the wolves the board leads where the objective line does: a pick fir
   assert.deepEqual([view(done, 3, bag)[2].steps[0].text, beat()?.id], ["Speak to Mara", "mara"]);
   const lost = view([...done, { id: "q_mara", progress: "0/4" }], 3)[2]; // the pick sold with the work taken
   assert.deepEqual(lost.steps.map((s) => s.state), ["done", "now", "next"]);
+});
+
+test("after Mara the board and the objective line both ask for the sword, then both send you to the castle", () => {
+  const done = ["q_bell", "q_wolves", "q_mara"].map(DONE), road = { id: "q_cookie", tracked: true };
+  const bag: Record<string, number> = { wpn_stone_pick: 1, mat_copper: 2 };
+  const [, , , cookie, penn] = view([...done, road], 3, bag);
+  assert.deepEqual([cookie.id, cookie.state, penn.state], ["q_cookie", "now", "open"]);
+  assert.deepEqual(cookie.steps.slice(0, 2).map((s) => [s.text, s.state]), [["Make a Copper Sword", "now"], ["Find Cookie's Castle", "next"]]);
+  assert.deepEqual(cookie.needs.map((n) => `${n.name} ${n.have}/${n.n}`), ["Copper 2/5", "Wood 0/1", "Flint 0/1"]);
+  assert.equal(view([...done, road], 3, { mat_copper: 2 })[3].steps[0].text, "Make a Stone Pick", "the pick was sold");
+  bag.wpn_copper_sword = 1;
+  assert.deepEqual([view([...done, road], 3, bag)[3].steps[0].text, view([...done, road], 3, bag)[3].state], ["Find Cookie's Castle", "now"]);
+  assert.equal(view([...done, road], 5)[3].steps[0].text, "Find Cookie's Castle", "past the guidance the road is simply open");
 });
 
 test("notices say what the quests say", () => {

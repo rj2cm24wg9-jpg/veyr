@@ -1,6 +1,7 @@
 // A new character's first loop in the real game: wake, read the board, speak to Tanic, gather, make the knife, go back, done.
 // --beat wolves plays the one after it instead, from Sera's first word to the hide by the board (it is handed the knife).
 // --beat copper goes on from there: a Stone Pick at the bench, copper out of the creek, Mara, and her lantern by the board.
+// --beat sword starts as Mara is paid (handed the pick and her copper): copper again, wood and flint, her forge, and the castle road.
 // Every material is gathered where the gold marker stands; nothing is handed over in the first loop.
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
 //   node scripts/first-loop.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir> [--before 1]
@@ -9,7 +10,7 @@ import assert from "node:assert/strict";
 import { arg, open } from "./lib/harness.mjs";
 
 const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
-const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper";
+const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword";
 const [width, height] = screens[only];
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", dpr: Number(arg("dpr", 1)), seed: 41, serviceWorkers: "block",
@@ -144,8 +145,8 @@ async function playWolves() {
   await closeBoard();
   await expect("Gather flint", 1, ["Flint 0/3", "Wood 0/2", "Fibre 0/1"]); // the next beat takes over at once
 }
-/** From Sera's thanks to Mara's: nothing is handed over, and each step waits for the card to ask for it. */
-async function playCopper() {
+/** As far as Sera's thanks. */
+async function untilSera() {
   await V("god", true);
   await talkTo("tanic"); await handKnife(); if (!before) await tapCard("Equip it");
   await expect("Return to Tanic", 5); await talkTo("tanic");
@@ -154,6 +155,56 @@ async function playCopper() {
   for (let n = 0; n < 5; n++) await takeWolf();
   await until(async () => /Tell Sera/.test((await V("objective")).text ?? ""), "the pack is thinned");
   await talkTo("sera"); await expect("Second notice done", 3);
+}
+/** By way of the crafting page: the card's own button, or the bag as anyone would without it. */
+async function craft(name, id) {
+  if (before) { await V("press", "bag"); await page.waitForSelector(".vm-panel.bag"); await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => /^Craft/.test(b.textContent.trim()) && !b.classList.contains("vm-mbtn"))?.click()); }
+  else await tapCard("Open crafting");
+  await page.waitForSelector(`button[aria-label^="Craft ${name}"]:not([disabled])`);
+  // the realm believes nobody who crosses the map in an instant: ask again until it has caught up with where we stand
+  for (let i = 0; i < 100 && !(await count(id)); i++) {
+    if (i % 10 === 0) await page.evaluate((n) => document.querySelector(`button[aria-label^="Craft ${n}"]:not([disabled])`)?.click(), name);
+    await page.waitForTimeout(150);
+  }
+  await V("press", "bag");
+}
+/** From Mara's thanks to the castle road. */
+async function playSword() {
+  await untilSera();
+  await V("give", "wpn_stone_pick", 1); await V("give", "mat_copper", 4); await V("give", "mat_flint", 1); // a flint left over must not cut the good news short
+  await until(async () => /Speak to Mara/.test((await V("objective")).text ?? ""), "Mara's work is next");
+  await talkTo("mara"); await until(async () => /four copper/.test((await V("objective")).text ?? ""), "it is taken");
+  await talkTo("mara"); await expect("Third notice done", 5); await V("step", 60); await expect("Third notice done", 5);
+  const needs = async () => [`Copper ${Math.min(5, await count("mat_copper"))}/5`, `Wood ${Math.min(1, await count("mat_wood"))}/1`, `Flint ${Math.min(1, await count("mat_flint"))}/1`];
+  if (!before) {
+    await readBoard();
+    const words = await page.locator(".vm-nb-note.is-now").innerText();
+    assert.match(words, /Caller Cookie/i); assert.match(words, /Make a Copper Sword/); assert.match(words, /Copper 0\/5/); assert.match(words, /Find Cookie's Castle/);
+    await page.locator(".vm-nb-note.is-now").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${out}/${only}-sword-s0-board.png` });
+    await closeBoard();
+  }
+  await toSpot("copper", 5); await expect("Gather copper", 1, await needs()); await quiet(); await shot("s1-gather");
+  await gather("copper", "mat_copper", 5); await expect("Gather wood", 1, await needs());
+  await gather("wood", "mat_wood", 1); await expect("Make a Copper Sword", 2, await needs());
+  await V("teleport", 5, 0, "over"); await V("face", 0.7); await V("step", 10); await quiet(); await shot("s2-forge");
+  await V("teleport", 8.4, 4.4, "over"); await V("step", 10);
+  await craft("Copper Sword", "wpn_copper_sword");
+  await until(async () => /Castle/.test((await V("objective")).text ?? ""), "the road is next");
+  await expect("Armed for the road", 3);
+  await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await shot("s3-armed");
+  if (before) return;
+  await readBoard();
+  assert.match(await page.locator(".vm-nb-won").innerText(), /Armed for the road\..*Next: Caller Cookie/);
+  assert.match(await page.locator(".vm-nb-note.is-now").innerText(), /Find Cookie's Castle/);
+  assert.doesNotMatch(await page.locator(".vm-nb-note.is-now").innerText(), /Make a Copper Sword/);
+  await page.screenshot({ path: `${out}/${only}-sword-s4-board.png` });
+  await closeBoard();
+  await until(async () => !(await card()), "the ordinary tracker is back");
+}
+/** From Sera's thanks to Mara's: nothing is handed over, and each step waits for the card to ask for it. */
+async function playCopper() {
+  await untilSera();
   if (!before) {
     await readBoard();
     const top = page.locator(".vm-nb-note.is-now"), words = await top.innerText();
@@ -168,12 +219,7 @@ async function playCopper() {
   await gather("fibre", "mat_fibre", 1);
   await V("teleport", 6.6, 7, "over"); await V("face", 0); await V("step", 10); await expect("Make a Stone Pick", 2, await needs()); await shot("c2-bench");
   await V("teleport", 6.6, 12.4, "over"); await V("step", 10);
-  if (before) { await V("press", "bag"); await page.waitForSelector(".vm-panel.bag"); await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => /^Craft/.test(b.textContent.trim()) && !b.classList.contains("vm-mbtn"))?.click()); }
-  else await tapCard("Open crafting");
-  await page.waitForSelector('button[aria-label^="Craft Stone Pick"]:not([disabled])');
-  await page.evaluate(() => document.querySelector('button[aria-label^="Craft Stone Pick"]').click());
-  for (let i = 0; i < 60 && !(await count("wpn_stone_pick")); i++) await page.waitForTimeout(100);
-  await V("press", "bag");
+  await craft("Stone Pick", "wpn_stone_pick");
   await expect("Speak to Mara", 3); await talkTo("mara");
   await expect("Mine copper", 4, ["Copper 0/4"]); await toSpot("copper", 5); await quiet(); await shot("c3-mine");
   await gather("copper", "mat_copper", 4);
@@ -188,7 +234,7 @@ async function playCopper() {
   assert.match(await page.locator(".vm-nb-won").innerText(), /Third notice answered/);
   await page.screenshot({ path: `${out}/${only}-copper-c7-board.png` });
   await closeBoard();
-  await until(async () => !(await card()), "the ordinary tracker is back");
+  assert.equal((await card())?.step, 1, "the sword takes over at once");
 }
 /** Let a banner pass, so a picture shows the game under it. */
 const quiet = () => until(async () => !(await page.locator(".vm-banner").count()), "the banner passes");
@@ -201,7 +247,7 @@ try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

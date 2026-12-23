@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three";
+import { skipsAhead } from "../play/npc-movement.ts";
 import { Colliders } from "./collide.ts";
 import { axes } from "../systems/tumble.ts";
 import { YARD_PROPS, YardProps, type YardEv } from "./yard-props.ts";
@@ -269,4 +270,34 @@ test("yard: a crate somebody else only nudged is as easy to push as any", () => 
   };
   const alone = push(false), after = push(true);
   assert.ok(alone > 0.5 && after > alone * 0.8, `${after} m against ${alone} m`);
+});
+
+test("yard: the guard goes on with his round when crates are left on his stop, whoever is about", () => {
+  const stops = [[25, -1.5], [8.5, 1.2]];
+  for (const watcher of [{ x: 12, z: -4 }, { x: -30, z: 0 }]) {
+    const a = new Client("a", 0, -20), l = new Link([a]);
+    a.yard.tumble.bodies.forEach((b, i) => { b.p = [8.2 + (i % 3) * 0.75, h(8.5) + 0.45 + (i > 2 ? 0.8 : 0), 1.2 + (i > 2 ? 0.2 : 0)]; });
+    a.yard.claims.forEach((c) => Object.assign(c, { turn: 1, keeper: "a", moving: true, heard: 0 }));
+    a.yard.tumble.held.fill(false);
+    a.yard.tumble.wake();
+    l.run(6);
+    // his walk, as Npc.update has it
+    let x = 25, z = -1.5, i = 1, stuck = 0, last = 0, rounds = 0, blocked = 0;
+    for (let f = 0; f < 30 * 120; f++) {
+      const [tx, tz] = stops[i], d = Math.hypot(tx - x, tz - z), dt = 1 / 30;
+      const next = () => { i = 1 - i; if (i === 1) rounds++; };
+      if (d <= 0.35) { next(); continue; }
+      stuck = d > last - 0.2 * dt ? stuck + dt : Math.max(0, stuck - dt);
+      last = d;
+      if (stuck > 2.5) {
+        stuck = 0;
+        blocked++;
+        if (skipsAhead(d, Math.hypot(watcher.x - x, watcher.z - z))) { x = tx; z = tz; } else next();
+      }
+      const p = a.col.resolve(x + ((tx - x) / d) * 1.35 * dt, z + ((tz - z) / d) * 1.35 * dt, 0.38);
+      x = p.x; z = p.z;
+    }
+    assert.ok(blocked > 0, "nothing in his way");
+    assert.ok(rounds >= 3, `${rounds} rounds in two minutes`);
+  }
 });

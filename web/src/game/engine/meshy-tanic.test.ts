@@ -78,7 +78,7 @@ test("Tanic wears the Meshy body with walk, idle and talk clips; role and stops 
   assert.ok(def.includes('night: "stay"'));
   assert.ok(!def.includes("hold:"), "a held weapon would bypass the Meshy body");
   assert.equal(NPCS_TS.split('id: "tanic"').length - 1, 1);
-  assert.deepEqual(NPCS.filter((n) => n.meshyOnLow).map((n) => n.id), ["tanic"]);
+  assert.deepEqual(NPCS.filter((n) => n.meshyOnLow).map((n) => n.id), ["tanic", "miners_wife"]);
 });
 
 for (const { id, rejectMeshy, expected } of [

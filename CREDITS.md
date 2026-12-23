@@ -125,7 +125,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_friar_a.glb` | Friar by the Church of the March (Harrenvale), static |
 | `web/public/models/shared_npc_jovial_a.glb` | Walking body of Corrin the Trader (Hearthfen); rigged for free in Blender (NPC-RIG-02), clips retargeted at load |
 | `web/public/models/shared_npc_weary_a.glb` | Walking body of Old Penn the beekeeper (Hearthfen); rigged for free in Blender (NPC-RIG-03), clips retargeted at load |
-| `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
+| `web/public/models/shared_npc_maiden_a.glb` | Walking body of the miner's wife (Hearthfen); sleeves mended and rigged for free in Blender, clips retargeted at load |
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-ENV-01

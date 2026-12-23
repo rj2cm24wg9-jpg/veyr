@@ -133,6 +133,17 @@ export const NPCS: NpcDef[] = [
     night: { x: -16, z: 17 },
     speed: 0.7,
   },
+  {
+    // The Second Bell: she stands at her own table, west house, with the bell in view (data/second-bell.ts)
+    id: "miners_wife", name: "The miner's wife", role: "West house",
+    look: { skin: 0xd8b8a0, hair: 0x5a4636, hairStyle: "tied", shirt: 0xbfae94, coat: 0x4c5560, coatLong: true, trousers: 0x3a3434, boots: 0x2a2018, apron: 0xa8987c, height: 1.68, frame: 0.92 },
+    stops: [{ x: -15.15, z: 0.11, wait: 4, act: "none", face: 1.72 }], // as WIFE in data/second-bell.ts: the seed reads these as text
+    night: { x: -15.6, z: -1.4 },
+    speed: 0.9,
+    // the Village Maiden, rigged for free in Blender; on Low too, where she is one draw and the dressed body two
+    meshyBody: { url: "/models/shared_npc_maiden_a.glb", walk: "Walking", run: "Running", idle: "Idle_6", talk: "Talk" },
+    meshyOnLow: true,
+  },
 ];
 
 export const VOSS_NPCS: NpcDef[] = [
@@ -183,6 +194,9 @@ export class Npc {
   get zone(): ZoneId {
     return this.def.zone ?? "over";
   }
+
+  /** a moment's action laid over the stop's own (The Second Bell: she lifts the bowl) */
+  gesture: HumanAction | null = null;
 
   constructor(public def: NpcDef, parent: THREE.Object3D) {
     this.rig = def.realisticBase ? buildRealisticHuman(def.look) : buildHuman(def.look);
@@ -292,6 +306,7 @@ export class Npc {
       if (dp < 3.2 && act === "none") this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
     }
     if (!goHome) this.indoors = false;
+    if (this.gesture && move === 0 && this.talkT <= 0) act = this.gesture;
     this.act = act;
     if (move > 0) {
       if (d > this.lastD - 0.2 * dt) this.stuck += dt;

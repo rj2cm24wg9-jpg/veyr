@@ -23,7 +23,7 @@ const VIEWS = [
   ["creek", 9, 40, 0.75, 0.3, 17.2, 4.5], ["bridge", 3, 36, 0.15, 0.42, 10, 5], ["river", 71, 16, 0.9, 0.3, 17.2, 5],
   ["span", 82, 0, 0.1, 0.35, 11, 5], ["wade", 24, 48.4, 1.4, 0.45, 12, 4.5], ["night", 9, 40, 0.75, 0.3, 22.5, 4.5],
   ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["ford", -18.5, 37.4, 0.55, 0.34, 17.2, 3.6], ["cross", -14.4, 37.2, 0, 0.5, 12, 3.6],
-  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
+  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["settled", 0, 0, 0, 0.04, 12, 4], ["scatter", 0, 0, 0, 0.04, 12, 4], ["resettled", 0, 0, 0, 0.04, 12, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
 ];
 let feeding = true;
 try {
@@ -160,6 +160,34 @@ try {
       log[name].push(h);
       if (name === "heronup" && h) await V("face", Math.atan2(h.x - at.x, h.z - at.z), pitch);
       await step(name === "stab" ? 1 : 3);
+    }
+    // the dragonfly nearest --at that has a perch: settled on it, sent off by a wader, and settled again when they have gone
+    // (an older build has none, and shows the same water)
+    if (name === "settled" || name === "scatter" || name === "resettled") {
+      const [ax, az] = arg("at", "30,44").split(",").map(Number);
+      const all = async () => (await V("river").catch(() => null))?.darters ?? [];
+      const until = async (f, most) => { for (let k = 0; k < most; k++) { await V("renderMin", 100000); await V("step", 4); const d = (await all()).find((q) => log.fly && q.hx === log.fly.hx && q.hz === log.fly.hz); if (d) log[name].push([+d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2), +d.still.toFixed(2)]); if (d && f(d)) return d; } };
+      log[name] = [];
+      if (name === "settled" || !log.fly) {
+        await V("teleport", ax, az, "over");
+        await step(40);
+        log.fly = (await all()).filter((d) => d.perches).sort((p, q) => Math.hypot(p.hx - ax, p.hz - az) - Math.hypot(q.hx - ax, q.hz - az))[0] ?? { hx: ax, hz: az + 3 };
+        await V("teleport", log.fly.hx + 1, log.fly.hz + 7.5 * +arg("bank", 1), "over");
+        const d = await until((q) => q.still > 0.95, 420);
+        log.perch = d ?? { x: log.fly.hx, z: log.fly.hz };
+      }
+      const p = log.perch, k = +arg("bank", 1);
+      const stand = async (off) => { await V("teleport", p.x + 0.6, p.z + off * k, "over"); await V("face", Math.atan2(-0.6, -off * k) + 0.1, pitch); };
+      await stand(+arg("off", 3.6));
+      await step(6);
+      await until((q) => q.still > 0.95, 500);
+      if (name === "scatter") {
+        await stand(2.4);
+        await step(30);
+        const d = (await all()).find((q) => q.hx === log.fly.hx && q.hz === log.fly.hz), me = await V("state");
+        if (d) await V("face", Math.atan2(d.x - me.x, d.z - me.z), pitch);
+        await step(2);
+      } else await step(2);
     }
     // hold W over the creek by the hunters' ford and write down how it went; the still is taken in midstream
     if (name === "cross") {

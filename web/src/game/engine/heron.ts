@@ -4,8 +4,8 @@
  * and away with a croak, over the water, to whichever of its pools lies furthest from trouble.
  *
  * Where it stands, when it moves on and when it stabs all go by the clock on the wall, so every player sees the same
- * bird; being put up is worked out on each screen from the bodies seen there, and it is back with the clock at its next
- * move. Nothing is saved or sent. It is drawn with the trout (engine/riverlife.ts), at no draw call of its own.
+ * bird; being put up is worked out on each screen from the bodies seen there, and it is back with the clock
+ * soon after they have gone. Nothing is saved or sent. It is drawn with the trout (engine/riverlife.ts), at no draw call of its own.
  */
 import type { Pool } from "./shoals.ts";
 import { downstream, type Station } from "./river.ts";
@@ -13,8 +13,8 @@ import { downstream, type Station } from "./river.ts";
 /** Drawn at once at most, and from how far. */
 export const HERONS = 2;
 export const HERON_SEEN = 55;
-/** How near somebody comes before it goes; metres a second on the wing; how high it goes; seconds between moves; and how much larger than life, to be made out from the far bank. */
-export const HERON = { size: 1.4, shy: 7.5, speed: 6.5, high: 4.2, stay: 80 };
+/** How near somebody comes before it goes; metres a second on the wing; how high it goes; seconds between moves; seconds it stays away once put up; and how much larger than life, to be made out from the far bank. */
+export const HERON = { size: 1.4, shy: 7.5, speed: 6.5, high: 4.2, stay: 80, wary: 20 };
 /** A stab: seconds from first to last, and when in that the bill is in the water. */
 export const STAB = { time: 1.3, at: 0.2 };
 
@@ -64,8 +64,8 @@ export class Heron {
   /** where it flies to, or -1 */
   private to = -1;
   private flown = 0;
-  /** put up in this spell, so not to be found where the clock says */
-  private spell = NaN;
+  /** put up, so for so many seconds more not to be found where the clock says */
+  private wary = 0;
   private stabs = NaN;
   private last = NaN;
 
@@ -79,17 +79,18 @@ export class Heron {
     const t = clock + hash(seed) * HERON.stay, n = Math.floor(t / HERON.stay);
     const due = Math.floor(hash(seed + (n % 1009) * 2.3) * this.at.length);
     // only now come into sight: it has been standing there all along
-    if (!(Math.abs(clock - this.last) < 3)) { this.here = due; this.to = -1; this.spell = NaN; this.stabs = NaN; }
+    if (!(Math.abs(clock - this.last) < 3)) { this.here = due; this.to = -1; this.wary = 0; this.stabs = NaN; }
     this.last = clock;
+    this.wary = Math.max(0, this.wary - dt);
     const room = (i: number) => bodies.reduce((m, p) => Math.min(m, Math.hypot(p.x - this.at[i].x, p.z - this.at[i].z)), 99);
     if (this.to < 0) {
       if (room(this.here) < HERON.shy) {
         let best = -1, most = 0;
         this.at.forEach((_, i) => { const r = i === this.here ? 0 : room(i); if (r > most) { most = r; best = i; } });
         this.to = best;
-        this.spell = n;
+        this.wary = HERON.wary;
         b.mark = "up";
-      } else if (due !== this.here && this.spell !== n && room(due) > HERON.shy + 4) this.to = due;
+      } else if (due !== this.here && this.wary <= 0 && room(due) > HERON.shy + 4) this.to = due;
       this.flown = 0;
     }
     const a = this.at[this.here];

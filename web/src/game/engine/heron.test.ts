@@ -65,8 +65,8 @@ test("come near and it is up and away over the water, and back with the clock in
   assert.ok(Math.hypot(h.now.x - who[0].x, h.now.z - who[0].z) > HERON.shy);
   let met = 0;
   free.update(0, 0.02, []);
-  for (let t = 9; t < 400; t += 0.05) { h.update(t, 0.05, []); free.update(t, 0.05, []); if (t > 200) met += Math.hypot(h.now.x - free.now.x, h.now.z - free.now.z) < 0.5 ? 1 : 0; }
-  assert.ok(met > 3900, `${met}: the same bird again for whoever scared it and whoever did not`);
+  for (let t = 9; t < 240; t += 0.05) { h.update(t, 0.05, []); free.update(t, 0.05, []); if (t > 40) met += Math.hypot(h.now.x - free.now.x, h.now.z - free.now.z) < 0.5 ? 1 : 0; }
+  assert.ok(met > 3800, `${met}: the same bird again for whoever scared it and whoever did not`);
 });
 
 test("drawn in the one call there was, for few triangles, and only when near", () => {

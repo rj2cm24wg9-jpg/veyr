@@ -1,20 +1,23 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
+import { carriedCounts, carriedText, craftMax, craftState } from "./craftState.ts";
 import { useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
 import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
-import { CRAFT_CATS, craftCategory, craftableTimes, type CraftCat } from "./craftCategory.ts";
+import { CRAFT_CATS, craftCategory, type CraftCat } from "./craftCategory.ts";
 
 type Craft = Hud["crafts"][number];
 type Upgrade = Hud["stationUpgrades"][number];
 type Row = { key: string; up: false; c: Craft; station: string } | { key: string; up: true; u: Upgrade };
 
+const canMake = (r: Row) => (r.up ? r.u.ok : r.c.ok);
 const nameOf = (id: string) => PLAY_ITEMS[id]?.name ?? id;
 
 export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const [cat, setCat] = useState<CraftCat>("all");
+  const [readyOnly, setReadyOnly] = useState(false);
   const [selKey, setSelKey] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -28,12 +31,17 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
     }),
   ];
   const inCat = (r: Row, k: CraftCat) => k === "all" || (r.up ? k === "structures" : craftCategory(r.c.out) === k);
-  const shown = rows.filter((r) => inCat(r, cat));
-  const sel = shown.find((r) => r.key === selKey) ?? shown.find((r) => (r.up ? r.u.ok : r.c.ok)) ?? shown[0] ?? null;
-  const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
+  const inTab = rows.filter((r) => inCat(r, cat));
+  const ready = inTab.filter(canMake).length;
+  // the picked recipe stays listed when its last materials are used, so a second tap cannot land on another recipe
+  const shown = readyOnly ? inTab.filter((r) => canMake(r) || r.key === selKey) : inTab;
+  const carried = carriedCounts(hud.items);
+  const sel = shown.find((r) => r.key === selKey) ?? shown.find(canMake) ?? shown[0] ?? null;
+  const max = sel && !sel.up && sel.c.ok ? craftMax(sel.c) : 1;
   const n = Math.min(qty, max);
 
   const craft = async (id: string, times: number) => {
+    setSelKey(id);
     setBusy(true);
     try {
       await api.craft(id, times);
@@ -59,6 +67,13 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
         ))}
       </div>
       <div className="vm-crafts vm-scroll">
+        <div className="vm-craft-show" role="group" aria-label="Show recipes">
+          {([[false, "All", inTab.length], [true, "Craftable now", ready]] as const).map(([only, label, count]) => (
+            <button key={label} type="button" className={readyOnly === only ? "on" : ""} aria-pressed={readyOnly === only} aria-label={`${label}, ${countLabel(count, "recipe")}`} onClick={() => { setReadyOnly(only); setSelKey(null); setQty(1); }}>
+              {label} <em>{count}</em>
+            </button>
+          ))}
+        </div>
         {shown.map((r) => {
           if (r.up) {
             const station = { ...r.u, cost: costLabel(r.u.inputs) };
@@ -74,12 +89,13 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
           }
           const c = { ...r.c, have: costLabel(r.c.inputs) };
           const station = r.station;
+          const state = craftState(r.c), own = carried(r.c.out);
           return (
             <div key={r.key} className={`vm-craft${r.c.ok ? " ok" : ""}${sel?.key === r.key ? " on" : ""}`}>
               <button type="button" className="vm-craft-pick" aria-pressed={sel?.key === r.key} onClick={() => pick(r.key)}>
                 <ItemIcon id={r.c.out} size={40} />
                 <span className="vm-craft-text">
-                  <b>{r.c.name}</b>
+                  <span className="vm-craft-tags"><b>{r.c.name}</b><i className={`is-${state.kind}`}>{state.text}</i>{own.count > 0 && <i>{carriedText(own)}</i>}</span>
                   <MaterialSummary inputs={r.c.inputs} />
                   <em className={r.c.can ? "" : "need"}>{r.c.stationLock ?? station}</em>
                   {r.c.locked && <em className="need">Unlocks at level {r.c.level}</em>}
@@ -89,7 +105,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
             </div>
           );
         })}
-        {shown.length === 0 && <p className="vm-sub">{rows.length ? "No recipes in this category yet." : "Your crafting book is empty. Gather the ingredients to discover a recipe."}</p>}
+        {shown.length === 0 && <p className="vm-sub">{inTab.length ? "Nothing here can be made right now. Gather materials, or switch to All to see what each recipe needs." : rows.length ? "No recipes in this category yet." : "Your crafting book is empty. Gather the ingredients to discover a recipe."}</p>}
         {craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
       </div>
       <section className="vm-detail vm-craft-detail" aria-label="Recipe details" key={sel?.key}>
@@ -118,6 +134,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div>
                   <h3 style={{ color: PLAY_ITEMS[sel.c.out] ? RARITY_COLOR[PLAY_ITEMS[sel.c.out].rarity as Rarity] : undefined }}>{sel.c.name}</h3>
                   {PLAY_ITEMS[sel.c.out] && <p className="vm-rarity">{PLAY_ITEMS[sel.c.out].rarity} · tier {PLAY_ITEMS[sel.c.out].tier}</p>}
+                  <p className="vm-craft-own" role="status">{carriedText(carried(sel.c.out))}</p>
                 </div>
               </div>
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}

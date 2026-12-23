@@ -4,7 +4,7 @@ import { ARMOUR_STYLES, type ArmourLook, type ArmourStyle } from "../engine/rig.
 /**
  * What a character's armour looks like, from the pieces they wear, and the five-letter code
  * other players receive (head, chest, hands, legs, feet: l leather, i iron, s steel,
- * h houndhide, b Black Knight, g grave iron, r bronze, v silver, a gold, - nothing).
+ * h houndhide, b Black Knight, g grave iron, r bronze, v silver, a gold; on the head only, o is the Jewelled Circlet, - nothing).
  */
 const ORDER = ["head", "chest", "hands", "legs", "feet"] as const;
 const LETTERS = "lishbgrva";
@@ -21,6 +21,7 @@ export function armourLook(worn: ItemDef[]): ArmourLook {
     // plain sets carry no set bonus, so their style is read from the id: arm_<style>_<slot>, arm_home_<style>_<slot>
     const style = it.set || STYLE_OF[it.id.split("_").slice(1, -1).join("_")];
     const slot = ORDER.find((s) => s === it.slot);
+    if (it.id === "arm_home_gold_circlet") { out.head = "circlet"; continue; }
     if (slot && style && (ARMOUR_STYLES as string[]).includes(style)) out[slot] = style as ArmourStyle;
   }
   return out;
@@ -29,7 +30,7 @@ export function armourLook(worn: ItemDef[]): ArmourLook {
 export function armourCode(a: ArmourLook): string {
   return ORDER.map((s) => {
     const st = a[s];
-    return st ? LETTERS[ARMOUR_STYLES.indexOf(st)] : "-";
+    return st === "circlet" ? "o" : st ? LETTERS[ARMOUR_STYLES.indexOf(st)] : "-";
   }).join("");
 }
 
@@ -37,6 +38,7 @@ export function armourFromCode(code: string | undefined): ArmourLook {
   const out: ArmourLook = {};
   if (!code) return out;
   ORDER.forEach((s, i) => {
+    if (s === "head" && code[i] === "o") { out.head = "circlet"; return; }
     const k = LETTERS.indexOf(code[i] ?? "-");
     if (k >= 0) out[s] = ARMOUR_STYLES[k];
   });

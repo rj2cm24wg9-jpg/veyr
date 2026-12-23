@@ -4,6 +4,7 @@ import { swingKeys } from "./procedural-locomotion.ts";
 import { BRONZE_COL, BRONZE_LEATHER, bronzeParts } from "./bronze-armour.ts";
 import { SILVER_COL, silverParts } from "./silver-armour.ts";
 import { GOLD_COL, goldParts } from "./gold-armour.ts";
+import { circletParts } from "./circlet-armour.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -249,7 +250,7 @@ export const characterMaterial = charMat;
 
 /** Armour sets with a look of their own (the item's `set`). */
 export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "grave" | "bronze" | "silver" | "gold";
-export type ArmourLook = Partial<Record<"head" | "chest" | "hands" | "legs" | "feet", ArmourStyle>>;
+export type ArmourLook = Partial<Record<"chest" | "hands" | "legs" | "feet", ArmourStyle>> & { head?: ArmourStyle | "circlet" };
 export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "grave", "bronze", "silver", "gold"];
 export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
@@ -428,7 +429,7 @@ export function buildHuman(look: HumanLook): Rig {
     const hairCap = capG(H * 1.1);
     hairCap.scale(1, 1.08, 1.1);
     hairCap.translate(0, 0.12 * hs, -0.012);
-    if (!look.armour?.head) b.part("head", hairCap, look.hair);
+    if (!look.armour?.head || look.armour.head === "circlet") b.part("head", hairCap, look.hair);
     if (look.hairStyle === "tied") {
       b.part("head", ell(0.05, 0.05, 0.05, 0, 0.12 * hs, -0.13), look.hair);
       b.part("head", at(rot(cap(0.035, 0.18, 0, 0, 0, 6), 0.3, 0, 0), 0, 0.0, -0.16), look.hair);
@@ -632,7 +633,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     const sides = arcShell(sideProfile, openArc.start, openArc.length, 10, 0.006, headZ);
     add("head", sides, color, metal);
   };
-  if (a.head && a.head !== "bronze" && a.head !== "silver" && a.head !== "gold") {
+  if (a.head && a.head !== "bronze" && a.head !== "silver" && a.head !== "gold" && a.head !== "circlet") {
     const c = ARM_COL[a.head], metal = metalFor(a.head);
     switch (a.head) {
       case "leather":
@@ -848,6 +849,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
   bronzeParts({ add, panel, lathe: closedLathe }, a, f);
   silverParts({ add, panel, lathe: closedLathe }, a, f);
   goldParts({ add, panel, lathe: closedLathe }, a, f);
+  circletParts({ add, panel, lathe: closedLathe }, a);
 }
 
 /**

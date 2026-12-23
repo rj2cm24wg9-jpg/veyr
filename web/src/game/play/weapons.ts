@@ -5,6 +5,7 @@ import { bronzeShield } from "./bronze-shield.ts";
 import { SILVER_COL } from "../engine/silver-armour.ts";
 import { silverShield } from "./silver-shield.ts";
 import { GOLD_COL, RUBY } from "../engine/gold-armour.ts";
+import { amethystStaff } from "./amethyst-staff.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 
 const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
@@ -244,6 +245,7 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       break;
     }
     case "staff": {
+      if (id === "wpn_amethyst_staff") { amethystStaff(g); break; }
       // MAGE-01: a pole with a stone in the crook (until a hand-made model covers the id); the stone follows the tier
       const STONE: Record<string, number> = { wpn_ash_staff: 0xff8a30, wpn_oak_staff: 0xffa040, wpn_ironwood_staff: 0xffc060, wpn_amethyst_staff: 0x9a5ad8, wpn_grave_staff: 0xc0302a };
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 1.7, 6), lam(d.tier >= 5 ? 0x3a3530 : 0x7a5e40), 0, 0.5, 0));

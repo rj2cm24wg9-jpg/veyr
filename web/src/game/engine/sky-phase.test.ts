@@ -4,13 +4,13 @@ import { skyPhase, waterLight } from "./sky-phase.ts";
 import { createFireflies, wrapAround, FIREFLY_REACH } from "./fireflies.ts";
 
 test("daylight draws none of the night sky", () => {
-  assert.deepEqual(skyPhase(0), { dome: 0, dusk: 0, moon: 0, stars: 0, fireflies: 0 });
+  assert.deepEqual(skyPhase(0), { dome: 0, dusk: 0, moon: 0, stars: 0, fireflies: 0, lamps: 0 });
 });
 
 test("sunset is warm with no stars yet; full night has moon, stars and fireflies and no warm band", () => {
   const sunset = skyPhase(0.5), night = skyPhase(1);
   assert.ok(sunset.dusk > 0.9 && sunset.stars === 0 && sunset.fireflies === 0);
-  assert.deepEqual(night, { dome: 1, dusk: 0, moon: 1, stars: 1, fireflies: 1 });
+  assert.deepEqual(night, { dome: 1, dusk: 0, moon: 1, stars: 1, fireflies: 1, lamps: 1 });
 });
 
 test("cloud hides the stars and nearly all of the moon", () => {
@@ -44,4 +44,33 @@ test("water mirrors the sun by day and the moon at night, dark at the hand-over,
   assert.deepEqual(waterLight(1), { moon: true, strength: 1 });
   assert.ok(waterLight(0.77).strength < 0.05);
   assert.ok(waterLight(1, 1).strength < 0.2);
+});
+
+test("morning and evening agree at full night and full day, so noon and midnight cannot pop", () => {
+  for (const night of [0, 1]) {
+    assert.deepEqual(skyPhase(night, 0, true), skyPhase(night, 0, false));
+    assert.deepEqual(waterLight(night, 0, true), waterLight(night, 0, false));
+  }
+});
+
+test("at dawn fireflies, then stars, then lamps give way sooner than they came on at dusk", () => {
+  for (const night of [0.55, 0.65, 0.75, 0.85]) {
+    const am = skyPhase(night, 0, true), pm = skyPhase(night);
+    assert.ok(am.fireflies <= pm.fireflies && am.stars <= pm.stars && am.lamps <= pm.lamps, `night ${night}`);
+  }
+  assert.equal(skyPhase(0.83, 0, true).fireflies, 0);
+  assert.ok(skyPhase(0.7, 0, true).stars === 0 && skyPhase(0.7, 0, true).lamps > 0.3);
+  assert.equal(skyPhase(0.43, 0, true).lamps, 0);
+});
+
+test("dawn fades change smoothly, and the creek hands from moon to sun at sunrise", () => {
+  let last = skyPhase(1, 0, true), water = waterLight(1, 0, true);
+  for (let night = 0.99; night >= 0; night -= 0.01) {
+    const now = skyPhase(night, 0, true), w = waterLight(night, 0, true);
+    for (const key of Object.keys(now) as (keyof typeof now)[]) assert.ok(Math.abs(now[key] - last[key]) < 0.1, `${key} at ${night}`);
+    if (w.moon !== water.moon) assert.ok(w.strength < 0.1 && water.strength < 0.1, `jump at ${night}`);
+    last = now; water = w;
+  }
+  assert.ok(waterLight(0.75, 0, true).moon, "moon still on the water with the sun at the horizon");
+  assert.ok(!waterLight(0.6, 0, true).moon);
 });

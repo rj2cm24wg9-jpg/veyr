@@ -8,15 +8,17 @@ const ramp = (x: number, a: number, b: number) => {
 };
 
 /**
- * Which light the water mirrors: the sun until it has set, then the drawn moon. The glint fades
- * to nothing between the two, so it never jumps across the creek.
+ * Which light the water mirrors: the sun while it is up, else the drawn moon. The glint fades to
+ * nothing between the two, so it never jumps across the creek. At sunrise the moon holds on until
+ * the sun is over the horizon, so the hand-over is seen rather than happening under the ground.
  */
-export function waterLight(night: number, cloud = 0) {
-  const k = ramp(night, 0.68, 0.86);
+export function waterLight(night: number, cloud = 0, morning = false) {
+  const k = morning ? ramp(night, 0.56, 0.84) : ramp(night, 0.68, 0.86);
   return k < 0.5 ? { moon: false, strength: 1 - 2 * k } : { moon: true, strength: (2 * k - 1) * skyPhase(night, cloud).moon };
 }
 
-export function skyPhase(night: number, cloud = 0) {
+/** `morning` is the same sun coming up: the small lights give way sooner than they came on. */
+export function skyPhase(night: number, cloud = 0, morning = false) {
   const clear = 1 - Math.min(1, cloud * 1.3);
   return {
     /** opacity of the painted gradient over the physical atmosphere */
@@ -24,8 +26,10 @@ export function skyPhase(night: number, cloud = 0) {
     /** warmth of the horizon: sunset and dawn only */
     dusk: ramp(night, 0.1, 0.45) * (1 - ramp(night, 0.68, 1)),
     moon: ramp(night, 0.45, 0.9) * (1 - Math.min(1, cloud * 0.9)),
-    stars: ramp(night, 0.55, 0.95) * clear,
-    /** only once it is properly dark */
-    fireflies: ramp(night, 0.6, 0.92),
+    stars: (morning ? ramp(night, 0.7, 1) : ramp(night, 0.55, 0.95)) * clear,
+    /** only once it is properly dark, and gone before first light */
+    fireflies: morning ? ramp(night, 0.84, 1) : ramp(night, 0.6, 0.92),
+    /** what lamps and windows burn at: at dawn they are put out as the sun clears the trees */
+    lamps: morning ? Math.min(night, ramp(night, 0.45, 0.95)) : night,
   };
 }

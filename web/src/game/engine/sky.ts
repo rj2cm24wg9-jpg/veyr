@@ -7,7 +7,7 @@ import { skyPhase } from "./sky-phase.ts";
 /** Physical atmosphere by day; the Painted Dusk dome, moon and stars (sky-dusk.ts) take over as the sun goes down. */
 export type Sky = {
   mesh: THREE.Group;
-  set: (o: { sunDir: THREE.Vector3; sunColor: THREE.Color; night: number; time: number; cloud: number; storm?: number; haze?: THREE.Color; exposure?: number }) => void;
+  set: (o: { sunDir: THREE.Vector3; sunColor: THREE.Color; night: number; time: number; cloud: number; storm?: number; haze?: THREE.Color; exposure?: number; morning?: boolean }) => void;
 };
 
 /** Brightest value the sky may write (linear, before exposure); the sun disc sits here. */
@@ -51,7 +51,7 @@ export function buildSky(): Sky {
   const uniforms = physical.material.uniforms as Record<string, { value: unknown }>;
   return {
     mesh: group,
-    set({ sunDir, night, time, cloud, storm = 0, haze, exposure = 1 }) {
+    set({ sunDir, night, time, cloud, storm = 0, haze, exposure = 1, morning = false }) {
       // Rayleigh is deliberately reduced after sunset: the old gradient kept too
       // much warm daylight in the horizon and made the night captures read as dusk.
       uniforms.turbidity.value = THREE.MathUtils.lerp(8, 2.4, 1 - night);
@@ -62,7 +62,7 @@ export function buildSky(): Sky {
       // a tighter forward lobe would make a smaller, hotter halo; 0.7 keeps the glow soft and narrow
       uniforms.mieDirectionalG.value = THREE.MathUtils.lerp(0.55, 0.7, 1 - night);
       (uniforms.sunPosition.value as THREE.Vector3).copy(sunDir).multiplyScalar(1000);
-      const phase = skyPhase(night, cloud);
+      const phase = skyPhase(night, cloud, morning);
       // hidden by day, so daylight costs no extra draw
       dome.mesh.visible = phase.dome > 0.005;
       // once the dome is opaque the atmosphere under it cannot be seen, so it is not drawn
@@ -71,6 +71,7 @@ export function buildSky(): Sky {
         const u = dome.uniforms;
         u.uAlpha.value = phase.dome;
         u.uDusk.value = phase.dusk;
+        u.uDawn.value = morning ? 1 : 0;
         u.uMoon.value = phase.moon;
         u.uRiver.value = phase.stars;
         u.uCloud.value = Math.min(1, cloud);

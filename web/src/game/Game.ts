@@ -6237,6 +6237,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function updateLighting(rdt: number) {
     if (!world) return;
     const h = mode === "title" || mode === "select" || mode === "create" ? 8.2 : hour;
+    const morning = h < 12;
     let i = 0;
     while (i < TIME_KEYS.length - 2 && TIME_KEYS[i + 1].h <= h) i++;
     const a = TIME_KEYS[i];
@@ -6411,10 +6412,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.color.lerp(fogC, Math.min(1, rdt * 2));
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
-    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure });
+    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning });
     // fireflies keep to the green lands, after dark and out of the rain
     const flyLand = !menu && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
-    fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
+    fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK, 0, morning).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
     // LIVING-02: the wild animals read the same sky
     const wild = (env.sky ??= { dark: 0, foul: 0 });
     wild.dark = 1 - dayK;
@@ -6426,7 +6427,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
     alignEnvironment(scene, sunDir);
     WATER.uWTime.value = wallT();
-    const glint = waterLight(1 - dayK, cover); // after sunset the creek mirrors the moon
+    const glint = waterLight(1 - dayK, cover, morning); // after sunset the creek mirrors the moon
     WATER.uWSun.value.copy(glint.moon ? MOON_DIR : sunDir);
     WATER.uWSunCol.value.copy(glint.moon ? MOON_GLINT : sun.color).multiplyScalar(glint.moon && ZONES[P.zone]?.indoor ? 0 : glint.strength);
     WATER.uWZenith.value.copy(zen);
@@ -6490,12 +6491,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shadowFocus.copy(shadowRight).multiplyScalar(ra).addScaledVector(shadowUp, ua).addScaledVector(shadowFwd, fa);
     sun.target.position.copy(shadowFocus);
     sun.position.copy(shadowFocus).addScaledVector(sunDir, 100);
-    glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + night * 1.1;
+    const lamps = skyPhase(night, 0, morning).lamps;
+    glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + lamps * 1.1;
     if (!windowMeshSearched) {
       windowMeshSearched = true;
       windowMesh = world.root.children.find((c) => c.name === "window") as THREE.Mesh | undefined;
     }
-    if (windowMesh) (windowMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + night * 1.6;
+    if (windowMesh) (windowMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + lamps * 1.6;
     for (const s of world.shafts) s.visible = P.zone === "over" && dayK > 0.5 && quality !== "low";
     (world.shafts[0]?.material as THREE.MeshBasicMaterial | undefined)?.opacity !== undefined &&
       // fades from zero where the shafts appear (dayK 0.5), so they do not pop in at a fixed hour

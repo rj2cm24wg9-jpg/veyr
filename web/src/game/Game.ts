@@ -2312,7 +2312,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
           stock: (homestead.chests[chestKey] ?? []).map(({ id, n }) => ({ id, name: item(id).name, n })),
-          bag: [...new Set(items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key").map((s) => s.def))].map((id) => ({ id, name: item(id).name, n: countOf(items, id) })),
+          bag: (() => {
+            // only what a chest will take: not worn, not modified, not a key item or heirloom
+            const carried = items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key");
+            return [...new Set(carried.map((s) => s.def))].map((id) => ({ id, name: item(id).name, n: countOf(carried, id) }));
+          })(),
         } : null,
       } : null,
       hotbar: {

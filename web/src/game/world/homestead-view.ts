@@ -42,7 +42,7 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
       const y = kind === "roof" ? PLOT.height : deckY - 0.1;
       // a roof is seen from underneath, away from the sky: paler boards there so the ceiling is not a black slab
       // the roof fills its whole cell, or the sky shows between neighbouring panels
-      const span = kind === "floor" ? 1.98 : 2;
+      const span = kind === "floor" ? 1.98 : 2.004; // a hair past the posts' outer faces, so the two never share a plane
       box(0, kind === "floor" ? WOOD_DECK_BOTTOM + 0.085 : y - 0.07, 0, span, 0.17, span, kind === "floor" ? timber : oak);
       for (let i = 0; i < 5; i++) box((i - 2) * 0.4, y + 0.045, 0, 0.38, 0.11, 1.97, kind === "roof" ? [0x444d49, 0x576058][i % 2] : [oak, 0xbb8048][i % 2]);
     } else if (kind === "wall" || kind === "doorway" || kind === "fence") {

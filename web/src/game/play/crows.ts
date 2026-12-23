@@ -25,6 +25,9 @@ export const ROOST = 0.7;
 
 export type Carrion = { key: string; x: number; y: number; z: number };
 export type Around = { x: number; z: number };
+
+/** The fresh carcasses in this player's land and the player themselves, as last heard: play/remote.ts tells dressing from reviving by them. */
+export const lying: { carrion: readonly Carrion[]; me: (Around & { dead?: boolean }) | null } = { carrion: [], me: null };
 export type Mood = "wheel" | "feed" | "leave";
 
 export type Bird = { x: number; y: number; z: number; yaw: number; pitch: number; seed: number; flap: number; down: number; /** times the usual size, 0 when tucked out of sight; 1 when absent */ size?: number };
@@ -244,6 +247,8 @@ export class Crows {
   }
 
   update(dt: number, e: CrowEnv) {
+    lying.carrion = e.carrion;
+    lying.me = e.me;
     const live = new Set<string>();
     for (const c of e.carrion) {
       live.add(c.key);
@@ -307,6 +312,7 @@ export class Crows {
 
   /** Another land or another world: nothing carries over. */
   clear() {
+    lying.carrion = [];
     this.flocks.length = 0;
     this.lain.clear();
     this.roost.clear();
@@ -315,6 +321,8 @@ export class Crows {
   }
 
   dispose() {
+    lying.carrion = [];
+    lying.me = null;
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();

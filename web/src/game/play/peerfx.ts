@@ -48,6 +48,9 @@ const LEAF = 0x6f7f3a;
 const STONE = 0x9a948a;
 const SPARK = 0xffc070;
 const STEAM = 0x8f897f;
+const HIDE = 0x9a7c58;
+const BLOOD = 0x5c1f1a;
+const WARMTH = 0xffd28a;
 
 const box = new THREE.Box3();
 const part = new THREE.Box3();
@@ -71,7 +74,7 @@ export class PeerFx {
   private bits: Particles | null = null;
   private gone = false;
   /** how many of each this player has been seen to strike (browser checks) */
-  readonly count = { slash: 0, arrow: 0, ember: 0, work: 0 };
+  readonly count = { slash: 0, arrow: 0, ember: 0, work: 0, rise: 0 };
 
   constructor(scene: THREE.Object3D) {
     tag(this.root, "fx");
@@ -100,7 +103,35 @@ export class PeerFx {
   /** What a stroke of work throws up in front of the worker: chips and leaves, torn stems, stone and sparks, steam. */
   chips(work: Work, x: number, y: number, z: number, yaw: number) {
     this.count.work++;
-    if (work === "tend" || work === "read" || work === "make") return;
+    if (work === "read" || work === "make") return;
+    const b = this.pool();
+    const ahead = work === "chop" ? 1.15 : work === "stir" ? 0.8 : 0.9;
+    const px = x + Math.sin(yaw) * ahead;
+    const pz = z + Math.cos(yaw) * ahead;
+    if (work === "chop") {
+      b.burst(12, px, y + 1, pz, 3, WOOD, 0.7, 0.13, { up: 2, grav: 8 });
+      b.burst(7, px, y + 2.9, pz, 1.1, LEAF, 1.5, 0.14, { grav: 1.6 });
+    } else if (work === "forage") b.burst(10, px, y + 0.4, pz, 2, LEAF, 0.6, 0.11, { up: 1.8, grav: 7 });
+    else if (work === "glean") b.burst(9, px, y + 0.35, pz, 1.8, STONE, 0.55, 0.11, { up: 1.6, grav: 8 });
+    else if (work === "dress") {
+      b.burst(11, px, y + 0.4, pz, 1.7, HIDE, 0.8, 0.11, { up: 1.7, grav: 5 });
+      b.burst(5, px, y + 0.35, pz, 1.3, BLOOD, 0.45, 0.08, { up: 1.2, grav: 9 });
+    } else if (work === "revive") b.burst(10, px, y + 0.3, pz, 0.7, WARMTH, 1.1, 0.12, { up: 1.1, grav: -0.5 });
+    else if (work === "mine") {
+      b.burst(12, px, y + 0.8, pz, 3, STONE, 0.65, 0.14, { up: 2.2, grav: 9 });
+      b.burst(6, px, y + 0.8, pz, 4, SPARK, 0.3, 0.09, { up: 2 });
+    } else if (work === "smith") b.burst(9, px, y + 0.95, pz, 3, SPARK, 0.35, 0.08, { up: 1.6, grav: 9 });
+    else if (work === "build") b.burst(7, px, y + 0.95, pz, 2, WOOD, 0.45, 0.09, { up: 1.4, grav: 8 });
+    else b.burst(3, px, y + 0.8, pz, 0.35, STEAM, 1.6, 0.16, { up: 0.55, grav: -0.2, a: 0.13, grow: 0.35 });
+  }
+
+  /** This player is pulled to their feet: the same warm sparks they see themselves (Game.ts "revive"). */
+  rise(x: number, y: number, z: number) {
+    this.count.rise++;
+    this.pool().burst(24, x, y + 1, z, 3, WARMTH, 1, 0.2, { up: 2, grav: -0.5 });
+  }
+
+  private pool() {
     if (!this.bits) {
       const scale = { value: 400 };
       this.bits = new Particles(40, false, scale);
@@ -109,20 +140,7 @@ export class PeerFx {
       };
       this.root.add(this.bits.points);
     }
-    const b = this.bits;
-    const ahead = work === "chop" ? 1.15 : work === "stir" ? 0.8 : 0.9;
-    const px = x + Math.sin(yaw) * ahead;
-    const pz = z + Math.cos(yaw) * ahead;
-    if (work === "chop") {
-      b.burst(12, px, y + 1, pz, 3, WOOD, 0.7, 0.13, { up: 2, grav: 8 });
-      b.burst(7, px, y + 2.9, pz, 1.1, LEAF, 1.5, 0.14, { grav: 1.6 });
-    } else if (work === "forage") b.burst(10, px, y + 0.4, pz, 2, LEAF, 0.6, 0.11, { up: 1.8, grav: 7 });
-    else if (work === "mine") {
-      b.burst(12, px, y + 0.8, pz, 3, STONE, 0.65, 0.14, { up: 2.2, grav: 9 });
-      b.burst(6, px, y + 0.8, pz, 4, SPARK, 0.3, 0.09, { up: 2 });
-    } else if (work === "smith") b.burst(9, px, y + 0.95, pz, 3, SPARK, 0.35, 0.08, { up: 1.6, grav: 9 });
-    else if (work === "build") b.burst(7, px, y + 0.95, pz, 2, WOOD, 0.45, 0.09, { up: 1.4, grav: 8 });
-    else b.burst(3, px, y + 0.8, pz, 0.35, STEAM, 1.6, 0.16, { up: 0.55, grav: -0.2, a: 0.13, grow: 0.35 });
+    return this.bits;
   }
 
   private launch(ember: boolean, x: number, y: number, z: number, yaw: number, speed: number, left: number) {

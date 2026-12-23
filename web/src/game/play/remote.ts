@@ -13,8 +13,9 @@ import { ITEMS } from "../data/items";
 import { dressWeapon, heldSide, loadShield } from "./held";
 import { loadGobkit } from "./gobkit";
 import { BlowWatch, strikePeak } from "./peerblow";
-import { type Job, jobOf, kneels, stationJob, stationYaw, workPeak, workPose } from "./peerwork";
+import { type Job, type Spot, jobOf, kneels, stationJob, stationYaw, workPeak, workPose } from "./peerwork";
 import { kneel, ladle } from "./peertools";
+import { lying } from "./crows";
 import { PeerFx, readyArrow } from "./peerfx";
 
 /** What a client sends about its own player every tick. */
@@ -52,6 +53,10 @@ export type NetPlayer = {
 const TOOL_LINGER = 1.3;
 /** Seconds between two blows of the hammer, or two breaths of steam, at a station. */
 const STATION_BEAT = 0.625;
+
+/** Everyone drawn here, so that one player's work can be told by who lies beside them. */
+const everyone = new Set<RemotePlayer>();
+const nearest = (d: number, p: { x: number; z: number }, x: number, z: number) => Math.min(d, Math.hypot(p.x - x, p.z - z));
 
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
 
@@ -106,7 +111,17 @@ export class RemotePlayer {
     (this.plate.firstChild as HTMLElement).textContent = name;
     this.plate.style.display = "none";
     overlay.appendChild(this.plate);
+    everyone.add(this);
     this.dress();
+  }
+
+  /** Where this player is working, and what lies near them. */
+  private spot(n: NetPlayer): Spot {
+    let carcass = Infinity;
+    let fallen = lying.me?.dead ? nearest(Infinity, lying.me, n.x, n.z) : Infinity;
+    for (const c of lying.carrion) carcass = nearest(carcass, c, n.x, n.z);
+    for (const r of everyone) if (r !== this && r.net?.d && r.net.zn === n.zn) fallen = nearest(fallen, r.net, n.x, n.z);
+    return { zone: n.zn, x: n.x, z: n.z, yaw: n.yw, carcass, fallen };
   }
 
   /**
@@ -257,18 +272,21 @@ export class RemotePlayer {
       this.parent(n.zn)?.add(this.rig.group);
     }
     const last = this.buf[this.buf.length - 1];
+    // up again where they fell: someone pulled them up (anyone who wakes does so elsewhere)
+    if (this.state.dead && !n.d && !zoneChanged && last && this.rig.group.visible && Math.hypot(last.x - n.x, last.z - n.z) < 3) this.effects().rise(n.x, n.y, n.z);
     if (last && Math.hypot(last.x - n.x, last.z - n.z) > 12) this.buf.length = 0;
     this.buf.push({ t: now, x: n.x, z: n.z, y: n.y, yaw: n.yw });
     if (this.buf.length > 24) this.buf.shift();
     this.blows.hear(n.ac, n.a);
     if (n.ac !== this.ac || n.a !== this.action) {
+      const fresh = n.ac !== this.ac;
       this.ac = n.ac;
       this.action = n.a;
       this.at = n.at;
       this.dur = Math.max(0.05, n.du);
-      const job = jobOf(n.a, n.du, ITEMS[n.w], n.zn, n.x, n.z);
-      if (job) {
-        this.job = job;
+      if (n.a === "gather") {
+        // a late tick of a stroke already played out is still that stroke: what it was done to may be gone by now
+        if (fresh) this.job = jobOf(n.a, n.du, ITEMS[n.w], this.spot(n));
         this.jobLeft = TOOL_LINGER;
       } else if (n.a !== "none") this.job = null; // a fight or a fall: the weapon is back in hand at once
     }
@@ -371,7 +389,7 @@ export class RemotePlayer {
     g.rotation.y = s.yaw + this.turn;
     const works = !!job && (gathers || !!station);
     this.posed = works ? workPose[job.work] : this.action;
-    const bare = works && job.tool === null;
+    const bare = works && kneels(job.work); // a knife is worked with like bare hands
     const hp = {
       t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: this.posed, at: this.at,
       block: !!n.b && this.action === "none", armed: bare ? false : armed || works,
@@ -411,11 +429,12 @@ export class RemotePlayer {
 
   /** What others see on this player (browser checks). */
   drawn() {
-    return { ...drawnGear(this.rig, this.held), weapon: this.weapon, code: this.armour, skin: !!this.skin, blows: { ...(this.fx?.count ?? { slash: 0, arrow: 0, ember: 0, work: 0 }), drawing: this.fx?.drawing() ?? 0, flying: this.fx?.flying() ?? [] }, pose: this.posed, work: this.job?.work ?? "", tool: this.held?.visible ? this.weapon : [...this.tools].find(([, t]) => t.visible)?.[0] ?? "", speed: this.speed };
+    return { ...drawnGear(this.rig, this.held), weapon: this.weapon, code: this.armour, skin: !!this.skin, blows: { ...(this.fx?.count ?? { slash: 0, arrow: 0, ember: 0, work: 0, rise: 0 }), drawing: this.fx?.drawing() ?? 0, flying: this.fx?.flying() ?? [] }, pose: this.posed, work: this.job?.work ?? "", tool: this.held?.visible ? this.weapon : [...this.tools].find(([, t]) => t.visible)?.[0] ?? "", speed: this.speed };
   }
 
   remove() {
     this.gone = true;
+    everyone.delete(this);
     this.fx?.dispose();
     this.fx = null;
     this.empty();

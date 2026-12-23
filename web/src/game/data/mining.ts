@@ -31,7 +31,7 @@ export const ORES = {
   blightsilver: { tier: 5, hits: 6, item: "mat_blightsilver", yield: 2, color: 0x9bd46a, rarity: "rare" },
   rimeglass: { tier: 5, hits: 6, item: "mat_rimeglass", yield: 2, color: 0x9fe6ff, rarity: "rare", glow: true },
   emberite: { tier: 6, hits: 7, item: "mat_emberite", yield: 1, color: 0xff7a2a, rarity: "epic", glow: true },
-  veyrheart: { tier: 6, hits: 9, item: "mat_veyrheart", yield: 1, color: 0xff5fd2, rarity: "legendary", glow: true },
+  veyrheart: { tier: 6, hits: 8, item: "mat_veyrheart", yield: 1, color: 0xff5fd2, rarity: "legendary", glow: true },
 } as const satisfies Record<string, { tier: number; hits: number; item: string; yield: number; color: number; rarity: string; glow?: boolean }>;
 
 export const oreGlows = (ore: Ore) => "glow" in ORES[ore] && !!(ORES[ore] as { glow?: boolean }).glow;

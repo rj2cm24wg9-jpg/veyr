@@ -23,8 +23,8 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('mat_rimeglass', 'Rimeglass', 'mat', 99, 0, 5, 'none', '', 0, false, 0, 'rare', 70, ''),
   ('mat_emberite', 'Emberite', 'mat', 99, 0, 6, 'none', '', 0, false, 0, 'epic', 140, ''),
   ('mat_veyrheart', 'Veyrheart', 'mat', 20, 0, 6, 'none', '', 0, false, 0, 'legendary', 400, ''),
-  ('mat_spider_silk', 'Cave Silk', 'mat', 99, 0, 1, 'none', '', 0, false, 0, 'common', 5, ''),
-  ('mat_bat_wing', 'Leatherwing', 'mat', 99, 0, 1, 'none', '', 0, false, 0, 'common', 3, ''),
+  ('mat_spider_silk', 'Spider Silk', 'mat', 99, 0, 3, 'none', '', 0, false, 0, 'common', 6, ''),
+  ('mat_bat_wing', 'Bat Wing', 'mat', 99, 0, 3, 'none', '', 0, false, 0, 'common', 5, ''),
   ('wpn_steel_pickaxe', 'Steel Pickaxe', 'weapon', 1, 15, 5, 'main', 'pick', 0, false, 0, 'uncommon', 110, 'pick'),
   ('wpn_prospector_pick', 'Prospector''s Pick', 'weapon', 1, 10, 3, 'main', 'pick', 0, false, 0, 'uncommon', 40, 'pick'),
   ('wpn_emberite_pick', 'Emberite Pick', 'weapon', 1, 24, 7, 'main', 'pick', 0, false, 0, 'epic', 1400, 'pick'),
@@ -44,7 +44,6 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
 on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
 
 insert into vm_recipes (id, out_item, station, n, level) values
-  ('recipe_silk_bandage', 'cons_bandage', 'hand', 2, 1),
   ('recipe_silk_hands', 'arm_silk_hands', 'bench', 1, 3),
   ('recipe_steel_pickaxe', 'wpn_steel_pickaxe', 'blacksmith', 1, 9),
   ('recipe_delver_head', 'arm_delver_head', 'forge', 1, 3),
@@ -59,7 +58,6 @@ insert into vm_recipes (id, out_item, station, n, level) values
 on conflict (id) do update set out_item = excluded.out_item, station = excluded.station, n = excluded.n, level = excluded.level;
 
 insert into vm_recipe_inputs (recipe, item, n) values
-  ('recipe_silk_bandage', 'mat_spider_silk', 2),
   ('recipe_silk_hands', 'mat_spider_silk', 4),
   ('recipe_silk_hands', 'mat_bat_wing', 2),
   ('recipe_silk_hands', 'mat_leather', 1),
@@ -341,8 +339,8 @@ insert into vm_mine_defs (id, zone, x, z, tier, hits, drops, reset_seconds) valu
   ('seam_cave_emberdeep_blackiron_2', 'cave_emberdeep', 30041.8, 117.9, 6, 6, '[["mat_black_iron",2],["mat_stone",1]]'::jsonb, 150),
   ('seam_cave_heart_rimeglass_0', 'cave_heart', 31007.2, 27.5, 5, 6, '[["mat_rimeglass",2],["mat_stone",1]]'::jsonb, 150),
   ('seam_cave_heart_rimeglass_1', 'cave_heart', 31008.9, 21.1, 5, 6, '[["mat_rimeglass",2],["mat_stone",1]]'::jsonb, 150),
-  ('seam_cave_heart_veyrheart_0', 'cave_heart', 31013.7, 61.2, 6, 9, '[["mat_veyrheart",1],["mat_stone",1]]'::jsonb, 150),
-  ('seam_cave_heart_veyrheart_1', 'cave_heart', 31009.8, 45.4, 6, 9, '[["mat_veyrheart",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_cave_heart_veyrheart_0', 'cave_heart', 31013.7, 61.2, 6, 8, '[["mat_veyrheart",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_cave_heart_veyrheart_1', 'cave_heart', 31009.8, 45.4, 6, 8, '[["mat_veyrheart",1],["mat_stone",1]]'::jsonb, 150),
   ('seam_cave_heart_emberite_0', 'cave_heart', 31017, 86.9, 6, 7, '[["mat_emberite",1],["mat_stone",1]]'::jsonb, 150),
   ('seam_cave_heart_emberite_1', 'cave_heart', 31009.1, 83.5, 6, 7, '[["mat_emberite",1],["mat_stone",1]]'::jsonb, 150),
   ('seam_cave_heart_ruby_0', 'cave_heart', 31017.5, 105, 6, 7, '[["gem_ruby",1],["mat_stone",1]]'::jsonb, 150),

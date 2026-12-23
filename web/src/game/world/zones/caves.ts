@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface";
 import { CAVE_BY_ID, CAVE_DAYLIGHT_Z, CAVE_TIERS, caveLayout, levelText, onRoomWall, type CaveBiome, type CaveDef, type CaveId, type Room } from "../../data/caves";
 import { ORES, SEAMS, oreGlows } from "../../data/mining";
 import { ZONES } from "../../data/zones";
@@ -425,7 +426,8 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
       const sc = Math.min((long ? 0.55 : 0.6) + rr() * 0.9, room / (long ? 2.1 : 1.05));
       stone.add(need(rockP, long ? "stalactite_a" : "stalactite_b"), set(x, shell.roofAt(x, z) + 0.3 - (long ? 2.1 : 1.05) * sc, z, rr() * 6.28, sc * (0.8 + rr() * 0.5), sc), dripTint(x, z), shell.lightAt);
     });
-    const clear = (x: number, z: number) => !L.tight(x, z) && !nearSeam(x, z, 1.7) && x * x + (z - 3) * (z - 3) > 16 && !usedSpots.some(([a, b]) => Math.hypot(a - x, b - z) < 1.2) && !L.water(x, z);
+    const clear = (x: number, z: number) => !L.tight(x, z) && !nearSeam(x, z, 1.7) && x * x + (z - 3) * (z - 3) > 16 && !usedSpots.some(([a, b]) => Math.hypot(a - x, b - z) < 1.2) && !L.water(x, z)
+      && !(gate && L.roomAt(x, z).role === "mouth"); // ice stands there instead
     scatter(Math.round((low ? 30 : 70) * k), 6000, (x, z, d) => d > 0.25 && d < 1.3 && clear(x, z), (x, z, d) => {
       const tall = rr() < 0.4, sc = 0.55 + rr() * 0.85;
       stone.add(need(rockP, tall ? "stalagmite_a" : "stalagmite_b"), set(x, L.floor(x, z) - 0.08, z, rr() * 6.28, sc), dripTint(x, z), shell.lightAt);
@@ -485,7 +487,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
       gemTint.setHex(sp.color);
       glow.add(need(gem, "mushroom_a"), set(sp.x, L.floor(sp.x, sp.z) - 0.02, sp.z, sp.away, sp.scale), gemTint, null, 0.95);
     }
-    const stoneMesh = stone.mesh(selfLit(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7)), "cave-dressing");
+    const stoneMesh = stone.mesh(selfLit(painted(surface({ vertexColors: true }), 0.7)), "cave-dressing");
     stoneMesh.castShadow = stoneMesh.receiveShadow = true;
     root.add(stoneMesh, glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), "cave-crystals"));
     for (const g of [...rockP.values(), ...gem.values()]) g.dispose();

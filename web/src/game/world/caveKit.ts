@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { WATER } from "../engine/kit";
 import { tag } from "../engine/tag";
 import { selfLit } from "./cave";
@@ -87,7 +88,7 @@ export function caveWater(lightAt: (x: number, y: number, z: number, out: THREE.
   }
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute("bake", new THREE.Float32BufferAttribute(bake, 3));
-  const mat = selfLit(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false }));
+  const mat = selfLit(surface({ vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false }));
   const lit = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     lit.call(mat, shader, renderer);

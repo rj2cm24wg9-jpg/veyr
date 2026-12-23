@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface";
 import { SEAMS, mineCenter, mineWidth } from "../../data/mining";
 import { ZONES } from "../../data/zones";
 import { Batch, boxUV, painted } from "../../engine/kit";
@@ -225,7 +226,7 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
       glow.add(need(gem, "mushroom_a"), set(sp.x, mineFloor(sp.x, sp.z) - 0.02, sp.z, sp.away, sp.scale), gemTint, null, 0.95);
     }
 
-    const stoneMesh = stone.mesh(selfLit(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7)), "cave-dressing");
+    const stoneMesh = stone.mesh(selfLit(painted(surface({ vertexColors: true }), 0.7)), "cave-dressing");
     stoneMesh.castShadow = stoneMesh.receiveShadow = true;
     // crystals are light, not lit: unlit colour, bright enough to bloom
     root.add(stoneMesh, glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), "cave-crystals"));

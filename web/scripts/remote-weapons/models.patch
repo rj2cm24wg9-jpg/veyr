@@ -1,0 +1,32 @@
+--- a/web/src/game/engine/models.ts
++++ b/web/src/game/engine/models.ts
+@@ -709,11 +709,27 @@
+   const a = new ModelActor(tpl, 1);
+   a.meshy = true;
+   a.fit(MESHY_PLAYER_HEIGHT);
+-  a.handR = a.root.getObjectByName("mixamorig:RightHand") ?? a.handR;
+-  a.handL = a.root.getObjectByName("mixamorig:LeftHand") ?? a.handL;
++  a.handR = meshyGrip(a, "Right", -2.1) ?? a.handR;
++  a.handL = meshyGrip(a, "Left", -Math.PI / 2) ?? a.handL;
+   return a;
+ }
+ 
++/** A held-item socket in a Meshy hero's palm: +y along the weapon, one unit one metre (the bone itself is in centimetres). */
++function meshyGrip(a: ModelActor, side: "Right" | "Left", tilt: number): THREE.Object3D | undefined {
++  // the loader drops the colon: the file's "mixamorig:RightHand" is "mixamorigRightHand" here
++  const bone = a.root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(`mixamorig:${side}Hand`));
++  if (!bone) return undefined;
++  a.root.updateMatrixWorld(true);
++  const k = a.root.getWorldScale(new THREE.Vector3()).x / bone.getWorldScale(new THREE.Vector3()).x;
++  const grip = new THREE.Group();
++  grip.name = `grip:${side}`;
++  grip.scale.setScalar(k);
++  grip.position.set(0, 0.08, 0.02).multiplyScalar(k);
++  grip.rotation.z = tilt;
++  bone.add(grip);
++  return grip;
++}
++
+ /**
+  * Drives the Meshy hero from the same pose inputs the code-built human takes.
+  * Every branch resolves to a clip the archer actually carries, so the mixer

@@ -109,7 +109,7 @@ function mouth(ctx: Ctx, c: CaveDef, X: number, groundAt: (x: number, z: number)
         spike(lx, (2.55 - t * t * 0.35) * scale, (-0.55 + r() * 0.35) * scale, 0.09 + r() * 0.07, len, Math.PI, 0, i % 3 ? 0xbfe2fa : 0xeaf6ff);
       }
       // rime lies on the stones, and stands in blades round the way in
-      for (const [lx, ly, lz, s] of [[0, 4.1, 0.7, 1.7], [-2.6, 2.62, 0.6, 0.8], [2.6, 2.62, 0.6, 0.8], [-3.6, 1.4, -0.6, 0.6], [3.6, 1.4, -0.6, 0.6]]) {
+      for (const [lx, ly, lz, s] of [[0, 3.62, 0.8, 1.55], [-2.6, 2.4, 0.6, 0.8], [2.6, 2.4, 0.6, 0.8], [-3.6, 1.4, -0.6, 0.6], [3.6, 1.4, -0.6, 0.6]]) {
         const g = rockGeo(c.seed + 60 + lx * 10, false, 0xeef6ff, 1);
         g.scale(s * scale, 0.24 * scale, s * scale * 0.85);
         put(ctx, "flat", g, f, lx * scale, ly * scale, lz * scale, 0, r() * 6.28, 0, 0xeef6ff, false);

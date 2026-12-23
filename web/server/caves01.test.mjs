@@ -12,6 +12,9 @@ const migration = read("./migrations/CAVES-01.sql");
 const zones = CAVE_IDS.map((z) => `'${z}'`).join(", ");
 const items = [...migration.matchAll(/^ {2}\('((?:mat|wpn|arm)_\w+)', /gm)].map(([, id]) => id);
 const recipes = [...new Set([...migration.matchAll(/^ {2}\('(recipe_\w+)', /gm)].map(([, id]) => id))];
+// the silk and the bat wing came with NIGHT-01, whose own rows lean on them: the migration still carries them, for a realm
+// that never had that rollout, but they are not the caves' to take away
+const shared = ["mat_spider_silk", "mat_bat_wing"];
 const inList = (ids) => ids.map((i) => `'${i}'`).join(", ");
 
 // what the caves brought, table by table, in an order that can be taken away without breaking a reference
@@ -23,7 +26,7 @@ const slices = () => [
   ["vm_mob_kinds", "kind in ('cave_spider', 'cave_bat')", "kind"],
   ["vm_recipe_inputs", `recipe in (${inList(recipes)})`, "recipe, item"],
   ["vm_recipes", `id in (${inList(recipes)})`, "id"],
-  ["vm_item_defs", `id in (${inList(items)})`, "id"],
+  ["vm_item_defs", `id in (${inList(items.filter((i) => !shared.includes(i)))})`, "id"],
   ["vm_zones", `id in (${zones})`, "id"],
 ];
 
@@ -35,7 +38,8 @@ async function rows(pg) {
 
 test("CAVES-01 brings every cave row to a realm seeded before the caves, and running it again changes nothing", async () => {
   assert.equal(items.length, 23, "the 23 cave items");
-  assert.equal(recipes.length, 12, "the 12 cave recipes");
+  assert.equal(recipes.length, 11, "the 11 cave recipes");
+  for (const id of shared) assert.ok(items.includes(id), `${id} comes with the caves too`);
   const pg = new PGlite();
   await pg.exec(read("./schema.sql"));
   await pg.exec(read("./seed.sql"));

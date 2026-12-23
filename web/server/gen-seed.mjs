@@ -19,6 +19,7 @@ import { QUESTS } from "../src/game/data/quests.ts";
 import { TALENTS, TALENT_LEVEL_CAP } from "../src/game/data/talents.ts";
 import { SELL_RATE, SHOPS } from "../src/game/data/shops.ts";
 import { CACHE_DEFS, MOB_LOOT, MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS, nodeTool } from "../src/game/data/world.ts";
+import { NIGHT_SLOTS } from "../src/game/data/night.ts";
 import { REALM_PORTALS as PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 // the piece table only: its geometry is built on first draw, so this loads under Node
 import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS } from "../src/game/systems/homestead.ts";
@@ -41,6 +42,10 @@ for (const t of TRADES) {
 }
 for (const [kind, list] of Object.entries(MOB_LOOT)) for (const [id] of list) item(id, "loot " + kind);
 for (const [key, , , , z] of MOB_SPAWNS) zone(z, "spawn " + key);
+for (const s of NIGHT_SLOTS) {
+  zone(s.zone, "night slot " + s.key);
+  if (!MOB_LOOT[s.kind] || !(s.kind in MOB_XP)) problems.push(`night slot ${s.key}: ${s.kind} has no loot or xp`);
+}
 for (const n of NODE_DEFS) item(n.item, n.id);
 for (const s of SEAMS) {
   zone(s.zone, s.id);
@@ -222,6 +227,8 @@ upsert("vm_mod_costs", ["mod", "item", "n"], ["mod", "item"], Object.values(MODI
 upsert("vm_mob_kinds", ["kind", "xp"], ["kind"], Object.entries(MOB_XP).map(([kind, xp]) => [kind, xp]));
 // indoor zones, soldiers and the kennelmaster do not come back
 const spawns = MOB_SPAWNS.map(([key, kind, x, z, zn]) => [key, kind, zn === "castle", !ZONES[zn].indoor && kind !== "soldier" && kind !== "kennelmaster", zn, wx(zn, x), z]);
+// NIGHT-01: the night director's slots are ordinary spawns to the realm (it credits and loots their kills); every one comes back
+for (const s of NIGHT_SLOTS) spawns.push([s.key, s.kind, false, true, s.zone, wx(s.zone, s.x), s.z]);
 upsert("vm_mob_spawns", ["key", "kind", "dungeon", "respawns", "zone", "x", "z"], ["key"], spawns);
 upsert("vm_nodes", ["id", "item", "tier", "seal", "max_left", "zone", "x", "z", "tool"], ["id"],
   NODE_DEFS.map((n) => [n.id, n.item, n.tier, n.seal, n.max, n.zone, n.x === undefined ? null : wx(n.zone, n.x), n.z ?? null, nodeTool(n) === "axe" ? "axe" : null]));
@@ -329,7 +336,7 @@ const CAVES_01_ITEMS = ["mat_dusk_quartz", "mat_blightsilver", "mat_rimeglass", 
   "mat_bat_wing", "wpn_steel_pickaxe", "wpn_prospector_pick", "wpn_emberite_pick", "wpn_veyrheart_pick", "wpn_webcutter",
   "wpn_blightsilver_sword", "wpn_rimeglass_pike", "wpn_emberite_greatsword", "arm_delver_head", "arm_silk_hands", "arm_rimeglass_chest",
   "wpn_silkfang", "wpn_chaplain_censer", "wpn_rimefang", "arm_emberwarden_chest", "wpn_heartseeker"];
-const CAVES_01_RECIPES = ["recipe_silk_bandage", "recipe_silk_hands", "recipe_steel_pickaxe", "recipe_delver_head", "recipe_webcutter",
+const CAVES_01_RECIPES = ["recipe_silk_hands", "recipe_steel_pickaxe", "recipe_delver_head", "recipe_webcutter",
   "recipe_blightsilver_sword", "recipe_blight_tonic", "recipe_rimeglass_pike", "recipe_rimeglass_chest", "recipe_emberite_greatsword",
   "recipe_emberite_pick", "recipe_veyrheart_pick"];
 const CAVES_01_MOBS = ["cave_spider", "cave_bat"];

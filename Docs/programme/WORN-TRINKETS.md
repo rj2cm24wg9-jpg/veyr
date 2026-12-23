@@ -6,8 +6,8 @@ collar goes home to Elspeth, she gives you his bell, you put it on, and nothing 
 | Item | On the hero |
 | --- | --- |
 | `trk_hound_bell` | hangs on red leather at the left hip, outside the cloak, and swings as you move |
-| `trk_home_sapphire_amulet`, `trk_home_ruby_amulet` | a chain and a cut stone on the chest |
-| `trk_home_amethyst_ring` | an archer's thumb ring: on the sword hand, and on that hand in first person |
+| `trk_home_sapphire_amulet`, `trk_home_ruby_amulet` | a jewelled collar over the cloak (over the steel of a breastplate), a cut stone before and behind |
+| `trk_home_amethyst_ring` | a ring strapped to a jewelled cuff on the sword arm; the ring alone on the hand in first person |
 | `wpn_smacko` | a chewed blade with Boe's red collar for a guard, its bell still on; was a plain sword with a ball on it. New icon too |
 
 Looks only. Items, numbers, saves, the server and what players send each other are untouched.

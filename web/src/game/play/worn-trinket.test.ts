@@ -43,6 +43,16 @@ test("it is worn only while equipped, one at a time, and leaves nothing behind",
   assert.deepEqual(worn(), []);
 });
 
+test("an amulet is seen from behind as well as before, and lies over a breastplate", () => {
+  const b = new THREE.Box3().setFromObject(trinketMesh("trk_home_ruby_amulet")!);
+  assert.ok(b.min.z < -0.19 && b.max.z > 0.17, `${b.min.z} to ${b.max.z}`);
+  const w = new TrinketWear(), who = body(), s = skin(who);
+  const depth = (...defs: string[]) => { w.update(["trk_home_ruby_amulet", ...defs].map((def) => ({ def, equipped: true })), who, s, 0.016); return who.group.getObjectByName("worn:trk_home_ruby_amulet")!.scale.z; };
+  assert.equal(depth(), 1);
+  assert.ok(depth("arm_steel_chest") > 1.2);
+  assert.equal(depth("arm_leather_chest"), 1);
+});
+
 test("it follows the hero onto a rebuilt body (a change of armour) and onto the skin when that loads", () => {
   const w = new TrinketWear(), a = body(), b = body();
   w.update(wear("trk_hound_bell"), a, null, 0.016);

@@ -1,18 +1,21 @@
 /**
- * The worn trinket, on the hero: Elspeth's hound bell swings from the belt, an amulet lies on the chest, a ring sits on
- * the hand (and on the hand you see in first person). Looks only: the item, its numbers and the save are untouched.
+ * The worn trinket, on the hero: Elspeth's hound bell swings from the belt, an amulet hangs from a jewelled collar worn over
+ * the cloak, a ring is chained to a cuff on the sword arm (and sits on the hand you see in first person). Made to be read from
+ * behind on a phone, which is where the player looks from. Looks only: the item, its numbers and the save are untouched.
  *
  * It costs no draw. The body the hero is posed by stays in the scene behind the painted one with none of its triangles
  * drawn, and the renderer still issues a call for it; while a trinket is worn that empty call is left out.
  */
 import * as THREE from "three";
+import { PLAY_ITEMS } from "../data/items.ts";
+import { armourLook } from "./gear.ts";
 import { facets } from "./held-look.ts";
 import { Shapes, houndBell, type P } from "./trinket-shapes.ts";
 
 type Bone = "hips" | "chest" | "handR";
 type Place = { bone: Bone; at: P; turn?: P; swings?: boolean };
 
-const GOLD: P = [206, 160, 70], SILVER: P = [186, 192, 200], BRONZE: P = [176, 122, 70], RED: P = [158, 46, 38];
+const GOLD: P = [188, 142, 66], SILVER: P = [186, 192, 200], BRONZE: P = [176, 122, 70], RED: P = [158, 46, 38];
 const GEMS: Record<string, [gem: P, lit: P, metal: P]> = {
   trk_home_amethyst_ring: [[134, 82, 196], [196, 156, 240], BRONZE],
   trk_home_sapphire_amulet: [[44, 92, 190], [140, 182, 244], SILVER],
@@ -22,57 +25,94 @@ const GEMS: Record<string, [gem: P, lit: P, metal: P]> = {
 /** Metres in the bone's own frame: +x the hero's left, +z ahead. */
 // The bell hangs outside the cloak: any closer to the hip and the player, who sees the hero from behind, never sees it.
 const PLACES: Record<string, Place> = {
-  trk_hound_bell: { bone: "hips", at: [0.26, 0.07, -0.12], swings: true },
-  trk_home_sapphire_amulet: { bone: "chest", at: [0, 0.12, 0.15] },
-  trk_home_ruby_amulet: { bone: "chest", at: [0, 0.12, 0.15] },
-  trk_home_amethyst_ring: { bone: "handR", at: [0, -0.07, 0.03] },
+  trk_hound_bell: { bone: "hips", at: [0.245, 0.07, -0.12], swings: true },
+  trk_home_sapphire_amulet: { bone: "chest", at: [0, 0, 0] },
+  trk_home_ruby_amulet: { bone: "chest", at: [0, 0, 0] },
+  trk_home_amethyst_ring: { bone: "handR", at: [0, 0, 0] },
 };
 export const WORN_TRINKETS = Object.keys(PLACES);
 
-/** A cut stone: a table, a girdle and a point, paler where the light would catch it. Faces +z. */
-function stone(s: Shapes, x: number, y: number, z: number, w: number, h: number, d: number, gem: P, lit: P) {
-  const ring = (k: number, dz: number): P[] => Array.from({ length: 6 }, (_, j) => { const a = (-Math.PI * j) / 3 + Math.PI / 2; return [x + Math.cos(a) * w * k, y + Math.sin(a) * h * k, z + dz] as const; });
-  s.loft([ring(1, 0), ring(1, d * 0.4), ring(0.55, d)], (i, j) => (i && (j === 0 || j === 5) ? lit : gem));
+const unit = (a: P): P => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const along = (at: P, ...by: [P, number][]): P => [0, 1, 2].map((i) => by.reduce((t, [d, k]) => t + d[i] * k, at[i])) as unknown as P;
+
+/** A cut stone lying on `at`, its face towards `out`: `n` sides, a girdle and a table, paler where the light would catch it. */
+function stone(s: Shapes, at: P, out: P, n: number, w: number, h: number, d: number, gem: P, lit: P) {
+  const z = unit(out), x = unit(cross(Math.abs(z[1]) > 0.9 ? [0, 0, -1] : [0, 1, 0], z)), y = cross(z, x);
+  const ring = (k: number, up: number) => Array.from({ length: n }, (_, j) => { const a = (-2 * Math.PI * j) / n + Math.PI / 2; return along(at, [x, Math.cos(a) * w * k], [y, Math.sin(a) * h * k], [z, up]); });
+  s.loft([ring(1, 0), ring(0.55, d)], (_, j) => (j === 0 || j === n - 1 ? lit : gem));
 }
 
-function shape(id: string): number[] {
+/** Painted Dusk on something too small to be lit well: warm where it faces up, violet where it faces the ground. */
+function dusk(rows: number[]) {
+  for (let i = 0; i < rows.length; i += 18) {
+    const at = (k: number): P => [rows[i + k * 6], rows[i + k * 6 + 1], rows[i + k * 6 + 2]], a = at(0), b = at(1), c = at(2);
+    const up = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]))[1];
+    const to = up > 0 ? [255, 222, 164] : [66, 48, 98], k = Math.abs(up) * (up > 0 ? 0.3 : 0.5);
+    for (let v = 0; v < 3; v++) for (let j = 0; j < 3; j++) rows[i + v * 6 + 3 + j] += (to[j] - rows[i + v * 6 + 3 + j]) * k;
+  }
+  return rows;
+}
+
+function shape(id: string, bare = false): number[] {
   const s = new Shapes();
   if (id === "trk_hound_bell") {
-    // Boe's red leather, a brass ring and the bell, hung from the belt at the origin
-    s.strap([0, 12, 0], [0, -62, 0], [0, 0, 1], 24, 8, RED);
-    s.strap([0, -52, 0], [0, -66, 0], [0, 0, 1], 30, 13, GOLD);
-    houndBell(s, 0, -58, 0, 38, 8);
-    return s.rows;
+    // Boe's red leather, a brass ring and the bell, hung from the belt at the origin: he was a very large hound
+    s.strap([0, 14, 0], [0, -66, 0], [0, 0, 1], 42, 12, RED);
+    s.strap([0, -54, 0], [0, -72, 0], [0, 0, 1], 52, 20, GOLD);
+    houndBell(s, 0, -58, 0, 60, 8);
+    return dusk(s.rows);
   }
   const [gem, lit, metal] = GEMS[id];
   if (id.endsWith("_ring")) {
-    ring(s, 13, gem, lit, metal);
-    return s.rows;
+    ring(s, 0, bare ? 0 : -70, bare ? 0 : 30, 13, 6, 5, gem, lit, metal);
+    if (bare) return s.rows;
+    // the ring's cuff, a stone on every side the arm shows, and the strap between them
+    band(s, 0, 62, 0, 50, 8, 40, 6, metal);
+    for (const [x, z] of [[-1, -0.75], [-1, 0.6], [0.3, 1]]) { const d = unit([x, 0, z]); stone(s, along([0, 62, 0], [d, 50]), d, 4, 36, 42, 24, gem, lit); }
+    s.strap([0, 24, 52], [0, -64, 46], [1, 0, 0], 11, 5, metal);
+    return dusk(s.rows);
   }
-  // a chain from the shoulders, a bezel and the stone
-  for (const x of [-1, 1]) s.strap([92 * x, 74, -22], [6 * x, -64, 4], [x * 0.6, 0.55, 0.58], 9, 6, metal);
-  s.turned([0, -78, 4], [[0, 8], [16, 6]], 5, metal);
-  const back = (k: number, z: number): P[] => Array.from({ length: 6 }, (_, j) => { const a = (-Math.PI * j) / 3 + Math.PI / 2; return [Math.cos(a) * 32 * k, -112 + Math.sin(a) * 40 * k, z] as const; });
-  s.loft([back(0.9, -4), back(1, 6)], metal);
-  stone(s, 0, -112, 4, 25, 32, 18, gem, lit);
-  return s.rows;
+  collar(s, gem, lit, metal);
+  return dusk(s.rows);
 }
 
-/** A band round the y axis, `r` its inner radius, with its stone on +z. */
-function ring(s: Shapes, r: number, gem: P, lit: P, metal: P) {
-  const N = 10, w = 5, t = 4;
-  const at = (k: number, rr: number, y: number): P => [Math.sin((2 * Math.PI * k) / N) * rr, y, Math.cos((2 * Math.PI * k) / N) * rr];
+/** A livery collar: links of metal and enamel round the shoulders, over the cloak, the amulet before and its fellow stone behind. */
+function collar(s: Shapes, gem: P, lit: P, metal: P) {
+  const N = 14, wide = 19, enamel = gem.map((c) => c * 0.62) as unknown as P; // enamel is duller than the stone it matches
+  const at = (k: number): P => { const a = (2 * Math.PI * k) / N, front = Math.cos(a); return [Math.sin(a) * 178, 138 - 62 * front * front - (front < 0 ? 0 : 10 * front), front > 0 ? front * 172 : front * 196]; };
+  const out = (k: number): P => { const a = (2 * Math.PI * k) / N; return unit([Math.sin(a) * 0.45, 0.25 + 0.9 * Math.sin(a) ** 2, Math.cos(a)]); };
+  const edge = (k: number, side: number, up: number): P => { const t = unit([0, 1, 2].map((i) => at(k + 1)[i] - at(k - 1)[i]) as unknown as P), n = out(k); return along(at(k), [unit(cross(n, t)), side * wide], [n, up]); };
   for (let k = 0; k < N; k++) {
-    const c = [at(k, r + t, -w), at(k, r + t, w), at(k, r, w), at(k, r, -w)], d = [at(k + 1, r + t, -w), at(k + 1, r + t, w), at(k + 1, r, w), at(k + 1, r, -w)];
-    for (let j = 0; j < 4; j++) s.quad(c[j], d[j], d[(j + 1) % 4], c[(j + 1) % 4], metal);
+    const paint = k % 2 ? enamel : metal;
+    s.quad(edge(k, -1, 0), edge(k + 1, -1, 0), edge(k + 1, 0, 12), edge(k, 0, 12), paint);
+    s.quad(edge(k, 0, 12), edge(k + 1, 0, 12), edge(k + 1, 1, 0), edge(k, 1, 0), paint);
   }
-  stone(s, 0, 0, r + 2, 10, 12, 11, gem, lit);
-  return s.rows;
+  for (const [k, w, h] of [[0, 40, 50], [N / 2, 34, 44]] as const) {
+    const n = out(k), low = along(at(k), [[0, -1, 0], h + 6], [n, 6]);
+    stone(s, low, n, 6, w * 1.3, h * 1.25, 9, metal, metal);
+    stone(s, along(low, [n, 9]), n, 6, w * 0.95, h * 0.95, 16, gem, lit);
+  }
+}
+
+/** A band round the y axis at (x, y, z): `r` its inner radius, `t` thick, `w` half its width. Its inside is never seen. */
+function band(s: Shapes, x: number, y: number, z: number, r: number, t: number, w: number, n: number, metal: P) {
+  const at = (k: number, rr: number, up: number): P => [x + Math.sin((2 * Math.PI * k) / n) * rr, y + up, z + Math.cos((2 * Math.PI * k) / n) * rr];
+  for (let k = 0; k < n; k++) {
+    const c = [at(k, r, -w), at(k, r + t, -w), at(k, r + t, w), at(k, r, w)], d = [at(k + 1, r, -w), at(k + 1, r + t, -w), at(k + 1, r + t, w), at(k + 1, r, w)];
+    for (let j = 0; j < 3; j++) s.quad(c[j], d[j], d[j + 1], c[j + 1], metal);
+  }
+}
+
+/** The ring itself, its stone on +z. */
+function ring(s: Shapes, x: number, y: number, z: number, r: number, w: number, n: number, gem: P, lit: P, metal: P) {
+  band(s, x, y, z, r, 4, w, n, metal);
+  stone(s, [x, y, z + r + 2], [0, 0, 1], 6, 11, 13, 11, gem, lit);
 }
 
 /** The mesh for a trinket, hung from its own origin; null when the item has no look. */
-export function trinketMesh(id: string): THREE.Mesh | null {
-  return PLACES[id] ? facets(shape(id), "worn:" + id, 0) : null;
+export function trinketMesh(id: string, bare = false): THREE.Mesh | null {
+  return PLACES[id] ? facets(shape(id, bare), "worn:" + id, 0) : null;
 }
 
 type Body = { bones: Record<string, THREE.Object3D>; mesh: THREE.Object3D };
@@ -109,6 +149,12 @@ export class TrinketWear {
       this.settle();
     }
     if (place.swings) this.sway(dt);
+    if (place.bone === "chest") {
+      // over a breastplate the collar lies on the steel, not under it
+      const chest = armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])).chest, plate = !!chest && chest !== "leather";
+      this.mesh.scale.set(plate ? 1.04 : 1, 1, plate ? 1.3 : 1);
+      this.mesh.position.y = plate ? 0.01 : 0;
+    }
     if (this.inHand && hand && this.inHand.parent !== hand) hand.add(this.inHand);
   }
 
@@ -121,10 +167,10 @@ export class TrinketWear {
     this.mesh.position.set(...PLACES[id].at);
     if (id.endsWith("_ring")) {
       // an archer's thumb ring: round the thumb where it closes over the haft, the stone up towards the eye
-      this.inHand = trinketMesh(id)!;
-      const along = new THREE.Vector3(-0.021, 0.01, -0.017).normalize();
-      const up = new THREE.Vector3(0, 1, 0.35).projectOnPlane(along).normalize();
-      this.inHand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along.clone().cross(up), along, up));
+      this.inHand = trinketMesh(id, true)!;
+      const thumb = new THREE.Vector3(-0.021, 0.01, -0.017).normalize();
+      const up = new THREE.Vector3(0, 1, 0.35).projectOnPlane(thumb).normalize();
+      this.inHand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(thumb.clone().cross(up), thumb, up));
       this.inHand.position.set(-0.0245, 0.036, 0.0305);
       this.inHand.scale.setScalar(1.45);
     }

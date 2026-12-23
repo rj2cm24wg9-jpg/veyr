@@ -9,7 +9,7 @@ export const SAPPHIRE = 0x2f6fe0;
 
 export function circletParts({ add, panel, lathe }: ArmourKit, a: ArmourLook) {
   if (a.head !== "circlet") return;
-  const z = -0.033, y = 0.118, r = 0.12, deep = 1.16;
+  const z = -0.02, y = 0.112, r = 0.102, deep = 1.05;
   add("head", lathe([[r - 0.01, y - 0.011], [r, y - 0.011], [r, y + 0.011], [r - 0.01, y + 0.011], [r - 0.01, y - 0.011]], 16, deep).translate(0, 0, z), GOLD_COL.base);
   const gem = (s: number) => [[0, -s * 1.3], [s, 0], [0, s * 1.3], [-s, 0]] as const;
   const on = (t: number, out: number) => [Math.sin(t) * (r + out), z + Math.cos(t) * (r * deep + out)] as const;

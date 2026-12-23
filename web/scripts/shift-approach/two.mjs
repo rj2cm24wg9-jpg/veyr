@@ -152,6 +152,24 @@ try {
   await both((p, i) => go(p, ...(i ? NEAR : BESIDE)));
   assert.ok((await until(async () => (await both(line)).every((q, i) => q.reds > r0[i].reds), { timeout: 8000, every: 50 })).ok, "and rings again for both");
   console.log("hauled up when both had gone, and rang again when they came back");
+
+  // Ada was there for a clean lift: she tells Mara, and rides it down and up while Bel, on foot, watches from the line
+  await both((p) => go(p, ...HALL)); assert.ok((await until(async () => (await both(line)).every((q) => q.uTurn > 1.8), { timeout: 40000 })).ok, "at the top for both");
+  await A.teleport("over", 6, 12); await A.frames(3, 60000); await A.clearModals();
+  assert.ok(await A.V("talkNpc", "mara")); assert.ok((await says(A, /not a trap/)).ok, "Mara hears of it");
+  await A.page.getByText("I'll ride it.").click();
+  const ada = () => B.page.evaluate(() => window.__veyr.online().remotes?.find?.((r) => r.name === "Ada") ?? window.__veyr.online().players?.find?.((r) => r.name === "Ada") ?? null);
+  await go(B, ...BACK); await go(A, DIAL.x - 0.9, DIAL.z - 1.6); await sleep(4000); await face(B);
+  for (const [label, turn] of [[/Ride the lift down/, -1.5], [/Ride the lift up/, 1.8]]) {
+    assert.ok((await says(A, label, 40000)).ok, "offered: " + label);
+    const from = (await line(B)).reds; let seen = 0; await A.V("interact");
+    const far = turn > 0 ? DIAL.z : LANDING.z, there = async () => { const q = await line(B); if (Math.abs(q.uTurn) < 1.4) seen++; return Math.abs((await A.state()).z - far) < 4 && Math.abs((await A.state()).z - LANDING.z) > 1 && (turn > 0 ? q.uTurn > turn : q.uTurn < turn); };
+    if (turn > 0) { await sleep(2200); await shot(B, "mobile", "friend-rides"); }
+    assert.ok((await until(there, { timeout: 60000, every: 80 })).ok, `carried, and Bel's needle goes with her: ${JSON.stringify([await A.state().then((q) => [q.x - OX.mine, q.z]), await line(B)])}`);
+    assert.equal((await line(B)).reds, from, "no bells for a rider"); console.log("  Bel saw the needle moving", seen, "times;", JSON.stringify(await ada())?.slice(0, 160));
+    await sleep(1500);
+  }
+  console.log("ridden down and up, and the friend's cage goes with the rider");
   for (const p of [A, B]) { assert.deepEqual(p.errors, [], p.name); assert.deepEqual(p.rpcFails, [], p.name); }
   console.log("ok:", tier, "no page errors, no refused calls");
 } catch (e) { for (const [p, n] of [[A, "a"], [B, "b"]]) { console.log(n, JSON.stringify(p && (await line(p).catch(() => 0)))); await p?.page.screenshot({ path: join(out, `two-failed-${tier}-${n}.png`) }).catch(() => {}); } throw e; } finally { await browser.close(); stack.stop(); }

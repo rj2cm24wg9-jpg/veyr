@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SEAMS, mineCenter } from "../data/mining.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
-import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, SETTLE, onTreadle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
+import { BELL, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, SETTLE, onTreadle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
 
 const DT = 0.05;
 const run = (r: ShaftRun, secs: number, open: boolean, at: Spot[]) => {
@@ -247,7 +247,7 @@ test("a friend who comes in late finds the line as the others have it", () => {
 });
 
 test("a note is only taken when it is one, when you are new, and when Bram has fallen", () => {
-  for (const note of [undefined, null, "9", NaN, -1, 0, 6, 7, 9.5, 1e9, {}]) {
+  for (const note of [undefined, null, "9", NaN, -1, 0, 7, 15, 9.5, 1e9, {}]) {
     const r = new ShaftRun();
     r.step(DT, true, [mouth, hall], [{ ...hall, note }]);
     assert.deepEqual([r.st, r.gold], ["up", Infinity], String(note));
@@ -263,4 +263,54 @@ test("a note is only taken when it is one, when you are new, and when Bram has f
   assert.ok(Number.isInteger(old.note));
   old.leave();
   assert.equal(old.note, undefined);
+});
+
+test("the lift is ridden up: whoever is in the cage takes it with them, for no gold, and it comes down on nobody", () => {
+  const r = new ShaftRun(), friend = new ShaftRun(), rider = { ...LANDING };
+  for (const q of [r, friend]) run(q, 12, true, [by]);
+  assert.equal(r.st, "down");
+  assert.deepEqual(run(r, SHAFT.board - 0.1, true, [rider]), [], "a moment to step in");
+  let t = 0;
+  for (; r.lift < 0.9; t += DT) for (const q of [r, friend]) q.step(DT, true, [rider]);
+  assert.ok(t < SHAFT.rise, "out before the top");
+  // the friend hears of it a little late: the rider is still high in the cage as it gets there
+  const late = [...run(friend, 0.5, true, [{ ...LANDING, up: 1 }]), ...run(friend, 4, true, [mouth])];
+  assert.deepEqual(late.filter((e) => e !== "ready"), [], "and it is not let down again for them");
+  assert.deepEqual(run(r, 4, true, [{ x: MOUTH_STEP.x, z: MOUTH_STEP.z }]), ["ready"], "no gold for a ride");
+  assert.deepEqual([r.st, friend.st], ["up", "up"]);
+});
+
+test("and down: let down gently with its rider, who steps out in front of it", () => {
+  const r = new ShaftRun(), at = { x: MOUTH_STEP.x, z: MOUTH_STEP.z };
+  run(r, 8, true, [at]);
+  assert.equal(r.st, "up");
+  const ev = run(r, SHAFT.lower + 0.1, true, [{ ...LANDING, up: 1 }]);
+  assert.ok(!ev.includes("bell") && !ev.includes("land") && ev.includes("set"), "no bells and no fall: " + ev);
+  assert.deepEqual([r.st, r.lift], ["down", 0]);
+  assert.deepEqual(run(r, 5, true, [{ ...DEEP_STEP }]), [], "it waits, as it does for anyone standing by");
+  assert.equal(r.st, "down");
+  assert.ok(Math.hypot(DEEP_STEP.x - LANDING.x, DEEP_STEP.z - LANDING.z) > 1.1 + 0.42, "clear of the cage");
+  for (const s of [DEEP_STEP, MOUTH_STEP]) assert.ok(mineInside(s.x, s.z), "on the mine's floor");
+  assert.ok(Math.hypot(MOUTH_STEP.x - DIAL.x, MOUTH_STEP.z - DIAL.z) < 2.6 && Math.hypot(MOUTH_STEP.x - DIAL.x, MOUTH_STEP.z - DIAL.z) > 0.9, "beside the dial");
+  // somebody under a hanging cage, on their own feet, still has the bells to run from
+  const s = new ShaftRun();
+  run(s, 8, true, [at]);
+  assert.deepEqual(run(s, 1, true, [{ ...LANDING }]).filter((e) => e !== "wake"), ["bell", "bell"]);
+});
+
+test("a friend who sees the ride begin late has the cage catch up with its rider, both ways", () => {
+  for (const down of [false, true]) {
+    const mine = new ShaftRun(), theirs = new ShaftRun(), at = { x: MOUTH_STEP.x, z: MOUTH_STEP.z };
+    for (const q of [mine, theirs]) run(q, 12, true, [down ? at : by]);
+    const me = () => ({ ...LANDING, up: down ? 1 : 0 });
+    run(mine, (down ? 0 : SHAFT.board) + 0.4, true, [me()]);
+    if (!down) run(theirs, SHAFT.board, true, [{ ...LANDING, up: 0 }]);
+    let gap = 0;
+    for (let t = 0; t < 1.9; t += DT) {
+      mine.step(DT, true, [me()]);
+      theirs.step(DT, true, [{ ...LANDING, up: mine.lift }]);
+      if (t > 1) gap = Math.max(gap, Math.abs(mine.lift - theirs.lift));
+    }
+    assert.ok(gap < 0.12, `${down ? "down" : "up"}: ${gap.toFixed(2)} of the shaft apart`);
+  }
 });

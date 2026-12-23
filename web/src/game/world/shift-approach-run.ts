@@ -8,7 +8,8 @@
  * from a friend: from his `note`, one small number, when it comes with where he stands, and else from his weight on the treadle.
  */
 
-export type Spot = { x: number; z: number };
+/** `up`: how high in the shaft they are, as `lift` has it: above the floor they are in the cage. */
+export type Spot = { x: number; z: number; up?: number };
 
 /** Local to the mine. The landing is where the Shift Below comes up (bosses/shift-below.ts, SHIFT_BELOW.x and .z). */
 export const LANDING = { x: -2.5, z: 61.4 } as const;
@@ -35,6 +36,9 @@ export const SHAFT = {
   /** how long it waits, with nobody by, before it is hauled up, and how long that takes */
   linger: 1.5,
   rise: 3,
+  /** standing in the cage this long rings it up; let down with somebody in it, it takes this long, and falls on nobody */
+  board: 0.8,
+  lower: 3,
   /** standing on the treadle this long winds the cage up */
   press: 0.5,
   /** after a clean lift, how long the gold takes to run from the landing to the mouth */
@@ -69,16 +73,22 @@ function arc(a: number, r: number) {
   return { x: LANDING.x + Math.sin(a) * r, z: LANDING.z + Math.cos(a) * r, yaw: a };
 }
 
-/** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. */
-export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise";
-export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met";
+/** Where a rider steps out: beside the dial, and in front of the cage. */
+export const MOUTH_STEP = { x: 2.8, z: 8 } as const;
+export const DEEP_STEP = { x: LANDING.x, z: LANDING.z - 2 } as const;
+
+/** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. lower: let down with a rider. */
+export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise" | "lower";
+export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met" | "set";
 /** Somebody else down here, with the note their game sends of what they see. */
 export type Friend = Spot & { note?: unknown };
-const STATES: readonly CageState[] = ["sealed", "up", "tell", "fall", "down", "rise"];
+const STATES: readonly CageState[] = ["sealed", "up", "tell", "fall", "down", "rise", "lower"];
 /** this long after you come in, a friend's note is still taken for the truth; after that yours is as good */
 export const SETTLE = 6;
 
 const away = (p: Spot) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z);
+/** In the cage: it is solid to anyone who has not stepped in to ride it, so where they stand says so to every client. */
+const inside = (p: Spot) => away(p) < 0.35;
 /** How far down the line somebody has come: 0 at its start, 1 at the landing. Beyond the landing is all of it. */
 const RUN = LANDING.z - SHAFT.from;
 export const along = (z: number) => Math.max(0, Math.min(1, (z - SHAFT.from) / (LANDING.z - SHAFT.from)));
@@ -104,6 +114,9 @@ export class ShaftRun {
   /** where the haul up started from */
   private base = 0;
   private bells = 0;
+  /** how long somebody has been in the cage; and whether it moved with them in it, or fell on them: they have to be seen out of it to be a new rider */
+  private aboard = 0;
+  private carried = false;
   private seen = false;
   /** seconds down here, until what you see is settled */
   private fresh = 0;
@@ -133,6 +146,8 @@ export class ShaftRun {
       this.stale = false;
       this.gold = Infinity;
       this.wound = false;
+      this.aboard = 0;
+      this.carried = false;
       this.clear = true;
       this.lit = 0;
       this.met = false;
@@ -175,11 +190,22 @@ export class ShaftRun {
     this.lit = goal > was ? Math.min(goal, was + (dt * 10) / RUN) : Math.max(goal, was - (dt * 5) / RUN);
     if (was === 0 && this.lit > 0) out.push("wake");
 
+    const riders = players.filter(inside);
+    this.aboard = this.st === "down" && riders.length && !this.carried ? this.aboard + dt : 0;
+    if (!riders.length) this.carried = false;
+
     if (this.st === "sealed" && open && this.seal <= 0) this.haul(out);
-    else if (this.st === "up" && near) {
+    else if ((this.st === "up" || this.st === "tell") && !this.carried && riders.some((p) => (p.up ?? 0) > 0.25)) {
+      this.go("lower");
+      this.gold = Infinity;
+    } else if (this.st === "up" && near) {
       this.go("tell");
       this.bells = 0;
       this.gold = Infinity;
+    }
+    // a friend's ride is seen a moment late: the cage makes up for it, or they would be through its roof
+    if (this.carried || this.st === "lower") for (const p of riders) {
+      if (p.up !== undefined && (this.st === "rise" ? p.up > this.lift + 0.03 : this.st === "lower" && p.up < this.lift - 0.03)) this.t += dt * 2;
     }
     if (this.st === "tell") {
       if (!by) {
@@ -198,6 +224,7 @@ export class ShaftRun {
         out.push("land");
         this.clear = !players.some(under);
         this.stale = this.press > 0;
+        this.carried = riders.length > 0;
         this.go("down");
       }
     } else if (this.st === "down") {
@@ -205,8 +232,20 @@ export class ShaftRun {
         this.haul(out);
         this.wound = true;
         out.push("wind");
+      } else if (this.aboard >= SHAFT.board) {
+        this.haul(out);
+        this.carried = true;
       } else if (by) this.t = 0;
       else if (this.t > SHAFT.linger) this.haul(out);
+    } else if (this.st === "lower") {
+      const k = Math.min(1, this.t / SHAFT.lower);
+      this.lift = 1 - k * k * (3 - 2 * k);
+      if (k === 1) {
+        out.push("set");
+        this.clear = this.carried = true;
+        this.stale = this.press > 0;
+        this.go("down");
+      }
     } else if (this.st === "rise") {
       const k = Math.min(1, this.t / SHAFT.rise);
       this.lift = this.base + (1 - this.base) * k * k * (3 - 2 * k);

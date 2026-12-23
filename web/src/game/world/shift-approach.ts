@@ -7,7 +7,8 @@ import { Decal } from "../engine/fx";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import { mineFloor } from "./mineLayout";
-import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, SIGNS, ShaftRun, TIP, TREADLE, along, blow, needle, under } from "./shift-approach-run";
+import { BELL, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, ShaftRun, TIP, TREADLE, along, blow, needle, under } from "./shift-approach-run";
+import { LIFT } from "../systems/shift-lift.ts";
 import type { ZoneBuild, ZoneEnv } from "./zone";
 import { buildMine } from "./zones/mine";
 
@@ -20,6 +21,8 @@ import { buildMine } from "./zones/mine";
  * away over it afterwards and it is hauled up, to ring again when you return. Or stay, and stand on the treadle: your weight
  * winds it up, and if nobody was under it when it fell, gold runs up the whole line and burns there until it rings again.
  * A friend who comes in late finds it as you have it (ShaftRun.note).
+ * Once Mara has heard of it (systems/shift-lift.ts) it can be ridden: down from the dial, up from the cage. Where the rider
+ * stands tells every client, so a friend sees the cage carry them.
  *
  * It wraps the mine's own builder and changes nothing in it. The rules are in shift-approach-run.ts. It saves nothing: it
  * reads the world's flag for Bram. When the Shift Below itself is registered it comes up at this very spot, so then this
@@ -234,6 +237,7 @@ function bellX(i: 0 | 1) {
   return (X + POSTS[i].x + Math.cos(POSTS[i].turn) * BELL.out).toFixed(3);
 }
 
+type ZonePlayer = ReturnType<ZoneEnv["players"]>[number];
 const { bounds: B } = ZONES.mine;
 const inMine = (p: { x: number; z: number }) => p.x - X > B.minX - 5 && p.x - X < B.maxX + 5 && p.z > B.minZ - 10 && p.z < B.maxZ + 5;
 
@@ -256,9 +260,26 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     return o.geometry;
   };
   if (fight) void loadModel(SIGN).then((s) => dress((n) => geo(s.scene, n)), (err) => console.warn("shift approach: the signs failed to load", err));
+  /** You, in the cage: down from the mouth or up from the landing (systems/shift-lift.ts says who may). */
+  let ride: { up: boolean; t: number } | null = null;
+  const ground = b.groundAt;
+  // the cage's floor is under its rider
+  b.groundAt = (px, pz) => (ride && Math.hypot(px - x, pz - z) < 0.6 ? floor + run.lift * high : ground(px, pz));
+  const stepOut = (me: ZonePlayer, to: { x: number; z: number }) => {
+    ride = null;
+    me.x = X + to.x;
+    me.z = to.z;
+    me.y = ground(me.x, me.z);
+  };
+  const board = (up: boolean) => {
+    ride = { up, t: 0 };
+    env.audio.clack();
+    env.say(up ? "You pull the bar." : "You ring, and step in. Down it goes.");
+  };
+  const canRide = (at: "up" | "down") => !ride && LIFT.rides && run.st === at;
   if (!fight) {
     b.root.add(hoist, ring!.mesh);
-    env.col.circle(x, z, 1.1, () => run.landed);
+    env.col.circle(x, z, 1.1, () => run.landed && !ride);
     for (const p of POSTS) env.col.circle(X + p.x, p.z, 0.2);
     for (const p of MARKS) env.col.circle(X + p.x, p.z, 0.1);
     env.col.circle(X + TREADLE.x + TREADLE.post, TREADLE.z, 0.12);
@@ -307,6 +328,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     // it only runs while you are down here: a gap is a visit that ended
     if (t - last > 1 || t < last) {
       run.leave();
+      ride = null;
       late = 0;
     }
     last = t;
@@ -314,9 +336,27 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     // a friend's zone is known a moment before their place is: until then they stand somewhere far outside the mine
     const all = env.players().filter((p) => !p.dead && p.zone === "mine" && inMine(p));
     const me = env.players()[0], here = !!me && !me.dead && me.zone === "mine";
+    if (ride) {
+      ride.t += dt;
+      if (!here) ride = null;
+      else if (ride.up && run.st === "rise" && run.lift > 0.9) {
+        stepOut(me, MOUTH_STEP);
+        env.audio.bell(0.2, 330);
+        env.say("Up, and out by the dial.");
+        LIFT.reach("ridden");
+      } else if (!ride.up && run.st === "down") {
+        stepOut(me, DEEP_STEP);
+        LIFT.reach("ridden");
+      } else if (run.st === "sealed" || ride.t > 8) stepOut(me, DEEP_STEP);
+      else {
+        me.x = x;
+        me.z = z;
+      }
+    }
     const mine = here ? { x: me.x - X, z: me.z } : null;
     const close = mine ? Math.hypot(mine.x - LANDING.x, mine.z - LANDING.z) : 99;
-    const spots = all.map((p) => ({ x: p.x - X, z: p.z }));
+    // your own ride down starts at the top; a friend's shows by how high they stand
+    const spots = all.map((p) => ({ x: p.x - X, z: p.z, up: p === me ? (ride && !ride.up ? 1 : 0) : Math.max(0, (p.y - floor) / high) }));
     // with the fight in place nobody comes near this cage, because there is none
     const events = run.step(dt, env.flag("bram"), fight ? spots.filter((p) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z) > SHAFT.leave) : spots,
       fight ? [] : all.filter((p) => p !== me).map((p) => ({ x: p.x - X, z: p.z, note: (p as { zs?: unknown }).zs })));
@@ -332,7 +372,8 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       } else if (e === "clean" && mine) {
         // for everybody down here: it runs past whoever is on the line, or at the dial
         peal = 0;
-        env.say(close < 16 ? "A clean lift, and nobody under it. The whole line answers." : "Gold runs up the line. A clean lift, down at the landing.");
+        const news = LIFT.reach("lifted") ? " Mara, at Hearthfen's forge, should hear of it." : close < 16 ? " The whole line answers." : "";
+        env.say((close < 16 ? "A clean lift, and nobody under it." : "Gold runs up the line. A clean lift, down at the landing.") + news);
       } else if (e === "met") {
         late = 1.4; // when you have got your bearings
       } else if (e === "bell" && close > 16) {
@@ -351,7 +392,9 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         const dmg = mine && under(mine) ? blow(me.hp) : 0;
         if (dmg) env.hurt(dmg, x, z);
         else env.say("Down, and nobody in it. Over the treadle, a lamp has lit.");
-      } else if (e === "haul" && settle < 1e6) env.say(events.includes("wind") ? "The drum takes your weight. Up it goes." : "Up it goes again.");
+      } else if (e === "set") env.audio.thud();
+      else if (e === "haul" && ride) env.audio.clack();
+      else if (e === "haul" && settle < 1e6) env.say(events.includes("wind") ? "The drum takes your weight. Up it goes." : "Up it goes again.");
       else if (e === "ready") {
         // one low stroke: it hangs at the top, and will come again
         env.audio.bell(0.12, 196);
@@ -364,7 +407,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     }
     // the bells climb with the gold
     if (peal < PEAL.length && run.gold >= peal * 0.42) env.audio.bell(close < 16 ? 0.2 : 0.09, PEAL[peal++]);
-    if (run.st === "rise" && close < 16 && (click -= dt) <= 0) {
+    if ((run.st === "rise" || run.st === "lower") && close < 16 && (click -= dt) <= 0) {
       env.audio.clack();
       click = 0.42;
     }
@@ -395,15 +438,16 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   if (!fight) {
     b.interacts = [...(b.interacts ?? []), {
       x: X + DIAL.x, z: DIAL.z, r: 2.2,
-      label: () => "Read the lift's dial",
-      act: () => env.say(
+      label: () => (ride ? null : canRide("up") ? "Ride the lift down" : "Read the lift's dial"),
+      act: () => canRide("up") ? board(false) : env.say(
         run.st === "sealed" ? "The lift stands at the bottom. The needle is stiff with roots: a warden's work."
           : run.st === "down" ? "The lift is down, at the end of the rails."
             : run.st === "up" ? "The lift is up, past the Cart Hall. Nobody has wound it." : "The needle is moving."),
     }, {
       x, z, r: 2.6,
-      label: () => (run.st === "sealed" ? "Look at the seal" : run.st === "down" ? "Look in the cage" : null),
+      label: () => (run.st === "sealed" ? "Look at the seal" : run.st !== "down" || ride ? null : canRide("down") ? "Ride the lift up" : "Look in the cage"),
       act: () => {
+        if (canRide("down")) return board(true);
         if (run.st === "sealed") return env.say("A warden's roots, sealed with sap. Bram's. It will not move while he stands.");
         env.audio.clack();
         env.say(looked ? "Still empty. There is a treadle back by the rails, under a lamp. It would wind it up." : "Empty. The bar is still warm, as if somebody had just stepped out.");

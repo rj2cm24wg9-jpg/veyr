@@ -32,6 +32,7 @@ import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
 import { CapTalk } from "./ui/CapTalk";
 import { FirstLoopOr } from "./ui/FirstLoop";
+import { ShiftJournal, ShiftLine, ShiftTalk } from "./ui/ShiftLift";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
@@ -746,7 +747,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const hungerState = hud.hungerState;
   const ref = useMedia(REF_LAYOUT);
   const objective = hud.objective;
-  const tracker = <FirstLoopOr api={api} hud={hud} onCraft={() => { bagTabHint.current = "craft"; api.press("bag"); }}>{objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null}</FirstLoopOr>;
+  const tracker = <><FirstLoopOr api={api} hud={hud} onCraft={() => { bagTabHint.current = "craft"; api.press("bag"); }}>{objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null}</FirstLoopOr><ShiftLine hud={hud} /></>;
   const { xp: xpNow, xpLo, xpHi } = hud;
   const xp = xpLabel(xpNow, xpLo, xpHi);
   return (
@@ -885,9 +886,9 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {mode === "bag" && <Bag api={api} hud={hud} />}
-      {mode === "talk" && hud.talk && <CapTalk hud={hud}>{(h) => <Talk api={api} hud={h} />}</CapTalk>}
+      {mode === "talk" && hud.talk && <CapTalk hud={hud}>{(h) => <ShiftTalk hud={h}>{(g) => <Talk api={api} hud={g} />}</ShiftTalk>}</CapTalk>}
       {mode === "shop" && hud.shop && <Shop api={api} hud={hud} />}
-      {mode === "journal" && <NoticeboardOr api={api} hud={hud}><Journal api={api} hud={hud} /></NoticeboardOr>}
+      {mode === "journal" && <NoticeboardOr api={api} hud={hud}><ShiftJournal api={api} hud={hud}>{(a, h) => <Journal api={a} hud={h} />}</ShiftJournal></NoticeboardOr>}
       {mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
       {banner && mode !== "title" && (
         <div className="vm-banner" key={banner.at} role="status">

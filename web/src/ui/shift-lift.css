@@ -1,0 +1,31 @@
+/* the lift at Lanternvein: one small line under the objective */
+.vm-shift-line {
+  justify-self: center;
+  width: fit-content;
+  margin: 2px auto 0;
+  font-size: var(--fs-small);
+  line-height: 1.2;
+  text-align: center;
+  color: #e6c27a;
+  text-shadow: 0 1px 3px #000, 0 0 10px rgba(var(--shade-rgb), 0.6);
+}
+.vm-shift-line i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 2px 0;
+  border-radius: 50%;
+  background: #d9962f;
+  box-shadow: 0 0 6px #d9962f;
+}
+/* the place's name and the toast have this spot while they are up, as they do with the objective's own second line */
+.vm-top:has(.vm-place) .vm-shift-line,
+#root:has(.vm-toast:not(.vm-build-toast)) .vm-top .vm-shift-line { visibility: hidden; }
+
+/* on a phone it hangs over the world, so it has the objective's own dark behind it */
+@media (max-width: 600px) and (orientation: portrait) {
+  .vm-top .vm-shift-line {
+    padding: 1px 14px 2px;
+    background: linear-gradient(90deg, transparent, rgba(14, 12, 10, 0.6) 14%, rgba(14, 12, 10, 0.6) 86%, transparent);
+  }
+}

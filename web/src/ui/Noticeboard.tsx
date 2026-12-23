@@ -4,6 +4,7 @@ import { codes, keyLabel } from "../game/bindings";
 import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts";
 import { CASTLE_ID } from "../game/systems/castle-loop.ts";
 import { BRAMBLE_ID } from "../game/systems/bramble-loop.ts";
+import { LOST, pathLost } from "../game/systems/lost-path.ts";
 import { PENN_ID } from "../game/systems/penn-loop.ts";
 import { SWORD_ID } from "../game/systems/sword-loop.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
@@ -73,9 +74,9 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   // what the board says is settled as it opens, so reading it does not change the words under the reader
   const [closing] = useState(() => hud.ember && ["new", "read"].includes(boardRead(who)));
   const quiet = notices.some((n) => n.id === "q_wolves" && n.state === "done");
-  const [second] = useState(() => quiet && ["new", "done"].includes(boardRead(wolvesOf(who))));
+  const [second] = useState(() => quiet && ["new", "read", "done"].includes(boardRead(wolvesOf(who))));
   const paid = notices.some((n) => n.id === "q_mara" && n.state === "done");
-  const [third] = useState(() => paid && ["new", "done"].includes(boardRead(copperOf(who))));
+  const [third] = useState(() => paid && ["new", "read", "done"].includes(boardRead(copperOf(who))));
   const armed = hud.items.some((i) => i.id === SWORD_ID);
   const [fourth] = useState(() => armed && ["new", "done"].includes(boardRead(swordOf(who))));
   const beaten = notices.some((n) => n.id === CASTLE_ID && n.state === "done");
@@ -84,19 +85,21 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [fifth] = useState(() => smoked && ["new", "read", "done"].includes(boardRead(pennOf(who))));
   const walked = notices.some((n) => n.id === BRAMBLE_ID && n.state === "done");
   const [seventh] = useState(() => walked && ["new", "read", "done"].includes(boardRead(brambleOf(who))));
-  const errand: Record<string, ReturnType<typeof useBoardRead>> = { [PENN_ID]: useBoardRead(pennOf(who)), [BRAMBLE_ID]: useBoardRead(brambleOf(who)) };
-  // Tanic's knife comes before any errand; after that, each can be picked once it is open, one at a time
+  const errand: Record<string, ReturnType<typeof useBoardRead>> = { [PENN_ID]: useBoardRead(pennOf(who)), [BRAMBLE_ID]: useBoardRead(brambleOf(who)), q_wolves: useBoardRead(wolvesOf(who)), q_mara: useBoardRead(copperOf(who)) };
+  const lost = pathLost(hud.journal);
+  // Tanic's knife comes before any errand; after that, each can be picked once it is open, one at a time. Sera's and Mara's work
+  // is on the objective line by itself, until friends open the castle: then it can be put back from here
   const pick = (n: Notice) => {
     const own = errand[n.id];
-    if (!own || notices[0].state !== "done" || n.taken || n.gate || n.state === "done") return undefined;
+    if (!own || (LOST[n.id] && !lost) || notices[0].state !== "done" || n.taken || n.gate || n.state === "done") return undefined;
     return { on: own.state === "read", set: (on: boolean) => {
       if (on) for (const o of Object.values(errand)) if (o !== own && o.state === "read") o.mark("");
       own.mark(on ? "read" : "");
     } };
   };
-  const taken = notices.some((n) => n.id === PENN_ID && n.taken), sent = notices.some((n) => n.id === BRAMBLE_ID && n.taken);
-  useEffect(() => { if (taken && boardRead(pennOf(who)) === "read") markBoard(pennOf(who), "new"); }, [who, taken]);
-  useEffect(() => { if (sent && boardRead(brambleOf(who)) === "read") markBoard(brambleOf(who), "new"); }, [who, sent]);
+  // its giver was spoken to while nobody was looking: it is under way, not still to be asked for
+  const stale = Object.keys(errand).find((id) => errand[id].state === "read" && notices.some((n) => n.id === id && n.taken));
+  useEffect(() => { if (stale) errand[stale].mark("new"); }, [stale]);
   useEffect(() => { if (smoked) markBoard(pennOf(who), "over"); }, [who, smoked]);
   useEffect(() => { if (walked) markBoard(brambleOf(who), "over"); }, [who, walked]);
   const news: [boolean, string, string][] = [ // the newest first; one is enough

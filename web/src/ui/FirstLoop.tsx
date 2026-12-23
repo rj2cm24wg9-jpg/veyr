@@ -4,6 +4,7 @@ import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
 import { CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
 import { copperLoop } from "../game/systems/copper-loop.ts";
 import { BRAMBLE_ID, brambleLoop, brambleTaken } from "../game/systems/bramble-loop.ts";
+import { lostLine, lostTaken, type LostWork } from "../game/systems/lost-path.ts";
 import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
@@ -58,8 +59,11 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
     objective: hud.objective, ember: hud.ember, read: state !== "" && state !== "new", begun: state !== "" && state !== "over",
     count,
   }) : null;
-  const wolves = here ? wolfLoop({ objective: hud.objective, sub: hud.objectiveSub, answered: hunt === "done", sheathed: blade?.name }) : null;
-  const copper = here ? copperLoop({ objective: hud.objective, count, atBench: hud.station === "bench", answered: ore === "done" || ore === "over" ? ore : "" }) : null;
+  // put back on the objective line from the board, because friends' progress had taken it off
+  const line = (work: LostWork, on: BoardRead) => (on === "read" ? lostLine(work, count) : hud.objective);
+  const back = (c: LoopCard | null, on: BoardRead, giver: "sera" | "mara") => (c && on === "read" && c.mark === "goal" ? { ...c, mark: c.stage === "speak" ? giver : null } : c);
+  const wolves = here ? back(wolfLoop({ objective: line("wolves", hunt), sub: hud.objectiveSub, answered: hunt === "done", sheathed: blade?.name }), hunt, "sera") : null;
+  const copper = here ? back(copperLoop({ objective: line("copper", ore), count, atBench: hud.station === "bench", answered: ore === "done" || ore === "over" ? ore : "" }), ore, "mara") : null;
   const sword = here ? swordLoop({ objective: hud.objective, count, atForge: hud.station === "forge", made: edge === "done" || edge === "over" ? edge : "" }) : null;
   const inside = hud.zone === "castle";
   const castle = here || (inside && !!hud.online) ? castleLoop({ objective: hud.objective, inside, hunger: hud.hungerState, answered: keep === "done" }) : null;
@@ -70,8 +74,8 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const errands = [penn, bramble].filter((c) => c !== null), rank = (c: LoopCard) => (c.stage === "speak" ? 2 : c.stage === "done" ? 1 : 0);
   const card = errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
   const stage = first?.stage;
-  useBeat(questAnswered("q_wolves", hud.banner), hunt, markHunt, wolves?.stage, "hide");
-  useBeat(questAnswered("q_mara", hud.banner), ore, markOre, copper?.stage, "lantern");
+  useBeat(questAnswered("q_wolves", hud.banner), hunt, markHunt, hunt === "read" ? undefined : wolves?.stage, "hide");
+  useBeat(questAnswered("q_mara", hud.banner), ore, markOre, ore === "read" ? undefined : copper?.stage, "lantern");
   useBeat(count(SWORD_ID) > 0, edge, markEdge, sword?.stage);
   useBeat(questAnswered(CASTLE_ID, hud.banner), keep, markKeep, castle?.stage, "hat");
   useBeat(questAnswered(PENN_ID, hud.banner), bees, markBees, penn && penn.stage !== "speak" ? penn.stage : undefined, "honey");
@@ -81,6 +85,8 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { if (taken) { markBees("new"); api.follow(PENN_ID); } }, [taken, markBees, api]);
   const sent = walk === "read" && brambleTaken(hud.toast);
   useEffect(() => { if (sent) { markWalk("new"); api.follow(BRAMBLE_ID); } }, [sent, markWalk, api]);
+  const again = hunt === "read" || ore === "read" ? lostTaken(hud.toast) : null;
+  useEffect(() => { if (again) { (again === "q_wolves" ? markHunt : markOre)("new"); api.follow(again); } }, [again, markHunt, markOre, api]);
   useGiveWay(wolves, stage === "done" ? "done" : state, mark);
   useGiveWay(copper, hunt, markHunt);
   useGiveWay(sword, ore, markOre);

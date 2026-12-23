@@ -70,13 +70,15 @@ const why = async (p) => ({ state: await p.state(), hud: await p.page.evaluate((
 }), eye: (await p.V("perspective")).eye });
 async function openBoard(p) {
   await before(p, 1.9);
-  const b = p.page.locator(".vm-nb-cluster button");
-  const can = (await until(() => b.count(), { timeout: 15000 })).ok;
-  check(`${p.name} can read the board`, can, can ? "" : await why(p));
-  await b.evaluate((x) => x.click()); await p.page.waitForSelector(".vm-nb"); await p.V("renderMin", 12); await nap(300);
+  // the button shows only while the board has just been drawn, and three software clients draw about once a second: seen and pressed in one go
+  const press = () => { if (document.querySelector(".vm-nb")) return true; document.querySelector(".vm-nb-cluster button")?.click(); return false; };
+  const ok = await p.page.waitForFunction(press, null, { polling: 100, timeout: 60000 }).then(() => true, () => false);
+  check(`${p.name} can read the board`, ok, ok ? "" : await why(p));
+  await p.V("renderMin", 12); await nap(300);
 }
 const closeBoard = async (p) => { await p.page.evaluate(() => document.querySelector(".vm-nb [aria-label=Close]").click()); await p.page.waitForSelector(".vm-nb", { state: "detached" }); };
-const pickPenn = (p) => p.page.evaluate(() => { const n = [...document.querySelectorAll(".vm-nb-note")].find((x) => /Smoke and Bees/i.test(x.textContent)); [...n.querySelectorAll("button")].find((b) => /objective line/.test(b.textContent)).click(); });
+const pick = (p, title) => p.page.evaluate((t) => { const n = [...document.querySelectorAll(".vm-nb-note")].find((x) => new RegExp(t, "i").test(x.textContent)); [...n.querySelectorAll("button")].find((b) => /objective line/.test(b.textContent)).click(); }, title.source);
+const pickPenn = (p) => pick(p, /Smoke and Bees/i);
 const near = (m, x, z, d) => !!m && Math.hypot(m.x - x, m.z - z) < d;
 const quests = async (p) => (await p.character()).quests ?? (await p.character()).character?.quests;
 
@@ -229,14 +231,18 @@ async function castle() {
   const hung = (await Promise.all([see(A), see(B), see(C)])).map((s) => [...s.hung].sort().join());
   check("the hat hangs for Ash (who read the board, so with Sera's hide and Mara's lantern, long earned) and Bryn, only the shelf for Cole", hung[0] === "hat,hide,lantern" && hung[1] === "hat" && hung[2] === "honey", hung);
   await shot(A, "c2-board"); await shot(C, "c2-board");
-  // known, and not the board's to mend: systems/starter.ts reads the realm's shared doors as this player's own steps, so its guidance ends here
-  await nap(1500); console.log(T(), "note: Cole's objective once others have opened the castle:", (await C.V("objective")).text, "| card:", (await see(C)).title);
+  // the realm's shared doors read as Cole's own steps (systems/starter.ts), which takes Sera's work off the line: the board puts it back
+  await A.teleport("over", 6, -8); await B.teleport("over", 8, -8); // out of Cole's way
+  await expect(C, "Defeat Cookie"); await openBoard(C); await pick(C, /Wolves at Dusk/i); await closeBoard(C);
+  await expect(C, "Speak to Sera"); await talk(C, "sera"); await expect(C, "Thin the wolves", "Wolves 0/5");
+  check("Ash's and Bryn's trackers do not move for Cole's work", !(await see(A)).kept["Ash.wolves"]?.match(/new|read/) && !/wolves|Sera/i.test((await see(B)).title ?? ""), [await see(A), await see(B)]);
 
   const [qa, qb, qc] = await Promise.all([A, B, C].map(quests));
   check("the realm saved each player's own quests", qa.q_cookie?.done && qb.q_cookie?.done && !qc.q_cookie?.done && qc.q_penn?.done && !qa.q_penn && !qb.q_penn, { qa, qb, qc });
   await Promise.all([A, C].map(async (p) => { await p.closeTab(); await p.reopen(); }));
   await until(async () => (await see(A)).hung.length && (await see(C)).hung.length, { timeout: 20000 });
   const back = (await Promise.all([see(A), see(C)])).map((s) => [...s.hung].sort().join()); check("after a reload Ash has all three and Cole only the shelf", back[0] === "hat,hide,lantern" && back[1] === "honey", back);
+  await expect(C, "Thin the wolves", "Wolves 0/5"); // the choice outlives the reload
   // a late comer, with Cookie already down in this world
   await C.teleport("castle", 0, 90); await nap(6000); console.log(T(), "note: Cole at the castle after Cookie fell:", JSON.stringify({ ...(await see(C)), objective: await C.V("objective"), cookie: (await C.V("bossState", "cookie"))?.st }));
   finish([A, B, C]);

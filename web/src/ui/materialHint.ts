@@ -12,7 +12,8 @@ import { MOB_LOOT, MOB_SPAWNS, NODE_DEFS } from "../game/data/world.ts";
 import { STATION_NAMES, ZONES, type ZoneId } from "../game/data/zones.ts";
 
 const order = Object.keys(ZONES);
-const at = (z: ZoneId) => ZONES[z].name;
+// short enough for one line on a phone: "Hearthfen & the Giant Forest" is Hearthfen
+const at = (z: ZoneId) => ZONES[z].name.split(" & ")[0].replace(/^The /, "the ");
 const earliest = <T extends { zone: ZoneId }>(list: readonly T[]) => [...list].sort((a, b) => order.indexOf(a.zone) - order.indexOf(b.zone))[0];
 
 /** The first axe that bites this tier, one you can make or buy ahead of a soulbound reward. */
@@ -75,5 +76,8 @@ export function materialHint(id: string): string | null {
   if (shop && needsItself(tool, id)) return `Sold at ${shop.name}`;
   const found = dug(id) ?? otherwise(id);
   if (!shop) return found;
-  return found ? `${found} · also sold at ${shop.name}` : `Sold at ${shop.name}`;
+  if (!found) return `Sold at ${shop.name}`;
+  // a counter in another land is no help while there is a way to it here
+  const elsewhere = order.some((z) => z !== shop.zone && found.includes(`in ${at(z as ZoneId)}`));
+  return elsewhere ? found : `${found} · also sold at ${shop.name}`;
 }

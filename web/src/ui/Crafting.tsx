@@ -183,13 +183,14 @@ function Needs({ inputs, quantity = 1 }: { inputs: Inputs; quantity?: number }) 
     <div className="vm-needs">
       <p className="vm-needs-title">Required materials</p>
       <ul>
-        {inputs.map((input) => ({ ...input, n: input.n * quantity })).map((i) => (
-          <li key={i.id} className={i.have >= i.n ? "has" : "miss"}>
+        {/* what is missing comes first, so every "where to get it" sits together at the top */}
+        {inputs.map((input) => ({ ...input, n: input.n * quantity })).sort((a, b) => Number(a.have >= a.n) - Number(b.have >= b.n)).map((i) => (
+          <li key={i.id} className={i.have >= i.n ? "has" : "miss"} style={{ rowGap: 0 }}>
             <ItemIcon id={i.id} size={22} />
             <span>{nameOf(i.id)}</span>
             <b>{i.have}/{i.n}</b>
             <i aria-label={i.have >= i.n ? "enough" : `${i.n - i.have} missing`}>{i.have >= i.n ? <CraftingIcon name="check-mark" size={12} /> : `−${i.n - i.have}`}</i>
-            {i.have < i.n && materialHint(i.id) && <small className="vm-need-where" style={{ gridColumn: "2 / -1", color: "var(--bone)" }}>{materialHint(i.id)}</small>}
+            {i.have < i.n && materialHint(i.id) && <small className="vm-need-where" style={{ gridColumn: "2 / -1", color: "var(--bone)", lineHeight: 1.2 }}>{materialHint(i.id)}</small>}
           </li>
         ))}
       </ul>

@@ -70,6 +70,8 @@ export default defineConfig({
           if (/\/src\/game\/(world\/hearthfen-[^/]+|(world|data)\/second-bell|systems\/timber)\.ts$/.test(id)) return "hearthfen";
           // The ore seams' packed rocks and spoil tub: data alone, for the same reason.
           if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
+          // The view of a fallen boss (what it looks past, lays flat and turns aside), likewise.
+          if (/\/src\/game\/systems\/fall(Shot|Brush|Clear|Seen)\.ts$/.test(id)) return "bossfall";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

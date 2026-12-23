@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
-import { CATCH, RISE, bramRoad, litAt, watching } from "../systems/bramRoad";
+import { BOARD_LINES, CATCH, HILL_LINE, RISE, bramRoad, litAt, watching } from "../systems/bramRoad";
 import type { Colliders } from "./collide";
 
 /**
@@ -43,6 +43,8 @@ function halo(): THREE.BufferGeometry {
 
 export type BramRoad = {
   board: { x: number; z: number };
+  /** what the board says, and what is said at the castle's door */
+  lines: Record<"dark" | "stands" | "fallen" | "hill", string>;
   /** `lit`: Cookie is down in this world; `here`: the player is out in it, to see them catch */
   update: (dt: number, now: { lit: boolean; here: boolean; still: boolean; x: number; z: number }) => void;
   /** how many burn, for the checks */
@@ -56,7 +58,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
   root.visible = false;
   parent.add(root);
   for (const p of posts) col.circle(p.x, p.z, 0.24);
-  const at = posts.map((p) => new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, groundAt(p.x, p.z) - 0.04, p.z));
+  const at = posts.map((p) => new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, groundAt(p.x, p.z) - 0.1, p.z));
   const pane = at.map((m) => new THREE.Vector3(0, PANES.y, PANES.z).applyMatrix4(m));
   let panes: THREE.InstancedMesh | null = null, paw: THREE.InstancedMesh | null = null, glow: THREE.InstancedMesh | null = null, ready = false;
   const row = (geo: THREE.BufferGeometry, mat: THREE.Material, m: THREE.Matrix4[], name: string) => {
@@ -105,6 +107,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
   }, () => {});
   return {
     board: { x: posts[board].x, z: posts[board].z },
+    lines: { ...BOARD_LINES, hill: HILL_LINE },
     update(dt, now) {
       if (!seen) {
         // a world where Cookie fell some other day: they have been burning since

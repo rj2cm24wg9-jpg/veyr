@@ -79,6 +79,7 @@ for i in range(5):
     r = .15 + .05 * (i % 3)
     made = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=Matrix.Translation((math.cos(a) * .25, math.sin(a) * .25, r * .3)) @ Matrix.Rotation(a * 2, 4, "Z") @ Matrix.Diagonal((1.2, .9, .7, 1)))
     for v in made["verts"]: v.co += Vector((noise.noise(v.co * 9), noise.noise(v.co * 8 + Vector((4, 0, 0))), 0)) * .04
+    for v in made["verts"]: v.co.z = max(0, v.co.z)
     paint(bm, col, faces_of(made), STONE, .16)
 post = finish(bm, "bramlantern")
 

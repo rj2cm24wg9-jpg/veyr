@@ -67,7 +67,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { alignEnvironment, installIbl, iblIntensity, iblSpecular } from "./engine/ibl";
+import { alignEnvironment, createSkyEnv, HDR_SUN_AZIMUTH, iblIntensity, iblSpecular, installIbl, skyEnvGain, skyEnvLift, type SkyCapture } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -85,9 +85,9 @@ import { Banners, type Banner, type BannerKind } from "./systems/banners.ts";
 import { fallView, type FallView } from "./systems/fallShot.ts";
 import { FallBrush } from "./systems/fallBrush.ts";
 import { toppleTurn } from "./systems/fallClear.ts";
+import { bodyMiddle, bossOnScreen } from "./systems/fallSeen.ts";
 import { buildBirchGroves } from "./world/birch_groves";
-import { buildBramRoad, type BramRoad } from "./world/bram-road";
-import { BOARD_LINES, HILL_LINE } from "./systems/bramRoad";
+import type { BramRoad } from "./world/bram-road";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
@@ -670,7 +670,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(sky.mesh);
   // The HDR is local and filtered once into a PMREM; failure is non-fatal so a
   // device with an unusual HDR decoder still gets the physical sky and lights.
-  void installIbl(renderer, scene).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
+  // hdrEnv: the sunset HDR (Low, interiors, and until the first sky render); skyEnv: the live sky (Medium/High outdoors)
+  let hdrEnv: THREE.Texture | null = null;
+  let skyEnv: ReturnType<typeof createSkyEnv> | null = null;
+  let envGain = 1; // test hook (setEnvGain): scales the sky environment for calibration runs
+  void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
@@ -1083,6 +1087,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let fade = 0;
   let fadeTarget = 0;
   let fadeCb: (() => void) | null = null;
+  // a clock moved on purpose (a night slept, a world entered) while the screen is black: the light is there at once,
+  // and the black holds until it is. fadeHold is the longest it may still hold, in seconds.
+  let lightCut = false;
+  let clockAsked = false; // the realm has been asked for the hour and has not answered yet
+  let clockSeq = 0; // counts questions to the realm about the hour, and the answers to a rest
+  let sleptSeq = 0; // the last rest answered: news of the clock asked for before that is old
+  let restAsk = 0; // the latest rest asked for: a slow answer to an earlier one must not open the eyes on a later one
+  let fadeHold = 0;
   let hurtAt = 0;
   let combatT = 0;
   // the steed (data/steed.ts): whistled for, then ridden across the open lands; built once, kept while the game lives
@@ -2450,8 +2462,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const d of VOSS_NPCS) npcs.push(new Npc(d, world.root));
     addCrowd("over", NPCS, world.root);
     secondBell = buildSecondBell(world, M.flat);
-    bramRoad = buildBramRoad(world.root, M.flat, world.groundAt, world.col, (x, z) => world!.terrain.pathAt(x, z) <= 0.3 && world!.terrain.waterAt(x, z) <= 0.1,
-      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }));
+    // its own download, asked for here and waited for: its posts are solid, and stand before anyone walks
+    bramRoad = await import("./world/bram-road").then(({ buildBramRoad }) => buildBramRoad(world!.root, M.flat, world!.groundAt, world!.col, (x, z) => world!.terrain.pathAt(x, z) <= 0.3 && world!.terrain.waterAt(x, z) <= 0.1,
+      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 })), () => null);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -3513,7 +3526,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });
     secondBellPrompts();
-    if (bramRoad) interacts.push({ ...bramRoad.board, r: 2.8, zone: "over", height: 1.6, radius: 0.7, label: () => "Read the paw board", act: () => say(BOARD_LINES[!cookieDown() ? "dark" : worldFlags.bram ? "fallen" : "stands"]) });
+    if (bramRoad) interacts.push({ ...bramRoad.board, r: 2.8, zone: "over", height: 1.6, radius: 0.7, label: () => "Read the paw board", act: () => say(bramRoad!.lines[!cookieDown() ? "dark" : worldFlags.bram ? "fallen" : "stands"]) });
     // caches beyond Hearthfen: once per character per world (the server checks you stand by it)
     for (const c of CACHE_DEFS) {
       if (c.zone === "over" || !zones.has(c.zone)) continue;
@@ -3537,22 +3550,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     interacts.push({
       x: a.bed.x, z: a.bed.z, r: 2.0, zone: "over", label: () => "Rest (your bedroll)",
-      act: () => fadeThen(() => {
+      act: () => !(fade > 0 || fadeTarget) && fadeThen(() => { // eyes already shut: a second tap must not sleep twice
         if (!online) {
-          if (hour > 18 || hour < 6) hour = 6.6;
-          else hour += 2;
+          cutClock(hour > 18 || hour < 6 ? 6.6 : hour + 2);
         } else {
           // the world's clock moves on only if nobody else is here (it belongs to everyone)
           const o = online;
+          const ask = ++restAsk;
+          clockAsked = true;
+          fadeHold = 1.5; // eyes stay shut until the world says what hour it is; a slow realm does not keep them shut
           heartbeat()
             .then(() => rpc<{ hour: number; day: number; slept: boolean }>("vm_rest"))
             .then((r) => {
-              if (online !== o) return;
-              hour = r.hour;
+              if (online !== o || ask !== restAsk) return;
+              cutClock(r.hour);
               o.day = r.day;
+              sleptSeq = ++clockSeq;
               if (!r.slept) say("Others are about. The world's clock keeps its own time.");
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+              if (ask === restAsk) clockAsked = false;
+            });
         }
         P.hp = P.maxHp;
         P.stam = P.maxStam;
@@ -4476,6 +4495,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fadeCb = cb;
   }
 
+  /** The hour jumps to `h`, or another land's sky begins. Behind a black screen the light cuts to it; in view it eases. */
+  function cutClock(h = hour) {
+    hour = h;
+    if (fade < 1) return;
+    lightCut = true;
+    if (fadeHold === 0) fadeHold = 1; // a wait already counting, or run out (-1), keeps its own limit: two waits never add up
+  }
+
   function restAtShrine(id: string, x: number, z: number) {
     const sh = SHRINES.find((s) => s.id === id);
     if (!sh) return;
@@ -4660,6 +4687,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       applyRole(true);
     }
     if (mode === "play") preloadAdjacent(z);
+    lightCut = true; // a waystone moves you in plain view: the picture cuts to the new land, so its light must too
+    cutClock(); // arriving through the black, this land's own light and air are there at first sight
   }
 
   // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
@@ -4738,7 +4767,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       memberFlag("entered");
       audio.quest();
     }
-    if (from === "castle" && flags.cookie) say(worldFlags.bram ? "The toys are still. The box has nothing left to call." : HILL_LINE);
+    if (from === "castle" && flags.cookie) say((!worldFlags.bram && bramRoad?.lines.hill) || "The toys are still. The box has nothing left to call.");
     region = null;
   }
 
@@ -5627,7 +5656,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.z = at.z;
     P.yaw = Math.PI / 2;
     P.y = groundAt(P.x, P.z);
-    hour = 23.5;
+    cutClock(23.5);
     const k = world.col.resolve(g.x - 4, g.z, 0.7);
     const m = new Mob("undead_knight", k.x, k.z, "over", env, true);
     m.key = "cold_open";
@@ -5660,7 +5689,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.iframe = 0;
       P.action = "none";
       P.kx = P.kz = 0;
-      hour = 7.5;
+      cutClock(7.5);
       camYaw = P.yaw;
       snapCam();
       mode = "play";
@@ -6358,6 +6387,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const shadowUp = new THREE.Vector3();
   const shadowUpW = new THREE.Vector3(0, 1, 0);
   const shadowFocus = new THREE.Vector3();
+  let sunGap = 0;
   const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sky: 1, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
   // PERF-01: updateLighting ran a linear child scan, a fresh grade object and a fresh sorted
   // light-candidate list on every frame. The window mesh is looked up once, the night grade is one
@@ -6373,6 +6403,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let lightCandsZone: ZoneId | null = null;
   let lightCandsNight = false;
   const airGlow = new THREE.Color();
+  const envGround = new THREE.Color();
   function lerpHex(a: number, b: number, t: number, out: THREE.Color) {
     return out.copy(cA.setHex(a)).lerp(cB.setHex(b), t);
   }
@@ -6387,8 +6418,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
-    // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
-    if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
@@ -6481,6 +6510,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a sky held by a script is there at once; only the world's own weather drifts in
     if (menu || !live) Object.assign(wx, CLEAR);
     else if (requestedWeather !== "live") Object.assign(wx, wxTo);
+    else if (lightCut) Object.assign(wx, wxTo); // hours have gone by unseen: the front has already arrived
     else stepToward(wx, wxTo, rdt);
     /** under the sky itself: the open lands, and the roofless courts of the Keep */
     const wxOpen = live && !menu && (!ZONES[P.zone].indoor || openSky);
@@ -6509,7 +6539,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a new zone, the menus and the frozen benchmark views still take them at once. The weather's cloud cover above is
     // part of what is eased; its lightning below is added after, so a flash stays a flash.
     {
-      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || BENCH || FREEZE;
+      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || lightCut || BENCH || FREEZE;
       const k = snapLit ? 1 : 1 - Math.exp(-rdt * 3);
       litEased.sky += ((!ZONES[P.zone].indoor || openSky || mode === "title" ? 1 : 0) - litEased.sky) * k;
       litEased.ready = true;
@@ -6523,6 +6553,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hemi.groundColor.copy(litEased.hemiG.lerp(hemi.groundColor, k));
       zen.copy(litEased.zen.lerp(zen, k));
       hor.copy(litEased.hor.lerp(hor, k));
+      sunGap = snapLit ? 0 : litEased.dir.angleTo(sunDir); // how far the eased sun still is from this hour's
       sunDir.copy(litEased.dir.lerp(sunDir, k).normalize());
     }
     // lightning: a flash on the lens and across the land, then the thunder some seconds behind it
@@ -6556,10 +6587,33 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else wxLabel = weatherLabel(wx);
     const fog = scene.fog as THREE.FogExp2;
-    fog.color.lerp(fogC, Math.min(1, rdt * 2));
-    fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
-    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
+    fog.color.lerp(fogC, lightCut ? 1 : Math.min(1, rdt * 2));
+    fog.density += (density - fog.density) * (lightCut ? 1 : Math.min(1, rdt * 1.5));
+    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (lightCut ? 1 : Math.min(1, rdt * 2));
+    if (lightCut) post.settleGrade();
+    const cutNow = lightCut;
+    lightCut = false;
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
+    // zone sky and the cloud deck). Low and interiors: the sunset HDR, dimmed with the sun so it does not light the night.
+    const indoorNow = !!ZONES[P.zone]?.indoor;
+    const hdrMean = hdrEnv?.userData.meanLum as number | undefined;
+    let liveSky: SkyCapture | null = null;
+    if (quality !== "low" && !indoorNow && hdrMean) {
+      skyEnv ??= createSkyEnv(renderer, sky.dome, sky.deck);
+      envGround.copy(hemi.groundColor).multiplyScalar(litEased.hemiI); // the eased level: a lightning flash must not be captured
+      liveSky = skyEnv.update({ hour: h, key: `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`, dayK, sunDir, ground: envGround, settled: sunGap < 0.02 });
+    }
+    if (liveSky && hdrMean) {
+      scene.environment = liveSky.texture;
+      // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the
+      // sky. The level follows the clock, not the capture, or dusk would dim in steps
+      scene.environmentIntensity = iblIntensity(dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(dayK) * envGain;
+    } else {
+      scene.environment = hdrEnv;
+      scene.environmentIntensity = iblIntensity(dayK, indoorNow);
+    }
+    if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
     // LIVING-02: the wild animals read the same sky
     const wild = (env.sky ??= { dark: 0, foul: 0 });
     wild.dark = 1 - dayK;
@@ -6569,7 +6623,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     airGlow.copy(fog.color).lerp(sun.color, 0.7).multiplyScalar(1.15);
     const spec = THREE.MathUtils.lerp(iblSpecular(true, fog.color), iblSpecular(false, fog.color), litEased.sky);
     setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
-    alignEnvironment(scene, sunDir);
+    alignEnvironment(scene, sunDir, liveSky ? liveSky.sunAzimuth : HDR_SUN_AZIMUTH);
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -6653,7 +6707,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
     // while a boss is being shown, the same light keys it from the camera so it is not a silhouette
     const keyed = introCam > 0.4 || !!fallShot;
-    lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * Math.min(1, rdt * 3);
+    lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * (cutNow ? 1 : Math.min(1, rdt * 3));
     lantern.distance = keyed ? 26 : 13;
     if (keyed) lantern.position.set(camera.position.x, camera.position.y + 0.8, camera.position.z);
     else lantern.position.set(P.x, P.y + 2.1, P.z);
@@ -7213,41 +7267,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     void rdt;
   }
 
-  let probeDepth: THREE.MeshDepthMaterial | null = null;
-  /** The middle of a boss's body as it lies (its bones; a boss without any is where it stands), at most 2 from its feet. */
-  function bodyMiddle(b: Boss) {
-    let x = 0, z = 0, n = 0;
-    const p = new THREE.Vector3();
-    (b as { rig?: { group?: THREE.Object3D } }).rig?.group?.traverseVisible((o) => {
-      if (!(o as THREE.Bone).isBone) return;
-      p.setFromMatrixPosition(o.matrixWorld);
-      x += p.x, z += p.z, n++;
-    });
-    if (!n) return { x: b.x, z: b.z };
-    const dx = x / n - b.x, dz = z / n - b.z;
-    const k = Math.min(1, 2 / Math.max(1e-6, Math.hypot(dx, dz)));
-    return { x: b.x + dx * k, z: b.z + dz * k };
-  }
-
-  /** The middle of a boss's head, and half its size: the points of its skin that hang on the head bone (which itself is at the neck). */
-  function headOf(b: Boss) {
-    const box = new THREE.Box3(), p = new THREE.Vector3();
-    (b as { rig?: { group?: THREE.Object3D } }).rig?.group?.traverseVisible((o) => {
-      const m = o as THREE.SkinnedMesh;
-      if (m.isSkinnedMesh) {
-        const bone = m.skeleton.bones.findIndex((x) => /head$/i.test(x.name));
-        const { skinIndex: ix, skinWeight: w, position } = m.geometry.attributes;
-        if (bone < 0 || !ix || !w) return;
-        for (let i = 0; i < position.count; i += Math.max(1, Math.floor(position.count / 1500)))
-          for (let c = 0; c < 4; c++) if (ix.getComponent(i, c) === bone && w.getComponent(i, c) > 0.6) box.expandByPoint(m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld));
-      } else if (m.isMesh) {
-        // a body built of parts: what is hung on the head joint
-        for (let q: THREE.Object3D | null = m.parent; q; q = q.parent) if (/head$/i.test(q.name)) return void box.expandByObject(m);
-      }
-    });
-    return box.isEmpty() ? null : { at: box.getCenter(new THREE.Vector3()), r: box.getSize(p).length() / 2 / Math.sqrt(3) };
-  }
-
   /** The moment a boss goes down: its name is said, and the view turns to it from the side nothing stands in. */
   function bossFell(b: Boss) {
     showBanner(b.def.name.split(",")[0], "has fallen", "fell");
@@ -7367,7 +7386,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (done) requestAnimationFrame(() => done());
     }
     env.time += dt;
-    if (fade !== fadeTarget) {
+    if (fade === 1 && !fadeCb && fadeHold > 0 && (clockAsked || lightCut || (!ZONES[P.zone].indoor && skyEnv?.waiting))) {
+      if (!still) fadeHold -= FREEZE || FIXED ? 1 / 60 : real;
+      if (fadeHold <= 0) fadeHold = -1;
+    } else if (fade !== fadeTarget || fadeCb) {
       // Transitions run on wall-clock time, not capped frame time: on slow
       // hardware a frame can take seconds, and advancing by rdt (capped at
       // 0.05s) would stretch a ~0.3s fade over tens of seconds, delaying
@@ -7376,6 +7398,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fade += Math.sign(fadeTarget - fade) * fadeDt * 3.2;
       if (fade >= 1) {
         fade = 1;
+        fadeHold = 0;
         fadeCb?.();
         fadeCb = null;
         fadeTarget = 0;
@@ -8602,16 +8625,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const play = Math.floor(o.playAcc);
     o.playAcc -= play;
     const sent = Date.now();
+    const asked = ++clockSeq;
     return rpc<HeartbeatJson>("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: play })
       .then((h) => {
         if (online !== o) return;
         // PROG-01: the realm now holds this position, so it can record the zone as walked
         if (realmMarks && zoneToNote(h, P.zone, realmZones)) markNote("zone");
-        let dh = h.hour - hour;
-        if (dh > 12) dh -= 24;
-        if (dh < -12) dh += 24;
-        if (Math.abs(dh) > 0.08) hour = h.hour;
-        o.day = h.day;
+        // asked before the eyes opened, answered after: the hour in it is the night just slept through
+        if (asked > sleptSeq) {
+          let dh = h.hour - hour;
+          if (dh > 12) dh -= 24;
+          if (dh < -12) dh += 24;
+          if (Math.abs(dh) > 0.08) hour = h.hour;
+          o.day = h.day;
+        }
         for (const [f, on] of Object.entries(h.flags ?? {})) if (on) applyWorldFlag(f);
         for (const [id, st] of Object.entries(h.boss ?? {})) {
           if (!st) continue;
@@ -9384,6 +9411,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       window.removeEventListener("wheel", onHotbarWheel);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
+      skyEnv?.dispose();
       renderer.dispose();
       delete window.__veyr;
     },
@@ -10046,89 +10074,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const b = bosses.get(id);
       return b ? bossHit(b, dmg, true, false) : 0;
     },
-    /** where a boss's body stands on this screen (0..1 across and down), or null when it is not in the picture; `ray` also asks what is drawn in front of it, and how much of the picture its body fills and how much of the body, and of what is round its head, nothing but the ground covers (percent, slow; null: ask again) */
     bramRoad: () => bramRoad?.state() ?? null,
+    /** where a boss's body stands on this screen (0..1 across and down), or null when it is not in the picture; `ray` also asks what is drawn in front of it, and how much of the picture its body fills and how much of the body, and of what is round its head, nothing but the ground covers (percent, slow; null: ask again) */
     bossOnScreen: (id: string, ray = false) => {
       const b = bosses.get(id);
-      if (!b || b.def.zone !== P.zone) return null;
-      const mid = bodyMiddle(b);
-      const at = new THREE.Vector3(mid.x, b.y + 0.6, mid.z);
-      let front: string | null = null;
-      let met: number | null = null;
-      let open: number | null = null;
-      let head: number | null = null;
-      let headAt: number[] | null = null;
-      if (ray) {
-        const d = at.distanceTo(camera.position);
-        const cast = new THREE.Raycaster(camera.position.clone(), at.clone().sub(camera.position).normalize(), 0.1, Math.max(0.2, d - 1.8));
-        cast.camera = camera;
-        const shown = (o: THREE.Object3D | null): boolean => !o || (o.visible && shown(o.parent));
-        const first = () => cast.intersectObject(scene, true).find((h) => (h.object as THREE.Mesh).isMesh && shown(h.object));
-        const hit = first();
-        // how near everything is, drawn small with its body and without it: what changes is what can be seen of it
-        const own = b as { rig?: { group?: THREE.Object3D }; group?: THREE.Object3D };
-        const body = own.rig?.group ?? own.group;
-        if (body) {
-          const w = 211, h = 98;
-          const rt = new THREE.WebGLRenderTarget(w, h);
-          const depth = (probeDepth ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
-          const draw = (on: boolean) => {
-            const was = body.visible;
-            body.visible = on;
-            const px = new Uint8Array(w * h * 4);
-            const old = renderer.getRenderTarget();
-            const over = scene.overrideMaterial;
-            scene.overrideMaterial = depth;
-            renderer.setRenderTarget(rt);
-            renderer.clear();
-            renderer.render(scene, camera);
-            scene.overrideMaterial = over;
-            renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
-            renderer.setRenderTarget(old);
-            body.visible = was;
-            return px;
-          };
-          const p0 = draw(false), p1 = draw(true);
-          // and the body with only the ground, to tell how much of it something else covers
-          const alone: THREE.Object3D[] = [];
-          body.traverse((o) => alone.push(o));
-          scene.traverseVisible((o) => {
-            if ((o as THREE.Mesh).isMesh && tagOf(o).cat === "terrain") alone.push(o);
-          });
-          for (const o of alone) o.layers.enable(30);
-          const seenBy = camera.layers.mask;
-          camera.layers.set(30);
-          const p2 = draw(true), p3 = draw(false);
-          camera.layers.mask = seenBy;
-          for (const o of alone) o.layers.disable(30);
-          rt.dispose();
-          // a frame with nothing at all in it is one the shader was not ready for, and says nothing
-          if (p1.some((v, k) => k % 4 < 3 && v > 0)) {
-            const differ = (a: Uint8Array, c: Uint8Array, k: number) => a[k] !== c[k] || a[k + 1] !== c[k + 1] || a[k + 2] !== c[k + 2];
-            // where its head lies: from the boss, forward of the way it faced and to its left, and in the small picture
-            const skull = headOf(b), to = skull?.at, reach = skull ? ((skull.r * camera.projectionMatrix.elements[5]) / to!.distanceTo(camera.position) / 2) * h : 0;
-            if (to) headAt = [(to.x - b.x) * Math.sin(b.yaw) + (to.z - b.z) * Math.cos(b.yaw), (to.x - b.x) * Math.cos(b.yaw) - (to.z - b.z) * Math.sin(b.yaw)].map((v) => Math.round(v * 100) / 100);
-            const px = to?.clone().project(camera);
-            const hx = px ? ((px.x + 1) / 2) * w : -99, hy = px ? ((px.y + 1) / 2) * h : -99;
-            let n = 0, all = 0, hn = 0, hall = 0;
-            for (let k = 0; k < p0.length; k += 4) {
-              const seen = differ(p0, p1, k), own = differ(p2, p3, k);
-              const atHead = Math.hypot(((k / 4) % w) - hx, Math.floor(k / 4 / w) - hy) < reach;
-              if (seen) n++, (hn += atHead ? 1 : 0);
-              if (own) all++, (hall += atHead ? 1 : 0);
-            }
-            met = Math.round((10000 * n) / (w * h)) / 100;
-            open = all ? Math.round((100 * n) / all) : 0;
-            head = !to ? null : hall ? Math.round((100 * hn) / hall) : 0;
-          }
-        }
-      }
-      const v = at.project(camera);
-      // where its head is on the screen (0..1 across and down) and how big, against the height of the picture
-      const skull = headOf(b), top = skull?.at, away = top ? top.distanceTo(camera.position) : 1;
-      top?.project(camera);
-      const headOn = top && top.z < 1 ? { x: (top.x + 1) / 2, y: (1 - top.y) / 2, r: (skull!.r * camera.projectionMatrix.elements[5]) / away / 2 } : null;
-      return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? { x: (v.x + 1) / 2, y: (1 - v.y) / 2, shot: !!fallShot, front, met, open, head, headAt, headOn } : null;
+      return b && b.def.zone === P.zone ? bossOnScreen(b, { camera, scene, renderer, shot: !!fallShot }, ray) : null;
     },
     bossState: (id: string) => {
       const b = bosses.get(id);
@@ -10219,7 +10169,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       });
       return out;
     },
-    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity }),
+    /** calibration only: scale the Medium/High sky environment light (1 = as shipped) */
+    setEnvGain: (g: number) => { envGain = g; },
+    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity, skyMean: skyEnv?.current?.meanLum ?? null, envHour: skyEnv?.current?.hour ?? null, hdrMean: (hdrEnv?.userData.meanLum as number | undefined) ?? null }),
     perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs?.length ?? 0, fps }),
     cookiePos: () => (cookie ? { x: cookie.x, z: cookie.z, yaw: cookie.yaw, st: cookie.st } : null),
     npc: (id: string) => {

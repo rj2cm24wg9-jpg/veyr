@@ -183,6 +183,12 @@ export class ContactShadows {
             else if ( vKind.x < 2.5 ) m = max( dent( q, vec2( 0.4 - 0.12 * p.y, 0.1 ), vec2( 0.36, 0.86 ) ), 0.7 * dent( q, vec2( 0.42, -0.85 ), vec2( 0.17, 0.14 ) ) );
             else if ( vKind.x < 3.5 ) m = dent( p, vec2( 0.0, 0.05 ), vec2( 0.95 ) ) * ( 1.0 - dent( p, vec2( 0.0, -0.3 ), vec2( 0.52, 0.9 ) ) );
             else if ( vKind.x < 4.5 ) m = max( dent( p, vec2( 0.0, -0.38 ), vec2( 0.62, 0.5 ) ), max( dent( q, vec2( 0.27, 0.62 ), vec2( 0.24, 0.36 ) ), dent( q, vec2( 0.72, 0.2 ), vec2( 0.24, 0.34 ) ) ) );
+            else if ( vKind.x > 5.5 ) {
+              // two ragged ruts and the turf rubbed between them; the ends overlap the next length
+              float w = 0.05 * sin( p.y * 3.0 + vKind.y * 6.2831853 ) + 0.03 * sin( p.y * 13.0 + vKind.y * 40.0 );
+              m = max( 1.0 - smoothstep( 0.12, 0.3, abs( q.x - 0.5 + w ) ), 0.4 * ( 1.0 - smoothstep( 0.5, 0.95, q.x + w ) ) );
+              m *= 0.75 * ( 1.0 - smoothstep( 0.6, 1.0, abs( p.y ) ) );
+            }
             else {
               float s = vKind.y * 6.2831853;
               float a = atan( p.y, p.x );
@@ -221,8 +227,12 @@ export class ContactShadows {
   update(bodies: readonly Standing[], groundAt: (x: number, z: number) => number, strength: number, walk?: { now: number; day: number; under: (x: number, z: number) => Underfoot }) {
     StrikeScars.ground = groundAt;
     const at = this.mesh.instanceMatrix;
-    at.clearUpdateRanges();
-    this.kind.clearUpdateRanges();
+    // three empties these once it has sent them: what was laid on a frame that was never drawn has to wait here
+    for (const a of [at, this.kind]) {
+      if (a.updateRanges.length < 64) continue;
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, a.array.length);
+    }
     const now = walk?.now ?? 0;
     if (walk) {
       this.mat.uniforms.uNow.value = now;

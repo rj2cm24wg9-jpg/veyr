@@ -1,7 +1,7 @@
 /**
  * TRACKS-01: whoever walks on earth or grass leaves prints, each kind its own, and a wounded beast leaves blood between
  * them, so a deer that bolts can be followed to where it stopped. Only a picture: made on each screen from bodies it
- * already draws, never saved or sent. Drawn by ContactShadows (engine/dusk.ts) in the draw call it already has.
+ * already draws, never saved or sent. A body thrown back by a blow does not step, it scrapes: heels, or all of it. Drawn by ContactShadows (engine/dusk.ts) in the draw call it already has.
  *
  * Pure: no scene, no clock.
  */
@@ -9,7 +9,7 @@ export type Foot = "boot" | "hoof" | "shoe" | "paw" | "none";
 export type Underfoot = "grass" | "dirt" | "stone" | "wood";
 
 /** The number the shader knows a mark by; 0 is a contact shadow. */
-export const MARK = { boot: 1, hoof: 2, shoe: 3, paw: 4, blood: 5 } as const;
+export const MARK = { boot: 1, hoof: 2, shoe: 3, paw: 4, blood: 5, skid: 6 } as const;
 
 /** Prints kept at once. Beasts have their own share, so a busy street never rubs out a trail. */
 export const PEOPLE = 96;
@@ -34,13 +34,16 @@ const SHAPE: Record<Exclude<Foot, "none">, Shape> = {
   paw: { stride: 0.55, apart: 0.13, wide: 0.165, long: 0.185 },
 };
 
-export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean };
+export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean };
 export type Print = { slot: number; mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number };
 
 type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number };
 
 /** Further than this between two looks is a door or a road taken, not a step. */
 const LEAP = 2.5;
+
+/** A sliding body's scrape is laid down this many metres at a time. */
+const SKID = 0.3;
 
 export class Tracks {
   private gaits = new WeakMap<object, Gait>();
@@ -66,6 +69,16 @@ export class Tracks {
       g.z = b.z;
       if (d < 1e-4 || dt <= 0) continue;
       g.gone += d;
+      if (b.thrown) {
+        // one long scrape laid end over end, as wide as the body is heavy
+        if (g.gone < SKID) continue;
+        const long = g.gone;
+        g.gone = 0;
+        const soft = under(b.x, b.z);
+        if (Math.abs(b.y - ground(b.x, b.z)) > 0.2 || (soft !== "grass" && soft !== "dirt")) continue;
+        out.push({ slot: this.slot("beast"), mark: MARK.skid, x: b.x - dx / d * long / 2, z: b.z - dz / d * long / 2, yaw: Math.atan2(dx, dz), wide: 0.62 * b.r, long: long * 0.62, lasts: LASTS.people, seed: this.roll() });
+        continue;
+      }
       const s = SHAPE[b.foot];
       const big = Math.min(1.5, Math.max(0.55, b.r / 0.5));
       // faster is further apart: a bolting deer's prints say that it bolted

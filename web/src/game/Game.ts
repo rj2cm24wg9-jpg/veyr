@@ -646,19 +646,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const contact = new ContactShadows(scene);
   const standing: Standing[] = [];
   let groundLight = 1;
+  /** sliding backwards from a blow; its own lunges carry it forwards */
+  const thrownBack = (o: { kx: number; kz: number; yaw: number }) => Math.hypot(o.kx, o.kz) > 1 && o.kx * Math.sin(o.yaw) + o.kz * Math.cos(o.yaw) < 0;
   /** PAINTED-DUSK-01: the soft dark under everyone near enough to see, nearest first */
   const groundBodies = () => {
     standing.length = 0;
     // TRACKS-01: beasts are followed further off than a shadow shows, so that there is a trail to find
-    const add = (o: { x: number; z: number; yaw: number }, y: number, r: number, long = 1, foot: Foot = "boot", hurt = false) => {
+    const add = (o: { x: number; z: number; yaw: number }, y: number, r: number, long = 1, foot: Foot = "boot", hurt = false, thrown = false, fallen = false) => {
       const off = Math.max(Math.abs(o.x - camera.position.x), Math.abs(o.z - camera.position.z));
-      if (off < (long > 1 ? 70 : 34)) standing.push({ x: o.x, y, z: o.z, yaw: o.yaw, r, long, who: o, foot, hurt, far: off >= 34 });
+      if (off < (long > 1 ? 70 : 34)) standing.push({ x: o.x, y, z: o.z, yaw: o.yaw, r, long, who: o, foot, hurt, thrown, far: fallen || off >= 34 });
     };
     if (mode !== "loading") {
       if (!atEye && playerRig?.group.visible) add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1, riding ? "shoe" : "boot");
       for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) add(n, n.y, 0.5);
       if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone && r.rig.group.visible) add(r.state, r.state.y, 0.5);
-      for (const m of mobs) if (m.zone === P.zone && m.rig.group.visible && m.alive) add(m, m.y, m.cfg.radius * (m.fourLegged ? 0.95 : 1.15), m.fourLegged ? 1.7 : 1, footOf(m.kind, m.fourLegged), m.fourLegged && m.hp < m.max * 0.75);
+      for (const m of mobs) if (m.zone === P.zone && m.rig.group.visible && (m.alive || m.deadT < 1.5)) add(m, m.y, m.cfg.radius * (m.fourLegged ? 0.95 : 1.15), m.fourLegged ? 1.7 : 1, footOf(m.kind, m.fourLegged), m.fourLegged && m.hp < m.max * 0.75, !m.alive || thrownBack(m), !m.alive);
       for (const b of bosses.values()) if (b.def.zone === P.zone && b.st !== "dead") add(b, groundAt(b.x, b.z), b.def.id === "cookie" ? 1.5 : 0.95, b.def.id === "boe" ? 1.6 : 1, b.def.id === "boe" || b.def.id === "cookie" ? "paw" : "boot");
     }
     if (standing.length > 40) standing.sort((a, b) => (a.x - camera.position.x) ** 2 + (a.z - camera.position.z) ** 2 - (b.x - camera.position.x) ** 2 - (b.z - camera.position.z) ** 2);

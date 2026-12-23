@@ -53,6 +53,13 @@ test("nothing is printed by standing, by a door taken, or in the air", () => {
   assert.equal(walk(body("boot", { y: 1 }), 3, 8).length, 0);
 });
 
+test("a body thrown back scrapes the ground without a gap, and does not step", () => {
+  const p = walk(body("boot", { thrown: true }), 5, 3);
+  assert.ok(p.length > 5 && p.every((q) => q.mark === MARK.skid));
+  for (let i = 1; i < p.length; i++) assert.ok(p[i].z - p[i].long < p[i - 1].z + p[i - 1].long, "each length meets the last");
+  assert.equal(walk(body("boot", { thrown: true }), 5, 3, "stone").length, 0);
+});
+
 test("a crowd never rubs out a trail, and the oldest print gives way", () => {
   const t = new Tracks();
   const deer = walk(body("hoof"), 2, 5, "grass", t).map((p) => p.slot);
@@ -85,5 +92,27 @@ test("prints share the shadows' one draw call, and are gone when they have faded
   now += LASTS.beast + 1;
   look();
   assert.equal(c.mesh.count, 0);
+  c.dispose();
+});
+
+test("what is laid on a frame that is never drawn still reaches the graphics card on the next one that is", () => {
+  const c = new ContactShadows(new THREE.Group());
+  const w = { ...body("hoof"), yaw: 0, far: true };
+  const card = new Float32Array(c.mesh.instanceMatrix.array.length);
+  const send = () => {
+    const a = c.mesh.instanceMatrix;
+    for (const r of a.updateRanges) card.set(a.array.subarray(r.start, r.start + r.count), r.start);
+    a.clearUpdateRanges();
+  };
+  for (const undrawn of [3, 400]) {
+    for (let i = 0; i < undrawn; i++) {
+      w.z += 0.3;
+      w.far = i % 2 > 0;
+      c.update([w], flat, 0.7, { now: 1 + i / 60, day: 1, under: on("grass") });
+    }
+    assert.ok(c.mesh.instanceMatrix.updateRanges.length < 80, "and they do not pile up");
+    send();
+    assert.deepEqual(card, c.mesh.instanceMatrix.array);
+  }
   c.dispose();
 });

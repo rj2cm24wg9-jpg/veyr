@@ -1,4 +1,5 @@
 import { QUESTS, QUEST_BY_ID, type QuestDef, type QuestStep } from "../data/quests.ts";
+import { WARDEN_CHAIN_IDS } from "../data/warden-chain.ts";
 import { ZONES, type ZoneId } from "../data/zones.ts";
 import { BOSSES } from "../data/bosses.ts";
 import type { Backend } from "../../net/backend.ts";
@@ -30,11 +31,13 @@ export type QuestCtx = {
 
 const ACT1_MISSIONS = new Set(["q_first_hearth", "q_stilt_camp", "q_bridge_timber"]);
 const harrenvaleCommissions = new Set(["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"]);
+/** Quests newer than some shared realms: offered there only once the realm says it holds the row. */
+const probedQuests = new Set([...harrenvaleCommissions, ...WARDEN_CHAIN_IDS]);
 
 function questAvailable(id: string, hostedQuestIds?: ReadonlySet<string>): boolean {
-  return !hostedQuestIds || !harrenvaleCommissions.has(id) || hostedQuestIds.has(id);
+  return !hostedQuestIds || !probedQuests.has(id) || hostedQuestIds.has(id);
 }
-/** Act I missions need a realm that has them (GP-missions-act1); Harrenvale commissions need one that hosts them (GP-missions-kingdom). */
+/** Act I missions need a realm that has them (GP-missions-act1); Harrenvale commissions and the Warden chain need one that hosts them (GP-missions-kingdom, GP-missions-warden). */
 const canOffer = (q: QuestDef, ctx: QuestCtx) => (!!ctx.act1Missions || !ACT1_MISSIONS.has(q.id)) && questAvailable(q.id, ctx.hostedQuestIds);
 
 export async function hostedQuestCatalogue(
@@ -42,7 +45,7 @@ export async function hostedQuestCatalogue(
   call: (fn: string, args: Record<string, unknown>) => Promise<unknown>,
 ): Promise<ReadonlySet<string> | undefined> {
   if (kind !== "supabase") return undefined;
-  const results = await Promise.all([...harrenvaleCommissions].map(async (id) => {
+  const results = await Promise.all([...probedQuests].map(async (id) => {
     try {
       // vm_quest resolves the row before rejecting a null action; neither outcome changes quest state.
       await call("vm_quest", { p_quest: id, p_op: null });

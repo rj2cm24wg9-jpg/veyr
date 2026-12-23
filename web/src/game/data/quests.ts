@@ -1,4 +1,5 @@
 import type { ZoneId } from "./zones.ts";
+import { WARDEN_CHAIN } from "./warden-chain.ts";
 
 /**
  * Quests are data. Each step is one checkable condition; the server checks it again before a
@@ -462,6 +463,8 @@ export const QUESTS: QuestDef[] = [
     ],
     rewards: { xp: 650, crowns: 120, items: [["mat_grave_iron", 1]] },
   },
+  // Cookie to Bram, out of Hearthfen
+  ...WARDEN_CHAIN,
 ];
 
 export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));

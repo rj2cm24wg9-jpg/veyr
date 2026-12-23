@@ -18,6 +18,7 @@ import {
   Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
 import { MILL, inMillYard, towerMill } from "./mill";
+import { chalkStones } from "./chalk-stones";
 import { buildVillageHouse } from "./village-kit";
 import { buildPlacedLandmarks } from "./landmark-kit";
 
@@ -876,6 +877,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   cottage(ctx, 156, 30, 9, 6, -0.4, { roof: "shingle", seed: 33, chimney: false, h: 3.4 });
   const sails = towerMill(ctx, M, MILL.x, MILL.z, MILL.rot);
   root.add(sails);
+  chalkStones(ctx);
   // Voss's checkpoint
   const banners: THREE.Mesh[] = [];
   {

@@ -240,7 +240,7 @@ test("only advertised Harrenvale quests surface on hosted realms", async () => {
     if (args.p_quest === "q_wenna_road") throw Error("Failed to fetch");
     throw Error("Unknown quest");
   });
-  assert.deepEqual(calls, known.map((id) => ["vm_quest", { p_quest: id, p_op: null }]));
+  assert.deepEqual(calls, [...known, "q_chalk_hands", "q_warden_oath"].map((id) => ["vm_quest", { p_quest: id, p_op: null }]));
   const migrated = { ...old, hostedQuestIds: newIds };
   assert.equal(npcBusiness(book, "odo", 9, migrated)?.quest.id, "q_odo_board");
   assert.equal(npcBusiness(book, "wenna", 9, migrated), null);
@@ -301,7 +301,7 @@ test("between quests: after the Green Gate, the Castellan's work in Harrenvale c
 });
 
 test("between quests: below the advised level the main road is still offered, with its warning (CP-08)", () => {
-  const book = done("q_bell", "q_cookie", "q_gate", "q_wolves", "q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber");
+  const book = done("q_bell", "q_cookie", "q_gate", "q_wolves", "q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber", "q_chalk_hands", "q_warden_oath");
   const w = nextWork(book, ctx({ level: 3, zone: "kingdom" }), home);
   assert.equal(w?.kind, "talk");
   assert.equal(w?.quest.id, "q_collar");

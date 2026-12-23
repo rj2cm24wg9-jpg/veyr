@@ -37,9 +37,14 @@ export const gatherSize = (away: number, radius: number) => Math.min(1, Math.max
 export const REGROW_SECONDS = 75;
 export const FALL_SECONDS = 1.7;
 const CRACK = 0.35, LIE = 2.9, SINK = 1.2, SHUDDER = 0.45, RISE = 2.6;
-const MAX_TREES = 16, MAX_LOGS = 6;
-/** How long a log lies before it comes to hand, and how long that takes. */
-const REST = 1.35, HOP = 0.38;
+const MAX_TREES = 16, MAX_LOGS = 9;
+/**
+ * The player's own logs lie where they land, in one heap, until the chopping stops: this long after the last cut, or
+ * this long once the tree is down and the heap can be seen to settle. Then the top one comes to hand, and the next.
+ */
+const REST = 2.6, HEAPED = 3, HOP = 0.38, NEXT = 0.16;
+/** Walking this far off from the stump brings them along at once. */
+const LEAVE = 4.5;
 
 /** The size and turn world/nodes.ts gives tree `i` of its instanced mesh. */
 export const treeSize = (tier: number) => (tier >= 4 ? 1.9 : tier >= 2 ? 1.5 : 1);
@@ -189,7 +194,8 @@ type Tree = {
   dx: number; dz: number; landed: boolean; moved: boolean;
   body: FallingTree | null;
 };
-type Log = { t: number; mine: boolean; body: LogBody };
+/** `hop`: seconds since it left the ground for the player's hand, or -1 while it lies there. */
+type Log = { t: number; mine: boolean; hop: number; tree: Tree; body: LogBody };
 
 type Left = (n: unknown) => number;
 const NONE: readonly object[] = [];
@@ -223,6 +229,8 @@ export class Woodcutting {
   private mine = 9;
   /** how many things the zone held when its harvest trees were last cleared of props */
   private dressed = -1;
+  /** seconds since a log last left for the player's hand */
+  private gave = 9;
   /** the ground height used when the world gives none */
   private level = 0;
   private readonly pile: LogPile;
@@ -266,7 +274,8 @@ export class Woodcutting {
     let any = false;
     for (const t of this.trees) any = this.tree(t, dt, (left as unknown as Left)(t.node), regrow(t.node.id), hero) || any;
     if (this.logs.some(Boolean)) {
-      const loose = this.logs.flatMap((l) => (l ? [l.body] : []));
+      this.gather(dt, hero);
+      const loose = this.logs.flatMap((l) => (l && l.hop < 0 ? [l.body] : [])); // what lay on one that has left comes down
       this.pile.update(dt, loose, this.trees.flatMap((t) => (t.body ? [t.body] : [])), hero);
       for (let i = 0; i < MAX_LOGS; i++) any = this.log(i, dt, hero) || any;
     }
@@ -339,7 +348,7 @@ export class Woodcutting {
         t.fell = 0; t.landed = false;
         this.level = n.y;
         const [fx, fz] = clearFall(n.x, n.z, t.size, -t.dx, -t.dz, this.fx.solid);
-        t.body = new FallingTree({ x: n.x, y: n.y, z: n.z, size: t.size, fx, fz, side: t.i % 2 ? 1 : -1 }, this.ground, fallAngle, FALL_SECONDS);
+        t.body = new FallingTree({ x: n.x, y: n.y, z: n.z, size: t.size, fx, fz, side: t.i % 2 ? 1 : -1 }, this.ground, fallAngle, FALL_SECONDS, () => this.trees.flatMap((o) => (o.body && o.fell < FALL_SECONDS + LIE ? [o.body] : [])));
       }
     } else if (left > 0 && t.left <= 0) { t.rise = 0; t.body = null; }
     t.left = left;
@@ -433,24 +442,40 @@ export class Woodcutting {
 
   private drop(tree: Tree, mine: boolean) {
     let i = this.logs.indexOf(null);
-    if (i < 0) i = this.logs.reduce((a, l, k) => (l!.t > this.logs[a]!.t ? k : a), 0);
+    // none to spare: the oldest gives way, another player's before one of this player's own
+    const age = (l: Log | null) => l!.t - (l!.mine && l!.hop < 0 ? 100 : 0);
+    if (i < 0) i = this.logs.reduce((a, l, k) => (age(l) > age(this.logs[a]) ? k : a), 0);
     this.level = tree.node.y;
-    const n = tree.node, side = i % 2 ? 1 : -1, big = tree.size > 1 ? 1.25 : 1;
-    // off to one side of the cut, where the player can see it land, turned so that it rolls on the way it was thrown
-    const sx = tree.dx * 0.6 + tree.dz * side, sz = tree.dz * 0.6 - tree.dx * side;
-    this.logs[i] = { t: 0, mine, body: newLog(n.x + sx * 0.25, n.y + 0.85 * tree.size, n.z + sz * 0.25, sx * 1.7, 2.4, sz * 1.7, Math.atan2(sx, sz) + side * 0.25, side * 1.6, big) };
+    const n = tree.node, side = tree.i % 2 ? 1 : -1, big = tree.size > 1 ? 1.25 : 1;
+    // beside the tree and a little past it, in view of whoever is looking at the cut, turned so that it rolls on the way it was thrown
+    const sx = tree.dz * side - tree.dx * 0.3, sz = -tree.dx * side - tree.dz * 0.3;
+    this.logs[i] = { t: 0, mine, hop: -1, tree, body: newLog(n.x + sx * 0.25, n.y + 0.85 * tree.size, n.z + sz * 0.25, sx * 1.85, 2.4, sz * 1.85, Math.atan2(sx, sz) + side * 0.25, side * 1.6, big) };
+  }
+
+  /** Sends the player's own logs to hand, one after another from the top of the heap, once they are done with the tree. */
+  private gather(dt: number, hero: { x: number; z: number }) {
+    this.gave += dt;
+    if (this.gave < NEXT) return;
+    let top: Log | null = null;
+    for (const l of this.logs) {
+      if (!l?.mine || l.hop >= 0 || (top && top.body.y >= l.body.y)) continue;
+      const { node, left, cut } = l.tree, away = Math.hypot(hero.x - node.x, hero.z - node.z) > LEAVE;
+      if (away || (this.mine > 0 && cut > (left > 0 ? REST : HEAPED))) top = l;
+    }
+    if (top) { top.hop = 0; this.gave = 0; }
   }
 
   private log(i: number, dt: number, hero: { x: number; y: number; z: number }) {
     const l = this.logs[i], id = this.logIds[i];
     if (!l) return false;
     l.t += dt;
-    const end = l.mine ? REST + HOP : 5, b = l.body;
-    if (l.t >= end) { this.logs[i] = null; this.root.setVisibleAt(id, false); return false; }
-    const hop = l.mine ? smooth((l.t - REST) / HOP) : 0;
+    if (l.hop >= 0) l.hop += dt;
+    const b = l.body;
+    if (l.mine ? l.hop >= HOP : l.t >= 5) { this.logs[i] = null; this.root.setVisibleAt(id, false); return false; }
+    const hop = l.mine ? smooth(l.hop / HOP) : 0;
     pos.set(b.x + (hero.x - b.x) * hop, b.y + (hero.y + 1.05 - b.y) * hop + Math.sin(hop * Math.PI) * 0.5, b.z + (hero.z - b.z) * hop);
     quat.setFromAxisAngle(UP, b.yaw).multiply(yaw.setFromAxisAngle(axis.set(0, 0, 1), b.pitch)).multiply(yaw.setFromAxisAngle(axis.set(1, 0, 0), b.roll));
-    const size = l.mine ? 1 - hop * 0.6 : 1 - smooth((l.t - 4) / 1);
+    const size = l.mine ? 1 - hop * 0.6 : (b.fade = 1 - smooth((l.t - 4) / 1));
     m4.compose(pos, quat, scale.setScalar(size * b.size));
     this.put(id, true);
     return true;

@@ -31,7 +31,7 @@ test("the ground marks still say what the cue reads from them", () => {
 });
 
 test("only a blow that would reach you is called", () => {
-  const t = { x: 0, y: 0, z: 0, yaw: 0, reach: 2.6, half: 2.6, great: false, ring: false, progress: 0.5, wants: "parry" as const };
+  const t = { x: 0, y: 0, z: 0, yaw: 0, reach: 2.6, half: 2.6, lane: false, aimed: false, great: false, ring: false, progress: 0.5, wants: "parry" as const };
   assert.ok(threatens(t, 0, 2));
   assert.ok(!threatens(t, 0, -2), "behind it");
   assert.ok(!threatens(t, 0, 6), "out of reach");
@@ -162,7 +162,7 @@ test("the cross stands from the start and the plaque says dodge, then what came 
   heroGuard.clock += 3; heroGuard.raisedAt = heroGuard.clock - 5; run(0xd96a3a, 1); noteBlock(); noteHealth(76);
   assert.equal(say(), null, "a shield simply held is no mistake");
   heroGuard.clock += 3; noteHealth(60);
-  heroGuard.call = { wants: "dodge", at: heroGuard.clock, progress: 0.4 }; noteHealth(50); heroGuard.clock += 0.13;
+  heroGuard.call = { wants: "dodge", at: heroGuard.clock, progress: 0.4, aimed: false }; noteHealth(50); heroGuard.clock += 0.13;
   assert.equal(say(), null, "a helper's blow, while the great foe still winds up");
   assert.equal(say(), null, "hurt by something no mark called");
 });

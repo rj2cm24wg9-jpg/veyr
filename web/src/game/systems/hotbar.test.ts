@@ -148,3 +148,23 @@ test("readHotbarAssignment sanitises a stored value and rejects a non-array", ()
   assert.equal(decodeHotbarAssignment(""), null);
   assert.equal(decodeHotbarAssignment(null), null);
 });
+
+test("the default slots stay put through a swap, a reload and a pick upgrade", () => {
+  const knife = stack("u1", "wpn_stone_knife");
+  const before = deriveHotbar([knife, stack("u2", "wpn_stone_pick", 1, true)]);
+  assert.deepEqual(before.slice(0, 2), ["wpn_stone_knife", "wpn_stone_pick"]);
+  // the other one in hand, and the stacks back in another order as after a reload
+  assert.deepEqual(deriveHotbar([stack("u2", "wpn_stone_pick"), { ...knife, equipped: true }]), before);
+  // the upgraded pick takes the old pick's slot
+  assert.deepEqual(deriveHotbar([knife, stack("u3", "wpn_copper_pick", 1, true)]).slice(0, 2), ["wpn_stone_knife", "wpn_copper_pick"]);
+});
+
+test("a new hatchet or better weapon does not push the knife, and a hatchet does not push the pick", () => {
+  const start = [stack("u1", "wpn_stone_knife"), stack("u2", "wpn_stone_pick", 1, true)];
+  assert.deepEqual(deriveHotbar([...start, stack("u3", "wpn_stone_hatchet")]).slice(0, 3), ["wpn_stone_knife", "wpn_stone_pick", "wpn_stone_hatchet"]);
+  assert.deepEqual(deriveHotbar([...start, stack("u4", "wpn_copper_sword")]).slice(0, 2), ["wpn_stone_knife", "wpn_copper_sword"]);
+});
+
+test("the back carries the best spare weapon, not the first slot", () => {
+  assert.equal(stowedWeaponId(["wpn_stone_knife", "wpn_iron_sword", "wpn_stone_pick"], "wpn_stone_pick"), "wpn_iron_sword");
+});

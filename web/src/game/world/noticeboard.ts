@@ -5,6 +5,7 @@ import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import type { Colliders } from "./collide";
 import { onHung, type Keepsake } from "./loop-mark-spot";
+import { placeToy } from "./toy-find";
 import { BOARD, sightBoard } from "./noticeboard-sight";
 
 const URL = "/models/over_prop_noticeboard_a.glb";
@@ -47,6 +48,7 @@ function parts(scene: THREE.Object3D, up: number): Part[] {
  */
 export function placeNoticeboard(root: THREE.Object3D, M: Mats, col: Colliders, h: (x: number, z: number) => number) {
   col.box(BOARD.x, BOARD.z, 2.1, 0.3, BOARD.rot);
+  placeToy(root, h); // the soldier lost further up the road
   void loadModel(URL).then((t) => {
     const have = new Map<Keepsake, Part[]>(), shown = new Set<Keepsake>(), asked = new Set<Keepsake>();
     const base = parts(t.scene, 0);

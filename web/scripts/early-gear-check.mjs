@@ -3,6 +3,7 @@
 //   node scripts/early-gear-check.mjs --url http://127.0.0.1:4173/ [--shots <folder>] [--size 1280x720] [--touch]
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
+import { patientEnter } from "./lib/patient-enter.mjs";
 
 const url = arg("url", "http://127.0.0.1:4173/"), shots = arg("shots", "");
 const [width, height] = arg("size", "1280x720").split("x").map(Number);
@@ -55,9 +56,9 @@ const greenness = async () => {
 const stand = async () => { await g.view("over", -40, 30, 0, 12); await V("camDistance", 2.6); await V("face", 0, 0.1, Math.PI * 0.85); };
 
 try {
-  await g.enter("Fen");
+  await patientEnter(g, url + "?bench=1&fixed=1", "Fen");
   await stand();
-  await until("a new character wakes in Village Wool, drawn on the body, with empty hands", (s) => s.skin && s.wool && s.code === "-c---" && s.weapon === "wpn_fists" && !s.held);
+  await until("a new character wakes in Village Wool, drawn on the body, with empty hands", (s) => s.skin && s.cloth === "wool" && s.code === "-c---" && s.weapon === "wpn_fists" && !s.held);
   await shot("1-wool");
   const inWool = await greenness();
   await bag(true);
@@ -71,13 +72,13 @@ try {
   await tab("Equipment");
   check((await labels()).includes("Chest: Empty"), "taken off, the chest slot is empty");
   await bag(false);
-  await until("and the body shows no wool", (s) => s.skin && !s.wool && s.code === "-----");
+  await until("and the body shows no wool", (s) => s.skin && !s.cloth && s.code === "-----");
   await shot("3-off");
   const without = await greenness();
   check(without - inWool > 15, `the wool looks different on screen (green over red: ${inWool.toFixed(0)} in wool, ${without.toFixed(0)} without)`);
   await bagDo("Equip", "Village Wool");
   await bag(false);
-  await until("put back on, the body shows it again", (s) => s.skin && s.wool);
+  await until("put back on, the body shows it again", (s) => s.skin && s.cloth === "wool");
 
   for (const [i, id, name] of [[4, "wpn_stone_knife", "Stone Knife"], [5, "wpn_stone_pick", "Stone Pick"]]) {
     await V("give", id, 1);
@@ -105,19 +106,19 @@ try {
   await V("refresh");
   await bagDo("Equip", "Leather Jerkin");
   await bag(false);
-  await until("the first leather goes over the wool", (s) => s.skin && s.plates && !s.wool && s.code === "-l---");
+  await until("the first leather goes over the wool", (s) => s.skin && s.cloth === "leather" && !s.plates && s.code === "-l---");
   await shot("6-leather");
   await bag(true);
   await tab("Backpack");
   check((await labels()).includes("Village Wool"), "the replaced wool is back in the bag, not worn", (await labels()).filter((l) => /Wool/.test(l)));
   await bagDo("Equip", "Village Wool");
   await bag(false);
-  await until("swapped back to wool", (s) => s.skin && s.wool && !s.plates);
+  await until("swapped back to wool", (s) => s.skin && s.cloth === "wool");
   await bagDo("Take off", "Village Wool");
   await bag(false);
   await page.waitForTimeout(3000);
 
-  await g.enter("Fen");
+  await patientEnter(g, url + "?bench=1&fixed=1", "Fen");
   await stand();
   await until("after a reload the knife is still held and the wool still off", (s) => s.skin && s.weapon === "wpn_stone_knife" && s.hand === "right" && s.code === "-----");
   await shot("7-reloaded");

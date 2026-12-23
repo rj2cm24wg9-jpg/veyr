@@ -5,7 +5,7 @@ import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { armourFromCode, wearsWool } from "./gear";
-import { WOOL_COAT, drawnGear, wearWool } from "./wool";
+import { WOOL_COAT, drawnGear, wearCloth } from "./cloth";
 import { type ModelActor, dressAdventurer, poseAdventurer } from "../engine/models";
 import { REAL_SKIN_URL, RealSkin } from "../engine/realskin";
 import { strideAmp } from "../engine/procedural-locomotion";
@@ -114,7 +114,7 @@ export class RemotePlayer {
         m.geometry.userData.owner = "shared";
         for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
       });
-      if (wearsWool(this.armour)) wearWool(model);
+      wearCloth(rig, model, this.armour);
       this.skin = new RealSkin(rig, model);
       this.rehang();
     }, kaykit);

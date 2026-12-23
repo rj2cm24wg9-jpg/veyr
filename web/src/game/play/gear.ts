@@ -5,7 +5,7 @@ import { ARMOUR_STYLES, type ArmourLook, type ArmourStyle } from "../engine/rig.
  * What a character's armour looks like, from the pieces they wear, and the five-letter code
  * other players receive (head, chest, hands, legs, feet: l leather, i iron, s steel,
  * h houndhide, b Black Knight, - nothing). A chest of c is Village Wool: cloth, not armour, so it adds no plates; it
- * recolours the clothes the body already wears (wool.ts). Clients that do not know the letter see no armour there.
+ * recolours the clothes the body already wears (cloth.ts). Clients that do not know the letter see no armour there.
  */
 const ORDER = ["head", "chest", "hands", "legs", "feet"] as const;
 const LETTERS = "lishb";

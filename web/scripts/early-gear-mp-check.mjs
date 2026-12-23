@@ -35,23 +35,23 @@ try {
   };
   const wear = async (def) => { await stack.dev("give", { char: a.char, def, n: 1, equip: true }); await a.V("refresh"); };
 
-  await sees("Rowan sees Fen in Village Wool with empty hands", (s) => s.skin && s.wool && s.weapon === "wpn_fists" && !s.plates, "mp-1-wool");
+  await sees("Rowan sees Fen in Village Wool with empty hands", (s) => s.skin && s.cloth === "wool" && s.weapon === "wpn_fists" && !s.plates, "mp-1-wool");
   await wear("wpn_stone_knife");
   await sees("the Stone Knife in Fen's right hand", (s) => s.weapon === "wpn_stone_knife" && s.hand === "right", "mp-2-knife");
   await wear("wpn_stone_pick");
   await sees("swapped for the Stone Pick", (s) => s.weapon === "wpn_stone_pick" && s.hand === "right", "mp-3-pick");
   await wear("arm_leather_chest");
-  await sees("the first leather over the wool, pick still in hand", (s) => s.skin && s.plates && !s.wool && s.weapon === "wpn_stone_pick" && s.hand === "right", "mp-4-leather");
+  await sees("the first leather over the wool, pick still in hand", (s) => s.skin && s.cloth === "leather" && !s.plates && s.weapon === "wpn_stone_pick" && s.hand === "right", "mp-4-leather");
   await wear("wpn_iron_sword");
   await sees("a modelled sword replaces its stand-in", (s) => s.held.startsWith("held:") && s.hand === "right", "mp-5-sword");
   await wear("wpn_hunting_bow");
   await sees("a bow in the left hand", (s) => s.weapon === "wpn_hunting_bow" && s.hand === "left", "mp-6-bow");
   await wear("arm_cloth");
   await wear("wpn_stone_knife");
-  await sees("back in wool with the knife", (s) => s.skin && s.wool && !s.plates && s.weapon === "wpn_stone_knife");
+  await sees("back in wool with the knife", (s) => s.skin && s.cloth === "wool" && s.weapon === "wpn_stone_knife");
   await a.closeTab();
   await a.reopen();
-  await sees("and the same after Fen leaves and comes back", (s) => s.skin && s.wool && s.weapon === "wpn_stone_knife" && s.hand === "right");
+  await sees("and the same after Fen leaves and comes back", (s) => s.skin && s.cloth === "wool" && s.weapon === "wpn_stone_knife" && s.hand === "right");
   const errors = [...a.errors, ...b.errors];
   if (errors.length) { console.log("FAIL page errors", errors.slice(0, 3)); fails.push("errors"); }
 } finally {

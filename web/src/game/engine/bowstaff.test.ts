@@ -50,7 +50,8 @@ test("the held entries map their item ids, the bow in the left hand", () => {
 
 test("Game.ts hands the bow to the left grip and passes the style to the pose", () => {
   const held = GAME_TS.slice(GAME_TS.indexOf("function syncGear"), GAME_TS.indexOf("function buildPlayer"));
-  assert.ok(held.includes('resolveWeapons01Held(w)?.hand === "L"'));
+  const HELD_TS = readFileSync(new URL("../play/held.ts", import.meta.url), "utf8");
+  assert.ok(HELD_TS.includes('resolveWeapons01Held(w)?.hand === "L" ? "L" : "R"') && held.includes("heldSide(w)"));
   assert.ok(held.includes('sockets["grip" + side]'));
   assert.ok(GAME_TS.includes('mainWeapon().family === "bow" ? "bow"'));
 });

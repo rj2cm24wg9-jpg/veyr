@@ -5,7 +5,7 @@ import { armourCode, armourFromCode, armourLook, wearsWool, wornGearCode } from 
 
 const BODY = ["head", "chest", "hands", "legs", "feet"];
 
-// cloth, drawn by recolouring the body's own clothes (wool.ts) and covered by the test below
+// cloth, drawn by recolouring the body's own clothes (cloth.ts) and covered by the test below
 const CLOTH = new Set(["arm_cloth"]);
 
 test("every body armour piece has a visible style", () => {

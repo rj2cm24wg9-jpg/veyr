@@ -352,7 +352,8 @@ export function palisade(ctx: Ctx, cx: number, cz: number, r: number, gaps: numb
     const h = 3.0 + rr() * 1.1;
     const y = ctx.h(x, z);
     const f = new Frame(x, y, z, -a);
-    const stake = new THREE.CylinderGeometry(0.19, 0.21, h, 6);
+    // open-ended: the foot is buried and the point covers the top
+    const stake = new THREE.CylinderGeometry(0.19, 0.21, h, 6, 1, true);
     put(ctx, "bark", stake, f, 0, h / 2 - 0.3, 0, (rr() - 0.5) * 0.08, 0, 0.06, 0xffffff);
     put(ctx, "bark", new THREE.ConeGeometry(0.19, 0.5, 6), f, 0, h - 0.05, 0, 0, 0, 0.06, 0xd8c8b0);
     if (i % 3 === 0) ctx.col.circle(x, z, 0.55);

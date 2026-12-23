@@ -1,0 +1,237 @@
+import {
+  BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
+} from "three";
+import { boxUV, merge, tint } from "../engine/kit.ts";
+import { lowTier } from "../engine/lowTier.ts";
+import { tag } from "../engine/tag.ts";
+import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
+import type { Ctx } from "./props";
+
+/**
+ * Hearthfen's market: the first thing on the road in from the south gate. Corrin's stall with his real stock on it, a
+ * noticeboard that says who is who, a farm barrow, and painted signs with words on them.
+ *
+ * Everything solid joins the village's own batches, so it adds no draw. The seven signs used to be one draw each; they
+ * and the noticeboard's papers now share one painted sheet and one mesh. Scenery only: nothing here is saved or sent.
+ */
+export const MARKET = {
+  stall: { x: 6.4, z: -4.5, yaw: -Math.PI / 2 + 0.2, w: 3.2, d: 2 },
+  board: { x: 5, z: -12.4, yaw: -2.29, w: 2.7, d: 0.5 },
+  barrow: { x: 7.9, z: -9.4, yaw: 0.7, w: 1.6, d: 2 },
+} as const;
+
+type Mark = "anvil" | "bench" | "hive" | "bed" | "north" | "east" | "trade" | "notice";
+/** x, z, yaw (the painted face looks along it), mark */
+export const SIGNS: readonly (readonly [number, number, number, Mark])[] = [
+  [8.2, 12.6, -0.3, "anvil"], [4.2, 15.8, 0.3, "bench"], [16.6, -8.8, -1.2, "hive"], [-7.0, -9.6, 1.4, "bed"],
+  [4.2, 27.6, Math.PI, "north"], [27.5, 3.4, -Math.PI / 2, "east"], [3.9, -8.1, -2.45, "trade"],
+];
+const WORDS: Record<Mark, string> = {
+  anvil: "SMITHY", bench: "WORKBENCH", hive: "HIVES", bed: "HOME", north: "NORTH GATE", east: "EAST ROAD", trade: "MARKET", notice: "NOTICES",
+};
+const MARKS = Object.keys(WORDS) as Mark[];
+
+/** Every paper on the board: where it lies on the sheet (pixels) and on the planks (metres from the board's middle, turned a little). */
+export const PAPERS = [
+  { id: "folk", px: [512, 0, 272, 352], x: 0.02, y: 1.47, w: 0.86, h: 1.11, turn: 0.012 },
+  { id: "wolves", px: [784, 0, 176, 224], x: -0.76, y: 1.6, w: 0.56, h: 0.71, turn: -0.05 },
+  { id: "trade", px: [784, 224, 208, 128], x: 0.8, y: 1.79, w: 0.6, h: 0.37, turn: -0.04 },
+  { id: "bell", px: [512, 352, 192, 160], x: 0.78, y: 1.3, w: 0.54, h: 0.45, turn: 0.07 },
+  { id: "scrap", px: [704, 352, 160, 96], x: -0.74, y: 1.05, w: 0.46, h: 0.28, turn: 0.06 },
+] as const;
+const SHEET = { w: 1024, h: 512 };
+
+/** Reads what tools/asset-pipeline/hearthfen_market.py wrote: shared points, then per face three corners, a colour and three shades. */
+export function unpackMarket(packed: string, low = false) {
+  const raw = atob(packed);
+  const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  const points = view.getUint16(0, true), all = view.getUint16(2, true);
+  const count = low ? view.getUint16(4, true) : all;
+  const faces = 6 + points * 6, paint = faces + all * 6;
+  const pos = new Float32Array(count * 9), col = new Float32Array(count * 9);
+  const c = new Color();
+  for (let t = 0; t < count; t++) {
+    const p = paint + t * 6;
+    c.setRGB(bytes[p] / 255, bytes[p + 1] / 255, bytes[p + 2] / 255, SRGBColorSpace);
+    for (let k = 0; k < 3; k++) {
+      const v = 6 + view.getUint16(faces + t * 6 + k * 2, true) * 6, o = t * 9 + k * 3, shade = bytes[p + 3 + k] / 255;
+      for (let a = 0; a < 3; a++) pos[o + a] = view.getInt16(v + a * 2, true) / 1000;
+      col[o] = c.r * shade; col[o + 1] = c.g * shade; col[o + 2] = c.b * shade;
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+type Spot = { x: number; z: number; yaw: number };
+const frame = (ctx: Ctx, s: Spot) => new Matrix4().makeRotationY(s.yaw).setPosition(s.x, ctx.h(s.x, s.z), s.z);
+
+/** A hanging lantern: iron cap and foot, glass from the village's window material (it lights at dusk with the houses), and a warm pool of light. */
+function lantern(ctx: Ctx, m: Matrix4, x: number, y: number, z: number) {
+  const iron = (g: BufferGeometry, dy: number) => ctx.batch.add("flat", ctx.M.flat, tint(g.translate(x, y + dy, z).applyMatrix4(m), 0x3c3a3a), false);
+  iron(new ConeGeometry(0.17, 0.13, 4).rotateY(Math.PI / 4), 0.19);
+  iron(new BoxGeometry(0.2, 0.03, 0.2), -0.14);
+  ctx.batch.add("window", ctx.M.window, new BoxGeometry(0.16, 0.25, 0.16).translate(x, y, z).applyMatrix4(m), false);
+  const p = new Vector3(x, y, z).applyMatrix4(m);
+  ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 3, color: 0xffb060 });
+  ctx.lamps.push(p);
+}
+
+/** Builds the stall, the noticeboard, the barrow and the pennants between them. `covers` is true where they stand, so no grass grows through them. */
+export function buildMarket(ctx: Ctx) {
+  const low = lowTier();
+  const spots = [["stall", STALL_MESH], ["board", BOARD_MESH], ["barrow", BARROW_MESH]] as const;
+  for (const [key, mesh] of spots) {
+    const s = MARKET[key];
+    ctx.batch.add("flat", ctx.M.flat, unpackMarket(mesh, low).applyMatrix4(frame(ctx, s)));
+    ctx.col.box(s.x, s.z, s.w, s.d, s.yaw);
+  }
+  const stall = frame(ctx, MARKET.stall), board = frame(ctx, MARKET.board);
+  ctx.batch.add("planks", ctx.M.planks, boxUV(3, 0.9, 1, 1, 1).translate(0, 0.45, 0.55).applyMatrix4(stall));
+  for (const x of [-0.95, 0.95]) lantern(ctx, stall, x, 1.92, 1.0);
+  lantern(ctx, board, -1.38, 1.96, 0.38);
+
+  // pennants from the stall's near post to the noticeboard, slack in the middle
+  const from = new Vector3(-1.42, 2.3, 0.92).applyMatrix4(stall), to = new Vector3(1.4, 2.5, 0).applyMatrix4(board);
+  const n = 10, at = (k: number) => from.clone().lerp(to, k / n).setY(from.y + (to.y - from.y) * (k / n) - 0.32 * Math.sin((Math.PI * k) / n));
+  const cloth = [0x74402a, 0xab9b7a, 0x505a3c, 0x94743a];
+  for (let k = 0; k < n; k++) {
+    const a = at(k), b = at(k + 1), up = new Vector3(0, 0.02, 0);
+    const tip = a.clone().lerp(b, 0.5).add(new Vector3(0, -0.3, 0)), p = a.clone().lerp(b, 0.18), q = a.clone().lerp(b, 0.82);
+    for (const [tris, color] of [[[a, b, b.clone().add(up)], 0x3f352b], [[p, tip, q], cloth[k % 4]]] as const) {
+      const g = new BufferGeometry().setFromPoints([...tris, tris[0], tris[2], tris[1]]);
+      ctx.batch.add("flat", ctx.M.flat, tint(g, color));
+    }
+  }
+
+  const feet = spots.map(([key]) => MARKET[key]);
+  const covers = (x: number, z: number) => feet.some((s) => {
+    const dx = x - s.x, dz = z - s.z, c = Math.cos(s.yaw), i = Math.sin(s.yaw);
+    return Math.abs(dx * c - dz * i) < s.w / 2 + 0.25 && Math.abs(dx * i + dz * c) < s.d / 2 + 0.25;
+  });
+  return { covers };
+}
+
+/** Lays a box's or a card's 0..1 picture onto one rectangle of the sheet. */
+function onSheet(geo: BufferGeometry, [x, y, w, h]: readonly number[]) {
+  const uv = geo.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / SHEET.w, 1 - (y + (1 - uv.getY(i)) * h) / SHEET.h);
+  return geo;
+}
+const cell = (m: Mark) => { const i = MARKS.indexOf(m); return [(i % 2) * 256, Math.floor(i / 2) * 128, 256, 128]; };
+
+/** All the village's painted wood and paper in one mesh and one sheet. */
+export function buildSigns(ctx: Ctx) {
+  const parts: BufferGeometry[] = [];
+  const plaque = (m: Matrix4, mark: Mark, w: number, h: number, y: number, z: number) =>
+    parts.push(onSheet(new BoxGeometry(w, h, 0.06), cell(mark)).translate(0, y, z).applyMatrix4(m));
+  for (const [x, z, yaw, mark] of SIGNS) {
+    const m = frame(ctx, { x, z, yaw });
+    ctx.batch.add("flat", ctx.M.flat, tint(new BoxGeometry(0.14, 1.9, 0.14).translate(0, 0.95, 0).applyMatrix4(m), 0x4a3f34));
+    ctx.col.circle(x, z, 0.15);
+    plaque(m, mark, 1.1, 0.55, 1.62, 0.09);
+  }
+  const board = frame(ctx, MARKET.board);
+  plaque(board, "notice", 0.92, 0.46, 2.62, 0.52);
+  PAPERS.forEach((p, i) => parts.push(onSheet(new PlaneGeometry(p.w, p.h), p.px).rotateZ(p.turn).translate(p.x, p.y, 0.052 + i * 0.004).applyMatrix4(board)));
+  const mesh = new Mesh(merge(parts), new MeshLambertMaterial({ map: paintSheet(), vertexColors: true }));
+  mesh.name = "hearthfen-signs";
+  mesh.castShadow = true;
+  return tag(mesh, "prop");
+}
+
+const INK = "#2a2018", CREAM = "#ecdcb4", FACE = '"Cinzel", Georgia, serif', HAND = '"Alegreya Sans", Georgia, serif';
+
+function paintSheet() {
+  const canvas = document.createElement("canvas");
+  canvas.width = SHEET.w;
+  canvas.height = SHEET.h;
+  const g = canvas.getContext("2d")!;
+  let seed = 41;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.lineCap = g.lineJoin = "round";
+  g.textAlign = "center";
+  for (const m of MARKS) { const [x, y] = cell(m); g.save(); g.translate(x, y); paintSign(g, m, r); g.restore(); }
+  for (const p of PAPERS) {
+    const [x, y, w, h] = p.px;
+    g.save();
+    g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.translate(x, y);
+    g.fillStyle = p.id === "bell" ? "#d8c49a" : "#e3d2a8";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${i % 2 ? "120,84,40" : "255,244,210"},0.07)`; g.beginPath(); g.arc(r() * w, r() * h, 8 + r() * 40, 0, 7); g.fill(); }
+    g.strokeStyle = "rgba(96,64,32,0.5)"; g.lineWidth = 6; g.strokeRect(0, 0, w, h);
+    g.fillStyle = "#a34a2a"; g.beginPath(); g.arc(w / 2, 12, 6, 0, 7); g.fill();
+    g.fillStyle = g.strokeStyle = INK;
+    PAINT[p.id](g, w, h, r);
+    g.restore();
+  }
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+type Pen = CanvasRenderingContext2D;
+const write = (g: Pen, text: string, x: number, y: number, size: number, face = FACE, weight = 700) => { g.font = `${weight} ${size}px ${face}`; g.fillText(text, x, y); };
+const scrawl = (g: Pen, x: number, y: number, w: number, r: () => number) => {
+  g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y);
+  for (let k = 1; k <= w / 7; k++) g.lineTo(x + k * 7, y + (r() - 0.5) * 7);
+  g.stroke();
+};
+
+function paintSign(g: Pen, mark: Mark, r: () => number) {
+  g.fillStyle = "#4f3a26"; g.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(${i % 2 ? "24,16,10" : "150,112,70"},0.3)`; g.lineWidth = 1 + r() * 2; const y = r() * 128; g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + (r() - 0.5) * 9); g.stroke(); }
+  g.strokeStyle = "#b98a3e"; g.lineWidth = 5; g.strokeRect(7, 7, 242, 114);
+  g.fillStyle = g.strokeStyle = CREAM;
+  write(g, WORDS[mark], 128, 107, WORDS[mark].length > 8 ? 31 : 38);
+  g.translate(128, 42); g.lineWidth = 6; g.strokeStyle = g.fillStyle = "#e2ae58"; g.beginPath();
+  if (mark === "anvil") { g.moveTo(-34, -18); g.lineTo(32, -18); g.lineTo(16, -4); g.lineTo(9, 8); g.lineTo(18, 20); g.lineTo(-18, 20); g.lineTo(-9, 8); g.lineTo(-14, -4); g.closePath(); g.fill(); }
+  else if (mark === "bench") { g.moveTo(-34, -4); g.lineTo(34, -4); g.moveTo(-25, -4); g.lineTo(-28, 20); g.moveTo(25, -4); g.lineTo(28, 20); g.moveTo(-10, -18); g.lineTo(14, -18); g.moveTo(2, -18); g.lineTo(2, -6); g.stroke(); }
+  else if (mark === "hive") { for (let i = 0; i < 4; i++) { g.moveTo(-26 + i * 6, 18 - i * 11); g.lineTo(26 - i * 6, 18 - i * 11); } g.lineWidth = 9; g.stroke(); }
+  else if (mark === "bed") { g.moveTo(-30, 2); g.lineTo(0, -22); g.lineTo(30, 2); g.moveTo(-20, 0); g.lineTo(-20, 20); g.lineTo(20, 20); g.lineTo(20, 0); g.stroke(); }
+  else if (mark === "trade") { g.moveTo(-28, -14); g.lineTo(28, -14); g.moveTo(0, -22); g.lineTo(0, 20); g.moveTo(-12, 20); g.lineTo(12, 20); g.stroke(); for (const s of [-28, 28]) { g.beginPath(); g.arc(s, 0, 11, 0, Math.PI); g.closePath(); g.fill(); } }
+  else if (mark === "notice") { g.rect(-20, -20, 40, 40); g.moveTo(-9, -8); g.lineTo(9, -8); g.moveTo(-9, 4); g.lineTo(9, 4); g.stroke(); }
+  // the gate signs stand facing whoever is about to walk out: straight on
+  else { g.moveTo(0, 22); g.lineTo(0, -20); g.moveTo(-15, -5); g.lineTo(0, -21); g.lineTo(15, -5); g.stroke(); }
+}
+
+/** What each paper says. Names, trades and places are the game's own (play/npcs.ts, data/shops.ts, data/world.ts); nothing here offers a task or a reward. */
+const PAINT: Record<(typeof PAPERS)[number]["id"], (g: Pen, w: number, h: number, r: () => number) => void> = {
+  folk(g, w) {
+    write(g, "NEW TO", w / 2, 50, 30);
+    write(g, "HEARTHFEN?", w / 2, 82, 34);
+    g.lineWidth = 3; g.beginPath(); g.moveTo(28, 98); g.lineTo(w - 28, 98); g.stroke();
+    [["Tanic", "workshop lane"], ["Corrin", "market stall"], ["Mara", "the smithy"], ["Old Penn", "the hives"]].forEach(([who, where], i) => {
+      g.fillStyle = "#8c3a1e"; write(g, who, w / 2, 130 + i * 60, 34, HAND, 800);
+      g.fillStyle = INK; write(g, where, w / 2, 159 + i * 60, 33, HAND, 700);
+    });
+  },
+  wolves(g, w) {
+    g.save(); g.translate(w / 2, 84); g.beginPath();
+    [[-44, -50], [-24, -30], [24, -30], [44, -50], [42, -6], [20, 22], [10, 44], [-10, 44], [-20, 22], [-42, -6]].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.closePath(); g.fill();
+    g.fillStyle = "#c0923c"; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 10, 0); g.lineTo(s * 28, -10); g.lineTo(s * 24, 4); g.closePath(); g.fill(); }
+    g.restore();
+    write(g, "WOLVES", w / 2, 170, 36);
+    write(g, "north woods", w / 2, 204, 32, HAND, 800);
+  },
+  trade(g, w) {
+    write(g, "CORRIN", w / 2, 62, 42);
+    write(g, "buys & sells", w / 2, 102, 38, HAND, 800);
+  },
+  // the children's drawing of the bell
+  bell(g, w, h) {
+    g.strokeStyle = "#8c3a1e"; g.lineWidth = 5; g.beginPath();
+    g.moveTo(44, 118); g.lineTo(50, 34); g.lineTo(142, 38); g.lineTo(150, 118); g.moveTo(96, 37); g.lineTo(96, 50);
+    g.moveTo(72, 98); g.quadraticCurveTo(80, 84, 78, 66); g.quadraticCurveTo(96, 40, 114, 66); g.quadraticCurveTo(112, 84, 122, 98); g.closePath(); g.stroke();
+    g.fillStyle = "#c0923c"; g.beginPath(); g.arc(97, 106, 7, 0, 7); g.fill();
+    g.fillStyle = INK; write(g, "Wren + Bryn", w / 2, h - 12, 28, HAND, 800);
+  },
+  scrap(g, w, _h, r) { for (let i = 0; i < 4; i++) scrawl(g, 20, 34 + i * 16, w - 44 - r() * 40, r); },
+};

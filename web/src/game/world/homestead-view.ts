@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
 import { bedrollGeometry, createHomeBed } from "./bedroll";
+import { candlelit } from "./candlelight";
 import type { Colliders } from "./collide";
 
 const timber = 0x805033;
@@ -120,7 +121,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     const ground = groundAt(at.x, at.z);
     return ground + (BUILD[p.kind].footprint === "prop" && floorCells.has(`${p.i}:${p.j}`) && p.kind !== "stairs" ? deckY : 0);
   }
-  const homeBed = createHomeBed(root, solid, yOf);
+  const homeBed = createHomeBed(root, solid, yOf, candlelit(solid));
   return {
     root,
     refresh(plot: Homestead, enabled: boolean) {

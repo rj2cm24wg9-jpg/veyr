@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { FLAME, FLAME_RED, flicker } from "./candlelight.ts";
 import { tag } from "../engine/tag.ts";
 import { homesteadBed, pieceKey, piecePoint, type Homestead, type Piece } from "../systems/homestead.ts";
 
@@ -32,6 +33,12 @@ function cloth(x: number, y: number, z: number, w: number, h: number, d: number,
   g.computeVertexNormals();
   return paint(g.translate(x, y, z), hex);
 }
+function flame() {
+  const g = paint(new THREE.ConeGeometry(0.03, 0.11, 6).translate(FLAME.x, FLAME.y, FLAME.z), 0xffc061);
+  const rgb = g.attributes.color;
+  for (let i = 0; i < rgb.count; i++) rgb.setX(i, FLAME_RED);
+  return g;
+}
 function merged(parts: THREE.BufferGeometry[]) {
   const out = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
@@ -62,30 +69,39 @@ export const homeBedGeometry = () => merged([
   round(0.77, 0.13, 0.66, 0.12, 0.13, 0.26, timber),
   round(0.77, 0.27, 0.66, 0.085, 0.06, 0.025, 0x8a5a34),
   round(0.77, 0.34, 0.66, 0.028, 0.034, 0.13, 0xe6d9b8),
+  flame(),
 ]);
 
-/** Shows which bed is home. Nothing is made or drawn until the player has chosen one. */
-export function createHomeBed(root: THREE.Object3D, material: THREE.Material, yOf: (p: Piece) => number) {
+const BRIGHT = 1.5;
+/** The light is cast from above the flame, or it would only skim a blanket that lies level with it. */
+const CAST = 0.4;
+
+/** Shows which bed is home, and lights its candle. Nothing is made or drawn until the player has chosen one. */
+export function createHomeBed(root: THREE.Object3D, material: THREE.Material, yOf: (p: Piece) => number, candle: { value: THREE.Vector4 }) {
   let mesh: THREE.Mesh | null = null;
   let home = "";
-  let flame: THREE.Mesh<THREE.BufferGeometry, THREE.Material> | null = null;
   return {
     refresh(plot: Homestead) {
       const bed = homesteadBed(plot);
       home = bed ? pieceKey(bed) : "";
       if (mesh) mesh.visible = !!bed;
-      if (!bed) return;
+      if (!bed) {
+        candle.value.w = 0;
+        return;
+      }
       if (!mesh) {
         mesh = tag(new THREE.Mesh(homeBedGeometry(), material), "building", "homestead");
         mesh.name = "Homestead home bed";
-        // unlit, so that it still burns in a dark room without a light of its own
-        flame = tag(new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.11, 6).translate(0.77, 0.455, 0.66), new THREE.MeshBasicMaterial({ color: 0xffc061 })), "building", "homestead");
-        mesh.add(flame);
+        // every homestead piece in view shares this material, so the next frame has it
+        mesh.onBeforeRender = () => { candle.value.w = BRIGHT * flicker(performance.now() / 1000); };
         root.add(mesh);
       }
       const { x, z } = piecePoint(bed);
       mesh.position.set(x, yOf(bed), z);
       mesh.rotation.y = bed.turn * Math.PI / 2;
+      mesh.updateMatrixWorld(true);
+      const at = mesh.localToWorld(FLAME.clone());
+      candle.value.set(at.x, at.y + CAST, at.z, BRIGHT);
     },
     /** The bed aimed at for salvage shows its own highlight, which the blanket would cover. */
     uncover(aimed: Piece | null) {
@@ -93,8 +109,6 @@ export function createHomeBed(root: THREE.Object3D, material: THREE.Material, yO
     },
     dispose() {
       mesh?.geometry.dispose();
-      flame?.geometry.dispose();
-      flame?.material.dispose();
     },
   };
 }

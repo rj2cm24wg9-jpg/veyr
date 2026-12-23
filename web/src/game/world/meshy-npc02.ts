@@ -6,7 +6,7 @@ import type { Colliders } from "./collide";
 import { ZONES } from "../data/zones";
 
 /**
- * MESHY-NPC-02 (visuals only): eight static Meshy library NPCs (ten until NPC-RIG-02 rigged the craftsman and NPC-RIG-03 the peasant) (CC-BY-4.0, CREDITS.md) placed
+ * MESHY-NPC-02 (visuals only): seven static Meshy library NPCs (ten until the craftsman, the peasant and the maiden were rigged) (CC-BY-4.0, CREDITS.md) placed
  * where people already stand, work or drink. Same pattern as MESHY-20's Silent Exorcist:
  * no dialogue, no quest role, no new spawn logic, no interaction — they are scenery people,
  * hidden on Low (as is everything here: the tier is over budget, so nothing is added there
@@ -17,11 +17,10 @@ import { ZONES } from "../data/zones";
  *   warden      at the west gate, with the watch (Harrenvale)
  *   ironbound   at Brannoc's armoury, by the counter (Harrenvale)
  *   friar       by the Church of the March (Harrenvale)
- *   maiden      in the village, by the well lane (Hearthfen)
  *   apprentice  at the forest edge, west of the village (Hearthfen)
  *   villager    at the forest edge, west of the village (Hearthfen)
  *
- * The three T-pose models (maiden, apprentice, villager) had their arms lowered in Blender
+ * The T-pose models (apprentice, villager) had their arms lowered in Blender
  * before shipping; if that ever regresses they stand with arms at their sides, never in a T.
  * All ten ship rescaled to adult height with the pivot on y = 0 (web/scripts/build-meshy-npc.mjs).
  */
@@ -31,7 +30,6 @@ export const MESHY_NPC02 = {
   warden: "/models/shared_npc_warden_a.glb",
   ironbound: "/models/shared_npc_ironbound_a.glb",
   friar: "/models/shared_npc_friar_a.glb",
-  maiden: "/models/shared_npc_maiden_a.glb",
   apprentice: "/models/shared_npc_apprentice_a.glb",
   villager: "/models/shared_npc_forest_a.glb",
 } as const;
@@ -75,7 +73,6 @@ export function buildMeshyNpc02(
 
   if (zone === "over") {
     // Hearthfen: the forge road, the well lane, the forest edge (the craftsman now walks as Corrin, NPC-RIG-02)
-    void single(MESHY_NPC02.maiden, { x: 4.5, z: 16.5, yaw: -2.53 }, 0.4);
     void single(MESHY_NPC02.apprentice, { x: -14.0, z: -2.0, yaw: 1.43 }, 0.4);
     void single(MESHY_NPC02.villager, { x: -14.5, z: 18.0, yaw: 2.08 }, 0.4);
   }

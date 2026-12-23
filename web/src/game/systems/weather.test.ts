@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather } from "./weather.ts";
+import { CLIMATE, fixedWeather, freezing, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather } from "./weather.ts";
 
 const HOURS = 24 * 400;
 const STEP = 0.05;
@@ -118,4 +118,13 @@ test("drawn weather eases toward the truth and never overshoots", () => {
 test("lightning comes faster as the storm grows", () => {
   assert.ok(lightningGap(1, 0) >= 6 && lightningGap(1, 1) <= 16);
   assert.ok(lightningGap(0.5, 0.5) > lightningGap(1, 0.5));
+});
+
+test("cold snaps come now and then to snap lands, the same for everyone", () => {
+  let cold = 0;
+  for (let h = 0; h < 2000; h++) if (freezing(31337, h, CLIMATE.over)) cold++;
+  assert.ok(cold > 100 && cold < 700, `${cold} of 2000 hours freezing`);
+  assert.equal(freezing(7, 100, CLIMATE.over), freezing(7, 100, CLIMATE.over));
+  for (let h = 0; h < 2000; h++) assert.equal(freezing(31337, h, CLIMATE.mire), false);
+  assert.equal(weatherLine("snow", "clear"), "The snow stops falling.");
 });

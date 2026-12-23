@@ -17,7 +17,11 @@ const cabin = [
 ];
 const many = Array.from({ length: 100 }, (_, q) => [part("floor", q % 10, Math.floor(q / 10)), part("wall", q % 10, Math.floor(q / 10))]).flat();
 
-for (const { width, height, touch } of [{ width: 1280, height: 720, touch: false }, { width: 390, height: 844, touch: true }]) {
+// --width 1280 or --width 390 runs one size, so the two can run side by side; without it both run
+const only = Number(arg("width", "0"));
+const sizes = [{ width: 1280, height: 720, touch: false }, { width: 390, height: 844, touch: true }].filter((size) => !only || size.width === only);
+assert.ok(sizes.length > 0, "--width must be 1280 or 390");
+for (const { width, height, touch } of sizes) {
   const { browser, page, enter, V, settle, errors } = await open({ url, width, height, touch, query: "?bench=1&freeze=1&tier=low&seed=31", seed: 31 });
   page.setDefaultTimeout(45000);
   try {
@@ -37,7 +41,7 @@ for (const { width, height, touch } of [{ width: 1280, height: 720, touch: false
     await render();
 
     const button = (name) => page.getByRole("button", { name, exact: true });
-    if (touch) await page.getByRole("button", { name: /Homestead/ }).tap();
+    if (touch) await page.getByRole("button", { name: "Open homestead building" }).tap();
     else await page.keyboard.press("KeyB");
     const panel = page.getByRole("region", { name: "Homestead building" });
     await panel.waitFor();
@@ -57,27 +61,28 @@ for (const { width, height, touch } of [{ width: 1280, height: 720, touch: false
     await ready(false);
     await aim(13, -38);
     await ready(true);
-    if (touch) await button("Place piece").tap();
+    if (touch) await button(/^Place /).tap();
     else await page.keyboard.press("KeyE");
     await count(initial + 1);
+    await V("arrive"); // freeze stops the HUD's own refresh, so ask for one, as aim() does
     await ready(false);
 
-    if (touch) await button("Salvage mode").tap();
+    if (touch) await button("Enter salvage mode").tap();
     else await page.keyboard.press("KeyX");
     await aim(13, -38);
     await ready(true);
     if (touch) await button("Remove piece").tap();
     else await page.keyboard.press("KeyE");
     await count(initial);
-    if (touch) await button("Fence").tap();
-    else await tap(page, "Fence");
-    if (touch) await button("Rotate").tap();
+    if (touch) await button(/^Fence: /).tap();
+    else await tap(page, /^Fence: /);
+    if (touch) await button(/^Rotate /).tap();
     else await page.keyboard.press("KeyR");
     await aim(14.15, -38);
     await ready(true);
     const screen = fileURLToPath(new URL(`${width}x${height}.jpg`, out));
     await page.screenshot({ path: screen, type: "jpeg", quality: 90 });
-    if (touch) await button("Place piece").tap();
+    if (touch) await button(/^Place /).tap();
     else {
       const spot = await aim(14.15, -38);
       await page.mouse.click(spot.x, spot.y);

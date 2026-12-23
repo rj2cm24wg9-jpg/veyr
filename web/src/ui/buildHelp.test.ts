@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { pieceLabel, undiscoveredLabel } from "./buildHelp.ts";
+
+test("undiscovered pieces label agrees in number", () => {
+  assert.equal(undiscoveredLabel(30, 29), "1 more piece to discover: carry new materials to see them.");
+  assert.equal(undiscoveredLabel(30, 28), "2 more pieces to discover: carry new materials to see them.");
+  assert.equal(undiscoveredLabel(30, 30), "");
+  // The builder computed the label twice per render (guard + text)
+  // and pieceKinds() three times; both are computed once now.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("undiscoveredLabel(").length - 1, 1, "undiscovered label computed more than once");
+  assert.equal(src.split("pieceKinds()").length - 1, 1, "piece kinds computed more than once");
+});
+
+test("build picker label names the piece and its material cost", () => {
+  const names: Record<string, string> = { mat_wood: "Wood", mat_stone: "Stone" };
+  assert.equal(pieceLabel("Wall", [["mat_wood", 4]], (id) => names[id]), "Wall: 4 Wood");
+  assert.equal(pieceLabel("Doorway", [["mat_wood", 3], ["mat_stone", 2]], (id) => names[id]), "Doorway: 3 Wood, 2 Stone");
+  assert.equal(pieceLabel("Wall", [["mat_wood", 4]], () => undefined), "Wall: 4 mat_wood");
+});
+
+import { settlementLabel } from "./buildHelp.ts";
+
+test("settlement next-tier label says which needs are met", () => {
+  assert.equal(
+    settlementLabel("Camp", "Village", [{ label: "Pieces", have: 12, need: 10 }, { label: "Stations", have: 1, need: 3 }]),
+    "Camp. Next: Village. Pieces 10/10, met. Stations 1/3, not met yet.",
+  );
+  assert.equal(settlementLabel("Town", null, []), "Town.");
+});
+
+import { costLabel } from "./buildHelp.ts";
+import { readFileSync } from "node:fs";
+
+test("build pricing label says whether each material is enough", () => {
+  assert.equal(costLabel("Wood", 4, 6, false), "Wood 6 of 4 needed, enough");
+  assert.equal(costLabel("Stone", 2, 1, false), "Stone 1 of 2 needed, not enough");
+  assert.equal(costLabel("Wood", 2, 6, true), "Salvage returns 2 Wood");
+});
+
+import { capacityLabel } from "./buildHelp.ts";
+
+test("capacity label says what the count and limit mean", () => {
+  assert.equal(capacityLabel(12, 40, "pieces placed"), "12 of 40 pieces placed");
+  assert.equal(capacityLabel(3, 20, "slots used"), "3 of 20 slots used");
+  assert.equal(capacityLabel(20, 20, "slots used"), "20 of 20 slots used, full");
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  const capacity = readFileSync(new URL("./Capacity.tsx", import.meta.url), "utf8");
+  const storage = readFileSync(new URL("./Storage.tsx", import.meta.url), "utf8");
+  // One shared Capacity readout (Capacity.tsx) computes the label once for
+  // aria-label and title; the builder header and the chest screen render it.
+  assert.equal(capacity.split("capacityLabel(count, limit, unit)").length - 1, 1, "capacity label computed more than once");
+  assert.equal(src.split("capacityLabel(").length + storage.split("capacityLabel(").length - 2, 0, "capacity label computed outside Capacity");
+  assert.match(src, /<Capacity count=\{count\} limit=\{limit\} unit="pieces placed" \/>/);
+  assert.match(storage, /<Capacity count=\{stock\.length\} limit=\{chest\.slots\} unit="slots used" \/>/);
+});
+
+test("placement status is announced as it changes", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.match(src, /aria-live="polite" className=\{`vm-build-status/);
+  assert.match(src, /aria-label=\{costLabel\(name, n, have, removing\)\}/);
+});
+
+// Each picker button resolved BUILD[kind] three times per render
+// (label name, label cost, visible name); one def const per piece.
+test("build picker resolves each piece definition once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("BUILD[kind]").length - 1, 1, "picker resolves BUILD[kind] more than once");
+  assert.ok(src.includes("pieceLabel(def.name, def.cost,"), "piece label does not read the shared def");
+  assert.ok(src.includes("<span>{def.name}</span>"), "visible piece name does not read the shared def");
+});
+
+// The settlement block walked home.settlement seven times per
+// render (label name/next/needs, tier, heading, next name/needs);
+// one settlement const, one next const.
+test("settlement block resolves the settlement once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("home.settlement").length - 1, 1, "settlement resolved more than once");
+  assert.ok(src.includes("settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])"), "settlement label does not read the shared consts");
+  assert.ok(src.includes("data-tier={settlement.tier}"), "tier does not read the shared const");
+});
+
+// The builder walked home.kind four times per render (selected
+// piece name, picker filter, pressed state), home.count twice and
+// home.known twice; one destructure resolves them all.
+test("builder resolves kind, count and known once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("home.kind").length - 1, 0, "builder still walks home.kind");
+  assert.equal(src.split("home.count").length - 1, 0, "builder still walks home.count");
+  assert.equal(src.split("home.known").length - 1, 0, "builder still walks home.known");
+  assert.ok(src.includes("const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;"), "builder does not destructure home once");
+});
+
+// The piece picker rescanned the known list for every kind on every
+// render (known.includes per kind); one Set gathers it.
+test("piece picker gathers known kinds in a set", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("known.includes").length - 1, 0, "picker still rescans known per kind");
+  assert.ok(src.includes("const knownSet = new Set(known);"), "picker does not gather known once");
+  assert.ok(src.includes("knownSet.has(kind)"), "picker filter does not read the set");
+});

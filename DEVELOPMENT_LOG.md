@@ -1,5 +1,12 @@
 # Development log
 
+## Combat flag accepted: daggers (18 Dec)
+
+- `cb09` (CB-09) joins `ACCEPTED` in `web/src/ui/flags.ts`: daggers use their own quick moveset (`systems/combat/dagger.ts`), step instead of rolling (quickstep: 0.34 s, 0.24 s invulnerable, 0.6× stamina), and a backstab on an unaware foe hits ×2 instead of the ×1.25 opening. A stored `veyrmarch.ff.cb09` = "0" brings back the old shared chain on a device.
+- No numbers changed: the values were already in the game behind the flag. `dagger.test.ts` holds the card's acceptance: light and heavy DPS within ±12% of the sword at the same tier, and less stamina per second.
+- Tested: `npx tsc --noEmit`, `npm test` (1615 pass, 0 fail on main 56d3f9f; `flags.test.ts` pins the default), `npm run seed` (no diff), `npm run build`. In-browser run on a test build (`VITE_MP_TEST=1`, `?bench=1`) with the flag "1" and "0": a copper sword and a steel dagger each swung three lights and a heavy at bandits in the hunt. With the flag on the dagger's blows landed as `dagger.light2` (48, an opening) and `dagger.heavy` (40); with it off they landed as the old `dagger.light1` chain (18 to 23). Repeated on the default-on build after the rebase: flag on, the dagger landed all four (lights 23, 24, 24, heavy 40); flag "0", lights 20 to 23 and heavy 30. On main 56d3f9f: flag on, lights 23, 23, 42 (an opening) and heavy 40; flag "0", lights 18 to 23. No page errors in any run.
+- Not tested: in the first flag-on run, two of the dagger's four swings missed bandits that moved, because the dagger's reach is short (+0.4 m); that is the card's "commit to closeness". The quickstep and a deliberate backstab from behind were not played in the browser. No hand play-through on a touch device; not checked online.
+
 ## Combat flag accepted: movesets (18 Dec)
 
 - `movesets` (CB-02) joins `ACCEPTED` in `web/src/ui/flags.ts`: sword, mace and spear each use their own reach, arc, damage, stamina and tempo from `systems/combat/movesets.ts`. Dagger plays as sword; axe and greatsword play as mace until CB-09..11. A stored `veyrmarch.ff.movesets` = "0" brings back the old shared chain on a device.

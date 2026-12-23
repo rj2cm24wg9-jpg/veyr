@@ -122,20 +122,16 @@ test("timber recipes have their specified stations, inputs, and no level require
   }
 });
 
-test("GP-timber matches schema.sql, is idempotent, and preserves the oak axe gate", async () => {
+test("GP-timber is idempotent and preserves the oak axe gate", async () => {
   const migration = readFileSync(new URL("./migrations/GP-timber.sql", import.meta.url), "utf8");
-  // BAG-20 added one line to vm_gather (a full backpack is refused before the node is spent); GP-bag_slots.sql carries it,
-  // checked against schema.sql in bag-slots.test.mjs. Compared without that line, the rest must still match.
-  const BAG_LINE = "  perform vm_need_room(p_char, v_n.item, 1);\n";
-  const today = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
-  assert.equal(today.split(BAG_LINE).length, 2);
-  const schema = today.replace(BAG_LINE, "");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const seed = readFileSync(new URL("./seed.sql", import.meta.url), "utf8");
   const functions = migration.match(/create or replace function [\s\S]*?\$\$;/g) ?? [];
   assert.equal(functions.length, 2);
-  for (const fn of functions) assert.ok(schema.includes(fn), fn.slice(0, 70));
   const axeFn = functions.find((fn) => fn.startsWith("create or replace function vm_axe_tier"));
   const gatherFn = functions.find((fn) => fn.startsWith("create or replace function vm_gather"));
+  const currentGather = schema.match(/create or replace function vm_gather\([\s\S]*?\$\$;/)[0];
+  assert.ok(axeFn && schema.includes(axeFn), "the axe-tier function still matches schema.sql");
   const oldGather = gatherFn.replace(
     "if v_n.tier >= 2 and (case when v_n.tool = 'axe' then vm_axe_tier(p_char) else vm_pick_tier(p_char) end) < v_n.tier then raise exception 'tier'; end if;",
     "if v_n.tier >= 2 and vm_pick_tier(p_char) < v_n.tier then raise exception 'tier'; end if;",
@@ -143,7 +139,7 @@ test("GP-timber matches schema.sql, is idempotent, and preserves the oak axe gat
   const legacySchema = schema
     .replace("alter table vm_nodes add column if not exists tool text;\n", "")
     .replace(axeFn, "")
-    .replace(gatherFn, () => oldGather);
+    .replace(currentGather, () => oldGather);
   assert.ok(!legacySchema.includes("alter table vm_nodes add column if not exists tool text;"));
   assert.ok(!legacySchema.includes("v_n.tool"));
 

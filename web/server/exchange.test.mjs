@@ -1,9 +1,12 @@
 // MP-60: trading and dropping between players. Runs the real schema in PGlite (one connection, so "at the same
 // moment" here means back to back; the row locks that order real concurrent calls are in the functions).
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
+import { SEAMS } from "../src/game/data/mining.ts";
 import { ZONES } from "../src/game/data/zones.ts";
 
 const db = await openDb();
@@ -287,6 +290,113 @@ test("MP-60 a dropped stack leaves the pack, lies where the server saw the playe
   assert.deepEqual(log, [{ kind: "drop", n: 8 }, { kind: "pickup", n: 8 }]);
 });
 
+test("co-op pickup transfers one gathered stone once into an occupied backpack", async () => {
+  const [a, b] = await party();
+  const { rows: [{ stack }] } = await db.pg.query("select stack from vm_item_defs where id = 'mat_stone'");
+  // BAG-20: the backpack holds 20 stacks, so B carries 19 full ones and the pickup takes the last slot
+  const filled = 19 * stack;
+  await give(b, "mat_stone", filled);
+  const gathered = await call("vm_gather", { ...a.args, p_node: "stone_0" });
+  assert.equal(count(gathered.items, "mat_stone"), 1);
+  const before = await total(a, b);
+  const dropped = await call("vm_drop", { ...a.args, p_uid: await uidOf(a, "mat_stone"), p_n: 1 });
+  assert.deepEqual(await total(a, b), before);
+  assert.equal((await call("vm_pickup", { ...b.args, p_id: dropped.drop.id })).why, "grace");
+  await db.pg.query("update vm_ground set dropped_at = now() - interval '31 seconds' where id = $1", [dropped.drop.id]);
+  const pickup = (s) => call("vm_pickup", { ...s.args, p_id: dropped.drop.id });
+  const [got, duplicate] = await Promise.all([pickup(b), pickup(a)]);
+  assert.deepEqual(got.got, { def: "mat_stone", count: 1, mod: null });
+  assert.equal(count(got.items, "mat_stone"), filled + 1);
+  assert.deepEqual([duplicate.ok, duplicate.why], [false, "gone"]);
+  assert.equal(count(await items(a), "mat_stone"), 0);
+  assert.deepEqual(await total(a, b), before);
+});
+
+test("terrain overflow rolls back on failure, survives death and reload, and is claimable once with trading off", async (t) => {
+  const [a, b] = await party();
+  await give(a, "wpn_copper_pick");
+  await db.pg.query("update vm_items set equipped = true where character_id = $1 and def = 'wpn_copper_pick'", [a.c.id]);
+  await give(a, "mat_wood");
+  const manualDrop = await call("vm_drop", { ...a.args, p_uid: await uidOf(a, "mat_wood"), p_n: 1 });
+  const { rows: [{ ddl }] } = await db.pg.query("select pg_get_functiondef('vm_room_for(uuid,text)'::regprocedure) as ddl");
+  t.after(async () => {
+    await db.pg.exec(ddl);
+    await db.pg.exec("update vm_config set value = 'true' where key = 'trading'");
+  });
+  await db.pg.exec(`
+    update vm_config set value = 'false' where key = 'trading';
+    create or replace function vm_room_for(p_char uuid, p_def text) returns int
+    language sql stable security definer set search_path = public as $$
+      select case
+        when p_char = '${a.c.id}' and p_def = 'mat_flint' then 0
+        when p_char = '${a.c.id}' and p_def = 'mat_stone' then greatest(0, 1 - (
+          select coalesce(sum(count), 0)::int from vm_items where character_id = p_char and def = p_def))
+        when vm_is_heal(p_def) then greatest(0, vm_heal_cap() - vm_heal_count(p_char))
+        else 1000000 end
+    $$;
+  `);
+  await assert.rejects(call("vm_pickup", { ...b.args, p_id: manualDrop.drop.id }), /not open yet/);
+  await assert.rejects(call("vm_drop", { ...a.args, p_uid: await uidOf(a, "wpn_copper_pick"), p_n: 1 }), /not open yet/);
+  await assert.rejects(open(a, b), /not open yet/);
+  const gathered = await call("vm_gather", { ...a.args, p_node: "flint_0" });
+  assert.equal(gathered.node.left, 2);
+  assert.equal(count(gathered.items, "mat_flint"), 0);
+  const ground = (s) => call("vm_ground_near", s.args);
+  const flint = (await ground(a)).ground.filter(({ def }) => def === "mat_flint");
+  assert.deepEqual(flint.map(({ count }) => count), [1]);
+  assert.equal(flint[0].terrain, true);
+  assert.equal((await ground(a)).ground.find(({ id }) => id === manualDrop.drop.id)?.terrain, false);
+  await assert.rejects(call("vm_gather", { ...a.args, p_node: "flint_0" }), /too fast/);
+
+  const seam = SEAMS.find(({ ore, zone }) => ore === "stone" && zone === "over");
+  await place(a, seam.x, seam.z, seam.zone);
+  await place(b, seam.x + 1, seam.z, seam.zone);
+  const strike = (p_strike) => call("vm_mine", { ...a.args, p_node: seam.id, p_strike });
+  assert.equal((await strike(randomUUID())).node.left, 1);
+  await db.pg.query("update vm_characters set flags = flags - 'mine_at' where id = $1", [a.c.id]);
+  const receipt = randomUUID();
+  const before = await total(a, b);
+  await db.pg.exec("alter table vm_ground add constraint test_reject_overflow check (count <> 2) not valid");
+  try {
+    await assert.rejects(strike(receipt), /test_reject_overflow/);
+  } finally {
+    await db.pg.exec("alter table vm_ground drop constraint test_reject_overflow");
+  }
+  assert.deepEqual(await total(a, b), before, "rejected pickup insert rolls back bag credit");
+  assert.equal((await call("vm_mine", { ...a.args, p_node: null, p_strike: null })).nodes.find(({ id }) => id === seam.id).left, 1);
+  const [mined, replay] = await Promise.all([strike(receipt), strike(receipt)]);
+  assert.equal(mined.node.left, 0);
+  assert.deepEqual(mined.drops, [["mat_stone", 1]]);
+  assert.deepEqual(replay.drops, []);
+  assert.deepEqual(replay.items, mined.items);
+  assert.equal(count(mined.items, "mat_stone"), 1);
+  const stone = (await ground(b)).ground.filter(({ def }) => def === "mat_stone");
+  assert.deepEqual(stone.map(({ count }) => count), [2]);
+  assert.equal((await total(a, b)).mat_stone, 3);
+  assert.equal((await call("vm_pickup", { ...b.args, p_id: stone[0].id })).why, "grace");
+  assert.deepEqual((await call("vm_died", a.args)).items, mined.items);
+  assert.deepEqual((await call("vm_enter", a.args)).character.items, mined.items);
+  await db.pg.query("update vm_ground set dropped_at = now() - interval '31 seconds' where id = $1", [stone[0].id]);
+
+  const restored = new PGlite({ loadDataDir: await db.pg.dumpDataDir("gzip") });
+  t.after(() => restored.close());
+  const restoredCall = async (fn, { p_player, p_secret, p_world, p_char }, id) => {
+    const args = [p_player, p_secret, p_world, p_char];
+    if (id) args.push(id);
+    const { rows: [{ result }] } = await restored.query(`select ${fn}($1, $2, $3, $4${id ? ", $5" : ""}) as result`, args);
+    return result;
+  };
+  const afterReload = await restoredCall("vm_ground_near", b.args);
+  assert.equal(afterReload.on, false);
+  assert.deepEqual(afterReload.ground.filter(({ def }) => def === "mat_stone").map(({ id, count }) => [id, count]), [[stone[0].id, 2]]);
+  const pickup = () => restoredCall("vm_pickup", b.args, stone[0].id);
+  const [claimed, duplicate] = await Promise.all([pickup(), pickup()]);
+  assert.deepEqual(claimed.got, { def: "mat_stone", count: 2, mod: null });
+  assert.equal(count(claimed.items, "mat_stone"), 2);
+  assert.deepEqual(duplicate, { ok: false, why: "gone" });
+  assert.ok(!(await restoredCall("vm_ground_near", b.args)).ground.some(({ id }) => id === stone[0].id));
+});
+
 test("MP-60 the dropper can take it straight back; reach, zone, expiry and the healing limit are the server's", async () => {
   const [a, b] = await party();
   await give(a, "mat_wood", 5);
@@ -328,6 +438,41 @@ test("MP-60 dropping refuses what trading refuses, and is capped per player", as
   assert.equal(count(await items(a), "mat_wood"), 8);
 });
 
+test("solo gather and seam yield above 40 materials go to the ground, with the gather starter exception", async (t) => {
+  await db.pg.exec("create table vm_solo_meta (k text primary key, v text not null)");
+  t.after(() => db.pg.exec("drop table vm_solo_meta"));
+  const [a, b] = await party();
+  await give(a, "mat_fibre", 40);
+  await give(b, "mat_fibre", 39);
+  const gather = () => call("vm_gather", { ...a.args, p_node: "flint_0" });
+  const starter = await gather();
+  assert.equal(starter.got, 1);
+  assert.equal(count(starter.items, "mat_flint"), 1);
+  await give(a, "wpn_stone_knife");
+  await db.pg.query("update vm_characters set flags = flags - 'gather_at' where id = $1", [a.c.id]);
+  const full = await gather();
+  assert.equal(full.got, 0);
+  assert.equal(full.node.left, starter.node.left - 1);
+  const { ground } = await call("vm_ground_near", a.args);
+  assert.deepEqual(ground.map(({ def, count, terrain }) => ({ def, count, terrain })), [{ def: "mat_flint", count: 1, terrain: true }]);
+  const claim = (id) => call("vm_pickup", { ...a.args, p_id: id });
+  assert.equal(count((await claim(ground[0].id)).items, "mat_flint"), 2);
+  assert.deepEqual(await claim(ground[0].id), { ok: false, why: "gone" });
+  assert.deepEqual((await call("vm_ground_near", b.args)).ground, []);
+
+  await give(b, "wpn_copper_pick");
+  await db.pg.query("update vm_items set equipped = true where character_id = $1 and def = 'wpn_copper_pick'", [b.c.id]);
+  const seam = SEAMS.find(({ ore, zone }) => ore === "stone" && zone === "over");
+  await place(b, seam.x, seam.z, seam.zone);
+  const strike = () => call("vm_mine", { ...b.args, p_node: seam.id, p_strike: randomUUID() });
+  assert.equal((await strike()).node.left, 1);
+  await db.pg.query("update vm_characters set flags = flags - 'mine_at' where id = $1", [b.c.id]);
+  const mined = await strike();
+  assert.equal(mined.node.left, 0);
+  assert.deepEqual(mined.drops, [["mat_stone", 1]]);
+  assert.deepEqual((await call("vm_ground_near", b.args)).ground.map(({ def, count }) => [def, count]), [["mat_stone", 2]]);
+});
+
 test("MP-60 with the switch off nothing moves, and the status calls say so", async () => {
   const [a, b] = await party();
   await give(a, "mat_wood", 5);
@@ -344,16 +489,16 @@ test("MP-60 with the switch off nothing moves, and the status calls say so", asy
   }
 });
 
-test("MP-60 the migration is the schema's section, runs twice, and leaves the helpers closed to clients", async () => {
-  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+test("MP-60 runs twice and leaves the helpers closed to clients", async () => {
   const mig = readFileSync(new URL("./migrations/MP-60_trading.sql", import.meta.url), "utf8");
-  const from = "-- ------------------------------------------------------------------ MP-60: trading and dropping between players";
-  const section = schema.slice(schema.indexOf(from), schema.indexOf("-- ------------------------------------------------------------------ privileges"));
-  assert.ok(section.length > 5000 && mig.includes(section), "MP-60_trading.sql carries schema.sql's MP-60 section word for word");
-  await db.pg.exec(mig);
-  await db.pg.exec(mig);
-  const internal = ["vm_trading_on", "vm_xchg_blocker", "vm_xchg_check", "vm_xchg_give", "vm_xchg_json", "vm_xchg_lock"];
-  for (const fn of internal) await assert.rejects(call(fn, {}), undefined, fn + " is not callable through the API");
-  const rls = (await db.pg.query("select relname from pg_class where relname in ('vm_exchanges', 'vm_xchg_log', 'vm_ground') and relrowsecurity order by 1")).rows;
-  assert.deepEqual(rls.map((r) => r.relname), ["vm_exchanges", "vm_ground", "vm_xchg_log"]);
+  try {
+    await db.pg.exec(mig);
+    await db.pg.exec(mig);
+    const internal = ["vm_trading_on", "vm_xchg_blocker", "vm_xchg_check", "vm_xchg_give", "vm_xchg_json", "vm_xchg_lock", "vm_terrain_overflow"];
+    for (const fn of internal) await assert.rejects(call(fn, {}), undefined, fn + " is not callable through the API");
+    const rls = (await db.pg.query("select relname from pg_class where relname in ('vm_exchanges', 'vm_xchg_log', 'vm_ground') and relrowsecurity order by 1")).rows;
+    assert.deepEqual(rls.map((r) => r.relname), ["vm_exchanges", "vm_ground", "vm_xchg_log"]);
+  } finally {
+    await db.pg.exec(readFileSync(new URL("./migrations/GP-terrain_overflow.sql", import.meta.url), "utf8"));
+  }
 });

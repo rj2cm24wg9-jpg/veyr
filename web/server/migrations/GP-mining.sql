@@ -69,7 +69,6 @@ begin
 
     v_s.hits_left := greatest(0, v_s.hits_left - least(2, 1 + v_tier - v_d.tier));
     v_s.regrow_at := case when v_s.hits_left = 0 then now() + v_d.reset_seconds * interval '1 second' end;
-    if v_s.hits_left = 0 and vm_list_room_why(p_char, v_d.drops) is not null then raise exception '%', vm_list_room_why(p_char, v_d.drops); end if;
     insert into vm_mine_state(character_id, node, hits_left, regrow_at)
       values (p_char, p_node, v_s.hits_left, v_s.regrow_at)
       on conflict (character_id, node) do update set hits_left = excluded.hits_left, regrow_at = excluded.regrow_at;

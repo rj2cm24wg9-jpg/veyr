@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { X } from "lucide-react";
 import type { GameApi, Hud } from "../game/Game";
 import { BAG_SLOTS } from "../game/rules";
 import { CHEST_STACK } from "../game/systems/homestead";
 import { ItemIcon } from "./icons";
+import { Capacity } from "./Capacity";
+import { hotbarKey } from "./hotbarKey";
+import { usePanelFocus } from "./usePanelFocus";
 
-type Chest = NonNullable<NonNullable<Hud["home"]>["chest"]>;
 type Pick = { side: "bag"; uid: string } | { side: "chest"; id: string; mod: string | null };
 /** what a drag carries: the side it left and the key of its slot */
 const DRAG = "application/x-veyr-slot";
@@ -20,35 +22,40 @@ const sameKind = (a: { id: string; mod: string | null }, id: string, mod: string
  * filled hotbar slot takes it off again (the item never left the backpack).
  * Every transfer runs through the realm, which refuses a full side with the
  * reason, so nothing here can lose or copy an item.
+ *
+ * The screen mounts when the chest opens and unmounts when it closes, so the
+ * shared panel-focus hook puts focus on Close and hands it back afterwards.
  */
-export function Storage({ chest, hud, api, busy }: { chest: Chest; hud: Hud; api: GameApi; busy: boolean }) {
+export function Storage({ home, hud, api }: { home: NonNullable<Hud["home"]>; hud: Hud; api: GameApi }) {
+  const closeRef = usePanelFocus<HTMLButtonElement>();
   const [pick, setPick] = useState<Pick | null>(null);
   const [over, setOver] = useState<"bag" | "chest" | null>(null);
   /** toasts from before the chest opened are not this screen's news */
   const firstToast = useRef(hud.toastId);
+  const chest = home.chest;
+  if (!chest) return null;
+  const { busy } = home;
+  const { stock, bag } = chest;
   const news = hud.toastId !== firstToast.current ? hud.toast : "";
 
-  const bagItem = pick?.side === "bag" ? chest.bag.find((s) => s.uid === pick.uid) ?? null : null;
-  const chestItem = pick?.side === "chest" ? chest.stock.find((s) => sameKind(s, pick.id, pick.mod)) ?? null : null;
-  // a picked stack that has gone (all of it moved) leaves the selection
-  useEffect(() => {
-    if (pick && !bagItem && !chestItem) setPick(null);
-  }, [pick, bagItem, chestItem]);
+  // a picked stack that has gone (all of it moved) simply matches nothing, so nothing is selected
+  const bagItem = pick?.side === "bag" ? bag.find((s) => s.uid === pick.uid) ?? null : null;
+  const chestItem = pick?.side === "chest" ? stock.find((s) => sameKind(s, pick.id, pick.mod)) ?? null : null;
 
   const bagUsed = hud.bagUsed;
-  const chestFull = chest.stock.length >= chest.slots;
+  const chestFull = stock.length >= chest.slots;
   const roomInChest = (id: string, mod: string | null) => {
-    const slot = chest.stock.find((s) => sameKind(s, id, mod));
+    const slot = stock.find((s) => sameKind(s, id, mod));
     return slot ? CHEST_STACK - slot.n : chestFull ? 0 : CHEST_STACK;
   };
 
   const store = (uid: string, all: boolean) => {
-    const s = chest.bag.find((b) => b.uid === uid);
+    const s = bag.find((b) => b.uid === uid);
     if (!s || !s.storable || busy) return;
     api.chest("deposit", s.id, all ? s.n : 1, { uid: s.uid });
   };
   const take = (id: string, mod: string | null, all: boolean) => {
-    const s = chest.stock.find((b) => sameKind(b, id, mod));
+    const s = stock.find((b) => sameKind(b, id, mod));
     if (!s || busy) return;
     api.chest("withdraw", s.id, all ? s.n : 1, { mod: s.mod });
   };
@@ -84,6 +91,8 @@ export function Storage({ chest, hud, api, busy }: { chest: Chest; hud: Hud; api
   };
 
   const sel = bagItem ?? chestItem;
+  const name = sel?.name ?? "";
+  const n = sel?.n ?? 0;
   const selRoom = bagItem ? Math.min(bagItem.n, roomInChest(bagItem.id, bagItem.mod)) : 0;
 
   return (
@@ -99,15 +108,15 @@ export function Storage({ chest, hud, api, busy }: { chest: Chest; hud: Hud; api
       }}>
         <header>
           <div><small>VEYRMARCH · HOMESTEAD</small><h2>{chest.name}</h2></div>
-          <button autoFocus aria-label="Close chest" onClick={() => api.build("closeChest")}><X size={18} /></button>
+          <button ref={closeRef} aria-label={`Close ${chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button>
         </header>
 
         <div className="vm-store-panes">
           <section className={`vm-store-pane${over === "bag" ? " is-over" : ""}`} aria-label="Backpack"
             onDragOver={dragOver("bag")} onDragLeave={() => setOver(null)} onDrop={dropOn("bag")}>
-            <h3>Backpack <span className={`vm-store-count${bagUsed >= BAG_SLOTS ? " is-full" : ""}`} data-testid="bag-count">{Math.min(bagUsed, BAG_SLOTS)}/{BAG_SLOTS} slots</span></h3>
+            <h3>Backpack <span className={`vm-store-count${bagUsed >= BAG_SLOTS ? " is-full" : ""}`} data-testid="bag-count"><Capacity count={Math.min(bagUsed, BAG_SLOTS)} limit={BAG_SLOTS} unit="backpack slots used" /> slots</span></h3>
             <div className="vm-store-grid vm-store-bag">
-              {chest.bag.map((s) => (
+              {bag.map((s) => (
                 <button key={s.uid} type="button" draggable={s.storable && !busy}
                   className={`vm-store-slot${pick?.side === "bag" && pick.uid === s.uid ? " on" : ""}${s.storable ? "" : " is-locked"}`}
                   aria-label={`${s.name}${s.n > 1 ? ` ×${s.n}` : ""}${s.mod ? " (runed)" : ""} in your backpack${s.storable ? "" : ", stays with you"}`}
@@ -120,7 +129,7 @@ export function Storage({ chest, hud, api, busy }: { chest: Chest; hud: Hud; api
                   <span className="vm-store-name">{s.name}</span>
                 </button>
               ))}
-              {Array.from({ length: Math.max(0, BAG_SLOTS - chest.bag.length) }, (_, k) => (
+              {Array.from({ length: Math.max(0, BAG_SLOTS - bag.length) }, (_, k) => (
                 <div key={`b${k}`} className="vm-store-slot is-empty" aria-hidden />
               ))}
             </div>
@@ -129,9 +138,9 @@ export function Storage({ chest, hud, api, busy }: { chest: Chest; hud: Hud; api
 
           <section className={`vm-store-pane${over === "chest" ? " is-over" : ""}`} aria-label="Chest"
             onDragOver={dragOver("chest")} onDragLeave={() => setOver(null)} onDrop={dropOn("chest")}>
-            <h3>{chest.name} <span className={`vm-store-count${chestFull ? " is-full" : ""}`} data-testid="chest-count">{chest.stock.length}/{chest.slots} slots</span></h3>
+            <h3>In the chest <span className={`vm-store-count${chestFull ? " is-full" : ""}`} data-testid="chest-count"><Capacity count={stock.length} limit={chest.slots} unit="slots used" /> slots</span></h3>
             <div className="vm-store-grid vm-store-chest">
-              {chest.stock.map((s) => {
+              {stock.map((s) => {
                 const on = pick?.side === "chest" && sameKind(s, pick.id, pick.mod);
                 return (
                   <button key={`${s.id}|${s.mod ?? ""}`} type="button" draggable={!busy}
@@ -146,7 +155,7 @@ export function Storage({ chest, hud, api, busy }: { chest: Chest; hud: Hud; api
                   </button>
                 );
               })}
-              {Array.from({ length: Math.max(0, chest.slots - chest.stock.length) }, (_, k) => (
+              {Array.from({ length: Math.max(0, chest.slots - stock.length) }, (_, k) => (
                 <div key={`c${k}`} className="vm-store-slot is-empty" aria-hidden />
               ))}
             </div>
@@ -156,18 +165,22 @@ export function Storage({ chest, hud, api, busy }: { chest: Chest; hud: Hud; api
         <div className="vm-store-actions" aria-live="polite">
           {sel ? (
             <>
-              <span className="vm-store-sel"><ItemIcon id={sel.id} size={26} /> <b>{sel.name}</b> ×{sel.n}</span>
+              <span className="vm-store-sel"><ItemIcon id={sel.id} size={26} /> <b>{name}</b> ×{n}</span>
               {bagItem && (bagItem.storable ? (
                 <>
-                  <button type="button" disabled={busy || selRoom < 1} onClick={() => store(bagItem.uid, false)}>Store 1</button>
-                  <button type="button" disabled={busy || selRoom < 1} onClick={() => store(bagItem.uid, true)}>Store all{bagItem.n > 1 ? ` (${bagItem.n})` : ""}</button>
-                  {selRoom < 1 && <em>No room in this chest ({chest.stock.length}/{chest.slots} slots).</em>}
+                  <button type="button" disabled={busy || selRoom < 1} onClick={() => store(bagItem.uid, false)}
+                    aria-label={`Store 1 ${name}, ${n} carried${selRoom < 1 ? ", no room in this chest" : ""}${busy ? ", busy" : ""}`}>Store 1</button>
+                  <button type="button" disabled={busy || selRoom < 1} onClick={() => store(bagItem.uid, true)}
+                    aria-label={`Store all ${name}, ${n} carried${selRoom < 1 ? ", no room in this chest" : ""}${busy ? ", busy" : ""}`}>Store all{n > 1 ? ` (${n})` : ""}</button>
+                  {selRoom < 1 && <em>No room in this chest ({stock.length}/{chest.slots} slots).</em>}
                 </>
               ) : <em>Key items and heirlooms stay with you.</em>)}
               {chestItem && (
                 <>
-                  <button type="button" disabled={busy} onClick={() => take(chestItem.id, chestItem.mod, false)}>Take 1</button>
-                  <button type="button" disabled={busy} onClick={() => take(chestItem.id, chestItem.mod, true)}>Take all{chestItem.n > 1 ? ` (${chestItem.n})` : ""}</button>
+                  <button type="button" disabled={busy} onClick={() => take(chestItem.id, chestItem.mod, false)}
+                    aria-label={`Take 1 ${name}, ${n} stored${busy ? ", busy" : ""}`}>Take 1</button>
+                  <button type="button" disabled={busy} onClick={() => take(chestItem.id, chestItem.mod, true)}
+                    aria-label={`Take all ${name}, ${n} stored${busy ? ", busy" : ""}`}>Take all{n > 1 ? ` (${n})` : ""}</button>
                 </>
               )}
             </>
@@ -186,7 +199,7 @@ export function Storage({ chest, hud, api, busy }: { chest: Chest; hud: Hud; api
                   ? (hotSlotOf === i ? `Take ${hotPick.name} off hotbar slot ${i + 1}` : `Put ${hotPick.name} in hotbar slot ${i + 1}${s.id ? ` (now ${s.name})` : ""}`)
                   : s.id ? `Take ${s.name} off hotbar slot ${i + 1}` : `Empty hotbar slot ${i + 1}`}
                 title={s.id ? s.name : `Slot ${i + 1}`} onClick={() => hotTap(i)}>
-                <span className="vm-store-key">{i + 1}</span>
+                <span className="vm-store-key">{hotbarKey(i)}</span>
                 {s.id && <ItemIcon id={s.id} size={30} />}
                 {s.count > 1 && <b>{s.count}</b>}
               </button>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
+const grouped = groups.map(group => [group, actions.filter(action => BINDINGS[action][0] === group)] as const);
 
 export function Bindings() {
   const [editing, setEditing] = useState<Binding | null>(null);
@@ -14,20 +15,25 @@ export function Bindings() {
     saveBindings(next);
     setCustom(next);
   };
+  const noCustoms = Object.keys(custom).length === 0;
 
   return <details className="vm-bindings" onToggle={event => { if (!event.currentTarget.open) { setEditing(null); setMessage(""); } }}>
     <summary>Keyboard bindings</summary>
     <p>Select an action, then press a key. Escape or Cancel stops. Rebinding needs a physical keyboard.</p>
-    {groups.map(group => <fieldset key={group}>
+    {grouped.map(([group, groupActions]) => <fieldset key={group}>
       <legend>{group}</legend>
-      {actions.filter(action => BINDINGS[action][0] === group).map(action =>
-        <div className="vm-binding-row" key={action}>
-          <span>{BINDINGS[action][1]}</span>
-          <button type="button" className="vm-mbtn small" aria-label={`Change ${BINDINGS[action][1]}: ${codes(action, custom).map(keyLabel).join(" or ")}`}
+      {groupActions.map(action => {
+        const [, name, defaultCodes] = BINDINGS[action];
+        const keys = codes(action, custom).map(keyLabel);
+        const defaults = defaultCodes.map(keyLabel);
+        const isEditing = editing === action;
+        return <div className="vm-binding-row" key={action}>
+          <span>{name}</span>
+          <button type="button" className="vm-mbtn small" aria-label={isEditing ? `Press a key for ${name}, or Escape to cancel` : `Change ${name}: ${keys.join(" or ")}`}
             onClick={() => { setEditing(action); setMessage(""); }}
             onBlur={() => setEditing(current => current === action ? null : current)}
             onKeyDown={event => {
-              if (editing !== action) return;
+              if (!isEditing) return;
               event.preventDefault();
               event.stopPropagation();
               if (event.repeat) return;
@@ -37,27 +43,28 @@ export function Bindings() {
               if (issue) { setMessage(issue); return; }
               update({ ...custom, [action]: event.code });
               setEditing(null);
-              setMessage(`${BINDINGS[action][1]} set to ${keyLabel(event.code)}.`);
+              setMessage(`${name} set to ${keyLabel(event.code)}.`);
             }}>
-            {editing === action ? "Press a key…" : codes(action, custom).map(keyLabel).join(" / ")}
+            {isEditing ? "Press a key…" : keys.join(" / ")}
           </button>
-          {custom[action] && editing !== action && <button type="button" className="vm-mbtn small vm-binding-reset"
-            aria-label={`Reset ${BINDINGS[action][1]} to ${BINDINGS[action][2].map(keyLabel).join(" or ")}`}
+          {custom[action] && !isEditing && <button type="button" className="vm-mbtn small vm-binding-reset"
+            aria-label={`Reset ${name} to ${defaults.join(" or ")}`}
             onClick={() => {
               const issue = restoreIssue(action, custom);
-              if (issue) { setMessage(`${BINDINGS[action][1]} cannot go back to its default yet: ${issue}`); return; }
+              if (issue) { setMessage(`${name} cannot go back to its default yet: ${issue}`); return; }
               const next = { ...custom };
               delete next[action];
               update(next);
-              setMessage(`${BINDINGS[action][1]} reset to ${BINDINGS[action][2].map(keyLabel).join(" / ")}.`);
+              setMessage(`${name} reset to ${defaults.join(" / ")}.`);
             }}>Reset</button>}
-          {editing === action && <button type="button" className="vm-mbtn small vm-binding-cancel"
+          {isEditing && <button type="button" className="vm-mbtn small vm-binding-cancel" aria-label={`Cancel changing ${name}`}
             onPointerDown={event => event.preventDefault()}
             onClick={() => { setEditing(null); setMessage(""); }}>Cancel</button>}
-        </div>)}
+        </div>;
+      })}
     </fieldset>)}
     <p>Fixed shortcuts: 1–7 select hotbar slots, Esc pauses or closes, and R locks a target (or swaps weapons when enabled). Drag to look; the mouse wheel cycles slots or targets.</p>
-    <button type="button" className="vm-mbtn small" onClick={() => {
+    <button type="button" className="vm-mbtn small" disabled={noCustoms} aria-label={noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults"} onClick={() => {
       update({}); setEditing(null); setMessage("Default bindings restored.");
     }}>Reset to defaults</button>
     <p role="status">{message}</p>

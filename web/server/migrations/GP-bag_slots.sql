@@ -2,7 +2,7 @@
 
 -- One transaction, safe to run twice. Adds vm_bag_slots, vm_takes_slot, vm_bag_used, vm_slot_room, vm_room_why,
 
--- vm_list_room_why and vm_grant_item, and replaces eleven functions with the same arguments. No table or column changes and
+-- vm_list_room_why and vm_grant_item, and replaces nine functions with the same arguments. No table or column changes and
 
 -- no rows are touched: a character already carrying more than 20 stacks keeps every one and only stops taking new ones.
 
@@ -80,102 +80,6 @@ language plpgsql security definer set search_path = public as $$
 begin
   if p_n is null or p_n <= 0 then return 0; end if;
   return vm_put_item(p_char, p_def, least(p_n, case when vm_is_heal(p_def) then greatest(0, vm_heal_cap() - vm_heal_count(p_char)) else p_n end));
-end $$;
-
-create or replace function vm_gather(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_node text) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare v_c vm_characters; v_n vm_nodes; v_w vm_worlds; v_st jsonb; v_left int; v_regrow timestamptz; v_m vm_members;
-begin
-  v_c := vm_own_char(p_player, p_secret, p_char);
-  v_m := vm_member(p_world, p_char);
-  select * into v_n from vm_nodes where id = p_node;
-  if not found then raise exception 'Nothing to gather there'; end if;
-  -- Hearthfen's hand-placed nodes have no position in the data: those are checked by zone only
-  if v_m.x is null or v_m.zone is distinct from coalesce(v_n.zone, 'over')
-     or (v_n.x is not null and vm_dist(v_m.x, v_m.z, v_n.x, v_n.z) > 6 + 9.5 * least(extract(epoch from now() - v_m.pos_at), 2)) then
-    raise exception 'Too far away';
-  end if;
-  select * into v_w from vm_worlds where id = p_world for update;
-  perform vm_lock_char(p_char);
-  select * into v_c from vm_characters where id = p_char;
-  if v_n.seal is not null and not coalesce((v_w.flags->>'cookie')::boolean, false) then raise exception 'sealed'; end if;
-  if v_n.tier >= 2 and (case when v_n.tool = 'axe' then vm_axe_tier(p_char) else vm_pick_tier(p_char) end) < v_n.tier then raise exception 'tier'; end if;
-  if (v_c.flags->>'gather_at') is not null and (v_c.flags->>'gather_at')::timestamptz > now() - interval '350 milliseconds' then
-    raise exception 'too fast';
-  end if;
-  perform vm_need_room(p_char, v_n.item, 1);
-  v_st := v_w.nodes -> p_node;
-  if v_st is null or (v_st->>'regrow_at')::timestamptz <= now() then v_left := v_n.max_left; else v_left := (v_st->>'left')::int; end if;
-  if v_left <= 0 then raise exception 'spent'; end if;
-  v_left := v_left - 1;
-  v_regrow := now() + interval '75 seconds';
-  update vm_worlds set nodes = nodes || jsonb_build_object(p_node, jsonb_build_object('left', v_left, 'regrow_at', v_regrow)), updated_at = now()
-    where id = p_world;
-  perform vm_add_item(p_char, v_n.item, 1);
-  update vm_characters set flags = flags || jsonb_build_object('gather_at', now()) where id = p_char;
-  return jsonb_build_object('items', vm_items_json(p_char), 'item', v_n.item,
-                            'node', jsonb_build_object('id', p_node, 'left', v_left, 'regrow_at', v_regrow), 'now', now());
-end $$;
-
-create or replace function vm_mine(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_node text, p_strike uuid) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare
-  v_c vm_characters; v_m vm_members; v_d vm_mine_defs; v_s vm_mine_state;
-  v_receipt text; v_tier int; v_drop jsonb; v_got int; v_drops jsonb := '[]'::jsonb;
-begin
-  perform vm_own_char(p_player, p_secret, p_char);
-  v_m := vm_member(p_world, p_char);
-  if p_node is null and p_strike is null then
-    return jsonb_build_object('mining', 1, 'now', now(), 'nodes',
-      coalesce((select jsonb_agg(jsonb_build_object('id', node, 'left', hits_left, 'regrow_at', regrow_at))
-        from vm_mine_state where character_id = p_char and (regrow_at is null or regrow_at > now())), '[]'::jsonb));
-  end if;
-  if p_strike is null then raise exception 'Missing mining strike'; end if;
-  select * into v_d from vm_mine_defs where id = p_node;
-  if not found then raise exception 'No known ore seam'; end if;
-
-  perform vm_lock_char(p_char);
-  select * into v_c from vm_characters where id = p_char;
-  select * into v_s from vm_mine_state where character_id = p_char and node = p_node;
-  if v_s.hits_left is null or v_s.regrow_at <= now() then
-    v_s.hits_left := v_d.hits;
-    v_s.regrow_at := now();
-  end if;
-
-  -- Serialized under the character lock. A replay refreshes the bag and the seam but never strikes again.
-  select node into v_receipt from vm_mine_strikes where character_id = p_char and strike = p_strike;
-  if v_receipt is not null and v_receipt <> p_node then raise exception 'Mining strike already used'; end if;
-  if v_receipt is null then
-    if v_m.zone is distinct from v_d.zone or v_m.x is null or v_m.z is null or v_m.pos_at is null
-      or v_m.pos_at < now() - interval '10 seconds' or vm_dist(v_m.x, v_m.z, v_d.x, v_d.z) > 3.3 then
-      raise exception 'Too far from the seam';
-    end if;
-    select coalesce(max(d.tier), 0) into v_tier from vm_items i join vm_item_defs d on i.def = d.id
-      where i.character_id = p_char and i.equipped and d.slot = 'main' and d.moveset like '%pick%';
-    if v_tier < v_d.tier then raise exception 'Equip a stronger pick'; end if;
-    if (v_c.flags->>'mine_at')::timestamptz > now() - interval '350 milliseconds' then raise exception 'Mining too fast'; end if;
-    insert into vm_mine_strikes(character_id, strike, node) values (p_char, p_strike, p_node);
-    update vm_characters set flags = flags || jsonb_build_object('mine_at', now()) where id = p_char;
-    if v_s.hits_left <= 0 then
-      return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'now', now(),
-        'node', jsonb_build_object('id', p_node, 'left', 0, 'regrow_at', v_s.regrow_at));
-    end if;
-
-    v_s.hits_left := greatest(0, v_s.hits_left - least(2, 1 + v_tier - v_d.tier));
-    v_s.regrow_at := case when v_s.hits_left = 0 then now() + v_d.reset_seconds * interval '1 second' end;
-    if v_s.hits_left = 0 and vm_list_room_why(p_char, v_d.drops) is not null then raise exception '%', vm_list_room_why(p_char, v_d.drops); end if;
-    insert into vm_mine_state(character_id, node, hits_left, regrow_at)
-      values (p_char, p_node, v_s.hits_left, v_s.regrow_at)
-      on conflict (character_id, node) do update set hits_left = excluded.hits_left, regrow_at = excluded.regrow_at;
-    if v_s.hits_left = 0 then
-      for v_drop in select value from jsonb_array_elements(v_d.drops) loop
-        v_got := vm_add_item(p_char, v_drop->>0, (v_drop->>1)::int);
-        if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_array(v_drop->>0, v_got)); end if;
-      end loop;
-    end if;
-  end if;
-  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'now', now(),
-    'node', jsonb_build_object('id', p_node, 'left', v_s.hits_left, 'regrow_at', v_s.regrow_at));
 end $$;
 
 create or replace function vm_member_flag(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_flag text) returns jsonb

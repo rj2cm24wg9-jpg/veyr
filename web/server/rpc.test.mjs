@@ -17,7 +17,7 @@ import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
 import { EDGE_ITEMS, QUESTS } from "../src/game/data/quests.ts";
 import { MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
-import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
+import { REALM_PORTALS as PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 
 const db = await openDb();
 const call = (fn, args) => db.rpc(fn, args);
@@ -68,6 +68,86 @@ const one = async (sql, params = []) => (await db.pg.query(sql, params)).rows[0]
 const me = (s) => call("vm_character", { ...s.p, p_char: s.c.id });
 /** Let the next boss swing through the throttles. */
 const cool = (charId) => db.exec(`update vm_boss_hits set at = at - interval '2 seconds' where character_id = '${charId}'`);
+
+test("death and world reentry retain backpack stacks and equipped gear", async () => {
+  const s = await setup("Still Breathing");
+  await give(s.c.id, "mat_wood", 3);
+  await give(s.c.id, "wpn_stone_knife", 1, true);
+  const before = (await me(s)).items;
+  assert.ok(before.some(({ def, count, equipped }) => def === "mat_wood" && count === 3 && !equipped));
+  assert.ok(before.some(({ def, equipped }) => def === "wpn_stone_knife" && equipped));
+  assert.ok(before.some(({ def, equipped }) => def === "arm_cloth" && equipped));
+
+  const wake = await call("vm_died", s.args);
+  assert.equal(wake.deaths, s.c.deaths + 1);
+  assert.deepEqual(wake.items, before, "death keeps backpack stacks and equipped gear");
+  const reentered = await call("vm_enter", s.args);
+  assert.deepEqual(reentered.character.items, before, "reentry returns the same inventory");
+});
+
+test("terrain yields beyond 20 occupied backpack stacks go to the ground and survive death, reentry and snapshot reload", async (t) => {
+  // BAG-20 with terrain overflow: twenty full stacks fill the backpack, so new terrain yield lands on the ground
+  // (Charlie, 20 Dec: what does not fit drops; a full backpack does not block gathering or mining).
+  const s = await setup("Stone Carrier");
+  const stack = ITEMS.mat_stone.stack;
+  const filled = 20 * stack;
+  // the pick goes in hand first: a twenty-first item would not fit in the full backpack before it is worn
+  await give(s.c.id, "wpn_copper_pick", 1, true);
+  await give(s.c.id, "mat_stone", filled);
+  const before = (await me(s)).items;
+  assert.equal(before.filter(({ def, count }) => def === "mat_stone" && count === stack).length, 20);
+  const ground = async () => {
+    const { rows } = await db.pg.query("select def, sum(count)::int as n from vm_ground where world_id = $1 and dropper = $2 and claimed_at is null group by def order by def", [s.w.id, s.c.id]);
+    return Object.fromEntries(rows.map(({ def, n }) => [def, n]));
+  };
+  const gather = { ...s.args, p_node: "stone_0" };
+  await place(s.c.id, s.w.id, "over", 0, 0);
+  const gathered = await call("vm_gather", gather);
+  assert.equal(gathered.item, "mat_stone");
+  assert.equal(gathered.got, 0, "no twenty-first stack");
+  assert.equal(gathered.node.left, NODE_DEFS.find(({ id }) => id === gather.p_node).max - 1);
+  assert.equal(count(gathered.items, "mat_stone"), filled);
+  assert.deepEqual(await ground(), { mat_stone: 1 }, "the gathered stone is on the ground");
+  await assert.rejects(call("vm_gather", gather), /too fast/);
+  assert.deepEqual((await me(s)).items, gathered.items);
+  const { node } = await one("select nodes -> $2::text as node from vm_worlds where id = $1", [s.w.id, gather.p_node]);
+  assert.equal(node.left, gathered.node.left);
+
+  const seam = SEAMS.find(({ ore, zone }) => ore === "stone" && zone === "over");
+  await place(s.c.id, s.w.id, seam.zone, seam.x, seam.z);
+  const strike = (p_strike) => call("vm_mine", { ...s.args, p_node: seam.id, p_strike });
+  const chipped = await strike(randomUUID());
+  assert.equal(chipped.node.left, 1);
+  assert.deepEqual(chipped.items, gathered.items);
+  await db.pg.query("update vm_characters set flags = flags - 'mine_at' where id = $1", [s.c.id]);
+  const receipt = randomUUID();
+  const [mined, replay] = await Promise.all([strike(receipt), strike(receipt)]);
+  assert.equal(mined.node.left, 0);
+  assert.deepEqual(mined.drops, [], "nothing new fits in the backpack");
+  assert.equal(count(mined.items, "mat_stone"), filled);
+  const expected = { mat_stone: 1 };
+  for (const [def, n] of seamDrops(seam.ore, ITEMS.wpn_copper_pick.tier)) expected[def] = (expected[def] ?? 0) + n;
+  assert.deepEqual(await ground(), expected, "every mined drop is on the ground, once");
+  assert.deepEqual(replay.drops, []);
+  assert.deepEqual(replay.node, mined.node);
+  assert.deepEqual(replay.items, mined.items);
+  assert.deepEqual(await ground(), expected, "the replay dropped nothing more");
+  assert.ok(mined.items.every(({ def }) => Object.hasOwn(ITEMS, def)));
+  assert.ok(mined.items.some(({ def, equipped }) => def === "wpn_copper_pick" && equipped));
+  assert.ok(mined.items.some(({ def, equipped }) => def === "arm_cloth" && equipped));
+  const wake = await call("vm_died", s.args);
+  assert.equal(wake.deaths, s.c.deaths + 1);
+  assert.deepEqual(wake.items, mined.items);
+  assert.deepEqual((await call("vm_enter", s.args)).character.items, mined.items);
+
+  const restored = new PGlite({ loadDataDir: await db.pg.dumpDataDir("gzip") });
+  t.after(() => restored.close());
+  const { rows: [{ character }] } = await restored.query(
+    "select vm_character($1, $2, $3) as character", [s.p.p_player, s.p.p_secret, s.c.id]);
+  assert.equal(character.id, s.c.id);
+  assert.equal(character.deaths, wake.deaths);
+  assert.deepEqual(character.items, mined.items);
+});
 
 // ---- MP-06: saved health
 const hpBeatArgs = (s, hp) => ({ ...s.args, p_x: 1.5, p_z: -22, p_yaw: 0, p_hp: hp });
@@ -465,12 +545,11 @@ test("GP-mining: equipped picks work in reach, and per-character strikes pay onc
 test("GP-mining: the migration can be run twice and restores only the mining feature", async () => {
   const sql = readFileSync(new URL("./migrations/GP-mining.sql", import.meta.url), "utf8");
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
-  // BAG-20 added one line to vm_mine (the emptying strike refuses when its drops do not fit); GP-bag_slots.sql carries it,
-  // checked against schema.sql in bag-slots.test.mjs. Everything else in the block must still match.
-  const BAG_LINE = "\n    if v_s.hits_left = 0 and vm_list_room_why(p_char, v_d.drops) is not null then raise exception '%', vm_list_room_why(p_char, v_d.drops); end if;";
   const block = schema.split("-- GP-mining begin\n")[1].split("\n-- GP-mining end")[0];
-  assert.ok(block.includes(BAG_LINE));
-  assert.ok(sql.includes(block.replace(BAG_LINE, "")));
+  const mineDefinition = /create or replace function vm_mine\([\s\S]*?\$\$;/;
+  const historicalMine = sql.match(mineDefinition)?.[0];
+  assert.ok(historicalMine && mineDefinition.test(block) && sql.includes(block.replace(mineDefinition, () => historicalMine)),
+    "the rest of the historical mining block still matches schema.sql");
   const pg = new PGlite();
   try {
     await pg.exec(schema.replace(block, ""));

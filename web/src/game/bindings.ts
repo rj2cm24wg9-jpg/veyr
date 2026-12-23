@@ -15,6 +15,7 @@ export const BINDINGS = {
   lockRight: ["Combat", "Next target", ["KeyX"]],
   interact: ["Interaction", "Interact", ["KeyE"]],
   bag: ["Inventory", "Bag", ["KeyI", "Tab"]],
+  perspective: ["Camera and menus", "Switch perspective", ["KeyV"]],
   map: ["Camera and menus", "Map", ["KeyM"]],
   build: ["Building", "Toggle build mode", ["KeyB"]],
   rotate: ["Building", "Rotate", ["KeyR"]],
@@ -66,6 +67,13 @@ export function parseBindings(value: string | null): Overrides {
       const code = (parsed as Overrides)[action];
       return typeof code === "string" ? [[action, code]] : [];
     })) as Overrides;
+    // V used to be free. Keep an existing player's custom movement/combat
+    // binding and assign a spare key to the new camera action instead.
+    if (!next.perspective && Object.values(next).includes("KeyV")) {
+      const spare = ["KeyC", "KeyN", "KeyU", "KeyY", "KeyL", "KeyO", "KeyP"].find(code =>
+        !bindingIssue("perspective", code, next));
+      if (spare) next.perspective = spare;
+    }
     let invalid: Binding[];
     do {
       invalid = actions.filter(action => !!next[action] && !!bindingIssue(action, next[action]!, next));
@@ -93,7 +101,7 @@ export function isNativeControlKey(code: string, inPlay: boolean, ...elements: (
     elements.some(element => !!element && (
       element.isContentEditable ||
       /^(INPUT|SELECT|TEXTAREA)$/.test(element.tagName) ||
-      (element.tagName === "BUTTON" && (!inPlay || !!element.closest(".vm-home-panel")))
+      (element.tagName === "BUTTON" && (!inPlay || !!element.closest(".vm-home-panel, .vm-prompt")))
     ));
 }
 

@@ -48,20 +48,27 @@ test("BAG-20: a full pack takes no new stack, tops up what it has, and says why"
   assert.equal(await used(c.id), BAG_SLOTS);
 });
 
-test("BAG-20: gathering with a full pack is refused before the node is spent", async () => {
+test("BAG-20: gathering with a full pack drops the yield on the ground, and nothing is lost", async () => {
+  // Terrain overflow (main): a full backpack no longer refuses the gather; what does not fit lands on the ground for the
+  // gatherer to pick up. The 20-slot rule decides what fits.
   const { c, w, args } = await setup("Gatherer");
   await fill(c.id);
-  const before = (await q("select nodes -> 'flint_0' as n from vm_worlds where id = $1::uuid", [w.id]))[0].n;
-  await assert.rejects(call("vm_gather", { ...args, p_node: "flint_0" }), /Your backpack is full/);
-  const after = (await q("select nodes -> 'flint_0' as n from vm_worlds where id = $1::uuid", [w.id]))[0].n;
-  assert.deepEqual(after, before, "the node was not used up");
-  assert.equal(await count(c.id, "mat_flint"), 0);
-  // drop one stack and the same gather works
-  const one = (await q("select uid from vm_items where character_id = $1::uuid and not equipped order by uid limit 1", [c.id]))[0].uid;
-  await q("delete from vm_items where character_id = $1::uuid and uid = $2", [c.id, one]);
+  const ground = async () => (await q("select coalesce(sum(count), 0)::int as n from vm_ground where world_id = $1::uuid and dropper = $2::uuid and def = 'mat_flint'", [w.id, c.id]))[0].n;
+  assert.equal(await ground(), 0);
   const r = await call("vm_gather", { ...args, p_node: "flint_0" });
   assert.equal(r.item, "mat_flint");
+  assert.equal(r.got, 0, "nothing went into the full backpack");
+  assert.equal(await count(c.id, "mat_flint"), 0);
+  assert.equal(await used(c.id), BAG_SLOTS, "still twenty stacks");
+  assert.equal(await ground(), 1, "the flint lies on the ground instead");
+  // free one stack and the next gather lands in the backpack
+  const one = (await q("select uid from vm_items where character_id = $1::uuid and not equipped order by uid limit 1", [c.id]))[0].uid;
+  await q("delete from vm_items where character_id = $1::uuid and uid = $2", [c.id, one]);
+  await q("update vm_characters set flags = flags - 'gather_at' where id = $1::uuid", [c.id]);
+  const again = await call("vm_gather", { ...args, p_node: "flint_0" });
+  assert.equal(again.got, 1);
   assert.equal(await count(c.id, "mat_flint"), 1);
+  assert.equal(await ground(), 1);
 });
 
 test("BAG-20: rewards nothing can refuse overfill rather than vanish, and then nothing new fits", async () => {
@@ -91,7 +98,7 @@ test("BAG-20: the owner's migration is the schema's own functions, and runs twic
   const sql = readFileSync(new URL("./migrations/GP-bag_slots.sql", import.meta.url), "utf8");
   const src = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const fns = [...sql.matchAll(/create or replace function (vm_\w+)\([\s\S]*?\$\$[\s\S]*?\$\$;\n/g)];
-  assert.equal(fns.length, 18);
+  assert.equal(fns.length, 16);
   for (const m of fns) assert.ok(src.includes(m[0]), m[1] + " differs from schema.sql");
   await db.pg.exec(sql);
   await db.pg.exec(sql);

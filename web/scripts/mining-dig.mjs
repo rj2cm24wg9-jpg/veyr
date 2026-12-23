@@ -10,10 +10,11 @@ const url = arg("url", "http://127.0.0.1:5192/");
 mkdirSync(out, { recursive: true });
 
 const EAST = Math.PI / 2;
-let SPOT = [-70, 20];
+const START = [-70, 20];
 const VILLAGE_SPOT = [12, 0];
 
 async function verify(width, height, touch, first) {
+  let SPOT = START;
   const label = `${touch ? "mobile" : "desktop"}-${first ? "first" : "third"}`;
   if (arg("only", label) !== label) return;
   const h = await open({ url, width, height, touch, seed: 41, serviceWorkers: "block", query: "?bench=1&weather=zone&tier=low",
@@ -93,14 +94,15 @@ async function verify(width, height, touch, first) {
     // none under the shaft or the tunnel, so that this route is about digging.
     const row = await page.evaluate(([x, z]) => {
       const { groundIs } = window.__veyr, top = Math.floor(window.__veyr.state().y);
-      for (let l = z; l < z + 9; l++) {
-        let whole = true;
-        for (let i = x - 1; i <= x + 9; i++) for (let j = top - 11; j <= top - 4; j++) if (!groundIs(i, j, l)) whole = false;
-        if (whole) return l;
+      const whole = (i, l, low, high) => { for (let j = low; j <= high; j++) if (!groundIs(i, j, l)) return false; return true; };
+      for (const l of [0, 1, 2, 3, 4, 5, 6, 7, 8, -1, -2, -3, -4, -5, -6].map((d) => z + d)) {
+        let clear = whole(x, l, top - 9, top - 3); // the shaft, then the tunnel with the floor under it
+        for (let i = x + 1; clear && i <= x + 8; i++) clear = whole(i, l, top - 9, top - 6);
+        if (clear) return l;
       }
       return null;
     }, SPOT);
-    assert.ok(row !== null, "solid ground to dig in within nine rows");
+    assert.ok(row !== null, "solid ground to dig in within fifteen rows");
     SPOT = [SPOT[0], row];
     await V("teleport", ...SPOT, "over");
     await h.settle(4);

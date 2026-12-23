@@ -852,7 +852,7 @@ export class ShiftBelow implements Boss {
     this.drum.rotation.x += spin * dt;
     const glow = open ? 0.75 + 0.25 * Math.sin(env.time * 9) : 0;
     this.axle.emissive.setRGB(1 * glow, 0.36 * glow, 0.07 * glow);
-    const hot = this.flash > 0 ? 0.55 : 0;
+    const hot = this.flash > 0 ? 0.22 : 0;
     // a little of the lamps' own warmth, so the ironwork never sinks into the dark behind it
     this.iron.emissive.setRGB(hot + 0.03, hot * 0.6 + 0.02, hot * 0.35 + 0.014);
     this.lampMat.color.setHex(down ? 0x1a1512 : this.phaseN === 3 ? 0xff5a30 : this.phaseN === 2 ? 0xff8a3c : 0xffb46a);

@@ -148,12 +148,23 @@ try {
   await shot("4c-maul-staggers");
   ok("a heavy blow with Bram's Maul staggers the cage");
   if (!mobile) {
+    // the same dodge and the same second of walking, in steel and then in silver
+    const sprintOff = async () => {
+      await until("a quiet moment", (b) => b.st === "rest" || b.st === "jam", 900, 1);
+      await V("teleport", OX.mine - 2.5, 56.5, "mine"); await V("face", Math.PI, 0.2);
+      await page.keyboard.down("KeyW"); await step(2);
+      await page.keyboard.press("Space");
+      for (let i = 0; i < 60 && (await V("state")).action !== "dodge"; i++) await step(1);
+      for (let i = 0; i < 90 && (await V("state")).action === "dodge"; i++) await step(1);
+      const p0 = await V("state"); await step(30); const p1 = await V("state");
+      await page.keyboard.up("KeyW");
+      return Math.hypot(p1.x - p0.x, p1.z - p0.z);
+    };
+    const steel = await sprintOff();
     await kit(...five("arm_home_silver_"));
-    await page.keyboard.press("Space"); await step(3);
-    await page.keyboard.down("KeyW"); await step(24, true);
-    const v = (await V("state")).speed; await page.keyboard.up("KeyW");
-    report.silverPace = v;
-    ok("silver: pace after a dodge", { speed: v });
+    const silver = await sprintOff();
+    assert.ok(silver > steel * 1.15, `quicker on the feet in silver: ${steel} -> ${silver}`);
+    ok("silver: further in the half second after the same dodge", { steel, silver });
   }
 
   } else {
@@ -225,7 +236,7 @@ try {
   await until("hoist two", (b) => b.st === "hoist");
   await stand(-1.6, 58.4);
   await step(66);
-  await V("face", -0.15, 0.1);
+  await V("face", -0.15, 0.2);
   await shot("5-second-cage");
   await until("jam two", (b) => b.st === "jam", 120, 1);
   // now the crank: walked to with the keys on desktop
@@ -270,7 +281,7 @@ try {
   await shot("10-falls");
   await until("dead", (b) => b.st === "dead", 600);
   await shot("11-wreck");
-  await V("teleport", OX.mine - 2, 58.4, "mine"); await V("face", 0.1, 0.2); await step(30);
+  await V("teleport", OX.mine - 3.6, 61.8, "mine"); await V("face", Math.atan2(4, 3), 0.12); await step(40);
   await shot("11b-food-lift-and-blue-ore");
   const silver = (l) => l.filter((s) => s.startsWith("mat_silver:")).reduce((n, s) => n + Number(s.split(":")[1]), 0);
   // the prize is handed over a few seconds after the fall; its card then holds the game, so a step may never return
@@ -287,11 +298,12 @@ try {
   if (!mobile) {
     await page.waitForTimeout(1500);
     await h.enter("Shift Check");
+    await page.evaluate(() => { document.getElementById("lb")?.remove(); window.dispatchEvent(new Event("resize")); });
     await V("loadZone", "mine");
     await V("teleport", CX, CZ - 3, "mine");
     await step(30);
     assert.equal((await boss()).st, "dead");
-    await V("teleport", CX + 0.6, CZ - 4, "mine"); await V("face", 0.1, 0.2); await step(4); await shot("13-after-reload");
+    await V("teleport", CX - 0.6, CZ - 5, "mine"); await V("face", 0.1, 0.2); await step(40); await shot("13-after-reload");
     assert.equal(silver((await V("state")).items), silver(got));
     ok("after a reload it stays down and the silver is still there");
   }

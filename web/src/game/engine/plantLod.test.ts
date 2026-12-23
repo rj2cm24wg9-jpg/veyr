@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import * as THREE from "three";
-import { ChunkBatch, onLeafAtlas, rockGeo, treeGeo } from "./kit.ts";
+import { ChunkBatch, Scatter, fernGeo, onLeafAtlas, rockGeo, treeGeo } from "./kit.ts";
 import { setLowTierModels } from "./lowTier.ts";
 
 const mat = new THREE.MeshBasicMaterial();
@@ -98,4 +98,44 @@ test("low: walking refreshes at most two chunks a tick, and every chunk catches 
   batch.cull(x + 3, 1000);
   batch.cull(x + 3, 30);
   assert.ok(Math.abs(walked - drawn(root)) < tris(oak.whole) * 6, "walking there and arriving there show the same wood, but for trees held on the line");
+});
+
+test("Low gathers the ferns round the viewer into one draw, growing each in rather than popping it", () => {
+  const sow = () => {
+    const s = new Scatter([{ geo: fernGeo(), mat: new THREE.MeshBasicMaterial() }], 64, 70), root = new THREE.Group();
+    for (let i = 0; i < 1600; i++) s.add(((i % 40) - 20) * 6, 0, (Math.floor(i / 40) - 20) * 6);
+    s.build(root);
+    return { s, root };
+  };
+  setLowTierModels(() => true);
+  try {
+    const { s, root } = sow(), mesh = root.children[0] as THREE.InstancedMesh, m = new THREE.Matrix4();
+    assert.equal(root.children.length, 1);
+    const shown = (x: number) => {
+      s.cull(x, 0, 58);
+      const out = new Map<string, number>();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m);
+        assert.ok(mesh.boundingSphere!.containsPoint(new THREE.Vector3().setFromMatrixPosition(m)));
+        out.set(`${m.elements[12]},${m.elements[14]}`, Math.hypot(m.elements[0], m.elements[1], m.elements[2]));
+      }
+      return out;
+    };
+    let was = shown(0);
+    assert.ok(was.get("0,0") === 1 && was.get("18,0") === 1, "all of them stand near the viewer");
+    for (let x = 1; x < 40; x++) {
+      const now = shown(x);
+      for (const k of new Set([...was.keys(), ...now.keys()])) assert.ok(Math.abs((was.get(k) ?? 0) - (now.get(k) ?? 0)) < 0.2, `${k} jumped`);
+      was = now;
+    }
+    s.cull(0, 0, 0);
+    assert.equal(mesh.visible, false);
+    s.cull(39, 0, 58);
+    assert.equal(mesh.visible, true);
+    s.cull(5000, 0, 58);
+    assert.equal(mesh.visible, false);
+  } finally {
+    setLowTierModels(() => false);
+  }
+  assert.ok(sow().root.children.length > 1, "other tiers keep their blocks");
 });

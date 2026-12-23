@@ -1,0 +1,50 @@
+/* Hearthfen's noticeboard: parchment notices pinned to dark boards. */
+.vm-nb-cluster { z-index: 8; }
+.vm-nb-cluster .vm-prompt { pointer-events: auto; }
+.vm-nb-lead { margin: 0; color: var(--parch); font-size: var(--fs-body); }
+.vm-nb-list { list-style: none; margin: 0; padding: 8px 4px 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; align-items: start; overflow-y: auto; min-height: 0; }
+.vm-nb-note {
+  position: relative; display: grid; gap: 6px; padding: 14px 14px 10px; color: #33271b; font-size: var(--fs-body);
+  background: radial-gradient(ellipse at 50% 40%, #e6d9ba, #cdb98f); border-radius: var(--r-xs);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.5), inset 0 0 18px rgba(110, 76, 34, 0.28);
+}
+.vm-nb-note::before { content: ""; position: absolute; top: -5px; left: 50%; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #8d8982, #2f2b28); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5); }
+.vm-nb-note.is-now { grid-column: 1 / -1; box-shadow: 0 0 0 2px var(--gold), 0 8px 18px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(110, 76, 34, 0.22); }
+.vm-nb-note.is-later { background: radial-gradient(ellipse at 50% 40%, #c9bda3, #b0a180); }
+.vm-nb-note.is-done { background: radial-gradient(ellipse at 50% 40%, #b9b096, #9e9478); }
+.vm-nb-top { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.vm-nb-top b { font-family: var(--font-display); font-size: var(--fs-lead); line-height: 1.2; }
+.vm-nb-stamp { flex: none; font-style: normal; font-weight: 700; font-size: var(--fs-small); padding: 2px 8px; border-radius: var(--r-sm); color: #f6ead0; background: #5b4a35; }
+.is-now > .vm-nb-top .vm-nb-stamp { background: var(--red); }
+.is-done > .vm-nb-top .vm-nb-stamp { background: #424d2e; }
+.vm-nb-note q { font-style: italic; line-height: 1.3; }
+.vm-nb-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.vm-nb-steps li { position: relative; padding-left: 22px; line-height: 1.3; }
+.vm-nb-steps li::before { content: ""; position: absolute; left: 2px; top: 3px; width: 10px; height: 10px; border: 1.5px solid #5b4a35; border-radius: 2px; }
+.vm-nb-steps li.is-done::before { content: "✓"; border: 0; top: -1px; left: 1px; font-weight: 700; color: #424d2e; }
+.vm-nb-steps li.is-now::before { background: var(--red); border-color: var(--red); transform: rotate(45deg); }
+.vm-nb-steps li.is-now > span:first-child { font-weight: 700; }
+.vm-nb-steps i { font-style: normal; margin-left: 8px; }
+.vm-nb-steps small { display: block; font-size: var(--fs-body); }
+.vm-nb-needs { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.vm-nb-needs span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 5px; border-radius: var(--r-sm); background: #3b2d20; color: #f0e3c8; font-size: var(--fs-body-s); }
+.vm-nb-needs .is-got { background: #424d2e; }
+.vm-nb-go { margin: 0; font-weight: 700; }
+.vm-nb-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; padding-top: 6px; border-top: 1px solid rgba(70, 48, 24, 0.35); font-size: var(--fs-body-s); }
+.vm-nb-foot span:first-child { font-weight: 700; }
+.vm-nb-track { font-size: var(--fs-body-s); font-weight: 700; color: #424d2e; }
+.vm-nb-follow { min-height: 44px; align-items: center; }
+.vm-nb-journal { align-self: center; min-height: 44px; flex: none; }
+.vm-nb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 560px) { .vm-nb-list { grid-template-columns: 1fr; } }
+/* a phone on its side: the Journal button joins the heading, so the notices get the height */
+@media (max-height: 480px) {
+  .vm-nb.vm-panel { gap: 6px; padding-top: 10px; }
+  .vm-nb .vm-nb-lead { font-size: var(--fs-body-s); }
+  .vm-nb .vm-nb-journal { position: absolute; top: 12px; right: 76px; padding: 6px 14px; font-size: var(--fs-small); }
+  .vm-nb .vm-nb-list { gap: 12px 10px; }
+  .vm-nb .vm-nb-note { padding: 10px 12px 8px; gap: 4px; }
+}
+.vm-nb-won { margin: 0; padding: 7px 12px; border-radius: var(--r-sm); border: 1px solid #8a9a5e; background: #38422a; color: #efe6cf; font-size: var(--fs-body); }
+/* a quest just handed in: its banner would lie across the notices, and the board says the same news itself */
+.vm-panel-screen:has(.vm-nb) ~ .vm-banner { visibility: hidden; }

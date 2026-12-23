@@ -47,7 +47,7 @@ async function gather(kind, id, n) {
   }, `${n} ${id}`, 40);
 }
 /** Nothing in the panel is cut off sideways or drawn outside the screen. */
-const fits = () => p.evaluate(() => [...document.querySelectorAll(".vm-journey, .vm-journey *, .vm-card.sel button, .vm-hero-panel .vm-mbtn")]
+const fits = () => p.evaluate(() => [...document.querySelectorAll(".vm-left-off, .vm-journey, .vm-journey *, .vm-card.sel button, .vm-hero-panel .vm-mbtn")]
   .filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5 || e.closest(".vm-journey") && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline"); }).map((e) => e.className || e.tagName));
 try {
   await p.goto(url); await p.waitForSelector(".vm-title");
@@ -59,6 +59,7 @@ try {
   await p.locator(".vm-heroes input").fill("Tester"); await button("Create$");
   await p.waitForSelector(".vm-select .vm-journey"); await p.waitForTimeout(2500);
   const fresh = await journey();
+  check(!(await p.locator(".vm-left-off").count()), "someone who has not set out has left off nowhere");
   check(/Aldric/.test(fresh) && /0 \/ [\d,]+ XP to level 2/.test(fresh) && /Speak to Tanic/.test(fresh) && !/since you set out/i.test(fresh), "the list names the hero, an empty level bar and the first step, with no news yet");
   check((await fits()).length === 0, `it fits (${await fits()})`); await settle(3); await shot("2-list-new");
   check(await p.evaluate(() => [".vm-card.sel .vm-mbtn.primary", ".vm-card.sel .vm-journey"].every((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })), "Play and the progress show without scrolling");
@@ -84,6 +85,8 @@ try {
     const j = await journey();
     check(/since you set out/i.test(j) && /The Bell Rang finished/.test(j) && /\+\d+ XP/.test(j) && /\+10 crowns/.test(j), `${when}: the list tells what the visit earned`);
     check(/1 quest done/.test(j) && /Speak to Sera/.test(j) && !/\b0 \/ /.test(j), `${when}: the bar has moved and Sera is next`);
+    const left = await p.locator(".vm-card.sel .vm-left-off").innerText();
+    check(/left off\s*Hearthfen · Day 1, morning/i.test(left), `${when}: the card tells where and when they left off (${left})`);
     console.log("     " + j.replace(/\n+/g, " | "));
     check((await fits()).length === 0, `${when}: it fits (${await fits()})`);
   };
@@ -100,7 +103,12 @@ try {
     await p.mouse.wheel(0, -700);
   }
   await settle(8); await shot("7-close");
-  await press(".vm-card.sel .vm-mbtn.primary"); await p.waitForSelector("text=/Playing as/"); check(true, "Play still answers after turning and zooming");
+  // a second hero: the first one's card, no longer the chosen one, still tells where they are
+  await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.locator(".vm-heroes input").fill("Second"); await button("Create$");
+  await p.waitForFunction(() => document.querySelector(".vm-card.sel b")?.textContent === "Second"); await p.waitForTimeout(2500); await shot("8-two-heroes");
+  const others = await p.evaluate(() => [...document.querySelectorAll(".vm-select-cards .vm-card")].map((e) => `${e.querySelector("b").textContent}: ${e.querySelector(".vm-left-off")?.textContent ?? "-"}`));
+  check(others.length === 2 && others.some((o) => /^Tester: Left off Hearthfen/.test(o)) && others.includes("Second: -"), `every returning hero's card tells it (${others.join("; ")})`);
+  await press(".vm-card:not(.sel) .vm-mbtn.primary"); await p.waitForSelector("text=/Playing as/"); check(true, "Play still answers after turning and zooming");
   check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);
 } catch (e) { check(false, e.message.slice(0, 500)); await shot("fail").catch(() => {}); } finally { await h.browser.close(); }
 process.exit(failed ? 1 : 0);

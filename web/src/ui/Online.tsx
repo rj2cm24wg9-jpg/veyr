@@ -6,6 +6,7 @@ import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile,
 import { HeroJourney } from "./HeroJourney";
 import { forget, setOut } from "./heroJourney.ts";
 import { Glyph } from "./icons";
+import { follow, forgetSeen, lastSeen, leftOff } from "./leftOff.ts";
 import { Turntable, clampZoom, wheelZoom } from "./turntable";
 
 /**
@@ -221,6 +222,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
       ls.set(CHAR_KEY, sel.id);
     }
     api.previewCharacter(sel.look, sel.items);
+    api.lightPreview("dusk"); // the list is lit at dusk; the title and the picker set their own light
   }, [phase, sel?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Tap a card to inspect that character; Play enters the world flow. */
@@ -271,7 +273,10 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
   const enter = async (label: string, go: () => Promise<EnterJson>, from: Phase) => {
     if (!realm) return;
     // what they have now, to tell on their return what this visit earned
-    if (char) setOut(char.id, char);
+    if (char) {
+      setOut(char.id, char);
+      follow(api, char);
+    }
     setBusyText(label);
     setErr("");
     setPhase("busy");
@@ -324,6 +329,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
     try {
       setProfile(await realm.deleteCharacter(id));
       forget(id);
+      forgetSeen(id);
       setConfirmDel("");
     } catch (e) {
       setErr(errText(e));
@@ -509,6 +515,8 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
   // framing as the creator); drag anywhere but the panel to turn them.
   if (phase === "chars")
     return (
+      <>
+      <div className="vm-select-light" aria-hidden="true" />
       <div className="vm-creator vm-select" onWheel={onWheel} onPointerDown={onDragDown} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd} onPointerLeave={onDragEnd}>
         <div className="vm-creator-panel vm-scroll vm-select-panel">
           <div className="vm-panel-head">
@@ -527,7 +535,9 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
           )}
           <div className="vm-cards vm-scroll vm-select-cards">
             {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."} Characters live on this device. {solo ? "Moved devices? Use Load from file below." : "Moved devices? Paste your player key in Settings."}</p>}
-            {profile?.characters.map((c) => (
+            {profile?.characters.map((c) => {
+              const left = leftOff(c, profile.worlds, lastSeen(c.id));
+              return (
               <div
                 key={c.id}
                 className={`vm-card ${c.id === charId ? "sel" : ""}`}
@@ -547,6 +557,11 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
                     Level {c.level} · {c.weapon} · {c.place ?? "Hearthfen"}
                   </span>
                   <span>{wornNames(c)}</span>
+                  {left && (
+                    <span className="vm-left-off">
+                      <i>Left off</i> {left.place} · {left.when}
+                    </span>
+                  )}
                 </div>
                 <div className="vm-card-actions">
                   <button
@@ -596,7 +611,8 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
                 </div>
                 {c.id === charId && <HeroJourney c={c} />}
               </div>
-            ))}
+              );
+            })}
           </div>
           {err && <p className="vm-err">{err}</p>}
           <div className="vm-creator-actions">
@@ -607,6 +623,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
           {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
         </div>
       </div>
+      </>
     );
 
   return (

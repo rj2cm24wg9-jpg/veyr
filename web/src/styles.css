@@ -716,6 +716,18 @@ input {
   text-transform: uppercase;
   color: var(--gold);
 }
+.vm-card-main .vm-left-off {
+  color: var(--bone);
+}
+.vm-left-off i {
+  margin-right: 4px;
+  font-family: var(--font-display);
+  font-style: normal;
+  font-size: var(--fs-caption);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
 .vm-journey-hero {
   font-style: italic;
 }
@@ -2882,6 +2894,16 @@ input {
 }
 
 /* ------------------------------------------------ character selection (CHARSELECT-01) */
+/* Painted Dusk on the character list: the evening sun stands behind the hero, so a warm light is painted
+   over them from the front, falling away to violet. Dodge lifts what is lit and leaves the blacks black. */
+.vm-select-light {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  background: radial-gradient(ellipse 24% 62% at 64% 44%, #92795c 0%, #74604a 45%, #282036 82%, #1a1628 100%);
+}
 .vm-select {
   /* drags on the empty half turn the hero; the panel keeps its own scrolling */
   touch-action: none;

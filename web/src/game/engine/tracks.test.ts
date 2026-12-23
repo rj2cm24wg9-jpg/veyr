@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { BEASTS, footOf, LASTS, MARK, PEOPLE, PRINTS, Tracks, type Print, type Underfoot, type Walker } from "./tracks.ts";
+import { BEASTS, footOf, LASTS, MARK, PEOPLE, PRINTS, SOAK, Tracks, type Print, type Underfoot, type Walker } from "./tracks.ts";
 import { ContactShadows } from "./dusk.ts";
 
 const flat = () => 0;
@@ -114,5 +114,51 @@ test("what is laid on a frame that is never drawn still reaches the graphics car
     send();
     assert.deepEqual(card, c.mesh.instanceMatrix.array);
   }
+  c.dispose();
+});
+
+test("another player's screen sees a foe thrown back by how it moves, and only then", () => {
+  // walk() goes along +z; facing -z it is going backwards
+  const back = walk(body("boot", { led: true, yaw: Math.PI }), 5, 2);
+  assert.ok(back.length > 3 && back.every((p) => p.mark === MARK.skid));
+  assert.ok(walk(body("boot", { led: true, yaw: 0 }), 6, 4).every((p) => p.mark === MARK.boot), "charging");
+  assert.ok(walk(body("boot", { led: true, yaw: Math.PI }), 1.8, 4).every((p) => p.mark === MARK.boot), "backing off on its feet");
+  assert.ok(walk(body("boot", { led: true, yaw: Math.PI / 2 }), 5, 4).every((p) => p.mark === MARK.boot), "circling");
+});
+
+/** A wounded deer's trail laid in the dry, then `seconds` of rain this hard: how many marks are left to draw. */
+function after(rain: number, seconds: number) {
+  const c = new ContactShadows(new THREE.Group());
+  const w = { ...body("hoof", { hurt: true }), yaw: 0, far: true };
+  let now = 1;
+  const look = (r: number) => c.update([w], flat, 0.7, { now, day: 1, rain: r, under: on("grass") });
+  for (let i = 0; i < 180; i++) { w.z += 0.05; now += 1 / 60; look(0); }
+  const laid = c.mesh.count;
+  for (let t = 0; t < seconds; t += 0.25) { now += 0.25; look(rain); }
+  const left = c.mesh.count;
+  c.dispose();
+  return { laid, left };
+}
+
+test("rain washes a trail out, harder rain sooner; dry ground keeps it", () => {
+  const dry = after(0, SOAK.skid * 3);
+  assert.ok(dry.laid > 0);
+  assert.equal(dry.left, dry.laid, "a dry trail outlives any rain's work");
+  assert.equal(after(1, SOAK.print + 1).left, 0);
+  assert.ok(after(0.5, SOAK.print + 1).left > 0);
+  assert.equal(after(0.5, SOAK.print * 2 + 1).left, 0);
+  assert.equal(after(0, LASTS.beast + 5).left, 0, "but not for ever");
+  assert.ok(SOAK.blood < SOAK.print && SOAK.print < SOAK.skid);
+});
+
+test("a print made in the rain starts whole: only rain that falls on it counts", () => {
+  const c = new ContactShadows(new THREE.Group());
+  const w = { ...body("hoof"), yaw: 0, far: true };
+  let now = 1;
+  const look = () => c.update([w], flat, 0.7, { now, day: 1, rain: 1, under: on("grass") });
+  for (let i = 0; i < 400; i++) { now += 0.25; look(); }
+  assert.equal(c.mesh.count, 0);
+  for (let i = 0; i < 60; i++) { w.z += 0.05; now += 1 / 60; look(); }
+  assert.ok(c.mesh.count > 0);
   c.dispose();
 });

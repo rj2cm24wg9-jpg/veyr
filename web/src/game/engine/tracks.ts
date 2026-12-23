@@ -1,7 +1,8 @@
 /**
  * TRACKS-01: whoever walks on earth or grass leaves prints, each kind its own, and a wounded beast leaves blood between
  * them, so a deer that bolts can be followed to where it stopped. Only a picture: made on each screen from bodies it
- * already draws, never saved or sent. A body thrown back by a blow does not step, it scrapes: heels, or all of it. Drawn by ContactShadows (engine/dusk.ts) in the draw call it already has.
+ * already draws, never saved or sent. A body thrown back by a blow does not step, it scrapes: heels, or all of it.
+ * Dry ground keeps a mark until it wears off; rain washes it out sooner, blood first. Drawn by ContactShadows (engine/dusk.ts) in the draw call it already has.
  *
  * Pure: no scene, no clock.
  */
@@ -15,8 +16,11 @@ export const MARK = { boot: 1, hoof: 2, shoe: 3, paw: 4, blood: 5, skid: 6 } as 
 export const PEOPLE = 96;
 export const BEASTS = 224;
 export const PRINTS = PEOPLE + BEASTS;
-/** Seconds a print can be seen. */
-export const LASTS = { people: 45, beast: 120 };
+/** Seconds a print can be seen on ground that stays dry. */
+export const LASTS = { people: 90, beast: 240 };
+/** Seconds of the hardest rain that wash a mark away; half as hard takes twice as long. Blood runs first, a scrape holds longest. */
+export const SOAK = { print: 26, blood: 16, skid: 34 };
+export const soakOf = (mark: number) => (mark === MARK.blood ? SOAK.blood : mark === MARK.skid ? SOAK.skid : SOAK.print);
 
 /** What a creature walks on. */
 export function footOf(kind: string, fourLegged: boolean): Foot {
@@ -34,16 +38,19 @@ const SHAPE: Record<Exclude<Foot, "none">, Shape> = {
   paw: { stride: 0.55, apart: 0.13, wide: 0.165, long: 0.185 },
 };
 
-export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean };
+export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean; /** staggered in another player's game, which does not say how hard a blow threw it: told by how it moves */ led?: boolean; yaw?: number };
 export type Print = { slot: number; mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number };
 
-type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number };
+type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean };
 
 /** Further than this between two looks is a door or a road taken, not a step. */
 const LEAP = 2.5;
 
 /** A sliding body's scrape is laid down this many metres at a time. */
 const SKID = 0.3;
+/** Metres a second backwards that no foe walks, and what it slows to before it has its feet again. */
+const FLUNG = 2.6;
+const FOOTING = 0.8;
 
 export class Tracks {
   private gaits = new WeakMap<object, Gait>();
@@ -69,7 +76,11 @@ export class Tracks {
       g.z = b.z;
       if (d < 1e-4 || dt <= 0) continue;
       g.gone += d;
-      if (b.thrown) {
+      if (b.led) {
+        const back = -(dx * Math.sin(b.yaw ?? 0) + dz * Math.cos(b.yaw ?? 0)) / dt;
+        g.slid = back > (g.slid ? FOOTING : FLUNG) && back * dt > d * 0.5;
+      }
+      if (b.thrown || g.slid) {
         // one long scrape laid end over end, as wide as the body is heavy
         if (g.gone < SKID) continue;
         const long = g.gone;

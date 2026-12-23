@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { StrikeScars } from "./scars.ts";
-import { PRINTS, Tracks, type Underfoot, type Walker } from "./tracks.ts";
+import { PRINTS, SOAK, soakOf, Tracks, type Underfoot, type Walker } from "./tracks.ts";
 
 /**
  * PAINTED-DUSK-01: the look of the light, for the pictures that have no post chain of their own.
@@ -148,9 +148,11 @@ export class ContactShadows {
   private s = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
   private tracks = new Tracks();
-  /** what each quad is: mark (0 a shadow), when it was made, how long it lasts, a number of its own */
+  /** what each quad is: mark (0 a shadow) and in its fraction a number of its own, when it was made, how long it lasts dry, how much rain had fallen by then */
   private kind = new THREE.InstancedBufferAttribute(new Float32Array((PRINTS + MAX) * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private ends = new Float64Array(PRINTS);
+  private drowns = new Float64Array(PRINTS);
+  private at = 0;
   private shown = 0;
 
   constructor(parent: THREE.Object3D) {
@@ -158,22 +160,24 @@ export class ContactShadows {
     g.rotateX(-Math.PI / 2);
     g.setAttribute("aKind", this.kind);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uA: { value: 0.6 }, uNow: { value: 0 }, uDay: { value: 1 } },
+      uniforms: { uA: { value: 0.6 }, uNow: { value: 0 }, uRain: { value: 0 }, uDay: { value: 1 } },
       vertexShader: /* glsl */ `
-        attribute vec4 aKind; uniform float uNow;
-        varying vec2 vP; varying float vFar; varying vec2 vKind;
+        attribute vec4 aKind; uniform float uNow; uniform float uRain;
+        varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash;
         void main() {
           vP = position.xz;
-          vKind = aKind.xw;
-          vec4 v = viewMatrix * instanceMatrix * vec4( position, 1.0 );
+          vKind = vec2( floor( aKind.x ), fract( aKind.x ) );
+          // 0 dry, 1 washed out; it spreads as it goes, blood the most
+          vWash = vKind.x < 0.5 ? 0.0 : clamp( ( uRain - aKind.w ) / ( vKind.x > 5.5 ? ${SOAK.skid.toFixed(1)} : vKind.x > 4.5 ? ${SOAK.blood.toFixed(1)} : ${SOAK.print.toFixed(1)} ), 0.0, 1.0 );
+          vec4 v = viewMatrix * instanceMatrix * vec4( position.x * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.25 ) ), position.y, position.z * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.0 ) ), 1.0 );
           vFar = 1.0 - smoothstep( 22.0, 34.0, -v.z );
-          if ( aKind.x > 0.5 ) vFar = ( 1.0 - smoothstep( 20.0, 32.0, -v.z ) ) * ( 1.0 - smoothstep( 0.6, 1.0, ( uNow - aKind.y ) / aKind.z ) );
+          if ( aKind.x > 0.5 ) vFar = ( 1.0 - smoothstep( 20.0, 32.0, -v.z ) ) * ( 1.0 - smoothstep( 0.75, 1.0, ( uNow - aKind.y ) / aKind.z ) ) * ( 1.0 - smoothstep( 0.1, 1.0, vWash ) );
           gl_Position = projectionMatrix * v;
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uA; uniform float uDay; varying vec2 vP; varying float vFar; varying vec2 vKind;
-        // an oval pressed at c, r across and long: 1 inside, soft at the rim
-        float dent( vec2 p, vec2 c, vec2 r ) { return 1.0 - smoothstep( 0.55, 1.0, length( ( p - c ) / r ) ); }
+        uniform float uA; uniform float uDay; varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash;
+        // an oval pressed at c, r across and long: 1 inside, soft at the rim, and softer as rain works at it
+        float dent( vec2 p, vec2 c, vec2 r ) { return 1.0 - smoothstep( 0.55 - 0.55 * vWash, 1.0, length( ( p - c ) / r ) ); }
         void main() {
           if ( vKind.x > 0.5 ) {
             // z is forward; x is folded where the foot is the same on both sides
@@ -186,15 +190,15 @@ export class ContactShadows {
             else if ( vKind.x > 5.5 ) {
               // two ragged ruts and the turf rubbed between them; the ends overlap the next length
               float w = 0.05 * sin( p.y * 3.0 + vKind.y * 6.2831853 ) + 0.03 * sin( p.y * 13.0 + vKind.y * 40.0 );
-              m = max( 1.0 - smoothstep( 0.12, 0.3, abs( q.x - 0.5 + w ) ), 0.4 * ( 1.0 - smoothstep( 0.5, 0.95, q.x + w ) ) );
+              m = max( 1.0 - smoothstep( 0.12, 0.3, abs( q.x - 0.5 + w ) ) * ( 1.0 - 0.4 * vWash ), 0.4 * ( 1.0 - smoothstep( 0.5, 0.95, q.x + w ) ) );
               m *= 0.75 * ( 1.0 - smoothstep( 0.6, 1.0, abs( p.y ) ) );
             }
             else {
               float s = vKind.y * 6.2831853;
               float a = atan( p.y, p.x );
               float d = length( p ) / ( 0.62 + 0.13 * sin( a * 3.0 + s ) + 0.09 * sin( a * 7.0 + s * 3.0 ) );
-              m = max( 1.0 - smoothstep( 0.8, 1.0, d ), dent( p, vec2( cos( s ), sin( s ) ) * 0.83, vec2( 0.13 ) ) );
-              gl_FragColor = vec4( vec3( 0.10, 0.006, 0.006 ) * mix( 0.1, 1.0, uDay ), m * 0.9 * vFar );
+              m = max( 1.0 - smoothstep( 0.8 - 0.8 * vWash, 1.0, d ), dent( p, vec2( cos( s ), sin( s ) ) * 0.83, vec2( 0.13 ) ) );
+              gl_FragColor = vec4( mix( vec3( 0.10, 0.006, 0.006 ), vec3( 0.13, 0.035, 0.03 ), vWash ) * mix( 0.1, 1.0, uDay ), m * 0.9 * vFar );
               #include <colorspace_fragment>
               return;
             }
@@ -224,7 +228,7 @@ export class ContactShadows {
   }
 
   /** `walk` says what is underfoot, when it is and how light (0..1, nothing here is lit by the scene); without it nobody leaves tracks. */
-  update(bodies: readonly Standing[], groundAt: (x: number, z: number) => number, strength: number, walk?: { now: number; day: number; under: (x: number, z: number) => Underfoot }) {
+  update(bodies: readonly Standing[], groundAt: (x: number, z: number) => number, strength: number, walk?: { now: number; day: number; /** falling now, 0..1 */ rain?: number; under: (x: number, z: number) => Underfoot }) {
     StrikeScars.ground = groundAt;
     const at = this.mesh.instanceMatrix;
     // three empties these once it has sent them: what was laid on a frame that was never drawn has to wait here
@@ -237,11 +241,14 @@ export class ContactShadows {
     if (walk) {
       this.mat.uniforms.uNow.value = now;
       this.mat.uniforms.uDay.value = walk.day;
+      const fell = (this.mat.uniforms.uRain.value += Math.min(1, Math.max(0, now - this.at)) * (walk.rain ?? 0));
+      this.at = now;
       for (const p of this.tracks.step(bodies, now, walk.under, groundAt)) {
         const i = MAX + p.slot;
         this.lay(i, p.x, groundAt(p.x, p.z), p.z, p.yaw, p.wide, p.long, 0.025, groundAt);
-        this.kind.setXYZW(i, p.mark, now, p.lasts, p.seed);
+        this.kind.setXYZW(i, p.mark + p.seed * 0.99, now, p.lasts, fell);
         this.ends[p.slot] = now + p.lasts;
+        this.drowns[p.slot] = fell + soakOf(p.mark);
         at.addUpdateRange(i * 16, 16);
         this.kind.addUpdateRange(i * 4, 4);
       }
@@ -255,7 +262,7 @@ export class ContactShadows {
     at.addUpdateRange(0, Math.max(n, this.shown) * 16);
     this.shown = n;
     let last = PRINTS;
-    while (last > 0 && this.ends[last - 1] <= now) last--;
+    while (last > 0 && (this.ends[last - 1] <= now || this.drowns[last - 1] <= this.mat.uniforms.uRain.value)) last--;
     this.mesh.count = last ? MAX + last : n;
     this.mesh.visible = this.mesh.count > 0;
     at.needsUpdate = true;

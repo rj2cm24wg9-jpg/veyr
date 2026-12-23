@@ -62,6 +62,12 @@ export function wearCloth(rig: Rig, body: THREE.Object3D, code: string | undefin
   });
 }
 
+/**
+ * The code-built body under a hero skin draws no triangles but was still sent to the GPU as an empty draw. Off every layer it
+ * is skipped, while its bones and all they carry (its children, on their own layers) still draw.
+ */
+export const skipHiddenBody = (rig: Rig) => rig.mesh.layers.disableAll();
+
 /** What is drawn on a body, for the browser checks: which cloth, are there armour plates, and what is in which hand. */
 export function drawnGear(rig: Rig, held: THREE.Object3D | null) {
   let cloth = "", plates = false, hand = "";

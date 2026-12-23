@@ -5,7 +5,7 @@ import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { armourFromCode, wearsWool } from "./gear";
-import { WOOL_COAT, drawnGear, wearCloth } from "./cloth";
+import { WOOL_COAT, drawnGear, skipHiddenBody, wearCloth } from "./cloth";
 import { type ModelActor, dressAdventurer, poseAdventurer } from "../engine/models";
 import { REAL_SKIN_URL, RealSkin } from "../engine/realskin";
 import { strideAmp } from "../engine/procedural-locomotion";
@@ -116,6 +116,7 @@ export class RemotePlayer {
       });
       wearCloth(rig, model, this.armour);
       this.skin = new RealSkin(rig, model);
+      skipHiddenBody(rig);
       this.rehang();
     }, kaykit);
   }

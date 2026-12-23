@@ -44,7 +44,7 @@ import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourLook, wearsWool, wornGearCode } from "./play/gear";
-import { WOOL_COAT, drawnGear, wearCloth } from "./play/cloth";
+import { WOOL_COAT, drawnGear, skipHiddenBody, wearCloth } from "./play/cloth";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
@@ -1664,6 +1664,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         });
         wearCloth(rig, model, wornCode);
         playerSkin = new RealSkin(rig, model);
+        skipHiddenBody(rig);
       }, () => {});
     }
   }

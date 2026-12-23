@@ -10,11 +10,10 @@ import type { Colliders } from "./collide";
 
 const timber = 0x805033;
 const oak = 0xc89152;
-const seam = 0x6b4329;
-/** Honey, oak and weathered plank in turn, the grain in each, and where each ceiling board's two lengths meet. */
-const CEILING_PLANKS = [0xd6a262, 0xb57c46, 0xc89152, 0x9c6b42];
-const CEILING_GRAIN = [0xb5854f, 0x986a3b, 0xa87640, 0x835834];
-const CEILING_BUTTS = [-0.52, 0.34, -0.16, 0.6, -0.38];
+const seam = 0x875a37;
+/** Honey, oak and weathered plank in turn, and where each ceiling board is butted, if it is. */
+const CEILING_PLANKS = [0xcf9a5c, 0xb9834a, 0xc48e54, 0xac7a48];
+const CEILING_BUTTS = [-0.52, null, 0.34, null, -0.16, 0.6, null];
 const iron = 0x454d50;
 const stone = 0x8f8e7d;
 const radians = (p: Piece) => p.turn * Math.PI / 2;
@@ -40,7 +39,8 @@ function model(draw: (box: (x: number, y: number, z: number, w: number, h: numbe
   return merged;
 }
 
-function builtin(kind: PieceKind): THREE.BufferGeometry {
+/** `bare` leaves off what is only seen from indoors. */
+function builtin(kind: PieceKind, bare = false): THREE.BufferGeometry {
   if (kind === "bed") return bedrollGeometry();
   return model((box, cylinder) => {
     if (kind === "floor" || kind === "roof") {
@@ -49,19 +49,15 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
       // its slab is dark, and is what shows between the ceiling boards
       box(0, roof ? y - 0.07 : WOOD_DECK_BOTTOM + 0.085, 0, roof ? 2.004 : 1.98, 0.17, roof ? 2.004 : 1.98, roof ? seam : timber);
       for (let i = 0; i < 5; i++) box((i - 2) * 0.4, y + 0.045, 0, 0.38, 0.11, 1.97, roof ? [0x444d49, 0x576058][i % 2] : [oak, 0xbb8048][i % 2]);
-      if (roof) {
-        // Seen from indoors: planks running front to back, butted at staggered places, on a joist across. All of it is
-        // part of the roof's one mesh, so it is lit by the same fires and costs no draw.
-        for (let i = 0; i < 5; i++) {
-          const butt = CEILING_BUTTS[i];
-          for (const [from, to, shade] of [[-0.99, butt - 0.007, i], [butt + 0.007, 0.99, i + 2]]) {
-            const x = (i - 2) * 0.4, mid = (from + to) / 2, long = to - from, plank = shade % CEILING_PLANKS.length;
-            box(x, y - 0.165, mid, 0.376, 0.02, long, CEILING_PLANKS[plank]);
-            // two lines of grain running the plank's length, so its direction reads from right underneath
-            for (const [across, part] of [[-0.09, 0.82], [0.065, 0.58]]) box(x + (shade % 2 ? -across : across), y - 0.176, mid + (shade % 2 ? 0.04 : -0.04) * long, 0.011, 0.003, long * part, CEILING_GRAIN[plank]);
-          }
-        }
-        box(0, y - 0.21, 0, 2.004, 0.09, 0.16, timber);
+      if (roof && !bare) {
+        // Seen from indoors: planks running front to back, some butted part way, on a joist across. All of it is part of
+        // the roof's one mesh, so it is lit by the same fires and costs no draw.
+        CEILING_BUTTS.forEach((butt, i) => {
+          const lengths = butt === null ? [[-0.99, 0.99]] : [[-0.99, butt - 0.006], [butt + 0.006, 0.99]];
+          // the same pitch within a panel and across two, so neighbouring roofs read as one ceiling
+          lengths.forEach(([from, to], half) => box((i - 3) * (2 / 7), y - 0.165, (from + to) / 2, 2 / 7 - 0.014, 0.02, to - from, CEILING_PLANKS[(i + half * 2) % CEILING_PLANKS.length]));
+        });
+        box(0, y - 0.19, 0, 2.004, 0.07, 0.12, timber);
       }
     } else if (kind === "wall" || kind === "doorway" || kind === "fence") {
       const wall = kind !== "fence";
@@ -130,6 +126,9 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     }
     return geo;
   }
+  // The ghost is see-through and its outline is drawn over everything: a ceiling would show through the roof boards.
+  let roofShell: THREE.BufferGeometry | undefined;
+  const ghostOf = (kind: PieceKind) => kind === "roof" ? roofShell ??= kindle(kind, builtin(kind, true)) : geometry(kind);
   const ghost = tag(new THREE.Mesh(geometry("floor"), preview), "building", "homestead");
   ghost.visible = false;
   root.add(ghost);
@@ -139,7 +138,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   root.add(lines);
   function edgesOf(kind: PieceKind) {
     let geo = edges.get(kind);
-    if (!geo) edges.set(kind, geo = new THREE.EdgesGeometry(geometry(kind), 40));
+    if (!geo) edges.set(kind, geo = new THREE.EdgesGeometry(ghostOf(kind), 40));
     return geo;
   }
   const batches = new Map<PieceKind, { mesh: THREE.InstancedMesh; pieces: Piece[] }>();
@@ -272,7 +271,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       }
       const y = deck?.origin ?? yOf(p);
       grid.position.set(x, (deck?.top ?? y) + 0.005, z);
-      ghost.geometry = geometry(p.kind);
+      ghost.geometry = ghostOf(p.kind);
       ghost.position.set(x, y + 0.022, z);
       ghost.scale.y = deck?.scale ?? 1;
       ghost.rotation.y = radians(p);
@@ -315,6 +314,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       grid.material.dispose();
       for (const batch of batches.values()) batch.mesh.dispose();
       for (const geo of geos.values()) geo.dispose();
+      roofShell?.dispose();
       homeBed.dispose();
       fires.dispose();
       solid.dispose();

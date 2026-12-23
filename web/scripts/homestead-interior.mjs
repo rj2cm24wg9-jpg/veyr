@@ -151,7 +151,7 @@ try {
     });
   }, "data:image/png;base64," + readFileSync(`${out}/${label}-6b-ceiling.png`, "base64"));
   console.log("ceiling edges on three lines:", edges.join(", "));
-  assert.ok(edges.reduce((a, b) => a + b) >= 12, `the ceiling reads as a flat slab: ${edges}`);
+  assert.ok(edges.every((n) => n > 0) && edges.reduce((a, b) => a + b) >= 6, `the ceiling reads as a flat slab: ${edges}`); // a flat one scores 0, 0, 0
   await V("teleport", X(53), Z(35.9), "over");
   await V("face", -0.35, 0.3);
   await shot("7-after-reload");

@@ -49,17 +49,19 @@ const fight = async () => {
   await go(false);
   fights.killed += before - await all();
 };
-/** Walks on the W key through cave-local points, turning toward each; true when the last is reached. */
+/** Walks on the W key through cave-local points, turning toward each; true when the last is reached. Getting no nearer (a fight can end behind a spur of rock), it steps aside, one way and then the other. */
 const walk = async (pts, each) => {
   await page.keyboard.down("w");
   let ok = true;
   for (const [tx, tz] of pts) {
-    const end = Date.now() + 60_000;
+    let end = Date.now() + 60_000, best = Infinity, since = Date.now(), side = 1;
     for (;;) {
-      const [x, z] = await local();
-      if (Math.hypot(tx - x, tz - z) < 0.9) break;
+      const [x, z] = await local(), off = Math.hypot(tx - x, tz - z);
+      if (off < 0.9) break;
       if (Date.now() > end) { ok = false; break; }
-      if ((await awake()).some((m) => m.d < 11)) { await page.keyboard.up("w"); await fight(); await page.keyboard.down("w"); }
+      if ((await awake()).some((m) => m.d < 11)) { const t = Date.now(); await page.keyboard.up("w"); await fight(); await page.keyboard.down("w"); end += Date.now() - t; best = Infinity; }
+      if (off < best - 0.2) { best = off; since = Date.now(); }
+      else if (Date.now() - since > 2500) { await V("face", Math.atan2(tx - x, tz - z) + side * 1.9, 0.15); await page.waitForTimeout(900); side = -side; best = Infinity; since = Date.now(); continue; }
       await V("face", Math.atan2(tx - x, tz - z), 0.15);
       if (await each?.(x, z)) { await page.keyboard.up("w"); return true; }
       await page.waitForTimeout(60);

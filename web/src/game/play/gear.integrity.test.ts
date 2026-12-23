@@ -17,12 +17,12 @@ function mkArmour(id: string, slot: string, set?: string): ItemDef {
 /*  ARMOUR_STYLES constant invariants                                 */
 /* ================================================================== */
 describe("ARMOUR_STYLES constant", () => {
-  it("has exactly 7 entries matching the letter code length", () => {
-    assert.equal(ARMOUR_STYLES.length, 7);
+  it("has exactly 8 entries matching the letter code length", () => {
+    assert.equal(ARMOUR_STYLES.length, 8);
   });
 
-  it("contains leather, iron, steel, hound, bk, grave, bronze in that order", () => {
-    assert.deepStrictEqual([...ARMOUR_STYLES], ["leather", "iron", "steel", "hound", "bk", "grave", "bronze"]);
+  it("contains leather, iron, steel, hound, bk, grave, bronze, silver in that order", () => {
+    assert.deepStrictEqual([...ARMOUR_STYLES], ["leather", "iron", "steel", "hound", "bk", "grave", "bronze", "silver"]);
   });
 
   it("entries are all unique", () => {
@@ -142,9 +142,9 @@ describe("armourLook", () => {
     assert.deepStrictEqual(armourLook([item]), { chest: "bronze" });
   });
 
-  it("maps home_silver → steel via STYLE_OF", () => {
+  it("maps home_silver → silver via STYLE_OF", () => {
     const item = mkArmour("arm_home_silver_hands", "hands");
-    assert.deepStrictEqual(armourLook([item]), { hands: "steel" });
+    assert.deepStrictEqual(armourLook([item]), { hands: "silver" });
   });
 
   it("maps home_gold → steel via STYLE_OF", () => {

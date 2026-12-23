@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { tag } from "./tag.ts";
 import { swingKeys } from "./procedural-locomotion.ts";
 import { BRONZE_COL, BRONZE_LEATHER, bronzeParts } from "./bronze-armour.ts";
+import { SILVER_COL, silverParts } from "./silver-armour.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -246,9 +247,9 @@ export const characterMaterial = charMat;
 // ------------------------------------------------------------ humanoids
 
 /** Armour sets with a look of their own (the item's `set`). */
-export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "grave" | "bronze";
+export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "grave" | "bronze" | "silver";
 export type ArmourLook = Partial<Record<"head" | "chest" | "hands" | "legs" | "feet", ArmourStyle>>;
-export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "grave", "bronze"];
+export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "grave", "bronze", "silver"];
 export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
   iron: { base: 0x868f9e, trim: 0x585f6c, accent: 0x9a8458 },
@@ -258,6 +259,7 @@ export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: 
   // grave iron: moss-cold iron, bone, and verdigris where the metal has wept
   grave: { base: 0x536a5c, trim: 0xc2b79c, accent: 0x5fa88c },
   bronze: BRONZE_COL,
+  silver: SILVER_COL,
 };
 
 export type HumanLook = {
@@ -628,7 +630,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     const sides = arcShell(sideProfile, openArc.start, openArc.length, 10, 0.006, headZ);
     add("head", sides, color, metal);
   };
-  if (a.head && a.head !== "bronze") {
+  if (a.head && a.head !== "bronze" && a.head !== "silver") {
     const c = ARM_COL[a.head], metal = metalFor(a.head);
     switch (a.head) {
       case "leather":
@@ -718,7 +720,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
         panel("chest", [[-0.09, -0.035], [-0.065, 0.04], [-0.025, 0.075], [0.04, 0.055], [0.092, -0.02], [0.05, -0.075], [-0.025, -0.07]], c.base, true, side * 0.17 * f, 0.15, 0.085, 0.012, 0.014, side * -0.28);
         for (const [x, h] of [[0.185, 0.13], [0.24, 0.09]] as const) spike("chest", 0.026, h, c.trim, side * x * f, 0.19, 0.03, side * -0.55);
       }
-    } else if (a.chest !== "bronze") {
+    } else if (a.chest !== "bronze" && a.chest !== "silver") {
       for (const side of [-1, 1]) {
         panel("chest", [[-0.09, -0.035], [-0.065, 0.04], [-0.025, 0.075], [0.04, 0.055], [0.092, -0.02], [0.05, -0.075], [-0.025, -0.07]], c.base, true, side * 0.16 * f, 0.145, 0.085, 0.01, 0.014, side * -0.28);
         panel("chest", [[-0.075, -0.01], [-0.05, 0.045], [-0.018, 0.06], [0.04, 0.04], [0.07, -0.015], [0.04, -0.05], [-0.02, -0.05]], c.accent, true, side * 0.172 * f, 0.18, 0.092, 0.004, 0.008, side * -0.28);
@@ -734,7 +736,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       if (sleeveStyle === "hound") band("arm" + side, 0.052, 0.061, 0.035, -0.06, 1.1, c.accent, false, 8);
     }
   }
-  if (a.legs && a.legs !== "bronze") {
+  if (a.legs && a.legs !== "bronze" && a.legs !== "silver") {
     const c = ARM_COL[a.legs], metal = metalFor(a.legs);
     const skirt = closedLathe([
       [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.08],
@@ -842,6 +844,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     }
   }
   bronzeParts({ add, panel, lathe: closedLathe }, a, f);
+  silverParts({ add, panel, lathe: closedLathe }, a, f);
 }
 
 /**

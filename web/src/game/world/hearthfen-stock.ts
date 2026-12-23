@@ -92,7 +92,7 @@ export class Stock {
     if (!(item in STOCK)) return "";
     this.sync();
     const left = this.left[item as Item];
-    return left ? ` · ${left} left` : " · sold out";
+    return left ? ` · ${left}\u00a0left` : " · sold\u00a0out"; // the count wraps as one on a phone
   }
   /** And after the stall's own name, once anything has gone: when to come back. */
   sign() {

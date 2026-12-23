@@ -169,11 +169,11 @@ describe("buying from Corrin", () => {
   });
   it("says in the shop window what is left, what has gone and when it is back", () => {
     const s = new Stock();
-    assert.equal(s.tail("cons_bandage"), " · 3 left");
+    assert.equal(s.tail("cons_bandage"), " · 3\u00a0left");
     assert.equal(s.tail("cons_apple"), "");
     assert.equal(s.sign(), "");
     s.sold("wpn_stone_pick", 1);
-    assert.equal(s.tail("wpn_stone_pick"), " · sold out");
+    assert.equal(s.tail("wpn_stone_pick"), " · sold\u00a0out");
     assert.equal(s.sign(), " · more at dawn");
     s.restock();
     assert.equal(s.sign(), "");

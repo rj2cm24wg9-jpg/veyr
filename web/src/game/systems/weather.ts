@@ -36,14 +36,16 @@ export type Climate = {
   floor?: number;
   /** precipitation falls as snow */
   cold?: boolean;
+  /** cold snaps come through now and then, and while one lasts what falls is snow */
+  snap?: boolean;
 };
 
 export const CLEAR: Weather = { cloud: 0, precip: 0, storm: 0, fog: 0, wind: 0.25 };
 
 export const CLIMATE: Record<string, Climate> = {
-  over: { wet: 0.5, storm: 0.6, fog: 0.55, wind: 0.3 },
-  kingdom: { wet: 0.42, storm: 0.55, fog: 0.35, wind: 0.42 },
-  hunt: { wet: 0.56, storm: 0.55, fog: 0.8, wind: 0.26 },
+  over: { wet: 0.5, storm: 0.6, fog: 0.55, wind: 0.3, snap: true },
+  kingdom: { wet: 0.42, storm: 0.55, fog: 0.35, wind: 0.42, snap: true },
+  hunt: { wet: 0.56, storm: 0.55, fog: 0.8, wind: 0.26, snap: true },
   mire: { wet: 0.66, storm: 0.5, fog: 0.95, wind: 0.14 },
   keep: { wet: 1, storm: 0.85, fog: 0.1, wind: 0.6, floor: 0.7 },
   // the Wasteland has its own falling ash (zones/waste.ts): no rain there, only wind and a heavy sky
@@ -107,6 +109,14 @@ export function weatherAt(seed: number, hours: number, climate: Climate): Weathe
   return { cloud: Math.max(cloud, precip, storm), precip, storm, fog, wind };
 }
 
+/**
+ * Whether it is below freezing over a land: always in a cold one, and during a cold snap elsewhere. A pure
+ * function of world time like the rest of the sky, so a Realm freezes and thaws together.
+ */
+export function freezing(seed: number, hours: number, climate: Climate): boolean {
+  return !!climate.cold || (!!climate.snap && noise(seed ^ 0x00c01d, hours / 14) > 0.72);
+}
+
 /** The one word for the sky, for the HUD line and the harness. */
 export function weatherLabel(w: Weather, cold = false): WeatherLabel {
   if (w.storm > 0.45) return "storm";
@@ -147,7 +157,8 @@ export function weatherLine(from: WeatherLabel, to: WeatherLabel): string | null
   if (to === "snow") return "Snow begins to fall.";
   if (to === "fog") return "Mist is rising off the ground.";
   if (to === "clear" || to === "overcast") {
-    if (from === "rain" || from === "storm" || from === "snow") return "The rain eases. The air smells of wet earth.";
+    if (from === "snow") return "The snow stops falling.";
+    if (from === "rain" || from === "storm") return "The rain eases. The air smells of wet earth.";
     if (from === "fog") return "The mist burns off.";
   }
   return null;

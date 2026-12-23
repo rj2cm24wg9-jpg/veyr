@@ -7,7 +7,7 @@ import { ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
 import { StruckPaint } from "./struckpaint.ts";
 import { foldBind, usedBones } from "./skin.ts";
-import { LOW_TIER_MODELS, lowTier } from "./lowTier.ts";
+import { LOW_TIER_MODELS, lowTier, tierPropUrl } from "./lowTier.ts";
 import { mergeSkinnedParts } from "./partmerge.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 import { meshy19Ktx2Urls } from "./meshy19.ts";
@@ -55,7 +55,8 @@ for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
 // the boar and the crocodile: without this they never load, and the stand-in body stays
 for (const u of BEAST_MODELS) KTX2_URLS.add(u);
 
-export function loadModel(url: string): Promise<ModelTemplate> {
+export function loadModel(asked: string): Promise<ModelTemplate> {
+  const url = tierPropUrl(asked);
   const hit = pending.get(url);
   if (hit) return hit;
   loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);

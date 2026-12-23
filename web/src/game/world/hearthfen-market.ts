@@ -49,7 +49,7 @@ const closingOf = (ctx: Ctx) => closings.get(ctx) ?? closings.set(ctx, new Closi
 type Mark = "anvil" | "bench" | "hive" | "bed" | "north" | "east" | "trade" | "notice";
 /** x, z, yaw (the painted face looks along it), mark */
 export const SIGNS: readonly (readonly [number, number, number, Mark])[] = [
-  [8.8, 12.24, -0.3, "anvil"], [3.75, 15.8, 0.3, "bench"], [11.4, -11.0, -1.1, "hive"], [-7.0, -9.6, 1.4, "bed"],
+  [9.5, 11.8, -0.3, "anvil"], [3.75, 15.8, 0.3, "bench"], [11.4, -11.0, -1.1, "hive"], [-7.0, -9.6, 1.4, "bed"],
   [4.2, 27.6, Math.PI, "north"], [27.5, 3.4, -Math.PI / 2, "east"], [3.9, -8.1, -2.45, "trade"],
 ];
 const WORDS: Record<Mark, string> = {
@@ -62,7 +62,7 @@ const READS: Record<Exclude<Mark, "notice">, (open: boolean) => string> = {
   anvil: () => "Mara's Forge: work your copper and iron into blades and picks.",
   bench: () => "Workbench: a Stone Pick takes 3 flint, 2 wood and 1 fibre.",
   hive: () => "Old Penn's hives, and the lean-to where the honey is pressed.",
-  bed: () => "Home. Beat a warden and its trophy hangs by your door.",
+  bed: () => "Home. Fell one of the great ones and its trophy hangs by your door.",
   north: () => "North Gate: the long road to Cookie's Castle.",
   east: (open) => open ? "East Road: the Kingsroad, on to the Kingdom." : "East Road: the Kingsroad, barred until the Green Gate opens.",
   trade: () => "Market: Corrin trades here. News is pinned to the noticeboard.",

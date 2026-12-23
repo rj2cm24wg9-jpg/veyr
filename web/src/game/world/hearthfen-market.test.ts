@@ -1,3 +1,4 @@
+import { STATIONS } from "../data/zones.ts";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -159,6 +160,19 @@ describe("reading a signpost", () => {
   });
   it("says it in one short message", () => {
     for (const [, , , mark] of SIGNS) assert.ok(read(mark).text.length <= 80, read(mark).text);
+  });
+  it("can be read from in front of its painted face, out of every station's reach", () => {
+    // standing before the SMITHY post offered only the workbench
+    for (const [x, z, yaw, mark] of SIGNS) {
+      const px = x + Math.sin(yaw) * 1.1, pz = z + Math.cos(yaw) * 1.1;
+      for (const st of STATIONS.filter((t) => t.zone === "over"))
+        assert.ok(Math.hypot(px - st.x, pz - st.z) > Math.min(2.8, st.r), `${mark}: ${st.name} answers instead`);
+    }
+  });
+  it("calls the trophies' owners what the rack calls them", () => {
+    // six hang there, and only Bram is named a warden
+    assert.match(readFileSync(new URL("../data/renown.ts", import.meta.url), "utf8"), /the great ones/);
+    assert.match(read("bed").text, /the great ones/);
   });
   it("tells the truth about the bench, the forge and the east road", () => {
     const recipes = readFileSync(new URL("../data/items.ts", import.meta.url), "utf8");

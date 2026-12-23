@@ -296,6 +296,8 @@ export type LogBody = P3 & {
   propped: boolean;
   /** how many things hold it up: found in this step, and in the last */
   holds: number; held: number;
+  /** a trunk that is still moving bears on it */
+  pressed: boolean;
   a: End; b: End;
   /** the ground under it: height at the middle and its slopes, the heights of its ends above that plane, and how hard it bears on it */
   g: { y: number; sx: number; sz: number; x: number; z: number; a: number; b: number; load: number };
@@ -308,7 +310,7 @@ const CORE = (LOG_HALF - LOG_R * 0.5) / LOG_HALF;
 export function newLog(x: number, y: number, z: number, vx: number, vy: number, vz: number, yaw: number, turn: number, size: number): LogBody {
   const pitch = 0.5, k = LOG_HALF * size * SEAT, c = Math.cos(pitch), ax = Math.cos(yaw) * c * k, ay = Math.sin(pitch) * k, az = -Math.sin(yaw) * c * k;
   const end = (s: number): End => ({ x: x + ax * s, y: y + ay * s, z: z + az * s, ox: 0, oy: 0, oz: 0, vx: vx + az * turn * s, vy, vz: vz - ax * turn * s });
-  return { x, y, z, yaw, pitch, roll: 0, spin: 5, size, age: 0, still: 0, asleep: false, fade: 1, clear: false, propped: false, holds: 0, held: 0, a: end(1), b: end(-1), g: { y: 0, sx: 0, sz: 0, x, z, a: 0, b: 0, load: 0 } };
+  return { x, y, z, yaw, pitch, roll: 0, spin: 5, size, age: 0, still: 0, asleep: false, fade: 1, clear: false, propped: false, holds: 0, held: 0, pressed: false, a: end(1), b: end(-1), g: { y: 0, sx: 0, sz: 0, x, z, a: 0, b: 0, load: 0 } };
 }
 
 export type Walker = P3;
@@ -376,7 +378,7 @@ export class LogPile {
     for (const l of logs) {
       if (l.asleep) continue;
       l.age += h;
-      l.propped = false;
+      l.propped = l.pressed = false;
       l.held = l.holds; l.holds = 0;
       for (const e of [l.a, l.b]) {
         e.vy -= 11 * h;
@@ -543,6 +545,7 @@ export class LogPile {
   private trunk(l: LogBody, t: LogPile["trunks"][number], part: number, count: boolean) {
     if (!this.meets(l, t, part)) return;
     l.propped = true;
+    l.pressed ||= t.moving;
     if (count) l.holds++;
     const mid = (near.s * 2 - 1) * CORE;
     for (const s of [mid, CORE, -CORE]) {
@@ -591,6 +594,6 @@ export class LogPile {
     }
     l.roll += l.spin * h;
     const fast = Math.max(Math.hypot(a.vx, a.vy, a.vz), Math.hypot(b.vx, b.vy, b.vz));
-    l.still = (l.g.load || l.propped) && fast < 0.05 + Math.max(0, l.age - 2.5) * 0.06 && this.trunks.every((t) => !t.moving || !l.propped) ? l.still + h : 0;
+    l.still = (l.g.load || l.propped) && fast < 0.05 + Math.max(0, l.age - 2.5) * 0.06 && !l.pressed ? l.still + h : 0;
   }
 }

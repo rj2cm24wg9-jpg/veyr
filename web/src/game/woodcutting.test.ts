@@ -94,6 +94,48 @@ test("woodcutting: another player's log is left on the ground, and a tree alread
   assert.equal(g.seen.landed, 0);
 });
 
+type Inner = { logs: ({ hop: number; body: { x: number; y: number; z: number; size: number; asleep: boolean } } | null)[] };
+const lying = (g: ReturnType<typeof grove>) => (g.w as unknown as Inner).logs.flatMap((l) => (l && l.hop < 0 ? [l.body] : []));
+/** Fells the first tree as a player does: `gap` seconds from one cut to the next, each with the realm for a moment first. */
+function chop(g: ReturnType<typeof grove>, gap: number) {
+  g.run(0.1);
+  for (let left = 2; left >= 0; left--) {
+    g.run(0.15, true);
+    g.state.set(g.nodes[0].id, left);
+    g.run(0.05, true);
+    if (left) g.run(gap - 0.2);
+  }
+}
+
+for (const gap of [0.7, 0.9, 1.2, 1.6]) test(`woodcutting: your own logs heap up while you chop every ${gap} s, then come to hand from the top`, () => {
+  const g = grove();
+  chop(g, gap);
+  assert.equal(lying(g).length, 3, "all three are down together");
+  g.run(2.6);
+  const heap = lying(g), r = 0.12;
+  assert.equal(heap.length, 3);
+  assert.ok(heap.every((b) => b.asleep), "settled before any is taken");
+  assert.ok(heap.some((b) => b.y - 1 > r * b.size * 1.4), "one lies up on the others");
+  const top = heap.reduce((a, b) => (b.y > a.y ? b : a));
+  g.run(0.45);
+  assert.ok(lying(g).length < 3 && !lying(g).includes(top), "the top one goes first");
+  g.run(1.2);
+  assert.equal((g.w as unknown as Inner).logs.filter(Boolean).length, 0, "and all of them come");
+});
+
+test("woodcutting: walking off part-way brings your logs along", () => {
+  const g = grove();
+  g.run(0.1);
+  g.state.set(g.nodes[0].id, 1);
+  g.run(0.8, true);
+  assert.equal(lying(g).length, 1);
+  g.hero.x = 6;
+  g.run(0.1, true);
+  assert.equal(lying(g).length, 0);
+  g.run(0.5);
+  assert.equal((g.w as unknown as Inner).logs.filter(Boolean).length, 0);
+});
+
 test("woodcutting: leaving mid-fall puts the trees back as their builder has them", () => {
   const g = grove(), whole = g.tree(0);
   g.run(0.1);

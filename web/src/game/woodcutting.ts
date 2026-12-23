@@ -260,7 +260,7 @@ export class Woodcutting {
         t.fell = 0; t.landed = false;
         this.level = n.y;
         const [fx, fz] = clearFall(n.x, n.z, t.size, -t.dx, -t.dz, this.fx.solid);
-        t.body = new FallingTree({ x: n.x, y: n.y, z: n.z, size: t.size, fx, fz, side: t.i % 2 ? 1 : -1 }, this.ground, fallAngle, FALL_SECONDS);
+        t.body = new FallingTree({ x: n.x, y: n.y, z: n.z, size: t.size, fx, fz, side: t.i % 2 ? 1 : -1 }, this.ground, fallAngle, FALL_SECONDS, () => this.trees.flatMap((o) => (o.body && o.fell < FALL_SECONDS + LIE ? [o.body] : [])));
       }
     } else if (left > 0 && t.left <= 0) { t.rise = 0; t.body = null; }
     t.left = left;
@@ -351,7 +351,7 @@ export class Woodcutting {
     let i = this.logs.indexOf(null);
     if (i < 0) i = this.logs.reduce((a, l, k) => (l!.t > this.logs[a]!.t ? k : a), 0);
     this.level = tree.node.y;
-    const n = tree.node, side = i % 2 ? 1 : -1, big = tree.size > 1 ? 1.25 : 1;
+    const n = tree.node, side = tree.i % 2 ? 1 : -1, big = tree.size > 1 ? 1.25 : 1;
     // off to one side of the cut, where the player can see it land, turned so that it rolls on the way it was thrown
     const sx = tree.dx * 0.6 + tree.dz * side, sz = tree.dz * 0.6 - tree.dx * side;
     this.logs[i] = { t: 0, mine, body: newLog(n.x + sx * 0.25, n.y + 0.85 * tree.size, n.z + sz * 0.25, sx * 1.7, 2.4, sz * 1.7, Math.atan2(sx, sz) + side * 0.25, side * 1.6, big) };

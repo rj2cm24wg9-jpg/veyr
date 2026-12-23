@@ -5,7 +5,7 @@ import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
 import { CLEAR, Flock, buildDoves } from "./hearthfen-doves.ts";
 import { FEED, MARKET, PERCHES, buildMarket, unpackMarket } from "./hearthfen-market.ts";
-import { BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
+import { AWNING_MESH, BOARD_MESH } from "./hearthfen-market-meshes.ts";
 
 const FAR = { x: 2.5, z: -24 }, IN = { x: 2.4, z: -4.6 };
 const make = () => new Flock(FEED.map(([x, z]) => ({ x, y: 0.1, z })), PERCHES.map(([, x, y, z]) => ({ x: x + 6, y, z: z - 5, yaw: 1 })), () => 0.1);
@@ -68,7 +68,7 @@ describe("the market's doves", () => {
   });
   it("perch on the awning and the ridge, not in or over them", () => {
     for (const [on, x, y, z] of PERCHES) {
-      const p = unpackMarket(on === "stall" ? STALL_MESH : BOARD_MESH, true).getAttribute("position").array;
+      const p = unpackMarket(on === "stall" ? AWNING_MESH : BOARD_MESH, true).getAttribute("position").array;
       let top = -1;
       for (let i = 0; i < p.length; i += 9) {
         const [ax, ay, az, bx, by, bz, cx, cy, cz] = p.slice(i, i + 9), d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);

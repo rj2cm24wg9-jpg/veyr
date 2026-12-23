@@ -14,7 +14,7 @@ LINEN, LINEN2, CRUST, POLE = (0x9a, 0x8b, 0x6e), (0x86, 0x78, 0x5e), (0xa8, 0x6c
 CLAY, CHEESE = (0x9a, 0x5c, 0x3a), (0xd2, 0xa6, 0x4e)
 
 # ---- the supper table: an awning that falls towards the road, a trestle between two benches, a cask on its cradle
-s = Piece(23)
+s, cover = Piece(23), Piece(41)                                                              # the cover is folded back by the game at night
 for x in (-1.9, 1.9):
     s.box((x, 1.1, 1.3), (0.12, 2.2, 0.12), POLE, wobble=0.012, skip=("bottom",))
     s.box((x, 1.36, -1.3), (0.12, 2.72, 0.12), POLE, wobble=0.012, skip=("bottom",))
@@ -23,9 +23,9 @@ for i in range(4):                                                              
     x0, x1 = -2.0 + i, -1.0 + i
     sag = lambda x: 0.13 * (1 - (x / 2.0) ** 2)
     pts = [(x, y - k * sag(x), z) for z, y, k in ((-1.5, 2.8, 0), (0, 2.5, 1.2), (1.42, 2.29, 0)) for x in (x0, x1)]
-    s.sheet(pts, [(0, 2, 3, 1), (2, 4, 5, 3)], LINEN if i % 2 else LINEN2)
+    cover.sheet(pts, [(0, 2, 3, 1), (2, 4, 5, 3)], LINEN if i % 2 else LINEN2)
     m = (x0 + x1) / 2
-    s.sheet([(x0, 2.29, 1.42), (x1, 2.29, 1.42), (x1, 2.15, 1.45), (m, 2.03, 1.45), (x0, 2.15, 1.45)], [(4, 3, 2, 1, 0)], MOSS if i % 2 else (0x74, 0x40, 0x2a))
+    cover.sheet([(x0, 2.29, 1.42), (x1, 2.29, 1.42), (x1, 2.15, 1.45), (m, 2.03, 1.45), (x0, 2.15, 1.45)], [(4, 3, 2, 1, 0)], MOSS if i % 2 else (0x74, 0x40, 0x2a))
 for z, c in ((-0.27, OAK), (0, (0x7c, 0x62, 0x44)), (0.27, (0x68, 0x50, 0x38))):
     s.box((0.02 * z, 0.76, z), (2.7, 0.06, 0.262), c, wobble=0.006)
 for x in (-0.95, 0.95):
@@ -49,6 +49,7 @@ s.lathe((2.02, 0.68, -0.55), [(0, 0.27), (0.18, 0.325), (0.52, 0.345), (0.86, 0.
 s.box((1.96, 0.5, -0.55), (0.14, 0.05, 0.05), GOLD)
 s.lathe((1.88, 0, -0.55), [(0, 0.13), (0.24, 0.17)], (0x72, 0x58, 0x3c), 7, (0x7a, 0x48, 0x20))
 basket(s, (2.45, 0, 0.3), 0.27, 0.32)
+s.near, cover.near = [cover], [s]
 s.detail = True
 for h in (0.2, 0.78): s.lathe((2.02 + h, 0.68, -0.55), [(0, 0.334), (0.07, 0.342)], IRON, 9, rot=(0, 0, -math.pi / 2))
 for x in (-0.95, 0.95): s.box((x, 0.34, 0), (0.06, 0.07, 0.5), DARK)
@@ -97,4 +98,4 @@ h.box((0.67, 0.27, 0.6), (0.06, 0.08, 0.03), GOLD, (0, 0.25, 0))
 for x in (0.55, 0.8): h.lathe((x - 0.03, 0.49, 0.47 - (x - 0.42) * 0.25), [(0, 0.102), (0.04, 0.102)], (0x4c, 0x32, 0x20), 7, rot=(0, 0.25, -math.pi / 2))
 h.ball((-0.95, 0.06, 0.3), 0.2, (0xb0, 0x92, 0x4c), 0.45, 1)                                          # a scatter of hay
 
-write(sys.argv[sys.argv.index("--") + 1], "hearthfen_supper.py", (("SUPPER", s, "the supper table, its awning and the cider cask"), ("RAIL", h, "the hitching rail and the travellers' packs")))
+write(sys.argv[sys.argv.index("--") + 1], "hearthfen_supper.py", (("SUPPER", s, "the supper table, its awning and the cider cask"), ("COVER", cover, "the awning over the supper table"), ("RAIL", h, "the hitching rail and the travellers' packs")))

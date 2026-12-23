@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { lowTier } from "../engine/lowTier.ts";
+import { SUPPER } from "./hearthfen-closing.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { frame, lantern, unpackMarket } from "./hearthfen-market.ts";
 import { RAIL_MESH, SUPPER_MESH } from "./hearthfen-supper-meshes.ts";
@@ -10,7 +11,7 @@ import type { Ctx } from "./props";
  * where travellers leave saddle and packs. It joins the village's own batches, so it adds no draw. Scenery only:
  * nothing is saved or sent, and there is no fire here, because every fire in the game can be used.
  */
-export const SUPPER = { x: 9, z: -14.4, yaw: -1.9 } as const;
+export { SUPPER };
 export const RAIL = { x: 6.1, z: -18.6, yaw: -1.75 } as const;
 /** What stops a walker, in each piece's own metres: x, z, width, depth */
 const SOLID = [

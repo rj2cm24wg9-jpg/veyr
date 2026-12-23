@@ -39,6 +39,9 @@ export class Flock {
   }
   private r() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
 
+  /** Their perches have moved: whoever is up there flies across. */
+  rest(perches: readonly (Place & { yaw: number })[]) { this.birds.forEach((b, i) => { b.perch = perches[i]; }); }
+
   step(dt: number, near: { x: number; z: number }, night: number) {
     this.asleep = night > (this.asleep ? WAKE : ROOST);
     const away = Math.hypot(near.x - this.mid.x, near.z - this.mid.z);
@@ -56,7 +59,8 @@ export class Flock {
         else this.peck(b, dt);
       } else if (b.doing === "perch") {
         b.pitch = 0.04 * Math.sin((b.wait += dt) * 1.7);
-        if (this.calm > SETTLE + i * 0.6) this.fly(b, b.home, "down");
+        if (Math.hypot(b.perch.x - b.x, b.perch.y - b.y, b.perch.z - b.z) > 0.05) this.fly(b, b.perch, "up");
+        else if (this.calm > SETTLE + i * 0.6) this.fly(b, b.home, "down");
       } else this.wing(b, dt);
     });
   }
@@ -81,7 +85,7 @@ export class Flock {
     const work = up ? 1 : t < 0.25 || t > 0.72 ? 0.9 : 0.12;
     b.beat = 0.15 + work * 0.8 * Math.sin(b.wait * 46 + b.nerve * 9);
     if (t < 1) return;
-    if (up) this.sit(b);
+    if (up) Object.assign(b, { ...b.to, doing: "perch", open: 0, pitch: 0, wait: 0 });
     else Object.assign(b, { y: this.ground(b.x, b.z), doing: "feed", open: 0, pitch: 0, wait: 0.4 + this.r() });
   }
   /** Three quick pecks, a look round, a few steps to the next crumb. */

@@ -5,6 +5,7 @@ import {
 import { boxUV, merge, tint } from "../engine/kit.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
+import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
@@ -36,6 +37,10 @@ export const PERCHES = [
   ["stall", -0.45, 2.41, 0.3], ["board", 1.0, 2.64, 0], ["stall", 0.7, 2.57, -0.5],
 ] as const;
 
+/** The market's one clock: its colliders are laid with the ground, its moving pieces with the signs. */
+const closings = new WeakMap<Ctx, Closing>();
+const closingOf = (ctx: Ctx) => closings.get(ctx) ?? closings.set(ctx, new Closing()).get(ctx)!;
+
 type Mark = "anvil" | "bench" | "hive" | "bed" | "north" | "east" | "trade" | "notice";
 /** x, z, yaw (the painted face looks along it), mark */
 export const SIGNS: readonly (readonly [number, number, number, Mark])[] = [
@@ -58,6 +63,9 @@ export const PAPERS = [
 const SHEET = { w: 1024, h: 512 };
 /** a plain patch of the sheet, for what is only painted by its corners */
 const WHITE = [944, 440, 64, 64] as const;
+
+/** and one of the stall's shutters, which both leaves share */
+const LEAF = [868, 354, 152, 82] as const;
 
 /** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points (11, 10 and 11 bits across the piece), three 5-bit shades a face, the piece's colours (16-bit), which one each face has, the way from its first corner to the other two, and the steps from one first corner to the next. The faces Low leaves out come last. */
 export function unpackMarket(packed: string, low = false) {
@@ -120,6 +128,10 @@ export function buildMarket(ctx: Ctx) {
     ctx.col.box(s.x, s.z, s.w, s.d, s.yaw);
   }
   const stall = frame(ctx, MARKET.stall), board = frame(ctx, MARKET.board);
+  for (const [x, z, r, there] of blocks(closingOf(ctx))) {
+    const p = new Vector3(x, 0, z).applyMatrix4(stall);
+    ctx.col.circle(p.x, p.z, r, there);
+  }
   const counter = boxUV(3, 0.9, 1, 1, 1), sides = [...counter.index!.array];
   sides.splice(18, 6); // it stands on the ground
   ctx.batch.add("planks", ctx.M.planks, counter.setIndex(sides).translate(0, 0.45, 0.55).applyMatrix4(stall));
@@ -179,26 +191,36 @@ export function buildSigns(ctx: Ctx) {
   const board = frame(ctx, MARKET.board);
   plaque(board, "notice", 0.92, 0.46, 2.62, 0.52);
   PAPERS.forEach((p, i) => parts.push(onSheet(new PlaneGeometry(p.w, p.h), p.px).rotateZ(p.turn).translate(p.x, p.y, 0.052 + i * 0.004).applyMatrix4(board)));
-  const n = doves(), flock = new Flock(FEED.slice(0, n).map(([x, z]) => ({ x, y: ctx.h(x, z) + 0.028, z })), PERCHES.slice(0, n).map(([on, x, y, z], i) => {
-    const at = new Vector3(x, y, z).applyMatrix4(frame(ctx, MARKET[on]));
+  const white = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const, low = lowTier();
+  const closing = closingOf(ctx), stalls = buildClosing((m) => unpackMarket(m, low), white, [LEAF[0] / SHEET.w, 1 - (LEAF[1] + LEAF[3]) / SHEET.h, LEAF[2] / SHEET.w, LEAF[3] / SHEET.h], { stall: frame(ctx, MARKET.stall), supper: frame(ctx, SUPPER) }, closing);
+  parts.push(stalls.geo);
+  const perches = (shut: boolean) => PERCHES.slice(0, n).map(([on, x, y, z], i) => {
+    const at = (shut && on === "stall" ? new Vector3(x, ROLL.y - 0.045, ROLL.z) : new Vector3(x, y, z)).applyMatrix4(frame(ctx, MARKET[on]));
     return { x: at.x, y: at.y, z: at.z, yaw: MARKET[on].yaw + (i % 3 ? 1 : -1) * (1.15 + 0.3 * Math.sin(i * 2.7)) };
-  }), (x, z) => ctx.h(x, z) + 0.028);
-  const birds = buildDoves(unpackMarket, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h], flock);
+  });
+  const n = doves(), byDay = perches(false), byNight = perches(true);
+  const flock = new Flock(FEED.slice(0, n).map(([x, z]) => ({ x, y: ctx.h(x, z) + 0.028, z })), byDay, (x, z) => ctx.h(x, z) + 0.028);
+  const birds = buildDoves(unpackMarket, white, flock);
   parts.push(birds.geo);
   const mesh = new Mesh(merge(parts), new MeshLambertMaterial({ map: paintSheet(), vertexColors: true }));
   mesh.name = "hearthfen-signs";
   mesh.castShadow = true;
   const lanterns = buildLanterns(ctx, MARKET.stall), glow = lanterns.material as ShaderMaterial;
   mesh.add(lanterns); // it hangs in the scene itself, like these signs
-  const at = mesh.geometry.getAttribute("position") as BufferAttribute, normal = mesh.geometry.getAttribute("normal") as BufferAttribute;
+  const at = mesh.geometry.getAttribute("position") as BufferAttribute, normal = mesh.geometry.getAttribute("normal") as BufferAttribute, color = mesh.geometry.getAttribute("color") as BufferAttribute;
   let sun: DirectionalLight | undefined, last = 0;
   mesh.onBeforeRender = (_r, scene) => {
     // the game's sun always aims at the player, and its glow says how dark it is
     sun ??= scene.children.find((o): o is DirectionalLight => (o as DirectionalLight).isDirectionalLight);
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), you = sun?.target.position;
     if (!you || dt <= 0 || Math.hypot(you.x - FEED[0][0], you.z - FEED[0][1]) > 60) return;
+    const night = (glow.uniforms.uI.value - 0.15) / 1.1;
+    if (closing.step(dt, night, now - last > 3000)) {
+      stalls.pose(at, normal, color, at.count - birds.corners - stalls.corners);
+      flock.rest(closing.done("awning") > 0 ? byNight : byDay);
+    }
     last = now;
-    flock.step(dt, you, (glow.uniforms.uI.value - 0.15) / 1.1);
+    flock.step(dt, you, night);
     birds.pose(at, normal, at.count - birds.corners);
   };
   return tag(mesh, "prop");
@@ -231,6 +253,7 @@ function paintSheet() {
     g.restore();
   }
   g.fillStyle = "#fff"; g.fillRect(...WHITE);
+  g.save(); g.translate(LEAF[0], LEAF[1]); paintShutter(g, LEAF[2], LEAF[3], r); g.restore();
   const t = new CanvasTexture(canvas);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
@@ -244,6 +267,24 @@ const scrawl = (g: Pen, x: number, y: number, w: number, r: () => number) => {
   for (let k = 1; k <= w / 7; k++) g.lineTo(x + k * 7, y + (r() - 0.5) * 7);
   g.stroke();
 };
+
+/** Five upright planks, a bar across them, and half a copper latch at the left edge, where the leaves meet. */
+function paintShutter(g: Pen, w: number, h: number, r: () => number) {
+  g.beginPath(); g.rect(0, 0, w, h); g.clip();
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = ["#6a5048", "#5a4440", "#71564a", "#604842", "#69503f"][i];
+    g.fillRect((i * w) / 5, 0, w / 5, h);
+    for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? "rgba(20,12,16,0.22)" : "rgba(196,150,104,0.16)"; g.fillRect(((i + 0.1 + r() * 0.75) * w) / 5, 0, 1.5, h); }
+    g.fillStyle = "#1c1418"; g.fillRect((i * w) / 5, 0, 3, h);
+  }
+  for (const y of [0.2, 0.74]) {
+    g.fillStyle = "#1c1418"; g.fillRect(0, y * h - 1, w, 13);
+    g.fillStyle = "#86664a"; g.fillRect(0, y * h, w, 9);
+    g.fillStyle = "#b98a3e"; for (let i = 0; i < 5; i++) g.fillRect(((i + 0.5) * w) / 5 - 1.5, y * h + 3, 3, 3);
+  }
+  g.fillStyle = "#1c1418"; g.fillRect(0, h * 0.44, 20, 17);
+  g.fillStyle = "#c07a44"; g.fillRect(0, h * 0.44 + 2, 17, 12);
+}
 
 function paintSign(g: Pen, mark: Mark, r: () => number) {
   g.fillStyle = "#4f3a26"; g.fillRect(0, 0, 256, 128);

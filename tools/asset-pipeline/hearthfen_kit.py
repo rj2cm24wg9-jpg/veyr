@@ -15,6 +15,7 @@ HIDE, WICKER, IRON, STONE = (0x8a, 0x5a, 0x36), (0xa8, 0x7e, 0x46), (0x4c, 0x4c,
 class Piece:
     def __init__(self, seed):
         self.v, self.f, self.c, self.low, self.r, self.detail = [], [], [], [], random.Random(seed), False
+        self.near = []                                                                            # other pieces that shade and hide this one, though packed apart
 
     def add(self, verts, faces, color, jitter=0.06):
         b = len(self.v)
@@ -110,7 +111,11 @@ def shade(p):
             t = (f[0], f[i], f[i + 1])
             if (p.v[t[1]] - p.v[t[0]]).cross(p.v[t[2]] - p.v[t[0]]).length < 1e-7: continue
             tris.append(t); cols.append(col); low.append(l)
-    tree = BVHTree.FromPolygons([tuple(v) for v in p.v] + [(-9, 0, -9), (9, 0, -9), (9, 0, 9), (-9, 0, 9)], tris + [(len(p.v), len(p.v) + 3, len(p.v) + 2, len(p.v) + 1)])
+    points, faces = [tuple(v) for v in p.v] + [(-9, 0, -9), (9, 0, -9), (9, 0, 9), (-9, 0, 9)], tris + [(len(p.v), len(p.v) + 3, len(p.v) + 2, len(p.v) + 1)]
+    for o in p.near:
+        faces = faces + [tuple(len(points) + i for i in (f[0], f[k], f[k + 1])) for f in o.f for k in range(1, len(f) - 1)]
+        points += [tuple(v) for v in o.v]
+    tree = BVHTree.FromPolygons(points, faces)
     seen = [visible(tree, *(p.v[i] for i in t)) for t in tris]                                     # nobody can see it: do not ship it
     tris, cols, low = ([q for q, s in zip(part, seen) if s] for part in (tris, cols, low))
     rays = [Vector((math.sin(a) * math.cos(q), math.cos(a), math.sin(a) * math.sin(q))) for a, n in ((0.15, 1), (0.7, 5), (1.2, 7)) for q in [2 * math.pi * k / n for k in range(n)]]

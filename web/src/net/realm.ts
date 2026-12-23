@@ -1,3 +1,4 @@
+import { lacksFunction } from "./hero-support";
 import { RealmError, getBackend, type Backend } from "./backend";
 import { ensureIdent, readIdent, writeIdent, type Ident, type KeyStore } from "./ident";
 
@@ -190,6 +191,19 @@ export class Realm {
   /** CHAR-HEROES: a new look for a character; nothing else in the save changes. */
   setLook(id: string, look: LookJson) {
     return this.call<Profile>("vm_set_look", { p_char: id, p_look: look });
+  }
+  /**
+   * Whether this realm keeps a hero on a character's look. A realm whose database is from before the
+   * roster drops the hero without a word and has no vm_set_look. Asked with an id no character has:
+   * a realm that knows the function refuses it, and nothing is written either way.
+   */
+  async keepsHeroes(): Promise<boolean> {
+    try {
+      await this.call("vm_set_look", { p_char: "00000000-0000-0000-0000-000000000000", p_look: {} });
+      return true;
+    } catch (e) {
+      return !lacksFunction(e);
+    }
   }
   deleteCharacter(id: string) {
     return this.call<Profile>("vm_delete_character", { p_char: id });

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tag } from "./tag";
+import { tag } from "./tag.ts";
 
 /**
  * Ground telegraphs, swing arcs, shockwaves and beams. A tell is a pose, a shape and a sound
@@ -87,7 +87,9 @@ export class Decal {
 
 export class DecalPool {
   private all: Decal[] = [];
-  constructor(private parent: THREE.Object3D, private time: { value: number }) {}
+  private parent: THREE.Object3D;
+  private time: { value: number };
+  constructor(parent: THREE.Object3D, time: { value: number }) { this.parent = parent; this.time = time; }
   get() {
     let d = this.all.find((x) => !x.busy);
     if (!d) {
@@ -105,7 +107,16 @@ export class DecalPool {
   }
 }
 
-type Fading = { mesh: THREE.Mesh; life: number; max: number; grow: number; base: number };
+type Fading = { mesh: THREE.Mesh; life: number; max: number; grow: number; base: number; alpha: number; flip?: number; roll?: number };
+
+/** Per-vertex brightness: with additive blending black is clear, so a shape can taper without a texture. */
+function shade(g: THREE.BufferGeometry, f: (x: number, y: number) => number) {
+  const p = g.getAttribute("position");
+  const c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) c.fill(f(p.getX(i), p.getY(i)), i * 3, i * 3 + 3);
+  g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+  return g;
+}
 
 /**
  * Short-lived additive meshes: swing arcs and shockwave rings.
@@ -118,13 +129,23 @@ type Fading = { mesh: THREE.Mesh; life: number; max: number; grow: number; base:
 export class Flashes {
   private items: Fading[] = [];
   private free: THREE.Mesh[] = [];
-  private arcGeo = new THREE.RingGeometry(0.75, 1.0, 20, 1, -1.2, 2.4);
-  private ringGeo = new THREE.RingGeometry(0.85, 1.0, 40);
-  constructor(private parent: THREE.Object3D) {}
+  /** a swing: thin and bright at the leading edge (+angle), gone at the tail and toward the hand */
+  private arcGeo = shade(new THREE.RingGeometry(0.62, 1.0, 20, 3, -1.2, 2.4), (x, y) => {
+    const along = (Math.atan2(y, x) + 1.2) / 2.4;
+    const out = (Math.hypot(x, y) - 0.62) / 0.38;
+    return Math.max(0, out) ** 1.3 * Math.max(0, along) ** 1.2 * Math.min(1, (1 - along) * 9);
+  });
+  private ringGeo = shade(new THREE.RingGeometry(0.85, 1.0, 40), () => 1);
+  /** a cut: a sliver of light, bright in the middle */
+  private cutGeo = shade(new THREE.CircleGeometry(0.5, 4), (x, y) => (Math.hypot(x, y) < 0.01 ? 1 : 0));
+  /** the camera's own quaternion (live), so that cuts face the eye */
+  eye: THREE.Quaternion | null = null;
+  private parent: THREE.Object3D;
+  constructor(parent: THREE.Object3D) { this.parent = parent; }
   private take(geo: THREE.BufferGeometry, color: number, opacity: number) {
     let m = this.free.pop();
     if (!m) {
-      m = tag(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), "fx");
+      m = tag(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), "fx");
       m.renderOrder = 7;
       this.parent.add(m);
     }
@@ -139,26 +160,42 @@ export class Flashes {
   arc(x: number, y: number, z: number, yaw: number, radius: number, vertical: boolean, color = 0xffe6b8, flip = false) {
     const m = this.take(this.arcGeo, color, 0.7);
     m.position.set(x, y, z);
-    if (vertical) m.rotation.set(0, yaw - Math.PI / 2, Math.PI / 2, "YXZ");
-    else m.rotation.set(-Math.PI / 2, 0, -yaw + Math.PI / 2 + (flip ? Math.PI : 0), "YXZ");
-    m.scale.setScalar(radius);
-    this.items.push({ mesh: m, life: 0.16, max: 0.16, grow: 0.15, base: radius });
+    // the arc opens along the way you face; `flip` sweeps it the other way across, it does not turn it round
+    if (vertical) m.rotation.set(0.95, yaw - Math.PI / 2, Math.PI / 4, "YXZ"); // leaning, or from behind it is only a line
+    else m.rotation.set(-Math.PI / 2, 0, yaw - Math.PI / 2, "YXZ");
+    // an overhead blow comes down: its leading edge is the low end
+    const f = vertical || flip ? -1 : 1;
+    m.scale.set(radius, radius * f, radius);
+    this.items.push({ mesh: m, life: 0.16, max: 0.16, grow: 0.15, base: radius, alpha: 0.7, flip: f });
+  }
+  /** Where a blade met a body: `size` metres long, leaning by `roll` on the screen. */
+  cut(x: number, y: number, z: number, size: number, roll: number, color = 0xfff0d8) {
+    const m = this.take(this.cutGeo, color, 1);
+    m.position.set(x, y, z);
+    this.items.push({ mesh: m, life: 0.13, max: 0.13, grow: size * 0.35, base: size, alpha: 1, roll });
+    this.pose(this.items[this.items.length - 1], size);
+  }
+  private pose(f: Fading, s: number) {
+    if (f.roll === undefined) return void f.mesh.scale.set(s, s * (f.flip ?? 1), s);
+    if (this.eye) f.mesh.quaternion.copy(this.eye);
+    f.mesh.rotateZ(f.roll);
+    f.mesh.scale.set(s, 0.14 * f.base * (f.life / f.max), 1);
   }
   ring(x: number, y: number, z: number, radius: number, color = 0xffd9a0, life = 0.5) {
     const m = this.take(this.ringGeo, color, 0.8);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y + 0.15, z);
     m.scale.setScalar(0.3);
-    this.items.push({ mesh: m, life, max: life, grow: radius, base: 0.3 });
+    this.items.push({ mesh: m, life, max: life, grow: radius, base: 0.3, alpha: 0.8 });
   }
   update(dt: number) {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const f = this.items[i];
       f.life -= dt;
       const t = 1 - Math.max(0, f.life) / f.max;
-      const s = f.base + f.grow * t;
-      f.mesh.scale.setScalar(s);
-      (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.8;
+      if (f.roll !== undefined && !this.eye) f.mesh.quaternion.identity();
+      this.pose(f, f.base + f.grow * t);
+      (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * f.alpha;
       if (f.life <= 0) {
         f.mesh.visible = false;
         this.free.push(f.mesh);
@@ -202,7 +239,10 @@ export class Trail {
   private alpha: Float32Array;
   private pts: { b: THREE.Vector3; t: THREE.Vector3; age: number }[] = [];
   private mat: THREE.ShaderMaterial;
-  constructor(parent: THREE.Object3D, private n = 16, private life = 0.2) {
+  private n: number;
+  private life: number;
+  constructor(parent: THREE.Object3D, n = 16, life = 0.2) {
+    this.n = n; this.life = life;
     this.pos = new Float32Array(n * 6);
     this.alpha = new Float32Array(n * 2);
     const g = new THREE.BufferGeometry();

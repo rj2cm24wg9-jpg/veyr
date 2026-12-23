@@ -32,12 +32,15 @@ export function CraftGlyph({ size = 24 }: { size?: number }) {
 }
 
 const TRACKER_KEY = "veyrmarch.quest.open";
+/** Landscape phones start with the title alone (a tap opens the rest), so the middle of the screen stays clear. */
+const SHORT_PHONE = "(orientation: landscape) and (max-height: 460px) and (pointer: coarse)";
 
 /** The quest tracker: the current objective's title, its description, and a toggle that folds it to the title alone. The choice is kept on this device. */
 export function QuestTracker({ title, sub }: { title: string; sub: string }) {
   const [open, setOpen] = useState(() => {
     try {
-      return localStorage.getItem(TRACKER_KEY) !== "0";
+      const kept = localStorage.getItem(TRACKER_KEY);
+      return kept === null ? !window.matchMedia(SHORT_PHONE).matches : kept !== "0";
     } catch {
       return true;
     }
@@ -52,12 +55,12 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
   };
   return (
     <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}`}>
-      <button type="button" className="vm-tracker-head" aria-expanded={open} aria-label={`${title}. ${open ? "Hide" : "Show"} the quest details`} onClick={toggle}>
+      <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${open ? "Hide" : "Show"} the quest details`} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>
         <i className="vm-tracker-chev" aria-hidden="true" />
       </button>
-      {open && sub && <span>{sub}</span>}
+      {open && sub && <span id="vm-tracker-details">{sub}</span>}
     </div>
   );
 }

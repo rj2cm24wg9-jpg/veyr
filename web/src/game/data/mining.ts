@@ -27,6 +27,10 @@ export type Seam = { id: string; ore: Ore; zone: ZoneId; x: number; z: number; f
 export const SEAM_RESPAWN_SECONDS = 150;
 export const SEAM_REACH = 3;
 
+export function seamInFront(dx: number, dz: number, cameraYaw: number): boolean {
+  return dx * Math.sin(cameraYaw) + dz * Math.cos(cameraYaw) > 0;
+}
+
 const seamField = (zone: ZoneId, ore: Ore, positions: [number, number, boolean?][]): Seam[] =>
   positions.map(([x, z, face = false], i) => ({ id: `seam_${zone}_${ore}_${i}`, zone, ore, x, z, face }));
 

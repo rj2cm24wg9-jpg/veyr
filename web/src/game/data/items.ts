@@ -118,6 +118,19 @@ const LIST: ItemDef[] = [
   mat("herb_marigold", "Marigold", 2),
   mat("herb_rotcap", "Rotcap", 6, 0, "uncommon"),
   mat("herb_widowsveil", "Widowsveil", 9, 0, "uncommon"),
+  // NIGHT-01: what the night's creatures leave behind; the fangs, claws and the brood heart are trophies
+  mat("mat_spider_silk", "Spider Silk", 6, 3),
+  mat("mat_venom_sac", "Venom Sac", 14, 4, "uncommon"),
+  mat("mat_brood_heart", "Broodmother's Heart", 160, 5, "rare", 5),
+  mat("mat_warg_pelt", "Warg Pelt", 18, 5, "uncommon"),
+  mat("mat_warg_fang", "Warg Fang", 45, 5, "rare", 20),
+  mat("mat_ashen_fur", "Ashen Fur", 16, 6, "uncommon"),
+  mat("mat_bear_pelt", "Bear Pelt", 30, 5, "uncommon"),
+  mat("mat_bear_claw", "Bear Claw", 60, 5, "rare", 20),
+  mat("mat_bat_wing", "Bat Wing", 5, 3),
+  mat("mat_ooze_jelly", "Ooze Jelly", 9, 4),
+  mat("mat_wraith_essence", "Wraith Essence", 70, 7, "rare"),
+  mat("mat_moonbone", "Moonbone", 50, 6, "rare", 20),
 
   // ---- weapons
   weapon("wpn_fists", "Fists", "fists", 4, 1.2, 6, 14, 0, 0, { moveset: "fists" }),
@@ -149,6 +162,7 @@ const LIST: ItemDef[] = [
   weapon("wpn_smacko", "Smacko", "sword", 28, 1.9, 6, 13, 5, 0, { moveset: "smacko", soulbound: true, rarity: "unique", passive: "Smack: every fourth hit lands twice, and charged hits knock foes flying." }),
   weapon("wpn_finlay_longsword", "Finlay's Longsword", "greatsword", 40, 2.35, 10, 21, 6, 0, { moveset: "finlay", soulbound: true, rarity: "unique", passive: "Captain's Riposte: after a parry, your next hit deals double." }),
   weapon("wpn_bram_maul", "Bram's Thorn Maul", "mace", 30, 2.1, 12, 24, 4, 0, { soulbound: true, rarity: "unique", passive: "Rootbound: heavy swings sometimes root foes where they stand." }),
+  weapon("wpn_stevie_flipper", "Stevie's Flipper", "mace", 34, 2.1, 12, 24, 4, 0, { soulbound: true, rarity: "unique" }),
 
   // ---- shields
   armour("arm_stump_shield", "Stump Shield", "off", 6, 0, 10, { moveset: "shield", family: "shield" }),
@@ -170,6 +184,9 @@ const LIST: ItemDef[] = [
   food("cons_bandage", "Bandage", 28, 6, { stack: 10 }),
   food("cons_draught", "Healing Draught", 60, 28, { stack: 10, rarity: "uncommon" }),
   food("cons_greater_draught", "Greater Draught", 110, 90, { stack: 10, rarity: "rare" }),
+  food("cons_silk_bandage", "Silk Bandage", 45, 12, { stack: 10 }),
+  food("cons_nightwatch", "Nightwatch Draught", 90, 60, { stack: 10, rarity: "uncommon", passive: "Brewed from what hunts after dark." }),
+  food("cons_bear_stew", "Bear Stew", 85, 34, { rarity: "uncommon" }),
   food("cons_rot_tonic", "Rot Tonic", 25, 40, { stack: 10, rarity: "uncommon", passive: "Clears rot and the Mire's sickness." }),
   food("cons_bread", "Harrenvale Loaf", 30, 8),
   food("cons_roast", "Roast Meat", 42, 12),
@@ -359,6 +376,14 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_gi_hands", name: "Grave Iron Gauntlets", out: "arm_gi_hands", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_gi_legs", name: "Grave Iron Greaves", out: "arm_gi_legs", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_gi_feet", name: "Grave Iron Sabatons", out: "arm_gi_feet", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  // NIGHT-01: the night's spoils
+  { id: "recipe_silk_bandage", name: "Silk Bandage", out: "cons_silk_bandage", station: "bench", level: 3, inputs: [{ id: "mat_spider_silk", n: 2 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_nightwatch", name: "Nightwatch Draught", out: "cons_nightwatch", station: "alchemist", level: 8, inputs: [{ id: "mat_ooze_jelly", n: 2 }, { id: "mat_bat_wing", n: 2 }, { id: "mat_venom_sac", n: 1 }] },
+  { id: "recipe_bear_stew", name: "Bear Stew", out: "cons_bear_stew", station: "cook", level: 6, inputs: [{ id: "mat_meat", n: 3 }, { id: "herb_marigold", n: 2 }] },
+  { id: "recipe_warg_cure", name: "Cure Warg Pelts", out: "mat_hound_hide", n: 2, station: "armourer", level: 7, inputs: [{ id: "mat_warg_pelt", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_bear_cure", name: "Cure a Bear Pelt", out: "mat_hound_hide", n: 2, station: "armourer", level: 9, inputs: [{ id: "mat_bear_pelt", n: 1 }, { id: "mat_tallow", n: 1 }] },
+  { id: "recipe_ashen_cure", name: "Cure Ashen Fur", out: "mat_hound_hide", n: 2, station: "armourer", level: 12, inputs: [{ id: "mat_ashen_fur", n: 2 }, { id: "mat_grave_dust", n: 1 }] },
+  { id: "recipe_wraith_rites", name: "Last Rites (wraith)", out: "cons_last_rites", station: "alchemist", level: 14, inputs: [{ id: "cons_greater_draught", n: 1 }, { id: "mat_wraith_essence", n: 1 }] },
   { id: "recipe_last_rites", name: "Last Rites Draught", out: "cons_last_rites", station: "alchemist", level: 14, inputs: [{ id: "cons_greater_draught", n: 1 }, { id: "mat_grave_dust", n: 2 }, { id: "mat_tallow", n: 1 }] },
   // by hand
   { id: "recipe_stone_knife", name: "Stone Knife", out: "wpn_stone_knife", station: "hand", inputs: [{ id: "mat_flint", n: 2 }, { id: "mat_wood", n: 1 }] },
@@ -445,6 +470,21 @@ export const RECIPES: RecipeDef[] = [
 ];
 
 export const DESCRIPTIONS: Record<string, string> = {
+  mat_spider_silk: "Strong as wire and twice as sticky. Bandages hold with it.",
+  mat_venom_sac: "Still warm. The alchemist wants it whole.",
+  mat_brood_heart: "It beats once in a while, long after it should have stopped. Collectors pay well.",
+  mat_warg_pelt: "Thick grey fur. Cured, it serves as well as any hound's hide.",
+  mat_warg_fang: "Taken from a pack leader. Hunters hang them by the door.",
+  mat_ashen_fur: "Fur from a grave wolf. It sheds ash when shaken.",
+  mat_bear_pelt: "Heavy enough to sleep under in the snow.",
+  mat_bear_claw: "As long as a finger. Proof you stood your ground.",
+  mat_bat_wing: "Thin leather stretched over bone. Brewers use it.",
+  mat_ooze_jelly: "It quivers when you are not looking at it.",
+  mat_wraith_essence: "A cold light in a stoppered bottle. It hums at dusk.",
+  mat_moonbone: "Bone polished white by a long night's work. Only the archers of the dead carry it.",
+  cons_silk_bandage: "Restores 45 health. Silk holds where linen slips.",
+  cons_nightwatch: "Restores 90 health. Brewed from what hunts after dark.",
+  cons_bear_stew: "Restores 85 health. Hearty enough for two.",
   mat_grave_iron: "Iron from the dead river's ribs. Cold in the hand, colder in a wound.",
   mat_grave_dust: "What is left when the naming is forgotten.",
   mat_tallow: "Candle fat. The priests trade it for anything.",
@@ -452,6 +492,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_last_rites: "Restores 160 health. Tastes of smoke and myrrh.",
   wpn_graveiron_sword: "A long, cold blade. Undead hesitate before it.",
   wpn_graveiron_axe: "Heavy enough to end an argument with a skeleton.",
+  wpn_stevie_flipper: "A grill flipper the size of a shovel, still warm. It has turned ten thousand burgers and one adventurer.",
   wpn_grave_blade: "The Grave King's own blade. It drinks what it cuts.",
   wpn_soulbreaker_pick: "A pick with a priest's blessing on the haft. Grave iron splits under it.",
   key_crown_shard: "A shard of the Grave King's crown. It points south-west, toward the salt road.",

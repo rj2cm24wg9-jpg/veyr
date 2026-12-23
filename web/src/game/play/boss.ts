@@ -4,6 +4,7 @@ import type { Decal } from "../engine/fx";
 import { Poser, buildCookie, characterMaterial, poseCookie, type CookieAction, type Rig } from "../engine/rig";
 import { BOSSES } from "../data/bosses.ts";
 import { Pressure } from "../data/bosstune.ts";
+import { cookieBeam, cookieBeamHits, cookieFinale, cookieNextPhase, cookiePeck, cookiePeckHits, cookieToyLimit } from "../data/cookieFight.ts";
 import type { Boss, BossEnv } from "./bossapi";
 import { ThreatTable } from "../systems/net/events";
 import { DUN } from "../world/layout";
@@ -46,7 +47,7 @@ export class Cookie implements Boss {
   readonly stageLight = true;
   rig: Rig;
   poser: Poser;
-  mat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
   x = DUN.arena.x;
   z = DUN.arena.z - 4.6;
   y = 0;
@@ -108,7 +109,7 @@ export class Cookie implements Boss {
 
   constructor(private env: BossEnv, parent: THREE.Object3D, blockMats: THREE.Material[], private musicLid: THREE.Object3D) {
     this.rig = buildCookie();
-    this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+    this.mat = characterMaterial.clone() as THREE.MeshStandardMaterial;
     this.rig.mesh.material = this.mat;
     this.poser = new Poser(this.rig);
     this.blockMats = blockMats;
@@ -428,7 +429,7 @@ export class Cookie implements Boss {
   private puppetUpdate(dt: number) {
     const env = this.env;
     if (this.flash > 0) this.flash -= dt;
-    this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : this.phaseN === 3 && this.fighting ? 0x2a0808 : 0x000000);
+    this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : this.fighting && cookieFinale(this.phaseN, this.hp, this.max).enrage ? 0x902015 : 0x000000);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.5;
     for (let i = this.toys.length - 1; i >= 0; i--) this.toys[i].update(dt);
     if (this.st === "dormant") {
@@ -462,7 +463,7 @@ export class Cookie implements Boss {
         break;
       case "pecktell":
         action = "pecktell";
-        this.decal?.show(1, this.x, 0, this.z, this.yaw, 3.4, k, { half: 0.55 });
+        this.decal?.show(1, this.x, 0, this.z, this.yaw, cookiePeck.reach, k, { half: cookiePeck.half });
         break;
       case "peck":
         action = "peck";
@@ -480,7 +481,7 @@ export class Cookie implements Boss {
         break;
       case "bow":
         action = "bow";
-        this.decal?.show(0, this.x, 0, this.z, 0, 3.8, k);
+        this.decal?.show(0, this.x, 0, this.z, 0, 3.5, k);
         break;
       case "spin":
         action = "spin";
@@ -488,14 +489,14 @@ export class Cookie implements Boss {
         break;
       case "beamtell": {
         action = "beam";
-        const dist = Math.max(4, Math.hypot(this.tx - this.x, this.tz - this.z) + 6);
-        this.decal?.show(2, this.x, 0, this.z, this.yaw, dist, k, { w: 0.9, color: 0xe8b04a });
+        const dist = cookieBeam.reach;
+        this.decal?.show(2, this.x, 0, this.z, this.yaw, dist, k, { w: cookieBeam.half, color: 0xe8b04a });
         env.beam.show(eye(), new THREE.Vector3(this.x + Math.sin(this.yaw) * dist, 0.3, this.z + Math.cos(this.yaw) * dist), 0.03, 0.35);
         break;
       }
       case "beam":
         action = "beam";
-        env.beam.show(eye(), new THREE.Vector3(this.x + Math.sin(this.yaw) * 22, 0.3, this.z + Math.cos(this.yaw) * 22), 0.14 + Math.sin(env.time * 60) * 0.03, 0.95);
+        env.beam.show(eye(), new THREE.Vector3(this.x + Math.sin(this.yaw) * cookieBeam.reach, 0.3, this.z + Math.cos(this.yaw) * cookieBeam.reach), 0.14 + Math.sin(env.time * 60) * 0.03, 0.95);
         break;
       case "dizzy":
         action = "hurt";
@@ -628,7 +629,8 @@ export class Cookie implements Boss {
     const env = this.env;
     const p = this.choose(dt);
     if (this.flash > 0) this.flash -= dt;
-    this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : this.phaseN === 3 && this.fighting ? 0x2a0808 : 0x000000);
+    const finale = cookieFinale(this.phaseN, this.hp, this.max);
+    this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : this.fighting && finale.enrage ? 0x902015 : 0x000000);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.5;
     for (let i = this.toys.length - 1; i >= 0; i--) {
       this.toys[i].update(dt);
@@ -653,23 +655,23 @@ export class Cookie implements Boss {
 
     // phase changes
     if (this.fighting && this.st !== "phase" && this.st !== "climb") {
-      if (this.phaseN === 1 && this.hp < this.max * 0.66) {
-        this.phaseN = 2;
+      const next = cookieNextPhase(this.phaseN, this.hp, this.max);
+      if (next !== this.phaseN) {
+        this.phaseN = next;
         env.decals.release(this.decal);
         this.decal = null;
         env.beam.hide();
-        this.go("phase", 1.6);
-        this.sfx.squeak();
-        env.floater("The coat opens.", this.x, 4, this.z, "info");
-      } else if (this.phaseN === 2 && this.hp < this.max * 0.33) {
-        this.phaseN = 3;
-        env.decals.release(this.decal);
-        this.decal = null;
-        env.beam.hide();
-        this.go("climb", 1.3);
-        this.tx = this.x;
-        this.tz = this.z;
-        env.floater("Cookie climbs the music box!", this.x, 4, this.z, "info");
+        this.spinV = 0;
+        if (next === 2) {
+          this.go("phase", 1.6);
+          this.sfx.squeak();
+          env.floater("The coat opens.", this.x, 4, this.z, "info");
+        } else {
+          this.go("climb", 1.3);
+          this.tx = this.x;
+          this.tz = this.z;
+          env.floater("Cookie climbs the music box!", this.x, 4, this.z, "info");
+        }
       }
     }
     if (!inArena && this.fighting && this.st !== "intro") {
@@ -683,9 +685,7 @@ export class Cookie implements Boss {
         this.faceTo(p.x, p.z, 2, dt);
         this.musicLid.rotation.x = -1.9 + Math.sin(env.time * 3) * 0.05;
         if (this.t <= 0) {
-          this.go("call", 1.4);
-          this.spawnToy(env.parent);
-          this.spawnToy(env.parent);
+          this.callToys(1.4);
         }
         break;
       case "idle":
@@ -701,12 +701,8 @@ export class Cookie implements Boss {
           break;
         }
         if (this.cd <= 0) {
-          if (this.callCd <= 0 && alive < 2) {
-            this.go("call", 1.4);
-            this.callCd = 14;
-            this.spawnToy(env.parent);
-            this.spawnToy(env.parent);
-            this.sfx.bell(0.2, 660);
+          if (this.callCd <= 0 && alive < cookieToyLimit(this.env.party?.("cookie") ?? this.press.party)) {
+            this.callToys(1.4);
           } else if (this.phaseN >= 2 && d < 6 && rng() < 0.55) {
             this.go("bow", 0.8);
             this.decal = env.decals.get();
@@ -715,7 +711,7 @@ export class Cookie implements Boss {
             this.decal = env.decals.get();
             this.sfx.beam();
           } else if (d < 3.4) {
-            this.go("pecktell", 0.6);
+            this.go("pecktell", cookiePeck.tell);
             this.decal = env.decals.get();
           } else if (d > 5.5 && rng() < 0.65) {
             this.go("slidetell", 0.75);
@@ -734,27 +730,25 @@ export class Cookie implements Boss {
       }
       case "pecktell":
         action = "pecktell";
-        this.faceTo(p.x, p.z, 4, dt);
-        this.decal?.show(1, this.x, 0, this.z, this.yaw, 3.4, k, { half: 0.55 });
+        if (k < cookiePeck.lockAt) this.faceTo(p.x, p.z, 4, dt);
+        this.decal?.show(1, this.x, 0, this.z, this.yaw, cookiePeck.reach, k, { half: cookiePeck.half });
         if (this.t <= 0) {
           env.decals.release(this.decal);
           this.decal = null;
           this.go("peck", 0.3);
-          this.kx += Math.sin(this.yaw) * 6;
-          this.kz += Math.cos(this.yaw) * 6;
           this.sfx.squeak();
         }
         break;
       case "peck":
         action = "peck";
-        this.strike(
-          (q) => {
-            const ang = Math.atan2(q.x - this.x, q.z - this.z);
-            return Math.hypot(q.x - this.x, q.z - this.z) < 3.6 && Math.abs(Math.atan2(Math.sin(ang - this.yaw), Math.cos(ang - this.yaw))) < 0.8;
-          },
-          14, this.x, this.z, { knock: 1.8, parryable: true, source: { stagger: (s) => this.parried(s) } },
-        );
-        if (this.t <= 0) this.recover(0.7);
+        if (!this.hitDone) {
+          this.hitDone = true;
+          this.strike(
+            (q) => cookiePeckHits(q.x - this.x, q.z - this.z, this.yaw),
+            14, this.x, this.z, { knock: 1.8, parryable: true, source: { stagger: (s) => this.parried(s) } },
+          );
+        }
+        if (this.st === "peck" && this.t <= 0) this.recover(1.0);
         break;
       case "slidetell":
         action = "pecktell";
@@ -793,11 +787,15 @@ export class Cookie implements Boss {
       case "call":
         action = "call";
         if (Math.floor(env.time * 6) !== Math.floor((env.time - dt) * 6)) this.sfx.bell(0.08, 880);
-        if (this.t <= 0) this.recover(0.5);
+        if (this.t <= 0) {
+          const limit = cookieToyLimit(this.env.party?.("cookie") ?? this.press.party);
+          for (let alive = this.toys.filter((m) => m.alive).length; alive < limit; alive++) this.spawnToy(env.parent);
+          this.recover(0.5);
+        }
         break;
       case "bow":
         action = "bow";
-        this.decal?.show(0, this.x, 0, this.z, 0, 3.8, k);
+        this.decal?.show(0, this.x, 0, this.z, 0, 3.5, k);
         if (this.t <= 0) {
           env.decals.release(this.decal);
           this.decal = null;
@@ -809,7 +807,6 @@ export class Cookie implements Boss {
       case "spin": {
         action = "spin";
         this.spinV = 16;
-        this.mv = 3.2;
         this.faceTo(p.x, p.z, 1.5, dt);
         this.hitTick -= dt;
         if (this.hitTick <= 0 && this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 3.5, 10, this.x, this.z, { knock: 2.4 }, true)) this.hitTick = 0.45;
@@ -831,8 +828,8 @@ export class Cookie implements Boss {
             this.tx = p.x;
             this.tz = p.z;
           }
-          const dist = Math.max(4, Math.hypot(this.tx - this.x, this.tz - this.z) + 6);
-          this.decal?.show(2, this.x, 0, this.z, this.yaw, dist, k, { w: 0.9, color: 0xe8b04a });
+          const dist = cookieBeam.reach;
+          this.decal?.show(2, this.x, 0, this.z, this.yaw, dist, k, { w: cookieBeam.half, color: 0xe8b04a });
           env.beam.show(eye, new THREE.Vector3(this.x + Math.sin(this.yaw) * dist, 0.3, this.z + Math.cos(this.yaw) * dist), 0.03, 0.35);
           if (this.t <= 0) {
             env.decals.release(this.decal);
@@ -841,18 +838,14 @@ export class Cookie implements Boss {
             this.sfx.beam();
           }
         } else {
-          const dist = 22;
+          const dist = cookieBeam.reach;
           const end = new THREE.Vector3(this.x + Math.sin(this.yaw) * dist, 0.3, this.z + Math.cos(this.yaw) * dist);
           env.beam.show(eye, end, 0.14 + Math.sin(env.time * 60) * 0.03, 0.95);
           const fx = Math.sin(this.yaw);
           const fz = Math.cos(this.yaw);
           const along = (p.x - this.x) * fx + (p.z - this.z) * fz;
           this.strike(
-            (q) => {
-              const dx = q.x - this.x;
-              const dz = q.z - this.z;
-              return dx * fx + dz * fz > 0 && Math.abs(-dx * fz + dz * fx) < 0.95;
-            },
+            (q) => cookieBeamHits(q.x - this.x, q.z - this.z, this.yaw),
             18, this.x, this.z, { knock: 1.4, unblockable: false },
           );
           if (rng() < 0.5) env.sparks.emit({ x: end.x * 0.0 + this.x + fx * along, y: 0.3, z: this.z + fz * along, vy: 2, life: 0.3, size: 0.2, color: 0xffc46b, grav: 3 });
@@ -922,11 +915,8 @@ export class Cookie implements Boss {
         this.callCd -= dt;
         if (this.t <= 0 && this.cd <= 0 && inArena) {
           const alive = this.toys.filter((m) => m.alive).length;
-          if (this.callCd <= 0 && alive < 3) {
-            this.go("call", 1.2);
-            this.callCd = 13;
-            this.spawnToy(env.parent);
-            this.spawnToy(env.parent);
+          if (this.callCd <= 0 && alive < cookieToyLimit(this.env.party?.("cookie") ?? this.press.party)) {
+            this.callToys(1.2);
           } else if (rng() < 0.45) {
             this.go("slamtell", 1.15);
             this.tx = p.x;
@@ -1004,22 +994,16 @@ export class Cookie implements Boss {
     }
 
     // phase 3 hazards: toys fall where the music box's shadow lands
-    if (this.phaseN === 3 && this.fighting && inArena) {
+    if (this.phaseN === 3 && this.st === "perch" && inArena) {
       this.dropCd -= dt;
       if (this.dropCd <= 0) {
-        this.dropCd = 2.4;
-        for (let i = 0; i < 3; i++) {
-          const a = rng() * Math.PI * 2;
-          const r = i === 0 ? 0 : 2 + rng() * 4;
-          let x = p.x + Math.cos(a) * r;
-          let z = p.z + Math.sin(a) * r;
-          const dd = Math.hypot(x - DUN.arena.x, z - DUN.arena.z);
-          if (dd > DUN.arena.r - 2) {
-            x = DUN.arena.x + ((x - DUN.arena.x) / dd) * (DUN.arena.r - 2);
-            z = DUN.arena.z + ((z - DUN.arena.z) / dd) * (DUN.arena.r - 2);
-          }
-          this.drops.push({ id: "d" + ++this.dropSeq + rng().toString(36).slice(2, 4), x, z, t: 1.15 + i * 0.15, decal: env.decals.get(), block: null, fell: false });
-        }
+        this.dropCd = finale.interval;
+        const dx = p.x - DUN.arena.x, dz = p.z - DUN.arena.z;
+        const scale = Math.min(1, (DUN.arena.r - 2) / Math.hypot(dx, dz));
+        const x = DUN.arena.x + dx * scale, z = DUN.arena.z + dz * scale;
+        this.drops.push({ id: "d" + ++this.dropSeq + rng().toString(36).slice(2, 4), x, z, t: 1.15, decal: env.decals.get(), block: null, fell: false });
+        this.cd = Math.max(this.cd, 1.15);
+        if (finale.enrage) env.floater("The music box winds faster!", this.x, 4, this.z, "info");
       }
     }
     this.updateDrops(dt, true);
@@ -1033,6 +1017,12 @@ export class Cookie implements Boss {
       this.z = s.z;
     }
     this.settle(dt, action, at);
+  }
+
+  private callToys(duration: number) {
+    this.go("call", duration);
+    this.callCd = 14;
+    this.sfx.bell(0.2, 660);
   }
 
   /** Falling toys: tell, fall, hurt (only where the world runs), fade. */

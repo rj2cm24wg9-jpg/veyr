@@ -1,0 +1,158 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// App.tsx is JSX, so node cannot import it; pin the segmented controls in source.
+// Graphics/Sound/Developer/Build segments showed selection only by class, unlike
+// the HUD-text, camera and music segments beside them, and the volume sliders
+// had no accessible name (the camera sliders do).
+test("settings and creator segments announce selection", () => {
+  // the creator is the hero picker, in its own file
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8") + readFileSync(new URL("./HeroPicker.tsx", import.meta.url), "utf8");
+  for (const [what, needle] of [
+    ["graphics quality", "aria-pressed={quality === q}"],
+    ["sound on", "aria-pressed={!muted}"],
+    ["sound off", "aria-pressed={muted}"],
+    ["performance overlay", "aria-pressed={perfHud}"],
+    ["creator build", "aria-pressed={look.body === i}"],
+  ] as const) {
+    assert.ok(app.includes(needle), `${what} segment does not announce selection`);
+  }
+  assert.ok(app.includes('aria-label="Graphics quality"'), "graphics group unlabelled");
+  assert.ok(app.includes('aria-label="Sound"'), "sound group unlabelled");
+  assert.ok(app.includes('aria-label="Build"'), "build group unlabelled");
+});
+
+test("volume sliders carry their label as accessible name", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    app.includes('aria-label={name + " volume"}'),
+    "volume sliders have no accessible name",
+  );
+  // The channel labels were copied inline twice (visible text and
+  // aria-label) beside a third copy of the channel list; one typed
+  // map keyed by hud.vol's shape keeps them from drifting apart.
+  assert.ok(
+    app.includes('const VOL_LABEL: Record<keyof Hud["vol"], string>'),
+    "volume channel labels not single-sourced against hud.vol",
+  );
+});
+
+test("graphics quality options are keyed by the Quality union", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    app.includes("const QUALITY_LABEL: Record<Quality, string>"),
+    "quality options not keyed by Quality; a new tier would not appear in Settings",
+  );
+  assert.ok(!app.includes('["low", "medium", "high"] as Quality[]'), "quality list still copied inline");
+});
+
+test("camera slider rows are keyed by the VIEW_RANGES keys", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // The slider rows were a copied inline list; adding a view range in
+  // perspective.ts would not add its slider (or vice versa).
+  assert.ok(
+    app.includes("const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]>"),
+    "camera slider rows not keyed by VIEW_RANGES keys",
+  );
+  assert.ok(!app.includes('[["fov", "Field of view", 1]'), "camera rows still copied inline");
+});
+
+test("settings sliders announce the value the screen shows", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Camera sliders show "Off" (bob 0), degrees (fov) or percent beside the
+  // slider, but a screen reader heard the bare number; volume sliders show
+  // no number at all, so the bare 0-100 had no unit.
+  assert.ok(
+    app.includes("aria-valuetext={shown}"),
+    "camera slider does not announce its shown value",
+  );
+  assert.ok(
+    app.includes('aria-valuetext={`${pct}%`}'),
+    "volume slider does not announce percent",
+  );
+});
+
+test("developer segment is a named group like every other segment", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Every other vm-seg (HUD text, camera, graphics, sound, music, creator)
+  // is role="group" with a name; the Developer seg was a bare div, so its
+  // two buttons sat in no named group.
+  assert.ok(
+    app.includes('<div className="vm-seg" role="group" aria-label="Developer">'),
+    "developer segment is not a named group",
+  );
+  assert.ok(!app.includes('<div className="vm-seg">'), "a bare vm-seg remains");
+});
+
+test("music on/off row is not a label wrapping its buttons", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // The Music row was a <label> around the On/Off segment, unlike the
+  // volume rows beside it whose labels wrap range inputs. A button is a
+  // labelable element, so clicking the "Music" text activated the first
+  // button (On) — the row must be a plain div like its styling expects.
+  assert.ok(
+    !/<label className="vm-vol">\s*<span>Music<\/span>/.test(app),
+    "music row is still a label wrapping buttons",
+  );
+  assert.ok(
+    /<div className="vm-vol">\s*<span>Music<\/span>/.test(app),
+    "music row is not a plain div",
+  );
+});
+
+test("volume rows compute label and percent once, not per span and slider", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(app.split("VOL_LABEL[k]").length - 1, 1, "volume label looked up more than once per row");
+  assert.equal(app.split("Math.round(vol[k] * 100)").length - 1, 1, "volume percent computed more than once per row");
+  assert.ok(app.includes('aria-label={name + " volume"}'), "volume slider does not read the shared label");
+  assert.ok(app.includes("aria-valuetext={`${pct}%`}"), "volume slider does not announce the shared percent");
+});
+
+// Settings read hud.muted and hud.musicMuted five times each per
+// render (both segment buttons' class and pressed state, plus the
+// music status line).
+test("settings resolves mute flags once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const muted = hud.muted;"), "muted not resolved once");
+  assert.ok(app.includes("const musicMuted = hud.musicMuted;"), "musicMuted not resolved once");
+  assert.equal((app.match(/hud\.muted(?![A-Za-z])/g) ?? []).length, 1, "hud.muted still read more than once");
+  assert.equal((app.match(/hud\.musicMuted(?![A-Za-z])/g) ?? []).length, 1, "hud.musicMuted still read more than once");
+});
+
+// SettingsBody walked hud.view six times per render (perspective
+// segment pressed/class, slider gate, bob check, slider value).
+test("settings resolves the view once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const view = hud.view;"), "view not resolved once");
+  assert.equal(app.split("hud.view").length - 1, 1, "hud.view still walked in SettingsBody");
+});
+
+// The performance-overlay toggle read hud.perfHud three times per
+// render (class, pressed state, click negation).
+test("settings resolves perfHud once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const perfHud = hud.perfHud;"), "perfHud not resolved once");
+  assert.equal(app.split("hud.perfHud").length - 1, 1, "hud.perfHud still read more than once");
+});
+
+// SettingsBody resolved muted/musicMuted/view/perfHud once but the
+// graphics segment still read hud.quality twice per button and the
+// fps / now-playing lines each read their field twice per render.
+test("settings resolves quality, fps and nowPlaying once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const quality = hud.quality;"), "quality not resolved once");
+  assert.ok(!app.includes("hud.quality ==="), "graphics segment still walks hud.quality");
+  assert.ok(app.includes("const fps = hud.fps;"), "fps not resolved once");
+  assert.ok(!app.includes("hud.fps ?"), "fps line still walks hud.fps");
+  assert.ok(app.includes("const nowPlaying = hud.nowPlaying;"), "nowPlaying not resolved once");
+  assert.ok(!app.includes("hud.nowPlaying ?"), "music line still walks hud.nowPlaying");
+});
+
+// SettingsBody walked hud.vol in every volume row and again in the
+// music status line.
+test("settings resolves vol once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const vol = hud.vol;"), "vol not resolved once");
+  assert.equal((app.match(/hud\.vol(?![A-Za-z])/g) ?? []).length, 1, "hud.vol still read more than once");
+});

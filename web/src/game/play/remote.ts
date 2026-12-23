@@ -2,13 +2,14 @@ import type * as THREE from "three";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
-import { weaponModel } from "./weapons";
-import { armourFromCode } from "./gear";
+import { shieldSent, weaponModel } from "./weapons";
+import { REAL_SKIN_URL, RealSkin, realSkinOn } from "../engine/realskin";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { RealSkin } from "../engine/realskin";
-import { heroModelUrl } from "../heroes";
-import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
 import { loadGobkit } from "./gobkit";
+import { armourFromCode } from "./gear";
+import { heroModelUrl } from "../heroes";
+import { dyeHero } from "../engine/hero-dye";
+import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
 import { type ModelActor, dressAdventurer, loadModel, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
 
 /** What a client sends about its own player every tick. */
@@ -41,6 +42,18 @@ export type NetPlayer = {
 
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
 
+/** A clone of a loaded body whose geometry and materials belong to the model cache, so clearing one player never frees them. */
+function sharedClone(scene: THREE.Object3D): THREE.Object3D {
+  const model = cloneSkinnedModel(scene);
+  model.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry.userData.owner = "shared";
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
+  });
+  return model;
+}
+
 /**
  * Another player as this client sees them: the rig built from their saved look, moved along a
  * short buffer of their recent positions (drawn ~1.5 ticks in the past so motion stays smooth
@@ -61,13 +74,13 @@ export class RemotePlayer {
   private ac = -1;
   private phase = 0;
   private weapon = "";
-  private shield = false;
+  private shield = 0;
+  /** the modelled body over the procedural rig: the hero worn under real armour, or (CHAR-WARRIOR-01) a roster hero's own body */
+  private skin: RealSkin | null = null;
   private held: THREE.Object3D | null = null;
   private off: THREE.Object3D | null = null;
   private armour = "";
   private actor: ModelActor | null = null;
-  /** CHAR-WARRIOR-01: a modelled hero's body, retargeted from this player's procedural rig */
-  private skin: RealSkin | null = null;
   /** the modelled body file in use (test hook) */
   private bodyUrl = "";
 
@@ -109,9 +122,19 @@ export class RemotePlayer {
           if (this.rig !== rig || this.skin) return;
           this.bodyUrl = url;
           // the shield hangs on the forearm bone; let the skin's anchor carry it with the rest
-          this.skin = new RealSkin(rig, cloneSkinnedModel(t.scene), { armour: false, keepTorso: true });
+          const model = sharedClone(t.scene);
+          dyeHero(model, this.look);
+          this.skin = new RealSkin(rig, model, { armour: false, keepTorso: true });
         }, () => {});
       }
+      return;
+    }
+    if (/[a-z]/.test(this.armour) && realSkinOn()) {
+      // as the local player is dressed (Game.ts buildPlayer): weapon and shield stay on the rig, the skin adopts them
+      void loadGobkit(REAL_SKIN_URL).then((t) => {
+        if (this.rig !== rig) return;
+        this.skin = new RealSkin(rig, sharedClone(t.scene));
+      }, () => {});
       return;
     }
     const kaykit = () => {
@@ -124,7 +147,7 @@ export class RemotePlayer {
         this.off?.parent?.remove(this.off);
         this.held = this.off = null;
         this.weapon = "";
-        this.shield = false;
+        this.shield = 0;
         if (this.net) this.gear(this.net);
       }, () => {});
     };
@@ -138,7 +161,7 @@ export class RemotePlayer {
       this.off?.parent?.remove(this.off);
       this.held = this.off = null;
       this.weapon = "";
-      this.shield = false;
+      this.shield = 0;
       if (this.net) this.gear(this.net);
     }, kaykit);
   }
@@ -174,12 +197,13 @@ export class RemotePlayer {
         }
       }
     }
-    if (!!n.sh !== this.shield) {
-      this.shield = !!n.sh;
+    const sh = n.sh ? n.sh : 0;
+    if (sh !== this.shield) {
+      this.shield = sh;
       if (this.off) this.off.parent?.remove(this.off);
       this.off = null;
-      if (this.shield) {
-        this.off = weaponModel("shield");
+      if (sh) {
+        this.off = weaponModel(shieldSent(sh));
         this.off.rotation.set(0, Math.PI / 2, 0);
         if (this.actor?.handL) {
           this.off.scale.multiplyScalar(k);
@@ -235,7 +259,7 @@ export class RemotePlayer {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
       this.armour = n.ar ?? "";
       const old = this.rig.group;
-      this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar) });
+      this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar), keepArmour: true });
       this.poser = new Poser(this.rig);
       this.rig.group.position.copy(old.position);
       this.rig.group.rotation.y = old.rotation.y;
@@ -244,7 +268,7 @@ export class RemotePlayer {
       old.parent?.remove(old);
       this.held = this.off = null;
       this.weapon = "";
-      this.shield = false;
+      this.shield = 0;
       this.dress();
     }
     this.gear(n);
@@ -312,10 +336,8 @@ export class RemotePlayer {
       block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
     };
     if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
-    else {
-      poseHuman(this.poser, hp, dt);
-      this.skin?.sync();
-    }
+    else poseHuman(this.poser, hp, dt);
+    this.skin?.sync();
   }
 
   remove() {

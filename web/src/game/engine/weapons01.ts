@@ -129,16 +129,15 @@ export interface Shield01Asset {
   readonly tris: number;
   readonly itemIds: readonly string[];
   readonly licence: "CC-BY-4.0" | "CC0-1.0" | "project";
-  /**
-   * Metres to move the shield along its own +y from the round shield's place (negative = down). The round shield
-   * hangs from its rim; a kite is taller and is gripped a third of the way down, so it drops.
-   */
+  /** metres from the holder down to the file's lowest point, so the holder is the shield's middle (as for the round shield) */
   readonly lift: number;
+  /** where the holder sits on the left forearm bone when worn: +x is away from the body */
+  readonly arm: readonly [number, number, number];
 }
 
 export const SHIELDS01: readonly Shield01Asset[] = [
   // Poly Haven kite shield (D-PH-004), 0.37 x 0.95 m, painted face out
-  { key: "shared_shield_kite_steel", file: "shared_shield_kite_steel.glb", tris: 2813, itemIds: ["arm_steel_kite"], licence: "CC0-1.0", lift: -0.5 },
+  { key: "shared_shield_kite_steel", file: "shared_shield_kite_steel.glb", tris: 2813, itemIds: ["arm_steel_kite"], licence: "CC0-1.0", lift: -0.5, arm: [0.15, -0.08, 0] },
 ] as const;
 
 const SHIELD_BY_ITEM: ReadonlyMap<string, Shield01Asset> = new Map(SHIELDS01.flatMap((a) => a.itemIds.map((id) => [id, a] as const)));

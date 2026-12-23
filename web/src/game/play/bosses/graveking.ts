@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { BOSSES } from "../../data/bosses.ts";
 import { loadModel } from "../../engine/models";
 import type { Boss, BossEnv } from "../bossapi";
@@ -18,7 +19,7 @@ export function createGraveKing(env: BossEnv, parent: THREE.Object3D): Boss {
   b.mat.color.setHex(0xa8b8a8);
   const crown = new THREE.Mesh(
     new THREE.CylinderGeometry(0.13, 0.12, 0.08, 7, 1, true),
-    new THREE.MeshLambertMaterial({ color: 0x9a8a5a, emissive: 0x2a3a1a, side: THREE.DoubleSide }),
+    surface({ roughness: 0.42, metalness: 0.8, color: 0xb8a56c, emissive: 0x2a3a1a, side: THREE.DoubleSide }),
   );
   crown.position.set(0, 0.25, 0);
   b.helm.add(crown);

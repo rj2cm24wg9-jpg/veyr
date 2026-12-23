@@ -23,7 +23,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Rig } from "./rig.ts";
+import { HUMAN_BASE_HEIGHT, type Rig } from "./rig.ts";
 
 export const REAL_SKIN_URL = "/models/shared_player_archer_a.glb";
 
@@ -333,7 +333,7 @@ export class RealSkin {
     this.root = new THREE.Group();
     this.root.name = "real-skin";
     g.add(this.root);
-    // stand the model on the floor, as tall as the procedural body (group space is 1.8 m tall)
+    // stand the model on the floor, as tall as the procedural body (group space is HUMAN_BASE_HEIGHT tall)
     this.root.add(model);
     g.updateMatrixWorld(true);
     _inv.copy(g.matrixWorld).invert();
@@ -358,7 +358,7 @@ export class RealSkin {
     });
     if (!box.isEmpty()) {
       const h = box.max.y - box.min.y || 1;
-      const k = 1.8 / h;
+      const k = HUMAN_BASE_HEIGHT / h;
       model.scale.multiplyScalar(k);
       model.position.y -= box.min.y * k;
     }
@@ -602,7 +602,8 @@ export class RealSkin {
         sw[i * 4] = 1;
         col[i * 3] = part.color.r; col[i * 3 + 1] = part.color.g; col[i * 3 + 2] = part.color.b;
         pbr[i * 2] = part.metal ? 0.4 : 0.85;
-        pbr[i * 2 + 1] = part.metal ? 0.85 : 0;
+        // half metal: there is nothing in the scene to reflect, so a fully metallic plate renders near black
+        pbr[i * 2 + 1] = part.metal ? 0.45 : 0;
       }
       geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
       geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));

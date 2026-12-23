@@ -24,7 +24,7 @@ try {
   check((await V("state")).mode === "create", "New Character opens the hero picker in create mode");
   const names = [];
   const n = await page.evaluate(() => document.querySelectorAll(".vm-hero-roster button").length);
-  check(n >= 8, `the roster lists ${n} heroes`);
+  check(n >= 2, `the roster lists ${n} choices: the finished heroes and the Unmarked`);
   for (let i = 0; i < n; i++) {
     const name = await text(".vm-hero-name");
     names.push(name);
@@ -39,9 +39,11 @@ try {
   // drag turns the hero
   await page.mouse.move(900, 400); await page.mouse.down(); await page.mouse.move(1100, 400, { steps: 8 }); await page.mouse.up();
   await shot("turned");
-  // choose Bjarke (IV), a colour, and create
-  await page.evaluate(() => document.querySelectorAll(".vm-hero-roster button")[3].click());
-  await page.evaluate(() => document.querySelectorAll(".vm-heroes .vm-swatches button")[2].click());
+  // choose Aldric, a red cloak (his fourth colour), fair hair, and create
+  await page.evaluate(() => document.querySelectorAll(".vm-hero-roster button")[0].click());
+  await page.evaluate(() => document.querySelectorAll(".vm-heroes .vm-swatches button")[3].click());
+  await page.evaluate(() => document.querySelector('.vm-heroes [aria-label="hair colour 4"]').click());
+  await shot("dyed");
   const chosen = await text(".vm-hero-name");
   await page.fill(".vm-heroes input", "Tester");
   await tap(page, /^Create$/);
@@ -80,8 +82,8 @@ try {
   check((await V("state")).mode === "play", "the chosen hero enters the world");
   await settle(20);
   await page.screenshot({ path: `${out}/world.png` });
-  // another player, as this client draws them (screenshot only: not yet a counted check): Ser Hallam in steel with a sword and shield
-  await V("ghost", { body: 1, skin: 1, hair: 0, hairColor: 5, coat: 1, beard: 1, hero: 1 }, "sssss", "wpn_iron_sword");
+  // another player, as this client draws them (screenshot only: not yet a counted check): Aldric in steel with a sword and shield
+  await V("ghost", { body: 1, skin: 1, hair: 0, hairColor: 5, coat: 1, beard: 1, hero: 0 }, "sssss", "wpn_iron_sword");
   await settle(30);
   await page.screenshot({ path: `${out}/remote.png` });
   const glErr = h.errors.filter((e) => /shader|program|webgl|THREE/i.test(e));

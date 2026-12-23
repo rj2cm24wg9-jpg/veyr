@@ -25,6 +25,18 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('herb_marigold', 'Marigold', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'common', 2, ''),
   ('herb_rotcap', 'Rotcap', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'uncommon', 6, ''),
   ('herb_widowsveil', 'Widowsveil', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'uncommon', 9, ''),
+  ('mat_spider_silk', 'Spider Silk', 'mat', 99, 0, 3, 'none', '', 0, false, 0, 'common', 6, ''),
+  ('mat_venom_sac', 'Venom Sac', 'mat', 99, 0, 4, 'none', '', 0, false, 0, 'uncommon', 14, ''),
+  ('mat_brood_heart', 'Broodmother''s Heart', 'mat', 5, 0, 5, 'none', '', 0, false, 0, 'rare', 160, ''),
+  ('mat_warg_pelt', 'Warg Pelt', 'mat', 99, 0, 5, 'none', '', 0, false, 0, 'uncommon', 18, ''),
+  ('mat_warg_fang', 'Warg Fang', 'mat', 20, 0, 5, 'none', '', 0, false, 0, 'rare', 45, ''),
+  ('mat_ashen_fur', 'Ashen Fur', 'mat', 99, 0, 6, 'none', '', 0, false, 0, 'uncommon', 16, ''),
+  ('mat_bear_pelt', 'Bear Pelt', 'mat', 99, 0, 5, 'none', '', 0, false, 0, 'uncommon', 30, ''),
+  ('mat_bear_claw', 'Bear Claw', 'mat', 20, 0, 5, 'none', '', 0, false, 0, 'rare', 60, ''),
+  ('mat_bat_wing', 'Bat Wing', 'mat', 99, 0, 3, 'none', '', 0, false, 0, 'common', 5, ''),
+  ('mat_ooze_jelly', 'Ooze Jelly', 'mat', 99, 0, 4, 'none', '', 0, false, 0, 'common', 9, ''),
+  ('mat_wraith_essence', 'Wraith Essence', 'mat', 99, 0, 7, 'none', '', 0, false, 0, 'rare', 70, ''),
+  ('mat_moonbone', 'Moonbone', 'mat', 20, 0, 6, 'none', '', 0, false, 0, 'rare', 50, ''),
   ('wpn_fists', 'Fists', 'weapon', 1, 4, 0, 'main', 'fists', 0, false, 0, 'common', 0, 'fists'),
   ('wpn_stone_knife', 'Stone Knife', 'weapon', 1, 10, 1, 'main', 'knife', 0, false, 0, 'common', 6, 'dagger'),
   ('wpn_stone_pick', 'Stone Pick', 'weapon', 1, 7, 2, 'main', 'pick', 0, false, 0, 'common', 8, 'pick'),
@@ -53,6 +65,7 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('wpn_smacko', 'Smacko', 'weapon', 1, 28, 5, 'main', 'smacko', 0, true, 0, 'unique', 0, 'sword'),
   ('wpn_finlay_longsword', 'Finlay''s Longsword', 'weapon', 1, 40, 6, 'main', 'finlay', 0, true, 0, 'unique', 0, 'greatsword'),
   ('wpn_bram_maul', 'Bram''s Thorn Maul', 'weapon', 1, 30, 4, 'main', 'mace', 0, true, 0, 'unique', 0, 'mace'),
+  ('wpn_stevie_flipper', 'Stevie''s Flipper', 'weapon', 1, 34, 4, 'main', 'mace', 0, true, 0, 'unique', 0, 'mace'),
   ('arm_stump_shield', 'Stump Shield', 'armour', 1, 0, 0, 'off', 'shield', 0, false, 6, 'common', 10, 'shield'),
   ('arm_iron_shield', 'Iron Heater Shield', 'armour', 1, 0, 4, 'off', 'shield', 0, false, 10, 'common', 120, 'shield'),
   ('arm_steel_kite', 'Steel Kite Shield', 'armour', 1, 0, 5, 'off', 'shield', 0, false, 14, 'uncommon', 280, 'shield'),
@@ -86,6 +99,9 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('cons_bandage', 'Bandage', 'consumable', 10, 0, 0, 'none', '', 28, false, 0, 'common', 6, ''),
   ('cons_draught', 'Healing Draught', 'consumable', 10, 0, 0, 'none', '', 60, false, 0, 'uncommon', 28, ''),
   ('cons_greater_draught', 'Greater Draught', 'consumable', 10, 0, 0, 'none', '', 110, false, 0, 'rare', 90, ''),
+  ('cons_silk_bandage', 'Silk Bandage', 'consumable', 10, 0, 0, 'none', '', 45, false, 0, 'common', 12, ''),
+  ('cons_nightwatch', 'Nightwatch Draught', 'consumable', 10, 0, 0, 'none', '', 90, false, 0, 'uncommon', 60, ''),
+  ('cons_bear_stew', 'Bear Stew', 'consumable', 20, 0, 0, 'none', '', 85, false, 0, 'uncommon', 34, ''),
   ('cons_rot_tonic', 'Rot Tonic', 'consumable', 10, 0, 0, 'none', '', 25, false, 0, 'uncommon', 40, ''),
   ('cons_bread', 'Harrenvale Loaf', 'consumable', 20, 0, 0, 'none', '', 30, false, 0, 'common', 8, ''),
   ('cons_roast', 'Roast Meat', 'consumable', 20, 0, 0, 'none', '', 42, false, 0, 'common', 12, ''),
@@ -196,6 +212,13 @@ insert into vm_recipes (id, out_item, station, n, level) values
   ('recipe_gi_hands', 'arm_gi_hands', 'armourer', 1, 14),
   ('recipe_gi_legs', 'arm_gi_legs', 'armourer', 1, 14),
   ('recipe_gi_feet', 'arm_gi_feet', 'armourer', 1, 14),
+  ('recipe_silk_bandage', 'cons_silk_bandage', 'bench', 1, 3),
+  ('recipe_nightwatch', 'cons_nightwatch', 'alchemist', 1, 8),
+  ('recipe_bear_stew', 'cons_bear_stew', 'cook', 1, 6),
+  ('recipe_warg_cure', 'mat_hound_hide', 'armourer', 2, 7),
+  ('recipe_bear_cure', 'mat_hound_hide', 'armourer', 2, 9),
+  ('recipe_ashen_cure', 'mat_hound_hide', 'armourer', 2, 12),
+  ('recipe_wraith_rites', 'cons_last_rites', 'alchemist', 1, 14),
   ('recipe_last_rites', 'cons_last_rites', 'alchemist', 1, 14),
   ('recipe_stone_knife', 'wpn_stone_knife', 'hand', 1, 1),
   ('recipe_bandage', 'cons_bandage', 'hand', 1, 1),
@@ -288,6 +311,21 @@ insert into vm_recipe_inputs (recipe, item, n) values
   ('recipe_gi_legs', 'mat_leather', 1),
   ('recipe_gi_feet', 'mat_grave_iron', 2),
   ('recipe_gi_feet', 'mat_leather', 1),
+  ('recipe_silk_bandage', 'mat_spider_silk', 2),
+  ('recipe_silk_bandage', 'mat_fibre', 1),
+  ('recipe_nightwatch', 'mat_ooze_jelly', 2),
+  ('recipe_nightwatch', 'mat_bat_wing', 2),
+  ('recipe_nightwatch', 'mat_venom_sac', 1),
+  ('recipe_bear_stew', 'mat_meat', 3),
+  ('recipe_bear_stew', 'herb_marigold', 2),
+  ('recipe_warg_cure', 'mat_warg_pelt', 2),
+  ('recipe_warg_cure', 'mat_leather', 1),
+  ('recipe_bear_cure', 'mat_bear_pelt', 1),
+  ('recipe_bear_cure', 'mat_tallow', 1),
+  ('recipe_ashen_cure', 'mat_ashen_fur', 2),
+  ('recipe_ashen_cure', 'mat_grave_dust', 1),
+  ('recipe_wraith_rites', 'cons_greater_draught', 1),
+  ('recipe_wraith_rites', 'mat_wraith_essence', 1),
   ('recipe_last_rites', 'cons_greater_draught', 1),
   ('recipe_last_rites', 'mat_grave_dust', 2),
   ('recipe_last_rites', 'mat_tallow', 1),
@@ -556,7 +594,38 @@ insert into vm_loot (kind, item, n, chance) values
   ('grave_confessor', 'coin_crown', 220, 1),
   ('grave_confessor', 'mat_grave_iron', 3, 1),
   ('grave_confessor', 'mat_grave_dust', 5, 1),
-  ('grave_confessor', 'cons_last_rites', 2, 1)
+  ('grave_confessor', 'cons_last_rites', 2, 1),
+  ('spider', 'mat_spider_silk', 2, 0.9),
+  ('spider', 'mat_venom_sac', 1, 0.35),
+  ('spiderling', 'mat_spider_silk', 1, 0.5),
+  ('broodmother', 'mat_brood_heart', 1, 1),
+  ('broodmother', 'mat_spider_silk', 5, 1),
+  ('broodmother', 'mat_venom_sac', 2, 1),
+  ('broodmother', 'coin_crown', 40, 1),
+  ('warg', 'mat_warg_pelt', 1, 0.8),
+  ('warg', 'mat_meat', 2, 0.7),
+  ('warg', 'mat_bone', 1, 0.6),
+  ('warg', 'mat_warg_fang', 1, 0.18),
+  ('gravewolf', 'mat_ashen_fur', 1, 0.7),
+  ('gravewolf', 'mat_bone', 2, 0.8),
+  ('gravewolf', 'mat_grave_dust', 1, 0.3),
+  ('gravewolf', 'mat_warg_fang', 1, 0.06),
+  ('bear', 'mat_bear_pelt', 1, 1),
+  ('bear', 'mat_meat', 3, 1),
+  ('bear', 'mat_bone', 2, 0.7),
+  ('bear', 'mat_bear_claw', 1, 0.3),
+  ('bat', 'mat_bat_wing', 1, 0.8),
+  ('ooze', 'mat_ooze_jelly', 2, 1),
+  ('ooze', 'coin_crown', 8, 0.3),
+  ('oozeling', 'mat_ooze_jelly', 1, 0.5),
+  ('skel_archer', 'mat_bone', 2, 1),
+  ('skel_archer', 'coin_crown', 14, 0.6),
+  ('skel_archer', 'mat_grave_dust', 1, 0.4),
+  ('skel_archer', 'mat_moonbone', 1, 0.12),
+  ('wraith', 'mat_grave_dust', 2, 1),
+  ('wraith', 'coin_crown', 30, 0.8),
+  ('wraith', 'mat_wraith_essence', 1, 0.6),
+  ('wraith', 'mat_ember_shard', 1, 0.2)
 on conflict (kind, item) do update set n = excluded.n, chance = excluded.chance;
 
 insert into vm_mods (id, on_kind, dmg, def) values
@@ -609,7 +678,18 @@ insert into vm_mob_kinds (kind, xp) values
   ('necromancer', 150),
   ('undead_knight', 140),
   ('standard_bearer', 420),
-  ('grave_confessor', 600)
+  ('grave_confessor', 600),
+  ('spider', 40),
+  ('spiderling', 6),
+  ('broodmother', 320),
+  ('warg', 48),
+  ('gravewolf', 44),
+  ('bear', 110),
+  ('bat', 14),
+  ('ooze', 50),
+  ('oozeling', 8),
+  ('skel_archer', 70),
+  ('wraith', 105)
 on conflict (kind) do update set xp = excluded.xp;
 
 insert into vm_mob_spawns (key, kind, dungeon, respawns, zone, x, z) values
@@ -764,7 +844,54 @@ insert into vm_mob_spawns (key, kind, dungeon, respawns, zone, x, z) values
   ('cz2', 'zombie', false, false, 'citadel', 15004, 66),
   ('cn1', 'necromancer', false, false, 'citadel', 15000, 78),
   ('ck3', 'undead_knight', false, false, 'citadel', 14994, 88),
-  ('ck4', 'undead_knight', false, false, 'citadel', 15006, 90)
+  ('ck4', 'undead_knight', false, false, 'citadel', 15006, 90),
+  ('nt_ov_warg_1', 'warg', false, true, 'over', 28, 72),
+  ('nt_ov_web_1', 'spider', false, true, 'over', -24, 116),
+  ('nt_ov_web_2', 'spider', false, true, 'over', -18, 121),
+  ('nt_ov_bats_1', 'bat', false, true, 'over', 62, 142),
+  ('nt_ov_bats_2', 'bat', false, true, 'over', 67, 147),
+  ('nt_ov_bats_3', 'bat', false, true, 'over', 57, 149),
+  ('nt_ov_dead_1', 'skel_archer', false, true, 'over', 72, 122),
+  ('nt_ov_dead_2', 'skel_archer', false, true, 'over', 70, 128),
+  ('nt_ov_wraith_1', 'wraith', false, true, 'over', 100, 60),
+  ('nt_ov_bear_1', 'bear', false, true, 'over', 150, 150),
+  ('nt_kg_pack_1', 'warg', false, true, 'kingdom', 2922, -100),
+  ('nt_kg_pack_2', 'gravewolf', false, true, 'kingdom', 2928, -106),
+  ('nt_kg_pack_3', 'gravewolf', false, true, 'kingdom', 2915, -108),
+  ('nt_kg_dead_1', 'skel_archer', false, true, 'kingdom', 3128, -120),
+  ('nt_kg_dead_2', 'skel_archer', false, true, 'kingdom', 3134, -114),
+  ('nt_kg_bats_1', 'bat', false, true, 'kingdom', 3120, -40),
+  ('nt_kg_bats_2', 'bat', false, true, 'kingdom', 3125, -35),
+  ('nt_kg_wraith_1', 'wraith', false, true, 'kingdom', 2872, 60),
+  ('nt_hu_pack_1', 'warg', false, true, 'hunt', 5060, -110),
+  ('nt_hu_pack_2', 'gravewolf', false, true, 'hunt', 5067, -105),
+  ('nt_hu_pack_3', 'gravewolf', false, true, 'hunt', 5053, -104),
+  ('nt_hu_web_1', 'spider', false, true, 'hunt', 4912, 92),
+  ('nt_hu_web_2', 'spider', false, true, 'hunt', 4918, 98),
+  ('nt_hu_brood_1', 'broodmother', false, true, 'hunt', 4904, 116),
+  ('nt_hu_bear_1', 'bear', false, true, 'hunt', 5090, 110),
+  ('nt_mi_ooze_1', 'ooze', false, true, 'mire', 8970, -124),
+  ('nt_mi_ooze_2', 'ooze', false, true, 'mire', 8978, -130),
+  ('nt_mi_ooze2_1', 'ooze', false, true, 'mire', 9100, -24),
+  ('nt_mi_bats_1', 'bat', false, true, 'mire', 8896, 22),
+  ('nt_mi_bats_2', 'bat', false, true, 'mire', 8890, 28),
+  ('nt_mi_wraith_1', 'wraith', false, true, 'mire', 9000, 132),
+  ('nt_wa_pack_1', 'warg', false, true, 'waste', 13100, 130),
+  ('nt_wa_pack_2', 'gravewolf', false, true, 'waste', 13106, 124),
+  ('nt_wa_pack_3', 'gravewolf', false, true, 'waste', 13094, 124),
+  ('nt_wa_pack_4', 'gravewolf', false, true, 'waste', 13100, 138),
+  ('nt_wa_dead_1', 'skel_archer', false, true, 'waste', 12960, -60),
+  ('nt_wa_dead_2', 'skel_archer', false, true, 'waste', 12966, -66),
+  ('nt_wa_dead2_1', 'skel_archer', false, true, 'waste', 13028, 22),
+  ('nt_wa_dead2_2', 'skel_archer', false, true, 'waste', 13022, 28),
+  ('nt_wa_wraith_1', 'wraith', false, true, 'waste', 12888, -112),
+  ('nt_wa_wraith2_1', 'wraith', false, true, 'waste', 13112, -124),
+  ('nt_mn_web_1', 'spider', false, true, 'mine', 16988, 38),
+  ('nt_mn_web2_1', 'spider', false, true, 'mine', 17010, 66),
+  ('nt_mn_bats_1', 'bat', false, true, 'mine', 17001, 18),
+  ('nt_mn_bats_2', 'bat', false, true, 'mine', 17003, 21),
+  ('nt_mn_ooze_1', 'ooze', false, true, 'mine', 16996, 52),
+  ('nt_mn_brood_1', 'broodmother', false, true, 'mine', 16999, 83)
 on conflict (key) do update set kind = excluded.kind, dungeon = excluded.dungeon, respawns = excluded.respawns, zone = excluded.zone, x = excluded.x, z = excluded.z;
 
 insert into vm_nodes (id, item, tier, seal, max_left, zone, x, z, tool) values
@@ -995,7 +1122,8 @@ insert into vm_zones (id, ox, indoor, min_x, max_x, min_z, max_z) values
   ('keep', 11000, true, -44, 44, -4, 146),
   ('waste', 13000, false, -140, 140, -160, 160),
   ('citadel', 15000, true, -40, 40, -4, 140),
-  ('mine', 17000, true, -15, 15, 0, 87)
+  ('mine', 17000, true, -15, 15, 0, 87),
+  ('burger', 19000, false, -36, 36, 0, 104)
 on conflict (id) do update set ox = excluded.ox, indoor = excluded.indoor, min_x = excluded.min_x, max_x = excluded.max_x, min_z = excluded.min_z, max_z = excluded.max_z;
 
 insert into vm_stations (id, kind, zone, x, z, r) values
@@ -1037,7 +1165,9 @@ insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
   ('citadel_waste', 'citadel', 15000, 2, 2.4, 'waste', 13000, 134, null),
   ('citadel_waste_back', 'citadel', 15000, 134, 3, 'waste', 13000, 134, 'grave_king'),
   ('kingdom_mine', 'kingdom', 3111, 60, 3.5, 'mine', 17000, 4, null),
-  ('mine_kingdom', 'mine', 17000, 1.5, 2.6, 'kingdom', 3111, 56, null)
+  ('mine_kingdom', 'mine', 17000, 1.5, 2.6, 'kingdom', 3111, 56, null),
+  ('over_burger', 'over', 1.5, -48, 3.2, 'burger', 19000, 5, null),
+  ('burger_over', 'burger', 19000, 1.8, 2.6, 'over', 1.5, -43, null)
 on conflict (id) do update set from_zone = excluded.from_zone, x = excluded.x, z = excluded.z, r = excluded.r, to_zone = excluded.to_zone, tx = excluded.tx, tz = excluded.tz, flag = excluded.flag;
 
 insert into vm_shrines (id, zone, x, z) values
@@ -1078,7 +1208,8 @@ insert into vm_home_piece_defs (kind, name, footprint, wall, storage, cost, stat
   ('torch', 'Torch post', 'prop', false, 0, '[["mat_wood",1],["mat_coal",1]]'::jsonb, null, null),
   ('lantern', 'Lantern post', 'prop', false, 0, '[["mat_plank",2],["mat_iron",1],["mat_glass",1]]'::jsonb, null, null),
   ('planter', 'Flower planter', 'prop', false, 0, '[["mat_plank",2],["herb_marigold",2]]'::jsonb, null, null),
-  ('banner', 'Banner', 'prop', false, 0, '[["mat_plank",2],["mat_fibre",4]]'::jsonb, null, null)
+  ('banner', 'Banner', 'prop', false, 0, '[["mat_plank",2],["mat_fibre",4]]'::jsonb, null, null),
+  ('well', 'Well', 'prop', false, 0, '[["mat_stone",10],["mat_wood",4],["mat_iron",1]]'::jsonb, null, null)
 on conflict (kind) do update set name = excluded.name, footprint = excluded.footprint, wall = excluded.wall, storage = excluded.storage, cost = excluded.cost, station = excluded.station, upgrade = excluded.upgrade;
 
 insert into vm_home_recipes (id, out_item, n, station, station_tier, level) values
@@ -1437,6 +1568,7 @@ insert into vm_bosses (id, name, zone, x, z, r, reach, hp, scale, xp, crowns, re
   ('boe', 'Boe, the Collared Hound', 'kennel', 7000, 116, 14, 32, 720, 0.6, 900, 200, '[["wpn_smacko",1],["mat_boe_fang",1],["key_red_collar",1]]'::jsonb, 'boe'),
   ('bram', 'Bram, Warden of the Giant Forest', 'over', 40, 114, 10, 30, 600, 0.6, 700, 150, '[["wpn_bram_maul",1],["mat_bram_heartwood",1]]'::jsonb, 'bram'),
   ('finlay', 'Finlay, Captain of the March', 'keep', 11000, 124, 16, 36, 1500, 0.65, 2500, 600, '[["wpn_finlay_longsword",1],["arm_bk_head",1],["arm_bk_chest",1],["arm_bk_hands",1],["arm_bk_legs",1],["arm_bk_feet",1]]'::jsonb, 'finlay'),
+  ('stevie', 'Stevie, Lord of Burger Land', 'burger', 19000, 72, 15, 34, 900, 0.6, 1100, 250, '[["wpn_stevie_flipper",1],["cons_greater_draught",2]]'::jsonb, 'stevie'),
   ('grave_king', 'The Grave King', 'citadel', 15000, 112, 16, 36, 2600, 0.65, 4200, 1000, '[["wpn_grave_blade",1],["wpn_soulbreaker_pick",1],["key_crown_shard",1],["mat_king_marrow",1]]'::jsonb, 'grave_king')
 on conflict (id) do update set name = excluded.name, zone = excluded.zone, x = excluded.x, z = excluded.z, r = excluded.r, reach = excluded.reach, hp = excluded.hp, scale = excluded.scale, xp = excluded.xp, crowns = excluded.crowns, rewards = excluded.rewards, flag = excluded.flag;
 
@@ -1552,7 +1684,7 @@ insert into vm_config (key, value) values
   ('sell_rate', '0.3'::jsonb),
   ('mark_maker', '{"at":[8,30,80],"pct":[10,20,30]}'::jsonb),
   ('talents', '{"cap_level":25,"list":[{"id":"edge","max":3},{"id":"eye","max":3},{"id":"exec","max":3},{"id":"hardy","max":3},{"id":"bulwark","max":3},{"id":"riposte","max":3},{"id":"kindle","max":3},{"id":"breath","max":3},{"id":"wild","max":3},{"id":"fleet","max":3},{"id":"feet","max":3},{"id":"wind","max":3}]}'::jsonb),
-  ('marks', '{"beast":{"at":[20,80,200],"src":"kills","kinds":["wolf","hound","boar","blackwolf","kennel_hound","croc","deer","rabbit","boss_boe"]},"grave":{"at":[20,80,200],"src":"kills","kinds":["skeleton","zombie","ghost","necromancer","undead_knight","standard_bearer","grave_confessor","crypt_dead","drowned","boss_grave_king"]},"men":{"at":[20,80,200],"src":"kills","kinds":["goblin","redcap","bandit","deserter","kennelmaster","warlord","witch","black_guard","keep_knight","boss_finlay","boss_bram"]},"toys":{"at":[15,50,120],"src":"kills","kinds":["soldier","mouse","horse","boss_cookie"]},"hand":{"at":[8,35,100],"src":"parries"},"step":{"at":[12,50,150],"src":"dodges"},"buried":{"at":[3,10,25],"src":"falls"},"warden":{"at":[1,2,4],"src":"bosses"},"maker":{"at":[8,30,80],"src":"crafts"},"way":{"at":[3,6,9],"src":"zones"},"ember":{"at":[15,60,160],"src":"burns"},"trail":{"at":[40,150,400],"src":"gathers"},"deadeye":{"at":[40,160,420],"src":"arrows"}}'::jsonb),
+  ('marks', '{"beast":{"at":[20,80,200],"src":"kills","kinds":["wolf","hound","boar","blackwolf","kennel_hound","croc","deer","rabbit","boss_boe","spider","spiderling","broodmother","warg","bear","bat","ooze","oozeling"]},"grave":{"at":[20,80,200],"src":"kills","kinds":["skeleton","zombie","ghost","necromancer","undead_knight","standard_bearer","grave_confessor","crypt_dead","drowned","boss_grave_king","gravewolf","skel_archer","wraith"]},"men":{"at":[20,80,200],"src":"kills","kinds":["goblin","redcap","bandit","deserter","kennelmaster","warlord","witch","black_guard","keep_knight","boss_finlay","boss_bram","boss_stevie"]},"toys":{"at":[15,50,120],"src":"kills","kinds":["soldier","mouse","horse","boss_cookie"]},"hand":{"at":[8,35,100],"src":"parries"},"step":{"at":[12,50,150],"src":"dodges"},"buried":{"at":[3,10,25],"src":"falls"},"warden":{"at":[1,2,4],"src":"bosses"},"maker":{"at":[8,30,80],"src":"crafts"},"way":{"at":[3,6,9],"src":"zones"},"ember":{"at":[15,60,160],"src":"burns"},"trail":{"at":[40,150,400],"src":"gathers"},"deadeye":{"at":[40,160,420],"src":"arrows"}}'::jsonb),
   ('homestead', '{"step":2,"reach":7,"station_reach":2.8,"limit":240,"chest_stack":99,"minX":-112,"maxX":236,"minZ":-72,"maxZ":212,"grid_z":-1}'::jsonb)
 on conflict (key) do update set value = excluded.value;
 

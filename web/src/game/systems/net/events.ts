@@ -461,3 +461,40 @@ export class ParryGate {
     this.asked.delete(boss);
   }
 }
+
+/**
+ * MPT-06: when the zone's runner asks the realm to size a boss again. The boss wakes for the first fighter in, but
+ * the realm counts saved places, so friends one step behind (or whose place is not saved yet) were left out and the
+ * pool stayed small. The runner asks again while it sees more fighters than were counted, during the intro and a
+ * short while after it. Nothing can hurt the boss before then, and the realm refuses once a blow has landed, so the
+ * pool only ever grows and only before the fight's first hit.
+ */
+export class BossSizer {
+  static EVERY = 400;
+  static AFTER = 2000;
+  static TRIES = 10;
+  private busy = false;
+  private since = 0;
+  private after = 0;
+  private tries = 0;
+
+  /** The boss has just woken and the first request is on its way. */
+  start() {
+    this.busy = true;
+    this.since = this.after = this.tries = 0;
+  }
+  /** `open`: in its intro. `wants`: the pool for the fighters seen. `has`: the realm's pool. `struck`: a blow has landed. */
+  due(ms: number, open: boolean, wants: number, has: number, struck: boolean): boolean {
+    this.since += ms;
+    this.after = open ? 0 : this.after + ms;
+    if (this.busy || struck || this.after > BossSizer.AFTER || this.tries >= BossSizer.TRIES) return false;
+    if (!(has > 0) || wants <= has || this.since < BossSizer.EVERY) return false;
+    this.busy = true;
+    this.since = 0;
+    this.tries++;
+    return true;
+  }
+  done() {
+    this.busy = false;
+  }
+}

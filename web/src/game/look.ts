@@ -35,6 +35,7 @@ export function lookToHuman(l: Look, armour?: ArmourLook): HumanLook {
     const colour = h.colours[l.coat] ?? h.colours[0];
     const { coat, ...build } = h.build;
     const out: HumanLook = { ...build, roster: true, models: h.models, armour, skin, hair, coat: coat ?? colour, pin: false, kit: true, belt: 0x3a2818 };
+    if (h.models) out.paint = { skin: SKINS[h.skin], hair: HAIRS[h.hairColor], cloak: h.colours[0] };
     if (h.colourSlot === "cloak") out.cloak = colour;
     else if (h.colourSlot === "tabard") out.tabard = colour;
     else if (h.colourSlot === "fur") out.fur = colour;
@@ -50,8 +51,8 @@ export function lookToHuman(l: Look, armour?: ArmourLook): HumanLook {
     coat: COATS[l.coat] ?? COATS[0],
     trousers: 0x3a342c,
     boots: 0x2a2420,
-    frame: [0.9, 1, 1.12][l.body],
-    height: [1.74, 1.8, 1.84][l.body],
+    frame: [0.9, 1, 1.12][l.body] ?? 1,
+    height: [1.74, 1.8, 1.84][l.body] ?? 1.8,
     pin: true,
     kit: true,
     belt: 0x3c2a1c,

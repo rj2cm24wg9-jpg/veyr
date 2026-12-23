@@ -25,7 +25,7 @@ try {
   console.log("Bel sees Ada:", JSON.stringify(g));
   check(g.weapon === "wpn_home_silver_sword" && g.heldTextured && g.heldShown, "Bel sees Ada's modelled silver longsword in her hand");
   check(/warrior_plate\.glb$/.test(g.bodyUrl ?? ""), `Bel sees Ada in Aldric's plate body (${g.bodyUrl})`);
-  check(g.shield === true, "Bel sees Ada's shield up");
+  check(g.shield === 3, `Bel sees Ada's steel kite (shield code ${g.shield})`);
   const toB = Math.atan2(b.x - a.x, b.z - a.z);
   for (const [name, turn] of [["front", 0], ["side", Math.PI / 2], ["back", Math.PI]]) {
     await A.V("face", toB + turn, 0.1, toB + turn); await A.V("beat");

@@ -63,6 +63,8 @@ test("out-of-range look values fall back instead of breaking the model", () => {
   const weird = { body: 9, skin: 99, hair: 9, hairColor: 99, coat: 99, beard: 2 } as unknown as Look;
   const h = lookToHuman(weird);
   assert.equal(h.skin, 0xe2c0a0);
+  assert.equal(h.frame, 1, "out-of-range body falls back to the average frame");
+  assert.equal(h.height, 1.8, "out-of-range body falls back to the average height");
   assert.equal(h.hairStyle, "tied");
   assert.equal(h.coat, 0x7a6248);
   assert.equal(h.beard, false);
@@ -142,7 +144,7 @@ test("a modelled hero wears the body for its armour weight, and every body file 
     assert.equal(heroModelUrl(m, undefined), m.base);
     assert.equal(heroModelUrl(m, { chest: "leather" }), m.base);
     assert.equal(heroModelUrl(m, { chest: "iron" }), m.mail);
-    for (const s of ["steel", "hound", "bk"] as const) assert.equal(heroModelUrl(m, { chest: s }), m.plate);
+    for (const s of ["steel", "hound", "bk", "grave"] as const) assert.equal(heroModelUrl(m, { chest: s }), m.plate);
     for (const url of Object.values(m)) assert.ok(existsSync(pub + url), `${url} is missing from web/public`);
     assert.deepEqual(lookToHuman(heroLook(HEROES.indexOf(h))).models, m);
   }

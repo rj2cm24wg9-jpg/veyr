@@ -29,9 +29,11 @@ export type MarkSrc = { kills: string[] } | "bosses" | "parries" | "dodges" | "f
  */
 export const DEVICE_SRC: MarkSrc[] = [];
 
-export const BEAST_KINDS = ["wolf", "hound", "boar", "blackwolf", "kennel_hound", "croc", "deer", "rabbit", "boss_boe"];
-export const UNDEAD_KINDS = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned", "boss_grave_king"];
-export const MEN_KINDS = ["goblin", "redcap", "bandit", "deserter", "kennelmaster", "warlord", "witch", "black_guard", "keep_knight", "boss_finlay", "boss_bram"];
+export const BEAST_KINDS = ["wolf", "hound", "boar", "blackwolf", "kennel_hound", "croc", "deer", "rabbit", "boss_boe",
+  "spider", "spiderling", "broodmother", "warg", "bear", "bat", "ooze", "oozeling"];
+export const UNDEAD_KINDS = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned", "boss_grave_king",
+  "gravewolf", "skel_archer", "wraith"];
+export const MEN_KINDS = ["goblin", "redcap", "bandit", "deserter", "kennelmaster", "warlord", "witch", "black_guard", "keep_knight", "boss_finlay", "boss_bram", "boss_stevie"];
 export const TOY_KINDS = ["soldier", "mouse", "horse", "boss_cookie"];
 
 const sum = (c: Codex, kinds: string[]) => kinds.reduce((n, k) => n + (c.k[k] ?? 0), 0);

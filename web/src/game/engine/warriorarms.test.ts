@@ -69,7 +69,8 @@ test("the kite shield follows the round shield's contract and replaces it for th
   assert.equal(resolveShield01Held({ id: "arm_steel_kite" }), s);
   for (const id of ["arm_stump_shield", "arm_home_bronze_shield", "arm_iron_shield"]) {
     assert.equal(resolveShield01Held({ id }), null, id);
-    if (ITEMS[id]) assert.ok(resolveMeshy18Held({ id, family: ITEMS[id].family ?? "", moveset: ITEMS[id].moveset ?? "" }), id);
+    // the iron heater has its own code-built shape, not the round shield
+    if (ITEMS[id] && id !== "arm_iron_shield") assert.ok(resolveMeshy18Held({ id, family: ITEMS[id].family ?? "", moveset: ITEMS[id].moveset ?? "" }), id);
   }
   assert.ok(weapons01Ktx2Urls().includes(weapons01Url(s.file)), "the shield file is not routed to the KTX2 loader");
 });
@@ -79,8 +80,10 @@ test("syncGear prefers the shield's own model, keeps its materials and keeps the
   assert.ok(held.includes("resolveShield01Held({ id: shield.def })"));
   assert.ok(/shield01 \? weapons01Url\(shield01\.file\) : shield18 \? meshy18Url/.test(held));
   assert.ok(held.includes("tpl.scene.clone(true)"));
-  assert.ok(held.includes("if (shield01) model.position.y = shield01.lift * model.scale.y;"));
-  // gripped a third of the way down: the top stays near the shoulder instead of rising past the head
+  assert.ok(held.includes("face.position.y = shield01 ? shield01.lift : -0.4 * 0.7;"));
+  assert.ok(held.includes("if (shield01) model.position.set(...shield01.arm);"));
+  // outside the forearm, not between it and the body
+  assert.ok(SHIELDS01[0].arm[0] >= 0.1);
   assert.ok(SHIELDS01[0].lift < -0.2 && SHIELDS01[0].lift > -0.6);
   assert.ok(held.includes("if (serial !== heldVisualSerial || heldOff !== held) return;"));
 });

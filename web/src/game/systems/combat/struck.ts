@@ -1,0 +1,89 @@
+/**
+ * CB-02 readability: what a struck foe shows, and where the numbers over a fight sit. Pure: no
+ * three.js, no DOM, no timers, and damage is never read or changed.
+ *
+ * - `struckLook`: a blow on flesh, bone, wood, metal or a spirit throws different matter and warms or
+ *   cools the foe's own paint for a moment, so a guard, plate and bare flesh are told apart at a glance.
+ * - `Lanes`: numbers and words on screen never print over one another; the newest keeps its place.
+ */
+
+export type Matter = "flesh" | "bone" | "wood" | "metal" | "spirit";
+
+/** What each foe is made of where a weapon meets it. Anything not listed is flesh. */
+const MATTER: Record<string, Matter> = {
+  soldier: "wood", horse: "wood", mouse: "wood",
+  skeleton: "bone", crypt_dead: "bone", necromancer: "bone", grave_confessor: "bone",
+  black_guard: "metal", keep_knight: "metal", undead_knight: "metal", standard_bearer: "metal",
+  ghost: "spirit",
+};
+export const matterOf = (kind: string): Matter => MATTER[kind] ?? "flesh";
+
+export type StruckLook = {
+  /** colour the foe's own paint is lifted toward, and how far (1 = its normal brightness) */
+  tint: number;
+  gain: number;
+  /** bright motes (metal on metal, or a spirit coming apart): count, colour */
+  sparks: [number, number];
+  /** solid matter knocked loose: count, colour */
+  chips: [number, number];
+  /** length of the cut drawn where the blade met it, metres (0 = none), and its colour */
+  cut: number;
+  cutColor: number;
+  guarded: boolean;
+};
+
+const CHIPS: Record<Matter, number> = { flesh: 0x8c7452, bone: 0xd8ccb0, wood: 0x9a6a3c, metal: 0x4a4650, spirit: 0x8ad8c8 };
+
+export function struckLook(o: { matter: Matter; heavy?: boolean; guarded?: boolean; fire?: boolean }): StruckLook {
+  const heavy = !!o.heavy;
+  // Ember has its own burst; the foe only glows
+  if (o.fire) return { tint: 0xff8a3c, gain: 2.1, sparks: [0, 0], chips: [0, 0], cut: 0, cutColor: 0, guarded: false };
+  // turned aside: cold steel light, sparks, nothing knocked loose, and no cut
+  if (o.guarded) return { tint: 0xa9b4d8, gain: 1.6, sparks: [14, 0xffe2b0], chips: [0, 0], cut: 0, cutColor: 0, guarded: true };
+  const metal = o.matter === "metal", spirit = o.matter === "spirit";
+  return {
+    tint: metal ? 0xd6dcf0 : spirit ? 0xa8f0e0 : 0xffc890,
+    gain: heavy ? 3.4 : 2.6,
+    sparks: metal ? [heavy ? 18 : 10, 0xffd890] : spirit ? [heavy ? 12 : 7, 0x9af0e0] : [0, 0],
+    chips: spirit ? [0, 0] : [Math.round((heavy ? 14 : 7) * (metal ? 0.5 : 1)), CHIPS[o.matter]],
+    cut: heavy ? 2.5 : 1.8,
+    cutColor: spirit ? 0xb8fff0 : heavy ? 0xffd9a0 : 0xfff0d8,
+    guarded: false,
+  };
+}
+
+/** Seconds a struck foe stays lit (`Mob.flash` counts down from it). */
+export const FLASH_TIME = 0.12;
+/** 1 for the first third (the frame the blow holds), then an easy fall to 0: never a hard on and off. */
+export function flashLevel(left: number, dur = FLASH_TIME): number {
+  if (!(left > 0)) return 0;
+  const k = Math.min(1, left / dur / (2 / 3));
+  return k * k * (3 - 2 * k);
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Screen places taken this frame. Offer the newest text first: later ones give way upward. */
+export class Lanes {
+  private taken: Box[] = [];
+  private n = 0;
+  begin() {
+    this.n = 0;
+  }
+  /** The y (px, centre) at which a `w` by `h` box centred on `x` clears everything placed so far, at or above `y`. */
+  place(x: number, y: number, w: number, h: number): number {
+    for (let moved = true, guard = 0; moved && guard < 32; guard++) {
+      moved = false;
+      for (let i = 0; i < this.n; i++) {
+        const b = this.taken[i];
+        if (Math.abs(b.x - x) >= (b.w + w) / 2 || Math.abs(b.y - y) >= (b.h + h) / 2 - 0.01) continue;
+        y = b.y - (b.h + h) / 2;
+        moved = true;
+      }
+    }
+    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0 });
+    b.x = x; b.y = y; b.w = w; b.h = h;
+    this.n++;
+    return y;
+  }
+}

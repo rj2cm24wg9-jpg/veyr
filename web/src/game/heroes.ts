@@ -33,7 +33,7 @@ export type Hero = {
 /** Which modelled body a hero wears for the armour on: plate for steel and heavier, mail for iron, else the base. */
 export function heroModelUrl(models: HeroModels, armour: ArmourLook | undefined): string {
   const chest = armour?.chest;
-  if (chest === "steel" || chest === "hound" || chest === "bk") return models.plate;
+  if (chest === "steel" || chest === "hound" || chest === "bk" || chest === "grave") return models.plate;
   if (chest === "iron") return models.mail;
   return models.base;
 }
@@ -46,7 +46,7 @@ export const HEROES: readonly Hero[] = [
     blurb: "Twenty winters on the March roads. Long-haired, scarred and patient; he has buried better men and means not to join them.",
     skin: 2,
     hairColor: 1,
-    colours: [0x3c4a34, 0x4a3a2a, 0x2e3440, 0x5a2a22, 0x50483a, 0x23201c],
+    colours: [0x4a3a2a, 0x3c4a34, 0x2e3440, 0x5a2a22, 0x50483a, 0x23201c],
     colourSlot: "cloak",
     build: {
       heroic: true, frame: 1.06, height: 1.83, hairStyle: "mane", beardStyle: "full", outfit: "leathers", hood: false,
@@ -158,3 +158,9 @@ export const HEROES: readonly Hero[] = [
 export function heroOf(index: number | undefined): Hero | null {
   return index != null && index >= 0 && index < HEROES.length ? HEROES[index] : null;
 }
+
+/**
+ * What the picker offers: every hero with a finished modelled body, then -1, the Unmarked (the player's own build, hair,
+ * beard and coat). The rest of the roster keeps its place in the save format and joins when its body is made.
+ */
+export const PICKABLE: readonly number[] = [...HEROES.flatMap((h, i) => (h.models ? [i] : [])), -1];

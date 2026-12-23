@@ -1,5 +1,5 @@
 // U-11: the painted survey, on a production preview in headless Chromium / SwiftShader.
-//   node scripts/map.mjs [--url http://127.0.0.1:4173/] [--out dir]
+//   node scripts/map.mjs [--url http://127.0.0.1:4173/] [--out dir] [--only desktop|phone|phone-wide]
 import { mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
@@ -82,7 +82,11 @@ async function layout(page) {
   });
 }
 
-for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844, 390, true]]) {
+// CI runs one profile per parallel job (Docs/testing/ci-speed.md); default is all three.
+const only = arg("only", "");
+const PROFILES = { desktop: [1280, 720, false], phone: [390, 844, true], "phone-wide": [844, 390, true] };
+if (only && !PROFILES[only]) { console.error(`--only must be one of ${Object.keys(PROFILES).join(", ")} (got ${only})`); process.exit(1); }
+for (const [width, height, touch] of (only ? [PROFILES[only]] : Object.values(PROFILES))) {
   const tag = `${width}x${height}`;
   const short = height === 390;
   const h = await open({ url, width, height, touch, seed: 11 });
@@ -100,8 +104,21 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
     await page.keyboard.press("KeyM");
     await mode(page, "play");
     ok(true, "M toggles the map");
+    // Record the banner as it appears: it lives only ~5.2s wall-clock, and on
+    // slow SwiftShader frames a poll can miss it entirely even though it showed.
+    await page.evaluate(() => {
+      window.__coldBanner = "";
+      const record = () => {
+        const b = document.querySelector(".vm-banner small");
+        if (b) window.__coldBanner = b.textContent;
+      };
+      record();
+      new MutationObserver(record).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
     await V("teleport", 1.5, -22, "over");
-    await page.getByText("You should have died on that bridge. You woke in Hearthfen instead.").waitFor({ timeout });
+    await page.waitForFunction(
+      () => window.__coldBanner === "You should have died on that bridge. You woke in Hearthfen instead.",
+      null, { timeout, polling: 100 });
     await V("teleport", -38, -26, "over");
     await page.waitForFunction(() => !document.querySelector(".vm-prompt"), null, { timeout, polling: 100 });
     await hit(page, ".vm-minimap-button", touch);
@@ -116,7 +133,7 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
     ok(initial.name === "Hearthfen & the Giant Forest", "names the land the player is in");
     // the nine lands in their order, then the optional mine appended after them (as src/game/data/chart.test.ts)
     const NINE = ["over", "castle", "kingdom", "hunt", "kennel", "mire", "keep", "waste", "citadel"];
-    ok(initial.lands.map((l) => l.id).join() === [...NINE, "mine"].join() && initial.lands[0].here && initial.lands.filter((l) => l.here).length === 1,
+    ok(initial.lands.map((l) => l.id).join() === [...NINE, "mine", "burger"].join() && initial.lands[0].here && initial.lands.filter((l) => l.here).length === 1,
       `nine lands in order then the optional mine, the current one marked (${initial.lands.map((l) => l.id).join(", ")})`);
     ok(initial.lands.slice(1).every((l) => l.unseen && l.t === "Not yet reached"), "lands not visited are not named");
     ok(/Shrine found: Hearthfen bedroll/.test(initial.label) && !/Ruined shrine/.test(initial.label), "only the found shrine is on the chart");
@@ -174,7 +191,7 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
     }
     if (out) {
       const file = resolve(out, `map-${tag}.png`);
-      await page.screenshot({ path: file, timeout: 60000, animations: "disabled" });
+      await page.screenshot({ path: file, timeout: 30000, animations: "disabled" });
       ok(statSync(file).size > 0, `wrote ${file}`);
     }
     await page.keyboard.press("Escape");

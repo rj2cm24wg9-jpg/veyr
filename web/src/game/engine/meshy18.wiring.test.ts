@@ -31,7 +31,8 @@ const GAME_TS = readFileSync(at("../Game.ts"), "utf8");
 // wpn_bram_maul, the BOSS-01 boss reward, not a MESHY-18 addition.
 // Re-baselined on each rebase as main grows (166 at f2b6afa, 169 at 2e4b38d, 174 at 08124eb, 178 at a44d40d with boss drops and the
 // bow/staff families): the extra ids landed through other merged PRs; this PR adds none (items.ts is untouched).
-const ITEM_COUNT_AT_F95C843 = 183; // 178 on main, plus the five ARCHER-PATH-01 bows
+// NIGHT-01 adds fifteen: the night creatures' twelve materials and trophies, and silk bandage, nightwatch draught, bear stew.
+const ITEM_COUNT_AT_F95C843 = 199; // 178 on main, plus the five ARCHER-PATH-01 bows, plus STEVIE-01's wpn_stevie_flipper, plus NIGHT-01's fifteen
 
 for (const a of MESHY18) {
   test(`${a.key}: Game.ts loads its shipped URL`, () => {
@@ -63,11 +64,10 @@ test("non-shield weapons get no MESHY-18 held visual (axe and pick are WEAPONS-0
   assert.deepEqual(resolveMeshy18Held({ id: "wpn_iron_axe", family: "axe", moveset: "axe" }), null);
 });
 
-test("any shield-moveset item gets the round shield visual", () => {
-  assert.deepEqual(resolveMeshy18Held({ id: "arm_iron_shield", family: "shield", moveset: "shield" }), {
-    key: "shared_shield_round_wood",
-    slot: "handslot.l",
-  });
+test("only the wooden shields get the round wood visual, so each tier keeps its own shield", () => {
+  for (const id of ["arm_stump_shield", "arm_home_bronze_shield"])
+    assert.equal(resolveMeshy18Held({ id, family: "shield", moveset: "shield" })?.key, "shared_shield_round_wood", id);
+  for (const id of ["arm_iron_shield", "arm_steel_kite"]) assert.equal(resolveMeshy18Held({ id, family: "shield", moveset: "shield" }), null, id);
 });
 
 test("KTX2 routing covers all 8 shipped GLBs and no WebP model", () => {

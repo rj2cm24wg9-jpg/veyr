@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Look } from "../game/Game";
 import type { StackJson } from "../net/realm";
-import { HEROES, heroOf } from "../game/heroes";
-import { HAIRS, SKINS, heroLook } from "../game/look";
+import { PICKABLE, heroOf } from "../game/heroes";
+import { BODY_NAMES, COATS, HAIRS, HAIR_STYLES, SKINS, heroLook } from "../game/look";
 
 /**
  * CHAR-HEROES: the hero selection screen. The chosen hero stands as the live 3D model on the
@@ -16,8 +16,12 @@ import { HAIRS, SKINS, heroLook } from "../game/look";
  */
 const hex = (c: number) => "#" + c.toString(16).padStart(6, "0");
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
-/** "Ser Hallam Voss" is Hallam, "Brother Oswin" is Oswin */
-const shortName = (n: string) => n.replace(/^(Ser|Brother) /, "").split(" ")[0];
+/** "Ser Hallam Voss" is Hallam, "The Unmarked" is Unmarked */
+const shortName = (n: string) => n.replace(/^(Ser|Brother|The) /, "").split(" ")[0];
+/** the player's own character: no hero, so the build, hair, beard and coat are theirs to choose */
+const UNMARKED = { id: "unmarked", name: "The Unmarked", title: "No class, no mark", blurb: "The seals do not know you. Make them your own.", colours: COATS, colourSlot: "coat" } as const;
+const entry = (i: number) => heroOf(i) ?? UNMARKED;
+const STYLES = HAIR_STYLES.map((s) => (s === "bald" ? "Shaved" : s[0].toUpperCase() + s.slice(1)));
 const SLOT_LABEL = { cloak: "Cloak", tabard: "Tabard", coat: "Coat", fur: "Furs", sash: "Sash" } as const;
 
 export function HeroPicker({
@@ -32,7 +36,7 @@ export function HeroPicker({
 }: {
   api: GameApi;
   mode: "new" | "edit";
-  /** the look to start on (a character's own when editing); a look from before the roster starts on the first hero */
+  /** the look to start on (a character's own when editing); one from before the roster is the Unmarked */
   initial?: Look;
   /** the character's gear, kept on the preview when editing */
   items?: StackJson[];
@@ -41,7 +45,7 @@ export function HeroPicker({
   onConfirm: (name: string, look: Look) => void | Promise<void>;
   error?: string;
 }) {
-  const start = initial && heroOf(initial.hero) ? initial : heroLook(0);
+  const start = initial ?? heroLook(PICKABLE[0]);
   const [look, setLook] = useState<Look>(start);
   const [name, setName] = useState(charName);
   const [busy, setBusy] = useState(false);
@@ -52,8 +56,15 @@ export function HeroPicker({
     setZoom(c);
     api.zoomPreview(c);
   };
-  const idx = look.hero ?? 0;
-  const hero = HEROES[idx];
+  const title = mode === "new" ? "Choose your hero" : `Appearance · ${charName}`;
+  const confirmText = mode === "new" ? "Create" : "Save appearance";
+  const needsName = mode === "new" && !name.trim();
+  const own = !heroOf(look.hero);
+  const cur = own ? -1 : look.hero!;
+  // a character saved with a hero not on offer keeps its place while it is edited
+  const [picks] = useState(() => (PICKABLE.includes(cur) ? PICKABLE : [cur, ...PICKABLE]));
+  const idx = picks.indexOf(cur);
+  const hero = entry(cur);
 
   // the model is rebuilt from the look on every change; the creator mode itself is entered by the caller
   const first = useRef(true);
@@ -67,12 +78,11 @@ export function HeroPicker({
   }, [look]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (d: number) => {
-    const n = (idx + d + HEROES.length) % HEROES.length;
-    setLook(heroLook(n));
+    setLook(heroLook(picks[(idx + d + picks.length) % picks.length]));
     api.spinPreview(0);
   };
   const choose = (n: number) => {
-    if (n !== idx) setLook(heroLook(n));
+    if (n !== idx) setLook(heroLook(picks[n]));
   };
   const set = (p: Partial<Look>) => setLook({ ...look, ...p });
 
@@ -104,7 +114,7 @@ export function HeroPicker({
   };
 
   const confirm = async () => {
-    if (mode === "new" && !name.trim()) {
+    if (needsName) {
       setLocalErr("Give your character a name.");
       return;
     }
@@ -120,6 +130,9 @@ export function HeroPicker({
   return (
     <div
       className="vm-creator vm-heroes"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
       onWheel={(e) => {
         if ((e.target as HTMLElement).closest(".vm-hero-panel")) return;
         zoomTo(zoom - e.deltaY * 0.0015);
@@ -127,9 +140,9 @@ export function HeroPicker({
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={onUp}>
       <div className="vm-creator-panel vm-scroll vm-hero-panel">
         <div className="vm-hero-kicker">
-          {mode === "new" ? "Choose your hero" : `Appearance · ${charName}`}
+          {title}
           <span>
-            {idx + 1} / {HEROES.length}
+            {idx + 1} / {picks.length}
           </span>
         </div>
         <h2 className="vm-hero-name" aria-live="polite">
@@ -138,55 +151,90 @@ export function HeroPicker({
         <div className="vm-hero-title">{hero.title}</div>
         <p className="vm-hero-blurb">{hero.blurb}</p>
         <div className="vm-hero-roster" role="listbox" aria-label="Heroes">
-          {HEROES.map((h, i) => (
+          {picks.map(entry).map((h, i) => (
             <button key={h.id} role="option" aria-selected={i === idx} className={i === idx ? "on" : ""} onClick={() => choose(i)} title={h.name}>
               <i>{ROMAN[i]}</i>
               <span>{shortName(h.name)}</span>
             </button>
           ))}
         </div>
+        {own && (
+          <>
+            <div className="vm-field">
+              <label>Build</label>
+              <div className="vm-seg" role="group" aria-label="Build">
+                {BODY_NAMES.map((b, i) => (
+                  <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as Look["body"] })}>
+                    {b}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="vm-field">
+              <label>Hair</label>
+              <div className="vm-seg" role="group" aria-label="Hair style">
+                {STYLES.map((s, i) => (
+                  <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} onClick={() => set({ hair: i as Look["hair"] })}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="vm-field">
+              <label>Beard</label>
+              <div className="vm-seg" role="group" aria-label="Beard">
+                <button className={look.beard === 0 ? "on" : ""} aria-pressed={look.beard === 0} onClick={() => set({ beard: 0 })}>
+                  Clean-shaven
+                </button>
+                <button className={look.beard === 1 ? "on" : ""} aria-pressed={look.beard === 1} onClick={() => set({ beard: 1 })}>
+                  Bearded
+                </button>
+              </div>
+            </div>
+          </>
+        )}
         <div className="vm-field">
           <label>{SLOT_LABEL[hero.colourSlot]}</label>
-          <div className="vm-swatches">
+          <div className="vm-swatches" role="group" aria-label={SLOT_LABEL[hero.colourSlot]}>
             {hero.colours.map((c, i) => (
-              <button key={c} className={look.coat === i ? "on" : ""} style={{ background: hex(c) }} onClick={() => set({ coat: i })} aria-label={SLOT_LABEL[hero.colourSlot] + " colour " + (i + 1)} />
+              <button key={c} className={look.coat === i ? "on" : ""} style={{ background: hex(c) }} onClick={() => set({ coat: i })} aria-label={SLOT_LABEL[hero.colourSlot] + " colour " + (i + 1)} aria-pressed={look.coat === i} />
             ))}
           </div>
         </div>
         <div className="vm-hero-two">
           <div className="vm-field">
             <label>Skin</label>
-            <div className="vm-swatches small">
+            <div className="vm-swatches small" role="group" aria-label="Skin">
               {SKINS.map((c, i) => (
-                <button key={c} className={look.skin === i ? "on" : ""} style={{ background: hex(c) }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} />
+                <button key={c} className={look.skin === i ? "on" : ""} style={{ background: hex(c) }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={look.skin === i} />
               ))}
             </div>
           </div>
           <div className="vm-field">
-            <label>Hair</label>
-            <div className="vm-swatches small">
+            <label>Hair colour</label>
+            <div className="vm-swatches small" role="group" aria-label="Hair colour">
               {HAIRS.map((c, i) => (
-                <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: hex(c) }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} />
+                <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: hex(c) }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={look.hairColor === i} />
               ))}
             </div>
           </div>
         </div>
         {mode === "new" && (
           <div className="vm-field">
-            <label>Name</label>
-            <input value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
+            <label htmlFor="vm-creator-name">Name</label>
+            <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
           </div>
         )}
-        <p className="vm-hero-note">Appearance only. Every hero levels, fights and wears every armour the same way, and you can change it later from your character list.</p>
+        <p className="vm-hero-note">Appearance only. Everyone levels, fights and wears armour the same way, and you can change it later from your character list.</p>
         <div className="vm-creator-actions">
           <button className="vm-mbtn" onClick={back}>
             Back
           </button>
-          <button className="vm-mbtn primary" disabled={busy || (mode === "new" && !name.trim())} onClick={confirm}>
-            {busy ? "…" : mode === "new" ? "Create" : "Save appearance"}
+          <button className="vm-mbtn primary" disabled={busy || needsName} aria-label={`${confirmText}${busy ? ", working" : needsName ? ", give your character a name first" : ""}`} onClick={confirm}>
+            {busy ? "…" : confirmText}
           </button>
         </div>
-        {(error || localErr) && <p className="vm-err">{error || localErr}</p>}
+        {(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}
       </div>
       <div className="vm-hero-stage">
         <button className="vm-hero-arrow prev" onClick={() => go(-1)} aria-label="Previous hero">

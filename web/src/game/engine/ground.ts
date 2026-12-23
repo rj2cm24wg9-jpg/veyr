@@ -72,7 +72,7 @@ export function groundHeights(kind: GroundKind, n = GROUND_SIZE): Float32Array {
     for (let i = 0; i < tufts; i++) {
       const cx = r() * n, cy = r() * n, lean = r() * Math.PI * 2, blades = 4 + Math.floor(r() * 5);
       for (let b = 0; b < blades; b++) {
-        const ang = lean + (r() - 0.5) * 2.2, len = (4 + r() * 9) * (n / 256), top = 0.55 + r() * 0.45;
+        const ang = lean + (r() - 0.5) * 2.2, len = (4 + r() * 9) * (n / GROUND_SIZE), top = 0.55 + r() * 0.45;
         for (let t = 0; t <= len; t += 0.5) {
           const k = t / len;
           const i2 = at(Math.round(cx + Math.cos(ang) * t), Math.round(cy + Math.sin(ang) * t));
@@ -87,7 +87,7 @@ export function groundHeights(kind: GroundKind, n = GROUND_SIZE): Float32Array {
     const stones = Math.round((n * n) / 420);
     for (let i = 0; i < stones; i++) {
       const cx = r() * n, cy = r() * n, big = r() < 0.18;
-      const rad = (big ? 4 + r() * 5 : 1.2 + r() * 2.6) * (n / 256), top = big ? 0.75 + r() * 0.25 : 0.5 + r() * 0.3;
+      const rad = (big ? 4 + r() * 5 : 1.2 + r() * 2.6) * (n / GROUND_SIZE), top = big ? 0.75 + r() * 0.25 : 0.5 + r() * 0.3;
       const sq = 0.7 + r() * 0.6, R = Math.ceil(rad * 1.5);
       for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
         const d = Math.hypot(dx * sq, dy / sq) / rad;
@@ -175,11 +175,10 @@ export function splatOf(r: number, g: number, b: number, slope: number, path = 0
   return [turf, soil, rock];
 }
 
-/** Adds the three-layer ground to a Lambert terrain material. The geometry needs a vec3 `splat` attribute. */
+/** Adds the three-layer ground to a terrain material. The geometry needs a vec3 `splat` attribute. */
 export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
-  const far = !lowTier();
   const uniforms = {
     uGrTurf: { value: layerTex("turf") },
     uGrSoil: { value: layerTex("soil") },
@@ -187,6 +186,7 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
     uGrBump: { value: Number(bump.toFixed(2)) },
   };
   mat.onBeforeCompile = (shader, renderer) => {
+    const far = !lowTier(); // read as each program is built: a quality change rebuilds it (engine/surface.ts)
     prev?.call(mat, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -198,7 +198,7 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
         `#include <common>
         uniform sampler2D uGrTurf; uniform sampler2D uGrSoil; uniform sampler2D uGrRock; uniform float uGrBump;
         varying vec3 vGrSplat; varying vec3 vGrW;
-        vec2 grN = vec2(0.0);`,
+        vec2 grN = vec2(0.0); float grR = 0.95;`,
       )
       .replace(
         "#include <color_fragment>",
@@ -223,15 +223,18 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
           diffuseColor.rgb *= 0.5 + gl.r;
           // turf: a little warm-cool drift so a meadow is not one green
           diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 1.0, 0.86) + (ta.a - 0.5) * vec3(0.0, 0.12, 0.0), gw.x * 0.6);
+          // turf is matt, trodden soil a little less, and stone catches the light; what stands proud is worn smoother
+          grR = dot(gw, vec3(0.97, 0.92, 0.8)) - (gl.a - 0.5) * 0.14;
           grN = (gl.gb - 0.5) * 2.0 * uGrBump * (1.0 - smoothstep(70.0, 160.0, gDist) * 0.7);
         }`,
       )
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(grR, 0.5, 1.0);")
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         normal = normalize(normal + (viewMatrix * vec4(grN.x, 0.0, grN.y, 0.0)).xyz);`,
       );
   };
-  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|ground${far ? 2 : 1}`;
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|ground${lowTier() ? 1 : 2}`;
   return mat;
 }

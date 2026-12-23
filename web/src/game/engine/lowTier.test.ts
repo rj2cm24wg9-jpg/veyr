@@ -3,7 +3,16 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readGlb } from "./glbInfo.ts";
-import { LOW_TIER_MODELS, setLowTierModels, tierModelUrl } from "./lowTier.ts";
+import { LOW_TIER_MODELS, setLowTierModels, starterScatter, tierModelUrl } from "./lowTier.ts";
+
+test("starter scatter reductions are opt-in and exclusive to Low", () => {
+  assert.equal(starterScatter("low", false), null);
+  for (const quality of ["medium", "high", "ultra"]) {
+    assert.equal(starterScatter(quality, true), starterScatter(quality, false));
+    assert.equal(starterScatter(quality, true), null);
+  }
+  assert.deepEqual(starterScatter("low", true), { forest: 52, clutter: 32, fern: 36, near: 40 });
+});
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const MODELS_DIR = at("../../../public/models/");

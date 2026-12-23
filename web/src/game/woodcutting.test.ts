@@ -81,6 +81,16 @@ test("woodcutting: each cut shows, then the tree falls, lies, goes, sprouts and 
   assert.equal(g.seen.landed, 1);
 });
 
+test("woodcutting: a model planted on a tree that can be felled is cleared away, however late it loads; its neighbours stay", () => {
+  const g = grove(), home = (g.nodes[0] as unknown as { mesh: THREE.Object3D }).mesh.parent!;
+  g.run(0.1);
+  const put = (x: number) => { const o = new THREE.Group(); o.position.set(x, 1, 0); home.add(o); return o; };
+  const on = put(200), beside = put(203);
+  g.run(0.1);
+  assert.equal(on.visible, false);
+  assert.ok(beside.visible && g.nodes.every((n) => (n as unknown as { mesh: THREE.Object3D }).mesh.visible));
+});
+
 test("woodcutting: another player's log is left on the ground, and a tree already cut on arrival does not fall again", () => {
   const g = grove();
   g.state.set(g.nodes[1].id, 0);

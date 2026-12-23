@@ -176,6 +176,42 @@ export function leafLit<T extends THREE.Material>(mat: T): T {
   return mat;
 }
 
+/**
+ * A pine out of a broadleaf's own leaf cards. `aPine` holds where each card corner sits in the pine (w is 0 on wood, which
+ * both share) and `aKind`, one per tree, is 1 for a pine, so the two kinds stand in one draw with no triangle added.
+ * Geometry without them reads aKind as 0 and is left alone.
+ */
+const PINE_NORMAL_GLSL = /* glsl */ `#include <beginnormal_vertex>
+        if (aKind * aPine.w > 0.5) objectNormal = normalize(vec3(aPine.x, 0.55 * length(aPine.xz) + 0.25, aPine.z));`;
+const PINE_GLSL = /* glsl */ `float sway = aSway;
+        if (aKind * aPine.w > 0.5) {
+          transformed = aPine.xyz;
+          sway = max(0.0, aPine.y - 2.0) * 0.23;
+          #ifdef USE_MAP
+            vMapUv.y += 0.5; // the atlas' needles sit over its oak leaves
+          #endif
+          #ifdef USE_COLOR
+            // dark in under the boughs, lighter at their tips and toward the top
+            vColor.rgb = vec3(1.0, 1.1, 0.88) * (0.52 + 0.34 * min(1.0, length(aPine.xz) / 1.3) + 0.045 * aPine.y);
+          #endif
+        }`;
+
+/** Where the leaf cards of `whole` (four corners each, after its `wood` vertices) sit when the tree is a pine: tiers of drooping boughs. */
+export function pineCards(whole: THREE.BufferGeometry, wood: number) {
+  const uv = whole.getAttribute("uv"), n = uv.count, out = new Float32Array(n * 4), cards = (n - wood) / 4, r = rng(811);
+  const tiers = Math.round(cards / 4);
+  for (let c = 0; c < cards; c++) {
+    const tier = Math.min(tiers - 1, Math.floor((c * tiers) / cards)), first = Math.ceil((tier * cards) / tiers), around = Math.ceil(((tier + 1) * cards) / tiers) - first;
+    const t = tier / (tiers - 1), reach = (1.75 - 1.2 * t) * (0.9 + r() * 0.2), top = 3.95 + 3.85 * t + r() * 0.12, drop = 1.8 - 0.35 * t;
+    const a = ((c - first + (tier % 2) * 0.5) / around) * Math.PI * 2 + (r() - 0.5) * 0.25, half = Math.tan(Math.PI / around) * reach * 1.3;
+    for (let m = 0; m < 4; m++) {
+      const i = wood + c * 4 + m, side = uv.getX(i) < 0.25 ? -1 : 1, outer = m < 2, d = outer ? reach : 0.02, w = side * (outer ? half : 0.1 + reach * 0.3);
+      out.set([Math.sin(a) * d + Math.cos(a) * w, outer ? top - drop + side * (r() - 0.5) * 0.2 : top, Math.cos(a) * d - Math.sin(a) * w, 1], i * 4);
+    }
+  }
+  return new THREE.BufferAttribute(out, 4);
+}
+
 /** Wind for baked (merged) geometry: the sway weight is a per-vertex attribute, not local height. */
 export function windyBaked<T extends THREE.Material>(mat: T, strength: number): T {
   const uniforms = { uWindBakedStrength: { value: Number(strength.toFixed(3)) } };
@@ -186,10 +222,12 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
     shader.uniforms.uStir = brush.stir;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway; attribute vec4 aPine; attribute float aKind;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
+      .replace("#include <beginnormal_vertex>", PINE_NORMAL_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
+        ${PINE_GLSL}
         {
           mat4 wm = modelMatrix;
           #ifdef USE_INSTANCING
@@ -197,9 +235,9 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
           #endif
           vec3 at = (wm * vec4(position, 1.0)).xyz;
           float front = vFront(at.xz, uTime);
-          transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * aSway * vLean(at.xz, uTime, front, uWind)));
+          transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * sway * vLean(at.xz, uTime, front, uWind)));
           // wood samples the atlas corner (uv 0.012) and stays stiff; boughs of leaves toss, low ones too, and every card shivers
-          float leafy = step(0.03, uv.x) * min(1.0, aSway * 5.0), bough = dot(floor(at / 2.5), vec3(1.7, 2.9, 2.3));
+          float leafy = step(0.03, uv.x) * min(1.0, sway * 5.0), bough = dot(floor(at / 2.5), vec3(1.7, 2.9, 2.3));
           float toss = leafy * min(uWind, 1.6) * front;
           transformed += vLocal(mat3(wm), VWIND * (toss * (0.42 + 0.2 * sin(uTime * 3.1 + bough))));
           transformed.y += toss * 0.24 * sin(uTime * 2.6 + bough * 1.3);

@@ -3,6 +3,7 @@ import { stepBrush } from "./engine/brush.ts";
 import { FibreStands, flaxGeo, type FibreNode } from "./fibre.ts";
 import { lowTier } from "./engine/lowTier.ts";
 import { rng } from "./engine/noise.ts";
+import { isPine } from "./world/pine.ts";
 import { surface } from "./engine/surface.ts";
 import { tag } from "./engine/tag.ts";
 import { FallingTree, LogPile, clearFall, newLog, type Ground, type LogBody, type Solid } from "./systems/timber.ts";
@@ -54,8 +55,9 @@ export function fallAngle(t: number) {
 
 type Rgb = readonly [number, number, number];
 const BARK: Rgb = [0.2, 0.13, 0.075], PALE: Rgb = [0.72, 0.5, 0.27], HEART: Rgb = [0.42, 0.24, 0.1], CUT: Rgb = [0.12, 0.06, 0.025];
-/** Forester's paint: limewash for young wood, copper for oak, old gold for ironwood. */
-const PAINT: readonly Rgb[] = [[0.62, 0.54, 0.39], [0.66, 0.24, 0.07], [0.7, 0.47, 0.1]];
+const BONE: Rgb = [0.9, 0.82, 0.64], COPPER: Rgb = [0.72, 0.2, 0.05], GOLD: Rgb = [0.8, 0.52, 0.1];
+/** Forester's marks, a broad band of paint and a cloth tied over it: bone and copper on pine, the reverse on oak, old gold on ironwood. */
+const PAINT: readonly (readonly [Rgb, Rgb])[] = [[BONE, COPPER], [COPPER, BONE], [GOLD, BONE]];
 
 /** Coloured triangles gathered by hand, so every part shares one small vertex layout. */
 class Shape {
@@ -79,23 +81,28 @@ class Shape {
 const trunkR = (y: number) => 0.178 - y * 0.0185;
 const leanX = (y: number) => -0.0125 * y, leanZ = (y: number) => 0.0155 * y;
 
-/** Two brushed rings and an axe blaze on the trunk. */
-export function markGeo(paint: Rgb) {
-  const s = new Shape(), n = 10;
-  const ring = (y0: number, h: number) => {
+/** A broad brushed band, readable from across a clearing on a phone, with a cloth knotted round it whose tails hang down the paint. */
+export function markGeo(paint: Rgb, cloth: Rgb = paint) {
+  const s = new Shape();
+  const ring = (n: number, y0: number, h: number, out: number, rough: number, c: Rgb) => {
     let first = 0;
     for (let i = 0; i <= n; i++) {
-      const a = (i / n) * Math.PI * 2, wob = Math.sin(i % n * 2.4 + y0 * 9) * 0.018;
-      for (const y of [y0 + wob * 0.4, y0 + h + wob]) {
-        const r = trunkR(y) + 0.02, k = y > y0 + h / 2 ? 1 : 0.8;
-        const id = s.v(leanX(y) + Math.sin(a) * r, y, leanZ(y) + Math.cos(a) * r, [paint[0] * k, paint[1] * k, paint[2] * k]);
+      const a = (i / n) * Math.PI * 2, wob = Math.sin(i % n * 2.4 + y0 * 9) * rough;
+      for (const y of [y0 + wob * 0.6, y0 + h + wob]) {
+        const r = trunkR(y) + out, k = y > y0 + h / 2 ? 1 : 0.8;
+        const id = s.v(leanX(y) + Math.sin(a) * r, y, leanZ(y) + Math.cos(a) * r, [c[0] * k, c[1] * k, c[2] * k]);
         if (!i && y < y0 + h / 2) first = id;
       }
       if (i) { const b = first + i * 2; s.quad(b - 2, b, b + 1, b - 1); }
     }
   };
-  ring(1.42, 0.17);
-  ring(1.72, 0.07);
+  ring(8, 1.2, 0.56, 0.02, 0.035, paint);
+  ring(8, 1.68, 0.11, 0.027, 0.012, cloth);
+  // a pair of tails on each side, parting as they hang, so the knot shows from most ways round
+  for (const [a, lean, y1] of [[0.5, -0.5, 1.42], [0.6, 0.35, 1.31], [3.6, -0.4, 1.33], [3.7, 0.5, 1.45]]) {
+    const at = (da: number, y: number, k: number) => { const r = trunkR(y) + 0.033; return s.v(leanX(y) + Math.sin(a + da) * r, y, leanZ(y) + Math.cos(a + da) * r, [cloth[0] * k, cloth[1] * k, cloth[2] * k]); };
+    s.quad(at(-0.12, 1.72, 1), at(lean - 0.2, y1, 0.75), at(lean + 0.2, y1 + 0.05, 0.85), at(0.12, 1.72, 1));
+  }
   return s.done();
 }
 
@@ -161,6 +168,19 @@ export function shootGeo() {
   return s.done();
 }
 
+/** A pine seedling at the stump, one unit tall: a leader with three skirts of needles. */
+export function seedlingGeo() {
+  const s = new Shape(), dark: Rgb = [0.05, 0.1, 0.045], tip: Rgb = [0.2, 0.31, 0.12];
+  for (let t = 0; t < 3; t++) {
+    const top = s.v(0.17, 0.5 + t * 0.25, 0, dark), r = 0.27 - t * 0.075, y = 0.16 + t * 0.24;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + t * 0.5, p = (da: number, k: number, dy: number, c: Rgb) => s.v(0.17 + Math.sin(a + da) * r * k, y + dy, Math.cos(a + da) * r * k, c);
+      s.quad(top, p(-0.42, 0.72, 0.07, dark), p(0, 1, 0, tip), p(0.42, 0.72, 0.07, dark));
+    }
+  }
+  return s.done();
+}
+
 type Tree = {
   node: ChopTree; i: number; slot: number; size: number; turn: number; left: number;
   /** seconds since the last cut, since it was felled, since it stood again */
@@ -176,7 +196,7 @@ const NONE: readonly object[] = [];
 const UP = new THREE.Vector3(0, 1, 0);
 const pos = new THREE.Vector3(), scale = new THREE.Vector3(), axis = new THREE.Vector3();
 const quat = new THREE.Quaternion(), yaw = new THREE.Quaternion();
-const m4 = new THREE.Matrix4(), local = new THREE.Matrix4();
+const m4 = new THREE.Matrix4(), local = new THREE.Matrix4(), band = new THREE.Matrix4();
 const smooth = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 
 /**
@@ -193,12 +213,16 @@ export class Woodcutting {
   private readonly shoots: number[] = [];
   private readonly logIds: number[] = [];
   private readonly paint: number[];
+  /** what grows back: leafy shoots, or a seedling where a pine stood */
+  private readonly shoot: number[];
   private readonly fibre = new FibreStands(flaxGeo());
   private readonly logs: (Log | null)[] = Array(MAX_LOGS).fill(null);
   private from: readonly unknown[] | null = null;
   private trees: Tree[] = [];
   private patches: Patch[] = [];
   private mine = 9;
+  /** how many things the zone held when its harvest trees were last cleared of props */
+  private dressed = -1;
   /** the ground height used when the world gives none */
   private level = 0;
   private readonly pile: LogPile;
@@ -208,7 +232,7 @@ export class Woodcutting {
     this.fx = fx;
     this.ground = (x, z) => (fx.ground ? fx.ground(x, z) : this.level);
     this.pile = new LogPile(this.ground, fx.solid);
-    const parts = [...PAINT.map(markGeo), notchGeo(), logGeometry(), shootGeo()];
+    const parts = [...PAINT.map(([band, cloth]) => markGeo(band, cloth)), notchGeo(), logGeometry(), shootGeo(), seedlingGeo()];
     const verts = parts.reduce((n, g) => n + g.getAttribute("position").count, 0), index = parts.reduce((n, g) => n + g.index!.count, 0);
     const mat = surface({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 });
     this.root = tag(new THREE.BatchedMesh(MAX_TREES * 3 + MAX_LOGS, verts, index, mat), "prop", "shared");
@@ -218,6 +242,7 @@ export class Woodcutting {
     this.root.frustumCulled = false;
     const ids = parts.map((g) => { const id = this.root.addGeometry(g); g.dispose(); return id; });
     this.paint = ids.slice(0, 3);
+    this.shoot = [ids[5], ids[6]];
     const add = (geo: number) => { const id = this.root.addInstance(geo); this.root.setVisibleAt(id, false); return id; };
     for (let i = 0; i < MAX_TREES; i++) { this.marks.push(add(ids[0])); this.notches.push(add(ids[3])); this.shoots.push(add(ids[5])); }
     for (let i = 0; i < MAX_LOGS; i++) this.logIds.push(add(ids[4]));
@@ -237,6 +262,7 @@ export class Woodcutting {
       if (k > 0) p.body.scale.setScalar(k);
     }
     this.fibre.update(dt, left as unknown as Left, regrow, REGROW_SECONDS, hero, (away) => (low ? gatherSize(away, FIBRE_RADIUS) : away < 140 ? 1 : 0));
+    this.clear();
     let any = false;
     for (const t of this.trees) any = this.tree(t, dt, (left as unknown as Left)(t.node), regrow(t.node.id), hero) || any;
     if (this.logs.some(Boolean)) {
@@ -247,12 +273,28 @@ export class Woodcutting {
     this.root.visible = any;
   }
 
+  /**
+   * A tree that can be felled stands alone on its spot. The world dresses wood nodes with models nobody can cut, which hid
+   * the paint and were still standing once the tree was down. They load late, so look again whenever something is added.
+   */
+  private clear() {
+    const home = this.trees[0]?.node.mesh.parent;
+    if (!home || home.children.length === this.dressed) return;
+    this.dressed = home.children.length;
+    for (const o of home.children) {
+      if ((o as THREE.InstancedMesh).isInstancedMesh) continue; // the trees themselves, and everything planted in bulk
+      const { x, z } = o.position;
+      if (this.trees.some(({ node: n }) => Math.abs(n.x - x) < 0.01 && Math.abs(n.z - z) < 0.01)) o.visible = false;
+    }
+  }
+
   /** Another zone's trees: leave the old ones as their own builder had them. */
   private enter(nodes: readonly object[], left: Left) {
     for (const t of this.trees) if (t.moved) this.stand(t, t.left > 0 ? 1 : 0);
     this.logs.fill(null);
     for (const id of [...this.marks, ...this.notches, ...this.shoots, ...this.logIds]) this.root.setVisibleAt(id, false);
     this.from = nodes;
+    this.dressed = -1;
     const seen = new Map<THREE.Object3D, number>();
     this.trees = [];
     this.patches = [];
@@ -277,6 +319,7 @@ export class Woodcutting {
       if (slot >= MAX_TREES) break;
       this.trees.push({ node: n, i, slot, size: treeSize(n.tier), turn: treeTurn(i), left: left(n), cut: 9, fell: 99, rise: 99, dx: 0, dz: 1, landed: true, moved: false, body: null });
       this.root.setGeometryIdAt(this.marks[slot], this.paint[n.tier >= 4 ? 2 : n.tier >= 2 ? 1 : 0]);
+      this.root.setGeometryIdAt(this.shoots[slot], this.shoot[isPine(n) ? 1 : 0]);
     }
     this.fibre.enter(fibre, left);
   }
@@ -333,7 +376,12 @@ export class Woodcutting {
 
     const alive = left > 0 || (busy && size > 0.98);
     const mark = near && alive, notch = mark && left < n.max, shoot = near && left <= 0 && !busy;
-    this.put(this.marks[t.slot], mark);
+    if (mark) { // the paint comes up through the bark as the player nears, so it never blinks on
+      const k = 0.78 + 0.22 * smooth((MARK_RANGE - away) / 6);
+      band.multiplyMatrices(m4, local.makeScale(k, 1, k));
+      this.root.setMatrixAt(this.marks[t.slot], band);
+    }
+    this.root.setVisibleAt(this.marks[t.slot], mark);
     if (notch) {
       const deep = Math.min(1, (n.max - left) / Math.max(1, n.max - 1));
       const open = 0.35 + 1.0 * deep;

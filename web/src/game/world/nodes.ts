@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { surface } from "../engine/surface.ts";
 import { tag } from "../engine/tag";
-import { flatten, flowerGeo, grassGeo, mushroomGeo, prep, rockGeo, stumpGeo, tint, treeGeo } from "../engine/kit";
+import { isPine } from "./pine";
+import { flatten, flowerGeo, grassGeo, mushroomGeo, pineCards, prep, rockGeo, stumpGeo, tint, treeGeo } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
 import { ZONES } from "../data/zones.ts";
@@ -115,11 +116,16 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
   if (!trees.length) return [];
   const maxSize = Math.max(...trees.map(({ d }) => d.tier >= 4 ? 1.9 : d.tier >= 2 ? 1.5 : 1));
   const geo = treeGeo("young", 47);
+  const wood = geo.trunk.getAttribute("position").count;
   geo.trunk.dispose();
   geo.leaves.dispose();
   const vertices = geo.whole.getAttribute("position");
   const sway = Float32Array.from({ length: vertices.count }, (_, i) => Math.max(0, vertices.getY(i) - 2) * 0.23);
   geo.whole.setAttribute("aSway", new THREE.BufferAttribute(sway, 1));
+  if (trees.some(({ d }) => isPine(d))) {
+    geo.whole.setAttribute("aPine", pineCards(geo.whole, wood));
+    geo.whole.setAttribute("aKind", new THREE.InstancedBufferAttribute(Float32Array.from(trees, ({ d }) => (isPine(d) ? 1 : 0)), 1));
+  }
   const canopy = tag(new THREE.InstancedMesh(geo.whole, M.foliage, trees.length), "foliage");
   const stumpRadius = 0.24;
   const stumps = tag(new THREE.InstancedMesh(stumpGeo(stumpRadius, 0.42), nodeMat, trees.length), "foliage");

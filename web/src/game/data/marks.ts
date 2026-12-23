@@ -1,6 +1,7 @@
 // Marks: the March has no classes. What a character does, often enough, leaves a mark on them,
 // and each mark makes them a little better at the thing that earned it.
 // Read from the codex (kept per character on this device), so an old save simply starts earning.
+import { heroGuard, noteRolls } from "../combat/hero-guard.ts";
 import type { Codex } from "./codex.ts";
 
 export type MarkEffect = "vsBeast" | "vsUndead" | "vsMen" | "vsToys" | "parry" | "roll" | "guard" | "heavy" | "draught" | "sprint" | "ember" | "forage" | "bow";
@@ -163,6 +164,9 @@ export function markBonuses(x: MarkCtx): Record<MarkEffect, number> {
   for (const m of MARKS) {
     const r = markRank(m, m.count(x));
     if (r > 0) out[m.effect] = m.give[r - 1];
+    // the fight itself shows how far the next rank is, and how long a parry has (combat/hero-guard.ts)
+    if (m.id === "hand") heroGuard.mark = { have: m.count(x), need: m.at[Math.min(r, 2)], rank: r, wider: out.parry };
+    else if (m.id === "step") noteRolls(m.count(x), m.at[Math.min(r, 2)], r);
   }
   return out;
 }

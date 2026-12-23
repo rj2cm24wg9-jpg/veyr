@@ -37,10 +37,17 @@ export type NetPlayer = {
   ar?: string;
 };
 
-/** Metres from the eye: the ground ring is whole up to the first, gone by the second. Someone who is down keeps theirs much further. */
-const RING_NEAR = 12;
-const RING_FAR = 28;
-const RING_FAR_DOWN = 48;
+/**
+ * Metres from the eye. Flat ground foreshortens to a sliver a little way off, so between the two GROW marks the ring widens and
+ * brightens; up close it stays small and soft. Then it fades out, and someone who is down keeps theirs much further.
+ */
+const RING_GROW_FROM = 7;
+const RING_GROW_TO = 18;
+const RING_GROW = 1.1;
+const RING_FADE = 22;
+const RING_FAR = 36;
+const RING_FADE_DOWN = 32;
+const RING_FAR_DOWN = 52;
 const RING_AMBER = 0xffb257;
 const RING_DOWN = 0xd9533a;
 
@@ -85,7 +92,11 @@ function ring() {
   mesh.onBeforeRender = (_r, _s, camera) => {
     const d = _eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(_at.setFromMatrixPosition(mesh.matrixWorld));
     const down = !!mesh.userData.down;
-    m.opacity = (down ? 0.9 : 0.7) * (1 - THREE.MathUtils.smoothstep(d, RING_NEAR, down ? RING_FAR_DOWN : RING_FAR));
+    const grow = THREE.MathUtils.smoothstep(d, RING_GROW_FROM, RING_GROW_TO);
+    m.opacity = THREE.MathUtils.lerp(down ? 0.9 : 0.7, 0.95, grow) * (1 - THREE.MathUtils.smoothstep(d, down ? RING_FADE_DOWN : RING_FADE, down ? RING_FAR_DOWN : RING_FAR));
+    // this frame's matrix is read after this hook, so the new size shows at once
+    mesh.scale.set(1 + RING_GROW * grow, 1, 1 + RING_GROW * grow);
+    mesh.updateMatrixWorld();
   };
   return mesh;
 }

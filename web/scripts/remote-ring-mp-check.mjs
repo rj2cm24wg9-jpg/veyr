@@ -1,5 +1,5 @@
-// Two players in Hearthfen: a soft amber ring lies under the other one with a notch the way they face, is whole up close, thins
-// with distance and is gone far off, and turns ember red when they are down. Read from the watcher's own scene as it is drawn.
+// Two players in Hearthfen: a soft amber ring lies under the other one with a notch the way they face, is small and soft up close,
+// widens and brightens further off so it still reads, then is gone, and turns ember red when they are down. Read from the watcher's own scene as it is drawn.
 // Temporary local realm; no outside requests.
 //   npm run mp:build && node scripts/remote-ring-mp-check.mjs [--shots <folder>] [--port 8787]
 import { mkdirSync } from "node:fs";
@@ -31,7 +31,7 @@ browser.newContext = async (o) => {
       for (const scene of window.__scenes) scene.traverse((o) => { if (o.name === "peer-ring") { ring = o; count++; } });
       if (!p || !ring) return null;
       return { count, shown: ring.visible, off: Math.hypot(ring.position.x - p.x, ring.position.z - p.z), y: ring.position.y, yaw: ring.rotation.y,
-        opacity: Math.round(ring.material.opacity * 100) / 100, colour: ring.material.color.getHexString(), tris: ring.geometry.getAttribute("position").count / 3 };
+        opacity: Math.round(ring.material.opacity * 100) / 100, scale: Math.round(ring.scale.x * 100) / 100, colour: ring.material.color.getHexString(), tris: ring.geometry.getAttribute("position").count / 3 };
     };
   });
   return ctx;
@@ -66,7 +66,7 @@ try {
   await from(4);
   const near = await read("1-near");
   check(near?.count === 1 && near.shown && near.off < 0.1, "one ring lies under the other player", near);
-  check(near?.colour === "ffb257" && near.opacity > 0.6, "warm amber and plain to see up close", near);
+  check(near?.colour === "ffb257" && near.opacity > 0.6 && near.opacity < 0.75 && near.scale === 1, "warm amber, small and soft up close", near);
   check(Math.abs(near?.yaw ?? 9) < 0.15, "its notch points the way they face, towards us", near);
   await b.V("face", Math.PI / 2, 0.1, Math.PI / 2);
   await from(4.2);
@@ -74,8 +74,11 @@ try {
   check(Math.abs((side?.yaw ?? 9) - Math.PI / 2) < 0.15, "and turns with them", side);
   await from(18);
   const mid = await read("3-mid");
-  check(!!mid && mid.opacity > 0.1 && mid.opacity < near.opacity - 0.15, "it thins with distance", mid);
-  await from(34);
+  check(!!mid && mid.opacity > 0.85 && mid.scale > 1.9, "wider and brighter at 18 m, so it still reads", mid);
+  await from(29);
+  const thin = await read("3b-thinning");
+  check(!!thin && thin.opacity > 0.1 && thin.opacity < 0.7, "then thins", thin);
+  await from(40);
   const far = await read("");
   check(!!far && far.opacity < 0.02, "and is gone far off", far);
   await b.V("god", false);
@@ -84,7 +87,7 @@ try {
   await a.page.waitForTimeout(800);
   const down = await read("4-down");
   check(fell.ok && down?.colour === "d9533a" && down.opacity > 0.75, "a downed friend's ring turns ember red", down);
-  await from(34);
+  await from(40);
   const downFar = await read("");
   check(!!downFar && downFar.opacity > 0.15, "and can still be found from further off", downFar);
   const errors = [...a.errors, ...b.errors];

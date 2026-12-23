@@ -79,15 +79,6 @@ class Piece:
         self.add(vs, [(3, 4, 1, 0), (4, 5, 2, 1), (5, 3, 0, 2), (5, 4, 3), (0, 1, 2)], color)
 
 
-def hen(p, at, turn, body, peck=False):
-    c, s = math.cos(turn), math.sin(turn)
-    q = lambda x, y: (at[0] + c * x, at[1] + y, at[2] - s * x)
-    p.ball(q(0, 0.2), 0.17, body, 0.85, 0)
-    p.ball(q(0.2, 0.12) if peck else q(0.1, 0.39), 0.08, body, 1.1, 0)
-    p.box(q(0.21, 0.2) if peck else q(0.1, 0.48), (0.07, 0.05, 0.02), (0xb2, 0x3c, 0x26), (0, turn, 0), skip=("bottom",))
-    p.box(q(-0.17, 0.29), (0.14, 0.13, 0.03), tuple(k * 0.7 for k in body), (0, turn, -0.6), skip=("bottom",))
-
-
 def sack(p, at, r, grain):
     p.lathe(at, [(0, r * 0.82), (r * 0.8, r), (r * 1.7, r * 0.72), (r * 1.95, r * 0.9)], (0xb3, 0x9c, 0x76), 7, grain)
 

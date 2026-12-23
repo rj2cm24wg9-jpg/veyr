@@ -9,7 +9,7 @@ Game space is x, up, front (+z), metres, ground on 0.
 """
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hearthfen_kit import BONE, DARK, GOLD, HIDE, IRON, MOSS, OAK, PALE, STONE, Piece, basket, hen, sack, write
+from hearthfen_kit import BONE, DARK, GOLD, HIDE, IRON, MOSS, OAK, PALE, STONE, Piece, basket, sack, write
 
 def pumpkin(p, at, r):
     p.lathe(at, [(0, r * 0.55), (r * 0.62, r), (r * 1.2, r * 0.5)], (0xc9, 0x74, 0x2a), 7, (0xa8, 0x5c, 0x22))
@@ -97,9 +97,7 @@ for x, y, z, r in ((-0.3, 0.86, 0.5, 0.2), (0.12, 0.88, 0.55, 0.19), (-0.1, 1.05
 pumpkin(c, (-0.24, 0.77, -0.02), 0.22)
 pumpkin(c, (0.22, 0.77, -0.22), 0.19)
 basket(c, (1.05, 0, 0.62), 0.27, 0.3)
-hen(c, (1.55, 0, -0.35), 2.5, (0xb8, 0x6c, 0x3a), True)                                           # after what has dropped
 c.detail = True
-hen(c, (1.85, 0, 0.3), -2.2, (0xe4, 0xd8, 0xbc))
 for i in range(6): c.rod((-0.42 + i * 0.09, 0.83, -0.36 - 0.02 * (i % 2)), (-0.40 + i * 0.09, 0.86, -0.66), 0.036, (0xcf, 0x6e, 0x28))
 for i in range(4): c.ball((-0.36 + i * 0.13, 0.86, -0.3), 0.07, MOSS, 0.7, 0)
 for k in range(7):

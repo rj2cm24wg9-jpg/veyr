@@ -67,7 +67,7 @@ export default defineConfig({
         manualChunks(id) {
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
-          if (/\/src\/game\/world\/hearthfen-[^/]+\.ts$/.test(id)) return "hearthfen";
+          if (/\/src\/game\/(world\/hearthfen-[^/]+|(world|data)\/second-bell)\.ts$/.test(id)) return "hearthfen";
           // and so do the ground's own marks and light: leaves of the import graph that need only three
           if (/\/src\/game\/(engine\/(dusk|scars|shallows|spray|tracks|wade)|systems\/combat\/body)\.ts$/.test(id)) return "ground";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";

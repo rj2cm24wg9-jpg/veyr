@@ -38,5 +38,5 @@ test("the foes wear them as extra looks beside their first body", () => {
   assert.match(MOBS, /goblin: \{ urls: \[GOB\.minion, GOB_MORE\.minionB, GOB_MORE\.minionC, GOB_MORE\.minionD\], gob: true/);
   assert.match(MOBS, /redcap: \{ urls: \[GOB\.orc, GOB_MORE\.legionary, GOB_MORE\.ironguard, GOB_MORE\.chainbrute\], gob: true/);
   assert.match(MOBS, /keep_knight: \{ urls: \[GOB\.knight, GOB_MORE\.grunt, GOB_MORE\.halberdier, GOB_MORE\.shieldwall, GOB_MORE\.juggernaut\], gob: true/);
-  assert.match(MOBS, /bandit: \{ urls: \[[^\]]*GOB_MORE\.butcher\], gob: true/);
+  assert.doesNotMatch(MOBS, /bandit: \{ urls: \[[^\]]*GOB/); // the bandits have their own bodies now (engine/beasts.ts)
 });

@@ -49,7 +49,9 @@ test("conditions: flags, memories, the hour, the bag, kills, all and any", () =>
 test("Sera's hunt: offered once, waits on the warg, pays once, then remembers", () => {
   const g = DIALOGUES.sera;
   const mem = new Set<string>();
-  let x = ctx({ mem, night: true });
+  // a realm without night foes has no warg to hunt, so she does not ask
+  assert.ok(!show(g, "night_ask", ctx({ mem, night: true }))!.choices.some((c) => /hunt the warg/.test(c.text)));
+  let x = ctx({ mem, night: true, flags: ["night_foes"] });
   assert.equal(startOf(g, x), "night");
   const ask = show(g, "night_ask", x)!;
   const take = ask.choices.find((c) => /hunt the warg/.test(c.text))!;

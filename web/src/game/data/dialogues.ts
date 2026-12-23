@@ -54,7 +54,7 @@ const sera: Graph = {
         "And in the deep wood, webs. Things that sit still until you're close enough to touch.",
       ],
       choices: [
-        { text: "I'll hunt the warg for you.", to: "warg_take", if: { notSaid: "sera_warg" } },
+        { text: "I'll hunt the warg for you.", to: "warg_take", if: { notSaid: "sera_warg", flag: "night_foes" } },
         { text: "How do I fight them?", to: "advice" },
         { text: "I'll stay by the fire.", to: "coward" },
       ],
@@ -65,7 +65,7 @@ const sera: Graph = {
         "Spiders spit a web where you're standing. Move when you see it, then hit back while it's still sitting there.",
       ],
       choices: [
-        { text: "I'll hunt the warg for you.", to: "warg_take", if: { notSaid: "sera_warg" } },
+        { text: "I'll hunt the warg for you.", to: "warg_take", if: { notSaid: "sera_warg", flag: "night_foes" } },
         { text: "Good advice.", to: null },
       ],
     },

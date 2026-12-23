@@ -84,7 +84,7 @@ import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bos
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, MOB_KINDS, Mob, summoner, type MobKind, type MobSnap } from "./play/mobs";
-import { NIGHT_SLOTS, type NightSlot } from "./data/night";
+import { NIGHT_SLOTS, REALM_KNOWS_NIGHT, type NightSlot } from "./data/night";
 import { buildHaunts } from "./world/haunts";
 import { nightRoll, plan as nightPlan, LOST_AT as NIGHT_LOST_AT } from "./systems/night/director";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
@@ -2644,6 +2644,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (m) nightSeen.set(key, performance.now());
     return m;
   }
+  /** Night foes stand only where a kill counts: always in single player, in a shared realm once it has their spawns. */
+  const nightHere = () => REALM_KNOWS_NIGHT || !sharedNow();
   function tendNight(dt: number) {
     const night = isNightHour(hour);
     if (night && !wasNight) dusks++;
@@ -2651,6 +2653,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     nightT -= dt;
     if (nightT > 0) return;
     nightT = 1;
+    if (!nightHere()) {
+      for (const key of [...nightMobs.keys()]) restNight(key);
+      return;
+    }
     const now = performance.now() / 1000;
     // the fallen leave after their death has played out; a slot remembers when, and rests before it wakes again
     for (const [key, m] of [...nightMobs]) {
@@ -4002,7 +4008,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let dlg: { g: Graph; node: string; name: string; role: string } | null = null;
   const dlgSaid = (m: string) => (codex.dl ?? []).includes(m);
   const dlgCtx = (): DialogueCtx => ({
-    flag: (f) => !!(flags as Record<string, boolean>)[f] || !!worldFlags[f],
+    flag: (f) => (f === "night_foes" ? nightHere() : false) || !!(flags as Record<string, boolean>)[f] || !!worldFlags[f],
     said: dlgSaid,
     questDone: (id) => isDone(quests, id),
     questActive: (id) => isActive(quests, id),

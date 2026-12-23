@@ -10,6 +10,13 @@
 
 import type { ZoneId } from "./zones.ts";
 
+/**
+ * Whether the live shared realm has been seeded with the slots below (server/seed.sql). Until it has, it refuses their
+ * kills as "Unknown foe", so shared realms go without night foes and Sera's hunt. Single player brings its own realm,
+ * always seeded. Set to true in the release that follows the seed being applied to the live database.
+ */
+export const REALM_KNOWS_NIGHT: boolean = false;
+
 export type NightKind = "spider" | "spiderling" | "broodmother" | "warg" | "gravewolf" | "bear" | "bat" | "ooze" | "skel_archer" | "wraith";
 
 export type NightSlot = {

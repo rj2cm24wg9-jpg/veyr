@@ -64,7 +64,6 @@ export class Audio {
   private boxNext = 0;
   private boxRate = 1;
   private birdNext = 0;
-  private forgeNext = 0;
   private music: Music | null = null;
   private musicLoading: Promise<void> | null = null;
   private rainGain!: GainNode;
@@ -785,10 +784,9 @@ export class Audio {
   }
 
   /**
-   * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
-   * near the forge, Cookie's music box near the castle, and the music for the place or fight.
+   * Per-frame ambience: wind, water, birds by day, crickets by night, Cookie's music box near the castle, and the music for the place or fight.
    */
-  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
+  tick(o: { day: number; forest: number; water: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
     const c = this.ctx;
     if (!c) return;
@@ -877,12 +875,6 @@ export class Audio {
       this.birdNext = t + 0.5 + Math.random() * 0.9;
       const pan = Math.random() * 1.2 - 0.6;
       for (let i = 0; i < 3; i++) this.tone(4100, 0.035, "sine", 0.006, { delay: i * 0.055, dest: this.amb, pan });
-    }
-    if (o.forge > 0.02 && t > this.forgeNext) {
-      this.forgeNext = t + 0.62 + Math.random() * 0.1;
-      const f = 1150 + Math.random() * 60;
-      for (const [m, v] of [[1, 1], [2.4, 0.5], [4.1, 0.22]] as const) this.tone(f * m, 0.32 - m * 0.04, "sine", 0.05 * v * o.forge, { attack: 0.002, dest: this.amb });
-      this.hiss(0.03, 3000, 0.05 * o.forge, { dest: this.amb });
     }
     if (o.box > 0.01 && t > this.boxNext) {
       this.boxNext = t + 0.42 / Math.max(0.2, this.boxRate);

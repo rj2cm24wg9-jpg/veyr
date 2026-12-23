@@ -6925,7 +6925,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         day: (hour > 6 && hour < 20) ? 1 : 0,
         forest: region === "forest" || region === "castle" ? 1 : 0,
         water: world && P.zone === "over" ? Math.min(1, world.terrain.waterAt(P.x, P.z) * 2 + (Math.abs(P.x - 82) < 18 ? 0.6 : 0)) : 0,
-        forge: P.zone === "over" && mode !== "title" ? Math.max(0, 1 - Math.hypot(P.x - 11, P.z - 7) / 30) : mode === "title" ? 0.4 : 0,
         box: !flags.cookie && (P.zone === "castle" || P.zone === "over") ? (P.zone === "castle" ? (P.z > DUN.galleryZ1 - 10 ? 0.9 : 0.25) : Math.max(0, 1 - Math.hypot(P.x - 0, P.z - 170) / 40) * 0.5) : 0,
         boxRate: cookie ? cookie.boxRate : 1,
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),

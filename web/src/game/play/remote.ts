@@ -36,6 +36,7 @@ export type NetPlayer = {
   hp: number;
   mh: number;
   w: string;
+  /** 0 for no shield; any other number is a shield (a newer client may say which one) */
   sh: number;
   /** worn armour (play/gear.ts armourCode) */
   ar?: string;
@@ -63,12 +64,13 @@ export class RemotePlayer {
   private ac = -1;
   private phase = 0;
   private weapon = "";
-  private shield = false;
+  private shield = 0;
   private held: THREE.Object3D | null = null;
   private off: THREE.Object3D | null = null;
   private armour = "";
   private actor: ModelActor | null = null;
   private skin: RealSkin | null = null;
+  private gone = false;
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
     this.rig = buildRealisticHuman(look);
@@ -98,7 +100,7 @@ export class RemotePlayer {
     this.shed();
     const kaykit = () => {
       dressAdventurer(this.body, this.look, armourFromCode(this.armour || undefined)).then((a) => {
-        if (this.rig !== rig) { a.dispose(); return; }
+        if (this.gone || this.rig !== rig) { a.dispose(); return; }
         for (const c of rig.group.children) c.visible = false;
         rig.group.add(a.root);
         this.actor = a;
@@ -106,7 +108,7 @@ export class RemotePlayer {
       }, () => {});
     };
     loadGobkit(REAL_SKIN_URL).then((t) => {
-      if (this.rig !== rig) return;
+      if (this.gone || this.rig !== rig) return;
       const model = cloneSkinnedModel(t.scene);
       model.traverse((o) => {
         const m = o as THREE.Mesh;
@@ -133,12 +135,22 @@ export class RemotePlayer {
 
   /** Hangs the weapon and shield again, on the body now worn. */
   private rehang() {
+    this.empty();
+    if (this.net) this.gear(this.net);
+  }
+
+  /** Empties both hands. */
+  private empty() {
     this.held?.parent?.remove(this.held);
     this.off?.parent?.remove(this.off);
     this.held = this.off = null;
     this.weapon = "";
-    this.shield = false;
-    if (this.net) this.gear(this.net);
+    this.shield = 0;
+  }
+
+  /** Frees a code-built body nobody wears any more: each change of armour makes a new one. Its materials are shared. */
+  private scrap(group: THREE.Object3D) {
+    group.getObjectByName("human-lod")?.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
   }
 
   private gear(n: NetPlayer) {
@@ -160,8 +172,9 @@ export class RemotePlayer {
         });
       }
     }
-    if (!!n.sh !== this.shield) {
-      this.shield = !!n.sh;
+    const sh = Number(n.sh) || 0;
+    if (sh !== this.shield) {
+      this.shield = sh;
       if (this.off) this.off.parent?.remove(this.off);
       this.off = null;
       if (this.shield) {
@@ -176,6 +189,7 @@ export class RemotePlayer {
         hang(off);
         void loadShield({ id: "", family: "shield", moveset: "shield" }).then((model) => {
           if (!model || this.off !== off) return;
+          if (this.actor?.handL) model.position.set(0, 0, 0);
           off.parent?.remove(off);
           hang(model);
         });
@@ -219,9 +233,9 @@ export class RemotePlayer {
       this.rig.group.visible = old.visible;
       old.parent?.add(this.rig.group);
       old.parent?.remove(old);
-      this.held = this.off = null;
-      this.weapon = "";
-      this.shield = false;
+      this.empty();
+      this.shed();
+      this.scrap(old);
       this.dress();
     }
     this.gear(n);
@@ -301,7 +315,12 @@ export class RemotePlayer {
   }
 
   remove() {
+    this.gone = true;
+    this.empty();
     this.shed();
+    this.actor?.dispose();
+    this.actor = null;
+    this.scrap(this.rig.group);
     this.rig.group.parent?.remove(this.rig.group);
     this.plate.remove();
   }

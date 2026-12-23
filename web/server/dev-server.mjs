@@ -37,6 +37,23 @@ const server = createServer((req, res) => {
     });
     return;
   }
+  // Test harness only: take one worn item off, as "Take off" does in single player (the realm has no such call yet)
+  if (req.method === "POST" && req.url === "/dev/strip") {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      try {
+        const { char, def } = JSON.parse(body);
+        await db.pg.query("update vm_items set equipped = false where character_id = $1::uuid and def = $2", [char, def]);
+        res.writeHead(200, { ...cors, "content-type": "application/json" });
+        res.end("{}");
+      } catch (e) {
+        res.writeHead(400, cors);
+        res.end(String(e?.message ?? e));
+      }
+    });
+    return;
+  }
   // Test harness only (this server never runs in production): set a world flag the way its boss kill
   // or rule would, so a test can start past it (the Chapter II road needs Finlay beaten).
   if (req.method === "POST" && req.url === "/dev/flag") {

@@ -68,15 +68,31 @@ export function wearCloth(rig: Rig, body: THREE.Object3D, code: string | undefin
  */
 export const skipHiddenBody = (rig: Rig) => rig.mesh.layers.disableAll();
 
-/** What is drawn on a body, for the browser checks: which cloth, are there armour plates, and what is in which hand. */
+/**
+ * What is really drawn on a body, for the browser checks: which cloth, are there armour plates and on which bones, what is in
+ * which hand, and what is strapped to the shield arm. All read from the body itself, never from what it was told to wear.
+ */
 export function drawnGear(rig: Rig, held: THREE.Object3D | null) {
   let cloth = "", plates = false, hand = "";
+  const on = new Set<string>();
   rig.group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    if (m.name === "real-skin-armour") plates = true;
+    if (m.name === "real-skin-armour") {
+      plates = true;
+      const bones = (m as THREE.SkinnedMesh).skeleton.bones, si = m.geometry.getAttribute("skinIndex");
+      for (let i = 0; i < si.count; i++) on.add(bones[si.getX(i)].name.replace(/^mixamorig:?/, ""));
+    }
     else for (const x of [m.material].flat()) if (x.customProgramCacheKey().startsWith("cloth:")) cloth = x.customProgramCacheKey().slice(6);
   });
   for (let o = held?.parent; o && !hand; o = o.parent) hand = o === rig.sockets.gripR ? "right" : o === rig.sockets.gripL ? "left" : "";
-  return { cloth, plates, hand, held: held?.name ?? "" };
+  // the hero skin moves whatever hangs on a bone into that bone's anchor
+  const arm = rig.group.getObjectByName("skin-anchor:foreL") ?? rig.bones.foreL;
+  let shields = 0;
+  for (const c of arm.children) {
+    let meshes = 0;
+    if (!(c as THREE.Bone).isBone && c.visible) c.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible) meshes++; });
+    if (meshes) shields++;
+  }
+  return { cloth, plates, hand, held: held?.name ?? "", on: [...on].sort().join(" "), shields };
 }

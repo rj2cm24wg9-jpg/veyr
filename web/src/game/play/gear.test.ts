@@ -33,3 +33,12 @@ test("homestead pieces survive the multiplayer armour code", () => {
   assert.equal(Object.keys(look).length, 5);
   assert.deepEqual(armourFromCode(armourCode(look)), look);
 });
+
+test("everything a character can equip reaches other players: as body armour, as a shield, in the hand, or as a trinket nobody draws", () => {
+  for (const d of Object.values(ITEMS)) {
+    if (d.slot === "none" || d.slot === "trinket") continue;
+    if (d.slot === "main") assert.equal(d.kind, "weapon", d.id); // sent by id
+    else if (d.slot === "off") assert.equal(d.moveset, "shield", `${d.id}: only the shield moveset sets the shield flag`);
+    else assert.notEqual(wornGearCode([d]), "-----", `${d.id} would be invisible on another player`);
+  }
+});

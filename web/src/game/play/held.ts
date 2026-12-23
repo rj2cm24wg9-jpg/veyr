@@ -34,13 +34,21 @@ export function dressWeapon(placeholder: THREE.Object3D, w: ItemDef, isCurrent: 
   }, () => {});
 }
 
+const SHIELD_SIZE = 0.7;
+
 /** MESHY-18: any equipped shield-moveset item gets the round wooden shield visual. */
 export function loadShield(shield: { id: string; family: string; moveset: string }): Promise<THREE.Object3D | null> {
   const shield18 = resolveMeshy18Held(shield);
   if (!shield18) return Promise.resolve(null);
   return loadModel(meshy18Url(`${shield18.key}.glb`)).then((tpl) => {
-    const model = tpl.scene.clone(true);
+    // the model is 0.8 m across with its origin at the bottom rim, so hung as it is it stands up over the face: it is drawn at
+    // 0.56 m inside a holder at its centre, and the holder sits on the forearm where the stand-in did
+    const face = tpl.scene.clone(true);
+    face.scale.setScalar(SHIELD_SIZE);
+    face.position.y = -0.4 * SHIELD_SIZE;
+    const model = new THREE.Group().add(face);
     model.rotation.set(0, Math.PI / 2, 0);
+    model.position.set(0.06, 0.05, -0.1);
     lit(model);
     return model;
   }, () => null);

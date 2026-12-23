@@ -35,7 +35,7 @@ export const isNight = (hour: number) => hour > 18 || hour < 6;
 export function interiorLabel(plot: Homestead, piece: Piece, key: string, hour: number, label: string): string {
   if (piece.kind === "bed") {
     if (!roomIssue(plot, piece)) return isNight(hour) ? "Sleep until morning" : "Rest in your own bed";
-    return plot.bed === key ? "Your home bed · needs a room to sleep in" : "Set home respawn at this bedroll";
+    return plot.bed === key ? "Home bed · needs a room" : "Set home respawn here";
   }
   if (storageOf(piece.kind)) {
     const kinds = plot.chests[key]?.length ?? 0;

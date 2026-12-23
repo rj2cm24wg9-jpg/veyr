@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### The room you build works from the inside
+
+- Indoors, your own bed now rests and mends you; a chest moves one of a thing or all of it; a home station opens straight on Crafting.
+- A roof or floor can go on over furniture, a floor can no longer be salvaged from under it, and an upgraded station gives back half of its upgrade too.
+- Walls and roof panels meet without slits of sky, the ceiling is no longer a black slab, and the builder is not covered by the quest tracker.
+
 ### Single player warns before a reload loses what you just did
 
 - An item gathered, a craft or a quest step in the last few seconds before a reload or a closed tab was lost without a word: the save takes a moment (a compressed copy of the whole world), and a page that is going away does not give it that. Now, while such a change is not yet on the device, the browser asks before leaving ("Leave site?"). Stay, and the save finishes within a couple of seconds; leave, and you chose to. Where you stand and the play clock alone never ask: they are written on leaving as before.

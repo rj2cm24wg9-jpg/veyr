@@ -1196,6 +1196,10 @@ input {
 .vm-storage-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .vm-storage h3 { margin: 4px 0; }
 .vm-storage-columns button { width: 100%; justify-content: space-between; padding: 5px 8px; margin: 3px 0; text-align: left; }
+/* the builder rises into the quest tracker's place under the vitals and hid its first pieces */
+.vm-builder ~ .vm-hud .vm-vitals .vm-tracker { display: none; }
+.vm-storage-row { display: flex; gap: 4px; }
+.vm-storage-columns button.vm-storage-all { width: auto; min-width: 44px; justify-content: center; }
 @media (pointer: coarse), (max-width: 620px) {
   .vm-builder { left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); bottom: calc(7px + var(--sab)); width: auto; max-width: 370px; padding: 8px; }
   .vm-toast.vm-build-toast { bottom: calc(35% + var(--sab)); }

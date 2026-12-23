@@ -65,12 +65,14 @@ try {
   await V("refresh");
   if (touch) await page.locator(".vm-home-toggle").tap(); else await page.keyboard.press("KeyB");
   await page.locator(".vm-builder").waitFor();
+  assert.equal(await page.locator(".vm-vitals .vm-tracker:visible").count(), 0, "the quest tracker does not cover the builder");
+  await shot("0-builder");
   const cells = [[51, 36], [53, 36], [51, 38], [53, 38]];
   for (const c of cells) await place("Floor", ...c);
   await place("Bedroll", 53, 38, 2);
   await page.locator(".vm-builder button[aria-label='Exit build mode']").evaluate((b) => b.click());
   await look(53, 38, 1.3);
-  await says("Set home respawn at this bedroll");
+  await says("Set home respawn here");
   await use();
   await wait(() => /To sleep here the bed needs a roof overhead/.test(document.body.innerText));
   console.log("ok  in the open the bed sets home and says it needs a roof");
@@ -105,6 +107,8 @@ try {
   await use();
   await tap(page, "Store Wood");
   await page.getByRole("button", { name: /^Take Wood/ }).waitFor();
+  await tap(page, "Store all Wood");
+  await page.getByRole("button", { name: /^Store Wood/ }).waitFor({ state: "detached" });
   await shot("4-chest-open");
   await tap(page, "Close (Storage )?chest");
   await says("Open storage chest · 1/16 full");
@@ -128,6 +132,8 @@ try {
   await V("setHour", 13);
   await look(51, 38, 1.2);
   await says("Open storage chest · 1/16 full");
+  await V("face", 0.4, -0.9);
+  await shot("6b-ceiling");
   await V("teleport", X(53), Z(35.9), "over");
   await V("face", -0.35, 0.3);
   await shot("7-after-reload");

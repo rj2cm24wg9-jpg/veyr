@@ -35,7 +35,7 @@ test("prompts say what the bed and the chest will do", () => {
   const plot = room(), key = pieceKey(bed);
   assert.equal(interiorLabel(plot, bed, key, 22, "x"), "Sleep until morning");
   assert.equal(interiorLabel(plot, bed, key, 12, "x"), "Rest in your own bed");
-  assert.equal(interiorLabel(emptyHomestead(), bed, key, 22, "x"), "Set home respawn at this bedroll");
+  assert.equal(interiorLabel(emptyHomestead(), bed, key, 22, "x"), "Set home respawn here");
   const chest = snapPiece("chest", 41, -48, 0);
   assert.equal(interiorLabel(plot, chest, pieceKey(chest), 12, "Open storage chest"), "Open storage chest · empty");
   plot.chests[pieceKey(chest)] = [{ id: "mat_wood", n: 3 }];

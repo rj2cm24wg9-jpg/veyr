@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferAttribute, Color, ConeGeometry, CylinderGeometry, type BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { BASE_STATIONS, type BaseStation } from "../data/base-stations.ts";
+import { BASE_STATIONS, type BaseStation, baseStationForPiece } from "../data/base-stations.ts";
 
 /** Playable overworld bounds. Mirrors BOUNDS in world/layout.ts; kept here rather than imported because layout.ts pulls in engine/noise through an extensionless import, which node --test cannot resolve — and this module must stay unit-testable. */
 export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as const;
@@ -37,7 +37,7 @@ export const BUILD: Record<string, PieceDef> = Object.assign(Object.create(null)
   fence: { name: "Fence", footprint: "edge", cost: [["mat_wood", 2]], collision: [[0, 0, 2, 0.14]] },
   chest: { name: "Chest", footprint: "prop", cost: [["mat_wood", 4], ["mat_iron", 1]], collision: [[0, 0, 1.1, 0.65]], storage: 16, interaction: { label: "Open storage chest", run: (c: PieceInteraction) => c.openChest() } },
   campfire: { name: BASE_STATIONS.base_campfire.name, footprint: "prop", cost: BASE_STATIONS.base_campfire.cost, collision: [[0, 0, 0.75, 0.75]], interaction: { label: "Warm up and cook at the campfire", run: (c: PieceInteraction) => { c.warmUp(); c.openCraft(); } } },
-  bed: { name: "Bedroll", footprint: "prop", cost: [["mat_wood", 2], ["mat_fibre", 2]], interaction: { label: "Set home respawn at this bedroll", run: (c: PieceInteraction) => c.rest() } },
+  bed: { name: "Bedroll", footprint: "prop", cost: [["mat_wood", 2], ["mat_fibre", 2]], interaction: { label: "Set home respawn here", run: (c: PieceInteraction) => c.rest() } },
   bench: { name: BASE_STATIONS.base_workbench.name, footprint: "prop", cost: BASE_STATIONS.base_workbench.cost, collision: [[0, 0, 1.48, 0.62]], interaction: { label: "Craft at your bench", run: (c: PieceInteraction) => c.openCraft() } },
 });
 
@@ -206,7 +206,7 @@ export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed:
 export type BuildAction =
   | { type: "place"; piece: Piece; terrain?: readonly number[] }
   | { type: "remove" | "rest" | "upgrade"; key: string }
-  | { type: "deposit" | "withdraw"; key: string; id: string };
+  | { type: "deposit" | "withdraw"; key: string; id: string; all?: boolean };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
 export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";
 export const pointInPlot = (x: number, z: number, margin = 0) =>
@@ -271,8 +271,12 @@ function supports(wall: Piece, roof: Piece) {
     : wall.i === roof.i && (wall.j === roof.j || wall.j === roof.j + 1);
 }
 
-export function price(kind: PieceKind, salvage = false): Stock[] {
-  return BUILD[kind].cost.map(([id, n]) => ({ id, n: salvage ? Math.floor(n / 2) : n })).filter(({ n }) => n > 0);
+export function price(kind: PieceKind, salvage = false, tier = 1): Stock[] {
+  const parts = new Map<string, number>();
+  // an upgraded station gives back half of what the upgrade took as well
+  const upgrade = salvage && tier > 1 ? baseStationForPiece(kind)?.upgrade ?? [] : [];
+  for (const cost of [BUILD[kind].cost, upgrade]) for (const [id, n] of cost) parts.set(id, (parts.get(id) ?? 0) + (salvage ? Math.floor(n / 2) : n));
+  return [...parts].map(([id, n]) => ({ id, n })).filter(({ n }) => n > 0);
 }
 
 /** Max height variation (metres) a piece tolerates across its footprint. */
@@ -359,6 +363,8 @@ export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) =
 
 export function removalIssue(plot: Homestead, p: Piece) {
   if (plot.chests[pieceKey(p)]?.length) return "Empty the chest before removing it.";
+  if (BUILD[p.kind].footprint === "floor" && plot.pieces.some((q) => BUILD[q.kind].footprint === "prop" && q.i === p.i && q.j === p.j))
+    return "Move what stands on this floor first.";
   if (plot.pieces.some((q) => q.kind === "roof" && supports(p, q) && !plot.pieces.some((wall) => wall !== p && supports(wall, q))))
     return "Remove the supported roof first.";
   return null;

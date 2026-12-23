@@ -296,7 +296,7 @@ export type Hud = {
     work: Work; fill: Fill; turn: number; open: boolean; busy: boolean; soil: number; stones: number;
     revision: number; valid: boolean; status: string } | null;
   home: { enabled: boolean; building: boolean; /** seen through the character's eyes */ first: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
-    cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
+    cost: { name: string; n: number; have: number }[]; target: string; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string; n: number }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[];
     /** SETL-01: camp → village ledger for this homestead */
@@ -359,7 +359,7 @@ export type GameApi = {
   earthCommand: (command: string, x?: number, z?: number) => void;
   build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
-  chest: (type: "deposit" | "withdraw", id: string) => void;
+  chest: (type: "deposit" | "withdraw", id: string, all?: boolean) => void;
   setView: (change: Partial<View>) => void;
   setQuality: (q: Quality) => void;
   setMotionBlur: (on: boolean) => void;
@@ -2290,15 +2290,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       earth: earthHud(),
       home: P.zone === "over" && mode === "play" ? {
         enabled: homeReady, building, first: view.first, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
+        target: removing && buildPiece ? BUILD[buildPiece.kind].name : "",
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
-        cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
+        cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing, removing && buildPiece ? pieceTier(buildPiece) : 1).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
         settlement: settlementLedger(homestead),
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
           stock: (homestead.chests[chestKey] ?? []).map(({ id, n }) => ({ id, name: item(id).name, n })),
-          bag: [...new Set(items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key").map((s) => s.def))].map((id) => ({ id, name: item(id).name })),
+          bag: [...new Set(items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key").map((s) => s.def))].map((id) => ({ id, name: item(id).name, n: countOf(items, id) })),
         } : null,
       } : null,
       hotbar: {
@@ -3769,6 +3770,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const slept = await (o.realm.backend as SoloBackend).sleepAtHomestead(o.charId, o.worldId, { x: P.x, z: P.z }, key);
       if (online !== o) return;
       homestead = slept.plot;
+      homeView?.refresh(homestead, true); // the new home bed gets its blanket and candle at once
       if (slept.issue) say(`Home respawn set. To sleep here the bed needs ${slept.issue}.`);
       else {
         const night = isNight(hour);
@@ -3882,7 +3884,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       updateBuild();
       if (command === "place" && buildPiece && !buildIssue) {
-        if (removing) void changePlot({ type: "remove", key: pieceKey(buildPiece) }, "Piece salvaged. Half of each cost returned, rounded down.");
+        if (removing) void changePlot({ type: "remove", key: pieceKey(buildPiece) }, homestead.bed === pieceKey(buildPiece) ? "Home bed salvaged. You have no home respawn now." : "Piece salvaged.");
         else void changePlot({ type: "place", piece: buildPiece, terrain: terrainSamples(buildPiece.kind, piecePoint(buildPiece), buildPiece.turn, (x, z) => excavatedFloor(x, z, Infinity)) }, BUILD[buildPiece.kind].name + " placed.");
       }
     } else homeView?.preview(null, false);
@@ -5543,6 +5545,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     codex.falls++;
     tech.reset();
     checkDeeds();
+    chestKey = null; // an open chest does not follow you to where you wake
     startAction("dead", 99, 99);
     mode = "dead";
     talk = null;
@@ -9181,8 +9184,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       buildAim.set((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
       updateBuild();
     },
-    chest(type, id) {
-      if (chestKey) void changePlot({ type, key: chestKey, id });
+    chest(type, id, all) {
+      if (chestKey) void changePlot({ type, key: chestKey, id, all });
     },
     dispose() {
       disposed = true;

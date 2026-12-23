@@ -174,3 +174,18 @@ test("every new piece and station builds a coloured mesh", () => {
 test("the old plot point still resolves through the legacy helper", () => {
   assert.deepEqual(legacyPiecePoint({ kind: "floor", i: 0, j: 0, turn: 0 }), { x: PLOT.x + 1, z: PLOT.z + 1 });
 });
+
+test("salvaging a tier 2 station returns half of its upgrade as well", () => {
+  const got = (tier: number) => Object.fromEntries(price("base_forge", true, tier).map(({ id, n }) => [id, n]));
+  assert.deepEqual(got(1), { mat_stone: 4, mat_copper: 1, mat_coal: 1 });
+  assert.deepEqual(got(2), { mat_stone: 7, mat_copper: 1, mat_coal: 2, mat_iron: 2 });
+  assert.deepEqual(price("wall", true, 2), price("wall", true), "nothing to add for a piece with no tiers");
+});
+
+test("a floor cannot be taken from under what stands on it", () => {
+  const floor = snapPiece("floor", 9, -45, 0), chest = snapPiece("chest", 9, -45, 0);
+  const plot = { ...emptyHomestead(), pieces: [floor, chest] };
+  assert.match(removalIssue(plot, floor)!, /stands on this floor/);
+  assert.equal(removalIssue(plot, chest), null);
+  assert.equal(removalIssue({ ...plot, pieces: [floor] }, floor), null);
+});

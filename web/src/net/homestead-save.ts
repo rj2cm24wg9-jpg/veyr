@@ -95,7 +95,7 @@ export async function changeHomestead(db: Query, char: string, actor: { x: numbe
   } else if (action.type === "remove") {
     const issue = removalIssue(plot, target);
     if (issue) throw new Error(issue);
-    for (const { id, n } of price(target.kind, true)) await db.query("select vm_add_item($1, $2, $3)", [char, id, n]);
+    for (const { id, n } of price(target.kind, true, pieceTier(target))) await db.query("select vm_add_item($1, $2, $3)", [char, id, n]);
     plot.pieces = plot.pieces.filter((p) => p !== target);
     delete plot.chests[key];
     if (plot.bed === key) plot.bed = null;
@@ -108,19 +108,27 @@ export async function changeHomestead(db: Query, char: string, actor: { x: numbe
     const stock = plot.chests[key] ??= [];
     const slot = stock.find((s) => s.id === action.id);
     if (action.type === "deposit") {
-      const stack = bag.find((s) => s.def === action.id && !s.equipped && !s.mod);
-      if (!stack) throw new Error("You are not carrying a storable item of that type.");
+      const carried = bag.filter((s) => s.def === action.id && !s.equipped && !s.mod);
+      if (!carried.length) throw new Error("You are not carrying a storable item of that type.");
       const { rows: defs } = await db.query<{ allowed: boolean }>("select not soulbound and kind <> 'key' as allowed from vm_item_defs where id = $1", [action.id]);
       if (!defs[0]?.allowed) throw new Error("Key items and heirlooms stay with you.");
-      if (slot ? slot.n >= 99 : stock.length >= slots) throw new Error("No room in this chest.");
-      await db.query("select vm_take_item($1, $2, 1, $3)", [char, action.id, stack.uid]);
-      if (slot) slot.n++;
-      else stock.push({ id: action.id, n: 1 });
+      if (slot && slot.n >= 99) throw new Error("A chest holds no more than 99 of one thing.");
+      if (!slot && stock.length >= slots) throw new Error("No room in this chest.");
+      let room = Math.min(action.all ? 99 : 1, 99 - (slot?.n ?? 0)), moved = 0;
+      for (const stack of carried) {
+        const n = Math.min(room, stack.count);
+        if (n <= 0) break;
+        await db.query("select vm_take_item($1, $2, $3, $4)", [char, action.id, n, stack.uid]);
+        room -= n;
+        moved += n;
+      }
+      if (slot) slot.n += moved;
+      else stock.push({ id: action.id, n: moved });
     } else {
       if (!slot) throw new Error("That item is no longer in the chest.");
-      const { rows: added } = await db.query<{ n: number }>("select vm_add_item($1, $2, 1) as n", [char, action.id]);
-      if (added[0].n !== 1) throw new Error("Your bag has no room for that item.");
-      if (--slot.n === 0) plot.chests[key] = stock.filter((s) => s !== slot);
+      const { rows: added } = await db.query<{ n: number }>("select vm_add_item($1, $2, $3) as n", [char, action.id, action.all ? slot.n : 1]);
+      if (!added[0].n) throw new Error("Your bag has no room for that item.");
+      if ((slot.n -= added[0].n) <= 0) plot.chests[key] = stock.filter((s) => s !== slot);
     }
   }
   await writePlot(db, char, plot);

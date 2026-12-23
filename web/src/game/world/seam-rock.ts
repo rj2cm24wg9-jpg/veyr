@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { SEAM_RESPAWN_SECONDS } from "../data/mining.ts";
 import { SEAM_MESHES } from "./seam-meshes.ts";
-import { changed, LUMPS, settled, SPENT_PLAYED, type SeamLook } from "./seam-state.ts";
+import { noteBreak, sinceBreak } from "./seam-memory.ts";
+import { changed, LUMPS, settled, SPENT_PLAYED, struck, type SeamLook } from "./seam-state.ts";
 
 export type SeamShape = keyof typeof SEAM_MESHES;
 
@@ -96,6 +97,11 @@ const VERTEX_BODY = /* glsl */ `
       size = reborn ? rise((age - 0.25 - id * 0.06) / 0.35) * step(0.25 + id * 0.06, age) : 1.0;
       vHot += 0.07 + 0.05 * sin(uClock * 1.3 + id * 2.4);
     }
+    // a camera backed into a gallery wall must not be filled by ore: a lump gives way when the lens is on it, or behind it
+    mat4 toEye = modelViewMatrix * instanceMatrix;
+    vec3 eye = -(toEye * vec4(at, 1.0)).xyz;
+    float near = length(eye), front = dot(eye / max(near, 0.001), normalize(mat3(toEye) * vec3(out2.x, 0.0, out2.y)));
+    size *= smoothstep(0.45, 0.9, near) * max(smoothstep(2.6, 3.6, near), smoothstep(-0.4, -0.05, front));
     transformed = at + shape * size;
   }`;
 
@@ -139,7 +145,7 @@ export function seamMesh(shape: SeamShape, count: number) {
   return {
     mesh,
     /** Tells one seam its hits: call as often as you like, it acts only on a change. */
-    seam(i: number, max: number, pays: number, gem: boolean) {
+    seam(id: string, i: number, max: number, pays: number, gem: boolean) {
       let shown = max, look: SeamLook = settled(max, max, now());
       const write = () => {
         looks.setXYZW(i, look.lumps, look.before, look.since, look.stage === "spent" ? 1 : 0);
@@ -149,7 +155,8 @@ export function seamMesh(shape: SeamShape, count: number) {
       write();
       return (left: number) => {
         if (left === shown) return;
-        look = changed(look, shown, left, max, now());
+        if (left <= 0 && struck(shown, left)) noteBreak(id);
+        look = changed(look, shown, left, max, now(), left <= 0 ? sinceBreak(id) ?? 0 : 0);
         shown = left;
         write();
       };

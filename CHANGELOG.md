@@ -6,7 +6,8 @@
 
 - Every ore seam is a new rock studded with eight lumps of its ore. Each blow rocks it and knocks lumps off, so what is left can be counted at a glance; gems stand as crystals.
 - The last blow drops the rock into a heap and throws up exactly the ore it paid, which hangs turning before it is gathered.
-- Ore then sprouts round the heap a lump at a time over the respawn, and when the seam is ready it heaves back up.
+- Ore then sprouts round the heap a lump at a time over the respawn, and when the seam is ready it heaves back up. A reload finds the sprouts where they were (kept with the character on the device).
+- Ore on a gallery wall no longer fills the screen when the camera backs into it.
 - Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).
 
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)

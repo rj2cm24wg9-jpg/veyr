@@ -19,17 +19,21 @@ export function lumpsFor(left: number, max: number): number {
   return left >= max ? LUMPS : Math.max(1, Math.floor((LUMPS * left) / max));
 }
 
-export const settled = (left: number, max: number, now: number): SeamLook => ({
+/** `ago` is how many seconds since it broke, when that is known. */
+export const settled = (left: number, max: number, now: number, ago = 0): SeamLook => ({
   lumps: lumpsFor(left, max), before: lumpsFor(left, max), stage: left > 0 ? "whole" : "spent",
-  // a rock found already broken starts its regrowth from here: nothing on this side knows when it broke
-  since: left > 0 ? now - LONG_AGO : now - SPENT_PLAYED,
+  // found already broken: its regrowth picks up where it was, and its burst is never played again
+  since: now - (left > 0 ? LONG_AGO : Math.max(SPENT_PLAYED, ago)),
 });
 /** A broken seam's burst is over by now, and its first sprout is still to come. */
 export const SPENT_PLAYED = 3;
 
+/** Was this a blow just landed, not a saved state being read or a seam returning? */
+export const struck = (from: number, to: number) => to < from && from - to <= BLOW;
+
 /** The look after the hits left go from `from` to `to`. */
-export function changed(look: SeamLook, from: number, to: number, max: number, now: number): SeamLook {
-  if (to < from && from - to > BLOW) return settled(to, max, now);
+export function changed(look: SeamLook, from: number, to: number, max: number, now: number, ago = 0): SeamLook {
+  if (!struck(from, to)) return to < from ? settled(to, max, now, ago) : { lumps: lumpsFor(to, max), before: look.lumps, since: now, stage: "whole" };
   return { lumps: lumpsFor(to, max), before: look.lumps, since: now, stage: to > 0 ? "whole" : "spent" };
 }
 

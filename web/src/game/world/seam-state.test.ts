@@ -3,6 +3,7 @@ import test from "node:test";
 import type { InstancedBufferAttribute } from "three";
 import { ORES, seamDamage, SEAM_RESPAWN_SECONDS, type Ore } from "../data/mining.ts";
 import { changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt } from "./seam-state.ts";
+import { noteBreak, sinceBreak } from "./seam-memory.ts";
 import { seamMesh } from "./seam-rock.ts";
 
 test("every blow on every ore knocks at least one lump off, and only the last clears the rock", () => {
@@ -73,11 +74,39 @@ test("no facet is inside out, and only the wall's rock is open, at the back", ()
 });
 
 test("telling a rock the same hits again uploads nothing; a blow uploads once", () => {
-  const rock = seamMesh("boulder", 2), show = rock.seam(1, 4, 3, false), look = rock.mesh.geometry.getAttribute("aLook") as InstancedBufferAttribute;
+  const rock = seamMesh("boulder", 2), show = rock.seam("a", 1, 4, 3, false), look = rock.mesh.geometry.getAttribute("aLook") as InstancedBufferAttribute;
   const v = look.version;
   for (let i = 0; i < 60; i++) show(4);
   assert.equal(look.version, v);
   show(3);
   assert.equal(look.version, v + 1);
   assert.deepEqual([look.getX(1), look.getY(1), look.getW(1)], [6, 8, 0]);
+});
+
+test("sprouts pick up after a reload where they were, for the character who broke the seam", () => {
+  const saved = new Map<string, string>([["veyrmarch.char", "a"]]);
+  Object.assign(globalThis, { localStorage: { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) } });
+  const hits = ORES.copper.hits, t = 1_000_000;
+  noteBreak("s", t);
+  noteBreak("other", t + 5000);
+  const ago = sinceBreak("s", t + 80_000);
+  assert.equal(ago, 80);
+  const look = changed(settled(hits, hits, 7), hits, 0, hits, 7, ago!);
+  assert.equal(sproutsAt(7 - look.since, SEAM_RESPAWN_SECONDS), sproutsAt(80, SEAM_RESPAWN_SECONDS));
+  assert.ok(sproutsAt(80, SEAM_RESPAWN_SECONDS) > 1);
+  assert.equal(7 - settled(0, hits, 7, 1).since, SPENT_PLAYED, "reloading straight after the break does not replay the burst");
+  // nothing is made of a note that cannot be right
+  assert.equal(sinceBreak("s", t + 400_000), null);
+  assert.equal(sinceBreak("s", t - 1), null);
+  saved.set("veyrmarch.char", "b");
+  assert.equal(sinceBreak("s", t + 80_000), null);
+  for (const raw of ["{", "7", "null", '{"s":"x"}']) { saved.set("veyrmarch.seams.b", raw); assert.equal(sinceBreak("s", t), null); }
+  // a rock struck to nothing writes the note itself; one found broken does not
+  const rock = seamMesh("wall", 2);
+  saved.delete("veyrmarch.seams.b");
+  rock.seam("found", 0, 4, 3, false)(0);
+  assert.equal(sinceBreak("found"), null);
+  const show = rock.seam("mined", 1, 4, 3, false);
+  for (const left of [3, 2, 1, 0]) show(left);
+  assert.ok(sinceBreak("mined")! < 5);
 });

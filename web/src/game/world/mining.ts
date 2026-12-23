@@ -27,7 +27,7 @@ export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number
       transform.updateMatrix();
       mesh.setMatrixAt(i, transform.matrix);
       mesh.setColorAt(i, new THREE.Color(data.color));
-      const show = seam(i, data.hits, data.yield, data.item.startsWith("gem_"));
+      const show = seam(s.id, i, data.hits, data.yield, data.item.startsWith("gem_"));
       let shown: number = data.hits;
       const showDamage = (left: number) => { shown = left; show(left); };
       col?.circle(x, z, face ? 1.35 : 1, () => shown > 0);

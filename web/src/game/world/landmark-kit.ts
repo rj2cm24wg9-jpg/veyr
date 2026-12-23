@@ -3,6 +3,7 @@ import { tag } from "../engine/tag.ts";
 import type { Mats } from "../engine/materials.ts";
 import type { Colliders } from "./collide.ts";
 import { wiredLandmarkPlacements, type LandmarkPlacement } from "./landmark-placement.ts";
+import { buildWaylights } from "./waylights.ts";
 
 export type LandmarkKitContext = { M: Mats; col?: Colliders; h: (x: number, z: number) => number };
 export type LandmarkInstance = { x: number; z: number; rot?: number; scale?: number };
@@ -56,5 +57,8 @@ export function buildPlacedLandmarks(region: LandmarkRegion, ctx: LandmarkKitCon
   if (!rows.length) return null;
   const byKind = (kind: LandmarkPlacement["kind"]): LandmarkInstance[] =>
     rows.filter((p) => p.kind === kind).map((p) => ({ x: p.x + ox, z: p.z, rot: p.rot, scale: p.scale }));
-  return buildLandmarkKit(ctx, byKind("standing-stones"), byKind("ruined-tower"), byKind("roadside-shrine"), byKind("waystones"), byKind("bell-posts"));
+  const kit = buildLandmarkKit(ctx, byKind("standing-stones"), byKind("ruined-tower"), byKind("roadside-shrine"), byKind("waystones"), byKind("bell-posts"));
+  // solid posts on the paths, not surveyed placements: they come with a world that can be walked
+  if (region === "hearthfen" && ctx.col) kit.add(buildWaylights(ctx));
+  return kit;
 }

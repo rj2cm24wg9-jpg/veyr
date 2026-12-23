@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Waylights lead home to Hearthfen
+
+- Five cold lanterns now stand past the north gate, along the first errands: the gate, the flint bank, the ford, the glade and the forest. Come up to one and it wakes with a flare of amber, and stays lit. Wake the last and a flare runs down the line to the gate.
+- At night they light the ground beside the path, so the way back over the bridge can be seen from the forest.
+- Remembered for each character on the device. Scenery only: no reward, item, save-format or database change, and in a realm each player sees their own.
+
 ### Sounding stakes find buried ore (W11, preview: `?w02=1`)
 
 - Forge a Copper Pick of your own at Mara's and you can set sounding stakes in the starter cut west of Hearthfen (Single Player). Look level, press Interact, and for one Wood a stake is hammered in; its pennant hunts round and settles on the nearest buried ore. Amber is near, rust is far, hanging down is underfoot, and a bare stake heard nothing. It never says which ore.

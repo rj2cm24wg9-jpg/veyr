@@ -225,3 +225,9 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 
 Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons. `web/public/models/shared_weapon_arrow_plain.glb`
 is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/convert_library_arrow.py`; it is the arrow seen in flight from every bow shot.
+
+## Kay Lousberg, "Post Lantern" (CC0 1.0): the Hearthfen waylights
+
+Not required by the licence; credited anyway. Source: https://poly.pizza/m/ZSQ65S4lEu, from the Master Asset Library
+(`pp_post-lantern_kay-lousberg.glb`). Changes: housing and chain simplified, texture baked to face colours with occlusion,
+glass left cold (`tools/asset-pipeline/waylight.py`; packed in `web/src/game/world/waylight-meshes.ts`).

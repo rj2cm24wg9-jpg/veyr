@@ -72,10 +72,11 @@ const PARRY_WINDOW = 0.22;
 export const parryLight = (p: GuardInput) => (p.blocking ? Math.sqrt(Math.max(0, 1 - (p.blockT ?? 1) / PARRY_WINDOW)) : 0);
 
 /** Gold is yours (parry, riposte); ember is the guard failing; soot edges it, so it shows on pale iron too. */
-const GOLD = new THREE.Color(0xffdc82), EMBER = new THREE.Color(0xff4a1c), SOOT = new THREE.Color(0x140a08);
+const GOLD = new THREE.Color(0xffdc82);
+export const EMBER = new THREE.Color(0xff4a1c), SOOT = new THREE.Color(0x140a08);
 
 /** A crack from rim to rim with two forks, in shield radii from the boss, in the order it spreads. */
-const CRACK: [number, number, number, number][] = [
+export const CRACK: [number, number, number, number][] = [
   [0.08, 0.2, 0.3, 0.42], [0.3, 0.42, 0.2, 0.66], [0.2, 0.66, 0.42, 0.95],
   [-0.12, -0.18, -0.36, -0.3], [-0.36, -0.3, -0.42, -0.62], [-0.42, -0.62, -0.7, -0.8],
   [0.3, 0.42, 0.62, 0.36], [0.62, 0.36, 0.9, 0.52], [-0.36, -0.3, -0.72, -0.12], [-0.72, -0.12, -0.96, -0.2],

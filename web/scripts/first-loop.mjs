@@ -74,7 +74,10 @@ async function readBoard() {
   for (let i = 0; i < 40 && !(await b.count()); i++) { await V("step", 3); await page.waitForTimeout(100); }
   if (!(await b.count())) note("no board button:", JSON.stringify(await hudNow()), JSON.stringify((await V("perspective")).eye));
   await b.click({ force: true }); // it bobs, so it is never "stable"
-  await page.waitForSelector(".vm-nb"); await V("renderMin", 12); await page.waitForTimeout(350);
+  await page.waitForSelector(".vm-nb");
+  const banner = await page.evaluate(() => { const b = document.querySelector(".vm-banner"); return b && getComputedStyle(b).visibility; });
+  if (banner) { assert.equal(banner, "hidden", "a quest banner never lies across the notices"); note("ok: the board tucks a quest banner away"); }
+  await V("renderMin", 12); await page.waitForTimeout(350);
 }
 /** The card's own button: big enough for a thumb, on screen, and it works. */
 async function tapCard(label) {

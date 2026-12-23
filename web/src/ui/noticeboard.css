@@ -46,3 +46,5 @@
   .vm-nb .vm-nb-note { padding: 10px 12px 8px; gap: 4px; }
 }
 .vm-nb-won { margin: 0; padding: 7px 12px; border-radius: var(--r-sm); border: 1px solid #8a9a5e; background: #38422a; color: #efe6cf; font-size: var(--fs-body); }
+/* a quest just handed in: its banner would lie across the notices, and the board says the same news itself */
+.vm-panel-screen:has(.vm-nb) ~ .vm-banner { visibility: hidden; }

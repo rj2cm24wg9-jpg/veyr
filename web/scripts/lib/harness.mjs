@@ -50,7 +50,14 @@ export async function open({ url, width = 1280, height = 720, dpr = 1, quality =
     await page.waitForSelector(".vm-title");
     await click("^Single Player");
     for (let i = 0; i < 300 && !(await inPlay()); i++) {
-      if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", name).catch(() => {}); await click("^(Create|Wake in Hearthfen)$"); }
+      if (await page.$(".vm-creator:not(.vm-select)")) {
+        // the creator may already be closing: do not wait the page's ten-minute default for its input
+        // the list can show empty for a moment after a character is made, and "New Character" is pressed again: the
+        // game then refuses the name it already has, so give the second one its own
+        const taken = await page.evaluate(() => /already have a character/.test(document.querySelector(".vm-err")?.textContent ?? ""));
+        await page.fill(".vm-creator:not(.vm-select) input", taken ? `${name} II` : name, { timeout: 5000 }).catch(() => {});
+        await click("^(Create|Wake in Hearthfen)$");
+      }
       else (await click("^(Continue|Play)$")) || (await click("^(New Character|New World|Create)"));
       await page.waitForTimeout(1500);
     }

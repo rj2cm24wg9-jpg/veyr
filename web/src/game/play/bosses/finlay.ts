@@ -1,5 +1,6 @@
 import { rng } from "../../engine/rng";
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models";
 import { selectDisposable, type DisposeLater } from "../../engine/dispose";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -201,7 +202,7 @@ function buildHelm(): THREE.Mesh {
   rim.translate(0, 0.165, -0.005);
   col(rim, RIVET);
   const geo = mergeGeometries(parts, false)!;
-  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const m = new THREE.Mesh(geo, surface({ vertexColors: true, roughness: 0.42, metalness: 0.55 }));
   m.castShadow = true;
   return m;
 }
@@ -214,8 +215,8 @@ export class Finlay implements Boss {
   readonly cz: number;
   rig: Rig;
   poser: Poser;
-  mat: THREE.MeshLambertMaterial;
-  plateMat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
+  plateMat: THREE.MeshStandardMaterial;
   helm: THREE.Mesh;
   helmOn = true;
   holder = new THREE.Group();
@@ -293,10 +294,10 @@ export class Finlay implements Boss {
     this.hp = this.def.hp;
     this.max = this.def.hp;
     this.rig = buildHuman(LOOK);
-    this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+    this.mat = characterMaterial.clone() as THREE.MeshStandardMaterial;
     this.rig.mesh.material = this.mat;
     this.rig.group.updateMatrixWorld(true);
-    this.plateMat = rimmed(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    this.plateMat = rimmed(surface({ vertexColors: true, roughness: 0.42, metalness: 0.55 }));
     this.rig.group.add(buildPlate(this.rig, this.plateMat));
     this.helm = buildHelm();
     this.rig.bones.head.add(this.helm);

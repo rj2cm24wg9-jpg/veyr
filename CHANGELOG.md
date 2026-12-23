@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Building through your own eyes (B01)
+
+- Building now works properly in first person. Press B, look at the ground and click: the mouse keeps turning your head, the wheel picks a piece, R or right click turns it, X salvages. Before, build mode let go of the mouse and the piece followed the cursor.
+- The preview lands where you are looking on any hill. It used to aim at sea level, so on high ground it slid away from the crosshair.
+- The preview shows the real piece, tinted green or red with its edges drawn, and says why a spot is refused beside the crosshair. A piece starts out facing you, a chest goes in front of a wall and not behind it, and nothing can be placed out of sight.
+- Walls are solid wherever they stand. A wall on ground higher than 2.4 m could be walked straight through.
+- Roads, the castle door, shrines and other protected places refuse new pieces, and so does a tree or rock anywhere under a piece. Everything already built stays, can be salvaged, and the old homestead plot is as free as before.
+- On a phone held sideways the build panel is smaller, so the piece being placed is in view.
+
 ### Ore seams show what is left in them
 
 - Every ore seam is a new rock studded with eight lumps of its ore. Each blow rocks it and knocks lumps off, so what is left can be counted at a glance; gems stand as crystals.
@@ -16,6 +25,13 @@
 - Lanternvein has its spoil tub back on the rails. It rolls up to the seam you are working and the waste rock of every seam you break goes in, flecked with that ore. The fifth load fills it: it runs out to daylight, is tipped, and comes back empty. The rails now go on past the Deep Gallery to the last seam in the mine: a tub filled down there is turned over at a tip in the Violet Lode, and the heap beside the rails grows with every tub until it is full. Tub, heap and buffer stop are solid: you walk round them, and a rolling tub shoulders you off the rails. It is a picture of the work done; what a seam pays goes to your bag as before.
 - Ore on a gallery wall no longer fills the screen when the camera backs into it.
 - Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).
+
+### Light, surfaces and air (rendering upgrade)
+
+- Every tier: nearly everything in the world is now a physically based material, so brass, steel, wet stone, wood and cloth each answer the light in their own way. The image-based light turns with the game's sun, so highlights agree with the shadows. Haze follows true distance, turns bluer far off and warms toward a low sun. On Low, matt surfaces still use the cheap lighting program and no draw call is added.
+- Medium and High: stone, planks, plaster, shingle, thatch, bark and flagstone have relief and uneven shine, made on load from the textures the game already ships (nothing new to download).
+- High: contact shadows where things meet the ground, reflections of the real scene in water and polished surfaces, temporal anti-aliasing (the shimmer in distant leaves is gone) and motion blur that follows both camera and moving bodies. Settings has a Motion blur switch, and it stays off when your device asks for reduced motion.
+- Known limits: swaying leaves, crowds and the companion dog blur with the camera only, and first-person hands are drawn after these effects, as before.
 
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 

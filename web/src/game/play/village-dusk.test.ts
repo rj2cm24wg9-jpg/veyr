@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { Crowd, CROWD_BUDGET } from "./crowd.ts";
-import { HEARTHFEN_LIFE } from "./village-life.ts";
+import { HAILS, HEARTHFEN_LIFE } from "./village-life.ts";
 import { MARKET } from "../world/hearthfen-market.ts";
-import { EVENINGS, HOMES, ROUND, ROUND_FROM, lanternRound, underLamp, wayHome } from "./village-dusk.ts";
+import { EVENINGS, EVENING_HAILS, HOMES, MORNING_HAILS, ROUND, ROUND_FROM, lanternRound, underLamp, wayHome } from "./village-dusk.ts";
 
 test("every villager has a home, and Low's few people include the lamplighters", () => {
   for (const j of HEARTHFEN_LIFE) assert.ok(HOMES[EVENINGS[j.id].home], j.id);
@@ -63,7 +63,44 @@ test("an evening on Low: somebody is reaching up as lanterns catch, everyone get
   assert.ok(attended.size >= 5, `${attended.size} of ${LAMPS.length} lanterns had somebody at them`);
   run(19.3, 20.9);
   assert.ok(crowd.roll().every((p) => p.day === "in" && !p.show), JSON.stringify(crowd.roll()));
-  run(6.3, 6.4);
+  run(6, 7.6);
   assert.ok(crowd.roll().every((p) => p.day === "out" && p.show));
   crowd.dispose();
+});
+
+test("a dawn on Low: out one at a time with a stretch, somebody at the lanterns as they go out, then to work", () => {
+  const crowd = new Crowd(new THREE.Group(), "town", [], "low", "t", () => 0, HEARTHFEN_LIFE);
+  const free = (x: number, z: number) => ({ x, z }), away = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  const round = lanternRound(LAMPS), live = [...LAMPS], attended = new Set<object>(), out = new Map<string, number>(), stretched = new Set<string>();
+  for (let h = 5.7; h < 8; h += 0.1 / 90) {
+    crowd.update(0.1, false, true, () => 0, free, away, cam, h, live);
+    live.splice(0, live.length, ...round.filter((l) => h < l.out).map((l) => l.lamp));
+    for (const p of crowd.roll()) {
+      if (h < 6) assert.equal(p.day, "in", "nobody is about before dawn");
+      if (p.day !== "in" && !out.has(p.id)) out.set(p.id, h);
+      if (p.clip === "wake") stretched.add(p.id);
+      for (const l of round) if (Math.abs(h - l.out) < 0.2 / 90 && p.clip === "light" && Math.hypot(p.x - l.x, p.z - l.z) < 1.2) attended.add(l);
+    }
+  }
+  const roll = crowd.roll();
+  assert.equal(stretched.size, roll.length);
+  assert.ok(roll.every((p) => p.day === "out" && p.show));
+  assert.ok(attended.size >= 4, `${attended.size} of ${LAMPS.length} lanterns had somebody at them`);
+  for (const a of roll) for (const b of roll) if (a.id < b.id && EVENINGS[a.id].home === EVENINGS[b.id].home) assert.ok(Math.abs(out.get(a.id)! - out.get(b.id)!) * 90 > 3.3, `${a.id} and ${b.id} in one doorway`);
+  crowd.dispose();
+});
+
+test("the realm's small clock corrections do not send anybody back indoors", () => {
+  const crowd = new Crowd(new THREE.Group(), "town", [], "low", "t", () => 0, HEARTHFEN_LIFE);
+  const go = (h: number) => crowd.update(0.1, false, true, () => 0, (x, z) => ({ x, z }), { x: 200, z: 200 }, { x: 0, z: 0 }, h, LAMPS);
+  for (let h = 7.12; h < 7.3; h += 0.1 / 90) go(h);
+  assert.ok(crowd.roll().every((p) => p.day !== "in"));
+  go(7);
+  assert.ok(crowd.roll().every((p) => p.day !== "in"));
+  crowd.dispose();
+});
+
+test("everybody named has something to say morning, noon and night", () => {
+  assert.deepEqual(Object.keys(MORNING_HAILS), Object.keys(HAILS));
+  assert.deepEqual(Object.keys(EVENING_HAILS), Object.keys(HAILS));
 });

@@ -1,7 +1,7 @@
 import { walk } from "../world/hearthfen-lanterns.ts";
 
 /**
- * Hearthfen at dusk: who goes round with the lanterns, who lives behind which door, and the way home. Moved by
+ * Hearthfen at dusk and dawn: who goes round with the lanterns, who lives behind which door, and the ways between. Moved by
  * play/crowd.ts. Cosmetic and per client, like the villagers: the hour is the realm's, the rest is not sent. The lights
  * themselves belong to world/hearthfen-lanterns.ts.
  */
@@ -10,12 +10,19 @@ export type Pt = { x: number; z: number; /** stepped over: a garden rail between
 
 /** lamplighters set out as the sun goes down; everyone else drifts off between LEAVE and LEAVE + LEAVE_SPREAD */
 export const DUSK = 18.2, LEAVE = 19.1, LEAVE_SPREAD = 0.7;
+/** lamplighters are up first, to put the lanterns out; everyone else between WAKE and WAKE + WAKE_SPREAD */
+export const RISE = 6.1, WAKE = 6.35, WAKE_SPREAD = 0.75;
+/** seconds between two people coming out of the same door, and what the first of them spend on a stretch */
+export const DOOR_GAP = 3.5, STRETCH = 2.9;
+/** when the first and last of them are put out: the sun puts out the last one lit first */
+const DOUSE = [6.867, 6.41] as const;
 /** the first and last lantern's turn, and where the round begins (Corrin's stall) */
 export const ROUND = [18.55, 19.05] as const, ROUND_FROM = { x: 6.4, z: -4.5 };
 /** the last hour anybody still walking home in front of you is let finish the walk */
 export const LAST_HOME = 22;
 
 export const isEvening = (hour: number) => hour >= DUSK || hour < 4;
+export const isMorning = (hour: number) => hour >= 4 && hour < 9;
 
 /** The realm's hour as the crowd last saw it, for the named people's greetings (play/npcs.ts). */
 export const villageClock = { hour: 12 };
@@ -53,7 +60,7 @@ export const EVENINGS: Record<string, Evening> = {
   "gate-sweeper": { home: "north" },
 };
 
-export type Lantern = { x: number; z: number; /** the hour its turn comes */ due: number; /** the lamp itself, which is in the village's list while it burns */ lamp: Pt };
+export type Lantern = { x: number; z: number; /** the hours it is lit and put out */ due: number; out: number; /** the lamp itself, which is in the village's list while it burns */ lamp: Pt };
 
 /**
  * The village's lanterns in the order they are lit, and when. world/hearthfen-lanterns.ts lights them, off the realm's
@@ -62,7 +69,7 @@ export type Lantern = { x: number; z: number; /** the hour its turn comes */ due
 export function lanternRound(lamps: readonly Pt[]): Lantern[] {
   // the keep's two gate lamps, far to the north, are on the list and are not the village's
   const order = walk(lamps.filter((l) => Math.hypot(l.x, l.z) < 40), ROUND_FROM);
-  return order.map((lamp, i) => ({ x: lamp.x, z: lamp.z, due: ROUND[0] + ((ROUND[1] - ROUND[0]) * i) / Math.max(1, order.length - 1), lamp }));
+  return order.map((lamp, i) => ({ x: lamp.x, z: lamp.z, due: ROUND[0] + ((ROUND[1] - ROUND[0]) * i) / Math.max(1, order.length - 1), out: DOUSE[0] + ((DOUSE[1] - DOUSE[0]) * i) / Math.max(1, order.length - 1), lamp }));
 }
 
 const rounds = new WeakMap<readonly Pt[], { of: number; round: Lantern[] }>();
@@ -139,6 +146,24 @@ export function wayHome(from: Pt, to: Pt, clear: (x: number, z: number) => boole
 /** What background villagers say to you of an evening. Plain good-nights: no quest or story news. */
 export const EVENING_LINES = ["Good evening.", "Home for me.", "Mind how you go in the dark.", "That's the day done.", "Evening to you.", "Supper won't wait."];
 export const LAMP_LINES = ["Lanterns first, then supper.", "There. That's better."];
+
+/** And first thing in the morning. */
+export const MORNING_LINES = ["Morning.", "Good morning to you.", "Up with the hens, are we?", "Slept well, I hope.", "Another day, then.", "Morning. Bit of a chill yet."];
+export const DOUSE_LINES = ["Morning. Just seeing to the lanterns.", "Daylight's free. Out you go."];
+
+export const MORNING_HAILS: Record<string, string[]> = {
+  tanic: ["Good morning. Good to see you up.", "Come over, if you've a moment."],
+  mara: ["Morning. Fire's just caught.", "Mind the sparks."],
+  penn: ["Morning. The hives are waking.", "Good morning to you."],
+  bramble: ["Morning. Quiet night, that.", "Early start?"],
+  sera: ["Morning. Quiet feet, now.", "Good hunting."],
+  corrin: ["Good morning! First of the day.", "Just setting out."],
+  child1: ["I was up first!", "Can't catch me!"],
+  child2: ["Is it breakfast?", "Wait for me!"],
+  v1: ["Morning.", "Good morning to you."],
+  v2: ["Fine morning for the garden.", "Hello there."],
+  v3: ["Morning. Go steady.", "Up already?"],
+};
 
 /** The named people's evening versions of their greeting. */
 export const EVENING_HAILS: Record<string, string[]> = {

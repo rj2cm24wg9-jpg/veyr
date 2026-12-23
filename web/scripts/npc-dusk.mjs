@@ -1,5 +1,6 @@
 // Hearthfen's evening in the real village: somebody is at the lanterns as they catch, everyone gets home, and pictures of it.
 //   node scripts/npc-dusk.mjs --url http://127.0.0.1:4173/ --out /tmp/dusk --tag after --quality low --phone
+//   --dawn: the morning instead: out of their doors one by one, lanterns put out, off to work
 //   --before: only the pictures, for a build without the evening routine
 // Software WebGL: pictures and counts only, never a frame rate.
 import { mkdirSync } from "node:fs";
@@ -42,10 +43,92 @@ async function enterOnce(name) {
   }
   throw new Error("never reached play");
 }
-const shot = async (name) => { await page.screenshot({ path: `${out}/${tag}-${phone ? "phone" : "desk"}-${quality}-${name}.png` }); };
+const shot = async (name) => { await page.addStyleTag({ content: ".vm-tip{visibility:hidden}" }); await page.screenshot({ path: `${out}/${tag}-${phone ? "phone" : "desk"}-${quality}-${name}.png` }); };
 const look = (x, z, lx, lz, settleFrames = 5) => h.view("over", x, z, Math.atan2(lx - x, lz - z), undefined, { settleFrames });
 try {
   await enterOnce("Watcher");
+  if (process.argv.includes("--dawn")) await dawn();
+  else await dusk();
+  console.log("counts", JSON.stringify(await h.V("perf")));
+  check(h.errors.length === 0, "no page errors " + h.errors.slice(0, 3).join(" | "));
+} finally { await h.browser.close(); }
+process.exit(failed ? 1 : 0);
+
+/** stand a few steps to one side of somebody, on open ground, looking at them */
+async function beside(v, away, r = 3.2, settle = 1) {
+  const [px, pz] = await page.evaluate(([v, away, r]) => {
+    const a = Math.atan2(v.x - away[0], v.z - away[1]), V = window.__veyr;
+    for (const k of [1.3, -1.3, 0.8, -0.8, 1.8, -1.8, 0, 2.6, -2.6]) {
+      const at = (d) => [v.x + Math.sin(a + k) * d, v.z + Math.cos(a + k) * d];
+      if ([2, 3, 4, 5, 6, 7, 8].every((d) => !V.solid(...at(d)))) return at(r);
+    }
+    return [v.x + Math.sin(a) * r, v.z + Math.cos(a) * r];
+  }, [v, away, r]);
+  // aim past their shoulder, so they are not behind the player
+  const d = Math.hypot(v.x - px, v.z - pz) || 1;
+  await look(px, pz, v.x + ((v.z - pz) / d) * 1.5, v.z - ((v.x - px) / d) * 1.5, settle);
+}
+
+async function dawn() {
+  await pin(5);
+  await look(-6, 1, -15, -1, 3);
+  await page.evaluate(() => { window.__pass(1); window.__until(6.05); });
+  await h.settle(3);
+  if (before) {
+    await pin(6.38); await h.settle(3); await shot("wake");
+    await pin(6.75); await look(-1, -14, 2.5, 2, 3); await shot("morning");
+    return;
+  }
+  check((await h.V("villagers")).every((v) => v.day === "in"), "everybody still indoors just before dawn");
+  const doused = [], out = {};
+  let was = new Set((await h.V("lampsLit")).map(String)), woke = false;
+  console.log("burning before dawn", was.size);
+  for (let i = 0; i < 100; i++) {
+    const s = await page.evaluate(() => new Promise((ok) => {
+      window.__pass(1);
+      requestAnimationFrame(() => requestAnimationFrame(() => ok({ hour: window.__pin, lit: window.__veyr.lampsLit().map(String), who: window.__veyr.villagers() })));
+    }));
+    for (const v of s.who) if (v.day !== "in") out[v.id] ??= s.hour.toFixed(2);
+    woke ||= s.who.some((v) => v.clip === "wake" && v.day !== "in");
+    const now = new Set(s.lit);
+    for (const l of was) if (!now.has(l)) {
+      const [x, z] = l.split(",").map(Number), by = s.who.find((v) => v.clip === "light" && Math.hypot(v.x - x, v.z - z) < 1.6);
+      doused.push(`${x.toFixed(1)},${z.toFixed(1)}@${s.hour.toFixed(3)} by ${by?.id ?? "-"}`);
+    }
+    was = now;
+  }
+  console.log("out", JSON.stringify(out));
+  console.log("doused", doused.join(" | "));
+  check(woke, "somebody stretches on a doorstep");
+  check(doused.filter((d) => !d.endsWith("by -")).length >= 3, "somebody is reaching up at lanterns as they go out");
+  // the same dawn again for the pictures: stand ready at a door, then at a lantern, and wait for it to happen
+  const wait = (what, x, z) => page.evaluate(([what, x, z]) => {
+    for (let i = 0; i < 900; i++) {
+      window.__pass(0.1);
+      const v = window.__veyr.villagers().find((q) => q.day === "up" && q.clip === what && Math.hypot(q.x - x, q.z - z) < 1.6);
+      if (v) { window.__pass(what === "wake" ? 1.1 : 0.4); return v.id; }
+    }
+    return null;
+  }, [what, x, z]);
+  await pin(13); // a new day: the lanterns are all to do again
+  await page.evaluate(() => window.__pass(0.1));
+  await pin(5);
+  await page.evaluate(() => { window.__pass(1); window.__until(6.05); });
+  for (const [name, what, x, z, px, pz] of [["wake", "wake", -15.6, -0.6, -11.6, 0.6], ["dousing", "light", -5.4, -1.8, -9.2, 0.4]]) {
+    const d = Math.hypot(x - px, z - pz);
+    await look(px, pz, x + ((z - pz) / d) * 1.4, z - ((x - px) / d) * 1.4, 3);
+    const who = await wait(what, x, z);
+    check(!!who, `pictured ${name}: ${who}`);
+    await shot(name);
+  }
+  await page.evaluate(() => { if (window.__pin < 7.2) window.__until(7.2); });
+  await look(-1, -14, 2.5, 2, 3);
+  await shot("morning");
+  const v = await page.evaluate(() => { window.__until(7.9); return window.__veyr.villagers(); });
+  check(v.every((q) => q.day === "out"), "everybody at work by eight " + v.map((q) => `${q.id}:${q.x.toFixed(1)},${q.z.toFixed(1)}:${q.clip}:${q.day}`).join(" "));
+}
+
+async function dusk() {
   if (process.argv.includes("--roster")) console.log("lamps", JSON.stringify(await h.V("lampsLit")));
   await pin(before ? 18.8 : 17.9);
   await look(2, -13, 4, -4);
@@ -64,16 +147,7 @@ try {
         caught.push(`${x.toFixed(1)},${z.toFixed(1)}@${s.hour.toFixed(3)} by ${by?.id ?? "-"}`);
         if (by && !taken && caught.length > 1) {
           taken = true;
-          // from the side, on open ground, near enough to see the reach
-          const [px, pz] = await page.evaluate(([x, z, vx, vz]) => {
-            const a = Math.atan2(vx - x, vz - z), V = window.__veyr;
-            for (const k of [1.3, -1.3, 0.8, -0.8, 1.8, -1.8]) {
-              const at = (r) => [vx + Math.sin(a + k) * r, vz + Math.cos(a + k) * r];
-              if ([2, 3, 4, 5, 6, 7, 8].every((r) => !V.solid(...at(r)))) return at(3.2);
-            }
-            return [vx + Math.sin(a) * 3, vz + Math.cos(a) * 3];
-          }, [x, z, by.x, by.z]);
-          await look(px, pz, by.x, by.z, 1);
+          await beside(by, [x, z]);
           await shot("lighting");
         }
       }
@@ -97,7 +171,4 @@ try {
     const v = await page.evaluate(() => { window.__pass(110); return window.__veyr.villagers(); });
     check(v.every((q) => q.day === "out"), "everybody back at work in the morning " + v.map((q) => `${q.id}:${q.x.toFixed(1)},${q.z.toFixed(1)}:${q.clip}`).join(" "));
   }
-  console.log("counts", JSON.stringify(await h.V("perf")));
-  check(h.errors.length === 0, "no page errors " + h.errors.slice(0, 3).join(" | "));
-} finally { await h.browser.close(); }
-process.exit(failed ? 1 : 0);
+}

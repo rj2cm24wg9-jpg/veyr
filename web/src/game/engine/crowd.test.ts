@@ -33,3 +33,19 @@ test("one walk cycle covers the ground its planted feet push back, so feet do no
   const push = z(FRAMES / 4) - z((FRAMES * 3) / 4);
   assert.ok(Math.abs(2 * push - STRIDE) / STRIDE < 0.05, `feet push ${2 * push} m, the walk covers ${STRIDE} m`);
 });
+
+test("a stretch starts at its beginning whenever it starts, and lifts both hands over the head", () => {
+  const outfit = { skin: 0xffffff, hair: 0, top: 0, bottom: 0 };
+  const costume = { boots: 0x222222, cut: "tunic", height: 1.75 } as const;
+  const batch = new CrowdBatch(costume, [outfit], false);
+  const p: Person = { x: 0, y: 0, z: 0, yaw: 0, scale: 1, clip: "idle", phase: 0.37, show: true, outfit };
+  batch.set(0, p, 1);
+  batch.flush(41.3, 1);
+  batch.set(0, { ...p, clip: "wake" }, 1);
+  const anim = batch.mesh.geometry.getAttribute("aAnim");
+  const cycle = (41.3 * anim.getZ(0) + anim.getX(0)) % 1;
+  assert.ok(Math.min(cycle, 1 - cycle) < 1e-4, `starts ${cycle} of the way in`);
+  const b = bakeCostume(costume), n = b.geometry.getAttribute("position").count, data = b.vat.image.data as Float32Array;
+  const top = (f: number) => { let y = 0; for (let i = 0; i < n; i++) y = Math.max(y, data[((CLIPS.indexOf("wake") * FRAMES + f) * n + i) * 4 + 1]); return y; };
+  assert.ok(top(FRAMES / 2) > top(0) + 0.15, `${top(0)} to ${top(FRAMES / 2)}`);
+});

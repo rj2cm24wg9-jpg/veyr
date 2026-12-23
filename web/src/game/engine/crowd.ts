@@ -29,11 +29,11 @@ export type Outfit = { skin: number; hair: number; top: number; bottom: number }
 
 /** 12 frames of each clip, one after another, as rows of the texture */
 export const FRAMES = 12;
-export const CLIPS = ["idle", "walk", "talk", "sweep", "hoe", "carry", "hold", "light"] as const;
+export const CLIPS = ["idle", "walk", "talk", "sweep", "hoe", "carry", "hold", "light", "wake"] as const;
 export type Clip = (typeof CLIPS)[number];
 export const ROWS = FRAMES * CLIPS.length;
 /** cycles a second of the clips that stay on the spot; walking clips run at pace / STRIDE */
-const RATE: Record<Clip, number> = { idle: 0.22, walk: 1, talk: 0.32, sweep: 0.5, hoe: 0.45, carry: 1, hold: 0.22, light: 0.4 };
+const RATE: Record<Clip, number> = { idle: 0.22, walk: 1, talk: 0.32, sweep: 0.5, hoe: 0.45, carry: 1, hold: 0.22, light: 0.4, wake: 0.34 };
 /** metres covered by one walk cycle at full height: twice the ground a planted foot passes under the hip */
 const SWING = 0.36;
 export const STRIDE = 4 * 0.93 * Math.sin(SWING);
@@ -254,6 +254,17 @@ function poseAt(clip: Clip, ph: number, stride: number): Pose {
       p.sway = 0;
       p.tool = "hoe";
       p.toolTilt = -0.62 - 1.1 * lift;
+      break;
+    }
+    case "wake": {
+      // a stretch on the doorstep: both arms up and out and the back arched, then let go
+      const up = Math.sin(ph / 2) ** 2;
+      p.armR = p.armL = -0.15 - 2.6 * up;
+      p.elbR = -0.3 - 0.5 * up;
+      p.elbL = -0.3 - 0.75 * up;
+      p.pitch = -0.1 * up;
+      p.nod = 0.12 - 0.4 * up;
+      p.sway = 0;
       break;
     }
     case "light":
@@ -490,6 +501,8 @@ export class CrowdBatch {
       // the clip before this one carries on under the fade
       if (this.last[i]) this.from.setXYZ(i, this.anim.getY(i), this.anim.getZ(i), now);
       this.last[i] = p.clip;
+      // a stretch is done once, from its beginning; the rest are loops anybody can be anywhere in
+      if (p.clip === "wake") phase = 1 - ((now * rate) % 1);
     } else {
       // same clip at a new rate: move the phase so the stride does not jump
       phase = (this.anim.getX(i) + now * (this.anim.getZ(i) - rate)) % 1;

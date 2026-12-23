@@ -49,7 +49,7 @@ const closingOf = (ctx: Ctx) => closings.get(ctx) ?? closings.set(ctx, new Closi
 type Mark = "anvil" | "bench" | "hive" | "bed" | "north" | "east" | "trade" | "notice";
 /** x, z, yaw (the painted face looks along it), mark */
 export const SIGNS: readonly (readonly [number, number, number, Mark])[] = [
-  [8.2, 12.6, -0.3, "anvil"], [4.2, 15.8, 0.3, "bench"], [11.4, -11.0, -1.1, "hive"], [-7.0, -9.6, 1.4, "bed"],
+  [8.8, 12.24, -0.3, "anvil"], [3.75, 15.8, 0.3, "bench"], [11.4, -11.0, -1.1, "hive"], [-7.0, -9.6, 1.4, "bed"],
   [4.2, 27.6, Math.PI, "north"], [27.5, 3.4, -Math.PI / 2, "east"], [3.9, -8.1, -2.45, "trade"],
 ];
 const WORDS: Record<Mark, string> = {
@@ -59,13 +59,16 @@ const MARKS = Object.keys(WORDS) as Mark[];
 
 /** A signpost's board, in metres. It has the painted cell's 2:1. */
 export const SIGN_BOARD = { w: 1.5, h: 0.75 } as const;
+/** The one that swings over the noticeboard: the same 2:1. */
+export const HANGING_NOTICE = { w: 1.1, h: 0.55 } as const;
 
-/** What is lettered where on a signpost's 256×128 cell. One word goes under its picture; a longer name takes both lines. */
+/** What is lettered where on a signpost's 256×128 cell. One word goes under its picture; a longer name takes both lines.
+ * `max` is the width canvas narrows a line to, so that no font's letters reach the gold frame. */
 export function signLayout(mark: Mark) {
-  const words = mark === "bench" ? ["WORK", "BENCH"] : WORDS[mark].split(" ");
-  if (words.length > 1) return { icon: false, lines: words.map((text, i) => ({ text, size: 52, y: 58 + i * 54 })) };
+  const words = mark === "bench" ? ["WORK", "BENCH"] : WORDS[mark].split(" "), max = 226;
+  if (words.length > 1) return { icon: false, lines: words.map((text, i) => ({ text, size: 52, y: 58 + i * 54, max })) };
   const [text] = words;
-  return { icon: true, lines: [{ text, size: Math.min(58, Math.floor(240 / (text.length * 0.72))), y: 112 }] };
+  return { icon: true, lines: [{ text, size: Math.min(58, Math.floor(240 / (text.length * 0.72))), y: 112, max }] };
 }
 
 /** Every paper on the board: where it lies on the sheet (pixels) and on the planks (metres from the board's middle, turned a little). */
@@ -214,7 +217,7 @@ export function buildSigns(ctx: Ctx) {
     return g.setIndex(faces).translate(0, -0.1 - h / 2, 0);
   };
   const hung: Hung[] = [
-    { on: board.clone().multiply(new Matrix4().makeTranslation(0, 2.89, 0.72)), geos: [sign(cell("notice"), 1.24, 0.5), hooks()], swing: 1, long: 0.45 },
+    { on: board.clone().multiply(new Matrix4().makeTranslation(0, 2.89, 0.72)), geos: [sign(cell("notice"), HANGING_NOTICE.w, HANGING_NOTICE.h), hooks()], swing: 1, long: 0.45 },
     { on: well.clone().multiply(new Matrix4().makeTranslation(0, 2.72, 0.95)), geos: [sign(WATER, 1.1, 0.282), hooks()], swing: 1.2, long: 0.3 },
     { on: well.clone().multiply(new Matrix4().makeTranslation(0.1, 1.62, 0.13)), geos: [unpackMarket(PAIL_MESH, lowTier()).translate(-0.1, -1.62, -0.13)], swing: 0.8, long: 0.6, round: true },
     ...PAPERS.map((p, i) => ({
@@ -298,7 +301,7 @@ function paintSheet() {
 }
 
 type Pen = CanvasRenderingContext2D;
-const write = (g: Pen, text: string, x: number, y: number, size: number, face = FACE, weight = 700) => { g.font = `${weight} ${size}px ${face}`; g.fillText(text, x, y); };
+const write = (g: Pen, text: string, x: number, y: number, size: number, face = FACE, weight = 700, max?: number) => { g.font = `${weight} ${size}px ${face}`; g.fillText(text, x, y, max); };
 const scrawl = (g: Pen, x: number, y: number, w: number, r: () => number) => {
   g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y);
   for (let k = 1; k <= w / 7; k++) g.lineTo(x + k * 7, y + (r() - 0.5) * 7);
@@ -348,16 +351,12 @@ function paintSign(g: Pen, mark: Mark, r: () => number) {
     return;
   }
   const { icon, lines } = signLayout(mark);
-  for (const l of lines) write(g, l.text, 128, l.y, l.size);
+  for (const l of lines) write(g, l.text, 128, l.y, l.size, FACE, 700, l.max);
+  if (!icon) return; // two lines fill the board
   g.strokeStyle = g.fillStyle = "#e2ae58";
-  // the picture sits over a single word; two-line names have their arrows at either side instead
-  for (const x of icon ? [128] : [27, 229]) {
-    g.save();
-    g.translate(x, icon ? 38 : 64);
-    g.scale(icon ? 0.85 : 0.6, icon ? 0.85 : 0.6);
-    drawMark(g, mark);
-    g.restore();
-  }
+  g.translate(128, 38);
+  g.scale(0.85, 0.85);
+  drawMark(g, mark);
 }
 
 /** A trade's own mark, about its middle, in the pen's colour: on its sign, and beside its owner's name on the board. */

@@ -57,9 +57,9 @@ describe("what hangs at the well and the noticeboard", () => {
     assert.ok(at.updateRanges.every((r) => r.start === 0 && r.count === made.corners * 3));
   });
   it("gives the signs room: the furthest swing strikes neither the board, its papers nor a head", () => {
-    // the noticeboard's sign, 1.24 by 0.5, hung 0.1 below its arms
+    // the noticeboard's sign, 1.1 by 0.55, hung 0.1 below its arms
     const p = unpackMarket(BOARD_MESH).getAttribute("position").array;
-    for (const a of [-MOST, 0, MOST]) for (const down of [0.1, 0.35, 0.6]) {
+    for (const a of [-MOST, 0, MOST]) for (const down of [0.1, 0.375, 0.65]) {
       const y = 2.89 - down * Math.cos(a), z = 0.72 - down * Math.sin(a);
       assert.ok(y > 2.2 && z > 0.45);
       for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.38) assert.ok(Math.hypot(p[i + 1] - y, p[i + 2] - z) > 0.03, `${y.toFixed(2)}, ${z.toFixed(2)}`);

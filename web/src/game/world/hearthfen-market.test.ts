@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
-import { MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
+import { HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 
 function build() {
@@ -88,10 +88,12 @@ describe("the signposts can be read from the lane", () => {
       const { lines, icon } = signLayout(mark);
       assert.ok(lines.length >= 1 && lines.length <= 2, mark);
       let above = icon ? 60 : 8;
-      for (const { text, size, y } of lines) {
+      for (const { text, size, y, max } of lines) {
         const cap = size * 0.7;
         assert.ok((cap / 128) * SIGN_BOARD.h >= 0.2, `${mark}: ${text} is ${((cap / 128) * SIGN_BOARD.h).toFixed(2)} m`);
-        assert.ok(text.length * size * 0.72 <= 240, `${mark}: ${text} runs off the board`);
+        // the gold frame leaves 236 px. A Cinzel capital is up to 0.8 em (measured), and canvas narrows a line to `max`
+        assert.ok(max <= 230, `${mark}: ${text} is painted over the frame`);
+        assert.ok((text.length * size * 0.8) / max <= 1.25, `${mark}: ${text} would be squashed`);
         assert.ok(y - cap >= above && y <= 118, `${mark}: ${text} is crowded`);
         above = y;
       }
@@ -118,4 +120,25 @@ describe("the signposts stand in the open", () => {
       }
     }
   });
+});
+
+// Bramble walked with his head through the end of the wider workbench board.
+describe("the signboards are out of the villagers' way", () => {
+  it("keeps every board clear of every walking leg", () => {
+    const npcs = readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8");
+    const loops = [...npcs.matchAll(/stops: \[(.*?)\],\s*\n/g)].map((m) => [...m[1].matchAll(/x: (-?[\d.]+), z: (-?[\d.]+)/g)].map((q) => [+q[1], +q[2]]));
+    assert.ok(loops.length > 8);
+    const clear = (px: number, pz: number) => loops.every((l) => l.every(([ax, az], i) => {
+      const [bx, bz] = l[(i + 1) % l.length], dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(px - ax - dx * t, pz - az - dz * t) >= 0.3;
+    }));
+    for (const [x, z, yaw, mark] of SIGNS)
+      for (let a = -SIGN_BOARD.w / 2; a <= SIGN_BOARD.w / 2 + 1e-9; a += SIGN_BOARD.w / 10)
+        assert.ok(clear(x + a * Math.cos(yaw), z - a * Math.sin(yaw)), `${mark} board is on a walking leg`);
+  });
+});
+
+it("hangs the noticeboard's sign at the painted cell's own 2:1", () => {
+  assert.equal(HANGING_NOTICE.w / HANGING_NOTICE.h, 2);
 });

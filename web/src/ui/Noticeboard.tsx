@@ -3,7 +3,7 @@ import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
 import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
-import { boardRead, markBoard, nextRead } from "./boardRead";
+import { boardRead, markBoard, nextRead, wolvesOf } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { usePanelFocus } from "./usePanelFocus";
 import "./noticeboard.css";
@@ -67,6 +67,10 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const who = `${hud.online?.code ?? ""}.${hud.name}`;
   // what the board says is settled as it opens, so reading it does not change the words under the reader
   const [closing] = useState(() => hud.ember && ["new", "read"].includes(boardRead(who)));
+  const quiet = notices.some((n) => n.id === "q_wolves" && n.state === "done");
+  const [second] = useState(() => quiet && ["new", "done"].includes(boardRead(wolvesOf(who))));
+  // answered on another device: the board catches up, and the hide goes up here too
+  useEffect(() => { if (quiet) markBoard(wolvesOf(who), "over"); }, [who, quiet]);
   useEffect(() => markBoard(who, nextRead(boardRead(who), hud.ember)), [who, hud.ember]);
   return (
     <div className="vm-panel-screen">
@@ -77,7 +81,8 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
             <Glyph name="close" size={22} />
           </button>
         </div>
-        {closing && <p className="vm-nb-won" role="status"><b>First notice answered.</b> Tanic has seen your knife.{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
+        {second && <p className="vm-nb-won" role="status"><b>Second notice answered.</b> Sera has hung a wolf's hide by the board.{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
+        {closing && !second && <p className="vm-nb-won" role="status"><b>First notice answered.</b> Tanic has seen your knife.{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
         <p className="vm-nb-lead">{done === of ? "Every notice here is answered. The road is yours." : `Work for a newcomer, in the order it is best done. ${done} of ${of} done.`}</p>
         <ol className="vm-nb-list vm-scroll">
           {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} />)}

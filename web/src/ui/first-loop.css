@@ -27,3 +27,13 @@
   .vm-loop-needs em svg, .vm-loop-needs em img { width: 15px; height: 15px; }
   #root .vm-top .vm-loop { padding-block: 1px 2px; }
 }
+.vm-loop-act { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin: 6px 4px 4px 23px; padding: 0 16px 0 11px; border: 1px solid #f0d79a; border-radius: var(--r-sm); background: linear-gradient(180deg, #d9a441, #a8742a); color: #1d150c; font: inherit; font-size: var(--fs-body); font-weight: 700; text-shadow: none; cursor: pointer; pointer-events: auto; }
+.vm-loop-act:focus-visible { outline: 2px solid #fff1cf; outline-offset: 2px; }
+.vm-top .vm-loop .vm-loop-act { margin-left: 19px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  /* the last card says the most: one line each, wider instead of taller */
+  #root .vm-top .vm-loop.is-done { width: max-content; max-width: 330px; }
+  /* no room under the card before the thumb stick: the button stands beside it */
+  #root .vm-top .vm-loop { position: relative; }
+  .vm-top .vm-loop .vm-loop-act { position: absolute; left: 100%; top: 0; margin: 0 0 0 8px; white-space: nowrap; }
+}

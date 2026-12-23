@@ -1,5 +1,6 @@
 // A new character's first loop in the real game: wake, read the board, speak to Tanic, gather, make the knife, go back, done.
-// Every material is gathered where the gold marker stands; nothing is handed over.
+// --beat wolves plays the one after it instead, from Sera's first word to the hide by the board (it is handed the knife).
+// Every material is gathered where the gold marker stands; nothing is handed over in the first loop.
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
 //   node scripts/first-loop.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir> [--before 1]
 // --before: the same moments in a build without the loop, for comparison.
@@ -7,7 +8,7 @@ import assert from "node:assert/strict";
 import { arg, open } from "./lib/harness.mjs";
 
 const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
-const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", "");
+const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), wolves = arg("beat", "") === "wolves";
 const [width, height] = screens[only];
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", dpr: Number(arg("dpr", 1)), seed: 41, serviceWorkers: "block",
@@ -26,7 +27,7 @@ const shot = async (n) => {
   // a place's name has the tracker's slot on a phone for its first seconds
   for (let i = 0; i < 80 && await page.locator(".vm-place").count(); i++) { await V("step", 2); await page.waitForTimeout(100); }
   await V("renderMin", 1); await V("step", 5); await page.waitForTimeout(250);
-  await page.screenshot({ path: `${out}/${only}-${before ? "before" : "loop"}-${n}.png` });
+  await page.screenshot({ path: `${out}/${only}-${before ? "before" : wolves ? "wolves" : "loop"}-${n}.png` });
   const p = await h.V("perf"); note(n, `calls ${p.calls} tris ${p.tris}`);
   await V("renderMin", 12);
 };
@@ -61,13 +62,19 @@ async function readBoard() {
   await b.click({ force: true }); // it bobs, so it is never "stable"
   await page.waitForSelector(".vm-nb"); await V("renderMin", 12); await page.waitForTimeout(350);
 }
+/** The card's own button: big enough for a thumb, on screen, and it works. */
+async function tapCard(label) {
+  const b = page.locator(".vm-loop-act", { hasText: label }), box = await b.boundingBox();
+  assert.ok(box.height >= 40 && box.x >= 0 && box.x + box.width <= width, `${label} is a full-size target`);
+  await b.click();
+}
 const closeBoard = async () => { await page.locator(".vm-nb [aria-label=Close]").click(); await page.waitForSelector(".vm-nb", { state: "detached" }); };
-async function talkToTanic() {
+async function talkTo(who) {
   for (let i = 0; i < 30 && (await V("state")).mode !== "talk"; i++) {
-    if (i % 6 === 0) { const n = await V("npc", "tanic"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); }
+    if (i % 6 === 0) { const n = await V("npc", who); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); }
     await V("step", 5); await V("interact"); await page.waitForTimeout(60);
   }
-  assert.equal((await V("state")).mode, "talk");
+  { const p = await V("state"); assert.equal(p.mode, "talk", `${who} answers: prompt ${JSON.stringify(await V("prompt"))}, player ${p.x.toFixed(1)},${p.z.toFixed(1)}, ${who} ${JSON.stringify(await V("npc", who))}`); }
   for (let i = 0; i < 60 && (await V("state")).mode === "talk"; i++) { await V("press", "talk"); await V("step", 4); await page.waitForTimeout(60); }
 }
 const count = async (id) => Number((await V("state")).items.find((s) => s.startsWith(id + ":"))?.split(":")[1] ?? 0);
@@ -81,11 +88,64 @@ async function gather(kind, id, n) {
   for (let i = 0; i < 25 && (await count(id)) < n; i++) { await toSpot(kind, 1); await V("interact"); await V("step", 60); await page.waitForTimeout(200); }
   assert.ok((await count(id)) >= n, `${id} gathered`);
 }
+const wild = async (key) => (await V("wild", "over")).filter((m) => m.k === "wolf" && (!key || m.key === key));
+/** Every wolf by the game's own rules: struck down, then knelt by and dressed. */
+async function playWolves() {
+  await V("god", true);
+  await talkTo("tanic");
+  await V("give", "wpn_stone_knife", 1); // a knife found or handed over, not made: it lands in the bag, and the hands stay empty
+  if (!before) { await expect("Equip your weapon", 4); await quiet(); await shot("w0-equip"); await tapCard("Equip it"); }
+  await expect("Return to Tanic", 5);
+  await talkTo("tanic");
+  await until(async () => /Sera/.test((await V("objective")).text ?? ""), "Sera's work is next");
+  if (!before) { await readBoard(); await closeBoard(); } // Tanic's good news is acknowledged
+  await V("teleport", 1.5, 2, "over"); await V("face", 0); await V("step", 10);
+  await expect("Speak to Sera", 1); await quiet(); await shot("w1-speak");
+  await talkTo("sera");
+  await expect("Thin the wolves", 2, ["Wolves 0/5"]);
+  await V("teleport", 6, 46, "over"); await V("step", 30);
+  for (let n = 0; n < 5; n++) {
+    let w;
+    await until(async () => {
+      const p = await V("state"), up = (await wild()).filter((m) => m.alive);
+      w = up.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+      return !!w;
+    }, "a wolf is about");
+    if (n === 0) { await V("teleport", w.x, w.z - 14, "over"); await V("face", 0); await V("step", 6); await quiet(); await shot("w2-hunt"); }
+    await V("teleport", w.x, w.z - 2, "over"); await V("face", 0); await V("step", 3);
+    await until(async () => { if (!(await wild(w.key))[0].alive) return true; await V("hitMob", "wolf", 40); return false; }, "it falls");
+    await until(async () => (await wild(w.key))[0].carcass, "it lies there to be dressed");
+    w = (await wild(w.key))[0];
+    await V("teleport", w.x, w.z - 1, "over"); await V("face", 0);
+    if (n === 2) { await expect("Skin the wolf", 2, ["Wolves 2/5"]); await quiet(); await shot("w3-dress"); }
+    await until(async () => { if (!(await wild(w.key))[0]?.carcass) return true; await V("interact"); return false; }, "it is dressed", 20);
+    if (n < 4) await expect("Thin the wolves", 2, [`Wolves ${n + 1}/5`]);
+  }
+  await expect("Return to Sera", 3);
+  await V("teleport", 1.5, 2, "over"); await V("face", 0); await V("step", 10); await quiet(); await shot("w4-return");
+  await talkTo("sera");
+  await expect("Second notice done", 3);
+  await V("teleport", BOARD.x + FRONT.x * 3.4, BOARD.z + FRONT.z * 3.4, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("step", 20); await page.waitForTimeout(700);
+  await expect("Second notice done", 3); await quiet(); await shot("w5-done");
+  if (before) return;
+  await readBoard();
+  assert.match(await page.locator(".vm-nb-won").innerText(), /Second notice answered/);
+  await page.screenshot({ path: `${out}/${only}-wolves-w6-board.png` });
+  await closeBoard();
+  await until(async () => !(await card()), "the ordinary tracker is back");
+}
+/** Let a banner pass, so a picture shows the game under it. */
+const quiet = () => until(async () => !(await page.locator(".vm-banner").count()), "the banner passes");
+async function until(ok, what, steps = 8) {
+  for (let i = 0; i < 90; i++) { if (await ok()) return; await V("step", steps); await page.waitForTimeout(90); }
+  assert.fail(what);
+}
 let ok = false;
 try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
+  if (wolves) { await playWolves(); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();
@@ -94,7 +154,7 @@ try {
     await closeBoard();
     await expect("Speak to Tanic", 2);
   }
-  await talkToTanic();
+  await talkTo("tanic");
   await expect("Gather flint", 3, ["Flint 0/2", "Wood 0/1"]);
   await toSpot("flint", 6); await shot("3-gather-flint");
   await gather("flint", "mat_flint", 1);
@@ -104,8 +164,10 @@ try {
   await toSpot("wood", 6); await shot("4-gather-wood");
   await gather("wood", "mat_wood", 1);
   await expect("Make a Stone Knife", 4, ["Flint 2/2", "Wood 1/1"]);
-  await V("press", "bag"); await page.waitForSelector(".vm-panel.bag");
-  await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => /^Craft/.test(b.textContent.trim()) && !b.classList.contains("vm-mbtn"))?.click());
+  if (before) {
+    await V("press", "bag"); await page.waitForSelector(".vm-panel.bag");
+    await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => /^Craft/.test(b.textContent.trim()) && !b.classList.contains("vm-mbtn"))?.click());
+  } else { await shot("4b-make"); await tapCard("Open crafting"); }
   await page.waitForSelector('button[aria-label^="Craft Stone Knife"]:not([disabled])');
   await page.evaluate(() => document.querySelector('button[aria-label^="Craft Stone Knife"]').click());
   for (let i = 0; i < 60 && !(await count("wpn_stone_knife")); i++) await page.waitForTimeout(100);
@@ -113,7 +175,7 @@ try {
   await expect("Return to Tanic", 5);
   { const n = await V("npc", "tanic"); await V("teleport", n.x + 3.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 10); }
   await shot("5-return");
-  await talkToTanic();
+  await talkTo("tanic");
   for (let i = 0; i < 40 && await page.locator(".vm-banner").count(); i++) { await V("step", 10); await page.waitForTimeout(200); }
   await expect("First notice done", 5);
   await V("teleport", 1.5, -22, "over"); await V("face", 0); await V("step", 10); await shot("6-done");
@@ -123,15 +185,15 @@ try {
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".vm-nb-stamp")].slice(0, 2).map((e) => e.textContent)), ["Done", "Start here"]);
     await page.screenshot({ path: `${out}/${only}-loop-7-board-done.png` });
     await closeBoard();
-    for (let i = 0; i < 20 && await card(); i++) { await V("step", 4); await page.waitForTimeout(80); }
-    assert.equal(await card(), null, "the ordinary tracker is back");
-    assert.match(await page.locator(".vm-tracker b").innerText(), /Sera/i);
+    await expect("Speak to Sera", 1); // the next beat takes over at once: nothing to go looking for
   }
   assert.deepEqual(h.errors, []);
   ok = true; note("passed");
 } catch (e) {
+  if (e === null) { ok = true; note("passed"); } else {
   note("FAIL", e.message.slice(0, 700), JSON.stringify(await card().catch(() => null)));
   await page.screenshot({ path: `${out}/${only}-${before ? "before" : "loop"}-fail.png` }).catch(() => {});
+  }
 }
 await h.browser.close();
 process.exit(ok ? 0 : 1);

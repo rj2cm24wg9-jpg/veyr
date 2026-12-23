@@ -28,4 +28,17 @@ export function nearestSpot(nodes: readonly Spot[], item: string, x: number, z: 
 let want: LoopMark = null;
 let hear: ((m: LoopMark) => void) | null = null;
 export function setLoopMark(m: LoopMark) { if (m !== want) { want = m; hear?.(m); } }
+/** Where the game's objective is from the player: a compass angle in the world and metres. The world knows where the player is. */
+export type LoopGoal = { ang: number; dist: number };
+let goal: LoopGoal | null = null;
+export function setLoopGoal(g: LoopGoal | null) { goal = g; }
+/** The newest goal, once: null when nothing new has been said. */
+export function takeLoopGoal() { const g = goal; goal = null; return g; }
+
+// the hide Sera hangs by the board, for a character who has answered her
+let hung = false;
+let hearHide: ((v: boolean) => void) | null = null;
+export function setHide(v: boolean) { if (v !== hung) { hung = v; hearHide?.(v); } }
+export function onHide(f: (v: boolean) => void) { hearHide = f; f(hung); }
+
 export function onLoopMark(f: (m: LoopMark) => void) { hear = f; f(want); }

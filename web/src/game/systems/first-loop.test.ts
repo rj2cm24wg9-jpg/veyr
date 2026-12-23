@@ -30,6 +30,14 @@ test("the board is not a gate, and nobody else is interrupted", () => {
   assert.equal(at("Find Cookie's Castle", { ember: true, begun: false }), null, "an old character never sees it");
 });
 
+test("a finished step never strands the player: crafting and equipping are one tap from the card", () => {
+  assert.equal(at("Make an edge", {}, { mat_flint: 2, mat_wood: 1 })!.act, "craft");
+  assert.equal(at("Make an edge", {}, { mat_flint: 1 })!.act, undefined, "nothing to tap while still gathering");
+  const bare = at("Show Tanic your knife", { sheathed: "Stone Knife" })!;
+  assert.deepEqual([bare.stage, bare.title, bare.act], ["equip", "Equip your weapon", "equip"]);
+  assert.equal(at("Show Tanic your knife")!.stage, "return", "with it in hand, straight back to Tanic");
+});
+
 test("reading the board again after Tanic closes the loop for good", () => {
   assert.equal(nextRead("", false), "read");
   assert.equal(nextRead("new", false), "read");

@@ -15,7 +15,8 @@ registerHooks({
 });
 
 const { CLAWS, CREEPERS, DOOR, FOOT, GROVE, TRAIL, WAKE_IN, WAKE_S, WATCHPOST, barren, toShrine, within } = await import("./warden-line.ts");
-const { WARDEN_KIT, waking } = await import("./warden-door.ts");
+const THREE = await import("three");
+const { WARDEN_KIT, nearestFirst, reached, waking } = await import("./warden-door.ts");
 const { PATH_MAIN, PATH_SHRINE } = await import("./layout.ts");
 const { BOSSES } = await import("../data/bosses.ts");
 const { MOB_SPAWNS } = await import("../data/world.ts");
@@ -67,4 +68,16 @@ test("the kit ships with every part the scene asks for, inside the hero-prop bud
   const json = JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12)).toString());
   assert.deepEqual(json.nodes.map((n: { name: string }) => n.name).sort(), ["claw", "claw_sap", "door", "door_sap", "post", "post_lit"]);
   assert.ok(readGlb(path.pathname).tris <= 3000);
+});
+
+test("Low: from anywhere, only what lies beyond reach of the eye is left out, and in the glade that is something", () => {
+  const pos: number[] = [];
+  for (let i = 0; i < 120; i++) { const x = GROVE.x - ((i * 37) % 120), z = GROVE.z - ((i * 11) % 30); pos.push(x, 0, z, x + 0.2, 0, z, x, 0, z + 0.2); }
+  const g = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  nearestFirst(g);
+  for (const [x, z] of [[GROVE.x, GROVE.z], [GROVE.x - 40, GROVE.z], [GROVE.x - 110, GROVE.z]]) {
+    const n = reached(g, x, z), left = [...g.index!.array].slice(n);
+    for (const v of left) assert.ok(Math.hypot(pos[v * 3] - x, pos[v * 3 + 2] - z) > 44);
+    if (x === GROVE.x) assert.ok(left.length > 0 && n > 0);
+  }
 });

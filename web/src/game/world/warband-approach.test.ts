@@ -22,6 +22,7 @@ const { distToPolyline } = await import("../engine/noise.ts");
 const { MOB_SPAWNS } = await import("../data/world.ts");
 const { QUESTS } = await import("../data/quests.ts");
 const { readGlb } = await import("../engine/glbInfo.ts");
+const { Gathered } = await import("../engine/kit.ts");
 
 const mobs = readFileSync(new URL("../play/mobs.ts", import.meta.url), "utf8");
 
@@ -79,6 +80,17 @@ test("burning takes only what grows inside, and keeps the scatter's own thinning
   assert.equal(tuft.count, 1);
   tuft.count = 8;
   assert.equal(tuft.count, 4);
+});
+
+test("ferns gathered round the viewer on Low stay burnt as they are gathered again", () => {
+  const plants = Array.from({ length: 8 }, (_, i) => new THREE.Matrix4().makeTranslation(i, 0, 0));
+  const g = new Gathered({ geo: new THREE.PlaneGeometry(1, 1), mat: new THREE.MeshBasicMaterial() }, plants), world = new THREE.Group().add(g.mesh);
+  g.mesh.userData.cat = "foliage";
+  const at = new THREE.Matrix4(), stand = () => Array.from({ length: g.mesh.count }, (_, i) => (g.mesh.getMatrixAt(i, at), at.elements[12]));
+  g.cull(0, 0, 100);
+  burn(world, (x) => x < 4);
+  assert.deepEqual(stand(), [4, 5, 6, 7]);
+  for (const x of [3, 9]) { g.cull(x, 0, 100); assert.deepEqual(stand(), [4, 5, 6, 7], "after walking on"); }
 });
 
 test("the gate's fires are low from the fork and full at the gate", () => {

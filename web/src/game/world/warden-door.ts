@@ -191,6 +191,23 @@ function stain(terrain: THREE.Mesh) {
   c.needsUpdate = true;
 }
 
+const REACH = 45;
+/** Low: the triangles in order of how far they lie from the shrine, so that what is far off can be left out without a second draw. */
+export function nearestFirst(g: Geo) {
+  const p = g.getAttribute("position"), far: number[] = [];
+  for (let i = 0; i < p.count; i += 3) far.push(Math.min(...[0, 1, 2].map((k) => Math.hypot(p.getX(i + k) - GROVE.x, p.getZ(i + k) - GROVE.z))));
+  const order = far.map((_, i) => i).sort((a, b) => far[a] - far[b]);
+  g.setIndex(order.flatMap((i) => [i * 3, i * 3 + 1, i * 3 + 2]));
+  g.userData.far = order.map((i) => far[i]);
+}
+/** How many of its corners to draw from here: nothing within REACH of the eye is ever left out. */
+export function reached(g: Geo, x: number, z: number) {
+  const far = g.userData.far as number[], to = Math.hypot(x - GROVE.x, z - GROVE.z) + REACH;
+  let a = 0, b = far.length;
+  while (a < b) { const m = (a + b) >> 1; if (far[m] <= to) a = m + 1; else b = m; }
+  return a * 3;
+}
+
 export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Colliders, quality: "low" | "medium" | "high", way = makeWay(parent)) {
   const low = quality === "low";
   // asked before any collider of ours exists: what stands in the way of a tree or a stone stays out
@@ -254,8 +271,10 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
     all.name = "warden-living";
     all.castShadow = all.receiveShadow = !low;
     const settle = way.settle(all.geometry, parts.map((q) => ({ count: q.g.getAttribute("position").count, way: q.way })));
+    if (low) nearestFirst(all.geometry);
     all.onBeforeRender = (_r, _s, camera) => {
       settle();
+      if (low) all.geometry.setDrawRange(0, reached(all.geometry, camera.position.x, camera.position.z));
       const s = performance.now() / 1000, w = waking(Math.hypot(camera.position.x - DOOR.x, camera.position.z - DOOR.z));
       uniforms.uTime.value = s;
       uniforms.uRun.value = pulseAt(Date.now());

@@ -1,8 +1,9 @@
 // Bram's bell slam in his own glade on Low: the ring follows, then lies still; stand in it and it strikes, walk out past the gap from its
-// middle at the second stroke and it does not. Shoots each part, with the draws beside the same fight without it.
+// middle at the second stroke and it does not. Shoots each part, with the draws as it does.
+// --counts: only the draws, from set places all round the glade.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/bram-toll.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile]
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
 
@@ -29,7 +30,7 @@ const slam = async () => {
     if (b.st === "stalk") { const s = b.x > 40 ? -1 : 1; await V("teleport", b.x + s * 6, 117, "over"); await look(); }
     await V("step", 3);
   }
-  throw new Error("he never leapt");
+  throw new Error("he never leapt: " + JSON.stringify([await boss(), (await me()).hp]));
 };
 const until = async (st, max = 120) => { for (let i = 0; i < max; i++) { if ((await boss()).st === st) return; await V("step", 1); } throw new Error(`no ${st}`); };
 
@@ -43,6 +44,20 @@ try {
   await V("god", true);
   const b = await boss();
   await V("strike", "bram", Math.ceil(b.hp * 0.51));
+  if (process.argv.includes("--counts")) {
+    // the same places and headings each time, across the glade from its rim and its middle: the heaviest first, and what is in it
+    const seen = [];
+    for (const [x, z] of [[46, 117], [34, 117], [40, 107], [40, 121]]) for (let k = 0; k < 8; k++) {
+      const yaw = (k * Math.PI) / 4;
+      await V("teleport", x, z, "over"); await V("face", yaw, 0.42); await V("step", 4);
+      await V("teleport", x, z, "over"); await V("face", yaw, 0.42); await V("renderMin", 1); await V("step", 1); await V("renderMin", 1e6);
+      seen.push({ x, z, k, ...(await V("attribution", 45)) });
+    }
+    seen.sort((a, b) => b.tris - a.tris);
+    for (const s of seen.slice(0, 10)) console.log(name, s.x, s.z, s.k, `${s.calls}/${s.tris}`);
+    writeFileSync(join(out, `${name}-counts.json`), JSON.stringify(seen));
+    process.exit(0);
+  }
   await slam();
   await look(); await V("step", 20); await shot("1-following");
   await V("step", 26); await look(); await shot("2-fixed");
@@ -60,7 +75,7 @@ try {
       const p = await me(); if (i % 10 === 0) way.push(+Math.hypot(p.x - p0.x, p.z - p0.z).toFixed(2));
     }
     if (go) await page.keyboard.up("KeyW");
-    const p1 = await me(); took = Math.round(hp - p1.hp);
+    const p1 = await me(); await V("god", true); took = Math.round(hp - p1.hp);
     console.log(name, go ? "walks out" : "stays", JSON.stringify({ took, moved: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), way }));
     if (go) assert.equal(took, 0, "past the gap: unhurt"); else assert.ok(took > 20, "in the ring: struck");
     if (go) await shot("5-walked-out");

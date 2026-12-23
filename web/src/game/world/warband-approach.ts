@@ -23,7 +23,7 @@ import { barren } from "./warden-line";
  */
 export const WARBAND_KIT = "/models/over_prop_warband_a.glb";
 
-const FAR = { low: 75, high: 130 };
+const FAR = { low: 62, high: 130 }; // Low: not from the shrine glade, 74 m off through the trees
 const CELL = 2; // the terrain's own grid, so the scorched ground lies exactly on it
 const GRID = { x: -112, z: -72 };
 
@@ -171,6 +171,19 @@ export function burn(world: THREE.Object3D, inside: (x: number, z: number) => bo
     if (!mesh.isInstancedMesh || mesh.userData.cat !== "foliage" || mesh.instanceColor) continue;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     if (mesh.geometry.boundingBox!.max.y > 1.6) continue; // a tree is not a tuft
+    // Low gathers its ferns round the viewer (kit.ts, Gathered): it writes the near ones in afresh as you walk, then sets `count`
+    if (mesh.instanceMatrix.usage === THREE.DynamicDrawUsage) {
+      const at = mesh.instanceMatrix.array as Float32Array;
+      let left = 0;
+      const sift = (n: number) => {
+        left = 0;
+        for (let i = 0; i < n; i++) if (!inside(at[i * 16 + 12], at[i * 16 + 14])) at.copyWithin(left++ * 16, i * 16, i * 16 + 16);
+      };
+      sift(mesh.count);
+      mesh.instanceMatrix.needsUpdate = true;
+      Object.defineProperty(mesh, "count", { configurable: true, get: () => left, set: sift });
+      continue;
+    }
     const all = mesh.instanceMatrix.count, kept: THREE.Matrix4[] = [];
     for (let i = 0; i < all; i++) {
       mesh.getMatrixAt(i, m);

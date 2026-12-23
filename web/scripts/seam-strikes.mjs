@@ -70,6 +70,14 @@ try {
   const descend = async () => { await V("loadZone", "mine"); await V("teleport", 17004, 12, "mine"); await settle(6); };
   await descend();
   const id = "seam_mine_copper_0";
+  // from across the gallery and a little aside, so the seam is not behind the player
+  const aside = async () => {
+    await hold(null);
+    const w = await seam(id), side = Math.sign(w.x - 17004);
+    await stand("mine", w, -side * 4.2, -1.2);
+    await V("face", Math.atan2(side * 4.2, 1.2) + side * 0.3, 0.2);
+    await settle(3);
+  };
   await wallAt(id);
   await shot("1-whole");
   assert.equal(await strike(id), 3);
@@ -80,19 +88,14 @@ try {
   assert.equal(await strike(id), 1);
   await page.waitForTimeout(2000);
   await shot("3-one-blow-left");
+  await aside();
+  await shot("3b-wound");
+  await wallAt(id);
   const had = await count("mat_copper");
   assert.equal(await strike(id), 0);
   await hold(800);
   await shot("4-yield");
   assert.equal(await count("mat_copper"), had + 3);
-  // the stages, from across the gallery and a little aside, so the seam is not behind the player
-  const aside = async () => {
-    await hold(null);
-    const w = await seam(id), side = Math.sign(w.x - 17004);
-    await stand("mine", w, -side * 4.2, -1.2);
-    await V("face", Math.atan2(side * 4.2, 1.2) + side * 0.3, 0.2);
-    await settle(3);
-  };
   await aside();
   for (const [name, s] of [["5-spent", 2.8], ["5-sprout-2", 32], ["5-sprout-5", 88], ["5-sprout-8", 146]]) { await hold(s * 1000); await shot(name); }
   await hold(null);
@@ -140,6 +143,14 @@ try {
     assert.equal(await strike("seam_over_stone_1"), 2);
     await page.waitForTimeout(2000);
     await shot("8-loose-rock");
+    assert.equal(await strike("seam_over_stone_1"), 1);
+    await page.waitForTimeout(2000);
+    // the same side, a step to the left of it, with the player clear of the wound
+    await V("face", Math.atan2(-0.7, 2.4) - 0.35, 0.2);
+    await settle(3);
+    await shot("8b-loose-wound");
+    await V("face", Math.atan2(-0.7, 2.4), 0.24);
+    await settle(3);
     while (await strike("seam_over_stone_1") > 0);
     await hold(88000);
     await shot("9-loose-rock-sprouting");

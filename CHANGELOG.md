@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Ore seams show what is left in them
+
+- Every ore seam is a new rock studded with eight lumps of its ore. Each blow rocks it and knocks lumps off, so what is left can be counted at a glance; gems stand as crystals.
+- The last blow drops the rock into a heap and throws up exactly the ore it paid, which hangs turning before it is gathered.
+- Ore then sprouts round the heap a lump at a time over the respawn, and when the seam is ready it heaves back up.
+- Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

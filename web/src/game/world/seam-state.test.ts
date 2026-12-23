@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { InstancedBufferAttribute } from "three";
+import { ORES, seamDamage, SEAM_RESPAWN_SECONDS, type Ore } from "../data/mining.ts";
+import { changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt } from "./seam-state.ts";
+import { seamMesh } from "./seam-rock.ts";
+
+test("every blow on every ore knocks at least one lump off, and only the last clears the rock", () => {
+  for (const { hits } of Object.values(ORES)) {
+    assert.equal(lumpsFor(hits, hits), LUMPS);
+    for (let left = hits; left > 0; left--) {
+      assert.ok(lumpsFor(left - 1, hits) < lumpsFor(left, hits), `${left} of ${hits}`);
+      assert.ok(lumpsFor(left, hits) >= 1);
+    }
+    assert.equal(lumpsFor(0, hits), 0);
+  }
+});
+
+test("a blow plays from the lumps there were to the lumps there are", () => {
+  const whole = settled(4, 4, 100);
+  assert.equal(100 - whole.since, LONG_AGO, "nothing plays on a rock first seen");
+  const hit = changed(whole, 4, 3, 4, 200);
+  assert.deepEqual(hit, { lumps: 6, before: 8, since: 200, stage: "whole" });
+  assert.deepEqual(changed(hit, 1, 0, 4, 300), { lumps: 0, before: 6, since: 300, stage: "spent" });
+});
+
+test("a saved world opens on its broken seams quietly: no burst for ore paid in another session", () => {
+  for (const { hits } of Object.values(ORES)) {
+    const look = changed(settled(hits, hits, 10), hits, 0, hits, 20);
+    assert.equal(look.stage, "spent");
+    assert.ok(20 - look.since >= SPENT_PLAYED);
+  }
+  // the rule leans on no blow being able to break a whole seam
+  for (const ore of Object.keys(ORES) as Ore[]) assert.ok(seamDamage(ore, 99) < ORES[ore].hits);
+});
+
+test("sprouts count the respawn: none during the burst, one more at a time, all eight just before it returns", () => {
+  assert.equal(sproutsAt(1, SEAM_RESPAWN_SECONDS), 0);
+  let last = 0;
+  for (let t = SPENT_PLAYED; t < SEAM_RESPAWN_SECONDS; t++) {
+    const n = sproutsAt(t, SEAM_RESPAWN_SECONDS);
+    assert.ok(n === last || n === last + 1);
+    last = n;
+  }
+  assert.equal(last, LUMPS);
+  assert.deepEqual(changed({ lumps: 0, before: 1, since: 0, stage: "spent" }, 0, 5, 5, 150), { lumps: 8, before: 0, since: 150, stage: "whole" });
+});
+
+test("a seam rock is no heavier than the 180 triangles it replaces, and has all eight lumps", () => {
+  for (const shape of ["boulder", "pillar", "wall"] as const) {
+    const geo = seamMesh(shape, 1).mesh.geometry, lump = geo.getAttribute("aLump");
+    assert.ok(geo.getAttribute("position").count / 3 <= 180, shape);
+    assert.deepEqual([...new Set(Array.from({ length: lump.count }, (_, i) => lump.getW(i)))].sort(), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    geo.computeBoundingBox();
+    assert.ok(geo.boundingBox!.min.y > -0.3 && geo.boundingBox!.min.y <= 0, "stands on the ground");
+  }
+});
+
+test("no facet is inside out, and only the wall's rock is open, at the back", () => {
+  for (const shape of ["boulder", "pillar", "wall"] as const) {
+    const geo = seamMesh(shape, 1).mesh.geometry, p = geo.getAttribute("position"), n = geo.getAttribute("normal"), lump = geo.getAttribute("aLump");
+    const at = (i: number) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join();
+    const edges: string[] = [];
+    for (let i = 0; i < p.count; i += 3) {
+      if (lump.getW(i)) continue;
+      if (shape === "wall") assert.ok(n.getZ(i) > -0.1);
+      for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) edges.push(at(i + a) + ">" + at(i + b));
+    }
+    const all = new Set(edges);
+    assert.equal(all.size, edges.length, "two facets run the same way along one edge");
+    if (shape !== "wall") for (const e of edges) assert.ok(all.has(e.split(">").reverse().join(">")), `${shape} has a hole`);
+  }
+});
+
+test("telling a rock the same hits again uploads nothing; a blow uploads once", () => {
+  const rock = seamMesh("boulder", 2), show = rock.seam(1, 4, 3, false), look = rock.mesh.geometry.getAttribute("aLook") as InstancedBufferAttribute;
+  const v = look.version;
+  for (let i = 0; i < 60; i++) show(4);
+  assert.equal(look.version, v);
+  show(3);
+  assert.equal(look.version, v + 1);
+  assert.deepEqual([look.getX(1), look.getY(1), look.getW(1)], [6, 8, 0]);
+});

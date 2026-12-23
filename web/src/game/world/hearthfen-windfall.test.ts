@@ -6,8 +6,8 @@ import { Colliders } from "./collide.ts";
 import { MARKET, SIGNS, buildMarket, signReads, unpackMarket } from "./hearthfen-market.ts";
 import { Stock } from "./hearthfen-stock.ts";
 import { Closing } from "./hearthfen-closing.ts";
-import { APPLES, HAND_IN, Windfall, buildWindfall, windfall } from "./hearthfen-windfall.ts";
-import { APPLES_MESH, BASKET_MESH, HEAP_MESH } from "./hearthfen-market-meshes.ts";
+import { APPLES, BASKET_AT, HAND_IN, Windfall, buildWindfall, windfall } from "./hearthfen-windfall.ts";
+import { APPLES_MESH, BASKET_MESH, BOW_0_MESH, COIL_0_MESH, GOODS_MESH, HEAP_MESH, HIDE_0_MESH, PICK_0_MESH, ROLL_0_MESH } from "./hearthfen-market-meshes.ts";
 
 const col = () => {
   const ctx = { batch: { add: () => {} }, M: {}, col: new Colliders(), h: () => 0, glows: [], smoke: [], fires: [], lamps: [] };
@@ -30,6 +30,34 @@ describe("Corrin's windfall", () => {
     });
     // the barrow is solid: the reach must pass its sides
     assert.ok(HAND_IN.r > Math.hypot(MARKET.barrow.w / 2, 0) + 0.8);
+  });
+  it("can be handed in looking at it: the barrow's own box must not hide its prompt in first person", () => {
+    const c = col(), barrow = new Windfall().uses(() => {})[5];
+    let tried = 0;
+    for (let a = 0; a < 24; a++) for (const d of [1.2, 1.6, 2.1]) {
+      const x = HAND_IN.x + Math.sin((a / 24) * Math.PI * 2) * d, z = HAND_IN.z + Math.cos((a / 24) * Math.PI * 2) * d;
+      if (blocked(c, x, z, 0.4)) continue;
+      tried++;
+      // the game's own sight test: the line is checked up to the target's near face
+      const dx = barrow.x - x, dz = barrow.z - z;
+      for (let i = 0.18; i < d - barrow.radius; i += 0.12) assert.ok(!c.hit(x + (dx * i) / d, z + (dz * i) / d, 0), `hidden from ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
+    assert.ok(tried > 20);
+  });
+  it("stands its basket on the counter, clear of the goods", () => {
+    const b = unpackMarket(BASKET_MESH);
+    b.computeBoundingBox();
+    const r = Math.max(b.boundingBox!.max.x, -b.boundingBox!.min.x, b.boundingBox!.max.z, -b.boundingBox!.min.z);
+    const [bx, by, bz] = BASKET_AT;
+    assert.ok(Math.abs(by + b.boundingBox!.min.y - 0.9) < 0.015, "on the counter top");
+    assert.ok(bz + r <= 1.05 && Math.abs(bx) + r <= 1.55, "on the counter");
+    for (const m of [GOODS_MESH, PICK_0_MESH, BOW_0_MESH, HIDE_0_MESH, ROLL_0_MESH, COIL_0_MESH]) {
+      const p = unpackMarket(m).getAttribute("position");
+      for (let t = 0; t < p.count; t += 3) for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6 - i; j++) {
+        const u = i / 6, v = j / 6, at = (k: "getX" | "getY" | "getZ") => p[k](t) * (1 - u - v) + p[k](t + 1) * u + p[k](t + 2) * v;
+        if (at("getY") > 0.915 && at("getY") < 1.1) assert.ok(Math.hypot(at("getX") - bx, at("getZ") - bz) > r - 0.005, "runs into the goods");
+      }
+    }
   });
   it("is one round: gather five, tip them in, and it is done until dawn", () => {
     const w = new Windfall(), said: string[] = [], uses = w.uses((t) => said.push(t));

@@ -146,10 +146,10 @@ for k in range(16):
     q = 0.32 - up * 1.3
     heap.ball((math.cos(a) * q, 1.08 + up, -0.12 + math.sin(a) * q * 1.25), 0.095, SUN if k % 4 == 0 else RED, 0.92, 0)
 full = Piece(61)
-basket(full, (0, 0, 0), 0.23, 0.2)
+basket(full, (0, 0, 0), 0.17, 0.15)
 for k in range(8):
     a = k * 0.9
-    q = 0.13 if k < 7 else 0
-    full.ball((math.cos(a) * q, 0.22 + (0.07 if k == 7 else 0), math.sin(a) * q), 0.075, SUN if k % 3 == 0 else RED, 0.92, 0)
+    q = 0.095 if k < 7 else 0
+    full.ball((math.cos(a) * q, 0.165 + (0.05 if k == 7 else 0), math.sin(a) * q), 0.055, SUN if k % 3 == 0 else RED, 0.92, 0)
 
 write(sys.argv[sys.argv.index("--") + 1], "hearthfen_market.py", (("STALL", s, "Corrin's stall"), ("AWNING", awning, "its striped awning"), ("GOODS", goods, "what lies on its counter"), ("SHUTTERS", shut, "its two shutters, down"), ("CRATES", crates, "the crates and the keg beside it"), ("BOARD", b, "the noticeboard, without its papers"), ("BARROW", c, "a farm barrow and a basket of apples"), *stock, ("APPLES", apples, "three fallen apples"), ("HEAP", heap, "apples heaped on the barrow"), ("BASKET", full, "a full basket")))

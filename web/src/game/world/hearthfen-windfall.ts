@@ -8,7 +8,7 @@ import { APPLES_MESH, BASKET_MESH, HEAP_MESH } from "./hearthfen-market-meshes.t
 export const APPLES = [[3.2, -2.2], [1.4, -4.6], [1.4, -8.2], [8.8, -6.8], [6.2, -0.4]] as const;
 export const HAND_IN = { x: 7.9, z: -9.4, r: 2.2 } as const;
 /** On the stall's counter (its own frame). */
-export const BASKET_AT = [1.3, 0.98, 0.62] as const;
+export const BASKET_AT = [0.8, 0.9, 0.85] as const;
 
 export class Windfall {
   private taken = new Set<number>();
@@ -32,12 +32,13 @@ export class Windfall {
         this.dirty = true;
         say(this.taken.size < all ? `Windfall apples: ${this.taken.size} of ${all}.` : "That is all five. Tip them into Corrin's barrow.");
       })),
-      prompt(HAND_IN.x, HAND_IN.z, HAND_IN.r, () => (this.carried === all ? "Tip in the apples" : null), () => {
+      // the barrow is solid: its "near face" for the first-person sight test is its far corner
+      { ...prompt(HAND_IN.x, HAND_IN.z, HAND_IN.r, () => (this.carried === all ? "Tip in the apples" : null), () => {
         if (this.carried !== all) return;
         this.given = true;
         this.dirty = true;
         say("Corrin: “Every one! You’ve saved my morning.”");
-      }),
+      }), radius: 1.3 },
     ];
   }
 }

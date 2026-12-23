@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { ModelActor } from "./models.ts";
-import { cullOutOfView, mergeSkinnedParts } from "./partmerge.ts";
+import { cullOutOfView, mergeSkinnedParts, paintVertices } from "./partmerge.ts";
 
 function geometry(offset: number, quantized = false) {
   const position = [
@@ -233,4 +233,39 @@ test("a townsperson out of view is skipped, and one even partly in view never is
   }
   assert.ok(drawn > 0 && skipped > drawn * 2, `${drawn} drawn, ${skipped} skipped`);
   assert.ok(parts.length > 0);
+});
+
+test("a body painted in several colours becomes one draw with every colour kept, at rest and when struck", () => {
+  const { actor, parts } = fixture();
+  const shown = parts.filter((p) => p.visible);
+  const templates = shown.map((p) => p.geometry);
+  shown.forEach((p, i) => ((p.material as THREE.MeshStandardMaterial).color.setRGB(0.1 + i * 0.05, 0.3, 0.6 - i * 0.1)));
+  /** every colour the body shows, one per corner, in a fixed order */
+  const seen = () => {
+    const out: string[] = [];
+    actor.root.updateMatrixWorld(true);
+    actor.root.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh || !mesh.visible) return;
+      const mat = mesh.material as THREE.MeshStandardMaterial, paint = mat.vertexColors ? mesh.geometry.getAttribute("color") : null;
+      worldVertices(mesh).forEach((v, i) => {
+        const c = mat.color.clone();
+        if (paint) c.multiply(new THREE.Color(paint.getX(i), paint.getY(i), paint.getZ(i)));
+        out.push([...v.toArray(), ...c.toArray()].map((n) => (Math.abs(n) < 5e-4 ? 0 : n).toFixed(3)).join());
+      });
+    });
+    return out.sort();
+  };
+  const draws = () => { let n = 0; actor.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && o.visible) n++; }); return n; };
+  const rest = seen();
+  actor.flash(0.6, 0xffc890, 2);
+  const struck = seen();
+  actor.flash(0);
+  paintVertices(actor);
+  mergeSkinnedParts(actor);
+  assert.equal(draws(), 1);
+  assert.deepEqual(seen(), rest);
+  actor.flash(0.6, 0xffc890, 2);
+  assert.deepEqual(seen(), struck);
+  assert.ok(templates.every((g) => !g.getAttribute("color")), "the shared template is untouched");
 });

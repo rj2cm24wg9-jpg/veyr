@@ -7,7 +7,7 @@ import {
 } from "../engine/rig";
 import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate } from "../engine/models";
 import { lowTier, tierModelUrl } from "../engine/lowTier";
-import { mergeSkinnedParts } from "../engine/partmerge";
+import { mergeSkinnedParts, paintVertices } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -1254,6 +1254,7 @@ export class Mob {
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
     if (worn.fade) actor.fade(worn.fade);
     actor.finish(worn);
+    if (lowTier() && worn.quad) paintVertices(actor); // the deer and the stag: one draw, not one per colour
     if (lowTier()) mergeSkinnedParts(actor); // PERF-03 (all model-path mobs; skips multi-material/morph meshes)
     if (held && actor.handR) {
       held.scale.multiplyScalar(MODEL_HEIGHT / this.cfg.height);

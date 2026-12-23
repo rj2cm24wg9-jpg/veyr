@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readGlb } from "./glbInfo.ts";
-import { LOW_TIER_MODELS, setLowTierModels, starterScatter, tierModelUrl } from "./lowTier.ts";
+import { LOW_TIER_MODELS, LOW_TIER_PROPS, setLowTierModels, starterScatter, tierModelUrl, tierPropUrl } from "./lowTier.ts";
 
 test("starter scatter reductions are opt-in and exclusive to Low", () => {
   assert.equal(starterScatter("low", false), null);
@@ -110,4 +110,23 @@ test("tierModelUrl selects Low stand-ins only on the Low tier", () => {
 test("model loading and mob spawning use the Low-tier resolver", () => {
   assert.ok(readFileSync(at("./models.ts"), "utf8").includes("LOW_TIER_MODELS"));
   assert.ok(readFileSync(at("../play/mobs.ts"), "utf8").includes("tierModelUrl("));
+});
+
+test("still props load a lighter, shipped and registered model on Low only", () => {
+  assert.ok(readFileSync(at("./models.ts"), "utf8").includes("tierPropUrl("), "loadModel makes the choice");
+  const register = readFileSync(REGISTER_CSV, "utf8");
+  try {
+    for (const [base, low] of Object.entries(LOW_TIER_PROPS)) {
+      const [b, l] = [base, low].map((u) => MODELS_DIR + u.split("/").pop());
+      assert.ok(readGlb(l!).tris <= readGlb(b!).tris * 0.6);
+      assert.ok(!readGlbJson(b!).skins && !readGlbJson(b!).animations, "a still prop");
+      assert.ok(register.includes(low.slice(1)));
+      setLowTierModels(() => false);
+      assert.equal(tierPropUrl(base), base);
+      setLowTierModels(() => true);
+      assert.equal(tierPropUrl(base), low);
+    }
+  } finally {
+    setLowTierModels(() => false);
+  }
 });

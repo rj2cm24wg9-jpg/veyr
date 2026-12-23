@@ -5,16 +5,53 @@ import type { ModelActor } from "./models";
 /**
  * Low tier: let the renderer skip a townsperson who is out of view. A skinned mesh is normally drawn wherever the camera
  * looks, because its bounds follow its bones; a fixed sphere wider than any pose and any held tool is safe instead.
- * Call it once the actor is sized and dressed, before it is placed in the world.
+ * Call it once the actor is sized and dressed, before it is placed in the world. `size` is 1 for a person.
  */
-export function cullOutOfView(a: ModelActor) {
+export function cullOutOfView(a: ModelActor, size = 1) {
   a.root.updateMatrixWorld(true);
   a.root.traverse((o) => {
     const mesh = o as THREE.SkinnedMesh;
     if (!mesh.isMesh) return;
     mesh.frustumCulled = true;
-    if (mesh.isSkinnedMesh) mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.5).applyMatrix4(mesh.matrixWorld.clone().invert());
+    if (mesh.isSkinnedMesh) mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, size, 0), 2.5 * size).applyMatrix4(mesh.matrixWorld.clone().invert());
   });
+}
+
+/**
+ * A body painted in flat colours, one material each (the deer and the stag), is one draw per colour. Put each colour on
+ * its vertices and give the skinned parts one shared material, so that mergeSkinnedParts can join them. A hit still
+ * flashes the same: it scales the material's colour, which is now white. Call it once the actor has its final finish.
+ */
+export function paintVertices(a: ModelActor) {
+  const looks = new Map<string, { mesh: THREE.SkinnedMesh; material: THREE.MeshStandardMaterial }[]>();
+  const elsewhere = new Set<THREE.Material>();
+  a.root.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isMesh) return;
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    const plain = mesh.isSkinnedMesh && material.isMeshStandardMaterial && !Object.values(material).some((v) => (v as THREE.Texture | null)?.isTexture);
+    if (!plain) return void elsewhere.add(material);
+    const look = [material.roughness, material.metalness, material.emissive.getHex(), material.emissiveIntensity, material.opacity, material.transparent, material.side, material.flatShading, material.depthWrite].join();
+    looks.set(look, [...(looks.get(look) ?? []), { mesh, material }]);
+  });
+  for (const parts of looks.values()) {
+    const shared = parts.find((p) => !elsewhere.has(p.material))?.material;
+    if (!shared || new Set(parts.map((p) => p.material)).size < 2) continue;
+    for (const { mesh, material } of parts) {
+      const geometry = mesh.geometry.clone(); // the template's own stays as it is
+      const had = material.vertexColors ? geometry.getAttribute("color") : undefined;
+      const { r, g, b } = material.color;
+      const paint = new Float32Array(geometry.getAttribute("position").count * 3);
+      for (let i = 0; i < paint.length / 3; i++) paint.set([r * (had?.getX(i) ?? 1), g * (had?.getY(i) ?? 1), b * (had?.getZ(i) ?? 1)], i * 3);
+      geometry.setAttribute("color", new THREE.BufferAttribute(paint, 3));
+      mesh.geometry = geometry;
+      a.ownGeometry(mesh);
+    }
+    for (const { mesh } of parts) mesh.material = shared;
+    shared.color.setRGB(1, 1, 1);
+    shared.vertexColors = true;
+    shared.needsUpdate = true;
+  }
 }
 
 /** PERF-03: join an actor's visible skinned parts that share a skeleton and a material into one SkinnedMesh. Returns draw calls saved. */

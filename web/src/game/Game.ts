@@ -45,6 +45,7 @@ import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
+import { kitOf } from "./play/bosses/shift-kit";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { LootPop } from "./engine/lootpop";
 import { Lanes } from "./systems/combat/struck";
@@ -126,6 +127,8 @@ import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, isNightHour, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import { makeProtectedVolumeCheck } from "./world/protectedVolumes";
+import { footprint, planEarth, type Work, type Fill, type Earth, type Intent } from "./systems/earthworks";
 import type { Block } from "./world/excavation";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
@@ -289,6 +292,9 @@ export type Hud = {
     buried: BuriedProgress;
     waking: boolean;
   } | null;
+  earth: { cells: { x: number; z: number; depth: number; actor: boolean; index: number }[];
+    work: Work; fill: Fill; turn: number; open: boolean; busy: boolean; soil: number; stones: number;
+    revision: number; valid: boolean; status: string } | null;
   home: { enabled: boolean; building: boolean; /** seen through the character's eyes */ first: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
@@ -350,6 +356,7 @@ export type GameApi = {
   recall: () => void;
   piecesNear: (kind: PieceKind | null, radius: number) => Piece[];
   upgradeStation: (key: string) => void;
+  earthCommand: (command: string, x?: number, z?: number) => void;
   build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
   chest: (type: "deposit" | "withdraw", id: string) => void;
@@ -421,6 +428,7 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   boe: { title: "Boe rests", sub: "The collar goes dark. He licks your hand, once, and lies down.", seal: "The red collar · Elspeth will want it back." },
   finlay: { title: "Finlay falls", sub: "The captain of the March kneels in the black rain and does not get up.", seal: "The Black Keep is silent. Beyond the ring, a stair runs down into ash." },
   bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
+  shift_below: { title: "The shift is over", sub: "The drum winds down. The board is full, and one small collar tag is left over.", seal: "Blue ore under the broken floor · The nineteenth tin has a toll number on it. Show Voss." },
   stevie: { title: "Stevie is flipped", sub: "He sits down on the bun, winded. The grill hisses on without him.", seal: "Stevie's Flipper · Burger Land is yours to wander." },
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
 };
@@ -1386,6 +1394,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     floater: (t, x, y, z, k) => floater(t, x, y, z, k),
     combat: () => (combatT = 3),
     parent: (zn) => zoneRoot(zn),
+    flag: (f) => !!worldFlags[f],
+    say: (text) => say(text),
   };
   const companion = new DogCompanion(readCompanion(null));
   let companionAttached = false;
@@ -1632,6 +1642,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function syncGear() {
     P.calm = items.some((s) => s.equipped && s.def === "trk_hound_bell");
+    P.main = mainWeapon().id;
+    P.kit = kitOf(equippedDefs());
     if (!playerRig) return;
     // armour is part of the body mesh: a change of armour rebuilds the body (this runs again from there)
     const code = armourCode(armourLook(equippedDefs()));
@@ -2282,6 +2294,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           waking,
         };
       })() : null,
+      earth: earthHud(),
       home: P.zone === "over" && mode === "play" ? {
         enabled: homeReady, building, first: view.first, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
@@ -2378,7 +2391,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loadWorldProp(meshy18Url("shared_prop_lantern_rustic.glb"), world.root, new THREE.Vector3(-7.4, world.groundAt(-7.4, -12.2), -12.2), 0.9, 0.2);
     loadWorldProp(meshy18Url("shared_prop_chest_woodland.glb"), world.root, new THREE.Vector3(world.anchors.chest.x, world.groundAt(world.anchors.chest.x, world.anchors.chest.z), world.anchors.chest.z), 1.1, Math.PI / 2);
     addFireAnchors("over", world.root, world.fires);
-    homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
+    homeView = createHomesteadView(world.col, (x, z) => excavatedFloor(x, z, Infinity));
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
@@ -3797,7 +3810,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else if (removing) buildIssue = removalIssue(homestead, candidate) ?? "";
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
-        if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
+        if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => excavatedFloor(x, z, Infinity)) ?? "";
         if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
           buildIssue = "Something is in the way.";
         if (!buildIssue && atEye) {
@@ -3847,7 +3860,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateBuild();
       if (command === "place" && buildPiece && !buildIssue) {
         if (removing) void changePlot({ type: "remove", key: pieceKey(buildPiece) }, "Piece salvaged. Half of each cost returned, rounded down.");
-        else void changePlot({ type: "place", piece: buildPiece, terrain: terrainSamples(buildPiece.kind, piecePoint(buildPiece), buildPiece.turn, (x, z) => groundAt(x, z)) }, BUILD[buildPiece.kind].name + " placed.");
+        else void changePlot({ type: "place", piece: buildPiece, terrain: terrainSamples(buildPiece.kind, piecePoint(buildPiece), buildPiece.turn, (x, z) => excavatedFloor(x, z, Infinity)) }, BUILD[buildPiece.kind].name + " placed.");
       }
     } else homeView?.preview(null, false);
     push();
@@ -3914,16 +3927,102 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     snapCam();
     void heartbeat();
   }
-  function finishExcavation(block: Block) {
-    const session = online;
-    const excavation = world?.terrain.excavation;
-    if (!session?.realm.solo || P.zone !== "over" || !excavation) return;
+  let earth: Earth = { revision: 0, soil: 0, stoneCells: [] };
+  let work: Work = "Backfill", fill: Fill = "Soil", turn = 0;
+  let workOpen = false, earthBusy = false;
+  let selected: number[] | null = null;
+  const protectedCut = makeProtectedVolumeCheck("over", 0, (x, z) => groundAt(x, z));
+
+  function earthPlan(intent: Intent) {
+    const area = world;
+    const field = area?.terrain.excavation?.field;
+    if (!area || !field || !online?.realm.solo || !homeReady || building || riding || mode !== "play" || P.zone !== "over")
+      return "Earthworks unavailable.";
     const pick = mainWeapon();
-    if (!pick.moveset.includes("pick") || !seamDamage("stone", pick.tier) || !excavation.field.cut(block)) return;
-    excavation.rebuild();
-    audio.thud();
-    void (session.realm.backend as SoloBackend).saveExcavation(session.worldId, excavation.field.snapshot())
-      .catch((error) => { if (online === session) netError(error); });
+    return planEarth({ field, earth, stones: countOf(items, "mat_stone"), room: LOAD_LIMIT - packLoad(items),
+      pick: pick.moveset.includes("pick") && !!seamDamage("stone", pick.tier),
+      check: (block, cutting) => {
+        const v = field.volume(block);
+        if (field.protectedVolume(v) || protectedCut(v)) return "Protected ground.";
+        const x = v.min[0] + 1, z = v.min[2] + 1;
+        const touches = (a: { x: number; z: number }, r: number) =>
+          Math.abs(a.x - x) < 1 + r && Math.abs(a.z - z) < 1 + r;
+        if (Math.hypot(x - P.x, z - P.z) > 5 || Math.abs(v.max[1] - P.y) > 4.5) return "Out of reach.";
+        if (area.inRiver(x, z)) return "Keep the waterway clear.";
+        if ((!cutting || !("cut" in intent)) && touches(P, 0.42)) return "Step off the marked cell.";
+        if (area.col.occupiesCell(x, z)) return "Occupied by a solid object.";
+        if (homestead.pieces.some(p => touches(piecePoint(p), 1)) ||
+            mobs.some(m => m.zone === "over" && m.alive && touches(m, m.cfg.radius)) ||
+            npcs.some(n => n.zone === "over" && touches(n, 0.45))) return "That cell is occupied.";
+        if (area.nodes.some(n => touches(n, 0.25))) return "Occupied by a resource.";
+        return null;
+      },
+    }, intent);
+  }
+
+  function earthIntent(): Exclude<Intent, { cut: Block }> {
+    const cells = footprint(P.x, P.z, camYaw, work, turn);
+    if (selected) {
+      const [x, z] = cells[0];
+      for (const c of cells) { c[0] += selected[0] - x; c[1] += selected[1] - z; }
+    }
+    return { cells, work, fill };
+  }
+
+  function earthHud() {
+    const field = world?.terrain.excavation?.field;
+    if (!field || !online?.realm.solo || !homeReady || riding || building || P.zone !== "over" || mode !== "play" ||
+        P.x < field.patch.minX - 3 || P.x > field.patch.maxX + 3 || P.z < field.patch.minZ - 3 || P.z > field.patch.maxZ + 3)
+      return null;
+    const intent = earthIntent();
+    const plan = workOpen ? earthPlan(intent) : "";
+    const cells = [];
+    const removed = field.snapshot();
+    for (let j = 2; j >= -2; j--) for (let i = -2; i <= 2; i++) {
+      const x = Math.floor(P.x / 2) + i, z = Math.floor(P.z / 2) + j;
+      const depth = removed.filter(b => b[0] === x && b[1] === z).length;
+      cells.push({ x, z, depth, actor: !i && !j, index: intent.cells.findIndex(c => c[0] === x && c[1] === z) });
+    }
+    const change = typeof plan === "string" ? 0 : plan.earth.soil - earth.soil;
+    return { cells, work, fill, turn, open: workOpen, busy: earthBusy, soil: earth.soil, stones: countOf(items, "mat_stone"),
+      revision: earth.revision, valid: typeof plan !== "string", status: typeof plan === "string" ? plan :
+        (change > 0 || plan.stoneDelta > 0 ? "Recover " : "Use ") +
+        [change && Math.abs(change) + " soil", plan.stoneDelta && Math.abs(plan.stoneDelta) + " stone"].filter(Boolean).join(" · ") };
+  }
+
+  function earthCommand(command: string, x?: number, z?: number) {
+    if (earthBusy || !earthHud()) return;
+    if (command === "toggle") { workOpen = !workOpen; selected = null; }
+    else if (command === "rotate") turn = (turn + 1) % 4;
+    else if (command === "material") fill = fill === "Soil" ? "Stone" : "Soil";
+    else if (command === "select" && x !== undefined && z !== undefined) selected = [x, z];
+    else if (command === "Backfill" || command === "Flatten" || command === "Terrace") work = command;
+    else if (command === "apply" && workOpen && x === earth.revision && P.action === "none")
+      void applyEarth(earthIntent());
+    push();
+  }
+
+  async function applyEarth(intent: Intent) {
+    const session = online, excavation = world?.terrain.excavation;
+    if (earthBusy || !session?.realm.solo || !excavation) return;
+    const issue = earthPlan(intent);
+    if (typeof issue === "string") { say(issue); return; }
+    earthBusy = true;
+    try {
+      const result = await (session.realm.backend as SoloBackend).commitEarth(session.worldId, session.charId,
+        () => online === session ? earthPlan(intent) : "Session changed.");
+      if (online !== session) return;
+      earth = result.change.earth;
+      excavation.field.restore(result.change.removed);
+      excavation.rebuild();
+      if (result.change.stoneDelta) setItems(result.items);
+      audio.thud();
+      if (!("cut" in intent)) say(intent.work + " complete.");
+    } catch (error) {
+      if (online === session) netError(error);
+    } finally {
+      if (online === session) { earthBusy = false; push(); }
+    }
   }
   let chopping = false;
 
@@ -6057,13 +6156,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dirZ = -Math.cos(camYaw) * cp;
     const dirY = Math.sin(camPitch);
     let lift = 0;
+    const close = bossOn && !!camBoss.hides; // The Shift Below only: rocks all round, so the camera comes in rather than up
     for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
       const mineWall = P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z));
-      if (mineWall || env.col.hit(x, z, 0.25)) {
-        dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(2.4, s - 0.35);
-        if (!mineWall) lift = (camDist - dist) * 0.55;
+      const rock = close && camBoss.hides!(x, camTgt.y + dirY * s, z);
+      if (mineWall || rock || env.col.hit(x, z, 0.25)) {
+        dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(close ? 1.3 : 2.4, s - 0.35);
+        if (!mineWall) lift = close ? 0 : (camDist - dist) * 0.55;
         break;
       }
     }
@@ -6570,7 +6671,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           pendingGather = null;
         }
         if (P.action === "gather" && pendingExcavation) {
-          finishExcavation(pendingExcavation);
+          void applyEarth({ cut: pendingExcavation });
           pendingExcavation = null;
         }
         if (P.action === "gather" && pendingDress) {
@@ -6613,7 +6714,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
     let target = 0;
     if (playing && canMove && mag > 0.08) {
-      target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul * tech.speedMul(playTime);
+      target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul * tech.speedMul(playTime) * (zoneBoss()?.footing?.() ?? 1);
       if (P.blocking) target = Math.min(target, 2.0);
       const wet = P.zone === "over" ? world.terrain.waterAt(P.x, P.z) : (zones.get(P.zone)?.waterAt?.(P.x, P.z) ?? 0);
       if (wet > 0.3) target *= 0.7;
@@ -8112,7 +8213,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
       mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0,
-      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode,
+      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, kt: P.kit,
     };
   }
 
@@ -8464,6 +8565,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       level, content: questContent(), zone: P.zone, x: P.x, z: P.z,
       act1Missions: online?.act1Missions ?? false,
+      entered: flags.entered,
       hostedQuestIds: online?.hostedQuestIds,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),
@@ -9009,6 +9111,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    earthBusy = workOpen = false;
+    selected = null;
     pendingExcavation = null;
     const excavation = world?.terrain.excavation;
     if (excavation?.stats().addedTriangles) {
@@ -9088,6 +9192,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   const api: GameApi = {
     piecesNear: (kind, radius) => P.zone === "over" ? piecesNear(homestead, kind, P, radius) : [],
+    earthCommand,
     build,
     hotbarSelect,
     hotbarCycle,
@@ -9374,7 +9479,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const excavation = world?.terrain.excavation;
       if (realm.solo && excavation) {
         const edits = await (realm.backend as SoloBackend).loadExcavation(w.id);
+        const savedEarth = await (realm.backend as SoloBackend).loadEarth(w.id, c.id);
         if (disposed || !isCurrent()) return;
+        earth = savedEarth;
         excavation.field.restore(edits);
         if (excavation.field.snapshot().length) excavation.rebuild();
       }

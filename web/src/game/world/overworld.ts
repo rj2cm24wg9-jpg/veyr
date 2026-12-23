@@ -17,6 +17,7 @@ import {
 import {
   Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
+import { secondBellSet, type SecondBellSet } from "./second-bell";
 import { buildVillageHouse } from "./village-kit";
 import { buildPlacedLandmarks } from "./landmark-kit";
 
@@ -51,6 +52,7 @@ export type Overworld = {
   toyBlocks: THREE.Mesh[];
   hazeMats: THREE.Material[];
   inRiver: (x: number, z: number) => boolean;
+  secondBell: SecondBellSet;
   groundAt: (x: number, z: number) => number;
 };
 
@@ -71,7 +73,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   anchors.home = home.door;
   const tanic = buildVillageHouse(ctx, -11.5, 10, 7, 5, Math.PI / 2 - 0.08, { roof: "shingle", stoneGround: true, seed: 2, doorX: 0 });
   anchors.tanicDoor = tanic.door;
-  buildVillageHouse(ctx, -18.5, -1, 5.4, 4.4, Math.PI / 2 + 0.15, { roof: "thatch", seed: 3 });
+  const miner = buildVillageHouse(ctx, -18.5, -1, 5.4, 4.4, Math.PI / 2 + 0.15, { roof: "thatch", seed: 3 });
+  anchors.minerDoor = miner.door;
+  const secondBell = secondBellSet(ctx, miner, BELL.x - 6.5, BELL.z);
   buildVillageHouse(ctx, -19, 16.5, 6, 4.6, Math.PI / 2 + 0.55, { roof: "thatch", seed: 4 });
   const penn = buildVillageHouse(ctx, 14.5, -7, 6, 4.8, -Math.PI / 2 - 0.12, { roof: "shingle", seed: 5 });
   anchors.pennDoor = penn.door;
@@ -1085,6 +1089,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     root, terrain, col, cullStarterScatters, grass: grassSets, nodes, anchors,
     glows: ctx.glows, smoke: ctx.smoke, fires: ctx.fires, lamps: ctx.lamps,
     shafts, water, waterMat, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
-    inRiver, groundAt,
+    inRiver, groundAt, secondBell,
   };
 }

@@ -5,6 +5,8 @@ import { rng } from "../engine/noise";
 import { blockTex } from "../engine/textures";
 import type { Colliders } from "./collide";
 import { DUN, DUN_X } from "./layout";
+import { chalkHand } from "./second-bell";
+import { NURSERY_HAND } from "../data/second-bell";
 import { Frame, put, type Ctx, type Glow } from "./props";
 
 /**
@@ -252,6 +254,8 @@ export function buildDungeon(M: Mats, col: Colliders, state: { slab: () => boole
       put(ctx, "paint", boxUV(len * 0.9, 3, 0.1, 2, 1), f, 0, 4.2, -0.65);
       put(ctx, "stone", boxUV(1.0, 1.0, 1.3, 1, 1), f, len / 2 - 0.4, 9.4, 0);
       col.box(cx, cz, len, 1.4, -mid + Math.PI / 2);
+      // The Second Bell: a child's chalk hand, low on the wall beside the way out
+      if (a0 < NURSERY_HAND.a && a1 > NURSERY_HAND.a) for (const g of chalkHand(1.15)) put(ctx, "flat", g, f, 0, 1.2, -0.625, 0, Math.PI, 0, undefined, false);
       if (i % 4 === 0) {
         const p = f.at(0, 6.5, -0.9);
         glows.push({ x: p.x, y: p.y, z: p.z, size: 5, color: 0xffa050 });

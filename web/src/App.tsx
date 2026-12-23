@@ -1587,6 +1587,14 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               <small>{j.sub} · step {j.stepN} of {j.steps}</small>
             </div>
           ))}
+          {!!codex?.story.length && <h3>The Second Bell</h3>}
+          {codex?.story.map((s) => (
+            <div key={s.id} className="vm-quest story">
+              <b>{s.name}</b>
+              <span>{s.text}</span>
+              {s.lead && <small>{s.lead}</small>}
+            </div>
+          ))}
           {done.length > 0 && <h3>Done</h3>}
           {done.map((j) => (
             <div key={j.id} className="vm-quest done">

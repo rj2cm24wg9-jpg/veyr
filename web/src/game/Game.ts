@@ -45,6 +45,7 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourLook, wearsWool, wornGearCode } from "./play/gear";
 import { Crows, type Carrion } from "./play/crows";
+import { ROOSTS, perchesOn, phaseOf } from "./play/roost";
 import { WOOL_COAT, drawnGear, skipHiddenBody, wearCloth } from "./play/cloth";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
@@ -7647,12 +7648,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (m.carcass) carrion.push({ key: m.key || mobKey.get(m) || "", x: m.x, y: m.y, z: m.z });
         else if (m.alive && m.kind === "wolf") wolves.push(m);
       }
-    if (!carrion.length && !crows.flocks.length) return crows.clear();
+    const home = ROOSTS[P.zone];
+    if (!carrion.length && !crows.flocks.length && !home) return crows.clear();
+    const hx = home ? ZONES[P.zone].ox + home.x : 0;
     crows.update(dt, {
       carrion, wolves, me: P, dark: env.sky?.dark ?? 0, ground: groundAt,
       players: everyone.filter((q) => q.zone === P.zone && !q.dead),
       caw: (x, y, z) => audio.caw({ pos: { x, y, z }, vol: 4 }),
       flush: (x, y, z) => audio.flush({ pos: { x, y, z }, vol: 3 }),
+      // EN-02: they roost at dusk in the land's roost trees and scatter at dawn
+      roost: home && { phase: phaseOf(hour, env.sky?.dark ?? 0), x: hx, z: home.z, perches: () => perchesOn(zoneRoot(P.zone), hx, home.z, groundAt(hx, home.z)) },
     });
   }
 
@@ -9400,6 +9405,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     })),
     // EN-02: the crows over each carcass; `fell` pulls an animal down as a wolf would
     crows: () => crows.flocks.map((f) => ({ key: f.key, mood: f.mood, startled: f.startled > 0, x: f.x, z: f.z, up: Math.max(...f.birds.map((b) => b.y)) - f.y, down: f.birds.filter((b) => b.down > 0.9).length, near: Math.min(...f.birds.map((b) => Math.hypot(b.x - f.x, b.z - f.z))) })),
+    roost: () => ({ mood: crows.roost.mood, phase: phaseOf(hour, env.sky?.dark ?? 0), birds: crows.roost.birds.length, down: crows.roost.birds.filter((b) => b.down > 0.9).length, shown: crows.mesh.visible, drawn: crows.mesh.count, at: crows.roost.birds.map((b) => [b.x, b.y, b.z]) }),
     crowDraw: (on: boolean) => crows.mesh.layers.set(on ? 0 : 31),
     crowTime: (seconds: number) => {
       for (let t = 0; t < seconds; t += 1 / 30) tendCrows(1 / 30, env.players());

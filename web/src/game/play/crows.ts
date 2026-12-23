@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Roost, ROOST_BIRDS, type RoostEnv } from "./roost.ts";
 
 /**
  * EN-02 carrion crows: a kill is seen and heard from far off. Crows fly in to any fresh carcass in the player's land and wheel
@@ -26,7 +27,7 @@ export type Carrion = { key: string; x: number; y: number; z: number };
 export type Around = { x: number; z: number };
 export type Mood = "wheel" | "feed" | "leave";
 
-type Bird = { x: number; y: number; z: number; yaw: number; pitch: number; vy: number; seed: number; flap: number; down: number };
+export type Bird = { x: number; y: number; z: number; yaw: number; pitch: number; seed: number; flap: number; down: number; /** times the usual size, 0 when tucked out of sight; 1 when absent */ size?: number };
 export type Flock = { key: string; x: number; y: number; z: number; mood: Mood; quiet: number; t: number; startled: number; birds: Bird[] };
 
 const near = (list: readonly Around[], x: number, z: number, r: number) => list.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);
@@ -36,7 +37,7 @@ export function makeFlock(c: Carrion, rand: () => number): Flock {
   const birds = Array.from({ length: PER_FLOCK }, (_, i): Bird => {
     const a = from + (rand() - 0.5) * 0.7;
     const d = 38 + i * 5 + rand() * 6;
-    return { x: c.x + Math.sin(a) * d, y: c.y + 17 + rand() * 6, z: c.z + Math.cos(a) * d, yaw: a + Math.PI, pitch: 0, vy: 0, seed: rand(), flap: 1, down: 0 };
+    return { x: c.x + Math.sin(a) * d, y: c.y + 17 + rand() * 6, z: c.z + Math.cos(a) * d, yaw: a + Math.PI, pitch: 0, seed: rand(), flap: 1, down: 0 };
   });
   return { key: c.key, x: c.x, y: c.y, z: c.z, mood: "wheel", quiet: 0, t: 0, startled: 0, birds };
 }
@@ -90,40 +91,47 @@ export function perch(f: Flock, i: number, out: { x: number; y: number; z: numbe
   return out;
 }
 
-const goal = { x: 0, y: 0, z: 0 };
+export type Goal = { x: number; y: number; z: number };
+const goal: Goal = { x: 0, y: 0, z: 0 };
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
-/** Moves every bird a step. `ground` gives the height a bird stands at. */
+/** One step of flight toward a goal; with `land` the bird folds its wings once it is there. */
+export function steer(b: Bird, goal: Goal, dt: number, o: { t: number; top: number; land: boolean; glide: boolean }) {
+  const dx = goal.x - b.x, dy = goal.y - b.y, dz = goal.z - b.z;
+  const d = Math.hypot(dx, dy, dz);
+  const step = Math.min(d, Math.min(o.top, 1.2 + d * 1.8) * dt);
+  const landed = o.land && d < 0.06;
+  if (d > 1e-4) {
+    b.x += (dx / d) * step;
+    b.y += (dy / d) * step;
+    b.z += (dz / d) * step;
+  }
+  b.down += ((landed ? 1 : 0) - b.down) * Math.min(1, dt * 9);
+  if (landed) {
+    b.flap = 0;
+    return;
+  }
+  if (Math.hypot(dx, dz) > 0.02) b.yaw = turnTo(b.yaw, Math.atan2(dx, dz), Math.min(1, dt * 4));
+  const climb = d > 0.01 ? dy / d : 0;
+  b.pitch += (-climb * 0.6 - b.pitch) * Math.min(1, dt * 5);
+  // hard beats when climbing, landing or startled; short glides while wheeling
+  const glide = o.glide && d < 6 && Math.sin(o.t * 0.9 + b.seed * 12) > 0.1;
+  b.flap += ((glide ? 0.12 : 1) - b.flap) * Math.min(1, dt * 6);
+}
+
+/** Moves every bird of a flock a step. `ground` gives the height a bird stands at. */
 export function fly(f: Flock, dt: number, ground: (x: number, z: number) => number) {
   for (let i = 0; i < f.birds.length; i++) {
     const b = f.birds[i];
     perch(f, i, goal);
     if (f.mood === "feed") goal.y = ground(goal.x, goal.z);
-    const dx = goal.x - b.x, dy = goal.y - b.y, dz = goal.z - b.z;
-    const d = Math.hypot(dx, dy, dz);
-    const top = f.startled > 0 ? 9.5 : f.mood === "wheel" && d < 6 ? 6.5 : 8.5;
-    const step = Math.min(d, Math.min(top, 1.2 + d * 1.8) * dt);
-    const landed = f.mood === "feed" && d < 0.06;
-    if (d > 1e-4) {
-      b.x += (dx / d) * step;
-      b.y += (dy / d) * step;
-      b.z += (dz / d) * step;
-    }
-    const flat = Math.hypot(dx, dz);
-    b.down += ((landed ? 1 : 0) - b.down) * Math.min(1, dt * 9);
-    if (landed) {
+    const wheeling = f.mood === "wheel" && Math.hypot(goal.x - b.x, goal.y - b.y, goal.z - b.z) < 6;
+    steer(b, goal, dt, { t: f.t, top: f.startled > 0 ? 9.5 : wheeling ? 6.5 : 8.5, land: f.mood === "feed", glide: f.mood === "wheel" && f.startled <= 0 });
+    if (b.flap === 0) {
       b.yaw = turnTo(b.yaw, Math.atan2(f.x - b.x, f.z - b.z), Math.min(1, dt * 5));
       // peck, look up, peck: each bird to its own beat
       const beat = Math.sin(f.t * (3.1 + b.seed * 2) + b.seed * 20);
       b.pitch += ((beat > 0.1 ? 0.75 : -0.1) - b.pitch) * Math.min(1, dt * 14);
-      b.flap = 0;
-    } else {
-      if (flat > 0.02) b.yaw = turnTo(b.yaw, Math.atan2(dx, dz), Math.min(1, dt * 4));
-      const climb = d > 0.01 ? dy / d : 0;
-      b.pitch += (-climb * 0.6 - b.pitch) * Math.min(1, dt * 5);
-      // hard beats when climbing, landing or startled; short glides while wheeling
-      const glide = f.mood === "wheel" && f.startled <= 0 && d < 6 && Math.sin(f.t * 0.9 + b.seed * 12) > 0.1;
-      b.flap += ((glide ? 0.12 : 1) - b.flap) * Math.min(1, dt * 6);
     }
   }
 }
@@ -203,13 +211,16 @@ export type CrowEnv = {
   ground: (x: number, z: number) => number;
   caw: (x: number, y: number, z: number) => void;
   flush: (x: number, y: number, z: number) => void;
+  /** the roost of this land, if it has one */
+  roost?: Pick<RoostEnv, "phase" | "x" | "z" | "perches">;
 };
 
-const MAX = PER_FLOCK * MAX_FLOCKS;
+const MAX = PER_FLOCK * MAX_FLOCKS + ROOST_BIRDS;
 
 export class Crows {
   readonly mesh: THREE.InstancedMesh;
   readonly flocks: Flock[] = [];
+  readonly roost: Roost;
   private beat = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2);
   /** carcasses seen, and for how long each has lain */
   private lain = new Map<string, number>();
@@ -220,6 +231,7 @@ export class Crows {
 
   constructor(rand: () => number = Math.random) {
     this.rand = rand;
+    this.roost = new Roost(steer, rand);
     const g = crowGeometry();
     g.setAttribute("aBeat", this.beat.setUsage(THREE.DynamicDrawUsage));
     this.mesh = new THREE.InstancedMesh(g, crowMaterial(), MAX);
@@ -241,7 +253,9 @@ export class Crows {
       if (Math.hypot(c.x - e.me.x, c.z - e.me.z) < REACH) this.flocks.push(makeFlock(c, this.rand));
     }
     for (const k of this.lain.keys()) if (!live.has(k)) this.lain.delete(k);
-    if (!this.flocks.length) {
+    if (e.roost) this.roost.update(dt, { ...e.roost, me: e.me, players: e.players, caw: e.caw, flush: e.flush });
+    if (!this.flocks.length && !this.roost.drawn) {
+      this.mesh.count = 0;
       this.mesh.visible = false;
       return;
     }
@@ -269,11 +283,12 @@ export class Crows {
     const { o, mesh, beat } = this;
     let n = 0;
     let lx = Infinity, ly = Infinity, lz = Infinity, hx = -Infinity, hy = -Infinity, hz = -Infinity;
-    for (const f of this.flocks)
+    const groups: { t: number; birds: Bird[] }[] = this.roost.drawn ? [...this.flocks, this.roost] : this.flocks;
+    for (const f of groups)
       for (const b of f.birds) {
         o.position.set(b.x, b.y, b.z);
         o.rotation.set(b.pitch, b.yaw, 0);
-        o.scale.setScalar(1.5 + b.seed * 0.3); // raven-sized, so they read at 20 m
+        o.scale.setScalar((1.5 + b.seed * 0.3) * (b.size ?? 1) || 1e-4); // raven-sized, so they read at 20 m
         o.updateMatrix();
         mesh.setMatrixAt(n, o.matrix);
         beat.setXY(n, 0.12 + Math.sin(f.t * (15 + b.seed * 4) + b.seed * 9) * 0.85 * b.flap, b.down);
@@ -294,6 +309,7 @@ export class Crows {
   clear() {
     this.flocks.length = 0;
     this.lain.clear();
+    this.roost.clear();
     this.mesh.count = 0;
     this.mesh.visible = false;
   }

@@ -9098,7 +9098,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       online
         ? {
             cid: online.room.cid, runner: online.room.isRunner, code: online.code, status: online.room.status,
-            peers: [...online.remotes.values()].map((r) => ({ name: r.name, x: r.state.x, z: r.state.z, live: r.live(performance.now()), dead: r.state.dead, dn: r.state.zone === "castle", zone: r.state.zone, visible: r.rig.group.visible })),
+            peers: [...online.remotes.values()].map((r) => ({ name: r.name, x: r.state.x, z: r.state.z, live: r.live(performance.now()), dead: r.state.dead, dn: r.state.zone === "castle", zone: r.state.zone, visible: r.rig.group.visible, gear: r.gearInfo() })),
             mobs: mobs.filter((m) => m.alive).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, puppet: m.puppet, st: m.state })),
             boss: cookie ? { hp: cookie.hp, st: cookie.st, puppet: cookie.puppet, toys: cookie.toys.length } : null,
             kills,

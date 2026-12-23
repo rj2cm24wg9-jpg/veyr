@@ -68,6 +68,8 @@ export class RemotePlayer {
   private actor: ModelActor | null = null;
   /** CHAR-WARRIOR-01: a modelled hero's body, retargeted from this player's procedural rig */
   private skin: RealSkin | null = null;
+  /** the modelled body file in use (test hook) */
+  private bodyUrl = "";
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
     this.rig = buildRealisticHuman(look);
@@ -102,8 +104,10 @@ export class RemotePlayer {
       // CHAR-WARRIOR-01: a hero with modelled bodies is seen in the one for its armour, as its player sees it
       const models = this.look.models;
       if (models) {
-        void loadGobkit(heroModelUrl(models, armourFromCode(this.armour || undefined))).then((t) => {
+        const url = heroModelUrl(models, armourFromCode(this.armour || undefined));
+        void loadGobkit(url).then((t) => {
           if (this.rig !== rig || this.skin) return;
+          this.bodyUrl = url;
           // the shield hangs on the forearm bone; let the skin's anchor carry it with the rest
           this.skin = new RealSkin(rig, cloneSkinnedModel(t.scene), { armour: false, keepTorso: true });
         }, () => {});
@@ -189,6 +193,20 @@ export class RemotePlayer {
   }
 
   /** True while this player is sending (a locked phone stops sending). */
+  /** test hook: what this peer is seen wearing and holding; heldTextured says the held weapon is the modelled one */
+  gearInfo() {
+    let heldTextured = false;
+    this.held?.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[] | undefined;
+      if (m) for (const x of Array.isArray(m) ? m : [m]) if (x.map) heldTextured = true;
+    });
+    let shown = !!this.held;
+    for (let o: THREE.Object3D | null = this.held; o; o = o.parent) if (!o.visible) shown = false;
+    const at = this.held ? this.held.matrixWorld.elements : null, body = this.rig.group.matrixWorld.elements;
+    const off = at ? [12, 13, 14].map((i) => Math.round((at[i] - body[i]) * 100) / 100) : null;
+    return { weapon: this.weapon, shield: this.shield, armour: this.armour, hero: !!this.look.roster, heroBody: !!this.skin, heldTextured, heldShown: shown, heldOffset: off, bodyUrl: this.bodyUrl };
+  }
+
   live(now: number) {
     return !!this.net && now - this.seen < 6000;
   }

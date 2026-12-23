@@ -12,8 +12,8 @@ export type TrinketPart = { bone: "chest" | "handR" | "hips"; geo: THREE.BufferG
 
 /**
  * The pieces in their bone's frame, a touch larger than life so they read on a phone.
- * `plate`: a chest piece is worn, so the amulet lies further out to clear it; `fitted`: that piece is the slim
- * iron cuirass, so it lies closer in.
+ * `plate`: a chest piece is worn, so the amulet lies further out to clear it; `fitted`: that piece is a slim
+ * fitted one, so it lies closer in.
  */
 export function trinketParts(kind: TrinketLook, plate: boolean, fitted = false): TrinketPart[] {
   const metal = SETTING[kind];

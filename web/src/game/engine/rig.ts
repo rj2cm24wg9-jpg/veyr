@@ -1,4 +1,4 @@
-import { ironCuirass } from "./iron-cuirass.ts";
+import { FITTED_IRON, ironCuirass, ironFauld, leatherJerkin } from "./fitted-armour.ts";
 import { trinketParts, type TrinketLook } from "./trinkets.ts";
 import * as THREE from "three";
 import { tag } from "./tag.ts";
@@ -697,11 +697,13 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, worn = false) {
       }
     }
   }
-  // On the hero (players: kept armour) the iron chest is a modelled cuirass; the lathe-built torso below read
-  // as a barrel there. Soldiers and NPCs keep the lathe one, which fits their code-built bodies.
-  const cuirass = worn && a.chest === "iron";
-  if (cuirass) for (const p of ironCuirass()) add(p.bone, p.geo, p.color, p.metal);
-  if (a.chest && a.chest !== "hardened" && !cuirass) {
+  // On the hero (players: kept armour) the iron and leather chests and the iron hips are modelled to fit; the
+  // lathe-built torso and skirt below read as a barrel and a bell there. Soldiers and NPCs keep the lathe ones,
+  // which fit their code-built bodies.
+  const fitted = worn && (a.chest === "iron" || a.chest === "leather");
+  const fauld = worn && a.legs === "iron";
+  if (fitted) for (const p of a.chest === "iron" ? ironCuirass() : leatherJerkin()) add(p.bone, p.geo, p.color, p.metal);
+  if (a.chest && a.chest !== "hardened" && !fitted) {
     const c = ARM_COL[a.chest], metal = metalFor(a.chest);
     // a waist band on the spine bone: the chest plate (spine2) and the hip skirt (hips) leave the hero's belly and
     // quiver straps uncovered between them (y 1.13 to 1.31 on the hero), which showed through as a band of cloth
@@ -750,12 +752,13 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, worn = false) {
     }
   }
   if (a.legs && a.legs !== "bronze" && a.legs !== "silver" && a.legs !== "gold") {
-    const c = ARM_COL[a.legs], metal = metalFor(a.legs);
+    const c = fauld ? FITTED_IRON : { ...ARM_COL[a.legs] }, metal = metalFor(a.legs);
     const skirt = closedLathe([
       [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.08],
       [0.215 * f, -0.2], [0, -0.2], [0, 0.08],
     ], 12, 0.78);
-    add("hips", skirt, c.base, metal);
+    if (fauld) for (const p of ironFauld()) add(p.bone, p.geo, p.color, p.metal);
+    else add("hips", skirt, c.base, metal);
     for (const side of ["L", "R"]) {
       const thigh = closedLathe([
         [0, 0.005], [0.073 * f, 0.005], [0.092 * f, -0.045], [0.088 * f, -0.22],
@@ -787,7 +790,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, worn = false) {
       }
     }
   }
-  if (a.trinket) for (const t of trinketParts(a.trinket, !!a.chest, cuirass)) add(t.bone, t.geo, t.color, t.metal);
+  if (a.trinket) for (const t of trinketParts(a.trinket, !!a.chest, fitted)) add(t.bone, t.geo, t.color, t.metal);
   if (a.hands === "studded") {
     // Bone-Studded Bracers: a long leather forearm guard with bone studs; the fingers stay bare
     for (const side of ["L", "R"]) {

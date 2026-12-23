@@ -132,6 +132,8 @@ import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnab
 import { facingTurn, footprintPoints, siteIssue } from "./systems/build-site";
 import { interiorLabel, isNight } from "./systems/home-interior";
 import { createHomesteadView } from "./world/homestead-view";
+import { createQuintainView, type StandingQuintain } from "./world/quintain-view";
+import { QUINTAIN, quintainLabel, quintainTally, strikeQuintain, swingRoomIssue, turnQuintain } from "./systems/quintain";
 import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
@@ -1114,6 +1116,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let online: Online | null = null;
   let homestead = emptyHomestead();
   let homeView: ReturnType<typeof createHomesteadView> | null = null;
+  let yard: ReturnType<typeof createQuintainView> | null = null;
   let homeReady = false;
   let homeBusy = false;
   let building = false;
@@ -2313,6 +2316,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     addFireAnchors("over", world.root, world.fires);
     homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
     homeView.refresh(homestead, homeReady);
+    yard = createQuintainView(homeView);
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
@@ -3524,10 +3528,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const d = view.first ? sight(at.x, at.z, 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
-        prompt = interiorLabel(homestead, piece, pieceKey(piece), hour, act.label);
+        prompt = piece.kind === "quintain" ? quintainLabel(codex.qr ?? 0) : interiorLabel(homestead, piece, pieceKey(piece), hour, act.label);
         promptAct = () => act.run({
           piece, say, openCraft: () => { craftFirst = true; openBag(); },
           openChest: () => { chestKey = pieceKey(piece); push(); },
+          steady: () => {
+            const s = quintains().find((q) => q.key === pieceKey(piece));
+            if (s) { s.q.spin = 0; s.q.run = 0; }
+            saveCodex(codexId, codex); // stopped by hand, so it never comes to rest by itself
+            say(quintainTally(codex.qr ?? 0, codex.qb ?? 0));
+          },
           rest: () => {
             if (combatT > 0) return say("Not while something is hunting you.");
             fadeThen(() => void sleepAtHome(pieceKey(piece)));
@@ -3614,6 +3624,51 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  const quintains = (): StandingQuintain[] => (homeReady && P.zone === "over" && yard?.sync(homestead)) || [];
+  /** Practice: a blow turns the arm. No experience, marks or arrows are counted. */
+  function strikeQuintainAt(s: StandingQuintain, dmg: number) {
+    strikeQuintain(s.q, dmg, P.action === "light2" ? -1 : 1);
+    codex.qb = Math.max(codex.qb ?? 0, dmg);
+    return dmg;
+  }
+  function updateQuintains(dt: number) {
+    const all = quintains();
+    if (all.length || (building && buildKind === "quintain")) yard?.want();
+    for (const s of all) {
+      if (!s.q.spin) continue;
+      const who = P.dead || riding || mode !== "play" || Math.abs(P.y - s.y) > 1.2 ? null : { x: P.x - s.x, z: P.z - s.z };
+      const touch = turnQuintain(s.q, dt, s.yaw, who, P.action === "dodge" ? "roll" : P.blocking ? "block" : null);
+      if (!s.q.spin || touch === "knock") saveCodex(codexId, codex);
+      if (!touch || !who) continue;
+      if (touch === "clean") {
+        codex.qr = Math.max(codex.qr ?? 0, s.q.run);
+        floater(s.q.run > 1 ? `Clean x${s.q.run}` : "Clean", P.x, P.y + 2.2, P.z, "info");
+        // the Techniques a clean roll feeds can be practised here; the roll itself is not counted towards a mark
+        if (tech.dodge(playTime).slip) {
+          P.stam = Math.min(P.maxStam, P.stam + 20 * tm.rollCost * (1 - marks.roll));
+          floater("Slipstream", P.x, P.y + 2.8, P.z, "info");
+        }
+      } else if (touch === "block") {
+        audio.block();
+        shake = Math.max(shake, guardFeedback("block").shake);
+      } else {
+        const l = Math.hypot(who.x, who.z) || 1;
+        // out from the post and along with the bag
+        const along = Math.sign(s.q.spin) * 3;
+        P.kx += (who.x / l) * 2.5 + (who.z / l) * along;
+        P.kz += (who.z / l) * 2.5 - (who.x / l) * along;
+        audio.thud();
+        shake = Math.max(shake, 0.22);
+        floater("Knocked", P.x, P.y + 2.2, P.z, "info");
+        if (P.action === "none" || P.action === "charge") {
+          startAction("hurt", 0.35, 2);
+          P.holding = false;
+        }
+      }
+    }
+    yard?.update();
+  }
+
   function updateBuild() {
     if (building && (mode !== "play" || P.zone !== "over")) building = false;
     if (!building || !homeView) {
@@ -3636,6 +3691,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else if (removing) buildIssue = removalIssue(homestead, candidate) ?? "";
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
+        if (!buildIssue) buildIssue = swingRoomIssue(homestead, candidate) ?? "";
+        if (!buildIssue && candidate.kind === "quintain" && world?.col.hit(loc.x, loc.z, QUINTAIN.room)) buildIssue = "The arm needs room to swing.";
         if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
         // furniture does not refuse the wall beside it or the roof above it; furniture on the wall line itself does
         const edge = edgePiece(candidate.kind), pastOwn = edge || candidate.kind === "roof" ? "homestead" : undefined;
@@ -4652,7 +4709,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       blowHard = false;
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
-      if (bwDef) noteArrow();
+      if (bwDef && target !== "quintain") noteArrow();
       const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
       const hz = P.z + (dz / (d || 1)) * Math.min(d, 1.2);
       const ev = swingHit({ attacker: online?.charId ?? "local", target: target, family: w.family, slot: P.action as "light1", t: playTime, at: { x: hx, y: P.y + 1.2, z: hz }, dmg });
@@ -4708,6 +4765,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zb.fighting) strike(zb.x, zb.z, 1.1, () => tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8));
       for (const m of zb.adds) if (m.alive) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
     }
+    for (const s of quintains()) strike(s.x, s.z, QUINTAIN.radius, () => tryHit(s.x, s.z, QUINTAIN.radius, (d) => strikeQuintainAt(s, d), false, "quintain", undefined, QUINTAIN.height));
     if (bwDef) {
       const struck = arrowTargets(inLine, swingSlot);
       for (const t of struck) t.go();
@@ -6952,6 +7010,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (P.zone === "over" && world && Math.hypot(P.x - GATE.x, P.z) < 15 && gateOpen(seals) && !flags.gate && !gateOpening) startGate();
 
       }
+      updateQuintains(sim ? dt : 0);
       worldUpdate(sim ? dt : rdt * 0.5, rdt);
       nanCheck("world");
       dust.update(rdt);
@@ -8770,6 +8829,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       companion.dispose();
       leaveOnline();
       terrainPickups.dispose();
+      yard?.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -9695,6 +9755,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
       buildCommand: (command: Parameters<GameApi["build"]>[0]) => build(command),
       homesteadPieces: () => homestead.pieces.map((p) => ({ ...p })),
+      quintains: () => quintains().map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, ...s.q, best: codex.qr ?? 0, blow: codex.qb ?? 0 })),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);
         const box = canvas.getBoundingClientRect();

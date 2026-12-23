@@ -8,6 +8,7 @@ Branches: `claude/first-person-building` (done, no PR: slots are full) and `clau
 - Rooms (roof and walls), bed and chest prompts: `systems/home-interior.ts`. Sleeping: `src/net/homestead-rest.ts`.
 - Save: `src/net/homestead-save.ts` writes `homestead.<character>` in `vm_solo_meta`. Single player only; a shared homestead needs a database change that is not approved.
 - `Game.ts`: `updateBuild`, `build`, `changePlot`, and the homestead block of `nearestInteract`.
+- Quintain: rules in `systems/quintain.ts`, moving arm and bag in `world/quintain-view.ts`, `updateQuintains` in `Game.ts`. Branch `claude/homestead-quintain`, on top of the interior. A shared realm would need `vm_home_piece_defs` reseeded, which is not approved.
 
 **Known**
 - Collider `top` is a world height, so measure it from the ground.

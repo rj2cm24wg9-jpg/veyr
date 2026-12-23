@@ -15,7 +15,7 @@ export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as c
 export const PLOT = { x: 6, z: -53, cells: 10, step: 2, height: 2.4, reach: 7 } as const;
 export const BUILD_LIMIT = 240;
 export type PieceKind = string;
-export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void };
+export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void; steady?: () => void };
 export type PieceDef = {
   name: string;
   cost: readonly (readonly [id: string, n: number])[];
@@ -166,6 +166,11 @@ const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }
       [box(0.03, 0.5, 0.03, 0, 1.18), 0xb59a6a], [new CylinderGeometry(0.11, 0.09, 0.18, 8).translate(0, 0.86, 0), ironC],
       [box(1.6, 0.06, 0.62, 0, 0, 0).rotateX(-0.5).translate(0, 1.95, -0.27), timber], [box(1.6, 0.06, 0.62, 0, 0, 0).rotateX(0.5).translate(0, 1.95, 0.27), timber],
     ]) },
+  /** A practice post with a turning arm (systems/quintain.ts). This plain shape stands in until its model has loaded (world/quintain-view.ts). */
+  quintain: { name: "Quintain", footprint: "prop", cost: [["mat_wood", 8], ["mat_fibre", 4], ["mat_iron", 1]], collision: [[0, 0, 0.5, 0.5]],
+    interaction: { label: "Steady the quintain", run: (c: PieceInteraction) => c.steady?.() },
+    geometry: look([[box(0.24, 2.8, 0.24, 0, 1.4), timber], [box(1.3, 0.14, 0.14, 0, 0.07), timber], [box(0.14, 0.14, 1.3, 0, 0.07), timber],
+      [box(2.9, 0.14, 0.14, 0.15, 2.87), oak], [box(0.4, 1.2, 0.4, -1.3, 2.1), 0xb59a6a]]) },
 };
 for (const [kind, def] of Object.entries(STONE_PIECES)) registerPiece(kind, def);
 

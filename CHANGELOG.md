@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A quintain for your yard
+
+- **Something at home to hit.** Build a Quintain (8 wood, 4 fibre, 1 iron) and strike the post with any weapon or arrow. The arm swings round, faster for a harder blow, and brings a sandbag behind it.
+- **Then roll.** Roll as the bag comes round for a clean pass, and string passes into a run. Stand still and it knocks you back; a raised guard stops it. A clean roll wakes the Techniques that feed on one, so they can be practised here.
+- Steady the arm to hear your hardest blow and best run, both kept in the save. Practice costs no health and pays no experience, marks or arrows.
+- The arm needs open sky and room: no roof, wall or tree within its swing. Single player only, like the rest of the homestead. Route: `web/scripts/homestead-quintain.mjs [--touch]`.
+
 ### A room you can live in
 
 - **Sleep in your own bed.** Under a roof with walls all round, a built bed mends you and moves the clock on: to morning by night, two hours by day. In the open it still sets your home, and says what the room lacks.

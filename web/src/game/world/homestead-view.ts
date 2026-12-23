@@ -104,6 +104,8 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   grid.visible = false;
   root.add(grid);
   const geos = new Map<PieceKind, THREE.BufferGeometry>();
+  /** what a preview shows where that is more than the still part of a piece */
+  const wholes = new Map<PieceKind, THREE.BufferGeometry>();
   function geometry(kind: PieceKind) {
     let geo = geos.get(kind);
     if (!geo) {
@@ -121,7 +123,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   root.add(lines);
   function edgesOf(kind: PieceKind) {
     let geo = edges.get(kind);
-    if (!geo) edges.set(kind, geo = new THREE.EdgesGeometry(geometry(kind), 40));
+    if (!geo) edges.set(kind, geo = new THREE.EdgesGeometry(wholes.get(kind) ?? geometry(kind), 40));
     return geo;
   }
   const batches = new Map<PieceKind, { mesh: THREE.InstancedMesh; pieces: Piece[] }>();
@@ -139,6 +141,19 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   }
   return {
     root,
+    material: solid,
+    heightOf: yOf,
+    /** Gives a kind its loaded look: `still` for the pieces standing, `whole` for the preview. */
+    dress(kind: PieceKind, still: THREE.BufferGeometry, whole: THREE.BufferGeometry) {
+      const batch = batches.get(kind);
+      if (batch) batch.mesh.geometry = still;
+      if (ghost.geometry === geos.get(kind)) ghost.geometry = whole;
+      geos.get(kind)?.dispose();
+      edges.get(kind)?.dispose();
+      edges.delete(kind);
+      geos.set(kind, still);
+      wholes.set(kind, whole);
+    },
     refresh(plot: Homestead, enabled: boolean) {
       active = enabled;
       root.visible = enabled;
@@ -205,7 +220,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       const { x, z } = piecePoint(p);
       const y = yOf(p);
       grid.position.set(x, y + 0.005, z);
-      ghost.geometry = geometry(p.kind);
+      ghost.geometry = wholes.get(p.kind) ?? geometry(p.kind);
       ghost.position.set(x, y + 0.022, z);
       ghost.rotation.y = radians(p);
       const tint = ok ? removing ? 0xffba54 : 0x70ed9a : 0xff5c54;
@@ -244,7 +259,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       grid.geometry.dispose();
       grid.material.dispose();
       for (const batch of batches.values()) batch.mesh.dispose();
-      for (const geo of geos.values()) geo.dispose();
+      for (const geo of [...geos.values(), ...wholes.values()]) geo.dispose();
       solid.dispose();
       preview.dispose();
       outline.dispose();

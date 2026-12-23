@@ -88,6 +88,16 @@ https://3dassets.dev/packs/swords-shields-and-melee-arms.
 | --- | --- | --- |
 | `shared_weapon_seax_a.glb` | Seax | `wpn_steel_dagger` |
 | `shared_shield_buckler_steel.glb` | Steel Buckler | `arm_home_band_shield` |
+
+## 3dassets.dev, "Medieval Tournament and Jousting Ground" (CC0 1.0)
+
+Not required by the licence; credited anyway. AI-generated model, asset page licence "CC0 1.0 Universal",
+https://3dassets.dev/assets/medieval-tournament-and-jousting-ground-quintain-9452f23b.
+
+| File in `web/public/models` | Model | Used as |
+| --- | --- | --- |
+| `shared_prop_quintain_a.glb` | Quintain, sack recoloured | the homestead Quintain |
+
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-20
 
 Model created with Meshy – CC BY 4.0 License

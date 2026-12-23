@@ -77,6 +77,9 @@ export type Codex = {
   ga?: number;
   /** arrows this character has landed on foes (the Deadeye mark) */
   bo?: number;
+  /** quintain practice: most clean rolls in a row, and the hardest blow (see systems/quintain.ts) */
+  qr?: number;
+  qb?: number;
   /** Techniques held in focus (see data/disciplines.ts) */
   fo?: string[];
   /** Techniques already announced as open */

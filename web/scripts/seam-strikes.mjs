@@ -1,7 +1,8 @@
 // The ore seams, played in Single Player: strike copper until it breaks, see the ore leap out and be paid, watch the
 // heap sprout, have it return and strike it again, all in Lanternvein; then a loose rock above ground. HEADLESS: counts are counts, never frame rate.
-//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film]
+//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores]
 // --phone also reloads the page on a half-mined seam. --film takes only a blow, the break and the return, a frame every 50 ms of the seam's own time.
+// --ores takes only a blow and the break on coal, iron, grave iron and ruby, side by side.
 // --before takes the same views on a build from before this change. Needs a Vite dev server (it arranges a pick).
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -9,6 +10,7 @@ import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
 
 const phone = process.argv.includes("--phone"), before = process.argv.includes("--before");
+const ores = process.argv.includes("--ores");
 const filming = process.argv.includes("--film");
 const out = arg("out", "seam-shots"), tag = (before ? "before-" : "") + (phone ? "phone-" : "");
 mkdirSync(out, { recursive: true });
@@ -84,6 +86,27 @@ try {
   const wallAt = async (id) => { const w = await seam(id); await stand("mine", w, -Math.sign(w.x - 17004) * 2.6, -1); };
   const descend = async () => { await V("loadZone", "mine"); await V("teleport", 17004, 12, "mine"); await settle(6); };
   await descend();
+  if (ores) {
+    await sql("select vm_add_item($1::uuid, $2, 1)", [char, "wpn_soulbreaker_pick"]);
+    await sql("select vm_equip_def($1::uuid, $2)", [char, "wpn_soulbreaker_pick"]);
+    await V("refresh");
+    for (const ore of ["coal", "iron", "graveiron", "ruby"]) {
+      const it = `seam_mine_${ore}_0`;
+      await wallAt(it);
+      await strike(it);
+      for (const ms of [130, 450]) { await hold(ms); await shot(`ore-${ore}-blow-${ms}`); }
+      await hold(null);
+      while (await strike(it) > 0);
+      await hold(300);
+      await shot(`ore-${ore}-break`);
+      await hold(null);
+      await page.waitForTimeout(1800);
+    }
+    assert.deepEqual(errors, []);
+    log("PASS");
+    await browser.close();
+    process.exit(0);
+  }
   const id = "seam_mine_copper_0";
   // from across the gallery and a little aside, so the seam is not behind the player
   const aside = async () => {

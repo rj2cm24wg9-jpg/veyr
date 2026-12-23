@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { InstancedBufferAttribute } from "three";
 import { ORES, seamDamage, SEAM_RESPAWN_SECONDS, type Ore } from "../data/mining.ts";
-import { changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt, heapAt, HEAP_GROWN, HEAP_LOW } from "./seam-state.ts";
+import { temper, changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt, heapAt, HEAP_GROWN, HEAP_LOW } from "./seam-state.ts";
 import { noteBreak, noteWound, sinceBreak, woundOf } from "./seam-memory.ts";
 import { CHUNKS, lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
 import { seamMesh, slopeAt } from "./seam-rock.ts";
@@ -240,4 +240,14 @@ test("ore knocked off a rock on a bank is told how the bank lies, in the rock's 
   near(slopeAt(rock, (x) => x * 0.2), [0, 0.2]); // turned a quarter, the rock's z runs along the world's x
   near(slopeAt(rock, (_x, z) => z * 0.2), [-0.2, 0]);
   near(slopeAt(rock, (x) => x * 9), [0, 0.7]); // a cliff is not followed
+});
+
+test("a rock answers the pick by how many blows it takes, from loose stone to the deepest ore", () => {
+  assert.equal(temper(ORES.stone.hits), 0);
+  assert.equal(temper(ORES.graveiron.hits), 1);
+  const ores = Object.values(ORES).sort((a, b) => a.hits - b.hits);
+  for (let i = 1; i < ores.length; i++) assert.ok(temper(ores[i].hits) >= temper(ores[i - 1].hits));
+  const rock = seamMesh("wall", 1), kind = rock.mesh.geometry.getAttribute("aKind");
+  rock.seam("hard", 0, 7, 1, true);
+  assert.deepEqual([kind.getX(0), kind.getY(0), kind.getZ(0), kind.getW(0)], [1, 0, 1, 1]);
 });

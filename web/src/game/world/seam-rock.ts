@@ -3,7 +3,7 @@ import { SEAM_RESPAWN_SECONDS } from "../data/mining.ts";
 import { SEAM_MESHES } from "./seam-meshes.ts";
 import { forgetWound, noteBreak, noteWound, sinceBreak, woundOf } from "./seam-memory.ts";
 import { chunks, lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
-import { changed, HEAP_GROWN, HEAP_LOW, LUMPS, settled, SPENT_PLAYED, struck, type SeamLook } from "./seam-state.ts";
+import { changed, HEAP_GROWN, HEAP_LOW, LUMPS, settled, SPENT_PLAYED, struck, temper, type SeamLook } from "./seam-state.ts";
 
 export type SeamShape = keyof typeof SEAM_MESHES;
 
@@ -47,9 +47,9 @@ const VERTEX_HEAD = /* glsl */ `
   attribute vec4 aLook;  // lumps now, lumps before, when it changed, 1 while spent
   attribute vec3 aWound; // where the pick went in
   attribute vec4 aTurns; // the order the lumps fall in, nearest the wound first (seam-wound.ts packs it), and the slope of the ground
-  attribute vec3 aKind;  // ore the break pays, hits gone 0..1, 1 for a gem
+  attribute vec4 aKind;  // ore the break pays, hits gone 0..1, 1 for a gem, how hard the rock is (temper)
   uniform float uClock, uTop; // the clock, and how tall the whole rock stands
-  varying float vPart, vCrack, vHot, vLive, vOpen;
+  varying float vPart, vCrack, vHot, vLive, vOpen, vGlow;
   varying vec3 vRock, vOre, vWound;
   float turnOf(float lump) {
     float k = mod(lump - 1.0, 4.0), shift = k < 0.5 ? 1.0 : k < 1.5 ? 8.0 : k < 2.5 ? 64.0 : 512.0;
@@ -81,6 +81,9 @@ const VERTEX_BODY = /* glsl */ `
   vLive = spent ? mix(1.0, grown, smoothstep(0.2, 1.4, age)) : 1.0; // how far up the rock the life has climbed
   // how deep the wound is: driven in at the blow, closed as the seam returns
   float worn = mix(1.0 - aLook.y / 8.0, 1.0 - aLook.x / 8.0, struck ? smoothstep(0.0, 0.07, age) : smoothstep(0.1, 0.9, age));
+  // each ore answers in its own way: soft rock jumps and slumps, hard rock holds, glows at the wound and bursts wide, a gem rings
+  float hard = aKind.w;
+  vGlow = struck || (spent && age < 3.0) ? hard * (1.0 - aKind.z) * exp(-age * 2.4) : 0.0;
   vWound = aWound; vOpen = spent ? 0.0 : worn;
   vPart = id; vOre = instanceColor; vRock = transformed; vCrack = spent ? mix(1.0, 0.4 * (1.0 - grown), smoothstep(0.2, 1.4, age)) : reborn ? worn : aKind.y;
   vHot = struck ? 0.55 * exp(-age * 7.0) : reborn ? 0.5 * exp(-max(0.0, age - 0.3) * 3.0) : 0.0;
@@ -93,11 +96,11 @@ const VERTEX_BODY = /* glsl */ `
       vec3 whole = hollowed(transformed, 0.7 * (1.0 - aLook.y / 8.0)), heap = transformed;
       heap.y *= heapUp * (0.8 + 0.4 * fract(sin(dot(floor(position.xz * 3.1), vec2(12.9, 78.2))) * 437.5));
       heap.xz *= 0.72 + 0.08 * grown;
-      float fall = clamp((age - 0.07 * reach) / (0.42 + 0.16 * grain), 0.0, 1.0), flight = sin(fall * 3.1416);
+      float fall = clamp((age - 0.07 * reach) / (mix(0.26, 0.5, hard) + 0.16 * grain), 0.0, 1.0), flight = sin(fall * 3.1416);
       vec3 middle = mix(aLump.xyz, aLump.xyz * vec3(0.72, heapUp, 0.72), fall * fall);
       transformed = mix(whole, heap, fall * fall);
-      transformed = middle + spun(transformed - middle, (grain - 0.5) * 2.4 * flight, (grain - 0.35) * 1.6 * flight) * (1.0 - 0.18 * flight);
-      transformed += outward * flight * (0.35 + 0.55 * grain);
+      transformed = middle + spun(transformed - middle, (grain - 0.5) * 2.4 * flight, (grain - 0.35) * 1.6 * flight) * (1.0 - mix(0.5, 0.1, hard) * flight);
+      transformed += outward * flight * (0.35 + 0.55 * grain) * mix(0.25, 1.4, hard);
       // the last sprout is out: it stirs, about to rise
       transformed.xz += 0.012 * sin(uClock * 31.0 + position.y * 9.0) * step(7.0, turns) * step(0.8, fract(uClock * 0.7));
       vHot = 0.5 * exp(-age * 5.0);
@@ -112,13 +115,14 @@ const VERTEX_BODY = /* glsl */ `
         float ring = exp(-age * 10.0) * cos(age * 46.0), late = max(0.0, age - 0.05 * reach);
         transformed.y *= 1.0 - 0.05 * ring;
         transformed.xz *= 1.0 + 0.03 * ring;
-        transformed += outward * (0.1 + 0.14 * grain) * (1.0 - smoothstep(0.3, 1.9, reach)) * sin(3.1416 * clamp(late / 0.22, 0.0, 1.0));
+        transformed += outward * (0.1 + 0.14 * grain) * mix(1.5, 0.45, hard) * (1.0 - smoothstep(0.3, 1.9, reach)) * sin(3.1416 * clamp(late / 0.22, 0.0, 1.0));
       }
     }
   } else {
     vec3 shape = position - aLump.xyz, at = aLump.xyz, out2 = vec3(normalize(aLump.xz + 0.001), 0.0);
     if (aKind.z > 0.5) shape *= vec3(0.72, 1.55, 0.72); // gems stand as crystals
     float size = 0.0;
+    vGlow = 0.0; // on ore, the glow is a gem's ringing
     // where a lump knocked off comes to lie: clear of the rock, and not in its neighbour's place
     float drop = 1.5 + 0.5 * fract(id * 0.37), land;
     vec2 clear = out2.xy * 0.72 + vec2(-out2.y, out2.x) * (fract(id * 0.618) - 0.5) * 1.1, rolled = out2.xy * 0.12;
@@ -169,6 +173,9 @@ const VERTEX_BODY = /* glsl */ `
       // ready to work: a gleam climbs the ore, each rock in its own time
       float gleam = aLump.y / uTop + 0.35 - 2.6 * fract(uClock / 4.6 + instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.211);
       vHot += 0.07 + 0.3 * exp(-gleam * gleam * 22.0);
+      // a gem rings: light runs out from the wound, crystal to crystal, and back
+      float wave = distance(aLump.xyz, aWound) - 1.3 * abs(sin(age * 3.6));
+      if (struck) vGlow = aKind.z * 0.85 * exp(-wave * wave * 7.0 - age * 1.4);
     }
     // a camera backed into a gallery wall must not be filled by ore: a lump gives way when the lens is on it, or behind it
     mat4 toEye = modelViewMatrix * instanceMatrix;
@@ -180,8 +187,10 @@ const VERTEX_BODY = /* glsl */ `
 
 const FRAGMENT_COLOR = /* glsl */ `
   float edge = 0.0;
+  vec3 heat = vec3(0.0);
   if (vPart > 0.5) {
     diffuseColor.rgb *= vOre;
+    heat = mix(vOre, vec3(1.0), 0.45) * vGlow;
   } else {
     // dark rock threaded with the ore, cracking as the blows land
     vec3 p = vRock;
@@ -207,6 +216,10 @@ const FRAGMENT_COLOR = /* glsl */ `
     float under = clamp(0.35 + 0.75 * across.y / mouth, 0.0, 1.0); // the light comes from above
     pit = mix(pit, vec3(0.05, 0.036, 0.05), clamp(0.72 * under + 0.35 * smoothstep(0.2, 0.9, deep), 0.0, 0.88));
     float lip = step(0.01, vOpen) * (1.0 - smoothstep(0.0, 0.05, r - mouth)) * step(mouth, r) * clamp(0.5 - across.y / mouth, 0.0, 1.0);
+    // struck iron and harder: the bitten stone glows, amber at the heart to red at the rim, and cools
+    // it stays in the hollow, chip by chip, and runs out along the cracks
+    float bite = vGlow * max(raw * (0.25 + 0.75 * deep) * step(0.3, chip(cut + 11.0)) * (0.6 + 0.4 * chip(cut + 13.0)), 0.8 * crack * (1.0 - raw));
+    heat = vec3(1.0, 0.2 + 0.3 * bite * bite, 0.03) * bite;
     // spent rock is cold ash; life climbs it from the foot, with a warm ember of the ore along its edge
     float over = p.y / uTop + 0.05 * sin(u * 5.0) + 0.025 * sin(u * 13.0) - vLive * 1.12;
     float live = 1.0 - smoothstep(-0.03, 0.03, over);
@@ -227,7 +240,7 @@ export function slopeAt(rock: THREE.Matrix4, ground: (x: number, z: number) => n
 export function seamMesh(shape: SeamShape, count: number) {
   const geo = unpack(shape);
   const looks = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
-  const kinds = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const kinds = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute("aLook", looks);
   geo.setAttribute("aKind", kinds);
   const wounds = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -247,10 +260,10 @@ export function seamMesh(shape: SeamShape, count: number) {
     shader.uniforms.uTop = { value: top };
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + VERTEX_HEAD).replace("#include <begin_vertex>", "#include <begin_vertex>" + VERTEX_BODY);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uTop;\nvarying float vPart, vCrack, vHot, vLive, vOpen;\nvarying vec3 vRock, vOre, vWound;\nfloat chip(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }")
+      .replace("#include <common>", "#include <common>\nuniform float uTop;\nvarying float vPart, vCrack, vHot, vLive, vOpen, vGlow;\nvarying vec3 vRock, vOre, vWound;\nfloat chip(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }")
       // vertex colour is the baked shade; instance colour is the ore's, and only the ore wears it
       .replace("#include <color_fragment>", "diffuseColor.rgb *= vShade;" + FRAGMENT_COLOR)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.3), vOre, step(0.5, vPart)) * vHot * (vPart > 0.5 ? 1.0 : 0.22) + mix(vOre, vec3(1.0, 0.55, 0.22), 0.45) * edge * 0.17;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.3), vOre, step(0.5, vPart)) * vHot * (vPart > 0.5 ? 1.0 : 0.22) + mix(vOre, vec3(1.0, 0.55, 0.22), 0.45) * edge * 0.17 + heat;")
       .replace("varying float vPart", "varying vec3 vShade;\nvarying float vPart");
     shader.vertexShader = shader.vertexShader.replace("varying float vPart", "varying vec3 vShade;\n  varying float vPart").replace("vPart = id;", "vShade = color; vPart = id;");
   };
@@ -265,7 +278,7 @@ export function seamMesh(shape: SeamShape, count: number) {
       let shown = max, look: SeamLook = settled(max, max, now());
       const write = () => {
         looks.setXYZW(i, look.lumps, look.before, look.since, look.stage === "spent" ? 1 : 0);
-        kinds.setXYZ(i, pays, 1 - Math.max(0, shown) / max, gem ? 1 : 0);
+        kinds.setXYZW(i, pays, 1 - Math.max(0, shown) / max, gem ? 1 : 0, temper(max));
         looks.needsUpdate = kinds.needsUpdate = true;
       };
       const open = (blow: boolean) => {

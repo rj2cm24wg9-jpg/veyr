@@ -6,7 +6,7 @@ import type { NodeDef } from "./world/nodes.ts";
 import { treeGeo } from "./engine/kit.ts";
 import { NODE_DEFS } from "./data/world.ts";
 import { setLowTierModels } from "./engine/lowTier.ts";
-import { FALL_SECONDS, GATHER_SIGHT, MARK_RANGE, Woodcutting, fallAngle, gatherSize, markGeo, notchGeo } from "./woodcutting.ts";
+import { FALL_SECONDS, GATHER_SIGHT, MARK_RANGE, Woodcutting, fallAngle, gatherSize, markGeo, newGrowth, notchGeo, seedlingGeo } from "./woodcutting.ts";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -220,4 +220,23 @@ test("Low: a rock to gather shrinks away in the distance and is whole again up c
     setLowTierModels(() => false);
   }
   assert.equal(at(500), 1, "other tiers always show it");
+});
+
+test("woodcutting: new growth sprouts, only gains height while the tree is away, and gives way without a jump", () => {
+  let was = 0, fell = 0, regrow = 75, seen = false;
+  const step = (now: number) => { assert.ok(Math.abs(now - was) < 0.06, `${was} to ${now}`); was = now; };
+  for (; regrow > 0; regrow -= 1 / 30, fell += 1 / 30) {
+    const now = newGrowth(false, fell, 99, regrow);
+    if (fell < FALL_SECONDS + 4) assert.equal(now, 0, "not while the felled tree lies there");
+    assert.ok(now >= was - 1e-9);
+    seen ||= now > 0;
+    step(now);
+  }
+  assert.ok(seen && was > 0.98);
+  for (let rise = 0; rise < 2.6; rise += 1 / 30) { const now = newGrowth(true, fell, rise, 0); assert.ok(now <= was + 0.02); step(now); }
+  assert.equal(newGrowth(true, 99, 99, 0), 0, "none under a standing tree");
+  assert.ok(newGrowth(false, 99, 99, 30) > newGrowth(false, 99, 99, 60), "someone who walks up later sees how far along it is");
+  const g = seedlingGeo();
+  g.computeBoundingBox();
+  assert.ok(g.boundingBox!.min.y === 0 && Math.abs(g.boundingBox!.max.y - 1) < 1e-6);
 });

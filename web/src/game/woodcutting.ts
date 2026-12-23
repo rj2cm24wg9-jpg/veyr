@@ -173,17 +173,30 @@ export function shootGeo() {
   return s.done();
 }
 
-/** A pine seedling at the stump, one unit tall: a leader with three skirts of needles. */
+/** A pine seedling, one unit tall: a stem with three skirts of new needles, pale at the tips so it reads against the grass. */
 export function seedlingGeo() {
-  const s = new Shape(), dark: Rgb = [0.05, 0.1, 0.045], tip: Rgb = [0.2, 0.31, 0.12];
+  const s = new Shape(), dark: Rgb = [0.07, 0.15, 0.06], tip: Rgb = [0.34, 0.47, 0.17];
+  s.quad(s.v(-0.025, 0, 0, BARK), s.v(0.025, 0, 0, BARK), s.v(0.012, 0.5, 0, BARK), s.v(-0.012, 0.5, 0, BARK));
   for (let t = 0; t < 3; t++) {
-    const top = s.v(0.17, 0.5 + t * 0.25, 0, dark), r = 0.27 - t * 0.075, y = 0.16 + t * 0.24;
+    const top = s.v(0, 0.5 + t * 0.25, 0, tip), r = 0.3 - t * 0.08, y = 0.14 + t * 0.24;
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + t * 0.5, p = (da: number, k: number, dy: number, c: Rgb) => s.v(0.17 + Math.sin(a + da) * r * k, y + dy, Math.cos(a + da) * r * k, c);
+      const a = (i / 6) * Math.PI * 2 + t * 0.5, p = (da: number, k: number, dy: number, c: Rgb) => s.v(Math.sin(a + da) * r * k, y + dy, Math.cos(a + da) * r * k, c);
       s.quad(top, p(-0.42, 0.72, 0.07, dark), p(0, 1, 0, tip), p(0.42, 0.72, 0.07, dark));
     }
   }
   return s.done();
+}
+
+/** How far out from the middle of the stump a seedling stands, clear of the cut face, and how tall it gets. */
+const BESIDE = 0.5, SEEDLING = 1.7;
+
+/**
+ * How big the new growth is, 0 to 1. It comes up once the felled tree has gone, gains height for as long as the realm keeps
+ * the tree away, and gives way when the tree is back and has outgrown it.
+ */
+export function newGrowth(standing: boolean, fell: number, rise: number, regrow: number) {
+  if (standing) return 1 - smooth((rise / RISE - 0.4) / 0.35);
+  return smooth((fell - FALL_SECONDS - LIE - SINK) / 1.2) * (0.3 + 0.7 * Math.min(1, Math.max(0, 1 - regrow / REGROW_SECONDS)));
 }
 
 type Tree = {
@@ -384,7 +397,7 @@ export class Woodcutting {
     else if (left > 0 && t.moved) this.stand(t, 1);
 
     const alive = left > 0 || (busy && size > 0.98);
-    const mark = near && alive, notch = mark && left < n.max, shoot = near && left <= 0 && !busy;
+    const mark = near && alive, notch = mark && left < n.max, grown = near ? newGrowth(left > 0, t.fell, t.rise, regrow) : 0, shoot = grown > 0;
     if (mark) { // the paint comes up through the bark as the player nears, so it never blinks on
       const k = 0.78 + 0.22 * smooth((MARK_RANGE - away) / 6);
       band.multiplyMatrices(m4, local.makeScale(k, 1, k));
@@ -402,8 +415,10 @@ export class Woodcutting {
     }
     this.put(this.notches[t.slot], notch);
     if (shoot) {
-      const k = 0.2 + 0.8 * Math.min(1, Math.max(0, 1 - regrow / REGROW_SECONDS));
-      m4.compose(pos.set(n.x, n.y + 0.3 * t.size, n.z), yaw.setFromAxisAngle(UP, t.turn), scale.setScalar(k * 1.25 * t.size));
+      if (isPine(n)) { // beside the stump, on the side the axe came from, so the cut face stays in view
+        const x = n.x + t.dx * BESIDE, z = n.z + t.dz * BESIDE;
+        m4.compose(pos.set(x, this.fx.ground ? this.fx.ground(x, z) : n.y, z), yaw.setFromAxisAngle(UP, t.turn), scale.setScalar(grown * SEEDLING));
+      } else m4.compose(pos.set(n.x, n.y + 0.3 * t.size, n.z), yaw.setFromAxisAngle(UP, t.turn), scale.setScalar(grown * 1.25 * t.size));
     }
     this.put(this.shoots[t.slot], shoot);
     return mark || shoot;

@@ -4,6 +4,7 @@ import { tag } from "../engine/tag";
 import { loadGobkit } from "../play/gobkit";
 import type { ModelTemplate } from "../engine/models";
 import type { Colliders } from "./collide";
+import { buildOathVerge } from "./oath_verge";
 import { CLEARINGS, GATE, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, VILLAGE } from "./layout";
 
 // The 2-tri impostor is omitted because its single quad can disappear edge-on at random yaws.
@@ -68,6 +69,7 @@ export function buildBirchGroves(
   clear: (x: number, z: number) => boolean,
   quality: "low" | "medium" | "high",
 ) {
+  buildOathVerge(parent, groundAt, clear);
   if (quality === "low") return;
   const groves = GROVES.map((g, index) => ({ g, spots: groveSpots(g, index, clear) }));
 

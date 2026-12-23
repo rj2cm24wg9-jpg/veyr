@@ -22,11 +22,24 @@ export const SEAM = [
       followQuest = id;
       try { localStorage.setItem(followKey(hotbarCharId), id); } catch { /* storage is optional */ }
     },
+    char: () => hotbarCharId, held: () => mainWeapon().id, bramText: REWARD_TEXT.bram,
+    embers: (x, y, z, n) => sparks.burst(n, x, y, z, 1.4, 0xffa646, 2.8, 0.24, { up: 1.6, grav: -0.35 }),
+    banner: (title, sub) => showBanner(title, sub),
   });\n`,
   },
   {
     after: `    for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });\n`,
     add: `    interacts.push(...wardenTrail.interacts());\n`,
+  },
+  {
+    after: `    const L = MORE_LINES;\n`,
+    add: `    const closing = wardenTrail.closing(id);
+    if (closing) {
+      firstTime(talkMem, id, "boss", "bram"); // said here, so not said again as news
+      firstTime(talkMem, id, "trophy", mainWeapon().id);
+      openTalkLines(npc.def.name, npc.def.role, closing.lines, closing.end);
+      return;
+    }\n`,
   },
   {
     after: `    for (const g of zoneGlowTimes.values()) g.value = t;\n`,

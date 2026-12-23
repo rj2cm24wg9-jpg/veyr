@@ -4,6 +4,8 @@ import { tag } from "../engine/tag";
 import type { Colliders } from "./collide";
 import type { ZoneId } from "../data/zones";
 import type { QuestBook, QuestCtx } from "../systems/quests";
+import { BOSSES } from "../data/bosses";
+import { BRAM_MAUL, backAtGrove, closingLines, epilogueMarker, readStage, type EpilogueStage } from "../systems/wardenEpilogue";
 import { CHILDREN, CHILD_LINES, GROVE_LANTERNS, OATH_QUEST, TRAIL_QUEST, TURNED_CHILD, WALL_HAND, carryFollow, trailView, type TrailView } from "../systems/wardenTrail";
 
 /**
@@ -25,6 +27,13 @@ export type TrailHost = {
   following: () => string | null;
   follow: (quest: string) => void;
   talk: (title: string, role: string, lines: string[], end?: () => void) => void;
+  /** the character in play, and what is in their hand */
+  char: () => string;
+  held: () => string;
+  embers: (x: number, y: number, z: number, n: number) => void;
+  banner: (title: string, sub: string) => void;
+  /** what the reward screen already says when Bram falls */
+  bramText: { seal: string };
 };
 type Use = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; height: number; radius: number };
 
@@ -129,7 +138,7 @@ function lanternsMesh(ground: TrailHost["ground"]): THREE.BufferGeometry[] {
     s(new THREE.BoxGeometry(0.62, 0.06, 0.07), 0x7d6040, 0.2, 2.02, 0, 0.06);
     s(new THREE.CylinderGeometry(0.03, 0.15, 0.12, 6), 0x2c2a2a, 0.42, 1.9);
     s(new THREE.CylinderGeometry(0.12, 0.13, 0.04, 6), 0x2c2a2a, 0.42, 1.55);
-    // a strip of cloth and a stone or two at the foot: put up by the village, not by the March
+    // a strip of cloth and a stone or two at the foot
     s(new THREE.BoxGeometry(0.05, 0.42, 0.02), i % 2 ? 0x7a3a2c : 0xb59a5a, -0.04, 1.62, 0.07, 0.08);
     for (let k = 0; k < 3; k++) s(new THREE.IcosahedronGeometry(0.12 + k * 0.03, 0), 0x7c766a, Math.cos(k * 2.2 + i) * 0.2, 0.05, Math.sin(k * 2.2 + i) * 0.2);
     const flame = [rgba(new THREE.CylinderGeometry(0.095, 0.105, 0.27, 6), 0xffa436, () => 1), rgba(new THREE.CylinderGeometry(0.1, 0.04, 0.16, 6), 0xffe2a0, () => 1)];
@@ -155,7 +164,7 @@ function markerMesh(): THREE.Mesh {
 }
 
 /** how high the hand hangs over each kind of place, and how near a player may come before it bows out */
-const HANG = { child: [1.75, 1.6], stone: [3.05, 2.6], boss: [5.4, 17], npc: [2.45, 2.2] } as const;
+const HANG = { child: [1.75, 1.6], stone: [3.05, 2.6], boss: [5.4, 17], grove: [5.4, 14], npc: [2.45, 2.2] } as const;
 
 export class WardenTrail {
   private marker = markerMesh();
@@ -165,6 +174,9 @@ export class WardenTrail {
   private lanterns: THREE.Group | null = null;
   private view: TrailView = { here: false, child: null, marker: null, lit: false };
   private wait = 0;
+  /** embers still to rise, one lantern after another towards the shrine; null when none are due */
+  private rise: { next: number; at: number } | null = null;
+  private walked: { char: string; stage: EpilogueStage } = { char: "", stage: 0 };
 
   constructor(private host: TrailHost) {}
 
@@ -181,11 +193,55 @@ export class WardenTrail {
     return [{ x: TURNED_CHILD.x, z: TURNED_CHILD.z, r: 2.3, zone: "castle", label, act, height: 0.9, radius: 0.5 }];
   }
 
+  /** Sera's last word after the oath, for the game's talk; hearing it out sends the hand to the grove. */
+  closing(npc: string): { lines: string[]; end: () => void } | null {
+    const lines = closingLines(npc, this.host.held(), this.host.book(), this.host.ctx(), this.stage());
+    return lines && { lines, end: () => this.walk(1) };
+  }
+
+  private key = () => "veyrmarch.wardenEpilogue." + this.host.char();
+  private stage(): EpilogueStage {
+    const char = this.host.char();
+    if (this.walked.char !== char) {
+      let raw: string | null = null;
+      try { raw = localStorage.getItem(this.key()); } catch { /* storage is optional */ }
+      this.walked = { char, stage: readStage(raw) };
+    }
+    return this.walked.stage;
+  }
+  private walk(stage: EpilogueStage) {
+    this.walked = { char: this.host.char(), stage };
+    try { localStorage.setItem(this.key(), String(stage)); } catch { /* storage is optional */ }
+  }
+
+  /** The second visit: embers go up from the lanterns in turn and last from his shrine, ahead of whoever is walking in. */
+  private revisit(dt: number) {
+    if (!this.rise) return;
+    if ((this.rise.at -= dt) > 0) return;
+    const p = GROVE_LANTERNS[this.rise.next++];
+    if (p) {
+      this.host.embers(p.x, this.host.ground(p.x, p.z) + 1.8, p.z, 14);
+      this.rise.at = 0.2;
+      return;
+    }
+    this.host.embers(BOSSES.bram.x, this.host.ground(BOSSES.bram.x, BOSSES.bram.z) + 1.4, BOSSES.bram.z, 70);
+    this.rise = null;
+  }
+
   update(dt: number, time: number) {
+    this.revisit(dt);
     if ((this.wait -= dt) <= 0) {
       this.wait = 0.25;
       this.view = trailView(this.host.book(), this.host.ctx());
       if (carryFollow(this.host.book(), this.host.following())) this.host.follow(OATH_QUEST);
+      const [book, ctx, stage] = [this.host.book(), this.host.ctx(), this.stage()];
+      this.view.marker ??= epilogueMarker(book, ctx, stage);
+      if (backAtGrove(book, ctx, stage)) {
+        this.walk(2);
+        this.rise = { next: 0, at: 0 };
+        const { seal } = this.host.bramText; // "The thorn maul · The shrine is quiet again."
+        this.host.banner("Ruined shrine", this.host.held() === BRAM_MAUL ? seal : seal.split(" · ").pop()!);
+      }
       this.dress();
     }
     this.hang(time);

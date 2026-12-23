@@ -51,14 +51,14 @@ export const GROVE_LANTERNS: readonly Spot[] = (() => {
   return out;
 })();
 
+/** Only what can be seen from where the player stands: no story is told here that the game has not told already. */
 export const CHILD_LINES = {
   offer: [
-    "Four wooden children, set out facing the gate. Somebody turned the last one to the wall.",
-    "Its hand is pegged over a mark in the stone. Under it is another hand, small, in brass. It has been touched until it shone.",
-    "This was a drill. The children were taught to look for the hand, and to go where it points.",
+    "Four wooden children, set out facing the gate. The last one faces the wall.",
+    "Its hand is pegged over a mark in the stone. Under it is another hand, small, in brass.",
     "It points out of the castle. Down the hill, and into the trees.",
   ],
-  after: ["The brass hand is warm from yours. It still points into the trees."],
+  after: ["The brass hand still points into the trees."],
 };
 
 export type TrailView = {
@@ -67,7 +67,7 @@ export type TrailView = {
   /** what the turned child has for the player: the trail to take up, a second look, or nothing yet */
   child: "offer" | "look" | null;
   /** the lit hand: the place it stands over (world metres), or the person it follows */
-  marker: { zone: ZoneId; x: number; z: number; over: "child" | "stone" | "boss" } | { npc: string } | null;
+  marker: { zone: ZoneId; x: number; z: number; over: "child" | "stone" | "boss" | "grove" } | { npc: string } | null;
   /** Bram is down in this world: the way to the grove is lit for everybody in it */
   lit: boolean;
 };

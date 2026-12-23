@@ -3,8 +3,9 @@
 // must follow its own player only. Uses the multiplayer driver (local realm + relay, one browser context per player).
 // --beat castle: Ash and Bryn take Cookie's castle together while Cole, new to the village, runs Old Penn's errand.
 // --beat sword: Bryn, new to a world whose castle Ash already stands before, goes from a bare knife to Mara's copper and the sword.
+// --beat cap: Bryn, new sword in hand, is sent to Sera and makes and wears a first Leather Cap in sight of Ash.
 //   put a VITE_MP_TEST=1 build with the wiring patch applied in scripts/mp/.build/test, then
-//   node scripts/first-loop-pair.mjs --out <dir> [--beat castle|sword] [--realm-port 8791] [--web-port 4191]
+//   node scripts/first-loop-pair.mjs --out <dir> [--beat castle|sword|cap] [--realm-port 8791] [--web-port 4191]
 import { arg } from "./lib/harness.mjs";
 import { launch, Player, startStack, until } from "./mp/driver.mjs";
 
@@ -148,7 +149,7 @@ async function loops() {
   await Promise.all([before(A, 1.9), before(B, 4.6)]);
   await until(async () => near((await see(B)).mark, BOARD.x, BOARD.z, 1), { timeout: 8000 });
   a = await see(A); b = await see(B);
-  check("Bryn's marker stands over the board while Ash's points up the castle road", near(b.mark, BOARD.x, BOARD.z, 1) && a.mark?.z > 100, [a.mark, b.mark]);
+  check("Bryn's marker stands over the board while Ash's points to Sera", near(b.mark, BOARD.x, BOARD.z, 1) && near(a.mark, 0, 31, 3), [a.mark, b.mark]);
   await Promise.all([openBoard(A), openBoard(B)]);
   const won = (p) => p.page.locator(".vm-nb-won").innerText({ timeout: 4000 }).catch(() => "no news");
   const [wa, wb] = await Promise.all([won(A), won(B)]);
@@ -220,11 +221,44 @@ async function craftBeat() {
   await B.teleport("over", 8.4, 4.4); await craft(B, "Copper Sword", "wpn_copper_sword"); await expect(B, "Armed for the road"); await shot(B, "s4-armed");
   check("the sword is Bryn's own, and Ash still has just the one", (await count(B, "wpn_copper_sword")) === 1 && (await count(A, "wpn_copper_sword")) === 1); await own("when Bryn is armed");
   await openBoard(B); const won = await B.page.locator(".vm-nb-won").innerText({ timeout: 4000 }).catch(() => "no news"); check("Bryn's board says armed", /Armed for the road/.test(won), won);
-  check("and no longer asks for a sword", !/Make a Copper Sword/.test(await B.page.locator(".vm-nb").innerText())); await closeBoard(B); await expect(B, "Defeat Cookie");
+  check("and no longer asks for a sword", !/Make a Copper Sword/.test(await B.page.locator(".vm-nb").innerText())); await closeBoard(B); await expect(B, "Speak to Sera");
 
   const [qa, qb] = await Promise.all([A, B].map(quests)); check("the realm saved each player's own quests", qb.q_mara?.done && !qb.q_cookie?.done && !qa.q_penn, { qa, qb });
   await B.closeTab(); await B.reopen(); await until(async () => (await see(B)).hung.includes("lantern"), { timeout: 20000 });
-  const b = await see(B); check("after a reload Bryn has the sword, the lantern and the castle road", b.hung.includes("lantern") && b.title === "Defeat Cookie" && (await count(B, "wpn_copper_sword")) === 1, b);
+  const b = await see(B); check("after a reload Bryn has the sword, the lantern and Sera to see", b.hung.includes("lantern") && b.title === "Speak to Sera" && (await count(B, "wpn_copper_sword")) === 1, b);
+  finish([A, B]);
+}
+/** The first armour: Bryn is taken from a new sword to a Leather Cap, in sight of Ash, who is on the castle road. */
+async function capBeat() {
+  const A = await join("Ash"), B = await join("Bryn", A.code);
+  console.log(T(), "both in", A.code);
+  await A.closeTab(); await B.closeTab();
+  const give = async (p, list) => { for (const [def, n] of list) await stack.dev("give", { char: p.char, def, n, equip: /^wpn_(copper_sword|stone_knife)$/.test(def) }); };
+  for (const p of [A, B]) await stack.dev("story", { char: p.char, done: ["q_bell", "q_wolves", "q_mara"], xp: 340 });
+  await give(A, [["wpn_copper_sword", 1], ["wpn_stone_pick", 1], ["mat_leather", 2]]);
+  await give(B, [["wpn_stone_knife", 1], ["wpn_stone_pick", 1], ["mat_copper", 5], ["mat_wood", 1], ["mat_flint", 1], ["mat_leather", 2]]);
+  await A.reopen(); await B.reopen();
+  for (const p of [A, B]) { await p.V("god", true); await p.V("setHour", 11); }
+  await expect(A, "Find Cookie's Castle"); await expect(B, "Make a Copper Sword"); const a0 = await see(A), bag0 = [...(await A.state()).items].sort().join();
+  const own = async (why) => { const n = await see(A); check(`Ash's tracker, record, shelf and bag are untouched ${why}`, n.title === a0.title && n.needs === a0.needs && JSON.stringify([n.hung, n.kept]) === JSON.stringify([a0.hung, a0.kept]) && [...(await A.state()).items].sort().join() === bag0, n); };
+  const over = async (what, x, z) => { await B.V("renderMin", 1); await B.frames(4); const m = (await see(B)).mark; check(`Bryn's marker stands over ${what}`, near(m, x, z, 1.5), m); await B.V("renderMin", 12); };
+
+  await B.teleport("over", 8.4, 4.4); await craft(B, "Copper Sword", "wpn_copper_sword"); await expect(B, "Armed for the road");
+  await openBoard(B); check("the castle's notice asks Bryn for a cap", /Make a Leather Cap/.test(await B.page.locator(".vm-nb-note", { hasText: /Caller Cookie/i }).innerText())); await closeBoard(B);
+  await expect(B, "Speak to Sera"); await B.teleport("over", 0, 14); await over("Sera's round", 0, 31);
+  await talk(B, "sera"); await expect(B, "Gather fibre", "Leather 2/2, Fibre 0/1"); await own("while Bryn hears Sera out");
+  await B.closeTab(); await B.reopen(); await B.V("god", true); await B.V("setHour", 11); await expect(B, "Gather fibre", "Leather 2/2, Fibre 0/1"); // half way, over a reload
+  await gather(B, "fibre", "mat_fibre", 1); await expect(B, "Make a Leather Cap"); await B.teleport("over", 6, 6); await over("the workbench", 6.6, 14.3);
+  // side by side at the bench, before and after: what Ash sees of Bryn
+  await B.teleport("over", 7.6, 13); await A.teleport("over", 6.9, 10.9); await A.V("face", -0.25); await nap(2500); console.log(T(), "tiers", ...await Promise.all([A, B].map((p) => p.page.evaluate(() => localStorage.getItem("veyrmarch.quality"))))); await shot(A, "h1-bare-head");
+  await craft(B, "Leather Cap", "arm_leather_head"); await expect(B, "Dressed for the road"); await nap(2500); await shot(A, "h2-cap-on"); await shot(B, "h2-cap-on");
+  const worn = async (p) => p.page.evaluate(() => { const r = document.querySelector(".vm-tracker, .vm-loop"); let f = r[Object.keys(r).find((k) => k.startsWith("__reactFiber"))]; while (f && !f.memoizedProps?.hud) f = f.return; return f.memoizedProps.hud.items.filter((i) => i.equipped).map((i) => i.id).sort().join(); });
+  check("Bryn wears the cap, and Ash does not", /arm_leather_head/.test(await worn(B)) && !/arm_leather/.test(await worn(A)), [await worn(A), await worn(B)]); await own("when Bryn is dressed");
+  await openBoard(B); const won = await B.page.locator(".vm-nb-won").innerText({ timeout: 4000 }).catch(() => "no news"); check("Bryn's board says dressed", /Dressed for the road/.test(won), won); await closeBoard(B);
+  await expect(B, "Find Cookie's Castle");
+  await B.closeTab(); await B.reopen(); await expect(B, "Find Cookie's Castle"); check("after a reload the cap is still on", /arm_leather_head/.test(await worn(B)), await worn(B));
+  await A.closeTab(); await A.reopen(); await expect(A, "Find Cookie's Castle"); await own("over Ash's own reload");
+  const [qa, qb] = await Promise.all([A, B].map(quests)); check("the realm saved each player's own quests", !qa.q_cookie?.done && !qb.q_cookie?.done && qa.q_mara?.done && qb.q_mara?.done, { qa, qb });
   finish([A, B]);
 }
 function finish(all) {
@@ -303,7 +337,7 @@ async function castle() {
   await C.teleport("castle", 0, 90); await nap(6000); console.log(T(), "note: Cole at the castle after Cookie fell:", JSON.stringify({ ...(await see(C)), objective: await C.V("objective"), cookie: (await C.V("bossState", "cookie"))?.st }));
   finish([A, B, C]);
 }
-try { await (arg("beat", "") === "castle" ? castle() : arg("beat", "") === "sword" ? craftBeat() : loops());
+try { await (arg("beat", "") === "castle" ? castle() : arg("beat", "") === "cap" ? capBeat() : arg("beat", "") === "sword" ? craftBeat() : loops());
 } catch (e) { bad++; console.log(T(), "FAIL", e.message.slice(0, 600)); for (const p of session.players) { console.log(p.name, JSON.stringify(await see(p).catch(() => null))); await p.page.screenshot({ path: `${out}/pair-fail-${p.name}.png` }).catch(() => {}); } }
 console.log(T(), bad ? `${bad} FAILED` : "passed");
 await browser.close(); stack.stop(); process.exit(bad ? 1 : 0);

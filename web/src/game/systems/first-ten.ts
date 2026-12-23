@@ -1,5 +1,6 @@
 import { ITEMS, RECIPES } from "../data/items.ts";
 import { QUESTS, type QuestDef } from "../data/quests.ts";
+import { CAP, CAP_ID } from "./cap-loop.ts";
 import { PICK_BENCH } from "./copper-loop.ts";
 import type { QuestBook, QuestCtx } from "./quests.ts";
 import { starterBeat } from "./starter.ts";
@@ -22,8 +23,8 @@ export type Notice = {
   /** materials still to gather for the step in hand */
   needs: { id: string; name: string; have: number; n: number }[];
   pay: string;
-  /** the Copper Sword is wanted before this can be gone to */
-  arm: boolean;
+  /** the Copper Sword, or a first piece of armour, is wanted before this is gone to */
+  arm: "" | "sword" | "cap";
   /** what has to happen first, when the work is not open yet */
   gate: string;
 };
@@ -34,6 +35,8 @@ export type BoardView = {
   count: (item: string) => number;
   /** a single-player world */
   solo: boolean;
+  /** armed, and with no armour yet to go under the sword (systems/cap-loop.ts) */
+  bare?: boolean;
 };
 
 /** The order of the first ten minutes. `plea` is for quests whose giver has no written offer. */
@@ -83,15 +86,15 @@ export function firstTen(view: BoardView): Notice[] {
     // Mara's copper sits in veins only a pick breaks: without one, making it comes before anything else
     const pickless = id === "q_mara" && !entry?.done && !gate && !PICKS.some((p) => view.count(p) > 0) && view.count(COPPER.item!) < COPPER.n!;
     // and Tanic says to go to the castle armed: that comes first there
-    const make = pickless ? PICK : id === "q_cookie" && !gate && swordless ? RECIPES.find((r) => r.id === swordless.recipe)! : null;
+    const make = pickless ? PICK : id === "q_cookie" && !gate && swordless ? RECIPES.find((r) => r.id === swordless.recipe)! : id === "q_cookie" && entry && !entry.done && view.bare ? CAP : null;
     if (make) {
       const now = Math.max(0, steps.findIndex((s) => s.state === "now"));
       steps[now].state = "next";
-      steps.splice(now, 0, { text: `Make a ${ITEMS[make.out].name}`, where: make === PICK ? PICK_BENCH : SWORD_FORGE, progress: "", state: "now" });
+      steps.splice(now, 0, { text: `Make a ${ITEMS[make.out].name}`, where: make === PICK || make === CAP ? PICK_BENCH : SWORD_FORGE, progress: "", state: "now" });
     }
     const made = make ?? (id === "q_bell" && taken && entry.stepN === 2 ? KNIFE : null);
     const needs = (made?.inputs ?? []).map((i) => ({ id: i.id, name: ITEMS[i.id].name, n: i.n, have: Math.min(i.n, view.count(i.id)) }));
-    return { id, title: q.name, giver: who, plea: plea ?? q.offer[0], state, taken, begun: taken && (q.offer.length > 0 || entry.stepN > 1), tracked: !!entry?.tracked && taken, steps, needs, pay: pay(q), gate, arm: make !== null && make.id === swordless?.recipe && make.out === SWORD_ID };
+    return { id, title: q.name, giver: who, plea: plea ?? q.offer[0], state, taken, begun: taken && (q.offer.length > 0 || entry.stepN > 1), tracked: !!entry?.tracked && taken, steps, needs, pay: pay(q), gate, arm: id !== "q_cookie" || !make ? "" : make.out === SWORD_ID ? "sword" : make.out === CAP_ID ? "cap" : "" };
   });
 }
 

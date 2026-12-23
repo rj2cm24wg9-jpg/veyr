@@ -7,7 +7,7 @@ import { QUESTS } from "../data/quests.ts";
  */
 export type LoopStage = "read" | "speak" | "gather" | "make" | "equip" | "hunt" | "dress" | "road" | "weight" | "horse" | "fight" | "bridge" | "return" | "done";
 /** What the marker in the world stands over; "goal" is wherever the game's own objective is. */
-export type LoopMark = "board" | "goal" | "hives" | "sera" | "mara" | "bench" | "mat_flint" | "mat_wood" | "mat_fibre" | "mat_copper" | null;
+export type LoopMark = "board" | "goal" | "hives" | "sera" | "mara" | "bench" | "corrin" | "mat_flint" | "mat_wood" | "mat_fibre" | "mat_copper" | null;
 export type LoopView = {
   /** the game's own objective line */
   objective: string;
@@ -27,7 +27,7 @@ export type LoopCard = {
   /** what the finished loop paid */
   pay?: string;
   /** the one tap that does this step */
-  act?: "craft" | "equip";
+  act?: "craft" | "equip" | "wear";
 };
 
 export const LOOP_STEPS = 5;

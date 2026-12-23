@@ -47,9 +47,9 @@ test("the board offers the sword on the castle's notice, however far friends hav
     level, solo: false, count: bag(b),
   }).find((n) => n.id === "q_cookie")!;
   const n = read(4, 3, { wpn_stone_pick: 1 });
-  assert.equal(n.arm, true);
+  assert.equal(n.arm, "sword");
   assert.deepEqual(n.steps.map((s) => s.state), ["done", "done", "done", "now", "next"], "what is behind stays behind");
   assert.equal(n.steps[3].text, "Make a Copper Sword");
-  assert.equal(read(4, 2, { wpn_stone_pick: 1 }).arm, false, "the forge will not take the order yet");
-  assert.equal(read(4, 3, { wpn_copper_sword: 1 }).arm, false);
+  assert.equal(read(4, 2, { wpn_stone_pick: 1 }).arm, "", "the forge will not take the order yet");
+  assert.equal(read(4, 3, { wpn_copper_sword: 1 }).arm, "");
 });

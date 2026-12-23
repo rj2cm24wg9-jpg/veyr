@@ -28,3 +28,8 @@ test("it speaks only when the game asks for the sword, and once made it never st
   assert.equal(at("Gather for a Stone Pick"), null, "a pick lost on the way is ordinary work");
   assert.equal(at("Gather for a Copper Sword", {}, { made: "over" }), null);
 });
+test("when something comes before the objective line, the words and the marker both say so", () => {
+  const c = at("Find Cookie's Castle", {}, { made: "done", next: { title: "Speak to Sera", mark: "sera" } })!;
+  assert.match(c.where, /^Next: Speak to Sera,/);
+  assert.equal(c.mark, "sera");
+});

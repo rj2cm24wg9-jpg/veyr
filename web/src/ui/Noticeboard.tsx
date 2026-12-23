@@ -2,13 +2,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
 import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts";
+import { capTime, sparePiece, wornPiece } from "../game/systems/cap-loop.ts";
 import { CASTLE_ID } from "../game/systems/castle-loop.ts";
 import { BRAMBLE_ID } from "../game/systems/bramble-loop.ts";
 import { LOST, pathLost } from "../game/systems/lost-path.ts";
 import { PENN_ID } from "../game/systems/penn-loop.ts";
 import { SWORD_ID } from "../game/systems/sword-loop.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
-import { boardRead, markBoard, nextRead, castleOf, copperOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
+import { boardRead, markBoard, nextRead, capOf, castleOf, copperOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { usePanelFocus } from "./usePanelFocus";
 import "./noticeboard.css";
@@ -67,7 +68,9 @@ const STAMP: Record<Notice["state"], string> = { done: "Done", now: "Start here"
 
 function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJournal: () => void }) {
   const closeRef = usePanelFocus<HTMLButtonElement>();
-  const notices = firstTen({ journal: hud.journal, level: hud.level, solo: !!hud.online?.solo, count: (id) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0) });
+  const solo = !!hud.online?.solo, road = hud.journal.find((j) => j.id === CASTLE_ID), worn = wornPiece(hud.items);
+  const bare = !worn && !sparePiece(hud.items) && !!road && !road.done && capTime(hud.level, solo, road.stepN - 1);
+  const notices = firstTen({ journal: hud.journal, level: hud.level, solo, bare, count: (id) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0) });
   const { done, of } = boardTally(notices);
   const next = notices.find((n) => n.state === "now");
   const who = `${hud.online?.code ?? ""}.${hud.name}`;
@@ -79,6 +82,8 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [third] = useState(() => paid && ["new", "read", "done"].includes(boardRead(copperOf(who))));
   const armed = hud.items.some((i) => i.id === SWORD_ID);
   const [fourth] = useState(() => armed && ["new", "read", "done"].includes(boardRead(swordOf(who))));
+  const cap = useBoardRead(capOf(who));
+  const [dressed] = useState(() => !!worn && ["new", "read", "done"].includes(boardRead(capOf(who))));
   const beaten = notices.some((n) => n.id === CASTLE_ID && n.state === "done");
   const [sixth] = useState(() => beaten && ["new", "done"].includes(boardRead(castleOf(who))));
   const smoked = notices.some((n) => n.id === PENN_ID && n.state === "done");
@@ -90,8 +95,10 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   // Tanic's knife comes before any errand; after that, each can be picked once it is open, one at a time. Sera's and Mara's work, and the sword,
   // are on the objective line by itself, until friends open the castle: then it can be put back from here
   const pick = (n: Notice) => {
+    // the first armour comes by itself, and can be put back and taken up again
+    if (n.arm === "cap") return { on: cap.state === "new" || cap.state === "read", set: (on: boolean) => cap.mark(on ? "new" : "over") };
     const own = errand[n.id];
-    if (!own || (LOST[n.id] && !lost) || notices[0].state !== "done" || (n.id === CASTLE_ID ? !n.arm : n.taken) || n.gate || n.state === "done") return undefined;
+    if (!own || (LOST[n.id] && !lost) || notices[0].state !== "done" || (n.id === CASTLE_ID ? n.arm !== "sword" : n.taken) || n.gate || n.state === "done") return undefined;
     return { on: own.state === "read", set: (on: boolean) => {
       if (on) for (const o of Object.values(errand)) if (o !== own && o.state === "read") o.mark("");
       own.mark(on ? "read" : "");
@@ -106,6 +113,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
     [seventh, "Timber over Stone answered.", "Captain Bramble has lit a watch-fire at the board's foot."],
     [sixth, "The castle is quiet.", "Cookie is beaten, and his hat sits on the board's roof."],
     [fifth, "Smoke and Bees answered.", "Old Penn has left a skep and honey on the board's shelf."],
+    [dressed, "Dressed for the road.", "Your first armour is on."],
     [fourth, "Armed for the road.", "Your Copper Sword is made."],
     [third, "Third notice answered.", "Mara has hung a copper lantern by the board."],
     [second, "Second notice answered.", "Sera has hung a wolf's hide by the board."],
@@ -116,6 +124,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   useEffect(() => { if (quiet) markBoard(wolvesOf(who), "over"); }, [who, quiet]);
   useEffect(() => { if (paid) markBoard(copperOf(who), "over"); }, [who, paid]);
   useEffect(() => { if (fourth) markBoard(swordOf(who), "over"); }, [who, fourth]);
+  useEffect(() => { if (dressed) markBoard(capOf(who), "over"); }, [who, dressed]);
   useEffect(() => { if (beaten) markBoard(castleOf(who), "over"); }, [who, beaten]);
   useEffect(() => markBoard(who, nextRead(boardRead(who), hud.ember)), [who, hud.ember]);
   return (

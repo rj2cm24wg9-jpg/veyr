@@ -5,8 +5,8 @@ import { nearestSpot, onLoopMark, takeLoopGoal, type Spot } from "./loop-mark-sp
 
 /** Old Penn's hives: where to look for them before the game itself points at them. */
 const HIVES = { x: 16.6, z: -8.8 };
-/** The middle of Sera's round by the north stakes, Mara's anvil and the village workbench: for when the game's own objective points elsewhere. */
-const GIVER: Record<string, { x: number; z: number }> = { hives: HIVES, sera: { x: 0, z: 31 }, mara: { x: 9.4, z: 7.4 }, bench: { x: 6.6, z: 14.3 } };
+/** The middle of Sera's round by the north stakes, Mara's anvil, the village workbench and Corrin's stall: for when the game's own objective points elsewhere. */
+const GIVER: Record<string, { x: number; z: number }> = { hives: HIVES, sera: { x: 0, z: 31 }, mara: { x: 9.4, z: 7.4 }, bench: { x: 6.6, z: 14.3 }, corrin: { x: 4.6, z: -4.2 } };
 /**
  * The gold lozenge over what the first loop asks for: the noticeboard, the nearest flint or wood still standing,
  * or the objective itself (Sera, a wolf, a carcass), where it steps aside once the player is close enough to see.

@@ -15,6 +15,8 @@ export type SwordView = {
   atForge: boolean;
   /** the sword is made: just now ("done"), or some time ago ("over") */
   made: "" | "done" | "over";
+  /** what comes next, when that is not the objective line */
+  next?: Pick<LoopCard, "title" | "mark">;
 };
 
 const SWORD = RECIPES.find((r) => r.id === "recipe_copper_sword")!, OUT = ITEMS[SWORD.out], KNIFE = ITEMS.wpn_stone_knife;
@@ -24,10 +26,10 @@ const FROM: Record<string, string> = {
   mat_copper: "Green-flecked rocks, along the creek", mat_wood: "Fallen limbs, by the forest path", mat_flint: "On the creek banks, north of the palisade",
 };
 
-export function swordLoop({ objective, count, atForge, made }: SwordView): LoopCard | null {
+export function swordLoop({ objective, count, atForge, made, next }: SwordView): LoopCard | null {
   const card = (c: Pick<LoopCard, "stage" | "step" | "title" | "where"> & Partial<LoopCard>): LoopCard => ({ of: SWORD_STEPS, mark: "goal", needs: [], ...c });
   if (made === "done") return card({
-    stage: "done", step: SWORD_STEPS, title: "Armed for the road", where: `Next: ${objective || "new work"}, or see the board`,
+    stage: "done", step: SWORD_STEPS, title: "Armed for the road", where: `Next: ${next?.title || objective || "new work"}, or see the board`, mark: next ? next.mark : "goal",
     pay: `${OUT.name}: ${OUT.damage} damage to the knife's ${KNIFE.damage}`,
   });
   if (made || (objective !== `Gather for a ${OUT.name}` && objective !== `Make a ${OUT.name}`)) return null;

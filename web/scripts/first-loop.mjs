@@ -2,6 +2,7 @@
 // --beat wolves plays the one after it instead, from Sera's first word to the hide by the board (it is handed the knife).
 // --beat copper goes on from there: a Stone Pick at the bench, copper out of the creek, Mara, and her lantern by the board.
 // --beat sword starts as Mara is paid (handed the pick and her copper): copper again, wood and flint, her forge, and the castle road.
+// --beat cap starts as the sword is made: Sera, a fibre, the bench, and a Leather Cap on the head.
 // --beat castle starts armed (handed the sword): the forest road, the brass weight, the rocking horse, Cookie, and the board again.
 // --beat penn is Old Penn's errand, picked off the board as soon as Tanic is answered: the hives, four fibre, and the shelf of honey.
 // --beat bramble is Captain Bramble's errand, picked off the board: the bridge, and the watch-fire at the board's foot.
@@ -14,7 +15,7 @@ import assert from "node:assert/strict";
 import { arg, open } from "./lib/harness.mjs";
 
 const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
-const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword", penn = beat === "penn", castle = beat === "castle", bramble = beat === "bramble", lost = beat === "lost";
+const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword", cap = beat === "cap", penn = beat === "penn", castle = beat === "castle", bramble = beat === "bramble", lost = beat === "lost";
 const [width, height] = screens[only];
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", dpr: Number(arg("dpr", 1)), seed: 41, serviceWorkers: "block",
@@ -214,7 +215,51 @@ async function playSword() {
   assert.doesNotMatch(await page.locator(".vm-nb-note.is-now").innerText(), /Make a Copper Sword/);
   await page.screenshot({ path: `${out}/${only}-sword-s4-board.png` });
   await closeBoard();
-  await expect("Find Cookie's Castle", 1); // the castle road takes over at once
+  await expect("Speak to Sera", 1); // the first armour takes over at once
+}
+/** From a sword just made to a Leather Cap on the head: Sera's word, one fibre, the bench. */
+async function playCap() {
+  await untilSera();
+  for (const [id, n] of [["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_leather", 2]]) await V("give", id, n); // the hides are Sera's pay for the wolves
+  await until(async () => /Speak to Mara/.test((await V("objective")).text ?? ""), "Mara's work is next");
+  await talkTo("mara"); await until(async () => /four copper/.test((await V("objective")).text ?? ""), "it is taken"); await talkTo("mara");
+  await until(async () => /Copper Sword/.test((await V("objective")).text ?? ""), "the sword is next");
+  if (!before) { await readBoard(); await closeBoard(); }
+  for (const [id, n] of [["mat_copper", 5], ["mat_wood", 1], ["mat_flint", 1]]) await V("give", id, n);
+  await V("teleport", 8.4, 4.4, "over"); await V("step", 10); await craft("Copper Sword", "wpn_copper_sword");
+  await until(async () => /Castle/.test((await V("objective")).text ?? ""), "the road is next");
+  if (!before) {
+    await expect("Armed for the road", 3); assert.match(await page.locator(".vm-loop").innerText(), /Next: Speak to Sera/);
+    await readBoard();
+    const slip = page.locator(".vm-nb-note", { hasText: /Caller Cookie/i }), words = await slip.innerText();
+    assert.match(words, /Make a Leather Cap/); assert.match(words, /Leather 2\/2/); assert.match(words, /Put it back/i);
+    await slip.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${out}/${only}-cap-h0-board.png` });
+    // it can be put back, and taken up again
+    await slip.locator("button", { hasText: "Put it back" }).click(); await closeBoard(); await expect("Find Cookie's Castle", 1);
+    await readBoard(); await slip.locator("button", { hasText: "Show on objective line" }).click(); await closeBoard();
+  }
+  await V("teleport", 0, 14, "over"); await V("face", 0); await V("step", 10); await expect("Speak to Sera", 1); await quiet(); await shot("h1-speak");
+  const said = [];
+  for (let i = 0; i < 60 && (await V("state")).mode !== "talk"; i++) { if (i % 6 === 0) { const n = await V("npc", "sera"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 2); } await V("step", 5); await V("interact"); await page.waitForTimeout(60); }
+  for (let i = 0; i < 20 && (await V("state")).mode === "talk"; i++) {
+    const t = await page.locator(".vm-talk p").getAttribute("aria-label").catch(() => null); if (t && !said.includes(t)) { said.push(t); await page.waitForTimeout(1800); if (said.length === 1) await page.screenshot({ path: `${out}/${only}-${before ? "before" : "cap"}-h2-sera.png` }); }
+    await V("press", "talk"); await page.waitForTimeout(250);
+  }
+  note("Sera says:", said.join(" / "));
+  if (!before) { assert.match(said.join(" "), /cover your head.*Those hides I paid you/); await expect("Gather fibre", 2, ["Leather 2/2", "Fibre 0/1"]); }
+  await toSpot("fibre", 5); await V("step", 10); await quiet(); await shot("h3-fibre");
+  await gather("fibre", "mat_fibre", 1); await expect("Make a Leather Cap", 3, ["Leather 2/2", "Fibre 1/1"]);
+  await V("teleport", 5, 6, "over"); await V("face", 0.2); await V("step", 10); await quiet(); await shot("h4-bench");
+  await V("teleport", 7.6, 13, "over"); await V("step", 10);
+  if (before) { await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await tipless(); await shot("h6-dressed"); return; }
+  if (only === "portrait") { // one that was found instead: it waits in the bag for a tap
+    await V("give", "arm_leather_head", 1); await expect("Put on your armour", 3); await quiet(); await shot("h5-wear"); await tapCard("Put it on");
+  } else { await shot("h5-make"); await craft("Leather Cap", "arm_leather_head"); }
+  await expect("Dressed for the road", 3); assert.match(await page.locator(".vm-loop").innerText(), /Leather Cap: \+2 defence/);
+  await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await tipless(); await shot("h6-dressed");
+  await readBoard(); assert.match(await page.locator(".vm-nb-won").innerText(), /Dressed for the road\..*Next: Caller Cookie/);
+  assert.doesNotMatch(await page.locator(".vm-nb").innerText(), /Leather Cap/); await closeBoard();
+  await expect("Find Cookie's Castle", 1);
 }
 /** The castle road. The walk is skipped and Cookie's blows are not felt; every step is ended by the game's own rules. */
 async function playCastle() {
@@ -411,6 +456,7 @@ async function playCopper() {
 }
 /** Let a banner pass, so a picture shows the game under it. */
 const quiet = () => until(async () => !(await page.locator(".vm-banner").count()), "the banner passes");
+const tipless = () => until(async () => !(await page.locator(".vm-tip").count()), "the tip passes");
 async function until(ok, what, steps = 8) {
   for (let i = 0; i < 90; i++) { if (await ok()) return; await V("step", steps); await page.waitForTimeout(90); }
   assert.fail(what);
@@ -420,7 +466,7 @@ try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

@@ -6,11 +6,13 @@ import { useCallback, useSyncExternalStore } from "react";
  * Old Penn's and Captain Bramble's errands have one more: "read" is picked on the board, the giver not spoken to yet.
  * So do Sera's wolves, Mara's copper and the sword once friends in a shared world have taken them off the objective line (systems/lost-path.ts).
  * Sera's wolves, Mara's copper, the sword and the castle each keep their own entry: "new" under way, "done" answered (or made) and not yet acknowledged, "over" after that.
+ * The first armour uses "new" for Sera still to be spoken to and "read" once she has been; "over" also means it was put back.
  */
 export type BoardRead = "" | "new" | "read" | "done" | "over";
 export const wolvesOf = (who: string) => `${who}.wolves`;
 export const copperOf = (who: string) => `${who}.copper`;
 export const swordOf = (who: string) => `${who}.sword`;
+export const capOf = (who: string) => `${who}.cap`;
 export const castleOf = (who: string) => `${who}.castle`;
 export const pennOf = (who: string) => `${who}.penn`;
 export const brambleOf = (who: string) => `${who}.bramble`;

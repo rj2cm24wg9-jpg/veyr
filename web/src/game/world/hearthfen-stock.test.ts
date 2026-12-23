@@ -115,6 +115,15 @@ describe("buying from Corrin", () => {
     assert.equal(s.hold("wpn_stone_pick", 1, 9.9), null);
     assert.equal(s.hold("wpn_stone_pick", 1, 9.2), null);
   });
+  it("is not refilled by the clock being put right by hours, as after a reload", () => {
+    const s = new Stock();
+    s.sold("wpn_stone_pick", 1, 8.6);
+    s.tick(12);
+    s.tick(8.8);
+    assert.equal(s.left.wpn_stone_pick, 0);
+    s.tick(20); s.tick(6.6); // and a real night still counts
+    assert.equal(s.left.wpn_stone_pick, 1);
+  });
   it("counts a sale just after dawn as that day's, and one just before as the night's", () => {
     const s = new Stock();
     s.sold("wpn_stone_pick", 1, 6.6);
@@ -125,10 +134,10 @@ describe("buying from Corrin", () => {
   });
   it("tells the shop window which buttons to grey, without holding anything back", () => {
     const s = new Stock();
-    assert.ok(s.has("wpn_stone_pick", 10));
-    assert.ok(s.has("wpn_stone_pick", 10));
-    s.sold("wpn_stone_pick", 1, 10);
-    assert.equal(s.has("wpn_stone_pick", 11), false);
+    assert.ok(s.has("wpn_stone_pick", 22));
+    assert.ok(s.has("wpn_stone_pick", 22));
+    s.sold("wpn_stone_pick", 1, 22);
+    assert.equal(s.has("wpn_stone_pick", 23), false);
     assert.ok(s.has("wpn_stone_pick", 7));
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     assert.match(game.slice(game.indexOf("  function shopView("), game.indexOf("  function buy(")), /corrinStock\.has\(it, hour\)/);

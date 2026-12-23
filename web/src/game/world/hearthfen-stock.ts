@@ -27,6 +27,8 @@ export const AWAY_MS = 11 * 90_000;
 
 /** The hour a new morning's goods are out: resting through a night wakes you at 6.6. */
 const DAWN = 6.5;
+/** The most the clock ever jumps on (resting from dusk to dawn): more than this is it being put right, backwards. */
+const SKIP = 13;
 
 export class Stock {
   /** `kept`: the name it is remembered by over a reload; none, and it is not. */
@@ -41,9 +43,9 @@ export class Stock {
     const from = this.seen;
     if (from === undefined) return void (this.seen = hour);
     const gone = (hour - from + 24) % 24, toDawn = (DAWN - from + 24) % 24;
-    if (gone >= 23) return; // nearly a whole day is the realm setting its clock back a little
+    if (gone >= 23) return; // a hair backwards: keep what was seen, so dawn is not crossed twice
     this.seen = hour;
-    if (toDawn > 0 && gone >= toDawn) {
+    if (toDawn > 0 && gone >= toDawn && gone <= SKIP) {
       this.sync();
       this.seen = hour;
       this.restock();

@@ -166,7 +166,7 @@ test("in the river's one mesh: no more dragonflies than before, two frogs on a p
   const shared = { uWTime: { value: 0 }, uWSun: v, uWSunCol: { value: new THREE.Color() }, uWZenith: { value: new THREE.Color() } };
   const river = new River(root, [course], { x: 0, z: 0, gap: 6, count: 4 }, new THREE.Texture(), shared as never, ditch, ford), had = root.children.length;
   const cues: [string, number][] = [];
-  const look = (o: Partial<Scene>, f?: Ford) => { const g = new THREE.Group(), l = new RiverLife(g, haunts(line, 5, 3, 100, 0.8), river, shared as never, () => 0, f); l.update({ now: 50, dt: 1 / 60, eye: { x: 30, z: -6 }, bodies: [], dark: 0, foul: 0, quality: "low", ...o }, (_x, _y, _z, hard, cue) => cues.push([cue, hard])); assert.equal(g.children.length, 1); return l.shown(); };
+  const look = (o: Partial<Scene>, f?: Ford) => { const g = new THREE.Group(), l = new RiverLife(g, haunts(line, 5, 3, 100, 0.8), river, shared as never, () => 0, f); assert.ok((g.children[0] as THREE.Mesh).receiveShadow, "shaded with the bank"); l.update({ now: 50, dt: 1 / 60, eye: { x: 30, z: -6 }, bodies: [], dark: 0, foul: 0, quality: "low", ...o }, (_x, _y, _z, hard, cue) => cues.push([cue, hard])); assert.equal(g.children.length, 1); return l.shown(); };
   const at = look({}, ford), plain = look({});
   assert.equal(root.children.length, had);
   assert.equal(at.flies, plain.flies);

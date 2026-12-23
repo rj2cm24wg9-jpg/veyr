@@ -239,6 +239,7 @@ export class RiverLife {
     mat.customProgramCacheKey = () => "riverlife10";
     this.mesh = tag(new THREE.Mesh(lifeGeometry(ford, beds, Math.min(SHOALS, this.shoals.length), Math.min(HERONS, this.herons.length)), mat), "fx");
     this.mesh.name = "riverlife";
+    this.mesh.receiveShadow = true; // in the shade of the trees like the bank they are on, where there are shadows
     this.whole = Uint32Array.from(this.mesh.geometry.getIndex()!.array);
     this.mesh.userData.poses = this.a;
     this.mesh.frustumCulled = false; // placed in the shader; hidden below when nothing is near
@@ -639,7 +640,7 @@ export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = [], shoals = 0,
   for (let j = 0; j < FROGS; j++) {
     // a frog, haunches up and eyes on top. `aRoot.x` is how far a point goes back when the legs are kicked out.
     const i = CROAKERS + j, from = idx.length;
-    const back = [[0.13, 0.15, 0.025, 1], [0.1, 0.16, 0.03, 1], [0.2, 0.12, 0.03, 1]][j % 3], flank = [0.24, 0.23, 0.06, 1], pale = [0.6, 0.52, 0.3, 1], dark = [0.03, 0.022, 0.012, 1];
+    const back = [[0.21, 0.27, 0.05, 1], [0.17, 0.28, 0.06, 1], [0.27, 0.22, 0.07, 1]][j % 3], flank = [0.36, 0.38, 0.13, 1], pale = [0.6, 0.52, 0.3, 1], dark = [0.03, 0.022, 0.012, 1];
     const ringAt = (z: number, y: number, w: number, h: number) => [0, 1, 2, 3].map((k) => { const a = (k / 4) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a); return put(i, [s * w, y + c * h, z], [s, c + 0.3, 0.1], c > 0.2 ? back : c < -0.2 ? pale : flank); });
     const nose = put(i, [0, 0.09, 0.19], [0, 0.6, 0.8], back), head = ringAt(0.07, 0.1, 0.092, 0.062), hips = ringAt(-0.07, 0.065, 0.085, 0.062), rump = put(i, [0, 0.03, -0.16], [0, 0.6, -0.8], back);
     for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; idx.push(nose, head[k], head[n], head[k], hips[k], head[n], head[n], hips[k], hips[n], hips[k], rump, hips[n]); }

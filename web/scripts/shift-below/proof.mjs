@@ -103,9 +103,9 @@ try {
   await V("teleport", 0, -12, "over"); await V("beat");
   await V("teleport", OX.mine, 2, "mine"); await V("beat");
   if (part === "errand") {
-  await V("teleport", OX.mine + 1.4, 1.6, "mine"); await V("face", 0.35, 0.2); await step(4, true);
+  await V("teleport", OX.mine - 0.4, 7, "mine"); await V("face", Math.atan2(3, -2.4), 0.2); await step(4, true);
   await shot("b-tag-at-the-pithead");
-  if (mobile) await V("teleport", OX.mine + 2.4, 4, "mine"); else await walk(OX.mine + 2.6, 4.6, 30);
+  if (mobile) await V("teleport", OX.mine + 2.4, 4, "mine"); else await walk(OX.mine + 2.6, 4.6, 45);
   await step(4, true);
   assert.ok(await says("Punched tag 1 of 3"), "walked up to the first tag");
   ok("first tag picked up", { by: mobile ? "teleport" : "walking" });
@@ -113,14 +113,13 @@ try {
   await visit("tag in the Lantern Room", 4.2, 11.4, 0, 9, "2 of 3");
   await visit("tag in the Abandoned Cut", -6.6, 25.6, 0, 9, "3 of 3");
   await visit("the spare pin", 8, 44.2, 0.1, 9, "shift pin", { at: 6, name: "d-spare-pin" });
-  await visit("the tags are hung", 0.5, 52.3, 0.05, 45, "Three tags", { at: 33, name: "e-tags-hung" });
-  await visit("the first pull: an empty cage", -4.9, 56.2, 0.42, 60, "Something is coming up", { at: 54 + 0, name: "f-first-pull" });
-  await until("empty cage gone", () => true, 0);
-  for (let i = 0; i < 150 && (await boss()).st === "sealed"; i += 3) { await step(3); if (i === 45) { await V("face", 0.42, 0.12); await shot("g-comes-up-empty"); } }
+  await visit("the tags are hung", 0.5, 52.3, 0.05, 72, "Three tags", { at: 63, name: "e-tags-hung" });
+  await visit("the first pull: an empty cage", -4.9, 56.2, 0.42, 78, "Something is coming up", { at: 69, name: "f-first-pull" });
+  for (let i = 0; i < 360 && (await boss()).st === "sealed"; i += 3) { await step(3); if (i === 75) { await V("face", 0.42, 0.12); await shot("g-comes-up-empty"); } }
   ok("the second pull brings it up", { st: (await boss()).st });
   } else {
-    for (const [x, z, n] of [[2.6, 4.6, 3], [4.2, 12.4, 3], [-6.6, 26.6, 3], [8.2, 45.4, 3], [0.6, 53, 40], [-4.6, 56.8, 40]]) { await V("teleport", OX.mine + x, z, "mine"); await step(n); }
-    for (let i = 0; i < 200 && (await boss()).st === "sealed"; i += 5) await step(5);
+    for (const [x, z, n] of [[2.6, 4.6, 3], [4.2, 12.4, 3], [-6.6, 26.6, 3], [8.2, 45.4, 3], [0.6, 53, 75], [-4.6, 56.8, 75]]) { await V("teleport", OX.mine + x, z, "mine"); await step(n); }
+    for (let i = 0; i < 400 && (await boss()).st === "sealed"; i += 5) await step(5);
   }
   await until("wakes", (b) => b.st === "intro", 30);
   await step(40);

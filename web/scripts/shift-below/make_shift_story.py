@@ -5,7 +5,7 @@ Run:  blender --background --python web/scripts/shift-below/make_shift_story.py 
   shared_shift_story_a.glb   tag, disc, pin, rack, bell, food, seam, veins
 
 Contract (play/bosses/shift-story.ts): metres, +Y up and +Z forward in glTF, origins on the floor except `disc`
-(its nail hole). No textures: COLOR_0 is the paint. The helpers are those of make_shift_cage.py. Deterministic.
+(its nail hole) and the broken floor, sunk 0.28 m; the game places the geometry itself. No textures: COLOR_0 is the paint. The helpers are those of make_shift_cage.py. Deterministic.
 """
 import bpy, bmesh, math, os, random, sys
 from mathutils import Matrix, Vector
@@ -109,7 +109,7 @@ def disc(p, m, wear=1.0):
 
 d = Part()
 disc(d, I)
-disc_o = d.done("disc")
+disc_o = d.done("disc", (0, 0, 0.3))
 
 # ---- where a tag was left: a short miner's post with a lamp hook and the tag on a nail
 t = Part()
@@ -192,8 +192,8 @@ for i in range(7):  # the ore itself, in the break
 s.rod(I, (0.5, -0.45, 0.1), (0.62, -0.6, 1.25), 0.03, OAK, 6)
 s.box(at((0.62, -0.6, 1.25)), (0.34, 0.05, 0.09), (0, 0, 0), BRASS, rot(0.3, 4, "Y"))
 s.ring(at((0.6, -0.58, 1.08)) @ rot(math.pi / 2, 4, "X"), 0.1, 0.02, BRASS, 12)
-seam = s.done("seam")
-veins = v.done("veins")
+seam = s.done("seam", (0, 0, 0.28))
+veins = v.done("veins", (0, 0, 0.28))
 
 objs = [tag, disc_o, pin, rack, bell, food, seam, veins]
 tris = {}

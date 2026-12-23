@@ -47,7 +47,9 @@ export class ShiftStory {
   empty = 0;
   turn = 0;
 
+  /** the last notice read out, and how long before it may be repeated */
   private told = 0;
+  private last = "";
   private env: BossEnv;
   private group = new THREE.Group();
   private after = new THREE.Group();
@@ -117,6 +119,7 @@ export class ShiftStory {
   forget() {
     this.tags = this.pulls = this.empty = this.turn = this.told = 0;
     this.pin = this.hung = false;
+    this.last = "";
   }
 
   private near(at: { x: number; z: number }, r = REACH): PlayerState | undefined {
@@ -148,8 +151,9 @@ export class ShiftStory {
     }
     this.told = Math.max(0, this.told - dt);
     const say = (text: string, at: { x: number; z: number }) => {
-      if (this.told > 0) return;
-      this.told = 4;
+      if (this.told > 0 && text === this.last) return;
+      this.told = 5;
+      this.last = text;
       this.word(text, at, 2.6, "info");
     };
     if (!this.open) {

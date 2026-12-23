@@ -13,6 +13,8 @@ export type GuardEvent = "block" | "parry" | "break" | null;
 
 /** Share of stamina under which the arm begins to tire. */
 const TIRED = 0.55;
+/** Share of stamina under which the shield begins to crack: a few more blows and the guard goes. */
+const CRACKS = 0.4;
 
 /** What the guard has just been through, read from the player's own state once a frame. */
 export class GuardWatch {
@@ -20,6 +22,8 @@ export class GuardWatch {
   kick = 0;
   /** 0 fresh to 1 spent, while the guard is up */
   tired = 0;
+  /** 0 sound to 1 about to break, while the guard is up */
+  strain = 0;
   /** seconds left of a broken guard, and of the opening a parry made */
   broken = 0;
   open = 0;
@@ -53,6 +57,8 @@ export class GuardWatch {
     if (p.action.startsWith("light") || p.action === "heavy" || p.action === "dodge") this.open = 0;
     const want = p.blocking ? THREE.MathUtils.clamp(1 - stam / max / TIRED, 0, 1) : 0;
     this.tired += (want - this.tired) * (1 - Math.exp(-dt * 6));
+    const near = p.blocking ? THREE.MathUtils.clamp(1 - stam / max / CRACKS, 0, 1) : 0;
+    this.strain += (near - this.strain) * (1 - Math.exp(-dt * 10));
     this.lastParry = parry;
     this.was = { blocking: p.blocking, action: p.action, stam };
     return ev;
@@ -65,14 +71,29 @@ const PARRY_WINDOW = 0.22;
 /** 1 as the shield goes up, 0 once a blow would only be blocked: what the glint on the shield shows. */
 export const parryLight = (p: GuardInput) => (p.blocking ? Math.sqrt(Math.max(0, 1 - (p.blockT ?? 1) / PARRY_WINDOW)) : 0);
 
-const CAP = 28;
-type Mote = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number };
+/** Gold is yours (parry, riposte); ember is the guard failing; soot edges it, so it shows on pale iron too. */
+const GOLD = new THREE.Color(0xffdc82), EMBER = new THREE.Color(0xff4a1c), SOOT = new THREE.Color(0x140a08);
+
+/** A crack from rim to rim with two forks, in shield radii from the boss, in the order it spreads. */
+const CRACK: [number, number, number, number][] = [
+  [0.08, 0.2, 0.3, 0.42], [0.3, 0.42, 0.2, 0.66], [0.2, 0.66, 0.42, 0.95],
+  [-0.12, -0.18, -0.36, -0.3], [-0.36, -0.3, -0.42, -0.62], [-0.42, -0.62, -0.7, -0.8],
+  [0.3, 0.42, 0.62, 0.36], [0.62, 0.36, 0.9, 0.52], [-0.36, -0.3, -0.72, -0.12], [-0.72, -0.12, -0.96, -0.2],
+];
+const RADIUS = 0.2;
+
+const MOTES = 24, CAP = MOTES + 4 + CRACK.length * 2;
+type Mote = { ember: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number };
 
 /** Moves the two first-person hands for a shield, and throws the sparks. One extra draw, only while sparks fly. */
 export class GuardView {
   readonly watch = new GuardWatch();
   readonly sparks: THREE.InstancedMesh;
   private motes: Mote[] = [];
+  private n = 0;
+  /** where the broken guard burns */
+  private wreck = new THREE.Vector3();
+  private face = new THREE.Vector3();
   private up = 0;
   private clock = 0;
   private m = new THREE.Matrix4();
@@ -88,18 +109,19 @@ export class GuardView {
   constructor(scene: THREE.Object3D, left: THREE.Object3D, right: THREE.Object3D, weapon: THREE.Object3D, shield: THREE.Object3D) {
     this.left = left; this.right = right; this.weapon = weapon; this.shield = shield;
     const g = new THREE.CircleGeometry(0.5, 4); // a sliver of light once stretched
-    this.sparks = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffa648, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }), CAP);
+    this.sparks = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }), CAP);
     this.sparks.frustumCulled = false;
     this.sparks.renderOrder = 9;
+    this.sparks.setColorAt(0, GOLD);
     this.sparks.count = 0;
     this.sparks.visible = false;
     scene.add(this.sparks);
   }
 
-  private burst(n: number, speed: number, size: number, life: number) {
-    for (let i = 0; i < n && this.motes.length < CAP - 4; i++) {
+  private burst(n: number, speed: number, size: number, life: number, ember = false) {
+    for (let i = 0; i < n && this.motes.length < MOTES; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.35 + Math.random() * 0.65);
-      this.motes.push({ x: this.at.x, y: this.at.y, z: this.at.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v + speed * 0.25, vz: -Math.random() * speed * 0.3, t: 0, life: life * (0.6 + Math.random() * 0.4), size: size * (0.6 + Math.random() * 0.6) });
+      this.motes.push({ ember, x: this.at.x, y: this.at.y, z: this.at.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v + speed * 0.25, vz: -Math.random() * speed * 0.3, t: 0, life: life * (0.6 + Math.random() * 0.4), size: size * (0.6 + Math.random() * 0.6) });
     }
   }
 
@@ -154,44 +176,72 @@ export class GuardView {
       if (armed) this.at.set(L.position.x - 0.02, L.position.y + 0.32, L.position.z);
       else this.at.set(0, R.position.y + 0.25, -0.6);
       if (ev === "parry") this.burst(20, 1.5, 0.1, 0.42);
-      else if (ev === "break") this.burst(14, 1.0, 0.07, 0.4);
+      else if (ev === "break") {
+        // over the hotbar and under the foe's face, wherever the tired arm had sunk to
+        this.at.set(-0.42 * side, -0.16, -0.56);
+        this.wreck.copy(this.at);
+        this.burst(16, 1.3, 0.11, 0.5, true);
+      }
       else this.burst(7, 0.8, 0.06, 0.28);
     }
-    this.fly(dt, ready, armed ? parryLight(p) * (1 - parry) : 0);
+    this.fly(dt, ready, armed ? parryLight(p) * (1 - parry) : 0, armed ? w.strain * this.up : 0, reduced);
   }
 
-  private fly(dt: number, ready: number, timed: number) {
-    let n = 0;
+  private fly(dt: number, ready: number, timed: number, strain: number, reduced: boolean) {
+    this.n = 0;
     for (let i = this.motes.length - 1; i >= 0; i--) {
       const o = this.motes[i];
       if ((o.t += dt) >= o.life) { this.motes.splice(i, 1); continue; }
       o.vy -= dt * 3.2;
       o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
       const left = 1 - o.t / o.life;
-      this.put(n++, o.x, o.y, o.z, Math.atan2(o.vy, o.vx), o.size * (0.5 + left * 0.5), 0.014 * left);
+      this.put(o.x, o.y, o.z, Math.atan2(o.vy, o.vx), o.size * (0.5 + left * 0.5), 0.014 * left, o.ember ? EMBER : GOLD);
     }
     if (ready > 0.05) {
       // a glint near the point of the blade for as long as the riposte is there to take
       this.right.updateMatrixWorld(true);
       this.at.set(0, 0.5, 0).applyMatrix4(this.weapon.matrixWorld);
       const { x, y, z } = this.at, s = ready * (0.75 + 0.25 * Math.sin(this.clock * 18));
-      this.put(n++, x, y, z, 0.3, 0.12 * s, 0.014 * s);
-      this.put(n++, x, y, z, 0.3 + Math.PI / 2, 0.07 * s, 0.012 * s);
+      this.put(x, y, z, 0.3, 0.12 * s, 0.014 * s);
+      this.put(x, y, z, 0.3 + Math.PI / 2, 0.07 * s, 0.012 * s);
+    }
+    if (this.shield.children.length && this.up > 0.05) {
+      const face = this.shield.children[0];
+      face.updateWorldMatrix(true, false);
+      this.face.setFromMatrixPosition(face.matrixWorld);
+    }
+    const w = this.watch;
+    if (strain > 0.05 && w.broken <= 0) this.crack(this.face.x, this.face.y, this.face.z, RADIUS, strain, reduced ? 1 : 0.8 + 0.2 * Math.sin(this.clock * (6 + strain * 10)), 0);
+    if (w.broken > 0) {
+      // hangs where the guard was and burns out as the stagger does: when it is gone you can move
+      const t = w.broken / GUARD_BREAK_STAGGER, o = this.wreck;
+      this.crack(o.x, o.y, o.z, RADIUS * 0.8, 1, 0.3 + t * 0.7, reduced ? 0 : (1 - t * t) * 0.15);
     }
     if (timed > 0.05) {
       // the same glint on the shield while a blow would be turned aside: light on the shield, parry; on the sword, strike
-      const face = this.shield.children[0];
-      face.updateWorldMatrix(true, false);
-      const { x, y, z } = this.at.setFromMatrixPosition(face.matrixWorld);
-      this.put(n++, x, y, z, 0.3, 0.2 * timed, 0.015 * timed);
-      this.put(n++, x, y, z, 0.3 + Math.PI / 2, 0.12 * timed, 0.013 * timed);
+      const { x, y, z } = this.face;
+      this.put(x, y, z, 0.3, 0.2 * timed, 0.015 * timed);
+      this.put(x, y, z, 0.3 + Math.PI / 2, 0.12 * timed, 0.013 * timed);
     }
-    this.sparks.count = n;
-    this.sparks.visible = n > 0;
-    if (n) this.sparks.instanceMatrix.needsUpdate = true;
+    this.sparks.count = this.n;
+    this.sparks.visible = this.n > 0;
+    if (this.n) this.sparks.instanceMatrix.needsUpdate = this.sparks.instanceColor!.needsUpdate = true;
   }
 
-  private put(i: number, x: number, y: number, z: number, roll: number, long: number, wide: number) {
+  /** `grown` 0 to 1 runs the crack out to the rim, `heat` is its width, `split` drives the pieces apart. */
+  private crack(x: number, y: number, z: number, radius: number, grown: number, heat: number, split: number) {
+    for (const [colour, wide] of [[SOOT, 0.03], [EMBER, 0.014]] as const)
+      for (let i = 0; i < CRACK.length; i++) {
+        const [ax, ay, bx, by] = CRACK[i], g = Math.min(1, grown * CRACK.length * 0.6 - (i % 6) * 0.9);
+        if (g <= 0) continue;
+        const dx = (bx - ax) * g, dy = (by - ay) * g, s = radius * (1 + split * 2);
+        this.put(x + (ax + dx / 2) * s, y + (ay + dy / 2) * s, z, Math.atan2(dy, dx), Math.hypot(dx, dy) * radius * 1.25, wide * heat, colour);
+      }
+  }
+
+  private put(x: number, y: number, z: number, roll: number, long: number, wide: number, colour = GOLD) {
+    const i = this.n++;
+    this.sparks.setColorAt(i, colour);
     this.sparks.setMatrixAt(i, this.m.compose(this.at.set(x, y, z), this.q.setFromAxisAngle(this.axis, roll), this.size.set(long, wide, 1)));
   }
 

@@ -136,3 +136,34 @@ test("the shield glints only while a block still counts as timed", () => {
   bare.frame({ ...up(100), blockT: 0.05 });
   assert.equal(bare.view.sparks.visible, false, "no shield, no glint");
 });
+
+test("the raised shield cracks as stamina runs out, and only then", () => {
+  const { view, frame } = rig(true);
+  const drawn = (stam: number, blocking = true) => {
+    for (let i = 0; i < 90; i++) frame({ ...up(stam), blocking });
+    return view.sparks.visible ? view.sparks.count : 0;
+  };
+  assert.equal(drawn(60), 0, "a sound guard shows nothing");
+  const some = drawn(25), most = drawn(2);
+  assert.ok(some > 0 && most > some, `${some} then ${most}`);
+  assert.equal(drawn(2, false), 0, "lowered, the cracks are gone");
+});
+
+test("a broken guard burns ember for the length of the stagger, in the one draw and inside the pool", () => {
+  for (const shielded of [true, false]) {
+    const { view, frame } = rig(shielded);
+    for (let i = 0; i < 30; i++) frame(up(6));
+    const broke = { blocking: false, action: "hurt", stam: 0, maxStam: 100 };
+    frame(broke);
+    const pool = view.sparks.instanceMatrix.count, c = new THREE.Color();
+    assert.ok(view.sparks.count > 20 && view.sparks.count <= pool, `${view.sparks.count} of ${pool}`);
+    for (let i = 0; i < view.sparks.count; i++) {
+      view.sparks.getColorAt(i, c);
+      assert.ok(c.r > c.g * 1.5, "never the gold of a parry");
+    }
+    for (let i = 0; i < 45; i++) frame(broke);
+    assert.ok(view.sparks.visible, "still burning at 0.75 s");
+    for (let i = 0; i < 12; i++) frame({ ...broke, action: "none" });
+    assert.equal(view.sparks.visible, false, "gone when you can move");
+  }
+});

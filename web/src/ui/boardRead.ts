@@ -9,6 +9,7 @@ import { useCallback, useSyncExternalStore } from "react";
  * The first armour uses "new" for Sera still to be spoken to and "read" once she has been; "over" also means it was put back.
  */
 export type BoardRead = "" | "new" | "read" | "done" | "over";
+export const toyOf = (who: string) => `${who}.toy`;
 export const dawnOf = (who: string) => `${who}.dawn`;
 export const wolvesOf = (who: string) => `${who}.wolves`;
 export const copperOf = (who: string) => `${who}.copper`;

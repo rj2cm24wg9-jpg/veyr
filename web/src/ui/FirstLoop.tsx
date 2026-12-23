@@ -14,6 +14,7 @@ import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
 import { capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
+import { ToyLead } from "./ToyLead";
 import "./first-loop.css";
 
 const OPEN_KEY = "veyrmarch.quest.open"; // the tracker's own choice, shared
@@ -139,7 +140,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { setLoopMark(target); }, [target]);
   useEffect(() => { if (target === "goal" && hud.bearing !== null) setLoopGoal({ ang: hud.bearing + hud.camYaw, dist: hud.dist }); }, [target, hud]);
   useEffect(() => () => setLoopMark(null), []);
-  if (!card) return <>{children}</>;
+  if (!card) return <>{children}<ToyLead api={api} hud={hud} /></>;
   const done = card.stage === "done";
   return (
     <>
@@ -175,6 +176,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
       </div>
       <span className="vm-loop-sr" role="status">{done ? card.title : `Step ${card.step} of ${card.of}: ${card.title}`}</span>
     </div>
+    <ToyLead api={api} hud={hud} />
     </>
   );
 }

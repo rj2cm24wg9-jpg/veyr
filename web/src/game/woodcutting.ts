@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { stepBrush } from "./engine/brush.ts";
 import { rng } from "./engine/noise.ts";
 import { surface } from "./engine/surface.ts";
 import { tag } from "./engine/tag.ts";
@@ -197,6 +198,7 @@ export class Woodcutting {
 
   /** `chopping`: this player's own cut is with the realm, so the next log that comes off nearby is theirs. */
   update<N extends object>(dt: number, nodes: readonly N[] = NONE as readonly N[], left: (n: N) => number, regrow: (id: string) => number, hero: { x: number; y: number; z: number }, chopping: boolean) {
+    stepBrush(dt, hero); // the undergrowth parts round the woodcutter as they walk
     if (nodes !== this.from) this.enter(nodes, left as unknown as Left);
     this.mine = chopping ? 0 : this.mine + dt;
     let any = false;

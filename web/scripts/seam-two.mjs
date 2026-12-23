@@ -64,6 +64,8 @@ try {
   ok("whole for both", [(await seam(a)).left, (await seam(b)).left], [4, 4]);
 
   ok("Aldith strikes", await strike(a), 3);
+  await sleep(700);
+  await shots("0-sounded");
   await sleep(3000);
   ok("Bertil's rock is untouched, on screen and in the realm", [(await seam(b)).left, await saved(a), await saved(b)], [4, 3, null]);
   ok("both strike at once", await Promise.all([strike(a), strike(b)]), [2, 3]);
@@ -82,6 +84,8 @@ try {
   // both leave and come back: Bertil to a half-mined rock, Aldith to a spent one
   const kept = [await notes(a), await notes(b)];
   assert.ok(kept[0][0] && kept[0][1] && kept[1][0], "wounds and the break are noted " + JSON.stringify(kept));
+  // and at the deep tip, Aldith has turned three tubs over and Bertil none
+  await a.page.evaluate(() => { const k = `veyrmarch.tub.${localStorage.getItem("veyrmarch.char")}`, note = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...note, heap: ["iron", "gold", "sapphire"] })); });
   for (const p of [a, b]) { await p.closeTab(); await p.reopen(); await ready(p); }
   await stand(a, -0.9);
   await stand(b, 0.9);
@@ -90,8 +94,19 @@ try {
   await shots("4-returned");
   ok("the wounds and the break are where they were", [await notes(a), await notes(b)], kept);
 
+  // the spoil tub is each player's own: Aldith's holds the rock she broke, Bertil's is empty, though both stand at the same rails
+  const tub = (p) => p.page.evaluate(() => JSON.parse(localStorage.getItem(`veyrmarch.tub.${localStorage.getItem("veyrmarch.char")}`) ?? "null")?.loads ?? []);
+  ok("each has their own spoil tub, kept across the reload", [await tub(a), await tub(b)], [["copper"], []]);
+  for (const p of [a, b]) { const me = await p.V("state"); await p.V("face", Math.atan2(17000 - me.x, 9 - me.z), 0.3); }
+  await shots("4b-tubs");
+  for (const [p, dx] of [[a, 0], [b, 0.9]]) { await p.teleport("mine", -1.2 + dx, 67.5); await p.V("camDistance", 4); await p.V("face", 0, 0.3); }
+  await sleep(2500);
+  await shots("4c-heaps");
+  await stand(a, -0.9);
+  await stand(b, 0.9);
+
   // the same character with nothing noted, as on another device: the realm's hits still lay the ore out
-  await b.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^veyrmarch\.(wounds|seams)\./.test(k)) localStorage.removeItem(k); });
+  await b.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^veyrmarch\.(wounds|seams|tub)\./.test(k)) localStorage.removeItem(k); });
   await b.closeTab(); await b.reopen(); await ready(b); await stand(b, 0.9);
   ok("still half mined with no notes", (await seam(b)).left, 2);
   await sleep(1500);

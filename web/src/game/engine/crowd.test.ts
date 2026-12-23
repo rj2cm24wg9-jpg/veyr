@@ -21,3 +21,18 @@ test("walk cycle speed follows the member's pace, not a fixed rate", () => {
   assert.ok(Math.abs(animSpeed(batch) - 0.22) < 1e-6, "idle rate");
   batch.dispose();
 });
+
+test("on Low the crowd's bounds hold everyone showing, and nobody who is not", () => {
+  const batch = new CrowdBatch({ ...COSTUME }, 3, false);
+  const at = (x: number, show: boolean): Person => ({ ...person(false), x, y: 0, z: 4, show });
+  [at(-10, true), at(12, true), at(500, false)].forEach((p, i) => batch.set(i, p, 1));
+  batch.flush(0, 3);
+  const ball = batch.mesh.boundingSphere!;
+  assert.equal(batch.mesh.frustumCulled, true);
+  for (const x of [-10, 12]) for (const y of [0, 2.2]) assert.ok(ball.containsPoint(new THREE.Vector3(x, y, 4)));
+  assert.ok(ball.radius < 20);
+  [at(100, true), at(101, true), at(0, false)].forEach((p, i) => batch.set(i, p, 1));
+  batch.flush(0, 3);
+  assert.ok(batch.mesh.boundingSphere!.containsPoint(new THREE.Vector3(100, 1, 4)) && batch.mesh.boundingSphere!.radius < 5, "it follows them");
+  assert.equal(new CrowdBatch({ ...COSTUME }, 1, true).mesh.frustumCulled, false, "with shadows it is always drawn, as before");
+});

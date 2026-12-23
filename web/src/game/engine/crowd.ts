@@ -4,7 +4,8 @@ import type { DisposeLater } from "./dispose";
 
 /**
  * Instanced background people. One InstancedMesh per body shape; each is a human of under a thousand triangles
- * (7.5 heads tall, rounded limbs, no chibi proportions) whose clips (stand, walk, talk, sweep, hoe, carry, stand with a basket) are
+ * (7.5 heads tall, rounded limbs, no chibi proportions) whose clips (stand, walk, talk, sweep, hoe, carry, stand with a basket, reach up to
+ * light a lantern) are
  * baked once into a float texture and played on the GPU, so a crowd of forty is three to five draw calls and no
  * per-person skinning or mixer. Skin, hair and the two cloth colours are per person, so nobody shares an outfit
  * and variety costs no draw call. A broom, a hoe and a basket are part of the body and folded away to a point in
@@ -28,11 +29,11 @@ export type Outfit = { skin: number; hair: number; top: number; bottom: number }
 
 /** 12 frames of each clip, one after another, as rows of the texture */
 export const FRAMES = 12;
-export const CLIPS = ["idle", "walk", "talk", "sweep", "hoe", "carry", "hold"] as const;
+export const CLIPS = ["idle", "walk", "talk", "sweep", "hoe", "carry", "hold", "light"] as const;
 export type Clip = (typeof CLIPS)[number];
 export const ROWS = FRAMES * CLIPS.length;
 /** cycles a second of the clips that stay on the spot; walking clips run at pace / STRIDE */
-const RATE: Record<Clip, number> = { idle: 0.22, walk: 1, talk: 0.32, sweep: 0.5, hoe: 0.45, carry: 1, hold: 0.22 };
+const RATE: Record<Clip, number> = { idle: 0.22, walk: 1, talk: 0.32, sweep: 0.5, hoe: 0.45, carry: 1, hold: 0.22, light: 0.4 };
 /** metres covered by one walk cycle at full height: twice the ground a planted foot passes under the hip */
 const SWING = 0.36;
 export const STRIDE = 4 * 0.93 * Math.sin(SWING);
@@ -255,6 +256,16 @@ function poseAt(clip: Clip, ph: number, stride: number): Pose {
       p.toolTilt = -0.62 - 1.1 * lift;
       break;
     }
+    case "light":
+      // up on the toes of one reach: the right hand at the lantern, the left steadying, eyes on the wick
+      p.armR = -2.75 - 0.05 * s;
+      p.elbR = -0.22 - 0.1 * Math.sin(ph * 2);
+      p.armL = -0.35;
+      p.elbL = -0.7;
+      p.pitch = -0.06;
+      p.nod = -0.42;
+      p.sway = s * 0.01;
+      break;
     case "carry":
     case "hold":
       p.armL = p.armR = -0.12;

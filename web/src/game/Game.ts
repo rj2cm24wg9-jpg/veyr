@@ -6666,7 +6666,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < 70;
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
-    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position);
+    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, c.zone === "over" ? world!.lamps : undefined);
     unloadIdleZones();
     void rdt;
   }
@@ -9457,6 +9457,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     /** background villagers of this zone: who, where, doing what */
     villagers: () => crowds.get(P.zone)?.roll() ?? [],
+    /** let the villagers live `seconds` of the day at once, clock and all, against the real walls */
+    villagePass: (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        hour = (hour + 0.05 / 90) % 24;
+        crowds.get("over")?.update(0.05, hour >= 21 || hour < 5.6, P.zone === "over", groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, world!.lamps);
+      }
+    },
+    /** where a lantern is burning in the overworld */
+    lampsLit: () => world?.lamps.map((l) => [l.x, l.z]) ?? [],
     /** true where a person cannot stand in Hearthfen (a wall, a post, a fence) */
     solid: (x: number, z: number) => world?.col.hit(x, z, 0.3) ?? false,
     nodes: (kind: string) => (world ? world.nodes.filter((n) => !n.seam && n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),

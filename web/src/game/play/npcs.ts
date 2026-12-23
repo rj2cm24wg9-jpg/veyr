@@ -10,6 +10,7 @@ import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { npcMoveSpeed } from "./npc-movement";
 import { NPC_PACE_REF } from "../engine/gait";
 import { HAILS, HAIL_REST } from "./village-life";
+import { EVENING_HAILS, isEvening, villageClock } from "./village-dusk";
 
 /**
  * Hearthfen's people. Each walks a loop of stops and does something at each one
@@ -282,7 +283,7 @@ export class Npc {
     // a greeting as you come by: once, then not again for a while. Not from the other side of the village at night.
     this.hailT -= dt;
     this.hailRest -= dt;
-    const lines = HAILS[def.id];
+    const lines = (isEvening(villageClock.hour) ? EVENING_HAILS : HAILS)[def.id];
     if (lines && visible && !night && !this.indoors && this.talkT <= 0 && dp < 5.5 && this.hailRest <= 0) {
       this.hail = lines[this.hails++ % lines.length];
       this.hailT = 3.6;

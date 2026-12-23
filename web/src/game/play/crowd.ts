@@ -1,13 +1,15 @@
 import * as THREE from "three";
 import { CrowdBatch, type Clip, type Costume, type Outfit, type Person } from "../engine/crowd.ts";
 import { HAIL_REST, outfit, type Job } from "./village-life.ts";
+import { DUSK, EVENINGS, EVENING_LINES, HOMES, LAMP_LINES, LAST_HOME, LEAVE, LEAVE_SPREAD, isEvening, lanternRound, underLamp, villageClock, wayHome, type Evening, type Lantern, type Pt } from "./village-dusk.ts";
 import type { DisposeLater } from "../engine/dispose";
 import type { Stop } from "./npcs";
 
 /**
  * Background villagers: people at the edges of the street scenes who are there when you talk to nobody. Those with
  * a job (play/village-life.ts) hoe, sweep, carry and walk their rounds; the rest stand and talk in small groups and
- * now and then walk a few steps. They greet you, go indoors at night, and step aside for you.
+ * now and then walk a few steps. They greet you and step aside for you. At dusk (play/village-dusk.ts) some go round
+ * with the lanterns, everyone walks home, and by night they are indoors.
  * They are scenery: not in the NPC table, not on the minimap, not interactable, never saved, and nothing in
  * combat, quests or the server can see them. Where they gather comes from the stops the named NPCs already use
  * (those spots are known to be walkable), so no zone geometry is read or changed.
@@ -93,7 +95,18 @@ type Member = {
   /** seconds left of a greeting, and until they may greet again */
   hail: number;
   rest: number;
-  said: number;
+  said: string;
+  heard: number;
+  /** their evening, and how far along it they are: at their round, on the way home, or indoors */
+  eve: Evening | null;
+  leaves: number;
+  day: "out" | "going" | "in";
+  /** the lantern they are going to or reaching up to, and seconds left there once it burns */
+  lamp: Lantern | null;
+  wick: number;
+  /** corners still to walk round before they are where they are going */
+  path: Pt[];
+  hop: { x: number; z: number; d: number } | null;
 };
 
 /** seconds one of a pair speaks before the other answers */
@@ -122,6 +135,9 @@ export function crowdPlan(spots: Spot[], jobs: Job[], tier: CrowdTier, seed: str
   return plan;
 }
 
+/** lamplighters step out: the round will not wait for them */
+const LAMP_PACE = 1.5;
+
 export class Crowd {
   private batches: CrowdBatch[] = [];
   private members: Member[] = [];
@@ -129,6 +145,11 @@ export class Crowd {
   private clock = 0;
   readonly people: number;
   readonly zone: string;
+  /** the village's lanterns in the order they are lit, those burning now, and those somebody is seeing to */
+  private round: Lantern[] | null = null;
+  private burning: readonly Pt[] = [];
+  private seen = new Set<Lantern>();
+  private hour = 12;
 
   constructor(parent: THREE.Object3D, zone: string, spots: Spot[], tier: CrowdTier, seed: string, groundAt: (x: number, z: number) => number, jobs: Job[] = []) {
     this.zone = zone;
@@ -158,7 +179,15 @@ export class Crowd {
         stuck: 0,
         hail: 0,
         rest: 0,
-        said: 0,
+        said: "",
+        heard: 0,
+        eve: (job && EVENINGS[job.id]) ?? null,
+        leaves: job && EVENINGS[job.id]?.lamps ? DUSK : LEAVE + LEAVE_SPREAD * ((hash(seed + i) >>> 5) % 100) / 100,
+        day: "out",
+        lamp: null,
+        wick: 0,
+        path: [],
+        hop: null,
       });
     });
     wear.forEach((w, k) => {
@@ -179,34 +208,55 @@ export class Crowd {
     return Math.floor(this.clock / TURN + m.p.phase * 3) % 3 === 0 ? "talk" : "idle";
   }
 
-  update(dt: number, night: boolean, visible: boolean, groundAt: (x: number, z: number) => number, resolve: (x: number, z: number) => { x: number; z: number }, player: { x: number; z: number }, cam: { x: number; z: number }) {
+  update(dt: number, night: boolean, visible: boolean, groundAt: (x: number, z: number) => number, resolve: (x: number, z: number) => { x: number; z: number }, player: { x: number; z: number }, cam: { x: number; z: number }, hour = 12, lamps?: readonly Pt[]) {
     this.clock += dt;
+    this.hour = hour;
+    if (lamps) {
+      villageClock.hour = hour;
+      this.burning = lamps;
+      // by day every lamp of the overworld is in the list; the round is the village's own
+      if (!this.round && hour > 7 && hour < DUSK) this.round = lanternRound(lamps.filter((l) => Math.hypot(l.x, l.z) < 40));
+    }
+    const clear = (x: number, z: number) => {
+      const s = resolve(x, z);
+      return Math.hypot(s.x - x, s.z - z) < 0.02;
+    };
     const live = new Array(COSTUMES.length).fill(0) as number[];
     for (const m of this.members) {
       const p = m.p;
       const dc = Math.hypot(p.x - cam.x, p.z - cam.z);
       // beyond the draw distance, or indoors at night: not shown and not simulated
       p.show = visible && !night && dc < 90;
+      if (m.eve) {
+        // whoever is still walking home in front of you when night falls is let get there
+        const late = night && m.day === "going" && visible && hour >= DUSK && hour < LAST_HOME && dc < 45;
+        if (night && !late) this.indoors(m);
+        else if (hour >= m.leaves && m.day === "out" && !night) this.leave(m, clear);
+        else if (!night && hour < DUSK && m.day !== "out") this.setOut(m, clear);
+        p.show = visible && dc < 90 && m.day !== "in";
+      }
       live[m.batch] = Math.max(live[m.batch], m.slot + 1);
       if (!p.show) {
         m.hail = 0;
         this.batches[m.batch]?.set(m.slot, p, m.speed);
         continue;
       }
+      if (m.path.length && Math.hypot(m.tx - p.x, m.tz - p.z) <= 0.3) this.corner(m);
       const dx = m.tx - p.x, dz = m.tz - p.z;
       const dist = Math.hypot(dx, dz);
       const dpl = Math.hypot(player.x - p.x, player.z - p.z);
       const toPlayer = Math.atan2(player.x - p.x, player.z - p.z);
-      const walk: Clip = m.job?.gait ?? "walk";
-      let pace = m.speed;
+      const walk: Clip = m.eve?.lamps && m.day === "going" ? "walk" : m.job?.gait ?? "walk";
+      let pace = m.lamp ? LAMP_PACE : m.speed;
       m.rest -= dt;
       m.hail -= dt;
       if (m.job && dpl < 3.6 && m.rest <= 0) {
         m.hail = HAIL;
         m.rest = HAIL_REST;
-        m.said = (m.said + 1) % m.job.lines.length;
+        const lines = !isEvening(hour) ? m.job.lines : m.lamp ? LAMP_LINES : EVENING_LINES;
+        m.said = lines[(m.heard++ + (hour >= DUSK ? m.slot : 1)) % lines.length];
       }
-      if (dpl < 1) {
+      if (dpl < 1 && !m.hop && m.p.clip !== "light") {
         // step aside from the player rather than stand in their way
         const ax = (p.x - player.x) / (dpl || 1), az = (p.z - player.z) / (dpl || 1);
         pace = 1.6;
@@ -215,13 +265,14 @@ export class Crowd {
         p.z = s.z;
         p.clip = walk;
         turnTo(p, Math.atan2(ax, az), dt * 8);
-      } else if (m.hail > HAIL - HAIL_STILL) {
+      } else if (m.hail > HAIL - HAIL_STILL && !m.hop) {
         // a word with whoever has come up to them, then back to it
-        p.clip = m.job?.gait === "carry" ? "hold" : "talk";
+        p.clip = walk === "carry" ? "hold" : "talk";
         turnTo(p, toPlayer, dt * 5);
       } else if (dist > 0.3) {
-        const step = Math.min(dist, m.speed * dt);
-        const s = resolve(p.x + (dx / dist) * step, p.z + (dz / dist) * step);
+        const step = Math.min(dist, pace * dt);
+        const nx = p.x + (dx / dist) * step, nz = p.z + (dz / dist) * step;
+        const s = m.hop ? { x: nx, z: nz } : resolve(nx, nz);
         // blocked by a wall or a post: slide along it for a moment, then give up on that target
         const gain = dist - Math.hypot(m.tx - s.x, m.tz - s.z);
         m.stuck = gain < step * 0.3 ? m.stuck + dt : Math.max(0, m.stuck - dt);
@@ -230,13 +281,16 @@ export class Crowd {
         p.clip = walk;
         if (m.stuck > (m.job ? 1.5 : 0.1)) {
           m.stuck = 0;
-          if (m.job) this.next(m);
+          if (m.path.length) this.corner(m);
+          else if (m.job && m.day === "out") this.next(m);
           else {
             m.tx = p.x;
             m.tz = p.z;
           }
         }
         turnTo(p, Math.atan2(dx, dz), dt * 4);
+      } else if (m.day === "going") {
+        this.arrive(m, dt, clear);
       } else if (m.job) {
         m.stuck = 0;
         const stop = m.job.stops[m.at];
@@ -263,9 +317,92 @@ export class Crowd {
         }
       }
       p.y = groundAt(p.x, p.z);
+      if (m.hop) p.y += 0.85 * Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - Math.hypot(m.hop.x - p.x, m.hop.z - p.z) / m.hop.d)));
       this.batches[m.batch]?.set(m.slot, p, pace);
     }
     this.batches.forEach((b, k) => b?.flush(this.clock, live[k]));
+  }
+
+  private corner(m: Member) {
+    const c = m.path.shift()!;
+    m.stuck = 0;
+    m.tx = c.x;
+    m.tz = c.z;
+    m.hop = c.hop ? { x: c.x, z: c.z, d: Math.max(0.5, Math.hypot(c.x - m.p.x, c.z - m.p.z)) } : null;
+  }
+
+  /** the working day is over: lanterns first for those who see to them, then home */
+  private leave(m: Member, clear: (x: number, z: number) => boolean) {
+    const eve = m.eve!;
+    m.day = "going";
+    m.path = [];
+    m.hop = null;
+    // over the rail only if they are still inside it: from there no way round exists
+    const inside = !!eve.hop && !wayHome(m.p, eve.hop, clear);
+    if (inside) m.path.push({ ...eve.hop!, hop: true });
+    this.onward(m, inside ? eve.hop! : m.p, clear);
+  }
+
+  /** to the next lantern they can be at before its turn, or home when there is none left for them */
+  private onward(m: Member, from: Pt, clear: (x: number, z: number) => boolean) {
+    const eve = m.eve!;
+    m.wick = 0;
+    m.lamp = null;
+    if (eve.lamps) for (const l of this.round ?? []) {
+      // a way round is longer than the straight line, and the hour is 90 seconds long
+      const there = this.hour + (Math.hypot(l.x - from.x, l.z - from.z) * 1.25) / LAMP_PACE / 90;
+      if (this.seen.has(l) || there > l.due) continue;
+      const at = underLamp(l, from, clear), way = at && wayHome(from, at, clear);
+      if (!way) continue;
+      this.seen.add(l);
+      m.lamp = l;
+      m.path.push(...way);
+      return this.corner(m);
+    }
+    const { door } = HOMES[eve.home];
+    m.path.push(...(wayHome(from, door, clear) ?? [door]));
+    this.corner(m);
+  }
+
+  /** at a lantern: reach up until it has caught, then on to the next, or home; at the door: in */
+  private arrive(m: Member, dt: number, clear: (x: number, z: number) => boolean) {
+    m.hop = null;
+    const l = m.lamp;
+    if (!l) return this.indoors(m);
+    turnTo(m.p, Math.atan2(l.x - m.p.x, l.z - m.p.z), dt * 5);
+    // hands up a few seconds before its turn; waiting under it until then
+    const soon = this.hour > l.due - 3 / 90;
+    m.p.clip = soon ? "light" : "idle";
+    if (!soon) return;
+    m.wick += this.burning.includes(l.lamp) ? dt : 0;
+    if (m.wick > 1.2 || this.hour > l.due + 8 / 90) this.onward(m, m.p, clear);
+  }
+
+  private indoors(m: Member) {
+    if (m.day === "in") return;
+    const { door } = HOMES[m.eve!.home];
+    m.day = "in";
+    m.p.x = m.tx = door.x;
+    m.p.z = m.tz = door.z;
+    m.path = [];
+    m.lamp = null;
+    m.hop = null;
+    m.wick = m.hail = 0;
+  }
+
+  /** morning, or the clock put back: out of the door (or from wherever they had got to) and off to work */
+  private setOut(m: Member, clear: (x: number, z: number) => boolean) {
+    const stop = m.job!.stops[0], hop = m.eve!.hop;
+    m.day = "out";
+    m.at = 0;
+    m.wait = stop.wait;
+    m.wick = 0;
+    m.lamp = null;
+    this.seen.clear();
+    m.hop = null;
+    m.path = wayHome(m.p, hop ?? stop, clear) ?? [hop ?? stop];
+    if (hop) m.path.push({ ...stop, hop: true });
+    this.corner(m);
   }
 
   /** set off for the next stop of the round */
@@ -279,12 +416,12 @@ export class Crowd {
 
   /** call `say` for everyone greeting the player just now */
   eachSpeech(say: (id: string, x: number, y: number, z: number, text: string) => void) {
-    for (const m of this.members) if (m.job && m.hail > 0 && m.p.show) say(m.job.id, m.p.x, m.p.y + COSTUMES[m.batch].height * m.p.scale, m.p.z, m.job.lines[m.said]);
+    for (const m of this.members) if (m.job && m.hail > 0 && m.p.show) say(m.job.id, m.p.x, m.p.y + COSTUMES[m.batch].height * m.p.scale, m.p.z, m.said);
   }
 
   /** for the browser checks: where everyone is, what they are doing and which stop they are on */
   roll() {
-    return this.members.map((m) => ({ id: m.job?.id ?? "group", x: m.p.x, z: m.p.z, clip: m.p.clip, at: m.at, show: m.p.show }));
+    return this.members.map((m) => ({ id: m.job?.id ?? "group", x: m.p.x, z: m.p.z, clip: m.p.clip, at: m.at, show: m.p.show, day: m.day, lamp: m.lamp ? [m.lamp.x, m.lamp.z] : null }));
   }
 
   triangles() {

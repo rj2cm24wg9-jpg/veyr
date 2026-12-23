@@ -38,3 +38,22 @@ export function lumpTurns(lumps: Point[], wound: Point): number[] {
 /** Eight turns in two numbers a shader can carry exactly: three bits each, four to a number. */
 export const packTurns = (turns: number[]): [number, number] =>
   [0, 4].map((at) => turns.slice(at, at + 4).reduce((n, t, i) => n + (t - 1) * 8 ** i, 0)) as [number, number];
+
+/** How many pieces a rock comes apart in. */
+export const CHUNKS = 14;
+
+/** Shares facets out among chunks, neighbours together; gives each facet the middle of its chunk. */
+export function chunks(facets: Point[]): Point[] {
+  // seeds as far from one another as they can be, so the chunks come out of a size
+  const seeds = [facets[0]];
+  while (seeds.length < Math.min(CHUNKS, facets.length)) {
+    const room = facets.map((f) => Math.min(...seeds.map((s) => apart(f, s))));
+    seeds.push(facets[room.indexOf(Math.max(...room))]);
+  }
+  const of = facets.map((f) => { const d = seeds.map((s) => apart(f, s)); return d.indexOf(Math.min(...d)); });
+  const middles = seeds.map((_, i) => {
+    const own = facets.filter((_, f) => of[f] === i);
+    return [0, 1, 2].map((c) => own.reduce((t, f) => t + f[c], 0) / own.length) as Point;
+  });
+  return of.map((i) => middles[i]);
+}

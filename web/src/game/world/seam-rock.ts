@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { SEAM_RESPAWN_SECONDS } from "../data/mining.ts";
 import { SEAM_MESHES } from "./seam-meshes.ts";
-import { noteBreak, sinceBreak } from "./seam-memory.ts";
-import { lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
+import { forgetWound, noteBreak, noteWound, sinceBreak, woundOf } from "./seam-memory.ts";
+import { chunks, lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
 import { changed, HEAP_GROWN, HEAP_LOW, LUMPS, settled, SPENT_PLAYED, struck, type SeamLook } from "./seam-state.ts";
 
 export type SeamShape = keyof typeof SEAM_MESHES;
@@ -27,10 +27,17 @@ function unpack(shape: SeamShape): THREE.BufferGeometry {
       for (let c = 0; c < 3; c++) color[k * 3 + c] = (bytes[at++] / 255) ** 2.2;
     }
   }
+  // the rock has no pivots of its own: its facets are shared out among chunks, and each chunk moves about its middle
+  const rock: number[] = [], middles: Point[] = [];
+  for (let i = 0; i < n; i += 3) if (!lump[i * 4 + 3]) {
+    rock.push(i);
+    middles.push([0, 1, 2].map((c) => (position[i * 3 + c] + position[i * 3 + 3 + c] + position[i * 3 + 6 + c]) / 3) as Point);
+  }
+  for (const [f, chunk] of chunks(middles).entries()) for (let k = rock[f]; k < rock[f] + 3; k++) lump.set(chunk, k * 4);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(position, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(color, 3));
-  geo.setAttribute("aLump", new THREE.BufferAttribute(lump, 4)); // the lump's middle, and its number (0 is the rock)
+  geo.setAttribute("aLump", new THREE.BufferAttribute(lump, 4)); // the middle of the lump, or of the rock's chunk, and the lump's number (0 is the rock)
   geo.computeVertexNormals();
   return geo;
 }
@@ -68,7 +75,9 @@ const VERTEX_BODY = /* glsl */ `
   float turns = max(0.0, (age - ${SPENT_PLAYED.toFixed(1)}) / ${((SEAM_RESPAWN_SECONDS - SPENT_PLAYED) / LUMPS).toFixed(3)});
   float grown = min(1.0, (floor(turns) + smoothstep(0.0, 0.2, fract(turns))) / ${LUMPS.toFixed(1)});
   float heapUp = mix(${HEAP_LOW.toFixed(2)}, ${HEAP_GROWN.toFixed(2)}, grown) / uTop;
-  float up = reborn ? mix(${HEAP_GROWN.toFixed(2)} / uTop, 1.0, rise(age / 0.8)) : 1.0, wide = reborn ? mix(0.8, 1.0, rise(age / 0.8)) : 1.0;
+  // the return, from the foot up: each slab, and each lump, by its own height
+  float climb = (age - 0.45 * aLump.y / uTop) / 0.55;
+  float up = reborn ? mix(${HEAP_GROWN.toFixed(2)} / uTop, 1.0, rise(climb)) : 1.0, wide = reborn ? mix(0.8, 1.0, rise(climb)) : 1.0;
   vLive = spent ? mix(1.0, grown, smoothstep(0.2, 1.4, age)) : 1.0; // how far up the rock the life has climbed
   // how deep the wound is: driven in at the blow, closed as the seam returns
   float worn = mix(1.0 - aLook.y / 8.0, 1.0 - aLook.x / 8.0, struck ? smoothstep(0.0, 0.07, age) : smoothstep(0.1, 0.9, age));
@@ -76,20 +85,35 @@ const VERTEX_BODY = /* glsl */ `
   vPart = id; vOre = instanceColor; vRock = transformed; vCrack = spent ? mix(1.0, 0.4 * (1.0 - grown), smoothstep(0.2, 1.4, age)) : reborn ? worn : aKind.y;
   vHot = struck ? 0.55 * exp(-age * 7.0) : reborn ? 0.5 * exp(-max(0.0, age - 0.3) * 3.0) : 0.0;
   if (id < 0.5) {
+    // the rock moves by its chunks: aLump.xyz is the middle of this one
+    float grain = fract(sin(dot(aLump.xyz, vec3(12.9, 78.2, 37.7))) * 437.5), reach = distance(aLump.xyz, aWound);
+    vec3 outward = normalize(vec3(aLump.x, 0.35, aLump.z) + 0.001);
     if (spent) {
-      // the rock drops into a low heap of its own facets
-      float fall = smoothstep(0.0, 0.26, age), heap = heapUp * (0.8 + 0.4 * fract(sin(dot(floor(position.xz * 3.1), vec2(12.9, 78.2))) * 437.5));
-      transformed.y *= mix(1.0, heap, fall);
-      transformed.xz *= mix(1.0, 0.72 + 0.08 * grown, fall);
+      // it bursts from the wound outward, and every slab tumbles into the heap
+      vec3 whole = hollowed(transformed, 0.7 * (1.0 - aLook.y / 8.0)), heap = transformed;
+      heap.y *= heapUp * (0.8 + 0.4 * fract(sin(dot(floor(position.xz * 3.1), vec2(12.9, 78.2))) * 437.5));
+      heap.xz *= 0.72 + 0.08 * grown;
+      float fall = clamp((age - 0.07 * reach) / (0.42 + 0.16 * grain), 0.0, 1.0), flight = sin(fall * 3.1416);
+      vec3 middle = mix(aLump.xyz, aLump.xyz * vec3(0.72, heapUp, 0.72), fall * fall);
+      transformed = mix(whole, heap, fall * fall);
+      transformed = middle + spun(transformed - middle, (grain - 0.5) * 2.4 * flight, (grain - 0.35) * 1.6 * flight) * (1.0 - 0.18 * flight);
+      transformed += outward * flight * (0.35 + 0.55 * grain);
       // the last sprout is out: it stirs, about to rise
       transformed.xz += 0.012 * sin(uClock * 31.0 + position.y * 9.0) * step(7.0, turns) * step(0.8, fract(uClock * 0.7));
       vHot = 0.5 * exp(-age * 5.0);
     } else {
-      // a blow rocks it back and it rings
-      float ring = struck ? exp(-age * 10.0) * cos(age * 46.0) : 0.0;
       transformed = hollowed(transformed, 0.7 * worn);
-      transformed.y *= up * (1.0 - 0.07 * ring);
-      transformed.xz *= wide * (1.0 + 0.05 * ring);
+      if (reborn) {
+        // slab by slab from the foot, it climbs back and locks together
+        transformed *= vec3(wide, up, wide);
+        transformed += outward * 0.3 * sin(3.1416 * clamp(climb, 0.0, 1.0)) * (0.4 + 0.6 * grain);
+      } else if (struck) {
+        // a blow rocks it back, and the slabs round the wound jump and settle
+        float ring = exp(-age * 10.0) * cos(age * 46.0), late = max(0.0, age - 0.05 * reach);
+        transformed.y *= 1.0 - 0.05 * ring;
+        transformed.xz *= 1.0 + 0.03 * ring;
+        transformed += outward * (0.1 + 0.14 * grain) * (1.0 - smoothstep(0.3, 1.9, reach)) * sin(3.1416 * clamp(late / 0.22, 0.0, 1.0));
+      }
     }
   } else {
     vec3 shape = position - aLump.xyz, at = aLump.xyz, out2 = vec3(normalize(aLump.xz + 0.001), 0.0);
@@ -120,7 +144,11 @@ const VERTEX_BODY = /* glsl */ `
     } else if (id < aLook.x + 0.5) {
       at = hollowed(at, 0.7 * worn);
       at *= vec3(wide, up, wide);
-      size = reborn ? mix(0.8, 1.0, rise((age - 0.25 - id * 0.06) / 0.35)) : 1.0;
+      // the ore rides out with the stone it sits on
+      vec3 proud = normalize(vec3(aLump.x, 0.35, aLump.z) + 0.001);
+      if (reborn) at += proud * 0.34 * sin(3.1416 * clamp(climb, 0.0, 1.0));
+      else if (struck) at += proud * 0.2 * (1.0 - smoothstep(0.3, 1.9, distance(aLump.xyz, aWound))) * sin(3.1416 * clamp(age / 0.22, 0.0, 1.0));
+      size = reborn ? mix(0.8, 1.0, rise(climb)) : 1.0;
       // ready to work: a gleam climbs the ore, each rock in its own time
       float gleam = aLump.y / uTop + 0.35 - 2.6 * fract(uClock / 4.6 + instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.211);
       vHot += 0.07 + 0.3 * exp(-gleam * gleam * 22.0);
@@ -154,7 +182,9 @@ const FRAGMENT_COLOR = /* glsl */ `
     float mouth = (0.26 + 0.6 * vOpen) * (0.72 + 0.5 * jag), deep = clamp(1.0 - r / mouth, 0.0, 1.0);
     float raw = step(0.01, vOpen) * step(r, mouth);
     vec2 across = vec2(dot(off.xz, normalize(vec2(-vWound.z, vWound.x) + 0.001)), off.y);
-    vec2 cut = floor(vec2(across.x * 5.2 + across.y * 2.1, across.y * 6.4 - across.x * 2.9));
+    // broken stone: rings of chips about the pick, each ring cut its own way
+    float band = floor(r * 6.5 + 0.45 * sin(turn * 3.0 + 1.0) + 0.3 * sin(turn * 7.0));
+    vec2 cut = vec2(floor(turn * (1.1 + 0.55 * band) + 6.0 * chip(vec2(band, 5.0))), band);
     vec3 pit = vec3(0.4, 0.325, 0.29) * (0.72 + 0.5 * chip(cut));
     pit = mix(pit, vOre * (0.75 + 0.4 * chip(cut + 7.0)), step(0.74 - 0.4 * deep, chip(cut + 3.0)));
     float under = clamp(0.35 + 0.75 * across.y / mouth, 0.0, 1.0); // the light comes from above
@@ -214,20 +244,24 @@ export function seamMesh(shape: SeamShape, count: number) {
         kinds.setXYZ(i, pays, 1 - Math.max(0, shown) / max, gem ? 1 : 0);
         looks.needsUpdate = kinds.needsUpdate = true;
       };
-      const open = () => {
+      const open = (blow: boolean) => {
         mesh.getMatrixAt(i, frame);
         from.copy(lens).applyMatrix4(frame.invert());
-        const wound = woundAt(corners, [from.x, from.y, from.z], shape === "wall");
+        // a wound already noted is kept (a saved seam one hit down looks just like a first blow), while it is still a corner of this rock
+        const kept = woundOf(id);
+        const wound = (kept && corners.find((c) => c.every((v, k) => Math.abs(v - kept[k]) < 0.005))) ?? woundAt(corners, [from.x, from.y, from.z], shape === "wall");
+        if (blow) noteWound(id, wound);
         wounds.setXYZ(i, ...wound);
         turns.setXY(i, ...packTurns(lumpTurns(lumps, wound)));
         wounds.needsUpdate = turns.needsUpdate = true;
       };
       write();
-      open();
+      open(false);
       return (left: number) => {
         if (left === shown) return;
         // the first blow opens the wound, as does finding a rock already worked; later blows go into the same one
-        if (left < shown && (shown === max || !struck(shown, left))) open();
+        if (left < shown && (shown === max || !struck(shown, left))) open(struck(shown, left));
+        if (left >= max) forgetWound(id);
         if (left <= 0 && struck(shown, left)) noteBreak(id);
         look = changed(look, shown, left, max, now(), left <= 0 ? sinceBreak(id) ?? 0 : 0);
         shown = left;

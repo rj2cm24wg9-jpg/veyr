@@ -4,15 +4,18 @@ import { painted } from "../engine/kit";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import type { Colliders } from "./collide";
+import { bramRest } from "./bram-rest";
 import { makeWay, roomy, row } from "./make-way";
 import { clawWay, toyRoad, type Part } from "./toy-road";
+import { RUN_LENGTH } from "./toy-road-line";
 import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, WATCHPOST, within, type Spot } from "./warden-line";
 
 /**
  * W10: the first sight of Bram's ground. Past the fork the wardens' old watch-post still has its lantern lit; that is the
  * last safe ground. Then the forest's roots have closed over the path in a door, with the axes of those who came to clear
  * it grown into the wood, and a ring of roots lies on the very circle where he wakes. Sap shows in their seams: dull from
- * the path, brighter as you come up, breathing slowly; the ring itself stirs. (Red on the ground still only ever means a blow.)
+ * the path, brighter as you come up, breathing slowly; the ring itself stirs. Once he is beaten it all lets go: the ring lies still, and the sap goes out
+ * from his ground back along the road and moss closes the seams (bram-rest.ts). (Red on the ground still only ever means a blow.)
  *
  * Scenery and small colliders only. One draw call on every tier (the road from the castle is in it too), plus the turned earth on Medium and High. Low is over its
  * budget here before this, so there it pays its way: while the door is near enough to draw, it draws the world's few embers
@@ -111,26 +114,30 @@ export const PULSE = { gap: 22, speed: 9 } as const;
 /** How far the pulse has run at a time of day: by the clock and not the page's age, so two players on the road see the same one pass. */
 export const pulseAt = (ms: number) => ((ms / 1000) * PULSE.speed) % PULSE.gap;
 
+/** How far the sap has gone out and the moss come in: at his ground first, then back along the road to the castle, `run` metres down it (0 off the road). */
+const STILL = `float stillAt(float run) { return run > 0.0 ? smoothstep(0.0, 1.0, (uRest * ${(RUN_LENGTH + 14).toFixed(1)} - ${RUN_LENGTH.toFixed(1)} + run) / 14.0) : smoothstep(0.0, 0.3, uRest); }`;
+
 export function livingMaterial(low: boolean) {
-  const uniforms = { uWake: { value: 0 }, uBreath: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 } };
+  const uniforms = { uWake: { value: 0 }, uBreath: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 }, uRest: { value: 0 } };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aLive; varying vec2 vLive; varying float vRun; uniform float uWake; uniform float uTime; uniform float uRun;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 aLive; varying vec2 vLive; varying float vRun; uniform float uWake; uniform float uTime; uniform float uRun; uniform float uRest;\n" + STILL)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vLive = aLive.xy; vRun = aLive.w;
-        if (aLive.w > 0.0) { float b = mod(uRun - aLive.w, PULSE_GAP); transformed.y += 0.07 * exp(-b * b * 0.35); }
-        transformed.y += aLive.z * uWake * 0.09 * max(0.0, sin(uTime * 1.5 + position.x * 0.55 + position.z * 0.4));`)
+        if (aLive.w > 0.0) { float b = mod(uRun - aLive.w, PULSE_GAP); transformed.y += 0.07 * exp(-b * b * 0.35) * (1.0 - stillAt(aLive.w)); }
+        transformed.y += aLive.z * uWake * (1.0 - stillAt(0.0)) * 0.09 * max(0.0, sin(uTime * 1.5 + position.x * 0.55 + position.z * 0.4));`)
       .replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vLive; varying float vRun; uniform float uBreath; uniform float uRun;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vLive; varying float vRun; uniform float uBreath; uniform float uRun; uniform float uRest;\n" + STILL)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         // a bright head with a tail behind it, over a seam that never quite goes out
         float behind = mod(uRun - vRun, PULSE_GAP);
         float glow = vRun > 0.0 ? 0.35 + PULSE_PEAK * exp(-behind * 0.42) * smoothstep(0.0, 0.5, behind) : mix(1.0, uBreath, vLive.y);
-        totalEmissiveRadiance += vColor.rgb * vLive.x * glow;
-        diffuseColor.rgb *= 1.0 - min(vLive.x, 1.0);`)
+        float still = vLive.y > 0.0 ? stillAt(vRun) : 0.0; // the watch-post's lantern burns on
+        totalEmissiveRadiance += vColor.rgb * vLive.x * glow * (1.0 - still);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - min(vLive.x, 1.0)), vec3(0.12, 0.16, 0.05) * (0.85 + 0.3 * sin(vRun * 1.7)), still);`)
       .replace("PULSE_PEAK", low ? "1.1" : "3.0").replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
   };
   mat.customProgramCacheKey = () => "warden-living" + low;
@@ -221,7 +228,7 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
       e.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: e.getAttribute("position").count }, () => [r, g, b]).flat(), 3));
       parts.push({ g: living(e, 1) });
     }
-    const { mat, uniforms } = livingMaterial(low);
+    const { mat, uniforms } = livingMaterial(low), rest = bramRest(parent);
     const all = tag(new THREE.Mesh(mergeGeometries(parts.map((q) => q.g))!, painted(mat)), "prop", "over");
     all.name = "warden-living";
     all.castShadow = all.receiveShadow = !low;
@@ -231,6 +238,7 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
       const s = performance.now() / 1000, w = waking(Math.hypot(camera.position.x - DOOR.x, camera.position.z - DOOR.z));
       uniforms.uTime.value = s;
       uniforms.uRun.value = pulseAt(Date.now());
+      uniforms.uRest.value = rest(s);
       uniforms.uWake.value = w;
       uniforms.uBreath.value = (low ? 0.7 : 1) * (0.2 + w * (0.85 + 0.35 * Math.sin(s * 1.5)));
     };

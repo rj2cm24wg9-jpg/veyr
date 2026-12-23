@@ -1,10 +1,11 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
+  BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
 } from "three";
 import { boxUV, merge, tint } from "../engine/kit.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
 import { trodden } from "./hearthfen-ground.ts";
+import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 import type { Ctx } from "./props";
 
@@ -42,23 +43,24 @@ export const PAPERS = [
 ] as const;
 const SHEET = { w: 1024, h: 512 };
 
-/** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points (11, 10 and 11 bits across the piece), then per face a corner and the way to the other two, a 16-bit colour and three 5-bit shades. */
+/** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points (11, 10 and 11 bits across the piece), three 5-bit shades a face, the piece's colours (16-bit), which one each face has, the way from its first corner to the other two, and the steps from one first corner to the next. The faces Low leaves out come last. */
 export function unpackMarket(packed: string, low = false) {
   const raw = atob(packed);
   const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
-  const view = new DataView(bytes.buffer);
-  const points = view.getUint16(0, true), all = view.getUint16(2, true);
-  const count = low ? view.getUint16(4, true) : all;
-  const faces = 18 + points * 4, paint = faces + all * 4;
+  const view = new DataView(bytes.buffer), u16 = (at: number) => view.getUint16(at, true);
+  const points = u16(0), all = u16(2), count = low ? u16(4) : all;
+  const shade = 18 + points * 4, paint = shade + all * 2, pick = paint + 2 + u16(paint) * 2, ways = pick + all;
   const pos = new Float32Array(count * 9), col = new Float32Array(count * 9);
   const c = new Color();
+  let first = 0, step = ways + all * 2;
   for (let t = 0; t < count; t++) {
-    const face = faces + t * 4, first = view.getUint16(face, true), rgb = view.getUint16(paint + t * 4, true), shades = view.getUint16(paint + t * 4 + 2, true);
+    for (let d = 127; d === 127 || d === -128; first += d) d = view.getInt8(step++);
+    const rgb = u16(paint + 2 + bytes[pick + t] * 2);
     c.setRGB((rgb >> 11) / 31, ((rgb >> 5) & 63) / 63, (rgb & 31) / 31, SRGBColorSpace);
     for (let k = 0; k < 3; k++) {
-      const v = view.getUint32(18 + (first + (k ? view.getInt8(face + 1 + k) : 0)) * 4, true), o = t * 9 + k * 3, shade = ((shades >> (10 - k * 5)) & 31) / 31;
-      [(v & 2047) / 2047, ((v >> 11) & 1023) / 1023, (v >>> 21) / 2047].forEach((q, a) => { pos[o + a] = (view.getInt16(6 + a * 2, true) + q * view.getUint16(12 + a * 2, true)) / 1000; });
-      col[o] = c.r * shade; col[o + 1] = c.g * shade; col[o + 2] = c.b * shade;
+      const v = view.getUint32(18 + (first + (k && view.getInt8(ways + t * 2 + k - 1))) * 4, true), o = t * 9 + k * 3, dim = ((u16(shade + t * 2) >> (10 - k * 5)) & 31) / 31;
+      [(v & 2047) / 2047, ((v >> 11) & 1023) / 1023, (v >>> 21) / 2047].forEach((q, a) => { pos[o + a] = (view.getInt16(6 + a * 2, true) + q * u16(12 + a * 2)) / 1000; });
+      col[o] = c.r * dim; col[o + 1] = c.g * dim; col[o + 2] = c.b * dim;
     }
   }
   const geo = new BufferGeometry();
@@ -75,11 +77,14 @@ export const frame = (ctx: Ctx, s: Spot) => new Matrix4().makeRotationY(s.yaw).s
 export function lantern(ctx: Ctx, m: Matrix4, x: number, y: number, z: number) {
   const iron = (g: BufferGeometry, dy: number) => ctx.batch.add("flat", ctx.M.flat, tint(g.translate(x, y + dy, z).applyMatrix4(m), 0x3c3a3a), false);
   iron(new ConeGeometry(0.17, 0.13, 4).rotateY(Math.PI / 4), 0.19);
-  iron(new BoxGeometry(0.2, 0.03, 0.2), -0.14);
+  iron(new ConeGeometry(0.15, 0.05, 4, 1, true).rotateY(Math.PI / 4), -0.13);
+  // the dark glass a player sees when it is out, just inside the lit one
+  ctx.batch.add("flat", ctx.M.flat, tint(new CylinderGeometry(0.085, 0.085, 0.23, 3, 1, true).translate(x, y, z).applyMatrix4(m), 0x4a3a28), false);
   ctx.batch.add("window", ctx.M.window, new BoxGeometry(0.16, 0.25, 0.16).translate(x, y, z).applyMatrix4(m), false);
   const p = new Vector3(x, y, z).applyMatrix4(m);
   ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 3, color: 0xffb060 });
   ctx.lamps.push(p);
+  byHand(p);
 }
 
 /** Builds the stall, the noticeboard, the barrow and the pennants between them. `covers` is true where they stand, so no grass grows through them. */
@@ -104,7 +109,8 @@ export function buildMarket(ctx: Ctx) {
   for (let k = 0; k < n; k++) {
     const a = at(k), b = at(k + 1), up = new Vector3(0, 0.02, 0);
     const tip = a.clone().lerp(b, 0.5).add(new Vector3(0, -0.3, 0)), p = a.clone().lerp(b, 0.18), q = a.clone().lerp(b, 0.82);
-    for (const [tris, color] of [[[a, b, b.clone().add(up)], 0x3f352b], [[p, tip, q], cloth[k % 4]]] as const) {
+    const string = k % 2 ? [] : [[[a, at(k + 2), at(k + 2).add(up)], 0x3f352b] as const];
+    for (const [tris, color] of [...string, [[p, tip, q], cloth[k % 4]] as const]) {
       const g = new BufferGeometry().setFromPoints([...tris, tris[0], tris[2], tris[1]]);
       ctx.batch.add("flat", ctx.M.flat, tint(g, color));
     }
@@ -133,7 +139,7 @@ export function buildSigns(ctx: Ctx) {
     parts.push(onSheet(new BoxGeometry(w, h, 0.06), cell(mark)).translate(0, y, z).applyMatrix4(m));
   for (const [x, z, yaw, mark] of SIGNS) {
     const m = frame(ctx, { x, z, yaw });
-    ctx.batch.add("flat", ctx.M.flat, tint(new BoxGeometry(0.14, 1.9, 0.14).translate(0, 0.95, 0).applyMatrix4(m), 0x4a3f34));
+    ctx.batch.add("flat", ctx.M.flat, tint(new CylinderGeometry(0.1, 0.1, 1.9, 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.95, 0).applyMatrix4(m), 0x4a3f34));
     ctx.col.circle(x, z, 0.15);
     plaque(m, mark, 1.1, 0.55, 1.62, 0.09);
   }
@@ -143,6 +149,7 @@ export function buildSigns(ctx: Ctx) {
   const mesh = new Mesh(merge(parts), new MeshLambertMaterial({ map: paintSheet(), vertexColors: true }));
   mesh.name = "hearthfen-signs";
   mesh.castShadow = true;
+  mesh.add(buildLanterns(ctx, MARKET.stall)); // the one thing here that hangs in the scene itself
   return tag(mesh, "prop");
 }
 

@@ -149,13 +149,23 @@ def write(out, script, pieces):
         for q in mm:
             x, y, z = (round((c - l) / s * m) for c, l, s, m in zip(q, lo, span, (2047, 1023, 2047)))
             raw += struct.pack("<I", x | y << 11 | z << 21)
-        for k in order:                                                                           # a face's corners always lie close together in the list
-            a, b, c = (at[i] for i in tris[k])
-            raw += struct.pack("<Hbb", a, b - a, c - a)
-        for k in order:                                                                           # colour in 16 bits (5, 6, 5), then three shades of 5 bits
+        paint, shades = [], []
+        for k in order:                                                                           # three shades of 5 bits, and a colour in 16 (5, 6, 5)
             r, g, b = (round(q / 255 * m) for q, m in zip(cols[k], (31, 63, 31)))
             x, y, z = (round(q / 255 * 31) for q in ao[k])
-            raw += struct.pack("<HH", r << 11 | g << 5 | b, x << 10 | y << 5 | z)
+            paint.append(r << 11 | g << 5 | b)
+            shades.append(x << 10 | y << 5 | z)
+        palette = sorted(set(paint))
+        raw += struct.pack(f"<{len(shades)}HH{len(palette)}H", *shades, len(palette), *palette) + bytes(palette.index(q) for q in paint)
+        steps, last = [], 0
+        for k in order:                                                                           # a face's corners always lie close together in the list
+            a, b, c = (at[i] for i in tris[k])
+            raw += struct.pack("<bb", b - a, c - a)
+            step, last = a - last, a
+            while step >= 127: steps.append(127); step -= 127                                     # a full step says another follows
+            while step <= -128: steps.append(-128); step += 128
+            steps.append(step)
+        raw += struct.pack(f"<{len(steps)}b", *steps)
         lines += [f"/** {doc}: {len(tris)} triangles, {n_low} on Low */", f'export const {name}_MESH = "{base64.b64encode(raw).decode()}";', ""]
         print(name, len(tris), "triangles,", n_low, "on Low, lowest", round(min(v.y for v in p.v), 3))
     open(out, "w").write("\n".join(lines[:-1]) + "\n")

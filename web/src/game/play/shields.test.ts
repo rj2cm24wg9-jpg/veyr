@@ -35,3 +35,10 @@ test("black iron weapons are not flat black and carry gold the steel ones do not
   }
   assert.ok(!colours("wpn_steel_sword").includes(0xb89244));
 });
+
+test("the Grave Iron Ward is its own tall shield, here and on other players", () => {
+  const ward = size("arm_gi_shield"), iron = size("arm_iron_shield"), kite = size("arm_steel_kite");
+  assert.ok(ward.z < 0.2 && ward.y > 0.7, `flat and tall: ${ward.y.toFixed(2)} x ${ward.z.toFixed(2)}`);
+  assert.ok(ward.y - iron.y > 0.05 && ward.x - kite.x > 0.05, "taller than the iron, broader than the kite");
+  assert.equal(shieldSent(shieldCode("arm_gi_shield")), "arm_gi_shield");
+});

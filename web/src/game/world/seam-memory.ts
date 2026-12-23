@@ -32,6 +32,18 @@ export function sinceBreak(id: string, at = Date.now()): number | null {
   return t === undefined ? null : (at - t) / 1000;
 }
 
+/** Where the spoil tub stands along the rails, and the ore each load in it came with (seam-tub.ts). */
+export type TubNote = { z: number; loads: string[] };
+export function noteTub(note: TubNote) {
+  try { localStorage.setItem(key("tub"), JSON.stringify(note)); } catch { /* storage unavailable */ }
+}
+export function tubNote(): TubNote | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key("tub")) ?? "null") as TubNote | null;
+    return saved && Number.isFinite(saved.z) && Array.isArray(saved.loads) ? { z: saved.z, loads: saved.loads.filter((o) => typeof o === "string") } : null;
+  } catch { return null; }
+}
+
 type Point = [number, number, number];
 /** Where the seam was struck, and when it broke, if it has. */
 type Wound = { at: Point; broke?: number };

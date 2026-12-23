@@ -1,9 +1,10 @@
 // The ore seams, played in Single Player: strike copper until it breaks, see the ore leap out and be paid, watch the
 // heap sprout, have it return and strike it again, all in Lanternvein; then a loose rock above ground. HEADLESS: counts are counts, never frame rate.
-//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores] [--loop]
+//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores] [--loop] [--tub]
 // --phone also reloads the page on a half-mined seam. --film takes four strikes, the break, the sweep and the return at true speed: the whole game steps 1/60 s a frame, a picture every other frame (seam-*.mp4, needs ffmpeg).
 // --ores takes only a blow and the break on coal, iron, grave iron and ruby, side by side.
 // --loop films the round: sound a rock, break it, walk where it points, work that one out, and see the first renew (seam-round.mp4 and stills).
+// --tub films the spoil tub: two seams broken into a tub three loads full, which goes out, is tipped and comes back (seam-tub.mp4).
 // --before takes the same views on a build from before this change. Needs a Vite dev server (it arranges a pick).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -14,6 +15,7 @@ import { arg, open } from "./lib/harness.mjs";
 const phone = process.argv.includes("--phone"), before = process.argv.includes("--before");
 const ores = process.argv.includes("--ores");
 const looping = process.argv.includes("--loop");
+const tubbing = process.argv.includes("--tub");
 const filming = process.argv.includes("--film");
 const out = arg("out", "seam-shots"), tag = (before ? "before-" : "") + (phone ? "phone-" : "");
 mkdirSync(out, { recursive: true });
@@ -130,6 +132,59 @@ try {
     await settle(3);
   };
   await wallAt(id);
+  if (tubbing) {
+    const note = () => page.evaluate(() => JSON.parse(localStorage.getItem(`veyrmarch.tub.${localStorage.getItem("veyrmarch.char") ?? "local"}`)));
+    // three loads in it already, as a reload would find it
+    await V("beat");
+    await page.evaluate(() => localStorage.setItem(`veyrmarch.tub.${localStorage.getItem("veyrmarch.char") ?? "local"}`, JSON.stringify({ z: 9.7, loads: ["stone", "tin", "copper"] })));
+    await enter("Quarrier");
+    await V("god", true);
+    await V("renderMin", 24);
+    await until(() => window.__veyr.mining().available);
+    // the save is a snapshot written behind the game, so a reload this soon can come up from before the pick was given
+    const kept = await count("wpn_stone_pick");
+    log("pick after the reload:", kept);
+    if (!kept) await sql("select vm_add_item($1::uuid, $2, 1)", [char, "wpn_stone_pick"]);
+    await sql("select vm_equip_def($1::uuid, $2)", [char, "wpn_stone_pick"]);
+    await V("refresh");
+    await descend();
+    const look = async (z) => {
+      const st = await V("state");
+      const [x, tz] = await page.evaluate(async (z) => { const { berth, railAt } = await import("/src/game/world/seam-tub.ts"); return [17000 + railAt(berth(z)).x, berth(z)]; }, z);
+      await V("face", Math.atan2(x - st.x, tz - st.z), 0.3);
+    };
+    const near = await seam("seam_mine_copper_1");
+    await stand("mine", near, 2.3, 0.4);
+    await strike(near.id);
+    await page.waitForTimeout(8000); // it rolls up in its own time
+    await shot("t1-beside-a-left-wall");
+    const a = await seam(id), b = await seam("seam_mine_stone_1");
+    await stand("mine", b, -2.2, 0.3);
+    while (await strike(b.id) > 1);
+    await stand("mine", a, -2.2, 0.3);
+    while (await strike(a.id) > 1);
+    await page.waitForTimeout(6000);
+    let stage = "first", since = 0;
+    await film("tub", 32, async (t) => {
+      const st = await V("state");
+      const go = async (next) => { stage = next; since = t; log(t.toFixed(1) + "s", next, JSON.stringify(await note())); };
+      const swing = async () => { if (st.action === "none" && /^Mine /.test((await V("prompt")) ?? "")) await V("interact"); };
+      if (stage === "first") { if ((await seam(a.id)).left) await swing(); else { await look(a.z); await go("load"); } }
+      else if (stage === "load") { if (t - since > 2.6) {
+        // nothing may be waited for while filming: the frames come only when asked for
+        await V("teleport", b.x - 2.2, b.z + 0.3, "mine"); await V("face", Math.atan2(2.2, -0.3), 0.24); await go("second");
+      } }
+      else if (stage === "second") { if ((await seam(b.id)).left) { if (t - since > 0.8) await swing(); } else { await look(b.z); await go("full"); } }
+      else if (stage === "full" && t - since > 3.2) { await V("face", Math.atan2(17000 - st.x, -st.z), 0.2); await go("away"); }
+      return stage === "away" && t - since > 13;
+    });
+    assert.equal(stage, "away");
+    assert.deepEqual((await note()).loads, [], "it was tipped");
+    assert.deepEqual(errors, []);
+    log("PASS");
+    await browser.close();
+    process.exit(0);
+  }
   if (looping) {
     // the seam that answered the last sounding, read from the game's own module
     const answer = () => page.evaluate(async () => {

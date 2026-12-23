@@ -15,8 +15,9 @@ export const now = () => performance.now() / 1000;
 /** Where the player last looked from: a blow comes from that side. */
 export const lens = new THREE.Vector3();
 
-function unpack(shape: SeamShape): THREE.BufferGeometry {
-  const bytes = Uint8Array.from(atob(SEAM_MESHES[shape]), (c) => c.charCodeAt(0));
+/** The facets a Blender script packed (ore_seam.py, ore_tub.py): each corner with the point its part moves about, and the part's number. */
+export function facets(packed: string) {
+  const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
   const view = new DataView(bytes.buffer), n = view.getUint16(0, true) * 3;
   const position = new Float32Array(n * 3), color = new Float32Array(n * 3), lump = new Float32Array(n * 4);
   let at = 2;
@@ -29,6 +30,11 @@ function unpack(shape: SeamShape): THREE.BufferGeometry {
       for (let c = 0; c < 3; c++) color[k * 3 + c] = (bytes[at++] / 255) ** 2.2;
     }
   }
+  return { n, position, color, lump };
+}
+
+function unpack(shape: SeamShape): THREE.BufferGeometry {
+  const { n, position, color, lump } = facets(SEAM_MESHES[shape]);
   // the rock has no pivots of its own: its facets are shared out among chunks, and each chunk moves about its middle
   const rock: number[] = [], middles: Point[] = [];
   for (let i = 0; i < n; i += 3) if (!lump[i * 4 + 3]) {

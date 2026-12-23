@@ -4372,3 +4372,36 @@ html.vm-sheet-page body {
   #root .vm-craftbook .vm-craft-detail { max-height: none; }
   #root .vm-craft-act { grid-template-columns: minmax(0, 1fr); }
 }
+/* ---- backpack sort, filter and pin (ui/BagGrid.tsx) ---- */
+#root .vm-bagbox { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; min-width: 0; }
+#root .vm-bagbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+#root .vm-bagsort { display: flex; }
+#root .vm-bagsort button, #root .vm-bagpin {
+  min-width: 48px; min-height: 44px; padding: 0 12px; border: 1px solid rgba(var(--gold-rgb), 0.3); background: linear-gradient(180deg, #221c16, #15110d);
+  color: var(--bone); font-family: var(--font-display); font-size: var(--fs-small); letter-spacing: 0.05em; cursor: pointer;
+}
+#root .vm-bagsort button + button { border-left: 0; }
+#root .vm-bagsort button:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
+#root .vm-bagsort button:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+#root .vm-bagsort button.on, #root .vm-bagpin.on { background: linear-gradient(180deg, rgba(var(--gold-rgb), 0.3), rgba(var(--gold-rgb), 0.12)), #1c1611; box-shadow: inset 0 -2px 0 var(--gold); }
+#root .vm-bagpin { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--r-sm); }
+#root .vm-bagpin > svg, #root .vm-bagpinned > svg { color: var(--gold); flex: none; }
+#root .vm-bagpin:disabled { opacity: 0.5; cursor: default; }
+#root .vm-bagcount { margin: 0 2px 0 auto; font-size: var(--fs-small); color: var(--bone); white-space: nowrap; }
+#root .vm-bagcell { position: relative; display: grid; min-width: 0; }
+#root .vm-bagcell > .vm-item { box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.45); }
+#root .vm-bagpinned { position: absolute; right: 3px; top: 3px; line-height: 0; pointer-events: none; filter: drop-shadow(0 1px 1px #000); }
+#root .vm-bagnone { grid-column: 1 / -1; display: grid; justify-items: center; gap: 12px; padding: 24px 12px; text-align: center; color: var(--bone); font-size: var(--fs-body); }
+#root .vm-bagnone p { margin: 0; max-width: 34ch; }
+#root .vm-bagnone .vm-mbtn { min-height: 44px; }
+#root .vm-pack:has(.vm-bagbox) .vm-bag-cats button { min-height: 44px; }
+@media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {
+  #root .vm-bagbar { gap: 2px 6px; }
+  #root .vm-bagsort button, #root .vm-bagpin { padding: 0 10px; }
+  #root .vm-bagcount { flex-basis: 100%; margin: 0 2px; }
+  #root .vm-bagnone { padding: 10px; gap: 8px; }
+}
+/* narrow rail: the longest name, Consumables, leaves room for its count */
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 641px) {
+  #root .vm-pack:has(.vm-bagbox) .vm-bag-cats button { letter-spacing: 0; gap: 4px; font-size: var(--fs-caption); }
+}

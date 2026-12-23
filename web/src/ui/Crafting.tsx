@@ -5,7 +5,7 @@ import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
 import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
-import { CRAFT_CATS, craftCategory, craftableTimes, type CraftCat } from "./craftCategory.ts";
+import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
 
 type Craft = Hud["crafts"][number];
 type Upgrade = Hud["stationUpgrades"][number];
@@ -32,6 +32,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const sel = shown.find((r) => r.key === selKey) ?? shown.find((r) => (r.up ? r.u.ok : r.c.ok)) ?? shown[0] ?? null;
   const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
   const n = Math.min(qty, max);
+  const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
 
   const craft = async (id: string, times: number) => {
     setBusy(true);
@@ -81,7 +82,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span className="vm-craft-text">
                   <b>{r.c.name}</b>
                   <MaterialSummary inputs={r.c.inputs} />
-                  <em className={r.c.can ? "" : "need"}>{r.c.stationLock ?? station}</em>
+                  <em className={r.c.can ? "" : "need"}>{craftLockNote(r.c) ?? station}</em>
                   {r.c.locked && <em className="need">Unlocks at level {r.c.level}</em>}
                 </span>
               </button>
@@ -123,7 +124,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
               <Needs inputs={sel.c.inputs} quantity={n} />
               <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>
-              {sel.c.stationLock && <p className="vm-craft-where need">{sel.c.stationLock}</p>}
+              {selLock && <p className="vm-craft-where need">{selLock}</p>}
               {sel.c.locked && <p className="vm-craft-where need">Unlocks at level {sel.c.level}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}
             </div>

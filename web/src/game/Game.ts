@@ -6510,6 +6510,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sunNdc.copy(camera.position).addScaledVector(sunDir, 800).project(camera);
     const sunSeen = sunNdc.z < 1 && Math.abs(sunNdc.x) < 1.5 && Math.abs(sunNdc.y) < 1.5;
     const openAir = !ZONES[P.zone].indoor || openSky || mode === "title";
+    post.setDaylight(ZONES[P.zone].indoor && mode !== "title" ? 0 : dayK);
     post.setSun(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, sunSeen && openAir ? profile.shafts * (0.25 + 0.45 * (1 - Math.min(1, sunDir.y * 1.4))) * dayK : 0, sun.color);
     const night = 1 - dayK;
     const baseGrade = mode === "title" || mode === "select" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);

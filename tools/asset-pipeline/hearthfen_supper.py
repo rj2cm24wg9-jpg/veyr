@@ -10,15 +10,15 @@ import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hearthfen_kit import DARK, GOLD, HIDE, IRON, MOSS, OAK, PALE, RUST, Piece, basket, sack, write
 
-LINEN, LINEN2, CRUST, CRUMB = (0xb0, 0xa0, 0x80), (0x9c, 0x8c, 0x6e), (0xa8, 0x6c, 0x34), (0xd6, 0xb4, 0x78)
+LINEN, LINEN2, CRUST, POLE = (0x9a, 0x8b, 0x6e), (0x86, 0x78, 0x5e), (0xa8, 0x6c, 0x34), (0x70, 0x5a, 0x43)
 CLAY, CHEESE = (0x9a, 0x5c, 0x3a), (0xd2, 0xa6, 0x4e)
 
 # ---- the supper table: an awning that falls towards the road, a trestle between two benches, a cask on its cradle
 s = Piece(23)
 for x in (-1.9, 1.9):
-    s.box((x, 1.1, 1.3), (0.12, 2.2, 0.12), DARK, wobble=0.012, skip=("bottom",))
-    s.box((x, 1.36, -1.3), (0.12, 2.72, 0.12), DARK, wobble=0.012, skip=("bottom",))
-s.box((0, 2.2, 1.3), (4.1, 0.09, 0.09), DARK)
+    s.box((x, 1.1, 1.3), (0.12, 2.2, 0.12), POLE, wobble=0.012, skip=("bottom",))
+    s.box((x, 1.36, -1.3), (0.12, 2.72, 0.12), POLE, wobble=0.012, skip=("bottom",))
+s.box((0, 2.2, 1.3), (4.1, 0.09, 0.09), POLE)
 for i in range(4):                                                                            # four widths of sailcloth, slack between the poles
     x0, x1 = -2.0 + i, -1.0 + i
     sag = lambda x: 0.13 * (1 - (x / 2.0) ** 2)
@@ -65,22 +65,31 @@ for k in range(4):
 
 # ---- the hitching rail: a saddle over it, and what the riders left beneath
 h = Piece(29)
-for x in (-1.25, 0, 1.25): h.box((x, 0.5, 0), (0.13, 1.0, 0.13), DARK, (0, 0.1 * x, 0), 0.012, 0.9, skip=("bottom",))
+for x in (-1.25, 1.25): h.box((x, 0.5, 0), (0.13, 1.0, 0.13), POLE, (0, 0.1 * x, 0), 0.012, 0.9, skip=("bottom",))
 h.box((0, 0.98, 0), (3.0, 0.11, 0.11), OAK, (0, 0, 0.012), 0.012)
-seat = [(-0.82, 1.2), (-0.66, 1.08), (-0.46, 1.09), (-0.34, 1.24)]                                 # the saddle's ridge, pommel to cantle
-for (xa, ya), (xb, yb) in zip(seat, seat[1:]):
-    for z in (-1, 1): h.sheet([(xa, ya, 0), (xb, yb, 0), (xb, yb - 0.17, z * 0.2), (xa, ya - 0.17, z * 0.2)], [(0, 1, 2, 3) if z < 0 else (3, 2, 1, 0)], HIDE)
-for z in (-1, 1):
-    h.sheet([(-0.86, 1.04, z * 0.13), (-0.32, 1.04, z * 0.13), (-0.36, 0.56, z * 0.25), (-0.8, 0.56, z * 0.25)], [(0, 1, 2, 3) if z < 0 else (3, 2, 1, 0)], (0x74, 0x40, 0x2a))
-    h.rod((-0.58, 0.95, z * 0.22), (-0.58, 0.46, z * 0.27), 0.018, (0x4c, 0x32, 0x20))
-    h.box((-0.58, 0.42, z * 0.27), (0.14, 0.03, 0.08), IRON)
-h.sheet([(0.42, 1.045, -0.07), (0.98, 1.045, -0.07), (0.98, 1.045, 0.07), (0.42, 1.045, 0.07), (0.96, 0.52, 0.13), (0.45, 0.56, 0.13), (0.96, 0.66, -0.12), (0.44, 0.62, -0.12)],
-        [(3, 2, 1, 0), (5, 4, 2, 3), (6, 7, 0, 1)], MOSS)                                           # a blanket airing
-h.box((0.66, 0.2, 0.42), (0.46, 0.4, 0.3), HIDE, (0.08, 0.25, 0), 0.02, 0.86, skip=("bottom",))     # pack, flap and the bedroll on it
+for z in (-1, 1):                                                                             # a striped cloth, the skirt with its round corner, the stirrup
+    side = lambda pts: h.add([(x, y, z * d) for x, y, d in pts], [tuple(range(len(pts))) if z < 0 else tuple(reversed(range(len(pts))))], side.c)
+    side.c = (0xa8, 0x98, 0x78); side([(-1.06, 1.05, 0.08), (-0.14, 1.05, 0.08), (-0.12, 0.66, 0.17), (-1.08, 0.66, 0.17)])
+    side.c = (0x74, 0x40, 0x2a); side([(-1.08, 0.66, 0.17), (-0.12, 0.66, 0.17), (-0.12, 0.56, 0.18), (-1.08, 0.56, 0.18)])
+    side.c = HIDE; side([(-0.94, 1.1, 0.14), (-0.3, 1.1, 0.14), (-0.28, 0.84, 0.22), (-0.46, 0.68, 0.24), (-0.72, 0.68, 0.24), (-0.9, 0.86, 0.22)])
+    if z > 0:
+        h.rod((-0.6, 1.0, 0.24), (-0.6, 0.5, 0.29), 0.016, (0x4c, 0x32, 0x20))
+        for e in (-1, 1): h.rod((-0.6, 0.51, 0.29), (-0.6 + e * 0.085, 0.36, 0.3), 0.014, IRON)
+        h.box((-0.6, 0.35, 0.3), (0.2, 0.025, 0.08), IRON)
+ridge = [(-1.0, 1.36, 0.05), (-0.88, 1.2, 0.15), (-0.6, 1.13, 0.16), (-0.38, 1.18, 0.11), (-0.28, 1.34, 0.04)]    # cantle, seat and pommel
+for (xa, ya, wa), (xb, yb, wb) in zip(ridge, ridge[1:]):
+    h.add([(xa, ya, -wa), (xb, yb, -wb), (xb, yb, wb), (xa, ya, wa)], [(3, 2, 1, 0)], (0x9a, 0x68, 0x40))
+    for z in (-1, 1): h.add([(xa, ya, z * wa), (xb, yb, z * wb), (xb, 1.06, z * 0.15), (xa, 1.06, z * 0.15)], [(0, 1, 2, 3) if z < 0 else (3, 2, 1, 0)], HIDE)
+for (x0, y0), (x1, y1) in (((0.4, 0.6), (1.0, 0.54)),):                      # a blanket airing, sagging at the hem
+    m = lambda a, b, k: a + (b - a) * k
+    for k0, k1, c in ((0, 0.68, MOSS), (0.68, 0.84, (0xa8, 0x98, 0x78)), (0.84, 1, MOSS)):
+        h.sheet([(x0, m(1.05, y0, k0), 0.07 + 0.07 * k0), (x1, m(1.05, y1, k0), 0.07 + 0.09 * k0), (x1, m(1.05, y1, k1), 0.07 + 0.09 * k1), (x0, m(1.05, y0, k1), 0.07 + 0.07 * k1)], [(3, 2, 1, 0)], c)
+h.sheet([(0.4, 1.05, -0.07), (1.0, 1.05, -0.07), (1.0, 1.05, 0.07), (0.4, 1.05, 0.07), (1.0, 0.7, -0.12), (0.4, 0.66, -0.12)], [(3, 2, 1, 0), (4, 5, 0, 1)], MOSS)
+h.box((0.66, 0.18, 0.42), (0.46, 0.4, 0.3), HIDE, (0.08, 0.25, 0), 0.02, 0.86, skip=("bottom",))     # pack, flap and the bedroll on it
 h.box((0.67, 0.33, 0.55), (0.42, 0.2, 0.07), (0x6d, 0x46, 0x2c), (-0.05, 0.25, 0), 0.01, skip=("back",))
 h.lathe((0.42, 0.49, 0.47), [(0, 0.095), (0.5, 0.095)], (0x8c, 0x80, 0x66), 7, (0x5c, 0x54, 0x44), (0, 0.25, -math.pi / 2), True)
-h.box((1.16, 0.13, 0.36), (0.36, 0.26, 0.26), (0x7c, 0x50, 0x30), (0, -0.4, 0), 0.02, 0.88, skip=("bottom",))
-h.lathe((-0.05, 0, 0.36), [(0, 0.15), (0.26, 0.19)], OAK, 8, (0x34, 0x44, 0x48))                       # a pail for the horses
+h.box((1.05, 0.11, 0.36), (0.34, 0.26, 0.26), (0x86, 0x66, 0x42), (0, -0.25, 0), 0.02, 0.88, skip=("bottom",))
+h.lathe((-0.05, 0, 0.36), [(0, 0.15), (0.26, 0.19)], OAK, 8, (0xb0, 0x92, 0x4c))                       # a pail of feed for the horses
 h.rod((1.42, 0, 0.3), (1.3, 1.62, 0.06), 0.022, PALE)                                                 # a walking staff
 h.detail = True
 h.lathe((-0.05, 0.17, 0.36), [(0, 0.18), (0.04, 0.186)], IRON, 8)

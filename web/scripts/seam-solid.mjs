@@ -1,6 +1,6 @@
-// The spoil tub as a solid thing, in the real game: walks a player into the parked tub, the heap and the buffer stop, stands in
+// The spoil tub as a solid thing, in the real game: walks a player into the parked tub, both heaps and the buffer stop, stands in
 // the way of the rolling tub, and mines the seam beside it; with --sound, renders a whole tip through the game's own audio
-// engine to a WAV (needs the audio line in zones/mine.ts, see Docs/ORE_SEAMS_HANDOVER.md).
+// engine to a WAV.
 //   node scripts/seam-solid.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--tier medium] [--sound]        needs a Vite dev server
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -15,8 +15,8 @@ const { browser, page, V, settle, enter, errors } = await open({
 });
 const t0 = Date.now(), log = (...a) => console.log(tag || "desk", `${Math.round((Date.now() - t0) / 1000)}s`, ...a);
 const where = () => page.evaluate(async () => {
-  const [{ railAt, TIP }, s] = [await import("/src/game/world/seam-line.ts"), window.__veyr.state()];
-  return { x: s.x, z: s.z, tip: railAt(TIP), stop: railAt(85.2), at74: railAt(74) };
+  const [{ railAt, TIPS }, s] = [await import("/src/game/world/seam-line.ts"), window.__veyr.state()];
+  return { x: s.x, z: s.z, tip: railAt(TIPS[1].z), near: railAt(TIPS[0].z), nearZ: TIPS[0].z, stop: railAt(85.2), at74: railAt(74) };
 });
 const keys = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); await settle(4); };
 const shot = async (name) => { await V("renderMin", 1); await settle(3); await page.screenshot({ path: join(out, `${tag}${name}.png`) }); await V("renderMin", 24); log(name); };
@@ -44,8 +44,8 @@ try {
         t += dt;
         // two blows of a pick on the seam, for a measure of how loud the tub is
         if (t > 20 && t - dt <= 20 || t > 21 && t - dt <= 21) { audio.gather("mat_iron_ore", { pos: { x: 1, y: 1, z: 68 } }); marks.push([t, "a pick blow"]); }
-        if (at.z !== goal || v) { const was = at.z; [at.z, v] = roll(at.z, v, goal, dt); says.roll(was, at.z, v); if (at.z === goal) marks.push([t, "stops at " + goal]); }
-        else if (goal === 66.4 && t > 7.5) { says.land(); marks.push([t, "a load lands"]); goal = 71.2; at.hold = t + 1.5; }
+        if (at.z !== goal || v) { const was = at.z; [at.z, v] = roll(at.z, v, goal, dt); says.roll(was, at.z, v, tipping > 3.2 ? 0 : goal === 71.2 ? 1 : 0.8); if (at.z === goal) marks.push([t, "stops at " + goal]); }
+        else if (goal === 66.4 && t > 7.5) { says.land(5); marks.push([t, "a load lands"]); goal = 71.2; at.hold = t + 1.5; }
         else if (goal === 71.2) { if (tipping < 0) marks.push([t, "tips"]); says.tip(Math.max(0, tipping), Math.max(0, tipping) + dt); tipping = Math.max(0, tipping) + dt; if (tipping > 3.2) { goal = 60; marks.push([t, "goes back"]); } }
       };
       for (let s = dt; s < S - 0.1; s += dt) void ctx.suspend(s).then(() => { frame(); ctx.resume(); });
@@ -70,7 +70,7 @@ try {
   await enter("Quarrier");
   await V("god", true);
   await V("renderMin", 24);
-  await page.evaluate(() => localStorage.setItem("veyrmarch.tub." + (localStorage.getItem("veyrmarch.char") ?? "local"), JSON.stringify({ z: 74, loads: ["gold", "silver"], heap: ["iron", "gold", "sapphire", "graveiron"] })));
+  await page.evaluate(() => localStorage.setItem("veyrmarch.tub." + (localStorage.getItem("veyrmarch.char") ?? "local"), JSON.stringify({ z: 74, loads: ["gold", "silver"], heap: ["iron", "gold", "sapphire", "graveiron"], upper: ["copper", "tin", "stone", "copper"] })));
   await V("loadZone", "mine");
   await V("teleport", 17004, 70, "mine");
   await settle(8);
@@ -91,6 +91,8 @@ try {
   const mid = [17000 + p.tip.x - 2.25 * Math.cos(p.tip.yaw), 71.2 + 2.25 * Math.sin(p.tip.yaw)];
   await against("2-heap", mid[0] + 3, mid[1], -Math.PI / 2, (near) => { const d = near(...mid); log("nearest the middle of the heap", d.toFixed(2)); assert.ok(d > 1.3 && d < 1.8); });
   await against("3-tub", 17000 + p.at74.x + 2.4, 74, -Math.PI / 2, (near) => { const d = near(17000 + p.at74.x, 74); log("nearest the middle of the tub", d.toFixed(2)); assert.ok(d > 0.79 && d < 1.3); });
+  const near = [17000 + p.near.x + 2.25 * Math.cos(p.near.yaw), p.nearZ - 2.25 * Math.sin(p.near.yaw)];
+  await against("5-near-heap", near[0], near[1] - 3, 0, (closest) => { const d = closest(...near); log("nearest the middle of the near heap", d.toFixed(2)); assert.ok(d > 1.3 && d < 1.8); });
   // back against the stop, looking up the gallery: the camera stays inside the mine, as it would with nothing there
   await V("teleport", 17000 + p.stop.x, 84.5, "mine"); await V("face", Math.PI, 0.3); await V("camDistance", 5.4); await page.waitForTimeout(3000); // it eases into place
   const { eye, open, hung } = await page.evaluate(async () => {

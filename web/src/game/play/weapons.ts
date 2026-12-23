@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
+import { BRONZE_COL } from "../engine/bronze-armour.ts";
+import { bronzeShield } from "./bronze-shield.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 
 const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
@@ -31,8 +33,8 @@ function blade(len: number, w: number, color: number, shininess = 70) {
 }
 
 /** What other players are told about a shield: 1 wood, 2 iron, 3 steel, 4 grave iron (any non-zero still reads as "has a shield"). */
-const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"];
-export const shieldCode = (id: string | undefined) => (id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
+const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield", "arm_home_bronze_shield"];
+export const shieldCode = (id: string | undefined) => (id === "arm_home_bronze_shield" ? 5 : id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
 export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
 
 export function weaponModel(id: string): THREE.Group {
@@ -180,6 +182,7 @@ function metalOf(id: string, tier: number) {
   if (id === "wpn_ember_sword") return 0xd8a070;
   if (id === "wpn_finlay_longsword") return 0x2a2c30;
   if (id === "wpn_fangbreaker") return 0xe8e0cc;
+  if (id.startsWith("wpn_home_bronze_")) return BRONZE_COL.base; // yellower than copper
   return tier === 6 ? 0x55535f : tier > 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
 }
 
@@ -247,6 +250,7 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       break;
     }
     case "shield": {
+      if (id === "arm_home_bronze_shield") { bronzeShield(g); break; }
       if (id === "arm_gi_shield") {
         // the Grave Iron Ward: a tall coffin of a shield, bone-crossed
         const coffin = (k: number, depth: number) => {

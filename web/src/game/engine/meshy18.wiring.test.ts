@@ -64,9 +64,9 @@ test("non-shield weapons get no MESHY-18 held visual (axe and pick are WEAPONS-0
 });
 
 test("only the wooden shields get the round wood visual, so each tier keeps its own shield", () => {
-  for (const id of ["arm_stump_shield", "arm_home_bronze_shield"])
+  for (const id of ["arm_stump_shield"])
     assert.equal(resolveMeshy18Held({ id, family: "shield", moveset: "shield" })?.key, "shared_shield_round_wood", id);
-  for (const id of ["arm_iron_shield", "arm_steel_kite"]) assert.equal(resolveMeshy18Held({ id, family: "shield", moveset: "shield" }), null, id);
+  for (const id of ["arm_home_bronze_shield", "arm_iron_shield", "arm_steel_kite"]) assert.equal(resolveMeshy18Held({ id, family: "shield", moveset: "shield" }), null, id);
 });
 
 test("KTX2 routing covers all 8 shipped GLBs and no WebP model", () => {

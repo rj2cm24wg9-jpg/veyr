@@ -101,8 +101,8 @@ test('meshy18Ktx2Urls includes every main GLB', () => {
 // MESHY18_HELD – derived held-item map
 // ---------------------------------------------------------------------------
 
-test('MESHY18_HELD has exactly 2 entries (both shield item ids)', () => {
-  assert.equal(MESHY18_HELD.size, 2);
+test('MESHY18_HELD has exactly 1 entry (the wooden shield item id)', () => {
+  assert.equal(MESHY18_HELD.size, 1);
 });
 
 test('MESHY18_HELD entries reference a real registry key with a valid hand slot', () => {
@@ -122,11 +122,8 @@ test('MESHY18_HELD maps arm_stump_shield to the round wood shield on handslot.l'
   assert.equal(entry.slot, 'handslot.l');
 });
 
-test('MESHY18_HELD maps arm_home_bronze_shield to the round wood shield on handslot.l', () => {
-  const entry = MESHY18_HELD.get('arm_home_bronze_shield');
-  assert.ok(entry);
-  assert.equal(entry.key, 'shared_shield_round_wood');
-  assert.equal(entry.slot, 'handslot.l');
+test('the Bronze Round Shield is not mapped to the wooden model (it is drawn in code)', () => {
+  assert.equal(MESHY18_HELD.has('arm_home_bronze_shield'), false);
 });
 
 // ---------------------------------------------------------------------------

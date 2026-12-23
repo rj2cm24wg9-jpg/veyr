@@ -102,9 +102,8 @@ test("CREDITS.md carries the Meshy credit line and names every shipped model", (
   for (const a of MESHY18) assert.ok(credits.includes(a.file), a.file);
 });
 
-test("held-visual map is exactly the two shield item ids", () => {
+test("held-visual map is exactly the wooden shield item id", () => {
   assert.deepEqual(Object.fromEntries(MESHY18_HELD), {
     arm_stump_shield: { key: "shared_shield_round_wood", slot: "handslot.l" },
-    arm_home_bronze_shield: { key: "shared_shield_round_wood", slot: "handslot.l" },
   });
 });

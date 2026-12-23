@@ -41,7 +41,7 @@ export interface Meshy18Asset {
 export const MESHY18: readonly Meshy18Asset[] = [
   {
     key: 'shared_shield_round_wood', file: 'shared_shield_round_wood.glb', gateClass: 'hero_prop', tris: 312,
-    role: { kind: 'held', slot: 'handslot.l', itemIds: ['arm_stump_shield', 'arm_home_bronze_shield'] }, licence: 'CC-BY-4.0',
+    role: { kind: 'held', slot: 'handslot.l', itemIds: ['arm_stump_shield'] }, licence: 'CC-BY-4.0',
   },
   {
     key: 'over_tree_pine_solitary', file: 'over_tree_pine_solitary.glb', gateClass: 'tree', tris: 718,

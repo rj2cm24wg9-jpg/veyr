@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
@@ -515,7 +516,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   for (const [x, z] of [[12.8, 6.4], [13.4, 5.6], [-11.4, -6.2]] as const) barrel(ctx, W(x), z);
   sack(ctx, W(10.4), -11.4);
   hay(ctx, W(16.6), -12.4, 0.4);
-  root.add(signpost(ctx, W(-12.6), 2.6, Math.PI / 2, new THREE.MeshLambertMaterial({ map: signTex("trade"), vertexColors: true })));
+  root.add(signpost(ctx, W(-12.6), 2.6, Math.PI / 2, surface({ map: signTex("trade"), vertexColors: true })));
 
   // ------------------------------------------------------------ Holt's smithy (anvil at the blacksmith spot, hearth by the forge)
   {
@@ -540,7 +541,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     const cp = f.at(4.4, 0, 0.6);
     for (let i = 0; i < 3; i++) crate(ctx, cp.x + i * 0.3, cp.z - i * 0.5, 0.6, rot + i);
     const sp = f.at(4.0, 0, 3.4);
-    root.add(signpost(ctx, sp.x, sp.z, rot, new THREE.MeshLambertMaterial({ map: signTex("anvil"), vertexColors: true })));
+    root.add(signpost(ctx, sp.x, sp.z, rot, surface({ map: signTex("anvil"), vertexColors: true })));
     // a coal heap (Holt's quest is about coal)
     const coal = rockGeo(71, false, 0x2a2828);
     const cpos = f.at(-4.2, 0, 1.6);
@@ -631,7 +632,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       col.box(W(x), z, 2.0, 0.8, a);
     }
     lamp(ctx, W(23.2), 17.0, Math.PI);
-    root.add(signpost(ctx, W(29.6), 20.4, Math.PI, new THREE.MeshLambertMaterial({ map: signTex("bed"), vertexColors: true })));
+    root.add(signpost(ctx, W(29.6), 20.4, Math.PI, surface({ map: signTex("bed"), vertexColors: true })));
   }
 
   // ------------------------------------------------------------ Castellan Voss's hall
@@ -1006,7 +1007,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     fence(ctx, [[W(-78), -64], [W(-72), -64], [W(-72), -72], [W(-78), -72], [W(-78), -68.6]]);
     cabbages(ctx, W(-113), -55.6, 3.0, 2.4);
     lamp(ctx, W(-91.4), -55.2, Math.PI);
-    root.add(signpost(ctx, W(-66), -9, Math.PI * 0.8, new THREE.MeshLambertMaterial({ map: signTex("trade"), vertexColors: true })));
+    root.add(signpost(ctx, W(-66), -9, Math.PI * 0.8, surface({ map: signTex("trade"), vertexColors: true })));
   }
 
   // ------------------------------------------------------------ the bandit camp on the old quarry road
@@ -1206,7 +1207,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ the causeway, the chain and its seal
   const chain = { open: env.flag("causeway"), p: env.flag("causeway") ? 1 : 0, sounded: env.flag("causeway") };
   const chainLinks = 26;
-  const linkMat = new THREE.MeshPhongMaterial({ color: 0x3a3b3e, shininess: 50, specular: 0x666666 });
+  const linkMat = surface({ color: 0x5a5c61, roughness: 0.48, metalness: 0.85 });
   const linkGeo = new THREE.TorusGeometry(0.13, 0.042, 5, 10);
   linkGeo.scale(1.55, 1, 1);
   const links = new THREE.InstancedMesh(linkGeo, linkMat, chainLinks);
@@ -1215,10 +1216,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   root.add(links);
   const seal = new THREE.Group();
   {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 14), new THREE.MeshLambertMaterial({ color: 0x8e2f2f }));
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 14), surface({ color: 0x8e2f2f, roughness: 0.42 }));
     disc.rotation.x = Math.PI / 2;
     disc.position.y = -0.34;
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.02), new THREE.MeshLambertMaterial({ color: 0x2f3a4a }));
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.02), surface({ color: 0x2f3a4a }));
     ribbon.position.y = -0.14;
     seal.add(disc, ribbon);
     root.add(seal);
@@ -1263,7 +1264,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(-22), -150, 0.3);
     col.box(W(0), CHAIN_Z, postX * 2, 0.6, 0, () => !chain.open);
     anchors.causeway = new THREE.Vector3(W(0), DECK_H, CHAIN_Z);
-    root.add(signpost(ctx, W(-4.2), -118, Math.PI, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
+    root.add(signpost(ctx, W(-4.2), -118, Math.PI, surface({ map: signTex("north"), vertexColors: true })));
   }
   const linkM = new THREE.Matrix4();
   const linkQ = new THREE.Quaternion();
@@ -1339,9 +1340,9 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     box("stone", 0.72, 0.3, 0.55, f, 0, 0.78, 0, 0, 0.25, 0, 0xb0a5a0);
     col.circle(f.x, f.z, 0.7);
   }
-  root.add(signpost(ctx, W(-150), 4.2, -Math.PI / 2, new THREE.MeshLambertMaterial({ map: signTex("east"), vertexColors: true })));
-  root.add(signpost(ctx, W(6.2), 60.4, Math.PI * 0.85, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
-  root.add(signpost(ctx, W(58.6), 152, Math.PI, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
+  root.add(signpost(ctx, W(-150), 4.2, -Math.PI / 2, surface({ map: signTex("east"), vertexColors: true })));
+  root.add(signpost(ctx, W(6.2), 60.4, Math.PI * 0.85, surface({ map: signTex("north"), vertexColors: true })));
+  root.add(signpost(ctx, W(58.6), 152, Math.PI, surface({ map: signTex("north"), vertexColors: true })));
   for (const [x, z] of [[-120, 3.8], [-82, -3.8], [30, 62.8], [3.6, -88]] as const) {
     const f = F(x, z, r() * 3);
     box("stone", 0.5, 1.0, 0.36, f, 0, 0.4, 0, 0, 0, 0.03, 0xd8d0c0);
@@ -1574,7 +1575,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   batch.build(root);
 
   // banners: one mesh, one material, waved per vertex
-  const bannerMat = new THREE.MeshLambertMaterial({ map: bannerTex(), side: THREE.DoubleSide });
+  const bannerMat = surface({ map: bannerTex(), side: THREE.DoubleSide });
   const bannerGeos: THREE.BufferGeometry[] = [];
   const bannerInfo: { start: number; count: number; nx: number; nz: number; h: number; w: number; ph: number }[] = [];
   let vcount = 0;

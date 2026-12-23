@@ -20,7 +20,9 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   const [knob, setKnob] = useState<{ ox: number; oy: number; kx: number; ky: number } | null>(null);
 
   const first = hud.view.first;
-  const canLock = first && !hud.home?.building && !hud.home?.chest;
+  const canLock = first && !hud.home?.chest;
+  const building = useRef(false);
+  building.current = !!hud.home?.building;
   const mouseHeld = useRef(new Set<number>());
   useEffect(() => {
     const el = layer.current!;
@@ -40,6 +42,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     const unlock = () => {
       el.classList.toggle("is-locked", document.pointerLockElement === el);
       if (document.pointerLockElement !== el) release();
+      else if (building.current) api.look(0, 0); // the ghost goes from the cursor to the centre of the view
     };
     const turn = (e: MouseEvent) => {
       if (canLock && document.pointerLockElement === el) api.look(e.movementX * 0.55, e.movementY * 0.6);
@@ -59,7 +62,10 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     const el = layer.current!;
     if (e.pointerType === "mouse" && canLock) {
       if (document.pointerLockElement === el) {
-        if (e.button === 0 || e.button === 2) {
+        if (building.current) {
+          if (e.button === 0) api.build("place");
+          else if (e.button === 2) api.build("rotate");
+        } else if (e.button === 0 || e.button === 2) {
           mouseHeld.current.add(e.button);
           api.press(e.button === 2 ? "blockDown" : "attackDown");
         }
@@ -82,7 +88,10 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     } else looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0, mouse: e.pointerType === "mouse" });
   };
   const move = (e: RPE<HTMLDivElement>) => {
-    if (hud.home?.building && e.pointerType === "mouse") api.aimBuild(e.clientX, e.clientY);
+    if (hud.home?.building && e.pointerType === "mouse") {
+      if (document.pointerLockElement === layer.current) return;
+      api.aimBuild(e.clientX, e.clientY);
+    }
     const s = stick.current;
     if (s && s.id === e.pointerId) {
       let dx = e.clientX - s.ox;
@@ -135,6 +144,8 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     if (l) {
       looks.current.delete(e.pointerId);
       if (hud.home?.building && l.moved < 6 && e.type !== "pointercancel") {
+        // in first person the first click takes the mouse for looking; it places only where the browser refuses that
+        if (l.mouse && document.pointerLockElement === layer.current) return;
         api.aimBuild(e.clientX, e.clientY);
         if (l.mouse && e.button === 0) api.build("place");
       } else if (l.mouse && l.moved < 6 && e.type === "pointerup" && document.pointerLockElement !== layer.current) {

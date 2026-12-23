@@ -31,7 +31,11 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const next = settlement.next;
   return (
     <>
-      <div className="vm-home-reticle" aria-hidden="true" />
+      <div className={`vm-home-reticle ${valid ? "is-valid" : "is-invalid"}`} aria-hidden="true" />
+      {home.first && <div className={`vm-build-aim ${valid ? "is-valid" : "is-invalid"}`} aria-hidden="true">
+        <strong><b>{valid ? "✓" : "✕"}</b> {removing ? "Salvage" : piece}{status ? ` · ${status}` : ""}</strong>
+        <span>{pad ? "A place · Y rotate · X salvage" : `Click ${removing ? "remove" : "place"} · ${key("rotate")} rotate · Wheel pick · ${key("salvage")} ${removing ? "build" : "salvage"}`}</span>
+      </div>}
       <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={count} data-valid={valid}>
         <header>
           <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <Capacity count={count} limit={limit} unit="pieces placed" /></h2></div>
@@ -61,7 +65,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           <button aria-label={removing ? "Leave salvage mode" : "Enter salvage mode"} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
           <button aria-label={`${removing ? "Remove piece" : `Place ${piece}`}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`} disabled={!valid || busy} onClick={() => api.build("place")}>{removing ? "Remove" : "Place"} <kbd>{pad ? "A" : key("place")}</kbd></button>
         </div>
-        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `Aim and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
+        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `${home.first ? "Look" : "Aim"} and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
       </section>
     </>
   );

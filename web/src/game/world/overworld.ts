@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
@@ -17,9 +18,11 @@ import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
 import {
-  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
+  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, toyBlock, trough, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
 import { buildVillageHouse } from "./village-kit";
+import { MARKET, buildMarket, buildSigns } from "./hearthfen-market";
+import { buildWell } from "./hearthfen-well";
 import { buildPlacedLandmarks } from "./landmark-kit";
 
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
@@ -88,9 +91,10 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const bell = bellFrame(ctx, BELL.x - 6.5, BELL.z, 0.2);
   root.add(bell);
   anchors.bell = new THREE.Vector3(BELL.x - 6.5, 0, BELL.z);
-  well(ctx, -3.6, -6);
+  const wellYard = buildWell(ctx);
   anchors.well = new THREE.Vector3(-3.6, 0, -6);
-  stall(ctx, 6.4, -4.5, -Math.PI / 2 + 0.2);
+  const market = buildMarket(ctx);
+  crate(ctx, 6.17, -2.62, 0.6, MARKET.stall.yaw);
   anchors.stall = new THREE.Vector3(4.6, 0, -4.2);
   palisade(ctx, VILLAGE.x, VILLAGE.z, VILLAGE.r, [Math.PI / 2, -Math.PI / 2, 0], 2.8);
   // yards and clutter
@@ -131,14 +135,8 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   put(ctx, "metal", new THREE.BoxGeometry(0.16, 0.16, 0.06), cf, 0, 0.55, 0.31, 0, 0, 0, 0xb87333);
   col.box(-8.3, -16.0, 1.1, 0.7, 0.25 + Math.PI / 2);
 
-  // signs
-  const signs: [number, number, number, Parameters<typeof signTex>[0]][] = [
-    [8.2, 12.6, -0.3, "anvil"], [4.2, 15.8, 0.3, "bench"], [16.6, -8.8, -1.2, "hive"], [-7.0, -9.6, 1.4, "bed"],
-    [4.2, 27.6, Math.PI, "north"], [27.5, 3.4, -Math.PI / 2, "east"], [8.6, -3.2, -1.2, "trade"],
-  ];
-  for (const [x, z, rr, mark] of signs)
-    root.add(signpost(ctx, x, z, rr, new THREE.MeshLambertMaterial({ map: signTex(mark), vertexColors: true })));
-
+  // signs, and what is pinned to the noticeboard
+  root.add(buildSigns(ctx));
   // ------------------------------------------------------------ the forest
   const scatters: Cullable[] = [];
   const kinds: TreeKind[] = ["oak", "beech", "pine", "young"];
@@ -286,6 +284,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     if (r() > keep) continue;
     if (fbm(x * 0.15, z * 0.15, 2) < 0.38) continue;
     const s = 0.75 + r() * 0.55;
+    if (market.covers(x, z) || wellYard.covers(x, z)) { r(); r(); continue; }
     grassSets[i % 2].add(x, h(x, z) - 0.02, z, r() * 6, s, s * (0.8 + r() * 0.5));
   }
   for (let i = 0; i < 30000; i++) {
@@ -297,6 +296,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     for (const c of CLEARINGS) if (Math.hypot(x - c.x, z - c.z) < c.r + 4) keep = 0.95;
     if (r() > keep) continue;
     const s = 0.8 + r() * 0.6;
+    if (market.covers(x, z) || wellYard.covers(x, z)) { r(); r(); continue; }
     meadow.add(x, h(x, z) - 0.015, z, r() * 6, s, s * (0.7 + r() * 0.7));
   }
 
@@ -483,7 +483,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     leaf.castShadow = true;
     pivot.add(leaf);
     for (const y of [1.4, 4.3, 7.2]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 3.1), new THREE.MeshLambertMaterial({ color: 0x55595e }));
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 3.1), surface({ color: 0x6d7278, roughness: 0.5, metalness: 0.8 }));
       band.position.set(0, y, -s * 1.6);
       pivot.add(band);
     }
@@ -528,7 +528,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   // ------------------------------------------------------------ resource nodes
   const nodes: NodeDef[] = [];
   const nodeMats = {
-    flint: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    flint: surface({ vertexColors: true }),
   };
   const mkNode = (id: string, kind: NodeKind, x: number, z: number, max: number) => {
     const y = h(x, z);
@@ -737,9 +737,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   // a toy block that does not belong, and more of them on Cookie's hill
   const toyBlocks: THREE.Mesh[] = [];
   const blockMats = [
-    new THREE.MeshLambertMaterial({ map: blockTex("A", "#8e2f2f") }),
-    new THREE.MeshLambertMaterial({ map: blockTex("B", "#b5893a") }),
-    new THREE.MeshLambertMaterial({ map: blockTex("C", "#cdbba6") }),
+    surface({ roughness: 0.62, map: blockTex("A", "#8e2f2f") }),
+    surface({ roughness: 0.62, map: blockTex("B", "#b5893a") }),
+    surface({ roughness: 0.62, map: blockTex("C", "#cdbba6") }),
   ];
   toyBlocks.push(toyBlock(root, -3.6, h(-3.6, 121) + 0.35, 121, 1.1, [0.3, 0.6, 0.2], blockMats[0]));
   col.circle(-3.6, 121, 0.8);
@@ -777,7 +777,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   }
   const key = new THREE.Group();
   {
-    const brass = new THREE.MeshPhongMaterial({ color: 0xb5893a, shininess: 80, specular: 0x886633 });
+    const brass = surface({ color: 0xd8a850, roughness: 0.32, metalness: 0.9 });
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 10), brass);
     shaft.position.y = 3;
     key.add(shaft);
@@ -863,7 +863,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     put(ctx, "thatch", new THREE.ConeGeometry(0.4, 0.3, 8), f, 0, 2.45, 0, 0, 0, 0, 0xffe0b0);
     col.circle(58, -16, 0.3);
   }
-  root.add(signpost(ctx, 70, 3.4, -Math.PI / 2, new THREE.MeshLambertMaterial({ map: signTex("east"), vertexColors: true })));
+  root.add(signpost(ctx, 70, 3.4, -Math.PI / 2, surface({ map: signTex("east"), vertexColors: true })));
   for (let i = 0; i < 40; i++) {
     const x = GATE.x + 10 + r() * 125;
     const z = (r() < 0.5 ? -1 : 1) * (14 + r() * 56);
@@ -883,9 +883,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     col.circle(wx, wz, 3.4);
     for (let i = 0; i < 4; i++) {
       const arm = new THREE.Group();
-      const spar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 7.5, 0.18), new THREE.MeshLambertMaterial({ color: 0x5b4632 }));
+      const spar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 7.5, 0.18), surface({ color: 0x5b4632 }));
       spar.position.y = 3.75;
-      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.6, 0.05), new THREE.MeshLambertMaterial({ color: 0xcdbba6 }));
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.6, 0.05), surface({ color: 0xcdbba6, roughness: 0.95 }));
       cloth.position.set(0.9, 4.4, 0);
       arm.add(spar, cloth);
       arm.rotation.z = (i / 4) * Math.PI * 2;
@@ -899,7 +899,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const banners: THREE.Mesh[] = [];
   {
     const bx = VOSS.x + 4;
-    const bMat = new THREE.MeshLambertMaterial({ map: bannerTex(), side: THREE.DoubleSide });
+    const bMat = surface({ roughness: 0.95, map: bannerTex(), side: THREE.DoubleSide });
     for (let z = -60; z <= 60; z += 3.2) {
       if (Math.abs(z) < 3) continue;
       const f = new Frame(bx, h(bx, z), z, 0);

@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
-import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
+import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKey, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
+import { groundAlongRay } from "../systems/build-site";
 import type { Colliders } from "./collide";
 
 const timber = 0x805033;
@@ -90,8 +92,10 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
 export function createHomesteadView(col: Colliders, groundAt: (x: number, z: number) => number) {
   const root = new THREE.Group();
   root.name = "Hearthfen homestead";
-  const solid = tag(new THREE.MeshLambertMaterial({ vertexColors: true }), "building");
-  const preview = tag(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), "building");
+  const solid = tag(surface({ vertexColors: true }), "building");
+  // The ghost keeps the piece's own timber and stone under a tint, with its edges drawn, so its shape and facing read up close.
+  const preview = tag(surface({ vertexColors: true, transparent: true, opacity: 0.66, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), "building");
+  const outline = tag(new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9, depthTest: false }), "building");
   // A single 2 m cell outline that follows the ghost, showing the snap cell.
   const grid = tag(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([
     -1, 0.027, -1, 1, 0.027, -1, 1, 0.027, -1, 1, 0.027, 1,
@@ -112,6 +116,15 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   const ghost = tag(new THREE.Mesh(geometry("floor"), preview), "building", "homestead");
   ghost.visible = false;
   root.add(ghost);
+  const edges = new Map<PieceKind, THREE.BufferGeometry>();
+  const lines = tag(new THREE.LineSegments(new THREE.BufferGeometry(), outline), "building", "homestead");
+  lines.visible = false;
+  root.add(lines);
+  function edgesOf(kind: PieceKind) {
+    let geo = edges.get(kind);
+    if (!geo) edges.set(kind, geo = new THREE.EdgesGeometry(geometry(kind), 40));
+    return geo;
+  }
   const batches = new Map<PieceKind, { mesh: THREE.InstancedMesh; pieces: Piece[] }>();
   const matrix = new THREE.Matrix4();
   const ray = new THREE.Raycaster();
@@ -156,27 +169,37 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
           const yaw = radians(p);
           matrix.makeRotationY(yaw).setPosition(at.x, yOf(p), at.z);
           batch.mesh.setMatrixAt(index, matrix);
-          const top = isWall(p.kind) ? PLOT.height : undefined;
+          // colliders compare against the mover's world height, so the eaves are measured from the ground the wall stands on;
+          // the same 0.3 m allowance as walkHeight lets somebody on a neighbouring roof cross where the ground slopes
+          const top = isWall(p.kind) ? groundAt(at.x, at.z) + PLOT.height - 0.3 : undefined;
           for (const [dx, dz, w, d] of BUILD[p.kind].collision ?? []) scoped.box(at.x + dx * Math.cos(yaw) + dz * Math.sin(yaw), at.z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, d, yaw, undefined, undefined, top);
         }
         batch.mesh.instanceMatrix.needsUpdate = true;
         batch.mesh.computeBoundingSphere();
       }
     },
-    aim(camera: THREE.Camera, ndc: THREE.Vector2, remove: boolean) {
+    /** What the player is pointing at. `atEye` stops the sight line at pieces already standing, so a chest goes in front of a wall and not behind it. */
+    aim(camera: THREE.Camera, ndc: THREE.Vector2, remove: boolean, atEye = false) {
       ray.setFromCamera(ndc, camera);
-      if (remove) {
-        const results = ray.intersectObjects([...batches.values()].filter((b) => b.mesh.count).map((b) => b.mesh), false);
+      let wall: THREE.Vector3 | undefined;
+      let wallAt = Infinity;
+      if (remove || atEye) {
+        const results = ray.intersectObjects([...batches].filter(([kind, b]) => b.mesh.count && (remove || BUILD[kind].footprint !== "floor")).map(([, b]) => b.mesh), false);
         const first = results[0];
         const batch = first && [...batches.values()].find((b) => b.mesh === first.object);
-        if (batch && first.instanceId !== undefined) return { point: first.point, piece: batch.pieces[first.instanceId] };
+        if (remove && batch && first.instanceId !== undefined) return { point: first.point, piece: batch.pieces[first.instanceId] };
+        if (!remove && first) { wallAt = first.distance; wall = first.point.addScaledVector(ray.ray.direction, -0.12); }
       }
-      const point = ray.ray.intersectPlane(plane, hit);
+      const { origin, direction } = ray.ray;
+      const land = groundAlongRay(origin, direction, 40, groundAt);
+      if (wall && (!land || origin.distanceTo(hit.set(land.x, land.y, land.z)) > wallAt)) return { point: wall, piece: undefined };
+      if (land) return { point: hit.set(land.x, land.y, land.z), piece: undefined };
+      const point = atEye ? null : ray.ray.intersectPlane(plane, hit);
       return point ? { point, piece: undefined } : null;
     },
     preview(p: Piece | null, ok: boolean, removing = false) {
       grid.visible = !!p;
-      ghost.visible = !!p;
+      ghost.visible = lines.visible = !!p;
       if (!p) return;
       const { x, z } = piecePoint(p);
       const y = yOf(p);
@@ -184,7 +207,16 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       ghost.geometry = geometry(p.kind);
       ghost.position.set(x, y + 0.022, z);
       ghost.rotation.y = radians(p);
-      preview.color.setHex(ok ? removing ? 0xffba54 : 0x70ed9a : 0xff5c54);
+      const tint = ok ? removing ? 0xffba54 : 0x70ed9a : 0xff5c54;
+      preview.color.setHex(tint);
+      preview.emissive.setHex(tint).multiplyScalar(0.32);
+      outline.color.setHex(tint);
+      grid.material.color.setHex(tint);
+      lines.geometry = edgesOf(p.kind);
+      lines.position.copy(ghost.position);
+      lines.rotation.y = ghost.rotation.y;
+      // looking at what was just built: outline it, and leave the piece itself in view
+      if (!removing && batches.get(p.kind)?.pieces.some((q) => pieceKey(q) === pieceKey(p))) ghost.visible = false;
     },
     walkHeight(x: number, z: number, previous: number, base: number) {
       if (!active) return base;
@@ -214,6 +246,8 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       for (const geo of geos.values()) geo.dispose();
       solid.dispose();
       preview.dispose();
+      outline.dispose();
+      for (const geo of edges.values()) geo.dispose();
     },
   };
 }

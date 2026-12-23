@@ -71,6 +71,9 @@ face([Vector((-w, LOW + 0.02, -l)), Vector((w, LOW + 0.02, -l)), Vector((w, LOW 
 for s in (-1, 1):
     box((s * 0.3, 0.39, 0), (0.06, 0.055, 0.74), DARK, 5)
     box((0, 0.4, s * 0.76), (0.4, 0.06, 0.045), DARK, 5)
+    # and a tail board to stand on, held by an iron
+    box((0, 0.36, s * 0.95), (0.3, 0.025, 0.15), WOOD, 5, hidden=((2, -s),))
+    box((0, 0.32, s * 0.9), (0.05, 0.015, 0.2), IRON, 5, hidden=((1, 1), (2, -s)))
 # wheels, on rails whose tops are 0.14 up and 0.52 either side
 R = 0.17
 for k, (s, e) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)]):

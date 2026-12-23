@@ -6,6 +6,7 @@ import type { SeamNode } from "./nodes";
 import { GLANCE, nextDig, proven, prospector, WALK, type Dig } from "./seam-prospect";
 import { lens, seamMesh, slopeAt, type SeamShape } from "./seam-rock";
 import { struck } from "./seam-state";
+import type { Seat } from "./seam-ride";
 import type { Voice } from "./seam-sound";
 import { spoilTub } from "./seam-tub";
 
@@ -13,7 +14,7 @@ import { spoilTub } from "./seam-tub";
 let land: Colliders | undefined;
 
 /** An instanced mesh for each shape a zone uses: loose rocks and tall deposits, or a mine's own walls. */
-export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders, voice?: Voice): SeamNode[] {
+export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders, voice?: Voice & Partial<Seat>): SeamNode[] {
   if (zone === "over") land = col;
   const out: SeamNode[] = [];
   const at = SEAMS.filter((s) => s.zone === zone);

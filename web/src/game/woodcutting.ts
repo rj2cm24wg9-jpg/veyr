@@ -5,6 +5,7 @@ import { lowTier } from "./engine/lowTier.ts";
 import { rng } from "./engine/noise.ts";
 import { surface } from "./engine/surface.ts";
 import { tag } from "./engine/tag.ts";
+import { FallingTree, LogPile, clearFall, newLog, type Ground, type LogBody, type Solid } from "./systems/timber.ts";
 
 /** What this layer needs to know of a choppable tree: the same node the realm counts. */
 export type ChopTree = { id: string; tier: number; x: number; y: number; z: number; max: number; mesh: THREE.InstancedMesh };
@@ -13,6 +14,11 @@ export type ChopFx = {
   burst(n: number, x: number, y: number, z: number, speed: number, color: number, life: number, size: number, o?: { up?: number; grav?: number; drag?: number; spread?: number }): void;
   /** the crown hits the ground here */
   landed(at: { x: number; y: number; z: number }): void;
+  /** the butt drops off the stump here */
+  dropped?(at: { x: number; y: number; z: number }): void;
+  /** the lie of the land, and what stands on it; without them the wood falls on flat, empty ground */
+  ground?: Ground;
+  solid?: Solid;
 };
 
 /** Marks show from this far off; past it the wood reads as woods. */
@@ -29,8 +35,10 @@ export const gatherSize = (away: number, radius: number) => Math.min(1, Math.max
 /** The realm's own wait before a cut tree stands again (vm_gather). */
 export const REGROW_SECONDS = 75;
 export const FALL_SECONDS = 1.7;
-const CRACK = 0.35, LIE = 1.5, SINK = 0.7, SHUDDER = 0.45, RISE = 2.6;
+const CRACK = 0.35, LIE = 2.9, SINK = 1.2, SHUDDER = 0.45, RISE = 2.6;
 const MAX_TREES = 16, MAX_LOGS = 6;
+/** How long a log lies before it comes to hand, and how long that takes. */
+const REST = 1.35, HOP = 0.38;
 
 /** The size and turn world/nodes.ts gives tree `i` of its instanced mesh. */
 export const treeSize = (tier: number) => (tier >= 4 ? 1.9 : tier >= 2 ? 1.5 : 1);
@@ -159,8 +167,9 @@ type Tree = {
   cut: number; fell: number; rise: number;
   /** which way the axe came from, and which way it goes over */
   dx: number; dz: number; landed: boolean; moved: boolean;
+  body: FallingTree | null;
 };
-type Log = { t: number; tree: Tree; mine: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number };
+type Log = { t: number; mine: boolean; body: LogBody };
 
 type Left = (n: unknown) => number;
 const NONE: readonly object[] = [];
@@ -190,9 +199,15 @@ export class Woodcutting {
   private trees: Tree[] = [];
   private patches: Patch[] = [];
   private mine = 9;
+  /** the ground height used when the world gives none */
+  private level = 0;
+  private readonly pile: LogPile;
+  private readonly ground: Ground;
 
   constructor(fx: ChopFx) {
     this.fx = fx;
+    this.ground = (x, z) => (fx.ground ? fx.ground(x, z) : this.level);
+    this.pile = new LogPile(this.ground, fx.solid);
     const parts = [...PAINT.map(markGeo), notchGeo(), logGeometry(), shootGeo()];
     const verts = parts.reduce((n, g) => n + g.getAttribute("position").count, 0), index = parts.reduce((n, g) => n + g.index!.count, 0);
     const mat = surface({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 });
@@ -224,7 +239,11 @@ export class Woodcutting {
     this.fibre.update(dt, left as unknown as Left, regrow, REGROW_SECONDS, hero, (away) => (low ? gatherSize(away, FIBRE_RADIUS) : away < 140 ? 1 : 0));
     let any = false;
     for (const t of this.trees) any = this.tree(t, dt, (left as unknown as Left)(t.node), regrow(t.node.id), hero) || any;
-    for (let i = 0; i < MAX_LOGS; i++) any = this.log(i, dt, hero) || any;
+    if (this.logs.some(Boolean)) {
+      const loose = this.logs.flatMap((l) => (l ? [l.body] : []));
+      this.pile.update(dt, loose, this.trees.flatMap((t) => (t.body ? [t.body] : [])), hero);
+      for (let i = 0; i < MAX_LOGS; i++) any = this.log(i, dt, hero) || any;
+    }
     this.root.visible = any;
   }
 
@@ -256,7 +275,7 @@ export class Woodcutting {
       seen.set(n.mesh, i + 1);
       const slot = this.trees.length;
       if (slot >= MAX_TREES) break;
-      this.trees.push({ node: n, i, slot, size: treeSize(n.tier), turn: treeTurn(i), left: left(n), cut: 9, fell: 99, rise: 99, dx: 0, dz: 1, landed: true, moved: false });
+      this.trees.push({ node: n, i, slot, size: treeSize(n.tier), turn: treeTurn(i), left: left(n), cut: 9, fell: 99, rise: 99, dx: 0, dz: 1, landed: true, moved: false, body: null });
       this.root.setGeometryIdAt(this.marks[slot], this.paint[n.tier >= 4 ? 2 : n.tier >= 2 ? 1 : 0]);
     }
     this.fibre.enter(fibre, left);
@@ -273,30 +292,42 @@ export class Woodcutting {
         this.fx.burst(9, n.x + t.dx * r, y, n.z + t.dz * r, 2.6, 0xc99a5c, 0.75, 0.09, { up: 1.7, grav: 9 });
         this.drop(t, away < 3.4 && this.mine < 0.4);
       }
-      if (left <= 0) { t.fell = 0; t.landed = false; }
-    } else if (left > 0 && t.left <= 0) t.rise = 0;
+      if (left <= 0) {
+        t.fell = 0; t.landed = false;
+        this.level = n.y;
+        const [fx, fz] = clearFall(n.x, n.z, t.size, -t.dx, -t.dz, this.fx.solid);
+        t.body = new FallingTree({ x: n.x, y: n.y, z: n.z, size: t.size, fx, fz, side: t.i % 2 ? 1 : -1 }, this.ground, fallAngle, FALL_SECONDS);
+      }
+    } else if (left > 0 && t.left <= 0) { t.rise = 0; t.body = null; }
     t.left = left;
     t.cut += dt; t.fell += dt; t.rise += dt;
 
     let tilt = 0, size = 1, busy = true;
     if (left <= 0) {
-      if (t.fell < FALL_SECONDS + LIE + SINK) {
-        tilt = fallAngle(t.fell);
+      const b = t.body;
+      if (b && t.fell < FALL_SECONDS + LIE + SINK) {
+        const dropped = b.buttHit;
+        b.update(dt);
         size = 1 - smooth((t.fell - FALL_SECONDS - LIE) / SINK);
-        if (!t.landed && t.fell >= FALL_SECONDS) {
+        if (!t.landed && b.crownHit) {
           t.landed = true;
           if (near) {
-            for (const [d, c] of [[3.2, 0x7d7a35], [4.6, 0xa07a34], [5.8, 0x6b7038]] as const)
-              this.fx.burst(9, n.x - t.dx * d * t.size, n.y + 0.7, n.z - t.dz * d * t.size, 3.2, c, 1.3, 0.17, { up: 2, grav: 3.2, drag: 2 });
+            for (const [k, c] of [[0.55, 0x7d7a35], [0.8, 0xa07a34], [1, 0x6b7038]] as const)
+              this.fx.burst(9, b.a.x + (b.b.x - b.a.x) * k, b.a.y + (b.b.y - b.a.y) * k, b.a.z + (b.b.z - b.a.z) * k, 3.2, c, 1.3, 0.17, { up: 2, grav: 3.2, drag: 2 });
             this.fx.landed(n);
           }
+        }
+        if (!dropped && b.buttHit && near) {
+          this.fx.burst(7, b.a.x, b.a.y, b.a.z, 1.6, 0x8a7a5c, 0.7, 0.14, { up: 0.9, grav: 4, drag: 2 });
+          this.fx.dropped?.(b.a);
         }
       } else busy = false;
       if (!busy && t.moved) this.stand(t, 0);
     } else if (t.rise < RISE) size = 0.12 + 0.88 * smooth(t.rise / RISE);
     else if (t.cut < SHUDDER) tilt = 0.035 * Math.sin(t.cut * 34) * (1 - t.cut / SHUDDER);
     else busy = false;
-    this.pose(t, tilt, size);
+    if (left <= 0 && busy) this.lying(t, size);
+    else this.pose(t, tilt, size);
     if (busy) { t.moved = true; n.mesh.setMatrixAt(t.i, m4); n.mesh.instanceMatrix.needsUpdate = true; }
     else if (left > 0 && t.moved) this.stand(t, 1);
 
@@ -333,7 +364,19 @@ export class Woodcutting {
     m4.compose(pos.set(t.node.x, t.node.y, t.node.z), quat, scale.setScalar(t.size * size));
   }
 
+  /** The felled tree where its body has it, into m4. As it goes it settles down into the ground where it lies. */
+  private lying(t: Tree, size: number) {
+    const { a, b, roll } = t.body!;
+    axis.set(b.x - a.x, b.y - a.y, b.z - a.z).normalize();
+    quat.setFromUnitVectors(UP, axis).premultiply(yaw.setFromAxisAngle(axis, roll)).multiply(yaw.setFromAxisAngle(UP, t.turn));
+    // it goes down nearly whole and only dwindles once most of it is under
+    const gone = 1 - size, full = 1 - gone * gone * gone, k = (1 - full) * 0.9;
+    pos.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - gone * 2.4 * t.size, a.z + (b.z - a.z) * k);
+    m4.compose(pos, quat, scale.setScalar(t.size * full));
+  }
+
   private stand(t: Tree, size: number) {
+    t.body = null;
     this.pose(t, 0, size);
     t.node.mesh.setMatrixAt(t.i, m4);
     t.node.mesh.instanceMatrix.needsUpdate = true;
@@ -343,27 +386,24 @@ export class Woodcutting {
   private drop(tree: Tree, mine: boolean) {
     let i = this.logs.indexOf(null);
     if (i < 0) i = this.logs.reduce((a, l, k) => (l!.t > this.logs[a]!.t ? k : a), 0);
-    const n = tree.node, side = i % 2 ? 1 : -1;
-    // off to one side of the cut, where the player can see it land
+    this.level = tree.node.y;
+    const n = tree.node, side = i % 2 ? 1 : -1, big = tree.size > 1 ? 1.25 : 1;
+    // off to one side of the cut, where the player can see it land, turned so that it rolls on the way it was thrown
     const sx = tree.dx * 0.6 + tree.dz * side, sz = tree.dz * 0.6 - tree.dx * side;
-    this.logs[i] = { t: 0, tree, mine, x: n.x + sx * 0.25, y: n.y + 0.85 * tree.size, z: n.z + sz * 0.25, vx: sx * 1.5, vy: 2.4, vz: sz * 1.5, spin: Math.atan2(sx, sz) };
+    this.logs[i] = { t: 0, mine, body: newLog(n.x + sx * 0.25, n.y + 0.85 * tree.size, n.z + sz * 0.25, sx * 1.7, 2.4, sz * 1.7, Math.atan2(sx, sz) + side * 0.25, side * 1.6, big) };
   }
 
   private log(i: number, dt: number, hero: { x: number; y: number; z: number }) {
     const l = this.logs[i], id = this.logIds[i];
     if (!l) return false;
     l.t += dt;
-    const floor = l.tree.node.y + 0.12, REST = 1.15, HOP = 0.38, end = l.mine ? REST + HOP : 5;
+    const end = l.mine ? REST + HOP : 5, b = l.body;
     if (l.t >= end) { this.logs[i] = null; this.root.setVisibleAt(id, false); return false; }
-    l.vy -= 11 * dt;
-    l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt;
-    if (l.y < floor) { l.y = floor; l.vy = l.vy < -1.5 ? -l.vy * 0.3 : 0; l.vx *= 0.45; l.vz *= 0.45; }
     const hop = l.mine ? smooth((l.t - REST) / HOP) : 0;
-    const roll = Math.min(l.t, 0.8) * 7;
-    pos.set(l.x + (hero.x - l.x) * hop, l.y + (hero.y + 1.05 - l.y) * hop + Math.sin(hop * Math.PI) * 0.5, l.z + (hero.z - l.z) * hop);
-    quat.setFromAxisAngle(UP, l.spin).multiply(yaw.setFromAxisAngle(axis.set(1, 0, 0), roll));
+    pos.set(b.x + (hero.x - b.x) * hop, b.y + (hero.y + 1.05 - b.y) * hop + Math.sin(hop * Math.PI) * 0.5, b.z + (hero.z - b.z) * hop);
+    quat.setFromAxisAngle(UP, b.yaw).multiply(yaw.setFromAxisAngle(axis.set(0, 0, 1), b.pitch)).multiply(yaw.setFromAxisAngle(axis.set(1, 0, 0), b.roll));
     const size = l.mine ? 1 - hop * 0.6 : 1 - smooth((l.t - 4) / 1);
-    m4.compose(pos, quat, scale.setScalar(size * (l.tree.size > 1 ? 1.25 : 1)));
+    m4.compose(pos, quat, scale.setScalar(size * b.size));
     this.put(id, true);
     return true;
   }

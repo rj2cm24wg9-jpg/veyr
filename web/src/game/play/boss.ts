@@ -47,7 +47,7 @@ export class Cookie implements Boss {
   readonly stageLight = true;
   rig: Rig;
   poser: Poser;
-  mat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
   x = DUN.arena.x;
   z = DUN.arena.z - 4.6;
   y = 0;
@@ -109,7 +109,7 @@ export class Cookie implements Boss {
 
   constructor(private env: BossEnv, parent: THREE.Object3D, blockMats: THREE.Material[], private musicLid: THREE.Object3D) {
     this.rig = buildCookie();
-    this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+    this.mat = characterMaterial.clone() as THREE.MeshStandardMaterial;
     this.rig.mesh.material = this.mat;
     this.poser = new Poser(this.rig);
     this.blockMats = blockMats;

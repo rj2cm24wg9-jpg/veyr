@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "./surface.ts";
 import { tag } from "./tag";
 import { clamp, distToPolyline, fbm, lerp, smoothstep } from "./noise";
 import { painted } from "./kit";
@@ -7,8 +8,6 @@ import {
   BOUNDS, CASTLE_DOOR, CLEARINGS, CREEK, DUN_X, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, RIVER, VILLAGE,
 } from "../world/layout";
 import { PLOT, pointInPlot } from "../systems/homestead";
-import { DigField } from "../world/digField.ts";
-import { landRefusal } from "../world/digProtection.ts";
 import type { Lawn } from "./digMesh.ts";
 
 /** Height of the castle door terrace. */
@@ -103,7 +102,7 @@ export type Terrain = {
   pathAt: (x: number, z: number) => number;
   waterAt: (x: number, z: number) => number;
   /** The ground under this terrain, when it can be dug (world/digField.ts); drawn by engine/digMesh.ts. */
-  dig?: { field: DigField; lawnAt: (x: number, z: number) => Lawn; /** Takes one 2 m square out of the terrain or puts it back; no square at all puts back every one. */ hide: (a: number, b: number, gone: boolean) => void };
+  dig?: { bounds: { minX: number; maxX: number; minZ: number; maxZ: number }; waterAt: (x: number, z: number) => number; lawnAt: (x: number, z: number) => Lawn; /** Takes one 2 m square out of the terrain or puts it back; no square at all puts back every one. */ hide: (a: number, b: number, gone: boolean) => void };
 };
 
 export function buildTerrain(diggable = false): Terrain {
@@ -195,7 +194,7 @@ export function buildTerrain(diggable = false): Terrain {
   geo.setAttribute("splat", new THREE.BufferAttribute(splat, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mat = groundy(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.85));
+  const mat = groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = "terrain";
@@ -220,7 +219,6 @@ export function buildTerrain(diggable = false): Terrain {
   let dig: Terrain["dig"];
   if (diggable) {
     const waterAt = (x: number, z: number) => grid(waters, x, z);
-    const field = new DigField(heightAt, { ...BOUNDS }, landRefusal({ height: heightAt, water: waterAt, plot: pointInPlot }));
     const three = (arr: Float32Array, x: number, z: number, n: number) => {
       const i = Math.min(nx - 2, Math.max(0, Math.floor((x - BOUNDS.minX) / STEP))), j = Math.min(nz - 2, Math.max(0, Math.floor((z - BOUNDS.minZ) / STEP)));
       const u = (x - BOUNDS.minX) / STEP - i, v = (z - BOUNDS.minZ) / STEP - j, at = (k: number) => arr[k * 3 + n];
@@ -234,7 +232,8 @@ export function buildTerrain(diggable = false): Terrain {
       index.needsUpdate = true;
     };
     dig = {
-      field,
+      bounds: { ...BOUNDS },
+      waterAt,
       lawnAt: (x, z) => ({ color: [three(col, x, z, 0), three(col, x, z, 1), three(col, x, z, 2)], splat: [three(splat, x, z, 0), three(splat, x, z, 1), three(splat, x, z, 2)] }),
       hide: (a, b, off) => {
         if (Number.isNaN(a)) { for (const q of gone) draw(q, true); gone.clear(); return; }
@@ -323,7 +322,7 @@ export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX:
   geo.setAttribute("splat", new THREE.BufferAttribute(splat, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, groundy(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.85)));
+  const mesh = new THREE.Mesh(geo, groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85)));
   mesh.receiveShadow = true;
   mesh.name = "terrain";
   tag(mesh, "terrain");

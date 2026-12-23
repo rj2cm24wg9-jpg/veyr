@@ -31,5 +31,6 @@ test("talk resolves talk fields once", () => {
   assert.equal(src.split("t.shop").length - 1, 0, "talk still walks t.shop");
   assert.equal(src.split("t.more").length - 1, 0, "talk still walks t.more");
   assert.equal(src.split("t.role").length - 1, 0, "talk still walks t.role");
-  assert.ok(src.includes("const { name, role, text, shop, more, trades } = hud.talk!;"), "talk does not destructure hud.talk once");
+  assert.equal(src.split("t.choices").length - 1, 0, "talk still walks t.choices");
+  assert.ok(src.includes("const { name, role, text, shop, more, trades, choices } = hud.talk!;"), "talk does not destructure hud.talk once");
 });

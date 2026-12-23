@@ -82,8 +82,9 @@ export const MESHY18_HELD: ReadonlyMap<string, { key: string; slot: HandSlot }> 
  * The axe and pickaxe moved to WEAPONS-01/02 (weapons01.ts) on main. This is the one lookup both Game.ts and the wiring test use.
  */
 export function resolveMeshy18Held(item: { id: string; family: string; moveset: string }): { key: string; slot: HandSlot } | null {
-  if (item.moveset === 'shield') return { key: 'shared_shield_round_wood', slot: 'handslot.l' };
-  return null;
+  // only the wooden shields: iron and steel keep their own models (weapons.ts), so a better shield looks better
+  const wood = MESHY18.find((a) => a.key === 'shared_shield_round_wood');
+  return wood?.role.kind === 'held' && wood.role.itemIds.includes(item.id) ? { key: wood.key, slot: 'handslot.l' } : null;
 }
 
 export function meshy18Url(file: string): string {

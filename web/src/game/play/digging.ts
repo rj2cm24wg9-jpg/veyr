@@ -3,8 +3,11 @@ import { blow, blowsFor, hash3, isOre, LAYERS, layerAt, type Matter, MATTER, PLA
 import { DigView, type Lawn } from "../engine/digMesh.ts";
 import { loadModel } from "../engine/models.ts";
 import type { Particles } from "../engine/particles.ts";
+import { DigField } from "../world/digField.ts";
+import { landRefusal } from "../world/digProtection.ts";
+import { pointInPlot } from "../systems/homestead.ts";
 import type { GroundChange, GroundResult, GroundSave } from "../../net/dig-save.ts";
-import { type Aim, type Cell, type DigField, LAMP, regionOf } from "../world/digField.ts";
+import { type Aim, type Cell, LAMP, regionOf } from "../world/digField.ts";
 
 /** Mining by hand: what the player aims at, each blow, putting ground back, lamps, and moving about below the grass. */
 export const REACH = 3.4;
@@ -27,7 +30,8 @@ export type Prompt = { text: string; can: boolean };
 type Store = { load: () => Promise<GroundSave>; change: (c: GroundChange) => Promise<GroundResult> };
 export type DigHost = {
   root: THREE.Object3D;
-  ground: { field: DigField; lawnAt: (x: number, z: number) => Lawn; hide: (a: number, b: number, gone: boolean) => void };
+  ground: { bounds: DigField["bounds"]; waterAt: (x: number, z: number) => number; lawnAt: (x: number, z: number) => Lawn; hide: (a: number, b: number, gone: boolean) => void };
+  heightAt: (x: number, z: number) => number;
   lawnMaterial: THREE.Material;
   low: boolean;
   groundAt: (x: number, z: number) => number;
@@ -37,7 +41,7 @@ export type DigHost = {
   count: (id: string) => number;
   tall: () => number;
   dust: Particles; sparks: Particles;
-  sound: (what: "blow" | "break" | "place" | "deny" | "ring", m: Matter | null, at: { x: number; y: number; z: number }) => void;
+  audio: { deny: () => void; gather: (kind: string, at?: { pos: THREE.Vector3 }) => void; spent: (kind: string, at?: { pos: THREE.Vector3 }) => void; step: (surface: "dirt", at?: { pos: THREE.Vector3 }) => void };
   floater: (text: string, x: number, y: number, z: number) => void;
   say: (text: string) => void;
   result: (r: GroundResult) => void;
@@ -102,6 +106,7 @@ function crackTextures() {
 
 export class Digging {
   readonly field: DigField;
+  readonly swing = SWING;
   readonly view: DigView;
   private readonly host: DigHost;
   private store: Store | null = null;
@@ -130,7 +135,8 @@ export class Digging {
 
   constructor(host: DigHost) {
     this.host = host;
-    this.field = host.ground.field;
+    const height = host.heightAt;
+    this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot }));
     const lump = new THREE.OctahedronGeometry(0.2, 0);
     this.view = new DigView(this.field, { lawnMaterial: host.lawnMaterial, lawnAt: host.ground.lawnAt, hide: host.ground.hide, lump, maxLumps: host.low ? 48 : 160 });
     host.root.add(this.view.group);
@@ -182,6 +188,15 @@ export class Digging {
     for (const t of this.cracks) t.dispose();
   }
   get active() { return !!this.store; }
+
+  private sound(what: "blow" | "break" | "place" | "deny" | "ring", m: Matter | null, spot: { x: number; y: number; z: number }) {
+    const audio = this.host.audio, at = { pos: new THREE.Vector3(spot.x, spot.y, spot.z) };
+    if (what === "deny") return audio.deny();
+    if (what === "ring") return audio.gather(m ? MATTER[m].item : "mat_iron", at);
+    if (m && MATTER[m].rock > 0.5) return what === "break" ? audio.spent(MATTER[m].item, at) : audio.gather(MATTER[m].item, at);
+    audio.step("dirt", at);
+    if (what !== "blow") audio.gather("mat_fibre", at);
+  }
 
   // ---------------------------------------------------------------- where the player is
   /** Under the ground far enough that nothing on the surface can touch or reach them. */
@@ -279,11 +294,11 @@ export class Digging {
     this.host.dust.burst(chips, at.x, at.y, at.z, 2.4, d.color, 0.7, d.rock > 0.5 ? 0.12 : 0.2, { up: 1.4, grav: 9 });
     if (d.rock > 0.5) this.host.sparks.burst(isOre(m) ? 10 : 4, at.x, at.y, at.z, 3, isOre(m) ? d.color : 0xffe0b0, 0.3, 0.09, { up: 1.5 });
     this.host.shake(d.rock > 0.5 ? 0.07 : 0.03);
-    if (this.wear.hits < d.hits) { this.host.sound("blow", m, at); return; }
+    if (this.wear.hits < d.hits) { this.sound("blow", m, at); return; }
     this.wear = null;
     const was = this.field.change(...a.cell);
     if (!this.field.dig(a.cell)) return;
-    this.host.sound("break", m, at);
+    this.sound("break", m, at);
     this.redraw(a.cell);
     this.listen(a.cell, p, level);
     this.commit(a.cell, was, { tier: d.tier, x: a.cell[0] + 0.5, z: a.cell[2] + 0.5, give: { id: d.item, n: d.yield, rubble: !isOre(m) } }, (r) => {
@@ -332,7 +347,7 @@ export class Digging {
     if (!best) return;
     const dy = best.c[1] + 0.5 - (p.y + 1), dx = best.c[0] + 0.5 - p.x, dz = best.c[2] + 0.5 - p.z;
     const way = Math.abs(dy) > Math.hypot(dx, dz) ? (dy > 0 ? "above you" : "below you") : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? "to the east" : "to the west") : dz > 0 ? "to the north" : "to the south";
-    this.host.sound("ring", best.m, { x: best.c[0], y: best.c[1], z: best.c[2] });
+    this.sound("ring", best.m, { x: best.c[0], y: best.c[1], z: best.c[2] });
     this.host.say(`The rock rings. ${MATTER[best.m].name} ${way}, ${Math.max(2, Math.round(best.d))} m.`);
   }
 
@@ -354,7 +369,7 @@ export class Digging {
   }
   /** Puts the chosen block where the player is looking. Looking at their own feet, they climb onto it. */
   place(p: Body, others: readonly Body[]): boolean {
-    const deny = (why: string) => { this.host.sound("deny", null, p); this.host.say(why); return false; };
+    const deny = (why: string) => { this.sound("deny", null, p); this.host.say(why); return false; };
     if (!this.store) return false;
     const a = this.aimed, pick = this.choice();
     if (!pick) return deny("You carry nothing to put back.");
@@ -375,7 +390,7 @@ export class Digging {
     }
     const was = this.field.change(...c);
     if (lamp) this.field.hang(c); else if (!this.field.place(c, PLACEABLE.get(pick.id)!)) return false;
-    this.host.sound("place", lamp ? null : PLACEABLE.get(pick.id)!, { x: i + 0.5, y: j + 0.5, z: l + 0.5 });
+    this.sound("place", lamp ? null : PLACEABLE.get(pick.id)!, { x: i + 0.5, y: j + 0.5, z: l + 0.5 });
     this.redraw(c);
     this.commit(c, was, { tier: 0, x: i + 0.5, z: l + 0.5, take: lamp ? LAMP_COST : [[pick.id, 1]] });
     return true;

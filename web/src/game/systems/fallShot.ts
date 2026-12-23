@@ -64,7 +64,9 @@ export function fallView(hit: Solid, x: number, z: number, toHero: number, yaw: 
       const share = (half: number) => parts.reduce((sum, [k, worth]) => sum + worth * sees(hit, vx, vz, x + Math.sin(yaw) * k, z + Math.cos(yaw) * k, short, half), 0) / all;
       // what is seen counts first; then its length across the picture rather than end on, the head at the near end, and air round it
       const from = toHero + side - yaw;
-      const look = raised ? 0 : Math.abs(Math.sin(from)) - 0.35 * Math.cos(from) + share(AIRY);
+      const across = Math.abs(Math.sin(from));
+      // end on it is all crown or all boots, and no picture of a body: worth going round to a side that sees a little less
+      const look = raised ? 0 : across - 0.35 * Math.cos(from) + share(AIRY) - 5 * Math.max(0, 0.7 - across);
       const n = 12 * share(HALF) + look - 0.1 * Math.abs(Math.abs(side) - 1) - 0.1 * (RADS[0] - rad);
       if (n > bestN) (best = { side, rad, up: 2.1 }), (bestN = n);
     }

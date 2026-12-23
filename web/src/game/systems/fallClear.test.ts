@@ -58,6 +58,7 @@ test("wherever it falls among the shrine's stones it lies clear of them, and its
         falls++;
         if (turn) turned++;
         const v = fallView(hit, x, z, toHero, yaw);
+        assert.ok(Math.abs(Math.sin(toHero + v.side - yaw)) >= 0.5, `end on at ${x} ${z} ${toHero}`);
         const vx = x + Math.sin(toHero + v.side) * v.rad, vz = z + Math.cos(toHero + v.side) * v.rad;
         for (const d of [0, 0.7, 1.4, 1.8, 2]) {
           const bx = x - Math.sin(yaw) * d, bz = z - Math.cos(yaw) * d;

@@ -17,10 +17,10 @@ export const DIAL = { x: 5, z: 9.2, r: 0.45 } as const;
 export const needle = (lift: number) => (lift * 2 - 1) * 1.9;
 
 export const SHAFT = {
-  /** the line starts here, just past the Cart Hall */
-  from: 47,
+  /** the line starts here, in the Lantern Room, so the first lamp is in sight from the mouth */
+  from: 12,
   /** the lamps wake this far ahead of whoever walks furthest down */
-  ahead: 5,
+  ahead: 12,
   /** nearer than this brings the cage; further than `leave` lets it go again */
   near: 6.2,
   leave: 9,
@@ -33,10 +33,13 @@ export const SHAFT = {
   /** how long it waits, with nobody by, before it is hauled up, and how long that takes */
   linger: 1.5,
   rise: 3,
+  /** standing on the treadle this long winds the cage up */
+  press: 0.5,
+  /** after a clean lift, how long the gold takes to run from the landing to the mouth */
+  wave: 2.4,
   dmg: 10,
 } as const;
 
-/** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. */
 const down = Math.atan(0.13); // the mine's floor falls away as it goes in (mineLayout.ts)
 /** What lies flat down here is tipped by this about x, or its near half is under the floor. */
 export const TIP = down;
@@ -53,15 +56,24 @@ export const LINE: readonly (Spot & { yaw: number })[] = [
 ];
 /** The short lamps at the ends of the line. */
 export const MARKS: readonly Spot[] = [Math.PI - 0.55, Math.PI + 0.6, -0.6, 0.43].map((a) => arc(a, SHAFT.leave + 0.1));
+/** Stand on it while the cage is down and your weight winds it up: between the red ring and the painted line, by the rails.
+ *  It goes by where people stand, which every client knows, so a friend sees it work without a word being sent. */
+/** (`post`: its lever, the only part that is in the way.) */
+export const TREADLE = { x: 0.2, z: 54.4, post: 1, hx: 0.8, hz: 0.72 } as const;
+export const onTreadle = (p: Spot) => Math.abs(p.x - TREADLE.x) < TREADLE.hx && Math.abs(p.z - TREADLE.z) < TREADLE.hz;
+/** The trail signs in the mine: one by the first lamp, one where the tunnel leaves the Cart Hall. */
+export const SIGNS: readonly Spot[] = [{ x: 1, z: 14.5 }, { x: 0.2, z: 48.5 }];
 function arc(a: number, r: number) {
   return { x: LANDING.x + Math.sin(a) * r, z: LANDING.z + Math.cos(a) * r, yaw: a };
 }
 
+/** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. */
 export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise";
-export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "ready";
+export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean";
 
 const away = (p: Spot) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z);
 /** How far down the line somebody has come: 0 at its start, 1 at the landing. Beyond the landing is all of it. */
+const RUN = LANDING.z - SHAFT.from;
 export const along = (z: number) => Math.max(0, Math.min(1, (z - SHAFT.from) / (LANDING.z - SHAFT.from)));
 
 export class ShaftRun {
@@ -73,6 +85,15 @@ export class ShaftRun {
   seal = 1;
   /** how far along the line the lamps are lit, 0..1 */
   lit = 0;
+  /** 0..1: how far the treadle is trodden down */
+  press = 0;
+  /** trodden down since before the cage landed: it wants a fresh step, or a friend left standing on it would wind the cage away the moment it came */
+  stale = false;
+  /** seconds since a clean lift: the line burns gold from then until the bells ring again, or you leave */
+  gold = Infinity;
+  /** this haul is somebody's work on the treadle; nobody was under the cage when it last came down */
+  private wound = false;
+  private clear = true;
   /** where the haul up started from */
   private base = 0;
   private bells = 0;
@@ -97,13 +118,22 @@ export class ShaftRun {
       this.go(!open ? "sealed" : near ? "down" : "up");
       this.lift = this.st === "up" ? 1 : 0;
       this.lit = 0;
+      this.press = 0;
+      this.stale = false;
+      this.gold = Infinity;
+      this.wound = false;
+      this.clear = true;
     }
     this.t += dt;
+    this.gold += dt;
+    this.press = Math.max(0, Math.min(1, this.press + (open && players.some(onTreadle) ? dt : -dt) / SHAFT.press));
+    if (this.press === 0) this.stale = false;
 
     // called back for a rematch or another world: the roots take it again
     if (!open && this.st !== "sealed") {
       this.go("sealed");
       this.lift = 0;
+      this.gold = Infinity;
     }
     this.seal = Math.max(open ? 0 : 1, this.seal - dt / 1.6);
 
@@ -111,13 +141,14 @@ export class ShaftRun {
     const goal = open && deep > SHAFT.from - SHAFT.ahead ? along(deep + SHAFT.ahead) : 0;
     const was = this.lit;
     // the lamps run ahead of you quickly and go out behind you slowly
-    this.lit = goal > was ? Math.min(goal, was + dt * 0.55) : Math.max(goal, was - dt * 0.3);
+    this.lit = goal > was ? Math.min(goal, was + (dt * 10) / RUN) : Math.max(goal, was - (dt * 5) / RUN);
     if (was === 0 && this.lit > 0) out.push("wake");
 
     if (this.st === "sealed" && open && this.seal <= 0) this.haul(out);
     else if (this.st === "up" && near) {
       this.go("tell");
       this.bells = 0;
+      this.gold = Infinity;
     }
     if (this.st === "tell") {
       if (!by) {
@@ -134,16 +165,26 @@ export class ShaftRun {
       this.lift = Math.max(0, 1 - (this.t / SHAFT.fall) ** 2);
       if (this.lift === 0) {
         out.push("land");
+        this.clear = !players.some(under);
+        this.stale = this.press > 0;
         this.go("down");
       }
     } else if (this.st === "down") {
-      if (by) this.t = 0;
+      if (this.press === 1 && !this.stale) {
+        this.haul(out);
+        this.wound = true;
+        out.push("wind");
+      } else if (by) this.t = 0;
       else if (this.t > SHAFT.linger) this.haul(out);
     } else if (this.st === "rise") {
       const k = Math.min(1, this.t / SHAFT.rise);
       this.lift = this.base + (1 - this.base) * k * k * (3 - 2 * k);
       if (k === 1) {
         out.push("ready");
+        if (this.wound && this.clear) {
+          out.push("clean");
+          this.gold = 0;
+        }
         this.go("up");
       }
     }
@@ -161,6 +202,14 @@ export class ShaftRun {
     if (this.st === "down") return 0.75;
     return this.st === "rise" ? 1 - Math.min(1, this.t / SHAFT.rise) : 0;
   }
+  /** the treadle would do something now */
+  get wants() {
+    return this.st === "down";
+  }
+  /** where the gold has got to on its way up the line: 1 at the landing, below 0 past the mouth */
+  get wave() {
+    return 1.05 - (1.15 * Math.min(this.gold, SHAFT.wave)) / SHAFT.wave;
+  }
   /** on the floor, so it is in your way and can be looked into */
   get landed() {
     return this.st === "down" || this.st === "sealed";
@@ -171,6 +220,7 @@ export class ShaftRun {
   }
   private haul(out: ShaftEvent[]) {
     this.base = this.lift;
+    this.wound = false;
     out.push("haul");
     this.go("rise");
   }

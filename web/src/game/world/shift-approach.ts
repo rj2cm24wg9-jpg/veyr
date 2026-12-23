@@ -7,16 +7,18 @@ import { Decal } from "../engine/fx";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import { mineFloor } from "./mineLayout";
-import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, ShaftRun, TIP, along, blow, needle, under } from "./shift-approach-run";
+import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, SIGNS, ShaftRun, TIP, TREADLE, along, blow, needle, under } from "./shift-approach-run";
 import type { ZoneBuild, ZoneEnv } from "./zone";
 import { buildMine } from "./zones/mine";
 
 /**
  * The way down to the Shift Below. While Bram stands, the lift at the old landing is on the floor with his roots round it
  * and the haulage line is dark. Once he has fallen the roots let go, and the cable runs with nobody at the crank: its
- * lamps wake ahead of you from the Cart Hall, and at the landing three bells ring and an empty cage comes down on the red
+ * lamps wake ahead of you from the mouth, with a glimmer running along them the way to go and the same sign by them as at
+ * Bram's own door (warden-door.ts), and at the landing three bells ring and an empty cage comes down on the red
  * ring, as it will in the fight. Step back over the painted line during the bells, which shows green, and it is called off; walk
- * away over it afterwards and it is hauled up, to ring again when you return.
+ * away over it afterwards and it is hauled up, to ring again when you return. Or stay, and stand on the treadle: your weight
+ * winds it up, and if nobody was under it when it fell, gold runs up the whole line and burns there until it rings again.
  *
  * It wraps the mine's own builder and changes nothing in it. The rules are in shift-approach-run.ts. It saves nothing: it
  * reads the world's flag for Bram. When the Shift Below itself is registered it comes up at this very spot, so then this
@@ -26,12 +28,15 @@ import { buildMine } from "./zones/mine";
 const X = ZONES.mine.ox;
 const MODEL = "/models/shared_shift_cage_a.glb"; // Blender, scripts/shift-below/make_shift_cage.py
 const DRESSING = "/models/shared_shift_landing_a.glb"; // Blender, scripts/shift-approach/make_shift_landing.py
+export const SIGN = "/models/shared_shift_sign_a.glb"; // the same script
+const GOLD = 0xffc35a;
 const DUST = 0xb89a80;
 const DANGER = 0xd8452a; // the red the coach teaches, and the fight's own
 const CAGE_H = 2.73;
+const PEAL = [330, 415, 494, 659] as const; // a clean lift
 
 /** What a part of the line does (STILL hangs with the cable and shakes with it, STEADY does not), besides the lamps along it (above 0: the share of the line it waits for). */
-const STILL = 0, ROOT = -1, SAP = -2, NEEDLE = -3, SIGNAL = -4, BELLS = -5, BACK = -6, STUB = -7, STEADY = -8;
+const STILL = 0, ROOT = -1, SAP = -2, NEEDLE = -3, SIGNAL = -4, BELLS = -5, BACK = -6, STUB = -7, STEADY = -8, PLATE = -9, CALL = -10, CABLE = -11;
 
 /** Boxes and tubes in one mesh, each part with what it does. */
 class Line {
@@ -107,7 +112,7 @@ function drawLine(landing: boolean) {
     const x = z > LANDING.z - 4 ? THREE.MathUtils.lerp(mineCenter(LANDING.z - 4) - 1, LANDING.x, (z - LANDING.z + 4) / 4) : mineCenter(z) - 1;
     return new THREE.Vector3(X + x, mineFloor(x, z) + 3.2, z);
   };
-  const n = 6, step = (LANDING.z - 1.4 - SHAFT.from) / n;
+  const n = 12, step = (LANDING.z - 1.4 - SHAFT.from) / n;
   for (let i = 0; i <= n; i++) {
     const z = SHAFT.from + i * step, p = over(z);
     pts.push(p);
@@ -119,7 +124,7 @@ function drawLine(landing: boolean) {
     line.add(new THREE.CylinderGeometry(0.095, 0.12, 0.22, 6).translate(p.x, y, z), 0xffb060, at);
     line.add(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 6).translate(p.x, y - 0.13, z), 0x4a3526, 0);
   }
-  line.add(tube(pts, 0.028, 4), 0x2a201b, 0);
+  line.add(tube(pts, 0.036, 4, pts.length * 2), 0x2a201b, CABLE);
   if (landing) {
     // roots, like those of the shrine's door, over the cage from one side to the other, with a bead of sap in the front
     const f = mineFloor(LANDING.x, LANDING.z), v = (x: number, y: number, z: number) => new THREE.Vector3(X + LANDING.x + x, f + y, LANDING.z + z);
@@ -132,28 +137,43 @@ function drawLine(landing: boolean) {
     for (const [p, r] of roots) line.add(tube(p, r, 6, 18), 0x5b4433, ROOT);
     line.add(new THREE.IcosahedronGeometry(0.2, 1).scale(1, 1.25, 0.6).translate(X + LANDING.x + 0.05, f + 1.5, LANDING.z - 1.1), 0xffa640, SAP);
   }
-  const u = { uLit: { value: 0 }, uRed: { value: 0 }, uSeal: { value: 1 }, uSway: { value: 0 }, uT: { value: 0 }, uTurn: { value: needle(0) }, uSwing: { value: 0 }, uBack: { value: 0 } };
+  const u = { uLit: { value: 0 }, uRed: { value: 0 }, uSeal: { value: 1 }, uSway: { value: 0 }, uT: { value: 0 }, uTurn: { value: needle(0) }, uSwing: { value: 0 }, uBack: { value: 0 }, uGold: { value: 0 }, uWave: { value: 1 }, uPress: { value: 0 }, uCall: { value: 0 } };
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float aAt;\nuniform float uLit, uRed, uSeal, uSway, uT, uTurn, uSwing, uBack;")
+      .replace("#include <common>", "#include <common>\nattribute float aAt;\nuniform float uLit, uRed, uSeal, uSway, uT, uTurn, uSwing, uBack, uGold, uWave, uPress, uCall;")
       .replace("#include <color_vertex>", `#include <color_vertex>
         if (aAt > 0.0) {
           float on = smoothstep(aAt - 0.04, aAt, uLit) * step(0.001, uLit);
-          float gut = 0.88 + 0.12 * sin(uT * 7.0 + aAt * 40.0);
-          vColor.rgb = mix(vec3(0.055, 0.042, 0.036), mix(vec3(1.05, 0.42, 0.09) * gut, vec3(1.15, 0.045, 0.02), uRed), on);
+          float gut = 0.8 + 0.08 * sin(uT * 7.0 + aAt * 40.0) + 0.45 * pow(max(0.0, sin(aAt * 19.0 - uT * 2.6)), 6.0); // and a glimmer that runs the way to go
+          // gold from the landing to the mouth, brightest at its head
+          float aur = uGold * smoothstep(uWave - 0.02, uWave + 0.02, aAt), head = uGold * exp(-pow((aAt - uWave) * 9.0, 2.0));
+          vec3 lamp = mix(mix(vec3(1.05, 0.42, 0.09) * gut, vec3(1.15, 0.045, 0.02), uRed), vec3(1.25, 0.6, 0.06), aur) + vec3(0.5, 0.36, 0.1) * head;
+          vColor.rgb = mix(vec3(0.055, 0.042, 0.036), lamp, max(on, max(aur, head)));
+        } else if (aAt < -10.5) {
+          // the cable: black, until the gold runs up it, and then it glimmers all the way to the mouth
+          float s = (position.z - ${SHAFT.from.toFixed(1)}) / ${(LANDING.z - SHAFT.from).toFixed(1)};
+          float aur = uGold * smoothstep(uWave - 0.02, uWave + 0.02, s);
+          vColor.rgb = mix(vColor.rgb, vec3(1.0, 0.46, 0.05) * (0.7 + 0.5 * pow(0.5 + 0.5 * sin(s * 60.0 + uT * 5.0), 3.0)), aur) + vec3(0.8, 0.55, 0.15) * uGold * exp(-pow((s - uWave) * 9.0, 2.0));
+        } else if (aAt < -9.5) {
+          // the treadle's lamp: lit while standing on it would do something
+          vColor.rgb = mix(vec3(0.055, 0.042, 0.036), vec3(1.2, 0.72, 0.2) * (0.75 + 0.35 * sin(uT * 4.0)), uCall);
         } else if (aAt < -6.5) {
         } else if (aAt < -5.5) {
           // the line to step back over: worn paint, until it is the way out
-          vColor.rgb = mix(vColor.rgb, vec3(0.015, 0.36, 0.2), uBack);
+          vColor.rgb = mix(mix(vColor.rgb, vec3(0.95, 0.47, 0.06), uGold), vec3(0.015, 0.36, 0.2), uBack);
         } else if (aAt < -4.5) {
+          vColor.rgb *= 1.0 + uGold * vec3(1.6, 1.25, 0.3); // the bells take the gold too
         } else if (aAt < -3.5) {
           // the signal lamp by the dial: lit once the roots have let go, red while the bells ring
-          vColor.rgb = mix(vec3(0.055, 0.042, 0.036), mix(vec3(1.05, 0.42, 0.09), vec3(1.15, 0.045, 0.02), uRed), 1.0 - uSeal);
+          vColor.rgb = mix(vec3(0.055, 0.042, 0.036), mix(vec3(1.05, 0.42, 0.09), vec3(1.15, 0.045, 0.02), uRed), 1.0 - uSeal) + vec3(0.3, 0.55, 0.3) * uGold * step(uWave, 0.0);
         } else if (aAt < -1.5 && aAt > -2.5) vColor.rgb *= 1.0 + 0.45 * sin(uT * 1.6);`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        if (aAt < -7.5) {
+        if (aAt < -10.5) transformed.x += uSway * 0.05 * sin(uT * 31.0 + position.z * 2.3);
+        else if (aAt < -9.5) {
+        } else if (aAt < -8.5) transformed.y -= uPress * 0.07;
+        else if (aAt < -7.5) {
         } else if (aAt < -6.5) transformed.y -= uSeal * 1.3; // the stubs are what the roots leave
         else if (aAt < -5.5) {
         } else if (aAt < -4.5) {
@@ -167,32 +187,42 @@ function drawLine(landing: boolean) {
           float c = cos(uTurn), s = sin(uTurn);
           transformed.xy = ${hub} + vec2(q.x * c - q.y * s, q.x * s + q.y * c);
         } else if (aAt < 0.0) transformed.y -= (1.0 - uSeal) * 3.6; // the roots draw back into the ground
-        else if (position.z > 40.0) transformed.x += uSway * 0.05 * sin(uT * 31.0 + position.z * 2.3);`);
+        else if (position.z > 11.5) transformed.x += uSway * 0.05 * sin(uT * 31.0 + position.z * 2.3);`);
   };
   mat.customProgramCacheKey = () => "shift-line|" + hub;
   const mesh = tag(new THREE.Mesh(line.geometry(), mat), "prop");
   mesh.name = "shift-line";
-  /** The landing's dressing goes into the same mesh once its kit is here, so it costs no draw of its own. */
+  /** The dressing goes into the same mesh once its kits are here, so it costs no draw of its own: the trail's signs, and what stands at the landing. */
   const dress = (kit: (n: string) => THREE.BufferGeometry) => {
     const m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
     const put = (n: string, x: number, z: number, at: number, o: { yaw?: number; up?: number; flat?: boolean; size?: number; lift?: number; lean?: number } = {}) => {
       q.setFromEuler(e.set(o.flat ? TIP : 0, o.yaw ?? 0, o.lean ?? 0, "XYZ"));
       line.piece(kit(n), m.compose(new THREE.Vector3(X + x, mineFloor(x, z) + (o.up ?? 0), z), q, new THREE.Vector3().setScalar(o.size ?? 1)), at, o.lift);
     };
-    POSTS.forEach((p) => {
-      put("bell_post", p.x, p.z, STEADY, { yaw: p.turn, lean: 0.03 });
-      put("bell", p.x + Math.cos(p.turn) * BELL.out, p.z, BELLS, { up: mineFloor(p.x, p.z) - mineFloor(p.x + Math.cos(p.turn) * BELL.out, p.z) + BELL.up });
-    });
-    put("scar", LANDING.x, LANDING.z, STEADY, { flat: true, up: 0.03 });
-    for (const d of EDGE) put("dash", d.x, d.z, STEADY, { yaw: d.yaw, flat: true, up: 0.03, lift: 0.62 });
-    for (const d of LINE) put("dash", d.x, d.z, BACK, { yaw: d.yaw, flat: true, up: 0.03, size: 1.25, lift: 0.62 });
-    for (const d of MARKS) {
-      put("marker", d.x, d.z, STEADY);
-      put("glass", d.x, d.z, BACK);
+    for (const p of SIGNS) {
+      put("sign", p.x, p.z, STEADY, { yaw: Math.PI, size: 1.35, lift: 1.1 });
+      put("sign_lamp", p.x, p.z, Math.max(0.02, along(p.z)), { yaw: Math.PI, size: 1.35 });
     }
-    // where each of the roots went into the ground
-    for (const [x, z, yaw, size] of [[-1.7, -1.1, 2.6, 1.15], [1.6, -1.2, 0.5, 1.2], [-1.3, 0.95, 3.7, 0.9], [1.6, 0.4, 0, 0.8], [1.7, 1.0, 5.6, 1], [-1.5, 1.35, 4, 1.1]] as const)
-      put("stump", LANDING.x + x, LANDING.z + z, STUB, { yaw, size });
+    if (landing) {
+      put("treadle", TREADLE.x, TREADLE.z, STEADY, { flat: true });
+      put("plate", TREADLE.x, TREADLE.z, PLATE, { flat: true });
+      put("rim", TREADLE.x, TREADLE.z, CALL, { flat: true });
+      put("glass", TREADLE.x + TREADLE.post, TREADLE.z, CALL, { up: 0.52 });
+      POSTS.forEach((p) => {
+        put("bell_post", p.x, p.z, STEADY, { yaw: p.turn, lean: 0.03 });
+        put("bell", p.x + Math.cos(p.turn) * BELL.out, p.z, BELLS, { up: mineFloor(p.x, p.z) - mineFloor(p.x + Math.cos(p.turn) * BELL.out, p.z) + BELL.up });
+      });
+      put("scar", LANDING.x, LANDING.z, STEADY, { flat: true, up: 0.03 });
+      for (const d of EDGE) put("dash", d.x, d.z, STEADY, { yaw: d.yaw, flat: true, up: 0.03, lift: 0.62 });
+      for (const d of LINE) put("dash", d.x, d.z, BACK, { yaw: d.yaw, flat: true, up: 0.03, size: 1.25, lift: 0.62 });
+      for (const d of MARKS) {
+        put("marker", d.x, d.z, STEADY);
+        put("glass", d.x, d.z, BACK);
+      }
+      // where each of the roots went into the ground
+      for (const [x, z, yaw, size] of [[-1.7, -1.1, 2.6, 1.15], [1.6, -1.2, 0.5, 1.2], [-1.3, 0.95, 3.7, 0.9], [1.6, 0.4, 0, 0.8], [1.7, 1.0, 5.6, 1], [-1.5, 1.35, 4, 1.1]] as const)
+        put("stump", LANDING.x + x, LANDING.z + z, STUB, { yaw, size });
+    }
     mesh.geometry.dispose();
     mesh.geometry = line.geometry();
   };
@@ -215,19 +245,22 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   let cage: THREE.Mesh | null = null, chain: THREE.Mesh | null = null, drum: THREE.Mesh | null = null;
   const time = { value: 0 };
   const ring = fight ? null : new Decal(time);
+  for (const p of SIGNS) env.col.circle(X + p.x, p.z, 0.12);
+  const geo = (from: THREE.Object3D, n: string) => {
+    const o = from.getObjectByName(n) as THREE.Mesh | undefined;
+    if (!o?.geometry) throw new Error(`shift approach: missing piece ${n}`);
+    return o.geometry;
+  };
+  if (fight) void loadModel(SIGN).then((s) => dress((n) => geo(s.scene, n)), (err) => console.warn("shift approach: the signs failed to load", err));
   if (!fight) {
     b.root.add(hoist, ring!.mesh);
     env.col.circle(x, z, 1.1, () => run.landed);
     for (const p of POSTS) env.col.circle(X + p.x, p.z, 0.2);
     for (const p of MARKS) env.col.circle(X + p.x, p.z, 0.1);
+    env.col.circle(X + TREADLE.x + TREADLE.post, TREADLE.z, 0.12);
     for (const s of [-1, 0, 1]) env.col.circle(X + DIAL.x + s * 0.5, DIAL.z, 0.22);
-    void Promise.all([loadModel(MODEL), loadModel(DRESSING)]).then(([{ scene }, kit]) => {
-      const geo = (from: THREE.Object3D, n: string) => {
-        const o = from.getObjectByName(n) as THREE.Mesh | undefined;
-        if (!o?.geometry) throw new Error(`shift approach: missing piece ${n}`);
-        return o.geometry;
-      };
-      dress((n) => geo(kit.scene, n));
+    void Promise.all([loadModel(MODEL), loadModel(DRESSING), loadModel(SIGN)]).then(([{ scene }, kit, sign]) => {
+      dress((n) => geo(n.startsWith("sign") ? sign.scene : kit.scene, n));
       // the scores and the sprung strap are part of the cage: one mesh, and they ride with it
       const worn = mergeGeometries([geo(scene, "cage_b"), geo(kit.scene, "wear")]);
       if (!worn) throw new Error("shift approach: the cage and its wear do not fit together");
@@ -261,6 +294,8 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     drum.rotation.x = -y * 2.2;
   };
 
+  /** how far through the peal it is */
+  let peal: number = PEAL.length;
   let last = -9, cued = -99, click = 0, looked = false, struck = 9;
   const update = (dt: number, t: number) => {
     // it only runs while you are down here: a gap is a visit that ended
@@ -283,6 +318,10 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         env.audio.clack();
         if (t - cued > 25) env.say("The cable is running. There is nobody at the crank.");
         cued = t;
+      } else if (e === "clean" && mine) {
+        // for everybody down here: it runs past whoever is on the line, or at the dial
+        peal = 0;
+        env.say(close < 16 ? "A clean lift, and nobody under it. The whole line answers." : "Gold runs up the line. A clean lift, down at the landing.");
       } else if (e === "bell" && close > 16) {
         // heard up the shaft by whoever is reading the dial
         if (mine && Math.hypot(mine.x - DIAL.x, mine.z - DIAL.z) < 9) env.audio.bell(0.05, 330);
@@ -298,13 +337,16 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         env.shake(close < 8 ? 0.4 : 0.15);
         const dmg = mine && under(mine) ? blow(me.hp) : 0;
         if (dmg) env.hurt(dmg, x, z);
-      } else if (e === "haul" && settle < 1e6) env.say("Up it goes again.");
+        else env.say("Down, and nobody in it. Over the treadle, a lamp has lit.");
+      } else if (e === "haul" && settle < 1e6) env.say(events.includes("wind") ? "The drum takes your weight. Up it goes." : "Up it goes again.");
       else if (e === "ready") {
         // one low stroke: it hangs at the top, and will come again
         env.audio.bell(0.12, 196);
         struck = 0;
       }
     }
+    // the bells climb with the gold
+    if (peal < PEAL.length && run.gold >= peal * 0.42) env.audio.bell(close < 16 ? 0.2 : 0.09, PEAL[peal++]);
     if (run.st === "rise" && close < 16 && (click -= dt) <= 0) {
       env.audio.clack();
       click = 0.42;
@@ -313,11 +355,16 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     const stroke = run.st === "tell" ? Math.max(0, 1 - (run.t % SHAFT.stroke) / SHAFT.stroke) : 0;
     u.uLit.value = run.lit;
     u.uRed.value = run.st === "tell" ? 0.45 + 0.55 * stroke : run.st === "fall" ? 1 : 0;
+    u.uGold.value = run.gold < 1e6 ? 1 : 0;
+    u.uWave.value = run.wave;
+    u.uPress.value = run.press;
+    u.uCall.value = run.wants ? 1 : 0;
     u.uSeal.value = run.seal;
     u.uSway.value = run.st === "tell" || run.st === "rise" ? 1 : run.lit * 0.25;
     if (ring) {
       if (run.warn > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.warn, { color: DANGER });
       else if (settle < 0.55) ring.show(0, x, floor, z, 0, SHAFT.r * (0.7 + settle * 1.6), 0, { color: DUST, alpha: 1 - settle / 0.55 }); // the dust it throws out
+      else if (run.gold < 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.4 + run.gold * 2.2), 0, { color: GOLD, alpha: 1 - run.gold / 1.1 });
       else ring.hide();
       ring.mesh.rotation.x = TIP; // the floor falls away: level, its near half would be under it
     }
@@ -342,9 +389,13 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       act: () => {
         if (run.st === "sealed") return env.say("A warden's roots, sealed with sap. Bram's. It will not move while he stands.");
         env.audio.clack();
-        env.say(looked ? "Still empty. Go back over the green line and it will be hauled up." : "Empty. The bar is still warm, as if somebody had just stepped out.");
+        env.say(looked ? "Still empty. There is a treadle back by the rails, under a lamp. It would wind it up." : "Empty. The bar is still warm, as if somebody had just stepped out.");
         looked = true;
       },
+    }, {
+      x: X + TREADLE.x, z: TREADLE.z, r: 1.7,
+      label: () => (run.wants && (run.press === 0 || run.stale) ? "Look at the treadle" : null),
+      act: () => env.say(run.stale ? "It is trodden down already. Step off it, and on again." : "It wants a body's weight. Stand on it, and the drum will turn."),
     }];
   }
   const before = b.update;

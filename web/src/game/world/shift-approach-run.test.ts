@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SEAMS, mineCenter } from "../data/mining.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
-import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, TIP, ShaftRun, along, blow, needle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
+import { BELL, DIAL, EDGE, LANDING, LINE, MARKS, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, onTreadle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
 
 const DT = 0.05;
 const run = (r: ShaftRun, secs: number, open: boolean, at: Spot[]) => {
@@ -10,7 +10,7 @@ const run = (r: ShaftRun, secs: number, open: boolean, at: Spot[]) => {
   for (let t = 0; t < secs; t += DT) ev.push(...r.step(DT, open, at));
   return ev;
 };
-const mouth = { x: 0, z: 10 }, hall = { x: 6, z: 50 }, by = { x: 0.5, z: 58 }, far = { x: 1, z: 50 }, below = { x: 3, z: 74 };
+const mouth = { x: 0, z: -3 }, door = { x: 0, z: 4 }, hall = { x: 6, z: 50 }, by = { x: 0.5, z: 58 }, far = { x: 1, z: 50 }, below = { x: 3, z: 74 };
 
 test("until Bram falls it is held down and dark, however close you come", () => {
   const r = new ShaftRun();
@@ -22,8 +22,11 @@ test("the way in: lamps ahead of you, three bells, then the fall, and a landing 
   const r = new ShaftRun();
   assert.deepEqual(run(r, 3, true, [mouth]), []);
   assert.equal(r.st, "up");
-  assert.deepEqual(run(r, 3, true, [hall]), ["wake"]);
-  assert.ok(r.lit > along(hall.z) && r.lit < 1, "lit past you, not all the way");
+  assert.deepEqual(run(r, 3, true, [door]), ["wake"], "the first lamps are lit as you come in");
+  const mid = { x: 0, z: 30 };
+  run(r, 6, true, [mid]);
+  assert.ok(r.lit > along(mid.z) && r.lit < 1, "lit past you, not all the way");
+  run(r, 6, true, [hall]);
   assert.deepEqual(run(r, SHAFT.tell - 0.3, true, [by]), ["bell", "bell", "bell"]);
   assert.equal(r.lift, 1, "nothing has moved while the bells ring");
   assert.deepEqual(run(r, 30, true, [by]), ["land"], "it falls once, not over and over");
@@ -51,6 +54,7 @@ test("once everybody has gone, either way, it is hauled up and the lamps go out"
     assert.deepEqual(run(r, 8, true, [by, off]), [], "not while a friend is still beside it");
     assert.deepEqual(run(r, 8, true, [off]), ["haul", "ready"]);
     assert.deepEqual([r.st, r.lift], ["up", 1]);
+    run(r, 8, true, [off]);
     assert.equal(r.lit, off === mouth ? 0 : 1);
   }
 });
@@ -132,4 +136,54 @@ test("posts and marker lamps are off the rails, off the ore, out of the ring and
   }
   for (const p of POSTS) assert.ok(Math.abs(p.x + Math.cos(p.turn) * BELL.out - LANDING.x) < Math.abs(p.x - LANDING.x), "the arm reaches inwards");
   assert.ok(Math.abs(mineFloor(LANDING.x, LANDING.z + 2) - (mineFloor(LANDING.x, LANDING.z) - Math.tan(TIP) * 2)) < 0.01, "tipped as the floor is");
+});
+
+const plate = { x: TREADLE.x, z: TREADLE.z };
+test("the treadle winds the cage up, for one or for two, and only while it is down", () => {
+  const r = new ShaftRun();
+  run(r, 1, true, [mouth]);
+  assert.deepEqual(run(r, 6, true, [plate]).filter((e) => e !== "wake"), [], "nothing to wind while it hangs");
+  assert.deepEqual(run(r, 4, true, [by]), ["bell", "bell", "bell", "land"]);
+  assert.ok(r.wants);
+  assert.deepEqual(run(r, SHAFT.press - 0.2, true, [plate]), [], "not by brushing past it");
+  assert.deepEqual(run(r, 5, true, [plate]), ["haul", "wind", "ready", "clean"]);
+  assert.equal(r.st, "up", "it stays up while you stand there");
+  // a friend works it while you are still beside the cage: up it goes, and rings again for you
+  run(r, 4, true, [by]);
+  const ev = run(r, 8, true, [by, plate]);
+  assert.deepEqual(ev, ["haul", "wind", "ready", "clean", "bell", "bell", "bell", "land"]);
+  // and the friend still standing on it does not snatch the cage away again: that takes a fresh step
+  assert.deepEqual(run(r, 10, true, [by, plate]), []);
+  assert.ok(r.wants && r.stale);
+  run(r, 0.6, true, [by, { ...plate, x: plate.x - 2 }]);
+  assert.deepEqual(run(r, 1, true, [by, plate]), ["haul", "wind"]);
+});
+
+test("the gold is for a lift nobody was struck in, and burns until the bells ring again", () => {
+  const r = new ShaftRun(), beneath = { x: LANDING.x, z: LANDING.z };
+  run(r, 1, true, [mouth]);
+  run(r, 4, true, [beneath]);
+  assert.deepEqual(run(r, 5, true, [plate]), ["haul", "wind", "ready"], "somebody was under it");
+  assert.equal(r.gold, Infinity);
+  run(r, 4, true, [by]);
+  assert.ok(run(r, 5, true, [plate]).includes("clean"));
+  assert.ok(r.wave < 1 && r.gold < 2);
+  run(r, SHAFT.wave, true, [door]);
+  assert.ok(r.wave < 0, "it has run out past the mouth, and burns on for your walk back");
+  run(r, 0.2, true, [by]);
+  assert.equal(r.gold, Infinity);
+  // walking away hauls it up as before, without the gold
+  run(r, 4, true, [by]);
+  assert.deepEqual(run(r, 8, true, [far]), ["haul", "ready"]);
+});
+
+test("the treadle and the signs: between the ring and the line, off the rails, off the ore", () => {
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const p = { x: TREADLE.x + sx * (TREADLE.hx - 0.02), z: TREADLE.z + sz * (TREADLE.hz - 0.02) }, off = Math.hypot(p.x - LANDING.x, p.z - LANDING.z);
+    assert.ok(onTreadle(p) && off > SHAFT.near && off < SHAFT.leave && mineInside(p.x, p.z), `${off}`);
+  }
+  for (const p of [...SIGNS, { x: TREADLE.x + TREADLE.post, z: TREADLE.z }]) {
+    assert.ok(mineInside(p.x, p.z) && Math.abs(p.x - (mineCenter(p.z) - 1)) > 0.52 + 0.8 + 0.12, `rails at ${p.z}`);
+    for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - p.x, s.z - p.z) > 1.4, `${s.id} from ${p.z}`);
+  }
 });

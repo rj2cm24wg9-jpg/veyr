@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groundHeights, groundLayer, splatOf } from "./ground.ts";
+import * as THREE from "three";
+import { groundHeights, groundLayer, groundy, splatOf } from "./ground.ts";
 
 for (const kind of ["turf", "soil", "rock"] as const) {
   test(`ground layer ${kind}: heights stay in 0..1 and the shade averages mid-grey`, () => {
@@ -29,4 +30,17 @@ test("splat weights: meadow is turf, a road is soil, a cliff is rock, and they s
   const bank = splatOf(0.35, 0.42, 0.24, 0.1, 0, 1);
   assert.ok(bank[0] < 0.05);
   for (const w of [meadow, road, cliff, bank]) assert.ok(Math.abs(sum(w) - 1) < 1e-6);
+});
+
+test("rain rings show on open water and bare path only, never on turf", () => {
+  const mat = groundy(new THREE.MeshStandardMaterial());
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>" };
+  mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  const src = shader.fragmentShader;
+  // the only two places a ring is added to the light, each behind its own mask
+  const lit = src.split("\n").filter((l) => l.includes("outgoingLight +=") && l.includes("grRing"));
+  assert.equal(lit.length, 2);
+  assert.match(lit[0], /grRing \* grPool;/);
+  assert.match(lit[1], /grRing \* grPath \* \(1\.0 - grPool\);/);
+  assert.match(src, /grPath = [^;]*gw\.x/, "turf weight takes the path rings away");
 });

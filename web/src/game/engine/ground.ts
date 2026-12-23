@@ -204,7 +204,7 @@ const SNOW = "vec3(0.56, 0.6, 0.73)";
 const SKY_PARS = (rings: number) => `
 uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow; uniform sampler2D uGrTracks; uniform vec2 uGrTrackAt;
 varying float vGrUp;
-float grPud = 0.0; float grRing = 0.0; float grMud = 0.0;
+float grPud = 0.0; float grRing = 0.0; float grMud = 0.0; float grPool = 0.0; float grPath = 0.0;
 float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float grNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -240,8 +240,11 @@ if (uGrWet > 0.001) {
   diffuseColor.rgb *= 1.0 - 0.22 * uGrWet * smoothstep(level - 0.08, level, n) * flat_;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
   grN *= 1.0 - grPud;
-  // drops ring the standing water and the wet path alike (not the turf)
-  if (uGrRain > 0.02 && (grPud > 0.0 || grMud > 0.5)) grRing = grRings(gu) * min(1.0, uGrRain * 1.6) * (1.0 - smoothstep(18.0, 34.0, gDist));
+  // drops ring open water and bare trodden path only: not a puddle's damp fringe, and no turf however muddy
+  grPool = smoothstep(0.6, 0.95, grPud);
+  grPath = smoothstep(0.5, 0.8, grMud) * (1.0 - smoothstep(0.08, 0.25, gw.x));
+  // as the rain eases fewer drops fall (grDrop) and each fades, gently enough to be seen going
+  if (uGrRain > 0.02 && grPool + grPath > 0.0) grRing = grRings(gu) * smoothstep(0.02, 0.45, uGrRain) * (1.0 - smoothstep(18.0, 34.0, gDist));
 }
 if (uGrSnow > 0.001) {
   // high ground takes it first and keeps it longest; steep faces and trodden earth show through
@@ -252,6 +255,8 @@ if (uGrSnow > 0.001) {
   grN *= 1.0 - cover * 0.6;
   grPud *= 1.0 - cover;
   grMud *= 1.0 - cover;
+  grPool *= 1.0 - cover;
+  grPath *= 1.0 - cover;
   // where thawing snow meets the earth it goes to dark slush
   diffuseColor.rgb *= 1.0 - 0.3 * uGrWet * cover * (1.0 - cover) * 4.0 * (1.0 - cover);
   // footprints: trodden snow is shaded and violet, and its sides catch the light
@@ -296,9 +301,9 @@ if (uGrWet > 0.001) {
   float glint = pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 40.0);
   outgoingLight += directionalLights[0].color * glint * (grPud * 0.5 + uGrWet * 0.04);
   #endif
-  outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPud;
+  outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPool;
   // on the mud the ring is a fainter, warmer splash
-  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.24, 0.2, 0.15) + vec3(0.024, 0.018, 0.011)) * grRing * smoothstep(0.5, 0.8, grMud) * (1.0 - grPud);
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.24, 0.2, 0.15) + vec3(0.024, 0.018, 0.011)) * grRing * grPath * (1.0 - grPool);
 }
 if (uGrMist > 0.001) {
   vec2 mp = vGrW.xz - uGrDrift;

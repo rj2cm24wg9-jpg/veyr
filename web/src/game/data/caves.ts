@@ -192,6 +192,19 @@ export const CAVES = [
 
 export type CaveId = (typeof CAVES)[number]["id"];
 export const CAVE_IDS = CAVES.map((c) => c.id) as CaveId[];
+/** Whether zone-local (x, z) lies on a cave's mouth or the open ground before it, `pad` metres kept free around. Trees and rocks stay out. */
+export function onCaveMouth(host: string, x: number, z: number, pad = 0): boolean {
+  for (const c of CAVES as readonly CaveDef[]) {
+    if (c.host !== host) continue;
+    const dx = x - c.x, dz = z - c.z;
+    // metres into the hill (the mouth faces the other way); the boulders reach 5 m in, the approach 11 m out
+    const into = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw);
+    const past = into - Math.max(-11, Math.min(3, into));
+    const side = dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw);
+    if (Math.hypot(past, side) < 4.5 + pad) return true;
+  }
+  return false;
+}
 export const CAVE_BY_ID = Object.fromEntries(CAVES.map((c) => [c.id, c as CaveDef])) as Record<CaveId, CaveDef>;
 export const isCave = (zone: string): zone is CaveId => zone in CAVE_BY_ID;
 

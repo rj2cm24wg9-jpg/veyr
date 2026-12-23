@@ -27,13 +27,25 @@ const beat = async (id) => {
   await h.V("loadZone", b.zone);
   await go(w.x, w.z, b.zone);
   await waitZone(b.zone);
+  // a fighter fit for the road's bosses: the realm sets each blow by level and weapon, and allows one per 250 ms
+  await h.V("soloXp", 25);
+  await h.page.evaluate((id) => {
+    const g = window.__veyr;
+    window.__beat = setInterval(() => { g.heal(); const b = g.bossState(id); if (b && b.hp > 0 && !["intro", "dormant"].includes(b.st)) g.strike(id, 100); }, 300);
+  }, id);
   const t0 = Date.now();
   let s = null;
-  while (Date.now() - t0 < 900_000) {
+  while (Date.now() - t0 < 240_000) {
     s = await h.V("bossState", id);
     if (s && (s.hp <= 0 || s.st === "dead" || s.st === "dying")) break;
-    if (s && !["intro", "dormant"].includes(s.st)) await h.V("strike", id, 100);
     await h.page.waitForTimeout(1000);
+  }
+  await h.page.evaluate(() => clearInterval(window.__beat));
+  if (!s || (s.hp > 0 && s.st !== "dying" && s.st !== "dead")) {
+    const p = await h.V("state");
+    console.log(stamp() + `     ${id} still stands: player ${p.mode} in ${p.zone} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}, hp ${p.hp}`);
+    await h.page.screenshot({ path: `${out}/${id}-stands.png` });
+    return s;
   }
   // the fall reaches the realm, and the realm's answer comes back as the world's flag
   await h.page.waitForFunction((f) => !!window.__veyr.net()?.flags?.[f], b.flag, { timeout: 120_000 }).catch(() => {});
@@ -68,6 +80,9 @@ try {
     const m = toWorld(c.host, c.x, c.z);
     const gm = await h.V("ground", m.x, m.z);
     check(!gm.blocked, `${c.id}: the mouth itself is not inside a wall or building`);
+    const shut = [];
+    for (let d = 2; d <= 10; d++) if ((await h.V("ground", m.x - Math.sin(c.yaw) * d, m.z - Math.cos(c.yaw) * d)).blocked) shut.push(d);
+    check(!shut.length, `${c.id}: the last ten metres up to the mouth are clear${shut.length ? ` (blocked ${shut.join(", ")} m out)` : ""}`);
     await go(m.x - Math.sin(c.yaw) * 1.5, m.z - Math.cos(c.yaw) * 1.5, c.host);
     await h.settle(4);
     const prompt = await h.V("prompt");

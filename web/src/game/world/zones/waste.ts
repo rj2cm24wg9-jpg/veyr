@@ -1,3 +1,4 @@
+import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
 import { tag } from "../../engine/tag";
 import { CACHE_DEFS } from "../../data/world.ts";
@@ -88,6 +89,8 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     TOWERS.some((t) => Math.hypot(x - t.x, z - t.z) < 12 + pad) ||
     cacheDefs.some((c) => Math.hypot(x - c.x, z - c.z) < 3 + pad);
 
+  // nothing stands before a cave's mouth; the dice still roll, so everything else keeps its place
+  const nowhere: Ctx = { ...ctx, batch: new Batch() };
   // ------------------------------------------------------------ dead trees and grey rock
   const trunks = [0, 1, 2, 3, 4, 5].map((i) => tint(treeGeo(i % 2 ? "oak" : "beech", 300 + i).trunk, 0x6a645c));
   for (let i = 0; i < 90; i++) {
@@ -95,16 +98,18 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     const z = B.minZ + 10 + r() * (B.maxZ - B.minZ - 30);
     if (busy(x, z) || Math.abs(z - riverZ(x)) < 9) continue;
     const s = 0.6 + r() * 0.5;
-    put(ctx, "bark", trunks[i % trunks.length].clone(), F(x, z, r() * 6, H(x, z) - 0.2), 0, 0, 0, (r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2, 0xffffff);
-    col.circle(X + x, z, 0.5 * s + 0.2);
+    const mouth = onCaveMouth("waste", x, z, 1);
+    put(mouth ? nowhere : ctx, "bark", trunks[i % trunks.length].clone(), F(x, z, r() * 6, H(x, z) - 0.2), 0, 0, 0, (r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2, 0xffffff);
+    if (!mouth) col.circle(X + x, z, 0.5 * s + 0.2);
   }
   for (let i = 0; i < 120; i++) {
     const x = (r() - 0.5) * (B.maxX - B.minX);
     const z = B.minZ + r() * (B.maxZ - B.minZ);
     if (busy(x, z, -2)) continue;
     const s = 0.5 + r() * 1.8;
-    put(ctx, "flat", rockGeo(i * 13 + 5, false, 0x77736b).scale(s, s * 0.7, s), F(x, z, r() * 6, H(x, z) - 0.25 * s), 0, 0, 0, 0, 0, 0, 0xffffff);
-    if (s > 1) col.circle(X + x, z, s * 0.7);
+    const mouth = onCaveMouth("waste", x, z, 1);
+    put(mouth ? nowhere : ctx, "flat", rockGeo(i * 13 + 5, false, 0x77736b).scale(s, s * 0.7, s), F(x, z, r() * 6, H(x, z) - 0.25 * s), 0, 0, 0, 0, 0, 0, 0xffffff);
+    if (s > 1 && !mouth) col.circle(X + x, z, s * 0.7);
   }
 
   // ------------------------------------------------------------ the field of the fallen: bones, cairns, broken spears, toppled columns
@@ -142,9 +147,11 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
       put(ctx, "stoneGrey", new THREE.CylinderGeometry(0.3, 0.3, 0.16, 8, 1, false, 0, Math.PI), f, 0, 0.9, 0, Math.PI / 2, Math.PI / 2, 0, 0x77736b);
     } else {
       // a fallen column in drums
-      for (let b = 0; b < 3; b++) put(ctx, "stoneGrey", new THREE.CylinderGeometry(0.5, 0.5, 1.3, 9), f, b * 1.45 + (r() - 0.5) * 0.2, 0.42, (r() - 0.5) * 0.5, Math.PI / 2, 0, Math.PI / 2 + (r() - 0.5) * 0.3, 0x8a867e);
-      put(ctx, "stoneGrey", boxUV(1.4, 0.5, 1.4), f, -1.3, 0.2, 0, 0, 0.3, 0.1, 0x8a867e);
-      col.circle(X + x, z, 0.9);
+      const mouth = onCaveMouth("waste", x, z, 2);
+      const at = mouth ? nowhere : ctx;
+      for (let b = 0; b < 3; b++) put(at, "stoneGrey", new THREE.CylinderGeometry(0.5, 0.5, 1.3, 9), f, b * 1.45 + (r() - 0.5) * 0.2, 0.42, (r() - 0.5) * 0.5, Math.PI / 2, 0, Math.PI / 2 + (r() - 0.5) * 0.3, 0x8a867e);
+      put(at, "stoneGrey", boxUV(1.4, 0.5, 1.4), f, -1.3, 0.2, 0, 0, 0.3, 0.1, 0x8a867e);
+      if (!mouth) col.circle(X + x, z, 0.9);
     }
   }
   // dead, colourless grass in drifts

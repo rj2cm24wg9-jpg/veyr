@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { boxUV } from "../engine/kit";
 import type { Ctx } from "./props";
 import { Frame, groundMin, put } from "./props";
+import { bevelledBox, gables } from "./bevelled-box";
 
 /** K1's small, reusable vocabulary. All pieces are code-built and batched by material. */
 export type VillageHouseSpec = {
@@ -16,24 +17,6 @@ export type VillageHouseSpec = {
 export type VillageHouse = { frame: Frame; door: THREE.Vector3; base: number };
 
 const WOOD = 0x4a3f34;
-const bevelCache = new Map<string, THREE.BufferGeometry>();
-
-/** A deliberately shallow bevel: it catches the physical-sky light without making a costly hero mesh. */
-export function bevelledBox(w: number, h: number, d: number, bevel = 0.08) {
-  const key = `${w}|${h}|${d}|${bevel}`;
-  const cached = bevelCache.get(key);
-  if (cached) return cached.clone();
-  const s = new THREE.Shape();
-  const x = w / 2, y = h / 2, b = Math.min(bevel, x * 0.35, y * 0.35);
-  s.moveTo(-x + b, -y); s.lineTo(x - b, -y); s.quadraticCurveTo(x, -y, x, -y + b);
-  s.lineTo(x, y - b); s.quadraticCurveTo(x, y, x - b, y); s.lineTo(-x + b, y);
-  s.quadraticCurveTo(-x, y, -x, y - b); s.lineTo(-x, -y + b); s.quadraticCurveTo(-x, -y, -x + b, -y);
-  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bevel * 0.45, bevelThickness: bevel * 0.35, bevelSegments: 1, curveSegments: 1 });
-  g.translate(0, 0, -d / 2);
-  g.rotateX(Math.PI / 2);
-  bevelCache.set(key, g);
-  return g.clone();
-}
 
 export function wallPanel(ctx: Ctx, f: Frame, w: number, h: number, d: number, y: number, stone = false) {
   put(ctx, stone ? "stone" : "plaster", bevelledBox(w, h, d, 0.1), f, 0, y, 0, 0, 0, 0, stone ? 0xd5c7ae : 0xffffff);
@@ -92,6 +75,8 @@ export function buildVillageHouse(ctx: Ctx, x: number, z: number, w: number, d: 
   wallPanel(ctx, f, w, H, d, plinth + H / 2, !!spec.stoneGround);
   for (const side of [-1, 1]) timberFrame(ctx, f, w, H, side * (d / 2 + 0.035), !spec.stoneGround);
   const roof = roofModule(ctx, f, w, d, top, pitch, spec.roof ?? "thatch");
+  put(ctx, "plaster", gables(w, d, roof.rise), f, 0, top, 0);
+  for (const side of [-1, 1]) put(ctx, "flat", boxUV(0.12, roof.rise - 0.25, 0.16), f, side * (w / 2 + 0.04), top + (roof.rise - 0.25) / 2, 0, 0, 0, 0, WOOD, false);
   const dx = spec.doorX ?? 0;
   const door = doorModule(ctx, f, dx, d / 2 + 0.08, plinth);
   for (const [wx, wz, wr] of [[-w / 2 + 1.1, d / 2 + 0.06, 0], [w / 2 - 1.1, d / 2 + 0.06, 0], [0, -d / 2 - 0.06, Math.PI]]) {

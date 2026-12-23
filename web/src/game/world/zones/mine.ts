@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface";
 import { SEAMS, mineCenter, mineWidth } from "../../data/mining";
 import { ZONES } from "../../data/zones";
 import { Batch, WATER, boxUV, painted } from "../../engine/kit";
@@ -10,6 +11,8 @@ import { buildCaveShell, selfLit, type CaveLight } from "../cave";
 import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineRock, mineHeadroom, mineInside, mineRegion, mineTight, mineWater } from "../mineLayout";
 import { seamNodes } from "../mining";
 import { Frame, lamp, put, type Ctx } from "../props";
+import { END } from "../seam-line";
+import { lowPost } from "../seam-low";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 
 /**
@@ -155,7 +158,7 @@ function stillWater(lightAt: (x: number, y: number, z: number, out: THREE.Color)
   }
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute("bake", new THREE.Float32BufferAttribute(bake, 3));
-  const mat = selfLit(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false }));
+  const mat = selfLit(surface({ vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false }));
   const lit = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     lit.call(mat, shader, renderer);
@@ -295,7 +298,10 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
     scatter(low ? 45 : 95, 6000, (x, z, d) => d > 0.25 && d < 1.3 && clear(x, z), (x, z, d) => {
       const tall = r() < 0.4, sc = 0.55 + r() * 0.85;
       stone.add(need(rock, tall ? "stalagmite_a" : "stalagmite_b"), set(x, mineFloor(x, z) - 0.08, z, r() * 6.28, sc), stoneTint(x, z, 1.15), shell.lightAt);
-      if (d > 0.7 && sc > 0.95) col.circle(X + x, z, 0.24 * sc);
+      if (d <= 0.7 || sc <= 0.95) return;
+      // behind the last rails there is no room to draw the camera in: it would be lifted among the stalactites
+      if (z > END) lowPost(col, X + x, z, 0.24 * sc);
+      else col.circle(X + x, z, 0.24 * sc);
     });
     // two stand across the mouth of the crawl: you have to mean to go behind them
     for (const [x, z, sc] of [[-9.0, 30.9, 1.25], [-9.9, 31.3, 0.95], [-8.5, 31.9, 0.7]] as const)
@@ -324,7 +330,7 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
       glow.add(need(gem, "mushroom_a"), set(sp.x, mineFloor(sp.x, sp.z) - 0.02, sp.z, sp.away, sp.scale), gemTint, null, 0.95);
     }
 
-    const stoneMesh = stone.mesh(selfLit(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7)), "cave-dressing");
+    const stoneMesh = stone.mesh(selfLit(painted(surface({ vertexColors: true }), 0.7)), "cave-dressing");
     stoneMesh.castShadow = stoneMesh.receiveShadow = true;
     // crystals are light, not lit: unlit colour, bright enough to bloom
     root.add(stoneMesh, glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), "cave-crystals"));

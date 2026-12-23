@@ -1,6 +1,8 @@
 import { rng } from "../../engine/rng.ts";
 import * as THREE from "three";
 import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models.ts";
+import { lowTier } from "../../engine/lowTier.ts";
+import { cullOutOfView, mergeSkinnedParts } from "../../engine/partmerge.ts";
 import { selectDisposable, type DisposeLater } from "../../engine/dispose.ts";
 import type { Decal } from "../../engine/fx.ts";
 import { Poser, buildHuman, characterMaterial, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig.ts";
@@ -77,7 +79,7 @@ export class Bram implements Boss {
   readonly cz: number;
   rig: Rig;
   poser: Poser;
-  mat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
   holder = new THREE.Group();
   actor: ModelActor | null = null;
   x: number;
@@ -142,7 +144,7 @@ export class Bram implements Boss {
     this.hp = this.def.hp;
     this.max = this.def.hp;
     this.rig = buildHuman(LOOK);
-    this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+    this.mat = characterMaterial.clone() as THREE.MeshStandardMaterial;
     this.rig.mesh.material = this.mat;
     this.rig.group.updateMatrixWorld(true);
     this.holder.add(weaponModel(o.weapon ?? "wpn_bram_maul"));
@@ -446,6 +448,10 @@ export class Bram implements Boss {
       for (const c of g.children) c.visible = false;
       const a = new ModelActor(tpl, height / 1.72, 0.62, tint, clips).emptyHands();
       dress?.(a);
+      if (lowTier()) {
+        mergeSkinnedParts(a);
+        cullOutOfView(a, height / 1.72); // his glade is in sight of the village: draw him only when he is
+      }
       if (a.handR) {
         this.holder.scale.multiplyScalar(1.72 / height);
         a.handR.add(this.holder);

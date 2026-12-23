@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface.ts";
 import { tag } from "../engine/tag";
 import { flatten, flowerGeo, grassGeo, mushroomGeo, prep, rockGeo, stumpGeo, tint, treeGeo } from "../engine/kit";
 import type { Mats } from "../engine/materials";
@@ -14,7 +15,7 @@ type NodeSpot = { id: string; item: string; tier: number; seal: string | null; x
 export type SeamNode = NodeSpot & { kind: Ore; seam: Seam; showDamage: (left: number) => void; growTree?: undefined };
 export type NodeDef = SeamNode | (NodeSpot & { kind: NodeKind; seam?: undefined; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void });
 
-const nodeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const nodeMat = surface({ vertexColors: true });
 
 /**
  * Builds one node's mesh at world (x, z). Shared by every zone builder so a coal seam looks
@@ -125,6 +126,8 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
   canopy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   stumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   canopy.receiveShadow = stumps.receiveShadow = true;
+  stumps.visible = false; // no draw until something has been felled
+  let felled = 0;
   root.add(canopy, stumps);
   const matrix = new THREE.Object3D();
   const nodes = trees.map(({ d, x, y, z }, i) => {
@@ -138,6 +141,7 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
       const nextSpent = left <= 0;
       const nextFall = nextSpent ? Math.min(1, fall + dt * 2.1) : 0;
       if (dt && nextSpent === spent && nextFall === fall) return;
+      if (nextSpent !== spent) stumps.visible = (felled += nextSpent ? 1 : -1) > 0;
       spent = nextSpent;
       fall = nextFall;
       matrix.position.set(x, y, z);

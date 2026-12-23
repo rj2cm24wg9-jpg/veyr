@@ -23,10 +23,17 @@ export type PlayerState = {
   cid?: string;
   /** wears Elspeth's Hound Bell: hounds and wolves leave this player be until struck */
   calm?: boolean;
+  /** the main-hand item id, the armour pieces that matter to a boss (bosses/shift-kit.ts), and the local player's action */
+  main?: string;
+  kit?: string;
+  action?: string;
 };
 
 /** Stands in for the audio engine when a sound is too far away to hear. */
 export const SILENT = new Proxy({}, { get: () => () => undefined }) as Audio;
+
+/** What a word over the world says: a blow landed (dmg, crit), turned aside (guard), by fire; a blow taken (hurt); a gain; a note. */
+export type FloatKind = "dmg" | "crit" | "guard" | "fire" | "hurt" | "heal" | "info";
 
 export type HurtOpts = { knock?: number; unblockable?: boolean; parryable?: boolean; source?: { stagger: (t: number) => void }; src?: string };
 
@@ -53,9 +60,13 @@ export interface Env {
   shake: (a: number) => void;
   /** Whether the local player is close enough to hear (and feel) something at x, z. */
   heard: (x: number, z: number, zone: ZoneId, r?: number) => boolean;
-  floater: (text: string, x: number, y: number, z: number, kind?: "dmg" | "heal" | "info" | "crit" | "fire") => void;
+  floater: (text: string, x: number, y: number, z: number, kind?: FloatKind) => void;
   combat: (on: boolean) => void;
   parent: (zone: ZoneId) => THREE.Object3D;
+  /** a line in the message box, for the local player to read */
+  say?: (text: string) => void;
+  /** a world flag: which bosses have fallen, which doors are open */
+  flag?: (f: string) => boolean;
   /** Under a roof or below ground in an outdoor land (a village, a castle's halls): no wild animal lives there. */
   sheltered?: (x: number, z: number, zone: ZoneId) => boolean;
 }

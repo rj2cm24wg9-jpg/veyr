@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { DriftLayer } from "./drift.ts";
+import { GROUND_SKY } from "./ground.ts";
+import { snowTracks } from "./snowtracks.ts";
 import { tag } from "./tag.ts";
 
 /** Cheap, data-only atmosphere knobs per land. The weather itself is systems/weather.ts. */
@@ -20,6 +23,37 @@ export const ATMOSPHERE: Record<string, AtmosphereProfile> = {
 
 export type WeatherKind = "clear" | "rain" | "snow";
 
+/** Seconds (time constants) for the ground to soak in the rain, and to dry once it stops. */
+export const SOAK_S = 5;
+export const DRY_S = 50;
+
+/**
+ * How wet the ground is after `dt` seconds under `rain` (0..1). It soaks fast and dries slowly, so puddles and
+ * dark earth are still there when the sky has cleared.
+ */
+export function soakStep(wet: number, rain: number, dt: number): number {
+  const to = Math.min(1, Math.max(0, rain) * 1.5);
+  return wet + (to - wet) * (1 - Math.exp(-Math.max(0, dt) / (to > wet ? SOAK_S : DRY_S)));
+}
+
+/** Seconds (time constants) for snow to settle, to thaw, to wash off in rain and to fade in a hard frost. */
+export const SETTLE_S = 25;
+export const THAW_S = 90;
+export const WASH_S = 15;
+export const FROST_S = 900;
+/** How much rain a thaw's meltwater drips are worth, to the puddles' rings. */
+export const DRIP = 0.3;
+
+/** How deep the snow lies after `dt` seconds (0..1): it builds while it falls and keeps as long as it freezes. */
+export function lieStep(lie: number, snow: number, frozen: boolean, rain: number, dt: number): number {
+  const fall = Math.min(1, Math.max(0, snow) * 1.4);
+  const rising = fall > 0.03;
+  if (rising && fall <= lie) return lie;
+  const to = rising ? fall : 0;
+  const tau = rising ? SETTLE_S : rain > 0.05 ? WASH_S : frozen ? FROST_S : THAW_S;
+  return lie + (to - lie) * (1 - Math.exp(-Math.max(0, dt) / tau));
+}
+
 /** A cheap repeatable 0..1 for drop `k`, stream `n`. */
 function h01(k: number, n: number): number {
   const v = Math.sin(k * 127.1 + n * 311.7) * 43758.5453;
@@ -36,11 +70,21 @@ export class WeatherScaffold {
   readonly root = tag(new THREE.Group(), "fx");
   private readonly rain: THREE.LineSegments;
   private readonly snow: THREE.Points;
+  /** leaves and pollen on the wind, in the lands that have living woods */
+  readonly leaves: DriftLayer;
   private kind: WeatherKind = "clear";
   private amount = 1;
   private wind = 0;
   private fall = 0;
   private drift = 0;
+  /** ground mist under the open sky, or -1 where the weather does not reach the ground (roofed, menus, fixed air) */
+  private mist = -1;
+  private wet = 0;
+  private lie = 0;
+  /** it is freezing out: what would fall is snow, falling or not */
+  private frozen = false;
+  private wetAt = -1;
+  private wetX = Infinity;
   private readonly rainN: number;
   private readonly snowN: number;
   private readonly rainPos: Float32Array;
@@ -66,10 +110,17 @@ export class WeatherScaffold {
     this.snow.frustumCulled = false;
     this.snow.visible = false;
     this.root.add(this.snow);
+    this.leaves = new DriftLayer(quality);
+    this.root.add(this.leaves.points);
   }
 
-  /** `amount` 0..1 is how much of the layer falls; `wind` 0..1 leans it. */
-  setWeather(kind: WeatherKind, amount = 1, wind = 0) {
+  /**
+   * `amount` 0..1 is how much of the layer falls; `wind` 0..1 leans it. `mist` is the ground mist under an open
+   * sky (0..1); leave it at -1 where the sky does not reach the ground, which then stays dry.
+   */
+  setWeather(kind: WeatherKind, amount = 1, wind = 0, mist = -1) {
+    this.mist = Math.min(1, mist);
+    this.frozen = kind === "snow";
     const a = Math.min(1, Math.max(0, amount));
     this.kind = a < 0.02 ? "clear" : kind;
     this.amount = a;
@@ -89,7 +140,38 @@ export class WeatherScaffold {
     return this.kind === "rain" ? Math.floor(this.rainN * this.amount) : this.kind === "snow" ? Math.floor(this.snowN * this.amount) : 0;
   }
 
+  /** The ground's side of the weather: wetness with a memory, rings while it rains, mist. See engine/ground.ts. */
+  private soak(center: THREE.Vector3, time: number) {
+    const rain = this.mist >= 0 && this.kind === "rain" ? this.amount : 0;
+    // wall time, not the frame step: a slow device's ground is as wet as a fast one's
+    const snow = this.mist >= 0 && this.kind === "snow" ? this.amount : 0;
+    let dt = this.wetAt < 0 ? 0 : Math.min(1, Math.max(0, time - this.wetAt));
+    this.wetAt = time;
+    // lands lie thousands of metres apart: a new one is as wet as its own sky, not as the last one's
+    if (Math.abs(center.x - this.wetX) > 300) { this.wet = rain > 0.05 ? Math.min(1, rain * 1.5) : 0; this.lie = lieStep(0, snow, this.frozen, rain, 1e6); dt = 0; }
+    this.wetX = center.x;
+    this.wet = soakStep(this.wet, rain, dt);
+    const open = this.mist >= 0;
+    this.lie = lieStep(this.lie, snow, this.frozen, rain, dt);
+    // a thaw leaves the earth running with meltwater
+    if (!this.frozen && this.lie > 0.05) this.wet = Math.max(this.wet, Math.min(0.75, this.lie));
+    GROUND_SKY.uGrSnow.value = open && this.lie > 0.01 ? this.lie : 0;
+    snowTracks.follow(center.x, center.z);
+    snowTracks.age(dt, GROUND_SKY.uGrSnow.value, snow > 0.02, this.frozen, rain);
+    GROUND_SKY.uGrWet.value = open && this.wet > 0.01 ? this.wet : 0;
+    // a thaw drips: the odd ring on the meltwater though nothing is falling
+    const drip = open && !this.frozen && this.lie > 0.05 ? DRIP : 0;
+    GROUND_SKY.uGrRain.value = Math.max(rain, drip);
+    GROUND_SKY.uGrMist.value = open ? Math.min(1, Math.max(0, (this.mist - 0.08) * 1.35)) : 0;
+    GROUND_SKY.uGrTime.value = time % 3600;
+    const d = GROUND_SKY.uGrDrift.value;
+    d.x = (d.x + dt * (0.35 + this.wind * 1.6)) % 2048;
+    d.y = (d.y + dt * (0.14 + this.wind * 0.5)) % 2048;
+  }
+
   update(dt: number, center: THREE.Vector3, time: number) {
+    this.soak(center, time);
+    this.leaves.update(Math.min(0.1, Math.max(0, dt)), center, this.kind === "snow");
     if (this.kind === "clear") return;
     const d = Math.min(0.1, Math.max(0, dt));
     const W = 26, H = 16;

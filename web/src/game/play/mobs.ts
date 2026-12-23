@@ -1,20 +1,24 @@
 import { rng } from "../engine/rng";
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import type { Decal, Shape } from "../engine/fx";
 import {
   Poser, buildHuman, buildQuad, buildRockingHorse, characterMaterial, poseHorse, poseHuman, poseQuad, type HumanAction, type QuadAction, type Rig,
 } from "../engine/rig";
 import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate } from "../engine/models";
 import { lowTier, tierModelUrl } from "../engine/lowTier";
-import { mergeSkinnedParts } from "../engine/partmerge";
+import { mergeSkinnedParts, paintVertices } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
+import { buildRabbit } from "./rabbit";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
 import { reactDone, reactOffset, reactSide, type ReactSide } from "../systems/combat/react";
+import { FLASH_TIME, flashLevel, matterOf, struckLook, type StruckLook } from "../systems/combat/struck";
+import { StruckPaint } from "../engine/struckpaint";
 import { ff } from "../../ui/flags";
 import { CLEAVE_PIERCE, guardFactor } from "../systems/combat/axe";
 import { shadeTint, wildlifeVariant } from "./wildlife";
@@ -39,7 +43,21 @@ export type MobKind =
   | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster" | "warlord"
   | "drowned" | "croc" | "witch" | "black_guard" | "keep_knight" | "crypt_dead"
   | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor"
-  | "rabbit";
+  | "rabbit"
+  // NIGHT-01 creature overhaul: each has its own body, clips, behaviour and drops
+  | "spider" | "spiderling" | "broodmother" | "warg" | "gravewolf" | "bear" | "bat" | "ooze" | "oozeling" | "skel_archer" | "wraith";
+
+/**
+ * NIGHT-01: the one thing that sets a kind apart from "walks up and swings".
+ *  howl   - on noticing you it stops to howl: every hound-family foe within 20 m joins and runs hot for a while
+ *  brood  - its Spawn attack lays spiderlings (at most four of its own alive at once)
+ *  split  - dies into two smaller oozes
+ *  flyer  - hangs in the air, keeps its distance and dives in
+ *  blink  - fades out and comes back at your flank before it strikes
+ *  volley - keeps its range and looses arrows at the spot you stand; steps back when you close
+ *  web    - lies in wait, and spits web that pins you where you stand
+ */
+export type Trait = "howl" | "brood" | "split" | "flyer" | "blink" | "volley" | "web";
 
 type Attack = {
   name: string;
@@ -101,10 +119,15 @@ type Cfg = {
   /** holds its shield up while it walks */
   guard?: boolean;
   /** sound when it notices a player */
-  cry?: "growl" | "shriek" | "wind" | "clack" | "bell" | "charge";
+  cry?: "growl" | "shriek" | "wind" | "clack" | "bell" | "charge" | "chitter" | "howl" | "screech" | "gurgle" | "roar" | "wail";
+  /** NIGHT-01: its special behaviour */
+  trait?: Trait;
 };
 
-const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "boar", "blackwolf", "kennel_hound", "croc"]);
+const QUADS: ReadonlySet<MobKind> = new Set<MobKind>([
+  "wolf", "deer", "hound", "boar", "blackwolf", "kennel_hound", "croc",
+  "spider", "spiderling", "broodmother", "warg", "gravewolf", "bear", "bat", "ooze", "oozeling",
+]);
 
 const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">): Attack => ({
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
@@ -350,73 +373,100 @@ export const MOBS: Record<MobKind, Cfg> = {
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
     ],
   },
+  // ---------------------------------------------------------------- NIGHT-01 creatures
+  spider: {
+    hp: 70, speed: 2.6, run: 6.4, aggro: 11, leash: 26, radius: 0.7, height: 0.9, fireWeak: 1.6, mix: true, mass: 0.8, cry: "chitter", xp: "spider", trait: "web",
+    loot: MOB_LOOT.spider,
+    attacks: [
+      A({ name: "bite", range: 2.2, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.4, half: 0.6, dmg: 12, lunge: 4, tellPose: "crouch", hitPose: "bite", cooldown: 1.1 }),
+      A({ name: "strike", range: 4.2, tell: 0.6, active: 0.3, recover: 0.9, shape: 2, size: 4.4, width: 1.0, dmg: 15, lunge: 9, tellPose: "crouch", hitPose: "pounce", cooldown: 2.4, body: true }),
+      A({ name: "web", range: 10, min: 4, tell: 0.7, active: 0.25, recover: 0.8, shape: 0, size: 1.8, dmg: 6, lunge: 0, knock: 0.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, cooldown: 4.5, color: 0xd8d8e8 }),
+    ],
+  },
+  spiderling: {
+    hp: 16, speed: 3.0, run: 6.8, aggro: 14, leash: 30, radius: 0.35, height: 0.4, fireWeak: 2, mass: 1.6, cry: "chitter", xp: "spiderling", strafe: true,
+    loot: MOB_LOOT.spiderling,
+    attacks: [A({ name: "nip", range: 1.4, tell: 0.4, active: 0.15, recover: 0.45, shape: 1, size: 1.6, half: 0.6, dmg: 4, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 0.9 })],
+  },
+  broodmother: {
+    hp: 520, speed: 1.6, run: 3.6, aggro: 14, leash: 24, radius: 1.5, height: 1.55, fireWeak: 1.5, mix: true, mass: 0.3, reel: 0.5, hyper: "attack", cry: "chitter", xp: "broodmother", trait: "brood",
+    loot: MOB_LOOT.broodmother,
+    attacks: [
+      A({ name: "bite", range: 3.2, tell: 0.7, active: 0.25, recover: 0.9, shape: 1, size: 3.4, half: 0.8, dmg: 22, lunge: 3, knock: 2, tellPose: "crouch", hitPose: "bite", cooldown: 1.6 }),
+      A({ name: "spawn", range: 14, min: 3, tell: 1.1, active: 0.4, recover: 1.2, shape: 0, size: 2.2, dmg: 0, lunge: 0, knock: 0, tellPose: "spawn", hitPose: "spawn", cooldown: 9, color: 0x9ad070 }),
+    ],
+  },
+  warg: {
+    hp: 140, speed: 2.4, run: 7.0, aggro: 16, leash: 40, radius: 0.75, height: 1.35, fireWeak: 1.2, strafe: true, mix: true, family: "hound", mass: 0.7, cry: "howl", xp: "warg", trait: "howl",
+    loot: MOB_LOOT.warg,
+    attacks: [
+      A({ name: "lunge", range: 5.0, tell: 0.6, active: 0.38, recover: 0.8, shape: 2, size: 5.2, width: 0.9, dmg: 18, lunge: 12, knock: 2, cooldown: 2.4, tellPose: "crouch", hitPose: "pounce", body: true }),
+      A({ name: "bite", range: 1.9, tell: 0.45, active: 0.2, recover: 0.55, shape: 1, size: 2.2, half: 0.6, dmg: 13, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 1.1 }),
+    ],
+  },
+  gravewolf: {
+    hp: 90, speed: 2.0, run: 6.0, aggro: 15, leash: 36, radius: 0.6, height: 1.05, fireWeak: 1.8, strafe: true, family: "hound", mass: 0.9, cry: "howl", xp: "gravewolf",
+    loot: MOB_LOOT.gravewolf,
+    attacks: [
+      A({ name: "bite", range: 1.9, tell: 0.42, active: 0.2, recover: 0.5, shape: 1, size: 2.1, half: 0.6, dmg: 11, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 0.9 }),
+      A({ name: "lunge", range: 4.4, tell: 0.55, active: 0.35, recover: 0.7, shape: 2, size: 4.6, width: 0.8, dmg: 13, lunge: 10, cooldown: 2.0, tellPose: "crouch", hitPose: "pounce", body: true }),
+    ],
+  },
+  bear: {
+    hp: 300, speed: 1.6, run: 5.0, aggro: 9, leash: 20, radius: 0.95, height: 1.55, fireWeak: 1.1, mix: true, mass: 0.3, reel: 0.55, hyper: "attack", cry: "roar", xp: "bear",
+    loot: MOB_LOOT.bear,
+    attacks: [
+      A({ name: "swipe", range: 2.6, tell: 0.6, active: 0.25, recover: 0.8, shape: 1, size: 3.0, half: 1.0, dmg: 20, lunge: 2, knock: 2.2, tellPose: "windup", hitPose: "swipe", cooldown: 1.5 }),
+      A({ name: "slam", range: 3.0, tell: 1.05, active: 0.25, recover: 1.3, shape: 0, size: 3.4, dmg: 32, lunge: 1.5, knock: 3.2, tellPose: "rear", hitPose: "slam", ground: true, cooldown: 3.2 }),
+      A({ name: "charge", range: 9, min: 4.5, tell: 0.75, active: 0.5, recover: 1.1, shape: 2, size: 8.5, width: 1.4, dmg: 24, lunge: 16, knock: 3, tellPose: "roar", hitPose: "charge", cooldown: 5, body: true }),
+    ],
+  },
+  bat: {
+    hp: 28, speed: 3.2, run: 7.5, aggro: 16, leash: 34, radius: 0.5, height: 1.95, fireWeak: 1.6, mass: 1.8, keep: 5, cry: "screech", xp: "bat", trait: "flyer",
+    loot: MOB_LOOT.bat,
+    attacks: [A({ name: "dive", range: 6.5, min: 2, tell: 0.5, active: 0.35, recover: 0.6, shape: 2, size: 6.6, width: 0.9, dmg: 8, lunge: 13, knock: 0.8, tellPose: "crouch", hitPose: "dive", cooldown: 2.2, body: true })],
+  },
+  ooze: {
+    hp: 130, speed: 0.9, run: 1.7, aggro: 10, leash: 22, radius: 0.9, height: 1.2, fireWeak: 2.2, mix: true, unarmed: true, mass: 0.6, cry: "gurgle", xp: "ooze", trait: "split",
+    loot: MOB_LOOT.ooze,
+    attacks: [
+      A({ name: "lash", range: 2.8, tell: 0.6, active: 0.25, recover: 0.8, shape: 1, size: 3.0, half: 0.9, dmg: 14, lunge: 1, tellPose: "windup", hitPose: "lash", cooldown: 1.6 }),
+      A({ name: "spit", range: 9, min: 3.5, tell: 0.8, active: 0.3, recover: 0.9, shape: 0, size: 2.0, dmg: 12, lunge: 0, knock: 0.5, tellPose: "cast", hitPose: "spit", ground: true, target: true, cooldown: 3.5, color: 0x9ad070 }),
+    ],
+  },
+  oozeling: {
+    hp: 34, speed: 1.4, run: 2.6, aggro: 12, leash: 24, radius: 0.5, height: 0.6, fireWeak: 2.2, unarmed: true, mass: 1.4, cry: "gurgle", xp: "oozeling",
+    loot: MOB_LOOT.oozeling,
+    attacks: [A({ name: "lash", range: 1.8, tell: 0.5, active: 0.2, recover: 0.6, shape: 1, size: 2.0, half: 0.8, dmg: 6, lunge: 1, tellPose: "windup", hitPose: "lash", cooldown: 1.3 })],
+  },
+  skel_archer: {
+    hp: 80, speed: 1.8, run: 3.8, aggro: 18, leash: 34, radius: 0.42, height: 1.8, fireWeak: 1.3, mix: true, mass: 1.0, keep: 11, cry: "clack", xp: "skel_archer", trait: "volley",
+    loot: MOB_LOOT.skel_archer,
+    attacks: [
+      A({ name: "arrow", range: 17, min: 4, tell: 0.75, active: 0.2, recover: 0.7, shape: 0, size: 1.3, dmg: 13, lunge: 0, knock: 0.6, tellPose: "cast", hitPose: "cast", ground: true, target: true, cooldown: 2.2, color: 0xffe0a0 }),
+      A({ name: "bash", range: 1.8, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.0, half: 0.6, dmg: 8, lunge: 1, knock: 1.6, cooldown: 1.4 }),
+    ],
+  },
+  wraith: {
+    hp: 160, speed: 2.2, run: 4.6, aggro: 17, leash: 36, radius: 0.45, height: 1.95, fireWeak: 1.7, mix: true, unarmed: true, mass: 1.4, cry: "wail", xp: "wraith", trait: "blink",
+    loot: MOB_LOOT.wraith,
+    attacks: [
+      A({ name: "rake", range: 2.4, tell: 0.5, active: 0.25, recover: 0.7, shape: 1, size: 2.8, half: 1.1, dmg: 16, lunge: 3, tellPose: "windup", hitPose: "light2", cooldown: 1.4 }),
+      A({ name: "dread", range: 3.4, tell: 0.9, active: 0.3, recover: 1.0, shape: 0, size: 3.6, dmg: 20, lunge: 0, knock: 1.8, tellPose: "cast", hitPose: "cast", ground: true, cooldown: 4, color: 0x9fb8ff }),
+    ],
+  },
 };
 
-/** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
-function critterRig(g: THREE.Group, height: number): Rig {
+/** A small procedural body posed by hand (the rabbit), wrapped as a rig. */
+function critterRig(g: THREE.Group, height: number, mesh: THREE.SkinnedMesh): Rig {
   g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
   const holder = new THREE.Group();
   holder.add(g);
-  return { group: holder, mesh: null as unknown as THREE.SkinnedMesh, bones: {}, rest: {}, sockets: {}, height };
+  return { group: holder, mesh, bones: {}, rest: {}, sockets: {}, height };
 }
 
-/** A wild rabbit: brown back, pale belly, long ears that stand up when it listens and lie flat when it hides. */
-function rabbitBody(): THREE.Group {
-  const v = 0.9 + rng() * 0.2;
-  const fur = new THREE.MeshLambertMaterial({ color: new THREE.Color(0x8a7258).multiplyScalar(v) });
-  const pale = new THREE.MeshLambertMaterial({ color: 0xd8ccb8 });
-  const pink = new THREE.MeshLambertMaterial({ color: 0xc89a8a });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1a1410 });
-  const g = new THREE.Group();
-  g.name = "rabbit";
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), fur);
-  body.scale.set(0.95, 0.9, 1.35);
-  body.position.set(0, 0.17, -0.03);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), pale);
-  belly.scale.set(0.9, 0.7, 1.2);
-  belly.position.set(0, 0.12, 0.0);
-  const head = new THREE.Group();
-  head.name = "head";
-  head.position.set(0, 0.27, 0.16);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), fur);
-  skull.scale.set(0.95, 0.95, 1.15);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), pink);
-  nose.position.set(0, -0.01, 0.095);
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 4), dark);
-  eyeL.position.set(0.05, 0.025, 0.055);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = -0.05;
-  head.add(skull, nose, eyeL, eyeR);
-  for (const sx of [1, -1]) {
-    const ear = new THREE.Group();
-    ear.name = sx > 0 ? "earL" : "earR";
-    ear.position.set(0.035 * sx, 0.06, -0.02);
-    const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.13, 3, 6), fur);
-    outer.scale.set(1, 1, 0.55);
-    outer.position.y = 0.085;
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.1, 3, 6), pink);
-    inner.scale.set(1, 1, 0.4);
-    inner.position.set(0, 0.085, 0.008);
-    ear.add(outer, inner);
-    head.add(ear);
-  }
-  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), pale);
-  tail.position.set(0, 0.2, -0.24);
-  const legs: THREE.Mesh[] = [];
-  for (const sx of [1, -1]) {
-    const hind = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), fur);
-    hind.scale.set(0.7, 0.8, 1.5);
-    hind.position.set(0.09 * sx, 0.06, -0.1);
-    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.12, 5), fur);
-    fore.position.set(0.05 * sx, 0.06, 0.1);
-    legs.push(hind, fore);
-  }
-  g.add(body, belly, head, tail, ...legs);
-  return g;
-}
-
-function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLambertMaterial; mouse?: THREE.Group; rabbit?: boolean } {
-  const mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshStandardMaterial; mouse?: THREE.Group; rabbit?: boolean } {
+  const mat = characterMaterial.clone() as THREE.MeshStandardMaterial;
   let rig: Rig;
   // Asset Upgrade 4: wildlife are seeded individuals — the wolf/deer coat shade and the deer's
   // antlers come from the mob id, so the same world always shows the same animals. Visuals
@@ -431,24 +481,27 @@ function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLamber
     rig = buildHuman({ skin: 0x6e7a4e, hair: 0x2a2018, hairStyle: "bald", shirt: 0x4a3a30, coat: 0x5a4636, trousers: 0x3a3024, boots: 0x2a2420, ears: "goblin", headScale: 1.3, height: 1.85, frame: 1.25, hat: "redcap", belt: 0x2a1a10 });
   else if (kind === "soldier")
     rig = buildHuman({ skin: 0xe4d7c3, hair: 0x1c1916, hairStyle: "bald", shirt: 0xe4d7c3, coat: 0x8e2f2f, trousers: 0x2a2c3a, boots: 0x1c1916, face: "toy", hat: "bearskin", height: 1.35, frame: 0.95, belt: 0xe4d7c3 });
-  else if (kind === "rabbit") return { rig: critterRig(rabbitBody(), 0.45), mat, mouse: undefined, rabbit: true };
+  else if (kind === "rabbit") {
+    const { group, mesh } = buildRabbit(0.9 + rng() * 0.2);
+    return { rig: critterRig(group, 0.45, mesh), mat, mouse: undefined, rabbit: true };
+  }
   else if (kind !== "mouse") rig = buildNew(kind);
   else {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: 0x8a8580 }));
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), surface({ color: 0x8a8580 }));
     body.scale.set(0.9, 0.75, 1.4);
     body.position.y = 0.2;
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 8), new THREE.MeshLambertMaterial({ color: 0x9a948e }));
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 8), surface({ color: 0x9a948e }));
     head.rotation.x = Math.PI / 2;
     head.position.set(0, 0.22, 0.38);
-    const ear = new THREE.Mesh(new THREE.CircleGeometry(0.08, 10), new THREE.MeshLambertMaterial({ color: 0xc8a8a0, side: THREE.DoubleSide }));
+    const ear = new THREE.Mesh(new THREE.CircleGeometry(0.08, 10), surface({ color: 0xc8a8a0, side: THREE.DoubleSide }));
     ear.position.set(0.1, 0.38, 0.26);
     const ear2 = ear.clone();
     ear2.position.x = -0.1;
-    const key = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 5, 10), new THREE.MeshPhongMaterial({ color: 0xb5893a }));
+    const key = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 5, 10), surface({ color: 0xd8a850, roughness: 0.4, metalness: 0.9 }));
     key.position.set(0, 0.42, -0.1);
     key.name = "key";
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.015, 0.5, 4), new THREE.MeshLambertMaterial({ color: 0xc8a8a0 }));
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.015, 0.5, 4), surface({ color: 0xc8a8a0 }));
     tail.rotation.x = Math.PI / 2 + 0.4;
     tail.position.set(0, 0.15, -0.5);
     g.add(body, head, ear, ear2, key, tail);
@@ -462,7 +515,7 @@ function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLamber
   if (kind === "redcap") rig.sockets.gripR.add(weaponModel("bigclub"));
   if (kind === "soldier") {
     rig.sockets.gripR.add(weaponModel("musket"));
-    const key = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 5, 10), new THREE.MeshPhongMaterial({ color: 0xb5893a, shininess: 80 }));
+    const key = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 5, 10), surface({ color: 0xd8a850, roughness: 0.34, metalness: 0.9 }));
     key.position.z = -0.08;
     key.name = "key";
     rig.sockets.back.add(key);
@@ -568,6 +621,46 @@ function buildNew(kind: MobKind): Rig {
         skin: 0xd8d0c4, hair: 0x101010, hairStyle: "hood", shirt: 0x1e2a22, coat: kind === "necromancer" ? 0x18221c : 0xd8d4c8, coatLong: true,
         trousers: 0x141a16, boots: 0x101210, belt: 0x6aff9a, height: kind === "grave_confessor" ? 2.3 : 1.85, frame: kind === "grave_confessor" ? 1.15 : 0.88,
         face: "dead", eyeGlow: 0x6aff9a,
+      });
+    // NIGHT-01: stand-in bodies while the creature's model streams in (or if it fails)
+    case "spider":
+    case "spiderling":
+    case "broodmother": {
+      const r = buildQuad({ kind: "wolf", fur: 0x2a2420, belly: 0x5a3a2a, size: 1 });
+      const k = kind === "broodmother" ? 2.2 : kind === "spider" ? 1 : 0.45;
+      r.group.scale.set(1.6 * k, 0.55 * k, 1.1 * k);
+      return r;
+    }
+    case "warg":
+    case "gravewolf": {
+      const r = buildQuad({ kind: "wolf", fur: kind === "warg" ? 0x3a3430 : 0x6a7060, belly: kind === "warg" ? 0x6a6058 : 0x9aa088, size: kind === "warg" ? 1.5 : 1.15 });
+      return r;
+    }
+    case "bear": {
+      const r = buildQuad({ kind: "dog", fur: 0x4a3626, belly: 0x6a5038, size: 1.5 });
+      r.group.scale.set(1.3, 1.1, 1.1);
+      return r;
+    }
+    case "bat": {
+      const r = buildQuad({ kind: "dog", fur: 0x2a2026, belly: 0x4a3a40, size: 0.5 });
+      r.group.position.y = 1.4;
+      return r;
+    }
+    case "ooze":
+    case "oozeling": {
+      const r = buildQuad({ kind: "dog", fur: 0x5a8a40, belly: 0x8ab060, size: kind === "ooze" ? 1.2 : 0.6 });
+      r.group.scale.set(1.4, 0.6, 1.4);
+      return r;
+    }
+    case "skel_archer":
+      return buildHuman({
+        skin: shade(0xe0d8c0, v), hair: 0x2a2620, hairStyle: "hood", shirt: 0x3a352c, coat: 0x2a2a22, trousers: 0x2e2a24, boots: 0xd8d0b8,
+        belt: 0x2a241c, height: 1.8, frame: 0.7, face: "skull", eyeGlow: 0xffd070,
+      });
+    case "wraith":
+      return buildHuman({
+        skin: 0x9fb0d8, hair: 0x0a0c14, hairStyle: "hood", shirt: 0x1a1e2a, coat: 0x10131c, coatLong: true,
+        trousers: 0x10131c, boots: 0x10131c, belt: 0x2a3040, height: 1.95, frame: 0.8, face: "dead", eyeGlow: 0x9fd0ff,
       });
     default:
       // crypt_dead
@@ -770,6 +863,21 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       if (kind === "grave_confessor") attach(Bn.chest, mat, [B(0.3, 0.04, 0.02, 0, 0.14, 0.17, 0xc8a040), B(0.04, 0.3, 0.022, 0, 0.0, 0.172, 0xc8a040)]);
       break;
     }
+    case "skel_archer":
+      S.gripL?.add(weaponModel("wpn_oak_longbow"));
+      attach(Bn.chest, mat, [0, 1, 2, 3].map((i) => B(0.22 - i * 0.03, 0.02, 0.02, 0, 0.12 - i * 0.06, 0.13, 0xe8e0c8)));
+      attach(Bn.back ?? Bn.chest, mat, [C(0.07, 0.06, 0.5, 0.08, 0.05, -0.16, 0x4a3420, 0.25), ...[0, 1, 2].map((i) => C(0.006, 0.006, 0.22, 0.05 + i * 0.025, 0.36, -0.18, 0xd8c8a0, 0.25))]);
+      break;
+    case "wraith": {
+      const trail: Part[] = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        trail.push(B(0.12, 0.6 + rng() * 0.3, 0.012, Math.sin(a) * 0.2, -0.6, Math.cos(a) * 0.2, 0x141826, 0, a, 0));
+      }
+      attach(Bn.hips, mat, trail);
+      attach(Bn.head, mat, [E(0.02, 0.012, 0.01, 0.04, 0.12, 0.12, 0x9fd0ff), E(0.02, 0.012, 0.01, -0.04, 0.12, 0.12, 0x9fd0ff)]);
+      break;
+    }
     case "crypt_dead": {
       S.gripR?.add(weaponModel(pick(["club", "wpn_iron_axe", "wpn_iron_sword"])));
       const rags: Part[] = [];
@@ -830,6 +938,8 @@ export const MOB_KINDS: MobKind[] = [
   "rabbit",
   // appended: the Warlord was missing, so its snapshots sent kind -1 (AI-02)
   "warlord",
+  // appended: NIGHT-01's creatures
+  "spider", "spiderling", "broodmother", "warg", "gravewolf", "bear", "bat", "ooze", "oozeling", "skel_archer", "wraith",
 ];
 /**
  * ax, az: where an aimed attack (a witch's hex) lands; sent only while one is told or struck (null otherwise).
@@ -840,8 +950,33 @@ export type MobSnap = [key: string, x: number, z: number, yaw: number, st: numbe
 
 /** Foes drawn from a modelled, clip-animated glTF instead of the procedural rig. `adv`: an adventurer body on the shared rig. */
 type Worn = {
-  urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
+  /** the model's own scale, for a body whose height says nothing of its size (a bat in flight is all wing) */
+  scale?: number;
+  /** metres the body hangs above the ground (its clips are centred on its feet) */
+  lift?: number;
+  urls: string[]; tint?: number;
+  /** a tint for one of `urls`, by its place there, where the kind's own does not suit it */
+  tints?: Record<number, number>;
+  adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
   gob?: boolean; size?: number; roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number;
+  /** NIGHT-01: a creature with its own named clips; the map says which clip plays for each state and attack */
+  beast?: BeastClips;
+};
+/** NIGHT-01: clip names of a creature model, per state; `atk` names a clip per attack (fallback `tell`/`hit`). */
+type BeastClips = {
+  idle: string; walk: string; run: string; hurt: string; death: string;
+  /** wind-up and strike when no per-attack clip is listed */
+  tell: string; hit: string;
+  atk?: Record<string, [tell: string, hit: string]>;
+  /** idle while it has noticed you (a threat display), and a one-off on noticing (a howl, a roar) */
+  alert?: string; notice?: string;
+  /** idle while it lies in wait */
+  lurk?: string;
+};
+const FANG: BeastClips = { idle: "Idle", walk: "Walk", run: "Run", hurt: "Hit", death: "Death", tell: "Threat", hit: "Bite", alert: "IdlePant", notice: "Howl", atk: { lunge: ["Threat", "Lunge"], bite: ["Bite", "Bite"] } };
+const SPIDER: BeastClips = {
+  idle: "Idle", walk: "Walk", run: "Run", hurt: "Hit", death: "Death", tell: "Threat", hit: "Bite", alert: "Threat", lurk: "Idle",
+  atk: { bite: ["Bite", "Bite"], strike: ["Threat", "Strike"], web: ["WebSpit", "WebSpit"], nip: ["Bite", "Bite"] },
 };
 const SK = { minion: "/models/skeleton_minion.glb", warrior: "/models/skeleton_warrior.glb", rogue: "/models/skeleton_rogue.glb", mage: "/models/skeleton_mage.glb" };
 const MODELS: Partial<Record<MobKind, Worn>> = {
@@ -856,17 +991,17 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   horse: { urls: ["/models/animal_horse.glb"], quad: true, tint: 0xb89470, roughness: 0.9 },
   // MESHY-CREATURES Batch A: the Meshy rat, boar and caiman replace the procedural
   // bodies outright (CC BY 4.0, library-plus-Terms). The rat's single clip was
-  // renamed to Walk in the shipped GLB (the MESHY-19 wolf precedent); the boar and
-  // caiman carry no clips, so they hold their bind pose while moving — the caiman
-  // reads as a lurking croc, the boar as a charging boar. The boar is unrigged, so
-  // fit() is a no-op for it: the optimiser ships it already at the kind's 1.0 m.
+  // renamed to Walk in the shipped GLB (the MESHY-19 wolf precedent). The boar and the
+  // caiman were rigged and given all seven animal clips by scripts/beasts/ (engine/beasts.ts).
+  // The rat's texture never loads (it is not on models.ts's KTX2 list), so the game keeps the
+  // procedural mouse with its winding key: Cookie's mice are clockwork.
   mouse: { urls: ["/models/shared_mob_rat_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
-  boar: { urls: ["/models/shared_mob_boar_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
+  boar: { urls: ["/models/shared_mob_boar_a.glb"], quad: true, tint: 0x9a8a78, roughness: 0.9 },
   croc: { urls: ["/models/shared_mob_caiman_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
   // MESHY-CREATURES Batch A: the Meshy Skeleton Raider joins the skeleton variants.
-  // Its Meshy-named clips (Running, Walking, Crouch_and_Step_Back) are mapped in
-  // CLIP_ALIAS below; Death/Hit/Idle/attacks hold the last pose (Warlord precedent).
-  skeleton: { urls: [SK.minion, SK.warrior, SK.rogue, "/models/shared_mob_raider_a.glb"] },
+  // It carries the stock skeletons' own clips and hand slots, so it fights, falls and holds
+  // its weapon as they do (scripts/beasts/foes.py, engine/beasts.ts).
+  skeleton: { urls: [SK.minion, SK.warrior, SK.rogue, "/models/shared_mob_raider_a.glb"], tints: { 3: 0xffffff } }, // its bones are painted old already
   necromancer: { urls: [SK.mage] },
   undead_knight: { urls: [SK.warrior] },
   standard_bearer: { urls: [SK.warrior], tint: 0xc8b890 },
@@ -879,7 +1014,7 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   goblin: { urls: [GOB.minion, GOB_MORE.minionB, GOB_MORE.minionC, GOB_MORE.minionD], gob: true, tint: 0xffffff, size: 0.8 },
   redcap: { urls: [GOB.orc, GOB_MORE.legionary, GOB_MORE.ironguard, GOB_MORE.chainbrute], gob: true, tint: 0xffffff },
   soldier: { urls: [ADV.knight], adv: true, tint: 0xc8c0b8 },
-  bandit: { urls: [GOB.boar, GOB.queen, "/models/shared_mob_pathfinder_a.glb", GOB_MORE.butcher], gob: true, tint: 0xffffff },
+  bandit: { urls: ["/models/shared_mob_outlaw_ragged_a.glb", "/models/shared_mob_outlaw_cutthroat_a.glb", "/models/shared_mob_pathfinder_a.glb", "/models/shared_mob_outlaw_packman_a.glb"], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
   kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
   // WARLORD-01: the Meshy Ironclad Orc Warlord as a rare elite. Its own colours
@@ -889,16 +1024,41 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0, head: 0.7, roughness: 0.96, emissive: 0x261033, emissiveIntensity: 0.12 },
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
   keep_knight: { urls: [GOB.knight, GOB_MORE.grunt, GOB_MORE.halberdier, GOB_MORE.shieldwall, GOB_MORE.juggernaut], gob: true, tint: 0xffffff },
+  // NIGHT-01: the creature pack from the Drive vault (CC0, Gruginski "Fantasy Creatures"), each with its own clip set
+  spider: { urls: ["/models/shared_mob_spider_a.glb"], quad: true, tint: 0xffffff, roughness: 0.8, eyes: 0xff3020, beast: SPIDER },
+  spiderling: { urls: ["/models/shared_mob_spiderling_a.glb"], quad: true, tint: 0xffffff, roughness: 0.8, beast: { ...SPIDER, atk: { nip: ["Bite", "Bite"] }, alert: "Idle" } },
+  broodmother: {
+    urls: ["/models/shared_mob_broodmother_a.glb"], quad: true, tint: 0xffffff, roughness: 0.8, emissive: 0x1a0a04, emissiveIntensity: 0.2,
+    beast: { idle: "Idle", walk: "Walk", run: "Walk", hurt: "Hit", death: "Death", tell: "Threat", hit: "Bite", alert: "Threat", notice: "Threat", atk: { bite: ["Threat", "Bite"], spawn: ["Spawn", "Spawn"] } },
+  },
+  warg: { urls: ["/models/shared_mob_warg_a.glb"], quad: true, tint: 0xffffff, roughness: 0.92, emissive: 0x200404, emissiveIntensity: 0.15, beast: FANG },
+  gravewolf: { urls: ["/models/shared_mob_gravewolf_a.glb"], quad: true, tint: 0xd8e0d0, roughness: 0.95, emissive: 0x0c1a10, emissiveIntensity: 0.35, beast: FANG },
+  bear: {
+    urls: ["/models/shared_mob_bear_a.glb"], quad: true, tint: 0xffffff, roughness: 0.92,
+    beast: { idle: "Idle", walk: "Walk", run: "Run", hurt: "Hit", death: "Death", tell: "Rear", hit: "Swipe", alert: "Idle", notice: "Roar", lurk: "Sleep", atk: { swipe: ["Swipe", "Swipe"], slam: ["Rear", "Slam"], charge: ["Roar", "Run"] } },
+  },
+  bat: {
+    urls: ["/models/shared_mob_bat_a.glb"], quad: true, scale: 0.8, lift: 1.3, tint: 0xffffff, roughness: 0.85, eyes: 0xffa040,
+    beast: { idle: "Hover", walk: "Fly", run: "Fly", hurt: "Hit", death: "Death", tell: "Screech", hit: "Dive", alert: "Hover", notice: "Screech" },
+  },
+  ooze: {
+    urls: ["/models/shared_mob_ooze_a.glb"], quad: true, tint: 0xffffff, roughness: 0.3, emissive: 0x142a08, emissiveIntensity: 0.4,
+    beast: { idle: "Idle", walk: "Crawl", run: "Crawl", hurt: "Hit", death: "Split", tell: "Lash", hit: "Lash", lurk: "Puddle", notice: "Rise", atk: { lash: ["Lash", "Lash"], spit: ["Spit", "Spit"] } },
+  },
+  oozeling: {
+    urls: ["/models/shared_mob_ooze_a.glb"], quad: true, tint: 0xc8ffb0, roughness: 0.3, emissive: 0x142a08, emissiveIntensity: 0.5,
+    beast: { idle: "Idle", walk: "Crawl", run: "Crawl", hurt: "Hit", death: "Death", tell: "Lash", hit: "Lash", notice: "Reform" },
+  },
+  skel_archer: { urls: [SK.rogue], tint: 0xd8c8a8 },
+  // a robed dead thing half there, not the friendly sheet the restless ghosts wear
+  wraith: { urls: [SK.mage], tint: 0x8fa4d8, fade: 0.55, eyes: 0xbfe0ff, emissive: 0x1c2c58, emissiveIntensity: 0.5 },
 };
 /** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
  *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
  *  target a Blender rig the Warlord does not have, so `adv` cannot animate it.
- *  Death/Hit/Idle have no Warlord equivalent: those states hold the last pose
- *  (the corpse sinks after 3.5 s, as for every mob).
- *  MESHY-CREATURES Batch A: the Skeleton Raider is the same shape — Running and
- *  Walking map onto the shared names; its Crouch_and_Step_Back has no shared
- *  equivalent and is left unmapped. The KayKit skeleton files are unaffected:
- *  they take the `Walking_D_Skeletons` branch before `cn()` is consulted. */
+ *  Idle, Idle_Combat, Hit_A and Death_A carry the shared names, so they need no
+ *  alias (scripts/beasts/men.py).
+ *  The skeletons, the Raider included, are unaffected: their files carry the shared names. */
 const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
   warlord: {
     Walking_A: "Walking",
@@ -908,24 +1068,48 @@ const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
     "1H_Melee_Attack_Stab": "Attack",
     "2H_Melee_Attack_Chop": "Axe_Spin_Attack",
   },
-  skeleton: {
-    Walking_A: "Walking",
-    Running_A: "Running",
-  },
 };
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
 
+/** NIGHT-01: seconds a creature spends on its notice display (a howl, a roar, rising from a puddle). */
+const NOTICE_T = 1.1;
+/** NIGHT-01: most spiderlings one broodmother keeps alive at once. */
+const BROOD_MAX = 4;
+/** NIGHT-01: how far a warg's howl carries, and how long the frenzy it starts lasts. */
+const HOWL_RANGE = 20;
+const FRENZY_T = 8;
+/** NIGHT-01: kinds that lie still and unseen until you are close. */
+const LURKERS: ReadonlySet<MobKind> = new Set<MobKind>(["spider", "broodmother", "ooze", "bear"]);
+
+/**
+ * NIGHT-01: how foes ask the world for more foes (a broodmother's young, an ooze's halves). The game sets
+ * it; summoned foes never respawn and are not saved. Null: nothing is spawned (tests, puppets).
+ */
+export const summoner: { spawn: ((kind: MobKind, x: number, z: number, zone: ZoneId, by: Mob) => Mob | null) | null } = { spawn: null };
+
 export class Mob {
   actor: ModelActor | null = null;
   private beast = false;
+  /** NIGHT-01: the creature's clip map (null: the shared rules for its family) */
+  private clips: BeastClips | null = null;
+  /** NIGHT-01: seconds left of the notice display */
+  noticeT = 0;
+  /** NIGHT-01: an ambusher lying in wait (spiders, the sleeping bear, an ooze in a puddle) */
+  lurking = false;
+  /** NIGHT-01: a howl's frenzy: faster, shorter cooldowns */
+  frenzyT = 0;
+  /** NIGHT-01: the young of this broodmother */
+  brood: Mob[] = [];
+  /** NIGHT-01: spawned by the night director (despawns when no one is near, or at dawn) */
+  roamer = false;
   private gob = false;
   private swing = "1H_Melee_Attack_Chop";
   id = nextId++;
   cfg: Cfg;
   rig: Rig;
   poser: Poser | null;
-  mat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
   mouse?: THREE.Group;
   x: number;
   z: number;
@@ -944,6 +1128,9 @@ export class Mob {
   kx = 0;
   kz = 0;
   flash = 0;
+  /** CB-02: how the last blow looked, and the paint of a foe built here rather than loaded */
+  look: StruckLook | null = null;
+  private paint: StruckPaint | null = null;
   deadT = 0;
   respawnT = 0;
   aggro = false;
@@ -1037,7 +1224,7 @@ export class Mob {
         const body = modelReady(url);
         const clips = modelReady(anim);
         if (body && clips) this.wear(worn, body, clips);
-        else Promise.all([loadModel(url), loadModel(anim)]).then(([b, c]) => this.wear(worn, b, c), () => {});
+        else Promise.all([loadModel(url), loadModel(anim)]).then(([b, c]) => this.wear(worn, b, c), (e) => console.warn(`[mob] ${kind} keeps its stand-in body:`, e));
       }
     }
   }
@@ -1051,15 +1238,19 @@ export class Mob {
     // Asset Upgrade 4: the loaded GLB takes the same seeded coat shade as the rig fallback,
     // so a wolf/deer/horse keeps its individual colour once its model loads. Tint only —
     // the model's scale (and the mob's collision radius) never changes.
-    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
-    if (worn.quad) actor.fit(this.cfg.height);
+    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tints?.[this.id % worn.urls.length] ?? worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
+    if (worn.scale) actor.root.scale.setScalar(worn.scale);
+    else if (worn.quad) actor.fit(this.cfg.height);
+    if (worn.lift) actor.root.position.y = worn.lift;
     if (worn.gob) groundActor(actor, this.cfg.height * (worn.size ?? 1));
     this.beast = !!worn.quad;
+    this.clips = worn.beast ?? null;
     this.gob = !!worn.gob;
     if (worn.adv) actor.emptyHands();
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
     if (worn.fade) actor.fade(worn.fade);
     actor.finish(worn);
+    if (lowTier() && worn.quad) paintVertices(actor); // the deer and the stag: one draw, not one per colour
     if (lowTier()) mergeSkinnedParts(actor); // PERF-03 (all model-path mobs; skips multi-material/morph meshes)
     if (held && actor.handR) {
       held.scale.multiplyScalar(MODEL_HEIGHT / this.cfg.height);
@@ -1070,8 +1261,33 @@ export class Mob {
     this.actor = actor;
   }
 
+  /** NIGHT-01: a creature's own clips, picked per state and per attack. */
+  private animateBeast(a: ModelActor, c: BeastClips, dt: number, k: number) {
+    const has = (n: string | undefined) => !!n && a.has(n);
+    const per = this.atk ? c.atk?.[this.atk.name] : undefined;
+    if (this.state === "dead") return a.pose(c.death, dt, Math.min(1, this.deadT / a.duration(c.death)), 1, 20);
+    if (this.state === "stagger") return a.pose(c.hurt, dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
+    if (this.state === "tell") {
+      const tell = per?.[0] ?? c.tell;
+      // the wind-up plays the first part of its clip, held to the tell's length so the read matches the danger
+      return a.pose(tell, dt, (tell === (per?.[1] ?? c.hit) ? 0.45 : 0.9) * k, 1, 14);
+    }
+    if (this.state === "active") {
+      const hit = per?.[1] ?? c.hit;
+      const from = hit === (per?.[0] ?? c.tell) ? 0.45 : 0.15;
+      return a.pose(hit, dt, from + k * (1 - from) * 0.85, 1, 30);
+    }
+    if (this.noticeT > 0 && has(c.notice)) return a.pose(c.notice!, dt, 1 - this.noticeT / NOTICE_T, 1, 10);
+    if (this.speed > this.cfg.run * 0.6) return a.pose(c.run, dt, undefined, Math.max(0.7, this.speed / (this.cfg.run * 0.85)));
+    if (this.speed > 0.2) return a.pose(c.walk, dt, undefined, Math.max(0.6, this.speed / Math.max(0.8, this.cfg.speed)));
+    if (this.lurking && has(c.lurk)) return a.pose(c.lurk!, dt, undefined, 0.6, 4);
+    if (this.aggro && has(c.alert)) return a.pose(c.alert!, dt, undefined, 1, 6);
+    a.pose(c.idle, dt, undefined, 1, 5);
+  }
+
   private animateModel(a: ModelActor, dt: number, k: number) {
-    a.flash(this.flash > 0);
+    a.flash(flashLevel(this.flash), this.look?.tint, this.look?.gain);
+    if (this.clips) return this.animateBeast(a, this.clips, dt, k);
     if (this.gob) return this.animateGob(a, dt, k);
     if (this.beast) {
       const bite = a.has("Attack") ? "Attack" : "Attack_Headbutt";
@@ -1121,7 +1337,7 @@ export class Mob {
     else if (this.state === "active") a.pose(this.atk?.tellPose === "cast" && a.has("Special") ? "Special" : hit, dt, 0.35 + k * 0.45, 1, 30);
     else if (this.speed > this.cfg.run * 0.75) a.pose(clip("Run", "Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 4.2));
     else if (this.speed > 0.25) a.pose(clip("Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 1.4));
-    else a.pose(clip("Idle", "idle"), dt, undefined, 1, 5);
+    else a.pose(clip(this.aggro ? "Idle_Combat" : "Idle", "Idle", "idle"), dt, undefined, 1, 5);
   }
 
   get max() {
@@ -1309,6 +1525,31 @@ export class Mob {
     this.decal = null;
   }
 
+  /**
+   * CB-02: everything a blow shows on this foe, and nothing it does: the light on it, the lean away, and
+   * what flies off where it was struck. A foe another client runs shows it too (its health is theirs).
+   */
+  showBlow(fromX: number, fromZ: number, heavy: boolean, fire = false, guarded = false) {
+    const env = this.env;
+    const look = (this.look = struckLook({ matter: matterOf(this.kind), heavy, guarded, fire }));
+    this.flash = FLASH_TIME;
+    if (ff("reacts")) this.react = { side: reactSide(this, { x: fromX, z: fromZ }), t: 0, heavy };
+    if (this.zone !== env.player.zone) return;
+    const dx = this.x - fromX;
+    const dz = this.z - fromZ;
+    const l = Math.hypot(dx, dz) || 1;
+    const r = Math.min(l * 0.5, this.cfg.radius * 0.8);
+    const x = this.x - (dx / l) * r;
+    const y = this.y + Math.min(1.7, this.cfg.height * 0.8);
+    const z = this.z - (dz / l) * r;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    if (look.cut) env.flashes.cut(x, y, z, look.cut, heavy ? side * 1.25 : side * 0.5, look.cutColor);
+    // off a guard the sparks come back at the striker; otherwise what is knocked loose goes on with the blow
+    const away = (guarded ? -1.6 : heavy ? 3.2 : 2) / l;
+    if (look.sparks[0]) env.sparks.burst(look.sparks[0], x, y, z, heavy ? 3.6 : 2.6, look.sparks[1], 0.32, 0.07, { up: 1.2, grav: 9, vx: dx * away, vz: dz * away });
+    if (look.chips[0]) env.dust.burst(look.chips[0], x, y, z, heavy ? 2.2 : 1.4, look.chips[1], 0.5, 0.065, { up: 1.3, grav: 9, vx: dx * away, vz: dz * away });
+  }
+
   /** Returns damage dealt. */
   takeHit(dmg: number, fromX: number, fromZ: number, heavy: boolean, fire = false, by?: PlayerState, family?: string, hard = false) {
     if (!this.alive) return 0;
@@ -1323,6 +1564,7 @@ export class Mob {
       this.struck.add(who);
       if (cfg.family === "hound" && (!this.target || this.ignores(this.target))) this.target = who;
     }
+    let guarded = false;
     // a shield: half from the front unless the blow is heavy or the foe reels
     if (cfg.front != null && !heavy && this.state !== "stagger") {
       const fx = fromX - this.x;
@@ -1331,13 +1573,12 @@ export class Mob {
       if ((fx * Math.sin(this.yaw) + fz * Math.cos(this.yaw)) / l > 0.3) {
         // CB-10: an axe's cleave ignores 40% of the frontal guard (veyrmarch.ff.cb10)
         d = Math.max(1, Math.round(d * (family === "axe" && ff("cb10") ? guardFactor(cfg.front, CLEAVE_PIERCE) : cfg.front)));
-        env.sparks.burst(8, this.x + (fx / l) * 0.6, this.y + 1.2, this.z + (fz / l) * 0.6, 3, 0xffd8a0, 0.3, 0.06, { up: 1, grav: 6 });
+        guarded = true;
         this.sfx.block();
       }
     }
     this.hp -= d;
-    this.flash = 0.12;
-    if (ff("reacts")) this.react = { side: reactSide(this, { x: fromX, z: fromZ }), t: 0, heavy };
+    this.showBlow(fromX, fromZ, heavy, fire, guarded);
     const dx = this.x - fromX;
     const dz = this.z - fromZ;
     const len = Math.hypot(dx, dz) || 1;
@@ -1389,11 +1630,103 @@ export class Mob {
     }
     if (this.kind === "rabbit") this.sfx.squeak();
     if (this.cfg.family === "hound") this.sfx.yelp();
+    this.lurking = false;
+    this.noticeT = 0;
+    if (this.cfg.trait === "split" && !this.puppet) {
+      // the ooze bursts into two smaller ones that crawl apart
+      for (const side of [-1, 1]) {
+        const a = this.yaw + side * 1.3;
+        const m = summoner.spawn?.("oozeling", this.x + Math.sin(a) * 1.2, this.z + Math.cos(a) * 1.2, this.zone, this);
+        if (m) {
+          m.state = "chase";
+          m.aggro = true;
+          m.cd = 0.8;
+        }
+      }
+      this.env.dust.burst(22, this.x, this.y + 0.4, this.z, 3, 0x7ab050, 0.9, 0.2, { up: 2, grav: 6 });
+    }
     if (!this.puppet && !this.wild) this.dishearten();
     if (this.kind === "soldier" || this.kind === "mouse" || this.kind === "horse" || this.kind === "crypt_dead") {
       this.env.dust.burst(26, this.x, this.y + 0.8, this.z, 4, 0xd8c8a8, 1.0, 0.18, { up: 2, grav: 7 });
       this.sfx.clack();
     } else this.env.dust.burst(14, this.x, this.y + 0.5, this.z, 2.5, 0x6a5a48, 0.8, 0.22, { up: 1.5 });
+  }
+
+  /** NIGHT-01: the moment it notices you: a howl that rouses the pack, a bear's roar, an ooze rising from its puddle. */
+  private onNotice() {
+    const cfg = this.cfg;
+    if (this.clips?.notice || cfg.trait === "howl") this.noticeT = NOTICE_T;
+    if (cfg.cry === "howl" || cfg.cry === "roar" || cfg.cry === "chitter" || cfg.cry === "screech" || cfg.cry === "gurgle" || cfg.cry === "wail") {
+      if (this.heard) this.sfx[cfg.cry]();
+    }
+    if (cfg.trait !== "howl") return;
+    // every hound-family foe within earshot answers: it joins the hunt and runs hot
+    for (const o of PACK) {
+      if (o === this || !o.alive || o.zone !== this.zone || o.env !== this.env || o.cfg.family !== "hound") continue;
+      if (Math.hypot(o.x - this.x, o.z - this.z) > HOWL_RANGE) continue;
+      o.frenzyT = FRENZY_T;
+      if (o.state === "idle" || o.state === "return") {
+        o.state = "chase";
+        o.aggro = true;
+        o.cd = 0.6 + rng() * 0.8;
+        if (o.wild) fight(o.wild, false);
+      }
+    }
+    this.frenzyT = FRENZY_T;
+    this.env.floater("Howl", this.x, this.y + cfg.height + 0.8, this.z, "info");
+  }
+
+  /** NIGHT-01: fade out and come back at the target's flank (the tell still runs in full after it). */
+  private blink(p: PlayerState) {
+    const env = this.env;
+    env.dust.burst(18, this.x, this.y + 1, this.z, 2, 0x5a6890, 0.9, 0.25, { up: 1 });
+    const side = rng() < 0.5 ? -1 : 1;
+    const a = Math.atan2(this.x - p.x, this.z - p.z) + side * (1.2 + rng() * 0.6);
+    const nx = p.x + Math.sin(a) * 2.6;
+    const nz = p.z + Math.cos(a) * 2.6;
+    if (env.blocked(nx, nz)) return;
+    this.x = nx;
+    this.z = nz;
+    this.y = env.groundAt(nx, nz);
+    this.yaw = Math.atan2(p.x - nx, p.z - nz);
+    env.dust.burst(18, nx, this.y + 1, nz, 2, 0x9fb8ff, 0.9, 0.25, { up: 1 });
+    if (this.heard) this.sfx.wail();
+  }
+
+  /** NIGHT-01: the sound of a creature's wind-up. */
+  private creatureTell(atk: Attack) {
+    if (!this.heard) return;
+    if (this.kind === "bear" && atk.name !== "swipe") this.sfx.roar();
+    else if (this.cfg.cry === "chitter") this.sfx.chitter();
+    else if (this.kind === "bat") this.sfx.screech();
+    else if (this.cfg.cry === "gurgle") this.sfx.gurgle();
+    else if (this.kind === "skel_archer" && atk.name === "arrow") this.sfx.draw();
+  }
+
+  /** NIGHT-01: what happens as a creature's blow lands: an arrow flies, a web is spat, the brood is laid. */
+  private creatureStrike(atk: Attack) {
+    const env = this.env;
+    if (atk.name === "arrow" || atk.name === "web" || atk.name === "spit") {
+      const from = new THREE.Vector3(this.x, this.y + this.cfg.height * 0.7, this.z);
+      const to = new THREE.Vector3(this.aimX, env.groundAt(this.aimX, this.aimZ) + 0.3, this.aimZ);
+      env.beam.show(from, to, atk.name === "arrow" ? 0.03 : 0.08, 0.9);
+      if (atk.name === "arrow" && this.heard) this.sfx.twang();
+      if (atk.name !== "arrow") env.dust.burst(10, this.aimX, to.y, this.aimZ, 1.4, atk.name === "web" ? 0xe8e8f0 : 0x8ac060, 0.8, 0.2, { up: 1 });
+    }
+    if (this.cfg.trait === "brood" && atk.name === "spawn" && !this.puppet) {
+      this.brood = this.brood.filter((m) => m.alive);
+      const room = BROOD_MAX - this.brood.length;
+      for (let i = 0; i < Math.min(2, room); i++) {
+        const a = this.yaw + Math.PI + (i - 0.5) * 1.4;
+        const m = summoner.spawn?.("spiderling", this.x + Math.sin(a) * 2, this.z + Math.cos(a) * 2, this.zone, this);
+        if (!m) continue;
+        m.state = "chase";
+        m.aggro = true;
+        m.cd = 0.5 + rng() * 0.5;
+        this.brood.push(m);
+      }
+      env.dust.burst(20, this.x, this.y + 0.6, this.z, 2.4, 0xd8d0b0, 0.8, 0.25, { up: 1.5 });
+    }
   }
 
   /** The nearest player in this foe's zone; sticky, so it does not flip between two people. */
@@ -1531,8 +1864,7 @@ export class Mob {
   private puppetUpdate(dt: number) {
     const env = this.env;
     if (this.flash > 0) this.flash -= dt;
-    this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
-    this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
+    if (!this.actor && (this.look || this.paint)) (this.paint ??= new StruckPaint([this.mat])).set(flashLevel(this.flash), this.look?.tint, this.look?.gain);
     if (this.state === "dead") {
       this.lie(dt);
       this.animate(dt);
@@ -1745,12 +2077,12 @@ export class Mob {
 
   update(dt: number) {
     if (this.puppet) return this.puppetUpdate(dt);
+    if (this.frenzyT > 0) this.frenzyT -= dt;
     if (this.poise) poiseTick(this.poise, dt);
     const env = this.env;
     const p = this.choose(dt);
     if (this.flash > 0) this.flash -= dt;
-    this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
-    this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
+    if (!this.actor && (this.look || this.paint)) (this.paint ??= new StruckPaint([this.mat])).set(flashLevel(this.flash), this.look?.tint, this.look?.gain);
     if (this.state === "dead") {
       this.lie(dt);
       this.respawnT -= dt;
@@ -1789,6 +2121,13 @@ export class Mob {
           break;
         }
         this.idleT -= dt;
+        // NIGHT-01: ambushers lie still where they are; nothing about them moves until you are close
+        this.lurking = LURKERS.has(this.kind) && !this.aggro;
+        if (this.lurking) {
+          if (sameZone && d < noticeRange(this.ai, cfg.aggro)) {
+            this.lurking = false;
+          } else break;
+        }
         if (this.idleT <= 0) {
           this.idleT = 3 + rng() * 5;
           const a = rng() * Math.PI * 2;
@@ -1812,6 +2151,8 @@ export class Mob {
             // AI-01: it watches its target for a moment before it commits to a first attack
             // AI-02: an ambusher springs the moment its prey is close
             this.cd = firstStrikeDelay(this.ai, rng());
+            this.lurking = false;
+            this.onNotice();
             if (this.kind === "wolf") this.sfx.growl();
             else if (this.kind === "goblin" || this.kind === "redcap") this.sfx.shriek();
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
@@ -1858,6 +2199,12 @@ export class Mob {
         }
         if (p === env.player) env.combat(true);
         face(p.x, p.z, 7);
+        // NIGHT-01: a howl or a roar is stood still for; it is the moment to strike first
+        if (this.noticeT > 0) {
+          this.noticeT -= dt;
+          break;
+        }
+        if (this.frenzyT > 0) this.cd -= dt * 0.35;
         // AI-02: an opportunist comes in sooner on a target that has turned its back
         if (this.cd > 0 && this.ai.opportunist > 0 && backTurned(p, this)) this.cd -= dt * (cooldownRate(this.ai, true) - 1);
         // AI-01: a foe that is hurt, or outnumbered where its kind allows, breaks off before it commits
@@ -1887,7 +2234,9 @@ export class Mob {
           this.hitSet.clear();
           this.aimX = p.x;
           this.aimZ = p.z;
+          if (cfg.trait === "blink" && d > 2.5 && rng() < 0.6) this.blink(p);
           this.decal = env.decals.get();
+          this.creatureTell(atk);
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
@@ -1961,6 +2310,7 @@ export class Mob {
           env.decals.release(this.decal);
           this.decal = null;
           this.sfx.swing(atk.dmg > 14);
+          this.creatureStrike(atk);
         }
         break;
       }
@@ -2018,6 +2368,8 @@ export class Mob {
       }
     }
     if (this.wild) this.syncWild();
+    // NIGHT-01: a howl's frenzy runs a pack a quarter faster
+    if (this.frenzyT > 0 && this.state === "chase") want *= 1.25;
     // movement
     let vx = 0;
     let vz = 0;

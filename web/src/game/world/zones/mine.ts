@@ -182,7 +182,7 @@ function stillWater(lightAt: (x: number, y: number, z: number, out: THREE.Color)
   return mesh;
 }
 
-export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneBuild {
+export function buildMine({ M, col, players, hurt, say, shake, audio }: ZoneEnv): ZoneBuild {
   const root = new THREE.Group();
   root.name = "mine";
   const low = lowTier();
@@ -339,7 +339,7 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
 
   // Collapse warning at the deepest chamber: crossing it is survivable only if the player moves on.
   let collapseCooldown = 0;
-  const nodes = seamNodes(root, "mine", groundAt);
+  const nodes = seamNodes(root, "mine", groundAt, undefined, { audio, players }); // its seams stay open to walk through
   batch.build(root);
   return {
     root, groundAt, ceiling, nodes, anchors: {},

@@ -1,26 +1,26 @@
 /**
  * The spoil tub on the Lanternvein rails. It rolls up to the seam being worked; every seam broken throws its waste rock
- * in; the fifth load fills it, and it runs out to daylight, is tipped, and comes back empty. Full from the deep seams it
- * goes to the tip on the deep line instead (seam-line.ts), and is turned over in sight. What a seam pays goes to the bag as ever: this is the stone around it, and only a picture, each player's own and kept on the device.
+ * in; the fifth load fills it, and it runs to the nearer of the two tips (seam-line.ts), is turned over there in sight, and
+ * comes back empty: the galleries have one heap and the deep seams another, each higher by every tub hauled to it. What a seam pays goes to the bag as ever: this is the stone around it, and only a picture, each player's own and kept on the device.
  */
 import * as THREE from "three";
 import { ORES, type Ore } from "../data/mining.ts";
 import { tag } from "../engine/tag.ts";
 import type { Colliders } from "./collide";
 import { lowLine } from "./seam-low.ts";
-import { DEEP, deepLine, HEAP, railAt, SIDE, SPOIL, TIP } from "./seam-line.ts";
+import { deepLine, HEAP, railAt, SPOIL, tipOf, TIPS } from "./seam-line.ts";
 import { noteTub, tubNote, whose } from "./seam-memory.ts";
 import { facets, now } from "./seam-rock.ts";
 import { tubSound, type Voice } from "./seam-sound.ts";
 import { TUB_MESH } from "./seam-tub-mesh.ts";
 
 export const FULL = 5;
-const DAYLIGHT = -1.6, BESIDE = 1.6, WHEEL = 0.17;
+const BESIDE = 1.6, WHEEL = 0.17;
 const FAST = 5.5, PULL = 3.2;
 /** Seconds a load is in the air, first piece to last, and how long a full tub waits before it goes. */
 export const THROWN = 1.15;
 const REST = 0.7;
-/** At the deep tip: when the box starts over, when it is right over, when it starts back, and when it is down again. */
+/** At the tip: when the box starts over, when it is right over, when it starts back, and when it is down again. */
 const OVER = [0.35, 1.15, 2.1, 2.9];
 
 /** Where the tub waits for a seam: a little toward the mouth of it, on the rails and out of the miner's way. */
@@ -51,7 +51,7 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
   geo.setAttribute("aPart", new THREE.BufferAttribute(lump, 4)); // the point it moves about; 0 the box, 1 to 4 wheels, 5 the frame, from 10 on the spoil
   geo.computeVertexNormals();
   const uTub = { value: new THREE.Vector4() }; // how far the wheels have turned, loads, seconds since the last was thrown, sway
-  const uTip = { value: new THREE.Vector2() }; // how far over the box is, and seconds since it started over
+  const uTip = { value: new THREE.Vector3() }; // how far over the box is, seconds since it started over, and to which side
   const uFrom = { value: new THREE.Vector3() };
   const uOres = { value: Array.from({ length: FULL }, () => new THREE.Color()) };
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -60,10 +60,10 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
   attribute vec4 aPart;
-  uniform vec4 uTub; uniform vec2 uTip; uniform vec3 uFrom, uOres[${FULL}];
+  uniform vec4 uTub; uniform vec3 uTip, uFrom, uOres[${FULL}];
   varying vec3 vSpoil;
   // turned over sideways, on the edge nearest the heap
-  vec3 over(vec3 p) { float c = cos(uTip.x), s = sin(uTip.x); vec2 edge = vec2(${SIDE}.0 * 0.5, 0.42), q = p.xy - edge; return vec3(edge + vec2(c * q.x + s * q.y, c * q.y - s * q.x), p.z); }
+  vec3 over(vec3 p) { float c = cos(uTip.x), s = sin(uTip.x); vec2 edge = vec2(uTip.z * 0.5, 0.42), q = p.xy - edge; return vec3(edge + vec2(c * q.x + s * q.y, c * q.y - s * q.x), p.z); }
   vec3 about(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
   vSpoil = vec3(1.0);
@@ -83,7 +83,7 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     if (uTip.y > 0.0) {
       // it slides out over the low edge, the top of it first
       float t = clamp((uTip.y - 0.45 - 0.07 * (4.0 - load) - 0.03 * piece) / 0.55, 0.0, 1.0);
-      vec3 heap = vec3(${SIDE}.0 * (1.75 + 1.1 * fract(piece * 0.618 + load * 0.31)), 0.35, 1.5 * (fract(piece * 0.37 + load * 0.23) - 0.5));
+      vec3 heap = vec3(uTip.z * (1.75 + 1.1 * fract(piece * 0.618 + load * 0.31)), 0.35, 1.5 * (fract(piece * 0.37 + load * 0.23) - 0.5));
       at = mix(over(at), heap, t);
       at.y += 1.4 * t * (1.0 - t);
       shape = about(shape, t * (3.0 + piece));
@@ -110,8 +110,10 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     { x: (x0 + x1) / 2 - 0.02, z: (z0 + z1) / 2, turn: Math.atan2(x1 - x0, z1 - z0), half: Math.hypot(x1 - x0, z1 - z0) / 2, line: lowLine(col, ox, 42, 48) })) : [];
   let z = berth(12), v = 0, goal = z, next = z, out = false, thrown = 60, last = 0, turned = 0, owner: string | null = null, face: number | null = null;
   // `next` is where it is wanted when it comes back
-  let loads: Ore[] = [], due: Load[] = [], heap: Ore[] = [], tipping = 0, risen = 1;
-  const keep = () => noteTub({ z: next, face: face ?? undefined, heap, loads: [...(out ? [] : loads), ...due.map((d) => d.ore)] });
+  let loads: Ore[] = [], due: Load[] = [], heaps: Ore[][] = TIPS.map(() => []), tip = 0, tipping = 0;
+  // how far up the top of the heap is; a full one is trodden down while the next tub is on its way, so that every tub raises it
+  let risen = 1, trodden: Ore[] | null = null;
+  const keep = () => noteTub({ z: next, face: face ?? undefined, heap: heaps[1], upper: heaps[0], loads: [...(out ? [] : loads), ...due.map((d) => d.ore)] });
   const place = () => {
     const { x, yaw } = railAt(z), y = ground(ox + x, z);
     mesh.position.set(ox + x, y, z);
@@ -139,40 +141,46 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     if (owner !== whose()) {
       // by now the character is known: the tub is where they left it, with what they had put in it
       owner = whose();
-      const note = tubNote() ?? { z: berth(12), loads: [], heap: [] };
+      const note = tubNote() ?? { z: berth(12), loads: [], heap: [], upper: [] };
       face = note.face ?? null;
-      loads = []; v = tipping = 0; out = false; thrown = 60; risen = 1;
-      uTip.value.set(0, 0);
+      loads = []; v = tipping = 0; out = false; thrown = 60; risen = 1; trodden = null;
+      uTip.value.set(0, 0, 1);
       z = goal = next = berth(note.z + BESIDE);
       const ores = note.loads.filter((o): o is Ore => o in ORES);
       for (const ore of ores.slice(0, FULL)) take({ ore, from: null });
       due = ores.slice(FULL, FULL * 2).map((ore) => ({ ore, from: null }));
-      heap = note.heap.filter((o): o is Ore => o in ORES).slice(0, HEAP);
-      line.heap(heap);
+      heaps = [note.upper, note.heap].map((ores) => ores.filter((o): o is Ore => o in ORES).slice(0, HEAP));
+      heaps.forEach((heap, i) => line.heap(i, heap));
       place();
       show();
     }
     const still = z === goal && v === 0;
     if (still && thrown > 3 && !out && !due.length && loads.length < FULL) return;
-    if (loads.length && thrown < 0.75 && thrown + dt >= 0.75) sound?.land();
+    if (loads.length && thrown < 0.75 && thrown + dt >= 0.75) sound?.land(loads.length);
     thrown += dt;
+    if (out && trodden) {
+      line.heap(tip, trodden, risen = Math.max(0, risen - dt / 1.6));
+      if (!risen) trodden = null;
+    }
     if (!still) {
       const was = z;
       [z, v] = roll(z, v, goal, dt);
       turned += (z - was) / WHEEL;
       place();
-      sound?.roll(was, z, v);
-    } else if (out && goal === TIP && tipping < OVER[3]) {
+      sound?.roll(was, z, v, loads.length / FULL);
+    } else if (out && trodden) {
+      // it stands at the tip until there is room on the heap
+    } else if (out && tipping < OVER[3]) {
       // over it goes, and the heap comes up as the rock lands
       sound?.tip(tipping, tipping + dt);
       tipping += dt;
       const s = THREE.MathUtils.smoothstep;
-      uTip.value.set(SIDE * 1.75 * (s(tipping, OVER[0], OVER[1]) - s(tipping, OVER[2], OVER[3])), Math.max(1e-3, tipping - OVER[0]));
-      line.heap(heap, Math.max(risen, s(tipping, 1.1, 2)));
+      uTip.value.set(TIPS[tip].side * 1.75 * (s(tipping, OVER[0], OVER[1]) - s(tipping, OVER[2], OVER[3])), Math.max(1e-3, tipping - OVER[0]), TIPS[tip].side);
+      line.heap(tip, heaps[tip], s(tipping, 1.1, 2));
     } else if (out) {
-      // empty, out in the daylight or at the tip
+      // empty
       tipping = 0;
-      uTip.value.set(0, 0);
+      uTip.value.set(0, 0, 1);
       out = false;
       loads = [];
       if (face !== null) next = beside(z, face);
@@ -181,11 +189,12 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     } else if (loads.length >= FULL) {
       if (thrown > THROWN + REST) {
         out = true;
-        goal = (face ?? next + BESIDE) < DEEP ? DAYLIGHT : TIP;
-        if (goal === TIP) {
-          risen = heap.length < HEAP ? 0 : 1;
-          heap = [...heap.slice(0, HEAP - 1), loads[FULL - 1]];
-        }
+        tip = tipOf(face ?? next + BESIDE);
+        goal = TIPS[tip].z;
+        const heap = heaps[tip];
+        trodden = heap.length < HEAP ? null : heap;
+        risen = trodden ? 1 : 0;
+        heaps[tip] = [...heap.slice(0, HEAP - 1), loads[FULL - 1]];
         keep();
       }
     } else if (due.length && thrown > THROWN) take(due.shift()!);
@@ -204,6 +213,6 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     /** The seam at this point broke: its waste goes in when the tub is there to take it. */
     load(ore: Ore, x: number, y: number, at: number) { due.push({ ore, from: new THREE.Vector3(x, y, at) }); keep(); },
     /** For the tests and the filming script. */
-    state: () => ({ z, goal, loads: loads.length, due: due.length, out, heap: line.height() }),
+    state: () => ({ z, goal, loads: loads.length, due: due.length, out, heap: line.height(1), upper: line.height(0) }),
   };
 }

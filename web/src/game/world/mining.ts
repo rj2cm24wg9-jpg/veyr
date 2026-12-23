@@ -6,7 +6,7 @@ import type { SeamNode } from "./nodes";
 import { GLANCE, nextDig, proven, prospector, WALK, type Dig } from "./seam-prospect";
 import { lens, seamMesh, slopeAt, type SeamShape } from "./seam-rock";
 import { struck } from "./seam-state";
-import { RAIL_END, spoilTub } from "./seam-tub";
+import { spoilTub } from "./seam-tub";
 
 /** An instanced mesh for each shape a zone uses: loose rocks and tall deposits, or a mine's own walls. */
 export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders): SeamNode[] {
@@ -43,7 +43,7 @@ export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number
         show(left);
         // a blow, not a saved seam read in from across the land: it sounds the rock
         if (!struck(was, left) || Math.hypot(lens.x - x, lens.z - z) > 14) return;
-        if (tub && z <= RAIL_END) {
+        if (tub) {
           tub.come(z);
           if (left <= 0) tub.load(s.ore, x, y + 1, z);
         }

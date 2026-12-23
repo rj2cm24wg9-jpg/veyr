@@ -84,6 +84,8 @@ try {
   // both leave and come back: Bertil to a half-mined rock, Aldith to a spent one
   const kept = [await notes(a), await notes(b)];
   assert.ok(kept[0][0] && kept[0][1] && kept[1][0], "wounds and the break are noted " + JSON.stringify(kept));
+  // and at the deep tip, Aldith has turned three tubs over and Bertil none
+  await a.page.evaluate(() => { const k = `veyrmarch.tub.${localStorage.getItem("veyrmarch.char")}`, note = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...note, heap: ["iron", "gold", "sapphire"] })); });
   for (const p of [a, b]) { await p.closeTab(); await p.reopen(); await ready(p); }
   await stand(a, -0.9);
   await stand(b, 0.9);
@@ -97,6 +99,9 @@ try {
   ok("each has their own spoil tub, kept across the reload", [await tub(a), await tub(b)], [["copper"], []]);
   for (const p of [a, b]) { const me = await p.V("state"); await p.V("face", Math.atan2(17000 - me.x, 9 - me.z), 0.3); }
   await shots("4b-tubs");
+  for (const [p, dx] of [[a, 0], [b, 0.9]]) { await p.teleport("mine", -1.2 + dx, 67.5); await p.V("camDistance", 4); await p.V("face", 0, 0.3); }
+  await sleep(2500);
+  await shots("4c-heaps");
   await stand(a, -0.9);
   await stand(b, 0.9);
 

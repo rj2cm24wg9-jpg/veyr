@@ -58,6 +58,7 @@ try {
     await h.settle(4);
     assert.equal((await pieces()).length, 0, "nothing goes down out of sight");
     await V("face", 0, 0.42);
+    await says("Ready to place");
     await act();
     await has(1);
     assert.equal(await count("mat_wood"), 0);

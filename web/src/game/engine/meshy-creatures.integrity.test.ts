@@ -12,7 +12,7 @@ import {
 
 const VALID_MOB_KINDS = ['boar', 'skeleton', 'mouse', 'croc', 'hound', 'bandit'] as const;
 const VALID_WIRINGS: readonly string[] = ['replaces-procedural', 'variant'];
-const VALID_RIGS: readonly string[] = ['none', 'meshy'];
+const VALID_RIGS: readonly string[] = ['none', 'meshy', 'veyrmarch'];
 
 // ---------------------------------------------------------------------------
 // MESHY_CREDIT_LINE
@@ -47,8 +47,8 @@ describe('MESHY_CREATURES array', () => {
     assert.ok(!Object.isFrozen(MESHY_CREATURES)); // readonly is type-level only
   });
 
-  it('contains exactly 6 entries', () => {
-    assert.equal(MESHY_CREATURES.length, 6);
+  it('contains exactly 9 entries', () => {
+    assert.equal(MESHY_CREATURES.length, 9);
   });
 
   it('has unique keys', () => {
@@ -74,6 +74,9 @@ describe('MESHY_CREATURES array', () => {
       'shared_mob_caiman_a',
       'shared_mob_amberfang_a',
       'shared_mob_pathfinder_a',
+      'shared_mob_outlaw_ragged_a',
+      'shared_mob_outlaw_cutthroat_a',
+      'shared_mob_outlaw_packman_a',
     ];
     assert.deepStrictEqual(
       MESHY_CREATURES.map((a) => a.key),
@@ -209,14 +212,14 @@ describe('per-entry field invariants', () => {
 describe('pinned shipped values', () => {
   const byKey = new Map(MESHY_CREATURES.map((a) => [a.key, a]));
 
-  it('shared_mob_boar_a: tris=3632, mobKind=boar, wiring=replaces-procedural, rig=none', () => {
+  it('shared_mob_boar_a: tris=3632, mobKind=boar, wiring=replaces-procedural, rig=veyrmarch, 7 clips', () => {
     const a = byKey.get('shared_mob_boar_a')!;
     assert.equal(a.tris, 3632);
     assert.equal(a.mobKind, 'boar');
     assert.equal(a.wiring, 'replaces-procedural');
-    assert.equal(a.rig, 'none');
-    assert.equal(a.skins, 0);
-    assert.equal(a.animations, 0);
+    assert.equal(a.rig, 'veyrmarch');
+    assert.equal(a.skins, 1);
+    assert.equal(a.animations, 7);
   });
 
   it('shared_mob_raider_a: tris=11950, mobKind=skeleton, wiring=variant, rig=meshy', () => {
@@ -226,7 +229,7 @@ describe('pinned shipped values', () => {
     assert.equal(a.wiring, 'variant');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
-    assert.equal(a.animations, 3);
+    assert.equal(a.animations, 9);
   });
 
   it('shared_mob_rat_a: tris=11577, mobKind=mouse, wiring=replaces-procedural, rig=meshy', () => {
@@ -246,7 +249,7 @@ describe('pinned shipped values', () => {
     assert.equal(a.wiring, 'replaces-procedural');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
-    assert.equal(a.animations, 0);
+    assert.equal(a.animations, 7);
   });
 
   it('shared_mob_amberfang_a: tris=2496, mobKind=hound, wiring=variant, rig=meshy', () => {
@@ -256,7 +259,7 @@ describe('pinned shipped values', () => {
     assert.equal(a.wiring, 'variant');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
-    assert.equal(a.animations, 4);
+    assert.equal(a.animations, 7);
   });
 
   it('shared_mob_pathfinder_a: tris=10215, mobKind=bandit, wiring=variant, rig=meshy', () => {
@@ -266,7 +269,7 @@ describe('pinned shipped values', () => {
     assert.equal(a.wiring, 'variant');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
-    assert.equal(a.animations, 3);
+    assert.equal(a.animations, 7);
   });
 });
 
@@ -284,24 +287,24 @@ describe('cross-entry checks', () => {
     assert.ok(kinds.has('croc'));
   });
 
-  it('variant entries: skeleton, hound, bandit (exactly 3)', () => {
+  it('variant entries: skeleton, hound and four bandits (exactly 6)', () => {
     const v = MESHY_CREATURES.filter((a) => a.wiring === 'variant');
-    assert.equal(v.length, 3);
+    assert.equal(v.length, 6);
+    assert.equal(v.filter((a) => a.mobKind === 'bandit').length, 4);
     const kinds = new Set(v.map((a) => a.mobKind));
     assert.ok(kinds.has('skeleton'));
     assert.ok(kinds.has('hound'));
     assert.ok(kinds.has('bandit'));
   });
 
-  it('only one entry has rig "none"', () => {
-    const noneRig = MESHY_CREATURES.filter((a) => a.rig === 'none');
-    assert.equal(noneRig.length, 1);
-    assert.equal(noneRig[0].key, 'shared_mob_boar_a');
+  it('no entry is left without a rig; only the boar was rigged here', () => {
+    assert.equal(MESHY_CREATURES.filter((a) => a.rig === 'none').length, 0);
+    assert.deepEqual(MESHY_CREATURES.filter((a) => a.rig === 'veyrmarch').map((a) => a.key), ['shared_mob_boar_a']);
   });
 
   it('total triangle count matches sum of individual tris', () => {
     const total = MESHY_CREATURES.reduce((s, a) => s + a.tris, 0);
-    assert.equal(total, 3632 + 11950 + 11577 + 11610 + 2496 + 10215);
+    assert.equal(total, 3632 + 11950 + 11577 + 11610 + 2496 + 10215 + 10712 + 10999 + 9394);
   });
 
   it('all entries with rig "meshy" have skins >= 1', () => {
@@ -312,8 +315,9 @@ describe('cross-entry checks', () => {
     }
   });
 
-  it('no two entries share the same mobKind', () => {
-    const kinds = MESHY_CREATURES.map((a) => a.mobKind);
+  it('no two entries share the same mobKind, but for the four bandits', () => {
+    const kinds = MESHY_CREATURES.map((a) => a.mobKind === 'bandit' ? a.key : a.mobKind);
+    assert.equal(kinds.filter((k) => k.startsWith('shared_mob_')).length, 4);
     assert.equal(new Set(kinds).size, kinds.length);
   });
 });

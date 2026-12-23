@@ -5,6 +5,9 @@ import { tag } from "./tag";
 /** Physical atmosphere plus a small deterministic star field for the night half of the cycle. */
 export type Sky = {
   mesh: THREE.Group;
+  /** the physical sky dome and the cloud deck, for rendering the sky into the environment light (engine/ibl.ts) */
+  dome: THREE.Mesh;
+  deck: THREE.Mesh;
   set: (o: { sunDir: THREE.Vector3; sunColor: THREE.Color; night: number; time: number; cloud: number; storm?: number }) => void;
 };
 
@@ -73,6 +76,8 @@ export function buildSky(): Sky {
   const uniforms = physical.material.uniforms as Record<string, { value: unknown }>;
   return {
     mesh: group,
+    dome: physical,
+    deck,
     set({ sunDir, sunColor, night, cloud, storm = 0 }) {
       // Rayleigh is deliberately reduced after sunset: the old gradient kept too
       // much warm daylight in the horizon and made the night captures read as dusk.

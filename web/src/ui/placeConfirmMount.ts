@@ -2,7 +2,7 @@ import "./placeConfirm.css";
 import { chipFor, chipLayout, isTap, shapeOf, VERDICT_HEX, type Aim, type Rect } from "./placeConfirm";
 
 /**
- * W10: on a touch screen, confirm a wall, a doorway or a floor where it goes. Tapping the ground in build mode aims the ghost;
+ * W10: on a touch screen, confirm a piece where it goes. Tapping the ground in build mode aims the ghost;
  * this puts Place, Rotate and a close button beside that tap, coloured as the ghost is and saying why a spot is refused.
  *
  * It presses the build panel's own buttons and reads the panel's own verdict, so what may be built, what it costs and

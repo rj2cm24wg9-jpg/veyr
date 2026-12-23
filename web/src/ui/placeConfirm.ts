@@ -31,13 +31,17 @@ const GAP = 30;
 const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
-/** Roughly the screen a piece takes around the ground tapped, at the build camera: a wall or doorway stands up from it,
- *  a floor lies flat on it. */
+/** Roughly the screen a piece takes around the ground tapped, measured on an upright phone at the build camera, where it
+ *  is largest: a wall or doorway stands up from it, a floor lies flat on it, a chest is low and narrow. */
 type Shape = { w: number; up: number; down: number };
 const STANDING: Shape = { w: 104, up: 126, down: 14 };
-const FLAT: Shape = { w: 104, up: 34, down: 28 };
+const FLAT: Shape = { w: 104, up: 40, down: 28 };
+const LOW: Shape = { w: 56, up: 64, down: 28 };
+const SHAPES: Record<string, Shape> = { Floor: FLAT, Chest: LOW, Campfire: LOW, Bedroll: LOW, Palisade: { ...STANDING, up: 160 } };
 /** In salvage the panel names the piece picked, not the one aimed at, so allow for a tall one. */
-export const shapeOf = (aim: Pick<Aim, "piece" | "removing">): Shape => (aim.piece === "Floor" && !aim.removing ? FLAT : STANDING);
+export const shapeOf = (aim: Pick<Aim, "piece" | "removing">): Shape => (!aim.removing && SHAPES[aim.piece]) || STANDING;
+/** A piece stands in the middle of its 2 m cell, so up to half a cell to either side of the thumb. */
+const SNAP = 47;
 
 export type Around = {
   /** never covered: the build panel and the view button */
@@ -51,13 +55,17 @@ export type Around = {
 
 /** Where a chip of this size goes: under the tap first, then beside the piece, over it, or just clear of whatever is
  *  close by. It stays on screen and never trades the panel for anything; after that it keeps off the quest, then the
- *  piece being confirmed, and last the rest of the HUD. `cost` is 0 when it covers none of them. */
+ *  piece being confirmed and where it may have snapped to, and last the rest of the HUD. `cost` is 0 when it covers none of them. */
 export function chipSpot(tap: { x: number; y: number }, size: { w: number; h: number }, screen: { w: number; h: number }, { avoid, quest = [], soft = [], shape = STANDING }: Around): { x: number; y: number; cost: number } {
   const { w, h } = size;
   const piece: Rect = { left: tap.x - shape.w / 2, right: tap.x + shape.w / 2, top: tap.y - shape.up, bottom: tap.y + shape.down };
+  const reach: Rect = { ...piece, left: piece.left - SNAP, right: piece.right + SNAP };
   const finger: Rect = { left: tap.x - 14, right: tap.x + 14, top: tap.y - 14, bottom: tap.y + 14 };
+  const near = avoid.map((r) => ({ left: r.left - EDGE, right: r.right + EDGE, top: r.top - EDGE, bottom: r.bottom + EDGE }));
   const tries = [
     [tap.x - w / 2, tap.y + Math.max(GAP, shape.down + EDGE)],
+    [reach.right + EDGE, tap.y - h],
+    [reach.left - EDGE - w, tap.y - h],
     [piece.right + EDGE, tap.y - h],
     [piece.left - EDGE - w, tap.y - h],
     [tap.x - w / 2, piece.top - EDGE - h],
@@ -72,8 +80,9 @@ export function chipSpot(tap: { x: number; y: number }, size: { w: number; h: nu
     const x = Math.max(EDGE, Math.min(screen.w - w - EDGE, tx));
     const y = Math.max(EDGE, Math.min(screen.h - h - EDGE, ty));
     const box = { left: x, top: y, right: x + w, bottom: y + h };
+    // weights far enough apart that a sliver of the quest is never traded for a clearer view of the piece
     const over = (rects: Rect[]) => rects.reduce((sum, r) => sum + overlap(box, r), 0);
-    const cost = over([finger, ...avoid]) * 100 + over(quest) * 10 + over([piece]) * 3 + over(soft);
+    const cost = over([finger, ...near]) * 1e6 + over(quest) * 1e3 + over([piece]) * 3 + over([reach]) + over(soft);
     if (cost < best.cost) best = { x, y, cost };
     if (!cost) break;
   }

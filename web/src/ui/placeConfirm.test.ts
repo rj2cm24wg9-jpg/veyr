@@ -98,3 +98,20 @@ test("wherever an upright phone is tapped, the quest title is never covered", ()
     for (const r of [...quest, panel]) assert.ok(!hits(s, sizes[s.form], r), `${piece} at ${x},${y} covers ${JSON.stringify(r)}`);
   }
 });
+
+test("a low chest gets the wide chip close above it, not one sized for a wall", () => {
+  const tap = { x: 200, y: 411 };
+  const s = chipLayout(tap, sizes, phone, { avoid: [panel], quest, shape: shapeOf(aim({ piece: "Chest" })) });
+  assert.equal(s.form, "wide");
+  for (const r of [...quest, panel, { left: 172, top: 370, right: 228, bottom: 417 }]) assert.ok(!hits(s, sizes.wide, r), `covers ${JSON.stringify(r)}`);
+});
+
+test("a piece that snapped to the middle of its cell is not covered when the tap was near the cell's edge", () => {
+  // outlines round the cell's middle (199,411), measured in the game
+  const at = (half: number, up: number, down: number): Rect => ({ left: 199 - half, right: 199 + half, top: 411 - up, bottom: 411 + down });
+  for (const [piece, r] of Object.entries({ Wall: at(46, 123, -20), Doorway: at(46, 123, -20), Palisade: at(46, 158, -15), Chest: at(28, 41, 6), Floor: at(47, 23, 23) }))
+    for (let x = 155; x <= 243; x += 4) {
+      const s = chipLayout({ x, y: 411 }, sizes, phone, { avoid: [panel], quest, shape: shapeOf(aim({ piece })) });
+      for (const q of [r, ...quest, panel]) assert.ok(!hits(s, sizes[s.form], q), `${piece} tapped at ${x}: covers ${JSON.stringify(q)}`);
+    }
+});

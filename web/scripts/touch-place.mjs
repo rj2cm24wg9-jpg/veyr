@@ -1,5 +1,5 @@
-// W10: a wall, a doorway and a floor confirmed by touch beside the ghost, on a phone both ways up, in the real game.
-//   npx vite --port 5173 &   node scripts/touch-place.mjs --size portrait|landscape --part Wall|Doorway|Floor|chip --out /tmp/w10 [--before 1]
+// W10: a wall, a doorway, a floor and a chest confirmed by touch beside the ghost, on a phone both ways up, in the real game.
+//   npx vite --port 5173 &   node scripts/touch-place.mjs --size portrait|landscape --part Wall|Doorway|Floor|Chest|chip|snap --out /tmp/w10 [--before 1]
 // Each part is about a minute in software rendering and stands alone, so run them side by side.
 // Needs the dev server: the material fund is a dev-only hook. --before only takes the stills, for an older build.
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { arg, open } from "./lib/harness.mjs";
 const out = arg("out", "/tmp/w10");
 const size = arg("size", "portrait");
 const part = arg("part", "Wall");
-assert.ok(["Wall", "Doorway", "Floor", "chip"].includes(part), "--part is Wall, Doorway, Floor or chip");
+assert.ok(["Wall", "Doorway", "Floor", "Chest", "chip", "snap"].includes(part), "--part is Wall, Doorway, Floor, Chest, chip or snap");
 const before = arg("before", "") === "1";
 const [width, height] = size === "landscape" ? [844, 390] : [390, 844];
 mkdirSync(out, { recursive: true });
@@ -40,7 +40,7 @@ try {
   const panelReady = (v) => page.waitForFunction((want) => document.querySelector(".vm-builder")?.dataset.valid === String(want), v);
   const FREE = [13, -38], FAR = [13, -60];
 
-  for (const name of part === "chip" ? [] : [part]) {
+  for (const name of part === "chip" || part === "snap" ? [] : [part]) {
     await pick(name);
     const tap = await tapGround(...FREE);
     await panelReady(true);
@@ -76,7 +76,29 @@ try {
     assert.equal(await count(), n + 1, "a red chip must not build");
     say(`${name}: red on taken ground ("${await chip.locator("p").textContent()}"), and pressing it builds nothing`);
   }
-  if (part !== "chip") { /* done */ }
+  if (part === "snap") {
+    // A piece stands in its 2 m cell, not under the thumb. Tap near both sides of the cell round FREE: the piece stays put,
+    // and the chip must keep off where it really is (its outline round the cell's middle, measured on the upright phone).
+    const scale = size === "portrait" ? 1 : 390 / 844;
+    const outline = { Wall: [46, 123, -20], Chest: [28, 41, 6], Palisade: [46, 158, -15] };
+    const mid = await V("homesteadScreen", ...FREE);
+    const covered = [];
+    for (const [name, [half, up, down]] of Object.entries(outline)) for (const x of [12.15, 13.85]) {
+      await pick(name);
+      await tapGround(x, FREE[1]);
+      await verdict("ok");
+      const b = await chip.boundingBox();
+      const wide = Math.min(b.x + b.width, mid.x + half * scale) - Math.max(b.x, mid.x - half * scale);
+      const high = Math.min(b.y + b.height, mid.y + down * scale) - Math.max(b.y, mid.y - up * scale);
+      const line = `${name} tapped at ${x}: chip ${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}`;
+      if (wide > 1 && high > 1) covered.push(`${line} covers ${Math.round(wide)}x${Math.round(high)} px of it`);
+      else say(line + ", clear");
+      await shot(`snap-${name.toLowerCase()}-${x < FREE[0] ? "left" : "right"}`);
+      await chip.locator('[data-do="close"]').tap();
+    }
+    if (before) console.log(covered.join("\n") || "nothing covered");
+    else assert.deepEqual(covered, []);
+  } else if (part !== "chip") { /* done */ }
   else if (before) { await pick("Wall"); await tapGround(...FAR); await panelReady(false); await shot("wall-far"); }
   else {
     await pick("Wall");

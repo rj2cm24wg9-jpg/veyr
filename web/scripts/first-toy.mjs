@@ -1,4 +1,4 @@
-// The first thing to discover, in the real game: Tanic's knife, the toy soldier on the road, the way to the box by the mill, opening it.
+// The first thing to discover, in the real game: Tanic's knife, the toy soldier on the road, the way to the box by the creek, opening it.
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
 //   node scripts/first-toy.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir>
 import assert from "node:assert/strict";
@@ -67,9 +67,9 @@ try {
   await V("teleport", BOX.x + 1.4, BOX.z, "over"); await V("step", 30);
   assert.equal(await V("prompt"), "Open the cache");
   await V("interact"); await V("step", 10);
-  await says("Found by the mill"); assert.ok((await count("mat_copper")) >= 2, "the copper is in the bag"); await shot("4-found");
+  await says("Found by the creek"); assert.ok((await count("mat_copper")) >= 2, "the copper is in the bag"); await shot("4-found");
   await page.reload(); await h.enter("Newcomer"); await V("god", true); await V("teleport", TOY.x, TOY.z - 1.2, "over"); await V("face", 0); await V("step", 40); await page.waitForTimeout(600);
-  assert.equal(await pick.count(), 0, "once is enough"); assert.ok((await card()) === null || (await card()).title === "Found by the mill"); note("ok: after reload");
+  assert.equal(await pick.count(), 0, "once is enough"); assert.ok((await card()) === null || (await card()).title === "Found by the creek"); note("ok: after reload");
   assert.deepEqual(h.errors, []);
   note("passed");
 } catch (e) {

@@ -1,6 +1,6 @@
 /**
  * The first thing to discover (Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md, stage B, 6:30 to 8:00): a tin soldier
- * on the road sends a newcomer to the box by the mill. The box is the game's own find (data/explore.ts, c_over_mill); this is
+ * on the road sends a newcomer to the box by the creek. The box is the game's own find (data/explore.ts, c_over_mill); this is
  * only the way to it. Nothing is saved but a note on this device: "" not picked up, "read" looking, "done" found, "over".
  */
 export const BOX = { x: -58, z: 34 } as const;
@@ -12,8 +12,8 @@ export type ToyState = "" | "read" | "done" | "over";
 
 export type ToyCard = { title: string; sub: string; done: boolean };
 export function toyCard(state: ToyState): ToyCard | null {
-  if (state === "read") return { title: "A soldier, lost", sub: "Scratched underneath: \"by the mill\". West.", done: false };
-  if (state === "done") return { title: "Found by the mill", sub: "Keep the copper for Mara.", done: true };
+  if (state === "read") return { title: "A soldier, lost", sub: "Scratched underneath: \"by the creek\". West.", done: false };
+  if (state === "done") return { title: "Found by the creek", sub: "Keep the copper for Mara.", done: true };
   return null;
 }
 

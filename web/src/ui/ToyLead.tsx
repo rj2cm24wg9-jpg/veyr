@@ -8,7 +8,7 @@ import { toyOf, useBoardRead } from "./boardRead";
 import { Glyph } from "./icons";
 import "./toy-lead.css";
 
-/** The soldier on the road: its pick-up button, then the side card that points the way to the box by the mill. */
+/** The soldier on the road: its pick-up button, then the side card that points the way to the box by the creek. */
 export function ToyLead({ api, hud }: { api: GameApi; hud: Hud }) {
   const who = `${hud.online?.code ?? ""}.${hud.name}`;
   const { state: kept, mark } = useBoardRead(toyOf(who));

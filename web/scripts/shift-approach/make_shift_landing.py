@@ -1,12 +1,14 @@
-"""Models the dressing of the Shift Below's landing and exports one glTF file. Own work, licence "project".
+"""Models the dressing of the Shift Below's landing and exports two glTF files. Own work, licence "project".
 
 Run:  blender --background --python web/scripts/shift-approach/make_shift_landing.py -- web/public/models
 
-  shared_shift_landing_a.glb   wear, bell_post, bell, stump, scar, dash, marker, glass
+  shared_shift_landing_a.glb   wear, bell_post, bell, stump, scar, dash, marker, glass, treadle, plate, rim
+  shared_shift_sign_a.glb      sign, sign_lamp: the trail sign, small because the overworld loads it too (world/warden-door.ts)
 
 Contract (world/shift-approach.ts): metres, +Y up and +Z forward in glTF, COLOR_0 is the paint, no textures. `wear` is in
 the second cage's own space (its burst side is +Z); `bell` hangs from its origin; the post's arm reaches along +X and
-carries the bell at (0.55, 2.2, 0); `scar` and `dash` lie flat. The modelling helpers are make_shift_cage.py's own.
+carries the bell at (0.55, 2.2, 0); `scar` and `dash` lie flat; one steps on `plate`, which
+sinks a little in `treadle`, whose lever stands at +X. `sign` is read from +Z. The modelling helpers are make_shift_cage.py's own.
 """
 import os
 here = os.path.dirname(os.path.abspath(__file__))
@@ -125,13 +127,79 @@ e = Part()
 e._grab(bmesh.ops.create_cone(e.bm, cap_ends=True, segments=6, radius1=0.075, radius2=0.06, depth=0.22, matrix=at((0, 0, 1.13)))["verts"], BONE)
 glass = e.done("glass")
 
-objs = [wear, bell_post, bell, stump, scar, dash, marker, glass]
-tris = {}
-for o in objs:
-    o.select_set(True)
-    o.data.calc_loop_triangles()
-    tris[o.name] = len(o.data.loop_triangles)
-path = os.path.join(out_dir, "shared_shift_landing_a.glb")
-bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
-                          export_vertex_color="NAME", export_vertex_color_name="Color", export_all_vertex_colors=False, export_materials="EXPORT", export_normals=True)
-print("EXPORTED", sum(tris.values()), "tris", tris, os.path.getsize(path), "bytes")
+# ---- the treadle: a frame let into the floor, a plank to stand on, and the lever and chain it works
+t = Part()
+for s in (-1, 1):
+    t.box(I, (0.12, 1.2, 0.13), (s * 0.72, 0, 0.065), OAK)
+    t.box(I, (1.56, 0.12, 0.13), (0, s * 0.6, 0.065), OAK)
+    for u in (-1, 1):
+        t.box(I, (0.17, 0.17, 0.03), (s * 0.72, u * 0.6, 0.14), IRON)
+t.box(I, (0.15, 0.15, 1.5), (1.0, 0, 0.75), OAK)
+t.box(I, (0.2, 0.2, 0.05), (1.0, 0, 1.52), IRON)
+t.ring(at((0.9, 0, 1.12)) @ rot(math.pi / 2, 4, "Y"), 0.24, 0.035, RUST, 10)
+for i in range(3):
+    a = i / 3 * math.pi
+    t.rod(I, (0.9, math.cos(a) * 0.23, 1.12 + math.sin(a) * 0.23), (0.9, -math.cos(a) * 0.23, 1.12 - math.sin(a) * 0.23), 0.018, IRON, 4)
+t.links([(0.88, -0.24, 1.1), (0.7, -0.24, 0.14)], 0.05, IRON)
+for sx in (-1, 1):
+    t.rod(I, (1.0 + sx * 0.08, 0, 1.54), (1.0 + sx * 0.08, 0, 1.8), 0.012, IRON, 4)
+t._grab(bmesh.ops.create_cone(t.bm, cap_ends=True, segments=6, radius1=0.17, radius2=0.03, depth=0.12, matrix=at((1.0, 0, 1.86)))["verts"], RUST)
+treadle = t.done("treadle")
+q = Part()
+for i in range(4):
+    q.box(I, (0.31, 1.06, 0.07), (-0.485 + i * 0.323, 0, 0.17), tuple(v * rnd.uniform(1.5, 1.9) for v in OAK))
+for s in (-1, 1):
+    q.box(I, (1.3, 0.09, 0.025), (0, s * 0.36, 0.215), IRON)
+# two bare footmarks: this is where one stands
+for s in (-1, 1):
+    q.box(I, (0.13, 0.3, 0.012), (s * 0.17, 0.02, 0.21), BONE, rot(s * -0.12, 4, "Z"))
+plate = q.done("plate")
+r = Part()  # and the rim round it, which glows with its lamp
+for s in (-1, 1):
+    r.box(I, (0.07, 1.28, 0.02), (s * 0.72, 0, 0.142), BONE)
+    r.box(I, (1.4, 0.07, 0.02), (0, s * 0.62, 0.142), BONE)
+rim = r.done("rim")
+
+# ---- the trail sign: a cage and an arrow down, in soot on a pale board, under a miner's lamp
+g = Part()
+g.box(I, (0.13, 0.11, 1.95), (0, 0.04, 0.95), OAK)
+g.box(I, (0.74, 0.06, 0.8), (0, -0.04, 1.38), tuple(v * 0.9 for v in BONE), rot(0.04, 4, "Y"))
+def mark(w, h, x, z, a=0.0):
+    """A stroke of soot: one face, just proud of the board."""
+    m = at((x, -0.082, z)) @ rot(a, 4, "Y")
+    f = g.bm.faces.new([g.bm.verts.new(m @ Vector((u * w / 2, 0, v * h / 2))) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    g.paint([f], (0.03, 0.022, 0.024), 0.1)
+
+
+for s in (-1, 1):
+    mark(0.045, 0.34, s * 0.15, 1.53)
+    mark(0.345, 0.045, 0, 1.53 + s * 0.17)
+    mark(0.065, 0.22, s * 0.068, 1.12, s * 0.78)
+mark(0.04, 0.34, 0, 1.53)
+mark(0.06, 0.14, 0, 1.24)
+g.rod(I, (0, 0.04, 1.86), (0, -0.2, 1.98), 0.018, IRON, 4)
+g._grab(bmesh.ops.create_cone(g.bm, cap_ends=True, segments=6, radius1=0.13, radius2=0.03, depth=0.09, matrix=at((0, -0.2, 1.95)))["verts"], RUST)
+sign = g.done("sign", (0, 0, 0.03))
+for f in sign.data.polygons:  # a lone face has no inside, so done() may have turned it to the wood
+    if abs(f.center.y + 0.082) < 0.001 and f.normal.y > 0:
+        f.flip()
+y = Part()
+y._grab(bmesh.ops.create_cone(y.bm, cap_ends=True, segments=6, radius1=0.085, radius2=0.065, depth=0.17, matrix=at((0, -0.2, 1.82)))["verts"], (1.0, 0.5, 0.14))
+sign_lamp = y.done("sign_lamp")
+
+
+def ship(objs, name):
+    bpy.ops.object.select_all(action="DESELECT")
+    tris = {}
+    for o in objs:
+        o.select_set(True)
+        o.data.calc_loop_triangles()
+        tris[o.name] = len(o.data.loop_triangles)
+    path = os.path.join(out_dir, name)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
+                              export_vertex_color="NAME", export_vertex_color_name="Color", export_all_vertex_colors=False, export_materials="EXPORT", export_normals=True)
+    print("EXPORTED", name, sum(tris.values()), "tris", tris, os.path.getsize(path), "bytes")
+
+
+ship([wear, bell_post, bell, stump, scar, dash, marker, glass, treadle, plate, rim], "shared_shift_landing_a.glb")
+ship([sign, sign_lamp], "shared_shift_sign_a.glb")

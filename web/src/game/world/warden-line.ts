@@ -44,6 +44,13 @@ export const WATCHPOST: Spot = (() => {
   return { ...p, yaw: Math.atan2(look.x - p.x, look.z - p.z) };
 })();
 
+/** The miners' trail sign, just outside the door and turned to whoever comes out of it: the same sign waits by the lamps of the
+ *  mine (shift-approach.ts), and its lamp is lit once Bram is beaten. */
+export const TRAIL: Spot = (() => {
+  const p = toShrine(WAKE_S - 8, 3.7);
+  return { ...p, yaw: p.yaw + Math.PI };
+})();
+
 /** Roots standing up beyond the old stones and leaning in. None behind the shrine from the path, where they would hide him. */
 export const CLAWS: readonly (Spot & { size: number })[] = [0.55, 1.2, 1.9, 2.5, 4.08, 4.62, 5.15, 5.75].map((a, i) => {
   const r = 12.3 + 0.7 * Math.sin(i * 2.3);

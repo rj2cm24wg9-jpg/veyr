@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { CLAWS, CREEPERS, DOOR, FOOT, GROVE, WAKE_IN, WAKE_S, WATCHPOST, barren, toShrine, within } = await import("./warden-line.ts");
+const { CLAWS, CREEPERS, DOOR, FOOT, GROVE, TRAIL, WAKE_IN, WAKE_S, WATCHPOST, barren, toShrine, within } = await import("./warden-line.ts");
 const { WARDEN_KIT, waking } = await import("./warden-door.ts");
 const { PATH_MAIN, PATH_SHRINE } = await import("./layout.ts");
 const { BOSSES } = await import("../data/bosses.ts");
@@ -35,6 +35,8 @@ test("nothing solid stands inside the fight, in the way in, or shuts anyone in",
   const feet = [-1, 1].map((u) => ({ x: DOOR.x + Math.cos(DOOR.yaw) * u * (FOOT + 0.15), z: DOOR.z - Math.sin(DOOR.yaw) * u * (FOOT + 0.15) }));
   // the fight reaches a stride and a half past his ring (bosses/bram.ts, inRing)
   for (const p of [...feet, ...CLAWS, WATCHPOST]) assert.ok(Math.hypot(p.x - GROVE.x, p.z - GROVE.z) > BOSSES.bram.r + 1.2, "outside the fight");
+  assert.ok(within(TRAIL.x, TRAIL.z) < -5 && distToPolyline(TRAIL.x, TRAIL.z, PATH_SHRINE) - 0.15 > 2.8, "the trail sign too");
+  assert.ok(Math.sin(TRAIL.yaw) * (GROVE.x - TRAIL.x) + Math.cos(TRAIL.yaw) * (GROVE.z - TRAIL.z) > 0, "and it faces whoever comes from him");
   for (const p of feet) assert.ok(distToPolyline(p.x, p.z, PATH_SHRINE) - 0.75 > 2.8, "the protected width of the path is clear");
   assert.ok(distToPolyline(WATCHPOST.x, WATCHPOST.z, PATH_SHRINE) > 4);
   const solid = [...feet.map((p) => ({ ...p, r: 0.75 })), ...CLAWS.map((p) => ({ x: p.x, z: p.z, r: 0.35 * p.size }))];

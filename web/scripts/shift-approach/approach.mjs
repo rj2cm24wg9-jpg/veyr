@@ -1,13 +1,13 @@
 // The way down to the Shift Below, on the player's own realm: held down by Bram's roots; he is beaten by real blows; then the
-// lamps, the bells, the cage, a retreat, a second go, and the same after a reload.
+// trail sign at his door, the lamps, the bells, the cage, a retreat, the treadle and its gold, being caught, and the same after a reload.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/shift-approach/approach.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile] [--tier high]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { OX, arg, open } from "../lib/harness.mjs";
 import { mineCenter } from "../../src/game/data/mining.ts";
-import { GROVE } from "../../src/game/world/warden-line.ts";
-import { DIAL, LANDING, LINE, SHAFT } from "../../src/game/world/shift-approach-run.ts";
+import { GROVE, TRAIL } from "../../src/game/world/warden-line.ts";
+import { DIAL, LANDING, LINE, SHAFT, TREADLE } from "../../src/game/world/shift-approach-run.ts";
 
 const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low"), mobile = arg("profile", "desktop") === "mobile";
 mkdirSync(out, { recursive: true });
@@ -32,7 +32,12 @@ const walk = async (to, max, done) => {
   return at();
 };
 const says = async (re, max = 240) => { for (let n = 0; n < max; n += 6) { if (re.test(await text())) return true; await V("step", 6); await page.waitForTimeout(20); } return false; };
-const mine = async () => { await V("loadZone", "mine"); await stand(mineCenter(40), 40); await step(30); await page.waitForTimeout(1500); await V("god", true); };
+const DOWN = { x: mineCenter(26) - 1, z: 26 };
+const mine = async (open, pic) => {
+  await V("loadZone", "mine"); await stand(0.8, 4, DOWN, 0.02); await V("god", true); await step(6);
+  if (open) assert.ok(await says(/The cable is running/, 60), "the cue as you come in");
+  await page.waitForTimeout(1500); await step(60); await face(DOWN, 0.02); if (pic) await shot(pic);
+};
 
 /** The health lost from now until the cage is well down. */
 const fall = async () => {
@@ -64,7 +69,6 @@ const visit = async (tag, pictures) => {
   await wolves(); await stand(mineCenter(30), 30); await step(260);
   await dial(/past the Cart Hall/, pictures && tag + "-0-dial");
   await stand(mineCenter(43.5) - 0.6, 43.5, { x: mineCenter(50) - 1, z: 50 }, 0.02);
-  assert.ok(await says(/The cable is running/), "the cue on the way in");
   await step(60); await face({ x: mineCenter(50) - 1, z: 50 }, 0.02);
   if (pictures) await shot(tag + "-1-lamps");
   const near = { x: 0.3, z: LANDING.z - 5.4 };
@@ -83,21 +87,35 @@ const visit = async (tag, pictures) => {
   assert.ok(await says(/Three bells/, 60), "it rings again");
   const [clear] = await fall();
   assert.equal(clear, 0, "clear of the red, nobody is hurt");
+  assert.ok(await says(/Over the treadle, a lamp has lit/, 30), "told what to do next");
   await step(60); await face(LANDING, 0.12);
   if (pictures) await shot(tag + "-3-landed");
+  if (pictures) { await V("teleport", OX.mine - 1.6, 56.6, "mine"); await step(6); await face(TREADLE, 0.3); await step(6); await face(TREADLE, 0.3); await shot(tag + "-3b-treadle"); await stand(0.3, LANDING.z - 5); }
   const a = await walk(LANDING, 200);
   assert.ok(Math.hypot(a.x - LANDING.x, a.z - LANDING.z) > 1, "the cage is solid");
   await V("interact"); assert.ok(await says(/still warm/, 30), "looked into");
   if (pictures) await shot(tag + "-4-look");
+  // the treadle: it goes up under your weight, and gold runs up the line
+  await walk(TREADLE, 300);
+  assert.ok(await says(/The drum takes your weight/, 90), "wound up by standing there");
+  await face(LANDING, 0.12); if (pictures) { await step(40); await face(LANDING, 0.12); await shot(tag + "-5-treadle"); }
+  assert.ok(await says(/A clean lift/, 260), "a clean lift");
+  await step(18); await face(LANDING, 0.1); if (pictures) await shot(tag + "-6-gold");
+  await step(200); if (pictures) { await stand(mineCenter(22) - 1, 22, { x: 3.6, z: 8 }, -0.02); await step(4); await shot(tag + "-7-gold-mouth"); }
+  // and round again, this time leaving over the line
+  await stand(0.6, LANDING.z - 6.6); await walk(LANDING, 200, (a) => Math.hypot(a.x - LANDING.x, a.z - LANDING.z) < 5);
+  assert.ok(await says(/Three bells/, 60), "it rings once more"); await fall();
   // gone, hauled up; then caught under it on purpose
   await walk({ x: mineCenter(49), z: 49 }, 400, (a) => Math.hypot(a.x - LANDING.x, a.z - LANDING.z) > SHAFT.leave + 0.6);
   assert.ok(await says(/Up it goes again/, 200), "hauled up once you are over the line");
-  if (pictures) { await face(LANDING, 0.12); await step(60); await face(LANDING, 0.12); await shot(tag + "-5-hauled"); }
+  if (pictures) { await face(LANDING, 0.12); await step(60); await face(LANDING, 0.12); await shot(tag + "-8-hauled"); }
   await step(320);
   await stand(LANDING.x, LANDING.z, { x: LANDING.x, z: 66 }); 
   const [lost, left] = await fall();
   assert.ok(lost >= 1 && lost <= SHAFT.dmg, `a knock, not a death: ${lost}, leaving ${left}`);
-  return `a knock for ${lost.toFixed(0)}`;
+  await stand(TREADLE.x, TREADLE.z); assert.ok(await says(/The drum takes your weight/, 90), "wound up again");
+  assert.ok(!(await says(/A clean lift/, 300)), "no gold for a round somebody was struck in");
+  return `gold for a clean lift; a knock for ${lost.toFixed(0)}, and no gold`;
 };
 const counts = async () => {
   const r = {};
@@ -137,10 +155,17 @@ try {
     for (let n = 0; n < 150 && !card; n++) { await page.evaluate(() => void window.__veyr.step(20)); await page.waitForTimeout(150); if ((card = (await V("state")).mode === "reward")) await V("press", "rewardClose"); }
     assert.ok(card, "the realm paid for him"); await page.waitForTimeout(6000); await V("beat"); await page.waitForTimeout(1000);
 
-    await mine();
+    // the way on, from where he fell: the miners' sign beyond the door has its lamp lit
+    await V("teleport", GROVE.x - 8, GROVE.z - 1.5, "over"); await V("setHour", 18.6); await step(12);
+    for (let n = 0; n < 3; n++) { await V("face", Math.atan2(TRAIL.x - GROVE.x + 8, TRAIL.z - GROVE.z + 1.5), 0.04); await draw(); await page.waitForTimeout(2300); }
+    await shot("a-0-trail");
+    await V("teleport", TRAIL.x + Math.sin(TRAIL.yaw) * 3.4 - 0.9, TRAIL.z + Math.cos(TRAIL.yaw) * 3.4, "over"); await step(6);
+    { const s = await V("state"); await V("face", Math.atan2(TRAIL.x - s.x, TRAIL.z - s.z), 0.06); } await shot("a-0-sign");
+
+    await mine(true, "a-0-mouth");
     console.log(name, "after Bram:", await visit("a", true));
     await page.reload(); await h.enter("Winder"); await V("god", true); await page.waitForTimeout(1500);
-    await mine();
+    await mine(true);
     console.log(name, "after a reload:", await visit("b", false));
     console.log(name, "after Bram", JSON.stringify(await counts()));
   }

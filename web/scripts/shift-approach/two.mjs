@@ -7,7 +7,7 @@ import { OX, arg } from "../lib/harness.mjs";
 import { launch, newPlayer, sleep, startStack, until } from "../mp/driver.mjs";
 import { mineCenter } from "../../src/game/data/mining.ts";
 import { GROVE } from "../../src/game/world/warden-line.ts";
-import { DIAL, LANDING } from "../../src/game/world/shift-approach-run.ts";
+import { DIAL, LANDING, TREADLE } from "../../src/game/world/shift-approach-run.ts";
 
 const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low");
 mkdirSync(out, { recursive: true });
@@ -21,7 +21,7 @@ const seat = (size, ctxOpts) => ({
     await ctx.addInitScript((t) => {
       try { localStorage.setItem("veyrmarch.quality", t); } catch {}
       const gl = WebGL2RenderingContext.prototype, where = gl.getUniformLocation, set = gl.uniform1f, ours = new WeakMap();
-      window.__line = { uLit: 0, uRed: 0, uSeal: 0, uTurn: 0, uBack: 0 }; window.__reds = 0;
+      window.__line = { uLit: 0, uRed: 0, uSeal: 0, uTurn: 0, uBack: 0, uGold: 0, uWave: 1, uPress: 0, uCall: 0 }; window.__reds = 0;
       gl.getUniformLocation = function (p, n) { const l = where.call(this, p, n); if (l && n in window.__line) ours.set(l, n); return l; };
       gl.uniform1f = function (l, v) { const n = l && ours.get(l); if (n) { if (n === "uRed" && v > 0 && window.__line.uRed === 0) window.__reds++; window.__line[n] = v; } return set.call(this, l, v); };
     }, tier);
@@ -38,7 +38,7 @@ const shot = async (p, who, name) => {
   await p.page.screenshot({ path: join(out, `two-${who}-${tier}-${name}.png`), timeout: 120000 });
   await p.page.evaluate(() => window.__veyr.renderMin(8));
 };
-const HALL = [mineCenter(38), 38], BACK = [mineCenter(50) - 0.4, 50], NEAR = [0.6, LANDING.z - 4], BESIDE = [-2.2, LANDING.z - 5.2];
+const HALL = [mineCenter(38), 38], MOUTH = [1, 2.6], BACK = [mineCenter(50) - 0.4, 50], NEAR = [0.6, LANDING.z - 4], BESIDE = [-2.2, LANDING.z - 5.2];
 let A, B;
 
 try {
@@ -57,8 +57,8 @@ try {
   assert.ok((await until(async () => { await A.V("strike", "bram", 50); return ["dying", "dead"].includes((await bram()).st); }, { timeout: 90000, every: 280 })).ok, "beaten: " + JSON.stringify(await bram()));
   assert.ok((await until(async () => { await A.clearModals(); return (await line(B)).uSeal === 0; }, { timeout: 30000 })).ok, "the roots let go for Bel: " + JSON.stringify(await line(B)));
   await until(async () => { await both((p) => p.clearModals()); return (await both((p) => p.state())).every((q) => q.mode === "play"); });
-  await go(B, ...HALL); await go(A, ...BACK);
-  assert.ok((await until(async () => (await both(line)).every((l) => l.uLit > 0.3), { timeout: 20000 })).ok, "Ada's walk lights the lamps for Bel, back in the hall");
+  await go(B, ...MOUTH); await go(A, ...BACK);
+  assert.ok((await until(async () => (await both(line)).every((l) => l.uLit > 0.95), { timeout: 20000 })).ok, "Ada's walk lights the lamps for Bel, back at the mouth");
   console.log("the roots let go for both, and one player's lamps are lit for the other");
   await sleep(5000);
 
@@ -99,6 +99,18 @@ try {
 
   assert.ok((await both(line)).every((l) => l.uBack > 0.5), "the way back shows for both while it waits");
 
+  // Ada stands on the treadle; it goes up for Bel too, and the gold runs past both of them
+  assert.ok((await both(line)).every((l) => l.uCall === 1 && l.uGold === 0), "the treadle's lamp is lit for both");
+  await go(B, ...BACK); await go(A, TREADLE.x, TREADLE.z);
+  assert.ok((await until(async () => (await line(B)).uPress === 1, { timeout: 15000 })).ok, "Bel sees it go down under Ada");
+  assert.ok((await until(async () => (await both(line)).every((l) => l.uGold === 1), { timeout: 30000 })).ok, "and gold for both: " + JSON.stringify(await both(line)));
+  for (const p of [A, B]) assert.ok((await says(p, /clean lift/)).ok, p.name + " is told");
+  await both((p) => face(p)); await shot(A, "desktop", "gold"); await shot(B, "mobile", "gold");
+  await go(B, ...BESIDE); assert.ok((await until(async () => (await both(line)).every((l) => l.uGold === 0), { timeout: 15000 })).ok, "Bel brings it down again, and the gold goes out for both");
+  assert.ok((await until(async () => (await both(line)).every((l) => l.uCall === 1), { timeout: 20000 })).ok, "down once more");
+  await go(A, ...NEAR);
+  console.log("one stands on the treadle, both see it wind and the gold run; the other brings it down again");
+
   // Bel closes the game beside it and comes back: it is down, and falls on nobody
   await B.V("god", false); await B.V("beat"); await sleep(1500);
   await B.closeTab(); await B.reopen(); 
@@ -109,7 +121,7 @@ try {
 
   // both leave: hauled up; back in: it rings again for both
   await B.V("god", true); await both((p) => go(p, ...HALL)); 
-  assert.ok((await until(async () => (await both(line)).every((q) => q.uLit === 0), { timeout: 40000 })).ok, "the lamps go out behind them");
+  assert.ok((await until(async () => (await both(line)).every((q) => q.uTurn > 1.8), { timeout: 40000 })).ok, "hauled up behind them");
   await sleep(8000); // software frames run slower than the clock: time for the haul to end
   const r0 = await both(line);
   await both((p, i) => go(p, ...(i ? NEAR : BESIDE)));

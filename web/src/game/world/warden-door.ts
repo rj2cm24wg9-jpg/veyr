@@ -8,20 +8,22 @@ import { bramRest } from "./bram-rest";
 import { makeWay, roomy, row } from "./make-way";
 import { clawWay, toyRoad, type Part } from "./toy-road";
 import { RUN_LENGTH } from "./toy-road-line";
-import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, WATCHPOST, within, type Spot } from "./warden-line";
+import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, TRAIL, WATCHPOST, within, type Spot } from "./warden-line";
 
 /**
  * W10: the first sight of Bram's ground. Past the fork the wardens' old watch-post still has its lantern lit; that is the
  * last safe ground. Then the forest's roots have closed over the path in a door, with the axes of those who came to clear
  * it grown into the wood, and a ring of roots lies on the very circle where he wakes. Sap shows in their seams: dull from
  * the path, brighter as you come up, breathing slowly; the ring itself stirs. Once he is beaten it all lets go: the ring lies still, and the sap goes out
- * from his ground back along the road and moss closes the seams (bram-rest.ts). (Red on the ground still only ever means a blow.)
+ * from his ground back along the road and moss closes the seams (bram-rest.ts). Then the miners' sign outside the door has its
+ * lamp lit: the lift in the mine is free (shift-approach.ts). (Red on the ground still only ever means a blow.)
  *
  * Scenery and small colliders only. One draw call on every tier (the road from the castle is in it too), plus the turned earth on Medium and High. Low is over its
  * budget here before this, so there it pays its way: while the door is near enough to draw, it draws the world's few embers
  * too, in the place of the call they had to themselves, and nothing small grows on the ground the roots have turned.
  */
 export const WARDEN_KIT = "/models/over_prop_warden_a.glb";
+const SIGN = "/models/shared_shift_sign_a.glb"; // the mine's trail sign (shift-approach.ts)
 
 const DEEP = 0.63; // how far the kit's roots run on below the ground (make_warden_kit.py)
 const FAR = { low: 68, high: 120 }; // Low: as far as the castle door, because the road to it is in the same mesh
@@ -33,7 +35,7 @@ type Geo = THREE.BufferGeometry;
 type Ground = (x: number, z: number) => number;
 
 /**
- * Plain position, normal, colour, and aLive: how much a point glows, how much of that breathes, how far it heaves, and
+ * Plain position, normal, colour, and aLive: how much a point glows (below 0: only once Bram is beaten), how much of that breathes, how far it heaves, and
  * how many metres along the road's root it lies (0 for everything else; toy-road.ts).
  */
 export function living(g: Geo, glow = 0, breath = 0, heave: (i: number) => number = () => 0, run: (i: number) => number = () => 0): Geo {
@@ -95,13 +97,15 @@ export function creeper({ pts: all, heave }: { pts: readonly { x: number; z: num
   });
 }
 
-/** Low: leaves out the triangles nobody can see, those in the earth and the undersides of what lies near it. */
-export function seen(g: Geo, h: Ground): Geo {
+/** Low: leaves out the triangles nobody can see: those in the earth, the undersides of what lies near it, and slivers under `least` square metres. */
+export function seen(g: Geo, h: Ground, least = 0): Geo {
   const p = g.getAttribute("position"), keep: number[] = [], [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
   for (let i = 0; i < p.count; i += 3) {
     a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
     const up = [a, b, c].map((v) => v.y - h(v.x, v.z));
-    n.copy(b).sub(a).cross(c.clone().sub(a)).normalize();
+    n.copy(b).sub(a).cross(c.clone().sub(a));
+    if (n.length() / 2 < least) continue;
+    n.normalize();
     if (Math.max(...up) > 0.03 && !(n.y < -0.6 && Math.min(...up) < 0.9)) keep.push(i, i + 1, i + 2);
   }
   const out = new THREE.BufferGeometry();
@@ -136,8 +140,8 @@ export function livingMaterial(low: boolean) {
         float behind = mod(uRun - vRun, PULSE_GAP);
         float glow = vRun > 0.0 ? 0.35 + PULSE_PEAK * exp(-behind * 0.42) * smoothstep(0.0, 0.5, behind) : mix(1.0, uBreath, vLive.y);
         float still = vLive.y > 0.0 ? stillAt(vRun) : 0.0; // the watch-post's lantern burns on
-        totalEmissiveRadiance += vColor.rgb * vLive.x * glow * (1.0 - still);
-        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - min(vLive.x, 1.0)), vec3(0.12, 0.16, 0.05) * (0.85 + 0.3 * sin(vRun * 1.7)), still);`)
+        totalEmissiveRadiance += vLive.x < 0.0 ? vColor.rgb * -vLive.x * smoothstep(0.3, 0.6, uRest) : vColor.rgb * vLive.x * glow * (1.0 - still);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - min(abs(vLive.x), 1.0) * (vLive.x < 0.0 ? 0.9 : 1.0)), vec3(0.12, 0.16, 0.05) * (0.85 + 0.3 * sin(vRun * 1.7)), still);`)
       .replace("PULSE_PEAK", low ? "1.1" : "3.0").replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
   };
   mat.customProgramCacheKey = () => "warden-living" + low;
@@ -193,6 +197,9 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
   col.circle(stump.x, stump.z, 0.6, posted);
   col.circle(staff.x, staff.z, 0.2, posted);
 
+  const trail = roomy({ x: TRAIL.x, z: TRAIL.z, r: 0.15 });
+  col.circle(TRAIL.x, TRAIL.z, 0.15, way.solid(trail));
+
   const road = toyRoad(h, col, low, way);
 
   const lod = new THREE.LOD();
@@ -209,7 +216,7 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
   if (low && terrain) stain(terrain);
   else root.add(turnedEarth(h));
 
-  void Promise.all([loadModel(WARDEN_KIT), road]).then(([t, toys]) => {
+  void Promise.all([loadModel(WARDEN_KIT), road, loadModel(SIGN).catch(() => null)]).then(([t, toys, sign]) => {
     const m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
     const place = (name: string, p: Spot, size = 1, sink = 0) =>
       (t.scene.getObjectByName(name) as THREE.Mesh).geometry.clone().applyMatrix4(m.compose(new THREE.Vector3(p.x, h(p.x, p.z) - DEEP * size - sink, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.yaw), new THREE.Vector3(size, size, size)));
@@ -220,7 +227,11 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
       ...CREEPERS.filter((_, i) => !low || i !== 1).flatMap((c) => creeper(c, h, low)).map((g) => ({ g, way: "strand" as const })), // Low: one strand to the ring
       ...toys((name, p, size) => place(name, p, size, 0.1)),
     ];
-    if (low) for (const part of parts) part.g = seen(part.g, h);
+    if (sign) for (const [name, glow] of [["sign", 0], ["sign_lamp", -2.6]] as const) {
+      const g = (sign.scene.getObjectByName(name) as THREE.Mesh).geometry.clone();
+      parts.push({ g: living(g.applyMatrix4(m.compose(new THREE.Vector3(TRAIL.x, h(TRAIL.x, TRAIL.z) - 0.1, TRAIL.z), new THREE.Quaternion().setFromAxisAngle(up, TRAIL.yaw), new THREE.Vector3(1.4, 1.4, 1.4))), glow), way: trail });
+    }
+    if (low) for (const part of parts) part.g = seen(part.g, h, part.way === "strand" ? 0 : 0.003);
     // Low: the embers of the world's fires, all in one small mesh; copied in here, and the original shown when this is not
     const embers = low ? (parent.children.find((o) => o.name === "ember") as THREE.Mesh | undefined) : undefined;
     if (embers) {

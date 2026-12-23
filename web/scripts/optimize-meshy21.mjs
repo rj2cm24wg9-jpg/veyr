@@ -1,3 +1,4 @@
+// SUPERSEDED: the shipped hero is built by tools/asset-pipeline/hero/build.sh. Kept as the record of the 2026-12-12 file.
 // One-shot MESHY-21 importer: the Meshy low-poly archer as the player hero.
 // Run from the worktree root:
 //   node web/scripts/optimize-meshy21.mjs

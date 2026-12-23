@@ -155,8 +155,8 @@ describe('shared_player_archer_a pinned values', () => {
     assert.equal(archer.file, 'shared_player_archer_a.glb');
   });
 
-  it('tris is 4043', () => {
-    assert.equal(archer.tris, 4043);
+  it('tris is 9644', () => {
+    assert.equal(archer.tris, 9644);
   });
 
   it('skins is 1', () => {

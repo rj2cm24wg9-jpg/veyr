@@ -20,8 +20,7 @@ const MAX_TEXTURE_PX = 2048;
 const MAX_BYTES = 2 * 1024 * 1024;
 const ALLOWED_REQUIRED_EXT: string[] = ["KHR_texture_basisu", "EXT_meshopt_compression"];
 
-// The 11 Mixamo clips the shipped archer carries; poseMeshyPlayer maps the
-// game's pose names onto these, never onto KayKit clip names.
+// The 11 Mixamo clips the shipped archer carries; realskin.ts plays its idle, walk and run.
 const EXPECTED_CLIPS = [
   "Running", "Walking", "Dead", "Double_Combo_Attack", "Draw_and_Shoot_from_Back",
   "Fall_Dead_from_Abdominal_Injury", "Idle_11", "Idle_6", "Left_Slash",
@@ -53,7 +52,7 @@ for (const a of MESHY21) {
     assert.ok(g.tris <= GATE_TRIS);
   });
 
-  test(`${a.key} carries exactly the 11 Mixamo clips the pose map targets`, () => {
+  test(`${a.key} carries exactly the 11 Mixamo clips of its source`, () => {
     const buf = readFileSync(MODELS_DIR + a.file);
     const jsonLen = buf.readUInt32LE(12);
     const j = JSON.parse(buf.toString("utf8", 20, 20 + jsonLen));
@@ -61,11 +60,14 @@ for (const a of MESHY21) {
   });
 }
 
-test("batch total is 4,043 tris", () => {
-  assert.equal(
-    MESHY21.reduce((n, a) => n + a.tris, 0),
-    4043,
-  );
+test("the file holds the full body and a Low-tier body no heavier than the 4,043 tris Low drew before", () => {
+  const buf = readFileSync(MODELS_DIR + "shared_player_archer_a.glb");
+  const j = JSON.parse(buf.toString("utf8", 20, 20 + buf.readUInt32LE(12)));
+  const tris = Object.fromEntries(j.nodes.filter((n: { mesh?: number }) => n.mesh !== undefined).map((n: { name: string; mesh: number }) =>
+    [n.name, j.meshes[n.mesh].primitives.reduce((t: number, p: { indices: number }) => t + j.accessors[p.indices].count / 3, 0)]));
+  assert.deepEqual(Object.keys(tris).sort(), ["hero", "hero_lod1"]);
+  assert.ok(tris.hero_lod1 <= 4043, `low body ${tris.hero_lod1}`);
+  assert.equal(tris.hero + tris.hero_lod1, MESHY21[0].tris);
 });
 
 test("the hero is a Meshy rig with its own clips", () => {

@@ -2,13 +2,9 @@
 // Licence basis: library-plus-Terms POLICY (Charlie, 11 Dec 2026 14:38), NOT per-file proof.
 // No file was matched to its own Meshy source page; see RIGHTS_MESHY_21.md.
 //
-// Data only. Local player: the hero is the RealSkin model (realskin.ts
-// retargets the procedural rig's pose onto the Mixamo rig, so every gameplay
-// pose works — no KayKit clips, no armour grafting). Remote players: the hero
-// loader and pose map in models.ts (loadMeshyPlayer / poseMeshyPlayer), the
-// remote dress in play/remote.ts. Nothing here adds item ids, stats, recipes,
-// drops, AI, combat or save data. The hero keeps the game's own held
-// weapons/shields: they hang on the Mixamo hand bones (makeMeshyPlayer).
+// Data only. hero.ts dresses the local player and every other player in it, and realskin.ts moves it with the
+// procedural rig. Nothing here adds item ids, stats, recipes, drops, AI, combat or save data. The shipped file is built
+// from the untouched Meshy source by tools/asset-pipeline/hero/build.sh.
 
 import { MESHY_CREDIT_LINE } from "./meshy19.ts";
 
@@ -24,11 +20,11 @@ export interface Meshy21Asset {
   readonly sourceFile: string;
   /** Gate class from Docs/art/ASSET_GATE.md. */
   readonly gateClass: 'hero_character';
-  /** Triangles of the shipped file, from the MESHY-21 batch sheet. */
+  /** Triangles of the shipped file: the full body plus the Low-tier body beside it (one of the two is drawn). */
   readonly tris: number;
   readonly skins: number;
   readonly animations: number;
-  /** 'meshy' = Meshy rig: own clips only; never KayKit clips, poseAdventurer or armour grafting. */
+  /** 'meshy' = Meshy rig: own clips only; never KayKit clips or poseAdventurer. */
   readonly rig: 'meshy';
   readonly licence: 'CC-BY-4.0';
   readonly licenceBasis: 'library-plus-terms';
@@ -38,12 +34,11 @@ const LIC = { licence: 'CC-BY-4.0', licenceBasis: 'library-plus-terms' } as cons
 
 export const MESHY21: readonly Meshy21Asset[] = [
   {
-    key: 'shared_player_archer_a', file: 'shared_player_archer_a.glb', gateClass: 'hero_character', tris: 4043,
+    key: 'shared_player_archer_a', file: 'shared_player_archer_a.glb', gateClass: 'hero_character', tris: 9644,
     sourceFile: '01-player-characters/browser-download-20261208T041734.772730437Z-11-Meshy_AI_Create_a_low_poly_archer_character_based_20260125_animate.glb',
     // 11 Mixamo clips: Idle_6, Idle_11, Walking, Running, Dead, dying_backwards,
     // Fall_Dead_from_Abdominal_Injury, Left_Slash, Right_Hand_Sword_Slash,
-    // Double_Combo_Attack, Draw_and_Shoot_from_Back. No Hit, Block, Sit or
-    // Cast clip: poseMeshyPlayer maps those states onto the nearest carried clip.
+    // Double_Combo_Attack, Draw_and_Shoot_from_Back. realskin.ts plays the first idle, the walk and the run.
     skins: 1, animations: 11, rig: 'meshy', ...LIC,
   },
 ];

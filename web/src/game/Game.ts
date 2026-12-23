@@ -46,7 +46,7 @@ import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
-import { setLowTierModels } from "./engine/lowTier";
+import { lowTier, setLowTierModels } from "./engine/lowTier";
 import { batchStarterProp } from "./engine/staticProps";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
@@ -135,9 +135,8 @@ import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hunger
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
 import { DogCompanion, readCompanion } from "./play/companion";
-import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { loadGobkit } from "./play/gobkit";
-import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
+import { type RealSkin, realSkinOn } from "./engine/realskin";
+import { loadHero, wearHero } from "./engine/hero";
 
 // ------------------------------------------------------------------ public types
 
@@ -1516,7 +1515,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function stowSocket(): THREE.Object3D | null {
     if (!playerRig) return null;
-    const bone = playerActor ? playerActor.root.getObjectByName("mixamorig:Spine2") : playerRig.bones.chest;
+    const bone = playerActor ? playerActor.root.getObjectByName("mixamorig:Spine2") : playerSkin?.holder("chest") ?? playerRig.bones.chest;
     const frame = playerActor ? playerActor.root.parent : playerRig.group;
     if (!bone || !frame) return null;
     if (stowSocketBone === bone && stowSocketGroup) return stowSocketGroup;
@@ -1615,13 +1614,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         playerActor.handL.add(heldOff);
       } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
       const held = heldOff;
-      // MESHY-18: any equipped shield-moveset item gets the round wooden shield visual.
+      // MESHY-18: the wooden shields wear the modelled round shield.
       const shield18 = resolveMeshy18Held({ id: shield.def, family: ITEMS[shield.def]?.family ?? "", moveset: ITEMS[shield.def]?.moveset ?? "" });
       if (shield18) void loadModel(meshy18Url(`${shield18.key}.glb`)).then((tpl) => {
         if (serial !== heldVisualSerial || heldOff !== held) return;
         const model = tpl.scene.clone(true);
-        model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
+        // the model is 0.8 m across with its origin at the bottom rim: a 0.56 m shield, centred on the arm
+        const k = 0.7 / (playerActor?.root.scale.x ?? 1);
+        model.scale.setScalar(k);
         model.rotation.set(0, Math.PI / 2, 0);
+        model.position.copy(held.position).y -= 0.4 * k;
         model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
         held.parent?.remove(held);
         heldOff = model;
@@ -1630,6 +1632,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }, () => {});
     }
     syncStowed();
+    syncQuiver();
   }
 
   function buildPlayer() {
@@ -1665,19 +1668,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     syncGear();
     // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
     if (realSkinOn()) {
-      const rig = playerRig;
-      void loadGobkit(REAL_SKIN_URL).then((t) => {
+      const rig = playerRig, worn = lookToHuman(look, armourLook(equippedDefs()));
+      void loadHero(worn.armour).then(({ tpl, kit }) => {
         if (rig !== playerRig) return;
-        const model = cloneSkinnedModel(t.scene);
-        model.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh) return;
-          m.geometry.userData.owner = "shared";
-          for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
-        });
-        playerSkin = new RealSkin(rig, model);
+        playerSkin = wearHero(rig, tpl, worn, { kit, low: lowTier() });
+        syncQuiver();
       }, () => {});
     }
+  }
+
+  /** The quiver is on the hero's back while a bow is in hand or slung. */
+  function syncQuiver() {
+    playerSkin?.onBow(mainWeapon().family === "bow" || ITEMS[stowedId ?? ""]?.family === "bow");
   }
 
   const RACK = { x: -4.6, z: -15.2, yaw: -0.5 };
@@ -2233,7 +2235,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function push() {
     if (!subs.size) return;
     const s = snapshot();
-    if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
+    if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) { syncStowed(); syncQuiver(); }
     for (const f of subs) f(s);
   }
 
@@ -5686,7 +5688,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camera.rotation.set(-camPitch + jolt, Math.PI + camYaw, 0, "YXZ");
       if (!building) {
         if (!hands) {
-          hands = new FirstPerson(lookToHuman(look, armourLook(equippedDefs())));
+          hands = new FirstPerson(lookToHuman(look, armourLook(equippedDefs())), realSkinOn());
           if (mainWeapon().family === "bow") prepareArrow(hands);
         }
         const weapon = mainWeapon();
@@ -6393,7 +6395,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
-    playerSkin?.sync();
+    playerSkin?.sync({ ...hp, shield: P.shield, seat: riding && steed ? RIDER_HIP : undefined }, dt);
   }
 
   function worldUpdate(dt: number, rdt: number) {
@@ -8729,7 +8731,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     subscribe(fn) {
       subs.add(fn);
       const s = snapshot();
-      if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
+      if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) { syncStowed(); syncQuiver(); }
       fn(s);
       return () => subs.delete(fn);
     },

@@ -37,8 +37,22 @@ the register row instead of being called verified.
 |---|---|---|
 | shared_player_archer_a.glb | 01-player-characters/…-11-Meshy_AI_Create_a_low_poly_archer_character_based_20260125_animate.glb | hero_character |
 
-Modifications (CC BY 4.0 asks what changed): embedded texture kept at
-2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation;
-pivoted to y=0 in metres. No clip was renamed: the game maps its own pose
-names onto the model's Mixamo clip names in `poseMeshyPlayer`
-(`web/src/game/engine/models.ts`).
+The source is in the owner's Google Drive Meshy library as
+`browser-download-20261208T041734.772730437Z-11-Meshy_AI_Create_a_low_poly_archer_character_based_20260125_animate.glb`
+(file ID `1Sf0HGZndrVDUGW_gMrBwSsj9Oexs-bG-`, 5,771,224 bytes, SHA-256
+`0d316f3d7f39876631db3dc819225a62765d90dc4ce1008c97b1b1de87d0b4e7`; re-read and
+checked 2026-12-22). `tools/asset-pipeline/hero/build.sh` refuses any other file.
+
+Modifications (CC BY 4.0 asks what changed), all made by the scripts in
+`tools/asset-pipeline/hero/`: the bow, quiver and cape that were moulded onto the
+body are removed; a separate quiver and a cape on three new bones are made;
+hands curled to grip; holes closed; ambient occlusion baked in and colours
+regraded; emission removed; a lighter body for the Low tier added; texture
+2048 px KTX2 (ETC1S); Meshopt compression; in metres on y=0. No clip was
+renamed.
+
+`shared_player_armour_a.glb` holds no Meshy mesh. Its plates were modelled for
+this repository, but laid on the archer's surface and bound to its skeleton, so
+it is credited on the same CC BY 4.0 terms.
+
+The attribution is in `CREDITS.md` and in the game under Settings, Credits.

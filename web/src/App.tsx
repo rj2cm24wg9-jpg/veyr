@@ -428,6 +428,10 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         </div>
         <p>Shows frame times and renderer counts. Record saves a file of one sample a second.</p>
       </div>
+      <div className="vm-field">
+        <label>Credits</label>
+        <p>Player character: Model created with Meshy – <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0 License</a>, modified.</p>
+      </div>
     </div>
   );
 }

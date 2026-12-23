@@ -1,3 +1,4 @@
+// SUPERSEDED: the shipped hero is built by tools/asset-pipeline/hero/build.sh. Kept as the record of the 2026-12-12 file.
 // MESHY-21 Blender pass: the Blender-decimated archer as the player hero.
 // Chain: meshy-1500 source GLB -> Blender clean decimate
 // (hidden_files/sidechat-1-blender-clean.py: junk-Icosphere removed, KTX2

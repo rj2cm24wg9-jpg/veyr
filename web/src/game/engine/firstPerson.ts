@@ -3,11 +3,13 @@ import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
 import { tag } from "./tag.ts";
 import type { Family } from "../data/items.ts";
 
+/** The third-person hero's gloves and bracers (engine/hero.ts), so your own hands match the body others see. */
+const HERO_GLOVE = 0x4a3426, HERO_BRACER = 0x5e412c;
 type Ring = [x: number, y: number, z: number, width: number, height: number];
 
 /** Swept elliptical cross sections. The fingers curl around a vertical haft at
  * the origin. Each hand and each sleeve is a single indexed draw, including trim. */
-function sculpt(look: HumanLook, sleeve: boolean) {
+function sculpt(look: HumanLook, sleeve: boolean, gloved: boolean) {
   const pos: number[] = [], rgb: number[] = [], index: number[] = [];
   const point = (r: Ring) => new THREE.Vector3(r[0], r[1], r[2]);
   function sweep(color: number, path: Ring[], sides = 10) {
@@ -31,7 +33,7 @@ function sculpt(look: HumanLook, sleeve: boolean) {
   }
   const glove = look.armour?.hands, coat = look.armour?.chest;
   const cuff = glove ? ARM_COL[glove] : null;
-  const skin = glove === "iron" ? ARM_COL.leather.base : cuff?.base ?? look.skin;
+  const skin = glove === "iron" && !gloved ? ARM_COL.leather.base : cuff?.base ?? (gloved ? HERO_GLOVE : look.skin);
   if (sleeve) {
     const band = (color: number, z: number, length: number, r: number) =>
       sweep(color, [[0,0,z,r-.005,r], [0,0,z+.003,r,r+.005], [0,0,z+length,r,r+.005], [0,0,z+length+.003,r-.006,r-.002]], 14);
@@ -42,6 +44,10 @@ function sculpt(look: HumanLook, sleeve: boolean) {
     ], 14);
     band(cuff?.trim ?? look.belt ?? 0x3c2a1c, .047, .044, .051);
     band(cuff?.accent ?? 0x916746, .053, .006, .053);
+    if (gloved && !cuff) { // the hero's strapped bracers, as they look from outside
+      band(HERO_BRACER, .091, .12, .067);
+      for (const z of [.105, .15, .192]) band(HERO_GLOVE, z, .01, .070);
+    }
     if (cuff) {
       band(cuff.base, .091, .112, .069);
       band(cuff.trim, .1, .008, .071);
@@ -113,9 +119,9 @@ export class FirstPerson {
   private yaw = 0;
   private inverse = new THREE.Quaternion();
 
-  constructor(look: HumanLook) {
-    this.hand = sculpt(look, false);
-    this.sleeve = sculpt(look, true);
+  constructor(look: HumanLook, gloved = false) {
+    this.hand = sculpt(look, false, gloved);
+    this.sleeve = sculpt(look, true, gloved);
     const l = new THREE.Mesh(this.hand, this.material);
     l.scale.x = -1;
     this.left.add(l);

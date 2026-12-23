@@ -2,11 +2,9 @@
  * Realistic player skin: a Meshy library humanoid (Mixamo-style skeleton) worn over the procedural
  * player rig. The procedural rig keeps doing everything it did (locomotion, attacks, dodge, death,
  * sockets, collision); each frame its bone rotations are retargeted onto the Meshy skeleton by
- * bone direction, and the procedural body is hidden. No new animation file: the GLB is the
- * already-registered MESHY-21 hero `shared_player_archer_a.glb` (CC BY 4.0, CREDITS.md) —
- * the low-poly archer, Blender-decimated to ~half its tris (see
- * web/scripts/optimize-meshy21-blender.mjs). Its own 11 Mixamo clips are NOT played here;
- * they drive remote players instead (poseMeshyPlayer, play/remote.ts).
+ * bone direction, and the procedural body is hidden. The model is the MESHY-21 hero (CC BY 4.0, CREDITS.md), dressed by
+ * engine/hero.ts for the local player and for other players alike. While the player only stands, walks or runs, the hero's
+ * own clips play instead, in step with the rig's gait (`sync`); its cape hangs from three bones worked out here.
  *
  * Retarget per mapped bone b, in the player group's space:
  *   align(b)   rotation taking the Meshy bone's rest direction onto the procedural one's
@@ -18,12 +16,12 @@
  * Meshy bone each frame, so it stays visible and follows the visible hand and arm. The procedural
  * body is hidden by drawing none of its triangles, not by hiding the mesh, because the bones and
  * everything on them are its children. Worn armour (`Rig.armour`) is re-made as one more skinned
- * mesh on the Meshy skeleton: each piece rides its bone, stretched along the bone to the Meshy
+ * mesh on the Meshy skeleton (or given as `plates`, already made for it; what follows is the stand-in until those load): each piece rides its bone, stretched along the bone to the Meshy
  * limb's length and set a little wider so it sits outside the Meshy clothes.
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { HUMAN_BASE_HEIGHT, type Rig } from "./rig.ts";
+import { HUMAN_BASE_HEIGHT, type HumanAction, type Rig } from "./rig.ts";
 
 export const REAL_SKIN_URL = "/models/shared_player_archer_a.glb";
 
@@ -59,6 +57,10 @@ const _q2 = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _s = new THREE.Vector3();
+const _m2 = new THREE.Matrix4();
+const _q3 = new THREE.Quaternion();
+const _v3 = new THREE.Vector3();
+const _e = new THREE.Euler();
 
 type Pair = { p: THREE.Bone; m: THREE.Bone; rest: THREE.Quaternion; restLocal: THREE.Quaternion };
 export type ArmourBoneSegment = { bone: number; a: THREE.Vector3; b: THREE.Vector3; adjacent: readonly number[] };
@@ -302,15 +304,49 @@ function packedXYZ(attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribut
   return out;
 }
 
+/** What the body is doing this frame, for the parts the hero's own clips and cape play (see `RealSkin.sync`). */
+export type HeroMotion = { t: number; move: number; phase: number; action: HumanAction; block: boolean; /** riding: how high the seat is above the group's origin */ seat?: number; /** carries a shield, so blocking puts it in front */ shield?: boolean };
+type ClipBone = { q?: THREE.Interpolant; p?: THREE.Interpolant };
+type Clip = { duration: number; bones: Map<THREE.Bone, ClipBone> };
+
+/** The hero's own idle, walk and run, with where in the cycle each has the left foot furthest forward. */
+const GAITS = { idle: ["Idle_6", 0], walk: ["Walking", 0.2], run: ["Running", 0.28] } as const;
+/** Where held gear sits on the hero, from the joint and in the limb's own frame: a weapon in the curled fingers, a shield
+ *  halfway down the outside of the forearm. (The code-built body's sockets are laid out for its own, smaller hands.) */
+const MOUNT: Record<string, [number, number, number]> = { handR: [0.04, -0.03, -0.055], handL: [-0.04, -0.03, 0], foreL: [0, -0.18, 0.1] };
+/** Actions that only need the arms and back: the legs keep walking or standing in the clip. */
+const UPPER_ONLY = new Set<HumanAction>(["charge", "cast", "windup", "talk"]);
+/** Shield up: the upper arm forward, the forearm across the chest with the shield's face (the forearm's outer side) to the foe. */
+const GUARD: Record<string, [number, number, number]> = { armL: [0.42, -0.62, 0.66], foreL: [-0.86, 0.34, 0.38], handL: [-0.86, 0.34, 0.38] };
+/** The rotation that points a hanging limb along `dir` with its outer side turned as far to the front as it goes. */
+function guardTurn(dir: [number, number, number]): THREE.Quaternion {
+  const y = new THREE.Vector3(...dir).normalize().negate();
+  const x = new THREE.Vector3(0, 0, 1).addScaledVector(y, -y.z).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+}
+/** The hip joint sits this far above the saddle. */
+const SEAT_TO_HIP = 0.1;
+/** In the saddle: where each limb points (left side; x is mirrored for the right). */
+const RIDING: Record<string, [number, number, number]> = { thigh: [0.55, -0.5, 0.67], shin: [0.06, -0.96, -0.28], arm: [0.16, -0.9, 0.4], fore: [-0.22, -0.3, 0.93], hand: [-0.22, -0.3, 0.93] };
+const DOWN = new THREE.Vector3(0, -1, 0);
+/** How far a cape bone's joint sits behind the leg it must clear (metres). */
+const CAPE_GAP = 0.14;
+
+/** Weights of the idle, walk and run clips for a `move` (1 = the everyday 4.2 m/s jog). They sum to 1. */
+export function gaitMix(move: number): { idle: number; walk: number; run: number } {
+  const go = THREE.MathUtils.smoothstep(move, 0.02, 0.22), run = THREE.MathUtils.smoothstep(move, 0.4, 0.75);
+  return { idle: 1 - go, walk: go * (1 - run), run: go * run };
+}
+
 export class RealSkin {
   readonly root: THREE.Group;
   private pairs: Pair[] = [];
-  private others: { b: THREE.Bone; q: THREE.Quaternion }[] = [];
-  private order: THREE.Bone[] = [];
+  /** every bone, parents first: what sets it each frame, worked out once */
+  private nodes: { b: THREE.Bone; pair: Pair | null; rest: THREE.Quaternion; cape: number; lower: boolean; hips: boolean; seat: THREE.Quaternion | null; guard: THREE.Quaternion | null; target: THREE.Quaternion }[] = [];
   private hipsRest = new THREE.Vector3();
   private procHipsRest = new THREE.Vector3();
   private hipsK = 1;
-  private anchors = new Map<string, { bone: THREE.Bone; anchor: THREE.Group; meshy: THREE.Bone }>();
+  private anchors = new Map<string, { bone: THREE.Bone; anchor: THREE.Group; meshy: THREE.Bone; rest: THREE.Quaternion }>();
   private tucked: { sm: THREE.SkinnedMesh; source: THREE.BufferGeometry; armour: THREE.SkinnedMesh } | null = null;
   private drawCount = Infinity;
   private lod: THREE.LOD | null = null;
@@ -319,7 +355,20 @@ export class RealSkin {
 
   /** `model`: a fresh clone of the Meshy scene, in its bind pose. */
   private rig: Rig;
-  constructor(rig: Rig, model: THREE.Object3D) {
+  /** the hero's own clips, bound to these bones; absent when the model came without them */
+  private clips: { idle: Clip; walk: Clip; run: Clip } | null = null;
+  /** 0 = the code-built pose, 1 = the clips; separately for the legs and for everything above the hips */
+  private legs = 0;
+  private upper = 0;
+  /** how far the shield is up */
+  private guard = 0;
+  private cape: { b: THREE.Bone; rest: THREE.Quaternion; local: THREE.Quaternion }[] = [];
+  private capeAngle = 0.06;
+  private spine: THREE.Bone | null = null;
+  private legPoints: THREE.Bone[] = [];
+  /** shows or hides the quiver (set by engine/hero.ts) */
+  onBow: (bow: boolean) => void = () => {};
+  constructor(rig: Rig, model: THREE.Object3D, options: { plates?: THREE.SkinnedMesh | null; clips?: Map<string, THREE.AnimationClip> } = {}) {
     this.rig = rig;
     const g = rig.group;
     this.root = new THREE.Group();
@@ -335,6 +384,7 @@ export class RealSkin {
       if (sm.isSkinnedMesh) {
         sm.frustumCulled = false;
         sm.castShadow = true;
+        if (sm === options.plates) return; // a helmet's crest does not make the wearer shorter
         // Fit from the SKINNED bind-pose box, not the raw geometry box.
         // Quantized exports (KHR_mesh_quantization) store positions
         // normalized, so the raw box is in the wrong units: the archer's raw
@@ -393,14 +443,35 @@ export class RealSkin {
           k = THREE.MathUtils.clamp(md.length() / e.tip.len, 0.6, 1.8);
           md.normalize();
         }
-        fit.set(e.p, { d: pd, k, turn: new THREE.Quaternion().setFromUnitVectors(pd, md), reach: tc ? undefined : e.tip.m === "" ? mb.name : undefined });
+        if (options.clips && e.p.startsWith("hand")) {
+          // the hero's hand hangs in line with its forearm, palm to the thigh, as the rig's does
+          rest.premultiply(new THREE.Quaternion().setFromUnitVectors(md, pd));
+          fit.set(e.p, { d: pd, k, reach: mb.name });
+        } else fit.set(e.p, { d: pd, k, turn: new THREE.Quaternion().setFromUnitVectors(pd, md), reach: tc ? undefined : e.tip.m === "" ? mb.name : undefined });
       }
       this.pairs.push({ p: pb, m: mb, rest, restLocal: mb.quaternion.clone() });
     }
     // every bone of the model, parents first, so world matrices can be rebuilt in one pass
-    model.traverse((o) => (o as THREE.Bone).isBone && this.order.push(o as THREE.Bone));
-    const mapped = new Set(this.pairs.map((p) => p.m));
-    for (const b of this.order) if (!mapped.has(b)) this.others.push({ b, q: b.quaternion.clone() });
+    if (options.clips) this.bindClips(options.clips, find);
+    this.spine = find("mixamorig:Spine2");
+    for (const n of ["LeftLeg", "RightLeg", "LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"]) { const b = find("mixamorig:" + n); if (b) this.legPoints.push(b); }
+    for (const n of ["cape_1", "cape_2", "cape_3"]) {
+      const b = byName.get(n);
+      if (!b) continue;
+      const q = new THREE.Quaternion();
+      inGroup(b, _inv, q);
+      this.cape.push({ b, rest: q, local: b.quaternion.clone() });
+    }
+    const none = _q3.identity();
+    model.traverse((o) => {
+      const b = o as THREE.Bone;
+      if (!b.isBone) return;
+      const pair = this.pairs.find((p) => p.m === b) ?? null;
+      const dir = pair && RIDING[pair.p.name.slice(0, -1)];
+      const side = pair?.p.name.endsWith("R") ? -1 : 1;
+      const seat = dir ? new THREE.Quaternion().setFromUnitVectors(DOWN, _v.set(dir[0] * side, dir[1], dir[2]).normalize()).multiply(pair!.rest) : pair?.p.name.startsWith("foot") ? pair.rest.clone() : null;
+      this.nodes.push({ b, pair, rest: b.quaternion.clone(), cape: this.cape.findIndex((c) => c.b === b), lower: /Hips$|Leg$|Foot$|ToeBase$/.test(b.name), hips: pair?.p === rig.bones.hips, seat, guard: pair && GUARD[pair.p.name] ? guardTurn(GUARD[pair.p.name]).multiply(pair.rest) : null, target: none.clone() });
+    });
     const hips = this.pairs.find((p) => p.p === rig.bones.hips);
     if (hips) {
       inGroup(hips.m, _inv, _q, this.hipsRest);
@@ -424,7 +495,7 @@ export class RealSkin {
       anchor.name = "skin-anchor:" + pr.p.name;
       for (const c of [...pr.p.children]) if (!(c as THREE.Bone).isBone) anchor.add(c);
       pr.p.add(anchor);
-      this.anchors.set(pr.p.name, { bone: pr.p, anchor, meshy: pr.m });
+      this.anchors.set(pr.p.name, { bone: pr.p, anchor, meshy: pr.m, rest: pr.rest });
     }
     // worn armour, re-made on the Meshy skeleton
     const skinned = (() => {
@@ -433,7 +504,8 @@ export class RealSkin {
       return found as THREE.SkinnedMesh | null;
     })();
     if (skinned) for (const [p, f] of fit) if (f.reach) f.k = this.reach(skinned, f.reach, SKIN_MAP.find((e) => e.p === p)!.tip!.len);
-    if (rig.armour?.length && skinned) {
+    if (options.plates) this.armour = options.plates;
+    else if (rig.armour?.length && skinned) {
       this.armour = this.wear(rig.armour, skinned.skeleton, fit);
       if (this.armour) this.tuckSkin(skinned, this.armour, rig.armourCode ?? JSON.stringify(rig.armour.map((part) => part.bone)));
     }
@@ -633,44 +705,148 @@ export class RealSkin {
   /** Bones the retarget drives (tests, diagnostics). */
   get mapped() { return this.pairs.length; }
 
-  /** Call after the procedural pose for the frame is set. */
-  sync() {
+  private bindClips(clips: Map<string, THREE.AnimationClip>, find: (n: string) => THREE.Bone | null) {
+    const bind = (name: string): Clip | null => {
+      const c = clips.get(name);
+      if (!c) return null;
+      const bones: Clip["bones"] = new Map();
+      for (const track of c.tracks) {
+        const dot = track.name.lastIndexOf("."), kind = track.name.slice(dot + 1);
+        const b = find(track.name.slice(0, dot).replace(/^mixamorig:?/, "mixamorig:"));
+        if (!b || (kind !== "quaternion" && kind !== "position")) continue;
+        const e = bones.get(b) ?? {};
+        // createInterpolant is set per track by its interpolation mode and is not in three's types
+        const make = () => (track as unknown as { createInterpolant(r: Float32Array): THREE.Interpolant }).createInterpolant(new Float32Array(track.getValueSize()));
+        if (kind === "quaternion") e.q = make();
+        else if (/Hips$/.test(b.name)) e.p = make();
+        bones.set(b, e);
+      }
+      return { duration: c.duration, bones };
+    };
+    const idle = bind(GAITS.idle[0]), walk = bind(GAITS.walk[0]), run = bind(GAITS.run[0]);
+    if (idle && walk && run) this.clips = { idle, walk, run };
+  }
+
+  /** The blended idle/walk/run rotation of `b` (and the hips' position), or false when no clip moves it. */
+  private sampleClips(b: THREE.Bone, m: HeroMotion, mix: ReturnType<typeof gaitMix>, q: THREE.Quaternion, p: THREE.Vector3 | null): boolean {
+    let total = 0;
+    for (const g of ["idle", "walk", "run"] as const) {
+      const w = mix[g];
+      if (w < 0.001) continue;
+      const clip = this.clips![g], e = clip.bones.get(b);
+      if (!e?.q) continue;
+      // the rig has its left foot furthest forward three quarters of the way round its cycle: line the clip up with that
+      const at = g === "idle" ? m.t / clip.duration : m.phase / (2 * Math.PI) - 0.75 + GAITS[g][1];
+      const time = (at - Math.floor(at)) * clip.duration;
+      _q3.fromArray(e.q.evaluate(time) as unknown as number[]);
+      total += w;
+      if (total === w) q.copy(_q3); else q.slerp(_q3, w / total);
+      if (p && e.p) {
+        _v3.fromArray(e.p.evaluate(time) as unknown as number[]);
+        if (total === w) p.copy(_v3); else p.lerp(_v3, w / total);
+      }
+    }
+    return total > 0;
+  }
+
+  /** How far the cape's three bones lean back this frame: with speed, and always clear of the legs. */
+  private capeLean(m: HeroMotion | undefined, dt: number) {
+    const top = _v3.setFromMatrixPosition(this.cape[0].b.matrixWorld).applyMatrix4(_inv);
+    const topY = top.y, topZ = top.z;
+    const move = m?.move ?? 0;
+    let want = 0.03 + Math.min(1.5, move) * 0.2 + (m ? Math.sin(m.t * 1.7) * 0.012 + Math.sin(m.phase * 2) * 0.03 * Math.min(1, move) : 0);
+    for (const leg of this.legPoints) {
+      _v2.setFromMatrixPosition(leg.matrixWorld).applyMatrix4(_inv);
+      const drop = topY - _v2.y;
+      if (drop > 0.2) want = Math.max(want, Math.atan2(topZ - _v2.z - 0.06 + CAPE_GAP, drop));
+    }
+    want = Math.min(1.1, want);
+    this.capeAngle += (want - this.capeAngle) * (dt > 0 ? 1 - Math.exp(-dt * (want > this.capeAngle ? 22 : 7)) : 1);
+  }
+
+  /**
+   * Call after the procedural pose for the frame is set. With `motion`, standing, walking and running play the hero's
+   * own clips, in step with the rig's gait (footsteps and speed stay the rig's); attacks, dodges, blocks and falls stay
+   * the rig's own timed poses, eased in and out. Without it (or without clips) the whole pose is the rig's.
+   */
+  sync(motion?: HeroMotion, dt = 0) {
     const g = this.rig.group;
     g.updateMatrixWorld(true);
     _inv.copy(g.matrixWorld).invert();
-    // group-space targets for the mapped bones, taken from the procedural pose
-    const targets = new Map<THREE.Bone, THREE.Quaternion>();
-    for (const pr of this.pairs) {
-      inGroup(pr.p, _inv, _q);
-      targets.set(pr.m, _q.clone().multiply(pr.rest));
-    }
+    const calm = !!motion && !!this.clips;
+    const free = calm && motion.action === "none";
+    const legs = free || (calm && UPPER_ONLY.has(motion.action)) ? 1 : 0, upper = free && !motion.block ? 1 : 0;
+    const ease = (now: number, to: number) => now + (to - now) * (dt > 0 ? 1 - Math.exp(-dt * (to > now ? 11 : 24)) : 1);
+    this.legs = ease(this.legs, legs);
+    this.upper = ease(this.upper, upper);
+    this.guard = ease(this.guard, free && motion.block && motion.shield ? 1 : 0);
+    const mix = calm ? gaitMix(motion.move) : null;
     // hips follow the procedural hips' travel (bob, dodge roll, the fall when dead)
-    const hips = this.pairs[0];
-    let hipsTarget: THREE.Vector3 | null = null;
-    if (hips && hips.p === this.rig.bones.hips) {
-      inGroup(hips.p, _inv, _q, _v);
-      hipsTarget = _v.sub(this.procHipsRest).multiplyScalar(this.hipsK).add(this.hipsRest).clone();
-    }
-    for (const b of this.order) {
-      const parent = b.parent!;
-      _m.multiplyMatrices(_inv, parent.matrixWorld);
-      const t = targets.get(b);
-      if (t) {
-        _m.decompose(_v2, _q2, _s);
-        b.quaternion.copy(_q2.invert().multiply(t));
-      }
-      if (hipsTarget && b === hips.m) {
-        b.position.copy(hipsTarget.applyMatrix4(_m.clone().invert()));
+    const seat = motion?.seat;
+    for (const n of this.nodes) {
+      const { b } = n, parent = b.parent!;
+      if (n.cape >= 0) { this.hang(n.cape, motion, dt); continue; }
+      const own = n.lower ? this.legs : this.upper;
+      const w = mix && seat === undefined ? own : 0;
+      _m2.multiplyMatrices(_inv, parent.matrixWorld);
+      if (n.pair) {
+        // group-space target, taken from the procedural pose (or from the saddle)
+        if (seat !== undefined && n.seat && (n.lower || free)) n.target.copy(n.seat);
+        else { inGroup(n.pair.p, _inv, _q); n.target.copy(_q).multiply(n.pair.rest); }
+        if (n.guard && this.guard > 0.001) n.target.slerp(n.guard, this.guard);
+        _m.copy(_m2).decompose(_v2, _q2, _s);
+        b.quaternion.copy(_q2.invert().multiply(n.target));
+        if (n.hips) {
+          inGroup(n.pair.p, _inv, _q, _v);
+          _v.sub(this.procHipsRest).multiplyScalar(this.hipsK).add(this.hipsRest);
+          if (seat !== undefined) _v.y = seat + SEAT_TO_HIP;
+          b.position.copy(_v.applyMatrix4(_m2.invert()));
+        }
+      } else if (this.clips) b.quaternion.copy(n.rest);
+      if (mix && w > 0.001) {
+        const p = n.hips ? _v2.copy(b.position) : null;
+        if (this.sampleClips(b, motion!, mix, _q2, p)) {
+          b.quaternion.slerp(_q2, w);
+          if (p) b.position.lerp(p, w);
+        }
       }
       b.updateMatrix();
       b.matrixWorld.multiplyMatrices(parent.matrixWorld, b.matrix);
     }
-    // anchors sit on the Meshy joints, keeping the procedural bones' rotation (the same direction)
+    // anchors sit on the Meshy joints and turn with them, so held gear follows whichever pose is on screen
     for (const a of this.anchors.values()) {
       _v.setFromMatrixPosition(a.meshy.matrixWorld);
       a.anchor.position.copy(a.bone.worldToLocal(_v));
+      if (this.clips) {
+        inGroup(a.meshy, _inv, _q);
+        inGroup(a.bone, _inv, _q2);
+        a.anchor.quaternion.copy(_q2.invert().multiply(_q).multiply(_q3.copy(a.rest).invert()));
+        const at = MOUNT[a.bone.name];
+        if (at) a.anchor.position.add(_v2.set(...at).applyQuaternion(a.anchor.quaternion));
+      }
       a.anchor.updateMatrixWorld(true);
     }
+  }
+
+  /** The cape falls from the shoulders under its own weight: it turns with them, and hangs straight while they lean. */
+  private hang(i: number, motion: HeroMotion | undefined, dt: number) {
+    const { b, rest, local } = this.cape[i], parent = b.parent!;
+    if (i === 0) {
+      b.quaternion.copy(local);
+      b.updateMatrix();
+      b.matrixWorld.multiplyMatrices(parent.matrixWorld, b.matrix);
+      this.capeLean(motion, dt);
+    }
+    _m.multiplyMatrices(_inv, parent.matrixWorld).decompose(_v2, _q2, _s);
+    const follow = _q3.copy(_q2).multiply(local); // what the shoulders alone would do
+    const up = this.spine ? _v3.set(0, 1, 0).transformDirection(_m2.multiplyMatrices(_inv, this.spine.matrixWorld)) : _v3.set(0, 1, 0);
+    const upright = THREE.MathUtils.smoothstep(up.y, 0.35, 0.8);
+    const face = this.spine ? _v2.set(0, 0, 1).transformDirection(_m2) : _v2.set(0, 0, 1);
+    const flap = motion ? Math.sin(motion.t * 5.2 - i * 1.1) * 0.05 * i * Math.min(1, motion.move) : 0;
+    _q.setFromEuler(_e.set(this.capeAngle * (0.82 + 0.16 * i) + flap, Math.atan2(face.x, face.z), 0, "YXZ")).multiply(rest);
+    b.quaternion.copy(_q2.invert().multiply(follow.slerp(_q, upright)));
+    b.updateMatrix();
+    b.matrixWorld.multiplyMatrices(parent.matrixWorld, b.matrix);
   }
 
   dispose() {
@@ -682,11 +858,11 @@ export class RealSkin {
     this.anchors.clear();
     this.rig.mesh.geometry.setDrawRange(0, this.drawCount);
     if (this.lod) this.lod.autoUpdate = true;
-    if (this.armour) {
+    if (this.armour && this.armour.name === "real-skin-armour") { // plates from the kit are shared
       this.armour.geometry.dispose();
       (this.armour.material as THREE.Material).dispose();
-      this.armour = null;
     }
+    this.armour = null;
   }
 }
 

@@ -29,7 +29,7 @@ test("the local skin is the Meshy hero, not a second attached actor", () => {
   assert.ok(!GAME_TS.includes("attachMeshyPlayer"), "Game.ts still attaches a second hero actor");
   assert.ok(!GAME_TS.includes("loadMeshyPlayer()"), "Game.ts still loads the hero as an actor");
   assert.ok(!GAME_TS.includes("poseMeshyPlayer"), "Game.ts still poses a hero actor");
-  assert.ok(GAME_TS.includes("playerSkin?.sync()"), "Game.ts no longer syncs the RealSkin");
+  assert.ok(GAME_TS.includes("playerSkin?.sync("), "Game.ts no longer syncs the RealSkin");
 });
 
 test("RealSkin points at the hero GLB", () => {
@@ -38,29 +38,23 @@ test("RealSkin points at the hero GLB", () => {
   assert.ok(!real.includes("shared_npc_exorcist_silent.glb"), "RealSkin still points at the exorcist");
 });
 
-test("remote.ts dresses remote players as the Meshy hero, KayKit as fallback", () => {
-  assert.ok(REMOTE_TS.includes("loadMeshyPlayer()"), "remote.ts never loads the hero");
-  assert.ok(REMOTE_TS.includes("makeMeshyPlayer(tpl)"), "remote.ts never builds the hero actor");
+test("remote.ts dresses remote players as the same hero, in what they wear, KayKit as fallback", () => {
+  assert.ok(REMOTE_TS.includes("loadHero(look.armour)"), "remote.ts never loads the hero");
+  assert.ok(REMOTE_TS.includes("wearHero(rig, tpl, look,"), "remote.ts never dresses the rig in the hero");
   assert.ok(REMOTE_TS.includes("}, kaykit);"), "remote.ts has no KayKit fallback for a failed hero load");
-  assert.ok(REMOTE_TS.includes("this.actor.meshy ? poseMeshyPlayer : poseAdventurer"), "remote.ts never branches on the hero actor");
+  assert.ok(REMOTE_TS.includes("this.skin?.sync("), "remote.ts never moves the hero with the rig");
+  assert.ok(REMOTE_TS.includes("weapons01Url("), "remote.ts does not hold the modelled weapons");
 });
 
-test("every clip poseMeshyPlayer plays exists on the hero GLB", () => {
-  const section = MODELS_TS.slice(MODELS_TS.indexOf("export function poseMeshyPlayer"));
-  const played = [...section.matchAll(/a\.pose\("([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(played.length > 0, "no clips played");
+test("the idle, walk and run the hero plays are clips on its own GLB, not KayKit's", () => {
+  const real = readFileSync(at("./realskin.ts"), "utf8");
+  const played = [...real.slice(real.indexOf("const GAITS"), real.indexOf("as const;", real.indexOf("const GAITS"))).matchAll(/\["([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(played.length, 3, "idle, walk and run");
   const buf = readFileSync(at("../../../public/models/shared_player_archer_a.glb"));
   const jsonLen = buf.readUInt32LE(12);
   const j = JSON.parse(buf.toString("utf8", 20, 20 + jsonLen));
   const clips = new Set((j.animations ?? []).map((a: { name?: string }) => a.name));
-  for (const name of new Set(played)) assert.ok(clips.has(name), `poseMeshyPlayer plays missing clip ${name}`);
-});
-
-test("poseMeshyPlayer never plays a KayKit clip name", () => {
-  const section = MODELS_TS.slice(MODELS_TS.indexOf("export function poseMeshyPlayer"));
-  for (const kaykit of ["Walking_A", "Running_A", "Death_A", "Hit_A", "Blocking", "Spellcast_Shoot", "Dodge_Forward", "Sit_Floor_Idle", "Cheer", "Interact"]) {
-    assert.ok(!section.includes(`"${kaykit}"`), `poseMeshyPlayer plays KayKit clip ${kaykit}`);
-  }
+  for (const name of played) assert.ok(clips.has(name), `realskin.ts plays missing clip ${name}`);
 });
 
 test("the hero skin falls back to the procedural body when its load fails", () => {
@@ -68,5 +62,7 @@ test("the hero skin falls back to the procedural body when its load fails", () =
   // rejection, so the procedural body stays visible (RealSkin's constructor
   // is what hides it). The skin load must go through REAL_SKIN_URL.
   assert.ok(GAME_TS.includes("falls back to the procedural body"), "Game.ts states no skin fallback");
-  assert.ok(GAME_TS.includes("loadGobkit(REAL_SKIN_URL)"), "Game.ts does not load the skin from REAL_SKIN_URL");
+  assert.ok(GAME_TS.includes("loadHero(worn.armour)"), "Game.ts does not load the hero");
+  const hero = readFileSync(at("./hero.ts"), "utf8");
+  assert.ok(hero.includes("loadGobkit(REAL_SKIN_URL)"), "hero.ts does not load the skin from REAL_SKIN_URL");
 });

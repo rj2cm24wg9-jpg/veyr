@@ -1,10 +1,17 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { armourFromCode } from "./gear";
-import { type ModelActor, dressAdventurer, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
+import { type ModelActor, dressAdventurer, loadModel, poseAdventurer } from "../engine/models";
+import { loadHero, wearHero } from "../engine/hero";
+import { lowTier } from "../engine/lowTier";
+import { meshy18Url, resolveMeshy18Held } from "../engine/meshy18";
+import { advanceHumanGait, strideAmp } from "../engine/procedural-locomotion";
+import type { RealSkin } from "../engine/realskin";
+import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
+import { PLAY_ITEMS as ITEMS } from "../data/items";
 
 /** What a client sends about its own player every tick. */
 export type NetPlayer = {
@@ -60,10 +67,13 @@ export class RemotePlayer {
   private held: THREE.Object3D | null = null;
   private off: THREE.Object3D | null = null;
   private armour = "";
+  /** the KayKit stand-in, only when the hero could not be loaded */
   private actor: ModelActor | null = null;
+  private skin: RealSkin | null = null;
+  private gone = false;
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
-    this.rig = buildRealisticHuman(look);
+    this.rig = buildRealisticHuman({ ...look, keepArmour: true });
     this.poser = new Poser(this.rig);
     this.state = { x: 0, y: 0, z: 0, yaw: 0, hp: 100, maxHp: 100, iframe: 0, blocking: false, blockT: 0, shield: false, dead: false, zone: "over", cid };
     this.rig.group.visible = false;
@@ -77,41 +87,56 @@ export class RemotePlayer {
     this.dress();
   }
 
-  /** The modelled body takes over from the code-built one once it has loaded.
-   *  MESHY-21: remote players wear the same Meshy hero as the local player;
-   *  the KayKit adventurer is the fallback if the hero GLB fails to load. */
+  /** The modelled body takes over from the code-built one once it has loaded: the same hero, armour, gear and
+   *  movement the local player has (engine/hero.ts). The KayKit adventurer stands in if the hero cannot be loaded. */
   private dress() {
-    const rig = this.rig;
+    const rig = this.rig, look = { ...this.look, armour: armourFromCode(this.armour || undefined) };
     this.actor?.root.parent?.remove(this.actor.root);
     this.actor?.dispose();
     this.actor = null;
-    const kaykit = () => {
-      dressAdventurer(this.body, this.look, armourFromCode(this.armour || undefined)).then((a) => {
-        if (this.rig !== rig) { a.dispose(); return; }
-        for (const c of rig.group.children) c.visible = false;
-        rig.group.add(a.root);
-        this.actor = a;
-        this.held?.parent?.remove(this.held);
-        this.off?.parent?.remove(this.off);
-        this.held = this.off = null;
-        this.weapon = "";
-        this.shield = false;
-        if (this.net) this.gear(this.net);
-      }, () => {});
-    };
-    loadMeshyPlayer().then((tpl) => {
-      if (this.rig !== rig) return;
-      const a = makeMeshyPlayer(tpl);
-      for (const c of rig.group.children) c.visible = false;
-      rig.group.add(a.root);
-      this.actor = a;
+    this.skin?.dispose();
+    this.skin = null;
+    const regear = () => {
       this.held?.parent?.remove(this.held);
       this.off?.parent?.remove(this.off);
       this.held = this.off = null;
       this.weapon = "";
       this.shield = false;
       if (this.net) this.gear(this.net);
+    };
+    const kaykit = () => {
+      dressAdventurer(this.body, this.look, look.armour).then((a) => {
+        if (this.rig !== rig || this.gone) { a.dispose(); return; }
+        for (const c of rig.group.children) c.visible = false;
+        rig.group.add(a.root);
+        this.actor = a;
+        regear();
+      }, () => {});
+    };
+    // nobody sees the code-built body while the hero loads, unless the network is slow
+    const wait = [...rig.group.children].filter((c) => c.visible), show = () => { for (const c of wait) c.visible = true; };
+    for (const c of wait) c.visible = false;
+    const slow = setTimeout(show, 2500);
+    loadHero(look.armour).finally(() => { clearTimeout(slow); show(); }).then(({ tpl, kit }) => {
+      if (this.rig !== rig || this.gone) return;
+      this.skin = wearHero(rig, tpl, look, { kit, low: lowTier() });
+      regear();
     }, kaykit);
+  }
+
+  /** Swaps the code-built stand-in for the modelled weapon or shield once it has loaded, if it is still the one held. */
+  private model(slot: "held" | "off", url: string, place: (model: THREE.Object3D, k: number) => THREE.Object3D) {
+    const stand = this[slot]!;
+    void loadModel(url).then((tpl) => {
+      const parent = stand.parent;
+      if (this[slot] !== stand || !parent) return;
+      const body = tpl.scene.clone(true);
+      body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+      const g = place(body, this.actor ? 1 / this.actor.root.scale.x : 1);
+      parent.remove(stand);
+      parent.add(g);
+      this[slot] = g;
+    }, () => {});
   }
 
   private gear(n: NetPlayer) {
@@ -120,10 +145,24 @@ export class RemotePlayer {
       this.weapon = n.w;
       if (this.held) this.held.parent?.remove(this.held);
       this.held = null;
+      const w = ITEMS[n.w];
+      this.skin?.onBow(w?.family === "bow");
       if (n.w && n.w !== "wpn_fists") {
+        const model = w ? resolveWeapons01Held(w) : null;
+        // a bow is held in the left hand, everything else in the right
+        const left = model?.hand === "L";
         this.held = weaponModel(n.w);
         this.held.scale.multiplyScalar(k);
-        (this.actor?.handR ?? this.rig.sockets.gripR).add(this.held);
+        ((left ? this.actor?.handL : this.actor?.handR) ?? this.rig.sockets[left ? "gripL" : "gripR"]).add(this.held);
+        if (model) this.model("held", weapons01Url(model.file), (body, scale) => {
+          body.rotation.set(...model.fit.rot);
+          body.scale.setScalar(model.fit.scale);
+          body.position.set(...model.fit.at);
+          const g = new THREE.Group();
+          g.add(body);
+          g.scale.setScalar(scale);
+          return g;
+        });
       }
     }
     if (!!n.sh !== this.shield) {
@@ -138,8 +177,17 @@ export class RemotePlayer {
           this.actor.handL.add(this.off);
         } else {
           this.off.position.set(0.06, 0.05, -0.1);
-          this.rig.bones.foreL.add(this.off);
+          (this.skin?.holder("foreL") ?? this.rig.bones.foreL).add(this.off);
         }
+        // which shield it is is not sent, only that there is one: everyone's is the round wooden one
+        const round = resolveMeshy18Held({ id: "arm_stump_shield", family: "", moveset: "shield" });
+        if (round) this.model("off", meshy18Url(`${round.key}.glb`), (body, scale) => {
+          // 0.8 m across with its origin at the bottom rim: a 0.56 m shield, centred on the arm
+          body.scale.setScalar(0.7 * scale);
+          body.rotation.set(0, Math.PI / 2, 0);
+          body.position.copy(this.off!.position).y -= 0.28 * scale;
+          return body;
+        });
       }
     }
   }
@@ -173,7 +221,9 @@ export class RemotePlayer {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
       this.armour = n.ar ?? "";
       const old = this.rig.group;
-      this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar) });
+      this.skin?.dispose();
+      this.skin = null;
+      this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar), keepArmour: true });
       this.poser = new Poser(this.rig);
       this.rig.group.position.copy(old.position);
       this.rig.group.rotation.y = old.rotation.y;
@@ -239,21 +289,28 @@ export class RemotePlayer {
     g.position.set(s.x, s.y, s.z);
     g.rotation.y = s.yaw;
     const speed = dt > 0 ? Math.min(9, Math.hypot(s.x - ox, s.z - oz) / dt) : 0;
-    this.phase += (speed / (n.sp ? 1.6 : 1.15)) * dt * Math.PI;
+    this.phase = advanceHumanGait(this.phase, speed, !!n.sp, dt);
     if (this.action === "dead") this.at += dt;
     else if (this.action !== "none") {
       this.at = Math.min(1, this.at + dt / this.dur);
       if (this.at >= 1 && this.action !== "charge") this.action = "none";
     }
+    const family = ITEMS[n.w]?.family;
     const hp = {
       t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: this.action, at: this.at,
       block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
-    };
-    if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
+      style: family === "bow" || family === "staff" ? family : undefined, plant: strideAmp(speed, !!n.sp),
+    } as const;
+    if (this.actor) poseAdventurer(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
+    this.skin?.sync({ ...hp, shield: this.shield }, dt);
   }
 
   remove() {
+    this.gone = true;
+    this.skin?.dispose();
+    this.skin = null;
+    this.actor?.dispose();
     this.rig.group.parent?.remove(this.rig.group);
     this.plate.remove();
   }

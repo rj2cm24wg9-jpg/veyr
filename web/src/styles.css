@@ -4344,7 +4344,20 @@ html.vm-sheet-page body {
 #root .vm-craft-tags .is-ready { border-color: #8fc46a; background: rgba(143, 196, 106, 0.16); color: #b9e09a; }
 #root .vm-craft-tags .is-station { border-color: rgba(var(--gold-rgb), 0.6); color: var(--gold); }
 #root .vm-craft-tags :is(.is-missing, .is-full) { border-color: rgba(208, 138, 96, 0.6); color: #e0a07a; }
-@media (orientation: landscape) and (max-height: 480px) { #root .vm-craft-show { position: static; } }
+/* phones: two lines a recipe, the name with its labels and then the materials with the station */
+@media (orientation: landscape) and (max-height: 480px), (orientation: portrait) and (max-width: 560px) {
+  #root .vm-craftbook .vm-craft-text { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 6px; }
+  #root .vm-craft-tags { display: contents; }
+  #root .vm-craft-tags b { margin-right: 0; }
+  #root .vm-craftbook .vm-craft-text::before { content: ""; order: 1; flex: 0 0 100%; }
+  #root .vm-craft-mats { order: 2; }
+  #root .vm-craftbook .vm-craft-text > em { order: 3; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  #root .vm-craft-show { position: static; margin: -2px -2px 0; padding: 0; }
+  #root .vm-craftbook > .vm-crafts { gap: 4px; padding: 4px; }
+  #root .vm-craftbook .vm-crafts > .vm-craft { padding: 1px 4px 1px 2px; }
+}
 #root .vm-craft-own { margin: 2px 0 0; font-size: var(--fs-small); color: var(--bone); }
 #root .vm-qty { display: flex; align-items: center; justify-content: center; gap: 8px; }
 #root .vm-qty button {

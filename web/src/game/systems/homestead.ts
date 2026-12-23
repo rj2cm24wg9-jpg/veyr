@@ -152,6 +152,20 @@ const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }
     geometry: look([[box(1.2, 0.4, 0.5, 0, 0.2), timber], [box(1.1, 0.06, 0.42, 0, 0.4), 0x4a3424], ...[-0.4, -0.13, 0.13, 0.4].map((x, i) => [new ConeGeometry(0.12, 0.3, 6).translate(x, 0.56, 0), i % 2 ? 0xe8a83a : 0xd96a2b] as [BufferGeometry, number])]) },
   banner: { name: "Banner", footprint: "prop", cost: [["mat_plank", 2], ["mat_fibre", 4]],
     geometry: look([[box(0.1, 2.6, 0.1, 0, 1.3), timber], [box(0.8, 0.06, 0.06, 0, 2.5), timber], [box(0.7, 1.2, 0.03, 0, 1.85, 0.04), 0x7a2a2a], [box(0.3, 0.3, 0.035, 0, 1.95, 0.05), 0xd4a755]]) },
+  /** SETL-01: a village needs a well (design bible §17.1). A stone ring, two posts, a windlass and a little roof. */
+  well: { name: "Well", footprint: "prop", cost: [["mat_stone", 10], ["mat_wood", 4], ["mat_iron", 1]], collision: [[0, 0, 1.5, 1.5]],
+    interaction: { label: "Draw water from the well", run: (c: PieceInteraction) => c.say("Cold, clean water. A village can grow around this.") },
+    geometry: look([
+      ...Array.from({ length: 10 }, (_, k) => {
+        const a = (k / 10) * Math.PI * 2;
+        return [box(0.46, 0.7, 0.22, 0, 0.35).rotateY(-a).translate(Math.sin(a) * 0.62, 0, Math.cos(a) * 0.62), k % 3 ? grey : dark] as [BufferGeometry, number];
+      }),
+      [new CylinderGeometry(0.52, 0.52, 0.04, 14).translate(0, 0.5, 0), 0x2c4a5a],
+      [box(0.12, 1.7, 0.12, -0.62, 0.85), timber], [box(0.12, 1.7, 0.12, 0.62, 0.85), timber],
+      [new CylinderGeometry(0.07, 0.07, 1.3, 8).rotateZ(Math.PI / 2).translate(0, 1.45, 0), oak],
+      [box(0.03, 0.5, 0.03, 0, 1.18), 0xb59a6a], [new CylinderGeometry(0.11, 0.09, 0.18, 8).translate(0, 0.86, 0), ironC],
+      [box(1.6, 0.06, 0.62, 0, 0, 0).rotateX(-0.5).translate(0, 1.95, -0.27), timber], [box(1.6, 0.06, 0.62, 0, 0, 0).rotateX(0.5).translate(0, 1.95, 0.27), timber],
+    ]) },
 };
 for (const [kind, def] of Object.entries(STONE_PIECES)) registerPiece(kind, def);
 

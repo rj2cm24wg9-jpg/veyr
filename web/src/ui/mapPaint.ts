@@ -1,6 +1,7 @@
-import { chartPoint, type Chart } from "../game/data/chart";
-import { cellRevealed, decodeSurvey, SURVEY_SIZE } from "../game/data/discovery";
-import { PORTALS, SHRINES, ZONES, type ZoneId } from "../game/data/zones";
+import { chartPoint, type Chart } from "../game/data/chart.ts";
+import { cellRevealed, decodeSurvey, SURVEY_SIZE } from "../game/data/discovery.ts";
+import { PORTALS, SHRINES, ZONES, type ZoneId } from "../game/data/zones.ts";
+import { BURGER_TRACK } from "../game/world/burgerPlaces.ts";
 
 type Size = { w: number; h: number; dpr: number };
 type Point = readonly [number, number];
@@ -15,6 +16,7 @@ const palette: Record<ZoneId, readonly string[]> = {
   waste: ["#876c55", "#8a8068", "#6c6866", "#ad854f"],
   citadel: ["#596d68", "#7b7467", "#536465", "#94805c"],
   mine: ["#5d4b3e", "#7a6248", "#4d4a46", "#a07848"],
+  burger: ["#c98a3c", "#e0b45c", "#6f8f3a", "#b0402c"],
 };
 const cache = new Map<string, HTMLCanvasElement>();
 const TAU = Math.PI * 2;
@@ -90,7 +92,7 @@ function compass(g: CanvasRenderingContext2D, x: number, y: number, scale = 1) {
 }
 
 function footpaths(g: CanvasRenderingContext2D, zone: ZoneId, size: Size) {
-  const nodes = [...SHRINES.filter((s) => s.zone === zone), ...PORTALS.filter((p) => p.from === zone)]
+  const nodes = [...SHRINES.filter((s) => s.zone === zone), ...PORTALS.filter((p) => p.from === zone && p.to !== "burger")]
     .map(({ x, z }) => mapPoint(zone, size, x, z));
   const connected: Point[] = nodes.splice(0, 1);
   g.strokeStyle = "#714c3ca6";
@@ -113,6 +115,13 @@ function footpaths(g: CanvasRenderingContext2D, zone: ZoneId, size: Size) {
     g.quadraticCurveTo((sx + x) / 2 + (y - sy) * 0.16, (sy + y) / 2 + (sx - x) * 0.16, x, y);
     g.stroke();
     connected.push([x, y]);
+  }
+  if (zone === "kingdom") {
+    const track = BURGER_TRACK.points.map(([x, z]) => mapPoint(zone, size, x, z));
+    g.beginPath();
+    g.moveTo(...track[0]);
+    for (const point of track.slice(1)) g.lineTo(...point);
+    g.stroke();
   }
   g.setLineDash([]);
 }

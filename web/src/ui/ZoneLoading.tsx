@@ -11,6 +11,7 @@ const paintings: Record<ZoneId, { light: string; haze: string; ridge: string; la
   waste: { light: "#e9ccb2", haze: "#90818c", ridge: "#615967", land: "#3d3447", landmark: "M110 209l12-33h7l3 14h15l6-23 11 2 5 17 20 2-7-41 13 3 5 29 15-9 5 22 13-21 14 38z" },
   citadel: { light: "#e0d8e8", haze: "#8d7c9e", ridge: "#626080", land: "#352f4c", landmark: "M99 207v-37l21-25 21 25v-44l12-18 12 18v25l16-58 15 58v-25l12-18 12 18v44l20-25 21 25v37z M169 207h24v-31l-12-16-12 16z" },
   mine: { light: "#f2b45c", haze: "#7a5a44", ridge: "#4f3f36", land: "#2a211d", landmark: "M118 208v-46l63-30 63 30v46h-22v-36h-82v36z M146 208v-30h70v30h-8v-22h-54v22z M170 150l11-6 11 6v8h-22z" },
+  burger: { light: "#ffd27a", haze: "#c98a4a", ridge: "#8a5a2c", land: "#4a2e18", landmark: "M112 196a69 34 0 0 1 138 0z M108 200h146v8h-146z M112 212h138v6a8 8 0 0 1-8 8h-122a8 8 0 0 1-8-8z" },
 };
 
 function ZonePainting({ zone }: { zone: ZoneId }) {
@@ -57,8 +58,9 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
   // indeterminate is the boot state before the game has reported any
   // progress — "Loading…" instead of a stuck, fabricated 0% (M3).
   const travel = progress === undefined && !indeterminate;
+  const label = `Loading ${name}`;
   return (
-    <section className={travel ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={`Loading ${name}`}>
+    <section className={travel ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={label}>
       <ZonePainting zone={zone} />
       <div className="vm-loading-frame" aria-hidden="true" />
       <div className="vm-loading-copy">
@@ -66,7 +68,7 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
         <h1>{name}</h1>
         <p className="vm-loading-lore">{sub}</p>
         <div className="vm-loading-meter">
-          <progress aria-label={`Loading ${name}`} max={1} value={indeterminate ? undefined : progress} />
+          <progress aria-label={label} max={1} value={indeterminate ? undefined : progress} />
           <span aria-hidden="true">{indeterminate || progress === undefined ? "Loading…" : `${Math.round(progress * 100)}%`}</span>
         </div>
       </div>

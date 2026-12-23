@@ -1,15 +1,17 @@
-import { IdbFs, PGlite, type PGliteInterface } from "@electric-sql/pglite";
-import { PGliteWorker } from "@electric-sql/pglite/worker";
+import { IdbFs, PGlite } from "@electric-sql/pglite";
+import { connectDb, type SoloDb } from "./solo-db-port";
 import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
 import { backfillSoloCrafts } from "./solo-crafts";
+import { soloPortalSeed } from "./solo-portal-seed";
 import { createSaver } from "./solo-save";
 import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
 import { type BuildAction, piecePoint } from "../game/systems/homestead";
 import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
+import type { Block } from "../game/world/excavation";
 import { eatRawFood } from "./food-save";
 
 /**
@@ -41,6 +43,8 @@ function hash(s: string) {
 }
 
 export type SoloBackend = Backend & {
+  loadExcavation: (world: string) => Promise<unknown>;
+  saveExcavation: (world: string, edits: Block[]) => Promise<void>;
   loadHomestead: (char: string) => ReturnType<typeof loadHomestead>;
   changeHomestead: (char: string, actor: { x: number; z: number }, action: BuildAction) => ReturnType<typeof changeHomestead>;
   craftAtHomestead: (char: string, world: string, recipe: string) => ReturnType<typeof craftAtHomestead>;
@@ -192,10 +196,9 @@ const soloFs = () => new CalmIdbFs("veyrmarch-solo");
 
 /** How long a database in a worker may take to open (a large save on a slow phone) before the page opens it itself. */
 const WORKER_OPEN_MS = 60000;
-let opens = 0;
-const workers = new WeakMap<PGliteInterface, Worker>();
+const workers = new WeakMap<SoloDb, Worker>();
 /** Lets go of a database that was opened and then not used. */
-function dropDb(db: PGliteInterface) {
+function dropDb(db: SoloDb) {
   void db.close().catch(() => {});
   workers.get(db)?.terminate();
 }
@@ -205,21 +208,16 @@ function dropDb(db: PGliteInterface) {
  * a save is a snapshot of the whole database that holds its thread for about half a second on a desktop and
  * two on a phone, and in the page that is a freeze in the game. Where a worker cannot start, the page runs it.
  */
-async function openDb(dump?: Blob): Promise<PGliteInterface> {
+async function openDb(dump?: Blob): Promise<SoloDb> {
   if (typeof Worker !== "undefined") {
     let w: Worker | undefined;
     try {
       w = new Worker(new URL("./solo-db.worker.ts", import.meta.url), { type: "module", name: "veyrmarch-solo-db" });
-      const failed = new Promise<never>((_, no) => {
-        w!.addEventListener("error", (e) => no(e.error ?? new Error(e.message || "The database worker failed.")), { once: true });
-        w!.addEventListener("message", (e) => e.data?.type === "veyr-open-failed" && no(new Error(e.data.message)));
-      });
+      const failed = new Promise<never>((_, no) => w!.addEventListener("error", (e) => no(e.error ?? new Error(e.message || "The database worker failed.")), { once: true }));
       failed.catch(() => {});
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("The database did not open in time.")), WORKER_OPEN_MS)));
-      // its own id each time: a worker left from a failed open would otherwise hold the next one's leader lock
-      const db = new PGliteWorker(w, { id: `veyrmarch-solo-${++opens}`, meta: { dump } });
-      await Promise.race([db.waitReady, failed, late]).finally(() => clearTimeout(timer));
+      const db = await Promise.race([connectDb(w, dump), failed, late]).finally(() => clearTimeout(timer));
       // the snapshot is proved to open, as it would be on the page
       await Promise.race([db.query("select 1"), failed]);
       workers.set(db, w);
@@ -240,9 +238,9 @@ export function soloBackend(): Promise<SoloBackend> {
   if (opened) return opened;
   opened = (async () => {
     await holdTabLock();
-    let pg: PGliteInterface;
+    let pg: SoloDb;
     // the database opened in the try below, so a failure after it opened does not leave it running
-    let first: PGliteInterface | undefined;
+    let first: SoloDb | undefined;
     // false when this browser keeps nothing (private browsing without IndexedDB): play in memory for this visit
     let durable = true;
     let swapped = false;
@@ -283,12 +281,13 @@ export function soloBackend(): Promise<SoloBackend> {
       durable = false;
       pg = await openDb();
     }
-    const version = hash(schemaSql + seedSql);
+    const version = hash(schemaSql + seedSql + soloPortalSeed);
     await pg.exec("create table if not exists vm_solo_meta (k text primary key, v text not null)");
     const have = await pg.query<{ v: string }>("select v from vm_solo_meta where k = 'schema'");
     if (have.rows[0]?.v !== version) {
       await pg.exec(schemaSql);
       await pg.exec(seedSql);
+      await pg.exec(soloPortalSeed);
       await pg.query("insert into vm_solo_meta (k, v) values ('schema', $1) on conflict (k) do update set v = excluded.v", [version]);
     }
     let chain = Promise.resolve();
@@ -360,6 +359,13 @@ export function soloBackend(): Promise<SoloBackend> {
     } else void persist();
     const backend: SoloBackend = {
       kind: "solo",
+      loadExcavation: (world) => queue(async () => {
+        const { rows: [row] } = await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", ["excavation.v1." + world]);
+        try { return row ? JSON.parse(row.v) : undefined; } catch { return undefined; }
+      }),
+      saveExcavation: (world, edits) => run(async () => {
+        await pg.query(upsert, ["excavation.v1." + world, JSON.stringify(edits)]);
+      }),
       loadHomestead: (char) => run(() => loadHomestead(pg, char)),
       changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
       craftAtHomestead: (char, world, recipe) => run(() => pg.transaction((tx) => craftAtHomestead(tx, char, world, recipe))),

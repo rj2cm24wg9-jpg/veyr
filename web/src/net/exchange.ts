@@ -15,7 +15,7 @@ export type TradeJson = {
 };
 export type TradeAnswer = { ok: boolean; why?: string; trade: TradeJson; items?: StackJson[] };
 export type TradeStatus = { on: boolean; trade: TradeJson | null };
-export type GroundJson = { id: string; def: string; count: number; mod: string | null; x: number; z: number; mine: boolean; free_in: number; gone_in: number };
+export type GroundJson = { id: string; def: string; count: number; mod: string | null; x: number; z: number; mine: boolean; free_in: number; gone_in: number; terrain?: boolean; zone?: string };
 export type DropAnswer = { ok: true; items: StackJson[]; drop: { id: string; def: string; count: number; mod: string | null; zone: string; x: number; z: number } };
 export type PickupAnswer = { ok: true; items: StackJson[]; got: { def: string; count: number; mod: string | null } } | { ok: false; why: "gone" | "far" | "grace" | "full"; wait?: number };
 

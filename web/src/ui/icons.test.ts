@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// icons.tsx is JSX, so node cannot import it; pin the family coverage in source.
+// Every weapon family in data/items.ts needs its own drawn case in generic(),
+// or it silently falls through to the sword art (bows and staves did).
+test("every weapon family has its own item-icon case, not the sword fallback", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const family of ["axe", "mace", "spear", "dagger", "pick", "bow", "staff"]) {
+    assert.match(src, new RegExp(`case "${family}":`), `missing icon case for ${family}`);
+  }
+});
+
+test("wood and boss materials are not the plain grey lump", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["mat_oak", "mat_ironwood", "mat_bram_heartwood", "mat_king_marrow"]) {
+    assert.ok(src.includes(id), `${id} has no icon handling`);
+  }
+});
+
+test("solid foods are not drawn as potion flasks", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["cons_home_flatbread", "cons_jerky", "cons_meat_skewer", "cons_marrow_pie", "cons_home_miner_pie", "cons_home_spit_haunch", "cons_home_hearth_feast", "cons_bone_broth"]) {
+    assert.ok(src.includes(id), `${id} has no icon handling (falls to flask)`);
+  }
+});
+
+test("named drinks and salves have their own liquid tint", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["cons_greater_draught", "cons_home_amethyst_tonic", "cons_home_ruby_elixir", "cons_home_salve", "cons_home_balm", "cons_rot_tonic"]) {
+    assert.ok(src.includes(id), `${id} shares a generic liquid tint`);
+  }
+});
+
+test("widowsveil is drawn as pale fronds, not a flower", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('id === "herb_widowsveil"'), "herb_widowsveil has no icon handling (generic flower)");
+});
+
+test("jewelled circlet and oak buckler are not a helm and metal shield", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["arm_home_gold_circlet", "arm_home_buckler"]) {
+    assert.ok(src.includes(id), `${id} has no icon handling (generic armour art)`);
+  }
+});
+
+test("hide vest and trailrunner boots are not plate metal", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["arm_home_hardened_vest", "arm_home_hound_boots"]) {
+    assert.ok(src.includes(id), `${id} has no icon handling (tier-metal armour art)`);
+  }
+});
+
+test("fire weapons show their ember, not just the ember sword", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('d.element === "fire"'), "fire element (ember bow, ruby blade) has no icon handling");
+  assert.ok(src.includes("wpn_home_tongspear"), "Ember-Tip Spear has no icon handling (plain spearhead)");
+});
+
+test("rarity glow map is keyed by Rarity, common excluded", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  // Record<string, string> lets a new rarity ship with no glow gradient;
+  // keying by the union makes tsc demand one (common intentionally none).
+  assert.ok(src.includes('Record<Exclude<Rarity, "common">, string>'), "GLOW is not keyed by Rarity");
+});
+
+// The trinket icon asked id.includes("ring") three times (band, gem
+// shape, highlight) for one answer.
+test("trinket icon resolves ring once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.equal(src.split('id.includes("ring")').length - 1, 1, "ring checked more than once");
+  assert.ok(src.includes('const ring = id.includes("ring");'), "ring not resolved once");
+});

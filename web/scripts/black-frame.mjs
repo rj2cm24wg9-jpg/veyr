@@ -1,5 +1,5 @@
 // Detect black or transparent WebGL frames at each graphics tier and device scale factor.
-//   node scripts/black-frame.mjs [--url http://127.0.0.1:4173/] [--out dir] [--samples 10] [--profiles desktop-dpr1,desktop-dpr2,phone-landscape-dpr2]
+//   node scripts/black-frame.mjs [--url http://127.0.0.1:4173/] [--out dir] [--samples 10] [--profiles desktop-dpr1,desktop-dpr2,phone-landscape-dpr2] [--passes low:1,low:2] [--sample-range 1-5]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
@@ -15,7 +15,7 @@ const PROFILE_MAP = {
 };
 const allProfiles = Object.keys(PROFILE_MAP);
 const profiles = arg("profiles", allProfiles.join(",")).split(",").map((name) => name.trim()).filter(Boolean);
-const passes = [
+const allPasses = [
   { tier: "low", pass: 1 },
   { tier: "medium", pass: 1 },
   { tier: "high", pass: 1 },
@@ -23,6 +23,12 @@ const passes = [
   { tier: "medium", pass: 2 },
   { tier: "high", pass: 2 },
 ];
+// CI splits profile x tier across parallel jobs (see Docs/testing/ci-speed.md);
+// default stays the full 6 passes so a bare local run keeps full coverage.
+const passArg = arg("passes", "");
+const passes = passArg
+  ? passArg.split(",").map((s) => { const [tier, pass] = s.trim().split(":"); return { tier, pass: Number(pass) }; })
+  : allPasses;
 let failures = 0;
 let checks = 0;
 let selfTestDone = false;
@@ -41,9 +47,33 @@ if (!profiles.length || profiles.some((name) => !PROFILE_MAP[name])) {
   console.error(`--profiles must be a comma list of ${allProfiles.join(", ")} (got ${arg("profiles", allProfiles.join(","))})`);
   process.exit(1);
 }
+if (!passes.length || passes.some(({ tier, pass }) => !allPasses.some((p) => p.tier === tier && p.pass === pass))) {
+  console.error(`--passes must be a comma list of tier:pass from ${allPasses.map((p) => `${p.tier}:${p.pass}`).join(", ")} (got ${passArg})`);
+  process.exit(1);
+}
+// CI splits the slowest passes into parallel half jobs (see
+// Docs/testing/ci-speed.md slice 5): measured 21 Dec dispatch 50862567971,
+// one desktop-dpr2 high frame takes ~11 min under SwiftShader, so a whole
+// 10-sample pass projects ~110 min. --sample-range a-b judges only samples
+// a..b (1-indexed) of each pass; the halves together judge the same 10
+// frames at the same views. Default is the full range.
+const rangeArg = arg("sample-range", "");
+const rangeMatch = /^(\d+)-(\d+)$/.exec(rangeArg.trim());
+const sampleRange = rangeArg
+  ? (rangeMatch ? { from: Number(rangeMatch[1]), to: Number(rangeMatch[2]) } : null)
+  : { from: 1, to: samples };
+if (!sampleRange || sampleRange.from < 1 || sampleRange.to > samples || sampleRange.from > sampleRange.to) {
+  console.error(`--sample-range must be a-b with 1 <= a <= b <= ${samples} (got ${rangeArg})`);
+  process.exit(1);
+}
+const judgedFrames = sampleRange.to - sampleRange.from + 1;
 if (out) mkdirSync(out, { recursive: true });
 
-async function waitFor(page, predicate, value, label, timeout = 30000) {
+// 180s, not 30s: measured 21 Dec dispatch run 50853164851, the first
+// low->medium/high switch on dpr2/phone profiles took >30s to mark the
+// Graphics button active under SwiftShader and failed both passes without
+// sampling a frame. Same assertion, longer wait for the UI to catch up.
+async function waitFor(page, predicate, value, label, timeout = 180000) {
   try {
     return await page.waitForFunction(predicate, value, { timeout, polling: 100 });
   } catch (error) {
@@ -241,18 +271,25 @@ async function runProfile(name) {
     };
 
     for (const { tier, pass } of passes) {
+      console.log(`pass start ${name} ${tier} pass ${pass} at ${((Date.now() - started) / 1000).toFixed(1)}s`);
       const active = await selectTier(h, tier);
       await h.V("teleport", spawn.x, spawn.z, spawn.zone);
       await h.V("face", spawn.camYaw, 0.3, spawn.yaw);
       await h.V("setHour", 12);
-      await h.settle(10);
-      await h.page.waitForTimeout(2000);
+      await h.settle(1);
+      await h.page.waitForTimeout(1000);
       let blackFrames = 0, transparentFrames = 0, worst = null;
       const spawnSamples = Math.ceil(samples / 2);
-      for (let i = 0; i < samples; i++) {
-        if (i === spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12);
+      // Samples 1..spawnSamples judge the spawn view, the rest the over view.
+      // A range starting at/after the switch must move to the over view first
+      // so its frames are the same judged frames as in a full pass.
+      if (sampleRange.from - 1 >= spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12, { settleFrames: 1 });
+      for (let i = sampleRange.from - 1; i < sampleRange.to; i++) {
+        if (i === spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12, { settleFrames: 1 });
+        const sampleStarted = Date.now();
         await waitForSampleFrame(h);
         const frame = await readFrame(h.page);
+        console.log(`sample ${name} ${tier} pass ${pass} ${i + 1}/${samples} in ${((Date.now() - sampleStarted) / 1000).toFixed(1)}s dark=${(frame.darkRatio * 100).toFixed(2)}% clear=${(frame.clearRatio * 100).toFixed(2)}%`);
         if (frame.black) blackFrames++;
         if (frame.transparent) transparentFrames++;
         const score = Math.max(frame.darkRatio / 0.98, frame.clearRatio / 0.02);
@@ -268,7 +305,7 @@ async function runProfile(name) {
       const tierActive = active.buttonOn && active.mode === "play";
       const passed = blackFrames === 0 && transparentFrames === 0 && tierActive;
       check(passed,
-        `${name} ${tier} pass ${pass}: ${blackFrames} black, ${transparentFrames} transparent of ${samples} frames (${tierActive ? "tier active" : "tier inactive"}; button on=${active.buttonOn}, mode=${active.mode}; worst frame ${worst?.sample ?? "n/a"} dark=${((worst?.darkRatio ?? 0) * 100).toFixed(2)}%, clear=${((worst?.clearRatio ?? 0) * 100).toFixed(2)}%)`);
+        `${name} ${tier} pass ${pass}: ${blackFrames} black, ${transparentFrames} transparent of ${judgedFrames} frames (samples ${sampleRange.from}-${sampleRange.to} of ${samples}; ${tierActive ? "tier active" : "tier inactive"}; button on=${active.buttonOn}, mode=${active.mode}; worst frame ${worst?.sample ?? "n/a"} dark=${((worst?.darkRatio ?? 0) * 100).toFixed(2)}%, clear=${((worst?.clearRatio ?? 0) * 100).toFixed(2)}%)`);
       nextPass++;
     }
   } catch (error) {
@@ -279,7 +316,7 @@ async function runProfile(name) {
     }
     for (let i = nextPass; i < passes.length; i++) {
       const { tier, pass } = passes[i];
-      check(false, `${name} ${tier} pass ${pass}: not completed (${error.message})`);
+      check(false, `${name} ${tier} pass ${pass}: not completed (samples ${sampleRange.from}-${sampleRange.to} of ${samples}; ${error.message})`);
     }
   } finally {
     if (h) {

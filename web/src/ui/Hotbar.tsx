@@ -2,19 +2,20 @@ import { useEffect, useState } from "react";
 import { REF_LAYOUT, useMedia } from "./useMedia";
 import type { GameApi, Hud } from "../game/Game";
 import { ItemIcon } from "./icons";
+import { hotbarKey } from "./hotbarKey";
 
 /** Item hotbar: 10 numbered slots (1-9, then 0) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. */
 export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const bar = hud.hotbar;
-  const selectedSlot = bar?.slots[bar.selected];
+  const selected = bar?.selected ?? -1;
+  const selectedSlot = bar?.slots[selected];
   const selectedId = selectedSlot?.id ?? "";
-  const selectionKey = `${bar?.selected ?? -1}:${selectedId}`;
+  const selectionKey = `${selected}:${selectedId}`;
   const [visible, setVisible] = useState(false);
   const top = useMedia("(pointer: coarse), (max-width: 720px)");
   const ref = useMedia(REF_LAYOUT);
   /** the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
   const docked = top && !ref;
-  const key = (i: number) => (i + 1) % 10;
   const touch = useMedia("(pointer: coarse)");
   useEffect(() => {
     if (!selectedId) {
@@ -28,13 +29,15 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   if (!bar || !bar.slots.some((s) => s.id)) return null;
   return (
     <div className="vm-hotbar" role="toolbar" aria-label="Hotbar">
-      {bar.slots.map((s, i) => (
-        <button key={i} type="button"
+      {bar.slots.map((s, i) => {
+        const k = hotbarKey(i);
+        return (
+        <button key={i} type="button" disabled={!s.id}
           className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
-          aria-label={s.id ? `${s.name}${s.count > 1 ? ` ×${s.count}` : ""} (slot ${key(i)})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${key(i)}`}
-          aria-pressed={s.selected} title={s.id ? s.name : `Slot ${key(i)}`}
+          aria-label={s.id ? `${s.name}${s.count > 1 ? ` ×${s.count}` : ""}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${k})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${k}`}
+          aria-pressed={s.selected} title={s.id ? s.name : `Slot ${k}`}
           onClick={() => api.hotbarSelect(i)}>
-          <span className="vm-hot-key">{key(i)}</span>
+          <span className="vm-hot-key">{k}</span>
           {s.id ? (
             <>
               <span className="vm-hot-icon"><ItemIcon id={s.id} size={30} /></span>
@@ -43,9 +46,10 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
             </>
           ) : null}
         </button>
-      ))}
+        );
+      })}
       {selectedSlot?.id && (
-        <div className="vm-hot-label" aria-hidden="true" style={{
+        <div className="vm-hot-label" role="status" style={{
           position: "absolute",
           left: "50%",
           transform: docked ? "translate(-50%, -50%)" : "translateX(-50%)",
@@ -67,7 +71,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
             <>
               {" · "}
               <span style={{ color: "#b7cd8e" }}>
-                {touch ? "Tap again to use" : `Press ${key(bar.selected)} again to use`}
+                {touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`}
               </span>
             </>
           )}

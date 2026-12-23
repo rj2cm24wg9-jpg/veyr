@@ -162,6 +162,7 @@ const LIST: ItemDef[] = [
   weapon("wpn_smacko", "Smacko", "sword", 28, 1.9, 6, 13, 5, 0, { moveset: "smacko", soulbound: true, rarity: "unique", passive: "Smack: every fourth hit lands twice, and charged hits knock foes flying." }),
   weapon("wpn_finlay_longsword", "Finlay's Longsword", "greatsword", 40, 2.35, 10, 21, 6, 0, { moveset: "finlay", soulbound: true, rarity: "unique", passive: "Captain's Riposte: after a parry, your next hit deals double." }),
   weapon("wpn_bram_maul", "Bram's Thorn Maul", "mace", 30, 2.1, 12, 24, 4, 0, { soulbound: true, rarity: "unique", passive: "Rootbound: heavy swings sometimes root foes where they stand." }),
+  weapon("wpn_stevie_flipper", "Stevie's Flipper", "mace", 34, 2.1, 12, 24, 4, 0, { soulbound: true, rarity: "unique" }),
 
   // ---- shields
   armour("arm_stump_shield", "Stump Shield", "off", 6, 0, 10, { moveset: "shield", family: "shield" }),
@@ -491,6 +492,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_last_rites: "Restores 160 health. Tastes of smoke and myrrh.",
   wpn_graveiron_sword: "A long, cold blade. Undead hesitate before it.",
   wpn_graveiron_axe: "Heavy enough to end an argument with a skeleton.",
+  wpn_stevie_flipper: "A grill flipper the size of a shovel, still warm. It has turned ten thousand burgers and one adventurer.",
   wpn_grave_blade: "The Grave King's own blade. It drinks what it cuts.",
   wpn_soulbreaker_pick: "A pick with a priest's blessing on the haft. Grave iron splits under it.",
   key_crown_shard: "A shard of the Grave King's crown. It points south-west, toward the salt road.",

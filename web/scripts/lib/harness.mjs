@@ -1,7 +1,7 @@
 // Shared Playwright setup for the browser harnesses (bench, smoke, e2e).
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 export { arg };
-export const OX = { over: 0, castle: 1200, kingdom: 3000, hunt: 5000, kennel: 7000, mire: 9000, keep: 11000, waste: 13000, citadel: 15000, mine: 17000 };
+export const OX = { over: 0, castle: 1200, kingdom: 3000, hunt: 5000, kennel: 7000, mire: 9000, keep: 11000, waste: 13000, citadel: 15000, mine: 17000, burger: 19000 };
 // --disable-dev-shm-usage: this VM's /dev/shm is 800 MB and the renderer crashes on heavy WebGL
 // pages when it fills; with the flag Chromium spills its shared buffers to the profile dir instead
 // (run the bench with TMPDIR on disk, not the 512 MB /tmp tmpfs). Counts are unaffected.
@@ -58,13 +58,13 @@ export async function open({ url, width = 1280, height = 720, dpr = 1, quality =
     await settle(4);
   };
   /** Move to a zone-local spot the way the tour does. */
-  const view = async (zone, x, z, yaw, hour) => {
+  const view = async (zone, x, z, yaw, hour, opts = {}) => {
     if (hour !== undefined) await V("setHour", hour);
     await V("loadZone", zone);
     await page.waitForTimeout(300);
     await V("teleport", OX[zone] + x, z, zone);
     if (yaw !== undefined) await V("face", yaw);
-    await settle(10);
+    await settle(opts.settleFrames ?? 10);
   };
   return { browser, ctx, page, V, settle, click, enter, view, errors, blocked };
 }

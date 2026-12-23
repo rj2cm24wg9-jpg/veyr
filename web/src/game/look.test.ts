@@ -63,6 +63,8 @@ test("out-of-range look values fall back instead of breaking the model", () => {
   const weird = { body: 9, skin: 99, hair: 9, hairColor: 99, coat: 99, beard: 2 } as unknown as Look;
   const h = lookToHuman(weird);
   assert.equal(h.skin, 0xe2c0a0);
+  assert.equal(h.frame, 1, "out-of-range body falls back to the average frame");
+  assert.equal(h.height, 1.8, "out-of-range body falls back to the average height");
   assert.equal(h.hairStyle, "tied");
   assert.equal(h.coat, 0x7a6248);
   assert.equal(h.beard, false);

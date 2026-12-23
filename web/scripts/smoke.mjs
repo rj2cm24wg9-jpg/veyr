@@ -1,10 +1,10 @@
-// P0-06: title → new solo character → world → a swing that hurts a wolf → open a cache → reload → position and bag restored.
+// P0-06: title → new solo character → world → a swing that hurts a wolf → open a cache → reload → position and bag restored → offline reload.
+// Save-file import + Royal Kennels wake live in smoke-import.mjs (parallel CI job; measured dispatch 50875304850:
+// imports alone were 11.5 of smoke's 25.2 min and depend on none of this flow's state).
 //   node scripts/smoke.mjs [--url http://127.0.0.1:4173/] [--out dir]
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
-import { arg, open, tap } from "./lib/harness.mjs";
+import { arg, open } from "./lib/harness.mjs";
 
 const out = arg("out", "");
 if (out) mkdirSync(out, { recursive: true });
@@ -56,7 +56,14 @@ try {
     await V("aim", w.x, w.z);
     await V("press", "attackDown");
     await V("press", "attackUp");
-    await h.settle(20);
+    // Same 20-frame budget per swing, but stop waiting once the hit lands:
+    // under SwiftShader each frame is seconds, so a full settle(20) after
+    // an early hit is pure wall-clock.
+    for (let f = 0; f < 10 && !hurt; f++) {
+      await h.settle(2);
+      const after = (await V("zoneMobs", "over")).find((m) => m.key === w0.key);
+      if (!after || !after.alive || after.hp < w0.hp) hurt = true;
+    }
   }
   check(hurt, "a swing damages the wolf");
   await shot("wolf");
@@ -95,54 +102,6 @@ try {
   await shot("offline");
   await h.ctx.setOffline(false);
 
-  // Import through the real Save/Load UI. Hold simulation on entry so we can compare exact saved coordinates.
-  const fixtures = new URL("../server/fixtures/e2e/solo/", import.meta.url);
-  const restoredUrl = new URL(page.url());
-  restoredUrl.search = "seed=1&fixed=1&hold=1";
-  for (const file of readdirSync(fixtures).filter((f) => f.endsWith(".veyrsave")).sort()) {
-    const save = new URL(file, fixtures);
-    const want = JSON.parse(readFileSync(new URL(file.replace(/\.veyrsave$/, ".json"), fixtures), "utf8"));
-    const raw = readFileSync(save);
-    const pg = new PGlite({ loadDataDir: new Blob([raw.subarray(raw.indexOf(10, 9) + 1)]) });
-    const [saved] = (await pg.query("select x, z from vm_members where left_at is null").finally(() => pg.close())).rows;
-    await page.goto(restoredUrl.href);
-    await tap(page, /^Single Player/);
-    await tap(page, "Load from file");
-    await page.locator('input[accept=".veyrsave"]').setInputFiles(fileURLToPath(save));
-    await Promise.all([
-      page.waitForEvent("framenavigated", { predicate: (f) => f === page.mainFrame(), timeout: 120000 }),
-      tap(page, "Replace my save"),
-    ]);
-    await tap(page, /^Single Player/);
-    // CHARSELECT-01: Single Player opens the character selection screen. Play on the restored character's card, then
-    // Play on its world (the Continue step this used to press went with that change). Pressed until the game is in
-    // play, as lib/harness.mjs enter() does, so a press that lands before the next screen draws is not the last one.
-    const inPlay = () => page.evaluate(() => window.__veyr?.state?.().mode === "play").catch(() => false);
-    await tap(page, "Play");
-    for (let i = 0; i < 80 && !(await inPlay()); i++) {
-      await page.waitForTimeout(1500);
-      if (!(await inPlay())) await tap(page, "Play", { optional: true });
-    }
-    await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
-    const { zone, x, z, items } = await V("state");
-    check(zone === want.zone && x === saved.x && z === saved.z, `${file}: ${zone} at (${x}, ${z}); expected ${want.zone} at (${saved.x}, ${saved.z})`);
-    check(JSON.stringify(items.sort()) === JSON.stringify(want.bag.sort()), `${file}: exact bag restored`);
-    const { level, xp } = await V("progress");
-    const { quests } = await V("objective");
-    check((want.level === undefined || level === want.level) && (want.xp === undefined || xp === want.xp) &&
-      Object.entries(want.quests ?? {}).every(([id, q]) => quests[id]?.s === q.s && !!quests[id]?.done === q.done),
-    `${file}: saved progression restored`);
-    await shot(file.replace(/\.veyrsave$/, ""));
-  }
-  // A directly loaded dungeon has no loaded outdoor entrance yet, unlike one entered from outside.
-  check(await V("loadZone", "kennel"), "the Royal Kennels load directly");
-  check((await V("zoneMobs", "hunt")).length === 0, "the Hunting Grounds are not loaded before waking");
-  await V("teleport", 7000, 4, "kennel");
-  check((await V("takeBlow", 10000)).dead, "the player dies in the Royal Kennels");
-  await V("press", "wake");
-  await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
-  const wake = await V("state");
-  check(wake.zone === "hunt" && (await V("zoneMobs", "hunt")).length > 0, "waking at the Royal Kennels entrance loads the Hunting Grounds");
 } catch (e) { fails.push("harness: " + e.message); console.log("FAIL harness: " + e.message); }
 const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));
 check(errs.length === 0, `no page errors${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);

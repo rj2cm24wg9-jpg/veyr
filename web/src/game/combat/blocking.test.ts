@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { weaponModel } from "../play/weapons.ts";
-import { GuardView, GuardWatch, type GuardInput } from "./blocking.ts";
+import { GuardView, GuardWatch, parryLight, type GuardInput } from "./blocking.ts";
 
 const DT = 1 / 60;
 const up = (stam: number, action = "none"): GuardInput => ({ blocking: true, action, stam, maxStam: 100 });
@@ -119,4 +119,20 @@ test("each shield the game can hand you is in view when raised, and leaves the f
     assert.ok(middle.y > -0.75 && middle.x > -0.8 && middle.x < 0, `${id}: middle at ${middle.x.toFixed(2)}, ${middle.y.toFixed(2)}`);
     assert.ok(top.y > -0.2 && top.y < 0.55, `${id}: top at ${top.y.toFixed(2)}`);
   }
+});
+
+test("the shield glints only while a block still counts as timed", () => {
+  const at = (blockT: number, blocking = true) => parryLight({ ...up(100), blocking, blockT });
+  assert.equal(at(0), 1);
+  assert.ok(at(0.2) > 0);
+  assert.equal(at(0.22), 0);
+  assert.equal(at(0, false), 0);
+  const { view, frame } = rig(true);
+  frame({ ...up(100), blockT: 0.05 });
+  assert.equal(view.sparks.count, 2);
+  frame({ ...up(100), blockT: 0.5 });
+  assert.equal(view.sparks.visible, false);
+  const bare = rig(false);
+  bare.frame({ ...up(100), blockT: 0.05 });
+  assert.equal(bare.view.sparks.visible, false, "no shield, no glint");
 });

@@ -8,7 +8,7 @@ import { GUARD_BREAK_STAGGER, RIPOSTE_WINDOW } from "../systems/combat/riposte.t
  * depend on it.
  */
 
-export type GuardInput = { blocking: boolean; action: string; stam?: number; maxStam?: number };
+export type GuardInput = { blocking: boolean; action: string; blockT?: number; stam?: number; maxStam?: number };
 export type GuardEvent = "block" | "parry" | "break" | null;
 
 /** Share of stamina under which the arm begins to tire. */
@@ -59,7 +59,13 @@ export class GuardWatch {
   }
 }
 
-const CAP = 26;
+/** How long after the shield goes up a blow is parried (Game.ts hurtPlayer; Marks can only lengthen it). */
+const PARRY_WINDOW = 0.22;
+
+/** 1 as the shield goes up, 0 once a blow would only be blocked: what the glint on the shield shows. */
+export const parryLight = (p: GuardInput) => (p.blocking ? Math.sqrt(Math.max(0, 1 - (p.blockT ?? 1) / PARRY_WINDOW)) : 0);
+
+const CAP = 28;
 type Mote = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number };
 
 /** Moves the two first-person hands for a shield, and throws the sparks. One extra draw, only while sparks fly. */
@@ -91,7 +97,7 @@ export class GuardView {
   }
 
   private burst(n: number, speed: number, size: number, life: number) {
-    for (let i = 0; i < n && this.motes.length < CAP - 2; i++) {
+    for (let i = 0; i < n && this.motes.length < CAP - 4; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.35 + Math.random() * 0.65);
       this.motes.push({ x: this.at.x, y: this.at.y, z: this.at.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v + speed * 0.25, vz: -Math.random() * speed * 0.3, t: 0, life: life * (0.6 + Math.random() * 0.4), size: size * (0.6 + Math.random() * 0.6) });
     }
@@ -151,10 +157,10 @@ export class GuardView {
       else if (ev === "break") this.burst(14, 1.0, 0.07, 0.4);
       else this.burst(7, 0.8, 0.06, 0.28);
     }
-    this.fly(dt, ready);
+    this.fly(dt, ready, armed ? parryLight(p) * (1 - parry) : 0);
   }
 
-  private fly(dt: number, ready: number) {
+  private fly(dt: number, ready: number, timed: number) {
     let n = 0;
     for (let i = this.motes.length - 1; i >= 0; i--) {
       const o = this.motes[i];
@@ -171,6 +177,14 @@ export class GuardView {
       const { x, y, z } = this.at, s = ready * (0.75 + 0.25 * Math.sin(this.clock * 18));
       this.put(n++, x, y, z, 0.3, 0.12 * s, 0.014 * s);
       this.put(n++, x, y, z, 0.3 + Math.PI / 2, 0.07 * s, 0.012 * s);
+    }
+    if (timed > 0.05) {
+      // the same glint on the shield while a blow would be turned aside: light on the shield, parry; on the sword, strike
+      const face = this.shield.children[0];
+      face.updateWorldMatrix(true, false);
+      const { x, y, z } = this.at.setFromMatrixPosition(face.matrixWorld);
+      this.put(n++, x, y, z, 0.3, 0.2 * timed, 0.015 * timed);
+      this.put(n++, x, y, z, 0.3 + Math.PI / 2, 0.12 * timed, 0.013 * timed);
     }
     this.sparks.count = n;
     this.sparks.visible = n > 0;

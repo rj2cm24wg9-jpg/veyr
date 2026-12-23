@@ -1,10 +1,12 @@
-"""Models the miners' spoil tub that runs on the Lanternvein rails: planks, iron straps, four wheels and five loads of spoil.
+"""Models the miners' spoil tub that runs on the Lanternvein rails: planks, iron straps, four wheels and five loads of spoil;
+and the deep line it runs on below the old rails: a length of track, a buffer stop, a tipping stage and the heap beside it.
 
-  blender --background --python tools/asset-pipeline/ore_tub.py -- web/src/game/world/seam-tub-mesh.ts [preview.png]
+  blender --background --python tools/asset-pipeline/ore_tub.py -- web/src/game/world/seam-tub-mesh.ts [preview.png [preview-line.png]]
 
 Original work, made here from primitives; no outside source. Packed as ore_seam.py packs its rocks: every facet carries a
-part and the point that part moves about. 0 is the tub, 1 to 4 its wheels, 10 + 6 * load + piece the spoil, the first
-already in sight over the rim. Space is x (across the rails), up, z (along them), metres, ground on 0.
+part and the point that part moves about. 0 is the tub's box, 1 to 4 its wheels, 5 the frame they carry, 10 + 6 * load + piece the spoil,
+the first already in sight over the rim. Of the line, 0 is a length of track, 1 the buffer stop, 2 the stage, 10 + 8 * tip + piece
+the heap. Space is x (across the rails), up, z (along them), metres, ground on 0.
 """
 import base64, math, random, struct, sys
 import bpy
@@ -22,10 +24,12 @@ def face(ps, part, pivot, colour, out):
         tris.append(((ps[0], ps[i], ps[i + 1]), part, pivot, colour, out))
 
 
-def box(c, h, colour, part=0, pivot=Vector()):
+def box(c, h, colour, part=0, pivot=Vector(), hidden=()):
+    """`hidden` names faces nobody can see, as (axis, side)."""
     c, h = Vector(c), Vector(h)
     for a in range(3):
         for s in (-1, 1):
+            if (a, s) in hidden: continue
             n = Vector((0, 0, 0)); n[a] = s
             u = Vector((0, 0, 0)); u[(a + 1) % 3] = h[(a + 1) % 3]
             v = Vector((0, 0, 0)); v[(a + 2) % 3] = h[(a + 2) % 3]
@@ -65,8 +69,8 @@ w, l = half(LOW)
 face([Vector((-w, LOW + 0.02, -l)), Vector((w, LOW + 0.02, -l)), Vector((w, LOW + 0.02, l)), Vector((-w, LOW + 0.02, l))], 0, Vector(), DARK, Vector((0, 1, 0)))
 # underneath: two sills and a buffer at each end
 for s in (-1, 1):
-    box((s * 0.3, 0.39, 0), (0.06, 0.055, 0.74), DARK)
-    box((0, 0.4, s * 0.76), (0.4, 0.06, 0.045), DARK)
+    box((s * 0.3, 0.39, 0), (0.06, 0.055, 0.74), DARK, 5)
+    box((0, 0.4, s * 0.76), (0.4, 0.06, 0.045), DARK, 5)
 # wheels, on rails whose tops are 0.14 up and 0.52 either side
 R = 0.17
 for k, (s, e) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)]):
@@ -102,43 +106,84 @@ for load, y in enumerate((0.80, 0.88, 0.97, 1.07, 1.2)):
             p = [vs[i] for i in f]
             face(p, 10 + 6 * load + piece, c, STONE, sum(p, Vector()) / 3 - c)
 
-still = [p for t, part, *_ in tris if part < 10 for p in t]
-shade = BVHTree.FromPolygons(still, [(i, i + 1, i + 2) for i in range(0, len(still), 3)])
-dirs = [Vector((r.gauss(0, 1), abs(r.gauss(0, 1)), r.gauss(0, 1))).normalized() for _ in range(90)]
-rows = []
-for t, part, pivot, colour, out in tris:
-    nor = (t[1] - t[0]).cross(t[2] - t[0]).normalized()
-    if nor.dot(out) < 0:
-        t, nor = (t[0], t[2], t[1]), -nor
-    mid, cols = sum(t, Vector()) / 3, []
-    for p in t:
-        q = p.lerp(mid, 0.15) + nor * 0.012
-        w = [(d.dot(nor), shade.ray_cast(q, d, 1.2)[0] is None) for d in dirs if d.dot(nor) > 0.05]
-        sky = 1 if part >= 10 else sum(a for a, o in w if o) / max(1e-6, sum(a for a, _ in w)) if w else 0.3
-        k = 0.45 + 0.55 * sky
-        c = Vector((1.0, 0.96, 0.9)).lerp(Vector((0.8, 0.76, 0.96)), 1 - sky) * k
-        cols.append(tuple(max(0, min(255, round(255 * a * b))) for a, b in zip(c, colour)))
-    rows.append((t, part, pivot, cols))
+def pack(tris):
+    """Bakes the shade of each part into its corners, and packs the facets."""
+    still = [p for t, part, *_ in tris if part < 10 for p in t]
+    shade = BVHTree.FromPolygons(still, [(i, i + 1, i + 2) for i in range(0, len(still), 3)])
+    dirs = [Vector((r.gauss(0, 1), abs(r.gauss(0, 1)), r.gauss(0, 1))).normalized() for _ in range(90)]
+    rows = []
+    for t, part, pivot, colour, out in tris:
+        nor = (t[1] - t[0]).cross(t[2] - t[0]).normalized()
+        if nor.dot(out) < 0:
+            t, nor = (t[0], t[2], t[1]), -nor
+        mid, cols = sum(t, Vector()) / 3, []
+        for p in t:
+            q = p.lerp(mid, 0.15) + nor * 0.012
+            w = [(d.dot(nor), shade.ray_cast(q, d, 1.2)[0] is None) for d in dirs if d.dot(nor) > 0.05]
+            sky = 1 if part >= 10 else sum(a for a, o in w if o) / max(1e-6, sum(a for a, _ in w)) if w else 0.3
+            k = 0.45 + 0.55 * sky
+            c = Vector((1.0, 0.96, 0.9)).lerp(Vector((0.8, 0.76, 0.96)), 1 - sky) * k
+            cols.append(tuple(max(0, min(255, round(255 * a * b))) for a, b in zip(c, colour)))
+        rows.append((t, part, pivot, cols))
 
-data = struct.pack("<H", len(rows))
-for t, part, pivot, cols in rows:
-    data += struct.pack("<B3h", part, *(round(c * 1000) for c in pivot))
-    for p, c in zip(t, cols):
-        data += struct.pack("<3h3B", *(round(x * 1000) for x in p), *c)
+    data = struct.pack("<H", len(rows))
+    for t, part, pivot, cols in rows:
+        data += struct.pack("<B3h", part, *(round(c * 1000) for c in pivot))
+        for p, c in zip(t, cols):
+            data += struct.pack("<3h3B", *(round(x * 1000) for x in p), *c)
+    return rows, base64.b64encode(data).decode()
+
+
+tub, tub_mesh = pack(tris)
+
+# the deep line, each part about its own middle: a length of track (1.7 m, sleeper and rails as zones/mine.ts lays them)
+tris = []
+box((0, 0.055, 0), (0.8, 0.055, 0.12), tuple(c * 0.6 for c in DARK), hidden=((1, -1),))
+for s in (-1, 1):
+    box((s * 0.52, 0.1, 0), (0.035, 0.04, 0.88), tuple(c * 0.75 for c in IRON), hidden=((1, -1), (2, -1), (2, 1)))
+# the buffer stop
+for s in (-1, 1):
+    box((s * 0.52, 0.42, 0), (0.09, 0.42, 0.09), WOOD, 1, hidden=((1, -1),))
+    b = [Vector((s * 0.52 + a, y, z)) for a in (-0.06, 0.06) for y, z in ((0, 0.75), (0, 0.6), (0.62, 0.05), (0.75, 0.05))]
+    face([b[0], b[1], b[2], b[3]], 1, Vector(), DARK, Vector((-1, 0, 0)))
+    face([b[4], b[5], b[6], b[7]], 1, Vector(), DARK, Vector((1, 0, 0)))
+    face([b[0], b[4], b[7], b[3]], 1, Vector(), WOOD, Vector((0, 1, 1)))
+box((0, 0.62, -0.12), (0.85, 0.13, 0.07), WOOD, 1)
+box((0, 0.62, -0.2), (0.12, 0.09, 0.02), IRON, 1)
+# the stage: a baulk beside the rail for the box to roll over on, and boards that send the rock clear
+box((0.84, 0.13, 0), (0.09, 0.13, 1.0), DARK, 2, hidden=((1, -1),))
+for b in range(4):
+    z, tone = -0.72 + b * 0.48, r.uniform(0.85, 1.12)
+    ps = [Vector((0.9, 0.27, z - 0.22)), Vector((1.75 + r.uniform(-0.08, 0.1), 0.05, z - 0.22)), Vector((1.75 + r.uniform(-0.08, 0.1), 0.05, z + 0.22)), Vector((0.9, 0.27, z + 0.22))]
+    face(ps, 2, Vector(), tuple(c * tone for c in WOOD), Vector((0.3, 1, 0)))
+# the heap: four tips of it, spreading as it rises; its middle is 2.3 m from the rails' own
+for tip, (wide, y, big) in enumerate(((0.6, 0.16, 0.40), (1.05, 0.16, 0.42), (0.62, 0.55, 0.44), (0.34, 0.95, 0.46))):
+    for piece in range(8):
+        a = piece * math.tau / 8 + tip * 0.9 + r.uniform(-0.25, 0.25)
+        d = wide * r.uniform(0.75, 1.1) * (0.35 if piece == 0 else 1)
+        c = Vector((2.3 + math.cos(a) * d * 0.85, y * r.uniform(0.8, 1.1), math.sin(a) * d * 1.25))
+        vs, fs = nugget(c, big * r.uniform(0.7, 1.05) * (0.75 if piece > 4 else 1))
+        for f in fs:
+            p = [vs[i] for i in f]
+            face(p, 10 + 8 * tip + piece, c, STONE, sum(p, Vector()) / 3 - c)
+line, line_mesh = pack(tris)
+
 with open(args[0], "w") as f:
     f.write("// Generated by tools/asset-pipeline/ore_tub.py (Blender 5.3.0). Original work; edit the script, not this file.\n")
-    f.write(f"/** {len(rows)} triangles */\nexport const TUB_MESH = \"{base64.b64encode(data).decode()}\";\n")
-print("TUB", len(rows), "tub", sum(p < 10 for _, p, *_ in rows))
+    f.write(f"/** {len(tub)} triangles */\nexport const TUB_MESH = \"{tub_mesh}\";\n")
+    f.write(f"/** {len(line)} triangles, the first {sum(p == 0 for _, p, *_ in line)} laid over and over */\nexport const LINE_MESH = \"{line_mesh}\";\n")
+print("TUB", len(tub), "tub", sum(p < 10 for _, p, *_ in tub), "LINE", len(line), "track", sum(p == 0 for _, p, *_ in line))
 
-if len(args) > 1:
+
+def preview(rows, stages, apart, path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     me = bpy.data.meshes.new("m")
     pts, cs = [], []
-    for i, keep in enumerate((9, 27, 99)):
+    for i, keep in enumerate(stages):
         for t, part, _, cols in rows:
             if part > keep: continue
             for p, c in zip(t, cols):
-                pts.append((p.x + (i - 1) * 2.4, -p.z, p.y)); cs.append(tuple((v / 255) * (0.4 if part >= 10 else 1) for v in c) + (1,))
+                pts.append((p.x + (i - 1) * apart, -p.z, p.y)); cs.append(tuple((v / 255) * (0.4 if part >= 10 else 1) for v in c) + (1,))
     me.from_pydata(pts, [], [(j, j + 1, j + 2) for j in range(0, len(pts), 3)])
     at = me.color_attributes.new("c", "BYTE_COLOR", "CORNER")
     for j, c in enumerate(cs): at.data[j].color = c
@@ -154,4 +199,8 @@ if len(args) > 1:
     cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); s.collection.objects.link(cam); s.camera = cam
     cam.location = (3, -8, 4.2); cam.rotation_euler = (Vector((0, 0, 0.55)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     sun = bpy.data.objects.new("s", bpy.data.lights.new("s", "SUN")); sun.data.energy = 3; sun.rotation_euler = (0.8, 0.2, 0.6); s.collection.objects.link(sun)
-    s.render.filepath = args[1]; bpy.ops.render.render(write_still=True)
+    s.render.filepath = path; bpy.ops.render.render(write_still=True)
+
+
+if len(args) > 1: preview(tub, (9, 27, 99), 2.4, args[1])
+if len(args) > 2: preview(line, (9, 25, 99), 4.4, args[2])

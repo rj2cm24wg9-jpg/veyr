@@ -33,14 +33,14 @@ export function sinceBreak(id: string, at = Date.now()): number | null {
 }
 
 /** Where the spoil tub stands along the rails, and the ore each load in it came with (seam-tub.ts). */
-export type TubNote = { z: number; loads: string[] };
+export type TubNote = { z: number; loads: string[]; heap: string[] };
 export function noteTub(note: TubNote) {
   try { localStorage.setItem(key("tub"), JSON.stringify(note)); } catch { /* storage unavailable */ }
 }
 export function tubNote(): TubNote | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(key("tub")) ?? "null") as TubNote | null;
-    return saved && Number.isFinite(saved.z) && Array.isArray(saved.loads) ? { z: saved.z, loads: saved.loads.filter((o) => typeof o === "string") } : null;
+    const saved = JSON.parse(localStorage.getItem(key("tub")) ?? "null") as TubNote | null, words = (a: unknown) => (Array.isArray(a) ? a.filter((o) => typeof o === "string") : []);
+    return saved && Number.isFinite(saved.z) && Array.isArray(saved.loads) ? { z: saved.z, loads: words(saved.loads), heap: words(saved.heap) } : null;
   } catch { return null; }
 }
 

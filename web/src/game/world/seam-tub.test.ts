@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SEAMS } from "../data/mining.ts";
+import { mineCenter, SEAMS } from "../data/mining.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
-import { berth, FULL, railAt, RAIL_END, roll, spoilTub } from "./seam-tub.ts";
+import { HEAP, railAt, TIP } from "./seam-line.ts";
+import { berth, FULL, roll, spoilTub } from "./seam-tub.ts";
 
 const store = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
@@ -31,8 +32,8 @@ test("the tub rolls to a stop where it is wanted, from either side, and never pa
   }
 });
 
-test("every seam by the rails has a berth on open floor, clear of the rock itself", () => {
-  for (const s of SEAMS.filter((s) => s.zone === "mine" && s.z <= RAIL_END)) {
+test("every seam in the mine has a berth on open floor, clear of the rock itself", () => {
+  for (const s of SEAMS.filter((s) => s.zone === "mine")) {
     const z = berth(s.z), { x } = railAt(z);
     assert.ok(mineInside(x, z), s.id);
     assert.ok(Math.hypot(x - s.x, z - s.z) > 2, s.id);
@@ -50,7 +51,46 @@ test("five broken seams fill it; then it goes out, is emptied, and comes back to
   assert.deepEqual([tub.state().out, tub.state().loads], [true, FULL]);
   dig(30); // broken while it is away: it waits for the tub
   run(30);
-  assert.deepEqual(tub.state(), { z: berth(30), goal: berth(30), loads: 1, due: 0, out: false });
+  assert.deepEqual(tub.state(), { z: berth(30), goal: berth(30), loads: 1, due: 0, out: false, heap: 0 });
+});
+
+test("the line leaves the old rails where they lie, and clears the gallery's lamp and the tub's own width of rock all the way down", () => {
+  for (let z = 4; z <= 57; z++) assert.equal(railAt(z).x, mineCenter(z) - 1);
+  for (let z = 57; z <= 85; z += 0.25) {
+    const { x, yaw } = railAt(z);
+    assert.ok(Math.abs(yaw) < 0.5, `${z}: ${yaw}`);
+    for (const side of [-0.9, 0.9]) assert.ok(mineInside(x + side, z), `${z}`);
+    assert.ok(Math.hypot(x + 2.59, z - 64) > 0.95, `${z} from the lamp`);
+  }
+});
+
+test("five deep seams fill it; it is turned over at the tip, and the heap is one higher each time until it is full", () => {
+  const { tub, run, dig } = stand();
+  for (let trip = 1; trip <= HEAP + 1; trip++) {
+    for (let i = 0; i < FULL; i++) { dig(66 + i * 4); run(i ? 6 : 25); }
+    let far = 0;
+    for (let i = 0; i < 40 && tub.state().out; i++) { far = Math.max(far, TIP - tub.state().z); run(0.25); }
+    run(8);
+    assert.ok(far < 12, "it never leaves for daylight");
+    assert.deepEqual(tub.state(), { z: berth(82), goal: berth(82), loads: 0, due: 0, out: false, heap: Math.min(trip, HEAP) });
+  }
+  const again = stand();
+  again.run(0.1);
+  assert.equal(again.tub.state().heap, HEAP, "and is there after a reload");
+});
+
+test("a reload while it is being tipped loses neither the heap nor the empty tub; an older note has no heap", () => {
+  const a = stand();
+  for (let i = 0; i < FULL; i++) { a.dig(74); a.run(i ? 2 : 25); }
+  a.run(1.5);
+  assert.equal(a.tub.state().out, true);
+  const b = stand();
+  b.run(0.1);
+  assert.deepEqual([b.tub.state().loads, b.tub.state().heap], [0, 1]);
+  store.set([...store.keys()][0], '{"z":20,"loads":["tin"]}');
+  const c = stand();
+  c.run(0.1);
+  assert.deepEqual([c.tub.state().loads, c.tub.state().heap], [1, 0]);
 });
 
 test("a reload finds it where it was, with the same loads; a spoiled note finds it empty", () => {
@@ -73,4 +113,6 @@ test("standing idle it is left alone, and it is one small mesh", () => {
   assert.deepEqual(tub.mesh.position, before);
   const tris = tub.mesh.geometry.getAttribute("position").count / 3;
   assert.ok(tris <= 560, `${tris} triangles`);
+  const line = tub.line.geometry.getAttribute("position").count / 3;
+  assert.ok(line <= 1100, `${line} triangles of line`);
 });

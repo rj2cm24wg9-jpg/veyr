@@ -32,7 +32,7 @@ try {
   const count = () => page.evaluate(() => Number(document.querySelector(".vm-builder").dataset.pieceCount));
   const counted = (n) => page.waitForFunction((c) => Number(document.querySelector(".vm-builder")?.dataset.pieceCount) === c, n);
   // the tap the ghost lands on: `homesteadScreen` is the same flat aim the ghost uses
-  const tapGround = async (x, z) => { const s = await V("homesteadScreen", x, z); await page.touchscreen.tap(s.x, s.y); await settle(3); return s; };
+  const tapGround = async (x, z) => { const s = await V("homesteadScreen", x, z); await page.touchscreen.tap(s.x, s.y); await V("arrive"); await settle(3); return s; };
   const pick = async (name) => { await page.locator(".vm-build-picker button").filter({ hasText: new RegExp(`^${name}$`) }).tap(); };
   const verdict = (v) => page.waitForFunction((want) => { const c = document.querySelector(".vm-place-chip"); return c && !c.hidden && c.dataset.verdict === want; }, v);
   // freeze holds the picture between arrivals, so ask for a fresh one or the still shows the last ghost

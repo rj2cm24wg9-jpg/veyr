@@ -2987,6 +2987,42 @@ input {
   white-space: normal;
   text-align: center;
 }
+.vm-plate-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(var(--gold-rgb), 0.25);
+}
+.vm-plate-who b {
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: var(--fs-body-l);
+  overflow-wrap: anywhere;
+}
+.vm-plate-who p {
+  display: flex;
+  gap: 2px;
+}
+/* with a hero to continue, that is the gold press; starting another stays in reach beside it, quieter */
+@media (orientation: portrait), (max-height: 480px) {
+  /* another hero's card brought into view stops above the pinned button, never under it */
+  .vm-select:has(.vm-select-plate) .vm-select-panel {
+    scroll-padding-bottom: 76px;
+  }
+  .vm-select:has(.vm-select-plate) .vm-creator-actions {
+    position: sticky;
+    bottom: calc(-20px - var(--sab));
+    padding: 16px 0 calc(8px + var(--sab));
+    background: linear-gradient(180deg, transparent, rgb(12, 10, 8) 14px);
+  }
+}
+.vm-select:has(.vm-select-plate) .vm-creator-actions .vm-mbtn.primary:not(:hover) {
+  border-color: rgba(var(--gold-rgb), 0.45);
+  background: linear-gradient(180deg, rgba(52, 43, 34, 0.92), rgba(24, 20, 16, 0.94));
+  color: var(--bone);
+}
 .vm-plate-when b {
   display: block;
   color: var(--bone);

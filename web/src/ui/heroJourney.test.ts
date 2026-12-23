@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { QUEST_BY_ID } from "../game/data/quests.ts";
 import { ITEMS } from "../game/data/items.ts";
 import { starterBeat } from "../game/systems/starter.ts";
-import { earned, firstGear, journeyOf, markOf, newJourney, pays } from "./heroJourney.ts";
+import { earned, firstGear, gearOf, journeyOf, markOf, newJourney, pays } from "./heroJourney.ts";
 
 const item = (def: string, count = 1) => ({ uid: def, def, count, equipped: false }) as never;
 const done = { s: 9, b: 0, done: true };
@@ -28,6 +28,12 @@ test("the gear promised to a new hero is what the village then asks for, in the 
   assert.deepEqual(firstGear().map((g) => g.item), seen);
   assert.ok(firstGear().every((g) => g.name === ITEMS[g.item].name));
   assert.match(firstGear().at(-1)!.how, /level 3$/);
+});
+
+test("a returning hero shows what they have on, weapon first, and nothing from the bag", () => {
+  const on = (def: string) => ({ uid: def, def, count: 1, equipped: true }) as never;
+  assert.deepEqual(gearOf({ items: [on("arm_iron_chest"), item("mat_leather", 2), on("arm_stump_shield"), item("wpn_stone_pick"), on("wpn_copper_sword"), on("no_such_thing")] }).map((g) => g.item), ["wpn_copper_sword", "arm_stump_shield", "arm_iron_chest"]);
+  assert.deepEqual(gearOf({ items: [] }), []);
 });
 
 test("after Tanic the next step is Sera, as in the world, and the level bar moves", () => {

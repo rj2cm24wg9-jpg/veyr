@@ -72,6 +72,13 @@ export function journeyOf(c: Hero): Journey {
 /** Where every new character starts, for the hero picker. */
 export const newJourney = () => journeyOf({ level: 1, items: [], flags: {} });
 
+/** What a character has on, weapon first and then head to foot. */
+const WORN = ["main", "off", "head", "chest", "hands", "legs", "feet", "trinket"];
+export const gearOf = (c: Pick<Hero, "items">) => c.items
+  .filter((i) => i.equipped && WORN.includes(ITEMS[i.def]?.slot))
+  .sort((a, b) => WORN.indexOf(ITEMS[a.def].slot) - WORN.indexOf(ITEMS[b.def].slot))
+  .map((i) => ({ item: i.def, name: ITEMS[i.def].name }));
+
 /** What the first session in Hearthfen puts in a new hero's hands, in the order the village asks for it (systems/starter.ts). Every hero is given the same. */
 export type FirstGear = { item: string; name: string; how: string };
 const FIRST_GEAR: { quest?: string; recipe?: string; how: string }[] = [

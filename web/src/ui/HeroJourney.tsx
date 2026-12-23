@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { heroOf } from "../game/heroes";
 import type { CharacterJson, WorldCard } from "../net/realm";
-import { earned, firstGear, journeyOf, lastSetOut, markOf, newJourney, type NextStep } from "./heroJourney.ts";
+import { earned, firstGear, gearOf, journeyOf, lastSetOut, markOf, newJourney, type NextStep } from "./heroJourney.ts";
 import { ItemIcon } from "./icons";
 import { dayPart, resumeAt, type Seen } from "./leftOff.ts";
 
@@ -35,14 +35,20 @@ export function HeroJourney({ c }: { c: CharacterJson }) {
   );
 }
 
-/** Beside the chosen hero: their world and its hour, their next step, and the one press that takes them back to it. */
+/** Beside the chosen hero: who they are and what they carry, their world and its hour, their next step, and the one press that takes them back to it. */
 export function HeroPlate({ c, worlds, seen, join, onResume, onChoose }: { c: CharacterJson; worlds: WorldCard[]; seen: Seen | null; /** an invitation in hand comes first */ join: string; onResume: (w: WorldCard) => void; onChoose: () => void }) {
   const next = useMemo(() => journeyOf(c).next, [c]);
+  const gear = useMemo(() => gearOf(c), [c]);
   const at = join ? null : resumeAt(c, worlds, seen);
   return (
     <section className="vm-journey vm-select-plate" aria-label={`${c.name}: where they are`}>
+      <div className="vm-plate-who">
+        <b>{c.name}</b>
+        <span>Level {c.level} · {c.weapon}</span>
+        {gear.length > 0 && <p role="img" aria-label={`Wearing ${gear.map((g) => g.name).join(", ")}`}>{gear.map((g) => <ItemIcon key={g.item} id={g.item} size={22} />)}</p>}
+      </div>
       {at && <p className="vm-plate-when"><b>Day {at.world.day}, {dayPart(at.world.hour)}</b><span>{at.world.name}</span></p>}
-      {next && <Next label={at ? "Next" : `Starts at level ${c.level}`} next={next} />}
+      {next && <Next label={at ? "Next" : "First in Hearthfen"} next={next} />}
       <button className="vm-mbtn primary" onClick={() => (at ? onResume(at.world) : onChoose())}>
         {at ? `Continue in ${at.place}` : join ? `Join world ${join}` : "Begin in Hearthfen"}
       </button>

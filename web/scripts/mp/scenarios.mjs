@@ -6,6 +6,7 @@ import { newPlayer, OX, sleep, until } from "./driver.mjs";
 
 const BOSS = {
   cookie: { zone: "castle", x: 0, z: 104, r: 15, reach: 34, hp: 380, scale: 0.6, out: [0, 40] },
+  bram: { zone: "over", x: 40, z: 114, r: 10, reach: 30, hp: 600, scale: 0.6, out: [40, 40] },
   boe: { zone: "kennel", x: 0, z: 116, r: 14, reach: 32, hp: 720, scale: 0.6, out: [0, 70] },
   finlay: { zone: "keep", x: 0, z: 124, r: 16, reach: 36, hp: 1500, scale: 0.65, out: [0, 70] },
   grave_king: { zone: "citadel", x: 0, z: 112, r: 16, reach: 36, hp: 2600, scale: 0.65, out: [0, 60] },
@@ -54,6 +55,43 @@ async function killByRpc(S, p, id, max = 200) {
   }
   return r;
 }
+
+/** MPT-06 against one boss: four fighters, one server-priced pool, the same bar on every client. */
+const sharedDamage = (id) => async (S) => {
+  const b = BOSS[id];
+  await intoArena(S.P, id);
+  const on = await fightOn(S.P, id);
+  S.check("the fight starts with four in the arena", on.ok, `${on.ms} ms`);
+  const first = await serverBoss(S.P[0], id);
+  for (const p of S.P) p.bossHits.length = 0;
+  let deadEarly = 0, worstBar = 0, barChecks = 0;
+  const bars = async () => {
+    await sleep(600);
+    const srv = await all(S.P, (p) => serverBoss(p, id));
+    const loc = await all(S.P, (p) => p.V("bossState", id));
+    loc.forEach((l, i) => { barChecks++; worstBar = Math.max(worstBar, Math.abs(l.hp - srv[i].hp) / srv[i].max); });
+    return srv;
+  };
+  const t0 = Date.now();
+  let nextBars = 10000, rounds = 0;
+  while (Date.now() - t0 < 30000) {
+    await all(S.P, (p) => p.V("strike", id, 10));
+    rounds++;
+    const st = await all(S.P, (p) => p.V("bossState", id));
+    if (st.some((s) => s.st === "dead" || s.st === "dying" || s.hp <= 0)) deadEarly++;
+    if (Date.now() - t0 > nextBars) { await bars(); nextBars += 10000; }
+    await sleep(900);
+  }
+  await sleep(1200);
+  const srv = (await bars())[0];
+  const dealt = S.P.map((p) => p.bossHits.filter((h) => h.boss === id).reduce((a, h) => a + (h.dealt || 0), 0));
+  const sum = dealt.reduce((a, x) => a + x, 0);
+  S.check("all attack for 30 s", rounds >= 10 && dealt.every((d) => d > 0), `${rounds} rounds; dealt per client ${dealt.join(", ")}`);
+  S.check("server pool = sum of the server-priced hits", first.max - sum === srv.hp, `max ${first.max} − ${sum} priced = ${first.max - sum}; server has ${srv.hp}`);
+  S.check("every client's bar within 2% of the server after each heartbeat", barChecks > 0 && worstBar <= 0.02, `worst ${(worstBar * 100).toFixed(1)}% over ${barChecks} readings`);
+  S.check("no client shows the boss dead while the server has it alive", srv.hp > 0 && deadEarly === 0, `${deadEarly} rounds`);
+  S.check("the pool is sized for four (today's rule)", first.max === bossHp(b, 4), `${first.max}`);
+};
 
 export const SCENARIOS = [
   ["MPT-01", "Two players create and join", async (S) => {
@@ -231,41 +269,7 @@ export const SCENARIOS = [
     S.check("no foe resurrects on any client", rose.every((r) => r === 0), `rises seen per client ${rose.join(", ")}`);
   }],
 
-  ["MPT-06", "Shared boss damage and health", async (S) => {
-    const id = "boe", b = BOSS[id];
-    await intoArena(S.P, id);
-    const on = await fightOn(S.P, id);
-    S.check("the fight starts with four in the arena", on.ok, `${on.ms} ms`);
-    const first = await serverBoss(S.P[0], id);
-    for (const p of S.P) p.bossHits.length = 0;
-    let deadEarly = 0, worstBar = 0, barChecks = 0;
-    const bars = async () => {
-      await sleep(600);
-      const srv = await all(S.P, (p) => serverBoss(p, id));
-      const loc = await all(S.P, (p) => p.V("bossState", id));
-      loc.forEach((l, i) => { barChecks++; worstBar = Math.max(worstBar, Math.abs(l.hp - srv[i].hp) / srv[i].max); });
-      return srv;
-    };
-    const t0 = Date.now();
-    let nextBars = 10000, rounds = 0;
-    while (Date.now() - t0 < 30000) {
-      await all(S.P, (p) => p.V("strike", id, 10));
-      rounds++;
-      const st = await all(S.P, (p) => p.V("bossState", id));
-      if (st.some((s) => s.st === "dead" || s.st === "dying" || s.hp <= 0)) deadEarly++;
-      if (Date.now() - t0 > nextBars) { await bars(); nextBars += 10000; }
-      await sleep(900);
-    }
-    await sleep(1200);
-    const srv = (await bars())[0];
-    const dealt = S.P.map((p) => p.bossHits.filter((h) => h.boss === id).reduce((a, h) => a + (h.dealt || 0), 0));
-    const sum = dealt.reduce((a, x) => a + x, 0);
-    S.check("all attack for 30 s", rounds >= 10 && dealt.every((d) => d > 0), `${rounds} rounds; dealt per client ${dealt.join(", ")}`);
-    S.check("server pool = sum of the server-priced hits", first.max - sum === srv.hp, `max ${first.max} − ${sum} priced = ${first.max - sum}; server has ${srv.hp}`);
-    S.check("every client's bar within 2% of the server after each heartbeat", barChecks > 0 && worstBar <= 0.02, `worst ${(worstBar * 100).toFixed(1)}% over ${barChecks} readings`);
-    S.check("no client shows the boss dead while the server has it alive", srv.hp > 0 && deadEarly === 0, `${deadEarly} rounds`);
-    S.check("the pool is sized for four (today's rule)", first.max === bossHp(b, 4), `${first.max}`);
-  }],
+  ["MPT-06", "Shared boss damage and health", sharedDamage("boe")],
 
   ["MPT-15", "Reconnect during a boss fight", async (S) => {
     const id = "boe", [A, B] = S.P;
@@ -855,5 +859,16 @@ export const SCENARIOS = [
     S.check("positions are as left", near(0) && near(1), `A ${JSON.stringify([after[0].at.zone, Math.round(after[0].at.x), Math.round(after[0].at.z)])}, C ${JSON.stringify([after[1].at.zone, Math.round(after[1].at.x), Math.round(after[1].at.z)])}`);
     S.check("quests are as left", same(after[0].quests, before[0].quests) && same(after[1].quests, before[1].quests));
     S.P = [A, C];
+  }],
+
+  // last, so the CI deadline never costs a gated scenario its turn
+  ["MPT-06-BRAM", "Shared boss damage and health: Bram and his wave", async (S) => {
+    await sharedDamage("bram")(S);
+    // past half health the runner calls the wave; every client must show the same one, driven once
+    const run = (await fightOn(S.P, "bram")).value;
+    while (run && (await serverBoss(run, "bram")).hp > 800) { await run.V("strike", "bram", 10); await sleep(300); }
+    const wave = await until(async () => { const w = await all(S.P, (p) => p.V("bossState", "bram")); return w.every((x) => x.phase === 2 && x.adds === 2) ? w : null; }, { timeout: 20000, every: 200 });
+    S.check("a party of four sees phase two and the same two reinforcements on every client", wave.ok, JSON.stringify(wave.value?.map((x) => [x.phase, x.adds, x.puppet])));
+    S.check("one client drives them", wave.ok && wave.value.filter((x) => !x.puppet).length === 1);
   }],
 ];

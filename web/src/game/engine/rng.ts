@@ -16,12 +16,20 @@ function mulberry32(seed: number): () => number {
 
 let next: () => number = Math.random;
 
-/** Fixes the stream; `null` returns to Math.random. */
+/** Fixes the stream; `null` (or a non-finite seed) returns to Math.random. */
 export function seedRng(seed: number | null): void {
-  next = seed === null ? Math.random : mulberry32(seed);
+  next = seed === null || !Number.isFinite(seed) ? Math.random : mulberry32(seed);
+}
+
+/** Parses a `?seed=` value; empty/blank/non-numeric means unseeded, not stream 0. */
+export function seedFromQuery(q: string | null): number | null {
+  if (q === null || q.trim() === "") return null;
+  const n = Number(q);
+  return Number.isFinite(n) ? n : null;
 }
 
 export const rng = (): number => next();
 
 const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("seed") : null;
-if (q !== null && Number.isFinite(Number(q))) seedRng(Number(q));
+const querySeed = seedFromQuery(q);
+if (querySeed !== null) seedRng(querySeed);

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tag } from "./tag";
+import { tag } from "./tag.ts";
 
 /**
  * Low-tier bridge for the patch.gg Elements spell vocabulary. The gameplay owns
@@ -16,7 +16,9 @@ export class ElementsVisuals {
   private readonly end: THREE.Vector3[];
   private readonly phase: Float32Array;
 
-  constructor(private readonly capacity = 96) {
+  private readonly capacity: number;
+  constructor(capacity = 96) {
+    this.capacity = capacity;
     this.pos = new Float32Array(capacity * 3);
     this.col = new Float32Array(capacity * 3);
     this.life = new Float32Array(capacity);
@@ -54,8 +56,9 @@ export class ElementsVisuals {
 
   update(dt: number) {
     for (let i = 0; i < this.capacity; i++) {
-      if (this.life[i] <= 0) continue;
+      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -10000; continue; }
       this.life[i] -= dt;
+      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -10000; continue; }
       const t = 1 - Math.max(0, this.life[i]) / this.max[i];
       const wobble = Math.sin(t * 22 + this.phase[i] * 9) * 0.08 * (1 - t);
       this.pos[i * 3] = THREE.MathUtils.lerp(this.start[i].x, this.end[i].x, t) + wobble;

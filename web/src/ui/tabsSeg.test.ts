@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// App.tsx is JSX, so node cannot import it; pin the tab bars in source.
+// Journal and shop tabs showed the open tab only by class, unlike the bag
+// pack tabs beside them which announce aria-pressed.
+test("journal tabs announce the open tab", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const tab of ["quests", "marks", "places", "beasts", "bounties", "disciplines", "talents", "deeds"]) {
+    assert.ok(app.includes(`aria-pressed={tab === "${tab}"}`), `journal ${tab} tab does not announce selection`);
+  }
+  assert.ok(app.includes('aria-label="Journal sections"'), "journal tab group unlabelled");
+});
+
+test("journal tab counts say what they count", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const label of [
+    'aria-label={`Quests, ${live.length} active`}',
+    "ranks earned`}",
+    "places found`}",
+    "beasts slain`}",
+    "bounties paid`}",
+    "deeds done`}",
+    'aria-label={`Disciplines${focusFree > 0 ? `, ${focusFree} focus free` : ""}`}',
+    'aria-label={`Talents${talentFree > 0 ? `, ${countLabel(talentFree, "point")} to spend` : ""}`}',
+  ]) {
+    assert.ok(app.includes(label), `journal tab missing label: ${label}`);
+  }
+});
+
+test("shop tabs announce the open tab", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const tab of ["buy", "sell"]) {
+    assert.ok(app.includes(`aria-pressed={tab === "${tab}"}`), `shop ${tab} tab does not announce selection`);
+  }
+  // Sell only renders when the shop buys; the group label must not
+  // promise a Sell tab that is not there.
+  assert.ok(app.includes('aria-label={buys ? "Buy or sell" : "Buy"}'), "shop tab group label promises Sell when absent");
+});
+
+test("mark rank numerals come from RANK_NAMES, not a copied list", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes('["", "I", "II", "III"]'), "mark rank numerals copied inline beside RANK_NAMES import");
+  assert.ok(app.includes('"Rank " + RANK_NAMES[m.rank]'), "mark rank does not read RANK_NAMES");
+});
+
+test("beast study names come from STUDY_NAMES, not a copied list", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes('["", "", "Known", "Studied", "Mastered"]'), "beast study names copied inline");
+  assert.ok(app.includes("STUDY_NAMES[b.rank]"), "beast rank does not read STUDY_NAMES");
+  assert.ok(app.includes('from "./game/data/renown"'), "STUDY_NAMES not imported from renown");
+});
+
+test("bag category counts say what they count", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    app.includes('aria-label={`${label}, ${countLabel(n, "item")}`}'),
+    "bag category count is a bare number beside the label",
+  );
+});
+
+test("mark max rank derives from RANK_NAMES, not a literal 3", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes("marks.length * 3"), "marks tab total hardcodes max rank 3");
+  assert.ok(!app.includes("m.rank < 3"), "mark progress hardcodes max rank 3");
+  assert.ok(app.includes("const MAX_RANK = RANK_NAMES.length - 1;"), "MAX_RANK not derived from RANK_NAMES");
+});
+
+test("death buried rank uses MAX_RANK, not a literal 3", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes("d.buried.rank >= 3"), "death buried rank hardcodes max rank 3");
+  assert.ok(app.includes("buried.rank >= MAX_RANK"), "death buried rank does not use MAX_RANK");
+});
+
+test("unknown journal entries announce as unknown, not question marks", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Unseen places/beasts show "? ? ?", which a screen reader reads as
+  // punctuation (or skips), leaving the entry nameless.
+  assert.ok(
+    app.includes('role="img" aria-label="Unknown place"'),
+    "unknown place has no spoken name",
+  );
+  assert.ok(
+    app.includes('role="img" aria-label="Unknown beast"'),
+    "unknown beast has no spoken name",
+  );
+});
+
+test("bounty board intro counts the board, not a hard-coded three", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes("Three bounties stand on the board"), "bounty intro hardcodes board size");
+  assert.ok(app.includes('bounties.length === 1 ? "bounty stands" : "bounties stand"'), "bounty intro does not count the board");
+});
+
+test("backpack tab group label covers every tab in it", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // The group holds Backpack/Craft/Equipment/Skills/Journal/Map, but was
+  // labelled "Backpack, crafting and journal", omitting three of them.
+  assert.ok(app.includes('aria-label="Backpack sections"'), "backpack tab group label omits tabs");
+  assert.ok(!app.includes('aria-label="Backpack, crafting and journal"'), "stale backpack tab group label remains");
+});
+
+test("journal tab counts are computed once, not per label and badge", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Each count was filtered/reduced twice per render: once for the
+  // tab's aria-label and once for the visible <em> badge beside it.
+  for (const [name, expr] of [
+    ["marksRanks", "marks.reduce((n, m) => n + m.rank, 0)"],
+    ["placesFound", "places.filter((p) => p.found).length"],
+    ["beastsSlain", "beasts.filter((b) => b.kills > 0).length"],
+    ["bountiesPaid", "bounties.filter((b) => b.paid).length"],
+    ["deedsDone", "deeds.filter((d) => d.done).length"],
+  ] as const) {
+    assert.ok(app.includes(`const ${name} = ${expr};`), `${name} not computed once`);
+    assert.equal(app.split(expr).length - 1, 1, `${name} expression still computed more than once`);
+  }
+});
+
+test("journal resolves codex and free-point counts once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Journal walked hud.codex ten times per render (seven section
+  // lists plus the card) and hud.focusFree/hud.talentFree three
+  // times each (tab label gate, label count, badge).
+  const journal = app.slice(app.indexOf("function Journal"), app.indexOf("function Talk"));
+  assert.ok(journal.includes("const codex = hud.codex;"), "journal codex not resolved once");
+  assert.equal(journal.split("hud.codex").length - 1, 1, "hud.codex still walked in Journal");
+  assert.ok(journal.includes("const { focusFree, talentFree } = hud;"), "free-point counts not resolved once");
+  for (const field of ["hud.focusFree", "hud.talentFree"]) {
+    assert.equal(journal.split(field).length - 1, 0, `${field} still walked in Journal`);
+  }
+});
+
+// Journal filtered hud.journal twice from separate walks (live/done)
+// and walked codex.card three times in the marks tab (gate, title,
+// lines) while every other codex section was resolved up top.
+test("journal resolves entries and card once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  assert.ok(journal.includes("const entries = hud.journal;"), "journal entries not resolved once");
+  assert.equal(journal.split("hud.journal").length - 1, 1, "hud.journal still walked in Journal");
+  assert.ok(journal.includes("const card = codex?.card;"), "journal card not resolved once");
+  assert.equal(journal.split("codex?.card").length - 1, 1, "codex.card still walked in Journal");
+  assert.ok(journal.includes("{card && ("), "card gate does not read the shared const");
+  assert.ok(journal.includes("<em>{card.title}</em>"), "card title does not read the shared const");
+});
+
+// Journal filtered the entry list twice per render to split live
+// quests from done ones; now one partition pass.
+test("journal partitions entries in one pass", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  assert.ok(!journal.includes("entries.filter"), "journal still filters entries per partition");
+  assert.ok(journal.includes("const live: typeof entries = [];"), "live partition missing");
+  assert.ok(journal.includes("(j.done ? done : live).push(j);"), "entries not partitioned in one pass");
+});

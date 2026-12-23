@@ -6,7 +6,7 @@ import { Colliders } from "./collide.ts";
 import { MARKET, SIGNS, buildMarket, signReads, unpackMarket } from "./hearthfen-market.ts";
 import { Stock } from "./hearthfen-stock.ts";
 import { Closing } from "./hearthfen-closing.ts";
-import { APPLES, BASKET_AT, HAND_IN, Windfall, buildWindfall, windfall } from "./hearthfen-windfall.ts";
+import { APPLES, BASKET_AT, CARD_CORNERS, HAND_IN, Windfall, buildWindfall, windfall } from "./hearthfen-windfall.ts";
 import { APPLES_MESH, BASKET_MESH, BOW_0_MESH, COIL_0_MESH, GOODS_MESH, HEAP_MESH, HIDE_0_MESH, PICK_0_MESH, ROLL_0_MESH } from "./hearthfen-market-meshes.ts";
 
 const col = () => {
@@ -73,7 +73,11 @@ describe("Corrin's windfall", () => {
     });
     barrow.act();
     assert.ok(w.given);
-    assert.equal(barrow.label(), null);
+    // the thanks can be overwritten by any other message: it can be read again for as long as the heap stands
+    assert.equal(barrow.label(), "Read Corrin's note");
+    said.push("The bell rings.");
+    barrow.act();
+    assert.match(said.at(-1)!, /Corrin/);
     for (const t of said) assert.ok(t.length <= 80, t);
     assert.match(said.at(-1)!, /Corrin/);
     w.reset();
@@ -85,19 +89,19 @@ describe("Corrin's windfall", () => {
     const made = buildWindfall((m) => unpackMarket(m), [0.5, 0.5], () => 0, new Matrix4(), new Matrix4(), w);
     const at = new Float32BufferAttribute(new Float32Array(made.corners * 3), 3), nor = new Float32BufferAttribute(new Float32Array(made.corners * 3), 3);
     const size = (m: string) => unpackMarket(m).getAttribute("position").count;
-    const sizes = [...APPLES.map(() => size(APPLES_MESH)), size(HEAP_MESH), size(BASKET_MESH)];
+    const sizes = [...APPLES.map(() => size(APPLES_MESH)), size(HEAP_MESH), size(BASKET_MESH), CARD_CORNERS];
     assert.equal(made.corners, sizes.reduce((a, b) => a + b));
     const shown = () => {
       made.pose(at, nor, 0);
       let from = 0;
       return sizes.map((n) => { const p = at.array.slice(from * 3, (from += n) * 3); return +p.some((v, k) => v !== p[k % 3]); }).join("");
     };
-    assert.equal(shown(), "1111100");
+    assert.equal(shown(), "11111000");
     w.uses(() => {})[2].act();
-    assert.equal(shown(), "1101100");
+    assert.equal(shown(), "11011000");
     w.uses(() => {}).slice(0, 5).forEach((u) => u.act());
     w.uses(() => {})[5].act();
-    assert.equal(shown(), "0000011");
+    assert.equal(shown(), "00000111");
   });
   it("is offered with the signs, and the market post says so while apples lie", () => {
     windfall.reset();

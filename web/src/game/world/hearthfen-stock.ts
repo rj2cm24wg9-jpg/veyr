@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Matrix3, PlaneGeometry, Vector3, type BufferAttribute, type Matrix4 } from "three";
 import type { Closing } from "./hearthfen-closing.ts";
+import { note, recall } from "./hearthfen-memory.ts";
 import { BOW_0_MESH, COIL_0_MESH, COIL_1_MESH, COIL_2_MESH, HIDE_0_MESH, HIDE_1_MESH, HIDE_2_MESH, PICK_0_MESH, ROLL_0_MESH, ROLL_1_MESH, ROLL_2_MESH } from "./hearthfen-market-meshes.ts";
 
 /**
@@ -24,6 +25,20 @@ export const UNITS: readonly { mesh: string; item: Item; n: number }[] = ([
 export const AWAY_MS = 11 * 90_000;
 
 export class Stock {
+  /** `kept`: the name it is remembered by over a reload; none, and it is not. */
+  private kept?: string;
+  constructor(kept?: string) { this.kept = kept; }
+  private keep() { if (this.kept) note(this.kept, this.left); }
+  /** As the character left it, unless a night has passed since. */
+  load() {
+    this.restock(false); // full, without writing over the note
+    const n = this.kept ? recall(this.kept) : undefined;
+    if (!n || n.age > AWAY_MS) return;
+    for (const item of ITEMS) {
+      const q = n.v[item];
+      if (typeof q === "number" && Number.isInteger(q) && q >= 0 && q <= STOCK[item]) this.left[item] = q;
+    }
+  }
   left: Record<Item, number> = { ...STOCK };
   private night = false;
   private dirty = false;
@@ -31,11 +46,13 @@ export class Stock {
     if (!(item in STOCK) || !(n > 0)) return;
     this.left[item as Item] = Math.max(0, this.left[item as Item] - Math.floor(n));
     this.dirty = true;
+    this.keep();
   }
-  restock() {
+  restock(save = true) {
     this.left = { ...STOCK };
     this.night = false;
     this.dirty = true;
+    if (save) this.keep();
   }
   /** `closing`: how far the stall is shut up. `gap`: ms since it was last looked at. Night is once the goods are under
    * the counter; morning is when they start out again, so they rise full. True on the frame it restocks. */
@@ -55,7 +72,7 @@ export class Stock {
 }
 
 /** The one stall's stock. */
-export const corrinStock = new Stock();
+export const corrinStock = new Stock("stall");
 
 /** Where each tag stands on the stall: before its goods, the bow's beside it on the post. */
 const TAGS: Record<Item, readonly [number, number, number]> = {

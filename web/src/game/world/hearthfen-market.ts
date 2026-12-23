@@ -113,6 +113,8 @@ const LEAF = [868, 354, 152, 82] as const;
 const WATER = [706, 450, 234, 60] as const;
 /** and Corrin's SOLD OUT tag */
 const SOLD = [960, 0, 64, 48] as const;
+/** Corrin's thank-you card, under it on the sheet. */
+const THANK_YOU = [960, 52, 64, 36] as const;
 
 /** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points (11, 10 and 11 bits across the piece), three 5-bit shades a face, the piece's colours (16-bit), which one each face has, the way from its first corner to the other two, and the steps from one first corner to the next. The faces Low leaves out come last. */
 export function unpackMarket(packed: string, low = false) {
@@ -250,10 +252,10 @@ export function buildSigns(ctx: Ctx) {
       on: board.clone().multiply(new Matrix4().makeRotationZ(p.turn).setPosition(p.x, p.y, 0.052 + i * 0.004)), geos: [onSheet(new PlaneGeometry(p.w, p.h), p.px)], swing: 0, long: 1, lift: p.h / 2,
     })),
   ];
-  corrinStock.restock(); // a world newly built has a full counter
-  windfall.reset(); // and apples in the lane
+  corrinStock.load(); // the counter as this character left it, or full
+  windfall.load(); // and the apples likewise
   const dot = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const;
-  const apples = buildWindfall((m) => unpackMarket(m, lowTier()), dot, ctx.h, frame(ctx, MARKET.barrow), frame(ctx, MARKET.stall));
+  const apples = buildWindfall((m) => unpackMarket(m, lowTier()), dot, ctx.h, frame(ctx, MARKET.barrow), frame(ctx, MARKET.stall), windfall, [THANK_YOU[0] / SHEET.w, 1 - (THANK_YOU[1] + THANK_YOU[3]) / SHEET.h, THANK_YOU[2] / SHEET.w, THANK_YOU[3] / SHEET.h]);
   parts.push(apples.geo);
   const tags = buildTags([SOLD[0] / SHEET.w, 1 - (SOLD[1] + SOLD[3]) / SHEET.h, SOLD[2] / SHEET.w, SOLD[3] / SHEET.h], frame(ctx, MARKET.stall), closingOf(ctx));
   parts.push(tags.geo); // before what hangs: the frame below counts its pieces from the end
@@ -321,6 +323,12 @@ function paintSheet() {
   g.fillStyle = "#7c3320";
   write(g, "SOLD", sx + sw / 2, sy + 23, 19, FACE, 700, sw - 10);
   write(g, "OUT", sx + sw / 2, sy + 41, 19, FACE, 700, sw - 10);
+  const [tx, ty, tw, th] = THANK_YOU;
+  g.fillStyle = "#e6d3a3"; g.fillRect(tx, ty, tw, th);
+  g.strokeStyle = "#8a6a34"; g.lineWidth = 3; g.strokeRect(tx + 2, ty + 2, tw - 4, th - 4);
+  g.fillStyle = INK;
+  write(g, "THANK", tx + tw / 2, ty + 17, 15, FACE, 700, tw - 8);
+  write(g, "YOU", tx + tw / 2, ty + 31, 15, FACE, 700, tw - 8);
   for (const p of PAPERS) {
     const [x, y, w, h] = p.px;
     g.save();

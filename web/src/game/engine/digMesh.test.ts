@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DigField, type Cell } from "../world/digField.ts";
+import { DigField, EYE_GAP, type Cell } from "../world/digField.ts";
 import { buildPiece, daylight, type Built, pieceOf, squareOpen } from "./digMesh.ts";
 
 const bounds = { minX: -64, maxX: 64, minZ: -64, maxZ: 64 };
@@ -85,4 +85,29 @@ test("a cut re-draws in a few milliseconds even in hollow ground", () => {
   for (let n = 0; n < 10; n++) buildPiece(f, [0, -1, 0], lawn);
   assert.ok((performance.now() - t) / 10 < 40);
   console.log("piece ms", ((performance.now() - t) / 10).toFixed(2));
+});
+
+test("no wall is cut open by the edge of a wide phone screen, wherever the body stands in a tunnel", () => {
+  const near = 0.045, tall = Math.tan(70 * Math.PI / 360), wide = tall * 844 / 390;
+  // the lens cuts whatever lies in the near rectangle: its farthest corner is the closest rock may come
+  const lens = near * Math.hypot(1, tall, wide);
+  let closest = Infinity;
+  for (let seed = 0; seed < 12; seed++) {
+    const f = new DigField(() => 0, bounds, () => null, seed * 7919);
+    for (let i = 0; i < 6; i++) for (const j of [-9, -8]) f.dig([i, j, 4 + seed]);
+    const parts = around(f, [3, -9, 4 + seed]);
+    for (const [ox, oz] of [[0.32, 0.32], [0.68, 0.32], [0.5, 0.68], [0.68, 0.68]]) for (const i of [2, 3, 4, 5]) {
+      const y = f.roof(i + ox, -8.5, 4 + seed + oz) - EYE_GAP, at = f.eye(i + ox, y, 4 + seed + oz);
+      for (const { rock: g } of parts) for (let t = 0; t < g.index.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((e) => g.position.slice(g.index[t + e] * 3, g.index[t + e] * 3 + 3));
+        if (Math.abs(a[0] - at.x) > 2 || Math.abs(a[1] - y) > 2 || Math.abs(a[2] - at.z) > 2) continue;
+        // points across the face are near enough together to stand for it
+        for (let u = 0; u <= 6; u++) for (let v = 0; u + v <= 6; v++) {
+          const p = [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * u / 6 + (c[k] - a[k]) * v / 6);
+          closest = Math.min(closest, Math.hypot(p[0] - at.x, p[1] - y, p[2] - at.z));
+        }
+      }
+    }
+  }
+  assert.ok(closest > lens, `rock ${closest.toFixed(3)} m from the eye, and the lens reaches ${lens.toFixed(3)}`);
 });

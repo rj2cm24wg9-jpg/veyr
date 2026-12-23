@@ -14,6 +14,8 @@ export const MAX_CHANGES = 24000;
 export const LAMP = 90;
 /** One block up is walked, as a stride; two is a wall. */
 export const STEP = 1.08;
+/** Drawn rock bulges past its block, so any nearer than this a wide phone screen cuts through the wall and shows the sky. */
+export const EYE_GAP = 0.5;
 const RADIUS = 0.3;
 
 export const cellKey = (i: number, j: number, l: number) => ((i + 512) * 1024 + (l + 512)) * 128 + (j + 64);
@@ -208,6 +210,15 @@ export class DigField {
     if (!this.touched(i, l) && y >= this.height(x, z) - 0.6) return Infinity;
     for (let j = Math.floor(y + 0.05); j <= y + reach; j++) if (j > y && this.solid(i, j, l)) return j;
     return Infinity;
+  }
+  /** Where the eye goes for a body at this spot: EYE_GAP clear of any wall beside it. */
+  eye(x: number, y: number, z: number) {
+    const i = Math.floor(x), j = Math.floor(y), l = Math.floor(z);
+    if (this.solid(i - 1, j, l)) x = Math.max(x, i + EYE_GAP);
+    if (this.solid(i + 1, j, l)) x = Math.min(x, i + 1 - EYE_GAP);
+    if (this.solid(i, j, l - 1)) z = Math.max(z, l + EYE_GAP);
+    if (this.solid(i, j, l + 1)) z = Math.min(z, l + 1 - EYE_GAP);
+    return { x, z };
   }
   /** Room for a body: nothing solid between knee and crown, all round. */
   fits(x: number, feet: number, z: number, tall: number) {

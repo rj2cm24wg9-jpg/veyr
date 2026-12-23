@@ -92,7 +92,7 @@ try {
   await against("2-heap", mid[0] + 3, mid[1], -Math.PI / 2, (near) => { const d = near(...mid); log("nearest the middle of the heap", d.toFixed(2)); assert.ok(d > 1.3 && d < 1.8); });
   await against("3-tub", 17000 + p.at74.x + 2.4, 74, -Math.PI / 2, (near) => { const d = near(17000 + p.at74.x, 74); log("nearest the middle of the tub", d.toFixed(2)); assert.ok(d > 0.79 && d < 1.3); });
   // back against the stop, looking up the gallery: the camera stays inside the mine, as it would with nothing there
-  await V("teleport", 17000 + p.stop.x, 84.5, "mine"); await V("face", Math.PI, 0.3); await V("camDistance", 5.4); await settle(12);
+  await V("teleport", 17000 + p.stop.x, 84.5, "mine"); await V("face", Math.PI, 0.3); await V("camDistance", 5.4); await page.waitForTimeout(3000); // it eases into place
   const eye = await page.evaluate(() => window.__veyr.perspective().eye);
   log("camera at z", eye[2].toFixed(2));
   assert.ok(eye[2] > 80 && eye[2] < 86.25, "the camera is in the rock");

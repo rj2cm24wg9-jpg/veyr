@@ -33,24 +33,32 @@ export class Stock {
   private kept?: string;
   constructor(kept?: string) { this.kept = kept; }
   private owner = "";
-  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.soldAt }); }
-  /** The game hour of the last sale: resting can skip the night without the stall ever being seen shut. */
-  private soldAt?: number;
-  private newDay(hour: number) {
-    const from = this.soldAt;
-    if (from === undefined) return;
-    const gone = (hour - from + 24) % 24; // nearly a whole day is the realm setting its clock back a little
-    if (gone < 23 && gone >= (DAWN - from + 24) % 24) this.restock();
+  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen }); }
+  /** The last game hour it was told. */
+  private seen?: number;
+  /** Told the hour as the clock moves, so a dawn is seen once however it came: waited for, or slept through. */
+  tick(hour: number) {
+    const from = this.seen;
+    if (from === undefined) return void (this.seen = hour);
+    const gone = (hour - from + 24) % 24, toDawn = (DAWN - from + 24) % 24;
+    if (gone >= 23) return; // nearly a whole day is the realm setting its clock back a little
+    this.seen = hour;
+    if (toDawn > 0 && gone >= toDawn) {
+      this.sync();
+      this.seen = hour;
+      this.restock();
+    }
   }
   /** Another character may be playing in the same tab: theirs is another note. */
   sync() { if (this.kept && this.owner !== whose()) this.load(); }
   /** As the character left it, unless a night has passed since. */
   load() {
+    this.seen = undefined;
     this.owner = whose();
     this.restock(false); // full, without writing over the note
     const n = this.kept ? recall(this.kept) : undefined;
     if (!n || n.age > AWAY_MS) return;
-    if (typeof n.v.hour === "number" && n.v.hour >= 0 && n.v.hour < 24) this.soldAt = n.v.hour;
+    if (typeof n.v.hour === "number" && n.v.hour >= 0 && n.v.hour < 24) this.seen = n.v.hour;
     for (const item of ITEMS) {
       const q = n.v[item];
       if (typeof q === "number" && Number.isInteger(q) && q >= 0 && q <= STOCK[item]) this.left[item] = q;
@@ -63,7 +71,7 @@ export class Stock {
   hold(item: string, n: number, hour?: number): (() => void) | null {
     if (!(item in STOCK)) return () => {};
     this.sync();
-    if (hour !== undefined) this.newDay(hour);
+    if (hour !== undefined) this.tick(hour);
     const k = item as Item, waiting = this.asked[k] ?? 0;
     if (n > this.left[k] - waiting) return null;
     this.asked[k] = waiting + n;
@@ -78,16 +86,15 @@ export class Stock {
     return done !== null;
   }
   sold(item: string, n: number, hour?: number) {
+    if (hour !== undefined) this.tick(hour);
     if (!(item in STOCK) || !(n > 0)) return;
     this.sync();
     this.left[item as Item] = Math.max(0, this.left[item as Item] - Math.floor(n));
-    this.soldAt = hour;
     this.dirty = true;
     this.keep();
   }
   restock(save = true) {
     this.left = { ...STOCK };
-    this.soldAt = undefined;
     this.night = false;
     this.dirty = true;
     if (save) this.keep();
@@ -97,7 +104,7 @@ export class Stock {
   clock(closing: Closing, gap: number) {
     const stowed = closing.done("goods") === 1;
     const morning = gap > AWAY_MS || (this.night && !stowed);
-    if (morning) this.restock();
+    if (morning && (gap > AWAY_MS || this.seen === undefined)) this.restock(); // else tick() has it
     if (stowed) this.night = true;
     return morning;
   }

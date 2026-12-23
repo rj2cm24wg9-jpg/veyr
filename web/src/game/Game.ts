@@ -7266,6 +7266,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (sim) {
         hour = (hour + dt / 90) % 24;
+        corrinStock.tick(hour); // a new morning fills Corrin's counter
         playTime += rdt;
         combatT = Math.max(0, combatT - dt);
       }

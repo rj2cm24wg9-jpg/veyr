@@ -119,8 +119,9 @@ describe("buying from Corrin", () => {
     const s = new Stock();
     s.sold("wpn_stone_pick", 1, 6.6);
     assert.equal(s.hold("wpn_stone_pick", 1, 7), null);
-    s.sold("wpn_hunting_bow", 1, 6.4);
-    assert.ok(s.hold("wpn_hunting_bow", 1, 6.55));
+    const night = new Stock();
+    night.sold("wpn_hunting_bow", 1, 6.4);
+    assert.ok(night.hold("wpn_hunting_bow", 1, 6.55));
   });
   it("tells the shop window which buttons to grey, without holding anything back", () => {
     const s = new Stock();
@@ -131,6 +132,31 @@ describe("buying from Corrin", () => {
     assert.ok(s.has("wpn_stone_pick", 7));
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     assert.match(game.slice(game.indexOf("  function shopView("), game.indexOf("  function buy(")), /corrinStock\.has\(it, hour\)/);
+  });
+  it("sees the dawn a rest skips to, whenever in the morning the sale was", () => {
+    const s = new Stock();
+    for (let h = 6.6; h < 7; h += 0.1) s.tick(h);
+    s.sold("wpn_stone_pick", 1, 7);
+    for (let h = 7; h < 18.5; h += 0.5) s.tick(h);
+    assert.equal(s.has("wpn_stone_pick", 18.5), false);
+    s.tick(6.6); // the bedroll
+    assert.equal(s.left.wpn_stone_pick, 1);
+  });
+  it("fills the counter once a morning, not again as the stall opens up", () => {
+    const s = new Stock();
+    const shut = { done: () => 1 } as unknown as Parameters<InstanceType<typeof Stock>["clock"]>[0];
+    const open = { done: () => 0 } as unknown as Parameters<InstanceType<typeof Stock>["clock"]>[0];
+    s.tick(5);
+    s.tick(6.6);
+    assert.equal(s.clock(shut, 16), false); // still under the counter
+    s.sold("wpn_stone_pick", 1, 6.65);
+    s.tick(6.9);
+    assert.equal(s.clock(open, 16), true, "the morning is still told, for the windfall");
+    assert.equal(s.left.wpn_stone_pick, 0);
+  });
+  it("is told the hour by the game's clock, every frame it moves", () => {
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    assert.match(game, /hour = \(hour \+ dt \/ 90\) % 24;\s*corrinStock\.tick\(hour\);/);
   });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");

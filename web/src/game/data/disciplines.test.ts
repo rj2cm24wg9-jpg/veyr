@@ -102,5 +102,25 @@ test("a codex saved before Techniques existed opens what its record has already 
   const v = disciplinesView(12, { c: old, deaths: 0 }, ["reaping"]);
   assert.equal(v.used, 1);
   assert.equal(v.list.find((d) => d.id === "melee")!.techniques.find((t) => t.id === "reaping")!.focused, true);
-  assert.equal(v.list.find((d) => d.id === "archer")!.open, false);
+  // the Archer Discipline is open, but a record with no arrows landed has opened none of its Techniques
+  const archer = v.list.find((d) => d.id === "archer")!;
+  assert.equal(archer.open, true);
+  assert.ok(archer.techniques.length >= 2);
+  assert.ok(archer.techniques.every((t) => !t.open && t.needs.includes("Deadeye")));
+});
+
+test("the Archer's Techniques open with arrows landed (Deadeye) and the level, not with either alone", () => {
+  const draw = technique("steadydraw")!;
+  const nock = technique("quicknock")!;
+  const deadeye = MARKS.find((m) => m.id === "deadeye")!;
+  assert.equal(draw.discipline, "archer");
+  assert.equal(nock.discipline, "archer");
+  const one = ctx({ bo: deadeye.at[0] });
+  const two = ctx({ bo: deadeye.at[1] });
+  assert.equal(techniqueOpen(draw, draw.level - 1, two), false, "Deadeye without the level");
+  assert.equal(techniqueOpen(draw, LEVEL_CAP, ctx({ bo: deadeye.at[0] - 1 })), false, "the level without Deadeye");
+  assert.equal(techniqueOpen(draw, draw.level, one), true);
+  assert.equal(techniqueOpen(nock, LEVEL_CAP, one), false, "Quick Nock asks for Deadeye II");
+  assert.equal(techniqueOpen(nock, nock.level, two), true);
+  assert.match(techniqueNeeds(nock, nock.level, one), /Deadeye II \(\d+\/\d+\)/);
 });

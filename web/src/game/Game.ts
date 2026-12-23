@@ -32,7 +32,7 @@ import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
-import { BOSSES, type BossDef } from "./data/bosses.ts";
+import { BOSSES, bossHp, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
@@ -102,7 +102,7 @@ import { REALM_API } from "../net/api";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
-import { ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
+import { ClaimQueue, DownWatch, EncounterJoiner, ParryGate, PoolSizer, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import { HARVEST, isWild } from "./systems/wildlife/species";
 import { uniqueKillHeal, uniqueOnHit } from "./systems/combat/uniques";
@@ -1175,6 +1175,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const revChan = new ReviveChannel();
   let downed = false;
   const encJoin = new EncounterJoiner();
+  const poolSizer = new PoolSizer();
+  let wasInArena = false;
   const parryGate = new ParryGate();
   let reviveBusy = false;
   let lastBossSt = "";
@@ -4550,11 +4552,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const spDef = swingSpecial && ff("cb13") ? specialOf(w.family, swingSpecial) : undefined;
     // a bow looses along a narrow line out to its own range (systems/combat/bow.ts)
     const bwDef = w.family === "bow" ? bowAttack(swingSlot) : undefined;
-    // DISC-01: Reaping widens and lengthens the third light blow; a bow's line is left as it is
-    const reach = w.range + (bwDef ? bwDef.reach : spDef ? spDef.reach : gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7) + (bwDef ? 0 : tech.reachAdd(P.action));
+    // DISC-01: Reaping widens and lengthens the third light blow; DISC-02: Steady Draw lengthens a bow's full draw
+    const reach = w.range + (bwDef ? bwDef.reach : spDef ? spDef.reach : gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7) + (bwDef ? tech.drawReach(swingSlot) : tech.reachAdd(P.action));
     const arc = bwDef?.arc ?? (spDef?.arc ?? gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2)) * tech.arcMul(P.action);
     // DISC-01: Bloodrush makes this blow a certain critical; Kindled Blade bursts where it first lands
     const rush = tech.rush(playTime);
+    // DISC-02: Quick Nock makes the arrow loosed after a clean roll a certain critical
+    const nock = !!bwDef && tech.nocked(playTime);
     let firstHit: { x: number; z: number } | null = null;
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
@@ -4568,7 +4572,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
     const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
     const ripo = Math.max(ripOld, ripNew);
-    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1);
+    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? (1 + marks.bow) * tech.drawMul(swingSlot) : 1);
     const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
@@ -4588,7 +4592,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         floater("Smack!", x, P.y + 2.6, z, "crit");
       }
       // a critical blow by luck; an opening by craft (a reeling foe, or a blade in the back)
-      const crit = rush || rng() < tm.crit;
+      const crit = rush || nock || rng() < tm.crit;
       if (crit) swingCrit = true;
       if (crit) dmg = Math.round(dmg * CRIT_MUL);
       if (open) dmg = Math.round(dmg * (ff("cb14") ? openingMulFor(openWord, !!dgDef, openUnaware) : dgDef ? openingMul(w.family, openWord) : 1.25) * tm.opening);
@@ -4654,6 +4658,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zb.fighting) strike(zb.x, zb.z, 1.1, () => tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8));
       for (const m of zb.adds) if (m.alive) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
     }
+    // the readied arrow is spent once loosed, whether or not it lands
+    if (nock) tech.spendNock();
     if (bwDef) {
       const struck = arrowTargets(inLine, swingSlot);
       for (const t of struck) t.go();
@@ -5013,6 +5019,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             P.stam = Math.min(P.maxStam, P.stam + 20 * tm.rollCost * (1 - marks.roll));
             floater("Slipstream", P.x, P.y + 2.6, P.z, "info");
           }
+          if (clean.nock) floater("Nocked", P.x, P.y + 2.6, P.z, "info");
           if (clean.cinder) fireBurst(P.x, P.z, TECH.cinderRadius, Math.max(1, Math.round(TECH.cinderDamage * tm.ember)), "Cinder Step");
         }
       }
@@ -6518,6 +6525,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const arena = (q: PlayerState) => q.zone === zb.def.zone && !q.dead && Math.hypot(q.x - A.x, q.z - A.z) < A.r - 1.5;
       const inArena = online ? env.players().some(arena) : arena(P);
       const runs = !online || online.room.isRunner;
+      // MPT-06: save our place as we cross in, so the realm counts us when it sizes the fight
+      const here = !!online && !online.realm.solo && !rematch && arena(P);
+      if (here && !wasInArena) void heartbeat();
+      wasInArena = here;
       // MP-30: tell the realm we are inside this arena (it locks the party size and lets it grow for 20 s)
       if (online && mpB() && !online.realm.solo && !rematch) {
         const here = !P.dead && !worldFlags[zb.def.flag] && arena(P);
@@ -6543,17 +6554,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (runs && inArena && (!worldFlags[zb.def.flag] || rematch === zb.def.id) && zb.st === "dormant") {
         zb.startIntro();
         // a new fight, sized for whoever is in the arena: the server picks the health
-        if (online && !rematch)
-          rpc<Record<string, BossJson>>("vm_boss_reset", { p_boss: zb.def.id })
-            .then((all) => {
-              const st = all?.[zb.def.id];
-              if (!online || !st) return;
-              online.boss[zb.def.id] = st;
-              parryGate.reset(zb.def.id);
-              zb.setMax(st.max);
-              online.room.event({ k: "bmax", b: zb.def.id, m: st.max }, true);
-            })
-            .catch(() => {});
+        if (online && !rematch) {
+          sizePool(zb);
+          if (!online.realm.solo && !mpB()) poolSizer.begin();
+        }
+      }
+      // MPT-06: the realm counts saved places; ask again while it has counted fewer than stand here (not once a blow landed)
+      if (online && runs && !rematch) {
+        if (!zb.fighting || zb.hp < zb.max) poolSizer.stop();
+        else if (poolSizer.due(dt * 1000, zb.max < bossHp(zb.def, env.players().filter(arena).length))) sizePool(zb);
       }
       if (zb.st === "intro" && lastBossSt !== "intro") {
         introSeen = true;
@@ -6571,7 +6580,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         bossDoneT = 1.4;
         doneBoss = zb.def.id;
       }
-    }
+    } else wasInArena = false;
     {
       if (rewardWaiting && mode === "play" && !P.dead) {
         rewardWaiting = false;
@@ -7682,6 +7691,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       })
       .catch(netError);
     return est;
+  }
+
+  /** The realm sizes a new fight for the fighters whose saved place is in the arena, and everyone is told the health. */
+  function sizePool(b: Boss) {
+    const id = b.def.id;
+    rpc<Record<string, BossJson>>("vm_boss_reset", { p_boss: id })
+      .then((all) => {
+        const st = all?.[id];
+        if (!online || !st) return;
+        online.boss[id] = st;
+        parryGate.reset(id);
+        b.setMax(st.max);
+        online.room.event({ k: "bmax", b: id, m: st.max }, true);
+      })
+      .catch(() => {});
   }
 
   /** A boss fell in a shared world: the server already paid every fighter once. Show what we got. */
@@ -9326,14 +9350,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     talents: () => ({ ...talents, free: talentFree(level, talents), maxHp: P.maxHp, maxStam: P.maxStam }),
     /** DISC-01: what is open, what is in focus, and what the focused Techniques would do right now */
-    techniques: () => ({ open: openTechniques(level, { c: markCodex(), deaths }), focus: [...focus], slots: focusSlots(level), rush: tech.rush(playTime), kindled: tech.kindled(playTime), speedMul: tech.speedMul(playTime), standWait: tech.standWait(playTime), shock: tech.shockRadius(), glint: tech.glintRange(), queued: techQueue.length, ready: techReady, banner: banner?.title ?? "" }),
+    techniques: () => ({ open: openTechniques(level, { c: markCodex(), deaths }), focus: [...focus], slots: focusSlots(level), rush: tech.rush(playTime), nocked: tech.nocked(playTime), kindled: tech.kindled(playTime), speedMul: tech.speedMul(playTime), standWait: tech.standWait(playTime), shock: tech.shockRadius(), glint: tech.glintRange(), queued: techQueue.length, ready: techReady, banner: banner?.title ?? "" }),
     /** test hook: counts toward a codex tally a Mark reads (parries, dodges, falls, em, ga, crafts), then re-reads Marks and Techniques */
-    tally: (k: "parries" | "dodges" | "falls" | "em" | "ga" | "crafts", n: number) => {
+    tally: (k: "parries" | "dodges" | "falls" | "em" | "ga" | "bo" | "crafts", n: number) => {
       codex[k] = (codex[k] ?? 0) + n;
       // PROG-01: where a realm keeps the evidence, its count is the one a Mark is judged on
       if (realmMarks && (k === "parries" || k === "dodges" || k === "falls")) realmMarks = { ...realmMarks, [k]: realmMarks[k] + n };
       if (realmMarks && k === "em" && realmMarks.burns !== undefined) realmMarks = { ...realmMarks, burns: realmMarks.burns + n };
       if (realmMarks && k === "ga" && realmMarks.gathers !== undefined) realmMarks = { ...realmMarks, gathers: realmMarks.gathers + n };
+      if (realmMarks && k === "bo" && realmMarks.arrows !== undefined) realmMarks = { ...realmMarks, arrows: realmMarks.arrows + n };
       checkDeeds();
       return codex[k];
     },

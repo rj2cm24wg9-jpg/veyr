@@ -6,6 +6,17 @@
 
 - An item gathered, a craft or a quest step in the last few seconds before a reload or a closed tab was lost without a word: the save takes a moment (a compressed copy of the whole world), and a page that is going away does not give it that. Now, while such a change is not yet on the device, the browser asks before leaving ("Leave site?"). Stay, and the save finishes within a couple of seconds; leave, and you chose to. Where you stand and the play clock alone never ask: they are written on leaving as before.
 
+### The Archer Discipline opens (DISC-02)
+
+- The journal's Archer shelf was closed, waiting for the bow. It is open now, with two Techniques that, like the others, are never bought: they open with the level and with the Deadeye Mark (arrows landed on foes).
+- **Steady Draw** (level 8, Deadeye I): a full draw carries 4 metres further and lands 25% harder. Quick loosing is unchanged.
+- **Quick Nock** (level 14, Deadeye II): rolling through an attack readies your next arrow; loosed within 3 seconds, it is a certain critical. It is spent with the arrow, whether or not it lands.
+- Both take a focus slot like any other Technique, so a character still chooses what kind of fighter to be today.
+
+### A boss is sized for everyone who walks in (MPT-06)
+
+- A party that entered an arena together could meet a boss with health for only two or three of them, because the realm counts saved places and a client saves its place only every few seconds. Each player's place is now saved as they cross in, and for the first moments of a fight the realm is asked again while the pool is smaller than the party. Once a blow has landed the size stands, as before. No database change.
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

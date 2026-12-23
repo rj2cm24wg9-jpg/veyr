@@ -1,7 +1,7 @@
 // A room built by hand in first person, then lived in: bed, chest and workbench. On a production preview:
 //   node scripts/homestead-interior.mjs --url http://127.0.0.1:4184/ --out <dir> [--touch]
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { arg, open, tap } from "./lib/harness.mjs";
 
 const out = arg("out", "homestead-interior"), touch = process.argv.includes("--touch"), label = touch ? "mobile" : "desktop";
@@ -134,6 +134,24 @@ try {
   await says("Open storage chest · 1/16 full");
   await V("face", 0.4, -0.9);
   await shot("6b-ceiling");
+  // boards, not a flat slab: count the seams and grain lines crossing three level lines of the ceiling
+  const edges = await page.evaluate(async (src) => {
+    const img = new Image(); img.src = src; await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+    c.drawImage(img, 0, 0);
+    return [0.3, 0.42, 0.66].map((row) => {
+      const { data } = c.getImageData(img.width * 0.25, img.height * row, img.width * 0.5, 1);
+      let n = 0, was = false;
+      for (let i = 4; i < data.length; i += 4) {
+        const step = Math.abs(data[i] + data[i + 1] - data[i - 4] - data[i - 3]) > 12;
+        if (step && !was) n++;
+        was = step;
+      }
+      return n;
+    });
+  }, "data:image/png;base64," + readFileSync(`${out}/${label}-6b-ceiling.png`, "base64"));
+  console.log("ceiling edges on three lines:", edges.join(", "));
+  assert.ok(edges.reduce((a, b) => a + b) >= 12, `the ceiling reads as a flat slab: ${edges}`);
   await V("teleport", X(53), Z(35.9), "over");
   await V("face", -0.35, 0.3);
   await shot("7-after-reload");

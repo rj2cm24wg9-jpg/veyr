@@ -10,6 +10,11 @@ import type { Colliders } from "./collide";
 
 const timber = 0x805033;
 const oak = 0xc89152;
+const seam = 0x6b4329;
+/** Honey, oak and weathered plank in turn, the grain in each, and where each ceiling board's two lengths meet. */
+const CEILING_PLANKS = [0xd6a262, 0xb57c46, 0xc89152, 0x9c6b42];
+const CEILING_GRAIN = [0xb5854f, 0x986a3b, 0xa87640, 0x835834];
+const CEILING_BUTTS = [-0.52, 0.34, -0.16, 0.6, -0.38];
 const iron = 0x454d50;
 const stone = 0x8f8e7d;
 const radians = (p: Piece) => p.turn * Math.PI / 2;
@@ -39,12 +44,25 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
   if (kind === "bed") return bedrollGeometry();
   return model((box, cylinder) => {
     if (kind === "floor" || kind === "roof") {
-      const y = kind === "roof" ? PLOT.height : deckY - 0.1;
-      // a roof is seen from underneath, away from the sky: paler boards there so the ceiling is not a black slab
-      // the roof fills its whole cell, or the sky shows between neighbouring panels
-      const span = kind === "floor" ? 1.98 : 2.004; // a hair past the posts' outer faces, so the two never share a plane
-      box(0, kind === "floor" ? WOOD_DECK_BOTTOM + 0.085 : y - 0.07, 0, span, 0.17, span, kind === "floor" ? timber : oak);
-      for (let i = 0; i < 5; i++) box((i - 2) * 0.4, y + 0.045, 0, 0.38, 0.11, 1.97, kind === "roof" ? [0x444d49, 0x576058][i % 2] : [oak, 0xbb8048][i % 2]);
+      const roof = kind === "roof", y = roof ? PLOT.height : deckY - 0.1;
+      // the roof fills its whole cell (a hair past the posts' outer faces), or the sky shows between neighbouring panels;
+      // its slab is dark, and is what shows between the ceiling boards
+      box(0, roof ? y - 0.07 : WOOD_DECK_BOTTOM + 0.085, 0, roof ? 2.004 : 1.98, 0.17, roof ? 2.004 : 1.98, roof ? seam : timber);
+      for (let i = 0; i < 5; i++) box((i - 2) * 0.4, y + 0.045, 0, 0.38, 0.11, 1.97, roof ? [0x444d49, 0x576058][i % 2] : [oak, 0xbb8048][i % 2]);
+      if (roof) {
+        // Seen from indoors: planks running front to back, butted at staggered places, on a joist across. All of it is
+        // part of the roof's one mesh, so it is lit by the same fires and costs no draw.
+        for (let i = 0; i < 5; i++) {
+          const butt = CEILING_BUTTS[i];
+          for (const [from, to, shade] of [[-0.99, butt - 0.007, i], [butt + 0.007, 0.99, i + 2]]) {
+            const x = (i - 2) * 0.4, mid = (from + to) / 2, long = to - from, plank = shade % CEILING_PLANKS.length;
+            box(x, y - 0.165, mid, 0.376, 0.02, long, CEILING_PLANKS[plank]);
+            // two lines of grain running the plank's length, so its direction reads from right underneath
+            for (const [across, part] of [[-0.09, 0.82], [0.065, 0.58]]) box(x + (shade % 2 ? -across : across), y - 0.176, mid + (shade % 2 ? 0.04 : -0.04) * long, 0.011, 0.003, long * part, CEILING_GRAIN[plank]);
+          }
+        }
+        box(0, y - 0.21, 0, 2.004, 0.09, 0.16, timber);
+      }
     } else if (kind === "wall" || kind === "doorway" || kind === "fence") {
       const wall = kind !== "fence";
       for (const x of [-0.915, 0.915]) box(x, wall ? 1.2 : 0.52, 0, 0.17, wall ? 2.4 : 1.04, 0.24, timber);

@@ -347,3 +347,43 @@ test("by somebody's door of a morning: the stretch, then good morning to you, th
     c.dispose();
   }
 });
+
+test("a working day on every tier: they break off for a word with a neighbour, or a stretch, and then get on with it", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const work = ["sweep", "hoe", "draw", "feed", "hammer", "stow"], far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  type M = { job?: { id: string; stops: { clip?: string }[] }; beat: number; to: object; yawn: number; at: number; path: unknown[]; p: { x: number; z: number; yaw: number; clip: string } };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const members = (c as unknown as { members: M[] }).members, was = new Map<string, M["p"] & { at: number; paused: boolean; from: string }>();
+    const stretched = new Set<string>(), resumed = new Set<string>(), said = new Set<string>();
+    let faced = 0, hours = 0, paused = 0;
+    for (let i = 0; i < 6000; i++) {
+      c.update(0.05, false, true, () => 0, (x, z) => ({ x, z }), far, cam, 10.5, []);
+      c.eachSpeech((_id, _x, _y, _z, text) => said.add(text));
+      for (const m of members) {
+        const id = m.job?.id;
+        if (!id) continue;
+        const b = was.get(id), on = m.beat > 0 && ["talk", "idle"].includes(m.p.clip) && work.includes(m.job!.stops[m.at].clip ?? ""), up = m.p.clip === "wake", now = (on || up) && !m.path.length;
+        if (now) paused++;
+        hours++;
+        if (up) stretched.add(id);
+        if (on) {
+          const o = members.find((q) => q.p === m.to)!;
+          assert.ok(Math.hypot(o.p.x - m.p.x, o.p.z - m.p.z) < 8, "a neighbour, not somebody across the village");
+          if (m.beat < 1 && Math.cos(m.p.yaw - Math.atan2(o.p.x - m.p.x, o.p.z - m.p.z)) > 0.99) faced++;
+        }
+        if (now && b?.paused) assert.ok(Math.hypot(m.p.x - b.x, m.p.z - b.z) < 0.02, `${id} stands still for it`);
+        if (b?.paused && !now && m.at === b.at) { assert.equal(m.p.clip, m.job!.stops[m.at].clip, `${id} takes the same work up again`); resumed.add(id); }
+        was.set(id, { ...m.p, at: m.at, paused: now, from: "" });
+      }
+    }
+    assert.ok(stretched.size >= 2, `${tier}: ${[...stretched]} stretch`);
+    assert.ok(resumed.size >= 4, `${tier}: ${[...resumed]} go back to it`);
+    assert.ok(faced > 0, `${tier}: neighbours face each other`);
+    assert.ok(["How goes it?", "Warm work, this.", "All well?", "Nearly done?"].some((l) => said.has(l)), `${tier}: somebody calls across`);
+    assert.ok(["Getting there.", "Can't complain.", "Slow but sure.", "Ask me at supper."].some((l) => said.has(l)), `${tier}: and is answered`);
+    assert.ok(paused / hours < 0.2, `${tier}: mostly they work (${(paused / hours).toFixed(2)} paused)`);
+    c.dispose();
+  }
+});

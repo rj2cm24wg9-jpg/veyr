@@ -594,7 +594,8 @@ export class RealSkin {
         sw[i * 4] = 1;
         col[i * 3] = part.color.r; col[i * 3 + 1] = part.color.g; col[i * 3 + 2] = part.color.b;
         pbr[i * 2] = part.metal ? 0.4 : 0.85;
-        pbr[i * 2 + 1] = part.metal ? 0.85 : 0;
+        // half metal: there is nothing in the scene to reflect, so a fully metallic plate renders near black
+        pbr[i * 2 + 1] = part.metal ? 0.45 : 0;
       }
       geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
       geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));

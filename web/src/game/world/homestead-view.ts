@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, terrainSamples, WOOD_DECK_BOTTOM, WOOD_DECK_TOP, woodDeckFit, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
@@ -90,7 +91,7 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
 export function createHomesteadView(col: Colliders, groundAt: (x: number, z: number) => number) {
   const root = new THREE.Group();
   root.name = "Hearthfen homestead";
-  const solid = tag(new THREE.MeshLambertMaterial({ vertexColors: true }), "building");
+  const solid = tag(surface({ vertexColors: true }), "building");
   const preview = tag(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), "building");
   // A single 2 m cell outline that follows the ghost, showing the snap cell.
   const grid = tag(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([

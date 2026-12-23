@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { Batch, boxUV, prep, tint } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
@@ -352,9 +353,10 @@ export function palisade(ctx: Ctx, cx: number, cz: number, r: number, gaps: numb
     const h = 3.0 + rr() * 1.1;
     const y = ctx.h(x, z);
     const f = new Frame(x, y, z, -a);
-    const stake = new THREE.CylinderGeometry(0.19, 0.21, h, 6);
+    // open-ended: the foot is buried and the point covers the top
+    const stake = new THREE.CylinderGeometry(0.19, 0.21, h, 6, 1, true);
     put(ctx, "bark", stake, f, 0, h / 2 - 0.3, 0, (rr() - 0.5) * 0.08, 0, 0.06, 0xffffff);
-    put(ctx, "bark", new THREE.ConeGeometry(0.19, 0.5, 6), f, 0, h - 0.05, 0, 0, 0, 0.06, 0xd8c8b0);
+    put(ctx, "bark", new THREE.ConeGeometry(0.19, 0.5, 6, 1, true), f, 0, h - 0.05, 0, 0, 0, 0.06, 0xd8c8b0);
     if (i % 3 === 0) ctx.col.circle(x, z, 0.55);
   }
   for (const g of gaps) {
@@ -386,7 +388,7 @@ export function bellFrame(ctx: Ctx, x: number, z: number, rot: number) {
   const bell = new THREE.Group();
   const bm = new THREE.Mesh(
     new THREE.LatheGeometry([new THREE.Vector2(0.06, 0), new THREE.Vector2(0.22, 0.05), new THREE.Vector2(0.28, 0.35), new THREE.Vector2(0.42, 0.62), new THREE.Vector2(0.44, 0.68), new THREE.Vector2(0.0, 0.68)], 16),
-    new THREE.MeshPhongMaterial({ color: 0xa8743a, shininess: 70, specular: 0x886644 }),
+    surface({ color: 0xcc9450, roughness: 0.36, metalness: 0.9 }),
   );
   bm.rotation.x = Math.PI;
   bm.position.y = -0.05;

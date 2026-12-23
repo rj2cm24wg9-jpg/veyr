@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { InstancedBufferAttribute } from "three";
 import { ORES, seamDamage, SEAM_RESPAWN_SECONDS, type Ore } from "../data/mining.ts";
-import { changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt } from "./seam-state.ts";
+import { changed, LONG_AGO, LUMPS, lumpsFor, settled, SPENT_PLAYED, sproutsAt, heapAt, HEAP_GROWN, HEAP_LOW } from "./seam-state.ts";
 import { noteBreak, sinceBreak } from "./seam-memory.ts";
 import { seamMesh } from "./seam-rock.ts";
 
@@ -109,4 +109,26 @@ test("sprouts pick up after a reload where they were, for the character who brok
   const show = rock.seam("mined", 1, 4, 3, false);
   for (const left of [3, 2, 1, 0]) show(left);
   assert.ok(sinceBreak("mined")! < 5);
+});
+
+test("spent, sprouting and ready each stand at their own height, and never drop back", () => {
+  assert.equal(heapAt(0, SEAM_RESPAWN_SECONDS), HEAP_LOW, "spent: flat until the first sprout");
+  assert.equal(heapAt(SPENT_PLAYED, SEAM_RESPAWN_SECONDS), HEAP_LOW);
+  let last = HEAP_LOW, sprouts = 0;
+  const steps = new Set<string>();
+  for (let age = 0; age <= SEAM_RESPAWN_SECONDS + 20; age += 0.5) {
+    const h = heapAt(age, SEAM_RESPAWN_SECONDS), n = sproutsAt(age, SEAM_RESPAWN_SECONDS);
+    assert.ok(h >= last && n >= sprouts, `age ${age}`);
+    if (n > sprouts) steps.add(last.toFixed(3)); // each sprout opens on a heap that has finished its last step
+    last = h; sprouts = n;
+  }
+  assert.equal(steps.size, LUMPS);
+  assert.ok(Math.abs(last - HEAP_GROWN) < 1e-9);
+  // the rubble has no collider, so it must stay low; and every whole rock stands well above it
+  assert.ok(HEAP_GROWN <= 1);
+  for (const shape of ["boulder", "pillar", "wall"] as const) {
+    const geo = seamMesh(shape, 1).mesh.geometry;
+    geo.computeBoundingBox();
+    assert.ok(geo.boundingBox!.max.y > HEAP_GROWN * 1.5, shape);
+  }
 });

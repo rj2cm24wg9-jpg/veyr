@@ -85,6 +85,18 @@ try {
   await hold(800);
   await shot("4-yield");
   assert.equal(await count("mat_copper"), had + 3);
+  // the stages, from across the gallery and a little aside, so the seam is not behind the player
+  const aside = async () => {
+    await hold(null);
+    const w = await seam(id), side = Math.sign(w.x - 17004);
+    await stand("mine", w, -side * 4.2, -1.2);
+    await V("face", Math.atan2(side * 4.2, 1.2) + side * 0.3, 0.2);
+    await settle(3);
+  };
+  await aside();
+  for (const [name, s] of [["5-spent", 2.8], ["5-sprout-2", 32], ["5-sprout-5", 88], ["5-sprout-8", 146]]) { await hold(s * 1000); await shot(name); }
+  await hold(null);
+  await wallAt(id);
   await hold(80000);
   await shot("5-sprouting");
   if (!before) {
@@ -128,6 +140,10 @@ try {
     assert.equal(await strike("seam_over_stone_1"), 2);
     await page.waitForTimeout(2000);
     await shot("8-loose-rock");
+    while (await strike("seam_over_stone_1") > 0);
+    await hold(88000);
+    await shot("9-loose-rock-sprouting");
+    await hold(null);
   }
   assert.deepEqual(errors, []);
   log("PASS");

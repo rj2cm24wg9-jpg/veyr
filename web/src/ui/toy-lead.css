@@ -5,5 +5,5 @@
 .vm-toy em { display: flex; align-items: center; gap: 8px; font-style: normal; font-weight: 700; color: var(--gold); }
 .vm-toy em i { display: inline-block; font-style: normal; }
 .vm-toy.is-done { border-left-color: #7f9a55; }
-@media (orientation: portrait) { .vm-toy { top: 318px; max-width: 62vw; } }
+@media (orientation: portrait) { .vm-toy { top: 336px; max-width: 62vw; } }
 @media (min-width: 900px) and (min-height: 560px) { .vm-toy { top: 370px; width: 270px; } }

@@ -53,7 +53,7 @@ async function expect(title, step, needs = []) {
   const overlaps = () => page.evaluate(() => {
     const b = (s) => document.querySelector(s)?.getBoundingClientRect(), c = b(".vm-loop"), bad = [];
     if (c.left < 0 || c.right > innerWidth || c.top < 0 || c.bottom > innerHeight) bad.push("off screen");
-    for (const s of [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright"]) { const o = b(s); if (o && c.left < o.right && o.left < c.right && c.top < o.bottom && o.top < c.bottom) bad.push("over " + s); }
+    for (const s of [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright", ".vm-meal", ".vm-toy"]) { const o = b(s); if (o && c.left < o.right && o.left < c.right && c.top < o.bottom && o.top < c.bottom) bad.push("over " + s); }
     return bad;
   });
   // a new bar in the vitals pushes the card down as it arrives: judge where it comes to rest

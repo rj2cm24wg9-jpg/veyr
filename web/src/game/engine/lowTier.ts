@@ -1,8 +1,10 @@
+import { BEAST_MODELS, beastLow } from "./beasts.ts";
 import { meshy19Url } from "./meshy19.ts";
 
 /** PERF-02: Low-tier stand-ins: same rig, clips and KTX2 texture as the base model, fewer triangles. */
 export const LOW_TIER_MODELS: Readonly<Record<string, string>> = {
   [meshy19Url("shared_mob_wolf_a.glb")]: meshy19Url("shared_mob_wolf_a_lod1.glb"),
+  ...Object.fromEntries(BEAST_MODELS.map((u) => [u, beastLow(u)])),
 };
 
 let isLow: () => boolean = () => false;

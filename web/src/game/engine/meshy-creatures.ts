@@ -28,8 +28,8 @@ export interface MeshyCreaturesAsset {
   /** Skins / animation clips the shipped file must keep. */
   readonly skins: number;
   readonly animations: number;
-  /** 'meshy' = Meshy rig: own clips or static only; never KayKit clips. */
-  readonly rig: 'none' | 'meshy';
+  /** 'meshy' = Meshy rig, 'veyrmarch' = rigged here (scripts/beasts/): own clips only; never KayKit clips. */
+  readonly rig: 'none' | 'meshy' | 'veyrmarch';
   readonly licence: 'CC-BY-4.0';
   readonly licenceBasis: 'library-plus-terms';
 }
@@ -42,7 +42,7 @@ export const MESHY_CREATURES: readonly MeshyCreaturesAsset[] = [
     key: 'shared_mob_boar_a', file: 'shared_mob_boar_a.glb', gateClass: 'creature', tris: 3632,
     sourceFile: '05-mammals-wildlife/browser-download-20261208T151851.560200980Z-12-Meshy_AI_Boar_in_Profile_20261205_texture.glb',
     mobKind: 'boar', wiring: 'replaces-procedural',
-    skins: 0, animations: 0, rig: 'none', ...LIC,
+    skins: 1, animations: 7, rig: 'veyrmarch', ...LIC, // rigged and animated by scripts/beasts/
   },
   {
     key: 'shared_mob_raider_a', file: 'shared_mob_raider_a.glb', gateClass: 'creature', tris: 11950,
@@ -63,7 +63,7 @@ export const MESHY_CREATURES: readonly MeshyCreaturesAsset[] = [
     key: 'shared_mob_caiman_a', file: 'shared_mob_caiman_a.glb', gateClass: 'creature', tris: 11610,
     sourceFile: '00-unsorted/browser-download-20261208T162241.573039041Z-5-Meshy_AI_Amazon_Caiman_Lowpoly_20260913_animate.glb',
     mobKind: 'croc', wiring: 'replaces-procedural',
-    skins: 1, animations: 0, rig: RIG, ...LIC,
+    skins: 1, animations: 7, rig: RIG, ...LIC, // its own bones; clips by scripts/beasts/
   },
   {
     key: 'shared_mob_amberfang_a', file: 'shared_mob_amberfang_a.glb', gateClass: 'creature', tris: 2496,

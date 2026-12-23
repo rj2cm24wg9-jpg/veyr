@@ -1039,12 +1039,12 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   horse: { urls: ["/models/animal_horse.glb"], quad: true, tint: 0xb89470, roughness: 0.9 },
   // MESHY-CREATURES Batch A: the Meshy rat, boar and caiman replace the procedural
   // bodies outright (CC BY 4.0, library-plus-Terms). The rat's single clip was
-  // renamed to Walk in the shipped GLB (the MESHY-19 wolf precedent); the boar and
-  // caiman carry no clips, so they hold their bind pose while moving — the caiman
-  // reads as a lurking croc, the boar as a charging boar. The boar is unrigged, so
-  // fit() is a no-op for it: the optimiser ships it already at the kind's 1.0 m.
+  // renamed to Walk in the shipped GLB (the MESHY-19 wolf precedent). The boar and the
+  // caiman were rigged and given all seven animal clips by scripts/beasts/ (engine/beasts.ts).
+  // The rat's texture never loads (it is not on models.ts's KTX2 list), so the game keeps the
+  // procedural mouse with its winding key: Cookie's mice are clockwork.
   mouse: { urls: ["/models/shared_mob_rat_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
-  boar: { urls: ["/models/shared_mob_boar_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
+  boar: { urls: ["/models/shared_mob_boar_a.glb"], quad: true, tint: 0x9a8a78, roughness: 0.9 },
   croc: { urls: ["/models/shared_mob_caiman_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
   // MESHY-CREATURES Batch A: the Meshy Skeleton Raider joins the skeleton variants.
   // Its Meshy-named clips (Running, Walking, Crouch_and_Step_Back) are mapped in

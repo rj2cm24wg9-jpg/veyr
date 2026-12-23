@@ -17,6 +17,7 @@ import { meshy18Ktx2Urls } from "./meshy18.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
 import { weapons01Ktx2Urls } from "./weapons01.ts";
 import { NIGHT_CREATURE_MODELS } from "./nightCreatures.ts";
+import { BEAST_MODELS } from "./beasts.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -51,6 +52,8 @@ for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
 // STEVIE-01: the boss of Burger Land carries a KTX2 atlas
 KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
 for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
+// the boar and the crocodile: without this they never load, and the stand-in body stays
+for (const u of BEAST_MODELS) KTX2_URLS.add(u);
 
 export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);

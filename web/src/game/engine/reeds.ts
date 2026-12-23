@@ -8,12 +8,12 @@
  * This is the growing and the reckoning. It is drawn with the trout and the dragonflies (engine/riverlife.ts), so it adds
  * no draw call. Nothing here is saved, sent, hunted or in the way.
  */
-import type { Station } from "./river.ts";
+import { downstream, type Station } from "./river.ts";
 
 /** Reeds to a bed. */
 export const REEDS = 38;
 /** Beds further off than this are not drawn, by quality; they grow in over the last few metres rather than appear. */
-export const BEDS_SEEN = { low: 23, medium: 34, high: 38 } as const;
+export const BEDS_SEEN = { low: 18, medium: 34, high: 38 } as const;
 /** Places at a time where reeds are held aside. */
 export const PRESSES = 10;
 const HELD = 4;
@@ -45,13 +45,7 @@ export function beds(line: readonly Station[], half: number, gap: number, seed: 
     for (let i = 0; i < 8; i++) { const r = (near + far) / 2; if (wet(r)) near = r; else far = r; }
     return far;
   };
-  const at = (along: number): Station => {
-    let i = 1;
-    while (i < line.length - 1 && line[i].along < along) i++;
-    const a = line[i - 1], b = line[i], k = Math.min(1, Math.max(0, (along - a.along) / (b.along - a.along || 1)));
-    const mix = (p: number, q: number) => p + (q - p) * k;
-    return { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), tx: mix(a.tx, b.tx), tz: mix(a.tz, b.tz), along };
-  };
+  const at = (along: number) => downstream(line, along);
   const length = line[line.length - 1].along;
   for (let n = 0, along = gap * 0.5; along < length - 3; n++, along += gap) {
     const id = seed + n;

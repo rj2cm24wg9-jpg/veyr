@@ -6,7 +6,7 @@
  * see the same leap from the same pool without anything being sent. Bolting is worked out on each screen from the
  * bodies seen there. Nothing here is saved, hunted or in the way.
  *
- * Reed beds and their moorhens (engine/reeds.ts) are drawn here too. One mesh, one draw call, only as many triangles as
+ * Reed beds and their moorhens (engine/reeds.ts), and shoals of small fish (engine/shoals.ts), are drawn here too. One mesh, one draw call, only as many triangles as
  * there are things near, and not drawn at all away from the water.
  */
 import * as THREE from "three";
@@ -14,17 +14,20 @@ import { tag } from "./tag.ts";
 import { film, type Ford, STONES } from "./ford.ts";
 import type { WATER } from "./kit.ts";
 import { type Bed, BEDS_SEEN, Moorhen, PRESSES, Presses, type Reed, SPRING } from "./reeds.ts";
+import { DACE, DACE_LOW, type Pool, Shoal, SHOALS } from "./shoals.ts";
 import type { River, Station } from "./river.ts";
 
 /** Most drawn at once, by quality. */
 export const SHOWN = { low: [5, 3], medium: [8, 5], high: [10, 6] } as const;
+const SHOALS_SHOWN = { low: 2, medium: 3, high: 3 } as const;
 const HENS_SHOWN = { low: 2, medium: 3, high: 3 } as const;
 const FISH = 10;
 const FLIES = 6;
 const HENS = 3;
-/** Slots of `aSlot`: what is placed by uniforms, then the ford's stones, then the reed beds. */
+/** Slots of `aSlot`: what is placed by uniforms, then the ford's stones, the shoals, and the reed beds. */
 const MOVERS = FISH + FLIES + HENS;
-const GROWN = MOVERS + STONES;
+const SHOALED = MOVERS + STONES;
+const GROWN = SHOALED + SHOALS;
 /** Nothing further off than this is drawn. */
 export const SEEN = 38;
 /** A leap: seconds in the air, metres up, metres on. */
@@ -154,11 +157,17 @@ export class RiverLife {
   private presses = new Presses(Array.from({ length: PRESSES }, () => new THREE.Vector4(0, 0, 99, 0)));
   /** where the eye is, how far reeds are drawn, and how hard it blows */
   private view = { value: new THREE.Vector4(0, 0, 0, 0) };
+  private shoals: Shoal[];
+  private seen: Shoal[] = [];
+  private dace = Array.from({ length: SHOALS * DACE }, () => new THREE.Vector4(0, -999, 0, 0));
+  /** how hard each shoal swims */
+  private haste = new Array<number>(SHOALS).fill(0);
   private whole: Uint32Array;
   private drawn = "";
 
   /** `shared` is the water's own clock and light. `depthAt` is 0..1, how much of a place is water (the terrain's own `waterAt`). */
-  constructor(parent: THREE.Object3D, spots: readonly Haunt[], river: River, shared: typeof WATER, depthAt: (x: number, z: number) => number, ford?: Ford, beds: readonly Bed[] = []) {
+  constructor(parent: THREE.Object3D, spots: readonly Haunt[], river: River, shared: typeof WATER, depthAt: (x: number, z: number) => number, ford?: Ford, beds: readonly Bed[] = [], pools: readonly Pool[] = []) {
+    this.shoals = pools.map((p) => new Shoal(p));
     // no trout lies among the stones people cross by
     this.spots = ford ? spots.filter((h) => Math.hypot(h.x - ford.at.x, h.z - ford.at.z) > 3) : spots;
     this.ford = ford;
@@ -168,12 +177,12 @@ export class RiverLife {
     this.hens = beds.filter((_, i) => i % 2 === 0).map((b) => new Moorhen(b));
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { uA: { value: this.a }, uB: { value: this.b }, uWet: { value: this.wet }, uPress: { value: this.presses.at }, uView: this.view, ...shared });
+      Object.assign(shader.uniforms, { uA: { value: this.a }, uB: { value: this.b }, uWet: { value: this.wet }, uPress: { value: this.presses.at }, uView: this.view, uDace: { value: this.dace }, uHaste: { value: this.haste }, ...shared });
       shader.vertexShader = shader.vertexShader.replace("#include <common>", VERTEX_HEAD).replace("#include <beginnormal_vertex>", VERTEX_POSE).replace("#include <begin_vertex>", "vec3 transformed = lp;");
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", FRAGMENT_HEAD).replace("#include <color_fragment>", FRAGMENT_REED).replace("#include <normal_fragment_begin>", FRAGMENT_LEAF).replace("#include <opaque_fragment>", FRAGMENT_SUNK);
     };
-    mat.customProgramCacheKey = () => "riverlife3";
-    this.mesh = tag(new THREE.Mesh(lifeGeometry(ford, beds), mat), "fx");
+    mat.customProgramCacheKey = () => "riverlife4";
+    this.mesh = tag(new THREE.Mesh(lifeGeometry(ford, beds, Math.min(SHOALS, pools.length)), mat), "fx");
     this.mesh.name = "riverlife";
     this.whole = Uint32Array.from(this.mesh.geometry.getIndex()!.array);
     this.mesh.userData.poses = this.a;
@@ -186,7 +195,7 @@ export class RiverLife {
   /** How many are on show, for tests and the debug hook. */
   shown() {
     const live = (v: THREE.Vector4) => v.w > 0;
-    return { ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, hens: this.a.slice(FISH + FLIES).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
+    return { ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, hens: this.a.slice(FISH + FLIES).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
   }
 
   update(s: Scene, splash: Splash) {
@@ -198,6 +207,7 @@ export class RiverLife {
       this.near = this.spots.filter((h) => off(h) < SEEN * SEEN).sort((p, q) => off(p) - off(q)).slice(0, FISH);
       const far = BEDS_SEEN[s.quality];
       this.nearBeds = this.beds.filter((b) => off(b) < (far + 3) ** 2);
+      this.seen = this.shoals.filter((p) => off(p.at) < SEEN * SEEN).sort((p, q) => off(p.at) - off(q.at)).slice(0, SHOALS_SHOWN[s.quality]);
       this.hens.sort((p, q) => off(p.bed) - off(q.bed));
       for (const h of this.kept.keys()) if (!this.near.includes(h)) this.kept.delete(h);
     }
@@ -208,8 +218,13 @@ export class RiverLife {
     this.presses.update(s.dt, s.bodies, (b) => this.nearBeds.some((d) => (d.x - b.x) ** 2 + (d.z - b.z) ** 2 < 20));
     this.view.value.set(s.eye.x, s.eye.z, BEDS_SEEN[s.quality], Math.min(1, s.foul));
     for (let i = 0; i < HENS; i++) this.swim(FISH + FLIES + i, i < hens ? this.hens[i] : undefined, s, splash);
+    this.seen.forEach((shoal, k) => {
+      shoal.update(s.now, s.dt, s.bodies, (x, z) => this.river.ring(x, z, 0.5));
+      this.haste[k] = shoal.haste;
+      shoal.fish.forEach((f, i) => this.dace[k * DACE + i].set(f.x, f.y, f.z, f.yaw));
+    });
     this.pick(s.quality === "low");
-    this.mesh.visible = this.near.length > 0 || this.nearBeds.length > 0;
+    this.mesh.visible = this.near.length > 0 || this.seen.length > 0 || this.nearBeds.length > 0;
   }
 
   /** Hands the card only what is on show, so that a phone does not carry every bed on the river. */
@@ -218,6 +233,7 @@ export class RiverLife {
     const show: number[] = [];
     for (let i = 0; i < MOVERS; i++) if (this.a[i].w > 0) show.push(i);
     for (let i = MOVERS; i < GROWN; i++) if (spans[i] && this.wet[i - MOVERS] > 0) show.push(i);
+    this.seen.forEach((_, k) => show.push(SHOALED + k));
     for (const b of this.nearBeds) show.push(GROWN + this.beds.indexOf(b));
     const key = show.join() + low;
     if (key === this.drawn) return;
@@ -358,7 +374,7 @@ export class RiverLife {
  * One trout, one dragonfly and one moorhen, repeated for every slot, nose toward +z; then, in place, the wet tops of a
  * ford's dry stones and the reeds. `userData.spans` is where each slot's triangles stand in the index.
  */
-export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = []): THREE.BufferGeometry {
+export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = [], shoals = 0): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], slot: number[] = [], root: number[] = [], idx: number[] = [];
   const spans: [number, number, number?][] = [];
   const put = (i: number, p: number[], n: number[], c: number[], r = [0, 0, 0, 0]) => { root.push(...r); pos.push(...p); nor.push(...n); col.push(...c); slot.push(i); return slot.length - 1; };
@@ -425,6 +441,23 @@ export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = []): THREE.Buff
     idx.push(...f.idx.map((k) => v[k]));
     spans[MOVERS + i] = [from, idx.length - from];
   });
+  for (let k = 0; k < shoals; k++) {
+    const from = idx.length;
+    let few = 0;
+    for (let n = 0; n < DACE; n++) {
+      if (n === DACE_LOW) few = idx.length - from;
+      const size = 1.45 + hash(n + 0.5) * 0.45, me = [k * DACE + n, 0, 0, 0];
+      const at = (x: number, y: number, z: number, c: number[]) => put(SHOALED + k, [x * size, y * size, z * size], [x * 9, 0.7, 0], c, me);
+      const back = [0.12, 0.13, 0.1, 1], flank = [0.42, 0.43, 0.36, 1];
+      const nose = at(0, 0, 0.17, back), root = at(0, 0, -0.12, back);
+      // four round the shoulder, four round the hips
+      const [sh, hip] = [[0.07, 0.027, 0.036], [-0.03, 0.022, 0.03]].map(([z, w, h]) => [at(0, h, z, back), at(w, 0, z, flank), at(0, -h, z, flank), at(-w, 0, z, flank)]);
+      for (let j = 0; j < 4; j++) { const i = (j + 1) % 4; idx.push(nose, sh[j], sh[i], sh[j], hip[j], sh[i], sh[i], hip[j], hip[i], hip[j], root, hip[i]); }
+      // a forked tail, canted so that it shows from above
+      for (const s of [-1, 1]) idx.push(root, at(s * 0.032, s * 0.036, -0.2, back), at(0, 0, -0.155, back));
+    }
+    spans[SHOALED + k] = [from, idx.length - from, few];
+  }
   beds.forEach((bed, n) => {
     const from = idx.length;
     for (const r of bed.reeds) sprout(GROWN + n, r, bed.y - r.y, put, idx, [0, 1]);
@@ -468,7 +501,7 @@ function sprout(slot: number, r: Reed, deep: number, put: (i: number, p: number[
 }
 
 const VERTEX_HEAD = /* glsl */ `#include <common>
-attribute float aSlot; attribute vec4 aRoot; uniform vec4 uA[${MOVERS}]; uniform vec4 uB[${MOVERS}]; uniform vec4 uPress[${PRESSES}]; uniform vec4 uView; uniform float uWTime; uniform float uWet[${STONES}];
+attribute float aSlot; attribute vec4 aRoot; uniform vec4 uA[${MOVERS}]; uniform vec4 uB[${MOVERS}]; uniform vec4 uPress[${PRESSES}]; uniform vec4 uView; uniform vec4 uDace[${SHOALS * DACE}]; uniform float uHaste[${SHOALS}]; uniform float uWTime; uniform float uWet[${STONES}];
 varying vec3 vFilm; varying vec3 vAt; // wetness of a stone, how far in from its rim, whether it is one
 varying vec2 vShow; // how far under the water it is; how squarely the eye looks down on it
 vec3 lp;`;
@@ -499,6 +532,18 @@ if (si >= ${GROWN}) {
   lp.xz = mix(aRoot.xz, lp.xz, grown) + way * sin(ang * up) * high;
   lp.y = aRoot.y + high * cos(ang * up * 0.9);
   vFilm = vec3(aRoot.y + color.a - lp.y, up, -1.0);
+} else if (si >= ${SHOALED}) {
+  // one of a shoal: aRoot.x is which
+  vec4 me = uDace[int(aRoot.x + 0.5)];
+  float haste = uHaste[si - ${SHOALED}], tail = clamp(0.1 - position.z, 0.0, 0.3);
+  lp.x += sin(uWTime * (6.0 + 18.0 * haste) + aRoot.x * 2.4 + position.z * 14.0) * tail * (0.16 + 0.3 * haste);
+  float cm = cos(me.w), sm = sin(me.w);
+  lp.xz = vec2(lp.x * cm + lp.z * sm, lp.z * cm - lp.x * sm);
+  objectNormal = normalize(vec3(objectNormal.x * cm, objectNormal.y, -objectNormal.x * sm));
+  lp += me.xyz;
+  // a flank turns to the light as they go
+  vColor.rgb *= 1.0 + 7.0 * haste * smoothstep(0.75, 1.0, sin(uWTime * 11.0 + aRoot.x * 5.1));
+  vShow = vec2(1.0, clamp(normalize(cameraPosition - lp).y, 0.0, 1.0));
 } else if (si >= ${MOVERS}) {
   vFilm = vec3(uWet[si - ${MOVERS}], color.a, 1.0);
   if (vFilm.x <= 0.0) lp = vec3(0.0, -999.0, 0.0);

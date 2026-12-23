@@ -23,7 +23,7 @@ const VIEWS = [
   ["creek", 9, 40, 0.75, 0.3, 17.2, 4.5], ["bridge", 3, 36, 0.15, 0.42, 10, 5], ["river", 71, 16, 0.9, 0.3, 17.2, 5],
   ["span", 82, 0, 0.1, 0.35, 11, 5], ["wade", 24, 48.4, 1.4, 0.45, 12, 4.5], ["night", 9, 40, 0.75, 0.3, 22.5, 4.5],
   ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["ford", -18.5, 37.4, 0.55, 0.34, 17.2, 3.6], ["cross", -14.4, 37.2, 0, 0.5, 12, 3.6],
-  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
+  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
 ];
 let feeding = true;
 try {
@@ -97,6 +97,41 @@ try {
       }
       await page.keyboard.up("KeyW");
       await step(1);
+    }
+    // from the bank, looking down on the shoal nearest --pool (x,z): at ease, with one just risen, and as a wader comes at it
+    if (name === "shoal" || name === "rise" || name === "dart") {
+      const [ax, az] = arg("pool", "36,47").split(",").map(Number);
+      await V("teleport", ax, az + 9, "over");
+      await step(40);
+      const find = async () => ((await V("river").catch(() => null))?.shoals ?? []).slice().sort((p, q) => Math.hypot(p.x - ax, p.z - az) - Math.hypot(q.x - ax, q.z - az))[0];
+      const by = (await find()) ?? { x: ax, z: az };
+      await V("teleport", by.x, by.z + 5.2, "over");
+      await V("face", Math.PI, pitch);
+      await step(300); // and let it settle again
+      log[name] = [by];
+      if (name === "rise") {
+        const top = (s) => Math.max(...s.fish.map((f) => f.y)) - s.fish.reduce((a, f) => a + f.y, 0) / s.fish.length;
+        for (let k = 0, up = 0; k < 260; k++) {
+          await V("renderMin", 100000);
+          await V("step", 4);
+          const s = await find();
+          if (!s) break;
+          if (top(s) > 0.2) up = 1; else if (up) break;
+        }
+        await step(6);
+      }
+      if (name === "dart") {
+        await page.keyboard.down("KeyW");
+        for (let k = 0; k < 24; k++) {
+          await V("renderMin", 100000);
+          await V("step", 3);
+          const s = await find(), me = await V("state");
+          log[name].push(s && { x: +s.x.toFixed(2), z: +s.z.toFixed(2), haste: +s.haste.toFixed(2), me: [+me.x.toFixed(1), +me.z.toFixed(1)] });
+          if (s?.haste > 0.6) break;
+        }
+        await step(5);
+        await page.keyboard.up("KeyW");
+      }
     }
     // hold W over the creek by the hunters' ford and write down how it went; the still is taken in midstream
     if (name === "cross") {

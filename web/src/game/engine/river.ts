@@ -49,6 +49,15 @@ export function stations(c: Course, heightAt: (x: number, z: number) => number):
   });
 }
 
+/** The middle of a course so many metres down it, between stations too. */
+export function downstream(line: readonly Station[], along: number): Station {
+  let i = 1;
+  while (i < line.length - 1 && line[i].along < along) i++;
+  const a = line[i - 1], b = line[i], k = Math.min(1, Math.max(0, (along - a.along) / (b.along - a.along || 1)));
+  const mix = (p: number, q: number) => p + (q - p) * k;
+  return { x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), tx: mix(a.tx, b.tx), tz: mix(a.tz, b.tz), along };
+}
+
 /**
  * Every course in one geometry. `uv` is metres across and along; `aFlow` the way it runs; `aBed` is depth in metres,
  * how white it breaks (0..1), and how much of it is there.

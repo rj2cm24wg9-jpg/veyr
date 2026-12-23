@@ -9,6 +9,7 @@ import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
 import { beds } from "../engine/reeds";
+import { pools } from "../engine/shoals";
 import { Ford } from "../engine/ford";
 import { River, stations } from "../engine/river";
 import { haunts, RiverLife } from "../engine/riverlife";
@@ -400,11 +401,14 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const reach = (x: number, z: number, [px, pz]: [number, number]) => Math.hypot(x - px, z - pz);
   const reedy = (x: number, z: number) =>
     pathAt(x, z) < 0.12 && reach(x, z, [ford.at.x, ford.at.z]) > 6.5 && reach(x, z, [fbx, fbz]) > 6 && reach(x, z, [RIVER_X, 0]) > 15 && [...flintSpots, ...copperSpots].every((p) => reach(x, z, p) > 2.4);
+  // shoals keep to deep water, well off the ford and out from among the bridge piers
+  const still = (x: number, z: number) => reach(x, z, [ford.at.x, ford.at.z]) > 12 && reach(x, z, [fbx, fbz]) > 4 && Math.abs(z) + Math.max(0, Math.abs(x - RIVER_X) - 12) > 9;
   const riverLife = new RiverLife(
     root,
     [...haunts(bed, 9, 3.3, 100, 0.8), ...haunts(stations(river, rawHeight), 11, 8.5, 500, 5)],
     stream, WATER, terrain.waterAt, ford,
     [...beds(bed, 4.2, 6.5, 900, rawHeight, reedy), ...beds(stations(river, rawHeight), 12.5, 13, 1300, rawHeight, reedy)],
+    [...pools(bed, [-0.5, 0.5], 17, 2100, rawHeight, still), ...pools(stations(river, rawHeight), [-6, 6], 24, 2500, rawHeight, still)],
   );
 
   // Broken Kingsbridge

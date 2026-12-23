@@ -135,6 +135,8 @@ import { createHomesteadView } from "./world/homestead-view";
 import { loadModel as loadPieceModel } from "./engine/models";
 import { pieceGeometry } from "./world/piece-model";
 import { createGateView } from "./world/gate-view";
+import { createWheelView } from "./world/bench-wheel-view";
+import { WHEEL, alongBench, choppingAxe, mendEdge, mendLabel, mendShort, stageAt, strokeSeconds, useEdge, usedOf } from "./systems/tool-care";
 import { createTargetView, type StandingTarget } from "./world/archery-target-view";
 import { TARGET, endOver, newEnd, score, shootTarget, shotWord, targetLabel, targetTally } from "./systems/archery-target";
 import { createQuintainView, type StandingQuintain } from "./world/quintain-view";
@@ -1126,6 +1128,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let yard: ReturnType<typeof createQuintainView> | null = null;
   let gateView: ReturnType<typeof createGateView> | null = null;
   let targetView: ReturnType<typeof createTargetView> | null = null;
+  let wheelView: ReturnType<typeof createWheelView> | null = null;
   let homeReady = false;
   let homeBusy = false;
   let building = false;
@@ -2328,6 +2331,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView.refresh(homestead, homeReady);
     yard = createQuintainView(homeView);
     gateView = createGateView(homeView);
+    wheelView = createWheelView(homeView);
     targetView = createTargetView(homeView, weapons01Url("shared_weapon_arrow_plain.glb"));
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
@@ -3228,10 +3232,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             const left = nodeLeft(n);
             if (left <= 0) return null;
             if (!n.growTree) return "Gather " + item(n.item).name;
-            if (n.tier < 2) return `Chop tree · ${left}/${n.max}`;
+            const edge = axeEdge(), dull = edge && edge.stage !== "keen" ? ` · ${edge.stage} axe` : "";
+            if (n.tier < 2) return `Chop tree · ${left}/${n.max}${dull}`;
             return axeTier() < n.tier
               ? `${item(n.item).name} · needs a tier ${n.tier} axe`
-              : `Chop ${item(n.item).name} · ${left}/${n.max}`;
+              : `Chop ${item(n.item).name} · ${left}/${n.max}${dull}`;
           },
           act: () => gather(n),
           fallback: n.seam ? () => online?.mining !== true : undefined,
@@ -3536,7 +3541,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       for (const piece of near) {
         const act = BUILD[piece.kind].interaction;
         if (!act) continue;
-        const at = piecePoint(piece);
+        // while an axe wants the wheel, the bench has two ends: the wheel, and the clear end for crafting
+        const dull = piece.kind === "bench" ? axeEdge() : null;
+        const wheel = dull && dull.stage !== "keen" ? alongBench(piece, WHEEL.x) : null;
+        const at = wheel ? alongBench(piece, WHEEL.craft) : piecePoint(piece);
+        if (dull && wheel) {
+          const off = view.first ? sight(wheel.x, wheel.z, 1.6, 0.45) : Math.hypot(P.x - wheel.x, P.z - wheel.z);
+          if (off < best) {
+            best = off;
+            prompt = mending ? "Sharpening…" : mendLabel(dull.def, (id) => countOf(items, id));
+            promptAct = () => startMend(piece, dull.def);
+          }
+        }
         const d = view.first ? sight(at.x, at.z, BUILD[piece.kind].gate ? 2.4 : 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
@@ -3742,6 +3758,77 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function updateTargets(dt: number) {
     if (archeryTargets().length || (building && buildKind === "archery_target")) targetView?.want();
     targetView?.update(dt);
+  }
+
+  // ------------------------------------------------------------ axes and the bench wheel (systems/tool-care.ts)
+  let mending: { piece: Piece; def: string; t: number; x: number; z: number; rasp: number } | null = null;
+  /** Counted with what is stored at home, so an axe put away and taken out again is the same axe. */
+  const axesOwned = (def: string) => countOf(items, def) + (homeReady ? storedCount(homestead, def) : 0);
+  /** The axe trees are cut with and how sharp it is. Only where there is a bench to sharpen it at: single player. */
+  function axeEdge() {
+    const def = online?.realm.solo ? choppingAxe(items) : null;
+    return def ? { def, stage: stageAt(def, usedOf(codex.edge, def, axesOwned(def))) } : null;
+  }
+  function dullAxe() {
+    const was = axeEdge();
+    if (!was) return;
+    codex.edge = useEdge(codex.edge, was.def, axesOwned(was.def));
+    saveCodex(codexId, codex);
+    const now = axeEdge()!.stage;
+    if (now === was.stage) return;
+    const name = item(was.def).name;
+    say(now === "worn" ? `The ${name} is losing its edge. Sharpen it at the wheel on your homestead bench.` : `The ${name} is blunt, and no quicker than bare hands. Take it to the wheel on your homestead bench.`);
+  }
+  /** Something after the player and near enough to matter: one stuck far off, still minded to chase, does not count. */
+  const hunted = () => combatT > 0 && mobs.some((m) => m.alive && m.aggro && m.zone === P.zone && Math.hypot(m.x - P.x, m.z - P.z) < 20);
+  function startMend(piece: Piece, def: string) {
+    if (mending || homeBusy || P.action !== "none" || P.dead) return;
+    if (hunted()) return say("Not while something is hunting you.");
+    const short = mendShort(def, (id) => countOf(items, id));
+    if (short.length) {
+      audio.deny();
+      return say(`The wheel wants ${short.map(([id, n]) => `${n} ${item(id).name}`).join(" and ")} to bring that edge back.`);
+    }
+    mending = { piece, def, t: 0, x: P.x, z: P.z, rasp: 0 };
+    const axe = new THREE.Group(), held = weaponModel(def);
+    // the haft towards whoever cranks it, the edge laid to the near shoulder of the wheel
+    const laid = new THREE.Group();
+    laid.position.set(WHEEL.x - 0.54, WHEEL.y + 0.25, 0.6);
+    laid.rotation.z = 1.134;
+    held.rotation.set(-Math.PI / 2, Math.PI, 0);
+    laid.add(held);
+    axe.add(laid);
+    wheelView?.grind(piece, axe);
+    if (heldMain && mainWeapon().id === def) heldMain.visible = false;
+  }
+  function updateWheel(dt: number) {
+    if (mending && (!homeReady || P.zone !== "over")) { mending = null; wheelView?.grind(null); if (heldMain) heldMain.visible = true; }
+    wheelView?.sync(homestead);
+    if (wheelView?.any() || (building && buildKind === "bench")) wheelView?.want();
+    if (mending && dt) {
+      const m = mending;
+      const stopped = P.dead || hunted() || P.action !== "none" || building || Math.hypot(P.x - m.x, P.z - m.z) > WHEEL.reach || !homestead.pieces.some((p) => pieceKey(p) === pieceKey(m.piece));
+      m.t += dt;
+      if (stopped || m.t >= WHEEL.seconds) {
+        mending = null;
+        wheelView?.grind(null);
+        if (heldMain) heldMain.visible = true;
+        if (stopped) say("You leave the edge unfinished. Nothing was used.");
+        else void changePlot({ type: "mend", key: pieceKey(m.piece), def: m.def }, `The ${item(m.def).name} is keen again, and bites faster.`, () => {
+          codex.edge = mendEdge(codex.edge, m.def, axesOwned(m.def));
+          saveCodex(codexId, codex);
+          audio.craft();
+          const at = alongBench(m.piece, WHEEL.x);
+          floater("Keen edge", at.x, P.y + 2.1, at.z, "crit");
+        });
+      } else if ((m.rasp -= dt) <= 0) {
+        m.rasp = 0.12;
+        const at = alongBench(m.piece, WHEEL.x), y = homeView!.heightOf(m.piece) + WHEEL.y + 0.28;
+        sparks.burst(9, at.x, y, at.z, 1.7, 0xffc46a, 0.35, 0.035, { up: 0.6, grav: 7 });
+        if (Math.floor(m.t / 0.45) !== Math.floor((m.t - 0.12) / 0.45)) audio.gather("mat_stone", { pos: { x: at.x, y, z: at.z } });
+      }
+    }
+    wheelView?.update(dt);
   }
 
   // ------------------------------------------------------------ the watchfire (systems/raid.ts)
@@ -4075,7 +4162,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     P.yaw = Math.atan2(n.x - P.x, n.z - P.z);
-    startAction("gather", n.growTree ? chopSeconds(items) : 0.62 * (1 - marks.forage), hitWindow("gather.mine").at);
+    startAction("gather", n.growTree ? strokeSeconds(chopSeconds(items), chopSeconds([]), axeEdge()?.stage ?? null) : 0.62 * (1 - marks.forage), hitWindow("gather.mine").at);
     pendingGather = n;
   }
   let pendingGather: NodeDef | null = null;
@@ -4181,6 +4268,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           // the realm counts a gather it granted once told of it; it checks the grant itself
           if (online === o && realmMarks?.gathers !== undefined) markNote("gather");
           setItems(r.items);
+          if (n.growTree) dullAxe();
           const rg = Math.max(0, (Date.parse(r.node.regrow_at) - Date.parse(r.now)) / 1000);
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
           online?.room.event({ k: "node", id: n.id, l: r.node.left, rg: Math.round(rg) });
@@ -6080,7 +6168,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (mainWeapon().family === "bow") prepareArrow(hands);
         }
         const weapon = mainWeapon();
-        hands.equip(heldMain, heldOff, weapon.family === "bow");
+        hands.equip(mending?.def === weapon.id ? null : heldMain, heldOff, weapon.family === "bow");
         hands.pose(P, weapon.family, rdt, camYaw, camera.aspect, stride, reducedMotion.matches, miningSwing);
       }
       return;
@@ -7291,6 +7379,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateQuintains(sim ? dt : 0);
       updateRaid(sim ? dt : 0);
       updateTargets(sim ? dt : 0);
+      updateWheel(sim ? dt : 0);
       worldUpdate(sim ? dt : rdt * 0.5, rdt);
       nanCheck("world");
       dust.update(rdt);
@@ -9113,6 +9202,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       yard?.dispose();
       gateView?.dispose();
       targetView?.dispose();
+      wheelView?.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -10052,6 +10142,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       wear: (id: string) => { const it = items.find((s) => s.def === id); if (it) api.equip(it.uid); return !!it; },
       raid: () => raid && { wave: raid.wave + 1, phase: raid.phase, t: raid.t, from: raid.from, raiders: raiders.map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, left: m.t, via: !!m.via, batter: m.batter })), blows: Object.fromEntries(gateBlows) },
       quintains: () => quintains().map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, ...s.q, best: codex.qr ?? 0, blow: codex.qb ?? 0 })),
+      carried: (id: string) => countOf(items, id),
+      trees: () => zones.get("over")!.nodes.filter((n) => n.growTree && n.tier < 2).map((n) => ({ x: n.x, z: n.z })),
+      wheels: () => homestead.pieces.filter((p) => p.kind === "bench").map((p) => ({ wheel: alongBench(p, WHEEL.x), craft: alongBench(p, WHEEL.craft), nx: Math.sin(p.turn * Math.PI / 2), nz: Math.cos(p.turn * Math.PI / 2) })),
+      /** the axe in use, its edge, and how long a stroke takes; `used` sets how far it has dulled */
+      axeEdge: (used?: number) => {
+        const e = axeEdge();
+        if (e && used !== undefined) codex.edge = { ...codex.edge, [e.def]: { u: used, n: axesOwned(e.def) } };
+        const now = axeEdge();
+        return { ...now, used: now ? usedOf(codex.edge, now.def, axesOwned(now.def)) : 0, stroke: P.action === "gather" ? P.dur : 0, mending: !!mending };
+      },
       targets: () => archeryTargets().map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, y: s.y, eye: P.y + eyeStature - 0.13, shots: s.end?.shots ?? [], total: s.end?.total ?? 0, stuck: targetView!.stuck(s.key), best: codex.at6 ?? null })),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);

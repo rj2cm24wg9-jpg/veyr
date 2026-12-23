@@ -2,6 +2,7 @@ import type { Query } from "./solo-db-port";
 import { BUILD, type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf, validateTerrainSamples } from "../game/systems/homestead.ts";
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
+import { mendCost } from "../game/systems/tool-care.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
 import type { StackJson } from "./realm.ts";
 
@@ -103,6 +104,12 @@ export async function changeHomestead(db: Query, char: string, actor: { x: numbe
     if (!BUILD[target.kind].gate) throw new Error("That does not open.");
     if (action.open) target.open = true;
     else delete target.open;
+  } else if (action.type === "mend") {
+    const cost = mendCost(action.def);
+    if (target.kind !== "bench" || !cost) throw new Error("That can't be sharpened here.");
+    if (!count(action.def)) throw new Error("You are not carrying that axe.");
+    if (cost.some(([id, n]) => count(id) < n)) throw new Error("Missing materials.");
+    for (const [id, n] of cost) await db.query("select vm_take_item($1, $2, $3)", [char, id, n]);
   } else if (action.type === "rest") {
     if (target.kind !== "bed") throw new Error("That is not a bedroll.");
     plot.bed = key;

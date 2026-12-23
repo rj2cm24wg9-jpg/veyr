@@ -33,7 +33,7 @@ function model(draw: (box: (x: number, y: number, z: number, w: number, h: numbe
   return merged;
 }
 
-function builtin(kind: PieceKind): THREE.BufferGeometry {
+function builtin(kind: PieceKind, bare = false): THREE.BufferGeometry {
   return model((box, cylinder) => {
     if (kind === "floor" || kind === "roof") {
       const y = kind === "roof" ? PLOT.height : deckY - 0.1;
@@ -83,7 +83,7 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
       box(0, 0.39, 0.06, 1.32, 0.1, 0.55, timber);
       box(0, 0.93, 0, 1.52, 0.15, 0.69, oak);
       box(-0.5, 1.07, 0.15, 0.38, 0.16, 0.27, iron);
-      box(0.4, 1.05, -0.1, 0.33, 0.065, 0.27, 0xeee0bd);
+      if (!bare) box(0.4, 1.05, -0.1, 0.33, 0.065, 0.27, 0xeee0bd);
     }
   });
 }
@@ -143,6 +143,13 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     root,
     material: solid,
     heightOf: yOf,
+    /** The bench with its right end clear, for the wheel that stands there (world/bench-wheel-view.ts). */
+    bareBench() {
+      const g = builtin("bench", true), flat = g.toNonIndexed();
+      g.dispose();
+      flat.deleteAttribute("uv");
+      return flat;
+    },
     /** Gives a kind its loaded look: `still` for the pieces standing, `whole` for the preview. */
     dress(kind: PieceKind, still: THREE.BufferGeometry, whole: THREE.BufferGeometry) {
       const batch = batches.get(kind);

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### A sharpening wheel on your bench
+
+- **Axes dull with use.** A keen axe fells trees faster than before; it slows as it wears, and a blunt one is only as quick as bare hands. It never breaks and never stops you cutting. The tree's prompt tells you when it is worn or blunt.
+- **Sharpen it at home.** Every homestead bench, old ones too, now has a hand-cranked wheel. Flint and fibre put back a stone hatchet's edge; 3 stone and 1 fibre do for iron and better. Walk off part way and nothing is used.
+- The edge is saved with your character. Single player only. Route: `web/scripts/homestead-axe-care.mjs [--touch]`.
+
 ### An archery target for your yard
 
 - **Build a target and shoot at it.** 6 wood and 8 fibre, and any bow. Six arrows make an end, scored gold 10, inner 8, red 5, outer 2, and each one stands in the straw where it struck.

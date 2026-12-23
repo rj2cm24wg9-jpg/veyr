@@ -230,7 +230,9 @@ export type BuildAction =
   | { type: "remove" | "rest" | "upgrade"; key: string }
   | { type: "deposit" | "withdraw"; key: string; id: string }
   /** `forced`: raiders broke it open, wherever its owner is */
-  | { type: "gate"; key: string; open: boolean; forced?: boolean };
+  | { type: "gate"; key: string; open: boolean; forced?: boolean }
+  /** an axe sharpened at a bench: takes what the wheel asks (systems/tool-care.ts) */
+  | { type: "mend"; key: string; def: string };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
 export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";
 export const pointInPlot = (x: number, z: number, margin = 0) =>

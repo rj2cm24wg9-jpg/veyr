@@ -73,6 +73,7 @@ import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { clearView } from "./world/caveView";
 import { CAVE_DAYLIGHT_Z, CAVE_BY_ID, CAVE_TIERS, caveWarning, isCave, levelText } from "./data/caves";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
@@ -6180,10 +6181,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (y < g) y = g;
     if (P.zone === "castle" && !(P.z > DUN.galleryZ1 + 6)) y = Math.min(y, 6.6);
     else if (ZONES[P.zone].indoor && P.zone !== "castle") y = Math.min(y, zones.get(P.zone)?.ceiling?.(P.x, P.z) ?? 6.6);
+    const rock = FREEZE ? undefined : zones.get(P.zone)?.rock;
+    if (rock) ({ x, y, z } = clearView(camTgt, { x, y, z }, rock));
     const k = returning ? 1 : 1 - Math.exp(-rdt * 10);
     camPos.x += (x - camPos.x) * k;
     camPos.y += (y - camPos.y) * k;
     camPos.z += (z - camPos.z) * k;
+    if (rock) clearView(camTgt, camPos, rock); // easing round a corner may not cut through it
     camera.position.copy(camPos);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake * 0.6;

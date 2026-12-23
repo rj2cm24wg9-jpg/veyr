@@ -12,6 +12,7 @@ import { buildCaveShell, selfLit, type CaveLight } from "../cave";
 import { Dressing, caveWater, pieces } from "../caveKit";
 import { glowcapGrotto } from "../glowcapGrotto";
 import { rimeGate } from "../rimeGate";
+import { lowRoof } from "../caveView";
 import { seamNodes } from "../mining";
 import { Frame, lamp, put, type Ctx } from "../props";
 import type { ZoneBuild, ZoneBuilder, ZoneEnv } from "../zone";
@@ -362,6 +363,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
     dark.name = "cave-bedrock";
     root.add(dark);
   }
+  const overhead = lowRoof(shell.roofAt, Z.bounds);
   const ceiling = (x: number, z: number) => {
     const f = L.floor(x - X, z);
     return f + Math.max(2.4, shell.roofAt(x - X, z) - f - 0.5);
@@ -508,6 +510,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
   void tierColor;
   return {
     root, groundAt, ceiling, nodes, anchors: {},
+    rock: { floor: groundAt, roof: (x, z) => overhead(x - X, z) },
     blocked: (x, z) => !L.inside(x - X, z),
     waterAt: (x, z) => (look.burns ? 0 : L.water(x - X, z)),
     surfaceAt: () => "stone",

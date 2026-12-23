@@ -1,3 +1,4 @@
+import type { CaveRock } from "./caveView";
 import type * as THREE from "three";
 import type { Audio } from "../engine/audio";
 import type { Cullable, Scatter } from "../engine/kit";
@@ -32,6 +33,8 @@ export type ZoneBuild = {
   regions?: Record<string, [string, string]>;
   /** indoor zones: how high the camera may go at a point */
   ceiling?: (x: number, z: number) => number;
+  /** caves: the rock the chase camera must keep clear of (caveView.ts) */
+  rock?: CaveRock;
   fires: THREE.Vector3[];
   lamps: THREE.Vector3[];
   glows: Glow[];

@@ -12,8 +12,12 @@ export function doing(action: string, dur: number): string {
   return dur < 0.66 ? "Gathering" : "";
 }
 
-/** What the tag over another player reads: being down comes first, then having just been helped up, then the job in hand. */
-export const tagSays = (down: boolean, upFor: number, busyFor: number, job: string) => (down ? "Needs help" : upFor > 0 ? "Up again" : busyFor > 0 ? job : "");
+/**
+ * What the tag over another player reads: being down comes first, then having just been helped up, then a fight, then the
+ * job in hand, which they have left once they are on the move.
+ */
+export const tagSays = (down: boolean, upFor: number, busyFor: number, job: string, fighting = false, moving = false) =>
+  down ? "Needs help" : upFor > 0 ? "Up again" : fighting ? "Fighting" : !moving && busyFor > 0 ? job : "";
 
 /** True when someone who was down at (fx, fz) has risen there, so was helped up, not woken somewhere else. */
 export const gotUp = (fx: number | null, fz: number | null, x: number, z: number) => fx !== null && fz !== null && Math.hypot(x - fx, z - fz) < 3;

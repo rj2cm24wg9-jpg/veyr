@@ -58,6 +58,20 @@ const DOING_LINGER = 1.2;
 /** seconds "Up again" and the ring's swell last after someone has been helped up, and the colour of it */
 const UP_FOR = 3;
 const RING_UP = 0xffe6b0;
+/** the actions that are a blow being struck */
+const FIGHT = /^(light|heavy|charge|cast)/;
+/** a small drawing for each thing the tag can say, in the colours of the item icons: wood haft, pale steel, moss, copper */
+const HAFT = "#a07850";
+const STEEL = "#d6cfc0";
+const TAG_ICONS: Record<string, string> = {
+  Chopping: `<path d="M11 41 30 14" stroke="${HAFT}"/><path d="M24 11C33 5 43 12 40 23C36 19 32 19 27 21Z" fill="${STEEL}" stroke="${STEEL}" stroke-width="3"/>`,
+  Mining: `<path d="M13 41 29 17" stroke="${HAFT}"/><path d="M11 12C23 5 36 9 43 23C33 16 22 13 11 12Z" fill="${STEEL}" stroke="${STEEL}" stroke-width="3"/>`,
+  Gathering: `<path d="M12 36C10 18 22 8 40 8C40 26 30 38 12 36Z" fill="#8a9450" stroke="#8a9450" stroke-width="3"/><path d="M7 42 30 18" stroke="#d9d3a8" stroke-width="3"/>`,
+  Tending: `<path d="M24 40C10 30 6 24 6 17C6 8 19 7 24 16C29 7 42 8 42 17C42 24 38 30 24 40Z" fill="#c4764f" stroke="#c4764f" stroke-width="3"/>`,
+  Fighting: `<path d="M9 9 34 34M39 9 14 34" stroke="${STEEL}"/><path d="M27 41 41 27M7 27 21 41" stroke="#c4764f"/>`,
+  "Needs help": `<path d="M19 6h10v13h13v10H29v13H19V29H6V19h13Z" fill="#d9533a" stroke="#d9533a" stroke-width="2"/>`,
+  "Up again": `<path d="M10 26 24 12 38 26M10 39 24 25 38 39" stroke="#ffe6b0"/>`,
+};
 /** the camera, as last seen drawing a ring: it is what "off screen" and "which way" are measured from */
 let eyeCam: THREE.Camera | null = null;
 /** a partner nearer than this needs no marker */
@@ -226,6 +240,7 @@ export class RemotePlayer {
   private ring = ring();
   /** the tag above the nameplate naming the job they are at, and the seconds it has left */
   private tag = document.createElement("em");
+  private shownTag = 0;
   private busy = 0;
   private job = "";
   /** where they were last seen down, and the seconds left of having been helped up */
@@ -265,8 +280,9 @@ export class RemotePlayer {
     this.tag.className = "vm-doing";
     // hung above the plate, so the name and health bar stay where they were; between them in the page, as Game takes the
     // plate's last child for the health bar
-    this.tag.style.cssText = "display:none;position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:2px;padding:1px 8px;" +
+    this.tag.style.cssText = "display:none;position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:2px;padding:1px 8px 1px 6px;align-items:center;gap:4px;" +
       "border-radius:9px;border:1px solid rgba(201,160,90,.6);background:rgba(24,19,14,.8);color:#f0d9a0;font-size:11px;font-style:normal;line-height:1.5;letter-spacing:.04em;white-space:nowrap";
+    this.tag.innerHTML = `<svg viewBox="0 0 48 48" width="15" height="15" aria-hidden="true" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></svg><b style="font-weight:400"></b>`; // not a span: the plate styles those as the name
     this.plate.insertBefore(this.tag, this.plate.lastChild);
     this.plate.style.display = "none";
     overlay.appendChild(this.plate);
@@ -391,6 +407,8 @@ export class RemotePlayer {
       this.action = n.a;
       this.at = n.at;
       this.dur = Math.max(0.05, n.du);
+      // noted as the blow arrives: after a slow frame it can be over before this one ends
+      if (FIGHT.test(this.action)) this.fight = 2.5;
       const job = doing(this.action, this.dur);
       if (job) {
         this.job = job;
@@ -561,16 +579,6 @@ export class RemotePlayer {
       this.up = gotUp(this.fell.x, this.fell.z, n.x, n.z) ? UP_FOR : 0;
       this.fell = null;
     }
-    const says = tagSays(this.state.dead, this.up, this.busy, this.job);
-    this.tag.style.display = says ? "" : "none";
-    if (says) {
-      if (this.tag.textContent !== says) this.tag.textContent = says;
-      this.tag.style.borderColor = this.state.dead ? "rgba(217,83,58,.95)" : this.up > 0 ? "#ffe6b0" : "rgba(201,160,90,.6)";
-      // it thins and goes with distance just as the ring under them does
-      const eye = eyeCam;
-      const off = eye ? _eye.setFromMatrixPosition(eye.matrixWorld).distanceTo(_at.set(s.x, s.y, s.z)) : 0;
-      this.tag.style.opacity = (1 - THREE.MathUtils.smoothstep(off, this.state.dead ? RING_FADE_DOWN : RING_FADE, this.state.dead ? RING_FAR_DOWN : RING_FAR)).toFixed(2);
-    }
     if (!g.visible) {
       this.cue.style.display = "none"; // another zone: the party list says where
       // out of sight is parted too
@@ -616,14 +624,37 @@ export class RemotePlayer {
     };
     this.lower();
     this.stand();
-    this.fight = /^(light|heavy|charge|cast)/.test(this.action) ? 2.5 : Math.max(0, this.fight - dt);
+    this.fight = FIGHT.test(this.action) ? 2.5 : Math.max(0, this.fight - dt);
     this.travel = speed > 2.5 ? 1 : Math.max(0, this.travel - dt);
+    this.label(s, speed > 2.5, dt);
     this.point(s);
     if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
     if (own && this.lift) this.raise();
     if (own && this.down) this.kneel();
     this.skin?.sync();
+  }
+
+  /** The tag over them: an icon and a word for what they are at, easing in and out, thinning with distance like the ring. */
+  private label(s: { x: number; y: number; z: number }, moving: boolean, dt: number) {
+    const says = tagSays(this.state.dead, this.up, this.busy, this.job, this.fight > 0, moving);
+    if (says) {
+      const words = this.tag.lastChild as HTMLElement;
+      if (words.textContent !== says) {
+        words.textContent = says;
+        (this.tag.firstChild as SVGElement).innerHTML = TAG_ICONS[says] ?? "";
+      }
+      this.tag.style.borderColor = this.state.dead ? "rgba(217,83,58,.95)" : says === "Fighting" ? "#b56a3c" : this.up > 0 ? "#ffe6b0" : "rgba(201,160,90,.6)";
+    }
+    // quick to come, a little slower to go; the last word stays on it while it fades
+    // dt is wall time here (up to a second after a slow frame), so cap the ease or a stutter snaps it off
+    const ease = Math.min(dt, 0.1);
+    this.shownTag = says ? Math.min(1, this.shownTag + ease * 6) : Math.max(0, this.shownTag - ease * 3);
+    this.tag.style.display = this.shownTag > 0 ? "flex" : "none";
+    const eye = eyeCam;
+    const off = eye ? _eye.setFromMatrixPosition(eye.matrixWorld).distanceTo(_at.set(s.x, s.y, s.z)) : 0;
+    const near = 1 - THREE.MathUtils.smoothstep(off, this.state.dead ? RING_FADE_DOWN : RING_FADE, this.state.dead ? RING_FAR_DOWN : RING_FAR);
+    this.tag.style.opacity = (near * this.shownTag).toFixed(2);
   }
 
   /** Shows, moves and words the marker: only for a partner outside the view and more than a few steps off. */

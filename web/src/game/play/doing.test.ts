@@ -46,3 +46,13 @@ test("the marker says the most pressing thing first", () => {
   assert.equal(cueSays("", false, true), "Travelling");
   assert.equal(cueSays("", false, false), "");
 });
+
+// The tag over a partner in view: a fight shows, a journey does not, and being down still comes before either.
+test("the tag says Fighting while they trade blows, nothing while they travel, and down before both", () => {
+  assert.equal(tagSays(false, 0, 0, "", true, false), "Fighting");
+  assert.equal(tagSays(false, 0, 1, "Mining", true, false), "Fighting");
+  assert.equal(tagSays(false, 0, 0, "", true, true), "Fighting"); // a fight on the move is still a fight
+  assert.equal(tagSays(false, 0, 1, "Chopping", false, true), ""); // gone from the tree
+  assert.equal(tagSays(true, 0, 1, "Chopping", true, true), "Needs help");
+  assert.equal(tagSays(false, 1, 0, "", true, false), "Up again");
+});

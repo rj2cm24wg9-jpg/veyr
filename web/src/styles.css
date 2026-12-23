@@ -964,6 +964,15 @@ input {
 .vm-float-dmg {
   color: #fff4dc;
 }
+.vm-float-guard {
+  color: #b9c0d8;
+  font-size: var(--fs-body);
+}
+/* a blow you took: never mistaken for one you dealt */
+.vm-float-hurt {
+  color: #ff7a5c;
+  font-size: var(--fs-h3-s);
+}
 .vm-bar {
   position: absolute;
   left: 0;
@@ -975,10 +984,23 @@ input {
   box-shadow: 0 0 0 1px rgba(var(--shade-rgb), 0.5);
   overflow: hidden;
 }
-.vm-bar i {
-  display: block;
-  height: 100%;
+.vm-bar i,
+.vm-bar b {
+  position: absolute;
+  inset: 0 auto 0 0;
   background: #c0503a;
+}
+.vm-bar i {
+  z-index: 1;
+}
+/* what the last blow took, draining after it */
+.vm-bar b {
+  background: #f0d9a8;
+  transition: width 0.3s ease-in 0.12s;
+}
+/* reeling: it cannot strike back, and blows land harder */
+.vm-bar.reel {
+  box-shadow: 0 0 0 1.5px #e2a53c;
 }
 
 /* ------------------------------------------------ touch controls */

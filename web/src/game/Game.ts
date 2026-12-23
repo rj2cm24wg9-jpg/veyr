@@ -31,7 +31,7 @@ import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weat
 import * as THREE from "three";
 import { retierSurfaces, surface } from "./engine/surface.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
-import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
+import { BASE_RECIPES, MODIFIERS, moddedName, RARITY_COLOR } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
 import { BOSSES, bossHp, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
@@ -46,6 +46,8 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
+import { LootPop } from "./engine/lootpop";
+import { Lanes } from "./systems/combat/struck";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { lowTier, setLowTierModels } from "./engine/lowTier";
 import { batchStarterProp } from "./engine/staticProps";
@@ -84,7 +86,7 @@ import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
-import type { Env, HurtOpts, PlayerState } from "./play/env";
+import type { Env, FloatKind, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, MOB_KINDS, Mob, summoner, type MobKind, type MobSnap } from "./play/mobs";
 import { NIGHT_SLOTS, REALM_KNOWS_NIGHT, type NightSlot } from "./data/night";
 import { buildHaunts } from "./world/haunts";
@@ -389,7 +391,7 @@ type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => st
 
 type Projectile = { x: number; y: number; z: number; vx: number; vz: number; life: number; zone: ZoneId; /** MAGE-01: fire damage fixed at the cast (the staff then in hand) */ dmg?: number };
 
-type Floater = { el: HTMLDivElement; x: number; y: number; z: number; life: number; max: number };
+type Floater = { el: HTMLDivElement; x: number; y: number; z: number; life: number; max: number; kind: FloatKind; /** px it stands above its own place, to clear what is under it */ lift: number; w: number; /** whose number it is: a foe shows one at a time */ of?: object };
 
 // Daylight light budget (LIGHTING-01): sun + hemisphere + IBL must stay in one
 // coherent budget. The old noon keys (sun 4.2, hemi 1.75) stacked on top of the
@@ -666,7 +668,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
   const flashes = new Flashes(scene);
+  const lootPop = new LootPop(scene);
   const beam = new Beam(scene);
+  flashes.eye = camera.quaternion;
 
   // ------------------------------------------------------------ state
   const subs = new Set<(h: Hud) => void>();
@@ -1405,7 +1409,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
-  function floater(text: string, x: number, y: number, z: number, kind: "dmg" | "heal" | "info" | "crit" | "fire" = "dmg") {
+  function floater(text: string, x: number, y: number, z: number, kind: FloatKind = "dmg", of?: object) {
+    // the newest number is the one to read: the last one on the same foe goes at once
+    if (of) for (const f of floaters) if (f.of === of) f.life = Math.min(f.life, 0.1);
     if (floaters.length > 26) {
       const f = floaters.shift()!;
       f.el.remove();
@@ -1414,7 +1420,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     el.className = "vm-float vm-float-" + kind;
     el.textContent = text;
     overlay.appendChild(el);
-    floaters.push({ el, x: x + (Math.random() - 0.5) * 0.4, y, z: z + (Math.random() - 0.5) * 0.4, life: kind === "info" || kind === "crit" ? 1.6 : 0.9, max: kind === "info" || kind === "crit" ? 1.6 : 0.9 });
+    const life = kind === "info" || kind === "heal" ? 1.6 : kind === "crit" ? 1.3 : 0.9;
+    const jit = of ? 0 : 0.4;
+    const f: Floater = { el, x: x + (Math.random() - 0.5) * jit, y, z: z + (Math.random() - 0.5) * jit, life, max: life, kind, lift: -1, w: text.length * (kind === "crit" ? 13 : kind === "info" || kind === "heal" ? 8 : 11) + 6, of };
+    // words make way for numbers: updateOverlay places the last in the list first
+    const at = of ? -1 : floaters.findIndex((q) => q.of);
+    if (at < 0) floaters.push(f);
+    else floaters.splice(at, 0, f);
+  }
+
+  /** px taken on screen: foe bars as last drawn, then this frame's words, so that numbers stand clear of both */
+  const lanes = new Lanes();
+  /** Where a word really stands: clear of the bars and of every newer word, and a blow taken beside you, not on you. */
+  function stand(f: Floater, p: { x: number; y: number } | null, dt: number) {
+    if (f.kind === "hurt") {
+      if (atEye || !p) p = { x: canvas.clientWidth * 0.5, y: canvas.clientHeight * 0.6 };
+      p.x -= 52;
+    }
+    if (!p) return null;
+    const lift = p.y - lanes.place(p.x, p.y, f.w, f.kind === "crit" ? 26 : 21);
+    f.lift = f.lift < 0 ? lift : f.lift + (lift - f.lift) * Math.min(1, dt * 16);
+    p.y -= f.lift;
+    return p;
   }
 
   const v3 = new THREE.Vector3();
@@ -1428,8 +1455,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
-      f.y += dt * 0.9;
-      const p = project(f.x, f.y, f.z);
+      f.y += dt * (f.of ? 0.5 : 0.9);
+      const p = stand(f, project(f.x, f.y, f.z), dt);
       if (f.life <= 0 || !p) {
         f.el.remove();
         floaters.splice(i, 1);
@@ -1440,11 +1467,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       f.el.style.opacity = String(Math.min(1, k * 3));
     }
     const seen = new Set<number>();
-    const list: { id: number; x: number; y: number; z: number; hp: number; max: number }[] = [];
+    const list: { id: number; x: number; y: number; z: number; hp: number; max: number; reel: boolean }[] = [];
+    // a foe that has just fallen keeps its bar for a moment, so the killing blow is seen to empty it
+    const barred = (m: Mob) => m.hp < m.max && m.zone === P.zone && (m.alive || (m.deadT < 0.45 && bars.has(m.id)));
     if (mode === "play") {
-      for (const m of mobs) if (m.alive && m.hp < m.max && m.zone === P.zone && m.distTo(P.x, P.z) < 26) list.push({ id: m.id, x: m.x, y: m.y + m.cfg.height + 0.5, z: m.z, hp: m.hp, max: m.max });
-      for (const m of allAdds()) if (m.alive && m.hp < m.max && m.zone === P.zone) list.push({ id: m.id, x: m.x, y: m.y + m.cfg.height + 0.5, z: m.z, hp: m.hp, max: m.max });
+      for (const m of mobs) if (barred(m) && m.distTo(P.x, P.z) < 26) list.push({ id: m.id, x: m.x, y: m.y + m.cfg.height + 0.5, z: m.z, hp: m.hp, max: m.max, reel: m.state === "stagger" });
+      for (const m of allAdds()) if (barred(m)) list.push({ id: m.id, x: m.x, y: m.y + m.cfg.height + 0.5, z: m.z, hp: m.hp, max: m.max, reel: m.state === "stagger" });
     }
+    lanes.begin(); // the words are placed; the bars start the next frame's
     for (const b of list) {
       const p = project(b.x, b.y, b.z);
       if (!p) continue;
@@ -1453,10 +1483,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!el) {
         el = document.createElement("div");
         el.className = "vm-bar";
-        el.innerHTML = "<i></i>";
+        el.innerHTML = "<i></i><b></b>";
+        (el.lastChild as HTMLElement).style.width = "100%";
         overlay.appendChild(el);
         bars.set(b.id, el);
-      }
+      } else (el.lastChild as HTMLElement).style.width = `${Math.max(0, (b.hp / b.max) * 100)}%`; // what the blow took drains after it
+      el.classList.toggle("reel", b.reel);
+      lanes.place(p.x, p.y, 50, 10);
       el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)`;
       (el.firstChild as HTMLElement).style.width = `${Math.max(0, (b.hp / b.max) * 100)}%`;
     }
@@ -4393,6 +4426,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.zone = z;
     lastZonePresent.set(z, simNow());
     lockOn = null;
+    lootPop.flush();
     for (const [id, b] of zones) b.root.visible = id === z;
     if (playerRig) zoneRoot(z).add(playerRig.group);
     for (const p of bolts) p.life = 0;
@@ -4839,9 +4873,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (hits === 0) hitChain++;
       if (hits === 0) firstHit = { x, z };
       hits++;
-      sparks.burst(fb.sparks[0], ev.at.x, ev.at.y, ev.at.z, fb.sparks[1], 0xffe6b8, 0.35, 0.16, { up: 1, grav: 6 });
-      floater(crit ? dealt + "!" : String(dealt), x, P.y + 2.0, z, fb.floater);
-      if (open && !crit) floater(openWord, x, P.y + 2.6, z, "info");
+      // a foe shows its own matter where it is struck (Mob.showBlow); a boss keeps the plain sparks
+      const foe = who instanceof Mob ? who : null;
+      if (!foe) sparks.burst(fb.sparks[0], ev.at.x, ev.at.y, ev.at.z, fb.sparks[1], 0xffe6b8, 0.35, 0.16, { up: 1, grav: 6 });
+      const head = foe ? foe.y + foe.cfg.height + 0.55 : P.y + 2.0;
+      floater(crit ? dealt + "!" : String(dealt), x, head, z, !crit && foe?.look?.guarded ? "guard" : fb.floater, who);
+      if (open && !crit) floater(openWord, x, head + 0.35, z, "info");
     };
     let openWord = "Opening";
     let openUnaware = false;
@@ -4923,7 +4960,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // another client runs this foe: show the blow now, let the runner apply it
       if (!m.alive) return 0;
       const d = fire ? Math.round(dmg * m.cfg.fireWeak) : dmg;
-      m.flash = 0.12;
+      m.showBlow(P.x, P.z, heavy, fire);
       m.hp = Math.max(1, m.hp - d);
       online.room.event({ k: "hit", m: m.key, d: dmg, hv: heavy ? 1 : 0, f: fire ? 1 : 0, x: r2(P.x), z: r2(P.z) }, true);
       combatT = 3;
@@ -4943,7 +4980,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (dealt > 0) coachNote(m.alive ? "hit" : "kill");
     if (online) {
-      if (dealt > 0) online.room.event({ k: "hx", m: m.key });
+      if (dealt > 0) online.room.event({ k: "hx", m: m.key, hv: heavy ? 1 : 0, f: fire ? 1 : 0, x: r2(P.x), z: r2(P.z) });
       if (!m.alive) claimKill(m.key, m);
       return dealt;
     }
@@ -5316,7 +5353,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     hurtAt = performance.now();
     combatT = 4;
     P.regenT = 6;
-    floater(String(d), P.x, P.y + 2.0, P.z, "dmg");
+    floater("\u2212" + d, P.x, P.y + 1.7, P.z, "hurt", P);
     audio.hurt();
     post.flash(0x8a1010, Math.min(0.35, 0.12 + d * 0.01));
     shake = Math.max(shake, 0.18 + d * 0.01);
@@ -7151,6 +7188,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       sparks.update(rdt);
       updateTrail(rdt);
       flashes.update(dt);
+      lootPop.update(dt, P);
       updateCamera(dt, rdt);
       weather.update(rdt, camera.position, wallT());
       updateBuild();
@@ -7722,7 +7760,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     audio.deny();
     return true;
   }
-  function lootDrops(drops: { item: string; n: number }[]) {
+  function lootDrops(drops: { item: string; n: number }[], from?: Mob) {
+    if (from && from.zone === P.zone && !P.dead && from.distTo(P.x, P.z) < 30) {
+      // out of the body, onto the ground, then to you; each is named as you take it
+      lootPop.burst(from.x, from.y, from.z, drops.map((d) => {
+        const it = item(d.item);
+        return { color: it.rarity === "common" ? 0xa88452 : new THREE.Color(RARITY_COLOR[it.rarity]).getHex(), land: () => floater(`+${d.n} ${it.name}`, P.x, P.y + 2.1, P.z, "heal") };
+      }), groundAt);
+      return;
+    }
     drops.forEach((d, i) => floater(`+${d.n} ${item(d.item).name}`, P.x, P.y + 2.1 + i * 0.32, P.z, "heal"));
   }
 
@@ -7886,7 +7932,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (key === "wgc") openSoloBoneGate();
     if (r.dup) return;
     if (r.shared) questHint();
-    lootDrops(r.drops);
+    lootDrops(r.drops, m);
     healLeft(r.full);
     const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
     if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
@@ -8080,12 +8126,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!m.puppet && o.room.isRunner) {
           m.takeHit(Math.min(80, Math.max(0, num(ev.d))), num(ev.x, m.x), num(ev.z, m.z), !!ev.hv, !!ev.f, o.remotes.get(from)?.state);
           if (!m.alive) o.room.event({ k: "kill", m: m.key, to: from }, true);
-        } else m.flash = 0.12;
+        } else m.showBlow(num(ev.x, m.x), num(ev.z, m.z), !!ev.hv, !!ev.f);
         return;
       }
       case "hx": {
         const m = findMob(ev.m);
-        if (m && m.puppet) m.flash = 0.12;
+        // (a client from before CB-02 sends no place: the foe is lit and leans from where it faces)
+        if (m && m.puppet && m.alive) m.showBlow(num(ev.x, m.x + Math.sin(m.yaw)), num(ev.z, m.z + Math.cos(m.yaw)), !!ev.hv, !!ev.f);
         return;
       }
       case "kill":
@@ -9748,7 +9795,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         ? {
             cid: online.room.cid, runner: online.room.isRunner, code: online.code, status: online.room.status,
             peers: [...online.remotes.values()].map((r) => ({ name: r.name, x: r.state.x, z: r.state.z, live: r.live(performance.now()), dead: r.state.dead, dn: r.state.zone === "castle", zone: r.state.zone, visible: r.rig.group.visible })),
-            mobs: mobs.filter((m) => m.alive).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, puppet: m.puppet, st: m.state })),
+            mobs: mobs.filter((m) => m.alive).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, puppet: m.puppet, st: m.state, lit: m.look?.gain ?? 0 })),
             boss: cookie ? { hp: cookie.hp, st: cookie.st, puppet: cookie.puppet, toys: cookie.toys.length } : null,
             kills,
           }

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { ModelActor } from "./models.ts";
-import { mergeSkinnedParts } from "./partmerge.ts";
+import { cullOutOfView, mergeSkinnedParts, paintVertices } from "./partmerge.ts";
 
 function geometry(offset: number, quantized = false) {
   const position = [
@@ -201,4 +201,71 @@ test("adventurer dressing merges skinned parts only when lowTier() is enabled", 
     assert.ok(source.includes("mergeSkinnedParts("), `${path} calls mergeSkinnedParts`);
     assert.ok(source.includes("lowTier()"), `${path} gates merging on lowTier()`);
   }
+});
+
+test("a townsperson out of view is skipped, and one even partly in view never is", () => {
+  const { actor, parts } = fixture();
+  actor.root.scale.set(0.9, 1.1, 0.8);
+  mergeSkinnedParts(actor);
+  cullOutOfView(actor);
+  const place = new THREE.Group();
+  place.add(actor.root);
+  const camera = new THREE.PerspectiveCamera(50, 390 / 844, 0.1, 200);
+  camera.position.set(0, 2, 0);
+  camera.updateMatrixWorld(true);
+  const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const joint = actor.root.getObjectByName("joint_a") as THREE.Bone;
+  let skipped = 0, drawn = 0;
+  for (let i = 0; i < 360; i++) {
+    const a = (i / 360) * Math.PI * 2;
+    place.position.set(Math.sin(a) * 9, 0, -Math.cos(a) * 9);
+    place.rotation.y = i;
+    joint.rotation.set(Math.sin(i) * 1.5, 0, Math.cos(i) * 1.5);
+    place.updateMatrixWorld(true);
+    actor.root.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const draws = !mesh.frustumCulled || view.intersectsObject(mesh);
+      if (worldVertices(mesh).some((v) => view.containsPoint(v))) assert.ok(draws, `${mesh.name} in view at ${i} degrees`);
+      if (draws) drawn++;
+      else skipped++;
+    });
+  }
+  assert.ok(drawn > 0 && skipped > drawn * 2, `${drawn} drawn, ${skipped} skipped`);
+  assert.ok(parts.length > 0);
+});
+
+test("a body painted in several colours becomes one draw with every colour kept, at rest and when struck", () => {
+  const { actor, parts } = fixture();
+  const shown = parts.filter((p) => p.visible);
+  const templates = shown.map((p) => p.geometry);
+  shown.forEach((p, i) => ((p.material as THREE.MeshStandardMaterial).color.setRGB(0.1 + i * 0.05, 0.3, 0.6 - i * 0.1)));
+  /** every colour the body shows, one per corner, in a fixed order */
+  const seen = () => {
+    const out: string[] = [];
+    actor.root.updateMatrixWorld(true);
+    actor.root.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh || !mesh.visible) return;
+      const mat = mesh.material as THREE.MeshStandardMaterial, paint = mat.vertexColors ? mesh.geometry.getAttribute("color") : null;
+      worldVertices(mesh).forEach((v, i) => {
+        const c = mat.color.clone();
+        if (paint) c.multiply(new THREE.Color(paint.getX(i), paint.getY(i), paint.getZ(i)));
+        out.push([...v.toArray(), ...c.toArray()].map((n) => (Math.abs(n) < 5e-4 ? 0 : n).toFixed(3)).join());
+      });
+    });
+    return out.sort();
+  };
+  const draws = () => { let n = 0; actor.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && o.visible) n++; }); return n; };
+  const rest = seen();
+  actor.flash(0.6, 0xffc890, 2);
+  const struck = seen();
+  actor.flash(0);
+  paintVertices(actor);
+  mergeSkinnedParts(actor);
+  assert.equal(draws(), 1);
+  assert.deepEqual(seen(), rest);
+  actor.flash(0.6, 0xffc890, 2);
+  assert.deepEqual(seen(), struck);
+  assert.ok(templates.every((g) => !g.getAttribute("color")), "the shared template is untouched");
 });

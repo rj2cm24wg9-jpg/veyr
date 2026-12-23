@@ -8604,6 +8604,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       level, content: questContent(), zone: P.zone, x: P.x, z: P.z,
       act1Missions: online?.act1Missions ?? false,
+      entered: flags.entered,
       hostedQuestIds: online?.hostedQuestIds,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),

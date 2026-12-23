@@ -30,6 +30,9 @@ import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
+import { CapTalk } from "./ui/CapTalk";
+import { FirstLoopOr } from "./ui/FirstLoop";
+import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
 import { TitleBackdrop } from "./ui/TitleBackdrop";
@@ -743,7 +746,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const hungerState = hud.hungerState;
   const ref = useMedia(REF_LAYOUT);
   const objective = hud.objective;
-  const tracker = objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null;
+  const tracker = <FirstLoopOr api={api} hud={hud} onCraft={() => { bagTabHint.current = "craft"; api.press("bag"); }}>{objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null}</FirstLoopOr>;
   const { xp: xpNow, xpLo, xpHi } = hud;
   const xp = xpLabel(xpNow, xpLo, xpHi);
   return (
@@ -751,6 +754,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
       {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
+      {showControls && <NoticeboardPrompt api={api} hud={hud} />}
       {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
       {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
@@ -881,9 +885,9 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {mode === "bag" && <Bag api={api} hud={hud} />}
-      {mode === "talk" && hud.talk && <Talk api={api} hud={hud} />}
+      {mode === "talk" && hud.talk && <CapTalk hud={hud}>{(h) => <Talk api={api} hud={h} />}</CapTalk>}
       {mode === "shop" && hud.shop && <Shop api={api} hud={hud} />}
-      {mode === "journal" && <Journal api={api} hud={hud} />}
+      {mode === "journal" && <NoticeboardOr api={api} hud={hud}><Journal api={api} hud={hud} /></NoticeboardOr>}
       {mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
       {banner && mode !== "title" && (
         <div className="vm-banner" key={banner.at} role="status">

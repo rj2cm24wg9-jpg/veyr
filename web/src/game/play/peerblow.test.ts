@@ -37,7 +37,7 @@ test("a blow cut short by another action, or by leaving view, never lands", () =
   w.hear(3, "heavy");
   w.forget();
   assert.equal(w.strike(1, true), null);
-  for (const a of ["none", "dodge", "charge", "gather", "dead", "talk"] as const) {
+  for (const a of ["none", "dodge", "charge", "dead", "talk"] as const) {
     w.hear(10 + a.length, a);
     assert.equal(w.strike(1, true), null, a);
   }

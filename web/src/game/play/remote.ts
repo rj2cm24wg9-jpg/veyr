@@ -12,7 +12,9 @@ import { advanceHumanGait, newGait, stepGait, strideAmp } from "../engine/proced
 import { ITEMS } from "../data/items";
 import { dressWeapon, heldSide, loadShield } from "./held";
 import { loadGobkit } from "./gobkit";
-import { BlowWatch, minesRock, strikePeak } from "./peerblow";
+import { BlowWatch, strikePeak } from "./peerblow";
+import { type Job, jobOf, kneels, stationJob, stationYaw, workPeak, workPose } from "./peerwork";
+import { kneel, ladle } from "./peertools";
 import { PeerFx, readyArrow } from "./peerfx";
 
 /** What a client sends about its own player every tick. */
@@ -42,7 +44,14 @@ export type NetPlayer = {
   sh: number;
   /** worn armour (play/gear.ts armourCode) */
   ar?: string;
+  /** the kind of station something was made at in the last moments (data/zones.ts Station); older clients do not send it */
+  wk?: string;
 };
+
+/** Seconds a tool stays in the hand after the last stroke, so a run of strokes does not juggle it with the weapon. */
+const TOOL_LINGER = 1.3;
+/** Seconds between two blows of the hammer, or two breaths of steam, at a station. */
+const STATION_BEAT = 0.625;
 
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
 
@@ -73,6 +82,12 @@ export class RemotePlayer {
   private weapon = "";
   private shield = 0;
   private held: THREE.Object3D | null = null;
+  private job: Job | null = null;
+  private jobLeft = 0;
+  private beat = 0;
+  private turn = 0;
+  private knee = 0;
+  private tools = new Map<string, THREE.Object3D>();
   private off: THREE.Object3D | null = null;
   private armour = "";
   private actor: ModelActor | null = null;
@@ -151,6 +166,8 @@ export class RemotePlayer {
     this.held?.parent?.remove(this.held);
     this.off?.parent?.remove(this.off);
     this.held = this.off = null;
+    for (const t of this.tools.values()) t.parent?.remove(t);
+    this.tools.clear();
     this.weapon = "";
     this.shield = 0;
   }
@@ -158,6 +175,25 @@ export class RemotePlayer {
   /** Frees a code-built body nobody wears any more: each change of armour makes a new one. Its materials are shared. */
   private scrap(group: THREE.Object3D) {
     group.getObjectByName("human-lod")?.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+  }
+
+  /** Puts the job's tool in the hand and the weapon out of sight, or the weapon back when there is no job. */
+  private wield(tool: string | null | undefined) {
+    if (tool && !this.tools.has(tool)) {
+      const k = this.actor ? 1 / this.actor.root.scale.x : 1;
+      const stand = tool === "ladle" ? ladle() : weaponModel(tool);
+      stand.scale.multiplyScalar(k);
+      this.tools.set(tool, stand);
+      (this.actor?.handR ?? this.rig.sockets.gripR).add(stand);
+      const w = ITEMS[tool];
+      if (w) dressWeapon(stand, w, () => this.tools.get(tool) === stand, (model) => {
+        model.scale.setScalar(k);
+        model.visible = stand.visible;
+        this.tools.set(tool, model);
+      });
+    }
+    if (this.held) this.held.visible = tool === undefined;
+    for (const [id, t] of this.tools) t.visible = id === tool;
   }
 
   private gear(n: NetPlayer) {
@@ -230,6 +266,11 @@ export class RemotePlayer {
       this.action = n.a;
       this.at = n.at;
       this.dur = Math.max(0.05, n.du);
+      const job = jobOf(n.a, n.du, ITEMS[n.w], n.zn, n.x, n.z);
+      if (job) {
+        this.job = job;
+        this.jobLeft = TOOL_LINGER;
+      } else if (n.a !== "none") this.job = null; // a fight or a fall: the weapon is back in hand at once
     }
     if ((n.ar ?? "") !== this.armour) {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
@@ -301,7 +342,6 @@ export class RemotePlayer {
     this.fx?.show(g.visible);
     if (!g.visible) return this.blows.forget();
     g.position.set(s.x, s.y, s.z);
-    g.rotation.y = s.yaw;
     // the drawn speed, smoothed: network jitter would otherwise read as hard stops and starts
     if (dt > 0) this.speed += (Math.min(9, Math.hypot(s.x - ox, s.z - oz) / dt) - this.speed) * (1 - Math.exp(-dt * 14));
     const speed = this.speed < 0.03 ? 0 : this.speed;
@@ -315,33 +355,63 @@ export class RemotePlayer {
     const item = ITEMS[n.w];
     const family = item?.family;
     const armed = !!n.w && n.w !== "wpn_fists";
-    const rock = minesRock(this.action, this.dur, item?.moveset);
-    this.posed = rock ? "heavy" : this.action;
+    const gathers = this.action === "gather";
+    const station = n.wk && this.action === "none" && speed < 0.4 && !n.b ? n.wk : "";
+    if (station) {
+      this.job = stationJob(station);
+      this.jobLeft = 0.3;
+    } else if (gathers) this.jobLeft = TOOL_LINGER;
+    else if ((this.jobLeft -= dt) <= 0 || n.b) this.job = null;
+    const job = this.job;
+    this.wield(job?.tool);
+    // a crafter's client need not face the station: here they turn to it, and back when they are done
+    const to = station ? stationYaw(station, n.zn, s.x, s.z) : null;
+    const off = to === null ? 0 : Math.atan2(Math.sin(to - s.yaw), Math.cos(to - s.yaw));
+    this.turn += (off - this.turn) * (1 - Math.exp(-dt * 8));
+    g.rotation.y = s.yaw + this.turn;
+    const works = !!job && (gathers || !!station);
+    this.posed = works ? workPose[job.work] : this.action;
+    const bare = works && job.tool === null;
     const hp = {
       t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: this.posed, at: this.at,
-      block: !!n.b && this.action === "none", armed,
+      block: !!n.b && this.action === "none", armed: bare ? false : armed || works,
       style: family === "bow" || family === "staff" ? family : undefined, plant: strideAmp(speed, !!n.sp),
-      strikeAt: strikePeak(this.action, armed, rock), lean: this.gait.lean, bank: this.gait.bank, brake: this.gait.brake,
+      strikeAt: works ? workPeak(job.work) : strikePeak(this.action, armed, false), lean: this.gait.lean, bank: this.gait.bank, brake: this.gait.brake,
     } as const;
     if (this.actor) poseAdventurer(this.actor, hp, dt);
-    else poseHuman(this.poser, hp, dt);
-    this.skin?.sync();
-    const blow = this.blows.strike(this.at, armed);
-    if (blow) {
-      if (!this.fx) {
-        let scene: THREE.Object3D = g;
-        while (scene.parent) scene = scene.parent;
-        this.fx = new PeerFx(scene);
-      }
-      this.fx.strike(blow, item, s.x, s.y, s.z, s.yaw);
+    else {
+      poseHuman(this.poser, hp, dt);
+      this.knee += ((works && kneels(job.work) ? 1 : 0) - this.knee) * (1 - Math.exp(-dt * 16));
+      if (this.knee > 0.02) kneel(this.rig, this.knee);
     }
+    this.skin?.sync();
+    const blow = this.blows.strike(this.at, armed, job ? workPeak(job.work) : 1);
+    if (blow === "gather") {
+      if (job) this.effects().chips(job.work, s.x, s.y, s.z, s.yaw);
+    } else if (blow) this.effects().strike(blow, item, s.x, s.y, s.z, s.yaw);
+    if (station && job) {
+      this.beat += dt;
+      if (this.beat >= STATION_BEAT) {
+        this.beat = 0;
+        this.effects().chips(job.work, s.x, s.y, s.z, g.rotation.y);
+      }
+    } else this.beat = 0;
     // stepped as the local player's effects are: on a slow frame a slash must not be over before it was drawn once
     this.fx?.update(Math.min(0.05, dt), this.action, this.at, this.held, item);
   }
 
+  private effects() {
+    if (!this.fx) {
+      let scene: THREE.Object3D = this.rig.group;
+      while (scene.parent) scene = scene.parent;
+      this.fx = new PeerFx(scene);
+    }
+    return this.fx;
+  }
+
   /** What others see on this player (browser checks). */
   drawn() {
-    return { ...drawnGear(this.rig, this.held), weapon: this.weapon, code: this.armour, skin: !!this.skin, blows: { ...(this.fx?.count ?? { slash: 0, arrow: 0, ember: 0 }), drawing: this.fx?.drawing() ?? 0, flying: this.fx?.flying() ?? [] }, pose: this.posed, speed: this.speed };
+    return { ...drawnGear(this.rig, this.held), weapon: this.weapon, code: this.armour, skin: !!this.skin, blows: { ...(this.fx?.count ?? { slash: 0, arrow: 0, ember: 0, work: 0 }), drawing: this.fx?.drawing() ?? 0, flying: this.fx?.flying() ?? [] }, pose: this.posed, work: this.job?.work ?? "", tool: this.held?.visible ? this.weapon : [...this.tools].find(([, t]) => t.visible)?.[0] ?? "", speed: this.speed };
   }
 
   remove() {

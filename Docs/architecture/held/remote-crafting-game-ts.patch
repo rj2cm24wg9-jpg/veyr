@@ -1,0 +1,31 @@
+diff --git a/web/src/game/Game.ts b/web/src/game/Game.ts
+index ef4cf6d6..543aa92e 100644
+--- a/web/src/game/Game.ts
++++ b/web/src/game/Game.ts
+@@ -5263,6 +5263,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
+   }
+ 
+   let craftBusy = false;
++  /** when something was last made, and where: others see the work for a moment (NetPlayer.wk) */
++  let craftedAt = -Infinity;
++  let craftedBy: Station = "hand";
+   async function doCraft(id: string, quantity = 1) {
+     if (craftBusy || !Number.isSafeInteger(quantity) || quantity < 1) return;
+     craftBusy = true;
+@@ -5334,6 +5337,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
+           setItems(res.items);
+           const made = item(res.made);
+           audio.craft();
++          craftedAt = performance.now();
++          craftedBy = r.station;
+           codex.crafts++;
+           noteRealmCrafts(res.crafts);
+           checkDeeds();
+@@ -7764,6 +7769,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
+       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
+       mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0,
+       hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? 1 : 0, ar: wornCode,
++      ...(performance.now() - craftedAt < 2600 ? { wk: craftedBy } : {}),
+     };
+   }
+ 

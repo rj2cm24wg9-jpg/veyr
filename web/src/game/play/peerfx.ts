@@ -2,12 +2,14 @@ import * as THREE from "three";
 import type { HumanAction } from "../engine/rig";
 import type { ItemDef } from "../data/items";
 import { Flashes, Trail } from "../engine/fx";
+import { Particles } from "../engine/particles";
 import { tag } from "../engine/tag";
 import { loadModel } from "../engine/models";
 import { weapons01Url } from "../engine/weapons01";
 import { ARROW_SPEED, arrowFlight, bowReach, type BowSlot } from "../systems/combat/bow";
 import { slashYaw } from "./peerblow";
 import { trailOn } from "../systems/combat/cues";
+import type { Work } from "./peerwork";
 
 // What another player's blows look like: the slash and blade trail, the arrow, the ember. Only what is seen: damage is the
 // sender's and the realm's business. The looks are the local player's own (Game.ts resolveSwing, looseArrow, launchBolt).
@@ -40,6 +42,13 @@ function emberLook() {
   return emberMat = new THREE.SpriteMaterial({ map, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
 }
 
+const drawSize = new THREE.Vector2();
+const WOOD = 0x8a6a48;
+const LEAF = 0x6f7f3a;
+const STONE = 0x9a948a;
+const SPARK = 0xffc070;
+const STEAM = 0x8f897f;
+
 const box = new THREE.Box3();
 const part = new THREE.Box3();
 const inv = new THREE.Matrix4();
@@ -59,9 +68,10 @@ export class PeerFx {
   private blade: THREE.Object3D | null = null;
   private base = new THREE.Vector3();
   private tip = new THREE.Vector3();
+  private bits: Particles | null = null;
   private gone = false;
   /** how many of each this player has been seen to strike (browser checks) */
-  readonly count = { slash: 0, arrow: 0, ember: 0 };
+  readonly count = { slash: 0, arrow: 0, ember: 0, work: 0 };
 
   constructor(scene: THREE.Object3D) {
     tag(this.root, "fx");
@@ -85,6 +95,34 @@ export class PeerFx {
       const overhead = a === "light3" || heavy;
       this.flashes.arc(x + fx * 0.5, y + 1.15, z + fz * 0.5, overhead ? yaw : slashYaw(yaw), reach * 0.8, overhead, item?.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8);
     }
+  }
+
+  /** What a stroke of work throws up in front of the worker: chips and leaves, torn stems, stone and sparks, steam. */
+  chips(work: Work, x: number, y: number, z: number, yaw: number) {
+    this.count.work++;
+    if (work === "tend" || work === "read" || work === "make") return;
+    if (!this.bits) {
+      const scale = { value: 400 };
+      this.bits = new Particles(40, false, scale);
+      this.bits.points.onBeforeRender = (r, _s, camera) => {
+        scale.value = r.getDrawingBufferSize(drawSize).y * camera.projectionMatrix.elements[5] / 2;
+      };
+      this.root.add(this.bits.points);
+    }
+    const b = this.bits;
+    const ahead = work === "chop" ? 1.15 : work === "stir" ? 0.8 : 0.9;
+    const px = x + Math.sin(yaw) * ahead;
+    const pz = z + Math.cos(yaw) * ahead;
+    if (work === "chop") {
+      b.burst(12, px, y + 1, pz, 3, WOOD, 0.7, 0.13, { up: 2, grav: 8 });
+      b.burst(7, px, y + 2.9, pz, 1.1, LEAF, 1.5, 0.14, { grav: 1.6 });
+    } else if (work === "forage") b.burst(10, px, y + 0.4, pz, 2, LEAF, 0.6, 0.11, { up: 1.8, grav: 7 });
+    else if (work === "mine") {
+      b.burst(12, px, y + 0.8, pz, 3, STONE, 0.65, 0.14, { up: 2.2, grav: 9 });
+      b.burst(6, px, y + 0.8, pz, 4, SPARK, 0.3, 0.09, { up: 2 });
+    } else if (work === "smith") b.burst(9, px, y + 0.95, pz, 3, SPARK, 0.35, 0.08, { up: 1.6, grav: 9 });
+    else if (work === "build") b.burst(7, px, y + 0.95, pz, 2, WOOD, 0.45, 0.09, { up: 1.4, grav: 8 });
+    else b.burst(3, px, y + 0.8, pz, 0.35, STEAM, 1.6, 0.16, { up: 0.55, grav: -0.2, a: 0.13, grow: 0.35 });
   }
 
   private launch(ember: boolean, x: number, y: number, z: number, yaw: number, speed: number, left: number) {
@@ -119,6 +157,10 @@ export class PeerFx {
   /** Every frame the player is in view. `held` is what is in their hand while `at` of action `a` has been played. */
   update(dt: number, a: HumanAction, at: number, held: THREE.Object3D | null, item: ItemDef | undefined) {
     this.flashes.update(dt);
+    if (this.bits && (this.bits.count || this.bits.points.visible)) {
+      this.bits.update(dt);
+      this.bits.points.visible = this.bits.count > 0;
+    }
     const grip = held?.parent;
     if (held && grip && item && item.family !== "bow" && trailOn(a, at, true)) {
       if (this.blade !== held) this.measure(held, grip);
@@ -170,7 +212,7 @@ export class PeerFx {
   /** Meshes this player's effects draw right now (browser checks). */
   drawing() {
     let n = 0;
-    if (this.root.visible) this.root.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) n++; });
+    if (this.root.visible) this.root.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints) n++; });
     return n;
   }
 
@@ -185,7 +227,7 @@ export class PeerFx {
     const arrows = new Set(this.shots.filter((s) => !s.ember).map((s) => s.mesh));
     for (const o of this.root.children) {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || arrows.has(m)) continue; // the arrow's model and the ember's look are shared
+      if ((!m.isMesh && !(o as THREE.Points).isPoints) || arrows.has(m)) continue; // the arrow's model and the ember's look are shared
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }

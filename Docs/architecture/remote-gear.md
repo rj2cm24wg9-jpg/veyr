@@ -39,3 +39,19 @@ For the files' owners:
    and ember fly their full range. Handing it a `blocked(x, z, zone)` test when it is made would end them where they hit.
 3. **`Game.ts`, sounds.** A peer's swing, shot and cast are silent here; only their steps and gathering are heard.
 4. **`Game.ts`, mining.** `miningSwing` is not sent. It is read from the pick in hand and the 0.7 s swing; a test holds the two together.
+
+# What other players see you working at
+
+Every job is sent as the action `gather`. `play/peerwork.ts` tells them apart by length (an axe stroke 1.2, 0.9 or 0.68 s; rock
+0.7 s; by hand 0.62 s or less; dressing a carcass 1.1 s; pulling a friend up over 3 s); its tests fail if those lengths change.
+`remote.ts` then puts the axe, the pick or nothing in the hand, kneels the body (`play/peertools.ts`), throws up chips once for
+each stroke, and gives the weapon back 1.3 s after the last one. `scripts/remote-work-mp-check.mjs` proves it with two players.
+
+1. **Held for `Game.ts`: `held/remote-crafting-game-ts.patch` (8 lines).** Crafting and cooking send nothing, so the crafter just
+   stands there. The patch adds `wk`, the station's kind, to the tick for 2.6 s after something is made. `remote.ts` already
+   reads it: a hammer at a bench or forge, a ladle at a fire or still, facing the station. Without the patch nothing changes. No
+   save, realm or migration is touched, and older clients ignore the field. Proved with `--part craft` on a build that has it.
+2. **`Game.ts`, ore gathered by hand in the Hearthfen.** Its nodes are placed by the world builder, so `remote.ts` cannot tell copper
+   from reeds there: with a pick in hand it is drawn as mining, with a sword as gathering by hand. Sending the node's kind would settle it.
+3. **`engine/rig.ts`, the unarmed `gather` pose** throws one leg up behind. Peers kneel instead; the local player still has it.
+4. There is no fishing in the game, so there is nothing to show.

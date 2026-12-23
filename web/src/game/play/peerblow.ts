@@ -35,14 +35,14 @@ export class BlowWatch {
     if (ac !== this.ac) {
       this.ac = ac;
       this.late = false;
-      this.pending = swings(a) || a === "cast" ? a : null;
+      this.pending = swings(a) || a === "cast" || a === "gather" ? a : null;
     } else if (a === "none" && this.pending) this.late = true;
   }
 
-  /** The action whose blow lands now, or null. `at` is how far the action has been played here. */
-  strike(at: number, armed: boolean): HumanAction | null {
+  /** The action whose blow lands now, or null. `at` is how far the action has been played here; `peak` is when a gather's bites. */
+  strike(at: number, armed: boolean, peak = 1): HumanAction | null {
     const a = this.pending;
-    if (!a || (!this.late && at < hitWindow(a, armed).at)) return null;
+    if (!a || (!this.late && at < (a === "gather" ? peak : hitWindow(a, armed).at))) return null;
     this.pending = null;
     return a;
   }

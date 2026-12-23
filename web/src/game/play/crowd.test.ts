@@ -280,3 +280,70 @@ test("stand on somebody's way to their door: they come round you and still wait 
   }
   assert.ok(met > 50, "nobody came past you");
 });
+
+test("dawn on every tier: out through the door, a stretch on their own side of the step, and then to work", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { EVENINGS, HOMES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const first = new Map<string, number>(), stretch = new Map<string, number>(), stood = new Map<string, number>(), was = new Map<string, { x: number; z: number }>(), set = new Map<string, number>();
+    let t = 0;
+    for (let hour = 5.8; hour < 7.9; hour += 0.05 / 90, t += 0.05) {
+      c.update(0.05, false, true, () => 0, solid, far, cam, hour, []);
+      for (const p of c.roll()) {
+        const door = HOMES[EVENINGS[p.id]?.home]?.door;
+        if (!door) continue;
+        const d = Math.hypot(door.x, door.z), deep = ((p.x - door.x) * door.x + (p.z - door.z) * door.z) / d, b = was.get(p.id);
+        if (p.day === "up" && !first.has(p.id)) { first.set(p.id, deep); assert.ok(p.show); }
+        if (p.day === "up" && p.clip === "wake") {
+          stretch.set(p.id, (stretch.get(p.id) ?? 0) + 0.05);
+          assert.ok(deep <= 0.151, `${tier}: ${p.id} stretches outside the wall`);
+          assert.ok(Math.hypot(p.x - door.x, p.z - door.z) > 0.7, `${tier}: ${p.id} is not in the doorway`);
+        }
+        if (p.day === "up" && b && Math.hypot(p.x - b.x, p.z - b.z) < 1e-3) stood.set(p.id, (stood.get(p.id) ?? 0) + 0.05);
+        if (p.day === "out" && first.has(p.id) && !set.has(p.id)) set.set(p.id, t);
+        was.set(p.id, { x: p.x, z: p.z });
+      }
+    }
+    for (const j of HEARTHFEN_LIFE.slice(0, first.size)) {
+      assert.ok(first.get(j.id)! > 0.6, `${tier}: ${j.id} comes from inside`);
+      assert.ok(stretch.get(j.id)! > 2, `${tier}: ${j.id} stretches`);
+      if (!EVENINGS[j.id].lamps) assert.ok(stood.get(j.id)! > 6, `${tier}: ${j.id} looks the morning over`);
+      assert.ok(set.has(j.id), `${tier}: ${j.id} goes to work`);
+    }
+    assert.ok(first.size >= 6);
+    assert.ok(c.roll().every((p) => p.show && p.day !== "in"));
+    c.dispose();
+  }
+});
+
+test("by somebody's door of a morning: the stretch, then good morning to you, then a word as they go, wherever you stand", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { HOMES, MORNING_LINES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), cam = { x: 0, z: 0 }, door = HOMES.east.door, d = Math.hypot(door.x, door.z);
+  for (const [out, side] of [[2.4, 0], [0.2, 0], [0.2, 1.1], [1.5, 1.2]]) {
+    const me = { x: door.x - (door.x / d) * out - (door.z / d) * side, z: door.z - (door.z / d) * out + (door.x / d) * side };
+    const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0, HEARTHFEN_LIFE), said: string[] = [], where = `at ${out}, ${side}`;
+    let faced = 0;
+    for (let hour = 5.8; hour < 7.6; hour += 0.05 / 90) {
+      c.update(0.05, false, true, () => 0, solid, me, cam, hour, []);
+      const p = c.roll().find((q) => q.id === "road-walker")!;
+      c.eachSpeech((id, _x, _y, _z, text) => {
+        if (id !== "road-walker" || said.at(-1) === text) return;
+        assert.notEqual(p.clip, "wake", `${where}: not in the middle of a stretch`);
+        said.push(text);
+      });
+      const m = (c as unknown as { members: { job?: { id: string }; hail: number; p: { x: number; z: number; yaw: number } }[] }).members.find((q) => q.job?.id === "road-walker")!;
+      if (m.hail > 0) faced = Math.max(faced, Math.cos(m.p.yaw - Math.atan2(me.x - m.p.x, me.z - m.p.z)));
+    }
+    assert.ok(MORNING_LINES.includes(said[0]), `${where}: ${said}`);
+    assert.match(said[1] ?? "", /Work|start|off|Right/, `${where}: ${said}`);
+    assert.ok(faced > 0.95, `${where}: they turn to you to say it`);
+    const p = c.roll().find((q) => q.id === "road-walker")!;
+    assert.ok(p.day === "out" && Math.hypot(p.x - door.x, p.z - door.z) > 4, `${where}: and away to work`);
+    c.dispose();
+  }
+});

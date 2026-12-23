@@ -29,21 +29,23 @@ try {
     for (let i = 0; i < 12; i++) { most = Math.max(most, ...(await Promise.all([a.V("night"), b.V("night")])).map((n) => n.length)); await sleep(1000); }
     check(most === 0, `no night foe wakes in a shared realm at 23:00 (${most} at most)`);
     const there = await a.page.evaluate(() => { window.__veyr.setHour(23); return window.__veyr.talkNpc("sera"); });
-    const replies = () => a.page.evaluate(() => [...document.querySelectorAll(".vm-reply")].map((e) => e.textContent.trim()));
-    /** through her lines to replies other than `old`; a line types itself out first, slowly under software rendering */
-    const toReplies = async (old = "") => {
-      let n = 0;
-      const r = await until(async () => {
-        const now = await replies();
-        if (now.length && now.join() !== old) return now;
-        if (++n % 12 === 0 && !now.length) await a.V("talkNext");
-      }, { timeout: 60000, every: 500 });
-      return r.value ?? [];
+    // read from the game's own talk, not the buttons: those wait for each line to type itself out
+    const view = () => a.V("talkView");
+    const toReplies = async () => {
+      for (let i = 0; i < 12; i++) {
+        const v = await view();
+        if (!v) return [];
+        if (v.choices?.length) return v.choices.map((c) => c.text);
+        await a.V("talkNext");
+        await sleep(400);
+      }
+      return [];
     };
     const first = await toReplies(), ask = first.findIndex((r) => /moving tonight/i.test(r));
     check(there && ask >= 0, `Sera talks of the night there (${first.join(" / ")})`);
-    if (ask >= 0) await a.V("choose", ask);
-    const then = await toReplies(first.join());
+    if (ask >= 0) await a.V("choose", (await view()).choices[ask].i);
+    await sleep(600);
+    const then = await toReplies();
     check(then.length > 0 && !then.some((r) => /hunt the warg/i.test(r)), `but does not offer the hunt, which that realm could not pay (${then.join(" / ")})`);
     await a.page.screenshot({ path: `${out}/sera.png` });
     for (let i = 0; i < 8; i++) await a.V("talkNext").catch(() => {});

@@ -64,7 +64,10 @@ const load = async (name, url) => {
     for (const pitch of [0.05, 0.6]) await cut(pitch);
     const goal = Math.floor((await V("state")).x) + 1.6;
     await page.keyboard.down("KeyW");
-    await page.waitForFunction((x) => window.__veyr.state().x > x, goal, { timeout: 20000 });
+    await page.waitForFunction((x) => window.__veyr.state().x > x, goal, { timeout: 60000 }).catch(async () => {
+      const { x, y, z, mode } = await V("state"), { target, blocks } = await V("dug");
+      throw new Error(`${name} could not walk to ${goal}: ${JSON.stringify({ x, y, z, mode, target, blocks })}`);
+    });
     await page.keyboard.up("KeyW");
     await settle(3);
   }

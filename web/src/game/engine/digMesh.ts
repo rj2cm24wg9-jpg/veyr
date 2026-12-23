@@ -255,7 +255,8 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
       {
         // where two walls meet back to back their normals can cancel out: never divide by that
         vec3 w = pow(abs(vDigN / max(length(vDigN), 0.001)), vec3(8.0));
-        w = max(w / max(w.x + w.y + w.z, 0.001) - 0.05, 0.0);
+        w /= max(w.x + w.y + w.z, 0.001);
+        w *= smoothstep(0.02, 0.14, w); // eased out, or the wall would show a crease where a side stops being read
         w /= max(w.x + w.y + w.z, 0.001);
         vec3 stepX = dFdx(vDigW), stepY = dFdy(vDigW);
         vec4 e = digSides(uDigSoil, w, vDigW * 0.45, stepX * 0.45, stepY * 0.45, 0.0);
@@ -279,11 +280,12 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float tone = mix(digHash(n), digHash(n + 1.0), over), stony = mix(digHash(n + 57.0), digHash(n + 58.0), over);
         float seam = 1.0 - smoothstep(0.0, 0.05 + soft, abs(in01 - split));
         // a block is itself in the middle and shares its rim with its neighbours, so two kinds of ground meet in a ragged line and not along a ruler
-        vec3 rim = min(vDigAt, 1.0 - vDigAt);
-        float inner = rim.x + rim.y + rim.z - max(rim.x, max(rim.y, rim.z));
-        float itself = 0.75 * smoothstep(0.0, 0.3, inner * (1.0 + (e.a - 0.4) * 1.6 + (f.a - 0.48) * close));
+        // (the axis the face looks along is a constant 0 here, so of the three products only the face's own is left)
+        vec3 rim = smoothstep(0.0, 0.34, min(vDigAt, 1.0 - vDigAt) * (1.0 + (e.a - 0.4) * 1.6 + (f.a - 0.48) * close));
+        float itself = 0.75 * (rim.x * rim.y + rim.y * rim.z + rim.z * rim.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vDigOwn, itself);
-        float edge = mix(vDig.x, vDig.w, itself) + (e.a - 0.4) * 0.4 + (f.a - 0.48) * 0.4 - 0.5, ep = max(fwidth(edge), 0.02);
+        float deep = k.r - (0.63 - 0.13 * smoothstep(0.35, 0.9, stony)) + (e.r - 0.5) * 0.05, px = max(fwidth(k.r), 0.006);
+        float edge = mix(vDig.x, vDig.w, itself) + (e.a - 0.4) * 0.4 + (f.a - 0.48) * 0.4 - 0.5 - 0.22 * smoothstep(-0.03, 0.05, deep), ep = max(fwidth(edge), 0.02);
         float rock = smoothstep(-ep, ep, edge);
 
         // earth: dark loam, ochre and pale silt, with stones lying in the stonier beds
@@ -296,14 +298,13 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float bite = f.r - (0.61 - 0.07 * stony), press = smoothstep(-0.07, 0.0, bite) * (1.0 - smoothstep(-fp, fp, bite));
         earth *= 1.0 + ((f.a - 0.48) * 0.28 + (crumb.r - 0.5) * 1.5 - stroke * 0.24 - press * 0.4) * close;
         earth = mix(earth, mix(vec3(0.7, 0.74, 0.95), vec3(2.0, 1.95, 1.9), f.g), grit1);
-        float deep = k.r - (0.63 - 0.13 * smoothstep(0.35, 0.9, stony)) + (e.r - 0.5) * 0.05, px = max(fwidth(k.r), 0.006);
         float stone = smoothstep(-px, px, deep), under = smoothstep(-0.08, 0.0, deep) * (1.0 - stone);
         vec3 pebble = mix(vec3(0.62, 0.68, 0.98), vec3(2.4, 2.4, 2.45), k.g) * (0.66 + 0.4 * smoothstep(0.0, 0.1, deep)) * (1.0 + (grain - 0.47) * 1.4 * close);
         earth = mix(earth * (1.0 - under * 0.45), pebble, stone);
 
         // rock: beds of cool and warm stone split into faces lit from above; some cracks gape, others nearly close
         vec3 cliff = mix(vec3(0.7, 0.78, 0.98), vec3(1.2, 1.2, 1.14), tone) * (0.4 + 1.2 * k.a);
-        float wide = smoothstep(0.3, 0.75, e.a + 0.35 * sin(vDigW.x * 1.9 + vDigW.y * 2.7 + vDigW.z * 2.3)), gape = 0.045 + 0.06 * wide;
+        float wide = smoothstep(0.3, 0.75, e.a + 0.35 * sin(vDigW.x * 1.9 + vDigW.y * 2.7 + vDigW.z * 2.3)), gape = (0.045 + 0.06 * wide) * smoothstep(0.0, 0.3, edge); // closing toward earth
         // its edges are chipped, which only the near layers are fine enough to show
         float cleft = k.b + ((f.a - 0.48) * 0.05 + (grain - 0.47) * 0.14) * close, cp = max(fwidth(cleft) * 0.7, 0.003);
         float crack = 1.0 - smoothstep(gape - cp, gape + cp, cleft);
@@ -313,7 +314,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         // chips the pick has struck off each face
         cliff *= 1.0 + ((f.a - 0.48) * 0.8 + (grain - 0.47) * 1.6) * close;
         cliff *= 1.0 - (1.0 - smoothstep(0.05, 0.06 + fp * 2.0, f.b)) * 0.4 * close * step(0.45, k.a + tone * 0.4);
-        cliff *= mix(vec3(1.0), mix(vec3(0.2, 0.17, 0.27), vec3(0.45, 0.41, 0.52), smoothstep(gape * 0.3, gape, cleft)), crack * (0.45 + 0.55 * wide));
+        cliff *= mix(vec3(1.0), mix(vec3(0.2, 0.17, 0.27), vec3(0.45, 0.41, 0.52), smoothstep(gape * 0.3, gape + 0.001, cleft)), crack * (0.45 + 0.55 * wide));
 
         // loose earth is greyer than its block's own colour, so that lamplight does not turn it orange
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.5, 0.7, rock));
@@ -339,7 +340,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-11";
+  mat.customProgramCacheKey = () => "dug-ground-15";
   return mat;
 }
 

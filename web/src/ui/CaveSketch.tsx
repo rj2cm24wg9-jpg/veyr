@@ -15,12 +15,11 @@ function Cap({ x, y, h }: { x: number; y: number; h: number }) {
   );
 }
 
-/** A page of the cave journal: the delver's own drawing of a sight, and a line under it. */
-export function CaveSketch({ sketch }: { sketch: Sketch }) {
-  return (
-    <figure className="vm-sketch" data-sketch={sketch.id}>
-      <svg viewBox="0 0 200 116" fill="none" stroke="#3a2a1c" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round"
-        role="img" aria-label={`A sketch of ${sketch.title}: tall glowing caps round a pool, and stone dripping into it`}>
+const DRAWINGS: Record<Sketch["id"], { alt: string; lines: React.ReactNode }> = {
+  glowcaps: {
+    alt: "A sketch of tall glowing caps round a pool, and stone dripping into it",
+    lines: (
+      <>
         <ellipse cx="96" cy="70" rx="92" ry="44" fill="#e2a044" fillOpacity="0.2" stroke="none" />
         <path d="M4 40Q14 12 44 9T104 6T166 11T196 42M7 44Q4 70 9 92M194 46Q197 72 190 94" />
         <path d="M78 7Q83 24 86 44Q89 24 95 7M99 6Q101 16 104 27Q107 16 111 7M60 8Q62 16 64 23Q67 15 70 8M126 8Q129 20 132 31Q135 18 140 9M150 9l4 13 4-12" />
@@ -30,6 +29,34 @@ export function CaveSketch({ sketch }: { sketch: Sketch }) {
         <path d="M74 89.5a13 3.6 0 0 0 25 .5M66 90a21 6 0 0 0 40 2M83 86.5a5 1.4 0 0 1 7 0" strokeWidth="0.7" />
         <Cap x={36} y={97} h={62} /><Cap x={151} y={99} h={54} /><Cap x={172} y={101} h={30} /><Cap x={59} y={101} h={22} /><Cap x={16} y={102} h={26} /><Cap x={129} y={103} h={17} />
         <path d="M6 102Q30 97 52 102T110 104T194 101M22 107l14-1M70 109l22 1M140 108l18-1" strokeWidth="0.8" />
+      </>
+    ),
+  },
+  rimefall: {
+    alt: "A sketch of a curtain of icicles across a cave, long at the sides, with a small figure and a lamp beneath it",
+    lines: (
+      <>
+        <ellipse cx="100" cy="62" rx="94" ry="50" fill="#8fb4c8" fillOpacity="0.28" stroke="none" />
+        <circle cx="111" cy="85" r="15" fill="#e2a044" fillOpacity="0.4" stroke="none" />
+        <path d="M6 48Q18 12 52 9T148 9T194 48M9 52Q5 76 12 98M191 52Q195 76 188 98" />
+        <path d="M18.4 14Q20.9 58 22.0 88Q23.8 55 25.6 14M26.1 14Q28.8 56 30.0 84Q32.0 52 33.9 14M34.1 13Q36.8 52 38.0 78Q39.9 49 41.9 13M42.9 13Q45.1 44 46.0 65Q47.6 41 49.1 13M50.6 12Q53.0 46 54.0 68Q55.7 43 57.4 12M59.4 12Q61.2 42 62.0 62Q63.3 40 64.6 12M67.2 12Q69.2 36 70.0 52Q71.4 34 72.8 12M74.7 11Q77.0 33 78.0 47Q79.7 31 81.3 11M83.3 11Q85.2 26 86.0 36Q87.4 25 88.7 11M90.1 10Q92.8 24 94.0 33Q95.9 23 97.9 10M99.3 10Q101.2 25 102.0 35Q103.3 24 104.7 10M107.4 10Q109.2 29 110.0 41Q111.3 27 112.6 10M115.4 11Q117.2 31 118.0 45Q119.3 30 120.6 11M122.2 11Q124.9 31 126.0 45Q127.9 30 129.8 11M131.3 12Q133.2 36 134.0 52Q135.4 34 136.7 12M138.2 12Q140.9 44 142.0 66Q143.9 42 145.8 12M146.1 12Q148.8 44 150.0 65Q152.0 41 153.9 12M154.5 13Q157.0 49 158.0 73Q159.7 46 161.5 13M162.1 13Q164.8 51 166.0 75Q168.0 47 169.9 13M170.1 14Q172.8 57 174.0 86Q176.0 53 177.9 14" fill="#cfe3ec" fillOpacity="0.75" strokeWidth="0.9" />
+        <path d="M30 100l-6.4 -5.8M30 100l-3.2 -8.4M30 100l0.0 -11.0M30 100l3.2 -8.4M30 100l6.4 -5.8M46 104l-6.4 -5.8M46 104l-3.2 -8.4M46 104l0.0 -11.0M46 104l3.2 -8.4M46 104l6.4 -5.8M62 102l-6.4 -5.8M62 102l-3.2 -8.4M62 102l0.0 -11.0M62 102l3.2 -8.4M62 102l6.4 -5.8M140 103l-6.4 -5.8M140 103l-3.2 -8.4M140 103l0.0 -11.0M140 103l3.2 -8.4M140 103l6.4 -5.8M157 101l-6.4 -5.8M157 101l-3.2 -8.4M157 101l0.0 -11.0M157 101l3.2 -8.4M157 101l6.4 -5.8M172 104l-6.4 -5.8M172 104l-3.2 -8.4M172 104l0.0 -11.0M172 104l3.2 -8.4M172 104l6.4 -5.8" strokeWidth="0.8" />
+        <path d="M99 77a3 3.2 0 1 1 0.1 0M95 100Q94 84 99 80Q105 84 104 100ZM103 86l7-1M110 85v4M108 89h4v5h-4Z" fill="#5b4a38" fillOpacity="0.55" />
+        <path d="M84 66q-1.8 3 0 3.8q1.8-0.8 0-3.8ZM121 60q-1.8 3 0 3.8q1.8-0.8 0-3.8Z" fill="#5c8f93" fillOpacity="0.7" strokeWidth="0.7" />
+        <path d="M8 104Q40 99 78 103T192 102M70 109l24 1M118 108l20-1" strokeWidth="0.8" />
+      </>
+    ),
+  },
+};
+
+/** A page of the cave journal: the delver's own drawing of a sight, and a line under it. */
+export function CaveSketch({ sketch }: { sketch: Sketch }) {
+  const drawing = DRAWINGS[sketch.id];
+  return (
+    <figure className="vm-sketch" data-sketch={sketch.id}>
+      <svg viewBox="0 0 200 116" fill="none" stroke="#3a2a1c" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round"
+        role="img" aria-label={drawing.alt}>
+        {drawing.lines}
       </svg>
       <figcaption><b>{sketch.title}</b><span>{sketch.note}</span></figcaption>
     </figure>

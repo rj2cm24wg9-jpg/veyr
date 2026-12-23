@@ -9,7 +9,7 @@ import { decodeSurvey, pointRevealed, SURVEY_SIZE } from "./discovery.ts";
 import { ZONES } from "./zones.ts";
 
 export type CaveSketch = {
-  id: "glowcaps";
+  id: "glowcaps" | "rimefall";
   cave: CaveId;
   title: string;
   /** what the delver wrote under the drawing */
@@ -24,6 +24,10 @@ export const CAVE_SKETCHES: readonly CaveSketch[] = [
   {
     id: "glowcaps", cave: "cave_mosshollow", title: "The Glowcap Grotto", room: 1, cell: [15, 20],
     note: "Taller than I am, and warm to stand under. They crowd where the stone drips. I tried to count the drops, and lost count, and stayed a while anyway.",
+  },
+  {
+    id: "rimefall", cave: "cave_rimefall", title: "Rimefall Grotto", room: 0, cell: [15, 8],
+    note: "The ice rang when I walked under it. One note, then the whole wall took it up. My lamp has not felt warm since.",
   },
 ];
 
@@ -71,3 +75,15 @@ export const DRIPS: readonly { x: number; z: number; r: number; every: number; p
   { x: -7.2, z: 20.8, r: 0, every: 3.7, phase: 1.3 },
   { x: -3.1, z: 22.4, r: 0.95, every: 3.1, phase: 0.7 },
 ];
+
+// ------------------------------------------------------------------ the ice at the mouth of Rimefall, cave-local metres
+
+/** The line the icicles hang on, just short of where the cave's name is learned: you walk under them to learn it. */
+export const RIME_CURTAIN = { z: 6.1, half: 5.4, gap: 1.5 } as const;
+/** How far above the floor the ice ends, `x` metres off the middle: head height and more where you walk, nearly to the floor at the sides. */
+export const curtainTip = (x: number) => {
+  const t = Math.max(0, Math.abs(x) - RIME_CURTAIN.gap) / (RIME_CURTAIN.half - RIME_CURTAIN.gap);
+  return 3.5 - 3.1 * Math.min(1, t) ** 0.8;
+};
+/** Frozen falls standing floor to roof either side. */
+export const RIME_COLUMNS: readonly { x: number; z: number; s: number }[] = [{ x: -3.6, z: 6.3, s: 0.8 }, { x: 4.3, z: 6.0, s: 0.75 }];

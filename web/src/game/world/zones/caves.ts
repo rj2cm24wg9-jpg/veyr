@@ -10,6 +10,7 @@ import { tag } from "../../engine/tag";
 import { buildCaveShell, selfLit, type CaveLight } from "../cave";
 import { Dressing, caveWater, pieces } from "../caveKit";
 import { glowcapGrotto } from "../glowcapGrotto";
+import { rimeGate } from "../rimeGate";
 import { seamNodes } from "../mining";
 import { Frame, lamp, put, type Ctx } from "../props";
 import type { ZoneBuild, ZoneBuilder, ZoneEnv } from "../zone";
@@ -166,6 +167,10 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
   };
   const grotto = def.id === "cave_mosshollow" ? glowcapGrotto(X, L, low, col, audio) : null;
   const usedSpots: [number, number][] = [...(grotto?.spots ?? [])];
+  const gate = def.id === "cave_rimefall" ? rimeGate(X, L, low, col, audio) : null;
+  if (gate) usedSpots.push(...gate.spots);
+  /** the cave's own sight, for its place title and journal page */
+  const sight = grotto ?? gate;
   const freeAt = (x: number, z: number, d = 1.6) => !nearSeam(x, z, d) && !usedSpots.some(([a, b]) => Math.hypot(a - x, b - z) < d) && !L.tight(x, z);
 
   // ---------------------------------------------------------------- the mouth: an adit with daylight behind it
@@ -201,7 +206,8 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
       }
     }
     const pick = () => look.glow[Math.floor(r() * look.glow.length)];
-    const n = Math.round(look.crystals / Math.max(3, rooms.length) * (o.role === "crystal" ? 4 : o.role === "heart" ? 5 : 1) + (o.role === "crystal" ? 3 : 0));
+    // the rime at the mouth of Rimefall is all the ice that room needs
+    const n = gate && o.role === "mouth" ? 0 : Math.round(look.crystals / Math.max(3, rooms.length) * (o.role === "crystal" ? 4 : o.role === "heart" ? 5 : 1) + (o.role === "crystal" ? 3 : 0));
     for (let k = 0; k < n; k++) glowAt(o, r() * Math.PI * 2, pick(), 0.7 + r() * 0.7);
     const ns = Math.round(look.spores / Math.max(3, rooms.length) * (o.role === "lake" || o.role === "falls" || o.role === "nest" ? 2 : 1));
     for (let k = 0; k < ns; k++) {
@@ -330,7 +336,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
     lights.push({ x: X + s.x, y, z: s.z, color: s.color, reach: 3.2, power: 0.8 });
     ctx.glows.push({ x: X + s.x, y, z: s.z, size: 1.3, color: s.color });
   }
-  if (grotto) { lights.push(...grotto.lights); ctx.glows.push(...grotto.glows); }
+  if (sight) { lights.push(...sight.lights); ctx.glows.push(...sight.glows); }
   for (const p of ctx.lamps) lights.push({ x: p.x, y: p.y, z: p.z, color: LAMP, reach: 12, power: 1.7 });
   // lakes: the water's own light (molten rock lights the whole room)
   for (const o of rooms) {
@@ -346,7 +352,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
     if (level === undefined) continue;
     root.add(caveWater(shell.lightAt, X + o.x, o.z, o.r + 1.3, level, look.water, look.waterGlow, look.waterSelf));
   }
-  grotto?.build(root, shell);
+  sight?.build(root, shell);
   // solid rock all round: where the camera is pressed into a wall it sees dark stone, not the open sky
   {
     const b = Z.bounds, w = b.maxX - b.minX + 60, d = b.maxZ - b.minZ + 60;
@@ -496,16 +502,18 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
     ? [def.name, `${CAVE_TIERS[def.tier].name} · ${levelText(def)}`]
     : [o.name, def.name];
   if (grotto) regions[`r${grotto.sketch.room}`] = [grotto.sketch.title, "Sketched in your journal"];
+  if (gate) regions.outer = ["Out of the ash-wind", regions.r0[1]];
   void tierColor;
   return {
     root, groundAt, ceiling, nodes, anchors: {},
     blocked: (x, z) => !L.inside(x - X, z),
     waterAt: (x, z) => (look.burns ? 0 : L.water(x - X, z)),
     surfaceAt: () => "stone",
-    // the grotto is named where it opens up in front of you, not back in the tunnel
+    // a sight is named where it opens up in front of you, not back in the tunnel
     regionAt: (x, z) => {
       const i = L.roomAt(x - X, z).i;
-      return `r${grotto && i === grotto.sketch.room && !grotto.inSight(x - X, z) ? 0 : i}`;
+      if (sight && i === sight.sketch.room && !sight.inSight(x - X, z)) return gate ? "outer" : "r0";
+      return `r${i}`;
     },
     regions,
     fires: ctx.lamps, lamps: [], glows: ctx.glows,
@@ -513,7 +521,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio }: Z
     update: (dt) => {
       hazardT = Math.max(0, hazardT - dt);
       const p = players().find((pl) => !pl.dead);
-      if (p && p.zone === def.id) grotto?.update(p.x - X, p.z);
+      if (p && p.zone === def.id) sight?.update(p.x - X, p.z);
       if (!p || hazardT > 0 || p.zone !== def.id) return;
       const lx = p.x - X;
       if (look.burns && L.water(lx, p.z) > 0.2) {

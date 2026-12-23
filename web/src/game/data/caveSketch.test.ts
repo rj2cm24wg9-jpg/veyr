@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CAPLETS, CAVE_SKETCHES, DRIPS, GLOWCAPS, inSight, sketchSeen } from "./caveSketch.ts";
+import { CAPLETS, CAVE_SKETCHES, curtainTip, DRIPS, GLOWCAPS, inSight, RIME_COLUMNS, RIME_CURTAIN, sketchSeen } from "./caveSketch.ts";
 import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams } from "./caves.ts";
 import { chartOf, type ChartInput } from "./chart.ts";
 import { revealSurvey, type Discovery } from "./discovery.ts";
@@ -58,5 +58,31 @@ test("everything in the grotto stands on open floor, clear of the way through, t
     const stem = 0.16 + c.h * 0.14;
     assert.ok(Math.min(...paths.map((p) => distToPolyline(c.x, c.z, p))) - stem > 1.4, `the cap at ${c.x}, ${c.z} crowds the path`);
     for (const o of [...seams, ...finds]) assert.ok(Math.hypot(o.x - c.x, o.z - c.z) > 2, `the cap at ${c.x}, ${c.z} crowds ${"ore" in o ? o.ore : o.id}`);
+  }
+});
+
+const rime = CAVE_SKETCHES.find((v) => v.id === "rimefall")!, R = caveLayout(CAVE_BY_ID[rime.cave]);
+
+test("Rimefall is named a step past the ice, wherever you walk under it, and never where you arrive", () => {
+  const seenAt = (x: number, z: number) => {
+    const survey: Discovery = {};
+    revealSurvey(survey, rime.cave, toWorld(rime.cave, x, z).x, z);
+    assert.equal(!!sketchSeen(rime.cave, survey[rime.cave]), inSight(rime, x, z), `title and journal disagree at ${x}, ${z}`);
+    return inSight(rime, x, z);
+  };
+  for (let x = -5; x <= 5; x += 0.5) {
+    for (let z = -1; z <= RIME_CURTAIN.z; z += 0.3) if (R.inside(x, z)) assert.equal(seenAt(x, z), false, `named early at ${x}, ${z}`);
+    if (R.inside(x, RIME_CURTAIN.z + 1.1)) assert.equal(seenAt(x, RIME_CURTAIN.z + 1.1), true, `not named at ${x}`);
+  }
+  assert.equal(seenAt(0, 3), false, "you arrive outside the ice");
+});
+
+test("the ice at Rimefall leaves head height and room to walk through, and stands clear of the rune stone", () => {
+  const stone = caveFinds(CAVE_BY_ID[rime.cave]).find((f) => f.kind === "stone")!;
+  for (let x = -1.8; x <= 1.8; x += 0.1) assert.ok(curtainTip(x) > 2.4, `the ice hangs too low at ${x.toFixed(1)}`);
+  for (const c of RIME_COLUMNS) {
+    assert.ok(R.inside(c.x, c.z));
+    assert.ok(Math.abs(c.x) - 0.55 * c.s > 3, "a clear way through between the frozen falls");
+    assert.ok(Math.hypot(c.x - stone.x, c.z - stone.z) > 2);
   }
 });

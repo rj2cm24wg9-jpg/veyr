@@ -5,6 +5,7 @@ import type { Audio } from "../engine/audio";
 import { WATER } from "../engine/kit";
 import { rng } from "../engine/noise";
 import { tag } from "../engine/tag";
+import { caveAir, dripSounds, fallTime, type Drop, type Mote } from "./caveAir";
 import type { CaveLight, CaveShell } from "./cave";
 import type { Dressing } from "./caveKit";
 import type { Colliders } from "./collide";
@@ -18,7 +19,6 @@ import type { Glow } from "./props";
  */
 
 const AMBER = 0xffa038, HONEY = 0xffb95c, SKIN = 0xffa51c, POOL = 0x3fb7c4;
-const GRAVITY = 9.8;
 
 /** A glowcap one metre tall. `color.x` is how brightly each part burns: gills hottest, crown dimmest. */
 function capGeometry(segments: number) {
@@ -61,8 +61,7 @@ export function glowcapGrotto(ox: number, L: CaveLayout, low: boolean, col: Coll
     const roof = shell.roofAt(d.x, d.z), scale = Math.max(0.5, Math.min(1.5, (roof - L.floor(d.x, d.z) - 2.1) / 2.1));
     return { scale, foot: roof + 0.3 - 2.1 * scale };
   };
-  const falls: number[] = DRIPS.map(() => 0);
-  const landed = DRIPS.map(() => -1);
+  let sound: ((x: number, z: number) => void) | null = null;
 
   return {
     sketch, lights, glows,
@@ -73,16 +72,10 @@ export function glowcapGrotto(ox: number, L: CaveLayout, low: boolean, col: Coll
     /** The pools, and the drops and drifting spores above them. */
     build(root: THREE.Object3D, shell: CaveShell) {
       const water = { pos: [] as number[], at: [] as number[], drip: [] as number[], index: [] as number[] };
-      const air = { base: [] as number[], corner: [] as number[], kind: [] as number[], index: [] as number[] };
-      const quad = (base: [number, number, number], kind: [number, number, number, number]) => {
-        const n = air.base.length / 3;
-        for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { air.base.push(...base); air.corner.push(u, v); air.kind.push(...kind); }
-        air.index.push(n, n + 1, n + 2, n, n + 2, n + 3);
-      };
+      const drops: Drop[] = [], motes: Mote[] = [];
       DRIPS.forEach((d, i) => {
         const f = L.floor(d.x, d.z), drop = stone(shell, d).foot - f - 0.05;
-        falls[i] = Math.sqrt(2 * drop / GRAVITY);
-        quad([ox + d.x, f + 0.05 + drop, d.z], [1, d.phase, d.every, drop]);
+        drops.push({ x: ox + d.x, y: f + 0.05 + drop, z: d.z, fall: drop, every: d.every, phase: d.phase });
         if (!d.r) return;
         // the second drip over the big pool lands in the same water
         const other = DRIPS.findIndex((o, k) => k !== i && Math.hypot(o.x - d.x, o.z - d.z) < d.r);
@@ -92,7 +85,7 @@ export function glowcapGrotto(ox: number, L: CaveLayout, low: boolean, col: Coll
           const a = k / seg * Math.PI * 2, r = d.r * j / rings, x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r;
           water.pos.push(ox + x, L.floor(x, z) + 0.055, z);
           water.at.push(x - d.x, z - d.z, d.r, 0);
-          water.drip.push(d.phase, d.every, falls[i], i, o.x - d.x, o.z - d.z, o.phase, o.every);
+          water.drip.push(d.phase, d.every, fallTime(drop), i, o.x - d.x, o.z - d.z, o.phase, o.every);
           if (j < rings) {
             const p = n + j * seg + k, q = n + j * seg + (k + 1) % seg;
             water.index.push(p, q, p + seg, q, q + seg, p + seg);
@@ -102,7 +95,7 @@ export function glowcapGrotto(ox: number, L: CaveLayout, low: boolean, col: Coll
       const r = rng(90210);
       for (let i = 0, n = low ? 26 : 54; i < n; i++) {
         const c = GLOWCAPS[i % GLOWCAPS.length], a = r() * 6.28, d = 0.3 + r() * 1.5;
-        quad([ox + c.x + Math.cos(a) * d, L.floor(c.x, c.z) + 0.3 + r() * c.h, c.z + Math.sin(a) * d], [0, r() * 40, 7 + r() * 6, 0.018 + r() * 0.02]);
+        motes.push({ x: ox + c.x + Math.cos(a) * d, y: L.floor(c.x, c.z) + 0.3 + r() * c.h, z: c.z + Math.sin(a) * d, phase: r() * 40, period: 7 + r() * 6, size: 0.018 + r() * 0.02 });
       }
 
       const wg = new THREE.BufferGeometry();
@@ -138,42 +131,8 @@ export function glowcapGrotto(ox: number, L: CaveLayout, low: boolean, col: Coll
       pools.name = "grotto-pools";
       pools.renderOrder = 2;
 
-      const ag = new THREE.BufferGeometry();
-      ag.setAttribute("position", new THREE.Float32BufferAttribute(air.base, 3));
-      ag.setAttribute("aCorner", new THREE.Float32BufferAttribute(air.corner, 2));
-      ag.setAttribute("aKind", new THREE.Float32BufferAttribute(air.kind, 4));
-      ag.setIndex(air.index);
-      ag.computeBoundingSphere();
-      ag.boundingSphere!.radius += 3;
-      const drops = tag(new THREE.Mesh(ag, new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-        uniforms: { uWTime: WATER.uWTime, uWarm: { value: new THREE.Color(HONEY) } },
-        // aKind: a drop is (1, phase, every, how far it falls), a spore (0, phase, period, size)
-        vertexShader: `attribute vec2 aCorner; attribute vec4 aKind; uniform float uWTime; varying vec2 vC; varying float vA; varying float vDrop;
-          void main(){
-            vec3 p = position; vC = aCorner; vDrop = aKind.x; vec2 s;
-            if (aKind.x > 0.5) {
-              float t = mod(uWTime + aKind.y, aKind.z), y = 0.5 * ${GRAVITY.toFixed(1)} * t * t;
-              // hangs and swells at the tip for the last part of the wait, then lets go
-              float swell = smoothstep(aKind.z * 0.55, aKind.z, t);
-              bool falling = y < aKind.w;
-              p.y -= falling ? y : 0.03 * swell;
-              s = falling ? vec2(0.022, 0.05 + 0.02 * t * 9.8 * 0.5) : vec2(0.03) * swell;
-              vA = 1.0;
-            } else {
-              float t = uWTime / aKind.z + aKind.y, up = fract(t);
-              p += vec3(sin(t * 5.1 + aKind.y) * 0.22, up * 1.3, cos(t * 4.3 + aKind.y) * 0.22);
-              s = vec2(aKind.w); vA = 0.85 * sin(up * 3.1416);
-            }
-            vec4 v = modelViewMatrix * vec4(p, 1.0); v.xy += aCorner * s;
-            gl_Position = projectionMatrix * v;
-          }`,
-        fragmentShader: `uniform vec3 uWarm; varying vec2 vC; varying float vA; varying float vDrop;
-          void main(){ float k = smoothstep(1.0, 0.1, length(vC)); gl_FragColor = vec4(mix(uWarm, vec3(0.85, 0.95, 1.0), vDrop) * k * vA, 1.0); }`,
-      })), "fx");
-      drops.name = "grotto-air";
-      drops.renderOrder = 4;
-      root.add(pools, drops);
+      sound = dripSounds(audio, drops);
+      root.add(pools, caveAir("grotto-air", drops, motes, HONEY));
     },
 
     /** Caps and dripstone, into the cave's merged stone and glow meshes. `set` places a piece (cave-local). */
@@ -202,19 +161,7 @@ export function glowcapGrotto(ox: number, L: CaveLayout, low: boolean, col: Coll
       }
     },
 
-    /** A soft note as each drop lands, quieter the further you stand from it. */
-    update(x: number, z: number) {
-      const t = WATER.uWTime.value;
-      DRIPS.forEach((d, i) => {
-        const n = Math.floor((t + d.phase - falls[i]) / d.every);
-        if (n === landed[i]) return;
-        const first = landed[i] < 0;
-        landed[i] = n;
-        const near = 1 - Math.hypot(x - d.x, z - d.z) / 13;
-        if (first || near <= 0) return;
-        const f = 620 + ((n * 7 + i * 3) % 5) * 95;
-        audio.tone(f, 0.1, "sine", 0.07 * near, { to: f * 1.7 });
-      });
-    },
+    /** Local player, cave-local. */
+    update(x: number, z: number) { sound?.(ox + x, z); },
   };
 }

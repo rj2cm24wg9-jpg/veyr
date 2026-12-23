@@ -143,11 +143,12 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}
             </div>
             <div className="vm-craft-act">
-              <div className="vm-qty" role="group" aria-label="Quantity">
-                <button type="button" aria-label="One fewer" disabled={!sel.c.ok || n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
+              {/* short of something there is nothing to count, and a phone needs the room for where to get it */}
+              {sel.c.ok && <div className="vm-qty" role="group" aria-label="Quantity">
+                <button type="button" aria-label="One fewer" disabled={n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
                 <output aria-live="polite">{n}</output>
-                <button type="button" aria-label="One more" disabled={!sel.c.ok || n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
-              </div>
+                <button type="button" aria-label="One more" disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
+              </div>}
               <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => void craft(sel.c.id, n)}>
                 {busy ? "Crafting…" : n > 1 ? `Craft ${n}` : "Craft"}
               </button>

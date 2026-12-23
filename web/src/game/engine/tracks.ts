@@ -41,7 +41,10 @@ const SHAPE: Record<Exclude<Foot, "none">, Shape> = {
 export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean; /** staggered in another player's game, which does not say how hard a blow threw it: told by how it moves */ led?: boolean; yaw?: number };
 export type Print = { slot: number; mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number };
 
-type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean };
+/** A stretch of ground a thrown body has just slid over, going `yaw`; `end` where it came to rest. */
+export type Slide = { x: number; z: number; yaw: number; speed: number; r: number; under: Underfoot; end: boolean };
+
+type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean; /** metres slid so far, the fastest it went, and which way */ run?: number; top?: number; way?: number };
 
 /** Further than this between two looks is a door or a road taken, not a step. */
 const LEAP = 2.5;
@@ -51,15 +54,20 @@ const SKID = 0.3;
 /** Metres a second backwards that no foe walks, and what it slows to before it has its feet again. */
 const FLUNG = 2.6;
 const FOOTING = 0.8;
+/** Slid less than this, it only shuffled. */
+const SHUFFLE = 0.6;
 
 export class Tracks {
   private gaits = new WeakMap<object, Gait>();
   private next = { people: 0, beast: 0 };
   private seed = 0;
+  /** Who slid in the last step, for what they throw up (engine/spray.ts). */
+  readonly slides: Slide[] = [];
 
   /** Follows everyone to where they now stand and gives the prints they left on the way, to be drawn over the slots named. */
   step(bodies: readonly Walker[], now: number, under: (x: number, z: number) => Underfoot, ground: (x: number, z: number) => number): Print[] {
     const out: Print[] = [];
+    this.slides.length = 0;
     for (const b of bodies) {
       if (!b.who || !b.foot || b.foot === "none") continue;
       const g = this.gaits.get(b.who);
@@ -74,7 +82,12 @@ export class Tracks {
       g.at = now;
       g.x = b.x;
       g.z = b.z;
-      if (d < 1e-4 || dt <= 0) continue;
+      if (dt <= 0) continue;
+      if (g.run && (d / dt < FOOTING || !(b.thrown || g.slid))) {
+        if (g.run > SHUFFLE && Math.abs(b.y - ground(b.x, b.z)) <= 0.2) this.slides.push({ x: b.x, z: b.z, yaw: g.way ?? 0, speed: g.top ?? 0, r: b.r, under: under(b.x, b.z), end: true });
+        g.run = g.top = 0;
+      }
+      if (d < 1e-4) continue;
       g.gone += d;
       if (b.led) {
         const back = -(dx * Math.sin(b.yaw ?? 0) + dz * Math.cos(b.yaw ?? 0)) / dt;
@@ -85,8 +98,13 @@ export class Tracks {
         if (g.gone < SKID) continue;
         const long = g.gone;
         g.gone = 0;
+        g.run = (g.run ?? 0) + long;
+        g.top = Math.max(g.top ?? 0, d / dt);
+        g.way = Math.atan2(dx, dz);
         const soft = under(b.x, b.z);
-        if (Math.abs(b.y - ground(b.x, b.z)) > 0.2 || (soft !== "grass" && soft !== "dirt")) continue;
+        if (Math.abs(b.y - ground(b.x, b.z)) > 0.2) continue;
+        if (d / dt >= FOOTING) this.slides.push({ x: b.x, z: b.z, yaw: g.way, speed: d / dt, r: b.r, under: soft, end: false });
+        if ((soft !== "grass" && soft !== "dirt")) continue;
         out.push({ slot: this.slot("beast"), mark: MARK.skid, x: b.x - dx / d * long / 2, z: b.z - dz / d * long / 2, yaw: Math.atan2(dx, dz), wide: 0.62 * b.r, long: long * 0.62, lasts: LASTS.people, seed: this.roll() });
         continue;
       }

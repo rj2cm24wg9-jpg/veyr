@@ -1,0 +1,68 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "three";
+import { CLOD, damp, kick, MUDDY, PUFF, SPRAY, TINT } from "./spray.ts";
+import { PRINTS, Tracks, type Slide, type Underfoot, type Walker } from "./tracks.ts";
+import { ContactShadows } from "./dusk.ts";
+
+const flat = () => 0;
+const on = (u: Underfoot) => () => u;
+const dice = () => { let i = 0; return () => { const s = Math.sin(++i * 12.9) * 43758.5; return s - Math.floor(s); }; };
+const slide = (more: Partial<Slide> = {}): Slide => ({ x: 0, z: 0, yaw: 0, speed: 6, r: 0.5, under: "dirt", end: false, ...more });
+const foe = (more: Partial<Walker> = {}): Walker => ({ x: 5, y: 0, z: 0, r: 0.5, who: {}, foot: "boot", thrown: true, ...more });
+
+/** Thrown along +z at `speed`, slowing to a stop as a blow does. */
+function thrown(w: Walker, speed: number, under: Underfoot = "dirt") {
+  const t = new Tracks();
+  const out: Slide[] = [];
+  let now = 5;
+  for (let v = speed; now < 7; v *= 0.9) { t.step([w], now, on(under), flat); out.push(...t.slides); w.z += v / 60; now += 1 / 60; }
+  return out;
+}
+
+test("a thrown body kicks up ground all the way, and once more where it stops", () => {
+  const s = thrown(foe(), 12);
+  assert.ok(s.length >= 3);
+  assert.deepEqual(s.map((q) => q.end), s.map((_, i) => i === s.length - 1));
+  assert.ok(Math.abs(s.at(-1)!.yaw) < 1e-6 && s.at(-1)!.speed > 6, "it lands as hard as it was thrown");
+});
+
+test("walking, a shuffle and a body in the air throw up nothing", () => {
+  assert.equal(thrown(foe({ thrown: false }), 12).length, 0);
+  assert.equal(thrown(foe(), 2).filter((q) => q.end).length, 0);
+  assert.equal(thrown(foe({ y: 1 }), 12).length, 0);
+});
+
+test("dry earth is dust and clods, grass has turf in it, stone only grit, planks nothing", () => {
+  const of = (under: Underfoot, wet = 0) => kick(slide({ under, end: true }), wet, dice());
+  assert.ok(of("dirt").some((b) => b.mark === PUFF) && of("dirt").some((b) => b.mark === CLOD));
+  assert.ok(of("grass").some((b) => b.tint === TINT.turf));
+  assert.ok(of("stone").length && of("stone").every((b) => b.mark === PUFF && b.tint === TINT.stone));
+  assert.equal(of("wood").length, 0);
+  assert.ok(of("dirt", 1).length && of("dirt", 1).every((b) => b.tint === TINT.mud && b.lasts < 0.8), "wet: mud, and nothing hangs in the air");
+  assert.ok(of("stone", 1).every((b) => b.tint === TINT.water));
+  assert.ok(of("dirt").length > kick(slide(), 0, dice()).length, "the stop is the bigger kick");
+});
+
+test("rain turns the ground to mud, harder rain sooner, and it dries slowly", () => {
+  const after = (rain: number, s: number, from = 0) => { let w = from; for (let t = 0; t < s; t += 0.1) w = damp(w, rain, 0.1); return w; };
+  assert.ok(after(1, 3) > MUDDY && after(0.2, 3) < MUDDY && after(0.2, 14) > MUDDY);
+  assert.ok(after(0, 20, 1) > MUDDY, "still mud soon after");
+  assert.equal(after(0, 90, 1), 0);
+});
+
+test("it is drawn with the shadows, never more than its share, and is gone soon after", () => {
+  const scene = new THREE.Group();
+  const c = new ContactShadows(scene);
+  const crowd = Array.from({ length: 12 }, (_, i) => ({ ...foe({ x: i }), yaw: 0 }));
+  let now = 1;
+  const look = () => c.update(crowd, flat, 0.7, { now, day: 1, rain: 0, under: on("grass") });
+  for (let i = 0; i < 60; i++) { for (const w of crowd) w.z += 0.1; now += 1 / 60; look(); }
+  assert.equal(scene.children.length, 1);
+  assert.equal(c.mesh.count, c.mesh.instanceMatrix.count);
+  assert.equal(c.mesh.count, 40 + PRINTS + SPRAY);
+  now += 2;
+  look();
+  assert.ok(c.mesh.count <= 40 + PRINTS, "only the scrapes are left");
+  c.dispose();
+});

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { StrikeScars } from "./scars.ts";
+import { type Bit, CLOD, damp, GRAVITY, kick, SPRAY } from "./spray.ts";
 import { PRINTS, SOAK, soakOf, Tracks, type Underfoot, type Walker } from "./tracks.ts";
 
 /**
@@ -135,7 +136,8 @@ const MAX = 40;
 /**
  * The soft dark under everything that stands. Low has no shadows at all, so bodies floated; this is one instanced quad
  * for the whole scene (one draw call, two triangles a body), and under real shadows it is only a hint. The prints those
- * bodies leave (engine/tracks.ts) are more of the same quads: the shadows have the first places, the prints those after.
+ * bodies leave (engine/tracks.ts) are more of the same quads: the shadows have the first places, the prints those after, and last
+ * what a sliding body throws up (engine/spray.ts), which stands up to face the camera and flies by itself in the shader.
  */
 export class ContactShadows {
   readonly mesh: THREE.InstancedMesh;
@@ -149,9 +151,17 @@ export class ContactShadows {
   private up = new THREE.Vector3(0, 1, 0);
   private tracks = new Tracks();
   /** what each quad is: mark (0 a shadow) and in its fraction a number of its own, when it was made, how long it lasts dry, how much rain had fallen by then */
-  private kind = new THREE.InstancedBufferAttribute(new Float32Array((PRINTS + MAX) * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  private kind = new THREE.InstancedBufferAttribute(new Float32Array((MAX + PRINTS + SPRAY) * 4), 4).setUsage(THREE.DynamicDrawUsage);
   private ends = new Float64Array(PRINTS);
   private drowns = new Float64Array(PRINTS);
+  private lands = new Float64Array(SPRAY);
+  private thrown = 0;
+  private wet = 0;
+  private dice = 0;
+  private roll = () => {
+    const s = Math.sin(++this.dice * 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  };
   private at = 0;
   private shown = 0;
 
@@ -163,10 +173,32 @@ export class ContactShadows {
       uniforms: { uA: { value: 0.6 }, uNow: { value: 0 }, uRain: { value: 0 }, uDay: { value: 1 } },
       vertexShader: /* glsl */ `
         attribute vec4 aKind; uniform float uNow; uniform float uRain;
-        varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash;
+        varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash; varying vec3 vTint;
         void main() {
+          vTint = vec3( 0.0 );
           vP = position.xz;
           vKind = vec2( floor( aKind.x ), fract( aKind.x ) );
+          if ( aKind.x > 6.5 ) {
+            // the matrix of these holds no turn: how fast it was thrown, its size and growth, and where from
+            float age = uNow - aKind.y;
+            float t = age / aKind.z;
+            bool puff = aKind.x < ${CLOD.toFixed(1)};
+            vec3 c = instanceMatrix[3].xyz + instanceMatrix[0].xyz * ( puff ? ( 1.0 - exp( -3.2 * age ) ) / 3.2 : age );
+            if ( ! puff ) c.y -= ${(GRAVITY / 2).toFixed(2)} * age * age;
+            float size = instanceMatrix[1].x + ( puff ? instanceMatrix[1].y * ( 1.0 - exp( -3.0 * t ) ) : 0.0 );
+            if ( t < 0.0 || t >= 1.0 ) size = 0.0;
+            float turn = vKind.y * 6.2831853 + ( puff ? 0.0 : age * 9.0 );
+            vP = position.xz;
+            vWash = t;
+            vTint = aKind.w < 0.5 ? vec3( 0.36, 0.26, 0.16 ) : aKind.w < 1.5 ? vec3( 0.10, 0.13, 0.03 ) : aKind.w < 2.5 ? vec3( 0.34, 0.31, 0.29 ) : aKind.w < 3.5 ? vec3( 0.062, 0.046, 0.036 ) : vec3( 0.36, 0.40, 0.46 );
+            if ( ! puff && aKind.w < 0.5 ) vTint *= 0.35;
+            vec4 b = viewMatrix * vec4( c, 1.0 );
+            vec2 o = vec2( position.x, - position.z ) * size;
+            b.xy += puff ? o : vec2( o.x * cos( turn ) - o.y * sin( turn ), o.x * sin( turn ) + o.y * cos( turn ) );
+            vFar = 1.0 - smoothstep( 24.0, 36.0, - b.z );
+            gl_Position = projectionMatrix * b;
+            return;
+          }
           // 0 dry, 1 washed out; it spreads as it goes, blood the most
           vWash = vKind.x < 0.5 ? 0.0 : clamp( ( uRain - aKind.w ) / ( vKind.x > 5.5 ? ${SOAK.skid.toFixed(1)} : vKind.x > 4.5 ? ${SOAK.blood.toFixed(1)} : ${SOAK.print.toFixed(1)} ), 0.0, 1.0 );
           vec4 v = viewMatrix * instanceMatrix * vec4( position.x * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.25 ) ), position.y, position.z * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.0 ) ), 1.0 );
@@ -175,10 +207,31 @@ export class ContactShadows {
           gl_Position = projectionMatrix * v;
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uA; uniform float uDay; varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash;
+        uniform float uA; uniform float uDay; varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash; varying vec3 vTint;
         // an oval pressed at c, r across and long: 1 inside, soft at the rim, and softer as rain works at it
         float dent( vec2 p, vec2 c, vec2 r ) { return 1.0 - smoothstep( 0.55 - 0.55 * vWash, 1.0, length( ( p - c ) / r ) ); }
         void main() {
+          if ( vKind.x > 6.5 ) {
+            vec2 p = vec2( vP.x, - vP.y );
+            float s = vKind.y * 6.2831853;
+            if ( vKind.x < ${CLOD.toFixed(1)} ) {
+              // a few round daubs that thin out from the edges in; lit warm from above, violet beneath
+              float body = 0.0;
+              for ( int i = 0; i < 4; i ++ ) {
+                float k = float( i ) * 1.7 + s;
+                body = max( body, 1.0 - length( p - vec2( cos( k ), sin( k ) * 0.8 ) * 0.34 ) / ( 0.56 + 0.1 * sin( k * 3.0 + s ) ) );
+              }
+              body = max( body, 1.0 - length( p ) / 0.75 );
+              float a = smoothstep( vWash * 0.6, vWash * 0.6 + 0.55, body ) * smoothstep( 0.0, 0.08, vWash ) * ( 1.0 - vWash * vWash );
+              vec3 c = vTint * mix( vec3( 0.55, 0.48, 0.66 ), vec3( 1.25, 1.12, 0.95 ), smoothstep( -0.6, 0.55, p.y + 0.25 * body ) );
+              gl_FragColor = vec4( c * mix( 0.08, 1.0, uDay ), a * 0.52 * vFar );
+            } else {
+              float d = length( p ) / ( 0.7 + 0.2 * sin( atan( p.y, p.x ) * 3.0 + s ) );
+              gl_FragColor = vec4( vTint * ( 0.8 + 0.5 * p.y ) * mix( 0.1, 1.0, uDay ), ( 1.0 - smoothstep( 0.75, 1.0, d ) ) * vFar );
+            }
+            #include <colorspace_fragment>
+            return;
+          }
           if ( vKind.x > 0.5 ) {
             // z is forward; x is folded where the foot is the same on both sides
             vec2 p = vP; vec2 q = vec2( abs( p.x ), p.y );
@@ -218,7 +271,7 @@ export class ContactShadows {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    this.mesh = new THREE.InstancedMesh(g, this.mat, PRINTS + MAX);
+    this.mesh = new THREE.InstancedMesh(g, this.mat, MAX + PRINTS + SPRAY);
     this.mesh.instanceMatrix.array.fill(0); // an empty place has no size
     this.mesh.name = "contact-shadows";
     this.mesh.frustumCulled = false;
@@ -242,6 +295,7 @@ export class ContactShadows {
       this.mat.uniforms.uNow.value = now;
       this.mat.uniforms.uDay.value = walk.day;
       const fell = (this.mat.uniforms.uRain.value += Math.min(1, Math.max(0, now - this.at)) * (walk.rain ?? 0));
+      this.wet = damp(this.wet, walk.rain ?? 0, Math.min(1, Math.max(0, now - this.at)));
       this.at = now;
       for (const p of this.tracks.step(bodies, now, walk.under, groundAt)) {
         const i = MAX + p.slot;
@@ -252,6 +306,7 @@ export class ContactShadows {
         at.addUpdateRange(i * 16, 16);
         this.kind.addUpdateRange(i * 4, 4);
       }
+      for (const s of this.tracks.slides) for (const b of kick(s, this.wet, this.roll)) this.toss(b, groundAt(s.x, s.z), now);
     }
     let n = 0;
     for (const b of bodies) {
@@ -263,11 +318,23 @@ export class ContactShadows {
     this.shown = n;
     let last = PRINTS;
     while (last > 0 && (this.ends[last - 1] <= now || this.drowns[last - 1] <= this.mat.uniforms.uRain.value)) last--;
-    this.mesh.count = last ? MAX + last : n;
+    let up = SPRAY;
+    while (up > 0 && this.lands[up - 1] <= now) up--;
+    this.mesh.count = up ? MAX + PRINTS + up : last ? MAX + last : n;
     this.mesh.visible = this.mesh.count > 0;
     at.needsUpdate = true;
     this.kind.needsUpdate = true;
     this.mat.uniforms.uA.value = strength;
+  }
+
+  private toss(b: Bit, y: number, now: number) {
+    const slot = this.thrown++ % SPRAY;
+    const i = MAX + PRINTS + slot;
+    this.mesh.instanceMatrix.array.set([b.vx, b.vy, b.vz, 0, b.size, b.grow, 0, 0, 0, 0, 0, 0, b.x, y + b.y, b.z, 1], i * 16);
+    this.kind.setXYZW(i, b.mark + b.seed * 0.99, now, b.lasts, b.tint);
+    this.lands[slot] = now + b.lasts;
+    this.mesh.instanceMatrix.addUpdateRange(i * 16, 16);
+    this.kind.addUpdateRange(i * 4, 4);
   }
 
   /** Lays quad `i` along the slope, unless the ground beside it belongs to another floor. */

@@ -1,4 +1,5 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
+import { useBuildReceipt } from "./useBuildReceipt";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { PLAY_ITEMS } from "../game/data/items";
@@ -19,6 +20,7 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 
 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
+  const receipt = useBuildReceipt(home);
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
   if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
@@ -55,7 +57,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           <strong>{removing ? "Salvage" : piece}</strong>
           {cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={!removing && have < n ? "is-invalid" : ""}>{name} {removing ? `+${n}` : `${have}/${n}`}</span>)}
         </div>
-        <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
+        <p aria-live="polite" className={`vm-build-status ${receipt || valid ? "is-valid" : ""}`}>{receipt || status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">
           <button aria-label={`Rotate ${piece}`} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
           <button aria-label={removing ? "Leave salvage mode" : "Enter salvage mode"} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>

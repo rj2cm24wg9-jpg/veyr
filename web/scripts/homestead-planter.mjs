@@ -1,0 +1,78 @@
+// A flower planter in first person: seen as a ghost, turned, placed, paid for, still there after a reload, and salvaged for half.
+//   node scripts/homestead-planter.mjs --url http://127.0.0.1:4184/ --out <dir> [--touch] [--tier low|high]
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { arg, open } from "./lib/harness.mjs";
+
+const out = arg("out", "homestead-planter"), touch = process.argv.includes("--touch"), tier = arg("tier", "low"), label = (touch ? "phone-" : "desktop-") + tier;
+mkdirSync(out, { recursive: true });
+const h = await open({ url: arg("url", "http://127.0.0.1:4184/"), width: touch ? 844 : 1280, height: touch ? 390 : 720, touch, quality: tier, seed: 41, serviceWorkers: "block",
+  query: `?bench=1&weather=zone&tier=${tier}&fixed=1&hold=1&batchSteps=1`, storage: { "veyrmarch.view": JSON.stringify({ first: true, bob: 0 }) } });
+const { V, page } = h;
+const NODRAW = 1e6, X = 9, Z = -47;
+const step = (n) => page.evaluate((k) => window.__veyr.step(k), n);
+const shot = async (name) => { await V("renderMin", 1); await step(3); await page.screenshot({ path: `${out}/${label}-${name}.png`, timeout: 90000 }); const m = (await V("benchFrame")).passes.main; await V("renderMin", NODRAW); return { calls: m.calls, tris: m.tris }; };
+const until = async (fn, a, what) => { for (let n = 0; n < 200; n++) { if (await page.evaluate(fn, a)) return; await step(3); await page.waitForTimeout(20); } throw new Error(`never: ${what}; the builder says ${await page.locator(".vm-build-status").allInnerTexts()}`); };
+const press = async (key, n) => { if (touch) await page.locator(".vm-build-actions button").nth(n).tap(); else await page.keyboard.press(key); await step(3); };
+const says = (re) => until((r) => new RegExp(r).test(document.querySelector(".vm-build-status")?.textContent ?? ""), re, re);
+const count = (n) => until((k) => document.querySelector(".vm-builder")?.dataset.pieceCount === String(k), n, n + " pieces");
+const bag = async (def) => (await V("state")).items.reduce((n, i) => i.startsWith(def + ":") ? n + Number(i.split(":")[1]) : n, 0);
+const holds = async (plank, marigold) => assert.deepEqual([await bag("mat_plank"), await bag("herb_marigold")], [plank, marigold]);
+const stand = async () => { await V("setHour", 15); await V("renderMin", NODRAW); await V("teleport", X, Z - 3, "over"); await V("face", 0, 0.42); await step(6); };
+const toggle = async () => { if (touch) await page.locator(".vm-home-toggle").first().tap({ force: true }); else await page.keyboard.press("KeyB"); await page.locator(".vm-builder").waitFor(); };
+const leave = async () => { await page.locator(".vm-builder button[aria-label='Exit build mode']").evaluate((b) => b.click()); await step(4); };
+const enter = async () => { page.setDefaultTimeout(30000); await h.enter("Planter Check"); page.setDefaultTimeout(90000); await stand(); };
+try {
+  await page.addInitScript((n) => { const t = setInterval(() => { if (window.__veyr) { window.__veyr.renderMin(n); clearInterval(t); } }, 30); }, NODRAW);
+  await enter();
+  await V("homesteadTestFund", [["mat_plank", 3], ["herb_marigold", 2]]);
+  await step(6);
+  const [plank, marigold] = [await bag("mat_plank"), await bag("herb_marigold")];
+  assert.ok(marigold >= 2);
+  const bare = await shot("1-before");
+  await toggle();
+  await page.locator(".vm-build-picker button").filter({ hasText: "Flower planter" }).evaluate((b) => b.click());
+  await says("Ready to place");
+  await shot("2-ghost");
+  await press("KeyR", 0);
+  await shot("3-ghost-turned");
+  await press("KeyR", 0);
+  await says("Ready to place");
+  await press("KeyE", 2);
+  await count(1);
+  await says("Flower planter placed: −2 Oak Plank, −2 Marigold");
+  await holds(plank - 2, marigold - 2);
+  await shot("4-placed");
+  console.log("ok  previewed, turned twice and placed; the line says what it took and the bag agrees");
+  await says("occupied|Not enough");
+  await leave();
+  const built = await shot("5-after");
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await enter();
+  await toggle();
+  await count(1);
+  await leave();
+  await shot("6-reloaded");
+  await holds(plank - 2, marigold - 2);
+  console.log("ok  after a reload the planter stands and nothing was paid twice");
+  await toggle();
+  await press("KeyX", 1);
+  await says("Ready to salvage");
+  await shot("7-salvage");
+  await press("KeyE", 2);
+  await count(0);
+  await says("Salvaged: \\+1 Oak Plank, \\+1 Marigold");
+  await holds(plank - 1, marigold - 1);
+  await shot("8-salvaged");
+  await leave();
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await enter();
+  await toggle();
+  await count(0);
+  await holds(plank - 1, marigold - 1);
+  console.log("ok  salvaged for half, and it stays gone after another reload");
+  console.log(label, "draws, same view: before", JSON.stringify(bare), "after", JSON.stringify(built));
+  assert.deepEqual(h.errors, []);
+} catch (e) { await shot("zz-failure").catch(() => {}); throw e; } finally { await h.browser.close(); }

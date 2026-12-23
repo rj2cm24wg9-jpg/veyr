@@ -148,8 +148,25 @@ const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }
     geometry: look([[new CylinderGeometry(0.05, 0.07, 1.5, 6).translate(0, 0.75, 0), timber], [new CylinderGeometry(0.1, 0.07, 0.16, 6).translate(0, 1.55, 0), ironC], [new ConeGeometry(0.1, 0.3, 6).translate(0, 1.78, 0), flame]]) },
   lantern: { name: "Lantern post", footprint: "prop", cost: [["mat_plank", 2], ["mat_iron", 1], ["mat_glass", 1]],
     geometry: look([[box(0.14, 2.3, 0.14, 0, 1.15), timber], [box(0.6, 0.08, 0.08, 0.25, 2.2), timber], [box(0.24, 0.3, 0.24, 0.48, 1.92), glassC], [box(0.28, 0.05, 0.28, 0.48, 2.09), ironC], [box(0.12, 0.14, 0.12, 0.48, 1.92), flame]]) },
-  planter: { name: "Flower planter", footprint: "prop", cost: [["mat_plank", 2], ["herb_marigold", 2]],
-    geometry: look([[box(1.2, 0.4, 0.5, 0, 0.2), timber], [box(1.1, 0.06, 0.42, 0, 0.4), 0x4a3424], ...[-0.4, -0.13, 0.13, 0.4].map((x, i) => [new ConeGeometry(0.12, 0.3, 6).translate(x, 0.56, 0), i % 2 ? 0xe8a83a : 0xd96a2b] as [BufferGeometry, number])]) },
+  /** The trellis stands at the back, so that which way it faces can be read from the ghost as it is turned. */
+  planter: { name: "Flower planter", footprint: "prop", cost: [["mat_plank", 2], ["herb_marigold", 2]], collision: [[0, 0, 1.3, 0.56]],
+    geometry: look([
+      ...[0.1, 0.24, 0.38].map((y, i) => [box(1.2 + i * 0.03, 0.125, 0.46 + i * 0.03, 0, y), i % 2 ? oak : 0xb07a45] as [BufferGeometry, number]),
+      ...[-0.6, 0.6].flatMap((x) => [-0.24, 0.24].map((z) => [box(0.09, 0.52, 0.09, x, 0.26, z), timber] as [BufferGeometry, number])),
+      ...[-0.27, 0.27].map((z) => [box(1.32, 0.05, 0.07, 0, 0.46, z), timber] as [BufferGeometry, number]),
+      ...[-0.34, 0.34].map((x) => [box(0.07, 0.4, 0.545, x, 0.24), ironC] as [BufferGeometry, number]),
+      [box(1.12, 0.05, 0.42, 0, 0.45), 0x4a3424],
+      ...[-0.5, 0, 0.5].map((x) => [box(0.05, 0.95, 0.04, x, 0.92, -0.22), timber] as [BufferGeometry, number]),
+      ...[0.85, 1.2].map((y) => [box(1.16, 0.04, 0.035, 0, y, -0.2), oak] as [BufferGeometry, number]),
+      ...[[-0.44, 0.7], [-0.52, 0.98], [-0.3, 1.2], [0.05, 0.86], [0.46, 0.74], [0.5, 1.06], [0.2, 1.22]].map(([x, y], i) =>
+        [new ConeGeometry(0.11, 0.2, 5).rotateX(0.7).rotateZ(i).translate(x, y, -0.15), i % 2 ? 0x55683a : 0x6d7f45] as [BufferGeometry, number]),
+      ...[[-0.42, 0.06, 0.3], [-0.2, -0.05, 0.36], [0.02, 0.09, 0.27], [0.23, -0.04, 0.34], [0.44, 0.07, 0.29]].flatMap(([x, z, h], i) => [
+        [new CylinderGeometry(0.014, 0.02, h, 4).translate(x, 0.46 + h / 2, z), 0x55683a],
+        [new ConeGeometry(0.13, 0.16, 6).rotateX(Math.PI).translate(x, 0.55, z), 0x6d7f45],
+        [new CylinderGeometry(0.105, 0.05, 0.08, 9).translate(x, 0.48 + h, z), i % 2 ? 0xe8a83a : 0xd96a2b],
+        [new CylinderGeometry(0.045, 0.06, 0.05, 7).translate(x, 0.53 + h, z), i % 2 ? 0xb8641c : 0xf0bf55],
+      ] as [BufferGeometry, number][]),
+    ]) },
   banner: { name: "Banner", footprint: "prop", cost: [["mat_plank", 2], ["mat_fibre", 4]],
     geometry: look([[box(0.1, 2.6, 0.1, 0, 1.3), timber], [box(0.8, 0.06, 0.06, 0, 2.5), timber], [box(0.7, 1.2, 0.03, 0, 1.85, 0.04), 0x7a2a2a], [box(0.3, 0.3, 0.035, 0, 1.95, 0.05), 0xd4a755]]) },
   /** SETL-01: a village needs a well (design bible §17.1). A stone ring, two posts, a windlass and a little roof. */

@@ -10,7 +10,7 @@ const slope = () => new DigField((x, z) => x * 0.3 - z * 0.2 + 2, bounds);
 const TALL = 1.75;
 
 test("block numbers survive the round trip, below zero and at the edges", () => {
-  for (const c of [[0, 0, 0], [-112, -48, -72], [235, 30, 211], [-1, -1, -1]] as const) assert.deepEqual(keyCell(cellKey(...c)), c);
+  for (const c of [[0, 0, 0], [-112, -48, -72], [235, 30, 211], [-1, -1, -1]] as Cell[]) assert.deepEqual(keyCell(cellKey(...c)), c);
 });
 
 test("a shaft goes straight down, and a level tunnel leaves the grass above it standing", () => {
@@ -89,7 +89,7 @@ test("a save keeps every block; damage or new protection costs only the blocks i
 test("holes from the first starter cut are still holes", () => {
   const f = flat();
   f.loadStarterCut([[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3], [1, 0, 0], "bad", [1, 2]]);
-  for (const c of [[0, -1, 0], [1, -2, 1]] as const) assert.equal(f.solid(...c), false);
+  for (const c of [[0, -1, 0], [1, -2, 1]] as Cell[]) assert.equal(f.solid(...c), false);
   assert.equal(f.solid(0, -3, 0), true);
 });
 

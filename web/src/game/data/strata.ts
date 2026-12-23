@@ -119,7 +119,9 @@ export const matterAt = (i: number, j: number, l: number, depth: number, seed: n
 /** Old hollows: long winding tubes that open into chambers, never within 5 m of the grass. */
 export function hollowAt(i: number, j: number, l: number, depth: number, seed: number) {
   if (depth < 5 || depth > 43) return false;
-  const a = noise3(i * 0.075, j * 0.13, l * 0.075, seed + 30) - 0.5, b = noise3(i * 0.075, j * 0.13, l * 0.075, seed + 31) - 0.5;
+  const a = noise3(i * 0.075, j * 0.13, l * 0.075, seed + 30) - 0.5;
+  if (Math.abs(a) > 0.11) return false;
+  const b = noise3(i * 0.075, j * 0.13, l * 0.075, seed + 31) - 0.5;
   const wide = 0.052 + 0.05 * Math.max(0, noise3(i * 0.03, j * 0.05, l * 0.03, seed + 32) - 0.45) * 2;
   return Math.hypot(a, b) < wide;
 }

@@ -161,6 +161,9 @@ function layerTex(kind: GroundKind) {
   return t;
 }
 
+/** The shared detail layer itself, for ground drawn by another material (engine/digMesh.ts). */
+export const groundTexture = (kind: GroundKind): THREE.Texture => layerTex(kind);
+
 /**
  * Splat weights (turf, soil, rock) for one terrain vertex from what the zone already knows:
  * its painted colour, its slope, and how much path or water is there.

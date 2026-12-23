@@ -10,6 +10,8 @@ export type Aim = { cell: Cell; /** The empty block the ray came through: where 
 export const DEPTH = 45;
 export const RISE = 12;
 export const MAX_CHANGES = 24000;
+/** A lamp hung in an open block: it lights the ground around it and gets in nobody's way. */
+export const LAMP = 90;
 /** One block up is walked, as a stride; two is a wall. */
 export const STEP = 1.08;
 const RADIUS = 0.3;
@@ -45,15 +47,34 @@ export class DigField {
 
   solid(i: number, j: number, l: number) {
     const c = this.change(i, j, l);
-    if (c !== undefined) return c > 0;
+    if (c !== undefined) return c > 0 && c !== LAMP;
     const d = this.depth(i, j, l);
-    return d > 0 && !hollowAt(i, j, l, d, this.seed);
+    return d > 0 && !this.hollow(i, j, l, d);
   }
+  private readonly hollows = new Map<number, boolean>();
+  private hollow(i: number, j: number, l: number, d: number) {
+    if (d < 5) return false;
+    const k = cellKey(i, j, l);
+    let v = this.hollows.get(k);
+    if (v === undefined) {
+      if (this.hollows.size > 200000) this.hollows.clear();
+      this.hollows.set(k, v = hollowAt(i, j, l, d, this.seed));
+    }
+    return v;
+  }
+  /** Is there nothing but air above this block? */
+  sky(i: number, j: number, l: number) {
+    const h = this.height(i + 0.5, l + 0.5);
+    if (!this.touched(i, l)) return j + 0.5 >= h;
+    for (let y = j + 1; y <= h + RISE + 1; y++) if (this.solid(i, y, l)) return false;
+    return true;
+  }
+  cellOf(k: number) { return keyCell(k); }
   matter(i: number, j: number, l: number): Matter | null {
     const c = this.change(i, j, l);
-    if (c !== undefined) return c > 0 ? MATTER_BY_CODE.get(c) ?? "soil" : null;
+    if (c !== undefined) return c > 0 && c !== LAMP ? MATTER_BY_CODE.get(c) ?? "soil" : null;
     const d = this.depth(i, j, l);
-    return d > 0 && !hollowAt(i, j, l, d, this.seed) ? matterAt(i, j, l, d, this.seed) : null;
+    return d > 0 && !this.hollow(i, j, l, d) ? matterAt(i, j, l, d, this.seed) : null;
   }
 
   private outside([i, j, l]: Cell) {
@@ -97,6 +118,14 @@ export class DigField {
     this.set(c, MATTER[earth].code);
     return true;
   }
+
+  lampIssue(c: Cell): string | null {
+    if (this.change(...c) === LAMP) return "A lamp hangs there already.";
+    return this.placeIssue(c);
+  }
+  hang(c: Cell) { if (this.lampIssue(c)) return false; this.set(c, LAMP); return true; }
+  unhang(c: Cell) { if (this.change(...c) !== LAMP) return false; this.set(c, 0); return true; }
+  lamps(): Cell[] { return [...this.changes].filter(([, v]) => v === LAMP).map(([k]) => keyCell(k)); }
 
   /** Has anything within `r` blocks of here, in plan, been changed? */
   near(x: number, z: number, r = 1) {
@@ -198,7 +227,7 @@ export class DigField {
     let lost = 0;
     for (const [v, text] of Object.entries(s.blocks)) {
       const code = Number(v);
-      if (typeof text !== "string" || !text || (code !== 0 && !MATTER_BY_CODE.has(code))) { lost++; continue; }
+      if (typeof text !== "string" || !text || (code !== 0 && code !== LAMP && !MATTER_BY_CODE.has(code))) { lost++; continue; }
       let k = 0;
       for (const part of text.split(",")) {
         const gap = parseInt(part, 36);

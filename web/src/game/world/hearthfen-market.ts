@@ -4,6 +4,7 @@ import {
 import { boxUV, merge, tint } from "../engine/kit.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
+import { trodden } from "./hearthfen-ground.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 import type { Ctx } from "./props";
 
@@ -41,22 +42,22 @@ export const PAPERS = [
 ] as const;
 const SHEET = { w: 1024, h: 512 };
 
-/** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points, then per face a corner and the way to the other two, a 16-bit colour and three 5-bit shades. */
+/** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points (11, 10 and 11 bits across the piece), then per face a corner and the way to the other two, a 16-bit colour and three 5-bit shades. */
 export function unpackMarket(packed: string, low = false) {
   const raw = atob(packed);
   const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
   const view = new DataView(bytes.buffer);
   const points = view.getUint16(0, true), all = view.getUint16(2, true);
   const count = low ? view.getUint16(4, true) : all;
-  const faces = 6 + points * 6, paint = faces + all * 4;
+  const faces = 18 + points * 4, paint = faces + all * 4;
   const pos = new Float32Array(count * 9), col = new Float32Array(count * 9);
   const c = new Color();
   for (let t = 0; t < count; t++) {
     const face = faces + t * 4, first = view.getUint16(face, true), rgb = view.getUint16(paint + t * 4, true), shades = view.getUint16(paint + t * 4 + 2, true);
     c.setRGB((rgb >> 11) / 31, ((rgb >> 5) & 63) / 63, (rgb & 31) / 31, SRGBColorSpace);
     for (let k = 0; k < 3; k++) {
-      const v = 6 + (first + (k ? view.getInt8(face + 1 + k) : 0)) * 6, o = t * 9 + k * 3, shade = ((shades >> (10 - k * 5)) & 31) / 31;
-      for (let a = 0; a < 3; a++) pos[o + a] = view.getInt16(v + a * 2, true) / 1000;
+      const v = view.getUint32(18 + (first + (k ? view.getInt8(face + 1 + k) : 0)) * 4, true), o = t * 9 + k * 3, shade = ((shades >> (10 - k * 5)) & 31) / 31;
+      [(v & 2047) / 2047, ((v >> 11) & 1023) / 1023, (v >>> 21) / 2047].forEach((q, a) => { pos[o + a] = (view.getInt16(6 + a * 2, true) + q * view.getUint16(12 + a * 2, true)) / 1000; });
       col[o] = c.r * shade; col[o + 1] = c.g * shade; col[o + 2] = c.b * shade;
     }
   }
@@ -92,6 +93,7 @@ export function buildMarket(ctx: Ctx) {
   }
   const stall = frame(ctx, MARKET.stall), board = frame(ctx, MARKET.board);
   ctx.batch.add("planks", ctx.M.planks, boxUV(3, 0.9, 1, 1, 1).translate(0, 0.45, 0.55).applyMatrix4(stall));
+  trodden(ctx, stall, 0, 1.8, 2.3, 1.7, 6); // where his customers stand
   for (const x of [-0.95, 0.95]) lantern(ctx, stall, x, 1.92, 1.0);
   lantern(ctx, board, -1.38, 1.96, 0.38);
 

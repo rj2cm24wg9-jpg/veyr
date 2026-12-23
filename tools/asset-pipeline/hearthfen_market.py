@@ -9,7 +9,7 @@ Game space is x, up, front (+z), metres, ground on 0.
 """
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hearthfen_kit import BONE, DARK, GOLD, HIDE, IRON, MOSS, OAK, PALE, STONE, Piece, basket, sack, write
+from hearthfen_kit import BONE, DARK, GOLD, HIDE, IRON, MOSS, OAK, PALE, STONE, Piece, basket, hen, sack, write
 
 def pumpkin(p, at, r):
     p.lathe(at, [(0, r * 0.55), (r * 0.62, r), (r * 1.2, r * 0.5)], (0xc9, 0x74, 0x2a), 7, (0xa8, 0x5c, 0x22))
@@ -37,7 +37,7 @@ for i, c in enumerate((HIDE, (0x6d, 0x46, 0x2c), (0xa4, 0x72, 0x48))):          
     s.box((-1.08 + 0.02 * i, 0.935 + i * 0.065, 0.62), (0.56 - i * 0.05, 0.06, 0.52), c, (0, 0.12 * i - 0.1, 0), 0.02, skip=("bottom",))
 for x, y in ((-0.46, 0), (-0.29, 0), (-0.375, 0.13)):       # rolled bandages
     s.lathe((x, 0.985 + y, 0.52), [(0, 0.08), (0.34, 0.08)], (0xe4, 0xd8, 0xbc), 6, (0xb9, 0xa8, 0x88), (math.pi / 2, 0, 0))
-s.lathe((0.12, 0.9, 0.66), [(0, 0.2), (0.05, 0.23), (0.1, 0.19), (0.1, 0.09), (0.01, 0.08)], (0xb8, 0x9d, 0x5a), 8)   # a coil of fibre
+s.lathe((0.12, 0.9, 0.66), [(0, 0.2), (0.05, 0.23), (0.1, 0.19)], (0xb8, 0x9d, 0x5a), 7, (0x7c, 0x68, 0x3a))   # a coil of fibre
 # scales, the oldest sign for trade
 s.lathe((0.66, 0.9, 0.62), [(0, 0.11), (0.04, 0.04), (0.44, 0.02)], GOLD, 5)
 s.box((0.66, 1.34, 0.62), (0.52, 0.03, 0.03), GOLD, (0, 0.15, 0.07))
@@ -97,7 +97,9 @@ for x, y, z, r in ((-0.3, 0.86, 0.5, 0.2), (0.12, 0.88, 0.55, 0.19), (-0.1, 1.05
 pumpkin(c, (-0.24, 0.77, -0.02), 0.22)
 pumpkin(c, (0.22, 0.77, -0.22), 0.19)
 basket(c, (1.05, 0, 0.62), 0.27, 0.3)
+hen(c, (1.55, 0, -0.35), 2.5, (0xb8, 0x6c, 0x3a), True)                                           # after what has dropped
 c.detail = True
+hen(c, (1.85, 0, 0.3), -2.2, (0xe4, 0xd8, 0xbc))
 for i in range(6): c.rod((-0.42 + i * 0.09, 0.83, -0.36 - 0.02 * (i % 2)), (-0.40 + i * 0.09, 0.86, -0.66), 0.036, (0xcf, 0x6e, 0x28))
 for i in range(4): c.ball((-0.36 + i * 0.13, 0.86, -0.3), 0.07, MOSS, 0.7, 0)
 for k in range(7):

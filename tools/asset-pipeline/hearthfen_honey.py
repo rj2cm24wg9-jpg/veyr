@@ -20,7 +20,7 @@ s.box((0, 2.6, 0.06), (4.6, 0.16, 0.14), DARK, skip=("back",))                  
 for k, c in enumerate(((0x62, 0x55, 0x3b), (0x70, 0x61, 0x41), (0x7d, 0x6b, 0x46))):                  # lowest course first, each lying over the next
     y, z = 2.06 + k * 0.17, 1.24 - k * 0.42
     s.box((0, y, z), (4.7 - k * 0.04, 0.12, 0.62), c, (0.37, 0, 0), skip=("back", "bottom") if k else ("back",))
-    n, f = 11, lambda u, v: (u, y - 0.045 - 0.15 * v, z + 0.295 + 0.07 * v)                           # its cut ends, ragged
+    n, f = 9, lambda u, v: (u, y - 0.045 - 0.15 * v, z + 0.295 + 0.07 * v)                           # its cut ends, ragged
     pts = [f(-2.33 + 4.66 * q / n, 0) for q in range(n + 1)] + [f(-2.33 + 4.66 * (q + 0.5) / n, 0.7 + 0.5 * ((q * 7 + k * 3) % 5) / 4) for q in range(n)]
     s.add(pts, [(n + 1 + q, q + 1, q) for q in range(n)], tuple(q * 0.86 for q in c), 0.14)
 for x in (-1.5, 0, 1.5): s.rod((x, 2.5, 0.4), (x + 0.06, 2.14, 1.34), 0.022, DARK)                     # hazel spars pinning it
@@ -45,7 +45,6 @@ P = 1.08
 for a in (0.5, 2.6, 4.7): s.box((P + math.cos(a) * 0.24, 0.2, 0.72 + math.sin(a) * 0.24), (0.08, 0.4, 0.08), DARK, skip=("bottom", "top"))
 s.lathe((P, 0.38, 0.72), [(0, 0.32), (0.08, 0.35), (0.12, 0.35)], OAK, 9, (0x5a, 0x40, 0x26))
 s.lathe((P, 0.46, 0.72), [(0, 0.24), (0.42, 0.25)], PALE, 9, HONEY)
-s.lathe((P, 0.61, 0.72), [(0, 0.256), (0.05, 0.257)], IRON, 9)
 for x in (-0.42, 0.42): s.box((P + x, 0.8, 0.72), (0.1, 1.5, 0.12), DARK, skip=("bottom",))
 s.box((P, 1.5, 0.72), (1.06, 0.13, 0.15), DARK)
 s.lathe((P, 0.9, 0.72), [(0, 0.17), (0.07, 0.17), (0.07, 0.045), (0.92, 0.045)], OAK, 6, PALE)
@@ -60,6 +59,7 @@ skep((1.95, 0.34, 1.0), [(0, 0.25), (0.16, 0.26), (0.32, 0.19), (0.42, 0.0)])
 s.box((1.95, 0.39, 1.245), (0.11, 0.08, 0.04), DARK, skip=("back",))
 skep((-2.0, 0, 0.95), [(0, 0.19), (0.13, 0.25), (0.25, 0.26)], (0x5e, 0x48, 0x2a))
 s.detail = True
+s.lathe((P, 0.61, 0.72), [(0, 0.256), (0.05, 0.257)], IRON, 9)
 s.lathe((-2.1, 0, 0.42), [(0, 0.13), (0.36, 0.07), (0.72, 0.17)], (0xbc, 0x9a, 0x54), 6, STRAW)               # a sheaf to weave with
 for k in range(4): s.rod((-1.56 + k * 0.5, 1.86, 1.32), (-1.56 + k * 0.5, 1.5, 1.32), 0.05, (0xd6, 0xc6, 0x9c))
 for x in (-1.3, -0.6, 0.0): s.lathe((x, 0.285, 0.74), [(0, 0.13), (0.2, 0.15), (0.28, 0.1)], (0x86, 0x5a, 0x40), 6, CLOTH)

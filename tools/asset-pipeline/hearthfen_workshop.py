@@ -50,7 +50,6 @@ wheel((-3.96, 0.86, 1.44), 0.56, 0, 0.3, whole=7, tone=FRESH, felloe=FRESH)
 # a finished one against the wall by the south window, and a barrel of spokes
 wheel((2.95, 0.58, 0.46), 0.6, -0.24, 0)
 s.lathe((4.3, 0, 0.55), [(0, 0.22), (0.3, 0.27), (0.62, 0.23)], OAK, 7, (0x2c, 0x22, 0x1a))
-s.lathe((4.3, 0.42, 0.55), [(0, 0.262), (0.05, 0.257)], IRON, 7)
 for k, (dx, h) in enumerate(((-0.1, 1.05), (0.02, 1.2), (0.12, 0.98))):                                # staves, not yet bent
     s.box((4.3 + dx, h / 2 + 0.2, 0.55 + 0.05 * (k - 1)), (0.1, h - 0.4, 0.03), (ASH, FRESH, WEATHERED[2])[k], (0.1 * (k - 1), 0.3 * k, -0.9 * dx), skip=("bottom",))
 
@@ -73,10 +72,9 @@ s.add([(X, 0.84, 2.0), (X, 0.84, 3.05), (X, 0.9, 3.05), (X, 0.9, 2.0)], [(0, 1, 
 for z in (2.0, 3.05): s.rod((X, 0.8, z), (X, 1.28, z), 0.025, PALE)
 s.rod((X, 1.08, 2.0), (X, 1.08, 3.05), 0.022, PALE)
 s.ball((X, 0, 2.6), 0.42, DUST, 0.16, 0)
-s.ball((-2.7, 0, 1.45), 0.4, DUST, 0.1, 0)
-s.ball((-4.1, 0, 1.75), 0.45, DUST, 0.08, 0)
 
 s.detail = True
+s.lathe((4.3, 0.42, 0.55), [(0, 0.262), (0.05, 0.257)], IRON, 7)
 for k in range(3): s.rod((-2.0 + 0.09 * k, 0.945, 0.56), (-1.55 + 0.05 * k, 0.945, 0.62 - 0.09 * k), 0.024, FRESH)   # new spokes
 s.rod((X, 1.25, 2.0), (X, 1.25, 3.05), 0.008, (0xb0, 0x92, 0x5c))
 for k, (x, z) in enumerate(((-5.2, 2.05), (-5.02, 2.75), (-4.9, 2.3), (-2.0, 1.4))): s.box((x, 0.06, z), (0.26, 0.12, 0.14), FRESH if k % 2 else ASH, (0, k * 1.3, 0), skip=("bottom",))

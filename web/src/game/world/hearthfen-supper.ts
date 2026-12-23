@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { lowTier } from "../engine/lowTier.ts";
+import { trodden } from "./hearthfen-ground.ts";
 import { frame, lantern, unpackMarket } from "./hearthfen-market.ts";
 import { RAIL_MESH, SUPPER_MESH } from "./hearthfen-supper-meshes.ts";
 import type { Ctx } from "./props";
@@ -20,6 +21,7 @@ const SOLID = [
 export function buildSupper(ctx: Ctx) {
   const low = lowTier(), p = new Vector3();
   for (const [spot, mesh] of [[SUPPER, SUPPER_MESH], [RAIL, RAIL_MESH]] as const) ctx.batch.add("flat", ctx.M.flat, unpackMarket(mesh, low).applyMatrix4(frame(ctx, spot)));
+  trodden(ctx, frame(ctx, SUPPER), 0, 0.1, 2.5, 1.9, 3);
   lantern(ctx, frame(ctx, SUPPER), 0, 1.84, 1.3);
   for (const [spot, boxes] of SOLID) for (const [x, z, w, d] of boxes) {
     p.set(x, 0, z).applyMatrix4(frame(ctx, spot));

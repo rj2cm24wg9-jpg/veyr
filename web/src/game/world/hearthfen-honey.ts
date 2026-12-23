@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { lowTier } from "../engine/lowTier.ts";
+import { trodden } from "./hearthfen-ground.ts";
 import { HONEY_MESH } from "./hearthfen-honey-meshes.ts";
 import { frame, lantern, unpackMarket } from "./hearthfen-market.ts";
 import type { Ctx } from "./props";
@@ -17,13 +18,14 @@ const SOLID = [0, 0.7, 4.5, 1.5] as const;
 export function buildHoney(ctx: Ctx) {
   const at = frame(ctx, HONEY), p = new Vector3(SOLID[0], 0, SOLID[1]).applyMatrix4(at);
   ctx.batch.add("flat", ctx.M.flat, unpackMarket(HONEY_MESH, lowTier()).applyMatrix4(at));
+  trodden(ctx, at, 0.1, 1.5, 2.9, 1.9, 4); // out to the road
   lantern(ctx, at, 0.42, 1.62, 1.32);
   ctx.col.box(p.x, p.z, SOLID[2], SOLID[3], HONEY.yaw);
   const c = Math.cos(HONEY.yaw), s = Math.sin(HONEY.yaw);
-  /** true under the roof, so no grass grows through the floor */
+  /** true under the roof and on the worn earth before it, so no grass grows through */
   const covers = (x: number, z: number) => {
     const dx = x - HONEY.x, dz = z - HONEY.z, u = dx * c - dz * s, v = dx * s + dz * c;
-    return Math.abs(u) < 2.4 && v > -0.2 && v < 1.5;
+    return Math.abs(u) < 2.4 && v > -0.2 && v < 2.7;
   };
   return { covers };
 }

@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { lowTier } from "../engine/lowTier.ts";
+import { trodden } from "./hearthfen-ground.ts";
 import { frame, lantern, unpackMarket } from "./hearthfen-market.ts";
 import { WORKSHOP_MESH } from "./hearthfen-workshop-meshes.ts";
 import type { Ctx } from "./props";
@@ -20,6 +21,7 @@ const SOLID = [
 export function buildWorkshop(ctx: Ctx) {
   const at = frame(ctx, WORKSHOP), p = new Vector3();
   ctx.batch.add("flat", ctx.M.flat, unpackMarket(WORKSHOP_MESH, lowTier()).applyMatrix4(at));
+  trodden(ctx, at, -2.9, 1.3, 2.7, 1.6, 8);
   lantern(ctx, at, -5.5, 1.98, 0.68);
   for (const [x, z, w, d] of SOLID) {
     p.set(x, 0, z).applyMatrix4(at);

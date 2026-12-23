@@ -23,7 +23,7 @@ const VIEWS = [
   ["creek", 9, 40, 0.75, 0.3, 17.2, 4.5], ["bridge", 3, 36, 0.15, 0.42, 10, 5], ["river", 71, 16, 0.9, 0.3, 17.2, 5],
   ["span", 82, 0, 0.1, 0.35, 11, 5], ["wade", 24, 48.4, 1.4, 0.45, 12, 4.5], ["night", 9, 40, 0.75, 0.3, 22.5, 4.5],
   ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["ford", -18.5, 37.4, 0.55, 0.34, 17.2, 3.6], ["cross", -14.4, 37.2, 0, 0.5, 12, 3.6],
-  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
+  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
 ];
 let feeding = true;
 try {
@@ -133,6 +133,33 @@ try {
         await step(5);
         await page.keyboard.up("KeyW");
       }
+    }
+    // the heron nearest --pool, from as near as it allows; with its bill in the water; and put up (an older build shows the same bank)
+    if (name === "heron" || name === "stab" || name === "heronup") {
+      const [ax, az] = arg("pool", "36,47").split(",").map(Number);
+      await V("teleport", ax, az + 16, "over");
+      await step(40);
+      const find = async () => ((await V("river").catch(() => null))?.herons ?? []).slice().sort((p, q) => Math.hypot(p.x - ax, p.z - az) - Math.hypot(q.x - ax, q.z - az))[0];
+      const by = (await find()) ?? { x: ax, z: az, yaw: 0 };
+      // from downstream a little, on its own bank or over the water, whichever the bird is not looking away from
+      const off = name === "heronup" ? 9.4 : +arg("off", 8.2), s = +arg("side", 1);
+      await V("teleport", by.x + 4 * s, by.z + Math.sqrt(off * off - 16) * +arg("bank", 1), "over");
+      const me = await V("state");
+      await V("face", Math.atan2(by.x - me.x, by.z - me.z) + 0.22, pitch);
+      await step(30);
+      log[name] = [by, [me.x, me.z]];
+      if (name === "heronup") await page.keyboard.down("KeyW");
+      if (name !== "heron") for (let k = 0; k < 420; k++) {
+        await V("renderMin", 100000);
+        await V("step", 3);
+        const h = await find();
+        if (!h || (name === "stab" ? h.stab > 0.95 : h.y - by.y > 1.6)) break;
+      }
+      await page.keyboard.up("KeyW");
+      const h = await find(), at = await V("state");
+      log[name].push(h);
+      if (name === "heronup" && h) await V("face", Math.atan2(h.x - at.x, h.z - at.z), pitch);
+      await step(name === "stab" ? 1 : 3);
     }
     // hold W over the creek by the hunters' ford and write down how it went; the still is taken in midstream
     if (name === "cross") {

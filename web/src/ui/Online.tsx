@@ -488,13 +488,14 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
 
   // CHARSELECT-01: the character selection screen. The chosen character stands
   // in the hall in their own gear, where the creator's people stand.
+  const people = profile?.characters.length ?? 0;
   if (phase === "chars")
     return (
       <HallStage api={api} className="vm-select" empty={!sel}>
         <div className="vm-creator-panel vm-scroll vm-select-panel">
           <div className="vm-panel-head">
             <h2>
-              My Characters <small>{solo ? "Single Player" : "Online"}</small>
+              My Characters <small>{solo ? "Single Player" : "Online"}{people > 0 && `, ${people} of 6`}</small>
             </h2>
             <button className="vm-icon" onClick={backToMain} aria-label="Back">
               <Glyph name="close" size={22} />
@@ -571,7 +572,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           </div>
           {err && <p className="vm-err">{err}</p>}
           <div className="vm-creator-actions">
-            <button className="vm-mbtn primary" disabled={(profile?.characters.length ?? 0) >= 6} onClick={newCharacter}>
+            <button className="vm-mbtn primary" disabled={people >= 6} aria-label={`New Character${people >= 6 ? ", all six places are taken" : ""}`} onClick={newCharacter}>
               New Character
             </button>
           </div>

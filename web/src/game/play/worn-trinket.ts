@@ -268,7 +268,12 @@ export class TrinketWear {
       const x = this.now.set(1, 0, 0).applyQuaternion(this.mesh.parent!.getWorldQuaternion(this.turn).premultiply(body.mesh.getWorldQuaternion(this.upright).invert()));
       this.mesh.rotation.y = Math.atan2(x.z, x.x);
     }
-    if (this.inHand && hand && this.inHand.parent !== hand) hand.add(this.inHand);
+    // a person's own hand brings a place for it (engine/people-hands.ts); the sculpted one is measured here
+    const thumb = hand?.userData.ring ?? hand, ring = this.inHand;
+    if (ring && thumb && ring.parent !== thumb) {
+      thumb.add(ring);
+      if (thumb !== hand) { ring.position.set(0, 0, 0); ring.quaternion.identity(); ring.scale.setScalar(1); }
+    }
   }
 
   private take(id: string, plate: boolean) {

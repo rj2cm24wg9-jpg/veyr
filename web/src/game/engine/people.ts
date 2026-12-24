@@ -5,7 +5,7 @@ import { CAST, personOf, type PersonId } from "../cast.ts";
 import type { Rig } from "./rig.ts";
 import { BODY, cutFor, type SuitId } from "./people-cut.ts";
 import { PersonSkin, type Frame } from "./people-skin.ts";
-import { kinds, looseEdges, outward, shaded, type Kind } from "./people-shade.ts";
+import { kinds, looseEdges, shaded, type Kind } from "./people-shade.ts";
 
 /**
  * The playable people and everything they wear, in a chunk of its own that loads with the first body it draws.
@@ -56,7 +56,7 @@ function part(m: THREE.Mesh, kind: Kind): Part {
   for (const t of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap, material.aoMap]) if (t) { t.userData.owner = "shared"; t.anisotropy = 4; }
   const position = strided(g.attributes.position, Int16Array, false), index = g.index!.array;
   const section = Uint8Array.from({ length: g.attributes._section.count }, (_, i) => g.attributes._section.getX(i));
-  const made: Record<string, Attr> = kind === "suit" ? {} : { kind: kinds(section, kind === "hair" ? looseEdges(position, index, section) : undefined) };
+  const made: Record<string, Attr> = kind === "suit" ? {} : { kind: kinds(position, section, kind === "hair" ? looseEdges(position, index, section) : undefined) };
   return {
     name: m.name, material,
     shared: { ...made, normal: xyz(strided(g.attributes.normal, Int8Array, true), true), uv: packed(g.attributes.uv, 2, Uint16Array, true), skinIndex: packed(g.attributes.skinIndex, 4, Uint8Array, false), skinWeight: packed(g.attributes.skinWeight, 4, Uint8Array, true) },
@@ -96,8 +96,6 @@ const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", i
     if (body.section[i] === BODY.scalp) top = Math.max(top, y);
   }
   const foot = at[names.indexOf("LeftFoot")], toe = at[names.indexOf("LeftToeBase")];
-  const skull = at[names.indexOf("Head")];
-  hair.index = outward(hair.position, hair.index, [skull.x / unit, (skull.y + 0.08) / unit, skull.z / unit], 0.004 / unit);
   return { frame: { names, parent, at, inverses: boneInverses, height: top, heel: foot.z - back, toe: front - toe.z }, body, hair };
 });
 const loadSuit = (id: SuitId, light: boolean) => once(suits, file("armour", id, light), (scene) => part([...meshes(scene).values()][0], "suit"));
@@ -138,17 +136,19 @@ function cut(p: Part, sections: number[]) {
 const linear = (hex: number | undefined, or: number) => new THREE.Color(hex ?? or);
 /** the mean of the undyed wool, and what the packer brought every head of hair to */
 const WOOL = 0x7b7874, HAIR_GREY = 0.22;
+/** The hair dyes of the choice screen as they come out on real strands, which are never as strong as a flat swatch. */
+const STRANDS = [0x2a2118, 0x53392a, 0x7d5a38, 0xa88f6a, 0x7f4a32, 0xb4afa7];
 const over = (c: THREE.Color, by: THREE.Color) => new THREE.Color(c.r / by.r, c.g / by.g, c.b / by.b);
 
 /** What each section's painted colour is multiplied by, for one look. */
 export function tints(look: Partial<Look>): Record<number, THREE.Color> {
   const own = CAST[personOf(look)], tone = linear(SKINS[look.skin ?? -1], SKINS[own.skin]), skin = over(tone, linear(SKINS[own.skin], 0));
-  const shade = linear(HAIRS[look.hairColor ?? -1], HAIRS[own.hairColor]), hair = shade.clone().multiplyScalar(1 / HAIR_GREY), wool = over(linear(COATS[look.coat ?? -1], COATS[own.coat]), linear(WOOL, 0));
+  const shade = linear(STRANDS[HAIRS[look.hairColor ?? -1] ? look.hairColor! : own.hairColor], 0), hair = shade.clone().multiplyScalar(1 / HAIR_GREY), wool = over(linear(COATS[look.coat ?? -1], COATS[own.coat]), linear(WOOL, 0));
   const B = BODY, dark = new THREE.Color(0.1, 0.09, 0.08);
   return {
     [B.face]: skin, [B.forearm]: skin, [B.hand]: skin, [B.neck]: skin,
     [B.scalp]: skin.clone().lerp(over(shade, tone), 0.8), [B.tunic]: wool, [B.sleeve]: wool,
-    [B.hair]: hair, [B.beard]: hair, [B.brows]: hair.clone().multiplyScalar(0.6), [B.lashes]: dark,
+    [B.hair]: hair, [B.beard]: hair, [B.brows]: hair.clone().multiplyScalar(0.75), [B.lashes]: dark,
   };
 }
 function paint(p: Part, colours: Record<number, THREE.Color>) {
@@ -169,8 +169,6 @@ function piece(p: Part, sections: number[], who: PersonId, colours?: Record<numb
   m.name = p.name;
   m.castShadow = p.name !== "hair";
   m.receiveShadow = true;
-  // hair is mixed with what lies behind it, which has to be there first
-  m.renderOrder = p.name === "hair" ? 1 : 0;
   return m;
 }
 
@@ -186,6 +184,7 @@ export class Dressed extends PersonSkin {
     this.code = code;
     this.light = light;
     this.drawn2 = drawn;
+    this.root.userData.person = `${who} ${code}`; // for the checks that ask whom a scene shows
     this.put(drawn);
   }
   dispose() {

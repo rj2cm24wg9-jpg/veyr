@@ -47,9 +47,8 @@ export function cutFor(code: string): Cut {
   if (!head) hair.push(B.hair);
   if (!chest) body.push(B.tunic, B.sleeve, B.belt);
   if (!hands) body.push(B.hand, B.forearm);
-  if (!legs) body.push(B.thigh);
-  // breeches stop at the knee: the trousers and boots below them are the wearer's own unless a tall boot covers them
-  if (!legs?.greaves) body.push(B.knee, ...(feet?.tall ? [] : [B.shin]));
+  // a leg piece brings its own hose from hip to ankle: nothing of the wearer's trousers is left under it
+  if (!legs) body.push(B.thigh, B.knee, ...(feet?.tall ? [] : [B.shin]));
   // a plate shoe is strapped over the boot, a tall boot replaces it, and greaves close over it
   if (!legs?.greaves && !feet?.tall) body.push(B.shaft);
   if (!feet) body.push(B.foot);

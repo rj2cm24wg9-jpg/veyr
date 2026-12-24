@@ -473,6 +473,18 @@ export function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "N
     kept.current[who] = look;
     show(kept.current[id] ?? CAST[id]);
   };
+  const missing = () => setLocalErr(name.trim() ? "" : "Give your character a name.");
+  const create = async () => {
+    if (busy) return;
+    missing();
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      await onConfirm(name, look);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <HallStage api={api} onTap={choose}>
       <div className="vm-creator-panel vm-scroll" role="dialog" aria-modal="true" aria-label={title}>
@@ -510,30 +522,21 @@ export function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "N
         <div className="vm-creator-foot">
           <div className="vm-field">
             <label htmlFor="vm-creator-name">Name</label>
-            <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" autoComplete="off" enterKeyHint="done" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+            <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" autoComplete="off" enterKeyHint="go" onChange={(e) => (setName(e.target.value), setLocalErr(""))} onBlur={missing} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && void create()} />
           </div>
-          {(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}
+          {/* keeps its line when empty: the name is left by pressing something below it, which must not move */}
+          <div className="vm-creator-why">{(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}</div>
           <div className="vm-creator-actions">
             <button className="vm-mbtn" onClick={back}>
               Back
             </button>
             <button
               className="vm-mbtn primary"
-              disabled={busy || !name.trim()}
+              disabled={busy}
+              // still pressable without a name, so that pressing it says what is missing
+              aria-disabled={!name.trim()}
               aria-label={`${confirm}${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}`}
-              onClick={async () => {
-                if (!name.trim()) {
-                  setLocalErr("Give your character a name.");
-                  return;
-                }
-                setLocalErr("");
-                setBusy(true);
-                try {
-                  await onConfirm(name, look);
-                } finally {
-                  setBusy(false);
-                }
-              }}
+              onClick={() => void create()}
             >
               {busy ? "…" : confirm}
             </button>

@@ -3,8 +3,8 @@ import { lowTier } from "./lowTier.ts";
 import { BODY } from "./people-cut.ts";
 
 /**
- * How the people catch the light: skin the light sinks into, wet eyes, hair that thins out to nothing at its edges, and suits
- * whose metal holds up in the shade. All of it is three's own physical material with a few lines added, one program each for
+ * How the people catch the light: skin the light sinks into, wet eyes, hair that ends in strands, and suits whose metal holds
+ * up in the shade. All of it is three's own physical material with a few lines added, one program each for
  * bodies, hair and suits, so nothing more is drawn than before.
  *
  * What a point is made of travels in the attribute `kind`. Without it a point is plain cloth, or hair with no loose edge.
@@ -31,15 +31,15 @@ function onePicture(m: THREE.MeshStandardMaterial, main: string) {
   return swap(main, "#include <aomap_fragment>", swap(V.aomap_fragment, "texture2D( aoMap, vAoMapUv ).r", "orm.r"));
 }
 
-const KIND_VERTEX = (s: string) => swap(swap(s, "#include <common>", "#include <common>\nattribute vec4 kind;\nvarying vec2 vKind;"), "#include <begin_vertex>", "#include <begin_vertex>\nvKind = kind.xy;");
+const KIND_VERTEX = (s: string) => swap(swap(s, "#include <common>", "#include <common>\nattribute vec4 kind;\nvarying vec4 vKind;"), "#include <begin_vertex>", "#include <begin_vertex>\nvKind = kind;");
 
 const SKIN = /* glsl */ `
-varying vec2 vKind; // x skin, y eye
+varying vec4 vKind; // x skin, y eye, zw how far across the eye, 0.5 its middle
 void RE_Direct_Skin${LIGHT} {
 	RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 	float nl = dot( geometryNormal, directLight.direction );
 	// what sinks in on the lit side comes out a little past the edge of it, red furthest
-	const vec3 deep = vec3( 0.36, 0.15, 0.09 );
+	const vec3 deep = vec3( 0.2, 0.12, 0.09 );
 	vec3 past = max( ( nl + deep ) / ( 1.0 + deep ), vec3( 0.0 ) ) - max( nl, 0.0 );
 	reflectedLight.directDiffuse += vKind.x * past * directLight.color * BRDF_Lambert( material.diffuseContribution );
 	// a thin oily film over the matt skin
@@ -47,8 +47,27 @@ void RE_Direct_Skin${LIGHT} {
 	reflectedLight.directSpecular += vKind.x * saturate( nl ) * directLight.color * ( 0.05 * pow( nh, 70.0 ) );
 }`;
 
+// a quiet iris inside a dark ring, a white that is not paper, and the shade of the upper lid
+const EYE = /* glsl */ `#include <color_fragment>
+	vec2 across = vKind.zw * 2.0 - 1.0;
+	float ring = length( across );
+	vec3 eye = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), diffuseColor.b > diffuseColor.r ? 0.5 : 0.0 );
+	eye *= 1.0 - 0.8 * smoothstep( 0.32, 0.44, ring ) * ( 1.0 - smoothstep( 0.44, 0.54, ring ) );
+	eye *= 0.85 - 0.45 * smoothstep( 0.1, 0.5, across.y );
+	diffuseColor.rgb = mix( diffuseColor.rgb, eye, vKind.y );
+	// the painters' reddest reds, round the eyes above all, look sore in warm light
+	vec3 calm = diffuseColor.rgb * max( vec3( 1.0 ), 0.37 * sampledDiffuseColor.r / max( sampledDiffuseColor.ggg, vec3( 0.01 ) ) );
+	diffuseColor.gb = mix( diffuseColor.gb, calm.gb, 0.75 * vKind.x );
+`;
+// the bit of sky or window every wet eye mirrors, high on one side, as bright as the light about
+const GLINT = /* glsl */ `
+	vec3 glint = ( 1.0 - smoothstep( 0.05, 0.12, distance( across, vec2( -0.16, 0.1 ) ) ) ) * ( 0.05 + 1.3 * ( irradiance + iblIrradiance ) );
+	#include <lights_fragment_end>
+	reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, 0.35 * reflectedLight.indirectSpecular + glint, vKind.y );
+`;
+
 const HAIR = /* glsl */ `
-varying vec2 vKind; // x loose edge, y hair of the head
+varying vec4 vKind; // x loose edge, y lower lash
 vec3 hairAlong;
 void RE_Direct_Hair${LIGHT} {
 	float nl = dot( geometryNormal, directLight.direction );
@@ -63,8 +82,22 @@ void RE_Direct_Hair${LIGHT} {
 function person(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParametersWithUniforms, low: boolean) {
   shader.vertexShader = KIND_VERTEX(shader.vertexShader);
   let f = swap(shader.fragmentShader, "#include <lights_physical_pars_fragment>", "#include <lights_physical_pars_fragment>" + SKIN);
-  f = onePicture(m, lit(f, "RE_Direct_Skin", low));
-  shader.fragmentShader = f;
+  f = swap(f, "#include <color_fragment>", EYE);
+  f = swap(f, "#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nroughnessFactor = max( roughnessFactor, 0.3 * vKind.y );");
+  f = swap(f, "#include <lights_fragment_end>", GLINT);
+  shader.fragmentShader = onePicture(m, lit(f, "RE_Direct_Skin", low));
+}
+
+/** Plate and mail are metal or not, with nothing between; a little of their own colour stays where there is nothing to mirror. Cloth and leather are matt. */
+function suit(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParametersWithUniforms) {
+  const f = swap(shader.fragmentShader, "#include <metalnessmap_fragment>", /* glsl */ `#include <metalnessmap_fragment>
+	float plate = smoothstep( 0.35, 0.75, metalnessFactor );
+	roughnessFactor = mix( max( roughnessFactor, 0.68 ), clamp( roughnessFactor, 0.3, 0.7 ), plate );
+	// silver short of chalk, blackened steel and bronze a little brighter than the weak sky would show them
+	float pale = smoothstep( 0.2, 0.7, diffuseColor.g );
+	diffuseColor.rgb *= 1.0 - 0.25 * plate * pale;
+	metalnessFactor = 0.85 * plate;`);
+  shader.fragmentShader = onePicture(m, swap(f, "#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 + 0.5 * plate * ( 1.0 - pale );"));
 }
 
 function hair(shader: THREE.WebGLProgramParametersWithUniforms) {
@@ -72,13 +105,15 @@ function hair(shader: THREE.WebGLProgramParametersWithUniforms) {
   let f = swap(shader.fragmentShader, "#include <lights_physical_pars_fragment>", "#include <lights_physical_pars_fragment>" + HAIR);
   f = swap(f, "#include <alphatest_fragment>", /* glsl */ `
 	float strand = sampledDiffuseColor.g;
-	// hair thins out, thread by thread, at a loose edge and where the head turns away
-	float facing = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );
-	diffuseColor.a *= smoothstep( 0.05, 0.6, min( 1.0 - vKind.x, mix( 1.0, facing * 2.4, vKind.y ) ) + ( strand - 0.22 ) * 0.7 );
+	// a loose edge of a sheet ends in strands; the lower lashes are few, fine and pale
+	diffuseColor.a = min( diffuseColor.a - 0.25 * vKind.y, 1.0 - vKind.x + ( strand - 0.22 ) * 0.9 );
+	diffuseColor.rgb *= 1.0 + 3.0 * vKind.y;
 	#include <alphatest_fragment>`);
   f = swap(f, "#include <lights_physical_fragment>", /* glsl */ `#include <lights_physical_fragment>
 	vec3 up = viewMatrix[ 1 ].xyz;
 	hairAlong = normalize( up - normal * dot( up, normal ) + normal * ( strand - 0.22 ) * 0.5 + 1e-4 );`);
+  // the sky's reflection turns dark hair grey and blue
+  f = swap(f, "#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 0.35;");
   shader.fragmentShader = lit(f, "RE_Direct_Hair", false);
 }
 
@@ -95,56 +130,65 @@ export type Kind = "body" | "hair" | "suit";
 /** Take over a material as it comes from its file. */
 export function shaded(m: THREE.MeshStandardMaterial, kind: Kind) {
   if (kind === "body") return adopt(m, "person", person);
-  if (kind === "suit") return adopt(m, "suit", (mat, shader) => { shader.fragmentShader = onePicture(mat, shader.fragmentShader); });
-  // Mixed with what is behind it, so its edges are as soft as the picture's on every setting, yet still a solid thing to three:
-  // it writes depth, and the passes after it see it. The canvas must stay opaque, so its own alpha is kept.
-  m.blending = THREE.CustomBlending;
-  m.blendSrc = THREE.SrcAlphaFactor;
-  m.blendDst = THREE.OneMinusSrcAlphaFactor;
-  m.blendSrcAlpha = THREE.OneFactor;
-  m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-  m.alphaTest = 0.12;
+  if (kind === "suit") return adopt(m, "suit", suit);
+  // Cut, never mixed with what is behind it: whatever order it is drawn in, a gap shows the hair or the head under it. Where the
+  // picture has several samples to a point, the cut is as smooth as any other edge; Low has one, and a plain cut. The blending
+  // only keeps the canvas opaque, which a half-covered point would otherwise turn see-through.
+  if (!lowTier()) {
+    m.alphaToCoverage = true;
+    m.blending = THREE.CustomBlending;
+    m.blendSrc = THREE.OneFactor;
+    m.blendDst = THREE.ZeroFactor;
+    m.blendSrcAlpha = THREE.OneFactor;
+    m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  }
   return adopt(m, "hair", (_, shader) => hair(shader));
 }
 
 /** What each point is made of, for the shaders above. `loose`: the points on a loose edge of the hair. */
-export function kinds(section: Uint8Array, loose?: Uint8Array) {
-  const out = new Uint8Array(section.length * 4), skin = new Set<number>([BODY.face, BODY.scalp, BODY.forearm, BODY.hand, BODY.neck]);
-  section.forEach((s, i) => {
-    out[i * 4] = loose ? loose[i] * 255 : skin.has(s) ? 255 : 0;
-    out[i * 4 + 1] = s === BODY.eyes || s === BODY.hair ? 255 : 0;
-  });
+export function kinds(position: Int16Array, section: Uint8Array, loose?: Uint8Array) {
+  const n = section.length, out = new Uint8Array(n * 4), skin = new Set<number>([BODY.face, BODY.scalp, BODY.forearm, BODY.hand, BODY.neck]);
+  // the box round all lashes, and round each eye
+  const box = (on: (i: number) => boolean) => {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) if (on(i)) for (let c = 0; c < 2; c++) { b[c] = Math.min(b[c], position[i * 4 + c]); b[c + 2] = Math.max(b[c + 2], position[i * 4 + c]); }
+    return b;
+  };
+  const lashes = box((i) => section[i] === BODY.lashes), eyes = [1, -1].map((side) => box((i) => section[i] === BODY.eyes && position[i * 4] * side > 0));
+  for (let i = 0; i < n; i++) {
+    const s = section[i], x = position[i * 4], y = position[i * 4 + 1];
+    if (loose) {
+      out[i * 4] = loose[i] * 255;
+      out[i * 4 + 1] = s === BODY.lashes && y < (lashes[1] + lashes[3]) / 2 ? 255 : 0;
+    } else if (skin.has(s)) out[i * 4] = 255;
+    else if (s === BODY.eyes) {
+      const [l, b, r, t] = eyes[x > 0 ? 0 : 1];
+      out.set([0, 255, (255 * (x - l)) / (r - l), (255 * (y - (b + t - r + l) / 2)) / (r - l)].map(Math.round), i * 4);
+    }
+  }
   return new THREE.BufferAttribute(out, 4, true);
 }
 
-/** Marks the points on the open edge of every sheet of hair. Single locks are all edge, and are left whole. */
+/** Marks the points where a sheet of hair hangs free: its open edges below the eyes that end downward. Elsewhere the edge lies on a brow, a parting or another sheet, and is left as it was cut. */
 export function looseEdges(position: Int16Array, index: ArrayLike<number>, section: Uint8Array) {
-  const n = section.length, weld = new Uint32Array(n), first = new Map<string, number>(), seen = new Map<number, number>();
+  const n = section.length, weld = new Uint32Array(n), first = new Map<string, number>(), open = new Map<number, number>();
+  let eyes = 0, lashes = 0;
   for (let i = 0; i < n; i++) {
     const k = position[i * 4] + "," + position[i * 4 + 1] + "," + position[i * 4 + 2], at = first.get(k);
     weld[i] = at ?? i;
     if (at === undefined) first.set(k, i);
+    if (section[i] === BODY.lashes) { eyes += position[i * 4 + 1]; lashes++; }
   }
-  const root = Uint32Array.from(weld), find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  // an edge of one triangle only is open; kept with it, the triangle's third point
   for (let t = 0; t < index.length; t += 3) for (let e = 0; e < 3; e++) {
     const a = weld[index[t + e]], b = weld[index[t + ((e + 1) % 3)]], k = Math.min(a, b) * 65536 + Math.max(a, b);
-    seen.set(k, (seen.get(k) ?? 0) + 1);
-    root[find(a)] = find(b);
+    open.set(k, open.has(k) ? -1 : weld[index[t + ((e + 2) % 3)]]);
   }
-  const edge = new Uint8Array(n), all = new Map<number, number>(), open = new Map<number, number>();
-  for (const [k, times] of seen) if (times === 1) edge[Math.floor(k / 65536)] = edge[k % 65536] = 1;
-  for (const i of first.values()) { const r = find(i); all.set(r, (all.get(r) ?? 0) + 1); if (edge[i]) open.set(r, (open.get(r) ?? 0) + 1); }
-  return Uint8Array.from(weld, (w, i) => (section[i] === BODY.hair && edge[w] && open.get(find(w))! < 0.6 * all.get(find(w))! ? 1 : 0));
-}
-
-/** Triangles from the inside of the head outward, in shells, so that a soft edge lies over the hair under it. */
-export function outward(position: Int16Array, index: ArrayLike<number>, centre: [number, number, number], shell: number) {
-  const far = new Uint16Array(index.length / 3);
-  for (let t = 0; t < far.length; t++) {
-    let x = 0, y = 0, z = 0;
-    for (let e = 0; e < 3; e++) { const i = index[t * 3 + e] * 4; x += position[i] / 3; y += position[i + 1] / 3; z += position[i + 2] / 3; }
-    far[t] = Math.hypot(x - centre[0], Math.max(0, y - centre[1]), z - centre[2]) / shell;
+  const edge = new Uint8Array(n), p = (i: number, c: number) => position[i * 4 + c];
+  for (const [k, c] of open) {
+    if (c < 0) continue;
+    const a = Math.floor(k / 65536), b = k % 65536, d = [0, 1, 2].map((x) => (p(a, x) + p(b, x)) / 2 - p(c, x));
+    if (section[a] === BODY.hair && Math.max(p(a, 1), p(b, 1)) * lashes < eyes && d[1] < -0.7 * Math.hypot(...d)) edge[a] = edge[b] = 1;
   }
-  const order = Array.from(far, (_, t) => t).sort((a, b) => far[a] - far[b] || a - b);
-  return Uint32Array.from({ length: index.length }, (_, i) => index[order[Math.floor(i / 3)] * 3 + (i % 3)]);
+  return Uint8Array.from(weld, (w) => edge[w]);
 }

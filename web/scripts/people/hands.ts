@@ -13,12 +13,13 @@ import { meshy18Url, resolveMeshy18Held } from "../../src/game/engine/meshy18";
 import { resolveWeapons01Held, weapons01Url } from "../../src/game/engine/weapons01";
 import { armourFromCode } from "../../src/game/play/gear";
 import { weaponModel } from "../../src/game/play/weapons";
+import { TrinketWear } from "../../src/game/play/worn-trinket";
 
 type Cell = {
   who?: PersonId; look?: Partial<Look>; code?: string; light?: boolean;
   /** false: the sculpted hands that stand in until the person's own have loaded */
   kit?: boolean;
-  weapon?: string; shield?: string;
+  weapon?: string; shield?: string; /** the amethyst ring */ ring?: boolean;
   action?: HumanAction; /** 0..1 through the move */ at?: number; block?: boolean; parry?: boolean; /** 0..1 */ pull?: number; mining?: boolean; stride?: number; phase?: number;
   /** look closer: how many times, and at which point of the picture (0,0 top left) */
   zoom?: number; on?: [number, number];
@@ -90,6 +91,7 @@ async function one(c: Cell, aspect: number, light: boolean, tune = {}) {
   if (bow) hands.nockArrow((await loadModel(weapons01Url("shared_weapon_arrow_plain.glb"))).scene);
   const main = c.weapon && c.weapon !== "wpn_fists" ? await weapon(c.weapon) : null, off = c.shield ? await shield(c.shield) : null;
   hands.equip(main, off, bow);
+  if (c.ring) new TrinketWear().update([{ def: "trk_home_amethyst_ring", equipped: true }] as never, { mesh: new THREE.Mesh(), bones: { handR: new THREE.Bone() } } as never, null, 0.016, (hands as unknown as { right: THREE.Group }).right);
   const action = c.action ?? "none", dur = 1, p = {
     action, at: (c.at ?? 0) * dur, dur, hitAt: 0.45, phase: c.phase ?? 0, stam: 100, maxStam: 100,
     blocking: !!c.block, blockT: 1, holding: c.pull !== undefined, holdT: (c.pull ?? 0) * 0.35, sprint: false,

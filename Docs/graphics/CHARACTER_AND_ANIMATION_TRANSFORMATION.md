@@ -4,6 +4,9 @@
 
 ---
 
+> **The player is done (24 Dec 2026).** Where the tables below speak of the player as a KayKit body, or of a base still to be made, they describe the state of November. The player's five bodies, nine suits and their skeleton: `Docs/art/CHARACTER_PIPELINE.md`.
+> NPCs, creatures and bosses are not covered by that work.
+
 ## 1. What exists (Measured)
 
 Veyrmarch has **two** character systems, and both produce chibi results:

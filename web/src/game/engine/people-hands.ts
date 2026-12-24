@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Look } from "../look.ts";
+import type { Family } from "../data/items.ts";
 import { BODY, type Cut } from "./people-cut.ts";
 import type { Frame } from "./people-skin.ts";
 import { fetchPerson, tints } from "./people.ts";
@@ -34,10 +35,12 @@ export const TUNE = {
   /** how far the hand tips back on the haft, and turns about it */
   tip: 0.42, turn: 0.15, bowTip: 0.1, bowTurn: 0.1,
   /** how far a hand may turn about what it holds to keep the wrist straight, and the shoulder it is turned to */
-  swivel: 1.6, shoulder: [0.2, -0.25, 0.1], drop: 0.2, pole: [0.6, -0.8, 0],
+  swivel: 1.6, shoulder: [0.26, -0.42, 0.1], drop: 0.2, pole: [0.6, -0.8, 0],
   /** where along the palm the haft lies */
   seat: 0.008,
   bend: 0.7,
+  /** how far the second hand may be from its shoulder before it slides down the haft, and how near the first it may come */
+  span: 1, near: 0.1,
   close: [-0.1, 0, 0, 0.05],
   most: [1.6, 1.85, 1.35],
   open: [[0.3, 0.42, 0.25], [0.38, 0.5, 0.3], [0.45, 0.58, 0.34], [0.52, 0.62, 0.36]],
@@ -51,8 +54,8 @@ type Hold = "haft" | "fist" | "open" | "string";
  * which point of it (`centre`) lies where (`place`). `free`: it can turn about what it holds, which stands along `axis`.
  */
 type Pose = { q: THREE.Quaternion[]; turn: THREE.Quaternion; centre: THREE.Vector3; place: THREE.Vector3; axis: THREE.Vector3; free: number };
-/** A haft where it crosses the fist: its middle, its thickness, and how far its top leans forward. */
-export type Haft = { x: number; z: number; r: number; lean: number };
+/** A haft where it crosses the fist: its middle, its thickness there and under the first and the last finger, and how far its top leans forward. */
+export type Haft = { x: number; z: number; r: number; lean: number; ends?: [number, number] };
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), ONE = new THREE.Vector3(1, 1, 1);
 const _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _n = new THREE.Matrix4();
@@ -71,6 +74,9 @@ export class Arm {
   flesh = 0.011;
   thumb = 0.013;
   tips = [0.031, 0.03, 0.028, 0.031, 0.023];
+  /** half the breadth of the thumb just before its last joint, where it is roundest, and its middle there, seen from the bone */
+  girth = 0.0115;
+  private core = new THREE.Vector3();
   private middle: THREE.Vector3;
   private now: Pose | null = null;
   private poses = new Map<string, Pose>();
@@ -95,10 +101,14 @@ export class Arm {
   measure(points: { joint: number; p: THREE.Vector3 }[]) {
     const { at, sign } = this;
     let palm = 0;
-    const flesh: number[] = [], thumb: number[] = [], tips = [0, 0, 0, 0, 0];
+    const flesh: number[] = [], thumb: number[] = [], round: THREE.Vector3[] = [], tips = [0, 0, 0, 0, 0];
     for (const { joint, p } of points) {
       if (joint < 2) continue;
       if (Math.abs(p.y) < 0.02 && p.z > -0.004 && p.z < 0.022 && joint > 5 && joint < 18 || joint === 2 && Math.abs(p.y) < 0.02 && p.z < 0.03) palm = Math.max(palm, -p.x * sign);
+      if (joint < 6 && joint > 3) {
+        const o = _w.copy(p).sub(at[4]), d = _v.copy(at[5]).sub(at[4]), t = o.dot(d) / d.lengthSq();
+        if (t > 0.6 && t < 1.05) round.push(o.addScaledVector(d, -t).clone());
+      }
       const f = Math.floor((joint - 3) / 3), n = (joint - 3) % 3;
       if (joint < 3 || !n) continue;
       const dir = _v.copy(at[joint]).sub(at[joint - 1]);
@@ -114,6 +124,10 @@ export class Arm {
     if (palm) this.palm = palm;
     this.flesh = high(flesh, this.flesh);
     this.thumb = high(thumb, this.thumb);
+    if (round.length > 2) {
+      new THREE.Box3().setFromPoints(round).getCenter(this.core);
+      this.girth = round.reduce((sum, p) => sum + p.distanceTo(this.core), 0) / round.length;
+    }
     this.tips = tips.map((t, i) => t || this.tips[i]);
   }
 
@@ -121,6 +135,11 @@ export class Arm {
   hold(haft: Haft) {
     this.haft = haft;
     this.poses.clear();
+  }
+
+  /** The haft has moved in the fist, but is the same haft. */
+  seat(x: number, z: number) {
+    for (const p of [this.poses.get("hafttrue"), this.poses.get("haftfalse")]) p?.place.set(x, 0, z);
   }
 
   private pose(hold: Hold, bow: boolean): Pose {
@@ -141,12 +160,11 @@ export class Arm {
         const long = n < 2 ? Math.hypot(to.x, to.z) : tips[f];
         let turn = bends[f - 1][n];
         if (hold === "haft") {
-          // round the haft: every joint as far from its middle as the flesh in between, or as near as it will reach
-          const near = haft.r + flesh, far = n < 2 ? Math.hypot(near, long / 2) : near;
-          const dx = centre.x * sign - x, dz = centre.z - Math.tan(lean) * at[j].y - z, d = Math.hypot(dx, dz);
-          let toward = Math.atan2(-dx, -dz);
-          if (toward < was - Math.PI / 2) toward += Math.PI * 2;
-          turn = clamp(toward - Math.acos(clamp((d * d + long * long - far * far) / (2 * d * long), -1, 1)) - (own - rest) - was, 0, TUNE.most[n]);
+          // round the haft: every joint bends until its bone lies on it, the flesh in between. The haft goes aslant through a
+          // finger's plane, so what counts is how far a point is from its middle line; and a bone that points at the haft leaves the next no room
+          const slant = Math.cos(lean), zc = centre.z - Math.tan(lean) * at[j].y, away = (a: number, t: number) => Math.hypot(x - Math.sin(a) * long * t - centre.x * sign, (z - Math.cos(a) * long * t - zc) * slant);
+          const near = Math.min((f === 1 || f === 4 ? haft.ends?.[f >> 2] ?? haft.r : haft.r) + flesh, away(0, 0) - 0.001), clear = (a: number) => [0.3, 0.55, 0.8, 1, 1.4, 1.8].every((t) => away(a, t) >= near);
+          for (turn = 0; turn < TUNE.most[n] && clear(was + own - rest + turn + 0.03); ) turn += 0.03;
         }
         const angle = was + (own - rest) + turn;
         line.push(angle);
@@ -170,7 +188,7 @@ export class Arm {
     const bends = this.fingers(hold, centre, { ...haft, r }, lean + tip), q: THREE.Quaternion[] = [];
 
     // the thumb comes round the other way, over the ends of the fingers
-    const thumb = this.fold(hold, centre, r, lean + tip);
+    const thumb = this.fold(hold, centre, (hold === "haft" ? Math.max(r, haft.ends?.[0] ?? 0) : r) + 0.004, lean + tip);
     for (let n = 0; n < 3; n++) {
       const from = n < 2 ? _v.copy(at[4 + n]).sub(at[3 + n]) : _v.copy(at[5]).sub(at[4]);
       q.push(new THREE.Quaternion().setFromUnitVectors(from.normalize(), thumb[n]));
@@ -207,7 +225,7 @@ export class Arm {
     const dir = (angle: number, rise: number) => new THREE.Vector3(-Math.sin(angle) * Math.cos(rise) * sign, Math.sin(rise), -Math.cos(angle) * Math.cos(rise));
     if (hold === "open") return [dir(0.95, 0.5), dir(0.62, 0.42), dir(0.5, 0.4)];
     if (hold === "string") return [dir(1.05, 0.2), dir(0.75, 0.05), dir(0.45, 0)];
-    if (hold === "fist") return [dir(1.2, 0.05), dir(0.62, -0.25), dir(-0.1, -0.3)];
+    if (hold === "fist") return [dir(1.02, 0.05), dir(0.62, -0.25), dir(-0.1, -0.3)];
     const p = at[3].clone(), first = dir(1.22, 0.05), long = [at[4].distanceTo(at[3]), at[5].distanceTo(at[4]), tips[0]];
     out.push(first);
     p.addScaledVector(first, long[0]);
@@ -222,8 +240,13 @@ export class Arm {
     return out;
   }
 
+  /** what the hand is doing, and how its finger joints are turned */
+  holding: Hold = "open";
+  get joints() { return this.now!; }
+
   /** Go some of the way to a hold; all of it the first time. */
   close(hold: Hold, bow: boolean, k: number) {
+    this.holding = hold;
     const to = this.pose(hold, bow);
     const now = (this.now ??= { q: to.q.map((q) => q.clone()), turn: to.turn.clone(), centre: to.centre.clone(), place: to.place.clone(), axis: to.axis.clone(), free: to.free });
     now.q.forEach((q, i) => q.slerp(to.q[i], k));
@@ -254,15 +277,23 @@ export class Arm {
       const pole = _v.set(TUNE.pole[0] * sign, TUNE.pole[1], TUNE.pole[2]).projectOnPlane(line).normalize();
       elbow.copy(wrist).addScaledVector(line, along).addScaledVector(pole, Math.sqrt(Math.max(0, long * long - along * along)));
       dir.copy(elbow).sub(wrist).normalize();
-      if (go || !free) break;
+      if (go) break;
+      // an empty hand goes along with its arm
+      const over = own.angleTo(dir) - TUNE.bend;
+      if (over > 0 && free < 1) {
+        _q.identity().slerp(_r.setFromUnitVectors(own, dir), over / (over + TUNE.bend) * (1 - free));
+        turn.premultiply(_r.copy(G).invert().multiply(_q).multiply(G));
+      }
       const a = _v.copy(axis).applyQuaternion(G), from = _w.copy(own).projectOnPlane(a), to = seat.copy(dir).projectOnPlane(a);
       const swing = Math.atan2(_cross.crossVectors(from, to).dot(a), from.dot(to)) * free;
       turn.premultiply(_q.setFromAxisAngle(axis, clamp(swing, -TUNE.swivel, TUNE.swivel)));
     }
+    // held fast, the hand cannot follow: the forearm does, but its elbow never comes above the hand and into view
     const bend = own.angleTo(dir);
     if (bend > TUNE.bend) {
       _q.identity().slerp(_r.setFromUnitVectors(own, dir), TUNE.bend / bend);
       dir.copy(own).applyQuaternion(_q);
+      if (dir.y > -0.25) dir.setY(-0.25).normalize();
     }
     bones[2].matrixWorld.compose(wrist, _r.copy(hand).multiply(bind), ONE);
     for (let f = 0; f < 5; f++) {
@@ -281,34 +312,65 @@ export class Arm {
     const arm = new THREE.Quaternion().setFromUnitVectors(_v.copy(line).applyQuaternion(turned), to.normalize()).multiply(turned);
     _m.set(1 + s * line.x * line.x, s * line.x * line.y, s * line.x * line.z, 0, s * line.y * line.x, 1 + s * line.y * line.y, s * line.y * line.z, 0, s * line.z * line.x, s * line.z * line.y, 1 + s * line.z * line.z, 0, 0, 0, 0, 1);
     bones[0].matrixWorld.makeRotationFromQuaternion(arm).multiply(_m).multiply(_n.makeRotationFromQuaternion(bind)).setPosition(elbow.addScaledVector(to, length * (1 + s)));
-    // half-way along the thumb's middle bone
+    // near the end of the thumb's middle bone
     const from = this.chain(q, 4), on = this.chain(q, 5), thumb = on.clone().sub(from).normalize(), out = new THREE.Vector3(-sign * 0.35, 1, 0.2).projectOnPlane(thumb).normalize();
-    this.ring.at.copy(from).lerp(on, 0.45).applyQuaternion(turn).add(seat);
+    this.ring.at.copy(from).lerp(on, 0.82).add(_v.copy(this.core).applyQuaternion(q[1])).applyQuaternion(turn).add(seat);
     this.ring.turn.copy(turn).multiply(_r.setFromRotationMatrix(_m.makeBasis(thumb.clone().cross(out), thumb, out)));
   }
 }
 
-/** What crosses the fist: the slice of a held thing at the height of its group's origin. Null when nothing does. */
-export function haftOf(weapon: THREE.Object3D): Haft | null {
+/** What crosses the fist: the slices of a held thing `at` these heights above its group's origin, each point looked at once. */
+export function hafts(weapon: THREE.Object3D, at: number[]): (Haft | null)[] {
   weapon.updateWorldMatrix(true, true);
-  const back = new THREE.Matrix4().copy(weapon.parent!.matrixWorld).invert(), box = new THREE.Box2(), c = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], cut = new THREE.Vector2();
+  const back = new THREE.Matrix4().copy(weapon.parent!.matrixWorld).invert(), box = at.map(() => new THREE.Box2()), cut = new THREE.Vector2();
   weapon.traverseVisible((o) => {
     const m = o as THREE.Mesh, p = m.isMesh ? m.geometry.getAttribute("position") : null, index = m.geometry?.index;
     if (!p) return;
     _n.multiplyMatrices(back, m.matrixWorld);
-    for (let t = 0, n = index ? index.count : p.count; t < n; t += 3) {
-      c.forEach((v, i) => v.fromBufferAttribute(p, index ? index.getX(t + i) : t + i).applyMatrix4(_n));
-      for (let i = 0; i < 3; i++) {
-        const a = c[i], b = c[(i + 1) % 3];
-        if (a.y * b.y < 0) box.expandByPoint(cut.set(a.x, a.z).lerp(_cut.set(b.x, b.z), a.y / (a.y - b.y)));
-      }
+    const to = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) _v.fromBufferAttribute(p, i).applyMatrix4(_n).toArray(to, i * 3);
+    for (let t = 0, n = index ? index.count : p.count; t < n; t++) {
+      const next = t % 3 === 2 ? t - 2 : t + 1, a = (index ? index.getX(t) : t) * 3, b = (index ? index.getX(next) : next) * 3, y = to[a + 1], end = to[b + 1];
+      if (y !== end) at.forEach((h, i) => {
+        const k = (h - y) / (end - y);
+        if (k > 0 && k < 1) box[i].expandByPoint(cut.set(to[a] + (to[b] - to[a]) * k, to[a + 2] + (to[b + 2] - to[a + 2]) * k));
+      });
     }
   });
-  if (box.isEmpty()) return null;
-  const size = box.getSize(new THREE.Vector2()), middle = box.getCenter(cut), up = _v.set(0, 1, 0).applyQuaternion(weapon.quaternion);
-  return { x: middle.x, z: middle.y, r: clamp((size.x + size.y) / 4, 0.012, 0.055), lean: Math.atan2(-up.z, up.y) };
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(weapon.quaternion), lean = Math.atan2(-up.z, up.y), size = new THREE.Vector2();
+  return box.map((b) => {
+    if (b.isEmpty()) return null;
+    const { x, y } = b.getSize(size), middle = b.getCenter(cut);
+    return { x: middle.x, z: middle.y, r: clamp((x + y) / 4, 0.012, 0.055), lean };
+  });
 }
-const _cut = new THREE.Vector2(), _cross = new THREE.Vector3();
+/** Where a second hand may go, nearest first; on a greatsword, whose blade is above, it goes below the first. */
+const ABOVE = [0.13, 0.16, 0.2, 0.24, 0.28], BELOW = [-0.09, -0.1], TWO = ["greatsword", "spear", "staff", "pick", "axe", "mace"];
+
+/**
+ * How a thing is held: its haft in the first hand, and where a second takes hold, `h` metres above the first. No second for
+ * what one hand wields: axes and maces are for two from the length of an arm and a half.
+ */
+export function gripsOf(weapon: THREE.Object3D, family: Family): { first: Haft | null; two: (Haft & { h: number }) | null } {
+  let tries = TWO.includes(family) ? family === "greatsword" ? BELOW : ABOVE : [];
+  if (family === "axe" || family === "mace") {
+    const s = new THREE.Box3().setFromObject(weapon.children[0]).getSize(_v);
+    if (Math.max(s.x, s.y, s.z) < 0.9) tries = [];
+  }
+  // each place is felt over the breadth of a hand: many a haft swells towards its end
+  const at = [0, ...tries].flatMap((h) => [h, h + 0.03, h - 0.03, h + 0.07]), cut = hafts(weapon, at);
+  const felt = (i: number): Haft | null => {
+    const h = cut[i], end = (e: Haft | null) => clamp(e?.r ?? h!.r, h!.r * 0.8, h!.r * 1.5);
+    return h && { ...h, ends: [end(cut[i + 1]), end(cut[i + 2])] };
+  };
+  const first = felt(0);
+  let two: ReturnType<typeof gripsOf>["two"] = null;
+  // as far off as there is haft all the way, for the hand slides along it, and not head
+  const slim = (h: Haft | null) => !!h && h.r < Math.max(0.032, first!.r * 1.25);
+  for (let i = 4; first && i < at.length && [0, 2, 3].every((n) => slim(cut[i + n])); i += 4) two = { ...felt(i)!, h: at[i] };
+  return { first, two };
+}
+const _cross = new THREE.Vector3();
 
 type Attr = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 /** Some of the points of an attribute, in memory of their own. */
@@ -327,6 +389,11 @@ export class HandKit {
   readonly arms: [Arm, Arm];
   readonly skeleton: THREE.Skeleton;
   private held: THREE.Object3D | null = null;
+  private first: Haft | null = null;
+  private two: ReturnType<typeof gripsOf>["two"] = null;
+  /** where the left hand is: its own group, or on the haft beside the right */
+  private hand = new THREE.Object3D();
+  private onHaft = 0;
   private off = new THREE.Vector3();
 
   constructor({ plan, body: { frame, body }, worn, who }: Fetched, look: Partial<Look>) {
@@ -377,23 +444,39 @@ export class HandKit {
     this.root.name = "own-hands";
   }
 
-  /** Once the groups are where they will be drawn. `k`: how much of the way the fingers go this frame. */
-  pose(left: THREE.Object3D, right: THREE.Object3D, weapon: THREE.Object3D, shield: THREE.Object3D, fists: boolean, drawn: boolean, camera: THREE.PerspectiveCamera, k: number) {
-    const held = weapon.children[0] ?? null, bow = !!held && weapon.parent === left, [l, r] = this.arms;
+  /**
+   * Once the groups are where they will be drawn. `drawn`: an arrow is on the string. `reach`: how far the left hand is out to
+   * take something. `k`: how much of the way the fingers go this frame.
+   */
+  pose(left: THREE.Object3D, right: THREE.Object3D, weapon: THREE.Object3D, shield: THREE.Object3D, family: Family, drawn: boolean, reach: number, camera: THREE.PerspectiveCamera, k: number) {
+    const held = weapon.children[0] ?? null, bow = !!held && weapon.parent === left, fists = family === "fists", [l, r] = this.arms;
     if (held !== this.held) {
       this.held = held;
-      const haft = held && haftOf(weapon);
-      if (haft) (bow ? l : r).hold(haft);
+      ({ first: this.first, two: this.two } = held ? gripsOf(weapon, family) : { first: null, two: null });
+      if (this.first) (bow ? l : r).hold(this.first);
+      if (this.two) l.hold(this.two);
     }
-    const guarded = shield.visible && shield.children.length > 0;
-    l.close(bow ? "haft" : guarded || fists ? "fist" : "open", bow, k);
+    const guarded = shield.visible && shield.children.length > 0, two = guarded ? null : this.two;
+    const [x, y, z] = TUNE.shoulder, drop = TUNE.drop * camera.position.z / 0.38, off = this.off, { hand } = this;
+    this.onHaft += ((two && reach < 0.1 ? 1 : 0) - this.onHaft) * k;
+    hand.position.copy(left.position);
+    hand.quaternion.copy(left.quaternion);
+    off.set(-x, y - drop, z);
+    if (two && this.first) {
+      const on = (h: number) => _w.set(0, h, 0).applyQuaternion(right.quaternion).add(right.position), far = on(two.h).distanceTo(off) - TUNE.span;
+      // the front hand slides back along the haft as a blow goes out, the way a spear is thrust
+      const h = two.h > 0 ? Math.max(TUNE.near, two.h - Math.max(0, far)) : two.h, t = h / two.h;
+      l.seat(this.first.x + (two.x - this.first.x) * t, this.first.z + (two.z - this.first.z) * t);
+      hand.position.lerp(on(h), this.onHaft);
+      hand.quaternion.slerp(right.quaternion, this.onHaft);
+    }
+    l.close(bow || two && reach < 0.1 ? "haft" : guarded || fists ? "fist" : "open", bow, k);
     r.close(held && !bow ? "haft" : bow && drawn ? "string" : fists ? "fist" : "open", false, k);
-    const [x, y, z] = TUNE.shoulder, drop = TUNE.drop * camera.position.z / 0.38;
-    l.reach(left, this.off.set(-x, y - drop, z));
-    r.reach(right, this.off.set(x, y - drop, z));
+    l.reach(hand, off);
+    r.reach(right, off.setX(x));
     this.ring.position.copy(r.ring.at);
     this.ring.quaternion.copy(r.ring.turn);
-    this.ring.scale.setScalar(r.thumb / 0.0125);
+    this.ring.scale.setScalar(r.girth / 0.0115);
   }
 
   dispose() {

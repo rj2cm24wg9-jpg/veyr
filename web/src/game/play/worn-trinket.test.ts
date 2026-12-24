@@ -282,8 +282,16 @@ test("a ring also sits on the hand seen in first person", () => {
   const w = new TrinketWear(), b = body(), hand = new THREE.Group();
   w.update(wear("trk_home_amethyst_ring"), b, skin(b), 0.016, hand);
   assert.equal(hand.children.length, 1);
+  // the chosen person's own hand has arrived, and says where its thumb is
+  const thumb = new THREE.Group();
+  hand.add(hand.userData.ring = thumb);
+  w.update(wear("trk_home_amethyst_ring"), b, skin(b), 0.016, hand);
+  assert.deepEqual([hand.children.length, thumb.children.length], [1, 1]);
+  assert.equal(thumb.children[0].position.length(), 0);
+  hand.remove(thumb);
+  delete hand.userData.ring;
   w.update(wear("trk_hound_bell"), b, skin(b), 0.016, hand);
-  assert.equal(hand.children.length, 0);
+  assert.deepEqual([hand.children.length, thumb.children.length], [0, 0]);
 });
 
 test("on the Low tier Smacko costs no more than the plain shape it replaces (140 triangles, one draw) and reaches as far", () => {

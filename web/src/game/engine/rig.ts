@@ -1225,6 +1225,7 @@ function groundedHipsY(p: Poser, hipPitch: number, thighL: number, shinL: number
 
 export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   const { t, move, phase, action, at } = pose;
+  { const u = p.rig.group.userData; u.pose = pose; u.posed = (u.posed ?? 0) + dt; } // for the person worn over this rig (people-skin.ts)
   // `plant` marks the player's own hero (on foot): nobody else staggers from a broken guard here
   const stagger = pose.plant === undefined ? undefined : (p.stagger ??= new Stagger());
   stagger?.step(action, at, pose.block, dt);

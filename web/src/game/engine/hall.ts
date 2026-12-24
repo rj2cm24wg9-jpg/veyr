@@ -6,6 +6,7 @@ import { suitCode } from "../play/wardrobe.ts";
 import { weaponModel } from "../play/weapons.ts";
 import { loadModel } from "./models.ts";
 import { meshy18Url, resolveMeshy18Held } from "./meshy18.ts";
+import type { OwnHand, Stance } from "./people-skin.ts";
 import { dress, type Dressed } from "./people.ts";
 import { buildRealisticHuman, poseHuman, Poser, type Rig } from "./rig.ts";
 import { dotTex, flagstoneTex, glowTex, reliefTex, shaftTex, stoneTex } from "./textures.ts";
@@ -18,20 +19,26 @@ import { resolveWeapons01Held, weapons01Url } from "./weapons01.ts";
  */
 type Quality = "low" | "medium" | "high";
 type Free = [left: number, top: number, right: number, bottom: number];
-type Stance = Record<string, [x: number, y: number, z: number]>;
 
 const FOV = 28, HALF = Math.tan((FOV * Math.PI) / 360);
 /** between one person and the next, and how far the chosen one steps out, metres */
 const GAP = 1.02, STEP = 0.62;
 const EMBER = new THREE.Color(1, 0.47, 0.16), DUSK = new THREE.Color(0.42, 0.44, 0.95);
 
-/** How each of them stands when nothing is asked of them: laid over the idle pose, radians. */
+/** How each of them stands when nothing is asked of them (people-skin.ts). */
+const RIGHT = (h: OwnHand): OwnHand => ({ ...h, at: [-h.at[0], h.at[1], h.at[2]], elbow: [-h.elbow[0], h.elbow[1], h.elbow[2]], fingers: [-h.fingers[0], h.fingers[1], h.fingers[2]], back: [-h.back[0], h.back[1], h.back[2]] });
+/** a thumb hooked over the belt, the fingers hanging before it */
+const BELT: OwnHand = { at: [0.2, 0.075, 0.135], elbow: [1, 0, -0.45], fingers: [-0.45, -0.85, 0.12], back: [0.25, 0.1, 1], shut: 0.35 };
+const HIP: OwnHand = { at: [0.235, 0.085, 0.015], elbow: [1, 0.1, -0.25], fingers: [-0.2, -0.45, 0.85], back: [1, 0.25, 0.25], shut: 0.25 };
 const STANCE: Record<PersonId, Stance> = {
-  hallam: { chest: [-0.05, 0, 0], armL: [0.06, 0, 0.1], armR: [0.06, 0, -0.1], foreL: [-0.12, 0, 0], foreR: [-0.12, 0, 0], thighL: [0, 0, 0.07], thighR: [0, 0, -0.07], footL: [0, 0.16, -0.07], footR: [0, -0.16, 0.07] },
-  edric: { hips: [0, -0.1, 0.045], chest: [0.02, 0.1, -0.06], head: [0, 0.05, 0.03], armR: [-0.12, 0, -0.16], foreR: [-0.75, 0, 0.5], thighL: [-0.16, 0, 0.1], shinL: [0.24, 0, 0], footL: [-0.06, 0.32, -0.1], thighR: [0, 0, -0.05] },
-  aldric: { chest: [0.03, -0.06, 0], armL: [0.05, 0, 0.2], armR: [0.05, 0, -0.2], foreL: [-0.4, 0, -0.2], foreR: [-0.4, 0, 0.2], thighL: [0, 0, 0.12], thighR: [0, 0, -0.12], footL: [0, 0.22, -0.12], footR: [0, -0.22, 0.12] },
-  corin: { hips: [0, 0.12, -0.04], chest: [0, -0.12, 0.05], head: [-0.02, -0.04, -0.04], armL: [0.1, 0, 0.06], foreL: [-0.3, 0, 0], thighR: [-0.14, 0, -0.08], shinR: [0.2, 0, 0], footR: [-0.05, -0.3, 0.08] },
-  isolde: { hips: [0, 0.08, 0.04], chest: [-0.05, -0.08, -0.05], head: [-0.03, 0, 0.02], armL: [0.12, 0, 0.42], foreL: [-1.05, 0, -0.95], thighL: [-0.1, 0, 0.09], shinL: [0.16, 0, 0], footL: [-0.05, 0.28, -0.09] },
+  hallam: { chest: [-0.05, 0, 0], head: [0.03, 0, 0], feet: [[0.17, 0.02, 0.32], [-0.17, 0, 0.32]], hands: [BELT, RIGHT(BELT)] },
+  edric: { hips: [0, -0.12, 0.05], chest: [0.02, 0.1, -0.06], head: [0, 0.06, 0.03], feet: [[0.17, 0.16, 0.5], [-0.11, -0.03, 0.25]], hands: [null, RIGHT(BELT)] },
+  aldric: { chest: [0.03, 0, 0], head: [-0.03, 0, 0], feet: [[0.18, 0.03, 0.38], [-0.18, 0.01, 0.38]], hands: [
+    { at: [0.075, 0.0, 0.2], elbow: [1, -0.1, -0.35], fingers: [-0.85, -0.5, 0.05], back: [0.1, 0.1, 1], shut: 0.3 },
+    { at: [-0.075, 0.02, 0.235], elbow: [-1, -0.1, -0.35], fingers: [0.85, -0.5, -0.05], back: [-0.1, 0.1, 1], shut: 0.45 },
+  ] },
+  corin: { hips: [0, 0.14, -0.05], chest: [0, -0.1, 0.06], head: [-0.02, -0.06, -0.05], feet: [[0.1, -0.02, 0.2], [-0.18, 0.14, 0.45]] },
+  isolde: { hips: [0, 0.08, 0.05], chest: [-0.04, -0.06, -0.06], head: [-0.03, 0, 0.03], feet: [[0.17, 0.1, 0.45], [-0.1, -0.02, 0.2]], hands: [HIP, null] },
 };
 
 type Person = {
@@ -39,11 +46,11 @@ type Person = {
   look: Look; key: string; rig: Rig | null; poser: Poser | null; skin: Dressed | null; full: boolean; ask: number;
   /** turned by hand, radians; how far forward, 0..1; walking there, 0..1; stride */
   yaw: number; out: number; pace: number; phase: number;
-  raw: Map<string, THREE.Quaternion>; shown: number; clock: number;
+  shown: number; clock: number;
 };
 
 const ease = (now: number, to: number, dt: number, speed: number) => now + (to - now) * (1 - Math.exp(-dt * speed));
-const _e = new THREE.Euler(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
 export class Hall {
   private renderer: THREE.WebGLRenderer;
@@ -54,6 +61,7 @@ export class Hall {
   private visitor: Person;
   private front: Person;
   private ours: { dispose(): void }[] = [];
+  private haze = new THREE.Fog(0x0d0a10, 6.5, 12.5);
   private art: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private flames: THREE.ShaderMaterial;
   private embers: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
@@ -67,19 +75,20 @@ export class Hall {
   private free: Free = [0, 0, 1, 1];
   /** where the camera is now: across, height, depth, how tall the framed slice is, and the middle of the open part of the window */
   private eye: { x: number; y: number; z: number; tall: number; cx: number; cy: number } | null = null;
-  private size = [1, 1];
   private over = false;
+  /** less motion asked for: the camera neither sways nor glides */
+  private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   constructor(renderer: THREE.WebGLRenderer, tier: () => Quality) {
     this.renderer = renderer;
     this.tier = tier;
     const { scene } = this, low = tier() === "low", keep = <T extends { dispose(): void }>(o: T) => (this.ours.push(o), o);
-    scene.fog = new THREE.Fog(0x0d0a10, 6.5, 12.5);
+    scene.fog = this.haze;
 
     const person = (who: PersonId, x: number, z: number): Person => {
       const group = new THREE.Group();
       scene.add(group);
-      return { who, home: new THREE.Vector3(x, 0, z), group, look: { ...CAST[who] } as Look, key: "", rig: null, poser: null, skin: null, full: false, ask: 0, yaw: 0, out: 0, pace: 0, phase: 0, raw: new Map(), shown: 0, clock: x * 3.7 + 9 };
+      return { who, home: new THREE.Vector3(x, 0, z), group, look: { ...CAST[who] } as Look, key: "", rig: null, poser: null, skin: null, full: false, ask: 0, yaw: 0, out: 0, pace: 0, phase: 0, shown: 0, clock: x * 3.7 + 9 };
     };
     this.people = PEOPLE.map((who, i) => person(who, (i - 2) * GAP, -0.16 * (i - 2) ** 2));
     this.visitor = person("hallam", 0, 0.2);
@@ -90,9 +99,9 @@ export class Hall {
     map.colorSpace = THREE.SRGBColorSpace;
     this.art = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1)), keep(new THREE.ShaderMaterial({
       uniforms: { map: { value: map }, soft: { value: 2 }, fade: { value: 0 }, fire: { value: 1 } },
-      vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      vertexShader: "varying vec2 at; varying float high; void main() { vec4 w = modelMatrix * vec4(position, 1.0); at = uv; high = w.y; gl_Position = projectionMatrix * viewMatrix * w; }",
       fragmentShader: `
-        uniform sampler2D map; uniform float soft, fade, fire; varying vec2 at;
+        uniform sampler2D map; uniform float soft, fade, fire; varying vec2 at; varying float high;
         void main() {
           vec3 c = vec3(0.0);
           for (int i = 0; i < 12; i++) {
@@ -101,7 +110,7 @@ export class Hall {
           }
           c /= 12.0;
           c += max(0.0, c.r - c.b * 1.5) * vec3(1.5, 0.75, 0.3) * fire;
-          c *= mix(0.42, 1.25, smoothstep(0.0, 0.42, at.y));
+          c *= smoothstep(-0.35, 2.1, high) * 1.15;
           gl_FragColor = vec4(c * fade, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -114,12 +123,12 @@ export class Hall {
     // flagstones, and a round dais with an inlaid brass ring
     const flags = flagstoneTex(), relief = reliefTex(flags, { depth: 2.2 });
     const tiled = (n: number) => { const t = flags.clone(), b = relief?.clone() ?? null; for (const x of [t, b]) if (x) { x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(n, n); keep(x); } return { map: t, normalMap: b }; };
-    const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(22, 14).rotateX(-Math.PI / 2)), keep(new THREE.MeshStandardMaterial({ ...tiled(1), color: 0x6d6258, roughness: 0.62, metalness: 0 })));
-    (floor.material.map!.repeat.set(6, 3.8), floor.material.normalMap?.repeat.set(6, 3.8));
-    floor.position.set(0, -0.16, -1.5);
+    const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2)), keep(new THREE.MeshStandardMaterial({ ...tiled(1), color: 0x2f2b2a, roughness: 0.5, metalness: 0 })));
+    (floor.material.map!.repeat.set(10.6, 10.6), floor.material.normalMap?.repeat.set(10.6, 10.6));
+    floor.position.set(0, -0.16, 4.5);
     const dais = new THREE.Mesh(keep(new THREE.CylinderGeometry(3.25, 3.36, 0.16, 72, 1)), [
-      keep(new THREE.MeshStandardMaterial({ map: stoneTex("dark"), color: 0xa79a8b, roughness: 0.7 })),
-      keep(new THREE.MeshStandardMaterial({ ...tiled(2.6), color: 0x8d8073, roughness: 0.5 })),
+      keep(new THREE.MeshStandardMaterial({ map: stoneTex("dark"), color: 0x8a7f74, roughness: 0.7 })),
+      keep(new THREE.MeshStandardMaterial({ ...tiled(4), color: 0x57504a, roughness: 0.42 })),
     ]);
     dais.position.set(0, -0.08, -0.35);
     const brass = keep(new THREE.MeshStandardMaterial({ color: 0xb5843c, roughness: 0.34, metalness: 1 }));
@@ -195,7 +204,7 @@ export class Hall {
     for (const [x, z, k] of [[1.1, -2.6, 1], [2.5, -3.2, 1.35]]) { const s = this.shafts.clone(); s.position.set(x, 2.5, z); s.rotation.z = -0.5; s.scale.x = k; s.visible = !low; scene.add(s); }
 
     // warm from the front, cool from behind and above; the pool of light follows whoever is chosen
-    this.pool = new THREE.SpotLight(0xffdcb0, 58, 11, 0.34, 0.75, 1.6);
+    this.pool = new THREE.SpotLight(0xffcb94, 37, 11, 0.24, 0.85, 1.6);
     this.pool.castShadow = !low;
     this.pool.shadow.mapSize.setScalar(tier() === "high" ? 2048 : 1024);
     this.pool.shadow.radius = 3;
@@ -203,10 +212,10 @@ export class Hall {
     this.pool.shadow.normalBias = 0.015;
     this.pool.shadow.camera.near = 1.5;
     this.pool.shadow.camera.far = 9;
-    const back = new THREE.DirectionalLight(DUSK, 1.7), fill = new THREE.DirectionalLight(0xffc68e, 0.85);
+    const back = new THREE.DirectionalLight(DUSK, 2.6), fill = new THREE.DirectionalLight(0xffb878, 0.34);
     back.position.set(2.6, 3.8, -4);
     fill.position.set(-3, 2.4, 5);
-    scene.add(this.pool, this.pool.target, back, fill, new THREE.HemisphereLight(0x6f74a8, 0x3a2a20, 0.75));
+    scene.add(this.pool, this.pool.target, back, fill, new THREE.HemisphereLight(0x595e8c, 0x2c1f18, 0.62));
 
     // what polished steel sees: two fires, tall violet windows, a dark room
     const room = new THREE.Scene(), box = new THREE.BoxGeometry(1, 1, 1), lamps: THREE.MeshBasicMaterial[] = [];
@@ -271,6 +280,7 @@ export class Hall {
     try {
       const skin = await dress(rig, p.look, code, !full, still);
       if (!skin) return void rig.mesh.geometry.dispose();
+      skin.stance = STANCE[p.who];
       const swap = p.skin && p.rig;
       this.drop(p);
       p.rig = rig;
@@ -278,7 +288,6 @@ export class Hall {
       p.skin = skin;
       p.full = full;
       if (!swap) p.shown = 0;
-      p.raw.clear();
       p.group.add(rig.group);
       for (let i = 0; i < 30; i++) this.pose(p, 0.05);
       if (worn.length) this.arm(p, worn, still);
@@ -318,21 +327,8 @@ export class Hall {
     const { rig, poser, skin } = p;
     if (!rig || !poser || !skin) return;
     p.clock += dt;
-    // the stance is laid over the pose: take last frame's off again first, or the two would pull at each other
-    for (const [n, q] of p.raw) rig.bones[n].quaternion.copy(q);
     const armed = rig.sockets.gripR.children.length > 0, bow = rig.sockets.gripL.children.length > 0;
     poseHuman(poser, { t: p.clock, move: p.pace * 0.62, phase: p.phase, action: "none", at: 0, block: false, armed, style: bow ? "bow" : undefined }, dt);
-    const stand = 1 - p.pace, own = STANCE[p.who], arms = armed || bow || skin.holder("foreL")!.children.some((c) => c.type === "Group" && c.children.length > 0);
-    for (const n in own) {
-      if (arms && /^(arm|fore)/.test(n)) continue;
-      const b = rig.bones[n];
-      if (!b) continue;
-      let q = p.raw.get(n);
-      if (!q) p.raw.set(n, (q = new THREE.Quaternion()));
-      q.copy(b.quaternion);
-      const [x, y, z] = own[n];
-      b.quaternion.multiply(_q.setFromEuler(_e.set(x * stand, y * stand, z * stand)));
-    }
     skin.sync();
   }
 
@@ -403,14 +399,16 @@ export class Hall {
     const tall = Math.max(THREE.MathUtils.lerp(2.16, 0.5, k), wide / open);
     const want = { x: front.group.position.x, y: THREE.MathUtils.lerp(0.97, face - 0.03, k), z: front.group.position.z, tall: tall / h, cx: (l + r) / 2, cy: (top + b) / 2 };
     const e = (this.eye ??= { ...want });
-    for (const n in want) e[n as keyof typeof want] = ease(e[n as keyof typeof want], want[n as keyof typeof want], dt, 4.6);
-    const away = e.tall / (2 * HALF), sway = 0.012 * away;
+    for (const n in want) e[n as keyof typeof want] = ease(e[n as keyof typeof want], want[n as keyof typeof want], dt, this.calm ? 1e3 : 4.6);
+    const away = e.tall / (2 * HALF), sway = this.calm ? 0 : 0.012 * away;
     camera.aspect = width / height;
     camera.setViewOffset(width, height, (0.5 - e.cx) * width, (0.5 - e.cy) * height, width, height);
     camera.position.set(e.x + Math.sin(this.t * 0.31) * sway, e.y + 0.05 * away + Math.sin(this.t * 0.43) * sway * 0.4, e.z + away);
     camera.lookAt(e.x, e.y, e.z);
     camera.updateMatrixWorld();
-    this.size = [width, height];
+    // the dark begins behind the people, however far back a narrow window puts the camera
+    this.haze.near = away + 2.1;
+    this.haze.far = away + 8.2;
 
     // the painting always fills what the camera sees behind the dais, and drifts a little against it
     const z = -6.4, deep = camera.position.z - z, tallAt = 2 * HALF * deep, wideAt = tallAt * camera.aspect, ratio = 1260 / 540;
@@ -431,7 +429,7 @@ export class Hall {
     this.flames.uniforms.fade.value = this.lit;
     const p = this.front.group.position, pool = this.pool;
     pool.target.position.set(ease(pool.target.position.x, p.x, dt, 4), 0.95, p.z);
-    pool.position.set(pool.target.position.x - 1.5, 4.3, p.z + 3.7);
+    pool.position.set(pool.target.position.x - 2.6, 3.9, p.z + 3.1);
     const dust = this.embers.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < dust.count; i++) {
       const fast = i % 3 ? 0.32 + (i % 7) * 0.05 : -0.05;

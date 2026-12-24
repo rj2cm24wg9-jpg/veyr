@@ -99,7 +99,7 @@ verify `project.json` shows that project id BEFORE deploying.
   Fixed in PR #70: repaired GLBs, NaN guard in `post.ts`, automated scan
   `npm run check:normals` (56 GLBs, 497,522 normals, fails on any bad normal).
 - Wield uid collision: two weapons share uid 4000000000000000.
-- Homestead armour invisible: `STYLE_OF` maps only leather/iron/steel/gi.
+- Homestead armour is drawn since 24 Dec 2026: bronze, silver and gilded have suits of their own, the rest the nearest one (`play/wardrobe.ts`). A new armour id needs a line in `STYLE_OF` (`play/gear.ts`) or it stays invisible.
 - NPC gaps: no idle animation, run never plays, feet slide, no talk animation.
 - HUD: phone-landscape overlap (844×390 fixed in PR #65; 568×320 still 9 overlaps);
   touch controls untested. Location notice sits mid-screen on phone sizes.

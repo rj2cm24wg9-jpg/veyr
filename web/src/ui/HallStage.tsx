@@ -23,15 +23,18 @@ export function HallStage({ api, className = "", empty = false, onTap, children 
     const el = root.current!, panel = el.querySelector(".vm-creator-panel")!, head = panel.querySelector(".vm-panel-head")!;
     const measure = () => {
       const all = el.getBoundingClientRect(), box = panel.getBoundingClientRect(), top = head.getBoundingClientRect().bottom;
+      const view = el.querySelector(".vm-view")?.getBoundingClientRect();
       // the panel stands at the left, or lies along the bottom with its heading left up over the hall
-      setFree(top < box.top ? [0, top / all.height, 1, box.top / all.height] : [box.right / all.width, 0, 1, 1]);
+      setFree(top < box.top ? [0, top / all.height, 1, box.top / all.height]
+        // the view buttons are at the foot of the hall, or on a small screen in the heading's row, where they take nothing
+        : [box.right / all.width, 0, 1, view && view.left > box.right ? view.top / all.height : 1]);
     };
     measure();
     const sizes = new ResizeObserver(measure);
     sizes.observe(el);
     sizes.observe(panel);
     return () => sizes.disconnect();
-  }, []);
+  }, [empty]);
 
   useEffect(() => {
     if (free) api.viewPreview(zoom, free);
@@ -82,15 +85,15 @@ export function HallStage({ api, className = "", empty = false, onTap, children 
       {children}
       {!empty && (
         <div className="vm-view" role="group" aria-label="View">
-          <span>Drag to turn</span>
           <button className={zoom === 0 ? "on" : ""} aria-pressed={zoom === 0} onClick={() => setZoom(0)}>
-            Full figure
+            Figure
           </button>
           <button className={zoom === 1 ? "on" : ""} aria-pressed={zoom === 1} onClick={() => setZoom(1)}>
             Face
           </button>
         </div>
       )}
+      {!empty && <p className="vm-turn">Drag to turn</p>}
     </div>
   );
 }

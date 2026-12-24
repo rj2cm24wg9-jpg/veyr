@@ -563,6 +563,7 @@ input {
 .vm-creator :is(.vm-creator-body, .vm-select-cards) {
   display: grid;
   align-content: start;
+  grid-auto-rows: max-content;
   gap: var(--sp-3);
   min-height: 0;
   max-height: none;
@@ -637,13 +638,21 @@ input {
   left: -0.5px;
   top: 50%;
 }
-.vm-person {
+.vm-tale {
+  margin: 0;
+  /* one line or two, what stands below stays where it is */
+  min-height: 2.9em;
   color: var(--bone);
   font-size: var(--fs-lead);
   line-height: 1.45;
 }
+/* the list above already shows it: here for a screen reader, which is told of each change */
 .vm-person h3 {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* colours are lozenges, as on a shield; the button round each is a full finger wide */
@@ -685,7 +694,13 @@ input {
 
 .vm-creator-foot {
   display: grid;
-  gap: var(--sp-3);
+}
+.vm-creator-why {
+  min-height: 26px;
+  padding: var(--sp-1) 0;
+}
+.vm-creator-why .vm-err {
+  line-height: 18px;
 }
 .vm-creator-foot .vm-field {
   grid-template-columns: auto 1fr;
@@ -723,6 +738,20 @@ input {
 .vm-creator-actions .primary {
   flex: 1;
 }
+/* not yet: unlit, but still to be read */
+.vm-creator .vm-mbtn.primary:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+  filter: none;
+  background: linear-gradient(180deg, #37302a, #231e1a);
+  border-color: rgba(var(--parch-rgb), 0.28);
+  box-shadow: none;
+  color: #c3b8a4;
+  text-shadow: none;
+}
+.vm-creator .vm-mbtn.primary:is(:disabled, [aria-disabled="true"])::before,
+.vm-creator .vm-mbtn.primary:is(:disabled, [aria-disabled="true"])::after {
+  background: #8d8371;
+}
 .vm-creator :is(.vm-people button, .vm-swatches button, .vm-view button, .vm-card):focus-visible {
   outline: var(--focus-w) solid var(--c-focus);
   outline-offset: -2px;
@@ -735,16 +764,27 @@ input {
   bottom: calc(var(--sp-4) + var(--sab));
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding: 0 var(--sp-3);
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
   border-radius: var(--r-sm);
   background: rgba(12, 10, 8, 0.72);
-  color: var(--muted);
-  font-size: var(--fs-body-s);
   cursor: auto;
+}
+.vm-turn {
+  position: absolute;
+  top: calc(var(--sp-4) + var(--sat));
+  right: calc(var(--sp-4) + var(--sar));
+  margin: 0;
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-sm);
+  background: rgba(12, 10, 8, 0.72);
+  color: var(--bone);
+  font-size: var(--fs-body-s);
+  pointer-events: none;
 }
 .vm-view button {
   position: relative;
+  min-width: calc(var(--hit) + var(--sp-2));
   min-height: var(--hit);
   padding: 0 var(--sp-1);
   font-family: var(--font-display);
@@ -802,6 +842,11 @@ input {
   color: var(--bone);
 }
 .vm-select .vm-card-main small {
+  /* the hall shows the rest */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
   font-size: var(--fs-body-s);
   line-height: 1.35;
   color: var(--muted);
@@ -840,7 +885,10 @@ input {
     bottom: -9px;
   }
   .vm-person h3 {
-    display: block;
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
     font-family: var(--font-display);
     font-size: var(--fs-h3);
     font-weight: 500;
@@ -857,6 +905,24 @@ input {
     letter-spacing: 0;
     color: var(--gold);
   }
+  /* the colours before the small print, or nobody would know there are any */
+  .vm-creator-body .vm-sub {
+    order: 1;
+  }
+}
+
+/* a small screen has no corner that is nobody's: the view buttons go up into the heading's row and ride on its rule */
+@media (orientation: portrait), (orientation: landscape) and (max-height: 480px) {
+  .vm-creator .vm-panel-head {
+    min-height: calc(var(--hit) + var(--sp-2));
+  }
+  .vm-view {
+    padding: 0;
+    background: none;
+  }
+  .vm-view .on::before {
+    bottom: -4px;
+  }
 }
 
 /* a phone on its side: the name and the buttons share a line */
@@ -868,6 +934,43 @@ input {
   }
   .vm-creator-panel {
     gap: var(--sp-2);
+  }
+  .vm-view {
+    top: calc(var(--sp-2) + var(--sat));
+    right: auto;
+    bottom: auto;
+    left: calc(var(--sp-4) + var(--sal) + var(--column));
+    transform: translateX(-100%);
+  }
+  .vm-select .vm-view {
+    margin-left: calc(-1 * (var(--hit) + var(--sp-2)));
+  }
+  .vm-turn {
+    top: calc(var(--sp-2) + var(--sat));
+  }
+  .vm-creator-foot {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--sp-3);
+  }
+  .vm-creator-foot .vm-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vm-tale {
+    order: 1;
+  }
+  .vm-creator-foot label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* above the name here, over both */
+  .vm-creator-why {
+    grid-column: 1 / -1;
+    order: -1;
+    padding: 0;
+    min-height: 20px;
   }
 }
 
@@ -890,7 +993,34 @@ input {
     right: calc(var(--sp-4) + var(--sar));
   }
   .vm-view {
-    bottom: calc(54% + var(--sp-4));
+    top: calc(var(--sp-2) + var(--sat));
+    bottom: auto;
+  }
+  .vm-select .vm-view {
+    right: calc(var(--sp-4) + var(--sar) + var(--hit) + var(--sp-2));
+  }
+  /* under the heading, for beside the person there is no room */
+  .vm-turn {
+    top: calc(var(--sp-2) + var(--sat) + 26px);
+    left: calc(var(--sp-4) + var(--sal));
+    right: auto;
+    padding: 0;
+    background: none;
+  }
+  .vm-creator:not(.vm-select) .vm-panel-head h2 {
+    margin-bottom: 20px;
+  }
+  .vm-select .vm-turn {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vm-creator :is(button, .vm-card) {
+    transition: none;
+  }
+  .vm-creator .vm-mbtn:active {
+    transform: none;
   }
 }
 

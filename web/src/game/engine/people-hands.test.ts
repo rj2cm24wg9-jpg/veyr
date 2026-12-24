@@ -1,0 +1,169 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { CAST, PEOPLE, type PersonId } from "../cast.ts";
+import { PLAY_ITEMS } from "../data/items.ts";
+import { lookToHuman, type Look } from "../look.ts";
+import { heldModels, weaponModel } from "../play/weapons.ts";
+import { FirstPerson } from "./firstPerson.ts";
+import { cutFor, SUITS } from "./people-cut.ts";
+import { readPeopleFile, type PeopleFile } from "./people-files.ts";
+import { HandKit } from "./people-hands.ts";
+import { resolveWeapons01Held } from "./weapons01.ts";
+
+type Fetched = ConstructorParameters<typeof HandKit>[0];
+type Points = Fetched["body"]["body"];
+heldModels.hammer = false; // its file is fetched, and there is no server here
+
+const files = new Map<string, Promise<PeopleFile>>();
+const read = (kind: string, id: string, light: boolean) => {
+  const name = `shared_${kind}_${id}_a${light ? "_lod1" : ""}.glb`;
+  return files.get(name) ?? files.set(name, readPeopleFile(name)).get(name)!;
+};
+const four = (a: ArrayLike<number>, n: number) => { const out = new Int16Array(n * 4), step = a.length / n; for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) out[i * 4 + c] = a[i * step + c]; return out; };
+/** What fetchPerson answers in the browser, from the same files. */
+async function person(who: PersonId, code: string, light = false): Promise<Fetched> {
+  const part = (f: PeopleFile, name?: string): Points => {
+    const p = name ? f.parts.find((x) => x.name === name)! : f.parts[0], four8 = (a: Uint8Array, share = false) => new THREE.BufferAttribute(Uint8Array.from(a), 4, share);
+    return {
+      name: p.name, material: new THREE.MeshStandardMaterial(), index: p.index, section: p.section, worn: new Map(), cuts: new Map(),
+      position: four(p.position, p.count), fits: p.shifts.map((s) => four(s, p.count)), shared: { skinIndex: four8(p.joints), skinWeight: four8(p.weights, true) },
+    };
+  };
+  const plan = cutFor(code), f = await read("player", who, light), worn = await Promise.all(plan.suits.map(async (s) => part(await read("armour", s.id, light))));
+  const frame = { names: f.joints, parent: f.parent, at: f.at.map((p) => new THREE.Vector3().fromArray(p)), inverses: f.inverse.map((m) => new THREE.Matrix4().fromArray(m)), height: 1.8, heel: 0.1, toe: 0.1 };
+  return { who, plan, worn, body: { frame, body: part(f, "body"), hair: part(f, "hair") } } as Fetched;
+}
+
+/** What Game.ts puts in the hand. */
+async function weapon(id: string) {
+  const def = resolveWeapons01Held(PLAY_ITEMS[id]);
+  if (!def) return weaponModel(id);
+  const b = readFileSync(new URL("../../../public/models/" + def.file, import.meta.url)), loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.register(() => ({ name: "KHR_texture_basisu", loadTexture: async () => new THREE.Texture() }) as never);
+  const body = (await loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene;
+  body.rotation.set(...def.fit.rot);
+  body.scale.setScalar(def.fit.scale);
+  body.position.set(...def.fit.at);
+  return new THREE.Group().add(body);
+}
+
+type Inside = { left: THREE.Group; right: THREE.Group; weapon: THREE.Group; scene: THREE.Scene };
+const inside = (h: FirstPerson) => h as unknown as Inside;
+const wide = 16 / 9, look = (who: PersonId) => CAST[who] as Look;
+function move(h: FirstPerson, family: string, action: string, at: number, more: { block?: boolean; pull?: number; aspect?: number; mining?: boolean; steps?: number } = {}) {
+  const p = { action, at, dur: 1, hitAt: 0.45, phase: 0, blocking: !!more.block, blockT: 1, holding: more.pull !== undefined, holdT: (more.pull ?? 0) * 0.35, sprint: false };
+  for (let i = 0; i < (more.steps ?? 40); i++) h.pose(p as never, family as never, 0.05, 0, more.aspect ?? wide, 0, false, !!more.mining);
+  inside(h).scene.updateMatrixWorld(true);
+}
+const ARM = 18, bone = (kit: HandKit, side: 0 | 1, n: number) => new THREE.Vector3().setFromMatrixPosition(kit.skeleton.bones[side * ARM + n].matrixWorld);
+
+/** How far palm and fingers are from the haft they hold: the thing cut across at the hand, against the nearest drawn points. */
+function gaps(kit: HandKit, side: 0 | 1, held: THREE.Object3D) {
+  // the haft runs along the weapon's y
+  const back = held.matrixWorld.clone().invert(), at = (n: number) => bone(kit, side, n).applyMatrix4(back), y = (at(6).y + at(9).y + at(12).y + at(15).y) / 4;
+  const cut: number[][] = [], c = [0, 1, 2].map(() => new THREE.Vector3()), m = new THREE.Matrix4();
+  held.traverseVisible((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const p = mesh.geometry.attributes.position, ix = mesh.geometry.index;
+    m.multiplyMatrices(back, mesh.matrixWorld);
+    for (let t = 0; t < (ix?.count ?? p.count); t += 3) {
+      c.forEach((v, i) => v.fromBufferAttribute(p, ix ? ix.getX(t + i) : t + i).applyMatrix4(m));
+      for (let i = 0; i < 3; i++) { const a = c[i], b = c[(i + 1) % 3]; if ((a.y - y) * (b.y - y) < 0) { const k = (y - a.y) / (b.y - a.y); cut.push([a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k]); } }
+    }
+  });
+  assert.ok(cut.length, "there is a haft where the hand is");
+  const mid = (k: number) => (Math.min(...cut.map((p) => p[k])) + Math.max(...cut.map((p) => p[k]))) / 2, x = mid(0), z = mid(1), r = cut.reduce((s, p) => s + Math.hypot(p[0] - x, p[1] - z), 0) / cut.length;
+  // the palm, the four fingers, the thumb
+  const near = Array(6).fill(Infinity), v = new THREE.Vector3();
+  for (const mesh of kit.root.children as THREE.SkinnedMesh[]) {
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      let j = 0;
+      for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, j)) j = k;
+      const joint = skinIndex.getComponent(i, j) - side * ARM;
+      if (joint < 2 || joint >= ARM) continue;
+      mesh.getVertexPosition(i, v).applyMatrix4(back);
+      const part = joint === 2 ? 0 : joint < 6 ? 5 : Math.floor((joint - 3) / 3);
+      near[part] = Math.min(near[part], Math.hypot(v.x - x, v.z - z) - r);
+    }
+  }
+  return near;
+}
+
+const armed = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon" && d.id !== "wpn_fists");
+const MOVES: [string, number, object?][] = [["none", 0], ["none", 0, { block: true }], ["light1", 0.2], ["light1", 0.45], ["light2", 0.45], ["heavy", 0.3], ["heavy", 0.5], ["gather", 0.45, { mining: true }]];
+
+test("every weapon and tool is held: palm, fingers and thumb within 1.5 cm of the haft, elbows below, joints as they bend", async () => {
+  // the biggest and the smallest hands bare, and a pair in gauntlets
+  for (const [who, code] of [["hallam", "-----"], ["isolde", "-----"], ["corin", "--s--"]] as const) await holds(who, code);
+});
+async function holds(who: PersonId, code: string) {
+  const hands = new FirstPerson(lookToHuman(look(who))), kit = new HandKit(await person(who, code), look(who));
+  hands.wear(kit);
+  const two = new Set<string>(), wrong: string[] = [];
+  for (const def of armed) {
+    const main = await weapon(def.id), bow = def.family === "bow";
+    hands.equip(main, null, bow);
+    for (const [action, at, more] of bow ? [["none", 0], ["none", 0, { pull: 1 }]] as typeof MOVES : MOVES) {
+      move(hands, def.family, action, at, more);
+      const say = `${def.id} ${action} ${at} ${JSON.stringify(more ?? {})}`, i = inside(hands), held = i.weapon.children[0];
+      const both = !bow && kit.arms[0].holding === "haft";
+      if (both) two.add(def.family);
+      for (const side of (bow ? [0] : both ? [0, 1] : [1]) as (0 | 1)[]) {
+        const near = gaps(kit, side, i.weapon);
+        assert.ok(held);
+        near.forEach((g, n) => { if (Math.abs(g) > 0.015) wrong.push(`${say} ${side ? "right" : "left"} ${["palm", "index", "middle", "ring", "little", "thumb"][n]} ${(g * 100).toFixed(1)} cm`); });
+      }
+      for (const side of [0, 1] as const) {
+        const elbow = bone(kit, side, 1), wrist = bone(kit, side, 2);
+        if (elbow.y > wrist.y + 0.01) wrong.push(`${say} ${side ? "right" : "left"} elbow ${(elbow.y - wrist.y).toFixed(3)} above the hand`);
+        const { q } = kit.arms[side].joints;
+        for (let f = 1; f < 5; f++) for (let n = 0; n < 3; n++) {
+          const bend = n ? q[f * 3 + n].angleTo(q[f * 3 + n - 1]) : q[f * 3].angleTo(new THREE.Quaternion());
+          if (bend > [1.75, 2, 1.5][n]) wrong.push(`${say} finger ${f} joint ${n} bent ${bend.toFixed(2)}`);
+        }
+      }
+      for (const b of kit.skeleton.bones) assert.ok(b.matrixWorld.elements.every(Number.isFinite), say);
+    }
+  }
+  assert.deepEqual([...two].sort(), ["axe", "greatsword", "mace", "pick", "spear", "staff"]);
+  assert.deepEqual(wrong, [], `${who} ${code}`);
+  hands.dispose();
+}
+
+test("a kit frees all it made and nothing it borrowed, and wearing another lets the first go", async () => {
+  const hands = new FirstPerson(lookToHuman(look("edric"))), scene = inside(hands).scene, before = scene.children.length;
+  const from = await person("edric", "sssss");
+  let made = 0, freed = 0;
+  for (const p of [from.body.body, ...from.worn]) p.material.addEventListener("dispose", () => assert.fail("the shared material was thrown away"));
+  const watched = () => {
+    const kit = new HandKit(from, look("edric"));
+    for (const m of kit.root.children as THREE.Mesh[]) for (const x of [m.geometry, m.material as THREE.Material]) { made++; x.addEventListener("dispose", () => freed++); }
+    return kit;
+  };
+  for (let i = 0; i < 3; i++) {
+    hands.wear(watched());
+    move(hands, "fists", "none", 0, { steps: 2 });
+    assert.equal(scene.children.length, before + 1, "one kit at a time");
+    assert.equal(inside(hands).right.children.length, 2, "and one place for a ring");
+  }
+  assert.equal(made - freed, made / 3);
+  hands.dispose();
+  assert.equal(freed, made);
+});
+
+test("few draws and few triangles, whoever wears whatever", async () => {
+  for (const light of [false, true]) for (const who of PEOPLE) for (const s of ["-", ...Object.keys(SUITS)]) for (const code of [s.repeat(5), `-${s}l--`]) {
+    const kit = new HandKit(await person(who, code, light), look(who)), n = kit.root.children.length;
+    assert.ok(n > 0 && n <= 3, `${who} ${code}: ${n} draws, where the sculpted hands were four`);
+    const triangles = (kit.root.children as THREE.Mesh[]).reduce((sum, m) => sum + m.geometry.index!.count / 3, 0);
+    if (light) assert.ok(triangles < 6000, `${who} ${code}: ${triangles} triangles on Low`);
+    kit.dispose();
+  }
+});

@@ -266,7 +266,9 @@ export class FirstPerson {
     const bow = family === "bow", punch = family === "fists", tool = family === "axe" || family === "pick";
     const gather = p.action === "gather";
     const cast = p.action === "cast";
-    const thrust = family === "dagger" || family === "spear" || punch || cast;
+    // what is thrust never tips past level: its point stays in view, and the butt of a long one below the eye
+    const point = family === "dagger" || family === "spear" || family === "staff";
+    const thrust = point || punch || cast;
     const cut = !bow && (swing || cast || (gather && (mining || tool)));
     const hit = cut ? contact : 0;
     const lift = cut ? wind : 0;
@@ -286,24 +288,26 @@ export class FirstPerson {
     const guard = this.guard, parry = this.parry;
     const leftHit = punch && backhand ? hit : 0;
     const rightHit = hit - leftHit;
-    const brace = bow ? 0 : guard;
+    // with one hand busy and no shield, the other hangs low until it is wanted
+    const idle = !bow && !punch && !this.shield.children.length;
+    const brace = bow || idle ? 0 : guard;
     this.left.position.set(-side * (1 - .66 * Math.max(brace, reach, pull, leftHit)) + sway,
-      y - (bow ? -.046 : .016) + brace * .112 + parry * .062 + pull * .117 + leftHit * .154 + reach * .075,
+      y - (bow ? -.046 : idle ? .116 - reach * .1 : .016) + brace * .112 + parry * .062 + pull * .117 + leftHit * .154 + reach * .075,
       -.49 - reach * .25 - leftHit * .26 - pull * .17 - parry * .12);
     this.left.rotation.set(bow ? -.18 + pull * .16 : -.36 - reach * .55, bow ? 0 : -.32, bow ? .26 - pull * .22 : -.28 - parry * .44);
     const arc = !tool && !thrust && p.action !== "heavy";
     const prep = Math.max(lift, bow ? 0 : draw);
     this.right.position.set(side * (1 - rightHit * (arc ? 1.37 : .74) - .48 * guard - .82 * pull) + sway,
-      y + .13 * prep + (tool ? .07 : .14) * rightHit + guard * .095 + pull * .18,
+      y - (bow ? .1 - .1 * pull : 0) + .13 * prep + (tool ? .07 : .14) * rightHit + guard * .095 + pull * .18,
       -.51 - rightHit * .22 + .075 * prep + .18 * pull);
-    this.right.rotation.set(-.56 + prep * .48 - rightHit * (thrust ? .95 : .93) - reach * .45,
+    this.right.rotation.set(-.56 + prep * .48 - rightHit * (punch ? -.5 : point ? .3 : .94) - reach * .45,
       .2 - rightHit * .31 - .18 * narrow, .18 - .115 * narrow + (backhand ? -1 : 1) * (prep * -.62 + (arc ? 1.12 : .22) * rightHit) + guard * .67);
     this.weapon.rotation.set(bow ? 0 : -.32, bow ? Math.PI : tool ? -.6 : .28, 0);
     if (this.arrow) this.arrow.visible = false;
     const nocked = p.holding || (swing && t < peak);
     if (bow && this.string.visible) this.drawBow(pull, nocked);
     this.guardView.pose(p, parry, dt, side, narrow, reduced);
-    if (this.kit) this.kit.pose(this.left, this.right, this.weapon, this.shield, punch, nocked, this.camera, reduced ? 1 : k);
+    if (this.kit) this.kit.pose(this.left, this.right, this.weapon, this.shield, family, nocked, reach, this.camera, reduced ? 1 : k);
     else {
       this.reach(this.left, this.armL, -1);
       this.reach(this.right, this.armR, 1);

@@ -6332,6 +6332,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!hands) {
           hands = new FirstPerson(lookToHuman(look, armourLook(equippedDefs())));
           if (mainWeapon().family === "bow") prepareArrow(hands);
+          // the chosen person's own, once they are here; the sculpted ones stay should a file be missing
+          const owner = hands;
+          if (realSkinOn()) void import("./engine/people-hands").then((m) => m.handKit(look, suits, quality === "low")).then((kit) => hands === owner ? owner.wear(kit) : kit.dispose()).catch(() => {});
         }
         const weapon = mainWeapon();
         hands.equip(heldMain, heldOff, weapon.family === "bow");
@@ -7078,7 +7081,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action === "gather" && miningSwing ? "heavy" : P.action,
       style: mainWeapon().family === "bow" ? "bow" as const : mainWeapon().family === "staff" ? "staff" as const : undefined,
-      at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
+      at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none",
+      // a tool is swung at trees and rock; herbs, a kill and a fallen friend are knelt to, sword in hand or not
+      armed: (armed || isPick) && (P.action !== "gather" || miningSwing || !!pendingGather && (!!pendingGather.growTree || pendingGather.tier > 1)),
       // GX-D02: attacks peak where the combat data resolves the blow; foot planting and start/stop/turn blends while on foot
       strikeAt: P.action.startsWith("light") || P.action === "heavy" || (P.action === "gather" && miningSwing) ? P.hitAt : undefined,
       ...(riding ? {} : { plant: strideAmp(sp, P.sprint), lean: playerGait.lean, bank: playerGait.bank, brake: playerGait.brake }),
@@ -9544,7 +9549,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       items = [];
       buildPlayer();
       P.y = world ? world.groundAt(P.x, P.z) : 0;
-      inHall((h) => h.cast(l));
+      inHall((h) => h.cast(look));
       push();
     },
     preview(l) {

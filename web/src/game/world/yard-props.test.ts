@@ -740,8 +740,22 @@ test("chalk: a barrel's arrowheads point up whichever end it is stood on, and si
     assert.equal(near.length, 24);
     for (let i = 0; i < near.length; i += 3) {
       const [tip, arm] = [Math.max(...near.slice(i, i + 3).map((v) => v[1])), Math.min(...near.slice(i, i + 3).map((v) => v[1]))];
-      assert.ok(Math.abs(tip - 0.25) < 0.02 && Math.abs(arm - 0.03) < 0.02, `from ${arm} up to ${tip}, stood as ${q}`);
+      assert.ok(tip > 0.2 && tip < 0.27 && arm > 0 && arm < 0.08, `from ${arm} up to ${tip}, stood as ${q}`);
     }
     for (const [x, , z] of near) assert.ok(Math.hypot(x, z) > 0.31, `sunk in at ${Math.hypot(x, z)}`);
   }
+});
+
+test("chalk: the ladder stops short of whoever and whatever is stacked under it, and does not stand up into the crate's way", () => {
+  const flat: THREE.BufferGeometry[] = [];
+  new YardProps({ col: new Colliders(), h: () => 0, batch: { add: (k: string, _m: unknown, g: THREE.BufferGeometry) => { if (k === "flat") flat.push(g); } }, M: {} } as unknown as ConstructorParameters<typeof YardProps>[0]);
+  let seen = 0;
+  for (const g of flat) {
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    if (min.z > LOFT.z0 - 0.07 || min.z < LOFT.z0 - 0.3 || max.x > LOFT.x0 + 0.9 || min.x < LOFT.x0) continue;
+    seen++;
+    assert.ok(min.y > 0.65 + 0.9 && max.y <= LOFT.up, `${min.y} to ${max.y}`);
+  }
+  assert.equal(seen, 5);
 });

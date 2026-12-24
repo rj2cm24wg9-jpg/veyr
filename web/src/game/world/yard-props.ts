@@ -69,19 +69,19 @@ const paint = (geo: THREE.BufferGeometry, hex: number) => {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => c[i % 3]), 3));
   return geo;
 };
-const CHALK = 0xf2ead6, WORN = 0xe2cfa8;
-/** Strokes of chalk, a triangle each, three corners at a time. */
-const strokes = (at: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((at.length / 3) * 2), 2)); g.computeVertexNormals(); return paint(g, CHALK); };
-/** An arrowhead on each of a barrel's four sides, its point on the edge between two staves and an arm along each. */
+const CHALK = 0xe2d6bc, RUBBED = 0x94795a, WORN = 0xe2cfa8;
+/** Strokes of chalk, a triangle each, three corners at a time, the second where it was lifted off, `end` being the colour left there. */
+const strokes = (at: number[], end = CHALK) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((at.length / 3) * 2), 2)); g.computeVertexNormals(); paint(g, CHALK); const c = g.getAttribute("color"), thin = new THREE.Color(end); for (let i = 1; i < c.count; i += 3) c.setXYZ(i, thin.r, thin.g, thin.b); return g; };
+/** An arrowhead on each of a barrel's four sides, two quick strokes that do not quite meet, each on a stave of its own. */
 const upward = (k: Kind & { shape: "barrel" }) => strokes([0, 3, 6, 9].flatMap((n) => {
   const on = (part: number, y: number) => {
     // on the flat of the stave, which narrows towards the rim
     const r = k.r + ((k.rim - k.r) * y) / k.half + 0.012, a = (n * Math.PI) / 6, b = a + Math.sign(part) * (Math.PI / 6), t = Math.abs(part);
     return [r * (Math.sin(a) * (1 - t) + Math.sin(b) * t), y, r * (Math.cos(a) * (1 - t) + Math.cos(b) * t)];
   };
-  return [...on(0, 0.25), ...on(-0.95, 0.03), ...on(0, 0.13), ...on(0, 0.25), ...on(0, 0.13), ...on(0.95, 0.03)];
-}));
-const shapeOf = (k: Kind, trim = 0x4a3f34, wide = 0.07): Part[] => {
+  return [...on(-0.04, 0.25), ...on(-0.98, 0.02), ...on(-0.08, 0.16), ...on(0.12, 0.14), ...on(0.9, 0.06), ...on(0.06, 0.225)];
+}), RUBBED);
+const shapeOf = (k: Kind, trim = 0x8a7252, wide = 0.07): Part[] => {
   const at = 0.325 - wide / 2;
   if (k.shape === "crate") return [
     { key: "planks", geo: paint(boxUV(0.65, 0.65, 0.65, 0.8, 0.8), 0xffffff) },
@@ -106,10 +106,10 @@ const shapeOf = (k: Kind, trim = 0x4a3f34, wide = 0.07): Part[] => {
 /** Boards, posts, rails and braces, as corners of the village's meshes like the rest, without the sides nobody sees. `y` is the height of its floor. */
 const loftParts = (y: number): Part[] => {
   const { x0, x1, z0, z1, up } = LOFT, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, tall = up + 0.3, out: Part[] = [];
-  /** Keeps the faces that look one of these ways: up, down the yard (-z), out (+x), back (+z). */
+  /** Keeps the faces that look one of these ways: up, down the yard (-z), out (+x), in (-x), back (+z). */
   const add = (key: string, box: THREE.BufferGeometry, x: number, at: number, z: number, hex: number, ways: string) => {
     const g = box.index ? box.toNonIndexed() : box, n = g.getAttribute("normal"), keep: number[] = [];
-    for (let i = 0; i < n.count; i += 3) if ((n.getY(i) > 0.5 && ways.includes("u")) || (n.getZ(i) < -0.5 && ways.includes("f")) || (n.getX(i) > 0.5 && ways.includes("o")) || (n.getZ(i) > 0.5 && ways.includes("b"))) keep.push(i, i + 1, i + 2);
+    for (let i = 0; i < n.count; i += 3) if ((n.getY(i) > 0.5 && ways.includes("u")) || (n.getZ(i) < -0.5 && ways.includes("f")) || (n.getX(i) > 0.5 && ways.includes("o")) || (n.getX(i) < -0.5 && ways.includes("i")) || (n.getZ(i) > 0.5 && ways.includes("b"))) keep.push(i, i + 1, i + 2);
     g.setIndex(keep);
     out.push({ key, geo: paint(g.toNonIndexed(), hex).translate(x, y + at, z) });
   };
@@ -123,10 +123,10 @@ const loftParts = (y: number): Part[] => {
     add("flat", new THREE.BoxGeometry(0.08, 0.13, d - 0.2), x1, at, cz, wood, "ou");
   }
   add("planks", boxUV(w, 0.34, 0.05, 1, 1), cx, 0.17, z1 - 0.03, 0x9c988c, "fub");
-  // the ladder: what is left of it hangs from the top, well over the head of anybody on the ground
-  const lx = x0 + 0.5, front = z0 - 0.09;
-  for (const [side, foot] of [[-0.24, -1.72], [0.24, -1.5]]) add("flat", new THREE.BoxGeometry(0.08, 0.22 - foot, 0.09), lx + side, (0.22 + foot) / 2, front, 0x9a7a52, "fo");
-  for (const at of [-0.35, -0.78, -1.21]) add("flat", new THREE.BoxGeometry(0.44, 0.09, 0.08), lx, at, front - 0.01, WORN, at > -0.4 ? "fu" : "f");
+  // the ladder: what is left of it hangs from the floor's edge, and stops above the head of a barrel on a crate
+  const lx = x0 + 0.5;
+  for (const [side, foot] of [[-0.24, -1.37], [0.24, -1.31]]) add("flat", new THREE.BoxGeometry(0.08, -0.01 - foot, 0.09), lx + side, (foot - 0.01) / 2, z0 - 0.04, 0x9a7a52, "foi");
+  for (const at of [-0.36, -0.76, -1.16]) add("flat", new THREE.BoxGeometry(0.44, 0.09, 0.08), lx, at, z0 - 0.05, WORN, "f");
   // and the chalk: a crate, a barrel on it, and up. (A looker-on has +x on their left.)
   const line = (ax: number, ay: number, bx: number, by: number, wide = 0.045) => {
     const l = Math.hypot(bx - ax, by - ay), nx = (-(by - ay) / l) * wide, ny = ((bx - ax) / l) * wide, z = z0 + 0.026;
@@ -135,7 +135,7 @@ const loftParts = (y: number): Part[] => {
   out.push({ key: "flat", geo: strokes([
     line(-0.2, -1.32, 0.23, -1.34), line(0.2, -1.36, 0.19, -0.92), line(0.22, -0.95, -0.22, -0.94), line(-0.2, -0.92, -0.21, -1.35),
     line(0.13, -0.92, 0.23, -0.66), line(0.23, -0.7, 0.13, -0.4), line(0.15, -0.42, -0.16, -0.43), line(-0.14, -0.4, -0.23, -0.68), line(-0.23, -0.64, -0.13, -0.93),
-    line(0, -0.53, 0.11, -0.7, 0.035), line(0, -0.53, -0.11, -0.71, 0.035),
+    line(0, -0.52, 0.12, -0.7, 0.04), line(0, -0.52, -0.12, -0.71, 0.04),
     line(-0.3, -0.85, -0.52, -0.38, 0.05), line(-0.54, -0.34, -0.55, -0.62, 0.05), line(-0.54, -0.34, -0.31, -0.5, 0.05),
   ].flat()) });
   for (const s of [-1, 1]) add("flat", new THREE.BoxGeometry(0.06, 1.62, 0.11).rotateX(s * 0.74), x1, -0.86, cz + (s * d) / 4, 0x74563c, "o");

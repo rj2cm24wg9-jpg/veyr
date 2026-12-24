@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { materialHint } from "./materialHint.ts";
+import { homesteadHint, materialHint, stationHint } from "./materialHint.ts";
 import { BASE_RECIPES, RECIPES } from "../game/data/items.ts";
 
 test("every ingredient of every recipe says where to get it", () => {
@@ -34,4 +34,28 @@ test("the caves' own materials: a pick you can have first, and creatures by name
   assert.equal(materialHint("mat_emberite"), "Mine a seam in Emberdeep with a Fangbreaker Pickaxe");
   assert.match(materialHint("mat_spider_silk")!, /^Dropped by Cave Spider in/);
   for (const r of RECIPES) for (const i of r.inputs) assert.doesNotMatch(materialHint(i.id)!, /_/, i.id);
+});
+
+test("every station a recipe asks for says where to walk, the one in this land first", () => {
+  for (const r of RECIPES) if (r.station !== "hand") assert.ok(stationHint(r.station), r.id + " at " + r.station);
+  assert.equal(stationHint("forge", "over"), "Mara's Forge in Hearthfen");
+  assert.equal(stationHint("forge", "kingdom"), "Holt's Forge in the Medieval Kingdom");
+  assert.equal(stationHint("bench"), "the Workbench in Hearthfen");
+  assert.equal(stationHint("hand"), null);
+});
+
+test("a homestead recipe names the piece and where, or the upgrade when the piece is underfoot", () => {
+  assert.equal(homesteadHint("Home Forge · Tier 1", []), "Craft this at your Home Forge in Hearthfen. None yet? Open Homestead");
+  assert.equal(homesteadHint("Home Forge · Tier 2", []), "Craft this at your Tier 2 Home Forge in Hearthfen. None yet? Open Homestead");
+  assert.equal(homesteadHint("Home Forge · Tier 2", ["Home Forge"]), "Upgrade this Home Forge to Tier 2: it is in the list");
+  assert.equal(homesteadHint("Home Forge · Tier 1", ["Home Forge"]), "Craft this at your Home Forge in Hearthfen. None yet? Open Homestead");
+});
+
+const carrying = (zone: "over" | "kingdom" | "hunt", ...items: [string, boolean][]) => ({ zone, items: items.map(([id, equipped]) => ({ id, equipped })) });
+
+test("a hint looks in this land first, and says what to do when the tool is missing or yours", () => {
+  assert.equal(materialHint("mat_wood", carrying("kingdom")), "Gather in the Medieval Kingdom · also sold at Harrenvale Market");
+  assert.equal(materialHint("mat_wood", carrying("over")), "Gather in Hearthfen");
+  assert.match(materialHint("mat_copper", carrying("over")) ?? "", /^First make a Stone Pick, then mine in Hearthfen/);
+  assert.match(materialHint("mat_copper", carrying("over", ["wpn_stone_pick", false])) ?? "", /^Mine in Hearthfen with your Stone Pick/);
 });

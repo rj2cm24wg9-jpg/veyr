@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { fbm, noise2, range, rng, type Rand } from "./noise.ts";
 import { BRUSH_GLSL, brush } from "./brush.ts";
 import { lowTier } from "./lowTier.ts";
+import { kinOf, snagsOf, stand } from "../look/grove.ts";
 import { leafTint, plantHash, treeHeight, WIND_GLSL, type Tint } from "./wind.ts";
 
 /**
@@ -222,7 +223,7 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
     shader.uniforms.uStir = brush.stir;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway; attribute vec4 aPine; attribute float aKind;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway; attribute vec4 aPine; attribute float aKind; attribute vec4 aBark;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
       .replace("#include <beginnormal_vertex>", PINE_NORMAL_GLSL)
       .replace(
         "#include <begin_vertex>",
@@ -233,11 +234,17 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
           #ifdef USE_INSTANCING
             wm = wm * instanceMatrix;
           #endif
+          #ifdef USE_BATCHING
+            wm = wm * batchingMatrix;
+          #endif
           vec3 at = (wm * vec4(position, 1.0)).xyz;
           float front = vFront(at.xz, uTime);
           transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * sway * vLean(at.xz, uTime, front, uWind)));
           // wood samples the atlas corner (uv 0.012) and stays stiff; boughs of leaves toss, low ones too, and every card shivers
           float leafy = step(0.03, uv.x) * min(1.0, sway * 5.0), bough = dot(floor(at / 2.5), vec3(1.7, 2.9, 2.3));
+          // a bough gives less than its leaves and takes longer about it (aBark.w below 0, look/mesh.ts)
+          float limb = (1.0 - step(0.03, uv.x)) * max(0.0, -aBark.w);
+          transformed += vLocal(mat3(wm), VWIND * (limb * min(uWind, 1.6) * front * (0.42 + 0.14 * sin(uTime * 1.7 + dot(wm[3].xz, vec2(0.7, 1.1))))));
           float toss = leafy * min(uWind, 1.6) * front;
           transformed += vLocal(mat3(wm), VWIND * (toss * (0.42 + 0.2 * sin(uTime * 3.1 + bough))));
           transformed.y += toss * 0.24 * sin(uTime * 2.6 + bough * 1.3);
@@ -253,7 +260,7 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
         }`,
       );
   };
-  mat.customProgramCacheKey = () => "windyBaked";
+  mat.customProgramCacheKey = () => "windyBaked2";
   return mat;
 }
 
@@ -279,6 +286,9 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
           vec4 pw = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
             pw = instanceMatrix * pw;
+          #endif
+          #ifdef USE_BATCHING
+            pw = batchingMatrix * pw;
           #endif
           vPaintW = (modelMatrix * pw).xyz;
         }`,
@@ -684,6 +694,13 @@ function crown(r: Rand, clusters: { x: number; y: number; z: number; rad: number
   return g;
 }
 
+/** Medium and above: a tree from the grown families (look/trees.ts). `trunk` is a dead one of the same height and girth. */
+function grownTree(kind: TreeKind, seed: number, height: number, radius: number): TreeGeo {
+  const kin = kinOf(kind), whole = stand(kin, undefined, kind === "pine"), far = kin[0][1].clone();
+  far.userData = { distant: kin[0][2] };
+  return { trunk: stand(snagsOf(seed, height, radius)), leaves: new THREE.BufferGeometry(), whole, far, height, radius };
+}
+
 export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
   const r = rng(seed * 977 + kind.length * 13);
   const bark = kind === "beech" ? new THREE.Color(0xd8d0c0) : new THREE.Color(0x8a7a66);
@@ -712,6 +729,7 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
   function range(lo: number, hi: number) {
     return lo + (hi - lo) * r();
   }
+  if (!lowTier() && !(kind === "young" && seed === 47)) return grownTree(kind, seed, H, R);
   const trunkTop = kind === "pine" ? H * 0.95 : H * (kind === "giant" ? 0.55 : 0.6);
   const lean = (r() - 0.5) * 0.08;
   const trunk = limb(R, R * (kind === "pine" ? 0.15 : 0.55), trunkTop, kind === "giant" ? 12 : 7);
@@ -728,7 +746,7 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
       const g = new THREE.ConeGeometry(R * 0.55, len, 5, 1, true);
       g.rotateZ(Math.PI / 2);
       g.translate(-len / 2 + R * 0.3, R * 0.25, 0);
-      g.rotateZ(-0.35);
+      g.rotateZ(0.35); // the tip goes into the ground
       g.rotateY(ang);
       parts.push(aoTint(g, bark, 0, R * 2, 0.45));
     }

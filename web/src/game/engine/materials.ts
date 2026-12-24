@@ -1,6 +1,7 @@
 import { homeWindows } from "./home-windows.ts";
 import * as THREE from "three";
 import { leafLit, painted, windy, windyBaked, windyStems } from "./kit.ts";
+import { wooded } from "../look/wood-shader.ts";
 import { withRelief } from "./surface.ts";
 import {
   foliageTex,
@@ -41,7 +42,7 @@ export function makeMaterials() {
     fern: fernMaterial(),
     grass: frosted(windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 0.12, 0.05, 0.6), true),
     wheat: painted(windy(B({ map: wheatTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.16, 0.2, 1.2), 0.6),
-    foliage: painted(windyBaked(B({ map: foliageTex(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.94 }), 0.35), 0.7),
+    foliage: wooded(painted(windyBaked(B({ map: foliageTex(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.94 }), 0.35), 0.7)),
     clutter: windyStems(L({}), 0.35),
   };
 }

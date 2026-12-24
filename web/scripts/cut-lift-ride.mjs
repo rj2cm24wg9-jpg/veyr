@@ -74,6 +74,16 @@ const ride = async (from, prompt, name) => {
   check(off && c.id === s.zone, `off at the other end, at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   check(s.hp >= hp && !(await awake()).length, `unhurt and unfollowed (${Math.round(s.hp)} health)`);
 };
+const board = async () => {
+  await walk([[CUT_TALLY.x + 1.9, CUT_TALLY.z - 1.3]]);
+  await look(CUT_TALLY.x, CUT_TALLY.z); await page.waitForTimeout(900);
+  await shot("9-board");
+  check(await says("Read the tally board"), "the board can be read again");
+  await page.keyboard.press("e", { delay: 120 });
+  check(await says("Three knocks came back"), "it has the knocks, and the way to the Lanternvein");
+  await shot("9-board-read");
+  check(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("veyrmarch.cutlift.") && k.endsWith(".knocks"))), "and it is kept for this character");
+};
 try {
   await h.enter("Delver");
   await watch();
@@ -112,8 +122,11 @@ try {
     await look(ENDS[1].x, ENDS[1].z);
     await shot("0-mouth");
     await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
+    const chalk = says("There is a fresh line of chalk", 90_000);
     await ride(1, "Ride the lift down", "1-down");
     await shot("2-landing");
+    check(await chalk, "off the first ride you are told of the new line on the board");
+    await board();
     check(await walk([[-3.0, 79.2]]), "you can walk away from it");
     await look(ENDS[0].x, ENDS[0].z); await page.waitForTimeout(800);
     await shot("3-waiting-below");
@@ -135,6 +148,12 @@ try {
   await look(-2, 20); await page.waitForTimeout(800);
   await shot("8-prints");
   check(await walk([[0, 1.9]]), "and out to the daylight");
+  if (first) {
+    // all the way round: back down it, to what the first ride left on the board
+    await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
+    await ride(1, "Ride the lift down", "A-down");
+    await board();
+  }
   check(calls <= 120 && tris <= 250_000 && !shadow, `inside the Low budget all the way (${calls} calls, ${tris} triangles, ${shadow} shadow)`);
   check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);
 } catch (e) {

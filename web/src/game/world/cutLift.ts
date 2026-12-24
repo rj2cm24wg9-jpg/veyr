@@ -8,7 +8,7 @@ import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { selfLit, type CaveLight, type CaveShell } from "./cave";
 import { Dressing, pieces } from "./caveKit";
-import { cageLight, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, noteClear, stoodClear, whose } from "./cut-lamps";
+import { cageLight, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, heardKnocks, noteClear, noteKnocks, stoodClear, whose } from "./cut-lamps";
 import { cutRide, ENDS, LENGTH, LENGTHS, type Rider } from "./cut-ride";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
@@ -51,7 +51,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   const uLamp = { value: 0 }, uPass = { value: 0 }, uBlind = { value: 0 }, uReach = { value: 1 }, uSeen = { value: new THREE.Vector3() }, uShift = { value: new THREE.Vector2() };
   /** the lantern in the cage, about the cage's own middle; seconds since the change of ends, and how many knocks have come back since */
   const flame = new THREE.Vector3(), eye = new THREE.Vector3();
-  let since = 9, drawn = 0, held: THREE.Mesh | null = null, answered = 3, heard = false;
+  let since = 9, drawn = 0, held: THREE.Mesh | null = null, answered = 3, heard = heardKnocks(), chalked = false;
   for (const s of [-0.5, 0, 0.5]) col.circle(ox + CUT_TALLY.x + fz * s, CUT_TALLY.z - fx * s, 0.3);
   for (const s of CUT_SIGNS) col.circle(ox + s.x, s.z, 0.18);
   /** the cable keeps to one side of the way until it swings in over the pit */
@@ -105,7 +105,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     inSight: (x: number, z: number) => inSight(sketch, x, z),
     interacts: [{
       x: ox + CUT_TALLY.x + fx * 0.8, z: CUT_TALLY.z + fz * 0.8, r: 2.2, label: () => "Read the tally board",
-      act: () => { read = true; say(onward ? "Fresh chalk under the tally: \"One stood clear. She will carry you now. Follow the lamps out, then east.\" East is the Lanternvein, and the other end of this cable." : "\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
+      act: () => { read = true; chalked = false; say(heard ? "A new line in chalk: \"Three knocks came back. Not our cage. East, to the Lanternvein.\" Eighteen men went down there. Something is still working their lift." : onward ? "Fresh chalk under the tally: \"One stood clear. She will carry you now. Follow the lamps out, then east.\" East is the Lanternvein, and the other end of this cable." : "\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
     }, {
       x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (read && !onward && drop < 0 && cage ? "Knock three times" : null),
       act: () => { begin(); inRing = called = true; },
@@ -221,7 +221,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         wheel.translate(-c.x, -c.y, -c.z);
         drum = hold(moving(wheel, top), "cut-drum");
 
-        root.add(cable(ox, line, shell, need(kit, "lantern"), need(kit, "glass"), uPull), (lettered = lettering(ox, L, shell, onward)).mesh);
+        root.add(cable(ox, line, shell, need(kit, "lantern"), need(kit, "glass"), uPull), (lettered = lettering(ox, L, shell, onward, heard)).mesh);
         for (const g of [...kit.values(), ...lift.values()]) g.dispose();
       }, (err) => console.warn("cave_smugglers: the lift failed to load", err));
     },
@@ -235,9 +235,10 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         onward = stoodClear();
         uLit.value = onward ? 999 : 0;
         last19 = onward;
-        lettered?.paint(onward);
+        heard = heardKnocks();
+        lettered?.paint(onward, heard);
         if (trail) trail.visible = onward;
-        drop = -1; seen = read = deep = called = inRing = heard = false; high = 1; uFill.value = uHot.value = 0;
+        drop = -1; seen = read = deep = called = inRing = chalked = false; high = 1; uFill.value = uHot.value = 0;
       }
       last = t;
       // a roll can carry you through it: only a blow that landed is told as one
@@ -286,7 +287,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           else if (called && !onward) {
             onward = true;
             noteClear();
-            lettered?.paint(true);
+            lettered?.paint(true, heard);
             if (trail) trail.visible = true;
             say("Out in time. The old lamps catch, one after another, back the way you came. And the cage stays down: it will carry you now.");
           }
@@ -323,12 +324,17 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           // what this lift is only the near end of: in the dark between, the other cage answers
           if (told === "change") {
             since = 0; answered = 0;
-            if (!heard) { heard = true; say("Halfway, and the lantern holds. Three knocks come back out of the rock. They are not from this cage."); }
+            if (!heard) {
+              heard = chalked = true;
+              noteKnocks();
+              lettered?.paint(true, true);
+              say("Halfway, and the lantern holds. Three knocks come back out of the rock. They are not from this cage.");
+            }
           }
           if (told === "stop") {
             audio.thud(); shake(0.12); knock(0.6);
             deep = false;
-            say(!ride.end() ? "The far landing. The lamps mark the way back, and the lift will wait." : nineteenth() ? "Daylight. By the way out one more lamp catches, a small one. Outside, go east: the Lanternvein." : "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein.");
+            say(!ride.end() ? chalked ? "The far landing. There is a fresh line of chalk on the tally board." : "The far landing. The lamps mark the way back, and the lift will wait." : nineteenth() ? "Daylight. By the way out one more lamp catches, a small one. Outside, go east: the Lanternvein." : "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein.");
           }
           if (ride.moving()) {
             wind = 6;
@@ -618,13 +624,13 @@ function dust(x: number, y: number, z: number, uDust: { value: number }, puffs: 
 }
 
 /** What is painted on the boards: the way on, and the shift's tally. */
-function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean) {
+function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean, heard: boolean) {
   const c = document.createElement("canvas");
   c.width = 1024; c.height = 1024;
   const g = c.getContext("2d")!, map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const paint = (onward: boolean) => {
+  const paint = (onward: boolean, heard: boolean) => {
     g.clearRect(0, 0, 1024, 1024);
     const word = (t: string, x: number, y: number, size: number, a = 0.92) => { g.fillStyle = `rgba(236,220,186,${a})`; g.font = `700 ${size}px Georgia, "Times New Roman", serif`; g.fillText(t, x, y); };
     g.textAlign = "center"; g.textBaseline = "middle";
@@ -647,12 +653,21 @@ function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean)
     if (onward) {
       // your own hand, in fresh chalk: whiter than the paint, and gone over twice
       const chalk = (t: string, x: number, y: number, size: number) => { g.fillStyle = g.strokeStyle = "#ffffff"; g.lineWidth = 3; g.font = `700 ${size}px Georgia, "Times New Roman", serif`; g.fillText(t, x, y, 800); g.strokeText(t, x, y, 800); };
-      chalk("ONE STOOD CLEAR", 590, 736, 74);
-      chalk("LAMPS OUT, THEN EAST", 590, 824, 62);
+      if (heard) {
+        // rubbed small to make room: the new line is the big one
+        chalk("ONE STOOD CLEAR", 590, 712, 42);
+        chalk("3 KNOCKS CAME BACK", 590, 776, 66);
+        chalk("EAST: LANTERNVEIN", 530, 848, 56);
+        g.lineCap = "round"; g.lineWidth = 12;
+        g.beginPath(); g.moveTo(862, 846); g.lineTo(956, 846); g.moveTo(928, 822); g.lineTo(956, 846); g.lineTo(928, 870); g.stroke();
+      } else {
+        chalk("ONE STOOD CLEAR", 590, 736, 74);
+        chalk("LAMPS OUT, THEN EAST", 590, 824, 62);
+      }
     }
     map.needsUpdate = true;
   };
-  paint(onward);
+  paint(onward, heard);
   const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [], light = new THREE.Color(), v = new THREE.Vector3();
   const board = (at: { x: number; z: number; yaw: number }, w: number, h: number, y: number, out: number, lean: number, v0: number, v1: number) => {
     const n = pos.length / 3, turn = new THREE.Matrix4().makeRotationY(at.yaw), tilt = new THREE.Matrix4().makeRotationX(lean);

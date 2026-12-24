@@ -63,3 +63,6 @@ export const whose = () => { try { return key(); } catch { return ""; } };
 /** Whether this character has knocked and got clear. */
 export const stoodClear = () => { try { return localStorage.getItem(key()) === "clear"; } catch { return false; } };
 export const noteClear = () => { try { localStorage.setItem(key(), "clear"); } catch { /* storage unavailable: lit until the cave is left */ } };
+/** Whether they have ridden it and heard the other cage knock back. Kept beside the first, so a note from before this one still reads. */
+export const heardKnocks = () => { try { return localStorage.getItem(key() + ".knocks") === "heard"; } catch { return false; } };
+export const noteKnocks = () => { try { localStorage.setItem(key() + ".knocks", "heard"); } catch { /* storage unavailable: on the board until the cave is left */ } };

@@ -4,7 +4,7 @@ import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/
 import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { cageLight, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, noteClear, stoodClear, whose } from "./cut-lamps.ts";
+import { cageLight, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, heardKnocks, noteClear, noteKnocks, stoodClear, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -83,10 +83,16 @@ test("getting clear is kept for the character who did it, and storage that fails
     noteClear();
     assert.equal(stoodClear(), true);
     const a = whose();
+    assert.equal(heardKnocks(), false, "clear of the ring is not yet a ride");
+    noteKnocks();
+    assert.ok(heardKnocks() && stoodClear(), "one note does not cost the other");
     store.set("veyrmarch.char", "b");
     assert.equal(stoodClear(), false);
+    assert.equal(heardKnocks(), false);
     assert.notEqual(whose(), a);
     put(undefined);
+    noteKnocks();
+    assert.equal(heardKnocks(), false);
     noteClear();
     assert.equal(stoodClear(), false);
   } finally { if (was) Object.defineProperty(globalThis, "localStorage", was); else delete g.localStorage; }

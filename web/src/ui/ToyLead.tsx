@@ -64,7 +64,7 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
   const overtaken = busy && picking === "read" && carried.hasPick;
   useEffect(() => { if (overtaken) markPick("over"); }, [overtaken, markPick]);
   const atBench = hud.station === "bench";
-  const trail = here && !busy && !seeking && state !== "done" && !atHome && !hud.meal ? pickCard(picking, carried, atBench) : null;
+  const trail = here && !busy && !seeking && state !== "done" && !atHome && !hud.meal ? pickCard(picking, carried, atBench, hud.online?.solo) : null;
 
   const spots = atHome && !atHome.done ? SPOTS.chest : trail && !trail.done && step ? SPOTS[step] : null;
 

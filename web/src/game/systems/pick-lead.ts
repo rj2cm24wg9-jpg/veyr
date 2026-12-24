@@ -27,8 +27,9 @@ export function pickNext(state: PickState, v: PickView): PickState {
 }
 
 export type TrailCard = { title: string; sub: string; done: boolean };
-export function pickCard(state: PickState, v: Pick<PickView, "hasPick" | "count">, atBench: boolean): TrailCard | null {
-  if (state === "done") return { title: "Pick and stone", sub: "The copper in the creek will give to it now.", done: true };
+/** `digs`: the ground itself can be dug here, not only the rocks that stand on it. */
+export function pickCard(state: PickState, v: Pick<PickView, "hasPick" | "count">, atBench: boolean, digs = false): TrailCard | null {
+  if (state === "done") return { title: "Pick and stone", sub: "The copper in the creek will give to it now." + (digs ? " Its vein runs on below." : ""), done: true };
   if (state !== "read") return null;
   const step = pickStep(v);
   if (!step) return null;
@@ -38,7 +39,7 @@ export function pickCard(state: PickState, v: Pick<PickView, "hasPick" | "count"
     wood: `Gather wood: ${have("mat_wood")}.`,
     fibre: `Gather fibre: ${have("mat_fibre")}.`,
     make: atBench ? "Open the workbench and make it." : "You have it all. Take it to the workbench.",
-    stone: "Now break some stone.",
+    stone: digs ? "Now break some stone, or dig down to it." : "Now break some stone.",
   }[step];
   return { title: "A stone pick", sub, done: false };
 }

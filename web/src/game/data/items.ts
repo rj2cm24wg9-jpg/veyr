@@ -331,6 +331,12 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   { id: "recipe_home_bronze_bar", name: "Bronze Bar", out: "mat_bronze_bar", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_copper", n: 3 }, { id: "mat_tin", n: 1 }, { id: "mat_coal", n: 1 }] },
   { id: "recipe_home_brick", name: "Stone Brick", out: "mat_brick", station: "base_furnace", stationTier: 1, n: 4, inputs: [{ id: "mat_stone", n: 3 }, { id: "mat_coal", n: 1 }] },
   { id: "recipe_home_glass", name: "Glass Pane", out: "mat_glass", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_stone", n: 2 }, { id: "mat_coal", n: 1 }] },
+  // what digging turns up: sand melts clearer than stone, hard rock dresses into more brick, slate splits without a fire,
+  // and a clay crucible gets more steel out of the same iron
+  { id: "recipe_home_sand_glass", name: "Glass from Sand", out: "mat_glass", station: "base_furnace", stationTier: 1, n: 3, inputs: [{ id: "mat_sand", n: 3 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_granite_brick", name: "Brick from Granite", out: "mat_brick", station: "base_furnace", stationTier: 1, n: 6, inputs: [{ id: "mat_granite", n: 3 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_slate_brick", name: "Brick from Slate", out: "mat_brick", station: "base_workbench", stationTier: 1, n: 5, inputs: [{ id: "mat_slate", n: 3 }] },
+  { id: "recipe_home_crucible_steel", name: "Crucible Steel", out: "mat_steel", station: "base_furnace", stationTier: 2, level: 6, n: 2, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_clay", n: 3 }, { id: "mat_coal", n: 2 }] },
   { id: "recipe_home_steel", name: "Steel Ingot", out: "mat_steel", station: "base_furnace", stationTier: 2, level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 2 }] },
   { id: "recipe_home_silver_bar", name: "Silver Bar", out: "mat_silver_bar", station: "base_furnace", stationTier: 2, level: 7, inputs: [{ id: "mat_silver", n: 3 }, { id: "mat_coal", n: 1 }] },
   { id: "recipe_home_gold_bar", name: "Gold Bar", out: "mat_gold_bar", station: "base_furnace", stationTier: 2, level: 9, inputs: [{ id: "mat_gold", n: 3 }, { id: "mat_coal", n: 2 }] },
@@ -395,6 +401,7 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_last_rites", name: "Last Rites Draught", out: "cons_last_rites", station: "alchemist", level: 14, inputs: [{ id: "cons_greater_draught", n: 1 }, { id: "mat_grave_dust", n: 2 }, { id: "mat_tallow", n: 1 }] },
   // by hand
   { id: "recipe_stone_knife", name: "Stone Knife", out: "wpn_stone_knife", station: "hand", inputs: [{ id: "mat_flint", n: 2 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_gravel_flint", name: "Flint from Gravel", out: "mat_flint", station: "hand", inputs: [{ id: "mat_gravel", n: 3 }] },
   { id: "recipe_bandage", name: "Bandage", out: "cons_bandage", station: "hand", inputs: [{ id: "mat_fibre", n: 2 }] },
   // Hearthfen workbench
   { id: "recipe_stump_shield", name: "Stump Shield", out: "arm_stump_shield", station: "bench", inputs: [{ id: "mat_wood", n: 3 }, { id: "mat_fibre", n: 1 }] },

@@ -31,4 +31,8 @@ test("the card counts what is carried and changes at the bench", () => {
   const all = { hasPick: false, count: bag({ mat_flint: 3, mat_wood: 2, mat_fibre: 1 }) };
   assert.notEqual(pickCard("read", all, true)!.sub, pickCard("read", all, false)!.sub);
   assert.equal(pickCard("over", all, false), null);
+  // where the ground can be dug, the trail says so; in a shared realm it does not
+  const picked = { hasPick: true, count: () => 0 };
+  assert.match(pickCard("read", picked, false, true)!.sub, /dig down/);
+  assert.doesNotMatch(pickCard("read", picked, false)!.sub, /dig/);
 });

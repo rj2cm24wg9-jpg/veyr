@@ -17,6 +17,13 @@ test("the early ladder reads as the next step", () => {
   assert.equal(materialHint("mat_iron"), "Sold at Holt's Smithy");
 });
 
+test("earth and deep rock come out of the ground, with the pick the layer asks for", () => {
+  assert.equal(materialHint("mat_sand"), "Dig under the grass in Hearthfen");
+  assert.equal(materialHint("mat_granite"), "Mine in the Granite Deep with a Copper Pick");
+  assert.match(materialHint("mat_slate", { zone: "over", items: [{ id: "wpn_iron_pick", equipped: true }] })!, /^Mine in the Slate Halls with your Iron Pick/);
+  assert.equal(materialHint("mat_stone"), "Gather in Hearthfen");
+});
+
 test("hunting hints send you to the herd, not the bear or the night", () => {
   assert.match(materialHint("mat_leather")!, /^Dropped by Deer in Hearthfen/);
   assert.match(materialHint("mat_meat")!, /^Dropped by Deer in Hearthfen/);

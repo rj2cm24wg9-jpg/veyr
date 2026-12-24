@@ -7,6 +7,7 @@ import { BEASTS } from "../game/data/codex.ts";
 import { BASE_RECIPES, ITEMS, RECIPES } from "../game/data/items.ts";
 import { ORES, pickFor, SEAMS } from "../game/data/mining.ts";
 import { NIGHT_SLOTS } from "../game/data/night.ts";
+import { LAYERS, MATTER, PLACEABLE } from "../game/data/strata.ts";
 import { SHOPS } from "../game/data/shops.ts";
 import { MOB_LOOT, MOB_SPAWNS, NODE_DEFS } from "../game/data/world.ts";
 import { STATION_NAMES, ZONES, type ZoneId, STATIONS, type Station } from "../game/data/zones.ts";
@@ -83,6 +84,16 @@ function hunts(id: string, here?: ZoneId) {
   return [...found.values()].sort((a, b) => Number(b.placed) - Number(a.placed) || Number(b.zone === here) - Number(a.zone === here) || order.indexOf(a.zone) - order.indexOf(b.zone) || b.worth - a.worth);
 }
 
+/** Which of the five layers each rock is the body of; loose earth lies in the first metres of any ground. */
+const LAYER_OF: Record<string, number> = { granite: 1, slate: 2, basalt: 3 };
+/** Out of the ground itself, where it is not lying about above it. */
+function under(id: string, seeker?: Seeker): string | null {
+  const earth = PLACEABLE.get(id);
+  if (!earth) return null;
+  const { tier } = MATTER[earth], layer = LAYERS[LAYER_OF[earth] ?? 0];
+  return tier ? work("Mine", layer.name.replace(/^The /, "the "), false, tier, true, pickFor(tier), seeker) : `Dig under the grass in ${at("over")}`;
+}
+
 /** Every other way: made, dropped or won. */
 function otherwise(id: string, here?: ZoneId): string | null {
   const made = RECIPES.find((r) => r.out === id);
@@ -99,7 +110,7 @@ export function materialHint(id: string, seeker?: Seeker): string | null {
   const tool = NODE_DEFS.filter((n) => n.item === id && n.tier >= 2).map((n) => (n.kind === "wood" ? axeFor(n.tier) : pickFor(n.tier)))[0];
   // ore you cannot dig yet, but can buy: send them to the counter, not to a fight
   if (shop && needsItself(tool, id)) return `Sold at ${shop.name}`;
-  const found = dug(id, seeker) ?? otherwise(id, seeker?.zone);
+  const found = dug(id, seeker) ?? under(id, seeker) ?? otherwise(id, seeker?.zone);
   if (!shop) return found;
   if (!found) return `Sold at ${shop.name}`;
   // a counter in another land is no help while there is a way to it here

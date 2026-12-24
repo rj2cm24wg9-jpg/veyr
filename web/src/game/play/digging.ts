@@ -5,7 +5,7 @@ import { loadModel } from "../engine/models.ts";
 import type { Particles } from "../engine/particles.ts";
 import { ORES, type Ore } from "../data/mining.ts";
 import { DigField } from "../world/digField.ts";
-import type { Sign } from "../world/geology.ts";
+import type { Root, Sign } from "../world/geology.ts";
 import { landRefusal, wallGround } from "../world/digProtection.ts";
 import { pointInPlot } from "../systems/homestead.ts";
 import type { GroundChange, GroundResult, GroundSave } from "../../net/dig-save.ts";
@@ -19,6 +19,8 @@ export const PROSPECT_LEVEL = 3;
 export const LAMP_COST = [["mat_wood", 1], ["mat_fibre", 1]] as const;
 const LAMP_ID = "lamp";
 const GRAVITY = 22;
+/** What breaks rock of each hardness, by the names players know: short, for the button on a phone. */
+const NEEDS: Record<number, string> = { 1: "a Stone Pick", 2: "a Stone Pick", 3: "a Copper Pick", 4: "an Iron Pick" };
 /** The blocks of grass round a sign of ore that are bare. */
 const BARREN = [-2, -1, 0, 1, 2].flatMap((a) => [-2, -1, 0, 1, 2].map((c) => [a, c])).filter(([a, c]) => Math.hypot(a, c) < 2.4);
 
@@ -52,6 +54,10 @@ export type DigHost = {
   /** What a block gave, beside where it was, with the colour of the stuff itself. */
   floater: (text: string, x: number, y: number, z: number, color: number) => void;
   say: (text: string) => void;
+  /** A hint, shown the first time its moment comes and never again. */
+  tip: (id: "dig" | "vein" | "under" | "iron") => void;
+  /** Ore gave way under the pick here. */
+  struck: (x: number, z: number) => void;
   result: (r: GroundResult) => void;
   failed: (e: unknown) => void;
   shake: (n: number) => void;
@@ -149,6 +155,9 @@ export class Digging {
   private lampGeo: THREE.BufferGeometry | null = null;
   private plants: { mesh: THREE.Mesh; box: THREE.Box3 }[] | null = null;
   private undo: (() => void)[] = [];
+  /** The seams and rocks of ore that stand in the open. */
+  private readonly tops: readonly Root[];
+  private hintT = 0;
   /** Loose ore in the grass: all there is on this land, what is left of it round about, and where the player was when that was looked for. */
   private loose: readonly Sign[] = [];
   private signs: readonly Sign[] = [];
@@ -158,7 +167,8 @@ export class Digging {
     this.host = host;
     const height = host.heightAt;
     this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot, gate: host.gate }));
-    this.field.lie(this.field.seed, wallGround, host.nodes.flatMap(({ kind, x, z }) => (kind in ORES && kind !== "stone" ? [{ ore: kind as Ore, x, z }] : [])));
+    this.tops = host.nodes.flatMap(({ kind, x, z }) => (kind in ORES && kind !== "stone" ? [{ ore: kind as Ore, x, z }] : []));
+    this.field.lie(this.field.seed, wallGround, this.tops);
     const lump = new THREE.OctahedronGeometry(0.2, 0);
     this.view = new DigView(this.field, { lawnMaterial: host.lawnMaterial, lawnAt: host.ground.lawnAt, hide: host.ground.hide, lump, maxLumps: host.low ? 48 : 160, coarse: host.low });
     // nothing flies into a pack before it is known to be in it
@@ -315,7 +325,11 @@ export class Digging {
     this.aimed = aim;
     const m = this.field.matter(...aim.cell)!, d = MATTER[m], why = this.refusal(aim.cell);
     if (why) return { text: why, can: false };
-    if (!blow(m, power)) return { text: `${d.name} · needs ${d.tier <= 2 ? "a Stone Pick" : d.tier === 3 ? "a Copper Pick" : d.tier === 4 ? "an Iron Pick" : `a tier ${d.tier} pick`}`, can: false };
+    if (!blow(m, power)) {
+      if (m === "iron") this.host.tip("iron");
+      return { text: `${d.name} · needs ${NEEDS[d.tier] ?? `a tier ${d.tier} pick`}`, can: false };
+    }
+    if (power && !under) this.host.tip("dig");
     const left = blowsFor(m, power), done = this.wear?.key === aim.cell.join() ? this.wear.hits : 0;
     const sign = under ? undefined : this.signs.find(({ at }) => Math.hypot(at[0] - aim.cell[0], at[2] - aim.cell[2]) < 2.3);
     const more = done ? ` · ${Math.max(1, Math.ceil(left - done / blow(m, power)))} left` : sign ? ` · loose ${MATTER[sign.ore].name.toLowerCase()} here` : "";
@@ -354,6 +368,7 @@ export class Digging {
       if (r.got) this.host.floater(`+${r.got} ${d.name}`, at.x, at.y + 0.5, at.z, d.color);
       if (r.dropped) this.host.floater(`${r.dropped} ${d.name} left on the ground`, at.x, at.y + 0.8, at.z, d.color);
       if (r.dropped && !r.got) this.view.leave(a.cell);
+      if (isOre(m)) this.host.struck(a.cell[0] + 0.5, a.cell[2] + 0.5);
     });
   }
   private commit(c: Cell, was: number | undefined, change: Omit<GroundChange, "region" | "save">, done?: (r: GroundResult) => void) {
@@ -488,6 +503,12 @@ export class Digging {
       const far = this.host.low ? 30 : 60;
       this.signs = this.loose.filter(({ at: [i, , l] }) => Math.hypot(i + 0.5 - p.x, l + 0.5 - p.z) < far && !this.field.touched(i, l) && !this.host.standing(i + 0.5, l + 0.5));
       this.view.strew(this.signs);
+    }
+    if ((this.hintT -= dt) <= 0) {
+      this.hintT = 0.5;
+      const by = (x: number, z: number) => Math.hypot(x - p.x, z - p.z) < 5;
+      if (this.deep(p)) this.host.tip("under");
+      else if (!under && (this.tops.some((o) => by(o.x, o.z)) || this.signs.some(({ at: [i, , l] }) => by(i, l)))) this.host.tip("vein");
     }
     const tight = this.cramped(p);
     this.snugT = tight === this.snug ? 0 : this.snugT + dt;

@@ -3999,3 +3999,32 @@ test("starter: each weapon the edge step lists passes it on the server", async (
     assert.equal((await quest("step")).step, 2, def + " passes the edge step");
   }
 });
+
+test("GP-late_comer: a boss down before you came lets the road go on once you stand where it lay, and pays you nothing of its own", async () => {
+  const { a, b } = await duo("LateBoss");
+  const live = async (s) => (await db.pg.query("select quests -> 'q_cookie' as q from vm_characters where id = $1", [s.c.id])).rows[0].q;
+  await q(b, "q_cookie", "start");
+  await place(b.c.id, a.w.id, "castle", 0, 10);
+  await assert.rejects(q(b, "q_cookie", "step").then(() => q(b, "q_cookie", "step")), /not yet/, "Cookie still stands");
+  await db.pg.query("update vm_worlds set flags = flags || '{\"slab\": true, \"nursery\": true, \"cookie\": true}'::jsonb where id = $1", [a.w.id]);
+  await db.pg.query("insert into vm_grants (world_id, boss, character_id) values ($1, 'cookie', $2)", [a.w.id, a.c.id]);
+  await place(b.c.id, a.w.id, "over", 0, 0);
+  for (let i = 0; i < 5; i++) await q(b, "q_cookie", "step").catch(() => {});
+  assert.deepEqual([(await live(b)).s, (await live(b)).done], [3, false], "from Hearthfen the last step waits");
+  await place(b.c.id, a.w.id, "castle", 0, 10);
+  const r = await q(b, "q_cookie", "step");
+  assert.equal(r.done, true);
+  assert.equal(count(r.items, "wpn_cookie_blade") + count(r.items, "key_cookie_core"), 0, "the prize is for those who fought");
+  assert.equal((await db.pg.query("select count(*)::int as n from vm_grants where world_id = $1", [a.w.id])).rows[0].n, 1);
+  assert.equal((await q(b, "q_gate", "start")).quests.q_gate.s, 0, "and the Green Gate is next");
+});
+
+test("GP-late_comer: the owner's migration matches schema.sql and can be run twice", async () => {
+  const { readFileSync } = await import("node:fs");
+  const mig = readFileSync(new URL("./migrations/GP-late_comer.sql", import.meta.url), "utf8");
+  const fns = mig.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
+  assert.equal(fns.length, 1);
+  assert.ok(readFileSync(new URL("./schema.sql", import.meta.url), "utf8").includes(fns[0]));
+  await db.exec(mig);
+  await db.exec(mig);
+});

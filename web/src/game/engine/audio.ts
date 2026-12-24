@@ -3,6 +3,7 @@ import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
+import { REST, type RiverCue, riverCue } from "./riversound";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
 import {
@@ -64,7 +65,6 @@ export class Audio {
   private boxNext = 0;
   private boxRate = 1;
   private birdNext = 0;
-  private forgeNext = 0;
   private music: Music | null = null;
   private musicLoading: Promise<void> | null = null;
   private rainGain!: GainNode;
@@ -687,6 +687,69 @@ export class Audio {
       this.tone(706, 0.25, "sawtooth", 0.03, { to: 1110, attack: 0.02 });
     });
   }
+  /** NIGHT-01: many small legs and mandibles: a dry, fast ticking */
+  chitter(at?: At) {
+    this.at(at, () => {
+      for (let i = 0; i < 6; i++) {
+        const f = 2400 + Math.random() * 900;
+        this.tone(f, 0.035, "square", 0.025, { delay: i * 0.045, to: f * 0.7, attack: 0.002 });
+        this.hiss(0.03, 3600, 0.05, { delay: i * 0.045, q: 2 });
+      }
+    });
+  }
+  /** NIGHT-01: a long rising and falling howl, with a second voice a little behind */
+  howl(at?: At) {
+    this.at(at, () => {
+      this.tone(330, 1.6, "sawtooth", 0.05, { to: 520, attack: 0.25 });
+      this.tone(332, 1.6, "triangle", 0.09, { to: 523, attack: 0.25, detune: 12 });
+      this.tone(520, 0.9, "triangle", 0.07, { to: 360, delay: 1.3, attack: 0.05 });
+      this.hiss(1.8, 900, 0.04, { type: "bandpass", q: 3 });
+    });
+  }
+  /** NIGHT-01: a bat's thin, high cry */
+  screech(at?: At) {
+    this.at(at, () => {
+      this.tone(2600, 0.16, "triangle", 0.07, { to: 3600, attack: 0.005 });
+      this.tone(2640, 0.12, "sawtooth", 0.02, { to: 3300, delay: 0.09, attack: 0.005 });
+    });
+  }
+  /** NIGHT-01: an ooze shifting: wet bubbles low in the throat */
+  gurgle(at?: At) {
+    this.at(at, () => {
+      for (let i = 0; i < 4; i++) {
+        const f = 140 + Math.random() * 120;
+        this.tone(f, 0.12, "sine", 0.12, { delay: i * 0.09, to: f * 1.8, attack: 0.01 });
+      }
+      this.hiss(0.4, 400, 0.08, { type: "lowpass" });
+    });
+  }
+  /** NIGHT-01: a bear's roar: deep, broad and long */
+  roar(at?: At) {
+    this.at(at, () => {
+      this.tone(110, 1.1, "sawtooth", 0.14, { to: 70, attack: 0.12 });
+      this.tone(116, 1.1, "sawtooth", 0.1, { to: 74, attack: 0.12, detune: 40 });
+      this.hiss(1.0, 500, 0.2, { type: "lowpass", to: 260 });
+    });
+  }
+  /** NIGHT-01: a wraith's wail: two thin voices that never agree */
+  wail(at?: At) {
+    this.at(at, () => {
+      this.tone(620, 1.2, "sine", 0.07, { to: 410, attack: 0.3 });
+      this.tone(655, 1.2, "sine", 0.05, { to: 395, attack: 0.3 });
+      this.hiss(1.1, 2200, 0.03, { type: "bandpass", q: 6, to: 1400 });
+    });
+  }
+  /** NIGHT-01: a bowstring drawn back */
+  draw(at?: At) {
+    this.at(at, () => this.hiss(0.45, 900, 0.06, { type: "bandpass", q: 4, to: 1500 }));
+  }
+  /** NIGHT-01: the string let go */
+  twang(at?: At) {
+    this.at(at, () => {
+      this.tone(196, 0.25, "triangle", 0.12, { to: 180, attack: 0.002 });
+      this.hiss(0.08, 2600, 0.06, { q: 2 });
+    });
+  }
   wind() {
     for (const [f, d] of [[1800, 0], [2100, 0.08], [1900, 0.16]] as const) this.tone(f, 0.07, "triangle", 0.05, { delay: d, attack: 0.004 });
   }
@@ -702,6 +765,19 @@ export class Audio {
   bell(vol = 0.25, base = 392) {
     for (const [m, v] of [[1, 1], [2.76, 0.4], [5.4, 0.2], [0.5, 0.5]] as const) this.tone(base * m, 2.4, "sine", vol * v, { attack: 0.002 });
   }
+  /** WATER-01: a leap, a wet footfall, reeds brushed aside (engine/riversound.ts); each rests a moment before it is heard again. */
+  river(cue: RiverCue, at: At) {
+    const t = this.ctx?.currentTime ?? 0;
+    if (t < (this.riverRest[cue] ?? 0)) return;
+    this.at(at, () => {
+      this.riverRest[cue] = t + REST[cue];
+      this.riverHeard[cue] = (this.riverHeard[cue] ?? 0) + 1;
+      riverCue(this, cue);
+    });
+  }
+  private riverRest: Partial<Record<RiverCue, number>> = {};
+  /** how often each has sounded (for tests and the debug overlay) */
+  readonly riverHeard: Partial<Record<RiverCue, number>> = {};
   thud(at?: At) {
     this.at(at, () => {
       if (this.rec1("thud", 0.75, { spread: 0.1 })) {
@@ -785,10 +861,9 @@ export class Audio {
   }
 
   /**
-   * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
-   * near the forge, Cookie's music box near the castle, and the music for the place or fight.
+   * Per-frame ambience: wind, water, birds by day, crickets by night, Cookie's music box near the castle, and the music for the place or fight.
    */
-  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
+  tick(o: { day: number; forest: number; water: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
     const c = this.ctx;
     if (!c) return;
@@ -877,12 +952,6 @@ export class Audio {
       this.birdNext = t + 0.5 + Math.random() * 0.9;
       const pan = Math.random() * 1.2 - 0.6;
       for (let i = 0; i < 3; i++) this.tone(4100, 0.035, "sine", 0.006, { delay: i * 0.055, dest: this.amb, pan });
-    }
-    if (o.forge > 0.02 && t > this.forgeNext) {
-      this.forgeNext = t + 0.62 + Math.random() * 0.1;
-      const f = 1150 + Math.random() * 60;
-      for (const [m, v] of [[1, 1], [2.4, 0.5], [4.1, 0.22]] as const) this.tone(f * m, 0.32 - m * 0.04, "sine", 0.05 * v * o.forge, { attack: 0.002, dest: this.amb });
-      this.hiss(0.03, 3000, 0.05 * o.forge, { dest: this.amb });
     }
     if (o.box > 0.01 && t > this.boxNext) {
       this.boxNext = t + 0.42 / Math.max(0.2, this.boxRate);

@@ -82,6 +82,19 @@ export const PROFILES: Record<string, Profile> = {
   kennelmaster: DELIBERATE,
   standard_bearer: DELIBERATE,
   grave_confessor: DELIBERATE,
+  // NIGHT-01: spiders, the bear and the ooze lie in wait; wargs and grave wolves hunt as a pack and never break;
+  // bats dart; the archer and the wraith keep their own distance (their attacks' keep does the rest)
+  spider: P({ ...AMBUSH, ambush: 6, maxAttackers: 2, opportunist: 0.5 }),
+  spiderling: P({ ...SKIRMISH, retreatAt: 0, outnumbered: false, maxAttackers: 3, follows: ["broodmother"] }),
+  broodmother: P({ ...AMBUSH, ambush: 8, personal: 1.6 }),
+  warg: P({ ...PACK_BEAST, retreatAt: 0, assess: 0.5 }),
+  gravewolf: P({ ...PACK_BEAST, retreatAt: 0, regroup: false, follows: ["warg"], morale: "falter" }),
+  bear: P({ ...HEAVY, ambush: 7, assess: 0.3 }),
+  bat: P({ ...SKIRMISH, retreatAt: 0, maxAttackers: 3, personal: 0.5 }),
+  ooze: P({ ...RELENTLESS, ambush: 4 }),
+  oozeling: RELENTLESS,
+  skel_archer: P({ assess: 0.3, standoff: 1, backoff: true, maxAttackers: 2, personal: 1.4, follows: ["necromancer"], morale: "falter" }),
+  wraith: P({ assess: 0.2, standoff: 0.9, circle: true, maxAttackers: 1, personal: 1.0, opportunist: 0.8 }),
 };
 export const profileOf = (kind: string): Profile => PROFILES[kind] ?? BASE;
 

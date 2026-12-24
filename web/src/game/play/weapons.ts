@@ -1,13 +1,23 @@
 import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
+import { vertexPbr } from "../engine/surface.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
+import { thornMaul } from "./thorn-maul.ts";
+import { heartwoodHatchet } from "./heartwood-hatchet.ts";
+import { cookieBlade, cookiePick } from "./cookie-gifts.ts";
+import { crownbreakerAxe } from "./king-arms.ts";
+import { finlayLongsword, stevieFlipper } from "./boss-arms.ts";
+import { smacko } from "./smacko.ts";
+import { homeAxe, homeBlade, homeSpear } from "./home-arms.ts";
+import { addTierTool } from "./tier-tools.ts";
 
-const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
+/** One draw per weapon: steel, brass, wood and hide keep their own shine through a per-vertex attribute. */
+const heldMat = vertexPbr(new THREE.MeshStandardMaterial({ vertexColors: true }));
 
 /** Held-item models. Built along +y from the grip; the hand socket turns +y forward. */
 
-const phong = (color: number, shininess = 40) => new THREE.MeshPhongMaterial({ color, shininess, specular: 0x444444 });
-const lam = (color: number) => new THREE.MeshLambertMaterial({ color });
+const phong = (color: number, shininess = 40) => new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness: 0.62 - shininess / 270 });
+const lam = (color: number) => new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.84 });
 
 function mesh(g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const o = new THREE.Mesh(g, m);
@@ -30,12 +40,28 @@ function blade(len: number, w: number, color: number, shininess = 70) {
   return mesh(g, phong(color, shininess));
 }
 
+/** What other players are told about a shield: 1 wood, 2 iron, 3 steel, 4 grave iron (any non-zero still reads as "has a shield"). */
+const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"];
+export const shieldCode = (id: string | undefined) => (id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
+export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
+
 export function weaponModel(id: string): THREE.Group {
+  if (id === "wpn_bram_maul") return thornMaul(heldModels.hammer);
+  if (id === "wpn_heartwood_axe") return heartwoodHatchet(heldModels.hammer);
+  if (id === "wpn_cookie_blade") return cookieBlade(heldModels.hammer);
+  if (id === "wpn_cookie_pick") return cookiePick(heldModels.hammer);
+  if (id === "wpn_crownbreaker_axe") return crownbreakerAxe(heldModels.hammer);
+  if (id === "wpn_stevie_flipper") return stevieFlipper(heldModels.hammer);
+  if (id === "wpn_finlay_longsword") return finlayLongsword(heldModels.hammer);
+  if (id === "wpn_smacko") return smacko(heldModels.hammer);
+  if (id === "wpn_home_forged_blade") return homeBlade(heldModels.hammer);
+  if (id === "wpn_home_forged_axe") return homeAxe(heldModels.hammer);
+  if (id === "wpn_home_tongspear") return homeSpear(heldModels.hammer);
   const raw = buildWeapon(id);
   const out = new THREE.Group();
   if (GLB_HELD[id]) wearGlb(out, id);
   if (!raw.children.length) return out;
-  const m = flatten(raw, heldMat);
+  const m = flatten(raw, heldMat, true);
   m.castShadow = true;
   out.add(m);
   if (id === "hammer") meshyHammer(out, m);
@@ -68,6 +94,7 @@ function meshyHammer(out: THREE.Group, stand: THREE.Object3D) {
 function buildWeapon(id: string): THREE.Group {
   const g = new THREE.Group();
   const grip = lam(0x3c2a1c);
+  if (addTierTool(g, id)) return g;
   switch (id) {
     case "wpn_stone_knife": {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.16, 6), lam(0x7a5e40), 0, 0.02, 0));
@@ -134,6 +161,16 @@ function buildWeapon(id: string): THREE.Group {
       g.add(mesh(new THREE.SphereGeometry(0.08, 6, 5), lam(0xd8ccb4), 0, 0.66, 0));
       break;
     }
+    case "cudgel": {
+      // the bandits' own: a forearm of knotted oak, bound in iron where it lands
+      const oak = new THREE.CylinderGeometry(0.036, 0.018, 0.56, 7, 4), p = oak.getAttribute("position");
+      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin((p.getY(i) + 0.28) * 7) * 0.012);
+      g.add(mesh(oak, lam(0x8c6843), 0, 0.2, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.024, 0.023, 0.13, 7), grip, 0, 0, 0));
+      for (const [y, r] of [[0.37, 0.037], [0.45, 0.04]] as const) g.add(mesh(new THREE.CylinderGeometry(r, r, 0.022, 7), phong(0x7a7f86, 80), 0.004, y, 0));
+      g.add(mesh(new THREE.IcosahedronGeometry(0.02, 0), lam(0x6b4d30), 0.032, 0.29, 0.012));
+      break;
+    }
     case "bigclub": {
       g.add(mesh(new THREE.CylinderGeometry(0.11, 0.04, 1.2, 7), lam(0x5b4632), 0, 0.5, 0));
       for (let i = 0; i < 4; i++) g.add(mesh(new THREE.ConeGeometry(0.03, 0.12, 4), lam(0x55595e), Math.cos(i * 1.6) * 0.1, 0.9, Math.sin(i * 1.6) * 0.1, 0, 0, Math.cos(i * 1.6) * -1.5));
@@ -166,11 +203,75 @@ function buildWeapon(id: string): THREE.Group {
 }
 
 /** Metal by tier: iron grey, steel bright, black iron near-black; a few items have their own. */
+/** Grave iron: the moss-green metal and bone of its armour. */
+const isGrave = (id: string) => id.startsWith("wpn_graveiron_") || id === "wpn_grave_blade";
+const GRAVE = { metal: 0x6f8a7a, bone: 0xc2b79c, verdigris: 0x5fa88c };
+
 function metalOf(id: string, tier: number) {
+  if (isGrave(id)) return GRAVE.metal;
   if (id === "wpn_ember_sword") return 0xd8a070;
-  if (id === "wpn_finlay_longsword" || id === "wpn_blackiron_sword") return 0x2a2c30;
+  if (id === "wpn_finlay_longsword") return 0x2a2c30;
   if (id === "wpn_fangbreaker") return 0xe8e0cc;
-  return tier >= 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
+  return tier === 6 ? 0x55535f : tier > 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
+}
+
+/** The axe head from the poll to where its edge is ground, in metres: cross-sections of four points up its height, [y, z, half thickness]. */
+const AXE_CHEEK: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>> = [
+  [[0.572, -0.05, 0.014], [0.588, -0.054, 0.018], [0.632, -0.054, 0.018], [0.648, -0.05, 0.014]], // the poll
+  [[0.562, -0.024, 0.022], [0.588, -0.024, 0.027], [0.632, -0.024, 0.027], [0.656, -0.024, 0.022]], // the eye, swelled round the haft
+  [[0.552, 0.024, 0.022], [0.588, 0.024, 0.027], [0.632, 0.024, 0.027], [0.66, 0.024, 0.022]],
+  [[0.572, 0.05, 0.011], [0.592, 0.054, 0.013], [0.632, 0.054, 0.013], [0.66, 0.05, 0.011]], // the neck
+  [[0.498, 0.108, 0.007], [0.556, 0.138, 0.0085], [0.636, 0.144, 0.0085], [0.698, 0.118, 0.007]], // where the grinding begins
+];
+const AXE_EDGE: ReadonlyArray<readonly [number, number, number]> = [[0.468, 0.12, 0.0012], [0.547, 0.168, 0.0012], [0.64, 0.176, 0.0012], [0.722, 0.136, 0.0012]];
+
+/** Lofts a closed solid through cross-sections of four points each, mirrored in x. Facets, like hammered iron. */
+function loft(sections: typeof AXE_CHEEK) {
+  const p: number[] = [];
+  const at = (s: number, i: number, side: number) => { const [y, z, x] = sections[s][i]; return [x * side, y, z]; };
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => p.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const last = sections.length - 1;
+  for (let s = 0; s < last; s++) {
+    for (let i = 0; i < 3; i++) {
+      quad(at(s, i, 1), at(s, i + 1, 1), at(s + 1, i + 1, 1), at(s + 1, i, 1));
+      quad(at(s + 1, i, -1), at(s + 1, i + 1, -1), at(s, i + 1, -1), at(s, i, -1));
+    }
+    quad(at(s, 3, 1), at(s, 3, -1), at(s + 1, 3, -1), at(s + 1, 3, 1));
+    quad(at(s, 0, -1), at(s, 0, 1), at(s + 1, 0, 1), at(s + 1, 0, -1));
+  }
+  for (let i = 0; i < 3; i++) {
+    quad(at(0, i, -1), at(0, i + 1, -1), at(0, i + 1, 1), at(0, i, 1));
+    quad(at(last, i, 1), at(last, i + 1, 1), at(last, i + 1, -1), at(last, i, -1));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const AXE_ROLL = -0.95;
+
+/** The Iron Axe: a bearded head forged round its eye, a ground edge, and an ash haft wedged through the top. */
+function forgedAxe(g: THREE.Group, grip: THREE.Material) {
+  const ash = lam(0x6c5038);
+  const iron = new THREE.MeshStandardMaterial({ color: 0x74716d, metalness: 0.4, roughness: 0.62 });
+  const ground = new THREE.MeshStandardMaterial({ color: 0xc6c2ba, metalness: 0.55, roughness: 0.36 });
+  // oval in the hand, a touch thicker at the foot, and standing proud of the eye with an iron wedge driven in
+  const haft = new THREE.CylinderGeometry(0.019, 0.022, 0.72, 6);
+  haft.scale(0.85, 1, 1.15);
+  g.add(mesh(haft, ash, 0, 0.27, 0));
+  const foot = new THREE.CylinderGeometry(0.0222, 0.027, 0.05, 6);
+  foot.scale(0.85, 1, 1.15);
+  g.add(mesh(foot, ash, 0, -0.105, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.05, 6), ash, 0, 0.665, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.006, 0.014, 0.03), ground, 0, 0.691, 0));
+  const wrap = new THREE.CylinderGeometry(0.0235, 0.025, 0.17, 6, 1, true);
+  wrap.scale(0.88, 1, 1.12);
+  g.add(mesh(wrap, grip, 0, 0.03, 0));
+  g.add(mesh(loft(AXE_CHEEK), iron));
+  g.add(mesh(loft([AXE_CHEEK[AXE_CHEEK.length - 1], AXE_EDGE]), ground));
+  // rolled in the fist: straight ahead, its owner sees only the thin of the blade and takes it for a spear
+  g.rotation.y = AXE_ROLL;
 }
 
 /** Weapons and shields without a hand-made model: built from their family and tier. */
@@ -184,7 +285,8 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       const big = d.family === "greatsword";
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.024, big ? 0.34 : 0.2, 6), grip, 0, big ? -0.04 : 0.02, 0));
       g.add(mesh(new THREE.SphereGeometry(big ? 0.05 : 0.04, 6, 5), phong(0x8a6a40), 0, big ? -0.22 : -0.1, 0));
-      g.add(mesh(new THREE.BoxGeometry(big ? 0.34 : 0.24, 0.035, 0.05), phong(d.tier >= 6 ? 0x1c1c20 : 0x55595e), 0, 0.13, 0));
+      g.add(mesh(new THREE.BoxGeometry(big ? 0.34 : 0.24, 0.035, 0.05), phong(isGrave(id) ? GRAVE.bone : d.tier === 6 ? 0xb89244 : d.tier > 6 ? 0x1c1c20 : 0x55595e), 0, 0.13, 0));
+      if (isGrave(id)) g.add(mesh(new THREE.OctahedronGeometry(0.035), phong(GRAVE.verdigris, 80), 0, 0.135, 0.035));
       const b = blade(big ? 1.15 : 0.88, big ? 0.095 : 0.07, metal, 100);
       b.position.y = 0.14;
       g.add(b);
@@ -193,22 +295,28 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
     }
     case "dagger": {
       g.add(mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.14, 6), grip, 0, 0.02, 0));
-      g.add(mesh(new THREE.BoxGeometry(0.14, 0.025, 0.04), phong(0x55595e), 0, 0.1, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.14, 0.025, 0.04), phong(isGrave(id) ? GRAVE.bone : 0x55595e), 0, 0.1, 0));
       const b = blade(0.32, 0.055, metal, 100);
       b.position.y = 0.11;
       g.add(b);
       break;
     }
     case "axe": {
+      if (id === "wpn_iron_axe") {
+        forgedAxe(g, grip);
+        break;
+      }
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.78, 6), lam(0x6a4e34), 0, 0.28, 0));
       const head = mesh(new THREE.BoxGeometry(0.03, 0.2, 0.22), phong(metal, 80), 0, 0.6, 0.1);
       g.add(head);
       g.add(mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 10, 1, false, 0, Math.PI), phong(metal, 90), 0, 0.6, 0.2, 0, 0, Math.PI / 2));
+      if (isGrave(id)) g.add(mesh(new THREE.ConeGeometry(0.035, 0.17, 5), phong(GRAVE.bone), 0, 0.73, 0));
       break;
     }
     case "mace": {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.6, 6), grip, 0, 0.2, 0));
       g.add(mesh(new THREE.SphereGeometry(0.075, 8, 6), phong(metal, 80), 0, 0.53, 0));
+      if (d.tier === 6) g.add(mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 8), phong(0xb89244, 70), 0, 0.43, 0));
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         g.add(mesh(new THREE.BoxGeometry(0.02, 0.14, 0.06), phong(metal, 80), Math.cos(a) * 0.07, 0.53, Math.sin(a) * 0.07, 0, -a, 0));
@@ -234,13 +342,25 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       break;
     }
     case "shield": {
+      if (id === "arm_gi_shield") {
+        // the Grave Iron Ward: a tall coffin of a shield, bone-crossed
+        const coffin = (k: number, depth: number) => {
+          const sh = new THREE.Shape([[-0.17, 0.4], [0.17, 0.4], [0.27, 0.2], [0.14, -0.4], [-0.14, -0.4], [-0.27, 0.2]].map(([x, y]) => new THREE.Vector2(x * k, y * k)));
+          return new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+        };
+        g.add(mesh(coffin(1.06, 0.04), phong(GRAVE.bone, 20)));
+        g.add(mesh(coffin(0.94, 0.06), phong(GRAVE.metal, 60)));
+        for (const [bw, bh, y] of [[0.055, 0.66, 0], [0.4, 0.055, 0.17]] as const) g.add(mesh(new THREE.BoxGeometry(bw, bh, 0.02), phong(GRAVE.bone, 20), 0, y, 0.038));
+        g.add(mesh(new THREE.OctahedronGeometry(0.065), phong(GRAVE.verdigris, 90), 0, 0.17, 0.055));
+        break;
+      }
       if (id === "arm_steel_kite") {
-        const s = mesh(new THREE.CylinderGeometry(0.3, 0.12, 0.8, 4, 1), phong(0x9aa0a6, 70), 0, 0, 0, Math.PI / 2, Math.PI / 4, 0);
-        s.scale.set(1, 1, 0.18);
-        g.add(s);
+        // wide at the shoulders, narrow at the foot, flat: turned and flattened in the geometry so it stands upright, face on +z
+        const kite = new THREE.CylinderGeometry(0.3, 0.12, 0.74, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.18);
+        g.add(mesh(kite, phong(0x9aa0a6, 70)));
       } else {
-        g.add(mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.07, 6), phong(0x6a6e74, 60), 0, 0, 0, Math.PI / 2, 0, 0));
-        g.add(mesh(new THREE.TorusGeometry(0.33, 0.025, 5, 6), phong(0x3a3c40), 0, 0, 0));
+        g.add(mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.07, 6), phong(0x8a94a4, 60), 0, 0, 0, Math.PI / 2, 0, 0));
+        g.add(mesh(new THREE.TorusGeometry(0.33, 0.025, 5, 6), phong(0x8a7a5a), 0, 0, 0));
       }
       g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 8), phong(0x55595e), 0, 0, 0.05, Math.PI / 2, 0, 0));
       break;
@@ -270,7 +390,7 @@ function loadHeldGeometry(url: string) {
   if (!p) {
     // the loader pulls in the whole engine: it is imported when first needed, so that this file stays light for its tests
     p = import("../engine/models").then(({ loadModel }) => loadModel(url)).then(
-      (tpl) => flatten(tpl.scene, heldMat).geometry,
+      (tpl) => flatten(tpl.scene, heldMat, true).geometry,
       () => null,
     );
     glbGeo.set(url, p);

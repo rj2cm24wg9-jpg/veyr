@@ -514,6 +514,11 @@ test("starter: every edge The Bell Rang accepts is an edge to Tanic, the castle 
   assert.equal(holdsEdge([{ uid: "i1", def: "wpn_fists", count: 1, equipped: false }]), false);
 });
 
+test("no side quest below level 5 walks the player into a boss's arena", () => {
+  for (const q of QUESTS) if (!q.main && q.level < 5) for (const s of q.steps) if (s.k === "reach" && s.x !== undefined && s.z !== undefined)
+    for (const b of Object.values(BOSSES)) if (b.zone === s.zone) assert.ok(Math.hypot(s.x - b.x, s.z - b.z) - (s.r ?? 10) > b.r, `${q.id}: "${s.text}" can be done outside ${b.id}'s ring`);
+});
+
 test("Maren's Name leads to a headstone that stands in shared worlds", () => {
   const step = QUESTS.find((q) => q.id === "q_marens_name")!.steps[0] as { x: number; z: number };
   const stone = GRAVES.find((g) => g.x === step.x && g.z === step.z);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
@@ -9,6 +10,14 @@ import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
+import { loadModel } from "../../engine/models";
+import { meshy19Url } from "../../engine/meshy19";
+import { banditSack, buildBanditFire } from "../bandit-fire";
+import { banditCrate } from "../bandit-crate";
+import { banditGatePole } from "../bandit-gate";
+import { buildBanditRest } from "../bandit-rest";
+import { buildBanditSpit } from "../bandit-spit";
+import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
 import {
@@ -515,7 +524,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   for (const [x, z] of [[12.8, 6.4], [13.4, 5.6], [-11.4, -6.2]] as const) barrel(ctx, W(x), z);
   sack(ctx, W(10.4), -11.4);
   hay(ctx, W(16.6), -12.4, 0.4);
-  root.add(signpost(ctx, W(-12.6), 2.6, Math.PI / 2, new THREE.MeshLambertMaterial({ map: signTex("trade"), vertexColors: true })));
+  root.add(signpost(ctx, W(-12.6), 2.6, Math.PI / 2, surface({ map: signTex("trade"), vertexColors: true })));
 
   // ------------------------------------------------------------ Holt's smithy (anvil at the blacksmith spot, hearth by the forge)
   {
@@ -540,7 +549,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     const cp = f.at(4.4, 0, 0.6);
     for (let i = 0; i < 3; i++) crate(ctx, cp.x + i * 0.3, cp.z - i * 0.5, 0.6, rot + i);
     const sp = f.at(4.0, 0, 3.4);
-    root.add(signpost(ctx, sp.x, sp.z, rot, new THREE.MeshLambertMaterial({ map: signTex("anvil"), vertexColors: true })));
+    root.add(signpost(ctx, sp.x, sp.z, rot, surface({ map: signTex("anvil"), vertexColors: true })));
     // a coal heap (Holt's quest is about coal)
     const coal = rockGeo(71, false, 0x2a2828);
     const cpos = f.at(-4.2, 0, 1.6);
@@ -631,7 +640,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       col.box(W(x), z, 2.0, 0.8, a);
     }
     lamp(ctx, W(23.2), 17.0, Math.PI);
-    root.add(signpost(ctx, W(29.6), 20.4, Math.PI, new THREE.MeshLambertMaterial({ map: signTex("bed"), vertexColors: true })));
+    root.add(signpost(ctx, W(29.6), 20.4, Math.PI, surface({ map: signTex("bed"), vertexColors: true })));
   }
 
   // ------------------------------------------------------------ Castellan Voss's hall
@@ -1006,7 +1015,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     fence(ctx, [[W(-78), -64], [W(-72), -64], [W(-72), -72], [W(-78), -72], [W(-78), -68.6]]);
     cabbages(ctx, W(-113), -55.6, 3.0, 2.4);
     lamp(ctx, W(-91.4), -55.2, Math.PI);
-    root.add(signpost(ctx, W(-66), -9, Math.PI * 0.8, new THREE.MeshLambertMaterial({ map: signTex("trade"), vertexColors: true })));
+    root.add(signpost(ctx, W(-66), -9, Math.PI * 0.8, surface({ map: signTex("trade"), vertexColors: true })));
   }
 
   // ------------------------------------------------------------ the bandit camp on the old quarry road
@@ -1049,16 +1058,31 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>;
   {
-    tent(105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52);
-    tent(88.4, -70.6, 0.4, 2.4, 0x6a5a48);
-    tent(106.8, -91.6, -0.8, 2.6, 0x8a7a5a);
-    tent(82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a);
-    campfire(91.6, -79.4);
+    for (const [x, z, rot, w, color] of [
+      [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
+      [106.8, -91.6, -0.8, 2.6, 0x8a7a5a], [82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a],
+    ] as const) {
+      banditTent(put, ctx, F(x, z, rot), w, color, { x: W(91.6), z: -79.4 });
+      col.box(W(x), z, w, 2.6, rot);
+    }
+    const turner = MOB_SPAWNS.find((m) => m[0] === "kb2")!; // of the five, the one whose place is beside it
+    campSpit = buildBanditSpit(put, ctx, F(91.6, -82.1), M.flat, new THREE.Vector3(W(turner[2]), 0, turner[3]), () => loadModel(meshy19Url("over_prop_roast_a.glb")).then((m) => m.scene));
+    // a log across the fire from the road, for whoever has cleared the camp
+    campRest = buildBanditRest(put, ctx, F(93.55, -78.75, Math.atan2(-1.95, -0.65)), new THREE.Vector3(W(91.6), 0, -79.4), env, (at, near) => campFire.foe(at, near));
+    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat, campRest.places);
+    col.box(W(91.6), -82.1, 0.5, 2.3, 0);
+    col.circle(W(91.6), -79.4, 0.8);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 200, 250, 5);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 285, 335, 6);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 20, 70, 7);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 100, 150, 8);
+    // the way in, where the road from the west passes between the stakes
+    for (const [z, side] of [[-76, 1], [-84.6, -1]] as const) {
+      banditGatePole(put, ctx, F(77.2, z), side);
+      col.circle(W(77.2), z, 0.3);
+    }
     // the strongbox: iron-bound oak, padlocked
     const sb = CACHE_DEFS.find((c) => c.id === "bandit_strongbox");
     if (sb) {
@@ -1074,15 +1098,18 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       col.box(W(bx), bz, 1.2, 0.8, 0.25);
       anchors.strongbox = new THREE.Vector3(W(sb.x), hL(sb.x, sb.z), sb.z);
     }
-    for (const [x, z] of [[100.4, -80.2], [101.2, -79.6], [89.4, -86.6]] as const) crate(ctx, W(x), z, 0.7, x);
+    for (const [x, z, how] of [[100.4, -80.2, "open"], [101.2, -79.6, "roped"], [89.4, -86.6, "ajar"]] as const) {
+      banditCrate(put, ctx, F(x, z, x), how);
+      col.circle(W(x), z, 0.42);
+    }
     for (const [x, z] of [[99.2, -86.4], [84.6, -74.2]] as const) barrel(ctx, W(x), z);
-    for (const [x, z] of [[93.8, -74.2], [90.2, -76.4]] as const) sack(ctx, W(x), z);
+    for (const [x, z, lean] of [[93.8, -74.2, 0.1], [90.2, -76.4, -0.24]] as const) banditSack(put, ctx, F(x, z, x * 3), lean);
     // a stolen cart of quarry stone, and the stone they took as toll
-    cart(ctx, W(80.2), -79.0, Math.PI / 2 - 0.2);
+    cart(ctx, W(79.8), -74.4, Math.PI / 2 + 0.35); // clear of the road, so the fire is seen from it
     for (let k = 0; k < 5; k++) put(ctx, "stoneGrey", boxUV(0.9, 0.5, 0.6, 1, 1), F(103.6 + (k % 3) * 0.95, -84.6 + Math.floor(k / 3) * 0.7), 0, 0.25 + Math.floor(k / 3) * 0.5, 0, 0, k * 0.2, 0, 0xc0c0c0);
     col.box(W(104.6), -84.3, 3.0, 1.4, 0);
     // bedrolls
-    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) box("flat", 0.8, 0.12, 1.9, F(x, z, a), 0, 0.06, 0, 0, 0, 0, 0x6a5a48, false);
+    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) bed(put, ctx, F(x, z, a), 0, 0, 0, 0x6a5a48);
     anchors.banditCamp = new THREE.Vector3(W(CAMP.x), hL(CAMP.x, CAMP.z), CAMP.z);
   }
   // the roadside ambush on the Kingsroad: a broken cart, a lean-to
@@ -1206,7 +1233,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ the causeway, the chain and its seal
   const chain = { open: env.flag("causeway"), p: env.flag("causeway") ? 1 : 0, sounded: env.flag("causeway") };
   const chainLinks = 26;
-  const linkMat = new THREE.MeshPhongMaterial({ color: 0x3a3b3e, shininess: 50, specular: 0x666666 });
+  const linkMat = surface({ color: 0x5a5c61, roughness: 0.48, metalness: 0.85 });
   const linkGeo = new THREE.TorusGeometry(0.13, 0.042, 5, 10);
   linkGeo.scale(1.55, 1, 1);
   const links = new THREE.InstancedMesh(linkGeo, linkMat, chainLinks);
@@ -1215,10 +1242,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   root.add(links);
   const seal = new THREE.Group();
   {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 14), new THREE.MeshLambertMaterial({ color: 0x8e2f2f }));
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 14), surface({ color: 0x8e2f2f, roughness: 0.42 }));
     disc.rotation.x = Math.PI / 2;
     disc.position.y = -0.34;
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.02), new THREE.MeshLambertMaterial({ color: 0x2f3a4a }));
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.02), surface({ color: 0x2f3a4a }));
     ribbon.position.y = -0.14;
     seal.add(disc, ribbon);
     root.add(seal);
@@ -1263,7 +1290,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(-22), -150, 0.3);
     col.box(W(0), CHAIN_Z, postX * 2, 0.6, 0, () => !chain.open);
     anchors.causeway = new THREE.Vector3(W(0), DECK_H, CHAIN_Z);
-    root.add(signpost(ctx, W(-4.2), -118, Math.PI, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
+    root.add(signpost(ctx, W(-4.2), -118, Math.PI, surface({ map: signTex("north"), vertexColors: true })));
   }
   const linkM = new THREE.Matrix4();
   const linkQ = new THREE.Quaternion();
@@ -1339,9 +1366,9 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     box("stone", 0.72, 0.3, 0.55, f, 0, 0.78, 0, 0, 0.25, 0, 0xb0a5a0);
     col.circle(f.x, f.z, 0.7);
   }
-  root.add(signpost(ctx, W(-150), 4.2, -Math.PI / 2, new THREE.MeshLambertMaterial({ map: signTex("east"), vertexColors: true })));
-  root.add(signpost(ctx, W(6.2), 60.4, Math.PI * 0.85, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
-  root.add(signpost(ctx, W(58.6), 152, Math.PI, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
+  root.add(signpost(ctx, W(-150), 4.2, -Math.PI / 2, surface({ map: signTex("east"), vertexColors: true })));
+  root.add(signpost(ctx, W(6.2), 60.4, Math.PI * 0.85, surface({ map: signTex("north"), vertexColors: true })));
+  root.add(signpost(ctx, W(58.6), 152, Math.PI, surface({ map: signTex("north"), vertexColors: true })));
   for (const [x, z] of [[-120, 3.8], [-82, -3.8], [30, 62.8], [3.6, -88]] as const) {
     const f = F(x, z, r() * 3);
     box("stone", 0.5, 1.0, 0.36, f, 0, 0.4, 0, 0, 0, 0.03, 0xd8d0c0);
@@ -1574,7 +1601,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   batch.build(root);
 
   // banners: one mesh, one material, waved per vertex
-  const bannerMat = new THREE.MeshLambertMaterial({ map: bannerTex(), side: THREE.DoubleSide });
+  const bannerMat = surface({ map: bannerTex(), side: THREE.DoubleSide });
   const bannerGeos: THREE.BufferGeometry[] = [];
   const bannerInfo: { start: number; count: number; nx: number; nz: number; h: number; w: number; ph: number }[] = [];
   let vcount = 0;
@@ -1606,8 +1633,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     }
   }
 
-  // only some chimneys smoke (it is a town, not a kiln)
-  const smoke = ctx.smoke.filter((_, i) => i % 2 === 0);
+  // only some chimneys smoke (it is a town, not a kiln); the bandits' fire always does
+  const smoke = ctx.smoke.filter((s, i) => i % 2 === 0 || campFire.smoke.includes(s));
 
   // ------------------------------------------------------------ places
   const regions: Record<string, [string, string]> = {
@@ -1670,6 +1697,9 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ per frame
   const update = (dt: number, t: number) => {
     sails.rotation.z -= dt * 0.55;
+    campSpit.turn(root, t);
+    campFire.tend(root, dt, t);
+    campRest.tend(dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1720,6 +1750,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
+    interacts: [campRest.interact],
     update,
   };
 }

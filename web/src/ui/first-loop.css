@@ -1,0 +1,48 @@
+/* the first loop's card, in the quest tracker's slot */
+.vm-loop .vm-loop-body { display: grid; gap: 4px; padding: 0 4px 2px 23px; text-align: left; }
+.vm-loop .vm-loop-body > span { color: var(--parch); font-size: var(--fs-body-s); line-height: 1.25; }
+.vm-loop .vm-loop-body > .vm-loop-pay { color: #f0d79a; }
+.vm-loop-needs { display: flex; flex-wrap: wrap; gap: 5px; }
+.vm-loop-needs em { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border-radius: var(--r-sm); font-style: normal; font-size: var(--fs-body-s); color: #f0e3c8; background: rgba(20, 16, 13, 0.86); border: 1px solid rgba(var(--gold-rgb), 0.4); text-shadow: none; }
+.vm-loop-needs .is-got { background: #424d2e; border-color: #8a9a5e; }
+.vm-loop-pips { display: flex; gap: 4px; padding: 3px 4px 2px 23px; }
+.vm-loop-pips i { flex: 1; max-width: 34px; height: 4px; border-radius: 2px; background: rgba(231, 220, 200, 0.28); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.vm-loop-pips .is-now { background: var(--gold); }
+.vm-loop-pips .is-past { background: #8a9a5e; }
+.vm-loop.is-done .vm-tracker-mark { background: #8a9a5e; border-color: #b7c58a; }
+.vm-loop-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#root .vm-loop .vm-loop-sr { padding: 0; }
+.vm-top .vm-loop .vm-loop-body, .vm-top .vm-loop .vm-loop-pips { padding-left: 19px; }
+.vm-loop .vm-tracker-head:has(.vm-loop-of) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.vm-loop-of { display: none; font-size: var(--fs-small); color: #f0e3c8; }
+/* phones: the tracker has no frame there, so the words get a soft dark ground of their own */
+#root .vm-top .vm-loop { padding: 3px 6px 4px; border-radius: var(--r-sm); background: linear-gradient(90deg, rgba(14, 12, 10, 0.74), rgba(14, 12, 10, 0.6)); }
+@media (orientation: landscape) and (max-height: 500px) {
+  /* the thumb stick starts right below: the count by the title stands in for the row of pips */
+  .vm-loop-pips { display: none; }
+  .vm-loop-of { display: inline; }
+  .vm-loop .vm-loop-body { gap: 1px; padding-bottom: 0; }
+  .vm-loop .vm-loop-body > span { line-height: 1.12; }
+  .vm-loop-needs em { padding-block: 0; line-height: 1.12; }
+  .vm-loop-needs em svg, .vm-loop-needs em img { width: 15px; height: 15px; }
+  #root .vm-top .vm-loop { padding-block: 1px 2px; }
+}
+.vm-loop-act { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin: 6px 4px 4px 23px; padding: 0 16px 0 11px; border: 1px solid #f0d79a; border-radius: var(--r-sm); background: linear-gradient(180deg, #d9a441, #a8742a); color: #1d150c; font: inherit; font-size: var(--fs-body); font-weight: 700; text-shadow: none; cursor: pointer; pointer-events: auto; }
+.vm-loop-act:focus-visible { outline: 2px solid #fff1cf; outline-offset: 2px; }
+.vm-top .vm-loop .vm-loop-act { margin-left: 19px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  /* three things to gather stay on one row: a second would reach the thumb stick */
+  #root .vm-top .vm-loop:has(.vm-loop-needs em:nth-child(3)) { width: max-content; max-width: 292px; }
+  .vm-loop-needs:has(em:nth-child(3)) { flex-wrap: nowrap; white-space: nowrap; }
+  /* the last card says the most: one line each, wider instead of taller */
+  #root .vm-top .vm-loop.is-done { width: max-content; max-width: 330px; }
+  /* no room under the card before the thumb stick: the button stands beside it */
+  #root .vm-top .vm-loop { position: relative; }
+  .vm-top .vm-loop .vm-loop-act { position: absolute; left: 100%; top: 0; margin: 0 0 0 8px; white-space: nowrap; }
+}
+/* the small completion moment when the first morning's notice is taken */
+.vm-dawn-won { position: fixed; left: 50%; top: 69%; transform: translateX(-50%); z-index: 20; pointer-events: none; text-align: center; white-space: nowrap; padding: 10px 40px; color: #f6ead0; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); background: linear-gradient(90deg, transparent, rgba(40, 24, 44, 0.82) 22%, rgba(40, 24, 44, 0.82) 78%, transparent); animation: vm-dawn-won 3.6s ease both; }
+.vm-dawn-won small { display: block; color: var(--gold); letter-spacing: 0.18em; text-transform: uppercase; }
+.vm-dawn-won b { font-size: 1.7rem; font-weight: 600; }
+@keyframes vm-dawn-won { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@media (orientation: portrait) { .vm-dawn-won { top: 61%; } }

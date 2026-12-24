@@ -4,6 +4,9 @@ import { DigField, EYE_GAP, type Cell } from "../world/digField.ts";
 import { isOre, MATTER, type Matter } from "../data/strata.ts";
 import * as THREE from "three";
 import { buildPiece, daylight, type Built, DigView, type Piece, pieceOf, type Sight, sightFrom, squareOpen } from "./digMesh.ts";
+import { FarSmall } from "./far-small.ts";
+import { setLowTierModels } from "./lowTier.ts";
+import { NodeBatch } from "../world/node-batch.ts";
 
 const isGem = (m: Matter) => m === "amethyst" || m === "sapphire" || m === "ruby";
 const bounds = { minX: -64, maxX: 64, minZ: -64, maxZ: 64 };
@@ -545,4 +548,58 @@ test("down a hole the surface is left out of the drawing, and is back the moment
   assert.equal(asked, 8, "whoever asked before is still told");
   view.dispose();
   assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5]), all.map((o) => o.name || "crowd").join());
+});
+
+test("on Low, what the far savers join and leave out is right down a hole and whole again above it", () => {
+  setLowTierModels(() => true);
+  const f = new DigField(() => 20, bounds, () => null, 3), scene = new THREE.Scene(), land = new THREE.Group();
+  scene.fog = new THREE.FogExp2(0xffffff, 0.007);
+  const view = new DigView(f, { lawnMaterial: new THREE.MeshLambertMaterial(), lawnAt: lawn, hide: () => {}, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 8 });
+  scene.add(land.add(view.group));
+  const put = (x: number, y: number, color = 0xffffff) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshLambertMaterial({ color }));
+    m.position.set(x, y, 0.5);
+    land.add(m);
+    return m;
+  };
+  // one of its kind and far off; two alike on the grass; two alike of which one was dropped in the passage; stones to gather
+  const post = put(165, 20.4), rails = [put(8, 20.4, 0xff0000), put(14, 20.4, 0xff0000)], sacks = [put(10, 20.4, 0x00ff00), put(-50, 8.4, 0x00ff00)];
+  const holder = (x: number) => { const h = new THREE.Group(); h.position.set(x, 20.2, 0.5); h.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshLambertMaterial())); land.add(h); return h.children[0] as THREE.Mesh; };
+  const stones = new NodeBatch([holder(60), holder(-59.5)], new THREE.MeshLambertMaterial());
+  land.add(stones);
+  scene.updateMatrixWorld(true);
+  const far = new FarSmall(land, () => 390);
+  land.add(far);
+  for (let i = -60; i < 60; i++) for (const j of [8, 9]) f.dig([i, j, 0]);
+  for (let j = 10; j < 20; j++) f.dig([-60, j, 0]); // the way in
+  view.refresh();
+  const inside = new Set<THREE.Object3D>();
+  const look = (x: number, y: number, at: [number, number, number], frames = 14) => {
+    const camera = new THREE.PerspectiveCamera(60, 2, 0.1, 1500), hook = [{ shadowMap: { enabled: false } }, scene, camera, null] as unknown as Parameters<typeof scene.onBeforeRender>;
+    camera.position.set(x, y, 0.5); camera.lookAt(...at); camera.updateMatrixWorld();
+    for (let n = 0; n < frames; n++) {
+      view.update(x, y - 1.5, 0.5, 2);
+      scene.updateMatrixWorld();
+      scene.onBeforeRender(...hook);
+      far.update(camera);
+      inside.clear();
+      scene.traverse((o) => { if (o.layers.test(camera.layers)) inside.add(o); });
+      scene.onAfterRender(...hook);
+    }
+    const bunch = (m: THREE.Mesh) => far.children.find((b) => (b as unknown as { members: { mesh: THREE.Mesh }[] }).members.some((q) => q.mesh === m));
+    return (m: THREE.Mesh) => inside.has(m) || (!!bunch(m) && inside.has(bunch(m)!));
+  };
+  const along: [number, number, number] = [59, 9.4, 0.5];
+  let seen = look(-59.5, 22, [59, 21, 0.5]);
+  assert.ok(!seen(post) && seen(rails[0]) && seen(stones), "from the grass, all but what is too far to make out");
+  seen = look(-55, 9.5, along);
+  assert.ok(!seen(post) && !seen(rails[0]) && !seen(stones), "along the passage, nothing that stands on the grass");
+  assert.ok(seen(sacks[1]), "but what lies in the passage, though it is drawn as one with another up above");
+  assert.ok(look(-59.5, 9.5, [-59.4, 30, 0.5])(stones), "up the shaft, a stone at its lip");
+  look(55, 9.5, along); // the post comes near enough to be made out while there is rock between
+  seen = look(55, 22, [165, 21, 0.5]);
+  assert.ok(seen(post), "a thing that came near while one was below was never drawn again");
+  assert.ok(seen(rails[0]) || seen(stones));
+  view.dispose();
+  setLowTierModels(() => false);
 });

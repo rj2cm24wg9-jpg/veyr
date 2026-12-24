@@ -1035,8 +1035,9 @@ export class DigView {
     of.onAfterRender = (...a) => { this.showAll(); after.apply(of, a); };
     this.scene = { of, before, after, mine };
   }
+  /** Puts back what was left out. What someone else decided about a thing while it was being drawn (far-small.ts) stands. */
   private showAll() {
-    for (const { o, mask } of this.unseen) o.layers.mask = mask;
+    for (const { o, mask } of this.unseen) if (o.layers.mask === 0) o.layers.mask = mask;
     this.unseen.length = 0;
   }
   /**
@@ -1083,9 +1084,15 @@ export class DigView {
     // marks that are drawn over everything are meant to be seen through rock
     if (Array.isArray(mat) || !mat.depthTest) return true;
     if (mat === this.opts.lawnMaterial && m.parent !== this.group) return !!mouth;
+    // things that look alike and are drawn as one (together.ts) stand anywhere: each is looked for by itself
+    const joined = (m as unknown as { members?: readonly { mesh: THREE.Mesh }[] }).members;
+    if (joined) return joined.some((q) => this.near(q.mesh, !!mouth));
     if (!m.frustumCulled) return !!mouth || tagOf(m).cat !== "sky";
+    return this.near(m, !!mouth);
+  }
+  private near(m: THREE.Mesh, mouth: boolean) {
     const box = this.boxOf(m);
-    return box.intersectsBox(this.room) && m.parent !== this.group || (!!mouth && this.mouth.intersectsBox(box));
+    return box.intersectsBox(this.room) && m.parent !== this.group || (mouth && this.mouth.intersectsBox(box));
   }
   /** Bounds in the world. A crowd of copies is measured again only when copies have been moved or their number has changed. */
   private boxOf(m: THREE.Mesh) {
@@ -1093,6 +1100,11 @@ export class DigView {
     if (posed.isSkinnedMesh) {
       if (!posed.boundingSphere) posed.computeBoundingSphere();
       return posed.boundingSphere!.getBoundingBox(this.box).applyMatrix4(m.matrixWorld);
+    }
+    const batch = m as unknown as THREE.BatchedMesh;
+    if (batch.isBatchedMesh) {
+      if (!batch.boundingBox) batch.computeBoundingBox();
+      return this.box.copy(batch.boundingBox!).applyMatrix4(m.matrixWorld).expandByScalar(0.5);
     }
     if (!g.boundingBox) g.computeBoundingBox();
     if (!copies.isInstancedMesh) return this.box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld).expandByScalar(0.5);

@@ -10,7 +10,7 @@ import type { Ctx } from "./props";
 
 /**
  * Hearthfen's lantern round. As night comes on the village's lanterns are lit one after another, from Corrin's stall
- * outwards, and at dawn they go out in the same order. The hung ones can be put out and lit again by hand.
+ * outwards, and at dawn they go out in reverse. The hung ones can be put out and lit again by hand.
  *
  * The round is read off the world's clock, so everyone in a realm sees the same one. What a player does by hand is
  * theirs alone: it is not saved or sent, and the next dusk or dawn takes the lantern back.
@@ -18,7 +18,9 @@ import type { Ctx } from "./props";
  * Draws: the flames, pools and moths share one instanced mesh with the village's halos, which it takes over from the
  * game's own halo points. One draw replaces one draw.
  */
-const FIRST = 0.02, LAST = 0.3, REACH = 2.1;
+// between the noticeboard's lantern and your own window (engine/home-windows.ts)
+export const FIRST = 0.09, LAST = 0.18;
+const REACH = 2.1;
 const HALO = 0, FLAME = 1, POOL = 2, MOTH = 3;
 const hung = new WeakSet<Vector3>();
 /** Marks a lamp a player can reach up to. */

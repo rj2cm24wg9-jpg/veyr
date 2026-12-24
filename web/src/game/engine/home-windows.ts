@@ -8,8 +8,9 @@ import * as THREE from "three";
  */
 
 /**
- * Dusk spreads outward from the noticeboard: its lantern first (turn 0), then your own window, then each neighbour
- * by how far their door is from the board.
+ * Dusk spreads outward from the noticeboard: its lantern first (turn 0), then the well and market lanterns
+ * (hearthfen-lanterns.ts), then your own window, then each neighbour by how far their door is from the board.
+ * Dawn runs it backwards.
  */
 export const NOTICE_TURN = 0;
 
@@ -60,7 +61,7 @@ const paneColor = (turn: number) => new THREE.Color().setRGB(1, 0, turn);
 export const noticePaneColor = () => paneColor(NOTICE_TURN);
 
 /** Where on the game's lamp level (0 to 1) a home with this turn starts and finishes lighting. */
-export const homeLightsAt = (turn: number) => [0.04 + turn * 0.6, 0.16 + turn * 0.6] as const;
+export const homeLightsAt = (turn: number) => [0.02 + turn * 0.9, 0.08 + turn * 0.9] as const;
 
 /** A halo that comes up with its own window or lantern, not with the sky: `turn` as the glass has it. */
 export const turnGlow = (at: { x: number; y: number; z: number }, size: number, turn: number) => ({ x: at.x, y: at.y, z: at.z, size, color: 0xffa040, turn });

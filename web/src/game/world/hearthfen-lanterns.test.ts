@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BoxGeometry, BufferGeometry, Color, DirectionalLight, Group, Mesh, Points, Scene, ShaderMaterial, Vector3, Float32BufferAttribute } from "three";
-import { waking } from "../engine/home-windows.ts";
+import { NOTICE_TURN, OWN_HOME, homeLightsAt, homeTurn, wakeTurn, waking } from "../engine/home-windows.ts";
 import { Colliders } from "./collide.ts";
-import { Round, buildLanterns, byHand, findPanes, inReach, walk } from "./hearthfen-lanterns.ts";
+import { FIRST, LAST, Round, buildLanterns, byHand, findPanes, inReach, walk } from "./hearthfen-lanterns.ts";
 import { MARKET, buildMarket } from "./hearthfen-market.ts";
 import { buildWell } from "./hearthfen-well.ts";
 import type { Ctx } from "./props";
@@ -25,6 +25,16 @@ describe("the lantern round", () => {
     counts.forEach((c, i) => assert.ok(!i || (c >= counts[i - 1] && c - counts[i - 1] <= 1), "one at a time"));
     run(r, 0, 2);
     assert.deepEqual([...r.level], Array(8).fill(0));
+  });
+  it("takes its place between the noticeboard's lantern and your window, at dusk and at dawn", () => {
+    const [, board] = homeLightsAt(NOTICE_TURN), [mine] = homeLightsAt(homeTurn(OWN_HOME));
+    assert.ok(board < FIRST && LAST < mine);
+    const [, boardDawn] = homeLightsAt(wakeTurn(NOTICE_TURN)), [mineDawn] = homeLightsAt(wakeTurn(homeTurn(OWN_HOME)));
+    assert.ok(boardDawn < FIRST && LAST < mineDawn);
+    const r = new Round(8), order: number[] = [];
+    r.step(1, 0.05);
+    for (let n = 1; n >= 0; n -= 0.001) { const was = [...r.lit]; r.step(n, 0.05); was.forEach((on, i) => { if (on && !r.lit[i]) order.push(i); }); }
+    assert.deepEqual(order, [7, 6, 5, 4, 3, 2, 1, 0], "at dawn the last lit goes out first");
   });
   it("is already burning for a player who arrives at night", () => {
     const r = new Round(3);

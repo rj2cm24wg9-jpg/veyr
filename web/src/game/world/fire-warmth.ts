@@ -1,4 +1,4 @@
-import { Object3D, Quaternion, Vector3, type Material, type SkinnedMesh } from "three";
+import { Object3D, Quaternion, Vector3, type Bone, type Material, type SkinnedMesh } from "three";
 
 /**
  * Men at their ease by the bandits' fire turn to it and hold out their hands. Looks only: this never asks a bandit what
@@ -18,8 +18,11 @@ export const RISE = 24;
 const HAUNT = 4.4; // a man at his ease stays within 4 m of where he belongs, and nobody else in the camp comes so near it
 const OUTLAWS = new Set(["ragged", "cutthroat", "packman", "bandit"]); // the bodies' own material names
 
-/** A place to sit: on the ground at `at`, facing `yaw`, right hand on `hand` (which moves), for the man who belongs at `home`. */
+/** The turner's place: on the ground at `at`, facing `yaw`, right hand on `hand` (which moves), for the man who belongs at `home`. */
 export interface Seat { at: Vector3; yaw: number; hand: Vector3; home: Vector3 }
+
+/** A place for a player: a body on exactly this spot, turned exactly this way, is drawn sitting there (bandit-rest.ts). */
+export interface Place { at: Vector3; yaw: number }
 
 interface Man {
   group: Object3D;
@@ -33,6 +36,9 @@ interface Man {
   /** seconds he has been quiet, and how far into the pose he is */
   calm: number;
   warm: number;
+  /** a player on the log: how far down, and what is out of his hands while he sits */
+  sat: number;
+  laid: Object3D[];
   at: Vector3;
   hands: Vector3[];
   /** his own pose, put back before he next moves */
@@ -50,7 +56,7 @@ function study(group: Object3D): Man | null {
   // a foe keeps the stand-in he wore while his body loaded, hidden and with bones of its own: look past it
   const skins: SkinnedMesh[] = [];
   group.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) skins.push(o as SkinnedMesh); });
-  const s = skins.find(isOutlaw) ?? skins[0];
+  const s = skins.find(isOutlaw) ?? skins.find((k) => k.skeleton.bones.some((b) => b.name.endsWith("LeftUpLeg"))) ?? skins[0];
   if (!s) return null;
   const bone = (end: string) => s.skeleton.bones.find((b) => b.name.endsWith(end)) ?? null;
   const arms: Man["arms"] = [];
@@ -67,7 +73,7 @@ function study(group: Object3D): Man | null {
   for (const { hand } of arms) hand.traverse((o) => { if ((o as SkinnedMesh).isMesh && !(o as SkinnedMesh).isSkinnedMesh && o.visible) held.push(o); });
   return {
     legs, held, truly: new Vector3(), group, arms, outlaw: arms.length === 2 && isOutlaw(s), spine: bone("Spine1"), hips: bone("Hips"),
-    calm: 0, warm: 0, at: group.position.clone(), hands: arms.map(() => new Vector3()), kept: [], yaw: 0,
+    calm: 0, warm: 0, sat: 0, laid: [], at: group.position.clone(), hands: arms.map(() => new Vector3()), kept: [], yaw: 0,
   };
 }
 
@@ -101,15 +107,17 @@ export class FireWarmth extends Object3D {
   private t = 0;
   private readonly fire: Vector3;
   private readonly seat: Seat | null;
+  private readonly places: Place[];
   /** whose turn at the spit it is, how far he is from his true place to the log, and how far down on it */
   private cook: Object3D | null = null;
   private over = 0;
   private down = 0;
 
-  constructor(fire: Vector3, seat: Seat | null = null) {
+  constructor(fire: Vector3, seat: Seat | null = null, places: Place[] = []) {
     super();
     this.fire = fire;
     this.seat = seat;
+    this.places = places;
     this.name = "bandit-fire-warmth";
   }
 
@@ -123,16 +131,31 @@ export class FireWarmth extends Object3D {
     return this.down > 0.95;
   }
 
+  /** Whether a bandit is on his feet within `r` of a place. Ask between `tend` and the drawing, while they stand where they truly are. */
+  foe(at: Vector3, r: number) {
+    for (const m of this.men.values()) {
+      if (!m.outlaw || !m.hips || Math.hypot(m.group.position.x - at.x, m.group.position.z - at.z) > r) continue;
+      m.group.updateWorldMatrix(true, true);
+      if (m.group.worldToLocal(_a.setFromMatrixPosition(m.hips.matrixWorld)).y > 0.55) return true;
+    }
+    return false;
+  }
+
   /** Before the foes move: everyone gets his own pose back. */
   tend(root: Object3D, dt: number, t: number) {
     for (const m of this.men.values()) {
+      for (const o of m.laid) o.visible = true;
+      m.laid.length = 0;
       if (!m.kept.length) continue;
       for (const { bone, q, p } of m.kept) {
         bone.quaternion.copy(q);
         if (p) bone.position.copy(p);
       }
-      m.group.rotation.y = m.yaw;
-      m.group.position.copy(m.truly);
+      // a player's body is only ever posed, never moved, and has already been put where it goes this frame
+      if (m.outlaw) {
+        m.group.rotation.y = m.yaw;
+        m.group.position.copy(m.truly);
+      }
       m.kept.length = 0;
     }
     this.dt = dt;
@@ -171,7 +194,10 @@ export class FireWarmth extends Object3D {
     if (this.dt > 0) {
       const dt = this.dt;
       this.dt = 0;
-      for (const m of this.men.values()) if (m.outlaw && !(m.group === this.cook && this.tendSpit(m, dt))) this.pose(m, dt);
+      for (const m of this.men.values()) {
+        if (!m.outlaw) this.rest(m, dt);
+        else if (!(m.group === this.cook && this.tendSpit(m, dt))) this.pose(m, dt);
+      }
     }
     super.updateMatrixWorld(force);
   }
@@ -240,6 +266,48 @@ export class FireWarmth extends Object3D {
     }
     g.updateMatrixWorld(true);
     return true;
+  }
+
+  /** A player on one of the log's places: hips down on it, knees up, hands out to the fire. */
+  private rest(m: Man, dt: number) {
+    const g = m.group;
+    const place = this.places.find(({ at, yaw }) => Math.hypot(g.position.x - at.x, g.position.z - at.z) < 0.04 && Math.abs(Math.sin((g.rotation.y - yaw) / 2)) < 0.02);
+    m.calm = place ? m.calm + dt : 0;
+    m.sat = m.calm > 0.1 ? Math.min(1, m.sat + dt * 2) : Math.max(0, m.sat - dt * 5);
+    if (m.sat <= 0 || !m.hips || m.arms.length < 2 || m.legs.length < 2 || !g.visible) return;
+    const low = m.sat * m.sat * (3 - 2 * m.sat), fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y);
+    const world = (x: number, y: number, z: number) => _dir.set(x * fz + z * fx, y, -x * fx + z * fz).normalize();
+    g.updateWorldMatrix(true, true);
+    const keep = (bone: Object3D | null) => { if (bone) m.kept.push({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }); };
+    for (const b of [m.hips, m.spine, ...m.arms.flatMap((a) => [a.upper, a.fore]), ...m.legs.flatMap((l) => [l.thigh, l.shin])]) keep(b);
+
+    _a.setFromMatrixPosition(m.hips.matrixWorld);
+    const drop = ((place?.at.y ?? g.position.y) + 0.47 - _a.y) * low;
+    _a.y += drop;
+    m.hips.position.copy(m.hips.parent!.worldToLocal(_a));
+    m.hips.updateWorldMatrix(false, true);
+    for (const { side, thigh, shin, foot } of m.legs) {
+      aim(thigh, shin, world(side * 0.2, 0.04, 1), low);
+      aim(shin, foot, world(side * 0.04, -1, side * 0.14), low);
+    }
+    if (m.spine) aim(m.spine, m.arms[0].upper.parent!.parent ?? m.spine, world(0, 0.97, 0.2), low);
+    for (const { side, upper, fore, hand } of m.arms) {
+      const sway = Math.sin(this.t * 0.9 + side) * 0.07;
+      aim(upper, fore, world(side * 0.22, -0.75, 0.65), low);
+      aim(fore, hand, world(side * -0.12, 0.2 + sway, 1), low);
+    }
+    // what he carries hangs from other bones than the ones drawn, on the local player: his hands' is laid by, the rest comes down with him
+    const lay = (o: Object3D) => { if (low > 0.5) for (const c of o.children) if (c.visible && !(c as Bone).isBone) { c.visible = false; m.laid.push(c); } };
+    for (const { hand } of m.arms) lay(hand);
+    g.traverse((o) => {
+      if (!o.name.startsWith("skin-anchor:") || !o.children.length) return;
+      if (o.name.startsWith("skin-anchor:hand")) return lay(o);
+      keep(o);
+      _a.setFromMatrixPosition(o.matrixWorld);
+      _a.y += drop;
+      o.position.copy(o.parent!.worldToLocal(_a));
+    });
+    g.updateMatrixWorld(true);
   }
 
   private pose(m: Man, dt: number) {

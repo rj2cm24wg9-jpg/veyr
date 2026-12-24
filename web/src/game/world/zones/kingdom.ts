@@ -15,6 +15,7 @@ import { meshy19Url } from "../../engine/meshy19";
 import { banditSack, buildBanditFire } from "../bandit-fire";
 import { banditCrate } from "../bandit-crate";
 import { banditGatePole } from "../bandit-gate";
+import { buildBanditRest } from "../bandit-rest";
 import { buildBanditSpit } from "../bandit-spit";
 import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
@@ -1057,7 +1058,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>;
   {
     for (const [x, z, rot, w, color] of [
       [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
@@ -1068,7 +1069,9 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     }
     const turner = MOB_SPAWNS.find((m) => m[0] === "kb2")!; // of the five, the one whose place is beside it
     campSpit = buildBanditSpit(put, ctx, F(91.6, -82.1), M.flat, new THREE.Vector3(W(turner[2]), 0, turner[3]), () => loadModel(meshy19Url("over_prop_roast_a.glb")).then((m) => m.scene));
-    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat);
+    // a log across the fire from the road, for whoever has cleared the camp
+    campRest = buildBanditRest(put, ctx, F(93.55, -78.75, Math.atan2(-1.95, -0.65)), new THREE.Vector3(W(91.6), 0, -79.4), env, (at, near) => campFire.foe(at, near));
+    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat, campRest.places);
     col.box(W(91.6), -82.1, 0.5, 2.3, 0);
     col.circle(W(91.6), -79.4, 0.8);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 200, 250, 5);
@@ -1696,6 +1699,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     sails.rotation.z -= dt * 0.55;
     campSpit.turn(root, t);
     campFire.tend(root, dt, t);
+    campRest.tend(dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1746,6 +1750,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
+    interacts: [campRest.interact],
     update,
   };
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { farLevel, thinFarBody } from "./far-body.ts";
+import { farLevel, thinFarBody, thinFarThing } from "./far-body.ts";
 import { setLowTierModels } from "./lowTier.ts";
 import type { ModelActor } from "./models.ts";
 
@@ -98,7 +98,7 @@ test("parts already joined for one person are thinned in place, with no spare co
 
 test("a zoomed-in view, or a switch to a higher quality, shows the whole body", async () => {
   setLowTierModels(() => true);
-  assert.deepEqual([200, 27, 20, 5].map(farLevel), [0, 0, 1, 2]);
+  assert.deepEqual([200, 27, 20, 8, 5].map(farLevel), [0, 0, 1, 2, 3]);
   const p = person();
   await thinFarBody(p.actor);
   const whole = p.first.index!.count;
@@ -107,4 +107,61 @@ test("a zoomed-in view, or a switch to a higher quality, shows the whole body", 
   assert.equal(drawn(p.mesh, 14, 60, 844).length, whole, "a phone held upright shows people larger");
   setLowTierModels(() => false);
   assert.equal(drawn(p.mesh, 100).length, p.first.index!.count);
+});
+
+test("those who share a body share one thinned copy, and the file's own is let go by each as it changes over", async () => {
+  setLowTierModels(() => true);
+  const a = person(), b = person();
+  b.mesh.geometry = a.first;
+  let freed = 0;
+  a.first.addEventListener("dispose", () => freed++);
+  await Promise.all([a, b].map((p) => thinFarBody(p.actor)));
+  assert.notEqual(a.mesh.geometry, a.first);
+  assert.equal(b.mesh.geometry, a.mesh.geometry);
+  assert.equal(freed, 2, "b may have put it back on the card after a let it go");
+  const near = drawn(b.mesh, 5).length;
+  assert.ok(drawn(a.mesh, 60).length < near, "each picks for itself, as it is drawn");
+  assert.equal(drawn(b.mesh, 5).length, near);
+});
+
+const ball = (size: number, g = new THREE.SphereGeometry(1, 48, 32) as THREE.BufferGeometry) => {
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial());
+  m.scale.setScalar(size);
+  m.updateMatrixWorld(true);
+  return m as unknown as THREE.SkinnedMesh;
+};
+
+test("the same stone made large is not thinned as the small one was", async () => {
+  setLowTierModels(() => true);
+  const small = ball(0.2), large = ball(5, small.geometry), alone = ball(5);
+  for (const m of [small, large, alone]) await thinFarThing(m);
+  for (const d of [20, 40, 100]) assert.equal(drawn(large, d).length, drawn(alone, d).length);
+});
+
+test("what cannot be made simpler is left as it was, with no copy", async () => {
+  setLowTierModels(() => true);
+  const parts = new THREE.BufferGeometry(), at: number[] = [], index: number[] = [];
+  for (let i = 0; i < 1500; i++) {
+    const x = (i % 40) * 3, z = Math.floor(i / 40) * 3;
+    at.push(x, 0, z, x + 2, 0, z, x, 2, z);
+    index.push(i * 3, i * 3 + 1, i * 3 + 2);
+  }
+  parts.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)).setIndex(index);
+  const m = ball(1, parts);
+  await thinFarThing(m);
+  assert.equal(m.geometry, parts);
+  assert.equal(parts.index!.count, 4500);
+});
+
+test("a boulder far off is thinned; something reshaped as you play is not touched", async () => {
+  setLowTierModels(() => true);
+  const stone = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshStandardMaterial());
+  await thinFarThing(stone);
+  assert.ok(drawn(stone as unknown as THREE.SkinnedMesh, 90).length < drawn(stone as unknown as THREE.SkinnedMesh, 5).length / 4);
+  const shifting = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshStandardMaterial());
+  (shifting.geometry.getAttribute("position") as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+  const was = shifting.geometry;
+  await thinFarThing(shifting);
+  assert.equal(shifting.geometry, was);
+  assert.equal(was.drawRange.count, Infinity);
 });

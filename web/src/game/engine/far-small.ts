@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { canThin, isThinned, thinFarThing } from "./far-body.ts";
 import { lowTier } from "./lowTier.ts";
 
 /**
@@ -45,6 +46,8 @@ export class FarSmall extends THREE.Object3D {
   /** the walk through the land under way: what is still to look at, and what it has found so far */
   private ahead: THREE.Object3D[] = [];
   private found: Small[] = [];
+  private asked = new WeakSet<THREE.Mesh>();
+  private thinning = false;
   private land: THREE.Object3D;
   private screenHeight: () => number;
 
@@ -87,6 +90,12 @@ export class FarSmall extends THREE.Object3D {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && (mesh.layers.isEnabled(0) || this.hidden.has(mesh)) && plain(mesh)) {
         const width = breadth(mesh);
+        if (width > 0 && !this.thinning && !(mesh as THREE.SkinnedMesh).isSkinnedMesh && !this.asked.has(mesh) && canThin(mesh)) {
+          // one at a time: the heaviest take some tens of milliseconds, spread over a few frames, once for each kind of thing
+          this.asked.add(mesh);
+          this.thinning = true;
+          void thinFarThing(mesh).then(() => (this.thinning = false));
+        }
         if (width > 0 && width <= LARGEST) {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           this.found.push({ mesh, width, hazy: materials.every((m) => (m as THREE.MeshLambertMaterial).fog === true) });
@@ -119,8 +128,8 @@ function plain(m: THREE.Mesh) {
   const o = m as THREE.Mesh & { isInstancedMesh?: boolean; isBatchedMesh?: boolean; isSkinnedMesh?: boolean };
   if (o.isInstancedMesh || o.isBatchedMesh) return false;
   // some things do their work as they are drawn: an unseen speck that tells a quest where you stand, a spark that moves
-  // to the next goal. Left out, they would stop. (A person's body only picks its triangles then: far-body.ts.)
-  if (!o.isSkinnedMesh && (!m.frustumCulled || m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender || m.onAfterRender !== THREE.Object3D.prototype.onAfterRender)) return false;
+  // to the next goal. Left out, they would stop. (A body or a boulder only picks its triangles then: far-body.ts.)
+  if (!o.isSkinnedMesh && (!m.frustumCulled || (m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender && !isThinned(m)) || m.onAfterRender !== THREE.Object3D.prototype.onAfterRender)) return false;
   const materials = Array.isArray(m.material) ? m.material : [m.material];
   // a drawn shader or added light may be meant to be found from afar
   return materials.every((q) => !(q as THREE.ShaderMaterial).isShaderMaterial && q.blending === THREE.NormalBlending);

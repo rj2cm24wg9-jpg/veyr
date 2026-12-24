@@ -9,8 +9,10 @@ import { lowTier } from "./lowTier.ts";
  * `drift` how far, in metres, its surface may typically move: about half a pixel at that size. Any larger than the first
  * (nearer than 13 m on a phone held sideways, 24 m held upright) the body is drawn exactly as it was made.
  */
-export const FAR_BODY = [{ pixels: 26, drift: 0.018 }, { pixels: 13, drift: 0.035 }] as const;
+export const FAR_BODY = [{ pixels: 26, drift: 0.018 }, { pixels: 13, drift: 0.035 }, { pixels: 5, drift: 0.09 }] as const;
 const MIN_TRIANGLES = 400;
+/** a still thing has to be worth the work */
+const MIN_THING = 1200;
 /** how much a turned normal and a shifted atlas coordinate count against a moved surface, on a body scaled to 1 */
 const NORMAL = 0.02, PAINT = 0.2;
 const at = new THREE.Vector3(), eye = new THREE.Vector3(), screen = new THREE.Vector2();
@@ -39,7 +41,8 @@ export function farLevel(pixels: number) {
 }
 
 /** The file's own units in one metre of the person as they stand, whatever the rig and its scales make of them. */
-function unitsPerMetre(mesh: THREE.SkinnedMesh, points: Float32Array) {
+function unitsPerMetre(mesh: THREE.Mesh, points: Float32Array) {
+  const body = mesh as THREE.SkinnedMesh;
   const spread = (list: THREE.Vector3[]) => {
     const mid = list.reduce((t, v) => t.add(v), new THREE.Vector3()).divideScalar(list.length);
     return Math.sqrt(list.reduce((t, v) => t + v.distanceToSquared(mid), 0) / list.length);
@@ -49,68 +52,121 @@ function unitsPerMetre(mesh: THREE.SkinnedMesh, points: Float32Array) {
   for (let i = 0; i < points.length / 3; i += step) {
     const v = new THREE.Vector3().fromArray(points, i * 3);
     file.push(v);
-    stood.push(mesh.applyBoneTransform(i, v.clone()).applyMatrix4(mesh.matrixWorld));
+    stood.push((body.isSkinnedMesh ? body.applyBoneTransform(i, v.clone()) : v.clone()).applyMatrix4(mesh.matrixWorld));
   }
   return spread(file) / spread(stood);
 }
 
-/** Call once the actor is sized, dressed and merged, before it is first drawn. A failure leaves the whole body in use. */
+type Thinned = { geometry: THREE.BufferGeometry; runs: { start: number; count: number }[] };
+/** one copy for all who wear the same body, or are the same stone at about the same size; it goes when the file's own does */
+const made = new WeakMap<THREE.BufferGeometry, Map<number, Promise<Thinned | null>>>();
+/** lists that save less than this are not worth a copy */
+const WORTH = 0.9;
+/** lets a frame be drawn between one heavy piece of work and the next */
+const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
+const thinned = new WeakSet<THREE.Mesh>();
+/** true for a mesh whose drawing hook is only this file's */
+export const isThinned = (m: THREE.Mesh) => thinned.has(m);
+
+/** Call once the actor is sized, dressed and merged. A failure leaves the whole body in use. */
 export async function thinFarBody(a: ModelActor): Promise<void> {
   const bodies: THREE.SkinnedMesh[] = [];
   a.root.traverse((o) => {
     const m = o as THREE.SkinnedMesh;
-    if (m.isSkinnedMesh && m.visible && !Array.isArray(m.material) && !m.geometry.groups.length && (m.geometry.index?.count ?? 0) >= MIN_TRIANGLES * 3) bodies.push(m);
+    if (m.isSkinnedMesh && m.visible && fits(m, MIN_TRIANGLES)) bodies.push(m);
   });
   if (!bodies.length) return;
   try {
     const s = await simplifier();
     a.root.updateMatrixWorld(true);
-    for (const m of bodies) thin(m, a, s);
+    for (const m of bodies) if (await thin(m, s)) a.ownGeometry(m);
   } catch (e) {
     console.warn("far townsfolk keep their full bodies", e);
   }
 }
 
-function thin(mesh: THREE.SkinnedMesh, a: ModelActor, s: Simplifier) {
-  const from = mesh.geometry;
-  const pos = from.getAttribute("position"), nor = from.getAttribute("normal"), uv = from.getAttribute("uv");
-  const n = pos.count, points = new Float32Array(n * 3), looks = new Float32Array(n * 5);
+/** Is this still thing heavy enough, and of a kind, to be thinned? */
+export const canThin = (m: THREE.Mesh) => fits(m, MIN_THING);
+
+/** The same for one still thing out in the land: a fallen tree, a boulder. */
+export async function thinFarThing(m: THREE.Mesh): Promise<void> {
+  if (!canThin(m)) return;
+  try {
+    await thin(m, await simplifier());
+  } catch (e) {
+    console.warn("a far thing keeps its full shape", e);
+  }
+}
+
+function fits(m: THREE.Mesh, least: number) {
+  const g = m.geometry, index = g.index;
+  return !!index && index.count >= least * 3 && index.usage === THREE.StaticDrawUsage && !Array.isArray(m.material) && !g.groups.length
+    && !Object.keys(g.morphAttributes).length && g.drawRange.start === 0 && g.drawRange.count === Infinity && !thinned.has(m)
+    && (g.getAttribute("position") as THREE.BufferAttribute).usage !== THREE.DynamicDrawUsage;
+}
+
+/** Gives the mesh its shorter lists. True if it now wears a copy of its geometry. */
+async function thin(mesh: THREE.Mesh, s: Simplifier) {
+  const from = mesh.geometry, pos = from.getAttribute("position");
+  const points = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) points.set([pos.getX(i), pos.getY(i), pos.getZ(i)], i * 3);
+  const metre = unitsPerMetre(mesh, points);
+  if (!Number.isFinite(metre) || metre <= 0) return false;
+  // what may drift unseen on a pebble would show on the same stone made large, so each size has its own
+  const size = Math.round(Math.log2(metre) * 2);
+  const sizes = made.get(from) ?? new Map<number, Promise<Thinned | null>>();
+  made.set(from, sizes);
+  let work = sizes.get(size);
+  if (!work) {
+    sizes.set(size, (work = shorten(from, points, metre, s, mesh.name === "merged_parts")));
+    work.catch(() => sizes.delete(size)); // another may try again
+  }
+  const t = await work;
+  if (!t || mesh.geometry !== from || thinned.has(mesh)) return false; // it may have been changed meanwhile
+  const { geometry, runs } = t;
+  if (geometry !== from) {
+    mesh.geometry = geometry;
+    from.dispose(); // its buffers go; whoever still draws it gets them back, and lets them go in turn here
+  }
+  thinned.add(mesh);
+  mesh.onBeforeRender = (renderer, _s, camera) => {
+    const away = at.setFromMatrixPosition(mesh.matrixWorld).distanceTo(eye.setFromMatrixPosition(camera.matrixWorld));
+    const pixels = (renderer.getDrawingBufferSize(screen).y * camera.projectionMatrix.elements[5]!) / 2 / away;
+    // a switch to a higher quality keeps this one standing: whole again at any distance
+    const run = runs[lowTier() ? farLevel(pixels) : 0]!;
+    geometry.setDrawRange(run.start, run.count);
+  };
+  mesh.onBeforeShadow = () => geometry.setDrawRange(0, runs[0]!.count);
+  return geometry !== from;
+}
+
+async function shorten(from: THREE.BufferGeometry, points: Float32Array, metre: number, s: Simplifier, joined: boolean): Promise<Thinned | null> {
+  const nor = from.getAttribute("normal"), uv = from.getAttribute("uv");
+  const n = points.length / 3, looks = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) {
-    points.set([pos.getX(i), pos.getY(i), pos.getZ(i)], i * 3);
     if (nor) looks.set([nor.getX(i), nor.getY(i), nor.getZ(i)], i * 5);
     if (uv) looks.set([uv.getX(i), uv.getY(i)], i * 5 + 3);
   }
-  const metre = unitsPerMetre(mesh, points);
-  if (!Number.isFinite(metre) || metre <= 0) return;
   const whole = Uint32Array.from(from.index!.array);
   const lists: Uint32Array[] = [whole];
   for (const { drift } of FAR_BODY) {
+    await breathe();
     const [list] = s.simplifyWithAttributes(whole, points, 3, looks, 5, [NORMAL, NORMAL, NORMAL, PAINT, PAINT], null, 0, drift * metre, ["ErrorAbsolute"]);
-    lists.push(list);
+    lists.push(list.length ? list : lists.at(-1)!); // never nothing at all: how small is too small to draw is far-small.ts's to say
   }
-  const total = lists.reduce((t, l) => t + l.length, 0);
-  const all = n > 65535 ? new Uint32Array(total) : new Uint16Array(total);
-  const runs: { start: number; count: number }[] = [];
+  if (lists.at(-1)!.length > whole.length * WORTH) return null;
+  const all = n > 65535 ? new Uint32Array(lists.reduce((t, l) => t + l.length, 0)) : new Uint16Array(lists.reduce((t, l) => t + l.length, 0));
+  const runs: Thinned["runs"] = [];
   let start = 0;
   for (const list of lists) {
     all.set(list, start);
     runs.push({ start, count: list.length });
     start += list.length;
   }
-  // joined parts are this person's alone (partmerge.ts); any other body is shared with the template and stays as it is
-  const geometry = mesh.name === "merged_parts" ? from : from.clone();
+  // joined parts are this one's alone (partmerge.ts); any other is shared with the template and stays as it is
+  const geometry = joined ? from : from.clone();
+  if (joined) from.dispose(); // should it have been drawn already, its buffers go and come back with the longer list
   geometry.setIndex(new THREE.BufferAttribute(all, 1));
   geometry.setDrawRange(0, runs[0]!.count);
-  if (geometry !== from) {
-    mesh.geometry = geometry;
-    a.ownGeometry(mesh);
-  }
-  mesh.onBeforeRender = (renderer, _s, camera) => {
-    const away = at.setFromMatrixPosition(mesh.matrixWorld).distanceTo(eye.setFromMatrixPosition(camera.matrixWorld));
-    const pixels = (renderer.getDrawingBufferSize(screen).y * camera.projectionMatrix.elements[5]!) / 2 / away;
-    // a switch to a higher quality keeps this person standing: whole again at any distance
-    const run = runs[lowTier() ? farLevel(pixels) : 0]!;
-    geometry.setDrawRange(run.start, run.count);
-  };
-  mesh.onBeforeShadow = () => geometry.setDrawRange(0, runs[0]!.count);
+  return { geometry, runs };
 }

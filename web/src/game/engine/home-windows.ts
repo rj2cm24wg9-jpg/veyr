@@ -32,6 +32,19 @@ export const noticePaneColor = () => paneColor(NOTICE_TURN);
 /** Where on the game's lamp level (0 to 1) a home with this turn starts and finishes lighting. */
 export const homeLightsAt = (turn: number) => [0.04 + turn * 0.6, 0.16 + turn * 0.6] as const;
 
+/** A halo that comes up with its own window or lantern, not with the sky: `turn` as the glass has it. */
+export const turnGlow = (at: { x: number; y: number; z: number }, size: number, turn: number) => ({ x: at.x, y: at.y, z: at.z, size, color: 0xffa040, turn });
+
+/**
+ * For the halos' vertex shader: how far on a halo with this turn is (1 for any without one, turn < 0).
+ * The game sets the halos' intensity as `0.15 + lamps * 1.1` out of doors (Game.ts).
+ */
+export const HALO_ON = `
+  float haloOn(float turn, float intensity) {
+    float due = ${homeLightsAt(0)[0]} + turn * ${(homeLightsAt(1)[0] - homeLightsAt(0)[0]).toFixed(2)};
+    return turn < 0.0 ? 1.0 : smoothstep(due, due + ${(homeLightsAt(0)[1] - homeLightsAt(0)[0]).toFixed(2)}, (intensity - 0.15) / 1.1);
+  }`;
+
 /**
  * The game sets the windows' brightness as `0.15 + lamps * 1.6` (Game.ts); the lamp level is read back
  * from that, so this needs no hook of its own there.

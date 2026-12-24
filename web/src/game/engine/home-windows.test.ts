@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { NOTICE_TURN, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
+import { HALO_ON, NOTICE_TURN, turnGlow, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
 
 /** the seeds of the Hearthfen houses (world/overworld.ts) */
 const HOMES = [1, 2, 3, 4, 5, 6, 8];
@@ -62,4 +62,11 @@ test("the noticeboard's lantern lights after your home and ahead of every neighb
   assert.ok(notice > homeLightsAt(homeTurn(OWN_HOME))[0]);
   for (const seed of HOMES.filter((h) => h !== OWN_HOME)) assert.ok(notice < homeLightsAt(homeTurn(seed))[0]);
   assert.equal(noticePaneColor().b, NOTICE_TURN);
+});
+
+test("a halo takes its window's turn, on the same thresholds as the glass", () => {
+  assert.deepEqual(turnGlow({ x: 1, y: 2, z: 3 }, 2.2, 0.5), { x: 1, y: 2, z: 3, size: 2.2, color: 0xffa040, turn: 0.5 });
+  const [from, to] = homeLightsAt(0);
+  assert.ok(HALO_ON.includes(`${from} + turn * ${(homeLightsAt(1)[0] - from).toFixed(2)}`));
+  assert.ok(HALO_ON.includes(`due + ${(to - from).toFixed(2)}`));
 });

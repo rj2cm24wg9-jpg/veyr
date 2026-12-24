@@ -1,4 +1,4 @@
-import { OWN_HOME, homeChimney, homePaneColor, noticePaneColor } from "../engine/home-windows";
+import { NOTICE_TURN, OWN_HOME, homeChimney, homePaneColor, homeTurn, noticePaneColor, turnGlow } from "../engine/home-windows";
 import { BOARD } from "./noticeboard-sight";
 import * as THREE from "three";
 import { boxUV } from "../engine/kit";
@@ -108,7 +108,7 @@ export function noticeLantern(ctx: Ctx) {
   put(ctx, "metal", boxUV(0.46, 0.06, 0.46), f, 0, 2.31, 0, 0, 0, 0, 0x2e3034, false);
   put(ctx, "metal", new THREE.ConeGeometry(0.34, 0.22, 4), f, 0, 2.87, 0, 0, Math.PI / 4, 0, 0x2e3034, false);
   const p = f.at(0, 2.53, 0);
-  ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 2.6, color: 0xffa040 });
+  ctx.glows.push(turnGlow(p, 2.6, NOTICE_TURN));
   ctx.col.box(x, z, 0.24, 0.24, BOARD.rot);
 }
 
@@ -127,7 +127,7 @@ export function buildVillageHouse(ctx: Ctx, x: number, z: number, w: number, d: 
     if (Math.abs(wx - dx) < 1.25 && wr === 0) continue;
     windowModule(ctx, f, wx, wz, plinth + 1.55, wr, homePaneColor(spec.seed ?? 0));
     const p = f.at(wx, plinth + 1.55, wz);
-    ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 2.2, color: 0xffa040 });
+    ctx.glows.push(turnGlow(p, 2.2, homeTurn(spec.seed ?? 0)));
   }
   if (spec.chimney !== false) chimneyModule(ctx, f, w / 2 - 0.9, -d * 0.18, top, roof.rise, spec.seed ?? 0);
   ctx.col.box(x, z, w + 0.5, d + 0.5, rot);

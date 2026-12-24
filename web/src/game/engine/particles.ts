@@ -1,3 +1,4 @@
+import { HALO_ON } from "./home-windows.ts";
 import * as THREE from "three";
 import { tag } from "./tag.ts";
 
@@ -140,32 +141,35 @@ const tmp = new THREE.Color();
 /**
  * Static glow halos (lanterns, windows, braziers). One Points object; brightness follows the night.
  */
-export function buildGlows(spots: { x: number; y: number; z: number; size: number; color: number }[], scale: { value: number }, intensity: { value: number }) {
+export function buildGlows(spots: { x: number; y: number; z: number; size: number; color: number; turn?: number }[], scale: { value: number }, intensity: { value: number }) {
   const n = spots.length;
   const pos = new Float32Array(n * 3);
   const col = new Float32Array(n * 3);
   const siz = new Float32Array(n);
+  const turn = new Float32Array(n);
   const c = new THREE.Color();
   spots.forEach((s, i) => {
     pos.set([s.x, s.y, s.z], i * 3);
     c.setHex(s.color);
     col.set([c.r, c.g, c.b], i * 3);
     siz[i] = s.size;
+    turn[i] = s.turn ?? -1;
   });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("gcolor", new THREE.BufferAttribute(col, 3));
   geo.setAttribute("gsize", new THREE.BufferAttribute(siz, 1));
+  geo.setAttribute("gturn", new THREE.BufferAttribute(turn, 1));
   const mat = new THREE.ShaderMaterial({
     uniforms: { uScale: scale, uI: intensity, uTime: { value: 0 } },
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */ `
-      attribute vec3 gcolor; attribute float gsize; uniform float uScale; uniform float uI; uniform float uTime; varying vec3 vC; varying float vWarm;
+    vertexShader: /* glsl */ `${HALO_ON}
+      attribute vec3 gcolor; attribute float gsize; attribute float gturn; uniform float uScale; uniform float uI; uniform float uTime; varying vec3 vC; varying float vWarm;
       void main() {
         float flick = 0.88 + 0.12 * sin(uTime * 9.0 + position.x * 3.1 + position.z * 1.7);
-        vC = gcolor * uI * flick;
+        vC = gcolor * uI * flick * haloOn(gturn, uI);
         // flame colours (lanterns, windows, braziers) spill further than the cave's pale light and spores
         vWarm = step(gcolor.b * 2.0, gcolor.r) * smoothstep(0.45, 1.15, uI);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);

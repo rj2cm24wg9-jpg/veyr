@@ -99,6 +99,21 @@ test("untouched grass beside a hole is drawn at exactly its own height", () => {
   assert.ok(n > 8);
 });
 
+test("the turf keeps the height of its land right up to the edge of a hole", () => {
+  // sunk, it leaves plants and feet standing in the air, and jumps wherever the land passes from one block down to the next
+  let corners = 0;
+  for (const slope of [0, 0.13, 0.2]) for (const base of [40, 40.45, 40.9]) {
+    const land = (x: number, z: number) => base + x * slope - z * slope * 0.6, f = new DigField(land, bounds, () => null, 7);
+    for (let i = 0; i < 4; i++) for (let l = 0; l < 3; l++) { const top = Math.ceil(land(i + 0.5, l + 0.5) - 0.5) - 1; for (let q = 0; q < 2; q++) assert.ok(f.dig([i, top - q, l])); }
+    for (const { lawn: g } of around(f, [1, 40, 1])) for (let v = 0; v < g.position.length; v += 3) {
+      const [x, y, z] = g.position.slice(v, v + 3);
+      if (x % 1 || z % 1) corners++;
+      assert.ok(Math.abs(y - land(x, z)) < 0.02 + slope * 0.8, `turf at ${[x, y, z].map((q) => q.toFixed(2))} on land at ${land(x, z).toFixed(2)}, slope ${slope}`);
+    }
+  }
+  assert.ok(corners > 60, corners + " corners at an edge");
+});
+
 test("every face of cut ground can tell which side of its block it is", () => {
   // the paint is laid on from that side: were a face to take itself for another, its stones would be drawn out into streaks
   const f = new DigField(bumpy, bounds, () => null, 7), y = Math.floor(bumpy(3.5, 3.5) - 0.5);

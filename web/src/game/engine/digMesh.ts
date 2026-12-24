@@ -327,27 +327,29 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
       nx += s * (da * 2 + 1); ny += s * (db * 2 + 1); nz += s * (dc * 2 + 1);
     }
     let v: Vert;
+    const h = f.height;
     if (all) {
-      const h = f.height;
       const g: [number, number, number] = [h(x - 1, z) - h(x + 1, z), 2, h(x, z - 1) - h(x, z + 1)], m = Math.hypot(...g);
       v = { p: [x, h(x, z), z], n: [g[0] / m, g[1] / m, g[2] / m], lawn: true };
     } else {
-      let sx = 0, sy = 0, sz = 0, count = 0, edge = false;
+      // turf keeps the land's own height right up to a hole, and meets halfway the top of a block somebody has made beside it
+      let sx = 0, sy = 0, sz = 0, count = 0, turf = 0, tops = 0, made = 0;
       for (let q = 0; q < 8; q++) for (let axis = 0; axis < 3; axis++) {
         if (q & (1 << axis)) continue;
         const o = [(q & 1) - 1, ((q >> 1) & 1) - 1, (q >> 2) - 1];
         const u = n3(a + o[0], b + o[1], c + o[2]);
         const t = n3(a + o[0] + (axis === 0 ? 1 : 0), b + o[1] + (axis === 1 ? 1 : 0), c + o[2] + (axis === 2 ? 1 : 0));
         if (solid[u] === solid[t]) continue;
-        const px = x + o[0] + 0.5, py = y + o[1] + 0.5, pz = z + o[2] + 0.5;
-        if (axis === 1 && plain[u] && plain[t]) { sx += px; sy += f.height(px, pz); sz += pz; edge = true; }
-        else { sx += px + (axis === 0 ? 0.5 : 0); sy += py + (axis === 1 ? 0.5 : 0); sz += pz + (axis === 2 ? 0.5 : 0); }
+        const top = y + o[1] + (axis === 1 ? 1 : 0.5);
+        if (plain[u] && plain[t]) turf++; else if (axis === 1) { tops += top; made++; }
+        sx += x + o[0] + (axis === 0 ? 1 : 0.5); sy += top; sz += z + o[2] + (axis === 2 ? 1 : 0.5);
         count++;
       }
-      const m = Math.hypot(nx, ny, nz) || 1, rough = edge ? 0 : 0.16;
+      const m = Math.hypot(nx, ny, nz) || 1, rough = turf ? 0 : 0.16;
       const j = (s: number) => (hash3(x, y, z, s) - 0.5) * rough;
       count ||= 1;
-      v = { p: [sx / count + j(91), sy / count + j(92) * 0.6, sz / count + j(93)], n: [nx / m, ny / m, nz / m], lawn: false };
+      const px = sx / count + j(91), pz = sz / count + j(93);
+      v = { p: [px, turf ? (Math.min(y + 0.5, Math.max(y - 0.5, h(px, pz))) * turf + tops) / (turf + made) : sy / count + j(92) * 0.6, pz], n: [nx / m, ny / m, nz / m], lawn: false };
     }
     verts.set(id, v);
     return v;

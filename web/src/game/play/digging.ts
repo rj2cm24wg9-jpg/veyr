@@ -28,7 +28,7 @@ const LAY_FIRST = 0.36, LAY_EACH = 0.26;
 const SHOWN = 2.5;
 /** How long the panel outlasts the last ground worth working, so that its buttons do not come and go under a thumb. */
 const LINGER = 0.8;
-/** Grass keeps this far from a hole, where the turf falls away to its edge. */
+/** Grass keeps this far from a hole, whose edge is worn back a little past its block. */
 const VERGE = 0.5;
 /** A level is let go by whoever climbs or falls this far from it. */
 const LEVEL_FAR = 6;

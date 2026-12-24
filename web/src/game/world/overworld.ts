@@ -72,6 +72,8 @@ export type Overworld = {
   secondBell: SecondBellSet;
   yard: YardProps;
   groundAt: (x: number, z: number) => number;
+  /** paved pitches, where nothing grows */
+  covers: (x: number, z: number) => boolean;
 };
 
 export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExcavation?: boolean }): Overworld {
@@ -1096,6 +1098,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     root, terrain, col, cullStarterScatters, grass: grassSets, nodes, anchors,
     glows: ctx.glows, smoke: ctx.smoke, fires: ctx.fires, lamps: ctx.lamps,
     shafts, stream, riverLife, ford, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
-    inRiver, groundAt, secondBell, yard,
+    inRiver, groundAt, secondBell, yard, covers: (x, z) => market.covers(x, z) || wellYard.covers(x, z),
   };
 }

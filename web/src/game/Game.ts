@@ -77,6 +77,7 @@ import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import type { Scene as RiverScene } from "./engine/riverlife";
 import { told } from "./engine/skim.ts";
+import { fordLead } from "./systems/ford-lead.ts";
 import type { RiverCue } from "./engine/riversound";
 import { signReads } from "./world/hearthfen-market";
 import { corrinStock } from "./world/hearthfen-stock";
@@ -698,7 +699,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** the most skips this sitting, and whether a stone is about to leave the hand */
   let skimBest = 0;
   let pendingSkim = false;
-  const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low" };
+  const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low", lead: () => fordLead(objective(), (id) => isActive(quests, id)), tell: (line) => say(line) };
   // the time of day, so that everyone on a bank sees the same leap
   const riverClock = () => (FREEZE || FIXED ? wallT() : Date.now() / 1000);
   const riverSplash = (x: number, y: number, z: number, hard: number, cue: RiverCue) => {

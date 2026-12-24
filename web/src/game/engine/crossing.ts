@@ -30,7 +30,9 @@ export class Crossing {
   readonly lamps: Lamp[];
   /** how many times anybody has come over, for tests and the debug hook */
   crossed = 0;
-  private line: readonly Station[];
+  /** the way for whoever plays here lies over the ford from this bank (engine/waymark.ts): its lamp burns */
+  call: -1 | 0 | 1 = 0;
+  readonly line: readonly Station[];
   private along: number;
   private speed: number;
   /** across the stream to each stone that lies awash: the ways through */
@@ -48,7 +50,7 @@ export class Crossing {
     this.lamps = ford.cairns.map(({ x, z }) => ({ x, y: river.bedAt(x, z) + CAIRN, z, glow: 0, left: 0 }));
   }
 
-  update(now: number, dt: number, bodies: readonly Body[], dark: number, lit: (l: Lamp) => void) {
+  update(now: number, dt: number, bodies: readonly Body[], dark: number, lit: (l: Lamp) => void, over?: (b: Body, bank: number) => void) {
     for (const b of bodies) {
       const side = this.ford.side(b.x, b.z), was = this.from.get(b);
       if (side === null) { if (was) was.side = 0; continue; }
@@ -63,13 +65,14 @@ export class Crossing {
         this.crossed++;
         if (l.left < BURNS - 3) lit(l);
         l.left = BURNS;
+        over?.(b, side);
       }
       was.side = side;
     }
-    for (const l of this.lamps) {
+    for (const [i, l] of this.lamps.entries()) {
       l.left = Math.max(0, l.left - dt);
       // it catches quickly, and dies down over its last seconds
-      const want = Math.max(Math.min(1, l.left / 4), dark > 0.5 ? PILOT : 0);
+      const want = Math.max(Math.min(1, l.left / 4), this.call === (i ? 1 : -1) ? 1 : 0, dark > 0.5 ? PILOT : 0);
       l.glow += (want - l.glow) * (1 - Math.exp(-dt * (want > l.glow ? 5 : 1.5)));
       if (l.glow < 0.02) l.glow = 0;
     }

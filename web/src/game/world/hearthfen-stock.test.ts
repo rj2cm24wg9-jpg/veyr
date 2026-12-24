@@ -233,6 +233,28 @@ describe("buying from Corrin", () => {
     s.restock();
     assert.equal(s.latest(), undefined);
   });
+  it("names the newest sale still marked, not the first on the list", () => {
+    const s = new Stock();
+    const three = ["mat_leather", "mat_fibre", "cons_bandage"];
+    for (const i of three) s.sold(i, 1);
+    for (const i of three) s.bought(i, 1);
+    s.sold("cons_bandage", 3);
+    assert.equal(s.latest(), "mat_fibre");
+    s.sold("mat_fibre", 3);
+    assert.equal(s.latest(), "mat_leather");
+  });
+  it("hangs the board from the right-hand post, and holds it from behind too", () => {
+    const board = buildBoard([0, 0, 1, 1], [0, 0], new Matrix4(), new Stock());
+    const at = board.geo.getAttribute("position") as BufferAttribute, nor = board.geo.getAttribute("normal") as BufferAttribute;
+    const facing = (side: number) => Array.from({ length: board.fixed }, (_, i) => i).filter((i) => nor.getZ(i) * side > 0.5);
+    const cordsAndArm = 3 * 6;
+    assert.equal(facing(1).length, cordsAndArm);
+    assert.ok(facing(-1).length >= cordsAndArm + 6, "their backs, and the board's");
+    // the post in STALL_MESH: x 1.35 to 1.50, z 0.84 to 1.00
+    const inPost = facing(1).some((i) => at.getX(i) >= 1.35 && at.getX(i) <= 1.5 && at.getZ(i) >= 0.84 && at.getZ(i) <= 1);
+    assert.ok(inPost, "the arm comes out of the post");
+    for (let i = board.fixed; i < board.corners; i++) assert.ok(at.getX(i) > 1.5, "the board itself clears it");
+  });
   it("hangs one chalk face at a time, the one that matches", () => {
     const s = new Stock();
     const open = { done: () => 0 } as unknown as Parameters<InstanceType<typeof Stock>["clock"]>[0];

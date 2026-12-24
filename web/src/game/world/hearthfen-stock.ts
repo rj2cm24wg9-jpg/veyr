@@ -35,14 +35,13 @@ export class Stock {
   private kept?: string;
   constructor(kept?: string) { this.kept = kept; }
   private owner = "";
-  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen, back: this.back, last: this.last }); }
+  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen, back: this.back }); }
   /** How many of what is on the counter came from you. */
-  private back: Partial<Record<Item, number>> = {};
-  private last?: Item;
+  private back: Partial<Record<Item, number>> = {}; // kept oldest sale first
   /** What the chalkboard names: the last thing you sold him that is still marked on the counter. */
   latest(): Item | undefined {
     this.sync();
-    return this.last && this.back[this.last] ? this.last : ITEMS.find((i) => this.back[i]);
+    return (Object.keys(this.back) as Item[]).reverse().find((i) => this.back[i]);
   }
   /** The last game hour it was told. */
   private seen?: number;
@@ -66,12 +65,14 @@ export class Stock {
     const n = this.kept ? recall(this.kept) : undefined;
     if (!n || n.age > AWAY_MS) return;
     if (typeof n.v.hour === "number" && n.v.hour >= 0 && n.v.hour < 24) this.seen = n.v.hour;
-    this.last = ITEMS.find((i) => i === n.v.last);
     for (const item of ITEMS) {
       const q = n.v[item];
       if (typeof q === "number" && Number.isInteger(q) && q >= 0 && q <= STOCK[item]) this.left[item] = q;
-      const b = (n.v.back as Record<string, unknown> | undefined)?.[item];
-      if (typeof b === "number" && Number.isInteger(b) && b > 0 && b <= this.left[item]) this.back[item] = b;
+    }
+    // in the order they were kept, so the newest sale is still the newest
+    for (const [k, b] of Object.entries((n.v.back ?? {}) as Record<string, unknown>)) {
+      const item = ITEMS.find((i) => i === k);
+      if (item && typeof b === "number" && Number.isInteger(b) && b > 0 && b <= this.left[item]) this.back[item] = b;
     }
   }
   left: Record<Item, number> = { ...STOCK };
@@ -126,15 +127,16 @@ export class Stock {
     const k = item as Item;
     const was = this.left[k];
     this.left[k] = Math.min(STOCK[k], was + Math.floor(n));
-    this.back[k] = (this.back[k] ?? 0) + this.left[k] - was;
-    if (this.left[k] > was) this.last = k;
+    if (this.left[k] === was) return void this.keep();
+    const mine = (this.back[k] ?? 0) + this.left[k] - was;
+    delete this.back[k]; // to the end: the newest
+    this.back[k] = mine;
     this.dirty = true;
     this.keep();
   }
   restock(save = true) {
     this.left = { ...STOCK };
     this.back = {};
-    this.last = undefined;
     this.night = false;
     this.dirty = true;
     if (save) this.keep();
@@ -196,7 +198,7 @@ export function buildTags(uv: readonly [number, number, number, number], on: Mat
 /** The chalkboard's faces, in the order they are painted: nothing yet, then each thing he lays out. */
 export const BOARD_FACES: readonly (Item | null)[] = [null, ...ITEMS];
 /** Where it hangs on the stall, clear of the right-hand post, and its size. */
-export const BOARD = { x: 1.98, y: 1.42, z: 1.08, w: 0.84, h: 0.63 } as const;
+export const BOARD = { x: 1.98, y: 1.42, z: 0.92, w: 0.84, h: 0.63 } as const;
 
 /** The chalkboard, as corners of the village's signs mesh: two cords and a back, then one face per entry of
  * BOARD_FACES, all but the matching one folded away. `uv` is the painted strip, `dot` a plain white texel. */
@@ -214,8 +216,10 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
     }
   };
   const top = BOARD.y + BOARD.h / 2;
-  for (const dx of [-0.3, 0.3]) add(BOARD.x + dx, top + 0.11, BOARD.z, 0.025, 0.22, [0.12, 0.08, 0.05]);
-  add(1.96, top + 0.23, BOARD.z, 0.9, 0.06, [0.14, 0.09, 0.05]); // the arm it hangs from, out of the post
+  for (const side of [1, -1]) {
+    for (const dx of [-0.3, 0.3]) add(BOARD.x + dx, top + 0.11, BOARD.z, 0.025, 0.22, [0.12, 0.08, 0.05], side);
+    add(1.91, top + 0.23, BOARD.z, 0.98, 0.06, [0.14, 0.09, 0.05], side); // the arm they hang from, out of the post
+  }
   add(BOARD.x, BOARD.y, BOARD.z - 0.01, BOARD.w, BOARD.h, [0.16, 0.1, 0.06], -1);
   const fixed = position.length / 3;
   BOARD_FACES.forEach((_, f) => {

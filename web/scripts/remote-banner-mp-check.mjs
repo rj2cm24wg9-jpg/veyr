@@ -60,11 +60,11 @@ try {
     const o = box(banner), name = box(plate.firstChild), tagged = tag.style.display !== "none", t = tagged ? box(tag) : null;
     const meet = (p) => !!p && p.l < o.r && p.r > o.l && p.t < o.b - 0.5 && p.b > o.t + 0.5;
     const top = tagged ? t.t : name.t;
-    return { tagged, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
+    return { tagged, solid: tagged && Number(tag.style.opacity) > 0.9, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
       held: Math.abs(top - (o.b + 2)) <= 1.5, top: Math.round(top), banner: [Math.round(o.t), Math.round(o.b)] };
   }, who);
   /** the views where the banner is in the way and where it is clear, read while the partner's tag says `word` */
-  const under = async (word, renew) => {
+  const under = async (word, renew, before) => {
     const held = [], free = [];
     let missed = 0;
     let turn2 = false;
@@ -72,10 +72,11 @@ try {
       if (turn2) break;
       // a tall screen needs a steeper look to lift the plate to the banner
       for (let pitch = -0.6; pitch <= 0.65 && (held.length < 2 || free.length < 2); pitch += 0.022) {
+        if (before) await before();
         await a.V("face", yaw + turn, pitch, yaw + turn);
         let got = null;
-        await until(async () => { await a.frames(2); got = await read(); return !got || got.text === word; }, { timeout: 8000, every: 120 }); // (a banner put away has no text)
-        if (got?.text !== word) {
+        await until(async () => { await a.frames(2); got = await read(); return !got || (got.text === word && (!word || got.solid)); }, { timeout: 8000, every: 120 }); // (a banner put away has no text)
+        if (got?.text !== word || (word && !got.solid)) {
           // a seam or a supply can run out under them: start the job again elsewhere
           if (++missed % 3 === 0 && renew) await renew();
           if (missed >= 12) { turn2 = true; break; }
@@ -83,13 +84,20 @@ try {
         }
         const seen = { turn, pitch: Math.round(pitch * 1000) / 1000, ...got };
         (got.held ? held : free).push(seen);
-        if (shots && got.held && held.length === 1) {
-          await a.V("renderMin", 1);
-          await a.frames(3);
-          await a.page.screenshot({ path: join(shots, `${word.toLowerCase().replace(/ /g, "-") || "standing"}.png`) });
-          await a.V("renderMin", 12);
-        }
       }
+    }
+    // the picture, after the readings: at a view where the plate was held, on a fresh seam when the job uses one up
+    if (shots && held.length) {
+      if (before) await before();
+      if (renew) await renew();
+      const { turn, pitch } = held[0];
+      await a.V("face", yaw + turn, pitch, yaw + turn);
+      await a.V("renderMin", 1);
+      await a.frames(3);
+      const on = await until(async () => { const g = await read(); return !!g && !g.away && (!word || (g.text === word && g.solid)); }, { timeout: 30000, every: 60 });
+      check(on.ok, `${word || "standing"}: it is on show in the picture`, await read());
+      await a.page.screenshot({ path: join(shots, `${word.toLowerCase().replace(/ /g, "-") || "standing"}.png`) });
+      await a.V("renderMin", 12);
     }
     const all = [...held, ...free];
     const what = word || "standing";
@@ -99,15 +107,18 @@ try {
     check(all.every((s) => s.order), `${what}: the word stays above the name`, all.find((s) => !s.order));
   };
   /** keeps the partner at something while their tag is read */
-  const whileDoing = async (word, step, every = 500, renew) => {
+  const whileDoing = async (word, step, every = 500, renew, before) => {
     let going = true;
     const loop = (async () => { while (going) { await step(); await a.page.waitForTimeout(every); } })();
-    try { await under(word, renew); } finally { going = false; await loop; }
+    try { await under(word, renew, before); } finally { going = false; await loop; }
   };
   await until(async () => { const g = await read(); return !!g && !g.away; }, { timeout: 30000, every: 200 });
   await under("");
+  // each swing steps them forward: put them back so they do not walk out of the watcher's view
+  const spot = () => b.teleport("over", tree.x - 1.5, tree.z);
 
-  await whileDoing("Fighting", () => b.page.keyboard.press("j"));
+  await whileDoing("Fighting", () => b.page.keyboard.press("j"), 500, undefined, spot);
+  await spot();
 
   // stone knives: unlike bandages (four is the most anyone carries) there is room for a backpack of them
   await stack.dev("give", { char: b.char, def: "mat_flint", n: 40 });

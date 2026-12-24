@@ -84,7 +84,17 @@ try {
   check(seen.f[0] >= 0 && seen.f[1] <= seen.a[0] + 0.5 && seen.a[1] <= seen.h, `the whole promise and Create show together without scrolling (${JSON.stringify(seen)})`);
   check((await fits()).length === 0, `it fits (${await fits()})`);
   await p.waitForTimeout(5000); await settle(6); await shot("1-picker");
-  await p.locator(".vm-heroes input").fill("Tester"); await button("Create$");
+  // the main button is never a dead end: with no name it asks for one and leads to the box
+  const main = p.locator(".vm-hero-panel .vm-mbtn.primary"), naming = () => p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), n = r(".vm-heroes input"), a = r(".vm-hero-panel .vm-creator-actions"), b = r(".vm-hero-panel .vm-mbtn.primary"); return { typing: document.activeElement?.id, name: [n.top, n.bottom], panel: r(".vm-hero-panel").top, bar: a.top, main: [b.right, b.bottom], back: r(".vm-hero-panel .vm-mbtn").top - b.top, w: a.right, h: innerHeight }; });
+  const clear = (n) => n.typing === "vm-creator-name" && n.name[0] >= n.panel && n.name[1] <= n.bar + 0.5 && n.main[0] <= n.w + 0.5 && n.main[1] <= n.h;
+  check(/^name your hero$/i.test(await main.innerText()) && await main.isEnabled(), `with no name the main button asks for one (${await main.innerText()})`);
+  await press(".vm-hero-panel .vm-mbtn.primary"); const asked = await naming();
+  check(clear(asked) && asked.back === 0, `pressing it leads to the name box, in full view above the buttons (${JSON.stringify(asked)})`); await settle(3); await shot("1-name");
+  await p.keyboard.press("Enter"); await p.waitForSelector(".vm-heroes .vm-err");
+  check(/give your character a name/i.test(await p.locator(".vm-heroes .vm-err").innerText()), "Enter on an empty box says what is missing");
+  await p.keyboard.type("Tester"); check(!(await p.locator(".vm-heroes .vm-err").count()), "and typing clears it"); const named = await naming();
+  check(clear(named) && /^create$/i.test(await main.innerText()), `typing a name there makes it Create (${await main.innerText()})`);
+  await p.keyboard.press("Enter");
   await p.waitForSelector(".vm-select .vm-journey"); await p.waitForTimeout(2500);
   const fresh = await journey();
   check(!(await p.locator(".vm-left-off").count()), "someone who has not set out has left off nowhere");
@@ -148,7 +158,10 @@ try {
   }
   await settle(8); await shot("7-close");
   // a second hero: the first one's card, no longer the chosen one, still tells where they are
-  await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.locator(".vm-heroes input").fill("Second"); await button("Create$");
+  await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.locator(".vm-heroes input").fill("tester"); await button("Create$");
+  await p.waitForSelector(".vm-heroes .vm-err"); const no = await p.evaluate(() => { const e = document.querySelector(".vm-heroes .vm-err"), r = e.getBoundingClientRect(); return { text: e.textContent, top: r.top, bottom: r.bottom, h: innerHeight, seen: e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
+  check(/already have a character called tester/i.test(no.text) && no.seen && no.top >= 0 && no.bottom <= no.h, `a name already taken is refused where it can be read (${JSON.stringify(no)})`); await settle(3); await shot("8-name-taken");
+  await p.locator(".vm-heroes input").fill("Second"); await button("Create$");
   await p.waitForFunction(() => document.querySelector(".vm-card.sel b")?.textContent === "Second"); await p.waitForTimeout(2500); await shot("8-two-heroes");
   const others = await p.evaluate(() => [...document.querySelectorAll(".vm-select-cards .vm-card")].map((e) => `${e.querySelector("b").textContent}: ${e.querySelector(".vm-left-off")?.textContent ?? "-"}`));
   check(/choose a world/i.test(await p.locator(".vm-select-plate .vm-mbtn").innerText()), "with a world already there, a second new hero is asked to choose");

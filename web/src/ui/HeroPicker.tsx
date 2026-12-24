@@ -66,8 +66,10 @@ export function HeroPicker({
     return () => api.lightPreview("day");
   }, [api, light]);
   const title = mode === "new" ? "Choose your hero" : `Appearance · ${charName}`;
-  const confirmText = mode === "new" ? "Create" : "Save appearance";
   const needsName = mode === "new" && !name.trim();
+  // until there is a name the main button asks for one, and leads to the box: on a phone it is below the fold
+  const confirmText = mode === "edit" ? "Save appearance" : needsName ? "Name your hero" : "Create";
+  const nameBox = useRef<HTMLInputElement>(null);
   const own = !heroOf(look.hero);
   const cur = own ? -1 : look.hero!;
   // a character saved with a hero not on offer keeps its place while it is edited
@@ -119,8 +121,12 @@ export function HeroPicker({
   const onUp = (e: React.PointerEvent) => table.current.up(e.pointerId);
 
   const confirm = async () => {
+    if (busy) return;
     if (needsName) {
-      setLocalErr("Give your character a name.");
+      // already in the box and still no name: say so
+      if (document.activeElement === nameBox.current) setLocalErr("Give your character a name.");
+      nameBox.current?.focus({ preventScroll: true });
+      nameBox.current?.scrollIntoView({ block: "center" });
       return;
     }
     setLocalErr("");
@@ -229,19 +235,38 @@ export function HeroPicker({
         {mode === "new" && (
           <div className="vm-field">
             <label htmlFor="vm-creator-name">Name</label>
-            <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
+            <input
+              ref={nameBox}
+              id="vm-creator-name"
+              value={name}
+              maxLength={18}
+              placeholder="Name your character"
+              enterKeyHint="go"
+              onChange={(e) => {
+                setName(e.target.value);
+                setLocalErr("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) void confirm();
+              }}
+            />
           </div>
         )}
         <p className="vm-hero-note">Appearance only. Everyone levels, fights and wears armour the same way, and you can change it later from your character list.</p>
-        <div className="vm-creator-actions">
+        <div className="vm-creator-actions" style={{ flexWrap: "wrap" }}>
+          {/* with the buttons, which stay in view, so a refusal is never below the fold */}
+          {(error || localErr) && (
+            <div style={{ flex: "1 0 100%" }}>
+              <p className="vm-err" role="alert">{error || localErr}</p>
+            </div>
+          )}
           <button className="vm-mbtn" onClick={back}>
             Back
           </button>
-          <button className="vm-mbtn primary" disabled={busy || needsName} aria-label={`${confirmText}${busy ? ", working" : needsName ? ", give your character a name first" : ""}`} onClick={confirm}>
+          <button className="vm-mbtn primary" disabled={busy} aria-label={`${confirmText}${busy ? ", working" : needsName ? ", give your character a name first" : ""}`} onClick={confirm}>
             {busy ? "…" : confirmText}
           </button>
         </div>
-        {(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}
       </div>
       <div className="vm-hero-stage">
         <button className="vm-hero-arrow prev" onClick={() => go(-1)} aria-label="Previous hero">

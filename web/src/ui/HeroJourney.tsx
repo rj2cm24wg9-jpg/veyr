@@ -153,6 +153,7 @@ const SHORT_FIRST = `
   .vm-hero-panel:has(.vm-first) .vm-hero-title { line-height: 1.1; }
   .vm-hero-panel:has(.vm-first) { gap: 5px; }
   .vm-hero-panel:has(.vm-first) .vm-creator-actions { padding: 4px 0; }
+  .vm-hero-panel:has(.vm-first) .vm-creator-actions .vm-mbtn { padding: 8px 11px; letter-spacing: 0.03em; }
   .vm-hero-panel .vm-first { padding: 5px 8px; gap: 3px; }
   .vm-first :is(b, span, em, i) { line-height: 1.15; }
   .vm-first i { font-size: 11px; letter-spacing: 0.04em; }

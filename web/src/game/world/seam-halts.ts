@@ -94,9 +94,9 @@ export function reckoning({ ores, crowns }: Haul, held?: string, makes = "", own
   const can = Math.max(own, pickIn(held), ...ores.map(([o]) => ORES[o].tier)), next = HALTS.find((h) => h.tier > can);
   return `${crowns ? `Haul weighed: worth ${crown(crowns)} at ${BUYER.name} in Harrenvale.${makes}` : "Haul weighed: nobody buys it raw. Keep it for the forge."}${next && !makes.includes(next.pick.replace(" Pickaxe", "")) ? ` Next pick: ${next.pick}.` : ""}`;
 }
-/** Where the boards point: to a stop, with a strip over the others and one on its own, or, for -1, out by the door, which is told
+/** Where the boards point: to a stop, with a strip over the others and one on its own, and the pick that opens it, or, for -1, out by the door, which is told
  *  on the Lantern Room's board alone, with the crowns to be had there, those in the purse, and what they are saved for. */
-export type Cue = { at: number; strip: string; here: string; sum?: { due: number; have: number | null } };
+export type Cue = { at: number; strip: string; here: string; pick?: string; sum?: { due: number; have: number | null } };
 export const WEIGH: Cue = { at: 0, strip: "Weigh haul", here: "Weigh haul here" };
 /** What the coin is for, as the boards tell it: the pick and the stop it opens, the crowns for what is still to be bought, with
  *  what that is, or none with what is to be done, and the line for the foot of that stop's own board. */
@@ -202,7 +202,7 @@ function paint() {
       g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "#120c09"; g.fillStyle = "#fff3d6";
       const says = `${have}${due ? ` + ${due}` : ""} of ${aim.price}`;
       g.font = `bold 50px ${PLAIN}`; g.strokeText(says, mid, y + h / 2 + 2, w - 24); g.fillText(says, mid, y + h / 2 + 2, w - 24);
-    } else word(due ? `+${crown(due)}` : aim?.foot.replace(/^.*: s/, "S") ?? "", mid, 124, 66, 450, PLAIN);
+    } else word(due ? `+${crown(due)}` : aim?.foot.replace(/^.*: (.)/, (_, a: string) => a.toUpperCase()) ?? "", mid, 124, 66, 450, PLAIN);
     g.fillStyle = "#e3b95c";
     if (!aim) return word(have === null ? "for your ore" : `makes ${have + due}`, mid, 205, 54, 450, PLAIN);
     word(aim.price ? `${have !== null && have + due >= aim.price ? "Buys" : "for"} ${aim.what}` : `Next: ${aim.what}`, mid, 180, 44, 456, PLAIN);
@@ -224,7 +224,7 @@ function paint() {
   let hauled = false;
   /** Whoever has done with the ores of the Lantern Room is told there of the pick they are after. */
   const after = () => !cue && !hauled && !!aim && aim.stop > 2;
-  const own0 = () => !hauled && !cue?.sum && !after();
+  const own0 = () => !hauled && !cue?.sum && !cue?.pick && !after();
   /** What is worked out, minute by minute; a board is painted again only when it has something else to say. */
   const tally = () => {
     for (const [i, h] of HALTS.entries()) {
@@ -239,7 +239,10 @@ function paint() {
     hauled = !!last && !cue;
     if (last && hauled) write(0, "Haul weighed", last.ores.slice(0, 5).map(([o, n]) => [o, `${n} ${called(o)}`] as const), last.crowns ? `Worth ${crown(last.crowns)} at ${BUYER.name}` : "Keep it for the forge");
     else if (cue?.sum) sell(cue.sum.due, cue.sum.have, cue.here);
-    else if (after()) sell(0, aim!.have);
+    else if (cue?.pick) {
+      const { name, ores, tier } = HALTS[cue.at];
+      write(0, cue.pick, ores.filter((o) => ORES[o].tier === tier).map((o) => [o, called(o)] as const), `Opens the ${name}`);
+    } else if (after()) sell(0, aim!.have);
     else own(0);
     map.needsUpdate = true;
   };

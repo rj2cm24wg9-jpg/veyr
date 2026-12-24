@@ -3,7 +3,8 @@
  * pays, and only over a counter; this follows the coin and says so. From the scales the way is to the smith, where each sale
  * is shown with what is in the purse and what is wanting; and from the day a better pick is had, by buying or otherwise, the
  * boards of the mine point to the hall it opens, until its best ore is broken there; and that is the first ore to be weighed
- * toward the pick after. The smith's own is followed by the Fangbreaker, which is not sold: he has the steel for it.
+ * toward the pick after. The smith's own is followed by the Fangbreaker, which is not sold: he has the steel for it, and the
+ * anvil. The last is the Grave King's.
  *
  * The purse and the counter are read where the player reads them, off the screen: nothing is asked of the realm, and what is
  * not in sight is not spoken of. The note is each character's own, kept on the device, and costs nothing if lost.
@@ -37,13 +38,19 @@ export function purse(): number | null {
 
 const FANG = RECIPES.find((r) => r.out === "wpn_fangbreaker")!;
 const STEEL = FANG.inputs.find((i) => i.id === "mat_steel")!.n;
+const FORGED = PLAY_ITEMS[FANG.out], SOUL = PLAY_ITEMS.wpn_soulbreaker_pick;
+/** As the boards call it; "Cookie's" alone would be no name. */
+const short = (name: string) => (name.endsWith("'s Pickaxe") ? name : name.replace(" Pickaxe", ""));
+/** Who has the last pick, and where he sits. The same as in data/bosses.ts and data/codex.ts, which are not fetched for it. */
+export const KING = { id: "grave_king", name: "the Grave King", where: "the Dead Citadel" };
 /** What to work for next: the smith's pick for whoever has none as good, then the steel for the Fangbreaker, and with that, what
- *  no coin buys. After that the picks are to be won, and there is none. */
+ *  no coin buys; then the last, which is to be won. */
 export function aimOf({ own, steel = 0, fang }: Pick<Trade, "own" | "steel" | "fang">): Aim | null {
-  const { name, value, tier } = PLAY_ITEMS[BUYER.pick], next = PLAY_ITEMS[FANG.out];
+  const { name, value, tier } = PLAY_ITEMS[BUYER.pick], next = FORGED;
   if (own < tier) return { pick: name, stop: halls(0, tier)!, price: value, what: an(name), foot: name };
-  if (own >= next.tier) return null;
-  const pick = next.name.replace(" Pickaxe", ""), more = STEEL - steel, stop = halls(tier, next.tier)!, foot = `${pick}: steel ${Math.min(steel, STEEL)} of ${STEEL}`;
+  if (own >= SOUL.tier) return null;
+  if (own >= next.tier) return { pick: short(SOUL.name), stop: halls(next.tier, SOUL.tier)!, price: 0, what: KING.where, foot: `${short(SOUL.name)}: ${KING.name}'s` };
+  const pick = short(next.name), more = STEEL - steel, stop = halls(tier, next.tier)!, foot = `${pick}: steel ${Math.min(steel, STEEL)} of ${STEEL}`;
   if (more > 0) return { pick, stop, price: more * BUYER.steel, what: `the ${pick}'s ${more === 1 ? "last" : more} steel`, foot };
   return { pick, stop, price: 0, what: fang ? "forge it at Holt's" : PLAY_ITEMS.mat_boe_fang.name, foot };
 }
@@ -77,7 +84,11 @@ export function ownedBy(line: string): number {
   return Object.values(PLAY_ITEMS).find((d) => d.name === name && d.moveset.includes("pick"))?.tier ?? 0;
 }
 const opens = ({ pick, stop }: Aim) => `${/ /.test(pick) ? an(pick, true) : `The ${pick}`} opens the ${HALTS[stop].name}: ${listed(topOres(stop))}`;
+/** What is left, when no coin buys it. */
+const after = (steel: number | undefined, { pick, what }: Aim) => (pick === short(SOUL.name) ? `Next: the ${pick}, won from ${KING.name} in ${KING.where}.` : `${steelOf(steel)}. Next for the ${pick}: ${what}.`);
 const steelOf = (steel = 0) => `Steel ${Math.min(steel, STEEL)} of ${STEEL}`;
+/** Of a new pick, and whether it is in their hand. */
+const newly = ({ stop, pick }: NonNullable<Trade["open"]>, held: boolean) => `Your ${pick} opens the ${HALTS[stop].name}: ${listed(topOres(stop))}. ${held ? "Follow the lanterns." : "Put it in your hand."}`;
 function slipOf(lead: string, have: number, aim: Aim | null): Slip {
   if (!aim) return { lead, line: `You have ${have}` };
   if (!aim.price) return { lead, line: `You have ${have}. Next: ${aim.what}`, note: opens(aim) };
@@ -96,11 +107,11 @@ export function look(t: Trade, eye: Eye, now: Sight, at = Date.now()): { t: Trad
     const aim = aimed(eye.own);
     // they have sold what they meant to
     if (eye.shop && t.due && (eye.paid || eye.shop === BUYER.name)) t = { ...t, due: 0 };
-    if (eye.slip?.done && t.open) say = `Your ${t.open.pick} opens the ${HALTS[t.open.stop].name}: ${listed(topOres(t.open.stop))}. Put it in your hand.`;
-    else if (eye.on && eye.paid && aim && !aim.price) say = `${steelOf(t.steel)}. Next for the ${aim.pick}: ${aim.what}.`;
+    if (eye.slip?.done && t.open) say = newly(t.open, false);
+    else if (eye.on && eye.paid && aim && !aim.price) say = after(t.steel, aim);
     else if (eye.on && eye.paid && aim && eye.purse < aim.price) say = `${crown(aim.price - eye.purse)} more for ${aim.what}. Back to the seams.`;
-    // whoever has not been down the mine has no errand here
-    const goes = now.shop === BUYER.name && t.best > 0 && !!aimed(now.own);
+    // whoever has not been down the mine has no errand here, nor whoever wants for nothing of his
+    const goes = now.shop === BUYER.name && t.best > 0 && now.own !== null && now.own < FORGED.tier;
     eye = { ...BLINK, shop: now.shop, purse: have, own: now.own, on: !!now.shop && (t.due > 0 || goes) };
     if (eye.on && t.due) eye.slip = slipOf(`Your haul: ${crown(t.due)}`, have, aimed(eye.own));
   }
@@ -116,7 +127,7 @@ export function look(t: Trade, eye: Eye, now: Sight, at = Date.now()): { t: Trad
   } else if (got) {
     eye.paid = true;
     const aim = aimed(own);
-    if (was.on && aim?.foot !== aim?.pick) eye.slip = { ...slipOf(steelOf(t.steel), have, aim), fill: Math.min(1, (t.steel ?? 0) / STEEL) };
+    if (was.on && own! >= pick.tier && own! < FORGED.tier) eye.slip = { ...slipOf(steelOf(t.steel), have, aim), fill: Math.min(1, (t.steel ?? 0) / STEEL) };
   } else if (have > was.purse) {
     eye.paid = true;
     if (t.due) t = { ...t, due: Math.max(0, t.due - (have - was.purse)) };
@@ -126,26 +137,28 @@ export function look(t: Trade, eye: Eye, now: Sight, at = Date.now()): { t: Trad
 }
 
 let paper: HTMLElement | null = null;
-/** Lays the slip along the foot of the counter: no word in the message box is seen while a counter is open. */
+/** Lays the slip along the foot of the counter, or of the crafting book: no word in the message box is seen while one is open. */
 function lay(slip: Slip | null) {
-  const counter = document.querySelector(".vm-shopname")?.closest(".vm-panel");
+  const counter = document.querySelector(".vm-shopname, .vm-craftbook")?.closest(".vm-panel");
   if (!slip || !counter) { paper?.remove(); paper = null; return; }
   paper ??= Object.assign(document.createElement("div"), { className: "vm-payout" });
   paper.setAttribute("role", "status");
-  paper.style.cssText = "flex:none;box-sizing:border-box;padding:8px 12px 10px;border-radius:8px;border:1px solid #a8843f;background:linear-gradient(180deg,#3d2a1a,#21160f);color:#f2e4c4;font-size:16px;line-height:1.25";
+  // on a phone on its side the book has no room to give up: there it is one line
+  const thin = !!document.querySelector(".vm-craftbook") && innerHeight < 500;
+  paper.style.cssText = `flex:none;box-sizing:border-box;padding:${thin ? "3px 12px" : "8px 12px 10px"};border-radius:8px;border:1px solid #a8843f;background:linear-gradient(180deg,#3d2a1a,#21160f);color:#f2e4c4;font-size:16px;line-height:1.25`;
   const [row, lead, line] = ["div", "b", "span"].map((k) => document.createElement(k));
   row.style.cssText = "display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px";
   lead.style.cssText = "font-size:21px;color:#f0c94a"; lead.textContent = slip.lead; line.textContent = slip.line;
   row.append(lead, line);
   paper.replaceChildren(row);
-  if (slip.fill !== undefined) {
+  if (slip.fill !== undefined && !thin) {
     const bar = document.createElement("div"), full = document.createElement("i");
     bar.setAttribute("aria-hidden", "true");
     bar.style.cssText = "margin-top:6px;height:9px;border:1px solid #a8843f;background:#120c09";
     full.style.cssText = `display:block;height:100%;width:${slip.fill * 100}%;background:${slip.fill < 1 ? "#c8902f" : "#6fae7c"}`;
     bar.append(full); paper.append(bar);
   }
-  if (slip.note) paper.append(Object.assign(document.createElement("div"), { textContent: slip.note, style: "margin-top:5px;font-size:14px;color:#cdb98f" }));
+  if (slip.note) (thin ? row : paper).append(Object.assign(document.createElement("div"), { textContent: slip.note, style: `margin-top:${thin ? 0 : 5}px;font-size:14px;color:#cdb98f` }));
   counter.append(paper);
 }
 
@@ -155,26 +168,45 @@ const under = (name: string, part: string) => [...document.querySelectorAll(".vm
 const beside = () => { const line = under(PLAY_ITEMS[BUYER.pick].name, ".vm-gear-compare"); return line ? ownedBy(line) : null; };
 const { name: INGOT } = PLAY_ITEMS.mat_steel, { name: TOOTH } = PLAY_ITEMS.mat_boe_fang;
 /** What a list on the screen tells of what they have toward the Fangbreaker. */
-export type Has = Partial<Pick<Trade, "own" | "steel" | "fang">>;
+export type Has = Partial<Pick<Trade, "own" | "steel" | "fang">> & { pick?: string };
 /** How many of that among such lines as "Steel Ingot \u00d72, uncommon". */
 const many = (lines: string[], name: string) => lines.reduce((n, l) => { const m = /^(.*?)(?: \u00d7(\d+))?(?:, .*)?$/.exec(l)!; return m[1] === name ? n + Number(m[2] ?? 1) : n; }, 0);
 /** All that they carry, by the names in the bag. */
 export function carried(lines: string[]): Has {
   const picks = Object.values(PLAY_ITEMS).filter((d) => d.moveset.includes("pick") && many(lines, d.name));
-  return { own: Math.max(0, ...picks.map((d) => d.tier)), steel: many(lines, INGOT), fang: many(lines, TOOTH) > 0 };
+  const best = picks.sort((a, b) => b.tier - a.tier)[0];
+  return { own: best?.tier ?? 0, ...(best && { pick: best.name }), steel: many(lines, INGOT), fang: many(lines, TOOTH) > 0 };
 }
 /** What the crafting book says they have, by the needs of any of its recipes: "Boe's Fang 0/1Steel Ingot 1/2Wood 5/2". */
-export function booked(lines: string[]): Has {
-  const has = (name: string) => { const m = lines.map((l) => parseInt(l.split(`${name} `)[1], 10)).find(Number.isFinite); return m; };
-  const steel = has(INGOT), fang = has(TOOTH);
-  return { ...(steel !== undefined && { steel }), ...(fang !== undefined && { fang: fang > 0 }) };
+export function booked(lines: string[]): Has & { iron?: number } {
+  // the first to tell of it is right: those of the homestead, which come last, count what is in the chests there as well
+  const has = new Map([...lines].reverse().flatMap((l) => [...l.matchAll(/([A-Z]\D*?) (\d+)\/\d+/g)].map((m) => [m[1], Number(m[2])] as const)));
+  const steel = has.get(INGOT), fang = has.get(TOOTH), iron = has.get(PLAY_ITEMS.mat_iron.name);
+  return { ...(iron !== undefined && { iron }), ...(steel !== undefined && { steel }), ...(fang !== undefined && { fang: fang > 0 }) };
 }
 /** The note put right by it. */
-export function known(t: Trade, has: Has): Trade {
+export function known(t: Trade, has: Has, at = Date.now()): Trade {
   // the fang and the steel gone at one stroke have gone into the pick
   const forged = t.fang && has.fang === false && has.own === undefined && has.steel !== undefined && (t.steel ?? 0) - has.steel === STEEL;
-  const { own, steel, fang } = { own: t.own, steel: t.steel ?? 0, fang: !!t.fang, ...has, ...(forged && { own: PLAY_ITEMS[FANG.out].tier }) };
-  return own === t.own && steel === (t.steel ?? 0) && fang === !!t.fang ? t : { ...t, own, steel, fang };
+  const { own, steel, fang } = { own: t.own, steel: t.steel ?? 0, fang: !!t.fang, ...has, ...(forged && { own: Math.max(t.own, FORGED.tier) }) };
+  if (own === t.own && steel === (t.steel ?? 0) && fang === !!t.fang) return t;
+  // a better pick than was ever in their hand, whether seen made or found in the bag
+  const pick = forged ? FORGED.name : own > t.own && own > t.best ? has.pick : undefined, stop = pick ? halls(t.best, own) : null;
+  return { ...t, own, steel, fang, ...(stop !== null && { best: own, open: { stop, pick: pick!, at } }) };
+}
+const IRON = RECIPES.find((r) => r.out === "mat_steel")!.inputs.find((i) => i.id === "mat_iron")!.n;
+/** One look at the crafting book, with the iron they had at the last and the ingots asked of the anvil since. A recipe is not in it
+ *  until all it takes has been had at once, so the steel may be in none: then it is told by the iron that went into it. */
+export function anvil(t: Trade, iron: number | undefined, lines: string[], asked: number, at = Date.now()): { t: Trade; iron?: number; got: number; slip?: Slip } {
+  const { iron: left, ...has } = booked(lines);
+  // however many are asked for, they are made one by one
+  const got = iron === undefined || left === undefined ? 0 : Math.max(0, Math.min(asked, Math.floor((iron - left) / IRON)));
+  iron = left ?? iron; // a page of the book that takes no iron does not tell of any
+  const next = known(t, { ...(got && { steel: (t.steel ?? 0) + got }), ...has }, at);
+  if (next.open && next.open !== t.open) return { t: next, iron, got, slip: { lead: `${short(next.open.pick)} forged!`, line: `Opens the ${HALTS[next.open.stop].name}: ${listed(topOres(next.open.stop))}`, fill: 1, note: "Put it in your hand", done: true } };
+  const aim = aimOf(next);
+  if (!got || next.own < PLAY_ITEMS[BUYER.pick].tier || next.own >= FORGED.tier || !aim) return { t: next, iron, got };
+  return { t: next, iron, got, slip: { lead: steelOf(next.steel), line: aim.price ? `${STEEL - next.steel!} more for the ${aim.pick}` : `Next: ${aim.what}`, fill: Math.min(1, next.steel! / STEEL), note: opens(aim) } };
 }
 const texts = (what: string, of = (e: Element): string | null => e.textContent) => [...document.querySelectorAll(what)].map((e) => of(e)?.trim() ?? "");
 /** The steel among what they may sell, if that is on show: a counter that does not buy has no such list. */
@@ -189,14 +221,35 @@ if (typeof document !== "undefined") {
   const open = document.getElementsByClassName("vm-shopname"), book = document.getElementsByClassName("vm-craftbook"), bag = document.getElementsByClassName("vm-bag");
   // a click on the smith's steel, until the purse has paid for it, or it was refused
   let asked: number[] = [];
+  // and the ingots still to come from the anvil; the iron in the bag, and the slip on the book
+  let heat = { n: 0, at: 0 }, iron: number | undefined, told: Slip | null = null;
   document.addEventListener("click", (e) => {
+    const go = (e.target as Element | null)?.closest?.(".vm-craftbook button:not(:disabled)");
+    if (go?.matches(`[aria-label^="Craft ${INGOT}:"]`)) heat = { n: heat.n + 1, at: Date.now() };
+    else if (go?.matches(".vm-craft-go") && document.querySelector(".vm-craft.on .vm-craft-text > b")?.textContent === INGOT) heat = { n: heat.n + (parseInt(document.querySelector(".vm-craftbook .vm-qty output")?.textContent ?? "", 10) || 1), at: Date.now() };
     if ((e.target as Element | null)?.closest?.(`button[aria-label^="Buy ${PLAY_ITEMS.mat_steel.name} "]`)) asked.push(Date.now());
   }, true);
   setInterval(() => {
     const all = bag[0]?.querySelector(".vm-bag-cats button")?.getAttribute("aria-pressed") === "true";
-    if (book.length || (all && document.querySelector(".vm-grid"))) {
-      const t = tradeNote(), next = !t.best ? t : known(t, book.length ? booked(texts(".vm-craft-mats")) : carried(texts(".vm-grid .vm-item", (e) => e.getAttribute("aria-label"))));
-      if (next !== t) keep(next);
+    const say = (words: string) => { if (voice && voice.game === running()) voice.say(words); };
+    if (Date.now() - heat.at > 6000) heat.n = 0;
+    if (book.length) {
+      const t = tradeNote(), a = anvil(t, iron, texts(".vm-craft-mats"), heat.n);
+      iron = a.iron; if (a.got) heat = { n: heat.n - a.got, at: Date.now() };
+      if (t.best && a.t !== t) keep(a.t);
+      if (t.best && a.slip) lay(told = a.slip);
+    } else {
+      const t = tradeNote();
+      // closed upon it: the one on the anvil is finished, and no more are begun
+      const now = !t.best ? t : heat.n ? { ...t, steel: (t.steel ?? 0) + 1 } : all && document.querySelector(".vm-grid") ? known(t, carried(texts(".vm-grid .vm-item", (e) => e.getAttribute("aria-label")))) : t;
+      if (now !== t) keep(now);
+      if (told) {
+        lay(null);
+        const aim = aimOf(now);
+        if (told.done && now.open) say(newly(now.open, false));
+        else if (!told.done && aim) say(aim.price ? `${steelOf(now.steel)} for the ${aim.pick}.` : after(now.steel, aim));
+      }
+      told = null; heat.n = 0; iron = undefined;
     }
     asked = asked.filter((at) => Date.now() - at < 6000);
     if (!open.length && !eye.shop && !asked.length) return;
@@ -206,7 +259,7 @@ if (typeof document !== "undefined") {
     if (next.eye.slip !== eye.slip) lay(next.eye.slip);
     eye = next.eye;
     if (next.t !== t) keep(next.t);
-    if (next.say && voice && voice.game === running()) voice.say(next.say);
+    if (next.say) say(next.say);
   }, 200);
 }
 
@@ -226,7 +279,7 @@ export function errand(main: string | undefined, have = purse(), at = Date.now()
       say = `Your ${pick} has opened the ${hall.name}. Weigh its ore in the Lantern Room.`;
       t = { ...t, open: undefined, first: at };
     } else if (!told) {
-      say = `Your ${pick} opens the ${hall.name}: ${listed(topOres(stop))}. ${tier >= hall.tier ? "Follow the lanterns." : "Put it in your hand."}`;
+      say = newly(t.open, tier >= hall.tier);
       t = { ...t, open: { ...t.open, told: true } };
     }
   }
@@ -234,7 +287,7 @@ export function errand(main: string | undefined, have = purse(), at = Date.now()
   const aim = aimOf(t), full = aim && { ...aim, have, ...(aim.foot === aim.pick && have !== null && { foot: `${aim.pick}: ${Math.min(have, aim.price)} of ${aim.price} crowns` }) };
   // the tub is a while in bringing the first of it, and it may have been too far off to
   const fresh = t.first && (unweighed() ? WEIGH : at - t.first < 15_000 ? null : undefined);
-  const cue: Cue | null = t.open ? { at: t.open.stop, strip: HALTS[t.open.stop].name, here: "Your pick opens this" }
+  const cue: Cue | null = t.open ? { at: t.open.stop, strip: HALTS[t.open.stop].name, here: "Your pick opens this", pick: short(t.open.pick) }
     : fresh === null ? null : fresh || (t.due ? { at: -1, strip: "", here: `To ${BUYER.name}`, sum: { due: t.due, have } } : null);
   return { cue, aim: full, say };
 }

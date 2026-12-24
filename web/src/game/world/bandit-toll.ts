@@ -1,7 +1,8 @@
-import { BoxGeometry, CylinderGeometry, Euler, IcosahedronGeometry, Matrix4, TorusGeometry, type BufferAttribute, type BufferGeometry, type Mesh, type Object3D, type Vector3 } from "three";
+import { BoxGeometry, CylinderGeometry, Euler, IcosahedronGeometry, Matrix4, TorusGeometry, type BufferGeometry, type Object3D, type Vector3 } from "three";
 import { boxUV } from "../engine/kit.ts";
 import { rng } from "../engine/noise.ts";
 import type { PlayerState } from "../play/env.ts";
+import { find, floats, sent, type Part } from "./camp-moving.ts";
 import type { Ctx, Frame, put as Put } from "./props.ts";
 import type { ZoneInteract } from "./zone.ts";
 
@@ -51,41 +52,19 @@ export const BOARD = { x: -1.16, y: 1, z: 0.12, wide: 0.78, tall: 0.7 };
 const UP = 0.12; // how high a coin hops
 
 type Pose = [x: number, y: number, z: number, rx: number, ry: number, rz: number];
-/** Part of a mesh the whole zone shares, and where each of its corners is before and after. */
-type Piece = { key: string; from: Float32Array; to: Float32Array; before: Float32Array; after: Float32Array; at?: { pos: BufferAttribute; nor: BufferAttribute; start: number } };
-
-const floats = (g: BufferGeometry, name: string) => Float32Array.from(g.getAttribute(name).array);
-
-/** Finds each piece in the merged meshes, by its own corners. */
-function find(root: Object3D, pieces: Piece[]) {
-  for (const key of new Set(pieces.map((p) => p.key))) {
-    const want = new Map(pieces.filter((p) => p.key === key).map((p) => [`${p.from[0]},${p.from[1]},${p.from[2]}`, p]));
-    for (const o of root.children as Mesh[]) {
-      if (o.name !== key || !o.isMesh) continue;
-      const pos = o.geometry.getAttribute("position") as BufferAttribute, nor = o.geometry.getAttribute("normal") as BufferAttribute, a = pos.array;
-      const xs = new Set([...want.values()].map((p) => p.from[0]));
-      for (let i = 0; i < a.length; i += 3) {
-        if (!xs.has(a[i])) continue;
-        const p = want.get(`${a[i]},${a[i + 1]},${a[i + 2]}`);
-        if (p && !p.at && p.from.every((v, k) => a[i + k] === v)) p.at = { pos, nor, start: i };
-      }
-    }
-  }
-  return pieces.every((p) => p.at);
-}
+/** A part that moves, and where each of its corners is before and after. */
+type Piece = Part & { to: Float32Array; before: Float32Array; after: Float32Array };
 
 /** `k` of the way over, lifted by `up` half way. */
-function lay({ from, to, before, after, at }: Piece, k: number, up: number) {
+function lay(piece: Piece, k: number, up: number) {
+  const { from, to, before, after, at } = piece;
   if (!at) return;
   const p = at.pos.array, n = at.nor.array, rise = Math.sin(k * Math.PI) * up;
   for (let i = 0; i < from.length; i++) {
     p[at.start + i] = k === 1 ? to[i] : from[i] + (to[i] - from[i]) * k + (i % 3 === 1 ? rise : 0);
     n[at.start + i] = k < 0.5 ? before[i] : after[i];
   }
-  for (const a of [at.pos, at.nor]) {
-    a.addUpdateRange(at.start, from.length);
-    a.needsUpdate = true;
-  }
+  sent(piece);
 }
 
 /**

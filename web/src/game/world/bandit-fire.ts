@@ -64,6 +64,12 @@ export function fireMood(t: number) {
   return { burn: 1 + breath + leap, glow: 1 + breath * 0.6 + shiver };
 }
 
+/** What an armful of wood does to it, `t` seconds after the bell: up as somebody gets to it, and slowly down again. */
+export function fireFed(t: number) {
+  const s = (a: number, b: number) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+  return s(0.7, 1.5) * (1 - s(4.5, 9));
+}
+
 /**
  * What tells you of the camp from the west road, 60 m off, before you can make out a man in it. The game's smoke thins
  * out at the treetops, so it is taken up twice more, leaning with the breeze as it goes, and stands over the wood.
@@ -105,21 +111,29 @@ export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat 
   ctx.smoke.push(...column.slice(1));
   for (const g of BEACON) ctx.glows.push({ x: anchor.x + g.x, y: anchor.y + g.y, z: anchor.z + g.z, size: g.size, color: g.color });
 
-  let tended: Flame | null = null, warmth: FireWarmth | null = null;
+  let tended: Flame | null = null, warmth: FireWarmth | null = null, rung = Infinity;
   return {
     smoke: column,
     /** Whether a bandit is, or for all we know may be, on his feet within `r` of a place: all `camp` of them must be known first. */
     foe: (at: Vector3, r: number) => !warmth || warmth.known < camp || warmth.foe(at, r),
     /** Whether one we have seen is. */
     seen: (at: Vector3, r: number) => !!warmth && warmth.foe(at, r),
+    /** The toll bell has gone at `at`. With a bandit about, the camp stands to and the fire is fed. */
+    ring(at: Vector3) {
+      if (!warmth?.foe(anchor, 22)) return !warmth || warmth.known < camp ? "unsure" as const : "nobody" as const;
+      warmth.hear(at, 7);
+      rung = 0;
+      return "camp" as const;
+    },
     /** Finds the flame the game lit here and makes a campfire of it. Cheap to call every frame. */
     tend(root: Object3D, dt = 0, t = 0) {
       if (warmth?.parent !== root) root.add(warmth = new FireWarmth(anchor, seat, places));
       warmth.tend(root, dt, t);
       if (tended?.parent === root) {
-        const { burn, glow } = fireMood(t);
-        tended.intensity = burn;
-        tended.lightStrength = FLAME.light * glow;
+        const { burn, glow } = fireMood(t), fed = fireFed(rung += dt);
+        tended.intensity = burn * (1 + 1.5 * fed);
+        tended.lightStrength = FLAME.light * glow * (1 + 0.9 * fed);
+        tended.embers = FLAME.embers * (1 + 2 * fed);
         return;
       }
       const flame = root.children.find((o): o is Flame => isFlame(o) && Math.hypot(o.position.x - anchor.x, o.position.z - anchor.z) < 0.5);

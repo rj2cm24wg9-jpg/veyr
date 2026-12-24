@@ -13,6 +13,7 @@ import { zoneNodes } from "../nodes";
 import { loadModel } from "../../engine/models";
 import { meshy19Url } from "../../engine/meshy19";
 import { banditSack, buildBanditFire } from "../bandit-fire";
+import { BELL, buildTollBell } from "../bandit-bell";
 import { banditCrate } from "../bandit-crate";
 import { banditGatePole } from "../bandit-gate";
 import { buildBanditRest } from "../bandit-rest";
@@ -1059,7 +1060,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>, campBell: ReturnType<typeof buildTollBell>;
   {
     for (const [x, z, rot, w, color] of [
       [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
@@ -1084,6 +1085,11 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       banditGatePole(put, ctx, F(77.2, z), side);
       col.circle(W(77.2), z, 0.3);
     }
+    // and before that, just out of the turner's sight, the bell a traveller rings to pay
+    const bell = { x: 65.5, z: -75.2, over: -84 };
+    campBell = buildTollBell(put, ctx, F(bell.x, bell.z, 0), F(bell.x, bell.over, 0), env, campFire.ring);
+    col.box(W(bell.x), bell.z + BELL.wide / 2, 0.3, BELL.wide + 0.2, 0);
+    col.circle(W(bell.x), bell.over, 0.2);
     // the table where the road's tolls are counted, facing the fire and the way in
     const count = Math.atan2(-6.4, -2);
     campToll = buildTollTable(put, ctx, F(98, -77.4, count), env, campFire.foe, campFire.seen);
@@ -1703,6 +1709,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campFire.tend(root, dt, t);
     campRest.tend(dt);
     campToll.tend(root, dt);
+    campBell.tend(root, dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1753,7 +1760,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
-    interacts: [campRest.interact, campToll.interact],
+    interacts: [campRest.interact, campToll.interact, campBell.interact],
     update,
   };
 }

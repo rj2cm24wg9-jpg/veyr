@@ -69,7 +69,10 @@ try {
       .map((e) => ({ name: e.querySelector("b").textContent, ...box(e) })).filter((l) => l.r > 0 && l.l < innerWidth);
     // how near the plate is to the nearest label, sideways: under 0 they share a column, so one had to move
     const beside = Math.min(1e9, ...labels.map((l) => Math.max(l.l - box(plate).r, box(plate).l - l.r)));
-    return { onLabel, shown: labels.map((l) => l.name), beside: Math.round(beside), tagged, solid: tagged && Number(tag.style.opacity) > 0.9, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
+    // how far in behind a HUD panel a plate has been moved (a plate left where its owner stands does not count)
+    const under = [...document.querySelectorAll(".vm-vitals, .vm-party, .vm-compass, .vm-tracker")].map(box)
+      .some((h) => mine.some((m) => m.l < h.r - 1 && m.r > h.l + 1 && m.t < h.b - 1 && m.b > h.t + 1));
+    return { under, onLabel, shown: labels.map((l) => l.name), beside: Math.round(beside), tagged, solid: tagged && Number(tag.style.opacity) > 0.9, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
       held: Math.abs(top - (o.b + 2)) <= 1.5, top: Math.round(top), banner: [Math.round(o.t), Math.round(o.b)] };
   }, who);
   /** the views where the banner is in the way and where it is clear, read while the partner's tag says `word` */
@@ -119,6 +122,8 @@ try {
     if (word === "Trading") {
       const near = all.filter((s) => s.shown.includes("Corrin") && s.beside < 0);
       check(near.length > 0, "Trading: some of those views have Corrin's label in the plate's own column", { views: near.length, of: all.length });
+      const hidden = near.filter((s) => s.under);
+      console.log("     beside Corrin's label and under a HUD panel:", hidden.length, "of", near.length);
       if (shots && near.length) {
         // the most level look straight ahead, so both labels sit mid-picture
         const { turn, pitch } = [...near].sort((x, y) => Math.abs(x.turn) - Math.abs(y.turn) || Math.abs(x.pitch - 0.08) - Math.abs(y.pitch - 0.08))[0];

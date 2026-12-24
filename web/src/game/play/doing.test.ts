@@ -90,3 +90,12 @@ test("a nameplate moves off a townsperson's name label, the shorter way, and nev
   assert.equal(plateY(420, 170, 80, 30, banner, stacked), 212); // clear of the pair, not just of one
   assert.equal(plateY(420, 20, 80, 30, null, [{ l: 390, r: 450, t: 10, b: 40 }]), 72); // never off the top of the screen
 });
+
+test("a nameplate is not moved off a label in behind the HUD", () => {
+  const label = { l: 390, r: 450, t: 120, b: 150 };
+  const panel = { l: 0, r: 400, t: 0, b: 119 };
+  assert.equal(plateY(420, 130, 80, 30, null, [label], [panel]), 182); // above is under the panel: go below
+  assert.equal(plateY(420, 60, 80, 30, null, [label], [panel]), 60); // on no label: stays with its owner
+  const banner = { l: 300, r: 540, t: 152, b: 190 };
+  assert.equal(plateY(420, 130, 80, 30, banner, [label], [panel]), 222); // panel above, banner below the label: under the banner
+});

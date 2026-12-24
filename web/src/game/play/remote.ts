@@ -89,6 +89,17 @@ function labelBoxes(overlay: Element) {
   }
   return boxes;
 }
+/** the HUD a moved nameplate keeps out from behind, measured a few times a second */
+const HUD_PARTS = ".vm-vitals, .vm-party, .vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-home-toggle, .vm-compass, .vm-tracker";
+let hud: Box[] = [],
+  hudAt = -1;
+function hudBoxes(now: number) {
+  if (Math.abs(now - hudAt) > 0.25) {
+    hudAt = now;
+    hud = [...document.querySelectorAll(HUD_PARTS)].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 0).map((q) => ({ l: q.left, r: q.right, t: q.top, b: q.bottom }));
+  }
+  return hud;
+}
 /** the actions that are a blow being struck */
 const FIGHT = /^(light|heavy|charge|cast)/;
 /** a small drawing for each thing the tag can say, in the colours of the item icons: wood haft, pale steel, moss, copper */
@@ -720,7 +731,7 @@ export class RemotePlayer {
         z.tagged = tagged;
         z.at = now;
       }
-      at = plateY(x, y, z.w, z.tall, bannerBox(overlay, now), labelBoxes(overlay));
+      at = plateY(x, y, z.w, z.tall, bannerBox(overlay, now), labelBoxes(overlay), hudBoxes(now));
     }
     this.plate.style.transform = `translate3d(${x}px, ${at}px, 0) translate(-50%, -100%)`;
   }

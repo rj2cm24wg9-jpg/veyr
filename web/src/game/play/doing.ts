@@ -34,16 +34,19 @@ export type Box = { l: number; r: number; t: number; b: number };
 /**
  * Where a nameplate's bottom edge goes. The plate is `wide` across, centred on `x`, and reaches `tall` above its bottom `y`
  * (the tag included). Where the objective banner would cover any of it, it hangs just under the banner instead. Where it
- * would then print over somebody's name label, it moves the shorter way, just above or just under, to clear ground.
+ * would then print over somebody's name label, it moves the shorter way, just above or just under, to clear ground; never
+ * in behind the rest of the HUD, where it would trade one thing hiding it for another.
  */
-export function plateY(x: number, y: number, wide: number, tall: number, banner: Box | null, labels: readonly Box[] = []) {
+export function plateY(x: number, y: number, wide: number, tall: number, banner: Box | null, labels: readonly Box[] = [], hud: readonly Box[] = []) {
   const covers = (b: Box, at: number) => x + wide / 2 > b.l && x - wide / 2 < b.r && at - tall < b.b && at > b.t;
   const base = banner && covers(banner, y) ? banner.b + 2 + tall : y;
   if (!labels.some((l) => covers(l, base))) return base;
   let best: number | null = null;
-  for (const l of labels)
-    for (const at of [l.t - 2, l.b + 2 + tall])
-      if (at >= tall && !(banner && covers(banner, at)) && !labels.some((o) => covers(o, at)) && (best === null || Math.abs(at - base) < Math.abs(best - base))) best = at;
+  // the nearest spot just past the edge of anything in the way that is itself clear of all of it
+  const taken = banner ? [...labels, ...hud, banner] : [...labels, ...hud];
+  for (const b of taken)
+    for (const at of [b.t - 2, b.b + 2 + tall])
+      if (at >= tall && !taken.some((o) => covers(o, at)) && (best === null || Math.abs(at - base) < Math.abs(best - base))) best = at;
   return best ?? base;
 }
 

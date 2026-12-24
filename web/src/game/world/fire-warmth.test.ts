@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Bone, BufferGeometry, Mesh, MeshBasicMaterial, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from "three";
+import { MOB_SPAWNS } from "../data/world.ts";
 import { ITEMS } from "../data/items.ts";
 import { bowReach } from "../systems/combat/bow.ts";
+import { buildBanditSpit } from "./bandit-spit.ts";
+import type { Ctx, Frame, put as Put } from "./props.ts";
 import { fireMood } from "./bandit-fire.ts";
 import { FireWarmth, RISE } from "./fire-warmth.ts";
 
@@ -107,7 +110,7 @@ test("the fire breathes, leaps and shivers, and never goes out or blinds", () =>
   assert.ok(glowLo > 0.6 && glowHi < 1.4 && glowHi - glowLo > 0.3, `glow ${glowLo} to ${glowHi}`);
 });
 
-const SEAT = { at: new Vector3(0, 0, -4), yaw: 0, hand: new Vector3(-0.05, 1.05, -3.6) };
+const SEAT = { at: new Vector3(0, 0, -4), yaw: 0, hand: new Vector3(-0.05, 1.05, -3.6), home: new Vector3(3, 0, -7) };
 function spit(...men: ReturnType<typeof man>[]) {
   const root = new Object3D(), warmth = new FireWarmth(FIRE, SEAT);
   root.add(...men.map((m) => m.g), warmth);
@@ -155,4 +158,42 @@ test("the foe's own place, heading and pose are given back before he next moves;
   cook.bones.Hips.position.y = 0.2;
   c.run(0.2);
   assert.ok(cook.g.position.equals(cook.truly));
+});
+
+test("his hand stays on the crank of the camp's own spit all the way round", () => {
+  const root = new Object3D(), frame = { at: (x: number, y: number, z: number) => new Vector3(x, y, z - 2.7) } as Frame;
+  const spit = buildBanditSpit((() => {}) as typeof Put, { glows: [] } as unknown as Ctx, frame, new MeshBasicMaterial(), new Vector3(3, 0, -7), () => new Promise(() => {}));
+  const cook = man("cutthroat", 2, -5), warmth = new FireWarmth(FIRE, spit.seat), hand = new Vector3();
+  root.add(cook.g, warmth);
+  let worst = 0, low = 9, high = 0;
+  for (let i = 1; i < 240; i++) {
+    spit.turn(root, i / 30);
+    warmth.tend(root, 1 / 30, i / 30);
+    cook.g.position.copy(cook.truly);
+    root.updateMatrixWorld();
+    if (i < 20) continue;
+    cook.bones.RightHand.getWorldPosition(hand);
+    worst = Math.max(worst, hand.distanceTo(spit.seat.hand));
+    low = Math.min(low, hand.y);
+    high = Math.max(high, hand.y);
+  }
+  assert.ok(warmth.seated && worst < 0.03, `${worst} m off at the worst`);
+  assert.ok(high - low > 0.2, "and it goes round with it");
+});
+
+test("the log is for the man who belongs by it, though another's body loads first and stands nearer", () => {
+  const root = new Object3D(), warmth = new FireWarmth(FIRE, SEAT), other = man("bandit", -2, -5), cook = man("ragged", 6, -8);
+  root.add(other.g, warmth);
+  const run = () => { for (let i = 1; i < 60; i++) { warmth.tend(root, 1 / 30, i / 30); root.updateMatrixWorld(); } };
+  run();
+  assert.equal(warmth.seated, false);
+  root.add(cook.g);
+  run();
+  assert.ok(warmth.seated && cook.g.position.distanceTo(SEAT.at) < 1e-6 && other.g.position.distanceTo(SEAT.at) > 1);
+});
+
+test("of the camp's five only one ever strolls where the turner belongs", () => {
+  const camp = MOB_SPAWNS.filter((m) => m[1] === "bandit" && m[4] === "kingdom" && Math.hypot(m[2] - 91.6, m[3] + 79.4) < 20), kb2 = camp.find((m) => m[0] === "kb2")!;
+  assert.equal(camp.length, 5);
+  for (const m of camp) if (m !== kb2) assert.ok(Math.hypot(m[2] - kb2[2], m[3] - kb2[3]) - 4 > 4.4, `${m[0]}`);
 });

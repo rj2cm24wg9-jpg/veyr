@@ -1065,7 +1065,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       banditTent(put, ctx, F(x, z, rot), w, color, { x: W(91.6), z: -79.4 });
       col.box(W(x), z, w, 2.6, rot);
     }
-    campSpit = buildBanditSpit(put, ctx, F(91.6, -82.1), M.flat, () => loadModel(meshy19Url("over_prop_roast_a.glb")).then((m) => m.scene));
+    const turner = MOB_SPAWNS.find((m) => m[0] === "kb2")!; // of the five, the one whose place is beside it
+    campSpit = buildBanditSpit(put, ctx, F(91.6, -82.1), M.flat, new THREE.Vector3(W(turner[2]), 0, turner[3]), () => loadModel(meshy19Url("over_prop_roast_a.glb")).then((m) => m.scene));
     campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat);
     col.box(W(91.6), -82.1, 0.5, 2.3, 0);
     col.circle(W(91.6), -79.4, 0.8);

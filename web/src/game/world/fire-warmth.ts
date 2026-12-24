@@ -15,11 +15,11 @@ const TURN = 9.5; // he only looks round
 const FOE = 13.5; // a bandit notices a player at 13 m
 /** Further than any bow or bolt carries (17 m) and than a lock holds (20 m). */
 export const RISE = 24;
-const STRAY = 8; // from the log: further off than this he is about something else
+const HAUNT = 4.4; // a man at his ease stays within 4 m of where he belongs, and nobody else in the camp comes so near it
 const OUTLAWS = new Set(["ragged", "cutthroat", "packman", "bandit"]); // the bodies' own material names
 
-/** A place to sit: on the ground at `at`, facing `yaw`, right hand on `hand` (which moves). */
-export interface Seat { at: Vector3; yaw: number; hand: Vector3 }
+/** A place to sit: on the ground at `at`, facing `yaw`, right hand on `hand` (which moves), for the man who belongs at `home`. */
+export interface Seat { at: Vector3; yaw: number; hand: Vector3; home: Vector3 }
 
 interface Man {
   group: Object3D;
@@ -153,11 +153,12 @@ export class FireWarmth extends Object3D {
     if (this.cook && this.men.has(this.cook)) return;
     this.cook = null;
     this.over = this.down = 0;
-    let best = STRAY;
-    if (this.seat) for (const m of this.men.values()) {
-      const d = m.group.position.distanceTo(this.seat.at);
-      if (m.outlaw && m.legs.length === 2 && d < best) [best, this.cook] = [d, m.group];
-    }
+    // always the same man, and so the same for every player: not whoever's body happens to load first
+    if (this.seat) for (const m of this.men.values()) if (m.outlaw && m.legs.length === 2 && this.athome(m.group.position)) this.cook = m.group;
+  }
+
+  private athome(p: Vector3) {
+    return Math.hypot(p.x - this.seat!.home.x, p.z - this.seat!.home.z) < HAUNT;
   }
 
   private holds(g: Object3D, o: Object3D | null) {
@@ -186,7 +187,7 @@ export class FireWarmth extends Object3D {
       watched = true;
       if (Math.min(o.group.position.distanceTo(g.position), o.group.position.distanceTo(seat.at)) < RISE) near = true;
     }
-    const sit = !near && !fell && far < STRAY;
+    const sit = !near && !fell && this.athome(g.position);
     if (fell) this.over = this.down = 0; // where he falls is where he is
     else if (!watched) this.over = this.down = sit ? 1 : 0; // nobody to see him get there
     else if (sit) {
@@ -231,7 +232,7 @@ export class FireWarmth extends Object3D {
     }
     if (low > 0) {
       const [left, right] = m.arms;
-      if (m.spine) aim(m.spine, left.upper.parent!.parent ?? m.spine, world(0, 0.95, 0.24), low);
+      if (m.spine) aim(m.spine, left.upper.parent!.parent ?? m.spine, world(0, 1, 0.02), low);
       // the right hand on the crank, the left at rest on his knee
       reach(right, seat.hand, world(-0.75, -0.6, -0.1), low);
       aim(left.upper, left.fore, world(0.25, -0.85, 0.4), low);

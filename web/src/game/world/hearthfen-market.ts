@@ -79,20 +79,21 @@ function receipt() {
   const next = nextStep();
   // today's want is told while it is the newest thing sold, or the only one
   if (corrinStock.wantMet() && (corrinStock.wantNewest() || !item)) {
-    const name = titled(WANT_WORDS[wanted(corrinStock.day)].join(" "));
-    return { tag: `${name} sold`, text: `Corrin has today's ${name}. ${next}` };
+    const name = titled(WANT_WORDS[wanted(corrinStock.day)].join(" ")), then = titled(WANT_WORDS[wanted(corrinStock.day + 1)].join(" "));
+    return { tag: `${name} sold`, text: `${name} sold. Tomorrow: ${then}. ${next}` };
   }
   if (!item) return;
   const name = titled(CHALK_WORDS[item].join(" "));
-  if (over) return { tag: `${name} sold`, text: `${name} sold, counter full. ${next}` };
-  return { tag: `${name} back`, text: `${corrinStock.yours(item)} ${name} back, ${corrinStock.left[item]} on his counter. ${next}` };
+  if (over) return { tag: `${name} sold`, text: `${name} sold, no room. ${next}` };
+  return { tag: `${name} back`, text: `${corrinStock.yours(item)} ${name} back, ${corrinStock.left[item]} there. ${next}` };
 }
 
 /** What the market post says with nothing sold to tell of: the windfall while there is one, and today's want. */
 function market(given: boolean) {
   const want = corrinStock.wantOpen() ? titled(WANT_WORDS[wanted(corrinStock.day)].join(" ")) : undefined;
-  if (!given) return want ? `Wanted: ${want}. Barrow needs 5 apples. ${nextStep()}` : "Corrin's apples are down in the lane. Gather five into his barrow.";
-  return want ? `Corrin trades. Wants ${want} today. ${nextStep()}` : READS.trade(false);
+  // a message is up for three seconds: as few words as keep the want, the count and the makings
+  if (!given) return want ? `Want ${want}. Barrow: 5 apples. ${nextStep()}` : "Corrin's apples are down in the lane. Gather five into his barrow.";
+  return want ? `Corrin trades. Want: ${want}. ${nextStep()}` : READS.trade(false);
 }
 
 /** The signposts as things to press. A reading gives way to any person, station or find in reach. */

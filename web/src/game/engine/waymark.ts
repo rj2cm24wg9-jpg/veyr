@@ -14,7 +14,7 @@ export type Lead = { at: At | null; said: string; seek?: At | null };
 export const CALLS = { within: 40, round: 1.3, more: 8 };
 
 /** How far from the middle of the stream a thing may lie for the water to show it, and from how far off it does. */
-export const GLINTS = { bank: 5, within: 32 };
+export const GLINTS = { bank: 5, within: 32, /** how far from the thing it shows, if the water comes so near: clear of the lip of the bank, and whoever stands there can still gather (2.2 m) */ out: 1.8 };
 
 /** Which bank of a stream somebody is on: the sign that a ford's own `side` gives. */
 export function bankOf(line: readonly Station[], p: At): -1 | 1 {
@@ -66,7 +66,7 @@ export class Waymark {
     const far = Math.sqrt(best), dx = (s.x - at.x) / (far || 1), dz = (s.z - at.z) / (far || 1);
     for (let k = 0; k <= far; k += 0.1) {
       if (s.y - bedAt(at.x + dx * k, at.z + dz * k) < 0.15) continue;
-      const on = Math.min(far, k + 0.6);
+      const on = Math.min(far, Math.max(k + 0.6, GLINTS.out));
       return { x: at.x + dx * on, y: s.y, z: at.z + dz * on };
     }
     return null;

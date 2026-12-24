@@ -64,10 +64,19 @@ test("what is to be gathered by the stream is shown, in the water beside it; not
   w.update(1, { x: 4, z: 9 }, () => ({ at: flint, said: "Gather", seek: flint }));
   assert.deepEqual(w.seek, flint);
   const at = w.water(flint, bed)!;
-  assert.ok(bed(at.x, at.z) < at.y - 0.15 && Math.hypot(at.x - flint.x, at.z - flint.z) < 1.8, JSON.stringify(at));
+  assert.ok(bed(at.x, at.z) < at.y - 0.15 && Math.hypot(at.x - flint.x, at.z - flint.z) < 1.9, JSON.stringify(at));
   for (const [me, seek] of [[{ x: 4, z: 9 }, { x: 12, z: 9 }], [{ x: 4, z: 60 }, flint], [{ x: 4, z: 9 }, null]] as const) {
     w.update(1, me, () => ({ at: flint, said: "Gather", seek }));
     assert.equal(w.seek, null);
+  }
+});
+
+test("the light lies clear of the bank, yet whoever stands on it can reach what it is for", () => {
+  const w = make(), REACH = 2.2; // Game.ts: how near a node must be to be gathered
+  for (const edge of [2.6, 2.8, 3, 3.2]) for (const z of [2.9, 3.2, 3.4, -3.3]) {
+    const at = w.water({ x: 12, z }, (_x, v) => (Math.abs(v) < edge ? -1 : 0.4))!, off = Math.abs(at.z - z);
+    assert.ok(off < REACH - 0.3, `${off.toFixed(2)} m from it`);
+    assert.ok(edge - Math.abs(at.z) > 0.55 && off > 1.7, `${(edge - Math.abs(at.z)).toFixed(2)} m out from the edge`);
   }
 });
 

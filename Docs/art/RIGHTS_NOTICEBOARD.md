@@ -84,3 +84,9 @@
 - Licence: CC0 1.0, stated in the pack's own licence file, kept beside it as `KayKit-Forest-License.txt`.
 - Changed by `web/scripts/assets/build-toypines.py` (Blender 5.3): trunks cut into rings so that they bend, the second tree thinned,
   both repainted on the vertices. No textures.
+
+## The waystone by the Green Gate
+
+- File: `over_prop_beltstone_a.glb`. Modelled from nothing for this game by `web/scripts/assets/build-beltstone.py` (Blender 5.3): the
+  stone, the belt and name, the chalk marks and the flowers. No third-party source and no textures. Checked first: the Drive library's
+  `3dassets_runestone-conservatory-glb.zip`, which has no standing stone in it.

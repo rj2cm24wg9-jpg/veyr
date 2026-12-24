@@ -94,6 +94,9 @@ export class ToyPines {
     this.mesh.morphTargetInfluences![0] = this.over + (now.still ? 0 : Math.sin(this.t * 1.1) * 0.018);
   }
 
+  /** how strongly the notes are sounding, 0..1 */
+  get hum() { return this.song === null ? 0 : Math.max(0, (lean(this.song) - REST) / (1 - REST)); }
+
   private ring(i: number, vol: number) { this.notes++; voice.bell?.(vol, NOTES[i]); }
 
   state = () => ({ n: this.at.length, at: this.at.map(({ x, z, to }) => ({ x, z, to })), shown: !!this.mesh?.visible, lean: this.over, singing: this.song !== null, notes: this.notes, tris: (this.mesh?.geometry.attributes.position.count ?? 0) / 3 });

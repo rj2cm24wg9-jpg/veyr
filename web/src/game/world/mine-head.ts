@@ -7,6 +7,7 @@ import { CATCH } from "../systems/bramRoad";
 import { ANSWERS, AT_MOUTH, KNOCKS, LAST, TAPPED, WORDS, advance, answered, atMouth, gutter, kingdomLeg, kingdomRoute, listening, nextOn, onwardLine, overRoute, readStage, turning, type Leg, type Stage } from "../systems/onward";
 import type { Colliders } from "./collide";
 import { LANTERN, LanternRow, glowing, halo, partsOf } from "./lantern-row";
+import { stood } from "./belt-stone";
 import { voice } from "./toy-pines";
 
 /**
@@ -104,8 +105,9 @@ export class OnwardRoad {
   /** The objective while it is followed; null leaves it to the quests. */
   objective(road: boolean): { text: string; sub: string; at: THREE.Vector3 | null; mine: boolean } | null {
     const words = this.host.on() ? onwardLine(this.stage, road) : null;
-    if (!words) return null;
     const { zone, x, z } = this.host.here();
+    // Bram comes before the mine: whoever has read his belt at the gate is on the way back to him
+    if (!words) return stood.stone?.objective(this.host.who(), road, { zone, x, z }, ZONES[zone].ox) ?? null;
     if (zone !== "over" && zone !== "kingdom") return { ...words, at: null, mine: true };
     const ox = ZONES[zone].ox, to = nextOn(this.routes[zone], x - ox, z);
     return { ...words, at: new THREE.Vector3(ox + to.x, 0, to.z), mine: false };
@@ -116,8 +118,8 @@ export class OnwardRoad {
     this.build();
     const read = (line: string) => () => { this.host.say(line); this.led(); };
     const board = (zone: ZoneId) => (b: { x: number; z: number; line: string }): Use => ({ x: b.x, z: b.z, r: 2.8, zone, height: 1.6, radius: 0.7, label: () => (this.host.on() ? "Read the pick board" : null), act: read(b.line) });
-    const b = this.built;
-    return [...picks.map(board("over")), ...(b ? [
+    const b = this.built, stone = stood.stone;
+    return [...picks.map(board("over")), ...(stone ? [{ x: stone.at.x, z: stone.at.z, r: 3, zone: "over" as ZoneId, height: 1.7, radius: 0.9, label: () => stone.label, act: () => stone.read(this.host.who()) }] : []), ...(b ? [
       ...b.leg.boards.map((k) => ({ x: X + b.leg.posts[k.post].x, z: b.leg.posts[k.post].z, line: k.line })).map(board("kingdom")),
       { x: TALLY.x, z: TALLY.z, r: 3, zone: "kingdom" as ZoneId, height: 1.5, radius: 0.9, label: () => "Read the tally board", act: () => (this.host.on() ? read(WORDS.tally)() : this.host.say(WORDS.sealed)) },
       { x: WINCH.x, z: WINCH.z, r: 2.6, zone: "kingdom" as ZoneId, height: 1.2, radius: 0.9, label: () => (this.host.on() && this.tapped === null ? "Tap the winch" : null), act: () => { this.tapped = this.heard = 0; read(WORDS.tap)(); } },

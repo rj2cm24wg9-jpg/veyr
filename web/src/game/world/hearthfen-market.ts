@@ -70,13 +70,26 @@ const READS: Record<Exclude<Mark, "notice">, (open: boolean) => string> = {
   trade: () => "Market: Corrin trades here. News is pinned to the noticeboard.",
 };
 
+const titled = (words: string) => words.toLowerCase().replace(/(^| )./g, (c) => c.toUpperCase());
+/** What the market post says once you have sold Corrin something: what he has of it, and the pick that comes next. */
+function receipt() {
+  const item = corrinStock.latest();
+  if (!item) return;
+  const name = titled(CHALK_WORDS[item].join(" "));
+  const next = corrinStock.left.wpn_stone_pick ? "Stone Pick: 3 flint, 2 wood, 1 fibre." : "Copper needs a Stone Pick or better.";
+  return { name, text: `${corrinStock.yours(item)} ${name} back, ${corrinStock.left[item]} on his counter. ${next}` };
+}
+
 /** The signposts as things to press. A reading gives way to any person, station or find in reach. */
 export function signReads(say: (text: string) => void, gateOpen: () => boolean) {
   const signs = SIGNS.map(([x, z, , mark]) => ({
     x, z, r: 1.8, fallback: () => true,
-    label: () => `Read the sign · ${WORDS[mark].toLowerCase().replace(/(^| )./g, (c) => c.toUpperCase())}`,
-    // the market post tells of the windfall while there is one
-    act: () => say(mark === "trade" && !windfall.given ? "Corrin's apples are down in the lane. Gather five into his barrow." : READS[mark as keyof typeof READS](gateOpen())),
+    label: () => {
+      const sold = mark === "trade" && receipt();
+      return `Read the sign · ${sold ? `Back in ${sold.name}` : titled(WORDS[mark])}`;
+    },
+    // the market post tells of what you last sold him, then of the windfall while there is one
+    act: () => say((mark === "trade" && receipt()?.text) || (mark === "trade" && !windfall.given ? "Corrin's apples are down in the lane. Gather five into his barrow." : READS[mark as keyof typeof READS](gateOpen()))),
   }));
   return [...signs, ...windfall.uses(say)];
 }

@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
+import { corrinStock } from "./hearthfen-stock.ts";
+import { RECIPES } from "../data/items.ts";
 import { signReads, HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 
@@ -162,6 +164,26 @@ describe("reading a signpost", () => {
   });
   it("says it in one short message", () => {
     for (const [, , , mark] of SIGNS) assert.ok(read(mark).text.length <= 80, read(mark).text);
+  });
+  it("gives a receipt at the market post once something is sold back, and the next step", () => {
+    const post = () => read("trade");
+    // nothing to tell of while his counter had no room for it
+    corrinStock.bought("mat_leather", 1);
+    assert.equal(post().it.label(), "Read the sign · Market");
+    corrinStock.sold("mat_leather", 1);
+    corrinStock.bought("mat_leather", 1);
+    assert.equal(post().it.label(), "Read the sign · Back in Leather");
+    assert.equal(post().text, "1 Leather back, 3 on his counter. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    const pick = RECIPES.find((r) => r.out === "wpn_stone_pick")!;
+    assert.deepEqual(pick.inputs.map((i) => `${i.n} ${i.id.slice(4)}`), ["3 flint", "2 wood", "1 fibre"]);
+    corrinStock.sold("wpn_hunting_bow", 1);
+    corrinStock.bought("wpn_hunting_bow", 1);
+    assert.ok(post().text.length <= 80, post().text);
+    corrinStock.sold("wpn_stone_pick", 1);
+    assert.equal(post().text, "1 Hunting Bow back, 1 on his counter. Copper needs a Stone Pick or better.");
+    corrinStock.restock();
+    assert.equal(post().it.label(), "Read the sign · Market");
+    assert.match(post().text, /apples|Corrin trades/);
   });
   it("can be read from in front of its painted face, out of every station's reach", () => {
     // standing before the SMITHY post offered only the workbench

@@ -43,6 +43,8 @@ export class Stock {
     this.sync();
     return (Object.keys(this.back) as Item[]).reverse().find((i) => this.back[i]);
   }
+  /** How many of one thing on the counter came from you. */
+  yours(item: Item): number { this.sync(); return this.back[item] ?? 0; }
   /** The last game hour it was told. */
   private seen?: number;
   /** Told the hour as the clock moves, so a dawn is seen once however it came: waited for, or slept through. */

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { dampAt, DRYING, LANE, laneDampAt, PRINT_SOIL, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
+import { dampAt, DRYING, LANE, laneDampAt, PRINT_SOIL, TURF_DAMP, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
 
 for (const kind of ["turf", "soil", "rock"] as const) {
   test(`ground layer ${kind}: heights stay in 0..1 and the shade averages mid-grey`, () => {
@@ -77,7 +77,7 @@ test("after the rain the trodden way stays damp in patches longer than the groun
   assert.ok(laneDampAt(0.5, 0.2) > dampAt(0.5, 0.2) + 0.5, "the lane holds what the turf has given up");
   assert.ok(laneDampAt(0.75, 0.1) > 0.8 && laneDampAt(0.2, 0.1) === 0, "patchy: hollows are still damp where crowns have dried");
   assert.equal(laneDampAt(0.45, 0), 0, "and it does dry");
-  assert.ok(LANE.dark > 0.2 && LANE.dark < 0.5);
+  assert.ok(LANE.dark > 0.1 && LANE.dark <= TURF_DAMP, "the damp lane is never darkened more than the damp grass beside it");
   const mat = groundy(new THREE.MeshStandardMaterial());
   const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>" };
   mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);

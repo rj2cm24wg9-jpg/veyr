@@ -216,7 +216,10 @@ export const TRODDEN_SNOW = 0.5;
  * The trodden way once the rain has stopped: its damp patches hang on longer than the rest (`hold` scales when a spot
  * gives up its water), with firm edges, darkened by `dark`. It is how a player sees that weather has passed.
  */
-export const LANE = { hold: 0.4, edge: 0.12, dark: 0.34 } as const;
+export const LANE = { hold: 0.4, edge: 0.12, dark: 0.2 } as const;
+
+/** How much darker the grass beside the way stays while it dries: the margin that keeps the lane the lighter of the two. */
+export const TURF_DAMP = 0.2;
 
 /** How damp the trodden way still is where the puddle noise is `n`, after the rain. Mirrors the shader. */
 export function laneDampAt(n: number, wet: number): number {
@@ -292,6 +295,8 @@ if (uGrWet > 0.001) {
   float held = from * ${LANE.hold};
   grLane = smoothstep(held, held + ${LANE.edge}, uGrWet) * smoothstep(0.35, 0.8, gw.y) * flat_ * after;
   diffuseColor.rgb *= mix(vec3(1.0), vec3(${(1 - LANE.dark).toFixed(2)}, ${(1 - LANE.dark * 1.08).toFixed(2)}, ${(1 - LANE.dark * 1.1).toFixed(2)}), grLane);
+  // the grass drinks it and stays dark longer than the beaten way, which must not sink into it at dusk
+  diffuseColor.rgb *= 1.0 - ${TURF_DAMP} * gw.x * smoothstep(0.02, 0.3, uGrWet) * after;
   if (grLane > 0.01) {
     grSheen = smoothstep(0.3, 0.85, grNoise(gu * vec2(0.9, 0.45) + 31.0)) * grLane * (1.0 - grPud);
     // a few small round beads of water, one to a cell

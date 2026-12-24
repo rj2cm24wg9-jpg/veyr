@@ -205,8 +205,8 @@ const TILL_LINES = ["Till morning, then.", "Good night to you.", "Mind how you g
 /** whether the miner's wife, at her table by the west door, has that place or stands between it and the door */
 const inHerWay = (door: Pt, p: Pt) => [0, 0.25, 0.5, 0.75, 1].some((k) => gap(WIFE, { x: door.x + (p.x - door.x) * k, z: door.z + (p.z - door.z) * k }) < 0.75);
 
-/** hours that those with a lantern to put out are up before they need be, for a word on the step */
-const EARLIER = 0.08;
+/** hours that those with a lantern to put out are up before they need be, for a word on the step; no earlier, or the village stirs in the dark */
+const EARLIER = 0.03;
 /** the start of it: what comes back to whoever sets off for work, the first good morning to a neighbour, and what comes back to that */
 const GO_LINES = ["Mind how you go.", "I'm not far behind you.", "See you at midday.", "Go easy."];
 const GREET_LINES = ["Morning, neighbour.", "You're up early.", "Fair morning for it."];
@@ -299,7 +299,7 @@ export class Crowd {
         heard: 0,
         eve,
         leaves: eve?.lamps ? DUSK + i * 0.02 : LEAVE - EARLY + LEAVE_SPREAD * part(5),
-        wakes: eve?.lamps ? RISE - EARLIER + i * 0.02 : WAKE + WAKE_SPREAD * part(9),
+        wakes: eve?.lamps ? RISE - EARLIER + i * 0.005 : WAKE + WAKE_SPREAD * part(9),
         day: "out",
         yawn: 0,
         beat: 0,
@@ -408,7 +408,8 @@ export class Crowd {
       const task = dist <= near ? stop : null;
       const busy = !!task?.clip && task.clip !== "talk";
       if (m.answer > 0 && (m.answer -= dt) <= 0 && (m.sat || m.beat > 0)) this.say(m, m.sat ? REPLY_LINES : m.back);
-      if (m.job && dpl < 3.6 && m.rest <= 0 && m.hail <= 0 && m.yawn <= 0 && m.beat <= 0) {
+      // by a door they wait for one another to finish: three talking at once is nobody heard
+      if (m.job && dpl < 3.6 && m.rest <= 0 && m.hail <= 0 && m.yawn <= 0 && m.beat <= 0 && !(m.eve && (m.day === "up" || m.day === "going") && gap(p, HOMES[m.eve.home].door) < 4 && this.members.some((o) => o !== m && o.hail > 0 && gap(o.p, p) < 4))) {
         m.rest = HAIL_REST;
         const early = isMorning(hour), late = isEvening(hour);
         this.say(m, m.day === "noon" ? NOON_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);

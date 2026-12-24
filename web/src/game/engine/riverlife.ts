@@ -894,6 +894,8 @@ if (pB.w < 1.5) {
   lp *= 1.45;
 } else if (pB.w > 5.5) {
   // a flame leans and gutters; it and its glow keep facing the eye
+  // and it is a mark to walk to: from further off it is drawn larger, so that it is no smaller than can be seen
+  lp *= clamp(distance(cameraPosition, pA.xyz) * 0.13, 1.0, 2.8);
   float up = max(lp.y, 0.0);
   lp.x += up * up * (sin(uWTime * 7.3 + aSlot) + 0.6 * sin(uWTime * 17.0)) * 0.7;
   lp.y *= 1.0 + 0.1 * sin(uWTime * 12.7 + aSlot * 2.0);

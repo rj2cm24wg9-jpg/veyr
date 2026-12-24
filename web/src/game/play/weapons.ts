@@ -143,6 +143,16 @@ function buildWeapon(id: string): THREE.Group {
       g.add(mesh(new THREE.SphereGeometry(0.08, 6, 5), lam(0xd8ccb4), 0, 0.66, 0));
       break;
     }
+    case "cudgel": {
+      // the bandits' own: a forearm of knotted oak, bound in iron where it lands
+      const oak = new THREE.CylinderGeometry(0.036, 0.018, 0.56, 7, 4), p = oak.getAttribute("position");
+      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin((p.getY(i) + 0.28) * 7) * 0.012);
+      g.add(mesh(oak, lam(0x8c6843), 0, 0.2, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.024, 0.023, 0.13, 7), grip, 0, 0, 0));
+      for (const [y, r] of [[0.37, 0.037], [0.45, 0.04]] as const) g.add(mesh(new THREE.CylinderGeometry(r, r, 0.022, 7), phong(0x7a7f86, 80), 0.004, y, 0));
+      g.add(mesh(new THREE.IcosahedronGeometry(0.02, 0), lam(0x6b4d30), 0.032, 0.29, 0.012));
+      break;
+    }
     case "bigclub": {
       g.add(mesh(new THREE.CylinderGeometry(0.11, 0.04, 1.2, 7), lam(0x5b4632), 0, 0.5, 0));
       for (let i = 0; i < 4; i++) g.add(mesh(new THREE.ConeGeometry(0.03, 0.12, 4), lam(0x55595e), Math.cos(i * 1.6) * 0.1, 0.9, Math.sin(i * 1.6) * 0.1, 0, 0, Math.cos(i * 1.6) * -1.5));
@@ -187,6 +197,65 @@ function metalOf(id: string, tier: number) {
   return tier === 6 ? 0x55535f : tier > 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
 }
 
+/** The axe head from the poll to where its edge is ground, in metres: cross-sections of four points up its height, [y, z, half thickness]. */
+const AXE_CHEEK: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>> = [
+  [[0.572, -0.05, 0.014], [0.588, -0.054, 0.018], [0.632, -0.054, 0.018], [0.648, -0.05, 0.014]], // the poll
+  [[0.562, -0.024, 0.022], [0.588, -0.024, 0.027], [0.632, -0.024, 0.027], [0.656, -0.024, 0.022]], // the eye, swelled round the haft
+  [[0.552, 0.024, 0.022], [0.588, 0.024, 0.027], [0.632, 0.024, 0.027], [0.66, 0.024, 0.022]],
+  [[0.572, 0.05, 0.011], [0.592, 0.054, 0.013], [0.632, 0.054, 0.013], [0.66, 0.05, 0.011]], // the neck
+  [[0.498, 0.108, 0.007], [0.556, 0.138, 0.0085], [0.636, 0.144, 0.0085], [0.698, 0.118, 0.007]], // where the grinding begins
+];
+const AXE_EDGE: ReadonlyArray<readonly [number, number, number]> = [[0.468, 0.12, 0.0012], [0.547, 0.168, 0.0012], [0.64, 0.176, 0.0012], [0.722, 0.136, 0.0012]];
+
+/** Lofts a closed solid through cross-sections of four points each, mirrored in x. Facets, like hammered iron. */
+function loft(sections: typeof AXE_CHEEK) {
+  const p: number[] = [];
+  const at = (s: number, i: number, side: number) => { const [y, z, x] = sections[s][i]; return [x * side, y, z]; };
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => p.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const last = sections.length - 1;
+  for (let s = 0; s < last; s++) {
+    for (let i = 0; i < 3; i++) {
+      quad(at(s, i, 1), at(s, i + 1, 1), at(s + 1, i + 1, 1), at(s + 1, i, 1));
+      quad(at(s + 1, i, -1), at(s + 1, i + 1, -1), at(s, i + 1, -1), at(s, i, -1));
+    }
+    quad(at(s, 3, 1), at(s, 3, -1), at(s + 1, 3, -1), at(s + 1, 3, 1));
+    quad(at(s, 0, -1), at(s, 0, 1), at(s + 1, 0, 1), at(s + 1, 0, -1));
+  }
+  for (let i = 0; i < 3; i++) {
+    quad(at(0, i, -1), at(0, i + 1, -1), at(0, i + 1, 1), at(0, i, 1));
+    quad(at(last, i, 1), at(last, i + 1, 1), at(last, i + 1, -1), at(last, i, -1));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const AXE_ROLL = -0.95;
+
+/** The Iron Axe: a bearded head forged round its eye, a ground edge, and an ash haft wedged through the top. */
+function forgedAxe(g: THREE.Group, grip: THREE.Material) {
+  const ash = lam(0x6c5038);
+  const iron = new THREE.MeshStandardMaterial({ color: 0x74716d, metalness: 0.4, roughness: 0.62 });
+  const ground = new THREE.MeshStandardMaterial({ color: 0xc6c2ba, metalness: 0.55, roughness: 0.36 });
+  // oval in the hand, a touch thicker at the foot, and standing proud of the eye with an iron wedge driven in
+  const haft = new THREE.CylinderGeometry(0.019, 0.022, 0.72, 6);
+  haft.scale(0.85, 1, 1.15);
+  g.add(mesh(haft, ash, 0, 0.27, 0));
+  const foot = new THREE.CylinderGeometry(0.0222, 0.027, 0.05, 6);
+  foot.scale(0.85, 1, 1.15);
+  g.add(mesh(foot, ash, 0, -0.105, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.05, 6), ash, 0, 0.665, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.006, 0.014, 0.03), ground, 0, 0.691, 0));
+  const wrap = new THREE.CylinderGeometry(0.0235, 0.025, 0.17, 6, 1, true);
+  wrap.scale(0.88, 1, 1.12);
+  g.add(mesh(wrap, grip, 0, 0.03, 0));
+  g.add(mesh(loft(AXE_CHEEK), iron));
+  g.add(mesh(loft([AXE_CHEEK[AXE_CHEEK.length - 1], AXE_EDGE]), ground));
+  // rolled in the fist: straight ahead, its owner sees only the thin of the blade and takes it for a spear
+  g.rotation.y = AXE_ROLL;
+}
+
 /** Weapons and shields without a hand-made model: built from their family and tier. */
 function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
   const d = ITEMS[id];
@@ -215,6 +284,10 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       break;
     }
     case "axe": {
+      if (id === "wpn_iron_axe") {
+        forgedAxe(g, grip);
+        break;
+      }
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.78, 6), lam(0x6a4e34), 0, 0.28, 0));
       const head = mesh(new THREE.BoxGeometry(0.03, 0.2, 0.22), phong(metal, 80), 0, 0.6, 0.1);
       g.add(head);

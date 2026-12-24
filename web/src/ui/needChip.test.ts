@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { needChip } from "./needChip.ts";
 
 // A noticeboard need chip showed "Flint 1/3" and turned green at the
@@ -29,4 +30,14 @@ test("a surplus need says enough and clamps the remainder at zero", () => {
     remaining: 0,
   });
   assert.equal(needChip("Copper", 100, 1).remaining, 0);
+});
+
+test("noticeboard chips keep the visible count and speak the helper label", () => {
+  const src = readFileSync(new URL("./Noticeboard.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('import { needChip } from "./needChip";'), "chips do not use the helper");
+  assert.ok(src.includes("aria-label={chip.label}"), "chip has no accessible label");
+  assert.ok(src.includes("{i.name} {i.have}/{i.n}"), "visible count changed");
+  assert.ok(src.includes('className={i.have >= i.n ? "is-got" : ""}'), "is-got class changed");
+  assert.equal(src.includes("still need"), false, "shortfall wording is inlined in the board");
+  assert.equal(src.includes("enough gathered"), false, "enough wording is inlined in the board");
 });

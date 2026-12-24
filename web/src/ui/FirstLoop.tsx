@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { GameApi, Hud } from "../game/Game";
 import { RESTED_TOAST, TAKEN_MS, dawnBegins, dawnCard, nightfall, nightPassed } from "../game/systems/first-dawn.ts";
 import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
-import { CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
+import { CASTLE_ROAD, CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
 import { capLoop, capTime, castleStep, sparePiece, wornPiece } from "../game/systems/cap-loop.ts";
 import { copperLoop } from "../game/systems/copper-loop.ts";
 import { BRAMBLE_ID, brambleLoop, brambleTaken } from "../game/systems/bramble-loop.ts";
@@ -12,7 +12,7 @@ import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { pathLost } from "../game/systems/lost-path.ts";
-import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
+import { setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsake } from "../game/world/loop-mark-spot";
 import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { ToyLead } from "./ToyLead";
@@ -145,6 +145,9 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { setLoopMark(target); }, [target]);
   useEffect(() => { if (target === "goal" && hud.bearing !== null) setLoopGoal({ ang: hud.bearing + hud.camYaw, dist: hud.dist }); }, [target, hud]);
   useEffect(() => () => setLoopMark(null), []);
+  const sought = hud.objective === CASTLE_ROAD;
+  useEffect(() => { setWaymark(sought); }, [sought]);
+  useEffect(() => () => setWaymark(false), []);
   if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
   return (

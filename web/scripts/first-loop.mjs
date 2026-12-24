@@ -522,6 +522,8 @@ async function playNewcomer() {
   assert.equal(await page.evaluate(() => document.querySelector(".vm-loop b")?.textContent), "Find Cookie's Castle", "supper by day does not bring the dawn");
   note("ok: supper by day, the castle is next"); await shot("s1-by-day");
   await fireside();
+  // the waymarks up the north road, as someone walking it meets them
+  for (const [i, [x, z]] of [[3.8, 37], [-5.2, 65]].entries()) { await V("teleport", x, z, "over"); await V("face", i ? 0.3 : 0.28); await V("step", 30); await page.waitForTimeout(500); await shot(`m${i + 1}-waymark`); }
   await firstDawn();
 }
 /** The supper step by step, then the night and the morning after (systems/first-dawn.ts). */

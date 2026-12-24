@@ -19,6 +19,8 @@ export type CastleView = {
 export const CASTLE_ID = "q_cookie";
 const COOKIE = QUESTS.find((q) => q.id === CASTLE_ID)!, [FIND, WEIGHT, HORSE, FIGHT] = COOKIE.steps;
 export const CASTLE_STEPS = COOKIE.steps.length;
+/** the objective line while the castle is still to be found: the waymarks up the north road stand for this */
+export const CASTLE_ROAD = FIND.text;
 const PAY = `Earned ${COOKIE.rewards.xp} XP, ${COOKIE.rewards.crowns} crowns`;
 
 export function castleLoop({ objective, inside, hunger, answered }: CastleView): LoopCard | null {

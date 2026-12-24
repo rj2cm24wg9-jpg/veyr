@@ -42,3 +42,9 @@ export function setHung(k: Keepsake, v: boolean) { if (v !== !!hung.get(k)) { hu
 export function onHung(k: Keepsake, f: (v: boolean) => void) { hearHung.set(k, f); f(!!hung.get(k)); }
 
 export function onLoopMark(f: (m: LoopMark) => void) { hear = f; f(want); }
+
+/** Where the wooden waymarks to Cookie's castle stand: on the verge of the north road (world/layout.ts PATH_MAIN), south first. */
+export const WAYMARKS = [{ x: 7.6, z: 45 }, { x: -2.6, z: 72 }, { x: 7, z: 101 }, { x: -0.2, z: 141 }] as const;
+let way = false, hearWay: ((v: boolean) => void) | null = null;
+export function setWaymark(v: boolean) { if (v !== way) { way = v; hearWay?.(v); } }
+export function onWaymark(f: (v: boolean) => void) { hearWay = f; f(way); }

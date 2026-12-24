@@ -1,7 +1,10 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BOARD } from "./noticeboard-sight";
-import { nearestSpot, onLoopMark, takeLoopGoal, type Spot } from "./loop-mark-spot";
+import { nearestSpot, onLoopMark, onWaymark, takeLoopGoal, WAYMARKS, type Spot } from "./loop-mark-spot";
+import { distToPolyline } from "../engine/noise";
+import { PATH_MAIN } from "./layout";
 
 /** Old Penn's hives: where to look for them before the game itself points at them. */
 const HIVES = { x: 16.6, z: -8.8 };
@@ -44,4 +47,55 @@ export function placeLoopMark(root: THREE.Object3D, nodes: readonly Spot[], h: (
   mark.matrixWorldAutoUpdate = false;
   onLoopMark((m) => { want = m; goal.set = false; mark.visible = m !== null; });
   root.add(tag(mark, "prop", "shared"));
+  placeWaymarks(root, h);
+}
+
+/** The lettering, in paint on a weathered board: warm wood, bone letters, an arrow up the road. */
+function boardPaint(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#4a3524"; g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = "rgba(20,12,8,0.45)"; g.lineWidth = 3;
+  for (let y = 22; y < 256; y += 42) { g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(160, y - 7, 340, y + 8, 512, y - 3); g.stroke(); }
+  g.strokeStyle = "#b8923f"; g.lineWidth = 8; g.strokeRect(10, 10, 492, 236);
+  g.fillStyle = "#f2e6c8"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "700 76px Cinzel, Georgia, serif";
+  g.fillText("COOKIE'S", 214, 84, 370); g.fillText("CASTLE", 214, 174, 370);
+  g.beginPath(); // the arrow: straight on
+  for (const [x, y] of [[450, 46], [488, 112], [464, 112], [464, 210], [436, 210], [436, 112], [412, 112]]) g.lineTo(x, y);
+  g.closePath(); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/**
+ * Waymarks up the north road, there only while the castle is the thing to find. Built the first time they are wanted:
+ * the whole row is one mesh and so one draw call, with no shadows.
+ */
+function placeWaymarks(root: THREE.Object3D, h: (x: number, z: number) => number) {
+  let marks: THREE.Mesh | null = null;
+  const build = () => {
+    const parts: THREE.BufferGeometry[] = [];
+    // the timber wears one plain texel of the board's own paint, between its frame and its lettering
+    const timber = (g: THREE.BufferGeometry) => { const uv = g.getAttribute("uv"); for (let i = 0; i < uv.count; i++) uv.setXY(i, 22 / 512, 0.5); return g; };
+    for (const w of WAYMARKS) {
+      // the painted face looks back down the road, at whoever is walking up it
+      let at = 1;
+      for (let i = 1; i < PATH_MAIN.length; i++) if (distToPolyline(w.x, w.z, PATH_MAIN.slice(i - 1, i + 1)) < distToPolyline(w.x, w.z, PATH_MAIN.slice(at - 1, at + 1))) at = i;
+      const yaw = Math.atan2(PATH_MAIN[at - 1][0] - PATH_MAIN[at][0], PATH_MAIN[at - 1][1] - PATH_MAIN[at][1]);
+      const put = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z).rotateY(yaw).translate(w.x, h(w.x, w.z), w.z);
+      // big enough to read from the road on a phone
+      for (const [g, y, z] of [[new THREE.BoxGeometry(0.22, 3, 0.22), 1.4, -0.1], [new THREE.BoxGeometry(2.4, 1.24, 0.1), 2.1, 0], [new THREE.ConeGeometry(0.21, 0.28, 4), 3.02, -0.1]] as const) parts.push(put(timber(g), 0, y, z));
+      parts.push(put(new THREE.PlaneGeometry(2.28, 1.14), 0, 2.1, 0.056));
+    }
+    const paint = boardPaint();
+    // a little of its own light, so it still reads at dusk under the trees
+    marks = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ map: paint, emissiveMap: paint, emissive: 0x6a5a40 }));
+    marks.name = "castle-waymarks";
+    root.add(tag(marks, "prop", "shared"));
+  };
+  onWaymark((on) => { if (on && !marks) build(); if (marks) marks.visible = on; });
 }

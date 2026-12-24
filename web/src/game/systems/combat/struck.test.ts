@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AWAY, FLASH_TIME, Lanes, flashLevel, keepClear, matterOf, struckLook } from "./struck.ts";
-import { heroGuard, noteCall } from "../../combat/hero-guard.ts";
+import { guardLine, heroGuard, noteCall, noteHealth, PARRY_WINDOW } from "../../combat/hero-guard.ts";
 
 test("flesh, plate and a guard are told apart", () => {
   const flesh = struckLook({ matter: matterOf("bandit") });
@@ -387,8 +387,46 @@ test("with several foes at once the call is the blow that lands first, whatever 
 
 test("each answer lights its own button", () => {
   const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8");
-  assert.match(css, /\.vm-cue-live\.is-parry\):not\(:has\(\.vm-guard-read\.is-open\)\) \.vm-block \{ box-shadow/);
+  assert.match(css, /\.vm-cue-live\.is-parry:not\(\.is-now\)\):not\(:has\(\.vm-guard-read\.is-open\)\) \.vm-block \{ box-shadow/);
+  assert.match(css, /\.vm-cue-live\.is-now\.is-parry\) \.vm-block \{ box-shadow/, "the next blow's beat shows even while a riposte is open");
   assert.match(css, /\.vm-guard-read\.is-flee\) \.vm-dodge \{ box-shadow/);
-  assert.match(css, /\.vm-guard-read\.is-open\) \.vm-attack \{ box-shadow/);
-  assert.match(readFileSync(new URL("../../../ui/GuardRead.tsx", import.meta.url), "utf8"), /vm-cue-live is-\$\{heroGuard\.call\.wants\}/);
+  assert.match(css, /\.vm-guard-read\.is-open\):not\(:has\(\.vm-cue-live\.is-now\)\) \.vm-attack \{ box-shadow/);
+  assert.match(readFileSync(new URL("../../../ui/GuardRead.tsx", import.meta.url), "utf8"), /vm-cue-live is-\$\{heroGuard\.call\.wants\}\$\{heroGuard\.raise && heroGuard\.call\.at > heroGuard\.parryAt \? " is-now"/);
+});
+
+test("two stars at once are called in the order they land, each with its own beat", () => {
+  const dt = 1 / 60, LEAD = 0.45, wisp = 0.55, bram = 0.95; // when each lands; a star sets out LEAD before its window
+  assert.match(readFileSync(new URL("../../combat/parry-cue.ts", import.meta.url), "utf8"), /const LEAD = 0\.45;/, "the star's own lead, which hero-guard.ts counts on");
+  for (const bramFirst of [true, false]) {
+    heroGuard.clock += 100;
+    const beats: string[] = [];
+    let struck = "";
+    for (let t = 0; t < bram - 0.001; t += dt) {
+      heroGuard.clock += dt;
+      // Bram's mark is long and already fuller than the wisp's: how full it looks must not decide
+      const calls: (() => void)[] = [];
+      if (t < wisp) calls.push(() => noteCall("parry", 0.3 + (0.7 * t) / wisp));
+      if (bram - t <= LEAD + PARRY_WINDOW) calls.push(() => noteCall("parry", 0.6 + (0.4 * t) / bram));
+      for (const call of bramFirst ? calls.reverse() : calls) call();
+      const beat = heroGuard.raise ? "raise" : "wait";
+      if (beats.at(-1) !== beat) beats.push(beat);
+      if (!struck && t > wisp) { noteHealth(100); noteHealth(90); struck = heroGuard.clock - heroGuard.miss.at < 0.01 ? heroGuard.miss.wants : "nobody"; }
+    }
+    assert.deepEqual(beats, ["wait", "raise", "wait", "raise"], "the wisp's beat, then Bram's");
+    assert.equal(struck, "parry", "the wisp's blow is told as its own while Bram's mark still fills");
+  }
+});
+
+test("a parried wisp does not hide Bram's own red cross", () => {
+  heroGuard.clock += 100;
+  heroGuard.parryAt = heroGuard.clock;
+  for (let t = 0; t < 0.5; t += 1 / 60) { heroGuard.clock += 1 / 60; noteCall("dodge", t / 0.9); }
+  assert.equal(guardLine(heroGuard, 1.2)?.title, "Dodge");
+  heroGuard.parryAt = -99;
+});
+
+test("a banner thinned for a blow keeps its own fade, so it is never seen before the words know of it", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8");
+  assert.match(css, /body:has\(\.vm-cue-live\) \.vm-banner \{ filter: opacity\(0\.15\); \}/);
+  assert.doesNotMatch(css, /\.vm-banner \{[^}]*[; {]opacity:[^}]*!important/);
 });

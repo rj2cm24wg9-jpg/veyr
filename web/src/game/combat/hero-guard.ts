@@ -34,6 +34,8 @@ export const heroGuard = {
   rollAt: -99,
   /** the last blow the cue called (parry-cue.ts): what it wants, when it was last in the air, how full its mark was */
   call: { wants: "parry" as Answer, at: -99, progress: 0, aimed: false },
+  /** a shield raised this instant parries the blow called */
+  raise: false,
   raisedAt: -99,
   blockAt: -99,
   /** the last blow answered wrongly */
@@ -47,49 +49,74 @@ export function noteRolls(have: number, need: number, rank: number) {
   heroGuard.roll = { have, need, rank };
 }
 
-/** The fullest mark of each kind this frame, and how fast it fills: which of two blows lands first. */
-const inAir = { parry: { at: -99, progress: 0, rate: 1, aimed: false }, dodge: { at: -99, progress: 0, rate: 1, aimed: false } };
+/** Every blow in the air, and those just landed: each is known from one frame to the next by how full its mark was. */
+type Blow = { wants: Answer; from: number; began: number; at: number; progress: number; rate: number; aimed: boolean };
+const blows: Blow[] = [];
 /** A roll begun as the first lands still carries you through one this close behind it (s). */
 const TOGETHER = 0.3;
+/** How long before it is whole a star sets out, whatever the foe (s): LEAD in parry-cue.ts. */
+const CLOSES = 0.45;
+/** Seconds until it lands. A star that set out from a part-filled mark did so at its own fixed time, a leap's flight included. */
+const left = (b: Blow) => {
+  const mark = (1 - b.progress) / b.rate, star = b.began + CLOSES + PARRY_WINDOW + heroGuard.mark.wider - heroGuard.clock;
+  return b.wants === "parry" && b.from > 0.1 ? Math.max(0, star) : mark;
+};
 
 /**
  * A blow is in the air (parry-cue.ts, each frame of it): what was said of an earlier one is old advice. With several
  * foes at once the call is the blow that lands first, or your feet when both land together: a roll answers either.
  */
 export function noteCall(wants: Answer, progress: number, aimed = false) {
-  const now = heroGuard.clock, a = inAir[wants];
-  if (a.at !== now) {
-    const since = now - a.at;
-    if (since < 0 || since > 0.1) a.rate = 1; // a new blow: about a second, until its next frame says
-    else if (progress > a.progress) a.rate = (progress - a.progress) / since;
-    a.at = now; a.progress = progress; a.aimed = aimed;
-  } else if (progress > a.progress) { a.progress = progress; a.aimed = aimed; }
-  const { parry, dodge } = inAir, left = (b: typeof a) => (b.at === now ? (1 - b.progress) / b.rate : Infinity);
-  const first: Answer = left(dodge) <= left(parry) + TOGETHER && dodge.at === now ? "dodge" : "parry";
-  heroGuard.call = { wants: first, at: now, progress: inAir[first].progress, aimed: inAir[first].aimed };
-  if (heroGuard.clock - heroGuard.miss.at > 0.6) heroGuard.miss.at = -99;
+  const now = heroGuard.clock;
+  for (let i = blows.length; i--;) if (now < blows[i].at || now - blows[i].at > LATE.parry) blows.splice(i, 1);
+  let blow: Blow | null = null, near = 0.3;
+  for (const b of blows) {
+    const since = now - b.at, off = Math.abs(b.progress + b.rate * since - progress);
+    if (b.wants === wants && since > 0 && since < 0.1 && progress >= b.progress && off < near) { blow = b; near = off; }
+  }
+  if (blow) {
+    if (progress > blow.progress && progress < 1) blow.rate = (progress - blow.progress) / (now - blow.at);
+    blow.at = now; blow.progress = progress; blow.aimed = aimed;
+  } else {
+    if (blows.length > 11) blows.shift();
+    blows.push({ wants, from: progress, began: now, at: now, progress, rate: 1, aimed }); // about a second, until its next frame says
+  }
+  let parry: Blow | null = null, dodge: Blow | null = null;
+  for (const b of blows) {
+    if (b.at !== now) continue;
+    if (b.wants === "parry") { if (!parry || left(b) < left(parry)) parry = b; } else if (!dodge || left(b) < left(dodge)) dodge = b;
+  }
+  const first = dodge && (!parry || left(dodge) <= left(parry) + TOGETHER) ? dodge : parry!;
+  heroGuard.call = { wants: first.wants, at: now, progress: first.progress, aimed: first.aimed };
+  heroGuard.raise = first.wants === "parry" && left(first) <= PARRY_WINDOW + heroGuard.mark.wider;
+  if (now - heroGuard.miss.at > 0.6) heroGuard.miss.at = -99;
 }
 
-/** Whether the called blow can be what just reached you: while its mark still fills, someone else hit you. */
+/** The blow that can be what just reached you: the one called, unless its mark still fills; then one that has just landed. */
 const called = () => {
   const { at, wants, progress } = heroGuard.call, since = heroGuard.clock - at;
-  return since < LATE[wants] && (progress > 0.85 || since > 0.1);
+  if (since < LATE[wants] && (progress > 0.85 || since > 0.1)) return heroGuard.call;
+  let last: Blow | null = null;
+  for (const b of blows) if (b.at < heroGuard.clock && b.at < at && heroGuard.clock - b.at < LATE.parry && b.progress > 0.85 && (!last || b.at > last.at)) last = b;
+  return last;
 };
-const miss = (how: "struck" | "early" | "blocked") => { heroGuard.miss = { wants: heroGuard.call.wants, how, at: heroGuard.clock, aimed: heroGuard.call.aimed }; };
+const miss = (b: { wants: Answer; aimed: boolean }, how: "struck" | "early" | "blocked") => { heroGuard.miss = { wants: b.wants, how, at: heroGuard.clock, aimed: b.aimed }; };
 
 /** A blow met your guard and was not parried. */
 export function noteBlock() {
   heroGuard.blockAt = heroGuard.clock;
-  if (!called()) return;
-  if (heroGuard.call.wants === "dodge") miss("blocked");
-  else if (heroGuard.clock - heroGuard.raisedAt < TRIED) miss("early");
+  const blow = called();
+  if (!blow) return;
+  if (blow.wants === "dodge") miss(blow, "blocked");
+  else if (heroGuard.clock - heroGuard.raisedAt < TRIED) miss(blow, "early");
 }
 
 /** Your health, from each HUD snapshot: a real drop just after a called blow, with no guard up, is that blow. */
 export function noteHealth(hp: number) {
   const lost = heroGuard.hp - hp;
   heroGuard.hp = hp;
-  if (lost >= 3 && called() && heroGuard.clock - Math.max(heroGuard.blockAt, heroGuard.parryAt) > 0.4) miss("struck");
+  const blow = lost >= 3 && called();
+  if (blow && heroGuard.clock - Math.max(heroGuard.blockAt, heroGuard.parryAt) > 0.4) miss(blow, "struck");
 }
 
 export function noteParry() {

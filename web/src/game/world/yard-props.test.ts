@@ -719,3 +719,29 @@ test("climb: forward held all the way up does not carry one off the far side, an
     assert.ok(c.up < 1, `cannot get down, ${fps} a second: ${c.up}`);
   }
 });
+
+test("chalk: a barrel's arrowheads point up whichever end it is stood on, and sit on its staves", () => {
+  for (const q of [[0, 0, 0, 1], [1, 0, 0, 0], [0, 0, 1, 0], [Math.SQRT1_2, 0, Math.SQRT1_2, 0]] as [number, number, number, number][]) {
+    const list = new Map<string, THREE.BufferGeometry[]>();
+    const yard = new YardProps({ col: new Colliders(), h, batch: { add: (k: string, _m: unknown, g: THREE.BufferGeometry) => void list.set(k, [...(list.get(k) ?? []), g]) }, M: {} } as unknown as ConstructorParameters<typeof YardProps>[0]);
+    const meshes = [...list].map(([name, geos]) => {
+      const g = new THREE.BufferGeometry();
+      for (const k of ["position", "normal"]) g.setAttribute(k, new THREE.Float32BufferAttribute(geos.flatMap((o) => [...o.getAttribute(k).array]), 3));
+      const m = new THREE.Mesh(g); m.name = name; return m;
+    });
+    yard.bind(meshes);
+    const b = yard.tumble.bodies[4];
+    b.q = [...q];
+    Object.assign(yard.claims[4], { turn: 1, keeper: "a" }); yard.tumble.wake(4);
+    for (let i = 0; i < 90; i++) yard.update(1 / 60, "a", null);
+    // the barrel's own corners among the rest: eight strokes about its middle
+    const p = meshes.find((m) => m.name === "flat")!.geometry.getAttribute("position").array, near: number[][] = [];
+    for (let i = 0; i < p.length; i += 9) { const tri = [0, 3, 6].map((k) => [p[i + k] - b.p[0], p[i + k + 1] - b.p[1], p[i + k + 2] - b.p[2]]); if (tri.every((v) => Math.hypot(v[0], v[2]) < 0.4 && Math.abs(v[1]) < 0.45)) near.push(...tri); }
+    assert.equal(near.length, 24);
+    for (let i = 0; i < near.length; i += 3) {
+      const [tip, arm] = [Math.max(...near.slice(i, i + 3).map((v) => v[1])), Math.min(...near.slice(i, i + 3).map((v) => v[1]))];
+      assert.ok(Math.abs(tip - 0.25) < 0.02 && Math.abs(arm - 0.03) < 0.02, `from ${arm} up to ${tip}, stood as ${q}`);
+    }
+    for (const [x, , z] of near) assert.ok(Math.hypot(x, z) > 0.31, `sunk in at ${Math.hypot(x, z)}`);
+  }
+});

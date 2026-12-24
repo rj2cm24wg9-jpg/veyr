@@ -17,6 +17,10 @@ import type { Ctx } from "./props.ts";
  *
  * Dodge into one and it is climbed instead: a crate, a barrel on its end, or a stack of the two. From the top of a barrel
  * on a crate, and from nothing lower, the smith's fuel loft is in reach, with a crate up there to be shoved down.
+ *
+ * The yard says so itself: somebody has chalked a crate, a barrel and an arrow on the loft's boards, beside a ladder whose
+ * foot has gone and whose rungs begin where that stack leaves off. Barrels are chalked with which way is up, and worn pale
+ * where hands and boots go.
  */
 export const YARD_PROPS = { x: 12.4, z: 1.2, r: 7 } as const;
 const CRATE: Kind = { shape: "crate", half: 0.325, mass: 22 };
@@ -54,8 +58,9 @@ const PRESS = 0.3;
 const BEAT = 4, ORPHAN = 1.3, TICK = 0.1;
 
 export type YardEv = { k: "yd"; [key: string]: unknown };
-type Part = { key: string; geo: THREE.BufferGeometry };
-type Piece = { body: number; pos: THREE.BufferAttribute; nor: THREE.BufferAttribute; from: number; p: Float32Array; n: Float32Array };
+/** `chalk` is drawn the right way up whichever end a barrel is stood on. */
+type Part = { key: string; geo: THREE.BufferGeometry; chalk?: boolean };
+type Piece = { body: number; pos: THREE.BufferAttribute; nor: THREE.BufferAttribute; from: number; p: Float32Array; n: Float32Array; chalk: boolean };
 
 /** One bar of a crate's frame, laid flat on the boards. */
 const bar = (w: number, h: number, x: number, y: number, side: number) => ({ key: "flat", geo: new THREE.PlaneGeometry(w, h).rotateY(side < 0 ? Math.PI : 0).toNonIndexed().translate(x, y, side * 0.337) });
@@ -64,6 +69,18 @@ const paint = (geo: THREE.BufferGeometry, hex: number) => {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => c[i % 3]), 3));
   return geo;
 };
+const CHALK = 0xf2ead6, WORN = 0xe2cfa8;
+/** Strokes of chalk, a triangle each, three corners at a time. */
+const strokes = (at: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((at.length / 3) * 2), 2)); g.computeVertexNormals(); return paint(g, CHALK); };
+/** An arrowhead on each of a barrel's four sides, its point on the edge between two staves and an arm along each. */
+const upward = (k: Kind & { shape: "barrel" }) => strokes([0, 3, 6, 9].flatMap((n) => {
+  const on = (part: number, y: number) => {
+    // on the flat of the stave, which narrows towards the rim
+    const r = k.r + ((k.rim - k.r) * y) / k.half + 0.012, a = (n * Math.PI) / 6, b = a + Math.sign(part) * (Math.PI / 6), t = Math.abs(part);
+    return [r * (Math.sin(a) * (1 - t) + Math.sin(b) * t), y, r * (Math.cos(a) * (1 - t) + Math.cos(b) * t)];
+  };
+  return [...on(0, 0.25), ...on(-0.95, 0.03), ...on(0, 0.13), ...on(0, 0.25), ...on(0, 0.13), ...on(0.95, 0.03)];
+}));
 const shapeOf = (k: Kind, trim = 0x4a3f34, wide = 0.07): Part[] => {
   const at = 0.325 - wide / 2;
   if (k.shape === "crate") return [
@@ -73,8 +90,15 @@ const shapeOf = (k: Kind, trim = 0x4a3f34, wide = 0.07): Part[] => {
   const staves = new THREE.CylinderGeometry(k.rim, k.rim, k.half * 2, 12, 2), p = staves.getAttribute("position");
   for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i)) < 0.01) { p.setX(i, (p.getX(i) * k.r) / k.rim); p.setZ(i, (p.getZ(i) * k.r) / k.rim); }
   staves.computeVertexNormals();
+  paint(staves, 0xd0c0a8);
+  const worn = new THREE.Color(WORN), tint = staves.getAttribute("color");
+  for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i)) > 0.01) {
+    const pale = Math.abs(staves.getAttribute("normal").getY(i)) > 0.9 ? 1.9 : 1.25; // the heads most of all, where one stands
+    tint.setXYZ(i, worn.r * pale, worn.g * pale, worn.b * pale);
+  }
   return [
-    { key: "planks", geo: paint(staves, 0xd0c0a8) },
+    { key: "planks", geo: staves },
+    { key: "flat", geo: upward(k), chalk: true },
     ...[-0.29, 0.29].map((y) => ({ key: "metal", geo: paint(new THREE.CylinderGeometry(0.337, 0.337, 0.055, 12, 1, true).translate(0, y, 0), 0x55595e) })),
   ];
 };
@@ -99,7 +123,21 @@ const loftParts = (y: number): Part[] => {
     add("flat", new THREE.BoxGeometry(0.08, 0.13, d - 0.2), x1, at, cz, wood, "ou");
   }
   add("planks", boxUV(w, 0.34, 0.05, 1, 1), cx, 0.17, z1 - 0.03, 0x9c988c, "fub");
-  add("flat", new THREE.BoxGeometry(0.11, 2.2, 0.06).rotateZ(-Math.atan2(w - 0.2, 1.17)), cx, -0.86, z0, 0x74563c, "f");
+  // the ladder: what is left of it hangs from the top, well over the head of anybody on the ground
+  const lx = x0 + 0.5, front = z0 - 0.09;
+  for (const [side, foot] of [[-0.24, -1.72], [0.24, -1.5]]) add("flat", new THREE.BoxGeometry(0.08, 0.22 - foot, 0.09), lx + side, (0.22 + foot) / 2, front, 0x9a7a52, "fo");
+  for (const at of [-0.35, -0.78, -1.21]) add("flat", new THREE.BoxGeometry(0.44, 0.09, 0.08), lx, at, front - 0.01, WORN, at > -0.4 ? "fu" : "f");
+  // and the chalk: a crate, a barrel on it, and up. (A looker-on has +x on their left.)
+  const line = (ax: number, ay: number, bx: number, by: number, wide = 0.045) => {
+    const l = Math.hypot(bx - ax, by - ay), nx = (-(by - ay) / l) * wide, ny = ((bx - ax) / l) * wide, z = z0 + 0.026;
+    return [cx + 0.42 + ax + nx, y + ay + ny, z, cx + 0.42 + bx, y + by, z, cx + 0.42 + ax - nx, y + ay - ny, z];
+  };
+  out.push({ key: "flat", geo: strokes([
+    line(-0.2, -1.32, 0.23, -1.34), line(0.2, -1.36, 0.19, -0.92), line(0.22, -0.95, -0.22, -0.94), line(-0.2, -0.92, -0.21, -1.35),
+    line(0.13, -0.92, 0.23, -0.66), line(0.23, -0.7, 0.13, -0.4), line(0.15, -0.42, -0.16, -0.43), line(-0.14, -0.4, -0.23, -0.68), line(-0.23, -0.64, -0.13, -0.93),
+    line(0, -0.53, 0.11, -0.7, 0.035), line(0, -0.53, -0.11, -0.71, 0.035),
+    line(-0.3, -0.85, -0.52, -0.38, 0.05), line(-0.54, -0.34, -0.55, -0.62, 0.05), line(-0.54, -0.34, -0.31, -0.5, 0.05),
+  ].flat()) });
   for (const s of [-1, 1]) add("flat", new THREE.BoxGeometry(0.06, 1.62, 0.11).rotateX(s * 0.74), x1, -0.86, cz + (s * d) / 4, 0x74563c, "o");
   return out;
 };
@@ -121,7 +159,9 @@ export class YardProps {
   private ground: (x: number, z: number) => number;
   private base: number;
   private pieces: Piece[] = [];
-  private parts: { body: number; key: string; pos: Float32Array; nor: Float32Array }[] = [];
+  private parts: { body: number; key: string; pos: Float32Array; nor: Float32Array; chalk: boolean }[] = [];
+  /** Which end of each is up, or was last: the chalk on it points that way. */
+  private ends: number[] = TIDY.map(() => 1);
   private stops: { c: Circle; b: Box; lies: boolean }[];
   private asking = false;
   private was = new Map<string, { x: number; z: number }>();
@@ -170,8 +210,8 @@ export class YardProps {
     this.tumble = new Tumble(bodies, { ground: (x, z, y) => this.floor(x, z, y), solid: (x, z, r, y) => this.solid(x, z, r, y), hit: (at, v) => this.hit(at, v) });
     bodies.forEach((b, body) => {
       if (!ctx.batch || !ctx.M) return;
-      for (const { key, geo } of body === PRIZE ? shapeOf(b.kind, 0xa87044, 0.12) : shapeOf(b.kind)) {
-        this.parts.push({ body, key, pos: Float32Array.from(geo.getAttribute("position").array), nor: Float32Array.from(geo.getAttribute("normal").array) });
+      for (const { key, geo, chalk } of body === PRIZE ? shapeOf(b.kind, 0xa87044, 0.12) : shapeOf(b.kind)) {
+        this.parts.push({ body, key, pos: Float32Array.from(geo.getAttribute("position").array), nor: Float32Array.from(geo.getAttribute("normal").array), chalk: !!chalk });
         const [x, y, z] = axes(b.q);
         geo.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)).setPosition(...b.p));
         ctx.batch.add(key, ctx.M[key as keyof typeof ctx.M], geo);
@@ -233,7 +273,7 @@ export class YardProps {
         const nor = m.geometry.getAttribute("normal") as THREE.BufferAttribute;
         pos.setUsage(THREE.DynamicDrawUsage);
         nor.setUsage(THREE.DynamicDrawUsage);
-        this.pieces.push({ body: part.body, pos, nor, from, p: part.pos, n: part.nor });
+        this.pieces.push({ body: part.body, pos, nor, from, p: part.pos, n: part.nor, chalk: part.chalk });
         m.geometry.computeBoundingSphere();
         const s = m.geometry.boundingSphere!, need = s.center.distanceTo(new THREE.Vector3(YARD_PROPS.x, this.base, YARD_PROPS.z)) + YARD_PROPS.r + 1;
         s.radius = Math.max(s.radius, need);
@@ -295,8 +335,11 @@ export class YardProps {
   private draw() {
     const at = this.tumble.bodies.map((b) => axes(b.q));
     for (const p of this.pieces) { p.pos.clearUpdateRanges(); p.nor.clearUpdateRanges(); } // not drawn since: all of it is written again
-    for (const { body, pos, nor, from, p, n } of this.pieces) {
-      const [x, y, z] = at[body], c = this.tumble.bodies[body].p, P = pos.array, N = nor.array;
+    at.forEach(([, y], i) => { if (Math.abs(y[1]) > 0.3) this.ends[i] = Math.sign(y[1]); });
+    for (const { body, pos, nor, from, p, n, chalk } of this.pieces) {
+      let [x, y, z] = at[body];
+      if (chalk && this.ends[body] < 0) { y = y.map((v) => -v) as V; z = z.map((v) => -v) as V; }
+      const c = this.tumble.bodies[body].p, P = pos.array, N = nor.array;
       for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) {
         P[from + i + k] = c[k] + x[k] * p[i] + y[k] * p[i + 1] + z[k] * p[i + 2];
         N[from + i + k] = x[k] * n[i] + y[k] * n[i + 1] + z[k] * n[i + 2];

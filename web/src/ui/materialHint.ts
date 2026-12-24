@@ -7,6 +7,7 @@ import { BEASTS } from "../game/data/codex.ts";
 import { BASE_RECIPES, ITEMS, RECIPES } from "../game/data/items.ts";
 import { ORES, pickFor, SEAMS } from "../game/data/mining.ts";
 import { MOB_XP } from "../game/data/progression.ts";
+import { QUESTS } from "../game/data/quests.ts";
 import { NIGHT_SLOTS } from "../game/data/night.ts";
 import { SHOPS } from "../game/data/shops.ts";
 import { MOB_LOOT, MOB_SPAWNS, NODE_DEFS } from "../game/data/world.ts";
@@ -190,13 +191,15 @@ export function levelProgress(need: number, at: { level: number; xp: number; xpL
   const { kind, zone } = prey(at.zone);
   const fights = Math.ceil((of - have) / MOB_XP[kind]);
   const name = BEASTS[kind]?.name ?? kind;
-  const hunt = `about ${fights} ${name} fight${fights === 1 ? "" : "s"} in ${landName(zone)}`;
+  // what finishing the quest behind the objective line pays
+  const pays = QUESTS.find((q) => q.steps.some((st) => st.text === task))?.rewards.xp;
   // a tool is no match for a wolf: whoever carries nothing else is told to arm themselves
   const armed = !at.items || at.items.some((i) => ITEMS[i.id]?.kind === "weapon" && !toolKind(i.id));
+  const hunt = `${fights} ${name} fight${fights === 1 ? "" : "s"}${zone === at.zone ? "" : ` in ${landName(zone)}`}${armed ? "" : " once armed"}`;
   return {
     bar: `Level ${need}: ${have}/${of} XP from tasks or fights`,
     part: have / of,
     // the task first: it is the safe way for someone new
-    earn: `Earn it: ${task ? `your task (${task}), or ` : ""}${hunt}${armed ? "" : ". Make a Stone Knife first"}`,
+    earn: `Earn it: ${task ? `${task}${pays ? ` (task, ${pays} XP)` : " (task)"}, or ` : ""}${hunt}`,
   };
 }

@@ -81,15 +81,15 @@ test("where buying is the only way, the line says the price against the purse", 
   assert.equal(materialHint("mat_iron"), "Sold at Holt's Smithy");
 });
 
-test("a level lock shows progress and a fight that earns it, without promising a number for far levels", () => {
+test("a level lock shows progress, what the task pays and a fight that earns it", () => {
   const me = { level: 1, xp: 40, xpLo: 0, xpHi: 100, zone: "over" as const };
-  assert.deepEqual(levelProgress(2, me, "Read the notice"), { bar: "Level 2: 40/100 XP from tasks or fights", part: 0.4, earn: "Earn it: your task (Read the notice), or about 5 Forest Wolf fights in Hearthfen" });
+  assert.deepEqual(levelProgress(2, me, "Speak to Tanic"), { bar: "Level 2: 40/100 XP from tasks or fights", part: 0.4, earn: "Earn it: Speak to Tanic (task, 80 XP), or 5 Forest Wolf fights" });
   assert.equal(levelProgress(9, me).part, null);
-  assert.equal(levelProgress(2, { ...me, xp: 96 }).earn, "Earn it: about 1 Forest Wolf fight in Hearthfen");
+  assert.equal(levelProgress(2, { ...me, xp: 96 }).earn, "Earn it: 1 Forest Wolf fight");
 });
 
 test("someone carrying only tools is told to arm before fighting", () => {
   const me = { level: 1, xp: 0, xpLo: 0, xpHi: 100, zone: "over" as const };
-  assert.match(levelProgress(2, { ...me, items: [{ id: "wpn_stone_pick" }] }).earn, /Make a Stone Knife first$/);
-  assert.doesNotMatch(levelProgress(2, { ...me, items: [{ id: "wpn_stone_pick" }, { id: "wpn_stone_knife" }] }).earn, /Stone Knife/);
+  assert.match(levelProgress(2, { ...me, items: [{ id: "wpn_stone_pick" }] }).earn, /once armed$/);
+  assert.doesNotMatch(levelProgress(2, { ...me, items: [{ id: "wpn_stone_pick" }, { id: "wpn_stone_knife" }] }).earn, /once armed/);
 });

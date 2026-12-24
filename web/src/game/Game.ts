@@ -8351,7 +8351,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function netState(): NetPlayer {
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
-      mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0, cr: codex.crafts,
+      mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0, cr: codex.crafts, tr: mode === "shop" || (mode === "talk" && talk?.trades.length) ? 1 : 0,
       hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, kt: P.kit,
     };
   }

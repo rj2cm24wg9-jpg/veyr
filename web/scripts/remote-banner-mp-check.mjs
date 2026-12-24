@@ -129,9 +129,51 @@ try {
   await whileDoing("Crafting", () => b.page.evaluate(() => document.querySelector('button[aria-label^="Craft Stone Knife"]:not([disabled])')?.click()), 2200);
   await b.page.keyboard.press("Escape");
 
+  // trading: Rowan at Corrin's stall with the counter open, Fen behind them
+  const toStall = async (who2) => {
+    await who2.teleport("over", 4.6, -2.6);
+    await who2.V("face", Math.PI, 0.1, Math.PI);
+    const openButton = who2.page.locator('button[aria-label^="Trade with"]');
+    const opened = await until(async () => {
+      if ((await who2.V("state")).mode === "shop") return true;
+      if (await openButton.count()) await openButton.first().evaluate((e) => e.click());
+      else await who2.V("interact");
+      await who2.page.waitForTimeout(400);
+      return (await who2.V("state")).mode === "shop";
+    }, { timeout: 30000, every: 200 });
+    check(opened.ok, `${who2 === b ? "Rowan" : "Wren"} has Corrin's counter open`, await who2.V("prompt"));
+  };
+  const word = async () => (await read())?.text ?? null;
+  const becomes = async (want, what) => {
+    const r = await until(async () => (await word()) === want, { timeout: 15000, every: 150 });
+    check(r.ok, what, await word());
+  };
+  const shut = () => b.page.keyboard.press("Escape");
+  await a.V("loadZone", "over");
+  await a.teleport("over", 4.6, 0.8);
+  yaw = Math.PI;
+  await a.V("face", yaw, 0.1, yaw);
+  await toStall(b);
+  await a.V("face", yaw, 0.1, yaw);
+  await under("Trading");
+  await shut();
+  await a.V("face", yaw, 0.1, yaw);
+  await becomes("", "the word goes when the counter is shut");
+  await toStall(b);
+  await becomes("Trading", "and comes back when it is opened again");
+  await shut();
+  await becomes("", "shut again");
+  // nobody can be struck at an open counter, but they can while talking over Corrin's barter offers
+  const talking = await until(async () => {
+    if ((await word()) === "Trading") return true;
+    await b.V("interact");
+    await a.page.waitForTimeout(900);
+    return (await word()) === "Trading";
+  }, { timeout: 30000, every: 200 });
+  check(talking.ok && (await b.V("state")).mode === "talk", "talking over barter offers reads Trading", await b.V("state").then((s) => s.mode));
   await b.V("god", false);
   await until(async () => { if ((await b.net()).dead) return true; await b.V("takeBlow", 9999, "test"); return (await b.net()).dead; }, { timeout: 12000, every: 250 });
-  await until(async () => (await read())?.text === "Needs help", { timeout: 15000, every: 200 });
+  await becomes("Needs help", "falling over the offers reads Needs help, not Trading");
   await under("Needs help");
 
   // mining needs the mine: a second partner spot, with the watcher behind them as above
@@ -162,6 +204,17 @@ try {
   yaw = Math.atan2(2.3, 1.2);
   await until(async () => { const g = await read(); return !!g && !g.away; }, { timeout: 30000, every: 200 });
   await whileDoing("Mining", () => c.V("interact"), 500, atSeam);
+  // leaving: Wren trades, then quits the realm with the counter still open
+  await c.V("loadZone", "over");
+  await a.V("loadZone", "over");
+  await a.teleport("over", 4.6, 0.8);
+  yaw = Math.PI;
+  await a.V("face", yaw, 0.1, yaw);
+  await toStall(c);
+  await becomes("Trading", "Wren reads Trading at the counter");
+  await c.page.close();
+  const left = await until(async () => (await read()) === null, { timeout: 45000, every: 300 });
+  check(left.ok, "the word and the nameplate go when they leave", await read());
   const errors = session.players.flatMap((p) => p.errors);
   check(!errors.length, "no page errors", errors.slice(0, 3));
 } catch (e) {

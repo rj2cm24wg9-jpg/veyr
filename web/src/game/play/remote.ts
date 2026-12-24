@@ -40,6 +40,8 @@ export type NetPlayer = {
   kt?: string;
   /** things crafted so far; a rise is them crafting */
   cr?: number;
+  /** has a trader's counter or barter offer open */
+  tr?: number;
 };
 
 /**
@@ -83,6 +85,7 @@ const TAG_ICONS: Record<string, string> = {
   Gathering: `<path d="M12 36C10 18 22 8 40 8C40 26 30 38 12 36Z" fill="#8a9450" stroke="#8a9450" stroke-width="3"/><path d="M7 42 30 18" stroke="#d9d3a8" stroke-width="3"/>`,
   Tending: `<path d="M24 40C10 30 6 24 6 17C6 8 19 7 24 16C29 7 42 8 42 17C42 24 38 30 24 40Z" fill="#c4764f" stroke="#c4764f" stroke-width="3"/>`,
   Crafting: `<path d="M9 17H33C33 23 28 25 25 26V32H31V38H13V32H19V26C13 25 9 22 9 17Z" fill="${STEEL}" stroke="${STEEL}" stroke-width="3"/><path d="M30 8 40 13" stroke="${HAFT}"/>`,
+  Trading: `<circle cx="19" cy="29" r="11" fill="#d8b25a" stroke="#d8b25a" stroke-width="2"/><circle cx="31" cy="19" r="11" fill="#b8873f" stroke="#3a2c1c" stroke-width="3"/>`,
   Fighting: `<path d="M9 9 34 34M39 9 14 34" stroke="${STEEL}"/><path d="M27 41 41 27M7 27 21 41" stroke="#c4764f"/>`,
   "Needs help": `<path d="M19 6h10v13h13v10H29v13H19V29H6V19h13Z" fill="#d9533a" stroke="#d9533a" stroke-width="2"/>`,
   "Up again": `<path d="M10 26 24 12 38 26M10 39 24 25 38 39" stroke="#ffe6b0"/>`,
@@ -440,6 +443,11 @@ export class RemotePlayer {
       this.busy = CRAFT_SHOWS;
     }
     this.crafts = n.cr ?? this.crafts;
+    // held for as long as the counter is open, and dropped as soon as it shuts
+    if (n.tr && !n.d) {
+      this.job = "Trading";
+      this.busy = DOING_LINGER;
+    } else if (this.job === "Trading") this.busy = 0;
     if ((n.ar ?? "") !== this.armour) {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
       this.armour = n.ar ?? "";

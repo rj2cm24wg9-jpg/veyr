@@ -18,11 +18,11 @@ type Key = Daylight & { h: number };
 const KEYS: readonly Key[] = [
   { h: 0, sun: 30, hemi: 2.4, env: 2, ev: 0, blue: 0.4 },
   { h: 5, sun: 15, hemi: 1.6, env: 1.7, ev: 0, blue: 0.4 },
-  { h: 6.2, sun: 1.5, hemi: 0.5, env: 0.8, ev: 0.6, blue: 1 },
-  { h: 7.6, sun: 1.3, hemi: 0.42, env: 0.88, ev: 0.75, blue: 1 },
-  { h: 12.5, sun: 1.2, hemi: 0.4, env: 0.9, ev: 0.75, blue: 1 },
-  { h: 17, sun: 1.3, hemi: 0.42, env: 0.88, ev: 0.75, blue: 1 },
-  { h: 19.4, sun: 1.5, hemi: 0.5, env: 0.8, ev: 0.6, blue: 1 },
+  { h: 6.2, sun: 1.5, hemi: 0.5, env: 0.8, ev: 0.6, blue: 0.75 },
+  { h: 7.6, sun: 1.3, hemi: 0.42, env: 0.88, ev: 0.75, blue: 0.75 },
+  { h: 12.5, sun: 1.2, hemi: 0.4, env: 0.9, ev: 0.75, blue: 0.75 },
+  { h: 17, sun: 1.3, hemi: 0.42, env: 0.88, ev: 0.75, blue: 0.75 },
+  { h: 19.4, sun: 1.5, hemi: 0.5, env: 0.8, ev: 0.6, blue: 0.75 },
   { h: 20.6, sun: 15, hemi: 1.6, env: 1.7, ev: 0, blue: 0.4 },
   { h: 24, sun: 30, hemi: 2.4, env: 2, ev: 0, blue: 0.4 },
 ];

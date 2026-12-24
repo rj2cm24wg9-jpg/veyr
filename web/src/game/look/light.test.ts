@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { createSunShadows, SHADOW_PLANS, snapToTexels } from "./sun-shadows.ts";
+import { createSunShadows, SHADOW_PLANS, SKY_MAP, snapToTexels } from "./sun-shadows.ts";
 import { daylight, keyShare, MOON_KEY } from "./daylight.ts";
 import { cloudEdge, cloudShade, skyMood } from "./clouds.ts";
 
@@ -57,6 +57,47 @@ test("with two maps no ordinary picture draws both, and each is drawn often enou
   s.follow(dir, 300, 0, 0, 1); // a jump across the land
   s.tick(false);
   assert.ok(sun.shadow.needsUpdate && s.far.shadow.needsUpdate, "both maps are of another place, so both are drawn");
+});
+
+test("the sky map is drawn with everyone hidden, on a turn the wide map gives up, and only when the player has gone some way", () => {
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(), wolf = new THREE.Group(), tree = new THREE.Group();
+  wolf.userData.cat = "actor";
+  scene.add(sun, sun.target, wolf, tree);
+  const seen: string[] = [];
+  const drawer = {
+    needsUpdate: false,
+    render(lights: THREE.Light[], _world: THREE.Scene, _camera: THREE.Camera) {
+      for (const l of lights as THREE.DirectionalLight[]) {
+        if (!l.shadow.needsUpdate) continue;
+        seen.push(`${l.name || "sun"}:${wolf.visible ? "wolf" : ""}${tree.visible ? "tree" : ""}`);
+        l.shadow.needsUpdate = false; // as three does once a map is drawn
+      }
+    },
+  };
+  const s = createSunShadows(scene, sun, drawer), lights = [sun, s.far, s.sky];
+  s.set(3, true);
+  const picture = (x: number) => {
+    seen.length = 0;
+    s.follow(dir, x, 0, 0, 1);
+    s.tick(false);
+    drawer.render(lights, scene, new THREE.Camera());
+    return [...seen];
+  };
+  assert.deepEqual(picture(0), ["sky-map:tree", "sun:wolftree", "sun-wide-shadow:wolftree"], "the first picture draws them all");
+  assert.ok(wolf.visible, "and everyone is back");
+  for (let i = 0; i < 60; i++) assert.ok(!picture(0).some((d) => d.startsWith("sky-map")), "standing still, it is kept");
+  let drawn = 0;
+  for (let i = 1; i <= 60; i++) {
+    const p = picture(i * 0.2);
+    if (!p.some((d) => d.startsWith("sky-map"))) continue;
+    drawn++;
+    assert.equal(p.length, 1, "it has the picture to itself");
+  }
+  assert.equal(drawn, Math.floor(12 / SKY_MAP.step));
+  s.set(3, false);
+  assert.ok(!s.sky.visible, "Contact shading off: no third map");
+  s.set(1, true);
+  assert.ok(!s.sky.visible, "nor without the wide one: its place among the lights is fixed");
 });
 
 test("the close map covers what is in front of the player as well as the player", () => {

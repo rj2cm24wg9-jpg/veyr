@@ -16,8 +16,8 @@ export const CLOUD_TILE = 2300;
 export const CLOUD_HEIGHT = 540;
 /** The noise at which cloud begins and is thickest, at the given share of sky covered. */
 export function cloudEdge(cover: number): [number, number] {
-  const lo = 0.86 - 0.5 * cover;
-  return [lo, lo + 0.2];
+  const lo = 0.82 - 0.5 * cover;
+  return [lo, lo + 0.17];
 }
 /** How clouded a fair sky is, 0 to 1: it drifts over the hours of the world's clock, so everyone in a realm sees the same. */
 export function skyMood(hours: number) {
@@ -95,42 +95,46 @@ void main() {
 	vec3 dir = normalize( vDir );
 	if ( dir.y < 0.012 ) discard;
 	vec2 home = cameraPosition.xz * uField.z + uField.xy;
-	// a ceiling that bends down toward the horizon, so far clouds crowd together instead of running to nothing
-	float reach = uEdge.z / ( dir.y + 0.085 );
+	// a ceiling that bends down toward the horizon: far clouds crowd together there, and keep some height to them
+	vec2 away = normalize( dir.xz + 1e-5 );
+	float reach = uEdge.z * 1.05 / ( dir.y + 0.26 );
 	vec2 toSun = uSun.xz / max( uSun.y, 0.22 ) * uField.z;
+	vec2 head = - away * uField.z; // toward the eye: up the picture, so toward a cloud's crown
 	float mu = max( dot( dir, uSun ), 0.0 );
 	float dense = 0.0, light = 0.0;
 	#ifdef RICH
-		// a slab of cloud as deep as a quarter of its height, walked from its underside up
+		// a slab of cloud, walked from its underside up
 		float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * uEdge.w, vec2( 0.06711056, 0.00583715 ) ) ) );
 		float through = 1.0;
-		for ( int i = 0; i < 12; i ++ ) {
-			float h = ( float( i ) + j ) / 12.0;
-			vec2 p = home + dir.xz * reach * ( 1.0 + h * 0.3 ) * uField.z;
-			// flat below, heaped above
-			float d = heap( p, h * h * 0.16 + ( 1.0 - smoothstep( 0.0, 0.12, h ) ) * 0.1 );
+		for ( int i = 0; i < 14; i ++ ) {
+			float h = ( float( i ) + j ) / 14.0;
+			vec2 p = home + dir.xz * reach * ( 1.0 + h * 0.2 ) * uField.z;
+			// flat below, heaped above; the bites wander sideways with height, so the heaps are lumps and not columns
+			float d = heap( p, h * h * 0.12 + ( 1.0 - smoothstep( 0.0, 0.12, h ) ) * 0.06 );
 			if ( d <= 0.01 ) continue;
-			float bite = texture2D( uMap, p * 5.3 + vec2( h * 0.31, - h * 0.17 ) ).g;
-			d = clamp( d - ( 1.0 - bite ) * 0.5 * ( 1.0 - d * 0.6 ), 0.0, 1.0 );
+			float bite = texture2D( uMap, p * 4.1 + vec2( h * 0.9, - h * 0.55 ) ).g * 0.7 + texture2D( uMap, p * 11.3 + vec2( - h * 1.3, h * 1.9 ) ).g * 0.3;
+			d = clamp( d - ( 1.0 - bite ) * ( 0.75 + 0.35 * h ) * ( 1.0 - d * 0.55 ), 0.0, 1.0 );
 			if ( d <= 0.01 ) continue;
-			float over = heap( p + toSun * 34.0, 0.05 + h * 0.14 ) + heap( p + toSun * 90.0, 0.09 + h * 0.16 );
-			float lit = exp( - over * 1.15 ) * ( 0.55 + 0.45 * h );
-			float take = 1.0 - exp( - d * 0.62 );
+			float over = heap( p + toSun * 40.0, 0.03 + h * 0.1 ) + heap( p + toSun * 110.0, 0.06 + h * 0.12 );
+			float lit = exp( - over * 0.75 ) * ( 0.4 + 0.6 * h ) * ( 0.7 + 0.6 * bite ) * 1.55;
+			float take = 1.0 - exp( - d * 1.1 );
 			light += through * take * lit;
 			dense += through * take;
 			through *= 1.0 - take;
 			if ( through < 0.03 ) break;
 		}
-		light = dense > 0.0 ? light / dense * 1.25 : 0.0;
+		light = dense > 0.0 ? light / dense : 0.0;
 	#else
 		vec2 p = home + dir.xz * reach * uField.z;
 		float d = heap( p, 0.0 );
 		if ( d > 0.0 ) {
-			float bite = texture2D( uMap, p * 5.3 ).g;
-			d = clamp( d - ( 1.0 - bite ) * 0.62 * ( 1.0 - d * 0.62 ), 0.0, 1.0 );
-			float over = heap( p + toSun * 36.0, 0.03 ) + heap( p + toSun * 95.0, 0.06 );
-			light = exp( - over * 0.8 ) * ( 1.0 - 0.42 * d * d ) * ( 0.8 + 0.4 * bite );
-			dense = smoothstep( 0.0, 0.7, d );
+			float bite = texture2D( uMap, p * 4.1 ).g;
+			d = clamp( d - ( 1.0 - bite ) * 0.7 * ( 1.0 - d * 0.62 ), 0.0, 1.0 );
+			// the sheet is flat, but it is lit as heaps are: bright crowns, a grey flat base
+			float over = heap( p + toSun * 40.0, 0.02 ) + heap( p + toSun * 110.0, 0.05 );
+			float crown = heap( p + head * 70.0, 0.0 ) + heap( p + head * 150.0, 0.0 );
+			light = exp( - over * 0.4 - crown * 0.5 ) * ( 0.75 + 0.7 * bite ) * 1.25;
+			dense = smoothstep( 0.0, 0.55, d );
 		}
 	#endif
 	// high thin streaks behind the heaps
@@ -202,10 +206,10 @@ export function createClouds(renderer: THREE.WebGLRenderer) {
       const share = o.share * (1 - Math.min(1, o.overcast * 1.05)), on = o.level > 0 && share > 0.01;
       mesh.visible = on;
       if (on && !drawn) draw();
-      const [lo, hi] = cloudEdge(0.3 + 0.26 * o.day);
+      const [lo, hi] = cloudEdge(0.34 + 0.24 * o.day);
       // the wind aloft carries them a brisk walk's pace; the numbers stay small however long the world has run
       const ox = (o.time * 5.2 / CLOUD_TILE) % 1, oz = (o.time * 2.1 / CLOUD_TILE) % 1;
-      CLOUD_SKY.set([ox, oz, 1 / CLOUD_TILE, on ? cloudShade(o.sunDir.y, o.dayK, o.overcast) * o.share : 0, lo, hi, CLOUD_HEIGHT, 0]);
+      CLOUD_SKY.set([ox, oz, 1 / CLOUD_TILE, on ? cloudShade(o.sunDir.y, o.dayK, o.overcast) * o.share : 0, lo, hi, CLOUD_HEIGHT]);
       if (!on) return;
       mesh.material = sheets[o.level > 1 ? 1 : 0];
       uniforms.uField.value.set(ox, oz, 1 / CLOUD_TILE, share * (0.55 + 0.45 * o.dayK));

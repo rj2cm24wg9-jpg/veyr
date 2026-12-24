@@ -30,7 +30,8 @@ history.userData.owner = "shared";
 
 /**
  * The clouds' noise (look/clouds.ts draws it) and where they stand: [0] drift, 1 / metres a repeat, how dark their shade is;
- * [1] the noise at which cloud begins and is thickest, their height. Nothing is read while the shade is 0.
+ * [1] the noise at which cloud begins and is thickest, their height; and how much a roof or a tree overhead takes from the
+ * sky's light. Nothing is read while a shade is 0.
  */
 export const CLOUD_MAP = new THREE.WebGLRenderTarget(512, 512, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false });
 CLOUD_MAP.texture.name = "clouds";
@@ -214,6 +215,44 @@ const SUN_MAPS = `
 			return mix( s, 1.0, smoothstep( 0.8, 0.98, e ) );
 		#endif
 	}
+	#if NUM_DIR_LIGHT_SHADOWS > 2
+		// How much of the sky a place can see. The third map is the land from above (its x is the world's, its y runs along -z,
+		// 180 m across and 259 m deep: SKY_MAP in look/sun-shadows.ts). Eight rays leave the place over the open side of its
+		// surface; each is met, or not, by whatever stands under it a few metres on. Frames turn them, and frames are averaged
+		float vkSkyOpen( vec3 n ) {
+			vec4 p = vDirectionalShadowCoord[ 2 ];
+			float shown = 1.0 - smoothstep( 0.82, 0.98, vkEdge( p ) );
+			if ( shown <= 0.0 ) return 1.0;
+			float turn = interleavedGradientNoise( gl_FragCoord.xy + 5.588238 * vkView[ 4 ].z );
+			vec2 at = p.xy + vec2( n.x, - n.z ) * ( 0.3 / 180.0 );
+			float open = 0.0;
+			for ( int t = 0; t < 8; t ++ ) {
+				float f = ( float( t ) + 0.5 ) / 8.0;
+				float a = ( turn + float( t ) * 0.381966 ) * PI2;
+				vec3 d = vec3( cos( a ) * sqrt( f ), sqrt( 1.0 - f ), sin( a ) * sqrt( f ) );
+				float k = dot( d, n );
+				if ( k < 0.0 ) d -= 2.0 * k * n;
+				float u = fract( turn * 7.0 + float( t ) * 0.618034 );
+				float far = 0.35 + 9.0 * u * u;
+				float side = max( length( d.xz ), 1e-3 );
+				if ( d.y < 0.05 ) { open += 0.55; continue; } // it looks at the ground, which is half lit
+				open += texture( directionalShadowMap[ 2 ], vec3( at + vec2( d.x, - d.z ) / side * far / 180.0, p.z - ( far * d.y / side + 0.22 ) / 259.0 ) );
+			}
+			return mix( 1.0, open / 8.0, shown );
+		}
+	#endif
+#endif
+`;
+const UNDER_SKY = `#if defined( USE_SHADOWMAP ) && defined( RE_IndirectDiffuse ) && NUM_DIR_LIGHT_SHADOWS > 2
+	if ( receiveShadow && vkCloud[ 1 ].w > 0.0 ) {
+		float vkSeen = 1.0 - vkCloud[ 1 ].w * ( 1.0 - vkSkyOpen( normalize( geometryNormal * mat3( viewMatrix ) ) ) );
+		irradiance *= vkSeen;
+		iblIrradiance *= vkSeen;
+		#if defined( RE_IndirectSpecular )
+			radiance *= vkSeen;
+			clearcoatRadiance *= vkSeen;
+		#endif
+	}
 #endif
 `;
 // the taps turn a little with every frame, so what resolves frames over time (High) sees many more of them than one frame draws
@@ -255,6 +294,7 @@ export function installShading() {
   if (!TAPS.test(C.shadowmap_pars_fragment)) throw new Error("shading: three's shadow filter has changed");
   C.shadowmap_pars_fragment = patch(C.shadowmap_pars_fragment.replace(TAPS, MORE_TAPS), PHI, "interleavedGradientNoise( gl_FragCoord.xy + 5.588238 * vkView[ 4 ].z ) * PI2;") + SUN_MAPS;
   C.lights_fragment_maps = patch(C.lights_fragment_maps, ENV_ADD, REFLECT);
+  C.lights_fragment_end = UNDER_SKY + C.lights_fragment_end;
   // materials that build their own uniforms from this library (the companion's coat) pick the air up from here
   (THREE.UniformsLib.fog as Record<string, THREE.IUniform>).vkAir = { value: AIR };
   for (const lib of Object.values(THREE.ShaderLib)) {
@@ -320,6 +360,11 @@ export function endScreen() {
 /** How many taps soften a shadow's edge (look/sun-shadows.ts). */
 export function setShadowTaps(n: number) {
   VIEW[22] = n;
+}
+
+/** How much of the sky's light a roof or a tree overhead takes away, 0 (nothing, and nothing is read) to 1. */
+export function setSkyShade(k: number) {
+  CLOUD_SKY[7] = k;
 }
 
 /** For the tests. */

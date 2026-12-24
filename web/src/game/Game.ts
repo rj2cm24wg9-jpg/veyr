@@ -62,7 +62,7 @@ import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, rockGeo, shared } from "./engine/kit";
-import { encodeAir, installShading, setAir, setShadowTaps } from "./engine/shading";
+import { encodeAir, installShading, setAir, setShadowTaps, setSkyShade } from "./engine/shading";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
@@ -541,9 +541,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const sun = new THREE.DirectionalLight(0xffd2a0, 2.6);
   own(scene, "shared"); // whatever no zone root owns: the player, the sky, effects
   scene.add(hemi, sun, sun.target);
-  const sunShadows = createSunShadows(scene, sun); // after the sun: some code takes the scene's first directional light
+  const sunShadows = createSunShadows(scene, sun, renderer.shadowMap); // after the sun: some code takes the scene's first directional light
   const reshadow = () => {
-    sunShadows.set(gfx.shadows);
+    sunShadows.set(gfx.shadows, quality === "high" && gfx.ao > 0);
     setShadowTaps(sunShadows.plan.taps);
   };
   reshadow();
@@ -6653,6 +6653,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     lightCut = false;
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning, moonAngle: moon.angle, bare: clouds.mesh.visible });
     clouds.update({ level: quality === "low" || roofed || openSky ? 0 : gfx.clouds, time: wallT(), frame: frameN, sunDir, haze: fog.color, dayK, overcast: cover, share: zs ? 1 - zs.mix : 1, exposure: renderer.toneMappingExposure, day: skyMood(((online?.day ?? 0) + wxWraps) * 24 + h) });
+    setSkyShade(roofed ? 0 : 0.4 + 0.22 * dayK); // what trees and eaves take from the sky's light; at night less, so a wood can still be walked
     // fireflies keep to the green lands, after dark and out of the rain; Low goes without their draw call
     const flyLand = !menu && quality !== "low" && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
     fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK, 0, morning).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
@@ -10386,7 +10387,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const testMobs: Mob[] = [];
     Object.assign(window.__veyr!, {
       /** look development: the live scene, for scripts that weigh one light against another */
-      gl: () => ({ renderer, scene, camera, sun, hemi }),
+      gl: () => ({ renderer, scene, camera, sun, hemi, api }),
       geometriesDrawn: () => passCounter.geometriesDrawn(),
       arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
       /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */

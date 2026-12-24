@@ -5,6 +5,7 @@ import { BACK, NOON, NOON_LAST, NOON_LINES, NOON_SPREAD, PLACES, REPLY_LINES, SI
 import { DOOR_GAP, DOUSE_LINES, DUSK, EVENINGS, EVENING_LINES, HOMES, LAMP_LINES, LAST_HOME, LEAVE, LEAVE_SPREAD, MORNING_LINES, RISE, STRETCH, WAKE, WAKE_SPREAD, isEvening, isMorning, roundOf, underLamp, villageClock, wayHome, type Evening, type HomeId, type Lantern, type Pt } from "./village-dusk.ts";
 import type { DisposeLater } from "../engine/dispose";
 import type { Stop } from "./npcs";
+import { SUPPER } from "../world/hearthfen-closing.ts";
 import { WIFE } from "../data/second-bell.ts";
 import type { YardView } from "./yardView.ts";
 
@@ -105,11 +106,11 @@ type Member = {
   rest: number;
   said: string;
   heard: number;
-  /** their evening, and where in the day they are: at their round, on the way home, indoors, up and putting lanterns out, away to eat, sitting up after supper, gone to market, or taking the eggs round */
+  /** their evening, and where in the day they are: at their round, on the way home, indoors, up and putting lanterns out, away to eat, sitting up after supper, gone to market, taking the eggs round, or seeing to supper */
   eve: Evening | null;
   leaves: number;
   wakes: number;
-  day: "out" | "going" | "in" | "up" | "noon" | "late" | "shop" | "eggs";
+  day: "out" | "going" | "in" | "up" | "noon" | "late" | "shop" | "eggs" | "pot";
   /** the bench they are in or on their way to; and, on the evenings it is their turn to sit up, the one they have then */
   seat: Place | null;
   bench: Place | null;
@@ -117,6 +118,9 @@ type Member = {
   queue: number;
   served: number | null;
   shopped: boolean;
+  /** supper: whether they have seen to their part of it today, and how far on with it they are: fetching, bringing, setting down, done */
+  cooked: boolean;
+  part: number;
   load: number;
   /** where they eat at midday, how long after noon they stop work, and whether they have sat down to it */
   place: Place | null;
@@ -257,6 +261,26 @@ const LAID_LINES = ["Six today. Good girls.", "There you are. And another.", "So
 const ROUND_LINES = ["That's everybody fed."], ROUND_WITH_YOU = ["That's the lot. Thanks for the company."];
 
 /**
+ * Supper: late in the afternoon the basket weaver puts her withies down and goes to the long table to start it, and
+ * three neighbours each bring something in from where they work: water, cabbages, flour off the wagon. Each has a word
+ * with her and sets it down; once all of it is in they go back to work, and she sees to the pot until the lanterns want
+ * lighting. Everybody in it is on every tier. Scenery: nothing is cooked, given to you or saved.
+ */
+const byTable = (u: number, v: number) => { const c = Math.cos(SUPPER.yaw), s = Math.sin(SUPPER.yaw); return { x: SUPPER.x + u * c + v * s, z: SUPPER.z - u * s + v * c }; };
+export const POT = { by: "gossip-b", at: 17.02, last: 17.4, close: 18, end: 18.14, ...byTable(-0.9, 1.8), face: SUPPER.yaw + Math.PI };
+export const BRINGS: Record<string, Pt & { at: number; clip: Clip; off: string; way: string; give: string; back: string }> = {
+  "well-carrier": { at: 17.1, ...byTable(0.15, 1.95), clip: "draw", off: "Supper wants water. Walk with me, if you like.", way: "Water for the pot. Mind your feet.", give: "Water. Cold as you like.", back: "Set it by me. Bless you." },
+  "south-bed": { at: 17.06, ...byTable(-0.4, 3.05), clip: "stow", off: "Cabbages for supper. The good ones.", way: "These are for the pot. Come along, if you like.", give: "Cabbages. I've had the slugs off.", back: "All of them, I hope." },
+  "road-walker": { at: 17.04, ...byTable(-1.95, 2), clip: "stow", off: "Flour's somewhere under all this.", way: "Flour for supper. Heavier than it looks.", give: "Flour, off the wagon.", back: "There's dumplings, then." },
+};
+/** seconds spent fetching it, and between one and the next going back to work */
+const FETCH = 7, FILE_OFF = 1.6;
+/** Plain words: no quest or story news. */
+const START_LINES = ["Supper won't make itself.", "Pot on. Who's fetching?"], WAITING_LINES = ["Water, cabbage and flour. They're bringing it now.", "It all comes in at once. You'll see."];
+const POT_LINES = ["It wants an hour yet.", "Smells of supper already.", "Stir, and wait. That's all it is."], BROUGHT_LINES = ["That's mine brought.", "She'll have it on in no time."];
+const ALL_IN = ["That's everything. Off you go, it wants an hour."], ALL_IN_WITH_YOU = ["That's everything. And thank you for walking it in."], OFF_AGAIN = ["Call us when it's ready.", "Don't let it catch."];
+
+/**
  * After supper: two of them sit up under the lantern at the market's long table while the rest turn in, a different two
  * each evening. All six are on every tier, so a phone sees who a desktop does. They sit until UP, which gets them
  * home before the road is anybody else's; SAT is when whoever has only just come finds them there already.
@@ -308,6 +332,12 @@ const way = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boole
 const toWork = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boolean) => {
   const by = m.job!.stops[1], steps = wayHome(from, to, clear), round = steps ? null : wayHome(from, by, clear);
   m.path.push(...(steps ?? (round ? [...round, { x: to.x, z: to.z }] : [to])));
+};
+
+/** and from it to somewhere else: out by that same next place when there is no other way out */
+const outOf = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boolean) => {
+  const by = m.job!.stops[1], steps = wayHome(from, to, clear), round = steps ? null : wayHome(by, to, clear);
+  m.path.push(...(steps ?? (round ? [{ x: by.x, z: by.z }, ...round] : [{ x: to.x, z: to.z }])));
 };
 
 /** lamplighters step out: the round will not wait for them */
@@ -363,6 +393,8 @@ export class Crowd {
   private talk = { n: 0, line: 0, quiet: 0, by: 0, told: [] as Member[], end: 0 };
   /** the egg round: whose turn it is (-1 while she is still looking for them), seconds spent on it, where she is making for and when she last looked, and seconds you have walked with her */
   private eggs = { n: -1, t: 0, goal: null as Pt | null, look: 0, with: 0 };
+  /** supper: seconds you have walked with somebody bringing it, and seconds since the last of it was in */
+  private pot = { with: 0, done: 0 };
   /** which evening it is: the same for everyone in the realm, and never the same as the one before, slept through or not */
   private evening = (hour: number) => Math.floor((Date.now() / 90e3 - hour) / 15);
 
@@ -418,6 +450,8 @@ export class Crowd {
         queue: 0,
         served: null,
         shopped: false,
+        cooked: false,
+        part: 0,
         load: 0,
         late: NOON_SPREAD * part(13),
         sat: false,
@@ -501,6 +535,10 @@ export class Crowd {
           else if (due && hour < EGGS.last && !m.shopped && m.day === "out" && m.beat <= 0 && m.hail <= 0) this.forEggs(m, clear);
           if (m.day === "eggs" && !due && m.served === null && (hour >= EGGS.end || hour < EGGS.at - slack)) this.setOut(m, clear);
         }
+        const mine = m.job!.id === POT.by ? POT : BRINGS[m.job!.id];
+        if (mine && hour < POT.at - slack) m.cooked = false;
+        else if (mine && !m.cooked && m.day === "out" && hour >= mine.at && hour < POT.last && m.beat <= 0 && m.hail <= 0) this.toSupper(m, clear);
+        if (m.day === "pot" && (hour >= POT.end || hour < POT.at - slack)) this.setOut(m, clear);
         if (m.place && m.day === "out" && hour >= NOON + m.late && hour < (fresh ? BACK : NOON_LAST)) this.dine(m, clear, fresh && hour > NOON + 0.3);
         else if (m.day === "noon" && (hour < NOON - slack || hour >= BACK + m.late)) this.setOut(m, clear);
         p.show = drawn && m.day !== "in";
@@ -512,13 +550,14 @@ export class Crowd {
         continue;
       }
       if (m.day === "eggs") this.eggRound(m, dt, player, clear);
+      if (m.day === "pot" && m.part === 1 && gap(p, player) < COMPANY) this.pot.with += dt;
       if (m.path.length && Math.hypot(m.tx - p.x, m.tz - p.z) <= 0.3) this.corner(m);
       const dx = m.tx - p.x, dz = m.tz - p.z;
       const dist = Math.hypot(dx, dz), ahead = Math.atan2(dx, dz);
       const dpl = gap(player, p);
       const toPlayer = bearing(p, player);
-      const walk: Clip = m.load > 0 ? "carry" : m.day === "eggs" ? (this.eggs.n < EGGS_TO.length ? "carry" : "walk") : m.day === "shop" || (m.eve?.lamps && m.day !== "out" && m.day !== "noon") ? "walk" : m.job?.gait ?? "walk";
-      let pace = m.lamp ? LAMP_PACE : m.speed;
+      const walk: Clip = m.load > 0 ? "carry" : m.day === "pot" ? (m.part === 1 ? "carry" : "walk") : m.day === "eggs" ? (this.eggs.n < EGGS_TO.length ? "carry" : "walk") : m.day === "shop" || (m.eve?.lamps && m.day !== "out" && m.day !== "noon") ? "walk" : m.job?.gait ?? "walk";
+      let pace = m.lamp || (m.day === "pot" && m.part === 0) ? LAMP_PACE : m.speed; // empty hands go quicker
       m.rest -= dt;
       m.hail -= dt;
       m.beat -= dt;
@@ -541,7 +580,7 @@ export class Crowd {
       if (m.job && m.day !== "late" && dpl < 3.6 && m.rest <= 0 && m.hail <= 0 && m.yawn <= 0 && m.beat <= 0 && !(m.eve && (m.day === "up" || m.day === "going") && gap(p, HOMES[m.eve.home].door) < 4 && this.members.some((o) => o !== m && o.hail > 0 && gap(o.p, p) < 4))) {
         m.rest = HAIL_REST;
         const early = isMorning(hour), late = isEvening(hour);
-        this.say(m, m.day === "noon" ? NOON_LINES : m.day === "shop" ? SHOP_LINES : m.day === "eggs" ? EGGS_TO[Math.max(0, this.eggs.n)]?.going ?? EMPTY_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
+        this.say(m, m.day === "noon" ? NOON_LINES : m.day === "pot" ? this.potLines(m) : m.day === "shop" ? SHOP_LINES : m.day === "eggs" ? EGGS_TO[Math.max(0, this.eggs.n)]?.going ?? EMPTY_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
       }
       if (m.load > 0 && task?.wait && m.beat <= 0) {
         // what they went to market for, or were brought, goes down beside their work
@@ -583,7 +622,7 @@ export class Crowd {
         // work, or the walk, stops for a word: whoever is speaking has their hands going, if there is no basket in them
         p.clip = (!task || m.load > 0) && walk === "carry" ? "hold" : m.hail > 1 ? "talk" : "idle";
         turnTo(p, bearing(p, m.to!), dt * 4);
-      } else if (m.hail > HAIL - HAIL_STILL && dpl < 5 && m.served === null && !m.hop && m.yawn <= 0 && p.clip !== "light") {
+      } else if (m.hail > HAIL - HAIL_STILL && dpl < 5 && m.served === null && !(m.day === "pot" && m.beat > 0) && !m.hop && m.yawn <= 0 && p.clip !== "light") {
         // a word with whoever has come up to them, then back to it
         p.clip = walk === "carry" ? "hold" : "talk";
         turnTo(p, toPlayer, dt * 5);
@@ -630,6 +669,8 @@ export class Crowd {
         const o = this.members.find((q) => q.job?.id === EGGS_TO[this.eggs.n]?.id);
         p.clip = this.eggs.n < 0 ? "stow" : "hold";
         turnTo(p, this.eggs.n < 0 || !o ? EGGS.nest.face : bearing(p, o.p), dt * 5);
+      } else if (m.day === "pot") {
+        this.atPot(m, dt, clear);
       } else if (m.day === "shop") {
         this.atMarket(m, dt, player, clear);
       } else if (m.job) {
@@ -1062,6 +1103,104 @@ export class Crowd {
       m.path = steps;
       return this.corner(m);
     }
+  }
+
+  /** supper: she goes to the table to start it, they go to where their part of it is */
+  private toSupper(m: Member, clear: (x: number, z: number) => boolean) {
+    const done = this.midJob(m), at = this.stand(m), stop = m.job!.stops[0], hop = m.eve!.hop, cook = m.job!.id === POT.by;
+    m.cooked = true;
+    m.day = "pot";
+    m.part = m.wait = 0;
+    if (cook) {
+      this.pot = { with: 0, done: 0 };
+      outOf(m, at, POT, clear);
+      this.say(m, START_LINES);
+    } else if (hop && wayHome(at, hop, clear)) m.path.push(...wayHome(at, hop, clear)!, { x: stop.x, z: stop.z, hop: true });
+    else if (hop) m.path.push(stop);
+    else toWork(m, at, stop, clear);
+    this.corner(m);
+    if (done) m.yawn = STRETCH;
+  }
+
+  /** what they have to say to you about it */
+  private potLines(m: Member) {
+    const b = BRINGS[m.job!.id];
+    if (!b) return this.pot.done > 0 ? POT_LINES : WAITING_LINES;
+    return m.part === 0 ? [b.off] : m.part === 1 ? [b.way] : BROUGHT_LINES;
+  }
+
+  /** where their part of supper has got them to: at the well, the bed or the wagon for it, or at the table with it */
+  private atPot(m: Member, dt: number, clear: (x: number, z: number) => boolean) {
+    const b = BRINGS[m.job!.id], p = m.p, stop = m.job!.stops[0], to = !b ? POT : m.part === 0 ? stop : b;
+    m.hop = null;
+    if (gap(p, to) > 0.6) {
+      // brought up short of it: another try from here
+      p.clip = m.part === 1 ? "hold" : "idle";
+      if ((m.wait += dt) < 1.5) return;
+      m.wait = 0;
+      outOf(m, p, to, clear);
+      return this.corner(m);
+    }
+    const cook = this.members.find((o) => o.job?.id === POT.by)!;
+    if (!b) return this.cook(m, dt, clear);
+    if (m.part === 0) {
+      p.clip = b.clip;
+      turnTo(p, stop.face ?? p.yaw, dt * 5);
+      if ((m.wait += dt) < FETCH) return;
+      m.part = 1;
+      m.wait = m.rest = 0;
+      outOf(m, this.over(m, p, clear), b, clear);
+      return this.corner(m);
+    }
+    turnTo(p, bearing(p, cook.p), dt * 5);
+    if (m.part === 1) {
+      p.clip = "hold";
+      // one at a time, and only once she is there to take it
+      if (cook.day !== "pot" || gap(cook.p, POT) > 0.6 || Math.max(cook.hail, cook.beat, cook.answer, m.hail) > 0) return;
+      m.part = 2;
+      m.load = SET_DOWN;
+      m.rest = HAIL_REST / 2;
+      return this.word(m, cook, [b.give], [b.back]);
+    }
+    if (m.load > 0) {
+      p.clip = m.beat > 0 ? "hold" : "stow";
+      if (m.beat <= 0) m.load -= dt;
+      return;
+    }
+    m.part = 3;
+    p.clip = Math.floor(this.clock / TURN) % 3 === m.slot % 3 ? "talk" : "idle";
+  }
+
+  /** at the pot: what there is goes in, and when the last of it has come they are thanked and sent back to work */
+  private cook(m: Member, dt: number, clear: (x: number, z: number) => boolean) {
+    const t = this.pot, was = t.done, bringing = this.members.filter((o) => o.day === "pot" && o !== m);
+    turnTo(m.p, POT.face, dt * 4);
+    m.p.clip = Math.floor(this.clock / TURN) % 3 === 0 ? "stow" : "feed";
+    if (m.beat > 0 && m.to) {
+      m.p.clip = m.hail > 0 ? "talk" : "idle";
+      turnTo(m.p, bearing(m.p, m.to), dt * 8);
+    }
+    if (!was) {
+      const due = this.members.some((o) => BRINGS[o.job?.id ?? ""] && !o.cooked) && this.hour < POT.last;
+      if ((due || bringing.some((o) => o.part < 3)) && this.hour < POT.close) return;
+      if (Math.max(m.hail, m.answer, ...bringing.map((o) => o.hail)) > 0) return;
+      t.done = dt;
+      this.say(m, t.with > COMPANY_FOR ? ALL_IN_WITH_YOU : ALL_IN);
+      m.rest = HAIL_REST / 2;
+      if (bringing[0]) {
+        bringing[0].answer = 1.8;
+        bringing[0].back = OFF_AGAIN;
+        // the answer is theirs to give, stood where they are
+        bringing[0].beat = BEAT;
+        bringing[0].to = m.p;
+      }
+      return;
+    }
+    t.done += dt;
+    if (t.done < BEAT + 0.5 || Math.floor((t.done - dt) / FILE_OFF) === Math.floor(t.done / FILE_OFF) || !bringing[0]) return;
+    bringing[0].load = 0;
+    this.setOut(bringing[0], clear);
+    bringing[0].rest = HAIL_REST;
   }
 
   /** down on the bench for the evening */

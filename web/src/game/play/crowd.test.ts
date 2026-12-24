@@ -885,3 +885,84 @@ test("the well is as solid as it is in the game: home from the egg round, and ou
   assert.ok(wound > 40 && back > 40, `${wound} and ${back}`);
   v.c.dispose();
 });
+
+/** the houses, the table, the stalls and the yards beyond them, wagon and well and all */
+async function village() {
+  const { Colliders } = await import("../world/collide.ts");
+  const { buildWell } = await import("../world/hearthfen-well.ts");
+  const col = new Colliders(), walls = await street();
+  buildWell({ batch: { add() {} }, M: {}, col, h: () => 0, glows: [], smoke: [], fires: [], lamps: [] } as never);
+  return (x: number, z: number) => { const a = walls(x, z); return col.resolve(a.x, a.z, 0.38); };
+}
+
+test("supper on every tier: water, cabbages and flour are fetched, carried to the long table and set down, and everybody is back at work before the lanterns", async () => {
+  const { BRINGS, POT } = await import("./crowd.ts");
+  const solid = await village();
+  for (const tier of ["low", "medium", "high"] as const) for (const from of [14, 16.5]) {
+    const v = await evening(0, tier, from), said = new Set<string>(), carried = new Set<string>(), down = new Map<string, number>(), at = (id: string) => v.members.find((m) => m.job?.id === id)!;
+    let speaking = 0, tended = 0;
+    for (let h = from; h < 18.19; h += 0.05 / 90) {
+      v.c.update(0.05, false, true, () => 0, solid, AWAY, { x: 0, z: 0 }, h, []);
+      const pot = v.members.filter((m) => m.day === "pot");
+      for (const m of pot) if (m.hail > 0) said.add(m.said);
+      const near = pot.filter((m) => m.hail > 0 && Math.hypot(m.p.x - POT.x, m.p.z - POT.z) < 2.5).length;
+      speaking = Math.max(speaking, near);
+      for (const [id, b] of Object.entries(BRINGS)) {
+        const m = at(id);
+        if (m.day !== "pot") continue;
+        if (m.p.clip === "carry") carried.add(id);
+        if (m.p.clip === "stow" && Math.hypot(m.p.x - b.x, m.p.z - b.z) < 0.5 && !down.has(id)) down.set(id, h);
+      }
+      const cook = at(POT.by);
+      if (cook.day === "pot" && Math.hypot(cook.p.x - POT.x, cook.p.z - POT.z) < 0.5) tended++;
+    }
+    for (const [id, b] of Object.entries(BRINGS)) assert.ok(carried.has(id) && down.has(id) && said.has(b.give) && said.has(b.back), `${tier} from ${from}: ${id} ${[...said].join("|")}`);
+    assert.ok(Math.max(...down.values()) < POT.close, `${tier}: all in by ${Math.max(...down.values()).toFixed(2)}`);
+    assert.ok(speaking < 3, "a line and its answer, and nobody over the top of them");
+    assert.ok(tended / 20 > 60, `${tier}: she is at the pot for ${(tended / 20).toFixed(0)} s`);
+    assert.ok(v.members.every((m) => m.day === "out"), `${tier}: ${v.members.filter((m) => m.day !== "out").map((m) => m.job!.id)} not back`);
+    v.c.dispose();
+  }
+});
+
+test("supper walked in with them is thanked for, you stood in the way of it does not stop it, and a clock put forward ends it", async () => {
+  const { BRINGS, POT } = await import("./crowd.ts");
+  const solid = await village();
+  for (const id of Object.keys(BRINGS)) {
+    const v = await evening(0, "low", 16.5), m = v.members.find((o) => o.job?.id === id)!, said = new Set<string>();
+    for (let h = 16.5; h < 18.1; h += 0.05 / 90) {
+      v.c.update(0.05, false, true, () => 0, solid, { x: m.p.x + 2, z: m.p.z + 1 }, { x: 0, z: 0 }, h, []);
+      for (const o of v.members) if (o.hail > 0) said.add(o.said);
+    }
+    assert.ok(said.has("That's everything. And thank you for walking it in."), `${id}: ${[...said].join("|")}`);
+    assert.ok(said.has(BRINGS[id].off) || said.has(BRINGS[id].way), id);
+    v.c.dispose();
+  }
+  // from the far end of the road, with you at their elbow and in front of them by turns the whole way: a word costs them time, not supper
+  for (const tier of ["low", "high"] as const) {
+    const v = await evening(0, tier, 16.98), m = v.members.find((o) => o.job?.id === "road-walker")! as Sitter & { at: number; tx: number; tz: number }, said = new Set<string>(), far = HEARTHFEN_LIFE.find((j) => j.id === "road-walker")!.stops[4];
+    Object.assign(m, { at: 4, tx: far.x, tz: far.z });
+    Object.assign(m.p, { x: far.x, z: far.z });
+    for (let h = 16.98, i = 0; h < 18.19; h += 0.05 / 90, i++) {
+      const a = Math.atan2(m.tx - m.p.x, m.tz - m.p.z), d = i % 240 < 80 ? 1.2 : 2;
+      v.c.update(0.05, false, true, () => 0, solid, { x: m.p.x + Math.sin(a) * d, z: m.p.z + Math.cos(a) * d }, { x: 0, z: 0 }, h, []);
+      for (const o of v.members) if (o.hail > 0) said.add(o.said);
+    }
+    assert.ok(said.has(BRINGS["road-walker"].give), `${tier}: ${[...said].join("|")}`);
+    assert.ok(v.members.every((o) => o.day === "out"), tier);
+    v.c.dispose();
+  }
+  // stood in her place at the pot, and in the place each of them sets it down
+  for (const me of [POT, ...Object.values(BRINGS)]) {
+    const v = await evening(0, "low", 16.5), you = { x: me.x, z: me.z };
+    for (let h = 16.5; h < 18.19; h += 0.05 / 90) v.c.update(0.05, false, true, () => 0, solid, you, { x: 0, z: 0 }, h, []);
+    assert.ok(v.members.every((m) => m.day === "out"), "back at work all the same");
+    v.c.dispose();
+  }
+  const v = await evening(0, "low", 16.5);
+  for (let h = 16.5; h < 17.1; h += 0.05 / 90) v.c.update(0.05, false, true, () => 0, solid, AWAY, { x: 0, z: 0 }, h, []);
+  assert.ok(v.members.some((m) => m.day === "pot"));
+  v.c.update(0.05, true, true, () => 0, solid, AWAY, { x: 0, z: 0 }, 23, []);
+  assert.ok(v.members.every((m) => m.day === "in"));
+  v.c.dispose();
+});

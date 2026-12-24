@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gloomLamps, MOON_MONTH, moonlight, moonPhase, skyPhase, underlight, waterLight } from "./sky-phase.ts";
+import { gloomLamps, MOON_MONTH, moonlight, moonPhase, skyPhase, sunLook, underlight, waterLight } from "./sky-phase.ts";
 import { createFireflies, wrapAround, FIREFLY_REACH } from "./fireflies.ts";
 
 test("daylight draws none of the night sky", () => {
@@ -129,4 +129,19 @@ test("evening arrives in order: painted gold, then lamps, then the first stars",
   assert.equal(golden.stars, 0);
   assert.ok(rose.lamps > 0.2 && rose.stars === 0, "lamps before stars");
   assert.ok(late.lamps > 0.7 && late.stars > 0);
+});
+
+test("the sun swells and reddens as it sinks, then is gone", () => {
+  const up = (deg: number) => sunLook(Math.sin((deg * Math.PI) / 180));
+  const high = up(30), afternoon = up(8), low = up(1), set = up(-6);
+  assert.equal(high.seen, 0);
+  assert.equal(set.seen, 0);
+  assert.equal(afternoon.seen, 1);
+  assert.equal(low.seen, 1);
+  assert.ok(low.radius > afternoon.radius * 1.8 && low.ember > 0.8 && afternoon.ember < 0.2);
+  // painted above the true sun, so the woods do not hide the whole of its setting, and still going down
+  assert.ok(low.height > Math.sin((8 * Math.PI) / 180) && low.height < afternoon.height && set.height < 0.02);
+  // the glow lingers a little after the disc has touched the horizon
+  assert.ok(up(-4).glow > 0.3);
+  assert.equal(sunLook(Math.sin(0.02), 1).seen, 0, "an overcast sky hides it");
 });

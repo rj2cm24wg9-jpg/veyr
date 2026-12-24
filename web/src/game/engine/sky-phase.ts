@@ -35,6 +35,28 @@ export function skyPhase(night: number, cloud = 0, morning = false) {
   };
 }
 
+/**
+ * The painted sun on its way down (or up), from the height of its direction: it swells from a small
+ * gold coin to a broad copper one at the horizon, and its glow outlasts it by a little.
+ */
+export function sunLook(y: number, cloud = 0) {
+  const clear = 1 - Math.min(1, cloud * 1.3);
+  const low = 1 - ramp(y, 0.01, 0.15);
+  return {
+    /** angular radius of the disc, in radians */
+    radius: 0.026 + 0.05 * low,
+    /** 0 gold, 1 the deep copper of a sun on the horizon */
+    ember: low,
+    seen: (1 - ramp(y, 0.17, 0.24)) * ramp(y, -0.095, -0.065) * clear,
+    glow: (1 - ramp(y, 0.12, 0.26)) * ramp(y, -0.13, -0.04) * clear,
+    /**
+     * where the disc is painted: on the light's bearing but higher than it, because the woods round
+     * Hearthfen hide the last twenty degrees of the true sun, so this one is seen going down into the trees
+     */
+    height: Math.sin(Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, y))) * 2 + 0.18)),
+  };
+}
+
 /** How hard rain and thunder make the village light up, whatever the hour: a floor under `lamps`. */
 export function gloomLamps(precip: number, storm = 0) {
   return Math.min(0.5, ramp(precip, 0.05, 0.6) * 0.4 + storm * 0.15);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Sky as PhysicalSky } from "three/examples/jsm/objects/Sky.js";
 import { tag } from "./tag";
 import { buildDeck, buildDome, buildStars } from "./sky-dusk.ts";
-import { skyPhase, underlight } from "./sky-phase.ts";
+import { skyPhase, sunLook, underlight } from "./sky-phase.ts";
 
 /** Physical atmosphere by day; the Painted Dusk dome, moon and stars (sky-dusk.ts) take over as the sun goes down. */
 export type Sky = {
@@ -79,6 +79,10 @@ export function buildSky(): Sky {
         u.uTime.value = time;
         u.uExposure.value = exposure;
         (u.uSun.value as THREE.Vector3).copy(sunDir);
+        const disc = sunLook(sunDir.y, cloud);
+        (u.uDisc.value as THREE.Vector4).set(disc.radius, disc.ember, disc.seen, disc.glow);
+        const flat = Math.sqrt((1 - disc.height * disc.height) / Math.max(1e-6, sunDir.x * sunDir.x + sunDir.z * sunDir.z));
+        (u.uSunAt.value as THREE.Vector3).set(sunDir.x * flat, disc.height, sunDir.z * flat);
         if (haze) (u.uHaze.value as THREE.Color).copy(haze);
       }
       nightStars.mesh.visible = phase.stars > 0.01;

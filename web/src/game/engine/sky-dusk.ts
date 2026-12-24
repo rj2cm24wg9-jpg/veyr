@@ -26,6 +26,9 @@ export function buildDome() {
       uTime: { value: 0 },
       uExposure: { value: 1 },
       uSun: { value: new THREE.Vector3(0, 0, 1) },
+      /** sunLook(): radius, ember, seen, glow */
+      uDisc: { value: new THREE.Vector4() },
+      uSunAt: { value: new THREE.Vector3(0, 0, 1) },
       uMoonDir: { value: MOON_DIR },
       uPhase: { value: Math.PI },
       uHaze: color(0x141c30),
@@ -59,6 +62,8 @@ export function buildDome() {
       uniform float uPhase, uAlpha, uDusk, uDawn, uMoon, uRiver, uCloud, uTime, uExposure;
       uniform vec3 uDawnTop, uDawnMid, uDawnWarm, uDawnCool, uGoldTop, uGoldMid, uGoldWarm, uGoldCool;
       uniform vec3 uSun, uMoonDir, uHaze, uNightTop, uNightMid, uNightLow, uDuskTop, uDuskMid, uDuskWarm, uDuskCool;
+      uniform vec4 uDisc;
+      uniform vec3 uSunAt;
       varying vec3 vDir;
 
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -97,7 +102,7 @@ export function buildDome() {
 
         // the sun going down, inside its warm corner
         float s = max(dot(dir, uSun), 0.0);
-        col += uDusk * (vec3(0.55, 0.26, 0.07) * pow(s, 12.0) + vec3(0.9, 0.62, 0.28) * smoothstep(0.99935, 0.99965, s));
+        col += uDusk * vec3(0.55, 0.26, 0.07) * pow(s, 12.0);
 
         // thin painted cloud: copper-lit toward the sunset, slate at night
         vec2 plane = dir.xz / (y + 0.16);
@@ -132,7 +137,26 @@ export function buildDome() {
 
         // the horizon melts into the same air the distant trees fade to
         vec3 lin = mix(uHaze, untone(col), smoothstep(0.0, 0.13, dir.y));
-        gl_FragColor = vec4(lin, max(uAlpha, hold * mix(0.5, 0.95, toSun)));
+        float alpha = max(uAlpha, hold * mix(0.5, 0.95, toSun));
+
+        // a warm band at the sun's own height, so the light in the sky goes down with it
+        float lift = dir.y - max(uSunAt.y, 0.0);
+        float band2 = uDisc.w * exp(-lift * lift * 90.0) * pow(toSun, 10.0) * smoothstep(-0.02, 0.02, dir.y);
+        vec3 glow = mix(vec3(1.0, 0.82, 0.42), vec3(1.0, 0.45, 0.18), uDisc.y);
+        lin = mix(lin, untone(glow), band2 * 0.55);
+        alpha = max(alpha, band2 * 0.6);
+
+        // the sun itself, over the haze so that it sets on the horizon line; flattened a little as it lands
+        vec3 across = normalize(cross(uSunAt, vec3(0.0, 1.0, 0.0)));
+        vec2 q = vec2(dot(dir, across), dot(dir, cross(across, uSunAt)) * (1.0 + 0.2 * uDisc.y)) / uDisc.x;
+        float sunR = length(q);
+        float front = step(0.0, dot(dir, uSunAt)) * smoothstep(-0.008, 0.008, dir.y) * uDisc.z;
+        float disc2 = front * (1.0 - smoothstep(0.9, 1.05, sunR));
+        float halo = front * exp(-max(sunR - 1.0, 0.0) * 1.6);
+        vec3 coin = mix(vec3(1.0, 0.9, 0.5), vec3(1.0, 0.46, 0.16), uDisc.y);
+        lin = mix(lin, untone(glow), halo * 0.35);
+        lin = mix(lin, untone(coin) * 1.25, disc2);
+        gl_FragColor = vec4(lin, max(alpha, max(disc2, halo * 0.6)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

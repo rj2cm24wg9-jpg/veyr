@@ -16,19 +16,24 @@ import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
 import { Mob, MOB_KINDS, type MobSnap } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
 import { tag } from "../../engine/tag.ts";
-import { TRAIL, WAKE_S, toShrine } from "../../world/warden-line.ts";
-import { GATE, PATH_EAST, PATH_MAIN } from "../../world/layout.ts";
+import { DOOR, FOOT, GROVE, TRAIL, WAKE_S, toShrine } from "../../world/warden-line.ts";
+import { makeWay } from "../../world/make-way.ts";
+import { CASTLE_DOOR, GATE, PATH_EAST, PATH_MAIN } from "../../world/layout.ts";
 import { LIFT } from "../../systems/shift-lift.ts";
-import { BLOW, BramArc, BramLane, BramToll, FIXED, LEAP, RUN, TOLL, tolled } from "./bram-toll.ts";
+import { BLOW, BramArc, BramLane, BramToll, FIXED, HUNG, LEAP, OPENS, RUN, TOLL, opened, tolled } from "./bram-toll.ts";
+import { BramBonds, WAKES, holdOf } from "./bram-bonds.ts";
 
 /**
  * Bram, Warden of the Giant Forest (the first memorable boss: the ruined shrine
  * clearing in Hearthfen's Giant Forest).
+ * He sleeps bound in roots while Cookie's music plays. Once Cookie is beaten his bell answers from the forest and he pulls at them;
+ * step onto his ground and he tears loose, and always opens with one slow slam of the bell.
  *  1. The warden wakes: slow, heavy two-hit maul combos with clear arc tells, and a
  *     charge across the clearing when his foe keeps its distance.
  *  2. The forest rages: faster, three-hit combos, and a leap slam onto whoever stands
  *     farthest off — while the roots answer under whoever crowds him.
- * Death: one knee, maul planted, head bowed. The trees lean back, and let go.
+ * Death: one knee, maul planted, head bowed. The trees lean back, and let go: the roots flower round him, and his bell hangs over
+ * the road he held, there and at every later visit.
  */
 
 type St =
@@ -131,6 +136,17 @@ export class Bram implements Boss {
   private runs = { x: NaN, z: NaN, yaw: 0 };
   private winded = false;
   private toldWinded = 0;
+  private bonds: BramBonds;
+  /** how far through his waking he was */
+  private woke = 0;
+  /** the slam he opens with is under way */
+  private opening = false;
+  /** his bell over the road: whether the arch still stands there, seconds since it was set swinging, and whether you were under it */
+  private arch: () => boolean;
+  private rung = -1;
+  private under = false;
+  /** what was said of him on the way since the world loaded, how long you have stood there, and when he last pulled at his roots */
+  private call = { castle: false, near: false, bell: false, stood: 0, heave: 0, said: -99 };
   /** seconds until the roots he has called have struck */
   private rootsT = 0;
   /** how hard he fights for this many fighters, and his pressure attack (data/bosstune.ts) */
@@ -170,6 +186,8 @@ export class Bram implements Boss {
     this.toll = new BramToll(parent, this.holder);
     this.lane = new BramLane(parent);
     this.arc = new BramArc(parent);
+    this.bonds = new BramBonds(parent);
+    this.arch = makeWay(parent).solid([{ x: DOOR.x, z: DOOR.z, r: FOOT + 1 }]);
     this.onward = new Onward(parent);
     this.road = new RoadSigns(parent, env);
     this.place();
@@ -244,6 +262,7 @@ export class Bram implements Boss {
     this.toll.dispose();
     this.lane.dispose();
     this.arc.dispose();
+    this.bonds.dispose();
     this.onward.dispose();
     this.road.dispose();
     const actor = this.actor;
@@ -302,8 +321,8 @@ export class Bram implements Boss {
 
   startIntro() {
     if (this.st !== "dormant") return;
-    this.go("intro", 3);
-    this.env.speak(this.greeting);
+    this.go("intro", WAKES.long);
+    this.env.speak(this.stirred ? "You stopped the music. I was told to close this road." : this.greeting);
   }
 
   canTakeHit() {
@@ -428,13 +447,58 @@ export class Bram implements Boss {
     }
   }
 
+  /** Cookie's music has stopped, and he has not been beaten since. */
+  private get stirred() {
+    return !!this.env.flag?.("cookie") && !this.env.flag?.("bram");
+  }
+
+  /** Why he comes, told on the way to him: at the castle's step his bell answers the silence, and by the watch-post he pulls at his roots. */
+  private calls(dt: number) {
+    const me = this.env.player, c = this.call;
+    if (this.st !== "dormant" || me.zone !== this.def.zone || me.dead || !this.stirred) return void (c.stood = 0);
+    const off = Math.hypot(me.x - GROVE.x, me.z - GROVE.z), castle = Math.hypot(me.x - CASTLE_DOOR.x, me.z - CASTLE_DOOR.z);
+    // each pull of his is a stroke of the bell on his maul
+    const heave = Math.floor(this.env.time / 5);
+    if (heave !== c.heave && off < 46) this.stroke(247);
+    c.heave = heave;
+    const at = !c.near && off < 27 ? "near" : !c.castle && castle < 24 ? "castle" : null;
+    if (!at) return void (c.stood = 0);
+    // (a moment there first: the way out of the castle opens on a dark screen)
+    const was = c.stood;
+    c.stood += dt;
+    if (at === "castle" && was < 1.4 && c.stood >= 1.4) this.env.audio.bell(0.16, 247);
+    if (c.stood < (at === "castle" ? 1.6 : 0.3)) return;
+    c[at] = true;
+    c.stood = 0;
+    this.env.say?.(at === "castle" ? "Cookie's music has stopped. Deep in the forest, a bell answers." : "The music kept the Warden asleep. Now he pulls at his roots.");
+  }
+
+  /** Beaten: his bell over the road, which swings once for whoever comes in under it. */
+  private hung(dt: number) {
+    const me = this.env.player, d = me.zone === this.def.zone ? Math.hypot(me.x - DOOR.x, me.z - DOOR.z) : Infinity, c = this.call;
+    if (this.rung >= 0) this.rung += dt;
+    const under = d < 4.2, first = this.laidT >= BELL.after && this.laidT - dt < BELL.after && this.laidT < 90;
+    if (first || under && !this.under) {
+      this.rung = 0;
+      if (d < 40) this.env.audio.bell(first ? 0.24 : 0.2, 294);
+      if (first && d < 40) this.env.sparks.burst(22, DOOR.x, this.ground(DOOR.x, DOOR.z) + HUNG.up - 0.6, DOOR.z, 2.2, 0xffb04a, 1.1, 0.16, { up: 0.6, grav: 1.5 });
+    }
+    this.under = under;
+    // on a later visit, and not on top of what the miners' sign says
+    if (!c.bell && d < 6 && !me.dead && this.laidT > 30 && this.env.time - c.said > 4) {
+      c.bell = true;
+      this.env.say?.("Bram's bell. He held this road open, and it is open still.");
+    }
+    this.toll.keep({ x: DOOR.x, y: this.ground(DOOR.x, DOOR.z) + HUNG.up, z: DOOR.z, yaw: DOOR.yaw }, d < HUNG.seen && this.arch(), this.rung, this.env.time);
+  }
+
   update(dt: number, inArena: boolean) {
     void inArena;
     const stood = this.st !== "dead";
     this.run(dt);
     this.lead(dt, stood);
     this.road.update(dt, this.st === "dead");
-    const at = LEAPS.includes(this.st) ? tolled(this.st === "leap", this.t) : 0;
+    const at = LEAPS.includes(this.st) ? this.tolls(this.st === "leap") : 0;
     const me = this.env.player, far = Math.hypot(me.x - this.x, me.z - this.z);
     // the second stroke: from here the ring stays where it is
     if (at >= FIXED && this.tolledTo > 0 && this.tolledTo < FIXED) {
@@ -442,7 +506,18 @@ export class Bram implements Boss {
       this.env.sparks.burst(12, this.x, this.y + 2.2, this.z, 2.5, 0xffb04a, 0.6, 0.14, { up: 1.5, grav: 2 });
     }
     this.tolledTo = at;
+    this.calls(dt);
+    const down = this.st === "dead", awake = this.st === "dormant" ? -1 : this.st === "intro" ? this.dur - this.t : 99;
+    // bound where he stands on his mark, though he has begun to turn; in flower where he lies
+    this.bonds.show(this.x, this.z, (x, z) => this.ground(x, z), awake > WAKES.long || this.st === "dying" ? (down ? holdOf(99, this.laidT, false, 0) : null) : holdOf(awake, -1, this.stirred, this.env.time), me.zone === this.def.zone ? far : Infinity, this.env.time);
+    if (down && this.laidT >= BELL.after) return this.hung(dt);
+    this.rung = -1;
     this.toll.hang(dt, me.zone === this.def.zone && far < 34, this.yaw, this.y, at, Math.sin(this.gait) * Math.min(0.3, this.mv * 0.12));
+  }
+
+  /** 0..1 through the warning of the slam he is on. */
+  private tolls(flying: boolean) {
+    return (this.opening ? opened : tolled)(flying, this.t);
   }
 
   /** Once he is down: lamplight from where he lies to the miners' sign outside the door, and what it is for in words. His roots held the
@@ -457,9 +532,11 @@ export class Bram implements Boss {
     if (!here || me.dead) return;
     if (!this.saidFree && this.laidT > LEAD.words && this.laidT < 30 && sign < LEAD.seen) {
       this.saidFree = true;
+      this.call.said = this.env.time;
       this.env.say?.("The roots let go. Far off, down in the Lanternvein, a lift begins to run.");
     } else if (!this.saidWay && sign < LEAD.near) {
       this.saidWay = true;
+      this.call.said = this.env.time;
       this.env.say?.("A miners' lamp. Lanternvein Mine: through the Green Gate, and down by the quarry.");
     }
   }
@@ -584,9 +661,14 @@ export class Bram implements Boss {
       this.lane.hide();
       this.runs.x = NaN;
     }
-    this.winded = prev === "charge" && st === "recover";
+    if (st === "leaptell") this.opening = prev === "intro";
+    else if (st !== "leap" && st !== "slam" && st !== "recover") this.opening = false;
+    this.winded = st === "recover" && (prev === "charge" || prev === "slam" && this.opening);
     if (prev === "tell" && st !== prev) this.arc.hide();
     switch (st) {
+      case "intro":
+        this.stroke(247);
+        break;
       case "swing":
         this.sfx.swing(this.comboI >= 2);
         break;
@@ -598,7 +680,7 @@ export class Bram implements Boss {
         break;
       case "recover":
         if (!this.winded) break;
-        // down on his knees: his charge is spent
+        // down on his knees: his charge is spent, or the slam he opened with
         env.dust.burst(14, this.x + Math.sin(this.yaw) * 1.1, this.y + 0.2, this.z + Math.cos(this.yaw) * 1.1, 3.5, 0x4a4438, 0.7, 0.32, { up: 1 });
         this.sfx.thud();
         if (this.toldWinded++ < 2) env.floater("Winded!", this.x, this.y + 1.1, this.z, "info");
@@ -738,7 +820,15 @@ export class Bram implements Boss {
     switch (this.st) {
       case "intro":
         if (p) this.faceTo(p.x, p.z, 1.5, dt);
-        if (this.t <= 0) this.recover(0.2);
+        if (this.t > 0) break;
+        if (!p) { this.recover(0.2); break; }
+        // his first move is always the same, and slow: the bell, a ring on the ground, and time to walk out of it
+        this.tx = p.x;
+        this.tz = p.z;
+        this.clampTarget();
+        this.sx = this.x;
+        this.sz = this.z;
+        this.go("leaptell", OPENS.tell);
         break;
       case "stalk": {
         if (!p) {
@@ -843,7 +933,7 @@ export class Bram implements Boss {
       }
       case "leaptell":
         this.faceTo(this.tx, this.tz, 6, dt);
-        if (p && this.t > LEAP.lock) {
+        if (p && this.t > (this.opening ? OPENS.lock : LEAP.lock)) {
           this.tx += (p.x - this.tx) * Math.min(1, dt * 4);
           this.tz += (p.z - this.tz) * Math.min(1, dt * 4);
         }
@@ -864,12 +954,12 @@ export class Bram implements Boss {
           this.x = this.tx;
           this.z = this.tz;
           this.go("slam", 0.3);
-          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < TOLL.r, 28, { knock: 3.2 });
+          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < TOLL.r, this.opening ? OPENS.dmg : 28, { knock: 3.2 });
         }
         break;
       }
       case "slam":
-        if (this.t <= 0) this.go("recover", 0.9);
+        if (this.t <= 0) this.go("recover", this.opening ? OPENS.down : 0.9);
         break;
       case "recover":
         if (p && k > 0.4) this.faceTo(p.x, p.z, 3, dt);
@@ -972,6 +1062,19 @@ export class Bram implements Boss {
 
   // ------------------------------------------------------------ what everyone sees
 
+  /** His waking, for every client off the same clock: a stroke as he pulls, and the roots torn off him. */
+  private wakes(k: number) {
+    const env = this.env, was = this.woke;
+    this.woke = k;
+    if (was > k || was >= WAKES.free || k < WAKES.free) return;
+    env.dust.burst(26, this.x, this.y + 0.4, this.z, 5, 0x4a4438, 0.9, 0.35, { up: 1.6 });
+    env.sparks.burst(30, this.x, this.y + 1.2, this.z, 5, 0xffa04a, 0.8, 0.16, { up: 2, grav: 5 });
+    this.sfx.growl();
+    this.sfx.thud();
+    this.stroke(196);
+    if (this.heard) env.shake(0.35);
+  }
+
   /** Telegraphs, particles and the pose for the current state (runner and puppets alike). */
   private present(dt: number) {
     const env = this.env;
@@ -984,7 +1087,8 @@ export class Bram implements Boss {
     // the coach teaches "red on the ground is a blow coming"; moss green vanished into the grass here
     switch (this.st) {
       case "intro":
-        over = k < 0.7 ? "low" : null;
+        over = k < WAKES.free ? "low" : k < WAKES.roar ? "roar" : null;
+        this.wakes(k);
         break;
       case "stalk":
         break;
@@ -1019,13 +1123,13 @@ export class Bram implements Boss {
       case "leaptell": {
         action = "charge";
         at = k * 0.5;
-        this.toll.show(this.tx, this.tz, (x, z) => this.ground(x, z), tolled(false, this.t), env.time);
+        this.toll.show(this.tx, this.tz, (x, z) => this.ground(x, z), this.tolls(false), env.time);
         break;
       }
       case "leap": {
         action = "heavy";
         at = 0.2 * k;
-        this.toll.show(this.tx, this.tz, (x, z) => this.ground(x, z), tolled(true, this.t), env.time);
+        this.toll.show(this.tx, this.tz, (x, z) => this.ground(x, z), this.tolls(true), env.time);
         break;
       }
       case "slam":
@@ -1111,6 +1215,9 @@ export class Bram implements Boss {
 
 /** The way on: seconds for the light to run out to the sign, and until it is said; metres within which it is drawn, and the sign is read. */
 export const LEAD = { runs: 3.5, words: 1.5, seen: 42, near: 4.5 } as const;
+
+/** Seconds after his fall until his bell is over the road. */
+export const BELL = { after: 3.2 } as const;
 
 /** From where he lies to the miners' sign: along the shrine path and out under the door, then over to its foot. */
 export function wayOut(x: number, z: number) {

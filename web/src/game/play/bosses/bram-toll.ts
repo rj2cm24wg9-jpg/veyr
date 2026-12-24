@@ -18,6 +18,18 @@ const WHOLE = LEAP.tell + LEAP.air;
 export const tolled = (flying: boolean, left: number) => Math.max(0, Math.min(1, 1 - (Math.max(0, left) + (flying ? 0 : LEAP.air)) / WHOLE));
 export const FIXED = tolled(false, LEAP.lock);
 
+/** The slam he always opens with, in the first phase: longer in the telling and still for longer, lighter, and it leaves him on his knees. */
+export const OPENS = { tell: 2.4, lock: 1.15, dmg: 18, down: 1.7 } as const;
+/** `tolled` for that one: the same strokes and the same paint, over its own times. */
+export const opened = (flying: boolean, left: number) => {
+  const l = Math.max(0, left);
+  if (!flying && l > OPENS.lock) return Math.max(0.01, FIXED * 0.99 * (1 - (l - OPENS.lock) / (OPENS.tell - OPENS.lock)));
+  return FIXED + (1 - FIXED) * (1 - (l + (flying ? 0 : LEAP.air)) / (OPENS.lock + LEAP.air));
+};
+
+/** Beaten, his bell hangs from the crown of the root door, over the road he held: metres up to where it hangs, and its size there. */
+export const HUNG = { up: 4.7, size: 2.3, seen: 62 } as const;
+
 /** The bell's lean, forward positive: each swing wider than the last, thrown back in the air, and ringing out after. */
 export function lean(at: number, since: number) {
   if (since >= 0) return Math.cos(since * 8) * 1.1 * Math.exp(-since * 1.5);
@@ -270,6 +282,7 @@ export class BramToll {
     if (!b) return;
     b.visible = near;
     if (!near) return;
+    b.scale.setScalar(SIZE);
     this.maul.updateWorldMatrix(true, false);
     this.at.copy(this.tip).applyMatrix4(this.maul.matrixWorld);
     this.parent.worldToLocal(this.at);
@@ -279,6 +292,19 @@ export class BramToll {
     b.position.y = Math.max(this.at.y, floor + 0.2);
     b.rotation.set(-Math.max(lies, 0) || -(lean(at, this.since) + sway), yaw, 0);
     b.material.emissiveIntensity = at > 0 ? 0.12 + 0.5 * at : this.since >= 0 ? 0.5 * Math.exp(-this.since * 3) : 0;
+  }
+
+  /** Where it hangs once he is beaten; `since`: seconds since it was last set swinging, below 0 when it was not. */
+  keep(at: { x: number; y: number; z: number; yaw: number }, near: boolean, since: number, time: number) {
+    const b = this.bell;
+    if (!b) return;
+    b.visible = near;
+    if (!near) return;
+    const swing = since >= 0 ? Math.sin(since * 4.2) * 0.75 * Math.exp(-since * 0.55) : 0;
+    b.position.set(at.x, at.y, at.z);
+    b.rotation.set(swing + 0.035 * Math.sin(time * 1.1), at.yaw, 0);
+    b.scale.setScalar(HUNG.size);
+    b.material.emissiveIntensity = 0.42 + 0.06 * Math.sin(time * 1.7) + (since >= 0 ? 0.5 * Math.exp(-since) : 0);
   }
 
   dispose() {

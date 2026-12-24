@@ -38,6 +38,7 @@ const hooks = registerHooks({
 });
 const { Bram, LEAD, ROAD, roadStops, wayOut } = await import("./bram.ts").finally(() => hooks.deregister());
 const { BLOW, LUNGE } = await import("./bram-toll.ts");
+const { WAKES, holdOf } = await import("./bram-bonds.ts");
 
 /**
  * Bram, Warden of the Giant Forest — driven through the public Boss surface with a
@@ -211,6 +212,8 @@ test("attacks: combo tells land, charge only at range, leap only in phase two", 
     // walk-in, when the boss first held the range — count those states too)
     const mid = makeWorld({ x: 49, z: 116.5 });
     const walkIn = toStalk(mid);
+    assert.deepEqual([...new Set(walkIn)], ["intro", "leaptell", "leap", "slam", "recover", "stalk"], "he opens with the bell, whoever it is and wherever they stand");
+    mid.foe.x = mid.bram.x - 9; // and you have run from it
     const midSeen = step(mid, 300);
     assert.ok(walkIn.includes("chargetell") || midSeen.includes("chargetell"), "a foe at 9 m draws a charge, saw: " + [...new Set([...walkIn, ...midSeen])].join(","));
     assert.ok(walkIn.includes("charge") || midSeen.includes("charge"), "the charge runs");
@@ -218,8 +221,8 @@ test("attacks: combo tells land, charge only at range, leap only in phase two", 
     // by handing a phase-two boss a leap snapshot, and prove the ranged decision
     // engages live (charge or leap) once the boss holds the range
     const leapW = makeWorld({ x: 49, z: 116.5 });
-    leapW.bram.startIntro();
-    step(leapW, 32); // intro ends; the boss has not closed the range yet
+    toStalk(leapW); // the slam he opens with is over
+    leapW.foe.x = leapW.bram.x - 9;
     leapW.bram.netHit(300, 49, 116.5, false, false);
     const rageIn = step(leapW, 40);
     assert.ok(rageIn.includes("enrage"), "phase two begins");
@@ -230,8 +233,7 @@ test("attacks: combo tells land, charge only at range, leap only in phase two", 
     // the charge is a gap-closer: after it lands the boss is in close combat, so the
     // ranged window is the enrage-to-first-decision stretch counted above
     const snapW = makeWorld({ x: 49, z: 116.5 });
-    snapW.bram.startIntro();
-    step(snapW, 32);
+    toStalk(snapW);
     snapW.bram.netHit(300, 49, 116.5, false, false);
     step(snapW, 40);
     const snap = snapW.bram.snap();
@@ -251,10 +253,11 @@ test("attacks: combo tells land, charge only at range, leap only in phase two", 
 
 test("Bram telegraphs the opening and follow-up swings, and their hits still offer a parry", () => {
   const w = makeWorld({ x: 40, z: 114 });
-  for (let i = 0; i < 200 && w.bram.st !== "tell"; i++) {
+  for (let i = 0; i < 400 && w.bram.st !== "tell"; i++) {
     if (!i) w.bram.startIntro();
     step(w, 1, 0.025);
   }
+  w.calls.length = 0; // (the bell he opened with)
   assert.equal(w.bram.st, "tell");
   assert.equal(w.bram.dur, 0.8);
   const arc = arcOf(w);
@@ -339,6 +342,100 @@ test("the bell slam: the ring lies still from the second stroke, to its edge it 
     w.bram.dispose();
     assert.equal(ringOf(w), undefined, "nothing of it is left behind");
   }
+});
+
+test("he always opens with the bell: the same slow ring in every fight, out of it at a walk, lighter than the rest, and then he is winded; a friend sees the same", async () => {
+  const { OPENS, TOLL, opened, FIXED } = await import("./bram-toll.ts");
+  let last = 0;
+  for (let left = OPENS.tell; left > 0; left -= 0.01) { const at = opened(false, left); assert.ok(at >= last && at <= 1 && at > 0 && (at >= FIXED) === (left <= OPENS.lock)); last = at; }
+  assert.ok(Math.abs(opened(true, 0.45) - opened(false, 0)) < 1e-9 && opened(true, 0) === 1);
+  const ringOf = (w: ReturnType<typeof makeWorld>) => w.parent.children.find((o) => o.name === "bram-toll-ring") as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  for (let seed = 1; seed <= 6; seed++) for (const go of [false, true]) {
+    seedRng(seed);
+    const w = makeWorld({ x: 33, z: 112 }), peer = makeWorld({ x: 47, z: 110 });
+    peer.bram.setPuppet(true);
+    w.bram.startIntro();
+    let still = 0, from = 0, winded = 0;
+    for (let i = 0; i < 900 && w.bram.st !== "stalk"; i++) {
+      step(w, 1, 1 / 60);
+      peer.bram.applySnap(w.bram.snap());
+      step(peer, 1, 1 / 60);
+      const u = ringOf(w).material.uniforms, their = ringOf(peer).material.uniforms;
+      assert.equal(ringOf(peer).visible, ringOf(w).visible);
+      if (ringOf(w).visible) {
+        assert.ok(Math.abs(their.uAt.value - u.uAt.value) < 0.03);
+        if (u.uFixed.value) {
+          if (!still++) from = w.foe.x;
+          if (go && still > 24) w.foe.x -= 3.2 / 60; // four tenths of a second to see it, then a walk: a player's own is quicker
+        }
+      }
+      if (w.bram.st === "recover") winded += 1 / 60;
+    }
+    assert.ok(still > 90, "it lies still for a second and a half");
+    if (go) assert.ok(from - w.foe.x > TOLL.r);
+    const hits = w.calls.filter((c) => c.kind === "hurt");
+    assert.equal(hits.length, go ? 0 : 1);
+    if (!go) assert.ok((hits[0].dmg as number) <= 21, "a lesson and not a beating");
+    assert.ok(winded > 1.4, "and time to answer it");
+    assert.ok(w.calls.some((c) => c.kind === "floater" && /Out of the ring/.test(c.text as string)));
+    seedRng(null);
+  }
+});
+
+test("why he comes: told once at the castle's step and once by his ground, only while Cookie is beaten and he is not", () => {
+  const visit = (cookie: boolean, bram: boolean) => {
+    const w = makeWorld({ x: 0, z: 158 });
+    (w.env as unknown as { flag: (f: string) => boolean }).flag = (f) => (f === "cookie" ? cookie : f === "bram" && bram);
+    step(w, 60); step(w, 60);
+    Object.assign(w.foe, { x: 24, z: 110 });
+    step(w, 120);
+    return w;
+  };
+  const said = (w: ReturnType<typeof makeWorld>, kind: string) => w.calls.filter((c) => c.kind === kind).map((c) => c.text as string);
+  const w = visit(true, false);
+  assert.equal(said(w, "say").length, 2);
+  assert.match(said(w, "say")[0], /Cookie's music has stopped/);
+  assert.match(said(w, "say")[1], /Warden/);
+  assert.equal(w.bram.st, "dormant", "he waits for you all the same");
+  w.bram.startIntro();
+  assert.match(said(w, "speak")[0], /You stopped the music/);
+  for (const [c, b] of [[false, false], [true, true]] as const) {
+    const q = visit(c, b);
+    assert.deepEqual(said(q, "say"), []);
+    q.bram.startIntro();
+    assert.match(said(q, "speak")[0], /old wood/);
+  }
+});
+
+test("his roots: about him asleep, torn off as he wakes, gone in the fight, and open in flower where he lies, at once for whoever comes later", () => {
+  const asleep = holdOf(-1, -1, true, 0.3)!, quiet = holdOf(-1, -1, false, 0.3)!;
+  assert.ok(asleep.pull > 0.3 && quiet.pull === 0 && asleep.open < 0.1);
+  let open = 0;
+  for (let t = 0; t < WAKES.long; t += 0.02) { const h = holdOf(t, -1, true, 0); if (h) { assert.ok(h.open >= open); open = h.open; } }
+  assert.equal(open, 1);
+  assert.equal(holdOf(WAKES.long, -1, true, 0), null, "nothing underfoot in the fight");
+  assert.equal(holdOf(99, 0.5, false, 0), null, "he falls first");
+  assert.deepEqual([holdOf(99, 99, false, 0)!.open, holdOf(99, 99, false, 0)!.bloom, holdOf(99, 99, false, 0)!.depth], [1, 1, 0]);
+});
+
+test("beaten, his bell hangs over his road: rung as it goes up, and once for each time you come in under it; later it is told of, and a rematch takes it down", async () => {
+  const { DOOR } = await import("../../world/warden-line.ts");
+  const w = makeWorld({ x: 40, z: 112 });
+  let rung = 0;
+  (w.env.audio as unknown as { bell: () => void }).bell = () => { rung++; };
+  w.bram.setDead();
+  step(w, 20);
+  const before = rung;
+  Object.assign(w.foe, { x: DOOR.x, z: DOOR.z });
+  step(w, 30);
+  assert.equal(rung - before, 1, "once, however long you stand there");
+  assert.equal(w.calls.filter((c) => c.kind === "say" && /Bram's bell/.test(c.text as string)).length, 1);
+  Object.assign(w.foe, { x: 40, z: 112 }); step(w, 5);
+  Object.assign(w.foe, { x: DOOR.x, z: DOOR.z }); step(w, 5);
+  assert.equal(rung - before, 2);
+  w.bram.reset();
+  step(w, 5);
+  assert.equal(rung - before, 2, "he has it back");
 });
 
 test("the roots and the bell take turns: never two circles on the ground at once", () => {
@@ -439,7 +536,7 @@ test("phase-two reinforcements spawn once, mirror on puppets, and retire on hand
   for (const [party, n] of [[1, 1], [2, 1], [3, 2], [4, 2]]) {
     const w = makeWorld({ x: 40, z: 114 }, party);
     w.bram.startIntro();
-    for (let i = 0; i < 200 && w.bram.st !== "tell"; i++) step(w, 1, 0.025);
+    for (let i = 0; i < 400 && w.bram.st !== "tell"; i++) step(w, 1, 0.025);
     assert.equal(w.bram.st, "tell");
     w.bram.netHit(300, w.foe.x, w.foe.z, false, false);
     step(w, 1, 0.025);

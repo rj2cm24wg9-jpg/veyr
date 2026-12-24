@@ -122,6 +122,7 @@ try {
   await V("step", 240); // his body and his bell load as he wakes
   await page.waitForTimeout(1500);
   await V("god", true);
+  await until("stalk", 700); // the slower slam he opens with is over (scripts/w10/bram-loop.mjs has that one)
   const b = await boss();
   if (!process.argv.includes("--charge") && !process.argv.includes("--maul") && !process.argv.includes("--punish")) await V("strike", "bram", Math.ceil(b.hp * 0.51)); // the charge is his from the first, before his wolves come
   if (process.argv.includes("--counts")) {

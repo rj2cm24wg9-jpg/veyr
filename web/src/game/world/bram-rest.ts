@@ -9,8 +9,8 @@ import * as THREE from "three";
 const BUILD = { tall: 2.05 / 1.8, shoulder: 0.19 * 1.35 }; // nobody else has both
 /** Metres from his feet to his head, under which he is down: the code-built body kneels at 1.2 and never fights under 1.7; the model lies flat. */
 export const DOWN = { built: 1.45, model: 0.8 };
-/** Seconds he must have been down, or up again; then for the sap to run out, and to come back. */
-export const REST = { after: 1, ebb: 8, wake: 1.5 };
+/** Seconds he must have been down, or up again: longer than he is ever winded on his knees (bram.ts); then for the sap to run out, and to come back. */
+export const REST = { after: 2.4, ebb: 8, wake: 1.5 };
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
 const isBram = (o: THREE.Object3D) => {

@@ -43,10 +43,11 @@ test("everything in view is drawn, once, from anywhere and facing any way; and m
 
 test("where one face lies on another, the one that showed still shows, whichever way you look", () => {
   // a floor, and doorsteps let into it flush: at every angle, and wall against wall as well as flat
-  const laid = [0, 0.7, Math.PI / 2].flatMap((yaw) => [0, Math.PI / 2].map((tip) => {
-    const slab = (w: number, d: number, x: number) => new PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(x, 0, 1).rotateZ(tip).rotateY(yaw).translate(3000 + yaw * 40, tip * 30, 0);
-    return [slab(12, 12, 0), slab(2, 2, 5), slab(3, 1, -4)];
-  }));
+  const laid = Array.from({ length: 60 }, (_, k) => {
+    const slab = (w: number, d: number, x: number) => new PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(x, 0, 0.2)
+      .rotateZ([0, 0.8, Math.PI / 2][k % 3]).rotateY(k * 0.37).translate(2900 + (k % 10) * 21, 3, -100 + Math.floor(k / 10) * 40);
+    return k % 2 ? [slab(12, 12, 0), slab(2, 2, 5), slab(3, 1, -4)] : [slab(2, 2, 0), slab(0.5, 0.6, 0.6), slab(0.7, 0.4, -0.5)];
+  });
   const ground = land().geometry.translate(0, -9, 0), m = new Mesh(mergeGeometries([ground, ...laid.flat()]), new MeshStandardMaterial());
   const first = ground.getAttribute("position").count, was = m.geometry.index!.count;
   viewSpan(m);

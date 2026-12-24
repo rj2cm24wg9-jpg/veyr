@@ -80,7 +80,12 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
     list.current?.querySelector(".vm-craft.on")?.scrollIntoView({ block: "nearest" });
   }, [busy, hud.items]);
 
+  // defence as it stood before the last Craft or Wear it, so the card can say what that did
+  const [was, setWas] = useState<{ key: string; defence: number } | null>(null);
+  const change = was && sel?.key === was.key && was.defence !== hud.defence && owned === "Yours: you are wearing it" ? was : null;
+
   const craft = async (id: string, times: number) => {
+    setWas({ key: id, defence: hud.defence });
     made.current = hud.items;
     const recipe = crafts.find((c) => c.id === id);
     upgrade.current = recipe ? { before: hud.items, made: recipe.out, inputs: recipe.inputs.map((i) => i.id) } : null;
@@ -94,6 +99,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   };
   const pick = (key: string) => {
     setSelKey(key);
+    setWas(null);
     setQty(1);
   };
 
@@ -171,7 +177,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div>
                   <h3 style={{ color: PLAY_ITEMS[sel.c.out] ? RARITY_COLOR[PLAY_ITEMS[sel.c.out].rarity as Rarity] : undefined }}>{sel.c.name}</h3>
                   {/* a locked recipe gives this line to the level bar: a phone has no room for both */}
-                  {owned && <p className="vm-craft-where vm-craft-owned" style={{ color: "var(--gold)" }}>✓ {owned}</p>}
+                  {owned && <p className={`vm-craft-where vm-craft-owned${change && hud.defence < change.defence ? " need" : ""}`} style={change && hud.defence < change.defence ? undefined : { color: "var(--gold)" }} role="status">✓ {change ? `Worn: defence ${change.defence} → ${hud.defence}` : owned}</p>}
                   {PLAY_ITEMS[sel.c.out] && !owned && !(lock && !next) && <p className="vm-rarity">{PLAY_ITEMS[sel.c.out].rarity} · tier {PLAY_ITEMS[sel.c.out].tier}</p>}
                   {/* beside the picture there is height to spare, so this costs the hints below nothing */}
                 {lock && !next && (
@@ -205,7 +211,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <button type="button" aria-label="One more" disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
               </div>}
               {spare ? (
-                <button type="button" className="vm-mbtn primary vm-craft-go vm-craft-equip" onClick={() => api.equip(spare.uid)}>{PLAY_ITEMS[sel.c.out]?.kind === "armour" ? "Wear it" : "Equip"}</button>
+                <button type="button" className="vm-mbtn primary vm-craft-go vm-craft-equip" onClick={() => { setSelKey(sel.key); setWas({ key: sel.key, defence: hud.defence }); api.equip(spare.uid); }}>{PLAY_ITEMS[sel.c.out]?.kind === "armour" ? "Wear it" : "Equip"}</button>
               ) : (
                 <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => { setSelKey(sel.key); void craft(sel.c.id, n); }}>
                   {busy ? "Crafting…" : n > 1 ? `Craft ${n}` : "Craft"}

@@ -2,7 +2,7 @@ import { MealCard } from "./ui/MealCard";
 import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES, type ZoneId } from "./game/data/zones";
 import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
@@ -25,7 +25,10 @@ import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { zoneArtUrl } from "./ui/zoneArt";
-import { xpFill, xpLabel } from "./ui/xpLabel";
+import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
+import { emberSpent } from "./ui/emberSpent";
+import { staminaWinded } from "./ui/staminaWinded";
+import { healthLow } from "./ui/healthLow";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { GearCompare } from "./ui/GearCompare";
@@ -674,8 +677,18 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
 
 const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed", satisfied: "Satisfied", hungry: "Hungry", starving: "Starving" };
 
-function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
-  const name = aria ?? label;
+function Bar({ v, max, kind: kindGiven, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
+  // Low health (still up, under 30%) reads as low on the HP bar only. Zero health stays a plain empty bar.
+  const lowHp = kindGiven === "hp" && healthLow(v, max);
+  const kindLow = lowHp ? `${kindGiven} low` : kindGiven;
+  // Spent ember (mana <= 0) reads as spent. Any ember above zero returns the bar to normal. Other bars are unchanged.
+  const spent = kindLow === "mana" && emberSpent(v, max);
+  const kindIn = spent ? `${kindLow} spent` : kindLow;
+  // Spent stamina (stam <= 0) reads as winded. Any recovery above the clear line returns the bar to normal. Other bars are unchanged.
+  const winded = kindIn === "stam" && staminaWinded(v, max);
+  const kind = winded ? `${kindIn} winded` : kindIn;
+  const base = `${aria ?? label}${lowHp ? ", low" : ""}${spent ? ", spent" : ""}`;
+  const name = winded ? `${base}, spent, winded` : base;
   const shown = Math.ceil(v);
   return (
     <div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>
@@ -750,8 +763,14 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const ref = useMedia(REF_LAYOUT);
   const objective = hud.objective;
   const tracker = <FirstLoopOr api={api} hud={hud} onCraft={() => { bagTabHint.current = "craft"; api.press("bag"); }}>{objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null}</FirstLoopOr>;
+  const xpRow = useRef<HTMLDivElement>(null);
   const { xp: xpNow, xpLo, xpHi } = hud;
   const xp = xpLabel(xpNow, xpLo, xpHi);
+  const near = xpNearLevel(xpNow, xpLo, xpHi);
+  const xpTitle = near ? `${xp.title}, almost level ${hud.level + 1}` : xp.title;
+  useLayoutEffect(() => {
+    xpRow.current?.classList.toggle("near", near);
+  }, [near]);
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
@@ -775,7 +794,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <Bar v={stam} max={maxStam} kind="stam" label="ST" aria="Stamina" />
           <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hungerState]}`} />
           {ember && <Bar v={mana} max={maxMana} kind="mana" label="EM" aria="Ember" />}
-          <div className="vm-xp-row" role="img" title={xp.title} aria-label={xp.title}>
+          {/* className stays a literal so the row's role stays pinned; near is the level-close class. */}
+          <div className="vm-xp-row" role="img" title={xpTitle} aria-label={xpTitle} ref={xpRow}>
             <span>XP</span>
             <div className="vm-xp">
               <i style={{ width: `${xpFill(xpNow, xpLo, xpHi)}%` }} />

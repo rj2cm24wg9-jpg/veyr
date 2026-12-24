@@ -199,6 +199,26 @@ describe("buying from Corrin", () => {
     assert.ok(sell.indexOf('shopId === "hf_corrin"') < sell.indexOf('"vm_sell"'), "which shop is noted when the sale is sent");
     assert.match(sell, /setItems\(r\.items\);[^]*corrinStock\.bought\(s\.def, n, hour\)/);
   });
+  it("marks what you sold back as restocked, only while some of it is on the counter", () => {
+    const back = (n: number) => ` · restocked · ${n}\u00a0on\u00a0counter`;
+    const s = new Stock();
+    s.bought("mat_leather", 1); // the counter was already full: nothing came back out
+    assert.equal(s.tail("mat_leather"), " · 3\u00a0left");
+    for (let i = 0; i < 3; i++) s.sold("mat_leather", 1);
+    s.bought("mat_leather", 1);
+    assert.equal(s.tail("mat_leather"), back(1));
+    s.bought("mat_leather", 1);
+    assert.equal(s.tail("mat_leather"), back(2));
+    s.sold("mat_leather", 1);
+    assert.equal(s.tail("mat_leather"), back(1));
+    s.sold("mat_leather", 1);
+    assert.equal(s.tail("mat_leather"), " · sold\u00a0out");
+    s.sold("cons_bandage", 1);
+    s.bought("cons_bandage", 5);
+    assert.equal(s.tail("cons_bandage"), back(3), "the number is what is on the counter");
+    s.restock(); // a new morning's goods are Corrin's own
+    assert.equal(s.tail("cons_bandage"), " · 3\u00a0left");
+  });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     const buy = game.slice(game.indexOf("  function buy("), game.indexOf("  function sell("));

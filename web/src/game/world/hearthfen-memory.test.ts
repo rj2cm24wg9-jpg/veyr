@@ -54,6 +54,19 @@ describe("the market over a reload", () => {
     stall().bought("wpn_stone_pick", 1, 10);
     assert.ok(stall().hold("wpn_stone_pick", 1, 11));
   });
+  it("still says restocked after a reload, and not once it lapses or the note is spoiled", () => {
+    stall().sold("wpn_stone_pick", 1, 10);
+    stall().bought("wpn_stone_pick", 1, 10);
+    assert.equal(stall().tail("wpn_stone_pick"), " · restocked · 1\u00a0on\u00a0counter");
+    const key = "veyrmarch.market.ann", spoiled = JSON.parse(store.get(key)!);
+    spoiled.stall.v.back = { wpn_stone_pick: 7, wpn_hunting_bow: "1" };
+    store.set(key, JSON.stringify(spoiled));
+    assert.equal(stall().tail("wpn_stone_pick"), " · 1\u00a0left");
+    stall().sold("wpn_stone_pick", 1, 10);
+    stall().bought("wpn_stone_pick", 1, 10);
+    age(AWAY_MS + 1000);
+    assert.equal(stall().tail("wpn_stone_pick"), " · 1\u00a0left");
+  });
   it("is one character's own", () => {
     act(round(), 0);
     stall().sold("mat_fibre", 1);

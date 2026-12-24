@@ -35,7 +35,9 @@ export class Stock {
   private kept?: string;
   constructor(kept?: string) { this.kept = kept; }
   private owner = "";
-  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen }); }
+  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen, back: this.back }); }
+  /** How many of what is on the counter came from you. */
+  private back: Partial<Record<Item, number>> = {};
   /** The last game hour it was told. */
   private seen?: number;
   /** Told the hour as the clock moves, so a dawn is seen once however it came: waited for, or slept through. */
@@ -64,6 +66,8 @@ export class Stock {
     for (const item of ITEMS) {
       const q = n.v[item];
       if (typeof q === "number" && Number.isInteger(q) && q >= 0 && q <= STOCK[item]) this.left[item] = q;
+      const b = (n.v.back as Record<string, unknown> | undefined)?.[item];
+      if (typeof b === "number" && Number.isInteger(b) && b > 0 && b <= this.left[item]) this.back[item] = b;
     }
   }
   left: Record<Item, number> = { ...STOCK };
@@ -92,7 +96,9 @@ export class Stock {
     if (!(item in STOCK)) return "";
     this.sync();
     const left = this.left[item as Item];
-    return left ? ` · ${left}\u00a0left` : " · sold\u00a0out"; // the count wraps as one on a phone
+    if (!left) return " · sold\u00a0out";
+    // the count wraps as one on a phone
+    return this.back[item as Item] ? ` · restocked · ${left}\u00a0on\u00a0counter` : ` · ${left}\u00a0left`;
   }
   /** And after the stall's own name, once anything has gone: when to come back. */
   sign() {
@@ -104,6 +110,7 @@ export class Stock {
     if (!(item in STOCK) || !(n > 0)) return;
     this.sync();
     this.left[item as Item] = Math.max(0, this.left[item as Item] - Math.floor(n));
+    this.back[item as Item] = Math.max(0, (this.back[item as Item] ?? 0) - Math.floor(n));
     this.dirty = true;
     this.keep();
   }
@@ -113,12 +120,15 @@ export class Stock {
     if (!(item in STOCK) || !(n > 0)) return;
     this.sync();
     const k = item as Item;
-    this.left[k] = Math.min(STOCK[k], this.left[k] + Math.floor(n));
+    const was = this.left[k];
+    this.left[k] = Math.min(STOCK[k], was + Math.floor(n));
+    this.back[k] = (this.back[k] ?? 0) + this.left[k] - was;
     this.dirty = true;
     this.keep();
   }
   restock(save = true) {
     this.left = { ...STOCK };
+    this.back = {};
     this.night = false;
     this.dirty = true;
     if (save) this.keep();

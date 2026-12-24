@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Chart, ChartMark } from "../game/data/chart";
 import { CAVE_TIERS } from "../game/data/caves";
 import { CaveSketch } from "./CaveSketch";
+import { exploredProgress, unseenCaveLabel } from "./exploredProgress";
 import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
@@ -64,6 +65,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const [selection, setSelection] = useState<string>();
   const { zone, survey, name, marks, explored, goalElsewhere, alliesElsewhere, lands, me } = chart;
   const { caves } = chart;
+  const progress = exploredProgress(explored);
 
   useLayoutEffect(() => {
     const node = field.current!;
@@ -97,7 +99,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">
         <h3 className="vm-chart-name">{name}</h3>
-        <span className="vm-chart-progress">{explored}% explored</span>
+        <span className="vm-chart-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.now} aria-valuetext={progress.text}>{explored}% explored</span>
       </div>
       <div className="vm-chart-field" ref={field}>
         <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`} />
@@ -131,7 +133,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
           <b>Caves found</b>
           <ul>
             {caves.map((c) => (
-              <li key={c.id} data-cave={c.id} className={`${c.here ? "here" : ""} ${c.entered ? "" : "unseen"}`}>
+              <li key={c.id} data-cave={c.id} className={`${c.here ? "here" : ""} ${c.entered ? "" : "unseen"}`} aria-label={unseenCaveLabel(c.name, c.land, c.entered)}>
                 <span className="vm-cave-name">{c.name}</span>
                 <span className="vm-cave-land">{c.land}</span>
                 <span className="vm-cave-tier" style={{ color: CAVE_TIERS[c.tier].color }}

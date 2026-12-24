@@ -20,6 +20,8 @@
 }
 .vm-guard-read strong { font: 700 var(--fs-h3-s) / 1.05 var(--font-display); color: var(--gold); }
 .vm-guard-read span { font: 600 var(--fs-small) / 1.2 var(--font-body); }
+.vm-guard-read em { font: 700 var(--fs-small) / 1.2 var(--font-body); color: #fff3d0; } /* loot, XP and a quest's count that the fight left no room for */
+.vm-guard-read.is-count { min-width: 0; }
 .vm-guard-read i { width: 100%; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(var(--gold-rgb), 0.18); }
 .vm-guard-read b { display: block; height: 100%; background: var(--gold); transform-origin: left; }
 .vm-guard-read.is-open, .vm-guard-read.is-won { border-color: #ffa62e; }
@@ -43,9 +45,77 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
   .vm-guard-read:is(.is-open, .is-won, .is-flee) strong { font-size: var(--fs-h3); }
   .vm-guard-read:is(.is-open, .is-flee) span { display: none; } /* the lit button says the rest */
 }
+/* the "!" over a foe that has seen you: the display face at twice the size. It is drawn over a word no wider than a lone "!",
+   so that "The forest rages!" ends in a "!" of its own size */
+@font-face {
+  font-family: "vm-alarm";
+  src: url("@fontsource/cinzel/files/cinzel-latin-700-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  size-adjust: 200%;
+  unicode-range: U+21;
+}
+.vm-float.vm-float-info { line-height: 21px; }
+.vm-float-info::after {
+  content: "!"; content: "!" / "";
+  position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+  width: clamp(0px, (9px - 100%) * 99, 24px); height: 40px; overflow: hidden;
+  font-family: "vm-alarm", var(--font-body); line-height: 50px; text-align: center;
+}
+/* a thin inked edge, so that what a blow did reads on grass, mud and fire alike, no larger than it was; a blow you
+   took is edged in dark blood */
+#root .vm-float {
+  --edge: #14100d;
+  text-shadow: 1px 0 0 var(--edge), -1px 0 0 var(--edge), 0 1px 0 var(--edge), 0 -1px 0 var(--edge), 1px 1px 0 var(--edge), -1px 1px 0 var(--edge), 1px -1px 0 var(--edge), -1px -1px 0 var(--edge), 0 2px 5px var(--edge);
+}
+#root .vm-float-hurt { --edge: #2e0705; color: #ff9f86; line-height: 1; }
+
+/* a boss's plate was lost on Cookie's striped tent, red bar on red cloth: it lies on the same soft shade, no larger than it
+   was, and the bar has a dark track inside an inked rim, so what is left and what is gone are both seen */
+.vm-hud .vm-boss { --under: rgba(20, 17, 14, 0.72); background: var(--under); box-shadow: 0 0 8px 5px var(--under); }
+.vm-hud :is(.vm-boss-name, .vm-boss-hp, .vm-boss-phase) { text-shadow: 0 1px 0 #14100d, 0 0 3px #14100d; }
+/* what the boss is about now: its call can be lost above the screen, so this line is as large as its name */
+.vm-hud .vm-boss-phase { color: #efcb80; font: 600 var(--fs-body-s)/17px var(--font-body); letter-spacing: 0.03em; }
+.vm-hud .vm-boss-bar { background: #14100d; box-shadow: 0 0 0 1px #14100d, 0 0 0 2px rgba(181, 137, 58, 0.75); }
+.vm-hud .vm-boss-bar i { background: linear-gradient(180deg, #e0634c, #a83a32); }
+.vm-hud .vm-boss-bar .pip { background: #f0d8a0; box-shadow: 0 0 0 1px #14100d; }
+@media (max-width: 900px), (max-height: 460px) { .vm-hud .vm-boss { box-shadow: 0 0 4px 3px var(--under); } }
+
 /* a deed's banner crosses the middle of the screen for five seconds: it thins while the next blow is on its way */
 body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
-@media (pointer: fine) and (min-height: 600px) and (max-height: 800px) { #root .vm-banner { top: max(20%, 156px); } } /* clear of the hint */
+/* the line under a banner's title was lost on fog, leaves and the flash of a blow: it lies on the title's own shade, soft
+   at the edge, and takes no more room from the numbers that keep clear of it */
+.vm-banner small { --under: rgba(20, 17, 14, 0.7); width: fit-content; background: var(--under); box-shadow: 0 0 9px 5px var(--under); text-shadow: 0 1px 0 #14100d, 0 0 4px #14100d; }
+@media (max-height: 460px) { .vm-banner small { box-shadow: 0 0 4px 2px var(--under); } }
+@media (pointer: fine) and (min-height: 600px) and (max-height: 800px) { #root .vm-banner { top: max(20%, 166px); } } /* clear of a hint of two lines */
+
+/* it keeps to the column between the vitals (they end 288px in) and the map: the longest title fits on one line, or on
+   two in a narrow window */
+@media (min-width: 900px) and (min-height: 481px) {
+  #root .vm-banner { left: 304px; right: 304px; }
+  #root .vm-banner div { max-width: 100%; box-sizing: border-box; padding: 6px 18px; font-size: clamp(24px, calc((100vw - 648px) / 19.6), 46px); line-height: 1.25; text-wrap: balance; }
+  #root .vm-banner small { width: fit-content; max-width: 94%; text-wrap: balance; } /* it swells as it opens */
+}
+
+/* a small window has the same column, closer in, under the hint */
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 899px) and (min-height: 481px) {
+  #root .vm-banner { top: max(20%, 164px); left: 234px; right: 148px; }
+  #root .vm-banner div { max-width: 100%; box-sizing: border-box; padding: 4px 14px; font-size: clamp(18px, calc((100vw - 410px) / 14), 30px); line-height: 1.2; letter-spacing: 0.1em; text-wrap: balance; }
+  #root .vm-banner small { width: fit-content; max-width: 94%; text-wrap: balance; }
+}
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 899px) and (min-height: 481px) and (pointer: coarse) {
+  #root .vm-banner { top: max(20%, 217px); } /* the hint is lower for touch */
+}
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 799px) and (min-height: 481px) and (pointer: coarse) {
+  #root .vm-banner { top: 262px; } /* lower again, with a message close below: the title keeps to one line */
+  #root .vm-banner div { padding: 2px 8px; font-size: 18px; letter-spacing: 0.02em; }
+  #root .vm-banner small { margin-top: 4px; line-height: 1.15; }
+}
+/* a tablet held upright, or a window as tall: under the objective or a boss's bar, lower when a party has pushed those down, in one line */
+@media (orientation: portrait) and (min-width: 601px) {
+  #root .vm-banner { top: max(27%, 290px); left: 0; right: 0; }
+  #root:has(.vm-party) .vm-banner { top: max(27%, 350px); }
+  #root .vm-banner div { padding: 6px 40px; font-size: clamp(24px, calc((100vw - 100px) / 19.6), 46px); line-height: 1.25; }
+}
 
 /* Phones: the star, the plaque, the hint and the interaction button each have a lane (scripts/ui-layout.mjs sizes).
    Landscape: the hint hangs under the vitals, the plaque sits between the button and the item bar. */
@@ -69,12 +139,46 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
   /* too narrow for a banner between the messages and the buttons: it goes under the map, right of lock and over block */
   #root .vm-banner { top: calc(151px + var(--sat)); left: auto; right: calc(6px + var(--sar)); width: 182px; transform-origin: 60%; background: rgba(20, 17, 14, 0.62); border-radius: var(--r-sm); }
   #root .vm-banner div { display: block; padding: 2px 0; font-size: 15px; line-height: 1.15; letter-spacing: 0.03em; background: none; }
-  #root .vm-banner small { margin: 0; padding: 2px 4px 3px; max-width: none; line-height: 1.15; text-wrap: balance; }
+  #root .vm-banner small { width: auto; background: none; box-shadow: none; margin: 0; padding: 2px 4px 3px; max-width: none; line-height: 1.15; text-wrap: balance; }
 }
 @media (orientation: landscape) and (max-height: 370px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
   #root .vm-banner { top: calc(149px + var(--sat)); }
   #root .vm-banner div { padding: 1px 0; font-size: 13px; letter-spacing: 0; }
   #root .vm-banner small { padding: 1px 1px 2px; line-height: 1.05; }
+}
+/* The smallest phones on their side. For its five seconds a deed's banner has the strip of the compass and the objective,
+   under the item bar; the plaque stands under the button, above the messages. */
+@media (orientation: landscape) and (max-width: 600px) and (max-height: 460px) {
+  .vm-guard-read { top: calc(201px + var(--sat)); bottom: auto; gap: 2px; padding: 3px 12px 4px; }
+  #root .vm-banner { top: calc(102px + var(--sat)); left: var(--compact-content); right: var(--compact-right); animation-name: vm-banner-fade; }
+  #root .vm-banner div { padding: 1px 20px; font-size: 18px; line-height: 1.15; letter-spacing: 0.12em; white-space: nowrap; }
+  #root .vm-banner small { margin: 1px auto 0; max-width: none; font-size: var(--fs-small); line-height: 1.1; }
+  #root:has(.vm-banner) .vm-top { visibility: hidden; }
+  /* a boss's bar keeps that strip: the banner goes under it, and a hint waits */
+  #root:has(.vm-boss) .vm-banner { top: calc(152px + var(--sat)); }
+  #root:has(.vm-boss):has(.vm-banner) .vm-tip { visibility: hidden; }
+}
+@media (orientation: landscape) and (max-width: 600px) and (max-height: 318px) {
+  /* the buttons are one row, close below: the title and its bar only, over the gap between them */
+  .vm-guard-read { left: calc(50% + (var(--compact-content) - var(--compact-right)) / 2); min-width: 140px; padding: 2px 6px 3px; }
+  .vm-guard-read span { display: none; }
+  /* no room for a message above them either: it takes the objective's line, or under a boss's bar the button's when that is free */
+  #root:not(:has(.vm-boss)) .vm-toast.vm-toast:not(.vm-build-toast),
+  #root:has(.vm-boss):not(:has(.vm-prompt)) .vm-toast.vm-toast:not(.vm-build-toast) {
+    top: auto;
+    bottom: calc(100% - 152px - var(--sat));
+    width: max-content;
+    max-width: calc(100% - var(--compact-content) - var(--compact-right));
+    left: calc(50% + (var(--compact-content) - var(--compact-right)) / 2);
+    padding: 1px 8px;
+    font-size: var(--fs-small);
+    line-height: 1.05;
+    animation-name: vm-banner-fade;
+  }
+  #root:has(.vm-boss):not(:has(.vm-prompt)) .vm-toast.vm-toast:not(.vm-build-toast) { bottom: calc(100% - 198px - var(--sat)); }
+  #root:has(.vm-toast:not(.vm-build-toast)) .vm-objective { visibility: hidden; }
+  #root .vm-banner div { font-size: 16px; }
+  #root:has(.vm-toast:not(.vm-build-toast)) .vm-banner small { display: none; }
 }
 /* a second row of items takes the plaque's lane: it moves over beside the stick, or under the vitals */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 800px) and (pointer: coarse) {
@@ -128,7 +232,7 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
     letter-spacing: 0.06em;
     text-wrap: balance;
   }
-  #root .vm-banner small { margin: 0; padding: 2px 2px 3px; max-width: none; font-size: var(--fs-small); line-height: 1.15; text-wrap: balance; }
+  #root .vm-banner small { width: auto; background: none; box-shadow: none; margin: 0; padding: 2px 2px 3px; max-width: none; font-size: var(--fs-small); line-height: 1.15; text-wrap: balance; }
   /* a boss's bar takes the width and puts the map away: the banner has the map's place */
   #root:has(.vm-boss) .vm-banner { top: calc(101px + var(--sat)); }
 }
@@ -136,6 +240,8 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
 @media (orientation: portrait) and (max-width: 600px) and (max-height: 779px) and (pointer: coarse) {
   #root .vm-toast.vm-toast:not(.vm-build-toast) { top: calc(150px + var(--sat)); bottom: auto; left: calc((100vw - 94px + var(--sal) - var(--sar)) / 2); max-width: calc(100vw - 118px - var(--sal) - var(--sar)); padding: 4px 8px; font-size: var(--fs-small); line-height: 1.2; }
   #root:has(.has-party) .vm-toast.vm-toast:not(.vm-build-toast) { top: calc(222px + var(--sat)); animation-name: vm-banner-fade; } /* nor to slide: the compass is 1px below */
+  /* nor for a hint under the plaque: with a party that is the only place left for the blow's own number */
+  #root:has(.has-party):has(.vm-guard-read) .vm-tip { visibility: hidden; }
   /* with a party the message comes down as far as the banner: the banner makes way */
   #root:has(.vm-top.has-party) .vm-banner { top: calc(265px + var(--sat)); animation-name: vm-banner-fade; } /* no room to swell */
   /* the longest of them must still end above the plaque, or a boss's bar */

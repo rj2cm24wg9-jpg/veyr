@@ -25,7 +25,7 @@ export type WeatherKind = "clear" | "rain" | "snow";
 
 /** Seconds (time constants) for the ground to soak in the rain, and to dry once it stops. */
 export const SOAK_S = 5;
-export const DRY_S = 50;
+export const DRY_S = 80;
 
 /**
  * How wet the ground is after `dt` seconds under `rain` (0..1). It soaks fast and dries slowly, so puddles and
@@ -43,6 +43,36 @@ export const WASH_S = 15;
 export const FROST_S = 900;
 /** How much rain a thaw's meltwater drips are worth, to the puddles' rings. */
 export const DRIP = 0.3;
+
+/** Ground wetter than this is soft enough to take a footprint with no snow on it. */
+export const MUD_SOFT = 0.15;
+
+/** A flake close to the lens is never wider than this share of half the screen's height. */
+export const FLAKE_MAX = 0.03;
+
+/** A small soft round dot: without one a point sprite is a hard square. */
+export function flakeSprite(n = 16): THREE.DataTexture {
+  const px = new Uint8Array(n * n * 4).fill(255);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const d = Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2);
+    const t = Math.min(1, Math.max(0, (1 - d) / 0.55));
+    px[(y * n + x) * 4 + 3] = Math.round(255 * t * t * (3 - 2 * t));
+  }
+  const map = new THREE.DataTexture(px, n, n);
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+function flakeMaterial(size: number): THREE.PointsMaterial {
+  // the soft edge takes some of the dot away, so it is a little wider and denser than the square it replaces
+  const m = new THREE.PointsMaterial({ color: 0xf2f5ed, size: size * 1.3, map: flakeSprite(), transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace("#include <logdepthbuf_vertex>", `gl_PointSize = min(gl_PointSize, scale * ${FLAKE_MAX});\n#include <logdepthbuf_vertex>`);
+  };
+  return m;
+}
 
 /** How deep the snow lies after `dt` seconds (0..1): it builds while it falls and keeps as long as it freezes. */
 export function lieStep(lie: number, snow: number, frozen: boolean, rain: number, dt: number): number {
@@ -106,7 +136,7 @@ export class WeatherScaffold {
     this.snowPos = new Float32Array(this.snowN * 3);
     const sg = new THREE.BufferGeometry();
     sg.setAttribute("position", new THREE.BufferAttribute(this.snowPos, 3));
-    this.snow = tag(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xf2f5ed, size: quality === "low" ? 0.16 : 0.2, transparent: true, opacity: 0.7, depthWrite: false, fog: false })), "fx");
+    this.snow = tag(new THREE.Points(sg, flakeMaterial(quality === "low" ? 0.16 : 0.2)), "fx");
     this.snow.frustumCulled = false;
     this.snow.visible = false;
     this.root.add(this.snow);
@@ -157,7 +187,9 @@ export class WeatherScaffold {
     if (!this.frozen && this.lie > 0.05) this.wet = Math.max(this.wet, Math.min(0.75, this.lie));
     GROUND_SKY.uGrSnow.value = open && this.lie > 0.01 ? this.lie : 0;
     snowTracks.follow(center.x, center.z);
-    snowTracks.age(dt, GROUND_SKY.uGrSnow.value, snow > 0.02, this.frozen, rain);
+    // wet earth takes prints too (engine/ground.ts draws them in the mud): the same map, pressed by the same walkers
+    const soft = open && this.wet > MUD_SOFT ? 0.06 : 0;
+    snowTracks.age(dt, Math.max(GROUND_SKY.uGrSnow.value, soft), snow > 0.02, this.frozen, rain);
     GROUND_SKY.uGrWet.value = open && this.wet > 0.01 ? this.wet : 0;
     // a thaw drips: the odd ring on the meltwater though nothing is falling
     const drip = open && !this.frozen && this.lie > 0.05 ? DRIP : 0;

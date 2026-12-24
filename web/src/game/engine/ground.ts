@@ -200,11 +200,61 @@ export const GROUND_SKY = {
 /** Snow in the shade of a painted dusk: faintly violet, never paper white. */
 const SNOW = "vec3(0.56, 0.6, 0.73)";
 
+/**
+ * The most the sun's glint may add (linear light), a warm amber. Uncapped, a low dusk sun spread it over a whole pool,
+ * which went white and read as a snowdrift across the way by the market.
+ */
+export const GLINT_MAX = [0.11, 0.08, 0.045] as const;
+
+/**
+ * How much of the lying snow the trodden way loses (0..1), so the lane still shows through as brown slush and the route
+ * reads in snow.
+ */
+export const TRODDEN_SNOW = 0.5;
+
+/**
+ * The trodden way once the rain has stopped: its damp patches hang on longer than the rest (`hold` scales when a spot
+ * gives up its water), with firm edges, darkened by `dark`. It is how a player sees that weather has passed.
+ */
+export const LANE = { hold: 0.4, edge: 0.12, dark: 0.2 } as const;
+
+/** How much darker the grass beside the way stays while it dries: the margin that keeps the lane the lighter of the two. */
+export const TURF_DAMP = 0.2;
+
+/** How damp the trodden way still is where the puddle noise is `n`, after the rain. Mirrors the shader. */
+export function laneDampAt(n: number, wet: number): number {
+  const from = Math.max(0, Math.min(DRYING.crown, (DRYING.crown - n) * DRYING.slope)) * LANE.hold;
+  const t = Math.max(0, Math.min(1, (wet - from) / LANE.edge));
+  return t * t * (3 - 2 * t);
+}
+
+/** How much darker the earth of a footprint pressed into mud is than the mud round it, before the water in it. */
+export const MUD_PRINT = 0.68;
+
+/** The share of bare soil (splat weight) from which wet ground starts, and then fully takes, a print. */
+export const PRINT_SOIL = [0.3, 0.7] as const;
+
+/** The share of a bead's warm glint that the lit lip of a print takes. */
+export const PRINT_LIP = 0.6;
+
+/**
+ * How the ground dries: every spot lets go of its water at its own wetness, set by the noise that also places the
+ * puddles (high `n` is a hollow). In full rain all of it is wet; afterwards the crowns pale first and the hollows last.
+ */
+export const DRYING = { crown: 0.75, slope: 1.3, edge: 0.2 } as const;
+/** 0..1, how wet the spot with noise `n` still looks under overall wetness `wet`. The shader below does the same. */
+export function dampAt(n: number, wet: number): number {
+  const from = Math.min(DRYING.crown, Math.max(0, (DRYING.crown - n) * DRYING.slope));
+  const t = Math.min(1, Math.max(0, (wet - from) / DRYING.edge));
+  return t * t * (3 - 2 * t) * Math.sqrt(Math.max(0, wet));
+}
+
 /** Puddles, wet earth, rain rings and drifting mist. `rings` is the number of ripple layers (1 on Low). */
 const SKY_PARS = (rings: number) => `
 uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow; uniform sampler2D uGrTracks; uniform vec2 uGrTrackAt;
 varying float vGrUp;
-float grPud = 0.0; float grRing = 0.0; float grMud = 0.0;
+float grPud = 0.0; float grRing = 0.0; float grMud = 0.0; float grPool = 0.0; float grPath = 0.0;
+float grLane = 0.0; float grSheen = 0.0; float grSpark = 0.0;
 float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float grNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -216,7 +266,9 @@ float grDrop(vec2 p, float k) {
   float h = grHash(i + k);
   float t = fract(uGrTime * (1.1 + h * 0.5) + h * 7.0);
   float d = length(f - (vec2(grHash(i + k + 3.1), grHash(i + k + 9.7)) - 0.5) * 0.4);
-  return (1.0 - smoothstep(0.0, ${rings > 1 ? "0.05" : "0.085"}, abs(d - t * 0.34))) * (1.0 - t);
+  // fewer cells are struck as the rain eases, so it thins out rather than only dimming
+  float struck = clamp((uGrRain * 1.3 - grHash(i + k + 5.3)) * 6.0, 0.0, 1.0);
+  return (1.0 - smoothstep(0.0, ${rings > 1 ? "0.05" : "0.085"}, abs(d - t * 0.34))) * (1.0 - t) * struck;
 }
 float grRings(vec2 p) { return grDrop(p * ${rings > 1 ? "1.7" : "1.15"}, 0.0)${rings > 1 ? " + grDrop(p * 2.3 + 0.5, 17.0)" : ""}; }
 `;
@@ -228,27 +280,73 @@ if (uGrWet > 0.001) {
   float flat_ = smoothstep(0.93, 0.99, vGrUp);
   float level = mix(0.9, 0.7, uGrWet) - gw.y * 0.09 + gw.z * 0.12;
   grPud = smoothstep(level, level + 0.1, n) * flat_ * smoothstep(0.15, 0.6, uGrWet);
-  // soaked earth is darker and richer; turf less so than soil
-  float soak = uGrWet * (gw.x * 0.2 + gw.y * 0.36 + gw.z * 0.28);
+  // hollows hold their water longest (see dampAt)
+  float from = clamp((${DRYING.crown} - n) * ${DRYING.slope}, 0.0, ${DRYING.crown});
+  float damp = smoothstep(from, from + ${DRYING.edge}, uGrWet) * sqrt(uGrWet);
+  // soaked turf goes deeper than the trodden way through it, so the route still reads in rain and at dusk
+  float soak = damp * (gw.x * 0.3 + gw.y * 0.22 + gw.z * 0.28);
   diffuseColor.rgb *= 1.0 - soak;
   // trodden earth turns to mud: a deeper umber, slick in patches (the shine is added after the lights)
-  grMud = clamp(gw.y * 1.15 + gw.z * 0.25, 0.0, 1.0) * uGrWet * flat_;
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.74, 0.56), grMud);
+  grMud = clamp(gw.y * 1.15 + gw.z * 0.25, 0.0, 1.0) * damp * flat_;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.02, 0.84, 0.64), grMud);
   // a dark muddy rim, then the water itself
-  diffuseColor.rgb *= 1.0 - 0.22 * uGrWet * smoothstep(level - 0.08, level, n) * flat_;
+  diffuseColor.rgb *= 1.0 - 0.22 * damp * smoothstep(level - 0.08, level, n) * flat_;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
   grN *= 1.0 - grPud;
-  if (uGrRain > 0.02 && grPud > 0.0) grRing = grRings(gu) * min(1.0, uGrRain * 1.6) * (1.0 - smoothstep(18.0, 34.0, gDist));
+  // rain over: the lane itself stays dark and shining in patches, and dries out last (see laneDampAt)
+  float after = 1.0 - smoothstep(0.02, 0.3, uGrRain);
+  float held = from * ${LANE.hold};
+  grLane = smoothstep(held, held + ${LANE.edge}, uGrWet) * smoothstep(0.35, 0.8, gw.y) * flat_ * after;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(${(1 - LANE.dark).toFixed(2)}, ${(1 - LANE.dark * 1.08).toFixed(2)}, ${(1 - LANE.dark * 1.1).toFixed(2)}), grLane);
+  // the grass drinks it and stays dark longer than the beaten way, which must not sink into it at dusk
+  diffuseColor.rgb *= 1.0 - ${TURF_DAMP} * gw.x * smoothstep(0.02, 0.3, uGrWet) * after;
+  if (grLane > 0.01) {
+    grSheen = smoothstep(0.3, 0.85, grNoise(gu * vec2(0.9, 0.45) + 31.0)) * grLane * (1.0 - grPud);
+    // a few small round beads of water, one to a cell
+    vec2 cell = floor(gu * 2.6); float pick = grHash(cell + 5.0);
+    vec2 bead = fract(gu * 2.6) - 0.5 - (vec2(grHash(cell + 13.0), grHash(cell + 29.0)) - 0.5) * 0.6;
+    grSpark = (1.0 - smoothstep(0.04, 0.12, length(bead))) * step(0.72, pick) * grLane * smoothstep(0.1, 0.5, uGrWet);
+  }
+  // feet press into the mud and water stands in the print
+  vec2 mq = abs(vGrW.xz - uGrTrackAt);
+  // any wet bare earth takes a print, not only where the mud happens to lie damp: a trail must not break up
+  float soft_ = smoothstep(${PRINT_SOIL[0]}, ${PRINT_SOIL[1]}, gw.y) * flat_ * smoothstep(0.15, 0.45, uGrWet);
+  if (soft_ > 0.0 && max(mq.x, mq.y) < ${(SPAN / 2 - 1).toFixed(1)}) {
+    vec2 mu = vGrW.xz / ${SPAN.toFixed(1)};
+    // three looks along the diagonal widen the print, so it reads past the beads and speckle of the lane
+    float tr = max(texture2D(uGrTracks, mu).r, max(texture2D(uGrTracks, mu + vec2(0.0028, -0.0028)).r, texture2D(uGrTracks, mu - vec2(0.0028, -0.0028)).r));
+    // the low threshold takes in the soft edge of the map's cells, so a print reads at walking distance
+    float print_ = smoothstep(0.02, 0.35, tr) * soft_;
+    // the far lip of the print catches the light, the hollow holds a little water and shows the sky in it
+    float lip = clamp((texture2D(uGrTracks, mu).r - texture2D(uGrTracks, mu + vec2(0.0022, 0.0022)).r) * 2.5, 0.0, 1.0) * soft_;
+    diffuseColor.rgb *= 1.0 - ${MUD_PRINT} * print_;
+    grPud = max(grPud, 0.95 * print_ * (1.0 - lip));
+    // no beads or film inside the print: it is one dark pool with a lit lip
+    // the lip also takes a small warm light of its own: the dusk sky is too dim to pick it out on a phone
+    grSpark = max(grSpark * (1.0 - print_), lip * ${PRINT_LIP.toFixed(2)});
+    grSheen = max(grSheen * (1.0 - print_), lip * 2.2);
+  }
+  // drops ring open water and bare trodden path only: not a puddle's damp fringe, and no turf however muddy
+  grPool = smoothstep(0.6, 0.95, grPud);
+  grPath = smoothstep(0.5, 0.8, grMud) * (1.0 - smoothstep(0.08, 0.25, gw.x));
+  // as the rain eases fewer drops fall (grDrop) and each fades, gently enough to be seen going
+  if (uGrRain > 0.02 && grPool + grPath > 0.0) grRing = grRings(gu) * smoothstep(0.02, 0.45, uGrRain) * (1.0 - smoothstep(18.0, 34.0, gDist));
 }
 if (uGrSnow > 0.001) {
   // high ground takes it first and keeps it longest; steep faces and trodden earth show through
   float depth = uGrSnow * (1.0 + 0.6 * smoothstep(3.0, 16.0, vGrW.y));
   float sn = grNoise(gu * 0.21 + 7.0) * 0.6 + grNoise(gu * 1.3) * 0.25 + grNoise(gu * 6.0) * 0.15;
   float cover = smoothstep(0.0, 0.22, depth * 1.12 - sn - gw.y * 0.45) * smoothstep(0.72, 0.92, vGrUp);
+  // feet keep the way thin
+  cover *= 1.0 - ${TRODDEN_SNOW} * smoothstep(0.35, 0.85, gw.y) * (0.7 + 0.6 * grNoise(gu * 0.9 + 3.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (0.9 + 0.2 * grNoise(gu * 2.6)), cover * 0.93);
   grN *= 1.0 - cover * 0.6;
   grPud *= 1.0 - cover;
   grMud *= 1.0 - cover;
+  grPool *= 1.0 - cover;
+  grPath *= 1.0 - cover;
+  grSheen *= 1.0 - cover;
+  grSpark *= 1.0 - cover;
   // where thawing snow meets the earth it goes to dark slush
   diffuseColor.rgb *= 1.0 - 0.3 * uGrWet * cover * (1.0 - cover) * 4.0 * (1.0 - cover);
   // footprints: trodden snow is shaded and violet, and its sides catch the light
@@ -278,18 +376,31 @@ if (uGrWet > 0.001) {
   // the wind shivers what the water holds
   float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0 + uGrDrift * 0.9);
   outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
-  outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud);
-  // broad streaks of shine on the mud, so a wet lane reads even on a small screen
-  float slick = smoothstep(0.48, 0.72, grNoise(vGrW.xz * vec2(1.5, 0.8) + 11.0)) * grMud * (1.0 - grPud);
-  outgoingLight += (grSkyC * 0.55 + vec3(0.012, 0.008, 0.004)) * slick * (0.35 + 0.65 * fres);
-  #if NUM_DIR_LIGHTS > 0
-  outgoingLight += directionalLights[0].color * slick * pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 8.0) * 0.07;
-  #endif
+  outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud) * (1.0 - grMud);
+  // the water film on the trodden way catches what light is left in the air
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.17, 0.115, 0.062) + vec3(0.008, 0.0055, 0.0028)) * grPath * (1.0 - grPool);
+  // broad streaks of shine on the mud, so a wet lane reads even on a small screen. Umber, not the sky's blue:
+  // only the brightness of the air is borrowed, so it still dims at night.
+  if (grMud > 0.01) {
+    float slick = smoothstep(0.48, 0.72, grNoise(vGrW.xz * vec2(1.5, 0.8) + 11.0)) * grMud * (1.0 - grPud);
+    float air = dot(grSkyC, vec3(1.0));
+    outgoingLight += (air * vec3(0.17, 0.105, 0.055) + vec3(0.01, 0.006, 0.002)) * slick * (0.35 + 0.65 * fres);
+    #if NUM_DIR_LIGHTS > 0
+    outgoingLight += directionalLights[0].color * vec3(1.0, 0.72, 0.42) * slick * pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 8.0) * 0.045;
+    #endif
+  }
   #if NUM_DIR_LIGHTS > 0
   float glint = pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 40.0);
-  outgoingLight += directionalLights[0].color * glint * (grPud * 0.5 + uGrWet * 0.04);
+  // on a pool the wind breaks it into streaks
+  float spark = glint * (grPud * 0.5 * smoothstep(0.85, 1.35, grShape) + uGrWet * 0.04);
+  outgoingLight += min(directionalLights[0].color * spark, vec3(${GLINT_MAX.join(", ")}));
   #endif
-  outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPud;
+  // after the rain: a warm film on the damp lane, and small points where water still lies in the grit
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.095, 0.064, 0.038) + vec3(0.006, 0.004, 0.002)) * grSheen * (0.35 + 0.65 * fres);
+  outgoingLight += vec3(0.13, 0.095, 0.052) * grSpark;
+  outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPool;
+  // on the mud the ring is a fainter, warmer splash
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.24, 0.2, 0.15) + vec3(0.024, 0.018, 0.011)) * grRing * grPath * (1.0 - grPool);
 }
 if (uGrMist > 0.001) {
   vec2 mp = vGrW.xz - uGrDrift;

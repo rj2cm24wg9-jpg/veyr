@@ -66,8 +66,32 @@ try {
   await page.keyboard.press("e");
   check(await says("stand clear of the ring"), "it says what the knocking means");
   await shot("6-read");
+  // the thing to do here: knock back, and be out of the ring when it comes down
+  const fence = [CUT_LIFT.x + 1.95, CUT_LIFT.z + 0.2], clear = [CUT_LIFT.x + 3.4, CUT_LIFT.z + 0.2];
+  const knock = async () => {
+    await walk([[clear[0], 77.6], clear]);
+    await walk([[fence[0] - 0.6, fence[1]]], async (x, z) => Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) < 2.08);
+    const ok = await says("Knock three times");
+    await page.keyboard.press("e");
+    return ok;
+  };
   await page.waitForTimeout(1500);
-  let j = await journal("7-journal");
+  check(await knock(), "you can knock from the fence");
+  let full = (await state()).hp;
+  await shot("7-knocked");
+  check(await says("comes down on you"), "stay in the ring and it lands on you");
+  let now = (await state()).hp;
+  check(now < full && now > full * 0.8, `it costs a little (${Math.round(full)} to ${Math.round(now)})`);
+  check(await knock(), "you can knock again once it is wound up");
+  full = (await state()).hp;
+  await V("face", Math.PI / 2, 0.05);
+  await walk([clear]);
+  await look(CUT_LIFT.x, CUT_LIFT.z);
+  check(await says("Out in time"), "step out and it misses");
+  await shot("8-clear");
+  now = (await state()).hp;
+  check(now >= full, `and costs nothing (${Math.round(full)} to ${Math.round(now)})`);
+  let j = await journal("9-journal");
   check(j.at(-1)?.title === sketch.title && j.every((p) => p.fits), `the journal has the page, whole on the phone (${j.map((p) => p.title).join(", ") || "no pages"})`);
   check((await walk([[-4.1, 77.5], [-4.1, 84.5]])) && (await state()).hp > 0, `on past it to the pool, on ${Math.round((await state()).hp)} of ${fights.max} health (${fights.killed} beaten, at most ${fights.most} at once)`);
   await V("soloPlace");

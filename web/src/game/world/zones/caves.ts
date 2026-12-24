@@ -180,7 +180,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
   const hollow = gate && warmHollow(X, L, low, col, audio, found, uHome);
   if (gate) usedSpots.push(...gate.spots, ...deeper!.spots, ...hollow!.spots);
   /** the haulage that leads to the far landing of the Lanternvein lift */
-  const lift = def.id === "cave_smugglers" ? cutLift(X, L, low, col, audio, say, shake) : null;
+  const lift = def.id === "cave_smugglers" ? cutLift(X, L, low, col, audio, say, shake, hurt) : null;
   if (lift) usedSpots.push(...lift.spots);
   /** the cave's own sight, for its place title and journal page */
   const sight = grotto ?? gate;
@@ -547,7 +547,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
     update: (dt) => {
       hazardT = Math.max(0, hazardT - dt);
       const p = players().find((pl) => !pl.dead);
-      if (p && p.zone === def.id) { sight?.update(p.x - X, p.z); deeper?.update(p.x - X, p.z); hollow?.update(p.x - X, p.z, deeper!.full()); lift?.update(p.x - X, p.z); }
+      if (p && p.zone === def.id) { sight?.update(p.x - X, p.z); deeper?.update(p.x - X, p.z); hollow?.update(p.x - X, p.z, deeper!.full()); lift?.update(p.x - X, p.z, p.hp); }
       if (!p || hazardT > 0 || p.zone !== def.id) return;
       const lx = p.x - X;
       if (look.burns && L.water(lx, p.z) > 0.2) {

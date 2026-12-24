@@ -202,6 +202,15 @@ test("the cable leads from the mouth to the lift, a lantern always in view, and 
   assert.ok(edge > 0 && edge < 2.5, `first sight is ${edge.toFixed(1)} m short of the gallery`);
 });
 
+test("you can only knock from inside the ring, and it is a step to get out of it", () => {
+  assert.ok(CUT_RING.knock > CUT_RING.pit + 0.42 + 0.2, "there is room to stand and knock");
+  assert.ok(CUT_RING.knock < CUT_RING.r, "whoever knocks has to move");
+  // the open side of the fence, by the way through
+  const [x, z] = [CUT_LIFT.x + 1.95, CUT_LIFT.z + 0.2];
+  assert.ok(C.inside(x, z) && Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) < CUT_RING.knock);
+  assert.ok(C.inside(CUT_LIFT.x + CUT_RING.r + 0.6, z), "and floor to step out onto");
+});
+
 test("the side ways off the cable do not give the landing away", () => {
   const survey: Discovery = {}, ways = caveWays(cutDef).filter((w) => w.at(-1)![1] < 60);
   for (const w of ways) for (const [x, z] of w) revealSurvey(survey, landing.cave, toWorld(landing.cave, x, z).x, z);

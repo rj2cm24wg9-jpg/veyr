@@ -16,7 +16,8 @@ import type { ZoneInteract } from "./zone";
  * The old haulage in the Smugglers' Cut (data/caveSketch.ts says where it all stands). A cable hung with lanterns runs in from the
  * mouth to a pit head in the Cart Gallery, and something is still winding it: every few seconds a pull runs down the
  * cable, and at the far end the lift cage knocks. Come close and the cage shows what the Shift Below will do with it
- * (play/bosses/shift-below.ts): three knocks, a ring that fills, and the drop. Nobody is hurt by it here.
+ * (play/bosses/shift-below.ts): three knocks, a ring that fills, and the drop. Once you have read the board you can knock back,
+ * which calls it down on the ring you are standing in: get out, or be struck.
  */
 const KIT = { landing: "/models/shared_prop_cutlift_a.glb", cage: "/models/shared_shift_cage_a.glb" } as const;
 const LAMP = 0xffa55a, PALE = 0xffd2a0, IRON = new THREE.Color(0x4a4442), ROPE = new THREE.Color(0x8a6c48);
@@ -26,8 +27,10 @@ const EVERY = 9, RUN = 15, EAR = 17;
 const HANG = 1.75, DOWN = 0.2, KNOCKS = 1.1, HOIST = 1.3, FALL = 0.2, REST = 2.2, WIND = 4;
 /** How near sets it off, and how far off you go before it will do it again. */
 const NEAR = 6.6, AWAY = 13;
+/** What a drop costs whoever is still in the ring: less than half the boss's, and never the last of their health. */
+const BLOW = 12;
 
-export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders, audio: Audio, say: (text: string) => void, shake: (k: number) => void) {
+export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders, audio: Audio, say: (text: string) => void, shake: (k: number) => void, hurt: (dmg: number, sx: number, sz: number) => void) {
   const sketch = CAVE_SKETCHES.find((s) => s.id === "farlanding")!, P = CUT_LIFT, floor = L.floor(P.x, P.z);
   const lights: CaveLight[] = [];
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
@@ -52,7 +55,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   const uPull = { value: -99 }, uFill = { value: 0 }, uHot = { value: 0 }, uDust = { value: 9 };
   let cage: THREE.Mesh | null = null, drum: THREE.Mesh | null = null, spin = 0;
   const axle = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
-  let last = 0, beat = -1, ready = true, passed = 0, knocked = 0, drop = -1, landed = false;
+  let last = 0, beat = -1, ready = true, passed = 0, knocked = 0, drop = -1, landed = false, read = false, inRing = false, under = 0;
+  const begin = () => { drop = 0; ready = false; landed = false; inRing = false; knocked = 0; };
 
   const near = (x: number, z: number) => Math.max(0, 1 - Math.hypot(x - P.x, z - P.z) / EAR);
   const knock = (k: number) => {
@@ -69,7 +73,10 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     inSight: (x: number, z: number) => inSight(sketch, x, z),
     interacts: [{
       x: ox + CUT_TALLY.x + fx * 0.8, z: CUT_TALLY.z + fz * 0.8, r: 2.2, label: () => "Read the tally board",
-      act: () => say("\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""),
+      act: () => { read = true; say("\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
+    }, {
+      x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (read && drop < 0 && cage ? "Knock three times" : null),
+      act: () => { begin(); inRing = true; },
     }] as ZoneInteract[],
 
     build(root: THREE.Object3D, shell: CaveShell, glows: Glow[]) {
@@ -125,10 +132,12 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       }, (err) => console.warn("cave_smugglers: the lift failed to load", err));
     },
 
-    /** Local player, cave-local. */
-    update(x: number, z: number) {
+    /** Local player, cave-local, and the health they have. */
+    update(x: number, z: number, hp: number) {
       const t = WATER.uWTime.value, dt = Math.min(0.1, Math.max(0, t - last)), off = Math.hypot(x - P.x, z - P.z), here = cutWayAt(x, z);
       last = t;
+      // a roll can carry you through it: only a blow that landed is told as one
+      if (under) { if (hp < under) say("The cage comes down on you. The ring shows where it will land."); under = 0; }
       // the pull: heard as it passes over you, and answered from the far end
       const n = Math.floor(t / EVERY), run = (t - n * EVERY) * RUN;
       if (n !== beat) { beat = n; passed = 0; knocked = 0; }
@@ -139,7 +148,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
 
       // the drop: three knocks, the ring fills while the cage is hauled up, and down it comes
       if (off > AWAY) ready = true;
-      if (drop < 0 && ready && off < NEAR && cage && inSight(sketch, x, z)) { drop = 0; ready = false; landed = false; knocked = 0; }
+      if (drop < 0 && ready && off < NEAR && cage && inSight(sketch, x, z)) begin();
       let y = HANG, wind = jolt * 2;
       if (drop >= 0) {
         drop += dt;
@@ -148,6 +157,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         uFill.value = Math.max(0, Math.min(1, k / HOIST));
         uHot.value = fallen < 0 ? uFill.value : Math.max(0, 1 - (fallen - FALL) * 1.4);
         if (fallen >= FALL) uFill.value = uHot.value > 0 ? 1 : 0;
+        if (k > 0 && fallen < 0 && off < CUT_RING.r) inRing = true;
         if (k > 0 && fallen < 0) { y = HANG + 0.45 * uFill.value; wind = 5; }
         else if (fallen >= 0 && fallen < FALL) y = HANG + 0.45 + (DOWN - HANG - 0.45) * (fallen / FALL) ** 2;
         else if (fallen >= FALL) y = back < 0 ? DOWN : DOWN + (HANG - DOWN) * Math.min(1, back / WIND);
@@ -158,6 +168,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           audio.thud();
           audio.tone(330, 1.6, "triangle", 0.07, { to: 290, attack: 0.002 });
           shake(0.22);
+          if (off < CUT_RING.r) { if (hp > 1) { under = hp; hurt(Math.min(BLOW, hp - 1), ox + P.x, P.z); } }
+          else if (inRing) say("Out in time. It knocks, the ring fills, and then it falls.");
         }
         if (back > WIND) { drop = -1; knocked = 3; uFill.value = uHot.value = 0; }
       }

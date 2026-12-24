@@ -231,8 +231,8 @@ export function cutWayPoint(s: number): [number, number] {
 }
 /** The tally board, in front of the pit where you stop to look at it. */
 export const CUT_TALLY = { x: -6.1, z: 77.6, yaw: CUT_LIFT.yaw } as const;
-/** The ring the cage comes down in: how wide, and how much of it the fenced pit takes up. */
-export const CUT_RING = { r: 2.4, pit: 1.4 } as const;
+/** The ring the cage comes down in: how wide, how much of it the fenced pit takes up, and how near you stand to knock on the fence (always inside the ring). */
+export const CUT_RING = { r: 2.4, pit: 1.4, knock: 2.15 } as const;
 /** Lanterns on the cable, metres in: close enough that the next is always in view. */
 export const CUT_LANTERNS: readonly number[] = Array.from({ length: 9 }, (_, i) => 4 + i * 8.2);
 /** The signposts: one where the first hall goes on, one at the fork in the Old Workings, each facing whoever comes from the mouth. */

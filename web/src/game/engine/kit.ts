@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { fbm, noise2, range, rng, type Rand } from "./noise.ts";
 import { BRUSH_GLSL, brush } from "./brush.ts";
 import { lowTier } from "./lowTier.ts";
-import { leafTint, plantHash, treeHeight, WIND_GLSL } from "./wind.ts";
+import { leafTint, plantHash, treeHeight, WIND_GLSL, type Tint } from "./wind.ts";
 
 /**
  * Geometry kit. Every generated geometry carries position, normal, uv and color so
@@ -87,9 +87,31 @@ export function aoTint(geo: THREE.BufferGeometry, base: THREE.ColorRepresentatio
   });
 }
 
+/**
+ * Gusts the player can watch arrive. The travelling wave is wind.ts's own, so drifting leaves keep step with it; here it
+ * is held back to near calm and then let go as a front that rolls through about every six seconds, some stronger than
+ * others. A front leans a plant over and turns its leaves, whose pale undersides show as a band of light crossing the wood.
+ */
+export const GUST_GLSL = /* glsl */ `
+float vFront(vec2 p, float t) {
+  float d = dot(p, VWIND);
+  return smoothstep(0.42, 0.76, vGust(p, t)) * (0.74 + 0.26 * sin(d * 0.023 - t * 0.23));
+}
+/** how far a plant leans downwind; it gives less the further it is already over, so a storm bends and never flattens */
+float vLean(vec2 p, float t, float front, float wind) {
+  float x = wind * (0.3 + 2.3 * front + (0.16 + 0.2 * front) * sin(t * 1.9 + p.x * 0.31 + p.y * 0.23));
+  return x / (1.0 + 0.16 * abs(x));
+}
+/** leaves turned over by the wind: their pale, dusty undersides, a shade darker again in the calm between */
+vec3 vTurn(float front, float wind) { return 0.94 + vec3(0.95, 0.9, 0.72) * front * min(wind, 1.2); }
+`;
+
 /** Inject a wind sway into a material. Vertices above `from` metres bend downwind, more with height; instanced plants also vary in height and tone. */
-export function windy<T extends THREE.Material>(mat: T, strength: number, from: number, scale = 10): T {
+/** `vary`: how much instances differ in height by where they stand; 0 for ones that move, which would jump in size as they went. `curl`: 1 for a stem that is firm at the foot and gives most at the tip. */
+export function windy<T extends THREE.Material>(mat: T, strength: number, from: number, scale = 10, vary = 1, curl = 0): T {
   const uniforms = {
+    uWindVary: { value: vary },
+    uWindCurl: { value: curl },
     uWindStrength: { value: Number(strength.toFixed(3)) },
     uWindFrom: { value: Number(from.toFixed(2)) },
     uWindScale: { value: Number(scale.toFixed(2)) },
@@ -101,7 +123,7 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
     shader.uniforms.uStir = brush.stir;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;\n" + WIND_GLSL + BRUSH_GLSL)
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale; uniform float uWindVary; uniform float uWindCurl;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
@@ -117,15 +139,22 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
             // no two clumps alike: height by plant, and drifts of moss and straw across the sward
             float ph = fract(sin(dot(floor(wo.xz * 8.0), vec2(12.9898, 78.233)) * 0.01) * 43758.5453);
             float drift = 0.5 + 0.3 * sin(wo.x * 0.19 + wo.z * 0.11) + 0.2 * sin(wo.z * 0.31 - wo.x * 0.07);
-            transformed.y *= 0.78 + 0.5 * ph;
+            transformed.y *= mix(1.0, 0.78 + 0.5 * ph, uWindVary);
             #ifdef USE_COLOR
               vColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.94, 0.78), vec3(1.28, 1.06, 0.68), clamp(drift * 0.75 + ph * 0.25, 0.0, 1.0)), min(1.0, k * 1.4));
             #endif
           #endif
           vec2 at = wo.xz + (wm * position).xz;
-          float bend = uWindStrength * k * uWind * (vPush(at, uTime) + 0.22 * sin(uTime * 6.3 + at.x * 2.1 + at.y * 1.7));
+          float front = vFront(at, uTime);
+          float bend = uWindStrength * mix(k, k * k, uWindCurl) * uWind * (0.4 + 8.5 * front + (0.3 + 1.4 * front) * sin(uTime * 1.9 + at.x * 0.31 + at.y * 0.23) + (0.15 + 1.3 * front) * sin(uTime * 6.3 + at.x * 2.1 + at.y * 1.7));
+          #ifdef USE_COLOR
+            vColor.rgb *= mix(vec3(1.0), vTurn(front, uWind), min(1.0, k * 1.4));
+          #endif
+          // a stem bows over rather than stretching: never past its own height, and lower the further it goes
+          float tall = length(wm[1]), stem = max(0.02, k * uWindScale * tall);
+          bend /= length(vec2(1.0, bend / (stem * 0.85)));
           transformed += vLocal(wm, VWIND * bend);
-          float tall = length(wm[1]);
+          transformed.y -= 0.5 * bend * bend / stem / max(1e-4, tall);
           vec3 give = vBrush(wo + wm * position, position.y * tall, uTime);
           transformed += vLocal(wm, give.xz);
           transformed.y += give.y / max(1e-4, tall);
@@ -147,6 +176,42 @@ export function leafLit<T extends THREE.Material>(mat: T): T {
   return mat;
 }
 
+/**
+ * A pine out of a broadleaf's own leaf cards. `aPine` holds where each card corner sits in the pine (w is 0 on wood, which
+ * both share) and `aKind`, one per tree, is 1 for a pine, so the two kinds stand in one draw with no triangle added.
+ * Geometry without them reads aKind as 0 and is left alone.
+ */
+const PINE_NORMAL_GLSL = /* glsl */ `#include <beginnormal_vertex>
+        if (aKind * aPine.w > 0.5) objectNormal = normalize(vec3(aPine.x, 0.55 * length(aPine.xz) + 0.25, aPine.z));`;
+const PINE_GLSL = /* glsl */ `float sway = aSway;
+        if (aKind * aPine.w > 0.5) {
+          transformed = aPine.xyz;
+          sway = max(0.0, aPine.y - 2.0) * 0.23;
+          #ifdef USE_MAP
+            vMapUv.y += 0.5; // the atlas' needles sit over its oak leaves
+          #endif
+          #ifdef USE_COLOR
+            // dark in under the boughs, lighter at their tips and toward the top
+            vColor.rgb = vec3(1.0, 1.1, 0.88) * (0.52 + 0.34 * min(1.0, length(aPine.xz) / 1.3) + 0.045 * aPine.y);
+          #endif
+        }`;
+
+/** Where the leaf cards of `whole` (four corners each, after its `wood` vertices) sit when the tree is a pine: tiers of drooping boughs. */
+export function pineCards(whole: THREE.BufferGeometry, wood: number) {
+  const uv = whole.getAttribute("uv"), n = uv.count, out = new Float32Array(n * 4), cards = (n - wood) / 4, r = rng(811);
+  const tiers = Math.round(cards / 4);
+  for (let c = 0; c < cards; c++) {
+    const tier = Math.min(tiers - 1, Math.floor((c * tiers) / cards)), first = Math.ceil((tier * cards) / tiers), around = Math.ceil(((tier + 1) * cards) / tiers) - first;
+    const t = tier / (tiers - 1), reach = (1.75 - 1.2 * t) * (0.9 + r() * 0.2), top = 3.95 + 3.85 * t + r() * 0.12, drop = 1.8 - 0.35 * t;
+    const a = ((c - first + (tier % 2) * 0.5) / around) * Math.PI * 2 + (r() - 0.5) * 0.25, half = Math.tan(Math.PI / around) * reach * 1.3;
+    for (let m = 0; m < 4; m++) {
+      const i = wood + c * 4 + m, side = uv.getX(i) < 0.25 ? -1 : 1, outer = m < 2, d = outer ? reach : 0.02, w = side * (outer ? half : 0.1 + reach * 0.3);
+      out.set([Math.sin(a) * d + Math.cos(a) * w, outer ? top - drop + side * (r() - 0.5) * 0.2 : top, Math.cos(a) * d - Math.sin(a) * w, 1], i * 4);
+    }
+  }
+  return new THREE.BufferAttribute(out, 4);
+}
+
 /** Wind for baked (merged) geometry: the sway weight is a per-vertex attribute, not local height. */
 export function windyBaked<T extends THREE.Material>(mat: T, strength: number): T {
   const uniforms = { uWindBakedStrength: { value: Number(strength.toFixed(3)) } };
@@ -157,20 +222,30 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
     shader.uniforms.uStir = brush.stir;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;\n" + WIND_GLSL + BRUSH_GLSL)
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway; attribute vec4 aPine; attribute float aKind;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
+      .replace("#include <beginnormal_vertex>", PINE_NORMAL_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
+        ${PINE_GLSL}
         {
           mat4 wm = modelMatrix;
           #ifdef USE_INSTANCING
             wm = wm * instanceMatrix;
           #endif
           vec3 at = (wm * vec4(position, 1.0)).xyz;
-          transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * aSway * uWind * vPush(at.xz, uTime)));
-          // leaf cards shiver, harder in a gust; wood samples the atlas corner (uv 0.012) and stays stiff
-          float leaf = step(0.03, uv.x) * min(1.0, aSway * 5.0) * uWind * (0.35 + vGust(at.xz, uTime));
+          float front = vFront(at.xz, uTime);
+          transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * sway * vLean(at.xz, uTime, front, uWind)));
+          // wood samples the atlas corner (uv 0.012) and stays stiff; boughs of leaves toss, low ones too, and every card shivers
+          float leafy = step(0.03, uv.x) * min(1.0, sway * 5.0), bough = dot(floor(at / 2.5), vec3(1.7, 2.9, 2.3));
+          float toss = leafy * min(uWind, 1.6) * front;
+          transformed += vLocal(mat3(wm), VWIND * (toss * (0.42 + 0.2 * sin(uTime * 3.1 + bough))));
+          transformed.y += toss * 0.24 * sin(uTime * 2.6 + bough * 1.3);
+          float leaf = leafy * uWind * (0.3 + 1.6 * front);
           transformed += leaf * 0.055 * vec3(sin(uTime * 5.3 + dot(at, vec3(2.7, 1.9, 3.3))), sin(uTime * 6.1 + dot(at, vec3(1.7, 3.1, 2.3))), sin(uTime * 4.7 + dot(at, vec3(3.1, 2.3, 1.3))));
+          #ifdef USE_COLOR
+            vColor.rgb *= mix(vec3(1.0), vTurn(front, uWind), leafy);
+          #endif
           // baked plants have forgotten their root, so height is taken from the hero's feet; wood stays put
           vec3 give = vBrush(at, step(0.03, uv.x) * (at.y - uBrush[0].z), uTime);
           transformed += vLocal(mat3(wm), give.xz);
@@ -289,11 +364,48 @@ type Planted = { x: number; z: number; near: THREE.BufferGeometry; /** undefined
 /** Plants this much past the switch keep the detail they had, so standing on the line does not flicker. */
 const LOD_HOLD = 3;
 /** Past this (m) a tree whose far shape carries a `distant` one shows that: mist hides a third of its colour by then. */
-const LOD_DISTANT = 64;
+const LOD_DISTANT = 60;
 /** The camera moves this far (m) before plants are chosen again. */
 const LOD_STEP = 2;
 /** Moved this far (m) since a chunk was last chosen, or first seen: choose it at once (a teleport, a new zone). */
 const LOD_JUMP = 12;
+
+/** A plant pushed aside, or in the wind, stays within this (m) of where it was planted, and a little more for each metre up. */
+const SWAY_ROOM = 1.5, SWAY_ROOM_UP = 0.05;
+/** A tree is measured in slices this tall (m): a crown that hangs over the camera is not in view because its trunk's box would be. */
+const SLICE = 6;
+const tri = new THREE.Box3();
+const corner = new THREE.Vector3();
+
+/** The space a plant takes up, as a stack of boxes. */
+function plantBoxes(shapes: THREE.BufferGeometry[]) {
+  const whole = new THREE.Box3();
+  for (const g of shapes) {
+    g.computeBoundingBox();
+    whole.union(g.boundingBox!);
+  }
+  const base = whole.min.y, n = Math.max(1, Math.floor((whole.max.y - base) / SLICE));
+  if (n === 1) return [whole.expandByScalar(SWAY_ROOM)];
+  const boxes = Array.from({ length: n }, () => new THREE.Box3());
+  const slice = (y: number) => Math.min(n - 1, Math.floor((y - base) / SLICE));
+  for (const g of shapes) {
+    const pos = g.getAttribute("position"), idx = g.index!;
+    for (let i = 0; i < idx.count; i += 3) {
+      tri.makeEmpty();
+      for (let k = 0; k < 3; k++) tri.expandByPoint(corner.fromBufferAttribute(pos, idx.getX(i + k)));
+      for (let k = slice(tri.min.y); k <= slice(tri.max.y); k++) boxes[k].union(tri);
+    }
+  }
+  // a triangle that crosses slices is in each of them, so each can stop at its own floor and ceiling
+  boxes.forEach((b, k) => {
+    b.min.y = Math.max(b.min.y, base + k * SLICE);
+    if (k < n - 1) b.max.y = Math.min(b.max.y, base + (k + 1) * SLICE);
+  });
+  return boxes.filter((b) => !b.isEmpty()).map((b) => {
+    const more = SWAY_ROOM_UP * (b.max.y - base);
+    return b.expandByScalar(SWAY_ROOM).expandByVector(corner.set(more, 0, more));
+  });
+}
 
 /**
  * Low's woodland: one mesh per chunk that holds every plant's near and far shape, and an index listing the one shape
@@ -301,7 +413,7 @@ const LOD_JUMP = 12;
  */
 class PlantLod {
   readonly geo = new THREE.BufferGeometry();
-  private readonly plants: { x: number; z: number; reach: number; runs: ([number, number] | null)[] }[] = [];
+  private readonly plants: { x: number; z: number; reach: number; boxes: THREE.Box3[]; runs: ([number, number] | null)[] }[] = [];
   /** every shape's triangles, back to back; the drawn index copies runs out of it */
   private readonly source: Uint16Array | Uint32Array;
   private readonly shown: Uint8Array; // 0 nothing, 1 near, 2 far, 3 distant
@@ -325,7 +437,8 @@ class PlantLod {
       const near = run(p.near);
       const far = p.far === null ? null : p.far ? run(p.far) : near;
       const runs = [null, near, far, p.distant ? run(p.distant) : far];
-      this.plants.push({ x: p.x, z: p.z, reach: p.reach, runs });
+      const boxes = plantBoxes([p.near, p.far, p.distant].filter((g) => !!g));
+      this.plants.push({ x: p.x, z: p.z, reach: p.reach, boxes, runs });
       most += Math.max(...runs.map((r) => r?.[1] ?? 0));
     }
     const all = merge(list);
@@ -337,6 +450,11 @@ class PlantLod {
     this.geo.computeBoundingSphere();
     this.geo.setDrawRange(0, 0);
     this.shown = new Uint8Array(this.plants.length);
+  }
+
+  /** Whether any plant it shows now is in view. */
+  inView(view: THREE.Frustum) {
+    return this.plants.some((p, i) => this.shown[i] > 0 && p.boxes.some((b) => view.intersectsBox(b)));
   }
 
   /** Choose every plant's shape for a camera at (px, pz). Returns whether there is anything to draw. */
@@ -369,8 +487,38 @@ class PlantLod {
   }
 }
 
+const seen = new THREE.Matrix4();
+const view = new THREE.Frustum();
+/** round a fern's root, with room for its fronds in a gust */
+const fernBall = new THREE.Sphere(new THREE.Vector3(), 2.6);
+
+/**
+ * Holds Low's chunks. One sphere round 64 m of wood crosses the view when none of its plants do, even with all of them
+ * behind the camera, so each chunk in range is asked plant by plant before it is drawn. The renderer updates a THREE.LOD
+ * with its camera before it looks at the children.
+ */
+class WoodView extends THREE.LOD {
+  private readonly chunks: readonly WoodChunk[];
+  constructor(chunks: readonly WoodChunk[]) {
+    super();
+    this.name = "wood-view";
+    this.chunks = chunks;
+  }
+  override update(camera: THREE.Camera) {
+    const all = !lowTier(); // built on Low, then switched up: a tree out of view still casts its shadow
+    view.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    for (const c of this.chunks) if (c.lod) c.mesh.visible = c.on && (all || c.lod.inView(view));
+  }
+}
+
 /** One chunk of a ChunkBatch; the last four say where, and for what distances, its plants were last chosen. */
-type WoodChunk = { mesh: THREE.Mesh; lod?: PlantLod; cx: number; cz: number; drawn: boolean; px: number; pz: number; near: number; lim: number };
+type WoodChunk = { mesh: THREE.Mesh; lod?: PlantLod; cx: number; cz: number; drawn: boolean; /** in range, with something to show */ on: boolean; px: number; pz: number; near: number; lim: number };
+
+/** Pieces merge only when they carry the same data: beside a plant that sways, a stone is told to stand still. */
+function evenSway(geos: (THREE.BufferGeometry | null | undefined)[]) {
+  if (!geos.some((g) => g?.hasAttribute("aSway"))) return;
+  for (const g of geos) if (g && !g.hasAttribute("aSway")) g.setAttribute("aSway", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count), 1));
+}
 
 /**
  * Static scatter baked into one mesh per chunk per material. All tree species share one
@@ -401,6 +549,8 @@ export class ChunkBatch implements Cullable {
     // trees (sway starts well off the ground) vary in height too; their girth, and so their collision, does not
     if (sway && sway.from >= 2) sy *= treeHeight(x, z);
     m4.compose(v.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), s.set(sc, sy, sc));
+    const stem = geo.userData.sway as typeof sway; // a plant among the stones still bends
+    sway = stem ?? sway;
     const bake = (src: THREE.BufferGeometry) => {
       const g = src.clone();
       if (sway) {
@@ -408,7 +558,7 @@ export class ChunkBatch implements Cullable {
         const a = new Float32Array(pos.count);
         for (let i = 0; i < pos.count; i++) a[i] = Math.max(0, pos.getY(i) - sway.from) / sway.scale;
         g.setAttribute("aSway", new THREE.BufferAttribute(a, 1));
-        toneLeaves(g, x, z);
+        if (!stem) toneLeaves(g, x, z);
       }
       g.applyMatrix4(m4);
       return prep(g);
@@ -417,7 +567,13 @@ export class ChunkBatch implements Cullable {
     else b.geos.push(bake(geo));
   }
   build(parent: THREE.Object3D) {
+    if ([...this.buckets.values()].some((b) => b.planted.length)) {
+      const wood = new WoodView(this.meshes);
+      parent.add(wood);
+      parent = wood;
+    }
     for (const b of this.buckets.values()) {
+      evenSway([...b.geos, ...b.planted.flatMap((p) => [p.near, p.far, p.distant])]);
       const lod = b.planted.length ? new PlantLod(b.planted) : undefined;
       const g = lod?.geo ?? mergeGeometries(b.geos, false);
       if (!g) continue;
@@ -428,7 +584,7 @@ export class ChunkBatch implements Cullable {
       mesh.name = b.key;
       tag(mesh, this.cat);
       parent.add(mesh);
-      this.meshes.push({ mesh, lod, cx: b.cx, cz: b.cz, px: Infinity, pz: Infinity, near: 0, lim: 0, drawn: true });
+      this.meshes.push({ mesh, lod, cx: b.cx, cz: b.cz, px: Infinity, pz: Infinity, near: 0, lim: 0, drawn: true, on: true });
     }
     this.buckets.clear();
   }
@@ -454,7 +610,7 @@ export class ChunkBatch implements Cullable {
     }
     stale.sort((a, b) => b.d - a.d);
     for (const s of stale.slice(0, 2)) choose(s.m);
-    for (const m of this.meshes) m.mesh.visible = ranged(m) && m.drawn;
+    for (const m of this.meshes) m.mesh.visible = m.on = ranged(m) && m.drawn;
   }
 }
 
@@ -651,6 +807,76 @@ export function bushGeo(seed: number, size = 1, atlas = false, cards = 9, grow =
   const n = 2 + Math.floor(r() * 3);
   for (let i = 0; i < n; i++) clusters.push({ x: (r() - 0.5) * 1.6 * size, y: (0.6 + r() * 0.5) * size, z: (r() - 0.5) * 1.6 * size, rad: (0.8 + r() * 0.4) * size });
   return crown(r, clusters, cards, 1.4 * size * grow, new THREE.Vector3(0, 0, 0), new THREE.Color(0xffffff), ATLAS.bush, atlas);
+}
+
+/** Wind for the stems among baked stones and stumps: `windyBaked`'s own lean at the same strength, less for a plant picked small, and nothing for the rest. */
+export function windyStems<T extends THREE.Material>(mat: T, strength: number): T {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev.call(mat, shader, renderer);
+    shader.uniforms.uTime = shared.time;
+    shader.uniforms.uWind = shared.wind;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; attribute float aSway;\n" + WIND_GLSL + GUST_GLSL)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        if (aSway > 0.0) {
+          vec2 at = (modelMatrix * vec4(position, 1.0)).xz;
+          transformed += vLocal(mat3(modelMatrix), VWIND * (${strength.toFixed(3)} * aSway * length(modelMatrix[1].xyz) * vLean(at, uTime, vFront(at, uTime), uWind)));
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => `${key.call(mat)}|stems`;
+  return mat;
+}
+
+/**
+ * Wind for the small things of a batched mesh. `aFlex` is 0 on what stands still, a vertex's height on new growth, and
+ * below 0 on a cloth's loose end. They read the same fronts as the trees at the same spot, so a gust takes them together.
+ */
+export function windyBatch<T extends THREE.Material>(mat: T): T {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = shared.time;
+    shader.uniforms.uWind = shared.wind;
+    shader.uniforms.uBrush = brush.at;
+    shader.uniforms.uStir = brush.stir;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; attribute float aFlex;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        #ifdef USE_BATCHING
+        if (aFlex != 0.0) {
+          mat4 bm = modelMatrix * batchingMatrix;
+          mat3 wm = mat3(bm);
+          vec3 at = (bm * vec4(position, 1.0)).xyz;
+          float front = vFront(bm[3].xz, uTime);
+          if (aFlex > 0.0) {
+            float tall = length(wm[1]), stem = max(0.02, aFlex * tall);
+            float bend = 0.034 * aFlex * stem * uWind * (0.4 + 13.0 * front + (0.3 + 1.4 * front) * sin(uTime * 1.9 + bm[3].x * 0.31 + bm[3].z * 0.23) + (0.15 + 1.3 * front) * sin(uTime * 6.3 + at.x * 2.1 + at.z * 1.7));
+            bend /= length(vec2(1.0, bend / (stem * 0.6)));
+            transformed += vLocal(wm, VWIND * bend);
+            transformed.y -= 0.5 * bend * bend / stem / max(1e-4, tall);
+            #ifdef USE_COLOR
+              vColor.rgb *= mix(vec3(1.0), vTurn(front, uWind), min(1.0, aFlex * 1.4));
+            #endif
+            vec3 give = vBrush(at, stem, uTime);
+            transformed += vLocal(wm, give.xz);
+            transformed.y += give.y / max(1e-4, tall);
+          } else {
+            vec3 out0 = normalize(vec3(position.x, 0.0, position.z));
+            float lee = 0.3 + 0.7 * max(0.0, dot(normalize((wm * out0).xz + 1e-4), VWIND));
+            float blow = -aFlex * min(uWind, 1.8) * lee * (0.03 + 0.42 * front) * (0.7 + 0.3 * sin(uTime * 8.0 + at.y * 9.0 + at.x * 3.0));
+            transformed += out0 * blow;
+            transformed.y += 0.55 * blow;
+          }
+        }
+        #endif`,
+      );
+  };
+  mat.customProgramCacheKey = () => "windyBatch";
+  return mat;
 }
 
 /** Ground clutter that Low draws in the same call as the trees: it samples the leaf atlas' plain patch, as their wood does. */
@@ -854,7 +1080,9 @@ export function flowerGeo(seed: number) {
     head.translate(x, h, z);
     parts.push(tint(head, color));
   }
-  return merge(parts);
+  const g = merge(parts);
+  g.userData.sway = { from: 0, scale: 1.7 };
+  return g;
 }
 
 // ---------------------------------------------------------------- instancing
@@ -872,11 +1100,21 @@ const grassBladeIndices = 18;
 /**
  * Low: the plants round the viewer as one draw, whichever blocks they were sown in. Each has its own distance to show
  * at, all of them near and fewer further off, and grows in over the last few metres, so none appears at full size.
+ * Those behind the camera are left out of the draw: `holder` is asked by the renderer before it looks at the mesh inside.
  */
 export class Gathered {
   readonly mesh: THREE.InstancedMesh;
-  private readonly all: Float32Array;
-  private readonly n: number;
+  readonly holder: THREE.LOD;
+  private tones: Float32Array;
+  /** the plants in range, grown to their distance, and which of them are in the draw now */
+  private close = new Float32Array(0);
+  private closeTones = new Float32Array(0);
+  private closeN = 0;
+  private drawn: number[] | null = null;
+  private all: Float32Array;
+  /** how far each shows, as a share of the distance asked for */
+  private reach: Float32Array;
+  private n: number;
   private x = Infinity;
   private z = Infinity;
   private dist = -1;
@@ -884,36 +1122,95 @@ export class Gathered {
     this.n = plants.length;
     this.all = new Float32Array(this.n * 16);
     plants.forEach((m, i) => m.toArray(this.all, i * 16));
+    this.tones = new Float32Array(this.n * 3).fill(1);
+    this.reach = Float32Array.from(plants, (m) => 0.45 + 0.55 * plantHash(m.elements[12], m.elements[14], 5));
     this.mesh = new THREE.InstancedMesh(part.geo, part.mat, this.n);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.holder = new THREE.LOD();
+    this.holder.userData.gathered = this;
+    this.holder.add(this.mesh);
+    this.holder.update = (camera) => this.look(camera);
+    this.fit();
     this.mesh.count = 0;
     this.mesh.receiveShadow = part.receive !== false;
     this.mesh.boundingSphere = new THREE.Sphere();
   }
+  /** More of the same plant, sown along something the player follows: these all show the whole way out. */
+  add(plants: THREE.Matrix4[], tones?: readonly Tint[]) {
+    const n = this.n + plants.length, all = new Float32Array(n * 16), reach = new Float32Array(n).fill(1), tone = new Float32Array(n * 3).fill(1);
+    all.set(this.all);
+    reach.set(this.reach);
+    tone.set(this.tones);
+    plants.forEach((m, i) => m.toArray(all, (this.n + i) * 16));
+    tones?.forEach((t, i) => tone.set(t, (this.n + i) * 3));
+    this.all = all;
+    this.reach = reach;
+    this.tones = tone;
+    this.n = n;
+    this.fit();
+    this.mesh.count = 0;
+    this.dist = -1;
+  }
+  private fit() {
+    this.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 16), 16).setUsage(THREE.DynamicDrawUsage);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.close = new Float32Array(this.n * 16);
+    this.closeTones = new Float32Array(this.n * 3);
+    this.closeN = 0;
+  }
+  /** Put these of the plants in range in the draw; with no list, all of them. */
+  private show(which: number[] | null) {
+    const k = which ? which.length : this.closeN, at = this.mesh.instanceMatrix, tone = this.mesh.instanceColor!;
+    if (which) which.forEach((i, o) => {
+      at.array.set(this.close.subarray(i * 16, i * 16 + 16), o * 16);
+      tone.array.set(this.closeTones.subarray(i * 3, i * 3 + 3), o * 3);
+    });
+    else {
+      at.array.set(this.close.subarray(0, k * 16));
+      tone.array.set(this.closeTones.subarray(0, k * 3));
+    }
+    this.drawn = which;
+    this.mesh.count = k;
+    this.mesh.visible = k > 0;
+    if (!k) return;
+    for (const a of [at, tone]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, k * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+  private look(camera: THREE.Camera) {
+    if (this.dist <= 0 || !this.closeN) return;
+    view.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    const on: number[] = [];
+    for (let i = 0; i < this.closeN; i++) {
+      fernBall.center.fromArray(this.close, i * 16 + 12);
+      if (view.intersectsSphere(fernBall)) on.push(i);
+    }
+    if (!this.drawn || on.length !== this.drawn.length || on.some((i, o) => i !== this.drawn![o])) this.show(on);
+  }
   cull(px: number, pz: number, dist: number) {
-    if (dist <= 0) return void (this.mesh.visible = false);
+    if (dist <= 0) return void (this.holder.visible = this.mesh.visible = false);
+    this.holder.visible = true;
     this.mesh.visible = this.mesh.count > 0;
     if (dist === this.dist && Math.hypot(px - this.x, pz - this.z) < 0.75) return;
     this.x = px; this.z = pz; this.dist = dist;
-    const out = this.mesh.instanceMatrix.array as Float32Array, ball = this.mesh.boundingSphere!;
+    const out = this.close, ball = this.mesh.boundingSphere!;
     let k = 0, lo = Infinity, hi = -Infinity;
     for (let i = 0; i < this.n; i++) {
       const o = i * 16, x = this.all[o + 12], z = this.all[o + 14], d = Math.hypot(x - px, z - pz);
       if (d >= dist) continue;
-      const grown = Math.min(1, (dist * (0.45 + 0.55 * plantHash(x, z, 5)) - d) / 7);
+      const grown = Math.min(1, (dist * this.reach[i] - d) / 7);
       if (grown <= 0) continue;
       for (let c = 0; c < 16; c++) out[k * 16 + c] = this.all[o + c] * (c < 12 ? grown : 1);
+      this.closeTones.set(this.tones.subarray(i * 3, i * 3 + 3), k * 3);
       lo = Math.min(lo, this.all[o + 13]); hi = Math.max(hi, this.all[o + 13]);
       k++;
     }
-    this.mesh.count = k;
-    this.mesh.visible = k > 0;
+    this.closeN = k;
+    this.show(null);
     if (!k) return;
     ball.center.set(px, (lo + hi) / 2, pz);
     ball.radius = Math.hypot(dist, (hi - lo) / 2) + 3;
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, k * 16);
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -953,7 +1250,8 @@ export class Scatter {
   build(parent: THREE.Object3D) {
     if (lowTier() && this.count && this.parts.length === 1 && this.parts[0].geo.userData.gather) {
       this.gathered = new Gathered(this.parts[0], [...this.items.values()].flat());
-      parent.add(tag(this.gathered.mesh, this.cat));
+      tag(this.gathered.mesh, this.cat);
+      parent.add(this.gathered.holder);
       this.items.clear();
       return;
     }

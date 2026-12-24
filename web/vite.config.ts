@@ -66,8 +66,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
-          // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
-          if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble))\.ts$/.test(id)) return "hearthfen";
+          // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game. The trees and flax to cut go with them.
+          if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble)|woodcutting|fibre)\.ts$/.test(id)) return "hearthfen";
           // its people: their rounds, their evening, their name plates and their bodies
           if (/\/src\/game\/(play\/(village-[^/]+|npc-plates)|engine\/crowd)\.ts$/.test(id)) return "hearthfen";
           // the sky's shaders and the fireflies: the same arrangement, for the same budget

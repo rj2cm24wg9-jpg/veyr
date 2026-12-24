@@ -5,10 +5,10 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
-import { WANTS, corrinStock, wanted } from "./hearthfen-stock.ts";
+import { BOARD_FACES, WANTS, corrinStock, wanted } from "./hearthfen-stock.ts";
 import { ITEMS, RECIPES } from "../data/items.ts";
 import { SELL_RATE } from "../data/shops.ts";
-import { signReads, HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
+import { signReads, slateLines, HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 
 function build() {
@@ -54,7 +54,7 @@ describe("Hearthfen market", () => {
     for (let z = -26; z < 4; z += 0.5) assert.ok(free(1.4, z, 0.8), `road at ${z}`);
     const shop = SHOPS.find((s) => s.id === "hf_corrin")!;
     assert.ok(free(shop.x, shop.z));
-    for (const [x, z] of [[3.9, -8.1], [5.83, -1.27]]) assert.ok(!free(x, z, 0.1), "the low boards are solid");
+    for (const [x, z] of [[3.9, -8.1], [5.83, -1.27], [3.97, -5.44]]) assert.ok(!free(x, z, 0.1), "the low boards are solid");
     const npcs = readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8");
     const stops = [...npcs.matchAll(/\{ x: (-?[\d.]+), z: (-?[\d.]+), wait/g)].map((m) => [+m[1], +m[2]]);
     assert.ok(stops.length > 20);
@@ -65,7 +65,7 @@ describe("Hearthfen market", () => {
     const { market } = build();
     for (const s of Object.values(MARKET)) assert.ok(market.covers(s.x, s.z));
     assert.ok(!market.covers(1.4, -12));
-    for (const [x, z] of [[3.9, -8.1], [5.83, -1.27]]) assert.ok(market.covers(x, z), "no grass through the low boards");
+    for (const [x, z] of [[3.9, -8.1], [5.83, -1.27], [3.97, -5.44]]) assert.ok(market.covers(x, z), "no grass through the low boards");
   });
 
   it("keeps every paper on the planks, on its own part of the sheet, and off its neighbours", () => {
@@ -87,6 +87,18 @@ describe("Hearthfen market", () => {
 });
 
 // Read on a phone from the lane, 11 cm capitals were six or seven pixels tall.
+describe("the Stone Pick's slate", () => {
+  it("says what the bench asks, whatever has been sold or bought", () => {
+    assert.deepEqual(slateLines(), ["STONE PICK", "3 FLINT", "2 WOOD", "1 FIBRE"]);
+    const source = readFileSync(new URL("./hearthfen-market.ts", import.meta.url), "utf8");
+    assert.match(source, /recipeBoards\(chalkAt\)/);
+    assert.match(source, /slateLines\(\)\.forEach/);
+    // room on the sheet for the whole slate, under the seven chalk faces
+    const [w, h] = source.match(/const SHEET = \{ w: (\d+), h: (\d+) \}/)!.slice(1).map(Number);
+    assert.ok(w >= 146 * BOARD_FACES.length && h >= 512 + 128 + 128, `${w}x${h}`);
+  });
+});
+
 describe("the signposts can be read from the lane", () => {
   it("letters every post with capitals at least 20 cm high that stay on the board", () => {
     assert.equal(SIGN_BOARD.w / SIGN_BOARD.h, 2, "the painted cell is 2:1, so anything else stretches it");

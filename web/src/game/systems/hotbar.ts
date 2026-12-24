@@ -1,4 +1,4 @@
-import { ITEMS, type ItemDef } from "../data/items.ts";
+import { PLAY_ITEMS as ITEMS, type ItemDef } from "../data/items.ts";
 
 export const HOTBAR_SIZE = 10;
 

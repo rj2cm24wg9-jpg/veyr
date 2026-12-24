@@ -14,7 +14,7 @@ import { ORES, type Ore } from "../data/mining.ts";
 import { board as slate, haltAfter, haltFrom, HALTS, reckoning, tidings, weigh } from "./seam-halts.ts";
 import { railAt, TIPS } from "./seam-line.ts";
 import { tubNote, whose } from "./seam-memory.ts";
-import { errands, weighed } from "./seam-purse.ts";
+import { errands, tradeNote, weighed } from "./seam-purse.ts";
 import { gaze } from "./seam-rock.ts";
 import type { Voice } from "./seam-sound.ts";
 import type { ZoneInteract } from "./zone";
@@ -98,7 +98,7 @@ export function rides(seat: Seat & Partial<Pick<Voice, "audio">>, players: () =>
     file();
     slate.haul = haul; slate.flare = 5;
     const main = players()[0]?.main;
-    seat.say?.(reckoning(haul, main, weighed(haul, main)));
+    seat.say?.(reckoning(haul, main, weighed(haul, main), tradeNote().own));
     // the iron of the scales, and then the count
     seat.audio?.tone(196, 0.3, "triangle", 0.12, { attack: 0.002 });
     [587, 740, 880, 1175].forEach((f, i) => seat.audio?.tone(f, 0.5, "triangle", 0.1, { delay: 0.18 + i * 0.11, attack: 0.004 }));

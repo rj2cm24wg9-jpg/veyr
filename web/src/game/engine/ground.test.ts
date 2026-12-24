@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { dampAt, DRYING, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf } from "./ground.ts";
+import { dampAt, DRYING, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
 
 for (const kind of ["turf", "soil", "rock"] as const) {
   test(`ground layer ${kind}: heights stay in 0..1 and the shade averages mid-grey`, () => {
@@ -62,4 +62,12 @@ test("the sun's glint on wet ground has a warm ceiling, so a pool never turns wh
   const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>" };
   mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
   assert.ok(shader.fragmentShader.includes(`outgoingLight += min(directionalLights[0].color * spark, vec3(${GLINT_MAX.join(", ")}));`));
+});
+
+test("lying snow is thinner on the trodden way, so the route reads in snow", () => {
+  assert.ok(TRODDEN_SNOW > 0.2 && TRODDEN_SNOW < 0.75, "thinned, but still snowed on");
+  const mat = groundy(new THREE.MeshStandardMaterial());
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>" };
+  mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  assert.ok(shader.fragmentShader.includes(`cover *= 1.0 - ${TRODDEN_SNOW} * smoothstep(0.35, 0.85, gw.y)`));
 });

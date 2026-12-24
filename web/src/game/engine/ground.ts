@@ -207,6 +207,12 @@ const SNOW = "vec3(0.56, 0.6, 0.73)";
 export const GLINT_MAX = [0.11, 0.08, 0.045] as const;
 
 /**
+ * How much of the lying snow the trodden way loses (0..1), so the lane still shows through as brown slush and the route
+ * reads in snow.
+ */
+export const TRODDEN_SNOW = 0.5;
+
+/**
  * How the ground dries: every spot lets go of its water at its own wetness, set by the noise that also places the
  * puddles (high `n` is a hollow). In full rain all of it is wet; afterwards the crowns pale first and the hollows last.
  */
@@ -272,6 +278,8 @@ if (uGrSnow > 0.001) {
   float depth = uGrSnow * (1.0 + 0.6 * smoothstep(3.0, 16.0, vGrW.y));
   float sn = grNoise(gu * 0.21 + 7.0) * 0.6 + grNoise(gu * 1.3) * 0.25 + grNoise(gu * 6.0) * 0.15;
   float cover = smoothstep(0.0, 0.22, depth * 1.12 - sn - gw.y * 0.45) * smoothstep(0.72, 0.92, vGrUp);
+  // feet keep the way thin
+  cover *= 1.0 - ${TRODDEN_SNOW} * smoothstep(0.35, 0.85, gw.y) * (0.7 + 0.6 * grNoise(gu * 0.9 + 3.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (0.9 + 0.2 * grNoise(gu * 2.6)), cover * 0.93);
   grN *= 1.0 - cover * 0.6;
   grPud *= 1.0 - cover;

@@ -11,14 +11,14 @@ import type { Ctx, Frame, put as Put } from "./props.ts";
 const HIGH = 2.1, OUT = 1.26, WOOD = 0x4f3d2b, ROPE = 0x7d6b4c;
 
 /** A stick from a to b, in the tent's own frame. */
-function pole(a: Vector3, b: Vector3, r: number, sides = 5) {
+export function pole(a: Vector3, b: Vector3, r: number, sides = 5) {
   const d = b.clone().sub(a);
   const g = new CylinderGeometry(r * 0.8, r, d.length(), sides, 1, true);
   return g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.clone().normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
 }
 
 /** Canvas has two sides: a sheet of points [columns][rows], once as seen from without and once from within, where it is dark. */
-function sheet(at: (i: number, j: number) => Vector3, cols: number, rows: number, paint: (p: Vector3, i: number, j: number, inside: boolean) => Color) {
+export function sheet(at: (i: number, j: number) => Vector3, cols: number, rows: number, paint: (p: Vector3, i: number, j: number, inside: boolean) => Color) {
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   for (const inside of [false, true]) {
     const base = pos.length / 3;

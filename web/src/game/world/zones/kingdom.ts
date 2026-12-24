@@ -14,6 +14,7 @@ import { loadModel } from "../../engine/models";
 import { meshy19Url } from "../../engine/meshy19";
 import { banditSack, buildBanditFire } from "../bandit-fire";
 import { banditCrate } from "../bandit-crate";
+import { banditGatePole } from "../bandit-gate";
 import { buildBanditSpit } from "../bandit-spit";
 import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
@@ -1074,6 +1075,11 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 285, 335, 6);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 20, 70, 7);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 100, 150, 8);
+    // the way in, where the road from the west passes between the stakes
+    for (const [z, side] of [[-76, 1], [-84.6, -1]] as const) {
+      banditGatePole(put, ctx, F(77.2, z), side);
+      col.circle(W(77.2), z, 0.3);
+    }
     // the strongbox: iron-bound oak, padlocked
     const sb = CACHE_DEFS.find((c) => c.id === "bandit_strongbox");
     if (sb) {

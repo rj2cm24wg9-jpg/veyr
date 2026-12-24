@@ -86,7 +86,7 @@ export function signReads(say: (text: string) => void, gateOpen: () => boolean) 
     x, z, r: 1.8, fallback: () => true,
     label: () => {
       const sold = mark === "trade" && receipt();
-      return `Read the sign · ${sold ? `Back in ${sold.name}` : titled(WORDS[mark])}`;
+      return sold ? `${titled(WORDS[mark])} · ${sold.name} back` : `Read the sign · ${titled(WORDS[mark])}`; // the desk's button cuts a long one off
     },
     // the market post tells of what you last sold him, then of the windfall while there is one
     act: () => say((mark === "trade" && receipt()?.text) || (mark === "trade" && !windfall.given ? "Corrin's apples are down in the lane. Gather five into his barrow." : READS[mark as keyof typeof READS](gateOpen()))),

@@ -172,7 +172,7 @@ describe("reading a signpost", () => {
     assert.equal(post().it.label(), "Read the sign · Market");
     corrinStock.sold("mat_leather", 1);
     corrinStock.bought("mat_leather", 1);
-    assert.equal(post().it.label(), "Read the sign · Back in Leather");
+    assert.equal(post().it.label(), "Market · Leather back");
     assert.equal(post().text, "1 Leather back, 3 on his counter. Stone Pick: 3 flint, 2 wood, 1 fibre.");
     const pick = RECIPES.find((r) => r.out === "wpn_stone_pick")!;
     assert.deepEqual(pick.inputs.map((i) => `${i.n} ${i.id.slice(4)}`), ["3 flint", "2 wood", "1 fibre"]);

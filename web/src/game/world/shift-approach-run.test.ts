@@ -574,3 +574,19 @@ test("struck loose, it leaps, gives you time to get out of the red, and slams do
   run(shut, 0.2, false, [front]);
   assert.deepEqual([shut.st, shut.lift], ["sealed", 0]);
 });
+
+test("however often you are caught or miss, there is a way to have it fall again, and it can be struck then", () => {
+  const out = { x: LANDING.x, z: LANDING.z - SHAFT.r - 0.4, id: "me" };
+  const r = ready(west);
+  assert.ok(r.loosen());
+  run(r, 2, true, [{ ...front, id: "me" }]);
+  assert.ok(!r.rests && r.window > 0, "caught: it comes again of itself");
+  for (let n = 0; n < 4 && !r.rests; n++) assert.ok(run(r, 12, true, [out]).includes("land"));
+  assert.ok(r.rests, "after enough of them it stays down");
+  assert.deepEqual(run(r, 15, true, [out]), []);
+  assert.ok(run(r, SHAFT.rise + 1, true, [{ ...plate, id: "me" }]).includes("wind"));
+  assert.ok(!r.rests);
+  const ev: ShaftEvent[] = [];
+  for (let t = 0; t < 6 && !ev.includes("land"); t += DT) ev.push(...r.step(DT, true, [out]));
+  assert.ok(ev.includes("land") && r.axle > 0.9 && r.loosen());
+});

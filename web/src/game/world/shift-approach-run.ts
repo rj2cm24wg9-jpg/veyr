@@ -435,6 +435,10 @@ export class ShaftRun {
   get cranky() {
     return this.st === "tell" || (this.st === "rise" && !this.carried);
   }
+  /** it lies there and will not stir of itself: to have it fall again, somebody has to wind it up */
+  get rests() {
+    return this.st === "down" && this.held;
+  }
   /** the treadle would do something now */
   get wants() {
     return this.st === "down";

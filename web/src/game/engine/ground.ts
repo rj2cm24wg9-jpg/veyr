@@ -404,8 +404,8 @@ if (uGrWet > 0.001) {
   outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.095, 0.064, 0.038) + vec3(0.006, 0.004, 0.002)) * grSheen * (0.35 + 0.65 * fres);
   outgoingLight += vec3(0.13, 0.095, 0.052) * grSpark;
   outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPool;
-  // on the mud the ring is a fainter, warmer splash
-  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.24, 0.2, 0.15) + vec3(0.024, 0.018, 0.011)) * grRing * grPath * (1.0 - grPool);
+  // on the mud the ring is a fainter, warmer splash; among photographed stones it would look stamped on, so fainter still
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.24, 0.2, 0.15) + vec3(0.024, 0.018, 0.011)) * grFake * grRing * grPath * (1.0 - grPool);
 }
 if (uGrMist > 0.001) {
   vec2 mp = vGrW.xz - uGrDrift;

@@ -651,6 +651,7 @@ function crown(r: Rand, clusters: { x: number; y: number; z: number; rad: number
   const corner = new THREE.Vector3();
   let minY = Infinity;
   let maxY = -Infinity;
+  const up = quad === ATLAS.pine ? 1.25 : 0.35; // a fir's boughs lie open to the sky; facing only outward, a wood of them went black
   for (const cl of clusters) {
     minY = Math.min(minY, cl.y - cl.rad);
     maxY = Math.max(maxY, cl.y + cl.rad);
@@ -675,7 +676,7 @@ function crown(r: Rand, clusters: { x: number; y: number; z: number; rad: number
         corner.set(px, py, pz).addScaledVector(a, sx * sz * 0.5).addScaledVector(b, sy * sz * 0.5);
         pos.push(corner.x, corner.y, corner.z);
         n.copy(corner).sub(centre).normalize();
-        n.y += 0.35;
+        n.y += up;
         n.normalize();
         nor.push(n.x, n.y, n.z);
         if (atlas) uv.push(quad[0] + (sx < 0 ? 0.035 : 0.465), quad[1] + (sy < 0 ? 0.035 : 0.465));
@@ -792,7 +793,7 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
     clusters.push({ x: 0, y: H * 0.86, z: 0, rad: spread * 0.8 + 0.5 });
   }
   const hue =
-    kind === "pine" ? new THREE.Color(0xa8b8a0) : kind === "beech" ? new THREE.Color(0xf0f0d0) : kind === "giant" ? new THREE.Color(0xe0e8c8) : new THREE.Color(0xffffff);
+    kind === "pine" ? new THREE.Color(0xa8b8a0).multiplyScalar(1.4) : kind === "beech" ? new THREE.Color(0xf0f0d0) : kind === "giant" ? new THREE.Color(0xe0e8c8) : new THREE.Color(0xffffff);
   const cardSize = kind === "giant" ? 6.5 : kind === "pine" ? 3.0 : kind === "young" ? 2.0 : 3.6;
   const cards = kind === "giant" ? 18 : kind === "pine" ? 4 : kind === "young" ? 7 : 11;
   const quad = ATLAS[kind === "giant" || kind === "young" ? "oak" : kind];

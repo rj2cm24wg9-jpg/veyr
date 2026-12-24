@@ -9,7 +9,7 @@ import { mistGeometry } from "./mist.ts";
 import { sheds } from "./roofs.ts";
 import { shoreGeometry } from "./shore.ts";
 import { pool, WATER_PARS } from "./water.ts";
-import { chopPixels, depthMap, DEPTHS, pebblePixels } from "./watertex.ts";
+import { chopPixels, depthMap, DEPTHS, pebblePixels, snagWeed } from "./watertex.ts";
 import { SKY_NOW, SKYLESS } from "./weathered.ts";
 
 test("water pictures tile, and the bed has both stones and gaps", () => {
@@ -24,10 +24,19 @@ test("water pictures tile, and the bed has both stones and gaps", () => {
 });
 
 test("a depth map holds dry land above the waterline and water below it", () => {
-  const { map, at } = depthMap({ x: -10, z: 5, w: 20, d: 40 }, 0, (x) => (x < 0 ? 0.5 : -1), 32);
-  const px = map.image.data as Uint8Array, deep = (i: number) => (px[i] / 255) * DEPTHS.span - DEPTHS.dry;
+  const whole = depthMap({ x: -10, z: 5, w: 20, d: 40 }, 0, (x) => (x < 0 ? 0.5 : -1), 32), { map, at } = whole;
+  assert.equal(map.format, THREE.RGFormat, "above Low the second channel holds what stands in the water");
+  const px = map.image.data as Uint8Array, deep = (i: number) => (px[i * 2] / 255) * DEPTHS.span - DEPTHS.dry;
   assert.ok(Math.abs(deep(2) + 0.5) < 0.02 && Math.abs(deep(29) - 1) < 0.02);
   assert.deepEqual(at.toArray(), [-10, 5, 1 / 20, 1 / 40]);
+  const held = () => Array.from({ length: 32 * 32 }, (_, i) => px[i * 2 + 1]);
+  assert.ok(held().every((v) => v === 0), "nothing stands in it yet");
+  const was = Array.from({ length: 32 * 32 }, (_, i) => px[i * 2]);
+  snagWeed(whole, 5, 25, 3);
+  const at5 = held().reduce((best, v, i, all) => (v > all[best] ? i : best), 0);
+  assert.ok(Math.abs(((at5 % 32) + 0.5) / 32 * 20 - 10 - 5) < 0.7 && Math.abs((Math.floor(at5 / 32) + 0.5) / 32 * 40 + 5 - 25) < 1.3, "the weed gathers where the trunk is");
+  assert.ok(held()[0] === 0 && was.every((v, i) => v === px[i * 2]), "and the depth is left alone");
+  assert.doesNotThrow(() => snagWeed(whole, 400, 400, 3), "a trunk off the map is nobody's");
 });
 
 test("a pool finds every hook it needs in three's own shader", () => {

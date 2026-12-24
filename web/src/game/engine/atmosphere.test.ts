@@ -4,17 +4,19 @@ import * as THREE from "three";
 import { FLAKE_MAX, flakeSprite, lieStep, MUD_SOFT, soakStep, WeatherScaffold } from "./atmosphere.ts";
 import { snowTracks } from "./snowtracks.ts";
 import { GROUND_SKY } from "./ground.ts";
+import { FALLING } from "../look/falling.ts";
 
 test("weather amount thins the drawn layer and near-zero amount clears it", () => {
   const w = new WeatherScaffold("high");
   w.setWeather("rain", 0.5, 0);
-  assert.equal(w.drawn(), 1400);
+  assert.equal(w.drawn(), FALLING.high.rain / 2);
   w.setWeather("snow", 0.5, 0);
-  assert.equal(w.drawn(), 1120);
+  assert.equal(w.drawn(), FALLING.high.snow / 2);
   w.setWeather("rain", 0.01, 0);
   assert.equal(w.drawn(), 0, "amount under the 0.02 threshold is clear sky");
   w.setWeather("rain", 2, 0);
-  assert.equal(w.drawn(), 2800, "amount clamps to the full layer");
+  assert.equal(w.drawn(), FALLING.high.rain, "amount clamps to the full layer");
+  assert.ok(FALLING.high.rain >= 900 && FALLING.high.rain * 2 <= 9000, "a full layer, and under nine thousand triangles");
 });
 
 test("the ground soaks fast and dries slowly", () => {

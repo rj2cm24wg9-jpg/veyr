@@ -60,9 +60,9 @@ function work(verb: string, land: string, axe: boolean, tier: number, seam: bool
     const trophy = recipe?.inputs.find((i) => won(i.id));
     if (recipe && trophy) {
       const boss = won(trophy.id)!;
-      const part = (i: { id: string; n: number }) => (won(i.id) ? ITEMS[i.id].name : `${i.n} ${ITEMS[i.id].name}`);
-      if (seeker.items.some((i) => i.id === trophy.id)) return `First make ${a} with ${recipe.inputs.map(part).join(" + ")}, then ${then}`;
-      return `First beat ${boss.name.split(",")[0]} in ${at(boss.zone)} for ${ITEMS[trophy.id].name}, then make ${a} with ${recipe.inputs.filter((i) => i !== trophy).map(part).join(" + ")}, and ${then}`;
+      const part = (i: { id: string; n: number }) => (won(i.id) ? ITEMS[i.id].name : `${i.n} ${ITEMS[i.id].name.replace(/ Ingot$/, "")}`);
+      if (seeker.items.some((i) => i.id === trophy.id)) return `Make ${a} (${recipe.inputs.map(part).join(", ")}), ${then}`;
+      return `Beat ${boss.name.split(",")[0]} (${at(boss.zone).replace(/^the /, "")}), make ${a} (${ITEMS[trophy.id].name}, ${recipe.inputs.filter((i) => i !== trophy).map(part).join(", ")}), ${then}`;
     }
     return `First ${recipe ? "make" : "get"} ${a}, then ${then}`;
   }
@@ -134,9 +134,9 @@ export function materialHint(id: string, seeker?: Seeker): string | null {
   const forged = id.startsWith("mat_") ? RECIPES.find((r) => r.out === id && r.station !== "hand") : undefined;
   if (shop && forged) {
     const from = forged.inputs.map((i) => `${i.n} ${ITEMS[i.id].name}`).join(" + ");
-    const far = (forged.level ?? 1) >= 5 ? ` (level ${forged.level})` : "";
+    const far = (forged.level ?? 1) >= 5 ? ` level ${forged.level}` : "";
     const buy = sold(shop, id, seeker?.crowns, seeker?.zone).replace(/^Sold at/, "buy at");
-    return `Forge it from ${from} at the ${STATION_NAMES[forged.station as Station].toLowerCase()}${far}, or ${buy}`;
+    return `Forge it (${from}, ${STATION_NAMES[forged.station as Station].toLowerCase()}${far}) or ${buy.replace(" each", "")}`;
   }
   const found = dug(id, seeker) ?? otherwise(id, seeker?.zone);
   if (!shop) return found;

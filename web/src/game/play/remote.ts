@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { bearing, cueSays, doing, gotUp, tagSays, plateY, type Box } from "./doing";
+import { bearing, cueSays, doing, gotUp, tagSays, plateY, type Box, crafted, CRAFT_SHOWS } from "./doing";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -38,6 +38,8 @@ export type NetPlayer = {
   ar?: string;
   /** pieces that matter to a boss (bosses/shift-kit.ts) */
   kt?: string;
+  /** things crafted so far; a rise is them crafting */
+  cr?: number;
 };
 
 /**
@@ -80,6 +82,7 @@ const TAG_ICONS: Record<string, string> = {
   Mining: `<path d="M13 41 29 17" stroke="${HAFT}"/><path d="M11 12C23 5 36 9 43 23C33 16 22 13 11 12Z" fill="${STEEL}" stroke="${STEEL}" stroke-width="3"/>`,
   Gathering: `<path d="M12 36C10 18 22 8 40 8C40 26 30 38 12 36Z" fill="#8a9450" stroke="#8a9450" stroke-width="3"/><path d="M7 42 30 18" stroke="#d9d3a8" stroke-width="3"/>`,
   Tending: `<path d="M24 40C10 30 6 24 6 17C6 8 19 7 24 16C29 7 42 8 42 17C42 24 38 30 24 40Z" fill="#c4764f" stroke="#c4764f" stroke-width="3"/>`,
+  Crafting: `<path d="M9 17H33C33 23 28 25 25 26V32H31V38H13V32H19V26C13 25 9 22 9 17Z" fill="${STEEL}" stroke="${STEEL}" stroke-width="3"/><path d="M30 8 40 13" stroke="${HAFT}"/>`,
   Fighting: `<path d="M9 9 34 34M39 9 14 34" stroke="${STEEL}"/><path d="M27 41 41 27M7 27 21 41" stroke="#c4764f"/>`,
   "Needs help": `<path d="M19 6h10v13h13v10H29v13H19V29H6V19h13Z" fill="#d9533a" stroke="#d9533a" stroke-width="2"/>`,
   "Up again": `<path d="M10 26 24 12 38 26M10 39 24 25 38 39" stroke="#ffe6b0"/>`,
@@ -239,6 +242,7 @@ export class RemotePlayer {
   private at = 0;
   private dur = 1;
   private ac = -1;
+  private crafts: number | null = null;
   private phase = 0;
   private weapon = "";
   private shield = 0;
@@ -430,6 +434,12 @@ export class RemotePlayer {
       } else if (this.action === "none") this.busy = Math.min(this.busy, DOING_LINGER); // done, or broken off
       else this.busy = 0; // they have turned to something else
     }
+    // crafting is done from the bag, with no action of its own
+    if (crafted(this.crafts, n.cr)) {
+      this.job = "Crafting";
+      this.busy = CRAFT_SHOWS;
+    }
+    this.crafts = n.cr ?? this.crafts;
     if ((n.ar ?? "") !== this.armour) {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
       this.armour = n.ar ?? "";

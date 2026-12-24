@@ -39,3 +39,9 @@ export function plateY(x: number, y: number, wide: number, tall: number, banner:
   const covered = !!banner && x + wide / 2 > banner.l && x - wide / 2 < banner.r && y - tall < banner.b && y > banner.t;
   return covered ? banner!.b + 2 + tall : y;
 }
+
+/** Seconds their tag reads Crafting after they make something. */
+export const CRAFT_SHOWS = 3;
+
+/** True when their count of things crafted has gone up. The first count heard is where they started, not something made. */
+export const crafted = (was: number | null, now: number | undefined) => was !== null && now !== undefined && now > was;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bearing, cueSays, doing, gotUp, tagSays, plateY } from "./doing.ts";
+import { bearing, cueSays, doing, gotUp, tagSays, plateY, crafted } from "./doing.ts";
 
 // What others are told a player is doing comes only from the action and its length, which is all that is sent.
 test("each job is named by the length Game gives it", () => {
@@ -67,4 +67,13 @@ test("a nameplate moves under the objective banner only where the banner would c
   assert.equal(plateY(420, 97, 80, 30, banner), 97); // clear below
   assert.equal(plateY(420, 30, 80, 20, banner), 30); // clear above
   assert.equal(plateY(420, 60, 80, 30, null), 60); // no banner on show
+});
+
+test("a partner has crafted only when their count goes up, never on the first one heard", () => {
+  assert.equal(crafted(null, 12), false); // joining someone who has made things before
+  assert.equal(crafted(12, 13), true);
+  assert.equal(crafted(12, 17), true); // several at once
+  assert.equal(crafted(12, 12), false);
+  assert.equal(crafted(12, 3), false);
+  assert.equal(crafted(12, undefined), false); // a client that sends no count
 });

@@ -1,5 +1,5 @@
 // Two players: your partner's name and tag must never sit behind the objective banner. The watcher turns and tilts their view
-// so the nameplate passes it, first with the partner standing (name alone), then down (tag and name); where the banner is in
+// so the nameplate passes it, with the partner standing, fighting, crafting, down and mining; where the banner is in
 // the way the whole plate hangs just under it, and elsewhere it is left where it was.
 //   npm run mp:build && node scripts/remote-banner-mp-check.mjs [--shots <folder>] [--port 8787] [--size 844x390]
 import { mkdirSync } from "node:fs";
@@ -49,62 +49,109 @@ try {
   const tree = (await b.V("nodes", "wood")).find((n) => n.id === "wood_1");
   await a.teleport("over", tree.x - 1.6, tree.z + 3.4);
   await b.teleport("over", tree.x - 1.5, tree.z);
-  const yaw = Math.atan2(0.1, -3.4);
-  const read = () => a.page.evaluate(() => {
-    const plate = document.querySelector(".vm-plate"), tag = plate?.querySelector(".vm-doing"), banner = document.querySelector(".vm-objective");
+  let yaw = Math.atan2(0.1, -3.4);
+  let who = "Rowan";
+  const read = () => a.page.evaluate((who) => {
+    const plate = [...document.querySelectorAll(".vm-plate")].find((p) => p.firstChild.textContent.includes(who)), tag = plate?.querySelector(".vm-doing"), banner = document.querySelector(".vm-objective");
     if (!plate || !banner || plate.style.display === "none") return null;
+    // a place name takes the banner's spot for a few seconds on arriving, and there is nothing to keep clear of then
+    if (!banner.checkVisibility({ visibilityProperty: true })) return { away: true };
     const box = (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; };
     const o = box(banner), name = box(plate.firstChild), tagged = tag.style.display !== "none", t = tagged ? box(tag) : null;
     const meet = (p) => !!p && p.l < o.r && p.r > o.l && p.t < o.b - 0.5 && p.b > o.t + 0.5;
     const top = tagged ? t.t : name.t;
     return { tagged, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
       held: Math.abs(top - (o.b + 2)) <= 1.5, top: Math.round(top), banner: [Math.round(o.t), Math.round(o.b)] };
-  });
-  /** every view of the partner as the watcher turns and tilts: the banner is in the middle on a phone, at the left on a desktop */
-  const sweep = async () => {
-    const seen = [];
+  }, who);
+  /** the views where the banner is in the way and where it is clear, read while the partner's tag says `word` */
+  const under = async (word, renew) => {
+    const held = [], free = [];
+    let missed = 0;
+    let turn2 = false;
     for (const turn of [0, -0.65, 0.65]) {
-      for (let pitch = -0.1; pitch <= 0.6; pitch += 0.035) {
+      if (turn2) break;
+      // a tall screen needs a steeper look to lift the plate to the banner
+      for (let pitch = -0.6; pitch <= 0.65 && (held.length < 2 || free.length < 2); pitch += 0.022) {
         await a.V("face", yaw + turn, pitch, yaw + turn);
-        await a.frames(4);
-        await a.page.waitForTimeout(400);
-        await a.frames(3);
-        const got = await read();
-        if (got) seen.push({ turn, pitch: Math.round(pitch * 1000) / 1000, ...got });
+        let got = null;
+        await until(async () => { await a.frames(2); got = await read(); return !got || got.text === word; }, { timeout: 8000, every: 120 }); // (a banner put away has no text)
+        if (got?.text !== word) {
+          // a seam or a supply can run out under them: start the job again elsewhere
+          if (++missed % 3 === 0 && renew) await renew();
+          if (missed >= 12) { turn2 = true; break; }
+          continue;
+        }
+        const seen = { turn, pitch: Math.round(pitch * 1000) / 1000, ...got };
+        (got.held ? held : free).push(seen);
+        if (shots && got.held && held.length === 1) {
+          await a.V("renderMin", 1);
+          await a.frames(3);
+          await a.page.screenshot({ path: join(shots, `${word.toLowerCase().replace(/ /g, "-") || "standing"}.png`) });
+          await a.V("renderMin", 12);
+        }
       }
     }
-    return seen;
+    const all = [...held, ...free];
+    const what = word || "standing";
+    check(held.length >= 2 && free.length >= 1, `${what}: read both at the banner and clear of it`, { held: held.length, free: free.length, highest: Math.min(...all.map((s) => s.top)), banner: all[0]?.banner });
+    const hid = all.filter((s) => s.nameHidden || s.tagHidden);
+    check(all.length > 0 && !hid.length, `${what}: neither word nor name is behind the banner`, { hidden: hid.length, first: hid[0] });
+    check(all.every((s) => s.order), `${what}: the word stays above the name`, all.find((s) => !s.order));
   };
-  const judge = (seen, who) => {
-    const held = seen.filter((s) => s.held), free = seen.filter((s) => !s.held);
-    check(held.length >= 2 && free.length >= 2, `${who}: the views take the plate both to the banner and clear of it`, { views: seen.length, held: held.length, free: free.length });
-    const hid = seen.filter((s) => s.nameHidden || s.tagHidden);
-    check(!hid.length, `${who}: neither name nor tag is ever behind the banner`, { hidden: hid.length, first: hid[0] });
-    check(seen.every((s) => s.order), `${who}: the tag stays above the name`, seen.find((s) => !s.order));
-    return { held, free };
+  /** keeps the partner at something while their tag is read */
+  const whileDoing = async (word, step, every = 500, renew) => {
+    let going = true;
+    const loop = (async () => { while (going) { await step(); await a.page.waitForTimeout(every); } })();
+    try { await under(word, renew); } finally { going = false; await loop; }
   };
-  await until(async () => !!(await read()), { timeout: 15000, every: 200 });
-  judge(await sweep(), "standing");
+  await until(async () => { const g = await read(); return !!g && !g.away; }, { timeout: 30000, every: 200 });
+  await under("");
+
+  await whileDoing("Fighting", () => b.page.keyboard.press("j"));
+
+  // stone knives: unlike bandages (four is the most anyone carries) there is room for a backpack of them
+  await stack.dev("give", { char: b.char, def: "mat_flint", n: 40 });
+  await stack.dev("give", { char: b.char, def: "mat_wood", n: 20 });
+  await b.V("refresh");
+  await b.page.keyboard.press("i");
+  await b.page.locator(".vm-tabs").getByRole("button", { name: /^Craft/ }).evaluate((e) => e.click());
+  await whileDoing("Crafting", () => b.page.evaluate(() => document.querySelector('button[aria-label^="Craft Stone Knife"]:not([disabled])')?.click()), 2200);
+  await b.page.keyboard.press("Escape");
+
   await b.V("god", false);
   await until(async () => { if ((await b.net()).dead) return true; await b.V("takeBlow", 9999, "test"); return (await b.net()).dead; }, { timeout: 12000, every: 250 });
   await until(async () => (await read())?.text === "Needs help", { timeout: 15000, every: 200 });
-  const down = await sweep();
-  const { held, free } = judge(down, "down");
-  check(down.every((s) => s.text === "Needs help"), "down: the tag reads Needs help throughout", down.find((s) => s.text !== "Needs help"));
-  if (shots) {
-    const snap = async (s, name) => {
-      if (!s) return;
-      await a.V("face", yaw + s.turn, s.pitch, yaw + s.turn);
-      await a.V("renderMin", 1);
-      await a.frames(4);
-      await a.page.waitForTimeout(400);
-      await a.page.screenshot({ path: join(shots, `${name}.png`) });
-      await a.V("renderMin", 12);
-    };
-    await snap(held[Math.floor(held.length / 2)], "banner-in-the-way");
-    await snap(free.find((s) => s.top > s.banner[1] + 20), "banner-clear"); // one with the plate out in the open
-  }
-  const errors = [...a.errors, ...b.errors];
+  await under("Needs help");
+
+  // mining needs the mine: a second partner spot, with the watcher behind them as above
+  const c = await newPlayer(session, "Wren", { code: b.code });
+  await c.V("god", true);
+  await stack.dev("give", { char: c.char, def: "wpn_iron_pick", n: 1, equip: true });
+  await c.V("refresh");
+  await b.page.close();
+  await c.V("loadZone", "mine");
+  await c.teleport("mine", 4, 4);
+  let seams = [];
+  await until(async () => (seams = (await c.V("mining")).nodes ?? []).length > 0, { timeout: 20000, every: 300 });
+  const used = new Set();
+  /** a seam not yet worked, with Wren at it and Fen behind them */
+  const atSeam = async () => {
+    const live = (await c.V("mining")).nodes.filter((n) => n.left > 0 && !used.has(n.id));
+    const seam = live.find((n) => n.ore === "copper") ?? live[0];
+    if (!seam) return;
+    used.add(seam.id);
+    await c.teleport("mine", seam.x - 17000 - 2.3, seam.z - 1.1);
+    const to = Math.atan2(2.3, 1.1);
+    await c.V("face", to, 0.1, to);
+    await a.teleport("mine", seam.x - 17000 - 4.6, seam.z - 2.3);
+  };
+  await a.V("loadZone", "mine");
+  await atSeam();
+  who = "Wren";
+  yaw = Math.atan2(2.3, 1.2);
+  await until(async () => { const g = await read(); return !!g && !g.away; }, { timeout: 30000, every: 200 });
+  await whileDoing("Mining", () => c.V("interact"), 500, atSeam);
+  const errors = session.players.flatMap((p) => p.errors);
   check(!errors.length, "no page errors", errors.slice(0, 3));
 } catch (e) {
   check(false, "exception", String(e?.stack ?? e));

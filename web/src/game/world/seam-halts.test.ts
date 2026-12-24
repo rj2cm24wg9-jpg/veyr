@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SHOPS, SELL_RATE } from "../data/shops.ts";
 import { PLAY_ITEMS } from "../data/items.ts";
-import { ORES, seamDrops, SEAMS } from "../data/mining.ts";
+import { ORES, seamDrops, SEAM_RESPAWN_SECONDS, SEAMS } from "../data/mining.ts";
+import { PORTALS } from "../data/zones.ts";
 import { Colliders } from "./collide.ts";
 import { CHAMBERS, mineFloor, mineHeadroom, mineInside } from "./mineLayout.ts";
-import { called, HALTS, reckoning, weigh, haltAfter, haltFrom, haltSigns, tidings } from "./seam-halts.ts";
+import { backIn, called, HALTS, reckoning, weigh, haltAfter, haltFrom, haltSigns, tidings } from "./seam-halts.ts";
 import { railAt, TIPS } from "./seam-line.ts";
 
 const OX = 17000;
@@ -46,8 +47,8 @@ test("the boards stand on open floor, over everybody's head and out of everybody
   const signs = haltSigns(root, floor, OX, land), p = signs.mesh.geometry.getAttribute("position"), sign = signs.mesh.geometry.getAttribute("aSign");
   assert.ok(p.count / 3 <= 760, `${p.count / 3} triangles`);
   assert.equal(root.children.length, 1, "one draw");
-  for (const { sign: z, side } of HALTS) {
-    const { x, yaw } = railAt(z), at = (k: number): [number, number] => [x + side * k * Math.cos(yaw), z - side * k * Math.sin(yaw)], [px, pz] = at(2.35);
+  for (const { sign: z, side, out } of HALTS) {
+    const { x, yaw } = railAt(z), at = (q: number, k = q + out): [number, number] => [x + side * k * Math.cos(yaw), z - side * k * Math.sin(yaw)], [px, pz] = at(2.35);
     assert.ok(mineInside(...at(2.7)));
     for (const k of [0.28, 1.35, 2.35]) assert.ok(mineHeadroom(...at(k)) > 3.25);
     for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - px, s.z - pz) > 1.7, `${s.id} is ${Math.hypot(s.x - px, s.z - pz).toFixed(2)} off`);
@@ -91,4 +92,49 @@ test("a haul is what those seams pay into the bag, at what the smith outside giv
   assert.ok(!reckoning(weigh({ graveiron: 1 }), "wpn_iron_sword").includes("Next pick"));
   assert.equal(reckoning(weigh({ tin: 1 }), "wpn_soulbreaker_pick"), "Haul weighed: nobody buys it raw. Keep it for the forge.");
   assert.equal(weigh({ stone: 4, tin: 1 }).crowns, 0);
+});
+
+test("no board hangs before the camera of whoever comes in or turns back to the work, and whoever weighs a haul has it before them", () => {
+  const signs = haltSigns(new THREE.Group(), (x, z) => mineFloor(x - OX, z), OX), p = signs.mesh.geometry.getAttribute("position"), kind = signs.mesh.geometry.getAttribute("aSign");
+  const points: THREE.Vector3[] = [], letters: THREE.Vector3[] = [];
+  for (let i = 0; i < p.count; i++) if (kind.getX(i) === 0) { const v = new THREE.Vector3().fromBufferAttribute(p, i); points.push(v); if (kind.getY(i) === 2) letters.push(v); }
+  const door = PORTALS.find((t) => t.to === "mine")!, eye = new THREE.PerspectiveCamera(), q = new THREE.Vector3();
+  assert.equal(door.tyaw, 0);
+  // the camera of Game.ts over the shoulder, which the end wall of the mine brings close behind them
+  const sees = (px: number, pz: number, yaw: number, pitch: number, [fov, aspect, shoulder, boom]: number[]) => {
+    const y = mineFloor(px, pz) + 1.55, bx = -Math.sin(yaw) * Math.cos(pitch), bz = -Math.cos(yaw) * Math.cos(pitch), rx = -Math.cos(yaw) * shoulder, rz = Math.sin(yaw) * shoulder;
+    let back = boom;
+    for (let s = 0.6; s <= boom; s += 0.3) if (pz + bz * s < 0.75 || !mineInside(px + bx * s, pz + bz * s)) { back = Math.max(0.25, s - 0.65); break; }
+    eye.fov = fov; eye.aspect = aspect; eye.updateProjectionMatrix();
+    eye.position.set(px + bx * back + rx, y + Math.sin(pitch) * back, pz + bz * back + rz);
+    eye.lookAt(px + rx * 0.9, y, pz + rz * 0.9); eye.updateMatrixWorld();
+    return points.some((v) => q.copy(v).applyMatrix4(eye.matrixWorldInverse).z < -0.1 && (q.applyMatrix4(eye.projectionMatrix), Math.abs(q.x) < 1 && Math.abs(q.y) < 1));
+  };
+  for (const lens of [[60, 16 / 9, 0.45, 5.4], [60, 844 / 390, 0.45, 5.4], [60, 21 / 9, 0.45, 5.4], [70, 390 / 844, 0, 7.2]]) for (const pitch of [0.1, 0.22, 0.3]) {
+    for (let z = door.tz; z < 10; z += 0.25) assert.ok(!sees(door.tx, z, 0, pitch, lens), `coming in, aspect ${lens[1].toFixed(2)} at ${z}`);
+    // from the scales, back to the work
+    for (let turn = -20; turn <= 20; turn += 5) assert.ok(!sees(2.63, 6.56, (turn * Math.PI) / 180, pitch, lens), `turning back, aspect ${lens[1].toFixed(2)} at ${turn} degrees`);
+  }
+  // set down by the tub, looking back at the daylight
+  for (const v of letters) {
+    const dx = v.x - 2.63, dz = 6.56 - v.z, dy = v.y - mineFloor(2.63, 6.56) - 1.6;
+    assert.ok(dz > 3 && dz < 6.2 && Math.abs(dx / dz) < 0.35 && Math.abs(dy / dz) < 0.4, `${dx.toFixed(1)} ${dy.toFixed(1)} ${dz.toFixed(1)}`);
+  }
+});
+
+test("a stop tells when all its seams of an ore are worked out, and how long until one is back", () => {
+  const iron = SEAMS.filter((s) => s.zone === "mine" && s.ore === "iron" && Math.abs(s.z - 45) < 9.5).map((s) => s.id), silver = SEAMS.filter((s) => s.zone === "mine" && s.ore === "silver" && Math.abs(s.z - 45) < 9.5).map((s) => s.id);
+  assert.ok(iron.length > 1 && silver.length);
+  const broke = (gone: Record<string, number>) => (id: string) => gone[id] ?? null;
+  const all = (ids: string[], ago: number) => Object.fromEntries(ids.map((id) => [id, ago]));
+  assert.equal(backIn(2, "iron", broke({})), 0);
+  assert.equal(backIn(2, "iron", broke(all(iron.slice(1), 5))), 0, "one still stands");
+  assert.equal(backIn(2, "iron", broke(all(iron, 5))), 3);
+  assert.equal(backIn(2, "iron", broke({ ...all(iron, 5), [iron[0]]: 100 })), 1, "the first of them");
+  assert.equal(backIn(2, "iron", broke(all(iron, SEAM_RESPAWN_SECONDS))), 0);
+  for (const [i, h] of HALTS.entries()) for (const o of h.ores) assert.ok(Number.isFinite(backIn(i, o, broke({}))), `${o} by the ${h.name}`);
+  const ago = broke(all([...iron, ...silver], 40));
+  assert.equal(tidings(2, "wpn_iron_pick", ago), "Next stop: the Cart Hall. Iron and silver: worked out, back in 2 min.");
+  assert.ok(tidings(2, "wpn_stone_pick", ago).endsWith("you need an Iron Pick."), "the pick comes first");
+  assert.ok(tidings(2, "wpn_iron_pick", broke(all(iron, 40))).endsWith("your pick will do."), "there is silver yet");
 });

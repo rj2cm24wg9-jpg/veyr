@@ -2,15 +2,17 @@
  * The stops on the Lanternvein rails, one to each of the mine's named chambers. A tub that is ridden and left to itself halts
  * at the next of them; each has a board with its name, the ore to be had there and the pick that opens it, and the lantern
  * is lit on the board of the stop the tub is making for. What a stop serves is read off the seams themselves (data/mining.ts).
- * The Lantern Room's board also tells what was hauled up to it.
+ * An ore whose seams there have all been worked out is a dark lump on the board, with how long until the first of them is
+ * back. The Lantern Room's board also tells what was hauled up to it.
  */
 import * as THREE from "three";
 import { PLAY_ITEMS } from "../data/items.ts";
-import { ORES, pickFor, SEAMS, type Ore } from "../data/mining.ts";
+import { ORES, pickFor, SEAM_RESPAWN_SECONDS, SEAMS, type Ore } from "../data/mining.ts";
 import { SELL_RATE, SHOPS } from "../data/shops.ts";
 import { tag } from "../engine/tag.ts";
 import type { Colliders } from "./collide";
 import { CHAMBERS } from "./mineLayout.ts";
+import { sinceBreak } from "./seam-memory.ts";
 import { railAt } from "./seam-line.ts";
 import { lowPost } from "./seam-low.ts";
 import { facets } from "./seam-rock.ts";
@@ -23,19 +25,19 @@ const HOP = 4;
 
 /** Where the tub halts, and the side its board stands on: clear of the seams, the lamps, both tips and whoever steps off,
  * and going down not on the side the camera looks over the shoulder from. */
-// the first stands on toward the daylight, before the eyes of whoever weighs a haul there, but no nearer the door than whoever
-// comes in by it: behind them it would hang before the camera
-const AT = [{ z: 6, side: 1, sign: 4.1 }, { z: 27, side: 1, sign: 27 }, { z: 45, side: 1, sign: 45 }, { z: 64, side: 1, sign: 64 }, { z: 83.6, side: 1, sign: 83.6 }] as const;
+// the first stands against the end of the mine, before the eyes of whoever weighs a haul there, and `out` from the rails: the
+// camera follows close behind whoever comes in at the door or turns back from the scales, and it must hang before neither
+const AT: readonly { z: number; side: number; sign?: number; out?: number }[] = [{ z: 6, side: 1, sign: 1.8, out: 1.4 }, { z: 27, side: 1 }, { z: 45, side: 1 }, { z: 64, side: 1 }, { z: 83.6, side: 1 }];
 const CALLED: Partial<Record<Ore, string>> = { blackiron: "black iron", graveiron: "grave iron" };
 export const called = (ore: Ore) => CALLED[ore] ?? ore;
 
 const best = (a: Ore, b: Ore) => ORES[b].tier - ORES[a].tier;
 const near = (z: number) => AT.reduce((n, h, i) => (Math.abs(h.z - z) < Math.abs(AT[n].z - z) ? i : n), 0);
-export const HALTS = (AT as readonly { z: number; side: number; sign: number }[]).map(({ z, side, sign }, i) => {
+export const HALTS = AT.map(({ z, side, sign = z, out = 0 }, i) => {
   // the seams nearer this stop than any other, the hardest ore first; four are as many as the board has room for
   const ores = [...new Set(SEAMS.filter((s) => s.zone === "mine" && near(s.z) === i).map((s) => s.ore))].sort(best).slice(0, 4);
   const tier = ORES[ores[0]].tier;
-  return { z, side, sign, name: CHAMBERS[i].name.replace(/^The /, ""), ores, tier, pick: pickFor(tier) ?? `Tier ${tier} pick` };
+  return { z, side, sign, out, name: CHAMBERS[i].name.replace(/^The /, ""), ores, tier, pick: pickFor(tier) ?? `Tier ${tier} pick` };
 });
 
 /** The stop a tub at `z` will make, going that way at `v`: the first it can brake for, and further off than `least`. */
@@ -47,12 +49,21 @@ export function haltAfter(z: number, way: number, v = 0, least = 0): number {
 /** The one somebody getting on there would be taken to. */
 export const haltFrom = (z: number, way: number) => haltAfter(z, way, 0, HOP);
 
+/** Minutes until there is a seam of that ore by that stop again, or 0 with one standing. Seams are each player's own, and this
+ *  goes by when they broke them (seam-memory.ts): one there is no note of is taken to be there. */
+export function backIn(i: number, ore: Ore, ago: (id: string) => number | null = sinceBreak): number {
+  const waits = SEAMS.filter((s) => s.zone === "mine" && s.ore === ore && near(s.z) === i).map((s) => Math.max(0, SEAM_RESPAWN_SECONDS - (ago(s.id) ?? Infinity)));
+  return Math.ceil(Math.min(...waits) / 60);
+}
+
 const pickIn = (held?: string) => { const d = held === undefined ? undefined : PLAY_ITEMS[held]; return d?.moveset.includes("pick") ? d.tier : 0; };
 /** What to tell whoever rides there with this in their hand. */
-export function tidings(i: number, held?: string) {
+export function tidings(i: number, held?: string, ago?: (id: string) => number | null) {
   const { name, ores, tier, pick } = HALTS[i], can = pickIn(held);
   const top = ores.filter((o) => ORES[o].tier === tier).map(called);
   const what = top.length > 1 ? `${top.slice(0, -1).join(", ")} and ${top.at(-1)}` : top[0];
+  const wait = Math.min(...ores.filter((o) => ORES[o].tier === tier).map((o) => backIn(i, o, ago)));
+  if (wait && can >= tier) return `Next stop: the ${name}. ${what[0].toUpperCase()}${what.slice(1)}: worked out, back in ${wait} min.`;
   const need = `you need ${tier >= 6 ? "the" : /^[AEIOU]/.test(pick) ? "an" : "a"} ${pick}`;
   return `Next stop: the ${name}. ${what[0].toUpperCase()}${what.slice(1)}: ${can >= tier ? "your pick will do" : need}.`;
 }
@@ -91,7 +102,7 @@ function paint() {
   };
   const DISPLAY = 'Cinzel, "Iowan Old Style", Palatino, Georgia, serif', PLAIN = '"Alegreya Sans", "Avenir Next", system-ui, sans-serif';
   /** One board: its name, a lump of each ore over a word about it, and a line along the foot. */
-  const write = (i: number, name: string, ores: readonly (readonly [Ore, string])[], foot: string) => {
+  const write = (i: number, name: string, ores: readonly (readonly [Ore, string, number?])[], foot: string) => {
     g.save();
     g.translate((i % 2) * CELL[0], Math.floor(i / 2) * CELL[1]);
     g.fillStyle = "#33241a"; g.fillRect(0, 0, ...CELL);
@@ -100,45 +111,63 @@ function paint() {
     g.strokeStyle = "#a8843f"; g.lineWidth = 6; g.strokeRect(9, 9, CELL[0] - 18, CELL[1] - 18);
     g.fillStyle = "#f2e4c4"; word(name.toUpperCase(), 256, 50, 66, 466, DISPLAY);
     const step = 460 / ores.length;
-    for (const [k, [ore, about]] of ores.entries()) {
+    for (const [k, [ore, about, wait]] of ores.entries()) {
       const x = 26 + step * (k + 0.5), y = 113, r = 30;
       // the ore as it sits in the seam: a cut lump, light on one side
       const p = [0, 1, 2, 3, 4].map((n) => [x + r * Math.sin(n * 1.257 + k), y - r * Math.cos(n * 1.257 + k)]);
-      const col = new THREE.Color(ORES[ore].color);
+      // or, worked out, the dark hollow it came from, edged in its colour, with the minutes until it is back
+      const col = new THREE.Color(wait ? 0x120c09 : ORES[ore].color);
       p.forEach((a, n) => {
         const b = p[(n + 1) % 5];
         g.fillStyle = `#${col.clone().multiplyScalar(0.62 + 0.38 * Math.max(0, Math.cos(n * 1.257 + k + 1.3))).getHexString()}`;
         g.beginPath(); g.moveTo(x - 5, y - 6); g.lineTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.closePath(); g.fill();
       });
-      g.fillStyle = "#f2e4c4"; word(about, x, 166, 40, step - 8, PLAIN);
+      if (wait) {
+        g.strokeStyle = `#${new THREE.Color(ORES[ore].color).getHexString()}`; g.lineWidth = 4; g.lineJoin = "round";
+        g.beginPath(); for (const [a, b] of p) g.lineTo(a, b); g.closePath(); g.stroke();
+        g.fillStyle = "#f2e4c4"; word(`${wait}m`, x, y + 2, 34, 46, PLAIN);
+      }
+      g.fillStyle = wait ? "#a08c6c" : "#f2e4c4"; word(about, x, 166, 40, step - 8, PLAIN);
     }
     g.fillStyle = "#e3b95c"; word(foot, 256, 216, 44, 450, PLAIN);
     g.restore();
   };
-  const own = (i: number) => write(i, HALTS[i].name, HALTS[i].ores.map((o) => [o, called(o)] as const), HALTS[i].pick);
+  const waits = HALTS.map((h) => h.ores.map(() => 0));
+  const own = (i: number) => write(i, HALTS[i].name, HALTS[i].ores.map((o, k) => [o, called(o), waits[i][k]] as const), HALTS[i].pick);
   HALTS.forEach((_, i) => own(i));
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
+  let hauled = false;
+  /** What is worked out, minute by minute; a board is painted again only when it has something else to say. */
+  const tally = () => {
+    for (const [i, h] of HALTS.entries()) {
+      const now = h.ores.map((o) => backIn(i, o));
+      if (now.join() === waits[i].join()) continue;
+      waits[i] = now;
+      if (i || !hauled) { own(i); map.needsUpdate = true; }
+    }
+  };
   /** The Lantern Room's board tells the last haul weighed there, or with none, what it always does. */
   const chalk = (last: Haul | null) => {
+    hauled = !!last;
     if (last) write(0, "Haul weighed", last.ores.slice(0, 5).map(([o, n]) => [o, `${n} ${called(o)}`] as const), last.crowns ? `Worth ${crown(last.crowns)} at ${BUYER.name}` : "Keep it for the forge");
     else own(0);
     map.needsUpdate = true;
   };
-  return { map, chalk };
+  return { map, chalk, tally };
 }
 
 /** Stands the boards beside the rails. `light(i, dt)` lights the lantern of that stop, or none for -1. */
 export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) => number, ox: number, solids?: Colliders) {
   const { n, position, color, lump } = facets(SIGN_MESH);
   const pos: number[] = [], col: number[] = [], uv: number[] = [], sign: number[] = [];
-  const m = new THREE.Matrix4(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const m = new THREE.Matrix4(), aside = new THREE.Matrix4(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const own = { half: 0.84, high: 0.42, x: 1.35, y: 2.45, thick: 0.047 }; // the board of ore_tub.py
   const blank = [0.75, 0.17];
   for (const [i, h] of HALTS.entries()) {
     const { x, yaw } = railAt(h.sign);
-    m.makeRotationAxis(up, h.side < 0 ? yaw + Math.PI : yaw).setPosition(x, ground(ox + x, h.sign), h.sign);
+    m.makeRotationAxis(up, h.side < 0 ? yaw + Math.PI : yaw).setPosition(x, ground(ox + x, h.sign), h.sign).multiply(aside.makeTranslation(h.out, 0, 0));
     for (let k = 0; k < n; k++) {
       v.fromArray(position, k * 3).applyMatrix4(m);
       pos.push(...v.toArray()); col.push(color[k * 3], color[k * 3 + 1], color[k * 3 + 2]); uv.push(...blank);
@@ -163,7 +192,7 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
   geo.computeBoundingSphere();
   const uLit = { value: HALTS.map(() => 0) };
   const sheet = typeof document === "undefined" ? null : paint();
-  let told = board.haul;
+  let told = board.haul, look = 0;
   if (told) sheet?.chalk(told);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: sheet?.map ?? null });
   mat.onBeforeCompile = (shader) => {
@@ -190,6 +219,7 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
       board.flare = Math.max(0, board.flare - dt);
       for (let i = 0; i < all.length; i++) all[i] += Math.max(-dt * 3, Math.min(dt * 5, (i === 0 && board.flare ? 1.6 : i === on ? 1 : 0) - all[i]));
       if (told !== board.haul) sheet?.chalk(told = board.haul);
+      if ((look -= dt) < 0) { look = 1; sheet?.tally(); }
     },
     lit: () => uLit.value.map((l) => l > 0.5).indexOf(true),
   };

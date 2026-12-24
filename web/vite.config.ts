@@ -67,7 +67,7 @@ export default defineConfig({
         manualChunks(id) {
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
-          if (/\/src\/game\/(world\/hearthfen-[^/]+|(world|data)\/second-bell|systems\/timber)\.ts$/.test(id)) return "hearthfen";
+          if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble))\.ts$/.test(id)) return "hearthfen";
           // its people: their rounds, their evening, their name plates and their bodies
           if (/\/src\/game\/(play\/(village-[^/]+|npc-plates)|engine\/crowd)\.ts$/.test(id)) return "hearthfen";
           // The fire library is third-party and seldom changes: its own cached chunk, loaded with the game as before.

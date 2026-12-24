@@ -6,7 +6,7 @@ import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/dat
 import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
-import { homesteadHint, materialHint, nextStep, stationHint, type Seeker } from "./materialHint.ts";
+import { homesteadHint, levelHint, materialHint, nextStep, stationHint, type Seeker } from "./materialHint.ts";
 import { handBackAfterUpgrade, type ToolUpgrade } from "../game/play/tool-upgrade.ts";
 
 type Craft = Hud["crafts"][number];
@@ -37,12 +37,15 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
   const seeker: Seeker = { zone: hud.zone, items: hud.items };
   // a tool you already carry: lead with the next rung instead of where to make a second one
-  const next = sel && !sel.up ? nextStep(sel.c.out, seeker, (id) => crafts.find((c) => c.id === id && c.locked)?.level ?? null) : null;
+  const next = sel && !sel.up ? nextStep(sel.c.out, seeker, (id) => { const c = crafts.find((r) => r.id === id && r.locked); return c ? levelHint(c.level, hud) : null; }) : null;
   // away from the station: which one to walk to (homestead pieces say their own piece)
   const goTo = sel && !sel.up && !sel.c.can && !sel.c.stationLock && !sel.c.stationNeed ? stationHint(sel.c.station, hud.zone) : null;
   // a homestead recipe locked only for want of the piece (a level or realm lock says so itself)
   const home = sel && !sel.up && sel.c.stationNeed && sel.c.stationLock === `Requires ${sel.c.stationNeed}` ? homesteadHint(sel.c.stationNeed, hud.stationUpgrades.map((u) => u.name)) : null;
   const walk = home ?? (goTo && `Craft this at ${goTo}`);
+  const lockNote = sel && !sel.up && sel.c.locked ? `Unlocks ${levelHint(sel.c.level, hud)}` : null;
+  // with every material in hand the lock is what stands in the way, so it leads the panel
+  const lockFirst = !!lockNote && !next && !!sel && !sel.up && sel.c.inputs.every((i) => i.have >= i.n);
   // with every material in hand the walk is the next step, so it leads the panel
   const walkFirst = !!walk && !!sel && !sel.up && sel.c.inputs.every((i) => i.have >= i.n);
 
@@ -147,12 +150,13 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
               {/* short of something: what to fetch comes above the flavour text, where a phone can see it */}
               {next && <p className="vm-craft-where vm-craft-next" style={{ color: "var(--gold)" }}>{next}</p>}
+              {lockFirst && <p className="vm-craft-where need">{lockNote}</p>}
               {walkFirst && !next && <p className="vm-craft-where need">{walk}</p>}
               <Needs inputs={sel.c.inputs} quantity={n} seeker={next ? undefined : seeker} />
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
               {!walkFirst && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : walk ?? `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
-              {selLock && !home && <p className="vm-craft-where need">{selLock}</p>}
-              {sel.c.locked && <p className="vm-craft-where need">Unlocks at level {sel.c.level}</p>}
+              {selLock && !home && !(lockNote && selLock.startsWith("Unlocks")) && <p className="vm-craft-where need">{selLock}</p>}
+              {lockNote && !lockFirst && <p className="vm-craft-where need">{lockNote}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}
             </div>
             <div className="vm-craft-act">

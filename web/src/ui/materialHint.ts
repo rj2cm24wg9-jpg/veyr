@@ -134,7 +134,7 @@ const aan = (name: string) => `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;
  * `made` is the tool on screen; null when it is not yours, or you already carry a better one.
  * `locked` is the crafting list's level lock on that next recipe.
  */
-export function nextStep(made: string, seeker: Seeker, locked: (recipe: string) => number | null = () => null): string | null {
+export function nextStep(made: string, seeker: Seeker, locked: (recipe: string) => string | null = () => null): string | null {
   const kind = toolKind(made);
   if (!kind || !seeker.items.some((i) => i.id === made)) return null;
   const tier = ITEMS[made].tier;
@@ -149,6 +149,12 @@ export function nextStep(made: string, seeker: Seeker, locked: (recipe: string) 
     const hint = materialHint(missing.id, seeker) ?? "keep looking";
     return `Next, ${aan(next.name)}: ${ITEMS[missing.id].name} ${held(missing.id)}/${missing.n}. ${hint}`;
   }
-  const level = locked(next.id);
-  return `Next: craft ${aan(next.name)} at ${stationHint(next.station, seeker.zone) ?? "your bag"}${level ? `, at level ${level}` : ""}`;
+  const lock = locked(next.id);
+  return `Next: craft ${aan(next.name)} at ${stationHint(next.station, seeker.zone) ?? "your bag"}${lock ? `, ${lock}` : ""}`;
+}
+
+/** How far off a level lock is. Experience comes from fights and tasks, never from gathering. */
+export function levelHint(need: number, at: { level: number; xp: number; xpHi: number }): string {
+  const short = at.xpHi - at.xp;
+  return need === at.level + 1 && short > 0 ? `at level ${need}: ${short} XP more from fights or tasks` : `at level ${need}: fights and tasks give XP`;
 }

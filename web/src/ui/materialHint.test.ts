@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { homesteadHint, materialHint, nextStep, stationHint } from "./materialHint.ts";
+import { homesteadHint, levelHint, materialHint, nextStep, stationHint } from "./materialHint.ts";
 import { BASE_RECIPES, RECIPES } from "../game/data/items.ts";
 
 test("every ingredient of every recipe says where to get it", () => {
@@ -60,7 +60,7 @@ test("a tool you carry leads on to the next one: what it still wants, then where
   assert.equal(nextStep("wpn_stone_pick", bag()), null);
   assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1])), "Next, a Copper Pick: Copper 0/4. Mine in Hearthfen with your Stone Pick");
   assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2])), "Next: craft a Copper Pick at Mara's Forge in Hearthfen");
-  assert.match(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2]), () => 2) ?? "", /, at level 2$/);
+  assert.match(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2]), () => "at level 2") ?? "", /, at level 2$/);
   assert.match(nextStep("wpn_copper_pick", bag(["wpn_copper_pick", 1])) ?? "", /^Next, an Iron Pick: /);
   assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["wpn_copper_pick", 1])), null);
   assert.equal(nextStep("wpn_stone_knife", bag(["wpn_stone_knife", 1])), null);
@@ -69,4 +69,9 @@ test("a tool you carry leads on to the next one: what it still wants, then where
 test("seam ore with the pick still in the bag says to equip it", () => {
   assert.match(materialHint("mat_silver", bag(["wpn_iron_pick", 1])) ?? "", /^Equip your Iron Pick, then mine a seam in /);
   assert.match(materialHint("mat_silver", bag(["wpn_iron_pick", 1, true])) ?? "", /^Mine a seam in .* with your Iron Pick/);
+});
+
+test("a level lock says how much experience is left and where it comes from", () => {
+  assert.equal(levelHint(2, { level: 1, xp: 40, xpHi: 100 }), "at level 2: 60 XP more from fights or tasks");
+  assert.equal(levelHint(9, { level: 1, xp: 40, xpHi: 100 }), "at level 9: fights and tasks give XP");
 });

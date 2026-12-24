@@ -2453,6 +2453,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       root: world.root, ground: world.terrain.dig, heightAt: world.terrain.heightAt, lawnMaterial: world.terrain.mesh.material as THREE.Material, low: quality === "low",
       groundAt, dust, sparks,
       gate: () => !!flags.gate,
+      nodes: world.nodes,
       standing: (x, z) => !!world?.col.hit(x, z, 0.45) || piecesNear(homestead, null, { x, z }, 1.5).length > 0,
       clear: (x, z) => world!.col.resolve(x, z, 0.42),
       count: (id) => countOf(items, id),
@@ -10483,6 +10484,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             const backend = o.realm.backend as SoloBackend;
             for (const [id, n] of materials) await backend.exec("select vm_add_item($1, $2, $3)", [o.charId, id, n]);
             setItems((await o.realm.character(o.charId)).items);
+          },
+          signs: (x: number, z: number) => digging?.field.signs(x, z, 8) ?? [],
+          /** Opens blocks unpaid and unsaved, and stands the player below: to look at what lies deep without an hour's digging. */
+          delve: (cells: [number, number, number][], stand?: [number, number, number]) => {
+            for (const c of cells) if (digging?.field.dig(c)) digging.view.touch(c);
+            if (stand) { [P.x, P.y, P.z] = stand; snapCam(); }
           },
           /** the last blows that connected, as `HitEvent`s (CB-00) */
           hits: () => hitEvents.map((e) => ({ ...e, at: { ...e.at } })),

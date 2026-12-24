@@ -3,7 +3,9 @@ import { blow, blowsFor, hash3, heapFits, isOre, LAYERS, layerAt, type Matter, M
 import { DigView, type Lawn } from "../engine/digMesh.ts";
 import { loadModel } from "../engine/models.ts";
 import type { Particles } from "../engine/particles.ts";
+import { ORES, type Ore } from "../data/mining.ts";
 import { DigField } from "../world/digField.ts";
+import type { Sign } from "../world/geology.ts";
 import { landRefusal, wallGround } from "../world/digProtection.ts";
 import { pointInPlot } from "../systems/homestead.ts";
 import type { GroundChange, GroundResult, GroundSave } from "../../net/dig-save.ts";
@@ -17,6 +19,8 @@ export const PROSPECT_LEVEL = 3;
 export const LAMP_COST = [["mat_wood", 1], ["mat_fibre", 1]] as const;
 const LAMP_ID = "lamp";
 const GRAVITY = 22;
+/** The blocks of grass round a sign of ore that are bare. */
+const BARREN = [-2, -1, 0, 1, 2].flatMap((a) => [-2, -1, 0, 1, 2].map((c) => [a, c])).filter(([a, c]) => Math.hypot(a, c) < 2.4);
 
 export type DigHud = {
   /** Metres under the grass, and the layer that is; null while on the surface. */
@@ -36,6 +40,8 @@ export type DigHost = {
   low: boolean;
   groundAt: (x: number, z: number) => number;
   gate: () => boolean;
+  /** What stands on the land to be gathered; ore among it is the top of a vein. */
+  nodes: readonly { kind: string; x: number; z: number }[];
   /** Something with its own collision stands here: a trunk, a boulder, a seam. */
   standing: (x: number, z: number) => boolean;
   clear: (x: number, z: number) => { x: number; z: number };
@@ -143,14 +149,18 @@ export class Digging {
   private lampGeo: THREE.BufferGeometry | null = null;
   private plants: { mesh: THREE.Mesh; box: THREE.Box3 }[] | null = null;
   private undo: (() => void)[] = [];
+  /** Loose ore in the grass: all there is on this land, what is left of it round about, and where the player was when that was looked for. */
+  private loose: readonly Sign[] = [];
+  private signs: readonly Sign[] = [];
+  private signsAt: { x: number; z: number } | null = null;
 
   constructor(host: DigHost) {
     this.host = host;
     const height = host.heightAt;
     this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot, gate: host.gate }));
-    this.field.firm = wallGround;
+    this.field.lie(this.field.seed, wallGround, host.nodes.flatMap(({ kind, x, z }) => (kind in ORES && kind !== "stone" ? [{ ore: kind as Ore, x, z }] : [])));
     const lump = new THREE.OctahedronGeometry(0.2, 0);
-    this.view = new DigView(this.field, { lawnMaterial: host.lawnMaterial, lawnAt: host.ground.lawnAt, hide: host.ground.hide, lump, maxLumps: host.low ? 48 : 160 });
+    this.view = new DigView(this.field, { lawnMaterial: host.lawnMaterial, lawnAt: host.ground.lawnAt, hide: host.ground.hide, lump, maxLumps: host.low ? 48 : 160, coarse: host.low });
     // nothing flies into a pack before it is known to be in it
     this.view.held = (cell) => this.waiting(cell);
     host.root.add(this.view.group);
@@ -178,10 +188,14 @@ export class Digging {
     this.field.season = Math.floor(Date.now() / 86400000 / SEASON_DAYS);
     const saved = await store.load();
     if (mine !== this.epoch) return;
+    const { minX, maxX, minZ, maxZ } = this.field.bounds;
+    this.loose = this.field.signs((minX + maxX) / 2, (minZ + maxZ) / 2, Math.hypot(maxX - minX, maxZ - minZ) / 2);
+    this.barren = new Set(this.loose.flatMap(({ at: [i, , l] }) => BARREN.map(([a, c]) => i + a + "," + (l + c))));
     this.field.loadStarterCut(saved.starter);
     for (const part of saved.parts) this.field.load(part);
     this.store = store;
-    if (this.field.size) { this.view.refresh(); this.clearPlants(); this.syncLamps(); }
+    if (this.field.size) { this.view.refresh(); this.syncLamps(); }
+    this.clearPlants();
   }
   close() {
     this.field.clear();
@@ -189,7 +203,8 @@ export class Digging {
     for (const u of this.undo.splice(0).reverse()) u();
     this.aimed = this.wear = this.way = null;
     this.unsaved = [];
-    this.feet = null;
+    this.feet = this.signsAt = null;
+    this.signs = this.loose = [];
     this.snug = false;
     this.outline.visible = this.crack.visible = this.dark.visible = false;
     this.syncLamps();
@@ -302,7 +317,9 @@ export class Digging {
     if (why) return { text: why, can: false };
     if (!blow(m, power)) return { text: `${d.name} · needs ${d.tier <= 2 ? "a Stone Pick" : d.tier === 3 ? "a Copper Pick" : d.tier === 4 ? "an Iron Pick" : `a tier ${d.tier} pick`}`, can: false };
     const left = blowsFor(m, power), done = this.wear?.key === aim.cell.join() ? this.wear.hits : 0;
-    return { text: `${d.rock > 0.5 ? "Mine" : "Dig"} ${d.name.toLowerCase()}${done ? ` · ${Math.max(1, Math.ceil(left - done / blow(m, power)))} left` : ""}`, can: true };
+    const sign = under ? undefined : this.signs.find(({ at }) => Math.hypot(at[0] - aim.cell[0], at[2] - aim.cell[2]) < 2.3);
+    const more = done ? ` · ${Math.max(1, Math.ceil(left - done / blow(m, power)))} left` : sign ? ` · loose ${MATTER[sign.ore].name.toLowerCase()} here` : "";
+    return { text: `${d.rock > 0.5 ? "Mine" : "Dig"} ${d.name.toLowerCase()}${more}`, can: true };
   }
   get target() { return this.aimed; }
   /** Nothing is aimed at until `look` finds a block again, so no block is put back where the player was looking earlier. */
@@ -365,7 +382,7 @@ export class Digging {
   private waiting(cell: string) { return this.unsaved.some((u) => u.c.join() === cell); }
   private redraw(c: Cell) {
     this.view.touch(c);
-    if (Math.abs(this.field.depth(...c)) < 1.6) this.clearPlants(c);
+    if (Math.abs(this.field.depth(...c)) < 1.6) { this.clearPlants(c); this.signsAt = null; }
     this.syncLamps();
   }
   /** A practised miner hears metal ring through the rock. */
@@ -466,6 +483,12 @@ export class Digging {
     if (!this.active) return;
     const under = this.under(p);
     if (!under && !this.field.near(p.x, p.z, 1)) this.way = { x: p.x, y: p.y, z: p.z };
+    if (!under && !(this.signsAt && Math.hypot(this.signsAt.x - p.x, this.signsAt.z - p.z) < 8)) {
+      this.signsAt = { x: p.x, z: p.z };
+      const far = this.host.low ? 30 : 60;
+      this.signs = this.loose.filter(({ at: [i, , l] }) => Math.hypot(i + 0.5 - p.x, l + 0.5 - p.z) < far && !this.field.touched(i, l) && !this.host.standing(i + 0.5, l + 0.5));
+      this.view.strew(this.signs);
+    }
     const tight = this.cramped(p);
     this.snugT = tight === this.snug ? 0 : this.snugT + dt;
     if (this.snugT > (tight ? 0.12 : 0.4)) { this.snug = tight; this.snugT = 0; }
@@ -523,6 +546,8 @@ export class Digging {
     this.lampMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** Nothing much grows over a vein that has reached the turf: the bare patch is what a prospector looks for. */
+  private barren = new Set<string>();
   /** Grass, ferns and flowers go with the turf they grew on. */
   private clearPlants(only?: Cell) {
     const f = this.field;
@@ -537,11 +562,13 @@ export class Digging {
     }
     const gone = (x: number, y: number, z: number) => {
       const i = Math.floor(x), l = Math.floor(z);
-      if (only ? i !== only[0] || l !== only[2] : !f.touched(i, l)) return false;
+      if (only ? i !== only[0] || l !== only[2] : !f.touched(i, l) && !this.barren.has(i + "," + l)) return false;
       const h = f.height(x, z), j = Math.floor(f.height(i + 0.5, l + 0.5) - 0.5);
+      if (!only && y > h - 1.5 && y < h + 1.9 && this.barren.has(i + "," + l)) return true;
       return y > h - 1.5 && y < h + 1.9 && (f.change(i, j, l) !== undefined || f.change(i, j + 1, l) !== undefined);
     };
-    const cols = only ? null : f.cells().map(([k]) => f.cellOf(k));
+    const cols = only ? null : [...f.cells().map(([k]) => f.cellOf(k)), ...[...this.barren].map((k): Cell => { const [i, l] = k.split(",").map(Number); return [i, 0, l]; })];
+    if (cols && !cols.length) return;
     for (const { mesh, box } of this.plants) {
       const hit = (c: Cell) => c[0] + 1 > box.min.x && c[0] < box.max.x && c[2] + 1 > box.min.z && c[2] < box.max.z;
       if (only ? !hit(only) : !cols!.some(hit)) continue;

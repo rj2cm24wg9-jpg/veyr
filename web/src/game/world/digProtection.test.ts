@@ -51,7 +51,7 @@ test("the Green Gate cannot be passed from below while it is shut, and its wall 
   open = false;
   try {
     // from one edge of the country to the other, at every depth: no block gives way, and no old hollow leads through
-    f.firm = wallGround;
+    f.lie(11, wallGround);
     for (let z = BOUNDS.minZ; z < BOUNDS.maxZ; z += 1) for (const [i, l] of between(z)) for (let j = -1; j >= -DEPTH; j--) {
       assert.match(f.digIssue([i, j, l])!, /Green Gate/, `${i}, ${j}, ${l}`);
     }

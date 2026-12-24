@@ -78,33 +78,14 @@ export function noise3(x: number, y: number, z: number, seed: number) {
     mix(mix(h(0, 0, 1), h(1, 0, 1), u), mix(h(0, 1, 1), h(1, 1, 1), u), v), w);
 }
 
-/** Veins sit one to a cell of this size, so a miner is never far from one and never tripping over them. */
-const VEIN = 6;
-const LODES: readonly (readonly [Ore, number])[][] = [
-  [["copper", 5], ["tin", 3], ["coal", 2]],
-  [["coal", 4], ["iron", 3], ["amethyst", 1], ["tin", 2]],
-  [["iron", 4], ["silver", 3], ["gold", 2], ["amethyst", 1]],
-  [["blackiron", 4], ["gold", 2], ["sapphire", 1], ["ruby", 1]],
-  [["graveiron", 5], ["blackiron", 2], ["ruby", 1], ["sapphire", 1]],
+/** Which ores each layer holds, and how often a vein there is one of them. How they lie is in world/geology.ts. */
+export const LODES: readonly (readonly [Ore, number])[][] = [
+  [["copper", 46], ["tin", 28], ["coal", 26]],
+  [["iron", 38], ["coal", 30], ["tin", 14], ["amethyst", 10], ["copper", 8]],
+  [["silver", 38], ["iron", 32], ["gold", 17], ["amethyst", 13]],
+  [["blackiron", 48], ["gold", 22], ["sapphire", 16], ["ruby", 14]],
+  [["graveiron", 54], ["blackiron", 20], ["ruby", 13], ["sapphire", 13]],
 ];
-
-/** The ore in a block, if a vein runs through it. `depth` is metres below the grass at the block's middle. */
-export function oreAt(i: number, j: number, l: number, depth: number, seed: number): Ore | null {
-  if (depth < 2) return null;
-  const a = Math.floor(i / VEIN), b = Math.floor(j / VEIN), c = Math.floor(l / VEIN);
-  if (hash3(a, b, c, seed + 1) > 0.62) return null;
-  const at = (n: number, cell: number) => (cell + 0.22 + 0.56 * hash3(a, b, c, seed + n)) * VEIN;
-  const dx = i + 0.5 - at(2, a), dy = (j + 0.5 - at(3, b)) * 1.35, dz = l + 0.5 - at(4, c);
-  // a vein leans: longer along one level direction
-  const t = hash3(a, b, c, seed + 5) * Math.PI, along = dx * Math.cos(t) + dz * Math.sin(t), across = dz * Math.cos(t) - dx * Math.sin(t);
-  const size = 1.05 + 0.75 * hash3(a, b, c, seed + 6);
-  if (Math.hypot(along * 0.6, across * 1.1, dy) > size) return null;
-  // the vein's own depth picks its ore, so one vein is one metal
-  const lodes = LODES[layerAt(Math.max(2, depth + (j + 0.5 - at(3, b))))];
-  let pick = hash3(a, b, c, seed + 7) * lodes.reduce((n, [, w]) => n + w, 0);
-  for (const [id, w] of lodes) if ((pick -= w) < 0) return id;
-  return lodes[0][0];
-}
 
 /** The plain ground in a block: soil on top, pockets of clay, sand and gravel, then ever harder rock. */
 export function earthAt(i: number, j: number, l: number, depth: number, seed: number): Earth {
@@ -121,27 +102,9 @@ export function earthAt(i: number, j: number, l: number, depth: number, seed: nu
   return "basalt";
 }
 
-export function matterAt(i: number, j: number, l: number, depth: number, seed: number, season = 0): Matter {
-  const m = oreAt(i, j, l, depth, seed) ?? earthAt(i, j, l, depth, seed);
-  if (!season || depth < 3 || isOre(m) || MATTER[m].rock < 1 || hash3(i, j, l, seed + 100 + season) > REGROWN) return m;
-  const lodes = LODES[layerAt(depth)];
-  let pick = hash3(l, i, j, seed + 101 + season) * lodes.reduce((n, [, w]) => n + w, 0);
-  for (const [id, w] of lodes) if ((pick -= w) < 0) return id;
-  return m;
-}
-/** Worked rock slowly yields again: each season a few plain blocks, in old tunnel walls too, turn to ore. No hole is filled. */
-const REGROWN = 0.005;
+/** The share of plain rock that turns to ore each season. */
+export const REGROWN = 0.005;
 export const SEASON_DAYS = 3;
-
-/** Old hollows: long winding tubes that open into chambers, never within 5 m of the grass. */
-export function hollowAt(i: number, j: number, l: number, depth: number, seed: number) {
-  if (depth < 5 || depth > 43) return false;
-  const a = noise3(i * 0.075, j * 0.13, l * 0.075, seed + 30) - 0.5;
-  if (Math.abs(a) > 0.11) return false;
-  const b = noise3(i * 0.075, j * 0.13, l * 0.075, seed + 31) - 0.5;
-  const wide = 0.052 + 0.05 * Math.max(0, noise3(i * 0.03, j * 0.05, l * 0.03, seed + 32) - 0.45) * 2;
-  return Math.hypot(a, b) < wide;
-}
 
 /** Blows one swing is worth: none below the tier, one at it, faster for every tier beyond. */
 export const blow = (m: Matter, power: number) => (power < MATTER[m].tier ? 0 : 1 + (power - MATTER[m].tier) * 0.5);

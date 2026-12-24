@@ -2,7 +2,8 @@
  * Ground that can be dug and built in any direction. World-aligned blocks one metre on a side; only blocks
  * somebody changed are stored. How it is drawn lives in engine/digMesh.ts.
  */
-import { hollowAt, MATTER, MATTER_BY_CODE, matterAt, type Earth, type Matter } from "../data/strata.ts";
+import { MATTER, MATTER_BY_CODE, type Earth, type Matter } from "../data/strata.ts";
+import { Geology, type Root, type Sign } from "./geology.ts";
 
 export type Cell = readonly [i: number, j: number, l: number];
 export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -35,10 +36,11 @@ export class DigField {
   readonly height: (x: number, z: number) => number;
   readonly bounds: Bounds;
   refuse: (cell: Cell) => string | null;
-  /** Columns no old hollow runs through. */
-  firm: (i: number, l: number) => boolean = () => false;
-  /** Each world has its own veins and hollows. */
-  seed: number;
+  /** What lies in the ground nobody has touched. */
+  private nature!: Geology;
+  private world: number;
+  private firm: (i: number, l: number) => boolean = () => false;
+  private roots: readonly Root[] = [];
   /** Which few blocks of plain rock have turned to ore since; 0 is none. */
   season = 0;
 
@@ -46,34 +48,54 @@ export class DigField {
     this.height = height;
     this.bounds = bounds;
     this.refuse = refuse;
-    this.seed = seed;
+    this.lie(this.world = seed);
+  }
+  /** Each world has its own veins and hollows. */
+  get seed() { return this.world; }
+  set seed(v: number) { this.lie(v, this.firm, this.roots); }
+  /** `firm` columns have no hollow in them; `roots` are seams at the surface that go on below. */
+  lie(seed: number, firm = this.firm, roots = this.roots) {
+    this.firm = firm;
+    this.roots = roots;
+    // and none leads out of the land
+    const b = this.bounds, edge = (i: number, l: number) => i < b.minX + 2 || i > b.maxX - 3 || l < b.minZ + 2 || l > b.maxZ - 3;
+    this.nature = new Geology(this.height, this.world = seed, (i, l) => edge(i, l) || firm(i, l), roots, (i, j, l) => !this.outside([i, j, l]) && !this.refuse([i, j, l]));
+  }
+  /** Loose ore in the grass near a place, over veins that are still there and may be dug down to. */
+  signs(x: number, z: number, far: number): Sign[] {
+    return this.nature.signs(x, z, far).filter(({ ore, at: [i, j, l] }) => this.matter(i, j, l) === ore && !this.touched(i, l) && !this.digIssue([i, j, l]) && !this.digIssue([i, Math.floor(this.over(i, l) - 0.5), l]));
   }
 
   get size() { return this.changes.size; }
   change(i: number, j: number, l: number) { return this.changes.get(cellKey(i, j, l)); }
+  /** The grass over the middle of each column, sixteen columns square at a time: asked for far more often than anything else. */
+  private readonly grass = new Map<number, Float64Array>();
+  private lastGrass: [number, Float64Array] = [-1, new Float64Array(0)];
+  private over(i: number, l: number) {
+    const k = ((i >> 4) + 512) * 1024 + (l >> 4) + 512, n = (i & 15) * 16 + (l & 15);
+    if (this.lastGrass[0] !== k) {
+      let g = this.grass.get(k);
+      if (!g) this.grass.set(k, g = new Float64Array(256).fill(NaN));
+      this.lastGrass = [k, g];
+    }
+    const g = this.lastGrass[1], h = g[n];
+    return h === h ? h : g[n] = this.height(i + 0.5, l + 0.5);
+  }
   /** Metres from the grass down to the middle of a block; negative is open sky. */
-  depth(i: number, j: number, l: number) { return this.height(i + 0.5, l + 0.5) - (j + 0.5); }
+  depth(i: number, j: number, l: number) { return this.over(i, l) - (j + 0.5); }
 
-  solid(i: number, j: number, l: number) {
-    const c = this.change(i, j, l);
+  solid(i: number, j: number, l: number) { return this.fills(this.change(i, j, l), i, j, l); }
+  /** The same, where it is known already what somebody made of the block. */
+  fills(c: number | undefined, i: number, j: number, l: number) {
     if (c !== undefined) return c > 0 && c !== LAMP;
     const d = this.depth(i, j, l);
-    return d > 0 && !this.hollow(i, j, l, d);
+    return d > 0 && !this.nature.hollow(i, j, l, d);
   }
-  private readonly hollows = new Map<number, boolean>();
-  private hollow(i: number, j: number, l: number, d: number) {
-    if (d < 5 || this.firm(i, l)) return false;
-    const k = cellKey(i, j, l);
-    let v = this.hollows.get(k);
-    if (v === undefined) {
-      if (this.hollows.size > 200000) this.hollows.clear();
-      this.hollows.set(k, v = hollowAt(i, j, l, d, this.seed));
-    }
-    return v;
-  }
+  /** Rock as nature made it, whatever has been dug or built since. */
+  rock(i: number, j: number, l: number) { const d = this.depth(i, j, l); return d > 0 && !this.nature.hollow(i, j, l, d); }
   /** Is there nothing but air above this block? */
   sky(i: number, j: number, l: number) {
-    const h = this.height(i + 0.5, l + 0.5);
+    const h = this.over(i, l);
     if (!this.touched(i, l)) return j + 0.5 >= h;
     for (let y = j + 1; y <= h + RISE + 1; y++) if (this.solid(i, y, l)) return false;
     return true;
@@ -83,7 +105,7 @@ export class DigField {
     const c = this.change(i, j, l);
     if (c !== undefined) return c > 0 && c !== LAMP ? MATTER_BY_CODE.get(c) ?? "soil" : null;
     const d = this.depth(i, j, l);
-    return d > 0 && !this.hollow(i, j, l, d) ? matterAt(i, j, l, d, this.seed, this.season) : null;
+    return d > 0 && !this.nature.hollow(i, j, l, d) ? this.nature.matter(i, j, l, d, this.season) : null;
   }
 
   private outside([i, j, l]: Cell) {
@@ -259,7 +281,7 @@ export class DigField {
   surface(x: number, z: number) { return this.near(x, z, 0) ? this.floor(x, this.height(x, z) + RISE, z) : this.height(x, z); }
 
   cells(): [number, number][] { return [...this.changes].sort((a, b) => a[0] - b[0]); }
-  clear() { this.changes.clear(); this.columns.clear(); this.hollows.clear(); }
+  clear() { this.changes.clear(); this.columns.clear(); }
 
   /**
    * Sorted block numbers as gaps, grouped by what fills them: about four characters a block. With a region, only

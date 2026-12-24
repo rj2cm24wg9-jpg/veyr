@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blowsFor, isOre, LAYERS, layerAt, MATTER, matterAt, type Matter } from "../data/strata.ts";
+import { blowsFor, isOre, LAYERS, layerAt, MATTER, type Matter } from "../data/strata.ts";
 import { ORES } from "../data/mining.ts";
 import { type Cell, cellKey, DigField, keyCell, regionOf } from "./digField.ts";
 
@@ -98,10 +98,10 @@ test("holes from the first starter cut are still holes", () => {
 });
 
 test("deeper is harder, every ore can be found, and each layer's ore matches the picks that reach it", () => {
-  const seen = LAYERS.map(() => new Map<Matter, number>());
+  const seen = LAYERS.map(() => new Map<Matter, number>()), f = flat();
   for (let i = 0; i < 60; i++) for (let l = 0; l < 60; l++) for (let d = 0; d < 45; d++) {
-    const m = matterAt(i, -d - 1, l, d + 0.5, 7), s = seen[layerAt(d + 0.5)];
-    s.set(m, (s.get(m) ?? 0) + 1);
+    const m = f.matter(i, -d - 1, l), s = seen[layerAt(d + 0.5)];
+    if (m) s.set(m, (s.get(m) ?? 0) + 1);
   }
   const all = new Set(seen.flatMap((s) => [...s.keys()]));
   for (const o of Object.keys(ORES)) assert.ok(all.has(o as Matter), o + " exists somewhere");
@@ -110,7 +110,7 @@ test("deeper is harder, every ore can be found, and each layer's ore matches the
     assert.ok(ores / total > 0.02 && ores / total < 0.12, `layer ${n + 1} is ${(ores / total * 100).toFixed(1)}% ore`);
   });
   assert.ok([...seen[0].keys()].every((m) => MATTER[m].tier <= 4));
-  assert.equal(matterAt(3, -1, 3, 0.5, 7), "soil", "hands can always start a hole");
+  assert.equal(f.matter(3, -1, 3), "soil", "hands can always start a hole");
 });
 
 test("no pick is needed to make the first pick's ore reachable, and a better pick is quicker", () => {

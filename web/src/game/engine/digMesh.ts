@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { isOre, MATTER, type Matter } from "../data/strata.ts";
-import { hash3, hollowAt, noise3 } from "../data/strata.ts";
+import { hash3, noise3 } from "../data/strata.ts";
 import { type Cell, cellKey, type DigField, LAMP } from "../world/digField.ts";
+import type { Sign } from "../world/geology.ts";
 import { cutTexture } from "./digTexture.ts";
 import { groundTexture } from "./ground.ts";
 import { tagOf } from "./tag.ts";
@@ -53,49 +54,75 @@ export function squareOpen(f: DigField, a: number, b: number) {
   return false;
 }
 
-/** Daylight in the open blocks in and around a piece: 1 under the sky, fading with every block of the way in. */
+const W = N + LIGHT_REACH * 2;
+/** Room to look a piece over in, used again for every piece: what `daylight` returns holds only until it is next called. */
+const SUN = new Float32Array(W ** 3), GLOW = new Float32Array(W ** 3), MARK = new Uint8Array(W ** 3), LINE = new Int32Array(W ** 3);
+/** In MARK: somebody changed this block; somebody can have come to this open one. In SUN, less than nothing: rock. */
+const CHANGED = 1, FOUND = 2, ROCK = -2;
+/** Where a block's neighbours are in those: the six it shares a face with first, then those it only touches. */
+const NEXT = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((c) => [a, b, c]))).filter((d) => d.some(Boolean))
+  .sort((p, q) => Math.hypot(...p) - Math.hypot(...q)).map(([a, b, c]) => (a * W + b) * W + c);
+/**
+ * Daylight in the open blocks in and around a piece: 1 under the sky, fading with every block of the way in. `shut` tells
+ * an open block of a hollow nobody has broken into yet: it is all inside the rock looked at, so nobody can see it.
+ */
 export function daylight(f: DigField, [pi, pj, pl]: Piece) {
-  const i0 = pi * PIECE - 1, j0 = pj * PIECE - 1, l0 = pl * PIECE - 1;
-  const lo = [i0 - LIGHT_REACH, j0 - LIGHT_REACH, l0 - LIGHT_REACH], w = N + LIGHT_REACH * 2;
-  const at = (i: number, j: number, l: number) => ((i - lo[0]) * w + (j - lo[1])) * w + (l - lo[2]);
-  const sun = new Float32Array(w * w * w).fill(-1), glow = new Float32Array(w * w * w);
-  const open: number[][] = [], edge: number[][] = [], lamps: number[][] = [];
-  const see = (i: number, j: number, l: number) => {
-    if (i < lo[0] || j < lo[1] || l < lo[2] || i >= lo[0] + w || j >= lo[1] + w || l >= lo[2] + w) return;
-    const n = at(i, j, l);
-    if (sun[n] !== -1) return;
-    if (f.solid(i, j, l)) { sun[n] = -2; return; }
+  const i0 = pi * PIECE - 1 - LIGHT_REACH, j0 = pj * PIECE - 1 - LIGHT_REACH, l0 = pl * PIECE - 1 - LIGHT_REACH;
+  const at = (i: number, j: number, l: number) => ((i - i0) * W + (j - j0)) * W + (l - l0);
+  SUN.fill(-1); GLOW.fill(0); MARK.fill(0);
+  const edge: number[] = [], lamps: number[] = [];
+  let open = 0, lost = 0;
+  const see = (n: number, a: number, b: number, c: number) => {
+    const i = i0 + a, j = j0 + b, l = l0 + c, change = f.change(i, j, l);
+    if (change !== undefined) MARK[n] = CHANGED;
+    if (f.fills(change, i, j, l)) { SUN[n] = ROCK; return; }
     const sky = f.sky(i, j, l);
-    sun[n] = sky ? 1 : 0;
-    if (f.change(i, j, l) === LAMP) lamps.push([i, j, l]);
+    SUN[n] = sky ? 1 : 0;
+    if (change === LAMP) lamps.push(n);
+    if (sky) edge.push(n);
     // the open air is not searched, only counted as light where a hole meets it
-    (sky && f.depth(i, j, l) < -1.5 ? edge : open).push([i, j, l]);
-    if (sky) edge.push([i, j, l]);
+    if (!sky || f.depth(i, j, l) >= -1.5) LINE[open++] = n;
+    // a hollow that comes this near the end of what is looked at may well go on beyond it
+    if (sky || change !== undefined || Math.min(a, b, c) < 2 || Math.max(a, b, c) > W - 3) MARK[n] |= FOUND; else lost++;
   };
-  for (let i = i0; i < i0 + N; i++) for (let j = j0; j < j0 + N; j++) for (let l = l0; l < l0 + N; l++) see(i, j, l);
-  for (let n = 0; n < open.length; n++) { const [i, j, l] = open[n]; for (const [a, b, c] of AROUND) see(i + a, j + b, l + c); }
-  const spread = (from: number[][], field: Float32Array, fade: number) => {
-    for (let q = from; q.length;) {
-      const next: number[][] = [];
-      for (const [i, j, l] of q) {
-        const v = field[at(i, j, l)] * fade;
-        if (v < 0.03) continue;
-        for (const [a, b, c] of AROUND) {
-          const x = i + a, y = j + b, z = l + c;
-          if (x < lo[0] || y < lo[1] || z < lo[2] || x >= lo[0] + w || y >= lo[1] + w || z >= lo[2] + w) continue;
-          const n = at(x, y, z);
-          if (sun[n] < 0 || field[n] >= v) continue;
-          field[n] = v;
-          next.push([x, y, z]);
-        }
+  for (let a = LIGHT_REACH; a < LIGHT_REACH + N; a++) for (let b = LIGHT_REACH; b < LIGHT_REACH + N; b++) for (let c = LIGHT_REACH; c < LIGHT_REACH + N; c++) see((a * W + b) * W + c, a, b, c);
+  for (let k = 0; k < open; k++) {
+    const n = LINE[k], a = Math.floor(n / W / W), b = Math.floor(n / W) % W, c = n % W;
+    for (const [x, y, z] of AROUND) {
+      const p = a + x, q = b + y, r = c + z, m = (p * W + q) * W + r;
+      if (p < 0 || q < 0 || r < 0 || p >= W || q >= W || r >= W) continue;
+      if (SUN[m] === -1) see(m, p, q, r);
+      if (MARK[m] & CHANGED && !(MARK[n] & FOUND)) { MARK[n] |= FOUND; lost--; }
+    }
+  }
+  if (lost) {
+    let end = 0;
+    for (let n = 0; n < MARK.length; n++) if (MARK[n] & FOUND) LINE[end++] = n;
+    for (let k = 0; k < end; k++) for (const d of NEXT) {
+      const m = LINE[k] + d;
+      if (SUN[m] >= 0 && !(MARK[m] & FOUND)) { MARK[m] |= FOUND; LINE[end++] = m; }
+    }
+  }
+  const spread = (from: number[], field: Float32Array, fade: number) => {
+    let end = 0;
+    for (const n of from) LINE[end++] = n;
+    for (let k = 0; k < end; k++) {
+      const n = LINE[k], v = Math.fround(field[n] * fade);
+      if (v < 0.03) continue;
+      const b = Math.floor(n / W) % W, c = n % W;
+      for (let d = 0; d < 6; d++) {
+        const m = n + NEXT[d];
+        if (Math.abs(Math.floor(m / W) % W - b) > 1 || Math.abs(m % W - c) > 1 || !(SUN[m] >= 0) || field[m] >= v) continue;
+        field[m] = v;
+        LINE[end++] = m;
       }
-      q = next;
     }
   };
-  spread(edge, sun, FADE);
-  for (const [i, j, l] of lamps) glow[at(i, j, l)] = 1;
-  spread(lamps, glow, 0.8);
-  return (i: number, j: number, l: number): readonly [number, number] => { const n = at(i, j, l); return [Math.max(0, sun[n]), glow[n]]; };
+  spread(edge, SUN, FADE);
+  for (const n of lamps) GLOW[n] = 1;
+  spread(lamps, GLOW, 0.8);
+  return Object.assign((i: number, j: number, l: number): readonly [number, number] => { const n = at(i, j, l); return [Math.max(0, SUN[n]), GLOW[n]]; },
+    { shut: (i: number, j: number, l: number) => { const n = at(i, j, l); return SUN[n] >= 0 && !(MARK[n] & FOUND); } });
 }
 const AROUND = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
 
@@ -120,9 +147,10 @@ function crystals(g: Skin, m: Matter, quad: number[][], n: readonly number[], li
     // the skin is two triangles, not a smooth sheet: stand on the one that is really there, deep enough to bury the whole foot
     const [o, p, q, s, w] = u + v < 1 ? [quad[0], quad[2], quad[1], u, v] : [quad[3], quad[1], quad[2], 1 - u, 1 - v];
     const pq = [0, 1, 2].map((i) => p[i] - o[i]), oq = [0, 1, 2].map((i) => q[i] - o[i]), slope = [0, 1, 2].map((i) => pq[(i + 1) % 3] * oq[(i + 2) % 3] - pq[(i + 2) % 3] * oq[(i + 1) % 3]);
-    const dot = (x: readonly number[], y: readonly number[]) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2], outward = (dot(slope, n) < 0 ? -1 : 1) / (Math.hypot(...slope) || 1);
+    const dot = (x: readonly number[], y: readonly number[]) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2], side = n[0] + n[1] + n[2] > 0 ? -1 : 1, outward = side / (Math.hypot(...slope) || 1);
     const z = 3 - quad.indexOf(o), far = quad[z], pf = [0, 1, 2].map((i) => p[i] - far[i]), qf = [0, 1, 2].map((i) => q[i] - far[i]), cross = [0, 1, 2].map((i) => pf[(i + 1) % 3] * qf[(i + 2) % 3] - pf[(i + 2) % 3] * qf[(i + 1) % 3]);
-    const fold = cross.map((x) => x * (dot(cross, n) < 0 ? -1 : 1) / (Math.hypot(...cross) || 1));
+    // which side is out goes by how the corners run: on a worn-off corner of rock half the face can stand on edge, or lean back past it
+    const fold = cross.map((x) => x * -side / (Math.hypot(...cross) || 1));
     // however the rock bulges here, a crystal may reach no farther than `cap` from the block's own face: one too long lies over further, and only then is shorter
     const stand = [0, 1, 2].map((i) => o[i] + (p[i] - o[i]) * s + (q[i] - o[i]) * w), room = Math.round(dot(quad[0], n)) + cap - dot(stand, n) - wide * 0.8;
     const up = Math.max(0.12, Math.min(Math.cos(lean), room / length)), out = Math.sqrt(1 - up * up);
@@ -167,8 +195,8 @@ const HANGS = 2.4, HANG_BLOCKS = 5; // a pillar runs through five blocks
 const dripTone = new THREE.Color();
 const PALE = new THREE.Color(0.44, 0.4, 0.355);
 /** One tapering stone from `y0` to `y1`, `wide` at the root. Its shape: 0 hangs, 1 stands, 2 is a pillar joining roof and floor. */
-function dripstone(g: Skin, x: number, z: number, y0: number, y1: number, wide: number, shape: 0 | 1 | 2, foot: THREE.Color, c: THREE.Color, lit: readonly [number, number], rnd: (n: number) => number) {
-  const sides = wide > 0.09 ? 8 : 5, rings = shape === 2 ? 8 : wide > 0.09 ? 6 : 3, first = g.position.length / 3, long = y1 - y0, sway = (rnd(0) - 0.5) * 0.1, turn = rnd(1) * 6.283;
+function dripstone(g: Skin, fine: boolean, x: number, z: number, y0: number, y1: number, wide: number, shape: 0 | 1 | 2, foot: THREE.Color, c: THREE.Color, lit: readonly [number, number], rnd: (n: number) => number) {
+  const big = wide > 0.09, sides = fine ? big ? 8 : 5 : big ? 5 : 4, rings = fine ? shape === 2 ? 8 : big ? 6 : 3 : shape === 2 ? 6 : big ? 3 : 1, first = g.position.length / 3, long = y1 - y0, sway = (rnd(0) - 0.5) * 0.1, turn = rnd(1) * 6.283;
   const thick = (t: number) => shape === 2 ? 0.42 + 0.58 * (2 * t - 1) ** 2 : shape ? 0.72 * Math.sqrt(1 - t) + 0.28 * (1 - t) ** 3 : 0.72 * (1 - t) ** 0.8 + 0.28 * (1 - t) ** 5;
   for (let k = 0; k <= rings; k++) {
     const t = k / rings, end = k === rings && shape !== 2, swell = 1 + (k && !end ? (rnd(10 + k) - 0.5) * 0.34 : 0), size = end ? wide * 0.05 : wide * thick(t) * swell;
@@ -188,14 +216,10 @@ function dripstone(g: Skin, x: number, z: number, y0: number, y1: number, wide: 
   }
 }
 /** What has grown on one level face of an old hollow: `at` is the open block, `skin` gives the point of the worn rock under a point of the face. */
-function dripstones(f: DigField, g: Skin, [i, j, l]: Cell, floor: boolean, skin: (u: number, v: number) => number[], foot: THREE.Color, c: THREE.Color, lit: readonly [number, number]) {
+function dripstones(f: DigField, g: Skin, fine: boolean, [i, j, l]: Cell, floor: boolean, skin: (u: number, v: number) => number[], foot: THREE.Color, c: THREE.Color, lit: readonly [number, number]) {
   // all is placed by the ground as nature made it, or stones would jump about whenever a miner digs or hangs a lamp beside
   // them; what has since been dug and built only decides whether one still stands, and how far it may hang
-  const rock = (a: number, b: number, d: number) => {
-    if (f.change(a, b, d) === undefined) return f.solid(a, b, d);
-    const deep = f.depth(a, b, d);
-    return deep > 0 && !hollowAt(a, b, d, deep, f.seed);
-  };
+  const rock = (a: number, b: number, d: number) => f.rock(a, b, d);
   const wild = (a: number, b: number, d: number) => !rock(a, b, d) && f.depth(a, b, d) > 0;
   if (!wild(i, j, l) || f.change(i, floor ? j - 1 : j + 1, l) !== undefined || (floor && (f.change(i, j, l) === LAMP || f.solid(i, j + 1, l)))) return;
   let low = j, high = j;
@@ -205,7 +229,9 @@ function dripstones(f: DigField, g: Skin, [i, j, l]: Cell, floor: boolean, skin:
   if (tall < 3) return;
   // it gathers where water found a way: thick in some places, none in others, and the same places above and below
   const h = (n: number) => hash3(i, low, l, 300 + n), wet = noise3(i * 0.31, low * 0.2, l * 0.31, f.seed + 40);
-  if (h(0) > (wet - 0.34) * 2.2) return;
+  // and a great cavern has whole stretches of bare floor to cross between its groves of stone
+  const grove = Math.min(1.15, Math.max(0.1, (noise3(i * 0.09, low * 0.1, l * 0.09, f.seed + 41) - 0.36) * 4.2));
+  if (h(0) > (wet - 0.34) * 2.2 * grove) return;
   const side = (a: number, b: number) => rock(i + a, low, l + b) && rock(i + a, low + 1, l + b);
   const wx = side(1, 0) ? 1 : side(-1, 0) ? -1 : 0, wz = side(0, 1) ? 1 : side(0, -1) ? -1 : 0;
   const lean = (w: number, n: number) => w ? 0.5 + w * 0.36 : 0.5 + (h(n) - 0.5) * 0.5, u = lean(wx, 1), v = lean(wz, 2);
@@ -215,7 +241,7 @@ function dripstones(f: DigField, g: Skin, [i, j, l]: Cell, floor: boolean, skin:
   // in a corner the two have met
   const walled = (is: typeof rock) => Array.from({ length: tall }, (_, n) => low + n).every((y) => is(i + wx, y, l) && is(i, y, l + wz) && is(i + wx, y, l + wz));
   if (wx && wz && tall <= 5 && h(3) < 0.9 && walled(rock)) {
-    if (!floor && walled((a, b, d) => f.solid(a, b, d)) && f.solid(i, low - 1, l) && Array.from({ length: tall }, (_, n) => low + n).every((y) => !f.solid(i, y, l) && f.change(i, y, l) !== LAMP)) dripstone(g, i + u, l + v, high + 1.35, low - 0.35, 0.26 + 0.06 * h(4), 2, foot, c, lit, own(0));
+    if (!floor && walled((a, b, d) => f.solid(a, b, d)) && f.solid(i, low - 1, l) && Array.from({ length: tall }, (_, n) => low + n).every((y) => !f.solid(i, y, l) && f.change(i, y, l) !== LAMP)) dripstone(g, fine, i + u, l + v, high + 1.35, low - 0.35, 0.26 + 0.06 * h(4), 2, foot, c, lit, own(0));
     return;
   }
   // a foot must stay on its rock: where the next block over is open, keep in from that side
@@ -236,11 +262,11 @@ function dripstones(f: DigField, g: Skin, [i, j, l]: Cell, floor: boolean, skin:
     if (floor) {
       const most = wall ? CHEST : KNEE, size = (wall ? 0.6 + (CHEST - 0.6) * h(8) : KNEE * (0.6 + 0.4 * h(8))) * part, wide = (wall ? 0.2 + 0.1 * h(8) : 0.18 + 0.08 * r(4)) * (n ? 0.55 : 1) * (ledge ? 0.7 : 1), [a, y, b] = place(wide);
       const top = Math.min(y + size, low + most), root = y - 0.22 - wide;
-      if (top - y > 0.08 && seated(a, root, b, wide * 0.7)) dripstone(g, a, b, root, top, wide, 1, foot, c, lit, r);
+      if (top - y > 0.08 && seated(a, root, b, wide * 0.7)) dripstone(g, fine, a, b, root, top, wide, 1, foot, c, lit, r);
     } else {
       const room = high + 1 - low - (wall ? BY_WALL : HEADROOM), size = Math.min((0.6 + (HANGS - 0.8) * h(9) ** 1.3) * part, room), wide = Math.min(n ? 0.13 : 0.36, 0.09 + size * 0.15) * (ledge ? 0.7 : 1), [a, y, b] = place(wide), root = y + 0.22 + wide;
       const tip = Math.max(y - size, under(a, b, wide) + (wall ? BY_WALL : HEADROOM));
-      if (y - tip > 0.12 && seated(a, root, b, wide * 0.7)) dripstone(g, a, b, root, tip, wide, 0, foot, c, lit, r);
+      if (y - tip > 0.12 && seated(a, root, b, wide * 0.7)) dripstone(g, fine, a, b, root, tip, wide, 0, foot, c, lit, r);
     }
   }
 }
@@ -251,7 +277,8 @@ const tintOf = (m: Matter) => {
   return c;
 };
 
-export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: number) => Lawn): Built {
+/** `fine` gives dripstone its full roundness; without it a phone draws a third as many triangles in a cavern. */
+export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: number) => Lawn, fine = true): Built {
   const i0 = piece[0] * PIECE - 1, j0 = piece[1] * PIECE - 1, l0 = piece[2] * PIECE - 1;
   const skin = (): Skin => ({ position: [], normal: [], color: [], own: [], dig: [], at: [], kind: [], vein: [], index: [] });
   const out: Built = { rock: skin(), gem: skin(), drip: skin(), lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [], bare: new Map() };
@@ -266,6 +293,11 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
   }
   if (!filled || filled === N * N * N) return out;
   const light = daylight(f, piece);
+  // a hollow nobody has broken into is as good as rock until somebody does
+  for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) for (let c = 0; c < N; c++) if (!solid[n3(a, b, c)] && light.shut(i0 + a, j0 + b, l0 + c)) { solid[n3(a, b, c)] = 1; filled++; }
+  if (filled === N * N * N) return out;
+  const ground: (Matter | undefined)[] = [];
+  const matter = (a: number, b: number, c: number): Matter => ground[n3(a, b, c)] ??= f.matter(i0 + a, j0 + b, l0 + c) ?? "stone";
   const squares = new Map<number, boolean>();
   const drawn = (i: number, l: number) => {
     const a = Math.floor(i / 2), b = Math.floor(l / 2), k = a * 4096 + b;
@@ -321,20 +353,20 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const id = n3(a, b, c) * 64 + MATTER[own].code, known = rockIds.get(id);
     if (known !== undefined) return known;
     const v = vert(a, b, c), g = out.rock;
-    let r = 0, gr = 0, bl = 0, host = 0, rocky = 0, ground = 0, sun = 0, glow = 0, air = 0;
+    let r = 0, gr = 0, bl = 0, host = 0, rocky = 0, full = 0, sun = 0, glow = 0, air = 0;
     const kind = [0, 0, 0], vein = [0, 0, 0, 0];
     for (let q = 0; q < 8; q++) {
       const da = a + (q & 1) - 1, db = b + ((q >> 1) & 1) - 1, dc = c + (q >> 2) - 1;
       if (solid[n3(da, db, dc)]) {
-        const m = f.matter(i0 + da, j0 + db, l0 + dc)!, t = tintOf(m);
+        const m = matter(da, db, dc), t = tintOf(m);
         if (!isOre(m)) { r += t.r; gr += t.g; bl += t.b; host++; }
-        rocky += MATTER[m].rock; ground++;
+        rocky += MATTER[m].rock; full++;
         const k = m === "granite" ? 0 : m === "slate" ? 1 : m === "basalt" ? 2 : -1;
         if (k >= 0) kind[k]++;
         if (isOre(m) && !isGem(m)) { const o = oreOf(m); vein[0] += o.r; vein[1] += o.g; vein[2] += o.b; vein[3]++; }
       } else { const [s, w] = light(i0 + da, j0 + db, l0 + dc); sun += s; glow += w; air++; }
     }
-    ground ||= 1; air ||= 1;
+    full ||= 1; air ||= 1;
     if (!host) { const t = tintOf(own); r = t.r; gr = t.g; bl = t.b; host = 1; }
     const shade = 0.88 + 0.24 * hash3(i0 + a, j0 + b, l0 + c, 95);
     // a corner deep in a nook sees less light
@@ -344,11 +376,11 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const mine = isOre(own) ? { r: r / host, g: gr / host, b: bl / host } : tintOf(own);
     g.color.push(r / host * shade, gr / host * shade, bl / host * shade);
     g.own.push(mine.r * shade, mine.g * shade, mine.b * shade);
-    g.dig.push(rocky / ground, sun / air * nook, glow / air * nook, MATTER[own].rock);
+    g.dig.push(rocky / full, sun / air * nook, glow / air * nook, MATTER[own].rock);
     g.at.push((i0 + a) & 1, (j0 + b) & 1, (l0 + c) & 1);
-    g.kind.push(kind[0] / ground, kind[1] / ground, kind[2] / ground, isGem(own) ? -1 : isOre(own) ? 1 : 0);
+    g.kind.push(kind[0] / full, kind[1] / full, kind[2] / full, isGem(own) ? -1 : isOre(own) ? 1 : 0);
     if (isGem(own)) { const o = oreOf(own); g.vein.push(o.r, o.g, o.b, 0); }
-    else g.vein.push(vein[0] / ground, vein[1] / ground, vein[2] / ground, vein[3] / ground);
+    else g.vein.push(vein[0] / full, vein[1] / full, vein[2] / full, vein[3] / full);
     rockIds.set(id, n);
     return n;
   };
@@ -371,8 +403,8 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
       const lawn = plain[here] && plain[there];
       // untouched grass is the terrain's to draw, except in the squares beside a hole; its level sides have no area
       if (lawn && (axis !== 1 || !drawn(i, l))) continue;
-      const [oi, oj, ol] = up ? [i, j, l] : [i + da, j + db, l + dc], m = f.matter(oi, oj, ol);
-      const put = (x: number, y: number, z: number) => lawn ? onLawn(x, y, z) : onRock(x, y, z, m ?? "soil");
+      const [oi, oj, ol] = up ? [i, j, l] : [i + da, j + db, l + dc], m = up ? matter(a, b, c) : matter(a + da, b + db, c + dc);
+      const put = (x: number, y: number, z: number) => lawn ? onLawn(x, y, z) : onRock(x, y, z, m);
       const q = axis === 0 ? [put(a + 1, b, c), put(a + 1, b + 1, c), put(a + 1, b, c + 1), put(a + 1, b + 1, c + 1)]
         : axis === 1 ? [put(a, b + 1, c), put(a, b + 1, c + 1), put(a + 1, b + 1, c), put(a + 1, b + 1, c + 1)]
         : [put(a, b, c + 1), put(a + 1, b, c + 1), put(a, b + 1, c + 1), put(a + 1, b + 1, c + 1)];
@@ -380,13 +412,13 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
       // the terrain splits its squares from (0,1) to (1,0); so does this
       if (up) idx.push(q[0], q[1], q[2], q[2], q[1], q[3]); else idx.push(q[0], q[2], q[1], q[2], q[3], q[1]);
       if (lawn) continue;
-      if (axis === 1 && m && !isOre(m)) {
+      if (axis === 1 && !isOre(m)) {
         const v3 = q.map((n) => out.rock.position.slice(n * 3, n * 3 + 3)), at: Cell = up ? [i, j + 1, l] : [i, j, l];
         // the skin is two triangles; corners go (0,0) (0,1) (1,0) (1,1)
         const skin = (u: number, v: number) => [0, 1, 2].map((a) => u + v < 1 ? v3[0][a] + (v3[2][a] - v3[0][a]) * u + (v3[1][a] - v3[0][a]) * v : v3[3][a] + (v3[1][a] - v3[3][a]) * (1 - u) + (v3[2][a] - v3[3][a]) * (1 - v));
-        dripstones(f, out.drip, at, up, skin, tintOf(m), dripTone.copy(tintOf(m)).lerp(PALE, 0.6), light(...at));
+        dripstones(f, out.drip, fine, at, up, skin, tintOf(m), dripTone.copy(tintOf(m)).lerp(PALE, 0.6), light(...at));
       }
-      if (!m || !isOre(m)) continue;
+      if (!isOre(m)) continue;
       const s = up ? 1 : -1, [ai, aj, al] = up ? [i + da, j + db, l + dc] : [i, j, l], lit = light(ai, aj, al);
       out.bare.set([oi, oj, ol].join(), m);
       if (isGem(m)) {
@@ -421,6 +453,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - ore runs through its rock in veins that swell and pinch out, with flecks beside them; it takes the light and shade of the rock it lies in, and glints in the lamp
  * - gems have no veins: their block is a dark pocket crusted with small crystal, and the crystals that stand in it are flat-sided, dark at the root and bright at the tip
  * - (the picture fades every slab to dark at its edge, split or not: that is divided out again, or it reads as mortar)
+ * - the haze of the day does not hang in the dark: far rock down there fades to black, not to the colour of the sky
  * - hewn faces: the distance to a crack climbs evenly to a ridge, so its slope is a flat plane that turns sharply at each ridge, as rock broken by a pick does; read a little way up the wall, large and small, always on one side (a blend of sides has no slope), for the screen's own slopes come in blocks of four pixels and draw stairs; some of the wall stays calm
  * - a pixel is worked out as earth or as rock, both only along the join (what takes a derivative stays outside the two)
  * - earth: dark loam, ochre and pale silt, with stones lying in the stonier beds
@@ -689,16 +722,17 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float far = length(toLamp);
         vec3 nw = vDigN + digBump * 0.9;
         nw /= max(length(nw), 0.001);
-        float carried = uDigLamp.w * (1.0 - sky * 0.75) * (0.35 + 0.65 * max(0.0, dot(nw, toLamp / max(far, 0.01)))) * pow(max(0.0, 1.0 - far / (vDigKind.w > 2.5 ? 17.0 : 11.0)), 2.0);
+        float carried = uDigLamp.w * (1.0 - sky * 0.75) * (0.35 + 0.65 * max(0.0, dot(nw, toLamp / max(far, 0.01)))) * pow(max(0.0, 1.0 - far / (vDigKind.w > 2.5 ? 13.0 : 11.0)), 2.0);
         vec3 lit = vec3(0.045, 0.038, 0.075) * (1.0 - sky) + vec3(1.5, 1.0, 0.58) * carried + vec3(1.5, 0.8, 0.34) * vDig.z * vDig.z;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
         if (digMetal.r + digMetal.g + digMetal.b > 0.0) {
           vec3 half1 = normalize(toLamp / max(far, 0.01) + normalize(cameraPosition - vDigW));
           reflectedLight.indirectDiffuse += digMetal * vec3(1.5, 1.1, 0.75) * carried * pow(max(0.0, dot(nw, half1)), 14.0) * 0.8;
         }
-      }`);
+      }`)
+      .replace("#include <fog_fragment>", "vec3 digClear = gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb = mix(digClear, gl_FragColor.rgb, smoothstep(0.0, 0.5, vDig.y));");
   };
-  mat.customProgramCacheKey = () => "dug-ground-109";
+  mat.customProgramCacheKey = () => "dug-ground-110";
   return mat;
 }
 
@@ -777,6 +811,8 @@ export function sightFrom(f: DigField, eye: { x: number; y: number; z: number },
 /** A lump of ore knocked out of the rock: it tumbles, lies a moment, and is gathered in. */
 type Loose = { from: string; at: THREE.Vector3; way: THREE.Vector3; axis: THREE.Vector3; turn: number; spin: number; age: number; rest: number; size: number; color: number; /** not taken up: it goes where it lies */ stays?: boolean };
 const SPOT = new THREE.Vector3(), SIZE = new THREE.Vector3(), POSE = new THREE.Matrix4(), TURN = new THREE.Quaternion(), TINT = new THREE.Color();
+/** How many pieces of loose ore lie together in the grass. */
+const STREWN = 6;
 const LUMPS = 5, MOST_LOOSE = 30, GATHER = 0.34;
 
 type Slot = { rock?: THREE.Mesh; lawn?: THREE.Mesh; built?: Built; changed: boolean;
@@ -803,7 +839,7 @@ export class DigView {
   private readonly miner = new THREE.Vector3();
   rebuildMs = 0;
   private readonly field: DigField;
-  private readonly opts: { lawnMaterial: THREE.Material; lawnAt: (x: number, z: number) => Lawn; hide: (a: number, b: number, gone: boolean) => void; lump: THREE.BufferGeometry; maxLumps: number };
+  private readonly opts: { lawnMaterial: THREE.Material; lawnAt: (x: number, z: number) => Lawn; hide: (a: number, b: number, gone: boolean) => void; lump: THREE.BufferGeometry; maxLumps: number; coarse?: boolean };
 
   /** The scene whose drawing this has a say in, and what was asked of it before. */
   private scene: { of: THREE.Scene; before: THREE.Scene["onBeforeRender"]; after: THREE.Scene["onAfterRender"]; mine: THREE.Scene["onBeforeRender"] } | null = null;
@@ -830,6 +866,13 @@ export class DigView {
     if (this.looseMesh) this.looseMesh.geometry = g;
   }
   get pending() { return this.queue.size; }
+  private signs: readonly Sign[] = [];
+  /** Loose ore to lay in the grass, over the veins it came from. */
+  strew(signs: readonly Sign[]) {
+    if (!signs.length && !this.signs.length) return;
+    this.signs = signs;
+    this.lumpsStale = this.group.visible = true;
+  }
   stats() {
     let triangles = 0, meshes = 0;
     for (const s of this.slots.values()) for (const m of [s.rock, s.lawn]) if (m) { meshes++; triangles += m.geometry.index!.count / 3; }
@@ -960,6 +1003,7 @@ export class DigView {
     this.hidden.clear();
     this.opts.hide(NaN, NaN, false);
     if (this.lumps) this.lumps.count = 0;
+    this.signs = [];
     this.lumpsStale = true;
     this.loose.length = 0;
     if (this.looseMesh) this.looseMesh.visible = false;
@@ -973,7 +1017,7 @@ export class DigView {
   private build(p: Piece) {
     const id = pid(p), slot = this.slots.get(id) ?? { changed: false };
     this.free(slot);
-    const b = buildPiece(this.field, p, this.opts.lawnAt);
+    const b = buildPiece(this.field, p, this.opts.lawnAt, !this.opts.coarse);
     slot.built = b;
     slot.changed = this.field.near((p[0] + 0.5) * PIECE, (p[2] + 0.5) * PIECE, PIECE / 2 + 2);
     this.slots.set(id, slot);
@@ -1000,7 +1044,7 @@ export class DigView {
 
   /** One frame's work: at most `most` pieces, plus the hollows around a player who is underground. */
   update(x: number, y: number, z: number, most = 2, reach = 96) {
-    if (!this.field.size && !this.slots.size) return;
+    if (!this.field.size && !this.slots.size) { if (this.lumpsStale) this.setLumps(x, y, z); return; }
     this.watch();
     this.miner.set(x, y, z);
     this.tumble();
@@ -1127,7 +1171,12 @@ export class DigView {
 
   private setLumps(x: number, y: number, z: number) {
     this.lumpsStale = false;
-    const all = [...this.slots.values()].flatMap((s) => s.built?.ore ?? []);
+    const all: (Built["ore"][number] & { size?: number })[] = [...this.slots.values()].flatMap((s) => s.built?.ore ?? []);
+    // the largest piece in the middle, the rest strewn round it
+    for (const { ore, at: [i, , l] } of this.signs) for (let n = 0; n < STREWN; n++) {
+      const h = (k: number) => hash3(i, n * 9 + k, l, 321), a = n * 2.4 + h(0), out = n ? 0.3 + n * 0.17 * (0.7 + 0.6 * h(1)) : 0, u = i + 0.5 + Math.cos(a) * out, v = l + 0.5 + Math.sin(a) * out, size = (n ? 1.25 - n * 0.12 : 2.1) * (0.85 + 0.3 * h(2));
+      all.push({ x: u, y: this.field.height(u, v) - 0.02 * size, z: v, nx: h(3) - 0.5, ny: 1.1, nz: h(4) - 0.5, matter: ore, light: 1, key: h(5), size });
+    }
     if (!all.length) { if (this.lumps) this.lumps.count = 0; return; }
     if (!this.lumps) {
       this.lumps = new THREE.InstancedMesh(this.opts.lump, this.lumpMaterial, this.opts.maxLumps);
@@ -1140,10 +1189,10 @@ export class DigView {
     const count = Math.min(all.length, this.opts.maxLumps);
     for (let k = 0; k < count; k++) {
       const e = all[k];
-      n.set(e.nx, e.ny, e.nz);
+      n.set(e.nx, e.ny, e.nz).normalize();
       o.position.set(e.x, e.y, e.z);
       o.quaternion.setFromUnitVectors(up, n).multiply(spin.setFromAxisAngle(up, e.key * Math.PI * 2));
-      o.scale.setScalar(0.85 + e.key * 0.4);
+      o.scale.setScalar(e.size ?? 0.85 + e.key * 0.4);
       o.updateMatrix();
       this.lumps.setMatrixAt(k, o.matrix);
       this.lumps.setColorAt(k, col.set(MATTER[e.matter].color).multiplyScalar(0.45 + 0.75 * e.light));

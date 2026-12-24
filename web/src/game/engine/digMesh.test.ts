@@ -161,6 +161,40 @@ function leaves(skin: Float64Array, from: number[], way: number[]) {
   return out;
 }
 
+test("a hollow nobody has broken into costs nothing, and is all there the moment somebody does", () => {
+  let hidden = 0, opened = 0;
+  for (const seed of [2, 5, 11]) {
+    const f = new DigField(() => 40, bounds, () => null, seed), sides = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    // a gallery through the rock, and everything that can be come to from it
+    const line: Cell[] = [], seen = new Set<string>();
+    for (let i = -20; i < 20; i++) for (const j of [22, 23]) { if (f.solid(i, j, 3)) f.dig([i, j, 3]); line.push([i, j, 3]); seen.add([i, j, 3].join()); }
+    for (let n = 0; n < line.length; n++) for (const [x, y, z] of sides) { const c: Cell = [line[n][0] + x, line[n][1] + y, line[n][2] + z]; if (!seen.has(c.join()) && !f.solid(...c) && Math.max(...c.map(Math.abs)) < 60) { seen.add(c.join()); line.push(c); } }
+    const pocket: Cell[] = [];
+    for (let a = -2; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = -2; c < 2; c++) {
+      const p: Piece = [a, b, c], light = daylight(f, p), shut = new Set<string>();
+      let faces = 0;
+      for (let i = a * 16 - 1; i < a * 16 + 17; i++) for (let j = b * 16 - 1; j < b * 16 + 17; j++) for (let l = c * 16 - 1; l < c * 16 + 17; l++) if (light.shut(i, j, l)) {
+        assert.ok(!f.solid(i, j, l) && !seen.has([i, j, l].join()), "left out, though one can walk into it: " + [i, j, l]);
+        shut.add([i, j, l].join()); hidden++;
+        if (!pocket.length) pocket.push([i, j, l]);
+      }
+      const open = (i: number, j: number, l: number) => !f.solid(i, j, l) && !shut.has([i, j, l].join());
+      for (let i = a * 16; i < a * 16 + 16; i++) for (let j = b * 16; j < b * 16 + 16; j++) for (let l = c * 16; l < c * 16 + 16; l++) for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) if (open(i, j, l) !== open(i + x, j + y, l + z)) faces++;
+      const { rock } = buildPiece(f, p, lawn);
+      assert.equal(rock.index.length / 6, faces, "every face of what is open, and no other");
+    }
+    // break into one of them from beside it: the block next to it is all it takes
+    if (!pocket.length) continue;
+    const c = pocket[0], count = () => { let n = 0; for (const p of around(f, c)) n += p.rock.index.length; return n; }, was = count();
+    let wall = c;
+    while (!f.solid(...wall)) wall = [wall[0], wall[1], wall[2] + 1];
+    f.dig(wall);
+    assert.ok(count() > was + 60, "the pocket is drawn once it is open");
+    opened++;
+  }
+  assert.ok(hidden > 100 && opened > 0, `${hidden} blocks left out, ${opened} pockets opened`);
+});
+
 test("every crystal is rooted in the rock it stands on, and shows its outside", () => {
   let seen = 0, loose = 0;
   for (let seed = 1; seed < 9; seed++) for (const along of [0, 1, 2]) {

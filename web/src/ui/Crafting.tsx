@@ -146,16 +146,17 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div>
                   <h3 style={{ color: PLAY_ITEMS[sel.c.out] ? RARITY_COLOR[PLAY_ITEMS[sel.c.out].rarity as Rarity] : undefined }}>{sel.c.name}</h3>
                   {PLAY_ITEMS[sel.c.out] && <p className="vm-rarity">{PLAY_ITEMS[sel.c.out].rarity} · tier {PLAY_ITEMS[sel.c.out].tier}</p>}
+                  {/* beside the picture there is height to spare, so this costs the hints below nothing */}
+                {lock && !next && (
+                  <div className="vm-craft-level">
+                    <p className="vm-craft-where need">{lock.bar}</p>
+                    {lock.part !== null && <div aria-hidden="true" style={{ height: 4, background: "rgba(255,255,255,0.14)" }}><div style={{ width: `${Math.round(lock.part * 100)}%`, height: "100%", background: "var(--gold)" }} /></div>}
+                  </div>
+                )}
                 </div>
               </div>
               {/* short of something: what to fetch comes above the flavour text, where a phone can see it */}
               {next && <p className="vm-craft-where vm-craft-next" style={{ color: "var(--gold)" }}>{next}</p>}
-              {lock && !next && (
-                <div className="vm-craft-level">
-                  <p className="vm-craft-where need">{lock.bar}</p>
-                  {lock.part !== null && <div aria-hidden="true" style={{ height: 4, background: "rgba(255,255,255,0.14)" }}><div style={{ width: `${Math.round(lock.part * 100)}%`, height: "100%", background: "var(--gold)" }} /></div>}
-                </div>
-              )}
               {lockFirst && <p className="vm-craft-where need vm-craft-earn">{lock.earn}</p>}
               {walkFirst && !next && <p className="vm-craft-where need">{walk}</p>}
               <Needs inputs={sel.c.inputs} quantity={n} seeker={next ? undefined : seeker} />

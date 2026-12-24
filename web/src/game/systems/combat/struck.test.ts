@@ -93,3 +93,37 @@ test("a word moved off the HUD keeps its place; only a new one takes it, and the
     }
   } finally { keepClear([]); }
 });
+
+test("words rising together stop one under another at the HUD, and none leaps the rest", () => {
+  const l = new Lanes();
+  try {
+    keepClear([{ x: 200, y: 100, w: 300, h: 40 }]);
+    l.begin(); l.begin();
+    let a = 0, b = 0, c = 0;
+    for (let frame = 0; frame < 120; frame++) {
+      l.begin();
+      const y = 240 - frame * 1.5;
+      const c1 = l.place(200, y + 6, 30, 26), b1 = l.place(200, y + 3, 70, 20), a1 = l.place(200, y, 90, 20);
+      if (frame) for (const [now, then] of [[a1, a], [b1, b], [c1, c]]) assert.ok(Math.abs(now - then) <= 6, `frame ${frame}: ${then} to ${now}`);
+      [a, b, c] = [a1, b1, c1];
+    }
+    assert.ok(a >= 130 && b > a && c > b, `${a} ${b} ${c}: under the box, in the order they rose`);
+  } finally { keepClear([]); }
+});
+
+test("a banner that opens over a word already read sends it off; a number just struck moves under the banner", () => {
+  const l = new Lanes(), banner = { x: 200, y: 200, w: 400, h: 120 };
+  try {
+    for (const [frames, want] of [[30, AWAY], [3, 270]]) {
+      keepClear([]);
+      l.begin(); l.begin();
+      for (let i = 0; i < frames; i++) { l.begin(); assert.equal(l.place(200, 200, 60, 20), 200); }
+      keepClear([banner]);
+      l.begin();
+      assert.equal(l.place(200, 200, 60, 20), want);
+      keepClear([]);
+      l.begin();
+      assert.equal(l.place(200, 200, 60, 20), want, "and it does not come back, or hop again");
+    }
+  } finally { keepClear([]); }
+});

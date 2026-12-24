@@ -74,11 +74,16 @@ export function keepClear(boxes: readonly Box[]) {
 const BAR = 10;
 /** The furthest a word is moved down when it is given a place, px. Once it has one it keeps it. */
 const REACH = 200;
+/** How far a held word lets the one rising under it press in, px. */
+const SLACK = 6;
+/** After this many frames a word has been read: if the HUD opens over it, it goes, rather than leap further than `HOP` px. */
+const READ = 12;
+const HOP = 60;
 /** Below any screen. */
 export const AWAY = 1e5;
 const hits = (b: Box, x: number, y: number, w: number, h: number) => Math.abs(b.x - x) < (b.w + w) / 2 && Math.abs(b.y - y) < (b.h + h) / 2 - 0.01;
 
-type Place = Box & { /** moved off its own spot by the HUD */ moved: boolean; /** found again this frame */ seen: boolean };
+type Place = Box & { /** moved off its own spot by the HUD */ moved: boolean; /** found again this frame */ seen: boolean; /** frames shown; -1: it has bowed out for good */ age: number };
 
 /** Screen places taken this frame. Offer the newest text first: later ones give way upward. */
 export class Lanes {
@@ -104,10 +109,16 @@ export class Lanes {
     }
     return null;
   }
-  private free(x: number, y: number, w: number, h: number) {
+  /** `slack`: px a word below may press into it, the frame before that word learns to queue */
+  private free(x: number, y: number, w: number, h: number, slack = 0) {
     for (const b of hud) if (hits(b, x, y, w, h)) return false;
-    for (let i = 0; i < this.n; i++) if (hits(this.taken[i], x, y, w, h)) return false;
+    for (let i = 0; i < this.n; i++) if (hits(this.taken[i], x, y, w, h - slack * 2)) return false;
     return true;
+  }
+  /** A word already held under the HUD, and still to be placed this frame, stands here. */
+  private held(x: number, y: number, w: number, h: number) {
+    for (let i = 0; i < this.lastN; i++) if (this.last[i].moved && !this.last[i].seen && hits(this.last[i], x, y, w, h)) return true;
+    return false;
   }
   /** The first place downward clear of the HUD and the words placed, and of those still to come if `polite`. */
   private under(x: number, y: number, w: number, h: number, polite: boolean): number {
@@ -125,6 +136,7 @@ export class Lanes {
   }
   /** The y (px, centre) at which a `w` by `h` box centred on `x` clears everything placed so far: at or above `y`, or under the HUD if that is in the way, or `AWAY`. */
   place(x: number, y: number, w: number, h: number): number {
+    const was = h > BAR ? this.before(x, w, h) : null, own = y;
     for (let moved = true, guard = 0; moved && guard < 32; guard++) {
       moved = false;
       for (let i = 0; i < this.n; i++) {
@@ -134,19 +146,23 @@ export class Lanes {
         moved = true;
       }
     }
-    const was = h > BAR ? this.before(x, w, h) : null;
+    const stopped = h > BAR && (hud.some((b) => hits(b, x, y, w, h)) || this.held(x, y, w, h));
     let away = false;
-    if (was?.moved && was.y >= y && was.y < AWAY && this.free(x, was.y, w, h)) {
+    if (was && (was.moved || stopped) && was.y >= Math.min(y, own) - SLACK && was.y < AWAY && this.free(x, was.y, w, h, SLACK)) {
+      // it has reached the HUD, or the last of those waiting under it: it stops where it is, and the newer ones queue below
       y = was.y;
       away = true;
-    } else if (h > BAR && hud.some((b) => hits(b, x, y, w, h))) {
-      // no way up: down. Only a new word takes another's place: that one waits out of sight, and comes back if a place opens while it lasts
+    } else if (stopped) {
+      // no way up: down. A newer word may take an older one's place: that one waits out of sight, and comes back if a place opens while it lasts
       const spot = this.under(x, y, w, h, true);
-      y = spot === AWAY && !was ? this.under(x, y, w, h, false) : spot;
+      y = spot === AWAY ? this.under(x, y, w, h, false) : spot;
       away = true;
     }
-    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0, moved: false, seen: false });
-    b.x = x; b.y = y; b.w = w; b.h = h; b.moved = away; b.seen = false;
+    let age = was ? was.age : 0;
+    if (age > READ && was!.y < AWAY && away && y - was!.y > HOP) age = -1;
+    if (age < 0) { y = AWAY; away = true; } else if (y < AWAY) age++;
+    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0, moved: false, seen: false, age: 0 });
+    b.x = x; b.y = y; b.w = w; b.h = h; b.moved = away; b.seen = false; b.age = age;
     this.n++;
     return y;
   }

@@ -172,21 +172,21 @@ describe("reading a signpost", () => {
     // no room for it: still told, and nothing on the counter changes
     corrinStock.bought("mat_leather", 1);
     assert.equal(post().it.label(), "Market · Leather sold");
-    assert.equal(post().text, "Leather sold, no room. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    assert.equal(post().text, "Leather sold, counter full. Stone Pick: 3 flint, 2 wood, 1 fibre.");
     assert.equal(corrinStock.left.mat_leather, 3);
     assert.equal(corrinStock.latest(), undefined);
     corrinStock.sold("mat_leather", 1);
     assert.equal(post().it.label(), "Read the sign · Market");
     corrinStock.bought("mat_leather", 1);
     assert.equal(post().it.label(), "Market · Leather back");
-    assert.equal(post().text, "1 Leather back, 3 there. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    assert.equal(post().text, "1 Leather back, 3 on sale. Stone Pick: 3 flint, 2 wood, 1 fibre.");
     const pick = RECIPES.find((r) => r.out === "wpn_stone_pick")!;
     assert.deepEqual(pick.inputs.map((i) => `${i.n} ${i.id.slice(4)}`), ["3 flint", "2 wood", "1 fibre"]);
     corrinStock.sold("wpn_hunting_bow", 1);
     corrinStock.bought("wpn_hunting_bow", 1);
     assert.ok(post().text.length <= 70, post().text);
     corrinStock.sold("wpn_stone_pick", 1);
-    assert.equal(post().text, "1 Hunting Bow back, 1 there. Copper needs a Stone Pick or better.");
+    assert.equal(post().text, "1 Hunting Bow back, 1 on sale. Copper needs a Stone Pick or better.");
     // the newest sale is the one told, and a restock forgets it
     corrinStock.bought("cons_bandage", 2);
     assert.equal(post().it.label(), "Market · Bandage sold");
@@ -197,14 +197,14 @@ describe("reading a signpost", () => {
   it("names today's want at the post, and says when he has it", () => {
     corrinStock.day = 1; // a copper day
     // the apples are still down (nothing has given them): the want, them and the pick, all in one short message
-    assert.equal(read("trade").text, "Want Copper. Barrow: 5 apples. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    assert.equal(read("trade").text, "Want Copper. Gather 5 apples. Stone Pick: 3 flint, 2 wood, 1 fibre.");
     corrinStock.day = 2;
     assert.ok(read("trade").text.startsWith("Want Leather. ") && read("trade").text.length <= 70, read("trade").text);
     corrinStock.day = 1;
     corrinStock.bought("mat_copper", 1);
     assert.equal(corrinStock.redraw(), true, "the boards take WANTED down");
     assert.equal(read("trade").it.label(), "Market · Copper sold");
-    assert.equal(read("trade").text, "Copper sold. Tomorrow: Leather. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    assert.equal(read("trade").text, "Copper sold. Next want: Leather. Stone Pick: 3 flint, 2 wood, 1 fibre.");
     // a later sale of laid-out goods takes the post over
     corrinStock.bought("mat_leather", 1);
     assert.equal(read("trade").it.label(), "Market · Leather sold");
@@ -213,7 +213,7 @@ describe("reading a signpost", () => {
     // and a leather day is met by leather, though he lays it out too
     corrinStock.day = 2;
     corrinStock.bought("mat_leather", 1);
-    assert.equal(read("trade").text, "Leather sold. Tomorrow: Copper. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    assert.equal(read("trade").text, "Leather sold. Next want: Copper. Stone Pick: 3 flint, 2 wood, 1 fibre.");
     corrinStock.restock();
   });
   it("only ever wants what he will pay for", () => {

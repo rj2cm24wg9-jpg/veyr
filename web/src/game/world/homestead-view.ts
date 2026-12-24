@@ -7,6 +7,7 @@ import { groundAlongRay } from "../systems/build-site";
 import { bedrollGeometry, createHomeBed } from "./bedroll";
 import { candlelit, kindle } from "./candlelight";
 import type { Colliders } from "./collide";
+import { clearUnder } from "./scatter-overworld";
 
 const timber = 0x805033;
 const oak = 0xc89152;
@@ -181,6 +182,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     refresh(plot: Homestead, enabled: boolean) {
       active = enabled;
       root.visible = enabled;
+      clearUnder(enabled ? plot.pieces : [], groundAt);
       col.drop("homestead");
       for (const batch of batches.values()) { batch.mesh.count = 0; batch.pieces = []; }
       floorCells.clear();

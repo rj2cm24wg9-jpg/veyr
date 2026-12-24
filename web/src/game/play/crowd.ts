@@ -101,11 +101,14 @@ type Member = {
   rest: number;
   said: string;
   heard: number;
-  /** their evening, and where in the day they are: at their round, on the way home, indoors, up and putting lanterns out, or away to eat */
+  /** their evening, and where in the day they are: at their round, on the way home, indoors, up and putting lanterns out, away to eat, or sitting up after supper */
   eve: Evening | null;
   leaves: number;
   wakes: number;
-  day: "out" | "going" | "in" | "up" | "noon";
+  day: "out" | "going" | "in" | "up" | "noon" | "late";
+  /** the bench they are in or on their way to; and, on the evenings it is their turn to sit up, the one they have then */
+  seat: Place | null;
+  bench: Place | null;
   /** where they eat at midday, how long after noon they stop work, and whether they have sat down to it */
   place: Place | null;
   late: number;
@@ -202,6 +205,39 @@ const BACK_LINES = ["Back to it, then.", "That was good broth.", "No rest for so
 const PART_LINES = ["That's me done.", "Enough for one day.", "Lamps are coming on. Home.", "Leave it for the morning."];
 const TILL_LINES = ["Till morning, then.", "Good night to you.", "Mind how you go.", "Sleep well."];
 
+/**
+ * After supper: two of them sit up under the lantern at the market's long table while the rest turn in, a different two
+ * each evening. All six are on every tier, so a phone sees who a desktop does. They sit until UP, which gets them
+ * home before the road is anybody else's; SAT is when whoever has only just come finds them there already.
+ */
+export const SITTERS = [["gossip-a", "gossip-b"], ["stall-sweeper", "south-bed"], ["well-carrier", "road-walker"], ["gossip-b", "stall-sweeper"], ["well-carrier", "gossip-a"], ["road-walker", "south-bed"]] as const;
+const BENCHES = [PLACES["stall-sweeper"], PLACES["well-carrier"]];
+export const SAT = 19.3, UP = 20.2;
+/** the hour they are in by, and seconds they stand at their door first */
+const ABED = 20.9, LAST_LOOK = 14;
+/** how near, and for how many seconds, you stand by them before one has a word for you, and then the other */
+const BESIDE = 4.5, STAY = [2.5, 16];
+/** what they say to each other, turn about. Plain words: no quest or story news. */
+const TALKS = [
+  ["Long day.", "They're all long.", "This one's done, though."],
+  ["My back's had a word with me.", "What did it say?", "Sit down."],
+  ["Quiet, with the stalls shut.", "Best part of the day.", "Don't tell Corrin."],
+  ["Any of that broth left?", "You had the last of it.", "So I did."],
+  ["Who's up first tomorrow?", "You are. You always are.", "Somebody has to be."],
+  ["Lanterns are all lit.", "So they are.", "Looks well, doesn't it?"],
+];
+/** and to you, about their own work or the market in the morning */
+export const TOMORROW: Record<string, string[]> = {
+  "stall-sweeper": ["Evening. I sweep the stalls first thing. Come by after.", "Sit a while. Market's open again in the morning."],
+  "gossip-a": ["Evening. That rail wants mending tomorrow. Again.", "Rest your feet. I've a hammer to swing in the morning."],
+  "gossip-b": ["Evening. I've a basket to finish tomorrow.", "Stay a bit. It's back to the withies in the morning."],
+  "well-carrier": ["Evening. Water first tomorrow, then the hens.", "Sit a while. The hens won't, come morning."],
+  "south-bed": ["Evening. The south bed wants hoeing tomorrow.", "Rest while you can. Weeds don't, and nor do I tomorrow."],
+  "road-walker": ["Evening. Half that wagon's still to unload tomorrow.", "Stay a bit. It's all lifting for me in the morning."],
+};
+const JOIN_LINES = ["Room for one more?", "Not abed yet?", "Mind if I sit?"], JOINED_LINES = ["There you are.", "Sit, sit.", "I kept you a place."];
+const BED_LINES = ["Well. That's me for bed.", "Up we get, then.", "I'll be asleep before I'm in."], BED_TO_YOU = ["We're for our beds. Good night to you.", "That's us. Good night, and thanks for stopping."];
+
 /** whether the miner's wife, at her table by the west door, has that place or stands between it and the door */
 const inHerWay = (door: Pt, p: Pt) => [0, 0.25, 0.5, 0.75, 1].some((k) => gap(WIFE, { x: door.x + (p.x - door.x) * k, z: door.z + (p.z - door.z) * k }) < 0.75);
 
@@ -264,6 +300,11 @@ export class Crowd {
   private doors = new Map<HomeId, number>();
   private started = false;
   private hour = 12;
+  /** those sitting up this evening, once it has come; and how their talk stands: which one, how far in, seconds of quiet left, seconds you have been by, who has spoken to you, and seconds since they called it a night */
+  private pair: Member[] | null = null;
+  private talk = { n: 0, line: 0, quiet: 0, by: 0, told: [] as Member[], end: 0 };
+  /** which evening it is: the same for everyone in the realm, and never the same as the one before, slept through or not */
+  private evening = (hour: number) => Math.floor((Date.now() / 90e3 - hour) / 15);
 
   constructor(parent: THREE.Object3D, zone: string, spots: Spot[], tier: CrowdTier, seed: string, groundAt: (x: number, z: number) => number, jobs: Job[] = []) {
     this.zone = zone;
@@ -309,6 +350,8 @@ export class Crowd {
         greeted: false,
         porch: null,
         place: (job && PLACES[job.id]) ?? null,
+        seat: null,
+        bench: null,
         late: NOON_SPREAD * part(13),
         sat: false,
         answer: 0,
@@ -362,6 +405,7 @@ export class Crowd {
     const slack = this.started ? 0.3 : 0, fresh = !this.started;
     this.started = true;
     const live = new Array(COSTUMES.length).fill(0) as number[];
+    this.sitUp(dt, player, clear);
     for (const m of this.members) {
       const p = m.p;
       const dc = gap(p, cam);
@@ -371,13 +415,14 @@ export class Crowd {
       if (m.eve) {
         // whoever is still walking home in front of you when night falls is let get there
         const late = night && m.day === "going" && visible && hour >= DUSK && hour < LAST_HOME && dc < 45;
+        if (m.bench && (fresh || !drawn) && (m.day === "out" || m.day === "going") && hour >= SAT && hour < UP) this.sit(m);
         if (night && !late) this.indoors(m);
         else if (hour >= m.leaves && m.day === "out" && !night) {
           // a word they are in the middle of is finished first, and so is one that somebody beside them has for you; and whoever is squeezing past is let by
           if (m.beat <= 0 && !this.members.some((o) => o !== m && o.job && this.about(o) && gap(o.p, m.p) < (o.hail > 0 ? 3 : o.day === "going" ? 0.9 : 0))) this.leave(m, clear);
         } else if (m.day === "out" && hour >= 4 && hour < m.wakes - slack) this.indoors(m);
         else if (!night && hour < DUSK - slack) {
-          if (m.day === "going") this.setOut(m, clear);
+          if (m.day === "going" || m.day === "late") this.setOut(m, clear);
           else if (m.day === "in" && hour >= m.wakes) this.rise(m, clear);
         }
         if (m.place && m.day === "out" && hour >= NOON + m.late && hour < (fresh ? BACK : NOON_LAST)) this.dine(m, clear, fresh && hour > NOON + 0.3);
@@ -400,16 +445,16 @@ export class Crowd {
       m.rest -= dt;
       m.hail -= dt;
       m.beat -= dt;
-      const seated = m.sat && !!m.place?.from;
+      const seated = m.sat && !!m.seat?.from;
       // at work, and which work: a passer-by gets a word, and then they get on with it
       const stop = m.job && m.day === "out" && !m.path.length ? m.job.stops[m.at] : null;
       // work is done at the thing itself, not a step short of it
       const near = stop?.clip ? 0.08 : 0.3;
       const task = dist <= near ? stop : null;
       const busy = !!task?.clip && task.clip !== "talk";
-      if (m.answer > 0 && (m.answer -= dt) <= 0 && (m.sat || m.beat > 0)) this.say(m, m.sat ? REPLY_LINES : m.back);
+      if (m.answer > 0 && (m.answer -= dt) <= 0 && (m.sat || m.beat > 0)) this.say(m, m.day === "noon" ? REPLY_LINES : m.back);
       // by a door they wait for one another to finish: three talking at once is nobody heard
-      if (m.job && dpl < 3.6 && m.rest <= 0 && m.hail <= 0 && m.yawn <= 0 && m.beat <= 0 && !(m.eve && (m.day === "up" || m.day === "going") && gap(p, HOMES[m.eve.home].door) < 4 && this.members.some((o) => o !== m && o.hail > 0 && gap(o.p, p) < 4))) {
+      if (m.job && m.day !== "late" && dpl < 3.6 && m.rest <= 0 && m.hail <= 0 && m.yawn <= 0 && m.beat <= 0 && !(m.eve && (m.day === "up" || m.day === "going") && gap(p, HOMES[m.eve.home].door) < 4 && this.members.some((o) => o !== m && o.hail > 0 && gap(o.p, p) < 4))) {
         m.rest = HAIL_REST;
         const early = isMorning(hour), late = isEvening(hour);
         this.say(m, m.day === "noon" ? NOON_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
@@ -419,7 +464,7 @@ export class Crowd {
         const ease = Math.min(1, dt * 6);
         p.x += dx * ease;
         p.z += dz * ease;
-        turnTo(p, (seated ? m.place! : task!).face ?? p.yaw, dt * 6);
+        turnTo(p, (seated ? m.seat! : task!).face ?? p.yaw, dt * 6);
         if (seated) p.clip = m.hail > 0 || Math.floor(this.clock / TURN) % 3 === m.slot % 3 ? "sit" : "eat";
         else {
           p.clip = "weave";
@@ -434,7 +479,7 @@ export class Crowd {
         else if (m.porch && !then && dist < 1.6) {
           // you are stood in their place by the door: beside you will do
           aim(m, p);
-        } else if (then && !then.hop && !then.step && dist < 1.6) this.corner(m);
+        } else if (then && !then.hop && (!then.step || m.seat) && dist < 1.6) this.corner(m); // cut the corner; or in to their seat past you
         else if (dist > near) {
           // on their way somewhere: round the player on the side that gets them there, not back and forth
           const side = az * dx - ax * dz < 0 ? -1 : 1;
@@ -565,7 +610,8 @@ export class Crowd {
 
   /** drop whatever way they were on; the way starts from the side of their seat if they are in one */
   private stand(m: Member): Pt {
-    const s = m.place;
+    const s = m.seat;
+    m.seat = null;
     m.path = [];
     m.hop = null;
     m.sat = false;
@@ -588,6 +634,7 @@ export class Crowd {
     const s = m.place!, to = s.from ?? s, done = this.midJob(m);
     const at = this.stand(m);
     m.day = "noon";
+    m.seat = s;
     if (there) {
       put(m.p, s);
       aim(m, s);
@@ -685,8 +732,15 @@ export class Crowd {
       return this.corner(m);
     }
     if (up) return this.setOut(m, clear);
+    if (m.bench && this.hour < UP) {
+      m.seat = m.bench;
+      way(m, from, m.seat.from!, clear);
+      m.path.push({ ...m.seat, step: true });
+      return this.corner(m);
+    }
     const { door } = HOMES[eve.home];
     m.porch = this.doorstep(m, clear);
+    if (m.bench) m.porch.left = LAST_LOOK;
     way(m, from, wayHome(from, m.porch, clear) ? m.porch : door, clear);
     this.corner(m);
   }
@@ -726,8 +780,8 @@ export class Crowd {
     if (!s.here) { s.here = true; m.rest = 0; } // home: they have a word for you again
     s.left -= dt;
     this.byDoor(m, dt, dpl, toPlayer);
-    const waiting = this.members.some((o) => o.eve?.home === home && (o.day === "out" || (o.day === "going" && !o.porch?.here)));
-    if (((s.left > 0 || waiting) && this.hour < TURN_IN) || m.hail > 0 || !this.through(home)) return;
+    const waiting = this.members.some((o) => o.eve?.home === home && !o.bench && (o.day === "out" || (o.day === "going" && !o.porch?.here)));
+    if (((s.left > 0 || waiting) && this.hour < (m.bench ? ABED : TURN_IN)) || m.hail > 0 || !this.through(home)) return;
     if (dpl < 9) this.say(m, NIGHT_LINES);
     s.left = null;
     m.path = [{ ...door, step: true }, { x: door.x + s.nx, z: door.z + s.nz, step: true }];
@@ -738,6 +792,10 @@ export class Crowd {
   private arrive(m: Member, dt: number, dpl: number, toPlayer: number, clear: (x: number, z: number) => boolean) {
     m.hop = null;
     const l = m.lamp, up = m.day === "up";
+    if (!l && m.seat) {
+      if (this.hour < UP) return this.sit(m);
+      return this.onward(m, this.stand(m), clear);
+    }
     if (!l) return !up ? this.atDoor(m, dt, dpl, toPlayer) : m.porch ? this.onStep(m, dt, dpl, toPlayer, clear) : this.setOut(m, clear);
     const turn = up ? l.out : l.due;
     turnTo(m.p, bearing(m.p, l), dt * 5);
@@ -747,6 +805,88 @@ export class Crowd {
     if (!soon) return;
     m.wick += this.burning.includes(l.lamp) !== up ? dt : 0;
     if (m.wick > 1.2 || this.hour > turn + 8 / 90) this.onward(m, m.p, clear);
+  }
+
+  /** down on the bench for the evening */
+  private sit(m: Member) {
+    const s = m.bench!;
+    if (gap(m.p, s) > 0.5) {
+      put(m.p, s);
+      m.p.yaw = s.face;
+    }
+    aim(m, s);
+    m.day = "late";
+    m.seat = s;
+    m.path = [];
+    m.hop = null;
+    m.lamp = null;
+    m.porch = null;
+    m.sat = true;
+    m.yawn = m.beat = 0;
+    const o = this.pair!.find((q) => q !== m && q.sat);
+    if (!o || !m.p.show || o.hail > 0) return;
+    this.say(m, JOIN_LINES);
+    o.answer = 1.8;
+    o.back = JOINED_LINES;
+    this.talk.quiet = 5;
+  }
+
+  /** the two who sit up after supper: who they are, what they say to each other and to you, and when they go home */
+  private sitUp(dt: number, player: At, clear: (x: number, z: number) => boolean) {
+    const hour = this.hour, t = this.talk;
+    if (!isEvening(hour)) {
+      if (this.pair) for (const m of this.pair) m.bench = null;
+      this.pair = null;
+      return;
+    }
+    if (!this.pair) {
+      const n = this.evening(hour), ids: readonly string[] = SITTERS[n % SITTERS.length];
+      this.pair = this.members.filter((m) => m.job && ids.includes(m.job.id));
+      if (this.pair.length < 2) this.pair = [];
+      this.pair.forEach((m, i) => (m.bench = BENCHES[i]));
+      this.talk = { n, line: 0, quiet: 0, by: 0, told: [], end: 0 };
+      return;
+    }
+    const here = this.pair.filter((m) => m.day === "late" && m.p.show);
+    if (!here.length) return;
+    const by = here.map((m) => gap(m.p, player)), near = Math.min(...by);
+    t.by = near < BESIDE ? t.by + dt : Math.max(0, t.by - dt * 2);
+    t.quiet -= dt;
+    if (hour >= UP) {
+      if (!t.end) {
+        if (here.some((m) => m.hail > 0 || m.answer > 0)) return;
+        this.say(here[0], near < BESIDE ? BED_TO_YOU : BED_LINES);
+        if (here[1]) { here[1].answer = 1.8; here[1].back = TILL_LINES; }
+      }
+      t.end += dt;
+      // up one after the other, once both have had their say
+      if (t.end > HAIL + 2 && (t.end > HAIL + 3.2 || here.length === this.pair.length)) {
+        const m = here[0];
+        m.day = "going";
+        m.rest = HAIL_REST;
+        this.onward(m, this.stand(m), clear);
+      }
+      return;
+    }
+    if (here.some((m) => m.hail > 0 || m.answer > 0)) return;
+    if (t.told.length < here.length && t.by > STAY[t.told.length]) {
+      // you have stopped by them: the nearer one has a word for you, and later the other
+      const m = here.filter((o) => !t.told.includes(o)).sort((a, b) => gap(a.p, player) - gap(b.p, player))[0];
+      if (m) {
+        t.told.push(m);
+        if (t.line) { t.line = 0; t.n++; }
+        t.quiet = 3;
+        return this.say(m, TOMORROW[m.job!.id]);
+      }
+    }
+    if (here.length < 2 || t.quiet > 0) return;
+    const lines = TALKS[t.n % TALKS.length];
+    this.say(here[(t.line + t.n) % 2], [lines[t.line]]);
+    t.quiet = HAIL + 0.6;
+    if (++t.line < lines.length) return;
+    t.line = 0;
+    t.n++;
+    t.quiet = HAIL + 7;
   }
 
   /** one at a time through a door: whether it is their turn, which it then has been */
@@ -767,7 +907,8 @@ export class Crowd {
     m.hop = null;
     m.porch = null;
     m.sat = false;
-    m.wick = m.hail = m.yawn = 0;
+    m.seat = null;
+    m.wick = m.hail = m.yawn = m.beat = m.answer = 0;
   }
 
   /** morning: out through the door when nobody else is in it, to their own side of the step */

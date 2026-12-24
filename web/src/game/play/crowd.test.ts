@@ -150,7 +150,8 @@ test("stand on a corner of the way home and they still get home", async () => {
   let me = { x: 200, z: 200 };
   const blocked = new Set<string>();
   const targets = () => (c as unknown as { members: { job?: { id: string }; tx: number; tz: number; path: unknown[]; day: string }[] }).members;
-  for (let t = 0, hour = 17; t < 400; t += 0.05, hour = Math.min(19.4, hour + 0.05 / 90)) {
+  // the clock runs on until the two who sit up after supper have set off as well, then stops short of the hour that sends everybody in
+  for (let t = 0, hour = 17; t < 440; t += 0.05, hour = Math.min(20.45, hour + 0.05 / 90)) {
     // always stood exactly where somebody means to turn next
     const w = targets().find((q) => q.day === "going" && q.path.length);
     if (w) { me = { x: w.tx, z: w.tz }; blocked.add(w.job!.id); }
@@ -588,4 +589,109 @@ test("by the west door, morning and evening, nobody waits in the place the miner
     c.dispose();
   }
   assert.ok(waited > 100);
+});
+
+type Sitter = { job?: { id: string }; day: string; sat: boolean; hail: number; said: string; p: { x: number; z: number; clip: string; show: boolean } };
+/** a village on a given evening of the six, and how to let it live until an hour with somebody stood at `me` */
+async function evening(n: number, tier: "low" | "medium" | "high", hour: number) {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE), solid = await houses();
+  (c as unknown as { evening: () => number }).evening = () => n;
+  const members = (c as unknown as { members: Sitter[] }).members, heard: { id: string; said: string; hour: number }[] = [], was = new Map<Sitter, number>();
+  const until = (to: number, me: { x: number; z: number } | (() => { x: number; z: number }), each?: () => void, cam = { x: 0, z: 0 }) => {
+    for (; hour < to; hour += 0.05 / 90) {
+      c.update(0.05, hour >= 21, true, () => 0, solid, typeof me === "function" ? me() : me, cam, hour, []);
+      for (const m of members) {
+        if (m.job && m.day === "late" && m.hail > (was.get(m) ?? 0)) heard.push({ id: m.job.id, said: m.said, hour });
+        was.set(m, Math.max(0, m.hail));
+      }
+      each?.();
+    }
+  };
+  return { c, members, heard, until, sitting: () => members.filter((m) => m.day === "late").map((m) => m.job!.id) };
+}
+const AWAY = { x: 200, z: 200 };
+
+test("after supper on every tier: two of them sit up at the long table and talk turn about, a different two each evening, and are home by night", async () => {
+  const { SITTERS } = await import("./crowd.ts");
+  const { PLACES } = await import("./village-noon.ts");
+  const seats = [PLACES["stall-sweeper"], PLACES["well-carrier"]], turns = new Map<string, number>();
+  for (let n = 0; n < SITTERS.length; n++) {
+    // the evening count goes up by one or by two from one evening to the next
+    for (const k of [1, 2]) assert.notDeepEqual([...SITTERS[n]].sort(), [...SITTERS[(n + k) % SITTERS.length]].sort());
+    for (const tier of ["low", "medium", "high"] as const) {
+      const v = await evening(n, tier, 17.6);
+      v.until(19.75, AWAY);
+      v.until(20.15, AWAY, () => {
+        assert.deepEqual(v.sitting().sort(), [...SITTERS[n]].sort(), `${tier} evening ${n}`);
+        for (const m of v.members) if (m.day === "late") assert.ok(m.sat && ["sit", "eat"].includes(m.p.clip) && seats.some((s) => Math.hypot(s.x - m.p.x, s.z - m.p.z) < 0.1), `${tier} evening ${n}: ${m.job!.id} is in their seat`);
+        assert.ok(v.members.filter((m) => m.day === "late" && m.hail > 0).length < 2, "one speaks at a time");
+      });
+      assert.ok(v.members.filter((m) => m.job && m.day !== "late").every((m) => m.day === "in"), `${tier} evening ${n}: the rest have turned in`);
+      const talk = v.heard.filter((h) => h.hour > 19.75);
+      assert.ok(talk.length >= 5, `${tier} evening ${n}: ${talk.length} things said`);
+      for (const id of SITTERS[n]) assert.ok(talk.some((h) => h.id === id), `${id} has their say`);
+      v.until(20.95, AWAY);
+      assert.ok(v.members.every((m) => !m.job || m.day === "in"), `${tier} evening ${n}: all in by night`);
+      if (tier === "low") for (const id of SITTERS[n]) turns.set(id, (turns.get(id) ?? 0) + 1);
+      v.c.dispose();
+    }
+  }
+  assert.deepEqual([...turns.values()], [2, 2, 2, 2, 2, 2], "everybody has their turn");
+});
+
+test("stop by the two at the table: walk past and nothing, stay and one tells you about tomorrow, then the other, once each, and good night to you", async () => {
+  const { SITTERS, TOMORROW } = await import("./crowd.ts");
+  for (let n = 0; n < SITTERS.length; n++) {
+    const v = await evening(n, "low", 17.6), told = () => v.heard.filter((h) => TOMORROW[h.id].includes(h.said));
+    v.until(19.6, AWAY);
+    const [a, b] = v.members.filter((m) => m.day === "late"), me = { x: a.p.x + (a.p.x - b.p.x), z: a.p.z + (a.p.z - b.p.z) };
+    v.until(19.6 + 1.5 / 90, me);
+    v.until(19.63, AWAY);
+    assert.equal(told().length, 0, `evening ${n}: nobody calls after somebody walking by`);
+    v.until(19.63 + 8 / 90, me);
+    assert.deepEqual(told().map((h) => h.id), [a.job!.id], `evening ${n}: the nearer one has a word`);
+    v.until(20.19, me);
+    assert.deepEqual(told().map((h) => h.id), [a.job!.id, b.job!.id], `evening ${n}: then the other, and no more`);
+    assert.ok(v.heard.filter((h) => h.hour > told()[1].hour).length >= 3, "and their own talk goes on");
+    v.until(20.4, me);
+    assert.ok(v.heard.some((h) => h.hour > 20.19 && /[Gg]ood night/.test(h.said)), `evening ${n}: good night to you`);
+    v.until(20.95, AWAY);
+    assert.ok(v.members.every((m) => !m.job || m.day === "in"), "and home");
+    v.c.dispose();
+  }
+});
+
+test("come late and they are sat there already; put the clock back and they go to work", async () => {
+  const { SITTERS } = await import("./crowd.ts");
+  for (const start of [19.8, 17.6]) {
+    const v = await evening(1, "low", start), afar = { x: 300, z: 300 };
+    v.until(start + 0.01, AWAY);
+    if (start === 17.6) v.until(19.8, afar, undefined, afar); // gone from the village while they would have been walking
+    v.until(19.82, AWAY);
+    assert.deepEqual(v.sitting().sort(), [...SITTERS[1]].sort(), `from ${start}`);
+    v.c.dispose();
+  }
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0, HEARTHFEN_LIFE), solid = await houses();
+  for (const hour of [19.8, 10]) for (let t = 0; t < 40; t += 0.05) c.update(0.05, false, true, () => 0, solid, AWAY, { x: 0, z: 0 }, hour, []);
+  assert.ok(c.roll().every((m) => m.day === "out"), c.roll().map((m) => m.day).join());
+  c.dispose();
+});
+
+test("sent indoors in the middle of a word, by a night slept through, they come out next morning with it over", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const c = new Crowd(new THREE.Group(), "over", [], "medium", "crowd-over", () => 0, HEARTHFEN_LIFE), solid = await houses(), cam = { x: 0, z: 0 };
+  const members = (c as unknown as { members: { job?: object; beat: number }[] }).members;
+  const live = (hour: number, to: number, done = () => false) => { for (; hour < to && !done(); hour += 0.05 / 90) c.update(0.05, hour >= 21 || hour < 5.6, true, () => 0, solid, AWAY, cam, hour, []); };
+  live(10, 14, () => members.some((m) => m.beat > 3));
+  assert.ok(members.some((m) => m.beat > 3), "somebody is talking");
+  live(23, 23.01);
+  assert.ok(members.every((m) => !m.job || m.beat <= 0), "nobody is still at it in bed");
+  live(5.7, 8);
+  assert.ok(c.roll().every((m) => m.day === "out"));
+  c.dispose();
 });

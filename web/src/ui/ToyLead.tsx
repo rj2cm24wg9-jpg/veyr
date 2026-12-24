@@ -4,6 +4,7 @@ import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
 import { PICK_DONE_MS, pickCard, pickNext, pickStep, type PickState } from "../game/systems/pick-lead.ts";
 import { HOME_TOAST_MS, shelterCard, shelterNext, type ShelterState } from "../game/systems/shelter-lead.ts";
+import { heard } from "../game/data/second-bell.ts";
 import { BOX_TOAST, FOUND_MS, opened, soldierLies, toyCard, type ToyState } from "../game/systems/toy-lead.ts";
 import { SPOTS, setToy, toyWay } from "../game/world/toy-find";
 import { pickOf, shelterOf, toyOf, useBoardRead } from "./boardRead";
@@ -17,6 +18,12 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
   const { state: kept, mark } = useBoardRead(toyOf(who));
   const state = (kept === "read" || kept === "done" || kept === "over" ? kept : "") as ToyState;
   const here = hud.zone === "over" && !!hud.online && !hud.home?.building && !hud.prologue;
+  // for the Journal: Tanic has seen the knife (game/world/second-bell.ts takes it from here)
+  // and whether there is a pick to carry to the copper, for the light over it
+  useEffect(() => {
+    heard.edge = hud.ember;
+    heard.pick = hud.items.some((i) => i.id.endsWith("_pick") && i.count > 0);
+  });
   const lies = here && soldierLies(state, hud);
   const seeking = here && state === "read";
 

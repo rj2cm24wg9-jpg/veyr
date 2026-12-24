@@ -236,9 +236,13 @@ export const BOARD_FACES: readonly (Item | "want" | null)[] = [null, ...ITEMS, "
 /** Where it hangs on the stall, clear of the right-hand post, and its size. */
 export const BOARD = { x: 2.05, y: 1.4, z: 0.92, w: 0.98, h: 0.74 } as const;
 
+/** The recipe slate stands as the low boards do, facing the lane in front of the counter's left end. */
+export const recipeBoards = (stall: Matrix4) => backToBack(stall, -1.4, 0.46, 2.2, -0.2, 1.2, 0.015);
+
 /** The chalkboard, as corners of the village's signs mesh: two cords and a back, then one face per entry of
  * BOARD_FACES, all but the matching one folded away. `uv` is the painted strip, `dot` a plain white texel. */
-export function buildBoard(uv: readonly [number, number, number, number], dot: readonly [number, number], on: Matrix4, stock: Stock = corrinStock, hung = true) {
+export function buildBoard(uv: readonly [number, number, number, number], dot: readonly [number, number], on: Matrix4, stock: Stock = corrinStock, hung = true, slate = false) {
+  const faces = slate ? [null] : BOARD_FACES; // a slate is one face, painted once and never changed
   const quad = new PlaneGeometry(1, 1).toNonIndexed(), spot = quad.getAttribute("position"), tex = quad.getAttribute("uv");
   const face = new Vector3(0, 0, 1).applyMatrix3(new Matrix3().setFromMatrix4(on)), p = new Vector3();
   const position: number[] = [], normal: number[] = [], color: number[] = [], uvs: number[] = [];
@@ -258,11 +262,11 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
   }
   add(BOARD.x, BOARD.y, BOARD.z - 0.01, BOARD.w, BOARD.h, [0.16, 0.1, 0.06], -1);
   const fixed = position.length / 3;
-  BOARD_FACES.forEach((_, f) => {
+  faces.forEach((_, f) => {
     add(BOARD.x, BOARD.y, BOARD.z, BOARD.w, BOARD.h, [1, 1, 1]);
     for (let k = 0; k < spot.count; k++) {
       const i = (fixed + f * spot.count + k) * 2;
-      uvs[i] = uv[0] + ((f + tex.getX(k)) * uv[2]) / BOARD_FACES.length;
+      uvs[i] = uv[0] + ((f + tex.getX(k)) * uv[2]) / faces.length;
       uvs[i + 1] = uv[1] + tex.getY(k) * uv[3];
     }
   });
@@ -285,7 +289,7 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
     });
     for (const a of [at, nor]) { a.addUpdateRange((first + fixed) * 3, (i - first - fixed) * 3); a.needsUpdate = true; }
   };
-  pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
+  if (!slate) pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
   return { geo, corners: position.length / 3, fixed, pose };
 }
 

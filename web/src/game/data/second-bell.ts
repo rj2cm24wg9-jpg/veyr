@@ -62,6 +62,7 @@ export const WORDS = {
     "Something bright is caught in the ruts, back toward the footbridge.",
   ],
   search: "You turn over the spoil in the wheel ruts.",
+  keep: "What you turned over will keep. Step back into the ring.",
   found: "The lid of a lunch tin, dented, with a star scratched inside. Take it to the miner's wife.",
   home: "She knows the star. She lays the lid on his stool.",
   hand: "A child's hand, in chalk, high on the miner's door. The same small hand as the one on the nursery wall.",

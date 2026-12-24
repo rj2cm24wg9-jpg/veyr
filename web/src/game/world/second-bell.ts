@@ -156,6 +156,7 @@ const KNOCKS = [1.7, 2.7, 3.7] as const;
 const SLIP = 5.6;
 /** seconds standing in the ruts before the lid turns up, and how long it is held up to be seen */
 const SEARCH = 1.6, HELD = 3.5;
+const RING = 48;
 
 export class SecondBell {
   private bowl: THREE.Mesh;
@@ -166,6 +167,10 @@ export class SecondBell {
   private lid = new THREE.Group();
   private heapY: number;
   private sought = 0;
+  private searching = false;
+  /** where to stand, and a gold arc round it that fills as the spoil is turned over */
+  private circle = new THREE.Group();
+  private fill!: THREE.BufferGeometry;
   private held = 0;
   private who = "";
   private hour = -1;
@@ -204,10 +209,23 @@ export class SecondBell {
     this.dig.rotation.y = DIGGING.face;
     this.dig.castShadow = this.dig.receiveShadow = true;
     this.heapY = d.ground(LID.x, LID.z);
+    this.circle.name = "second-bell-ring";
+    this.circle.visible = false;
+    for (const [opacity, inner] of [[0.3, 1.5], [0.95, 1.38]]) {
+      const g = new THREE.RingGeometry(inner, 1.62, RING, 1), at = g.attributes.position;
+      // laid on the ground it covers, so a slope never swallows half of it
+      for (let i = 0; i < at.count; i++) {
+        const x = at.getX(i), z = -at.getY(i);
+        at.setXYZ(i, x, d.ground(LID.x + x, LID.z + z) - this.heapY + 0.07, z);
+      }
+      this.circle.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffc14d, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide })));
+      this.fill = g;
+    }
+    this.circle.position.set(LID.x, this.heapY, LID.z);
     this.lid.name = "second-bell-lid";
     this.lid.visible = false;
     void loadModel("/models/over_prop_tinlid_a.glb").then((g) => this.lid.add(g.scene.clone(true))).catch(() => {});
-    d.root.add(this.bowl, this.hand, this.dig, this.lead, this.lid);
+    d.root.add(this.bowl, this.hand, this.dig, this.lead, this.lid, this.circle);
     this.hand.visible = this.dig.visible = this.lead.visible = false;
     const s = Math.sin(DIGGING.face), c = Math.cos(DIGGING.face);
     const spot = (lx: number, lz: number) => [DIGGING.x + lx * c + lz * s, DIGGING.z - lx * s + lz * c] as const;
@@ -248,6 +266,7 @@ export class SecondBell {
       this.near = 0;
       this.pulse = this.knocking = this.hour = -1;
       this.sought = this.held = 0;
+      this.searching = false;
     }
     const b = d.bell.position;
     const here = a.zone === "over";
@@ -324,12 +343,16 @@ export class SecondBell {
     const { d } = this;
     const near = (p: { x: number; z: number }, r: number) => here && a.playing && Math.hypot(a.x - p.x, a.z - p.z) < r;
     if (d.lived("lunch") && !d.lived("lid")) {
-      // no button: stand in the ruts and the search goes on; step away and it starts over
-      if (!near(LID, 1.6)) this.sought = here && !a.playing ? this.sought : 0;
-      else {
+      // no button: stand in the ring and the search goes on. A dodge or a blow that carries you out costs nothing:
+      // what has been turned over stays turned over
+      if (!near(LID, 1.6)) {
+        if (this.searching && here && a.playing && this.sought < SEARCH) d.say(WORDS.keep);
+        if (a.playing) this.searching = false;
+      } else {
         const was = this.sought;
         this.sought += dt;
-        if (!was) d.say(WORDS.search);
+        if (!this.searching) d.say(WORDS.search);
+        this.searching = true;
         if (Math.floor(was / 0.4) !== Math.floor(this.sought / 0.4)) d.dust(10, LID.x, this.heapY + 0.1, LID.z, 1.2, 0.18);
         if (this.sought >= SEARCH) {
           d.live("lid");
@@ -343,6 +366,8 @@ export class SecondBell {
       d.say(WORDS.home);
       this.held = 0;
     }
+    this.circle.visible = d.lived("lunch") && !d.lived("lid") && seen(LID.x, LID.z, 14);
+    this.fill.setDrawRange(0, Math.floor(Math.min(1, this.sought / SEARCH) * RING) * 6);
     this.held = Math.max(0, this.held - dt);
     const lid = this.lid;
     if (this.held > 0) {
@@ -364,12 +389,13 @@ export class SecondBell {
     }
     // one light, always over the next thing to do: the slipped bank, the ruts, then her door
     const next = !d.lived("lunch") ? (d.lived("knocks") ? DIGGING : null) : !d.lived("lid") ? LID : !d.lived("home") ? WIFE : null;
-    this.lead.visible = !!next && seen(next.x, next.z, 90);
+    // in the ring the column of light goes, so the searcher can see who is coming
+    this.lead.visible = !!next && seen(next.x, next.z, 90) && !(next === LID && near(LID, 2.2));
     if (next) this.lead.position.set(next.x, d.ground(next.x, next.z) + 0.4, next.z);
   }
 
   /** test hook */
   state() {
-    return { bowl: { x: this.d.at.bowl.x, z: this.d.at.bowl.z }, beacon: this.lead.visible, lead: { x: this.lead.position.x, z: this.lead.position.z }, ruts: LID, held: this.held > 0, lid: this.lid.visible ? this.lid.position.toArray() : null, laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
+    return { bowl: { x: this.d.at.bowl.x, z: this.d.at.bowl.z }, beacon: this.lead.visible, lead: { x: this.lead.position.x, z: this.lead.position.z }, ruts: LID, sought: this.sought, held: this.held > 0, lid: this.lid.visible ? this.lid.position.toArray() : null, laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
   }
 }

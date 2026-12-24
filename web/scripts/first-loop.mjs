@@ -701,6 +701,7 @@ async function playBell() {
   const ruts = (await bell()).ruts;
   assert.deepEqual(await at(), { x: ruts.x, z: ruts.z }, "the light moves to the ruts");
   await stand(ruts.x + 3.2, ruts.z + 2.2, ruts.x, ruts.z); await look("15b-ruts");
+  if (beat === "chase") return chased(bell, lived, look, ruts);
   await V("teleport", ruts.x + 1.2, ruts.z + 0.4, "over"); await V("face", Math.atan2(-1.2, -0.4)); await V("step", 12); await look("15c-searching");
   for (let i = 0; i < 300 && !(await lived("lid")); i++) await V("step", 6);
   assert.ok((await bell()).held, "the lid is held up to be seen");
@@ -717,12 +718,48 @@ async function playBell() {
   await journal("17-journal");
   note("lived", (await bell()).lived.join(","));
 }
+/** --beat chase: the same, but mortal, with wolves fetched from across the creek and at the searcher's heels. */
+async function chased(bell, lived, look, ruts) {
+  await V("god", false);
+  const hp = async () => (await V("state")).hp, pack = async () => (await wild()).filter((m) => m.alive);
+  const far = (m, p) => Math.hypot(m.x - p.x, m.z - p.z);
+  // fetch each in turn, then lead them back a few metres at a time
+  for (const key of ["w2", "w1"]) {
+    const w = (await wild(key))[0];
+    if (!w?.alive) continue;
+    const from = await V("state");
+    for (let i = 1; i <= 6; i++) { await V("teleport", from.x + (w.x - 5 - from.x) * i / 6, from.z + (w.z - 5 - from.z) * i / 6, "over"); await V("step", 12); }
+    for (let i = 8; i >= 2; i--) { await V("teleport", ruts.x + (w.x - 5 - ruts.x) * i / 9, ruts.z + (w.z - 5 - ruts.z) * i / 9, "over"); await V("step", 30); }
+  }
+  await V("teleport", ruts.x + 0.5, ruts.z, "over"); await V("face", -Math.PI / 2); await V("step", 2);
+  const start = await hp(), at = (await pack()).map((m) => `${m.key}:${far(m, ruts).toFixed(1)}:${m.st}`).join(" ");
+  note("chase begins: health", start, at);
+  let best = 0, resets = 0, last = 0, ticks = 0, shots = 0;
+  for (; ticks < 150 && !(await lived("lid")) && (await hp()) > 0; ticks++) {
+    await V("step", 6);
+    // once, part way, carried clean out of the ring as a pounce or a dodge does it: nothing turned over is lost
+    if (ticks === 2) {
+      const had = (await bell()).sought;
+      await V("teleport", ruts.x + 3.6, ruts.z + 1, "over"); await V("step", 12); await look("c0-knocked-out");
+      assert.ok(had > 0 && (await bell()).sought >= had, `progress is kept: ${had} then ${(await bell()).sought}`);
+      await V("teleport", ruts.x + 0.5, ruts.z, "over"); await V("face", -Math.PI / 2);
+    }
+    const b = await bell(), p = await V("state");
+    if (b.sought < last - 0.05) resets++;
+    last = b.sought; best = Math.max(best, b.sought);
+    if (ticks % 12 === 4 && shots < 3) await look(`c${++shots}-chased`);
+    // a player knocked out of the ruts walks back in
+    if (far(p, ruts) > 1.5 && ticks % 4 === 3) { await V("teleport", ruts.x + 0.5, ruts.z, "over"); }
+  }
+  note("chase ends: found", await lived("lid"), "after", ticks, "looks, health", start, "->", await hp(), "resets", resets, "best", best.toFixed(2), (await pack()).map((m) => `${m.key}:${far(m, ruts).toFixed(1)}:${m.st}`).join(" "));
+  await look("c4-end");
+}
 let ok = false;
 try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (beat === "bell" ? playBell() : beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (beat === "bell" || beat === "chase" ? playBell() : beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

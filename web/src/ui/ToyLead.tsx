@@ -19,7 +19,11 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
   const state = (kept === "read" || kept === "done" || kept === "over" ? kept : "") as ToyState;
   const here = hud.zone === "over" && !!hud.online && !hud.home?.building && !hud.prologue;
   // for the Journal: Tanic has seen the knife (game/world/second-bell.ts takes it from here)
-  useEffect(() => { heard.edge = hud.ember; });
+  // and whether there is a pick to carry to the copper, for the light over it
+  useEffect(() => {
+    heard.edge = hud.ember;
+    heard.pick = hud.items.some((i) => i.id.endsWith("_pick") && i.count > 0);
+  });
   const lies = here && soldierLies(state, hud);
   const seeking = here && state === "read";
 

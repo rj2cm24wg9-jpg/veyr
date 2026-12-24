@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { freshCodex, loadCodex, primeCodex, saveCodex } from "./codex.ts";
 import { MORE_LINES } from "../content.ts";
-import { BEATS, DIGGING, LID, FIRST_TOLL, QUIET, TOLLS, WIFE, WORDS, answers, bowlLaid, storyView, tolls, wifeLines } from "./second-bell.ts";
+import { BEATS, COPPER, DIGGING, LID, FIRST_TOLL, QUIET, TOLLS, WIFE, WORDS, answers, bowlLaid, storyView, tolls, wifeLines } from "./second-bell.ts";
 import { QUESTS } from "./quests.ts";
 import { CREEK, PATH_MAIN } from "../world/layout.ts";
 
@@ -60,6 +60,12 @@ test("Tanic's edge leads to the copper rock, until the knocks have been heard", 
   assert.ok(MORE_LINES.tanicKnife.includes("A sharp edge first. Then we can talk about what's knocking under the hill."));
   assert.match(storyView(["edge"], false)[0].lead!, /stone pick.*copper rock by the creek/);
   assert.equal(storyView(["edge", "knocks"], false).find((e) => e.id === "edge")!.lead, undefined);
+});
+
+test("the light's copper is on the creek's north bank, the near side of the village", () => {
+  assert.ok(Math.abs(COPPER.x) < 6, `x ${COPPER.x}`);
+  const bank = Math.min(...CREEK.map(([x, z]) => Math.hypot(x - COPPER.x, z - COPPER.z)));
+  assert.ok(bank > 1 && bank < 3.5, `from the creek ${bank}`);
 });
 
 test("the castle lead agrees with Cookie's own quest", () => {

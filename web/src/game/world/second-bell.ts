@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { merge, place, tint } from "../engine/kit";
 import { loadModel } from "../engine/models";
-import { BEATS, DIGGING, FIRST_TOLL, HUSH, LID, QUIET, WIFE, WORDS, heard, bowlLaid, tolls, type Beat } from "../data/second-bell";
+import { BEATS, COPPER, DIGGING, FIRST_TOLL, HUSH, LID, QUIET, WIFE, WORDS, heard, bowlLaid, tolls, type Beat } from "../data/second-bell";
 import { Frame, put, type Ctx } from "./props";
 import type { VillageHouse } from "./village-kit";
 
@@ -264,7 +264,7 @@ export class SecondBell {
     if (a.who !== this.who) {
       this.who = a.who;
       this.edged = 0;
-      heard.edge = false; // another character's, until the screen says again
+      heard.edge = heard.pick = false; // another character's, until the screen says again
       this.since = Infinity;
       this.near = 0;
       this.pulse = this.knocking = this.hour = -1;
@@ -395,11 +395,15 @@ export class SecondBell {
       lid.scale.setScalar(2);
       lid.visible = d.lived("lunch") && !d.lived("lid") && seen(LID.x, LID.z, 45);
     }
-    // one light, always over the next thing to do: the slipped bank, the ruts, then her door
-    const next = !d.lived("lunch") ? (d.lived("knocks") ? DIGGING : null) : !d.lived("lid") ? LID : !d.lived("home") ? WIFE : null;
+    // one light, always over the next thing to do: the copper once there is a pick for it, the slipped bank, the ruts,
+    // then her door. It goes from the copper as soon as something underneath starts to knock
+    const copper = heard.pick && d.lived("edge") && this.knocking < 0 ? COPPER : null;
+    const next = !d.lived("lunch") ? (d.lived("knocks") ? DIGGING : copper) : !d.lived("lid") ? LID : !d.lived("home") ? WIFE : null;
     // in the ring the column of light goes, so the searcher can see who is coming
-    this.lead.visible = !!next && seen(next.x, next.z, 90) && !(next === LID && near(LID, 2.2));
+    this.lead.visible = !!next && seen(next.x, next.z, 90) && !((next === LID || next === COPPER) && near(next, 2.2));
     if (next) this.lead.position.set(next.x, d.ground(next.x, next.z) + 0.4, next.z);
+    // the copper is across the village and the creek from a newcomer: that column stands taller, to clear the trees
+    this.lead.scale.y = next === COPPER ? 2 : 1;
   }
 
   /** test hook */

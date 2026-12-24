@@ -778,6 +778,26 @@ async function playEdge() {
   await page.locator(".vm-quest.story").first().scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
   await page.screenshot({ path: `${out}/${only}-edge-3-journal.png` });
   note("journal", (await page.locator(".vm-quest.story").allInnerTexts()).join(" / ").replace(/\s+/g, " "));
+  await page.keyboard.press("Escape"); await V("renderMin", 12); await V("step", 10);
+  // the lead followed by eye: no light without a pick, one over a real copper rock with it, gone when the knocks come
+  const bell = () => V("secondBell");
+  assert.ok(!(await bell()).beacon, "no light before there is a pick");
+  await V("give", "wpn_stone_pick", 1); await V("setHour", 11); await V("step", 30); await page.waitForTimeout(200); await V("step", 10);
+  const rock = (await V("nodes", "copper")).find((n) => n.id === "copper_0"), lead = (await bell()).lead;
+  assert.ok((await bell()).beacon && Math.hypot(rock.x - lead.x, rock.z - lead.z) < 0.6, `the light stands over copper_0: ${JSON.stringify([rock, lead])}`);
+  // from the village side of the creek, as a newcomer first sees it
+  for (const [n, dx, dz] of [["4-from-village", -2, -26], ["4b-nearer", -3, -12], ["4c-beside", 8, -5]]) {
+    await V("teleport", rock.x + dx, rock.z + dz, "over"); await V("face", Math.atan2(-dx, -dz)); await V("step", 40); await shot(n);
+  }
+  await V("teleport", rock.x + 1.4, rock.z, "over"); await V("face", -Math.PI / 2); await V("step", 10); await shot("5-at-rock");
+  for (let i = 0; i < 40 && (await bell()).knocking < 0 && !(await lived()).includes("knocks"); i++) { await V("interact"); await V("step", 30); await page.waitForTimeout(80); }
+  await V("step", 10);
+  const now = (await bell()).lead;
+  assert.ok(!(await bell()).beacon || Math.hypot(rock.x - now.x, rock.z - now.z) > 3, "gone from the copper as the knocking starts");
+  await shot("6-knocking");
+  for (let i = 0; i < 400 && !(await lived()).includes("knocks"); i++) await V("step", 6);
+  assert.ok((await lived()).includes("knocks"));
+  note("after the knocks: light", JSON.stringify([(await bell()).beacon, (await bell()).lead]));
 }
 let ok = false;
 try {

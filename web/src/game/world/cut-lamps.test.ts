@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ENDS } from "./cut-ride.ts";
+import { ENDS, RIDE, SWAP } from "./cut-ride.ts";
 import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/caveSketch.ts";
 import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_TINS, CUT_TOP, heardKnocks, hopAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
+import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_REACH, CUT_TINS, UNDERFOOT, CUT_TOP, chillAt, heardKnocks, hopAt, hushAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -83,15 +83,19 @@ test("the far end answers after the third knock, and is heard at the mouth befor
   assert.ok(PULL.answered > PULL.every);
 });
 
-test("the rail is in reach from the open side, and does not take the ride's place where you step off", () => {
-  const off = [ENDS[0].x + ENDS[0].off[0], ENDS[0].z + ENDS[0].off[1]];
-  assert.ok(Math.hypot(off[0] - CUT_RAIL.x, off[1] - CUT_RAIL.z) > CUT_RAIL.r);
-  let room = 0;
-  for (let a = 0; a < 6.28; a += 0.1) for (let r = 0; r < CUT_RAIL.r; r += 0.1) {
-    const x = CUT_RAIL.x + Math.cos(a) * r, z = CUT_RAIL.z + Math.sin(a) * r;
-    if (C.inside(x, z) && Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) > CUT_RING.pit + 0.42) room++;
+test("the rail can be stood at, and everywhere else round the cage you are offered the ride", () => {
+  // off the lift, and a pace further on whichever way you were heading: never the rail
+  const [ox, oz] = [ENDS[0].x + ENDS[0].off[0], ENDS[0].z + ENDS[0].off[1]];
+  for (const [dx, dz] of [[0, 0], [-0.4, 0.7], [0.5, 0], [0, -0.5]]) assert.ok(Math.hypot(ox + dx - CUT_RAIL.x, oz + dz - CUT_RAIL.z) > CUT_RAIL.r, `${dx}, ${dz}`);
+  let room = 0, all = 0;
+  for (let x = CUT_LIFT.x - CUT_REACH; x <= CUT_LIFT.x + CUT_REACH; x += 0.1) for (let z = CUT_LIFT.z - CUT_REACH; z <= CUT_LIFT.z + CUT_REACH; z += 0.1) {
+    const d = Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z);
+    if (!C.inside(x, z) || d > CUT_REACH || d < CUT_RING.pit + 0.42) continue;
+    all++;
+    if (Math.hypot(x - CUT_RAIL.x, z - CUT_RAIL.z) < CUT_RAIL.r) room++;
   }
-  assert.ok(room > 60, `${room} places to stand and knock`);
+  assert.ok(room > 50, `${room} places to stand and knock`);
+  assert.ok(room / all < 0.12, `the rail takes ${(room / all * 100).toFixed(0)}% of the way round`);
 });
 
 test("struck from beneath, the cage jumps clear, never sinks, and is still again well before the next pull", () => {
@@ -99,6 +103,16 @@ test("struck from beneath, the cage jumps clear, never sinks, and is still again
   for (let t = -1; t < 4; t += 0.02) { assert.ok(hopAt(t) >= 0); most = Math.max(most, hopAt(t)); }
   assert.ok(most > 0.15 && most < 0.4, `${most.toFixed(2)} m`);
   assert.ok(hopAt(1.59) < 0.01 && ANSWER + 1.6 < PULL.answered);
+});
+
+test("the knock underfoot lands in the full dark, turns the lantern cold after it, and is done before the ride is", () => {
+  assert.equal(hushAt(UNDERFOOT.hit), 1);
+  assert.equal(hushAt(UNDERFOOT.over), 0);
+  assert.equal(chillAt(-0.01), 0);
+  // still cold once the dark has lifted, so it is seen on the rock and not only on the lamp
+  assert.ok(chillAt(UNDERFOOT.over - UNDERFOOT.hit) > 0.95);
+  assert.equal(chillAt(2.8), 0);
+  assert.ok(UNDERFOOT.hit + 2.8 < RIDE - SWAP - 1);
 });
 
 test("nobody comes for you at the ring, wherever they have strolled to", () => {

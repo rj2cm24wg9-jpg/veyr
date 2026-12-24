@@ -1,5 +1,5 @@
 // The lift in the Smugglers' Cut, both ways, for a character who has once stood clear of it: it comes down to you, carries you, and lets you off with the lamps lit behind. On a production build:
-// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720; --first 1 to earn it: from the first sight of the landing, through the knock, straight into the cage; --tins 1 for somebody who has ridden before: only the chain at the mouth and what comes up; --landing 1 for the knock at the far landing alone, the tins already sent)
+// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720; --first 1 to earn it: from the first sight of the landing, through the knock, straight into the cage; --tins 1 for somebody who has ridden before: only the chain at the mouth and what comes up; --landing 1 for the knock at the far landing alone, the tins already sent; --rides 1 for the lift down and up again, the same)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
@@ -8,7 +8,7 @@ import { CUT_LIFT, CUT_TALLY, cutWayPoint } from "../src/game/data/caveSketch.ts
 import { CUT_LAST, CUT_RAIL } from "../src/game/world/cut-lamps.ts";
 import { ENDS } from "../src/game/world/cut-ride.ts";
 
-const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1", first = arg("first", "") === "1", landing = arg("landing", "") === "1", errand = landing || arg("tins", "") === "1";
+const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1", first = arg("first", "") === "1", landing = arg("landing", "") === "1", rides = arg("rides", "") === "1", errand = landing || arg("tins", "") === "1";
 mkdirSync(out, { recursive: true });
 const t0 = Date.now(), c = CAVE_BY_ID.cave_smugglers;
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: desktop ? 1280 : 844, height: desktop ? 720 : 390, quality: "low", touch: !desktop, query: "?bench=1&seed=7&tier=low" });
@@ -41,15 +41,23 @@ const watch = () => page.evaluate(() => {
   });
 });
 /** The darkest moment of the ride and the frames either side of it: dark, and the lantern still burning in every one. */
-const halfway = async (name) => {
+const halfway = async (name, sent) => {
   const all = await page.evaluate(() => { const a = window.__frames.all; window.__frames = null; return a; });
   const turn = all.findIndex((f, i) => i && Math.abs(f.at - all[i - 1].at) > 40), near = all.slice(Math.max(0, turn - 5), turn + 6);
   near.forEach((f, i) => writeFileSync(`${out}/${name}-dark-${String(i).padStart(2, "0")}.jpg`, Buffer.from(f.url.split(",")[1], "base64")));
   const mean = Math.min(...near.map((f) => f.mean)), lit = Math.min(...near.map((f) => f.lit));
+  if (sent) {
+    // the knock underfoot: cold where it was amber, and amber again before the top
+    const cold = (from, to) => Math.max(0, ...all.slice(Math.max(0, from), to).map((f) => f.cold)) * 100, top = all.reduce((n, f, i) => (i > turn && i < turn + 60 && f.cold > all[n].cold ? i : n), turn);
+    for (let i = turn, k = 0; k < 10 && i < all.length; i += 3, k++) writeFileSync(`${out}/${name}-cold-${String(k).padStart(2, "0")}.jpg`, Buffer.from(all[i].url.split(",")[1], "base64"));
+    writeFileSync(`${out}/${name}-coldest.jpg`, Buffer.from(all[top].url.split(",")[1], "base64"));
+    check(cold(turn, turn + 60) > cold(turn - 12, turn) + 3, `then the lantern burns cold (${cold(turn - 12, turn).toFixed(1)}% of the picture to ${cold(turn, turn + 60).toFixed(1)}%)`);
+    check(await page.evaluate(() => window.__under), "and you are told of the knock underfoot");
+  }
   check(turn > 0 && mean < 30, `halfway it goes dark (${mean.toFixed(1)} of 255, ${all.length} frames seen)`);
   check(near.length > 0 && lit > 0.001, `and the lantern burns through it (never under ${(lit * 100).toFixed(2)}% of the picture lit)`);
 };
-const ride = async (from, prompt, name) => {
+const ride = async (from, prompt, name, sent = false) => {
   const to = 1 - from, A = ENDS[from], B = ENDS[to];
   await look(A.x, A.z);
   check(await says(prompt), `it comes down and waits: "${prompt}"`);
@@ -69,7 +77,7 @@ const ride = async (from, prompt, name) => {
     if (!off) await page.waitForTimeout(250);
   }
   await page.keyboard.up("w");
-  await halfway(name);
+  await halfway(name, sent);
   const [x, z] = await local(), s = await state();
   check(off && c.id === s.zone, `off at the other end, at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   check(s.hp >= hp && !(await awake()).length, `unhurt and unfollowed (${Math.round(s.hp)} health)`);
@@ -103,7 +111,7 @@ const struck = async () => {
   await walk([[ENDS[0].x + 3.4, ENDS[0].z + 0.4]]);
   await look(ENDS[0].x, ENDS[0].z);
   await see("X-struck", page.waitForTimeout(16_000).then(() => page.evaluate(() => window.__caged)));
-  await walk([[CUT_RAIL.x + 0.75, CUT_RAIL.z + 0.45]], async (x, z) => Math.hypot(x - CUT_RAIL.x, z - CUT_RAIL.z) < 0.95);
+  await walk([[CUT_RAIL.x + 0.3, CUT_RAIL.z + 0.3]], async (x, z) => Math.hypot(x - CUT_RAIL.x, z - CUT_RAIL.z) < 0.65);
   await look(ENDS[0].x, ENDS[0].z);
   check(await says("Knock on the rail"), "at the landing you can knock on the rail");
   await shot("Y-rail");
@@ -159,23 +167,30 @@ try {
   await V("wield", SWORD);
   // the cave asks who has earned it when it is built
   if (!first) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local"), "clear"));
-  if (errand) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local") + ".knocks", "heard"));
-  if (landing) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local") + ".tins", "sent"));
+  if (errand || rides) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local") + ".knocks", "heard"));
+  if (landing || rides) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local") + ".tins", "sent"));
   await V("loadZone", c.id);
   // the first answer can come while you are still walking up to it
-  await page.evaluate(() => { window.__caged = false; setInterval(() => { if (/then one more, from under the cage/i.test(document.body.innerText)) window.__caged = true; }, 250); });
+  await page.evaluate(() => { window.__caged = window.__under = false; setInterval(() => { if (/it comes from under your feet/i.test(document.body.innerText)) window.__under = true; if (/then one more, from under the cage/i.test(document.body.innerText)) window.__caged = true; }, 250); });
   if (landing) {
     for (let k = 0; k < 2; k++) { await V("teleport", X - 1.9, 70.2, c.id); await V("soloPlace"); await h.settle(3); }
     fights.max = (await state()).hp;
     await walk([[-3.0, 76.6]]);
     await struck();
+  } else if (rides) {
+    for (let k = 0; k < 2; k++) { await V("teleport", X, 1.6, c.id); await V("soloPlace"); await h.settle(3); }
+    fights.max = (await state()).hp;
+    await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
+    await ride(1, "Ride the lift down", "1-down", true);
+    // straight back in, from wherever stepping off has left you
+    await ride(0, "Ride the lift up", "2-up", true);
   } else if (errand) {
     for (let k = 0; k < 2; k++) { await V("teleport", X, 1.6, c.id); await V("soloPlace"); await h.settle(3); }
     fights.max = (await state()).hp;
     await tins();
     await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
     const chalk = says("There is a fresh line of chalk", 90_000);
-    await ride(1, "Ride the lift down", "1-down");
+    await ride(1, "Ride the lift down", "1-down", true);
     check(await chalk, "below, you are told of the new line on the board");
     await board(true);
     await struck();
@@ -238,7 +253,7 @@ try {
     await shot("3-waiting-below");
     await walk([[ENDS[0].x + 1.5, ENDS[0].z + 0.2]], async (x, z) => Math.hypot(x - ENDS[0].x, z - ENDS[0].z) < 2.08);
   }
-  if (!errand) {
+  if (!errand && !rides) {
   const told = says(first ? "Daylight. By the way out one more lamp" : "Daylight. The signal chain by the pit head", 90_000);
   await ride(0, "Ride the lift up", "4-up");
   check(await told, "at the top you are told where you are and where next");

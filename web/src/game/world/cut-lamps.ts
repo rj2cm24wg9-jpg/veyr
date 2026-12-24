@@ -14,6 +14,13 @@ export const CUT_TOP = { x: -2.15, z: 4.5, yaw: Math.PI / 2 } as const;
  *  very darkest nothing but the lantern itself, which is drawn over the dark, because that is when the ride changes ends. */
 export const cageLight = (dark: number) => { const k = Math.max(0, Math.min(1, dark)); return 1.5 - 1.08 * k - 0.4 * k ** 8; };
 
+/** Riding once the tins are sent, in seconds from the change of ends: the dark holds on, one knock lands under the floor, and only then does it lift. */
+export const UNDERFOOT = { hit: 0.5, lift: 0.75, over: 1.2 } as const;
+/** How much of the halfway dark is still held then. */
+export const hushAt = (since: number) => Math.max(0, Math.min(1, (UNDERFOOT.over - since) / (UNDERFOOT.over - UNDERFOOT.lift)));
+/** How cold the lantern in the cage burns, `t` seconds after that knock: at once, for a good second, and slowly back to amber. */
+export const chillAt = (t: number) => { if (t < 0) return 0; const k = Math.max(0, Math.min(1, (t - 1.1) / 1.7)); return Math.min(1, t / 0.08) * (1 - k * k * (3 - 2 * k)); };
+
 export type CutLamp = { x: number; z: number; /** metres back from the lift along the way */ out: number };
 
 /** Nearest the ring first. Beside the way and never in it, changing sides, clear of ore, finds and water. */
@@ -60,8 +67,10 @@ export const tripAt = (t: number) => {
 export const PULL = { every: 9, answered: 12, run: 15, gap: 0.36, hush: 1, back: 21 } as const;
 /** Seconds into a pull that the far end answers it: three knocks, a hush, and one knock more than there should be. */
 export const ANSWER = CUT_WAY_LENGTH / PULL.run + 3 * PULL.gap + PULL.hush;
-/** The rail at the far landing, on the open side away from the board: knock here and there is no cable for it to run down first. */
-export const CUT_RAIL = { x: CUT_LIFT.x + 1.25, z: CUT_LIFT.z + 1.25, r: 1.15 } as const;
+/** How near the cage at the far landing you can ask to ride: a step back from the kerb is still near enough. */
+export const CUT_REACH = 3;
+/** The rail at the far landing, round the corner from where you step off and from the board: knock here and there is no cable for it to run down first. */
+export const CUT_RAIL = { x: CUT_LIFT.x + 0.95, z: CUT_LIFT.z + 1.6, r: 0.75 } as const;
 /** How far the cage is thrown up its rope, `t` seconds after the answer strikes it from beneath: one jump, and smaller ones as it settles. */
 export const hopAt = (t: number) => (t < 0 || t > 1.6 ? 0 : 0.34 * Math.exp(-t * 2.6) * Math.abs(Math.sin(t * 7.5)));
 /** Where on the cable the answer is, metres in from the mouth, `t` seconds into the pull. Before it starts it is nowhere near. */

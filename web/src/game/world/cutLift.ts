@@ -8,7 +8,7 @@ import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { selfLit, type CaveLight, type CaveShell } from "./cave";
 import { Dressing, pieces } from "./caveKit";
-import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_TINS, CUT_TOP, heardKnocks, hopAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps";
+import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_REACH, CUT_TINS, UNDERFOOT, CUT_TOP, chillAt, heardKnocks, hopAt, hushAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps";
 import { cutRide, ENDS, LENGTH, LENGTHS, type Rider } from "./cut-ride";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
@@ -51,14 +51,14 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   /** the shaft that slides by, the dark over and under it, the two pit heads it hides, and the dark between the ends */
   let shaft: THREE.Mesh | null = null, black: THREE.Mesh | null = null, heads: THREE.Mesh[] = [], blind: THREE.Mesh | null = null, hid: THREE.Object3D[] = [], wantsOn = false, high = 1, creak = 0;
   let wall: THREE.Mesh | null = null;
-  const uLamp = { value: 0 }, uPass = { value: 0 }, uBlind = { value: 0 }, uReach = { value: 1 }, uSeen = { value: new THREE.Vector3() }, uShift = { value: new THREE.Vector2() };
+  const uLamp = { value: 0 }, uPass = { value: 0 }, uBlind = { value: 0 }, uReach = { value: 1 }, uCold = { value: 0 }, uSeen = { value: new THREE.Vector3() }, uShift = { value: new THREE.Vector2() };
   /** the lantern in the cage, about the cage's own middle; seconds since the change of ends, and how many knocks have come back since */
   const flame = new THREE.Vector3(), eye = new THREE.Vector3();
   let since = 9, drawn = 0, held: THREE.Mesh | null = null, answered = 3, heard = heardKnocks(), chalked = false;
   /** the cage's trip with nobody in it: seconds into it, or -1; the tins in it, counted or not, and whether they have been sent on */
   let trip = -1, laden = false, counted = false, sent = sentTins(), tins: THREE.Mesh | null = null, pullFrom = 0;
   /** the answer to this pull: knocked at the far end, gone by you, told of; and when you last pulled the chain to hear it */
-  let replied = false, returned = false, toldBack = false, listening = false, toldHere = false, atRail = false, asked = -99;
+  let replied = false, returned = false, toldBack = false, listening = false, toldHere = false, toldUnder = false, atRail = false, asked = -99;
   for (const s of [-0.5, 0, 0.5]) col.circle(ox + CUT_TALLY.x + fz * s, CUT_TALLY.z - fx * s, 0.3);
   for (const s of CUT_SIGNS) col.circle(ox + s.x, s.z, 0.18);
   col.circle(ox + CUT_CHAIN.x, CUT_CHAIN.z, 0.25);
@@ -124,7 +124,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (read && !onward && drop < 0 && cage ? "Knock three times" : null),
       act: () => { begin(); inRing = called = true; },
     }, {
-      x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (waits(0) && !(sent && atRail) ? "Ride the lift up to the mouth" : null), act: () => { wantsOn = true; },
+      x: ox + P.x, z: P.z, r: CUT_REACH, label: () => (waits(0) && !(sent && atRail) ? "Ride the lift up to the mouth" : null), act: () => { wantsOn = true; },
     }, {
       x: ox + CUT_RAIL.x, z: CUT_RAIL.z, r: CUT_RAIL.r, label: () => (sent && waits(0) && last - asked >= PULL.answered - CUT_WAY_LENGTH / RUN ? "Knock on the rail" : null), act: rap,
     }, {
@@ -175,22 +175,22 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           d.piece(colours(hole, 0.012), at(e.x, floors[i] + 0.06, e.z, e.yaw), shell.lightAt);
           return hold(d.done(mat), "cut-head");
         });
-        shaft = rockShaft(need(kit, "shaft"), uLamp, uPass);
+        shaft = rockShaft(need(kit, "shaft"), uLamp, uPass, uCold);
         wall = wallLamps(need(kit, "lantern"), need(kit, "glass"));
         black = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, fog: false }));
         const lid = (y: number) => new THREE.PlaneGeometry(5.7, 5.7).rotateX(Math.PI / 2).translate(0, y, 0).getAttribute("position").array;
         black.geometry.setAttribute("position", new THREE.Float32BufferAttribute([...lid(0.09), ...lid(6.4)], 3));
         black.geometry.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]);
         blind = tag(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-          transparent: true, depthTest: false, depthWrite: false, uniforms: { uBlind, uReach, uSeen, uWTime: WATER.uWTime },
+          transparent: true, depthTest: false, depthWrite: false, uniforms: { uBlind, uReach, uCold, uSeen, uWTime: WATER.uWTime },
           blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
           vertexShader: "varying vec2 vAt; void main(){ vAt = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }",
           // the dark closes in on the lantern: what it lights is still seen, dimmer the further from it
-          fragmentShader: `uniform float uBlind; uniform float uReach; uniform vec3 uSeen; uniform float uWTime; varying vec2 vAt;
+          fragmentShader: `uniform float uBlind; uniform float uReach; uniform float uCold; uniform vec3 uSeen; uniform float uWTime; varying vec2 vAt;
             void main(){
               float d = length((vAt - uSeen.xy) * vec2(uSeen.z, 1.0)) * 0.5, low = 0.94 + 0.06 * sin(uWTime * 9.0);
               float a = uBlind * smoothstep(uReach * 0.12, uReach, d), h = d / 0.17;
-              gl_FragColor = vec4(vec3(1.0, 0.5, 0.17) * uBlind * low * 0.3 * exp(-h * h), a);
+              gl_FragColor = vec4(mix(vec3(1.0, 0.5, 0.17) * uBlind * low * 0.3, vec3(0.38, 0.47, 1.15) * 0.5, uCold) * exp(-h * h * (1.0 - 0.6 * uCold)), a);
             }`,
         })), "fx");
         // where the lantern is in the picture. Rider and cage change ends in the dark, so there it swings across and does not jump
@@ -231,7 +231,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         const pane = need(kit, "glass");
         pane.computeBoundingBox();
         flame.y += (pane.boundingBox!.min.y + pane.boundingBox!.max.y) / 2;
-        held = heldLamp(need(kit, "lantern"), pane, uBlind, uShift);
+        held = heldLamp(need(kit, "lantern"), pane, uBlind, uShift, uCold);
         held.position.set(fx * 0.35, 1.75, fz * 0.35);
         held.rotation.y = P.yaw;
         cage.add(held);
@@ -264,7 +264,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         uLit.value = onward ? 999 : 0;
         last19 = onward;
         heard = heardKnocks();
-        sent = sentTins(); trip = -1; laden = counted = toldBack = toldHere = listening = false; pullFrom = 0; asked = -99; beat = -1;
+        sent = sentTins(); trip = -1; laden = counted = toldBack = toldHere = toldUnder = listening = false; pullFrom = 0; asked = -99; beat = -1;
         lettered?.paint(onward, heard, sent);
         if (trail) trail.visible = onward;
         drop = -1; seen = read = deep = called = inRing = chalked = false; high = 1; uFill.value = uHot.value = 0;
@@ -423,11 +423,22 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       }
       const s = ride.shaft(), end = ride.end();
       since += dt;
-      if (answered < 3 && since > 0.25 + answered * 0.36) { answered++; audio.tone(131, 0.3, "triangle", 0.13, { to: 78 }); audio.tone(830, 0.5, "sine", 0.016, { attack: 0.004 }); }
-      uBlind.value = ride.dark();
+      if (sent && answered < 3) {
+        // whatever has the tins is under this cage too: not three out of the rock now, but one, through the floor you stand on
+        if (since >= UNDERFOOT.hit) {
+          answered = 3;
+          audio.thud(); shake(0.3); knock(0.8);
+          audio.tone(98, 1.8, "triangle", 0.16, { to: 70 });
+          if (!toldUnder) { toldUnder = true; say("Halfway, in the dark, one knock. It comes from under your feet, and the lantern burns cold until it has gone by."); }
+        }
+      } else if (answered < 3 && since > 0.25 + answered * 0.36) { answered++; audio.tone(131, 0.3, "triangle", 0.13, { to: 78 }); audio.tone(830, 0.5, "sine", 0.016, { attack: 0.004 }); }
+      const mine = sent && ride.moving();
+      uCold.value = mine ? chillAt(since - UNDERFOOT.hit) : 0;
+      if (uCold.value > 0) jolt = Math.max(jolt, 1.4 * Math.exp(-(since - UNDERFOOT.hit) * 2.4));
+      uBlind.value = Math.max(ride.dark(), mine ? hushAt(since) : 0);
       uReach.value = cageLight(uBlind.value);
-      if (blind) blind.visible = uBlind.value > 0.01;
-      if (held) held.visible = uBlind.value > 0.01;
+      if (blind) blind.visible = uBlind.value > 0.01 || uCold.value > 0.01;
+      if (held) held.visible = uBlind.value > 0.01 || uCold.value > 0.01;
       if (shaft && black && cage) {
         // the cave stands still, so while the rock goes by it is put away: its own meshes, not who is in it
         if (s?.shut && !hid.length) {
@@ -506,7 +517,7 @@ function wallLamps(lantern: THREE.BufferGeometry, glass: THREE.BufferGeometry) {
 }
 
 /** The lantern in the cage again, over the dark and in front of whatever stands between: the one thing seen all the way. */
-function heldLamp(lantern: THREE.BufferGeometry, glass: THREE.BufferGeometry, uBlind: { value: number }, uShift: { value: THREE.Vector2 }) {
+function heldLamp(lantern: THREE.BufferGeometry, glass: THREE.BufferGeometry, uBlind: { value: number }, uShift: { value: THREE.Vector2 }, uCold: { value: number }) {
   const pos: number[] = [], tint: number[] = [];
   for (const [g, lit] of [[lantern, 0], [glass, 1]] as const) {
     const p = g.getAttribute("position"), c = g.getAttribute("color");
@@ -519,11 +530,11 @@ function heldLamp(lantern: THREE.BufferGeometry, glass: THREE.BufferGeometry, uB
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("aTint", new THREE.Float32BufferAttribute(tint, 3));
   const m = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, uniforms: { uBlind, uShift },
-    // squeezed up against the lens, so that only it can hide itself
-    vertexShader: `attribute vec3 aTint; uniform vec2 uShift; varying vec3 vTint;
-      void main(){ vTint = aTint; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); p.xy += uShift * p.w; p.z = p.z * 0.001 - p.w * 0.998; gl_Position = p; }`,
-    fragmentShader: "uniform float uBlind; varying vec3 vTint; void main(){ gl_FragColor = vec4(vTint, uBlind * uBlind); }",
+    transparent: true, uniforms: { uBlind, uShift, uCold },
+    // squeezed up against the lens, so that only it can hide itself; once the dark is gone it is back in its place, a hair before the real one
+    vertexShader: `attribute vec3 aTint; uniform vec2 uShift; uniform float uBlind; varying vec3 vTint;
+      void main(){ vTint = aTint; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); p.xy += uShift * p.w; p.z = uBlind > 0.02 ? p.z * 0.001 - p.w * 0.998 : p.z - p.w * 0.0004; gl_Position = p; }`,
+    fragmentShader: "uniform float uBlind; uniform float uCold; varying vec3 vTint; void main(){ gl_FragColor = vec4(mix(vTint, vTint.r > 1.5 ? vec3(1.1, 1.8, 3.4) : dot(vTint, vec3(0.33)) * vec3(0.75, 0.85, 1.25), uCold), max(uBlind * uBlind, uCold)); }",
   })), "fx");
   m.name = "cut-held-lamp";
   m.visible = m.frustumCulled = false;
@@ -532,7 +543,7 @@ function heldLamp(lantern: THREE.BufferGeometry, glass: THREE.BufferGeometry, uB
 }
 
 /** The shaft, lengths of it stacked, lit by nothing but the lamp in the cage as it passes. */
-function rockShaft(length: THREE.BufferGeometry, uLamp: { value: number }, uPass: { value: number }) {
+function rockShaft(length: THREE.BufferGeometry, uLamp: { value: number }, uPass: { value: number }, uCold: { value: number }) {
   const p = length.getAttribute("position"), c = length.getAttribute("color"), n = length.getAttribute("normal"), pos: number[] = [], tint: number[] = [], out: number[] = [];
   for (let k = 0; k < LENGTHS; k++) for (let i = 0; i < p.count; i++) {
     pos.push(p.getX(i), p.getY(i) + k * LENGTH, p.getZ(i));
@@ -544,18 +555,18 @@ function rockShaft(length: THREE.BufferGeometry, uLamp: { value: number }, uPass
   g.setAttribute("aTint", new THREE.Float32BufferAttribute(tint, 3));
   g.setAttribute("aFace", new THREE.Float32BufferAttribute(out, 3));
   return tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { uLamp, uPass },
+    side: THREE.DoubleSide, uniforms: { uLamp, uPass, uCold },
     vertexShader: `attribute vec3 aTint; attribute vec3 aFace; uniform float uLamp; varying vec3 vTint; varying vec3 vTo; varying vec3 vFace; varying vec3 vAt;
       void main(){
         vec4 w = modelMatrix * vec4(position, 1.0);
         vTint = aTint; vFace = aFace; vAt = vec3(position.x, w.y, position.z); vTo = vec3(-position.x, uLamp - w.y, -position.z);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
-    fragmentShader: `uniform float uPass; varying vec3 vTint; varying vec3 vTo; varying vec3 vFace; varying vec3 vAt;
+    fragmentShader: `uniform float uPass; uniform float uCold; varying vec3 vTint; varying vec3 vTo; varying vec3 vFace; varying vec3 vAt;
       float by(){ vec3 to = vec3(${WALL_LAMP.toFixed(2)} * sign(vAt.x), uPass - 0.35, ${WALL_LAMP.toFixed(2)} * sign(vAt.z)) - vAt; float d = length(to); return (0.35 + 0.65 * abs(dot(normalize(vFace), to / d))) * 5.0 / (0.35 + d * d); }
       void main(){
         float d = length(vTo), k = (0.3 + 0.7 * abs(dot(normalize(vFace), vTo / d))) * 11.0 / (1.6 + d * d);
-        gl_FragColor = vec4(vTint * (vec3(1.0, 0.6, 0.3) * k + vec3(1.0, 0.5, 0.17) * by() + vec3(0.05, 0.045, 0.07)), 1.0);
+        gl_FragColor = vec4(vTint * (mix(vec3(1.0, 0.6, 0.3), vec3(0.55, 0.85, 2.1), uCold) * k + vec3(1.0, 0.5, 0.17) * by() + vec3(0.05, 0.045, 0.07)), 1.0);
       }`,
   })), "prop");
 }

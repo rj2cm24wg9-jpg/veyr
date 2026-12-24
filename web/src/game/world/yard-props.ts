@@ -14,6 +14,9 @@ import type { Ctx } from "./props.ts";
  *
  * Keep shoving a crate or a barrel against another crate and it is heaved up on top, a barrel set on its end. It is left
  * alone there until whoever put it up lets go or steps back: the next shove brings it down.
+ *
+ * Dodge into one and it is climbed instead: a crate, a barrel on its end, or a stack of the two. From the top of a barrel
+ * on a crate, and from nothing lower, the smith's fuel loft is in reach, with a crate up there to be shoved down.
  */
 export const YARD_PROPS = { x: 12.4, z: 1.2, r: 7 } as const;
 const CRATE: Kind = { shape: "crate", half: 0.325, mass: 22 };
@@ -26,7 +29,14 @@ const turned = ([x, y, z, w]: Q, [a, b, c, d]: Q): Q => [w * a + x * d + y * c -
 const TIDY: readonly [Kind, V, Q][] = [
   [CRATE, [13.8, 0.325, 2.6], spin(0.06)], [CRATE, [14.52, 0.325, 2.66], spin(-0.05)], [CRATE, [14.14, 0.975, 2.62], spin(0.3)],
   [CRATE, [12.7, 0.325, 2.9], spin(0.7)], [BARREL, [9.7, 0.45, 1.95], spin(0)], [BARREL, [11.4, 0.36, 1.75], lying(1.45)],
+  [CRATE, [14.72, 0.325, 5.4], spin(0.2)],
 ];
+/** The one that starts up on the loft. */
+const PRIZE = 6;
+/** The fuel loft against the smithy's outer wall: boarded in, with a floor on top this far above the yard. */
+export const LOFT = { x0: 13.2, x1: 15.2, z0: 4.3, z1: 6.9, up: 2.95 };
+/** How far up a climb goes, and how far off a prop or the loft may be; how long somebody leans over an edge before stepping off. */
+const CLIMB = { least: 0.25, most: 1.6, near: 0.4, loft: 0.75, lean: 0.35 };
 /** What props come up against that a walker does not: the smithy's stone floor, and the sack beside it. */
 const FLOOR = { x0: 7.8, x1: 13.2, z0: 3.8, z1: 11.2 }, SACK = { x: 9.4, z: 2.7, r: 0.28 };
 /** How far a walker sinks in before being stopped: that is the push. */
@@ -38,28 +48,24 @@ const reach = (b: Body, x: number, y: number, z: number) => {
   const a = axes(b.q).map((v) => Math.abs(v[0] * x + v[1] * y + v[2] * z)), k = b.kind;
   return k.shape === "crate" ? (a[0] + a[1] + a[2]) * k.half : a[1] * k.half + Math.sqrt(Math.max(0, 1 - a[1] * a[1])) * k.r;
 };
+const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
 const BEAT = 4, ORPHAN = 1.3, TICK = 0.1;
 
 export type YardEv = { k: "yd"; [key: string]: unknown };
 type Part = { key: string; geo: THREE.BufferGeometry };
 type Piece = { body: number; pos: THREE.BufferAttribute; nor: THREE.BufferAttribute; from: number; p: Float32Array; n: Float32Array };
 
-/** One bar of a crate's frame, without the sides nobody sees. */
-const bar = (w: number, h: number, x: number, y: number, side: number) => {
-  const g = new THREE.BoxGeometry(w, h, 0.035).toNonIndexed(), n = g.getAttribute("normal"), keep: number[] = [];
-  for (let i = 0; i < n.count; i += 3) if (n.getZ(i) * side >= 0 && Math.abs(w > h ? n.getX(i) : n.getY(i)) < 0.5) keep.push(i, i + 1, i + 2);
-  g.setIndex(keep);
-  return { key: "flat", geo: g.toNonIndexed().translate(x, y, side * 0.335) };
-};
+/** One bar of a crate's frame, laid flat on the boards. */
+const bar = (w: number, h: number, x: number, y: number, side: number) => ({ key: "flat", geo: new THREE.PlaneGeometry(w, h).rotateY(side < 0 ? Math.PI : 0).toNonIndexed().translate(x, y, side * 0.337) });
 const paint = (geo: THREE.BufferGeometry, hex: number) => {
   const c = new THREE.Color(hex).toArray(), n = geo.getAttribute("position").count;
   geo.setAttribute("color", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => c[i % 3]), 3));
   return geo;
 };
-const shapeOf = (k: Kind): Part[] => {
+const shapeOf = (k: Kind, trim = 0x4a3f34): Part[] => {
   if (k.shape === "crate") return [
     { key: "planks", geo: paint(boxUV(0.65, 0.65, 0.65, 0.8, 0.8), 0xffffff) },
-    ...[-1, 1].flatMap((s) => [bar(0.66, 0.07, 0, 0.29, s), bar(0.66, 0.07, 0, -0.29, s), bar(0.07, 0.52, 0.29, 0, s), bar(0.07, 0.52, -0.29, 0, s)]).map((b) => ({ ...b, geo: paint(b.geo, 0x4a3f34) })),
+    ...[-1, 1].flatMap((s) => [bar(0.66, 0.07, 0, 0.29, s), bar(0.66, 0.07, 0, -0.29, s), bar(0.07, 0.52, 0.29, 0, s), bar(0.07, 0.52, -0.29, 0, s)]).map((b) => ({ ...b, geo: paint(b.geo, trim) })),
   ];
   const staves = new THREE.CylinderGeometry(k.rim, k.rim, k.half * 2, 12, 2), p = staves.getAttribute("position");
   for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i)) < 0.01) { p.setX(i, (p.getX(i) * k.r) / k.rim); p.setZ(i, (p.getZ(i) * k.r) / k.rim); }
@@ -70,7 +76,35 @@ const shapeOf = (k: Kind): Part[] => {
   ];
 };
 
+/** Boards, posts, rails and braces, as corners of the village's meshes like the rest, without the sides nobody sees. `y` is the height of its floor. */
+const loftParts = (y: number): Part[] => {
+  const { x0, x1, z0, z1, up } = LOFT, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, tall = up + 0.3, out: Part[] = [];
+  /** Keeps the faces that look one of these ways: up, down the yard (-z), out (+x), back (+z). */
+  const add = (key: string, box: THREE.BufferGeometry, x: number, at: number, z: number, hex: number, ways: string) => {
+    const g = box.index ? box.toNonIndexed() : box, n = g.getAttribute("normal"), keep: number[] = [];
+    for (let i = 0; i < n.count; i += 3) if ((n.getY(i) > 0.5 && ways.includes("u")) || (n.getZ(i) < -0.5 && ways.includes("f")) || (n.getX(i) > 0.5 && ways.includes("o")) || (n.getZ(i) > 0.5 && ways.includes("b"))) keep.push(i, i + 1, i + 2);
+    g.setIndex(keep);
+    out.push({ key, geo: paint(g.toNonIndexed(), hex).translate(x, y + at, z) });
+  };
+  const wood = 0x6a4c34, post = () => new THREE.BoxGeometry(0.15, tall, 0.15);
+  add("planks", boxUV(w - 0.08, tall, d - 0.08, 1, 1), cx, -0.1 - tall / 2, cz, 0xb89c7c, "fob");
+  add("planks", boxUV(w + 0.14, 0.1, d + 0.14, 1, 1), cx + 0.03, -0.05, cz, 0xd0c0a8, "ufob");
+  add("flat", post(), x0 + 0.08, -0.1 - tall / 2, z0 + 0.06, wood, "f");
+  for (const z of [z0 + 0.06, cz, z1 - 0.06]) add("flat", post(), x1 - 0.06, -0.1 - tall / 2, z, wood, z === cz ? "o" : z < cz ? "fo" : "ob");
+  for (const at of [-0.2, -1.5]) {
+    add("flat", new THREE.BoxGeometry(w - 0.2, 0.13, 0.08), cx, at, z0, wood, "fu");
+    add("flat", new THREE.BoxGeometry(0.08, 0.13, d - 0.2), x1, at, cz, wood, "ou");
+  }
+  add("flat", new THREE.BoxGeometry(0.11, 2.2, 0.06).rotateZ(-Math.atan2(w - 0.2, 1.17)), cx, -0.86, z0, 0x74563c, "f");
+  for (const s of [-1, 1]) add("flat", new THREE.BoxGeometry(0.06, 1.62, 0.11).rotateX(s * 0.74), x1, -0.86, cz + (s * d) / 4, 0x74563c, "o");
+  return out;
+};
+
 type Pose = { p: V; q: Q };
+/** This player as the game keeps them: `y` is theirs to be stood on things by, and a dodge into something is a climb. */
+export type Walker = { x: number; y: number; z: number; vx?: number; vz?: number; action?: string; dodgeX?: number; dodgeZ?: number };
+/** Something that can be stood on: a prop's number, or -1 for the loft. */
+type Top = { on: number; x: number; z: number; y: number; hx: number; hz: number; c: number; s: number; round: boolean };
 /** Who works one of them out, and how fresh that is. `goal` is where its keeper last said it was, `left` how long since they had a shoulder to it. */
 type Claim = { turn: number; keeper: string; moving: boolean; heard: number; sent: number; left: number; tell: boolean; again: boolean; goal: Pose | null };
 const unclaimed = (): Claim => ({ turn: 0, keeper: "", moving: false, heard: 99, sent: 99, left: 0, tell: false, again: false, goal: null });
@@ -94,9 +128,22 @@ export class YardProps {
   private strain = 0;
   private begun: { i: number; on: number } | null = null;
   private spare = new Set<number>();
+  /** Those who are up on something: it is not heaved about with them on it. */
+  private busy: { x: number; y: number; z: number }[] = [];
   private eased = 0;
   /** Has knocked something off with this walk: nothing goes up again until they let go. */
   private spent = false;
+  /** This player, where they stand if not on the ground, and what they are climbing. */
+  private self: Walker | null = null;
+  private here = false;
+  private aloft = false;
+  private climb: { on: number; t: number; takes: number; from: V; to: { x: number; z: number }; y: number } | null = null;
+  private stood: { on: number; x: number; z: number; p: V | null } | null = null;
+  private at = { x: 0, z: 0 };
+  private fall = 0;
+  private lean = 0;
+  private dt = 0;
+  private loft: number;
   private loud = 0;
   private lastHit = 0;
   /** Something knocked, at this loudness (0 to 1). */
@@ -106,11 +153,12 @@ export class YardProps {
     this.col = ctx.col;
     this.ground = ctx.h;
     this.base = ctx.h(YARD_PROPS.x, YARD_PROPS.z);
+    this.loft = ctx.h((LOFT.x0 + LOFT.x1) / 2, LOFT.z0) + LOFT.up;
     const bodies = this.tidy();
-    this.tumble = new Tumble(bodies, { ground: ctx.h, solid: (x, z, r) => this.solid(x, z, r), hit: (at, v) => this.hit(at, v) });
+    this.tumble = new Tumble(bodies, { ground: (x, z, y) => this.floor(x, z, y), solid: (x, z, r, y) => this.solid(x, z, r, y), hit: (at, v) => this.hit(at, v) });
     bodies.forEach((b, body) => {
       if (!ctx.batch || !ctx.M) return;
-      for (const { key, geo } of shapeOf(b.kind)) {
+      for (const { key, geo } of shapeOf(b.kind, body === PRIZE ? 0xa8683a : undefined)) {
         this.parts.push({ body, key, pos: Float32Array.from(geo.getAttribute("position").array), nor: Float32Array.from(geo.getAttribute("normal").array) });
         const [x, y, z] = axes(b.q);
         geo.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)).setPosition(...b.p));
@@ -118,6 +166,8 @@ export class YardProps {
         this.first.push(Array.from(geo.getAttribute("position").array.slice(0, 9)));
       }
     });
+    if (ctx.batch && ctx.M) for (const { key, geo } of loftParts(this.loft)) ctx.batch.add(key, ctx.M[key as keyof typeof ctx.M], geo);
+    ctx.col.box((LOFT.x0 + LOFT.x1) / 2, (LOFT.z0 + LOFT.z1) / 2, LOFT.x1 - LOFT.x0, LOFT.z1 - LOFT.z0, 0, () => !this.asking, undefined, this.loft - 0.06);
     // registered over the whole yard once, then moved about inside it
     const all = YARD_PROPS.r * 2;
     this.stops = bodies.map(() => {
@@ -129,13 +179,19 @@ export class YardProps {
     this.block();
   }
   private first: number[][] = [];
+  /** What holds up something at height y: the loft's floor, if it is over it, or the ground. */
+  private floor(x: number, z: number, y: number) {
+    return y > this.loft - 0.3 && x > LOFT.x0 && x < LOFT.x1 && z > LOFT.z0 && z < LOFT.z1 ? this.loft : this.ground(x, z);
+  }
   private tidy() {
-    return TIDY.map(([kind, p, q]): Body => ({ kind, p: [p[0], this.ground(p[0], p[2]) + p[1], p[2]], q: [...q], v: [0, 0, 0], w: [0, 0, 0] }));
+    return TIDY.map(([kind, p, q], i): Body => ({ kind, p: [p[0], this.floor(p[0], p[2], i === PRIZE ? Infinity : 0) + p[1], p[2]], q: [...q], v: [0, 0, 0], w: [0, 0, 0] }));
   }
   /** Another world, or this one entered afresh, starts with a tidy yard. */
   enter(room: unknown) {
     if (room === this.room) return;
     this.room = room;
+    this.climb = this.stood = null;
+    this.aloft = false;
     if (!this.claims.some((c) => c.turn)) return;
     this.tidy().forEach((b, i) => { Object.assign(this.tumble.bodies[i], b); this.claims[i] = unclaimed(); });
     this.tumble.sleep();
@@ -175,12 +231,12 @@ export class YardProps {
     if (this.pieces.length !== this.parts.length) throw new Error("yard props: not in the village's meshes");
   }
 
-  private solid(x: number, z: number, r: number) {
+  private solid(x: number, z: number, r: number, y: number) {
     this.asking = true;
     const p = this.col.resolve(x, z, r);
     this.asking = false;
-    const { x0, x1, z0, z1 } = FLOOR;
-    if (p.x > x0 - r && p.x < x1 + r && p.z > z0 - r && p.z < z1 + r) {
+    for (const { x0, x1, z0, z1 } of y > this.loft - 0.1 ? [FLOOR] : [FLOOR, LOFT]) {
+      if (p.x <= x0 - r || p.x >= x1 + r || p.z <= z0 - r || p.z >= z1 + r) continue;
       const out = [p.x - x0 + r, x1 + r - p.x, p.z - z0 + r, z1 + r - p.z], i = out.indexOf(Math.min(...out));
       if (i < 2) p.x += i ? out[1] : -out[0]; else p.z += i > 2 ? out[3] : -out[2];
     }
@@ -202,7 +258,10 @@ export class YardProps {
   private block() {
     this.tumble.bodies.forEach((b, i) => {
       const s = this.stops[i], a = axes(b.q), k = b.kind;
-      s.lies = k.shape === "crate" || Math.abs(a[1][1]) < 0.8;
+      const top = this.top(i);
+      s.b.top = top ? top.y - 0.06 : undefined;
+      // a circle has no top to it, so a drum is squared off while there is somebody up to walk over it
+      s.lies = k.shape === "crate" || Math.abs(a[1][1]) < 0.8 || (!!top && (this.aloft || !!this.climb));
       s.c.x = s.b.x = b.p[0];
       s.c.z = s.b.z = b.p[2];
       if (k.shape === "barrel") s.c.r = k.r - GIVE;
@@ -216,6 +275,7 @@ export class YardProps {
       };
       s.b.hx = wide(s.b.c, -s.b.s) - GIVE;
       s.b.hz = wide(s.b.s, s.b.c) - GIVE;
+      if (k.shape === "barrel" && top) { s.b.c = 1; s.b.s = 0; s.b.hx = s.b.hz = k.r - GIVE; }
     });
   }
   private draw() {
@@ -246,12 +306,128 @@ export class YardProps {
   /** On the ground with nothing on it, `but` aside. */
   private loose(i: number, but = -1) {
     const { bodies } = this.tumble, b = bodies[i];
-    return b.p[1] - this.ground(b.p[0], b.p[2]) < reach(b, 0, 1, 0) + 0.12 && !bodies.some((o, k) => k !== but && o.p[1] > b.p[1] + 0.35 && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.75);
+    return b.p[1] - this.floor(b.p[0], b.p[2], b.p[1]) < reach(b, 0, 1, 0) + 0.12 && !bodies.some((o, k) => k !== but && o.p[1] > b.p[1] + 0.35 && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.75);
   }
   /** A crate standing square on the ground. */
   private table(i: number, but = -1) {
     const b = this.tumble.bodies[i];
     return b.kind.shape === "crate" && axes(b.q).some((a) => Math.abs(a[1]) > 0.97) && this.loose(i, but);
+  }
+  /** Where a prop could be stood on: the flat of a crate, or the head of a barrel on its end. */
+  private top(i: number): Top | null {
+    const b = this.tumble.bodies[i], a = axes(b.q), k = b.kind, up = k.shape === "barrel" ? 1 : a.findIndex((v) => Math.abs(v[1]) > 0.97);
+    if (up < 0 || Math.abs(a[up][1]) <= 0.97) return null;
+    const side = a[(up + 1) % 3], l = Math.hypot(side[0], side[2]) || 1, half = k.shape === "barrel" ? k.r : k.half;
+    return { on: i, x: b.p[0], z: b.p[2], y: b.p[1] + k.half, hx: half, hz: half, c: side[0] / l, s: -side[2] / l, round: k.shape === "barrel" };
+  }
+  private loftTop(): Top {
+    const { x0, x1, z0, z1 } = LOFT;
+    return { on: -1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, y: this.loft, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, c: 1, s: 0, round: false };
+  }
+  private tops() { return [...this.tumble.bodies.map((_, i) => this.top(i)).filter((t) => t !== null), this.loftTop()]; }
+  /** The nearest point of a top to (x, z), kept `inset` from its edge. */
+  private nearest(t: Top, x: number, z: number, inset = 0) {
+    const dx = x - t.x, dz = z - t.z;
+    if (t.round) { const d = Math.hypot(dx, dz) || 1, k = Math.min(1, Math.max(0, t.hx - inset) / d); return { x: t.x + dx * k, z: t.z + dz * k }; }
+    const lx = dx * t.c - dz * t.s, lz = dx * t.s + dz * t.c, cx = Math.max(inset - t.hx, Math.min(t.hx - inset, lx)), cz = Math.max(inset - t.hz, Math.min(t.hz - inset, lz));
+    return { x: t.x + cx * t.c + cz * t.s, z: t.z - cx * t.s + cz * t.c };
+  }
+  /** What somebody at (x, z) with their feet at y has under them, if it is not the ground. */
+  private under(x: number, z: number, y: number) {
+    let best: Top | null = null;
+    for (const t of this.tops()) {
+      if (t.y > y + 0.25 || (best && t.y <= best.y)) continue;
+      const n = this.nearest(t, x, z);
+      if (Math.hypot(n.x - x, n.z - z) < (t.on < 0 ? 0.02 : 0.12)) best = t;
+    }
+    return best;
+  }
+  /** The game sets this player's height to the ground's once a frame; it is raised here to whatever else they stand on. */
+  private hold(me: Walker) {
+    if (this.self === me) return;
+    this.self = me;
+    let y = me.y;
+    Object.defineProperty(me, "y", { configurable: true, enumerable: true, get: () => y, set: (v: number) => { y = this.feet(me, v, y); } });
+  }
+  private feet(me: Walker, ground: number, was: number) {
+    const leapt = Math.hypot(me.x - this.at.x, me.z - this.at.z) > 2;
+    if (!this.here || this.self !== me || leapt || !(this.climb || this.aloft)) {
+      if (leapt) { this.climb = this.stood = null; this.aloft = false; }
+      return ground;
+    }
+    if (this.climb) return this.climb.y;
+    const on = this.under(me.x, me.z, was), to = Math.max(ground, on?.y ?? -Infinity);
+    this.fall = was > to + 0.02 ? this.fall + 9.81 * this.dt : 0;
+    const y = Math.max(to, was - this.fall * this.dt);
+    if (y <= ground + 0.02) this.aloft = false;
+    return y;
+  }
+  /** Finds what a dodge is aimed at, if it is something to be climbed. */
+  private reachFor(me: Walker) {
+    const ux = me.dodgeX ?? 0, uz = me.dodgeZ ?? 0, { bodies } = this.tumble;
+    if (Math.hypot(ux, uz) < 0.5) return null;
+    let best: Top | null = null, most = 0.5;
+    for (const t of this.tops()) {
+      const up = t.y - me.y, n = this.nearest(t, me.x, me.z), d = Math.hypot(n.x - me.x, n.z - me.z), to = t.on < 0 && d > 0.05 ? n : t, l = Math.hypot(to.x - me.x, to.z - me.z) || 1;
+      const aim = ((to.x - me.x) * ux + (to.z - me.z) * uz) / l;
+      if (up < CLIMB.least || up > CLIMB.most || d > PUSH.r + (t.on < 0 ? CLIMB.loft : CLIMB.near) || aim <= most) continue;
+      if (t.on >= 0 && (this.lift?.i === t.on || Math.hypot(...bodies[t.on].v) > 1.5 || bodies.some((o, k) => k !== t.on && o.p[1] > t.y && o.p[1] < t.y + 1.6 && Math.hypot(o.p[0] - t.x, o.p[2] - t.z) < 0.55))) continue;
+      best = t;
+      most = aim;
+    }
+    return best;
+  }
+  /** Moves this player up, over, or along with what is under them. */
+  private stand(me: Walker, dt: number) {
+    const now = (on: number) => (on < 0 ? this.loftTop() : this.top(on));
+    const was = this.aloft || !!this.climb;
+    if (!this.climb && me.action === "dodge") {
+      const t = this.reachFor(me);
+      if (t) {
+        this.climb = { on: t.on, t: 0, takes: 0.32 + 0.25 * (t.y - me.y), from: [me.x, me.y, me.z], to: this.nearest(t, me.x, me.z, t.on < 0 ? 0.4 : 0.22), y: me.y };
+        this.stood = null;
+        this.lean = this.fall = 0;
+        this.hit([me.x, me.y, me.z], 0.8);
+      }
+    }
+    if (this.climb) {
+      const c = this.climb, t = now(c.on);
+      c.t += dt / c.takes;
+      me.dodgeX = me.dodgeZ = me.vx = me.vz = 0;
+      const at = t && this.nearest(t, c.to.x, c.to.z, c.on < 0 ? 0.4 : 0.22);
+      if (!t || !at || Math.hypot(at.x - c.to.x, at.z - c.to.z) > 0.5 || Math.abs(t.y - c.from[1]) > CLIMB.most + 0.3) { this.climb = null; this.aloft = true; } // knocked out from under their hands
+      else {
+        c.to = at;
+        const up = ease(c.t / 0.7), go = ease((c.t - 0.55) / 0.45);
+        c.y = c.from[1] + (t.y - c.from[1]) * up;
+        me.x = c.from[0] + (c.to.x - c.from[0]) * go;
+        me.z = c.from[2] + (c.to.z - c.from[2]) * go;
+        me.y = c.y;
+        if (c.t >= 1) { this.climb = null; this.aloft = true; this.stood = { on: c.on, ...c.to, p: null }; }
+      }
+    } else if (this.aloft) {
+      const s = this.stood, b = s && s.on >= 0 ? this.tumble.bodies[s.on] : null;
+      // carried along by a stack that slides
+      if (s && b) {
+        if (s.p) { const dx = b.p[0] - s.p[0], dz = b.p[2] - s.p[2]; me.x += dx; me.z += dz; s.x += dx; s.z += dz; }
+        s.p = [...b.p];
+      }
+      const found = this.under(me.x, me.z, me.y), on = found && found.y > me.y - 0.3 ? found : null, pace = Math.hypot(me.vx ?? 0, me.vz ?? 0);
+      if (on) {
+        if (pace < 0.3) this.lean = 0;
+        this.stood = { on: on.on, x: me.x, z: me.z, p: on.on >= 0 ? [...this.tumble.bodies[on.on].p] : null };
+      } else if (s && now(s.on) && me.action !== "dodge" && this.lean < CLIMB.lean) {
+        // one stops at the edge, and steps off by meaning it
+        this.lean += dt;
+        me.x = s.x;
+        me.z = s.z;
+        me.vx = me.vz = 0;
+        me.y = this.ground(s.x, s.z);
+      } else this.stood = null;
+    }
+    this.at.x = me.x;
+    this.at.z = me.z;
+    if (was !== (this.aloft || !!this.climb)) this.block();
   }
   /** What this player is shoving, and the crate ahead that it is up against. Once begun on, slipping round the side of it is no matter. */
   private against(mine: Pusher, to: { x: number; z: number }, ours: (i: number) => boolean) {
@@ -260,7 +436,7 @@ export class YardProps {
     bodies.forEach((b, i) => {
       const dx = b.p[0] - mine.x, dz = b.p[2] - mine.z, d = Math.hypot(dx, dz) || 1, ahead = (dx * to.x + dz * to.z) / d;
       const begun = this.begun?.i === i;
-      if (!ours(i) || ahead < (begun ? -0.2 : 0.6) || d - reach(b, dx / d, 0, dz / d) - PUSH.r > HEAVE.near * (begun ? 2 : 1) || !this.loose(i)) return;
+      if (!ours(i) || ahead < (begun ? -0.2 : 0.6) || d - reach(b, dx / d, 0, dz / d) - PUSH.r > HEAVE.near * (begun ? 2 : 1) || !this.loose(i) || this.busy.some((h) => h.y > b.p[1] && Math.hypot(h.x - b.p[0], h.z - b.p[2]) < 0.6)) return;
       bodies.forEach((o, j) => {
         const ox = o.p[0] - b.p[0], oz = o.p[2] - b.p[2], e = Math.hypot(ox, oz) || 1, on = (ox * to.x + oz * to.z) / e;
         const gap = e - reach(b, ox / e, 0, oz / e) - reach(o, ox / e, 0, oz / e), same = begun && this.begun?.on === j, miss = 2 - ahead - on + Math.max(0, gap) - (same ? 9 : 0);
@@ -285,7 +461,7 @@ export class YardProps {
       const to = { x: wish.x / (pace || 1), z: wish.z / (pace || 1) };
       this.eased = pace < 0.3 ? this.eased + dt : 0;
       if (this.eased > 0.15) this.spent = false;
-      if (mine?.arms && bodies.some((b, i) => b.p[1] - this.ground(b.p[0], b.p[2]) > reach(b, 0, 1, 0) + 0.3 && t.touches(i, mine))) this.spent = true;
+      if (mine?.arms && bodies.some((b, i) => b.p[1] - this.floor(b.p[0], b.p[2], b.p[1]) > reach(b, 0, 1, 0) + 0.3 && t.touches(i, mine))) this.spent = true;
       const found = mine && pace >= 0.8 && !this.spent ? this.against(mine, to, ours) : null;
       this.strain = found ? this.strain + dt : Math.max(0, this.strain - dt);
       if (found) this.begun = found; else if (this.strain === 0) this.begun = null;
@@ -309,7 +485,6 @@ export class YardProps {
       if (!lost) this.hit(b.p, 1.8);
       return;
     }
-    const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
     const up = ease(l.t / 0.55), go = ease((l.t - 0.35) / 0.5), down = ease((l.t - 0.8) / 0.2), was = b.p;
     // its near edge comes up first
     const a = 0.11 * Math.sin(Math.PI * Math.min(1, l.t / 0.85));
@@ -328,24 +503,30 @@ export class YardProps {
    * One frame. `me` is this player where they may push (null when they cannot) and how they mean to walk, `others` the players seen here, by id;
    * `send` puts a message in this player's next bundle, and is absent when nobody else is in the world.
    */
-  update(dt: number, id: string, me: { x: number; y: number; z: number; vx?: number; vz?: number } | null, others: readonly { id: string; x: number; y: number; z: number }[] = [], send?: (ev: YardEv) => void) {
+  update(dt: number, id: string, me: Walker | null, others: readonly { id: string; x: number; y: number; z: number }[] = [], send?: (ev: YardEv) => void) {
     const t = this.tumble, { bodies } = t, claims = this.claims;
     this.lastHit -= dt;
+    this.dt = dt;
+    this.here = !!me;
+    // walking into it, not only standing by it
+    const wish = { x: me?.vx ?? 0, z: me?.vz ?? 0 }, meant = me?.vx !== undefined;
+    if (me) {
+      if (Math.hypot(me.x - YARD_PROPS.x, me.z - YARD_PROPS.z) < YARD_PROPS.r + 3) { this.hold(me); this.stand(me, dt); } else this.aloft = false;
+    } else { this.climb = this.stood = null; this.aloft = false; }
     const who: Pusher[] = [];
     let mine: Pusher | undefined;
     const by = new Map<string, Pusher>();
     for (const h of me ? [{ id, x: me.x, y: me.y, z: me.z }, ...others] : others) {
       const o = this.was.get(h.id), k = dt > 0 ? 1 / Math.max(dt, 1 / 144) : 0;
       this.was.set(h.id, { x: h.x, z: h.z });
-      if (Math.abs(h.y - this.ground(h.x, h.z)) > 0.6 || Math.hypot(h.x - YARD_PROPS.x, h.z - YARD_PROPS.z) > YARD_PROPS.r + 1.5) continue;
+      if ((h.id === id && this.climb) || Math.abs(h.y - this.floor(h.x, h.z, h.y)) > 0.6 || Math.hypot(h.x - YARD_PROPS.x, h.z - YARD_PROPS.z) > YARD_PROPS.r + 1.5) continue;
       const vx = o ? (h.x - o.x) * k : 0, vz = o ? (h.z - o.z) * k : 0, far = Math.hypot(vx, vz) > 12;
       who.push({ x: h.x, y: h.y, z: h.z, vx: far ? 0 : vx, vz: far ? 0 : vz });
       by.set(h.id, who[who.length - 1]);
       if (h.id === id) mine = who[who.length - 1];
     }
     if (this.was.size > 16) this.was.clear();
-    // walking into it, not only standing by it
-    const wish = { x: me?.vx ?? mine?.vx ?? 0, z: me?.vz ?? mine?.vz ?? 0 };
+    if (!meant) { wish.x = mine?.vx ?? 0; wish.z = mine?.vz ?? 0; }
     const pace = Math.hypot(wish.x, wish.z);
     if (mine && pace > 0.8) mine.arms = { x: wish.x / pace, z: wish.z / pace };
     const into = (i: number) => !!mine && !this.spare.has(i) && (bodies[i].p[0] - mine.x) * wish.x + (bodies[i].p[2] - mine.z) * wish.z > 0.12 && t.touches(i, mine);
@@ -362,6 +543,7 @@ export class YardProps {
       stir = true;
       this.take(i, id);
     });
+    this.busy = [...others, ...(me ? [me] : [])].filter((h) => h.y - this.ground(h.x, h.z) > 0.4);
     this.heave(dt, id, mine, wish);
     if (mine) mine.spare = this.spare;
     const follows = claims.map((c, i) => c.goal !== null && this.follow(i, c, dt));
@@ -413,8 +595,8 @@ export class YardProps {
       const [i, turn, keeper, m, ...n] = row as [number, number, string, number, ...number[]];
       const c = Number.isInteger(i) ? this.claims[i] : undefined;
       if (!c || !Number.isInteger(turn) || turn === 0 || (turn | 0) !== turn || typeof keeper !== "string" || !keeper || keeper.length > 64 || !n.every((v) => typeof v === "number" && Number.isFinite(v))) continue;
-      const p: V = [YARD_PROPS.x + n[0] / 1000, this.base + n[1] / 1000, YARD_PROPS.z + n[2] / 1000], l = Math.hypot(...n.slice(3)), up = p[1] - this.ground(p[0], p[2]);
-      if (l < 1000 || Math.hypot(n[0], n[2]) > (YARD_PROPS.r + 0.5) * 1000 || up < 0.15 || up > 1.8) continue;
+      const p: V = [YARD_PROPS.x + n[0] / 1000, this.base + n[1] / 1000, YARD_PROPS.z + n[2] / 1000], l = Math.hypot(...n.slice(3)), up = p[1] - this.ground(p[0], p[2]), high = Math.hypot(Math.max(LOFT.x0 - p[0], 0, p[0] - LOFT.x1), Math.max(LOFT.z0 - p[2], 0, p[2] - LOFT.z1)) < 1.5 ? LOFT.up + 1.4 : 1.8;
+      if (l < 1000 || Math.hypot(n[0], n[2]) > (YARD_PROPS.r + 0.5) * 1000 || up < 0.15 || up > high) continue;
       if (turn === c.turn ? keeper > c.keeper : !later(turn, c.turn)) { c.tell = true; continue; } // behind the times
       if (keeper === id && c.keeper === id && turn === c.turn) continue;
       const b = this.tumble.bodies[i], far = Math.hypot(...p.map((v, j) => v - b.p[j]));

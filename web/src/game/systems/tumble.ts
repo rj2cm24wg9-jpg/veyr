@@ -10,9 +10,10 @@ export type Body = { kind: Kind; p: V; q: Q; v: V; w: V };
 /** Someone walking: `x, y, z` at the feet, how fast they are going, which bodies they are taking care not to push, and which way they mean to go: a stack that way gets it at the top, at arm's length. */
 export type Pusher = { x: number; y: number; z: number; vx: number; vz: number; spare?: ReadonlySet<number>; arms?: { x: number; z: number } };
 export type World = {
-  ground: (x: number, z: number) => number;
-  /** Where a circle of radius r may stand: walls and posts push it out. */
-  solid: (x: number, z: number, r: number) => { x: number; z: number };
+  /** What holds up something at height y there: the ground, or a floor above it. */
+  ground: (x: number, z: number, y: number) => number;
+  /** Where a circle of radius r at height y may stand: walls and posts push it out. */
+  solid: (x: number, z: number, r: number, y: number) => { x: number; z: number };
   hit?: (at: V, speed: number) => void;
 };
 
@@ -274,19 +275,21 @@ export class Tumble {
         if (this.held[at]) this.met.add(at); else stirred.push(at);
       }
       if (still(i)) return;
-      const feet = this.feet(b), base = ground(b.p[0], b.p[2]);
-      if (b.p[1] - R < base + 0.15) {
-        const e = 0.3, n = unit([ground(b.p[0] - e, b.p[2]) - ground(b.p[0] + e, b.p[2]), 2 * e, ground(b.p[0], b.p[2] - e) - ground(b.p[0], b.p[2] + e)]);
+      const feet = this.feet(b), floor = (x: number, z: number) => ground(x, z, b.p[1]), base = floor(b.p[0], b.p[2]);
+      // half over an edge it still has the edge under it
+      if (b.p[1] - R < base + 0.15 || (b.p[1] - R > base + 1 && feet.some((p) => p[1] < ground(p[0], p[2], p[1]) + 0.02))) {
+        const e = 0.3, fall = (d: number) => (Math.abs(d) > 1 ? 0 : d); // an edge is no slope
+        const n = unit([fall(floor(b.p[0] - e, b.p[2]) - floor(b.p[0] + e, b.p[2])), 2 * e, fall(floor(b.p[0], b.p[2] - e) - floor(b.p[0], b.p[2] + e))]);
         feet.forEach((p, k) => {
-          const d = (ground(p[0], p[2]) - p[1]) * n[1];
+          const d = (ground(p[0], p[2], p[1]) - p[1]) * n[1];
           if (d > -0.02) { all.push(this.add(i * 64 + k, i, -1, n, p, d)); if (b.kind.shape === "barrel" && k > 15) rolls[i] = true; }
         });
       }
       // walls and posts: each corner on its own, and the middle for a post between two corners
       const inner = b.kind.shape === "crate" ? b.kind.half : b.kind.rim;
-      const clear = solid(b.p[0], b.p[2], R + 0.02), open = Math.abs(clear.x - b.p[0]) + Math.abs(clear.z - b.p[2]) < 1e-6;
+      const clear = solid(b.p[0], b.p[2], R + 0.02, b.p[1]), open = Math.abs(clear.x - b.p[0]) + Math.abs(clear.z - b.p[2]) < 1e-6;
       if (!open) feet.concat([b.p]).forEach((p, k) => {
-        const r = k === feet.length ? inner : 0.02, at = solid(p[0], p[2], r), dx = at.x - p[0], dz = at.z - p[2], d = Math.hypot(dx, dz);
+        const r = k === feet.length ? inner : 0.02, at = solid(p[0], p[2], r, p[1]), dx = at.x - p[0], dz = at.z - p[2], d = Math.hypot(dx, dz);
         if (d > 1e-4) all.push(this.add(4096 + i * 64 + k, i, -1, [dx / d, 0, dz / d], r > 0.1 ? [p[0] - (dx / d) * r, p[1], p[2] - (dz / d) * r] : p, Math.min(d, 0.2)));
       });
       for (const h of who) {

@@ -20,8 +20,14 @@ export function homeTurn(seed: number) {
 
 /** The vertex colour that marks a home's pane: full red, no green, its turn in the blue. */
 export function homePaneColor(seed: number) {
-  return new THREE.Color().setRGB(1, 0, homeTurn(seed));
+  return paneColor(homeTurn(seed));
 }
+
+const paneColor = (turn: number) => new THREE.Color().setRGB(1, 0, turn);
+
+/** The noticeboard's lantern takes its turn just after your own home and before any neighbour: home, then what is next. */
+export const NOTICE_TURN = 0.18;
+export const noticePaneColor = () => paneColor(NOTICE_TURN);
 
 /** Where on the game's lamp level (0 to 1) a home with this turn starts and finishes lighting. */
 export const homeLightsAt = (turn: number) => [0.04 + turn * 0.6, 0.16 + turn * 0.6] as const;

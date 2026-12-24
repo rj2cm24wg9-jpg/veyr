@@ -102,3 +102,8 @@ test("armour names the next step up in the same slot", () => {
   assert.match(nextStep("arm_leather_head", worn("arm_leather_head")) ?? "", /^Next, an Iron Helm: /);
   assert.equal(nextStep("arm_leather_head", { zone: "over", items: [{ id: "arm_leather_head", equipped: false }, { id: "arm_iron_head", equipped: true }] }), null);
 });
+
+test("with coin for it, leather points at the counter before the hunt", () => {
+  assert.equal(materialHint("mat_leather", { zone: "over", items: [], crowns: 15 }), "Sold at Corrin's Stall, 4 crowns each. You have 15");
+  assert.match(materialHint("mat_leather", { zone: "over", items: [], crowns: 0 }) ?? "", /^Dropped by Deer/);
+});

@@ -111,6 +111,9 @@ export function materialHint(id: string, seeker?: Seeker): string | null {
   const found = dug(id, seeker) ?? otherwise(id, seeker?.zone);
   if (!shop) return found;
   if (!found) return sold(shop, id, seeker?.crowns);
+  // coin in hand and the counter in this land: buying beats going after an animal for it
+  const price = shop.stock.find(([i]) => i === id)?.[1] ?? ITEMS[id]?.value ?? 1;
+  if (found.startsWith("Dropped by") && shop.zone === seeker?.zone && (seeker?.crowns ?? 0) >= price) return sold(shop, id, seeker?.crowns);
   // a counter in another land is no help while there is a way to it here
   const elsewhere = order.some((z) => z !== shop.zone && found.includes(`in ${at(z as ZoneId)}`));
   return elsewhere ? found : `${found} · also sold at ${shop.name}`;

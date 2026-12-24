@@ -6,7 +6,7 @@ import { ITEMS } from "../data/items.ts";
 import { bowReach } from "../systems/combat/bow.ts";
 import { buildBanditSpit } from "./bandit-spit.ts";
 import type { Ctx, Frame, put as Put } from "./props.ts";
-import { fireMood } from "./bandit-fire.ts";
+import { buildBanditFire, fireFed, fireMood } from "./bandit-fire.ts";
 import { FireWarmth, RISE } from "./fire-warmth.ts";
 
 const FIRE = new Vector3(0, 0.5, 0);
@@ -98,6 +98,54 @@ test("he drops it at once when someone comes near", () => {
   foe.g.position.x = 14;
   c.run(0.5);
   assert.equal(c.warmth.warming, 0);
+});
+
+const looking = (g: Object3D, at: Vector3) => new Vector3(0, 0, 1).applyQuaternion(g.quaternion).dot(at.clone().sub(g.position).setY(0).normalize());
+
+test("the toll bell: whoever is about looks out to it, blade up, and then goes back to the fire", () => {
+  const near = man("ragged", 4, 3), out = man("bandit", -3, 12), bell = new Vector3(-26, 2, 4), ringer = man("hero", -27, 4), c = camp(near, out, ringer);
+  c.run(4);
+  assert.equal(c.warmth.warming, 1);
+  c.warmth.hear(bell, 7);
+  c.run(3);
+  assert.equal(c.warmth.heeding, 2, "by the fire and away from it");
+  assert.equal(c.warmth.warming, 0);
+  for (const m of [near, out]) {
+    assert.ok(looking(m.g, bell) > 0.99, `${looking(m.g, bell)}`);
+    assert.ok(m.bones.RightHand.getWorldPosition(new Vector3()).y > 1.75, "his hand is over his head");
+  }
+  c.run(12);
+  assert.equal(c.warmth.heeding, 0);
+  assert.equal(c.warmth.warming, 1);
+  assert.ok(facing(near.g) > 0.99);
+  c.tend();
+  assert.ok(near.bones.RightArm.quaternion.angleTo(new Quaternion()) < 1e-6 && near.g.rotation.y === 0, "and what the game gave him is his again");
+});
+
+test("nobody heeds a bell with a foe in reach, or fallen; and one who walks goes on the way he was going", () => {
+  const busy = man("ragged", 4, 3), foe = man("hero", 12, 3), c = camp(busy, foe), bell = new Vector3(-26, 2, 4);
+  c.warmth.hear(bell, 7);
+  c.run(3);
+  assert.equal(c.warmth.heeding, 0);
+  const fallen = man("bandit", 4, 3), d = camp(fallen);
+  fallen.bones.Hips.position.y = 0.2;
+  d.warmth.hear(bell, 7);
+  d.run(3);
+  assert.equal(d.warmth.heeding, 0);
+  const walker = man("bandit", 4, 3), e = camp(walker);
+  e.warmth.hear(bell, 7);
+  // as the game does: his place is its to give, each frame
+  let z = 3;
+  e.run(3, () => { walker.g.position.z = z += 1.2 / 30; walker.g.rotation.y = 0; });
+  assert.equal(e.warmth.heeding, 1);
+  assert.ok(Math.abs(walker.g.rotation.y) < 0.01, `${walker.g.rotation.y}`);
+});
+
+test("an armful of wood: nothing at first, then a blaze, then as it was", () => {
+  assert.equal(fireFed(0), 0);
+  assert.equal(fireFed(Infinity), 0);
+  assert.equal(fireFed(3), 1);
+  assert.equal(fireFed(9), 0);
 });
 
 test("the fire breathes, leaps and shivers, and never goes out or blinds", () => {
@@ -244,4 +292,83 @@ test("a bandit on his feet is a danger to a sitter, a fallen one is not", () => 
   c.step();
   b.bones.Hips.position.y = 0.2;
   assert.equal(c.warmth.foe(FIRE, 14), false);
+});
+
+test("until every bandit of the camp is known by his own body, the fire is not safe to rest at", () => {
+  const root = new Object3D(), ctx = { glows: [], fires: [], smoke: [], lamps: [] } as unknown as Ctx;
+  const fire = buildBanditFire((() => {}) as typeof Put, ctx, { at: (x: number, y: number, z: number) => new Vector3(x, y, z) } as Frame, null, [], 2);
+  let t = 0;
+  const wait = () => { for (let i = 0; i < 20; i++) { fire.tend(root, 1 / 30, t += 1 / 30); root.updateMatrixWorld(); } fire.tend(root, 1 / 30, t += 1 / 30); };
+  const danger = () => fire.foe(FIRE, 14);
+  assert.ok(danger(), "before the first look");
+  const a = man("ragged", 3, 3), unloaded = man("stand-in", 6, 0);
+  a.bones.Hips.position.y = 0.2;
+  root.add(a.g, unloaded.g);
+  wait();
+  assert.ok(danger(), "one has fallen, the other's body has not loaded");
+  root.remove(unloaded.g);
+  const b = man("bandit", 6, 0);
+  root.add(b.g);
+  wait();
+  assert.ok(danger(), "known, and on his feet");
+  b.bones.Hips.position.y = 0.2;
+  assert.equal(danger(), false);
+  b.g.position.x = 60;
+  wait();
+  assert.equal(danger(), false, "one who fell far off still counts as known");
+  root.remove(b.g);
+  wait();
+  assert.ok(danger(), "taken out of the world: the camp is not known again until he is back");
+});
+
+test("the turner leaves the crank when the bell goes, though nobody is near, and sits down to it again", () => {
+  const cook = man("cutthroat", 2, -5), c = spit(cook, man("hero", 34, 0));
+  c.run(10);
+  assert.ok(c.warmth.seated);
+  c.warmth.hear(new Vector3(33, 2, 0), 7);
+  c.run(3);
+  assert.ok(!c.warmth.seated && cook.g.position.distanceTo(cook.truly) < 0.01, "on his feet, where he truly is");
+  assert.equal(c.warmth.heeding, 1);
+  c.run(20);
+  assert.ok(c.warmth.seated);
+});
+
+test("he who rang turns back: the blades go down at once", () => {
+  const near = man("ragged", 4, 3), c = camp(near, man("hero", -27, 4));
+  c.run(2);
+  c.warmth.hear(new Vector3(-26, 2, 4), 7);
+  c.run(2);
+  assert.equal(c.warmth.heeding, 1);
+  c.warmth.hush();
+  c.run(1);
+  assert.equal(c.warmth.heeding, 0);
+});
+
+test("struck down where he sits, by an animation that writes only what changes, he is down for good and nobody is left standing", () => {
+  const cook = man("cutthroat", 2, -5), c = spit(cook, man("hero", 34, 0)), at = new Vector3(), up = cook.bones.Hips.position.y;
+  c.run(10);
+  assert.ok(c.warmth.seated);
+  c.step();
+  assert.ok(c.warmth.foe(at, 20));
+  // the game's order: the foes move and pose, and then the zone is tended
+  for (let i = 1; i <= 10; i++) {
+    cook.bones.Hips.position.y = up + (0.2 - up) * (i / 10);
+    c.run(1 / 30);
+  }
+  c.run(2);
+  assert.ok(!c.warmth.seated);
+  c.step();
+  assert.ok(Math.abs(cook.bones.Hips.position.y - 0.2) < 1e-6, `${cook.bones.Hips.position.y}`);
+  assert.ok(!c.warmth.foe(at, 20));
+});
+
+test("one who warms himself and then walks off is not pulled back a step", () => {
+  const near = man("ragged", 4, 3), c = camp(near);
+  c.run(4);
+  assert.equal(c.warmth.warming, 1);
+  near.g.position.z = 3.2;
+  near.g.rotation.y = 1;
+  c.tend();
+  assert.equal(near.g.position.z, 3.2);
+  assert.equal(near.g.rotation.y, 1);
 });

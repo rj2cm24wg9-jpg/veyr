@@ -19,14 +19,17 @@ export const AIR = new Float32Array(12);
 const VIEW = new Float32Array(24);
 AIR[8] = 1;
 
-/** Stands for whichever render target holds last frame: the uniform tables are cloned, so it must clone to itself. */
-class HistoryTexture extends THREE.ExternalTexture {
+/**
+ * Stands for a render target's picture in the uniform tables, which three clones for every material: it clones to itself.
+ * The target's own texture cannot stand there, because three puts null in its place in each clone.
+ */
+class StandIn extends THREE.ExternalTexture {
   clone(): this {
     return this;
   }
 }
-const history = new HistoryTexture();
-history.userData.owner = "shared";
+const history = new StandIn(), clouds = new StandIn();
+history.userData.owner = clouds.userData.owner = "shared";
 
 /**
  * The clouds' noise (look/clouds.ts draws it) and where they stand: [0] drift, 1 / metres a repeat, how dark their shade is;
@@ -36,7 +39,10 @@ history.userData.owner = "shared";
 export const CLOUD_MAP = new THREE.WebGLRenderTarget(512, 512, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false });
 CLOUD_MAP.texture.name = "clouds";
 CLOUD_MAP.texture.userData.owner = "shared";
-CLOUD_MAP.texture.clone = () => CLOUD_MAP.texture; // the uniform tables are cloned per material: all must see this one
+/** After the map is drawn, or before it goes: what every lit material reads the clouds from. */
+export function showClouds(renderer: THREE.WebGLRenderer | null) {
+  clouds.sourceTexture = renderer ? (renderer.properties.get(CLOUD_MAP.texture) as { __webglTexture: WebGLTexture }).__webglTexture : null;
+}
 export const CLOUD_SKY = new Float32Array(8);
 
 const AIR_DECL = `#ifndef VK_AIR
@@ -312,7 +318,7 @@ export function installShading() {
     if (!lib.uniforms.directionalLights) continue;
     lib.uniforms.vkView = { value: VIEW };
     lib.uniforms.vkHistory = { value: history };
-    lib.uniforms.vkCloudMap = { value: CLOUD_MAP.texture };
+    lib.uniforms.vkCloudMap = { value: clouds };
     lib.uniforms.vkCloud = { value: CLOUD_SKY };
   }
 }

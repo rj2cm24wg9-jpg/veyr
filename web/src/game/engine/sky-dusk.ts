@@ -86,7 +86,7 @@ export function buildDome() {
       void main() {
         vec3 dir = normalize(vDir);
         float y = max(dir.y, 0.0);
-        float toSun = dot(normalize(dir.xz + 1e-5), normalize(uSun.xz + 1e-5)) * 0.5 + 0.5;
+        float toSun = max(dot(normalize(dir.xz + 1e-5), normalize(uSun.xz + 1e-5)) * 0.5 + 0.5, 0.0); // a hair below 0 has no power, and would leave a black speck
 
         vec3 night = mix(mix(uNightLow, uNightMid, smoothstep(0.02, 0.24, y)), uNightTop, smoothstep(0.2, 0.75, y));
         // evening starts gold and deepens to rose and violet as the gradient closes over the day sky

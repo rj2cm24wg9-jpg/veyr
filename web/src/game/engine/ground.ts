@@ -259,6 +259,7 @@ varying float vGrUp;
 float grPud = 0.0; float grRing = 0.0; float grMud = 0.0; float grPool = 0.0; float grPath = 0.0;
 // the photographed ground (look/ground-shader.ts) says where water gathers, and leaves less of the painted sky in it
 float grDip = 0.0; float grFake = 1.0;
+#define grPaint step(0.9, grFake) // 1 on the painted ground, 0 on the photographed one
 float grLane = 0.0; float grSheen = 0.0; float grSpark = 0.0;
 float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float grNoise(vec2 p) {
@@ -289,14 +290,16 @@ if (uGrWet > 0.001) {
   float from = clamp((${DRYING.crown} - n) * ${DRYING.slope}, 0.0, ${DRYING.crown});
   float damp = smoothstep(from, from + ${DRYING.edge}, uGrWet) * sqrt(uGrWet);
   // soaked turf goes deeper than the trodden way through it, so the route still reads in rain and at dusk
-  float soak = damp * (gw.x * 0.3 + gw.y * 0.22 + gw.z * 0.28);
+  // photographed turf is dark enough as it is: soaked as deep as the painted one it went black beside a bright road
+  float soak = damp * (gw.x * 0.3 * grFake * grFake + gw.y * mix(0.34, 0.22, grPaint) + gw.z * 0.28);
   diffuseColor.rgb *= 1.0 - soak;
   // trodden earth turns to mud: a deeper umber, slick in patches (the shine is added after the lights)
   grMud = clamp(gw.y * 1.15 + gw.z * 0.25, 0.0, 1.0) * damp * flat_;
   diffuseColor.rgb *= mix(vec3(1.0), vec3(1.02, 0.84, 0.64), grMud);
   // a dark muddy rim, then the water itself
   diffuseColor.rgb *= 1.0 - 0.22 * damp * smoothstep(level - 0.08, level, n) * flat_;
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
+  // a painted pool is a dark violet shape; through a photographed one its own bed shows
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.62, 0.56, 0.48), vec3(0.42, 0.43, 0.52), grPaint), grPud);
   grN *= 1.0 - grPud;
   // rain over: the lane itself stays dark and shining in patches, and dries out last (see laneDampAt)
   float after = 1.0 - smoothstep(0.02, 0.3, uGrRain);
@@ -380,10 +383,10 @@ if (uGrWet > 0.001) {
   // the far bank of a puddle shows darker shapes than the open sky above it
   // the wind shivers what the water holds
   float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0 + uGrDrift * 0.9);
-  outgoingLight = mix(outgoingLight, grSkyC * grShape, grFake * grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
+  outgoingLight = mix(outgoingLight, mix(vec3(dot(grSkyC, vec3(0.4))), grSkyC, grPaint) * grShape, grFake * grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
   outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud) * (1.0 - grMud);
   // the water film on the trodden way catches what light is left in the air
-  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.17, 0.115, 0.062) + vec3(0.008, 0.0055, 0.0028)) * grPath * (1.0 - grPool);
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.17, 0.115, 0.062) + vec3(0.008, 0.0055, 0.0028)) * grFake * grFake * grPath * (1.0 - grPool * mix(0.5, 1.0, grPaint));
   // broad streaks of shine on the mud, so a wet lane reads even on a small screen. Umber, not the sky's blue:
   // only the brightness of the air is borrowed, so it still dims at night.
   if (grMud > 0.01) {

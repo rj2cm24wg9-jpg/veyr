@@ -4580,14 +4580,18 @@ html.vm-sheet-page body {
 /* A mouse and a keyboard, and no touchscreen: the thumb pads stand down. Clicking the world strikes and the keys do
    the rest, so what stays is what tells you something: the healing left, and ember when it is ready. */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .vm-stick-ghost, .vm-attack, .vm-dodge, .vm-block, .vm-lock:not(.is-on), .vm-steed:not(.is-on) { display: none; }
+  .vm-stick-ghost, .vm-attack:not(.is-drawn), .vm-dodge, .vm-block, .vm-lock:not(.is-on), .vm-steed:not(.is-on) { display: none; }
   .vm-cluster { left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); width: auto; }
   .vm-heal { right: 0; bottom: 0; }
   .vm-ember { right: 56px; bottom: 0; width: 46px; height: 46px; }
   .vm-lock.is-on { right: 0; bottom: 56px; }
   .vm-steed.is-on { right: 56px; bottom: 56px; }
+  /* a blow held back shows its ring; a plain click comes and goes without it */
+  .vm-attack.is-drawn { right: 112px; bottom: 0; width: 64px; height: 64px; pointer-events: none; }
   .vm-cluster > .vm-prompt { left: 50%; right: auto; bottom: 92px; max-width: 340px; transform: translateX(-50%); }
   .vm-cluster > .vm-prompt:active { transform: translateX(-50%) scale(0.98); }
+  /* the prompt sits where the parry plaque reads: the plaque steps up over it */
+  .vm-root:has(.vm-prompt) .vm-guard-read { bottom: max(12%, 170px); }
   .vm-home-entry { bottom: calc(14px + var(--sab)); }
 }
 /* the quest's words have been read: the title stays, a tap or a pointer brings them back */
@@ -4641,6 +4645,7 @@ html.vm-sheet-page body {
 .vm-btn { background: rgba(17, 14, 11, 0.84); box-shadow: inset 0 0 0 1px rgba(var(--parch-rgb), 0.45), 0 0 0 1px rgba(var(--shade-rgb), 0.45), 0 2px 8px rgba(var(--shade-rgb), 0.35); }
 .vm-attack { background: rgba(74, 52, 27, 0.94); box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 1px rgba(var(--shade-rgb), 0.45), 0 2px 8px rgba(var(--shade-rgb), 0.35); }
 .vm-ember { background: rgba(84, 38, 17, 0.92); }
+.vm-prompt { background: var(--gold); box-shadow: 0 0 0 1px rgba(var(--shade-rgb), 0.45), 0 3px 12px rgba(var(--shade-rgb), 0.45); }
 /* a control that cannot act dims its picture, not the ground under it */
 .vm-btn.is-dim { opacity: 1; }
 .vm-btn.is-dim > svg { opacity: 0.55; }

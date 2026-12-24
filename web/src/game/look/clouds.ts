@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
-import { CLOUD_MAP, CLOUD_SKY } from "../engine/shading.ts";
+import { CLOUD_MAP, CLOUD_SKY, showClouds } from "../engine/shading.ts";
 
 /**
  * Fair-weather clouds and the shade they drag across the land (the "Clouds" setting, Medium and above).
@@ -168,7 +168,6 @@ const LIT_DAY = new THREE.Color().setRGB(0.93, 0.89, 0.82), LIT_LOW = new THREE.
 const SHADE_DAY = new THREE.Color().setRGB(0.45, 0.45, 0.54), SHADE_LOW = new THREE.Color().setRGB(0.27, 0.2, 0.33), SHADE_NIGHT = new THREE.Color().setRGB(0.045, 0.055, 0.1);
 
 export function createClouds(renderer: THREE.WebGLRenderer) {
-  let drawn = false;
   const uniforms = {
     uMap: { value: CLOUD_MAP.texture as THREE.Texture },
     uField: { value: new THREE.Vector4(0, 0, 1 / CLOUD_TILE, 1) },
@@ -189,14 +188,15 @@ export function createClouds(renderer: THREE.WebGLRenderer) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.renderOrder = -1.5; // over the painted night, under the grey deck, behind smoke and leaves
-  /** Draws the map once. */
+  /** The map is drawn once, and again if the graphics card has lost it. */
+  const drawn = () => (renderer.properties.get(CLOUD_MAP.texture) as { __webglTexture?: WebGLTexture }).__webglTexture !== undefined;
   const draw = () => {
-    drawn = true;
     const quad = new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }", fragmentShader: NOISE, depthTest: false, depthWrite: false }));
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(CLOUD_MAP);
     quad.render(renderer);
     renderer.setRenderTarget(was);
+    showClouds(renderer);
     (quad.material as THREE.Material).dispose();
     quad.dispose();
   };
@@ -205,7 +205,7 @@ export function createClouds(renderer: THREE.WebGLRenderer) {
     update(o: CloudSky) {
       const share = o.share * (1 - Math.min(1, o.overcast * 1.05)), on = o.level > 0 && share > 0.01;
       mesh.visible = on;
-      if (on && !drawn) draw();
+      if (on && !drawn()) draw();
       const [lo, hi] = cloudEdge(0.34 + 0.24 * o.day);
       // the wind aloft carries them a brisk walk's pace; the numbers stay small however long the world has run
       const ox = (o.time * 5.2 / CLOUD_TILE) % 1, oz = (o.time * 2.1 / CLOUD_TILE) % 1;
@@ -225,6 +225,7 @@ export function createClouds(renderer: THREE.WebGLRenderer) {
     dispose() {
       mesh.geometry.dispose();
       for (const m of sheets) m.dispose();
+      showClouds(null);
       CLOUD_MAP.dispose();
     },
   };

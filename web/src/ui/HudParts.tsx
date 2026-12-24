@@ -49,7 +49,7 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
       return true;
     }
   });
-  // a new objective is read, then its description steps back to the title alone; a player who chose keeps their choice
+  // a new objective, or a new count in it, is read; then the words step back to the title alone. A player who chose keeps their choice
   const [rest, setRest] = useState(false);
   useEffect(() => {
     setRest(false);
@@ -60,7 +60,7 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
     }
     const t = window.setTimeout(() => setRest(true), 14000);
     return () => window.clearTimeout(t);
-  }, [title]);
+  }, [title, sub]);
   const shown = open && !rest;
   const toggle = () => {
     setRest(false);

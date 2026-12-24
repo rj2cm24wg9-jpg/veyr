@@ -470,9 +470,9 @@ export class GrassField {
       t.needsUpdate = true;
     }
     u.uField.value.w = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, pixels));
-    this.press(tells, s.origin);
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.list(eye, reach, s.origin);
+    this.press(tells, s.origin);
     eye.sub(s.origin);
   }
 
@@ -527,12 +527,25 @@ export class GrassField {
     this.counts[step] = n + 1;
   }
 
-  /** Up to four tells at once, nearest slots first; each presses the sward down as it appears and lets it rise after. */
+  private readonly near: Decal[] = [];
+  /** How soon a tell gets its pressed grass: the nearest first, and a mark that warns of nothing (the lock ring) last. */
+  private far = ({ mesh }: Decal) => Math.hypot(mesh.position.x - this.eyeX, mesh.position.z - this.eyeZ) + (mesh.userData.quiet ? 1e4 : 0);
+
+  /** Four tells at once; each presses the sward down as it appears and lets it rise after. */
   private press(tells: readonly Decal[], origin: THREE.Vector3) {
-    const { uPress, uPressTurn } = this.u;
+    const { uPress, uPressTurn } = this.u, near = this.near;
+    near.length = 0;
+    for (const d of tells) {
+      if (!d.mesh.visible) continue;
+      const at = this.far(d);
+      let i = near.length;
+      while (i > 0 && this.far(near[i - 1]) > at) i--;
+      if (i > 3) continue;
+      for (let k = Math.min(3, near.length); k > i; k--) near[k] = near[k - 1];
+      near[i] = d;
+    }
     let n = 0;
-    for (const { mesh: t, mat } of tells) {
-      if (!t.visible || n > 3) continue;
+    for (const { mesh: t, mat } of near) {
       uPress.value[n].set(t.position.x - origin.x, t.position.z - origin.z, Math.max(0.05, t.scale.x), Math.max(0.05, t.scale.z));
       uPressTurn.value[n++].set(Math.cos(t.rotation.y), Math.sin(t.rotation.y), 0.88 * Math.min(1, mat.uniforms.uA.value), mat.uniforms.uShape.value === 2 ? 1 : 0);
     }

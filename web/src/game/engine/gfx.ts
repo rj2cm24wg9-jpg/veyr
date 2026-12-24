@@ -37,8 +37,8 @@ export const GRASS_DENSITY = [0, 0.6, 1, 1.35, 1.7] as const;
 /** the most canvas pixels drawn per CSS pixel */
 export const PIXEL_CAP: Record<Quality, number> = { low: 1, medium: 1.5, high: 2, ultra: 2, cinematic: 2.5 };
 
-const LOW: Gfx = { scale: 1, adaptive: true, shadows: 0, view: 0, grass: 0, surfaces: 0, clouds: 0, ao: 0, reflections: false, shafts: false, bloom: false };
-const MEDIUM: Gfx = { ...LOW, shadows: 1, view: 1, grass: 1, surfaces: 1, clouds: 1, bloom: true };
+const LOW: Gfx = { scale: 1, adaptive: false, shadows: 0, view: 0, grass: 0, surfaces: 0, clouds: 0, ao: 0, reflections: false, shafts: false, bloom: false };
+const MEDIUM: Gfx = { ...LOW, adaptive: true, shadows: 1, view: 1, grass: 1, surfaces: 1, clouds: 1, bloom: true };
 const HIGH: Gfx = { ...MEDIUM, shadows: 3, view: 2, grass: 2, ao: 1, reflections: true, shafts: true };
 const ULTRA: Gfx = { ...HIGH, shadows: 4, view: 3, grass: 3, surfaces: 2, clouds: 2, ao: 2 };
 const CINEMATIC: Gfx = { ...ULTRA, view: 4, grass: 4, adaptive: false };

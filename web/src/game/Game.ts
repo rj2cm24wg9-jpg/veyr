@@ -154,7 +154,7 @@ import { encounterLabel, encounterVisible, isNightHour, tollOutcome, travellerOu
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { makeProtectedVolumeCheck } from "./world/protectedVolumes";
 import { footprint, planEarth, type Work, type Fill, type Earth, type Intent } from "./systems/earthworks";
-import type { Block } from "./world/excavation";
+import { BLOCK_WIDTH, type Block } from "./world/excavation";
 import { GRAVES, NAME_ALL, NAME_CROWNS, QUEST_STONES, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { DIALOGUES } from "./data/dialogues";
@@ -2665,6 +2665,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         npcQuality.detail = quality === "low" ? 0 : 1; // zone builders read it too (mire_battlement.ts)
         zoneLoadStage.set(z, "build");
         const b = await builder(zoneEnv(z));
+        field.know(z, { keepLow: b.nodes });
         zoneLoadStage.set(z, "dress");
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
@@ -3975,9 +3976,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
       if (online !== o) return;
       const tierBefore = settlementLedger(homestead).tier;
+      // only what was put up or taken down: forgetting the whole field made the far meadow blink out at every piece
+      const was = new Map(homestead.pieces.map((p) => [pieceKey(p), p])), is = new Map(plot.pieces.map((p) => [pieceKey(p), p]));
+      const moved = [...plot.pieces.filter((p) => !was.has(pieceKey(p))), ...homestead.pieces.filter((p) => !is.has(pieceKey(p)))].map(piecePoint);
       homestead = plot;
       homeView?.refresh(plot, true);
-      field.changed();
+      for (const { x, z } of moved) field.changed(x - 3, z - 3, x + 3, z + 3);
       setItems(bag);
       audio.craft();
       if (message) say(message);
@@ -4217,7 +4221,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       earth = result.change.earth;
       excavation.field.restore(result.change.removed);
       excavation.rebuild();
-      field.changed();
+      for (const [i, j] of "cut" in intent ? [intent.cut] : intent.cells) field.changed(i * BLOCK_WIDTH - 1, j * BLOCK_WIDTH - 1, (i + 1) * BLOCK_WIDTH + 1, (j + 1) * BLOCK_WIDTH + 1);
       if (result.change.stoneDelta) setItems(result.items);
       audio.thud();
       if (!("cut" in intent)) say(intent.work + " complete.");
@@ -5062,7 +5066,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   let lockDecal: ReturnType<DecalPool["get"]> | null = null;
   function updateLockRing() {
-    if (!lockDecal) lockDecal = decals.get();
+    if (!lockDecal) (lockDecal = decals.get()).mesh.userData.quiet = true;
     const held = mode === "play" ? lockPos() : null;
     const t = held ?? (mode === "play" && combatT > 0 ? findTarget(4.8) : null);
     if (!t) {
@@ -6631,11 +6635,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hemi.intensity *= 1 - 0.2 * k - 0.1 * wx.storm * dayK;
       zen.lerp(wxGrey, cover * 0.85);
       hor.lerp(wxGrey, cover * 0.8);
-      fogC.lerp(wxGrey, Math.min(1, cover * 0.5));
+      fogC.lerp(wxGrey, Math.min(1, cover * (0.5 + 0.35 * wx.storm))); // a storm's air is as dark as its sky, or the far trees stand out pale against it
       exposure *= 1 - 0.1 * k;
     }
     if (wxOpen && (wx.fog > 0.01 || wx.precip > 0.01)) {
-      fogC.lerp(wxGrey.setHex(0x9aa2a8).multiplyScalar(0.15 + 0.85 * dayK), Math.min(0.6, wx.fog * 0.6));
+      fogC.lerp(wxGrey.setHex(0x9aa2a8).lerp(cA.setHex(0x646b74), wx.storm).multiplyScalar(0.15 + 0.85 * dayK), Math.min(0.6, wx.fog * 0.6));
       // mist thickens the air, but never past what the Mire already is
       density = Math.max(density, Math.min(0.04, density * (1 + wx.fog * 2.4 + wx.precip * 0.7)));
     }

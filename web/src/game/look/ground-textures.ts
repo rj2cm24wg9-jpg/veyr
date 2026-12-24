@@ -6,7 +6,8 @@ import * as THREE from "three";
  * compiled. A file that does not arrive leaves the painted ground for good.
  */
 export const GROUND_MAPS = { uGrCol: { value: null as THREE.Texture | null }, uGrDat: { value: null as THREE.Texture | null } };
-const SIZE = ["", "512", "1k"];
+/** The files each level of surface detail takes. The colour is what a sharper set shows; its relief stays at 512, a third of the download. */
+export const GROUND_FILES: readonly (readonly string[])[] = [[], ["color_512", "data_512"], ["color_1k", "data_512"]];
 type Ground = THREE.Material & { defines?: Record<string, unknown> };
 /** every terrain material, and which shape of the shader it takes: 0 a cave floor, 1 a zone with a map, 2 one with tracks too */
 const users = new Map<WeakRef<Ground>, number>();
@@ -24,14 +25,15 @@ export const groundLoading = () => busy;
 type Place = { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera };
 const frame = () => new Promise<void>((done) => (typeof document !== "undefined" && document.hidden ? setTimeout(done, 50) : requestAnimationFrame(() => done())));
 
-async function fetchSet(size: string, renderer: THREE.WebGLRenderer) {
+async function fetchSet(level: number, renderer: THREE.WebGLRenderer): Promise<THREE.Texture[]> {
   const { KTX2Loader } = await import("three/examples/jsm/loaders/KTX2Loader.js");
   const base = import.meta.env.BASE_URL, loader = new KTX2Loader().setTranscoderPath(`${base}basis/`).setWorkerLimit(2).detectSupport(renderer);
   try {
-    const got = await Promise.allSettled(["color", "data"].map((kind) => loader.loadAsync(`${base}textures/shared_ground_layers_${kind}_${size}.ktx2`)));
+    const got = await Promise.allSettled(GROUND_FILES[level].map((file) => loader.loadAsync(`${base}textures/shared_ground_layers_${file}.ktx2`)));
     const maps = got.flatMap((g) => (g.status === "fulfilled" ? [g.value as THREE.Texture] : []));
     if (maps.length < 2) {
       maps.forEach((m) => m.dispose());
+      if (level > 1) return await fetchSet(level - 1, renderer); // the plainer photographs before the painted ground
       throw new Error("ground textures did not load");
     }
     for (const t of maps) {
@@ -95,7 +97,7 @@ export async function setGroundSurfaces(level: number, place: Place) {
   if (!level || loaded === level) return show(level > 0);
   busy++;
   try {
-    const maps = await fetchSet(SIZE[level], place.renderer);
+    const maps = await fetchSet(level, place.renderer);
     if (mine !== turn) return void maps.forEach((m) => m.dispose());
     for (const m of maps) {
       place.renderer.initTexture(m);

@@ -66,3 +66,19 @@ test("the blade shader finds every place in three's own that it writes to", () =
   for (const m of field.root.children as THREE.Mesh[]) assert.ok(!m.castShadow && !m.frustumCulled);
   field.dispose();
 });
+
+test("with more warnings than places, the nearest lie in pressed grass and the lock ring gives way", () => {
+  const field = new GrassField();
+  field.know("over", { path: terrain.pathAt, water: terrain.waterAt });
+  look(-14, 56);
+  const decal = (x: number, quiet = false) => {
+    const mesh = new THREE.Object3D();
+    mesh.position.set(camera.position.x + x, 0, camera.position.z);
+    mesh.userData.quiet = quiet;
+    return { mesh, mat: { uniforms: { uA: { value: 1 }, uShape: { value: 0 } } } };
+  };
+  const tells = [decal(1, true), decal(30), decal(9), decal(2), decal(5), decal(7)];
+  field.update("over", root, none, resolveGfx("high"), "high", camera, 720, tells as never);
+  assert.deepEqual((field as unknown as { near: unknown[] }).near, [tells[3], tells[4], tells[5], tells[2]]);
+  field.dispose();
+});

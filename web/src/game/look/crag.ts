@@ -17,7 +17,12 @@ function stoneMat() {
   const m = wooded(painted(windyBaked(surface({ vertexColors: true, roughness: 0.94 }), 0), 0.7)), prev = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (shader, renderer) => {
     prev.call(m, shader, renderer);
-    if (!shader.fragmentShader.includes("vkSkin")) return; // Low
+    if (!shader.fragmentShader.includes("vkSkin")) {
+      // grown on a higher tier, then switched to Low: the ore is painted on in patches, or every ore would be the same grey rock
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aOre;").replace("#include <color_vertex>", `#include <color_vertex>
+        vColor.rgb = mix(vColor.rgb, aOre.rgb, 0.85 * min(1.0, aOre.a) * step(0.55, fract(sin(dot(floor(position * 3.1), vec3(12.99, 78.23, 37.72))) * 4375.85)));`);
+      return;
+    }
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aOre; varying vec4 vOre;").replace("#include <color_vertex>", "#include <color_vertex>\nvOre = aOre;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec4 vOre; float vkOre = 0.0;")

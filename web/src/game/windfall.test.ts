@@ -3,6 +3,8 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { shared } from "./engine/kit.ts";
 import { WIND_DIR, gustFront } from "./engine/wind.ts";
+import { bushesOf, kinOf } from "./look/grove.ts";
+import { Woodland } from "./look/woodland.ts";
 import { DROP, LEAD, LIMBS, PROMPT, SNAP, Windfall, crownsUpwind, limbGeo } from "./windfall.ts";
 import { Woodcutting, type ChopTree } from "./woodcutting.ts";
 
@@ -310,4 +312,17 @@ test("windfall: an emptied patch says so at once, and how far on it is, only to 
   h.w.enter(node as unknown as ChopTree, () => 0);
   for (let i = 0; i < 1800; i++) h.step();
   assert.equal(h.seen.puffs.filter((q) => !q.blown).length, 0);
+});
+
+test("windfall: above Low, where the wood is one batch of whole plants, the crowns upwind are found too", () => {
+  const forest = new Woodland(64, 340), root = new THREE.Group(), [wx, wz] = WIND_DIR, mat = new THREE.MeshStandardMaterial(), sway = { from: 3, scale: 6 };
+  for (let up = 6; up <= 60; up += 6) {
+    forest.add("tree", mat, kinOf("oak")[0][0], node.x - wx * up, 0, node.z - wz * up, up, 1, 1, false, sway);
+    forest.add("tree", mat, kinOf("oak")[0][0], node.x + wx * up, 0, node.z + wz * up, up, 1, 1, false, sway); // down the wind
+    forest.add("bush", mat, bushesOf()[0][0], node.x - wx * (up + 3), 0, node.z - wz * (up + 3), up);
+  }
+  forest.build(root);
+  const at = crownsUpwind(root, node.x, node.z, 0);
+  assert.equal(at.length, crownsUpwind(canopy().wood, node.x, node.z, 0).length);
+  assert.ok(at.every((c) => c.y > 3 && (c.x - node.x) * wx + (c.z - node.z) * wz < 0), "in the crowns, and all of them upwind");
 });

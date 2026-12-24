@@ -85,22 +85,37 @@ type Crown = { x: number; y: number; z: number; was: number; tone: number };
 
 /**
  * Leaves in the crowns upwind of (x, z), one for each patch of canopy a few metres across, taken from the wood as it was
- * built (world/overworld.ts bakes its trees into a few meshes, whose leaves sample the atlas off its corner).
+ * built: on Low world/overworld.ts bakes its trees into a few meshes, whose leaves sample the atlas off its corner; above
+ * Low they are one batch of whole plants (look/woodland.ts), and each tall one stands for its own crown.
  */
 export function crownsUpwind(wood: THREE.Object3D, x: number, z: number, floor: number): { x: number; y: number; z: number }[] {
   const best = new Map<string, { x: number; y: number; z: number }>(), [wx, wz] = WIND_DIR;
+  const take = (px: number, py: number, pz: number) => {
+    const dx = px - x, dz = pz - z, up = -(dx * wx + dz * wz), side = dx * wz - dz * wx;
+    if (up < 2 || up > REACH_UP || Math.abs(side) > ASIDE || py < floor + 3) return;
+    const cell = `${Math.floor(up / CELL)},${Math.floor(side / CELL)}`, was = best.get(cell);
+    // the lowest boughs, where they show under the rest and leaves have least to fall through
+    if (!was || py < was.y) best.set(cell, { x: px, y: py, z: pz });
+  };
   wood.updateWorldMatrix(true, true);
   wood.traverse((o) => {
+    const batch = o as THREE.BatchedMesh;
+    if (batch.isBatchedMesh) {
+      for (let i = 0; i < batch.instanceCount; i++) {
+        if (!batch.getBoundingBoxAt(batch.getGeometryIdAt(i), box)) continue;
+        batch.getMatrixAt(i, m).premultiply(o.matrixWorld);
+        box.applyMatrix4(m);
+        const tall = box.max.y - box.min.y;
+        if (tall > 6) take(p.setFromMatrixPosition(m).x, box.min.y + tall * 0.45, p.z); // not the bushes and rocks among them
+      }
+      return;
+    }
     const g = (o as THREE.Mesh).isMesh && !(o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.Mesh).geometry : null, uv = g?.getAttribute("uv"), at = g?.getAttribute("position");
     if (!uv || !at || !g!.getAttribute("aSway")) return;
     for (let i = 0; i < at.count; i += 4) { // a leaf card has four corners
       if (uv.getX(i) < 0.03) continue;
       p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld);
-      const dx = p.x - x, dz = p.z - z, up = -(dx * wx + dz * wz), side = dx * wz - dz * wx;
-      if (up < 2 || up > REACH_UP || Math.abs(side) > ASIDE || p.y < floor + 3) continue;
-      const cell = `${Math.floor(up / CELL)},${Math.floor(side / CELL)}`, was = best.get(cell);
-      // the lowest boughs, where they show under the rest and leaves have least to fall through
-      if (!was || p.y < was.y) best.set(cell, { x: p.x, y: p.y, z: p.z });
+      take(p.x, p.y, p.z);
     }
   });
   return [...best.values()];
@@ -120,7 +135,7 @@ type Limb = { state: State; t: number; grown: number; /** how far it has torn lo
 export type WindfallFx = Pick<ChopFx, "burst" | "dropped" | "rustle">;
 
 const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
-const m = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), way = new THREE.Vector3();
+const box = new THREE.Box3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), way = new THREE.Vector3();
 const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * x * (3 - 2 * x); };
 
 /**

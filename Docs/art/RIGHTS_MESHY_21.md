@@ -1,5 +1,7 @@
 # MESHY-21 rights evidence
 
+Since 24 Dec 2026 this file is the fallback for the player's body, not the body itself (`RIGHTS_PEOPLE.md`). It still ships, so everything below still holds.
+
 Checked 2026-12-12. The one selected file is a Meshy free-library download
 staged under `meshy-1500/` (manifest `meshy-1500-manifest.json`, 717 files).
 It is recorded as **CC BY 4.0 with attribution** — never CC0.

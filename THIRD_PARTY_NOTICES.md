@@ -8,6 +8,10 @@ Every file shipped under `web/public` is listed in `Docs/art/ASSET_REGISTER.csv`
 | --- | --- | --- | --- |
 | `web/public/models/adv_*.glb`, `skeleton_*.glb` | KayKit Adventurers and Skeletons, Kay Lousberg | CC0 1.0 | Yes |
 | `web/public/models/animal_*.glb` | Quaternius | CC0 1.0 | Yes |
+| `web/public/models/shared_armour_*_a.glb` and `_lod1` (nine suits) | Thirteen AI-generated figures by Mint, https://mint.gg/free-3d-models; gloves and linings on the MakeHuman base mesh | CC0 1.0 | Yes: `Docs/art/RIGHTS_PEOPLE.md` |
+| `web/public/models/shared_player_{hallam,edric,aldric,corin,isolde}_a.glb` and `_lod1`: bodies, faces, eyes, hair, brows, lashes, three of the skins | MakeHuman team, https://static.makehumancommunity.org | CC0 1.0 | See the next two rows: they are in the same files |
+| The same files: the skins of Corin and Isolde | MargaretToigo, MakeHuman community packs `skins02` and `skins01` | CC0 1.0 by the pack's index only | On the index's word |
+| The same files: tunic, trousers and boots (all five), beard and moustache (Aldric) | Rehman Polanski, MakeHuman community packs `suits02` and `bodyparts05` | **Open: two licences in one part.** The index and the `.mhclo` say CC0, the `.obj` says AGPL3 | **Not settled.** Passes the gate because the conflict is written down in `Docs/art/RIGHTS_PEOPLE.md`; waiting for the owner's decision |
 | `web/public/textures/shared_atlas_*.ktx2` | The colour atlases of the KayKit models above, re-encoded as KTX2 by `web/scripts/build-textures.mjs` | CC0 1.0 | Yes |
 | `web/public/audio/sfx/*` takes listed in `AUDIO_ASSET_CREDITS.md` | OpenGameArt: Kenney, Fantozzi, TinyWorlds, rubberduck | CC0 1.0 | Yes |
 | `web/public/audio/music/*` | Project owner, generated with ElevenLabs | ElevenLabs Music Terms, Starter plan: commercial use except film, TV, radio and Studio Games | Confirmed on the owner's receipt and statement: `Docs/audio/RIGHTS_ELEVENLABS.md` |
@@ -52,5 +56,6 @@ Poly Haven 1K HDR endpoint on 2026-12-07; SHA-256:
 | --- | --- |
 | vite, @vitejs/plugin-react, tailwindcss, @tailwindcss/vite, ws, type packages | MIT |
 | typescript, playwright, @electric-sql/pglite | Apache-2.0 |
+| Blender 5.3 with the MPFB 2.0.18 add-on; run by hand by `tools/asset-pipeline/characters/`, not shipped and not run in CI | GPL-3.0-or-later. On what it makes: `Docs/art/RIGHTS_PEOPLE.md`, "Tools" |
 | KTX-Software 4.4 (`ktx create`), Khronos Group; run by hand by `web/scripts/build-textures.mjs`, not shipped and not run in CI | Apache-2.0 |
 | ffmpeg, ffprobe; run by hand by the same script, not shipped | LGPL-2.1-or-later (GPL in some builds) |

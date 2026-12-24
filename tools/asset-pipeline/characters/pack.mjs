@@ -1,5 +1,5 @@
 // Game-ready packing for the character pipeline.
-//   node characters/pack.mjs <in.glb> <out stem> --kind person|armour
+//   node characters/pack.mjs <in.glb> <out stem> --kind person|armour [--level 0|1]
 // Writes <stem>.glb (full detail) and <stem>_lod1.glb (the light version for the Low tier and for people further off).
 // Positions sit on a fixed 1/12288 m grid (0.08 mm, reaching 2.66 m: a plumed helm on the tallest person needs 2.2), so a
 // garment, its morph for one person and that person's body can be added up as whole numbers without unpacking.
@@ -27,7 +27,7 @@ const HAIR_GREY = 0.22;
 const POOL = [50, 51];
 
 await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
-for (const level of [0, 1]) await pack(level, level ? `${stem}_lod1.glb` : `${stem}.glb`);
+for (const level of arg("level") ? [Number(arg("level"))] : [0, 1]) await pack(level, level ? `${stem}_lod1.glb` : `${stem}.glb`);
 
 async function pack(level, dst) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
@@ -39,8 +39,9 @@ async function pack(level, dst) {
     const pos = get("POSITION"), nor = get("NORMAL"), uv = get("TEXCOORD_0"), sec = get("_SECTION"), n = pos.length / 3; let index = Uint32Array.from(prim.getIndices().getArray());
     if (mesh.getName() === "hair") hairUv = { uv: uv.slice(), sec: sec.slice(), index };
     const at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
-    if (mesh.getName() === "body") tuck(pos, nor, sec, index, neck(root));
+    if (mesh.getName() === "body") tuck(pos, nor, sec, index, (name) => joint(root, name), level);
     if (kind === "armour") index = shorn(pos, index);
+    lit(pos, nor, index);
     const kept = [], group = (secs) => { const ix = []; for (let t = 0; t < index.length; t += 3) if (secs.includes(Math.round(sec[index[t]]))) ix.push(index[t], index[t + 1], index[t + 2]); return Uint32Array.from(ix); };
     const spare = (s) => { const b = BUDGET.find(([l]) => l[0] === s); return b ? Math.max(0, b[1 + level] - group(b[0]).length / 3) : 0; };
     for (const [secs, ...want] of BUDGET) {
@@ -48,7 +49,8 @@ async function pack(level, dst) {
       if (ix.length > w * 3) {
         const [r] = MeshoptSimplifier.simplifyWithAttributes(ix, pos, 3, at, 5, [0.5, 0.5, 0.5, 1.2, 1.2], null, w * 3, 1, level || strands ? [] : ["LockBorder"]);
         ix = r.length > w * 3.06 ? MeshoptSimplifier.simplifyWithAttributes(r, pos, 3, at, 5, [0.2, 0.2, 0.2, 0.5, 0.5], null, w * 3, 1, [])[0] : r;
-        if (ix.length > w * 3.06 && !strands) ix = MeshoptSimplifier.simplifySloppy(ix, pos, 3, null, w * 3, 1)[0];
+        // a texture in many small islands stops both short of the mark: let edges close across them, where the picture suffers least
+        if (ix.length > w * 3.06 && !strands) ix = MeshoptSimplifier.simplifyWithAttributes(group(secs), pos, 3, at, 5, [0.5, 0.5, 0.5, 2.4, 2.4], null, w * 3, 1, ["Permissive"])[0];
       }
       for (const v of ix) kept.push(v);
     }
@@ -80,22 +82,45 @@ async function pack(level, dst) {
   await io.write(dst, doc); console.log(dst, drawn, "triangles", statSync(dst).size >> 10, "kB");
 }
 
-function neck(root) { let y = 0, z = 0; for (let n = root.listNodes().find((n) => n.getName() === "mixamorig:Neck"); n; n = n.getParentNode()) { y += n.getTranslation()[1]; z += n.getTranslation()[2]; } return [y, z]; }
+/** Where a joint rests: the rest pose turns nothing, so its place is the sum of the steps down to it. */
+function joint(root, name) { const at = [0, 0, 0]; for (let n = root.listNodes().find((n) => n.getName() === "mixamorig:" + name); n; n = n.getParentNode()) n.getTranslation().forEach((x, c) => (at[c] += x)); return at; }
 
-/** Skin under the collar sinks away from the cloth or plate over it, further the further it is from the neckline. */
-function tuck(pos, nor, sec, index, [ny, nz]) {
-  const key = (i) => [0, 1, 2].map((c) => Math.round(pos[i * 3 + c] * 5000)).join(), edges = new Map();
-  for (let t = 0; t < index.length; t += 3) if (sec[index[t]] >= 10 && sec[index[t]] <= 11) for (let e = 0; e < 3; e++) { const a = index[t + e], b = index[t + ((e + 1) % 3)], k = [key(a), key(b)].sort().join("|"); edges.has(k) ? edges.set(k, null) : edges.set(k, a); }
-  const line = [...edges.values()].filter((i) => i !== null && Math.abs(pos[i * 3]) < 0.16 && Math.abs(pos[i * 3 + 1] - ny) < 0.16);
-  if (!line.length) throw new Error("no neckline");
+/**
+ * What lies under cloth or plate sinks away from it, further the further it is from the edge: skin under the collar and the
+ * sleeves, trousers under the shirt.
+ * The light version, whose few triangles follow neither shape closely, sinks deeper and at once.
+ */
+function tuck(pos, nor, sec, index, joint, level) {
+  const at = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const key = (i) => at(i).map((x) => Math.round(x * 5000)).join();
+  const rim = (lo, hi) => {
+    const edges = new Map();
+    for (let t = 0; t < index.length; t += 3) if (sec[index[t]] >= lo && sec[index[t]] <= hi) for (let e = 0; e < 3; e++) { const a = index[t + e], b = index[t + ((e + 1) % 3)], k = [key(a), key(b)].sort().join("|"); edges.has(k) ? edges.set(k, null) : edges.set(k, a); }
+    return [...edges.values()].filter((i) => i !== null).map(at);
+  };
+  const sink = (skin, line, open, deep) => {
+    if (!line.length) throw new Error(`no edge over section ${skin}`);
+    const moves = [];
+    for (let i = 0; i < pos.length / 3; i++) {
+      if (Math.round(sec[i]) !== skin) continue;
+      const p = at(i); let d = 1, near = line[0]; for (const j of line) { const q = far(p, j); if (q < d) { d = q; near = j; } }
+      if (open(p, near)) continue;
+      const k = Math.min(1, d / (level ? 0.014 : 0.035)); moves.push([i, deep * k * k * (3 - 2 * k)]);
+    }
+    for (const [i, by] of moves) for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * by;
+  };
+  const [, ny, nz] = joint("Neck");
+  // what shows is above the cloth's edge or, in front, nearer the neck than it; down the back everything below the edge is covered
+  sink(5, rim(10, 11).filter((p) => Math.abs(p[0]) < 0.16 && Math.abs(p[1] - ny) < 0.16), (p, near) => p[1] > near[1] + (p[2] < nz ? 0.002 : 0.012) || (p[2] >= nz && Math.hypot(p[0], p[2] - nz) <= Math.hypot(near[0], near[2] - nz)), level ? 0.032 : 0.016);
+  // the trousers under the shirt's skirt, which strides pull taut over them
+  sink(30, rim(10, 10).filter((p) => p[1] < ny - 0.5), (p, near) => p[1] < near[1] + 0.01, level ? 0.024 : 0.018);
+  const cuffs = rim(12, 12), sides = ["Left", "Right"].map((s) => [joint(s + "Hand"), joint(s + "ForeArm")]), line = cuffs.filter((p) => sides.some(([hand]) => far(p, hand) < 0.09));
+  // towards the hand from the cuff the skin shows
+  sink(2, line, (p, near) => { const [hand, elbow] = sides[p[0] * sides[0][0][0] > 0 ? 0 : 1]; return [0, 1, 2].reduce((a, c) => a + (p[c] - near[c]) * (elbow[c] - hand[c]), 0) <= 0; }, level ? 0.013 : 0.007);
+  // the belt lies over the shirt, and the light shirt a little looser over the shoulders
   for (let i = 0; i < pos.length / 3; i++) {
-    if (Math.round(sec[i]) !== 5) continue;
-    const p = [0, 1, 2].map((c) => pos[i * 3 + c]), out = Math.hypot(p[0], p[2] - nz);
-    let d = 1, near = 0; for (const j of line) { const q = Math.hypot(p[0] - pos[j * 3], p[1] - pos[j * 3 + 1], p[2] - pos[j * 3 + 2]); if (q < d) { d = q; near = j; } }
-    // what shows is above the cloth's edge or, in front, nearer the neck than it; down the back everything below the edge is covered
-    if (p[1] > pos[near * 3 + 1] + (p[2] < nz ? 0.002 : 0.012) || (p[2] >= nz && out <= Math.hypot(pos[near * 3], pos[near * 3 + 2] - nz))) continue;
-    const k = Math.min(1, d / 0.035), by = 0.016 * k * k * (3 - 2 * k);
-    for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * by;
+    const s = Math.round(sec[i]), by = s === 13 ? 0.007 : level && (s === 10 || s === 11) ? 0.006 * Math.max(0, Math.min(1, (pos[i * 3 + 1] - ny + 0.3) / 0.12)) : 0;
+    for (let c = 0; c < 3; c++) pos[i * 3 + c] += nor[i * 3 + c] * by;
   }
 }
 
@@ -119,6 +144,16 @@ function shorn(pos, index) {
   const keep = [...whole, ...scraps.filter((p) => p.tris.every((t) => [0, 1, 2].every((k) => near(at(index[t + k])))))].flatMap((p) => p.tris).sort((a, b) => a - b);
   console.log(`  shorn: ${index.length / 3 - keep.length} of ${index.length / 3} triangles`);
   return Uint32Array.from(keep.flatMap((t) => [index[t], index[t + 1], index[t + 2]]));
+}
+
+/** A corner of nothing but slivers has no normal of its own: it takes that of the largest face it has, or points up. */
+function lit(pos, nor, index) {
+  const best = new Map(), at = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => at(index[t + k])), u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n);
+    for (let k = 0; k < 3; k++) { const i = index[t + k]; if (Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) < 0.5 && l > (best.get(i)?.l ?? -1)) best.set(i, { l, n: l > 1e-12 ? n.map((x) => x / l) : [0, 1, 0] }); }
+  }
+  for (const [i, { n }] of best) for (let c = 0; c < 3; c++) nor[i * 3 + c] = n[c];
 }
 
 function weights(w) {

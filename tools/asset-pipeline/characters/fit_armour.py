@@ -141,7 +141,7 @@ def fit(sid, spec, D, figures):
     # back to the rest pose. Skirts move with the torso here, and share the thighs' swing once worn
     S = BW @ group; skirt = np.zeros(n, bool); skirt[G[sec == TORSO]] = True; skirt &= S[:, SEGI["thighL"]] + S[:, SEGI["thighR"]] > .02
     S[skirt] = np.eye(len(SEG))[SEGI["torso"]]; R = unpose(Q, S, maps); bi = {str(b).split(":")[-1]: k for k, b in enumerate(bones)}
-    k = np.clip((jr["pelvis"][2] + .04 - R[:, 2]) / .3, 0, 1) * spec.get("swing", .55); l = np.clip(R[:, 0] / .16 + .5, 0, 1); X = np.zeros_like(BW); X[:, bi["Hips"]] = 1 - k; X[:, bi["LeftUpLeg"]] = k * l; X[:, bi["RightUpLeg"]] = k * (1 - l)
+    k = np.clip((jr["pelvis"][2] + .05 - R[:, 2]) / .2, 0, 1) * spec.get("swing", .85); l = np.clip(R[:, 0] / .16 + .5, 0, 1); X = np.zeros_like(BW); X[:, bi["Hips"]] = 1 - k; X[:, bi["LeftUpLeg"]] = k * l; X[:, bi["RightUpLeg"]] = k * (1 - l)
     low = skirt & (R[:, 2] < jr["pelvis"][2] + .1); BW[low] = X[low]; E = edges(G); BW = smooth(BW, E, 2)
     ref = Body(V, FB, body); a = np.unique(G[np.isin(sec, (ARM, SLEEVE))]); stray = np.zeros(n, bool); stray[a] = [ref.bvh.find_nearest(R[i])[3] > .12 for i in a]   # shreds of a cape or a strap that hang off the arm
     ok = ~(stray[G].any(1) & np.isin(sec, (ARM, SLEEVE))); F, G, sec = F[ok], G[ok], sec[ok]; E = edges(G); print("   stray", int((~ok).sum()))
@@ -181,16 +181,18 @@ def covered(tree, c, n, back=.0, reach=.14):
     return out
 
 
-def lining(D, slots, P, F, sec):
-    """The body's own surface as arming clothes, only where a set leaves a hole: skin never shows through armour."""
+def lining(D, slots, P, F, sec, cape):
+    """The body's own surface as arming clothes, only where a set leaves a hole: skin never shows through armour. `cape`: how far down the back, from the neck joint, what hangs 5 cm off or more covers nothing."""
     bones, W, V, FB = D["bones"], D["W"].astype(float), D["V__ref"].astype(float), D["F"]; jr = body_joints(bones, D["H__ref"], D["T__ref"]); _, arm, _, tf = shown_skin(D, "_ref"); N = normals(V, FB); head = W[:, [i for i, b in enumerate(bones) if str(b).endswith(("Neck", "Head"))]].sum(1) > .35
     grp = np.zeros((len(bones), len(SEG))); grp[np.arange(len(bones)), [bone_segment(b) for b in bones]] = 1; S = W @ grp; s = lambda k: S[:, SEGI[k + "L"]] + S[:, SEGI[k + "R"]]
     cloth = D["body"] & ~head & ~arm & (V[:, 0] > -1e-4); legs = s("thigh") + s("shin"); x = jr["ankleL"] - jr["kneeL"]; ts = ((V - jr["kneeL"]) @ x) / (x @ x); fc, fn = V[FB].mean(1), np.cross(V[FB[:, 1]] - V[FB[:, 0]], V[FB[:, 2]] - V[FB[:, 0]]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
     out = []; low = jr["pelvis"][2]
-    for slot, kind, want in (("chest", 2, (fc[:, 2] > low - .06) & (tf[FB].mean(1) < .03) & (legs[FB].mean(1) < .75)), ("legs", 3, (fc[:, 2] < low + .10) & (ts[FB].mean(1) < 1.0) & (s("foot")[FB].mean(1) < .5) & (tf[FB].mean(1) < -.5))):
+    for slot, kind, want in (("chest", 2, (fc[:, 2] > low - .06) & (tf[FB].mean(1) < .03) & (legs[FB].mean(1) < .75)), ("legs", 3, (fc[:, 2] < low + .10) & (ts[FB].mean(1) < 1.0) & (s("foot")[FB].mean(1) < .5) & (legs[FB].mean(1) > .02))):
         if slot not in slots: continue
-        idx = np.flatnonzero(want & cloth[FB].all(1)); own = np.isin(sec, SLOT[slot] + (SLOT["feet"] if slot == "legs" else ()))
-        bare = ~covered(tree_of(P, F[own]), fc[idx], fn[idx]) if own.any() else np.ones(len(idx), bool); pairs = neighbours(FB[idx]); bare = grow(tidy(bare, pairs, 2), pairs, 2); f = idx[bare]
+        idx = np.flatnonzero(want & cloth[FB].all(1)); own = np.isin(sec, SLOT[slot])
+        t = tree_of(P, F[own]) if own.any() else None; bare = ~covered(t, fc[idx], fn[idx]) if t else np.ones(len(idx), bool); k = np.flatnonzero((fn[idx][:, 1] > .3) & (fc[idx][:, 2] > jr["neck"][2] - cape))
+        if t and len(k): bare[k] |= ~covered(t, fc[idx[k]], fn[idx[k]], reach=.05)
+        pairs = neighbours(FB[idx]); bare = grow(tidy(bare, pairs, 2), pairs, 2); f = idx[bare]
         if not len(f): continue
         key = np.concatenate([FB[f].reshape(-1, 1), np.round(D["FUV"][f].reshape(-1, 2) * 1e5).astype(np.int64)], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); v = FB[f].ravel()[first]; q = {}
         for k in ("_ref",) + PEOPLE: B = D["V_" + k].astype(float); q[k] = B[v] + normals(B, FB)[v] * .0035
@@ -199,17 +201,25 @@ def lining(D, slots, P, F, sec):
 
 
 def trim_neck(jr, cut, F, sec, src, arrs, P):
-    """Plates end at a clean line round the neck: what a figure's own helm leaves behind above it goes. `z` over the neck joint at its middle, `tilt` higher at the back, `r` how far out."""
-    y = lambda q: q[:, 1] - jr["neck"][1]; over = lambda q: q[:, 2] - (jr["neck"][2] + cut.get("z", 0) + cut.get("tilt", .3) * y(q)); out = lambda q: np.hypot(q[:, 0], y(q)) - cut.get("r", .15); own = np.isin(sec, (TORSO, ARM))
+    """Plates end at a clean line round the neck: what a figure's own helm leaves behind above it goes. `z` over the neck joint at its middle, `tilt` higher at the back, `r` how far out, `back` how far out behind."""
+    y = lambda q: q[:, 1] - jr["neck"][1]; over = lambda q: q[:, 2] - (jr["neck"][2] + cut.get("z", 0) + cut.get("tilt", .3) * y(q)); out = lambda q: np.hypot(q[:, 0], y(q)) - cut.get("r", .15) - (cut.get("back", cut.get("r", .15)) - cut.get("r", .15)) * np.clip(y(q) / .06, 0, 1); own = np.isin(sec, (TORSO, ARM))
     F, i, *arrs = split(F, over(P), own & (out(P)[F] < 0).any(1), *arrs); sec, src, own = sec[i], src[i], own[i]; P = arrs[-1]
     F, i, *arrs = split(F, out(P), own & (over(P)[F] > -1e-5).all(1), *arrs); sec, src, own = sec[i], src[i], own[i]; P = arrs[-1]
-    gone = own & (over(P)[F].mean(1) > 0) & (out(P)[F].mean(1) < 0); print("   neck: cut away", int(gone.sum())); return F[~gone], sec[~gone], src[~gone], arrs
+    gone = own & (over(P)[F].mean(1) > 0) & (out(P)[F].mean(1) < 0); F, sec, src = F[~gone], sec[~gone], src[~gone]; cutaway = int(gone.sum())
+    if "helm" in cut:   # and the helm at a line of its own: [z, tilt]
+        z, tilt = cut["helm"]; low = lambda q: q[:, 2] - (jr["neck"][2] + z + tilt * y(q)); F, i, *arrs = split(F, low(P), sec == HELM, *arrs); sec, src = sec[i], src[i]; P = arrs[-1]; gone = (sec == HELM) & (low(P)[F].mean(1) < 0); F, sec, src = F[~gone], sec[~gone], src[~gone]; cutaway += int(gone.sum())
+    # scraps: helm that never reaches the face, and islands of plate about the neck
+    w = weld(P); n = w.max() + 1; T = P[F]; top = T[:, :, 2].max(1); size = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2; about = (np.hypot(T.mean(1)[:, 0], y(T.mean(1))) < .32) & (T.mean(1)[:, 2] > jr["neck"][2] - .13); gone = np.zeros(len(F), bool)
+    for own, bad in ((sec == HELM, lambda m: top[m].max() < jr["neck"][2] + cut.get("reach", .07)), (np.isin(sec, (TORSO, ARM)), lambda m: about[m].all() and size[m].sum() < .0022)):
+        k = np.flatnonzero(own); lab = components(w[F[k]], n)
+        for c in np.unique(lab): m = k[lab == c]; gone[m] = bad(m)
+    print("   neck: cut away", cutaway, "scraps", int(gone.sum())); return F[~gone], sec[~gone], src[~gone], arrs
 
 
-def standard(D):
-    """A standing collar on the wearer's own neck, under the plates and above them: the neckline of any suit ends against it."""
+def standard(D, reach):
+    """A standing collar on the wearer's own neck, under the plates and above them: the neckline of any suit ends against it. `reach`: how far below the neck joint it goes."""
     bones, W, V, FB = D["bones"], D["W"].astype(float), D["V__ref"].astype(float), D["F"]; jr = body_joints(bones, D["H__ref"], D["T__ref"]); y = V[:, 1] - jr["neck"][1]
-    top, low = V[:, 2] - (jr["neck"][2] + .058 + .22 * y), V[:, 2] - (jr["neck"][2] - .095 + .3 * y); ok = D["body"] & (V[:, 0] > -1e-4) & (np.hypot(V[:, 0], y) < .16)
+    top, low = V[:, 2] - (jr["neck"][2] + .058 + .22 * y), V[:, 2] - (jr["neck"][2] - reach + .3 * y); ok = D["body"] & (V[:, 0] > -1e-4) & (np.hypot(V[:, 0], y) < .16)
     f = np.flatnonzero(ok[FB].all(1) & (top[FB].min(1) < 0) & (low[FB].max(1) > 0)); key = np.concatenate([FB[f].reshape(-1, 1), np.round(D["FUV"][f].reshape(-1, 2) * 1e5).astype(np.int64)], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); v = FB[f].ravel()[first]; F = inv.ravel().reshape(-1, 3)
     names = ("_ref",) + PEOPLE; at, dn = [], []
     for k in names: B = D["V_" + k].astype(float); N = normals(B, FB)[v]; at.append(B[v] + N * .0065); dn.append(N)
@@ -249,8 +259,8 @@ def assemble(sid, spec, D, parts, out, size=1024):
     for v in pos.values(): v[seam, 0] = 0   # fitting nudges the cut edge off the middle: put it back, or the two halves part down the back
     if "neck" in spec:
         names = [k for k in pos if k != "_ref"]; F, sec, src, (UV, W, *ps) = trim_neck(body_joints(D["bones"], D["H__ref"], D["T__ref"]), spec["neck"], F, sec, src, [UV, W, *(pos[k] for k in names), pos["_ref"]], pos["_ref"]); pos = {"_ref": ps[-1], **dict(zip(names, ps))}; nf = len(F)
-    extra = lining(D, spec["slots"], pos["_ref"], F, sec) if "lining" in spec else []
-    if spec.get("standard"): extra.append(standard(D))
+    extra = lining(D, spec["slots"], pos["_ref"], F, sec, spec.get("cape", 0)) if "lining" in spec else []
+    if spec.get("standard"): extra.append(standard(D, spec["standard"]))
     # a vertex shared by two sections is doubled, so a section can be shown on its own
     u, inv = np.unique(np.stack([F.ravel(), np.repeat(sec, 3)], 1), axis=0, return_inverse=True); F = inv.ravel().reshape(-1, 3); vsec = u[:, 1]; UV, W = UV[u[:, 0]], W[u[:, 0]]; pos = {k: v[u[:, 0]] for k, v in pos.items()}; area = lambda f, x: np.sqrt(np.linalg.norm(np.cross(x[f[:, 1]] - x[f[:, 0]], x[f[:, 2]] - x[f[:, 0]]), axis=1).sum()); flat = lambda x: np.pad(x, ((0, 0), (0, 1)))
     ex = [np.zeros((nf, 3, 9))]; ex[0][:, :, :2] = UV[F]; ex[0][:, :, 8] = src[:, None]; UV = UV.copy()

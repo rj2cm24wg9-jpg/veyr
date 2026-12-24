@@ -1,0 +1,213 @@
+# The playable people and their armour: how to add the next one
+
+For whoever adds a person or a suit. The rights to what is there: `RIGHTS_PEOPLE.md`. The limits a file must keep: `ASSET_GATE.md`.
+
+## The idea
+
+- Every person has the same 52 joints (names, order, no rotation at rest) and is made from the same base mesh, so a point of one body has a known place on every other.
+- A suit is fitted once to a reference body, then carried to each person. It ships as one file, with one shift of its points (morph target) per person.
+- Bodies and suits are cut into numbered sections. What a suit covers is not drawn, so it cannot poke through and costs nothing.
+- There are no animation clips. The procedural rig (`engine/rig.ts`) moves as it always did, and `engine/people-skin.ts` lays its pose on the realistic skeleton every frame.
+
+| Step | File |
+| --- | --- |
+| Bodies as plain numbers | `tools/asset-pipeline/characters/extract_bodies.py` |
+| People | `people.json`, `people_lib.py`, `build_people.py`, `preview_people.py` (same folder) |
+| Suits | `armour_sources.json`, `fit_armour.py`, `fitlib.py` (same folder) |
+| Packing | `pack.mjs` (same folder) |
+| In the game | `web/src/game/cast.ts`, `play/gear.ts`, `play/wardrobe.ts`, `engine/people-cut.ts`, `engine/people.ts`, `engine/people-skin.ts`, `engine/people-shade.ts`, `engine/people-hands.ts`, `engine/hall.ts` |
+
+## Setting up
+
+1. `bash tools/asset-pipeline/install-blender.sh` puts Blender 5.3.0 at `~/workspace/tools/blender/blender` (`$B` below). Run `npm ci` in `tools/asset-pipeline` and in `web`.
+2. Install the MPFB 2.0.18 add-on from its zip: `$B --command extension install-file -r user_default -e mpfb.zip`.
+3. Unzip the MakeHuman packs `makehuman_system_assets`, `skins01`, `skins02`, `suits02` and `bodyparts05` into
+   `~/.config/blender/5.3/extensions/.user/user_default/mpfb/data`. Addresses: `RIGHTS_PEOPLE.md`.
+4. Put the source figures in one folder, each named as in `armour_sources.json` plus `.glb`. They are not in the repository; `RIGHTS_PEOPLE.md` has their pages and checksums.
+
+Only `extract_bodies.py`, `build_people.py` and `preview_people.py` need MPFB. Start those without `--factory-startup`, which would switch the add-on off.
+
+## The commands
+
+From `tools/asset-pipeline/characters`, with `$OUT` a folder outside the repository that has `people`, `suits` and `packed` in it:
+
+```sh
+$B -b -P extract_bodies.py -- $OUT/bodies.npz                                    # again after any change to people.json
+$B -b -P preview_people.py -- $OUT corin                                         # optional: face and figure as PNG
+$B -b -P build_people.py -- $OUT/bodies.npz $OUT/people corin                    # id[,id]
+$B -b --factory-startup -P fit_armour.py -- $OUT/bodies.npz $FIGURES $OUT/suits leather   # set[,set]
+cd .. && node characters/pack.mjs $OUT/people/corin.glb $OUT/packed/shared_player_corin_a --kind person
+node characters/pack.mjs $OUT/suits/leather.glb $OUT/packed/shared_armour_leather_a --kind armour
+```
+
+Read what they print. A Python error does not make Blender exit with a failure: look for `Traceback`, and for the `OUT` line at the end.
+Then copy both files of each pack (`…_a.glb`, `…_a_lod1.glb`) to `web/public/models/`.
+
+## Axes and scale
+
+Blender: metres, z up, facing −y, the wearer's left at +x. The game: y up, facing +z, left still +x; the exporter turns it.
+In the shipped files positions are whole numbers of 1/12288 m. For a person that unit sits in the inverse bind matrices, for a suit in the scale of its node.
+Nothing may lie further than 2.66 m from the origin; `pack.mjs` stops if it does.
+
+## A new suit
+
+### 1. Choose a figure
+
+A textured `.glb` of one standing armoured person, with the licence written down **before** any work. It needs `diffuse`, `normal` and `orm` images. Good: arms a little away from the body, few
+capes, straps and skirts. One good arm and one good leg are enough: the left half is mirrored. Its own hands and face are never used.
+
+### 2. Measure its joints
+
+Look at it straight from the front and from the side in Blender and read off the joints, in metres, feet at z = 0, left side only: `pelvis`, `neck`, `top` (crown), `shoulder`, `elbow`, `wrist`, `hand` (middle knuckle),
+`hip`, `knee`, `ankle`, `toe`. A lopsided figure can give the right side as well (`elbowR`). This is the mapping: these points pose the reference body into the figure, segment by segment,
+and the figure takes its skin weights from the body inside it. A joint a few centimetres off shows later as armour that bends in the wrong place.
+
+### 3. Describe it in `armour_sources.json`
+
+`figures` holds what is true of a figure, `sets` what a suit takes from which. A part of a set may repeat any figure field; the part wins.
+A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no limit".
+
+| Field of a figure | Meaning |
+| --- | --- |
+| `joints` | Step 2 |
+| `shift` | Moves the figure, if it does not stand on the middle line. Applied first |
+| `flip` | Swaps left and right, so that the good arm is the left one. Every later number is read after `shift` and `flip` |
+| `mirror` | `false` keeps both halves; default: the left one, mirrored |
+| `lat` | How much wider than the reference body the figure is: `all`, or per segment (`head`, `torso`, `arm`, `fore`, `hand`, `thigh`, `shin`, `foot`) |
+| `floor` | Cut everything below this height: a plinth |
+| `drop` | Boxes to cut away: weapons, capes |
+| `cap` | Boxes to cut away and close behind the cut: horns |
+| `drop_tone` | Remove faces by colour: `chroma` (red over blue, at least), `hue` (from, to; 0 red, 0.5 brown, 1 yellow) or `green` (over the other two); `light` (the least green); `box` |
+| `patch_tone` | The same tests, but the faces are repainted like their nearest neighbour. Both fields take a list of tests |
+| `cuff`, `wrist` | Where the glove's cuff and the hand begin, as a share of the way from elbow to wrist. `wrist` is 0.93 if left out. What lies beyond it is thrown away |
+| `boot` | Where the boot begins, as a share of the way from knee to ankle |
+| `waist`, `hem` | Heights: a shell on the legs that reaches above `waist` is a skirt and belongs to the chest, down to `hem` |
+| `skirt` | Boxes that belong to the chest whatever they hang near: loincloths, tabards |
+| `legs_below` | Trousers that run into the belt: below this height the trunk belongs to the legs. Switches the `waist` rule off |
+| `collar` | Height at which the helm parts from the collar. Left out, or 9: no helm is taken |
+| `swing` | How much a skirt follows the thighs, 0 to 1 (0.85) |
+| `soft` | Rounds of smoothing of the skin weights (6) |
+| `crumbs` | Loose shells with fewer triangles than this are dropped (60) |
+| `loose` | Extra room between skin and armour, metres (0) |
+| `helm`, `helm_at` | Helm: the size to start from (1; it grows until it clears the skull), and a nudge in metres |
+| `hug` | The furthest the plates may stand off the skin, metres |
+| `grade`, `grade_metal` | Colour of everything that is not metal, and of metal: `sat`, `tint`, `gamma`, `gain`. Without `grade_metal`, metal takes `grade` |
+| `rough` | `[a, b]`: roughness × a + b |
+| `metal_max` | The most metal a point may be (0.85) |
+| `swap` | One cloth colour to another: `from`, `to`, `r` (how near counts) |
+| `cool_to` | What glowing blue spots are turned into |
+
+| Field of a set | Meaning |
+| --- | --- |
+| `parts` | Each with `src` (the figure) and `slots`; `sections` to take only some; `under: true` for borrowed plates that fill holes under the suit's own |
+| `slots` | The slots the whole suit has |
+| `glove` | Every suit gets the same modelled hand, painted: `leather` colour, `plate` colour (if armoured), `rough`, `metal`, `bump`, `thick` (metres) |
+| `lining` | What shows between the plates, on the body's own surface: one of `mail`, `quilt`, `leather`, with its colour |
+| `standard` | Adds a standing collar round the neck, fitted to each person; the number is how far below the neck joint it reaches, metres (0.095) |
+| `cape` | How far down the back, from the neck joint, cloth that hangs 5 cm off the body does not count as cover, so the lining runs on under a cape |
+| `neck` | Trims the plates round the neck: `z` above the neck joint, `tilt` (higher at the back), `r` (how far out), `back` (how far out behind, where a cape's band is to go too). `helm`: `[z, tilt]` of a cut along the helm's lower edge. `reach`: a piece of helm that stays lower than this above the neck joint is a scrap and goes (0.07) |
+
+### 4. Fit it
+
+`fit_armour.py` does this, and prints a line for most of it:
+
+1. Cuts away what the boxes and colours name; cuts at cuff, wrist and boot; keeps the left half.
+2. Poses the reference body into the figure and copies its skin weights. Faces that look at the skin (inner linings) and crumbs go.
+3. Sorts the rest into sections and brings it back to the resting pose.
+4. Lifts it off the skin by a gap per section (`GAP`). Helms are scaled as a whole, never dented.
+5. Carries it to each of the five and lifts it again. `moved mean … max …` is how far.
+6. Adds glove, lining and collar, repaints, packs one 1024 px sheet, mirrors, writes one mesh with five morph targets.
+
+If it looks wrong, start with the joints, then the `sections` line: a count of nothing where there should be armour means a wrong height or share.
+
+| Section | Body | Suit |
+| --- | --- | --- |
+| Head | 0 face, 1 scalp, 4 eyes, 5 neck, 50 hair, 51 beard, 52 brows, 53 lashes | 0 helm |
+| Chest | 10 tunic, 11 sleeve, 12 cuffed end of the sleeve, 13 belt | 10 trunk, 11 upper arm, 12 lower sleeve |
+| Hands | 2 forearm, 3 hand | 20 cuff, 21 glove |
+| Legs | 30 thigh, 32 knee, 31 shin | 30 thigh, 31 shin |
+| Feet | 40 shaft, 41 foot | 40 shaft, 41 foot |
+
+### 5. Pack it
+
+`pack.mjs` reduces each group of sections to its own number of triangles (`BUDGET`), the outline of a piece kept as long as it can be, and removes slivers and scraps.
+
+| | Full | Light (`_lod1`) |
+| --- | --- | --- |
+| Person, triangles at most (gate) | 16,000 | lighter than full; today about 6,500 |
+| Suit, triangles at most (gate) | 13,000 | lighter than full; today about 5,000 |
+| Person: colour, relief, shine, hair | 2048, 1024, 512, 1024 px | 512, none, 256, 512 px |
+| Suit: colour, relief, shine | 1024, 1024, 512 px | 512, none, 256 px |
+
+Textures become KTX2, everything else is packed with meshopt. The light version is for the player's own body on Low and for other players below High.
+
+### 6. Hook it into the game
+
+1. `engine/people-cut.ts`: a new letter in `SUITS`, its name in `SuitId`, and what is true of it: `closed` (helm hides the face), `gorget` (closes round the throat), `greaves` (plate to the ankle), `tall` (boots to the knee). This is the only place that decides what is hidden.
+2. `play/wardrobe.ts`: the letter in `OWN`, under the middle of the item's id (`arm_home_bronze_head` is `home_bronze`).
+3. `play/gear.ts`: the same key in `STYLE_OF`, with the **old** style nearest to it. Older clients read only the old code, so its six letters, `lishbg`, never change.
+4. `engine/people.ts` needs nothing: it finds the file by the suit's name.
+5. The test that names every set (`play/wardrobe.test.ts`), and `SUITS` in `web/scripts/people/matrix.mjs`.
+6. A register row for each of the two files (class `worn_armour`, `placement` near), a line in `CREDITS.md` and `THIRD_PARTY_NOTICES.md`, the evidence in `RIGHTS_PEOPLE.md`.
+
+The game sends both codes to other players: `ar` (old) and `as` (this one). Nothing about them is saved.
+
+## A new person
+
+1. `people.json`: `macro` (build, age, height), `targets` (`folder/name` of MPFB's shape files, 0 to 1), `skin`, `eyes`, `eyebrows`, `hair` or `null`, `beard` or `null`.
+   Optional: `eyelashes`, `moustache`, `stubble`, `moust` (how strong on the lip), `shell_beard` (grown by the script), `scars`, `relief` (skin), `strand` (contrast of the hair). `_ref` is the body suits are fitted to: do not touch it.
+2. Everyday clothes are the same for all: `DRESS` in `build_people.py`. **Their licence is an open question** (`RIGHTS_PEOPLE.md`); settle it before building more on them.
+3. The new id goes **last**, in the same place, in all of these. They are the order of the shifts in every suit: `PEOPLE` in `fit_armour.py`, `FITS` in `engine/people.ts`, the list in `engine/people-hands.ts`, `PEOPLE` in `scripts/people/matrix.mjs`, `FITS` in `engine/people.assets.test.ts`.
+4. Run `extract_bodies.py`, then build the person, then **fit and pack every suit again**: each needs one more shift.
+5. `cast.ts`: `PersonId`, `CAST` and `personOf`. Who someone is is read from `body`, `hair` and `beard` of the saved look. No look that is saved today may change into someone else, and it must still name the same person with `beard` missing.
+6. `ui/people-copy.ts` (name and words) and `STANCE` in `engine/hall.ts`. The type checker asks for both.
+7. Register rows (class `hero_character`), credits and evidence, as for a suit.
+
+Skin, hair and coat colours need no files: hair is packed as neutral grey, the tunic is undyed wool, and `tints` in `people.ts` multiplies them.
+
+## Poses, hands and what is carried
+
+- `PersonSkin.sync()` runs after the pose of the frame is set. Limbs follow the rig's; trunk, neck and head keep the person's own posture. `Spine1`, collarbones, toes and fingers are worked out there, and the feet are put on the ground.
+- Every person is scaled to the rig's height, so reach and hit tests are the same for all.
+- **Sockets stay on the rig.** `gripL` and `gripR` are moved into the fist while the person is worn. `holder("foreL")` is where a shield hangs. Things that hung on a rig bone move to an anchor at the visible joint. A hand closes when its socket holds something visible.
+- First person (`people-hands.ts`) cuts its arms out of the same files. There is no second model to make.
+- Materials: `people-shade.ts` adds skin, eyes, soft hair and metal in the shade to three's own material. A new file needs nothing for it, as long as its mesh is called `body` or `hair` (a person) or is the only one (a suit).
+
+## Checks
+
+From `web/`:
+
+```sh
+npx tsc --noEmit -p .
+node --test src/game/cast.test.ts src/game/play/wardrobe.test.ts src/game/engine/people-cut.test.ts src/game/engine/people.assets.test.ts
+npm run check:assets              # the asset gate, then the scan for broken normals
+npm run build && npm run check:bundle
+```
+
+The third test looks at what is drawn and hidden in every mixture of pieces, the fourth at the files themselves: order of the shifts, sections, seams.
+`check:bundle` also fails if the people, the hall or the first-person hands are downloaded at the start: reach them only with `import()`.
+
+## Look at it
+
+These need a dev server (`npx vite --host 127.0.0.1 --port 5180 --strictPort`, from `web/`). They draw with the game's own code, but without a graphics card: the counts are true, the speed is not.
+
+```sh
+node scripts/people/stage.mjs job.json out.jpg       # any person, suit and move, in a grid
+node scripts/people/hands.mjs job.json out.jpg       # the same in first person
+node scripts/people/picker.mjs --out folder          # creation and character list, four screen sizes, measured
+node scripts/people/matrix.mjs run full 1/45 folder  # one of the 45 full suits through every move, measured
+node scripts/people/matrix.mjs report folder         # table.md, worst.json and pictures of the worst looks
+```
+
+A job for the stage; `flat` paints the wearer red and the suit green, which shows every hole and everything that pokes through:
+
+```json
+{"w":300,"h":520,"cells":[
+  {"who":"isolde","code":"sssss","action":"heavy","at":0.4,"weapon":"wpn_iron_sword","yaw":25},
+  {"who":"hallam","code":"-l---","flat":true}]}
+```
+
+`code` is head, chest, hands, legs, feet; `-` is an empty slot. All fields: `Cell` in `scripts/people/stage.ts` and `hands.ts`.
+`matrix.mjs` has four sets: `full`, `light`, `single` (one piece alone) and `mixed` (121 mixtures). `1/45` is the first of 45 parts, so parts can run side by side.
+
+Before calling a suit done, look at it on the broadest and the slightest person, front and back, standing, in `heavy`, in `dodge` and riding (`"ride": true`), alone and mixed with bare slots, then once in the real game on a phone-sized screen.

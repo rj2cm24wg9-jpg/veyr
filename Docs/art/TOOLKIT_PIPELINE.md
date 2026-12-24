@@ -188,6 +188,8 @@ use Mixamo assets for AI training — ship clips only baked into the game model.
 
 ### The archer's 11 clips (measured from shared_player_archer_a.glb)
 
+Since 24 Dec 2026 the archer is no longer the player's body, only what is drawn if the five people cannot be loaded. The people use no clips: `CHARACTER_PIPELINE.md`.
+
 The Mixamo-rigged archer (8,088 tris, 1 skin, 24 joints, `mixamorig:*` names —
 **not** the KayKit names in the pipeline doc §2) carries: Running 0.63 s,
 Walking 1.03 s, Dead 2.97 s, Double_Combo_Attack 2.83 s,

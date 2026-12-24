@@ -88,6 +88,14 @@ def fit(sid, spec, D, figures):
             bad |= on & (c[:, 1] > t.get("light", -1)) & ((f >= lo) & (f <= hi)).all(1)
         return tidy(bad, neighbours(weld(P)[F]))
     if "drop_tone" in spec: F = F[~toned(spec["drop_tone"])]   # faces, hair, bare bone and capes
+    for box in spec.get("plug", []):   # a hole, such as the one an ear leaves in a hood: its edge is drawn together over the middle, and it is given a piece of the picture that looks like the cloth round it
+        lo, hi = np.array(box, float).T; w = weld(P); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); _, inv, cnt = np.unique(np.sort(w[e], 1) @ [len(P), 1], return_inverse=True, return_counts=True)
+        rim = e[(cnt[inv.ravel()] == 1) & ((P[e] >= lo) & (P[e] <= hi)).all((1, 2))]
+        if not len(rim): raise SystemExit("nothing to plug in %s" % box)
+        n = np.cross(P[rim[:, 1]] - P[rim[0, 0]], P[rim[:, 0]] - P[rim[0, 0]]).sum(0); n /= np.linalg.norm(n); mid = P[rim].mean((0, 1)) + n * .004; T = np.stack([P[rim[:, 1]], P[rim[:, 0]], np.repeat(mid[None], len(rim), 0)], 1).reshape(-1, 3)
+        c = P[F].mean(1); by = F[((c > lo - .05) & (c < hi + .05)).all(1)]; q, t = P[by], UV[by]; size = lambda a, b: a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]; turn = size(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); wide = np.sqrt(np.abs(turn).sum() / np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1).sum())
+        a = P[rim[0, 0]] - mid; a -= n * (a @ n); a /= np.linalg.norm(a); flat = np.stack([(T - mid) @ a, (T - mid) @ np.cross(n, a) * np.sign(np.median(turn))], 1) * wide * .4; at = t.mean(1); look = bilinear(img["diffuse"], (at[:, None] + flat[None]).reshape(-1, 2)).reshape(len(at), len(flat), 3); usual = np.median(bilinear(img["diffuse"], at), 0)
+        k = np.abs(look - usual).sum(-1).max(1).argmin(); o = len(P); print("   plugged", len(rim), "edges at", np.round(mid, 3).tolist(), "in the colour", np.round(look[k].mean(0), 3).tolist(), "of", np.round(usual, 3).tolist()); P = np.concatenate([P, T]); UV = np.concatenate([UV, at[k] + flat]); F = np.concatenate([F, np.arange(o, len(P)).reshape(-1, 3)])
     if "patch_tone" in spec:   # the figure's own skin showing in the cloth: painted like the nearest face that is not
         bad = np.flatnonzero(toned(spec["patch_tone"])); good = np.setdiff1d(np.arange(len(F)), bad); c = P[F].mean(1); print("   patched", len(bad))
         if len(bad): t = kdtree(c[good]); o = len(P); UV = np.concatenate([UV, np.repeat(np.array([UV[F[good[t.find(c[i])[1]]]].mean(0) for i in bad]), 3, 0)]); P = np.concatenate([P, P[F[bad]].reshape(-1, 3)]); F = F.copy(); F[bad] = np.arange(o, o + 3 * len(bad)).reshape(-1, 3)
@@ -156,6 +164,9 @@ def fit(sid, spec, D, figures):
             if not len(g) or np.quantile(g, .04) > .004: break
             k += .01
         R[hv] = mid + (R[hv] - mid) * k + np.array(spec.get("helm_at", [0, 0, 0])); BW[hv] = 0; BW[hv, bi["Head"]] = 1; print("    helm scale %.2f" % k)
+        if "cowl" in spec: own = components(G[sec == HELM], n); ids, cnt = np.unique(own, return_counts=True); R[np.unique(G[sec == HELM][own != ids[cnt.argmax()]]), 1] += spec["cowl"]   # dark cloth inside a hood goes back behind the wearer's brow
+        if "brim" in spec:   # a hat pulled over the eyes goes up, from its brim on; the hood under it stretches along
+            z, rise, crown = spec["brim"]; h = R[hv, 2] - jr["neck"][2] - z; R[hv, 2] += np.clip(h / .085 + 1, 0, 1) ** 1.3 * (rise - np.maximum(h, 0) * (1 - crown)); print("    brim at %.3f, neck joint at %.3f" % (jr["neck"][2] + z, jr["neck"][2]))
     def settle(p, b):
         p = lift(p, b)
         if "hug" not in spec: return p

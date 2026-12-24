@@ -90,6 +90,9 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 | `crumbs` | Loose shells with fewer triangles than this are dropped (60) |
 | `loose` | Extra room between skin and armour, metres (0) |
 | `helm`, `helm_at` | Helm: the size to start from (1; it grows until it clears the skull), and a nudge in metres |
+| `brim` | `[z, rise, crown]`: a hat that hides the eyes goes up by `rise` from its brim on, `z` above the neck joint, and its height is multiplied by `crown` |
+| `cowl` | How far a second shell inside the helm, such as the dark cloth in a hood, is moved back, metres, so that it ends behind the wearer's brow |
+| `plug` | Boxes round holes that a cut leaves, such as where a pointed ear stood out of a hood (cut the ear by colour with `drop_tone` first): the edge is drawn together and gets a piece of the picture that looks like the cloth round it |
 | `hug` | The furthest the plates may stand off the skin, metres |
 | `grade`, `grade_metal` | Colour of everything that is not metal, and of metal: `sat`, `tint`, `gamma`, `gain`. Without `grade_metal`, metal takes `grade` |
 | `rough` | `[a, b]`: roughness × a + b |
@@ -141,7 +144,9 @@ If it looks wrong, start with the joints, then the `sections` line: a count of n
 
 `--level 0` or `--level 1` packs only the full or only the light one. Where a group will not go down to its number because its triangles share no seams
 (plates, scales), it is reduced a second time with seams allowed to open. Trousers, skin and linings that lie close under plate are sunk a little
-in the light version, or they would come through its coarser surface.
+in the light version, or they would come through its coarser surface; light helms stand 5 mm further out for the same reason, because their few
+triangles cut across the round of the skull. A beard grown by the script (`shell_beard`) is a pile of like sheets: the light version keeps every
+second one whole, 1.5 mm further out. Reduced like other hair, only its thin outer edges are left and the beard is gone.
 
 Textures become KTX2, everything else is packed with meshopt. The light version is for the player's own body on Low and for other players below High.
 

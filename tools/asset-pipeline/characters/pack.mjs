@@ -41,11 +41,20 @@ async function pack(level, dst) {
     const at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
     if (mesh.getName() === "body") tuck(pos, nor, sec, index, (name) => joint(root, name), level);
     if (kind === "armour") index = shorn(pos, index);
+    // the light helm's few triangles would cut across the round of the skull
+    if (kind === "armour" && level) for (let i = 0; i < n; i++) if (Math.round(sec[i]) === 0) for (let c = 0; c < 3; c++) pos[i * 3 + c] += nor[i * 3 + c] * 0.005;
     lit(pos, nor, index);
     const kept = [], group = (secs) => { const ix = []; for (let t = 0; t < index.length; t += 3) if (secs.includes(Math.round(sec[index[t]]))) ix.push(index[t], index[t + 1], index[t + 2]); return Uint32Array.from(ix); };
     const spare = (s) => { const b = BUDGET.find(([l]) => l[0] === s); return b ? Math.max(0, b[1 + level] - group(b[0]).length / 3) : 0; };
     for (const [secs, ...want] of BUDGET) {
-      let ix = group(secs); const strands = secs[0] >= 50, w = want[level] + (POOL.includes(secs[0]) ? POOL.reduce((a, s) => a + (s === secs[0] ? 0 : spare(s)), 0) : 0);
+      let ix = group(secs); const layers = level && secs[0] === 51 ? sheets(ix) : null;
+      if (layers) {
+        // half a millimetre and more off a face that is itself only roughly the person's
+        for (const v of new Set(layers.flat())) for (let c = 0; c < 3; c++) pos[v * 3 + c] += nor[v * 3 + c] * 0.0015;
+        for (const v of layers.flat()) kept.push(v);
+        continue;
+      }
+      const strands = secs[0] >= 50, w = want[level] + (POOL.includes(secs[0]) ? POOL.reduce((a, s) => a + (s === secs[0] ? 0 : spare(s)), 0) : 0);
       if (ix.length > w * 3) {
         const [r] = MeshoptSimplifier.simplifyWithAttributes(ix, pos, 3, at, 5, [0.5, 0.5, 0.5, 1.2, 1.2], null, w * 3, 1, level || strands ? [] : ["LockBorder"]);
         ix = r.length > w * 3.06 ? MeshoptSimplifier.simplifyWithAttributes(r, pos, 3, at, 5, [0.2, 0.2, 0.2, 0.5, 0.5], null, w * 3, 1, [])[0] : r;
@@ -122,6 +131,19 @@ function tuck(pos, nor, sec, index, joint, level) {
     const s = Math.round(sec[i]), by = s === 13 ? 0.007 : level && (s === 10 || s === 11) ? 0.006 * Math.max(0, Math.min(1, (pos[i * 3 + 1] - ny + 0.3) / 0.12)) : 0;
     for (let c = 0; c < 3; c++) pos[i * 3 + c] += nor[i * 3 + c] * by;
   }
+}
+
+/**
+ * A beard grown as a few like sheets, one over another: every second of them, lowest first. Thinned like other hair, all of
+ * them would shrink to their sparse outer edges. Nothing for a beard of any other kind.
+ */
+function sheets(index) {
+  const up = new Map(), find = (x) => { let r = x; while ((up.get(r) ?? r) !== r) r = up.get(r); up.set(x, r); return r; }, all = new Map();
+  for (let t = 0; t < index.length; t += 3) for (const k of [1, 2]) up.set(find(index[t + k]), find(index[t]));
+  for (let t = 0; t < index.length; t += 3) { const r = find(index[t]); if (!all.has(r)) all.set(r, []); all.get(r).push(index[t], index[t + 1], index[t + 2]); }
+  const same = new Map(); for (const s of all.values()) same.set(s.length, [...(same.get(s.length) ?? []), s]);   // a sheet may lie in pieces: one below the lip, one round the jaw
+  const piles = [...same.values()], high = piles[0]?.length;
+  return high > 2 && high < 9 && piles.every((p) => p.length === high) ? piles.flatMap((p) => p.filter((_, i) => i % 2 === 0)) : null;
 }
 
 /** Without the threads and shreds a scanned figure leaves behind: slivers that hang on by one edge, and small scraps that stand off the rest. */

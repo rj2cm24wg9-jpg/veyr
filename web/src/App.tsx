@@ -16,7 +16,7 @@ import { BODY_NAMES, COATS as COAT_HEX, HAIRS as HAIR_HEX, HAIR_STYLES, SKINS as
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
-import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
+import { CraftGlyph, LevelUpBanner, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { BAG_CATS, bagCategory, inBagCategory, type BagCat } from "./ui/bagCategory";
@@ -761,6 +761,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
       {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
+        <LevelUpBanner level={hud.level} />
         <div className="vm-vitals">
           <div className="vm-id">
             <Portrait />

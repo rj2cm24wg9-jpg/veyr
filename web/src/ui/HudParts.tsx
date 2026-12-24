@@ -1,5 +1,41 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { WornMark } from "./WornMark";
+
+/** How long the level announcement stays up. Matches the `.vm-levelup` fade. */
+const LEVEL_UP_BANNER_MS = 4200;
+
+/**
+ * Level to announce, or null.
+ * The first level a session sees (mount, load, character select) is quiet.
+ * An equal or lower level is quiet. Only a rise names the new level.
+ */
+export function levelUpBannerLevel(prev: number | null, next: number): number | null {
+  if (prev === null) return null;
+  if (next > prev) return next;
+  return null;
+}
+
+/** Brief "Level N" on the HUD when this session's level rises. */
+export function LevelUpBanner({ level }: { level: number }) {
+  const seen = useRef<number | null>(null);
+  const [announce, setAnnounce] = useState<number | null>(null);
+  useEffect(() => {
+    const next = levelUpBannerLevel(seen.current, level);
+    seen.current = level;
+    if (next !== null) setAnnounce(next);
+  }, [level]);
+  useEffect(() => {
+    if (announce === null) return;
+    const t = setTimeout(() => setAnnounce(null), LEVEL_UP_BANNER_MS);
+    return () => clearTimeout(t);
+  }, [announce]);
+  if (announce === null) return null;
+  return (
+    <div className="vm-levelup" role="status" key={announce}>
+      Level {announce}
+    </div>
+  );
+}
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 

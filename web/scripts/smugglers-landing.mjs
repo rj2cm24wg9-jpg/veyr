@@ -49,7 +49,8 @@ try {
     check(await walk([...CUT_WAY.slice(5, 7), [-0.9, 67.6]]), "through the Echoing Hall to the gallery");
     check(fights.killed >= 2, `fought through on foot (${fights.killed} beaten, at most ${fights.most} at once, never under ${Math.round(fights.low * 100)}% health)`);
   }
-  check(await walk([[-1.9, 70.2]]) && await says(sketch.title), "the landing is named as it opens up");
+  const named = says(sketch.title, 120_000);
+  check(await walk([[-1.9, 70.2]]) && await Promise.race([named, page.waitForTimeout(15_000).then(() => false)]), "the landing is named as it opens up");
   const hp = (await state()).hp;
   await look(CUT_LIFT.x, CUT_LIFT.z);
   let hunted = 0;
@@ -73,7 +74,8 @@ try {
   // the thing to do here: knock back, and be out of the ring when it comes down
   const fence = [CUT_LIFT.x + 1.95, CUT_LIFT.z + 0.2], clear = [CUT_LIFT.x + 3.4, CUT_LIFT.z + 0.2];
   const knock = async () => {
-    await walk([[clear[0], 77.6], clear]);
+    // round the board and in at the open side of the fence; the rails stand further out
+    if ((await local())[1] < 78) await walk([[-3.9, 77.4]]);
     await walk([[fence[0] - 0.6, fence[1]]], async (x, z) => Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) < 2.08);
     const ok = await says("Knock three times");
     // the prompt goes when the knock is taken; a frame here can outlast a press
@@ -83,6 +85,9 @@ try {
     return ok && Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) < CUT_RING.r;
   };
   await page.waitForTimeout(1500);
+  const beaten = fights.killed;
+  let came = 0;
+  const watch = setInterval(() => void awake().then((l) => { came = Math.max(came, l.length); }, () => {}), 700);
   check(await knock(), "you can knock from the fence");
   let full = (await state()).hp;
   await shot("7-knocked");
@@ -99,6 +104,8 @@ try {
   // what it opens: the lamps come up from the ring toward the mouth, and the board has the next step
   await look(CUT_WAY[7][0], CUT_WAY[7][1]);
   for (let i = 0; i < 4; i++) { await shot(`8-lamps-${i}`); await page.waitForTimeout(700); }
+  clearInterval(watch);
+  check(!came && fights.killed === beaten, `nobody comes for you from the first knock to the lit lamps (${came} awake, ${fights.killed - beaten} fought)`);
   await budget("with the lamps lit");
   now = (await state()).hp;
   check(now >= full, `and costs nothing (${Math.round(full)} to ${Math.round(now)})`);

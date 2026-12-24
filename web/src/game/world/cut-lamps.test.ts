@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/caveSketch.ts";
-import { CAVE_BY_ID, caveLayout, caveWays } from "../data/caves.ts";
+import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
 import { CUT_LAMPS, noteClear, stoodClear } from "./cut-lamps.ts";
@@ -23,6 +23,23 @@ test("no lamp stands where you walk, in the ring or in front of the board", () =
     for (const w of [...caveWays(def), CUT_WAY as [number, number][]]) assert.ok(distToPolyline(l.x, l.z, w) > 0.42 + 0.3, `in the way at ${l.x}, ${l.z}`);
     assert.ok(Math.hypot(l.x - CUT_LIFT.x, l.z - CUT_LIFT.z) > CUT_RING.r + 0.2);
     assert.ok(Math.hypot(l.x - CUT_TALLY.x, l.z - CUT_TALLY.z) > 0.9);
+  }
+});
+
+test("nobody comes for you at the ring, wherever they have strolled to", () => {
+  // play/mobs.ts: how near each notices you, through rock or not, and how far an idle one strolls from its post
+  const NOTICE: Record<string, number> = { bandit: 13, deserter: 14, cave_spider: 11, cave_bat: 10 }, STROLL = 4;
+  const stands: [number, number][] = [[CUT_LIFT.x + 3.4, CUT_LIFT.z + 0.2], [CUT_TALLY.x + 0.5, CUT_TALLY.z - 0.9]];
+  for (let a = 0; a < 6.28; a += 0.1) for (const r of [CUT_RING.pit + 0.42, CUT_RING.r]) {
+    const x = CUT_LIFT.x + Math.cos(a) * r, z = CUT_LIFT.z + Math.sin(a) * r;
+    if (C.inside(x, z)) stands.push([x, z]);
+  }
+  for (const f of caveSpawns(def)) {
+    if (f.z < 65) continue; // met and beaten in the halls before it
+    for (let a = 0; a < 6.28; a += 0.2) for (let r = 0; r <= STROLL; r += 0.5) {
+      const x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
+      if (C.inside(x, z)) for (const [p, q] of stands) assert.ok(Math.hypot(x - p, z - q) > NOTICE[f.kind], `${f.key} at ${x.toFixed(1)}, ${z.toFixed(1)} would come for you at ${p.toFixed(1)}, ${q.toFixed(1)}`);
+    }
   }
 });
 

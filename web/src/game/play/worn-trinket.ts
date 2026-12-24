@@ -24,9 +24,10 @@ const GEMS: Record<string, [gem: P, lit: P, metal: P]> = {
 };
 
 /** Metres in the bone's own frame: +x the hero's left, +z ahead. */
-// The bell hangs outside the cloak: any closer to the hip and the player, who sees the hero from behind, never sees it.
+// The bell hangs outside the cloak: any closer to the hip and the player, who sees the hero from behind, never sees it. It is
+// on the right because a spare weapon on the back slants down to the left hip, and would hide it or run through it.
 const PLACES: Record<string, Place> = {
-  trk_hound_bell: { bone: "hips", at: [0.265, 0.07, -0.13], swings: true },
+  trk_hound_bell: { bone: "hips", at: [-0.265, 0.07, -0.17], swings: true },
   trk_home_sapphire_amulet: { bone: "chest", at: [0, 0, 0] },
   trk_home_ruby_amulet: { bone: "chest", at: [0, 0, 0] },
   trk_home_amethyst_ring: { bone: "handR", at: [0, 0, 0] },
@@ -237,7 +238,7 @@ export class TrinketWear {
     s.vx = (s.vx - 70 * s.x * t) / (1 + 3.5 * t);
     s.vz = (s.vz - 70 * s.z * t) / (1 + 3.5 * t);
     s.x = THREE.MathUtils.clamp(s.x + s.vx * t, -0.7, 0.7);
-    s.z = THREE.MathUtils.clamp(s.z + s.vz * t, 0, 0.6);
+    s.z = THREE.MathUtils.clamp(s.z + s.vz * t, -0.6, 0);
     m.rotation.set(s.x, 0, s.z);
   }
 }

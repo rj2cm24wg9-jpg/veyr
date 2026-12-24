@@ -132,14 +132,16 @@ test("it pays for its own draw: the empty body is skipped while a trinket is wor
 test("the bell swings when the hero sets off, never into the leg, and comes to rest", () => {
   const w = new TrinketWear(), b = body(), s = skin(b);
   const bell = () => b.group.getObjectByName("worn:trk_hound_bell")!.rotation;
+  // on the right hip, so swinging out is towards the right: a spare weapon on the back slants down across the left one
+  const onTheRight = () => b.group.getObjectByName("worn:trk_hound_bell")!.position.x < -0.2;
   const run = (n: number, vx: number, vz: number) => {
     let most = 0;
     for (let i = 0; i < n; i++) {
       b.group.position.x += vx / 60; b.group.position.z += vz / 60;
       b.group.updateMatrixWorld(true);
       w.update(wear("trk_hound_bell"), b, s, 1 / 60);
-      assert.ok(bell().z >= 0 && bell().z <= 0.6 && Math.abs(bell().x) <= 0.7);
-      most = Math.max(most, Math.abs(bell().x), bell().z);
+      assert.ok(bell().z <= 0 && bell().z >= -0.6 && onTheRight() && Math.abs(bell().x) <= 0.7);
+      most = Math.max(most, Math.abs(bell().x), -bell().z);
     }
     return most;
   };
@@ -147,7 +149,7 @@ test("the bell swings when the hero sets off, never into the leg, and comes to r
   assert.ok(run(20, 0, 5) > 0.1, "it moves");
   run(30, 4, -4);
   run(400, 0, 0);
-  assert.ok(Math.abs(bell().x) < 0.03 && bell().z < 0.03, "it settles");
+  assert.ok(Math.abs(bell().x) < 0.03 && bell().z > -0.03, "it settles");
   b.group.position.x += 300;
   assert.ok(run(3, 0, 0) < 0.03, "a doorway does not fling it");
 });

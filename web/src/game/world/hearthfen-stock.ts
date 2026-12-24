@@ -198,7 +198,7 @@ export function buildTags(uv: readonly [number, number, number, number], on: Mat
 /** The chalkboard's faces, in the order they are painted: nothing yet, then each thing he lays out. */
 export const BOARD_FACES: readonly (Item | null)[] = [null, ...ITEMS];
 /** Where it hangs on the stall, clear of the right-hand post, and its size. */
-export const BOARD = { x: 1.98, y: 1.42, z: 0.92, w: 0.84, h: 0.63 } as const;
+export const BOARD = { x: 2.05, y: 1.4, z: 0.92, w: 0.98, h: 0.74 } as const;
 
 /** The chalkboard, as corners of the village's signs mesh: two cords and a back, then one face per entry of
  * BOARD_FACES, all but the matching one folded away. `uv` is the painted strip, `dot` a plain white texel. */
@@ -218,7 +218,7 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
   const top = BOARD.y + BOARD.h / 2;
   for (const side of [1, -1]) {
     for (const dx of [-0.3, 0.3]) add(BOARD.x + dx, top + 0.11, BOARD.z, 0.025, 0.22, [0.12, 0.08, 0.05], side);
-    add(1.91, top + 0.23, BOARD.z, 0.98, 0.06, [0.14, 0.09, 0.05], side); // the arm they hang from, out of the post
+    add(1.98, top + 0.23, BOARD.z, 1.12, 0.06, [0.14, 0.09, 0.05], side); // the arm they hang from, out of the post
   }
   add(BOARD.x, BOARD.y, BOARD.z - 0.01, BOARD.w, BOARD.h, [0.16, 0.1, 0.06], -1);
   const fixed = position.length / 3;

@@ -335,7 +335,7 @@ function paintSheet() {
     g.fillStyle = "#6b4a2a"; g.fillRect(x, y, 170, 128);
     g.fillStyle = "#25231f"; g.fillRect(x + 7, y + 7, 156, 114);
     g.fillStyle = "#c9a45a";
-    write(g, item ? "BACK IN" : "CORRIN'S", mid, y + 36, 24, FACE, 700, 146);
+    write(g, item ? "BACK IN" : "CORRIN'S", mid, y + 38, 33, FACE, 700, 150);
     g.fillStyle = "#f1ead6";
     const words = item ? CHALK_WORDS[item] : ["FAIR", "GOODS"], size = words.length > 1 ? 34 : 36;
     words.forEach((w, i) => write(g, w, mid, y + (words.length > 1 ? 74 + i * 36 : 92), size, FACE, 700, 148));

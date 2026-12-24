@@ -94,6 +94,7 @@ try {
   check(/give your character a name/i.test(await p.locator(".vm-heroes .vm-err").innerText()), "Enter on an empty box says what is missing");
   await p.keyboard.type("Tester"); check(!(await p.locator(".vm-heroes .vm-err").count()), "and typing clears it"); const named = await naming();
   check(clear(named) && /^create$/i.test(await main.innerText()), `typing a name there makes it Create (${await main.innerText()})`);
+  check((await p.locator(".vm-hero-hint").innerText()) === "Tester", "and the name stands by the hero as it is typed"); await settle(3); await shot("1-named");
   await p.keyboard.press("Enter");
   await p.waitForSelector(".vm-select .vm-journey"); await p.waitForTimeout(2500);
   const fresh = await journey();
@@ -161,11 +162,26 @@ try {
   await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.locator(".vm-heroes input").fill("tester"); await button("Create$");
   await p.waitForSelector(".vm-heroes .vm-err"); const no = await p.evaluate(() => { const e = document.querySelector(".vm-heroes .vm-err"), r = e.getBoundingClientRect(); return { text: e.textContent, top: r.top, bottom: r.bottom, h: innerHeight, seen: e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
   check(/already have a character called tester/i.test(no.text) && no.seen && no.top >= 0 && no.bottom <= no.h, `a name already taken is refused where it can be read (${JSON.stringify(no)})`); await settle(3); await shot("8-name-taken");
+  await press('.vm-hero-roster button[title="The Unmarked"]'); await press('.vm-heroes [aria-label="Coat colour 4"]');
   await p.locator(".vm-heroes input").fill("Second"); await button("Create$");
   await p.waitForFunction(() => document.querySelector(".vm-card.sel b")?.textContent === "Second"); await p.waitForTimeout(2500); await shot("8-two-heroes");
   const others = await p.evaluate(() => [...document.querySelectorAll(".vm-select-cards .vm-card")].map((e) => `${e.querySelector("b").textContent}: ${e.querySelector(".vm-left-off")?.textContent ?? "-"}`));
   check(/choose a world/i.test(await p.locator(".vm-select-plate .vm-mbtn").innerText()), "with a world already there, a second new hero is asked to choose");
   check(others.length === 2 && others.some((o) => /^Tester: Left off The Giant Forest/.test(o)) && others.includes("Second: -"), `every returning hero's card tells it (${others.join("; ")})`);
+  // from beside the hero: the arrows show each one's body, name and next step, before anyone enters the world
+  const on = () => p.evaluate(() => { const q = (s) => document.querySelector(s), l = q(".vm-select-plate"), b = [...l.querySelectorAll(".vm-plate-turn, .vm-mbtn")].map((e) => e.getBoundingClientRect()), r = l.getBoundingClientRect(), c = q(".vm-card.sel").getBoundingClientRect(); return { name: q(".vm-plate-who b").textContent, card: q(".vm-card.sel .vm-card-main b").textContent, count: q(".vm-plate-who em")?.textContent, go: q(".vm-select-plate .vm-mbtn").textContent, cut: Math.max(0, l.scrollHeight - l.clientHeight), inside: b.length === 3 && b.every((x) => x.left >= r.left && x.right <= r.right && x.top >= 0 && x.bottom <= innerHeight), cardShows: c.top < innerHeight && c.bottom > 0 }; });
+  const body = { desktop: [760, 200, 150, 400], phone: [470, 120, 110, 200], portrait: [140, 110, 110, 160], small: [332, 110, 50, 170] }[size];
+  const figure = async () => { await settle(8); const png = (await p.screenshot({ clip: { x: body[0], y: body[1], width: body[2], height: body[3] } })).toString("base64"); return p.evaluate(async (b) => { const i = new Image(); i.src = "data:image/png;base64," + b; await i.decode(); const c = document.createElement("canvas"); c.width = 8; c.height = 16; const x = c.getContext("2d"); x.drawImage(i, 0, 0, 8, 16); return [...x.getImageData(0, 0, 8, 16).data].filter((_, k) => k % 4 < 3); }, png); };
+  const apart = (a, b) => a.reduce((n, v, k) => n + Math.abs(v - b[k]), 0) / a.length;
+  const two = await on(), b1 = await figure(), b2 = await figure();
+  check(two.name === "Second" && /^[12] \/ 2$/.test(two.count ?? ""), `with two heroes the plate counts them (${JSON.stringify(two)})`);
+  check(two.cut === 0 && two.inside, "and its arrows and its press all fit, with nothing to scroll");
+  await press('.vm-plate-turn[aria-label^="Next"]'); const other = await on(); await p.waitForTimeout(2500); const a1 = await figure(); await shot("8-switched");
+  check(other.name === "Tester" && other.card === "Tester" && other.count !== two.count && /continue in the giant forest/i.test(other.go) && other.cut === 0 && other.inside && other.cardShows, `next shows the other hero at once: name, card and what their press does (${JSON.stringify(other)})`);
+  check(apart(b1, a1) > 6 && apart(b1, a1) > 2 * apart(b1, b2), `and their own body stands there (${apart(b1, a1).toFixed(1)} apart, against ${apart(b1, b2).toFixed(1)} for one hero breathing)`);
+  if (phone) await press('.vm-plate-turn[aria-label^="Previous"]'); else await p.keyboard.press("ArrowLeft");
+  await p.waitForFunction(() => document.querySelector(".vm-plate-who b").textContent === "Second"); await p.waitForTimeout(2500); const b3 = await figure();
+  check(apart(b1, b3) < apart(a1, b3), `and back again (${apart(b1, b3).toFixed(1)} from the first look, ${apart(a1, b3).toFixed(1)} from the other hero)`);
   await press(".vm-card:not(.sel) .vm-card-main"); await p.waitForFunction(() => /continue in/i.test(document.querySelector(".vm-select-plate .vm-mbtn")?.textContent)); await p.waitForTimeout(1500);
   const homeward = arrival(); await press(".vm-select-plate .vm-mbtn"); const second = await homeward;
   check(/The Giant Forest/.test(second.text) && /Day 1, morning/.test(second.text) && /Speak to Sera/.test(second.text) && !/Kingsroad/i.test(second.text) && second.bad.length === 0, `the way back in tells where and when they resume, and what is next (${JSON.stringify(second)})`);

@@ -140,3 +140,6 @@ export function lastSetOut(id: string): Mark | null {
 export function forget(id: string) {
   try { localStorage.removeItem(key(id)); } catch { /* nothing was kept */ }
 }
+
+/** One hero before or after, round the end of the list and back to its start. */
+export const stepTo = (at: number, by: number, of: number) => (of ? (at + by + of) % of : 0);

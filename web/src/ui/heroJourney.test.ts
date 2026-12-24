@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { QUEST_BY_ID } from "../game/data/quests.ts";
 import { ITEMS } from "../game/data/items.ts";
 import { starterBeat } from "../game/systems/starter.ts";
-import { STARTS_WITH, carried, earned, firstGear, gearOf, journeyOf, markOf, newJourney, pays } from "./heroJourney.ts";
+import { STARTS_WITH, carried, earned, firstGear, gearOf, journeyOf, markOf, newJourney, pays, stepTo } from "./heroJourney.ts";
 
 const item = (def: string, count = 1) => ({ uid: def, def, count, equipped: false }) as never;
 const done = { s: 9, b: 0, done: true };
@@ -79,4 +79,11 @@ test("the kit a new hero is promised is the one the realm gives", () => {
 test("a hero who carries more is told so from their own record", () => {
   const items = [{ def: "arm_cloth", count: 1, equipped: true }, { def: "wpn_stone_knife", count: 1, equipped: true }, { def: "mat_wood", count: 3, equipped: false }];
   assert.deepEqual(carried(items).map((k) => k.text), ["Stone Knife", "Village Wool", "3 in the bag"]);
+});
+
+test("stepping through the heroes goes round and never leaves the list", () => {
+  assert.deepEqual([0, 1, 2].map((at) => stepTo(at, 1, 3)), [1, 2, 0]);
+  assert.deepEqual([0, 1, 2].map((at) => stepTo(at, -1, 3)), [2, 0, 1]);
+  assert.equal(stepTo(0, 1, 1), 0);
+  assert.equal(stepTo(0, -1, 0), 0);
 });

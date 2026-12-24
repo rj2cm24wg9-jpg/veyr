@@ -285,7 +285,12 @@ export function HeroPicker({
         <button className="vm-hero-zoom" onClick={() => zoomTo(zoom > 0.5 ? 0 : 1)} aria-pressed={zoom > 0.5}>
           {zoom > 0.5 ? "Full figure" : "Close-up"}
         </button>
+        {mode === "new" && !needsName ? (
+          // the hero answers to the name as it is typed
+          <div className="vm-hero-hint" style={{ fontSize: 22, letterSpacing: "0.05em", textTransform: "none", color: "var(--gold)" }}>{name.trim()}</div>
+        ) : (
         <div className="vm-hero-hint">{window.matchMedia("(pointer: coarse)").matches ? "Drag to turn · pinch to zoom" : "Drag to turn · scroll to zoom · ← → to browse"}</div>
+        )}
       </div>
     </div>
   );

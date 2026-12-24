@@ -1,10 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { codes, keyLabel } from "../game/bindings";
 import { heroOf } from "../game/heroes";
 import { firstLoop } from "../game/systems/first-loop.ts";
 import type { CharacterJson, WorldCard } from "../net/realm";
 import { boardRead } from "./boardRead";
-import { STARTS_WITH, carried, earned, firstGear, gearOf, journeyOf, lastSetOut, markOf, newJourney, type NextStep } from "./heroJourney.ts";
+import { STARTS_WITH, carried, earned, firstGear, gearOf, journeyOf, lastSetOut, markOf, newJourney, stepTo, type NextStep } from "./heroJourney.ts";
 import { Glyph, ItemIcon } from "./icons";
 import { dayPart, resumeAt, type Seen } from "./leftOff.ts";
 
@@ -128,8 +128,59 @@ const SHORT = `
   .vm-select .vm-select-plate .vm-mbtn { margin-top: 2px; padding: 6px 8px; font-size: 13px; letter-spacing: 0.03em; line-height: 1.25; }
 }`;
 
+/** With more than one hero, the plate steps through them: on a phone the others' cards are out of sight below the chosen one. */
+const TURN = `
+.vm-plate-who.many { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 0 6px; }
+.vm-plate-who.many > div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1px 8px; text-align: center; }
+.vm-plate-who.many > div b { flex: 1 0 100%; }
+.vm-plate-who em { font-style: normal; color: var(--gold); }
+.vm-plate-turn { position: relative; width: 40px; height: 40px; padding: 0 0 4px; border-radius: var(--r-round); border: 1px solid rgba(var(--gold-rgb), 0.45); background: radial-gradient(circle at 50% 35%, rgba(46, 38, 30, 0.92), rgba(14, 12, 10, 0.92)); color: var(--gold); font-family: var(--font-display); font-size: 24px; line-height: 1; cursor: pointer; }
+.vm-plate-turn::after { content: ""; position: absolute; inset: -5px; }
+@media (orientation: landscape) and (max-height: 480px) {
+  .vm-select .vm-select-plate:has(.many) { gap: 3px; }
+}
+.vm-plate-turn:hover, .vm-plate-turn:focus-visible { border-color: var(--gold); box-shadow: 0 0 12px rgba(var(--gold-rgb), 0.35); }
+@media (orientation: landscape) and (max-height: 380px), (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .vm-select .vm-select-plate .vm-plate-who.many { grid-template-columns: 34px minmax(0, 1fr) 34px; gap: 0 4px; }
+  .vm-plate-turn { width: 34px; height: 34px; font-size: 21px; }
+  .vm-select .vm-select-plate:has(.many) { width: 180px; gap: 2px; }
+  .vm-select .vm-select-plate .many b { font-family: inherit; font-size: 13px; line-height: 1.1; }
+  .vm-select .vm-select-plate:has(.many) .vm-journey-next em { font-size: 11px; letter-spacing: -0.01em; }
+}`;
+
+/** The heroes in the list the plate stands beside, in its order, and the step to the one before or after. A step presses that hero's own card, so there is one way of choosing. */
+function useHeroes(id: string) {
+  const ref = useRef<HTMLElement>(null);
+  const [heroes, setHeroes] = useState<{ at: number; names: string[] }>({ at: 0, names: [] });
+  const cards = () => [...(ref.current?.closest(".vm-select")?.querySelectorAll<HTMLElement>(".vm-select-cards > .vm-card") ?? [])];
+  // every redraw: a hero can be added or deleted while the plate stays
+  useLayoutEffect(() => {
+    const all = cards(), names = all.map((e) => e.querySelector(".vm-card-main b")?.textContent ?? ""), at = all.findIndex((e) => e.classList.contains("sel"));
+    if (at >= 0 && (at !== heroes.at || names.join("\n") !== heroes.names.join("\n"))) setHeroes({ at, names });
+  });
+  // the chosen hero's card comes into view with them
+  useEffect(() => {
+    cards().find((e) => e.classList.contains("sel"))?.scrollIntoView({ block: "nearest" }); // newer browsers return a promise here: never hand it back as the clean-up
+  }, [id]);
+  const step = (d: number) => {
+    const all = cards(), at = all.findIndex((e) => e.classList.contains("sel"));
+    all[stepTo(at, d, all.length)]?.click();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
+      if (e.code === "ArrowLeft") step(-1);
+      else if (e.code === "ArrowRight") step(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return { ref, step, ...heroes };
+}
+
 /** The same for the promise beside a new hero: all of it stands above Create without scrolling. */
 const SHORT_FIRST = `
+.vm-hero-panel #vm-creator-name { outline-offset: -2px; }
 @media (orientation: landscape) and (max-height: 480px), (orientation: portrait) and (max-width: 480px) {
   .vm-hero-panel:has(.vm-first) { gap: 6px; }
   .vm-hero-panel:has(.vm-first) .vm-hero-name { font-size: 24px; }
@@ -169,14 +220,25 @@ const SHORT_FIRST = `
 export function HeroPlate({ c, solo, worlds, seen, join, onResume, onChoose, onBegin, err }: { c: CharacterJson; solo: boolean; worlds: WorldCard[]; seen: Seen | null; /** an invitation in hand comes first */ join: string; onResume: (w: WorldCard) => void; onChoose: () => void; /** when there is no world to choose between: straight in */ onBegin?: () => void; /** why the last press did not take them in */ err?: string }) {
   const gear = useMemo(() => gearOf(c), [c]);
   const at = join ? null : resumeAt(c, worlds, seen), next = stepOf(c, at?.world), road = onTheRoad(c, solo), fresh = !at && !c.last_world;
+  const heroes = useHeroes(c.id), of = heroes.names.length;
+  const turn = (d: -1 | 1) => (
+    <button className="vm-plate-turn" onClick={() => heroes.step(d)} aria-label={`${d < 0 ? "Previous" : "Next"} character, ${heroes.names[stepTo(heroes.at, d, of)]}`}>{d < 0 ? "‹" : "›"}</button>
+  );
+  const who = (
+    <>
+      <b aria-live="polite">{c.name}</b>
+      <span>Level {c.level}{fresh ? "" : ` · ${c.weapon}`}</span>
+      {of > 1 && <em aria-label={`Character ${heroes.at + 1} of ${of}`}>{heroes.at + 1} / {of}</em>}
+      {!fresh && gear.length > 0 && <p role="img" aria-label={`Wearing ${gear.map((g) => g.name).join(", ")}`}>{gear.map((g) => <ItemIcon key={g.item} id={g.item} size={22} />)}</p>}
+    </>
+  );
   return (
-    <section className="vm-journey vm-select-plate" aria-label={`${c.name}: where they are`}>
+    <section ref={heroes.ref} className="vm-journey vm-select-plate" aria-label={`${c.name}: where they are`}>
       <style href="vm-plate-short" precedence="medium">{SHORT}</style>
-      <div className="vm-plate-who">
-        <b>{c.name}</b>
-        <span>Level {c.level}{fresh ? "" : ` · ${c.weapon}`}</span>
-        {!fresh && gear.length > 0 && <p role="img" aria-label={`Wearing ${gear.map((g) => g.name).join(", ")}`}>{gear.map((g) => <ItemIcon key={g.item} id={g.item} size={22} />)}</p>}
-      </div>
+      <style href="vm-plate-turn" precedence="medium">{TURN}</style>
+      {/* the evening light on the list is set for dark leathers; on the Unmarked's pale cloth and face it would burn to white */}
+      {!heroOf(c.look.hero) && <style>{".vm-select-light { opacity: 0.3; }"}</style>}
+      {of > 1 ? <div className="vm-plate-who many">{turn(-1)}<div>{who}</div>{turn(1)}</div> : <div className="vm-plate-who">{who}</div>}
       {at && <p className="vm-plate-when"><b>Day {at.world.day}, {dayPart(at.world.hour)}</b><span>{at.world.name}</span></p>}
       {fresh && !err && <Kit label="You carry" items={c.items} />}
       {road && <p className="vm-journey-next"><i>You start on</i><b>{ROAD.place}</b><span>{ROAD.line}</span></p>}

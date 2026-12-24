@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { boxUV } from "../engine/kit.ts";
-import { Tumble, axes, type Body, type Kind, type Pusher, type Q, type V } from "../systems/tumble.ts";
+import { PUSH, Tumble, axes, type Body, type Kind, type Pusher, type Q, type V } from "../systems/tumble.ts";
 import type { Box, Circle, Colliders } from "./collide.ts";
 import type { Ctx } from "./props.ts";
 
@@ -12,8 +12,8 @@ import type { Ctx } from "./props.ts";
  * something into it: they work out where it goes and everybody else follows. The later `turn` wins, then the lower id,
  * so all end up with the same yard, and two players can each push their own at once.
  *
- * Keep shoving one crate squarely against another and it is heaved up on top. It is left alone there until whoever put
- * it up lets go or steps back: the next shove brings the stack down.
+ * Keep shoving a crate or a barrel against another crate and it is heaved up on top, a barrel set on its end. It is left
+ * alone there until whoever put it up lets go or steps back: the next shove brings it down.
  */
 export const YARD_PROPS = { x: 12.4, z: 1.2, r: 7 } as const;
 const CRATE: Kind = { shape: "crate", half: 0.325, mass: 22 };
@@ -31,8 +31,13 @@ const TIDY: readonly [Kind, V, Q][] = [
 const FLOOR = { x0: 7.8, x1: 13.2, z0: 3.8, z1: 11.2 }, SACK = { x: 9.4, z: 2.7, r: 0.28 };
 /** How far a walker sinks in before being stopped: that is the push. */
 const GIVE = 0.07;
-/** How long a crate is shoved against another before it goes up, how long that takes, and how high it is carried over. */
-const HEAVE = { after: 0.4, takes: 0.8, over: 0.12 };
+/** How long one is shoved against a crate before it goes up, how long that takes, how high it is carried over, and how near counts as against. */
+const HEAVE = { after: 0.35, takes: 0.95, over: 0.12, near: 0.16 };
+/** How far one reaches from its middle in a direction. */
+const reach = (b: Body, x: number, y: number, z: number) => {
+  const a = axes(b.q).map((v) => Math.abs(v[0] * x + v[1] * y + v[2] * z)), k = b.kind;
+  return k.shape === "crate" ? (a[0] + a[1] + a[2]) * k.half : a[1] * k.half + Math.sqrt(Math.max(0, 1 - a[1] * a[1])) * k.r;
+};
 const BEAT = 4, ORPHAN = 1.3, TICK = 0.1;
 
 export type YardEv = { k: "yd"; [key: string]: unknown };
@@ -84,11 +89,14 @@ export class YardProps {
   private was = new Map<string, { x: number; z: number }>();
   readonly claims: Claim[] = TIDY.map(unclaimed);
   private room: unknown;
-  /** The crate this player is heaving up, the one it goes on, and where it was. */
+  /** What this player is heaving up, the crate it goes on, and where it was. */
   private lift: { i: number; on: number; t: number; p: V; q: Q; to: { x: number; z: number } } | null = null;
   private strain = 0;
+  private begun: { i: number; on: number } | null = null;
   private spare = new Set<number>();
   private eased = 0;
+  /** Has knocked something off with this walk: nothing goes up again until they let go. */
+  private spent = false;
   private loud = 0;
   private lastHit = 0;
   /** Something knocked, at this loudness (0 to 1). */
@@ -134,6 +142,8 @@ export class YardProps {
     this.tumble.met.clear();
     this.lift = null;
     this.strain = 0;
+    this.begun = null;
+    this.spent = false;
     this.spare.clear();
     this.was.clear();
     this.block();
@@ -233,11 +243,33 @@ export class YardProps {
     t.held[i] = false;
     t.wake(i);
   }
-  /** A crate flat on the ground with nothing on it, `but` aside. */
+  /** On the ground with nothing on it, `but` aside. */
   private loose(i: number, but = -1) {
     const { bodies } = this.tumble, b = bodies[i];
-    return b.kind.shape === "crate" && b.p[1] - this.ground(b.p[0], b.p[2]) < 0.42 && axes(b.q).some((a) => Math.abs(a[1]) > 0.97) &&
-      !bodies.some((o, k) => k !== but && o.p[1] > b.p[1] + 0.35 && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.75);
+    return b.p[1] - this.ground(b.p[0], b.p[2]) < reach(b, 0, 1, 0) + 0.12 && !bodies.some((o, k) => k !== but && o.p[1] > b.p[1] + 0.35 && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.75);
+  }
+  /** A crate standing square on the ground. */
+  private table(i: number, but = -1) {
+    const b = this.tumble.bodies[i];
+    return b.kind.shape === "crate" && axes(b.q).some((a) => Math.abs(a[1]) > 0.97) && this.loose(i, but);
+  }
+  /** What this player is shoving, and the crate ahead that it is up against. Once begun on, slipping round the side of it is no matter. */
+  private against(mine: Pusher, to: { x: number; z: number }, ours: (i: number) => boolean) {
+    const { bodies } = this.tumble;
+    let best: { i: number; on: number } | null = null, least = Infinity;
+    bodies.forEach((b, i) => {
+      const dx = b.p[0] - mine.x, dz = b.p[2] - mine.z, d = Math.hypot(dx, dz) || 1, ahead = (dx * to.x + dz * to.z) / d;
+      const begun = this.begun?.i === i;
+      if (!ours(i) || ahead < (begun ? -0.2 : 0.6) || d - reach(b, dx / d, 0, dz / d) - PUSH.r > HEAVE.near * (begun ? 2 : 1) || !this.loose(i)) return;
+      bodies.forEach((o, j) => {
+        const ox = o.p[0] - b.p[0], oz = o.p[2] - b.p[2], e = Math.hypot(ox, oz) || 1, on = (ox * to.x + oz * to.z) / e;
+        const gap = e - reach(b, ox / e, 0, oz / e) - reach(o, ox / e, 0, oz / e), same = begun && this.begun?.on === j, miss = 2 - ahead - on + Math.max(0, gap) - (same ? 9 : 0);
+        if (j === i || on < (same ? 0 : 0.45) || gap > HEAVE.near || miss >= least || !(ours(j) || !this.claims[j].moving) || !this.table(j)) return;
+        least = miss;
+        best = { i, on: j };
+      });
+    });
+    return best as { i: number; on: number } | null;
   }
   private heave(dt: number, id: string, mine: Pusher | undefined, wish: { x: number; z: number }) {
     const t = this.tumble, { bodies } = t, claims = this.claims, ours = (i: number) => claims[i].turn !== 0 && claims[i].keeper === id, pace = Math.hypot(wish.x, wish.z);
@@ -251,28 +283,25 @@ export class YardProps {
         return;
       }
       const to = { x: wish.x / (pace || 1), z: wish.z / (pace || 1) };
-      let on = -1;
-      const i = !mine || pace < 0.8 ? -1 : bodies.findIndex((b, i) => {
-        const dx = b.p[0] - mine.x, dz = b.p[2] - mine.z;
-        if (!ours(i) || dx * to.x + dz * to.z < 0.8 * Math.hypot(dx, dz) || !this.loose(i) || !t.touches(i, mine)) return false;
-        on = bodies.findIndex((o, j) => {
-          const ox = o.p[0] - b.p[0], oz = o.p[2] - b.p[2], d = Math.hypot(ox, oz);
-          return j !== i && d > 0.5 && d < 0.88 && ox * to.x + oz * to.z > 0.75 * d && (ours(j) || !claims[j].moving) && this.loose(j);
-        });
-        return on >= 0;
-      });
-      this.strain = i < 0 ? Math.max(0, this.strain - dt * 2) : this.strain + dt;
-      if (i < 0 || this.strain < HEAVE.after) return;
+      this.eased = pace < 0.3 ? this.eased + dt : 0;
+      if (this.eased > 0.15) this.spent = false;
+      if (mine?.arms && bodies.some((b, i) => b.p[1] - this.ground(b.p[0], b.p[2]) > reach(b, 0, 1, 0) + 0.3 && t.touches(i, mine))) this.spent = true;
+      const found = mine && pace >= 0.8 && !this.spent ? this.against(mine, to, ours) : null;
+      this.strain = found ? this.strain + dt : Math.max(0, this.strain - dt);
+      if (found) this.begun = found; else if (this.strain === 0) this.begun = null;
+      if (!found || this.strain < HEAVE.after) return;
+      const { i, on } = found;
       this.take(i, id);
       this.take(on, id);
+      this.begun = null;
       this.strain = 0;
       this.spare = new Set([i, on]);
       this.lift = { i, on, t: 0, p: [...bodies[i].p], q: [...bodies[i].q], to };
     }
-    const l = this.lift, b = bodies[l.i], under = bodies[l.on].p;
-    l.t += dt / HEAVE.takes;
-    // let go of, walked away from, or somebody else's now: it drops from where it is
-    const lost = !mine || Math.hypot(mine.x - under[0], mine.z - under[2]) > 2.1 || !ours(l.i) || !ours(l.on) || !this.loose(l.on, l.i);
+    const l = this.lift, b = bodies[l.i], under = bodies[l.on].p, drum = b.kind.shape === "barrel";
+    l.t += dt / (HEAVE.takes * (drum ? 1.25 : 1));
+    // let go of before it had the swing to get there, or somebody else's now: it drops from where it is
+    const lost = !mine || (l.t < 0.35 && Math.hypot(mine.x - under[0], mine.z - under[2]) > 2.6) || !ours(l.i) || !ours(l.on) || !this.table(l.on, l.i);
     if (lost || l.t >= 1) {
       this.lift = null;
       b.v = [0, 0, 0]; b.w = [0, 0, 0];
@@ -281,12 +310,18 @@ export class YardProps {
       return;
     }
     const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
-    const up = ease(l.t / 0.55), go = ease((l.t - 0.35) / 0.5), down = ease((l.t - 0.8) / 0.2), top = under[1] + 0.665, was = b.p;
-    b.p = [l.p[0] + (under[0] - l.to.x * 0.04 - l.p[0]) * go, l.p[1] + (top + HEAVE.over * (1 - down) - l.p[1]) * up, l.p[2] + (under[2] - l.to.z * 0.04 - l.p[2]) * go];
-    b.v = b.p.map((v, k) => (dt > 0 ? (v - was[k]) / dt : 0)) as V;
+    const up = ease(l.t / 0.55), go = ease((l.t - 0.35) / 0.5), down = ease((l.t - 0.8) / 0.2), was = b.p;
     // its near edge comes up first
     const a = 0.11 * Math.sin(Math.PI * Math.min(1, l.t / 0.85));
     b.q = turned([l.to.z * Math.sin(a), 0, -l.to.x * Math.sin(a), Math.cos(a)], l.q);
+    if (drum) {
+      // set on whichever end is the nearer to being under it
+      const y = axes(l.q)[1], end = y[1] < 0 ? -1 : 1, l1 = Math.hypot(y[0], y[2]) || 1, half = (Math.acos(Math.min(1, Math.abs(y[1]))) * ease((l.t - 0.1) / 0.7)) / 2, k = (Math.sin(half) * end) / l1;
+      b.q = turned([-y[2] * k, 0, y[0] * k, Math.cos(half)], b.q);
+    }
+    const top = under[1] + reach(bodies[l.on], 0, 1, 0) + reach(b, 0, 1, 0) + 0.015;
+    b.p = [l.p[0] + (under[0] - l.to.x * 0.04 - l.p[0]) * go, l.p[1] + (top + HEAVE.over * (1 - down) - l.p[1]) * up, l.p[2] + (under[2] - l.to.z * 0.04 - l.p[2]) * go];
+    b.v = b.p.map((v, k) => (dt > 0 ? (v - was[k]) / dt : 0)) as V;
   }
 
   /**

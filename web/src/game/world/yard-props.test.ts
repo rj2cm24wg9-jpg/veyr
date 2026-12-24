@@ -386,3 +386,63 @@ test("yard: whoever put a crate up can back away at once, or after standing a wh
     assert.ok(Math.abs(height(a, 0) - 0.975) < 0.03 && !a.yard.tumble.awake, `held on ${wait}, stood ${rest}: at ${height(a, 0)}`);
   }
 });
+
+/** `inLine` with a barrel in place of the near crate: standing, on its side across the way, or end on. */
+const barrelInLine = (how: number, others: Client[] = []) => {
+  const a = inLine(0.2, others), r = Math.SQRT1_2;
+  for (const c of [a, ...others]) {
+    const [x, , z] = c.yard.tumble.bodies[0].p;
+    Object.assign(c.yard.tumble.bodies[0], { p: [16.4, h(16.4) + 0.325, -2] });
+    Object.assign(c.yard.tumble.bodies[4], { p: [x, h(x) + (how ? 0.36 : 0.45), z], q: how === 0 ? [0, 0, 0, 1] : how === 1 ? [r, 0, 0, r] : [0, 0, r, r] });
+    Object.assign(c.yard.claims[4], { turn: 1, keeper: "a" });
+  }
+  a.yard.claims[4].moving = true;
+  return a;
+};
+
+test("yard: a barrel shoved at a crate is stood on it, stays, and is knocked off and settles, for both players", () => {
+  for (const how of [0, 1, 2]) for (const [lag, loss] of [[0.1, 0], [0.2, 0.2]]) {
+    const b = new Client("b", 12, 0.6), a = barrelInLine(how, [b]), l = new Link([a, b], lag, loss), what = `barrel ${how}, lag ${lag}`;
+    a.go = [3.4, 0];
+    for (let k = 0; k < 300 && height(a, 4) < 1; k++) l.run(1 / 60.01);
+    l.run(1.5);
+    a.go = [0, 0];
+    l.run(0.5);
+    a.go = [-3.4, 0];
+    l.run(0.4);
+    a.go = [0, 0];
+    l.run(12);
+    for (const c of [a, b]) assert.ok(Math.abs(height(c, 4) - 1.1) < 0.03 && level(c, 4) > 0.99 && !c.yard.tumble.awake, `${what}: ${c.id} has it at ${height(c, 4)}, ${level(c, 4)}`);
+    assert.ok(apart(a, b) < 0.003, `${what}: apart ${apart(a, b)}`);
+    // the other one knocks it off
+    const [x, , z] = places(b)[4], d = Math.hypot(x - b.at.x, z - b.at.z);
+    b.go = [((x - b.at.x) / d) * 3.4, ((z - b.at.z) / d) * 3.4];
+    for (let k = 0; k < 300 && height(b, 4) > 0.9; k++) l.run(1 / 60.01);
+    b.go = [0, 3.4];
+    l.run(0.4);
+    b.go = [0, 0];
+    l.run(16);
+    for (const c of [a, b]) assert.ok(height(c, 4) < 0.6 && !c.yard.tumble.awake, `${what}: ${c.id} still has it at ${height(c, 4)}`);
+    assert.ok(apart(a, b) < 0.003, `${what}: apart ${apart(a, b)} at the end`);
+  }
+});
+
+test("yard: shoved up to 25 degrees and a hand's breadth off, it still goes up", () => {
+  for (const barrel of [false, true]) for (const turn of [-0.43, 0, 0.43]) for (const off of [-0.12, 0.12]) {
+    const a = barrel ? barrelInLine(1) : inLine(0.2), l = new Link([a]), i = barrel ? 4 : 0, [x, , z] = places(a)[i], c = a.yard.tumble.bodies[1];
+    c.p = [x + Math.cos(turn) * 0.95, 0, z + Math.sin(turn) * 0.95];
+    c.p[1] = h(c.p[0]) + 0.325;
+    a.at.z = z + off;
+    a.go = [3.4 * Math.cos(turn / 2), 3.4 * Math.sin(turn / 2)];
+    for (let k = 0; k < 240 && height(a, i) < 0.9; k++) l.run(1 / 60.01);
+    assert.ok(height(a, i) >= 0.9, `${barrel ? "barrel" : "crate"}, ${turn} round, ${off} off: at ${height(a, i)}`);
+  }
+});
+
+test("yard: knocking one off and walking on does not put it straight back up", () => {
+  const a = new Client("a", 14.14, 1), l = new Link([a]);
+  let low = false;
+  a.go = [0, 3.4];
+  l.run(6, () => { if (height(a, 2) < 0.6) low = true; assert.ok(!low || Math.max(height(a, 0), height(a, 1), height(a, 2)) < 0.75, "back up again"); });
+  assert.ok(low, "never came down");
+});

@@ -20,16 +20,19 @@ const LIGHT_REACH = 9;
 const FADE = 0.74;
 
 export type Lawn = { color: readonly [number, number, number]; splat: readonly [number, number, number] };
+type Skin = { position: number[]; normal: number[]; color: number[]; own: number[]; dig: number[]; at: number[]; kind: number[]; vein: number[]; index: number[] };
 export type Built = {
   /**
    * color and dig.x are what a corner's neighbours come to between them, the same whichever block asks, so they run on
    * across a join; own and dig.w are the one block's. at is each corner odd or even, from which a face knows its middle.
-   * kind is shared too: how much of the ground there is granite, slate and basalt; its last is 1 on every corner of a block of ore.
-   * vein is shared: the colour of the ore round a corner, times how much of the ground there is ore, and that share.
+   * kind is shared too: how much of the ground there is granite, slate and basalt; its last is 1 on every corner of a block of ore, -1 on one of gems and 2 on the crystals themselves.
+   * vein is shared: the colour of the ore round a corner, times how much of the ground there is ore, and that share. A block of gems has its own colour there and no share.
    */
-  rock: { position: number[]; normal: number[]; color: number[]; own: number[]; dig: number[]; at: number[]; kind: number[]; vein: number[]; index: number[] };
+  rock: Skin;
   lawn: { position: number[]; normal: number[]; color: number[]; splat: number[]; index: number[] };
-  /** Exposed ore: where a lump sits, which way it faces, and what it is. */
+  /** Crystals standing on exposed gems, in the same form as the rock and drawn along with it. */
+  gem: Skin;
+  /** Exposed ore, gems aside: where a lump sits, which way it faces, and what it is. */
   ore: { x: number; y: number; z: number; nx: number; ny: number; nz: number; matter: Matter; light: number; key: number }[];
 };
 export type Piece = readonly [number, number, number];
@@ -97,6 +100,56 @@ const oreOf = (m: Matter) => {
   if (!c) ores.set(m, c = new THREE.Color(MATTER[m].color).multiplyScalar(m === "coal" ? 0.1 : 1)); // its own grey is that of the rock round it
   return c;
 };
+const isGem = (m: Matter) => m === "amethyst" || m === "sapphire" || m === "ruby";
+/** How far crystals may stand out from a floor, a roof and a wall: the eye comes near the last two, and must never look inside one. */
+const STANDS = [0.3, 0.1, 0.15] as const;
+/** One block face of gems: a few tall crystals with small points crowding their feet, all leaning out from one root. */
+function crystals(g: Skin, m: Matter, quad: number[][], n: readonly number[], lit: readonly [number, number], rnd: (n: number) => number) {
+  const c = oreOf(m), t = [Math.abs(n[1]), Math.abs(n[2]), Math.abs(n[0])], b = [t[1], t[2], t[0]];
+  const cap = STANDS[n[1] > 0 ? 0 : n[1] < 0 ? 1 : 2], cu = 0.36 + 0.28 * rnd(0), cv = 0.36 + 0.28 * rnd(1), spin = rnd(2) * 6.283;
+  for (let k = 0; k < 11; k++) {
+    const h = (i: number) => rnd(10 + k * 8 + i), tall = k < 4, turn = spin + k * 2.4 + h(0) * 0.7, off = k ? (tall ? 0.05 : 0.09) + (tall ? 0.04 : 0.09) * h(1) : 0;
+    const u = cu + Math.cos(turn) * off, v = cv + Math.sin(turn) * off, lean = k ? 0.45 + 0.5 * h(2) : 0.3 * h(2) + 0.12;
+    let length = tall ? 0.15 + 0.12 * h(3) : 0.08 + 0.09 * h(3), wide = tall ? 0.026 + 0.02 * h(4) : 0.02 + 0.016 * h(4), sides = tall ? 6 : 5, sunk = 0.04 + wide;
+    const flat = [0, 1, 2].map((i) => t[i] * Math.cos(turn) + b[i] * Math.sin(turn));
+    // the skin is two triangles, not a smooth sheet: stand on the one that is really there, deep enough to bury the whole foot
+    const [o, p, q, s, w] = u + v < 1 ? [quad[0], quad[2], quad[1], u, v] : [quad[3], quad[1], quad[2], 1 - u, 1 - v];
+    const pq = [0, 1, 2].map((i) => p[i] - o[i]), oq = [0, 1, 2].map((i) => q[i] - o[i]), slope = [0, 1, 2].map((i) => pq[(i + 1) % 3] * oq[(i + 2) % 3] - pq[(i + 2) % 3] * oq[(i + 1) % 3]);
+    const dot = (x: readonly number[], y: readonly number[]) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2], outward = (dot(slope, n) < 0 ? -1 : 1) / (Math.hypot(...slope) || 1);
+    // a crystal too long for its place lies over further, and only then is shorter
+    const up = Math.min(Math.cos(lean), (cap - wide) / length), out = Math.sqrt(1 - up * up);
+    // never lean into rising rock: go the other way, and where that is no better stand square to the face
+    const lay = (way: number) => [0, 1, 2].map((i) => n[i] * up + flat[i] * out * way), rise = (x: number[]) => dot(x, slope) * outward;
+    let d = lay(1);
+    if (rise(d) < 0.3) d = lay(-1);
+    if (rise(d) < 0.3) d = slope.map((x) => x * outward);
+    const aside = Math.abs(dot(d, t)) < 0.8 ? t : b, on = dot(d, aside), rest = Math.sqrt(1 - on * on), e = aside.map((x, i) => (x - d[i] * on) / rest);
+    const f = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
+    const stand = [0, 1, 2].map((i) => o[i] + (p[i] - o[i]) * s + (q[i] - o[i]) * w), over = dot(d, n);
+    // however the rock bulges there, it may reach no farther than `cap` from the block's own face
+    if (over > 0) length = Math.max(0.03, Math.min(length, (Math.round(dot(quad[0], n)) + cap - dot(stand, n) - wide) / over));
+    const root = stand.map((x, i) => x - d[i] * sunk);
+    const ring = (along: number, size: number, i: number) => { const a = (i + h(5)) / sides * 6.283, x = Math.cos(a) * size, y = Math.sin(a) * size; return [0, 1, 2].map((q) => root[q] + d[q] * along + e[q] * x + f[q] * y); };
+    const neck = sunk + length * (0.6 + 0.14 * h(6)), tip = [0, 1, 2].map((q) => root[q] + d[q] * (sunk + length) + e[q] * wide * 0.3 * (h(7) - 0.5));
+    const face = (p: number[][], glow: number[], cut: number) => {
+      const [x, y, z] = [0, 1, 2].map((q) => { const a = (q + 1) % 3, w = (q + 2) % 3; return (p[1][a] - p[0][a]) * (p[2][w] - p[0][w]) - (p[1][w] - p[0][w]) * (p[2][a] - p[0][a]); });
+      const long = Math.hypot(x, y, z) || 1, at = g.position.length / 3;
+      p.forEach((v, i) => {
+        g.position.push(...v); g.normal.push(x / long, y / long, z / long);
+        const tone = [c.r * glow[i], c.g * glow[i], c.b * glow[i]];
+        g.color.push(...tone); g.own.push(...tone);
+        g.dig.push(1, lit[0], lit[1], 1); g.at.push(0, 0, 0); g.kind.push(0, 0, 0, 2); g.vein.push(c.r, c.g, c.b, cut);
+      });
+      g.index.push(at, at + 1, at + 2); if (p.length > 3) g.index.push(at, at + 2, at + 3);
+    };
+    for (let i = 0; i < sides; i++) {
+      const cut = rnd(100 + k * 12 + i);
+      if (!tall) { face([ring(0, wide * 1.15, i), ring(0, wide * 1.15, i + 1), tip], [0.22, 0.22, 1], cut); continue; }
+      face([ring(0, wide * 0.85, i), ring(0, wide * 0.85, i + 1), ring(neck, wide, i + 1), ring(neck, wide, i)], [0.2, 0.2, 0.62, 0.62], cut);
+      face([ring(neck, wide, i), ring(neck, wide, i + 1), tip], [0.62, 0.62, 1.05], 1 - cut);
+    }
+  }
+}
 const tint = new Map<Matter, THREE.Color>();
 const tintOf = (m: Matter) => {
   let c = tint.get(m);
@@ -106,7 +159,8 @@ const tintOf = (m: Matter) => {
 
 export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: number) => Lawn): Built {
   const i0 = piece[0] * PIECE - 1, j0 = piece[1] * PIECE - 1, l0 = piece[2] * PIECE - 1;
-  const out: Built = { rock: { position: [], normal: [], color: [], own: [], dig: [], at: [], kind: [], vein: [], index: [] }, lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [] };
+  const skin = (): Skin => ({ position: [], normal: [], color: [], own: [], dig: [], at: [], kind: [], vein: [], index: [] });
+  const out: Built = { rock: skin(), gem: skin(), lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [] };
   const solid = new Uint8Array(N * N * N), plain = new Uint8Array(N * N * N);
   const n3 = (a: number, b: number, c: number) => (a * N + b) * N + c;
   let filled = 0;
@@ -183,7 +237,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
         rocky += MATTER[m].rock; ground++;
         const k = m === "granite" ? 0 : m === "slate" ? 1 : m === "basalt" ? 2 : -1;
         if (k >= 0) kind[k]++;
-        if (isOre(m)) { const o = oreOf(m); vein[0] += o.r; vein[1] += o.g; vein[2] += o.b; vein[3]++; }
+        if (isOre(m) && !isGem(m)) { const o = oreOf(m); vein[0] += o.r; vein[1] += o.g; vein[2] += o.b; vein[3]++; }
       } else { const [s, w] = light(i0 + da, j0 + db, l0 + dc); sun += s; glow += w; air++; }
     }
     ground ||= 1; air ||= 1;
@@ -198,8 +252,9 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     g.own.push(mine.r * shade, mine.g * shade, mine.b * shade);
     g.dig.push(rocky / ground, sun / air * nook, glow / air * nook, MATTER[own].rock);
     g.at.push((i0 + a) & 1, (j0 + b) & 1, (l0 + c) & 1);
-    g.kind.push(kind[0] / ground, kind[1] / ground, kind[2] / ground, isOre(own) ? 1 : 0);
-    g.vein.push(vein[0] / ground, vein[1] / ground, vein[2] / ground, vein[3] / ground);
+    g.kind.push(kind[0] / ground, kind[1] / ground, kind[2] / ground, isGem(own) ? -1 : isOre(own) ? 1 : 0);
+    if (isGem(own)) { const o = oreOf(own); g.vein.push(o.r, o.g, o.b, 0); }
+    else g.vein.push(vein[0] / ground, vein[1] / ground, vein[2] / ground, vein[3] / ground);
     rockIds.set(id, n);
     return n;
   };
@@ -233,6 +288,10 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
       if (lawn) continue;
       if (!m || !isOre(m)) continue;
       const s = up ? 1 : -1, [ai, aj, al] = up ? [i + da, j + db, l + dc] : [i, j, l], lit = light(ai, aj, al);
+      if (isGem(m)) {
+        crystals(out.gem, m, q.map((n) => out.rock.position.slice(n * 3, n * 3 + 3)), [da * s, db * s, dc * s], lit, (n) => hash3(oi * 3 + da, oj * 3 + db, ol * 3 + dc, (up ? 200 : 600) + n));
+        continue;
+      }
       out.ore.push({ x: oi + 0.5 + da * s * 0.46, y: oj + 0.5 + db * s * 0.46, z: ol + 0.5 + dc * s * 0.46, nx: da * s, ny: db * s, nz: dc * s,
         matter: m, light: Math.max(lit[0], lit[1]), key: hash3(oi * 3 + da, oj * 3 + db, ol * 3 + dc, up ? 97 : 98) });
     }
@@ -259,6 +318,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - the line wanders, and goes round a stone, never through one; it must not follow the slabs, or soil rings each of them
  * - stones shrink away as the rock takes over, small ones and boulders alike, so that nothing is ever cut through; gravel is 0.35 rock by itself and keeps all of its own
  * - ore runs through its rock in veins that swell and pinch out, with flecks beside them; it takes the light and shade of the rock it lies in, and glints in the lamp
+ * - gems have no veins: their block is a dark pocket crusted with small crystal, and the crystals that stand in it are flat-sided, dark at the root and bright at the tip
  * - (the picture fades every slab to dark at its edge, split or not: that is divided out again, or it reads as mortar)
  * - hewn faces: the distance to a crack climbs evenly to a ridge, so its slope is a flat plane that turns sharply at each ridge, as rock broken by a pick does; read a little way up the wall, large and small, always on one side (a blend of sides has no slope), for the screen's own slopes come in blocks of four pixels and draw stairs; some of the wall stays calm
  * - a pixel is worked out as earth or as rock, both only along the join (what takes a derivative stays outside the two)
@@ -478,7 +538,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.145, 0.108, 0.08), stone * (1.0 - rock));
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.5, 0.7, rock));
         diffuseColor.rgb = (diffuseColor.rgb + vec3(0.035, 0.032, 0.05) * rock) * mix(earth, cliff, rock);
-        float rich = mix(vDigVein.w, vDigKind.w, itself) * rock;
+        float rich = mix(vDigVein.w, max(vDigKind.w, 0.0), itself) * rock;
         if (rich > 0.02) {
           float flow = dot(vDigW, vec3(0.9, 1.5, 0.7)) + 0.55 * sin(dot(vDigW, vec3(1.7, -1.3, 2.1))) + 0.2 * sin(dot(vDigW, vec3(-4.1, 3.3, 4.7))) + (e.a - 0.4) * 0.5;
           float cross1 = dot(vDigW, vec3(-1.3, 0.8, 1.6)) + 0.4 * sin(dot(vDigW, vec3(2.3, 2.9, -1.9))) + (e.a - 0.4) * 0.6;
@@ -495,10 +555,23 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
           diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.4 * shade), mix(vec3(dot(metal, vec3(0.34))), metal, 0.82) * facet, ore * 0.93);
           digMetal = (metal * 0.7 + 0.3) * ore * facet;
         }
+        if (vDigKind.w < -0.5) {
+          float pocket = smoothstep(0.3, 0.7, itself + (slab - 0.5) * 0.35 + (f.a - 0.48) * 0.5 * close) * rock;
+          float druse = pocket * smoothstep(0.5, 0.66, mix(slab, crumb.b * 0.6 + f.a * 0.45, close));
+          diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), vDigVein.rgb * 0.12 + 0.26, pocket), vDigVein.rgb * (0.08 + 0.22 * slab), druse * 0.4);
+          digMetal = vDigVein.rgb * druse * 0.6;
+        }
         vec2 b = (e.gb - 0.5) * 2.0 * mix(0.6 - stone * 0.45, 0.16, rock)
           + (crumb.gb - 0.5) * close * mix(1.2 * (1.0 - stone), 0.12, rock);
         b += tilt * rock;
         digBump = vec3(0.0, b.y, b.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(b.x, b.y, 0.0) * w.z + cut;
+        if (vDigKind.w > 1.5) {
+          vec3 see = normalize(cameraPosition - vDigW);
+          float edge = 1.0 - abs(dot(see, vDigN));
+          diffuseColor.rgb = vDigOwn * max(0.3 + 0.95 * vDigVein.w + k.r * 0.4 + ((f.a - 0.48) * 0.8 + (crumb.b - 0.5) * 0.7) * close, 0.18) + (vDigVein.rgb * 0.45 + 0.03) * edge * edge * edge;
+          digBump = vec3(0.0);
+          digMetal = vDigVein.rgb * 0.9 + 0.35;
+        }
       }`)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal += (viewMatrix * vec4(digBump, 0.0)).xyz * 0.9;\nnormal = dot(normal, normal) > 0.0001 ? normalize(normal) : vec3(0.0, 0.0, 1.0);")
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
@@ -519,7 +592,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         }
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-92";
+  mat.customProgramCacheKey = () => "dug-ground-104";
   return mat;
 }
 
@@ -638,7 +711,10 @@ export class DigView {
       this.group.add(m);
       return m;
     };
-    slot.rock = mesh(b.rock, [["dig", b.rock.dig, 4], ["own", b.rock.own, 3], ["at", b.rock.at, 3], ["kind", b.rock.kind, 4], ["vein", b.rock.vein, 4]], this.rockMaterial);
+    // crystals join the rock they stand on: one mesh, so they cost no draw of their own
+    const first = b.rock.position.length / 3, all = <K extends keyof Skin>(k: K) => b.rock[k].concat(b.gem[k]);
+    const rock = b.gem.index.length ? { position: all("position"), normal: all("normal"), color: all("color"), own: all("own"), dig: all("dig"), at: all("at"), kind: all("kind"), vein: all("vein"), index: b.rock.index.concat(b.gem.index.map((i) => i + first)) } : b.rock;
+    slot.rock = mesh(rock, [["dig", rock.dig, 4], ["own", rock.own, 3], ["at", rock.at, 3], ["kind", rock.kind, 4], ["vein", rock.vein, 4]], this.rockMaterial);
     slot.lawn = mesh(b.lawn, [["splat", b.lawn.splat, 3]], this.opts.lawnMaterial);
     this.lumpsStale = true;
   }

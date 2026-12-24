@@ -126,9 +126,94 @@ test("a dug-out vein carries its own ore's colour, and bare rock away from ore c
     for (let v = 0; v < n; v++) {
       const [r, g, b, share] = rock.vein.slice(v * 4, v * 4 + 4);
       assert.ok(share >= 0 && share <= 1);
-      if (rock.kind[v * 4 + 3]) { assert.ok(share > 0, "a corner of an ore block with no ore in it"); ore++; }
-      if (!share) { assert.deepEqual([r, g, b], [0, 0, 0]); bare++; }
+      if (rock.kind[v * 4 + 3] > 0) { assert.ok(share > 0, "a corner of an ore block with no ore in it"); ore++; }
+      if (!share && rock.kind[v * 4 + 3] >= 0) { assert.deepEqual([r, g, b], [0, 0, 0]); bare++; }
     }
   }
   assert.ok(ore >= 4 && bare > 0, ore + " ore corners, " + bare + " bare");
+});
+
+/** Where a line first meets the skin, and whether it is leaving the rock there. */
+function leaves(parts: Built[], from: number[], way: number[]) {
+  let first = Infinity, out = false;
+  for (const { rock: g } of parts) for (let t = 0; t < g.index.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((e) => g.position.slice(g.index[t + e] * 3, g.index[t + e] * 3 + 3));
+    if (Math.abs(a[0] - from[0]) > 2.5 || Math.abs(a[1] - from[1]) > 2.5 || Math.abs(a[2] - from[2]) > 2.5) continue;
+    const sub = (p: number[], q: number[]) => p.map((v, k) => v - q[k]), dot = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    const cross = (p: number[], q: number[]) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    const e1 = sub(b, a), e2 = sub(c, a), h = cross(way, e2), det = dot(e1, h);
+    if (Math.abs(det) < 1e-9) continue;
+    const s = sub(from, a), u = dot(s, h) / det, q = cross(s, e1), v = dot(way, q) / det, d = dot(e2, q) / det;
+    if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6 || d < 0 || d >= first) continue;
+    first = d; out = dot(cross(e1, e2), way) > 0;
+  }
+  return out;
+}
+
+test("every crystal is rooted in the rock it stands on, and shows its outside", () => {
+  let seen = 0, loose = 0;
+  for (let seed = 1; seed < 9; seed++) for (const along of [0, 1, 2]) {
+    const f = new DigField(() => 40, bounds, () => null, seed);
+    let hit: Cell | null = null;
+    for (let j = 28; j > 5 && !hit; j--) for (let i = -30; i < 30 && !hit; i++) for (let l = -30; l < 30 && !hit; l++) if (/ruby|sapphire|amethyst/.test(f.matter(i, j, l) ?? "") && f.solid(i, j, l)) hit = [i, j, l];
+    if (!hit) continue;
+    for (let n = -3; n <= 3; n++) f.dig([0, 1, 2].map((k) => hit![k] + (k === along ? n : 0)) as unknown as Cell);
+    const parts = around(f, hit);
+    for (const { gem: g } of parts) for (let v = 0, end = g.position.length / 3; v < end;) {
+      // a crystal's faces follow one another and all meet at its tip, the last corner of each second or only face
+      const at = (n: number) => g.position.slice(n * 3, n * 3 + 3), size = v % 273 < 168 ? 42 : 15, step = size === 42 ? 7 : 3;
+      const feet = Array.from({ length: size / step }, (_, n) => at(v + n * step)), tip = at(v + size - 1);
+      const foot = [0, 1, 2].map((k) => feet.reduce((sum, p) => sum + p[k], 0) / feet.length), way = tip.map((q, k) => q - foot[k]);
+      assert.deepEqual(at(v + step - 1), tip);
+      feet.forEach((p, n) => {
+        const w = v + n * step, next = at(w + 1), mid = p.map((q, k) => (q + next[k]) / 2 - foot[k]);
+        assert.ok(mid[0] * g.normal[w * 3] + mid[1] * g.normal[w * 3 + 1] + mid[2] * g.normal[w * 3 + 2] > 0, "a crystal turned inside out");
+      });
+      seen++; if (!leaves(parts, foot, way)) loose++;
+      v += size;
+    }
+  }
+  assert.ok(seen > 1000);
+  assert.equal(loose, 0, loose + " of " + seen + " crystals hang in the air");
+});
+
+test("gems stand out of the rock as whole crystals, always the same ones, and none reaches the eye", () => {
+  const near = 0.045, tall = Math.tan(70 * Math.PI / 360), lens = near * Math.hypot(1, tall, tall * 844 / 390);
+  const gems = new Set(["ruby", "sapphire", "amethyst"]);
+  let holes = 0, closest = Infinity;
+  // the last three hold gems on bulging rock, where a crystal once came within 6 cm
+  for (const seed of [1, 2, 3, 4, 5, 6, 38, 120, 121]) {
+    const f = new DigField(() => 40, bounds, () => null, seed);
+    let hit: Cell | null = null;
+    for (let j = 28 - seed % 14; j > 2 && !hit; j--) for (let i = -30; i < 30 && !hit; i++) for (let l = -30; l < 30 && !hit; l++) if (gems.has(f.matter(i, j, l) ?? "") && f.solid(i, j, l)) hit = [i, j, l];
+    if (!hit) continue;
+    holes++;
+    // a man-high tunnel through the middle of the gems, so they show on the walls, the roof and the floor
+    const [i, j, l] = hit;
+    for (let n = -3; n <= 3; n++) for (const y of [j, j + 1]) f.dig(seed % 2 ? [i + n, y, l] : [i, y, l + n]);
+    const parts = around(f, hit), again = around(f, hit), gem = parts.filter((p) => p.gem.index.length);
+    assert.ok(gem.length, "no crystals on dug-out gems, seed " + seed);
+    assert.deepEqual(parts.map((p) => p.gem.position), again.map((p) => p.gem.position));
+    for (const p of parts) for (const o of p.ore) assert.ok(!gems.has(o.matter), "a lump of ore where crystals stand");
+    for (const { gem: g } of gem) {
+      const n = g.position.length / 3;
+      assert.deepEqual([g.normal.length, g.color.length, g.own.length, g.dig.length, g.at.length, g.kind.length, g.vein.length].map((v) => v / n), [3, 3, 3, 4, 3, 4, 4]);
+      assert.ok(Math.max(...g.index) < n && g.position.every(Number.isFinite) && g.normal.every(Number.isFinite));
+      for (let v = 0; v < n; v += 1) assert.equal(g.kind[v * 4 + 3], 2);
+      for (let k = -3; k <= 3; k++) for (const [ox, oz] of [[0.32, 0.32], [0.68, 0.32], [0.5, 0.68], [0.68, 0.68], [0.5, 0.5]]) {
+        const x = i + ox + (seed % 2 ? k : 0), z = l + oz + (seed % 2 ? 0 : k), y = f.roof(x, j + 0.5, z) - EYE_GAP, at = f.eye(x, y, z);
+        for (let t = 0; t < g.index.length; t += 3) {
+          const [a, b, c] = [0, 1, 2].map((e) => g.index[t + e] * 3);
+          // corners, and points across the face
+          for (const [p, q] of [[0, 0], [1, 0], [0, 1], [0.33, 0.33], [0.5, 0.5], [0.5, 0], [0, 0.5]]) {
+            const w = [0, 1, 2].map((m) => g.position[a + m] + (g.position[b + m] - g.position[a + m]) * p + (g.position[c + m] - g.position[a + m]) * q);
+            closest = Math.min(closest, Math.hypot(w[0] - at.x, w[1] - y, w[2] - at.z));
+          }
+        }
+      }
+    }
+  }
+  assert.ok(holes >= 4, "gems found in only " + holes + " worlds");
+  assert.ok(closest > lens, `a crystal ${closest.toFixed(3)} m from the eye, and the lens reaches ${lens.toFixed(3)}`);
+  console.log("nearest crystal to the eye", closest.toFixed(3), "lens", lens.toFixed(3));
 });

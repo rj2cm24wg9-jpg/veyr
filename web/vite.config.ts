@@ -70,6 +70,8 @@ export default defineConfig({
           if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble)|woodcutting|fibre)\.ts$/.test(id)) return "hearthfen";
           // its people: their rounds, their evening, their name plates and their bodies
           if (/\/src\/game\/(play\/(village-[^/]+|npc-plates)|engine\/crowd)\.ts$/.test(id)) return "hearthfen";
+          // its houses and what they are made of: with the kit they are built from, which this chunk already carries, so no two chunks need each other to start
+          if (/\/src\/game\/look\/(fabric|lay|homes|walls)\.ts$/.test(id)) return "hearthfen";
           // the sky's shaders and the fireflies: the same arrangement, for the same budget
           if (/\/src\/game\/engine\/(sky|sky-dusk|sky-phase|fireflies)\.ts$/.test(id)) return "sky";
           // The fire library is third-party and seldom changes: its own cached chunk, loaded with the game as before.

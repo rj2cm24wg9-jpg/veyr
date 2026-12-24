@@ -1,3 +1,4 @@
+import { buttress, corbels, loop, merlon } from "../../look/walls";
 import * as THREE from "three";
 import { lowTier } from "../../engine/lowTier";
 import { bouldersOf, bushesOf, logsOf, stand, stumpsOf } from "../../look/grove";
@@ -271,7 +272,7 @@ function cylUV(rt: number, rb: number, h: number, seg: number) {
   const g = new THREE.CylinderGeometry(rt, rb, h, seg);
   const uv = g.getAttribute("uv");
   const around = (Math.PI * (rt + rb)) / 2;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * around, uv.getY(i) * (h / 2));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(around / 2)), uv.getY(i) * (h / 2));
   return g;
 }
 
@@ -354,7 +355,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     cyl("stone", rad + 0.25, rad + 0.25, 0.5, 14, f, 0, tall - 0.4, 0, 0xd8d0c0);
     for (let k = 0; k < 10; k++) {
       const q = (k / 10) * Math.PI * 2;
-      box("stone", 0.8, 0.9, 0.5, f, Math.cos(q) * (rad + 0.05), tall + 0.3, Math.sin(q) * (rad + 0.05), 0, -q + Math.PI / 2, 0);
+      merlon(ctx, f, 0.8, 0.9, 0.5, Math.cos(q) * (rad + 0.05), tall + 0.3, Math.sin(q) * (rad + 0.05), -q + Math.PI / 2);
     }
     if (roof) put(ctx, "shingle", new THREE.ConeGeometry(rad + 0.7, rad * 1.6, 12), f, 0, tall + 0.2 + rad * 0.8, 0, 0, 0, 0, T.slate);
     // arrow slits
@@ -386,7 +387,11 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
         box("stone", len, 0.35, WALL_T + 0.3, f, 0, H - 0.6, 0, 0, 0, 0, 0xd8d0c0);
         box("stone", len, 0.6, 0.35, f, 0, H + 0.2, WALL_T / 2 - 0.1);
         const m = Math.max(2, Math.round(len / 1.8));
-        for (let k = 0; k < m; k++) box("stone", 0.85, 0.95, 0.5, f, -len / 2 + (len / m) * (k + 0.5), H + 0.45, -WALL_T / 2 + 0.25);
+        for (let k = 0; k < m; k++) merlon(ctx, f, 0.85, 0.95, 0.5, -len / 2 + (len / m) * (k + 0.5), H + 0.45, -WALL_T / 2 + 0.25);
+        buttress(ctx, f, len / 2 - 0.25, -WALL_T / 2, -1, H - 1.6, 0.72);
+        corbels(ctx, f, len, H - 0.75, -WALL_T / 2, -1);
+        corbels(ctx, f, len, H - 0.75, WALL_T / 2, 1);
+        loop(ctx, f, 0, H * 0.62, -WALL_T / 2, -1);
         col.box(W(cx), cz, len + 0.2, WALL_T + 0.5, wallRot(am));
       }
     }

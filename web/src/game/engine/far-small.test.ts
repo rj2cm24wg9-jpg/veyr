@@ -22,7 +22,10 @@ function land() {
     scene.updateMatrixWorld(true);
     for (let i = 0; i < turns; i++) far.update(camera);
   };
-  const drawn = (m: THREE.Object3D) => m.layers.test(new THREE.PerspectiveCamera().layers);
+  /** by itself, or in the one mesh that draws all that look like it (together.ts) */
+  const drawn = (m: THREE.Object3D) =>
+    m.layers.test(new THREE.PerspectiveCamera().layers) ||
+    far.children.some((b) => (b as unknown as { members: { mesh: THREE.Object3D; shape: number }[] }).members.some((q) => q.mesh === m && (b as THREE.BatchedMesh).getVisibleAt(q.shape)));
   return { scene, root, put, far, from, drawn };
 }
 

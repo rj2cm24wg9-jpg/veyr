@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { breathe, canThin, isThinned, thinFarThing } from "./far-body.ts";
 import { lowTier } from "./lowTier.ts";
+import { HIDDEN, Together } from "./together.ts";
 
 /**
  * Low tier: down a long road the phone still draws every bench plank and signboard two hundred metres off, each a draw of
@@ -19,7 +20,6 @@ const BACK = 1.15;
 const LARGEST = 6;
 /** a person or a beast is about this broad for their height */
 const BUILD = 0.4;
-const HIDDEN = 31;
 /** metres: a creature is given its far shapes out here, never the player or anyone at hand */
 const AWAY = 20;
 
@@ -52,6 +52,8 @@ export class FarSmall extends THREE.Object3D {
   /** heavy things found and not yet given their far shapes */
   private heavy: THREE.Mesh[] = [];
   private thinning = false;
+  /** small things that look alike are drawn as one */
+  private together: Together;
   private land: THREE.Object3D;
   private screenHeight: () => number;
 
@@ -60,14 +62,24 @@ export class FarSmall extends THREE.Object3D {
     this.land = land;
     this.screenHeight = screenHeight;
     this.name = "far-small";
+    this.together = new Together(land, this);
+    if (!lowTier()) return;
+    // once through it all while the land is still loading, so that what is joined is made ready with the rest
+    land.updateWorldMatrix(true, true);
+    this.look(Infinity, false);
   }
 
   /** called by the renderer for each camera that draws the land */
   update(camera: THREE.Camera) {
     if (!lowTier()) return this.showAll();
     eye.setFromMatrixPosition(camera.matrixWorld);
+    this.together.tidy();
     this.look(); // things are added and taken away as you play
-    if (this.calls++ % 6) return;
+    if (this.calls++ % 6 === 0) this.leaveOut(camera);
+    this.together.follow(this.hidden);
+  }
+
+  private leaveOut(camera: THREE.Camera) {
     const px = (this.screenHeight() * camera.projectionMatrix.elements[5]!) / 2;
     let top: THREE.Object3D = this.land;
     while (top.parent) top = top.parent;
@@ -86,15 +98,15 @@ export class FarSmall extends THREE.Object3D {
   }
 
   /** walks on through the land, a little each draw, and begins again when it has seen it all */
-  private look() {
+  private look(most = LOOKED, thin = true) {
     if (!this.ahead.length) this.ahead.push(this.land);
-    for (let n = 0; n < LOOKED && this.ahead.length; n++) {
+    for (let n = 0; n < most && this.ahead.length; n++) {
       const o = this.ahead.pop()!;
       if (!o.visible || (o as THREE.LOD).isLOD) continue;
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && (mesh.layers.isEnabled(0) || this.hidden.has(mesh)) && plain(mesh)) {
+      if (mesh.isMesh && (mesh.layers.isEnabled(0) || this.hidden.has(mesh) || this.together.has(mesh)) && plain(mesh)) {
         const width = breadth(mesh);
-        if (width > 0 && !this.asked.has(mesh) && canThin(mesh) && (!(mesh as THREE.SkinnedMesh).isSkinnedMesh || this.away(mesh) > AWAY)) {
+        if (thin && width > 0 && !this.asked.has(mesh) && canThin(mesh) && (!(mesh as THREE.SkinnedMesh).isSkinnedMesh || this.away(mesh) > AWAY)) {
           this.asked.add(mesh);
           this.heavy.push(mesh);
           if (!this.thinning) void this.thin();
@@ -111,6 +123,7 @@ export class FarSmall extends THREE.Object3D {
     this.found = [];
     const kept = new Set(this.things.map((t) => t.mesh));
     for (const mesh of this.hidden) if (!kept.has(mesh)) this.show(mesh);
+    this.together.sort(kept, this.hidden);
   }
 
   /** one after another: the heaviest take some tens of milliseconds, spread over a few frames, once for each kind of thing */
@@ -137,12 +150,13 @@ export class FarSmall extends THREE.Object3D {
   }
 
   private show(mesh: THREE.Mesh) {
-    mesh.layers.set(0);
     this.hidden.delete(mesh);
+    if (!this.together.has(mesh)) mesh.layers.set(0);
   }
 
   showAll() {
     for (const mesh of [...this.hidden]) this.show(mesh);
+    this.together.clear(this.hidden);
     this.calls = 0;
     this.ahead = [];
     this.found = [];

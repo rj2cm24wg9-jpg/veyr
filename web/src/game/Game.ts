@@ -115,6 +115,7 @@ import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { TerrainPickups } from "./play/terrain-pickups";
 import { Woodcutting } from "./woodcutting";
 import { weaponModel, shieldCode } from "./play/weapons";
+import { TrinketWear } from "./play/worn-trinket";
 import { Exchange } from "../net/exchange";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
@@ -1312,6 +1313,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stowedId: string | null = null;
   let stowSocketBone: THREE.Object3D | null = null;
   let stowSocketGroup: THREE.Group | null = null;
+  const trinketWear = new TrinketWear();
 
   // camera
   let hands: FirstPerson | null = null;
@@ -6976,6 +6978,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
     playerSkin?.sync();
+    trinketWear.update(items, playerRig, playerSkin, dt, hands?.["right"] ?? null);
   }
 
   function worldUpdate(dt: number, rdt: number) {

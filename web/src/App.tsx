@@ -26,8 +26,10 @@ import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
+import { emberSpent } from "./ui/emberSpent";
 import { staminaWinded } from "./ui/staminaWinded";
 import { healthLow } from "./ui/healthLow";
+import { bossFinishing } from "./ui/bossFinishing";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { GearCompare } from "./ui/GearCompare";
@@ -678,11 +680,14 @@ const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed",
 function Bar({ v, max, kind: kindGiven, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
   // Low health (still up, under 30%) reads as low on the HP bar only. Zero health stays a plain empty bar.
   const lowHp = kindGiven === "hp" && healthLow(v, max);
-  const kindIn = lowHp ? `${kindGiven} low` : kindGiven;
+  const kindLow = lowHp ? `${kindGiven} low` : kindGiven;
+  // Spent ember (mana <= 0) reads as spent. Any ember above zero returns the bar to normal. Other bars are unchanged.
+  const spent = kindLow === "mana" && emberSpent(v, max);
+  const kindIn = spent ? `${kindLow} spent` : kindLow;
   // Spent stamina (stam <= 0) reads as winded. Any recovery above the clear line returns the bar to normal. Other bars are unchanged.
   const winded = kindIn === "stam" && staminaWinded(v, max);
   const kind = winded ? `${kindIn} winded` : kindIn;
-  const base = `${aria ?? label}${lowHp ? ", low" : ""}`;
+  const base = `${aria ?? label}${lowHp ? ", low" : ""}${spent ? ", spent" : ""}`;
   const name = winded ? `${base}, spent, winded` : base;
   const shown = Math.ceil(v);
   return (
@@ -766,6 +771,15 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   useLayoutEffect(() => {
     xpRow.current?.classList.toggle("near", near);
   }, [near]);
+  // The plain health line stays on the progressbar so that readout stays pinned. Nearly beaten is that line plus the finishing suffix, written after React applies the base.
+  const bossBar = useRef<HTMLDivElement>(null);
+  const boss = hud.boss;
+  useLayoutEffect(() => {
+    const node = bossBar.current;
+    if (!node || !boss) return;
+    const plain = `${boss.name}, health ${boss.hp} of ${boss.max}`;
+    node.setAttribute("aria-label", bossFinishing(boss.hp, boss.max) ? `${plain}, nearly beaten` : plain);
+  }, [boss, boss?.hp, boss?.max, boss?.name]);
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
@@ -805,7 +819,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           {ref && !hud.boss && tracker}
         </div>
         {hud.boss ? (
-          <div className={`vm-boss${hasParty ? " has-party" : ""}`}>
+          <div className={`vm-boss${hasParty ? " has-party" : ""}${bossFinishing(hud.boss.hp, hud.boss.max) ? " is-finishing" : ""}`}>
             <div className="vm-boss-name">{hud.boss.name}</div>
             <div className="vm-boss-meter">
               <div
@@ -815,6 +829,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
                 aria-valuemin={0}
                 aria-valuemax={hud.boss.max}
                 aria-valuenow={hud.boss.hp}
+                ref={bossBar}
               >
                 <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
                 <span className="pip" style={{ left: "66%" }} />

@@ -111,7 +111,7 @@ test("Low gathers the ferns round the viewer into one draw, growing each in rath
   };
   setLowTierModels(() => true);
   try {
-    const { s, root } = sow(), mesh = root.children[0] as THREE.InstancedMesh, m = new THREE.Matrix4();
+    const { s, root } = sow(), mesh = root.children[0].children[0] as THREE.InstancedMesh, m = new THREE.Matrix4();
     assert.equal(root.children.length, 1);
     const shown = (x: number) => {
       s.cull(x, 0, 58);
@@ -187,4 +187,27 @@ test("Low: ferns sown along a road join the wood's one draw and show the whole w
   g.cull(0, 0, 58);
   assert.equal(g.mesh.count, 4);
   assert.equal(g.mesh.instanceMatrix.count, 4);
+});
+
+test("low: ferns behind the camera leave the draw, and come back with their own tone when it turns", () => {
+  const at = (z: number) => new THREE.Matrix4().makeTranslation(0, 0, z);
+  const g = new Gathered({ geo: fernGeo(), mat }, [at(-20), at(20)]);
+  g.add([at(-10)], [[2, 0.5, 0.25]]);
+  g.cull(0, 0, 58);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  const look = (z: number) => {
+    camera.lookAt(0, 0, z);
+    camera.updateMatrixWorld(true);
+    g.holder.update(camera);
+    return [g.mesh.count, g.mesh.visible, ...(g.mesh.instanceColor!.array as Float32Array).slice(0, g.mesh.count * 3)];
+  };
+  assert.deepEqual(look(-1), [2, true, 1, 1, 1, 2, 0.5, 0.25]);
+  assert.deepEqual(look(1), [1, true, 1, 1, 1]);
+  const sent = g.mesh.instanceMatrix.version;
+  look(1);
+  assert.equal(g.mesh.instanceMatrix.version, sent, "a still view sends nothing");
+  camera.position.y = 500;
+  assert.equal(look(1)[1], false, "none in view, no draw");
+  g.cull(0, 0, 0);
+  assert.equal(g.holder.visible, false);
 });

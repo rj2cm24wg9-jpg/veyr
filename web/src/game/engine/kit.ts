@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { fbm, noise2, range, rng, type Rand } from "./noise.ts";
 import { BRUSH_GLSL, brush } from "./brush.ts";
 import { lowTier } from "./lowTier.ts";
-import { leafTint, plantHash, treeHeight, WIND_GLSL } from "./wind.ts";
+import { leafTint, plantHash, treeHeight, WIND_GLSL, type Tint } from "./wind.ts";
 
 /**
  * Geometry kit. Every generated geometry carries position, normal, uv and color so
@@ -364,7 +364,7 @@ type Planted = { x: number; z: number; near: THREE.BufferGeometry; /** undefined
 /** Plants this much past the switch keep the detail they had, so standing on the line does not flicker. */
 const LOD_HOLD = 3;
 /** Past this (m) a tree whose far shape carries a `distant` one shows that: mist hides a third of its colour by then. */
-const LOD_DISTANT = 64;
+const LOD_DISTANT = 60;
 /** The camera moves this far (m) before plants are chosen again. */
 const LOD_STEP = 2;
 /** Moved this far (m) since a chunk was last chosen, or first seen: choose it at once (a teleport, a new zone). */
@@ -489,6 +489,8 @@ class PlantLod {
 
 const seen = new THREE.Matrix4();
 const view = new THREE.Frustum();
+/** round a fern's root, with room for its fronds in a gust */
+const fernBall = new THREE.Sphere(new THREE.Vector3(), 2.6);
 
 /**
  * Holds Low's chunks. One sphere round 64 m of wood crosses the view when none of its plants do, even with all of them
@@ -1098,9 +1100,17 @@ const grassBladeIndices = 18;
 /**
  * Low: the plants round the viewer as one draw, whichever blocks they were sown in. Each has its own distance to show
  * at, all of them near and fewer further off, and grows in over the last few metres, so none appears at full size.
+ * Those behind the camera are left out of the draw: `holder` is asked by the renderer before it looks at the mesh inside.
  */
 export class Gathered {
   readonly mesh: THREE.InstancedMesh;
+  readonly holder: THREE.LOD;
+  private tones: Float32Array;
+  /** the plants in range, grown to their distance, and which of them are in the draw now */
+  private close = new Float32Array(0);
+  private closeTones = new Float32Array(0);
+  private closeN = 0;
+  private drawn: number[] | null = null;
   private all: Float32Array;
   /** how far each shows, as a share of the distance asked for */
   private reach: Float32Array;
@@ -1112,33 +1122,79 @@ export class Gathered {
     this.n = plants.length;
     this.all = new Float32Array(this.n * 16);
     plants.forEach((m, i) => m.toArray(this.all, i * 16));
+    this.tones = new Float32Array(this.n * 3).fill(1);
     this.reach = Float32Array.from(plants, (m) => 0.45 + 0.55 * plantHash(m.elements[12], m.elements[14], 5));
     this.mesh = new THREE.InstancedMesh(part.geo, part.mat, this.n);
-    this.mesh.userData.gathered = this;
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.holder = new THREE.LOD();
+    this.holder.userData.gathered = this;
+    this.holder.add(this.mesh);
+    this.holder.update = (camera) => this.look(camera);
+    this.fit();
     this.mesh.count = 0;
     this.mesh.receiveShadow = part.receive !== false;
     this.mesh.boundingSphere = new THREE.Sphere();
   }
   /** More of the same plant, sown along something the player follows: these all show the whole way out. */
-  add(plants: THREE.Matrix4[]) {
-    const all = new Float32Array((this.n + plants.length) * 16), reach = new Float32Array(this.n + plants.length).fill(1);
+  add(plants: THREE.Matrix4[], tones?: readonly Tint[]) {
+    const n = this.n + plants.length, all = new Float32Array(n * 16), reach = new Float32Array(n).fill(1), tone = new Float32Array(n * 3).fill(1);
     all.set(this.all);
     reach.set(this.reach);
+    tone.set(this.tones);
     plants.forEach((m, i) => m.toArray(all, (this.n + i) * 16));
+    tones?.forEach((t, i) => tone.set(t, (this.n + i) * 3));
     this.all = all;
     this.reach = reach;
-    this.n = reach.length;
-    this.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(all.length), 16).setUsage(THREE.DynamicDrawUsage);
+    this.tones = tone;
+    this.n = n;
+    this.fit();
     this.mesh.count = 0;
     this.dist = -1;
   }
+  private fit() {
+    this.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 16), 16).setUsage(THREE.DynamicDrawUsage);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.close = new Float32Array(this.n * 16);
+    this.closeTones = new Float32Array(this.n * 3);
+    this.closeN = 0;
+  }
+  /** Put these of the plants in range in the draw; with no list, all of them. */
+  private show(which: number[] | null) {
+    const k = which ? which.length : this.closeN, at = this.mesh.instanceMatrix, tone = this.mesh.instanceColor!;
+    if (which) which.forEach((i, o) => {
+      at.array.set(this.close.subarray(i * 16, i * 16 + 16), o * 16);
+      tone.array.set(this.closeTones.subarray(i * 3, i * 3 + 3), o * 3);
+    });
+    else {
+      at.array.set(this.close.subarray(0, k * 16));
+      tone.array.set(this.closeTones.subarray(0, k * 3));
+    }
+    this.drawn = which;
+    this.mesh.count = k;
+    this.mesh.visible = k > 0;
+    if (!k) return;
+    for (const a of [at, tone]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, k * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+  private look(camera: THREE.Camera) {
+    if (this.dist <= 0 || !this.closeN) return;
+    view.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    const on: number[] = [];
+    for (let i = 0; i < this.closeN; i++) {
+      fernBall.center.fromArray(this.close, i * 16 + 12);
+      if (view.intersectsSphere(fernBall)) on.push(i);
+    }
+    if (!this.drawn || on.length !== this.drawn.length || on.some((i, o) => i !== this.drawn![o])) this.show(on);
+  }
   cull(px: number, pz: number, dist: number) {
-    if (dist <= 0) return void (this.mesh.visible = false);
+    if (dist <= 0) return void (this.holder.visible = this.mesh.visible = false);
+    this.holder.visible = true;
     this.mesh.visible = this.mesh.count > 0;
     if (dist === this.dist && Math.hypot(px - this.x, pz - this.z) < 0.75) return;
     this.x = px; this.z = pz; this.dist = dist;
-    const out = this.mesh.instanceMatrix.array as Float32Array, ball = this.mesh.boundingSphere!;
+    const out = this.close, ball = this.mesh.boundingSphere!;
     let k = 0, lo = Infinity, hi = -Infinity;
     for (let i = 0; i < this.n; i++) {
       const o = i * 16, x = this.all[o + 12], z = this.all[o + 14], d = Math.hypot(x - px, z - pz);
@@ -1146,17 +1202,15 @@ export class Gathered {
       const grown = Math.min(1, (dist * this.reach[i] - d) / 7);
       if (grown <= 0) continue;
       for (let c = 0; c < 16; c++) out[k * 16 + c] = this.all[o + c] * (c < 12 ? grown : 1);
+      this.closeTones.set(this.tones.subarray(i * 3, i * 3 + 3), k * 3);
       lo = Math.min(lo, this.all[o + 13]); hi = Math.max(hi, this.all[o + 13]);
       k++;
     }
-    this.mesh.count = k;
-    this.mesh.visible = k > 0;
+    this.closeN = k;
+    this.show(null);
     if (!k) return;
     ball.center.set(px, (lo + hi) / 2, pz);
     ball.radius = Math.hypot(dist, (hi - lo) / 2) + 3;
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, k * 16);
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -1196,7 +1250,8 @@ export class Scatter {
   build(parent: THREE.Object3D) {
     if (lowTier() && this.count && this.parts.length === 1 && this.parts[0].geo.userData.gather) {
       this.gathered = new Gathered(this.parts[0], [...this.items.values()].flat());
-      parent.add(tag(this.gathered.mesh, this.cat));
+      tag(this.gathered.mesh, this.cat);
+      parent.add(this.gathered.holder);
       this.items.clear();
       return;
     }

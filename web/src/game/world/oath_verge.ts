@@ -3,6 +3,7 @@ import { distToPolyline, rng } from "../engine/noise";
 import { fernGeo, type Gathered } from "../engine/kit";
 import { fernMaterial } from "../engine/materials";
 import { tag } from "../engine/tag";
+import type { Tint } from "../engine/wind";
 import { CLEARINGS, PATH_MAIN, PATH_SHRINE } from "./layout";
 
 /**
@@ -10,10 +11,20 @@ import { CLEARINGS, PATH_MAIN, PATH_SHRINE } from "./layout";
  * and the grove's edge but never the road or the fighting ground, and part for whoever wades in (engine/brush.ts).
  * One draw, and none from beyond the wood; on Low they join the one draw that wood's other ferns already make.
  */
+const PLAIN: Tint = [1, 1, 1];
 const GROVE = CLEARINGS.find((c) => c.name === "shrine")!;
 export const VERGE = { near: 1.9, far: 4.3, along: 105, ring: 34, sight: 58 } as const;
 
-export type Fern = { x: number; z: number; yaw: number; size: number };
+/**
+ * The climb to Cookie's gate, from the last root arch to the foot of his doors: bracken in drifts down both sides of the
+ * road, thick and then thin, so a gust can be seen coming up the hill to meet you.
+ */
+export const CLIMB = { from: 90, to: 154, near: 2.9, far: 10, drifts: 30, each: 8 } as const;
+
+/** What each drift has turned to, multiplied over the frond: moss, sage, honey, antique gold, copper. */
+const TURNED: readonly Tint[] = [[1, 1, 1], [1.55, 1.12, 0.5], [0.86, 0.96, 0.8], [1.8, 0.92, 0.42], [1.3, 1.1, 0.66], [2, 0.76, 0.4]];
+
+export type Fern = { x: number; z: number; yaw: number; size: number; tone?: Tint };
 
 export function vergeFerns(clear: (x: number, z: number) => boolean): Fern[] {
   const r = rng(0x0a7b), out: Fern[] = [];
@@ -37,18 +48,46 @@ export function vergeFerns(clear: (x: number, z: number) => boolean): Fern[] {
   return out;
 }
 
+export function climbFerns(clear: (x: number, z: number) => boolean): Fern[] {
+  const r = rng(0xc00c), out: Fern[] = [];
+  const road = PATH_MAIN.filter(([, z]) => z >= CLIMB.from && z <= CLIMB.to);
+  for (let i = 0; i < CLIMB.drifts; i++) {
+    const k = Math.min(road.length - 2, Math.floor(((i + r()) / CLIMB.drifts) * (road.length - 1))), [ax, az] = road[k], [bx, bz] = road[k + 1];
+    const len = Math.hypot(bx - ax, bz - az) || 1, side = i % 2 ? 1 : -1;
+    const ux = (bx - ax) / len, uz = (bz - az) / len, from = (off: number) => [ax - uz * side * off, az + ux * side * off] as const;
+    let edge: number = CLIMB.near; // the trodden ground widens and narrows up the hill: grow from wherever it ends
+    while (edge < CLIMB.far - 1 && !clear(...from(edge))) edge += 0.25;
+    const [cx, cz] = from(edge + 0.5);
+    const turned = TURNED[((i >> 1) + (i % 2) * 3) % TURNED.length]; // warm across from green, all the way up
+    for (let j = 0; j < CLIMB.each; j++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()), along = Math.sin(a) * d * 2.6, away = Math.cos(a) * d * 1.1;
+      const x = cx + ux * along - uz * side * away, z = cz + uz * along + ux * side * away;
+      const yaw = r() * Math.PI * 2, size = 1.75 - d * 0.6 + r() * 0.25; // tallest at a drift's heart
+      const way = distToPolyline(x, z, PATH_MAIN);
+      if (way < CLIMB.near || way > CLIMB.far || z > CLIMB.to || !clear(x, z) || out.some((f) => Math.hypot(f.x - x, f.z - z) < 0.65)) continue;
+      const lum = 0.88 + r() * 0.24;
+      out.push({ x, z, yaw, size, tone: [turned[0] * lum, turned[1] * lum, turned[2] * lum] });
+    }
+  }
+  return out;
+}
+
 export function buildOathVerge(parent: THREE.Object3D, groundAt: (x: number, z: number) => number, clear: (x: number, z: number) => boolean) {
-  const ferns = vergeFerns(clear);
+  for (const [name, ferns] of [["oath-verge", vergeFerns(clear)], ["castle-climb", climbFerns(clear)]] as const) plantFerns(parent, groundAt, name, ferns);
+}
+
+function plantFerns(parent: THREE.Object3D, groundAt: (x: number, z: number) => number, name: string, ferns: Fern[]) {
   if (!ferns.length) return;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
   const at = (f: Fern, x: number, y: number, z: number) => m.compose(p.set(f.x - x, groundAt(f.x, f.z) - y - 0.04, f.z - z), q.setFromAxisAngle(up, f.yaw), s.setScalar(f.size));
   const wood = parent.children.find((o) => o.userData.gathered)?.userData.gathered as Gathered | undefined;
-  if (wood) return wood.add(ferns.map((f) => at(f, 0, 0, 0).clone()));
+  if (wood) return wood.add(ferns.map((f) => at(f, 0, 0, 0).clone()), ferns.map((f) => f.tone ?? PLAIN));
   const cx = ferns.reduce((s, f) => s + f.x, 0) / ferns.length, cz = ferns.reduce((s, f) => s + f.z, 0) / ferns.length, cy = groundAt(cx, cz);
   const mesh = new THREE.InstancedMesh(fernGeo(), fernMaterial(), ferns.length);
-  mesh.name = "oath-verge";
+  mesh.name = name;
   mesh.receiveShadow = true;
   ferns.forEach((f, i) => mesh.setMatrixAt(i, at(f, cx, cy, cz)));
+  if (ferns[0].tone) mesh.instanceColor = new THREE.InstancedBufferAttribute(Float32Array.from(ferns.flatMap((f) => [...(f.tone ?? PLAIN)])), 3);
   mesh.computeBoundingSphere();
   const lod = tag(new THREE.LOD(), "foliage", "over");
   lod.position.set(cx, cy, cz);

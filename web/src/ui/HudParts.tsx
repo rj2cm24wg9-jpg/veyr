@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { WornMark } from "./WornMark";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
-/** The player's emblem beside their name: a hooded walker in a bronze ring. The game keeps no face art, so this is one drawn mark for every character. */
+/** The player's emblem beside their name: a hooded walker in a bronze ring. The game keeps no face art, so this is one drawn mark for every character. What they wear for a trinket hangs beside it. */
 export function Portrait() {
   return (
+    <>
     <span className="vm-portrait" aria-hidden="true">
       <svg viewBox="0 0 48 48">
         <path d="M24 5 C13 5 9 15 10 25 C8 32 6 38 4 46 L44 46 C42 38 40 32 38 25 C39 15 35 5 24 5 Z" fill="#2a221a" stroke="#0d0a08" strokeWidth="1.5" />
@@ -14,6 +16,8 @@ export function Portrait() {
         <path d="M18 29 C20 35 28 35 30 29 C29 33 27 37 24 37 C21 37 19 33 18 29 Z" fill="#3a2a1c" />
       </svg>
     </span>
+    <WornMark />
+    </>
   );
 }
 

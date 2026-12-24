@@ -30,6 +30,12 @@ test("a hint fits a phone line: short land names, and no shop in another land", 
   assert.equal(materialHint("herb_marigold"), "Gather in the Medieval Kingdom · also sold at Harrenvale Market");
 });
 
+test("the caves' own materials: a pick you can have first, and creatures by name", () => {
+  assert.equal(materialHint("mat_emberite"), "Mine a seam in Emberdeep with a Fangbreaker Pickaxe");
+  assert.match(materialHint("mat_spider_silk")!, /^Dropped by Cave Spider in/);
+  for (const r of RECIPES) for (const i of r.inputs) assert.doesNotMatch(materialHint(i.id)!, /_/, i.id);
+});
+
 test("every station a recipe asks for says where to walk, the one in this land first", () => {
   for (const r of RECIPES) if (r.station !== "hand") assert.ok(stationHint(r.station), r.id + " at " + r.station);
   assert.equal(stationHint("forge", "over"), "Mara's Forge in Hearthfen");

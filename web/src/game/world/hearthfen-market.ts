@@ -8,7 +8,7 @@ import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
 import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
-import { BOARD_FACES, buildBoard, BOARD, buildTags, corrinStock, groundBoards, postBoards } from "./hearthfen-stock.ts";
+import { BOARD_FACES, buildBoard, BOARD, buildTags, corrinStock, groundBoards, postBoards, wanted } from "./hearthfen-stock.ts";
 import { SWAY_REACH, Sway, buildSway, type Hung } from "./hearthfen-sway.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
@@ -74,11 +74,23 @@ const titled = (words: string) => words.toLowerCase().replace(/(^| )./g, (c) => 
 /** What the market post says once you have sold Corrin something: what he has of it, and the pick that comes next. */
 function receipt() {
   const over = corrinStock.over(), item = over ?? corrinStock.latest();
+  const next = corrinStock.left.wpn_stone_pick ? "Stone Pick: 3 flint, 2 wood, 1 fibre." : "Copper needs a Stone Pick or better.";
+  // today's want is told while it is the newest thing sold, or the only one
+  if (corrinStock.wantMet() && (corrinStock.wantNewest() || !item)) {
+    const name = titled(WANT_WORDS[wanted()].join(" "));
+    return { tag: `${name} sold`, text: `Corrin has today's ${name}. ${next}` };
+  }
   if (!item) return;
   const name = titled(CHALK_WORDS[item].join(" "));
-  const next = corrinStock.left.wpn_stone_pick ? "Stone Pick: 3 flint, 2 wood, 1 fibre." : "Copper needs a Stone Pick or better.";
   if (over) return { tag: `${name} sold`, text: `${name} sold, counter full. ${next}` };
   return { tag: `${name} back`, text: `${corrinStock.yours(item)} ${name} back, ${corrinStock.left[item]} on his counter. ${next}` };
+}
+
+/** What the market post says with nothing sold to tell of: the windfall while there is one, and today's want. */
+function market(given: boolean) {
+  const want = corrinStock.wantOpen() ? titled(WANT_WORDS[wanted()].join(" ")) : undefined;
+  if (!given) return want ? `Wanted today: ${want}. Corrin's apples are down: five into his barrow.` : "Corrin's apples are down in the lane. Gather five into his barrow.";
+  return want ? `Corrin trades. Wants ${want} today. Stone Pick: 3 flint, 2 wood, 1 fibre.` : READS.trade(false);
 }
 
 /** The signposts as things to press. A reading gives way to any person, station or find in reach. */
@@ -90,7 +102,7 @@ export function signReads(say: (text: string) => void, gateOpen: () => boolean) 
       return sold ? `${titled(WORDS[mark])} · ${sold.tag}` : `Read the sign · ${titled(WORDS[mark])}`; // the desk's button cuts a long one off
     },
     // the market post tells of what you last sold him, then of the windfall while there is one
-    act: () => say((mark === "trade" && receipt()?.text) || (mark === "trade" && !windfall.given ? "Corrin's apples are down in the lane. Gather five into his barrow." : READS[mark as keyof typeof READS](gateOpen()))),
+    act: () => say(mark === "trade" ? receipt()?.text ?? market(windfall.given) : READS[mark as keyof typeof READS](gateOpen())),
   }));
   return [...signs, ...windfall.uses(say)];
 }
@@ -119,8 +131,9 @@ export const PAPERS = [
 ] as const;
 const SHEET = { w: 1024, h: 640 };
 /** The chalkboard at Corrin's stall: a face for each of BOARD_FACES, side by side along the foot of the sheet. */
-const CHALK = [0, 512, 170 * BOARD_FACES.length, 128] as const;
+const FACE_W = 146, CHALK = [0, 512, FACE_W * BOARD_FACES.length, 128] as const;
 const CHALK_WORDS: Record<string, readonly string[]> = { mat_leather: ["LEATHER"], cons_bandage: ["BANDAGE"], mat_fibre: ["FIBRE"], wpn_stone_pick: ["STONE", "PICK"], wpn_hunting_bow: ["HUNTING", "BOW"] };
+const WANT_WORDS: Record<ReturnType<typeof wanted>, readonly string[]> = { mat_wood: ["WOOD"], mat_flint: ["FLINT"], mat_bone: ["BONE"], mat_meat: ["RAW", "MEAT"] };
 /** a plain patch of the sheet, for what is only painted by its corners */
 const WHITE = [944, 440, 64, 64] as const;
 
@@ -357,14 +370,14 @@ function paintSheet() {
   write(g, "SOLD", sx + sw / 2, sy + 23, 19, FACE, 700, sw - 10);
   write(g, "OUT", sx + sw / 2, sy + 41, 19, FACE, 700, sw - 10);
   BOARD_FACES.forEach((item, f) => {
-    const x = CHALK[0] + f * 170, y = CHALK[1], mid = x + 85;
-    g.fillStyle = "#6b4a2a"; g.fillRect(x, y, 170, 128);
-    g.fillStyle = "#25231f"; g.fillRect(x + 7, y + 7, 156, 114);
+    const x = CHALK[0] + f * FACE_W, y = CHALK[1], mid = x + FACE_W / 2;
+    g.fillStyle = "#6b4a2a"; g.fillRect(x, y, FACE_W, 128);
+    g.fillStyle = "#25231f"; g.fillRect(x + 7, y + 7, FACE_W - 14, 114);
     g.fillStyle = "#f2cc74";
-    write(g, item ? "BACK IN" : "CORRIN'S", mid, y + 41, 38, FACE, 700, 154);
+    write(g, item === "want" ? "WANTED" : item ? "BACK IN" : "CORRIN'S", mid, y + 41, 38, FACE, 700, FACE_W - 16);
     g.fillStyle = "#f1ead6";
-    const words = item ? CHALK_WORDS[item] : ["FAIR", "GOODS"], size = words.length > 1 ? 34 : 36;
-    words.forEach((w, i) => write(g, w, mid, y + (words.length > 1 ? 74 + i * 36 : 92), size, FACE, 700, 148));
+    const words = item === "want" ? WANT_WORDS[wanted()] : item ? CHALK_WORDS[item] : ["FAIR", "GOODS"], size = words.length > 1 ? 34 : 36;
+    words.forEach((w, i) => write(g, w, mid, y + (words.length > 1 ? 74 + i * 36 : 92), size, FACE, 700, FACE_W - 22));
   });
   const [tx, ty, tw, th] = THANK_YOU;
   g.fillStyle = "#e6d3a3"; g.fillRect(tx, ty, tw, th);

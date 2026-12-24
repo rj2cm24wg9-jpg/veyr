@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Float32BufferAttribute } from "three";
 import { Matrix4, Vector3, type BufferAttribute } from "three";
-import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES, postBoards, groundBoards } from "./hearthfen-stock.ts";
+import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES, postBoards, groundBoards, DAY, wanted } from "./hearthfen-stock.ts";
 import { Closing, LONG, buildClosing } from "./hearthfen-closing.ts";
 import { unpackMarket } from "./hearthfen-market.ts";
 
@@ -311,5 +311,35 @@ describe("buying from Corrin", () => {
     assert.ok(buy.indexOf("corrinStock.hold(") < buy.indexOf('"vm_buy"'), "asked before the realm is");
     assert.match(buy, /audio\.pickup\(\);\s*(\/\/.*\n\s*)?if \(corrin\) corrinStock\.sold\(itemId, n, hour\);/);
     assert.match(buy, /\.finally\(/);
+  });
+});
+
+describe("today's want over a reload", () => {
+  it("stays met however long you were away, is met only once, and opens with another day", () => {
+    const g = globalThis as { localStorage?: unknown }, before = g.localStorage, store = new Map<string, string>([["veyrmarch.char", "ann"]]);
+    g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    const stall = () => { const s = new Stock("stall"); s.load(); return s; };
+    const kept = () => JSON.parse(store.get("veyrmarch.market.ann")!);
+    try {
+      assert.equal(stall().wantOpen(), true);
+      stall().bought(wanted(), 3);
+      // a night away refills his counter, but not the want
+      const all = kept();
+      all.want.at -= AWAY_MS * 4;
+      store.set("veyrmarch.market.ann", JSON.stringify(all));
+      assert.equal(stall().wantMet(), true);
+      assert.equal(stall().wantOpen(), false);
+      const again = stall();
+      again.bought(wanted(), 1);
+      assert.equal(again.wantNewest(), false, "a second sale of it is not today's again");
+      // yesterday's note
+      all.want.v.day = DAY - 1;
+      store.set("veyrmarch.market.ann", JSON.stringify(all));
+      assert.equal(stall().wantOpen(), true);
+      // another character's want is their own
+      stall().bought(wanted(), 1);
+      store.set("veyrmarch.char", "bea");
+      assert.equal(stall().wantOpen(), true);
+    } finally { g.localStorage = before; }
   });
 });

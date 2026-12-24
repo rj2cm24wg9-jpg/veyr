@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
-import { corrinStock } from "./hearthfen-stock.ts";
+import { STOCK, WANTS, corrinStock, wanted } from "./hearthfen-stock.ts";
 import { RECIPES } from "../data/items.ts";
 import { signReads, HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
@@ -191,6 +191,20 @@ describe("reading a signpost", () => {
     corrinStock.restock();
     assert.equal(post().it.label(), "Read the sign · Market");
     assert.match(post().text, /apples|Corrin trades/);
+  });
+  it("names today's want at the post, and says when he has it", () => {
+    const name = { mat_wood: "Wood", mat_flint: "Flint", mat_bone: "Bone", mat_meat: "Raw Meat" }[wanted()];
+    assert.ok(read("trade").text.startsWith(`Wanted today: ${name}. `), read("trade").text);
+    corrinStock.bought(wanted(), 1);
+    assert.equal(read("trade").it.label(), `Market · ${name} sold`);
+    assert.equal(read("trade").text, `Corrin has today's ${name}. Stone Pick: 3 flint, 2 wood, 1 fibre.`);
+    // a later sale of laid-out goods takes the post over
+    corrinStock.bought("mat_leather", 1);
+    assert.equal(read("trade").it.label(), "Market · Leather sold");
+    corrinStock.restock();
+    assert.equal(read("trade").it.label(), `Market · ${name} sold`, "a restock does not open the want again");
+    for (const w of WANTS) assert.ok(!(w in STOCK), w);
+    assert.equal(new Set([0, 1, 2, 3].map((d) => wanted(d))).size, 4);
   });
   it("can be read from in front of its painted face, out of every station's reach", () => {
     // standing before the SMITHY post offered only the workbench

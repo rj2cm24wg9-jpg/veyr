@@ -30,6 +30,12 @@ const DAWN = 6.5;
 /** The most the clock ever jumps on (resting from dusk to dawn): more than this is it being put right, backwards. */
 const SKIP = 13;
 
+/** What Corrin is after: one thing a new player picks up, another each day by the calendar (UTC). None is on his
+ * counter. The day is the one the page was loaded on, so the board and the post never disagree. */
+export const WANTS = ["mat_wood", "mat_flint", "mat_bone", "mat_meat"] as const;
+export const DAY = Math.floor(Date.now() / 86_400_000);
+export const wanted = (day = DAY) => WANTS[day % WANTS.length];
+
 export class Stock {
   /** `kept`: the name it is remembered by over a reload; none, and it is not. */
   private kept?: string;
@@ -46,6 +52,12 @@ export class Stock {
   /** How many of one thing on the counter came from you. */
   yours(item: Item): number { this.sync(); return this.back[item] ?? 0; }
   private spare?: Item;
+  /** The day the want was last met, and whether that was the newest sale. Its own note: a night away must not open it again. */
+  private metOn?: number;
+  private metLast = false;
+  wantOpen(): boolean { this.sync(); return this.kept !== undefined && this.metOn !== DAY; }
+  wantMet(): boolean { this.sync(); return this.metOn === DAY; }
+  wantNewest(): boolean { this.sync(); return this.metLast; }
   /** What you last sold him, if his counter had no room for any of it. */
   over(): Item | undefined { this.sync(); return this.spare; }
   /** The last game hour it was told. */
@@ -67,6 +79,9 @@ export class Stock {
     this.seen = undefined;
     this.owner = whose();
     this.restock(false); // full, without writing over the note
+    const day = this.kept ? recall("want")?.v.day : undefined;
+    this.metOn = typeof day === "number" ? day : undefined;
+    this.metLast = false;
     const n = this.kept ? recall(this.kept) : undefined;
     if (!n || n.age > AWAY_MS) return;
     if (typeof n.v.hour === "number" && n.v.hour >= 0 && n.v.hour < 24) this.seen = n.v.hour;
@@ -129,8 +144,15 @@ export class Stock {
   /** What Corrin buys from you goes back out, if it is a thing he lays out and there is room. */
   bought(item: string, n: number, hour?: number) {
     if (hour !== undefined) this.tick(hour);
-    if (!(item in STOCK) || !(n > 0)) return;
+    if (!(n > 0)) return;
     this.sync();
+    if (item === wanted() && this.metOn !== DAY) {
+      this.metOn = DAY;
+      this.metLast = true;
+      if (this.kept) note("want", { day: DAY });
+    }
+    if (!(item in STOCK)) return;
+    this.metLast = false;
     const k = item as Item;
     const was = this.left[k];
     this.left[k] = Math.min(STOCK[k], was + Math.floor(n));
@@ -204,8 +226,8 @@ export function buildTags(uv: readonly [number, number, number, number], on: Mat
   return { geo, corners, pose };
 }
 
-/** The chalkboard's faces, in the order they are painted: nothing yet, then each thing he lays out. */
-export const BOARD_FACES: readonly (Item | null)[] = [null, ...ITEMS];
+/** The chalkboard's faces, in the order they are painted: nothing to tell, each thing he lays out, and today's want. */
+export const BOARD_FACES: readonly (Item | "want" | null)[] = [null, ...ITEMS, "want"];
 /** Where it hangs on the stall, clear of the right-hand post, and its size. */
 export const BOARD = { x: 2.05, y: 1.4, z: 0.92, w: 0.98, h: 0.74 } as const;
 
@@ -245,7 +267,7 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
   geo.setAttribute("color", new Float32BufferAttribute(color, 3));
   geo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
   const pose = (at: BufferAttribute, nor: BufferAttribute, first: number) => {
-    const want = BOARD_FACES.indexOf(stock.latest() ?? null);
+    const want = BOARD_FACES.indexOf(stock.latest() ?? (stock.wantOpen() ? "want" : null));
     let i = first + fixed;
     BOARD_FACES.forEach((_, f) => {
       for (let k = 0; k < spot.count; k++, i++) {

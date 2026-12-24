@@ -468,6 +468,55 @@ test("ore struck out of the rock falls as lumps, stays out of the walls, and com
   view.dispose();
 });
 
+test("lumps wait until the pack has taken them, and those it has no room for never fly to the miner", (t) => {
+  let now = 9000;
+  t.mock.method(performance, "now", () => now);
+  const f = new DigField(() => 40, bounds, () => null, 3);
+  const view = new DigView(f, { lawnMaterial: new THREE.MeshLambertMaterial(), lawnAt: lawn, hide: () => {}, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 8 });
+  const at = new THREE.Matrix4(), spot = new THREE.Vector3(), size = new THREE.Vector3(), turn = new THREE.Quaternion();
+  const strike = (from: number) => {
+    for (let j = from; j > 4; j--) for (let i = -12; i < 12; i++) for (let l = -12; l < 12; l++) {
+      const m = f.matter(i, j, l);
+      if (!m || !isOre(m) || !f.solid(i - 1, j, l) || !f.solid(i - 2, j, l) || !f.solid(i - 1, j - 1, l) || !f.solid(i - 2, j - 1, l)) continue;
+      const p = { x: i - 1.2, y: j, z: l + 0.5 }, step = (n: number) => { for (let k = 0; k < n; k++) { now += 16; view.update(p.x, p.y, p.z, 9); } };
+      for (const a of [1, 2]) for (const b of [0, 1]) { const o: Cell = [i - a, j + b, l]; if (f.solid(...o)) { f.dig(o); view.touch(o); } }
+      step(120);
+      f.dig([i, j, l]); view.touch([i, j, l]); step(1);
+      const chest = new THREE.Vector3(p.x, p.y + 0.95, p.z);
+      /** the nearest any lump is to the miner's chest, and how large the largest is; null when none is left */
+      const lumps = () => {
+        const m = view.group.getObjectByName("dug-loose") as THREE.InstancedMesh | undefined;
+        if (!m?.visible) return null;
+        let near = Infinity, large = 0;
+        for (let n = 0; n < m.count; n++) { m.getMatrixAt(n, at); at.decompose(spot, turn, size); near = Math.min(near, spot.distanceTo(chest)); large = Math.max(large, size.x); }
+        return { near, large };
+      };
+      return { c: [i, j, l] as Cell, step, lumps };
+    }
+    throw new Error("no ore");
+  };
+  // the save is slow: they lie there for as long as it takes, then come
+  const paid = new Set<string>();
+  view.held = (cell) => !paid.has(cell);
+  const a = strike(30);
+  a.step(300);
+  assert.ok(a.lumps() && a.lumps()!.near > 0.6, "they came before they were paid for");
+  paid.add(a.c.join());
+  let near = Infinity;
+  while (a.lumps()) { near = Math.min(near, a.lumps()!.near); a.step(1); }
+  assert.ok(near < 0.35, "and were never gathered");
+  // a full pack: they stay down, shrink away under the heap that takes their place, and none comes to the miner
+  const b = strike(24);
+  b.step(20);
+  view.leave(b.c); paid.add(b.c.join());
+  near = Infinity;
+  let last = Infinity;
+  while (b.lumps()) { const now1 = b.lumps()!; near = Math.min(near, now1.near); last = now1.large; b.step(1); }
+  assert.ok(near > 0.6, `one flew to within ${near.toFixed(2)} m of a miner with no room for it`);
+  assert.ok(last < 0.2, "they vanished at full size");
+  view.dispose();
+});
+
 test("rock far across a hollow is built as soon as it is in sight, though nobody has been near it", () => {
   const f = new DigField(() => 40, bounds, () => null, 3), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 2, 0.1, 400);
   const view = new DigView(f, { lawnMaterial: new THREE.MeshLambertMaterial(), lawnAt: lawn, hide: () => {}, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 8 });

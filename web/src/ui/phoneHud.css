@@ -187,7 +187,7 @@
     pointer-events: none;
   }
   #root .vm-home-entry:not(.vm-home-toggle):not(.vm-mining):has(~ .vm-hud .has-party) { top: calc(326px + var(--sat)); }
-  /* the mining panel takes the same lane: below the objective, above the thumbs */
-  #root .vm-home-entry.vm-mining { top: calc(256px + var(--sat)); bottom: auto; left: calc(12px + var(--sal)); }
-  #root .vm-home-entry.vm-mining:has(~ .vm-hud .has-party) { top: calc(326px + var(--sat)); }
+  /* the mining panel takes the same lane: below the objective with its steps, two lines of it if need be, above the thumbs */
+  #root .vm-home-entry.vm-mining { top: calc(292px + var(--sat)); bottom: auto; left: calc(12px + var(--sal)); }
+  #root .vm-home-entry.vm-mining:has(~ .vm-hud .has-party) { top: calc(362px + var(--sat)); }
 }

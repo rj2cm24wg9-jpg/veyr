@@ -33,7 +33,7 @@ export type PlayerState = {
 export const SILENT = new Proxy({}, { get: () => () => undefined }) as Audio;
 
 /** What a word over the world says: a blow landed (dmg, crit), turned aside (guard), by fire; a blow taken (hurt); a gain; a note. */
-export type FloatKind = "dmg" | "crit" | "guard" | "fire" | "hurt" | "heal" | "info";
+export type FloatKind = "dmg" | "crit" | "guard" | "fire" | "hurt" | "heal" | "info" | "loot";
 
 export type HurtOpts = { knock?: number; unblockable?: boolean; parryable?: boolean; source?: { stagger: (t: number) => void }; src?: string };
 

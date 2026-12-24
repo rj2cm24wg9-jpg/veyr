@@ -952,6 +952,22 @@ input {
   font-size: var(--fs-body);
   font-family: var(--font-body);
 }
+/* what the ground gave: read at arm's length, over grass or dark rock, with a lump of it beside the words */
+.vm-float-loot {
+  color: #ffe9b8;
+  font-family: var(--font-body);
+  text-shadow: 0 1px 2px #000, 0 0 3px #000, 0 0 9px rgba(var(--shade-rgb), 0.95);
+}
+.vm-float-loot::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.5em;
+  background: var(--lump);
+  border: 1px solid #ffe9b8b0;
+  transform: rotate(45deg);
+}
 .vm-float-info {
   color: var(--bone);
   font-size: var(--fs-body);
@@ -4330,7 +4346,7 @@ html.vm-sheet-page body {
   }
 }
 @media (orientation: portrait) and (max-width: 440px) {
-  .vm-reticle ~ .vm-home-entry:not(.vm-home-toggle) { display: none; }
+  .vm-reticle ~ .vm-home-entry:not(.vm-home-toggle):not(.vm-mining) { display: none; }
   .vm-reticle ~ .vm-hud .vm-topright { right: calc(6px + var(--sar)); gap: 4px; }
 }
 @media (orientation: portrait) and (max-width: 371px) {

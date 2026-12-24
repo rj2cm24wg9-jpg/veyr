@@ -42,7 +42,8 @@ export type DigHost = {
   tall: () => number;
   dust: Particles; sparks: Particles;
   audio: { deny: () => void; gather: (kind: string, at?: { pos: THREE.Vector3 }) => void; spent: (kind: string, at?: { pos: THREE.Vector3 }) => void; step: (surface: "dirt", at?: { pos: THREE.Vector3 }) => void };
-  floater: (text: string, x: number, y: number, z: number) => void;
+  /** What a block gave, beside where it was, with the colour of the stuff itself. */
+  floater: (text: string, x: number, y: number, z: number, color: number) => void;
   say: (text: string) => void;
   result: (r: GroundResult) => void;
   failed: (e: unknown) => void;
@@ -148,6 +149,8 @@ export class Digging {
     this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot }));
     const lump = new THREE.OctahedronGeometry(0.2, 0);
     this.view = new DigView(this.field, { lawnMaterial: host.lawnMaterial, lawnAt: host.ground.lawnAt, hide: host.ground.hide, lump, maxLumps: host.low ? 48 : 160 });
+    // nothing flies into a pack before it is known to be in it
+    this.view.held = (cell) => this.waiting(cell);
     host.root.add(this.view.group);
     this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.02, 1.02)),
       new THREE.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.6, depthTest: false, fog: false }));
@@ -329,8 +332,9 @@ export class Digging {
     this.redraw(a.cell);
     this.listen(a.cell, p, level);
     this.commit(a.cell, was, { tier: d.tier, x: a.cell[0] + 0.5, z: a.cell[2] + 0.5, give: { id: d.item, n: d.yield, rubble: !isOre(m) } }, (r) => {
-      if (r.got) this.host.floater(`+${r.got} ${d.name}`, at.x, at.y + 0.5, at.z);
-      if (r.dropped) this.host.floater(`${r.dropped} ${d.name} left on the ground`, at.x, at.y + 0.8, at.z);
+      if (r.got) this.host.floater(`+${r.got} ${d.name}`, at.x, at.y + 0.5, at.z, d.color);
+      if (r.dropped) this.host.floater(`${r.dropped} ${d.name} left on the ground`, at.x, at.y + 0.8, at.z, d.color);
+      if (r.dropped && !r.got) this.view.leave(a.cell);
     });
   }
   private commit(c: Cell, was: number | undefined, change: Omit<GroundChange, "region" | "save">, done?: (r: GroundResult) => void) {
@@ -492,9 +496,9 @@ export class Digging {
   }
   hud(p: Body, tool: boolean): DigHud | null {
     if (!this.active) return null;
-    const under = this.under(p);
-    if (!under && !(tool && this.aimed)) return null;
-    const c = this.choice(), depth = under ? Math.max(1, Math.round(this.field.height(p.x, p.z) - p.y)) : null;
+    const under = this.under(p), c = this.choice();
+    if (!under && !(this.aimed && (tool || c))) return null;
+    const depth = under ? Math.max(1, Math.round(this.field.height(p.x, p.z) - p.y)) : null;
     return { depth, layer: depth === null ? "" : LAYERS[layerAt(depth)].name, choice: c, choices: this.options().length, canClimb: under };
   }
 

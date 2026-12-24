@@ -775,7 +775,7 @@ export function sightFrom(f: DigField, eye: { x: number; y: number; z: number },
 }
 
 /** A lump of ore knocked out of the rock: it tumbles, lies a moment, and is gathered in. */
-type Loose = { from: string; at: THREE.Vector3; way: THREE.Vector3; axis: THREE.Vector3; turn: number; spin: number; age: number; rest: number; size: number; color: number };
+type Loose = { from: string; at: THREE.Vector3; way: THREE.Vector3; axis: THREE.Vector3; turn: number; spin: number; age: number; rest: number; size: number; color: number; /** not taken up: it goes where it lies */ stays?: boolean };
 const SPOT = new THREE.Vector3(), SIZE = new THREE.Vector3(), POSE = new THREE.Matrix4(), TURN = new THREE.Quaternion(), TINT = new THREE.Color();
 const LUMPS = 5, MOST_LOOSE = 30, GATHER = 0.34;
 
@@ -862,6 +862,13 @@ export class DigView {
     // two blocks share a square of touches; make sure the odd one out still hides its grass
     for (const [k] of this.field.cells()) { const [i, , l] = this.field.cellOf(k); this.square(Math.floor(i / 2), Math.floor(l / 2)); }
   }
+  /** Is this block not yet paid for? Its lumps lie where they fell until it is. */
+  held: (cell: string) => boolean = () => false;
+  /** There was no room for what this block gave: its lumps stay and make way for the heap that lies there instead. */
+  leave(c: Cell) {
+    const from = c.join();
+    for (const o of this.loose) if (o.from === from) o.stays = true;
+  }
   /** Ore struck out of the rock falls from it as lumps. A block that is put back takes its lumps with it. */
   private spill(c: Cell) {
     const from = c.join();
@@ -898,6 +905,7 @@ export class DigView {
     let n = 0;
     for (const o of this.loose) {
       o.age += dt;
+      if (o.age > o.rest && this.held(o.from)) o.rest = o.age;
       const t = (o.age - o.rest) / GATHER, r = o.size * 0.2;
       if (t >= 1) continue;
       if (t < 0) for (let left = dt; left > 0; left -= 0.02) {
@@ -916,8 +924,8 @@ export class DigView {
         o.turn += o.spin * h;
       }
       const pull = Math.max(0, t) ** 2;
-      SPOT.copy(this.miner).setY(this.miner.y + 0.95).sub(o.at).multiplyScalar(pull).add(o.at);
-      mesh.setMatrixAt(n, POSE.compose(SPOT, TURN.setFromAxisAngle(o.axis, o.turn + pull * 4), SIZE.setScalar(o.size * (1 - pull * 0.6))));
+      SPOT.copy(this.miner).setY(this.miner.y + 0.95).sub(o.at).multiplyScalar(o.stays ? 0 : pull).add(o.at);
+      mesh.setMatrixAt(n, POSE.compose(SPOT, TURN.setFromAxisAngle(o.axis, o.turn + (o.stays ? 0 : pull * 4)), SIZE.setScalar(o.size * (1 - pull * (o.stays ? 1 : 0.6)))));
       mesh.setColorAt(n, TINT.set(o.color));
       this.loose[n++] = o;
     }

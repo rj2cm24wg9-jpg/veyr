@@ -1505,13 +1505,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     el.className = "vm-float vm-float-" + kind;
     el.textContent = text;
     overlay.appendChild(el);
-    const life = kind === "info" || kind === "heal" ? 1.6 : kind === "crit" ? 1.3 : 0.9;
+    const life = kind === "loot" ? 2 : kind === "info" || kind === "heal" ? 1.6 : kind === "crit" ? 1.3 : 0.9;
     const jit = of ? 0 : 0.4;
     const f: Floater = { el, x: x + (Math.random() - 0.5) * jit, y, z: z + (Math.random() - 0.5) * jit, life, max: life, kind, lift: -1, w: text.length * (kind === "crit" ? 13 : kind === "info" || kind === "heal" ? 8 : 11) + 6, of };
     // words make way for numbers: updateOverlay places the last in the list first
     const at = of ? -1 : floaters.findIndex((q) => q.of);
     if (at < 0) floaters.push(f);
     else floaters.splice(at, 0, f);
+    return el;
   }
 
   /** px taken on screen: foe bars as last drawn, then this frame's words, so that numbers stand clear of both */
@@ -1521,6 +1522,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (f.kind === "hurt") {
       if (atEye || !p) p = { x: canvas.clientWidth * 0.5, y: canvas.clientHeight * 0.6 };
       p.x -= 52;
+    }
+    if (f.kind === "loot") {
+      // what the ground gave is read in the clear middle of the screen, however steeply one digs: never behind the quest or the panel
+      const w = canvas.clientWidth, h = canvas.clientHeight, side = f.w / 2 + 14;
+      p = { x: Math.max(side, Math.min(w - side, p?.x ?? w / 2)), y: Math.max(h * (h > w ? 0.5 : 0.36), Math.min(h * 0.62, p?.y ?? 0)) };
     }
     if (!p) return null;
     const lift = p.y - lanes.place(p.x, p.y, f.w, f.kind === "crit" ? 26 : 21);
@@ -1553,7 +1559,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
-      f.y += dt * (f.of ? 0.5 : 0.9);
+      f.y += dt * (f.of ? 0.5 : f.kind === "loot" ? 0.4 : 0.9);
       const p = stand(f, project(f.x, f.y, f.z), dt);
       if (f.life <= 0 || !p) {
         f.el.remove();
@@ -2451,11 +2457,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       count: (id) => countOf(items, id),
       tall: () => eyeStature + 0.12,
       audio,
-      floater: (text, x, y, z) => floater(text, x, y, z, "heal"),
+      floater: (text, x, y, z, color) => floater(text, x, y, z, "loot").style.setProperty("--lump", `#${color.toString(16).padStart(6, "0")}`),
       say,
       result: (got) => { setItems(got.items); if (got.dropped) terrainPickups.refresh(); },
       failed: netError,
-      shake: (n) => (shake = Math.max(shake, n)),
+      shake: shakeBy,
       lens: (eyes) => { if (!view.first) camPitch = pitchLimit(eyes ? shoulderLook(camPitch) : shoulderTilt(camPitch), eyes); },
     });
     tagRest(world.root, "prop");
@@ -2966,13 +2972,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       knock: (pos, id, soft) => audio.thud({ pos: new THREE.Vector3(pos.x, pos.y, pos.z), eventId: "second-bell:" + id, vol: soft ? 0.35 : 1 }),
       dust: (n, x, y, z, speed, size) => dust.burst(n, x, y, z, speed, 0xb8a78a, 1.3, size, { up: 0.7, grav: 1.6, drag: 1.4, a: 0.5, grow: 0.5 }),
       ripple: (x, y, z, r) => flashes.ring(x, y, z, r, 0xd8c8a4, 0.9),
-      shake: (k) => {
-        const pct = Number(localStorage.getItem("veyrmarch.shake") ?? 100);
-        if (!reducedMotion.matches) shake = Math.max(shake, k * (Number.isFinite(pct) ? pct / 100 : 1));
-      },
+      shake: shakeBy,
       say, lived: beatLived, live: liveBeat,
       lift: (on) => { if (wife) wife.gesture = on ? "talk" : null; },
     });
+  }
+  /** A tremor of the view, as strong as the player's own setting allows; none for those who ask for less motion. */
+  function shakeBy(k: number) {
+    const pct = Number(localStorage.getItem("veyrmarch.shake") ?? 100);
+    if (!reducedMotion.matches) shake = Math.max(shake, k * (Number.isFinite(pct) ? pct / 100 : 1));
   }
   function secondBellPrompts() {
     const sb = secondBell, w = world;

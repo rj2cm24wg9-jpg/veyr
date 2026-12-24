@@ -90,7 +90,7 @@ function labelBoxes(overlay: Element) {
   return boxes;
 }
 /** the HUD a moved nameplate keeps out from behind, measured a few times a second */
-const HUD_PARTS = ".vm-vitals, .vm-party, .vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-home-toggle, .vm-compass, .vm-tracker";
+const HUD_PARTS = ".vm-vitals, .vm-party, .vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-home-toggle, .vm-home-entry, .vm-boss, .vm-compass, .vm-tracker";
 let hud: Box[] = [],
   hudAt = -1;
 function hudBoxes(now: number) {
@@ -809,7 +809,9 @@ export class RemotePlayer {
       const { w: wide, h: tall } = this.cueSize;
       // partners off the same way would otherwise share one spot: give way just as nameplates do
       const now = performance.now();
-      y = plateY(x, y + tall / 2, wide, tall, bannerBox(overlay, now), this.aroundCue(overlay), hudBoxes(now)) - tall / 2;
+      // a marker is all there is to see of them, so it never stays in behind the HUD either
+      const hud = hudBoxes(now);
+      y = plateY(x, y + tall / 2, wide, tall, bannerBox(overlay, now), [...this.aroundCue(overlay), ...hud], hud) - tall / 2;
       this.cueSpot = { l: x - wide / 2, r: x + wide / 2, t: y - tall / 2, b: y + tall / 2 };
     }
     this.cue.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;

@@ -39,6 +39,7 @@ try {
     const box = (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
     const banner = document.querySelector(".vm-objective");
     return {
+      hud: [...document.querySelectorAll(".vm-vitals, .vm-party, .vm-tip, .vm-compass, .vm-tracker, .vm-home-entry, .vm-boss, .vm-cluster .vm-btn, .vm-eye")].map(box).filter((h) => h.r > h.l),
       banner: banner?.checkVisibility({ visibilityProperty: true }) ? box(banner) : null,
       cues: [...document.querySelectorAll(".vm-peer-cue")].filter((e) => e.style.display !== "none").map((e) => ({
         text: e.lastChild.textContent, turn: Number(/rotate\((-?[\d.]+)rad/.exec(e.firstChild.style.transform)?.[1]), ...box(e) })),
@@ -63,6 +64,7 @@ try {
     check(!meet(p, q), `${name}: the markers do not print over each other`, { p, q });
     check(v.cues.every((m) => m.l >= 0 && m.t >= 0 && m.r <= v.width && m.b <= v.height), `${name}: both are wholly on screen`);
     check(!v.banner || v.cues.every((m) => !meet(m, v.banner)), `${name}: neither is behind the objective banner`, { banner: v.banner, p, q });
+    check(v.cues.every((m) => !v.hud.some((h) => meet(m, h))), `${name}: neither is behind the HUD`, v.cues.map((m) => [Math.round(m.l), Math.round(m.t), v.hud.filter((h) => meet(m, h)).length]));
     if (shots) {
       await a.V("renderMin", 1);
       await a.frames(4);

@@ -9969,7 +9969,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const m = o as THREE.InstancedMesh;
         if (!m.isMesh || !m.geometry) return;
         const g = m.geometry;
-        const per = (g.index ? g.index.count : g.attributes.position?.count ?? 0) / 3;
+        const per = Math.min((g.index ? g.index.count : g.attributes.position?.count ?? 0) - g.drawRange.start, g.drawRange.count) / 3;
         const inst = m.isInstancedMesh ? m.count : 1;
         let name = o.name;
         for (let q = o.parent; !name && q; q = q.parent) name = q.name && q.name + ">";

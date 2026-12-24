@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, Frustum, Matrix4, StaticDrawUsage, Vector3, type Camera, type Mesh } from "three";
+import { Box3, BufferAttribute, Frustum, Matrix4, StaticDrawUsage, Vector3, type Camera, type InterleavedBufferAttribute, type Mesh } from "three";
 import { lowTier } from "./lowTier.ts";
 
 /** ways across the land a mesh is sorted by: east, south, and the two diagonals between */
@@ -10,7 +10,54 @@ const LOOSE = 1;
 /** lighter meshes are left whole: there is little to save */
 const WORTH = 1500;
 
+/** faces this near to one another, in metres, and facing the same way are taken to lie one on the other */
+const LAID = 0.02;
+
 const frustum = new Frustum(), toClip = new Matrix4();
+
+/**
+ * For each triangle, one that stands for it and all that lie on it, face to face (a doorstep let into a floor, two walls run
+ * through each other at a corner). Which of them shows is settled by which is listed last, so they must keep their order.
+ */
+function laid(pos: BufferAttribute | InterleavedBufferAttribute, list: ArrayLike<number>) {
+  const n = list.length / 3, head = Uint32Array.from({ length: n }, (_, t) => t), box = new Float32Array(n * 6);
+  const root = (t: number) => { while (head[t] !== t) t = head[t] = head[head[t]]; return t; };
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), out = new Vector3(), origin = new Vector3().fromBufferAttribute(pos, list[0]);
+  const planes = new Map<number, number[]>();
+  for (let t = 0; t < n; t++) {
+    [a, b, c].forEach((p, k) => p.fromBufferAttribute(pos, list[t * 3 + k]).sub(origin));
+    for (let k = 0; k < 3; k++) {
+      const [p, q, r] = [a.getComponent(k), b.getComponent(k), c.getComponent(k)];
+      box[t * 6 + k] = Math.min(p, q, r);
+      box[t * 6 + 3 + k] = Math.max(p, q, r);
+    }
+    out.crossVectors(b.sub(a), c.sub(a)).normalize();
+    const way = (Math.round(out.x * 50) * 101 + Math.round(out.y * 50)) * 101 + Math.round(out.z * 50), off = out.dot(a) / LAID;
+    // in two sets of layers half a layer apart, so that no two that touch are ever parted by the rounding
+    for (const layer of [Math.floor(off) * 2, Math.floor(off + 0.5) * 2 + 1]) {
+      const key = way * 4194304 + layer, there = planes.get(key);
+      if (there) there.push(t);
+      else planes.set(key, [t]);
+    }
+  }
+  const over = (s: number, t: number, k: number) => box[s * 6 + k] < box[t * 6 + 3 + k] + LAID && box[t * 6 + k] < box[s * 6 + 3 + k] + LAID;
+  for (const on of planes.values()) {
+    on.sort((s, t) => box[s * 6] - box[t * 6]);
+    for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length && box[on[j] * 6] < box[on[i] * 6 + 3] + LAID; j++) {
+      const s = on[i], t = on[j];
+      if (over(s, t, 1) && over(s, t, 2) && meet(box, s, t)) head[root(t)] = root(s);
+    }
+  }
+  for (let t = 0; t < n; t++) head[t] = root(t);
+  return head;
+}
+
+/** whether two flat shapes share ground, and not just an edge: their boxes overlap along at least two ways */
+function meet(box: Float32Array, s: number, t: number) {
+  let ways = 0;
+  for (let k = 0; k < 3; k++) if (Math.min(box[s * 6 + 3 + k], box[t * 6 + 3 + k]) - Math.max(box[s * 6 + k], box[t * 6 + k]) > LAID) ways++;
+  return ways > 1;
+}
 
 /**
  * Low: a land's ground, and all of its masonry of one material, is one mesh each, so that it costs one draw. The price was that
@@ -28,7 +75,7 @@ export function viewSpan(mesh: Mesh) {
   const n = index.count / 3, old = index.array;
   const out = new (old.constructor as Uint32ArrayConstructor)(index.count * WAYS.length);
   const strips: { start: number; count: number; box: Box3 }[][] = [];
-  const mid = new Float32Array(n), v = new Vector3();
+  const mid = new Float32Array(n), v = new Vector3(), one = laid(pos, old);
   let at = 0;
   for (const [ax, az] of WAYS) {
     let lo = Infinity, hi = -Infinity;
@@ -36,6 +83,9 @@ export function viewSpan(mesh: Mesh) {
       let m = 0;
       for (let k = 0; k < 3; k++) m += pos.getX(old[t * 3 + k]) * ax + pos.getZ(old[t * 3 + k]) * az;
       mid[t] = m / 3;
+    }
+    for (let t = 0; t < n; t++) {
+      mid[t] = mid[one[t]]; // those that lie on one another go into one strip, and there stay in the order they were listed
       lo = Math.min(lo, mid[t]);
       hi = Math.max(hi, mid[t]);
     }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DynamicDrawUsage, Frustum, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Triangle, Vector3 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { setLowTierModels } from "./lowTier.ts";
 import { viewSpan, viewSpans } from "./view-span.ts";
 
@@ -38,6 +39,26 @@ test("everything in view is drawn, once, from anywhere and facing any way; and m
     views++;
   }
   assert.ok(share / views < 0.65, `draws ${(100 * share / views).toFixed(0)}% of it on average`);
+});
+
+test("where one face lies on another, the one that showed still shows, whichever way you look", () => {
+  // a floor, and doorsteps let into it flush: at every angle, and wall against wall as well as flat
+  const laid = [0, 0.7, Math.PI / 2].flatMap((yaw) => [0, Math.PI / 2].map((tip) => {
+    const slab = (w: number, d: number, x: number) => new PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(x, 0, 1).rotateZ(tip).rotateY(yaw).translate(3000 + yaw * 40, tip * 30, 0);
+    return [slab(12, 12, 0), slab(2, 2, 5), slab(3, 1, -4)];
+  }));
+  const ground = land().geometry.translate(0, -9, 0), m = new Mesh(mergeGeometries([ground, ...laid.flat()]), new MeshStandardMaterial());
+  const first = ground.getAttribute("position").count, was = m.geometry.index!.count;
+  viewSpan(m);
+  const list = Array.from(m.geometry.index!.array);
+  for (let way = 0; way < 4; way++) {
+    const seen = list.slice(way * was, (way + 1) * was).filter((v) => v >= first).map((v) => Math.floor((v - first) / 4));
+    for (let k = 0; k < laid.length; k++) {
+      const order = seen.filter((p) => Math.floor(p / 3) === k).map((p) => p % 3);
+      assert.deepEqual(order, [...order].sort(), `floor ${k}, sorted way ${way}`);
+      assert.equal(order.length, 18);
+    }
+  }
 });
 
 test("the sun gets all of it, whatever was last looked at", () => {

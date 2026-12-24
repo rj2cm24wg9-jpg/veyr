@@ -48,6 +48,11 @@ export const CUT_LAMPS: readonly CutLamp[] = (() => {
 /** One more than the tally has men: a small lamp by the way out, which catches the first time you come back up to it. */
 export const CUT_LAST = { x: 1.7, z: 3.2 } as const;
 
+/** The wage box beside it, which is one of the cave's caches. It is shut until the small lamp catches. */
+export const CUT_BOX = (() => { const f = caveFinds(CAVE_BY_ID.cave_smugglers).find((f) => f.id === "c_cave_smugglers_share")!; return { id: f.id, x: f.x, z: f.z, r: 0.5, reach: 2.2 }; })();
+/** Where the shut lid is tried from: always a little nearer to you than the box itself, so that it is what you are offered. */
+export const lidAt = (x: number, z: number): [number, number] => { const dx = x - CUT_BOX.x, dz = z - CUT_BOX.z, d = Math.hypot(dx, dz) || 1, k = Math.min(0.35, d * 0.5) / d; return [CUT_BOX.x + dx * k, CUT_BOX.z + dz * k]; };
+
 /** The signal chain by the pit head at the mouth. Pulled, it sends the cage down with nobody in it. */
 export const CUT_CHAIN = { x: -1.25, z: 2.45, yaw: 1.2 } as const;
 /** What comes back up in it: a lunch tin for each man on the board, nine a side, and one more by itself between them. About the cage's foot, open side +z. */

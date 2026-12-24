@@ -8,7 +8,7 @@ import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { selfLit, type CaveLight, type CaveShell } from "./cave";
 import { Dressing, pieces } from "./caveKit";
-import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_REACH, CUT_TINS, UNDERFOOT, CUT_TOP, chillAt, heardKnocks, hopAt, hushAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps";
+import { ANSWER, answerAt, cageLight, CUT_BOX, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_REACH, CUT_TINS, UNDERFOOT, CUT_TOP, chillAt, heardKnocks, hopAt, hushAt, lidAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps";
 import { cutRide, ENDS, LENGTH, LENGTHS, type Rider } from "./cut-ride";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
@@ -26,6 +26,7 @@ import type { ZoneInteract } from "./zone";
  * mouth sends this one down with nobody in it, and it comes back with nineteen lunch tins: count them, and send them on.
  * After that the far end answers every pull: three knocks, a hush, and one more, which strikes the cage from beneath and runs back up the
  * cable to the mouth. At the landing you can knock on the rail yourself and have it answer you.
+ * The small lamp by the way out has a wage box beside it, a cache like any other but for its lid: that is shut until the lamp catches.
  */
 const KIT = { landing: "/models/shared_prop_cutlift_a.glb", cage: "/models/shared_shift_cage_a.glb", bell: "/models/shared_shift_story_a.glb" } as const;
 const LAMP = 0xffa55a, PALE = 0xffd2a0, IRON = new THREE.Color(0x4a4442), ROPE = new THREE.Color(0x8a6c48);
@@ -62,6 +63,11 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   for (const s of [-0.5, 0, 0.5]) col.circle(ox + CUT_TALLY.x + fz * s, CUT_TALLY.z - fx * s, 0.3);
   for (const s of CUT_SIGNS) col.circle(ox + s.x, s.z, 0.18);
   col.circle(ox + CUT_CHAIN.x, CUT_CHAIN.z, 0.25);
+  /** the wage box: the game sets it down with the other caches after the cave is built, and only where there are caches. The hand on its lid keeps to your side of it */
+  let caves: THREE.Object3D | null = null, box: THREE.Object3D | null = null;
+  const lid = { x: ox + CUT_BOX.x, z: CUT_BOX.z };
+  let atBox = false;
+  col.circle(ox + CUT_BOX.x, CUT_BOX.z, CUT_BOX.r, () => !!box?.visible);
   /** the cable keeps to one side of the way until it swings in over the pit */
   const hang = (s: number): [number, number] => {
     const [x, z] = cutWayPoint(s), [a, b] = cutWayPoint(Math.max(0, s - 0.8)), [c, d] = cutWayPoint(Math.min(CUT_WAY_LENGTH, s + 0.8));
@@ -94,6 +100,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     uLit.value = LAST;
     audio.tone(660, 1.4, "sine", 0.05, { attack: 0.004 });
     audio.tone(990, 1.8, "sine", 0.02, { attack: 0.02 });
+    // and the lid of the box beside it lets go
+    audio.tone(1450, 0.12, "triangle", 0.06, { delay: 0.55, to: 900, attack: 0.002 }); audio.tone(210, 0.25, "triangle", 0.12, { delay: 0.62, to: 130, attack: 0.002 });
     return true;
   };
   const knock = (k: number) => {
@@ -115,7 +123,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   return {
     sketch, lights,
     // what else the room holds stands clear of the pit, of the view of it from the way in, and of the lens as you step off (the pit prop by the east wall)
-    spots: [[CUT_LAST.x, CUT_LAST.z], [CUT_CHAIN.x, CUT_CHAIN.z], [P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], [-0.4, 77.4], [T.x, T.z], [T.x + 1.4, T.z], [T.x, T.z + 1.3], [T.x, T.z - 1.3], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
+    spots: [[CUT_LAST.x, CUT_LAST.z], [CUT_BOX.x, CUT_BOX.z], [CUT_CHAIN.x, CUT_CHAIN.z], [P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], [-0.4, 77.4], [T.x, T.z], [T.x + 1.4, T.z], [T.x, T.z + 1.3], [T.x, T.z - 1.3], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
     inSight: (x: number, z: number) => inSight(sketch, x, z),
     interacts: [{
       x: ox + CUT_TALLY.x + fx * 0.8, z: CUT_TALLY.z + fz * 0.8, r: 2.2, label: () => "Read the tally board",
@@ -134,9 +142,12 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       x: ox + CUT_CHAIN.x, z: CUT_CHAIN.z, r: 1.7, label: () => (!heard || !waits(1) ? null : !laden ? sent ? last - asked < PULL.answered ? null : "Pull the chain and listen" : "Pull the chain: send it down empty" : counted ? "Send the tins on to the Lanternvein" : null),
       act: () => (sent && !laden ? listen() : pull()),
     }, {
-      x: ox + CUT_LAST.x, z: CUT_LAST.z, r: 1.5, label: () => (onward && last19 && !ride.aboard() ? "Look at the small lamp" : null),
+      x: ox + CUT_LAST.x, z: CUT_LAST.z, r: 1.5, label: () => (onward && last19 && !atBox && !ride.aboard() ? "Look at the small lamp" : null),
       act: () => say("Eighteen lamps for eighteen strokes. This is the nineteenth: a small one, set low. The prints all go past it to the daylight, and none of them is a man's."),
-    }] as ZoneInteract[],
+    }, {
+      x: lid.x, z: lid.z, npc: lid, r: CUT_BOX.reach, height: 1.8, radius: 0.78, label: () => (box?.visible && !last19 && !ride.aboard() ? "Try the lid of the wage box" : null),
+      act: () => { knock(0.35); say(onward ? "Shut fast. The lamps are lit all the way up to it, all but the small one beside it. That one is waiting for somebody to come up by the lift." : "Shut fast. Eighteen strokes are cut in the lid, and one more under them. The small lamp beside it is out. Whoever it is kept for comes up by the lift."); },
+    }] as (ZoneInteract & { npc?: { x: number; z: number }; height?: number; radius?: number })[],
     aboard: ride.aboard,
     /** How high the cage floor under the rider is, cave-local: everything that stands them on the ground asks for it. */
     under: (x: number, z: number) => ride.under(x, z, DOWN + 0.08),
@@ -144,6 +155,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     walls: () => (ride.aboard() ? { x: ENDS[ride.end()].x, z: ENDS[ride.end()].z, r: ride.room(), top: ride.shaft()?.shut ? floors[ride.end()] + 6 : null } : null),
 
     build(root: THREE.Object3D, shell: CaveShell, glows: Glow[]) {
+      caves = root;
       const roof = (x: number, z: number) => shell.roofAt(x, z) - 0.4;
       const top = Math.min(roof(P.x, P.z) - 0.1, floor + 4.9), line = run(ox, hang, roof, top, low);
       for (const s of CUT_LANTERNS) { const p = heightAt(line, s); glows.push({ x: p.x, y: p.y - 0.4, z: p.z, size: 1.7, color: LAMP }); }
@@ -257,6 +269,12 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     /** Local player, cave-local, and the health they have; `rider` is the same player in world places, to be carried. */
     update(x: number, z: number, hp: number, rider: Rider | null) {
       const t = WATER.uWTime.value, dt = Math.min(0.1, Math.max(0, t - last)), off = Math.hypot(x - P.x, z - P.z), here = cutWayAt(x, z);
+      if (z < 12 && !box?.parent) box = caves?.getObjectByName("find:" + CUT_BOX.id) ?? null;
+      [lid.x, lid.z] = lidAt(x, z);
+      lid.x += ox;
+      // the lamp is within reach from there too, and it is the box you have walked up to
+      const toBox = Math.hypot(x - CUT_BOX.x, z - CUT_BOX.z);
+      atBox = toBox < 1.4 && toBox < Math.hypot(x - CUT_LAST.x, z - CUT_LAST.z) + 0.35;
       // back after a while away, perhaps as somebody else
       if (t - last > 1 && owner !== whose()) {
         owner = whose();
@@ -280,7 +298,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         uBeat.value = (t % BEAT) * BEAT_RUN;
         if (ride.aboard()) deep = false;
         else if (here > 20) deep = true;
-        else if (deep && here >= 0 && here < 7) { deep = false; say(nineteenth() ? "The last of the lamps, and then one more: a small one, by the way out. Outside, go east: the Lanternvein is at the far end of the cable." : "The last of the lamps. Outside, go east: the Lanternvein is at the far end of the cable."); }
+        else if (deep && here >= 0 && here < 7) { deep = false; say(nineteenth() ? "The last of the lamps, and then one more: a small one, by the way out, and the wage box beside it unlatches. Outside, go east: the Lanternvein is at the far end of the cable." : "The last of the lamps. Outside, go east: the Lanternvein is at the far end of the cable."); }
       }
       // the pull: heard as it passes over you, and answered from the far end
       const every = sent ? PULL.answered : PULL.every, n = Math.floor((t - pullFrom) / every), into = t - pullFrom - n * every, run = into * RUN;
@@ -410,7 +428,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           if (told === "stop") {
             audio.thud(); shake(0.12); knock(0.6);
             deep = false;
-            say(!ride.end() ? chalked ? "The far landing. There is a fresh line of chalk on the tally board." : "The far landing. The lamps mark the way back, and the lift will wait." : nineteenth() ? "Daylight. By the way out one more lamp catches, a small one. Outside, go east: the Lanternvein. Or pull the chain by the pit head, and see what else is down there." : !sent ? "Daylight. The signal chain by the pit head still runs. It would send the cage down empty." : "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein.");
+            say(!ride.end() ? chalked ? "The far landing. There is a fresh line of chalk on the tally board." : "The far landing. The lamps mark the way back, and the lift will wait." : nineteenth() ? "Daylight. By the way out one more lamp catches, a small one, and the wage box beside it unlatches. Outside, go east: the Lanternvein. Or pull the chain by the pit head, and see what else is down there." : !sent ? "Daylight. The signal chain by the pit head still runs. It would send the cage down empty." : "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein.");
           }
           if (ride.moving()) {
             wind = 6;

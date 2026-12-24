@@ -11,7 +11,7 @@ import { decodeSurvey, pointRevealed, SURVEY_SIZE } from "./discovery.ts";
 import { ZONES } from "./zones.ts";
 
 export type CaveSketch = {
-  id: "glowcaps" | "rimefall" | "stilledfall" | "warmhollow" | "farlanding";
+  id: "glowcaps" | "rimefall" | "stilledfall" | "warmhollow" | "farlanding" | "lastshare";
   cave: CaveId;
   title: string;
   /** what the delver wrote under the drawing */
@@ -44,6 +44,10 @@ export const CAVE_SKETCHES: readonly CaveSketch[] = [
   {
     id: "farlanding", cave: "cave_smugglers", title: "The Far Landing", room: 4, cell: [11, 24],
     note: "The cable comes in from the Lanternvein lift, two hundred paces east, and it is still hauling. Eighteen strokes on the board, and one more scratched underneath. When it knocked, I stood clear of the ring.",
+  },
+  {
+    id: "lastshare", cave: "cave_smugglers", title: "The Nineteenth Share", room: 0, find: "c_cave_smugglers_share",
+    note: "The small lamp caught as I came up, and the wage box under it let go of its lid. Eighteen shares drawn. The nineteenth was silver and a lamp-helm, the strap taken in as far as it would go. I let it out again. Nobody to ask whose it was.",
   },
 ];
 

@@ -71,6 +71,8 @@ export type CaveDef = {
   ores: [Ore, number][];
   /** where something placed by hand stands (data/caveSketch.ts): no ore grows there */
   keep?: [number, number][];
+  /** a cache set down by hand, besides the hoard and what is up the crawl; cave-local metres */
+  left?: { id: string; x: number; z: number; loot: [string, number][]; text: string };
   /** what lives here: kind and how many */
   mobs: [string, number][];
   /** creatures stood by hand, by their number in the cave: where each is seen before it sees you, and met one at a time */
@@ -136,6 +138,8 @@ export const CAVES = [
     posts: { 2: [5.0, 105.2], 3: [-5.2, 100.6], 10: [5.6, 106.5] },
     secret: [["wpn_silkfang", 1], ["mat_gold", 2], ["coin_crown", 60]],
     hoard: [["mat_gold", 3], ["mat_silver", 3], ["cons_stew", 1], ["coin_crown", 120]],
+    // by the nineteenth lamp, and shut until it is lit (world/cutLift.ts)
+    left: { id: "c_cave_smugglers_share", x: 2.5, z: 3.8, loot: [["arm_delver_head", 1], ["mat_silver", 2], ["coin_crown", 60]], text: "Eighteen shares are gone from the wage box. The nineteenth is still here: silver, and a lamp-helm, its strap taken in for a much smaller head." },
     lore: "\"Tithe nothing. Tell no one. The Castellan takes his share in silver, and his share is everything.\"",
   },
   // ---------------------------------------------------------------- the King's Hunting Grounds (7-11)
@@ -533,5 +537,6 @@ export function caveFinds(def: CaveDef): CaveFind[] {
   out.push({ id: `c_${def.id}`, cave: def.id as CaveId, x: deep.x, z: deep.z + deep.r * 0.4, kind: "cache", loot: [...def.hoard], text: `A hoard in ${deep.name.replace(/^The /, "the ")} of ${def.name}. Whoever stacked it meant to come back.` });
   const secret = L.rooms.find((o) => o.role === "secret");
   if (secret && def.secret) out.push({ id: `c_${def.id}_secret`, cave: def.id as CaveId, x: secret.x, z: secret.z, kind: "cache", loot: [...def.secret], text: def.secretText ?? `Up a crawl nobody was meant to find: a cache in ${def.name}.` });
+  if (def.left) out.push({ ...def.left, cave: def.id as CaveId, kind: "cache", loot: [...def.left.loot] });
   return out;
 }

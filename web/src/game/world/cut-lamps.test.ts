@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ENDS, RIDE, SWAP } from "./cut-ride.ts";
 import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/caveSketch.ts";
-import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
+import { CAVE_BY_ID, caveFinds, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_REACH, CUT_TINS, UNDERFOOT, CUT_TOP, chillAt, heardKnocks, hopAt, hushAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
+import { aimScore } from "../perspective.ts";
+import { ANSWER, answerAt, cageLight, CUT_BOX, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_REACH, CUT_TINS, UNDERFOOT, CUT_TOP, chillAt, heardKnocks, hopAt, hushAt, lidAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -164,4 +165,35 @@ test("getting clear is kept for the character who did it, and storage that fails
     noteClear();
     assert.equal(stoodClear(), false);
   } finally { if (was) Object.defineProperty(globalThis, "localStorage", was); else delete g.localStorage; }
+});
+
+test("the wage box stands by the small lamp, on open floor and out of everybody's way", () => {
+  const def = CAVE_BY_ID.cave_smugglers, L = caveLayout(def), B = CUT_BOX;
+  // the game moves a cache off anything within 1.1 m of it, and then it would not be under the lamp
+  for (let a = 0; a < 6.28; a += 0.2) assert.ok(L.inside(B.x + Math.cos(a) * 0.75, B.z + Math.sin(a) * 0.75), `rock at ${a.toFixed(1)}`);
+  assert.ok(Math.hypot(B.x - CUT_LAST.x, B.z - CUT_LAST.z) < 2.3);
+  for (const w of [...caveWays(def), CUT_WAY as [number, number][]]) assert.ok(distToPolyline(B.x, B.z, w) - B.r > 0.42 + 0.2);
+  for (const f of caveFinds(def)) if (f.id !== B.id) assert.ok(Math.hypot(f.x - B.x, f.z - B.z) > B.reach + 1.1, "at the box, nothing else asks to be read");
+  for (const e of ENDS) assert.ok(Math.hypot(e.x + e.off[0] - B.x, e.z + e.off[1] - B.z) > B.reach, "stepping off is not opening it");
+});
+
+test("while it is shut it is the lid you are offered, never what is inside, from any side and wherever you look", () => {
+  const { x: bx, z: bz, r, reach } = CUT_BOX, turn = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  for (let a = 0; a < 6.28; a += 0.1) for (let d = r + 0.42; d < reach; d += 0.1) {
+    const x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d;
+    // one slow frame behind, at a run
+    for (const [sx, sz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) {
+      const [lx, lz] = lidAt(x + sx, z + sz), ld = Math.hypot(lx - x, lz - z);
+      assert.ok(ld <= reach, "the lid is in reach whenever the box is");
+      for (let look = 0; look < 6.28; look += 0.2) {
+        const score = (tx: number, tz: number) => Math.hypot(tx - x, tz - z) + turn(Math.atan2(tx - x, tz - z) - look) * 0.6;
+        if (sx || sz) continue;
+        assert.ok(score(lx, lz) < score(bx, bz));
+        for (let pitch = -0.6; pitch < 1.2; pitch += 0.1) {
+          const own = aimScore(bx - x, bz - z, look, pitch, 1.7, 1.6, 0.78);
+          if (Number.isFinite(own)) assert.ok(aimScore(lx - x, lz - z, look, pitch, 1.7, 1.8, 0.78) < own, `first person, ${d.toFixed(1)} m off, looking ${look.toFixed(1)}, ${pitch.toFixed(1)}`);
+        }
+      }
+    }
+  }
 });

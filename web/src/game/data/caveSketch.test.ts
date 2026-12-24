@@ -202,6 +202,13 @@ test("the cable leads from the mouth to the lift, a lantern always in view, and 
   assert.ok(edge > 0 && edge < 2.5, `first sight is ${edge.toFixed(1)} m short of the gallery`);
 });
 
+test("the nineteenth share has its page once it is taken, and keeps it", () => {
+  const share = CAVE_SKETCHES.find((v) => v.id === "lastshare")!;
+  assert.ok(caveFinds(cutDef).some((f) => f.id === share.find && f.kind === "cache"));
+  assert.deepEqual(sketchesSeen(share.cave, undefined, []), []);
+  assert.deepEqual(sketchesSeen(share.cave, undefined, [share.find!]).map((v) => v.id), ["lastshare"]);
+});
+
 test("you can only knock from inside the ring, and it is a step to get out of it", () => {
   assert.ok(CUT_RING.knock > CUT_RING.pit + 0.42 + 0.2, "there is room to stand and knock");
   assert.ok(CUT_RING.knock < CUT_RING.r, "whoever knocks has to move");

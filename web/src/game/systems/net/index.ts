@@ -1,9 +1,9 @@
 import type { Room } from "../../../net/room";
-import { isSwing, refuse, type GuardCtx } from "./events";
-import { Lease, type ClaimJson, type LeaseJson } from "./runner";
+import { isSwing, refuse, type GuardCtx } from "./events.ts";
+import { Lease, type ClaimJson, type LeaseJson } from "./runner.ts";
 
-export { mpA, Seq } from "./events";
-export type { LeaseJson } from "./runner";
+export { mpA, Seq } from "./events.ts";
+export type { LeaseJson } from "./runner.ts";
 
 type Ev = { k: string; [key: string]: unknown };
 type Held = { ev: Ev; from: string; until: number };
@@ -46,15 +46,19 @@ export class StageA {
     this.lease.learn(l, zone, now, sent);
   }
 
-  /** A peer's state arrived: remember when it last began a swing or a cast. */
+  /**
+   * A peer's state arrived: remember when it last began a swing or a cast, and when it was last seen at a channel. A channel
+   * counts for as long as it is seen, not from when it began: on a slow device the kneel that revives someone takes seconds
+   * of real time, and the event at its end was being turned away.
+   */
   sawState(from: string, action: string, ac: number, now: number) {
     let a = this.acts.get(from);
     if (!a) this.acts.set(from, (a = { ac: NaN, swing: -1e9, cast: -1e9, channel: -1e9 }));
+    if (action === "gather") a.channel = now;
     if (ac === a.ac) return;
     a.ac = ac;
     if (isSwing(action)) a.swing = now;
     else if (action === "cast") a.cast = now;
-    else if (action === "gather") a.channel = now;
   }
 
   /** The runner sent a blow that can be parried. */

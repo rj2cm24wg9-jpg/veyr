@@ -53,3 +53,13 @@
 - Licence: CC0 1.0, as for the maker's other packs already in the register. The archive itself carries no licence file.
 - Changed by `web/scripts/assets/build-cookiearch.py` (Blender 5.3): resized to the passage, plain colours repainted on the vertices as
   velvet, gilt and oak. Cookie's face, the two carpets and the paw on the far gate are modelled there. No textures.
+
+## The head of the mine in Harrenvale's quarry
+
+- File: `kingdom_prop_minehead_a.glb`. Sources: the sheave wheel stand and the tally board of "Underground Mine and Shaft Works" by
+  3dassets.dev, in the owner's Drive library as `3dassets_underground-mine-and-shaft-works-glb.zip`
+  (Drive id `1AvQKwJDdt7mzH1rCU4cWYcwUP1Y7QEsd`).
+- Licence: CC0 1.0, as for the maker's other packs already in the register. The archive itself carries no licence file.
+- Changed by `web/scripts/assets/build-minehead.py` (Blender 5.3): one wheel taken off its stand and thinned, the board's eighteen tags
+  redrawn in brass, both repainted on the vertices. The headframe, mouth, winch, cable, nineteenth tag and pick board are modelled
+  there. No textures.

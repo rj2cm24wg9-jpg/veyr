@@ -5,7 +5,7 @@ import { tag } from "../engine/tag";
 import { ARCH, CARPET, DONE, GATE_POSTS, OPENING, PAW, cued, curtain, gateAt, lampsAt } from "../systems/cookieSight";
 import { haloAt } from "../systems/bramRoad";
 import type { Colliders } from "./collide";
-import { LANTERN, PANES, halo, plain } from "./bram-road";
+import { LANTERN, PANES, halo, plain } from "./lantern-row";
 
 /**
  * The toy theatre at the mouth of Cookie's courtyard and the lanterns at its far gate (systems/cookieSight.ts says when).

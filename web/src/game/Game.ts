@@ -93,6 +93,7 @@ import { toppleTurn } from "./systems/fallClear.ts";
 import { bodyMiddle, bossOnScreen } from "./systems/fallSeen.ts";
 import { buildBirchGroves } from "./world/birch_groves";
 import type { BramRoad } from "./world/bram-road";
+import type { OnwardRoad } from "./world/mine-head";
 import { nurseryLeaf } from "./systems/cookieSight.ts";
 import type { CookieSight } from "./world/cookie-sight";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
@@ -2134,6 +2135,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const at = missing ? nearestNode((n) => n.item === missing.id) : sw ? new THREE.Vector3(sw.x, 0, sw.z) : null;
       return { ...craftLines(beat, st?.name ?? "the bench"), at };
     }
+    // the lanterns on from Bram, for as long as this character follows them
+    const lead = online && !own && !beat ? onward?.objective(isDone(quests, "q_gate")) : null;
+    if (lead) return { text: lead.text, sub: lead.sub, at: lead.mine ? wayTo("mine") : lead.at };
     const q = online ? (beat ? beat.quest : tracked(quests, questContent(), followQuest)) : null;
     if (q) {
       const st = quests[q.id];
@@ -2499,8 +2503,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     addCrowd("over", NPCS, world.root);
     secondBell = buildSecondBell(world, M.flat);
     // its own download, asked for here and waited for: its posts are solid, and stand before anyone walks
+    onward = await import("./world/mine-head").then(({ OnwardRoad }) => new OnwardRoad({
+      kingdom: () => zones.get("kingdom") ?? null, flat: M.flat, col: () => world!.col.scoped("kingdom"), who: () => codexId,
+      on: () => !!worldFlags.bram && !(online && online.mining === false), here: () => P, say, banner: showBanner,
+      bell: (vol, base) => audio.bell(vol, base), creak: () => { audio.clack(); audio.squeak(); }, sparks: (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }),
+    }), () => null);
     bramRoad = await import("./world/bram-road").then(({ buildBramRoad }) => buildBramRoad(world!.root, M.flat, world!.groundAt, world!.col, (x, z) => world!.terrain.pathAt(x, z) <= 0.3 && world!.terrain.waterAt(x, z) <= 0.1,
-      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }), say), () => null);
+      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }), say, () => onward?.led()), () => null);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -2916,6 +2925,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ The Second Bell (world/second-bell.ts)
   let secondBell: SecondBell | null = null;
   let bramRoad: BramRoad | null = null;
+  let onward: OnwardRoad | null = null;
   let cookieSight: CookieSight | null = null;
   const beatLived = (id: string) => !!codex.sb?.includes(id);
   const liveBeat = (id: string) => {
@@ -3569,6 +3579,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });
     secondBellPrompts();
     if (bramRoad) interacts.push({ ...bramRoad.board, r: 2.8, zone: "over", height: 1.6, radius: 0.7, label: () => "Read the paw board", act: () => say(bramRoad!.lines[!cookieDown() ? "dark" : worldFlags.bram ? "fallen" : "stands"]) });
+    if (onward) interacts.push(...onward.interacts(bramRoad?.picks ?? []));
     // caches beyond Hearthfen: once per character per world (the server checks you stand by it)
     for (const c of CACHE_DEFS) {
       if (c.zone === "over" || !zones.has(c.zone)) continue;
@@ -7108,7 +7119,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.gate.seal.visible = !flags.gate;
     // bell, sails, key, banners, toy blocks
     secondBell?.update(dt, { who: codexId, zone: P.zone, x: P.x, z: P.z, camX: camera.position.x, camZ: camera.position.z, hour, playing: mode === "play", cookie: cookieDown() });
-    bramRoad?.update(dt, { inside: !!online && !["title", "loading", "select", "create"].includes(mode), lit: cookieDown(), green: !!worldFlags.bram, here: P.zone === "over" && mode !== "loading", free: mode === "play" && !fallShot, owed: !!rewardDue.bram || rewardWaiting, still: reducedMotion.matches, x: P.x, z: P.z, eye: camera.position });
+    bramRoad?.update(dt, { inside: !!online && !["title", "loading", "select", "create"].includes(mode), lit: cookieDown(), green: !!worldFlags.bram, here: P.zone === "over" && mode !== "loading", free: mode === "play" && !fallShot, owed: !!rewardDue.bram || rewardWaiting, on: online?.mining !== false, still: reducedMotion.matches, x: P.x, z: P.z, eye: camera.position });
+    onward?.update(dt, { here: !!online && !["title", "loading", "select", "create"].includes(mode), free: mode === "play" && !fallShot, still: reducedMotion.matches, eye: camera.position });
     if (ringT > 0) ringT -= dt;
     world.bell.rotation.x = ringT > 0 ? Math.sin(t * 7) * 0.45 * (ringT / 3) : Math.sin(t * 0.6) * 0.02;
     world.sails.rotation.z += dt * 0.5;
@@ -10149,6 +10161,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return b ? bossHit(b, dmg, true, false) : 0;
     },
     bramRoad: () => bramRoad?.state() ?? null,
+    onward: () => onward?.state() ?? null,
     cookieSight: () => cookieSight?.state() ?? null,
     /** where a boss's body stands on this screen (0..1 across and down), or null when it is not in the picture; `ray` also asks what is drawn in front of it, and how much of the picture its body fills and how much of the body, and of what is round its head, nothing but the ground covers (percent, slow; null: ask again) */
     bossOnScreen: (id: string, ray = false) => {

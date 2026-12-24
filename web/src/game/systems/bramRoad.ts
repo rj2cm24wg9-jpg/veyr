@@ -18,7 +18,7 @@ const GROVE = { first: 7, gap: 7, side: 3.3 };
 export const CATCH = 0.45, RISE = 0.6;
 
 /** Points along a road, `gap` apart, each beside it by `side` on alternate hands and turned to face it. */
-function beside(path: readonly (readonly number[])[], first: number, gap: number, side: number, open: (x: number, z: number) => boolean): Post[] {
+export function beside(path: readonly (readonly number[])[], first: number, gap: number, side: number, open: (x: number, z: number) => boolean): Post[] {
   const out: Post[] = [];
   let run = 0, next = first;
   for (let i = 1; i < path.length; i++) {

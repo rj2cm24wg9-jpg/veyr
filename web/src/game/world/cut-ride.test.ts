@@ -4,7 +4,7 @@ import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY } from "../data/caveSketch.ts";
 import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams, caveSpawns, caveWays, ORE_ROCK } from "../data/caves.ts";
 import { distToPolyline } from "../engine/noise.ts";
 import { CUT_LAMPS, CUT_TOP } from "./cut-lamps.ts";
-import { cutRide, ENDS, LENGTH, LENGTHS, RIDE, shaftAt, STEP, SWAP, type Rider } from "./cut-ride.ts";
+import { cutRide, ENDS, LENGTH, LENGTHS, lanternAt, RIDE, shaftAt, STEP, SWAP, type Rider } from "./cut-ride.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, L = caveLayout(def), WIDE = 0.42;
 const floors = [L.floor(CUT_LIFT.x, CUT_LIFT.z), L.floor(CUT_TOP.x, CUT_TOP.z)] as const;
@@ -58,6 +58,16 @@ test("up and down again, at any frame rate, whatever you push at, and you are le
       const far = Math.hypot(ENDS[0].x - ENDS[1].x, ENDS[0].z - ENDS[1].z);
       assert.ok(far < 9.5 * (time - changed) + 8, `${far.toFixed(0)} m, ${(time - changed).toFixed(1)} s`);
     }
+  }
+});
+
+test("the lanterns on the wall slide by with the rock and are out of sight whenever it opens or closes", () => {
+  let shown = false, last = 0;
+  for (let u = 0; u <= RIDE; u += 0.01) {
+    const shut = shaftAt(u, u > SWAP ? 1 : 0).shut, h = lanternAt(u);
+    if (shut !== shown) assert.ok(h > 6.3 || h < -0.4, `at ${h.toFixed(2)} as it ${shut ? "closes" : "opens"}`);
+    if (shown && Math.abs(h - last) > 0.1) assert.ok(last < -0.6 && h > 6.4, "it only jumps from under the floor to over the roof");
+    shown = shut; last = h;
   }
 });
 

@@ -35,6 +35,8 @@ export const CUT_LAMPS: readonly CutLamp[] = (() => {
 })();
 
 const key = () => "veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local");
+/** Whose lift it is: another character on the same page has their own to earn. */
+export const whose = () => { try { return key(); } catch { return ""; } };
 /** Whether this character has knocked and got clear. */
 export const stoodClear = () => { try { return localStorage.getItem(key()) === "clear"; } catch { return false; } };
 export const noteClear = () => { try { localStorage.setItem(key(), "clear"); } catch { /* storage unavailable: lit until the cave is left */ } };

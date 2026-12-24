@@ -4,7 +4,7 @@ import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/
 import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { CUT_LAMPS, noteClear, stoodClear } from "./cut-lamps.ts";
+import { CUT_LAMPS, noteClear, stoodClear, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -56,8 +56,10 @@ test("getting clear is kept for the character who did it, and storage that fails
     assert.equal(stoodClear(), false);
     noteClear();
     assert.equal(stoodClear(), true);
+    const a = whose();
     store.set("veyrmarch.char", "b");
     assert.equal(stoodClear(), false);
+    assert.notEqual(whose(), a);
     put(undefined);
     noteClear();
     assert.equal(stoodClear(), false);

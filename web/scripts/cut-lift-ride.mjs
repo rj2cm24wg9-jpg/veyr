@@ -1,12 +1,13 @@
 // The lift in the Smugglers' Cut, both ways, for a character who has once stood clear of it: it comes down to you, carries you, and lets you off with the lamps lit behind. On a production build:
-// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720)
+// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720; --first 1 to earn it: from the first sight of the landing, through the knock, straight into the cage)
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
+import { CUT_LIFT, CUT_TALLY } from "../src/game/data/caveSketch.ts";
 import { ENDS } from "../src/game/world/cut-ride.ts";
 
-const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1";
+const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1", first = arg("first", "") === "1";
 mkdirSync(out, { recursive: true });
 const t0 = Date.now(), c = CAVE_BY_ID.cave_smugglers;
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: desktop ? 1280 : 844, height: desktop ? 720 : 390, quality: "low", touch: !desktop, query: "?bench=1&seed=7&tier=low" });
@@ -47,19 +48,46 @@ try {
   await h.enter("Delver");
   await V("soloXp", c.level[0]);
   await V("wield", SWORD);
-  await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local"), "clear"));
+  // the cave asks who has earned it when it is built
+  if (!first) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local"), "clear"));
   await V("loadZone", c.id);
-  for (let k = 0; k < 2; k++) { await V("teleport", X, 1.6, c.id); await V("soloPlace"); await h.settle(3); }
-  fights.max = (await state()).hp;
-  await look(ENDS[1].x, ENDS[1].z);
-  await shot("0-mouth");
-  await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
-  await ride(1, "Ride the lift down", "1-down");
-  await shot("2-landing");
-  check(await walk([[-3.0, 79.2]]), "you can walk away from it");
-  await look(ENDS[0].x, ENDS[0].z); await page.waitForTimeout(800);
-  await shot("3-waiting-below");
-  await walk([[ENDS[0].x + 1.5, ENDS[0].z + 0.2]], async (x, z) => Math.hypot(x - ENDS[0].x, z - ENDS[0].z) < 2.08);
+  if (first) {
+    for (let k = 0; k < 2; k++) { await V("teleport", X - 1.9, 70.2, c.id); await V("soloPlace"); await h.settle(3); }
+    fights.max = (await state()).hp;
+    await look(CUT_LIFT.x, CUT_LIFT.z); await page.waitForTimeout(1200);
+    await shot("0-first-sight");
+    await walk([[-4.2, 74.4], [-5.6, 76.7]]);
+    await look(CUT_TALLY.x, CUT_TALLY.z);
+    check(await says("Read the tally board"), "the board can be read");
+    await page.keyboard.press("e", { delay: 120 });
+    check(await says("stand clear of the ring"), "it says what the knocking means");
+    await walk([[-3.9, 77.4]]);
+    await walk([[CUT_LIFT.x + 1.35, CUT_LIFT.z + 0.2]], async (x, z) => Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) < 2.08);
+    check(await says("Knock three times"), "you can knock");
+    check(!(await page.evaluate(() => /ride the lift/i.test(document.body.innerText))), "and not ride yet");
+    await page.keyboard.press("e", { delay: 150 });
+    await page.waitForTimeout(400);
+    await V("face", Math.PI / 2, 0.05);
+    const clear = says("Out in time");
+    await walk([[CUT_LIFT.x + 3.4, CUT_LIFT.z + 0.2]]);
+    await look(CUT_LIFT.x, CUT_LIFT.z);
+    check(await clear, "out of the ring in time");
+    // from here on nothing is waited for but what a player would wait for: the cage, and the prompt on it
+    for (let i = 0; i < 6; i++) { await shot(`3-after-${i}`); await page.waitForTimeout(500); }
+    await walk([[ENDS[0].x + 1.5, ENDS[0].z + 0.2]], async (x, z) => Math.hypot(x - ENDS[0].x, z - ENDS[0].z) < 2.08);
+  } else {
+    for (let k = 0; k < 2; k++) { await V("teleport", X, 1.6, c.id); await V("soloPlace"); await h.settle(3); }
+    fights.max = (await state()).hp;
+    await look(ENDS[1].x, ENDS[1].z);
+    await shot("0-mouth");
+    await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
+    await ride(1, "Ride the lift down", "1-down");
+    await shot("2-landing");
+    check(await walk([[-3.0, 79.2]]), "you can walk away from it");
+    await look(ENDS[0].x, ENDS[0].z); await page.waitForTimeout(800);
+    await shot("3-waiting-below");
+    await walk([[ENDS[0].x + 1.5, ENDS[0].z + 0.2]], async (x, z) => Math.hypot(x - ENDS[0].x, z - ENDS[0].z) < 2.08);
+  }
   const told = says("Daylight. The lamps burn", 90_000);
   await ride(0, "Ride the lift up", "4-up");
   check(await told, "at the top you are told where you are and where next");

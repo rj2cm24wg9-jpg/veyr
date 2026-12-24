@@ -37,6 +37,9 @@ export function shaftAt(u: number, end: 0 | 1) {
   return { foot, shut: foot <= 0 };
 }
 
+/** The lanterns on the shaft's wall, how high over the floor `u` seconds up: one pair, met again and again. It comes in over the top and goes out under the floor as the rock closes and opens. */
+export const lanternAt = (u: number) => { const h = 13.5 + 0.7 - PACE * u; return h - Math.floor(h / 7.4) * 7.4 - 0.7; };
+
 export function cutRide(floor: readonly [number, number]) {
   let phase: "off" | "in" | "on" | "out" = "off", t = 0, end: 0 | 1 = 0, way = 1, u = 0;
   const put = { x: 0, z: 0 }, from = { x: 0, z: 0 };
@@ -52,6 +55,7 @@ export function cutRide(floor: readonly [number, number]) {
     lifted,
     under: (x: number, z: number, stand: number) => (phase !== "off" && Math.hypot(x - put.x, z - put.z) < 0.6 ? lifted() + stand * (phase === "on" ? 1 : phase === "in" ? ease(t / STEP) : 1 - ease(t / STEP)) : 0),
     shaft: () => (phase === "on" ? shaftAt(u, end) : null),
+    lantern: () => lanternAt(u),
     /** 1 when it is too dark to see anything. */
     dark: () => (phase === "on" ? 1 - ease((Math.abs(u - change()) - 0.12) / DIM) : 0),
     /** How far off the camera may stand: the shaft is no wider than that. */

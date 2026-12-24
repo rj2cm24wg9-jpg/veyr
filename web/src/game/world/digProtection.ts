@@ -1,6 +1,12 @@
+import { ENCOUNTERS } from "../data/encounters.ts";
+import { FINDS } from "../data/explore.ts";
+import { VEINS } from "../data/mining.ts";
+import { DIGGING } from "../data/second-bell.ts";
+import { CACHE_DEFS } from "../data/world.ts";
+import { STATIONS } from "../data/zones.ts";
 import type { Cell } from "./digField.ts";
 import { cellKey } from "./digField.ts";
-import { HILL, VILLAGE } from "./layout.ts";
+import { GATE, HILL, VILLAGE } from "./layout.ts";
 import { protectedVolumeIds } from "./protectedVolumes.ts";
 
 /** Protected places rest on this much ground, so nothing ever hangs over a dug-out foundation. */
@@ -9,6 +15,8 @@ type Site = {
   height: (x: number, z: number) => number;
   water: (x: number, z: number) => number;
   plot: (x: number, z: number, pad: number) => boolean;
+  /** Has the Green Gate been opened? */
+  gate: () => boolean;
 };
 
 const reason = (id: string) => /^(route|road|path|street|lane|track)/.test(id) || /road|route|path/.test(id) ? "This road must be kept whole."
@@ -21,11 +29,28 @@ export const CASTLE_GROUND = 28;
 /** Boss grounds, quest sites and the castle are whole all the way down; a road or a house only rests on its footing. */
 const WHOLE = /^(boss|quest|castle)/;
 
+/** The Green Gate's wall crosses the whole country. No old hollow runs beneath it, so there is no way round the seal by accident. */
+export const wallGround = (i: number, l: number) => i >= GATE.x - 3 - Number(Math.abs(l + 0.5) < 11) && i < GATE.x + 3 + Number(Math.abs(l + 0.5) < 11);
+
+/** Small things people come to find, and nothing solid holds up: each keeps the ground it stands on, a few metres deep. */
+const STAND = 4;
+const here = (s: { zone: string }) => s.zone === "over";
+const STANDS: readonly { x: number; z: number; r: number; why: string }[] = [
+  ...STATIONS.filter((s) => here(s) && s.kind === "cook").map(({ x, z }) => ({ x, z, r: 2.6, why: "A campfire stands on this ground." })),
+  ...FINDS.filter(here).map(({ x, z, kind }) => ({ x, z, r: 1.4, why: kind === "stone" ? "An old stone stands on this ground." : "Somebody hid a box here." })),
+  ...CACHE_DEFS.filter(here).map(({ x, z }) => ({ x, z, r: 1.4, why: "Somebody hid a box here." })),
+  ...VEINS.filter(here).map(({ x, z }) => ({ x, z, r: 2.6, why: "The rockfall rests on this ground." })),
+  ...ENCOUNTERS.filter((e) => here(e) && e.kind === "cart").map(({ x, z }) => ({ x, z, r: 1.9, why: "A cart stands on this ground." })),
+  { x: DIGGING.x + Math.sin(DIGGING.face), z: DIGGING.z + Math.cos(DIGGING.face), r: 3.6, why: "Somebody dug here before you. Leave it as they left it." },
+];
+
 /** Why a block of the Hearthfen country may not be changed, or null. Below its footing, everything may be tunnelled. */
-export function landRefusal({ height, water, plot }: Site) {
+export function landRefusal({ height, water, plot, gate }: Site) {
   const known = new Map<number, string | null>();
   const wet = (i: number, l: number) => [[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => water(i + a, l + b) > 0.1);
   return (c: Cell): string | null => {
+    const wall = wallGround(c[0], c[2]);
+    if (wall && !gate()) return "The wall goes down further than any pick. The Green Gate is the way through.";
     const k = cellKey(...c);
     let why = known.get(k);
     if (why === undefined) {
@@ -34,12 +59,13 @@ export function landRefusal({ height, water, plot }: Site) {
       else if (h - j > FOOTING + 3) {
         const at = protectedVolumeIds("over", { min: [i, h - 0.5, l], max: [i + 1, h + 1, l + 1] }, height).find((id) => WHOLE.test(id));
         why = at ? reason(at) : null;
-      } else if (Math.hypot(i + 0.5 - VILLAGE.x, l + 0.5 - VILLAGE.z) < VILLAGE.r) why = "Hearthfen stands on this ground. Dig beyond its fence.";
+      } else if (wall) why = "Walls stand on this ground.";
+      else if (Math.hypot(i + 0.5 - VILLAGE.x, l + 0.5 - VILLAGE.z) < VILLAGE.r) why = "Hearthfen stands on this ground. Dig beyond its fence.";
       else if (plot(i + 0.5, l + 0.5, 1.5)) why = "This is your homestead. Build here from the build menu (B).";
       else if (wet(i, l)) why = "The water would come in.";
       else {
         const id = protectedVolumeIds("over", { min: [i, Math.min(j, h - 0.5), l], max: [i + 1, Math.max(j + 1, Math.min(h, j + 1 + FOOTING)), l + 1] }, height)[0];
-        why = id ? reason(id) : null;
+        why = id ? reason(id) : h - j < STAND ? STANDS.find((s) => Math.hypot(i + 0.5 - s.x, l + 0.5 - s.z) < s.r)?.why ?? null : null;
       }
       if (known.size > 20000) known.clear();
       known.set(k, why);

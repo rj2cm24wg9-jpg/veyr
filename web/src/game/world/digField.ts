@@ -35,6 +35,8 @@ export class DigField {
   readonly height: (x: number, z: number) => number;
   readonly bounds: Bounds;
   refuse: (cell: Cell) => string | null;
+  /** Columns no old hollow runs through. */
+  firm: (i: number, l: number) => boolean = () => false;
   /** Each world has its own veins and hollows. */
   seed: number;
   /** Which few blocks of plain rock have turned to ore since; 0 is none. */
@@ -60,7 +62,7 @@ export class DigField {
   }
   private readonly hollows = new Map<number, boolean>();
   private hollow(i: number, j: number, l: number, d: number) {
-    if (d < 5) return false;
+    if (d < 5 || this.firm(i, l)) return false;
     const k = cellKey(i, j, l);
     let v = this.hollows.get(k);
     if (v === undefined) {

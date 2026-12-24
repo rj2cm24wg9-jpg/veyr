@@ -2452,6 +2452,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (world.terrain.dig) digging = new mining.Digging({
       root: world.root, ground: world.terrain.dig, heightAt: world.terrain.heightAt, lawnMaterial: world.terrain.mesh.material as THREE.Material, low: quality === "low",
       groundAt, dust, sparks,
+      gate: () => !!flags.gate,
       standing: (x, z) => !!world?.col.hit(x, z, 0.45) || piecesNear(homestead, null, { x, z }, 1.5).length > 0,
       clear: (x, z) => world!.col.resolve(x, z, 0.42),
       count: (id) => countOf(items, id),

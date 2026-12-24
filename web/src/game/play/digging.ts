@@ -4,7 +4,7 @@ import { DigView, type Lawn } from "../engine/digMesh.ts";
 import { loadModel } from "../engine/models.ts";
 import type { Particles } from "../engine/particles.ts";
 import { DigField } from "../world/digField.ts";
-import { landRefusal } from "../world/digProtection.ts";
+import { landRefusal, wallGround } from "../world/digProtection.ts";
 import { pointInPlot } from "../systems/homestead.ts";
 import type { GroundChange, GroundResult, GroundSave } from "../../net/dig-save.ts";
 import { type Aim, type Cell, EYE_GAP, LAMP, regionOf, STEP } from "../world/digField.ts";
@@ -35,6 +35,7 @@ export type DigHost = {
   lawnMaterial: THREE.Material;
   low: boolean;
   groundAt: (x: number, z: number) => number;
+  gate: () => boolean;
   /** Something with its own collision stands here: a trunk, a boulder, a seam. */
   standing: (x: number, z: number) => boolean;
   clear: (x: number, z: number) => { x: number; z: number };
@@ -146,7 +147,8 @@ export class Digging {
   constructor(host: DigHost) {
     this.host = host;
     const height = host.heightAt;
-    this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot }));
+    this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot, gate: host.gate }));
+    this.field.firm = wallGround;
     const lump = new THREE.OctahedronGeometry(0.2, 0);
     this.view = new DigView(this.field, { lawnMaterial: host.lawnMaterial, lawnAt: host.ground.lawnAt, hide: host.ground.hide, lump, maxLumps: host.low ? 48 : 160 });
     // nothing flies into a pack before it is known to be in it

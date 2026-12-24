@@ -4,10 +4,16 @@ import { PLOT, pointInPlot } from "../systems/homestead.ts";
 import { BOSSES } from "../data/bosses.ts";
 import { PORTALS, SHRINES } from "../data/zones.ts";
 import { QUEST_SITE_ANCHORS } from "./protectedAnchors.ts";
-import { landRefusal } from "./digProtection.ts";
-import { BELL, BOUNDS, CASTLE_DOOR, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, SPAWN, VILLAGE } from "./layout.ts";
+import { ENCOUNTERS } from "../data/encounters.ts";
+import { FINDS } from "../data/explore.ts";
+import { DIGGING } from "../data/second-bell.ts";
+import { CACHE_DEFS } from "../data/world.ts";
+import { DEPTH, DigField } from "./digField.ts";
+import { landRefusal, wallGround } from "./digProtection.ts";
+import { BELL, BOUNDS, CASTLE_DOOR, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, SPAWN, VILLAGE } from "./layout.ts";
 
-const refuse = landRefusal({ height: () => 0, water: (x) => (x > 200 ? 1 : 0), plot: (x, z, p) => pointInPlot(x, z, p) });
+let open = true;
+const refuse = landRefusal({ height: () => 0, water: (x) => (x > 200 ? 1 : 0), plot: (x, z, p) => pointInPlot(x, z, p), gate: () => open });
 const at = (x: number, z: number, j = -1) => refuse([Math.floor(x), j, Math.floor(z)]);
 
 test("roads, the bell, the castle door, shrines, gates, boss grounds, water and the homestead are kept, down to their footing", () => {
@@ -37,6 +43,33 @@ test("nothing can be piled up on a road, and a deep tunnel may pass under it", (
   assert.ok(at(x, z, 0));
   assert.ok(at(x, z, 3));
   assert.equal(at(x, z, -14), null);
+});
+
+test("the Green Gate cannot be passed from below while it is shut, and its wall keeps its footing once it is open", () => {
+  const f = new DigField(() => 0, BOUNDS, refuse, 11);
+  const between = (z: number) => [GATE.x - 1.6, GATE.x, GATE.x + 1.6].map((x) => [Math.floor(x), Math.floor(z)]);
+  open = false;
+  try {
+    // from one edge of the country to the other, at every depth: no block gives way, and no old hollow leads through
+    f.firm = wallGround;
+    for (let z = BOUNDS.minZ; z < BOUNDS.maxZ; z += 1) for (const [i, l] of between(z)) for (let j = -1; j >= -DEPTH; j--) {
+      assert.match(f.digIssue([i, j, l])!, /Green Gate/, `${i}, ${j}, ${l}`);
+    }
+    assert.equal(at(GATE.x - 8, 60), null, "the ground before it is free");
+  } finally { open = true; }
+  for (const j of [-1, -8]) assert.match(at(GATE.x, 60, j)!, /Walls stand/);
+  assert.equal(at(GATE.x, 60, -14), null, "once it is open, a deep tunnel may pass beneath");
+});
+
+test("what people come to find keeps the ground it stands on, a few metres of it and no more", () => {
+  const over = (s: { zone: string }) => s.zone === "over";
+  const spots = [...FINDS.filter(over), ...CACHE_DEFS.filter(over), ...ENCOUNTERS.filter(over), { x: -11, z: 53 }, DIGGING, { x: 70, z: 20 }];
+  assert.ok(spots.length > 8);
+  for (const s of spots) {
+    for (const [a, b] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) assert.ok(at(s.x + a, s.z + b), `${s.x}, ${s.z}`);
+  }
+  assert.equal(at(-58, 34, -7), null, "deep below the trapper's box is anybody's");
+  assert.equal(at(-58 + 4, 34), null, "and so is the ground beside it");
 });
 
 test("most of the wild country can be dug", () => {

@@ -10,8 +10,11 @@ import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
+import { loadModel } from "../../engine/models";
+import { meshy19Url } from "../../engine/meshy19";
 import { banditSack, buildBanditFire } from "../bandit-fire";
 import { banditCrate } from "../bandit-crate";
+import { buildBanditSpit } from "../bandit-spit";
 import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
@@ -1053,7 +1056,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>;
   {
     for (const [x, z, rot, w, color] of [
       [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
@@ -1062,7 +1065,9 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       banditTent(put, ctx, F(x, z, rot), w, color, { x: W(91.6), z: -79.4 });
       col.box(W(x), z, w, 2.6, rot);
     }
-    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6));
+    campSpit = buildBanditSpit(put, ctx, F(91.6, -82.1), M.flat, () => loadModel(meshy19Url("over_prop_roast_a.glb")).then((m) => m.scene));
+    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat);
+    col.box(W(91.6), -82.1, 0.5, 2.3, 0);
     col.circle(W(91.6), -79.4, 0.8);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 200, 250, 5);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 285, 335, 6);
@@ -1682,6 +1687,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ per frame
   const update = (dt: number, t: number) => {
     sails.rotation.z -= dt * 0.55;
+    campSpit.turn(root, t);
     campFire.tend(root, dt, t);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Bone, BufferGeometry, MeshBasicMaterial, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from "three";
+import { Bone, BufferGeometry, Mesh, MeshBasicMaterial, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from "three";
+import { ITEMS } from "../data/items.ts";
+import { bowReach } from "../systems/combat/bow.ts";
 import { fireMood } from "./bandit-fire.ts";
-import { FireWarmth } from "./fire-warmth.ts";
+import { FireWarmth, RISE } from "./fire-warmth.ts";
 
 const FIRE = new Vector3(0, 0.5, 0);
 /** A body with the outlaws' bone names, arms at his sides. */
@@ -18,6 +20,10 @@ function man(name: string, x: number, z: number) {
   const spine = bone("Spine2", bone("Spine1", bone("Hips", g, 0, 0.95), 0, 0.25), 0, 0.2);
   for (const [n, s] of [["Left", 1], ["Right", -1]] as const)
     bone(n + "Hand", bone(n + "ForeArm", bone(n + "Arm", bone(n + "Shoulder", spine, s * 0.06, 0.05), s * 0.12, 0), 0, -0.28), 0, -0.26);
+  for (const [n, s] of [["Left", 1], ["Right", -1]] as const)
+    bone(n + "Foot", bone(n + "Leg", bone(n + "UpLeg", bones.Hips, s * 0.1, -0.03), 0, -0.44), 0, -0.42);
+  const tool = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
+  bones.RightHand.add(tool);
   // as in the game: the hidden stand-in from before the body loaded comes first
   const standIn = new SkinnedMesh(new BufferGeometry(), new MeshBasicMaterial()), arm = new Bone();
   arm.name = "armR";
@@ -30,7 +36,7 @@ function man(name: string, x: number, z: number) {
   g.add(skin);
   skin.bind(new Skeleton(Object.values(bones)));
   g.position.set(x, 0, z);
-  return { g, bones };
+  return { g, bones, tool, truly: g.position.clone() };
 }
 function camp(...men: ReturnType<typeof man>[]) {
   const root = new Object3D(), warmth = new FireWarmth(FIRE);
@@ -99,4 +105,54 @@ test("the fire breathes, leaps and shivers, and never goes out or blinds", () =>
   }
   assert.ok(lo > 0.75 && hi > 1.25 && hi < 1.6, `burn ${lo} to ${hi}`);
   assert.ok(glowLo > 0.6 && glowHi < 1.4 && glowHi - glowLo > 0.3, `glow ${glowLo} to ${glowHi}`);
+});
+
+const SEAT = { at: new Vector3(0, 0, -4), yaw: 0, hand: new Vector3(-0.05, 1.05, -3.6) };
+function spit(...men: ReturnType<typeof man>[]) {
+  const root = new Object3D(), warmth = new FireWarmth(FIRE, SEAT);
+  root.add(...men.map((m) => m.g), warmth);
+  let t = 0;
+  const step = () => { warmth.tend(root, 1 / 30, t += 1 / 30); for (const m of men) m.g.position.copy(m.truly); };
+  return { warmth, step, run(seconds: number) { for (let i = 0; i < seconds * 30; i++) { step(); root.updateMatrixWorld(); } } };
+}
+
+test("with nobody in reach one man sits at the spit, hips on the log, hand towards the crank, his weapon laid by", () => {
+  const cook = man("cutthroat", 2, -5), other = man("ragged", -5, 1), far = man("hero", 34, 0), c = spit(cook, other, far);
+  c.run(9);
+  assert.ok(c.warmth.seated);
+  assert.ok(cook.g.position.distanceTo(SEAT.at) < 1e-6);
+  assert.ok(other.g.position.distanceTo(SEAT.at) > 5, "one man, one log");
+  const hips = cook.bones.Hips.getWorldPosition(new Vector3()), hand = cook.bones.RightHand.getWorldPosition(new Vector3());
+  assert.ok(Math.abs(hips.y - 0.47) < 0.02, `hips at ${hips.y}`);
+  assert.ok(hand.distanceTo(SEAT.hand) < 0.03, `hand ${hand.distanceTo(SEAT.hand)} m from the crank`);
+  for (const n of ["LeftFoot", "RightFoot"]) {
+    const f = cook.bones[n].getWorldPosition(new Vector3());
+    assert.ok(f.y > -0.06 && f.y < 0.2 && f.z > SEAT.at.z + 0.25, `${n} on the ground before him: ${f.toArray()}`);
+  }
+  assert.equal(cook.tool.visible, false);
+});
+
+test("he is back where he truly stands, armed, before anybody could shoot at him or lock on", () => {
+  const cook = man("cutthroat", 4, -9), foe = man("hero", 34, 0), c = spit(cook, foe);
+  c.run(9);
+  assert.ok(c.warmth.seated);
+  foe.truly.set(0, 0, RISE - 4.5);
+  c.run(1.6);
+  assert.equal(c.warmth.seated, false);
+  assert.ok(cook.g.position.distanceTo(cook.truly) < 1e-6);
+  assert.equal(cook.tool.visible, true);
+  const reach = Math.max(...Object.values(ITEMS).filter((i) => i.family === "bow").map((i) => Math.max(bowReach(i, "light1"), bowReach(i, "heavy"))));
+  assert.ok(reach > 10 && RISE > reach + 5 && RISE > 20, `the longest bow carries ${reach} m`);
+});
+
+test("the foe's own place, heading and pose are given back before he next moves; a fallen man is never moved", () => {
+  const cook = man("cutthroat", 2, -5), c = spit(cook), hips = cook.bones.Hips.position.clone();
+  cook.g.rotation.y = 0.7;
+  c.run(2);
+  assert.ok(c.warmth.seated, "nobody watching: he is there at once");
+  c.step();
+  assert.ok(cook.g.position.equals(cook.truly) && cook.g.rotation.y === 0.7 && hips.distanceTo(cook.bones.Hips.position) < 1e-9);
+  cook.bones.Hips.position.y = 0.2;
+  c.run(0.2);
+  assert.ok(cook.g.position.equals(cook.truly));
 });

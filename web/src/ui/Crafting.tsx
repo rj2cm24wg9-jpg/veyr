@@ -6,7 +6,7 @@ import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/dat
 import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
-import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, stationHint, type Seeker } from "./materialHint.ts";
+import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, ownedNote, stationHint, type Seeker } from "./materialHint.ts";
 import { handBackAfterUpgrade, type ToolUpgrade } from "../game/play/tool-upgrade.ts";
 
 type Craft = Hud["crafts"][number];
@@ -48,6 +48,10 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const lockFirst = !!lock && !next && !!sel && !sel.up && sel.c.inputs.every((i) => i.have >= i.n);
   // with every material in hand the walk is the next step, so it leads the panel
   const walkFirst = !!walk && !!sel && !sel.up && sel.c.inputs.every((i) => i.have >= i.n);
+
+  const owned = sel && !sel.up ? ownedNote(sel.c.out, hud.items) : null;
+  // already carried and nothing to make a second from: no shopping list
+  const done = !!owned && !!sel && !sel.up && sel.c.inputs.some((i) => i.have < i.n);
 
   // the held tool can go into its own upgrade (stone pick into copper pick): hand the new one back
   const upgrade = useRef<ToolUpgrade | null>(null);
@@ -146,7 +150,8 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div>
                   <h3 style={{ color: PLAY_ITEMS[sel.c.out] ? RARITY_COLOR[PLAY_ITEMS[sel.c.out].rarity as Rarity] : undefined }}>{sel.c.name}</h3>
                   {/* a locked recipe gives this line to the level bar: a phone has no room for both */}
-                  {PLAY_ITEMS[sel.c.out] && !(lock && !next) && <p className="vm-rarity">{PLAY_ITEMS[sel.c.out].rarity} · tier {PLAY_ITEMS[sel.c.out].tier}</p>}
+                  {owned && <p className="vm-craft-where vm-craft-owned" style={{ color: "var(--gold)" }}>✓ {owned}</p>}
+                  {PLAY_ITEMS[sel.c.out] && !owned && !(lock && !next) && <p className="vm-rarity">{PLAY_ITEMS[sel.c.out].rarity} · tier {PLAY_ITEMS[sel.c.out].tier}</p>}
                   {/* beside the picture there is height to spare, so this costs the hints below nothing */}
                 {lock && !next && (
                   <div className="vm-craft-level">
@@ -160,7 +165,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {next && <p className="vm-craft-where vm-craft-next" style={{ color: "var(--gold)" }}>{next}</p>}
               {lockFirst && <p className="vm-craft-where need vm-craft-earn">{lock.earn}</p>}
               {walkFirst && !next && <p className="vm-craft-where need">{walk}</p>}
-              <Needs inputs={sel.c.inputs} quantity={n} seeker={next ? undefined : seeker} />
+              {!done && <Needs inputs={sel.c.inputs} quantity={n} seeker={next ? undefined : seeker} />}
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
               {!walkFirst && !next && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : walk ?? `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
               {selLock && !home && !(lock && selLock.startsWith("Unlocks")) && <p className="vm-craft-where need">{selLock}</p>}

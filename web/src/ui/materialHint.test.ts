@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, stationHint } from "./materialHint.ts";
+import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, ownedNote, stationHint } from "./materialHint.ts";
 import { BASE_RECIPES, RECIPES } from "../game/data/items.ts";
 
 test("every ingredient of every recipe says where to get it", () => {
@@ -87,4 +87,11 @@ test("a level lock shows progress and ways to earn it that need no fight", () =>
   // the errand alone is enough for what is left after the first quest
   assert.equal(levelProgress(2, { ...me, xp: 80, items: [{ id: "mat_fibre", count: 6 }] }, "Speak to Sera").earn, "Earn it: give Old Penn 4 fibre (4/4) for 60 XP, once");
   assert.equal(levelProgress(9, me).part, null);
+});
+
+test("gear already carried says where it is, materials and the rest say nothing", () => {
+  assert.equal(ownedNote("wpn_copper_pick", [{ id: "wpn_copper_pick", equipped: false }]), "Yours: in your bag");
+  assert.equal(ownedNote("wpn_copper_pick", [{ id: "wpn_copper_pick", equipped: true }]), "Yours: in your hand");
+  assert.equal(ownedNote("wpn_copper_pick", [{ id: "wpn_stone_pick", equipped: true }]), null);
+  assert.equal(ownedNote("mat_fibre", [{ id: "mat_fibre", equipped: false }]), null);
 });

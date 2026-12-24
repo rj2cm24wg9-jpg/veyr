@@ -216,3 +216,13 @@ export function levelProgress(need: number, at: { level: number; xp: number; xpL
     earn: `Earn it: ${ways}`,
   };
 }
+
+/** The card's word for gear already carried, so a made pick does not read as something still missing. */
+export function ownedNote(out: string, items: Seeker["items"]): string | null {
+  const kind = ITEMS[out]?.kind;
+  if (kind !== "weapon" && kind !== "armour") return null;
+  const mine = items.filter((i) => i.id === out);
+  if (!mine.length) return null;
+  if (!mine.some((i) => i.equipped)) return "Yours: in your bag";
+  return kind === "armour" ? "Yours: you are wearing it" : "Yours: in your hand";
+}

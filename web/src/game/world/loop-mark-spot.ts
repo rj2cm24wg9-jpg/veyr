@@ -41,6 +41,12 @@ const hung = new Map<Keepsake, boolean>(), hearHung = new Map<Keepsake, (v: bool
 export function setHung(k: Keepsake, v: boolean) { if (v !== !!hung.get(k)) { hung.set(k, v); hearHung.get(k)?.(v); } }
 export function onHung(k: Keepsake, f: (v: boolean) => void) { hearHung.set(k, f); f(!!hung.get(k)); }
 
+/** Mara's anvil (world/overworld.ts puts her smithy at 10.5, 7.5, turned a quarter): where a freshly made sword is shown off. */
+export const ANVIL = { x: 10.7, z: 8.1 } as const;
+let fitted = false, hearFitted: ((v: boolean) => void) | null = null;
+export function setFitting(v: boolean) { if (v !== fitted) { fitted = v; hearFitted?.(v); } }
+export function onFitting(f: (v: boolean) => void) { hearFitted = f; f(fitted); }
+
 export function onLoopMark(f: (m: LoopMark) => void) { hear = f; f(want); }
 
 /** Where the wooden waymarks to Cookie's castle stand: on the verge of the north road (world/layout.ts PATH_MAIN), south first. */

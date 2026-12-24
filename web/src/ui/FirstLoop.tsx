@@ -12,7 +12,7 @@ import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { pathLost } from "../game/systems/lost-path.ts";
-import { setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsake } from "../game/world/loop-mark-spot";
+import { setFitting, setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsake } from "../game/world/loop-mark-spot";
 import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { ToyLead } from "./ToyLead";
@@ -148,6 +148,10 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const sought = hud.objective === CASTLE_ROAD;
   useEffect(() => { setWaymark(sought); }, [sought]);
   useEffect(() => () => setWaymark(false), []);
+  // the first real gear, shown off at the forge for as long as the news of it is fresh
+  const fresh = edge === "done";
+  useEffect(() => { setFitting(fresh); }, [fresh]);
+  useEffect(() => () => setFitting(false), []);
   if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
   return (

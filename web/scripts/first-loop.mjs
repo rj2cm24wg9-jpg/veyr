@@ -222,6 +222,9 @@ async function swordOn() {
   await until(async () => /Castle/.test((await V("objective")).text ?? ""), "the road is next");
   await expect("Armed for the road", 3);
   await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await shot("s3-armed");
+  // the new sword shown off over Mara's anvil, seen from the lane
+  await V("teleport", 9.4, 3.2, "over"); await V("face", 0.2); await V("camDistance", 5); await V("step", 30); await page.waitForTimeout(700); await shot("s3-fitting");
+  await V("camDistance", null); await V("step", 10);
   if (before) return;
   await readBoard();
   assert.match(await page.locator(".vm-nb-won").innerText(), /Armed for the road\..*Next: Caller Cookie/);

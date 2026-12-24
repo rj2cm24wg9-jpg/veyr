@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BOARD } from "./noticeboard-sight";
-import { nearestSpot, onLoopMark, onWaymark, takeLoopGoal, WAYMARKS, type Spot } from "./loop-mark-spot";
+import { ANVIL, nearestSpot, onFitting, onLoopMark, onWaymark, takeLoopGoal, WAYMARKS, type Spot } from "./loop-mark-spot";
 import { distToPolyline } from "../engine/noise";
 import { PATH_MAIN } from "./layout";
+import { weaponModel } from "../play/weapons";
 
 /** Old Penn's hives: where to look for them before the game itself points at them. */
 const HIVES = { x: 16.6, z: -8.8 };
@@ -48,6 +49,7 @@ export function placeLoopMark(root: THREE.Object3D, nodes: readonly Spot[], h: (
   onLoopMark((m) => { want = m; goal.set = false; mark.visible = m !== null; });
   root.add(tag(mark, "prop", "shared"));
   placeWaymarks(root, h);
+  placeFitting(root, h);
 }
 
 /** The lettering, in paint on a weathered board: warm wood, bone letters, an arrow up the road. */
@@ -98,4 +100,44 @@ function placeWaymarks(root: THREE.Object3D, h: (x: number, z: number) => number
     root.add(tag(marks, "prop", "shared"));
   };
   onWaymark((on) => { if (on && !marks) build(); if (marks) marks.visible = on; });
+}
+
+/**
+ * The first real gear, shown off where it was made: the Copper Sword itself turning over Mara's anvil in a shaft of amber
+ * light with sparks going up. There only while the news is fresh. One mesh, so one draw call, with no shadows.
+ */
+function placeFitting(root: THREE.Object3D, h: (x: number, z: number) => number) {
+  let cue: THREE.Mesh | null = null;
+  const build = () => {
+    // every part as bare triangles with a colour and how solid it is
+    const paint = (from: THREE.BufferGeometry, rgba: (i: number, y: number) => [number, number, number, number]) => {
+      const g = from.index ? from.toNonIndexed() : from, p = g.getAttribute("position"), c = new Float32Array(p.count * 4);
+      for (let i = 0; i < p.count; i++) c.set(rgba(i, p.getY(i)), i * 4);
+      return new THREE.BufferGeometry().setAttribute("position", p).setAttribute("color", new THREE.BufferAttribute(c, 4));
+    };
+    // the sword the player now holds, unlit so the copper reads bright under her eaves
+    const held = weaponModel("wpn_copper_sword").children[0] as THREE.Mesh;
+    const blade = held.geometry.index ? held.geometry.toNonIndexed() : held.geometry.clone(), own = blade.getAttribute("color");
+    const warm = new THREE.Color(0xffd090);
+    const parts = [paint(blade, (i) => [own.getX(i) * warm.r, own.getY(i) * warm.g, own.getZ(i) * warm.b, 1]).scale(2.4, 2.4, 2.4).translate(0, 0.4, 0)];
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4, y = 0.15 + ((i * 0.37) % 1.6), r = 0.26 + (i % 3) * 0.13;
+      parts.push(paint(new THREE.OctahedronGeometry(0.028 + (i % 2) * 0.014).translate(Math.cos(a) * r, y, Math.sin(a) * r), () => [1, 0.62, 0.22, 1]));
+    }
+    // last, so it is drawn last: an open shaft turned inside out, only its far side showing, thinning to nothing upward
+    const shaft = new THREE.CylinderGeometry(0.2, 0.52, 2.1, 14, 1, true).translate(0, 1.05, 0).scale(-1, 1, 1);
+    parts.push(paint(shaft, (_i, y) => [1, 0.66, 0.24, 0.5 * Math.max(0, 1 - y / 2.1)]));
+    cue = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false }));
+    cue.name = "forge-fitting";
+    const face = h(ANVIL.x, ANVIL.z) + 1.32; // the anvil's face
+    cue.position.set(ANVIL.x, face, ANVIL.z);
+    cue.onBeforeRender = () => {
+      const t = performance.now() / 1000;
+      cue!.rotation.y = t * 1.4;
+      cue!.position.y = face + Math.sin(t * 2) * 0.05;
+      cue!.updateMatrixWorld();
+    };
+    root.add(tag(cue, "prop", "shared"));
+  };
+  onFitting((on) => { if (on && !cue) build(); if (cue) cue.visible = on; });
 }

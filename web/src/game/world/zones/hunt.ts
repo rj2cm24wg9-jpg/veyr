@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { lowTier } from "../../engine/lowTier";
 import { bouldersOf, bushesOf, kinOf, logsOf, snagsOf, stand, stumpsOf } from "../../look/grove";
 import { Woodland } from "../../look/woodland";
+import { dressStones } from "../../look/crag";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { Batch, ChunkBatch, Scatter, boxUV, bushGeo, fernGeo, grassGeo, logGeo, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
@@ -633,12 +634,15 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     const fx = FIREPIT.x;
     const fz = FIREPIT.z;
     const f = new Frame(X + fx, LH, fz, 0.3);
+    const ring: THREE.Mesh[] = [];
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * Math.PI * 2;
       const g = rockOf(k, false, 0.55);
       place(g, X + fx + Math.cos(a) * 0.85, LH + 0.08, fz + Math.sin(a) * 0.85, 0, a, 0, 0.26, 0.22, 0.22);
-      batch.add("clutter", M.clutter, g);
+      if (lowTier()) batch.add("clutter", M.clutter, g);
+      else ring.push(new THREE.Mesh(g));
     }
+    if (ring.length) dressStones(root, ring, { tone: 0x625c55, moss: false });
     put(ctx, "flat", new THREE.CircleGeometry(0.75, 12), f, 0, 0.03, 0, -Math.PI / 2, 0, 0, 0x1a1410, false);
     for (let k = 0; k < 4; k++) put(ctx, "bark", new THREE.CylinderGeometry(0.08, 0.09, 1.0, 6), f, 0, 0.2, 0, 1.25, (k / 4) * Math.PI * 2, 0, 0x6a5a48);
     put(ctx, "ember", new THREE.ConeGeometry(0.4, 0.6, 7), f, 0, 0.35, 0, 0, 0, 0, 0xffffff, false);

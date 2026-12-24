@@ -191,6 +191,7 @@ export { BODY_NAMES, COATS, HAIR_STYLES, HAIRS, SKINS } from "./look.ts";
 import { lookToHuman } from "./look.ts";
 
 import { GrassField } from "./look/grass-field.ts";
+import { dressStones } from "./look/crag.ts";
 import { below, GRASS_METRES, guessQuality, isQuality, ownChanges, Pace, PIXEL_CAP, probeGpu, resolveGfx, storedChanges, storedQuality, storeQuality, tierOf, VIEW_METRES, type Gfx, type Quality, type Tier } from "./engine/gfx.ts";
 export type { Gfx, Quality };
 export type Mode = "loading" | "title" | "select" | "create" | "play" | "bag" | "talk" | "dead" | "reward" | "end" | "pause" | "shop" | "journal" | "map";
@@ -3060,12 +3061,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         wall.add(nug);
         orePieces.push(nug);
       }
-      batchStarterProp(wall, rocks, quality, true);
-      batchStarterProp(wall, orePieces, quality, true);
+      if (quality === "low") {
+        batchStarterProp(wall, rocks, quality, true);
+        batchStarterProp(wall, orePieces, quality, true);
+      } else {
+        for (const o of orePieces) wall.remove(o);
+        dressStones(wall, rocks, { tone: 0x857c70, ore: 0xb8742f, rich: 1.06 });
+      }
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
       root.add(wall, rubble);
+      if (quality !== "low") dressStones(root, [rubble], { tone: 0x857c70 });
       glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 2.1;
     } else {
@@ -3076,7 +3083,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
       root.add(slab, foot);
-      batchStarterProp(root, [slab, foot], quality, true);
+      if (quality === "low") batchStarterProp(root, [slab, foot], quality, true);
+      else dressStones(root, [slab, foot], { tone: 0x8a847a, detail: 0 });
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }

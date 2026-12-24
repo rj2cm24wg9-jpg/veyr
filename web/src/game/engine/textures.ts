@@ -337,7 +337,7 @@ const FAR_BLUR = [0, 1, 4, 6, 4];
 /** How far each level's leaf colour moves to that of the level two smaller, so a far crown is masses of tone and not single leaves. */
 const FAR_CALM = [0, 0.15, 0.55, 0.8, 0.8];
 /** Above Low the picture is antialiased and the sprays are painted open, so the gaps between their twigs are kept as far as they go. */
-const FINE_BLUR = [0], FINE_CALM = [0, 0.1, 0.35, 0.55, 0.7];
+const FINE_BLUR = [0], FINE_CALM = [0, 0, 0.12, 0.3, 0.5];
 
 /**
  * The mip chain for cut-out leaves, built by hand because the GPU's own chain turns distant crowns to grain:

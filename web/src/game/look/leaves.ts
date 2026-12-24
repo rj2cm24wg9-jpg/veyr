@@ -46,7 +46,19 @@ export function paintLeaves(g: G, r: Rand, kind: LeafKind, airy = true) {
   const pal = PALETTE[kind], pick = () => pal[Math.floor(r() * pal.length)];
   g.lineCap = "round";
   if (kind === "pine") return paintBough(g, r, pick);
-  if (airy) return paintSpray(g, r, kind, pick);
+  if (airy) {
+    // three small branch ends to a tile, fanned out: finer than one big one, and no card is the outline of a single leaf
+    for (const [x, y, a] of [[80, 178, -0.66], [176, 174, 0.7], [128, 104, 0.04]] as const) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(a + (r() - 0.5) * 0.2);
+      g.scale(0.6, 0.6);
+      g.translate(-128, -128);
+      paintSpray(g, r, kind, pick);
+      g.restore();
+    }
+    return;
+  }
   const size = kind === "oak" ? 34 : kind === "beech" ? 23 : 21, layers = 4, each = kind === "oak" ? 52 : 84;
   // twigs first, then leaves from the back of the spray to the front: dark ones under, sunlit ones over
   g.strokeStyle = "rgb(74,60,44)";
@@ -100,7 +112,7 @@ function leaf(g: G, kind: Exclude<LeafKind, "pine">, x: number, y: number, turn:
 
 /** A branch end: one crooked stem across the tile and side twigs off it, each its own feather of small leaves, open between. */
 function paintSpray(g: G, r: Rand, kind: Exclude<LeafKind, "pine">, pick: () => readonly [number, number, number]) {
-  const size = kind === "oak" ? 23 : kind === "beech" ? 16 : 15;
+  const size = kind === "oak" ? 28 : kind === "beech" ? 21 : 20;
   const twig = (x: number, y: number, a: number, l: number, tone: number) => {
     const bend = (r() - 0.5) * 0.7, n = Math.max(4, Math.round(l / (size * 0.36))), pts: [number, number, number][] = [];
     for (let i = 0; i <= n; i++) {
@@ -122,7 +134,7 @@ function paintSpray(g: G, r: Rand, kind: Exclude<LeafKind, "pine">, pick: () => 
       });
     return pts;
   };
-  const stem = twig(128, 236, -Math.PI / 2 + (r() - 0.5) * 0.3, 196, 0.66), sides = 9;
+  const stem = twig(128, 236, -Math.PI / 2 + (r() - 0.5) * 0.3, 196, 0.66), sides = 7;
   for (let k = 0; k < 2; k++)
     for (let i = 0; i < sides; i++) {
       if (i % 2 !== k) continue;
@@ -140,8 +152,8 @@ function paintSpray(g: G, r: Rand, kind: Exclude<LeafKind, "pine">, pick: () => 
  * them all, and air between the twigs so its edge is a row of ragged fingers.
  */
 function paintBough(g: G, r: Rand, pick: () => readonly [number, number, number]) {
-  const twig = (x: number, y: number, a: number, l: number, tone: number, fur = 9) => {
-    const c = pick(), n = Math.max(6, Math.round(l / 1.5)), bend = (r() - 0.5) * 0.35;
+  const twig = (x: number, y: number, a: number, l: number, tone: number, fur = 7) => {
+    const c = pick(), n = Math.max(6, Math.round(l / 1.15)), bend = (r() - 0.5) * 0.35;
     for (let i = 0; i <= n; i++) {
       const t = i / n, d = a + bend * t;
       if (i) { x += (Math.cos(d) * l) / n; y += (Math.sin(d) * l) / n; }
@@ -149,7 +161,7 @@ function paintBough(g: G, r: Rand, pick: () => readonly [number, number, number]
         const s = fur * (1 - 0.45 * t) * (0.65 + r() * 0.7), b = d + side * (0.85 - 0.4 * t) + (r() - 0.5) * 0.5;
         // needles are dark at the twig's root and pale where they are young
         g.strokeStyle = css(c, tone * (0.74 + 0.3 * t + r() * 0.2));
-        g.lineWidth = 1.5;
+        g.lineWidth = 1.1;
         g.beginPath();
         g.moveTo(x, y);
         g.lineTo(x + Math.cos(b) * s, y + Math.sin(b) * s);
@@ -168,8 +180,8 @@ function paintBough(g: G, r: Rand, pick: () => readonly [number, number, number]
       twig(128, y, a, l, tone);
       if (l > 45) {
         const at = l * (0.42 + r() * 0.2), x2 = 128 + Math.cos(a) * at, y2 = y + Math.sin(a) * at;
-        twig(x2, y2, a + side * 0.62, l * 0.34, tone, 7);
-        twig(x2, y2, a - side * 0.5, l * 0.3, tone, 7);
+        twig(x2, y2, a + side * 0.62, l * 0.34, tone, 5.5);
+        twig(x2, y2, a - side * 0.5, l * 0.3, tone, 5.5);
       }
     }
   }

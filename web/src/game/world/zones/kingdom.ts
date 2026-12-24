@@ -3,7 +3,8 @@ import * as THREE from "three";
 import { lowTier } from "../../engine/lowTier";
 import { bouldersOf, bushesOf, logsOf, stand, stumpsOf } from "../../look/grove";
 import { ridges } from "../../look/horizon";
-import { Woodland } from "../../look/woodland";
+import { kinAt, Woodland, type Kin } from "../../look/woodland";
+import { treeHeight } from "../../engine/wind";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -1478,7 +1479,17 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   };
   const tree = (k: TreeKind, x: number, z: number, scale: number, solid: boolean) => {
     const tg = trees[k][Math.floor(r() * 2)];
-    forest.add("leaf", M.foliage, tg.whole, W(x), hL(x, z) - 0.15, z, r() * Math.PI * 2, scale, scale * (0.9 + r() * 0.25), true, sway(k), tg.far);
+    const turn = r() * Math.PI * 2, y = hL(x, z) - 0.15;
+    let tall = scale * (0.9 + r() * 0.25);
+    const kin = low ? undefined : (tg.whole.userData.kin as Kin | undefined), far = Math.hypot(x, z);
+    if (kin && far > WALL_R && far < 260) {
+      // from the square, a crown whose tip alone clears the town wall hangs there with no trunk: such a tree stays below it
+      const g = kin[kinAt(W(x), z, kin.length)][0], sill = TOWN_H + 3.5 + (far * 6) / WALL_R - 0.4 - y;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const top = g.boundingBox!.max.y * tall * treeHeight(W(x), z);
+      if (top > sill && top < sill + 6 && sill > top * 0.55) tall *= sill / top;
+    }
+    forest.add("leaf", M.foliage, tg.whole, W(x), y, z, turn, scale, tall, true, sway(k), tg.far);
     if (solid) col.circle(W(x), z, radiusOf(k) * scale + 0.15);
   };
   const spacing = 7;

@@ -233,7 +233,7 @@ export function growTree(kind: Exclude<Species, "bush">, seed: number, H: number
       g.tube({ path: thin(l.path, n), rad: thin(l.rad, n), sides: [l.level === 1 ? (kind === "giant" ? 8 : 6) : 4, 3, 3][lod], skin: p.skin, tile: p.tile, color, w: (_at, t) => (kind === "snag" ? 0 : -0.55 * t * t) });
     }
     if (wood) return g.build();
-    const quad = TILE[p.leaf], share = [1, 0.5, 0.2][lod], grow = [1.12, 1.45, 2.05][lod], vary = [1, 0.55, 0.25][lod], c = new THREE.Color(), d = V(), e = V();
+    const quad = TILE[p.leaf], share = [1, 0.56, 0.2][lod], grow = [1.12, 1.36, 2][lod], vary = [1, 0.55, 0.25][lod], c = new THREE.Color(), d = V(), e = V();
     crown.out.forEach((l, i) => {
       if (i >= crown.out.length * share) return;
       const lit = smoothstep(0.32, 0.92, l.deep);

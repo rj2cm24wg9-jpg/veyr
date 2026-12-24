@@ -18,7 +18,7 @@
   --ink2: rgba(22, 19, 16, 0.78);
   --parch: #e7dcc8;
   --bone: #e4d7c3;
-  --gold: #d7a441;
+  --gold: #cfa45a;
   --copper: #b87333;
   --red: #8e2f2f;
   --moss: #5e6b45;
@@ -36,7 +36,7 @@
    Values are today's; changing a look means changing a token, not a rule. */
 :root {
   /* colour: raw channels for translucent uses */
-  --gold-rgb: 215, 164, 65;
+  --gold-rgb: 207, 164, 90;
   --parch-rgb: 231, 220, 200;
   --shade-rgb: 0, 0, 0;
   --bg: #120f0d;
@@ -52,10 +52,11 @@
   /* type */
   --font-display: var(--display);
   --font-body: var(--body);
-  --fs-micro: 10px;
-  --fs-caption: 11px;
+  /* 12px is the floor: nothing in the game is set smaller */
+  --fs-micro: 12px;
+  --fs-caption: 12px;
   /* the numbers inside the 12px vitals bars: fixed, so the HUD text steps below cannot outgrow the bar */
-  --fs-vbar: 11px;
+  --fs-vbar: 12px;
   --fs-small: 12px;
   --fs-body-s: 13px;
   --fs-body: 14px;
@@ -102,6 +103,20 @@
   --focus-off: 2px;
   /* smallest touch target */
   --hit: 44px;
+  /* the one skin: flat soot, a hairline of worn gold, bone text. Every panel, tile and button is made of these */
+  --sk-line: rgba(var(--gold-rgb), 0.24);
+  --sk-line-hi: rgba(var(--gold-rgb), 0.6);
+  --sk-panel: #181410;
+  --sk-solid: #211b16;
+  --sk-well: rgba(6, 5, 4, 0.4);
+  --sk-tile: rgba(var(--parch-rgb), 0.05);
+  --sk-tile-hi: rgba(var(--parch-rgb), 0.1);
+  --sk-on: rgba(var(--gold-rgb), 0.16);
+  --sk-glass: rgba(17, 14, 11, 0.74);
+  /* an engraved edge rubbed thin in places, painted on the border box */
+  --sk-worn: linear-gradient(112deg, rgba(var(--gold-rgb), 0.62), rgba(var(--gold-rgb), 0.16) 19%, rgba(var(--gold-rgb), 0.4) 43%, rgba(var(--gold-rgb), 0.1) 68%, rgba(var(--gold-rgb), 0.5));
+  --sk-lift: 0 18px 50px rgba(var(--shade-rgb), 0.55);
+  --sk-ink-shadow: 0 1px 2px rgba(var(--shade-rgb), 0.95), 0 0 8px rgba(var(--shade-rgb), 0.65);
 }
 
 html,
@@ -356,9 +371,7 @@ input {
   color: var(--muted);
 }
 .vm-mbtn.primary {
-  background: linear-gradient(180deg, #c18a35, #8a5a22);
-  border-color: #e0b060;
-  color: #1c1208;
+  color: #1a1209;
   font-weight: 700;
 }
 .vm-mbtn.primary small {
@@ -387,9 +400,6 @@ input {
   display: grid;
   place-items: center;
   padding: calc(10px + var(--sat)) calc(12px + var(--sar)) calc(10px + var(--sab)) calc(12px + var(--sal));
-  background: rgba(10, 8, 7, 0.55);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
 }
 .vm-panel {
   width: min(520px, 100%);
@@ -399,10 +409,6 @@ input {
   flex-direction: column;
   gap: 10px;
   padding: 14px 18px 16px;
-  border-radius: var(--r-2xl);
-  background: linear-gradient(180deg, rgba(40, 34, 28, 0.97), rgba(24, 20, 17, 0.97));
-  border: 1px solid rgba(var(--gold-rgb), 0.3);
-  box-shadow: 0 20px 60px rgba(var(--shade-rgb), 0.6), inset 0 1px 0 rgba(255, 240, 210, 0.06);
 }
 .vm-panel.wide {
   width: min(680px, 100%);
@@ -516,23 +522,21 @@ input {
   display: flex;
   gap: 4px;
   padding: 3px;
-  border-radius: var(--r-xl);
-  background: rgba(10, 8, 7, 0.5);
+  border-radius: var(--r-md);
+  background: var(--sk-well);
+  box-shadow: inset 0 0 0 1px rgba(var(--parch-rgb), 0.08);
 }
 .vm-seg button {
   flex: 1;
   min-height: 36px;
   border: 0;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-xs);
   background: transparent;
   color: var(--muted);
   font-size: var(--fs-body);
+  transition: background-color var(--t-fast), color var(--t-fast);
 }
-.vm-seg button.on {
-  background: rgba(var(--gold-rgb), 0.22);
-  color: var(--bone);
-  box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.5);
-}
+.vm-seg button.on { background: var(--gold); color: #1a1209; font-weight: 700; }
 .vm-seg-five button { flex: 1 1 auto; padding: 0 var(--sp-1); }
 .vm-gfx-row { display: grid; gap: 4px; margin: 10px 0; }
 .vm-gfx-row > span { color: var(--muted); font-size: var(--fs-body-s); }
@@ -597,8 +601,6 @@ input {
   display: grid;
   gap: 4px;
   padding: 8px 10px;
-  border-radius: var(--r-xl);
-  background: linear-gradient(180deg, rgba(20, 17, 14, 0.62), rgba(20, 17, 14, 0.3));
 }
 .vm-name {
   font-family: var(--font-display);
@@ -637,21 +639,6 @@ input {
 }
 .vm-vbar-tag { left: 5px; }
 .vm-vbar-num { right: 5px; }
-.vm-vbar.hp i {
-  background: linear-gradient(180deg, #c45444, #8e2f2f);
-}
-.vm-vbar.stam {
-  height: 12px;
-}
-.vm-vbar.stam i {
-  background: linear-gradient(180deg, #e8c060, #b88a30);
-}
-.vm-vbar.mana {
-  height: 12px;
-}
-.vm-vbar.mana i {
-  background: linear-gradient(180deg, #ff9a50, #c05a20);
-}
 .vm-weapon {
   display: flex;
   align-items: center;
@@ -705,7 +692,7 @@ input {
   transform: translateX(-50%);
   color: var(--gold);
   font-size: var(--fs-body-l);
-  text-shadow: 0 0 6px rgba(var(--gold-rgb), 0.8);
+  text-shadow: var(--sk-ink-shadow);
   white-space: nowrap;
 }
 .vm-cobj small {
@@ -766,15 +753,16 @@ input {
   min-width: 0;
   position: relative;
   height: 10px;
-  border-radius: var(--r-md-l);
-  background: rgba(var(--shade-rgb), 0.6);
-  box-shadow: inset 0 0 0 1px rgba(181, 137, 58, 0.6);
+  border-radius: var(--r-hair);
+  background: rgba(8, 6, 5, 0.8);
+  box-shadow: 0 0 0 1px var(--sk-line-hi);
   overflow: hidden;
 }
 .vm-boss-bar i {
   display: block;
   height: 100%;
-  background: linear-gradient(180deg, #c04a3a, #8e2f2f);
+  background: #a93a2f;
+  box-shadow: inset 0 1px 0 rgba(255, 244, 220, 0.22);
   transition: width var(--t-base);
 }
 .vm-boss-bar .pip {
@@ -782,7 +770,7 @@ input {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: #b5893a;
+  background: rgba(var(--parch-rgb), 0.8);
 }
 .vm-boss-hp {
   flex: none;
@@ -1010,11 +998,11 @@ input {
 /* ------------------------------------------------ touch controls */
 .vm-home-entry,
 .vm-home-panel {
-  color: #f0e2c1;
-  background: #211b16f5;
-  border: 1px solid #a5824d;
-  border-radius: var(--r-2xl);
-  box-shadow: 0 8px 26px #120d0880;
+  color: var(--bone);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: linear-gradient(var(--sk-panel), var(--sk-panel)) padding-box, var(--sk-worn) border-box;
+  box-shadow: var(--sk-lift);
 }
 .vm-home-entry {
   position: absolute;
@@ -1035,9 +1023,9 @@ input {
   padding: 12px;
 }
 .vm-home-panel header, .vm-build-pricing { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.vm-home-panel h2 { margin: 0; font: 700 20px Cinzel, serif; }
-.vm-home-panel h2 span { font: 400 13px "Alegreya Sans", sans-serif; color: #bca47a; }
-.vm-home-panel small { color: #ceb078; font-size: var(--fs-caption); letter-spacing: .08em; }
+.vm-home-panel h2 { margin: 0; font: 500 18px var(--font-display); letter-spacing: 0.06em; }
+.vm-home-panel h2 span { font: 400 13px "Alegreya Sans", sans-serif; color: var(--muted); }
+.vm-home-panel small { color: var(--muted); font-size: var(--fs-caption); letter-spacing: .08em; }
 .vm-home-panel button {
   display: flex;
   align-items: center;
@@ -1045,18 +1033,18 @@ input {
   gap: 4px;
   min-height: 40px;
   color: inherit;
-  background: #3e3023;
-  border: 1px solid #725a39;
-  border-radius: var(--r-md-l);
+  background: var(--sk-solid);
+  border: 1px solid var(--sk-line);
+  border-radius: var(--r-sm);
 }
 .vm-home-panel header button { width: 40px; }
-.vm-home-panel button[aria-pressed="true"] { border-color: #e4bd67; background: #604826; }
-.vm-home-panel button:focus-visible, .vm-home-toggle:focus-visible { outline: 2px solid #ebc879; outline-offset: 2px; }
+.vm-home-panel button[aria-pressed="true"] { border-color: var(--gold); background: var(--sk-on); }
+.vm-home-panel button:focus-visible, .vm-home-toggle:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
 .vm-home-panel button:disabled { opacity: .45; }
 .vm-build-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 8px 0; }
 .vm-build-picker button { flex-direction: column; font-size: var(--fs-caption); line-height: 1; min-height: 47px; padding: 3px 1px; }
 .vm-build-pricing { justify-content: flex-start; flex-wrap: wrap; font-size: var(--fs-body-s); }
-.vm-build-pricing span { padding: 1px 4px; background: #392f21; border-radius: var(--r-md); }
+.vm-build-pricing span { padding: 1px 4px; background: var(--sk-tile-hi); border-radius: var(--r-xs); }
 .vm-build-status { color: #ffae95; font-size: var(--fs-body-s); margin: 4px 0; min-height: 1.2em; }
 .vm-build-status.is-valid { color: #c6e4a4; }
 .vm-build-pricing .is-invalid { color: #ffae95; }
@@ -1064,10 +1052,10 @@ input {
 .vm-settlement { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 4px 0; font-size: var(--fs-body-s); }
 .vm-settlement strong { color: #f3d9a0; }
 .vm-settlement span { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; color: #cdbf9f; }
-.vm-settlement em { font-style: normal; padding: 1px 4px; background: #392f21; border-radius: var(--r-md); color: #ffae95; }
+.vm-settlement em { font-style: normal; padding: 1px 4px; background: var(--sk-tile-hi); border-radius: var(--r-xs); color: #ffae95; }
 .vm-settlement em.is-met { color: #c6e4a4; }
 .vm-build-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; font-size: var(--fs-body-s); }
-.vm-build-actions button:last-child { color: #1d2216; background: #b7cd8e; }
+.vm-build-actions button:last-child { color: #1a1209; background: var(--gold); }
 .vm-home-panel kbd, .vm-home-toggle kbd { font-size: var(--fs-caption); opacity: .8; }
 .vm-home-reticle {
   position: absolute;
@@ -1136,20 +1124,15 @@ input {
   grid-template-rows: 1fr auto;
   justify-items: center;
   align-items: center;
-  color: #f0e2c1;
-  background: #211b16e0;
-  border: 1px solid #725a39;
-  border-radius: var(--r-md-l);
+  color: var(--bone);
+  border: 1px solid var(--sk-line);
+  border-radius: var(--r-sm);
   font-size: var(--fs-caption);
   line-height: 1.1;
   text-align: center;
   cursor: pointer;
 }
-.vm-hot-slot:focus-visible { outline: 2px solid #ebc879; outline-offset: 2px; }
-.vm-hot-slot.is-selected { border-color: #e4bd67; background: #604826; box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35); }
-.vm-hot-slot.is-equipped { box-shadow: inset 0 -3px 0 #b7cd8e; }
-.vm-hot-slot.is-equipped.is-selected { box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35), inset 0 -3px 0 #b7cd8e; }
-.vm-hot-slot.is-empty { opacity: .45; }
+.vm-hot-slot:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
 /* consumables read apart from weapons at a glance: a green edge and dot. */
 .vm-hot-slot.is-consumable { border-color: rgba(156, 192, 106, 0.55); }
 .vm-hot-slot.is-consumable::after {
@@ -1161,13 +1144,12 @@ input {
   height: 6px;
   border-radius: 50%;
   background: #9cc06a;
-  box-shadow: 0 0 4px rgba(156, 192, 106, 0.8);
 }
 .vm-hot-key {
   position: absolute;
   top: 2px;
   left: 5px;
-  color: #ceb078;
+  color: var(--muted);
   font-size: var(--fs-micro);
 }
 .vm-hot-icon {
@@ -1225,8 +1207,8 @@ input {
   height: 124px;
   margin: -62px 0 0 -62px;
   border-radius: var(--r-round);
-  background: radial-gradient(circle, rgba(var(--parch-rgb), 0.06), rgba(var(--parch-rgb), 0.14));
-  box-shadow: inset 0 0 0 2px rgba(var(--parch-rgb), 0.22);
+  background: rgba(17, 14, 11, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(var(--parch-rgb), 0.5);
   pointer-events: none;
   z-index: 6;
   display: grid;
@@ -1245,8 +1227,7 @@ input {
   width: 54px;
   height: 54px;
   border-radius: var(--r-round);
-  background: radial-gradient(circle at 40% 35%, rgba(255, 245, 225, 0.55), rgba(200, 180, 150, 0.3));
-  box-shadow: 0 2px 8px rgba(var(--shade-rgb), 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  background: rgba(var(--parch-rgb), 0.32);
 }
 .vm-cluster {
   position: absolute;
@@ -1271,9 +1252,9 @@ input {
   pointer-events: auto;
   touch-action: none;
   color: #f4ead8;
-  background: radial-gradient(circle at 40% 30%, rgba(80, 68, 56, 0.85), rgba(26, 22, 18, 0.85));
-  box-shadow: 0 4px 14px rgba(var(--shade-rgb), 0.45), inset 0 0 0 2px rgba(var(--parch-rgb), 0.22);
-  transition: transform var(--t-instant);
+  background: rgba(17, 14, 11, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(var(--parch-rgb), 0.3);
+  transition: transform var(--t-instant), background-color var(--t-fast);
 }
 .vm-btn:active {
   transform: scale(0.92);
@@ -1286,8 +1267,8 @@ input {
   bottom: 6px;
   width: 88px;
   height: 88px;
-  background: radial-gradient(circle at 40% 30%, rgba(150, 110, 60, 0.9), rgba(70, 44, 20, 0.9));
-  box-shadow: 0 4px 16px rgba(var(--shade-rgb), 0.5), inset 0 0 0 2px rgba(240, 200, 120, 0.45);
+  background: rgba(74, 52, 27, 0.8);
+  box-shadow: inset 0 0 0 1px var(--gold);
 }
 .vm-charge {
   position: absolute;
@@ -1318,8 +1299,8 @@ input {
   bottom: 108px;
   width: 58px;
   height: 58px;
-  color: #ffb070;
-  background: radial-gradient(circle at 40% 30%, rgba(140, 60, 20, 0.9), rgba(50, 20, 8, 0.9));
+  color: #ffb98a;
+  background: rgba(84, 38, 17, 0.8);
 }
 .vm-heal {
   right: 178px;
@@ -1341,11 +1322,11 @@ input {
 }
 .vm-steed.is-on {
   color: #ffd27a;
-  box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.85), 0 0 14px rgba(var(--gold-rgb), 0.45);
+  box-shadow: 0 0 0 2px var(--gold);
 }
 .vm-lock.is-on {
   color: #ffb070;
-  box-shadow: 0 0 0 2px rgba(255, 130, 70, 0.85), 0 0 14px rgba(255, 120, 60, 0.55);
+  box-shadow: 0 0 0 2px #e08a55;
 }
 .vm-heal b {
   position: absolute;
@@ -1367,16 +1348,17 @@ input {
   height: 46px;
   max-width: 250px;
   padding: 0 16px 0 12px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-md);
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: var(--fs-body);
   font-weight: 600;
   white-space: nowrap;
-  background: linear-gradient(180deg, rgb(var(--gold-rgb)), #b37d30);
-  color: #1c1208;
-  animation: vm-bob 1.6s ease-in-out infinite;
+  background: var(--gold);
+  color: #1a1209;
+  box-shadow: 0 3px 12px rgba(var(--shade-rgb), 0.45);
+  animation: vm-prompt-in var(--t-base) var(--ease-out);
 }
 .vm-prompt span {
   overflow: hidden;
@@ -1412,11 +1394,7 @@ input {
 @media (pointer: coarse) {
   .vm-prompt kbd { display: none; }
 }
-@keyframes vm-bob {
-  50% {
-    transform: translateY(-3px);
-  }
-}
+@keyframes vm-prompt-in { from { opacity: 0; translate: 0 6px; } }
 
 /* ------------------------------------------------ bag */
 .vm-tabs {
@@ -1428,8 +1406,8 @@ input {
   flex: 1 1 auto;
   min-height: 40px;
   padding: 0 12px;
-  border-radius: var(--r-pill-s);
-  border: 1px solid rgba(var(--parch-rgb), 0.15);
+  border-radius: var(--r-xs);
+  border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
   font-family: var(--font-display);
@@ -1437,8 +1415,7 @@ input {
 }
 .vm-tabs button.on {
   color: var(--bone);
-  background: rgba(var(--gold-rgb), 0.18);
-  border-color: rgba(var(--gold-rgb), 0.5);
+  box-shadow: inset 0 -2px 0 var(--gold);
 }
 .vm-tabs em {
   font-style: normal;
@@ -1499,13 +1476,9 @@ input {
   aspect-ratio: 1;
   display: grid;
   place-items: center;
-  border-radius: var(--r-xl);
-  border: 1px solid rgba(var(--parch-rgb), 0.12);
-  background: radial-gradient(circle at 50% 35%, rgba(var(--parch-rgb), 0.16), rgba(var(--parch-rgb), 0.04));
-}
-.vm-item.on {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.3);
+  padding: 0;
+  border: 1px solid var(--sk-line);
+  color: var(--bone);
 }
 .vm-item b {
   position: absolute;
@@ -1515,17 +1488,34 @@ input {
   color: var(--bone);
   text-shadow: 0 1px 2px #000;
 }
+/* worn or in hand: a bone tab in the corner, never colour alone */
 .vm-item em {
   position: absolute;
-  left: 4px;
-  top: 2px;
+  left: -1px;
+  top: -1px;
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: var(--r-sm) 0 var(--r-sm) 0;
+  background: var(--bone);
+  color: #1a1209;
   font-style: normal;
+  font-weight: 700;
   font-size: var(--fs-micro);
-  color: var(--gold);
+  line-height: 1.2;
 }
-.vm-item.eq {
-  background: radial-gradient(circle at 50% 35%, rgba(var(--gold-rgb), 0.25), rgba(var(--gold-rgb), 0.05));
+/* rarity is counted as well as coloured: one notch for uncommon up to five for unique */
+.vm-pips {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  height: 7px;
+  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px);
+  filter: drop-shadow(0 0 1px #000);
+  pointer-events: none;
 }
+.vm-rarity .vm-pips { position: static; display: inline-block; margin-right: 7px; }
+/* better or worse than what is worn, beside the art so the grid can be read without opening anything */
+.vm-item u { position: absolute; right: 4px; top: 1px; text-decoration: none; font-size: var(--fs-micro); line-height: 1.3; color: #a9c27c; text-shadow: 0 1px 2px #000; }
 .vm-detail {
   display: flex;
   flex-direction: column;
@@ -1565,27 +1555,27 @@ input {
   min-height: 42px;
   display: grid;
   place-items: center;
-  color: #f0e2c1;
-  background: #211b16e0;
-  border: 1px solid #725a39;
-  border-radius: var(--r-md-l);
+  color: var(--bone);
+  background: var(--sk-tile);
+  border: 1px solid var(--sk-line);
+  border-radius: var(--r-sm);
   cursor: pointer;
 }
 .vm-hot-pick-slot:disabled {
   opacity: 0.45;
   cursor: default;
 }
-.vm-hot-pick-slot:focus-visible { outline: 2px solid #ebc879; outline-offset: 2px; }
-.vm-hot-pick-slot.is-here { border-color: #e4bd67; background: #604826; box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35); }
+.vm-hot-pick-slot:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.vm-hot-pick-slot.is-here { border-color: var(--gold); background: var(--sk-on); box-shadow: 0 0 0 1px var(--gold); }
 .vm-hot-pick-slot.is-consumable { border-color: rgba(156, 192, 106, 0.55); }
 .vm-hot-pick-key {
   position: absolute;
   top: 1px;
   left: 5px;
-  color: #ceb078;
+  color: var(--muted);
   font-size: var(--fs-micro);
 }
-.vm-hot-pick-empty { color: #ceb078; }
+.vm-hot-pick-empty { color: var(--muted); }
 .vm-crafts {
   flex: 1;
   min-height: 0;
@@ -1648,15 +1638,15 @@ input {
   align-items: flex-end;
   justify-content: center;
   padding: 0 calc(16px + var(--sar)) calc(14px + var(--sab)) calc(16px + var(--sal));
-  background: linear-gradient(0deg, rgba(10, 8, 7, 0.55), transparent 50%);
+  background: linear-gradient(0deg, rgba(8, 6, 5, 0.7), transparent 45%);
 }
 .vm-talk {
   width: min(720px, 100%);
   padding: 12px 18px 10px;
-  border-radius: var(--r-2xl);
-  background: linear-gradient(180deg, rgba(40, 34, 28, 0.96), rgba(24, 20, 17, 0.96));
-  border: 1px solid rgba(var(--gold-rgb), 0.35);
-  box-shadow: 0 10px 40px rgba(var(--shade-rgb), 0.6);
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  background: linear-gradient(rgb(20, 16, 13), rgb(20, 16, 13)) padding-box, var(--sk-worn) border-box;
+  box-shadow: var(--sk-lift);
 }
 .vm-talk-name {
   font-family: var(--font-display);
@@ -1734,17 +1724,9 @@ input {
   gap: var(--sp-3);
   padding: var(--sp-5) var(--sp-5) var(--sp-4);
   border-radius: var(--r-md);
-  background:
-    linear-gradient(180deg, rgba(44, 22, 18, 0.92), rgba(20, 14, 12, 0.96)),
-    url(/art/panel.webp) 0 0 / 192px 192px,
-    var(--bg);
-  border: var(--r-hair) solid rgba(var(--gold-rgb), 0.48);
-  outline: var(--r-hair) solid rgba(var(--shade-rgb), 0.75);
-  box-shadow:
-    0 24px 64px rgba(var(--shade-rgb), 0.72),
-    inset 0 0 0 3px rgba(12, 10, 8, 0.85),
-    inset 0 0 0 4px rgba(var(--gold-rgb), 0.18),
-    inset 0 1px 0 rgba(var(--parch-rgb), 0.08);
+  border: var(--r-hair) solid transparent;
+  background: linear-gradient(180deg, #2a1613, #150f0d 60%) padding-box, var(--sk-worn) border-box;
+  box-shadow: var(--sk-lift);
   animation: vm-panel-in 0.35s var(--ease-out) both;
 }
 .vm-dead-art {
@@ -1800,9 +1782,8 @@ input {
   flex-direction: column;
   gap: 2px;
   padding: var(--sp-3);
-  border-radius: var(--r-md);
-  background: rgba(var(--shade-rgb), 0.34);
-  border: var(--r-hair) solid var(--c-line);
+  border-radius: var(--r-sm);
+  background: var(--sk-well);
 }
 .vm-dead-label {
   font-family: var(--font-display);
@@ -1959,15 +1940,15 @@ input {
   justify-content: center;
   gap: 10px;
   padding: calc(10px + var(--sat)) 16px calc(10px + var(--sab));
-  background: radial-gradient(ellipse at center, rgba(60, 40, 20, 0.55), rgba(10, 8, 6, 0.9));
-  animation: vm-in 0.8s ease;
+  background: radial-gradient(ellipse at center, rgba(28, 21, 14, 0.72), rgba(8, 6, 5, 0.94));
+  animation: vm-in var(--t-slow) ease;
 }
 .vm-reward-title {
   font-family: var(--font-display);
   font-size: clamp(24px, 5vw, 44px);
   letter-spacing: 0.2em;
   color: var(--bone);
-  text-shadow: 0 0 24px rgba(var(--gold-rgb), 0.5);
+  text-shadow: var(--sk-ink-shadow);
 }
 .vm-reward-sub {
   font-style: italic;
@@ -1985,13 +1966,12 @@ input {
   justify-items: center;
   gap: 4px;
   padding: 12px 10px;
-  border-radius: var(--r-2xl);
+  border-radius: var(--r-md);
   text-align: center;
-  background: linear-gradient(180deg, rgba(70, 50, 24, 0.9), rgba(30, 22, 14, 0.9));
-  border: 1px solid rgba(var(--gold-rgb), 0.6);
-  box-shadow: 0 0 30px rgba(var(--gold-rgb), 0.25);
+  border: 1px solid transparent;
+  background: linear-gradient(var(--sk-panel), var(--sk-panel)) padding-box, var(--sk-worn) border-box;
   opacity: 0;
-  animation: vm-card 0.6s ease forwards;
+  animation: vm-card var(--t-slow) var(--ease-out) forwards;
 }
 .vm-reward-card b {
   font-family: var(--font-display);
@@ -2006,7 +1986,7 @@ input {
 @keyframes vm-card {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.95);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -2075,13 +2055,9 @@ input {
 /* ------------------------------------------------ progression, shops, journal */
 .vm-lvl {
   margin-left: 6px;
-  padding: 0 5px;
-  border-radius: var(--r-md);
   font-size: var(--fs-micro);
-  letter-spacing: 0.08em;
-  color: var(--ink);
-  background: var(--gold);
-  text-shadow: none;
+  letter-spacing: 0.06em;
+  color: var(--gold);
 }
 .vm-xp-row {
   display: flex;
@@ -2100,7 +2076,7 @@ input {
 }
 .vm-xp-num {
   font-size: var(--fs-micro);
-  color: #c8d8f0;
+  color: #d8ccb8;
   min-width: 34px;
   text-align: right;
   white-space: nowrap;
@@ -2114,7 +2090,7 @@ input {
 .vm-xp i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #a0c8ff, #e8f0ff);
+  background: #d9cbb0;
 }
 .vm-crowns {
   margin-left: auto;
@@ -2185,11 +2161,9 @@ input {
   font-family: var(--font-display);
   font-size: clamp(24px, 5vw, 46px);
   letter-spacing: 0.24em;
-  color: #fff3d0;
-  text-shadow: 0 0 24px rgba(var(--gold-rgb), 0.8), 0 2px 10px #000;
-  border-top: 1px solid rgba(var(--gold-rgb), 0.6);
-  border-bottom: 1px solid rgba(var(--gold-rgb), 0.6);
-  background: linear-gradient(90deg, transparent, rgba(20, 17, 14, 0.55), transparent);
+  color: var(--bone);
+  text-shadow: var(--sk-ink-shadow);
+  border-bottom: 1px solid var(--sk-line-hi);
 }
 .vm-banner small {
   display: block;
@@ -2202,7 +2176,7 @@ input {
 @keyframes vm-banner {
   0% {
     opacity: 0;
-    transform: scale(1.08);
+    transform: translateY(6px);
   }
   10% {
     opacity: 1;
@@ -2233,9 +2207,9 @@ input {
   display: grid;
   gap: 2px;
   padding: 8px 10px;
-  border-radius: var(--r-xl);
-  background: rgba(var(--parch-rgb), 0.05);
-  border-left: 3px solid rgba(var(--parch-rgb), 0.25);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--sk-tile);
+  border-left: 2px solid rgba(var(--parch-rgb), 0.25);
 }
 .vm-quest.main {
   border-left-color: var(--gold);
@@ -2276,9 +2250,9 @@ input {
   min-width: 96px;
   min-height: 44px;
   padding: 0 10px;
-  border-radius: var(--r-lg);
-  border: 1px solid rgba(var(--parch-rgb), 0.3);
-  background: rgba(28, 25, 22, 0.78);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--sk-line);
+  background: none;
   color: var(--parch);
   font-family: var(--font-display);
   font-size: var(--fs-body-s);
@@ -2705,9 +2679,9 @@ input {
   justify-content: space-between;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: var(--r-xl);
-  background: rgba(var(--gold-rgb), 0.08);
-  border: 1px solid rgba(var(--gold-rgb), 0.25);
+  border-radius: var(--r-sm);
+  background: var(--sk-tile);
+  border: 1px solid var(--sk-line);
 }
 .vm-coderow label {
   display: block;
@@ -2723,9 +2697,9 @@ input {
 
 /* the enchanter's runes in the bag's detail pane */
 .vm-enchants { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
-.vm-enchant { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid rgba(215, 190, 140, 0.18); border-radius: var(--r-xl); opacity: 0.7; }
-.vm-enchant.ok { opacity: 1; border-color: rgba(215, 190, 140, 0.45); }
-.vm-enchant b { color: #e8c878; }
+.vm-enchant { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--sk-line); border-radius: var(--r-sm); opacity: 0.7; }
+.vm-enchant.ok { opacity: 1; border-color: var(--sk-line-hi); }
+.vm-enchant b { color: var(--gold); }
 .vm-enchant span { font-size: var(--fs-small); }
 .vm-enchant em { display: block; font-size: var(--fs-caption); opacity: 0.75; font-style: normal; }
 
@@ -2791,8 +2765,8 @@ input {
 .vm-binding-row button { min-height: 44px; min-width: 44px; }
 .vm-binding-row { flex-wrap: wrap; }
 .vm-home-panel .vm-build-actions button:last-child {
-  color: #21160c;
-  background: linear-gradient(180deg, #f0cb78, #c8913a);
+  color: #1a1209;
+  background: var(--gold);
 }
 .vm-map-panel button:focus-visible, .vm-minimap-button:focus-visible, .vm-map-opener.vm-icon:focus-visible {
   outline: var(--focus-w) solid var(--c-focus);
@@ -2902,7 +2876,7 @@ input {
   font-weight: 400;
   font-size: var(--fs-body);
   letter-spacing: 0.1em;
-  color: #f3dca0;
+  color: var(--bone);
 }
 .vm-chart-note { margin: 0; font-size: var(--fs-body-s); color: var(--bone); }
 .vm-chart-note b { color: var(--gold); font-weight: 400; }
@@ -2965,7 +2939,7 @@ input {
 
 .vm-vol { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: var(--fs-body-s); text-transform: none; letter-spacing: 0; }
 .vm-vol span { width: 62px; opacity: 0.8; }
-.vm-vol input { flex: 1; accent-color: #d9b46a; height: 28px; }
+.vm-vol input { flex: 1; min-width: 0; accent-color: var(--gold); height: 44px; }
 
 /* ================================================ art direction: "The Sealed Continent"
    Painted key art, leather-and-brass panels, one gold line weight. */
@@ -3016,75 +2990,79 @@ input {
   .vm-title ~ .vm-rotate { display: none; }
 }
 .vm-wordmark {
-  background: linear-gradient(180deg, #fff6dc 0%, #f0d596 38%, #b9812f 72%, #6e4718 100%);
+  background: linear-gradient(180deg, #f3e8d0 0%, #dcc18a 55%, #a87f42 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
   text-shadow: none;
-  filter: drop-shadow(0 2px 2px rgba(var(--shade-rgb), 0.85)) drop-shadow(0 0 22px rgba(var(--gold-rgb), 0.28));
+  filter: drop-shadow(0 2px 3px rgba(var(--shade-rgb), 0.85));
 }
-.vm-tagline::before, .vm-tagline::after { content: "◆"; font-size: 0.6em; margin: 0 0.9em; opacity: 0.7; vertical-align: middle; }
 .vm-title-head, .vm-menu, .vm-title-foot { animation: vm-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .vm-menu { animation-delay: 0.12s; }
 .vm-title-foot { animation-delay: 0.24s; }
 @keyframes vm-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
-/* buttons: struck brass and dark leather */
+/* buttons: flat soot with a hairline; the one thing to do next is solid gold */
 .vm-mbtn {
   position: relative;
   border-radius: var(--r-sm);
-  border: 1px solid rgba(var(--gold-rgb), 0.45);
-  background: linear-gradient(180deg, rgba(52, 43, 34, 0.92), rgba(24, 20, 16, 0.94));
-  box-shadow: inset 0 1px 0 rgba(255, 236, 196, 0.1), inset 0 0 0 2px rgba(var(--shade-rgb), 0.35), 0 4px 14px rgba(var(--shade-rgb), 0.45);
-  transition: transform var(--t-press), filter var(--t-fast), border-color var(--t-fast), box-shadow var(--t-fast);
+  border: 1px solid var(--sk-line-hi);
+  background: var(--sk-solid);
+  box-shadow: none;
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
 }
-.vm-mbtn::before, .vm-mbtn::after {
-  content: ""; position: absolute; top: 50%; width: 5px; height: 5px; transform: translateY(-50%) rotate(45deg);
-  background: var(--gold); opacity: 0.55; pointer-events: none;
-}
-.vm-mbtn::before { left: -3px; }
-.vm-mbtn::after { right: -3px; }
-.vm-mbtn.small::before, .vm-mbtn.small::after { display: none; }
 @media (hover: hover) {
-  .vm-mbtn:not(:disabled):hover { border-color: #f0cf80; filter: brightness(1.14); box-shadow: inset 0 1px 0 rgba(255, 236, 196, 0.16), inset 0 0 0 2px rgba(var(--shade-rgb), 0.35), 0 0 18px rgba(var(--gold-rgb), 0.28), 0 4px 14px rgba(var(--shade-rgb), 0.45); }
-  .vm-icon:hover { border-color: #f0cf80; filter: brightness(1.2); }
+  .vm-mbtn:not(:disabled):hover { border-color: var(--gold); background: #33291f; }
+  .vm-mbtn.primary:not(:disabled):hover { background: #e0b970; }
+  .vm-icon:hover { border-color: var(--gold); background: #33291f; }
 }
-.vm-mbtn:focus-visible, .vm-icon:focus-visible, .vm-btn:focus-visible { outline: 2px solid #f0cf80; outline-offset: 2px; }
-.vm-mbtn.primary {
-  background: linear-gradient(180deg, #f0cb78 0%, #c8913a 45%, #8a5a22 100%);
-  border-color: #ffe2a0;
-  box-shadow: inset 0 1px 0 rgba(255, 250, 225, 0.55), inset 0 -2px 0 rgba(70, 40, 10, 0.35), 0 4px 16px rgba(var(--shade-rgb), 0.5), 0 0 22px rgba(var(--gold-rgb), 0.22);
-  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.45);
-}
-.vm-mbtn.primary::before, .vm-mbtn.primary::after { background: #fff0c4; opacity: 0.9; }
+.vm-mbtn:focus-visible, .vm-icon:focus-visible, .vm-btn:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.vm-mbtn.primary { background: var(--gold); border-color: var(--gold); color: #1a1209; box-shadow: none; text-shadow: none; }
 
-/* panels: tooled leather with a double gold rule and corner studs */
-.vm-panel-screen { background: radial-gradient(ellipse at 50% 45%, rgba(10, 8, 7, 0.45), rgba(6, 5, 4, 0.82)); animation: vm-fadein 0.22s ease both; }
+/* the title: a list of words on the painting, not a stack of plates; a gold rule marks the one in hand */
+.vm-title .vm-menu { gap: 0; }
+.vm-title .vm-mbtn, .vm-title .vm-mbtn.primary {
+  border: 0;
+  border-bottom: 1px solid var(--sk-line);
+  border-radius: 0;
+  background: none;
+  color: var(--bone);
+  text-shadow: var(--sk-ink-shadow);
+}
+.vm-title .vm-mbtn:last-child { border-bottom-color: transparent; }
+.vm-title .vm-mbtn small { color: #cfc4b0; opacity: 1; }
+.vm-title .vm-mbtn::before {
+  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; background: var(--gold);
+  transform: scaleY(0); transition: transform var(--t-base) var(--ease-out); pointer-events: none;
+}
+.vm-title .vm-mbtn:focus-visible { outline-width: 1px; outline-offset: -1px; }
+.vm-title .vm-mbtn:is(:focus-visible, :active) { background: linear-gradient(90deg, rgba(var(--gold-rgb), 0.2), transparent); }
+.vm-title .vm-mbtn:is(:focus-visible, :active)::before { transform: none; }
+@media (hover: hover) {
+  .vm-title .vm-mbtn:not(:disabled):hover { background: linear-gradient(90deg, rgba(var(--gold-rgb), 0.2), transparent); }
+  .vm-title .vm-mbtn:hover::before { transform: none; }
+}
+
+/* panels: one sheet of soot and one worn hairline */
+.vm-panel-screen { background: rgba(8, 6, 5, 0.66); animation: vm-fadein var(--t-base) ease both; }
+/* one thing at a time: the play HUD steps out while a menu, a talk or a death has the screen */
+.vm-hud { transition: opacity var(--t-base); }
+#root:has(.vm-panel-screen, .vm-talk-wrap, .vm-dead, .vm-reward) .vm-hud { opacity: 0; }
 .vm-panel {
   position: relative;
   border-radius: var(--r-md);
-  background: linear-gradient(180deg, rgba(48, 39, 30, 0.9), rgba(20, 16, 13, 0.95)), url(/art/panel.webp) 0 0 / 192px 192px, #1c1814;
-  border: 1px solid rgba(var(--gold-rgb), 0.55);
-  outline: 1px solid rgba(var(--shade-rgb), 0.7);
-  outline-offset: 0;
-  box-shadow: 0 24px 70px rgba(var(--shade-rgb), 0.7), inset 0 0 0 3px rgba(12, 10, 8, 0.85), inset 0 0 0 4px rgba(var(--gold-rgb), 0.22), inset 0 0 60px rgba(var(--shade-rgb), 0.45);
-  animation: vm-panel-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  border: 1px solid transparent;
+  background: linear-gradient(180deg, #211b16, var(--sk-panel) 120px) padding-box, var(--sk-worn) border-box, var(--sk-panel);
+  box-shadow: var(--sk-lift);
+  animation: vm-panel-in var(--t-base) var(--ease-out) both;
 }
-.vm-panel::before {
-  content: ""; position: absolute; inset: 7px; pointer-events: none; z-index: 2;
-  background:
-    radial-gradient(circle at 0 0, var(--gold) 0 3px, transparent 3.5px) 0 0 / 12px 12px no-repeat,
-    radial-gradient(circle at 100% 0, var(--gold) 0 3px, transparent 3.5px) 100% 0 / 12px 12px no-repeat,
-    radial-gradient(circle at 0 100%, var(--gold) 0 3px, transparent 3.5px) 0 100% / 12px 12px no-repeat,
-    radial-gradient(circle at 100% 100%, var(--gold) 0 3px, transparent 3.5px) 100% 100% / 12px 12px no-repeat;
-  opacity: 0.8;
-}
-@keyframes vm-panel-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes vm-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes vm-fadein { from { opacity: 0; } to { opacity: 1; } }
 .vm-panel-head { position: relative; padding-bottom: 8px; }
 .vm-panel-head::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
-  background: linear-gradient(90deg, rgba(var(--gold-rgb), 0.75), rgba(var(--gold-rgb), 0.25) 55%, transparent);
+  background: linear-gradient(90deg, var(--sk-line-hi), var(--sk-line) 40%, transparent);
 }
-.vm-panel-head h2, .vm-creator h2 { color: #f3dca0; text-shadow: 0 1px 0 #000, 0 0 14px rgba(var(--gold-rgb), 0.25); }
+.vm-panel-head h2, .vm-creator h2 { color: var(--bone); text-shadow: none; }
+.vm-panel-head > .vm-icon { flex: 0 0 auto; border-color: transparent; border-radius: var(--r-sm); background: none; }
 .vm-panel-art {
   position: absolute; left: 0; right: 0; top: 0; height: 92px; z-index: 0; pointer-events: none;
   background-size: cover; background-position: 50% 40%; opacity: 0.55;
@@ -3092,13 +3070,13 @@ input {
 }
 .vm-panel-art ~ * { position: relative; z-index: 1; }
 .vm-icon {
-  background: radial-gradient(circle at 50% 30%, rgba(70, 58, 44, 0.95), rgba(20, 17, 14, 0.92));
-  border-color: rgba(var(--gold-rgb), 0.5);
-  box-shadow: inset 0 1px 0 rgba(255, 236, 196, 0.14), inset 0 0 0 2px rgba(var(--shade-rgb), 0.4), 0 3px 10px rgba(var(--shade-rgb), 0.5);
-  transition: filter var(--t-fast), border-color var(--t-fast), transform var(--t-press);
+  background: var(--sk-glass);
+  border-color: var(--sk-line);
+  box-shadow: none;
+  transition: background-color var(--t-fast), border-color var(--t-fast), transform var(--t-press);
 }
 .vm-icon:active { transform: scale(0.94); }
-.vm-slot { border-radius: var(--r-sm); background: linear-gradient(180deg, rgba(var(--parch-rgb), 0.07), rgba(var(--parch-rgb), 0.02)); border-color: rgba(var(--gold-rgb), 0.22); box-shadow: inset 0 1px 0 rgba(255, 236, 196, 0.05); }
+.vm-slot { border-radius: var(--r-sm); background: var(--sk-tile); border-color: var(--sk-line); }
 
 /* region title: a painted strip of the place you just walked into */
 .vm-region { top: 16%; padding: 26px 0 22px; isolation: isolate; }
@@ -3108,12 +3086,12 @@ input {
   -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 35%, transparent 100%); mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 35%, transparent 100%);
   filter: brightness(0.72) saturate(1.05);
 }
-.vm-region div { color: #fff1cc; text-shadow: 0 2px 4px #000, 0 0 26px rgba(var(--shade-rgb), 0.9); }
+.vm-region div { color: var(--bone); text-shadow: 0 2px 4px #000, 0 0 26px rgba(var(--shade-rgb), 0.9); }
 .vm-region small { text-shadow: 0 1px 3px #000, 0 0 10px #000; }
 .vm-zone-head {
   margin: 10px 0 6px; padding: 16px 14px; border: 1px solid rgba(var(--gold-rgb), 0.3); border-radius: var(--r-sm);
   background-size: cover; background-position: 50% 40%;
-  font-family: var(--font-display); letter-spacing: 0.1em; color: #f3dca0; text-shadow: 0 1px 3px #000;
+  font-family: var(--font-display); letter-spacing: 0.1em; color: var(--bone); text-shadow: 0 1px 3px #000;
 }
 .vm-banner div { background: linear-gradient(90deg, transparent, rgba(20, 17, 14, 0.8) 20%, rgba(20, 17, 14, 0.8) 80%, transparent); }
 @media (prefers-reduced-motion: reduce) {
@@ -3124,52 +3102,42 @@ input {
 .vm-keyart.back { z-index: 15; }
 .vm-keyart.back + .vm-panel-screen { background: rgba(10, 8, 7, 0.3); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
-/* ------------------------------------------------ art pass 2: HUD, minimap, bag */
+/* ------------------------------------------------ the skin on the HUD, minimap and bag */
 .vm-vitals {
   border-radius: var(--r-sm);
   padding: 9px 12px 8px;
-  background:
-    linear-gradient(180deg, rgba(44, 36, 28, 0.86), rgba(18, 15, 12, 0.8)),
-    url(/art/panel.webp) 0 0 / 192px 192px;
-  border: 1px solid rgba(var(--gold-rgb), 0.42);
-  box-shadow: 0 6px 18px rgba(var(--shade-rgb), 0.45), inset 0 0 0 2px rgba(12, 10, 8, 0.8), inset 0 0 0 3px rgba(var(--gold-rgb), 0.14);
+  /* no frame: a shade behind the words that thins out toward the world */
+  background: linear-gradient(90deg, rgba(14, 11, 9, 0.76), rgba(14, 11, 9, 0.62) 72%, rgba(14, 11, 9, 0.2));
 }
 .vm-vbar {
   height: 12px;
-  border-radius: var(--r-xs);
-  background: linear-gradient(180deg, #0b0908, #1d1814);
-  box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.28), inset 0 2px 3px rgba(var(--shade-rgb), 0.8);
-}
-.vm-vbar i {
-  position: relative;
   border-radius: var(--r-hair);
+  background: rgba(8, 6, 5, 0.78);
+  box-shadow: 0 0 0 1px rgba(var(--shade-rgb), 0.55);
+  transition: opacity var(--t-slow);
 }
-.vm-vbar i::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 45%, rgba(var(--shade-rgb), 0.28));
-}
-.vm-vbar.hp i {
-  background: linear-gradient(90deg, #7a2420, #c9483a 70%, #e0705a);
-  box-shadow: 0 0 8px rgba(201, 72, 58, 0.5);
-}
+.vm-vbar i { position: relative; border-radius: var(--r-hair); box-shadow: inset 0 1px 0 rgba(255, 244, 220, 0.22); }
+.vm-vbar.hp i { background: #a93a2f; }
 .vm-vbar.stam, .vm-vbar.mana, .vm-vbar.food {
   height: 12px;
 }
+/* a full bar has nothing to say: it steps back after a moment and returns the instant it is spent */
+.vm-vitals .vm-vbar:has(> i[style*="width: 100%"]) { opacity: 0.42; transition: opacity 0.6s 1.4s; }
+.vm-vitals .vm-vbar-num { transition: opacity var(--t-base); }
+.vm-vitals .vm-vbar:has(> i[style*="width: 100%"]) .vm-vbar-num { opacity: 0; transition: opacity 0.6s 1.4s; }
+@media (hover: hover) { .vm-vitals .vm-vbar:has(> i[style*="width: 100%"]):hover, .vm-vitals .vm-vbar:has(> i[style*="width: 100%"]):hover .vm-vbar-num { opacity: 1; transition-delay: 0s; } }
 /* SURVIVAL-01: hunger, green when fed, amber when hungry, a slow red pulse when starving */
 .vm-vbar.food i {
-  background: linear-gradient(90deg, #4f6b2a, #9cbf55);
+  background: #6f8a40;
 }
 .vm-vbar.food.well_fed i {
-  background: linear-gradient(90deg, #5a7a2c, #b8d86a);
-  box-shadow: 0 0 6px rgba(184, 216, 106, 0.45);
+  background: #7b9847;
 }
 .vm-vbar.food.hungry i {
-  background: linear-gradient(90deg, #8a5a1c, #d99a3a);
+  background: #b8792c;
 }
 .vm-vbar.food.starving i {
-  background: linear-gradient(90deg, #6a1e18, #c0452f);
+  background: #a93a2f;
   animation: vm-starve 1.6s ease-in-out infinite;
 }
 @keyframes vm-starve {
@@ -3181,71 +3149,67 @@ input {
 .vm-hunger-stat.hungry { color: #d99a3a; }
 .vm-hunger-stat.starving { color: #e0705a; }
 .vm-vbar.stam i {
-  background: linear-gradient(90deg, #8a6a22, #e2bd58);
+  background: #b3903f;
 }
 .vm-vbar.mana i {
-  background: linear-gradient(90deg, #b04a18, #ff9a50);
-  box-shadow: 0 0 8px rgba(255, 140, 60, 0.55);
+  background: #c4622a;
 }
 .vm-compass {
-  border-radius: var(--r-xs);
-  background: linear-gradient(180deg, rgba(44, 36, 28, 0.8), rgba(18, 15, 12, 0.7));
-  box-shadow: inset 0 1px 0 rgba(var(--gold-rgb), 0.45), inset 0 -1px 0 rgba(var(--gold-rgb), 0.45);
+  border-radius: 0;
+  background: rgba(14, 11, 9, 0.56);
+  box-shadow: inset 0 -1px 0 var(--sk-line-hi);
 }
 .vm-minimap {
-  box-shadow:
-    0 0 0 2px #17120e,
-    0 0 0 4px #b5893a,
-    0 0 0 5px #5a4216,
-    0 0 0 7px #17120e,
-    0 8px 20px rgba(var(--shade-rgb), 0.55),
-    inset 0 0 18px rgba(var(--shade-rgb), 0.6);
+  box-shadow: 0 0 0 1px rgba(var(--shade-rgb), 0.7), 0 4px 14px rgba(var(--shade-rgb), 0.35);
   filter: none;
 }
 .vm-gslot, .vm-item {
   border-radius: var(--r-sm);
-  border-color: rgba(var(--gold-rgb), 0.26);
-  background:
-    radial-gradient(circle at 50% 38%, rgba(var(--parch-rgb), 0.13), rgba(var(--shade-rgb), 0.25) 78%),
-    linear-gradient(180deg, #2c241c, #17130f);
-  box-shadow: inset 0 0 0 1px rgba(12, 10, 8, 0.9), inset 0 2px 6px rgba(var(--shade-rgb), 0.55);
-  transition: transform var(--t-snap), border-color var(--t-snap), box-shadow var(--t-snap);
+  border-color: var(--sk-line);
+  background: var(--sk-tile);
+  transition: background-color var(--t-snap), border-color var(--t-snap);
 }
-.vm-item:hover {
-  transform: translateY(-1px);
-  border-color: rgba(var(--gold-rgb), 0.7);
+.vm-item:hover { border-color: var(--sk-line-hi); background: var(--sk-tile-hi); }
+.vm-item:active { background: var(--sk-on); }
+.vm-item[draggable="true"] { cursor: grab; }
+/* the card beside a pocket while the pointer or the keyboard is on it */
+.vm-itemtip {
+  position: fixed;
+  z-index: 40;
+  width: 232px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 3px;
+  pointer-events: none;
+  color: var(--bone);
+  font-size: var(--fs-body-s);
+  line-height: 1.3;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: linear-gradient(#0f0c0a, #0f0c0a) padding-box, var(--sk-worn) border-box;
+  box-shadow: 0 8px 24px rgba(var(--shade-rgb), 0.6);
+  animation: vm-fadein var(--t-snap) both;
 }
-.vm-item.on, .vm-gslot.on {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 1px rgba(var(--gold-rgb), 0.5), 0 0 14px rgba(var(--gold-rgb), 0.35), inset 0 2px 6px rgba(var(--shade-rgb), 0.55);
-}
-.vm-item.eq {
-  background:
-    radial-gradient(circle at 50% 38%, rgba(var(--gold-rgb), 0.3), rgba(var(--shade-rgb), 0.2) 78%),
-    linear-gradient(180deg, #33281a, #1a140d);
-}
-.vm-empty {
-  border-radius: var(--r-sm);
-  border: 1px dashed rgba(var(--gold-rgb), 0.22);
-}
+.vm-itemtip b { font-family: var(--font-display); font-weight: 500; font-size: var(--fs-body); letter-spacing: 0.03em; }
+.vm-itemtip span { color: var(--muted); }
+.vm-itemtip i { font-style: normal; display: flex; justify-content: space-between; }
+.vm-itemtip small { font-size: var(--fs-small); color: var(--muted); border-top: 1px solid var(--sk-line); padding-top: 4px; margin-top: 2px; }
+@media (pointer: coarse) { .vm-itemtip { display: none; } }
+.vm-hot-pick-slot.is-drop { border-color: var(--gold); background: var(--sk-on); }
+.vm-item.on, .vm-gslot.on { border-color: var(--gold); background: var(--sk-on); box-shadow: 0 0 0 1px var(--gold); }
+.vm-item.eq { background: var(--sk-on); }
+.vm-empty { border: 0; border-radius: var(--r-sm); }
 .vm-detail > svg:first-child {
   align-self: center;
   padding: 10px;
   box-sizing: content-box;
-  border: 1px solid rgba(var(--gold-rgb), 0.4);
+  border: 1px solid var(--sk-line);
   border-radius: var(--r-sm);
-  background: radial-gradient(circle at 50% 40%, rgba(var(--parch-rgb), 0.16), rgba(var(--shade-rgb), 0.3) 80%), #1c1712;
-  box-shadow: inset 0 0 0 2px rgba(12, 10, 8, 0.85);
+  background: var(--sk-tile);
 }
 
 /* the bag always shows its full grid of pockets */
-.vm-item-empty {
-  opacity: 0.55;
-  border-style: dashed;
-  background: linear-gradient(180deg, rgba(20, 16, 12, 0.7), rgba(12, 10, 8, 0.7));
-  box-shadow: inset 0 2px 8px rgba(var(--shade-rgb), 0.6);
-  pointer-events: none;
-}
+.vm-item-empty { border-color: rgba(var(--gold-rgb), 0.12); background: none; pointer-events: none; }
 .vm-grid-note {
   grid-column: 1 / -1;
   margin: 0 0 2px;
@@ -3259,7 +3223,7 @@ input {
 }
 .vm-tree h3 {
   margin: 0;
-  color: #e8c877;
+  color: var(--gold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 0.95rem;
@@ -3283,7 +3247,7 @@ input {
   transition: border-color var(--t-fast), background var(--t-fast), transform var(--t-quick);
 }
 .vm-talent:not(:disabled):hover {
-  border-color: #e8c877;
+  border-color: var(--gold);
   background: rgba(232, 200, 119, 0.1);
 }
 .vm-talent:not(:disabled):active {
@@ -3304,7 +3268,7 @@ input {
 }
 .vm-talent em {
   font-style: normal;
-  color: #e8c877;
+  color: var(--gold);
 }
 .vm-talent span,
 .vm-talent small {
@@ -3333,7 +3297,7 @@ input {
   opacity: 0.5;
 }
 .vm-focus-count b {
-  color: #e8c877;
+  color: var(--gold);
 }
 
 /* marks: progress toward the next rank */
@@ -3347,15 +3311,15 @@ input {
 .vm-mark-bar i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #a8772e, #f0cf7a);
+  background: var(--gold);
 }
 
 .vm-card {
   margin: 4px 0 12px;
   padding: 14px 16px;
-  border: 1px solid rgba(240, 207, 122, 0.45);
-  border-radius: var(--r-xl);
-  background: linear-gradient(180deg, rgba(60, 40, 18, 0.75), rgba(20, 14, 8, 0.75));
+  border: 1px solid var(--sk-line);
+  border-radius: var(--r-sm);
+  background: var(--sk-tile);
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -3372,7 +3336,7 @@ input {
   position: static;
   text-align: center;
   margin: 2px 0 10px;
-  color: #f0cf7a;
+  color: var(--gold);
   font-style: italic;
 }
 .vm-card-grid {
@@ -3797,20 +3761,16 @@ html.vm-sheet-page body {
 /* ---- HUD text size (Settings > HUD text; ui/hudText.ts writes <html data-hud-text>). The play
    HUD reads its sizes from the --fs-* tokens, so each step re-declares them on the HUD's own
    containers only: menus, sheets and the title keep the standard scale. ---- */
-/* touch screens: 10px is under the legible floor at arm's length, so the smallest HUD text is 11px */
-@media (pointer: coarse) {
-  :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) { --fs-micro: 11px; }
-}
 :root[data-hud-text="large"] :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) {
-  --fs-micro: 11px;
-  --fs-caption: 12px;
+  --fs-micro: 13px;
+  --fs-caption: 13px;
   --fs-small: 13px;
   --fs-body-s: 14px;
   --fs-body: 15px;
 }
 :root[data-hud-text="largest"] :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) {
-  --fs-micro: 12px;
-  --fs-caption: 13px;
+  --fs-micro: 13px;
+  --fs-caption: 14px;
   --fs-small: 14px;
   --fs-body-s: 15px;
   --fs-body: 16px;
@@ -3820,8 +3780,8 @@ html.vm-sheet-page body {
 /* landscape phones: the compass sits 4px under the vitals, so there the vitals stop at the "large" step */
 @media (orientation: landscape) and (max-height: 460px) {
   :root[data-hud-text="largest"] .vm-vitals {
-    --fs-micro: 11px;
-    --fs-caption: 12px;
+    --fs-micro: 13px;
+    --fs-caption: 13px;
     --fs-small: 13px;
     --fs-body-s: 14px;
     --fs-body: 15px;
@@ -3840,12 +3800,12 @@ html.vm-sheet-page body {
 #root .vm-portrait {
   display: none;
   flex: 0 0 auto;
-  width: 54px;
-  height: 54px;
+  width: 42px;
+  height: 42px;
   border-radius: var(--r-round);
   overflow: hidden;
-  background: radial-gradient(circle at 50% 30%, #4a3c2c, #15110d);
-  box-shadow: 0 0 0 1px #0d0a08, 0 0 0 3px #b5893a, 0 0 0 4px #5a4216, 0 4px 10px rgba(var(--shade-rgb), 0.6);
+  background: #2a221a;
+  box-shadow: 0 0 0 1px var(--sk-line-hi);
 }
 #root .vm-portrait svg { display: block; width: 100%; height: 100%; }
 /* each bar wears its sign to the left of the track instead of a two-letter tag inside it */
@@ -3868,9 +3828,9 @@ html.vm-sheet-page body {
 .vm-vbar.food.hungry { --sign-c: #d99a3a; }
 .vm-vbar.food.starving { --sign-c: #e0705a; }
 #root .vm-xp-row { gap: 0; }
-#root .vm-xp-row > span:first-child { flex: 0 0 20px; letter-spacing: 0; color: #b89ae0; }
+#root .vm-xp-row > span:first-child { flex: 0 0 20px; letter-spacing: 0; color: var(--muted); }
 #root .vm-xp-row .vm-xp { flex: 1; }
-#root .vm-xp i { background: linear-gradient(90deg, #5a3a9a, #a67ae8); box-shadow: 0 0 6px rgba(166, 122, 232, 0.5); }
+#root .vm-xp i { background: #d9cbb0; box-shadow: none; }
 #root .vm-xp-num { margin-left: 6px; }
 
 /* quest tracker */
@@ -3881,9 +3841,7 @@ html.vm-sheet-page body {
   pointer-events: auto;
   padding: 3px 8px;
   border-radius: var(--r-sm);
-  background: linear-gradient(180deg, rgba(34, 28, 22, 0.9), rgba(14, 12, 10, 0.86));
-  border: 1px solid rgba(var(--gold-rgb), 0.42);
-  box-shadow: 0 4px 12px rgba(var(--shade-rgb), 0.4), inset 0 0 0 2px rgba(12, 10, 8, 0.8);
+  background: linear-gradient(90deg, rgba(14, 11, 9, 0.76), rgba(14, 11, 9, 0.62) 72%, rgba(14, 11, 9, 0.2));
 }
 .vm-top .vm-tracker { max-width: 100%; justify-self: center; }
 .vm-tracker-head {
@@ -3901,12 +3859,12 @@ html.vm-sheet-page body {
   text-align: left;
   cursor: pointer;
 }
-.vm-tracker-head:focus-visible { outline: 2px solid #ebc879; outline-offset: 2px; }
-.vm-tracker-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f0d79a; }
-.vm-tracker-mark { width: 9px; height: 9px; margin: 0 2px; border: 2px solid var(--gold); transform: rotate(45deg); }
-.vm-tracker-chev { width: 7px; height: 7px; margin: 0 3px 3px; border-right: 2px solid var(--gold); border-bottom: 2px solid var(--gold); transform: rotate(45deg); transition: transform var(--t-snap); }
+.vm-tracker-head:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.vm-tracker-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bone); }
+.vm-tracker-mark { width: 2px; height: 14px; margin: 0 6px 0 5px; background: var(--gold); }
+.vm-tracker-chev { width: 7px; height: 7px; margin: 0 3px 3px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); transition: transform var(--t-snap); }
 .vm-tracker.is-collapsed .vm-tracker-chev { margin: 0 5px 0 1px; transform: rotate(-45deg); }
-.vm-tracker > span { padding: 0 4px 2px 23px; }
+.vm-tracker > span { padding: 0 4px 2px 21px; }
 
 /* compass: the eight winds, north in gold, and a notch at the heading */
 .vm-cmark.minor { font-size: var(--fs-micro); opacity: 0.7; top: 5px; }
@@ -3927,16 +3885,14 @@ html.vm-sheet-page body {
 /* hotbar: ten square slots, the icon alone; the name shows in the label over the selected slot */
 #root .vm-hot-name { display: none; }
 #root .vm-hot-slot {
-  background: linear-gradient(180deg, rgba(38, 31, 24, 0.94), rgba(16, 13, 11, 0.94));
-  border-color: rgba(var(--gold-rgb), 0.45);
-  box-shadow: inset 0 0 0 1px rgba(12, 10, 8, 0.9);
+  background: var(--sk-glass);
+  border-color: var(--sk-line);
 }
-#root .vm-hot-slot.is-selected {
-  border-color: #f0cf80;
-  background: linear-gradient(180deg, #5a4424, #2a2012);
-  box-shadow: 0 0 0 1px rgba(var(--gold-rgb), 0.6), 0 0 12px rgba(var(--gold-rgb), 0.45), inset 0 0 0 1px rgba(12, 10, 8, 0.9);
-}
-#root .vm-hot-slot.is-equipped { box-shadow: inset 0 -3px 0 #b7cd8e, inset 0 0 0 1px rgba(12, 10, 8, 0.9); }
+/* in hand: a gold edge and a warm ground. Worn: a bone rule along the foot. Empty: barely there */
+#root .vm-hot-slot.is-selected { border-color: var(--gold); background: rgba(58, 44, 25, 0.9); box-shadow: 0 0 0 1px var(--gold); }
+#root .vm-hot-slot.is-equipped { box-shadow: inset 0 -2px 0 var(--bone); }
+#root .vm-hot-slot.is-equipped.is-selected { box-shadow: 0 0 0 1px var(--gold), inset 0 -2px 0 var(--bone); }
+#root .vm-hot-slot.is-empty { opacity: 1; background: rgba(17, 14, 11, 0.3); border-color: rgba(var(--parch-rgb), 0.16); }
 @media (orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 720px) {
   /* ten slots across a phone: the bar takes the width and the slots share it */
   #root .vm-hotbar { width: min(407px, calc(100vw - 16px - var(--sal) - var(--sar))); }
@@ -3956,10 +3912,10 @@ html.vm-sheet-page body {
   #root .vm-vitals .vm-tracker-head b { font-size: var(--fs-body); }
   #root .vm-top, #root .vm-boss { top: calc(8px + var(--sat)); left: 50%; right: auto; transform: translateX(-50%); }
   #root .vm-top { width: min(420px, 36vw); }
-  #root .vm-compass { height: 30px; background: linear-gradient(180deg, rgba(30, 25, 20, 0.86), rgba(12, 10, 8, 0.78)); }
+  #root .vm-compass { height: 28px; }
   #root .vm-cmark { top: 6px; font-size: var(--fs-body); color: #e8dcc4; text-shadow: 0 1px 2px #000; }
   #root .vm-cmark.minor { top: 9px; font-size: var(--fs-small); opacity: 0.75; }
-  #root .vm-cmark.north { color: #f0cf80; }
+  #root .vm-cmark.north { color: var(--gold); }
   #root .vm-tip { top: calc(96px + var(--sat)); }
   #root .vm-hotbar {
     left: calc(176px + var(--sal));
@@ -4000,14 +3956,13 @@ html.vm-sheet-page body {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    padding: 1px 10px;
-    border-radius: var(--r-sm);
+    padding: 1px 8px;
     font-family: var(--font-display);
     font-size: var(--fs-small);
     letter-spacing: 0.06em;
-    color: #f0e2c1;
-    background: linear-gradient(180deg, rgba(34, 28, 22, 0.92), rgba(14, 12, 10, 0.9));
-    border: 1px solid rgba(var(--gold-rgb), 0.45);
+    color: var(--bone);
+    border-radius: var(--r-xs);
+    background: rgba(14, 11, 9, 0.56);
   }
 }
 @media (orientation: portrait) and (max-width: 470px) {
@@ -4040,7 +3995,7 @@ html.vm-sheet-page body {
   padding: 0 10px;
   border-radius: var(--r-sm);
   border: 1px solid rgba(var(--gold-rgb), 0.18);
-  background: linear-gradient(180deg, #221c16, #15110d);
+  background: none;
   color: var(--muted);
   font-family: var(--font-display);
   font-size: var(--fs-small);
@@ -4054,8 +4009,8 @@ html.vm-sheet-page body {
 #root .vm-bag-cats button.on {
   color: var(--bone);
   border-color: rgba(var(--gold-rgb), 0.75);
-  background: linear-gradient(90deg, rgba(var(--gold-rgb), 0.24), rgba(var(--gold-rgb), 0.05)), #1c1611;
-  box-shadow: inset 3px 0 0 var(--gold);
+  background: var(--sk-on);
+  box-shadow: inset 2px 0 0 var(--gold);
 }
 #root .vm-pack .vm-grid {
   grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
@@ -4063,8 +4018,7 @@ html.vm-sheet-page body {
   padding: 8px;
   border: 1px solid rgba(var(--gold-rgb), 0.3);
   border-radius: var(--r-sm);
-  background: linear-gradient(180deg, rgba(14, 11, 9, 0.85), rgba(8, 7, 6, 0.85));
-  box-shadow: inset 0 0 0 1px rgba(8, 6, 4, 0.9), inset 0 6px 18px rgba(var(--shade-rgb), 0.6);
+  background: var(--sk-well);
   overscroll-behavior: contain;
 }
 #root .vm-pack .vm-item { cursor: pointer; }
@@ -4076,8 +4030,7 @@ html.vm-sheet-page body {
   overscroll-behavior: contain;
   border: 1px solid rgba(var(--gold-rgb), 0.35);
   border-radius: var(--r-sm);
-  background: linear-gradient(180deg, #1f1914, #120f0c);
-  box-shadow: inset 0 0 0 1px rgba(8, 6, 4, 0.9);
+  background: var(--sk-well);
 }
 #root .vm-detail-head { display: flex; align-items: center; gap: 10px; }
 #root .vm-detail-head h3 { line-height: 1.15; }
@@ -4087,8 +4040,7 @@ html.vm-sheet-page body {
   padding: 6px;
   border: 1px solid rgba(var(--gold-rgb), 0.45);
   border-radius: var(--r-sm);
-  background: radial-gradient(circle at 50% 40%, rgba(var(--parch-rgb), 0.16), rgba(var(--shade-rgb), 0.3) 80%), #1c1712;
-  box-shadow: inset 0 0 0 2px rgba(12, 10, 8, 0.85);
+  background: var(--sk-tile);
 }
 #root .vm-detail-art svg { display: block; }
 #root .vm-detail-desc { color: var(--muted); font-style: italic; }
@@ -4123,9 +4075,9 @@ html.vm-sheet-page body {
 #root .vm-weight b { font-family: var(--font-display); font-weight: 400; color: var(--gold); letter-spacing: 0.06em; margin-right: 4px; }
 #root .vm-weight::after, #root .vm-weight i { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; border-radius: var(--r-xs); }
 #root .vm-weight::after { right: 0; background: rgba(0, 0, 0, 0.55); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.25); }
-#root .vm-weight i { z-index: 1; background: linear-gradient(90deg, #8a6424, var(--gold)); }
+#root .vm-weight i { z-index: 1; background: var(--gold); }
 #root .vm-weight.over { color: #e08a6e; }
-#root .vm-weight.over i { background: linear-gradient(90deg, #7a2c1c, #d2553a); }
+#root .vm-weight.over i { background: #c0503a; }
 #root .vm-crowns { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-family: var(--font-display); font-size: var(--fs-body); }
 #root .vm-gear-tab {
   flex: 1;
@@ -4140,7 +4092,7 @@ html.vm-sheet-page body {
 #root .vm-gear-tab .vm-gslot { min-height: 104px; padding: 8px 6px; align-content: start; }
 #root .vm-gear-tab .vm-gslot > span:not(.vm-gslot-label) { font-size: var(--fs-micro); color: var(--muted); text-align: center; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 #root .vm-gear-tab .vm-empty { width: 36px; height: 36px; }
-#root .vm-gear-tab .vm-stats { gap: 6px; padding: 12px; font-size: var(--fs-body); border: 1px solid rgba(var(--gold-rgb), 0.3); border-radius: var(--r-sm); background: linear-gradient(180deg, #1f1914, #120f0c); align-content: start; }
+#root .vm-gear-tab .vm-stats { gap: 6px; padding: 12px; font-size: var(--fs-body); border: 1px solid rgba(var(--gold-rgb), 0.3); border-radius: var(--r-sm); background: var(--sk-well); align-content: start; }
 /* short landscape phones: a narrow rail, smaller panel, footer in one line */
 @media (orientation: landscape) and (max-height: 480px) {
   #root .vm-pack { grid-template-columns: 128px minmax(0, 1fr) 200px; gap: 8px; }
@@ -4163,7 +4115,8 @@ html.vm-sheet-page body {
   #root .vm-crowns { margin-left: 0; }
 }
 /* slice 2 polish: icon tabs (only the open one boxed) and a centred item plate, as in the reference */
-#root .vm-pack-tabs { gap: 2px; border-bottom: 1px solid rgba(var(--gold-rgb), 0.22); padding-bottom: 6px; }
+#root .vm-pack-tabs { gap: 2px; }
+#root .vm-panel.bag > .vm-panel-head { padding-bottom: 0; }
 #root .vm-pack-tabs button {
   flex: 0 0 auto;
   display: inline-flex;
@@ -4178,13 +4131,13 @@ html.vm-sheet-page body {
 #root .vm-pack-tabs button > svg { flex: 0 0 auto; color: rgba(var(--gold-rgb), 0.8); }
 #root .vm-pack-tabs button:hover { color: var(--bone); }
 #root .vm-pack-tabs button.on {
-  border-color: rgba(var(--gold-rgb), 0.7);
-  background: linear-gradient(180deg, rgba(var(--gold-rgb), 0.22), rgba(var(--gold-rgb), 0.06)), #1c1611;
-  box-shadow: inset 0 0 0 1px rgba(8, 6, 4, 0.8), 0 0 10px rgba(var(--gold-rgb), 0.18);
+  color: var(--bone);
+  background: none;
+  box-shadow: inset 0 -2px 0 var(--gold);
 }
 #root .vm-pack-tabs button.on > svg { color: var(--gold); }
 #root .vm-detail-head { flex-direction: column; text-align: center; gap: 6px; }
-#root .vm-detail-art { padding: 10px 26px; background: radial-gradient(ellipse at 50% 45%, rgba(var(--gold-rgb), 0.22), rgba(var(--shade-rgb), 0.2) 70%), #17120e; }
+#root .vm-detail-art { padding: 10px 26px; }
 #root .vm-detail-head h3 { font-variant: small-caps; letter-spacing: 0.04em; }
 @media (orientation: landscape) and (max-height: 480px) {
   #root .vm-detail-head { flex-direction: row; text-align: left; }
@@ -4360,8 +4313,7 @@ html.vm-sheet-page body {
   padding: 6px;
   border: 1px solid rgba(var(--gold-rgb), 0.3);
   border-radius: var(--r-sm);
-  background: linear-gradient(180deg, rgba(14, 11, 9, 0.85), rgba(8, 7, 6, 0.85));
-  box-shadow: inset 0 0 0 1px rgba(8, 6, 4, 0.9), inset 0 6px 18px rgba(var(--shade-rgb), 0.6);
+  background: var(--sk-well);
   overscroll-behavior: contain;
 }
 #root .vm-craftbook .vm-craft {
@@ -4369,7 +4321,7 @@ html.vm-sheet-page body {
   padding: 6px 10px 6px 6px;
   border-radius: var(--r-sm);
   border: 1px solid rgba(var(--gold-rgb), 0.16);
-  background: linear-gradient(180deg, #221c16, #15110d);
+  background: none;
   transition: border-color var(--t-snap), box-shadow var(--t-snap);
 }
 #root .vm-craft-pick {
@@ -4389,15 +4341,14 @@ html.vm-sheet-page body {
 #root .vm-craft-pick > svg, #root .vm-craft-glyph {
   width: 44px; height: 44px; padding: 2px;
   border: 1px solid rgba(var(--gold-rgb), 0.28); border-radius: var(--r-sm);
-  background: radial-gradient(circle at 50% 38%, rgba(var(--parch-rgb), 0.13), rgba(var(--shade-rgb), 0.25) 78%), #1a1511;
+  background: var(--sk-tile);
   box-sizing: border-box; display: grid; place-items: center; color: var(--gold);
 }
 #root .vm-craftbook .vm-craft:hover { border-color: rgba(var(--gold-rgb), 0.45); }
 #root .vm-craftbook button:focus-visible { outline: var(--focus-w) solid var(--c-focus); outline-offset: -2px; }
 #root .vm-craftbook .vm-craft.on {
   border-color: var(--gold);
-  box-shadow: 0 0 0 1px rgba(var(--gold-rgb), 0.45), 0 0 12px rgba(var(--gold-rgb), 0.25);
-  background: linear-gradient(90deg, rgba(var(--gold-rgb), 0.16), rgba(var(--gold-rgb), 0.03)), #1c1611;
+  background: var(--sk-on);
 }
 #root .vm-craftbook .vm-craft.ok:not(.on) { border-color: rgba(var(--gold-rgb), 0.32); }
 #root .vm-craftbook .vm-craft-text { gap: 1px; min-width: 0; }
@@ -4409,11 +4360,8 @@ html.vm-sheet-page body {
 /* the Craft button: gold when it can be made, muted when not */
 #root .vm-craftbook .vm-craft > .vm-mbtn { min-width: 64px; min-height: 44px; max-width: 104px; white-space: normal; padding-inline: 8px; }
 #root .vm-craftbook .vm-mbtn.primary:not(:disabled) {
-  color: #1d1408;
-  border-color: #f0c66a;
-  background: linear-gradient(180deg, #f2cf78, #c9922f 55%, #a8741f);
-  box-shadow: inset 0 1px 0 rgba(255, 244, 210, 0.6), 0 2px 6px rgba(var(--shade-rgb), 0.5);
-  text-shadow: none;
+  color: #1a1209;
+  background: var(--gold);
 }
 #root .vm-craftbook .vm-mbtn:disabled { opacity: 0.55; filter: grayscale(0.6); }
 #root .vm-craft-detail .vm-needs-title {
@@ -4433,7 +4381,7 @@ html.vm-sheet-page body {
 #root .vm-qty button {
   display: grid; place-items: center;
   width: 44px; height: 44px; border-radius: var(--r-sm); border: 1px solid rgba(var(--gold-rgb), 0.45);
-  background: linear-gradient(180deg, #2a221a, #17130f); color: var(--bone); font-size: var(--fs-h3); line-height: 1; cursor: pointer;
+  background: var(--sk-solid); color: var(--bone); font-size: var(--fs-h3); line-height: 1; cursor: pointer;
 }
 #root .vm-qty button:disabled { opacity: 0.4; cursor: default; }
 #root .vm-qty output {
@@ -4449,7 +4397,7 @@ html.vm-sheet-page body {
 #root .vm-craft-info .vm-detail-head { flex-wrap: wrap; overflow-wrap: anywhere; }
 #root .vm-craft-act {
   flex: 0 0 auto; padding: 8px; display: grid; gap: 8px;
-  background: linear-gradient(180deg, #191510, #120f0c);
+  background: var(--sk-solid);
   border-top: 1px solid rgba(var(--gold-rgb), 0.2);
 }
 @media (orientation: landscape) and (max-height: 480px) {
@@ -4481,20 +4429,20 @@ html.vm-sheet-page body {
 }
 .earth-panel {
   bottom: calc(16px + var(--sab)); width: min(368px, 94vw); padding: 12px;
-  border: 1px solid var(--gold); border-radius: var(--r-2xl); color: var(--bone);
-  background: linear-gradient(150deg, #302518fa, #100d0afa); box-shadow: 0 8px 32px #0009;
+  border: 1px solid transparent; border-radius: var(--r-md); color: var(--bone);
+  background: linear-gradient(var(--sk-panel), var(--sk-panel)) padding-box, var(--sk-worn) border-box; box-shadow: var(--sk-lift);
   display: grid; gap: 8px; font-size: var(--fs-body);
 }
 .earth-panel header, .earth-tools, .earth-body { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
 .earth-panel header b { font: 17px var(--font-display); color: var(--gold); }
-.earth-panel button { color: var(--bone); background: #30271e; border: 1px solid #856537; border-radius: var(--r-md); min-height: 40px; cursor: pointer; font: inherit; }
+.earth-panel button { color: var(--bone); background: var(--sk-solid); border: 1px solid var(--sk-line-hi); border-radius: var(--r-sm); min-height: 40px; cursor: pointer; font: inherit; }
 .earth-panel header button { width: 40px; font-size: var(--fs-h3-s); }
 .earth-tools button { flex: 1; }
 .earth-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; width: 55%; }
 .earth-grid button { min-width: 0; padding: 0; font-size: var(--fs-small); }
 .earth-grid .dug { background: #0d0b08; color: #ffcf78; }
 .earth-panel button[aria-pressed=true], .earth-panel > button:enabled {
-  background: linear-gradient(#ffdc88,#cd933a); color: #25180c; font-weight: bold;
+  background: var(--gold); color: #1a1209; font-weight: bold;
 }
 .earth-panel button:disabled { opacity: .6; cursor: default; }
 .earth-options { display: grid; width: 43%; gap: 6px; }
@@ -4513,4 +4461,90 @@ html.vm-sheet-page body {
 /* portrait phones: beside the view button, clear of the attack buttons */
 @media (orientation: portrait) and (max-width: 759px) {
   .earth-entry { left: calc(68px + var(--sal)); bottom: calc(236px + var(--sab)); transform: none; }
+}
+
+/* one gold button to a screen: in a list the action is an outline, in the item's own plate it is solid */
+#root :is(.vm-craftbook, .vm-panel) .vm-craft > .vm-mbtn.primary { background: none; border-color: var(--sk-line-hi); color: var(--gold); }
+#root .vm-craft > .vm-mbtn.primary:disabled { border-color: var(--sk-line); color: var(--muted); }
+#root :is(.vm-craft-go, .vm-craft > .vm-mbtn, .vm-detail-actions .vm-mbtn, .vm-menu-actions .vm-mbtn) { align-items: center; text-align: center; }
+/* the item's plate keeps its action in reach while the words scroll under it */
+#root .vm-pack .vm-detail > .vm-detail-actions:not(:empty) {
+  order: 9; position: sticky; bottom: -12px; margin: auto -12px -12px; padding: 10px 12px 12px;
+  background: var(--sk-solid); border-top: 1px solid var(--sk-line);
+}
+.vm-gear-compare { font-size: var(--fs-body-s); line-height: 1.35; }
+/* an empty place on the body shows, faintly, what belongs there */
+#root .vm-gear-tab .vm-empty { display: grid; place-items: center; }
+#root .vm-gear-tab .vm-empty svg { filter: grayscale(1) brightness(1.4); opacity: 0.2; }
+#root .vm-gear-tab .vm-gslot { position: relative; }
+#root .vm-gear-tab .vm-gslot:disabled { border-color: rgba(var(--gold-rgb), 0.12); background: none; }
+#root .vm-gear-tab .vm-gslot:not(:disabled) > span:not(.vm-gslot-label) { color: var(--bone); }
+#root .vm-gear-tab .vm-gslot:not(:disabled):hover { border-color: var(--sk-line-hi); background: var(--sk-tile-hi); }
+
+/* pause: the four ways on stay on one line, so the settings keep the room */
+.vm-game-menu > .vm-menu-actions { border-top: 1px solid var(--sk-line); padding-top: 12px; }
+@media (orientation: landscape) and (max-height: 480px) {
+  .vm-game-menu > .vm-menu-actions { flex-wrap: nowrap; padding-top: 8px; }
+  .vm-game-menu > .vm-menu-actions .vm-mbtn { flex: 1 1 auto; padding: 4px 10px; font-size: var(--fs-body-s); letter-spacing: 0.04em; }
+  /* the journal's eight pages in one line that slides, not two rows of plates */
+  .vm-game-menu > .vm-tabs { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .vm-game-menu > .vm-tabs button { flex: 0 0 auto; }
+}
+
+/* A mouse and a keyboard, and no touchscreen: the thumb pads stand down. Clicking the world strikes and the keys do
+   the rest, so what stays is what tells you something: the healing left, and ember when it is ready. */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .vm-stick-ghost, .vm-attack, .vm-dodge, .vm-block, .vm-lock:not(.is-on), .vm-steed:not(.is-on) { display: none; }
+  .vm-cluster { left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); width: auto; }
+  .vm-heal { right: 0; bottom: 0; }
+  .vm-ember { right: 56px; bottom: 0; width: 46px; height: 46px; }
+  .vm-lock.is-on { right: 0; bottom: 56px; }
+  .vm-steed.is-on { right: 56px; bottom: 56px; }
+  .vm-cluster > .vm-prompt { left: 50%; right: auto; bottom: 92px; max-width: 340px; transform: translateX(-50%); }
+  .vm-cluster > .vm-prompt:active { transform: translateX(-50%) scale(0.98); }
+  .vm-home-entry { bottom: calc(14px + var(--sab)); }
+}
+/* the quest's words have been read: the title stays, a tap or a pointer brings them back */
+.vm-tracker > #vm-tracker-details { transition: opacity var(--t-slow); }
+.vm-tracker.is-resting > #vm-tracker-details { opacity: 0; }
+@media (hover: hover) { .vm-tracker.is-resting:hover > #vm-tracker-details { opacity: 1; } }
+/* second look */
+.vm-vol > span:first-child { flex: 0 0 auto; width: 92px; opacity: 1; }
+.vm-replies .vm-reply { flex-direction: row; align-items: center; justify-content: flex-start; padding: 8px 14px; }
+.vm-bindings summary::before { content: ""; width: 6px; height: 6px; margin: 0 11px 0 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--t-fast); }
+.vm-bindings[open] > summary::before { transform: rotate(45deg); }
+/* a panel hands the keyboard its first button: the ring says so without shouting */
+#root .vm-panel-head > .vm-icon:focus-visible { outline: 1px solid var(--c-focus); outline-offset: -5px; }
+#root .vm-title .vm-mbtn:focus-visible { outline: 1px solid transparent; }
+#root .vm-hot-pick { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* twenty pockets, five by four, filling the case they are in */
+@media (min-width: 900px) and (min-height: 560px) {
+  #root .vm-pack .vm-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  #root .vm-pack .vm-grid .vm-item > :is(svg, img) { width: 58%; height: 58%; }
+  #root .vm-pack .vm-grid .vm-item > :is(b, em, u) { font-size: var(--fs-body-s); }
+  #root .vm-gear-tab { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); }
+  #root .vm-gear-tab .vm-slots { grid-auto-rows: minmax(0, 1fr); gap: 10px; }
+  #root .vm-gear-tab .vm-gslot { justify-content: center; }
+  #root .vm-gear-tab .vm-gslot svg, #root .vm-gear-tab .vm-empty { width: 84px; height: 84px; }
+  #root .vm-gear-tab .vm-stats { font-size: var(--fs-body); }
+}
+@media (orientation: landscape) { .vm-game-menu > .vm-menu-actions { flex-wrap: nowrap; } .vm-game-menu > .vm-menu-actions .vm-mbtn { flex: 1 1 auto; padding-inline: 10px; } }
+@media (orientation: portrait) and (max-width: 560px) {
+  .vm-game-menu > .vm-menu-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  #root .vm-pack .vm-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 899px), (max-height: 559px) { #root .vm-pack .vm-bag-cats button { min-height: 44px; } }
+@media (orientation: landscape) and (max-height: 480px) {
+  #root .vm-bag-cats button { font-size: var(--fs-small); letter-spacing: 0.02em; }
+  .vm-chart-field { height: calc(100svh - 216px); }
+}
+/* the eye keeps to the corner with the homestead button when there is no thumb stick to clear */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .vm-root:not(:has(.vm-builder)) .vm-eye.vm-icon { left: calc(14px + var(--sal)); bottom: calc(70px + var(--sab)); }
+}
+#root .vm-pack .vm-detail > .vm-detail-actions:not(:empty) { z-index: 3; }
+/* the journal's pages stay on one sliding line on a phone held upright too */
+@media (orientation: portrait) and (max-width: 560px) {
+  .vm-game-menu > .vm-tabs { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .vm-game-menu > .vm-tabs button { flex: 0 0 auto; }
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { WornMark } from "./WornMark";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -49,7 +49,22 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
       return true;
     }
   });
+  // a new objective is read, then its description steps back to the title alone; a player who chose keeps their choice
+  const [rest, setRest] = useState(false);
+  useEffect(() => {
+    setRest(false);
+    try {
+      if (localStorage.getItem(TRACKER_KEY) !== null) return;
+    } catch {
+      /* private mode */
+    }
+    const t = window.setTimeout(() => setRest(true), 14000);
+    return () => window.clearTimeout(t);
+  }, [title]);
+  const shown = open && !rest;
   const toggle = () => {
+    setRest(false);
+    if (open && rest) return;
     setOpen(!open);
     try {
       localStorage.setItem(TRACKER_KEY, open ? "0" : "1");
@@ -58,8 +73,8 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
     }
   };
   return (
-    <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}`}>
-      <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${open ? "Hide" : "Show"} the quest details`} onClick={toggle}>
+    <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}${open && rest ? " is-resting" : ""}`}>
+      <button type="button" className="vm-tracker-head" aria-expanded={shown} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${shown ? "Hide" : "Show"} the quest details`} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>
         <i className="vm-tracker-chev" aria-hidden="true" />

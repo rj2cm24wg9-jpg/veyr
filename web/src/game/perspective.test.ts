@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseBindings } from "./bindings.ts";
-import { aimScore, eyeHeight, pitchLimit, sanitize } from "./perspective.ts";
+import { aimScore, eyeHeight, pitchLimit, sanitize, shoulderLook, shoulderTilt } from "./perspective.ts";
 
 test("view preferences default to third person and reject corrupt storage", () => {
   assert.deepEqual(sanitize(null), { first: false, fov: 73, sensitivity: 100, bob: 35 });
@@ -23,6 +23,17 @@ test("eye clears terrain, rides at saddle height and stays below roofs", () => {
   assert.equal(eyeHeight(0, 2, 4, 1.8, null, -0.05), 2.16);
   assert.equal(eyeHeight(0, 0, 5, 1.8, 1.5, 0), 2.26);
   assert.equal(eyeHeight(0, 0, 2, 1.8, 1.5, 0), 1.84);
+});
+
+test("a miner looks the same way whichever camera takes over, and never behind themselves", () => {
+  for (let tilt = -0.15; tilt <= 1.05; tilt += 0.05) {
+    const eyes = pitchLimit(shoulderLook(tilt), true);
+    assert.ok(eyes < Math.PI / 2, `tilt ${tilt.toFixed(2)} still looks ahead or down (${eyes})`);
+    assert.ok(Math.abs(pitchLimit(shoulderTilt(eyes), false) - tilt) < 1e-9, `tilt ${tilt.toFixed(2)} comes back unchanged`);
+  }
+  // straight down in a shaft, then out onto the grass: the shoulder camera looks down too, not over its own back
+  assert.ok(shoulderLook(pitchLimit(shoulderTilt(1.51), false)) <= 1.52);
+  assert.ok(shoulderLook(1.51) > Math.PI / 2, "the eyes' own angle handed over as it is would point behind");
 });
 
 test("a pre-existing V shortcut survives camera binding migration", () => {

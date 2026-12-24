@@ -1,5 +1,5 @@
 import { FirstPerson } from "./engine/firstPerson";
-import { aimScore, eyeHeight, pitchLimit, readView, sanitize, saveView, type View } from "./perspective";
+import { aimScore, eyeHeight, pitchLimit, readView, sanitize, saveView, shoulderLook, shoulderTilt, type View } from "./perspective";
 import { createPassCounter, createPerfHud } from "./engine/perfhud";
 import { codes, isNativeControlKey, matches, type Binding } from "./bindings";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
@@ -1350,7 +1350,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function setView(change: Partial<View>) {
     const next = sanitize({ ...view, ...change });
     if (next.first !== view.first) {
-      if (next.first) {
+      if (digging?.snug) {
+        // down here both views are the miner's own eyes: the look stays, and the shoulder camera will find it when it returns
+        eyePitch = camPitch;
+        thirdPitch = pitchLimit(shoulderTilt(camPitch), false);
+      } else if (next.first) {
         thirdPitch = camPitch;
         camPitch = eyePitch;
       } else {
@@ -2451,6 +2455,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       result: (got) => { setItems(got.items); if (got.dropped) terrainPickups.refresh(); },
       failed: netError,
       shake: (n) => (shake = Math.max(shake, n)),
+      lens: (eyes) => { if (!view.first) camPitch = pitchLimit(eyes ? shoulderLook(camPitch) : shoulderTilt(camPitch), eyes); },
     });
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
@@ -3908,7 +3913,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (field && !promptAct) {
-      const pitch = view.first ? camPitch : camPitch + Math.max(0, camPitch - 0.55) * 0.92;
+      const pitch = view.first ? camPitch : shoulderLook(camPitch);
       const cp = Math.cos(pitch);
       const block = field.target([P.x, P.y + eyeStature - 0.13, P.z],
         [Math.sin(camYaw) * cp, -Math.sin(pitch), Math.cos(camYaw) * cp], SEAM_REACH);
@@ -3959,7 +3964,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Offers the block in view, and below ground whatever lies underfoot that there is room to carry. */
   function digInteract() {
     const dig = digging!, eyes = view.first || dig.snug;
-    const pitch = eyes ? camPitch : camPitch + Math.max(0, camPitch - 0.55) * 0.92, cp = Math.cos(pitch);
+    const pitch = eyes ? camPitch : shoulderLook(camPitch), cp = Math.cos(pitch);
     const pick = mainWeapon(), power = pick.moveset.includes("pick") ? pick.tier : 0;
     const offer = dig.look(P, P.y + eyeStature - 0.13, [Math.sin(camYaw) * cp, -Math.sin(pitch), Math.cos(camYaw) * cp], pitch, power);
     if (!working && dig.under(P)) {

@@ -156,12 +156,13 @@ async function verify(width, height, touch, first) {
     await page.waitForFunction((top) => window.__veyr.state().y > top - 1.2, top, { timeout: 60000 });
     assert.ok(!(await dug()).under, "climbing out ends on open ground");
 
-    // one block down, then walk out over its edge: a single step is climbed
-    await V("teleport", SPOT[0], SPOT[1] + 10, "over");
+    // one block down, then walk out over its edge: a single step is climbed. Inland of the shaft: the river bank to its
+    // north lets nobody dig, and the row above may lie close to it.
+    await V("teleport", SPOT[0], SPOT[1] - 5, "over");
     await h.settle(4);
     const rim = (await state()).y;
     await face(EAST, 1.5);
-    assert.ok(await hold(), "a shallow block was cut");
+    assert.ok(await hold(), `a shallow block was cut (row ${SPOT[1]}, prompt: ${await V("prompt")})`);
     await h.settle(12);
     assert.ok((await state()).y < rim - 0.6, "standing in the cut");
     await walk((y) => window.__veyr.state().y > y, rim - 0.5);

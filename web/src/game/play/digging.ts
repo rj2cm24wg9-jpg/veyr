@@ -47,6 +47,8 @@ export type DigHost = {
   result: (r: GroundResult) => void;
   failed: (e: unknown) => void;
   shake: (n: number) => void;
+  /** The view goes into the miner's own eyes, or comes back out of them. Told at once, so the look can be carried over. */
+  lens: (eyes: boolean) => void;
 };
 
 /** One plain, uncompressed geometry from a model's meshes, with each material's colour on its vertices. */
@@ -123,7 +125,13 @@ export class Digging {
   private way: Body | null = null;
   private snugT = 0;
   /** In a passage too low for a camera behind the shoulder: the game looks through the miner's own eyes. */
-  snug = false;
+  get snug() { return this.tight; }
+  private set snug(on: boolean) {
+    if (on === this.tight) return;
+    this.tight = on;
+    this.host.lens(on);
+  }
+  private tight = false;
   private listened = 0;
   private readonly outline: THREE.LineSegments;
   private readonly crack: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;

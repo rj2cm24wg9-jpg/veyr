@@ -21,6 +21,11 @@ export function saveView(v: View) {
 export const pitchLimit = (pitch: number, first: boolean) =>
   first ? clamp(pitch, -1.4, 1.51) : clamp(pitch, -0.15, 1.05);
 
+/** Where a tilt of the camera behind the shoulder has the player looking: past half a radian the look is steeper than the tilt. */
+export const shoulderLook = (tilt: number) => tilt + Math.max(0, tilt - 0.55) * 0.92;
+/** The shoulder camera's tilt for a look, so that changing cameras never changes what is looked at. */
+export const shoulderTilt = (look: number) => (look <= 0.55 ? look : (look + 0.55 * 0.92) / 1.92);
+
 /** Angular miss from an upright target, padded for a thumb. Range and eligibility
  * are still checked by each interaction. Exclude things behind the near plane. */
 export function aimScore(dx: number, dz: number, yaw: number, pitch: number,

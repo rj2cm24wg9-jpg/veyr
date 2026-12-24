@@ -127,6 +127,7 @@ try {
   await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.locator(".vm-heroes input").fill("Second"); await button("Create$");
   await p.waitForFunction(() => document.querySelector(".vm-card.sel b")?.textContent === "Second"); await p.waitForTimeout(2500); await shot("8-two-heroes");
   const others = await p.evaluate(() => [...document.querySelectorAll(".vm-select-cards .vm-card")].map((e) => `${e.querySelector("b").textContent}: ${e.querySelector(".vm-left-off")?.textContent ?? "-"}`));
+  check(/choose a world/i.test(await p.locator(".vm-select-plate .vm-mbtn").innerText()), "with a world already there, a second new hero is asked to choose");
   check(others.length === 2 && others.some((o) => /^Tester: Left off The Giant Forest/.test(o)) && others.includes("Second: -"), `every returning hero's card tells it (${others.join("; ")})`);
   await press(".vm-card:not(.sel) .vm-card-main"); await p.waitForFunction(() => /continue in/i.test(document.querySelector(".vm-select-plate .vm-mbtn")?.textContent)); await p.waitForTimeout(1500);
   await press(".vm-select-plate .vm-mbtn");

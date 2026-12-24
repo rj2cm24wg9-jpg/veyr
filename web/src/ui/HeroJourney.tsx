@@ -50,7 +50,7 @@ export function HeroPlate({ c, worlds, seen, join, onResume, onChoose }: { c: Ch
       {at && <p className="vm-plate-when"><b>Day {at.world.day}, {dayPart(at.world.hour)}</b><span>{at.world.name}</span></p>}
       {next && <Next label={at ? "Next" : "First in Hearthfen"} next={next} />}
       <button className="vm-mbtn primary" onClick={() => (at ? onResume(at.world) : onChoose())}>
-        {at ? `Continue in ${at.place}` : join ? `Join world ${join}` : "Begin in Hearthfen"}
+        {at ? `Continue in ${at.place}` : join ? `Join world ${join}` : worlds.length ? "Choose a world" : "Begin in Hearthfen"}
       </button>
     </section>
   );

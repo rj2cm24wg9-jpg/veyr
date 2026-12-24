@@ -8,7 +8,6 @@
 import * as THREE from "three";
 import { PLAY_ITEMS } from "../data/items.ts";
 import { ORES, pickFor, SEAM_RESPAWN_SECONDS, SEAMS, type Ore } from "../data/mining.ts";
-import { SELL_RATE, SHOPS } from "../data/shops.ts";
 import { tag } from "../engine/tag.ts";
 import type { Colliders } from "./collide";
 import { CHAMBERS } from "./mineLayout.ts";
@@ -68,12 +67,13 @@ export function tidings(i: number, held?: string, ago?: (id: string) => number |
   return `Next stop: the ${name}. ${what[0].toUpperCase()}${what.slice(1)}: ${can >= tier ? "your pick will do" : need}.`;
 }
 
-/** Who buys ore, just out of the mine, in the shop's own counting (data/shops.ts). The realm pays nobody inside it. */
-const BUYER = SHOPS.find((s) => s.id === "hv_holt")!;
+/** Who buys ore, just out of the mine, and what part of its worth they pay. The realm pays nobody inside it. The same as in
+ *  data/shops.ts, which the title screen reads too: taken from there, it would fetch the tub and its rails along with it. */
+export const BUYER = { id: "hv_holt", name: "Holt's Smithy", rate: 0.3 };
 export type Haul = { ores: [Ore, number][]; crowns: number };
 /** What that many broken seams of each ore gave, the dearest first, and what it is worth there. */
 export function weigh(seams: Partial<Record<Ore, number>>): Haul {
-  const worth = (o: Ore) => Math.floor(PLAY_ITEMS[ORES[o].item].value * SELL_RATE);
+  const worth = (o: Ore) => Math.floor(PLAY_ITEMS[ORES[o].item].value * BUYER.rate);
   const ores = (Object.keys(seams) as Ore[]).sort((a, b) => worth(b) - worth(a)).map((o): [Ore, number] => [o, ORES[o].yield * seams[o]!]);
   return { ores, crowns: ores.reduce((n, [o, k]) => n + worth(o) * k, 0) };
 }

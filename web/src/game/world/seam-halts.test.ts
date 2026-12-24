@@ -7,7 +7,7 @@ import { ORES, seamDrops, SEAM_RESPAWN_SECONDS, SEAMS } from "../data/mining.ts"
 import { PORTALS } from "../data/zones.ts";
 import { Colliders } from "./collide.ts";
 import { CHAMBERS, mineFloor, mineHeadroom, mineInside } from "./mineLayout.ts";
-import { backIn, called, HALTS, reckoning, weigh, haltAfter, haltFrom, haltSigns, tidings } from "./seam-halts.ts";
+import { backIn, BUYER, called, HALTS, reckoning, weigh, haltAfter, haltFrom, haltSigns, tidings } from "./seam-halts.ts";
 import { railAt, TIPS } from "./seam-line.ts";
 
 const OX = 17000;
@@ -84,7 +84,8 @@ test("a haul is what those seams pay into the bag, at what the smith outside giv
   // the same sum the long way: every drop of every seam, sold one by one as the realm does it
   const paid = (["iron", "silver", "iron", "gold"] as const).flatMap((o) => seamDrops(o, 9)).reduce((n, [id, k]) => n + k * Math.floor(PLAY_ITEMS[id].value * SELL_RATE), 0);
   assert.equal(haul.crowns, paid);
-  const holt = SHOPS.find((s) => s.name === "Holt's Smithy")!;
+  const holt = SHOPS.find((s) => s.id === BUYER.id)!;
+  assert.deepEqual([holt.name, SELL_RATE], [BUYER.name, BUYER.rate]);
   assert.ok(holt.buys && holt.zone === "kingdom");
   const said = reckoning(haul, "wpn_iron_pick");
   assert.equal(said, `Haul weighed: worth ${paid} crowns at Holt's Smithy in Harrenvale. Next pick: Fangbreaker Pickaxe.`);

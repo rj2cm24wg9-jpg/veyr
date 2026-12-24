@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
+import { OWN_HOME, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
 
 /** the seeds of the Hearthfen houses (world/overworld.ts) */
 const HOMES = [1, 2, 3, 4, 5, 6, 8];
@@ -50,4 +50,9 @@ test("a home's chimney thickens as its windows come on, and thins when the lamps
 
 test("other smoke is left alone", () => {
   assert.equal(hearthPuff({}, 1, 0), null);
+});
+
+test("your own home is alight before any neighbour has begun", () => {
+  const mine = homeLightsAt(homeTurn(OWN_HOME));
+  for (const seed of HOMES.filter((h) => h !== OWN_HOME)) assert.ok(homeLightsAt(homeTurn(seed))[0] > mine[1]);
 });

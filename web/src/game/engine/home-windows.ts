@@ -7,9 +7,15 @@ import * as THREE from "three";
  * No geometry and no draw calls are added; lantern glass and every other window are left as they were.
  */
 
-/** A home's place in the evening, 0 first to 1 last, from its house seed: golden-ratio steps keep any few spread out. */
+/** the house seed of the player's own home (world/overworld.ts) */
+export const OWN_HOME = 1;
+
+/**
+ * A home's place in the evening, 0 first to 1 last, from its house seed. Your own lamp is lit well before
+ * any other, so dusk shows the way back; golden-ratio steps keep the rest spread out.
+ */
 export function homeTurn(seed: number) {
-  return (seed * 0.618034) % 1;
+  return seed === OWN_HOME ? 0 : 0.3 + ((seed * 0.618034) % 1) * 0.7;
 }
 
 /** The vertex colour that marks a home's pane: full red, no green, its turn in the blue. */

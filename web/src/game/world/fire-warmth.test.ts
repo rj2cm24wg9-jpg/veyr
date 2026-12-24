@@ -6,7 +6,7 @@ import { ITEMS } from "../data/items.ts";
 import { bowReach } from "../systems/combat/bow.ts";
 import { buildBanditSpit } from "./bandit-spit.ts";
 import type { Ctx, Frame, put as Put } from "./props.ts";
-import { fireMood } from "./bandit-fire.ts";
+import { buildBanditFire, fireMood } from "./bandit-fire.ts";
 import { FireWarmth, RISE } from "./fire-warmth.ts";
 
 const FIRE = new Vector3(0, 0.5, 0);
@@ -244,4 +244,31 @@ test("a bandit on his feet is a danger to a sitter, a fallen one is not", () => 
   c.step();
   b.bones.Hips.position.y = 0.2;
   assert.equal(c.warmth.foe(FIRE, 14), false);
+});
+
+test("until every bandit of the camp is known by his own body, the fire is not safe to rest at", () => {
+  const root = new Object3D(), ctx = { glows: [], fires: [], smoke: [], lamps: [] } as unknown as Ctx;
+  const fire = buildBanditFire((() => {}) as typeof Put, ctx, { at: (x: number, y: number, z: number) => new Vector3(x, y, z) } as Frame, null, [], 2);
+  let t = 0;
+  const wait = () => { for (let i = 0; i < 20; i++) { fire.tend(root, 1 / 30, t += 1 / 30); root.updateMatrixWorld(); } fire.tend(root, 1 / 30, t += 1 / 30); };
+  const danger = () => fire.foe(FIRE, 14);
+  assert.ok(danger(), "before the first look");
+  const a = man("ragged", 3, 3), unloaded = man("stand-in", 6, 0);
+  a.bones.Hips.position.y = 0.2;
+  root.add(a.g, unloaded.g);
+  wait();
+  assert.ok(danger(), "one has fallen, the other's body has not loaded");
+  root.remove(unloaded.g);
+  const b = man("bandit", 6, 0);
+  root.add(b.g);
+  wait();
+  assert.ok(danger(), "known, and on his feet");
+  b.bones.Hips.position.y = 0.2;
+  assert.equal(danger(), false);
+  b.g.position.x = 60;
+  wait();
+  assert.equal(danger(), false, "one who fell far off still counts as known");
+  root.remove(b.g);
+  wait();
+  assert.ok(danger(), "taken out of the world: the camp is not known again until he is back");
 });

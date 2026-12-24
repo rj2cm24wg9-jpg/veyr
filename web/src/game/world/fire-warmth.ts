@@ -102,6 +102,8 @@ function reach({ upper, fore, hand }: Man["arms"][number], to: Vector3, bend: Ve
 
 export class FireWarmth extends Object3D {
   private men = new Map<Object3D, Man>();
+  /** every bandit whose own body has been seen here, up or fallen, near or since led away */
+  private met = new Set<Object3D>();
   private look = 0;
   private dt = 0;
   private t = 0;
@@ -129,6 +131,12 @@ export class FireWarmth extends Object3D {
   /** Whether somebody is on the log, for the tests. */
   get seated() {
     return this.down > 0.95;
+  }
+
+  /** How many of the camp's bandits are known by their own bodies. Until a body loads its owner cannot be told from anybody else. */
+  get known() {
+    for (const g of this.met) if (g.parent !== this.parent) this.met.delete(g);
+    return this.met.size;
   }
 
   /** Whether a bandit is on his feet within `r` of a place. Ask between `tend` and the drawing, while they stand where they truly are. */
@@ -171,6 +179,7 @@ export class FireWarmth extends Object3D {
       if (!man) continue;
       this.men.set(g, man);
       seen.add(g);
+      if (man.outlaw) this.met.add(g);
     }
     for (const g of this.men.keys()) if (!seen.has(g)) this.men.delete(g);
     if (this.cook && this.men.has(this.cook)) return;

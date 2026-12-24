@@ -1071,7 +1071,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campSpit = buildBanditSpit(put, ctx, F(91.6, -82.1), M.flat, new THREE.Vector3(W(turner[2]), 0, turner[3]), () => loadModel(meshy19Url("over_prop_roast_a.glb")).then((m) => m.scene));
     // a log across the fire from the road, for whoever has cleared the camp
     campRest = buildBanditRest(put, ctx, F(93.55, -78.75, Math.atan2(-1.95, -0.65)), new THREE.Vector3(W(91.6), 0, -79.4), env, (at, near) => campFire.foe(at, near));
-    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat, campRest.places);
+    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat, campRest.places, MOB_SPAWNS.filter((m) => m[1] === "bandit" && m[4] === "kingdom" && Math.hypot(m[2] - 91.6, m[3] + 79.4) < 20).length);
     col.box(W(91.6), -82.1, 0.5, 2.3, 0);
     col.circle(W(91.6), -79.4, 0.8);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 200, 250, 5);

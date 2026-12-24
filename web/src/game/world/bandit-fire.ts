@@ -79,7 +79,7 @@ const BEACON = [
   { x: 1.8, y: 8, z: 0.8, size: 15, color: 0x9c4418 },
 ];
 
-export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat | null = null, places: Place[] = []) {
+export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat | null = null, places: Place[] = [], camp = 0) {
   const r = rng(916);
   for (let k = 0; k < 11; k++) {
     const q = ((k + (r() - 0.5) * 0.5) / 11) * Math.PI * 2, s = 0.17 + r() * 0.1, out = 0.74 + r() * 0.1;
@@ -108,8 +108,8 @@ export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat 
   let tended: Flame | null = null, warmth: FireWarmth | null = null;
   return {
     smoke: column,
-    /** Whether a bandit is on his feet within `r` of a place. */
-    foe: (at: Vector3, r: number) => !!warmth?.foe(at, r),
+    /** Whether a bandit is, or for all we know may be, on his feet within `r` of a place: all `camp` of them must be known first. */
+    foe: (at: Vector3, r: number) => !warmth || warmth.known < camp || warmth.foe(at, r),
     /** Finds the flame the game lit here and makes a campfire of it. Cheap to call every frame. */
     tend(root: Object3D, dt = 0, t = 0) {
       if (warmth?.parent !== root) root.add(warmth = new FireWarmth(anchor, seat, places));

@@ -197,3 +197,51 @@ test("of the camp's five only one ever strolls where the turner belongs", () => 
   assert.equal(camp.length, 5);
   for (const m of camp) if (m !== kb2) assert.ok(Math.hypot(m[2] - kb2[2], m[3] - kb2[3]) - 4 > 4.4, `${m[0]}`);
 });
+
+const LOG = { at: new Vector3(0.5, 0, 2), yaw: Math.PI };
+function log(...men: ReturnType<typeof man>[]) {
+  const root = new Object3D(), warmth = new FireWarmth(FIRE, null, [LOG]);
+  root.add(...men.map((m) => m.g), warmth);
+  let t = 0;
+  const step = () => warmth.tend(root, 1 / 30, t += 1 / 30);
+  return { warmth, step, run(seconds: number) { for (let i = 0; i < seconds * 30; i++) { step(); root.updateMatrixWorld(); } } };
+}
+
+test("a player on the log's place is drawn sitting, hands out, weapon laid by, for everyone who sees the body", () => {
+  const p = man("hero", LOG.at.x, LOG.at.z), c = log(p);
+  p.g.rotation.y = LOG.yaw;
+  c.run(2);
+  const at = (n: string) => p.bones[n].getWorldPosition(new Vector3());
+  assert.ok(Math.abs(at("Hips").y - 0.47) < 0.02, `hips at ${at("Hips").y}`);
+  for (const n of ["LeftFoot", "RightFoot"]) assert.ok(at(n).y > -0.06 && at(n).y < 0.2 && at(n).z < LOG.at.z - 0.25, `${n} ${at(n).toArray()}`);
+  for (const n of ["LeftHand", "RightHand"]) assert.ok(at(n).z < LOG.at.z - 0.35 && at(n).y > 0.6, `${n} ${at(n).toArray()}`);
+  assert.equal(p.tool.visible, false);
+  assert.ok(p.g.position.equals(p.truly) && p.g.rotation.y === LOG.yaw, "posed, never moved");
+  // he walks off: the game's own step is never undone
+  c.step();
+  assert.equal(p.tool.visible, true);
+  assert.ok(Math.abs(p.bones.Hips.position.y - 0.95) < 1e-6);
+  p.g.position.x += 1;
+  c.run(0.5);
+  assert.equal(p.g.position.x, LOG.at.x + 1);
+  assert.ok(Math.abs(at("Hips").y - 0.95) < 1e-6);
+});
+
+test("nobody sits who merely stands by the log or looks away from the fire", () => {
+  for (const [x, yaw] of [[LOG.at.x + 0.1, LOG.yaw], [LOG.at.x, LOG.yaw + 0.2]]) {
+    const p = man("hero", x, LOG.at.z), c = log(p);
+    p.g.rotation.y = yaw;
+    c.run(1);
+    assert.ok(Math.abs(p.bones.Hips.getWorldPosition(new Vector3()).y - 0.95) < 1e-6);
+  }
+});
+
+test("a bandit on his feet is a danger to a sitter, a fallen one is not", () => {
+  const b = man("bandit", 6, 0), c = log(b);
+  c.run(0.1);
+  assert.ok(c.warmth.foe(FIRE, 14));
+  assert.equal(c.warmth.foe(FIRE, 5), false);
+  c.step();
+  b.bones.Hips.position.y = 0.2;
+  assert.equal(c.warmth.foe(FIRE, 14), false);
+});

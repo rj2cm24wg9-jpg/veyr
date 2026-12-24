@@ -1,5 +1,6 @@
-// Two players on a phone screen: the tag over your partner must never sit behind the objective banner. One goes down (so the
-// tag stays up), the other tilts their view until it passes the banner; where it would be hidden it drops below the name.
+// Two players: your partner's name and tag must never sit behind the objective banner. The watcher turns and tilts their view
+// so the nameplate passes it, first with the partner standing (name alone), then down (tag and name); where the banner is in
+// the way the whole plate hangs just under it, and elsewhere it is left where it was.
 //   npm run mp:build && node scripts/remote-banner-mp-check.mjs [--shots <folder>] [--port 8787] [--size 844x390]
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -48,38 +49,48 @@ try {
   const tree = (await b.V("nodes", "wood")).find((n) => n.id === "wood_1");
   await a.teleport("over", tree.x - 1.6, tree.z + 3.4);
   await b.teleport("over", tree.x - 1.5, tree.z);
-  await b.V("god", false);
-  await until(async () => { if ((await b.net()).dead) return true; await b.V("takeBlow", 9999, "test"); return (await b.net()).dead; }, { timeout: 12000, every: 250 });
   const yaw = Math.atan2(0.1, -3.4);
   const read = () => a.page.evaluate(() => {
-    const tag = document.querySelector(".vm-doing"), banner = document.querySelector(".vm-objective");
-    if (!tag || !banner || tag.style.display === "none" || tag.parentElement.style.display === "none") return null;
+    const plate = document.querySelector(".vm-plate"), tag = plate?.querySelector(".vm-doing"), banner = document.querySelector(".vm-objective");
+    if (!plate || !banner || plate.style.display === "none") return null;
     const box = (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; };
-    const t = box(tag), o = box(banner), name = box(tag.parentElement.firstChild), plate = box(tag.parentElement);
-    const meet = (p, q) => p.l < q.r && p.r > q.l && p.t < q.b - 0.5 && p.b > q.t + 0.5;
-    const usual = { l: t.l, r: t.r, t: plate.t - 2 - t.h, b: plate.t - 2 }; // where it hangs when nothing is in the way
-    return { text: tag.textContent, hidden: meet(t, o), onName: meet(t, name), below: t.t >= name.b - 0.5, inTheWay: meet(usual, o),
-      tag: [Math.round(t.t), Math.round(t.b)], name: [Math.round(name.t), Math.round(name.b)], banner: [Math.round(o.t), Math.round(o.b)] };
+    const o = box(banner), name = box(plate.firstChild), tagged = tag.style.display !== "none", t = tagged ? box(tag) : null;
+    const meet = (p) => !!p && p.l < o.r && p.r > o.l && p.t < o.b - 0.5 && p.b > o.t + 0.5;
+    const top = tagged ? t.t : name.t;
+    return { tagged, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
+      held: Math.abs(top - (o.b + 2)) <= 1.5, top: Math.round(top), banner: [Math.round(o.t), Math.round(o.b)] };
   });
-  const seen = [];
-  // the banner is in the middle on a phone and at the left on a desktop, so turn as well as tilt
-  for (const turn of [0, -0.65, 0.65]) {
-    for (let pitch = -0.1; pitch <= 0.6; pitch += 0.035) {
-      await a.V("face", yaw + turn, pitch, yaw + turn);
-      await a.frames(4);
-      await a.page.waitForTimeout(400);
-      await a.frames(3);
-      const got = await read();
-      if (got) seen.push({ turn, pitch: Math.round(pitch * 1000) / 1000, ...got });
+  /** every view of the partner as the watcher turns and tilts: the banner is in the middle on a phone, at the left on a desktop */
+  const sweep = async () => {
+    const seen = [];
+    for (const turn of [0, -0.65, 0.65]) {
+      for (let pitch = -0.1; pitch <= 0.6; pitch += 0.035) {
+        await a.V("face", yaw + turn, pitch, yaw + turn);
+        await a.frames(4);
+        await a.page.waitForTimeout(400);
+        await a.frames(3);
+        const got = await read();
+        if (got) seen.push({ turn, pitch: Math.round(pitch * 1000) / 1000, ...got });
+      }
     }
-  }
-  const blocked = seen.filter((s) => s.inTheWay), open = seen.filter((s) => !s.inTheWay);
-  check(blocked.length >= 2 && open.length >= 2, "the sweep takes the tag both past the banner and clear of it", { views: seen.length, blocked: blocked.length, clear: open.length });
-  const hid = seen.filter((s) => s.hidden);
-  check(!hid.length, "in no view is the tag behind the banner", { hidden: hid.length, first: hid[0] });
-  check(blocked.every((s) => s.below), "where the banner is in the way, the tag is below the name", blocked.find((s) => !s.below) ?? blocked[0]);
-  check(open.every((s) => !s.below), "where it is not, the tag stays above the name", open.find((s) => s.below) ?? open[0]);
-  check(seen.every((s) => !s.onName && s.text === "Needs help"), "it never covers the name", seen.find((s) => s.onName));
+    return seen;
+  };
+  const judge = (seen, who) => {
+    const held = seen.filter((s) => s.held), free = seen.filter((s) => !s.held);
+    check(held.length >= 2 && free.length >= 2, `${who}: the views take the plate both to the banner and clear of it`, { views: seen.length, held: held.length, free: free.length });
+    const hid = seen.filter((s) => s.nameHidden || s.tagHidden);
+    check(!hid.length, `${who}: neither name nor tag is ever behind the banner`, { hidden: hid.length, first: hid[0] });
+    check(seen.every((s) => s.order), `${who}: the tag stays above the name`, seen.find((s) => !s.order));
+    return { held, free };
+  };
+  await until(async () => !!(await read()), { timeout: 15000, every: 200 });
+  judge(await sweep(), "standing");
+  await b.V("god", false);
+  await until(async () => { if ((await b.net()).dead) return true; await b.V("takeBlow", 9999, "test"); return (await b.net()).dead; }, { timeout: 12000, every: 250 });
+  await until(async () => (await read())?.text === "Needs help", { timeout: 15000, every: 200 });
+  const down = await sweep();
+  const { held, free } = judge(down, "down");
+  check(down.every((s) => s.text === "Needs help"), "down: the tag reads Needs help throughout", down.find((s) => s.text !== "Needs help"));
   if (shots) {
     const snap = async (s, name) => {
       if (!s) return;
@@ -90,8 +101,8 @@ try {
       await a.page.screenshot({ path: join(shots, `${name}.png`) });
       await a.V("renderMin", 12);
     };
-    await snap(blocked[Math.floor(blocked.length / 2)], "banner-in-the-way");
-    await snap(open.find((s) => s.tag[0] > s.banner[1] + 20), "banner-clear"); // one with the tag out in the open
+    await snap(held[Math.floor(held.length / 2)], "banner-in-the-way");
+    await snap(free.find((s) => s.top > s.banner[1] + 20), "banner-clear"); // one with the plate out in the open
   }
   const errors = [...a.errors, ...b.errors];
   check(!errors.length, "no page errors", errors.slice(0, 3));

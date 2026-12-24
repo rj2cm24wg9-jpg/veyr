@@ -27,3 +27,15 @@ export const bearing = (dx: number, dz: number, fx: number, fz: number) => Math.
 
 /** What the marker for a partner out of sight says: their tag if they have one, else whether they are in a fight or on the move. */
 export const cueSays = (tag: string, fighting: boolean, moving: boolean) => tag || (fighting ? "Fighting" : moving ? "Travelling" : "");
+
+/** a box on screen, in the overlay's own pixels */
+export type Box = { l: number; r: number; t: number; b: number };
+
+/**
+ * Where a nameplate's bottom edge goes. The plate is `wide` across, centred on `x`, and reaches `tall` above its bottom `y`
+ * (the tag included). Where the objective banner would cover any of it, it hangs just under the banner instead.
+ */
+export function plateY(x: number, y: number, wide: number, tall: number, banner: Box | null) {
+  const covered = !!banner && x + wide / 2 > banner.l && x - wide / 2 < banner.r && y - tall < banner.b && y > banner.t;
+  return covered ? banner!.b + 2 + tall : y;
+}

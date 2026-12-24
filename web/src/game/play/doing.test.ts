@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bearing, cueSays, doing, gotUp, tagSays } from "./doing.ts";
+import { bearing, cueSays, doing, gotUp, tagSays, plateY } from "./doing.ts";
 
 // What others are told a player is doing comes only from the action and its length, which is all that is sent.
 test("each job is named by the length Game gives it", () => {
@@ -55,4 +55,16 @@ test("the tag says Fighting while they trade blows, nothing while they travel, a
   assert.equal(tagSays(false, 0, 1, "Chopping", false, true), ""); // gone from the tree
   assert.equal(tagSays(true, 0, 1, "Chopping", true, true), "Needs help");
   assert.equal(tagSays(false, 1, 0, "", true, false), "Up again");
+});
+
+test("a nameplate moves under the objective banner only where the banner would cover it", () => {
+  const banner = { l: 300, r: 540, t: 32, b: 66 };
+  assert.equal(plateY(420, 110, 80, 50, banner), 118); // the tag's top would be behind it
+  assert.equal(plateY(420, 90, 80, 30, banner), 98); // the name would be
+  assert.equal(plateY(560, 60, 80, 30, banner), 98); // an edge of the plate overlaps
+  assert.equal(plateY(581, 60, 80, 30, banner), 60); // just past its right edge
+  assert.equal(plateY(259, 60, 80, 30, banner), 60); // just past its left edge
+  assert.equal(plateY(420, 97, 80, 30, banner), 97); // clear below
+  assert.equal(plateY(420, 30, 80, 20, banner), 30); // clear above
+  assert.equal(plateY(420, 60, 80, 30, null), 60); // no banner on show
 });

@@ -1574,7 +1574,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           continue;
         }
         r.plate.style.display = "";
-        r.plate.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -100%)`;
+        r.place(p.x, p.y);
         r.plate.style.opacity = String(Math.max(0.35, Math.min(1, 1.4 - dist / 40)));
         r.plate.classList.toggle("down", st.dead);
         r.plate.classList.toggle("hurt", st.hp < st.maxHp);

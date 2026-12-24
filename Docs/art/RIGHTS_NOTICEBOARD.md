@@ -71,3 +71,8 @@
 - Licence: CC0 1.0, as for the maker's other packs already in the register. The archive itself carries no licence file.
 - Changed by `web/scripts/assets/build-grovekept.py` (Blender 5.3): one bloom thinned and repainted on the vertices; the candles,
   stalks, leaves, garland, belt and slate are modelled there. No textures.
+
+## The belted oak
+
+- File: `over_prop_beltoak_a.glb`. Modelled from nothing for this game by `web/scripts/assets/build-beltoak.py` (Blender 5.3): the
+  oak, the belt and its name plate, the leaf and the root. No third-party source and no textures.

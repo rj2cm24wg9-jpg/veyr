@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { distToPolyline } from "../engine/noise.ts";
 import { PATH_SHRINE } from "../world/layout.ts";
-import { AWAY, CANDLES, GROVE, SHEAVES, STONES, TALE, TOLD, burning, flame, kept } from "./groveKept.ts";
+import { AWAY, CANDLES, GROVE, OAKS, SHEAVES, STONES, TALE, TOLD, burning, flame, kept } from "./groveKept.ts";
 
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -30,7 +30,8 @@ test("the told stone is by the road, and every gift is at a stone and off the ro
 test("the grove is seen to once he has fallen, and never before anybody's eyes", () => {
   const at = { green: true, first: false, x: GROVE.x - 6, z: GROVE.z };
   assert.equal(kept(false, at), false, "not while they stand there");
-  assert.equal(kept(false, { ...at, x: GROVE.x - AWAY - 1 }), true, "once they have gone");
+  assert.equal(kept(false, { ...at, x: GROVE.x - AWAY - 1 }), false, "nor by the oak his belt comes from");
+  assert.equal(kept(false, { ...at, x: OAKS.x - AWAY - 1 }), true, "once they have gone");
   assert.equal(kept(true, at), true, "and it stays");
   assert.equal(kept(false, { ...at, first: true }), true, "a later visit finds it so");
   assert.equal(kept(true, { ...at, green: false }), false, "never while Bram stands");

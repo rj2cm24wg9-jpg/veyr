@@ -40,6 +40,8 @@ export const SHEAVES: readonly Gift[] = [
 
 /** how far somebody has to have gone before the grove has been seen to */
 export const AWAY = 32;
+/** the stretch of road the belted oak stands on: his belt goes from there to his stone, so nobody may be by it either */
+export const OAKS = { x: 18, z: 109 };
 /**
  * Whether the grove is kept. `first`: the first look at the world since coming in, so whatever it shows was always so.
  * Whose prize is still owed has no say: a friend who joins after the fight has none, and finds the grove kept all the same.
@@ -47,7 +49,7 @@ export const AWAY = 32;
 export function kept(was: boolean, now: { green: boolean; first: boolean; x: number; z: number }): boolean {
   if (!now.green) return false;
   if (was) return true;
-  return now.first || Math.hypot(now.x - GROVE.x, now.z - GROVE.z) > AWAY;
+  return now.first || [GROVE, OAKS].every((s) => Math.hypot(now.x - s.x, now.z - s.z) > AWAY);
 }
 const NEXT = 0.12;
 /** how many have caught */

@@ -96,6 +96,7 @@ import { FallBrush } from "./systems/fallBrush.ts";
 import { toppleTurn } from "./systems/fallClear.ts";
 import { bodyMiddle, bossOnScreen } from "./systems/fallSeen.ts";
 import { buildBirchGroves } from "./world/birch_groves";
+import { OAK } from "./systems/beltOak";
 import { TALE } from "./systems/groveKept";
 import type { BramRoad } from "./world/bram-road";
 import type { OnwardRoad } from "./world/mine-head";
@@ -2532,7 +2533,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       bell: (vol, base) => audio.bell(vol, base), creak: () => { audio.clack(); audio.squeak(); }, knock: () => audio.clack(), sparks: (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }),
     }), () => null);
     bramRoad = await import("./world/bram-road").then(({ buildBramRoad }) => buildBramRoad(world!.root, M.flat, world!.groundAt, world!.col, (x, z) => world!.terrain.pathAt(x, z) <= 0.3 && world!.terrain.waterAt(x, z) <= 0.1,
-      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }), say, () => onward?.led()), () => null);
+      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }), say, () => onward?.led(),
+      (x, y, z, i) => { dust.burst(9, x, y + 0.1, z, 1.8, 0xb8a78a, 1.1, 0.22, { up: 0.7, grav: 1.6, drag: 1.4, a: 0.5, grow: 0.5 }); if (!(i % 2)) audio.thud({ pos: new THREE.Vector3(x, y, z), eventId: "belt-oak:" + i, vol: 0.5 }); }), () => null);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -3603,6 +3605,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     secondBellPrompts();
     if (bramRoad) interacts.push({ ...bramRoad.board, r: 2.8, zone: "over", height: 1.6, radius: 0.7, label: () => "Read the paw board", act: () => say(bramRoad!.lines[!cookieDown() ? "dark" : worldFlags.bram ? "fallen" : "stands"]) });
     if (bramRoad) interacts.push({ ...bramRoad.grove.told, r: 2.4, zone: "over", height: 1.6, radius: 0.7, label: () => (bramRoad!.grove.readable ? "Read Bram's stone" : null), act: () => openTalkLines(TALE.name, TALE.place, [...TALE.lines]) });
+    if (bramRoad) interacts.push({ ...bramRoad.oak.at, r: 3, zone: "over", height: 1.5, radius: 1.1, label: () => bramRoad!.oak.label, act: () => openTalkLines(OAK.name, OAK.place, bramRoad!.oak.lines(cookieDown()), () => bramRoad!.oak.named()) });
     if (onward) interacts.push(...onward.interacts(bramRoad?.picks ?? []));
     // caches beyond Hearthfen: once per character per world (the server checks you stand by it)
     for (const c of CACHE_DEFS) {

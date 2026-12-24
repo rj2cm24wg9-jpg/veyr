@@ -3,6 +3,7 @@ import { tag } from "../engine/tag";
 import { BOARD_LINES, CATCH, FORK, GREEN_LINE, HILL_LINE, RISE, bramRoad, calmEnough, greenAt, litAt, watching } from "../systems/bramRoad";
 import { WORDS, overLeg, type Board } from "../systems/onward";
 import type { Colliders } from "./collide";
+import { BeltOak } from "./belt-oak";
 import { GroveKept } from "./grove-kept";
 import { LANTERN, LanternRow, partsOf } from "./lantern-row";
 import { MINE_HEAD, pickBoards } from "./mine-head";
@@ -28,13 +29,15 @@ export type BramRoad = {
   picks: { x: number; z: number; line: string }[];
   /** the stone in his grove that tells of him, once the place is kept */
   grove: GroveKept;
+  /** the oak on the way there, with his belt round it */
+  oak: BeltOak;
   /** `lit`: Cookie is down in this world; `green`: so is Bram; `here`: the player is out in it; `free`: and nothing covers the view; `owed`: his prize may be on its way */
   update: (dt: number, now: { /** the player is in a world, and its flags are known */ inside: boolean; lit: boolean; green: boolean; here: boolean; free: boolean; owed: boolean; /** the mine it leads to can be gone down in this world */ on: boolean; /** he has been called back, and is up */ fight: boolean; still: boolean; x: number; z: number; eye: THREE.Vector3 }) => void;
   /** how many burn, for the checks */
-  state: () => { posts: { x: number; z: number }[]; lit: number; green: number; shown: boolean; grove: ReturnType<GroveKept["state"]>; onward: { posts: number; lit: number } };
+  state: () => { posts: { x: number; z: number }[]; lit: number; green: number; shown: boolean; grove: ReturnType<GroveKept["state"]>; oak: ReturnType<BeltOak["state"]>; onward: { posts: number; lit: number } };
 };
 
-export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, groundAt: (x: number, z: number) => number, col: Colliders, clear: (x: number, z: number) => boolean, spark: (x: number, y: number, z: number) => void, say: (words: string) => void, led: () => void): BramRoad {
+export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, groundAt: (x: number, z: number) => number, col: Colliders, clear: (x: number, z: number) => boolean, spark: (x: number, y: number, z: number) => void, say: (words: string) => void, led: () => void, thud: (x: number, y: number, z: number, i: number) => void): BramRoad {
   const open = (x: number, z: number) => clear(x, z) && !col.hit(x, z, 0.5);
   const { posts, board } = bramRoad(open), leg = overLeg(open), every = [...posts, ...leg.posts];
   const root = tag(new THREE.Group(), "prop", "over");
@@ -64,7 +67,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
   }, () => {});
   /** the way on: its boards are fetched when there is first somewhere to go */
   let picks: ReturnType<typeof pickBoards> | null = null;
-  const grove = new GroveKept(parent, flat, groundAt);
+  const grove = new GroveKept(parent, flat, groundAt), oak = new BeltOak(parent, flat, groundAt, col, open, every, say, thud);
   /** seconds since the first caught; null while they are dark */
   let since: number | null = null, seen = false, drawn = NaN, out = 0;
   /** the same since the first turned green, at Bram's end; null while he stands */
@@ -80,6 +83,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
     board: { x: posts[board].x, z: posts[board].z },
     lines: BOARD_LINES,
     grove,
+    oak,
     picks: leg.boards.map((b: Board) => ({ x: leg.posts[b.post].x, z: leg.posts[b.post].z, line: b.line })),
     update(dt, now) {
       const first = !seen;
@@ -88,6 +92,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
         seen = false;
         since = turned = on = null;
         grove.leave();
+        oak.leave();
       } else if (!seen) {
         // a world where Cookie fell some other day: they have been burning since
         seen = true;
@@ -117,6 +122,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
         if (i !== was && p) spark(p.x, p.y, p.z);
       }
       if (now.inside) grove.update(dt, { ...now, first });
+      oak.update(dt, { ...now, here, kept: grove.kept });
       // the way on waits for its walker to come back to the turning
       if (!now.on || !now.green || !now.inside) on = null;
       else if (on === null) {
@@ -142,6 +148,6 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
         }
       }
     },
-    state: () => ({ posts: posts.map(({ x, z }) => ({ x, z })), lit: since === null ? 0 : posts.filter((_, i) => litAt(since!, i) >= 1).length, green: turned === null ? 0 : posts.filter((_, i) => greenAt(turned!, i, posts.length) >= 1).length, shown: root.visible, grove: grove.state(), onward: { posts: leg.posts.length, lit: on === null ? 0 : leg.posts.filter((_, i) => litAt(on!, i) >= 1).length } }),
+    state: () => ({ posts: posts.map(({ x, z }) => ({ x, z })), lit: since === null ? 0 : posts.filter((_, i) => litAt(since!, i) >= 1).length, green: turned === null ? 0 : posts.filter((_, i) => greenAt(turned!, i, posts.length) >= 1).length, shown: root.visible, grove: grove.state(), oak: oak.state(), onward: { posts: leg.posts.length, lit: on === null ? 0 : leg.posts.filter((_, i) => litAt(on!, i) >= 1).length } }),
   };
 }

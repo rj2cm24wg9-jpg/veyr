@@ -33,6 +33,7 @@ export class GroveKept {
 
   /** where the told stone is read from, and whether there is anything on it to read */
   readonly told = { x: TOLD.x, z: TOLD.z };
+  get kept() { return this.is; }
   get readable() { return this.is && !this.fight && !!this.flames; }
   leave() { this.is = false; }
 

@@ -53,7 +53,7 @@ try {
       await p.page.locator(".vm-reward .vm-mbtn").click({ timeout: 120000 });
       await p.page.waitForTimeout(2500);
       assert.equal((await grove(p)).kept, false, "nothing appears under their eyes");
-      await p.teleport("over", 6, 100 + i);
+      await p.teleport("over", 1 + i, 70);
     }
     assert.ok((await until(async () => (await grove(p)).kept, { timeout: 20000 })).ok, "it is seen to once they have gone");
     await p.clearModals();

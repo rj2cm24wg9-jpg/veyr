@@ -47,6 +47,11 @@ const FROGS_SHOWN = { low: 2, medium: FROGS, high: FROGS } as const;
 export const SPARKS = 16;
 const MAST = 5.5;
 const CROAKERS = LIT + LAMPS;
+/** A thing to gather, at its place on the ground: its look is what `mesh` holds. */
+export type Find = { x: number; y: number; z: number; mesh?: THREE.Object3D };
+/** How far a rock with ore in it stands out of the water it lies in. */
+export const PROUD = 0.5;
+
 /** Glints on the water by what the player is to gather (engine/waymark.ts), and how far out they lie. */
 export const GLITTER = 14;
 const SPREAD = 0.85;
@@ -190,6 +195,8 @@ export type Scene = {
   /** what whoever plays here is about, and how to tell them something (engine/waymark.ts) */
   lead?: () => Lead | null;
   tell?: (line: string) => void;
+  /** what lies along the banks to be gathered */
+  finds?: readonly Find[];
 };
 /** `hard` 1 is a trout falling back from a leap, and 0 throws up no water: it is only heard. */
 export type Splash = (x: number, y: number, z: number, hard: number, cue: RiverCue) => void;
@@ -235,6 +242,7 @@ export class RiverLife {
   private haste = new Array<number>(SHOALS).fill(0);
   private crossing?: Crossing;
   private waymark?: Waymark;
+  private raised?: readonly Find[];
   private sought: { x: number; z: number } | null = null;
   private pond?: FordShoal;
   private frogs: Frog[] = [];
@@ -331,6 +339,17 @@ export class RiverLife {
       this.a[LIT + i].set(l.x, l.y, l.z, near ? l.glow : 0);
       this.b[LIT + i].set(0, 0, l.calls, 6);
     });
+  }
+
+  /** Rocks on the bed grow up out of the water from where they lie, so that they are seen from the bank: the place, and how near one must come, stay as they are. */
+  private raise(finds: readonly Find[]) {
+    for (const f of finds) {
+      const look = f.mesh?.children[0], face = look && this.river.faceAt(f.x, f.z);
+      if (!f.mesh || !look || face == null || f.y >= face) continue;
+      f.mesh.updateWorldMatrix(true, true);
+      const top = new THREE.Box3().setFromObject(look).max.y - f.mesh.getWorldPosition(new THREE.Vector3()).y;
+      look.scale.y *= Math.max(1, (face + PROUD - f.y) / (top / f.mesh.scale.y));
+    }
   }
 
   /** Light on the water by what they are after: it dies down where it was before it comes up at the next. */
@@ -439,6 +458,7 @@ export class RiverLife {
         this.dace[k * DACE + i].set(f.x, f.y, f.z, Math.atan2(Math.sin(f.yaw), Math.cos(f.yaw)) + 8 * Math.round(deep * 32));
       });
     });
+    if (s.finds && s.finds !== this.raised) this.raise(this.raised = s.finds);
     this.glint(s);
     this.pick(s.quality === "low");
     this.mesh.visible = this.near.length > 0 || this.seen.length > 0 || this.nearBeds.length > 0 || this.a[STALKS].w > 0 || this.hurls.length > 0 || this.fordNear || this.a[GLINT].w > 0;

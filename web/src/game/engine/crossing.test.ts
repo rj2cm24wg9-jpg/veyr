@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { BURNS, Crossing } from "./crossing.ts";
 import { Ford } from "./ford.ts";
 import { type Course, River, stations } from "./river.ts";
-import { lifeGeometry, RiverLife, GLITTER, type Scene, SPARKS } from "./riverlife.ts";
+import { lifeGeometry, RiverLife, GLITTER, PROUD, type Scene, SPARKS } from "./riverlife.ts";
 
 const ditch = (_x: number, z: number) => Math.min(0.6, (Math.abs(z) / 3.2) * 1.25 - 1.25);
 const course: Course = { pts: Array.from({ length: 61 }, (_, i) => [i, 0] as [number, number]), depth: 1.25, half: 4.2, strips: 8, speed: 1 };
@@ -134,4 +134,24 @@ test("light glitters by what they came for, dies down there when it is taken, an
   assert.ok(Math.abs(run(3, { x: 20, z: 3.2 }).x - 20) < 0.5);
   assert.equal(run(2, null).shown, 0);
   assert.equal(life.shown().tris, none);
+});
+
+test("ore on the bed stands up out of the water; what lies on the bank is left as it is", () => {
+  const { river, root, shared } = world(), life = new RiverLife(root, [], river, shared as never, () => 0, ford);
+  const b = { x: 12, z: -8 }, s: Scene = { now: 0, dt: 0.1, eye: b, bodies: [b], dark: 0, foul: 0, quality: "low" };
+  const find = (z: number, y: number, size = 1) => {
+    const mesh = new THREE.Group();
+    mesh.add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.4, 1).translate(0, 0.2, 0)));
+    mesh.position.set(14, y, z);
+    mesh.scale.setScalar(size);
+    return { x: 14, y, z, mesh };
+  };
+  const face = river.faceAt(14, 0)!, sunk = find(0, face - 0.6), half = find(0, face - 0.6, 0.5), dry = find(-9, face + 1), high = find(0, face + 0.1);
+  const finds = [sunk, half, dry, high], top = (f: typeof sunk) => new THREE.Box3().setFromObject(f.mesh).max.y;
+  for (let i = 0; i < 3; i++) life.update({ ...s, finds }, () => {});
+  assert.ok(Math.abs(top(sunk) - face - PROUD) < 1e-6, `${top(sunk)} over ${face}`);
+  half.mesh.scale.setScalar(1); // one met half spent is no taller when it is whole again
+  assert.ok(Math.abs(top(half) - top(sunk)) < 1e-6);
+  for (const f of [dry, high]) assert.equal(f.mesh.children[0].scale.y, 1);
+  assert.deepEqual([sunk.x, sunk.z, sunk.mesh.position.y], [14, 0, face - 0.6]);
 });

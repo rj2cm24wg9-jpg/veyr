@@ -7062,6 +7062,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       riverScene.foul = env.sky?.foul ?? 0;
       riverScene.rain = env.sky ? wx.precip : 0;
       riverScene.quality = quality;
+      riverScene.finds = world.nodes;
       world.stream.update(dt, env.sky ? wx.precip : 0);
       world.riverLife.update(riverScene, riverSplash);
     }

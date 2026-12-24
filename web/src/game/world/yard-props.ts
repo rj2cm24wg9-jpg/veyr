@@ -64,10 +64,11 @@ const paint = (geo: THREE.BufferGeometry, hex: number) => {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => c[i % 3]), 3));
   return geo;
 };
-const shapeOf = (k: Kind, trim = 0x4a3f34): Part[] => {
+const shapeOf = (k: Kind, trim = 0x4a3f34, wide = 0.07): Part[] => {
+  const at = 0.325 - wide / 2;
   if (k.shape === "crate") return [
     { key: "planks", geo: paint(boxUV(0.65, 0.65, 0.65, 0.8, 0.8), 0xffffff) },
-    ...[-1, 1].flatMap((s) => [bar(0.66, 0.07, 0, 0.29, s), bar(0.66, 0.07, 0, -0.29, s), bar(0.07, 0.52, 0.29, 0, s), bar(0.07, 0.52, -0.29, 0, s)]).map((b) => ({ ...b, geo: paint(b.geo, trim) })),
+    ...[-1, 1].flatMap((s) => [bar(0.66, wide, 0, at, s), bar(0.66, wide, 0, -at, s), bar(wide, 0.66 - 2 * wide, at, 0, s), bar(wide, 0.66 - 2 * wide, -at, 0, s)]).map((b) => ({ ...b, geo: paint(b.geo, trim) })),
   ];
   const staves = new THREE.CylinderGeometry(k.rim, k.rim, k.half * 2, 12, 2), p = staves.getAttribute("position");
   for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i)) < 0.01) { p.setX(i, (p.getX(i) * k.r) / k.rim); p.setZ(i, (p.getZ(i) * k.r) / k.rim); }
@@ -89,15 +90,15 @@ const loftParts = (y: number): Part[] => {
     out.push({ key, geo: paint(g.toNonIndexed(), hex).translate(x, y + at, z) });
   };
   const wood = 0x6a4c34, post = () => new THREE.BoxGeometry(0.15, tall, 0.15);
-  add("planks", boxUV(w - 0.08, tall, d - 0.08, 1, 1), cx, -0.1 - tall / 2, cz, 0xb89c7c, "fob");
+  add("planks", boxUV(w - 0.08, tall, d - 0.08, 1, 1), cx, -0.1 - tall / 2, cz, 0x9c988c, "fob");
   add("planks", boxUV(w + 0.14, 0.1, d + 0.14, 1, 1), cx + 0.03, -0.05, cz, 0xd0c0a8, "ufob");
   add("flat", post(), x0 + 0.08, -0.1 - tall / 2, z0 + 0.06, wood, "f");
   for (const z of [z0 + 0.06, cz, z1 - 0.06]) add("flat", post(), x1 - 0.06, -0.1 - tall / 2, z, wood, z === cz ? "o" : z < cz ? "fo" : "ob");
   for (const at of [-0.2, -1.5]) {
-    add("flat", new THREE.BoxGeometry(w - 0.2, 0.13, 0.08), cx, at, z0, wood, "fu");
+    add("flat", new THREE.BoxGeometry(w - 0.2, 0.13, 0.08), cx, at, z0, at > -1 ? 0xc8b08a : wood, "fu"); // the upper one is worn pale by hands and boots
     add("flat", new THREE.BoxGeometry(0.08, 0.13, d - 0.2), x1, at, cz, wood, "ou");
   }
-  add("planks", boxUV(w, 0.34, 0.05, 1, 1), cx, 0.17, z1 - 0.03, 0xb89c7c, "fub");
+  add("planks", boxUV(w, 0.34, 0.05, 1, 1), cx, 0.17, z1 - 0.03, 0x9c988c, "fub");
   add("flat", new THREE.BoxGeometry(0.11, 2.2, 0.06).rotateZ(-Math.atan2(w - 0.2, 1.17)), cx, -0.86, z0, 0x74563c, "f");
   for (const s of [-1, 1]) add("flat", new THREE.BoxGeometry(0.06, 1.62, 0.11).rotateX(s * 0.74), x1, -0.86, cz + (s * d) / 4, 0x74563c, "o");
   return out;
@@ -169,7 +170,7 @@ export class YardProps {
     this.tumble = new Tumble(bodies, { ground: (x, z, y) => this.floor(x, z, y), solid: (x, z, r, y) => this.solid(x, z, r, y), hit: (at, v) => this.hit(at, v) });
     bodies.forEach((b, body) => {
       if (!ctx.batch || !ctx.M) return;
-      for (const { key, geo } of shapeOf(b.kind, body === PRIZE ? 0xa8683a : undefined)) {
+      for (const { key, geo } of body === PRIZE ? shapeOf(b.kind, 0xa87044, 0.12) : shapeOf(b.kind)) {
         this.parts.push({ body, key, pos: Float32Array.from(geo.getAttribute("position").array), nor: Float32Array.from(geo.getAttribute("normal").array) });
         const [x, y, z] = axes(b.q);
         geo.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)).setPosition(...b.p));

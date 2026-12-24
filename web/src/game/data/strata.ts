@@ -8,7 +8,9 @@
 import { ORES, type Ore } from "./mining.ts";
 
 export type Earth = "soil" | "clay" | "sand" | "gravel" | "stone" | "granite" | "slate" | "basalt";
-export type Matter = Earth | Ore;
+/** The ores that lie in the open ground. The rest grow in their own caves and nowhere else (data/caves.ts). */
+export type Lode = Exclude<Ore, "stone" | "duskquartz" | "blightsilver" | "rimeglass" | "emberite" | "veyrheart">;
+export type Matter = Earth | Lode;
 export type MatterDef = {
   /** Stored in saves for blocks put back by hand. Never renumber. */
   code: number;
@@ -25,7 +27,7 @@ export type MatterDef = {
 
 const earth = (code: number, name: string, item: string, tier: number, hits: number, color: number, rock: number): MatterDef =>
   ({ code, name, item, yield: 1, tier, hits, color, rock, sound: rock > 0.5 ? "stone" : "earth" });
-const ore = (code: number, name: string, id: Ore): MatterDef =>
+const ore = (code: number, name: string, id: Lode): MatterDef =>
   ({ code, name, item: ORES[id].item, yield: Math.min(2, ORES[id].yield), tier: ORES[id].tier, hits: ORES[id].hits, color: ORES[id].color, rock: 1, sound: "ore" });
 
 export const MATTER: Record<Matter, MatterDef> = {
@@ -46,6 +48,8 @@ export const MATTER_BY_CODE = new Map(Object.entries(MATTER).map(([id, d]) => [d
 /** Ground a player can carry and put back, by item. Ore is never put back as a paying block. */
 export const PLACEABLE = new Map(Object.entries(MATTER).filter(([, d]) => d.code < 20).map(([id, d]) => [d.item, id as Earth]));
 export const isOre = (m: Matter) => MATTER[m].code >= 20;
+/** Whether a deposit standing on the grass is of an ore that also lies below. */
+export const isLode = (kind: string): kind is Lode => Object.hasOwn(MATTER, kind) && isOre(kind as Matter);
 /** Of the pack's room for materials, how much plain rubble leaves for ore. */
 export const ORE_ROOM = 12;
 /** Would a heap on the ground fit a pack carrying `load` of `limit`? Rubble is left lying once only the room kept for ore remains. */
@@ -79,7 +83,7 @@ export function noise3(x: number, y: number, z: number, seed: number) {
 }
 
 /** Which ores each layer holds, and how often a vein there is one of them. How they lie is in world/geology.ts. */
-export const LODES: readonly (readonly [Ore, number])[][] = [
+export const LODES: readonly (readonly [Lode, number])[][] = [
   [["copper", 46], ["tin", 28], ["coal", 26]],
   [["iron", 38], ["coal", 30], ["tin", 14], ["amethyst", 10], ["copper", 8]],
   [["silver", 38], ["iron", 32], ["gold", 17], ["amethyst", 13]],

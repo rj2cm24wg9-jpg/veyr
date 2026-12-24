@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PATH_MAIN, CASTLE_DOOR, SPAWN } from "../world/layout.ts";
 import { Colliders } from "../world/collide.ts";
-import { facingTurn, footprintPoints, groundAlongRay, siteIssue } from "./build-site.ts";
+import { facingTurn, footprintPoints, groundAlongRay } from "./build-site.ts";
+import { siteIssue } from "./site-issue.ts";
 import { snapPiece } from "./homestead.ts";
 
 const flat = () => 0;

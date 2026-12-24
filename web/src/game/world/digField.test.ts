@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { blowsFor, isOre, LAYERS, layerAt, MATTER, type Matter } from "../data/strata.ts";
+import { CAVES } from "../data/caves.ts";
 import { ORES } from "../data/mining.ts";
 import { type Cell, cellKey, DigField, keyCell, regionOf } from "./digField.ts";
 
@@ -104,7 +105,13 @@ test("deeper is harder, every ore can be found, and each layer's ore matches the
     if (m) s.set(m, (s.get(m) ?? 0) + 1);
   }
   const all = new Set(seen.flatMap((s) => [...s.keys()]));
-  for (const o of Object.keys(ORES)) assert.ok(all.has(o as Matter), o + " exists somewhere");
+  // an ore is dug out of the open ground, or grows in one of the caves and only there
+  const grown = new Set(CAVES.flatMap((c) => c.ores.map(([o]) => o as string)));
+  for (const o of Object.keys(ORES)) {
+    if (o in MATTER) assert.ok(all.has(o as Matter), o + " exists somewhere");
+    else assert.ok(grown.has(o), o + " is in a cave");
+  }
+  assert.equal(Object.keys(ORES).filter((o) => o in MATTER).length, 12);
   seen.forEach((s, n) => {
     const total = [...s.values()].reduce((a, b) => a + b, 0), ores = [...s].filter(([m]) => isOre(m)).reduce((a, [, c]) => a + c, 0);
     assert.ok(ores / total > 0.02 && ores / total < 0.12, `layer ${n + 1} is ${(ores / total * 100).toFixed(1)}% ore`);

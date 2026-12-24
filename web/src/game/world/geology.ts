@@ -8,17 +8,16 @@
  *
  * It is worked out block by block, each the first time it is asked for.
  */
-import { earthAt, hash3, isOre, layerAt, LODES, MATTER, MATTER_BY_CODE, type Matter, noise3, REGROWN } from "../data/strata.ts";
-import type { Ore } from "../data/mining.ts";
+import { earthAt, hash3, isOre, layerAt, type Lode, LODES, MATTER, MATTER_BY_CODE, type Matter, noise3, REGROWN } from "../data/strata.ts";
 
 type Spot = readonly [x: number, y: number, z: number];
 /** Something with a shape: the box it keeps to, and whether the middle of a block is inside it. */
 type Shape = { lo: Spot; hi: Spot; has: (x: number, y: number, z: number) => boolean };
-type Body = Shape & { ore: Ore; /** The empty heart of a geode. */ heart?: Shape; /** Some of it has worked up through the turf above. */ sign?: Spot };
+type Body = Shape & { ore: Lode; /** The empty heart of a geode. */ heart?: Shape; /** Some of it has worked up through the turf above. */ sign?: Spot };
 /** A seam of ore that shows at the surface: what is seen above is the top of a vein that goes on below. */
-export type Root = { ore: Ore; x: number; z: number };
+export type Root = { ore: Lode; x: number; z: number };
 /** Loose ore in the grass, and the block of the vein below that it came from. */
-export type Sign = { ore: Ore; at: readonly [i: number, j: number, l: number] };
+export type Sign = { ore: Lode; at: readonly [i: number, j: number, l: number] };
 /** What reaches into sixteen metres of ground, and what has been found out about its blocks so far: 0 is nothing yet, 1 is plain rock. */
 type Chunk = { ore: Uint8Array; air: Uint8Array; bodies: Body[]; spaces: Shape[] };
 
@@ -77,7 +76,7 @@ const lode = (p: Spot, r: Rnd, wide: number, links: number, fork: boolean): Shap
   return fork ? join(run(main, size), run(wander(main[1], way + (r(3) < 0.5 ? 1.2 : -1.2), 2, 2.1, () => 0.1 + 0.6 * r(4), r, 20), () => wide * 0.86)) : run(main, size);
 };
 /** How each ore lies. `p` is where it was laid down, `r` its own dice. */
-const HABIT: Record<Exclude<Ore, "stone">, (p: Spot, r: Rnd, seed: number) => Shape & { heart?: Shape }> = {
+const HABIT: Record<Lode, (p: Spot, r: Rnd, seed: number) => Shape & { heart?: Shape }> = {
   copper: (p, r) => lode(p, r, 0.64, 2, true),
   iron: (p, r) => lode(p, r, 0.9, 2, false),
   tin: (p, r) => join(...Array.from({ length: 3 + Math.floor(r(1) * 2.4) }, (_, n) => {
@@ -228,7 +227,7 @@ export class Geology {
       const lodes = LODES[layerAt(depth)];
       let pick = r(59) * lodes.reduce((n, [, w]) => n + w, 0), ore = lodes[0][0];
       for (const [id, w] of lodes) if ((pick -= w) < 0) { ore = id; break; }
-      v = { ...HABIT[ore as Exclude<Ore, "stone">](p, r, this.seed + 2), ore, sign: high && r(57) < SIGNS ? p : undefined };
+      v = { ...HABIT[ore](p, r, this.seed + 2), ore, sign: high && r(57) < SIGNS ? p : undefined };
     }
     this.laid.set(key, v);
     return v;

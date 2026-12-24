@@ -1,3 +1,4 @@
+import { type CaveDef, CAVES } from "../data/caves.ts";
 import { ENCOUNTERS } from "../data/encounters.ts";
 import { FINDS } from "../data/explore.ts";
 import { VEINS } from "../data/mining.ts";
@@ -41,6 +42,8 @@ const STANDS: readonly { x: number; z: number; r: number; why: string }[] = [
   ...CACHE_DEFS.filter(here).map(({ x, z }) => ({ x, z, r: 1.4, why: "Somebody hid a box here." })),
   ...VEINS.filter(here).map(({ x, z }) => ({ x, z, r: 2.6, why: "The rockfall rests on this ground." })),
   ...ENCOUNTERS.filter((e) => here(e) && e.kind === "cart").map(({ x, z }) => ({ x, z, r: 1.9, why: "A cart stands on this ground." })),
+  // the boulders round a cave's mouth, and the ground before it where one comes back out
+  ...(CAVES as readonly CaveDef[]).filter((c) => c.host === "over").map((c) => ({ x: c.x + Math.sin(c.yaw) * 0.6, z: c.z + Math.cos(c.yaw) * 0.6, r: 7, why: "The cave's mouth rests on this ground." })),
   { x: DIGGING.x + Math.sin(DIGGING.face), z: DIGGING.z + Math.cos(DIGGING.face), r: 3.6, why: "Somebody dug here before you. Leave it as they left it." },
 ];
 

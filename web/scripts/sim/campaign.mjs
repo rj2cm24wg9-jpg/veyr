@@ -9,7 +9,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -40,9 +40,10 @@ export async function loadData(webRoot = WEB_ROOT) {
   const [q, p, b, ex, mi] = await Promise.all([ts("quests.ts"), ts("progression.ts"), ts("bosses.ts"), ts("explore.ts"), ts("mining.ts")]);
   const cacheZone = Object.fromEntries(rows(sql, "vm_cache_spots").filter((t) => t.length >= 2).map((t) => [t[0], t[1]]));
   return {
+    // the caves (data/caves.ts) are optional delves outside every act, so the campaign path leaves their foes out
     // NIGHT-01's slots (nt_ keys) stand only when the night director wakes them near the player after dark (or in the
     // mine); they are optional fights, not the campaign's fixed foes, so the profiles below leave them out
-    spawns: rows(sql, "vm_mob_spawns").filter((t) => t.length >= 5 && !String(t[0]).startsWith("nt_")).map((t) => ({ key: t[0], kind: t[1], respawns: t[3] === "true", zone: t[4] })),
+    spawns: rows(sql, "vm_mob_spawns").filter((t) => t.length >= 5 && !String(t[0]).startsWith("nt_") && !t[4].startsWith("cave_")).map((t) => ({ key: t[0], kind: t[1], respawns: t[3] === "true", zone: t[4] })),
     mobXp: Object.fromEntries(rows(sql, "vm_mob_kinds").filter((t) => t.length >= 2).map((t) => [t[0], Math.trunc(t[1])])),
     loot: rows(sql, "vm_loot").filter((t) => t.length >= 4),
     flagMobs: Object.fromEntries(rows(sql, "vm_world_flag_rules").filter((t) => t[1] !== "null").map((t) => [t[0], t[1]])),
@@ -335,15 +336,125 @@ export function chapterTwoReport(data, corrected = true) {
 
 // ---- command line ----------------------------------------------------------------------------------------------
 
+const MODULE_EXT = /\.(?:[cm]?tsx?|[cm]?jsx?)$/;
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const SPEC_EXT = /\.(?:[cm]?[jt]sx?|json)$/;
+
+/** Relative module specifiers (`import` / `export from` / `import()`), type-only included. Comments are skipped. */
+function relativeSpecifiers(source) {
+  const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^\\:])\/\/.*$/gm, "$1");
+  const specs = [];
+  const re = /\b(?:import|export)\s+(?:type\s+)?(?:[^;]*?\sfrom\s+)?["'](\.[^"']+)["']|\bimport\s*\(\s*["'](\.[^"']+)["']\s*\)/g;
+  for (const m of stripped.matchAll(re)) {
+    const spec = m[1] || m[2];
+    if (spec?.startsWith(".")) specs.push(spec);
+  }
+  return specs;
+}
+
+function gitOut(repo, args) {
+  const r = spawnSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: 1 << 24, stdio: ["ignore", "pipe", "ignore"] });
+  return r.status === 0 ? r.stdout : null;
+}
+
+function isFollowedModule(path) {
+  const name = posix.basename(path);
+  return MODULE_EXT.test(name) && !TEST_FILE.test(name);
+}
+
+function resolveAgainst(files, from, spec) {
+  const base = posix.normalize(posix.join(posix.dirname(from), spec));
+  if (!base || base.startsWith("..") || base.startsWith("/")) return null;
+  const candidates = SPEC_EXT.test(spec)
+    ? [base]
+    : [base, ...[".ts", ".tsx", ".mts", ".js", ".mjs", ".json"].flatMap((ext) => [base + ext, posix.join(base, `index${ext}`)])];
+  for (const candidate of candidates) if (files.has(candidate)) return candidate;
+  return null;
+}
+
+/** Blob contents at `ref` for `paths`, in order. One `git cat-file` for the whole list. */
+function readBlobs(repo, ref, paths) {
+  const out = new Map();
+  if (!paths.length) return out;
+  const r = spawnSync("git", ["cat-file", "--batch"], {
+    cwd: repo,
+    input: paths.map((p) => `${ref}:${p}\n`).join(""),
+    maxBuffer: 1 << 26,
+  });
+  if (r.status !== 0 || !r.stdout) return out;
+  const buf = r.stdout;
+  let i = 0;
+  for (const path of paths) {
+    const nl = buf.indexOf(0x0a, i);
+    if (nl < 0) break;
+    const header = buf.toString("utf8", i, nl);
+    i = nl + 1;
+    if (header.endsWith(" missing")) {
+      out.set(path, null);
+      continue;
+    }
+    const size = Number(header.split(" ").at(-1));
+    if (!Number.isFinite(size) || size < 0 || i + size > buf.length) break;
+    out.set(path, buf.toString("utf8", i, i + size));
+    i += size;
+    if (buf[i] === 0x0a) i += 1;
+  }
+  return out;
+}
+
+/**
+ * Repo paths outside `web/src/game/data` that the non-test data modules at `ref` import, transitively.
+ * Null when this ref has no seed.sql or no data files (nothing to compare).
+ * Test files ship inside the data directory but are not roots: the simulator never loads them.
+ */
+export function dataImportClosure(repo, ref) {
+  const listed = gitOut(repo, ["ls-tree", "-r", "--name-only", ref, "web"]);
+  if (listed == null) return null;
+  const files = new Set(listed.split("\n").filter(Boolean));
+  if (!files.has("web/server/seed.sql")) return null;
+  const seen = new Set();
+  const extra = [];
+  let pending = [];
+  for (const path of files) {
+    if (!path.startsWith("web/src/game/data/") || !isFollowedModule(path) || seen.has(path)) continue;
+    seen.add(path);
+    pending.push(path);
+  }
+  if (!pending.length) return null;
+  while (pending.length) {
+    const texts = readBlobs(repo, ref, pending);
+    const next = [];
+    for (const path of pending) {
+      const text = texts.get(path);
+      if (!text) continue;
+      for (const spec of relativeSpecifiers(text)) {
+        const resolved = resolveAgainst(files, path, spec);
+        if (!resolved || seen.has(resolved)) continue;
+        seen.add(resolved);
+        if (!resolved.startsWith("web/src/game/data/")) extra.push(resolved);
+        if (isFollowedModule(resolved)) next.push(resolved);
+      }
+    }
+    pending = next;
+  }
+  extra.sort();
+  return extra;
+}
+
 /** The report for the data files as they are at a git ref. */
 function reportAt(ref, flags) {
   const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
   const dir = mkdtempSync(join(tmpdir(), "veyr-sim-"));
   try {
     execFileSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{tree}`], { cwd: repo });
+    // data/*.ts imports modules outside that directory (engine/noise.ts, world/burgerPlaces.ts,
+    // world/layout.ts, combat/hero-guard.ts, systems/dialogue/dialogue.ts). Archive the closure
+    // or the comparison child cannot load the ref. A ref from before the data files existed has
+    // nothing to compare with.
+    const extra = dataImportClosure(repo, ref);
+    if (extra === null) return null;
     let tar;
-    // a ref from before the data files existed (the first release into main) has nothing to compare with
-    try { tar = execFileSync("git", ["archive", ref, "web/server/seed.sql", "web/src/game/data"], { cwd: repo, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }); }
+    try { tar = execFileSync("git", ["archive", ref, "web/server/seed.sql", "web/src/game/data", ...extra], { cwd: repo, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }); }
     catch { return null; }
     execFileSync("tar", ["-x", "-C", dir], { input: tar });
     // a child process: the same module paths would otherwise resolve to the copies already imported

@@ -44,7 +44,8 @@ const MOBS_TS = readFileSync(at("../play/mobs.ts"), "utf8");
 // SURVIVAL-COOK-02 adds three campfire foods; SURVIVAL-TREES-03 adds five timber items;
 // ARCHER-PATH-01 adds the five bows of the archer's path.
 // NIGHT-01 adds fifteen: the night creatures' twelve materials and trophies, and silk bandage, nightwatch draught, bear stew.
-const ITEM_COUNT_AT_F95C843 = 206; // 178 on main, plus the five ARCHER-PATH-01 bows, plus STEVIE-01's wpn_stevie_flipper, plus NIGHT-01's fifteen, plus the seven dug earths and rocks (data/strata.ts)
+// CAVES-01 adds twenty-one: its ores, picks and finds. Its silk and bat wing are NIGHT-01's.
+const ITEM_COUNT_AT_F95C843 = 227; // 178 on main, plus the five ARCHER-PATH-01 bows, plus STEVIE-01's wpn_stevie_flipper, plus NIGHT-01's fifteen, plus CAVES-01's twenty-one, plus the seven dug earths and rocks (data/strata.ts)
 
 // Placed in Game.ts init() via loadWorldProp, once each. The birch is placed
 // at the first three wood nodes (same pattern as MESHY-18's pine); the boulder

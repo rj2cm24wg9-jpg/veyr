@@ -1,10 +1,9 @@
 import * as THREE from "three";
-import { blow, blowsFor, hash3, heapFits, isOre, LAYERS, layerAt, type Matter, MATTER, PLACEABLE, SEASON_DAYS } from "../data/strata.ts";
+import { blow, blowsFor, hash3, heapFits, isLode, isOre, LAYERS, layerAt, type Matter, MATTER, PLACEABLE, SEASON_DAYS } from "../data/strata.ts";
 import { DigView, type Lawn } from "../engine/digMesh.ts";
 import type { Plants } from "../engine/kit.ts";
 import { loadModel } from "../engine/models.ts";
 import type { Particles } from "../engine/particles.ts";
-import { ORES, type Ore } from "../data/mining.ts";
 import { DigField } from "../world/digField.ts";
 import type { Root, Sign } from "../world/geology.ts";
 import { landRefusal, wallGround } from "../world/digProtection.ts";
@@ -210,7 +209,7 @@ export class Digging {
     this.sounds = new DigSound(host.audio);
     const height = host.heightAt;
     this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot, gate: host.gate }));
-    this.tops = host.nodes.flatMap(({ kind, x, z }) => (kind in ORES && kind !== "stone" ? [{ ore: kind as Ore, x, z }] : []));
+    this.tops = host.nodes.flatMap(({ kind, x, z }) => (isLode(kind) ? [{ ore: kind, x, z }] : []));
     this.field.lie(this.field.seed, wallGround, this.tops);
     const lump = new THREE.OctahedronGeometry(0.2, 0);
     this.view = new DigView(this.field, { lawnMaterial: host.lawnMaterial, lawnAt: host.ground.lawnAt, hide: host.ground.hide, lump, maxLumps: host.low ? 48 : 160, coarse: host.low });

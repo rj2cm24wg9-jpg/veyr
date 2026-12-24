@@ -1,3 +1,4 @@
+import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
@@ -1127,6 +1128,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     if (z < KEEP_WALL_Z + 6) return true;
     return false;
   };
+  const NOWHERE: Pick<typeof forest, "add"> = { add: () => {} };
   for (let gx = B.minX + 3; gx < B.maxX; gx += 9)
     for (let gz = B.minZ + 3; gz < B.maxZ; gz += 9) {
       const x = gx + (r() - 0.5) * 8;
@@ -1139,8 +1141,10 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
       const snag = r() < 0.35;
       const tg = snag ? deadSnag : deadTrees[Math.floor(r() * deadTrees.length)];
       const s = snag ? 0.55 + r() * 0.35 : 0.7 + r() * 0.5;
-      forest.add("dead", M.foliage, tg.geo, X + x, y - 0.3, z, r() * Math.PI * 2, s, s * (0.85 + r() * 0.3), true, { from: 6, scale: 14 });
-      if (y > DEEP) col.circle(X + x, z, Math.max(0.3, tg.r * s + 0.1));
+      // nothing stands before a cave's mouth; the dice still roll, so every other tree keeps its place
+      const mouth = onCaveMouth("mire", x, z, 1);
+      (mouth ? NOWHERE : forest).add("dead", M.foliage, tg.geo, X + x, y - 0.3, z, r() * Math.PI * 2, s, s * (0.85 + r() * 0.3), true, { from: 6, scale: 14 });
+      if (y > DEEP && !mouth) col.circle(X + x, z, Math.max(0.3, tg.r * s + 0.1));
     }
   // a few dead trees on the Keep's island and the witch islands, closer in
   for (const w of WITCHES)
@@ -1214,12 +1218,14 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     }
     if (roll > 0.995 && !clearOf(x, z, 1)) {
       const ry = r() * Math.PI;
-      clutter.add("flat", M.clutter, logG, X + x, Math.max(h, WATER - 0.2) + 0.1, z, ry, 1);
-      if (h > DEEP) for (const t of [-1, 0, 1]) col.circle(X + x + Math.cos(ry) * 1.6 * t, z - Math.sin(ry) * 1.6 * t, 0.42);
+      const mouth = onCaveMouth("mire", x, z, 1);
+      if (!mouth) clutter.add("flat", M.clutter, logG, X + x, Math.max(h, WATER - 0.2) + 0.1, z, ry, 1);
+      if (h > DEEP && !mouth) for (const t of [-1, 0, 1]) col.circle(X + x + Math.cos(ry) * 1.6 * t, z - Math.sin(ry) * 1.6 * t, 0.42);
     } else if (roll > 0.99 && !clearOf(x, z, 0)) {
       clutter.add("flat", M.clutter, stumpG, X + x, h - 0.1, z, r() * 6, 0.7 + r() * 0.6);
     } else if (roll > 0.985 && h > -0.3) {
-      const sc = 0.4 + r() * 0.8;
+      const roll3 = 0.4 + r() * 0.8;
+      const sc = onCaveMouth("mire", x, z) ? Math.min(0.5, roll3) : roll3;
       clutter.add("flat", M.clutter, rockGeos[i % 3], X + x, h - 0.15 * sc, z, r() * 6, sc, sc * (0.6 + r() * 0.4));
       if (sc > 0.85 && !clearOf(x, z, 0)) col.circle(X + x, z, sc * 0.7);
     } else if (roll > 0.98 && h > 0) {

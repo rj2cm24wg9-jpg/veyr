@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PLOT, pointInPlot } from "../systems/homestead.ts";
 import { BOSSES } from "../data/bosses.ts";
+import { CAVES } from "../data/caves.ts";
 import { PORTALS, SHRINES } from "../data/zones.ts";
 import { QUEST_SITE_ANCHORS } from "./protectedAnchors.ts";
 import { ENCOUNTERS } from "../data/encounters.ts";
@@ -70,6 +71,17 @@ test("what people come to find keeps the ground it stands on, a few metres of it
   }
   assert.equal(at(-58, 34, -7), null, "deep below the trapper's box is anybody's");
   assert.equal(at(-58 + 4, 34), null, "and so is the ground beside it");
+});
+
+test("a cave's mouth keeps the ground under its boulders and before it, and the ground round about is free", () => {
+  const mouths = CAVES.filter((c) => c.host === "over");
+  assert.ok(mouths.length >= 3);
+  for (const c of mouths) {
+    const ahead = [Math.sin(c.yaw), Math.cos(c.yaw)], spot = (side: number, on: number) => at(c.x + ahead[0] * on + ahead[1] * side, c.z + ahead[1] * on - ahead[0] * side);
+    // the shoulders, the hill behind, the cairn, and where one stands on coming out (data/zones.ts)
+    for (const [side, on] of [[0, 0], [-4.4, 0], [4.4, 0], [0, 5.6], [2, 5.4], [0, -4.5]]) assert.ok(spot(side, on), `${c.id}: ${side}, ${on}`);
+    assert.ok([[-10, 0], [10, 0], [0, 10], [0, -10]].some(([side, on]) => !spot(side, on)), `${c.id} takes no more than it needs`);
+  }
 });
 
 test("most of the wild country can be dug", () => {

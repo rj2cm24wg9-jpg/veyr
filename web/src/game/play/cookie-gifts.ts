@@ -1,5 +1,5 @@
 // Cookie's Blade and Cookie's Pickaxe as they look in a hand and on a back: a wind-up toy's things, painted wood over brass.
-// Looks only, like Bram's two gifts. weapons.ts asks for them (scripts/thorn-maul/seam.mjs holds the exact lines).
+// Looks only, like Bram's two gifts. weapons.ts asks for them.
 import { facets, heldLook } from "./held-look.ts";
 
 export const COOKIE_BLADE_URL = "/models/shared_weapon_sword_cookie.glb";

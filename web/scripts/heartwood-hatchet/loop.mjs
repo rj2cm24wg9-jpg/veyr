@@ -1,6 +1,6 @@
 // The last leg of the Warden's epilogue in the real game on the local realm: the grove, the Green Gate, the Kingsroad,
 // Holt's smithy, the hatchet made in the crafting book, held, used on a tree, put on the back, and still there after a reload.
-// Needs both seams (scripts/warden-trail/seam.mjs and scripts/thorn-maul/seam.mjs, --write) and the Cookie to Bram missions.
+// Needs the seam (scripts/warden-trail/seam.mjs --write) and the Cookie to Bram missions.
 //   npm run mp:build && node scripts/heartwood-hatchet/loop.mjs <folder>     PHONE=1, QUALITY=low|medium|high, PORT_OFFSET=n
 // FROM=smith starts at the forge: for pictures on the higher tiers, where a software renderer needs minutes for the grove's few seconds.
 // BEFORE=1 films the same walk with the thorn-maul seam left out, so with the plain axe it was drawn as until now.

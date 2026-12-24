@@ -691,7 +691,7 @@ async function playBell() {
   };
   await journal("11-journal");
   const [x, z] = (await bell()).stone;
-  await stand(x + 9, z + 3.5, x, z); await look("12-from-bridge");
+  await stand(x + 9, z + 3.5, x, z); await look("12-from-bridge"); await wayTo("Follow the light to the slipped bank");
   await stand(x + 2.6, z - 2, x, z); await look("13-digging");
   await stand(x + 1.3, z - 1, x, z); note("prompt", JSON.stringify(await V("prompt"))); await press("14-stone");
   await look("15-after");
@@ -700,7 +700,7 @@ async function playBell() {
   const at = async () => (await bell()).lead;
   const ruts = (await bell()).ruts;
   assert.deepEqual(await at(), { x: ruts.x, z: ruts.z }, "the light moves to the ruts");
-  await stand(ruts.x + 3.2, ruts.z + 2.2, ruts.x, ruts.z); await look("15b-ruts");
+  await stand(ruts.x + 3.2, ruts.z + 2.2, ruts.x, ruts.z); await look("15b-ruts"); await wayTo("Follow the light to the wheel ruts");
   if (beat === "chase") return chased(bell, lived, look, ruts);
   await V("teleport", ruts.x + 1.2, ruts.z + 0.4, "over"); await V("face", Math.atan2(-1.2, -0.4)); await V("step", 12); await look("15c-searching");
   for (let i = 0; i < 300 && !(await lived("lid")); i++) await V("step", 6);
@@ -708,9 +708,11 @@ async function playBell() {
   await V("step", 40); await look("15d-found");
   await journal("15e-journal");
   // and again: nothing more to find, nothing stuck
+  await wayTo("Take the lid to the miner's wife, by the light");
   await stand(x + 1.3, z - 1, x, z); await V("teleport", ruts.x, ruts.z, "over"); await V("step", 200);
   assert.ok(!(await bell()).held, "searched ruts give nothing twice");
-  { const w = await V("npc", "miners_wife"); await stand(w.x + 1.9, w.z + 0.9, w.x, w.z); }
+  { const w = await V("npc", "miners_wife"); await stand(w.x + 11, w.z + 5, w.x, w.z); await look("15e2-way-home"); await wayTo("Take the lid to the miner's wife, by the light"); await stand(w.x + 1.9, w.z + 0.9, w.x, w.z); }
+  await wayTo("");
   assert.ok(await lived("home"), "she has the lid");
   assert.ok((await bell()).lid && !(await bell()).beacon, "it lies on his stool, and the light is out");
   await look("15f-home");
@@ -756,12 +758,13 @@ async function chased(bell, lived, look, ruts) {
 }
 /** --beat edge: the knife shown to Tanic, his line about the hill, and the lead it leaves in the Journal. */
 async function playEdge() {
+  const litWay = page.locator(".vm-lit-way:visible");
   const lived = async () => (await V("secondBell")).lived;
   const shot = async (n) => { await V("renderMin", 1); await V("step", 2); await page.waitForTimeout(300); await page.screenshot({ path: `${out}/${only}-edge-${n}.png` }); await V("renderMin", 12); };
   await V("god", true);
   await talkTo("tanic");
   assert.ok(!(await lived()).includes("edge"), "nothing to remember before the knife");
-  await V("give", "wpn_stone_knife", 1); await V("step", 10);
+  await hand("wpn_stone_knife");
   for (let i = 0; i < 40 && (await V("state")).mode !== "talk"; i++) { const n = await V("npc", "tanic"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 4); await V("interact"); await page.waitForTimeout(60); }
   const said = [];
   for (let i = 0; i < 12 && (await V("state")).mode === "talk"; i++) {
@@ -782,8 +785,8 @@ async function playEdge() {
   // the lead followed by eye: no light without a pick, one over a real copper rock with it, gone when the knocks come
   const bell = () => V("secondBell");
   assert.ok(!(await bell()).beacon, "no light before there is a pick");
-  assert.ok(!(await page.locator(".vm-lit-way").isVisible()), "and no word of one");
-  await V("give", "wpn_stone_pick", 1); await V("setHour", 11); await V("step", 30); await page.waitForTimeout(200); await V("step", 10);
+  assert.equal(await litWay.count(), 0, "and no word of one");
+  await hand("wpn_stone_pick"); await V("setHour", 11); await V("step", 30); await page.waitForTimeout(200); await V("step", 10);
   const rock = (await V("nodes", "copper")).find((n) => n.id === "copper_0"), lead = (await bell()).lead;
   assert.ok((await bell()).beacon && Math.hypot(rock.x - lead.x, rock.z - lead.z) < 0.6, `the light stands over copper_0: ${JSON.stringify([rock, lead])}`);
   // out of the north gate, facing it: no card lies over the middle of the screen, and the objective still says what is next
@@ -808,15 +811,30 @@ async function playEdge() {
   await V("step", 10);
   const now = (await bell()).lead;
   assert.ok(!(await bell()).beacon || Math.hypot(rock.x - now.x, rock.z - now.z) > 3, "gone from the copper as the knocking starts");
-  assert.ok(!(await page.locator(".vm-lit-way").isVisible()), "the line goes with the light");
+  assert.equal(await litWay.count(), 0, "the line goes with the light");
   await shot("6-knocking");
   for (let i = 0; i < 400 && !(await lived()).includes("knocks"); i++) await V("step", 6);
   assert.ok((await lived()).includes("knocks"));
   note("after the knocks: light", JSON.stringify([(await bell()).beacon, (await bell()).lead]));
 }
+/** Hand something over and wait until it stays in the bag: a realm reply already on its way can take it out again for a moment. */
+async function hand(id) {
+  await V("give", id, 1);
+  let held = 0;
+  for (let i = 0; i < 150 && held < 15; i++) { await V("step", 4); await page.waitForTimeout(60); held = (await count(id)) > 0 ? held + 1 : 0; }
+  assert.ok(held >= 15, `${id} stays in the bag`);
+}
+/** The line under the objective: the one expected and no other, clear of the light in the middle of the screen. */
+async function wayTo(words) {
+  await page.waitForFunction(() => !document.querySelector(".vm-toast"), null, { timeout: 15000 }); // it waits for the news to go
+  const seen = await page.evaluate(() => [...document.querySelectorAll(".vm-lit-way")].map((e) => ({ t: e.innerText.replace(/\s+/g, " "), r: Math.round(e.getBoundingClientRect().right), w: innerWidth, on: getComputedStyle(e).display !== "none" })).filter((e) => e.on));
+  note("way", JSON.stringify(seen));
+  assert.deepEqual(seen.map((e) => e.t), words ? [words] : []);
+  if (words) assert.ok(seen[0].r < seen[0].w * 0.49, "clear of the light");
+}
 let ok = false;
 try {
-  if (beat === "edge") await page.evaluate(() => document.body.classList.add("vm-copper-lit")); // as if the last character left with the light up
+  if (beat === "edge") await page.evaluate(() => { document.body.dataset.bellLight = "copper"; }); // as if the last character left with the light up
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);

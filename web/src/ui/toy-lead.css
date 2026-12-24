@@ -7,10 +7,3 @@
 .vm-toy.is-done { border-left-color: #7f9a55; }
 @media (orientation: portrait) { .vm-toy { top: 336px; max-width: 62vw; } }
 @media (min-width: 900px) and (min-height: 560px) { .vm-toy { top: 370px; width: 270px; } }
-/* The Second Bell's copper light stands dead ahead from the north gate. On an upright phone the objective keeps to the left
-   of it, still saying what is next, and the side lead waits until the copper is behind you. */
-@media (orientation: portrait) and (max-width: 600px) {
-  body.vm-copper-lit .vm-toy { display: none; }
-  body.vm-copper-lit #root .vm-top .vm-tracker { width: 40vw; max-width: 40vw; justify-self: start; margin-inline: 0 auto; align-self: start; text-align: left; }
-  body.vm-copper-lit #root .vm-top .vm-tracker-head b { white-space: normal; overflow: visible; }
-}

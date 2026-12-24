@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { merge, place, tint } from "../engine/kit";
 import { loadModel } from "../engine/models";
-import { BEATS, COPPER, DIGGING, FIRST_TOLL, HUSH, LID, QUIET, WIFE, WORDS, heard, bowlLaid, tolls, type Beat } from "../data/second-bell";
+import { BEATS, COPPER, DIGGING, FIRST_TOLL, HUSH, LID, QUIET, WIFE, WORDS, heard, type LitStep, bowlLaid, tolls, type Beat } from "../data/second-bell";
 import { Frame, put, type Ctx } from "./props";
 import type { VillageHouse } from "./village-kit";
 
@@ -168,7 +168,7 @@ export class SecondBell {
   private heapY: number;
   private sought = 0;
   private edged = 0;
-  private lit = false;
+  private lit: LitStep | "" = "";
   private searching = false;
   /** where to stand, and a gold arc round it that fills as the spoil is turned over */
   private circle = new THREE.Group();
@@ -265,7 +265,7 @@ export class SecondBell {
     if (a.who !== this.who) {
       this.who = a.who;
       this.edged = 0;
-      document.body.classList.toggle("vm-copper-lit", (this.lit = false)); // nor the last one's light
+      document.body.dataset.bellLight = this.lit = ""; // nor the last one's light
       heard.edge = heard.pick = false; // another character's, until the screen says again
       this.since = Infinity;
       this.near = 0;
@@ -406,9 +406,11 @@ export class SecondBell {
     if (next) this.lead.position.set(next.x, d.ground(next.x, next.z) + 0.4, next.z);
     // the copper is across the village and the creek from a newcomer: that column stands taller, to clear the trees
     this.lead.scale.y = next === COPPER ? 2 : 1;
-    // close enough to walk to: an upright screen moves its cards out of the column's way (ui/toy-lead.css)
-    const lit = this.lead.visible && next === COPPER && Math.hypot(a.x - COPPER.x, a.z - COPPER.z) < 40;
-    if (lit !== this.lit) document.body.classList.toggle("vm-copper-lit", (this.lit = lit));
+    // close enough to walk to: the objective says so, and leaves the column clear (ui/first-loop.css). Her door is the
+    // longest walk of the four, so once the knocks have been heard the words carry further
+    const step: LitStep = next === COPPER ? "copper" : next === DIGGING ? "bank" : next === LID ? "ruts" : "wife";
+    const lit = next && this.lead.visible && Math.hypot(a.x - next.x, a.z - next.z) < (next === COPPER ? 40 : 60) ? step : "";
+    if (lit !== this.lit) document.body.dataset.bellLight = this.lit = lit;
   }
 
   /** test hook */

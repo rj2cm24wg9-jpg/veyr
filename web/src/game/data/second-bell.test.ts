@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { freshCodex, loadCodex, primeCodex, saveCodex } from "./codex.ts";
 import { MORE_LINES } from "../content.ts";
-import { BEATS, COPPER, DIGGING, LID, FIRST_TOLL, QUIET, TOLLS, WIFE, WORDS, answers, bowlLaid, storyView, tolls, wifeLines } from "./second-bell.ts";
+import { BEATS, COPPER, DIGGING, LID, FIRST_TOLL, LIGHT, QUIET, TOLLS, WIFE, WORDS, answers, bowlLaid, storyView, tolls, wifeLines } from "./second-bell.ts";
 import { QUESTS } from "./quests.ts";
 import { CREEK, PATH_MAIN } from "../world/layout.ts";
 
@@ -66,6 +66,14 @@ test("the light's copper is on the creek's north bank, the near side of the vill
   assert.ok(Math.abs(COPPER.x) < 6, `x ${COPPER.x}`);
   const bank = Math.min(...CREEK.map(([x, z]) => Math.hypot(x - COPPER.x, z - COPPER.z)));
   assert.ok(bank > 1 && bank < 3.5, `from the creek ${bank}`);
+});
+
+test("each step the light stands over has its own short line, and the page shows each of them", () => {
+  const lines = Object.values(LIGHT);
+  assert.equal(new Set(lines).size, 4);
+  assert.ok(lines.every((l) => l.length <= 46));
+  const css = readFileSync(new URL("../../ui/first-loop.css", import.meta.url), "utf8");
+  for (const k of Object.keys(LIGHT)) assert.ok(css.includes(`body[data-bell-light="${k}"] .vm-lit-way[data-step="${k}"]`), k);
 });
 
 test("the castle lead agrees with Cookie's own quest", () => {

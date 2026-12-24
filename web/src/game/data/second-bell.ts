@@ -62,7 +62,6 @@ export const WORDS = {
     "Small wheels have marked the dirt, too narrow for a barrow. Toy wheels. They go north, uphill.",
     "Something bright is caught in the ruts, back toward the footbridge.",
   ],
-  light: "Follow the light to the copper",
   search: "You turn over the spoil in the wheel ruts.",
   keep: "What you turned over will keep. Step back into the ring.",
   found: "The lid of a lunch tin, dented, with a star scratched inside. Take it to the miner's wife.",
@@ -91,6 +90,15 @@ export function wifeLines(sb: Lived, cookieDown: boolean): string[] {
 export type StoryEntry = { id: Beat; name: string; text: string; lead?: string };
 
 /** The Journal's account, newest first. A lead is where to look next; it is dropped once it has been followed. */
+/** What the light stands over, step by step, and the line under the objective while it does (ui/FirstLoop.tsx). */
+export const LIGHT = {
+  copper: "Follow the light to the copper",
+  bank: "Follow the light to the slipped bank",
+  ruts: "Follow the light to the wheel ruts",
+  wife: "Take the lid to the miner's wife, by the light",
+} as const;
+export type LitStep = keyof typeof LIGHT;
+
 /** Whether Tanic has seen the knife and given Ember, as the screen last knew it (ui/ToyLead.tsx writes it). The talk ends
  *  in Game.ts, so this is how the Journal's lead hears of it without a change there. */
 export const heard = { edge: false, pick: false };

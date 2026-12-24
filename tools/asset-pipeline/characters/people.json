@@ -79,9 +79,10 @@
   "hair": "long01",
   "beard": null,
   "shell_beard": {
-   "layers": 7
+   "faces": 340
   },
-  "stubble": 0.6
+  "stubble": 1.15,
+  "moust": 1.0
  },
  "aldric": {
   "macro": {
@@ -177,7 +178,7 @@
   "skin": "toigo_light_skin_male_bronze",
   "eyes": "brown",
   "eyebrows": "eyebrow001",
-  "hair": "short03",
+  "hair": "short01",
   "beard": null,
   "stubble": 0
  },
@@ -216,7 +217,9 @@
   "eyes": "grey",
   "eyebrows": "eyebrow010",
   "hair": "braid01",
-  "beard": null
+  "beard": null,
+  "relief": 0.3,
+  "strand": 0.45
  },
  "_ref": {
   "macro": {

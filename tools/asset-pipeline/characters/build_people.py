@@ -8,9 +8,9 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from fitlib import *
 from people_lib import DATA, asset, make_person, quiet
 
-FACE, SCALP, FOREARM, HAND_SKIN, EYE, TORSO, ARM, SLEEVE, BELT, THIGH, SHIN, KNEE, SHAFT, FOOT, HAIR, BEARD, BROW, LASH = 0, 1, 2, 3, 4, 10, 11, 12, 13, 30, 31, 32, 40, 41, 50, 51, 52, 53
+FACE, SCALP, FOREARM, HAND_SKIN, EYE, NECK, TORSO, ARM, SLEEVE, BELT, THIGH, SHIN, KNEE, SHAFT, FOOT, HAIR, BEARD, BROW, LASH = 0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 30, 31, 32, 40, 41, 50, 51, 52, 53
 DRESS = ("rehmanpolanski_viking_tunic", "rehmanpolanski_viking_pants", "rehmanpolanski_viking_boots")
-DENSITY = {FACE: 2.5, SCALP: 1.0, FOREARM: 1.0, HAND_SKIN: 1.7, EYE: 2.4, TORSO: 1.15, ARM: 1.15, SLEEVE: 1.0, BELT: 1.15, THIGH: .85, SHIN: .85, KNEE: .85, SHAFT: 1.0, FOOT: 1.0}
+DENSITY = {FACE: 2.5, SCALP: 1.0, FOREARM: 1.0, HAND_SKIN: 1.7, EYE: 2.4, NECK: 2.5, TORSO: 1.15, ARM: 1.15, SLEEVE: 1.0, BELT: 1.15, THIGH: .85, SHIN: .85, KNEE: .85, SHAFT: 1.0, FOOT: 1.0}
 
 
 def image(path):
@@ -58,13 +58,13 @@ def person(pid, spec, D, out, size=2048):
     # skin: head, neck and collar, forearms and hands
     head, arm, hand, tf = shown_skin(D, pid)
     F, UV3 = D["F"], D["FUV"].astype(float); keep = head[F].all(1) | arm[F].all(1); s = corner_verts(V, F[keep], UV3[keep], W); s["N"] = normals(V, F)[s["vid"]]; f = s["vid"][s["F"]]; g = lambda n: D["G"][:, gn.index(n)]
-    sec = np.where(arm[f].all(1), np.where((hand[f].mean(1) > .5) | (tf[f].mean(1) > .97), HAND_SKIN, FOREARM), np.where(g("scalp")[f].all(1), SCALP, FACE)); parts = [(s, sec, image(texture_of("skins", spec["skin"])))]
-    lips = g("lips")[s["vid"]].astype(float); marks = [np.concatenate([lips[:, None], V[s["vid"]]], 1)]
+    sec = np.where(arm[f].all(1), np.where((hand[f].mean(1) > .5) | (tf[f].mean(1) > .97), HAND_SKIN, FOREARM), np.where(g("scalp")[f].all(1), SCALP, np.where(W[f][..., bones.index("mixamorig:Head")].mean(1) < .5, NECK, FACE))); parts = [(s, sec, image(texture_of("skins", spec["skin"])))]
+    m = g("lips") & (np.abs(V[:, 0]) < .012); jr["lip"] = np.array([0, 0, V[m][:, 2].max()]); lips = g("lips")[s["vid"]].astype(float); marks = [np.concatenate([lips[:, None], V[s["vid"]]], 1)]
     e = part(got["eyes"], bones); ei = image(os.path.join(DATA, "eyes", "materials", spec["eyes"] + "_eye.png")); see = bilinear(ei, e["UV"][e["F"]].mean(1))[:, 3] > .3; e["F"] = e["F"][see]; e["W"][:] = 0; e["W"][:, bones.index("mixamorig:Head")] = 1; parts.append((e, np.full(len(e["F"]), EYE), ei))
     for name in DRESS:
         q = part(got[name], bones); w = q["W"][q["F"]].mean(1); c = q["P"][q["F"]].mean(1); S = lambda *n: w[:, [i for i, x in enumerate(bones) if any(x.endswith(k) for k in n)]].sum(1); d = np.where(c[:, 0] > 0, "L", "R")
         al = lambda a, z: np.array([((p - jr[a + k]) @ (jr[z + k] - jr[a + k])) / ((jr[z + k] - jr[a + k]) ** 2).sum() for p, k in zip(c, d)])
-        if "tunic" in name: sec = np.where(S("Arm", "Hand") > .5, np.where(al("elbow", "wrist") > -.05, SLEEVE, ARM), TORSO); sec[(q["UV"][q["F"]][..., 0].mean(1) > .86) & (sec == TORSO)] = BELT
+        if "tunic" in name: sec = np.where(S("Arm", "Hand") > .5, np.where(q["UV"][q["F"]][..., 1].mean(1) < .287, SLEEVE, ARM), TORSO); sec[(q["UV"][q["F"]][..., 0].mean(1) > .86) & (sec == TORSO)] = BELT
         elif "pants" in name: sec = np.where((al("knee", "ankle") > .55) & (S("Leg", "Foot") > .5), SHIN, np.where(al("hip", "knee") > .5, KNEE, THIGH))
         else: sec = np.where(al("knee", "ankle") > .86, FOOT, SHAFT)
         im = image(texture_of("clothes", name)); parts.append((q, sec, wool(im) if "tunic" in name else im))
@@ -77,8 +77,8 @@ def person(pid, spec, D, out, size=2048):
     for k, (_, _, im) in enumerate(parts): m = mask & (im_id == k); col[m] = bilinear(im, A[m][:, :2])[:, :3]
     m = mask & (se == EYE); col[m] = np.clip(col[m], 0, 1) ** 1.35
     # relief from the photographs themselves: pores, lines and weave are the fine part of their brightness
-    skin = mask & (se <= HAND_SKIN); cloth = mask & (se >= TORSO); eye = mask & (se == EYE); lip = np.clip(A[..., 4], 0, 1) * skin; full = bleed(col, mask, 12); lum = full.mean(-1); fine = lum - blur(lum, 5); p3 = A[..., 5:8]
-    col = finish_skin(spec, col, skin & (se <= SCALP), p3, jr, lip); H_ = np.where(skin, fine * .85, np.where(cloth, fine * 2.0, 0)); nrm = height_to_normal(H_, mask, size / 256)
+    skin = mask & (se < TORSO) & (se != EYE); cloth = mask & (se >= TORSO); eye = mask & (se == EYE); lip = np.clip(A[..., 4], 0, 1) * skin; full = bleed(col, mask, 12); lum = full.mean(-1); fine = lum - blur(lum, 5); p3 = A[..., 5:8]
+    col = finish_skin(spec, col, skin & np.isin(se, (FACE, SCALP, NECK)), p3, jr, lip); H_ = np.where(skin, fine * .85 * spec.get("relief", 1), np.where(cloth, fine * 2.0, 0)); nrm = height_to_normal(H_, mask, size / 256)
     rough = np.where(skin, np.clip(.57 - .9 * fine, .42, .7), np.where(eye, .1, np.where(se >= SHAFT, .62 - fine, .92))); rough = rough * (1 - lip) + .36 * lip
     ao = np.clip(1 + 3.0 * np.minimum(lum - blur(lum, 14), 0), .55, 1); orm = np.stack([np.where(eye, 1, ao), rough, np.zeros_like(ao)], -1)
     key = np.stack([FF.ravel(), np.repeat(SE, 3)], 1); u, inv = np.unique(key, axis=0, return_inverse=True); FF = inv.ravel().reshape(-1, 3); vs = u[:, 1]; i = u[:, 0]
@@ -99,9 +99,10 @@ def wool(im):
     im = im.copy(); n = im.shape[0]; at = lambda x, y: (int(x / 700 * n), int((700 - y) / 700 * n)); src = im.copy()
     for x0, x1 in ((40, 290), (368, 598)):
         (a, y1), (b, y0) = at(x0, 96), at(x1, 324); t0, t1 = at(0, 446)[1], at(0, 332)[1]; h = t1 - t0
-        for y in range(y0, y1): k = (y - y0) % (2 * h); im[y, a:b, :3] = src[t0 + (k if k < h else 2 * h - 1 - k), a:b, :3]
+        lo, hi = at(x0 + 14, 0)[0], at(x1 - 36, 0)[0]; w = hi - lo; c = (np.arange(a, b) - lo) % (2 * w); c = lo + np.where(c < w, c, 2 * w - 1 - c)   # folded back inside the skirt panel, which is narrower than the shoulders
+        for y in range(y0, y1): k = (y - y0) % (2 * h); im[y, a:b, :3] = src[t0 + (k if k < h else 2 * h - 1 - k), c, :3]
         ink = src[y0:y1, a:b, 3:] > .5; im[y0:y1, a:b, :3] = np.where(ink, im[y0:y1, a:b, :3], src[y0:y1, a:b, :3])
-    top = at(0, 498)[1]; belt = at(604, 0)[0]; c = im[top:, :belt, :3]; l = c.mean(-1, keepdims=True); trim = np.clip((c[..., :1] - c[..., 2:] - .07) / .08, 0, 1); im[top:, :belt, :3] = np.clip((.50 + (l - .155) * 2.6) * [1.0, .985, .955], .06, .92) * (1 - trim) + np.clip(c * 1.9 + .08, 0, 1) * trim
+    top = at(0, 498)[1]; belt = at(604, 0)[0]; c = im[top:, :belt, :3]; l = c.mean(-1, keepdims=True); trim = np.clip((c[..., :1] - c[..., 2:] - .07) / .08, 0, 1); im[top:, :belt, :3] = np.clip((.50 + (l - .155) * 1.25) * [1.0, .985, .955], .06, .92) * (1 - trim) + np.clip(c * 1.9 + .08, 0, 1) * trim
     c = im[top:, belt:, :3]; im[top:, belt:, :3] = np.clip(c.mean(-1, keepdims=True) * np.array([1.9, 1.2, .72]), 0, 1); c = im[:top, :, :3]; im[:top, :, :3] = np.clip(c.mean(-1, keepdims=True) * np.array([1.75, 1.6, 1.4]), 0, 1)
     return im
 
@@ -111,8 +112,8 @@ def finish_skin(spec, col, m, p, jr, lip):
     col = col.copy(); t = spec.get("stubble")
     if t:
         h = (p[..., 2] - jr["neck"][2]) / (jr["top"][2] - jr["neck"][2]); ax = np.abs(p[..., 0]); front = np.clip((-(p[..., 1] - jr["neck"][1]) + .04) / .06, 0, 1); ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
-        line = .27 + .24 * ease((ax - .044) / .026); jaw = ease((line - h) / .09) * ease((h + .02) / .14); moust = ease((.036 - ax) / .014) * ease((h - .30) / .03) * ease((.425 - h) / .03)
-        k = np.zeros(m.shape); q = m & (np.maximum(jaw, moust) * front > .01); k[q] = (np.maximum(jaw, moust) * front * (1 - lip))[q] * (.4 + .6 * noise(p[q], 1500)) * t; col = col * (1 - k[..., None] * (1 - np.array([.50, .45, .43])))
+        line = .27 + .24 * ease((ax - .044) / .026); jaw = ease((line - h) / .09) * ease((h + .02) / .14); up = p[..., 2] - jr["lip"][2]; moust = ease((.036 - ax) / .010) * ease((up + .002 + .9 * np.maximum(ax - .020, 0)) / .004) * ease((.0135 - .25 * ax - up) / .004)
+        k = np.zeros(m.shape); q = m & (np.maximum(jaw, moust) * front > .01); k[q] = np.clip((np.maximum(jaw, moust * spec.get("moust", 1)) * front * (1 - lip))[q] * (.4 + .6 * noise(p[q] * [1, 1, .25] if "moust" in spec else p[q], 1500)) * t, 0, 1.25); col = col * (1 - k[..., None] * (1 - np.array([.50, .45, .43])))
     for a, b, w in spec.get("scars", []):   # pale line with a darker lip, given as two points on the head: across, up (0 neck, 1 crown)
         q = np.stack([p[..., 0], (p[..., 2] - jr["neck"][2]) / (jr["top"][2] - jr["neck"][2]) * .25], -1); a, b = np.array(a) * [1, .25], np.array(b) * [1, .25]; d = b - a; s = np.clip(((q - a) @ d) / (d @ d), 0, 1); r = np.linalg.norm(q - a - s[..., None] * d , axis=-1); f = m & (p[..., 1] < jr["neck"][1]); k = np.exp(-(r / w) ** 2) * f; e = np.exp(-((r - 1.7 * w) / (.7 * w)) ** 2) * f
         col = col * (1 - .22 * e[..., None]); col = col * (1 - .55 * k[..., None]) + np.array([.80, .60, .54]) * .55 * k[..., None]
@@ -120,14 +121,18 @@ def finish_skin(spec, col, m, p, jr, lip):
 
 
 def face_beard(spec, D, V, jr, W):
-    """A close full beard grown from the face's own skin: thin shells whose strands thin out towards the tips."""
-    c = {"layers": 7, "cheek": .010, "chin": .024, "upper": .012, **spec["shell_beard"]}; F, UV3, gn = D["F"], D["FUV"].astype(float), list(D["groups"]); N = normals(V, F); lips = D["G"][:, gn.index("lips")]
-    h = (V[:, 2] - jr["neck"][2]) / (jr["top"][2] - jr["neck"][2]); ax = np.abs(V[:, 0]); fr = -(V[:, 1] - jr["neck"][1]); ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
-    line = .30 + .25 * ease((ax - .040) / .030); jaw = ease((line - h) / .05) * ease((h + .02) / .10) * ease((fr + .015) / .03); lip = ease((.040 - ax) / .014) * ease((h - .31) / .02) * ease((.425 - h) / .02) * (fr > .02); k = np.maximum(jaw, lip) * D["body"] * ~lips * (h < .72)
-    keep = (k[F] > .02).all(1); v, inv = np.unique(F[keep], return_inverse=True); f = inv.reshape(-1, 3); E = edges(f); k = smooth(k[v], E, 1); front = ease((fr[v] - .03) / .05); low = ease((.30 - h[v]) / .2)
-    L = k * (c["cheek"] + (c["chin"] - c["cheek"]) * front * low); L = np.where(h[v] > .31, np.minimum(L, c["upper"] * k), L); P, Fs, T, NN = [], [], [], []; d = N[v] * .8 + np.array([0, -.12, -.55]) * (.3 + .7 * low)[:, None]; d /= np.linalg.norm(d, axis=1, keepdims=True)
-    for i in range(c["layers"]): t = (i + .6) / c["layers"]; P.append(V[v] + (N[v] * (1 - t * .5) + d * t * .5) * (L * t)[:, None] + N[v] * .0008); Fs.append(f + i * len(v)); T.append(np.full(len(v), t)); NN.append(N[v])
-    return dict(P=np.concatenate(P), F=np.concatenate(Fs), t=np.concatenate(T), N=np.concatenate(NN), k=np.tile(k, c["layers"]), W=np.tile(W[v], (c["layers"], 1)), n=len(v))
+    """A close full beard grown from the face's own skin: thin shells whose strands thin out towards the tips and the edges."""
+    c = {"layers": 6, "faces": 360, "cheek": .010, "chin": .026, **spec["shell_beard"]}; F, gn = D["F"], list(D["groups"]); N = normals(V, F); lips = D["G"][:, gn.index("lips")]; ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    m = lips & (np.abs(V[:, 0]) < .012); mouth, low_lip = V[m][:, 2].max(), V[m][:, 2].min(); ax = np.abs(V[:, 0]); fr = -(V[:, 1] - jr["neck"][1]); up = V[:, 2] - mouth; chin = V[D["body"] & (ax < .01) & (fr > .06) & (up < 0) & (up > -.09)][:, 2].min()
+    line = -.012 + .075 * ease((ax - .036) / .034); jaw = ease((line - up) / .012) * ease((V[:, 2] - chin + .014) / .02) * ease((fr + .01) / .03); near = ease((ax - .030) / .008)
+    k = ease((jaw * np.maximum(near, ease((low_lip - .004 - V[:, 2]) / .006)) - .12) / .5) * D["body"] * ~lips
+    keep = (k[F] > .01).any(1) & D["body"][F].all(1) & ~lips[F].all(1); v, inv = np.unique(F[keep], return_inverse=True); f = inv.reshape(-1, 3)
+    me = bpy.data.meshes.new("beard"); me.from_pydata([tuple(p) for p in V[v]], [], [tuple(int(i) for i in t) for t in f]); o = bpy.data.objects.new("beard", me); bpy.context.scene.collection.objects.link(o); q = o.modifiers.new("d", "DECIMATE"); q.ratio = min(1, c["faces"] / len(f)); g = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); g.calc_loop_triangles()
+    P0 = np.array([x.co for x in g.vertices]); f = np.array([t.vertices[:] for t in g.loop_triangles]); tree = kdtree(V[v]); src = v[[tree.find(p)[1] for p in P0]]; k = k[src]; n = N[src]
+    front = ease((fr[src] - .03) / .05); low = ease((mouth - .02 - P0[:, 2]) / .03); L = k * (c["cheek"] + (c["chin"] - c["cheek"]) * front * low); d = n * .8 + np.array([0, -.10, -.6]) * (.3 + .7 * low)[:, None]; d /= np.linalg.norm(d, axis=1, keepdims=True)
+    P, Fs, T, R = [], [], [], []
+    for i in range(c["layers"]): t = (i + .5) / c["layers"]; P.append(P0 + (n * (1 - t * .5) + d * t * .5) * (L * t)[:, None] + n * .0008); Fs.append(f + i * len(P0)); T.append(np.full(len(P0), t)); R.append(np.clip(1 - (1 - t) * np.clip(k * 1.15, 0, 1), 0, .999))
+    return dict(P=np.concatenate(P), F=np.concatenate(Fs), t=np.concatenate(R), N=np.tile(n, (c["layers"], 1)), W=np.tile(W[src], (c["layers"], 1)))
 
 
 def hair(pid, spec, got, D, bones, G, jr, V, size=1024):
@@ -139,7 +144,7 @@ def hair(pid, spec, got, D, bones, G, jr, V, size=1024):
         q = part(got[key], bones); im = image(texture_of(kind, name)); lo, hi = np.clip(q["UV"].min(0) - .004, 0, 1), np.clip(q["UV"].max(0) + .004, 0, 1); pad = 3 / size; a, b = np.array([x0 + pad, y0 + pad]), np.array([x1 - pad, y1 - pad])
         X, Y = np.meshgrid((np.arange(size) + .5) / size, (np.arange(size) + .5) / size); m = (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1); t = np.clip((np.stack([X[m], Y[m]], 1) - a) / (b - a), 0, 1); k = im.shape[0] // size; im = im[: im.shape[0] // k * k, : im.shape[1] // k * k].reshape(im.shape[0] // k, k, im.shape[1] // k, k, 4).mean((1, 3)) if k > 1 else im
         px = bilinear(im, lo + t * (hi - lo)); al = px[:, 3]; g = px[:, :3] @ [.3, .59, .11]; on = al > .5; mean = np.median(g[on]) if on.any() else .5
-        g = np.clip(.62 + (g - mean) * spec.get("strand", 1.0) * (.55 / max(np.std(g[on]) * 3, .12) if on.any() else 1), .12, 1); sheet[m] = np.concatenate([np.repeat(g[:, None], 3, 1), np.clip(al * (1.35 if sec in (HAIR, BEARD) else 1.1), 0, 1)[:, None]], 1)
+        g = np.clip(.62 + (g - mean) * spec.get("strand", 1.0) * (.55 / max(np.std(g[on]) * 3, .12) if on.any() else 1), .12, 1); sheet[m] = np.concatenate([np.repeat(g[:, None], 3, 1), np.clip(al * {HAIR: 1.35, BEARD: 1.35, BROW: 2.6}.get(sec, 1.3), 0, 1)[:, None]], 1)
         n = q["P"] - centre; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); sg = np.sign((q["N"] * n).sum(1, keepdims=True)); n = n * .7 + q["N"] * np.where(sg == 0, 1, sg) * .3 if sec in (HAIR, BEARD) else n
         P.append(q["P"]); N.append(n / np.linalg.norm(n, axis=1, keepdims=True)); UV.append(a + (np.clip(q["UV"], lo, hi) - lo) / (hi - lo) * (b - a)); W.append(q["W"]); F.append(q["F"] + o); S.append(np.full(len(q["P"]), sec)); o += len(q["P"])
     if spec.get("shell_beard"):   # strands are drawn per shell in a strip of the beard's quarter of the sheet

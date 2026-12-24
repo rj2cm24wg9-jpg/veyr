@@ -105,13 +105,15 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
           }
           const c = { ...r.c, have: costLabel(r.c.inputs) };
           const station = r.station;
+          // gear already carried and short of a second: the row says it is yours, not what is missing
+          const yours = r.c.inputs.some((i) => i.have < i.n) ? ownedNote(r.c.out, hud.items) : null;
           return (
             <div key={r.key} className={`vm-craft${r.c.ok ? " ok" : ""}${sel?.key === r.key ? " on" : ""}`}>
               <button type="button" className="vm-craft-pick" aria-pressed={sel?.key === r.key} onClick={() => pick(r.key)}>
                 <ItemIcon id={r.c.out} size={40} />
                 <span className="vm-craft-text">
                   <b>{r.c.name}</b>
-                  <MaterialSummary inputs={r.c.inputs} />
+                  {yours ? <span className="vm-craft-mats vm-craft-owned" style={{ color: "var(--gold)" }}>✓ {yours}</span> : <MaterialSummary inputs={r.c.inputs} />}
                   <em className={r.c.can ? "" : "need"}>{craftLockNote(r.c) ?? station}</em>
                   {r.c.locked && <em className="need">Unlocks at level {r.c.level}</em>}
                 </span>

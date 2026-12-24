@@ -7,6 +7,7 @@ import { FOLK } from "../../data/folk/index.ts";
 import { askAbout } from "../../data/folk/goat.ts";
 import { BOSS_ORDER } from "../../data/npc-reactions.ts";
 import { hailsOf } from "../../play/village-hails.ts";
+import { SCENES } from "../../../voice/scenes/index.ts";
 
 const NOTHING: DialogueCtx = { flag: () => false, said: () => false, questDone: () => false, questActive: () => false, night: false, count: () => 0, kills: () => 0, level: 1 };
 const knowing = (mem: Iterable<string>, o: Partial<DialogueCtx> = {}): DialogueCtx => {
@@ -22,9 +23,17 @@ class Talk {
   readonly notes: string[] = [];
   private g!: Graph;
   private at = "";
+  private slept = new Set<string>();
   readonly o: Partial<DialogueCtx>;
   constructor(o: Partial<DialogueCtx> = {}) { this.o = o; }
-  get x() { return knowing(this.mem, this.o); }
+  get x() { return knowing(this.mem, { ...this.o, flag: (f) => (f.startsWith("after:") ? this.slept.has(f.slice(6)) : !!this.o.flag?.(f)) }); }
+  /** a night passes */
+  sleep() { this.slept = new Set(this.mem); }
+  /** what they say as you walk up, whichever way it falls */
+  words(id: string): string[] {
+    const n = DIALOGUES[id].nodes[startOf(DIALOGUES[id], this.x)!];
+    return [...n.lines, ...(n.pick ?? [])];
+  }
   open(id: string): string[] {
     this.g = DIALOGUES[id];
     return this.go(startOf(this.g, this.x)!);
@@ -78,7 +87,7 @@ describe("everybody with a file of their own (data/folk)", () => {
     const set = new Set(Object.values(DIALOGUES).flatMap((g) => [...Object.values(g.nodes).flatMap((n) => [n.effect, ...(n.choices ?? []).map((c) => c.effect)]), ...(g.topics ?? []).map((c) => c.effect)]).flatMap((e) => e?.remember ?? []));
     for (const f of people) {
       const all = [...(f.start ?? []).map((s) => s.if), ...Object.values(f.nodes ?? {}).flatMap((n) => (n.choices ?? []).map((c) => c.if)), ...(f.topics ?? []).map((c) => c.if), ...(f.notices ?? []).map((n) => n.if)];
-      for (const c of all.flatMap(conds)) for (const m of [c.said, c.notSaid]) if (m) assert.ok(set.has(m), `${f.id} waits for "${m}"`);
+      for (const c of all.flatMap(conds)) for (const m of [c.said, c.notSaid, c.flag?.match(/^after:(.+)/)?.[1]]) if (m) assert.ok(set.has(m), `${f.id} waits for "${m}"`);
     }
   });
 
@@ -108,8 +117,8 @@ describe("Harl's goat", () => {
     ["mara", "Have you seen Harl's goat?"], ["penn", "Harl's lost his goat."], ["bramble", "Harl's lost his goat, Captain."], ["sera", "Harl's goat. Did you track her?"],
     ["corrin", "Harl's lost his goat."], ["v2", "Harl's lost his goat."], ["tanic", "Did Harl's goat come past here?"], ["child1", "Harl's lost his goat."], ["child2", "Harl's lost his goat."],
   ];
-  const begun = () => {
-    const t = new Talk();
+  const begun = (o?: Partial<DialogueCtx>) => {
+    const t = new Talk(o);
     assert.ok(!t.open("mara").includes(WITNESSES[0][1]), "nobody asks after a goat they have not heard of");
     t.open("v1");
     t.say("I'll keep an eye out for her.");
@@ -141,8 +150,8 @@ describe("Harl's goat", () => {
     ["goat_share", ["Go to Mabry's for your supper.", "You're being asked now.", "You'll be a match."]],
     ["goat_share", ["Go to Mabry's for your supper.", "You're being asked now.", "Just leave gaps, Harl."]],
   ];
-  for (const [end, says] of ENDS) it(`can end with "${says[0]}" ${says.at(-1)}`, () => {
-    const t = begun();
+  for (const gate of [false, true]) for (const [end, says] of ENDS) it(`can end with "${says[0]}" ${says.at(-1)}${gate ? ", the road open" : ""}`, () => {
+    const t = begun({ flag: (f) => gate && f === "gate" });
     for (const m of ["goat_mara", "goat_found"]) t.mem.add(m);
     t.open("v1");
     t.say("I've found Agnes.");
@@ -153,9 +162,24 @@ describe("Harl's goat", () => {
     // it is over for everybody, and everybody has heard
     for (const [who, ask] of WITNESSES) assert.ok(!t.open(who).includes(ask), who);
     assert.ok(!t.open("v1").includes("I've found Agnes."));
-    for (const who of ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v2", "child1", "child2"]) {
-      const n = noticing(FOLK[who], knowing(t.mem));
-      assert.equal(n?.mem, `saw_${who}_${end}`, `${who} has nothing to say about it`);
+    // but nobody lives with it before they have slept on it: not a word of what comes of it is out until the morning
+    const others = ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v2", "child1", "child2"];
+    const played = () => SCENES.filter((s) => holds(s.when, t.x) && /goat_(truth|lie|share)/.test(JSON.stringify(s.when))).length;
+    const today = [t.words("v1"), t.words("v3")];
+    for (const who of others) assert.equal(noticing(FOLK[who], t.x), null, `${who} already knows how it turned out`);
+    assert.equal(played(), 0);
+    t.sleep();
+    for (const [i, who] of ["v1", "v3"].entries()) assert.ok(!t.words(who).some((l) => today[i].includes(l)), `${who} has not slept on it`);
+    for (const who of others) assert.equal(noticing(FOLK[who], t.x)?.mem, `saw_${who}_${end}`, `${who} has nothing to say about it`);
+    assert.ok(played() >= 1);
+  });
+
+  it("is told by both children, whichever is asked first", () => {
+    for (const [first, second] of [["child1", "child2"], ["child2", "child1"]]) {
+      const t = begun();
+      t.open(first);
+      t.say("Harl's lost his goat.");
+      assert.ok(t.open(second).includes("Harl's lost his goat."));
     }
   });
 
@@ -198,12 +222,14 @@ describe("meeting and noticing", () => {
     assert.equal(noticing(f, knowing(["saw_x_a", "saw_x_b"], o)), null);
   });
   it("sees what anybody could, and leaves story flags to the story", () => {
-    const facts = { falls: 3, away: 0, bare: true, unarmed: false, stone: false, party: true, home: false };
+    const facts = { falls: 3, away: 0, bare: true, unarmed: false, stone: false, party: true, home: false, after: (m: string) => m === "goat_done" };
     assert.equal(factOf("falls:3", facts), true);
     assert.equal(factOf("falls:4", facts), false);
     assert.equal(factOf("away:7", facts), false);
     assert.equal(factOf("bare", facts), true);
     assert.equal(factOf("home", facts), false);
+    assert.equal(factOf("after:goat_done", facts), true);
+    assert.equal(factOf("after:goat_on", facts), false);
     assert.equal(factOf("cookie", facts), undefined);
   });
   it("adds to a conversation somebody already has, and never starts a second", () => {

@@ -9,7 +9,7 @@ import { evidence } from "./goat.ts";
 
 const ASKS: Choice[] = [
   { text: "Tell me a story.", to: "story" },
-  { text: "Is that Penn's ladder?", to: "ladder" },
+  { text: "Do you and Penn get on?", to: "ladder" },
   { text: "Take care, Mabry.", to: null },
 ];
 
@@ -17,9 +17,10 @@ export const mabry: Folk = {
   id: "v3",
   first: ["Sit down, pet, before you fall down. I'm ninety-four.", "A hundred and two, if you're carrying something heavy."],
   start: [
-    { if: { said: "goat_truth" }, to: "home_truth" },
-    { if: { said: "goat_lie" }, to: "home_lie" },
-    { if: { said: "goat_share" }, to: "home_share" },
+    { if: { flag: "after:goat_truth" }, to: "home_truth" },
+    { if: { flag: "after:goat_lie" }, to: "home_lie" },
+    { if: { flag: "after:goat_share" }, to: "home_share" },
+    { if: { said: "goat_done" }, to: "told" },
     { to: "hello" },
   ],
   nodes: {
@@ -50,7 +51,7 @@ export const mabry: Folk = {
     story_stop: { lines: ["I'm ninety-four. I can stop anywhere."] },
     story_back: { lines: ["That's the idea, pet."] },
     ladder: {
-      lines: ["It is Penn's ladder. I'm using it."],
+      lines: ["Penn? I've had his ladder these forty years. I'm using it."],
       choices: [
         { text: "For what?", to: "ladder_having" },
         { text: "It's a fine ladder.", to: null },
@@ -106,6 +107,7 @@ export const mabry: Folk = {
     found_wrong: { lines: ["He tells her his whole day, pet. All of it. I say good morning, and she looks at me as if I'm music."] },
     found_tell: { lines: ["Aye. I know. Tell him she likes her ears done. Behind, not on top. He does on top."] },
     found_safe: { lines: ["It isn't, pet. She's eating the curtains, and you can see it from the road."] },
+    told: { hub: true, lines: ["You've seen Harl, then. Don't tell me how he took it. No. Tell me."], choices: ASKS },
     home_truth: {
       hub: true,
       lines: [],
@@ -153,9 +155,9 @@ export const mabry: Folk = {
   },
   notices: [
     { id: "falls1", if: { flag: "falls:1" }, line: "You went and died, and nobody thought to tell me. I'd to hear it from a bee." },
-    { id: "falls3", if: { flag: "falls:3" }, line: "Three times dead? I've only managed it twice." },
+    { id: "falls3", if: { flag: "falls:3" }, line: "Dead again, pet? I've only managed it twice." },
     { id: "level", if: { level: 6 }, line: "You've shoulders, now. You'd none of those when you came." },
-    { id: "home", if: { flag: "home" }, line: "You've a roof of your own. Have me round. I'll stay till I'm carried out." },
+    { id: "home", if: { flag: "home" }, line: "You've a place of your own. Have me round. I'll stay till I'm carried out." },
     { id: "party", if: { flag: "party" }, line: "Look at you all. Which of you is spoken for? I'm only asking. I'm eighty-one." },
     { id: "away", if: { flag: "away:7" }, line: "I thought you'd died, pet. Then I thought, no. Somebody would have enjoyed telling me." },
   ],

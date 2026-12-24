@@ -30,6 +30,8 @@ export const CAPTION_DEFAULTS: CaptionSettings = { show: "speech", size: "m", pl
 const KEY = "veyrmarch.captions";
 /** at most this many on screen at once: a phone has room for two */
 const MOST = 2;
+/** which makes way for which, when there is no room */
+const RANK: Record<CaptionKind, number> = { sound: 0, near: 1, boss: 2 };
 
 /** Reading time for a line with no recording: slow readers are allowed for, and nothing flashes past. */
 export const readingSeconds = (text: string): number => Math.min(9, Math.max(1.8, 0.9 + text.length * 0.058));
@@ -84,13 +86,17 @@ export class Captions {
     this.keep((c) => this.wants(c.kind));
   }
 
-  /** Show a line; the number names it, so it can be taken down early. 0 when the player has not asked for its kind. */
+  /** Show a line; the number names it, so it can be taken down early. 0 when it is not shown: nobody asked for its kind, or what is up matters more. */
   show(kind: CaptionKind, name: string, text: string, seconds: number, now: number): number {
     if (!text || !this.wants(kind)) return 0;
-    const c: Caption = { id: this.next++, kind, name, text, until: now + seconds * 1000 };
-    // one line per speaker; with no room left the oldest makes way, and a boss's after anyone else's
+    // one line per speaker; with no room left the oldest makes way: a sound's first, a boss's last
     const rest = this.list.filter((x) => x.name !== name || x.kind !== kind);
-    if (rest.length === MOST) rest.splice(Math.max(0, rest.findIndex((x) => x.kind !== "boss")), 1);
+    if (rest.length === MOST) {
+      const least = Math.min(...rest.map((x) => RANK[x.kind]));
+      if (RANK[kind] < least) return 0;
+      rest.splice(rest.findIndex((x) => RANK[x.kind] === least), 1);
+    }
+    const c: Caption = { id: this.next++, kind, name, text, until: now + seconds * 1000 };
     this.list = [...rest, c];
     this.tell();
     return c.id;

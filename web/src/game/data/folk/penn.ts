@@ -8,7 +8,7 @@ import type { Folk } from "../../systems/dialogue/folk.ts";
 import { askAbout, otherwise } from "./goat.ts";
 
 const ASKS: Choice[] = [
-  { text: "How did I do in the vote?", to: "vote" },
+  { text: "What do the bees make of me?", to: "vote" },
   { text: "Do you really talk to them?", to: "tell" },
   { text: "Slow and quiet. I'll remember.", to: null },
 ];
@@ -16,7 +16,7 @@ const ASKS: Choice[] = [
 export const penn: Folk = {
   id: "penn",
   first: [
-    "Stand still a moment. They like a good look at a new face.",
+    "Stand still a moment. The bees like a good look at a new face.",
     "There. That's you voted on. You can breathe.",
   ],
   start: [{ if: { flag: "cookie" }, to: "after" }, { to: "hello" }],
@@ -28,7 +28,7 @@ export const penn: Folk = {
         "The hives are restless since the castle started singing again.",
         "Smoke and I fall out. Bees and I don't.",
         "The near hive's not speaking to the far hive. I carry messages.",
-        "They've asked me to say you walk too fast.",
+        "The bees have asked me to say you walk too fast.",
       ],
       choices: ASKS,
     },
@@ -37,13 +37,13 @@ export const penn: Folk = {
       lines: [],
       pick: [
         "Smoke and I fall out. Bees and I don't.",
-        "They've forgiven the castle. They've not forgiven Bramble.",
-        "They were out before the light this morning, the lot of them, humming. I'd forgotten they knew that one.",
+        "The bees have forgiven the castle. They've not forgiven Bramble.",
+        "The bees were out before the light this morning, the lot of them, humming. I'd forgotten they knew that one.",
       ],
       choices: ASKS,
     },
     vote: {
-      lines: ["You got in. It was close. Somebody raised the matter of your boots."],
+      lines: ["There was a vote. You got in. It was close. Somebody raised the matter of your boots."],
       choices: [
         { text: "What about my boots?", to: "boots" },
         { text: "What else do they vote on?", to: "motions" },
@@ -71,7 +71,7 @@ export const penn: Folk = {
         "You say it plain. You say the name. They stop a moment. Then they go back to work.",
       ],
       choices: [
-        { text: "Who was the last you told them about?", to: "last" },
+        { text: "Who was the hardest to tell them about?", to: "last" },
         { text: "What did you tell them about me?", to: "me" },
         { text: "It's a good custom.", to: "manners" },
       ],
@@ -122,30 +122,30 @@ export const penn: Folk = {
     { text: "Mabry has a ladder of yours.", to: "ladder", if: { said: "mabry_ladder", notSaid: "penn_ladder", all: [otherwise("penn")] } },
   ],
   remarks: {
-    hurt: ["You're bleeding. Honey on that, and a clean cloth. Don't tell them what it's for."],
+    hurt: ["You're bleeding. Honey on that, and a clean cloth. Don't tell the bees what it's for."],
     storm: ["Come away from the hives in this. They blame whoever's nearest."],
-    rain: ["They don't fly in the rain. They sit in and talk about us."],
-    snow: ["They keep warm by shivering, all in a ball. I've had winters like that."],
-    fog: ["Walk where I walk. They know my boots. They're undecided on yours."],
-    night: ["They're asleep. Every one. If you must shout, go and do it at Bramble."],
-    dawn: ["First one's out. She does a wee circle, to see if we're all still here. We are."],
+    rain: ["The bees don't fly in the rain. They sit in and talk about us."],
+    snow: ["The bees keep warm by shivering, all in a ball. I've had winters like that."],
+    fog: ["Walk where I walk. The bees know my boots. They're undecided on yours."],
+    night: ["The bees are asleep. Every one. If you must shout, go and do it at Bramble."],
+    dawn: ["First bee's out. She does a wee circle, to see if we're all still here. We are."],
   },
   notices: [
-    { id: "goat_truth", if: { said: "goat_truth" }, line: "You told Harl. Good. I knocked and told the bees. They went quiet for him." },
-    { id: "goat_lie", if: { said: "goat_lie" }, line: "I'd to tell the bees about Harrenvale. They know fine it's not true. They've agreed to say nothing." },
-    { id: "goat_share", if: { said: "goat_share" }, line: "I went by Mabry's to ask for my ladder, and stayed for supper. I forgot to ask." },
+    { id: "goat_truth", if: { flag: "after:goat_truth" }, line: "You told Harl. Good. I knocked and told the bees. They went quiet for him." },
+    { id: "goat_lie", if: { flag: "after:goat_lie" }, line: "I'd to tell the bees about Harrenvale. They know fine it's not true. They've agreed to say nothing." },
+    { id: "goat_share", if: { flag: "after:goat_share" }, line: "I went by Mabry's to ask for my ladder, and stayed for supper. I forgot to ask." },
     { id: "falls1", if: { flag: "falls:1" }, line: "I told the bees you were dead. Now I've to go and tell them you're not." },
-    { id: "falls3", if: { flag: "falls:3" }, line: "That's three times I've told them you were dead. They've asked could I save them up." },
+    { id: "falls3", if: { flag: "falls:3" }, line: "The bees have asked could I save up your deaths, and tell them all at once." },
     { id: "bear", if: { killed: [["bear"], 1] }, line: "That bear was into the second hive. They'd like it known they had him worried." },
-    { id: "home", if: { flag: "home" }, line: "You've a house now. Put something flowering by the door. They'll be passing. It's only polite." },
-    { id: "party", if: { flag: "party" }, line: "That's a lot of boots at once. They'll want a meeting." },
-    { id: "away", if: { flag: "away:7" }, line: "You've been gone. They asked after you. One of them did." },
+    { id: "home", if: { flag: "home" }, line: "You've a place of your own now. Put something flowering by it. The bees'll be passing. It's only polite." },
+    { id: "party", if: { flag: "party" }, line: "That's a lot of boots at once. The bees'll want a meeting." },
+    { id: "away", if: { flag: "away:7" }, line: "You've been gone. The bees asked after you. One of them did." },
   ],
-  byes: ["Slower. There you go.", "If one lands on you, be flattered.", "Mind the ladder. No. There isn't one."],
+  byes: ["Slower. There you go.", "If a bee lands on you, be flattered.", "Mind the ladder. No. There isn't one."],
   hails: {
-    day: ["They've stopped talking. They do that when you come by."],
-    morning: ["Good morning. Not so loud. They're only just up."],
+    day: ["The bees have stopped talking. They do that when you come by."],
+    morning: ["Good morning. Not so loud. The bees are only just up."],
     noon: ["Too near dinner to argue. Even with Mabry."],
-    evening: ["They've counted themselves in. You do the same."],
+    evening: ["The bees have counted themselves in. You do the same."],
   },
 };

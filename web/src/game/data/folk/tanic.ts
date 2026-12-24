@@ -43,7 +43,7 @@ export const tanic: Folk = {
     calm_loose: { lines: ["The one Captain Bramble leans on. I have told him. He leans more gently."] },
     calm_one: { lines: ["One. I would notice if it were none."] },
     stone: {
-      lines: ["I keep it in my left pocket. When you go out, I move it to the right. When you come home, I move it back."],
+      lines: ["A stone. I keep it in my left pocket. When you go out, I move it to the right. When you come home, I move it back."],
       choices: [
         { text: "And if I don't come home?", to: "stone_then" },
         { text: "You worry about me.", to: "stone_worry" },
@@ -94,7 +94,7 @@ export const tanic: Folk = {
   },
   topics: [
     { text: "Did Harl's goat come past here?", to: "goat", if: askAbout("tanic") },
-    { text: "Why do you carry that stone?", to: "stone", if: { notSaid: "tanic_stone", all: [otherwise("tanic")] } },
+    { text: "What's that in your pocket, Tanic?", to: "stone", if: { notSaid: "tanic_stone", all: [otherwise("tanic")] } },
     { text: "Do you ever laugh, Tanic?", to: "joke", if: { said: "tanic_stone", notSaid: "tanic_joke", all: [otherwise("tanic")] } },
     { text: "Thank you. For the knife.", to: "thanks", if: { flag: "cookie", said: "tanic_joke", notSaid: "tanic_thanks", all: [otherwise("tanic")] } },
   ],
@@ -108,18 +108,18 @@ export const tanic: Folk = {
     dawn: ["You are early. Or I am late. No. You are early."],
   },
   notices: [
-    { id: "goat_truth", if: { said: "goat_truth" }, line: "Harl asked me how far it is to Mabry's. Thirty-one paces. He had thought it was further." },
-    { id: "goat_lie", if: { said: "goat_lie" }, line: "Harl asked me if it was true, about Harrenvale. I said she had the walk for it. That part is true." },
-    { id: "goat_share", if: { said: "goat_share" }, line: "I hear them from my bench, both at once. As far as I can follow, the miller has eaten the egg." },
+    { id: "goat_truth", if: { flag: "after:goat_truth" }, line: "Harl asked me how far it is to Mabry's. Thirty-one paces. He had thought it was further." },
+    { id: "goat_lie", if: { flag: "after:goat_lie" }, line: "Harl asked me if it was true, about Harrenvale. I said she had the walk for it. That part is true." },
+    { id: "goat_share", if: { flag: "after:goat_share" }, line: "I hear them from my bench, both at once. As far as I can follow, the miller has eaten the egg." },
     { id: "falls1", if: { flag: "falls:1" }, line: "You died. Your supper is cold." },
-    { id: "falls5", if: { flag: "falls:5" }, line: "That is five. I keep a tally. I should like to put it down." },
-    { id: "stone", if: { flag: "stone", level: 4 }, line: "You still carry the stone one. It was meant to last you a week. I am pleased, and a little worried." },
-    { id: "home", if: { flag: "home" }, line: "You have built a bed. Good. Four legs. Three of them the same length." },
+    { id: "falls5", if: { flag: "falls:5" }, line: "You died again. I keep a tally. I should like to put it down." },
+    { id: "stone", if: { flag: "stone", level: 4 }, line: "You still carry stone. It was meant to last you a week. I am pleased, and a little worried." },
+    { id: "home", if: { flag: "home" }, line: "You have a bed of your own now. Good. I counted the stitches. One is not pulling its weight." },
     { id: "party", if: { flag: "party", said: "tanic_stone" }, line: "You have brought friends. I shall need more pockets." },
     { id: "away", if: { flag: "away:7", said: "tanic_stone" }, line: "You were gone some time. I have had to mend the right pocket." },
     { id: "days", if: { flag: "away:7", notSaid: "tanic_stone" }, line: "You were gone some days. I have the number, if you want it." },
   ],
-  byes: ["Your left boot is looser than your right.", "Back before dark, if you can manage it.", "I shall be here. I generally am."],
+  byes: ["Your left boot is looser than your right.", "Come back. I have already counted you.", "I shall be here. I generally am."],
   hails: {
     day: ["You are upright. Good."],
     morning: ["You slept. It shows."],

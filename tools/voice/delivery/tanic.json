@@ -17,7 +17,6 @@
   "I count. Most things are smaller once they have a number. There are four hundred and ten stakes in that palisade. One is loose.": "I count. Most things are smaller once they have a number. There are four hundred and ten stakes in that palisade. One is loose.",
   "The one Captain Bramble leans on. I have told him. He leans more gently.": "[level] The one Captain Bramble leans on. I have told him. He leans more gently.",
   "One. I would notice if it were none.": "[considering] One. [long pause] I would notice if it were none.",
-  "I keep it in my left pocket. When you go out, I move it to the right. When you come home, I move it back.": "I keep it in my left pocket. When you go out, I move it to the right. When you come home, I move it back.",
   "Then it is a stone.": "[long pause] [quietly] Then it is a stone.",
   "I count. It is not the same thing. It is very nearly the same thing.": "I count. It is not the same thing. [long pause] [quietly] It is very nearly the same thing.",
   "I made a joke once. In spring. It was not well attended.": "I made a joke once. In spring. It was not well attended.",
@@ -39,9 +38,6 @@
   "There are eight lanterns. Do not go further than the eighth.": "[quietly] There are eight lanterns. Do not go further than the eighth.",
   "You are early. Or I am late. No. You are early.": "You are early. [considering] Or I am late. [long pause] No. You are early.",
   "Harl asked me how far it is to Mabry's. Thirty-one paces. He had thought it was further.": "Harl asked me how far it is to Mabry's. Thirty-one paces. [short pause] [gently] He had thought it was further.",
-  "That is five. I keep a tally. I should like to put it down.": "That is five. I keep a tally. [quietly] I should like to put it down.",
-  "You still carry the stone one. It was meant to last you a week. I am pleased, and a little worried.": "You still carry the stone one. It was meant to last you a week. I am pleased, and a little worried.",
-  "You have built a bed. Good. Four legs. Three of them the same length.": "You have built a bed. Good. Four legs. Three of them the same length.",
   "You have brought friends. I shall need more pockets.": "You have brought friends. I shall need more pockets.",
   "I shall be here. I generally am.": "I shall be here. I generally am.",
   "You are upright. Good.": "[level] You are upright. Good.",
@@ -56,5 +52,7 @@
   "Captain Bramble sat on it.": "[level] Captain Bramble sat on it.",
   "Harl asked me if it was true, about Harrenvale. I said she had the walk for it. That part is true.": "Harl asked me if it was true, about Harrenvale. I said she had the walk for it. [short pause] That part is true.",
   "You died. Your supper is cold.": "You died. [short pause] Your supper is cold.",
-  "You were gone some time. I have had to mend the right pocket.": "[quietly] You were gone some time. I have had to mend the right pocket."
+  "You were gone some time. I have had to mend the right pocket.": "[quietly] You were gone some time. I have had to mend the right pocket.",
+  "You died again. I keep a tally. I should like to put it down.": "[level] You died again. I keep a tally. [quietly] I should like to put it down.",
+  "Come back. I have already counted you.": "[level] Come back. I have already counted you."
 }

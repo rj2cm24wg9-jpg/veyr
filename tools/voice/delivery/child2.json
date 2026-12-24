@@ -24,7 +24,6 @@
   "There's always supper at Mabry's now. I go round and look sad.": "There's always supper at Mabry's now. [whispers] I go round and look sad.",
   "Are you a ghost? Can ghosts have pie?": "[wary] Are you a ghost? [long pause] Can ghosts have pie?",
   "Does it hurt, when you die? Wren wants to know. I want to know.": "Does it hurt, when you die? Wren wants to know. [long pause] [small voice] I want to know.",
-  "Can we come to your house? We're very small.": "Can we come to your house? [reasonable] We're very small.",
   "Are they all yours?": "[awed] Are they all yours?",
   "I said you'd come back. Wren owes me a carrot.": "I said you'd come back. [proud] Wren owes me a carrot.",
   "Bring a pie! Or anything!": "[calling after] Bring a pie! Or anything!",
@@ -33,5 +32,6 @@
   "It's not mine. I'm minding it.": "[mouth full] It's not mine. I'm minding it.",
   "I'm not tired.": "[sleepy] I'm not tired.",
   "Really?": "[awed] Really?",
-  "He does stand very straight.": "[thoughtful] He does stand very straight."
+  "He does stand very straight.": "[thoughtful] He does stand very straight.",
+  "Can we come and stay at yours? We're very small.": "[hopeful] Can we come and stay at yours? We're very small."
 }

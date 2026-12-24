@@ -33,7 +33,7 @@
   line-height: inherit;
   text-wrap: balance;
   /* the inked edge of the fight's numbers: with no plate it still reads over snow and over a night forest */
-  text-shadow: 1px 0 0 var(--edge), -1px 0 0 var(--edge), 0 1px 0 var(--edge), 0 -1px 0 var(--edge), 1px 1px 0 var(--edge), -1px 1px 0 var(--edge), 1px -1px 0 var(--edge), -1px -1px 0 var(--edge), 0 2px 6px var(--edge);
+  text-shadow: 1px 0 0 var(--edge), -1px 0 0 var(--edge), 0 1px 0 var(--edge), 0 -1px 0 var(--edge), 1px 1px 0 var(--edge), -1px 1px 0 var(--edge), 1px -1px 0 var(--edge), -1px -1px 0 var(--edge), 0 0 4px var(--edge), 0 1px 6px var(--edge);
   animation: vm-fadein var(--t-base) var(--ease-out);
 }
 #root .vm-caption b { color: #f0d79a; }
@@ -44,58 +44,64 @@
   background: rgba(18, 15, 13, 0.82);
   text-shadow: none;
 }
-/* a boss speaks between two gold lines, as a deed's banner does */
+/* a boss speaks between two gold lines, as a deed's banner does; the plate fades only beyond the words */
 #root .vm-caption.is-boss { font-size: 1.1em; color: #fff3d0; }
 #root .vm-caption.is-boss b { font: 700 0.86em/1 var(--font-display); letter-spacing: 0.06em; color: var(--gold); }
 #root .has-plate .vm-caption.is-boss {
-  padding-inline: 28px;
+  --fade: 32px;
+  padding-inline: var(--fade);
   border-block: 1px solid;
-  border-image: linear-gradient(90deg, transparent, rgba(var(--gold-rgb), 0.75) 18% 82%, transparent) 1;
-  background: linear-gradient(90deg, transparent, rgba(18, 15, 13, 0.88) 14% 86%, transparent);
+  border-image: linear-gradient(90deg, transparent, rgba(var(--gold-rgb), 0.75) calc(var(--fade) * 2) calc(100% - var(--fade) * 2), transparent) 1;
+  background: linear-gradient(90deg, transparent, rgba(18, 15, 13, 0.86) var(--fade) calc(100% - var(--fade)), transparent);
 }
 @media (prefers-reduced-motion: reduce) { #root .vm-caption { animation: none; } }
 
-/* phones: the side cards and the turn-your-phone note wait while someone speaks, and with a message up there is room for
-   one line: the boss's, or else the newest */
+/* a tablet held upright: between a tip and the thumbs */
+@media (orientation: portrait) and (min-width: 601px) {
+  #root .vm-captions { bottom: calc(240px + var(--sab)); width: calc(100vw - 140px); }
+}
+
+/* phones: with a message up there is room for one line: the boss's, or else the newest */
 @media (orientation: landscape) and (max-height: 460px) and (pointer: coarse), (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
   #root .vm-captions { --fs: 15px; }
   #root .vm-caption.is-boss { font-size: inherit; }
-  #root .has-plate .vm-caption.is-boss { padding-inline: 16px; }
-  #root:has(.vm-caption) :is(.vm-toy, .vm-meal, .vm-rotate, .vm-lit-way, .vm-loop-pips, .vm-home-entry:not(.vm-home-toggle)) { visibility: hidden; }
+  #root .has-plate .vm-caption.is-boss { --fade: 16px; }
   body:has(.vm-toast, .vm-dawn-won) #root .vm-caption:not(:last-child) { display: none; }
+}
+/* all but the tall ones, upright: the side cards and the turn-your-phone note wait while someone speaks */
+@media (orientation: landscape) and (max-height: 460px) and (pointer: coarse), (orientation: portrait) and (max-width: 600px) and (max-height: 779px) and (pointer: coarse) {
+  #root:has(.vm-caption) :is(.vm-toy, .vm-meal, .vm-rotate, .vm-lit-way, .vm-loop-pips, .vm-home-entry:not(.vm-home-toggle)) { visibility: hidden; }
 }
 /* upright: at the hero's feet, over the interaction button, the plaque or a message */
 @media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
-  #root .vm-captions { bottom: calc(250px + var(--sab)); left: calc((100vw + var(--sal) - var(--sar)) / 2); width: calc(100vw - 32px - var(--sal) - var(--sar)); }
+  #root .vm-captions { --most: 19px; bottom: calc(250px + var(--sab)); left: calc((100vw + var(--sal) - var(--sar)) / 2); width: calc(100vw - 32px - var(--sal) - var(--sar)); }
   #root:where(:has(.vm-guard-read):not(:has(.vm-boss))) .vm-captions { bottom: calc(292px + var(--sab)); }
   #root:has(.vm-caption):has(.vm-prompt) .vm-tip { visibility: hidden; }
 }
 @media (orientation: portrait) and (max-width: 600px) and (min-height: 780px) and (pointer: coarse) {
   :where(body:has(.vm-toast, .vm-dawn-won)) #root .vm-captions { bottom: calc(378px + var(--sab)); }
 }
-/* with the browser's bars up: one line at a time, and the type held in most where the first jobs have a button above it */
+/* with the browser's bars up: one line at a time, and no large type under the first jobs' button */
 @media (orientation: portrait) and (max-width: 600px) and (max-height: 779px) and (pointer: coarse) {
   :where(body:has(.vm-dawn-won)) #root .vm-captions { bottom: calc(264px + var(--sab)); }
-  #root .vm-captions { --most: 19px; }
-  #root:has(.vm-loop-act) .vm-captions { --most: 15px; }
+  #root:where(:has(.vm-loop-act)) .vm-captions { --most: 15px; }
   #root .vm-caption:not(:last-child) { display: none; }
-  #root:has(.vm-caption):has(.has-party) .vm-tracker > span { visibility: hidden; }
+  #root:has(.vm-caption) .vm-tracker > span { visibility: hidden; }
 }
 /* sideways: over the hero's head, under a message. A banner takes that place, and they go over it, or under it if they must */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse) {
   #root .vm-captions { top: calc(106px + var(--sat)); bottom: auto; left: calc((100vw + var(--sal) - var(--sar) - 40px) / 2); width: calc(100vw - 456px - var(--sal) - var(--sar)); }
   #root:where(:has(.vm-toast)) .vm-captions { top: calc(148px + var(--sat)); }
-  #root:where(:has(.vm-banner)) .vm-captions { top: calc(58px + var(--sat)); }
+  #root:where(:has(.vm-banner)) .vm-captions { --most: 17px; top: calc(58px + var(--sat)); }
   #root:where(:has(.vm-banner):has(.vm-toast, .vm-boss)) .vm-captions { top: calc(190px + var(--sat)); }
   #root:has(.vm-banner):has(.vm-caption) .vm-tracker > span { visibility: hidden; }
-  #root:has(.vm-banner, .vm-prompt) .vm-caption:not(:last-child) { display: none; }
+  #root:has(.vm-banner, .vm-prompt) .vm-caption:not(:last-child), #root .is-l .vm-caption:not(:last-child) { display: none; }
 }
 /* the smaller phones, sideways: one line at a time, beside a tip or the plaque, and no large type under a message */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
   #root .vm-captions { top: calc(98px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar)) / 2); width: calc(100vw - 392px - var(--sal) - var(--sar)); }
   #root:where(:has(.vm-guard-read, .vm-tip):not(:has(.vm-boss))) .vm-captions { top: calc(74px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar) + 54px) / 2); width: calc(100vw - 446px - var(--sal) - var(--sar)); }
-  #root:where(:has(.vm-toast)) .vm-captions { top: calc(172px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar) - 40px) / 2); width: calc(100vw - 456px - var(--sal) - var(--sar)); }
-  #root:has(.vm-toast) .vm-captions { --most: 17px; }
+  #root:where(:has(.vm-toast)) .vm-captions { --most: 17px; top: calc(172px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar) - 40px) / 2); width: calc(100vw - 456px - var(--sal) - var(--sar)); }
   #root:has(.vm-caption) :is(.vm-tracker, .vm-loop-body) > span { visibility: hidden; }
   #root .vm-caption:not(:last-child) { display: none; }
 }
@@ -113,10 +119,18 @@
 #root .vm-captions.is-sample {
   position: relative;
   inset: auto;
+  z-index: auto;
   transform: none;
   width: auto;
   min-height: 84px;
   align-content: center;
   border-radius: var(--r-lg);
   background: url(/art/keyart-sm.webp) center / cover;
+}
+/* the rows there: room for the longest label, choices as wide as the sliders, and all of it big enough for a thumb */
+#root .vm-field .vm-vol:not(.vm-camera-range) > span { width: 84px; }
+#root .vm-vol .vm-seg { flex: 1; }
+@media (pointer: coarse) {
+  #root .vm-vol { margin-top: 0; }
+  #root .vm-vol input { height: 44px; }
 }

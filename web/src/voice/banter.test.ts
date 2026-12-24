@@ -182,6 +182,15 @@ describe("choosing", () => {
     assert.equal(v.said.length, 3);
     assert.deepEqual(told, []);
   });
+  it("leaves a friend's scene to them when it is about something that has not happened to you", () => {
+    const theirs = { ...TWO, when: { said: "goat_share" } };
+    for (const mine of [false, true]) {
+      const b = new Banter([theirs], ["two"], stream()), v = near();
+      b.cue("two");
+      run(b, v, 12, ctx({ said: () => mine }));
+      assert.equal(v.said.length, mine ? 3 : 0);
+    }
+  });
 });
 
 describe("lintScenes", () => {

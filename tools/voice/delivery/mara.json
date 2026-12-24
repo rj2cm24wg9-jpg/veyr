@@ -16,7 +16,6 @@
   "That's The Shelf. Things folk have brought me back broken, and who did it.": "[grim pride] That's The Shelf. Things folk have brought me back broken, and who did it.",
   "Nine of those are Bramble.": "[flat] Nine of those are Bramble.",
   "Leaning. He leans on them. I've told him it's a weapon, not a husband.": "[exasperated] Leaning. He leans on them. I've told him it's a weapon, not a husband.",
-  "The one like a question mark. He swore it was a troll. Then he came back and ordered a gate.": "The one like a question mark. He swore it was a troll. Then he came back and ordered a gate.",
   "Top left. The wee hinge. I was eight. My mother never said a word. She just put up a shelf.": "[quieter] Top left. The wee hinge. I was eight. [short pause] My mother never said a word. She just put up a shelf.",
   "See that you do. There's a space. I'm not saying anything. I'm just saying there's a space.": "[dry] See that you do. There's a space. I'm not saying anything. I'm just saying there's a space.",
   "Once. A door knocker. Lovely thing, it was. Folk kept using it.": "Once. A door knocker. Lovely thing, it was. [long pause] [disgusted] Folk kept using it.",
@@ -29,15 +28,12 @@
   "Rain. Everything I own is rusting, and I can hear it.": "[bitter] Rain. Everything I own is rusting, and I can hear it.",
   "Snow. The one time of year folk want to stand next to me.": "[dry] Snow. The one time of year folk want to stand next to me.",
   "Shout before you come up behind me in this. I've a hammer.": "[warning] Shout before you come up behind me in this. I've a hammer.",
-  "In or out. Just shut the door.": "[tense] In or out. Just shut the door.",
   "You're early. The fire's not up, and neither am I.": "[hoarse] You're early. The fire's not up, and neither am I.",
   "I heard a noise at Mabry's last night, and went over with the hammer. It was laughing. Just laughing.": "I heard a noise at Mabry's last night, and went over with the hammer. It was laughing. Just laughing.",
   "Heard you died. Did the blade hold?": "Heard you died. [short pause] [concerned] Did the blade hold?",
-  "Three times, now. It's not the sword. I've checked the sword.": "Three times, now. It's not the sword. I've checked the sword.",
   "Empty hands. Right. What did you bend, and where is it?": "[suspicious] Empty hands. Right. What did you bend, and where is it?",
   "Is that flint? At your age?": "[appalled] Is that flint? [short pause] At your age?",
   "There's goblin in your crossguard. Get that out before it sets. It's worse than porridge.": "[disgusted] There's goblin in your crossguard. Get that out before it sets. It's worse than porridge.",
-  "I hear you built yourself a bed. Were they my nails? Then it'll outlive you.": "I hear you built yourself a bed. Were they my nails? [satisfied] Then it'll outlive you.",
   "There's more of you now. Do they break things as well?": "[wary] There's more of you now. Do they break things as well?",
   "You've been a while. I'd sharpened a thing for you. Then I'd to sharpen it again.": "[gruff] You've been a while. I'd sharpened a thing for you. Then I'd to sharpen it again.",
   "Point it away from yourself.": "[dry] Point it away from yourself.",
@@ -63,5 +59,7 @@
   "Harl was in. Stood there and never said a word. I ended up telling him about an egg.": "[gruff] Harl was in. Stood there and never said a word. I ended up telling him about an egg.",
   "Harl wanted a helmet for her, with holes for the horns. So I made it. One's squint. That's the goat, not me.": "[defensive] Harl wanted a helmet for her, with holes for the horns. So I made it. One's squint. [short pause] That's the goat, not me.",
   "No armour. I've put more iron round a bucket.": "[flat] No armour. I've put more iron round a bucket.",
-  "Three times.": "[long pause] Three times."
+  "The one like a question mark. Some fella swore it was a troll. Then he came back and ordered a gate.": "The one like a question mark. Some fella swore it was a troll. Then he came back and ordered a gate.",
+  "I'm away in. Whatever it is, it'll still be bent in the morning.": "[tired] I'm away in. Whatever it is, it'll still be bent in the morning.",
+  "I hear you've made yourself a bed. Not a nail in it. It shows.": "I hear you've made yourself a bed. Not a nail in it. It shows."
 }

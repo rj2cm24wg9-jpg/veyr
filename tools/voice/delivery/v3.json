@@ -13,7 +13,6 @@
   "And then it was breakfast, pet.": "[innocent] And then it was breakfast, pet.",
   "I'm ninety-four. I can stop anywhere.": "[pleasantly] I'm ninety-four. I can stop anywhere.",
   "That's the idea, pet.": "[softly] That's the idea, pet.",
-  "It is Penn's ladder. I'm using it.": "[pleased] It is Penn's ladder. I'm using it.",
   "For having.": "[serene] For having.",
   "And then what would he come round about?": "[quietly] And then what would he come round about?",
   "A goat? No. No goats here. What's a goat?": "[innocent] A goat? No. No goats here. What's a goat?",
@@ -43,9 +42,7 @@
   "The Black Knight's beaten. I danced with him once. Or his horse. It was dark.": "The Black Knight's beaten. [dreamily] I danced with him once. Or his horse. It was dark.",
   "The old king's down for good, they say. He owed my grandmother a goose.": "The old king's down for good, they say. [indignant] He owed my grandmother a goose.",
   "You went and died, and nobody thought to tell me. I'd to hear it from a bee.": "[offended] You went and died, and nobody thought to tell me. I'd to hear it from a bee.",
-  "Three times dead? I've only managed it twice.": "[impressed] Three times dead? I've only managed it twice.",
   "You've shoulders, now. You'd none of those when you came.": "[eyeing you] You've shoulders, now. You'd none of those when you came.",
-  "You've a roof of your own. Have me round. I'll stay till I'm carried out.": "You've a roof of your own. Have me round. [sly] I'll stay till I'm carried out.",
   "Look at you all. Which of you is spoken for? I'm only asking. I'm eighty-one.": "[delighted] Look at you all. Which of you is spoken for? I'm only asking. I'm eighty-one.",
   "I thought you'd died, pet. Then I thought, no. Somebody would have enjoyed telling me.": "I thought you'd died, pet. Then I thought, no. Somebody would have enjoyed telling me.",
   "Come back. I've not told you about the trousers.": "[calling after] Come back. I've not told you about the trousers.",
@@ -76,5 +73,9 @@
   "I was using it last spring.": "[serene] I was using it last spring.",
   "The kind there's too much of.": "[sly] The kind there's too much of.",
   "Eleven years. Then he sneezed.": "[confiding] Eleven years. [short pause] Then he sneezed.",
-  "Hear that? Still hoarse, poor man.": "[knowing] Hear that? Still hoarse, poor man."
+  "Hear that? Still hoarse, poor man.": "[knowing] Hear that? Still hoarse, poor man.",
+  "Penn? I've had his ladder these forty years. I'm using it.": "[airily] Penn? I've had his ladder these forty years. I'm using it.",
+  "You've seen Harl, then. Don't tell me how he took it. No. Tell me.": "You've seen Harl, then. Don't tell me how he took it. No. Tell me.",
+  "Dead again, pet? I've only managed it twice.": "[airily] Dead again, pet? I've only managed it twice.",
+  "You've a place of your own. Have me round. I'll stay till I'm carried out.": "[delighted] You've a place of your own. Have me round. I'll stay till I'm carried out."
 }

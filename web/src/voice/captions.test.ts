@@ -64,6 +64,18 @@ test("two lines at most: the oldest makes way, and a boss's after anyone else's"
   assert.deepEqual(texts(c), ["Finlay", "Odo"]);
 });
 
+test("a sound makes way for words, and never takes their place", () => {
+  const c = set("all");
+  c.show("near", "Mara", "Mara", 5, 0);
+  c.show("sound", "", "A wolf howls", 5, 0);
+  c.show("sound", "", "Thunder", 5, 0);
+  assert.deepEqual(texts(c), ["Mara", "Thunder"], "one sound at a time");
+  c.show("near", "Odo", "Odo", 5, 0);
+  assert.deepEqual(texts(c), ["Mara", "Odo"]);
+  assert.equal(c.show("sound", "", "Thunder", 5, 0), 0);
+  assert.deepEqual(texts(c), ["Mara", "Odo"]);
+});
+
 test("a line goes when its time is up, or when it is taken down, and never says nothing", () => {
   const c = new Captions();
   const id = c.show("near", "Mara", "Mind the sparks.", 2, 1000);

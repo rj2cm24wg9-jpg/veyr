@@ -9,7 +9,7 @@ import type { Folk } from "../../systems/dialogue/folk.ts";
 const LOOK: Choice = { text: "I'll keep an eye out for her.", to: "on" };
 /** what may be talked about once it is settled, however it was */
 const HOME: Choice[] = [
-  { text: "What was that about an egg?", to: "egg", if: { notSaid: "harl_egg" } },
+  { text: "How was your day, Harl?", to: "egg", if: { notSaid: "harl_egg" } },
   { text: "Tell me about Agnes.", to: "about" },
   { text: "Look after yourself, Harl.", to: null },
 ];
@@ -22,15 +22,18 @@ export const harl: Folk = {
     "Sorry. Harl. I'm Harl. I should have started with that.",
   ],
   start: [
-    { if: { said: "goat_truth" }, to: "home_truth" },
-    { if: { said: "goat_lie" }, to: "home_lie" },
-    { if: { said: "goat_share" }, to: "home_share" },
+    { if: { flag: "after:goat_truth" }, to: "home_truth" },
+    { if: { flag: "after:goat_lie" }, to: "home_lie" },
+    { if: { flag: "after:goat_share" }, to: "home_share" },
+    { if: { said: "goat_truth" }, to: "told_truth" },
+    { if: { said: "goat_lie" }, to: "told_lie" },
+    { if: { said: "goat_share" }, to: "told_share" },
     { if: { said: "goat_on" }, to: "wait" },
     { to: "ask" },
   ],
   nodes: {
     ask: {
-      lines: ["She's called Agnes. Four days, now. And her rope's not chewed. It's untied."],
+      lines: ["It's my goat, Agnes. Four days, now. And her rope's gone with her. Not chewed. Untied."],
       choices: [
         LOOK,
         { text: "Untied? Who by?", to: "untied" },
@@ -72,7 +75,7 @@ export const harl: Folk = {
       ],
       choices: [
         { text: "Did you talk to her much?", to: "about_talk" },
-        { text: "Was she happy, do you think?", to: "about_happy" },
+        { text: "Was she happy, do you think?", to: "about_happy", if: { notSaid: "goat_done" } },
         { text: "She sounds like a handful.", to: "about_will" },
       ],
     },
@@ -110,7 +113,7 @@ export const harl: Folk = {
       lines: ["So I ate it. And it was fine. It was a perfectly good egg.", "That's the story."],
       choices: [
         { text: "I'm glad you told me.", to: "egg_glad" },
-        { text: "I'll find her, Harl.", to: "egg_find", if: { notSaid: "goat_done" } },
+        { text: "I'll find her, Harl.", to: "egg_find", if: { notSaid: "goat_found" } },
       ],
       effect: { remember: ["harl_egg"] },
     },
@@ -121,14 +124,15 @@ export const harl: Folk = {
       lines: ["You've found her? Is she hurt? Is she asking for me?"],
       choices: [
         { text: "She's moved in with Mabry.", to: "truth" },
-        { text: "She's joined the watch at Harrenvale.", to: "lie" },
+        { text: "She's joined the watch at Harrenvale.", to: "lie", if: { flag: "gate" } },
+        { text: "She's joined the watch at Harrenvale.", to: "lie_shut", if: { notFlag: "gate" } },
         { text: "Go to Mabry's for your supper.", to: "share" },
         { text: "Give me a moment, Harl.", to: "found_wait" },
       ],
     },
     found_wait: { lines: ["Aye. Aye, take your time. Is that it?"] },
     truth: {
-      lines: ["Moved in.", "Did she take her rope?"],
+      lines: ["Moved in.", "And she took her rope?"],
       choices: [{ text: "She took her rope.", to: "truth_end" }],
     },
     truth_end: {
@@ -141,6 +145,10 @@ export const harl: Folk = {
     },
     lie: {
       lines: ["The watch. Agnes.", "The watch at Harrenvale?"],
+      choices: [{ text: "They sent for her specially.", to: "lie_hat" }],
+    },
+    lie_shut: {
+      lines: ["The watch. Agnes.", "With the gate shut?"],
       choices: [{ text: "They sent for her specially.", to: "lie_hat" }],
     },
     lie_hat: {
@@ -177,6 +185,9 @@ export const harl: Folk = {
       lines: ["Gaps. Right. How long is a gap?"],
       effect: { remember: ["goat_done", "goat_share"], note: "Harl has gone to Mabry's for his supper" },
     },
+    told_truth: { hub: true, lines: ["I'm choosing a turnip. Not the biggest. I'd not want to look desperate."], choices: HOME },
+    told_lie: { hub: true, lines: ["I've told nine people already. One of them was a post."], choices: HOME },
+    told_share: { hub: true, lines: ["I'm not sitting down. It's the good shirt. Is it supper time yet?"], choices: HOME },
     home_truth: {
       hub: true,
       lines: [],
@@ -220,13 +231,13 @@ export const harl: Folk = {
   news: {
     cookie: "The castle's stopped. I slept the whole night. I dreamed about soup. I'd like to go back.",
     bram: "The Warden's down, they say. There's a wind off the forest now, and it's only wind.",
-    boe: "That hound's finished, they say, at the kennels. I've moved the dresser off the door. I'd been using the window.",
+    boe: "That hound's finished, they say, at the kennels. I've put the poker back by the fire. It had been in the bed.",
     finlay: "The Black Knight's beaten. My gran used him to make me eat my greens. Forty years. For nothing.",
     grave_king: "The dead king's dead. Properly, this time. I'd to have it explained to me twice.",
   },
   notices: [
     { id: "falls1", if: { flag: "falls:1" }, line: "They told me you were dead. I said no, you'd have mentioned it." },
-    { id: "falls3", if: { flag: "falls:3" }, line: "That's three times I've ironed my good shirt for you. I'm not complaining. It needed it." },
+    { id: "falls3", if: { flag: "falls:3" }, line: "I keep ironing my good shirt for you. I'm not complaining. It needed it." },
     { id: "home", if: { flag: "home" }, line: "You've built a place. Is it quiet? They start quiet." },
     { id: "party", if: { flag: "party" }, line: "You've got pals. That's the way. Do any of them like eggs?" },
     { id: "away", if: { flag: "away:7" }, line: "You're back. Good. Where had I got to?" },

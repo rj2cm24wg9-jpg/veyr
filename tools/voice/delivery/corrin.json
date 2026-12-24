@@ -27,16 +27,12 @@
   "First customer of the day. That's lucky. For one of us.": "[yawning] First customer of the day. That's lucky. For one of us.",
   "You told Harl straight, so. He came in after and bought a turnip. One turnip. I let him haggle.": "[softly] You told Harl straight, so. He came in after and bought a turnip. One turnip. I let him haggle.",
   "Harl has me sending parcels to her at Harrenvale. I take them the long way round, out of respect. It's thirty paces.": "Harl has me sending parcels to her at Harrenvale. I take them the long way round, out of respect. It's thirty paces.",
-  "I've sold Harl and Mabry a second chair. I didn't even lie about it.": "[fondly] I've sold Harl and Mabry a second chair. I didn't even lie about it.",
   "They told me you were dead! I'd a sale on, in your memory. It went very well.": "[delighted] They told me you were dead! I'd a sale on, in your memory. It went very well.",
   "I've had to stop the sales when you die. People were waiting for them.": "[regretful] I've had to stop the sales when you die. People were waiting for them.",
   "You've no armour on. I'm saying nothing. I'm only standing beside some leather.": "[airily] You've no armour on. I'm saying nothing. I'm only standing beside some leather.",
   "You're jingling. It's a lovely sound. Bring it over here to me.": "[blissful] You're jingling. [short pause] It's a lovely sound. Bring it over here to me.",
-  "You've a house! A house needs things. I'm only passing on what the house told me.": "You've a house! A house needs things. [innocent] I'm only passing on what the house told me.",
   "There you are! I'd a thing put by for you. I've sold it. But I'd it put by.": "There you are! I'd a thing put by for you. I've sold it. But I'd it put by.",
-  "Tell nobody what you paid!": "[calling after] Tell nobody what you paid!",
   "Come back with friends! Rich ones.": "Come back with friends! Rich ones.",
-  "My best price, that, and my worst mistake.": "[cheerfully] My best price, that, and my worst mistake.",
   "Last one! Last one again tomorrow!": "[calling] Last one! Last one again tomorrow!",
   "Everything's new today! To you.": "[bright] Everything's new today! To you.",
   "I'm not asleep. I'm resting the stock.": "[drowsy] I'm not asleep. I'm resting the stock.",
@@ -56,5 +52,6 @@
   "What leather? Oh, that leather. That's only put by, six years now, in case a hunter might want it.": "[too quickly] What leather? [short pause] Oh, that leather. That's only put by, six years now, in case a hunter might want it.",
   "She'd her own rope. I've lent on less.": "[reasonable] She'd her own rope. I've lent on less.",
   "You've friends! Then I've the last one of everything. One each.": "[overjoyed] You've friends! Then I've the last one of everything. One each.",
-  "Still cold, though.": "[desperate] Still cold, though."
+  "Still cold, though.": "[desperate] Still cold, though.",
+  "I've sold Harl and Mabry a second chair. I even told them about the leg.": "I've sold Harl and Mabry a second chair. I even told them about the leg."
 }

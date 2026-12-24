@@ -2832,6 +2832,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function tendNight(dt: number) {
     const night = isNightHour(hour);
     if (night && !wasNight) dusks++;
+    if (!night && wasNight) codex.dn = codex.dl?.length; // kept with the journal's next save
     wasNight = night;
     nightT -= dt;
     if (nightT > 0) return;
@@ -4398,6 +4399,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       factOf(f, {
         falls: Math.max(deaths, codex.falls), away, bare: !equippedDefs().some((it) => it.kind === "armour" && it.slot !== "off"),
         unarmed: mainWeapon().id === "wpn_fists", stone: mainWeapon().id.startsWith("wpn_stone_"), party: !!online?.remotes.size, home: homeReady && !!homesteadBed(homestead),
+        after: (m) => (codex.dl ?? []).slice(0, codex.dn ?? 0).includes(m),
       }) ?? ((f === "night_foes" && nightHere()) || !!(flags as Record<string, boolean>)[f] || !!worldFlags[f]),
     said: dlgSaid,
     questDone: (id) => isDone(quests, id),
@@ -7985,9 +7987,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "close":
         if (mode === "bag" || mode === "pause" || mode === "shop" || mode === "journal" || mode === "map") mode = "play";
         else if (mode === "talk") {
-          // with replies still to come, straight to them: a talk is never left with neither words nor answers
+          // past the words to the replies, if there are any to come; from the replies, away
           talkQueue = talkChoices.length ? talkQueue.slice(-1) : [];
-          advanceTalk();
+          if (talkQueue.length) advanceTalk();
+          else closeTalk();
         }
         push();
         return;
@@ -9861,6 +9864,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       } catch { /* storage is optional */ }
       codex = loadCodex(codexId);
       away = codex.at ? (Date.now() - codex.at) / 864e5 : 0;
+      if (away >= 1) codex.dn = codex.dl?.length;
       // GP-maker: a shared realm that keeps a craft count heals by it; single player and older realms keep the codex
       realmCrafts = !realm.solo && typeof c.crafts === "number" && Number.isFinite(c.crafts) ? Math.max(0, Math.floor(c.crafts)) : null;
       hunger = readHunger(codex.hu);

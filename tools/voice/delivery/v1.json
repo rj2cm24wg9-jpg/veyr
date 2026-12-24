@@ -2,7 +2,6 @@
   "Have you seen a goat? Brown. Two horns. One of them's a bit wrong.": "[hopeful] Have you seen a goat? Brown. Two horns. One of them's a bit wrong.",
   "She looks at you like you've let the whole family down.": "[earnest] She looks at you like you've let the whole family down.",
   "Sorry. Harl. I'm Harl. I should have started with that.": "[flustered] Sorry. Harl. I'm Harl. [short pause] I should have started with that.",
-  "She's called Agnes. Four days, now. And her rope's not chewed. It's untied.": "[worried] She's called Agnes. Four days, now. And her rope's not chewed. It's untied.",
   "That's what I said to Penn. He said it was a mystery. He couldn't look at me.": "[baffled] That's what I said to Penn. He said it was a mystery. He couldn't look at me.",
   "Every night, from the step. She used to sigh, so I'd know she was listening.": "[fond] Every night, from the step. She used to sigh, so I'd know she was listening.",
   "Would you? That's good of you. I'll tell her you were asking. When she's back.": "[moved] Would you? That's good of you. I'll tell her you were asking. When she's back.",
@@ -26,7 +25,6 @@
   "It was. It was a good egg.": "[content] It was. It was a good egg.",
   "You've found her? Is she hurt? Is she asking for me?": "[breathless] You've found her? Is she hurt? [short pause] [small voice] Is she asking for me?",
   "Moved in.": "[long pause] [flat] Moved in.",
-  "Did she take her rope?": "[small voice] Did she take her rope?",
   "Then she means it.": "[quietly] Then she means it.",
   "I do go on a bit. My mother used to say. You're meant to leave gaps.": "[rueful] I do go on a bit. My mother used to say. You're meant to leave gaps.",
   "I might go by, now and then, with a turnip. I'd not say anything. I'd just have the turnip.": "I might go by, now and then, with a turnip. I'd not say anything. I'd just have the turnip.",
@@ -60,7 +58,6 @@
   "The Black Knight's beaten. My gran used him to make me eat my greens. Forty years. For nothing.": "[flat] The Black Knight's beaten. My gran used him to make me eat my greens. Forty years. For nothing.",
   "The dead king's dead. Properly, this time. I'd to have it explained to me twice.": "The dead king's dead. Properly, this time. I'd to have it explained to me twice.",
   "They told me you were dead. I said no, you'd have mentioned it.": "They told me you were dead. [reasonable] I said no, you'd have mentioned it.",
-  "That's three times I've ironed my good shirt for you. I'm not complaining. It needed it.": "That's three times I've ironed my good shirt for you. [kindly] I'm not complaining. It needed it.",
   "You've built a place. Is it quiet? They start quiet.": "[gently] You've built a place. Is it quiet? They start quiet.",
   "You've got pals. That's the way. Do any of them like eggs?": "[pleased] You've got pals. That's the way. [hopeful] Do any of them like eggs?",
   "You're back. Good. Where had I got to?": "[warmly] You're back. Good. Where had I got to?",
@@ -92,5 +89,12 @@
   "Aye. Aye, take your time. Is that it?": "[breathless] Aye. Aye, take your time. Is that it?",
   "She'll have made sergeant by now. She used to send me to my bed.": "[proud] She'll have made sergeant by now. She used to send me to my bed.",
   "Agnes is asleep before I've my boots off. That's how you know she's happy.": "[content] Agnes is asleep before I've my boots off. That's how you know she's happy.",
-  "That hound's finished, they say, at the kennels. I've moved the dresser off the door. I'd been using the window.": "[relieved] That hound's finished, they say, at the kennels. I've moved the dresser off the door. I'd been using the window."
+  "It's my goat, Agnes. Four days, now. And her rope's gone with her. Not chewed. Untied.": "[worried] It's my goat, Agnes. Four days, now. And her rope's gone with her. Not chewed. Untied.",
+  "And she took her rope?": "[quietly] And she took her rope?",
+  "With the gate shut?": "[puzzled] With the gate shut?",
+  "I'm choosing a turnip. Not the biggest. I'd not want to look desperate.": "[considering] I'm choosing a turnip. Not the biggest. I'd not want to look desperate.",
+  "I've told nine people already. One of them was a post.": "[proud] I've told nine people already. One of them was a post.",
+  "I'm not sitting down. It's the good shirt. Is it supper time yet?": "[nervous] I'm not sitting down. It's the good shirt. Is it supper time yet?",
+  "That hound's finished, they say, at the kennels. I've put the poker back by the fire. It had been in the bed.": "That hound's finished, they say, at the kennels. I've put the poker back by the fire. [sheepish] It had been in the bed.",
+  "I keep ironing my good shirt for you. I'm not complaining. It needed it.": "[mildly] I keep ironing my good shirt for you. I'm not complaining. It needed it."
 }

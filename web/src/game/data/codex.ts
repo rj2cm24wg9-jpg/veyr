@@ -99,6 +99,8 @@ export type Codex = {
   en?: string[];
   /** NPC-03: what has been said in conversations with replies (dialogue memories) */
   dl?: string[];
+  /** VOICE-03: how many of those had been said by this morning: a night has passed since each */
+  dn?: number;
   /** VOICE-02: conversations overheard (scene ids, voice/scenes) */
   vo?: string[];
   /** bounties: board stamp, the three picked, progress and which are paid */

@@ -31,13 +31,9 @@
   "Snow shows you what's been round the wall in the night. I've stopped looking.": "[uneasy] Snow shows you what's been round the wall in the night. I've stopped looking.",
   "That's another night nobody got in. I'll write it down. I like writing that one.": "[tired and glad] That's another night nobody got in. I'll write it down. I like writing that one.",
   "I've closed the file on the goat. I've opened a small one on Harl. I'm to look in.": "[officially] I've closed the file on the goat. [quieter] I've opened a small one on Harl. I'm to look in.",
-  "Harl says she's joined the watch at Harrenvale. I've written to ask if I outrank her. They're looking into it.": "[strained] Harl says she's joined the watch at Harrenvale. I've written to ask if I outrank her. They're looking into it.",
   "I stand at Mabry's window of an evening, now. The three of them round that fire. For security.": "I stand at Mabry's window of an evening, now. The three of them round that fire. [stiffly] For security.",
   "I'd you down as dead. There's a form for that. There's no form for this.": "[flustered] I'd you down as dead. There's a form for that. There's no form for this.",
-  "That's four times I've written you up as deceased. I've started leaving the date off.": "[tactful] That's four times I've written you up as deceased. I've started leaving the date off.",
-  "Five wolves. I've drawn you a certificate. The wolf on it came out a bit like a horse.": "[proudly] Five wolves. I've drawn you a certificate. The wolf on it came out a bit like a horse.",
   "You're better at this than I am. I've not minuted that.": "[low] You're better at this than I am. I've not minuted that.",
-  "I've put your roof on my round. It adds four minutes. I was glad of them.": "I've put your roof on my round. It adds four minutes. [quietly] I was glad of them.",
   "That many of you is a gathering. A gathering wants a permit. Stay as long as you like.": "[officially] That many of you is a gathering. A gathering wants a permit. [softer] Stay as long as you like.",
   "You've been gone. I kept the gate. Well. I kept near the gate.": "You've been gone. I kept the gate. [short pause] Well. I kept near the gate.",
   "Dismissed. Please.": "[commanding] Dismissed. [short pause] [small voice] Please.",
@@ -72,5 +68,6 @@
   "You're wounded. Sit down. I'll stand guard over you. Facing the other way.": "[commanding] You're wounded. Sit down. I'll stand guard over you. [short pause] [weaker] Facing the other way.",
   "I've guarded the gate in this fog for two hours. It turns out it's Edda's.": "[sheepish] I've guarded the gate in this fog for two hours. It turns out it's Edda's.",
   "If I shout run, you run. If I stop shouting, run faster.": "[confiding] If I shout run, you run. [short pause] If I stop shouting, run faster.",
-  "No armour? I've a spear, and I still go the long way round Edda's rabbit.": "[awed] No armour? I've a spear, and I still go the long way round Edda's rabbit."
+  "No armour? I've a spear, and I still go the long way round Edda's rabbit.": "[awed] No armour? I've a spear, and I still go the long way round Edda's rabbit.",
+  "I keep writing you up as deceased. I've started leaving the date off.": "[officially] I keep writing you up as deceased. I've started leaving the date off."
 }

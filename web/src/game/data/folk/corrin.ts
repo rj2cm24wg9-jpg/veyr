@@ -109,7 +109,7 @@ export const corrin: Folk = {
   topics: [
     { text: "Harl's lost his goat.", to: "goat", if: askAbout("corrin") },
     { text: "What if the road never opens?", to: "road", if: { notFlag: "gate", notSaid: "corrin_road", all: [otherwise("corrin")] } },
-    { text: "Who's the good leather for?", to: "leather", if: { said: "corrin_honest", notSaid: "corrin_leather", all: [otherwise("corrin")] } },
+    { text: "What's that leather at the back?", to: "leather", if: { said: "corrin_honest", notSaid: "corrin_leather", all: [otherwise("corrin")] } },
   ],
   remarks: {
     hurt: ["You're hurt! I've a bandage. It's the last one. I've forty. Sit down."],
@@ -121,18 +121,18 @@ export const corrin: Folk = {
     dawn: ["First customer of the day. That's lucky. For one of us."],
   },
   notices: [
-    { id: "goat_truth", if: { said: "goat_truth" }, line: "You told Harl straight, so. He came in after and bought a turnip. One turnip. I let him haggle." },
-    { id: "goat_lie", if: { said: "goat_lie" }, line: "Harl has me sending parcels to her at Harrenvale. I take them the long way round, out of respect. It's thirty paces." },
-    { id: "goat_share", if: { said: "goat_share" }, line: "I've sold Harl and Mabry a second chair. I didn't even lie about it." },
+    { id: "goat_truth", if: { flag: "after:goat_truth" }, line: "You told Harl straight, so. He came in after and bought a turnip. One turnip. I let him haggle." },
+    { id: "goat_lie", if: { flag: "after:goat_lie" }, line: "Harl has me sending parcels to her at Harrenvale. I take them the long way round, out of respect. It's thirty paces." },
+    { id: "goat_share", if: { flag: "after:goat_share" }, line: "I've sold Harl and Mabry a second chair. I even told them about the leg." },
     { id: "falls1", if: { flag: "falls:1" }, line: "They told me you were dead! I'd a sale on, in your memory. It went very well." },
     { id: "falls3", if: { flag: "falls:3" }, line: "I've had to stop the sales when you die. People were waiting for them." },
     { id: "bare", if: { flag: "bare", level: 3 }, line: "You've no armour on. I'm saying nothing. I'm only standing beside some leather." },
     { id: "rich", if: { has: ["coin_crown", 150] }, line: "You're jingling. It's a lovely sound. Bring it over here to me." },
-    { id: "home", if: { flag: "home" }, line: "You've a house! A house needs things. I'm only passing on what the house told me." },
+    { id: "home", if: { flag: "home" }, line: "You've a place of your own! A place needs things. I'm only passing on what it told me." },
     { id: "party", if: { flag: "party" }, line: "You've friends! Then I've the last one of everything. One each." },
     { id: "away", if: { flag: "away:7" }, line: "There you are! I'd a thing put by for you. I've sold it. But I'd it put by." },
   ],
-  byes: ["Tell nobody what you paid!", "Come back with friends! Rich ones.", "My best price, that, and my worst mistake."],
+  byes: ["Tell nobody my prices!", "Come back with friends! Rich ones.", "Go on, so. Tomorrow's prices are worse!"],
   hails: {
     day: ["Last one! Last one again tomorrow!"],
     morning: ["Everything's new today! To you."],

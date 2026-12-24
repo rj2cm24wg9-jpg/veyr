@@ -21,7 +21,7 @@ export function Captions({ mode }: { mode: Hud["mode"] }) {
   const lines = useSyncExternalStore(captions.subscribe, captions.snapshot);
   const settings = useSettings();
   if (mode !== "play" && mode !== "dead") return null;
-  // a boss's line stays nearest the foot of the screen, and where there is room for only one (captions.css) it is the one left
+  // a boss's line comes last: where there is room for only one (captions.css), it is the one left
   const boss = (c: Caption) => Number(c.kind === "boss");
   // There before the first line, or a screen reader would miss it. A log and not a status: those are the game's own messages
   // (scripts/open-world-loop.mjs reads them).
@@ -55,22 +55,22 @@ export function SubtitlesField() {
     <div className="vm-field">
       <label>Subtitles</label>
       <Choice label="Who gets subtitles" of={WHO} value={settings.show} pick={(show) => captions.change({ show })} />
+      <p>A boss's words always show. Everyone adds the people you can hear but not see, and sounds adds the noises around you.</p>
+      <div className={`vm-captions is-sample ${look(settings)}`} aria-hidden="true">
+        <Line kind="near" name="Mara" text="Mind the sparks." names={settings.names} />
+      </div>
       <div className="vm-vol">
         <span>Size</span>
         <Choice label="Subtitle size" of={SIZE} value={settings.size} pick={(size) => captions.change({ size })} />
       </div>
       <div className="vm-vol">
-        <span>Backing</span>
-        <Choice label="Dark backing behind subtitles" of={ON_OFF} value={onOff(settings.plate)} pick={(v) => captions.change({ plate: v === "on" })} />
+        <span>Background</span>
+        <Choice label="Dark background behind subtitles" of={ON_OFF} value={onOff(settings.plate)} pick={(v) => captions.change({ plate: v === "on" })} />
       </div>
       <div className="vm-vol">
         <span>Names</span>
         <Choice label="Speakers' names in subtitles" of={ON_OFF} value={onOff(settings.names)} pick={(v) => captions.change({ names: v === "on" })} />
       </div>
-      <div className={`vm-captions is-sample ${look(settings)}`} aria-hidden="true">
-        <Line kind="near" name="Mara" text="Mind the sparks." names={settings.names} />
-      </div>
-      <p>A boss's words always show. Everyone adds the people speaking near you, and sounds adds a word for what else there is to hear.</p>
     </div>
   );
 }

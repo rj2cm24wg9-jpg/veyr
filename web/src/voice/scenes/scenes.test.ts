@@ -32,13 +32,15 @@ it("every scene can come about: its people reach it in time from somewhere on th
 });
 
 it("a scene that waits for something waits for a thing that happens", () => {
-  const set = new Set(Object.values(DIALOGUES).flatMap((g) => Object.values(g.nodes).flatMap((n) => n.effect?.remember ?? [])));
-  for (const s of SCENES) for (const m of [s.when?.said, s.when?.notSaid]) if (m) assert.ok(set.has(m), `${s.id} waits for "${m}"`);
+  const said = Object.values(DIALOGUES).flatMap((g) => Object.values(g.nodes).flatMap((n) => n.effect?.remember ?? []));
+  const seen = Object.values(FOLK).flatMap((f) => (f.notices ?? []).map((n) => `saw_${f.id}_${n.id}`));
+  const set = new Set([...said, ...seen]);
+  for (const s of SCENES) for (const m of [s.when?.said, s.when?.notSaid, s.when?.flag?.match(/^after:(.+)/)?.[1]]) if (m) assert.ok(set.has(m), `${s.id} waits for "${m}"`);
   // and nobody talks about the goat's new life before she has one, or looks for her after
   for (const s of SCENES) {
     const words = s.lines.map(([, t]) => t).join(" ");
     if (/no sign of Agnes|making a noise/.test(words)) assert.equal(s.when?.notSaid, "goat_done", s.id);
-    if (/Sergeant Agnes|outranks a goat/.test(words)) assert.equal(s.when?.said, "goat_lie", s.id);
+    if (/Sergeant Agnes|outranks a goat/.test(words)) assert.equal(s.when?.flag, "after:goat_lie", s.id);
   }
 });
 

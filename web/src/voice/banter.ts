@@ -91,7 +91,7 @@ export class Banter {
     return this.scenes.find((x) => x.id === id);
   }
 
-  /** Another player here has just started this one: hear the same, if its people are about. */
+  /** Another player here has just started this one: hear the same, if its people are about and it is as true for you. */
   cue(id: string): void {
     if (this.s.on === "rest") this.cued = id;
   }
@@ -113,7 +113,7 @@ export class Banter {
     if (s.on === "rest") {
       const cue = this.cued;
       this.cued = "";
-      const told = cue ? this.scenes.find((x) => x.id === cue && this.possible(x, stage)) : undefined;
+      const told = cue ? this.scenes.find((x) => x.id === cue && holds(x.when, ctx) && this.possible(x, stage)) : undefined;
       if (told) return this.begin(told, stage, false);
       if (s.left > 0) return;
       const next = this.choose(stage, ctx);

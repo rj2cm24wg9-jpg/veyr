@@ -38,13 +38,11 @@
   "It's boots.": "[uncomfortable] It's boots.",
   "I tracked her. Habit. Past the well she'd stopped, and she was waiting for me.": "I tracked her. Habit. Past the well she'd stopped, and she was waiting for me.",
   "I've followed wolves. I've followed a bear. Nothing's ever waited.": "[quietly shaken] I've followed wolves. I've followed a bear. [short pause] Nothing's ever waited.",
-  "Said sorry. Went home.": "[flat] Said sorry. Went home.",
   "The workshop lane. A door. I don't follow things through doors.": "The workshop lane. A door. I don't follow things through doors.",
   "I tell people when something's dead. I don't know how you say the other thing.": "[quietly] I tell people when something's dead. [long pause] I don't know how you say the other thing.",
   "You're leaving a trail. A red one. Bind that before something reads it.": "[low] You're leaving a trail. A red one. Bind that before something reads it.",
   "Everything with any sense is under something. Go and be under something.": "Everything with any sense is under something. Go and be under something.",
   "You can't see it. It can still smell you. Keep the wind in your face.": "[low] You can't see it. It can still smell you. Keep the wind in your face.",
-  "They're up. Walk soft, or don't walk.": "[whispers] They're up. Walk soft, or don't walk.",
   "Best hour there is. Nobody talks in it.": "[softly] Best hour there is. [long pause] Nobody talks in it.",
   "Harl asked how you catch a thing that won't be caught. I said sit still and say nothing. He's trying.": "Harl asked how you catch a thing that won't be caught. I said sit still and say nothing. He's trying.",
   "Harl asked me for news of her from Harrenvale. I'm no liar. I panicked. I said she'd been promoted.": "Harl asked me for news of her from Harrenvale. I'm no liar. I panicked. I said she'd been promoted.",
@@ -67,5 +65,7 @@
   "No. Corrin said it was only the one question.": "[alarmed] No. [short pause] Corrin said it was only the one question.",
   "Snow. I can follow the Captain's whole round. It stops at my snare.": "[dry] Snow. I can follow the Captain's whole round. It stops at my snare.",
   "Harl walked out to me with soup from Mabry's. It was hot when he started talking.": "[flat] Harl walked out to me with soup from Mabry's. It was hot when he started talking.",
-  "It is.": "[flat] It is."
+  "It is.": "[flat] It is.",
+  "Said sorry. Gave her a longer start.": "[gruff] Said sorry. Gave her a longer start.",
+  "The wolves are up. Walk soft, or don't walk.": "[low] The wolves are up. Walk soft, or don't walk."
 }

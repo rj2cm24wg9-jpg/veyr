@@ -93,17 +93,21 @@ export interface Facts {
   stone: boolean;
   /** friends are here too */
   party: boolean;
-  /** has built a bed of their own */
+  /** has a bed of their own */
   home: boolean;
+  /** a night has passed since this was remembered */
+  after: (mem: string) => boolean;
 }
 
-/** "falls:3", "away:7", "bare" ...; undefined when `flag` is not one of these, and so is a story flag. */
+/** "falls:3", "away:7", "after:goat_done", "bare" ...; undefined when `flag` is not one of these, and so is a story flag. */
 export function factOf(flag: string, x: Facts): boolean | undefined {
   const [name, n] = flag.split(":");
   switch (name) {
     case "falls":
     case "away":
       return x[name] >= Number(n);
+    case "after":
+      return x.after(n);
     case "bare":
     case "unarmed":
     case "stone":

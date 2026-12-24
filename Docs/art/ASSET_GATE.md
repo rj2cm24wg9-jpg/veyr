@@ -10,6 +10,8 @@
 
 Do not add the file to `ASSET_GATE_EXCEPTIONS.json`. If the gate fails, fix the asset or the row.
 
+Recorded speech (`web/public/audio/voice/`) is never added by hand. `tools/voice/build.mjs` writes the files and their rows, in a register of its own, `Docs/audio/VOICE_REGISTER.csv`; the gate holds them to the same rules. See `tools/voice/README.md`.
+
 ## Register columns
 
 | Column | Meaning |

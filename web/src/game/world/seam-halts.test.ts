@@ -172,3 +172,20 @@ test("each side of a board points its own way to the scales, and the lanterns sw
   assert.deepEqual([[...up], [...back]], [[1, 2, 3, 4], [1, 2, 3, 4]], "at the scales themselves there is nowhere to point");
   assert.ok(swings.every((k) => k > 100 && k === swings[0]));
 });
+
+test("the lanterns show the way out to the smith, and down or up to the hall a new pick opens", (t) => {
+  t.after(() => { board.cue = null; board.flare = 0; });
+  const signs = haltSigns(new THREE.Group(), () => 0, 0), run = (s: number) => { for (let i = 0; i < s * 60; i++) signs.light(-1, 1 / 60); };
+  board.cue = { at: -1, strip: "", here: "To Holt's Smithy", sum: { due: 14, have: 0 } };
+  board.flare = 3; run(2); assert.equal(signs.call(), 0, "not before the haul has been read");
+  run(3); assert.equal(signs.call(), 1);
+  const out = signs.way(0)!;
+  assert.ok(out[0] < -0.8 && out[2] < 0, `the door is to the left of the board, and behind it: ${out}`);
+  for (const i of [1, 2, 3, 4]) assert.equal(signs.way(i), null, "the rest is on the board by the door alone");
+  board.cue = { at: 2, strip: "Cart Hall", here: "Your pick opens this" };
+  run(3); assert.equal(signs.call(), 1);
+  for (const i of [0, 1]) { const w = signs.way(i)!; assert.ok(w[2] > 0.8 && w[3] === 1, `down from stop ${i}`); }
+  for (const i of [3, 4]) { const w = signs.way(i)!; assert.ok(w[2] < -0.8 && w[3] === 0, `up from stop ${i}`); }
+  assert.deepEqual(signs.way(2)!.slice(0, 3).map(Math.abs), [0, 0, 0], "and there, no further");
+  board.cue = null; run(2); assert.equal(signs.call(), 0);
+});

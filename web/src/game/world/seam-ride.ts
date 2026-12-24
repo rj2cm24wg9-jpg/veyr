@@ -14,6 +14,7 @@ import { ORES, type Ore } from "../data/mining.ts";
 import { board as slate, haltAfter, haltFrom, HALTS, reckoning, tidings, weigh } from "./seam-halts.ts";
 import { railAt, TIPS } from "./seam-line.ts";
 import { tubNote, whose } from "./seam-memory.ts";
+import { errands, weighed } from "./seam-purse.ts";
 import { gaze } from "./seam-rock.ts";
 import type { Voice } from "./seam-sound.ts";
 import type { ZoneInteract } from "./zone";
@@ -96,11 +97,13 @@ export function rides(seat: Seat & Partial<Pick<Voice, "audio">>, players: () =>
     book.owed = {};
     file();
     slate.haul = haul; slate.flare = 5;
-    seat.say?.(reckoning(haul, players()[0]?.main));
+    const main = players()[0]?.main;
+    seat.say?.(reckoning(haul, main, weighed(haul, main)));
     // the iron of the scales, and then the count
     seat.audio?.tone(196, 0.3, "triangle", 0.12, { attack: 0.002 });
     [587, 740, 880, 1175].forEach((f, i) => seat.audio?.tone(f, 0.5, "triangle", 0.1, { delay: 0.18 + i * 0.11, attack: 0.004 }));
   };
+  const run = errands((text) => seat.say?.(text));
   /** Makes for that stop, and says what is to be had there. */
   const make = (i: number) => {
     to = i; driven = false;
@@ -167,6 +170,7 @@ export function rides(seat: Seat & Partial<Pick<Voice, "audio">>, players: () =>
     /** Before the tub moves: what the rider is pushing at. */
     push(dt: number) {
       mind();
+      run(dt, players()[0]?.main);
       // wiped once it is out of sight
       if (slate.haul && tub.z() > 16) slate.haul = null;
       if (phase === "off") return;

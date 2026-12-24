@@ -5,6 +5,8 @@
  * An ore whose seams there have all been worked out is a dark lump on the board, with how long until the first of them is
  * back. The Lantern Room's board also tells what was hauled up to it. And with a full tub's ore waiting to be weighed there,
  * the lanterns of all the stops swing toward it and a gilt strip over each board points the way, until it is weighed.
+ * From then on they show the way of its worth (seam-purse.ts): out by the door to the smith, and with a new pick down to the
+ * hall it opens.
  */
 import * as THREE from "three";
 import { PLAY_ITEMS } from "../data/items.ts";
@@ -32,7 +34,8 @@ const CALLED: Partial<Record<Ore, string>> = { blackiron: "black iron", graveiro
 export const called = (ore: Ore) => CALLED[ore] ?? ore;
 
 const best = (a: Ore, b: Ore) => ORES[b].tier - ORES[a].tier;
-const near = (z: number) => AT.reduce((n, h, i) => (Math.abs(h.z - z) < Math.abs(AT[n].z - z) ? i : n), 0);
+/** The stop nearest a place along the gallery. */
+export const near = (z: number) => AT.reduce((n, h, i) => (Math.abs(h.z - z) < Math.abs(AT[n].z - z) ? i : n), 0);
 export const HALTS = AT.map(({ z, side, sign = z, out = 0 }, i) => {
   // the seams nearer this stop than any other, the hardest ore first; four are as many as the board has room for
   const ores = [...new Set(SEAMS.filter((s) => s.zone === "mine" && near(s.z) === i).map((s) => s.ore))].sort(best).slice(0, 4);
@@ -56,21 +59,28 @@ export function backIn(i: number, ore: Ore, ago: (id: string) => number | null =
   return Math.ceil(Math.min(...waits) / 60);
 }
 
-const pickIn = (held?: string) => { const d = held === undefined ? undefined : PLAY_ITEMS[held]; return d?.moveset.includes("pick") ? d.tier : 0; };
+export const pickIn = (held?: string) => { const d = held === undefined ? undefined : PLAY_ITEMS[held]; return d?.moveset.includes("pick") ? d.tier : 0; };
+/** The ore a stop's pick is for. */
+export const topOres = (i: number) => HALTS[i].ores.filter((o) => ORES[o].tier === HALTS[i].tier).map(called);
+export const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]);
+export const an = (name: string, first = false) => `${first ? "A" : "a"}${/^[AEIOU]/.test(name) ? "n" : ""} ${name}`;
+/** The deepest hall whose best ore a pick of tier `to` breaks and one of tier `from` did not, or null. */
+export function halls(from: number, to: number): number | null {
+  return HALTS.flatMap((h, i) => (h.tier > from && h.tier <= to ? [i] : [])).at(-1) ?? null;
+}
 /** What to tell whoever rides there with this in their hand. */
 export function tidings(i: number, held?: string, ago?: (id: string) => number | null) {
   const { name, ores, tier, pick } = HALTS[i], can = pickIn(held);
-  const top = ores.filter((o) => ORES[o].tier === tier).map(called);
-  const what = top.length > 1 ? `${top.slice(0, -1).join(", ")} and ${top.at(-1)}` : top[0];
+  const what = listed(topOres(i));
   const wait = Math.min(...ores.filter((o) => ORES[o].tier === tier).map((o) => backIn(i, o, ago)));
   if (wait && can >= tier) return `Next stop: the ${name}. ${what[0].toUpperCase()}${what.slice(1)}: worked out, back in ${wait} min.`;
-  const need = `you need ${tier >= 6 ? "the" : /^[AEIOU]/.test(pick) ? "an" : "a"} ${pick}`;
+  const need = `you need ${tier >= 6 ? `the ${pick}` : an(pick)}`;
   return `Next stop: the ${name}. ${what[0].toUpperCase()}${what.slice(1)}: ${can >= tier ? "your pick will do" : need}.`;
 }
 
-/** Who buys ore, just out of the mine, and what part of its worth they pay. The realm pays nobody inside it. The same as in
+/** Who buys ore, just out of the mine, what part of its worth they pay, and the pick they sell, at its worth. The realm pays nobody inside it. The same as in
  *  data/shops.ts, which the title screen reads too: taken from there, it would fetch the tub and its rails along with it. */
-export const BUYER = { id: "hv_holt", name: "Holt's Smithy", rate: 0.3 };
+export const BUYER = { id: "hv_holt", name: "Holt's Smithy", rate: 0.3, pick: "wpn_iron_pick" };
 export type Haul = { ores: [Ore, number][]; crowns: number };
 /** What that many broken seams of each ore gave, the dearest first, and what it is worth there. */
 export function weigh(seams: Partial<Record<Ore, number>>): Haul {
@@ -78,14 +88,18 @@ export function weigh(seams: Partial<Record<Ore, number>>): Haul {
   const ores = (Object.keys(seams) as Ore[]).sort((a, b) => worth(b) - worth(a)).map((o): [Ore, number] => [o, ORES[o].yield * seams[o]!]);
   return { ores, crowns: ores.reduce((n, [o, k]) => n + worth(o) * k, 0) };
 }
-const crown = (n: number) => `${n} crown${n > 1 ? "s" : ""}`;
-/** Told when it is weighed; the board has the amounts. Whoever broke those seams had the pick for it, whatever is in their hand now. */
-export function reckoning({ ores, crowns }: Haul, held?: string) {
+export const crown = (n: number) => `${n} crown${n > 1 ? "s" : ""}`;
+/** Told when it is weighed, with what it makes in their purse (seam-purse.ts); the board has the amounts. Whoever broke those seams had the pick for it, whatever is in their hand now. */
+export function reckoning({ ores, crowns }: Haul, held?: string, makes = "") {
   const can = Math.max(pickIn(held), ...ores.map(([o]) => ORES[o].tier)), next = HALTS.find((h) => h.tier > can);
-  return `${crowns ? `Haul weighed: worth ${crown(crowns)} at ${BUYER.name} in Harrenvale.` : "Haul weighed: nobody buys it raw. Keep it for the forge."}${next ? ` Next pick: ${next.pick}.` : ""}`;
+  return `${crowns ? `Haul weighed: worth ${crown(crowns)} at ${BUYER.name} in Harrenvale.${makes}` : "Haul weighed: nobody buys it raw. Keep it for the forge."}${next && !makes.includes(next.pick) ? ` Next pick: ${next.pick}.` : ""}`;
 }
-/** The haul on the Lantern Room's board, and for how long its lantern flares over it. */
-export const board: { haul: Haul | null; flare: number } = { haul: null, flare: 0 };
+/** Where the boards point: to a stop, with a strip over the others and one on its own, or, for -1, out by the door, which is told
+ *  on the Lantern Room's board alone, with the crowns to be had there, those in the purse, and what they are saved for. */
+export type Cue = { at: number; strip: string; here: string; sum?: { due: number; have: number | null; goal?: { name: string; price: number } } };
+const WEIGH: Cue = { at: 0, strip: "Weigh haul", here: "Weigh haul here" };
+/** The haul on the Lantern Room's board, for how long its lantern flares over it, and where to go when there is none to weigh. */
+export const board: { haul: Haul | null; flare: number; cue: Cue | null } = { haul: null, flare: 0, cue: null };
 
 /** A tubful (TUBFUL in seam-ride.ts, which builds on this file). */
 export const LOADS = 5;
@@ -114,16 +128,16 @@ function paint() {
     g.fillText(text, x, y);
   };
   const DISPLAY = 'Cinzel, "Iowan Old Style", Palatino, Georgia, serif', PLAIN = '"Alegreya Sans", "Avenir Next", system-ui, sans-serif';
-  /** The gilt strip, over the name on a board: on to the scales, back to them, or here. */
-  const strip = (x: number, y: number, text: string, way: number) => {
+  /** The gilt strip, over the name on a board: on ahead, back, out at the door to the left of it, or here. */
+  const strip = (x: number, y: number, text: string, way: number, door = false) => {
     // seen from afar its edges take in what is beside them, which must not be the white of the sheet
     if (way) { g.fillStyle = "#7a4a1c"; g.fillRect(x, y - 16, STRIP[0] + 16, STRIP[1] + 32); }
     g.fillStyle = "#e8b64a"; g.fillRect(x, y, ...STRIP);
     g.strokeStyle = "#7a4a1c"; g.lineWidth = 4; g.strokeRect(x + 4, y + 4, STRIP[0] - 8, STRIP[1] - 8);
     g.fillStyle = "#24150c"; g.strokeStyle = "#24150c";
-    word(text, x + STRIP[0] / 2, y + STRIP[1] / 2 + 3, 58, way ? 330 : 440, DISPLAY);
-    if (way) for (const side of [44, STRIP[0] - 44]) {
-      const at = (dx: number, dy: number) => [x + side + dx, y + STRIP[1] / 2 - way * dy] as const;
+    word(text, x + STRIP[0] / 2 + (door ? 34 : 0), y + STRIP[1] / 2 + 3, 58, way ? 330 : door ? 370 : 440, DISPLAY);
+    for (const side of way ? [44, STRIP[0] - 44] : door ? [44] : []) {
+      const at = (dx: number, dy: number) => (door ? [x + side - dy, y + STRIP[1] / 2 + dx] : [x + side + dx, y + STRIP[1] / 2 - way * dy]) as [number, number];
       g.beginPath();
       for (const [dx, dy] of [[0, 29], [25, 0], [10, 0], [10, -28], [-10, -28], [-10, 0], [-25, 0]]) g.lineTo(...at(dx, dy));
       g.closePath(); g.fill();
@@ -160,21 +174,47 @@ function paint() {
     g.fillStyle = "#e3b95c"; word(foot, 256, 216, 44, 450, PLAIN);
     g.restore();
   };
-  g.save(); g.beginPath(); g.rect(CELL[0], CELL[1] * 2, CELL[0], CELL[1]); g.clip(); // and leave the board above as it is
-  strip(CELL[0], CELL[1] * 2, "Weigh haul", 1);
-  strip(CELL[0], CELL[1] * 3 - STRIP[1], "Weigh haul", -1);
-  g.restore();
-  let calling = false;
+  /** The two strips that are hung over the boards on the way. */
+  const hang = (text: string) => {
+    g.save(); g.beginPath(); g.rect(CELL[0], CELL[1] * 2, CELL[0], CELL[1]); g.clip(); // and leave the board above as it is
+    strip(CELL[0], CELL[1] * 2, text, 1);
+    strip(CELL[0], CELL[1] * 3 - STRIP[1], text, -1);
+    g.restore();
+    map.needsUpdate = true;
+  };
+  /** The Lantern Room's board, telling what the ore is worth and to what end: the purse fills toward the price. */
+  const sell = ({ here, sum }: Cue) => {
+    write(0, "", [], "");
+    strip((CELL[0] - STRIP[0]) / 2, 12, here, 0, true);
+    const { due, have, goal } = sum!;
+    g.fillStyle = "#f2e4c4";
+    if (goal && have !== null) {
+      const [x, y, w, h] = [34, 98, CELL[0] - 68, 62], to = (n: number) => w * Math.min(1, n / goal.price);
+      g.fillStyle = "#120c09"; g.fillRect(x, y, w, h);
+      g.fillStyle = "#6fae7c"; g.fillRect(x, y, to(have + due), h);
+      g.fillStyle = "#c8902f"; g.fillRect(x, y, to(have), h);
+      g.strokeStyle = "#a8843f"; g.lineWidth = 5; g.strokeRect(x, y, w, h);
+      g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "#120c09"; g.fillStyle = "#fff3d6";
+      const says = `${have} + ${due} of ${goal.price}`;
+      g.font = `bold 52px ${PLAIN}`; g.strokeText(says, CELL[0] / 2, y + h / 2 + 2, w - 24); g.fillText(says, CELL[0] / 2, y + h / 2 + 2, w - 24);
+      g.fillStyle = "#e3b95c"; word(have + due >= goal.price ? `Buys ${an(goal.name)}` : `for ${an(goal.name)}`, CELL[0] / 2, 205, 54, 450, PLAIN);
+    } else {
+      word(`+${crown(due)}`, CELL[0] / 2, 130, 76, 450, PLAIN);
+      g.fillStyle = "#e3b95c"; word(have === null ? "for your ore" : `makes ${have + due}`, CELL[0] / 2, 205, 54, 450, PLAIN);
+    }
+  };
+  let cue: Cue | null = null;
   const waits = HALTS.map((h) => h.ores.map(() => 0));
   const own = (i: number) => {
     write(i, HALTS[i].name, HALTS[i].ores.map((o, k) => [o, called(o), waits[i][k]] as const), HALTS[i].pick);
     // the strips of the others are hung over them, for there each side points its own way
-    if (!i && calling) strip((CELL[0] - STRIP[0]) / 2, 12, "Weigh haul here", 0);
+    if (cue?.at === i) strip((i % 2) * CELL[0] + (CELL[0] - STRIP[0]) / 2, Math.floor(i / 2) * CELL[1] + 12, cue.here, 0);
   };
-  HALTS.forEach((_, i) => own(i));
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
+  HALTS.forEach((_, i) => own(i));
+  hang(WEIGH.strip);
   let hauled = false;
   /** What is worked out, minute by minute; a board is painted again only when it has something else to say. */
   const tally = () => {
@@ -182,19 +222,25 @@ function paint() {
       const now = h.ores.map((o) => backIn(i, o));
       if (now.join() === waits[i].join()) continue;
       waits[i] = now;
-      if (i || !hauled) { own(i); map.needsUpdate = true; }
+      if (i || !(hauled || cue?.sum)) { own(i); map.needsUpdate = true; }
     }
   };
   /** The Lantern Room's board tells the last haul weighed there, or with none, what it always does. */
   const chalk = (last: Haul | null) => {
-    hauled = !!last && !calling;
+    hauled = !!last && !cue;
     if (last && hauled) write(0, "Haul weighed", last.ores.slice(0, 5).map(([o, n]) => [o, `${n} ${called(o)}`] as const), last.crowns ? `Worth ${crown(last.crowns)} at ${BUYER.name}` : "Keep it for the forge");
+    else if (cue?.sum) sell(cue);
     else own(0);
     map.needsUpdate = true;
   };
-  /** Here is where to weigh it: that goes before what was weighed last. */
-  const call = (on: boolean, last: Haul | null) => { calling = on; chalk(last); };
-  return { map, chalk, tally, call };
+  /** Where to go now: that goes before what was weighed last. */
+  const call = (to: Cue | null, last: Haul | null) => {
+    const was = cue?.at ?? 0;
+    cue = to;
+    for (const i of new Set([was, to?.at ?? 0])) if (i > 0) own(i);
+    chalk(last);
+  };
+  return { map, chalk, tally, call, hang };
 }
 
 /** Stands the boards beside the rails. `light(i, dt)` lights the lantern of that stop, or none for -1. */
@@ -203,9 +249,9 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
   const pos: number[] = [], col: number[] = [], uv: number[] = [], sign: number[] = [], hang: number[] = [];
   const m = new THREE.Matrix4(), aside = new THREE.Matrix4(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const own = { half: 0.84, high: 0.42, x: 1.35, y: 2.45, thick: 0.047 }; // the board of ore_tub.py
-  const blank = [0.75, 1 / 6];
+  const blank = [0.75, 1 / 6], DOOR = [0, 0.55]; // the way out of zones/mine.ts
   const HOOK = [0.285, 2.96]; // what the lantern hangs from, under the arm
-  const aft: THREE.Vector3[] = []; // from each stop, the way to the scales
+  const rise: THREE.Vector3[] = [], door = new THREE.Vector3(); // from each stop, the way up the mine, and from the first the way out
   for (const [i, h] of HALTS.entries()) {
     const { x, yaw } = railAt(h.sign);
     m.makeRotationAxis(up, h.side < 0 ? yaw + Math.PI : yaw).setPosition(x, ground(ox + x, h.sign), h.sign).multiply(aside.makeTranslation(h.out, 0, 0));
@@ -216,7 +262,8 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
       const lantern = Math.abs(position[k * 3] - HOOK[0]) < 0.125 && position[k * 3 + 1] < HOOK[1] + 0.02;
       if (lantern) hang.push(...v.set(HOOK[0], HOOK[1], 0).applyMatrix4(m).toArray(), 1); else hang.push(0, 0, 0, 0);
     }
-    aft.push(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(i ? -1 : 1));
+    rise.push(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)));
+    if (!i) door.set(DOOR[0], 0, DOOR[1]).sub(v.set(HOOK[0], 0, 0).applyMatrix4(m)).setY(0).normalize();
     // the lettering, on both faces of the board, each to be read from its own side
     const u0 = (i % 2) / 2, v1 = 1 - Math.floor(i / 2) / 3;
     for (const face of [1, -1]) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
@@ -243,27 +290,33 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
   geo.setAttribute("aHang", new THREE.Float32BufferAttribute(hang, 4)); // for the lantern, the hook it swings from
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
-  const uLit = { value: HALTS.map(() => 0) }, uCall = { value: new THREE.Vector2() }, uAft = { value: aft }; // how far called, and for how long
+  // how far each is called, for how long, and which way, with 1 if that is down the mine; no way at all is here
+  const uLit = { value: HALTS.map(() => 0) }, uCall = { value: HALTS.map(() => 0) }, uSwing = { value: 0 }, uAft = { value: HALTS.map(() => new THREE.Vector4()) };
   const sheet = typeof document === "undefined" ? null : paint();
-  let told = board.haul, look = 0, calls = false;
+  let told = board.haul, look = 0, cue: Cue | null = null, shown: Cue | null = null, flared = false;
   if (told) sheet?.chalk(told);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: sheet?.map ?? null });
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uLit, uCall, uAft });
+    Object.assign(shader.uniforms, { uLit, uCall, uSwing, uAft });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute vec2 aSign;\nattribute vec4 aHang;\nuniform float uLit[${HALTS.length}];\nuniform vec3 uAft[${HALTS.length}];\nuniform vec2 uCall;\nvarying vec2 vLit;`)
+      .replace("#include <common>", `#include <common>\nattribute vec2 aSign;\nattribute vec4 aHang;\nuniform float uLit[${HALTS.length}];\nuniform vec4 uAft[${HALTS.length}];\nuniform float uCall[${HALTS.length}];\nuniform float uSwing;\nvarying vec2 vLit;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
   int stop = int(aSign.x + 0.5);
-  // one long swing toward the scales and a short one back, and it burns up as it goes out
-  float swing = uCall.x * (0.5 + 0.5 * sin(uCall.y * 3.4 - aSign.x));
-  vLit = vec2(max(uLit[stop], aSign.y > 2.5 ? 0.45 + 0.55 * swing : aHang.w * uCall.x * (0.35 + 0.65 * swing)), aSign.y);
-  if (aHang.w > 0.5 && uCall.x > 0.0) {
+  // one long swing the way to go and a short one back, and it burns up as it goes out
+  vec3 way = uAft[stop].xyz;
+  float called = uCall[stop], swing = called * (0.5 + 0.5 * sin(uSwing * 3.4 - aSign.x));
+  vLit = vec2(max(uLit[stop], aSign.y > 2.5 ? 0.45 + 0.55 * swing : aHang.w * called * (0.35 + 0.65 * swing)), aSign.y);
+  if (aHang.w > 0.5 && called > 0.0 && dot(way, way) > 0.5) {
     vec3 r = transformed - aHang.xyz;
-    float a = -0.12 * uCall.x + 0.95 * swing, along = dot(r, uAft[stop]);
-    transformed += uAft[stop] * (along * cos(a) - r.y * sin(a) - along);
+    float a = -0.12 * called + 0.95 * swing, along = dot(r, way);
+    transformed += way * (along * cos(a) - r.y * sin(a) - along);
     transformed.y = aHang.y + r.y * cos(a) + along * sin(a);
   }
-  if (aSign.y > 2.5 && uCall.x < 0.5) transformed = vec3(0.0);`);
+  if (aSign.y > 2.5 && (called < 0.5 || dot(way, way) < 0.5)) transformed = vec3(0.0);
+#ifdef USE_MAP
+  // the strips are hung for the way up: for the way down, what is ahead is behind
+  if (aSign.y > 2.5 && uAft[stop].w > 0.5) vMapUv.y += (vMapUv.y > ${(1 / 6).toFixed(6)} ? -1.0 : 1.0) * ${(1 / 3 - STRIP[1] / H).toFixed(6)};
+#endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vLit;")
       // the lettering can always be read; lit, the board stands out down the gallery
@@ -283,17 +336,33 @@ export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) =
       board.flare = Math.max(0, board.flare - dt);
       for (let i = 0; i < all.length; i++) all[i] += Math.max(-dt * 3, Math.min(dt * 5, (i === 0 && board.flare ? 1.6 : i === on ? 1 : 0) - all[i]));
       if (told !== board.haul) { sheet?.chalk(told = board.haul); look = 0; }
+      if (flared !== board.flare > 0) { flared = !flared; look = 0; }
       if ((look -= dt) < 0) {
         look = 1;
         sheet?.tally();
-        if (calls !== brimming()) { calls = !calls; sheet?.call(calls, told); }
+        // what was weighed is read before the word on where to take it
+        const next = brimming() ? WEIGH : flared ? null : board.cue;
+        if (next !== cue) sheet?.call(cue = next, told);
+        cue = next;
       }
-      const c = uCall.value;
-      c.x = Math.max(0, Math.min(1, c.x + (calls ? dt * 2.5 : -dt * 2.5)));
-      c.y = c.x ? c.y + dt : 0;
+      const c = uCall.value, out = Math.max(...c);
+      if (shown !== cue && !out) {
+        shown = cue;
+        if (cue && cue.at >= 0) sheet?.hang(cue.strip);
+        if (cue) uAft.value.forEach((a, i) => {
+          const at = cue!.at, d = at < 0 ? door : rise[i];
+          // the scales are before the first board, not under it
+          a.set(d.x, 0, d.z, 0).multiplyScalar(at === i && at ? 0 : at > i || (!at && !i) ? -1 : 1).setW(at > i ? 1 : 0);
+        });
+      }
+      const going = shown === cue && !!cue;
+      for (let i = 0; i < c.length; i++) c[i] = Math.max(0, Math.min(1, c[i] + (going && (cue!.at >= 0 || !i) ? dt * 2.5 : -dt * 2.5)));
+      uSwing.value = out ? uSwing.value + dt : 0;
     },
-    /** How far the lanterns and the strips have come out to call a full tub's ore to the scales. */
-    call: () => uCall.value.x,
+    /** How far the lanterns and the strips have come out to show the way. */
+    call: () => Math.max(...uCall.value),
+    /** For the tests: where that lantern swings, and whether its strips are for the way down. */
+    way: (i: number) => (uCall.value[i] ? uAft.value[i].toArray() : null),
     lit: () => uLit.value.map((l) => l > 0.5).indexOf(true),
   };
 }

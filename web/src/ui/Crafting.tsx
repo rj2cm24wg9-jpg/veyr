@@ -1,5 +1,6 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
+import { craftMissing } from "./craftMissing";
 import { craftQtyLabel } from "./craftQtyLabel";
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
@@ -246,9 +247,12 @@ function MaterialSummary({ inputs }: { inputs: Inputs }) {
 }
 
 function Needs({ inputs, quantity = 1, seeker }: { inputs: Inputs; quantity?: number; seeker?: Seeker }) {
+  // the rows say each gap; this line adds them for the quantity on the card
+  const missing = craftMissing(inputs, quantity);
   return (
-    <div className="vm-needs" style={inputs.some((i) => i.have < i.n * quantity) ? { paddingBlock: 3 } : undefined}>
+    <div className="vm-needs" style={missing.kinds > 0 ? { paddingBlock: 3 } : undefined}>
       <p className="vm-needs-title">Required materials</p>
+      <p className={missing.kinds > 0 ? "vm-craft-where need" : "vm-craft-where"} aria-live="polite" aria-atomic="true">{missing.label}</p>
       <ul>
         {/* what is missing comes first, so every "where to get it" sits together at the top */}
         {inputs.map((input) => ({ ...input, n: input.n * quantity })).sort((a, b) => Number(a.have >= a.n) - Number(b.have >= b.n)).map((i) => (

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { craftMissing } from "./craftMissing.ts";
 
 // Each row already showed have/need and −missing. Nothing added those gaps,
@@ -50,4 +51,17 @@ test("a quantity that is not a positive finite number does not invent a shortfal
   assert.deepEqual(craftMissing(inputs, -2), { kinds: 0, units: 0, label: "All materials ready" });
   assert.deepEqual(craftMissing(inputs, Number.NaN), { kinds: 1, units: 2, label: "Still missing 2 materials" });
   assert.deepEqual(craftMissing(inputs, Number.POSITIVE_INFINITY), { kinds: 1, units: 2, label: "Still missing 2 materials" });
+});
+
+test("Needs states the total still missing under Required materials", () => {
+  const src = readFileSync(new URL("./Crafting.tsx", import.meta.url), "utf8");
+  const needs = src.slice(src.indexOf("function Needs"));
+  assert.ok(src.includes('import { craftMissing } from "./craftMissing";'), "Needs does not use the missing helper");
+  assert.ok(needs.includes("const missing = craftMissing(inputs, quantity);"), "the total is not computed once for this quantity");
+  assert.equal(src.split("craftMissing(").length - 1, 1, "craftMissing is called more than once");
+  const title = needs.indexOf('<p className="vm-needs-title">Required materials</p>');
+  const live = needs.indexOf('<p className={missing.kinds > 0 ? "vm-craft-where need" : "vm-craft-where"} aria-live="polite" aria-atomic="true">{missing.label}</p>');
+  const list = needs.indexOf("<ul>");
+  assert.ok(title >= 0 && live > title && list > live, "the total is not under Required materials, or it is not a polite live region");
+  assert.ok(needs.includes("−${i.n - i.have}"), "per-material gap was removed");
 });

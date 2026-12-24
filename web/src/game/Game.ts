@@ -2402,6 +2402,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       gate: () => flags.gate || (gateOpening && gateT > 0.8),
       starterExcavation: W02,
     });
+    world.yard.knocked = (at, vol) => audio.thud({ ...nodeAt(at), vol: 0.15 + vol * 0.45 });
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
@@ -7005,6 +7006,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       n.mesh.scale.setScalar(s);
     }
     woodcutting.update(dt, zones.get(P.zone)?.nodes, nodeLeft, (id) => nodeState.get(id)?.regrow ?? 0, P, chopping);
+    world.yard.enter(online?.room);
+    world.yard.update(dt, online?.room.cid ?? "me", P.zone === "over" && !P.dead ? P : null,
+      livePeers().filter((q) => q.zone === "over" && !q.dead).map((q) => ({ id: q.cid ?? "", x: q.x, y: q.y, z: q.z })),
+      online?.room.peers.size ? (ev) => online?.room.event(ev) : undefined);
     // water and gate
     world.gate.sealMat.uniforms.uTime.value = t;
     if (gateOpening) {
@@ -8516,6 +8521,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         return;
       }
+      case "yd":
+        if (from !== me && !again) world?.yard.receive(ev, me);
+        return;
       case "wx":
         weightX = Math.max(weightX, Math.min(9, num(ev.v)));
         return;
@@ -9955,6 +9963,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
     /** test hook: where The Second Bell stands (world/second-bell.ts) */
     secondBell: () => secondBell?.state() ?? null,
+    yard: () => world?.yard.tumble.bodies.map((b) => [...b.p, ...b.q].map((v) => Math.round(v * 1000) / 1000)) ?? null,
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),

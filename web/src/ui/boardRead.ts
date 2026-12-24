@@ -13,6 +13,7 @@ export const toyOf = (who: string) => `${who}.toy`;
 export const shelterOf = (who: string) => `${who}.shelter`;
 export const pickOf = (who: string) => `${who}.pick`;
 export const dawnOf = (who: string) => `${who}.dawn`;
+export const nightOf = (who: string) => `${who}.night`; // "read" once the night after supper has begun
 export const wolvesOf = (who: string) => `${who}.wolves`;
 export const copperOf = (who: string) => `${who}.copper`;
 export const swordOf = (who: string) => `${who}.sword`;

@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { buildPiece, daylight, type Built, DigView, type Piece, pieceOf, type Sight, sightFrom, squareOpen } from "./digMesh.ts";
 
 const bounds = { minX: -64, maxX: 64, minZ: -64, maxZ: 64 };
+/** How high over the ground a miner's eye is. */
+const EYE = 1.62;
 const lawn = () => ({ color: [1, 1, 1], splat: [1, 0, 0] }) as const;
 /** A 2 m grid split the way the terrain splits it, so squares are not flat. */
 const bumpy = (x: number, z: number) => {
@@ -222,12 +224,78 @@ test("gems stand out of the rock as whole crystals, always the same ones, and no
   console.log("nearest crystal to the eye", closest.toFixed(3), "lens", lens.toFixed(3));
 });
 
+test("old hollows grow hanging and standing stone: rooted in rock, clear of a miner's eye, and never in a dug room", () => {
+  const near = 0.045, tall = Math.tan(70 * Math.PI / 360), lens = near * Math.hypot(1, tall, tall * 844 / 390);
+  let hang = 0, stand = 0, pillars = 0, loose = 0, eyes = 0, across = 0, most = 0, inside = 0, closest = Infinity;
+  for (const seed of [1, 2, 3]) {
+    const f = new DigField(() => 40, bounds, () => null, seed), stones = new Map<string, number[][]>(), bodies: number[][] = [];
+    for (let a = -1; a < 1; a++) for (let b = 0; b < 2; b++) for (let c = -1; c < 1; c++) {
+      const g = buildPiece(f, [a, b, c], lawn).drip, n = g.position.length / 3, at = (v: number) => g.position.slice(v * 3, v * 3 + 3);
+      assert.deepEqual(g.position, buildPiece(f, [a, b, c], lawn).drip.position);
+      assert.deepEqual([g.normal.length, g.color.length, g.own.length, g.dig.length, g.at.length, g.kind.length, g.vein.length], [3, 3, 3, 4, 3, 4, 4].map((v) => v * n));
+      assert.ok(g.position.every(Number.isFinite) && g.normal.every(Number.isFinite) && g.index.every((v) => v < n));
+      most = Math.max(most, g.index.length / 3);
+      for (let v = 0; v < n; v++) (stones.get(at(v).map(Math.floor).join()) ?? stones.set(at(v).map(Math.floor).join(), []).get(at(v).map(Math.floor).join())!).push(at(v));
+      for (let t = 0; t < g.index.length; t += 3) {
+        const [p, q, r] = [0, 1, 2].map((e) => new THREE.Vector3(...at(g.index[t + e]))), out = new THREE.Vector3(...g.normal.slice(g.index[t] * 3, g.index[t] * 3 + 3));
+        assert.ok(q.clone().sub(p).cross(r.clone().sub(p)).dot(out) > -1e-6, "a stone is inside out");
+      }
+      // one stone runs from its root (no way along) to its tip
+      for (let v = 0, top; v < n; v = top) {
+        const y = g.position[v * 3 + 1];
+        let ring = v;
+        while (ring < n && g.position[ring * 3 + 1] === y) ring++;
+        const pillar = g.vein[(ring) * 4 + 3] === 0;
+        top = v + (ring - v) * (pillar ? 9 : ring - v === 8 ? 7 : 4);
+        const up = g.position[ring * 3 + 1] > y;
+        const rings = Array.from({ length: (top - v) / (ring - v) }, (_, k) => {
+          const on = Array.from({ length: ring - v }, (_, e) => at(v + k * (ring - v) + e)), x = on.reduce((s, o) => s + o[0], 0) / on.length, z = on.reduce((s, o) => s + o[2], 0) / on.length;
+          return [on[0][1], x, z, Math.max(...on.map((o) => Math.hypot(o[0] - x, o[2] - z)))];
+        });
+        for (let k = 1; k < rings.length; k++) bodies.push([Math.min(rings[k][0], rings[k - 1][0]), Math.max(rings[k][0], rings[k - 1][0]), rings[k][1], rings[k][2], Math.max(rings[k][3], rings[k - 1][3])]);
+        if (pillar) pillars++; else if (up) stand++; else hang++;
+        for (const e of pillar ? [v, top - (ring - v)] : [v]) for (let k = 0; k < ring - v; k++) if (!f.solid(...at(e + k).map(Math.floor) as unknown as Cell)) loose++;
+        // seen from the block its tip is in, its own piece must be drawn, though that may be the one above
+        const [x, tip, z] = at(top - 1).map(Math.floor), eye = { x: x + 0.5, y: tip + 0.5, z: z + 0.5 };
+        const over = pieceOf([x, tip, z])[1] !== b;
+        if (pillar || f.solid(x, tip, z) || (!over && (hang + stand) % 8)) continue;
+        const cam = new THREE.PerspectiveCamera(70, 2, 0.05, 100); cam.position.set(eye.x, eye.y, eye.z); cam.updateMatrixWorld();
+        if (over) across++;
+        assert.ok(sightFrom(f, eye, new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))!.pieces.has([a, b, c].join()), "a stone is left out where only its tip is in sight");
+      }
+    }
+    for (let i = -15; i < 15; i++) for (let l = -15; l < 15; l++) for (let j = 2; j < 30; j++) {
+      if (f.solid(i, j, l) || !f.solid(i, j - 1, l) || f.solid(i, j + 1, l)) continue;
+      const close = [-1, 0, 1].flatMap((a) => [0, 1, 2].flatMap((b) => [-1, 0, 1].flatMap((c) => stones.get([i + a, j + b, l + c].join()) ?? [])));
+      if (close.length) for (const ox of [0.05, 0.32, 0.5, 0.68, 0.95]) for (const oz of [0.05, 0.32, 0.5, 0.68, 0.95]) {
+        const feet = f.floor(i + ox, j + 0.5, l + oz);
+        if (!f.fits(i + ox, feet, l + oz, 1.8)) continue;
+        const y = Math.min(feet + EYE, f.roof(i + ox, j + 0.5, l + oz) - EYE_GAP), at = f.eye(i + ox, y, l + oz);
+        eyes++;
+        for (const [y0, y1, x, z, wide] of bodies) if (y > y0 && y < y1 && Math.hypot(x - at.x, z - at.z) < wide) inside++;
+        for (const [x, h, z] of close) closest = Math.min(closest, Math.hypot(x - at.x, h - y, z - at.z));
+      }
+    }
+    // a room of the same size that a miner dug has none
+    const dug = new DigField(() => 40, bounds, () => null, seed);
+    for (let i = 2; i < 9; i++) for (let l = 2; l < 9; l++) for (let j = 35; j < 39; j++) dug.dig([i, j, l]);
+    const own = buildPiece(dug, [0, 2, 0], lawn).drip.position;
+    for (let v = 0; v < own.length; v += 3) assert.ok([2, 35, 2].some((lo, k) => own[v + k] < lo) || [9, 39, 9].some((hi, k) => own[v + k] > hi), "stone in a dug room");
+  }
+  console.log("hanging", hang, "standing", stand, "pillars", pillars, "loose corners", loose, "across pieces", across, "most triangles in a piece", most, "eyes", eyes, "nearest", closest.toFixed(3), "lens", lens.toFixed(3));
+  assert.ok(hang > 100 && stand > 100 && pillars > 3 && across > 5, "too little to judge by");
+  assert.equal(loose, 0, loose + " corners of a root in the open");
+  assert.equal(inside, 0, inside + " places where an eye is inside a stone");
+  assert.ok(closest > lens, `stone ${closest.toFixed(3)} m from the eye`);
+  assert.ok(most < 14000, most + " triangles in one of these pieces");
+});
+
 /** Every triangle of the skin, filed under the blocks it touches or all but touches: `meets` can step over a corner. */
 function filed(f: DigField, cells: Cell[]) {
   const by = new Map<string, number[][]>(), ids = new Map(cells.flatMap(([i, j, l]) => [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-1, 1].map((c) => pieceOf([i + a * 9, j + b * 9, l + c * 9]))))).map((p) => [p.join(), p] as [string, Piece]));
   for (const [id, p] of ids) {
     const b = buildPiece(f, p, lawn);
-    for (const g of [b.rock, b.lawn]) for (let t = 0; t < g.index.length; t += 3) {
+    for (const g of [b.rock, b.lawn, b.drip]) for (let t = 0; t < g.index.length; t += 3) {
       const v = [0, 1, 2].flatMap((e) => g.position.slice(g.index[t + e] * 3, g.index[t + e] * 3 + 3)), tri = Object.assign(v, { id });
       const lo = [0, 1, 2].map((k) => Math.floor(Math.min(v[k], v[k + 3], v[k + 6]) - 0.06)), hi = [0, 1, 2].map((k) => Math.floor(Math.max(v[k], v[k + 3], v[k + 6]) + 0.06));
       for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let l = lo[2]; l <= hi[2]; l++) { const k = i + "," + j + "," + l; by.get(k)?.push(tri) ?? by.set(k, [tri]); }
@@ -305,6 +373,64 @@ test("nothing an eye below ground can really see is ever left out", () => {
   }
   console.log("rays", rays, "to daylight", out, "views", views, "with none", dark);
   assert.ok(out > 300 && dark > views / 4);
+});
+
+test("the stone of a hollow stays where it is when a miner digs, builds or hangs a lamp beside it", () => {
+  let tried = 0, moved = 0, bulge = 0, lost = 0, kept = 0, sprung = 0;
+  // where each stone is rooted
+  const roots = (f: DigField, p: Piece) => { const { vein, position } = buildPiece(f, p, lawn).drip, out = new Set<string>(); for (let v = 0; v * 3 < position.length; v++) if (vein[v * 4 + 3] === 0) out.add([0, 2].map((k) => position[v * 3 + k].toFixed(2)).join()); return out; };
+  for (const seed of [1, 2, 3, 4]) {
+    const f = new DigField(() => 40, bounds, () => null, seed), p: Piece = [-1, 0, -1], was = roots(f, p);
+    for (let i = -16; i < 0; i++) for (let l = -16; l < 0; l++) for (let j = 1; j < 14; j++) {
+      if (tried > 90 * seed || f.solid(i, j, l) || !f.solid(i, j - 1, l) || ![1, 2, 3].every((n) => !f.solid(i, j + n, l))) continue;
+      const inside = (key: string) => { const [x, z] = key.split(",").map(Number); return Math.floor(x) === i && Math.floor(z) === l; };
+      for (const act of ["lamp", "wall", "floor"]) {
+        const c: Cell = act === "lamp" ? [i, j + 1, l] : act === "wall" ? [i + 1, j + 1, l] : [i, j, l];
+        if (act === "wall" && !f.solid(...c)) continue;
+        tried++;
+        const before = f.change(...c);
+        if (act === "lamp") f.hang(c); else if (act === "wall") f.dig(c); else f.place(c, "stone");
+        const now = roots(f, p);
+        for (const k of now) if (!was.has(k)) {
+          // beside a block just laid or dug the worn rock itself gives a little, and the stone with it; a lamp changes nothing
+          const [x, z] = k.split(",").map(Number), by = Math.min(...[...was].map((o) => { const [a, b] = o.split(",").map(Number); return Math.hypot(a - x, b - z); }));
+          if (act === "lamp") moved++; else bulge = Math.max(bulge, by);
+        }
+        if (act === "lamp") for (const k of was) if (now.has(k)) kept++; else lost++;
+        if (act === "floor") { const g = buildPiece(f, p, lawn).drip.position; for (let v = 0; v < g.length; v += 3) if (inside(g[v] + "," + g[v + 2]) && g[v + 1] > j + 1 && g[v + 1] < j + 1.1) sprung++; }
+        f.revert(c, before);
+      }
+    }
+  }
+  console.log("changes", tried, "moved", moved, "bulge", bulge.toFixed(2), "kept", kept, "lost to lamps", lost, "on new blocks", sprung);
+  assert.ok(tried > 60 && kept > 1000);
+  assert.equal(moved, 0, moved + " corners of stones turned up somewhere else");
+  assert.ok(bulge < 0.3, "a stone jumped " + bulge.toFixed(2) + " m");
+  // only a pillar has a lamp hung inside it
+  assert.ok(lost < kept * 0.05, lost + " corners of stones went when a lamp was hung");
+  assert.equal(sprung, 0, "stone sprang from a block just laid");
+});
+
+test("rock far across a hollow is built as soon as it is in sight, though nobody has been near it", () => {
+  const f = new DigField(() => 40, bounds, () => null, 3), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 2, 0.1, 400);
+  const view = new DigView(f, { lawnMaterial: new THREE.MeshLambertMaterial(), lawnAt: lawn, hide: () => {}, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 8 });
+  scene.add(view.group);
+  // a hall 50 m long that the view was never told of
+  for (let i = -25; i < 25; i++) for (let j = 20; j < 23; j++) f.dig([i, j, 0]);
+  view.touch([-25, 21, 0]);
+  camera.position.set(-24, 21.6, 0.5); camera.lookAt(25, 21.6, 0.5); camera.updateMatrixWorld();
+  const hook = [{ shadowMap: { enabled: false } }, scene, camera, null] as unknown as Parameters<typeof scene.onBeforeRender>;
+  for (let n = 0; n < 60; n++) { view.update(-24, 20, 0.5, 2); scene.onBeforeRender(...hook); scene.onAfterRender(...hook); }
+  const end = view.group.getObjectByName("dug-" + pieceOf([25, 21, 0]).join());
+  assert.ok(end, "the far wall was never built");
+  assert.equal(view.pending, 0, "it never comes to rest");
+  // up on the grass, stone in the dark is left out, and is back on the way down
+  const shown = () => view.group.children.filter((o) => (o as THREE.Mesh).geometry?.index).reduce((n, o) => { const { drawRange: { count }, index } = (o as THREE.Mesh).geometry; return n + Math.min(count, index!.count); }, 0), below = shown();
+  view.update(-24, 41, 0.5, 0);
+  const above = shown();
+  view.update(-24, 20, 0.5, 0);
+  assert.ok(above < below && shown() === below, `${below} below, ${above} above, ${shown()} back below`);
+  view.dispose();
 });
 
 test("down a hole the surface is left out of the drawing, and is back the moment it is over", () => {

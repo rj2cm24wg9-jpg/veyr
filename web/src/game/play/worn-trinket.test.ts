@@ -181,6 +181,13 @@ test("over a breastplate the chain follows the steel in to the neck, and goes ba
     // the back of the plate is 13 cm from the spine at the neck and 25 cm below the shoulders
     assert.ok(steel.chain > 0.14 && steel.chain < 0.2, `${id}: chain ${steel.chain.toFixed(3)} m behind the spine`);
     assert.ok(steel.jewel > 0.25, `${id}: jewel ${steel.jewel.toFixed(3)} m`);
+    // the chain and the jewel behind are one piece, or a hero running past is seen with the jewel floating at the shoulder
+    behind("arm_steel_chest");
+    const all = corners(b, () => 0);
+    const chain = all.slice(0, 144), rest = all.slice(144).filter((v) => v.z < 0), silk = id === "trk_home_ruby_amulet" ? 72 : 36, hanger = rest.slice(-silk - 12, -silk), jewel = rest.slice(0, -silk - 12);
+    const near = (to: THREE.Vector3[]) => Math.min(...hanger.flatMap((p) => to.map((q) => p.distanceTo(q))));
+    assert.ok(near(chain) < 0.04 && near(jewel) < 0.04, `${id}: hanger ${near(chain).toFixed(3)} m from the chain, ${near(jewel).toFixed(3)} m from the jewel`);
+    assert.ok(all.length / 3 <= 140, `${id}: ${all.length / 3} triangles over a plate`);
     assert.deepEqual(again, cloak);
   }
 });

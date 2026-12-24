@@ -1,0 +1,174 @@
+// Xbox mode end to end with a SIMULATED controller (navigator.getGamepads is replaced; Chromium, software renderer).
+// It proves the wiring: every step below is done with controller input alone. It says nothing about a real Xbox:
+// Edge's own controller handling, speed, memory and the television's edges need the console itself.
+//   node scripts/xbox.mjs --url http://127.0.0.1:4173/ --out xbox-out [--size 1920x1080] [--video]
+import { mkdirSync } from "node:fs";
+import { arg, open } from "./lib/harness.mjs";
+
+const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "xbox-out");
+const [width, height] = arg("size", "1920x1080").split("x").map(Number);
+mkdirSync(out, { recursive: true });
+const results = [];
+const check = (name, ok, note = "") => { results.push(ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
+
+const h = await open({ url, width, height, quality: "low", storage: { "veyrmarch.platform": "ask", "veyrmarch.hint": "0" } });
+const { page, V, settle } = h;
+await page.addInitScript(() => {
+  const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+  window.__pad = pad;
+  window.__padOn = true;
+  navigator.getGamepads = () => (window.__padOn ? [pad] : [null]);
+});
+const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, L3: 10, R3: 11, Up: 12, Down: 13, Left: 14, Right: 15 };
+const frames = (n) => page.evaluate((n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
+const set = (b, on) => page.evaluate(([i, on]) => { window.__pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; }, [B[b], on]);
+const stick = (...a) => page.evaluate((a) => { window.__pad.axes = a; }, a);
+const press = async (b, hold = 3) => { await set(b, true); await frames(hold); await set(b, false); await frames(3); };
+const chord = async (b) => { await set("LB", true); await frames(2); await press(b); await set("LB", false); await frames(3); };
+const at = () => page.evaluate(() => { const e = document.querySelector("[data-pad-focus]"); return e ? (e.getAttribute("aria-label") || e.textContent || e.placeholder || e.tagName).trim().slice(0, 60) : null; });
+const mode = async () => (await V("state")).mode;
+const until = async (fn, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await page.waitForTimeout(120); } return false; };
+const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+/** Walks the highlight to a control by moving only as a player would; false if it cannot be reached. */
+const reach = async (re) => {
+  const src = re.source;
+  for (let i = 0; i < 70; i++) {
+    const d = await page.evaluate((src) => {
+      const r = new RegExp(src), now = document.querySelector("[data-pad-focus]");
+      const name = (e) => (e.getAttribute("aria-label") || e.textContent || e.placeholder || "").trim();
+      if (!now) return "wait";
+      if (r.test(name(now))) return "here";
+      const want = [...document.querySelectorAll("button:not(:disabled), input, summary, [role=button]")].filter((e) => r.test(name(e)) && e.getBoundingClientRect().width).pop();
+      if (!want) return "none";
+      const a = now.getBoundingClientRect(), b = want.getBoundingClientRect();
+      const dy = b.top + b.height / 2 - a.top - a.height / 2, dx = b.left + b.width / 2 - a.left - a.width / 2;
+      return Math.abs(dy) > Math.max(12, a.height / 2) ? (dy > 0 ? "Down" : "Up") : dx > 0 ? "Right" : "Left";
+    }, src);
+    if (d === "here") return true;
+    if (d === "none") return false;
+    if (d === "wait") { await frames(3); continue; }
+    const was = await at();
+    await press(d);
+    if ((await at()) === was) await press(d === "Down" || d === "Up" ? "Right" : "Down");
+  }
+  return false;
+};
+const go = async (re) => { const ok = await reach(re); if (ok) await press("A"); return ok; };
+
+try {
+  // ------------------------------------------------ first visit
+  await page.goto(url);
+  await page.waitForSelector(".vm-platform");
+  await frames(5);
+  await shot("01-platform");
+  check("first visit asks how you play", true);
+  check("Xbox can be chosen", await go(/^Play on Xbox/));
+  check("console can be chosen", (await until(() => at().then((a) => /Series S/.test(a ?? "")), 5000)) && (await go(/^Series S/)));
+  await frames(5);
+  check("the choice is kept", await page.evaluate(() => localStorage.getItem("veyrmarch.platform") === "xbox" && document.documentElement.dataset.platform === "xbox" && !document.querySelector(".vm-platform")));
+  await V("state");
+  await page.evaluate(() => localStorage.setItem("veyrmarch.quality", "low"));
+  await shot("02-title");
+
+  // ------------------------------------------------ settings, by controller
+  check("title: Settings", await go(/^Settings/));
+  await page.waitForSelector(".vm-settings");
+  check("settings: graphics to Low", await go(/^Low$/));
+  check("settings: a slider moves", await (async () => { if (!(await reach(/^Interface size$/))) return false; const v = () => page.evaluate(() => JSON.parse(localStorage.getItem("veyrmarch.tv")).size); const a = await v(); await press("Right"); const b = await v(); await press("Left"); return b > a && (await v()) === a; })());
+  await shot("03-settings");
+  check("settings: rebinding by controller", await (async () => {
+    if (!(await go(/^Controller buttons$/)) || !(await go(/^Change Target lock/))) return false;
+    await frames(4); await press("B"); await frames(4);
+    const got = await page.evaluate(() => localStorage.getItem("veyrmarch.padBindings"));
+    await shot("04-bindings");
+    const ok = got === '{"dodge":0,"lock":1}';
+    return ok && (await go(/^Reset controller$/)) && (await page.evaluate(() => localStorage.getItem("veyrmarch.padBindings"))) === "{}";
+  })());
+  await press("B");
+  check("B leaves Settings", await until(() => page.evaluate(() => !document.querySelector(".vm-settings")), 5000));
+
+  // ------------------------------------------------ a character, named with the on-screen keys
+  check("title: Single Player", await go(/^Single Player/));
+  await page.waitForSelector(".vm-select");
+  await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New Character" && !b.disabled)));
+  check("New Character", await go(/^New Character$/));
+  await page.waitForSelector(".vm-creator:not(.vm-select)");
+  await frames(4);
+  check("name field opens the keyboard", (await reach(/^Name your character$/)) && (await press("A"), await until(() => page.evaluate(() => !!document.querySelector(".vm-osk")), 4000)));
+  let typed = true;
+  for (const c of ["B", "r", "a", "m"]) typed = (await go(new RegExp(`^${c}$`))) && typed;
+  await shot("05-keyboard");
+  await press("B");
+  check("the name is typed", typed && (await page.evaluate(() => document.querySelector("#vm-creator-name").value === "Bram")));
+  check("look: Bearded", await go(/^Bearded$/));
+  await shot("06-creator");
+  check("Create", await go(/^Create$/));
+  await page.waitForSelector(".vm-select");
+  check("Play", (await until(() => page.evaluate(() => [...document.querySelectorAll(".vm-card button")].some((b) => b.textContent.trim() === "Play")))) && (await go(/^Play$/)));
+  await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New World")));
+  check("New World", await go(/^New World$/));
+  await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Create")));
+  check("Create world", await go(/^Create$/));
+  check("in the world with the controller alone", await until(async () => (await mode()) === "play", 120000));
+  await settle(6);
+  await shot("07-hint");
+  await press("A");
+  await frames(4);
+  check("any button closes the first hint", await page.evaluate(() => !document.querySelector(".vm-hint-overlay")));
+
+  // ------------------------------------------------ moving, looking, fighting
+  const st = () => page.evaluate(() => { const s = window.__veyr.state(); return { x: s.x ?? s.p?.x, z: s.z ?? s.p?.z, yaw: s.camYaw ?? s.yaw }; });
+  const s0 = await st();
+  await stick(0, -1, 0, 0); await frames(25);
+  const s1 = await st();
+  await stick(0, 0, 1, 0); await frames(12); await stick(0, 0, 0, 0); await frames(3);
+  const s2 = await st();
+  check("left stick walks", Math.hypot(s1.x - s0.x, s1.z - s0.z) > 0.3, { from: s0, to: s1 });
+  check("right stick turns the view", Math.abs(s2.yaw - s1.yaw) > 0.05, [s1.yaw, s2.yaw]);
+  check("touch controls are hidden", await page.evaluate(() => [...document.querySelectorAll(".vm-attack, .vm-dodge, .vm-stick, .vm-eye, .vm-topright")].every((e) => !e.getClientRects().length)));
+  await shot("08-play");
+  const view = () => page.evaluate(() => JSON.parse(localStorage.getItem("veyrmarch.view") ?? "{}").first === true);
+  await press("R3"); const first = await view(); await settle(4); await shot("09-first-person"); await press("R3");
+  check("R3 switches perspective and back", first && !(await view()));
+  await set("LB", true); await frames(4); await shot("10-lb-layer");
+  check("holding LB shows the second layer", await page.evaluate(() => !!document.querySelector(".vm-pad-layer")));
+  await set("LB", false); await frames(3);
+
+  // ------------------------------------------------ menus from play
+  for (const [b, name, sel, tab] of [["Up", "backpack", ".vm-pack .vm-grid", "bag"], ["Down", "crafting", ".vm-craftbook", "craft"], ["View", "equipment", ".vm-gear-tab", "gear"], ["Left", "journal", "[aria-label=Journal].vm-panel", "journal"], ["Right", "map", ".vm-map-panel", "map"], ["Menu", "menu", "[aria-label=Paused]", "pause"]]) {
+    await press(b);
+    const up = await until(() => page.evaluate((s) => !!document.querySelector(s), sel), 6000);
+    await frames(6);
+    const lit = await at();
+    await shot(`11-${tab}`);
+    if (b === "Menu") await press("Menu"); else await press("B");
+    let shut = await until(async () => (await mode()) === "play", 3000);
+    if (!shut) { await press("B"); shut = await until(async () => (await mode()) === "play", 3000); }
+    check(`${name}: opens, has a highlight, closes`, up && !!lit && shut, lit);
+  }
+
+  // ------------------------------------------------ B as the browser's Back, and a lost controller
+  await page.evaluate(() => history.back()); await page.waitForTimeout(400);
+  check("the browser's Back does not leave the game", (await mode()) === "play");
+  await set("RT", true); await frames(4);
+  await page.evaluate(() => { window.__padOn = false; }); await frames(6);
+  check("a lost controller pauses and says so", (await mode()) === "pause" && await page.evaluate(() => !!document.querySelector(".vm-pad-lost")));
+  await shot("12-lost");
+  await set("RT", false);
+  await page.evaluate(() => { window.__padOn = true; }); await frames(3); await press("B"); 
+  check("it carries on when the controller is back", await until(async () => (await mode()) === "play" && page.evaluate(() => !document.querySelector(".vm-pad-lost")), 4000));
+
+  // ------------------------------------------------ prompts follow the device in hand
+  await page.keyboard.press("Shift"); await frames(4);
+  const keys = await page.evaluate(() => !document.querySelector(".vm-pad-hints"));
+  await press("L3"); await frames(3);
+  check("prompts follow keyboard, then controller", keys && await page.evaluate(() => !!document.querySelector(".vm-pad-hints")));
+} catch (e) {
+  check("ran to the end", false, String(e).slice(0, 300) + ` (highlight: ${await at().catch(() => "?")})`);
+  await shot("99-stopped").catch(() => {});
+}
+const errors = h.errors.filter((e) => !/favicon|net::ERR/.test(e));
+check("no page errors", errors.length === 0, errors.slice(0, 3));
+console.log(`${results.filter(Boolean).length}/${results.length} (simulated controller, not a console)`);
+await h.browser.close();
+process.exit(results.every(Boolean) ? 0 : 1);

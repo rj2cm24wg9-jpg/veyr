@@ -1,3 +1,4 @@
+import { PadGlyph } from "./PadGlyph";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
@@ -51,7 +52,7 @@ export function NoticeboardPrompt({ api, hud }: { api: GameApi; hud: Hud }) {
       <button type="button" className="vm-btn vm-prompt" onClick={() => read(api)}>
         <Glyph name="book" size={22} />
         <span>Read the noticeboard</span>
-        {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
+        {hud.pad ? <PadGlyph action="interact" /> : <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
       </button>
     </div>
   );

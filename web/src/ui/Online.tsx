@@ -4,6 +4,7 @@ import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
+import { KeyQr } from "./KeyQr";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -73,6 +74,18 @@ let joinLink = (() => {
   }
 })();
 export const hasJoinLink = () => joinLink.length === 6;
+
+/** A key scanned from another device's screen (`#key=…`), taken off the address bar at once. Settings offers it; nothing is switched unasked. */
+let scannedKey = (() => {
+  try {
+    const m = /^#key=(VM1\.[0-9a-f.-]+)$/i.exec(location.hash);
+    if (m) history.replaceState(history.state, "", location.pathname + location.search);
+    return m?.[1] ?? "";
+  } catch {
+    return "";
+  }
+})();
+export const hasScannedKey = () => scannedKey !== "";
 
 function hourText(h: number) {
   return h >= 20.5 || h < 5.5 ? "night" : h < 7.5 ? "dawn" : h < 17.5 ? "day" : "dusk";
@@ -600,8 +613,9 @@ export function PlayerKey() {
   const [realm, setRealm] = useState<Realm | null>(null);
   const [key, setKey] = useState("");
   const [show, setShow] = useState(false);
-  const [paste, setPaste] = useState("");
-  const [msg, setMsg] = useState("");
+  const [paste, setPaste] = useState(scannedKey);
+  const [scan, setScan] = useState(false);
+  const [msg, setMsg] = useState(scannedKey && "A key from your other device is ready below. Use this key to play its characters here.");
   /** Switching away from a key that has characters or worlds asks first. */
   const [confirm, setConfirm] = useState(false);
   const [prev, setPrev] = useState("");
@@ -626,6 +640,7 @@ export function PlayerKey() {
       setKey(realm.deviceKey);
       setPrev(realm.previousKey);
       setPaste("");
+      scannedKey = "";
       setConfirm(false);
       setMsg("This device now plays as that key. Your previous key is kept here: Switch back undoes this.");
     } catch (e) {
@@ -664,6 +679,10 @@ export function PlayerKey() {
           <button className="vm-mbtn small" onClick={async () => setMsg((await copyText(key)) ? "Copied." : "Could not copy.")}>
             Copy key
           </button>
+          <button className="vm-mbtn small" onClick={() => setScan(true)}>
+            Send to my phone
+          </button>
+          {scan && <KeyQr playerKey={key} close={() => setScan(false)} />}
         </div>
       ) : (
         <p>No key yet: it is made the first time you press Play.</p>

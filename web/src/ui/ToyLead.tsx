@@ -1,3 +1,4 @@
+import { PadGlyph } from "./PadGlyph";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GameApi, Hud } from "../game/Game";
@@ -121,7 +122,7 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
           <button type="button" className="vm-btn vm-prompt" onClick={() => mark("read")}>
             <Glyph name="bag" size={22} />
             <span>Pick up the toy soldier</span>
-            {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
+            {hud.pad ? <PadGlyph action="interact" /> : <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
           </button>
         </div>
       )}

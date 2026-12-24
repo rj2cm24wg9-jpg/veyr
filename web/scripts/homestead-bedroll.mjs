@@ -33,7 +33,7 @@ const clock = async (hour) => { await V("worldClockTest", hour); await step(3); 
 const stand = async (hour = 15) => { await clock(hour); await V("renderMin", NODRAW); await V("teleport", X, Z, "over"); await look(...BED); };
 const toggle = async () => { if (touch) await page.locator(".vm-home-toggle").first().tap({ force: true }); else await page.keyboard.press("KeyB"); await page.locator(".vm-builder").waitFor(); };
 const leave = async () => { await page.locator(".vm-builder button[aria-label='Exit build mode']").evaluate((b) => b.click()); await step(4); };
-const enter = async () => { page.setDefaultTimeout(30000); await h.enter("Sleeper"); page.setDefaultTimeout(90000); await stand(); };
+const enter = async () => { page.setDefaultTimeout(30000); await h.enter("Sleeper"); page.setDefaultTimeout(90000); await page.addStyleTag({ content: ".vm-home-cue, .vm-home-night, .vm-home-morning { display: none }" }); /* the pictures here measure light: nothing of the homestead's over it */ await stand(); };
 /** The save is written 1.5 s after the last change (solo-save.ts); leave it time to finish on a busy machine. */
 const reload = async () => { await page.waitForTimeout(5000); await page.reload(); await enter(); };
 const pick = async (name) => { await page.locator(".vm-build-picker button").filter({ hasText: new RegExp(`^${name}$`) }).evaluate((b) => b.click()); await step(2); };

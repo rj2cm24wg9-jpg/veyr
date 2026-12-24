@@ -8,7 +8,8 @@ import { groundAlongRay } from "../systems/build-site";
 import { bedrollGeometry, createHomeBed } from "./bedroll";
 import { candlelit, kindle } from "./candlelight";
 import type { Colliders } from "./collide";
-import { cueSpot, FURNITURE, furnitureGeometry, indoorsAt, indoorsOf, isDay, isFurniture, MADE_ON_LOW, morningPieces, wakeWatch, walledOff } from "./homestead-furniture";
+import { roomIssue } from "../systems/home-interior";
+import { BED_PROMPTS, bedWords, cueSpot, FURNITURE, furnitureGeometry, indoorsAt, indoorsOf, isDay, isFurniture, MADE_ON_LOW, morningPieces, NIGHT, SLEPT_WORDS, wakeWatch, walledOff } from "./homestead-furniture";
 import { clearUnder } from "./scatter-overworld";
 
 const timber = 0x805033;
@@ -23,6 +24,7 @@ const radians = (p: Piece) => p.turn * Math.PI / 2;
 /** The candle's flame is the last thing laid into the home bed's mesh (bedroll.ts), so day can leave it undrawn. */
 const FLAME_CORNERS = new THREE.ConeGeometry(0.03, 0.11, 6).index!.count;
 const CUES: Partial<Record<PieceKind, string>> = { chest: "Chest · your stores", bench: "Workbench · craft" };
+const CUE_KINDS: PieceKind[] = [...FURNITURE, "bed"];
 /** How many doorways cast daylight, how long after waking a plaque is shown from afar, and how near one shows otherwise. */
 const DOORS_LIT = 8, CUE_SECONDS = 120, CUE_NEAR = 4.5, CUE_FAR = 14;
 /** Kept in the browser, not the save: which chest or bench has had real use, so its plaque is not shown again. */
@@ -50,6 +52,47 @@ function plaque(text: string) {
   el.style.cssText = "position:absolute;left:0;top:0;z-index:4;pointer-events:none;white-space:nowrap;padding:5px 11px;border:1px solid #c8963f;border-radius:7px;background:rgba(30,22,18,.88);color:#eadbb4;font:600 clamp(12px,1.5vw,16px)/1.2 var(--font-display,Cinzel,Georgia,serif);letter-spacing:.02em";
   el.hidden = true;
   return el;
+}
+
+/** The night slept through: Painted Dusk over the view (violet soot, a last warmth low down), then the morning named. */
+function nightAndMorning() {
+  const layer = (css: string) => {
+    const el = document.createElement("div");
+    el.style.cssText = `position:absolute;pointer-events:none;z-index:4;opacity:0;visibility:hidden;font-family:var(--font-display,Cinzel,Georgia,serif);color:#eadbb4;text-align:center;${css}`;
+    return el;
+  };
+  const veil = layer("inset:0;display:flex;align-items:center;justify-content:center;padding-bottom:14vh;font-size:clamp(15px,2.4vw,24px);letter-spacing:.14em;background:radial-gradient(130% 95% at 50% 82%,rgba(104,60,44,.9),rgba(44,30,58,.95) 52%,rgba(13,10,22,.98))");
+  veil.className = "vm-home-night";
+  veil.textContent = "Night passes";
+  const card = layer("left:50%;top:38%;transform:translate(-50%,-50%);white-space:nowrap;padding:8px 26px;border-top:1px solid #c8963f;border-bottom:1px solid #c8963f;background:linear-gradient(90deg,transparent,rgba(30,22,18,.9) 18%,rgba(30,22,18,.9) 82%,transparent)");
+  card.className = "vm-home-morning";
+  card.innerHTML = "<div style='font-size:clamp(19px,3vw,30px);letter-spacing:.18em;color:#e2b45c'>Morning</div><div style='font-size:clamp(12px,1.5vw,16px)'>The candle is out. A new day at home</div>";
+  /** Fades either way, and is out of the page's way (and the walkthroughs') once gone. */
+  const show = (el: HTMLElement, on: boolean, ms: number) => {
+    if (on === (el.style.opacity === "1")) return;
+    el.style.transition = on ? `opacity ${ms}ms ease` : `opacity ${ms}ms ease,visibility 0s ${ms}ms`;
+    el.style.visibility = on ? "visible" : "hidden";
+    el.style.opacity = on ? "1" : "0";
+  };
+  // on its own clock, not the frames': a paused or slow picture must never be left in the dark
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  const end = () => {
+    for (const t of timers) clearTimeout(t);
+    timers = [];
+    show(veil, false, 0);
+    show(card, false, 0);
+  };
+  const fall = (over: HTMLElement) => {
+    end();
+    over.append(veil, card);
+    void veil.offsetWidth; // in the page before it starts to fade
+    show(veil, true, 350);
+    const at = (seconds: number, run: () => void) => timers.push(setTimeout(run, seconds * 1000));
+    at(NIGHT.dark, () => show(veil, false, 1100));
+    at(NIGHT.card, () => show(card, true, 400));
+    at(NIGHT.over, () => show(card, false, 400));
+  };
+  return { veil, card, fall, end };
 }
 
 const deckY = WOOD_DECK_TOP;
@@ -214,7 +257,9 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   daylight.count = 0;
   let built = emptyHomestead(), day: boolean | undefined, doors = 0, woken = wakeWatch(), sunLamp: THREE.DirectionalLight | undefined;
   root.add(daylight);
-  const signs = FURNITURE.map((kind) => ({ kind, el: plaque(CUES[kind]!), anchor: new THREE.Vector3(), piece: undefined as Piece | undefined, size: { w: 0, h: 0 }, at: "" }));
+  const night = nightAndMorning();
+  let sleptAt = -Infinity, saidSlept = false;
+  const signs = CUE_KINDS.map((kind) => ({ kind, el: plaque(CUES[kind] ?? ""), anchor: new THREE.Vector3(), piece: undefined as Piece | undefined, size: { w: 0, h: 0 }, at: "" }));
   let eyes: THREE.PerspectiveCamera | undefined, canvas: HTMLElement | undefined, wokeUntil = 0, woke: string[] = [], chosenAt = 0;
   // where the player stands, as the game asks each frame how high the floor is there
   let walker: { x: number; y: number; z: number } | undefined;
@@ -231,6 +276,27 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   };
   const report = () => Object.assign(document.documentElement.dataset, { homeDay: day ? "day" : "night", homeCue: signs.filter((c) => c.piece).map((c) => c.kind).join(" ") });
   const hideCues = () => { for (const c of signs) { c.piece = undefined; c.el.hidden = true; } };
+  /** A night at home has been slept once by this character: the bed needs no more pointing out. */
+  const sleptKey = () => `vm.homecue.${who}.slept`;
+  const hasSlept = () => {
+    if (!used.has(sleptKey())) { try { used.set(sleptKey(), localStorage.getItem(sleptKey()) === "1"); } catch { used.set(sleptKey(), false); } }
+    return used.get(sleptKey())!;
+  };
+  const endNight = () => { sleptAt = -Infinity; night.end(); };
+  /** The game says when a night has been slept; the dusk falls and the morning follows. */
+  function sleeping(seconds: number) {
+    const says = !!document.querySelector(".vm-toast")?.textContent?.includes(SLEPT_WORDS);
+    // a menu takes the toast down and puts it back: one night is one night
+    if (says && !saidSlept && seconds - sleptAt > NIGHT.over && canvas?.parentElement) {
+      sleptAt = seconds;
+      night.fall(canvas.parentElement);
+      used.set(sleptKey(), true);
+      try { localStorage.setItem(sleptKey(), "1"); } catch { /* shown again next time */ }
+      chosenAt = 0;
+    }
+    saidSlept = says;
+    return seconds - sleptAt < NIGHT.over;
+  }
   /** Crafting at one's bench is what counts as having used it; the game's own buttons say when. */
   const crafted = (e: Event) => {
     if (!walker || !(e.target as Element).closest?.(".vm-craft-go, .vm-craft > .vm-mbtn")) return;
@@ -241,17 +307,23 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   function choose(seconds: number) {
     // only in play, with the game's own controls up: never over a panel, the builder or the death screen
     const inPlay = !!document.querySelector(".vm-cluster:not(.vm-nb-cluster)");
-    const home = !!walker && indoorsAt(built, walker.x, walker.z) && walker.y < groundAt(walker.x, walker.z) + PLOT.height - 0.3;
+    const indoors = !!walker && indoorsAt(built, walker.x, walker.z) && walker.y < groundAt(walker.x, walker.z) + PLOT.height - 0.3;
     const far = (p: Piece) => walker ? Math.hypot(walker.x - piecePoint(p).x, walker.z - piecePoint(p).z) : Infinity;
     const offered = document.querySelector(".vm-prompt")?.textContent ?? "";
     let changed = false;
+    const homePiece = homeBed.target()?.piece;
     for (const c of signs) {
-      const wanted = built.pieces.filter((p) => p.kind === c.kind && !isUsed(p)).sort((a, b) => far(a) - far(b));
+      const bed = c.kind === "bed";
+      const wanted = built.pieces.filter((p) => p.kind === c.kind && (bed ? !hasSlept() : !isUsed(p))).sort((a, b) => Number(b === homePiece) - Number(a === homePiece) || far(a) - far(b));
       // the morning's, seen from across the yard; or else the nearest under one's own roof, in the same room
       let piece = seconds < wokeUntil && day ? wanted.find((p) => woke.includes(usedKey(who, p)) && far(p) < CUE_FAR) : undefined;
-      if (!piece && home) piece = wanted.find((p) => far(p) < CUE_NEAR && indoorsAt(built, piecePoint(p).x, piecePoint(p).z) && !walledOff(built, walker!, piecePoint(p)));
+      if (!piece && indoors) piece = wanted.find((p) => far(p) < CUE_NEAR && indoorsAt(built, piecePoint(p).x, piecePoint(p).z) && !walledOff(built, walker!, piecePoint(p)));
       // within reach the game's own prompt takes over
-      if (!inPlay || offered.includes(BUILD[c.kind].interaction!.label)) piece = undefined;
+      if (!inPlay || (bed ? BED_PROMPTS : [BUILD[c.kind].interaction!.label]).some((words) => offered.includes(words))) piece = undefined;
+      if (bed && piece) {
+        const words = bedWords(piece === homePiece, !day, !roomIssue(built, piece));
+        if (c.el.textContent !== words) { c.el.textContent = words; c.el.hidden = true; } // hidden, so it is measured again
+      }
       if (!!piece !== !!c.piece) changed = true;
       c.piece = piece;
       if (piece) {
@@ -262,12 +334,12 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     return changed;
   }
   /** Keep each plaque over what it names, inside the part of the view the HUD leaves clear. */
-  function settle() {
+  function settle(quiet: boolean) {
     if (!eyes || !canvas?.parentElement) return;
-    let first: { x: number; y: number } | undefined;
+    const taken: { x: number; y: number; w: number }[] = [];
     for (const c of signs) {
       let shown = false;
-      if (c.piece) {
+      if (c.piece && !quiet) {
         probe.copy(c.anchor).applyMatrix4(eyes.matrixWorldInverse);
         if (probe.z < 0) {
           probe.applyMatrix4(eyes.projectionMatrix);
@@ -279,8 +351,8 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         const x = (probe.x + 1) / 2 * view.w, y = (1 - probe.y) / 2 * view.h;
         if (c.el.parentElement !== canvas.parentElement) canvas.parentElement.append(c.el);
         if (c.el.hidden) { c.el.hidden = false; c.size = { w: c.el.offsetWidth, h: c.el.offsetHeight }; c.at = ""; }
-        const spot = cueSpot(x, y, c.size, view, first);
-        first = spot;
+        const spot = cueSpot(x, y, c.size, view, taken);
+        taken.push({ ...spot, w: c.size.w });
         const at = `translate(${Math.round(spot.x - c.size.w / 2)}px,${Math.round(spot.y - c.size.h / 2)}px)`;
         if (at !== c.at) c.el.style.transform = c.at = at;
       } else c.el.hidden = true;
@@ -301,7 +373,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   /** Each frame, as the scene's places are updated and before anything is drawn, so the candle is never a frame behind. */
   function morning() {
     let scene: THREE.Object3D = daylight;
-    for (; scene.parent; scene = scene.parent) if (!scene.visible) return hideCues(); // away in another zone, or at the title
+    for (; scene.parent; scene = scene.parent) if (!scene.visible) return hideCues(), endNight(); // away in another zone, or at the title
     if (sunLamp?.parent !== scene) sunLamp = scene.children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight);
     if (!sunLamp) return;
     const sun = eye.subVectors(sunLamp.position, sunLamp.target.position).normalize();
@@ -319,7 +391,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       chosenAt = seconds;
       changed = choose(seconds) || turned;
     }
-    settle();
+    settle(sleeping(seconds)); // no plaques through the night or over the morning's name
     if (changed) report();
   }
   const place = daylight.updateMatrixWorld.bind(daylight);
@@ -371,6 +443,8 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         wokeUntil = 0;
         walker = undefined;
         hideCues();
+        endNight();
+        saidSlept = false;
         report();
         fires.refresh(built, yOf); // or the ground would stay lit by what is no longer there
         return;
@@ -509,6 +583,9 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       roofShell?.dispose();
       document.removeEventListener("click", crafted, true);
       for (const { el } of signs) el.remove();
+      night.end();
+      night.veil.remove();
+      night.card.remove();
       daylight.geometry.dispose();
       (daylight.material as THREE.Material).dispose();
       daylight.dispose();

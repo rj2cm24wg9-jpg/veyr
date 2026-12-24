@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { BUILD, piecePoint, snapPiece, emptyHomestead } from "../systems/homestead.ts";
-import { cueSpot, indoorsAt, walledOff, FURNITURE, furnitureGeometry, indoorsOf, isDay, isFurniture, MADE_ON_LOW, morningPieces, wakeWatch } from "./homestead-furniture.ts";
+import { readFileSync as read } from "node:fs";
+import { BED_PROMPTS, bedWords, NIGHT, SLEPT_WORDS, cueSpot, indoorsAt, walledOff, FURNITURE, furnitureGeometry, indoorsOf, isDay, isFurniture, MADE_ON_LOW, morningPieces, wakeWatch } from "./homestead-furniture.ts";
 
 test("the chest and bench stand on the floor, inside what stops a walker, and stay cheap", () => {
   for (const kind of FURNITURE) {
@@ -95,8 +96,9 @@ test("a plaque stays wholly inside the clear part of the view, on any shape of s
       assert.ok(s.x - size.w / 2 >= view.w * (wide ? 0.25 : 0.02) - 0.5 && s.x + size.w / 2 <= view.w * (wide ? 0.82 : 0.98) + 0.5, `${view.w}x${view.h} x ${s.x}`);
       assert.ok(s.y - size.h / 2 >= view.h * 0.27 - 0.5 && s.y + size.h / 2 <= view.h * 0.5 + 0.5, `${view.w}x${view.h} y ${s.y}`);
     }
-    const first = cueSpot(400, 200, size, view), second = cueSpot(410, 202, size, view, first);
-    assert.ok(Math.abs(second.y - first.y) >= size.h, "stacked");
+    const taken: { x: number; y: number; w: number }[] = [];
+    for (let n = 0; n < 3; n++) taken.push({ ...cueSpot(400 + n * 4, view.h * 0.4, size, view, taken), w: size.w });
+    for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) assert.ok(Math.abs(taken[a].y - taken[b].y) >= size.h, `${view.w}x${view.h} three stacked`);
   }
 });
 
@@ -118,4 +120,23 @@ test("indoors means floored and roofed", () => {
   plot.pieces.push(snapPiece("roof", at.x, at.z, 0));
   assert.ok(indoorsAt(plot, at.x + 0.5, at.z - 0.5));
   assert.ok(!indoorsAt(plot, at.x + 9, at.z));
+});
+
+test("the bed says what is left to do with it", () => {
+  assert.match(bedWords(false, true, true), /make it home/);
+  assert.match(bedWords(true, true, false), /needs a room/);
+  assert.match(bedWords(true, true, true), /sleep till morning/);
+  assert.match(bedWords(true, false, true), /at night/);
+});
+
+test("the words watched for are still the game's own", () => {
+  const src = (file: string) => read(new URL(file, import.meta.url), "utf8");
+  assert.ok(src("../Game.ts").includes(`"${SLEPT_WORDS}"`));
+  const rules = src("../systems/home-interior.ts") + src("../systems/homestead.ts");
+  for (const words of BED_PROMPTS) assert.ok(rules.includes(`"${words}"`), words);
+});
+
+test("the night darkens, lifts, and only then is the morning named, all within one toast's cooldown", () => {
+  assert.ok(0 < NIGHT.dark && NIGHT.dark < NIGHT.card && NIGHT.card < NIGHT.over);
+  assert.ok(NIGHT.over > 3.2, "longer than a toast can come back after a menu");
 });

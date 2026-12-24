@@ -103,8 +103,9 @@ try {
 
   const home = () => page.evaluate(() => ({ ...document.documentElement.dataset }));
   /** Every plaque up stands on bare view: nothing of the HUD over any part of it, and no hint card under it. */
-  const readable = async (name) => {
-    await wait(() => document.querySelectorAll(".vm-home-cue:not([hidden])").length === document.documentElement.dataset.homeCue.split(" ").length);
+  /** `words`: the first word of each plaque that must be on screen, and no other. */
+  const readable = async (name, ...words) => {
+    await page.waitForFunction((want) => [...document.querySelectorAll(".vm-home-cue:not([hidden])")].map((e) => e.textContent.split(" ")[0]).sort().join() === want, [...words].sort().join(), { timeout: 45000 });
     await shot(name);
     const covered = await page.evaluate(() => {
       const view = document.querySelector("canvas").getBoundingClientRect(), bad = [], placed = [];
@@ -127,16 +128,23 @@ try {
   };
   await V("teleport", C.x, C.z, "over");
   await look(51, 37, 0.3);
-  await wait(() => document.documentElement.dataset.homeCue === "chest bench");
-  await readable("2b-first-visit");
+  await wait(() => document.documentElement.dataset.homeCue === "chest bench bed");
+  await readable("2b-first-visit", "Chest", "Workbench");
   // the game opens in third person, where the camera stands outside the house: it is the player who is indoors
   await page.keyboard.press("KeyV");
   await h.settle(20);
-  await wait(() => document.documentElement.dataset.homeCue === "chest bench");
-  await readable("2c-first-visit-third");
+  await wait(() => document.documentElement.dataset.homeCue.startsWith("chest bench")); // the bed's own prompt may be up
+  await readable("2c-first-visit-third", "Chest", "Workbench");
   await page.keyboard.press("KeyV");
   await h.settle(20);
   console.log("ok  first time indoors with them, the chest and the bench are named, clear of the HUD");
+  const bedSays = () => page.locator(".vm-home-cue:visible", { hasText: /^Bed/ });
+  await V("teleport", X(53), Z(35.9), "over");
+  await look(53, 38, 0.6);
+  await bedSays().waitFor();
+  assert.equal(await bedSays().textContent(), "Bed · sleep here at night");
+  await readable("2d-bed-by-day", "Bed");
+  await V("teleport", C.x, C.z, "over");
 
   await look(51, 38, 1.2);
   await says("Open storage chest · empty");
@@ -154,7 +162,7 @@ try {
   await says("Open storage chest · 1/16 full");
   await V("teleport", C.x, C.z, "over");
   await look(51, 37, 0.3);
-  await wait(() => document.documentElement.dataset.homeCue === "bench"); // the chest has been used; the bench only looked at is not
+  await wait(() => document.documentElement.dataset.homeCue === "bench bed"); // the chest has been used; the bench only looked at is not
 
   await look(51, 36, 0.8);
   await says("Craft at your bench");
@@ -219,14 +227,44 @@ try {
   await look(53, 38, 1.3);
   await says("Sleep until morning");
   await shot("9-night");
+  await V("teleport", X(53), Z(35.9), "over");
+  await look(53, 38, 0.6);
+  await bedSays().waitFor();
+  assert.equal(await bedSays().textContent(), "Bed · sleep till morning");
+  await readable("9a-bed-plaque", "Bed");
+  await V("teleport", C.x, C.z, "over");
+  await look(53, 38, 1.3);
+  await says("Sleep until morning");
   await use();
   await wait(() => /Morning, under your own roof\. Mended\./.test(document.body.innerText));
+  // the game's own black lifts first (.vm-fade), onto the dusk
+  await wait(() => {
+    const dusk = document.querySelector(".vm-home-night"), black = document.querySelector(".vm-fade");
+    return !!dusk && Number(getComputedStyle(dusk).opacity) > 0.9 && Number(getComputedStyle(black).opacity) < 0.3;
+  });
+  // at once, with no fresh frame asked for: software rendering is slow enough to sleep through it otherwise
+  const dusk = await page.screenshot({ path: `${out}/${label}-9b-night-passes.png`, timeout: 90000 });
+  const light = await page.evaluate(async (src) => {
+    const img = new Image(); img.src = src; await img.decode();
+    const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+    g.drawImage(img, 0, 0);
+    const { data } = g.getImageData(img.width * 0.3, img.height * 0.55, img.width * 0.4, img.height * 0.3);
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
+    return sum / (data.length / 4) / 3;
+  }, "data:image/png;base64," + dusk.toString("base64"));
+  assert.ok(light > 14 && light < 80, `the view darkens through the night, mean ${Math.round(light)}`);
+  assert.equal(await page.locator(".vm-home-cue:visible").count(), 0, "nothing pointed at through the night");
+  await page.locator(".vm-home-morning").waitFor({ state: "visible" });
+  await page.waitForTimeout(500);
+  await shot("9c-morning-card");
+  await page.locator(".vm-home-morning").waitFor({ state: "hidden", timeout: 20000 });
   await wait(() => document.documentElement.dataset.homeDay === "day"); // the candle is out
   await h.settle(20);
   await shot("10-woke");
   await look(51, 37, 0.3);
-  await wait(() => document.documentElement.dataset.homeCue === "bench"); // after the reload too: the chest is not named again
-  await readable("11-morning");
+  await wait(() => document.documentElement.dataset.homeCue === "bench"); // the chest has been used and the bed slept in
+  await readable("11-morning", "Workbench");
   await look(51, 36, 0.8); // up to the bench, where the game's own prompt takes over
   await says("Craft at your bench");
   await wait(() => document.documentElement.dataset.homeCue === "");
@@ -240,10 +278,10 @@ try {
   await V("teleport", C.x, C.z, "over");
   await look(51, 37, 0.3);
   await h.settle(20);
-  assert.equal((await home()).homeCue, "", "crafted at, so not named again");
+  assert.equal((await home()).homeCue, "", "crafted at and slept in, so neither is named again");
   await V("teleport", X(53), Z(37.6), "over");
   await V("face", Math.PI, 0.75); // back at the doorway, the light on the floor
   await shot("13-doorway-light");
-  console.log("ok  woke to daylight with the candle out, and was shown the bench until crafting at it");
+  console.log("ok  woke to daylight with the candle out, and saw the night pass, and was shown the bench until crafting at it");
   assert.deepEqual(h.errors, []);
 } finally { await h.browser.close(); }

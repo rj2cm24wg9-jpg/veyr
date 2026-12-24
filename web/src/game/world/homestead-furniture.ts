@@ -60,20 +60,32 @@ export function morningPieces(plot: Homestead, from: { x: number; z: number }) {
 }
 
 type Box = { w: number; h: number };
+/** The home bed's own words over it: what there is still to do with it. */
+export const bedWords = (home: boolean, night: boolean, roomed: boolean) => !home ? "Bedroll · make it home" : !roomed ? "Bed · needs a room" : night ? "Bed · sleep till morning" : "Bed · sleep here at night";
+/** Every prompt the game offers at a bed (systems/home-interior.ts): while one is up, the plaque is not wanted. */
+export const BED_PROMPTS = ["Sleep until morning", "Rest in your own bed", "Home bed · needs a room", "Set home respawn here"];
+/** What the game says when a night has been slept through at home (Game.ts). */
+export const SLEPT_WORDS = "Morning, under your own roof. Mended.";
+/** The night, from the moment it is slept: the view darkens to dusk, holds, lifts, and the morning is named. */
+export const NIGHT = { dark: 1.7, card: 2.4, over: 6 };
+
 /**
  * Where on screen a plaque's middle may sit, in pixels: near what it names, but wholly inside the part of the view the
  * HUD leaves clear (under the objective banner, above the action buttons, and in landscape between the hint card and
  * the button column). One that would fall on the first goes above it.
  */
-export function cueSpot(x: number, y: number, size: Box, view: Box, first?: { x: number; y: number }) {
+export function cueSpot(x: number, y: number, size: Box, view: Box, taken: { x: number; y: number; w: number }[] = []) {
   const wide = view.w >= view.h;
   const fit = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
   const spot = {
     x: fit(x, view.w * (wide ? 0.25 : 0.02) + size.w / 2, view.w * (wide ? 0.82 : 0.98) - size.w / 2),
     y: fit(y, view.h * 0.27 + size.h / 2, view.h * 0.5 - size.h / 2),
   };
-  if (first && Math.abs(spot.x - first.x) < size.w && Math.abs(spot.y - first.y) < size.h + 2) spot.y = first.y - size.h - 3;
-  return spot;
+  // on one already there: the next clear row, above it first and then below
+  const meets = (at: number) => taken.some((t) => Math.abs(spot.x - t.x) < (size.w + t.w) / 2 && Math.abs(at - t.y) < size.h + 2);
+  const step = size.h + 3, top = view.h * 0.27 + size.h / 2 - 0.5, low = view.h * 0.5 - size.h / 2 + step;
+  const free = [0, -1, 1, -2, 2].map((n) => spot.y + n * step).find((at) => at >= top && at <= low && !meets(at));
+  return { x: spot.x, y: free ?? spot.y };
 }
 
 /** Whether a solid wall (not a doorway) stands between two places on the ground. */

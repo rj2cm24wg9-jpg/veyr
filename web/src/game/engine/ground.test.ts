@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { dampAt, DRYING, groundHeights, groundLayer, groundy, splatOf } from "./ground.ts";
+import { dampAt, DRYING, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf } from "./ground.ts";
 
 for (const kind of ["turf", "soil", "rock"] as const) {
   test(`ground layer ${kind}: heights stay in 0..1 and the shade averages mid-grey`, () => {
@@ -53,4 +53,13 @@ test("ground dries from the crowns first and the hollows last, and is all wet in
   assert.equal(dampAt(hollow, 0), 0);
   assert.ok(DRYING.crown + DRYING.edge <= 1);
   for (let w = 0.05; w <= 1; w += 0.05) assert.ok(dampAt(hollow, w) >= dampAt(crown, w));
+});
+
+test("the sun's glint on wet ground has a warm ceiling, so a pool never turns white", () => {
+  assert.ok(GLINT_MAX.every((c) => c > 0 && c < 0.15));
+  assert.ok(GLINT_MAX[0] > GLINT_MAX[2], "amber, not white");
+  const mat = groundy(new THREE.MeshStandardMaterial());
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>" };
+  mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  assert.ok(shader.fragmentShader.includes(`outgoingLight += min(directionalLights[0].color * spark, vec3(${GLINT_MAX.join(", ")}));`));
 });

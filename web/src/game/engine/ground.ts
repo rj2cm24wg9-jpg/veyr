@@ -201,6 +201,12 @@ export const GROUND_SKY = {
 const SNOW = "vec3(0.56, 0.6, 0.73)";
 
 /**
+ * The most the sun's glint may add (linear light), a warm amber. Uncapped, a low dusk sun spread it over a whole pool,
+ * which went white and read as a snowdrift across the way by the market.
+ */
+export const GLINT_MAX = [0.11, 0.08, 0.045] as const;
+
+/**
  * How the ground dries: every spot lets go of its water at its own wetness, set by the noise that also places the
  * puddles (high `n` is a hollow). In full rain all of it is wet; afterwards the crowns pale first and the hollows last.
  */
@@ -316,7 +322,9 @@ if (uGrWet > 0.001) {
   }
   #if NUM_DIR_LIGHTS > 0
   float glint = pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 40.0);
-  outgoingLight += directionalLights[0].color * glint * (grPud * 0.5 + uGrWet * 0.04);
+  // on a pool the wind breaks it into streaks
+  float spark = glint * (grPud * 0.5 * smoothstep(0.85, 1.35, grShape) + uGrWet * 0.04);
+  outgoingLight += min(directionalLights[0].color * spark, vec3(${GLINT_MAX.join(", ")}));
   #endif
   outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPool;
   // on the mud the ring is a fainter, warmer splash

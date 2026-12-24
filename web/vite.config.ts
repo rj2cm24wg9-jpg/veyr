@@ -65,6 +65,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // What the menus, the single-player realm and the world all read and three.js has no part in: a chunk of its own, so the title
+          // screen need not fetch the engine to appear, and so the chunks below never need each other to start.
+          if (id.includes("vite/preload-helper") || /\/src\/(ui\/flags|game\/(bindings|content|data\/(items|world|caves|mining|second-bell|base-stations)|world\/layout|engine\/(gfx|lowTier|noise|beasts|nightCreatures|meshy1[89]|meshy21|toolkit|refcount|tag|ktx2-manifest)))\.ts$/.test(id)) return "shared";
+          // the building kit leans on the woods (look/grove.ts) and the grass on the kit: together
+          if (/\/src\/game\/engine\/(kit|brush)\.ts$/.test(id)) return "look";
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game. The trees and flax to cut go with them.
           if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble)|woodcutting|fibre)\.ts$/.test(id)) return "hearthfen";

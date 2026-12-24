@@ -194,7 +194,7 @@ export function levelProgress(need: number, at: { level: number; xp: number; xpL
   // a tool is no match for a wolf: whoever carries nothing else is told to arm themselves
   const armed = !at.items || at.items.some((i) => ITEMS[i.id]?.kind === "weapon" && !toolKind(i.id));
   return {
-    bar: `Level ${need}: ${have}/${of} XP`,
+    bar: `Level ${need}: ${have}/${of} XP from tasks or fights`,
     part: have / of,
     // the task first: it is the safe way for someone new
     earn: `Earn it: ${task ? `your task (${task}), or ` : ""}${hunt}${armed ? "" : ". Make a Stone Knife first"}`,

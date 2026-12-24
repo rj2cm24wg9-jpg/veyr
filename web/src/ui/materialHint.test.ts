@@ -83,7 +83,7 @@ test("where buying is the only way, the line says the price against the purse", 
 
 test("a level lock shows progress and a fight that earns it, without promising a number for far levels", () => {
   const me = { level: 1, xp: 40, xpLo: 0, xpHi: 100, zone: "over" as const };
-  assert.deepEqual(levelProgress(2, me, "Read the notice"), { bar: "Level 2: 40/100 XP", part: 0.4, earn: "Earn it: your task (Read the notice), or about 5 Forest Wolf fights in Hearthfen" });
+  assert.deepEqual(levelProgress(2, me, "Read the notice"), { bar: "Level 2: 40/100 XP from tasks or fights", part: 0.4, earn: "Earn it: your task (Read the notice), or about 5 Forest Wolf fights in Hearthfen" });
   assert.equal(levelProgress(9, me).part, null);
   assert.equal(levelProgress(2, { ...me, xp: 96 }).earn, "Earn it: about 1 Forest Wolf fight in Hearthfen");
 });

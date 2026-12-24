@@ -517,6 +517,7 @@ async function playNewcomer() {
   await until(async () => (await page.locator(".vm-meal").count()) === 1, "supper is put to them once dressed", 30);
   await quiet(); await shot("n2-supper"); note("ok: supper once dressed", await page.locator(".vm-meal").innerText());
   await supper();
+  await fireside();
   await firstDawn();
 }
 /** The supper step by step, then the night and the morning after (systems/first-dawn.ts). */
@@ -560,6 +561,21 @@ async function supper() {
 }
 /** Every guide card on screen: there should only ever be the one. */
 const cards = () => page.evaluate(() => [".vm-loop", ".vm-meal", ".vm-toy"].filter((q) => [...document.querySelectorAll(q)].some((e) => e.getClientRects().length)));
+/** The first night by the fire: a wolf prowls past the light and hunting wolves leave you be inside it, not outside. */
+async function fireside() {
+  const health = async () => { const p = await V("hungerTest"); return p.maxHp - p.hp; };
+  const heard = async (re) => { for (let i = 0; i < 40 && !(await page.getByText(re).count()); i++) { await V("step", 6); await page.waitForTimeout(60); } assert.ok(await page.getByText(re).count(), String(re)); };
+  await V("teleport", FIRE.x - 1.7, FIRE.z - 1.6, "over"); await V("face", 0.35); await V("camDistance", 9);
+  await heard(/wolf prowls past the firelight/); note("ok: told of the prowler");
+  await V("god", false); await V("spawnTest", "wolf", 2);
+  for (let i = 0; i < 60; i++) { await V("step", 10); assert.equal(await health(), 0, `no bite inside the firelight (look ${i})`); if (i % 10 === 0) await page.waitForTimeout(120); }
+  note("ok: two hunting wolves, ten seconds by the fire, no bite"); await shot("f1-fireside");
+  await V("teleport", FIRE.x - 14, FIRE.z - 4, "over"); await heard(/wolves are bold again/);
+  let bitten = false;
+  for (let i = 0; i < 90 && !bitten; i++) { await V("step", 10); bitten = (await health()) > 0; if (i % 10 === 0) await page.waitForTimeout(120); }
+  assert.ok(bitten, "out of the light the wolves bite"); note("ok: bitten out of the light"); await shot("f2-outside");
+  await V("god", true); await V("camDistance", 6);
+}
 async function firstDawn() {
   const title = () => page.evaluate(() => document.querySelector(".vm-loop b")?.textContent ?? "");
   const says = async (t) => { for (let i = 0; i < 150 && (await title()) !== t; i++) { await V("step", 4); await page.waitForTimeout(80); } assert.equal(await title(), t); note("ok:", t); };

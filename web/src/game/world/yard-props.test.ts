@@ -611,3 +611,111 @@ test("climb: moved elsewhere, dead or in another world, one stands on the ground
   assert.ok(Math.abs(c.up) < 1e-9);
   assert.deepEqual(Object.keys({ ...c.me }).includes("y"), true);
 });
+
+/** Up on the loft by way of a stack, everybody else looking on. */
+const lofted = (all: Climber[]) => {
+  stacked(all, 14, LOFT.z0 - 0.4);
+  const [a] = all;
+  a.dodge(14 - a.me.x, LOFT.z0 - 0.4 - a.me.z); play(all, 1.5); a.dodge(0, 1); play(all, 1.5);
+  assert.ok(a.up > 2.8, `not up there, but at ${a.me.x}, ${a.up}, ${a.me.z}`);
+};
+
+test("climb: whoever left the world or fell up on the loft is up there again, not in the smithy's wall", () => {
+  for (const [x, z] of [[13.6, 5], [13.9, 5.6], [14.3, 6.2]]) {
+    const c = new Climber("a", 14, LOFT.z0 - 1.6);
+    lofted([c]);
+    c.me.x = x; c.me.z = z; play([c], 0.2);
+    for (let k = 0; k < 60; k++) { c.me.y = h(c.me.x); c.yard.update(1 / 60, "a", null); }
+    play([c], 0.5);
+    assert.ok(c.up > 2.8 && Math.hypot(c.me.x - x, c.me.z - z) < 0.3, `after a fall: ${c.me.x}, ${c.up}, ${c.me.z}`);
+    const again = new Climber("a", x, z);
+    play([again], 0.5);
+    assert.ok(again.up > 2.8 && Math.hypot(again.me.x - x, again.me.z - z) < 0.3, `come back: ${again.me.x}, ${again.up}, ${again.me.z}`);
+  }
+});
+
+test("climb: nothing on the ground is heaved up through the loft onto its crate", () => {
+  for (const i of [3, 4]) for (const z of [4.65, 4.8]) {
+    const c = new Climber("a", 14.3, 2.4), b = c.yard.tumble.bodies;
+    [0, 1, 2, 5, 7 - i].forEach((j, k) => Object.assign(b[j], { p: [8 + k * 0.9, h(8 + k * 0.9) + 0.45, -3.2], q: [0, 0, 0, 1] }));
+    b[i].p = [14.3, h(14.3) + b[i].kind.half, 3.3]; b[i].q = [0, 0, 0, 1];
+    b[6].p = [14.3, b[6].p[1], z]; b[6].q = [0, 0, 0, 1];
+    for (const j of [i, 6]) { Object.assign(c.yard.claims[j], { turn: 1, keeper: "a" }); c.yard.tumble.wake(j); }
+    let most = 0;
+    play([c], 1);
+    c.want = [0, 3.4];
+    play([c], 5, () => { most = Math.max(most, b[i].p[1] - h(b[i].p[0])); });
+    assert.ok(most < 1.2, `prop ${i} went up to ${most}`);
+  }
+});
+
+test("climb: the loft's crate cannot be lost down the back of it", () => {
+  for (const speed of [1.6, 2.6, 4.2]) for (const x of [14.5, 14.72, 14.9]) {
+    const c = new Climber("a", 14, LOFT.z0 - 1.6);
+    lofted([c]);
+    c.me.x = x; c.me.z = 4.75; play([c], 0.2);
+    c.want = [0, speed]; play([c], 4); c.want = [0, 0]; play([c], 4);
+    const p = c.yard.tumble.bodies[6].p;
+    assert.ok(!c.yard.tumble.awake && (p[2] < LOFT.z1 || p[1] - h(p[0]) < 1), `left at ${p}`);
+    assert.ok(p[2] < LOFT.z1 || p[0] > LOFT.x1, `down the back at ${p}`);
+  }
+});
+
+test("climb: the stack shoved from under somebody lets them down without a jump sideways", () => {
+  for (let k = 0; k < 8; k++) {
+    const w = (k / 8) * Math.PI * 2, ux = Math.sin(w), uz = Math.cos(w), a = new Climber("a", 12 - ux * 1.2, -uz * 1.2), b = new Climber("b", 12 + uz * 2.2, -ux * 2.2), all = [a, b];
+    stacked(all, 12, 0);
+    a.dodge(12 - a.me.x, -a.me.z); play(all, 1.5);
+    assert.ok(a.up > 1.4, `not up, side ${k}`);
+    let x = a.me.x, z = a.me.z, most = 0;
+    b.want = [(12 - b.me.x) * 1.6, -b.me.z * 1.6];
+    play(all, 4, () => { most = Math.max(most, Math.hypot(a.me.x - x, a.me.z - z)); x = a.me.x; z = a.me.z; });
+    assert.ok(a.up < 1.2, `still up at ${a.up}, side ${k}`);
+    assert.ok(most < 0.16, `${most} m in one frame, side ${k}`);
+  }
+});
+
+test("climb: walking up to a stack and dodging at it, a moment sooner or later, gets one up it", () => {
+  let up = 0, of = 0;
+  for (const fps of [30, 60]) for (const first of [0, 0.05, 0.1, 0.15, 0.2, 0.25]) for (const from of [0.85, 1.1, 1.4]) for (let k = 0; k < 4; k++) {
+    const w = k * 1.57 + 0.3, ux = Math.sin(w), uz = Math.cos(w), c = new Climber("a", 12 - ux * from, -uz * from);
+    stacked([c], 12, 0);
+    const dx = 12 - c.me.x, dz = -c.me.z, d = Math.hypot(dx, dz);
+    c.want = [(dx / d) * 4.2, (dz / d) * 4.2]; play([c], first, undefined, 0.15, fps);
+    c.dodge(dx, dz); play([c], 0.4, undefined, 0.15, fps); c.want = [0, 0]; play([c], 1.2, undefined, 0.15, fps);
+    of++;
+    if (c.up > 1.4) up++;
+  }
+  assert.ok(up / of > 0.97, `${up} of ${of}`);
+});
+
+test("climb: a dodge that would go by a crate goes by it", () => {
+  for (const off of [0.72, 0.8, 1]) for (const from of [0.8, 1.4]) {
+    const c = new Climber("a", 12 + off, -from);
+    stacked([c], 12, 0);
+    c.me.x = 12 + off; c.me.z = -from; play([c], 0.1);
+    c.dodge(0, 1); play([c], 1);
+    assert.ok(c.up < 0.05 && c.me.z > -from + 2, `off ${off} from ${from}: ${c.up}, ${c.me.z}`);
+  }
+});
+
+test("climb: pressed again on the way up, it goes on to the loft from there", () => {
+  const c = new Climber("a", 14, LOFT.z0 - 1.6);
+  stacked([c], 14, LOFT.z0 - 0.4);
+  c.dodge(14 - c.me.x, LOFT.z0 - 0.4 - c.me.z); play([c], 0.55);
+  c.dodge(0, 1); play([c], 2);
+  assert.ok(c.up > 2.8, `${c.up}`);
+});
+
+test("climb: forward held all the way up does not carry one off the far side, and held on, or pressed again, does", () => {
+  for (const fps of [30, 60, 144]) {
+    const c = new Climber("a", 12, -1.6);
+    stacked([c], 12, 0);
+    c.want = [0, 4.2]; play([c], 0.1, undefined, 0.15, fps); c.dodge(12 - c.me.x, -c.me.z);
+    play([c], 1.7, undefined, 0.15, fps);
+    assert.ok(c.up > 1.4, `carried off, ${fps} a second: ${c.up}`);
+    c.want = [0, 0]; play([c], 0.5, undefined, 0.15, fps);
+    c.want = [0, 4.2]; play([c], 1.5, () => c.yard.update(0, "a", c.me), 0.15, fps); // the game holds still now and then
+    assert.ok(c.up < 1, `cannot get down, ${fps} a second: ${c.up}`);
+  }
+});

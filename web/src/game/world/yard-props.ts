@@ -29,14 +29,14 @@ const turned = ([x, y, z, w]: Q, [a, b, c, d]: Q): Q => [w * a + x * d + y * c -
 const TIDY: readonly [Kind, V, Q][] = [
   [CRATE, [13.8, 0.325, 2.6], spin(0.06)], [CRATE, [14.52, 0.325, 2.66], spin(-0.05)], [CRATE, [14.14, 0.975, 2.62], spin(0.3)],
   [CRATE, [12.7, 0.325, 2.9], spin(0.7)], [BARREL, [9.7, 0.45, 1.95], spin(0)], [BARREL, [11.4, 0.36, 1.75], lying(1.45)],
-  [CRATE, [14.72, 0.325, 5.4], spin(0.2)],
+  [CRATE, [14.62, 0.325, 5.4], spin(0.04)],
 ];
 /** The one that starts up on the loft. */
 const PRIZE = 6;
 /** The fuel loft against the smithy's outer wall: boarded in, with a floor on top this far above the yard. */
 export const LOFT = { x0: 13.2, x1: 15.2, z0: 4.3, z1: 6.9, up: 2.95 };
-/** How far up a climb goes, and how far off a prop or the loft may be; how long somebody leans over an edge before stepping off. */
-const CLIMB = { least: 0.25, most: 1.6, near: 0.4, loft: 0.75, lean: 0.35 };
+/** How far up a climb goes, and how far off a prop or the loft may be; how long somebody leans over an edge before stepping off, longer on the walk that took them up. */
+const CLIMB = { least: 0.25, most: 1.6, near: 0.4, loft: 0.75, lean: 0.35, fresh: 1.4 };
 /** What props come up against that a walker does not: the smithy's stone floor, and the sack beside it. */
 const FLOOR = { x0: 7.8, x1: 13.2, z0: 3.8, z1: 11.2 }, SACK = { x: 9.4, z: 2.7, r: 0.28 };
 /** How far a walker sinks in before being stopped: that is the push. */
@@ -49,6 +49,8 @@ const reach = (b: Body, x: number, y: number, z: number) => {
   return k.shape === "crate" ? (a[0] + a[1] + a[2]) * k.half : a[1] * k.half + Math.sqrt(Math.max(0, 1 - a[1] * a[1])) * k.r;
 };
 const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
+/** How long one leans on a stack before it starts to go. */
+const PRESS = 0.3;
 const BEAT = 4, ORPHAN = 1.3, TICK = 0.1;
 
 export type YardEv = { k: "yd"; [key: string]: unknown };
@@ -95,6 +97,7 @@ const loftParts = (y: number): Part[] => {
     add("flat", new THREE.BoxGeometry(w - 0.2, 0.13, 0.08), cx, at, z0, wood, "fu");
     add("flat", new THREE.BoxGeometry(0.08, 0.13, d - 0.2), x1, at, cz, wood, "ou");
   }
+  add("planks", boxUV(w, 0.34, 0.05, 1, 1), cx, 0.17, z1 - 0.03, 0xb89c7c, "fub");
   add("flat", new THREE.BoxGeometry(0.11, 2.2, 0.06).rotateZ(-Math.atan2(w - 0.2, 1.17)), cx, -0.86, z0, 0x74563c, "f");
   for (const s of [-1, 1]) add("flat", new THREE.BoxGeometry(0.06, 1.62, 0.11).rotateX(s * 0.74), x1, -0.86, cz + (s * d) / 4, 0x74563c, "o");
   return out;
@@ -135,13 +138,21 @@ export class YardProps {
   private spent = false;
   /** This player, where they stand if not on the ground, and what they are climbing. */
   private self: Walker | null = null;
-  private here = false;
   private aloft = false;
-  private climb: { on: number; t: number; takes: number; from: V; to: { x: number; z: number }; y: number } | null = null;
+  private climb: { on: number; t: number; takes: number; from: V; to: { x: number; z: number }; y: number; next: { x: number; z: number } | null } | null = null;
   private stood: { on: number; x: number; z: number; p: V | null } | null = null;
+  /** What they came down into the side of, -1 for the loft: it lets them out gently, not all at once. */
+  private ghosts = new Set<number>();
+  /** How long this player has leant on a stack: it is not shoved until they have for a moment, so that one can walk up and climb. */
+  private press = 0;
+  private wait = new Set<number>();
   private at = { x: 0, z: 0 };
   private fall = 0;
   private lean = 0;
+  /** Has not let go of the stick since they got up. */
+  private fresh = false;
+  /** Was brought to a stand last frame, so that what speed they have is only the start of what they mean. */
+  private stopped = false;
   private dt = 0;
   private loft: number;
   private loud = 0;
@@ -167,13 +178,13 @@ export class YardProps {
       }
     });
     if (ctx.batch && ctx.M) for (const { key, geo } of loftParts(this.loft)) ctx.batch.add(key, ctx.M[key as keyof typeof ctx.M], geo);
-    ctx.col.box((LOFT.x0 + LOFT.x1) / 2, (LOFT.z0 + LOFT.z1) / 2, LOFT.x1 - LOFT.x0, LOFT.z1 - LOFT.z0, 0, () => !this.asking, undefined, this.loft - 0.06);
+    ctx.col.box((LOFT.x0 + LOFT.x1) / 2, (LOFT.z0 + LOFT.z1) / 2, LOFT.x1 - LOFT.x0, LOFT.z1 - LOFT.z0, 0, () => !this.asking && !!this.self && !this.ghosts.has(-1) && !this.lofty, undefined, this.loft - 0.06);
     // registered over the whole yard once, then moved about inside it
     const all = YARD_PROPS.r * 2;
-    this.stops = bodies.map(() => {
+    this.stops = bodies.map((_, i) => {
       const s = { lies: false } as { c: Circle; b: Box; lies: boolean };
-      s.c = ctx.col.circle(YARD_PROPS.x, YARD_PROPS.z, YARD_PROPS.r + 1, () => !this.asking && !s.lies);
-      s.b = ctx.col.box(YARD_PROPS.x, YARD_PROPS.z, all, all, 0, () => !this.asking && s.lies);
+      s.c = ctx.col.circle(YARD_PROPS.x, YARD_PROPS.z, YARD_PROPS.r + 1, () => !this.asking && !s.lies && !this.ghosts.has(i));
+      s.b = ctx.col.box(YARD_PROPS.x, YARD_PROPS.z, all, all, 0, () => !this.asking && s.lies && !this.ghosts.has(i));
       return s;
     });
     this.block();
@@ -190,8 +201,8 @@ export class YardProps {
   enter(room: unknown) {
     if (room === this.room) return;
     this.room = room;
+    if (this.climb) this.aloft = true;
     this.climb = this.stood = null;
-    this.aloft = false;
     if (!this.claims.some((c) => c.turn)) return;
     this.tidy().forEach((b, i) => { Object.assign(this.tumble.bodies[i], b); this.claims[i] = unclaimed(); });
     this.tumble.sleep();
@@ -240,6 +251,8 @@ export class YardProps {
       const out = [p.x - x0 + r, x1 + r - p.x, p.z - z0 + r, z1 + r - p.z], i = out.indexOf(Math.min(...out));
       if (i < 2) p.x += i ? out[1] : -out[0]; else p.z += i > 2 ? out[3] : -out[2];
     }
+    // a board along the back of the loft keeps what is up there from going down behind it
+    if (y > this.loft - 0.1 && x > LOFT.x0 && x < LOFT.x1 && z > LOFT.z0 && p.z > LOFT.z1 - 0.05 - r) p.z = LOFT.z1 - 0.05 - r;
     const sx = p.x - SACK.x, sz = p.z - SACK.z, sd = Math.hypot(sx, sz) || 1;
     if (sd < SACK.r + r) { p.x += (sx / sd) * (SACK.r + r - sd); p.z += (sz / sd) * (SACK.r + r - sd); }
     const dx = p.x - YARD_PROPS.x, dz = p.z - YARD_PROPS.z, d = Math.hypot(dx, dz), far = YARD_PROPS.r - r;
@@ -347,20 +360,62 @@ export class YardProps {
     if (this.self === me) return;
     this.self = me;
     let y = me.y;
+    this.at = { x: me.x, z: me.z };
+    if (this.inLoft(me.x, me.z) && y < this.loft) { y = this.loft; this.aloft = true; }
     Object.defineProperty(me, "y", { configurable: true, enumerable: true, get: () => y, set: (v: number) => { y = this.feet(me, v, y); } });
   }
+  private get lofty() { return this.aloft && !!this.self && this.self.y > this.loft - 0.1; }
   private feet(me: Walker, ground: number, was: number) {
     const leapt = Math.hypot(me.x - this.at.x, me.z - this.at.z) > 2;
-    if (!this.here || this.self !== me || leapt || !(this.climb || this.aloft)) {
-      if (leapt) { this.climb = this.stood = null; this.aloft = false; }
-      return ground;
+    if (this.self !== me) return ground;
+    if (leapt) {
+      // put down somewhere else; if that is where the loft stands, then on it, as they were when they left
+      const { x, z } = me;
+      this.climb = this.stood = null;
+      this.ghosts.clear();
+      this.at = { x, z };
+      this.fall = 0;
+      this.aloft = this.inLoft(x, z);
+      return this.aloft ? this.loft : ground;
     }
     if (this.climb) return this.climb.y;
+    if (!this.aloft) return ground;
     const on = this.under(me.x, me.z, was), to = Math.max(ground, on?.y ?? -Infinity);
     this.fall = was > to + 0.02 ? this.fall + 9.81 * this.dt : 0;
     const y = Math.max(to, was - this.fall * this.dt);
     if (y <= ground + 0.02) this.aloft = false;
     return y;
+  }
+  private inLoft(x: number, z: number) { return x > LOFT.x0 && x < LOFT.x1 && z > LOFT.z0 && z < LOFT.z1; }
+  /** The ground a prop takes up, or the loft, as what stops a walker. */
+  private plot(i: number): Top {
+    if (i < 0) return this.loftTop();
+    const { b, c, lies } = this.stops[i];
+    return lies ? { on: i, x: b.x, z: b.z, y: 0, hx: b.hx, hz: b.hz, c: b.c, s: b.s, round: false } : { on: i, x: c.x, z: c.z, y: 0, hx: c.r, hz: c.r, c: 1, s: 0, round: true };
+  }
+  /** After everything has moved: what this player, up in the air, is now too far into to be put out of at once. */
+  private haunt(me: Walker) {
+    if (!this.aloft && !this.climb && !this.ghosts.size) return;
+    for (let i = -1; i < this.stops.length; i++) {
+      const t = this.plot(i), n = this.nearest(t, me.x, me.z), deep = PUSH.r - Math.hypot(n.x - me.x, n.z - me.z);
+      if (deep < (this.ghosts.has(i) ? 0.01 : 0.06)) this.ghosts.delete(i); else if (this.aloft || this.climb) this.ghosts.add(i);
+    }
+  }
+  private easeOut(me: Walker, dt: number) {
+    if (this.climb) return;
+    for (const i of this.ghosts) {
+      const t = this.plot(i), n = this.nearest(t, me.x, me.z), top = i < 0 ? this.loft : this.top(i)?.y;
+      if (top !== undefined && me.y > top - 0.06) continue; // stood on it
+      let x = me.x - n.x, z = me.z - n.z, d = Math.hypot(x, z);
+      const go = Math.min(3 * dt, PUSH.r - d);
+      if (d < 1e-3) {
+        // in the middle of it: the shortest way out, but never into the smithy's wall
+        const dx = me.x - t.x, dz = me.z - t.z;
+        if (i < 0) { x = t.x + t.hx - me.x < Math.min(t.hz - dz, t.hz + dz) ? 1 : 0; z = x ? 0 : Math.sign(dz) || -1; } else { x = dx; z = dz || 1e-3; }
+        d = Math.hypot(x, z);
+      }
+      if (go > 0) { me.x += (x / d) * go; me.z += (z / d) * go; }
+    }
   }
   /** Finds what a dodge is aimed at, if it is something to be climbed. */
   private reachFor(me: Walker) {
@@ -371,29 +426,36 @@ export class YardProps {
       const up = t.y - me.y, n = this.nearest(t, me.x, me.z), d = Math.hypot(n.x - me.x, n.z - me.z), to = t.on < 0 && d > 0.05 ? n : t, l = Math.hypot(to.x - me.x, to.z - me.z) || 1;
       const aim = ((to.x - me.x) * ux + (to.z - me.z) * uz) / l;
       if (up < CLIMB.least || up > CLIMB.most || d > PUSH.r + (t.on < 0 ? CLIMB.loft : CLIMB.near) || aim <= most) continue;
-      if (t.on >= 0 && (this.lift?.i === t.on || Math.hypot(...bodies[t.on].v) > 1.5 || bodies.some((o, k) => k !== t.on && o.p[1] > t.y && o.p[1] < t.y + 1.6 && Math.hypot(o.p[0] - t.x, o.p[2] - t.z) < 0.55))) continue;
+      if (t.on >= 0 && (this.lift?.i === t.on || Math.hypot(...bodies[t.on].v) > 3 || Math.abs((t.x - me.x) * uz - (t.z - me.z) * ux) > t.hx - GIVE + PUSH.r || bodies.some((o, k) => k !== t.on && o.p[1] > t.y && o.p[1] < t.y + 1.6 && Math.hypot(o.p[0] - t.x, o.p[2] - t.z) < 0.55))) continue;
       best = t;
       most = aim;
     }
     return best;
   }
   /** Moves this player up, over, or along with what is under them. */
-  private stand(me: Walker, dt: number) {
+  private stand(me: Walker, dt: number, id: string) {
     const now = (on: number) => (on < 0 ? this.loftTop() : this.top(on));
+    if (dt <= 0) return; // the world held still for a moment
     const was = this.aloft || !!this.climb;
-    if (!this.climb && me.action === "dodge") {
-      const t = this.reachFor(me);
-      if (t) {
-        this.climb = { on: t.on, t: 0, takes: 0.32 + 0.25 * (t.y - me.y), from: [me.x, me.y, me.z], to: this.nearest(t, me.x, me.z, t.on < 0 ? 0.4 : 0.22), y: me.y };
-        this.stood = null;
-        this.lean = this.fall = 0;
-        this.hit([me.x, me.y, me.z], 0.8);
-      }
-    }
+    this.easeOut(me, dt);
+    const start = (t: Top) => {
+      this.climb = { on: t.on, t: 0, takes: 0.32 + 0.25 * (t.y - me.y), from: [me.x, me.y, me.z], to: this.nearest(t, me.x, me.z, t.on < 0 ? 0.4 : 0.22), y: me.y, next: null };
+      this.stood = null;
+      this.fresh = true;
+      this.lean = this.fall = 0;
+      this.hit([me.x, me.y, me.z], 0.8);
+      // hands on it stop it sliding
+      const { bodies } = this.tumble;
+      if (t.on >= 0) bodies.forEach((b, i) => { if (this.claims[i].keeper === id && Math.hypot(b.p[0] - t.x, b.p[2] - t.z) < 0.5) { b.v = [0, 0, 0]; b.w = [0, 0, 0]; } });
+    };
+    if (!this.climb && me.action === "dodge") { const t = this.reachFor(me); if (t) start(t); }
     if (this.climb) {
       const c = this.climb, t = now(c.on);
+      // pressed again on the way up: that is for when they get there
+      if (c.t > 0 && Math.hypot(me.dodgeX ?? 0, me.dodgeZ ?? 0) > 0.5) c.next = { x: me.dodgeX!, z: me.dodgeZ! };
       c.t += dt / c.takes;
       me.dodgeX = me.dodgeZ = me.vx = me.vz = 0;
+      this.stopped = true;
       const at = t && this.nearest(t, c.to.x, c.to.z, c.on < 0 ? 0.4 : 0.22);
       if (!t || !at || Math.hypot(at.x - c.to.x, at.z - c.to.z) > 0.5 || Math.abs(t.y - c.from[1]) > CLIMB.most + 0.3) { this.climb = null; this.aloft = true; } // knocked out from under their hands
       else {
@@ -403,7 +465,17 @@ export class YardProps {
         me.x = c.from[0] + (c.to.x - c.from[0]) * go;
         me.z = c.from[2] + (c.to.z - c.from[2]) * go;
         me.y = c.y;
-        if (c.t >= 1) { this.climb = null; this.aloft = true; this.stood = { on: c.on, ...c.to, p: null }; }
+        if (c.t >= 1) {
+          this.climb = null;
+          this.aloft = true;
+          this.stood = { on: c.on, ...c.to, p: null };
+          if (c.next) {
+            me.dodgeX = c.next.x; me.dodgeZ = c.next.z;
+            const on = this.reachFor(me);
+            me.dodgeX = me.dodgeZ = 0;
+            if (on) start(on);
+          }
+        }
       }
     } else if (this.aloft) {
       const s = this.stood, b = s && s.on >= 0 ? this.tumble.bodies[s.on] : null;
@@ -412,16 +484,19 @@ export class YardProps {
         if (s.p) { const dx = b.p[0] - s.p[0], dz = b.p[2] - s.p[2]; me.x += dx; me.z += dz; s.x += dx; s.z += dz; }
         s.p = [...b.p];
       }
-      const found = this.under(me.x, me.z, me.y), on = found && found.y > me.y - 0.3 ? found : null, pace = Math.hypot(me.vx ?? 0, me.vz ?? 0);
+      const found = this.under(me.x, me.z, me.y), on = found && found.y > me.y - 0.3 ? found : null, pace = Math.hypot(me.vx ?? 0, me.vz ?? 0) / (this.stopped ? 1 - Math.exp(-10 * Math.max(dt, 1e-3)) : 1);
+      this.stopped = false;
+      if (pace < 0.3) this.fresh = false;
       if (on) {
         if (pace < 0.3) this.lean = 0;
         this.stood = { on: on.on, x: me.x, z: me.z, p: on.on >= 0 ? [...this.tumble.bodies[on.on].p] : null };
-      } else if (s && now(s.on) && me.action !== "dodge" && this.lean < CLIMB.lean) {
+      } else if (s && now(s.on) && me.action !== "dodge" && this.lean < (this.fresh ? CLIMB.fresh : CLIMB.lean)) {
         // one stops at the edge, and steps off by meaning it
         this.lean += dt;
         me.x = s.x;
         me.z = s.z;
         me.vx = me.vz = 0;
+        this.stopped = true;
         me.y = this.ground(s.x, s.z);
       } else this.stood = null;
     }
@@ -440,7 +515,7 @@ export class YardProps {
       bodies.forEach((o, j) => {
         const ox = o.p[0] - b.p[0], oz = o.p[2] - b.p[2], e = Math.hypot(ox, oz) || 1, on = (ox * to.x + oz * to.z) / e;
         const gap = e - reach(b, ox / e, 0, oz / e) - reach(o, ox / e, 0, oz / e), same = begun && this.begun?.on === j, miss = 2 - ahead - on + Math.max(0, gap) - (same ? 9 : 0);
-        if (j === i || on < (same ? 0 : 0.45) || gap > HEAVE.near || miss >= least || !(ours(j) || !this.claims[j].moving) || !this.table(j)) return;
+        if (j === i || Math.abs(o.p[1] - b.p[1]) > 0.4 || on < (same ? 0 : 0.45) || gap > HEAVE.near || miss >= least || !(ours(j) || !this.claims[j].moving) || !this.table(j)) return;
         least = miss;
         best = { i, on: j };
       });
@@ -506,13 +581,12 @@ export class YardProps {
   update(dt: number, id: string, me: Walker | null, others: readonly { id: string; x: number; y: number; z: number }[] = [], send?: (ev: YardEv) => void) {
     const t = this.tumble, { bodies } = t, claims = this.claims;
     this.lastHit -= dt;
-    this.dt = dt;
-    this.here = !!me;
+    if (dt > 0) this.dt = dt;
     // walking into it, not only standing by it
     const wish = { x: me?.vx ?? 0, z: me?.vz ?? 0 }, meant = me?.vx !== undefined;
-    if (me) {
-      if (Math.hypot(me.x - YARD_PROPS.x, me.z - YARD_PROPS.z) < YARD_PROPS.r + 3) { this.hold(me); this.stand(me, dt); } else this.aloft = false;
-    } else { this.climb = this.stood = null; this.aloft = false; }
+    if (!me) { if (this.climb) { this.climb = null; this.aloft = true; } } // down, but where they were
+    else if (Math.hypot(me.x - YARD_PROPS.x, me.z - YARD_PROPS.z) < YARD_PROPS.r + 3) { this.hold(me); this.stand(me, dt, id); }
+    else { this.aloft = false; this.climb = this.stood = null; this.ghosts.clear(); this.at = { x: me.x, z: me.z }; }
     const who: Pusher[] = [];
     let mine: Pusher | undefined;
     const by = new Map<string, Pusher>();
@@ -529,7 +603,12 @@ export class YardProps {
     if (!meant) { wish.x = mine?.vx ?? 0; wish.z = mine?.vz ?? 0; }
     const pace = Math.hypot(wish.x, wish.z);
     if (mine && pace > 0.8) mine.arms = { x: wish.x / pace, z: wish.z / pace };
-    const into = (i: number) => !!mine && !this.spare.has(i) && (bodies[i].p[0] - mine.x) * wish.x + (bodies[i].p[2] - mine.z) * wish.z > 0.12 && t.touches(i, mine);
+    // a stack gives way to a shove that is meant, not to somebody walking up to climb it
+    const heap = mine && pace > 0.8 ? bodies.flatMap((b, i) => (bodies.some((o, k) => k !== i && Math.abs(o.p[1] - b.p[1]) > 0.35 && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.6) && Math.hypot(b.p[0] - mine!.x, b.p[2] - mine!.z) < 1.5 ? [i] : [])) : [];
+    const leaning = heap.some((i) => t.touches(i, mine!));
+    this.press = leaning ? this.press + dt : pace > 0.8 && this.press > PRESS ? this.press : 0;
+    this.wait = new Set(this.press < PRESS ? heap : []);
+    const into = (i: number) => !!mine && !this.spare.has(i) && !this.wait.has(i) && (bodies[i].p[0] - mine.x) * wish.x + (bodies[i].p[2] - mine.z) * wish.z > 0.12 && t.touches(i, mine);
     let stir = false;
     claims.forEach((c, i) => {
       c.heard += dt;
@@ -545,11 +624,12 @@ export class YardProps {
     });
     this.busy = [...others, ...(me ? [me] : [])].filter((h) => h.y - this.ground(h.x, h.z) > 0.4);
     this.heave(dt, id, mine, wish);
-    if (mine) mine.spare = this.spare;
+    if (mine) mine.spare = this.wait.size ? new Set([...this.spare, ...this.wait]) : this.spare;
     const follows = claims.map((c, i) => c.goal !== null && this.follow(i, c, dt));
     claims.forEach((c, i) => (t.held[i] = c.turn === 0 || c.keeper !== id || this.lift?.i === i));
     t.update(dt, who);
     if (stir || t.awake || follows.includes(true) || claims.some((c) => c.keeper === id && c.moving)) { this.block(); this.draw(); }
+    if (me && this.self === me) this.haunt(me);
     const due: number[] = [];
     claims.forEach((c, i) => {
       if (c.turn === 0) return;

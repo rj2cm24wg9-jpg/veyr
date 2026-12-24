@@ -30,6 +30,12 @@ test("a hint fits a phone line: short land names, and no shop in another land", 
   assert.equal(materialHint("herb_marigold"), "Gather in the Medieval Kingdom · also sold at Harrenvale Market");
 });
 
+test("the caves' own materials: a pick you can have first, and creatures by name", () => {
+  assert.equal(materialHint("mat_emberite"), "Mine a seam in Emberdeep with a Fangbreaker Pickaxe");
+  assert.match(materialHint("mat_spider_silk")!, /^Dropped by Cave Spider in/);
+  for (const r of RECIPES) for (const i of r.inputs) assert.doesNotMatch(materialHint(i.id)!, /_/, i.id);
+});
+
 test("every station a recipe asks for says where to walk, the one in this land first", () => {
   for (const r of RECIPES) if (r.station !== "hand") assert.ok(stationHint(r.station), r.id + " at " + r.station);
   assert.equal(stationHint("forge", "over"), "Mara's Forge in Hearthfen");
@@ -99,7 +105,7 @@ test("gear already carried says where it is, materials and the rest say nothing"
 test("armour names the next step up in the same slot", () => {
   const worn = (id: string) => ({ zone: "over" as const, items: [{ id, equipped: true }] });
   assert.match(nextStep("arm_stump_shield", worn("arm_stump_shield")) ?? "", /^Next, an Oak Round Shield: /);
-  assert.match(nextStep("arm_leather_head", worn("arm_leather_head")) ?? "", /^Next, an Iron Helm at level 5: Iron 0\/2\. Sold at Holt's Smithy past the Green Gate/);
+  assert.match(nextStep("arm_leather_head", worn("arm_leather_head")) ?? "", /^Next, a Delver's Lamp-Helm at level 3: Dusk Quartz 0\/3\. /);
   assert.equal(nextStep("arm_leather_head", { zone: "over", items: [{ id: "arm_leather_head", equipped: false }, { id: "arm_iron_head", equipped: true }] }), null);
 });
 
@@ -121,10 +127,12 @@ test("steel says both routes: what to forge it from and what Holt charges", () =
 });
 
 test("a tool made from a boss trophy names the fight and the rest of it", () => {
+  // grave iron's makeable pick is the Emberite Pick; black iron cannot start there, because that pick is made of black iron
   const at = (...items: string[]) => materialHint("mat_grave_iron", { zone: "kingdom", items: items.map((id) => ({ id, equipped: false, count: 1 })) }) ?? "";
-  assert.equal(at(), "Beat Boe, make a Fangbreaker Pickaxe (+2 Steel, 2 Wood), mine beyond Finlay");
-  assert.equal(at("mat_boe_fang"), "Make a Fangbreaker Pickaxe (Boe's Fang, 2 Steel, 2 Wood), mine beyond Finlay");
-  assert.match(materialHint("mat_black_iron", { zone: "kingdom", items: [] }) ?? "", /^Beat Boe, .+ mine past the causeway$/);
+  assert.equal(at(), "First make an Emberite Pick, then mine in the Undead Wasteland beyond Finlay");
+  assert.equal(at("mat_boe_fang"), "First make an Emberite Pick, then mine in the Undead Wasteland beyond Finlay");
+  assert.equal(materialHint("mat_black_iron", { zone: "kingdom", items: [] }), "Beat Boe, make a Fangbreaker Pickaxe (+2 Steel, 2 Wood), mine past the causeway");
+  assert.equal(materialHint("mat_black_iron", { zone: "kingdom", items: [{ id: "mat_boe_fang", equipped: false, count: 1 }] }), "Make a Fangbreaker Pickaxe (Boe's Fang, 2 Steel, 2 Wood), mine past the causeway");
 });
 
 test("a boss trophy says where its boss is", () => {

@@ -222,6 +222,9 @@ async function swordOn() {
   await until(async () => /Castle/.test((await V("objective")).text ?? ""), "the road is next");
   await expect("Armed for the road", 3);
   await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await shot("s3-armed");
+  // the new sword shown off over Mara's anvil, seen from the lane
+  await V("teleport", 9.4, 3.2, "over"); await V("face", 0.2); await V("camDistance", 5); await V("step", 30); await page.waitForTimeout(700); await shot("s3-fitting");
+  await V("camDistance", null); await V("step", 10);
   if (before) return;
   await readBoard();
   assert.match(await page.locator(".vm-nb-won").innerText(), /Armed for the road\..*Next: Caller Cookie/);
@@ -280,6 +283,21 @@ async function capOn(at = {}) {
   } else { await shot("h5-make"); await craft("Leather Cap", "arm_leather_head"); }
   await expect("Dressed for the road", 3); assert.match(await page.locator(".vm-loop").innerText(), /Leather Cap: \+2 defence/);
   await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await tipless(); await shot("h6-dressed");
+  // the new cap shown off over the workbench
+  await V("teleport", 6.6, 11.4, "over"); await V("face", 0); await V("camDistance", 5); await V("step", 30); await page.waitForTimeout(900); await V("step", 3); await shot("h6-fitting");
+  // a passing hint never lies across the supper card: force both on screen and measure
+  const clash = await page.evaluate(() => {
+    const m = document.querySelector(".vm-meal");
+    if (!m) return "no supper card";
+    const t = document.querySelector(".vm-tip") ?? m.parentElement.appendChild(Object.assign(document.createElement("div"), { className: "vm-tip", innerHTML: "<b>Hint</b>Each level raises health and stamina. The journal lists your quests, bestiary and deeds." }));
+    const shown = (e) => getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none";
+    const a = t.getBoundingClientRect(), b = m.getBoundingClientRect();
+    const over = shown(t) && shown(m) && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    if (t.innerHTML.startsWith("<b>Hint</b>Each")) t.remove();
+    return over ? `hint ${JSON.stringify(a)} over supper ${JSON.stringify(b)}` : "clear";
+  });
+  note("hint and supper:", clash); assert.equal(clash, "clear");
+  await V("camDistance", null); await V("step", 10);
   await readBoard(); assert.match(await page.locator(".vm-nb-won").innerText(), /Dressed for the road\..*Next: Caller Cookie/);
   assert.doesNotMatch(await page.locator(".vm-nb").innerText(), /Leather Cap/); await closeBoard();
   await expect("Find Cookie's Castle", 1);
@@ -517,7 +535,13 @@ async function playNewcomer() {
   await until(async () => (await page.locator(".vm-meal").count()) === 1, "supper is put to them once dressed", 30);
   await quiet(); await shot("n2-supper"); note("ok: supper once dressed", await page.locator(".vm-meal").innerText());
   await supper();
+  // eaten by day: the road ahead is the next step, and no dawn until a night has been
+  for (let i = 0; i < 30; i++) { await V("step", 4); await page.waitForTimeout(60); }
+  assert.equal(await page.evaluate(() => document.querySelector(".vm-loop b")?.textContent), "Find Cookie's Castle", "supper by day does not bring the dawn");
+  note("ok: supper by day, the castle is next"); await shot("s1-by-day");
   await fireside();
+  // the waymarks up the north road, as someone walking it meets them
+  for (const [i, [x, z]] of [[3.8, 37], [-5.2, 65]].entries()) { await V("teleport", x, z, "over"); await V("face", i ? 0.3 : 0.28); await V("step", 30); await page.waitForTimeout(500); await shot(`m${i + 1}-waymark`); }
   await firstDawn();
 }
 /** The supper step by step, then the night and the morning after (systems/first-dawn.ts). */
@@ -602,17 +626,219 @@ async function firstDawn() {
   await page.locator(".vm-nb-take").evaluate((e) => e.click()); await V("step", 10);
   await says("The castle road is yours"); assert.deepEqual(await cards(), [".vm-loop"], "one card once taken"); await page.waitForTimeout(900);
   assert.equal(await page.locator(".vm-dawn-won").count(), 1);
+  assert.ok(await page.evaluate(() => {
+    const n = document.querySelector(".vm-rotate") ?? document.querySelector(".vm-dawn-won").appendChild(Object.assign(document.createElement("div"), { className: "vm-rotate" }));
+    return getComputedStyle(n).visibility === "hidden" || getComputedStyle(n).display === "none";
+  }), "nothing prints across the first-dawn news");
   await page.screenshot({ path: `${out}/${only}-newcomer-d4-taken.png` });
   await page.waitForTimeout(10_000); await V("step", 10);
   await says("Find Cookie's Castle"); assert.deepEqual(await cards(), [".vm-loop"], "one card on the castle road");
   assert.match((await V("objective")).text, /Castle/);
 }
+/** The Second Bell's opening, played: the toll, the cut rope, the second bowl, three knocks, the laid stone, the Journal. */
+async function playBell() {
+  const bell = () => V("secondBell");
+  const lived = async (b) => (await bell()).lived.includes(b);
+  const words = () => page.evaluate(() => [...document.querySelectorAll(".vm-toast, .vm-say, .vm-talk, .vm-banner, .vm-tip")].map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "));
+  const look = async (n) => { await V("renderMin", 1); await V("step", 2); await page.waitForTimeout(250); await page.screenshot({ path: `${out}/${only}-bell-${n}.png` }); note(n, await words()); await V("renderMin", 12); };
+  const stand = async (x, z, tx, tz, steps = 30) => { await V("teleport", x, z, "over"); await V("face", Math.atan2(tx - x, tz - z)); await V("step", steps); };
+  const talkThrough = async (n) => {
+    for (let i = 0; i < 6 && (await V("state")).mode === "talk"; i++) { await look(`${n}-${i + 1}`); await onward(); await V("step", 4); await page.waitForTimeout(120); }
+  };
+  const press = async (n) => {
+    for (let i = 0; i < 30 && (await V("state")).mode !== "talk"; i++) { await V("step", 3); await V("interact"); await page.waitForTimeout(80); }
+    assert.equal((await V("state")).mode, "talk", `${n}: ${JSON.stringify(await V("prompt"))}`);
+    await talkThrough(n);
+  };
+  // the ruts are safe ground for someone who can be hurt: a fresh newcomer stands in them a long while
+  {
+    const r = (await bell()).ruts, hp = async () => (await V("state")).hp;
+    await V("teleport", r.x, r.z, "over"); await V("step", 30);
+    const was = await hp();
+    for (let i = 0; i < 40; i++) await V("step", 30);
+    const near = (await wild()).filter((m) => m.alive).map((m) => Math.hypot(m.x - r.x, m.z - r.z)).sort((a, b) => a - b)[0];
+    note("at the ruts: health", was, "->", await hp(), "nearest wolf", near?.toFixed(1));
+    assert.ok(was > 0 && (await hp()) === was, "nothing reaches a newcomer in the ruts");
+  }
+  await V("god", true);
+  await stand(-4.5, -6, -4.5, 3);
+  await look("0-before");
+  for (let i = 0; i < 400 && !(await lived("bell")); i++) await V("step", 6);
+  assert.ok(await lived("bell"), "the bell sounds for a new character");
+  await look("1-toll");
+  await stand(-4.5, 0.4, -4.5, 3); note("prompt", JSON.stringify(await V("prompt")));
+  await look("2-at-bell"); await press("3-rope");
+  // her table: two bowls, then one
+  { const b = (await bell()).bowl; await stand(b.x + 3, b.z + 1.8, b.x, b.z + 0.9); await look("4-table"); }
+  for (let i = 0; i < 300 && ((await bell()).since ?? 0) < 11; i++) await V("step", 6);
+  await look("5-quiet");
+  { const w = await V("npc", "miners_wife"); await stand(w.x + 1.6, w.z, w.x, w.z); }
+  note("prompt", JSON.stringify(await V("prompt"))); await look("6-wife"); await press("7-wife");
+  // copper gives way and something answers
+  await V("give", "wpn_stone_pick", 1); await V("setHour", 11); await V("step", 30);
+  await toSpot("copper", 1.4); await look("8-copper");
+  for (let i = 0; i < 40 && (await bell()).knocking < 0 && !(await lived("knocks")); i++) { await V("interact"); await V("step", 30); await page.waitForTimeout(80); }
+  for (let i = 0; i < 200 && (await bell()).knocking >= 0 && (await bell()).knocking < 2.0; i++) await V("step", 3);
+  await look("9-knock");
+  for (let i = 0; i < 400 && !(await lived("knocks")); i++) await V("step", 6);
+  await look("10-slip");
+  assert.ok((await bell()).beacon, "a light stands over the slipped bank");
+  const journal = async (n) => {
+    await page.locator('[aria-label*="ournal" i]').first().click(); await V("renderMin", 1); await page.waitForTimeout(400);
+    await page.locator(".vm-quest.story").last().scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
+    await page.screenshot({ path: `${out}/${only}-bell-${n}.png` }); note(n, (await page.locator(".vm-quest.story").allInnerTexts()).join(" / ").replace(/\s+/g, " "));
+    await page.keyboard.press("Escape"); await V("renderMin", 12); await V("step", 10);
+  };
+  await journal("11-journal");
+  const [x, z] = (await bell()).stone;
+  await stand(x + 9, z + 3.5, x, z); await look("12-from-bridge"); await wayTo("Follow the light to the slipped bank");
+  await stand(x + 2.6, z - 2, x, z); await look("13-digging");
+  await stand(x + 1.3, z - 1, x, z); note("prompt", JSON.stringify(await V("prompt"))); await press("14-stone");
+  await look("15-after");
+  assert.ok(await lived("lunch"), "the laid stone is remembered");
+  // the missing tin: the light moves to the ruts; stand in them and the lid comes up
+  const at = async () => (await bell()).lead;
+  const ruts = (await bell()).ruts;
+  assert.deepEqual(await at(), { x: ruts.x, z: ruts.z }, "the light moves to the ruts");
+  await stand(ruts.x + 3.2, ruts.z + 2.2, ruts.x, ruts.z); await look("15b-ruts"); await wayTo("Follow the light to the wheel ruts");
+  if (beat === "chase") return chased(bell, lived, look, ruts);
+  await V("teleport", ruts.x + 1.2, ruts.z + 0.4, "over"); await V("face", Math.atan2(-1.2, -0.4)); await V("step", 12); await look("15c-searching");
+  for (let i = 0; i < 300 && !(await lived("lid")); i++) await V("step", 6);
+  assert.ok((await bell()).held, "the lid is held up to be seen");
+  await V("step", 40); await look("15d-found");
+  await journal("15e-journal");
+  // and again: nothing more to find, nothing stuck
+  await wayTo("Take the lid to the miner's wife, by the light");
+  await stand(x + 1.3, z - 1, x, z); await V("teleport", ruts.x, ruts.z, "over"); await V("step", 200);
+  assert.ok(!(await bell()).held, "searched ruts give nothing twice");
+  { const w = await V("npc", "miners_wife"); await stand(w.x + 11, w.z + 5, w.x, w.z); await look("15e2-way-home"); await wayTo("Take the lid to the miner's wife, by the light"); await stand(w.x + 1.9, w.z + 0.9, w.x, w.z); }
+  await wayTo("");
+  assert.ok(await lived("home"), "she has the lid");
+  assert.ok((await bell()).lid && !(await bell()).beacon, "it lies on his stool, and the light is out");
+  await look("15f-home");
+  await press("16-wife");
+  await journal("17-journal");
+  note("lived", (await bell()).lived.join(","));
+}
+/** --beat chase: the same, but mortal, with wolves fetched from across the creek and at the searcher's heels. */
+async function chased(bell, lived, look, ruts) {
+  await V("god", false);
+  const hp = async () => (await V("state")).hp, pack = async () => (await wild()).filter((m) => m.alive);
+  const far = (m, p) => Math.hypot(m.x - p.x, m.z - p.z);
+  // fetch each in turn, then lead them back a few metres at a time
+  for (const key of ["w2", "w1"]) {
+    const w = (await wild(key))[0];
+    if (!w?.alive) continue;
+    const from = await V("state");
+    for (let i = 1; i <= 6; i++) { await V("teleport", from.x + (w.x - 5 - from.x) * i / 6, from.z + (w.z - 5 - from.z) * i / 6, "over"); await V("step", 12); }
+    for (let i = 8; i >= 2; i--) { await V("teleport", ruts.x + (w.x - 5 - ruts.x) * i / 9, ruts.z + (w.z - 5 - ruts.z) * i / 9, "over"); await V("step", 30); }
+  }
+  await V("teleport", ruts.x + 0.5, ruts.z, "over"); await V("face", -Math.PI / 2); await V("step", 2);
+  const start = await hp(), at = (await pack()).map((m) => `${m.key}:${far(m, ruts).toFixed(1)}:${m.st}`).join(" ");
+  note("chase begins: health", start, at);
+  let best = 0, resets = 0, last = 0, ticks = 0, shots = 0;
+  for (; ticks < 150 && !(await lived("lid")) && (await hp()) > 0; ticks++) {
+    await V("step", 6);
+    // once, part way, carried clean out of the ring as a pounce or a dodge does it: nothing turned over is lost
+    if (ticks === 2) {
+      const had = (await bell()).sought;
+      await V("teleport", ruts.x + 3.6, ruts.z + 1, "over"); await V("step", 12); await look("c0-knocked-out");
+      assert.ok(had > 0 && (await bell()).sought >= had, `progress is kept: ${had} then ${(await bell()).sought}`);
+      await V("teleport", ruts.x + 0.5, ruts.z, "over"); await V("face", -Math.PI / 2);
+    }
+    const b = await bell(), p = await V("state");
+    if (b.sought < last - 0.05) resets++;
+    last = b.sought; best = Math.max(best, b.sought);
+    if (ticks % 12 === 4 && shots < 3) await look(`c${++shots}-chased`);
+    // a player knocked out of the ruts walks back in
+    if (far(p, ruts) > 1.5 && ticks % 4 === 3) { await V("teleport", ruts.x + 0.5, ruts.z, "over"); }
+  }
+  note("chase ends: found", await lived("lid"), "after", ticks, "looks, health", start, "->", await hp(), "resets", resets, "best", best.toFixed(2), (await pack()).map((m) => `${m.key}:${far(m, ruts).toFixed(1)}:${m.st}`).join(" "));
+  await look("c4-end");
+}
+/** --beat edge: the knife shown to Tanic, his line about the hill, and the lead it leaves in the Journal. */
+async function playEdge() {
+  const litWay = page.locator(".vm-lit-way:visible");
+  const lived = async () => (await V("secondBell")).lived;
+  const shot = async (n) => { await V("renderMin", 1); await V("step", 2); await page.waitForTimeout(300); await page.screenshot({ path: `${out}/${only}-edge-${n}.png` }); await V("renderMin", 12); };
+  await V("god", true);
+  await talkTo("tanic");
+  assert.ok(!(await lived()).includes("edge"), "nothing to remember before the knife");
+  await hand("wpn_stone_knife");
+  for (let i = 0; i < 40 && (await V("state")).mode !== "talk"; i++) { const n = await V("npc", "tanic"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 4); await V("interact"); await page.waitForTimeout(60); }
+  const said = [];
+  for (let i = 0; i < 12 && (await V("state")).mode === "talk"; i++) {
+    await page.waitForTimeout(2600); // the words type themselves out
+    const line = (await page.locator(".vm-talk").first().innerText()).replace(/\s+/g, " ");
+    if (/sharp edge/.test(line)) await shot("1-tanic");
+    said.push(line); await onward(); await V("step", 4); await page.waitForTimeout(150);
+  }
+  assert.ok(said.some((l) => /A sharp edge first/.test(l)), said.join(" / "));
+  for (let i = 0; i < 100 && !(await lived()).includes("edge"); i++) { await V("step", 6); await page.waitForTimeout(40); }
+  assert.ok((await lived()).includes("edge"), "the lead is remembered");
+  await shot("2-remembered");
+  await page.locator('[aria-label*="ournal" i]').first().click(); await V("renderMin", 1); await page.waitForTimeout(400);
+  await page.locator(".vm-quest.story").first().scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
+  await page.screenshot({ path: `${out}/${only}-edge-3-journal.png` });
+  note("journal", (await page.locator(".vm-quest.story").allInnerTexts()).join(" / ").replace(/\s+/g, " "));
+  await page.keyboard.press("Escape"); await V("renderMin", 12); await V("step", 10);
+  // the lead followed by eye: no light without a pick, one over a real copper rock with it, gone when the knocks come
+  const bell = () => V("secondBell");
+  assert.ok(!(await bell()).beacon, "no light before there is a pick");
+  assert.equal(await litWay.count(), 0, "and no word of one");
+  await hand("wpn_stone_pick"); await V("setHour", 11); await V("step", 30); await page.waitForTimeout(200); await V("step", 10);
+  const rock = (await V("nodes", "copper")).find((n) => n.id === "copper_0"), lead = (await bell()).lead;
+  assert.ok((await bell()).beacon && Math.hypot(rock.x - lead.x, rock.z - lead.z) < 0.6, `the light stands over copper_0: ${JSON.stringify([rock, lead])}`);
+  // out of the north gate, facing it: no card lies over the middle of the screen, and the objective still says what is next
+  for (const [n, z] of [["3b-in-the-gate", 27], ["3c-out-of-the-gate", 31.5]]) {
+    await V("teleport", rock.x, z, "over"); await V("face", 0); await V("step", 40); await shot(n);
+    const over = await page.evaluate(() => [...document.querySelectorAll(".vm-tracker, .vm-toy, .vm-lit-way")].filter((e) => getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden")
+      .map((e) => ({ r: e.getBoundingClientRect(), t: e.innerText.replace(/\s+/g, " ") })).map(({ r, t }) => ({ l: Math.round(r.left), r: Math.round(r.right), w: innerWidth, h: innerHeight, t })));
+    note(n, JSON.stringify(over));
+    assert.ok(over.some((c) => /Next/.test(c.t)), "the objective line still names the next step");
+    const way = over.find((c) => c.t === "Follow the light to the copper");
+    assert.ok(way, "and the way to the copper is under it");
+    assert.ok(way.r < way.w * 0.48, `clear of the light: ${JSON.stringify(way)}`);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll(".vm-tracker-head b")].every((b) => b.scrollWidth <= b.clientWidth + 1)), "its title is not cut short");
+    if (only === "portrait") for (const c of over) assert.ok(c.r < c.w * 0.44 || c.l > c.w * 0.56, `clear of the light: ${JSON.stringify(c)}`);
+  }
+  // from the village side of the creek, as a newcomer first sees it
+  for (const [n, dx, dz] of [["4-from-village", -2, -26], ["4b-nearer", -3, -12], ["4c-beside", 8, -5]]) {
+    await V("teleport", rock.x + dx, rock.z + dz, "over"); await V("face", Math.atan2(-dx, -dz)); await V("step", 40); await shot(n);
+  }
+  await V("teleport", rock.x + 1.4, rock.z, "over"); await V("face", -Math.PI / 2); await V("step", 10); await shot("5-at-rock");
+  for (let i = 0; i < 40 && (await bell()).knocking < 0 && !(await lived()).includes("knocks"); i++) { await V("interact"); await V("step", 30); await page.waitForTimeout(80); }
+  await V("step", 10);
+  const now = (await bell()).lead;
+  assert.ok(!(await bell()).beacon || Math.hypot(rock.x - now.x, rock.z - now.z) > 3, "gone from the copper as the knocking starts");
+  assert.equal(await litWay.count(), 0, "the line goes with the light");
+  await shot("6-knocking");
+  for (let i = 0; i < 400 && !(await lived()).includes("knocks"); i++) await V("step", 6);
+  assert.ok((await lived()).includes("knocks"));
+  note("after the knocks: light", JSON.stringify([(await bell()).beacon, (await bell()).lead]));
+}
+/** Hand something over and wait until it stays in the bag: a realm reply already on its way can take it out again for a moment. */
+async function hand(id) {
+  await V("give", id, 1);
+  let held = 0;
+  for (let i = 0; i < 150 && held < 15; i++) { await V("step", 4); await page.waitForTimeout(60); held = (await count(id)) > 0 ? held + 1 : 0; }
+  assert.ok(held >= 15, `${id} stays in the bag`);
+}
+/** The line under the objective: the one expected and no other, clear of the light in the middle of the screen. */
+async function wayTo(words) {
+  await page.waitForFunction(() => !document.querySelector(".vm-toast"), null, { timeout: 15000 }); // it waits for the news to go
+  const seen = await page.evaluate(() => [...document.querySelectorAll(".vm-lit-way")].map((e) => ({ t: e.innerText.replace(/\s+/g, " "), r: Math.round(e.getBoundingClientRect().right), w: innerWidth, on: getComputedStyle(e).display !== "none" })).filter((e) => e.on));
+  note("way", JSON.stringify(seen));
+  assert.deepEqual(seen.map((e) => e.t), words ? [words] : []);
+  if (words) assert.ok(seen[0].r < seen[0].w * 0.49, "clear of the light");
+}
 let ok = false;
 try {
+  if (beat === "edge") await page.evaluate(() => { document.body.dataset.bellLight = "copper"; }); // as if the last character left with the light up
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (beat === "edge" ? playEdge() : beat === "bell" || beat === "chase" ? playBell() : beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

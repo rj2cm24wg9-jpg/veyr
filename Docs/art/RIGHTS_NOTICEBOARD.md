@@ -76,3 +76,11 @@
 
 - File: `over_prop_beltoak_a.glb`. Modelled from nothing for this game by `web/scripts/assets/build-beltoak.py` (Blender 5.3): the
   oak, the belt and its name plate, the leaf and the root. No third-party source and no textures.
+
+## The toy pines
+
+- File: `over_prop_toypines_a.glb`. From "Forest Nature Pack 1.0" by Kay Lousberg (KayKit), pieces `Tree_4_B` and `Tree_4_C`, in the
+  Drive library as `KayKit-Forest-Nature-Free-gltf.zip` (Drive id `1M2Cx3BL9CRam0YUK7GccQy8_kflUEsC_`).
+- Licence: CC0 1.0, stated in the pack's own licence file, kept beside it as `KayKit-Forest-License.txt`.
+- Changed by `web/scripts/assets/build-toypines.py` (Blender 5.3): trunks cut into rings so that they bend, the second tree thinned,
+  both repainted on the vertices. No textures.

@@ -7,6 +7,7 @@ import { CATCH } from "../systems/bramRoad";
 import { ANSWERS, AT_MOUTH, KNOCKS, LAST, TAPPED, WORDS, advance, answered, atMouth, gutter, kingdomLeg, kingdomRoute, listening, nextOn, onwardLine, overRoute, readStage, turning, type Leg, type Stage } from "../systems/onward";
 import type { Colliders } from "./collide";
 import { LANTERN, LanternRow, glowing, halo, partsOf } from "./lantern-row";
+import { voice } from "./toy-pines";
 
 /**
  * The far end of the way on from Bram (systems/onward.ts): lanterns along the kingdom's roads, and the head of the old mine they
@@ -79,7 +80,7 @@ export class OnwardRoad {
   private heard = 0;
   private routes = { over: overRoute(), kingdom: kingdomRoute() };
 
-  constructor(private host: OnwardHost) {}
+  constructor(private host: OnwardHost) { voice.bell = host.bell; }
 
   // ---- how far this character has come, on this device
   private key = () => "veyrmarch.onward." + this.host.who();

@@ -81,15 +81,10 @@ test("where buying is the only way, the line says the price against the purse", 
   assert.equal(materialHint("mat_iron"), "Sold at Holt's Smithy");
 });
 
-test("a level lock shows progress, what the task pays and a fight that earns it", () => {
-  const me = { level: 1, xp: 40, xpLo: 0, xpHi: 100, zone: "over" as const };
-  assert.deepEqual(levelProgress(2, me, "Speak to Tanic"), { bar: "Level 2: 40/100 XP from tasks or fights", part: 0.4, earn: "Earn it: Speak to Tanic (task, 80 XP), or 5 Forest Wolf fights" });
-  assert.equal(levelProgress(9, me).part, null);
-  assert.equal(levelProgress(2, { ...me, xp: 96 }).earn, "Earn it: 1 Forest Wolf fight");
-});
-
-test("someone carrying only tools is told to arm before fighting", () => {
+test("a level lock shows progress and ways to earn it that need no fight", () => {
   const me = { level: 1, xp: 0, xpLo: 0, xpHi: 100, zone: "over" as const };
-  assert.match(levelProgress(2, { ...me, items: [{ id: "wpn_stone_pick" }] }).earn, /once armed$/);
-  assert.doesNotMatch(levelProgress(2, { ...me, items: [{ id: "wpn_stone_pick" }, { id: "wpn_stone_knife" }] }).earn, /once armed/);
+  assert.deepEqual(levelProgress(2, me, "Speak to Tanic"), { bar: "Level 2: 0/100 XP from tasks or fights", part: 0, earn: "Earn it: Speak to Tanic (task, 80 XP), or give Old Penn 4 fibre (0/4) for 60 XP, once" });
+  // the errand alone is enough for what is left after the first quest
+  assert.equal(levelProgress(2, { ...me, xp: 80, items: [{ id: "mat_fibre", count: 6 }] }, "Speak to Sera").earn, "Earn it: give Old Penn 4 fibre (4/4) for 60 XP, once");
+  assert.equal(levelProgress(9, me).part, null);
 });

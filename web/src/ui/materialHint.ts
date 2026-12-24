@@ -168,6 +168,9 @@ export function levelHint(need: number, at: { level: number; xp: number; xpHi: n
   return need === at.level + 1 && short > 0 ? `at level ${need}: ${short} XP more from fights or tasks` : `at level ${need}: fights and tasks give XP`;
 }
 
+/** The name a level line calls an errand's giver by. */
+const NPCS_BY_ERRAND: Record<string, string> = { penn: "Old Penn" };
+
 const landName = at;
 
 /** The creature to fight for experience: the commonest that stands about by day here, else in Hearthfen. */
@@ -185,7 +188,7 @@ function prey(zone: ZoneId) {
  * A level lock as progress. Only the very next level has a number to fill; further off, say what gives it.
  * `task` is the objective the HUD is showing.
  */
-export function levelProgress(need: number, at: { level: number; xp: number; xpLo: number; xpHi: number; zone: ZoneId; items?: readonly { id: string }[] }, task = "") {
+export function levelProgress(need: number, at: { level: number; xp: number; xpLo: number; xpHi: number; zone: ZoneId; items?: readonly { id: string; count?: number }[] }, task = "") {
   const of = at.xpHi - at.xpLo, have = Math.max(0, at.xp - at.xpLo);
   if (need !== at.level + 1 || of <= 0 || have >= of) return { bar: `Locked until level ${need}. You are level ${at.level}`, part: null, earn: "Fights and tasks give XP" };
   const { kind, zone } = prey(at.zone);
@@ -196,10 +199,20 @@ export function levelProgress(need: number, at: { level: number; xp: number; xpL
   // a tool is no match for a wolf: whoever carries nothing else is told to arm themselves
   const armed = !at.items || at.items.some((i) => ITEMS[i.id]?.kind === "weapon" && !toolKind(i.id));
   const hunt = `${fights} ${name} fight${fights === 1 ? "" : "s"}${zone === at.zone ? "" : ` in ${landName(zone)}`}${armed ? "" : " once armed"}`;
+  // an errand anyone may take, that only asks for something gathered: experience with no fight in it
+  const errand = QUESTS.find((q) => q.level <= at.level && !q.requires.length && q.steps.length === 1 && q.steps[0].k === "give" && q.rewards.xp > 0);
+  const ask = errand?.steps[0];
+  let safe = "";
+  if (errand && ask?.k === "give" && ask.item && ask.n) {
+    const who = NPCS_BY_ERRAND[errand.giver] ?? errand.giver;
+    const held = at.items?.filter((i) => i.id === ask.item).reduce((n, i) => n + (i.count ?? 1), 0) ?? 0;
+    safe = `give ${who} ${ask.n} ${ITEMS[ask.item].name.toLowerCase()} (${Math.min(held, ask.n)}/${ask.n}) for ${errand.rewards.xp} XP, once`;
+  }
+  // once the errand alone covers what is left, nothing else needs saying
+  const ways = safe && errand!.rewards.xp >= of - have ? safe : [task && `${task}${pays ? ` (task, ${pays} XP)` : " (task)"}`, safe || hunt].filter(Boolean).join(", or ");
   return {
     bar: `Level ${need}: ${have}/${of} XP from tasks or fights`,
     part: have / of,
-    // the task first: it is the safe way for someone new
-    earn: `Earn it: ${task ? `${task}${pays ? ` (task, ${pays} XP)` : " (task)"}, or ` : ""}${hunt}`,
+    earn: `Earn it: ${ways}`,
   };
 }

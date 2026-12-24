@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { QUEST_BY_ID } from "../game/data/quests.ts";
 import { ITEMS } from "../game/data/items.ts";
 import { starterBeat } from "../game/systems/starter.ts";
-import { earned, firstGear, gearOf, journeyOf, markOf, newJourney, pays } from "./heroJourney.ts";
+import { STARTS_WITH, carried, earned, firstGear, gearOf, journeyOf, markOf, newJourney, pays } from "./heroJourney.ts";
 
 const item = (def: string, count = 1) => ({ uid: def, def, count, equipped: false }) as never;
 const done = { s: 9, b: 0, done: true };
@@ -65,4 +66,17 @@ test("coming back tells only what was gained since setting out", () => {
   assert.deepEqual(earned(was, now), ["Reached level 2", "The Bell Rang finished", "+1,200 XP"]);
   assert.deepEqual(earned(now, now), []);
   assert.deepEqual(earned(null, now), []);
+});
+
+test("the kit a new hero is promised is the one the realm gives", () => {
+  const sql = readFileSync(new URL("../../server/schema.sql", import.meta.url), "utf8");
+  const make = sql.slice(sql.lastIndexOf("function vm_create_character(")).split("end $$;")[0];
+  const given = [...make.matchAll(/vm_add_item\(v_id, '(\w+)', (\d+)\)/g)].map((m) => ({ def: m[1], count: Number(m[2]), equipped: make.includes(`set equipped = true where character_id = v_id and def = '${m[1]}'`) }));
+  assert.deepEqual(STARTS_WITH, given);
+  assert.deepEqual(carried(STARTS_WITH).map((k) => k.text), ["Village Wool", "Bare fists", "Empty bag"]);
+});
+
+test("a hero who carries more is told so from their own record", () => {
+  const items = [{ def: "arm_cloth", count: 1, equipped: true }, { def: "wpn_stone_knife", count: 1, equipped: true }, { def: "mat_wood", count: 3, equipped: false }];
+  assert.deepEqual(carried(items).map((k) => k.text), ["Stone Knife", "Village Wool", "3 in the bag"]);
 });

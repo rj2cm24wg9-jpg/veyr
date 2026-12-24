@@ -77,7 +77,8 @@ try {
   await p.goto(url); await p.waitForSelector(".vm-title");
   await button("Single Player"); await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.waitForTimeout(2500);
   const start = await p.locator(".vm-heroes .vm-journey").innerText();
-  check(/starts at level 1/i.test(start) && /Read the noticeboard/.test(start) && /sends you to Tanic/.test(start) && /80 XP · 10 crowns · the ember/.test(start), "the picker tells where a new hero starts and what the first errand pays");
+  check(/you start at level 1 with\s+Village Wool\s+Bare fists\s+Empty bag/i.test(start), `the picker says in plain words what they carry (${start.replace(/\n+/g, " | ")})`);
+  check( /Read the noticeboard/.test(start) && /sends you to Tanic/.test(start) && /80 XP · 10 crowns · the ember/.test(start), "the picker tells where a new hero starts and what the first errand pays");
   check(["Stone Knife", "Leather", "Stone Pick", "Copper Sword"].every((g, i, all) => start.indexOf(g) > (i ? start.indexOf(all[i - 1]) : 0)), "it shows the gear the first session earns, in order");
   const seen = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), f = r(".vm-first"), a = r(".vm-hero-panel .vm-creator-actions"); return { f: [f.top, f.bottom], a: [a.top, a.bottom], h: innerHeight }; });
   check(seen.f[0] >= 0 && seen.f[1] <= seen.a[0] + 0.5 && seen.a[1] <= seen.h, `the whole promise and Create show together without scrolling (${JSON.stringify(seen)})`);
@@ -89,6 +90,7 @@ try {
   check(!(await p.locator(".vm-left-off").count()), "someone who has not set out has left off nowhere");
   check(/Aldric/.test(fresh) && /0 \/ [\d,]+ XP to level 2/.test(fresh) && /Read the noticeboard/.test(fresh) && /sends you to Tanic/.test(fresh) && !/since you set out/i.test(fresh), "the list names the hero, an empty level bar and the first step, with no news yet");
   check((await fits()).length === 0, `it fits (${await fits()})`); await settle(3); await shot("2-list-new");
+  check(/you carry\s+Village Wool\s+Bare fists\s+Empty bag/i.test(fresh), "the plate says what this hero carries");
   await plate("new hero"); check(/begin on the kingsroad/i.test(fresh) && /Something dead is standing on the bridge/.test(fresh), "a new hero's action names where they begin, and the plate what is there");
   const inward = arrival(); await press(".vm-select-plate .vm-mbtn"); await p.waitForSelector(".vm-select-plate", { state: "detached" }); await p.waitForTimeout(400);
   check(!(await p.locator('button:text-matches("^(New World|Create)", "i")').count()), "and one press begins, with no world to name or choose first");
@@ -97,6 +99,7 @@ try {
   check(first.keys.join() === (phone ? "button,button" : "J,Space"), `with this device's own controls (${first.keys})`);
   await until(async () => (await p.evaluate(() => window.__veyr?.state?.().mode)) === "play", "in the world", 600);
   await settle(6); await shot("3-world");
+  const kit = await V("state"); check(kit.items.join() === "arm_cloth:1", `and in the world they carry exactly that, and no weapon (${kit.items})`);
   const road = await V("state"); check(road.x > 80 && Math.abs(road.z) < 5, `they stand on the bridge they were told of (${road.x.toFixed(0)},${road.z.toFixed(0)})`);
   await V("teleport", road.x - 40, 0, "over"); // running off ends the scene, as losing does
   await until(async () => Math.hypot((await V("state")).x + 7, (await V("state")).z + 11) < 4, "they wake in Hearthfen");

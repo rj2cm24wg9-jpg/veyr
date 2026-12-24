@@ -36,7 +36,7 @@ function land(things: THREE.Object3D[]) {
     return seen.sort();
   };
   const bunches = () => far.children.filter((c) => (c as THREE.BatchedMesh).isBatchedMesh) as THREE.BatchedMesh[];
-  return { root, far, draw, bunches };
+  return { root, far, draw, bunches, camera };
 }
 const where = (b: THREE.BatchedMesh, i: number) => {
   const m = new THREE.Matrix4();
@@ -101,7 +101,7 @@ test("only what looks the same is joined, and nothing worn, seen through or draw
   for (const o of [{ color: 0x6d7279 }, { side: THREE.DoubleSide }, { map: new THREE.Texture() }, { fog: false }, { emissive: 0x010000 }]) assert.notEqual(paint(o), key, JSON.stringify(Object.keys(o)));
   assert.equal(paint({ transparent: true }), null);
   const loose = [strap(0), strap(4)];
-  for (const m of loose) m.geometry = m.geometry.toNonIndexed();
+  for (const m of loose as THREE.Mesh[]) m.geometry = m.geometry.toNonIndexed();
   assert.ok(alike(loose[0]!) && alike(loose[0]!) === alike(loose[1]!) && alike(loose[0]!) !== key, "with no list of corners, only with others that have none");
   const l = land(loose);
   l.draw(3);
@@ -129,9 +129,31 @@ test("off Low everything draws itself again, and what was made is let go", () =>
   b!.geometry.addEventListener("dispose", () => freed++);
   (b!.material as THREE.Material).addEventListener("dispose", () => freed++);
   setLowTierModels(() => false);
-  l.draw();
+  assert.deepEqual(l.draw(), ["1,0,0", "2,0,0"], "none is missing in the frame of the change");
   assert.deepEqual(l.draw(), ["strap1 itself", "strap2 itself"]);
   assert.equal(freed, 2);
   setLowTierModels(() => true);
   assert.deepEqual(l.draw(3), ["1,0,0", "2,0,0"]);
+});
+
+test("a surface marked as changed when nothing is, as a change of quality does elsewhere, stays joined", () => {
+  const glow = iron(), l = land([strap(1, glow), strap(2)]);
+  l.draw(3);
+  glow.needsUpdate = true;
+  assert.deepEqual(l.draw(6), ["1,0,0", "2,0,0"]);
+});
+
+test("nothing is asked of the phone for things behind you, and a land made while you were elsewhere is ready", () => {
+  const l = land([strap(1), strap(2)]);
+  l.draw(3);
+  l.camera.position.z = -20;
+  assert.deepEqual(l.draw(), []);
+  assert.ok(!l.bunches()[0]!.visible);
+  l.camera.position.z = 20;
+  assert.deepEqual(l.draw(), ["1,0,0", "2,0,0"], "back at once");
+  setLowTierModels(() => true);
+  const root = new THREE.Group();
+  root.visible = false;
+  root.add(strap(1), strap(2));
+  assert.equal(new FarSmall(root, () => 390).children.length, 1);
 });

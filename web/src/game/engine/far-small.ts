@@ -36,8 +36,9 @@ export function showing(width: number, metres: number, pixelsAtOneMetre: number,
   return ((width * pixelsAtOneMetre) / metres) * Math.exp(-0.88 * air * air);
 }
 
-type Small = { mesh: THREE.Mesh; width: number; hazy: boolean };
+type Small = { mesh: THREE.Mesh; width: number; hazy: boolean; kind: string | null };
 const eye = new THREE.Vector3(), at = new THREE.Vector3(), other = new THREE.Vector3(), box = new THREE.Box3();
+const view = new THREE.Frustum(), toClip = new THREE.Matrix4();
 
 export class FarSmall extends THREE.Object3D {
   readonly isLOD = true;
@@ -71,12 +72,13 @@ export class FarSmall extends THREE.Object3D {
 
   /** called by the renderer for each camera that draws the land */
   update(camera: THREE.Camera) {
+    this.together.tidy();
     if (!lowTier()) return this.showAll();
     eye.setFromMatrixPosition(camera.matrixWorld);
-    this.together.tidy();
     this.look(); // things are added and taken away as you play
     if (this.calls++ % 6 === 0) this.leaveOut(camera);
-    this.together.follow(this.hidden);
+    view.setFromProjectionMatrix(toClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    this.together.follow(this.hidden, view);
   }
 
   private leaveOut(camera: THREE.Camera) {
@@ -102,7 +104,7 @@ export class FarSmall extends THREE.Object3D {
     if (!this.ahead.length) this.ahead.push(this.land);
     for (let n = 0; n < most && this.ahead.length; n++) {
       const o = this.ahead.pop()!;
-      if (!o.visible || (o as THREE.LOD).isLOD) continue;
+      if ((!o.visible && o !== this.land) || (o as THREE.LOD).isLOD) continue;
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && (mesh.layers.isEnabled(0) || this.hidden.has(mesh) || this.together.has(mesh)) && plain(mesh)) {
         const width = breadth(mesh);
@@ -113,7 +115,7 @@ export class FarSmall extends THREE.Object3D {
         }
         if (width > 0 && width <= LARGEST) {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          this.found.push({ mesh, width, hazy: materials.every((m) => (m as THREE.MeshLambertMaterial).fog === true) });
+          this.found.push({ mesh, width, hazy: materials.every((m) => (m as THREE.MeshLambertMaterial).fog === true), kind: this.together.kind(mesh) });
         }
       }
       for (const c of o.children) this.ahead.push(c);
@@ -123,7 +125,7 @@ export class FarSmall extends THREE.Object3D {
     this.found = [];
     const kept = new Set(this.things.map((t) => t.mesh));
     for (const mesh of this.hidden) if (!kept.has(mesh)) this.show(mesh);
-    this.together.sort(kept, this.hidden);
+    this.together.sort(this.things, this.hidden);
   }
 
   /** one after another: the heaviest take some tens of milliseconds, spread over a few frames, once for each kind of thing */

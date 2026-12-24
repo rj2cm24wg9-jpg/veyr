@@ -225,6 +225,9 @@ export function laneDampAt(n: number, wet: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** How much darker the earth of a footprint pressed into mud is than the mud round it, before the water in it. */
+export const MUD_PRINT = 0.55;
+
 /**
  * How the ground dries: every spot lets go of its water at its own wetness, set by the noise that also places the
  * puddles (high `n` is a hollow). In full rain all of it is wet; afterwards the crowns pale first and the hollows last.
@@ -292,6 +295,18 @@ if (uGrWet > 0.001) {
     vec2 cell = floor(gu * 2.6); float pick = grHash(cell + 5.0);
     vec2 bead = fract(gu * 2.6) - 0.5 - (vec2(grHash(cell + 13.0), grHash(cell + 29.0)) - 0.5) * 0.6;
     grSpark = (1.0 - smoothstep(0.04, 0.12, length(bead))) * step(0.72, pick) * grLane * smoothstep(0.1, 0.5, uGrWet);
+  }
+  // feet press into the mud and water stands in the print
+  vec2 mq = abs(vGrW.xz - uGrTrackAt);
+  if (grMud > 0.05 && max(mq.x, mq.y) < ${(SPAN / 2 - 1).toFixed(1)}) {
+    vec2 mu = vGrW.xz / ${SPAN.toFixed(1)};
+    float tr = texture2D(uGrTracks, mu).r;
+    float print_ = smoothstep(0.08, 0.6, tr) * smoothstep(0.05, 0.4, grMud);
+    // the far lip of the print catches the light, the hollow holds a little water and shows the sky in it
+    float lip = clamp((tr - texture2D(uGrTracks, mu + vec2(0.0039, 0.0039)).r) * 2.2, 0.0, 1.0) * grMud;
+    diffuseColor.rgb *= 1.0 - ${MUD_PRINT} * print_;
+    grPud = max(grPud, 0.95 * print_ * (1.0 - lip));
+    grSheen = max(grSheen, lip * 1.6);
   }
   // drops ring open water and bare trodden path only: not a puddle's damp fringe, and no turf however muddy
   grPool = smoothstep(0.6, 0.95, grPud);

@@ -44,6 +44,9 @@ export const FROST_S = 900;
 /** How much rain a thaw's meltwater drips are worth, to the puddles' rings. */
 export const DRIP = 0.3;
 
+/** Ground wetter than this is soft enough to take a footprint with no snow on it. */
+export const MUD_SOFT = 0.15;
+
 /** A flake close to the lens is never wider than this share of half the screen's height. */
 export const FLAKE_MAX = 0.03;
 
@@ -184,7 +187,9 @@ export class WeatherScaffold {
     if (!this.frozen && this.lie > 0.05) this.wet = Math.max(this.wet, Math.min(0.75, this.lie));
     GROUND_SKY.uGrSnow.value = open && this.lie > 0.01 ? this.lie : 0;
     snowTracks.follow(center.x, center.z);
-    snowTracks.age(dt, GROUND_SKY.uGrSnow.value, snow > 0.02, this.frozen, rain);
+    // wet earth takes prints too (engine/ground.ts draws them in the mud): the same map, pressed by the same walkers
+    const soft = open && this.wet > MUD_SOFT ? 0.06 : 0;
+    snowTracks.age(dt, Math.max(GROUND_SKY.uGrSnow.value, soft), snow > 0.02, this.frozen, rain);
     GROUND_SKY.uGrWet.value = open && this.wet > 0.01 ? this.wet : 0;
     // a thaw drips: the odd ring on the meltwater though nothing is falling
     const drip = open && !this.frozen && this.lie > 0.05 ? DRIP : 0;

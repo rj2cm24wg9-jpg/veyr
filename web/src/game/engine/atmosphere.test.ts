@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { FLAKE_MAX, flakeSprite, lieStep, soakStep, WeatherScaffold } from "./atmosphere.ts";
+import { FLAKE_MAX, flakeSprite, lieStep, MUD_SOFT, soakStep, WeatherScaffold } from "./atmosphere.ts";
+import { snowTracks } from "./snowtracks.ts";
 import { GROUND_SKY } from "./ground.ts";
 
 test("weather amount thins the drawn layer and near-zero amount clears it", () => {
@@ -82,4 +83,25 @@ test("snowflakes are soft round dots with a ceiling on their size, not squares",
   const shader = { vertexShader: THREE.ShaderLib.points.vertexShader };
   m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
   assert.ok(shader.vertexShader.includes("min(gl_PointSize, scale * "), "three still has the line the ceiling hooks on");
+});
+
+test("wet earth takes footprints under an open sky, and dry or roofed ground does not", () => {
+  const w = new WeatherScaffold("low");
+  const press = (x: number, id: string) => { snowTracks.walk(id, x, x); snowTracks.walk(id, x + 0.9, x); };
+  const marked = () => snowTracks.data.some((v) => v > 0);
+  const at = new THREE.Vector3(7000, 0, 7000);
+  w.setWeather("rain", 0.7, 0, 0);
+  w.update(0.016, at, 1);
+  press(7000, "a");
+  assert.ok(marked(), "a print in the mud with no snow about");
+  assert.equal(GROUND_SKY.uGrSnow.value, 0);
+  w.setWeather("clear", 0, 0, 0);
+  w.update(0.016, at.set(8000, 0, 8000), 2);
+  press(8000, "b");
+  assert.ok(!marked(), "dry ground keeps none");
+  w.setWeather("rain", 0.7, 0, -1);
+  w.update(0.016, at.set(9000, 0, 9000), 3);
+  press(9000, "c");
+  assert.ok(!marked(), "nor under a roof");
+  assert.ok(MUD_SOFT > 0 && MUD_SOFT < 0.5);
 });

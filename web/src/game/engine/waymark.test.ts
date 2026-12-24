@@ -31,6 +31,17 @@ test("it does not call for what is on this bank, for no place, from far off, or 
   assert.equal(w.call, 0);
 });
 
+test("going home from the wolves, it calls those whose way it is, and lets the others keep to the path", () => {
+  // Hearthfen's own ground, as it lies from the ford: the first two wolves of the forest, and Sera by the north stakes
+  const w = make(), sera = { x: 10, z: -14 }, far = { x: 29, z: 17 }, near = { x: -3, z: 21 };
+  for (let k = 0; k <= 0.5; k += 0.1) {
+    w.update(1, { x: far.x + (sera.x - far.x) * k, z: far.z + (sera.z - far.z) * k }, lead(sera, "Tell Sera"));
+    assert.equal(w.call, 0, `${k * 100}% of the way home by the path`);
+  }
+  w.update(1, near, lead(sera, "Tell Sera"));
+  assert.equal(w.call, bankOf(line, near));
+});
+
 test("whoever comes over is told what is next, once for each thing, and not when going away from it", () => {
   const w = make(), far = bankOf(line, north);
   assert.equal(w.over(-far, lead(north)), null);

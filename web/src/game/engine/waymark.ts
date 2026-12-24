@@ -10,8 +10,8 @@ type At = { x: number; z: number };
 /** What the player is about: where it is, if it is a place, and the words for it; and what they are to gather, if they are. */
 export type Lead = { at: At | null; said: string; seek?: At | null };
 
-/** How near the ford the lamp is worth lighting, and how much further round by it one would still go. */
-export const CALLS = { within: 40, round: 1.3, more: 8 };
+/** How near the ford the lamp is worth lighting, and how many metres longer than straight on the way by it may be. */
+export const CALLS = { within: 40, more: 10 };
 
 /** How far from the middle of the stream a thing may lie for the water to show it, and from how far off it does. */
 export const GLINTS = { bank: 5, within: 32, /** how far from the thing it shows, if the water comes so near: clear of the lip of the bank, and whoever stands there can still gather (2.2 m) */ out: 1.8 };
@@ -53,7 +53,7 @@ export class Waymark {
     const at = this.lead?.at, off = Math.hypot(me.x - this.ford.x, me.z - this.ford.z);
     const mine = bankOf(this.line, me);
     const round = at ? off + Math.hypot(at.x - this.ford.x, at.z - this.ford.z) : 0;
-    this.call = at && off < CALLS.within && bankOf(this.line, at) !== mine && round < Math.hypot(at.x - me.x, at.z - me.z) * CALLS.round + CALLS.more ? mine : 0;
+    this.call = at && off < CALLS.within && bankOf(this.line, at) !== mine && round < Math.hypot(at.x - me.x, at.z - me.z) + CALLS.more ? mine : 0;
   }
 
   /** The water by a thing on the bank: out from it toward the middle to where the stream has some depth, and a little on. */

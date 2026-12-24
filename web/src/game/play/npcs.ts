@@ -7,7 +7,7 @@ import { dressNpc, dressMeshy, type Dressed, type MeshyClips } from "../engine/n
 import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
-import { npcMoveSpeed } from "./npc-movement";
+import { npcMoveSpeed, skipsAhead } from "./npc-movement";
 import { NPC_PACE_REF } from "../engine/gait";
 import { HAILS, HAIL_REST } from "./village-life";
 import { NOON_HAILS, isMidday } from "./village-noon";
@@ -342,7 +342,7 @@ export class Npc {
       this.lastD = d;
       if (this.stuck > 2.5) {
         this.stuck = 0;
-        if (dp > 14) {
+        if (skipsAhead(d, dp)) {
           this.x = tx;
           this.z = tz;
         } else if (!goHome) this.i = (this.i + 1) % def.stops.length;

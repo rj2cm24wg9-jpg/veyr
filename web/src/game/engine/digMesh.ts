@@ -255,7 +255,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - stones, large and small, are rounded by the same light from above, which also lays their shade on the earth beneath; the small ones shrink to nothing where the view changes from one side to another, or a corner cuts them in half
  * - each slab leans its own way too, less at arm's length, so lamplight finds broken faces far down a tunnel; quiet near soil, gone before a far face could flicker
  * - rock: beds of cool and warm stone, split in some places and whole in others; some cracks gape and run on; of the lesser ones that meet at a corner, one or two die out, so no slab is ringed
- * - each rock breaks its own way: granite in heavy blocks flecked with crystal, slate in thin broken plates, basalt in upright posts snapped at different heights; posts stand in sheaves that differ from storey to storey and from one wall to the other, so a long tunnel shows no ribs; each post snaps at its own height, pale where it broke, with loose lengths beyond and shade beneath, and up close it is chipped and cracked; underfoot and overhead slate lies in worn terraces and basalt shows the ends of its posts
+ * - each rock breaks its own way: granite in heavy blocks flecked with crystal, slate in thin broken plates, basalt in upright posts snapped at different heights; posts stand in sheaves that differ from storey to storey and from one wall to the other, so a long tunnel shows no ribs; each post ends and snaps at its own height, pale where it broke, with loose lengths beyond and shade beneath, and up close it is chipped and cracked; underfoot and overhead slate lies in worn terraces and basalt shows the ends of its posts
  * - thin leaves of the bed, broken and wandering, carry the stone where nothing has split it
  * - stepped ledges: a worn lip that takes the light and shade beneath it, broken from slab to slab (no pebbled picture here, or it punches holes)
  * - cracks close toward earth, and their edges are chipped, which only the near layers are fine enough to show
@@ -316,8 +316,8 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float upright = 1.0 - w.y, bold = 0.0, th = 0.0, h = 0.0, across = 0.0, joint = 0.0, broke = 0.0, ledge = 0.0;
         float stands = sin(vDigW.x * 1.9 + vDigW.z * 1.6 + wander + 1.3 * sin(vDigW.y * 1.9 + wander)) + 0.8 * sin(vDigW.y * 2.6 - vDigW.x * 0.9 + vDigW.z * 1.1 + wander) + (e.a - 0.4) * 0.3;
         if (vDigKind.z * upright > 0.0) {
-          float walk = vDigW.x + vDigW.z + bank, sheaf = walk * 0.9 + 0.35 * sin(walk * 1.3) + 0.1 * sin(vDigW.y * 2.3), stand = floor(sheaf), sh = digHash(stand + 23.0);
-          float storey = vDigW.y * (0.8 + 0.6 * sh) + sh * 9.0 + (e.a - 0.4) * 0.1, tier = floor(storey);
+          float walk = vDigW.x + vDigW.z + 2.3 * step(0.0, vDigN.x + vDigN.z), sheaf = walk * 0.9 + 0.35 * sin(walk * 1.3) + 0.1 * sin(vDigW.y * 2.3), stand = floor(sheaf), sh = digHash(stand + 23.0);
+          float storey = vDigW.y * (0.8 + 0.6 * sh) + sh * 9.0 + (e.a - 0.4) * 0.1 + 0.5 * digHash(floor(walk * 3.6 + 0.12 * sin(vDigW.y * 3.1)) + 71.0), tier = floor(storey);
           th = digHash(stand * 7.0 + tier * 3.0);
           bold = 0.35 + 0.65 * smoothstep(0.35, 0.75, digHash(stand * 3.0 + tier * 5.0 + 9.0));
           float post = walk * (3.0 + 2.2 * th) + th * 7.0 + vDigW.y * (th - 0.5) * 0.9;
@@ -474,7 +474,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-77";
+  mat.customProgramCacheKey = () => "dug-ground-79";
   return mat;
 }
 

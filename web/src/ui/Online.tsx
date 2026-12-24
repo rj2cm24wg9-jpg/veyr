@@ -680,7 +680,7 @@ export function PlayerKey() {
             Copy key
           </button>
           <button className="vm-mbtn small" onClick={() => setScan(true)}>
-            Send to my phone
+            Show code to scan
           </button>
           {scan && <KeyQr playerKey={key} close={() => setScan(false)} />}
         </div>

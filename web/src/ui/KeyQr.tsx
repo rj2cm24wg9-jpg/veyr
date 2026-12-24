@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePanelFocus } from "./usePanelFocus";
 
 /**
@@ -21,7 +22,18 @@ export function KeyQr({ playerKey, close }: { playerKey: string; close: () => vo
     });
     return () => { alive = false; };
   }, [playerKey]);
-  return (
+  // Escape closes this, not the settings beneath it as well
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== "Escape") return;
+      e.stopImmediatePropagation();
+      close();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [close]);
+  // over the whole screen, not inside the scrolling settings list it is opened from
+  return createPortal(
     <div className="vm-qr" role="dialog" aria-modal="true" aria-label="Carry on on your phone">
       <div className="vm-qr-card">
         <h2>Carry on on your phone</h2>
@@ -29,6 +41,7 @@ export function KeyQr({ playerKey, close }: { playerKey: string; close: () => vo
         <p>Point your phone's camera at this. Anyone who scans it can play as you, so do not show it on a stream.</p>
         <button ref={ref} className="vm-mbtn primary" onClick={close}>Close</button>
       </div>
-    </div>
+    </div>,
+    document.querySelector(".vm-root") ?? document.body,
   );
 }

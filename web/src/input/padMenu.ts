@@ -7,6 +7,7 @@ import { Repeat, nearest, type Dir } from "./spatial";
 const ROOTS = [".vm-title", ".vm-creator", ".earth-panel", ".vm-talk-wrap", ".vm-panel-screen", ".vm-home-modal", ".vm-reward", ".vm-dead", ".vm-platform", ".vm-osk", ".vm-qr"];
 const STOPS = "button:not(:disabled), input:not(:disabled):not([type=file]), select:not(:disabled), summary, [role=button][tabindex='0']";
 const FIRST = [".vm-osk-key", "[data-pad-first]", ".vm-item", ".vm-reply", ".vm-craft-pick", ".vm-card .primary", ".primary", "[aria-pressed=true]"];
+const SHOWN = ".vm-item[aria-pressed=true], .vm-craft-pick[aria-pressed=true]";
 const NO_BACK = ".vm-dead, .vm-title, .vm-platform";
 const MARK = "data-pad-focus";
 
@@ -36,6 +37,7 @@ export class PadMenu {
   get leaves() { return !!this.root && !this.root.matches(NO_BACK); }
   private root: HTMLElement | null = null;
   private at: HTMLElement | null = null;
+  private detail = false;
   private box = { left: 0, top: 0, right: 0, bottom: 0 };
   private repeat = new Repeat();
   /** a button has been pressed since this menu opened */
@@ -75,6 +77,7 @@ export class PadMenu {
     if (this.at && this.at.isConnected && root.contains(this.at) && !(this.at as HTMLButtonElement).disabled && shown(this.at)) {
       if (!this.at.hasAttribute(MARK)) this.at.setAttribute(MARK, "");
       this.box = this.at.getBoundingClientRect();
+      this.detail = !!this.at.closest(".vm-detail");
       return;
     }
     const all = this.stops(root);
@@ -82,6 +85,7 @@ export class PadMenu {
     let next: HTMLElement | undefined;
     const lead = all.find((el) => el.matches("[data-pad-first]"));
     if (lead) next = lead;
+    else if (this.at && this.root === root && this.detail && all.some((el) => el.matches(SHOWN))) next = all.find((el) => el.matches(SHOWN)); // equipped or used up: back to the item
     else if (this.at && this.root === root) {
       // the control went (sold, crafted, moved): take the one nearest to where it was
       const mx = (this.box.left + this.box.right) / 2, my = (this.box.top + this.box.bottom) / 2;
@@ -93,7 +97,7 @@ export class PadMenu {
       for (const s of FIRST) next ??= all.find((el) => el.matches(s));
       next ??= all.find((el) => !el.classList.contains("vm-icon")) ?? all[0];
     }
-    this.focus(next);
+    if (next) this.focus(next);
   }
 
   private move(root: HTMLElement, dir: Dir) {
@@ -140,12 +144,12 @@ export class PadMenu {
     if (root.matches(NO_BACK)) return;
     // out of an item's details, back to the item
     if (this.at?.closest(".vm-detail")) {
-      const item = root.querySelector<HTMLElement>(".vm-item[aria-pressed=true], .vm-craft-pick[aria-pressed=true]");
+      const item = root.querySelector<HTMLElement>(SHOWN);
       if (item) return this.focus(item);
     }
     const buttons = this.stops(root).filter((b) => b.tagName === "BUTTON");
     const out = buttons.find((b) => /^(Back|Close\b.*|Leave)$/.test(b.getAttribute("aria-label") ?? "")) ??
-      buttons.find((b) => /^(Back|Cancel|Take them|Keep exploring|Resume)$/.test((b.textContent ?? "").trim()));
+      buttons.find((b) => /^(Back|Cancel|Close|Take them|Keep exploring|Resume)$/.test((b.textContent ?? "").trim()));
     if (out) out.click();
     else escape();
   }

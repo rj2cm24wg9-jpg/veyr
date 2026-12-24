@@ -1,8 +1,8 @@
 // Xbox mode end to end with a SIMULATED controller (navigator.getGamepads is replaced; Chromium, software renderer).
 // It proves the wiring: every step below is done with controller input alone. It says nothing about a real Xbox:
 // Edge's own controller handling, speed, memory and the television's edges need the console itself.
-// Three parts, run side by side: "start" (first visit, settings, character, world) "play" (from inside the world), "save" (quit and come back).
-//   node scripts/xbox.mjs --url http://127.0.0.1:4173/ --out xbox-out --part start|play|save [--size 1920x1080]
+// Four parts: "start" (first visit, settings, character, world) "play" (from inside the world), "save" (quit and come back), "bag" (items and hotbar).
+//   node scripts/xbox.mjs --url http://127.0.0.1:4173/ --out xbox-out --part start|play|save|bag [--size 1920x1080]
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
@@ -281,8 +281,31 @@ async function save() {
   check("so is what was built", await until(async () => (await placed()) === 1, 6000), await placed());
 }
 
+async function bagging() {
+  await h.enter("Bram");
+  await page.evaluate(() => { window.__draw = false; });
+  await V("god", true);
+  await frames(40);
+  const hud = () => page.evaluate(() => ({ weapon: document.querySelector(".vm-weapon")?.textContent, slots: [...document.querySelectorAll(".vm-hotbar .vm-hot-slot")].map((e) => (e.getAttribute("aria-label") ?? "") + (/is-(sel|equipped|on)/.test(e.className) ? "*" : "")) }));
+  await V("give", "wpn_stone_knife", 1); await V("give", "wpn_stone_pick", 1); await V("give", "cons_bandage", 3);
+  await press("Up"); await until(() => page.evaluate(() => !!document.querySelector(".vm-item")), 5000);
+  check("an item is reached and shown", (await go(/^Stone Pick/)) && (await page.evaluate(() => /Stone Pick/.test(document.querySelector(".vm-detail")?.textContent ?? ""))));
+  await shot("22-bag");
+  await press("X");
+  check("X equips it", await until(async () => /Stone Pick/.test((await hud()).weapon ?? ""), 5000), await hud());
+  // picked-up gear goes on the bar by itself; this moves the bandage to a slot of the player's choosing
+  const put = (await reach(/^Bandage/)) && (await press("A"), await go(/^Put Bandage in hotbar slot 5/)) && (await until(() => page.evaluate(() => !!document.querySelector('[aria-label^="Remove Bandage from hotbar slot 5"]')), 4000));
+  await shot("23-assign");
+  check("items go to hotbar slots without dragging", put);
+  while ((await mode()) !== "play") { await press("B"); await frames(4); }
+  const a = (await hud()).weapon; await press("Y"); await frames(8); const b = (await hud()).weapon; await press("Y"); await frames(8); const c = (await hud()).weapon;
+  check("Y switches between weapon and tool, passing the bandage", a !== b && c === a, [a, b, c]);
+  const before = (await hud()).slots.join(); await press("RB"); await frames(6); await shot("24-hotbar"); const r = await hud();
+  check("RB steps along the hotbar", r.weapon !== c || r.slots.join() !== before, r);
+}
+
 try {
-  await ({ start, play: playing, save })[part]();
+  await ({ bag: bagging, start, play: playing, save })[part]();
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 300) + ` (highlight: ${await at().catch(() => "?")})`);
   await shot("99-stopped").catch(() => {});

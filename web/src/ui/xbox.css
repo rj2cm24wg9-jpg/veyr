@@ -42,7 +42,7 @@ svg.is-round.vm-pad-b .on { fill: none; stroke: #f0d48f; stroke-width: 1.8; }
 .vm-hint-pad span:not(.vm-pad-b) { font-size: var(--fs-body-l); gap: 10px; }
 .vm-hint-pad b.vm-pad-b { display: inline-grid; font: 700 .86em/1 var(--font-body); letter-spacing: 0; }
 .vm-hint-pad b.vm-pad-b:not(.is-a, .is-b, .is-x, .is-y) { color: #f4ead8; }
-.vm-hint-pad ~ .vm-hint-tap { min-width: 400px; box-sizing: border-box; margin: 0; padding: 10px 28px 18px; background: #1d1814; border: 1px solid #7a6040; border-top: 0; border-radius: 0 0 8px 8px; }
+.vm-hint-pad ~ .vm-hint-tap { position: static; transform: none; min-width: 400px; box-sizing: border-box; margin: 0; padding: 10px 28px 18px; background: #1d1814; border: 1px solid #7a6040; border-top: 0; border-radius: 0 0 8px 8px; }
 
 /* ---------------------------------------------------------------- first visit */
 .vm-platform {

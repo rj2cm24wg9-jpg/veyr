@@ -117,16 +117,7 @@ export default function App() {
   }, []);
 
   const platform = usePlatform();
-  usePlatformLayout();
-  // on a console B is also the browser's Back: while playing, it must not leave the page
-  const away = platform === "xbox" && !!hud && !["loading", "title", "select", "create"].includes(hud.mode);
-  useEffect(() => {
-    if (!away) return;
-    const stay = () => { try { history.pushState({ veyrPlay: true }, ""); } catch { /* history unavailable */ } };
-    stay();
-    window.addEventListener("popstate", stay);
-    return () => window.removeEventListener("popstate", stay);
-  }, [away]);
+  usePlatformLayout(hud?.mode);
   const booting = !hud || hud.mode === "loading";
   const loadingZone = error ? null : booting ? "over" : hud.loadingZone;
   return (

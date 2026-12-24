@@ -24,7 +24,11 @@ const SIGHT = 40;
 /** The crowns upwind that shed leaves as a gust reaches them: how far out, how far to each side, and how far apart. */
 const REACH_UP = 38, ASIDE = 11, CELL = 4, SHED = 0.25;
 const TURNED = [0xcf8420, 0xa9501c, 0xb8682a, 0xdca23c] as const;
+/** The same leaves seen from an arm's length, in the shade of the tree. */
+const LITTER = [0x8a5a22, 0xa87428, 0x74401c] as const;
 const HOP = 0.38, REACH = 2.8;
+/** The heap shakes down for this long when one is pulled out of it. */
+const STIR = 0.7;
 
 const BARK: Rgb = [0.72, 0.64, 0.5], SOOT: Rgb = [0.1, 0.075, 0.06], TWIG: Rgb = [0.2, 0.12, 0.075], TORN: Rgb = [0.78, 0.5, 0.24];
 const LEAF: readonly Rgb[] = [[0.62, 0.36, 0.06], [0.46, 0.33, 0.07], [0.6, 0.23, 0.05]];
@@ -101,9 +105,12 @@ const treeAt = (n: ChopTree) => n.mesh?.parent?.children.find((o) => o !== n.mes
 
 type State = "crown" | "falling" | "lying" | "hand" | "taken";
 /** `t`: seconds in this state; `grown`: how far on it is while it hangs. */
-type Limb = { state: State; t: number; grown: number; landed: boolean; timed: boolean; x: number; y: number; z: number; yaw: number; size: number; rest: THREE.Quaternion; hang: THREE.Quaternion };
+type Limb = { state: State; t: number; grown: number; /** how far it has torn loose, 0 to 1 */ slip: number; landed: boolean; timed: boolean; x: number; y: number; z: number; yaw: number; size: number; rest: THREE.Quaternion; hang: THREE.Quaternion };
 
-const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
+/** `rustle`: leaves shaken at a place, this loud (0 to 1). */
+export type WindfallFx = Pick<ChopFx, "burst" | "dropped"> & { rustle?(at: { x: number; y: number; z: number }, loud: number): void };
+
+const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), way = new THREE.Vector3();
 const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * x * (3 - 2 * x); };
 
@@ -114,7 +121,8 @@ const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * 
  * lies on the ground that cannot be gathered, and there is something there whenever it can.
  *
  * A gust is seen before it gets here: as it crosses the wood each crown in turn lets a few leaves go, downwind, until it
- * reaches this tree.
+ * reaches this tree. The limb it will bring down tells how long there is: it tears loose a little further, and drops a few
+ * leaves, on each of the last three seconds.
  */
 export class Windfall {
   private node: ChopTree | null = null;
@@ -126,15 +134,18 @@ export class Windfall {
   private watched = 0;
   private front = 1;
   private seen = false;
+  /** seconds until the next limb falls, and since one was last pulled out of the heap */
+  private due = Infinity;
+  private stir = 9;
   /** the tree itself: how it was planted, how far over it leans (radians) and how fast it is going */
   private tree: { model: THREE.Object3D; stood: THREE.Quaternion } | null = null;
   private among = -1;
   private lean = 0;
   private swing = 0;
   private readonly ground: (x: number, z: number) => number;
-  private readonly fx: Pick<ChopFx, "burst" | "dropped">;
+  private readonly fx: WindfallFx;
 
-  constructor(ground: (x: number, z: number) => number, fx: Pick<ChopFx, "burst" | "dropped">) {
+  constructor(ground: (x: number, z: number) => number, fx: WindfallFx) {
     this.ground = ground;
     this.fx = fx;
   }
@@ -150,6 +161,8 @@ export class Windfall {
     this.watched = 0;
     this.front = 1;
     this.seen = false;
+    this.due = Infinity;
+    this.stir = 9;
     if (!node) return;
     const wood = node.mesh?.parent;
     const own = [0, 1, 2].map((i) => ({ x: node.x + Math.sin(i * 2.1) * 0.9, y: node.y + HIGH + 0.4 * i, z: node.z + Math.cos(i * 2.1) * 0.9 }));
@@ -165,7 +178,7 @@ export class Windfall {
       const slope = Math.atan2(this.ground(x + dx, z + dz) - this.ground(x - dx, z - dz), 1.4);
       const turn = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
       this.limbs.push({
-        state: i < down ? "lying" : "crown", t: 9, grown: i < this.left ? 1 : 0, landed: true, timed: false, x, y: this.ground(x, z) + 0.05 + i * 0.045, z, yaw, size,
+        state: i < down ? "lying" : "crown", t: 9, grown: i < this.left ? 1 : 0, slip: 0, landed: true, timed: false, x, y: this.ground(x, z) + 0.05 + i * 0.045, z, yaw, size,
         rest: turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), slope)),
         hang: turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.75)),
       });
@@ -177,10 +190,12 @@ export class Windfall {
     const n = this.node;
     if (!n) return false;
     const left = Math.min(LIMBS, leftOf(n)), wait = regrow(n.id), away = Math.hypot(n.x - hero.x, n.z - hero.z), near = away < SIGHT;
-    for (let k = this.left; k > left; k--) this.take(hero);
+    this.stir += dt;
+    for (let k = this.left; k > left; k--) this.take(hero, near);
     this.left = left;
     this.since += dt;
     this.gust(dt, near, hero);
+    this.tell(dt, left, wait, away, near);
     this.shed(left, wait, away, near);
     this.keepTime(left, wait, dt);
     this.bend(dt, near);
@@ -199,7 +214,7 @@ export class Windfall {
         }
         if (l.t >= DROP + SETTLE) l.state = "lying";
       }
-      if ((l.state === "hand" && l.t >= HOP) || (l.state === "taken" && l.t >= 0.5)) { l.state = "crown"; l.grown = 0; l.t = 0; }
+      if ((l.state === "hand" && l.t >= HOP) || (l.state === "taken" && l.t >= 0.5)) { l.state = "crown"; l.grown = l.slip = 0; l.t = 0; }
       const big = show * this.place(l, n, hero);
       if (big <= 0.01) return put(i, null);
       put(i, m.compose(p, q, s.setScalar(big * l.size)));
@@ -224,6 +239,33 @@ export class Windfall {
     }
   }
 
+  private down() {
+    return this.limbs.filter((l) => l.state === "falling" || l.state === "lying").length;
+  }
+
+  /** Seconds until the next limb falls, if that is less than LEAD: the end of the realm's wait, or the gust that is on its way. */
+  private until(left: number, wait: number, away: number) {
+    const n = this.node!, now = shared.time.value, down = this.down();
+    if (left <= 0) return down || wait <= 0 ? Infinity : wait - (DROP - PROMPT);
+    if (!down || down >= left || away > NEAR || this.front >= SNAP) return Infinity;
+    for (let t = 0.05; t < LEAD; t += 0.05) if (gustFront(n.x, n.z, now + t) >= SNAP) return this.watched + t >= LEAD ? t : Infinity;
+    return Infinity;
+  }
+
+  /** The limb that is next tears loose by degrees, and lets some leaves go on each of the last three seconds. */
+  private tell(dt: number, left: number, wait: number, away: number, near: boolean) {
+    const was = this.due, due = (this.due = near ? this.until(left, wait, away) : Infinity), next = this.limbs.find((l) => l.state === "crown");
+    for (const l of this.limbs) if (l.state === "crown") {
+      const to = l === next && due < LEAD ? 1 - Math.max(0, due) / LEAD : 0;
+      l.slip += Math.max(-dt * 1.5, Math.min(dt * 1.5, to - l.slip));
+    }
+    const count = Math.ceil(due);
+    if (!next || due <= 0 || count > LEAD || Math.ceil(was) <= count) return;
+    const n = this.node!, k = (LEAD + 1 - count) / LEAD, at = { x: n.x + (next.x - n.x) * 0.7, y: n.y + HIGH - 0.4, z: n.z + (next.z - n.z) * 0.7 };
+    this.fx.burst(3 + Math.round(5 * k), at.x, at.y, at.z, 0.7, LITTER[count % LITTER.length], 1.9, 0.06, { up: 0.1, grav: 2.4, drag: 0.9 });
+    this.fx.rustle?.(at, 0.25 + 0.4 * k);
+  }
+
   /** The tree gives with the wind that its neighbours stand in, a whole trunk at a time, and springs back when a limb goes. */
   private bend(dt: number, near: boolean) {
     const n = this.node!, among = n.mesh?.parent?.children.length ?? 0;
@@ -243,7 +285,7 @@ export class Windfall {
 
   /** Lets go of the next limb, if it is time. */
   private shed(left: number, wait: number, away: number, near: boolean) {
-    const n = this.node!, down = this.limbs.filter((l) => l.state === "falling" || l.state === "lying").length;
+    const n = this.node!, down = this.down();
     const spent = left <= 0;
     if (spent ? down > 0 || wait <= 0 || wait > DROP - PROMPT : down >= left) return;
     // the wait is all but over, or there is wood to take and none on the ground: it comes down, gust or no gust
@@ -273,11 +315,17 @@ export class Windfall {
   }
 
   /** One fewer to take: the one lying nearest whoever stands there, into their hands if that is this player. */
-  private take(hero: { x: number; z: number }) {
+  private take(hero: { x: number; z: number }, near: boolean) {
     const n = this.node!, order: State[] = ["lying", "falling", "crown"], far = (l: Limb) => Math.hypot(l.x - hero.x, l.z - hero.z);
     const l = this.limbs.filter((o) => order.includes(o.state)).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || far(a) - far(b))[0];
     if (!l) return;
-    if (l.state === "crown") { l.grown = 0; return; }
+    if (l.state === "crown") { l.grown = l.slip = 0; return; }
+    this.stir = 0;
+    if (near) {
+      // its last leaves shake off along the length of it
+      for (const e of [-0.4, 0.15, 0.7]) this.fx.burst(6, l.x + Math.cos(l.yaw) * e, l.y + 0.12, l.z - Math.sin(l.yaw) * e, 1.5, LITTER[e > 0.5 ? 2 : e > 0 ? 1 : 0], 1.1, 0.055, { up: 1.5, grav: 3.2, drag: 1.2 });
+      this.fx.rustle?.(l, 1);
+    }
     l.state = Math.hypot(n.x - hero.x, n.z - hero.z) < REACH ? "hand" : "taken";
     l.t = 0;
   }
@@ -292,12 +340,15 @@ export class Windfall {
       return 1 - k * 0.7;
     }
     if (l.state === "taken") return 1 - ease(l.t / 0.5);
+    if (l.state === "lying" && this.stir < STIR) q.multiply(tip.setFromAxisAngle(X, Math.sin(this.stir * 22 + l.yaw) * 0.16 * (1 - this.stir / STIR) ** 2));
     if (l.state === "crown" || (l.state === "falling" && l.t < DROP)) {
       const k = l.state === "crown" ? 0 : l.t / DROP, sway = gustFront(n.x, n.z, shared.time.value) * Math.sin(shared.time.value * 6.3 + l.yaw) * 0.12;
       const over = this.lean * HIGH * (1 - k); // it hangs from a tree that is leaning
-      p.set(n.x + (l.x - n.x) * (0.55 + 0.45 * k) + WIND_DIR[0] * over, l.y + (n.y + HIGH - l.y) * (1 - k * k), n.z + (l.z - n.z) * (0.55 + 0.45 * k) + WIND_DIR[1] * over);
+      p.set(n.x + (l.x - n.x) * (0.55 + 0.45 * k) + WIND_DIR[0] * over, l.y + (n.y + HIGH - l.slip * 0.28 - l.y) * (1 - k * k), n.z + (l.z - n.z) * (0.55 + 0.45 * k) + WIND_DIR[1] * over);
       // it swings level as it falls and rolls once on the way
-      q.copy(l.hang).slerp(l.rest, ease(k)).multiply(tip.setFromAxisAngle(X, k * Math.PI * 2 + (k ? 0 : sway)));
+      // torn part of the way, it hangs steeper and shivers
+      q.copy(l.hang).multiply(tip.setFromAxisAngle(Z, l.slip * (-0.5 + 0.07 * Math.sin(shared.time.value * 34))));
+      q.slerp(l.rest, ease(k)).multiply(tip.setFromAxisAngle(X, k * Math.PI * 2 + (k ? 0 : sway)));
       return l.state === "crown" ? ease(l.grown) : 1;
     }
     if (l.state === "falling") { // it bounces once and rocks to rest

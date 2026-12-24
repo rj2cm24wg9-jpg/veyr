@@ -198,3 +198,88 @@ test("windfall: the tree leans downwind with the gust, stands up again in the ca
   w.enter(null, () => 0);
   assert.ok(model.quaternion.angleTo(planted) < 1e-6);
 });
+
+/** The patch with everything it asks of the game kept: puffs, rustles and where each limb is drawn. */
+function watched(at: ChopTree = node as unknown as ChopTree) {
+  const seen = { left: 3, wait: 0, puffs: [] as { t: number; n: number; y: number; blown: boolean }[], heard: [] as { t: number; loud: number }[], drawn: [] as (THREE.Matrix4 | null)[] };
+  const hero = { x: node.x, y: 0, z: node.z - 2 };
+  const w = new Windfall(() => 0, {
+    burst: (...a) => { seen.puffs.push({ t: shared.time.value, n: a[0], y: a[2], blown: !!(a[8] as { vx?: number })?.vx }); },
+    rustle: (_at, loud) => { seen.heard.push({ t: shared.time.value, loud }); },
+  });
+  w.enter(at, () => seen.left);
+  const step = () => {
+    shared.time.value += 1 / 60;
+    seen.wait = Math.max(0, seen.wait - 1 / 60);
+    if (!seen.left && !seen.wait) seen.left = 3;
+    w.update(1 / 60, () => seen.left, () => seen.wait, hero, () => 1, (i, m) => { seen.drawn[i] = m && m.clone(); });
+  };
+  return { w, seen, hero, step };
+}
+const tells = (g: ReturnType<typeof watched>, fell: number) => g.seen.heard.filter((h) => h.t < fell - 0.01 && h.t > fell - LEAD - 0.1);
+
+test("windfall: the limb a gust will bring down counts the last three seconds, and tears further on each", () => {
+  calm();
+  const g = watched();
+  let fell = 0, was = 0;
+  for (let i = 0; i < 1500 && !fell; i++) {
+    const hung = g.w.limbs[2].slip;
+    g.step();
+    if (g.w.limbs[2].state === "falling") fell = shared.time.value;
+    else { assert.ok(Math.abs(g.w.limbs[2].slip - hung) < 0.03, "no jump"); was = g.w.limbs[2].slip; }
+  }
+  assert.ok(fell && was > 0.9, `hung by a thread at the end: ${was.toFixed(2)}`);
+  const t = tells(g, fell);
+  assert.equal(t.length, 3);
+  t.forEach((h, i) => { assert.ok(Math.abs(fell - h.t - (3 - i)) < 0.12, `${(fell - h.t).toFixed(2)} s before`); assert.ok(!i || h.loud > t[i - 1].loud, "louder each time"); });
+});
+
+test("windfall: it counts down the realm's wait as well, and says nothing while there is nothing to come", () => {
+  calm();
+  const g = watched();
+  g.seen.left = 0; g.seen.wait = 12;
+  let fell = 0;
+  g.step();
+  g.seen.heard.length = 0;
+  for (let i = 0; i < 900 && !fell; i++) { g.step(); if (g.w.limbs.some((l) => l.state === "falling")) fell = shared.time.value; }
+  assert.equal(tells(g, fell).length, 3);
+  assert.equal(g.seen.heard.length, 3);
+  // two to take and both of them down: the gusts go by
+  calm();
+  const h = watched();
+  h.seen.left = 2;
+  h.w.enter(node as unknown as ChopTree, () => 2);
+  for (let i = 0; i < 1500; i++) h.step();
+  assert.equal(h.seen.heard.length, 0);
+  assert.ok(h.w.limbs.every((l) => l.slip === 0));
+});
+
+test("windfall: from a gust under way or too far off there is no count, and a limb let be hangs as it did", () => {
+  calm();
+  const g = watched();
+  while (g.w.limbs[2].slip < 0.5) g.step();
+  g.hero.z -= 20;
+  g.seen.heard.length = 0;
+  for (let i = 0; i < 600; i++) g.step();
+  assert.equal(g.w.limbs[2].state, "crown");
+  assert.equal(g.w.limbs[2].slip, 0);
+  assert.equal(g.seen.heard.length, 0);
+});
+
+test("windfall: taking one shakes its leaves off and the heap with it, which then lies as it lay", () => {
+  calm();
+  const g = watched();
+  g.step();
+  const lay = g.w.limbs.map((l, i) => (l.state === "lying" ? g.seen.drawn[i]!.clone() : null));
+  g.seen.puffs.length = g.seen.heard.length = 0;
+  g.seen.left = 2;
+  g.step();
+  const hand = g.w.limbs.findIndex((l) => l.state === "hand"), other = lay.findIndex((l, i) => l && i !== hand);
+  assert.ok(hand >= 0 && g.seen.puffs.filter((q) => !q.blown).length === 3);
+  assert.deepEqual(g.seen.heard.map((h) => h.loud), [1]);
+  let moved = 0;
+  const off = () => Math.max(...g.seen.drawn[other]!.elements.map((e, i) => Math.abs(e - lay[other]!.elements[i])));
+  for (let i = 0; i < 60; i++) { g.step(); moved = Math.max(moved, off()); }
+  assert.ok(moved > 0.04, `stirred ${moved.toFixed(3)}`);
+  assert.ok(off() < 1e-6, "and lies still");
+});

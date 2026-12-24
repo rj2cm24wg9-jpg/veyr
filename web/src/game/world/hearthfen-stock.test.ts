@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Float32BufferAttribute } from "three";
-import { Matrix4 } from "three";
-import { AWAY_MS, STOCK, Stock, UNITS, buildTags } from "./hearthfen-stock.ts";
+import { Matrix4, type BufferAttribute } from "three";
+import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES } from "./hearthfen-stock.ts";
 import { Closing, LONG, buildClosing } from "./hearthfen-closing.ts";
 import { unpackMarket } from "./hearthfen-market.ts";
 
@@ -218,6 +218,46 @@ describe("buying from Corrin", () => {
     assert.equal(s.tail("cons_bandage"), back(3), "the number is what is on the counter");
     s.restock(); // a new morning's goods are Corrin's own
     assert.equal(s.tail("cons_bandage"), " · 3\u00a0left");
+  });
+  it("names the last thing you sold back, for as long as the counter marks it", () => {
+    const s = new Stock();
+    assert.equal(s.latest(), undefined);
+    for (const i of ["mat_leather", "cons_bandage"]) s.sold(i, 2);
+    s.bought("mat_leather", 1);
+    s.bought("cons_bandage", 1);
+    assert.equal(s.latest(), "cons_bandage");
+    s.bought("mat_leather", 1);
+    assert.equal(s.latest(), "mat_leather");
+    s.sold("mat_leather", 3);
+    assert.equal(s.latest(), "cons_bandage", "what is still marked");
+    s.restock();
+    assert.equal(s.latest(), undefined);
+  });
+  it("hangs one chalk face at a time, the one that matches", () => {
+    const s = new Stock();
+    const open = { done: () => 0 } as unknown as Parameters<InstanceType<typeof Stock>["clock"]>[0];
+    const board = buildBoard([0, 0, 1, 1], [0, 0], new Matrix4(), s);
+    const at = board.geo.getAttribute("position") as BufferAttribute, nor = board.geo.getAttribute("normal") as BufferAttribute;
+    const shown = () => {
+      const faces: number[] = [];
+      for (let f = 0; f < BOARD_FACES.length; f++) {
+        const i = board.fixed + f * 6;
+        if (at.getX(i) !== at.getX(i + 1) || at.getY(i) !== at.getY(i + 1)) faces.push(f);
+      }
+      return faces.map((f) => BOARD_FACES[f]);
+    };
+    assert.deepEqual(shown(), [null]);
+    s.sold("mat_fibre", 1);
+    s.bought("mat_fibre", 1);
+    board.pose(at, nor, 0);
+    assert.deepEqual(shown(), ["mat_fibre"]);
+    s.restock();
+    board.pose(at, nor, 0);
+    assert.deepEqual(shown(), [null]);
+    assert.equal(board.corners, at.count);
+    assert.ok(open);
+    const market = readFileSync(new URL("./hearthfen-market.ts", import.meta.url), "utf8");
+    assert.match(market, /chalk\.pose\(/);
   });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");

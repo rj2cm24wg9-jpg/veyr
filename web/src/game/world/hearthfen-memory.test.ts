@@ -81,6 +81,12 @@ describe("the market over a reload", () => {
     assert.equal(s.left.wpn_stone_pick, 0);
     assert.equal(s.tail("wpn_hunting_bow"), " · restocked · 1\u00a0on\u00a0counter");
   });
+  it("keeps the chalkboard's item over a reload", () => {
+    const s = stall();
+    s.sold("mat_fibre", 1); s.sold("wpn_stone_pick", 1);
+    s.bought("wpn_stone_pick", 1); s.bought("mat_fibre", 1);
+    assert.equal(stall().latest(), "mat_fibre");
+  });
   it("is one character's own", () => {
     act(round(), 0);
     stall().sold("mat_fibre", 1);

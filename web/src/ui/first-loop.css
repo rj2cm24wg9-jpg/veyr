@@ -48,3 +48,9 @@
 @media (orientation: portrait) { .vm-dawn-won { top: 61%; } }
 /* upright, the turn-your-phone note sits where the news lands: it waits while the news is up */
 body:has(.vm-dawn-won) .vm-rotate { visibility: hidden; }
+/* one more line under the objective while the Second Bell's light stands over the copper (world/second-bell.ts) */
+.vm-lit-way { display: none; align-self: flex-start; padding: 3px 10px 4px; border-left: 2px solid var(--gold); border-radius: var(--r-sm); color: #f0d79a; font-size: var(--fs-body-s); line-height: 1.2; text-align: left; background: rgba(14, 12, 10, 0.74); }
+body.vm-copper-lit .vm-lit-way { display: block; }
+/* never across the middle, where the light itself is */
+@media (orientation: portrait) and (max-width: 600px) { .vm-lit-way { box-sizing: border-box; width: 40vw; } }
+@media (orientation: landscape) and (max-height: 500px) { .vm-lit-way { max-width: 36%; } }

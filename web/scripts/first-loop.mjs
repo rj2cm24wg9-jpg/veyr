@@ -782,16 +782,20 @@ async function playEdge() {
   // the lead followed by eye: no light without a pick, one over a real copper rock with it, gone when the knocks come
   const bell = () => V("secondBell");
   assert.ok(!(await bell()).beacon, "no light before there is a pick");
+  assert.ok(!(await page.locator(".vm-lit-way").isVisible()), "and no word of one");
   await V("give", "wpn_stone_pick", 1); await V("setHour", 11); await V("step", 30); await page.waitForTimeout(200); await V("step", 10);
   const rock = (await V("nodes", "copper")).find((n) => n.id === "copper_0"), lead = (await bell()).lead;
   assert.ok((await bell()).beacon && Math.hypot(rock.x - lead.x, rock.z - lead.z) < 0.6, `the light stands over copper_0: ${JSON.stringify([rock, lead])}`);
   // out of the north gate, facing it: no card lies over the middle of the screen, and the objective still says what is next
   for (const [n, z] of [["3b-in-the-gate", 27], ["3c-out-of-the-gate", 31.5]]) {
     await V("teleport", rock.x, z, "over"); await V("face", 0); await V("step", 40); await shot(n);
-    const over = await page.evaluate(() => [...document.querySelectorAll(".vm-tracker, .vm-toy")].filter((e) => getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden")
+    const over = await page.evaluate(() => [...document.querySelectorAll(".vm-tracker, .vm-toy, .vm-lit-way")].filter((e) => getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden")
       .map((e) => ({ r: e.getBoundingClientRect(), t: e.innerText.replace(/\s+/g, " ") })).map(({ r, t }) => ({ l: Math.round(r.left), r: Math.round(r.right), w: innerWidth, h: innerHeight, t })));
     note(n, JSON.stringify(over));
-    assert.ok(over.some((c) => /Next|copper/i.test(c.t)), "the objective line still names the next step");
+    assert.ok(over.some((c) => /Next/.test(c.t)), "the objective line still names the next step");
+    const way = over.find((c) => c.t === "Follow the light to the copper");
+    assert.ok(way, "and the way to the copper is under it");
+    assert.ok(way.r < way.w * 0.48, `clear of the light: ${JSON.stringify(way)}`);
     assert.ok(await page.evaluate(() => [...document.querySelectorAll(".vm-tracker-head b")].every((b) => b.scrollWidth <= b.clientWidth + 1)), "its title is not cut short");
     if (only === "portrait") for (const c of over) assert.ok(c.r < c.w * 0.44 || c.l > c.w * 0.56, `clear of the light: ${JSON.stringify(c)}`);
   }
@@ -804,6 +808,7 @@ async function playEdge() {
   await V("step", 10);
   const now = (await bell()).lead;
   assert.ok(!(await bell()).beacon || Math.hypot(rock.x - now.x, rock.z - now.z) > 3, "gone from the copper as the knocking starts");
+  assert.ok(!(await page.locator(".vm-lit-way").isVisible()), "the line goes with the light");
   await shot("6-knocking");
   for (let i = 0; i < 400 && !(await lived()).includes("knocks"); i++) await V("step", 6);
   assert.ok((await lived()).includes("knocks"));
@@ -811,6 +816,7 @@ async function playEdge() {
 }
 let ok = false;
 try {
+  if (beat === "edge") await page.evaluate(() => document.body.classList.add("vm-copper-lit")); // as if the last character left with the light up
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);

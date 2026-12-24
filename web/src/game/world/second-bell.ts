@@ -265,6 +265,7 @@ export class SecondBell {
     if (a.who !== this.who) {
       this.who = a.who;
       this.edged = 0;
+      document.body.classList.toggle("vm-copper-lit", (this.lit = false)); // nor the last one's light
       heard.edge = heard.pick = false; // another character's, until the screen says again
       this.since = Infinity;
       this.near = 0;

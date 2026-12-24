@@ -62,6 +62,7 @@ export const WORDS = {
     "Small wheels have marked the dirt, too narrow for a barrow. Toy wheels. They go north, uphill.",
     "Something bright is caught in the ruts, back toward the footbridge.",
   ],
+  light: "Follow the light to the copper",
   search: "You turn over the spoil in the wheel ruts.",
   keep: "What you turned over will keep. Step back into the ring.",
   found: "The lid of a lunch tin, dented, with a star scratched inside. Take it to the miner's wife.",

@@ -8951,7 +8951,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
   function tipBlocked() {
-    return compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
+    // a hint waits out a fight, a boss and building; on a phone it also waits while a prompt has its place
+    return combatT > 0 || !!zoneBoss()?.fighting || (P.zone === "over" && !!(building || chestKey)) || (compactTouch.matches && !!prompt);
   }
   function flushTips() {
     const blocked = tipBlocked();

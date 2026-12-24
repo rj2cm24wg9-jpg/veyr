@@ -170,6 +170,8 @@ import { DogCompanion, readCompanion } from "./play/companion";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGobkit } from "./play/gobkit";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
+import type { Dressed } from "./engine/people";
+import { suitCode } from "./play/wardrobe";
 
 // ------------------------------------------------------------------ public types
 
@@ -661,6 +663,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
   setModelRenderer(renderer); // MESHY-19 GLBs carry embedded KTX2 textures whatever that flag says (engine/models.ts)
+  RemotePlayer.light = () => quality !== "high";
   setLowTierModels(() => quality === "low"); // PERF-02: Low wolves load shared_mob_wolf_a_lod1.glb
   retierSurfaces(); // materials made at import time did not know the tier yet
   post.setLite(quality !== "high");
@@ -1638,7 +1641,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   let wornCode = "";
-  let playerSkin: RealSkin | null = null;
+  let suits = "";
+  let playerSkin: RealSkin | Dressed | null = null;
   type V3 = [number, number, number];
   const STOW = { at: [-0.18, 1.62, -0.22] as V3, rot: [0, 0, -2.6] as V3 };
 
@@ -1714,12 +1718,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.kit = kitOf(equippedDefs());
     if (!playerRig) return;
     // armour is part of the body mesh: a change of armour rebuilds the body (this runs again from there)
-    const code = armourCode(armourLook(equippedDefs()));
-    if (code !== wornCode) {
-      wornCode = code;
-      buildPlayer();
-      return;
-    }
+    if (suitCode(equippedDefs()) !== suits) return buildPlayer();
     const w = mainWeapon();
     if (hands && w.family === "bow") prepareArrow(hands);
     const serial = ++heldVisualSerial;
@@ -1794,6 +1793,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
+    suits = suitCode(equippedDefs());
     hands?.dispose();
     hands = null;
     eyeStature = lookToHuman(look).height ?? 1.8;
@@ -1820,11 +1820,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     playerSkin?.dispose();
     playerSkin = null;
     syncGear();
-    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
+    // the person they chose, in their clothes or armour; should that not load, the Meshy humanoid worn over the procedural
+    // rig (which falls back to the procedural body). Nothing is drawn of the rig itself while the first of them is on its way
     if (realSkinOn()) {
-      const rig = playerRig;
-      void loadGobkit(REAL_SKIN_URL).then((t) => {
-        if (rig !== playerRig) return;
+      const rig = playerRig, still = () => rig === playerRig;
+      rig.mesh.layers.disable(0);
+      void import("./engine/people").then((m) => m.dress(rig, look, suits, quality === "low" && mode !== "select" && mode !== "create", still)).then((s) => {
+        if (s) playerSkin = s;
+      }).catch(() => loadGobkit(REAL_SKIN_URL).then((t) => {
+        if (!still()) return;
         const model = cloneSkinnedModel(t.scene);
         model.traverse((o) => {
           const m = o as THREE.Mesh;
@@ -1833,7 +1837,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
         });
         playerSkin = new RealSkin(rig, model);
-      }, () => {});
+      })).catch(() => rig.mesh.layers.enable(0));
     }
   }
 
@@ -7049,6 +7053,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
+    if (playerSkin) (playerSkin as Dressed).ride = !!riding && !!steed;
     playerSkin?.sync();
     trinketWear.update(items, playerRig, playerSkin, dt, hands?.["right"] ?? null);
   }
@@ -8446,7 +8451,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
       mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0, cr: codex.crafts, tr: mode === "shop" || (mode === "talk" && talk?.trades.length) ? 1 : 0,
-      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, kt: P.kit,
+      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, as: suits, kt: P.kit,
     };
   }
 
@@ -8663,7 +8668,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           o.remotes.delete(old);
           audio.forgetSteps("remote:" + old);
         }
-      o.remotes.set(cid, new RemotePlayer(cid, meta.ch, meta.name, lookToHuman(meta.look as Look), (meta.look as Look).body, (z) => zones.get(z)?.root ?? null, overlay));
+      o.remotes.set(cid, new RemotePlayer(cid, meta.ch, meta.name, lookToHuman(meta.look as Look), (meta.look as Look).body, (z) => zones.get(z)?.root ?? null, overlay, meta.look as Look));
       if (!o.names.has(meta.ch)) say(meta.name + " joined the world.");
       o.names.add(meta.ch);
     }
@@ -9691,7 +9696,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       push();
     },
     setQuality(q) {
+      // the people have a light version for the low tier
+      const swap = (q === "low") !== (quality === "low");
       quality = q;
+      if (swap && playerRig) buildPlayer();
       shadowCache.invalidate();
       shadowTick = 0;
       localStorage.setItem("veyrmarch.quality", q);
@@ -9993,9 +10001,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       snapCam();
       nearestInteract();
     },
+    /** become someone else for a picture, and who is drawn now ("" while they load) */
+    become: (l: Look) => { look = l; buildPlayer(); },
+    person: () => { const s = playerSkin as Dressed | null; return s?.who ? `${s.who} ${s.code}${s.light ? " light" : ""}` : ""; },
     /** Stands another player's avatar beside this one, to look at without a second client. */
     ghost: (lk: Look, ar: string, w: string, a: HumanAction = "none") => {
-      const r = new RemotePlayer("ghost", "ghost", "Ghost", lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay);
+      const r = new RemotePlayer("ghost", "ghost", "Ghost", lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay, lk);
       const x = P.x + Math.sin(P.yaw) * 2;
       const z = P.z + Math.cos(P.yaw) * 2;
       let last = performance.now();
@@ -10539,7 +10550,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const lk = look;
         for (let i = 0; i < n; i++) {
           const k = fakePeers.length;
-          const r = new RemotePlayer(`bench-${k}`, `bench-${k}`, `Peer ${k + 1}`, lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay);
+          const r = new RemotePlayer(`bench-${k}`, `bench-${k}`, `Peer ${k + 1}`, lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay, lk);
           const a = P.yaw + Math.PI + (k - 1) * 0.7;
           const x = P.x + Math.sin(a) * 2.5;
           const z = P.z + Math.cos(a) * 2.5;

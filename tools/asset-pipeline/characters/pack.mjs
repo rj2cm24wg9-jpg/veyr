@@ -1,75 +1,130 @@
 // Game-ready packing for the character pipeline.
-//   node characters/pack.mjs <in.glb> <out.glb> --kind person|armour [--tex 1024] [--hi <prefix>]
-// Two levels of detail that share one vertex buffer, positions in a fixed 1/16384 m grid (so a garment and a body can be
-// merged without unpacking), one morph target per person, KTX2 textures, meshopt. `--hi` also writes 2K base and normal
-// maps as separate files, which only the high tiers and the selection screen fetch.
-import { statSync, writeFileSync } from "node:fs";
+//   node characters/pack.mjs <in.glb> <out stem> --kind person|armour
+// Writes <stem>.glb (full detail) and <stem>_lod1.glb (the light version for the Low tier and for people further off).
+// Positions sit on a fixed 1/16384 m grid, so a garment, its morph for one person and that person's body can be added up
+// as whole numbers without unpacking. One morph target per person, KTX2 textures, meshopt.
+import { statSync } from "node:fs";
 import sharp from "sharp";
-import { Accessor, NodeIO } from "@gltf-transform/core";
+import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from "@gltf-transform/extensions";
 import { encodeToKTX2 } from "ktx2-encoder";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
-const [src, dst] = process.argv.slice(2); const kind = arg("kind", "armour"), tex = Number(arg("tex", "1024")), hi = arg("hi", null);
+const [src, stem] = process.argv.slice(2), kind = arg("kind", "armour");
 export const UNIT = 1 / 16384;
-// triangles per group of sections that are always shown together, at full and at reduced detail
+// triangles per group of sections that are always shown together: full detail, light version
 const BUDGET = {
-  person: [[[0, 1, 5], 4400, 1500], [[2, 3], 1800, 640], [[4], 260, 96], [[10, 11, 12, 13], 2700, 1050], [[30, 31, 32], 900, 380], [[40, 41], 1500, 560], [[50], 3600, 1500], [[51], 2200, 800], [[52], 120, 60], [[53], 110, 40]],
+  person: [[[0, 1, 5], 4300, 1500], [[2, 3], 1700, 640], [[4], 260, 96], [[10, 11, 12, 13], 2500, 1050], [[30, 31, 32], 800, 380], [[40, 41], 1300, 560], [[50], 3300, 1400], [[51], 1600, 700], [[52], 120, 60], [[53], 110, 40]],
   armour: [[[0], 1900, 760], [[10, 11, 12], 4800, 1900], [[20, 21], 2500, 900], [[30, 31], 2600, 1050], [[40, 41], 1100, 440]],
 }[kind];
+// texture edge per map: full detail, light version (0 = left out)
+const SIZE = { person: { base: [2048, 512], normal: [1024, 0], orm: [512, 256], hair: [1024, 512] }, armour: { base: [1024, 512], normal: [1024, 0], orm: [512, 256] } }[kind];
+/** what the mean of a hair region is brought to, linear: the game multiplies it by the chosen hair colour over this */
+const HAIR_GREY = 0.22;
+/** hair and beard share what the two may cost: a bare chin leaves more for a braid */
+const POOL = [50, 51];
 
 await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
-const doc = await io.read(src), root = doc.getRoot(), buffer = root.listBuffers()[0];
+for (const level of [0, 1]) await pack(level, level ? `${stem}_lod1.glb` : `${stem}.glb`);
 
-for (const node of root.listNodes()) {
-  const mesh = node.getMesh(); if (!mesh) continue;
-  const prim = mesh.listPrimitives()[0], sem = prim.listSemantics(), get = (s) => prim.getAttribute(s).getArray();
-  const pos = get("POSITION"), nor = get("NORMAL"), uv = get("TEXCOORD_0"), sec = get("_SECTION"), n = pos.length / 3, index = Uint32Array.from(prim.getIndices().getArray());
-  const at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
-  const lods = [[], []];
-  for (const [secs, ...want] of BUDGET) {
-    let ix = []; for (let t = 0; t < index.length; t += 3) if (secs.includes(Math.round(sec[index[t]]))) ix.push(index[t], index[t + 1], index[t + 2]);
-    ix = Uint32Array.from(ix);
-    want.forEach((w, l) => {
+async function pack(level, dst) {
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
+  const doc = await io.read(src), root = doc.getRoot(), buffer = root.listBuffers()[0];
+  let hairUv = null, drawn = 0;
+  for (const node of root.listNodes()) {
+    const mesh = node.getMesh(); if (!mesh) continue;
+    const prim = mesh.listPrimitives()[0], sem = prim.listSemantics(), get = (s) => prim.getAttribute(s).getArray();
+    const pos = get("POSITION"), nor = get("NORMAL"), uv = get("TEXCOORD_0"), sec = get("_SECTION"), n = pos.length / 3, index = Uint32Array.from(prim.getIndices().getArray());
+    if (mesh.getName() === "hair") hairUv = { uv: uv.slice(), sec: sec.slice(), index };
+    const at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
+    if (mesh.getName() === "body") tuck(pos, nor, sec, index, neck(root));
+    const kept = [], group = (secs) => { const ix = []; for (let t = 0; t < index.length; t += 3) if (secs.includes(Math.round(sec[index[t]]))) ix.push(index[t], index[t + 1], index[t + 2]); return Uint32Array.from(ix); };
+    const spare = (s) => { const b = BUDGET.find(([l]) => l[0] === s); return b ? Math.max(0, b[1 + level] - group(b[0]).length / 3) : 0; };
+    for (const [secs, ...want] of BUDGET) {
+      let ix = group(secs); const strands = secs[0] >= 50, w = want[level] + (POOL.includes(secs[0]) ? POOL.reduce((a, s) => a + (s === secs[0] ? 0 : spare(s)), 0) : 0);
       if (ix.length > w * 3) {
-        const [r] = MeshoptSimplifier.simplifyWithAttributes(ix, pos, 3, at, 5, [0.5, 0.5, 0.5, 1.2, 1.2], null, w * 3, 1, l ? [] : ["LockBorder"]);
-        ix = r.length > w * 3.6 ? MeshoptSimplifier.simplifyWithAttributes(r, pos, 3, at, 5, [0.2, 0.2, 0.2, 0.5, 0.5], null, w * 3, 1, [])[0] : r;
+        const [r] = MeshoptSimplifier.simplifyWithAttributes(ix, pos, 3, at, 5, [0.5, 0.5, 0.5, 1.2, 1.2], null, w * 3, 1, level || strands ? [] : ["LockBorder"]);
+        ix = r.length > w * 3.06 ? MeshoptSimplifier.simplifyWithAttributes(r, pos, 3, at, 5, [0.2, 0.2, 0.2, 0.5, 0.5], null, w * 3, 1, [])[0] : r;
+        if (ix.length > w * 3.06 && !strands) ix = MeshoptSimplifier.simplifySloppy(ix, pos, 3, null, w * 3, 1)[0];
       }
-      lods[l].push(...ix);
-    });
+      for (const v of ix) kept.push(v);
+    }
+    // one compact vertex buffer in drawing order
+    const order = Uint32Array.from(kept), [remap, used] = MeshoptEncoder.reorderMesh(order, true, true);
+    const pick = (a, k, T, f = (x) => x) => { const r = new T(used * k); for (let v = 0; v < n; v++) if (remap[v] !== 0xffffffff) for (let c = 0; c < k; c++) r[remap[v] * k + c] = f(a[v * k + c]); return r; };
+    const q = (x) => Math.max(-32767, Math.min(32767, Math.round(x / UNIT))), acc = (a, type, norm = false) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(a).setNormalized(norm);
+    const next = { POSITION: acc(pick(pos, 3, Int16Array, q), "VEC3"), NORMAL: acc(pick(nor, 3, Int8Array, (x) => Math.round(x * 127)), "VEC3", true), TEXCOORD_0: acc(pick(uv, 2, Uint16Array, (x) => Math.round(Math.max(0, Math.min(1, x)) * 65535)), "VEC2", true),
+      JOINTS_0: acc(pick(get("JOINTS_0"), 4, Uint8Array), "VEC4"), WEIGHTS_0: acc(weights(pick(get("WEIGHTS_0"), 4, Float32Array)), "VEC4", true), _SECTION: acc(pick(sec, 1, Uint8Array, Math.round), "SCALAR") };
+    const names = mesh.getExtras().targetNames ?? [], fresh = doc.createPrimitive().setMaterial(prim.getMaterial()).setIndices(acc(used < 65536 ? Uint16Array.from(order) : order, "SCALAR"));
+    for (const [k, v] of Object.entries(next)) fresh.setAttribute(k, v);
+    prim.listTargets().forEach((t, i) => fresh.addTarget(doc.createPrimitiveTarget(names[i]).setAttribute("POSITION", acc(pick(t.getAttribute("POSITION").getArray(), 3, Int16Array, q), "VEC3"))));
+    const extras = node.getExtras(), name = mesh.getName(), made = doc.createMesh(name).addPrimitive(fresh).setExtras(names.length ? { targetNames: names } : {});
+    for (const s of sem) prim.getAttribute(s)?.dispose(); for (const t of prim.listTargets()) t.getAttribute("POSITION")?.dispose(); mesh.dispose();
+    node.setMesh(made).setName(name).setExtras(extras); if (!node.getSkin()) node.setScale([UNIT, UNIT, UNIT]);
+    drawn += order.length / 3; console.log(`  ${name}: ${index.length / 3} → ${order.length / 3} triangles, ${used} vertices, ${names.length} people`);
   }
-  // one compact vertex buffer, ordered for the full-detail mesh; the reduced index list points into the same vertices
-  const [remap, count] = MeshoptEncoder.reorderMesh(Uint32Array.from(lods[0]), true, true), first = Uint32Array.from(lods[0]);
-  const [order, used] = (() => { const o = Uint32Array.from(first); const m = remap; return [o.map((v) => m[v]), count]; })();
-  const low = Uint32Array.from(lods[1], (v) => remap[v]);
-  const pick = (a, k, T, f = (x) => x) => { const r = new T(used * k); for (let v = 0; v < n; v++) if (remap[v] !== 0xffffffff) for (let c = 0; c < k; c++) r[remap[v] * k + c] = f(a[v * k + c]); return r; };
-  const q = (x) => Math.max(-32767, Math.min(32767, Math.round(x / UNIT))), acc = (a, type, norm = false) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(a).setNormalized(norm);
-  const next = { POSITION: acc(pick(pos, 3, Int16Array, q), "VEC3"), NORMAL: acc(pick(nor, 3, Int8Array, (x) => Math.round(x * 127)), "VEC3", true), TEXCOORD_0: acc(pick(uv, 2, Uint16Array, (x) => Math.round(Math.max(0, Math.min(1, x)) * 65535)), "VEC2", true),
-    JOINTS_0: acc(pick(get("JOINTS_0"), 4, Uint8Array), "VEC4"), WEIGHTS_0: acc(weights(pick(get("WEIGHTS_0"), 4, Float32Array)), "VEC4", true), _SECTION: acc(pick(sec, 1, Uint8Array, Math.round), "SCALAR") };
-  const targets = prim.listTargets().map((t) => { const d = t.getAttribute("POSITION").getArray(); return acc(pick(d, 3, Int16Array, q), "VEC3"); });
-  const small = (a) => acc(used < 65536 ? Uint16Array.from(a) : a, "SCALAR"), mat = prim.getMaterial(), names = mesh.getExtras();
-  const build = (name, ix, morphs) => { const p = doc.createPrimitive().setMaterial(mat).setIndices(small(ix)); for (const [k, v] of Object.entries(next)) p.setAttribute(k, v); if (morphs) for (const t of targets) p.addTarget(doc.createPrimitiveTarget().setAttribute("POSITION", t)); return doc.createMesh(name).addPrimitive(p); };
-  const full = build(mesh.getName(), order, true).setExtras(names), less = build(mesh.getName() + "_low", low, false), extras = node.getExtras();
-  for (const s of sem) prim.getAttribute(s)?.dispose(); mesh.dispose(); node.setMesh(full).setName(full.getName()).setExtras(extras);
-  const twin = doc.createNode(less.getName()).setMesh(less); if (node.getSkin()) twin.setSkin(node.getSkin()); else { node.setScale([UNIT, UNIT, UNIT]); twin.setScale([UNIT, UNIT, UNIT]); }
-  root.listScenes()[0].addChild(twin); console.log(`${full.getName()}: ${index.length / 3} → ${order.length / 3} / ${low.length / 3} triangles, ${used} vertices, ${targets.length} people`);
+  // a skinned mesh ignores its node's scale, so the grid unit goes into the inverse bind matrices
+  for (const skin of root.listSkins()) { const a = skin.getInverseBindMatrices(), m = a.getArray().slice(); for (let i = 0; i < m.length; i += 16) for (let c = 0; c < 12; c++) m[i + c] *= UNIT; a.setArray(m); }
+
+  doc.createExtension(KHRTextureBasisu).setRequired(true); doc.createExtension(KHRMeshQuantization).setRequired(true);
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+  for (const t of root.listTextures()) {
+    const what = t.getName().split("_").pop(), size = SIZE[what][level];
+    if (!size) { t.dispose(); continue; }
+    const colour = what === "base" || what === "hair", png = what === "hair" ? await grey(t.getImage(), hairUv) : t.getImage();
+    t.setImage(await ktx(png, size, { colour, uastc: what === "normal" })).setMimeType("image/ktx2");
+  }
+  await io.write(dst, doc); console.log(dst, drawn, "triangles", statSync(dst).size >> 10, "kB");
 }
-// a skinned mesh ignores its node's scale, so the grid unit goes into the inverse bind matrices
-for (const skin of root.listSkins()) { const a = skin.getInverseBindMatrices(), m = a.getArray().slice(); for (let i = 0; i < m.length; i += 16) for (let c = 0; c < 12; c++) m[i + c] *= UNIT; a.setArray(m); }
+
+function neck(root) { let y = 0, z = 0; for (let n = root.listNodes().find((n) => n.getName() === "mixamorig:Neck"); n; n = n.getParentNode()) { y += n.getTranslation()[1]; z += n.getTranslation()[2]; } return [y, z]; }
+
+/** Skin under the collar sinks away from the cloth or plate over it, further the further it is from the neckline. */
+function tuck(pos, nor, sec, index, [ny, nz]) {
+  const key = (i) => [0, 1, 2].map((c) => Math.round(pos[i * 3 + c] * 5000)).join(), edges = new Map();
+  for (let t = 0; t < index.length; t += 3) if (sec[index[t]] >= 10 && sec[index[t]] <= 11) for (let e = 0; e < 3; e++) { const a = index[t + e], b = index[t + ((e + 1) % 3)], k = [key(a), key(b)].sort().join("|"); edges.has(k) ? edges.set(k, null) : edges.set(k, a); }
+  const line = [...edges.values()].filter((i) => i !== null && Math.abs(pos[i * 3]) < 0.16 && Math.abs(pos[i * 3 + 1] - ny) < 0.16);
+  if (!line.length) throw new Error("no neckline");
+  for (let i = 0; i < pos.length / 3; i++) {
+    if (Math.round(sec[i]) !== 5) continue;
+    const p = [0, 1, 2].map((c) => pos[i * 3 + c]), out = Math.hypot(p[0], p[2] - nz);
+    let d = 1, near = 0; for (const j of line) { const q = Math.hypot(p[0] - pos[j * 3], p[1] - pos[j * 3 + 1], p[2] - pos[j * 3 + 2]); if (q < d) { d = q; near = j; } }
+    // inside the neckline is what shows: nearer the neck than the cloth's edge there
+    if (out <= Math.hypot(pos[near * 3], pos[near * 3 + 2] - nz) || p[1] > pos[near * 3 + 1] + 0.012) continue;
+    const k = Math.min(1, d / 0.035), by = 0.016 * k * k * (3 - 2 * k);
+    for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * by;
+  }
+}
 
 function weights(w) {
   const r = new Uint8Array(w.length);
   for (let i = 0; i < w.length; i += 4) { let s = 0; for (let c = 0; c < 4; c++) s += r[i + c] = Math.round(w[i + c] * 255); let b = 0; for (let c = 1; c < 4; c++) if (r[i + c] > r[i + b]) b = c; r[i + b] += 255 - s; }
   return r;
 }
-const imageDecoder = async (b) => { const { data, info } = await sharp(b).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: new Uint8Array(data), width: info.width, height: info.height }; };
-const ktx = async (bytes, size, { colour, uastc }) => encodeToKTX2(new Uint8Array(await sharp(bytes).resize(size, size, { kernel: "lanczos3" }).png().toBuffer()), { isUASTC: uastc, generateMipmap: true, isSetKTX2SRGBTransferFunc: colour, isPerceptual: colour, qualityLevel: 230, compressionLevel: 2, needSupercompression: uastc, enableRDO: uastc, rdoQualityLevel: 1.4, imageDecoder });
-doc.createExtension(KHRTextureBasisu).setRequired(true); doc.createExtension(KHRMeshQuantization).setRequired(true); doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
-for (const t of root.listTextures()) {
-  const name = t.getName(), what = name.split("_").pop(), png = t.getImage(), mode = { base: { colour: true, uastc: false }, hair: { colour: true, uastc: false }, orm: { colour: false, uastc: false }, normal: { colour: false, uastc: true } }[what];
-  t.setImage(await ktx(png, what === "orm" ? tex / 2 : tex, mode)).setMimeType("image/ktx2");
-  if (hi && (what === "base" || what === "normal")) { const f = `${hi}_${what}.ktx2`; writeFileSync(f, await ktx(png, 2048, what === "base" ? mode : { colour: false, uastc: false })); console.log(f, statSync(f).size >> 10, "kB"); }
+
+// Hair, beard and brows become neutral strands of one brightness, so any hair colour can be laid over them in the game.
+async function grey(bytes, { uv, sec, index }) {
+  const { data, info } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), W = info.width, H = info.height;
+  const owner = new Uint8Array(W * H), lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), srgb = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+  for (let t = 0; t < index.length; t += 3) {
+    const p = [0, 1, 2].map((c) => [uv[index[t + c] * 2] * W, uv[index[t + c] * 2 + 1] * H]), s = Math.round(sec[index[t]]);
+    const area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]); if (!area) continue;
+    for (let y = Math.max(0, Math.floor(Math.min(p[0][1], p[1][1], p[2][1])) - 1); y <= Math.min(H - 1, Math.ceil(Math.max(p[0][1], p[1][1], p[2][1])) + 1); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(p[0][0], p[1][0], p[2][0])) - 1); x <= Math.min(W - 1, Math.ceil(Math.max(p[0][0], p[1][0], p[2][0])) + 1); x++) {
+        const e = (a, b) => ((p[b][0] - p[a][0]) * (y + 0.5 - p[a][1]) - (p[b][1] - p[a][1]) * (x + 0.5 - p[a][0])) / area;
+        if (e(0, 1) > -0.02 && e(1, 2) > -0.02 && e(2, 0) > -0.02) owner[y * W + x] = s;
+      }
+  }
+  const sum = {}, count = {}, lum = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) { lum[i] = 0.2126 * lin(data[i * 4]) + 0.7152 * lin(data[i * 4 + 1]) + 0.0722 * lin(data[i * 4 + 2]); if (owner[i] && data[i * 4 + 3] > 128) { sum[owner[i]] = (sum[owner[i]] ?? 0) + lum[i]; count[owner[i]] = (count[owner[i]] ?? 0) + 1; } }
+  const mean = Object.fromEntries(Object.keys(sum).map((s) => [s, sum[s] / count[s]])), all = Object.values(sum).reduce((a, b) => a + b, 0) / Object.values(count).reduce((a, b) => a + b, 0);
+  for (let i = 0; i < W * H; i++) data.fill(Math.max(0, Math.min(255, Math.round(srgb(Math.min(1, (lum[i] / (mean[owner[i]] ?? all)) * HAIR_GREY))))), i * 4, i * 4 + 3);
+  return sharp(data, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
 }
-await io.write(dst, doc); console.log(dst, statSync(dst).size >> 10, "kB");
+
+async function ktx(bytes, size, { colour, uastc }) {
+  const imageDecoder = async (b) => { const { data, info } = await sharp(b).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: new Uint8Array(data), width: info.width, height: info.height }; };
+  const png = await sharp(bytes).resize(size, size, { kernel: "lanczos3" }).png().toBuffer();
+  return encodeToKTX2(new Uint8Array(png), { isUASTC: uastc, generateMipmap: true, isSetKTX2SRGBTransferFunc: colour, isPerceptual: colour, qualityLevel: 230, compressionLevel: 2, needSupercompression: uastc, enableRDO: uastc, rdoQualityLevel: 1.4, imageDecoder });
+}

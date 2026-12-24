@@ -105,11 +105,11 @@ type Member = {
   rest: number;
   said: string;
   heard: number;
-  /** their evening, and where in the day they are: at their round, on the way home, indoors, up and putting lanterns out, away to eat, sitting up after supper, or gone to market */
+  /** their evening, and where in the day they are: at their round, on the way home, indoors, up and putting lanterns out, away to eat, sitting up after supper, gone to market, or taking the eggs round */
   eve: Evening | null;
   leaves: number;
   wakes: number;
-  day: "out" | "going" | "in" | "up" | "noon" | "late" | "shop";
+  day: "out" | "going" | "in" | "up" | "noon" | "late" | "shop" | "eggs";
   /** the bench they are in or on their way to; and, on the evenings it is their turn to sit up, the one they have then */
   seat: Place | null;
   bench: Place | null;
@@ -240,15 +240,32 @@ const BEHIND_LINES = ["Take your time.", "Busy today.", "I'm after you, then."],
 const THANK_LINES = ["Much obliged.", "That's the one. Thank you.", "On the slate, if you would."];
 
 /**
+ * The egg round: each morning whoever feeds the hens looks for eggs and takes them to neighbours at their work,
+ * one after another. Each stops, has theirs and puts it down by them; then it is home to the well with an empty basket.
+ * Everybody in it is on every tier. Scenery: nothing is picked up, given to you or saved.
+ */
+export const EGGS = { by: "well-carrier", at: 9.02, last: 9.52, end: 10.4, nest: { x: -8.3, z: -4.4, face: -1.75 } };
+export const EGGS_TO = [
+  { id: "stall-sweeper", going: ["Eggs for the stalls first. Walk with me, if you like."], give: "Two for you. Still warm.", back: "Bless you. And the hens." },
+  { id: "gossip-b", going: ["These are for the basket weaver. Mind the shells."], give: "Yours. Brown ones, this time.", back: "Lovely. I'll save you a basket." },
+  { id: "south-bed", going: ["Last ones are for the south bed. It's a fair walk."], give: "Over the rail. Don't drop them.", back: "I dropped one. Once." },
+];
+/** seconds spent looking for them, how near is near enough to hand them over (and over a rail), how long a handover takes, how long she waits for somebody busy, and how near and for how long you keep her company to be thanked for it */
+const LOOKING = 6, HAND = 1.9, OVER = 2.8, HANDED = HAIL + 2, HOLD_ON = 26, COMPANY = 6, COMPANY_FOR = 15;
+/** Plain words: no quest or story news. */
+const LAID_LINES = ["Six today. Good girls.", "There you are. And another.", "Somebody's been busy."], EMPTY_LINES = ["All gone. Back to the well.", "That's the lot, bar the walk home."];
+const ROUND_LINES = ["That's everybody fed."], ROUND_WITH_YOU = ["That's the lot. Thanks for the company."];
+
+/**
  * After supper: two of them sit up under the lantern at the market's long table while the rest turn in, a different two
  * each evening. All six are on every tier, so a phone sees who a desktop does. They sit until UP, which gets them
  * home before the road is anybody else's; SAT is when whoever has only just come finds them there already.
  */
 export const SITTERS = [["gossip-a", "gossip-b"], ["stall-sweeper", "south-bed"], ["well-carrier", "road-walker"], ["gossip-b", "stall-sweeper"], ["well-carrier", "gossip-a"], ["road-walker", "south-bed"]] as const;
 const BENCHES = [PLACES["stall-sweeper"], PLACES["well-carrier"]];
-export const SAT = 19.3, UP = 20.2;
+export const SAT = 19.3, UP = 20.16;
 /** the hour they are in by, and seconds they stand at their door first */
-const ABED = 20.9, LAST_LOOK = 14;
+const ABED = 20.9, LAST_LOOK = 13;
 /** how near, and for how many seconds, you stand by them before one has a word for you, and then the other */
 const BESIDE = 4.5, STAY = [2.5, 16];
 /** what they say to each other, turn about. Plain words: no quest or story news. */
@@ -338,6 +355,8 @@ export class Crowd {
   /** those sitting up this evening, once it has come; and how their talk stands: which one, how far in, seconds of quiet left, seconds you have been by, who has spoken to you, and seconds since they called it a night */
   private pair: Member[] | null = null;
   private talk = { n: 0, line: 0, quiet: 0, by: 0, told: [] as Member[], end: 0 };
+  /** the egg round: whose turn it is (-1 while she is still looking for them), seconds spent on it, where she is making for and when she last looked, and seconds you have walked with her */
+  private eggs = { n: -1, t: 0, goal: null as Pt | null, look: 0, with: 0 };
   /** which evening it is: the same for everyone in the realm, and never the same as the one before, slept through or not */
   private evening = (hour: number) => Math.floor((Date.now() / 90e3 - hour) / 15);
 
@@ -470,6 +489,12 @@ export class Crowd {
         const errand = ERRANDS[m.job!.id];
         if (errand && hour < errand.at - slack) m.shopped = false;
         else if (errand && !m.shopped && m.day === "out" && hour < errand.at + 0.25 && hour >= errand.at && m.beat <= 0 && m.hail <= 0) this.errand(m, clear);
+        if (m.job!.id === EGGS.by) {
+          const due = hour >= EGGS.at && hour < EGGS.end;
+          if (hour < EGGS.at - slack) m.shopped = false;
+          else if (due && hour < EGGS.last && !m.shopped && m.day === "out" && m.beat <= 0 && m.hail <= 0) this.forEggs(m, clear);
+          if (m.day === "eggs" && !due && m.served === null && (hour >= EGGS.end || hour < EGGS.at - slack)) this.setOut(m, clear);
+        }
         if (m.place && m.day === "out" && hour >= NOON + m.late && hour < (fresh ? BACK : NOON_LAST)) this.dine(m, clear, fresh && hour > NOON + 0.3);
         else if (m.day === "noon" && (hour < NOON - slack || hour >= BACK + m.late)) this.setOut(m, clear);
         p.show = drawn && m.day !== "in";
@@ -480,12 +505,13 @@ export class Crowd {
         this.batches[m.batch]?.set(m.slot, p, m.speed);
         continue;
       }
+      if (m.day === "eggs") this.eggRound(m, dt, player, clear);
       if (m.path.length && Math.hypot(m.tx - p.x, m.tz - p.z) <= 0.3) this.corner(m);
       const dx = m.tx - p.x, dz = m.tz - p.z;
       const dist = Math.hypot(dx, dz), ahead = Math.atan2(dx, dz);
       const dpl = gap(player, p);
       const toPlayer = bearing(p, player);
-      const walk: Clip = m.load > 0 ? "carry" : m.day === "shop" || (m.eve?.lamps && m.day !== "out" && m.day !== "noon") ? "walk" : m.job?.gait ?? "walk";
+      const walk: Clip = m.load > 0 ? "carry" : m.day === "eggs" ? (this.eggs.n < EGGS_TO.length ? "carry" : "walk") : m.day === "shop" || (m.eve?.lamps && m.day !== "out" && m.day !== "noon") ? "walk" : m.job?.gait ?? "walk";
       let pace = m.lamp ? LAMP_PACE : m.speed;
       m.rest -= dt;
       m.hail -= dt;
@@ -502,16 +528,17 @@ export class Crowd {
       // work is done at the thing itself, not a step short of it
       const near = stop?.clip ? 0.08 : 0.3;
       const task = dist <= near ? stop : null;
+      if (task) m.hop = null; // over the rail and at work
       const busy = !!task?.clip && task.clip !== "talk";
       if (m.answer > 0 && (m.answer -= dt) <= 0 && (m.sat || m.beat > 0)) this.say(m, m.day === "noon" ? REPLY_LINES : m.back);
       // by a door they wait for one another to finish: three talking at once is nobody heard
       if (m.job && m.day !== "late" && dpl < 3.6 && m.rest <= 0 && m.hail <= 0 && m.yawn <= 0 && m.beat <= 0 && !(m.eve && (m.day === "up" || m.day === "going") && gap(p, HOMES[m.eve.home].door) < 4 && this.members.some((o) => o !== m && o.hail > 0 && gap(o.p, p) < 4))) {
         m.rest = HAIL_REST;
         const early = isMorning(hour), late = isEvening(hour);
-        this.say(m, m.day === "noon" ? NOON_LINES : m.day === "shop" ? SHOP_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
+        this.say(m, m.day === "noon" ? NOON_LINES : m.day === "shop" ? SHOP_LINES : m.day === "eggs" ? EGGS_TO[Math.max(0, this.eggs.n)]?.going ?? EMPTY_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
       }
-      if (m.load > 0 && task?.wait) {
-        // back from market: what they went for goes down beside their work
+      if (m.load > 0 && task?.wait && m.beat <= 0) {
+        // what they went to market for, or were brought, goes down beside their work
         m.load -= dt;
         p.clip = "stow";
         turnTo(p, task.face ?? p.yaw, dt * 4);
@@ -548,7 +575,7 @@ export class Crowd {
         turnTo(p, Math.atan2(ax, az), dt * 8);
       } else if (m.beat > 0 && m.yawn <= 0 && this.about(m)) {
         // work, or the walk, stops for a word: whoever is speaking has their hands going, if there is no basket in them
-        p.clip = !task && walk === "carry" ? "hold" : m.hail > 1 ? "talk" : "idle";
+        p.clip = (!task || m.load > 0) && walk === "carry" ? "hold" : m.hail > 1 ? "talk" : "idle";
         turnTo(p, bearing(p, m.to!), dt * 4);
       } else if (m.hail > HAIL - HAIL_STILL && dpl < 5 && m.served === null && !m.hop && m.yawn <= 0 && p.clip !== "light") {
         // a word with whoever has come up to them, then back to it
@@ -590,6 +617,13 @@ export class Crowd {
         this.arrive(m, dt, dpl, toPlayer, clear);
       } else if (m.day === "noon") {
         this.settle(m, dt, dpl);
+      } else if (m.day === "eggs") {
+        // among the hens for them, or waiting on somebody
+        m.stuck = 0;
+        m.hop = null;
+        const o = this.members.find((q) => q.job?.id === EGGS_TO[this.eggs.n]?.id);
+        p.clip = this.eggs.n < 0 ? "stow" : "hold";
+        turnTo(p, this.eggs.n < 0 || !o ? EGGS.nest.face : bearing(p, o.p), dt * 5);
       } else if (m.day === "shop") {
         this.atMarket(m, dt, player, clear);
       } else if (m.job) {
@@ -945,6 +979,81 @@ export class Crowd {
     this.setOut(m, clear);
     m.load = SET_DOWN;
     m.rest = HAIL_REST / 2;
+  }
+
+  /** put the hens' feed by and look for the eggs */
+  private forEggs(m: Member, clear: (x: number, z: number) => boolean) {
+    const from = this.stand(m);
+    m.shopped = true;
+    m.day = "eggs";
+    m.served = null;
+    this.eggs = { n: -1, t: 0, goal: null, look: 0, with: 0 };
+    way(m, from, EGGS.nest, clear);
+    this.corner(m);
+  }
+
+  /** the egg round, step by step: find them, take them to each in turn wherever their work has got them to, and home */
+  private eggRound(m: Member, dt: number, player: At, clear: (x: number, z: number) => boolean) {
+    const e = this.eggs, there = !m.path.length && gap(m.p, { x: m.tx, z: m.tz }) < 0.35;
+    const on = () => {
+      Object.assign(e, { n: e.n + 1, t: 0, goal: null, look: 0 });
+      m.served = null;
+      m.rest = 0; // a word for you about who is next
+    };
+    if (e.n < 0) {
+      if (!there) return;
+      if (e.t === 0) { this.say(m, LAID_LINES); m.rest = HAIL_REST; }
+      if ((e.t += dt) > LOOKING) on();
+      return;
+    }
+    if (gap(m.p, player) < COMPANY) e.with += dt;
+    const next = EGGS_TO[e.n];
+    if (!next) {
+      const home = m.job!.stops[0];
+      if (!e.goal) {
+        e.goal = home;
+        m.path = [];
+        way(m, m.p, home, clear);
+        return this.corner(m);
+      }
+      if (!there) return;
+      this.say(m, e.with > COMPANY_FOR ? ROUND_WITH_YOU : ROUND_LINES);
+      m.rest = HAIL_REST / 2;
+      m.day = "out";
+      m.at = 0;
+      m.wait = home.wait;
+      return;
+    }
+    if (m.served !== null) {
+      if ((m.served += dt) > HANDED) on();
+      return;
+    }
+    const o = this.members.find((q) => q.job?.id === next.id);
+    e.t += there ? dt : 0;
+    if (!o || o.day !== "out" || !o.p.show || e.t > HOLD_ON) return on();
+    if ((o.eve?.hop ? there && gap(m.p, o.p) < OVER : gap(m.p, o.p) < HAND) && !m.hop && Math.max(o.hail, o.beat, o.yawn, m.hail) <= 0 && !o.hop) {
+      m.path = [];
+      m.arc = 0;
+      aim(m, m.p);
+      m.served = 0;
+      o.load = SET_DOWN;
+      return this.word(m, o, [next.give], [next.back]);
+    }
+    // they get on with their work meanwhile: make for where they are now, or for the rail if they are behind one
+    e.look -= dt;
+    if (e.look > 0 || m.arc || (e.goal && gap(e.goal, o.p) < HAND - 0.2)) return;
+    e.look = 1.5;
+    const rail = o.eve?.hop, spots: Pt[] = rail ? [rail] : [];
+    if (!rail) for (let a = 0; a < 8; a++) spots.push({ x: o.p.x + Math.sin((a * Math.PI) / 4) * 1.4, z: o.p.z + Math.cos((a * Math.PI) / 4) * 1.4 });
+    spots.sort((a, b) => gap(a, m.p) - gap(b, m.p));
+    if (rail && e.goal) return;
+    for (const c of spots) {
+      const steps = clear(c.x, c.z) && gap(c, player) > 0.9 ? wayHome(m.p, c, clear) : null;
+      if (!steps) continue;
+      e.goal = c;
+      m.path = steps;
+      return this.corner(m);
+    }
   }
 
   /** down on the bench for the evening */

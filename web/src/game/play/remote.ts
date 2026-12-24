@@ -288,6 +288,9 @@ export class RemotePlayer {
   private shownTag = 0;
   /** the plate's size with its tag, re-read when the tag changes and now and then, so that placing costs little layout */
   private sizes = { h: 0, w: 0, tall: 0, tagged: false, at: -Infinity };
+  /** where the nameplate was last put, for the plates that give way to this one */
+  private spot: Box | null = null;
+  private static crowd = new Set<RemotePlayer>();
   private busy = 0;
   private job = "";
   /** where they were last seen down, and the seconds left of having been helped up */
@@ -731,9 +734,24 @@ export class RemotePlayer {
         z.tagged = tagged;
         z.at = now;
       }
-      at = plateY(x, y, z.w, z.tall, bannerBox(overlay, now), labelBoxes(overlay), hudBoxes(now));
+      at = plateY(x, y, z.w, z.tall, bannerBox(overlay, now), [...labelBoxes(overlay), ...this.ahead(overlay)], hudBoxes(now));
+      this.spot = { l: x - z.w / 2, r: x + z.w / 2, t: at - z.tall, b: at };
+      RemotePlayer.crowd.add(this);
     }
     this.plate.style.transform = `translate3d(${x}px, ${at}px, 0) translate(-50%, -100%)`;
+  }
+
+  /**
+   * The nameplates this one gives way to: those first placed before it, where they are on show. That order never changes,
+   * so two who stand together never trade places.
+   */
+  private ahead(overlay: Element) {
+    const boxes: Box[] = [];
+    for (const p of RemotePlayer.crowd) {
+      if (p === this) break;
+      if (p.spot && p.plate.parentElement === overlay && p.plate.style.display !== "none") boxes.push(p.spot);
+    }
+    return boxes;
   }
 
   /** Shows, moves and words the marker: only for a partner outside the view and more than a few steps off. */
@@ -770,6 +788,7 @@ export class RemotePlayer {
     this.skin = null;
     this.rig.group.parent?.remove(this.rig.group);
     this.plate.remove();
+    RemotePlayer.crowd.delete(this);
     this.cue.remove();
     this.ring.parent?.remove(this.ring);
     (this.ring.material as THREE.Material).dispose();

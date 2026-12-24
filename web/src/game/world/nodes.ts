@@ -10,6 +10,7 @@ import { NODE_DEFS, type NodeData, type NodeKind } from "../data/world.ts";
 import type { Colliders } from "./collide";
 import { seamNodes } from "./mining";
 import { NodeBatch } from "./node-batch";
+import { dressNode } from "../look/crag";
 import { lowTier } from "../engine/lowTier";
 import type { Ore, Seam } from "../data/mining";
 
@@ -106,7 +107,7 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
       radius = 1.4;
       break;
   }
-  const baked = flatten(g, stems ? herbMat : nodeMat);
+  const baked = (!lowTier() && dressNode(d.kind, g)) || flatten(g, stems ? herbMat : nodeMat);
   if (stems) {
     const p = baked.geometry.getAttribute("position");
     baked.geometry.setAttribute("aSway", new THREE.BufferAttribute(Float32Array.from({ length: p.count }, (_, i) => Math.max(0, p.getY(i)) / stems), 1));

@@ -193,7 +193,7 @@ const PINE_GLSL = /* glsl */ `float sway = aSway;
           #endif
           #ifdef USE_COLOR
             // dark in under the boughs, lighter at their tips and toward the top
-            vColor.rgb = vec3(1.0, 1.1, 0.88) * (0.52 + 0.34 * min(1.0, length(aPine.xz) / 1.3) + 0.045 * aPine.y);
+            vColor.rgb = vec3(0.6, 0.64, 0.5) * (0.52 + 0.34 * min(1.0, length(aPine.xz) / 1.3) + 0.045 * aPine.y);
           #endif
         }`;
 

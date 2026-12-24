@@ -7,6 +7,7 @@ import type { Mats } from "../engine/materials";
 import { lowTier, starterScatter } from "../engine/lowTier";
 import { bouldersOf, bushesOf, logsOf, stand, stumpsOf } from "../look/grove";
 import { ridges } from "../look/horizon";
+import { dressNode } from "../look/crag";
 import { Woodland } from "../look/woodland";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
@@ -631,7 +632,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
       for (let k = 0; k < c.count; k++) if (Math.sin(p.getX(k) * 6 - p.getY(k) * 8) > 0.7) c.setXYZ(k, 0.32, 0.36, 0.42);
       add(rg, 0, 0.8, 0, 0, 1.6);
     }
-    const baked = flatten(g, nodeMats.flint);
+    const baked = (!lowTier() && dressNode(kind, g)) || flatten(g, nodeMats.flint);
     baked.castShadow = true;
     baked.receiveShadow = true;
     const holder = new THREE.Group();

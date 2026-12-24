@@ -249,13 +249,13 @@ vec3 gfPos; vec3 objectNormal;
   if (flower == 2) {
     vec2 side = vec2(-lean.y, lean.x) / max(length(lean), 1e-3);
     float shape = mix(mix(sqrt(t) * (1.0 - t * t) * 1.5, sin(3.1416 * pow(t, 0.62)), fern), 1.0 - 0.9 * t * t, reed);
-    float out_ = position.x * tall * mix(mix(0.26, 0.23, fern), 0.012, reed) * shape;
+    float out_ = position.x * tall * (1.0 - 0.4 * fern * step(0.84, plantB.y)) * mix(mix(0.26, 0.23, fern), 0.012, reed) * shape;
     gfPos += vec3(side.x, 0.0, side.y) * out_ - vec3(0.0, 0.35 * abs(out_), 0.0);
     n = normalize(cross(vec3(side.x, 0.0, side.y), -along) + 1e-4);
     n *= sign(n.y + 1e-4);
     objectNormal = normalize(mix(n + vec3(side.x, 0.0, side.y) * position.x * 0.4, soil.n, 0.25 + 0.5 * melt));
     vec3 leaf = mix(mix(vec3(0.62, 1.22, 0.5), vec3(0.95, 1.35, 0.34), fern), vec3(0.9, 1.2, 0.42), reed);
-    leaf = mix(leaf, vec3(2.0, 1.15, 0.42), fern * step(0.84, plantB.y) * 0.8); // the odd frond turned copper
+    leaf = mix(leaf, vec3(1.25, 0.86, 0.36), fern * step(0.84, plantB.y) * (0.1 + 0.45 * ra.x)); // the odd fern turned, frond by frond
     col = max(light, 0.05) * leaf * (0.75 + 0.5 * plantB.y) * mix(0.38, 1.35, t) * (0.86 + 0.28 * abs(position.x));
     col = mix(col, earth, melt * 0.6);
     thin = 0.6 * t;

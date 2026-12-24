@@ -118,6 +118,12 @@ void RE_Direct_Wood(const in IncidentLight directLight, const in vec3 geometryPo
 #undef RE_Direct
 #define RE_Direct RE_Direct_Wood`;
 
+/** The scan for another material's use: asks for it if nobody has yet. */
+export function barkScan(renderer: THREE.WebGLRenderer) {
+  fetchScan(renderer);
+  return scan;
+}
+
 /** Give the foliage material its bark, rock, moss and lit-through leaves. Wraps `painted(windyBaked(...))`, whose names it reads. */
 export function wooded<T extends THREE.Material>(mat: T): T {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;

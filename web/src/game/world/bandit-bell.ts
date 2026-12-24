@@ -11,8 +11,12 @@ import type { ZoneInteract } from "./zone.ts";
  * Where the old quarry road becomes the bandits' road: a bell in a frame on the verge with TOLL daubed under it, and a
  * line of rags strung high across to a post on the other side. Nothing bars the way.
  *
- * Ring it and the bell swings, the line jumps, and the camp answers (bandit-fire.ts, fire-warmth.ts). Nothing is sent or
- * saved, and no bandit is any more or less after you for it: it is how they stand and how their fire burns, as you see it.
+ * Ring it and the bell swings, the line jumps, and the camp answers (bandit-fire.ts, fire-warmth.ts). Then go in unpaid
+ * and they turn to you, or turn back and they let you be. With the camp won and its tolls counted (bandit-toll.ts), the
+ * line can be cut down and the word struck out, until bandits hold the camp again and you are well away.
+ *
+ * Nobody's crowns are asked for. Nothing is sent or saved, and no bandit is any more or less after you for it: it is how
+ * they stand and how their fire burns, as you see it.
  *
  * Draws: none of its own. It all joins meshes the camp has already.
  */
@@ -22,18 +26,30 @@ export const BELL = {
   sag: 0.4,
   rings: 2.5, // seconds before it can be rung again
   still: 6, // and until everything hangs quiet
+  wait: 25, // and for how long the camp waits to see what you do
+  goes: 5, // this far past the bell you have gone in; this far short of it, turned back
+  fall: 0.9, // seconds the cut line takes to come down
+  away: 25, // with you this far off it can be hung again
 };
 const WOOD = 0x6e553c, IRON = 0x3a3634, BRONZE = 0xb08040, BONE = 0xd2bd94, HANG = 2.66;
 
 export type Heard = "camp" | "nobody" | "unsure";
+/** What the bell asks of the camp. */
+export type Camp = {
+  ring: (at: Vector3) => Heard;
+  face: (at: Vector3) => void;
+  settle: () => void;
+  /** it is won, and its tolls are counted */
+  done: () => boolean;
+};
 
-type Moves = Part & { how: "bell" | "clapper" | "pull" | "line"; /** along the line, 0 to 1, and how far below it, for each corner */ u?: Float32Array; low?: Float32Array };
+type Moves = Part & { how: "bell" | "clapper" | "pull" | "line" | "strike"; /** where the corners are with the line cut */ cut?: Float32Array; /** along the line, 0 to 1, and how far below it, for each corner */ u?: Float32Array; low?: Float32Array };
 
 /** `f` stands at the frame's road-side post and looks into the camp along x, the road on its -z side: to the right of whoever comes, where no screen has anything in the way; `over` at the post across. */
 export function buildTollBell(
   put: typeof Put, ctx: Ctx, f: Frame, over: Frame,
-  env: { players: () => PlayerState[]; say: (s: string) => void; audio: { bell(vol?: number, base?: number): void } },
-  answer: (at: Vector3) => Heard,
+  env: { players: () => PlayerState[]; say: (s: string) => void; audio: { bell(vol?: number, base?: number): void; clack(): void } },
+  camp: Camp,
 ) {
   const r = rng(311), V = (x: number, y: number, z: number) => new Vector3(x, y, z), W = BELL.wide, moving: Moves[] = [];
   const wood = (a: Vector3, b: Vector3, thick: number, sides = 6, tone = WOOD) => put(ctx, "bark", pole(a, b, thick, sides), f, 0, 0, 0, 0, 0, 0, tone);
@@ -65,6 +81,20 @@ export function buildTollBell(
   put(ctx, "planksDark", boxUV(0.05, 0.36, W + 0.16, 1, 1), f, -0.11, 1.72, mid, 0.02, 0, 0.03, 0x6a584a);
   put(ctx, "planksDark", boxUV(0.05, 0.27, W + 0.04, 1, 1), f, -0.11, 1.39, mid, -0.03, 0, 0.03, 0x5a4a3e);
   const daub = (z: number, y: number, long: number, turn: number, thick = 0.052) => put(ctx, "flat", new BoxGeometry(0.012, long, thick), f, -0.146, y, mid + z, turn + (r() - 0.5) * 0.07, 0, 0, BONE, false);
+  // two strokes to be drawn through the word: until then each is a single point behind the board
+  const strike = (z: number, y: number, long: number, turn: number) => {
+    const brush = () => new BoxGeometry(0.014, long, 0.07, 1, 7, 1), end = brush(), e = end.getAttribute("position"), g = brush(), p = g.getAttribute("position");
+    // pressed hard at first and running dry, by a hand in a hurry
+    for (let i = 0; i < e.count; i++) {
+      const u = e.getY(i) / long + 0.5;
+      e.setZ(i, e.getZ(i) * (1.15 - 0.75 * u * u + 0.22 * Math.sin(u * 19 + long * 40)) + 0.03 * Math.sin(u * 4.4 + turn * 3));
+    }
+    end.rotateX(turn).translate(-0.158, y, mid + z).applyMatrix4(f.m);
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, 0, 0, 0);
+    mover("strike", "flat", g, -0.1, y, mid + z, 0x57281f).cut = floats(end, "position");
+  };
+  strike(0, 1.73, 1.5, 1.4);
+  strike(0.02, 1.7, 1.46, 1.72);
   const HI = 1.72, TALL = 0.25, ACROSS = Math.PI / 2;
   daub(-0.5, HI + 0.11, 0.25, ACROSS); daub(-0.5, HI - 0.01, TALL, 0);
   for (const s of [-1, 1]) { daub(-0.17 + s * 0.085, HI, TALL - 0.03, 0); daub(-0.17, HI + s * 0.11, 0.17, ACROSS); }
@@ -95,6 +125,18 @@ export function buildTollBell(
       const u = m.u[i] = Math.min(1, Math.max(0, (m.from[i * 3 + 2] - foot.z) / far.z));
       m.low[i] = Math.max(0, along(u).y + foot.y - m.from[i * 3 + 1] - 0.03);
     }
+    // cut at the bell's end it hangs down the far post, the rags with it, and what is left lies heaped at the foot
+    m.cut = new Float32Array(m.from.length);
+    const long = Math.abs(far.z), top = foot.y + far.y, drop = BELL.line - 0.06;
+    for (let i = 0; i < n; i++) {
+      const s = (1 - m.u[i]) * long, low = m.low[i], line = along(m.u[i]), dx = m.from[i * 3] - foot.x - line.x, dy = low ? 0 : m.from[i * 3 + 1] - foot.y - line.y;
+      const x = foot.x + far.x - 0.11, z = foot.z + far.z + 0.06;
+      if (s < drop) m.cut.set([x + dx - low * 0.15, Math.max(top - drop, top - s - low * 0.8), z + dy + low * 0.55], i * 3);
+      else {
+        const turn = (s - drop) * 2.3, out = 0.26 + (s - drop) * 0.05 + dx + low * 0.6;
+        m.cut.set([x - 0.12 + Math.sin(turn) * out, top - drop + 0.02 + (s - drop) * 0.012 + dy + (low ? 0.02 : 0), z + 0.22 + Math.cos(turn) * out], i * 3);
+      }
+    }
   };
   const N = 10;
   for (let k = 0; k < N; k++) hung(mover("line", "flat", pole(along(k / N), along((k + 1) / N), 0.02, 4), 0, 0, 0, 0x8a7650));
@@ -106,21 +148,30 @@ export function buildTollBell(
   }
 
   const hangs = f.at(0, HANG + 0.1, mid), stand = f.at(-1, 0, -0.1);
-  let found: Object3D | null = null, ready = false, since = Infinity, tolls = 0;
+  let found: Object3D | null = null, ready = false, since = Infinity, tolls = 0, waiting = 0, cut = -1; // seconds left of the camp's patience, and since the line was cut
+  const into = f.at(1, 0, 0).sub(f.at(0, 0, 0));
   const me = () => env.players()[0];
 
   const interact: ZoneInteract = {
     x: stand.x, z: stand.z, r: 2.3,
     label() {
       const p = me();
-      return !p || p.dead || !ready || since < BELL.rings ? null : "Ring the toll bell";
+      return !p || p.dead || !ready || since < BELL.rings || (cut >= 0 && cut < BELL.fall) ? null : cut < 0 && camp.done() ? "Cut down the toll line" : "Ring the toll bell";
     },
     act() {
-      if (!interact.label()) return;
+      const label = interact.label();
+      if (!label) return;
+      if (label.startsWith("Cut")) {
+        cut = 0;
+        env.audio.clack();
+        env.say("No toll on this road now. Castellan Voss should hear of it.");
+        return;
+      }
       since = 0;
       tolls = 0;
-      const heard = answer(hangs);
-      env.say(heard === "camp" ? "They have heard. Wood goes on the fire, and blades come up." : heard === "nobody" ? "The bell carries over an empty camp. Nobody comes to be paid." : "The bell carries up the road.");
+      const heard = camp.ring(hangs);
+      waiting = heard === "camp" ? BELL.wait : 0;
+      env.say(heard === "camp" ? "They have heard, and blades come up. Go in unpaid, or turn back." : heard === "nobody" ? "The bell carries over an empty camp. Nobody comes to be paid." : "The bell carries up the road.");
     },
   };
 
@@ -129,7 +180,7 @@ export function buildTollBell(
     const fade = Math.max(0, 1 - t / BELL.still), calm = Math.exp(-t * 0.6) * fade;
     const a = 0.8 * calm * Math.sin(t * 6.2), b = 1.05 * calm * Math.sin(t * 6.2 - 0.55), tug = -0.16 * Math.max(0, Math.sin(Math.min(1, t / 0.45) * Math.PI));
     for (const m of moving) {
-      if (!m.at) continue;
+      if (!m.at || m.how === "strike" || (m.how === "line" && cut >= 0)) continue;
       const p = m.at.pos.array, s = m.at.start, q = m.from;
       for (let i = 0; i < q.length; i += 3) {
         let dx = 0, dy = 0;
@@ -151,12 +202,50 @@ export function buildTollBell(
     }
   };
 
+  /** The line `k` of the way down, and the strokes drawn. */
+  const fall = (k: number) => {
+    for (const m of moving) {
+      if (!m.at || !m.cut) continue;
+      const p = m.at.pos.array;
+      for (let i = 0; i < m.from.length; i++) {
+        const j = m.how === "strike" ? k : Math.min(1, k * (1.6 - 0.6 * m.u![(i / 3) | 0]));
+        p[m.at.start + i] = j === 1 ? m.cut[i] : m.from[i] + (m.cut[i] - m.from[i]) * j * j;
+      }
+      sent(m);
+    }
+  };
+
+  /** What he does who has rung: goes in, or turns back. */
+  const watch = (dt: number) => {
+    const p = me();
+    if ((waiting -= dt) <= 0 || !p || p.dead) return void (waiting = 0);
+    const in_ = (p.x - foot.x) * into.x + (p.z - foot.z) * into.z;
+    if (Math.abs(in_) < BELL.goes) return;
+    waiting = 0;
+    if (in_ > 0) {
+      camp.face(V(p.x, p.y + 1.5, p.z));
+      env.say("You go in unpaid. They will come for it.");
+    } else {
+      camp.settle();
+      env.say("You turn back. Behind you the blades go down.");
+    }
+  };
+
   return {
     interact, swing,
+    /** Whether the line is down, for the tests. */
+    get cut() { return cut >= 0; },
     tend(root: Object3D, dt: number) {
       if (found !== root) {
         found = root;
         ready = find(root, moving);
+        if (cut >= 0) fall(Math.min(1, cut / BELL.fall));
+      }
+      if (waiting > 0) watch(dt);
+      if (cut >= 0 && cut < BELL.fall) fall(Math.min(1, (cut += dt) / BELL.fall));
+      else if (cut >= 0 && !camp.done() && me() && Math.hypot(me().x - foot.x, me().z - foot.z) > BELL.away) {
+        fall(0);
+        cut = -1;
       }
       if (since >= BELL.still) return;
       since = Math.min(BELL.still, since + dt);

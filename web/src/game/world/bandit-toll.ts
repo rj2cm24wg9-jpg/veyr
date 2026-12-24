@@ -46,6 +46,8 @@ export const TOLL = {
   coins: 3, // a cart
   hop: 0.45, // seconds a coin is in the air
   safe: 14, // no counting with a bandit on his feet this near, as at the fire
+  won: 1.2, // seconds with none of them on his feet before the camp is called yours
+  camp: 45, // how far from the table one of them still counts
   gone: 30, // and only when you are this far off do bandits who are back heap the table again
 };
 export const BOARD = { x: -1.16, y: 1, z: 0.12, wide: 0.78, tall: 0.7 };
@@ -141,7 +143,7 @@ export function buildTollTable(
   }
 
   const mid = f.at(0, 0, 0), stand = f.at(0, 0, 0.9), pieces = [...coins, ...strokes];
-  let found: Object3D | null = null, ready = false, count = 0, told = false;
+  let found: Object3D | null = null, ready = false, count = 0, told = false, held = false, quiet = 0;
   const since: number[] = []; // seconds since each cart was counted
   const me = () => env.players()[0] as (PlayerState & { regenT?: number }) | undefined;
   const may = () => {
@@ -161,7 +163,7 @@ export function buildTollTable(
       if (!told) env.say("A stroke for every cart they stopped.");
       told = true;
       if (count < left) return;
-      env.say("Twenty carts. The heap is counted out.");
+      env.say("Twenty carts. Now cut their line, back at the bell.");
       env.audio.bell(0.08, 784);
     },
   };
@@ -169,12 +171,22 @@ export function buildTollTable(
   return {
     interact,
     get count() { return TOLL.counted + count; },
+    /** Every cart is counted, and the bandits are not back. */
+    get done() { return count === left; },
     tend(root: Object3D, dt: number) {
       if (found !== root) {
         found = root;
         ready = find(root, pieces);
       }
       const p = me();
+      // the last of them is down: what there is to do next
+      if (back(mid, TOLL.camp)) {
+        held = true;
+        quiet = 0;
+      } else if (held && !foe(mid, TOLL.camp) && (quiet += dt) > TOLL.won) {
+        held = false;
+        if (!count && p && !p.dead && Math.hypot(p.x - mid.x, p.z - mid.z) < TOLL.gone) env.say("The camp is yours. Their takings lie on the table.");
+      }
       if (count && p && Math.hypot(p.x - mid.x, p.z - mid.z) > TOLL.gone && back(mid, TOLL.safe)) {
         for (const piece of pieces) lay(piece, 0, 0);
         since.length = count = 0;

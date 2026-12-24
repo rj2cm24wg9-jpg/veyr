@@ -332,3 +332,43 @@ test("the turner leaves the crank when the bell goes, though nobody is near, and
   c.run(20);
   assert.ok(c.warmth.seated);
 });
+
+test("he who rang turns back: the blades go down at once", () => {
+  const near = man("ragged", 4, 3), c = camp(near, man("hero", -27, 4));
+  c.run(2);
+  c.warmth.hear(new Vector3(-26, 2, 4), 7);
+  c.run(2);
+  assert.equal(c.warmth.heeding, 1);
+  c.warmth.hush();
+  c.run(1);
+  assert.equal(c.warmth.heeding, 0);
+});
+
+test("struck down where he sits, by an animation that writes only what changes, he is down for good and nobody is left standing", () => {
+  const cook = man("cutthroat", 2, -5), c = spit(cook, man("hero", 34, 0)), at = new Vector3(), up = cook.bones.Hips.position.y;
+  c.run(10);
+  assert.ok(c.warmth.seated);
+  c.step();
+  assert.ok(c.warmth.foe(at, 20));
+  // the game's order: the foes move and pose, and then the zone is tended
+  for (let i = 1; i <= 10; i++) {
+    cook.bones.Hips.position.y = up + (0.2 - up) * (i / 10);
+    c.run(1 / 30);
+  }
+  c.run(2);
+  assert.ok(!c.warmth.seated);
+  c.step();
+  assert.ok(Math.abs(cook.bones.Hips.position.y - 0.2) < 1e-6, `${cook.bones.Hips.position.y}`);
+  assert.ok(!c.warmth.foe(at, 20));
+});
+
+test("one who warms himself and then walks off is not pulled back a step", () => {
+  const near = man("ragged", 4, 3), c = camp(near);
+  c.run(4);
+  assert.equal(c.warmth.warming, 1);
+  near.g.position.z = 3.2;
+  near.g.rotation.y = 1;
+  c.tend();
+  assert.equal(near.g.position.z, 3.2);
+  assert.equal(near.g.rotation.y, 1);
+});

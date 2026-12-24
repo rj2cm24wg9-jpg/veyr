@@ -18,7 +18,7 @@ import { banditCrate } from "../bandit-crate";
 import { banditGatePole } from "../bandit-gate";
 import { buildBanditRest } from "../bandit-rest";
 import { buildBanditSpit } from "../bandit-spit";
-import { BOARD, banditCoffer, buildTollTable } from "../bandit-toll";
+import { BOARD, banditCoffer, buildTollTable, TOLL } from "../bandit-toll";
 import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
@@ -1087,7 +1087,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     }
     // and before that, just out of the turner's sight, the bell a traveller rings to pay
     const bell = { x: 65.5, z: -75.2, over: -84 };
-    campBell = buildTollBell(put, ctx, F(bell.x, bell.z, 0), F(bell.x, bell.over, 0), env, campFire.ring);
+    campBell = buildTollBell(put, ctx, F(bell.x, bell.z, 0), F(bell.x, bell.over, 0), env, { ...campFire, done: () => campToll.done && !campFire.foe(new THREE.Vector3(W(91.6), 0, -79.4), TOLL.camp) });
     col.box(W(bell.x), bell.z + BELL.wide / 2, 0.3, BELL.wide + 0.2, 0);
     col.circle(W(bell.x), bell.over, 0.2);
     // the table where the road's tolls are counted, facing the fire and the way in

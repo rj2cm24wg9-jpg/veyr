@@ -135,3 +135,28 @@ test("the heap is back only once bandits are, and never before your eyes", () =>
   assert.equal(c.toll.count, TOLL.counted);
   assert.deepEqual(c.all(), first);
 });
+
+test("the last of them falls: you are told the camp is yours, once, and where to go; not for a camp you never saw held", () => {
+  const c = table();
+  c.run(3);
+  assert.equal(c.said.length, 0);
+  c.bandit.near = true;
+  c.run(1);
+  c.bandit.near = false;
+  c.run(0.8);
+  assert.equal(c.said.length, 0, "not before it is sure");
+  c.run(2);
+  assert.equal(c.said.length, 1);
+  assert.match(c.said[0], /camp is yours.*table/);
+  assert.ok(!c.toll.done);
+  for (let i = 0; i < 10; i++) c.toll.interact.act();
+  assert.ok(c.toll.done);
+  assert.match(c.said.at(-1)!, /cut their line/);
+  // led away or not yet known is not won
+  const d = table();
+  d.bandit.near = true;
+  d.run(1);
+  d.bandit.near = d.bandit.known = false;
+  d.run(5);
+  assert.equal(d.said.length, 0);
+});

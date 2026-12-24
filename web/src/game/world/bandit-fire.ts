@@ -125,6 +125,13 @@ export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat 
       rung = 0;
       return "camp" as const;
     },
+    /** He who rang comes on: they look to him now, at `at`. */
+    face: (at: Vector3) => warmth?.hear(at, 5),
+    /** He has turned back: they go about their business, and the fire burns down. */
+    settle() {
+      warmth?.hush();
+      if (rung > 1.5) rung = Math.max(rung, 4.5);
+    },
     /** Finds the flame the game lit here and makes a campfire of it. Cheap to call every frame. */
     tend(root: Object3D, dt = 0, t = 0) {
       if (warmth?.parent !== root) root.add(warmth = new FireWarmth(anchor, seat, places));

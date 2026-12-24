@@ -44,8 +44,9 @@ interface Man {
   laid: Object3D[];
   at: Vector3;
   hands: Vector3[];
-  /** his own pose, put back before he next moves */
-  kept: { bone: Object3D; q: Quaternion; p?: Vector3 }[];
+  /** his own pose, and the one he was drawn in */
+  kept: { bone: Object3D; q: Quaternion; p?: Vector3; drawn?: { q: Quaternion; p: Vector3 } }[];
+  drawn: { yaw: number; at: Vector3 };
   yaw: number;
   truly: Vector3;
 }
@@ -76,7 +77,7 @@ function study(group: Object3D): Man | null {
   for (const { hand } of arms) hand.traverse((o) => { if ((o as SkinnedMesh).isMesh && !(o as SkinnedMesh).isSkinnedMesh && o.visible) held.push(o); });
   return {
     legs, held, truly: new Vector3(), group, arms, outlaw: arms.length === 2 && isOutlaw(s), spine: bone("Spine1"), hips: bone("Hips"),
-    calm: 0, warm: 0, sat: 0, heed: 0, turn: 0, laid: [], at: group.position.clone(), hands: arms.map(() => new Vector3()), kept: [], yaw: 0,
+    calm: 0, warm: 0, sat: 0, heed: 0, turn: 0, laid: [], at: group.position.clone(), hands: arms.map(() => new Vector3()), kept: [], drawn: { yaw: 0, at: new Vector3() }, yaw: 0,
   };
 }
 
@@ -160,20 +161,23 @@ export class FireWarmth extends Object3D {
     return false;
   }
 
-  /** Before the foes move: everyone gets his own pose back. */
+  /**
+   * Everyone gets his own pose back. The foes have moved already this frame, so only what is still as it was drawn goes
+   * back: an animation writes a bone only when its value changes, and what it did write (a fall, say) stands.
+   */
   tend(root: Object3D, dt: number, t: number) {
     for (const m of this.men.values()) {
       for (const o of m.laid) o.visible = true;
       m.laid.length = 0;
       if (!m.kept.length) continue;
-      for (const { bone, q, p } of m.kept) {
-        bone.quaternion.copy(q);
-        if (p) bone.position.copy(p);
+      for (const { bone, q, p, drawn } of m.kept) {
+        if (!drawn || bone.quaternion.equals(drawn.q)) bone.quaternion.copy(q);
+        if (p && (!drawn || bone.position.equals(drawn.p))) bone.position.copy(p);
       }
       // a player's body is only ever posed, never moved, and has already been put where it goes this frame
       if (m.outlaw) {
-        m.group.rotation.y = m.yaw;
-        m.group.position.copy(m.truly);
+        if (m.group.rotation.y === m.drawn.yaw) m.group.rotation.y = m.yaw;
+        if (m.group.position.equals(m.drawn.at)) m.group.position.copy(m.truly);
       }
       m.kept.length = 0;
     }
@@ -205,6 +209,11 @@ export class FireWarmth extends Object3D {
     this.call = { at: at.clone(), ago: 0, last };
   }
 
+  /** Whoever rang has gone: they need look no longer. */
+  hush() {
+    this.call = null;
+  }
+
   private athome(p: Vector3) {
     return Math.hypot(p.x - this.seat!.home.x, p.z - this.seat!.home.z) < HAUNT;
   }
@@ -223,6 +232,9 @@ export class FireWarmth extends Object3D {
       for (const m of this.men.values()) {
         if (!m.outlaw) this.rest(m, dt);
         else if (!(m.group === this.cook && this.tendSpit(m, dt)) && !this.heeds(m, dt)) this.pose(m, dt);
+        for (const k of m.kept) k.drawn = { q: k.bone.quaternion.clone(), p: k.bone.position.clone() };
+        m.drawn.yaw = m.group.rotation.y;
+        m.drawn.at.copy(m.group.position);
       }
     }
     super.updateMatrixWorld(force);

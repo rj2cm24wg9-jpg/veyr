@@ -32,7 +32,7 @@ test("each plate sits on the limb it covers instead of floating in front of it",
   for (const side of ["L", "R"]) {
     // the hero's calf runs z -0.09 to 0.04 and x -0.065 to 0.05 in this frame; the old greave stood wholly in front of it
     const shin = box(legs, "shin" + side);
-    assert.ok(shin.min.z < -0.09 && shin.max.z > 0.04 && shin.max.z < 0.11, `shin z ${shin.min.z}..${shin.max.z}`);
+    assert.ok(shin.min.z < -0.03 && shin.max.z > 0.04 && shin.max.z < 0.11, `shin z ${shin.min.z}..${shin.max.z}`);
     assert.ok(shin.max.x > 0.05 && shin.max.x < 0.09, `shin x ${shin.max.x}`);
     const hand = box(hands, "hand" + side);
     assert.ok(hand.max.x - hand.min.x < 0.14, "a gauntlet the size of a hand");
@@ -40,6 +40,8 @@ test("each plate sits on the limb it covers instead of floating in front of it",
     const shoe = box(feet, "foot" + side);
     assert.ok(shoe.max.z > 0.14 && shoe.max.y > 0.03, `shoe reaches z ${shoe.max.z}, y ${shoe.max.y}`);
   }
+  // open behind, so the cloak is not caught inside the leg plates
+  assert.ok(box(legs, "shinL").min.z > -0.06 && box(legs, "thighL").min.z > -0.05, "leg plates leave the back of the leg open");
   const tassets = box(legs, "hips");
   assert.ok(tassets.max.z < 0.215 && tassets.max.x < 0.225, `tassets hang against the hips: ${tassets.max.x.toFixed(3)}, ${tassets.max.z.toFixed(3)}`);
 });

@@ -222,14 +222,17 @@ def legs():
     hang((-1.80, -1.35, -0.92), (-0.105, -0.145, -0.110), 0.006, "shade")
     for s, side in SIDES:
         t, n = "thigh" + side, "shin" + side
-        # open behind, as a cuisse is: the cloak hangs free of the leg
-        cols = [[(rx * math.sin(a), y, zf * math.cos(a) + (.006 if a == 0 else 0)) for y, rx, zf in ((-.385, .072, .070), (-.20, .090, .096), (-.03, .090, .114))] for a in (-1.75, -.9, 0, .9, 1.75)]
-        add(t, "mid", solid(cols, 0.007))
-        K = -0.012
-        add(n, "lit", hull([loop(-.075, .064, .068, .068, 8, .010, 0, K), loop(0, .075, .086, .076, 8, .018, 0, K), loop(.070, .066, .066, .068, 8, .006, 0, K)]))
-        add(n, "gilt", hull([loop(-.082, .067, .071, .071, 8, .010, 0, K), loop(-.070, .067, .071, .071, 8, .010, 0, K)]))
-        Z = -0.024
-        add(n, "mid", hull([loop(-.405, .049, .044, .052, 8, .008, 0, Z), loop(-.30, .053, .050, .064, 8, .010, 0, Z), loop(-.16, .067, .062, .082, 8, .010, 0, Z), loop(-.055, .059, .060, .070, 8, .008, 0, Z)]))
+        # every leg plate is open behind, as a field harness was: the cloak hangs free of the legs
+        def front(bone, paint, rows, cz=0.0, thick=0.007, arc=(-1.75, -.9, 0, .9, 1.75)):
+            # rows: y, half width, front depth, ridge
+            add(bone, paint, solid([[(rx * math.sin(a), y, cz + zf * math.cos(a) + (r if a == 0 else 0)) for y, rx, zf, r in rows] for a in arc], thick))
+        def lip(bone, y, rx, zf, r, cz):
+            add(bone, "gilt", tube([(rx * math.sin(a), y, cz + zf * math.cos(a) + (r if a == 0 else 0)) for a in (-1.75, -.9, 0, .9, 1.75)], 0.006, 3, False))
+        front(t, "mid", [(-.385, .072, .070, .006), (-.20, .090, .096, .006), (-.03, .090, .114, .006)])
+        front(n, "lit", [(-.080, .066, .070, .010), (0, .077, .088, .018), (.074, .068, .068, .006)], -.012)
+        lip(n, -.080, .067, .071, .010, -.012)
+        front(n, "mid", [(-.405, .051, .046, .008), (-.30, .055, .052, .010), (-.16, .069, .064, .010), (-.055, .060, .062, .008)], -.024)
+        lip(n, -.405, .052, .047, .008, -.024)
 
 def sabatons():
     """Built flat along the foot bone, like every boot: the skin turns it onto the hero's foot. The toe box is deep

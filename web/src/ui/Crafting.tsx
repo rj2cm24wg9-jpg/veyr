@@ -1,11 +1,13 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
 import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
+import { homesteadHint, materialHint, stationHint, type Seeker } from "./materialHint.ts";
+import { handBackAfterUpgrade, type ToolUpgrade } from "../game/play/tool-upgrade.ts";
 
 type Craft = Hud["crafts"][number];
 type Upgrade = Hud["stationUpgrades"][number];
@@ -33,8 +35,27 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
   const n = Math.min(qty, max);
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
+  const seeker: Seeker = { zone: hud.zone, items: hud.items };
+  // away from the station: which one to walk to (homestead pieces say their own piece)
+  const goTo = sel && !sel.up && !sel.c.can && !sel.c.stationLock && !sel.c.stationNeed ? stationHint(sel.c.station, hud.zone) : null;
+  // a homestead recipe locked only for want of the piece (a level or realm lock says so itself)
+  const home = sel && !sel.up && sel.c.stationNeed && sel.c.stationLock === `Requires ${sel.c.stationNeed}` ? homesteadHint(sel.c.stationNeed, hud.stationUpgrades.map((u) => u.name)) : null;
+  const walk = home ?? (goTo && `Craft this at ${goTo}`);
+  // with every material in hand the walk is the next step, so it leads the panel
+  const walkFirst = !!walk && !!sel && !sel.up && sel.c.inputs.every((i) => i.have >= i.n);
+
+  // the held tool can go into its own upgrade (stone pick into copper pick): hand the new one back
+  const upgrade = useRef<ToolUpgrade | null>(null);
+  useEffect(() => {
+    const uid = upgrade.current && handBackAfterUpgrade(upgrade.current, hud.items);
+    if (!uid) return;
+    upgrade.current = null;
+    api.use(uid);
+  }, [hud.items, api]);
 
   const craft = async (id: string, times: number) => {
+    const recipe = crafts.find((c) => c.id === id);
+    upgrade.current = recipe ? { before: hud.items, made: recipe.out, inputs: recipe.inputs.map((i) => i.id) } : null;
     setBusy(true);
     try {
       await api.craft(id, times);
@@ -103,7 +124,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div className="vm-detail-art"><CraftingIcon name="guarded-tower" size={64} /></div>
                 <div><h3>{sel.u.name}</h3><p className="vm-rarity">Homestead station · Tier {sel.u.tier} to 2</p></div>
               </div>
-              <Needs inputs={sel.u.inputs} />
+              <Needs inputs={sel.u.inputs} seeker={seeker} />
             </div>
             <div className="vm-craft-act">
               <button className="vm-mbtn primary vm-craft-go" disabled={!sel.u.ok || busy} onClick={() => api.upgradeStation(sel.u.key)}>Upgrade to Tier 2</button>
@@ -111,7 +132,8 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
           </>
         ) : (
           <>
-            <div className="vm-craft-info vm-scroll">
+            {/* short of something, the panel closes up so two sources fit a phone */}
+            <div className="vm-craft-info vm-scroll" style={sel.c.ok ? undefined : { gap: 4, paddingBlock: 6 }}>
               <div className="vm-detail-head">
                 <div className="vm-detail-art" style={{ borderColor: PLAY_ITEMS[sel.c.out] && PLAY_ITEMS[sel.c.out].rarity !== "common" ? RARITY_COLOR[PLAY_ITEMS[sel.c.out].rarity as Rarity] : undefined }}>
                   <ItemIcon id={sel.c.out} size={84} />
@@ -121,19 +143,22 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                   {PLAY_ITEMS[sel.c.out] && <p className="vm-rarity">{PLAY_ITEMS[sel.c.out].rarity} · tier {PLAY_ITEMS[sel.c.out].tier}</p>}
                 </div>
               </div>
+              {/* short of something: what to fetch comes above the flavour text, where a phone can see it */}
+              {walkFirst && <p className="vm-craft-where need">{walk}</p>}
+              <Needs inputs={sel.c.inputs} quantity={n} seeker={seeker} />
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
-              <Needs inputs={sel.c.inputs} quantity={n} />
-              <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>
-              {selLock && <p className="vm-craft-where need">{selLock}</p>}
+              {!walkFirst && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : walk ?? `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
+              {selLock && !home && <p className="vm-craft-where need">{selLock}</p>}
               {sel.c.locked && <p className="vm-craft-where need">Unlocks at level {sel.c.level}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}
             </div>
             <div className="vm-craft-act">
-              <div className="vm-qty" role="group" aria-label="Quantity">
-                <button type="button" aria-label="One fewer" disabled={!sel.c.ok || n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
+              {/* short of something there is nothing to count, and a phone needs the room for where to get it */}
+              {sel.c.ok && <div className="vm-qty" role="group" aria-label="Quantity">
+                <button type="button" aria-label="One fewer" disabled={n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
                 <output aria-live="polite">{n}</output>
-                <button type="button" aria-label="One more" disabled={!sel.c.ok || n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
-              </div>
+                <button type="button" aria-label="One more" disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
+              </div>}
               <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => void craft(sel.c.id, n)}>
                 {busy ? "Crafting…" : n > 1 ? `Craft ${n}` : "Craft"}
               </button>
@@ -163,17 +188,19 @@ function MaterialSummary({ inputs }: { inputs: Inputs }) {
   );
 }
 
-function Needs({ inputs, quantity = 1 }: { inputs: Inputs; quantity?: number }) {
+function Needs({ inputs, quantity = 1, seeker }: { inputs: Inputs; quantity?: number; seeker: Seeker }) {
   return (
-    <div className="vm-needs">
+    <div className="vm-needs" style={inputs.some((i) => i.have < i.n * quantity) ? { paddingBlock: 3 } : undefined}>
       <p className="vm-needs-title">Required materials</p>
       <ul>
-        {inputs.map((input) => ({ ...input, n: input.n * quantity })).map((i) => (
-          <li key={i.id} className={i.have >= i.n ? "has" : "miss"}>
+        {/* what is missing comes first, so every "where to get it" sits together at the top */}
+        {inputs.map((input) => ({ ...input, n: input.n * quantity })).sort((a, b) => Number(a.have >= a.n) - Number(b.have >= b.n)).map((i) => (
+          <li key={i.id} className={i.have >= i.n ? "has" : "miss"} style={{ rowGap: 0 }}>
             <ItemIcon id={i.id} size={22} />
             <span>{nameOf(i.id)}</span>
             <b>{i.have}/{i.n}</b>
             <i aria-label={i.have >= i.n ? "enough" : `${i.n - i.have} missing`}>{i.have >= i.n ? <CraftingIcon name="check-mark" size={12} /> : `−${i.n - i.have}`}</i>
+            {i.have < i.n && materialHint(i.id, seeker) && <small className="vm-need-where" style={{ gridColumn: "2 / -1", color: "var(--bone)", lineHeight: 1.2 }}>{materialHint(i.id, seeker)}</small>}
           </li>
         ))}
       </ul>

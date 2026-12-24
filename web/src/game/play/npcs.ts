@@ -7,8 +7,11 @@ import { dressNpc, dressMeshy, type Dressed, type MeshyClips } from "../engine/n
 import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
-import { npcMoveSpeed } from "./npc-movement";
+import { npcMoveSpeed, skipsAhead } from "./npc-movement";
 import { NPC_PACE_REF } from "../engine/gait";
+import { HAILS, HAIL_REST } from "./village-life";
+import { NOON_HAILS, isMidday } from "./village-noon";
+import { EVENING_HAILS, MORNING_HAILS, isEvening, isMorning, villageClock } from "./village-dusk";
 
 /**
  * Hearthfen's people. Each walks a loop of stops and does something at each one
@@ -16,7 +19,7 @@ import { NPC_PACE_REF } from "../engine/gait";
  * face you when you speak. Not quest-arrow machines: they are there whether you talk or not.
  */
 
-/** Set by the game before NPCs are built: 0 on the Low tier (head props only, no recolour), 1 otherwise. */
+/** Set by the game before NPCs are built: 0 on the Low tier (head props only), 1 otherwise. */
 export const npcQuality: { detail: 0 | 1 } = { detail: 1 };
 
 export type Stop = { x: number; z: number; wait: number; act?: HumanAction; face?: number };
@@ -184,6 +187,11 @@ export class Npc {
   faceYaw: number | null = null;
   indoors = false;
   act: HumanAction = "none";
+  /** the greeting they are calling to you, or "" (shown by play/npc-plates.ts) */
+  hail = "";
+  private hailT = 0;
+  private hailRest = 0;
+  private hails = 0;
   private actor: ModelActor | null = null;
   private undress: ((defer?: DisposeLater) => void) | null = null;
   private pose: ((p: { move: number; action: string; at: number; block: boolean; armed: boolean }, dt: number) => void) | null = null;
@@ -287,8 +295,23 @@ export class Npc {
     const d = Math.hypot(tx - this.x, tz - this.z);
     const dp = Math.hypot(player.x - this.x, player.z - this.z);
     let move = 0;
+    // a greeting as you come by: once, then not again for a while. Not from the other side of the village at night.
+    this.hailT -= dt;
+    this.hailRest -= dt;
+    const lines = (isEvening(villageClock.hour) ? EVENING_HAILS : isMorning(villageClock.hour) ? MORNING_HAILS : isMidday(villageClock.hour) ? NOON_HAILS : HAILS)[def.id];
+    if (lines && visible && !night && !this.indoors && this.talkT <= 0 && dp < 5.5 && this.hailRest <= 0) {
+      this.hail = lines[this.hails++ % lines.length];
+      this.hailT = 3.6;
+      this.hailRest = HAIL_REST;
+    }
+    if (this.hail && (this.hailT <= 0 || this.talkT > 0)) this.hail = "";
+    // children call out on the run; everyone else stops and turns to you
+    const greeting = !!this.hail && this.hailT > 1.4 && (def.speed ?? 1) < 2;
     if (this.talkT > 0) {
       this.talkT -= dt;
+      this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
+      act = "talk";
+    } else if (greeting) {
       this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
       act = "talk";
     } else if (d > 0.35) {
@@ -303,7 +326,12 @@ export class Npc {
         this.i = (this.i + 1) % def.stops.length;
         this.wait = def.stops[this.i].wait * (0.7 + rng() * 0.6);
       }
+      // whoever is idle looks round at you; whoever is working downs tools when you come right up to them
       if (dp < 3.2 && act === "none") this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
+      else if (dp < 2.6 && act !== "none") {
+        this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
+        act = "none";
+      }
     }
     if (!goHome) this.indoors = false;
     if (this.gesture && move === 0 && this.talkT <= 0) act = this.gesture;
@@ -314,7 +342,7 @@ export class Npc {
       this.lastD = d;
       if (this.stuck > 2.5) {
         this.stuck = 0;
-        if (dp > 14) {
+        if (skipsAhead(d, dp)) {
           this.x = tx;
           this.z = tz;
         } else if (!goHome) this.i = (this.i + 1) % def.stops.length;

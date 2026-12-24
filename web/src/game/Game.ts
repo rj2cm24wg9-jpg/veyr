@@ -76,7 +76,10 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { signReads } from "./world/hearthfen-market";
+import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { createCampMeal, type CampMeal, type MealHud } from "./world/camp-meal";
+import { mealHeld } from "./systems/meal-loop.ts";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
 import { STARTER_EXIT } from "./world/excavationProtection";
@@ -100,6 +103,9 @@ import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
+import { HEARTHFEN_LIFE } from "./play/village-life";
+import { NpcPlates, type Label } from "./play/npc-plates";
+import "./play/npc-plates.css";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
@@ -203,7 +209,13 @@ export type Hud = {
   /** SURVIVAL-01: this character's own hunger meter (0 to 100) and its state */
   hunger: number;
   hungerState: HungerState;
+  /** the first hot meal, while there is a step to show (world/camp-meal.ts) */
+  meal: MealHud | null;
+  /** the opening scene on the Kingsroad is playing: nothing about Hearthfen's errands belongs on screen */
+  prologue: boolean;
   ember: boolean;
+  /** this character has opened the chest by the home door */
+  homeChest: boolean;
   emberReady: boolean;
   /** the view is held on one foe */
   locked: boolean;
@@ -712,6 +724,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let loading = 0;
   let loadingZone: ZoneId | null = null;
   let world: Overworld | null = null;
+  let meal: CampMeal | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
   /** every boss built so far (one per zone at most), by id */
@@ -828,7 +841,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const addCrowd = (z: ZoneId, defs: NpcDef[], parent: THREE.Object3D) => {
     if (crowds.has(z)) return;
     const spots = crowdSpots(defs.flatMap((d) => d.stops), CROWD_BUDGET[quality].people);
-    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt));
+    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt, z === "over" ? HEARTHFEN_LIFE : []));
   };
   const fakePeers: RemotePlayer[] = [];
 
@@ -1489,7 +1502,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return { x: (v3.x * 0.5 + 0.5) * canvas.clientWidth, y: (-v3.y * 0.5 + 0.5) * canvas.clientHeight };
   }
 
+  const npcPlates = new NpcPlates(overlay);
+  const npcLabels: Label[] = [];
+  /** names over the people near you, and whatever they are calling out (play/npc-plates.ts) */
+  function updateNpcPlates(dt: number) {
+    npcLabels.length = 0;
+    if (mode === "play" && world) {
+      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.hail });
+      crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
+    }
+    npcPlates.update(dt, npcLabels, P, camera.position, project, (x, z) => world!.col.hit(x, z, 0));
+  }
+
   function updateOverlay(dt: number) {
+    updateNpcPlates(dt);
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
@@ -1548,7 +1574,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           continue;
         }
         r.plate.style.display = "";
-        r.plate.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -100%)`;
+        r.place(p.x, p.y);
         r.plate.style.opacity = String(Math.max(0.35, Math.min(1, 1.4 - dist / 40)));
         r.plate.classList.toggle("down", st.dead);
         r.plate.classList.toggle("hurt", st.hp < st.maxHp);
@@ -2231,7 +2257,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       mode, ending, loading, loadingZone, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       hunger: Math.round(hunger), hungerState: hungerState(hunger),
-      ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
+      meal: meal?.hud() ?? null,
+      prologue: !!cold,
+      ember: flags.ember, homeChest: flags.chest, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
@@ -2373,9 +2401,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       gate: () => flags.gate || (gateOpening && gateT > 0.8),
       starterExcavation: W02,
     });
+    world.yard.knocked = (at, vol) => audio.thud({ ...nodeAt(at), vol: 0.15 + vol * 0.45 });
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    const camp = world.anchors.gladeCamp;
+    meal = createCampMeal(world.root, camp, groundAt(camp.x, camp.z), meshy19Url("over_prop_roast_a.glb"), meshy19Url("shared_mob_wolf_a.glb"), (x, z) => groundAt(x, z));
     // MESHY-19 world props reuse existing node positions and anchors; they have no interaction of their own.
     const woods = world.nodes.filter((n) => n.kind === "wood").slice(0, 3);
     for (const n of woods) loadWorldProp(meshy19Url("over_tree_birch_a.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
@@ -3501,7 +3532,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const st of STATIONS) {
       if (!zones.has(st.zone)) continue;
       const w = toWorld(st.zone, st.x, st.z);
-      interacts.push({ x: w.x, z: w.z, r: Math.min(2.8, st.r), zone: st.zone, label: () => st.name, act: () => openBag() });
+      const fire = st.id === "glade_camp";
+      interacts.push({ x: w.x, z: w.z, r: Math.min(2.8, st.r), zone: st.zone, label: () => (fire && meal?.prompt()) || st.name, act: () => { if (fire && meal?.use()) { audio.craft(); push(); } else openBag(); } });
     }
     for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });
     secondBellPrompts();
@@ -5949,7 +5981,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  function tickMeal(dt: number) {
+    if (!meal || !world) return;
+    const at = world.anchors.gladeCamp;
+    const line = meal.tick(dt, {
+      night: isNightHour(hour),
+      key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
+      full: roomFor(items, "cons_roast") < 1,
+      held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),
+      count: (id) => countOf(items, id), away: P.zone === "over" ? Math.hypot(P.x - at.x, P.z - at.z) : null,
+    });
+    if (line) say(line);
+    // the first night by the fire: wolves leave you be in its light, as they do a Hound Bell (syncGear)
+    P.calm = meal.guarded() || items.some((s) => s.equipped && s.def === "trk_hound_bell");
+  }
+
   function tickHunger(dt: number, inCombat: boolean) {
+    tickMeal(dt);
     setHunger(drainHunger(hunger, dt, inCombat));
     P.hp = starveHp(P.hp, P.maxHp, hunger, dt);
     if ((hungerSaveT += dt) >= 30) setHunger(hunger, true);
@@ -5958,6 +6006,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Fill the meter after the bag has given the food up (never before, so nothing is eaten twice or for free). */
   function fed(nourish: number, name: string, healed: number) {
     setHunger(hunger + nourish, true);
+    if (!name.endsWith(" raw")) meal?.ate();
     if (nourish > 0) floater("+" + Math.round(nourish) + " food", P.x, P.y + 2.4, P.z, "info");
     say(`Ate ${name}.` + (healed > 0 ? ` +${healed} health.` : "") + ` ${hungerName(hunger)}.`);
   }
@@ -6956,6 +7005,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       n.mesh.scale.setScalar(s);
     }
     woodcutting.update(dt, zones.get(P.zone)?.nodes, nodeLeft, (id) => nodeState.get(id)?.regrow ?? 0, P, chopping);
+    world.yard.enter(online?.room);
+    world.yard.update(dt, online?.room.cid ?? "me", P.zone === "over" && !P.dead ? P : null,
+      livePeers().filter((q) => q.zone === "over" && !q.dead).map((q) => ({ id: q.cid ?? "", x: q.x, y: q.y, z: q.z })),
+      online?.room.peers.size ? (ev) => online?.room.event(ev) : undefined);
     // water and gate
     world.gate.sealMat.uniforms.uTime.value = t;
     if (gateOpening) {
@@ -7185,7 +7238,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < (quality === "low" && n.def.id === WIFE.id ? 26 : 70);
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
-    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position);
+    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, c.zone === "over" ? world!.lamps : undefined);
     unloadIdleZones();
     void rdt;
   }
@@ -7322,6 +7375,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (sim) {
         hour = (hour + dt / 90) % 24;
+        corrinStock.tick(hour); // a new morning fills Corrin's counter
         playTime += rdt;
         combatT = Math.max(0, combatT - dt);
       }
@@ -8297,7 +8351,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function netState(): NetPlayer {
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
-      mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0,
+      mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0, cr: codex.crafts,
       hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, kt: P.kit,
     };
   }
@@ -8466,6 +8520,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         return;
       }
+      case "yd":
+        if (from !== me && !again) world?.yard.receive(ev, me);
+        return;
       case "wx":
         weightX = Math.max(weightX, Math.min(9, num(ev.v)));
         return;
@@ -9143,10 +9200,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!sh) return null;
     const crowns = countOf(items, "coin_crown");
     return {
-      id: sh.id, name: sh.name, buys: sh.buys,
+      id: sh.id, name: sh.name + (sh.id === "hf_corrin" ? corrinStock.sign() : ""), buys: sh.buys,
       stock: sh.stock.map(([it, price]) => {
         const p = price ?? ITEMS[it]?.value ?? 1;
-        return { id: it, name: item(it).name, price: p, ok: crowns >= p };
+        return { id: it, name: item(it).name + (sh.id === "hf_corrin" ? corrinStock.tail(it) : ""), price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
       }),
       sell: sh.buys
         ? items
@@ -9173,22 +9230,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function buy(itemId: string, n: number) {
     if (!shopId || healFull(itemId, n)) return;
+    // Corrin sells only what is on the counter (hearthfen-stock.ts)
+    const corrin = shopId === "hf_corrin", answered = corrin ? corrinStock.hold(itemId, n, hour) : undefined;
+    if (answered === null) return say("Corrin: “Sold out. There’s more at dawn.”");
     rpc<{ items: StackJson[]; crowns: number }>("vm_buy", { p_shop: shopId, p_item: itemId, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (corrin) corrinStock.sold(itemId, n, hour);
         say(`Bought ${n > 1 ? n + " " : ""}${item(itemId).name}`);
       })
-      .catch(netError);
+      .catch(netError)
+      .finally(() => answered?.());
   }
 
   function sell(uid: string, n: number) {
     if (!shopId) return;
-    const s = items.find((x) => x.uid === uid);
+    const s = items.find((x) => x.uid === uid), corrin = shopId === "hf_corrin";
     rpc<{ items: StackJson[]; crowns: number }>("vm_sell", { p_shop: shopId, p_uid: uid, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (s && corrin) corrinStock.bought(s.def, n, hour); // back out on his counter
         if (s) say(`Sold ${n > 1 ? n + " " : ""}${item(s.def).name}`);
       })
       .catch(netError);
@@ -9899,6 +9962,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
     /** test hook: where The Second Bell stands (world/second-bell.ts) */
     secondBell: () => secondBell?.state() ?? null,
+    yard: () => world?.yard.tumble.bodies.map((b) => [...b.p, ...b.q].map((v) => Math.round(v * 1000) / 1000)) ?? null,
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),
@@ -10073,6 +10137,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const n = npcs.find((x) => x.def.id === id);
       return n ? { x: n.x, z: n.z } : null;
     },
+    /** background villagers of this zone: who, where, doing what */
+    villagers: () => crowds.get(P.zone)?.roll() ?? [],
+    /** let the villagers live `seconds` of the day at once, clock and all, against the real walls */
+    villagePass: (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        hour = (hour + 0.05 / 90) % 24;
+        crowds.get("over")?.update(0.05, hour >= 21 || hour < 5.6, P.zone === "over", groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, world!.lamps);
+      }
+    },
+    /** where a lantern is burning in the overworld */
+    lampsLit: () => world?.lamps.map((l) => [l.x, l.z]) ?? [],
+    /** true where a person cannot stand in Hearthfen (a wall, a post, a fence) */
+    solid: (x: number, z: number) => world?.col.hit(x, z, 0.3) ?? false,
     nodes: (kind: string) => (world ? world.nodes.filter((n) => !n.seam && n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
     anchors: () => (world ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: dun ? Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) : null } : null),
     swing: (heavy: boolean) => {

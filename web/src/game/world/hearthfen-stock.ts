@@ -25,37 +25,118 @@ export const UNITS: readonly { mesh: string; item: Item; n: number }[] = ([
 /** The stall stands shut for nearly twelve game hours (90 s each): gone for eleven, you may have missed the whole night. */
 export const AWAY_MS = 11 * 90_000;
 
+/** The hour a new morning's goods are out: resting through a night wakes you at 6.6. */
+const DAWN = 6.5;
+/** The most the clock ever jumps on (resting from dusk to dawn): more than this is it being put right, backwards. */
+const SKIP = 13;
+
 export class Stock {
   /** `kept`: the name it is remembered by over a reload; none, and it is not. */
   private kept?: string;
   constructor(kept?: string) { this.kept = kept; }
   private owner = "";
-  private keep() { if (this.kept) note(this.kept, this.left); }
+  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen, back: this.back }); }
+  /** How many of what is on the counter came from you. */
+  private back: Partial<Record<Item, number>> = {}; // kept oldest sale first
+  /** What the chalkboard names: the last thing you sold him that is still marked on the counter. */
+  latest(): Item | undefined {
+    this.sync();
+    return (Object.keys(this.back) as Item[]).reverse().find((i) => this.back[i]);
+  }
+  /** The last game hour it was told. */
+  private seen?: number;
+  /** Told the hour as the clock moves, so a dawn is seen once however it came: waited for, or slept through. */
+  tick(hour: number) {
+    this.sync(); // the hour last seen must be this character's own
+    const from = this.seen;
+    if (from === undefined) return void (this.seen = hour);
+    const gone = (hour - from + 24) % 24, toDawn = (DAWN - from + 24) % 24;
+    if (gone >= 23) return; // a hair backwards: keep what was seen, so dawn is not crossed twice
+    this.seen = hour;
+    if (toDawn > 0 && gone >= toDawn && gone <= SKIP) this.restock();
+  }
   /** Another character may be playing in the same tab: theirs is another note. */
   sync() { if (this.kept && this.owner !== whose()) this.load(); }
   /** As the character left it, unless a night has passed since. */
   load() {
+    this.seen = undefined;
     this.owner = whose();
     this.restock(false); // full, without writing over the note
     const n = this.kept ? recall(this.kept) : undefined;
     if (!n || n.age > AWAY_MS) return;
+    if (typeof n.v.hour === "number" && n.v.hour >= 0 && n.v.hour < 24) this.seen = n.v.hour;
     for (const item of ITEMS) {
       const q = n.v[item];
       if (typeof q === "number" && Number.isInteger(q) && q >= 0 && q <= STOCK[item]) this.left[item] = q;
     }
+    // in the order they were kept, so the newest sale is still the newest
+    for (const [k, b] of Object.entries((n.v.back ?? {}) as Record<string, unknown>)) {
+      const item = ITEMS.find((i) => i === k);
+      if (item && typeof b === "number" && Number.isInteger(b) && b > 0 && b <= this.left[item]) this.back[item] = b;
+    }
   }
   left: Record<Item, number> = { ...STOCK };
+  private asked: Partial<Record<Item, number>> = {};
+  /** Ask for `n` before the sale is sent: null if the counter has not got them, counting sales not yet answered.
+   * Call what it returns once the answer is in. */
+  hold(item: string, n: number, hour?: number): (() => void) | null {
+    if (!(item in STOCK)) return () => {};
+    this.sync();
+    if (hour !== undefined) this.tick(hour);
+    const k = item as Item, waiting = this.asked[k] ?? 0;
+    if (n > this.left[k] - waiting) return null;
+    this.asked[k] = waiting + n;
+    return () => { this.asked[k] = (this.asked[k] ?? 0) - n; };
+  }
   private night = false;
   private dirty = false;
-  sold(item: string, n: number) {
+  /** Is there one left to buy: what the shop window greys its button by. */
+  has(item: string, hour: number) {
+    const done = this.hold(item, 1, hour);
+    done?.();
+    return done !== null;
+  }
+  /** What the shop window writes after a name: how many are on the counter. */
+  tail(item: string) {
+    if (!(item in STOCK)) return "";
+    this.sync();
+    const left = this.left[item as Item];
+    if (!left) return " · sold\u00a0out";
+    // the count wraps as one on a phone
+    return this.back[item as Item] ? ` · restocked · ${left}\u00a0on\u00a0counter` : ` · ${left}\u00a0left`;
+  }
+  /** And after the stall's own name, once anything has gone: when to come back. */
+  sign() {
+    this.sync();
+    return ITEMS.some((i) => !this.left[i]) ? " · more at dawn" : "";
+  }
+  sold(item: string, n: number, hour?: number) {
+    if (hour !== undefined) this.tick(hour);
     if (!(item in STOCK) || !(n > 0)) return;
     this.sync();
     this.left[item as Item] = Math.max(0, this.left[item as Item] - Math.floor(n));
+    this.back[item as Item] = Math.max(0, (this.back[item as Item] ?? 0) - Math.floor(n));
+    this.dirty = true;
+    this.keep();
+  }
+  /** What Corrin buys from you goes back out, if it is a thing he lays out and there is room. */
+  bought(item: string, n: number, hour?: number) {
+    if (hour !== undefined) this.tick(hour);
+    if (!(item in STOCK) || !(n > 0)) return;
+    this.sync();
+    const k = item as Item;
+    const was = this.left[k];
+    this.left[k] = Math.min(STOCK[k], was + Math.floor(n));
+    if (this.left[k] === was) return void this.keep();
+    const mine = (this.back[k] ?? 0) + this.left[k] - was;
+    delete this.back[k]; // to the end: the newest
+    this.back[k] = mine;
     this.dirty = true;
     this.keep();
   }
   restock(save = true) {
     this.left = { ...STOCK };
+    this.back = {};
     this.night = false;
     this.dirty = true;
     if (save) this.keep();
@@ -65,7 +146,7 @@ export class Stock {
   clock(closing: Closing, gap: number) {
     const stowed = closing.done("goods") === 1;
     const morning = gap > AWAY_MS || (this.night && !stowed);
-    if (morning) this.restock();
+    if (morning && (gap > AWAY_MS || this.seen === undefined)) this.restock(); // else tick() has it
     if (stowed) this.night = true;
     return morning;
   }
@@ -112,4 +193,62 @@ export function buildTags(uv: readonly [number, number, number, number], on: Mat
   };
   pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
   return { geo, corners, pose };
+}
+
+/** The chalkboard's faces, in the order they are painted: nothing yet, then each thing he lays out. */
+export const BOARD_FACES: readonly (Item | null)[] = [null, ...ITEMS];
+/** Where it hangs on the stall, clear of the right-hand post, and its size. */
+export const BOARD = { x: 2.05, y: 1.4, z: 0.92, w: 0.98, h: 0.74 } as const;
+
+/** The chalkboard, as corners of the village's signs mesh: two cords and a back, then one face per entry of
+ * BOARD_FACES, all but the matching one folded away. `uv` is the painted strip, `dot` a plain white texel. */
+export function buildBoard(uv: readonly [number, number, number, number], dot: readonly [number, number], on: Matrix4, stock: Stock = corrinStock) {
+  const quad = new PlaneGeometry(1, 1).toNonIndexed(), spot = quad.getAttribute("position"), tex = quad.getAttribute("uv");
+  const face = new Vector3(0, 0, 1).applyMatrix3(new Matrix3().setFromMatrix4(on)), p = new Vector3();
+  const position: number[] = [], normal: number[] = [], color: number[] = [], uvs: number[] = [];
+  const add = (x: number, y: number, z: number, w: number, h: number, rgb: readonly [number, number, number], side = 1) => {
+    for (let k = 0; k < spot.count; k++) {
+      p.set(x + spot.getX(k) * w * side, y + spot.getY(k) * h, z).applyMatrix4(on);
+      position.push(p.x, p.y, p.z);
+      normal.push(face.x * side, face.y * side, face.z * side);
+      color.push(...rgb);
+      uvs.push(dot[0], dot[1]);
+    }
+  };
+  const top = BOARD.y + BOARD.h / 2;
+  for (const side of [1, -1]) {
+    for (const dx of [-0.3, 0.3]) add(BOARD.x + dx, top + 0.11, BOARD.z, 0.025, 0.22, [0.12, 0.08, 0.05], side);
+    add(1.98, top + 0.23, BOARD.z, 1.12, 0.06, [0.14, 0.09, 0.05], side); // the arm they hang from, out of the post
+  }
+  add(BOARD.x, BOARD.y, BOARD.z - 0.01, BOARD.w, BOARD.h, [0.16, 0.1, 0.06], -1);
+  const fixed = position.length / 3;
+  BOARD_FACES.forEach((_, f) => {
+    add(BOARD.x, BOARD.y, BOARD.z, BOARD.w, BOARD.h, [1, 1, 1]);
+    for (let k = 0; k < spot.count; k++) {
+      const i = (fixed + f * spot.count + k) * 2;
+      uvs[i] = uv[0] + ((f + tex.getX(k)) * uv[2]) / BOARD_FACES.length;
+      uvs[i + 1] = uv[1] + tex.getY(k) * uv[3];
+    }
+  });
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(position, 3));
+  geo.setAttribute("normal", new Float32BufferAttribute(normal, 3));
+  geo.setAttribute("color", new Float32BufferAttribute(color, 3));
+  geo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  const pose = (at: BufferAttribute, nor: BufferAttribute, first: number) => {
+    const want = BOARD_FACES.indexOf(stock.latest() ?? null);
+    let i = first + fixed;
+    BOARD_FACES.forEach((_, f) => {
+      for (let k = 0; k < spot.count; k++, i++) {
+        p.set(BOARD.x, BOARD.y, BOARD.z);
+        if (f === want) p.set(BOARD.x + spot.getX(k) * BOARD.w, BOARD.y + spot.getY(k) * BOARD.h, BOARD.z);
+        p.applyMatrix4(on);
+        at.setXYZ(i, p.x, p.y, p.z);
+        nor.setXYZ(i, face.x, face.y, face.z);
+      }
+    });
+    for (const a of [at, nor]) { a.addUpdateRange((first + fixed) * 3, (i - first - fixed) * 3); a.needsUpdate = true; }
+  };
+  pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
+  return { geo, corners: position.length / 3, fixed, pose };
 }

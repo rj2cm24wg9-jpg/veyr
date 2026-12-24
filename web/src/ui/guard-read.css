@@ -43,4 +43,111 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
   .vm-guard-read:is(.is-open, .is-won, .is-flee) strong { font-size: var(--fs-h3); }
   .vm-guard-read:is(.is-open, .is-flee) span { display: none; } /* the lit button says the rest */
 }
+/* a deed's banner crosses the middle of the screen for five seconds: it thins while the next blow is on its way */
+body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
+@media (pointer: fine) and (min-height: 600px) and (max-height: 800px) { #root .vm-banner { top: max(20%, 156px); } } /* clear of the hint */
+
+/* Phones: the star, the plaque, the hint and the interaction button each have a lane (scripts/ui-layout.mjs sizes).
+   Landscape: the hint hangs under the vitals, the plaque sits between the button and the item bar. */
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse) {
+  .vm-guard-read { bottom: calc(58px + var(--sab)); gap: 3px; padding: 4px 12px 5px; }
+  #root:not(:has(.vm-boss)) .vm-tip {
+    top: calc(106px + var(--sat));
+    left: calc(107px + var(--sal));
+    width: 190px;
+    box-sizing: border-box;
+    padding: 6px 10px;
+  }
+  /* a party lengthens the vitals: the hint stands beside them */
+  #root:has(.vm-party):not(:has(.vm-boss)) .vm-tip { left: calc(272px + var(--sal)); width: 150px; }
+  /* a deed's banner hangs under the messages, small enough to leave the fight in view */
+  #root .vm-banner { top: calc(126px + var(--sat)); }
+  #root .vm-banner div { padding: 3px 24px; font-size: 24px; letter-spacing: 0.16em; }
+  #root .vm-banner small { margin-top: 3px; max-width: 44vw; font-size: var(--fs-small); line-height: 1.2; }
+}
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
+  /* too narrow for a banner between the messages and the buttons: it goes under the map, right of lock and over block */
+  #root .vm-banner { top: calc(151px + var(--sat)); left: auto; right: calc(6px + var(--sar)); width: 182px; transform-origin: 60%; background: rgba(20, 17, 14, 0.62); border-radius: var(--r-sm); }
+  #root .vm-banner div { display: block; padding: 2px 0; font-size: 15px; line-height: 1.15; letter-spacing: 0.03em; background: none; }
+  #root .vm-banner small { margin: 0; padding: 2px 4px 3px; max-width: none; line-height: 1.15; text-wrap: balance; }
+}
+@media (orientation: landscape) and (max-height: 370px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
+  #root .vm-banner { top: calc(149px + var(--sat)); }
+  #root .vm-banner div { padding: 1px 0; font-size: 13px; letter-spacing: 0; }
+  #root .vm-banner small { padding: 1px 1px 2px; line-height: 1.05; }
+}
+/* a second row of items takes the plaque's lane: it moves over beside the stick, or under the vitals */
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 800px) and (pointer: coarse) {
+  #root:has(.vm-hot-slot:nth-child(9 of :not(.is-empty))) .vm-guard-read { left: calc(166px + var(--sal)); bottom: calc(108px + var(--sab)); transform: none; }
+}
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
+  #root:has(.vm-hot-slot:nth-child(6 of :not(.is-empty))) .vm-guard-read { left: calc(12px + var(--sal)); top: calc(106px + var(--sat)); bottom: auto; transform: none; }
+  #root:has(.vm-guard-read):has(.vm-hot-slot:nth-child(6 of :not(.is-empty))) .vm-tip { top: calc(168px + var(--sat)); left: calc(127px + var(--sal)); width: 230px; padding: 4px 8px; }
+  #root:has(.vm-guard-read):has(.vm-hot-slot:nth-child(6 of :not(.is-empty))) .vm-tip b { display: inline; margin-right: 6px; }
+}
+@keyframes vm-banner-fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }
+/* Portrait, from the top: the fight, a message, the plaque, then the hint beside the interaction button. Measured from
+   the bottom, so nothing here reaches the buttons, whatever the notch or the browser's bars take. */
+@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
+  .vm-guard-read { bottom: calc(246px + var(--sab)); gap: 3px; padding: 4px 12px 5px; }
+  .vm-guard-read:is(.is-open, .is-won, .is-flee) strong { font-size: var(--fs-h3); }
+  #root .vm-tip {
+    top: auto;
+    bottom: calc(188px + var(--sab));
+    left: calc((100vw + 46px + var(--sal) - var(--sar)) / 2);
+    width: calc(100vw - 78px - var(--sal) - var(--sar));
+    max-width: none;
+    box-sizing: border-box;
+    padding: 4px 8px;
+    border-radius: var(--r-md);
+    font-size: var(--fs-small);
+    line-height: 1.2;
+  }
+  #root .vm-tip b { display: inline; margin-right: 6px; }
+  /* with the button up the hint takes the plaque's place, and squeezes in beside the button only while the plaque is there */
+  #root:has(.vm-prompt) .vm-tip { bottom: calc(252px + var(--sab)); }
+  #root:has(.vm-prompt):has(.vm-guard-read) .vm-tip {
+    bottom: calc(188px + var(--sab));
+    left: calc((100vw - 92px + var(--sal) - var(--sar)) / 2);
+    width: calc(100vw - 216px - var(--sal) - var(--sar));
+    padding: 2px 6px;
+    line-height: 1.12;
+  }
+  #root:has(.vm-prompt):has(.vm-guard-read) .vm-tip b { margin-right: 4px; letter-spacing: 0.06em; }
+  /* a long name on the button leaves no room there: the hint waits the two seconds out */
+  #root:has(.vm-guard-read.by-long-prompt) .vm-tip { visibility: hidden; }
+  #root:has(:is(.vm-guard-read, .vm-tip)) .vm-rotate { visibility: hidden; }
+  /* a deed, a level, a find: in the column under the map, beside the objective instead of across it */
+  #root .vm-banner { top: calc(200px + var(--sat)); left: auto; right: calc(6px + var(--sar)); width: calc(38vw - 26px); background: rgba(20, 17, 14, 0.62); border-radius: var(--r-sm); }
+  #root .vm-banner div {
+    display: block;
+    padding: 2px 0;
+    background: none;
+    font-size: clamp(13px, 4.2vw, 18px);
+    line-height: 1.15;
+    letter-spacing: 0.06em;
+    text-wrap: balance;
+  }
+  #root .vm-banner small { margin: 0; padding: 2px 2px 3px; max-width: none; font-size: var(--fs-small); line-height: 1.15; text-wrap: balance; }
+  /* a boss's bar takes the width and puts the map away: the banner has the map's place */
+  #root:has(.vm-boss) .vm-banner { top: calc(101px + var(--sat)); }
+}
+/* a short screen has no room for a message under the fight: it goes between the vitals and the compass */
+@media (orientation: portrait) and (max-width: 600px) and (max-height: 779px) and (pointer: coarse) {
+  #root .vm-toast.vm-toast:not(.vm-build-toast) { top: calc(150px + var(--sat)); bottom: auto; left: calc((100vw - 94px + var(--sal) - var(--sar)) / 2); max-width: calc(100vw - 118px - var(--sal) - var(--sar)); padding: 4px 8px; font-size: var(--fs-small); line-height: 1.2; }
+  #root:has(.has-party) .vm-toast.vm-toast:not(.vm-build-toast) { top: calc(222px + var(--sat)); animation-name: vm-banner-fade; } /* nor to slide: the compass is 1px below */
+  /* with a party the message comes down as far as the banner: the banner makes way */
+  #root:has(.vm-top.has-party) .vm-banner { top: calc(265px + var(--sat)); animation-name: vm-banner-fade; } /* no room to swell */
+  /* the longest of them must still end above the plaque, or a boss's bar */
+  #root:has(:is(.vm-top.has-party, .vm-boss)) .vm-banner div { padding: 1px 0; font-size: clamp(13px, 3.8vw, 15px); line-height: 1.1; }
+  #root:has(:is(.vm-top.has-party, .vm-boss)) .vm-banner small { padding: 1px 2px 2px; line-height: 1.05; }
+  #root:has(.vm-boss):not(:has(.has-party)) .vm-toast.vm-toast:not(.vm-build-toast) { left: calc(31vw + 5px + var(--sal)); max-width: calc(62vw - 4px); }
+}
+/* shorter still, with a party, the two would meet: the plaque stands left of the banner's column */
+@media (orientation: portrait) and (max-width: 600px) and (max-height: 655px) and (pointer: coarse) {
+  #root:has(.vm-top.has-party) .vm-guard-read { left: calc(8px + var(--sal)); bottom: calc(250px + var(--sab)); transform: none; gap: 1px; padding: 1px 8px; line-height: 1.1; }
+}
+@media (orientation: portrait) and (max-width: 600px) and (min-height: 780px) and (pointer: coarse) {
+  #root .vm-toast.vm-toast:not(.vm-build-toast) { top: auto; bottom: calc(314px + var(--sab)); }
+}
 @media (prefers-reduced-motion: reduce) { .vm-guard-read b { transition: none !important; } }

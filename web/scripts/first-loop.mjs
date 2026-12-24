@@ -2,6 +2,8 @@
 // --beat wolves plays the one after it instead, from Sera's first word to the hide by the board (it is handed the knife).
 // --beat copper goes on from there: a Stone Pick at the bench, copper out of the creek, Mara, and her lantern by the board.
 // --beat sword starts as Mara is paid (handed the pick and her copper): copper again, wood and flint, her forge, and the castle road.
+// --beat newcomer is one run with nothing handed over after the knife: the chest at home, Sera's wolves before any pick, then Mara,
+//   the sword and the cap. The first-pick trail (ui/ToyLead.tsx) must stand down once her errand asks for the pick.
 // --beat cap starts as the sword is made: Sera, a fibre, the bench, and a Leather Cap on the head.
 // --beat castle starts armed (handed the sword): the forest road, the brass weight, the rocking horse, Cookie, and the board again.
 // --beat penn is Old Penn's errand, picked off the board as soon as Tanic is answered: the hives, four fibre, and the shelf of honey.
@@ -51,7 +53,7 @@ async function expect(title, step, needs = []) {
   const overlaps = () => page.evaluate(() => {
     const b = (s) => document.querySelector(s)?.getBoundingClientRect(), c = b(".vm-loop"), bad = [];
     if (c.left < 0 || c.right > innerWidth || c.top < 0 || c.bottom > innerHeight) bad.push("off screen");
-    for (const s of [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright"]) { const o = b(s); if (o && c.left < o.right && o.left < c.right && c.top < o.bottom && o.top < c.bottom) bad.push("over " + s); }
+    for (const s of [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright", ".vm-meal", ".vm-toy"]) { const o = b(s); if (o && c.left < o.right && o.left < c.right && c.top < o.bottom && o.top < c.bottom) bad.push("over " + s); }
     return bad;
   });
   // a new bar in the vitals pushes the card down as it arrives: judge where it comes to rest
@@ -134,13 +136,14 @@ async function handKnife() {
   await V("give", "wpn_stone_knife", 1);
 }
 /** Every wolf by the game's own rules: struck down, then knelt by and dressed. */
-async function playWolves() {
+async function playWolves(atHome = async () => {}) {
   await V("god", true);
   await talkTo("tanic"); await handKnife();
   if (!before) { await expect("Equip your weapon", 4); await quiet(); await shot("w0-equip"); await tapCard("Equip it"); }
   await expect("Return to Tanic", 5);
   await talkTo("tanic");
   await until(async () => /Sera/.test((await V("objective")).text ?? ""), "Sera's work is next");
+  await atHome();
   if (!before) { await readBoard(); await closeBoard(); } // Tanic's good news is acknowledged
   await V("teleport", 1.5, 2, "over"); await V("face", 0); await V("step", 10);
   await expect("Speak to Sera", 1); await quiet(); await shot("w1-speak");
@@ -163,7 +166,7 @@ async function playWolves() {
   assert.match(await page.locator(".vm-nb-won").innerText(), /Second notice answered/);
   await page.screenshot({ path: `${out}/${only}-wolves-w6-board.png` });
   await closeBoard();
-  await expect("Gather flint", 1, ["Flint 0/3", "Wood 0/2", "Fibre 0/1"]); // the next beat takes over at once
+  await expect("Gather flint", 1, ["Flint 0/3", `Wood ${await count("mat_wood")}/2`, `Fibre ${await count("mat_fibre") ? 1 : 0}/1`]); // the next beat takes over at once
 }
 /** As far as Sera's thanks. */
 async function untilSera() {
@@ -195,6 +198,10 @@ async function playSword() {
   await until(async () => /Speak to Mara/.test((await V("objective")).text ?? ""), "Mara's work is next");
   await talkTo("mara"); await until(async () => /four copper/.test((await V("objective")).text ?? ""), "it is taken");
   await talkTo("mara"); await expect("Third notice done", 5); await V("step", 60); await expect("Third notice done", 5);
+  await swordOn();
+}
+/** The road on from Mara paid: copper again, wood and flint, her forge. */
+async function swordOn() {
   const needs = async () => [`Copper ${Math.min(5, await count("mat_copper"))}/5`, `Wood ${Math.min(1, await count("mat_wood"))}/1`, `Flint ${Math.min(1, await count("mat_flint"))}/1`];
   if (!before) {
     await readBoard();
@@ -206,7 +213,9 @@ async function playSword() {
   }
   await toSpot("copper", 5); await expect("Gather copper", 1, await needs()); await quiet(); await shot("s1-gather");
   await gather("copper", "mat_copper", 5); await expect("Gather wood", 1, await needs());
-  await gather("wood", "mat_wood", 1); await expect("Make a Copper Sword", 2, await needs());
+  await gather("wood", "mat_wood", 1);
+  if (!(await count("mat_flint"))) { await expect("Gather flint", 1, await needs()); await gather("flint", "mat_flint", 1); }
+  await expect("Make a Copper Sword", 2, await needs());
   await V("teleport", 5, 0, "over"); await V("face", 0.7); await V("step", 10); await quiet(); await shot("s2-forge");
   await V("teleport", 8.4, 4.4, "over"); await V("step", 10);
   await craft("Copper Sword", "wpn_copper_sword");
@@ -243,6 +252,10 @@ async function playCap() {
     await slip.locator("button", { hasText: "Put it back" }).click(); await closeBoard(); await expect("Find Cookie's Castle", 1);
     await readBoard(); await slip.locator("button", { hasText: "Show on objective line" }).click(); await closeBoard();
   }
+  await capOn();
+}
+/** From Sera having hides to talk about to the cap on the head. */
+async function capOn(at = {}) {
   await V("teleport", 0, 14, "over"); await V("face", 0); await V("step", 10); await expect("Speak to Sera", 1); await quiet(); await shot("h1-speak");
   const said = [];
   for (let i = 0; i < 60 && (await V("state")).mode !== "talk"; i++) { if (i % 6 === 0) { const n = await V("npc", "sera"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 2); } await V("step", 5); await V("interact"); await page.waitForTimeout(60); }
@@ -251,12 +264,17 @@ async function playCap() {
     await onward(); await page.waitForTimeout(250);
   }
   note("Sera says:", said.join(" / "));
-  if (!before) { assert.match(said.join(" "), /cover your head.*Those hides I paid you/); await expect("Gather fibre", 2, ["Leather 2/2", "Fibre 0/1"]); }
-  await toSpot("fibre", 5); await V("step", 10); await quiet(); await shot("h3-fibre");
-  await gather("fibre", "mat_fibre", 1); await expect("Make a Leather Cap", 3, ["Leather 2/2", "Fibre 1/1"]);
+  if (!before) assert.match(said.join(" "), /cover your head.*Those hides I paid you/);
+  if (!(await count("mat_fibre"))) {
+    if (!before) await expect("Gather fibre", 2, ["Leather 2/2", "Fibre 0/1"]);
+    await toSpot("fibre", 5); await V("step", 10); await quiet(); await shot("h3-fibre");
+    await gather("fibre", "mat_fibre", 1);
+  }
+  await expect("Make a Leather Cap", 3, ["Leather 2/2", "Fibre 1/1"]);
   await V("teleport", 5, 6, "over"); await V("face", 0.2); await V("step", 10); await quiet(); await shot("h4-bench");
   await V("teleport", 7.6, 13, "over"); await V("step", 10);
   if (before) { await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await tipless(); await shot("h6-dressed"); return; }
+  await at.before?.();
   if (only === "portrait") { // one that was found instead: it waits in the bag for a tap
     await V("give", "arm_leather_head", 1); await expect("Put on your armour", 3); await quiet(); await shot("h5-wear"); await tapCard("Put it on");
   } else { await shot("h5-make"); await craft("Leather Cap", "arm_leather_head"); }
@@ -433,6 +451,10 @@ async function playLost() {
 }
 async function playCopper() {
   await untilSera();
+  await errand();
+}
+/** From Sera paid to Mara paid: the pick, the creek, her forge. */
+async function errand() {
   if (!before) {
     await readBoard();
     const top = page.locator(".vm-nb-note.is-now"), words = await top.innerText();
@@ -443,8 +465,8 @@ async function playCopper() {
   const needs = async () => [`Flint ${Math.min(3, await count("mat_flint"))}/3`, `Wood ${Math.min(2, await count("mat_wood"))}/2`, `Fibre ${Math.min(1, await count("mat_fibre"))}/1`];
   await toSpot("flint", 6); await expect("Gather flint", 1, await needs()); await quiet(); await shot("c1-gather");
   await gather("flint", "mat_flint", 3); await expect("Gather wood", 1, await needs());
-  await gather("wood", "mat_wood", 2); await expect("Gather fibre", 1, await needs());
-  await gather("fibre", "mat_fibre", 1);
+  await gather("wood", "mat_wood", 2);
+  if (!(await count("mat_fibre"))) { await expect("Gather fibre", 1, await needs()); await gather("fibre", "mat_fibre", 1); } // the chest may have covered it
   await V("teleport", 6.6, 7, "over"); await V("face", 0); await V("step", 10); await expect("Make a Stone Pick", 2, await needs()); await shot("c2-bench");
   await V("teleport", 6.6, 12.4, "over"); await V("step", 10);
   await craft("Stone Pick", "wpn_stone_pick");
@@ -466,17 +488,131 @@ async function playCopper() {
 }
 /** Let a banner pass, so a picture shows the game under it. */
 const quiet = () => until(async () => !(await page.locator(".vm-banner").count()), "the banner passes");
-const tipless = () => until(async () => !(await page.locator(".vm-tip").count()), "the tip passes");
+const tipless = () => until(async () => !(await page.locator(".vm-tip").count()), "the tip passes", 30);
 async function until(ok, what, steps = 8) {
   for (let i = 0; i < 90; i++) { if (await ok()) return; await V("step", steps); await page.waitForTimeout(90); }
   assert.fail(what);
+}
+const FIRE = { x: -11, z: 53 };
+const trail = () => page.evaluate(() => [...document.querySelectorAll(".vm-toy")].map((c) => c.textContent).join(" "));
+/** A player who opens the chest, leaves the pick for later and goes after the wolves first. */
+async function playNewcomer() {
+  // supper waits for the armour: note any sight of its card until the cap is on
+  await page.evaluate(() => new MutationObserver(() => { if (document.querySelector(".vm-meal")) window.__supper = true; const t = document.querySelector(".vm-loop b")?.textContent ?? ""; if (/wolves|wolf|Return to Sera/i.test(t) && document.querySelector(".vm-toy b")?.textContent === "A stone pick") window.__twoAsks = t; }).observe(document.body, { childList: true, subtree: true }));
+  await playWolves(async () => {
+    await V("teleport", -7, -14.3, "over"); await V("face", -Math.PI / 2 - 0.5); await V("step", 40);
+    await until(async () => (await V("prompt")) === "Open your chest", "the chest can be opened", 30);
+    await page.waitForTimeout(6000); await V("step", 10); await V("interact"); await V("step", 10);
+    await until(async () => (await count("mat_fibre")) === 2, "the chest is opened", 30);
+    await until(async () => /A stone pick/.test(await trail()), "the pick trail starts", 60); note("ok: pick trail started");
+  });
+  assert.equal(await page.evaluate(() => window.__twoAsks ?? ""), "", "no pick card while the wolves are in hand");
+  await until(async () => /Stone Pick/.test((await V("objective")).text ?? ""), "Mara's errand asks for the pick");
+  await until(async () => !/pick/i.test(await trail()), "the trail stands down", 30);
+  assert.equal(await page.locator(".vm-loop").count(), 1); await quiet(); await shot("n1-one-ask"); note("ok: one ask for the pick");
+  await errand();
+  assert.doesNotMatch(await trail(), /pick/i, "no detour to stone afterwards");
+  await swordOn();
+  await capOn({ before: async () => { assert.ok((await count("mat_meat")) > 0, "there is meat for supper"); assert.equal(await page.evaluate(() => !!window.__supper), false, "no supper card before the armour"); note("ok: no supper card up to the cap"); } });
+  await until(async () => (await page.locator(".vm-meal").count()) === 1, "supper is put to them once dressed", 30);
+  await quiet(); await shot("n2-supper"); note("ok: supper once dressed", await page.locator(".vm-meal").innerText());
+  await supper();
+  await fireside();
+  await firstDawn();
+}
+/** The supper step by step, then the night and the morning after (systems/first-dawn.ts). */
+async function supper() {
+  const meal = (t) => until(async () => (await page.evaluate(() => document.querySelector(".vm-meal-title")?.textContent)) === t, `supper says "${t}"`, 8).then(() => note("ok:", t));
+  if (!(await count("mat_wood"))) await gather("wood", "mat_wood", 1);
+  if ((await V("state")).mode === "bag") await V("press", "bag");
+  const atFire = async () => { await V("teleport", FIRE.x - 1.7, FIRE.z - 1.6, "over"); await V("face", 0.35); await V("step", 30); };
+  await meal("Stir up the hunters' fire"); await atFire(); await V("interact"); await V("step", 30);
+  // the chest's bandages and Mara's fill the pouch: nothing more to carry until one is used on a wound
+  await meal("Make room for the roast"); await shot("d0-full");
+  await V("god", false);
+  // any lost health will do: armoured and fed, a bite is small and soon mends, so look after every few steps
+  let bitten = false;
+  for (let i = 0; i < 60 && !bitten; i++) {
+    const w = (await wild()).find((m) => m.alive); assert.ok(w, "a wolf is about");
+    await V("teleport", w.x, w.z - 1.5, "over");
+    for (let k = 0; k < 9 && !bitten; k++) { await V("step", 10); const p = await V("hungerTest"); bitten = p.hp < p.maxHp; }
+    await page.waitForTimeout(150);
+  }
+  assert.ok(bitten, `a wolf has bitten ${JSON.stringify(await V("hungerTest"))}`);
+  await V("god", true);
+  const bandages = await count("cons_bandage");
+  await V("press", "heal"); await V("step", 20);
+  await until(async () => (await count("cons_bandage")) === bandages - 1, "a bandage is used", 20);
+  await atFire(); await meal("Roast the meat"); await V("interact"); await page.waitForSelector(".vm-panel.bag");
+  const tab = (re) => page.evaluate((r) => [...document.querySelectorAll(".vm-panel.bag button, .vm-tabs button")].find((b) => new RegExp(r).test(b.textContent.trim()))?.click(), re);
+  await tab("^Craft");
+  const cook = 'button[aria-label^="Craft Roast Meat"]:not([disabled])';
+  await page.waitForSelector(cook, { timeout: 60000 });
+  // as in craft(): the realm is slow to believe a jump across the map, so ask again until it has
+  for (let i = 0; i < 100 && !(await count("cons_roast")); i++) { if (i % 10 === 0) await page.evaluate((q) => document.querySelector(q)?.click(), cook); await page.waitForTimeout(150); }
+  assert.equal(await count("cons_roast"), 1, "the roast is cooked");
+  await V("press", "bag"); await V("step", 10); await meal("Eat while it's hot");
+  await V("press", "bag"); await page.waitForSelector(".vm-panel.bag"); await tab("^Backpack$");
+  await page.getByRole("button", { name: "Roast Meat", exact: true }).first().evaluate((e) => e.click());
+  await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => b.textContent.trim() === "Eat")?.click());
+  await until(async () => (await count("cons_roast")) === 0, "the roast is eaten");
+  await V("press", "bag"); await V("step", 10);
+  await until(async () => (await page.locator(".vm-meal").count()) === 0, "the supper card leaves once eaten");
+}
+/** Every guide card on screen: there should only ever be the one. */
+const cards = () => page.evaluate(() => [".vm-loop", ".vm-meal", ".vm-toy"].filter((q) => [...document.querySelectorAll(q)].some((e) => e.getClientRects().length)));
+/** The first night by the fire: a wolf prowls past the light and hunting wolves leave you be inside it, not outside. */
+async function fireside() {
+  const health = async () => { const p = await V("hungerTest"); return p.maxHp - p.hp; };
+  const heard = async (re) => { for (let i = 0; i < 40 && !(await page.getByText(re).count()); i++) { await V("step", 6); await page.waitForTimeout(60); } assert.ok(await page.getByText(re).count(), String(re)); };
+  await V("teleport", FIRE.x - 1.7, FIRE.z - 1.6, "over"); await V("face", 0.35); await V("camDistance", 9);
+  await heard(/wolf prowls past the firelight/); note("ok: told of the prowler");
+  await V("god", false); await V("spawnTest", "wolf", 2);
+  for (let i = 0; i < 60; i++) { await V("step", 10); assert.equal(await health(), 0, `no bite inside the firelight (look ${i})`); if (i % 10 === 0) await page.waitForTimeout(120); }
+  note("ok: two hunting wolves, ten seconds by the fire, no bite"); await shot("f1-fireside");
+  await V("teleport", FIRE.x - 14, FIRE.z - 4, "over"); await heard(/wolves are bold again/);
+  let bitten = false;
+  for (let i = 0; i < 90 && !bitten; i++) { await V("step", 10); bitten = (await health()) > 0; if (i % 10 === 0) await page.waitForTimeout(120); }
+  assert.ok(bitten, "out of the light the wolves bite"); note("ok: bitten out of the light"); await shot("f2-outside");
+  await V("god", true); await V("camDistance", 6);
+}
+async function firstDawn() {
+  const title = () => page.evaluate(() => document.querySelector(".vm-loop b")?.textContent ?? "");
+  const says = async (t) => { for (let i = 0; i < 150 && (await title()) !== t; i++) { await V("step", 4); await page.waitForTimeout(80); } assert.equal(await title(), t); note("ok:", t); };
+  // the realm owns the clock and puts its own hour back within seconds, so the night is laid on again at each look
+  for (let i = 0; i < 60 && (await title()) !== "Sleep till first light"; i++) { await V("setHour", 22); await V("step", 4); await page.waitForTimeout(60); }
+  await says("Sleep till first light"); await V("setHour", 22); assert.deepEqual(await cards(), [".vm-loop"], "one card at night"); await shot("d1-night");
+  await V("teleport", -7.4, -10.9, "over"); await V("face", Math.PI); await V("step", 20);
+  assert.match(await V("prompt"), /bedroll/); await V("interact");
+  await until(async () => (await page.locator(".vm-panel").count()) > 0 || (await title()) === "First dawn", "the night passes", 30);
+  await V("step", 40); await page.waitForTimeout(1200);
+  if (await page.locator(".vm-panel").count()) { await V("press", "close"); await V("step", 10); }
+  await says("First dawn"); await V("setHour", 6.6); await V("teleport", 1.5, -30, "over"); await V("face", 0); await V("step", 40); assert.deepEqual(await cards(), [".vm-loop"], "one card at dawn"); await shot("d2-dawn");
+  await V("teleport", BOARD.x + FRONT.x * 1.9, BOARD.z + FRONT.z * 1.9, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("step", 12); await V("renderMin", 1); await V("step", 3);
+  const read = page.locator(".vm-nb-cluster button");
+  await until(async () => (await read.count()) > 0, "the board can be read"); await read.evaluate((e) => e.click());
+  await page.waitForSelector(".vm-nb .is-fresh");
+  assert.match(await page.locator(".vm-nb .is-fresh").innerText(), /New this morning/i);
+  assert.match(await page.locator(".vm-nb .is-fresh").innerText(), /Caller Cookie/i);
+  await page.waitForTimeout(700);
+  const seen = await page.locator(".vm-nb-take").evaluate((e) => { const a = e.getBoundingClientRect(), o = e.closest(".vm-scroll").getBoundingClientRect(); return a.top >= o.top && a.bottom <= o.bottom + 1 && a.height >= 40; });
+  assert.ok(seen, "the take button is on screen");
+  await page.screenshot({ path: `${out}/${only}-newcomer-d3-board.png` }); note("ok: the castle notice is new");
+  await V("renderMin", 12);
+  await page.locator(".vm-nb-take").evaluate((e) => e.click()); await V("step", 10);
+  await says("The castle road is yours"); assert.deepEqual(await cards(), [".vm-loop"], "one card once taken"); await page.waitForTimeout(900);
+  assert.equal(await page.locator(".vm-dawn-won").count(), 1);
+  await page.screenshot({ path: `${out}/${only}-newcomer-d4-taken.png` });
+  await page.waitForTimeout(10_000); await V("step", 10);
+  await says("Find Cookie's Castle"); assert.deepEqual(await cards(), [".vm-loop"], "one card on the castle road");
+  assert.match((await V("objective")).text, /Castle/);
 }
 let ok = false;
 try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

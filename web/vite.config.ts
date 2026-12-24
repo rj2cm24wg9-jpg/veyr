@@ -76,6 +76,8 @@ export default defineConfig({
           if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
           // The view of a boss as it is met and as it falls (what it looks past, lays flat and turns aside), likewise.
           if (/\/src\/game\/systems\/(fall(Shot|Brush|Clear|Seen)|introShot)\.ts$/.test(id)) return "bossfall";
+          // the creek and river: mostly shader text, and Game-*.js has no room to spare for it
+          if (/\/src\/game\/engine\/(river|riverlife|ford|reeds|shoals|waymark)\.ts$/.test(id)) return "water";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

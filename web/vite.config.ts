@@ -74,6 +74,8 @@ export default defineConfig({
           if (id.includes("/src/game/vendor/patch-fire/")) return "patch-fire";
           // The ore seams' packed rocks and spoil tub: data alone, for the same reason.
           if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
+          // the steel armour's plates: data alone, too
+          if (id.endsWith("/src/game/engine/steel-armour.data.ts")) return "steel-armour";
           // the creek and river: mostly shader text, and Game-*.js has no room to spare for it
           if (/\/src\/game\/engine\/(river|riverlife|ford|reeds|shoals|waymark)\.ts$/.test(id)) return "water";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";

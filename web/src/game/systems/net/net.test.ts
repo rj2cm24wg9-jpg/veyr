@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { refuse, RULES, Seq, Sessions, isSwing, mpA, type GuardCtx, type Sender } from "./events.ts";
+import { StageA } from "./index.ts";
 import { Lease, LEASE, type ClaimJson, type LeaseHost } from "./runner.ts";
 
 const far = 1e9;
@@ -293,4 +294,17 @@ test("MP-03 a clock set back does not stop the lease being taken", async () => {
   // the clock goes back a minute
   r.now = 40000; b.lease.update(40000); await flush();
   assert.equal(b.lease.mine, true);
+});
+
+// The fallen player only takes a revive from a helper "just seen kneeling". A helper on a slow device lands the pull long
+// after the kneel began (2.9 s was measured), so the kneel has to count for as long as it is still being seen.
+test("a revive from a helper still seen kneeling is taken, however long ago the kneel began", () => {
+  const sa = new StageA({ cid: "me", leaseMode: false } as never, (async () => null) as never, "over");
+  const ctx = { self: { x: 0, z: 0, zone: "over" }, foe: () => null, at: () => ({ x: 1, z: 0, zone: "over" }), beat: () => {} };
+  const ev = { k: "revive", to: "me" };
+  for (let t = 0; t <= 2900; t += 100) sa.sawState("friend", "gather", 7, t);
+  assert.equal(sa.allow(ev, "friend", 2950, ctx), true);
+  // once they have stood up it lapses as before
+  sa.sawState("friend", "none", 7, 3000);
+  assert.equal(sa.allow(ev, "friend", 3000 + 2900 + RULES.reviveMs, ctx), false);
 });

@@ -226,7 +226,10 @@ export function laneDampAt(n: number, wet: number): number {
 }
 
 /** How much darker the earth of a footprint pressed into mud is than the mud round it, before the water in it. */
-export const MUD_PRINT = 0.55;
+export const MUD_PRINT = 0.68;
+
+/** The share of bare soil (splat weight) from which wet ground starts, and then fully takes, a print. */
+export const PRINT_SOIL = [0.3, 0.7] as const;
 
 /**
  * How the ground dries: every spot lets go of its water at its own wetness, set by the noise that also places the
@@ -298,15 +301,21 @@ if (uGrWet > 0.001) {
   }
   // feet press into the mud and water stands in the print
   vec2 mq = abs(vGrW.xz - uGrTrackAt);
-  if (grMud > 0.05 && max(mq.x, mq.y) < ${(SPAN / 2 - 1).toFixed(1)}) {
+  // any wet bare earth takes a print, not only where the mud happens to lie damp: a trail must not break up
+  float soft_ = smoothstep(${PRINT_SOIL[0]}, ${PRINT_SOIL[1]}, gw.y) * flat_ * smoothstep(0.15, 0.45, uGrWet);
+  if (soft_ > 0.0 && max(mq.x, mq.y) < ${(SPAN / 2 - 1).toFixed(1)}) {
     vec2 mu = vGrW.xz / ${SPAN.toFixed(1)};
-    float tr = texture2D(uGrTracks, mu).r;
-    float print_ = smoothstep(0.08, 0.6, tr) * smoothstep(0.05, 0.4, grMud);
+    // three looks along the diagonal widen the print, so it reads past the beads and speckle of the lane
+    float tr = max(texture2D(uGrTracks, mu).r, max(texture2D(uGrTracks, mu + vec2(0.0028, -0.0028)).r, texture2D(uGrTracks, mu - vec2(0.0028, -0.0028)).r));
+    // the low threshold takes in the soft edge of the map's cells, so a print reads at walking distance
+    float print_ = smoothstep(0.02, 0.35, tr) * soft_;
     // the far lip of the print catches the light, the hollow holds a little water and shows the sky in it
-    float lip = clamp((tr - texture2D(uGrTracks, mu + vec2(0.0039, 0.0039)).r) * 2.2, 0.0, 1.0) * grMud;
+    float lip = clamp((tr - texture2D(uGrTracks, mu + vec2(0.0039, 0.0039)).r) * 2.5, 0.0, 1.0) * soft_;
     diffuseColor.rgb *= 1.0 - ${MUD_PRINT} * print_;
     grPud = max(grPud, 0.95 * print_ * (1.0 - lip));
-    grSheen = max(grSheen, lip * 1.6);
+    // no beads or film inside the print: it is one dark pool with a lit lip
+    grSpark *= 1.0 - print_;
+    grSheen = max(grSheen * (1.0 - print_), lip * 2.2);
   }
   // drops ring open water and bare trodden path only: not a puddle's damp fringe, and no turf however muddy
   grPool = smoothstep(0.6, 0.95, grPud);

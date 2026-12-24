@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { dampAt, DRYING, LANE, laneDampAt, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
+import { dampAt, DRYING, LANE, laneDampAt, PRINT_SOIL, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
 
 for (const kind of ["turf", "soil", "rock"] as const) {
   test(`ground layer ${kind}: heights stay in 0..1 and the shade averages mid-grey`, () => {
@@ -83,4 +83,13 @@ test("after the rain the trodden way stays damp in patches longer than the groun
   mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
   assert.ok(shader.fragmentShader.includes("1.0 - smoothstep(0.02, 0.3, uGrRain)"), "nothing of it while rain is falling");
   assert.ok(shader.fragmentShader.includes("* grSheen"));
+});
+
+test("a footprint trail is drawn on any wet bare earth, and never on turf", () => {
+  assert.ok(PRINT_SOIL[0] > 0.1 && PRINT_SOIL[1] > PRINT_SOIL[0]);
+  const mat = groundy(new THREE.MeshStandardMaterial());
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>" };
+  mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  const soft = shader.fragmentShader.split("\n").find((l) => l.includes("float soft_"))!;
+  assert.ok(soft.includes("gw.y") && !soft.includes("grMud"), "by the soil under foot, not by the patchy damp");
 });

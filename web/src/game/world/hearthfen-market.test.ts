@@ -167,10 +167,14 @@ describe("reading a signpost", () => {
   });
   it("gives a receipt at the market post once something is sold back, and the next step", () => {
     const post = () => read("trade");
-    // nothing to tell of while his counter had no room for it
+    // no room for it: still told, and nothing on the counter changes
     corrinStock.bought("mat_leather", 1);
-    assert.equal(post().it.label(), "Read the sign · Market");
+    assert.equal(post().it.label(), "Market · Leather sold");
+    assert.equal(post().text, "Leather sold, counter full. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    assert.equal(corrinStock.left.mat_leather, 3);
+    assert.equal(corrinStock.latest(), undefined);
     corrinStock.sold("mat_leather", 1);
+    assert.equal(post().it.label(), "Read the sign · Market");
     corrinStock.bought("mat_leather", 1);
     assert.equal(post().it.label(), "Market · Leather back");
     assert.equal(post().text, "1 Leather back, 3 on his counter. Stone Pick: 3 flint, 2 wood, 1 fibre.");
@@ -181,6 +185,9 @@ describe("reading a signpost", () => {
     assert.ok(post().text.length <= 80, post().text);
     corrinStock.sold("wpn_stone_pick", 1);
     assert.equal(post().text, "1 Hunting Bow back, 1 on his counter. Copper needs a Stone Pick or better.");
+    // the newest sale is the one told, and a restock forgets it
+    corrinStock.bought("cons_bandage", 2);
+    assert.equal(post().it.label(), "Market · Bandage sold");
     corrinStock.restock();
     assert.equal(post().it.label(), "Read the sign · Market");
     assert.match(post().text, /apples|Corrin trades/);

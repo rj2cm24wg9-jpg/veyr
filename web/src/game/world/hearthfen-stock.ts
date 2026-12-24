@@ -35,7 +35,7 @@ export class Stock {
   private kept?: string;
   constructor(kept?: string) { this.kept = kept; }
   private owner = "";
-  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen, back: this.back }); }
+  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen, back: this.back, over: this.spare }); }
   /** How many of what is on the counter came from you. */
   private back: Partial<Record<Item, number>> = {}; // kept oldest sale first
   /** What the chalkboard names: the last thing you sold him that is still marked on the counter. */
@@ -45,6 +45,9 @@ export class Stock {
   }
   /** How many of one thing on the counter came from you. */
   yours(item: Item): number { this.sync(); return this.back[item] ?? 0; }
+  private spare?: Item;
+  /** What you last sold him, if his counter had no room for any of it. */
+  over(): Item | undefined { this.sync(); return this.spare; }
   /** The last game hour it was told. */
   private seen?: number;
   /** Told the hour as the clock moves, so a dawn is seen once however it came: waited for, or slept through. */
@@ -71,6 +74,7 @@ export class Stock {
       const q = n.v[item];
       if (typeof q === "number" && Number.isInteger(q) && q >= 0 && q <= STOCK[item]) this.left[item] = q;
     }
+    this.spare = ITEMS.find((i) => i === n.v.over);
     // in the order they were kept, so the newest sale is still the newest
     for (const [k, b] of Object.entries((n.v.back ?? {}) as Record<string, unknown>)) {
       const item = ITEMS.find((i) => i === k);
@@ -116,6 +120,7 @@ export class Stock {
     if (hour !== undefined) this.tick(hour);
     if (!(item in STOCK) || !(n > 0)) return;
     this.sync();
+    if (this.spare === item) this.spare = undefined;
     this.left[item as Item] = Math.max(0, this.left[item as Item] - Math.floor(n));
     this.back[item as Item] = Math.max(0, (this.back[item as Item] ?? 0) - Math.floor(n));
     this.dirty = true;
@@ -129,7 +134,8 @@ export class Stock {
     const k = item as Item;
     const was = this.left[k];
     this.left[k] = Math.min(STOCK[k], was + Math.floor(n));
-    if (this.left[k] === was) return void this.keep();
+    this.spare = this.left[k] === was ? k : undefined;
+    if (this.spare) return void this.keep();
     const mine = (this.back[k] ?? 0) + this.left[k] - was;
     delete this.back[k]; // to the end: the newest
     this.back[k] = mine;
@@ -139,6 +145,7 @@ export class Stock {
   restock(save = true) {
     this.left = { ...STOCK };
     this.back = {};
+    this.spare = undefined;
     this.night = false;
     this.dirty = true;
     if (save) this.keep();

@@ -73,11 +73,12 @@ const READS: Record<Exclude<Mark, "notice">, (open: boolean) => string> = {
 const titled = (words: string) => words.toLowerCase().replace(/(^| )./g, (c) => c.toUpperCase());
 /** What the market post says once you have sold Corrin something: what he has of it, and the pick that comes next. */
 function receipt() {
-  const item = corrinStock.latest();
+  const over = corrinStock.over(), item = over ?? corrinStock.latest();
   if (!item) return;
   const name = titled(CHALK_WORDS[item].join(" "));
   const next = corrinStock.left.wpn_stone_pick ? "Stone Pick: 3 flint, 2 wood, 1 fibre." : "Copper needs a Stone Pick or better.";
-  return { name, text: `${corrinStock.yours(item)} ${name} back, ${corrinStock.left[item]} on his counter. ${next}` };
+  if (over) return { tag: `${name} sold`, text: `${name} sold, counter full. ${next}` };
+  return { tag: `${name} back`, text: `${corrinStock.yours(item)} ${name} back, ${corrinStock.left[item]} on his counter. ${next}` };
 }
 
 /** The signposts as things to press. A reading gives way to any person, station or find in reach. */
@@ -86,7 +87,7 @@ export function signReads(say: (text: string) => void, gateOpen: () => boolean) 
     x, z, r: 1.8, fallback: () => true,
     label: () => {
       const sold = mark === "trade" && receipt();
-      return sold ? `${titled(WORDS[mark])} · ${sold.name} back` : `Read the sign · ${titled(WORDS[mark])}`; // the desk's button cuts a long one off
+      return sold ? `${titled(WORDS[mark])} · ${sold.tag}` : `Read the sign · ${titled(WORDS[mark])}`; // the desk's button cuts a long one off
     },
     // the market post tells of what you last sold him, then of the windfall while there is one
     act: () => say((mark === "trade" && receipt()?.text) || (mark === "trade" && !windfall.given ? "Corrin's apples are down in the lane. Gather five into his barrow." : READS[mark as keyof typeof READS](gateOpen()))),

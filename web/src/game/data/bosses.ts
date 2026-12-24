@@ -1,4 +1,4 @@
-import type { ZoneId } from "./zones.ts";
+import type { LandId } from "./zones.ts";
 
 /**
  * Bosses share one shape on the server: a health pool per world, priced hits from the arena,
@@ -10,7 +10,7 @@ export type BossDef = {
   name: string;
   /** the line under the name when the fight starts */
   title: string;
-  zone: ZoneId;
+  zone: LandId;
   /** arena centre (local) and radius; hits are accepted from `reach` metres of the centre */
   x: number;
   z: number;

@@ -9,3 +9,5 @@
 .vm-meal-steps i.now { background: #e0b45a; }
 @media (orientation: portrait) and (max-width: 560px) { .vm-meal { top: 336px; width: min(240px, 64vw); } }
 @media (min-width: 900px) and (min-height: 560px) { .vm-meal { top: 370px; width: 270px; } }
+/* on a phone a passing hint lands where this card sits: the card steps aside for the few seconds it is up */
+@media (max-width: 899px), (max-height: 559px) { #root:has(.vm-tip) .vm-meal { visibility: hidden; } }

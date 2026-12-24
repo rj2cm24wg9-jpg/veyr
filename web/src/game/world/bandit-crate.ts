@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, SphereGeometry } from "three";
+import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, SphereGeometry, type BufferGeometry } from "three";
 import { boxUV, tint } from "../engine/kit.ts";
 import { rng } from "../engine/noise.ts";
 import type { Ctx, Frame, put as Put } from "./props.ts";
@@ -10,7 +10,7 @@ const S = 0.7, H = 0.62, POST = 0.07, ROPE = 0x9a8258;
 
 /**
  * A carter's crate off the quarry road: slats nailed to corner posts, weathered board by board, with somebody else's
- * goods in it. Drawn in the plank and canvas meshes the camp has already, on the footprint of the plain crate.
+ * goods in it. Returns the parts of its lid. Drawn in the plank and canvas meshes the camp has already, on the footprint of the plain crate.
  */
 export function banditCrate(put: typeof Put, ctx: Ctx, f: Frame, how: Plunder) {
   const r = rng(how.length * 31 + how.charCodeAt(0)), wood = new Color(0xf4e6d0);
@@ -26,13 +26,21 @@ export function banditCrate(put: typeof Put, ctx: Ctx, f: Frame, how: Plunder) {
     board(S, h, 0.028, 0, y, s * (half - 0.014), 0, 0, skew);
     board(0.028, h, S - 0.056, s * (half - 0.014), y, 0, skew);
   }
+  const lidded: BufferGeometry[] = [];
   const lid = (x: number, y: number, z: number, rx: number, ry: number) => {
     // four boards on two battens, turned together: each is set out along the lid's own slope
     for (let k = 0; k < 4; k++) {
       const a = (k - 1.5) * (S / 4), g = boxUV(S + 0.04, 0.028, S / 4 - 0.012, 0.8, 0.8).translate(0, 0, a);
+      g.userData.key = "planks";
+      lidded.push(g);
       put(ctx, "planks", g, f, x, y, z, rx, ry, 0, wood.clone().multiplyScalar(0.8 + r() * 0.3));
     }
-    for (const s of [-1, 1]) put(ctx, "planks", boxUV(0.07, 0.03, S - 0.04, 0.8, 0.8).translate(s * 0.24, 0.029, 0), f, x, y, z, rx, ry, 0, 0xc8b69c);
+    for (const s of [-1, 1]) {
+      const g = boxUV(0.07, 0.03, S - 0.04, 0.8, 0.8).translate(s * 0.24, 0.029, 0);
+      g.userData.key = "planks";
+      lidded.push(g);
+      put(ctx, "planks", g, f, x, y, z, rx, ry, 0, 0xc8b69c);
+    }
   };
   if (how === "roped") {
     lid(0, H + 0.045, 0, 0, 0);
@@ -43,7 +51,7 @@ export function banditCrate(put: typeof Put, ctx: Ctx, f: Frame, how: Plunder) {
       put(ctx, "flat", new BoxGeometry(0.02, H + 0.08, 0.022), f, s * (half + 0.035), H / 2 + 0.06, 0.02, 0, 0, 0, ROPE, false);
     }
     put(ctx, "flat", new SphereGeometry(0.035, 6, 4), f, 0.02, H + 0.115, 0.02, 0, 0, 0, ROPE, false);
-    return;
+    return lidded;
   }
   // packing straw, heaped and ragged
   const straw = new ConeGeometry(0.42, 0.13, 9, 1), p = straw.getAttribute("position");
@@ -65,4 +73,5 @@ export function banditCrate(put: typeof Put, ctx: Ctx, f: Frame, how: Plunder) {
     for (let k = 0; k < 3; k++) put(ctx, "flat", new BoxGeometry(0.07, 0.05, 0.4), f, -0.2 + k * 0.09, full + 0.12, 0.02 * k, 0, 0.12 * (k - 1), 0, k % 2 ? 0x4b4a4a : 0x5a5753, false);
     lid(0.2, H + 0.045, 0.06, 0, 0.3);
   }
+  return lidded;
 }

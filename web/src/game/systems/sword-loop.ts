@@ -28,8 +28,10 @@ const FROM: Record<string, string> = {
 
 export function swordLoop({ objective, count, atForge, made, next }: SwordView): LoopCard | null {
   const card = (c: Pick<LoopCard, "stage" | "step" | "title" | "where"> & Partial<LoopCard>): LoopCard => ({ of: SWORD_STEPS, mark: "goal", needs: [], ...c });
+  // the sword is for the castle: say so while naming the step before it
+  const then = next?.title || objective || "new work";
   if (made === "done") return card({
-    stage: "done", step: SWORD_STEPS, title: "Armed for the road", where: `Next: ${next?.title || objective || "new work"}, or see the board`, mark: next ? next.mark : "goal",
+    stage: "done", step: SWORD_STEPS, title: "Armed for the road", where: `Next: ${then}, ${/Cookie/.test(then) ? "or see the board" : "then north to Cookie"}`, mark: next ? next.mark : "goal",
     pay: `${OUT.name}: ${OUT.damage} damage to the knife's ${KNIFE.damage}`,
   });
   if (made || (objective !== `Gather for a ${OUT.name}` && objective !== `Make a ${OUT.name}`)) return null;

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { GameApi, Hud } from "../game/Game";
-import { RESTED_TOAST, TAKEN_MS, dawnBegins, dawnCard } from "../game/systems/first-dawn.ts";
+import { RESTED_TOAST, TAKEN_MS, dawnBegins, dawnCard, nightfall, nightPassed } from "../game/systems/first-dawn.ts";
 import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
-import { CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
+import { CASTLE_ROAD, CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
 import { capLoop, capTime, castleStep, sparePiece, wornPiece } from "../game/systems/cap-loop.ts";
 import { copperLoop } from "../game/systems/copper-loop.ts";
 import { BRAMBLE_ID, brambleLoop, brambleTaken } from "../game/systems/bramble-loop.ts";
@@ -12,10 +12,13 @@ import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { pathLost } from "../game/systems/lost-path.ts";
-import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
-import { capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
+import { LIGHT } from "../game/data/second-bell.ts";
+import { setFitting, setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsake } from "../game/world/loop-mark-spot";
+import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { ToyLead } from "./ToyLead";
+import { SHORT_PHONE } from "./HudParts";
+import { useFold } from "./useFold";
 import "./first-loop.css";
 
 const OPEN_KEY = "veyrmarch.quest.open"; // the tracker's own choice, shared
@@ -57,7 +60,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const { state: bees, mark: markBees } = useBoardRead(pennOf(who));
   const { state: walk, mark: markWalk } = useBoardRead(brambleOf(who));
   const { state: dawn, mark: markDawn } = useBoardRead(dawnOf(who));
-  const [open, setOpen] = useState(() => load(OPEN_KEY) !== "0");
+  const [wide, setWide] = useState(() => load(OPEN_KEY) !== "0");
   const here = hud.zone === "over" && !!hud.online && !hud.home?.building && !hud.prologue;
   const blade = hud.weaponId === "wpn_fists" ? hud.items.filter((i) => i.kind === "weapon" && !i.equipped).sort((a, b) => b.dmg - a.dmg)[0] : undefined;
   const count = (id: string) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0);
@@ -88,11 +91,17 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const free = !road || road === castle || road.stage === "done";
   const morning = here && castleAhead && free ? dawnCard({ state: dawn, night: hud.night }) : null;
   const card = morning ?? errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
+  // a phone on its side shows each step, and each thing gathered, for a moment; elsewhere the kept choice stands
+  const fold = useFold(card ? `${card.title} ${card.needs.map((n) => n.have).join()}` : null, SHORT_PHONE);
+  const open = fold.phone ? fold.open : wide;
   const ate = hud.meal?.stage === "done";
   useEffect(() => { if (dawnBegins(dawn, ate, castleAhead)) markDawn("new"); }, [dawn, ate, castleAhead, markDawn]);
-  // slept: the board is next even if the shared clock would not move for one sleeper
-  const slept = dawn === "new" && hud.toast === RESTED_TOAST;
-  useEffect(() => { if (slept) markDawn("read"); }, [slept, markDawn]);
+  // the board is next only once a night has passed
+  const { state: seen, mark: markSeen } = useBoardRead(nightOf(who));
+  const falling = dawn === "new" && nightfall(hud.hour);
+  useEffect(() => { if (falling) markSeen("read"); }, [falling, markSeen]);
+  const woke = dawn === "new" && nightPassed({ hour: hud.hour, night: hud.night, seen: seen === "read", slept: hud.toast === RESTED_TOAST });
+  useEffect(() => { if (woke) markDawn("read"); }, [woke, markDawn]);
   useEffect(() => {
     if (dawn !== "done") return;
     const t = setTimeout(() => markDawn("over"), TAKEN_MS);
@@ -142,14 +151,24 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { setLoopMark(target); }, [target]);
   useEffect(() => { if (target === "goal" && hud.bearing !== null) setLoopGoal({ ang: hud.bearing + hud.camYaw, dist: hud.dist }); }, [target, hud]);
   useEffect(() => () => setLoopMark(null), []);
-  if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
+  const sought = hud.objective === CASTLE_ROAD;
+  useEffect(() => { setWaymark(sought); }, [sought]);
+  useEffect(() => () => setWaymark(false), []);
+  // the first real gear, shown off where it was made for as long as the news of it is fresh
+  const armed = edge === "done", capped = cap === "done";
+  useEffect(() => { setFitting("sword", armed); }, [armed]);
+  useEffect(() => { setFitting("cap", capped); }, [capped]);
+  useEffect(() => () => { setFitting("sword", false); setFitting("cap", false); }, []);
+  // where the Second Bell's light stands, under whatever else is in hand: first-loop.css shows the one that is lit
+  const light = Object.entries(LIGHT).map(([step, line]) => <span key={step} className="vm-lit-way" data-step={step}>{line}</span>);
+  if (!card) return <>{children}{light}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
   return (
     <>
     {morning && done && createPortal(<div className="vm-dawn-won" aria-hidden="true"><small>First dawn</small><b>Notice taken</b></div>, document.body)}
     <div className={`vm-objective vm-tracker vm-loop${open ? "" : " is-collapsed"}${done ? " is-done" : ""}`}>
       <button type="button" className="vm-tracker-head" aria-expanded={open} aria-label={`${card.title}. ${done ? "Complete" : `Step ${card.step} of ${card.of}`}. ${open ? "Hide" : "Show"} the details`}
-        onClick={() => { setOpen(!open); save(OPEN_KEY, open ? "0" : "1"); }}>
+        onClick={() => { if (fold.phone) return fold.toggle(); setWide(!open); save(OPEN_KEY, open ? "0" : "1"); }}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{card.title}</b>
         {!done && <small className="vm-loop-of">{card.step}/{card.of}</small>}
@@ -178,6 +197,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
       </div>
       <span className="vm-loop-sr" role="status">{done ? card.title : `Step ${card.step} of ${card.of}: ${card.title}`}</span>
     </div>
+    {light}
     <ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} />
     </>
   );

@@ -49,7 +49,7 @@ export function makeMaterials() {
     bark: R(barkTex(false), 1, { depth: 4, wear: 0.3 }),
     fern: fernMaterial(),
     grass: frosted(windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 0.12, 0.05, 0.6), true),
-    wheat: painted(windy(B({ map: wheatTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.16, 0.2, 1.2), 0.6),
+    wheat: leafLit(painted(windy(B({ map: wheatTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.16, 0.2, 1.2), 0.6)),
     // matt on Low, by way of `surface`: leaves fill a phone's screen, and with the sun behind them the full shading laid a grey sheen over the firs
     foliage: wooded(painted(windyBaked(surface({ vertexColors: true, map: foliageTex(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.94 }), 0.35), 0.7)),
     clutter: windyStems(L({}), 0.35),

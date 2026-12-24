@@ -10,6 +10,7 @@ import { Batch, ChunkBatch, Scatter, boxUV, bushGeo, fernGeo, grassGeo, logGeo, 
 import { fbm, lerp, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
 import { GROUND_SETS } from "../../look/ground-field.ts";
+import { distantMist } from "../../look/mist.ts";
 import { bannerTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
@@ -1059,7 +1060,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
       geo.computeBoundingSphere();
       return geo;
     })();
-    const mat = new THREE.MeshBasicMaterial({ map: mistTex(), color: 0xb4beb4, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide });
+    const mat = distantMist(new THREE.MeshBasicMaterial({ map: mistTex(), color: 0xb4beb4, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide }));
     const mist = tag(new THREE.Mesh(merged, mat), "fx");
     mist.renderOrder = 2;
     mist.name = "mist";

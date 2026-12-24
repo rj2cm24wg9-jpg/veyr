@@ -39,6 +39,25 @@ export function mistGeometry(lines: readonly { line: Line; half: number }[], hei
   return g;
 }
 
+/**
+ * For the flat sheets of mist laid over the old lands. Close to the eye a sheet thins to nothing, and so does one seen
+ * edge-on: it is haze in the middle distance, never a pale pane across the player and the ground at their feet.
+ */
+export function distantMist<T extends THREE.Material>(mat: T): T {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vSheet;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvSheet = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vSheet;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        float sheetD = max(0.1, length(vSheet));
+        diffuseColor.a *= smoothstep(6.0, 20.0, sheetD) * smoothstep(0.01, 0.1, abs(vSheet.y) / sheetD);`);
+  };
+  mat.customProgramCacheKey = () => "distant-mist";
+  return mat;
+}
+
 export class MistBanks {
   readonly mesh: THREE.Mesh;
   readonly #u = { uTime: GROUND_SKY.uGrTime, uDrift: GROUND_SKY.uGrDrift, uThick: { value: 0 }, uLight: { value: new THREE.Color() } };

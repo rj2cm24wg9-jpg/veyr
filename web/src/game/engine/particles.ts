@@ -43,6 +43,9 @@ export class Particles {
           gl_PointSize = min(256.0, uScale * min(psize / d, ${additive ? "mix(0.025, 1.0, smoothstep(1.5, 8.0, d))" : "1.0"}));
           vC.a *= smoothstep(0.25, 0.9, d);
           gl_Position = projectionMatrix * mv;
+          // a soft puff is a flat card: measured as if it hung a little nearer, it no longer ends in a straight line where it dips into the ground
+          vec2 front = (projectionMatrix * vec4(0.0, 0.0, min(-0.1, mv.z + 0.6 * psize), 1.0)).zw;
+          gl_Position.z = front.x / front.y * gl_Position.w;
         }`,
       fragmentShader: /* glsl */ `
         varying vec4 vC;

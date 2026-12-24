@@ -9,6 +9,7 @@ import { WATER as WAVES, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, me
 import { fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
 import { GROUND_SETS } from "../../look/ground-field.ts";
+import { distantMist } from "../../look/mist.ts";
 import { glowTex, waterNormalTex } from "../../engine/textures";
 import { pool } from "../../look/water.ts";
 import { depthMap, snagWeed } from "../../look/watertex.ts";
@@ -1302,7 +1303,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
-    const mat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x8a9a84, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    const mat = distantMist(new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x8a9a84, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
     const mist = tag(new THREE.Mesh(g, mat), "fx");
     mist.renderOrder = 2;
     mist.name = "mist";

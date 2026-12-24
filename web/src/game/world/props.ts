@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { surface } from "../engine/surface";
 import { Batch, boxUV, prep, tint } from "../engine/kit";
+import { lowTier } from "../engine/lowTier";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
 import type { Colliders } from "./collide";
@@ -69,6 +70,9 @@ export function groundMin(ctx: Ctx, x: number, z: number, w: number, d: number, 
 }
 
 export type CottageOpts = { roof: "thatch" | "shingle"; chimney?: boolean; doorX?: number; pitch?: number; h?: number; seed?: number; stoneGround?: boolean };
+
+/** One bloom of a window box, a few centimetres across. Low: 8 triangles for 30, a little fuller to keep its outline (a town has hundreds). */
+const bloom = (r: number) => (lowTier() ? new THREE.SphereGeometry(r * 1.15, 4, 2) : new THREE.SphereGeometry(r, 5, 4));
 
 export function cottage(ctx: Ctx, x: number, z: number, w: number, d: number, rot: number, o: CottageOpts) {
   const base = groundMin(ctx, x, z, w, d, rot);
@@ -154,8 +158,8 @@ export function cottage(ctx: Ctx, x: number, z: number, w: number, d: number, ro
       put(ctx, "planksDark", boxUV(0.86, 0.16, 0.2, 1, 0.3), f, lx, plinth + 1.07, lz + 0.14);
       for (let i = 0; i < 5; i++) {
         const bx = lx - 0.32 + i * 0.16;
-        put(ctx, "flat", new THREE.SphereGeometry(0.075, 5, 4), f, bx, plinth + 1.2 + r() * 0.04, lz + 0.14, 0, 0, 0, 0x4f7a3a, false);
-        put(ctx, "flat", new THREE.SphereGeometry(0.045, 5, 4), f, bx + (r() - 0.5) * 0.06, plinth + 1.27 + r() * 0.04, lz + 0.17, 0, 0, 0, [0xd8584a, 0xe8c04a, 0xe6dccc, 0xb86ad0][Math.floor(r() * 4)], false);
+        put(ctx, "flat", bloom(0.075), f, bx, plinth + 1.2 + r() * 0.04, lz + 0.14, 0, 0, 0, 0x4f7a3a, false);
+        put(ctx, "flat", bloom(0.045), f, bx + (r() - 0.5) * 0.06, plinth + 1.27 + r() * 0.04, lz + 0.17, 0, 0, 0, [0xd8584a, 0xe8c04a, 0xe6dccc, 0xb86ad0][Math.floor(r() * 4)], false);
       }
     }
     const wp = f.at(lx, plinth + 1.55, lz);

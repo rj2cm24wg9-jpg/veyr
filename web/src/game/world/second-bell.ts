@@ -1,17 +1,21 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { merge, place, tint } from "../engine/kit";
-import { BEATS, DIGGING, FIRST_TOLL, HUSH, QUIET, WIFE, WORDS, bowlLaid, tolls, type Beat } from "../data/second-bell";
+import { loadModel } from "../engine/models";
+import { BEATS, COPPER, DIGGING, FIRST_TOLL, HUSH, LID, QUIET, WIFE, WORDS, heard, type LitStep, bowlLaid, tolls, type Beat } from "../data/second-bell";
 import { Frame, put, type Ctx } from "./props";
 import type { VillageHouse } from "./village-kit";
 
 const ROPE = 0xa88f62, WOOD = 0x6b5138, DARK = 0x3d3128, CLAY = 0x9a6d4a, CLOTH = 0xb9a98c, CHALK = 0xf2ebdc, EARTH = 0x54452f, MOSS = 0x5b6636;
 
 const cyl = (r0: number, r1: number, h: number, n = 7) => new THREE.CylinderGeometry(r0, r1, h, n);
-/** a shallow turned bowl, open upward, with a dark inside */
+/** a shallow turned bowl, open upward, with warm broth in it: big enough to count from across the yard on a phone */
 function bowl(r = 0.15) {
   const g = new THREE.LatheGeometry([[0.05, 0], [0.09, 0.01], [r, 0.08], [r * 0.9, 0.08], [0.05, 0.025], [0, 0.022]].map(([x, y]) => new THREE.Vector2(x, y)), 12);
-  return tint(g, (x, y, z) => new THREE.Color(Math.hypot(x, z) < r * 0.88 && y > 0.02 && y < 0.079 ? 0x4e3420 : CLAY));
+  return tint(g, (x, y, z) => new THREE.Color(Math.hypot(x, z) < r * 0.88 && y > 0.02 && y < 0.079 ? 0xd99a45 : CLAY)).scale(1.4, 1.5, 1.4);
 }
+/** the two bowls stand side by side as the yard sees them: this far either side of the table's middle */
+const APART = 0.23;
 /** An open child's hand about 0.3 m high, facing +z: the shape the Warden's chalk stones use, so the two agree. */
 export function chalkHand(k = 1): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [new THREE.CircleGeometry(0.075 * k, 9)];
@@ -30,9 +34,9 @@ export function secondBellSet(ctx: Ctx, house: VillageHouse, bellX: number, bell
   for (const sx of [-0.52, 0.52]) for (const sz of [-0.26, 0.26]) flat(cyl(0.035, 0.045, top, 6), tx + sx, top / 2, tz + sz, WOOD);
   flat(new THREE.BoxGeometry(1.1, 0.05, 0.05), tx, 0.3, tz, WOOD);
   flat(new THREE.BoxGeometry(0.5, 0.012, 0.74), tx, top + 0.036, tz, CLOTH);
-  put(ctx, "flat", bowl(), f, tx - 0.05, top + 0.04, tz - 0.18);
-  for (const z of [-0.18, 0.18]) flat(new THREE.BoxGeometry(0.03, 0.015, 0.2), tx + 0.2, top + 0.05, tz + z, 0x8a6a48);
-  flat(cyl(0.06, 0.075, 0.17, 8), tx - 0.42, top + 0.12, tz, 0x7d5b41);
+  put(ctx, "flat", bowl(), f, tx - APART, top + 0.04, tz - 0.04);
+  for (const x of [-APART, APART]) flat(new THREE.BoxGeometry(0.2, 0.015, 0.035), tx + x, top + 0.05, tz + 0.25, 0x8a6a48);
+  flat(cyl(0.06, 0.075, 0.17, 8), tx - 0.54, top + 0.12, tz - 0.24, 0x7d5b41);
   flat(cyl(0.18, 0.17, 0.05, 10), tx + 0.02, 0.45, tz + 0.72, WOOD);
   for (const a of [0.4, 2.5, 4.6]) flat(cyl(0.022, 0.03, 0.44, 5), tx + 0.02 + Math.cos(a) * 0.12, 0.22, tz + 0.72 + Math.sin(a) * 0.12, WOOD);
   ctx.col.box(f.at(tx, 0, tz).x, f.at(tx, 0, tz).z, 1.25, 0.7, house.frame.rot);
@@ -41,7 +45,12 @@ export function secondBellSet(ctx: Ctx, house: VillageHouse, bellX: number, bell
   put(ctx, "flat", new THREE.TorusGeometry(0.34, 0.035, 5, 18), g, 0.25, 0.05, 0.3, Math.PI / 2, 0, 0, ROPE);
   put(ctx, "flat", new THREE.TorusGeometry(0.27, 0.035, 5, 16, 5), g, 0.33, 0.1, 0.24, Math.PI / 2, 0, 0.6, ROPE);
   put(ctx, "flat", cyl(0.035, 0.035, 0.9, 5), g, -0.38, 0.05, 0.55, Math.PI / 2, 0, 1.1, ROPE);
-  return { bowl: f.at(tx - 0.05, top + 0.04, tz + 0.18), print: house.frame.at(0, 2.02, 2.4), face: house.frame.rot };
+  // where the wheels let the lid fall: turned earth, a few stones, the two ruts running through it
+  const h = new Frame(LID.x, ctx.h(LID.x, LID.z), LID.z, -1.1);
+  put(ctx, "flat", new THREE.SphereGeometry(0.55, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.22, 0.8), h, 0, -0.01, 0, 0, 0, 0, EARTH);
+  for (const [x, z, r] of [[-0.5, 0.2, 0.17], [0.48, -0.22, 0.13], [0.3, 0.42, 0.09]]) put(ctx, "flat", new THREE.DodecahedronGeometry(r, 0), h, x, r * 0.5, z, x, z * 3, 0, 0x77716a);
+  for (const x of [-0.09, 0.09]) put(ctx, "flat", new THREE.BoxGeometry(0.04, 0.014, 2.6), h, x, 0.03, -0.9, 0, 0, 0, 0x2b2117);
+  return { stool: f.at(tx + 0.02, 0.49, tz + 0.72), bowl: f.at(tx + APART, top + 0.04, tz - 0.04), print: house.frame.at(0, 2.02, 2.4), face: house.frame.rot };
 }
 export type SecondBellSet = ReturnType<typeof secondBellSet>;
 
@@ -94,6 +103,31 @@ function digging(): THREE.BufferGeometry {
   return merge(parts);
 }
 
+/** Amber light standing on the slipped bank, thinning upward, with motes going up it: a glow to walk to, not a post. */
+function beacon(): THREE.Mesh {
+  const paint = (from: THREE.BufferGeometry, alpha: (y: number) => number) => {
+    const g = from.index ? from.toNonIndexed() : from, p = g.getAttribute("position"), c = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) c.set([1, 0.62, 0.22, alpha(p.getY(i))], i * 4);
+    g.deleteAttribute("uv");
+    g.deleteAttribute("normal");
+    return g.setAttribute("color", new THREE.BufferAttribute(c, 4));
+  };
+  // two shafts one inside the other, so the middle is brighter than the edge
+  const parts = [[0.14, 0.4, 0.3], [0.45, 1, 0.16]].map(([top, foot, a]) =>
+    paint(new THREE.CylinderGeometry(top, foot, 8, 14, 8, true).translate(0, 4, 0), (y) => a * Math.max(0, 1 - y / 8)));
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4, y = 0.3 + ((i * 0.83) % 5.5), r = 0.3 + (i % 4) * 0.2;
+    parts.push(paint(new THREE.OctahedronGeometry(0.035 + (i % 3) * 0.012).translate(Math.cos(a) * r, y, Math.sin(a) * r), () => 0.95));
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  m.name = "second-bell-beacon";
+  m.onBeforeRender = () => {
+    m.rotation.y = performance.now() / 2600;
+    m.updateMatrixWorld();
+  };
+  return m;
+}
+
 type Deps = {
   root: THREE.Object3D;
   bell: THREE.Object3D;
@@ -120,11 +154,26 @@ const NEAR_BELL = 28;
 /** seconds after the rock gives way: past the loot message, evenly spaced */
 const KNOCKS = [1.7, 2.7, 3.7] as const;
 const SLIP = 5.6;
+/** seconds standing in the ruts before the lid turns up, and how long it is held up to be seen */
+const SEARCH = 1.6, HELD = 3.5;
+const RING = 48;
 
 export class SecondBell {
   private bowl: THREE.Mesh;
   private hand: THREE.Mesh;
   private dig: THREE.Mesh;
+  private lead = beacon();
+  /** the lid: in the ruts, then over the finder's head, then on his stool */
+  private lid = new THREE.Group();
+  private heapY: number;
+  private sought = 0;
+  private edged = 0;
+  private lit: LitStep | "" = "";
+  private searching = false;
+  /** where to stand, and a gold arc round it that fills as the spoil is turned over */
+  private circle = new THREE.Group();
+  private fill!: THREE.BufferGeometry;
+  private held = 0;
   private who = "";
   private hour = -1;
   private since = Infinity;
@@ -161,8 +210,25 @@ export class SecondBell {
     this.dig.position.set(DIGGING.x, this.digY, DIGGING.z);
     this.dig.rotation.y = DIGGING.face;
     this.dig.castShadow = this.dig.receiveShadow = true;
-    d.root.add(this.bowl, this.hand, this.dig);
-    this.hand.visible = this.dig.visible = false;
+    this.heapY = d.ground(LID.x, LID.z);
+    this.circle.name = "second-bell-ring";
+    this.circle.visible = false;
+    for (const [opacity, inner] of [[0.3, 1.5], [0.95, 1.38]]) {
+      const g = new THREE.RingGeometry(inner, 1.62, RING, 1), at = g.attributes.position;
+      // laid on the ground it covers, so a slope never swallows half of it
+      for (let i = 0; i < at.count; i++) {
+        const x = at.getX(i), z = -at.getY(i);
+        at.setXYZ(i, x, d.ground(LID.x + x, LID.z + z) - this.heapY + 0.07, z);
+      }
+      this.circle.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffc14d, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide })));
+      this.fill = g;
+    }
+    this.circle.position.set(LID.x, this.heapY, LID.z);
+    this.lid.name = "second-bell-lid";
+    this.lid.visible = false;
+    void loadModel("/models/over_prop_tinlid_a.glb").then((g) => this.lid.add(g.scene.clone(true))).catch(() => {});
+    d.root.add(this.bowl, this.hand, this.dig, this.lead, this.lid, this.circle);
+    this.hand.visible = this.dig.visible = this.lead.visible = false;
     const s = Math.sin(DIGGING.face), c = Math.cos(DIGGING.face);
     const spot = (lx: number, lz: number) => [DIGGING.x + lx * c + lz * s, DIGGING.z - lx * s + lz * c] as const;
     const open = () => d.lived("knocks");
@@ -198,9 +264,14 @@ export class SecondBell {
     const { d } = this;
     if (a.who !== this.who) {
       this.who = a.who;
+      this.edged = 0;
+      document.body.dataset.bellLight = this.lit = ""; // nor the last one's light
+      heard.edge = heard.pick = false; // another character's, until the screen says again
       this.since = Infinity;
       this.near = 0;
       this.pulse = this.knocking = this.hour = -1;
+      this.sought = this.held = 0;
+      this.searching = false;
     }
     const b = d.bell.position;
     const here = a.zone === "over";
@@ -269,10 +340,81 @@ export class SecondBell {
     this.bowl.visible = this.laid && seen(d.at.bowl.x, d.at.bowl.z, 32);
     this.hand.visible = a.cookie && seen(d.at.print.x, d.at.print.z, 45);
     this.dig.visible = d.lived("knocks") && seen(DIGGING.x, DIGGING.z, 90);
+    // Tanic's lead, noted a few seconds after the talk so it does not talk over what was just learned
+    if (heard.edge && a.playing && !d.lived("edge") && (this.edged += dt) > 4) {
+      d.live("edge");
+      if (!d.lived("knocks")) d.say("Remembered · Journal");
+    }
+    this.tin(dt, a, here, seen);
+  }
+
+  /** The missing tin: its lid is searched for in the ruts, carried up where it can be seen, and taken home. */
+  private tin(dt: number, a: Around, here: boolean, seen: (x: number, z: number, r: number) => boolean) {
+    const { d } = this;
+    const near = (p: { x: number; z: number }, r: number) => here && a.playing && Math.hypot(a.x - p.x, a.z - p.z) < r;
+    if (d.lived("lunch") && !d.lived("lid")) {
+      // no button: stand in the ring and the search goes on. A dodge or a blow that carries you out costs nothing:
+      // what has been turned over stays turned over
+      if (!near(LID, 1.6)) {
+        if (this.searching && here && a.playing && this.sought < SEARCH) d.say(WORDS.keep);
+        if (a.playing) this.searching = false;
+      } else {
+        const was = this.sought;
+        this.sought += dt;
+        if (!this.searching) d.say(WORDS.search);
+        this.searching = true;
+        if (Math.floor(was / 0.4) !== Math.floor(this.sought / 0.4)) d.dust(10, LID.x, this.heapY + 0.1, LID.z, 1.2, 0.18);
+        if (this.sought >= SEARCH) {
+          d.live("lid");
+          d.say(WORDS.found);
+          this.held = HELD;
+        }
+      }
+    }
+    if (d.lived("lid") && !d.lived("home") && near(WIFE, 2.4)) {
+      d.live("home");
+      d.say(WORDS.home);
+      this.held = 0;
+    }
+    this.circle.visible = d.lived("lunch") && !d.lived("lid") && seen(LID.x, LID.z, 14);
+    this.fill.setDrawRange(0, Math.floor(Math.min(1, this.sought / SEARCH) * RING) * 6);
+    this.held = Math.max(0, this.held - dt);
+    const lid = this.lid;
+    if (this.held > 0) {
+      const up = Math.min(1, (HELD - this.held) * 2.5);
+      lid.position.set(a.x, d.ground(a.x, a.z) + 0.5 + up * 1.45, a.z); // just over the head: higher and its own message covers it
+      lid.rotation.set(1.1, (HELD - this.held) * 2, 0);
+      lid.scale.setScalar(2.2);
+      lid.visible = here;
+    } else if (d.lived("home")) {
+      lid.position.copy(d.at.stool);
+      lid.rotation.set(0, d.at.face + 0.3, 0);
+      lid.scale.setScalar(1.15);
+      lid.visible = seen(lid.position.x, lid.position.z, 32);
+    } else {
+      lid.position.set(LID.x, this.heapY + 0.32, LID.z);
+      lid.rotation.set(0.95, -0.6, 0.25); // stood on its edge in the spoil, the star's side up
+      lid.scale.setScalar(2);
+      lid.visible = d.lived("lunch") && !d.lived("lid") && seen(LID.x, LID.z, 45);
+    }
+    // one light, always over the next thing to do: the copper once there is a pick for it, the slipped bank, the ruts,
+    // then her door. It goes from the copper as soon as something underneath starts to knock
+    const copper = heard.pick && d.lived("edge") && this.knocking < 0 ? COPPER : null;
+    const next = !d.lived("lunch") ? (d.lived("knocks") ? DIGGING : copper) : !d.lived("lid") ? LID : !d.lived("home") ? WIFE : null;
+    // in the ring the column of light goes, so the searcher can see who is coming
+    this.lead.visible = !!next && seen(next.x, next.z, 90) && !((next === LID || next === COPPER) && near(next, 2.2));
+    if (next) this.lead.position.set(next.x, d.ground(next.x, next.z) + 0.4, next.z);
+    // the copper is across the village and the creek from a newcomer: that column stands taller, to clear the trees
+    this.lead.scale.y = next === COPPER ? 2 : 1;
+    // close enough to walk to: the objective says so, and leaves the column clear (ui/first-loop.css). Her door is the
+    // longest walk of the four, so once the knocks have been heard the words carry further
+    const step: LitStep = next === COPPER ? "copper" : next === DIGGING ? "bank" : next === LID ? "ruts" : "wife";
+    const lit = next && this.lead.visible && Math.hypot(a.x - next.x, a.z - next.z) < (next === COPPER ? 40 : 60) ? step : "";
+    if (lit !== this.lit) document.body.dataset.bellLight = this.lit = lit;
   }
 
   /** test hook */
   state() {
-    return { laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
+    return { bowl: { x: this.d.at.bowl.x, z: this.d.at.bowl.z }, beacon: this.lead.visible, lead: { x: this.lead.position.x, z: this.lead.position.z }, ruts: LID, sought: this.sought, held: this.held > 0, lid: this.lid.visible ? this.lid.position.toArray() : null, laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
   }
 }

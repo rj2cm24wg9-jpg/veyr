@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
 import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { viewSpans } from "../../engine/view-span.ts";
 import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
@@ -23,6 +24,7 @@ import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPla
 import {
   Frame, barrel, bench, cabbages, cart, cottage, crate, fence, hay, lamp, put, sack, signpost, smithy, stall, trough, well, woodpile, workbench, type Ctx,
 } from "../props";
+import { TOLL_SPOT, buildTollLight } from "../toll-light";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 import { KINGDOM_NPCS } from "./kingdom_npcs";
 
@@ -1375,6 +1377,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(x), z, 0.35);
   }
   for (const [x, z, a] of [[-49.5, -4.6, Math.PI / 2], [-49.5, 4.6, Math.PI / 2], [4.6, 49.5, Math.PI], [-4.6, -49.5, 0]] as const) lamp(ctx, W(x), z, a);
+  const tollLight = buildTollLight(put, ctx, F(TOLL_SPOT.x, TOLL_SPOT.z, TOLL_SPOT.rot), root);
   // scarecrows in the wheat
   for (const [x, z] of [[-74, -36], [44, -70], [-122, -20]] as const) {
     const f = F(x, z, r() * 3);
@@ -1598,7 +1601,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ finish the static meshes
   for (const s of [forest, clutter, wheatSet]) s.build(root);
   for (const s of grassSets) s.build(root);
-  batch.build(root);
+  viewSpans([terrain.mesh, ...batch.build(root)]);
 
   // banners: one mesh, one material, waved per vertex
   const bannerMat = surface({ map: bannerTex(), side: THREE.DoubleSide });
@@ -1700,6 +1703,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campSpit.turn(root, t);
     campFire.tend(root, dt, t);
     campRest.tend(dt);
+    tollLight.update(t);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;

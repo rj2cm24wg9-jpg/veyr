@@ -35,7 +35,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
   const n = Math.min(qty, max);
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
-  const seeker: Seeker = { zone: hud.zone, items: hud.items };
+  const seeker: Seeker = { zone: hud.zone, items: hud.items, crowns: hud.crowns };
   // a tool you already carry: lead with the next rung instead of where to make a second one
   const next = sel && !sel.up ? nextStep(sel.c.out, seeker, (id) => { const c = crafts.find((r) => r.id === id && r.locked); return c ? levelHint(c.level, hud) : null; }) : null;
   // away from the station: which one to walk to (homestead pieces say their own piece)

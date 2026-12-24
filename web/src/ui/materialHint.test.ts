@@ -75,3 +75,8 @@ test("a level lock says how much experience is left and where it comes from", ()
   assert.equal(levelHint(2, { level: 1, xp: 40, xpHi: 100 }), "at level 2: 60 XP more from fights or tasks");
   assert.equal(levelHint(9, { level: 1, xp: 40, xpHi: 100 }), "at level 9: fights and tasks give XP");
 });
+
+test("where buying is the only way, the line says the price against the purse", () => {
+  assert.equal(materialHint("mat_iron", { zone: "over", items: [], crowns: 5 }), "Sold at Holt's Smithy, 14 crowns each. You have 5");
+  assert.equal(materialHint("mat_iron"), "Sold at Holt's Smithy");
+});

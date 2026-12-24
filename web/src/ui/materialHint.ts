@@ -25,7 +25,7 @@ const withTool = (tool: string | null | undefined) => (tool ? ` with ${/^[AEIOU]
 const needsItself = (tool: string | null | undefined, id: string) => !!tool && RECIPES.some((r) => ITEMS[r.out]?.name === tool && r.inputs.some((i) => i.id === id));
 
 /** Where the player stands and what they carry, when the screen knows. */
-export type Seeker = { zone: ZoneId; items: readonly { id: string; equipped: boolean; count?: number }[] };
+export type Seeker = { zone: ZoneId; items: readonly { id: string; equipped: boolean; count?: number }[]; crowns?: number };
 
 /** This land's if it has one, else the earliest. */
 const nearest = <T extends { zone: ZoneId }>(list: readonly T[], here?: ZoneId) => list.find((x) => x.zone === here) ?? earliest(list);
@@ -94,14 +94,21 @@ function otherwise(id: string, here?: ZoneId): string | null {
   return boss ? `Won from ${boss.name.split(",")[0]}` : null;
 }
 
+/** A counter's line when buying is the way: what one costs, against the purse. */
+function sold(shop: (typeof SHOPS)[number], id: string, crowns?: number) {
+  if (crowns === undefined) return `Sold at ${shop.name}`;
+  const price = shop.stock.find(([i]) => i === id)?.[1] ?? ITEMS[id]?.value ?? 1;
+  return `Sold at ${shop.name}, ${price} crowns each. You have ${crowns}`;
+}
+
 export function materialHint(id: string, seeker?: Seeker): string | null {
   const shop = nearest(SHOPS.filter((s) => s.stock.some(([i]) => i === id)), seeker?.zone);
   const tool = NODE_DEFS.filter((n) => n.item === id && n.tier >= 2).map((n) => (n.kind === "wood" ? axeFor(n.tier) : pickFor(n.tier)))[0];
   // ore you cannot dig yet, but can buy: send them to the counter, not to a fight
-  if (shop && needsItself(tool, id)) return `Sold at ${shop.name}`;
+  if (shop && needsItself(tool, id)) return sold(shop, id, seeker?.crowns);
   const found = dug(id, seeker) ?? otherwise(id, seeker?.zone);
   if (!shop) return found;
-  if (!found) return `Sold at ${shop.name}`;
+  if (!found) return sold(shop, id, seeker?.crowns);
   // a counter in another land is no help while there is a way to it here
   const elsewhere = order.some((z) => z !== shop.zone && found.includes(`in ${at(z as ZoneId)}`));
   return elsewhere ? found : `${found} · also sold at ${shop.name}`;

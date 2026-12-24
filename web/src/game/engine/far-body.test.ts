@@ -74,6 +74,30 @@ test("the shared body is left alone, the copy is freed with the person, and a sh
   assert.equal(p.mesh.geometry.drawRange.count, before!.count);
 });
 
+test("a body whose paint is cut into islands is still made light far off, and as it was near by", async () => {
+  setLowTierModels(() => true);
+  const p = person(), g = p.first, was = g.index!.array, list: number[] = [], from: number[] = [];
+  // every triangle an island of its own: the same places, other paint
+  const own = new Map<string, number>();
+  for (let t = 0; t < was.length / 3; t++) for (let k = 0; k < 3; k++) {
+    const v = was[t * 3 + k]!, key = `${t}:${v}`;
+    if (!own.has(key)) own.set(key, from.push(v) - 1);
+    list.push(own.get(key)!);
+  }
+  for (const name of Object.keys(g.attributes)) {
+    const a = g.getAttribute(name) as THREE.BufferAttribute, to = new THREE.BufferAttribute(new (a.array.constructor as Float32ArrayConstructor)(from.length * a.itemSize), a.itemSize);
+    from.forEach((v, i) => { for (let k = 0; k < a.itemSize; k++) to.setComponent(i, k, a.getComponent(v, k)); });
+    g.setAttribute(name, to);
+  }
+  const paint = g.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < from.length; i++) paint.setX(i, paint.getX(i) + (Math.floor(i / 3) % 2) * 0.3); // and no two that touch alike
+  g.setIndex(list);
+  await thinFarBody(p.actor);
+  assert.deepEqual(drawn(p.mesh, 5), list);
+  assert.ok(drawn(p.mesh, 60).length > list.length * 0.7, "its paint keeps its seams while anyone could see them move");
+  assert.ok(drawn(p.mesh, 90).length < list.length / 2, `${drawn(p.mesh, 90).length} of ${list.length}`);
+});
+
 test("the size of the file's own units does not matter, nor does a rig that scales them", async () => {
   setLowTierModels(() => true);
   const counts = [];

@@ -20,6 +20,8 @@ const LARGEST = 6;
 /** a person or a beast is about this broad for their height */
 const BUILD = 0.4;
 const HIDDEN = 31;
+/** metres: a creature is given its far shapes out here, never the player or anyone at hand */
+const AWAY = 20;
 
 /** objects looked at in one draw: a whole land is a couple of thousand, and a phone should not pay for them in one frame */
 const LOOKED = 120;
@@ -47,6 +49,8 @@ export class FarSmall extends THREE.Object3D {
   private ahead: THREE.Object3D[] = [];
   private found: Small[] = [];
   private asked = new WeakSet<THREE.Mesh>();
+  /** heavy things found and not yet given their far shapes */
+  private heavy: THREE.Mesh[] = [];
   private thinning = false;
   private land: THREE.Object3D;
   private screenHeight: () => number;
@@ -61,10 +65,10 @@ export class FarSmall extends THREE.Object3D {
   /** called by the renderer for each camera that draws the land */
   update(camera: THREE.Camera) {
     if (!lowTier()) return this.showAll();
+    eye.setFromMatrixPosition(camera.matrixWorld);
     this.look(); // things are added and taken away as you play
     if (this.calls++ % 6) return;
     const px = (this.screenHeight() * camera.projectionMatrix.elements[5]!) / 2;
-    eye.setFromMatrixPosition(camera.matrixWorld);
     let top: THREE.Object3D = this.land;
     while (top.parent) top = top.parent;
     const fog = (top as THREE.Scene).fog as THREE.FogExp2 | null | undefined;
@@ -90,11 +94,10 @@ export class FarSmall extends THREE.Object3D {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && (mesh.layers.isEnabled(0) || this.hidden.has(mesh)) && plain(mesh)) {
         const width = breadth(mesh);
-        if (width > 0 && !this.thinning && !(mesh as THREE.SkinnedMesh).isSkinnedMesh && !this.asked.has(mesh) && canThin(mesh)) {
-          // one at a time: the heaviest take some tens of milliseconds, spread over a few frames, once for each kind of thing
+        if (width > 0 && !this.asked.has(mesh) && canThin(mesh) && (!(mesh as THREE.SkinnedMesh).isSkinnedMesh || this.away(mesh) > AWAY)) {
           this.asked.add(mesh);
-          this.thinning = true;
-          void thinFarThing(mesh).then(() => (this.thinning = false));
+          this.heavy.push(mesh);
+          if (!this.thinning) void this.thin();
         }
         if (width > 0 && width <= LARGEST) {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -108,6 +111,17 @@ export class FarSmall extends THREE.Object3D {
     this.found = [];
     const kept = new Set(this.things.map((t) => t.mesh));
     for (const mesh of this.hidden) if (!kept.has(mesh)) this.show(mesh);
+  }
+
+  /** one after another: the heaviest take some tens of milliseconds, spread over a few frames, once for each kind of thing */
+  private async thin() {
+    this.thinning = true;
+    for (let mesh = this.heavy.shift(); mesh; mesh = this.heavy.shift()) await thinFarThing(mesh);
+    this.thinning = false;
+  }
+
+  private away(mesh: THREE.Mesh) {
+    return at.setFromMatrixPosition(mesh.matrixWorld).distanceTo(eye);
   }
 
   private show(mesh: THREE.Mesh) {

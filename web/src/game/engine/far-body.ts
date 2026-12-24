@@ -62,8 +62,17 @@ type Thinned = { geometry: THREE.BufferGeometry; runs: { start: number; count: n
 const made = new WeakMap<THREE.BufferGeometry, Map<number, Promise<Thinned | null>>>();
 /** lists that save less than this are not worth a copy */
 const WORTH = 0.9;
+/**
+ * More than this left at the farthest: the paint is cut into so many islands that little is left to join. Then, and only out
+ * there, triangles are joined across the cuts, holding the outline and above all the paint closer: any nearer, or any
+ * looser, a grey wolf turns tan.
+ */
+const STUCK = 0.7;
+const ACROSS = { drift: 0.06, paint: 4 };
 /** lets a frame be drawn between one heavy piece of work and the next */
 const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
+/** set while this file lets go of a file's own buffers, for the copy to stay */
+let letting = false;
 const thinned = new WeakSet<THREE.Mesh>();
 /** true for a mesh whose drawing hook is only this file's */
 export const isThinned = (m: THREE.Mesh) => thinned.has(m);
@@ -85,10 +94,10 @@ export async function thinFarBody(a: ModelActor): Promise<void> {
   }
 }
 
-/** Is this still thing heavy enough, and of a kind, to be thinned? */
-export const canThin = (m: THREE.Mesh) => fits(m, MIN_THING);
+/** Is this heavy enough, and of a kind, to be thinned where it is? A body joined for one creature alone would cost as much for each. */
+export const canThin = (m: THREE.Mesh) => fits(m, MIN_THING) && m.onBeforeRender === THREE.Object3D.prototype.onBeforeRender && !((m as THREE.SkinnedMesh).isSkinnedMesh && m.name === "merged_parts");
 
-/** The same for one still thing out in the land: a fallen tree, a boulder. */
+/** The same for one thing out in the land: a fallen tree, a boulder, a creature of a kind there are many of. */
 export async function thinFarThing(m: THREE.Mesh): Promise<void> {
   if (!canThin(m)) return;
   try {
@@ -126,7 +135,9 @@ async function thin(mesh: THREE.Mesh, s: Simplifier) {
   const { geometry, runs } = t;
   if (geometry !== from) {
     mesh.geometry = geometry;
+    letting = true;
     from.dispose(); // its buffers go; whoever still draws it gets them back, and lets them go in turn here
+    letting = false;
   }
   thinned.add(mesh);
   mesh.onBeforeRender = (renderer, _s, camera) => {
@@ -154,6 +165,11 @@ async function shorten(from: THREE.BufferGeometry, points: Float32Array, metre: 
     const [list] = s.simplifyWithAttributes(whole, points, 3, looks, 5, [NORMAL, NORMAL, NORMAL, PAINT, PAINT], null, 0, drift * metre, ["ErrorAbsolute"]);
     lists.push(list.length ? list : lists.at(-1)!); // never nothing at all: how small is too small to draw is far-small.ts's to say
   }
+  if (lists.at(-1)!.length > whole.length * STUCK) {
+    await breathe();
+    const [list] = s.simplifyWithAttributes(whole, points, 3, looks, 5, [NORMAL, NORMAL, NORMAL, ACROSS.paint, ACROSS.paint], null, 0, ACROSS.drift * metre, ["ErrorAbsolute", "Permissive"]);
+    if (list.length) lists[lists.length - 1] = list;
+  }
   if (lists.at(-1)!.length > whole.length * WORTH) return null;
   const all = n > 65535 ? new Uint32Array(lists.reduce((t, l) => t + l.length, 0)) : new Uint16Array(lists.reduce((t, l) => t + l.length, 0));
   const runs: Thinned["runs"] = [];
@@ -168,5 +184,7 @@ async function shorten(from: THREE.BufferGeometry, points: Float32Array, metre: 
   if (joined) from.dispose(); // should it have been drawn already, its buffers go and come back with the longer list
   geometry.setIndex(new THREE.BufferAttribute(all, 1));
   geometry.setDrawRange(0, runs[0]!.count);
+  // when whoever owns the file's own is done with it, so is the copy
+  if (!joined) from.addEventListener("dispose", () => { if (!letting) geometry.dispose(); });
   return { geometry, runs };
 }

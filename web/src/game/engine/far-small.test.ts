@@ -89,6 +89,36 @@ test("a far person is judged by how tall they stand, whatever unit their rig is 
   assert.ok(!l.drawn(body));
 });
 
+test("foes far off get their far shapes, one copy for the pack, gone when their own is; not the player, nor one made up for itself", async () => {
+  setLowTierModels(() => true);
+  const l = land(), shape = new THREE.CapsuleGeometry(0.25, 1.3, 12, 40);
+  const n = shape.getAttribute("position").count, one = () => {
+    const hip = new THREE.Bone(), head = new THREE.Bone(), body = new THREE.SkinnedMesh(shape, new THREE.MeshLambertMaterial());
+    head.position.y = 1.7;
+    body.add(hip.add(head));
+    body.bind(new THREE.Skeleton([hip, head]));
+    l.root.add(body);
+    return body;
+  };
+  shape.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4));
+  shape.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
+  const a = one(), b = one(), player = one(), made = one();
+  player.position.z = 60;
+  made.name = "merged_parts";
+  for (let i = 0; i < 40; i++) {
+    l.from(70);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.notEqual(a.geometry, shape);
+  assert.equal(a.geometry, b.geometry);
+  assert.equal(player.geometry, shape);
+  assert.equal(made.geometry, shape);
+  let freed = 0;
+  a.geometry.addEventListener("dispose", () => freed++);
+  shape.dispose();
+  assert.equal(freed, 1);
+});
+
 test("what works as it is drawn goes on working, however small and far (the toy soldier's lead: world/toy-find.ts)", () => {
   setLowTierModels(() => true);
   const l = land();

@@ -15,37 +15,38 @@ const isTool = (d: ItemDef) =>
 export const hotbarUsable = (d: ItemDef | undefined): d is ItemDef =>
   !!d && (d.kind === "weapon" || d.kind === "consumable");
 
-function category(d: ItemDef, equipped: boolean): number {
-  if (equipped && d.slot === "main") return 0;
-  if (d.kind === "weapon") return isTool(d) ? 2 : 1;
-  return d.heal > 0 ? 3 : 4;
+const isPick = (d: ItemDef) => d.family === "pick" || d.moveset.includes("pick");
+
+// Weapons, picks, axes, heals, the rest. What is in the hand plays no part: a swap must not move the slots.
+function category(d: ItemDef): number {
+  if (d.kind === "weapon") return isPick(d) ? 2 : isTool(d) ? 3 : 1;
+  return d.heal > 0 ? 4 : 5;
 }
 
-function compare(a: { def: ItemDef; equipped: boolean }, b: { def: ItemDef; equipped: boolean }): number {
-  const ca = category(a.def, a.equipped);
-  const cb = category(b.def, b.equipped);
+function compare(a: ItemDef, b: ItemDef): number {
+  const ca = category(a);
+  const cb = category(b);
   if (ca !== cb) return ca - cb;
-  if (ca <= 2) return b.def.tier - a.def.tier || a.def.name.localeCompare(b.def.name);
-  if (ca === 3) return a.def.heal - b.def.heal || a.def.name.localeCompare(b.def.name);
-  return a.def.name.localeCompare(b.def.name);
+  // lowest tier first, so a better find joins after what you already reach for
+  if (ca <= 3) return a.tier - b.tier || a.name.localeCompare(b.name);
+  if (ca === 4) return a.heal - b.heal || a.name.localeCompare(b.name);
+  return a.name.localeCompare(b.name);
 }
 
 /**
- * Deterministic default assignment from the carried stacks: equipped main-hand
- * weapon first, then weapons by tier, tools, healing consumables (weakest first),
- * other consumables. No duplicates, never more than HOTBAR_SIZE, "" pads the rest.
+ * Deterministic default assignment from the carried stacks: weapons, picks, axes,
+ * healing consumables (weakest first), other consumables, each by tier rising. The
+ * same items give the same slots whatever is equipped, so swaps and reloads keep
+ * them where they were. No duplicates, never more than HOTBAR_SIZE, "" pads the rest.
  */
 export function deriveHotbar(stacks: readonly HotbarStack[]): HotbarAssignment {
-  const seen = new Map<string, { def: ItemDef; equipped: boolean }>();
+  const seen = new Map<string, ItemDef>();
   for (const s of stacks) {
     if (s.count <= 0) continue;
     const d = ITEMS[s.def];
-    if (!hotbarUsable(d)) continue;
-    const prev = seen.get(s.def);
-    if (!prev || (s.equipped && !prev.equipped)) seen.set(s.def, { def: d, equipped: s.equipped });
+    if (hotbarUsable(d)) seen.set(s.def, d);
   }
-  const ordered = [...seen.values()].sort(compare).map((v) => v.def.id);
-  const out = ordered.slice(0, HOTBAR_SIZE);
+  const out = [...seen.values()].sort(compare).map((d) => d.id).slice(0, HOTBAR_SIZE);
   while (out.length < HOTBAR_SIZE) out.push("");
   return out;
 }
@@ -60,16 +61,17 @@ export function resolveHotbarSlot(stacks: readonly HotbarStack[], defId: string)
   return best?.uid ?? null;
 }
 
-/** First non-tool weapon in slot order, falling back to the first tool. */
+/** Best non-tool weapon on the bar (first in slot order on a tie), falling back to the first tool. */
 export function stowedWeaponId(hotbar: readonly string[], heldId: string): string | null {
   let tool: string | null = null;
+  let best: ItemDef | null = null;
   for (const id of hotbar) {
     const d = ITEMS[id];
     if (!d || d.kind !== "weapon" || d.slot !== "main" || id === heldId || id === "wpn_fists" || d.moveset === "shield") continue;
-    if (!isTool(d)) return id;
-    tool ??= id;
+    if (isTool(d)) tool ??= id;
+    else if (!best || d.tier > best.tier) best = d;
   }
-  return tool;
+  return best?.id ?? tool;
 }
 
 /**

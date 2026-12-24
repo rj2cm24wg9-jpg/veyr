@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { AWAY, FLASH_TIME, Lanes, flashLevel, keepClear, matterOf, struckLook } from "./struck.ts";
 
 test("flesh, plate and a guard are told apart", () => {
@@ -230,5 +231,28 @@ test("blows landing side by side: a new number is not taken for an older one, wh
         }
       }
     } finally { keepClear([]); }
+  }
+});
+
+test("every fight number and word is told from its inked edge, and has one", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const base = read("../../../styles.css"), own = read("../../../ui/guard-read.css");
+  const vars = new Map([...base.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], m[2]]));
+  const light = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const rule = (css: string, sel: string) => css.split("}").filter((r) => r.split("{")[0].trim() === sel).map((r) => r.split("{")[1]).join(";");
+  const colour = (body: string) => { const c = /(?:^|[;\s])color:\s*(#[0-9a-f]{6}|var\((--[\w-]+)\))/i.exec(body); return c && (c[2] ? vars.get(c[2]) : c[1]); };
+  const edge = (body: string) => /--edge:\s*(#[0-9a-f]{6})/i.exec(body)?.[1];
+  const shared = rule(own, "#root .vm-float");
+  for (const side of ["1px 0 0", "-1px 0 0", "0 1px 0", "0 -1px 0"]) assert.ok(shared.includes(`${side} var(--edge)`), `an edge at ${side}`);
+  for (const kind of ["dmg", "crit", "guard", "hurt", "heal", "info", "fire"]) {
+    const mine = rule(own, `#root .vm-float-${kind}`);
+    const ink = colour(mine) ?? colour(rule(base, `.vm-float-${kind}`)) ?? colour(rule(base, ".vm-float"));
+    const dark = edge(mine) ?? edge(shared);
+    assert.ok(ink && dark, `${kind} has a colour and an edge`);
+    const ratio = (light(ink) + 0.05) / (light(dark) + 0.05);
+    assert.ok(ratio >= 7, `${kind} ${ink} on ${dark}: ${ratio.toFixed(1)}`);
   }
 });

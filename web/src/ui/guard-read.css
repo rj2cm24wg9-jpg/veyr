@@ -53,7 +53,14 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
   size-adjust: 200%;
   unicode-range: U+21;
 }
-.vm-float.vm-float-info { font-family: "vm-alarm", var(--font-body); line-height: 21px; text-shadow: 0 0 2px #000, 0 1px 0 #000, 0 0 7px rgba(var(--shade-rgb), 0.9); }
+.vm-float.vm-float-info { font-family: "vm-alarm", var(--font-body); line-height: 21px; }
+/* a thin inked edge, so that what a blow did reads on grass, mud and fire alike, no larger than it was; a blow you
+   took is edged in dark blood */
+#root .vm-float {
+  --edge: #14100d;
+  text-shadow: 1px 0 0 var(--edge), -1px 0 0 var(--edge), 0 1px 0 var(--edge), 0 -1px 0 var(--edge), 1px 1px 0 var(--edge), -1px 1px 0 var(--edge), 1px -1px 0 var(--edge), -1px -1px 0 var(--edge), 0 2px 5px var(--edge);
+}
+#root .vm-float-hurt { --edge: #2e0705; color: #ff9f86; line-height: 1; }
 
 /* a deed's banner crosses the middle of the screen for five seconds: it thins while the next blow is on its way */
 body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }

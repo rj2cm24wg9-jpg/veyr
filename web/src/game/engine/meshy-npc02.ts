@@ -112,8 +112,9 @@ export const MESHY_NPC02: readonly MeshyNpc02Asset[] = [
   {
     key: 'shared_npc_maiden_a', file: 'shared_npc_maiden_a.glb', tris: 4297,
     sourceFile: '02-friendly-npcs/browser-download-20261208T051408.763692345Z-61-Meshy_AI_Village_Maiden_T_Pose_20261120_texture.glb',
-    role: { kind: 'static', area: 'hearthfen' },
-    skins: 0, animations: 0, clips: [], ...LIC,
+    // rigged for free in Blender like the peasant (scripts/blender/fix-maiden-sleeves.py, rigs/maiden.json); she is the miner's wife now
+    role: { kind: 'walking', def: 'miners_wife' },
+    skins: 1, animations: 0, clips: [], ...LIC,
   },
   {
     key: 'shared_npc_forest_a', file: 'shared_npc_forest_a.glb', tris: 4187,

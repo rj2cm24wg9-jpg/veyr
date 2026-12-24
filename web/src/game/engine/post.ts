@@ -3,6 +3,8 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { beginScreen, endScreen } from "./shading.ts";
+import { createTemporal } from "./temporal.ts";
 
 /** How a region's light is graded after tone mapping. */
 export type Grade = { tint: number; sat: number; contrast: number; vignette: number; bloom: number; lift: number };
@@ -12,7 +14,8 @@ export const DEFAULT_GRADE: Grade = { tint: 0xffffff, sat: 1.08, contrast: 1.06,
 
 /** Per-tier post settings, shared by construction and setLite so the two cannot drift apart. */
 const POST_TIERS = {
-  full: { samples: 4, bloomScale: 0.5, sharp: 0.35 },
+  // two samples, not four: the resolve pass gathers sixteen sub-pixel positions over time on top of them
+  full: { samples: 2, bloomScale: 0.5, sharp: 0.35 },
   lite: { samples: 2, bloomScale: 0.25, sharp: 0.2 },
 } as const;
 
@@ -96,10 +99,40 @@ const GradeShader = {
     }`,
 };
 
+/** How dark a contact shadow gets, and how far screen-space reflections replace the environment map. */
+const CONTACT = 0.72;
+const REFLECTION = 0.9;
+
+/** Sky brightness (linear) from which it starts to glow, and at which it glows in full. The sun disc is 4 (sky.ts). */
+export const SKY_GLOW = [1.6, 3.4] as const;
+/** How much of it is then taken: the halo around the sun is wide, and in full it still whites out the view into the light. */
+export const SKY_GLOW_SHARE = 0.22;
+export const BLOOM_SOURCE = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform sampler2D tDepth;
+  uniform float luminosityThreshold;
+  uniform float smoothWidth;
+  uniform float uDay;
+  varying vec2 vUv;
+  void main() {
+    vec4 texel = texture2D( tDiffuse, vUv );
+    float v = luminance( texel.xyz );
+    float k = smoothstep( luminosityThreshold, luminosityThreshold + smoothWidth, v );
+    // this pass is drawn small, so its colour is an average and one depth sample is not: with leaves against the sky a
+    // single tap would flip from frame to frame. Any sky nearby makes it sky
+    vec2 px = 1.5 / vec2( textureSize( tDepth, 0 ) );
+    float far = max( max( texture2D( tDepth, vUv + px ).r, texture2D( tDepth, vUv - px ).r ),
+      max( texture2D( tDepth, vUv + vec2( px.x, - px.y ) ).r, texture2D( tDepth, vUv + vec2( - px.x, px.y ) ).r ) );
+    if ( far >= 1.0 ) k = mix( k, ${SKY_GLOW_SHARE.toFixed(2)} * smoothstep( ${SKY_GLOW[0].toFixed(2)}, ${SKY_GLOW[1].toFixed(2)}, v ), uDay );
+    gl_FragColor = vec4( texel.rgb * k, k );
+  }`;
+
 /**
- * Bloom, colour grade, vignette and a soft damage flash for Medium and High.
+ * Medium: bloom, tone mapping, colour grade, vignette and a soft damage flash.
+ * High adds ambient occlusion, velocity, temporal anti-aliasing and motion blur, and hands the resolved picture back to
+ * the next frame's materials for contact shadows and reflections (engine/temporal.ts, engine/shading.ts).
  */
-export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
   // the scene is drawn once into its own multisampled target, whose depth feeds the ambient occlusion
   const depth = new THREE.DepthTexture(1, 1);
@@ -130,7 +163,16 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
   ao.blendIntensity = 0.85;
   composer.addPass(ao);
+  const temporal = createTemporal(scene, camera, depth);
+  for (const pass of [temporal.velocity, temporal.resolve, temporal.shutter]) composer.addPass(pass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.55, 0.95);
+  // The stock filter passes a bright pixel on whole. Under an open noon sky that is half the picture, and the wide
+  // blurs spread it into a white veil over the land. Lamps and fires still glow as they did; the sky itself (nothing
+  // was drawn there, so its depth is clear) glows only where the sun and its halo are. After dark the sky is no
+  // longer bright, and flames, sparks and the moon stand against it, so the rule goes with the daylight.
+  bloom.materialHighPassFilter.uniforms.tDepth = { value: depth };
+  const uDay = (bloom.materialHighPassFilter.uniforms.uDay = { value: 0 });
+  bloom.materialHighPassFilter.fragmentShader = BLOOM_SOURCE;
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   grade.material.toneMapped = false;
@@ -140,6 +182,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const target = { ...DEFAULT_GRADE };
   const tint = new THREE.Color();
   let flash = 0;
+  let settle = false;
   let rays = 0;
   let bloomScale: number = POST_TIERS.full.bloomScale;
   let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => boolean) | null = null;
@@ -147,8 +190,10 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   return {
     enabled: false,
     /** the composer's passes in order, named for the per-pass counter (engine/perfhud.ts) */
-    passes: (): [string, object][] => [["input", input], ["gtao", ao], ["bloom", bloom], ["grade", grade]],
-    /** Medium runs a lighter chain: quarter-res bloom, no light shafts, no ambient occlusion. */
+    passes: (): [string, object][] => [
+      ["input", input], ["gtao", ao], ["velocity", temporal.velocity], ["taa", temporal.resolve], ["motion", temporal.shutter], ["bloom", bloom], ["grade", grade],
+    ],
+    /** Medium runs a lighter chain: quarter-res bloom, no light shafts, no ambient occlusion, nothing kept between frames. */
     setLite(lite: boolean) {
       const tier = lite ? POST_TIERS.lite : POST_TIERS.full;
       const samples = tier.samples;
@@ -156,19 +201,31 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
         sceneRT.dispose();
         sceneRT.samples = samples;
       }
-      if (lite && !this.lite) composer.writeBuffer.dispose();
-      ao.enabled = !lite;
+      if (lite && !this.lite) {
+        composer.writeBuffer.dispose();
+        temporal.release();
+      }
+      ao.enabled = temporal.velocity.enabled = temporal.resolve.enabled = temporal.shutter.enabled = !lite;
+      temporal.cut();
       input.needsSwap = !lite;
       bloomScale = tier.bloomScale;
       u.uSharp.value = tier.sharp;
       this.lite = lite;
     },
     lite: false,
+    /** The camera jumped: do not blend the old place into the new one. */
+    cut: () => temporal.cut(),
+    /** 0 (off) to 1; High only. */
+    setMotionBlur: (amount: number) => temporal.setMotionBlur(amount),
     /** Where the sun is on screen (0..1) and how strongly its shafts should show. */
     setSun(x: number, y: number, strength: number, color: THREE.Color) {
       u.uSun.value.set(x, y);
       u.uRayColor.value.copy(color);
       rays = this.lite ? 0 : strength;
+    },
+    /** 0 (night, or under a roof) to 1: by day the open sky is not a lamp. */
+    setDaylight(k: number) {
+      uDay.value = k;
     },
     setSize(w: number, h: number, pr: number) {
       composer.setPixelRatio(pr);
@@ -176,6 +233,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       bloom.setSize(Math.max(1, Math.floor(w * pr * bloomScale * 2)), Math.max(1, Math.floor(h * pr * bloomScale * 2)));
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
+      temporal.setSize(Math.floor(w * pr), Math.floor(h * pr));
       ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));
       u.uPx.value.set(1 / (w * pr), 1 / (h * pr));
     },
@@ -189,12 +247,17 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setWeatherGrade(g: WeatherGrade) {
       weather = g;
     },
+    /** Take the grade at once on the next frame instead of easing to it (the clock was moved behind a black screen). */
+    settleGrade() {
+      settle = true;
+    },
     flash(color: number, amount: number) {
       u.uFlashColor.value.setHex(color);
       flash = Math.max(flash, amount);
     },
     render(dt: number) {
-      const k = Math.min(1, dt * 1.5);
+      const k = settle ? 1 : Math.min(1, dt * 1.5);
+      settle = false;
       u.uTint.value.lerp(tint.setHex(weather.tint ?? target.tint), k);
       u.uSat.value += (target.sat - u.uSat.value) * k;
       u.uContrast.value += (target.contrast - u.uContrast.value) * k;
@@ -205,14 +268,23 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       u.uFlash.value = flash;
       u.uRays.value += (rays - u.uRays.value) * Math.min(1, dt * 3);
       u.uTime.value = (u.uTime.value + dt) % 100;
-      renderer.setRenderTarget(sceneRT);
-      renderer.render(scene, camera);
-      input.uniforms.tDiffuse.value = sceneRT.texture;
-      if (overlay?.(sceneRT.texture, depth, camera, overlayRT)) {
-        input.uniforms.tDiffuse.value = overlayRT.texture;
+      const full = !this.lite;
+      if (full) temporal.begin(dt);
+      try {
+        renderer.setRenderTarget(sceneRT);
+        if (full && temporal.ready) beginScreen(renderer, temporal.history, CONTACT, REFLECTION);
+        renderer.render(scene, camera);
+        endScreen();
+        input.uniforms.tDiffuse.value = sceneRT.texture;
+        if (overlay?.(sceneRT.texture, depth, camera, overlayRT)) {
+          input.uniforms.tDiffuse.value = overlayRT.texture;
+        }
+        renderer.setRenderTarget(null);
+        composer.render(dt);
+      } finally {
+        endScreen();
+        temporal.end();
       }
-      renderer.setRenderTarget(null);
-      composer.render(dt);
     },
   };
 }

@@ -22,7 +22,7 @@ Made with: Meshy — https://www.meshy.ai
 - shared_prop_lantern_rustic.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
 - shared_prop_chest_woodland.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
 
-Per-file licence evidence: Docs/art/RIGHTS_MESHY_18.md and Docs/art/ASSET_REGISTER.csv. All six source models are Meshy Community free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_18.md).
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_18.md and Docs/art/ASSET_REGISTER.csv. All nine source models are Meshy Community free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_18.md).
 
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-19
 
@@ -38,7 +38,7 @@ Licence basis: recorded under the Meshy library's published policy and Terms of 
 - over_tree_birch_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 7; LOD1, LOD2 and impostor derived (over_tree_birch_a_lod1.glb, over_tree_birch_a_lod2.glb, over_tree_birch_a_impostor.glb)
 - shared_mob_wolf_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clip renamed from "Armature|Unreal Take|baselayer" to "Walk"
 - shared_npc_guardian_mossmound.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 3
-- shared_boss_warlord_ironclad.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_boss_warlord_ironclad.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; given four of the stock KayKit skeletons' clips in Blender for Veyrmarch; shared_boss_warlord_ironclad_lod1.glb is a lighter copy with its colours re-baked at 512 px
 - over_rock_boulder_weathered.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.5
 - shared_prop_drum_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 0.6
 
@@ -125,7 +125,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_friar_a.glb` | Walking body of Brother Ivo, Church of the March (Harrenvale); rigged for free in Blender (NPC-RIG-04), clips retargeted at load |
 | `web/public/models/shared_npc_jovial_a.glb` | Walking body of Corrin the Trader (Hearthfen); rigged for free in Blender (NPC-RIG-02), clips retargeted at load |
 | `web/public/models/shared_npc_weary_a.glb` | Walking body of Old Penn the beekeeper (Hearthfen); rigged for free in Blender (NPC-RIG-03), clips retargeted at load |
-| `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
+| `web/public/models/shared_npc_maiden_a.glb` | Walking body of the miner's wife (Hearthfen); sleeves mended and rigged for free in Blender, clips retargeted at load |
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-ENV-01
@@ -194,14 +194,17 @@ Made with: Meshy — https://www.meshy.ai
 
 Licence basis: recorded under the Meshy library's published policy and Terms of Service (decision of 11 Dec 2026). It is not per-file proof: none of these files could be matched to its own Meshy source page.
 
-- shared_mob_boar_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.72 (ships at the boar kind's 1.0 m)
-- shared_mob_raider_a.glb — modified: Blender-decimated 0.38 (31,452 → 11,950 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_mob_boar_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.72 (ships at the boar kind's 1.0 m); rigged and animated in Blender for Veyrmarch; shared_mob_boar_a_lod1.glb is a lighter copy (1,525 tris)
+- shared_mob_raider_a.glb — modified: Blender-decimated 0.38 (31,452 → 11,950 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; given the stock KayKit skeletons' combat clips and hand slots in Blender for Veyrmarch; shared_mob_raider_a_lod1.glb is a lighter copy (2,978 tris) with its colours re-baked at 512 px
 - shared_mob_rat_a.glb — modified: Blender-decimated 0.85 (13,621 → 11,577 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clip renamed from "Armature|Unreal Take|baselayer" to "Walk"
-- shared_mob_caiman_a.glb — modified: Blender-decimated 0.55 (21,112 → 11,610 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
-- shared_mob_amberfang_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clips renamed to the game's beast names (dog_walk → Walk, dog_run → Gallop, wolf_dead → Death, leopard_skill_shuaiwei1 → Attack); unused dog_dog_over clip dropped
-- shared_mob_pathfinder_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.15; animation clips renamed to the Gobkit names (Walking → Walk, Running → Run, Dead → Death); unused Casual_Walk, Run_03 and Unsteady_Walk clips dropped
+- shared_mob_caiman_a.glb — modified: Blender-decimated 0.55 (21,112 → 11,610 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animated in Blender for Veyrmarch; shared_mob_caiman_a_lod1.glb is a lighter copy (2,600 tris) with its colours re-baked at 512 px
+- shared_mob_amberfang_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clips renamed to the game's beast names (dog_walk → Walk, dog_run → Gallop, wolf_dead → Death, leopard_skill_shuaiwei1 → Attack); unused dog_dog_over clip dropped; reshaped from a fox into a feral hound, repainted and given three more clips in Blender for Veyrmarch; shared_mob_amberfang_a_lod1.glb is a lighter copy (1,198 tris)
+- shared_mob_pathfinder_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.15; animation clips renamed to the Gobkit names (Walking → Walk, Running → Run, Dead → Death); unused Casual_Walk, Run_03 and Unsteady_Walk clips dropped; repainted, and given four of the stock KayKit skeletons' clips and hand slots in Blender for Veyrmarch; shared_mob_pathfinder_a_lod1.glb is a lighter copy with its colours re-baked at 512 px
+- shared_mob_outlaw_ragged_a.glb — modified: reduced from 30,995 to 10,712 tris; rescaled to 1.8 m; repainted, and given the stock KayKit characters' clips and hand slots in Blender for Veyrmarch; embedded texture capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; shared_mob_outlaw_ragged_a_lod1.glb is a lighter copy (2,699 tris) with its colours re-baked at 512 px
+- shared_mob_outlaw_cutthroat_a.glb — modified: the model of shared_npc_weary_a.glb; rescaled to 1.8 m; repainted, and given the stock KayKit characters' clips and hand slots in Blender for Veyrmarch; embedded texture capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; shared_mob_outlaw_cutthroat_a_lod1.glb is a lighter copy (2,599 tris) with its colours re-baked at 512 px
+- shared_mob_outlaw_packman_a.glb — modified: the model of shared_npc_outrider_a.glb; rescaled to 1.8 m; repainted, and given the stock KayKit characters' clips and hand slots in Blender for Veyrmarch; embedded texture capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; shared_mob_outlaw_packman_a_lod1.glb is a lighter copy (2,900 tris) with its colours re-baked at 512 px
 
-Per-file licence evidence: Docs/art/RIGHTS_MESHY_CREATURES.md and Docs/art/ASSET_REGISTER.csv. All six source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_CREATURES.md).
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_CREATURES.md and Docs/art/ASSET_REGISTER.csv. All nine source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_CREATURES.md).
 
 Other third-party assets are listed in `THIRD-PARTY-NOTICES.md`.
 

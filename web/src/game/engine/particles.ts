@@ -37,7 +37,10 @@ export class Particles {
         void main() {
           vC = pcolor;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = min(256.0, psize * uScale / max(0.1, -mv.z));
+          float d = max(0.1, -mv.z);
+          // at arm's length a spark must not cover the foe behind it, and nothing should sit on the lens
+          gl_PointSize = min(256.0, uScale * min(psize / d, ${additive ? "mix(0.025, 1.0, smoothstep(1.5, 8.0, d))" : "1.0"}));
+          vC.a *= smoothstep(0.25, 0.9, d);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
@@ -71,16 +74,16 @@ export class Particles {
     this.live.push(p);
   }
 
-  burst(n: number, x: number, y: number, z: number, speed: number, color: number, life: number, size: number, o: { up?: number; grav?: number; drag?: number; spread?: number; a?: number; grow?: number } = {}) {
+  burst(n: number, x: number, y: number, z: number, speed: number, color: number, life: number, size: number, o: { up?: number; grav?: number; drag?: number; spread?: number; a?: number; grow?: number; /** a push shared by all of them, m/s */ vx?: number; vz?: number } = {}) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const u = (Math.random() * 2 - 1) * (o.spread ?? 1);
       const sp = speed * (0.4 + Math.random() * 0.6);
       this.emit({
         x, y, z,
-        vx: Math.cos(a) * Math.sqrt(1 - u * u) * sp,
+        vx: (o.vx ?? 0) + Math.cos(a) * Math.sqrt(1 - u * u) * sp,
         vy: (o.up ?? 0) + Math.abs(u) * sp,
-        vz: Math.sin(a) * Math.sqrt(1 - u * u) * sp,
+        vz: (o.vz ?? 0) + Math.sin(a) * Math.sqrt(1 - u * u) * sp,
         life: life * (0.6 + Math.random() * 0.6),
         size: size * (0.6 + Math.random() * 0.8),
         color, grav: o.grav ?? 6, drag: o.drag ?? 1.5, a: o.a ?? 1, grow: o.grow ?? 0,

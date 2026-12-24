@@ -25,6 +25,8 @@ export type QuestCtx = {
   /** paid for this boss in this world (its flag is set and the reward came) */
   boss: (id: string) => boolean;
   act1Missions?: boolean;
+  /** this character has walked into Cookie's Castle themselves; unset where nobody can say */
+  entered?: boolean;
   hostedQuestIds?: ReadonlySet<string>;
 };
 

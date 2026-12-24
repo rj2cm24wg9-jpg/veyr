@@ -1,0 +1,179 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Float32BufferAttribute } from "three";
+import { Matrix4 } from "three";
+import { AWAY_MS, STOCK, Stock, UNITS, buildTags } from "./hearthfen-stock.ts";
+import { Closing, LONG, buildClosing } from "./hearthfen-closing.ts";
+import { unpackMarket } from "./hearthfen-market.ts";
+
+const shop = () => { const s = readFileSync(new URL("../data/shops.ts", import.meta.url), "utf8"); return s.slice(s.indexOf('id: "hf_corrin"'), s.indexOf('id: "hv_market"')); };
+
+describe("Corrin's counter", () => {
+  it("lays out exactly the things the stall sells, one piece for each", () => {
+    const sold = [...shop().slice(shop().indexOf("stock:")).matchAll(/\["(\w+)"/g)].map((m) => m[1]).sort();
+    assert.deepEqual(Object.keys(STOCK).sort(), sold);
+    for (const [item, n] of Object.entries(STOCK)) assert.deepEqual(UNITS.filter((u) => u.item === item).map((u) => u.n), [...Array(n).keys()]);
+    for (const u of UNITS) assert.ok(unpackMarket(u.mesh).getAttribute("position").count > 0);
+  });
+  it("runs down as you buy, never below nothing, and ignores what is not on it", () => {
+    const s = new Stock();
+    s.sold("cons_bandage", 2);
+    assert.equal(s.left.cons_bandage, 1);
+    s.sold("cons_bandage", 5);
+    assert.equal(s.left.cons_bandage, 0);
+    s.sold("coin_crown", 3);
+    s.sold("mat_fibre", -4);
+    assert.equal(s.left.mat_fibre, STOCK.mat_fibre);
+  });
+  it("is filled again at dawn, even if the stall never finished shutting up", () => {
+    const s = new Stock(), c = new Closing();
+    const look = (at: number, gap = 16) => { c.at = at; s.clock(c, gap); };
+    s.sold("mat_leather", 3);
+    look(0);
+    look(2); // dusk: still going under the counter
+    assert.equal(s.left.mat_leather, 0);
+    look(11); // the shutters are up, the rest not quite done
+    assert.equal(s.left.mat_leather, 0);
+    look(2); // morning: they start to come out again
+    assert.equal(s.left.mat_leather, STOCK.mat_leather);
+  });
+  it("is filled again when you have been gone as long as a night, not less", () => {
+    const s = new Stock(), c = new Closing();
+    s.sold("mat_leather", 1);
+    s.clock(c, AWAY_MS - 1000);
+    assert.equal(s.left.mat_leather, STOCK.mat_leather - 1);
+    s.clock(c, AWAY_MS + 1);
+    assert.equal(s.left.mat_leather, STOCK.mat_leather);
+  });
+  it("asks to be redrawn once after each change", () => {
+    const s = new Stock();
+    s.redraw();
+    assert.equal(s.redraw(), false);
+    s.sold("wpn_stone_pick", 1);
+    assert.equal(s.redraw(), true);
+    assert.equal(s.redraw(), false);
+  });
+  it("takes a sold thing off the counter, and only that one", () => {
+    const s = new Stock(), c = new Closing();
+    const stand = () => [...buildClosing((m) => unpackMarket(m), [0.5, 0.5], [0, 0, 1, 1], { stall: new Matrix4(), supper: new Matrix4() }, c, s).geo.getAttribute("position").array];
+    const full = stand();
+    s.sold("wpn_hunting_bow", 1);
+    const gone = stand();
+    const bow = UNITS.find((u) => u.item === "wpn_hunting_bow")!, corners = unpackMarket(bow.mesh).getAttribute("position").count;
+    let changed = 0;
+    for (let i = 0; i < full.length; i += 3) if (full[i] !== gone[i] || full[i + 1] !== gone[i + 1] || full[i + 2] !== gone[i + 2]) changed++;
+    assert.ok(changed > corners * 0.8 && changed <= corners, `${changed} of ${corners}`);
+  });
+  it("shows a SOLD OUT tag only for what is gone, and takes the tags in at night", () => {
+    const s = new Stock(), c = new Closing(), tags = buildTags([0, 0, 1, 1], new Matrix4(), c, s);
+    const at = new Float32BufferAttribute(new Float32Array(tags.corners * 3), 3), nor = new Float32BufferAttribute(new Float32Array(tags.corners * 3), 3);
+    const shown = () => { tags.pose(at, nor, 0); let n = 0; for (let i = 0; i < tags.corners; i += 6) { const q = [...at.array.slice(i * 3, i * 3 + 18)]; if (q.some((v, k) => v !== q[k % 3])) n++; } return n; };
+    assert.equal(shown(), 0);
+    s.sold("wpn_stone_pick", 1);
+    s.sold("cons_bandage", 3);
+    assert.equal(shown(), 2);
+    c.at = LONG;
+    assert.equal(shown(), 0);
+  });
+});
+
+describe("buying from Corrin", () => {
+  it("is refused beyond what is on the counter, counting sales still on their way", () => {
+    const s = new Stock();
+    assert.equal(s.hold("mat_leather", 4), null);
+    const a = s.hold("mat_leather", 2)!;
+    assert.equal(s.hold("mat_leather", 2), null); // two clicks before the first is answered
+    const b = s.hold("mat_leather", 1)!;
+    s.sold("mat_leather", 2); a();
+    s.sold("mat_leather", 1); b();
+    assert.equal(s.left.mat_leather, 0);
+    assert.equal(s.hold("mat_leather", 1), null);
+    s.restock();
+    assert.ok(s.hold("mat_leather", 3));
+  });
+  it("gives the piece back when the sale fails, and never limits what is not counted", () => {
+    const s = new Stock();
+    s.hold("wpn_stone_pick", 1)!();
+    assert.ok(s.hold("wpn_stone_pick", 1));
+    assert.equal(s.left.wpn_stone_pick, 1);
+    assert.ok(s.hold("cons_apple", 99));
+  });
+  it("is full again once the clock has passed dawn, even one skipped by resting", () => {
+    const s = new Stock();
+    s.sold("wpn_stone_pick", 1, 10);
+    assert.equal(s.hold("wpn_stone_pick", 1, 12), null);
+    assert.equal(s.hold("wpn_stone_pick", 1, 22), null);
+    assert.equal(s.hold("wpn_stone_pick", 1, 2), null);
+    assert.ok(s.hold("wpn_stone_pick", 1, 6.6)); // where resting through the night puts the clock
+    assert.equal(s.left.wpn_stone_pick, 1);
+    assert.ok(s.redraw());
+  });
+  it("is not refilled by the realm nudging its clock back a little", () => {
+    const s = new Stock();
+    s.sold("wpn_stone_pick", 1, 10);
+    assert.equal(s.hold("wpn_stone_pick", 1, 9.9), null);
+    assert.equal(s.hold("wpn_stone_pick", 1, 9.2), null);
+  });
+  it("is not refilled by the clock being put right by hours, as after a reload", () => {
+    const s = new Stock();
+    s.sold("wpn_stone_pick", 1, 8.6);
+    s.tick(12);
+    s.tick(8.8);
+    assert.equal(s.left.wpn_stone_pick, 0);
+    s.tick(20); s.tick(6.6); // and a real night still counts
+    assert.equal(s.left.wpn_stone_pick, 1);
+  });
+  it("counts a sale just after dawn as that day's, and one just before as the night's", () => {
+    const s = new Stock();
+    s.sold("wpn_stone_pick", 1, 6.6);
+    assert.equal(s.hold("wpn_stone_pick", 1, 7), null);
+    const night = new Stock();
+    night.sold("wpn_hunting_bow", 1, 6.4);
+    assert.ok(night.hold("wpn_hunting_bow", 1, 6.55));
+  });
+  it("tells the shop window which buttons to grey, without holding anything back", () => {
+    const s = new Stock();
+    assert.ok(s.has("wpn_stone_pick", 22));
+    assert.ok(s.has("wpn_stone_pick", 22));
+    s.sold("wpn_stone_pick", 1, 22);
+    assert.equal(s.has("wpn_stone_pick", 23), false);
+    assert.ok(s.has("wpn_stone_pick", 7));
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    assert.match(game.slice(game.indexOf("  function shopView("), game.indexOf("  function buy(")), /corrinStock\.has\(it, hour\)/);
+  });
+  it("sees the dawn a rest skips to, whenever in the morning the sale was", () => {
+    const s = new Stock();
+    for (let h = 6.6; h < 7; h += 0.1) s.tick(h);
+    s.sold("wpn_stone_pick", 1, 7);
+    for (let h = 7; h < 18.5; h += 0.5) s.tick(h);
+    assert.equal(s.has("wpn_stone_pick", 18.5), false);
+    s.tick(6.6); // the bedroll
+    assert.equal(s.left.wpn_stone_pick, 1);
+  });
+  it("fills the counter once a morning, not again as the stall opens up", () => {
+    const s = new Stock();
+    const shut = { done: () => 1 } as unknown as Parameters<InstanceType<typeof Stock>["clock"]>[0];
+    const open = { done: () => 0 } as unknown as Parameters<InstanceType<typeof Stock>["clock"]>[0];
+    s.tick(5);
+    s.tick(6.6);
+    assert.equal(s.clock(shut, 16), false); // still under the counter
+    s.sold("wpn_stone_pick", 1, 6.65);
+    s.tick(6.9);
+    assert.equal(s.clock(open, 16), true, "the morning is still told, for the windfall");
+    assert.equal(s.left.wpn_stone_pick, 0);
+  });
+  it("is told the hour by the game's clock, every frame it moves", () => {
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    assert.match(game, /hour = \(hour \+ dt \/ 90\) % 24;\s*corrinStock\.tick\(hour\);/);
+  });
+  it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    const buy = game.slice(game.indexOf("  function buy("), game.indexOf("  function sell("));
+    assert.match(buy, /shopId === "hf_corrin"/);
+    assert.match(buy, /corrinStock\.hold\(itemId, n, hour\)/);
+    assert.ok(buy.indexOf("corrinStock.hold(") < buy.indexOf('"vm_buy"'), "asked before the realm is");
+    assert.match(buy, /audio\.pickup\(\);\s*(\/\/.*\n\s*)?if \(corrin\) corrinStock\.sold\(itemId, n, hour\);/);
+    assert.match(buy, /\.finally\(/);
+  });
+});

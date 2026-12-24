@@ -749,6 +749,20 @@ input {
 .vm-cobj.edge {
   opacity: 0.6;
 }
+/* Within 10 m the objective diamond pulses antique gold. Farther out it stays the quiet mark. */
+.vm-cobj.is-near {
+  color: var(--gold);
+  text-shadow: 0 0 6px rgba(var(--gold-rgb), 0.55);
+  animation: vm-compass-near 2.4s ease-in-out infinite;
+}
+@keyframes vm-compass-near {
+  50% {
+    text-shadow: 0 0 12px rgba(var(--gold-rgb), 0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-cobj.is-near { animation: none; color: var(--gold); }
+}
 .vm-objective {
   text-align: center;
   text-shadow: 0 1px 3px #000, 0 0 10px rgba(var(--shade-rgb), 0.6);

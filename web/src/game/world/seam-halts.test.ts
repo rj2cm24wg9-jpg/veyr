@@ -7,8 +7,9 @@ import { ORES, seamDrops, SEAM_RESPAWN_SECONDS, SEAMS } from "../data/mining.ts"
 import { PORTALS } from "../data/zones.ts";
 import { Colliders } from "./collide.ts";
 import { CHAMBERS, mineFloor, mineHeadroom, mineInside } from "./mineLayout.ts";
-import { backIn, BUYER, called, HALTS, reckoning, weigh, haltAfter, haltFrom, haltSigns, tidings } from "./seam-halts.ts";
+import { backIn, board, brimming, BUYER, called, LOADS, HALTS, reckoning, weigh, haltAfter, haltFrom, haltSigns, tidings } from "./seam-halts.ts";
 import { railAt, TIPS } from "./seam-line.ts";
+import { TUBFUL } from "./seam-ride.ts";
 
 const OX = 17000;
 
@@ -138,4 +139,36 @@ test("a stop tells when all its seams of an ore are worked out, and how long unt
   assert.equal(tidings(2, "wpn_iron_pick", ago), "Next stop: the Cart Hall. Iron and silver: worked out, back in 2 min.");
   assert.ok(tidings(2, "wpn_stone_pick", ago).endsWith("you need an Iron Pick."), "the pick comes first");
   assert.ok(tidings(2, "wpn_iron_pick", broke(all(iron, 40))).endsWith("your pick will do."), "there is silver yet");
+});
+
+test("with a full tub's ore unweighed the stops call to the scales, until it is weighed", (t) => {
+  const store = new Map<string, string>(), was = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
+  t.after(() => { board.haul = null; if (was) Object.defineProperty(globalThis, "localStorage", was); else delete (globalThis as { localStorage?: unknown }).localStorage; });
+  assert.equal(LOADS, TUBFUL);
+  const owe = (owed: unknown, who = "local") => store.set(`veyrmarch.haul.${who}`, JSON.stringify({ seen: [], owed }));
+  const signs = haltSigns(new THREE.Group(), () => 0, 0), run = (s: number) => { for (let i = 0; i < s * 60; i++) signs.light(-1, 1 / 60); };
+  run(2); assert.equal(signs.call(), 0, "nothing mined");
+  owe({ iron: 3, silver: 1 }); run(2); assert.equal(signs.call(), 0, "a tub with room in it");
+  owe({ iron: 3, silver: 2 }); run(2); assert.equal(signs.call(), 1);
+  assert.equal(signs.lit(), -1, "no stop is lit for it as one the tub makes for");
+  // weighed: gone in half a second, not when next looked for
+  owe({}); board.haul = weigh({ iron: 3, silver: 2 }); run(0.5); assert.equal(signs.call(), 0);
+  owe({ iron: 9 }); run(2); assert.equal(signs.call(), 1);
+  store.set("veyrmarch.char", "another"); run(2); assert.equal(signs.call(), 0, "each character's own");
+  for (const bad of ["", "null", "[]", "{", '{"owed":7}', '{"owed":{"iron":"x","gold":-9,"tea":8}}']) { store.set("veyrmarch.haul.another", bad); assert.equal(brimming(), false, bad); }
+});
+
+test("each side of a board points its own way to the scales, and the lanterns swing there", () => {
+  const signs = haltSigns(new THREE.Group(), () => 0, 0), geo = signs.mesh.geometry, p = geo.getAttribute("position"), kind = geo.getAttribute("aSign"), uv = geo.getAttribute("uv"), hang = geo.getAttribute("aHang"), n = geo.getAttribute("normal");
+  const up = new Set<number>(), back = new Set<number>(), swings = HALTS.map(() => 0);
+  for (let i = 0; i < p.count; i++) {
+    const stop = kind.getX(i);
+    // seen from further down the mine, going up to them, the strip from the head of the sheet; from above, the one at its foot
+    if (kind.getY(i) === 3) { assert.equal(uv.getY(i) > 1 / 6, n.getZ(i) > 0); (n.getZ(i) > 0 ? up : back).add(stop); }
+    if (hang.getW(i)) { swings[stop]++; assert.ok(Math.hypot(p.getX(i) - hang.getX(i), p.getZ(i) - hang.getZ(i)) < 0.2 && p.getY(i) < hang.getY(i) + 0.02); }
+    if (kind.getY(i) === 1) assert.equal(hang.getW(i), 1, "the light swings with its lantern");
+  }
+  assert.deepEqual([[...up], [...back]], [[1, 2, 3, 4], [1, 2, 3, 4]], "at the scales themselves there is nowhere to point");
+  assert.ok(swings.every((k) => k > 100 && k === swings[0]));
 });

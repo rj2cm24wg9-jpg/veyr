@@ -9,11 +9,13 @@ import type { ChopFx, ChopTree } from "./woodcutting.ts";
 export const LIMBS = 3;
 /** A gust this strong brings a loose limb down. */
 export const SNAP = 0.45;
-/** With this many seconds left on the realm's wait, limbs begin to come down, so that they lie still once they can be taken. */
-export const EARLY = 8;
+/** New limbs have their full size with this many seconds left on the realm's wait. */
+const RIPE = 8;
 /** How high in the crown they hang, and how long one takes to reach the ground and to lie still. */
-const HIGH = 3.3, DROP = 0.95;
-export const SETTLE = 0.9;
+const HIGH = 3.3, SETTLE = 0.9;
+export const DROP = 0.95;
+/** The first lands this long after the realm's wait is over: the prompt is redrawn ten times a second, so it is up as the limb touches down. */
+export const PROMPT = 0.2;
 /** They come down one after another, and a first one is left hanging for whoever walks up this close. */
 const APART = 0.55, NEAR = 15;
 const HOP = 0.38, REACH = 2.8;
@@ -65,7 +67,7 @@ export function limbGeo() {
 
 type State = "crown" | "falling" | "lying" | "hand" | "taken";
 /** `t`: seconds in this state; `grown`: how far on it is while it hangs. */
-type Limb = { state: State; t: number; grown: number; landed: boolean; x: number; y: number; z: number; yaw: number; size: number; rest: THREE.Quaternion; hang: THREE.Quaternion };
+type Limb = { state: State; t: number; grown: number; landed: boolean; timed: boolean; x: number; y: number; z: number; yaw: number; size: number; rest: THREE.Quaternion; hang: THREE.Quaternion };
 
 const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), way = new THREE.Vector3();
@@ -73,8 +75,9 @@ const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * 
 
 /**
  * Dead limbs that gusts bring down from a tree at the wood's edge. The realm owns how many can be taken, the wood they
- * give and when there are more; this shows it. While the node is spent new limbs hang loose in the crown, and the gusts
- * at the end of the wait bring them down, so what lies on the ground is never less than what can be gathered.
+ * give and when there are more; this shows it. While the node is spent new limbs hang loose in the crown. The first comes
+ * down on the last of the wait and lands just as it is over; the rest are there for the taking, and wait for a gust. So nothing
+ * lies on the ground that cannot be gathered, and there is something there whenever it can.
  */
 export class Windfall {
   private node: ChopTree | null = null;
@@ -104,7 +107,7 @@ export class Windfall {
       const slope = Math.atan2(this.ground(x + dx, z + dz) - this.ground(x - dx, z - dz), 1.4);
       const turn = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
       this.limbs.push({
-        state: i < down ? "lying" : "crown", t: 9, grown: i < this.left ? 1 : 0, landed: true, x, y: this.ground(x, z) + 0.05 + i * 0.045, z, yaw, size,
+        state: i < down ? "lying" : "crown", t: 9, grown: i < this.left ? 1 : 0, landed: true, timed: false, x, y: this.ground(x, z) + 0.05 + i * 0.045, z, yaw, size,
         rest: turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), slope)),
         hang: turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.75)),
       });
@@ -120,11 +123,12 @@ export class Windfall {
     this.left = left;
     this.since += dt;
     this.shed(left, wait, away, near);
+    this.keepTime(left, wait, dt);
     const show = size(away);
     let any = false;
     this.limbs.forEach((l, i) => {
       l.t += dt;
-      if (l.state === "crown") l.grown = left > 0 && wait <= 0 ? Math.min(1, l.grown + dt) : Math.max(l.grown, 1 - Math.max(0, wait - EARLY) / 50);
+      if (l.state === "crown") l.grown = left > 0 && wait <= 0 ? Math.min(1, l.grown + dt) : Math.max(l.grown, 1 - Math.max(0, wait - RIPE) / 50);
       if (l.state === "falling") {
         if (!l.landed && l.t >= DROP) {
           l.landed = true;
@@ -147,16 +151,31 @@ export class Windfall {
   /** Lets go of the next limb, if it is time. */
   private shed(left: number, wait: number, away: number, near: boolean) {
     const n = this.node!, down = this.limbs.filter((l) => l.state === "falling" || l.state === "lying").length;
-    const spent = left <= 0, due = spent ? LIMBS - down : left - down;
-    if (due <= 0 || (spent && (wait <= 0 || wait > EARLY))) return;
-    // there is wood to take and none on the ground, or the wait is all but over: it comes down, gust or no gust
-    const must = spent ? wait < DROP + SETTLE + (due - 1) * APART : down === 0;
-    if (!must && (this.since < APART || (!spent && away > NEAR) || gustFront(n.x, n.z, shared.time.value) < SNAP)) return;
+    const spent = left <= 0;
+    if (spent ? down > 0 || wait <= 0 || wait > DROP - PROMPT : down >= left) return;
+    // the wait is all but over, or there is wood to take and none on the ground: it comes down, gust or no gust
+    const must = spent || down === 0;
+    if (!must && (this.since < APART || away > NEAR || gustFront(n.x, n.z, shared.time.value) < SNAP)) return;
     const l = this.limbs.find((o) => o.state === "crown");
-    if (!l || (must && this.since < 0.1)) return;
-    Object.assign(l, { state: "falling", t: 0, grown: 1, landed: false });
+    if (!l) return;
+    Object.assign(l, { state: "falling", t: 0, grown: 1, landed: false, timed: false });
     this.since = 0;
     if (near) this.fx.burst(9, n.x + (l.x - n.x) * 0.6, n.y + HIGH, n.z + (l.z - n.z) * 0.6, 1.4, 0xb9862e, 1.9, 0.13, { up: 0.3, grav: 1.5, drag: 1.6 });
+  }
+
+  /** The limb that comes down while there is still a wait falls by that wait, so that it is still in the air when that ends and lands with the prompt. */
+  private keepTime(left: number, wait: number, dt: number) {
+    for (const l of this.limbs) {
+      if (l.state !== "falling" || l.landed) continue;
+      if (left <= 0) {
+        l.timed = true;
+        l.t = DROP - PROMPT - wait - dt;
+        if (wait > DROP - PROMPT) Object.assign(l, { state: "crown", timed: false }); // the realm says longer after all
+      } else if (l.timed) {
+        l.timed = false;
+        l.t = DROP - PROMPT - dt;
+      }
+    }
   }
 
   /** One fewer to take: the one lying nearest whoever stands there, into their hands if that is this player. */

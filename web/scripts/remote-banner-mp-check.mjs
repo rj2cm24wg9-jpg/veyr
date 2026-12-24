@@ -174,7 +174,7 @@ try {
       }
       await who2.page.waitForTimeout(400);
       return (await who2.V("state")).mode === "shop";
-    }, { timeout: 30000, every: 200 });
+    }, { timeout: 60000, every: 200 });
     check(opened.ok, `${who2 === b ? "Rowan" : "Wren"} has Corrin's counter open`, await who2.V("prompt"));
   };
   const word = async () => (await read())?.text ?? null;

@@ -5,8 +5,9 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
+import { StruckPaint } from "./struckpaint.ts";
 import { foldBind, usedBones } from "./skin.ts";
-import { LOW_TIER_MODELS, lowTier } from "./lowTier.ts";
+import { LOW_TIER_MODELS, lowTier, tierPropUrl } from "./lowTier.ts";
 import { mergeSkinnedParts } from "./partmerge.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 import { meshy19Ktx2Urls } from "./meshy19.ts";
@@ -15,6 +16,8 @@ import { loadClips } from "./anim/markers.ts";
 import { meshy18Ktx2Urls } from "./meshy18.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
 import { weapons01Ktx2Urls } from "./weapons01.ts";
+import { NIGHT_CREATURE_MODELS } from "./nightCreatures.ts";
+import { BEAST_MODELS } from "./beasts.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -48,8 +51,12 @@ const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy18Ktx2Urls(), ...meshy2
 for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
 // STEVIE-01: the boss of Burger Land carries a KTX2 atlas
 KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
+for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
+// the boar and the crocodile: without this they never load, and the stand-in body stays
+for (const u of BEAST_MODELS) KTX2_URLS.add(u);
 
-export function loadModel(url: string): Promise<ModelTemplate> {
+export function loadModel(asked: string): Promise<ModelTemplate> {
+  const url = tierPropUrl(asked);
   const hit = pending.get(url);
   if (hit) return hit;
   loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -203,7 +210,8 @@ export class ModelActor {
       if (!mine) {
         mine = src.clone();
         mine.color.multiply(new THREE.Color(tint));
-        mine.roughness = Math.max(mine.roughness, 0.85);
+        // flat-colour atlases ship too glossy; a body with a real roughness map knows better
+        if (!mine.roughnessMap) mine.roughness = Math.max(mine.roughness, 0.85);
         own.set(src, mine);
         this.allMats.push(mine);
         if (!src.emissiveMap && src.emissive.getHex() === 0) this.mats.push(mine);
@@ -367,7 +375,7 @@ export class ModelActor {
       if (!mat) {
         mat = from.clone();
         mat.color.multiply(new THREE.Color(tint));
-        mat.roughness = Math.max(mat.roughness, 0.85);
+        if (!mat.roughnessMap) mat.roughness = Math.max(mat.roughness, 0.85);
         own.set(from, mat);
         this.allMats.push(mat);
         this.mats.push(mat);
@@ -556,11 +564,10 @@ export class ModelActor {
     if (this.head && this.headScale !== 1) this.head.scale.setScalar(this.headScale);
   }
 
-  flash(on: boolean) {
-    for (const m of this.mats) {
-      m.emissive.setHex(on ? 0xff8866 : 0x000000);
-      m.emissiveIntensity = on ? 0.9 : 0;
-    }
+  private struckPaint: StruckPaint | null = null;
+  /** The light of a blow, 0..1 (see StruckPaint). */
+  flash(k: number, tint?: number, gain?: number) {
+    if (k > 0 || this.struckPaint) (this.struckPaint ??= new StruckPaint(this.mats)).set(k, tint, gain);
   }
 
   private ownMesh(mesh: THREE.Mesh) {

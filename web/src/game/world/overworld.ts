@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
+import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, onLeafAtlas, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
-import { starterScatter } from "../engine/lowTier";
+import { lowTier, starterScatter } from "../engine/lowTier";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
@@ -11,14 +12,24 @@ import { Colliders } from "./collide";
 import { NODE_DEFS } from "../data/world";
 import { treeNodes } from "./nodes";
 import { pointInPlot } from "../systems/homestead";
+import { placeLoopMark } from "./loop-mark";
+import { placeNoticeboard } from "./noticeboard";
 import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
 import {
-  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
+  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, toyBlock, trough, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
+import { secondBellSet, type SecondBellSet } from "./second-bell";
 import { buildVillageHouse } from "./village-kit";
+import { MARKET, buildMarket, buildSigns } from "./hearthfen-market";
+import { buildWell } from "./hearthfen-well";
 import { buildPlacedLandmarks } from "./landmark-kit";
+
+/** How far off (m) Low still draws the woodland floor: mushrooms and flowers, then rocks, logs and stumps. */
+const FLOWERS_LOW = 28;
+const CLUTTER_LOW = 70;
+const FERNS_LOW = 58;
 
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
@@ -51,6 +62,7 @@ export type Overworld = {
   toyBlocks: THREE.Mesh[];
   hazeMats: THREE.Material[];
   inRiver: (x: number, z: number) => boolean;
+  secondBell: SecondBellSet;
   groundAt: (x: number, z: number) => number;
 };
 
@@ -71,7 +83,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   anchors.home = home.door;
   const tanic = buildVillageHouse(ctx, -11.5, 10, 7, 5, Math.PI / 2 - 0.08, { roof: "shingle", stoneGround: true, seed: 2, doorX: 0 });
   anchors.tanicDoor = tanic.door;
-  buildVillageHouse(ctx, -18.5, -1, 5.4, 4.4, Math.PI / 2 + 0.15, { roof: "thatch", seed: 3 });
+  const miner = buildVillageHouse(ctx, -18.5, -1, 5.4, 4.4, Math.PI / 2 + 0.15, { roof: "thatch", seed: 3 });
+  anchors.minerDoor = miner.door;
+  const secondBell = secondBellSet(ctx, miner, BELL.x - 6.5, BELL.z);
   buildVillageHouse(ctx, -19, 16.5, 6, 4.6, Math.PI / 2 + 0.55, { roof: "thatch", seed: 4 });
   const penn = buildVillageHouse(ctx, 14.5, -7, 6, 4.8, -Math.PI / 2 - 0.12, { roof: "shingle", seed: 5 });
   anchors.pennDoor = penn.door;
@@ -86,9 +100,10 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const bell = bellFrame(ctx, BELL.x - 6.5, BELL.z, 0.2);
   root.add(bell);
   anchors.bell = new THREE.Vector3(BELL.x - 6.5, 0, BELL.z);
-  well(ctx, -3.6, -6);
+  const wellYard = buildWell(ctx);
   anchors.well = new THREE.Vector3(-3.6, 0, -6);
-  stall(ctx, 6.4, -4.5, -Math.PI / 2 + 0.2);
+  const market = buildMarket(ctx);
+  crate(ctx, 6.17, -2.62, 0.6, MARKET.stall.yaw);
   anchors.stall = new THREE.Vector3(4.6, 0, -4.2);
   palisade(ctx, VILLAGE.x, VILLAGE.z, VILLAGE.r, [Math.PI / 2, -Math.PI / 2, 0], 2.8);
   // yards and clutter
@@ -104,6 +119,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   trough(ctx, 4.2, 9.5, Math.PI / 2);
   bench(ctx, -6.2, 5.8, 0.2);
   bench(ctx, 3.8, -9.5, -0.4);
+  placeNoticeboard(root, M, col, h);
   for (const [x, z] of [[19, -12.5], [21, -14], [22.6, -11.6], [20.2, -15.8]]) skep(ctx, x, z);
   cabbages(ctx, -21, 6, 4, 5);
   cabbages(ctx, 17, 15.5, 4.5, 3.5);
@@ -128,14 +144,8 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   put(ctx, "metal", new THREE.BoxGeometry(0.16, 0.16, 0.06), cf, 0, 0.55, 0.31, 0, 0, 0, 0xb87333);
   col.box(-8.3, -16.0, 1.1, 0.7, 0.25 + Math.PI / 2);
 
-  // signs
-  const signs: [number, number, number, Parameters<typeof signTex>[0]][] = [
-    [8.2, 12.6, -0.3, "anvil"], [4.2, 15.8, 0.3, "bench"], [16.6, -8.8, -1.2, "hive"], [-7.0, -9.6, 1.4, "bed"],
-    [4.2, 27.6, Math.PI, "north"], [27.5, 3.4, -Math.PI / 2, "east"], [8.6, -3.2, -1.2, "trade"],
-  ];
-  for (const [x, z, rr, mark] of signs)
-    root.add(signpost(ctx, x, z, rr, new THREE.MeshLambertMaterial({ map: signTex(mark), vertexColors: true })));
-
+  // signs, and what is pinned to the noticeboard
+  root.add(buildSigns(ctx));
   // ------------------------------------------------------------ the forest
   const scatters: Cullable[] = [];
   const kinds: TreeKind[] = ["oak", "beech", "pine", "young"];
@@ -151,22 +161,30 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
 
   const fernSet = new Scatter([{ geo: fernGeo(), mat: M.fern }], 64, 70);
   const bushGeos = [0, 1].map((i) => bushGeo(i + 3, 1, true));
+  const bushFar = [0, 1].map((i) => bushGeo(i + 3, 1, true, 4, 1.45)); // the same bush in fewer, larger cards (Low, far off)
   const rockGeos = [0, 1].map((i) => rockGeo(i + 1));
   const logG = logGeo(5, 0.42);
   const stumpG = stumpGeo(0.5, 0.6);
   const mushG = mushroomGeo(3);
   const flowerG = flowerGeo(11);
-  const bushAdd = (i: number, x: number, y: number, z: number, ry: number, sc: number) => forest.add("leaf", M.foliage, bushGeos[i % 2], x, y, z, ry, sc, sc, false, { from: 0.2, scale: 5 });
-  // PERF-04: far clutter chunks on Low draw coarser rocks and skip mushrooms and flowers (a couple of pixels at that range)
-  const farOf = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>([[mushG, null], [flowerG, null], ...rockGeos.map((g, i) => [g, rockGeo(i + 1, true, 0x8a847a, 1)] as const)]);
-  const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy, false, undefined, farOf.get(g));
+  const bushAdd = (i: number, x: number, y: number, z: number, ry: number, sc: number) => forest.add("leaf", M.foliage, bushGeos[i % 2], x, y, z, ry, sc, sc, false, { from: 0.2, scale: 5 }, bushFar[i % 2]);
+  // Low: rocks turn coarse with distance, mushrooms and flowers stop where they are a few pixels tall, and all of it is
+  // planted with the trees so that a chunk of woodland, floor included, is one draw
+  const low = lowTier();
+  const farOf = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>([[mushG, null], [flowerG, null], ...rockGeos.map((g, i) => [g, rockGeo(i + 1, true, 0x8a847a, 0)] as const)]);
+  const floor = new Map([mushG, flowerG, logG, stumpG, ...rockGeos].map((g) => [g, { geo: low ? onLeafAtlas(g) : g, far: low && farOf.get(g) ? onLeafAtlas(farOf.get(g)!) : farOf.get(g) }] as const));
+  const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => {
+    const f = floor.get(g)!;
+    if (low) forest.add("leaf", M.foliage, f.geo, x, y, z, ry, sc, sy, true, { from: 0, scale: Infinity }, f.far, f.far === null ? FLOWERS_LOW : CLUTTER_LOW);
+    else clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy);
+  };
   scatters.push(fernSet);
   const cullStarterScatters = (x: number, z: number, distance: number, quality: string) => {
     const detail = starterScatter(quality, !!terrain.excavation);
     forest.lodNear = clutter.lodNear = detail?.near ?? LOD_NEAR_LOW;
     forest.cull(x, z, Math.min(distance, detail?.forest ?? forest.maxDist));
     clutter.cull(x, z, Math.min(distance, detail?.clutter ?? clutter.maxDist));
-    fernSet.cull(x, z, Math.min(distance, detail?.fern ?? fernSet.maxDist));
+    fernSet.cull(x, z, Math.min(distance, detail?.fern ?? (quality === "low" ? FERNS_LOW : fernSet.maxDist)));
     for (const s of scatters) {
       if (s !== forest && s !== clutter && s !== fernSet) s.cull(x, z, Math.min(distance, s.maxDist));
     }
@@ -283,6 +301,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     if (r() > keep) continue;
     if (fbm(x * 0.15, z * 0.15, 2) < 0.38) continue;
     const s = 0.75 + r() * 0.55;
+    if (market.covers(x, z) || wellYard.covers(x, z)) { r(); r(); continue; }
     grassSets[i % 2].add(x, h(x, z) - 0.02, z, r() * 6, s, s * (0.8 + r() * 0.5));
   }
   for (let i = 0; i < 30000; i++) {
@@ -294,6 +313,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     for (const c of CLEARINGS) if (Math.hypot(x - c.x, z - c.z) < c.r + 4) keep = 0.95;
     if (r() > keep) continue;
     const s = 0.8 + r() * 0.6;
+    if (market.covers(x, z) || wellYard.covers(x, z)) { r(); r(); continue; }
     meadow.add(x, h(x, z) - 0.015, z, r() * 6, s, s * (0.7 + r() * 0.7));
   }
 
@@ -480,7 +500,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     leaf.castShadow = true;
     pivot.add(leaf);
     for (const y of [1.4, 4.3, 7.2]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 3.1), new THREE.MeshLambertMaterial({ color: 0x55595e }));
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 3.1), surface({ color: 0x6d7278, roughness: 0.5, metalness: 0.8 }));
       band.position.set(0, y, -s * 1.6);
       pivot.add(band);
     }
@@ -525,7 +545,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   // ------------------------------------------------------------ resource nodes
   const nodes: NodeDef[] = [];
   const nodeMats = {
-    flint: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    flint: surface({ vertexColors: true }),
   };
   const mkNode = (id: string, kind: NodeKind, x: number, z: number, max: number) => {
     const y = h(x, z);
@@ -734,9 +754,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   // a toy block that does not belong, and more of them on Cookie's hill
   const toyBlocks: THREE.Mesh[] = [];
   const blockMats = [
-    new THREE.MeshLambertMaterial({ map: blockTex("A", "#8e2f2f") }),
-    new THREE.MeshLambertMaterial({ map: blockTex("B", "#b5893a") }),
-    new THREE.MeshLambertMaterial({ map: blockTex("C", "#cdbba6") }),
+    surface({ roughness: 0.62, map: blockTex("A", "#8e2f2f") }),
+    surface({ roughness: 0.62, map: blockTex("B", "#b5893a") }),
+    surface({ roughness: 0.62, map: blockTex("C", "#cdbba6") }),
   ];
   toyBlocks.push(toyBlock(root, -3.6, h(-3.6, 121) + 0.35, 121, 1.1, [0.3, 0.6, 0.2], blockMats[0]));
   col.circle(-3.6, 121, 0.8);
@@ -774,7 +794,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   }
   const key = new THREE.Group();
   {
-    const brass = new THREE.MeshPhongMaterial({ color: 0xb5893a, shininess: 80, specular: 0x886633 });
+    const brass = surface({ color: 0xd8a850, roughness: 0.32, metalness: 0.9 });
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 10), brass);
     shaft.position.y = 3;
     key.add(shaft);
@@ -860,7 +880,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     put(ctx, "thatch", new THREE.ConeGeometry(0.4, 0.3, 8), f, 0, 2.45, 0, 0, 0, 0, 0xffe0b0);
     col.circle(58, -16, 0.3);
   }
-  root.add(signpost(ctx, 70, 3.4, -Math.PI / 2, new THREE.MeshLambertMaterial({ map: signTex("east"), vertexColors: true })));
+  root.add(signpost(ctx, 70, 3.4, -Math.PI / 2, surface({ map: signTex("east"), vertexColors: true })));
   for (let i = 0; i < 40; i++) {
     const x = GATE.x + 10 + r() * 125;
     const z = (r() < 0.5 ? -1 : 1) * (14 + r() * 56);
@@ -880,9 +900,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     col.circle(wx, wz, 3.4);
     for (let i = 0; i < 4; i++) {
       const arm = new THREE.Group();
-      const spar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 7.5, 0.18), new THREE.MeshLambertMaterial({ color: 0x5b4632 }));
+      const spar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 7.5, 0.18), surface({ color: 0x5b4632 }));
       spar.position.y = 3.75;
-      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.6, 0.05), new THREE.MeshLambertMaterial({ color: 0xcdbba6 }));
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.6, 0.05), surface({ color: 0xcdbba6, roughness: 0.95 }));
       cloth.position.set(0.9, 4.4, 0);
       arm.add(spar, cloth);
       arm.rotation.z = (i / 4) * Math.PI * 2;
@@ -896,7 +916,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const banners: THREE.Mesh[] = [];
   {
     const bx = VOSS.x + 4;
-    const bMat = new THREE.MeshLambertMaterial({ map: bannerTex(), side: THREE.DoubleSide });
+    const bMat = surface({ roughness: 0.95, map: bannerTex(), side: THREE.DoubleSide });
     for (let z = -60; z <= 60; z += 3.2) {
       if (Math.abs(z) < 3) continue;
       const f = new Frame(bx, h(bx, z), z, 0);
@@ -1079,12 +1099,13 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     return y;
   };
   nodes.push(...seamNodes(root, "over", groundAt, col));
+  placeLoopMark(root, nodes, groundAt);
   void glowTex;
   void smoothstep;
   return {
     root, terrain, col, cullStarterScatters, grass: grassSets, nodes, anchors,
     glows: ctx.glows, smoke: ctx.smoke, fires: ctx.fires, lamps: ctx.lamps,
     shafts, water, waterMat, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
-    inRiver, groundAt,
+    inRiver, groundAt, secondBell,
   };
 }

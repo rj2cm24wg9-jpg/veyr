@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface";
 import { SEAMS, mineCenter, mineWidth } from "../../data/mining";
 import { ZONES } from "../../data/zones";
 import { Batch, WATER, boxUV, painted } from "../../engine/kit";
@@ -9,7 +10,10 @@ import { tag } from "../../engine/tag";
 import { buildCaveShell, selfLit, type CaveLight } from "../cave";
 import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineRock, mineHeadroom, mineInside, mineRegion, mineTight, mineWater } from "../mineLayout";
 import { seamNodes } from "../mining";
+import type { Seat } from "../seam-ride";
 import { Frame, lamp, put, type Ctx } from "../props";
+import { END } from "../seam-line";
+import { lowPost } from "../seam-low";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 
 /**
@@ -155,7 +159,7 @@ function stillWater(lightAt: (x: number, y: number, z: number, out: THREE.Color)
   }
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute("bake", new THREE.Float32BufferAttribute(bake, 3));
-  const mat = selfLit(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false }));
+  const mat = selfLit(surface({ vertexColors: true, transparent: true, opacity: 0.84, depthWrite: false }));
   const lit = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     lit.call(mat, shader, renderer);
@@ -179,7 +183,7 @@ function stillWater(lightAt: (x: number, y: number, z: number, out: THREE.Color)
   return mesh;
 }
 
-export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneBuild {
+export function buildMine({ M, col, players, hurt, say, shake, audio }: ZoneEnv): ZoneBuild {
   const root = new THREE.Group();
   root.name = "mine";
   const low = lowTier();
@@ -295,7 +299,10 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
     scatter(low ? 45 : 95, 6000, (x, z, d) => d > 0.25 && d < 1.3 && clear(x, z), (x, z, d) => {
       const tall = r() < 0.4, sc = 0.55 + r() * 0.85;
       stone.add(need(rock, tall ? "stalagmite_a" : "stalagmite_b"), set(x, mineFloor(x, z) - 0.08, z, r() * 6.28, sc), stoneTint(x, z, 1.15), shell.lightAt);
-      if (d > 0.7 && sc > 0.95) col.circle(X + x, z, 0.24 * sc);
+      if (d <= 0.7 || sc <= 0.95) return;
+      // behind the last rails there is no room to draw the camera in: it would be lifted among the stalactites
+      if (z > END) lowPost(col, X + x, z, 0.24 * sc);
+      else col.circle(X + x, z, 0.24 * sc);
     });
     // two stand across the mouth of the crawl: you have to mean to go behind them
     for (const [x, z, sc] of [[-9.0, 30.9, 1.25], [-9.9, 31.3, 0.95], [-8.5, 31.9, 0.7]] as const)
@@ -324,7 +331,7 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
       glow.add(need(gem, "mushroom_a"), set(sp.x, mineFloor(sp.x, sp.z) - 0.02, sp.z, sp.away, sp.scale), gemTint, null, 0.95);
     }
 
-    const stoneMesh = stone.mesh(selfLit(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7)), "cave-dressing");
+    const stoneMesh = stone.mesh(selfLit(painted(surface({ vertexColors: true }), 0.7)), "cave-dressing");
     stoneMesh.castShadow = stoneMesh.receiveShadow = true;
     // crystals are light, not lit: unlit colour, bright enough to bloom
     root.add(stoneMesh, glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), "cave-crystals"));
@@ -333,10 +340,14 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
 
   // Collapse warning at the deepest chamber: crossing it is survivable only if the player moves on.
   let collapseCooldown = 0;
-  const nodes = seamNodes(root, "mine", groundAt);
+  let clock = 0;
+  const seat: Seat = { stops: [], lift: () => 0, say };
+  const tub = Object.assign(seat, { audio, players });
+  const nodes = seamNodes(root, "mine", groundAt, undefined, tub); // its seams stay open to walk through
   batch.build(root);
   return {
-    root, groundAt, ceiling, nodes, anchors: {},
+    root, ceiling, nodes, anchors: {}, interacts: seat.stops,
+    groundAt: (x, z) => groundAt(x, z) + seat.lift(x, z), // whoever rides the tub stands on its tail board
     blocked: (x, z) => !mineInside(x - X, z),
     waterAt: (x, z) => mineWater(x - X, z),
     surfaceAt: () => "stone",
@@ -350,10 +361,13 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
     },
     fires: ctx.lamps, lamps: [], glows: ctx.glows,
     fog: { color: 0x1c1a26, density: 0.026 },
-    update: (dt) => {
+    update: (dt, t) => {
+      // a menu in a world of one's own holds everything still, but this still runs, at half the time that has passed (Game.ts)
+      seat.held = Math.abs(t - clock - dt) > 1e-6;
+      clock = t;
       const player = players().find((p) => !p.dead);
       collapseCooldown = Math.max(0, collapseCooldown - dt);
-      if (!player) return;
+      if (!player || seat.held) return;
       // A loose roof at the bottom gives the deep route a readable danger beat.
       if (collapseCooldown <= 0 && player.z > 70 && Math.abs(player.x - X - 5) < 4.8) {
         collapseCooldown = 8;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BASE_RECIPES } from "../data/items.ts";
 import { BASE_SOLO_ONLY, baseCraftLock, storedCount } from "./base-craft.ts";
-import { BUILD, emptyHomestead, legacyPiecePoint, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, validateTerrainSamples } from "./homestead.ts";
+import { BUILD, emptyHomestead, legacyPiecePoint, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, validateTerrainSamples, WOOD_DECK_BOTTOM, WOOD_DECK_TOP, woodDeckFit } from "./homestead.ts";
 
 test("cell centres and rotated edges snap independently; opposing edges share a slot", () => {
   assert.deepEqual(piecePoint(snapPiece("floor", 0.3, 3.8, 0)), { x: 1, z: 4 });
@@ -71,6 +71,18 @@ test("uneven ground rejects a piece and roofs skip the terrain check", () => {
   assert.match(terrainIssue("chest", at, 0, steep)!, /uneven/);
   assert.equal(terrainIssue("roof", at, 0, steep), null);
   assert.equal(terrainIssue("floor", at, 0, () => NaN), "Ground is too uneven here.");
+});
+
+test("wood deck fit stays level above its high side and reaches its low side", () => {
+  const flat = woodDeckFit([3, 3, 3, 3, 3]);
+  assert.deepEqual(flat, { origin: 3, top: 3.16, scale: 1 });
+  const onSlope = woodDeckFit([3, 2.7, 2.85, 3.2, 3.4]);
+  assert.ok(Math.abs(onSlope.top - 3.56) < 1e-9);
+  assert.ok(Math.abs(onSlope.origin + WOOD_DECK_TOP * onSlope.scale - onSlope.top) < 1e-9);
+  assert.ok(Math.abs(onSlope.origin + WOOD_DECK_BOTTOM * onSlope.scale - (2.7 + WOOD_DECK_BOTTOM)) < 1e-9);
+  const rejected = woodDeckFit([3, 2, 3, 3, 8]);
+  assert.equal(rejected.top, 3 + .8 + WOOD_DECK_TOP);
+  assert.ok(rejected.scale < 5);
 });
 
 test("terrain samples are the centre plus rotated corners, and the server guard re-checks them", () => {

@@ -9,7 +9,7 @@ import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from ".
 import { ff } from "../../ui/flags.ts";
 import type { HumanLook } from "./rig.ts";
 import { lowTier } from "./lowTier.ts";
-import { mergeSkinnedParts } from "./partmerge.ts";
+import { cullOutOfView, mergeSkinnedParts } from "./partmerge.ts";
 import { retargetClip } from "./retarget.ts";
 import { clipGroundSpeed, gaitPick, NPC_PACE_REF } from "./gait.ts";
 
@@ -113,8 +113,8 @@ function poseMedium(a: ModelActor, alt: number, p: NpcPose, dt: number) {
 const HIDDEN_STOCK = /_(Hat|BearHat|BearPelt|Backpack|Goggles|Quiver|Helmet|Cape)$/;
 
 /**
- * `detail` 0 (Low): the 1.0 body, proportions, head swap, hidden stock pieces and the head props only; no recolour
- * canvas, no torso props. `detail` 1: the 2.0 body where the plan has one, and everything.
+ * `detail` 0 (Low): the 1.0 body in the person's own colours (a 256x128 copy of the atlas each, no extra draw
+ * call), proportions, head swap, hidden stock pieces and the head props only; no torso props. `detail` 1: the 2.0 body where the plan has one, and everything.
  */
 export function dressNpc(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed> {
   // flag `gobkit`: a Gobkit body where the renderer can decode its atlas; any failure falls through to the KayKit bodies
@@ -235,6 +235,7 @@ export function dressMeshy(url: string, height: number, clips: MeshyClips): Prom
     const rootSpeeds = await meshGaitSpeed(url, body, animationNames, template.clips);
     const a = new ModelActor(template, 1);
     a.fit(height);
+    if (lowTier()) cullOutOfView(a);
     const fitScale = a.root.scale.y;
     const walkV = rootSpeeds.walk * fitScale;
     const runV = rootSpeeds.run === undefined ? undefined : rootSpeeds.run * fitScale;
@@ -306,7 +307,7 @@ function dress2(plan: NpcPlan, look: HumanLook, key: keyof typeof URL_2, body: M
 function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed> {
   const url = URL_OF[plan.lowBody];
   const donorUrl = plan.head ? URL_OF[plan.head] : "";
-  return Promise.all([loadAdventurer(url), donorUrl && donorUrl !== url ? loadModel(donorUrl) : Promise.resolve<ModelTemplate | null>(null)]).then(([[body, anim], donor]) => {
+  return Promise.all([loadAdventurer(url), donorUrl && donorUrl !== url ? loadModel(donorUrl) : Promise.resolve<ModelTemplate | null>(null)]).then(async ([[body, anim], donor]) => {
     const tall = plan.height / ADV_HEIGHT;
     const a = new ModelActor(body, tall, plan.headScale, 0xe0d8cc, anim).emptyHands();
     a.root.scale.set(tall * plan.width, tall, tall * plan.depth);
@@ -314,11 +315,15 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
     a.node("head")?.scale.setScalar(plan.headScale);
     if (donor) a.graft(donor, /_Head$/, 0xe0d8cc);
     stockVisibility(a, plan);
+    const pixels = await atlasPixels(a);
     const owned: THREE.BufferGeometry[] = [];
     const textures: THREE.Texture[] = [];
-    if (detail > 0) paint(a, look, textures);
+    paint(a, look, textures, pixels);
     fit(a, plan, detail, owned);
-    if (lowTier()) mergeSkinnedParts(a);
+    if (lowTier()) {
+      mergeSkinnedParts(a);
+      cullOutOfView(a);
+    }
     return {
       actor: a,
       pose: (p: NpcPose, dt: number) => poseAdventurer(a, p, dt),
@@ -331,14 +336,38 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
   });
 }
 
+/** The drawable image of each compressed (KTX2) atlas on the body: those have no pixels of their own to repaint. */
+async function atlasPixels(a: ModelActor) {
+  const out = new Map<THREE.Texture, THREE.Texture>();
+  const packed = new Set<THREE.Texture>();
+  a.root.traverse((o) => {
+    const map = ((o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined)?.map;
+    if (map?.userData.embedded) packed.add(map);
+  });
+  // an image that will not decode leaves that body in its stock colours, never without a body
+  await Promise.all([...packed].map((t) => (t.userData.embedded as () => Promise<THREE.Texture>)().then((e) => void out.set(t, e), () => {})));
+  return out;
+}
+
+/** the same hue, light enough to read as cloth in shade */
+function readable(hex: number) {
+  const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+  const k = Math.max(1, 118 / (r * 0.3 + g * 0.59 + b * 0.11 || 1));
+  const f = (v: number) => Math.min(255, Math.round(v * k));
+  return (f(r) << 16) | (f(g) << 8) | f(b);
+}
+
 /**
  * Repaint the atlas swatches for skin, hair and the two cloth colours, on a small copy of the atlas (the swatches
  * are flat gradients, so 256 px holds them). The actor's own materials get the copy; the shared atlas is untouched.
  */
-function paint(a: ModelActor, look: HumanLook, out: THREE.Texture[]) {
+function paint(a: ModelActor, look: HumanLook, out: THREE.Texture[], pixels: Map<THREE.Texture, THREE.Texture>) {
   const jobs: [number, number, number][] = [[0, 0, look.skin], [1, 0, look.hair]];
   // armour and robes keep their steel and linen: a cloth colour only goes on the swatches that have one
-  jobs.push([0, 1, look.coat], [1, 1, look.coat]);
+  const coat = readable(look.coat), legs = readable(look.trousers);
+  jobs.push([0, 1, coat], [1, 1, coat], [2, 2, coat]);
+  // the red leather every stock body shares: left alone it made half the village look like one man
+  jobs.push([6, 0, legs], [5, 1, legs]);
   const done = new Map<THREE.Texture, THREE.Texture>();
   a.root.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -348,9 +377,9 @@ function paint(a: ModelActor, look: HumanLook, out: THREE.Texture[]) {
     if (!src) return;
     let tex = done.get(src);
     if (!tex) {
-      const img = src.image as (CanvasImageSource & { width: number; height: number }) | undefined;
-      // a compressed (KTX2) atlas has no pixels to draw from: keep the shared one
-      if (!img || !img.width || src.userData.embedded) return;
+      const plain = src.userData.embedded ? pixels.get(src) : src;
+      const img = plain?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+      if (!plain || !img || !img.width) return;
       const cv = document.createElement("canvas");
       cv.width = 256;
       cv.height = 128;
@@ -368,7 +397,7 @@ function paint(a: ModelActor, look: HumanLook, out: THREE.Texture[]) {
             sat += Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]);
           }
           const n = px.length / 4;
-          if (row === 1 && sat / n < 40) continue;
+          if (row > 0 && sat / n < 40) continue;
           const mean = sum / n || 1;
           const r = (hex >> 16) & 255, gg = (hex >> 8) & 255, b = hex & 255;
           for (let i = 0; i < px.length; i += 4) {
@@ -383,7 +412,7 @@ function paint(a: ModelActor, look: HumanLook, out: THREE.Texture[]) {
         return;
       }
       tex = new THREE.CanvasTexture(cv);
-      tex.flipY = src.flipY;
+      tex.flipY = plain.flipY;
       tex.colorSpace = src.colorSpace;
       tex.wrapS = src.wrapS;
       tex.wrapT = src.wrapT;
@@ -410,7 +439,8 @@ function piece(geo: THREE.BufferGeometry, color: number, at: THREE.Vector3, scal
   g.deleteAttribute("uv");
   const m = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(rot ?? new THREE.Euler()), scale ?? new THREE.Vector3(1, 1, 1));
   g = g.applyMatrix4(m);
-  const c = new THREE.Color(color).convertSRGBToLinear();
+  // THREE.Color already turns an sRGB hex into linear; converting again made hats, aprons and beards near black
+  const c = new THREE.Color(color);
   const n = g.getAttribute("position").count;
   const col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);

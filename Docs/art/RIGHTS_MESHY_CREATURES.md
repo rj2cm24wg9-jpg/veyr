@@ -42,6 +42,12 @@ every register row instead of being called verified.
 | shared_mob_caiman_a.glb | 00-unsorted/…-5-Meshy_AI_Amazon_Caiman_Lowpoly_20260913_animate.glb (Blender-decimated 0.55 first) | creature |
 | shared_mob_amberfang_a.glb | 00-unsorted/…-13-Meshy_AI_Amber_Fang_20261202_animate.glb | creature |
 | shared_mob_pathfinder_a.glb | 05-mammals-wildlife/…-32-Meshy_AI_Arctic_Pathfinder_20260925_animate.glb | creature |
+| shared_mob_outlaw_ragged_a.glb | …-31-Meshy_AI_Patchwork_Wanderer_20260601_animate.glb | creature |
+| shared_mob_outlaw_cutthroat_a.glb | …-33-Meshy_AI_The_Weary_Peasant_20261207_texture.glb | creature |
+| shared_mob_outlaw_packman_a.glb | …-21-Meshy_AI_The_Wandering_Outrider_20260830_animate.glb | creature |
+
+The three outlaws were added on 23 Dec 2026 under the same decision. Two reuse models already shipped as villagers
+(shared_npc_weary_a, shared_npc_outrider_a); the Patchwork Wanderer comes from the same library download.
 
 Modifications (CC BY 4.0 asks what changed): embedded textures downscaled to
 ≤1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation;

@@ -686,3 +686,55 @@ test("on Low, what the far savers join and leave out is right down a hole and wh
   view.dispose();
   setLowTierModels(() => false);
 });
+
+/** A view that keeps count of the terrain squares it has put away. */
+function watched(f: DigField) {
+  const hidden = new Set<string>(), hide = (a: number, b: number, gone: boolean) => { if (Number.isNaN(a)) hidden.clear(); else if (gone) hidden.add(a + "," + b); else hidden.delete(a + "," + b); };
+  const view = new DigView(f, { lawnMaterial: new THREE.MeshLambertMaterial(), lawnAt: lawn, hide, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 8, coarse: true });
+  const pieces = () => view.group.children.filter((o) => /^dug--?\d/.test(o.name)) as THREE.Mesh[];
+  /** Squares put away whose own grass is not drawn in their place. */
+  const holes = () => {
+    const drawn = new Set(pieces().filter((m) => m.visible && m.material !== view.rockMaterial).map((m) => m.name.slice(4)));
+    return [...hidden].filter((k) => {
+      const [a, b] = k.split(",").map(Number);
+      return [0, 1].some((x) => [0, 1].some((z) => {
+        const i = a * 2 + x, l = b * 2 + z, j = Math.floor(f.height(i + 0.5, l + 0.5) - 0.5);
+        return f.solid(i, j, l) && !f.touched(i, l) && !drawn.has(pieceOf([i, j, l]).join());
+      }));
+    });
+  };
+  return { view, hidden, pieces, holes };
+}
+
+test("rock left far behind is let go, and stands there again when somebody comes back", () => {
+  const f = new DigField(() => 10.4, { minX: -200, maxX: 200, minZ: -40, maxZ: 40 }, () => null, 3), { view, hidden, pieces, holes } = watched(f);
+  const rest = (x: number, y: number) => { for (let n = 0; n < 200; n++) { view.update(x + 0.5, y, 0.5, 1, 48); if (!view.pending && n > 3) break; } assert.equal(view.pending, 0); };
+  for (let j = 10; j > -5; j--) for (const i of [-150, -149]) if (f.dig([i, j, 0])) view.touch([i, j, 0]);
+  rest(-150, 10.4);
+  const mouth = pieces().filter((m) => m.visible).map((m) => m.name).sort(), put = hidden.size;
+  assert.ok(put > 0 && mouth.length > 1);
+  // a passage 170 m long, dug as it is walked
+  const kept: number[] = [];
+  for (let i = -148; i < 20; i++) { for (const j of [-4, -3]) if (f.dig([i, j, 0])) view.touch([i, j, 0]); view.update(i, -4, 0.5, 1, 48); view.update(i, -4, 0.5, 1, 48); if (i % 20 === 0) kept.push(pieces().length); }
+  assert.ok(Math.max(...kept.slice(4)) <= Math.max(...kept.slice(0, 4)) * 1.35, `it goes on growing: ${kept}`);
+  assert.equal(hidden.size, 0, "the grass over the way in is the land's own again");
+  rest(-150, 10.4);
+  const back = new Set(pieces().filter((m) => m.visible).map((m) => m.name));
+  assert.deepEqual(mouth.filter((n) => !back.has(n)), []);
+  assert.equal(hidden.size, put);
+  assert.deepEqual(holes(), []);
+  view.dispose();
+});
+
+test("the grass over a shallow passage into a hillside is there when the world is entered again", () => {
+  // the grass may lie in the piece above the one that was dug: try every height the hill can start at
+  for (const rise of [0.8, 1.3]) for (const into of [1, -1]) for (let foot = 7; foot < 16; foot++) {
+    const f = new DigField((x) => foot + Math.max(0, (x - 4) * into) * rise, { minX: -64, maxX: 64, minZ: -64, maxZ: 64 }, () => null, 3), { view, hidden, holes } = watched(f);
+    for (let n = 0; n < 9; n++) for (const j of [foot, foot + 1]) f.dig([4 + n * into, j, 3]);
+    view.refresh();
+    for (let n = 0; n < 200 && (n < 4 || view.pending); n++) view.update(4.5, foot, 3.5, 2, 48);
+    assert.ok(hidden.size > 0, "it opens the ground");
+    assert.deepEqual(holes(), [], `slope ${rise}, from ${foot} m toward ${into}`);
+    view.dispose();
+  }
+});

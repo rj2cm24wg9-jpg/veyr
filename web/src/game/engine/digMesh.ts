@@ -815,7 +815,7 @@ const SPOT = new THREE.Vector3(), SIZE = new THREE.Vector3(), POSE = new THREE.M
 const STREWN = 6;
 const LUMPS = 5, MOST_LOOSE = 30, GATHER = 0.34;
 
-type Slot = { rock?: THREE.Mesh; lawn?: THREE.Mesh; built?: Built; changed: boolean;
+type Slot = { at: Piece; rock?: THREE.Mesh; lawn?: THREE.Mesh; built?: Pick<Built, "ore" | "bare">; changed: boolean;
   /** How much of the rock there is to draw for someone up on the grass: stone in the dark is for those below. */
   above?: number };
 const pid = ([a, b, c]: Piece) => a + "," + b + "," + c;
@@ -827,6 +827,8 @@ export class DigView {
   readonly rockMaterial = digMaterial(this.lamp);
   private slots = new Map<string, Slot>();
   private queue = new Map<string, Piece>();
+  /** Pieces too far off to be drawn: neither built nor kept, only remembered, until somebody comes near them again. */
+  private readonly parked = new Map<string, Piece>();
   /** 2 m squares the digging has opened, and those whose terrain is hidden just now. */
   private open = new Map<string, readonly [number, number]>();
   private hidden = new Set<string>();
@@ -889,6 +891,7 @@ export class DigView {
       const p = pieceOf([c[0] + i, c[1] + j, c[2] + l]), id = pid(p);
       if (r === 3 || this.slots.has(id)) first.set(id, p);
     }
+    for (const id of first.keys()) this.parked.delete(id);
     // nearest first: the block just struck should never wait on a far piece
     this.queue = new Map([...first, ...[...this.queue].filter(([id]) => !first.has(id))]);
     this.group.visible = true;
@@ -980,8 +983,14 @@ export class DigView {
   }
   private square(a: number, b: number) {
     const key = a + "," + b;
-    if (squareOpen(this.field, a, b)) this.open.set(key, [a, b]);
-    else {
+    if (squareOpen(this.field, a, b)) {
+      this.open.set(key, [a, b]);
+      // on a hillside the grass of an opened square can lie in a piece well above what was dug
+      for (let n = 0; n < 12; n++) {
+        const i = a * 2 + (n & 1), l = b * 2 + ((n >> 1) & 1), p = pieceOf([i, Math.floor(this.field.height(i + 0.5, l + 0.5) - 0.5) + (n >> 2) - 1, l]), id = pid(p);
+        if (!this.slots.has(id) && !this.queue.has(id) && !this.parked.has(id)) this.queue.set(id, p);
+      }
+    } else {
       this.open.delete(key);
       if (this.hidden.delete(key)) this.opts.hide(a, b, false);
     }
@@ -999,6 +1008,7 @@ export class DigView {
     for (const s of this.slots.values()) this.free(s);
     this.slots.clear();
     this.queue.clear();
+    this.parked.clear();
     this.open.clear();
     this.hidden.clear();
     this.opts.hide(NaN, NaN, false);
@@ -1014,11 +1024,19 @@ export class DigView {
     s.rock = s.lawn = undefined;
   }
 
+  /** Lets a piece go that is too far off to be seen. */
+  private drop(id: string, p: Piece) {
+    const s = this.slots.get(id);
+    if (s) { this.free(s); this.slots.delete(id); this.lumpsStale = true; }
+    // an old hollow is asked for again when somebody below sees it; what was dug has to be there for those above
+    if (!s || s.changed) this.parked.set(id, p);
+  }
+
   private build(p: Piece) {
-    const id = pid(p), slot = this.slots.get(id) ?? { changed: false };
+    const id = pid(p), slot: Slot = this.slots.get(id) ?? { at: p, changed: false };
     this.free(slot);
     const b = buildPiece(this.field, p, this.opts.lawnAt, !this.opts.coarse);
-    slot.built = b;
+    slot.built = { ore: b.ore, bare: b.bare };
     slot.changed = this.field.near((p[0] + 0.5) * PIECE, (p[2] + 0.5) * PIECE, PIECE / 2 + 2);
     this.slots.set(id, slot);
     const mesh = (g: { position: number[]; normal: number[]; color: number[]; index: number[] }, extra: [string, number[], number][], mat: THREE.Material) => {
@@ -1056,18 +1074,22 @@ export class DigView {
         if (!this.slots.has(id) && !this.queue.has(id)) { this.queue.set(id, p); if (this.queue.size >= 2) break seek; }
       }
     }
+    const far = (i: number, l: number, by = 0) => Math.hypot((i + 0.5) * PIECE - x, (l + 0.5) * PIECE - z) > reach + by;
+    for (const [id, p] of this.parked) if (!far(p[0], p[2]) && this.parked.delete(id)) this.queue.set(id, p);
     const start = performance.now();
     let done = 0;
     for (const [id, p] of this.queue) {
       if (done >= most) break;
       this.queue.delete(id);
+      if (far(p[0], p[2])) { this.drop(id, p); continue; }
       this.build(p);
       done++;
     }
     if (done) this.rebuildMs = performance.now() - start;
-    const far = (i: number, l: number) => Math.hypot((i + 0.5) * PIECE - x, (l + 0.5) * PIECE - z) > reach;
     for (const [id, s] of this.slots) {
-      const [i, , l] = id.split(",").map(Number), near = !far(i, l);
+      const [i, , l] = s.at, near = !far(i, l);
+      // a piece's width past where it is last drawn, so that nobody walking to and fro has it built each time
+      if (far(i, l, PIECE)) { this.drop(id, s.at); continue; }
       if (s.rock) { s.rock.visible = near && (under || s.changed); s.rock.geometry.setDrawRange(0, under ? Infinity : s.above ?? Infinity); }
       if (s.lawn) s.lawn.visible = near;
     }
@@ -1108,7 +1130,7 @@ export class DigView {
     // across a wide cavern there is rock in sight that nobody has come near: until it is built one looks through it into nothing
     for (const id of sight.pieces) {
       if (this.queue.size) break; // one a frame, nearest first: a wide view must not cost a stutter
-      if (!this.slots.has(id) && !this.queue.has(id)) this.queue.set(id, id.split(",").map(Number) as unknown as Piece);
+      if (!this.slots.has(id) && !this.queue.has(id) && !this.parked.has(id)) this.queue.set(id, id.split(",").map(Number) as unknown as Piece);
     }
     this.room.min.set(...from).subScalar(1);
     this.room.max.set(...to).addScalar(1);

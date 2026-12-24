@@ -15,10 +15,14 @@ export type GroundChange = {
   region: string; save: DigSave; x: number; z: number;
   /** Pick power the block needs; 0 is bare hands. */
   tier: number;
+  /** The very pick it was struck with. A blow is saved a moment after it lands, and by then another weapon may be in the hand. */
+  pick?: string;
+  /** Heaps lying near on this level, which rubble may be thrown onto. The save knows no heights, so whoever dug says which. */
+  heaps?: readonly string[];
   give?: { id: string; n: number; rubble: boolean };
   take?: readonly (readonly [string, number])[];
 };
-export type GroundResult = { items: StackJson[]; got: number; dropped: number };
+export type GroundResult = { items: StackJson[]; got: number; dropped: number; /** The heap what was dropped lies in. */ heap?: string };
 
 const parse = (v: string | undefined) => { try { return v === undefined ? undefined : JSON.parse(v) as unknown; } catch { return undefined; } };
 
@@ -35,7 +39,7 @@ export async function changeGround(db: Query, char: string, world: string, c: Gr
   if (c.tier > 0) {
     const { rows: [held] } = await db.query<{ tier: number }>(
       `select coalesce(max(d.tier), 0)::int as tier from vm_items i join vm_item_defs d on d.id = i.def
-         where i.character_id = $1 and i.equipped and d.slot = 'main' and d.moveset like '%pick%'`, [char]);
+         where i.character_id = $1 and (i.equipped or i.uid = $2) and d.slot = 'main' and d.moveset like '%pick%'`, [char, c.pick ?? ""]);
     if (held.tier < c.tier) throw new Error("Equip a stronger pick.");
   }
   for (const [id, n] of c.take ?? []) {
@@ -43,7 +47,7 @@ export async function changeGround(db: Query, char: string, world: string, c: Gr
     if (ok === false) throw new Error("You have none left.");
   }
   await db.query("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [field(world, c.region), JSON.stringify(c.save)]);
-  let got = 0, dropped = 0;
+  let got = 0, dropped = 0, heap: string | undefined;
   if (c.give) {
     const { id, n, rubble } = c.give;
     ({ rows: [{ got }] } = await db.query<{ got: number }>(
@@ -52,16 +56,19 @@ export async function changeGround(db: Query, char: string, world: string, c: Gr
     if (dropped > 0) {
       // a day, not the five minutes of a dropped sword: what was dug and left is not thrown away.
       // rubble heaps up on the pile already there instead of littering the floor with one marker a block
-      const { rows: [pile] } = await db.query<{ id: string }>(
-        `update vm_ground set count = count + $5, dropped_at = now(), expires_at = now() + interval '1 day'
-           where id = (select id from vm_ground where world_id = $1 and dropper = $2 and zone = 'over' and def = $3 and mod is null
-             and claimed_at is null and expires_at > now() and count + $5 <= $7::int and abs(x - $4::real) < 4 and abs(z - $6::real) < 4 limit 1)
-           returning id`, [world, char, id, c.x, dropped, c.z, LOAD_LIMIT - ORE_ROOM]);
-      const drop = pile ?? (await db.query<{ id: string }>(
-        "insert into vm_ground (world_id, zone, x, z, def, count, dropper, expires_at) values ($1, 'over', $2, $3, $4, $5, $6, now() + interval '1 day') returning id", [world, c.x, c.z, id, dropped, char])).rows[0];
-      await db.query("insert into vm_xchg_log (world_id, kind, ref, def, n) values ($1, 'drop', $2, $3, $4)", [world, drop.id, id, dropped]);
+      if (c.heaps?.length) heap = (await db.query<{ id: string }>(
+        `update vm_ground set count = count + $4, dropped_at = now(), expires_at = now() + interval '1 day'
+           where id = (select id from vm_ground where id::text = any(string_to_array($5, ',')) and world_id = $1 and dropper = $2 and def = $3 and mod is null
+             and claimed_at is null and expires_at > now() and count + $4 <= $6::int limit 1)
+           returning id`, [world, char, id, dropped, c.heaps.join(), LOAD_LIMIT - ORE_ROOM])).rows[0]?.id;
+      if (!heap) {
+        heap = (await db.query<{ id: string }>(
+          "insert into vm_ground (world_id, zone, x, z, def, count, dropper, expires_at) values ($1, 'over', $2, $3, $4, $5, $6, now() + interval '1 day') returning id", [world, c.x, c.z, id, dropped, char])).rows[0].id;
+        // the entry that lets a heap be found and picked up: one for each heap, however many blocks end up in it
+        await db.query("insert into vm_xchg_log (world_id, kind, ref, def, n) values ($1, 'drop', $2, $3, $4)", [world, heap, id, dropped]);
+      }
     }
   }
   const { rows: [bag] } = await db.query<{ items: StackJson[] }>("select vm_items_json($1) as items", [char]);
-  return { items: bag.items, got, dropped };
+  return { items: bag.items, got, dropped, heap };
 }

@@ -59,7 +59,9 @@ export class DigField {
     this.roots = roots;
     // and none leads out of the land
     const b = this.bounds, edge = (i: number, l: number) => i < b.minX + 2 || i > b.maxX - 3 || l < b.minZ + 2 || l > b.maxZ - 3;
-    this.nature = new Geology(this.height, this.world = seed, (i, l) => edge(i, l) || firm(i, l), roots, (i, j, l) => !this.outside([i, j, l]) && !this.refuse([i, j, l]));
+    this.nature = new Geology(this.height, this.world = seed, (i, l) => edge(i, l) || firm(i, l), roots,
+      // firm ground is never free, even where it may be dug today: what lies in a world must not hang on how far its story has gone
+      (i, j, l) => !firm(i, l) && !this.outside([i, j, l]) && !this.refuse([i, j, l]));
   }
   /** Loose ore in the grass near a place, over veins that are still there and may be dug down to. */
   signs(x: number, z: number, far: number): Sign[] {

@@ -61,7 +61,7 @@ export function landRefusal({ height, water, plot, gate }: Site) {
         why = at ? reason(at) : null;
       } else if (wall) why = "Walls stand on this ground.";
       else if (Math.hypot(i + 0.5 - VILLAGE.x, l + 0.5 - VILLAGE.z) < VILLAGE.r) why = "Hearthfen stands on this ground. Dig beyond its fence.";
-      else if (plot(i + 0.5, l + 0.5, 1.5)) why = "This is your homestead. Build here from the build menu (B).";
+      else if (plot(i + 0.5, l + 0.5, 1.5)) why = "This is your homestead. Build here from the build menu.";
       else if (wet(i, l)) why = "The water would come in.";
       else {
         const id = protectedVolumeIds("over", { min: [i, Math.min(j, h - 0.5), l], max: [i + 1, Math.max(j + 1, Math.min(h, j + 1 + FOOTING)), l + 1] }, height)[0];

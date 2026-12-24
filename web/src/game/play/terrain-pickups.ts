@@ -76,9 +76,11 @@ export class TerrainPickups {
     }
   }
 
-  nearby(x: number, z: number, now = performance.now()) {
+  /** What lies within reach. With feet at `y`, not what lies on another level, above or below the rock. */
+  nearby(x: number, z: number, now = performance.now(), y?: number) {
     return this.claiming ? [] : [...this.drops.values()].filter((drop) =>
-      (drop.mine || drop.freeAt <= now) && drop.expiresAt > now && Math.hypot(drop.x - x, drop.z - z) <= 2.6);
+      (drop.mine || drop.freeAt <= now) && drop.expiresAt > now && Math.hypot(drop.x - x, drop.z - z) <= 2.6
+      && (y === undefined || Math.abs(drop.marker.position.y - 0.35 - y) < 2.4));
   }
 
   async claim(id: string, before: () => Promise<void>) {

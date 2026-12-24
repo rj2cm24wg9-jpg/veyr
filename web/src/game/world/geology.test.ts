@@ -166,3 +166,17 @@ test("loose ore in the grass lies over a vein that is there, can be dug, and is 
   assert.equal(f.signs(60, 60, 60).length, signs.length - 1);
   assert.equal(land(7, [], () => "No.").signs(60, 60, 60).length, 0, "never where nobody may dig");
 });
+
+test("what lies in a world does not hang on how far its story has gone", () => {
+  // the ground under a wall that may be dug only once its gate has been opened, with seams coming to the surface beside it
+  let open = false;
+  const wall = (i: number) => i >= 40 && i < 46, roots: Root[] = [{ ore: "iron", x: 36, z: 20 }, { ore: "iron", x: 49, z: 60 }];
+  const f = new DigField(hills, bounds, (c) => (wall(c[0]) && !open ? "Shut." : null));
+  const lies = (seed: number) => { f.lie(seed, wall, roots); return JSON.stringify((f as unknown as { nature: { roots: unknown } }).nature.roots); };
+  for (let seed = 1; seed <= 60; seed++) {
+    open = false;
+    const shut = lies(seed);
+    open = true;
+    assert.equal(lies(seed), shut, `world ${seed}`);
+  }
+});

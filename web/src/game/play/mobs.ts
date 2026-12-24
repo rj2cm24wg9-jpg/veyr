@@ -1684,7 +1684,7 @@ export class Mob {
     const a = Math.atan2(this.x - p.x, this.z - p.z) + side * (1.2 + rng() * 0.6);
     const nx = p.x + Math.sin(a) * 2.6;
     const nz = p.z + Math.cos(a) * 2.6;
-    if (env.blocked(nx, nz)) return;
+    if (env.blocked(nx, nz, this.y)) return;
     this.x = nx;
     this.z = nz;
     this.y = env.groundAt(nx, nz);
@@ -2384,7 +2384,7 @@ export class Mob {
     let nz = this.z + (vz + this.kz) * dt;
     this.kx *= decay;
     this.kz *= decay;
-    if (env.blocked(nx, nz)) {
+    if (env.blocked(nx, nz, this.y)) {
       nx = this.x;
       nz = this.z;
     }
@@ -2398,7 +2398,9 @@ export class Mob {
     }
     this.x = solved.x;
     this.z = solved.z;
-    this.y = env.groundAt(this.x, this.z);
+    // the land rises and falls smoothly; into a hole somebody dug, or out of it, is a leap
+    const leap = env.groundAt(this.x, this.z) - this.y;
+    this.y += leap * (Math.abs(leap) < 0.5 ? 1 : 1 - Math.exp(-dt * 14));
     this.animate(dt);
   }
 

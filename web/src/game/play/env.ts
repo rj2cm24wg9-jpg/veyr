@@ -56,7 +56,8 @@ export interface Env {
   audio: Audio;
   col: Colliders;
   groundAt: (x: number, z: number) => number;
-  blocked: (x: number, z: number) => boolean;
+  /** With feet at `y`, a step up or down that is too much for a body blocks it too. */
+  blocked: (x: number, z: number, y?: number) => boolean;
   shake: (a: number) => void;
   /** Whether the local player is close enough to hear (and feel) something at x, z. */
   heard: (x: number, z: number, zone: ZoneId, r?: number) => boolean;

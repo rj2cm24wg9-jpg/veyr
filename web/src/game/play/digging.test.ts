@@ -1,19 +1,23 @@
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { ChunkBatch, fernGeo, flowerGeo, onLeafAtlas, Scatter, treeGeo } from "../engine/kit.ts";
+import { setLowTierModels } from "../engine/lowTier.ts";
 import { Digging, type Body, type DigHost } from "./digging.ts";
 import type { GroundChange, GroundResult } from "../../net/dig-save.ts";
 
+afterEach(() => setLowTierModels(() => false));
 const TALL = 1.85, EYE = 1.72, FRAME = 1 / 60;
 type Height = (x: number, z: number) => number;
 /** Open country well away from anything protected, dug by the real code; only the drawing, the sounds and the save are stood in for. */
-async function miner(height: Height, { pick = 4, bag = 40, change }: { pick?: number; bag?: number; change?: (c: GroundChange) => Promise<GroundResult> } = {}) {
+async function miner(height: Height, { pick = 4, bag = 40, root = new THREE.Group(), standing = () => false, clear = (x, z) => ({ x, z }), change }:
+  { pick?: number; bag?: number; root?: THREE.Group; standing?: DigHost["standing"]; clear?: DigHost["clear"]; change?: (c: GroundChange) => Promise<GroundResult> } = {}) {
   const said: string[] = [], sounds: string[] = [], quiet = { burst() {} } as unknown as DigHost["dust"];
   const heard = new Proxy({}, { get: (_, name: string) => () => void sounds.push(name) }) as DigHost["audio"];
   const host = {
-    root: new THREE.Group(), ground: { bounds: { minX: -112, maxX: 236, minZ: -72, maxZ: 212 }, waterAt: () => 0, lawnAt: () => ({ color: [0.3, 0.4, 0.2], splat: [1, 0, 0], normal: [0, 1, 0] }), hide() {} },
-    heightAt: height, lawnMaterial: new THREE.MeshBasicMaterial(), low: true, groundAt: height, gate: () => false, nodes: [], standing: () => false, clear: (x: number, z: number) => ({ x, z }),
-    count: () => bag, tall: () => TALL, dust: quiet, sparks: quiet, audio: heard, floater() {}, say: (t: string) => void said.push(t), tip() {}, struck() {}, result() {}, failed() {}, shake() {}, lens() {}, night: () => 0,
+    root, ground: { bounds: { minX: -112, maxX: 236, minZ: -72, maxZ: 212 }, waterAt: () => 0, lawnAt: () => ({ color: [0.3, 0.4, 0.2], splat: [1, 0, 0], normal: [0, 1, 0] }), hide() {} },
+    heightAt: height, lawnMaterial: new THREE.MeshBasicMaterial(), low: true, groundAt: height, gate: () => false, nodes: [], standing, clear,
+    count: () => bag, tool: () => "the-pick", tall: () => TALL, dust: quiet, sparks: quiet, audio: heard, floater() {}, say: (t: string) => void said.push(t), tip() {}, struck() {}, result() {}, failed() {}, shake() {}, lens() {}, night: () => 0,
   } as unknown as DigHost;
   const dig = new Digging(host);
   await dig.open({ load: async () => ({ parts: [], starter: undefined }), change: change ?? (async (c) => ({ items: [], got: c.give?.n ?? 0, dropped: 0 })) }, "test");
@@ -73,4 +77,127 @@ test("rock that comes back over a miner in a passage puts them where there is ro
     assert.ok(p.y < 13 && dig.field.fits(p.x, p.y, p.z, TALL), `block ${back}: at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}`);
     for (const j of back) dig.field.dig([-60, j, l]);
   }
+});
+
+for (const low of [true, false]) test(`${low ? "Low" : "High"}: what grew on a dug block is gone for good, and comes back with untouched ground`, async () => {
+  setLowTierModels(() => low);
+  const root = new THREE.Group(), mat = new THREE.MeshBasicMaterial(), wood = new ChunkBatch(64, 180), ferns = new Scatter([{ geo: fernGeo(), mat }], 64, 70);
+  const flower = onLeafAtlas(flowerGeo(11)), oak = treeGeo("oak", 1), at = [-59.5, 20.5] as const, tree = [-50.5, 20.5] as const;
+  wood.add("leaf", mat, flower, at[0], 10.7, at[1], 0, 1, 1, false, { from: 0, scale: Infinity }, null, 28);
+  wood.add("leaf", mat, oak.whole, tree[0], 10.7, tree[1], 0, 1, 1, true, { from: 5, scale: 10 }, oak.far);
+  ferns.add(at[0], 10.65, at[1]);
+  ferns.add(-40.5, 10.65, 20.5);
+  wood.build(root);
+  ferns.build(root);
+  const see = (x: number) => { wood.cull(x, 20.5, 180); ferns.cull(x, 20.5, 58); };
+  /** triangles drawn whose middle is over this block, and the ferns that stand on it */
+  const over = ([x, z]: readonly [number, number]) => {
+    let n = 0;
+    root.traverse((o) => {
+      const m = o as THREE.InstancedMesh, p = m.isMesh && m.visible ? m.geometry.getAttribute("position") : null;
+      if (!p) return;
+      if (m.isInstancedMesh) { for (let k = 0; k < m.count; k++) { const e = m.instanceMatrix.array, q = k * 16; if (e[q + 5] && Math.hypot(e[q + 12] - x, e[q + 14] - z) < 0.6) n++; } return; }
+      const ix = m.geometry.index!, end = Math.min(ix.count, m.geometry.drawRange.count);
+      for (let k = 0; k < end; k += 3) {
+        const [a, b, c] = [ix.getX(k), ix.getX(k + 1), ix.getX(k + 2)];
+        if (a !== b && b !== c && Math.hypot((p.getX(a) + p.getX(b) + p.getX(c)) / 3 - x, (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3 - z) < 0.6) n++;
+      }
+    });
+    return n;
+  };
+  const { dig, look } = await miner(() => 10.7, { root, standing: (x, z) => Math.hypot(x - tree[0], z - tree[1]) < 1.2 });
+  see(at[0]);
+  const grown = over(at), wooded = over(tree);
+  assert.ok(grown > 10 && wooded > 10, `${grown} and ${wooded} to begin with`);
+  const p = { x: at[0], y: 10.7, z: 18.9 };
+  for (let n = 0; n < 9 && dig.field.change(-60, 10, 20) !== 0; n++) { look(p, 0, 0.85); dig.strike(p, 4, 1); }
+  assert.equal(dig.field.change(-60, 10, 20), 0, "the block came out");
+  assert.equal(over(at), 0, "at once");
+  for (const x of [at[0] + 3, at[0] + 50, at[0] + 120, at[0]]) see(x);
+  assert.equal(over(at), 0, "after a walk away and back");
+  assert.equal(over(tree), wooded, "the tree beside it stands");
+  dig.close();
+  see(at[0]);
+  assert.equal(over(at), grown, "another world has its flowers");
+});
+
+/** Aims at the block straight ahead at the given height, whatever else the eye would see on the way. */
+const at = (dig: Digging, cell: readonly [number, number, number], before: readonly [number, number, number] = [cell[0], cell[1] + 1, cell[2]]) => { (dig as unknown as { aimed: unknown }).aimed = { cell, before }; };
+const breakIt = (dig: Digging, cell: readonly [number, number, number]) => { for (let n = 0; n < 12 && dig.field.solid(...cell); n++) { at(dig, cell); dig.strike({ x: cell[0] + 0.5, y: cell[1] + 1, z: cell[2] + 0.5 }, 9, 1); } assert.equal(dig.field.solid(...cell), false); };
+
+test("rubble is thrown on a heap beside it on the same level, never on one through the rock", async () => {
+  const asked: { cell: string; heaps: number; pick?: string }[] = [];
+  let n = 0;
+  const { dig } = await miner(() => 10.7, { change: async (c) => {
+    asked.push({ cell: `${c.x},${c.z}`, heaps: c.heaps!.length, pick: c.pick });
+    return { items: [], got: 0, dropped: 1, heap: c.heaps![0] ?? `heap-${++n}` };
+  } });
+  for (const cell of [[-60, 10, 20], [-59, 10, 20], [-60, 9, 20], [-60, 8, 20], [-60, 7, 20], [-60, 6, 20], [-60, 5, 20], [-40, 10, 20]] as const) breakIt(dig, cell);
+  await (dig as unknown as { saving: Promise<void> }).saving;
+  assert.deepEqual(asked.map((a) => a.heaps), [0, 1, 1, 1, 0, 1, 1, 0], "a new heap three metres further down, and far away");
+  assert.equal(asked[0].pick, "the-pick");
+});
+
+test("nothing is put into a hole that is not saved yet, so a refused blow gives everything back", async () => {
+  const waits: { go: () => void; fail: () => void }[] = [];
+  const { dig } = await miner(() => 10.7, { change: (c) => new Promise((go, fail) => waits.push({ go: () => go({ items: [], got: c.give?.n ?? 0, dropped: 0 }), fail: () => fail(new Error("Equip a stronger pick.")) })) });
+  const cell = [-60, 10, 20] as const, p = { x: -58.5, y: 10.7, z: 20.5 };
+  breakIt(dig, cell);
+  await Promise.resolve();
+  at(dig, [-60, 9, 20], cell);
+  assert.equal(dig.place(p, []), false, "not while the blow is on its way");
+  assert.equal(dig.field.solid(...cell), false);
+  waits[0].fail();
+  await (dig as unknown as { saving: Promise<void> }).saving;
+  assert.equal(dig.field.change(...cell), undefined, "the turf is whole again");
+  breakIt(dig, cell);
+  await Promise.resolve();
+  waits[1].go();
+  await (dig as unknown as { saving: Promise<void> }).saving;
+  at(dig, [-60, 9, 20], cell);
+  assert.equal(dig.place(p, []), true, "and once it is saved the hole can be filled");
+});
+
+test("a pit stops whatever walks on the grass; a step down does not, nor does a passage far below", async () => {
+  const { dig } = await miner(() => 10.7), walker = 10.7;
+  assert.equal(dig.top(-59.5, 20.5), undefined, "untouched ground is the land's own");
+  dig.field.dig([-60, 10, 20]);
+  assert.equal(dig.top(-59.5, 20.5), 10);
+  assert.equal(dig.wall(-59.5, 20.5, walker), false, "one block down is a stride");
+  dig.field.dig([-60, 9, 20]); dig.field.dig([-60, 8, 20]);
+  assert.equal(dig.top(-59.5, 20.5), 8);
+  assert.equal(dig.wall(-59.5, 20.5, walker), true, "nobody strolls into a shaft");
+  assert.equal(dig.wall(-58.5, 20.5, 8), true, "or out of one");
+  assert.equal(dig.wall(-58.5, 20.5, walker), false, "its rim is still good ground");
+  dig.field.dig([-50, 3, 20]);
+  assert.equal(dig.top(-49.5, 20.5), 10.7, "over a passage the grass is where it was");
+  assert.equal(dig.wall(-49.5, 20.5, walker), false);
+  for (const j of [11, 12]) dig.field.place([-60, j, 30], "stone");
+  assert.equal(dig.wall(-59.5, 30.5, walker), true, "and a wall somebody built is a wall");
+  dig.close();
+  assert.equal(dig.top(-59.5, 20.5), undefined);
+});
+
+test("somebody who left the game under the river comes back on its bank, and the way up never leads into the water", async () => {
+  const river = (x: number) => x > -70 && x < -50, { dig } = await miner(() => 10.7, { clear: (x, z) => (river(x) ? null : { x, z }) });
+  const under = { x: -60, y: 10.7, z: 20 };
+  assert.equal(dig.ashore(under), true);
+  assert.ok(!river(under.x) && under.y === 10.7, `at ${under.x}`);
+  const dry = { x: -45, y: 10.7, z: 20 };
+  assert.equal(dig.ashore(dry), false, "on dry land nobody is moved");
+  assert.deepEqual(dry, { x: -45, y: 10.7, z: 20 });
+  const below = { x: -59.5, y: 2, z: 20.5 };
+  for (const j of [2, 3]) dig.field.dig([-60, j, 20]);
+  assert.equal(dig.climb(below), true);
+  assert.ok(!river(below.x), `climbed out at ${below.x}`);
+});
+
+test("on ground that may not be dug, the panel leaves its place to the build button", async () => {
+  const { dig, look } = await miner(() => 10.7, { standing: () => true }), p = { x: -59.5, y: 10.7, z: 20.5 };
+  assert.equal(look(p, 0, 1.2)?.can, false, "whoever holds a pick is told why");
+  assert.equal(dig.hud(p, true), null);
+  assert.equal(dig.look(p, p.y + EYE, [0, -1, 0], 1.5, 0), null, "empty hands have not asked");
+  const open = await miner(() => 10.7);
+  assert.equal(open.look(p, 0, 1.2)?.can, true);
+  assert.ok(open.dig.hud(p, true));
 });

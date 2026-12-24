@@ -90,6 +90,8 @@ export function placeToy(root: THREE.Object3D, h: (x: number, z: number) => numb
   show();
 }
 let want = () => {};
+/** Is somebody here within reach of the soldier while it lies there to be found? */
+export const toyBy = (x: number, z: number) => lies && Math.hypot(x - TOY.x, z - TOY.z) < 3;
 
 export function setToy(v: { lies: boolean; seeking: boolean; goal: Spot | null; listening: boolean }) {
   listening = v.listening;

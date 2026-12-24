@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { blow, blowsFor, hash3, heapFits, isOre, LAYERS, layerAt, type Matter, MATTER, PLACEABLE, SEASON_DAYS } from "../data/strata.ts";
 import { DigView, type Lawn } from "../engine/digMesh.ts";
+import type { Plants } from "../engine/kit.ts";
 import { loadModel } from "../engine/models.ts";
 import type { Particles } from "../engine/particles.ts";
 import { ORES, type Ore } from "../data/mining.ts";
@@ -46,8 +47,11 @@ export type DigHost = {
   nodes: readonly { kind: string; x: number; z: number }[];
   /** Something with its own collision stands here: a trunk, a boulder, a seam. */
   standing: (x: number, z: number) => boolean;
-  clear: (x: number, z: number) => { x: number; z: number };
+  /** The nearest spot to this with room to stand, or null in the river. */
+  clear: (x: number, z: number) => { x: number; z: number } | null;
   count: (id: string) => number;
+  /** Which very pick, or whatever else, is in the hand. */
+  tool: () => string | undefined;
   tall: () => number;
   dust: Particles; sparks: Particles;
   audio: { deny: () => void; gather: (kind: string, at?: { pos: THREE.Vector3 }) => void; spent: (kind: string, at?: { pos: THREE.Vector3 }) => void; step: (surface: "dirt", at?: { pos: THREE.Vector3 }) => void };
@@ -130,7 +134,11 @@ export class Digging {
   private epoch = 0;
   private saving: Promise<void> = Promise.resolve();
   private unsaved: { c: Cell; was: number | undefined }[] = [];
+  /** The heaps of spoil left since this world was entered, and the block each came out of. */
+  private heaps: { id: string; at: Cell }[] = [];
   private aimed: Aim | null = null;
+  /** The block aimed at is one that may not be dug. */
+  private refused = false;
   private wear: { key: string; hits: number } | null = null;
   private picked = "";
   private feet: number | null = null;
@@ -153,7 +161,7 @@ export class Digging {
   private readonly dark: THREE.Mesh;
   private lampMesh: THREE.InstancedMesh | null = null;
   private lampGeo: THREE.BufferGeometry | null = null;
-  private plants: { mesh: THREE.Mesh; box: THREE.Box3 }[] | null = null;
+  private plants: { mesh: THREE.Mesh; box: THREE.Box3 | undefined; own: Plants | undefined }[] | null = null;
   private undo: (() => void)[] = [];
   /** The seams and rocks of ore that stand in the open. */
   private readonly tops: readonly Root[];
@@ -199,7 +207,7 @@ export class Digging {
     const saved = await store.load();
     if (mine !== this.epoch) return;
     const { minX, maxX, minZ, maxZ } = this.field.bounds;
-    this.loose = this.field.signs((minX + maxX) / 2, (minZ + maxZ) / 2, Math.hypot(maxX - minX, maxZ - minZ) / 2);
+    this.loose = this.field.signs((minX + maxX) / 2, (minZ + maxZ) / 2, Math.hypot(maxX - minX, maxZ - minZ) / 2).filter(({ at: [i, , l] }) => !this.host.standing(i + 0.5, l + 0.5));
     this.barren = new Set(this.loose.flatMap(({ at: [i, , l] }) => BARREN.map(([a, c]) => i + a + "," + (l + c))));
     this.field.loadStarterCut(saved.starter);
     for (const part of saved.parts) this.field.load(part);
@@ -213,6 +221,7 @@ export class Digging {
     for (const u of this.undo.splice(0).reverse()) u();
     this.aimed = this.wear = this.way = null;
     this.unsaved = [];
+    this.heaps = [];
     this.feet = this.signsAt = null;
     this.signs = this.loose = [];
     this.snug = false;
@@ -253,6 +262,10 @@ export class Digging {
     return open < 6;
   }
   near(p: Body) { return this.active && (this.field.near(p.x, p.z) || this.under(p)); }
+  /** The ground as it lies now for whatever walks on it under the sky, where somebody has changed it. */
+  top(x: number, z: number) { return this.active && this.field.near(x, z, 0) ? this.field.surface(x, z) : undefined; }
+  /** The side of a hole, or of something built: too high a step, or too deep a drop, for feet at `y`. */
+  wall(x: number, z: number, y: number) { return this.active && this.field.near(x, z, 1) && Math.abs(this.field.surface(x, z) - y) > 1.2; }
 
   walk(px: number, pz: number, p: Body) {
     const y = this.stance(p), tall = this.host.tall(), w = this.field.walk(px, pz, p.x, p.z, y, tall);
@@ -319,6 +332,7 @@ export class Digging {
   /** What a swing would do now, or null when it would only be a swing. */
   look(p: Body, eye: number, dir: readonly [number, number, number], pitch: number, power: number): Prompt | null {
     this.aimed = null;
+    this.refused = false;
     if (!this.active) return null;
     const under = this.under(p);
     // walking about with a pick in hand should not offer to dig up every step of the way
@@ -327,7 +341,9 @@ export class Digging {
     if (!aim) return null;
     this.aimed = aim;
     const m = this.field.matter(...aim.cell)!, d = MATTER[m], why = this.refusal(aim.cell);
-    if (why) return { text: why, can: false };
+    this.refused = !!why;
+    // empty hands have not asked: only somebody with a pick, or already in a hole, is told why not
+    if (why) return power || under ? { text: why, can: false } : null;
     if (!blow(m, power)) {
       if (m === "iron") this.host.tip("iron");
       return { text: `${d.name} · needs ${NEEDS[d.tier] ?? `a tier ${d.tier} pick`}`, can: false };
@@ -367,7 +383,7 @@ export class Digging {
     this.sound("break", m, at);
     this.redraw(a.cell);
     this.listen(a.cell, p, level);
-    this.commit(a.cell, was, { tier: d.tier, x: a.cell[0] + 0.5, z: a.cell[2] + 0.5, give: { id: d.item, n: d.yield, rubble: !isOre(m) } }, (r) => {
+    this.commit(a.cell, was, { tier: d.tier, pick: this.host.tool(), x: a.cell[0] + 0.5, z: a.cell[2] + 0.5, give: { id: d.item, n: d.yield, rubble: !isOre(m) } }, (r) => {
       if (r.got) this.host.floater(`+${r.got} ${d.name}`, at.x, at.y + 0.5, at.z, d.color);
       if (r.dropped) this.host.floater(`${r.dropped} ${d.name} left on the ground`, at.x, at.y + 0.8, at.z, d.color);
       if (r.dropped && !r.got) this.view.leave(a.cell);
@@ -382,10 +398,12 @@ export class Digging {
     // One at a time, each saving only what has been paid for: later blows wait their turn and may still fail.
     this.saving = this.saving.then(() => {
       if (mine !== this.epoch) return Promise.reject(new Error("left"));
-      return store.change({ ...change, region, save: this.field.saveWithout(region, this.unsaved.slice(1)) });
+      const heaps = this.heaps.filter(({ at }) => at.every((v, k) => Math.abs(v - c[k]) < (k === 1 ? 3 : 4))).map(({ id }) => id);
+      return store.change({ ...change, heaps, region, save: this.field.saveWithout(region, this.unsaved.slice(1)) });
     }).then((r) => {
       if (mine !== this.epoch) return;
       this.unsaved.shift();
+      if (r.heap && !this.heaps.some(({ id }) => id === r.heap)) this.heaps.push({ id: r.heap, at: c });
       this.host.result(r);
       done?.(r);
     }, (e) => {
@@ -445,6 +463,8 @@ export class Digging {
     if (!a?.before) return deny("Look at the ground or a wall to put it there.");
     const lamp = pick.id === LAMP_ID, c = a.before, [i, j, l] = c;
     let raise = false;
+    // what came out of here is not yet in the save, and may still go back
+    if (this.waiting(c.join())) return false;
     // a lamp already hanging here is taken down first
     if (this.field.change(...c) === LAMP) return deny("A lamp hangs there. Take it down first.");
     const why = lamp ? this.field.lampIssue(c) : this.field.placeIssue(c);
@@ -482,13 +502,13 @@ export class Digging {
   }
 
   /** The way back up, for a hole with no stair: to where the player last stood on grass. */
-  climb(p: Body) {
-    if (!this.under(p)) return false;
+  climb(p: Body, drowned = false) {
+    if (!drowned && !this.under(p)) return false;
     const f = this.field, from = this.way ?? p;
     for (let r = 0; r < 24; r += 0.75) for (let n = 0; n < Math.max(1, Math.round(r * 4)); n++) {
       const a = n / Math.max(1, Math.round(r * 4)) * Math.PI * 2, at = this.host.clear(from.x + Math.cos(a) * r, from.z + Math.sin(a) * r);
       const b = f.bounds;
-      if (at.x < b.minX + 6 || at.x > b.maxX - 6 || at.z < b.minZ + 6 || at.z > b.maxZ - 6 || f.near(at.x, at.z, 1)) continue;
+      if (!at || at.x < b.minX + 6 || at.x > b.maxX - 6 || at.z < b.minZ + 6 || at.z > b.maxZ - 6 || f.near(at.x, at.z, 1)) continue;
       p.x = at.x;
       p.z = at.z;
       p.y = f.height(at.x, at.z);
@@ -499,6 +519,9 @@ export class Digging {
     return false;
   }
 
+  /** A save knows where somebody was, not how deep: whoever left from under the river comes back beside it. */
+  ashore(p: Body) { return this.active && !this.host.clear(p.x, p.z) && this.climb(p, true); }
+
   // ---------------------------------------------------------------- every frame
   update(p: Body, playing: boolean, aiming: boolean, t: number, dt: number) {
     if (!this.active) return;
@@ -507,7 +530,7 @@ export class Digging {
     if (!under && !(this.signsAt && Math.hypot(this.signsAt.x - p.x, this.signsAt.z - p.z) < 8)) {
       this.signsAt = { x: p.x, z: p.z };
       const far = this.host.low ? 30 : 60;
-      this.signs = this.loose.filter(({ at: [i, , l] }) => Math.hypot(i + 0.5 - p.x, l + 0.5 - p.z) < far && !this.field.touched(i, l) && !this.host.standing(i + 0.5, l + 0.5));
+      this.signs = this.loose.filter(({ at: [i, , l] }) => Math.hypot(i + 0.5 - p.x, l + 0.5 - p.z) < far && !this.field.touched(i, l));
       this.view.strew(this.signs);
     }
     if ((this.hintT -= dt) <= 0) {
@@ -549,7 +572,8 @@ export class Digging {
   hud(p: Body, tool: boolean): DigHud | null {
     if (!this.active) return null;
     const under = this.under(p), c = this.choice();
-    if (!under && !(this.aimed && (tool || c))) return null;
+    // on ground that is not to be dug the panel would only stand where the build button belongs
+    if (!under && !(this.aimed && !this.refused && (tool || c))) return null;
     const depth = under ? Math.max(1, Math.round(this.field.height(p.x, p.z) - p.y)) : null;
     return { depth, layer: depth === null ? "" : LAYERS[layerAt(depth)].name, choice: c, choices: this.options().length, canClimb: under };
   }
@@ -581,24 +605,30 @@ export class Digging {
     if (!this.plants) {
       this.plants = [];
       this.host.root.traverse((o) => {
-        const m = o as THREE.InstancedMesh;
-        if (!m.isMesh || !(m.isInstancedMesh ? m.boundingBox : /^(leaf|flat)$/.test(m.name)) || m.name.startsWith("dug")) return;
+        const m = o as THREE.InstancedMesh, own = m.userData.plants as Plants | undefined;
+        if (!m.isMesh || !(own || (m.isInstancedMesh ? m.boundingBox : /^(leaf|flat)$/.test(m.name))) || m.name.startsWith("dug")) return;
         if (!m.isInstancedMesh && !m.geometry.boundingBox) m.geometry.computeBoundingBox();
-        this.plants!.push({ mesh: m, box: (m.isInstancedMesh ? m.boundingBox! : m.geometry.boundingBox!).clone() });
+        this.plants!.push({ mesh: m, box: (m.isInstancedMesh ? m.boundingBox : m.geometry.boundingBox)?.clone(), own });
       });
     }
     const gone = (x: number, y: number, z: number) => {
       const i = Math.floor(x), l = Math.floor(z);
       if (only ? i !== only[0] || l !== only[2] : !f.touched(i, l) && !this.barren.has(i + "," + l)) return false;
       const h = f.height(x, z), j = Math.floor(f.height(i + 0.5, l + 0.5) - 0.5);
-      if (!only && y > h - 1.5 && y < h + 1.9 && this.barren.has(i + "," + l)) return true;
+      // what is rooted there stays: a tree beside a bare patch keeps its foot
+      if (!only && y > h - 1.5 && y < h + 1.9 && this.barren.has(i + "," + l) && !this.host.standing(x, z)) return true;
       return y > h - 1.5 && y < h + 1.9 && (f.change(i, j, l) !== undefined || f.change(i, j + 1, l) !== undefined);
     };
     const cols = only ? null : [...f.cells().map(([k]) => f.cellOf(k)), ...[...this.barren].map((k): Cell => { const [i, l] = k.split(",").map(Number); return [i, 0, l]; })];
     if (cols && !cols.length) return;
-    for (const { mesh, box } of this.plants) {
-      const hit = (c: Cell) => c[0] + 1 > box.min.x && c[0] < box.max.x && c[2] + 1 > box.min.z && c[2] < box.max.z;
+    for (const { mesh, box, own } of this.plants) {
+      const hit = (c: Cell) => !box || c[0] + 1 > box.min.x && c[0] < box.max.x && c[2] + 1 > box.min.z && c[2] < box.max.z;
       if (only ? !hit(only) : !cols!.some(hit)) continue;
+      if (own) {
+        const back = own.pluck((x, z) => gone(x, f.height(x, z), z));
+        if (back) this.undo.push(back);
+        continue;
+      }
       const inst = mesh as THREE.InstancedMesh;
       if (inst.isInstancedMesh) {
         const a = inst.instanceMatrix, was: [number, number[]][] = [];

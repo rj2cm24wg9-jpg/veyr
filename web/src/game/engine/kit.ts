@@ -301,7 +301,8 @@ const LOD_JUMP = 12;
  */
 class PlantLod {
   readonly geo = new THREE.BufferGeometry();
-  private readonly plants: { x: number; z: number; reach: number; runs: ([number, number] | null)[] }[] = [];
+  private readonly plants: { x: number; z: number; reach: number; runs: ([number, number] | null)[]; out?: boolean }[] = [];
+  private seen: [number, number, number, number] | null = null;
   /** every shape's triangles, back to back; the drawn index copies runs out of it */
   private readonly source: Uint16Array | Uint32Array;
   private readonly shown: Uint8Array; // 0 nothing, 1 near, 2 far, 3 distant
@@ -341,12 +342,13 @@ class PlantLod {
 
   /** Choose every plant's shape for a camera at (px, pz). Returns whether there is anything to draw. */
   select(px: number, pz: number, near: number, reach: number) {
+    this.seen = [px, pz, near, reach];
     let changed = false;
     this.plants.forEach((p, i) => {
       const d = Math.hypot(p.x - px, p.z - pz), was = this.shown[i];
       const hold = (shape: number) => (was && was <= shape ? LOD_HOLD : 0);
       let now = d < near + hold(1) ? 1 : d < LOD_DISTANT + hold(2) ? 2 : 3;
-      if (!p.runs[now] || d > Math.min(p.reach, reach) + hold(3)) now = 0;
+      if (p.out || !p.runs[now] || d > Math.min(p.reach, reach) + hold(3)) now = 0;
       if (now !== was) {
         this.shown[i] = now;
         changed = true;
@@ -367,7 +369,20 @@ class PlantLod {
     }
     return this.geo.drawRange.count > 0;
   }
+  pluck(gone: (x: number, z: number) => boolean) {
+    const taken = this.plants.filter((p) => !p.out && gone(p.x, p.z));
+    const set = (out: boolean) => { for (const p of taken) p.out = out; if (this.seen) this.select(...this.seen); };
+    if (!taken.length) return null;
+    set(true);
+    return () => set(false);
+  }
 }
+/**
+ * Plants that choose for themselves, as the viewer moves, which of them are drawn: whoever takes some away has to tell them.
+ * `pluck` removes those standing where `gone` says so, and returns how to put them back, or null if there were none. Such a
+ * mesh carries this as `userData.plants`.
+ */
+export type Plants = { pluck(gone: (x: number, z: number) => boolean): (() => void) | null };
 
 /** One chunk of a ChunkBatch; the last four say where, and for what distances, its plants were last chosen. */
 type WoodChunk = { mesh: THREE.Mesh; lod?: PlantLod; cx: number; cz: number; drawn: boolean; px: number; pz: number; near: number; lim: number };
@@ -427,6 +442,7 @@ export class ChunkBatch implements Cullable {
       mesh.receiveShadow = true;
       mesh.name = b.key;
       tag(mesh, this.cat);
+      if (lod) mesh.userData.plants = lod;
       parent.add(mesh);
       this.meshes.push({ mesh, lod, cx: b.cx, cz: b.cz, px: Infinity, pz: Infinity, near: 0, lim: 0, drawn: true });
     }
@@ -876,6 +892,7 @@ const grassBladeIndices = 18;
 export class Gathered {
   readonly mesh: THREE.InstancedMesh;
   private readonly all: Float32Array;
+  private readonly out: Uint8Array;
   private readonly n: number;
   private x = Infinity;
   private z = Infinity;
@@ -883,12 +900,27 @@ export class Gathered {
   constructor(part: Part, plants: THREE.Matrix4[]) {
     this.n = plants.length;
     this.all = new Float32Array(this.n * 16);
+    this.out = new Uint8Array(this.n);
     plants.forEach((m, i) => m.toArray(this.all, i * 16));
     this.mesh = new THREE.InstancedMesh(part.geo, part.mat, this.n);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
     this.mesh.receiveShadow = part.receive !== false;
     this.mesh.boundingSphere = new THREE.Sphere();
+    this.mesh.userData.plants = this;
+  }
+  pluck(gone: (x: number, z: number) => boolean) {
+    const taken: number[] = [];
+    for (let i = 0; i < this.n; i++) if (!this.out[i] && gone(this.all[i * 16 + 12], this.all[i * 16 + 14])) taken.push(i);
+    const set = (out: number) => {
+      for (const i of taken) this.out[i] = out;
+      const { x, z, dist } = this;
+      this.dist = -1;
+      if (dist > 0) this.cull(x, z, dist);
+    };
+    if (!taken.length) return null;
+    set(1);
+    return () => set(0);
   }
   cull(px: number, pz: number, dist: number) {
     if (dist <= 0) return void (this.mesh.visible = false);
@@ -899,7 +931,7 @@ export class Gathered {
     let k = 0, lo = Infinity, hi = -Infinity;
     for (let i = 0; i < this.n; i++) {
       const o = i * 16, x = this.all[o + 12], z = this.all[o + 14], d = Math.hypot(x - px, z - pz);
-      if (d >= dist) continue;
+      if (d >= dist || this.out[i]) continue;
       const grown = Math.min(1, (dist * (0.45 + 0.55 * plantHash(x, z, 5)) - d) / 7);
       if (grown <= 0) continue;
       for (let c = 0; c < 16; c++) out[k * 16 + c] = this.all[o + c] * (c < 12 ? grown : 1);

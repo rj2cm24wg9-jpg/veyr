@@ -13,9 +13,8 @@ async function call(fn: string, args: Record<string, unknown>): Promise<any> {
   const names = Object.keys(args), params = names.map((k) => (args[k] !== null && typeof args[k] === "object" ? JSON.stringify(args[k]) : args[k]));
   return (await pg.query<{ r: unknown }>(`select ${fn}(${names.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`, params)).rows[0]?.r ?? null;
 }
-const p_secret = "dig-test-0123456789abcdef0123456789abcdef";
-const p = { p_player: await call("vm_register", { p_secret }), p_secret };
 async function miner(name: string) {
+  const p_secret = `dig-test-${name}-0123456789abcdef0123456789abcdef`, p = { p_player: await call("vm_register", { p_secret }), p_secret };
   const c = await call("vm_create_character", { ...p, p_name: name, p_look: {} });
   const w = await call("vm_create_world", { ...p, p_name: name + "'s world" });
   await call("vm_enter", { ...p, p_world: w.id, p_char: c.id });
@@ -55,6 +54,28 @@ test("rock needs the pick that is in the hand, and a refused swing changes nothi
   await assert.rejects(m.change([0, -4, 0], { tier: 7 }), /stronger pick/);
 });
 
+test("a blow counts with the pick it was struck with, though another weapon is in the hand by the time it is saved", async () => {
+  const m = await miner("Swapper");
+  await m.give("wpn_stone_pick", 1);
+  const { rows: [{ uid }] } = await pg.query<{ uid: string }>("select uid from vm_items where character_id = $1 and def = 'wpn_stone_pick'", [m.c.id]);
+  assert.equal((await m.change([0, -4, 0], { tier: 2, pick: uid, give: { id: "mat_stone", n: 1, rubble: true } })).got, 1);
+  await assert.rejects(m.change([0, -4, 0], { tier: 3, pick: uid }), /stronger pick/, "it is still only a stone pick");
+  await pg.query("delete from vm_items where character_id = $1 and uid = $2", [m.c.id, uid]);
+  await assert.rejects(m.change([0, -4, 0], { tier: 2, pick: uid }), /stronger pick/, "and one that is gone breaks nothing");
+});
+
+test("rubble joins only the heaps it is told of, so none falls through the rock onto another level", async () => {
+  const m = await miner("Stacker");
+  await m.give("mat_stone", 40);
+  const spoil = (heaps?: string[]) => m.change([0, -3, 0], { heaps, give: { id: "mat_stone", n: 1, rubble: true } });
+  const above = (await spoil()).heap!, below = (await spoil([])).heap!;
+  assert.notEqual(above, below);
+  assert.equal((await spoil([below])).heap, below);
+  assert.deepEqual((await m.ground()).map((g) => g.count).sort(), [1, 2]);
+  await pg.query("update vm_ground set claimed_at = now() where id = $1", [below]);
+  assert.notEqual((await spoil([below])).heap, below, "a heap that has been taken is no heap");
+});
+
 test("ground put back costs exactly what it is made of; with none left nothing is built", async () => {
   const m = await miner("Filler");
   await m.give("mat_clay", 1);
@@ -71,12 +92,18 @@ test("a full pack loses nothing: rubble stops early in one heap, ore fills the s
   const m = await miner("Hauler");
   const start = await m.load();
   let dropped = 0;
-  for (let n = 0; n < 40; n++) dropped += (await m.change([0, -1, 0], { give: { id: "mat_soil", n: 1, rubble: true } })).dropped;
+  const heaps = new Set<string>();
+  for (let n = 0; n < 40; n++) {
+    const r = await m.change([0, -1, 0], { heaps: [...heaps], give: { id: "mat_soil", n: 1, rubble: true } });
+    dropped += r.dropped;
+    if (r.heap) heaps.add(r.heap);
+  }
   assert.equal(await m.load(), 40 - ORE_ROOM);
   assert.equal(await m.count("mat_soil") + dropped, 40, "every block is in the pack or on the ground");
   assert.deepEqual(await m.ground(), [{ def: "mat_soil", count: dropped }], "one heap");
   assert.equal(dropped, 40 - (40 - ORE_ROOM - start));
-  for (let n = 0; n < 7; n++) await m.change([0, -9, 0], { give: { id: "mat_iron", n: 2, rubble: false } });
+  assert.equal((await pg.query("select 1 from vm_xchg_log where world_id = $1 and kind = 'drop'", [m.w.id])).rows.length, 1, "one entry for the heap, not one a block");
+  for (let n = 0; n < 7; n++) await m.change([0, -9, 0], { heaps: [...heaps], give: { id: "mat_iron", n: 2, rubble: false } });
   assert.equal(await m.load(), 40);
   assert.equal(await m.count("mat_iron"), ORE_ROOM);
   assert.deepEqual(await m.ground(), [{ def: "mat_iron", count: 2 }, { def: "mat_soil", count: dropped }]);

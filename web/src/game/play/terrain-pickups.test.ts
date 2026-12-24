@@ -22,6 +22,8 @@ test("only current-zone terrain drops render, and only reachable eligible drops 
   assert.deepEqual(pickups.nearby(3, 2, 2999), []);
   assert.deepEqual(pickups.nearby(3, 2, 3000).map(({ id }) => id), ["drop"]);
   assert.deepEqual(pickups.nearby(6, 2, 3000), []);
+  // it lies at 2 m: nobody takes it through the roof of a passage or from the rim of a deep hole
+  assert.deepEqual([2, 3, 0.2, -1, 5].map((y) => pickups.nearby(3, 2, 3000, y).length), [1, 1, 1, 0, 0]);
   ground = [];
   await pickups.poll("over", groundAt, 3000);
   assert.equal(root.children.length, 0, "a peer's claim clears the marker on the next poll");

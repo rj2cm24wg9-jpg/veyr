@@ -5,6 +5,7 @@ import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
 import { CUT_LIFT, CUT_TALLY } from "../src/game/data/caveSketch.ts";
+import { CUT_LAST } from "../src/game/world/cut-lamps.ts";
 import { ENDS } from "../src/game/world/cut-ride.ts";
 
 const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1", first = arg("first", "") === "1";
@@ -88,11 +89,21 @@ try {
     await shot("3-waiting-below");
     await walk([[ENDS[0].x + 1.5, ENDS[0].z + 0.2]], async (x, z) => Math.hypot(x - ENDS[0].x, z - ENDS[0].z) < 2.08);
   }
-  const told = says("Daylight. The lamps burn", 90_000);
+  const told = says(first ? "Daylight. By the way out one more lamp" : "Daylight. The lamps burn", 90_000);
   await ride(0, "Ride the lift up", "4-up");
   check(await told, "at the top you are told where you are and where next");
   await look(0, 12); await page.waitForTimeout(1500);
   await shot("5-lamps-behind");
+  await look(CUT_LAST.x, CUT_LAST.z); await page.waitForTimeout(600);
+  await shot("6-nineteenth");
+  await walk([[CUT_LAST.x - 0.9, CUT_LAST.z + 0.4]]);
+  check(await says("Look at the small lamp"), "the nineteenth lamp can be looked at");
+  await page.keyboard.press("e", { delay: 120 });
+  check(await says("none of them is a man"), "and says whose prints they are not");
+  await shot("7-looked");
+  await V("teleport", X + 0.4, 9.5, c.id); await h.settle(4);
+  await look(-2, 20); await page.waitForTimeout(800);
+  await shot("8-prints");
   check(await walk([[0, 1.9]]), "and out to the daylight");
   check(calls <= 120 && tris <= 250_000 && !shadow, `inside the Low budget all the way (${calls} calls, ${tris} triangles, ${shadow} shadow)`);
   check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);

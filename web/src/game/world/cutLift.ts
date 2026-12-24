@@ -8,7 +8,7 @@ import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { selfLit, type CaveLight, type CaveShell } from "./cave";
 import { Dressing, pieces } from "./caveKit";
-import { CUT_LAMPS, CUT_TOP, noteClear, stoodClear, whose } from "./cut-lamps";
+import { CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, noteClear, stoodClear, whose } from "./cut-lamps";
 import { cutRide, ENDS, LENGTH, LENGTHS, type Rider } from "./cut-ride";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
@@ -34,6 +34,8 @@ const HANG = 1.75, DOWN = 0.2, KNOCKS = 1.1, HOIST = 1.3, FALL = 0.2, REST = 2.2
 const NEAR = 6.6, AWAY = 13;
 /** The lamps on the floor: how fast they light, how often a brighter beat runs out along them, and how fast. */
 const LIGHTING = 11, BEAT = 5, BEAT_RUN = 16;
+/** The nineteenth lamp waits past the end of the others for somebody to come up to it, and the beat never reaches it. */
+const HELD = 800, LAST = 900;
 /** What a drop costs whoever is still in the ring: less than half the boss's, and never the last of their health. */
 const BLOW = 12;
 
@@ -66,7 +68,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
 
   const uPull = { value: -99 }, uFill = { value: 0 }, uHot = { value: 0 }, uDust = { value: 9 };
   /** the floor lamps: how many metres out from the lift they burn, and where the beat is */
-  let onward = stoodClear(), owner = whose(), called = false, deep = false, lettered: ReturnType<typeof lettering> | null = null, trail: THREE.Object3D | null = null;
+  let onward = stoodClear(), owner = whose(), called = false, deep = false, last19 = onward, lettered: ReturnType<typeof lettering> | null = null, trail: THREE.Object3D | null = null;
   const uLit = { value: onward ? 999 : 0 }, uBeat = { value: -99 };
   let cage: THREE.Mesh | null = null, drum: THREE.Mesh | null = null, spin = 0;
   const axle = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
@@ -74,6 +76,15 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   const begin = () => { drop = 0; ready = false; landed = false; inRing = false; called = false; knocked = 0; };
 
   const near = (x: number, z: number) => Math.max(0, 1 - Math.hypot(x - P.x, z - P.z) / EAR);
+  /** the first time back at the mouth, one more lamp than there were men; true if this was it */
+  const nineteenth = () => {
+    if (last19) return false;
+    last19 = true;
+    uLit.value = LAST;
+    audio.tone(660, 1.4, "sine", 0.05, { attack: 0.004 });
+    audio.tone(990, 1.8, "sine", 0.02, { attack: 0.02 });
+    return true;
+  };
   const knock = (k: number) => {
     if (k <= 0) return;
     audio.tone(196, 0.16, "triangle", 0.2 * k, { to: 120 });
@@ -86,8 +97,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
 
   return {
     sketch, lights,
-    // what else the room holds stands clear of the pit, and of the view of it from the way in
-    spots: [[P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], [T.x, T.z], [T.x + 1.4, T.z], [T.x, T.z + 1.3], [T.x, T.z - 1.3], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
+    // what else the room holds stands clear of the pit, of the view of it from the way in, and of the lens as you step off (the pit prop by the east wall)
+    spots: [[CUT_LAST.x, CUT_LAST.z], [P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], [-0.4, 77.4], [T.x, T.z], [T.x + 1.4, T.z], [T.x, T.z + 1.3], [T.x, T.z - 1.3], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
     inSight: (x: number, z: number) => inSight(sketch, x, z),
     interacts: [{
       x: ox + CUT_TALLY.x + fx * 0.8, z: CUT_TALLY.z + fz * 0.8, r: 2.2, label: () => "Read the tally board",
@@ -100,6 +111,9 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     }, {
       x: ox + T.x, z: T.z, r: CUT_RING.knock + 0.2, label: () => (waits(1) ? "Ride the lift down to the far landing" : !onward && !ride.aboard() ? "Look down the shaft" : null),
       act: () => { if (onward) wantsOn = true; else say("A long way down, a lantern swings. The winding is done from the far end: nothing comes up until someone sends it."); },
+    }, {
+      x: ox + CUT_LAST.x, z: CUT_LAST.z, r: 1.5, label: () => (onward && last19 && !ride.aboard() ? "Look at the small lamp" : null),
+      act: () => say("Eighteen lamps for eighteen strokes. This is the nineteenth: a small one, set low. The prints all go past it to the daylight, and none of them is a man's."),
     }] as ZoneInteract[],
     aboard: ride.aboard,
     /** How high the cage floor under the rider is, cave-local: everything that stands them on the ground asks for it. */
@@ -190,6 +204,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         owner = whose();
         onward = stoodClear();
         uLit.value = onward ? 999 : 0;
+        last19 = onward;
         lettered?.paint(onward);
         if (trail) trail.visible = onward;
         drop = -1; seen = read = deep = called = inRing = false; high = 1; uFill.value = uHot.value = 0;
@@ -200,12 +215,12 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       // the lamps on the floor come up from the ring outward, and a beat keeps running the same way: out
       if (onward) {
         const was = uLit.value;
-        uLit.value = Math.min(999, was + LIGHTING * dt);
+        uLit.value = Math.min(last19 ? 999 : HELD, was + LIGHTING * dt);
         for (const l of CUT_LAMPS) if (l.out > was && l.out <= uLit.value) audio.tone(520 + l.out * 5, 0.5, "sine", 0.03 * Math.max(0.25, 1 - l.out / 60), { attack: 0.004 });
         uBeat.value = (t % BEAT) * BEAT_RUN;
         if (ride.aboard()) deep = false;
         else if (here > 20) deep = true;
-        else if (deep && here >= 0 && here < 7) { deep = false; say("The last of the lamps. Outside, go east: the Lanternvein is at the far end of the cable."); }
+        else if (deep && here >= 0 && here < 7) { deep = false; say(nineteenth() ? "The last of the lamps, and then one more: a small one, by the way out. Outside, go east: the Lanternvein is at the far end of the cable." : "The last of the lamps. Outside, go east: the Lanternvein is at the far end of the cable."); }
       }
       // the pull: heard as it passes over you, and answered from the far end
       const n = Math.floor(t / EVERY), run = (t - n * EVERY) * RUN;
@@ -278,7 +293,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           if (told === "stop") {
             audio.thud(); shake(0.12); knock(0.6);
             deep = false;
-            say(ride.end() ? "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein." : "The far landing. The lamps mark the way back, and the lift will wait.");
+            say(!ride.end() ? "The far landing. The lamps mark the way back, and the lift will wait." : nineteenth() ? "Daylight. By the way out one more lamp catches, a small one. Outside, go east: the Lanternvein." : "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein.");
           }
           if (ride.moving()) {
             wind = 6;
@@ -600,9 +615,11 @@ function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean)
 
 /** The lanterns on the floor, cold or burning, in one draw call; and the light they throw, in another that is only drawn once they are lit. */
 function floorLamps(ox: number, L: CaveLayout, shell: CaveShell, lantern: THREE.BufferGeometry, glass: THREE.BufferGeometry, uLit: { value: number }, uBeat: { value: number }) {
-  const pos: number[] = [], tint: number[] = [], way: number[] = [], light = new THREE.Color(), v = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3(), SIZE = 1.35;
+  const PRINT = 0.15;
+  const pos: number[] = [], tint: number[] = [], way: number[] = [], light = new THREE.Color(), v = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3();
   const gp: number[] = [], gc: number[] = [], gw: number[] = [], index: number[] = [];
-  CUT_LAMPS.forEach((l, i) => {
+  [...CUT_LAMPS, { ...CUT_LAST, out: LAST }].forEach((l, i) => {
+    const SIZE = l.out === LAST ? 0.95 : 1.35;
     const y = L.floor(l.x, l.z), turn = new THREE.Matrix4().makeRotationY(i * 1.9).scale(new THREE.Vector3(SIZE, SIZE, SIZE)).setPosition(ox + l.x, y - 0.02, l.z);
     shell.lightAt(ox + l.x, y + 0.3, l.z, light);
     for (const [g, lit] of [[lantern, 0], [glass, 1]] as const) {
@@ -625,6 +642,15 @@ function floorLamps(ox: number, L: CaveLayout, shell: CaveShell, lantern: THREE.
       index.push(m, m + 1, m + 2, m, m + 2, m + 3);
     }
   });
+  // the prints, lit by whichever lamp is nearest, and by the beat as it goes by them
+  for (const s of CUT_PRINTS) {
+    const m = gp.length / 3, c = Math.cos(s.yaw), n = Math.sin(s.yaw), near = Math.min(...[...CUT_LAMPS, CUT_LAST].map((l) => Math.hypot(l.x - s.x, l.z - s.z)));
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const x = s.x + (n * b - c * a) * PRINT, z = s.z + (c * b + n * a) * PRINT;
+      gp.push(ox + x, L.floor(x, z) + 0.07, z); gc.push(a, b); gw.push(s.out, -1.3 / (1 + near * near * 0.12));
+    }
+    index.push(m, m + 1, m + 2, m, m + 2, m + 3);
+  }
   const uniforms = { uWTime: WATER.uWTime, uLit, uBeat };
   const burn = `uniform float uWTime; uniform float uLit; uniform float uBeat;
       float burn(float at){ float d = uBeat - at, k = d > 0.0 ? exp(-d * 0.28) : exp(d * 1.4), on = smoothstep(0.0, 2.5, uLit - at);
@@ -651,13 +677,18 @@ function floorLamps(ox: number, L: CaveLayout, shell: CaveShell, lantern: THREE.
   pools.setIndex(index);
   const glow = tag(new THREE.Mesh(pools, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms,
-    vertexShader: `attribute vec2 aC; attribute vec2 aWay; varying vec2 vC; varying float vB; ${burn}
+    vertexShader: `attribute vec2 aC; attribute vec2 aWay; varying vec2 vC; varying float vB; varying float vPrint; ${burn}
       void main(){
-        vC = aC; vB = burn(aWay.x) * mix(0.62, 0.8, aWay.y);
-        vec4 v = modelViewMatrix * vec4(position, 1.0); v.xy += aC * 0.95 * aWay.y;
+        vC = aC; vPrint = step(aWay.y, -0.001); vB = burn(aWay.x) * mix(mix(0.62, 0.8, aWay.y), -aWay.y, vPrint);
+        vec4 v = modelViewMatrix * vec4(position, 1.0); v.xy += aC * 0.95 * max(0.0, aWay.y);
         vB *= exp(v.z * 0.02); gl_Position = projectionMatrix * v;
       }`,
-    fragmentShader: "varying vec2 vC; varying float vB; void main(){ float k = max(0.0, 1.0 - length(vC)); gl_FragColor = vec4(vec3(1.0, 0.56, 0.2) * vB * k * k, 1.0); }",
+    fragmentShader: `varying vec2 vC; varying float vB; varying float vPrint;
+      float dab(vec2 at, vec2 r){ return smoothstep(1.0, 0.7, length((vC - at) / r)); }
+      void main(){
+        float k = max(0.0, 1.0 - length(vC)), paw = max(dab(vec2(0.0, -0.38), vec2(0.5, 0.42)), max(max(dab(vec2(-0.66, 0.12), vec2(0.2, 0.3)), dab(vec2(0.66, 0.12), vec2(0.2, 0.3))), max(dab(vec2(-0.25, 0.55), vec2(0.21, 0.34)), dab(vec2(0.25, 0.55), vec2(0.21, 0.34)))));
+        gl_FragColor = vec4(mix(vec3(1.0, 0.56, 0.2) * k * k, vec3(0.42, 0.27, 0.15) * paw, vPrint) * vB, 1.0);
+      }`,
   })), "fx");
   glow.name = "cut-lamplight";
   glow.renderOrder = 2;

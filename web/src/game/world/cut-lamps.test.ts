@@ -4,7 +4,7 @@ import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/
 import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { CUT_LAMPS, noteClear, stoodClear, whose } from "./cut-lamps.ts";
+import { CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, noteClear, stoodClear, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -24,6 +24,22 @@ test("no lamp stands where you walk, in the ring or in front of the board", () =
     assert.ok(Math.hypot(l.x - CUT_LIFT.x, l.z - CUT_LIFT.z) > CUT_RING.r + 0.2);
     assert.ok(Math.hypot(l.x - CUT_TALLY.x, l.z - CUT_TALLY.z) > 0.9);
   }
+});
+
+test("one lamp more than there were men, by the way out, and the prints go from the ring past it", () => {
+  assert.ok(C.inside(CUT_LAST.x, CUT_LAST.z) && Math.hypot(CUT_LAST.x - CUT_TOP.x, CUT_LAST.z - CUT_TOP.z) > CUT_RING.r + 0.4);
+  for (const w of [...caveWays(def), CUT_WAY as [number, number][]]) assert.ok(distToPolyline(CUT_LAST.x, CUT_LAST.z, w) > 0.42 + 0.3);
+  const first = CUT_PRINTS[0], end = CUT_PRINTS.at(-1)!;
+  assert.ok(Math.hypot(first.x - CUT_LIFT.x, first.z - CUT_LIFT.z) > CUT_RING.r && Math.hypot(first.x - CUT_LIFT.x, first.z - CUT_LIFT.z) < CUT_RING.r + 1.5);
+  assert.ok(end.z < CUT_LAST.z - 1, "on past the lamp, to the daylight");
+  CUT_PRINTS.forEach((p, i) => {
+    assert.ok(C.inside(p.x, p.z) && !C.water(p.x, p.z));
+    const q = CUT_PRINTS[i + 1];
+    if (!q) return;
+    const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+    assert.ok(d < 1.6, `${d.toFixed(1)} m between prints ${i} and ${i + 1}`);
+    assert.ok(dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw) > 0, `print ${i} goes the way of the next`);
+  });
 });
 
 test("nobody comes for you at the ring, wherever they have strolled to", () => {

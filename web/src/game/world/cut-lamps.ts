@@ -34,6 +34,25 @@ export const CUT_LAMPS: readonly CutLamp[] = (() => {
   return out;
 })();
 
+/** One more than the tally has men: a small lamp by the way out, which catches the first time you come back up to it. */
+export const CUT_LAST = { x: 1.7, z: 3.2 } as const;
+
+/** What went out by it, time and again: prints beside the lamps, from the ring to the daylight. `yaw` is the way they go. */
+export const CUT_PRINTS: readonly { x: number; z: number; yaw: number; out: number }[] = (() => {
+  const L = caveLayout(CAVE_BY_ID.cave_smugglers), out: { x: number; z: number; yaw: number; out: number }[] = [];
+  const end = [0, 6], stop = [0.75, 1.4], tail = Math.hypot(stop[0] - end[0], stop[1] - end[1]);
+  const at = (d: number): readonly [number, number] => {
+    const k = (d - CUT_WAY_LENGTH) / tail;
+    return k <= 0 ? cutWayPoint(CUT_WAY_LENGTH - d) : [end[0] + (stop[0] - end[0]) * k, end[1] + (stop[1] - end[1]) * k];
+  };
+  for (let i = 0, d = CUT_RING.r + 0.5; d < CUT_WAY_LENGTH + tail; i++, d += 0.42) {
+    const [a, b] = at(d - 0.6), [c, e] = at(d + 0.6), len = Math.hypot(c - a, e - b) || 1, [x, z] = at(d);
+    const off = 0.4 * Math.sin(d * 0.23) + (i % 2 ? 0.13 : -0.13), px = x + (e - b) / len * off, pz = z - (c - a) / len * off;
+    if (L.inside(px, pz) && !L.water(px, pz)) out.push({ x: px, z: pz, yaw: Math.atan2(c - a, e - b), out: Math.min(d, CUT_WAY_LENGTH) });
+  }
+  return out;
+})();
+
 const key = () => "veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local");
 /** Whose lift it is: another character on the same page has their own to earn. */
 export const whose = () => { try { return key(); } catch { return ""; } };

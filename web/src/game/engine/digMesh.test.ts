@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { DigField, EYE_GAP, type Cell } from "../world/digField.ts";
 import { isOre, MATTER, type Matter } from "../data/strata.ts";
 import * as THREE from "three";
-import { buildPiece, daylight, type Built, DigView, type Piece, pieceOf, type Sight, sightFrom, squareOpen } from "./digMesh.ts";
+import { buildPiece, daylight, type Built, DigView, type Piece, pieceOf, sidesOf, type Sight, sightFrom, squareOpen } from "./digMesh.ts";
 import { FarSmall } from "./far-small.ts";
 import { setLowTierModels } from "./lowTier.ts";
 import { NodeBatch } from "../world/node-batch.ts";
@@ -112,6 +112,28 @@ test("the turf keeps the height of its land right up to the edge of a hole", () 
     }
   }
   assert.ok(corners > 60, corners + " corners at an edge");
+});
+
+test("the open sides of a block are told just as they are drawn", () => {
+  const f = new DigField(bumpy, bounds, () => null, 7), y = Math.floor(bumpy(3.5, 3.5) - 0.5), key = (p: readonly number[]) => p.map((v) => v.toFixed(5)).join();
+  let r = 9;
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, some = (): Cell => [Math.floor(rnd() * 6), y + 1 - Math.floor(rnd() * 4), Math.floor(rnd() * 6)];
+  for (let n = 0; n < 60; n++) { const c = some(); if (!f.solid(...c)) f.place(c, "soil"); else if (n % 5) f.dig(c); else f.tamp(c); }
+  const drawn = new Set<string>();
+  for (const { rock, lawn: turf } of around(f, [3, y, 3])) for (const g of [rock, turf]) for (let t = 0; t < g.index.length; t += 3)
+    drawn.add([0, 1, 2].map((e) => key(g.position.slice(g.index[t + e] * 3, g.index[t + e] * 3 + 3))).sort().join("|"));
+  let sides = 0;
+  for (let i = 0; i < 6; i++) for (let l = 0; l < 6; l++) for (let j = y - 3; j < y + 3; j++) {
+    if (!f.solid(i, j, l)) continue;
+    for (const { n, at } of sidesOf(f, [i, j, l])) {
+      assert.ok(!f.solid(i + n[0], j + n[1], l + n[2]));
+      // a side of untouched land between two of its own steps has no area, and is not drawn
+      if (new Set(at.map(key)).size < 4) continue;
+      for (const half of [[0, 1, 2], [1, 2, 3]]) assert.ok(drawn.has(half.map((k) => key(at[k])).sort().join("|")), `side ${n} of ${[i, j, l]} is not on the ground`);
+      sides++;
+    }
+  }
+  assert.ok(sides > 60, sides + " sides");
 });
 
 test("every face of cut ground can tell which side of its block it is", () => {

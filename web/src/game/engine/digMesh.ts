@@ -283,6 +283,59 @@ const tintOf = (m: Matter) => {
   return c;
 };
 
+type Point = [number, number, number];
+type Vert = { p: Point; n: Point; lawn: boolean };
+/** Which way the land itself looks at a place. */
+function lie(h: DigField["height"], x: number, z: number): Point {
+  const a = h(x - 1, z) - h(x + 1, z), b = h(x, z - 1) - h(x, z + 1), m = Math.hypot(a, 2, b);
+  return [a / m, 2 / m, b / m];
+}
+/**
+ * Where the skin lies at a corner of the block grid and which way it looks there, from the eight blocks that meet in it: which are
+ * solid, and which are just as nature left them. Bit 0 of a block's number says that it lies beyond the corner along x, bit 1 along y, bit 2 along z.
+ */
+function corner(h: DigField["height"], x: number, y: number, z: number, solid: number, plain: number): Vert {
+  if (plain === 255) return { p: [x, h(x, z), z], n: lie(h, x, z), lawn: true };
+  let nx = 0, ny = 0, nz = 0, sx = 0, sy = 0, sz = 0, count = 0, turf = 0, made = 0;
+  for (let q = 0; q < 8; q++) {
+    const s = solid >> q & 1 ? -1 : 1;
+    nx += q & 1 ? s : -s; ny += q & 2 ? s : -s; nz += q & 4 ? s : -s;
+    for (let axis = 0; axis < 3; axis++) {
+      const t = q | 1 << axis;
+      if (t === q || !((solid >> q ^ solid >> t) & 1)) continue;
+      if (plain >> q & plain >> t & 1) turf++; else if (axis === 1) made++;
+      sx += axis === 0 ? x : x + (q & 1) - 0.5;
+      sy += axis === 1 ? y : y + (q >> 1 & 1) - 0.5;
+      sz += axis === 2 ? z : z + (q >> 2) - 0.5;
+      count++;
+    }
+  }
+  const m = Math.hypot(nx, ny, nz) || 1, rough = turf ? 0 : 0.16, j = (s: number) => (hash3(x, y, z, s) - 0.5) * rough;
+  count ||= 1;
+  const px = sx / count + j(91), pz = sz / count + j(93);
+  // turf keeps the land's own height right up to a hole, and meets halfway the top of a block somebody has made beside it
+  const py = turf ? (Math.min(y + 0.5, Math.max(y - 0.5, h(px, pz))) * turf + y * made) / (turf + made) : sy / count + j(92) * 0.6;
+  return { p: [px, py, pz], n: [nx / m, ny / m, nz / m], lawn: false };
+}
+/** The open sides of a block just as they are drawn: which way each faces, and its corners at (0,0) (1,0) (0,1) (1,1), two flat triangles that meet between the middle two. */
+export function sidesOf(f: DigField, cell: Cell) {
+  const sides: { n: Point; at: Point[] }[] = [];
+  const point = ([x, y, z]: Point) => {
+    let s = 0, p = 0;
+    for (let q = 0; q < 8; q++) {
+      const i = x + (q & 1) - 1, j = y + (q >> 1 & 1) - 1, l = z + (q >> 2) - 1, full = f.solid(i, j, l);
+      if (full) s |= 1 << q;
+      if (f.change(i, j, l) === undefined && full === f.depth(i, j, l) > 0) p |= 1 << q;
+    }
+    return corner(f.height, x, y, z, s, p).p;
+  };
+  for (let axis = 0; axis < 3; axis++) for (const way of [-1, 1]) {
+    const n: Point = [0, 0, 0]; n[axis] = way;
+    if (f.solid(cell[0] + n[0], cell[1] + n[1], cell[2] + n[2])) continue;
+    sides.push({ n, at: [0, 1, 2, 3].map((k) => { const c: Point = [...cell]; c[axis] += way > 0 ? 1 : 0; c[(axis + 1) % 3] += k & 1; c[(axis + 2) % 3] += k >> 1; return point(c); }) });
+  }
+  return sides;
+}
 /** `fine` gives dripstone its full roundness; without it a phone draws a third as many triangles in a cavern. */
 export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: number) => Lawn, fine = true): Built {
   const i0 = piece[0] * PIECE - 1, j0 = piece[1] * PIECE - 1, l0 = piece[2] * PIECE - 1;
@@ -312,45 +365,14 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     return v;
   };
 
-  type Vert = { p: [number, number, number]; n: [number, number, number]; lawn: boolean };
   const verts = new Map<number, Vert>();
   /** The skin's vertex at a grid corner; a, b, c index the block above-right-front of it. */
   const vert = (a: number, b: number, c: number): Vert => {
     const id = n3(a, b, c), known = verts.get(id);
     if (known) return known;
-    const x = i0 + a, y = j0 + b, z = l0 + c;
-    let all = true, nx = 0, ny = 0, nz = 0;
-    for (let q = 0; q < 8; q++) {
-      const da = (q & 1) - 1, db = ((q >> 1) & 1) - 1, dc = (q >> 2) - 1, n = n3(a + da, b + db, c + dc);
-      if (!plain[n]) all = false;
-      const s = solid[n] ? -1 : 1;
-      nx += s * (da * 2 + 1); ny += s * (db * 2 + 1); nz += s * (dc * 2 + 1);
-    }
-    let v: Vert;
-    const h = f.height;
-    if (all) {
-      const g: [number, number, number] = [h(x - 1, z) - h(x + 1, z), 2, h(x, z - 1) - h(x, z + 1)], m = Math.hypot(...g);
-      v = { p: [x, h(x, z), z], n: [g[0] / m, g[1] / m, g[2] / m], lawn: true };
-    } else {
-      // turf keeps the land's own height right up to a hole, and meets halfway the top of a block somebody has made beside it
-      let sx = 0, sy = 0, sz = 0, count = 0, turf = 0, tops = 0, made = 0;
-      for (let q = 0; q < 8; q++) for (let axis = 0; axis < 3; axis++) {
-        if (q & (1 << axis)) continue;
-        const o = [(q & 1) - 1, ((q >> 1) & 1) - 1, (q >> 2) - 1];
-        const u = n3(a + o[0], b + o[1], c + o[2]);
-        const t = n3(a + o[0] + (axis === 0 ? 1 : 0), b + o[1] + (axis === 1 ? 1 : 0), c + o[2] + (axis === 2 ? 1 : 0));
-        if (solid[u] === solid[t]) continue;
-        const top = y + o[1] + (axis === 1 ? 1 : 0.5);
-        if (plain[u] && plain[t]) turf++; else if (axis === 1) { tops += top; made++; }
-        sx += x + o[0] + (axis === 0 ? 1 : 0.5); sy += top; sz += z + o[2] + (axis === 2 ? 1 : 0.5);
-        count++;
-      }
-      const m = Math.hypot(nx, ny, nz) || 1, rough = turf ? 0 : 0.16;
-      const j = (s: number) => (hash3(x, y, z, s) - 0.5) * rough;
-      count ||= 1;
-      const px = sx / count + j(91), pz = sz / count + j(93);
-      v = { p: [px, turf ? (Math.min(y + 0.5, Math.max(y - 0.5, h(px, pz))) * turf + tops) / (turf + made) : sy / count + j(92) * 0.6, pz], n: [nx / m, ny / m, nz / m], lawn: false };
-    }
+    let s = 0, p = 0;
+    for (let q = 0; q < 8; q++) { const n = n3(a + (q & 1) - 1, b + (q >> 1 & 1) - 1, c + (q >> 2) - 1); s |= solid[n] << q; p |= plain[n] << q; }
+    const v = corner(f.height, i0 + a, j0 + b, l0 + c, s, p);
     verts.set(id, v);
     return v;
   };
@@ -396,7 +418,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const id = n3(a, b, c), known = lawnIds.get(id);
     if (known !== undefined) return known;
     const v = vert(a, b, c), g = out.lawn, s = lawnAt(v.p[0], v.p[2]), n = g.position.length / 3;
-    g.position.push(...v.p); g.normal.push(...v.n); g.color.push(...s.color); g.splat.push(...s.splat);
+    g.position.push(...v.p); g.normal.push(...(v.lawn ? v.n : lie(f.height, v.p[0], v.p[2]))); g.color.push(...s.color); g.splat.push(...s.splat);
     lawnIds.set(id, n);
     return n;
   };

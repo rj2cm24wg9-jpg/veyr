@@ -393,3 +393,20 @@ test("the miner's lamp is lit where the sky does not reach, and at night in anyt
   dig.close();
   assert.equal(dig.glow, 0);
 });
+
+test("the light on the block in hand lies on the ground as it is drawn, and goes on to the next block with it", async () => {
+  const root = new THREE.Group(), land: Height = (x) => 10.3 + (x + 60) * 0.2, { dig, look } = await miner(land, { root }), p = { x: -59.5, y: land(-59.5, 0), z: 20.5 };
+  const light = root.getObjectByName("dig-aim") as THREE.Mesh, at = light.geometry.getAttribute("position"), see = () => { look(p, 0, 1.0); frames(dig, p, FRAME, () => {}); };
+  const lies = () => Array.from({ length: light.geometry.drawRange.count }, (_, k) => light.geometry.index!.getX(k)).map((v) => [at.getX(v), at.getY(v), at.getZ(v)]);
+  see();
+  const c = dig.target!.cell, top = lies();
+  assert.ok(light.visible && top.length > 0 && (light.material as THREE.Material).depthTest, "seen, and hidden by whoever stands before it");
+  for (const [x, y, z] of top) assert.ok(Math.abs(y - land(x, z)) < 1e-5 && x > c[0] - 1e-5 && x < c[0] + 1 + 1e-5 && z > c[2] - 1e-5 && z < c[2] + 1 + 1e-5, `on the turf at ${[x, y, z]}`);
+  for (let n = 0; n < 9 && dig.field.solid(...c); n++) { look(p, 0, 1.0); dig.strike(p, 4, 1); }
+  assert.ok(!dig.field.solid(...c), "the block came out");
+  see();
+  const next = dig.target!.cell, moved = lies();
+  assert.notDeepEqual(next, c);
+  const off = [0, 1, 2].map((k) => Math.max(...moved.map((q) => Math.abs(q[k] - next[k] - 0.5))));
+  assert.ok(off[0] < 0.85 && off[1] < 1.05 && off[2] < 0.85, `round the next block now, ${off}`);
+});

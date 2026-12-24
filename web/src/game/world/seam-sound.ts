@@ -32,28 +32,33 @@ export function tubSound({ audio, players }: Voice, at: Pick<Vector3, "x" | "y" 
   };
   let fast = 0;
   return {
-    /** It went from `was` to `to`, and is now doing `v`. */
-    roll(was: number, to: number, v: number) {
+    /** It went from `was` to `to`, and is now doing `v`. Empty it rattles; the fuller it is (0 to 1) the lower and heavier it goes. */
+    roll(was: number, to: number, v: number, full: number) {
       const speed = Math.abs(v), braked = fast > 1.2 && speed < 0.9;
       fast = braked ? 0 : Math.max(speed, fast);
       const h = heard();
       if (!h) return;
       const { gain: g, pan } = h, way = Math.min(1, speed / 5.5);
-      if (passed(was, to, SLEEPER)) audio.hiss(0.3, 150 + 190 * way, (0.4 + 0.6 * way) * g, { type: "lowpass", to: 80, pan });
+      if (passed(was, to, SLEEPER)) {
+        audio.hiss(0.3, 190 + 190 * way - 70 * full, (0.34 + 0.56 * way) * (1 + 0.35 * full) * g, { type: "lowpass", to: 80, pan });
+        if (full > 0.3) audio.tone(58 - 12 * full, 0.26, "sine", 0.12 * full * (0.2 + 0.8 * way) * g, { to: 38, pan, attack: 0.03 });
+      }
       // the two axles take each joint one after the other
       for (const axle of [-AXLE, AXLE]) if (passed(was, to, JOINT, axle)) {
-        iron(g, pan, 410 + axle * 60, 0.12 + 0.1 * way);
+        iron(g, pan, 470 - 110 * full + axle * 60, 0.12 + 0.1 * way);
         audio.hiss(0.035, 2400, (0.18 + 0.2 * way) * g, { pan });
       }
       if (braked) audio.tone(1180, 0.42, "triangle", 0.045 * g, { to: 940, pan, attack: 0.08 });
     },
-    /** A load comes down in the box. */
-    land() {
+    /** Somebody steps up on the tail board, or down from it. */
+    foot(surface: "wood" | "stone") { knock(surface, 0.9); },
+    /** A load comes down in the box, the `nth` in it: on bare planks first, then more and more on stone. */
+    land(nth: number) {
       const h = heard();
       if (!h) return;
-      knock("wood", 1.2);
-      knock("stone", 0.9);
-      audio.tone(128, 0.24, "triangle", 0.17 * h.gain, { to: 62, pan: h.pan });
+      knock("wood", 1.4 - 0.18 * nth);
+      knock("stone", 0.6 + 0.16 * nth);
+      audio.tone(146 - 12 * nth, 0.3 - 0.03 * nth, "triangle", 0.18 * h.gain, { to: 62, pan: h.pan });
       audio.hiss(0.32, 700, 0.14 * h.gain, { type: "lowpass", to: 180, pan: h.pan });
     },
     /** The tip went on from `was` seconds to `to` (seam-tub.ts OVER). */

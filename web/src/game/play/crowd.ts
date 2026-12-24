@@ -558,6 +558,7 @@ export class Crowd {
       const toPlayer = bearing(p, player);
       const walk: Clip = m.load > 0 ? "carry" : m.day === "pot" ? (m.part === 1 ? "carry" : "walk") : m.day === "eggs" ? (this.eggs.n < EGGS_TO.length ? "carry" : "walk") : m.day === "shop" || (m.eve?.lamps && m.day !== "out" && m.day !== "noon") ? "walk" : m.job?.gait ?? "walk";
       let pace = m.lamp || (m.day === "pot" && m.part === 0) ? LAMP_PACE : m.speed; // empty hands go quicker
+      if (m.day === "shop" && this.givesWay(m)) pace *= 0.35;
       m.rest -= dt;
       m.hail -= dt;
       m.beat -= dt;
@@ -994,6 +995,15 @@ export class Crowd {
     this.corner(m);
     if (done) m.yawn = STRETCH;
     this.say(m, ERRAND_LINES);
+  }
+
+  /** two on their way to the stall together: whoever has the other in front of them hangs back, or the second in the queue if it is both or neither */
+  private givesWay(m: Member) {
+    if (m.served !== null) return false;
+    const o = this.members.find((q) => q !== m && q.day === "shop" && q.served === null && gap(q.p, m.p) < 1.7);
+    if (!o) return false;
+    const sees = (a: Member, b: Member) => Math.cos(bearing(a.p, b.p) - bearing(a.p, { x: a.tx, z: a.tz })) > 0.5, mine = sees(m, o);
+    return mine === sees(o, m) ? m.queue > o.queue : mine;
   }
 
   /** at the stall: wait for the counter, ask, thank Corrin, and back to work with it */

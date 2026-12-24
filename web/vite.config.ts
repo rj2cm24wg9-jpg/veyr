@@ -70,6 +70,8 @@ export default defineConfig({
           if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble))\.ts$/.test(id)) return "hearthfen";
           // its people: their rounds, their evening, their name plates and their bodies
           if (/\/src\/game\/(play\/(village-[^/]+|npc-plates)|engine\/crowd)\.ts$/.test(id)) return "hearthfen";
+          // The fire library is third-party and seldom changes: its own cached chunk, loaded with the game as before.
+          if (id.includes("/src/game/vendor/patch-fire/")) return "patch-fire";
           // The ore seams' packed rocks and spoil tub: data alone, for the same reason.
           if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
           // The view of a boss as it is met and as it falls (what it looks past, lays flat and turns aside), likewise.

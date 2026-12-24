@@ -72,18 +72,56 @@ export function keepClear(boxes: readonly Box[]) {
 }
 /** A foe's bar is drawn at its foe whatever is there; anything taller is a word, and gives way to the HUD. */
 const BAR = 10;
-/** The furthest a word is moved down, px. */
-const REACH = 170;
+/** The furthest a word is moved down when it is given a place, px. Once it has one it keeps it. */
+const REACH = 200;
 /** Below any screen. */
 export const AWAY = 1e5;
 const hits = (b: Box, x: number, y: number, w: number, h: number) => Math.abs(b.x - x) < (b.w + w) / 2 && Math.abs(b.y - y) < (b.h + h) / 2 - 0.01;
 
+type Place = Box & { /** moved off its own spot by the HUD */ moved: boolean; /** found again this frame */ seen: boolean };
+
 /** Screen places taken this frame. Offer the newest text first: later ones give way upward. */
 export class Lanes {
-  private taken: Box[] = [];
+  private taken: Place[] = [];
   private n = 0;
+  /** last frame's, so that a word moved off the HUD stays where it was put instead of hopping about */
+  private last: Place[] = [];
+  private lastN = 0;
   begin() {
+    const t = this.last;
+    this.last = this.taken;
+    this.lastN = this.n;
+    this.taken = t;
     this.n = 0;
+  }
+  /** The same text last frame, as near as its size and place can tell. */
+  private before(x: number, w: number, h: number): Place | null {
+    for (let i = 0; i < this.lastN; i++) {
+      const b = this.last[i];
+      if (b.seen || b.w !== w || b.h !== h || Math.abs(b.x - x) > 60) continue;
+      b.seen = true;
+      return b;
+    }
+    return null;
+  }
+  private free(x: number, y: number, w: number, h: number) {
+    for (const b of hud) if (hits(b, x, y, w, h)) return false;
+    for (let i = 0; i < this.n; i++) if (hits(this.taken[i], x, y, w, h)) return false;
+    return true;
+  }
+  /** The first place downward clear of the HUD and the words placed, and of those still to come if `polite`. */
+  private under(x: number, y: number, w: number, h: number, polite: boolean): number {
+    const from = y;
+    for (let moved = true, guard = 0; moved && guard < 32; guard++) {
+      moved = false;
+      for (const b of hud) if (hits(b, x, y, w, h)) { y = b.y + (b.h + h) / 2; moved = true; }
+      for (let i = 0; i < this.n; i++) if (hits(this.taken[i], x, y, w, h)) { y = this.taken[i].y + (this.taken[i].h + h) / 2; moved = true; }
+      if (polite) for (let i = 0; i < this.lastN; i++) {
+        const b = this.last[i];
+        if (b.moved && !b.seen && hits(b, x, y, w, h)) { y = b.y + (b.h + h) / 2; moved = true; }
+      }
+    }
+    return y - from > REACH ? AWAY : y;
   }
   /** The y (px, centre) at which a `w` by `h` box centred on `x` clears everything placed so far: at or above `y`, or under the HUD if that is in the way, or `AWAY`. */
   place(x: number, y: number, w: number, h: number): number {
@@ -96,19 +134,19 @@ export class Lanes {
         moved = true;
       }
     }
-    if (h > BAR && hud.some((b) => hits(b, x, y, w, h))) {
-      // no way up: down, past the HUD and the words already waiting under it
-      const from = y;
-      for (let moved = true, guard = 0; moved && guard < 32; guard++) {
-        moved = false;
-        for (const b of hud) if (hits(b, x, y, w, h)) { y = b.y + (b.h + h) / 2; moved = true; }
-        for (let i = 0; i < this.n; i++) if (hits(this.taken[i], x, y, w, h)) { y = this.taken[i].y + (this.taken[i].h + h) / 2; moved = true; }
-      }
-      // nowhere near its foe: it waits out of sight, and comes back if a place opens while it lasts
-      if (y - from > REACH) return AWAY;
+    const was = h > BAR ? this.before(x, w, h) : null;
+    let away = false;
+    if (was?.moved && was.y >= y && was.y < AWAY && this.free(x, was.y, w, h)) {
+      y = was.y;
+      away = true;
+    } else if (h > BAR && hud.some((b) => hits(b, x, y, w, h))) {
+      // no way up: down. Only a new word takes another's place: that one waits out of sight, and comes back if a place opens while it lasts
+      const spot = this.under(x, y, w, h, true);
+      y = spot === AWAY && !was ? this.under(x, y, w, h, false) : spot;
+      away = true;
     }
-    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0 });
-    b.x = x; b.y = y; b.w = w; b.h = h;
+    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0, moved: false, seen: false });
+    b.x = x; b.y = y; b.w = w; b.h = h; b.moved = away; b.seen = false;
     this.n++;
     return y;
   }

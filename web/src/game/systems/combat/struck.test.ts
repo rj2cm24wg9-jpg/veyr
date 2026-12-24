@@ -57,14 +57,39 @@ test("a word that would rise onto the HUD stops under it, one under another; a f
     assert.equal(l.place(130, 250, 50, 10), 250, "a bar does not move");
     assert.equal(l.place(320, 250, 60, 20), 250, "beside the objective is free");
     keepClear([objective]);
-    l.begin();
+    l.begin(); l.begin(); // another fight: nothing left of the last
     assert.equal(l.place(190, 400, 60, 20), 400);
     assert.equal(l.place(190, 270, 60, 20), 285);
     assert.equal(l.place(190, 285, 60, 20), 305, "pushed up it would meet the objective: down instead");
     keepClear([objective, plaque, { x: 195, y: 470, w: 390, h: 222 }]);
-    l.begin();
+    l.begin(); l.begin();
     assert.equal(l.place(190, 260, 90, 20), 285);
     assert.equal(l.place(190, 262, 90, 20), AWAY, "no room short of the buttons: it steps aside rather than cover them");
     assert.equal(l.place(330, 285, 60, 20), 285, "and takes no one's place");
+  } finally { keepClear([]); }
+});
+
+test("a word moved off the HUD keeps its place; only a new one takes it, and the old one does not take it back", () => {
+  const l = new Lanes(), objective = { x: 130, y: 250, w: 230, h: 50 }, plaque = { x: 195, y: 330, w: 230, h: 58 }, buttons = { x: 195, y: 470, w: 390, h: 222 };
+  try {
+    keepClear([objective]);
+    l.begin();
+    assert.equal(l.place(190, 260, 90, 20), 285);
+    l.begin();
+    assert.equal(l.place(190, 255, 90, 20), 285, "it does not follow its foe's sway");
+    keepClear([]);
+    l.begin();
+    assert.equal(l.place(190, 250, 90, 20), 285, "nor hop back when the box goes");
+    l.begin();
+    assert.equal(l.place(190, 300, 90, 20), 300, "but a foe that comes nearer brings it along");
+
+    keepClear([objective, plaque, buttons]); // one place, between the objective and the plaque
+    l.begin(); l.begin();
+    assert.equal(l.place(190, 260, 90, 20), 285);
+    for (let frame = 0; frame < 4; frame++) {
+      l.begin();
+      assert.equal(l.place(190, 262, 40, 20), 285, "the new number has it");
+      assert.equal(l.place(190, 260, 90, 20), AWAY, "and the word stays away: no blinking");
+    }
   } finally { keepClear([]); }
 });

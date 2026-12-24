@@ -145,7 +145,8 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 </div>
                 <div>
                   <h3 style={{ color: PLAY_ITEMS[sel.c.out] ? RARITY_COLOR[PLAY_ITEMS[sel.c.out].rarity as Rarity] : undefined }}>{sel.c.name}</h3>
-                  {PLAY_ITEMS[sel.c.out] && <p className="vm-rarity">{PLAY_ITEMS[sel.c.out].rarity} · tier {PLAY_ITEMS[sel.c.out].tier}</p>}
+                  {/* a locked recipe gives this line to the level bar: a phone has no room for both */}
+                  {PLAY_ITEMS[sel.c.out] && !(lock && !next) && <p className="vm-rarity">{PLAY_ITEMS[sel.c.out].rarity} · tier {PLAY_ITEMS[sel.c.out].tier}</p>}
                   {/* beside the picture there is height to spare, so this costs the hints below nothing */}
                 {lock && !next && (
                   <div className="vm-craft-level">

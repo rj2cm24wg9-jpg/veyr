@@ -143,6 +143,12 @@ describe("lanterns in the village", () => {
     assert.match(mesh.material.vertexShader, /haloOn\(litTurn\(turn\), uI\)/);
     assert.equal(mesh.material.uniforms.uWaking, waking, "the glass and its halo keep the same order");
   });
+  it("lifts distant halos at night only, and never one whose own glass is dark", () => {
+    const { vertexShader } = buildLanterns(village(), MARKET.stall).material;
+    const lift = vertexShader.indexOf("power = max(power, 0.75 * far * flick * level)");
+    assert.ok(lift > 0 && vertexShader.includes("smoothstep(18.0, 50.0, distance(at, cameraPosition)) * smoothstep(0.02, 0.1, night)"));
+    assert.ok(vertexShader.indexOf("power *= haloOn(") > lift, "the window's own turn has the last word");
+  });
   it("leaves the game's halos alone if it cannot find itself among them", () => {
     const mesh = buildLanterns(village(), MARKET.stall), scene = new Scene();
     (mesh.onBeforeRender as unknown as (r: null, s: Scene) => void)(null, scene);

@@ -80,8 +80,14 @@ void main() {
   float power = uI * flick * level, near = 0.0;
   vec3 rgb = abs(tone.rgb);
   if (kind == 0.0 && tone.x < 0.0) { near = 0.15; power = max(uI, 0.6) * flick * level; }
-  // a house window's halo, or the noticeboard's, is there only while its own glass is lit
-  if (kind == 0.0) power *= haloOn(litTurn(turn), uI);
+  if (kind == 0.0) {
+    // from the road the village has to read as lamps, not specks: far off, a halo grows and holds its light
+    float far = smoothstep(18.0, 50.0, distance(at, cameraPosition)) * smoothstep(0.02, 0.1, night);
+    size *= 1.0 + 0.35 * far;
+    power = max(power, 0.75 * far * flick * level);
+    // a house window's halo, or the noticeboard's, is there only while its own glass is lit
+    power *= haloOn(litTurn(turn), uI);
+  }
   if (kind == 1.0) { power = 1.05 * gust * level; near = 0.16; size *= 0.7 + 0.3 * level + 0.8 * level * (1.0 - level); }
   // flame halos spread as the dark deepens
   if (kind == 0.0) size *= 1.0 + 0.28 * step(rgb.b * 2.0, rgb.r) * smoothstep(0.3, 0.95, night);

@@ -183,6 +183,7 @@ export type { Look };
 export { BODY_NAMES, COATS, HAIR_STYLES, HAIRS, SKINS } from "./look.ts";
 import { lookToHuman } from "./look.ts";
 
+import { GrassField } from "./look/grass-field.ts";
 import { below, GRASS_METRES, guessQuality, isQuality, ownChanges, Pace, PIXEL_CAP, probeGpu, resolveGfx, storedChanges, storedQuality, storeQuality, tierOf, VIEW_METRES, type Gfx, type Quality, type Tier } from "./engine/gfx.ts";
 export type { Gfx, Quality };
 export type Mode = "loading" | "title" | "select" | "create" | "play" | "bag" | "talk" | "dead" | "reward" | "end" | "pause" | "shop" | "journal" | "map";
@@ -648,8 +649,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const grassProjection = new THREE.Matrix4();
   const mobView = new THREE.Frustum(), mobViewM = new THREE.Matrix4(), mobBall = new THREE.Sphere(new THREE.Vector3(), 6);
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
+  const field = new GrassField();
+  scene.add(field.root);
   const draw = (rdt: number) => {
-    if (quality === "medium" && world) {
+    if (world) field.update(P.zone, zones.get(P.zone)?.root, world.col, gfx, quality, camera, canvas.height, decals.all);
+    if (quality === "medium" && world && !field.active) {
       camera.updateMatrixWorld();
       grassView.frustum.setFromProjectionMatrix(grassProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       grassView.focalPixels = canvas.clientHeight * camera.projectionMatrix.elements[5] * 0.5;
@@ -2500,6 +2504,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
+    const { terrain, covers } = world;
+    field.know("over", { path: terrain.pathAt, water: terrain.waterAt, bare: covers, dug: (i, j) => !!terrain.excavation?.field.topRemoved(i, j), pieces: () => homestead.pieces, keepLow: world.nodes });
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
     joinNodes(world.root, world.nodes);
     addFarSmall(world.root);
@@ -3952,6 +3958,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const tierBefore = settlementLedger(homestead).tier;
       homestead = plot;
       homeView?.refresh(plot, true);
+      field.changed();
       setItems(bag);
       audio.craft();
       if (message) say(message);
@@ -4191,6 +4198,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       earth = result.change.earth;
       excavation.field.restore(result.change.removed);
       excavation.rebuild();
+      field.changed();
       if (result.change.stoneDelta) setItems(result.items);
       audio.thud();
       if (!("cut" in intent)) say(intent.work + " complete.");
@@ -7373,7 +7381,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function cull() {
     if (!world) return;
     const d = VIEW_METRES[gfx.view];
-    const gd = GRASS_METRES[gfx.grass];
+    const gd = field.active ? 0 : GRASS_METRES[gfx.grass];
     world.cullStarterScatters(camera.position.x, camera.position.z, d, quality);
     cullGrass(gd);
     const zb = zones.get(P.zone);
@@ -9389,11 +9397,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (excavation?.stats().addedTriangles) {
       excavation.field.restore(undefined);
       excavation.rebuild();
+      field.changed();
     }
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
     homeView?.refresh(homestead, false);
+    field.changed();
     const o = online;
     if (!o) return;
     void rpc("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: Math.floor(o.playAcc) })
@@ -9490,6 +9500,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       leaveOnline();
       terrainPickups.dispose();
       homeView?.dispose();
+      field.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -9764,6 +9775,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         earth = savedEarth;
         excavation.field.restore(edits);
         if (excavation.field.snapshot().length) excavation.rebuild();
+        field.changed();
       }
       name = c.name;
       look = c.look as Look;
@@ -9960,6 +9972,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         homestead = plot;
         homeReady = true;
         homeView?.refresh(plot, true);
+        field.changed();
         push();
       }).catch(netError);
       room.onBundle = onBundle;
@@ -10489,6 +10502,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         homestead = await backend.loadHomestead(o.charId);
         homeView?.refresh(homestead, true);
+        field.changed();
         const c = await o.realm.call<CharacterJson>("vm_character", { p_char: o.charId });
         setItems(c.items);
       },

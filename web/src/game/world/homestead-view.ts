@@ -164,6 +164,27 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     if (BUILD[p.kind].footprint !== "prop" || p.kind === "stairs" || !floorCells.has(cell)) return ground;
     return woodTops.get(cell) ?? ground + deckY;
   }
+  // the made chest and bench arrive in a chunk of their own; the plain shapes stand until then, and stay if it never comes
+  let disposed = false;
+  void import("./homestead-furniture.ts").then(({ FURNITURE, furnitureGeometry }) => {
+    if (disposed) return;
+    for (const kind of FURNITURE) {
+      const plain = geos.get(kind);
+      geos.delete(kind);
+      const made = kindle(kind, furnitureGeometry(kind));
+      geos.set(kind, made);
+      const batch = batches.get(kind);
+      if (batch) {
+        batch.mesh.geometry = made;
+        batch.mesh.computeBoundingSphere();
+      }
+      if (ghost.geometry === plain) ghost.geometry = made;
+      edges.get(kind)?.dispose();
+      edges.delete(kind);
+      if (lines.visible && ghost.geometry === made) lines.geometry = edgesOf(kind);
+      plain?.dispose();
+    }
+  }).catch((error: unknown) => console.warn("homestead furniture", error));
   const fires = candlelit(solid);
   const homeBed = createHomeBed(root, solid, yOf);
   // the land it is built on catches the firelight too, from the moment it stands there
@@ -313,6 +334,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       return y;
     },
     dispose() {
+      disposed = true;
       col.drop("homestead");
       root.removeFromParent();
       grid.geometry.dispose();

@@ -228,3 +228,10 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 
 Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons. `web/public/models/shared_weapon_arrow_plain.glb`
 is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/convert_library_arrow.py`; it is the arrow seen in flight from every bow shot.
+
+## Avramania, "Interiors & Furniture" free pack (CC0 1.0)
+
+The homestead's chest (with its lid) and workbench: `web/src/game/world/homestead-furniture-meshes.ts`, converted by
+`tools/asset-pipeline/homestead_furniture.py` (palette colours moved into the vertices, sky light baked in, scaled to the
+homestead's footprints). Licence file: `docs/Interiors_Furniture-License.txt` in the pack, CC0 1.0 Universal.
+Not required by the licence; credited anyway. Source: https://www.avramania.com/

@@ -313,7 +313,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float tone = mix(digHash(n), digHash(n + 1.0), over), stony = mix(digHash(n + 57.0), digHash(n + 58.0), over);
         float seam = 1.0 - smoothstep(0.0, 0.05 + soft, abs(in01 - split));
         float whole = vDigKind.x + vDigKind.z, bank = 2.3 * smoothstep(-0.2, 0.2, vDigN.x + vDigN.z), wander = bank * (1.0 - w.y);
-        float posts = smoothstep(-0.45, 0.05, sin(vDigW.x * 1.9 + vDigW.z * 1.6 + wander + 1.3 * sin(vDigW.y * 1.9 + wander)) + 0.8 * sin(vDigW.y * 2.6 - vDigW.x * 0.9 + vDigW.z * 1.1 + wander) + (e.a - 0.4) * 1.2);
+        float posts = smoothstep(-0.15, 0.2, sin(vDigW.x * 1.9 + vDigW.z * 1.6 + wander + 1.3 * sin(vDigW.y * 1.9 + wander)) + 0.8 * sin(vDigW.y * 2.6 - vDigW.x * 0.9 + vDigW.z * 1.1 + wander) + (e.a - 0.4) * 1.2);
         float hews = 1.0 - vDigKind.y * mix(0.88, 0.8, w.y) - vDigKind.z * 0.97 * posts;
         vec3 rim = smoothstep(0.0, 0.34, min(vDigAt, 1.0 - vDigAt) * (1.0 + (e.a - 0.4) * 1.6));
         float itself = 0.75 * (rim.x * rim.y + rim.y * rim.z + rim.z * rim.x);
@@ -398,15 +398,15 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
           }
           if (vDigKind.z * upright > 0.0) {
             float walk = along + bank, sheaf = walk * 0.9 + 0.35 * sin(walk * 1.3) + 0.1 * sin(vDigW.y * 2.3), stand = floor(sheaf), sh = digHash(stand + 23.0);
-            float storey = vDigW.y * (0.55 + 0.5 * sh) + sh * 9.0 + (e.a - 0.4) * 0.1, tier = floor(storey), th = digHash(stand * 7.0 + tier * 3.0);
+            float storey = vDigW.y * (0.8 + 0.6 * sh) + sh * 9.0 + (e.a - 0.4) * 0.1, tier = floor(storey), th = digHash(stand * 7.0 + tier * 3.0), bold = 0.35 + 0.65 * smoothstep(0.35, 0.75, digHash(stand * 3.0 + tier * 5.0 + 9.0));
             float post = walk * (3.0 + 2.2 * th) + th * 7.0 + vDigW.y * (th - 0.5) * 0.9, across = fract(post), h = digHash(floor(post) + stand * 5.0 + tier * 11.0), cw = clamp(spread * 4.4, 0.015, 0.3);
             float drum = vDigW.y * (0.9 + 0.9 * h) + h * 7.0 + across * 0.1 + (e.a - 0.4) * 0.12, joint = fract(drum), broke = digHash(floor(drum) * 5.0 + floor(post) * 11.0 + tier);
             float ledge = min(min(fract(sheaf), 1.0 - fract(sheaf)) * 1.1, fract(storey) * 1.4);
-            float turn = smoothstep(-cw, cw, across - 0.3 - 0.4 * h), pillar = vDigKind.z * upright * posts * (1.0 - 0.8 * smoothstep(0.012, 0.05, spread)) * (1.0 - smoothstep(0.06, 0.2, spread));
-            float face = mix(1.45, 0.75, turn) * (0.7 + 0.35 * broke + 0.35 * th) * mix(0.45, 1.0, smoothstep(0.0, 0.07 + spread * 2.0, ledge)) * (1.0 + (e.a - 0.4) * 0.7 + (e.b - 0.5) * 0.6 + (crumb.b - 0.5) * 0.35 * close);
-            face *= mix(0.42, 1.0, smoothstep(0.0, 0.05 + cw, min(across, 1.0 - across))) * mix(0.6, 1.0, smoothstep(0.0, 0.025 + cw, min(joint, 1.0 - joint)));
+            float turn = smoothstep(-cw, cw, across - 0.3 - 0.4 * h), pillar = vDigKind.z * upright * posts * (1.0 - 0.8 * smoothstep(0.008, 0.03, spread)) * (1.0 - smoothstep(0.06, 0.2, spread));
+            float face = mix(1.0, mix(1.35, 0.78, turn), bold) * (0.7 + 0.35 * broke + 0.35 * th) * mix(0.45, 1.0, smoothstep(0.0, 0.07 + spread * 2.0, ledge)) * (1.0 + (e.a - 0.4) * 0.7 + (e.b - 0.5) * 0.6 + (crumb.b - 0.5) * 0.35 * close);
+            face *= mix(1.0 - 0.58 * bold, 1.0, smoothstep(0.0, 0.05 + cw, min(across, 1.0 - across))) * mix(0.6, 1.0, smoothstep(0.0, 0.025 + cw, min(joint, 1.0 - joint)));
             cliff *= mix(1.0, face, pillar);
-            cut += vec3(w.z, 0.0, w.x) * (0.5 - turn) * pillar * seen;
+            cut += vec3(w.z, 0.0, w.x) * (0.5 - turn) * bold * pillar * seen;
           }
           if (vDigKind.z * w.y > 0.01) {
             vec2 q = vDigW.xz * 3.1 + 0.3 * sin(vDigW.zx * 2.7) + 0.11 * sin(vDigW.zx * 8.1 + 1.0) + (e.gb - 0.5) * 0.12, cell = vec2(1.0, 1.7320508);
@@ -455,7 +455,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-69";
+  mat.customProgramCacheKey = () => "dug-ground-71";
   return mat;
 }
 

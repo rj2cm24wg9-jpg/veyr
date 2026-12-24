@@ -69,14 +69,25 @@ let hud: readonly Box[] = [];
 /** Where the objective, the party, the boss's bar and the other HUD boxes stand now: words stay off them. */
 export function keepClear(boxes: readonly Box[]) {
   hud = boxes;
+  span.top = Infinity;
+  span.bottom = -Infinity;
+  for (const b of boxes) {
+    span.top = Math.min(span.top, b.y - b.h / 2);
+    span.bottom = Math.max(span.bottom, b.y + b.h / 2);
+  }
 }
+/** From the top of the highest box to the foot of the lowest: as much of the screen as is sure to be seen. */
+const span = { top: Infinity, bottom: -Infinity };
 /** A foe's bar is drawn at its foe whatever is there; anything taller is a word, and gives way to the HUD. */
 const BAR = 10;
 /** The furthest a word is moved down when it is given a place, px. Once it has one it keeps it. */
 const REACH = 200;
+/** Nothing this narrow is a word: a blow's number, which must be read whatever else is on screen. */
+const NUMBER = 52;
 /** How far a held word lets the one rising under it press in, px. */
 const SLACK = 6;
-/** After this many frames a word has been read: if the HUD opens over it, it goes, rather than leap further than `HOP` px. */
+/** After this many frames a word has been read: if the HUD opens over it, it goes, rather than leap further than `HOP` px. A number
+ * moves instead for three times as long: it is what the blow was worth. */
 const READ = 12;
 const HOP = 60;
 /** Below any screen. */
@@ -134,7 +145,25 @@ export class Lanes {
     }
     return y - from > REACH ? AWAY : y;
   }
-  /** The y (px, centre) at which a `w` by `h` box centred on `x` clears everything placed so far: at or above `y`, or under the HUD if that is in the way, or `AWAY`. */
+  /** The nearest gap for a number, above or below, on the part of the screen the HUD spans. */
+  private gap(x: number, y: number, w: number, h: number, polite: boolean): number {
+    const { top, bottom } = span;
+    let best = AWAY;
+    const fits = (at: number) => at - h / 2 >= top && at + h / 2 <= bottom && Math.abs(at - y) < Math.abs(best - y) && this.free(x, at, w, h) && !(polite && this.held(x, at, w, h));
+    const beside = (b: Box) => {
+      if (Math.abs(b.x - x) >= (b.w + w) / 2 || b.y === AWAY) return;
+      const reach = (b.h + h) / 2;
+      if (fits(b.y - reach)) best = b.y - reach;
+      if (fits(b.y + reach)) best = b.y + reach;
+    };
+    if (fits(bottom - h / 2)) best = bottom - h / 2;
+    if (fits(top + h / 2)) best = top + h / 2;
+    for (const b of hud) beside(b);
+    for (let i = 0; i < this.n; i++) beside(this.taken[i]);
+    if (polite) for (let i = 0; i < this.lastN; i++) if (this.last[i].moved && !this.last[i].seen) beside(this.last[i]);
+    return best;
+  }
+  /** The y (px, centre) at which a `w` by `h` box centred on `x` clears everything placed so far: at or above `y`, or under the HUD if that is in the way, or `AWAY`. A number that finds none takes the nearest gap either way. */
   place(x: number, y: number, w: number, h: number): number {
     const was = h > BAR ? this.before(x, w, h) : null, own = y;
     for (let moved = true, guard = 0; moved && guard < 32; guard++) {
@@ -146,20 +175,29 @@ export class Lanes {
         moved = true;
       }
     }
-    const stopped = h > BAR && (hud.some((b) => hits(b, x, y, w, h)) || this.held(x, y, w, h));
+    const small = h > BAR && w <= NUMBER && hud.length > 0;
+    const stopped = h > BAR && ((small && (y + h / 2 > span.bottom || y - h / 2 < span.top)) || hud.some((b) => hits(b, x, y, w, h)) || this.held(x, y, w, h));
     let away = false;
-    if (was && (was.moved || stopped) && was.y >= Math.min(y, own) - SLACK && was.y < AWAY && this.free(x, was.y, w, h, SLACK)) {
+    if (was && (was.moved || stopped) && (was.y >= Math.min(y, own) - SLACK || (small && was.moved)) && was.y < AWAY && this.free(x, was.y, w, h, SLACK)) {
       // it has reached the HUD, or the last of those waiting under it: it stops where it is, and the newer ones queue below
       y = was.y;
       away = true;
     } else if (stopped) {
       // no way up: down. A newer word may take an older one's place: that one waits out of sight, and comes back if a place opens while it lasts
-      const spot = this.under(x, y, w, h, true);
-      y = spot === AWAY ? this.under(x, y, w, h, false) : spot;
+      const from = small ? Math.max(y, span.top + h / 2) : y;
+      for (const polite of [true, false]) {
+        y = this.under(x, from, w, h, polite);
+        // a number goes up only if there is no place below
+        if (small && (y === AWAY || y + h / 2 > span.bottom)) y = this.gap(x, from, w, h, polite);
+        if (y !== AWAY) break;
+      }
+      if (y === AWAY && small) y = this.gap(x, from, w - 8, h, false); // into the air the HUD's boxes are given at their sides
+      // out of sight for one frame, so that it is next seen in its place and not gliding there over the HUD
+      if (was && was.y < AWAY && y < was.y - SLACK * 2) y = AWAY;
       away = true;
     }
     let age = was ? was.age : 0;
-    if (age > READ && was!.y < AWAY && away && y - was!.y > HOP) age = -1;
+    if (age > (small ? READ * 3 : READ) && was!.y < AWAY && away && y - was!.y > HOP) age = -1;
     if (age < 0) { y = AWAY; away = true; } else if (y < AWAY) age++;
     const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0, moved: false, seen: false, age: 0 });
     b.x = x; b.y = y; b.w = w; b.h = h; b.moved = away; b.seen = false; b.age = age;

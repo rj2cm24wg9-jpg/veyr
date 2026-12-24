@@ -127,3 +127,47 @@ test("a banner that opens over a word already read sends it off; a number just s
     }
   } finally { keepClear([]); }
 });
+
+test("on the most crowded phone screen a blow's number is always seen, wherever its foe stands", () => {
+  // every HUD box of a 390 by 664 screen as a riposte lands, with a party, a message and a banner: left, top, right, bottom
+  const phone = [
+    [14, 414, 58, 458], [8, 506, 132, 630], [241, 428, 372, 474], [282, 558, 370, 646], [204, 586, 268, 650], [218, 512, 276, 570],
+    [144, 480, 190, 526], [90, 360, 300, 418], [176, 8, 214, 52], [14, 458, 58, 502], [12, 56, 184, 218], [12, 260, 254, 282],
+    [20, 286, 246, 339], [230, 56, 378, 100], [290, 100, 378, 188], [12, 222, 284, 259], [262, 265, 384, 302], [262, 302, 384, 355],
+  ];
+  const l = new Lanes();
+  try {
+    keepClear(phone.map(([a, b, c, d]) => ({ x: (a + c) / 2, y: (b + d) / 2, w: c - a + 4, h: d - b + 12 })));
+    for (let x = 16; x <= 374; x += 6) for (let y = -20; y <= 700; y += 20) {
+      l.begin(); l.begin();
+      let first: number[] = [];
+      for (let frame = 0; frame < 3; frame++) {
+        l.begin();
+        const at = [l.place(x, y - frame, 28, 21), l.place(x + 4, y + 6 - frame, 32, 26)], tall = [21, 26], wide = [28, 32];
+        at.forEach((q, i) => {
+          assert.ok(q - tall[i] / 2 >= 0 && q + tall[i] / 2 <= 664, `a number at ${x},${y} is off the screen: ${q}`);
+          for (const [a, b, c, d] of phone) assert.ok(x + i * 4 + wide[i] / 2 <= a || x + i * 4 - wide[i] / 2 >= c || q + tall[i] / 2 <= b || q - tall[i] / 2 >= d, `a number at ${x},${y} lies on the HUD: ${q}`);
+        });
+        assert.ok(Math.abs(at[0] - at[1]) >= 23, `two numbers at ${x},${y} print over one another: ${at}`);
+        if (frame) at.forEach((q, i) => assert.ok(Math.abs(q - first[i]) <= 8, `a number at ${x},${y} hops from ${first[i]} to ${q}`));
+        first = at;
+      }
+    }
+  } finally { keepClear([]); }
+});
+
+test("a number that has to go up past the HUD is not seen on the way", () => {
+  const l = new Lanes(), message = { x: 200, y: 300, w: 400, h: 60 }, buttons = { x: 200, y: 460, w: 400, h: 200 }, top = { x: 200, y: 10, w: 60, h: 20 };
+  try {
+    keepClear([buttons, top]);
+    l.begin(); l.begin();
+    assert.equal(l.place(200, 340, 28, 21), 340);
+    keepClear([buttons, top, message, { x: 200, y: 345, w: 400, h: 30 }]);
+    l.begin();
+    assert.equal(l.place(200, 339, 28, 21), AWAY, "one frame out of sight");
+    for (let frame = 0; frame < 3; frame++) {
+      l.begin();
+      assert.equal(l.place(200, 338 - frame, 28, 21), 259.5, "then over the message, and there it stays");
+    }
+  } finally { keepClear([]); }
+});

@@ -6,6 +6,7 @@ import { BOSSES } from "../game/data/bosses.ts";
 import { BEASTS } from "../game/data/codex.ts";
 import { BASE_RECIPES, ITEMS, RECIPES } from "../game/data/items.ts";
 import { ORES, pickFor, SEAMS } from "../game/data/mining.ts";
+import { MOB_XP } from "../game/data/progression.ts";
 import { NIGHT_SLOTS } from "../game/data/night.ts";
 import { SHOPS } from "../game/data/shops.ts";
 import { MOB_LOOT, MOB_SPAWNS, NODE_DEFS } from "../game/data/world.ts";
@@ -164,4 +165,34 @@ export function nextStep(made: string, seeker: Seeker, locked: (recipe: string) 
 export function levelHint(need: number, at: { level: number; xp: number; xpHi: number }): string {
   const short = at.xpHi - at.xp;
   return need === at.level + 1 && short > 0 ? `at level ${need}: ${short} XP more from fights or tasks` : `at level ${need}: fights and tasks give XP`;
+}
+
+const landName = at;
+
+/** The creature to fight for experience: the commonest that stands about by day here, else in Hearthfen. */
+function prey(zone: ZoneId) {
+  const count = new Map<string, number>();
+  const pick = (land: ZoneId) => {
+    for (const [, kind, , , z] of MOB_SPAWNS) if (z === land && (MOB_XP[kind] ?? 0) > 0) count.set(kind, (count.get(kind) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1] || MOB_XP[a[0]] - MOB_XP[b[0]])[0]?.[0];
+  };
+  const here = pick(zone);
+  return here ? { kind: here, zone } : { kind: pick("over")!, zone: "over" as ZoneId };
+}
+
+/**
+ * A level lock as progress. Only the very next level has a number to fill; further off, say what gives it.
+ * `task` is the objective the HUD is showing.
+ */
+export function levelProgress(need: number, at: { level: number; xp: number; xpLo: number; xpHi: number; zone: ZoneId }, task = "") {
+  const of = at.xpHi - at.xpLo, have = Math.max(0, at.xp - at.xpLo);
+  if (need !== at.level + 1 || of <= 0 || have >= of) return { bar: `Locked until level ${need}. You are level ${at.level}`, part: null, earn: "Fights and tasks give XP" };
+  const { kind, zone } = prey(at.zone);
+  const fights = Math.ceil((of - have) / MOB_XP[kind]);
+  const name = BEASTS[kind]?.name ?? kind;
+  return {
+    bar: `Level ${need}: ${have}/${of} XP`,
+    part: have / of,
+    earn: `Earn it: about ${fights} ${name} fight${fights === 1 ? "" : "s"} in ${landName(zone)}${task ? `, or your task: ${task}` : ""}`,
+  };
 }

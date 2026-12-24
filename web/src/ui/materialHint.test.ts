@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { homesteadHint, levelHint, materialHint, nextStep, stationHint } from "./materialHint.ts";
+import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, stationHint } from "./materialHint.ts";
 import { BASE_RECIPES, RECIPES } from "../game/data/items.ts";
 
 test("every ingredient of every recipe says where to get it", () => {
@@ -79,4 +79,11 @@ test("a level lock says how much experience is left and where it comes from", ()
 test("where buying is the only way, the line says the price against the purse", () => {
   assert.equal(materialHint("mat_iron", { zone: "over", items: [], crowns: 5 }), "Sold at Holt's Smithy, 14 crowns each. You have 5");
   assert.equal(materialHint("mat_iron"), "Sold at Holt's Smithy");
+});
+
+test("a level lock shows progress and a fight that earns it, without promising a number for far levels", () => {
+  const me = { level: 1, xp: 40, xpLo: 0, xpHi: 100, zone: "over" as const };
+  assert.deepEqual(levelProgress(2, me, "Read the notice"), { bar: "Level 2: 40/100 XP", part: 0.4, earn: "Earn it: about 5 Forest Wolf fights in Hearthfen, or your task: Read the notice" });
+  assert.equal(levelProgress(9, me).part, null);
+  assert.equal(levelProgress(2, { ...me, xp: 96 }).earn, "Earn it: about 1 Forest Wolf fight in Hearthfen");
 });

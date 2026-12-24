@@ -55,8 +55,9 @@ export const WEAPONS02: readonly Weapons01Asset[] = [
     itemIds: ["wpn_steel_sword"], fit: { rot: [0, 0, 0], at: [0, -0.15, 0], scale: 1 }, licence: "CC-BY-4.0",
   },
   {
+    // worn by no item: its paint is near black in the hand, so the Iron Axe is the forged one of play/weapons.ts for everyone
     key: "shared_tool_axe_hatchet_ironfang", file: "shared_tool_axe_hatchet_ironfang.glb", tris: 2899,
-    itemIds: ["wpn_iron_axe"], fit: { rot: [0, 0, 0], at: [0, -0.17, 0], scale: 1 }, licence: "CC-BY-4.0",
+    itemIds: [], fit: { rot: [0, 0, 0], at: [0, -0.17, 0], scale: 1 }, licence: "CC-BY-4.0",
   },
   {
     key: "shared_tool_pickaxe_copperfang", file: "shared_tool_pickaxe_copperfang.glb", tris: 2901,

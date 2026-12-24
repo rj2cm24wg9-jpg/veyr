@@ -75,6 +75,10 @@ import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import type { Scene as RiverScene } from "./engine/riverlife";
+import { told } from "./engine/skim.ts";
+import { fordLead } from "./systems/ford-lead.ts";
+import type { RiverCue } from "./engine/riversound";
 import { signReads } from "./world/hearthfen-market";
 import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
@@ -692,6 +696,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const glowI = { value: 0 };
   const dust = new Particles(900, false, pxScale);
   const sparks = new Particles(700, true, pxScale);
+  // the running water of Hearthfen (engine/river.ts, engine/riverlife.ts)
+  const riverBodies: { x: number; z: number }[] = [];
+  /** the most skips this sitting, and whether a stone is about to leave the hand */
+  let skimBest = 0;
+  let pendingSkim = false;
+  /** the nearest flint in the Giant Forest, while the bag is short of a knife's worth */
+  const nextFlint = () => countOf(items, "mat_flint") >= 2 ? null : (world?.nodes ?? []).filter((n) => n.kind === "flint" && nodeLeft(n) > 0).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0] ?? null;
+  const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low", lead: () => fordLead(objective(), (id) => isActive(quests, id), nextFlint), tell: (line) => say(line) };
+  // the time of day, so that everyone on a bank sees the same leap
+  const riverClock = () => (FREEZE || FIXED ? wallT() : Date.now() / 1000);
+  const riverSplash = (x: number, y: number, z: number, hard: number, cue: RiverCue) => {
+    audio.river(cue, { pos: { x, y, z } });
+    if (hard > 0) dust.burst(Math.round(4 + hard * 8), x, y + 0.05, z, 0.5 + hard * 0.7, 0xc4d0cc, 0.45, 0.07, { up: 1 + hard * 1.5, grav: 9, a: 0.75, spread: 0.4 });
+  };
   const weather = new WeatherScaffold(quality);
   scene.add(dust.points, sparks.points);
   const woodcutting = new Woodcutting({
@@ -872,6 +890,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (zone !== "over") return zones.get(zone)?.surfaceAt?.(x, z) ?? "stone";
     if (!world) return "grass";
     if (world.decks.some((d) => x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ)) return "wood";
+    if (world.ford.on(x, z)) return "stone";
     return world.terrain.pathAt(x, z) > 0.3 ? "dirt" : "grass";
   }
   function blockedAt(x: number, z: number) {
@@ -3878,6 +3897,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       }
     }
+    // standing at the water with nothing else to hand: a stone to skim (engine/skim.ts)
+    if (!promptAct && world && P.zone === "over" && !riding && combatT <= 0 && P.speed < 1 && world.riverLife.canSkim(P.x, P.z, camYaw)) {
+      prompt = "Skim a stone";
+      promptAct = () => {
+        if (P.action !== "none") return;
+        P.yaw = camYaw;
+        startAction("gather", 0.55, hitWindow("gather.mine").at);
+        pendingSkim = true;
+      };
+    }
+  }
+  /** The stone leaves the hand, here and on every other screen: what is sent is the throw, and each works out the same skips. */
+  function throwSkim() {
+    const o = { x: r2(P.x), z: r2(P.z), yaw: r2(P.yaw), seed: Math.floor(Math.random() * 1000) };
+    const flight = world?.riverLife.skim({ ...o, y: P.y }, (f) => {
+      say(told(f, skimBest));
+      skimBest = Math.max(skimBest, f.skips);
+    });
+    if (flight) online?.room.event({ k: "skim", ...o }, true);
   }
 
   async function changePlot(action: BuildAction, message?: string) {
@@ -4832,6 +4870,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     pendingExcavation = null;
     pendingRevive = null;
     pendingDress = null;
+    pendingSkim = false;
     actionCount++;
     P.action = a;
     P.at = 0;
@@ -6826,6 +6865,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           void applyEarth({ cut: pendingExcavation });
           pendingExcavation = null;
         }
+        if (P.action === "gather" && pendingSkim) {
+          pendingSkim = false;
+          throwSkim();
+        }
         if (P.action === "gather" && pendingDress) {
           const m = pendingDress;
           pendingDress = null;
@@ -7014,6 +7057,24 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       livePeers().filter((q) => q.zone === "over" && !q.dead).map((q) => ({ id: q.cid ?? "", x: q.x, y: q.y, z: q.z })),
       online?.room.peers.size ? (ev) => online?.room.event(ev) : undefined);
     // water and gate
+    if (P.zone === "over") {
+      riverBodies.length = 0;
+      riverBodies.push(P);
+      if (online) for (const r of online.remotes.values()) if (r.state.zone === "over" && r.live(performance.now())) riverBodies.push(r.rig.group.position);
+      // by the river's own clock, not the capped frame: on a slow phone its fish still settle when they do for everybody else
+      const since = riverClock() - riverScene.now;
+      riverScene.now += since;
+      riverScene.dt = dt && Math.max(dt, Math.min(0.2, since));
+      riverScene.eye = P;
+      riverScene.eyeY = P.y;
+      riverScene.dark = env.sky?.dark ?? 0;
+      riverScene.foul = env.sky?.foul ?? 0;
+      riverScene.rain = env.sky ? wx.precip : 0;
+      riverScene.quality = quality;
+      riverScene.finds = world.nodes;
+      world.stream.update(dt, env.sky ? wx.precip : 0);
+      world.riverLife.update(riverScene, riverSplash);
+    }
     world.gate.sealMat.uniforms.uTime.value = t;
     if (gateOpening) {
       gateT += dt;
@@ -8530,6 +8591,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "wx":
         weightX = Math.max(weightX, Math.min(9, num(ev.v)));
         return;
+      case "skim": {
+        const s = o.remotes.get(from)?.state;
+        const x = num(ev.x, NaN), z = num(ev.z, NaN), yaw = num(ev.yaw, NaN);
+        // from somebody standing there, in the zone we are in
+        if (P.zone !== "over" || !s || s.zone !== "over" || !(Math.hypot(s.x - x, s.z - z) < 6) || Number.isNaN(yaw)) return;
+        world?.riverLife.skim({ x, y: groundAt(x, z), z, yaw, seed: num(ev.seed) });
+        return;
+      }
       case "bell":
         ringT = 3;
         if (P.zone === "over") audio.bell(0.22, 330);
@@ -9874,6 +9943,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     combatLog: () => combatLog.slice(),
     /** ARCHERY-02: arrows now in the air or stuck where they struck */
     arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
+    river: () => world && { offer: { water: world.riverLife.canSkim(P.x, P.z, camYaw), fight: combatT > 0, speed: P.speed, face: world.stream.faceAt(P.x, P.z) }, ...world.riverLife.shown(), rings: world.stream.live(), heard: { ...audio.riverHeard } },
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),

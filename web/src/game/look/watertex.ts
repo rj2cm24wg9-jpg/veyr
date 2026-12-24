@@ -32,7 +32,7 @@ export function chopPixels(n = 256, waves = 36): Uint8Array<ArrayBuffer> {
 }
 
 /** river stones, in linear light: soot, slate, umber, bone, a few of copper and moss */
-const STONES = [[0.05, 0.05, 0.055], [0.1, 0.11, 0.125], [0.15, 0.12, 0.085], [0.2, 0.17, 0.125], [0.33, 0.29, 0.22], [0.19, 0.1, 0.055], [0.09, 0.11, 0.06]] as const;
+const STONES = [[0.045, 0.042, 0.04], [0.085, 0.085, 0.085], [0.13, 0.105, 0.075], [0.17, 0.145, 0.105], [0.27, 0.235, 0.175], [0.13, 0.075, 0.045], [0.075, 0.085, 0.05]] as const;
 
 /** A bed of pebbles seen from above: colour in rgb, and in alpha how high the stone stands (0 in the gaps between). */
 export function pebblePixels(n = 512, cells = 26): Uint8Array<ArrayBuffer> {
@@ -41,7 +41,7 @@ export function pebblePixels(n = 512, cells = 26): Uint8Array<ArrayBuffer> {
   for (let i = 0; i < cells * cells; i++) {
     cx[i] = h01(i * 3 + 1) * 0.8 + 0.1;
     cy[i] = h01(i * 3 + 2) * 0.8 + 0.1;
-    big[i] = 0.62 + h01(i * 7 + 5) * 0.55;
+    big[i] = 0.4 + h01(i * 7 + 5) ** 1.5 * 0.95;
     kind[i] = Math.floor(h01(i * 5 + 3) ** 1.25 * STONES.length);
   }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

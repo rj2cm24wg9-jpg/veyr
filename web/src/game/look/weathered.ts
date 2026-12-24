@@ -80,11 +80,13 @@ if (vkSky[0].x + vkSky[0].y + vkSky[2].w > 0.004) {
     #ifdef STANDARD
       // what drinks the water darkens; what is already smooth only shines
       float skDry = smoothstep(0.3, 0.8, roughnessFactor) * (1.0 - metalnessFactor);
-      #ifdef USE_ALPHATEST
-        float skSmooth = 0.5;
+      #if defined( USE_ALPHATEST ) || defined( DOUBLE_SIDED )
+        float skSmooth = 0.62; // leaves, blades and cloth: they darken, and shine little
       #else
         float skSmooth = mix(0.36, 0.2, smoothstep(0.3, 0.9, skN.y));
       #endif
+      // and so does anything green: turf, moss, a cloak
+      skSmooth = mix(skSmooth, 0.72, smoothstep(0.04, 0.25, 1.0 - max(diffuseColor.r, diffuseColor.b) / max(diffuseColor.g, 1e-3)));
       roughnessFactor = min(roughnessFactor, mix(roughnessFactor, skSmooth, skWet * 0.88));
       #ifndef FLAT_SHADED
         normal = normalize(mix(normal, nonPerturbedNormal, skWet * 0.45)); // the film fills the grain

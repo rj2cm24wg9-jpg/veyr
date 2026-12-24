@@ -147,7 +147,7 @@ export class River {
       shader.fragmentShader = SKYLESS + shader.fragmentShader;
       fineWater(shader);
     };
-    this.material.customProgramCacheKey = () => `river4|${lowTier() ? 0 : 1}`;
+    this.material.customProgramCacheKey = () => `river5|${lowTier() ? 0 : 1}`;
     this.mesh = tag(new THREE.Mesh(riverGeometry(courses, heightAt), this.material), "water");
     this.mesh.name = "river";
     this.mesh.receiveShadow = true;
@@ -258,7 +258,7 @@ vec2 rip = a * 0.3 + b * 0.34 + c * (0.3 + 0.5 * vRBed.y) * calm;
 #ifdef W_FINE
   // wind chop, drawn out along the current, and the stream's own small quick wrinkles
   vec2 e = texture2D(uChop, vec2(q.x * 0.42, q.y * 0.2 - t * 0.24)).xy * 2.0 - 1.0, f = texture2D(uChop, vec2(q.x * 0.95 + 0.5, q.y * 0.55 - t * 0.8)).xy * 2.0 - 1.0;
-  rip = rip * 0.8 + (e * 0.85 + f * 0.55 * calm) * (0.35 + 0.65 * smoothstep(0.05, 0.5, rBed)) * (0.7 + 0.8 * vRBed.y) * (0.3 + 0.7 * calm);
+  rip = rip * 0.8 + (e * 0.85 + f * 0.55 * calm) * (0.35 + 0.65 * smoothstep(0.05, 0.5, rBed)) * (0.7 + 0.8 * vRBed.y) * (0.45 + 0.55 * calm) * (1.0 + uRain * 0.9);
 #endif
 // from across-and-along to the world
 vec2 along = normalize(vRFlow), across = vec2(-along.y, along.x);
@@ -281,7 +281,7 @@ for (int i = 0; i < ${RINGS}; i++) {
 wRain(vRPos.xz, dist, wN, crest);
 float rDeep = 1.0 - exp(-max(rBed, 0.0) * 1.0), rSun = smoothstep(0.02, 0.35, uWSun.y);
 // what the water itself gives back: silt held up in the shallows, bottle green and blue below
-vec3 rBody = mix(vec3(0.07, 0.085, 0.05), vec3(0.016, 0.066, 0.07), smoothstep(0.05, 0.75, rDeep));
+vec3 rBody = mix(vec3(0.07, 0.07, 0.036), vec3(0.014, 0.043, 0.036), smoothstep(0.05, 0.7, rDeep));
 #ifdef W_FINE
   float rPath;
   vec3 rFloor = wBed(vRPos, wV, wN * 0.9, max(rBed, 0.0), rSun, rPath), rLeft = wThrough(rPath * 0.85);

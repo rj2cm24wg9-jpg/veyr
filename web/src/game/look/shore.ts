@@ -60,10 +60,10 @@ export function shore(courses: Parameters<typeof shoreGeometry>[0], heightAt: (x
         shWet = smoothstep(0.34, 0.06, reach);
         vec3 mud = vec3(0.085, 0.064, 0.038);
         vec3 st = mix(sm.rgb, lg.rgb, smoothstep(0.25, 0.7, lg.a) * 0.75);
-        diffuseColor.rgb = mix(mud, st, smoothstep(0.08, 0.42, shHigh + (br.g - 0.3) * 0.4)) * mix(1.25, 0.62, shWet);
+        diffuseColor.rgb = mix(mud, st, smoothstep(0.08, 0.42, shHigh + (br.g - 0.3) * 0.4)) * mix(1.05, 0.5, shWet);
         // it breaks up into single stones before it gives way to the turf
         float a = smoothstep(0.55, 0.2, reach);
-        diffuseColor.a = vWet.y * clamp(smoothstep(0.0, 0.35, a * 1.35 - (1.0 - shHigh) * 0.6), 0.0, 1.0);`)
+        diffuseColor.a = vWet.y * clamp(smoothstep(0.0, 0.35, a * 1.35 - (1.0 - shHigh) * 0.75 - (br.a - 0.35) * 0.5), 0.0, 1.0);`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(0.85, mix(0.42, 0.2, shHigh), shWet);")
       .replace("#include <normal_fragment_maps>", /* glsl */ `#include <normal_fragment_maps>
         {
@@ -71,7 +71,7 @@ export function shore(courses: Parameters<typeof shoreGeometry>[0], heightAt: (x
           normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * 1.6);
         }`);
   };
-  mat.customProgramCacheKey = () => "shore1";
+  mat.customProgramCacheKey = () => "shore2";
   const mesh = tag(new THREE.Mesh(shoreGeometry(courses, heightAt), mat), "terrain");
   mesh.name = "shore";
   mesh.receiveShadow = true;

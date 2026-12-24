@@ -26,8 +26,8 @@ vec3 wAir() {
     return uWZenith;
   #endif
 }
-/** light left after so many metres of water: red goes first, so the deep is green-blue */
-vec3 wThrough(float metres) { return exp(-vec3(1.5, 0.66, 0.6) * metres); }
+/** light left after so many metres of water: red goes first and blue is stained out, so the deep is bottle green */
+vec3 wThrough(float metres) { return exp(-vec3(1.25, 0.72, 1.05) * metres); }
 /** a drop in every cell, each to its own time */
 void wRain(vec2 at, float dist, inout vec2 n, inout float crest) {
   if (uRain <= 0.02 || dist >= 34.0) return;
@@ -97,7 +97,7 @@ vec3 wBed(vec3 P, vec3 V, vec2 n, float deep, float sunUp, out float metres) {
   bed = mix(vec3(0.075, 0.058, 0.036), bed, 0.35 + 0.65 * smoothstep(0.05, 0.4, max(small.a, large.a)));
   vec2 u = texture2D(uChop, hit * 0.19 + uWTime * vec2(0.013, 0.021)).xy + texture2D(uChop, hit.yx * 0.23 - uWTime * vec2(0.019, 0.011)).xy - 1.0;
   float dance = pow(clamp(1.0 - (abs(u.x) + abs(u.y)) * 1.7, 0.0, 1.0), 2.5) * smoothstep(0.02, 0.3, deep) * sunUp;
-  return bed * (0.85 + dance * 2.4);
+  return bed * (0.8 + dance * 1.7);
 }
 #endif
 `;
@@ -146,7 +146,7 @@ export function pool(mat: THREE.MeshPhongMaterial, shared: Shared, o: Pool): THR
       .replace("#include <opaque_fragment>", POOL_FACE);
     fineWater(shader);
   };
-  mat.customProgramCacheKey = () => `pool1|${lowTier() ? 0 : 1}`;
+  mat.customProgramCacheKey = () => `pool2|${lowTier() ? 0 : 1}`;
   return mat;
 }
 
@@ -184,22 +184,25 @@ vec3 wMud = mix(vec3(0.12, 0.1, 0.06), vec3(0.075, 0.07, 0.036), uPool.y);
 diffuseColor.rgb = mix(wBody, wFloor, wLeft);
 diffuseColor.a = mix(0.35, 0.95, smoothstep(0.02, 0.4, wDeep));
 // duckweed gathers along the banks and in lazy rafts; it lies on the water, so it takes the light as a leaf does
-float raft = smoothstep(0.62, 0.2, abs(wBig.x * 1.6 + wMid.y * 0.5 + 0.25)) * 0.55 + shore * 0.75;
+vec2 wIsle = texture2D(normalMap, wP.yx * 0.017 + wGo * 0.01 + 0.61).xy * 2.0 - 1.0;
+float raft = smoothstep(0.1, 0.75, wIsle.x * 1.1 + wBig.y * 0.55 + wMid.x * 0.3 + 0.12) * 0.8 + shore * shore * 0.55;
 raft *= uPool.x * smoothstep(0.0, 0.09, wDeep);
 float weed = 0.0;
 #ifdef W_FINE
   if (raft > 0.01) {
-    vec4 leaf = texture2D(uPebble, wP * 0.9 + wGo * 0.35), clump = texture2D(uPebble, wP.yx * 0.13 + wGo.yx * 0.05);
-    float discs = smoothstep(0.16, 0.42, leaf.a);
-    float held = smoothstep(0.98, 0.72, raft * 0.0 + 1.0 - raft + clump.a * 0.55 + (1.0 - leaf.a) * 0.12);
-    weed = held * mix(discs, 0.8, smoothstep(6.0, 22.0, dist));
-    vec3 green = mix(vec3(0.05, 0.085, 0.02), vec3(0.155, 0.185, 0.048), clamp(leaf.a * 0.75 + clump.a * 0.4 - 0.1, 0.0, 1.0));
+    // two sizes of leaf, and crumbs along the edge of each raft
+    vec4 leaf = texture2D(uPebble, wP * 1.35 + wGo * 0.35), pad = texture2D(uPebble, wP.yx * 0.71 + wGo.yx * 0.35 + 0.23);
+    vec2 clot = texture2D(normalMap, wP * 0.47 + 0.19).xy * 2.0 - 1.0;
+    float thick = raft + clot.x * 0.28 + clot.y * 0.2, big = step(0.62, pad.g + clot.x * 0.3) * smoothstep(0.3, 0.45, pad.a);
+    float leafy = max(smoothstep(0.2, 0.45, leaf.a), big);
+    weed = smoothstep(0.42, 0.62, thick - (1.0 - leaf.a) * 0.18) * mix(leafy, 0.8, smoothstep(5.0, 18.0, dist));
+    vec3 green = mix(vec3(0.034, 0.055, 0.014), vec3(0.115, 0.135, 0.036), clamp(leaf.a * 0.6 + clot.y * 0.5 + big * 0.2, 0.0, 1.0));
     diffuseColor.rgb = mix(diffuseColor.rgb, green, weed);
     diffuseColor.a = max(diffuseColor.a, weed * 0.96);
   }
 #else
-  weed = smoothstep(0.35, 0.75, raft) * 0.7;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.115, 0.03), weed);
+  weed = smoothstep(0.45, 0.8, raft) * 0.7;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.09, 0.024), weed);
 #endif`;
 
 const POOL_FACE = /* glsl */ `{

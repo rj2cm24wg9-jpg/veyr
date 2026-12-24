@@ -25,6 +25,8 @@ const h01 = (k: number, n: number) => {
 };
 const seeds = (n: number, per: number) => Float32Array.from({ length: n * per }, (_, i) => h01(Math.floor(i / per) + 1, (i % per) + 1));
 
+/** what light a drop finds even in the dark: lamps, a wet sky */
+const NIGHT = new THREE.Color(0.055, 0.062, 0.078);
 /** shared by everything here; written once a frame by `Falling.update` */
 const AIR = {
   uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector2() },
@@ -71,7 +73,7 @@ void main() {
   // it comes in sheets, on the same gusts that bend the trees
   a *= mix(1.0, 0.25 + 1.5 * smoothstep(0.25, 0.8, vGust(w.xz, uTime)), 0.35 + 0.6 * uBlow);
   if (w.y < roofAt(w.xz)) a = 0.0;
-  vR = vec3(position.xy, a * (far < 0.5 ? 0.34 : far < 1.5 ? 0.42 : 0.3) * (0.7 + 0.3 * uHard));
+  vR = vec3(position.xy, a * (far < 0.5 ? 0.75 : far < 1.5 ? 0.95 : 0.7) * (0.7 + 0.3 * uHard));
   w += side * position.x * wide - go * position.y * len;
   gl_Position = a < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
@@ -108,8 +110,8 @@ void main() {
     if (y < -9000.0 || hash1(vec2(n, aSeed.x * 97.0)) > uHard * mix(0.45, 1.25, vGust(p, uTime))) return;
     at = vec3(p.x, y + 0.01, p.y);
     float big = 0.6 + 0.8 * fract(aSeed.w * 77.0);
-    wide = 0.1 * big * (0.45 + 0.75 * life);
-    tall = 0.11 * big * (1.0 - (life - 0.4) * (life - 0.4) * 1.6);
+    wide = 0.065 * big * (0.45 + 0.75 * life);
+    tall = 0.075 * big * (1.0 - (life - 0.4) * (life - 0.4) * 1.6);
     a = 0.6 * (1.0 - life);
   } else {
     // an eave: walk out from a spot until the height drops away, and let go there
@@ -148,10 +150,10 @@ void main() {
   if (vH.w < 0.0) a = (1.0 - x) * smoothstep(1.0, 0.3, y);
   else {
     // a crown: thin walls flaring out, beads thrown off its rim, a bright foot
-    float wall = 0.35 + 0.45 * y, crown = smoothstep(0.24, 0.05, abs(x - wall)) * smoothstep(0.75, 0.2, y);
+    float wall = 0.3 + 0.45 * y, crown = smoothstep(0.4, 0.0, abs(x - wall)) * smoothstep(0.8, 0.1, y) * 0.6;
     vec2 b = vec2(x - 0.25 - 0.6 * vH.w, y - 0.75 + 0.35 * vH.w), b2 = vec2(vH.x + 0.12, y - 0.9 + 0.5 * vH.w);
     float beads = smoothstep(0.13, 0.05, length(b)) + smoothstep(0.12, 0.05, length(b2));
-    a = max(crown, beads) + smoothstep(0.12, 0.0, y) * (1.0 - x) * 0.7;
+    a = max(crown, beads * 0.8) + smoothstep(0.22, 0.0, y) * (1.0 - x) * 0.8;
   }
   a *= vH.z;
   if (a < 0.01) discard;
@@ -224,7 +226,7 @@ function fill(m: THREE.Mesh, n: number) {
 }
 
 function flakeMaterial(): THREE.PointsMaterial {
-  const m = new THREE.PointsMaterial({ color: 0xf2f5ed, size: 0.085, map: flakeSprite(), transparent: true, opacity: 0.9, depthWrite: false, fog: false });
+  const m = new THREE.PointsMaterial({ color: 0xf2f5ed, size: 0.13, map: flakeSprite(), transparent: true, opacity: 0.9, depthWrite: false, fog: false });
   m.onBeforeCompile = (shader) => {
     shader.uniforms = Object.assign(shader.uniforms ?? {}, AIR);
     shader.vertexShader = shader.vertexShader
@@ -298,8 +300,8 @@ export class Falling {
     AIR.uPx.value = (t ? t.height : renderer.getDrawingBufferSize(this.#size).y) * 0.5 * camera.projectionMatrix.elements[5];
     // drops are small lenses: they carry the air's own light, warm at dusk and dim at night
     if (!scene.fog) return;
-    AIR.uLight.value.copy(scene.fog.color).multiplyScalar(1.25).addScalar(0.035);
-    (this.snow.material as THREE.PointsMaterial).color.copy(scene.fog.color).multiplyScalar(1.5).addScalar(0.09);
+    AIR.uLight.value.copy(scene.fog.color).multiplyScalar(1.45).add(NIGHT);
+    (this.snow.material as THREE.PointsMaterial).color.copy(scene.fog.color).multiplyScalar(1.8).addScalar(0.14);
   }
 
   update(dt: number, eye: THREE.Vector3, ahead: { x: number; z: number }, time: number, kind: FallKind, amount: number, wind: number, wet: number, open: boolean) {

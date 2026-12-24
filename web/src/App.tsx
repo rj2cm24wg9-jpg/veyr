@@ -26,6 +26,7 @@ import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel } from "./ui/xpLabel";
+import { staminaWinded } from "./ui/staminaWinded";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { GearCompare } from "./ui/GearCompare";
@@ -673,8 +674,12 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
 
 const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed", satisfied: "Satisfied", hungry: "Hungry", starving: "Starving" };
 
-function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
-  const name = aria ?? label;
+function Bar({ v, max, kind: kindIn, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
+  // Spent stamina (stam <= 0) reads as winded. Any recovery above the clear line returns the bar to normal. Other bars are unchanged.
+  const winded = kindIn === "stam" && staminaWinded(v, max);
+  const kind = winded ? `${kindIn} winded` : kindIn;
+  const base = aria ?? label;
+  const name = winded ? `${base}, spent, winded` : base;
   const shown = Math.ceil(v);
   return (
     <div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>

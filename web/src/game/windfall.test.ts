@@ -284,23 +284,27 @@ test("windfall: taking one shakes its leaves off and the heap with it, which the
   assert.ok(off() < 1e-6, "and lies still");
 });
 
-test("windfall: over bare ground leaves drift down, oftener as new limbs ripen, and only for someone there", () => {
+test("windfall: an emptied patch says so at once, and how far on it is, only to someone there", () => {
   calm();
-  const g = watched();
-  g.seen.left = 0; g.seen.wait = 75;
+  const g = watched(), tones: { t: number; tone: number }[] = [];
+  const fx = (g.w as unknown as { fx: { burst: (...a: unknown[]) => void } }).fx, was = fx.burst;
+  fx.burst = (...a) => { was(...a); if (g.seen.puffs.at(-1)!.y === 1.1) tones.push({ t: shared.time.value, tone: a[5] as number }); };
   g.step();
-  for (let i = 0; i < 60; i++) g.step();
-  const from = shared.time.value, at: number[] = [];
-  let had = g.seen.puffs.length;
+  g.seen.left = 0; g.seen.wait = 75;
+  const from = shared.time.value;
+  let was2 = 0;
   while (g.seen.wait > LEAD + 1) {
     g.step();
-    for (const q of g.seen.puffs.slice(had)) if (!q.blown) at.push(q.t - from);
-    had = g.seen.puffs.length;
+    const hung = Math.max(...g.w.limbs.map((l) => (l.state === "crown" ? l.grown : 0)));
+    if (shared.time.value - from > 2) assert.ok(hung >= 0.3, "new limbs show in the crown");
+    assert.ok(hung - was2 < 0.05, "and never pop out");
+    was2 = hung;
   }
-  const gaps = at.slice(1).map((t, i) => t - at[i]);
-  assert.ok(at.length > 20 && at.length < 45, `${at.length} times`);
-  assert.ok(gaps[0] > 3 && gaps.at(-1)! < 1.3, `${gaps[0].toFixed(1)} s apart, then ${gaps.at(-1)!.toFixed(1)}`);
-  gaps.forEach((v, i) => assert.ok(!i || v <= gaps[i - 1] + 0.02));
+  assert.ok(tones.filter((q) => q.t - from < 1.6).length >= 7, "a shower as the last one goes");
+  const after = tones.filter((q) => q.t - from > 2), gaps = after.slice(1).map((q, i) => q.t - after[i].t);
+  assert.ok(gaps[0] < 1.2 && gaps.at(-1)! < 0.5 && gaps.every((v, i) => !i || v <= gaps[i - 1] + 0.02), `${gaps[0].toFixed(2)} s apart, then ${gaps.at(-1)!.toFixed(2)}`);
+  assert.equal(new Set(after.map((q) => q.tone)).size, 3, "straw, gold, copper");
+  assert.ok(after.every((q, i) => !i || q.tone === after[i - 1].tone || !after.slice(0, i - 1).some((o) => o.tone === q.tone)), "and never back");
   const h = watched();
   h.hero.z -= 25; h.seen.left = 0; h.seen.wait = 60;
   h.w.enter(node as unknown as ChopTree, () => 0);

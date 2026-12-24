@@ -27,6 +27,12 @@ const TURNED = [0xcf8420, 0xa9501c, 0xb8682a, 0xdca23c] as const;
 /** The same leaves seen from an arm's length, in the shade of the tree. */
 const LITTER = [0x8a5a22, 0xa87428, 0x74401c] as const;
 const HOP = 0.38, REACH = 2.8;
+/** Leaves over a spent patch, as the new limbs ripen: straw, old gold, copper. */
+const RIPENING = [0xa58c48, 0xc8821f, 0xa9481a] as const;
+/** The realm's whole wait (woodcutting.ts REGROW_SECONDS), and how long the last one taken shakes the crown. */
+const WAIT = 75, SHOWER = 1.6;
+/** New limbs are this much of their size as soon as they show. */
+const BUD = 0.32;
 /** The heap shakes down for this long when one is pulled out of it. */
 const STIR = 0.7;
 
@@ -100,6 +106,9 @@ export function crownsUpwind(wood: THREE.Object3D, x: number, z: number, floor: 
   return [...best.values()];
 }
 
+/** How far on the new limbs are, 0 to 1, with this much of the realm's wait to go. */
+const ripeness = (wait: number) => Math.min(1, Math.max(0, 1 - (wait - RIPE) / (WAIT - RIPE)));
+
 /** The tree's own model stands on the node's spot, among everything else in the zone; it loads late, and may never. */
 const treeAt = (n: ChopTree) => n.mesh?.parent?.children.find((o) => o !== n.mesh && !(o as THREE.InstancedMesh).isInstancedMesh && Math.abs(o.position.x - n.x) < 0.01 && Math.abs(o.position.z - n.z) < 0.01);
 
@@ -122,8 +131,9 @@ const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * 
  *
  * A gust is seen before it gets here: as it crosses the wood each crown in turn lets a few leaves go, downwind, until it
  * reaches this tree. The limb it will bring down tells how long there is: it tears loose a little further, and drops a few
- * leaves, on each of the last three seconds. Over bare ground, leaves drift down from the limbs that are growing, oftener as
- * they ripen, so that whoever took the last can see more is on the way.
+ * leaves, on each of the last three seconds. Taking the last one
+ * shakes the crown, and new limbs bud there; until they are ripe leaves drift down over the bare ground, straw, then gold,
+ * then copper, and ever oftener.
  */
 export class Windfall {
   private node: ChopTree | null = null;
@@ -140,6 +150,9 @@ export class Windfall {
   private stir = 9;
   /** seconds until the next leaf drifts down over bare ground */
   private drift = 0;
+  /** seconds since the last limb was taken in front of someone */
+  private bare = 9;
+  private turn = 0;
   /** the tree itself: how it was planted, how far over it leans (radians) and how fast it is going */
   private tree: { model: THREE.Object3D; stood: THREE.Quaternion } | null = null;
   private among = -1;
@@ -165,7 +178,8 @@ export class Windfall {
     this.front = 1;
     this.seen = false;
     this.due = Infinity;
-    this.stir = 9;
+    this.stir = this.bare = 9;
+    this.drift = 0;
     if (!node) return;
     const wood = node.mesh?.parent;
     const own = [0, 1, 2].map((i) => ({ x: node.x + Math.sin(i * 2.1) * 0.9, y: node.y + HIGH + 0.4 * i, z: node.z + Math.cos(i * 2.1) * 0.9 }));
@@ -194,12 +208,13 @@ export class Windfall {
     if (!n) return false;
     const left = Math.min(LIMBS, leftOf(n)), wait = regrow(n.id), away = Math.hypot(n.x - hero.x, n.z - hero.z), near = away < SIGHT;
     this.stir += dt;
+    this.bare = this.left > 0 && left <= 0 ? 0 : this.bare + dt;
     for (let k = this.left; k > left; k--) this.take(hero, near);
     this.left = left;
     this.since += dt;
     this.gust(dt, near, hero);
     this.tell(dt, left, wait, away, near);
-    this.ripen(dt, left, wait, away);
+    this.ripen(dt, left, wait, away, hero);
     this.shed(left, wait, away, near);
     this.keepTime(left, wait, dt);
     this.bend(dt, near);
@@ -207,7 +222,7 @@ export class Windfall {
     let any = false;
     this.limbs.forEach((l, i) => {
       l.t += dt;
-      if (l.state === "crown") l.grown = left > 0 && wait <= 0 ? Math.min(1, l.grown + dt) : Math.max(l.grown, 1 - Math.max(0, wait - RIPE) / 50);
+      if (l.state === "crown") l.grown = Math.max(l.grown, Math.min(left > 0 && wait <= 0 ? 1 : BUD + (1 - BUD) * ripeness(wait), l.grown + dt));
       if (l.state === "falling") {
         if (!l.landed && l.t >= DROP) {
           l.landed = true;
@@ -270,14 +285,16 @@ export class Windfall {
     this.fx.rustle?.(at, 0.4 + 0.6 * k);
   }
 
-  private ripen(dt: number, left: number, wait: number, away: number) {
+  /** What a spent patch has to say: a shower as the last one goes, then leaves over the bare ground that tell how far on it is. */
+  private ripen(dt: number, left: number, wait: number, away: number, hero: { x: number; z: number }) {
     this.drift -= dt;
-    if (left > 0 || wait <= LEAD + 1 || away > NEAR) { this.drift = Math.min(this.drift, 1); return; }
+    if (left > 0 || wait <= LEAD + 1 || away > NEAR) { this.drift = Math.min(this.drift, 0.5); return; }
     if (this.drift > 0) return;
-    this.drift = 0.8 + wait * 0.045;
-    const n = this.node!, l = this.limbs[Math.floor(wait) % LIMBS];
-    // seen from where the last was taken, looking at the ground: they come into sight at the waist and are gone at the grass
-    this.fx.burst(4, n.x + (l.x - n.x) * 1.1, n.y + 1.35, n.z + (l.z - n.z) * 1.1, 0.5, LITTER[Math.floor(wait) % LITTER.length], 2.6, 0.075, { up: 0, grav: 0.55, drag: 0.8 });
+    const n = this.node!, k = ripeness(wait), shower = this.bare < SHOWER, turn = this.turn++;
+    this.drift = shower ? 0.2 : 1.1 - 0.7 * k;
+    // on the side of whoever is there, where the last was taken: in sight at the waist, gone at the grass
+    const to = Math.atan2(hero.x - n.x, hero.z - n.z) + [0.15, -0.65, 0.8][turn % 3], out = [0.75, 0.6, 0.5][turn % 3], x = n.x + Math.sin(to) * out, z = n.z + Math.cos(to) * out;
+    this.fx.burst(shower ? 7 : 4, x, n.y + 1.1, z, shower ? 0.9 : 0.5, RIPENING[Math.min(2, Math.floor(k * 3))], 2.4, 0.05, { up: 0, grav: shower ? 1 : 0.6, drag: 0.8 });
   }
 
   /** The tree gives with the wind that its neighbours stand in, a whole trunk at a time, and springs back when a limb goes. */

@@ -40,6 +40,8 @@ export type Stance = {
 };
 export type OwnHand = { at: Three; elbow: Three; fingers: Three; back: Three; shut?: number };
 const LEVEL: Three = [0, 0, 0];
+/** The joints a skirt has beside the body's own, in the order they follow it (people.ts weights suits to them). */
+export const HEM = ["SkirtFront", "SkirtBack"];
 const FINGERS = ["Index", "Middle", "Ring", "Pinky"] as const;
 /** how far each finger joint bends, radians: a hand at ease, and one closed on a haft */
 const EASE = [0.38, 0.52, 0.34], CLOSED = [1.02, 1.28, 0.72];
@@ -68,6 +70,8 @@ export class PersonSkin {
   readonly root = new THREE.Group();
   readonly bones: THREE.Bone[];
   readonly skeleton: THREE.Skeleton;
+  /** two joints no file has, at the end of the skeleton: the front and the back of a skirt, carried by whichever leg is out furthest */
+  private hem: THREE.Bone[];
   /** sitting astride: the legs go round the saddle whatever the rig's do */
   ride = false;
   stance: Stance | null = null;
@@ -127,7 +131,11 @@ export class PersonSkin {
     this.root.name = "real-skin";
     this.root.scale.setScalar(k);
     frame.parent.forEach((p, i) => (p < 0 ? this.root : this.bones[p]).add(this.bones[i]));
-    this.skeleton = new THREE.Skeleton(this.bones, frame.inverses);
+    const between = frame.at[this.at.get("LeftUpLeg")!].clone().add(frame.at[this.at.get("RightUpLeg")!]).multiplyScalar(0.5), hips = this.at.get("Hips")!;
+    this.hem = HEM.map((name) => { const b = new THREE.Bone(); b.name = "mixamorig" + name; b.position.copy(between).sub(frame.at[hips]); this.bones[hips].add(b); return b; });
+    const from = frame.inverses[hips].clone();
+    from.elements.splice(12, 3, -between.x, -between.y, -between.z);
+    this.skeleton = new THREE.Skeleton([...this.bones, ...this.hem], [...frame.inverses, from, from]);
     g.add(this.root);
 
     const rest = (name: string) => { const v = new THREE.Vector3(); for (let b: THREE.Object3D | null = rig.bones[name]; b && (b as THREE.Bone).isBone; b = b.parent) v.add(rig.rest[b.name] ?? _v.set(0, 0, 0)); return v; };
@@ -293,6 +301,15 @@ export class PersonSkin {
       else b.quaternion.copy(rot[p]).invert().multiply(rot[i]);
     }
     this.bones[hips].position.copy(pos[hips]).divideScalar(this.k);
+    let ahead = 0, behind = 0;
+    _q.copy(rot[hips]).invert();
+    for (const l of this.leg) {
+      const d = _v.copy(DOWN).applyQuaternion(rot[l.thigh.i]).applyQuaternion(_q), pitch = Math.atan2(d.z, -d.y);
+      ahead = Math.max(ahead, pitch);
+      behind = Math.min(behind, pitch);
+    }
+    this.hem[0].rotation.x = -ahead;
+    this.hem[1].rotation.x = -behind;
     this.root.updateMatrixWorld(true);
     if (this.fade.dead > 0 || this.dropped) this.drop();
     for (const d of this.drives) {

@@ -42,7 +42,7 @@ test("no part of the body shows twice", () => {
 test("a leg piece brings its own hose, and shafts, boots and greaves meet without a gap or a second layer", () => {
   each((cut) => cut.body.includes(B.cuffed), "the cuffs join sleeve and glove in every outfit");
   each((cut, [, , , legs]) => cut.body.includes(B.knee) === !legs, "own knees or the hose");
-  each((cut, [, , , legs, feet]) => cut.body.includes(B.shin) === (!legs && !feet?.tall), "own shins unless the hose or a tall boot covers them");
+  each((cut, [, , , legs]) => cut.body.includes(B.shin) === !legs, "own shins, also inside a tall boot, so that no gap opens at its rim");
   each((cut, [, , , legs, feet]) => cut.body.includes(B.shaft) === (!legs?.greaves && !feet?.tall), "own boot shafts unless greaves or a tall boot close over them");
 });
 

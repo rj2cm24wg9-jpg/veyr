@@ -48,8 +48,8 @@ export function cutFor(code: string): Cut {
   if (!chest) body.push(B.tunic, B.sleeve, B.belt);
   if (!hands) body.push(B.hand, B.forearm);
   // a leg piece brings its own hose from hip to ankle: nothing of the wearer's trousers is left under it
-  if (!legs) body.push(B.thigh, B.knee, ...(feet?.tall ? [] : [B.shin]));
-  // a plate shoe is strapped over the boot, a tall boot replaces it, and greaves close over it
+  if (!legs) body.push(B.thigh, B.knee, B.shin);
+  // a plate shoe is strapped over the boot, whose shaft stands down into it; a tall boot replaces it, and greaves close over it
   if (!legs?.greaves && !feet?.tall) body.push(B.shaft);
   if (!feet) body.push(B.foot);
   const suits = new Map<SuitId, number[]>();

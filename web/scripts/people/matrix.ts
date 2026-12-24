@@ -9,7 +9,7 @@ import { CAST, type PersonId } from "../../src/game/cast";
 import { lookToHuman } from "../../src/game/look";
 import { hitWindow } from "../../src/game/engine/anim/markers";
 import { dress, fetchPerson, type Dressed } from "../../src/game/engine/people";
-import { BODY } from "../../src/game/engine/people-cut";
+import { BODY, SUITS } from "../../src/game/engine/people-cut";
 import { advanceHumanGait, strideAmp } from "../../src/game/engine/procedural-locomotion";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanPose, type Rig } from "../../src/game/engine/rig";
 
@@ -121,7 +121,7 @@ function measured(drawn: THREE.BufferGeometry, part: Part, base: number, index: 
 }
 
 /** One person in one suit, ready to be measured in any pose. */
-async function figure(who: PersonId, code: string, light: boolean, extra: number[] = []) {
+async function figure(who: PersonId, code: string, light: boolean, extra: number[] = [], without: number[] = [], thin: Record<number, number> = {}) {
   const look = CAST[who], rig: Rig = buildRealisticHuman(lookToHuman(look)), { body, plan, worn } = await fetchPerson(look, code, light);
   // something in each hand, so that the fists are closed as in a fight
   for (const grip of ["gripL", "gripR"]) rig.sockets[grip].add(new THREE.Object3D());
@@ -142,8 +142,17 @@ async function figure(who: PersonId, code: string, light: boolean, extra: number
     if (!m.isSkinnedMesh || !part) return;
     const own = m.name === "body" || m.name === "hair", mat = part.material;
     let index: ArrayLike<number> = m.geometry.index!.array;
-    // a proposal to be tried out: sections the rule leaves out, drawn all the same
-    if (m.name === "body" && extra.length) index = [...Array.from(index), ...triangles(part, (s) => extra.includes(s) && !plan.body.includes(s))];
+    // proposals to be tried out on the wearer: sections the rule leaves out, drawn all the same, and the other way round
+    if (m.name === "body" && extra.length + without.length) {
+      index = triangles(part, (s) => (plan.body.includes(s) || extra.includes(s)) && !without.includes(s));
+      m.geometry.setIndex(Array.from(index));
+    }
+    // sections drawn in by so many millimetres, as people.ts draws in the neck under a collar
+    if (m.name === "body" && Object.keys(thin).length) {
+      const at = m.geometry.getAttribute("position"), n = m.geometry.getAttribute("normal"), out = new Float32Array(at.count * 3);
+      for (let i = 0; i < at.count; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = at.getComponent(i, c) - n.getComponent(i, c) * (thin[part.section[i]] ?? 0) * 12.288;
+      m.geometry.setAttribute("position", new THREE.BufferAttribute(out, 3));
+    }
     placed.push(add(figure, measured(m.geometry, part, own ? 1 : SUIT + 1, index, joints), ink(mat.side, m.name === "hair" ? mat.map ?? white : white, m.name === "hair" ? mat.alphaTest || 0.45 : 0)));
     if (!own) placed.push(add(suit, measured(m.geometry, part, SUIT + 1, index, joints), ink(mat.side)));
     if (m.name === "body") placed.push(add(whole, measured(m.geometry, part, 1, part.index, joints), ink(THREE.BackSide, white, 0, seen.texture)));
@@ -168,7 +177,9 @@ async function figure(who: PersonId, code: string, light: boolean, extra: number
     }
   };
   const free = () => { skin.dispose(); for (const g of made) g.dispose(); for (const m of mats) m.dispose(); };
-  return { rig, skin, figure, suit, whole, follow, free, joints, plan };
+  // without greaves the shin of a leg piece is hose, and the wearer's boot goes over it
+  const hose = !SUITS[code[3]]?.greaves;
+  return { rig, skin, figure, suit, whole, follow, free, joints, plan, hose };
 }
 function triangles(part: Part, on: (section: number) => boolean) {
   const out: number[] = [];
@@ -214,7 +225,7 @@ function look(f: Awaited<ReturnType<typeof figure>>, move: string, shot: number,
     else if (is <= SUIT && S[i] > SUIT) {
       const own = is - 1, over = S[i] - SUIT - 1, sides = A[i + 1] && S[i + 1] && A[i + 1] !== S[i + 1];
       // through it: the outside of a section worn over this one is right behind, inside the wearer
-      if (!sides && OVER[over]?.includes(own) && S[i + 3] === 1 && S[i + 2] > A[i + 2] && S[i + 2] < (L[i] === NONE ? A[i + 2] + 0.06 : L[i + 2])) {
+      if (!sides && OVER[over]?.includes(own) && !(over === 31 && own === B.shaft && f.hose) && S[i + 3] === 1 && S[i + 2] > A[i + 2] && S[i + 2] < (L[i] === NONE ? A[i + 2] + 0.06 : L[i + 2])) {
         out.through++;
         out.pairs[`${over}/${own}`] = (out.pairs[`${over}/${own}`] ?? 0) + 1;
         kind = 4;
@@ -225,13 +236,16 @@ function look(f: Awaited<ReturnType<typeof figure>>, move: string, shot: number,
   return out;
 }
 
-export type Job = { who: PersonId; code: string; light?: boolean; moves?: string[]; yaws?: number[]; pitch?: number; others?: boolean; extra?: number[] };
-/** Runs the moves and hands back a count for every look. `others`: posed as other players are, without planted feet. */
+export type Job = { who: PersonId; code: string; light?: boolean; moves?: string[]; yaws?: number[]; pitch?: number; others?: boolean; extra?: number[]; without?: number[]; thin?: Record<number, number>; most?: number; turns?: boolean };
+/**
+ * Runs the moves and hands back a count for every look. `others`: posed as other players are, without planted feet. `most`: no
+ * more looks than this at one move; `turns`: two sides at a time, front and back at one look and left and right at the next.
+ */
 async function run(job: Job, onShot?: (f: Awaited<ReturnType<typeof figure>>, move: string, shot: number) => void) {
-  const { who, code, light = false, moves = Object.keys(MOVES), yaws = [0, 90, 180, 270], pitch = 8, others = false } = job;
-  const f = await figure(who, code, light, job.extra), out: Shot[] = [], dt = 1 / 60;
+  const { who, code, light = false, moves = Object.keys(MOVES), yaws = [0, 90, 180, 270], pitch = 8, others = false, most = Infinity, turns = false } = job;
+  const f = await figure(who, code, light, job.extra, job.without, job.thin), out: Shot[] = [], dt = 1 / 60;
   for (const name of moves) {
-    const m = MOVES[name], poser = new Poser(f.rig), speed = m.speed ?? 0;
+    const m = { ...MOVES[name], shots: Math.min(MOVES[name].shots, most) }, poser = new Poser(f.rig), speed = m.speed ?? 0;
     let phase = 0, t = 1;
     const step = (at: number, moving: boolean) => {
       t += dt;
@@ -248,7 +262,7 @@ async function run(job: Job, onShot?: (f: Awaited<ReturnType<typeof figure>>, mo
       f.rig.group.updateMatrixWorld(true);
       f.follow();
       if (onShot) onShot(f, name, shot);
-      else for (const yaw of yaws) out.push(look(f, name, shot, yaw, pitch));
+      else for (const yaw of turns && m.shots > 1 ? yaws.filter((_, i) => i % 2 === shot % 2) : yaws) out.push(look(f, name, shot, yaw, pitch));
     };
     // everyone starts from standing at ease
     for (let i = 0; i < 40; i++) step(-1, false);
@@ -268,15 +282,41 @@ async function run(job: Job, onShot?: (f: Awaited<ReturnType<typeof figure>>, mo
   return out;
 }
 
-/** A picture of one look, with what shows through in red and the inside in magenta. */
+const lit = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffe2b8, 2.8), rim = new THREE.DirectionalLight(0x8fa4ff, 1.4);
+sun.position.set(-2.2, 3.4, 3); rim.position.set(2.5, 2.6, -3);
+lit.add(sun, rim, new THREE.HemisphereLight(0xc4cce0, 0x6a5d53, 2.4));
+/** One look as the game draws it, the place where most shows close up, and the same place as counted: wearer red, inside magenta. */
 async function show(job: Job & { move: string; shot: number; yaw: number }) {
-  const map = new Uint8ClampedArray(SIZE * SIZE * 4);
+  const map = new Uint8ClampedArray(SIZE * SIZE * 4), c = document.createElement("canvas"), pen = c.getContext("2d")!, flat = document.createElement("canvas");
+  c.width = SIZE * 3; c.height = flat.width = flat.height = SIZE;
   let found: Shot | null = null;
-  await run({ ...job, moves: [job.move] }, (f, move, shot) => { if (shot === job.shot) found = look(f, move, shot, job.yaw, job.pitch ?? 8, map); });
-  const c = document.createElement("canvas");
-  c.width = c.height = SIZE;
-  c.getContext("2d")!.putImageData(new ImageData(map, SIZE, SIZE), 0, 0);
-  return { found, url: c.toDataURL("image/png") };
+  await run({ ...job, moves: [job.move] }, (f, move, shot) => {
+    if (shot !== job.shot) return;
+    found = look(f, move, shot, job.yaw, job.pitch ?? 8, map);
+    flat.getContext("2d")!.putImageData(new ImageData(map, SIZE, SIZE), 0, 0);
+    // the square of an eighth of the picture that holds most of what was counted
+    const part = SIZE / 16, sum = new Float64Array(256);
+    for (let i = 0; i < SIZE * SIZE; i++) if (map[i * 4] === 255) sum[Math.floor(i / SIZE / part) * 16 + Math.floor((i % SIZE) / part)]++;
+    let best = 0, x = 6, y = 6;
+    for (let j = 0; j < 15; j++) for (let i = 0; i < 15; i++) { const n = sum[j * 16 + i] + sum[j * 16 + i + 1] + sum[j * 16 + i + 16] + sum[j * 16 + i + 17]; if (n > best) { best = n; x = i; y = j; } }
+    const wide = SIZE / 4, left = THREE.MathUtils.clamp((x + 1) * part - wide / 2, 0, SIZE - wide), top = THREE.MathUtils.clamp((y + 1) * part - wide / 2, 0, SIZE - wide);
+    lit.add(f.rig.group);
+    renderer.setRenderTarget(null);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.setClearColor(0x6f747c, 1);
+    for (const close of [false, true]) {
+      if (close) camera.setViewOffset(SIZE, SIZE, left, top, wide, wide);
+      renderer.clear();
+      renderer.render(lit, camera);
+      pen.drawImage(renderer.domElement, close ? SIZE : 0, 0);
+    }
+    camera.clearViewOffset();
+    renderer.toneMapping = THREE.NoToneMapping;
+    lit.remove(f.rig.group);
+    pen.imageSmoothingEnabled = false;
+    pen.drawImage(flat, left, top, wide, wide, SIZE * 2, 0, SIZE, SIZE);
+  });
+  return { found, url: c.toDataURL("image/jpeg", 0.88) };
 }
 
 (window as unknown as { matrix: unknown }).matrix = { run, show, moves: MOVES };

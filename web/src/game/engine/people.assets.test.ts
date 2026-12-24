@@ -104,7 +104,7 @@ test("a phone can carry them: triangle limits", () => {
   for (const f of [...people, ...suits]) assert.ok(triangles(f) <= most(f), `${f.file}: ${triangles(f)} triangles, at most ${most(f)}`);
 });
 
-test("sections: a near piece ends cleanly, and every piece the table promises is in the file", () => {
+test("sections: every piece ends cleanly, and every piece the table promises is in the file", () => {
   const has = (p: FilePart) => new Set(Array.from(p.index, (v) => p.section[v]));
   // two sections of one slot are always drawn together, so a suit's triangle may lie across them
   const slot = (s: number) => SLOT_SECTIONS.findIndex((of) => (of as readonly number[]).includes(s));
@@ -117,10 +117,7 @@ test("sections: a near piece ends cleanly, and every piece the table promises is
       torn++;
       for (let k = 0; k < 3; k++) far = Math.max(far, Math.hypot(...[0, 1, 2].map((d) => at[v[k] * 3 + d] - at[v[(k + 1) % 3] * 3 + d])));
     }
-    // thinned out for the distance, some suits have a few triangles from one piece to the next: a ragged hem or a spike in a
-    // mixed outfit. Known and not wanted; this only keeps it from growing (Docs/art/PEOPLE_COMPATIBILITY.md)
-    const most = suits.includes(f) && light(f) ? [130, 0.3] : [0, 0];
-    assert.ok(torn <= most[0] && far <= most[1], `${f.file} ${p.name}: ${torn} triangles across two pieces, up to ${far.toFixed(3)} m`);
+    assert.equal(torn, 0, `${f.file} ${p.name}: ${torn} triangles across two pieces, up to ${far.toFixed(3)} m: spikes in a mixed outfit`);
   }
   for (const f of people) {
     const all = new Set(f.parts.flatMap((p) => [...has(p)])), beard = /edric|aldric/.test(f.file);

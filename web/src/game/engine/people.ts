@@ -3,8 +3,10 @@ import { loadGobkit } from "../play/gobkit.ts";
 import { COATS, HAIRS, SKINS, type Look } from "../look.ts";
 import { CAST, personOf, type PersonId } from "../cast.ts";
 import type { Rig } from "./rig.ts";
-import { BODY, cutFor, type SuitId } from "./people-cut.ts";
+import { BODY, SLOT_SECTIONS, SUITS, cutFor, type SuitId } from "./people-cut.ts";
+import { drawIn, letOut, standIn, type Cloth, type Limb } from "./people-fit.ts";
 import { PersonSkin, type Frame } from "./people-skin.ts";
+import { circletGeometry, circletMaterial } from "./people-circlet.ts";
 import { kinds, looseEdges, shaded, type Kind } from "./people-shade.ts";
 
 /**
@@ -100,27 +102,95 @@ const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", i
 });
 const loadSuit = (id: SuitId, light: boolean) => once(suits, file("armour", id, light), (scene) => part([...meshes(scene).values()][0], "suit"));
 
-/** The part's points on one person. `collar`: with the neck drawn in under a breastplate, whose collar lies closer than the tunic's. */
-function positions(p: Part, who: PersonId, collar?: Frame) {
-  const key = collar ? who + "/collar" : who;
-  let a = p.worn.get(key);
+const skirted = new WeakSet<Part>();
+/**
+ * The skirt of a breastplate turns with the legs under it: as much as trousers do at every height, where the files let it lag, and
+ * in the middle with whichever leg is further forward (or, behind, further back). So no knee comes through it.
+ */
+function skirt(p: Part, frame: Frame) {
+  if (skirted.has(p)) return p;
+  skirted.add(p);
+  const at = p.shared.skinIndex.array as Uint8Array, by = p.shared.skinWeight.array as Uint8Array, unit = metres(frame);
+  // the two joints after the body's own are PersonSkin's HEM
+  const left = frame.names.indexOf("LeftUpLeg"), right = frame.names.indexOf("RightUpLeg"), hem = frame.names.length;
+  const own = (i: number) => { let t = 0; for (let c = 0; c < 4; c++) if (at[i * 4 + c] === left || at[i * 4 + c] === right) t += by[i * 4 + c] / 255; return t; };
+  // the suits were fitted to a body between the five: where the files' own share of the legs is a half tells how high its hips are
+  let y = 0, z = 0, n = 0;
+  for (let i = 0; i < p.section.length; i++) if (p.section[i] === BODY.tunic && Math.abs(own(i) - 0.43) < 0.06) { y += p.position[i * 4 + 1]; z += p.position[i * 4 + 2]; n++; }
+  if (!n) return p;
+  y = (y / n) * unit + 0.08;
+  z = (z / n) * unit;
+  for (let i = 0; i < p.section.length; i++) {
+    if (p.section[i] !== BODY.tunic) continue;
+    const x = p.position[i * 4] * unit, k = THREE.MathUtils.clamp((y + 0.07 - p.position[i * 4 + 1] * unit) / 0.17, 0, 1);
+    if (!k) continue;
+    const middle = k * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 0.03, 0.1)), front = THREE.MathUtils.smoothstep(p.position[i * 4 + 2] * unit - z, -0.05, 0.05);
+    const share = new Map<number, number>([[x > 0 ? left : right, k - middle], [hem, middle * front], [hem + 1, middle * (1 - front)]]), legs = own(i);
+    for (let c = 0; c < 4; c++) { const j = at[i * 4 + c], w = by[i * 4 + c] / 255; if (w && j !== left && j !== right) share.set(j, (share.get(j) ?? 0) + (w / (1 - legs)) * (1 - k)); }
+    const most = [...share].sort((a, b) => b[1] - a[1]).slice(0, 4), all = most.reduce((t, [, w]) => t + w, 0);
+    let rest = 255;
+    for (let c = 0; c < 4; c++) {
+      const w = c < most.length ? Math.min(rest, Math.round((most[c][1] / all) * 255)) : 0;
+      at[i * 4 + c] = w ? most[c][0] : 0;
+      by[i * 4 + c] = w;
+      rest -= w;
+    }
+    by[i * 4] += rest;
+  }
+  return p;
+}
+
+const metres = (f: Frame) => Math.cbrt(Math.abs(f.inverses[0].determinant()));
+/** The part's points on one person. `fit` changes them for what else is worn, once for each `key`. */
+function positions(p: Part, who: PersonId, key = "", fit?: (c: Cloth) => void) {
+  let a = p.worn.get(who + key);
   if (!a) {
     const shift = p.fits[FITS.indexOf(who)], out = Int16Array.from(p.position);
     if (shift) for (let i = 0; i < out.length; i++) out[i] += shift[i];
-    if (collar) {
-      const unit = Math.cbrt(Math.abs(collar.inverses[0].determinant())), base = collar.at[collar.names.indexOf("Neck")].y, n = p.shared.normal;
-      for (let i = 0; i < p.section.length; i++) {
-        if (p.section[i] !== BODY.neck) continue;
-        const k = 0.009 * THREE.MathUtils.smoothstep(base + 0.075 - out[i * 4 + 1] * unit, 0, 0.05) / unit;
-        out[i * 4] -= n.getX(i) * k;
-        out[i * 4 + 1] -= n.getY(i) * k;
-        out[i * 4 + 2] -= n.getZ(i) * k;
-      }
-    }
-    p.worn.set(key, (a = xyz(out, false)));
+    fit?.({ position: out, section: p.section, index: p.index });
+    p.worn.set(who + key, (a = xyz(out, false)));
   }
   return a;
 }
+const cloth = (p: Part, who: PersonId): Cloth => ({ position: (positions(p, who) as THREE.InterleavedBufferAttribute).data.array as Int16Array, section: p.section, index: p.index });
+
+/** The neck drawn in under a breastplate, whose collar lies closer than the tunic's. */
+function collar(c: Cloth, p: Part, f: Frame) {
+  const unit = metres(f), base = f.at[f.names.indexOf("Neck")].y, n = p.shared.normal, out = c.position;
+  for (let i = 0; i < c.section.length; i++) {
+    if (c.section[i] !== BODY.neck) continue;
+    const k = (0.009 * THREE.MathUtils.smoothstep(base + 0.075 - out[i * 4 + 1] * unit, 0, 0.05)) / unit;
+    out[i * 4] -= n.getX(i) * k;
+    out[i * 4 + 1] -= n.getY(i) * k;
+    out[i * 4 + 2] -= n.getZ(i) * k;
+  }
+}
+/** The suits a person has on, slot by slot; two slots of one suit are the same part. */
+type Worn = { chest?: Part; hands?: Part; legs?: Part; feet?: Part };
+/**
+ * What of the wearer's own clothes meets armour lies under it, and a skirt over what is on the legs: see people-fit.ts.
+ * Gives, for the body and for the breastplate, what to change and a name for it.
+ */
+function overAndUnder(code: string, who: PersonId, { body, frame: f }: Body, w: Worn, light: boolean) {
+  const unit = metres(f), gap = light ? 0.01 : 0.006, B = BODY, [, CHEST, HANDS, LEGS, FEET] = SLOT_SECTIONS, [, , hands, legs, feet] = [...code].map((l) => SUITS[l]);
+  const both = (from: string, to: string, fit: (l: Limb) => void) => (["Left", "Right"] as const).forEach((s) => fit({ from: f.at[f.names.indexOf(s + from)].toArray(), to: f.at[f.names.indexOf(s + to)].toArray(), side: s === "Left" ? 1 : -1 }));
+  const thigh = (fit: (l: Limb) => void) => both("UpLeg", "Leg", fit), shin = (fit: (l: Limb) => void) => both("Leg", "Foot", fit);
+  const own = (c: Cloth) => {
+    if (w.chest) collar(c, body, f);
+    if (w.hands) both("ForeArm", "Hand", (l) => drawIn(c, [B.cuffed], cloth(w.hands!, who), HANDS, unit, l, gap));
+    if (w.legs && !w.chest) thigh((l) => letOut(c, [B.tunic], cloth(w.legs!, who), LEGS.slice(0, 1), unit, l, gap));
+    if (!w.feet || legs?.greaves) return;
+    if (feet?.tall) shin((l) => drawIn(c, [B.thigh, B.knee, B.shin], cloth(w.feet!, who), FEET.slice(0, 1), unit, l, 2 * gap));
+    else shin((l) => { standIn(c, [B.shaft], unit, l.side, 0.02); drawIn(c, [B.shaft], cloth(w.feet!, who), FEET, unit, l, gap); });
+  };
+  const skirts = (c: Cloth) => thigh((l) => (w.legs ? letOut(c, CHEST.slice(0, 1), cloth(w.legs, who), LEGS.slice(0, 1), unit, l, gap) : letOut(c, CHEST.slice(0, 1), cloth(body, who), [B.thigh, B.knee], unit, l, gap)));
+  return {
+    own: { key: `/${[w.chest ? "x" : "", hands?.id, w.chest ? !!legs : legs?.id, legs?.greaves ? "" : feet?.id].join()}`, fit: own },
+    // a suit's own leg piece was made to lie under its own skirt
+    chest: w.chest && w.chest !== w.legs ? { key: `/${legs?.id ?? "own"}`, fit: skirts } : undefined,
+  };
+}
+type Fit = { key: string; fit: (c: Cloth) => void };
 /** The triangles of the sections that show. */
 function cut(p: Part, sections: number[]) {
   const key = [...sections].sort((a, b) => a - b).join();
@@ -158,10 +228,10 @@ function paint(p: Part, colours: Record<number, THREE.Color>) {
 }
 
 /** One draw: shared points, its own cut and (for skin, hair and wool) its own colours. */
-function piece(p: Part, sections: number[], who: PersonId, colours?: Record<number, THREE.Color>, collar?: Frame) {
+function piece(p: Part, sections: number[], who: PersonId, colours?: Record<number, THREE.Color>, fit?: Fit) {
   const index = cut(p, sections);
   if (!index.count) return null;
-  const g = new THREE.BufferGeometry().setIndex(index).setAttribute("position", positions(p, who, collar));
+  const g = new THREE.BufferGeometry().setIndex(index).setAttribute("position", positions(p, who, fit?.key, fit?.fit));
   for (const k in p.shared) g.setAttribute(k, p.shared[k] as THREE.BufferAttribute);
   if (colours) g.setAttribute("color", paint(p, colours));
   g.userData.owner = "shared";
@@ -169,6 +239,20 @@ function piece(p: Part, sections: number[], who: PersonId, colours?: Record<numb
   m.name = p.name;
   m.castShadow = p.name !== "hair";
   m.receiveShadow = true;
+  return m;
+}
+
+const circlets = new Map<string, THREE.BufferGeometry>();
+/** The gold circlet as it lies on this head; it hangs on the head joint. */
+function circlet(b: Body, who: PersonId, light: boolean) {
+  const key = who + (light ? "/light" : "");
+  let g = circlets.get(key);
+  if (!g) {
+    circlets.set(key, (g = circletGeometry([b.body, b.hair], metres(b.frame), b.frame.at[b.frame.names.indexOf("Head")], light)));
+  }
+  const m = new THREE.Mesh(g, circletMaterial());
+  m.name = "circlet";
+  m.castShadow = m.receiveShadow = true;
   return m;
 }
 
@@ -203,7 +287,7 @@ export class Dressed extends PersonSkin {
 export async function fetchPerson(look: Partial<Look>, code: string, light: boolean) {
   const who = personOf(look), plan = cutFor(code);
   const [body, ...worn] = await Promise.all([loadBody(who, light), ...plan.suits.map((s) => loadSuit(s.id, light))]);
-  return { who, plan, body, worn };
+  return { who, plan, body, worn: worn.map((p) => skirt(p, body.frame)) };
 }
 
 /**
@@ -213,8 +297,10 @@ export async function fetchPerson(look: Partial<Look>, code: string, light: bool
 export async function dress(rig: Rig, look: Partial<Look>, code: string, light: boolean, still: () => boolean = () => true): Promise<Dressed | null> {
   const { who, plan, body, worn } = await fetchPerson(look, code, light);
   if (!still()) return null;
-  const colours = tints(look);
-  const plated = !plan.body.includes(BODY.tunic);
-  const drawn = [piece(body.body, plan.body, who, colours, plated ? body.frame : undefined), piece(body.hair, plan.hair, who, colours), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who))];
-  return new Dressed(rig, who, code, light, body.frame, drawn.filter((m) => !!m));
+  const colours = tints(look), [, chest, hands, legs, feet] = [0, 1, 2, 3, 4].map((i) => worn[plan.suits.findIndex((s) => s.id === SUITS[code[i]]?.id)] as Part | undefined);
+  const fits = overAndUnder(code, who, body, { chest, hands, legs, feet }, light);
+  const drawn = [piece(body.body, plan.body, who, colours, fits.own), piece(body.hair, plan.hair, who, colours), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who, undefined, worn[i] === chest ? fits.chest : undefined))];
+  const person = new Dressed(rig, who, code, light, body.frame, drawn.filter((m) => !!m));
+  if (plan.circlet) person.bones.find((b) => b.name === "mixamorigHead")?.add(circlet(body, who, light));
+  return person;
 }

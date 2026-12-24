@@ -67,9 +67,11 @@ export default defineConfig({
         manualChunks(id) {
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game. The trees and flax to cut go with them.
-          if (/\/src\/game\/(world\/hearthfen-[^/]+|(world|data)\/second-bell|systems\/timber|woodcutting|fibre)\.ts$/.test(id)) return "hearthfen";
+          if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble)|woodcutting|fibre)\.ts$/.test(id)) return "hearthfen";
           // its people: their rounds, their evening, their name plates and their bodies
           if (/\/src\/game\/(play\/(village-[^/]+|npc-plates)|engine\/crowd)\.ts$/.test(id)) return "hearthfen";
+          // The fire library is third-party and seldom changes: its own cached chunk, loaded with the game as before.
+          if (id.includes("/src/game/vendor/patch-fire/")) return "patch-fire";
           // The ore seams' packed rocks and spoil tub: data alone, for the same reason.
           if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";

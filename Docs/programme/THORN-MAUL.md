@@ -6,28 +6,22 @@ thorns and gold collars. Looks only: item id, numbers, saves, server and reach a
 
 It shows in the hand, on the back, in first person and in Bram's own grip, because all of them ask `weaponModel`. Its icon shows on the bag, hotbar, status panel and reward card.
 
-## Seam
+## In the game
 
-The files are all new, and nothing uses them until, from `web/`:
-
-    node scripts/thorn-maul/seam.mjs --write
-
-It adds three imports and four lines to `weapons.ts`, three imports and four lines to `icons.tsx`, copies the four models to
-`public/models/` and appends their rows to `ASSET_REGISTER.csv`. The test fails if an anchor moves.
-It needs nothing from the Warden trail or its missions and can merge alone.
+`weapons.ts` and `icons.tsx` ask for each by its item id; `own-look.test.ts` fails if one is left out.
 
 ## The Heartwood Hatchet
 
 Bram also drops `mat_bram_heartwood`, which only a blacksmith's station makes into `wpn_heartwood_axe`. That was drawn as
 the plain axe. Now it is red heartwood wrapped in moss under a hooked iron blade, with a warm coal in the eye: in the
-hand, on the back, in first person and in the bag. Looks only, through the same seam. The last leg of the Warden trail
+hand, on the back, in first person and in the bag. Looks only. The last leg of the Warden trail
 (`WARDEN-TRAIL.md`) leads the player to the smith who makes it.
 
 ## Cookie's Blade and Cookie's Pickaxe
 
 Both are Cookie's reward, and their shipped text promises "painted wood over brass" and "brass head, nursery-red haft".
 They were a red strip and the copper pick recoloured. Now they are a wind-up toy's things: chipped red boards edged in
-brass, a clock gear with a keyhole in the guard and on the pick's head, a winding key for a pommel. Same seam, looks only.
+brass, a clock gear with a keyhole in the guard and on the pick's head, a winding key for a pommel. Looks only.
 
 ## Not covered: other players' screens
 

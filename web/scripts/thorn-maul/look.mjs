@@ -1,5 +1,5 @@
 // Bram's Thorn Maul in the real game on the local realm: the bag, the hand, the back, first person and Bram's grip.
-// Needs seam.mjs --write first (without it this pictures the plain mace, for the comparison: BEFORE=1 skips the checks).
+// first (without it this pictures the plain mace, for the comparison: BEFORE=1 skips the checks).
 //   npm run mp:build && node scripts/thorn-maul/look.mjs <screenshot folder>     PHONE=1, QUALITY=low|medium|high, PORT_OFFSET=n
 import assert from "node:assert/strict";
 import { join } from "node:path";

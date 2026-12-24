@@ -96,6 +96,9 @@ export function crownsUpwind(wood: THREE.Object3D, x: number, z: number, floor: 
   return [...best.values()];
 }
 
+/** The tree's own model stands on the node's spot, among everything else in the zone; it loads late, and may never. */
+const treeAt = (n: ChopTree) => n.mesh?.parent?.children.find((o) => o !== n.mesh && !(o as THREE.InstancedMesh).isInstancedMesh && Math.abs(o.position.x - n.x) < 0.01 && Math.abs(o.position.z - n.z) < 0.01);
+
 type State = "crown" | "falling" | "lying" | "hand" | "taken";
 /** `t`: seconds in this state; `grown`: how far on it is while it hangs. */
 type Limb = { state: State; t: number; grown: number; landed: boolean; timed: boolean; x: number; y: number; z: number; yaw: number; size: number; rest: THREE.Quaternion; hang: THREE.Quaternion };
@@ -123,6 +126,11 @@ export class Windfall {
   private watched = 0;
   private front = 1;
   private seen = false;
+  /** the tree itself: how it was planted, how far over it leans (radians) and how fast it is going */
+  private tree: { model: THREE.Object3D; stood: THREE.Quaternion } | null = null;
+  private among = -1;
+  private lean = 0;
+  private swing = 0;
   private readonly ground: (x: number, z: number) => number;
   private readonly fx: Pick<ChopFx, "burst" | "dropped">;
 
@@ -132,6 +140,10 @@ export class Windfall {
   }
 
   enter(node: ChopTree | null, left: (n: ChopTree) => number) {
+    this.tree?.model.quaternion.copy(this.tree.stood);
+    this.tree = null;
+    this.among = -1;
+    this.lean = this.swing = 0;
     this.node = node;
     this.limbs.length = 0;
     this.crowns = [];
@@ -171,6 +183,7 @@ export class Windfall {
     this.gust(dt, near, hero);
     this.shed(left, wait, away, near);
     this.keepTime(left, wait, dt);
+    this.bend(dt, near);
     const show = size(away);
     let any = false;
     this.limbs.forEach((l, i) => {
@@ -211,6 +224,23 @@ export class Windfall {
     }
   }
 
+  /** The tree gives with the wind that its neighbours stand in, a whole trunk at a time, and springs back when a limb goes. */
+  private bend(dt: number, near: boolean) {
+    const n = this.node!, among = n.mesh?.parent?.children.length ?? 0;
+    if (!this.tree && among !== this.among) {
+      this.among = among;
+      const model = treeAt(n);
+      if (model) this.tree = { model, stood: model.quaternion.clone() };
+    }
+    if (!near) return;
+    const step = Math.min(dt, 0.05), push = Math.min(1.6, shared.wind.value) * (0.008 + 0.05 * this.front);
+    this.swing += ((push - this.lean) * 16 - this.swing * 2.6) * step;
+    this.lean += this.swing * step;
+    if (!this.tree) return;
+    // over the way the wind goes: about the level line across it
+    this.tree.model.quaternion.setFromAxisAngle(way.set(WIND_DIR[1], 0, -WIND_DIR[0]), this.lean).multiply(this.tree.stood);
+  }
+
   /** Lets go of the next limb, if it is time. */
   private shed(left: number, wait: number, away: number, near: boolean) {
     const n = this.node!, down = this.limbs.filter((l) => l.state === "falling" || l.state === "lying").length;
@@ -223,6 +253,7 @@ export class Windfall {
     if (!l) return;
     Object.assign(l, { state: "falling", t: 0, grown: 1, landed: false, timed: false });
     this.since = 0;
+    this.swing -= 0.11;
     if (near) this.fx.burst(9, n.x + (l.x - n.x) * 0.6, n.y + HIGH, n.z + (l.z - n.z) * 0.6, 1.4, 0xb9862e, 1.9, 0.13, { up: 0.3, grav: 1.5, drag: 1.6 });
   }
 
@@ -263,7 +294,8 @@ export class Windfall {
     if (l.state === "taken") return 1 - ease(l.t / 0.5);
     if (l.state === "crown" || (l.state === "falling" && l.t < DROP)) {
       const k = l.state === "crown" ? 0 : l.t / DROP, sway = gustFront(n.x, n.z, shared.time.value) * Math.sin(shared.time.value * 6.3 + l.yaw) * 0.12;
-      p.set(n.x + (l.x - n.x) * (0.55 + 0.45 * k), l.y + (n.y + HIGH - l.y) * (1 - k * k), n.z + (l.z - n.z) * (0.55 + 0.45 * k));
+      const over = this.lean * HIGH * (1 - k); // it hangs from a tree that is leaning
+      p.set(n.x + (l.x - n.x) * (0.55 + 0.45 * k) + WIND_DIR[0] * over, l.y + (n.y + HIGH - l.y) * (1 - k * k), n.z + (l.z - n.z) * (0.55 + 0.45 * k) + WIND_DIR[1] * over);
       // it swings level as it falls and rolls once on the way
       q.copy(l.hang).slerp(l.rest, ease(k)).multiply(tip.setFromAxisAngle(X, k * Math.PI * 2 + (k ? 0 : sway)));
       return l.state === "crown" ? ease(l.grown) : 1;

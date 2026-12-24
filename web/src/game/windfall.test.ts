@@ -169,3 +169,32 @@ test("windfall: walking up in the middle of a gust, the limb waits for the next,
   while (g.count("falling") === 0 && t < 30) { g.step(); t += 1 / 30; }
   assert.ok(t >= LEAD && t < 20, `${t.toFixed(1)} s`);
 });
+
+test("windfall: the tree leans downwind with the gust, stands up again in the calm, and is left as it was planted", () => {
+  calm();
+  const { wood, node: tree } = canopy(), model = new THREE.Group();
+  const w = new Windfall(() => 0, { burst() {} }), hero = { x: node.x, y: 0, z: node.z - 3 }, top = new THREE.Vector3();
+  let least = 9, most = -9, inGust = 0, was = 0, fastest = 0;
+  const step = () => { shared.time.value += 1 / 30; w.update(1 / 30, () => 3, () => 0, hero, () => 1, () => {}); };
+  w.enter(tree, () => 3);
+  step(); // its model has yet to load
+  model.position.set(node.x, 0, node.z);
+  model.rotation.y = 1.1;
+  const planted = model.quaternion.clone();
+  wood.add(model);
+  for (let i = 0; i < 1200; i++) {
+    step();
+    top.set(0, 1, 0).applyQuaternion(model.quaternion);
+    const over = top.x * WIND_DIR[0] + top.z * WIND_DIR[1];
+    assert.ok(Math.abs(top.x * WIND_DIR[1] - top.z * WIND_DIR[0]) < 1e-6, "straight downwind");
+    if (i) fastest = Math.max(fastest, Math.abs(over - was));
+    was = over;
+    least = Math.min(least, over);
+    if (over > most) { most = over; inGust = gustFront(node.x, node.z, shared.time.value); }
+  }
+  assert.ok(most > 0.035 && most < 0.11, `leans ${most.toFixed(3)}`);
+  assert.ok(inGust > 0.4 && least < 0.02, "in the gust, not in the calm");
+  assert.ok(fastest < 0.01, "never jerks");
+  w.enter(null, () => 0);
+  assert.ok(model.quaternion.angleTo(planted) < 1e-6);
+});

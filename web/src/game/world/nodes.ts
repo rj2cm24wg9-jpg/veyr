@@ -8,6 +8,8 @@ import { ZONES } from "../data/zones.ts";
 import { NODE_DEFS, type NodeData, type NodeKind } from "../data/world.ts";
 import type { Colliders } from "./collide";
 import { seamNodes } from "./mining";
+import { NodeBatch } from "./node-batch";
+import { lowTier } from "../engine/lowTier";
 import type { Ore, Seam } from "../data/mining";
 
 /** A gatherable node in a scene: its data, where it stands, and the mesh that shrinks as it is spent. */
@@ -16,6 +18,8 @@ export type SeamNode = NodeSpot & { kind: Ore; seam: Seam; showDamage: (left: nu
 export type NodeDef = SeamNode | (NodeSpot & { kind: NodeKind; seam?: undefined; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void });
 
 const nodeMat = surface({ vertexColors: true });
+/** the same, for the batch alone: one material drawn both ways would change its program back and forth every frame */
+const batchMat = nodeMat.clone();
 
 /**
  * Builds one node's mesh at world (x, z). Shared by every zone builder so a coal seam looks
@@ -175,6 +179,10 @@ export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: k
     const y = groundAt(x, d.z);
     if (d.kind === "wood") trees.push({ d, x, y, z: d.z });
     else out.push(makeNode(M, root, col, d, x, d.z, y));
+  }
+  if (lowTier()) {
+    const loose = out.flatMap((n) => (n.seam ? [] : n.mesh.children)).filter((o): o is THREE.Mesh<THREE.BufferGeometry> => (o as THREE.Mesh).material === nodeMat);
+    if (loose.length > 1) root.add(new NodeBatch(loose, batchMat));
   }
   out.push(...treeNodes(M, root, col, trees));
   return [...out, ...seamNodes(root, zone, groundAt, col)];

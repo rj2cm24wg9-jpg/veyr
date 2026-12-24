@@ -2983,7 +2983,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), findMat.brass);
       lock.position.set(0, 0.4, 0.3);
       root.add(box, pivot, lock);
-      batchStarterProp(root, [...fittings, lock], quality, W02 && f.zone === "over");
+      batchStarterProp(root, [...fittings, lock], quality, true);
       lid = pivot;
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 1.0;
@@ -3009,8 +3009,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         wall.add(nug);
         orePieces.push(nug);
       }
-      batchStarterProp(wall, rocks, quality, W02 && f.zone === "over");
-      batchStarterProp(wall, orePieces, quality, W02 && f.zone === "over");
+      batchStarterProp(wall, rocks, quality, true);
+      batchStarterProp(wall, orePieces, quality, true);
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
@@ -3025,7 +3025,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
       root.add(slab, foot);
-      batchStarterProp(root, [slab, foot], quality, W02 && f.zone === "over");
+      batchStarterProp(root, [slab, foot], quality, true);
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }
@@ -3089,7 +3089,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         root.add(wheel);
         cart.push(wheel);
       }
-      batchStarterProp(root, cart, quality, W02 && e.zone === "over");
+      batchStarterProp(root, cart, quality, true);
       glow.position.y = 1.6;
     } else {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 0.35), findMat.stone);
@@ -3320,7 +3320,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function deferInstancedMeshes(root: THREE.Object3D) {
     root.traverse((o) => {
       const mesh = o as THREE.InstancedMesh;
-      if (mesh.isInstancedMesh && tagOf(mesh).owner !== "shared") deferDispose(mesh);
+      if ((mesh.isInstancedMesh || (o as THREE.BatchedMesh).isBatchedMesh) && tagOf(mesh).owner !== "shared") deferDispose(mesh);
     });
   }
 

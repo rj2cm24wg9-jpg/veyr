@@ -497,23 +497,52 @@ export const fernTex = () =>
     }
   }, { repeat: false });
 
+/** Ripe wheat, under 3 mm a pixel: ears of paired grains with whiskers, nodding on thin stalks among dry blades. */
 export const wheatTex = () =>
-  make("wheat", 128, 256, (g, w, h, r) => {
+  make("wheat", 512, 512, (g, w, h, r) => {
     g.clearRect(0, 0, w, h);
-    for (let i = 0; i < 26; i++) {
-      const x = 8 + r() * (w - 16);
-      const top = 20 + r() * 60;
-      const v = 0.8 + r() * 0.35;
-      g.strokeStyle = rgb(170 * v, 146 * v, 80 * v);
-      g.lineWidth = 2;
+    // too faint to be drawn close by (the material's alphaTest); far off, where a stalk is thinner than a pixel, it keeps the field standing
+    g.fillStyle = "rgba(174,152,102,0.2)";
+    g.fillRect(0, 120, w, h - 120);
+    g.lineCap = "round";
+    for (let i = 0; i < 46; i++) {
+      const v = 0.62 + (i / 46) * 0.36 + r() * 0.12, x = 16 + r() * (w - 32), lean = (r() - 0.5) * 44, top = 78 + r() * 84;
+      g.strokeStyle = rgb(176 * v, 156 * v, 106 * v);
+      g.lineWidth = 3.2;
       g.beginPath();
       g.moveTo(x, h);
-      g.quadraticCurveTo(x + (r() - 0.5) * 10, (top + h) / 2, x + (r() - 0.5) * 8, top);
+      g.quadraticCurveTo(x, (top + h) / 2, x + lean, top);
       g.stroke();
-      g.fillStyle = rgb(206 * v, 170 * v, 92 * v);
-      g.beginPath();
-      g.ellipse(x, top, 3.2, 12, (r() - 0.5) * 0.4, 0, Math.PI * 2);
-      g.fill();
+      if (r() < 0.7) {
+        const y = h * (0.45 + r() * 0.45), out = (r() < 0.5 ? -1 : 1) * (34 + r() * 40), up = 30 + r() * 50;
+        g.fillStyle = rgb(160 * v, 146 * v, 100 * v);
+        g.beginPath();
+        g.moveTo(x - 2, y);
+        g.quadraticCurveTo(x + out * 0.4, y - up, x + out, y - up * 0.35);
+        g.quadraticCurveTo(x + out * 0.45, y - up + 9, x + 2, y + 9);
+        g.fill();
+      }
+      // the ear: grains in pairs up a stem that nods over
+      let a = Math.atan2(top - (top + h) / 2, lean), px = x + lean, py = top;
+      const nod = (lean < 0 ? -1 : 1) * (0.02 + r() * 0.11);
+      for (let k = 0; k < 9; k++, a += nod) {
+        const fat = k < 1 || k > 7 ? 0.75 : 1;
+        for (const side of [-1, 1]) {
+          const gx = px - Math.sin(a) * 2.9 * side, gy = py + Math.cos(a) * 2.9 * side, t = v * (side * nod > 0 ? 0.84 : 1.06);
+          g.strokeStyle = rgb(204 * v, 180 * v, 126 * v);
+          g.lineWidth = 1.1;
+          g.beginPath();
+          g.moveTo(gx, gy);
+          g.lineTo(gx + Math.cos(a + side * 0.34) * 23, gy + Math.sin(a + side * 0.34) * 23);
+          g.stroke();
+          g.fillStyle = rgb(214 * t, 182 * t, 118 * t);
+          g.beginPath();
+          g.ellipse(gx, gy, 5.2 * fat, 2.9 * fat, a + side * 0.42, 0, Math.PI * 2);
+          g.fill();
+        }
+        px += Math.cos(a) * 5.4;
+        py += Math.sin(a) * 5.4;
+      }
     }
   }, { repeat: false });
 

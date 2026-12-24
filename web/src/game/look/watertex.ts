@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lowTier } from "../engine/lowTier.ts";
 
 /**
  * Pictures the water is made from, worked out in code: nothing to download. Each tiles, is built once on first use and is
@@ -78,16 +79,27 @@ export const pebbleTex = () => (pebbles ??= tile(pebblePixels(), 512, true));
 
 /** How deep still water stands over a stretch of land. `at` is (x, z) of its corner and one over its size, for the shader. */
 export type DepthMap = { map: THREE.DataTexture; at: THREE.Vector4 };
+/** Something stands in the water here: floating weed gathers round it. Kept in the map's second channel; Low has none. */
+export function snagWeed({ map, at }: DepthMap, x: number, z: number, reach: number) {
+  const { data, width: n } = map.image as unknown as { data: Uint8Array; width: number };
+  if (map.format !== THREE.RGFormat) return;
+  const u = (x - at.x) * at.z * n - 0.5, v = (z - at.y) * at.w * n - 0.5, ru = reach * at.z * n, rv = reach * at.w * n;
+  for (let j = Math.max(0, Math.ceil(v - rv)); j <= Math.min(n - 1, v + rv); j++) for (let i = Math.max(0, Math.ceil(u - ru)); i <= Math.min(n - 1, u + ru); i++) {
+    const k = (j * n + i) * 2 + 1;
+    data[k] = Math.min(255, data[k] + 200 * Math.max(0, 1 - Math.hypot((i - u) / ru, (j - v) / rv)));
+  }
+  map.needsUpdate = true;
+}
 /** What the map can hold: from 1 m of dry ground above the water to 3 m of water. */
 export const DEPTHS = { dry: 1, span: 4 } as const;
 
 export function depthMap(box: { x: number; z: number; w: number; d: number }, level: number, heightAt: (x: number, z: number) => number, n = 256): DepthMap {
-  const px = new Uint8Array(n * n);
+  const fine = !lowTier(), per = fine ? 2 : 1, px = new Uint8Array(n * n * per);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const deep = level - heightAt(box.x + ((i + 0.5) / n) * box.w, box.z + ((j + 0.5) / n) * box.d);
-    px[j * n + i] = Math.min(255, Math.max(0, ((deep + DEPTHS.dry) / DEPTHS.span) * 255));
+    px[(j * n + i) * per] = Math.min(255, Math.max(0, ((deep + DEPTHS.dry) / DEPTHS.span) * 255));
   }
-  const map = new THREE.DataTexture(px, n, n, THREE.RedFormat);
+  const map = new THREE.DataTexture(px, n, n, fine ? THREE.RGFormat : THREE.RedFormat);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.unpackAlignment = 1;
   map.needsUpdate = true;

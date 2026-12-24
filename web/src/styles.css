@@ -642,6 +642,52 @@ input {
 .vm-vbar.stam i {
   background: linear-gradient(180deg, #e8c060, #b88a30);
 }
+/* Spent stamina: ashen track and sign, pulsing, until any stamina returns. */
+.vm-vbar.stam.winded {
+  --sign-c: var(--muted);
+  background: linear-gradient(180deg, var(--moss), var(--ink));
+  box-shadow: inset 0 0 0 1px var(--muted);
+  animation: vm-winded 1.6s ease-in-out infinite;
+}
+.vm-vbar.stam.winded i {
+  background: var(--muted);
+}
+@keyframes vm-winded {
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-vbar.stam.winded { animation: none; }
+}
+/* Low health: the HP fill and sign pulse until health is back to 30% or the player is down. */
+.vm-vbar.hp.low {
+  --sign-c: var(--c-danger);
+  background: linear-gradient(180deg, var(--red), var(--ink));
+  box-shadow: inset 0 0 0 1px var(--c-danger);
+  animation: vm-hp-low 1.6s ease-in-out infinite;
+}
+.vm-vbar.hp.low i {
+  background: var(--red);
+}
+@keyframes vm-hp-low {
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-vbar.hp.low { animation: none; }
+}
+/* Spent ember: ashen track and sign, pulsing, until any ember returns. */
+.vm-vbar.mana.spent {
+  --sign-c: var(--muted);
+  background: linear-gradient(180deg, var(--moss), var(--ink));
+  box-shadow: inset 0 0 0 1px var(--muted);
+  animation: vm-winded 1.6s ease-in-out infinite;
+}
+.vm-vbar.mana.spent i {
+  background: var(--muted);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-vbar.mana.spent { animation: none; }
+}
 .vm-vbar.mana {
   height: 12px;
 }
@@ -1182,6 +1228,15 @@ input {
   bottom: 3px;
   color: #e4bd67;
   font-weight: 700;
+}
+/* The last of a consumable. Hunger amber (#d99a3a) with soot ink, so ×1
+   reads on the dark slot and on a selected one, apart from a plain gold count. */
+.vm-hot-count.is-last {
+  color: #2a1a0c;
+  background: #d99a3a;
+  border-radius: var(--r-xs);
+  padding: 0 2px;
+  line-height: 1.15;
 }
 @media (pointer: coarse), (max-width: 720px) {
   /* Touch / narrow screens: dock the bar along the top so it never covers the thumb cluster or stick. */
@@ -3868,6 +3923,32 @@ html.vm-sheet-page body {
 #root .vm-xp-row .vm-xp { flex: 1; }
 #root .vm-xp i { background: linear-gradient(90deg, #5a3a9a, #a67ae8); box-shadow: 0 0 6px rgba(166, 122, 232, 0.5); }
 #root .vm-xp-num { margin-left: 6px; }
+/* Almost the next level: antique-gold fill and XP tag. The bar width stays the fill percent.
+   The track carries the glow; the fill sits in an overflow clip, so a shadow on the fill alone would not show. */
+#root .vm-xp-row.near > span:first-child {
+  color: var(--gold);
+  text-shadow: 0 0 6px rgba(var(--gold-rgb), 0.55);
+  animation: vm-xp-near 2.4s ease-in-out infinite;
+}
+#root .vm-xp-row.near .vm-xp {
+  box-shadow: 0 0 6px rgba(var(--gold-rgb), 0.55);
+  animation: vm-xp-near 2.4s ease-in-out infinite;
+}
+#root .vm-xp-row.near .vm-xp i {
+  background: var(--gold);
+  box-shadow: 0 0 6px rgba(var(--gold-rgb), 0.7);
+}
+@keyframes vm-xp-near {
+  50% {
+    box-shadow: 0 0 10px rgba(var(--gold-rgb), 0.95);
+    text-shadow: 0 0 8px rgba(var(--gold-rgb), 0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .vm-xp-row.near > span:first-child,
+  #root .vm-xp-row.near .vm-xp,
+  #root .vm-xp-row.near .vm-xp i { animation: none; }
+}
 
 /* quest tracker */
 .vm-tracker {

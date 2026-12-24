@@ -4,7 +4,8 @@
  * and an old digging holds a place laid for two. All of it is optional: it gates nothing, and nothing here is an
  * item, a quest or a world flag. What a character has lived is kept in its codex (`sb`).
  */
-export const BEATS = ["bell", "bowl", "knocks", "lunch", "hand"] as const;
+import { CREEK } from "../world/layout.ts";
+export const BEATS = ["bell", "bowl", "edge", "knocks", "lunch", "lid", "home", "hand"] as const;
 export type Beat = (typeof BEATS)[number];
 type Lived = readonly string[] | undefined;
 const has = (sb: Lived, b: Beat) => !!sb?.includes(b);
@@ -41,6 +42,8 @@ export const answers = (kind: string, seam: boolean) => seam || kind === "copper
 
 /** The old digging on the village side of the creek, west of the footbridge, and the way its mouth faces. */
 export const DIGGING = { x: -14, z: 35.8, face: 2.5 } as const;
+/** Where the toy wheels let his tin's lid fall: in their ruts between the digging and the footbridge, off the road. */
+export const LID = { x: -5.5, z: 38.5 } as const;
 /** The miner's wife stands behind the table at the west house, facing the bell. */
 export const WIFE = { id: "miners_wife", x: -15.15, z: 0.11, face: 1.72 } as const;
 
@@ -57,13 +60,20 @@ export const WORDS = {
     "An old digging. Somebody sat here out of the wind and laid a place for two.",
     "Two cups. One heel of bread, gone to stone. No tin.",
     "Small wheels have marked the dirt, too narrow for a barrow. Toy wheels. They go north, uphill.",
+    "Something bright is caught in the ruts, back toward the footbridge.",
   ],
+  search: "You turn over the spoil in the wheel ruts.",
+  keep: "What you turned over will keep. Step back into the ring.",
+  found: "The lid of a lunch tin, dented, with a star scratched inside. Take it to the miner's wife.",
+  home: "She knows the star. She lays the lid on his stool.",
   hand: "A child's hand, in chalk, high on the miner's door. The same small hand as the one on the nursery wall.",
   nursery: "A child's hand, in chalk, low on the nursery wall.",
 } as const;
 
 /** What the miner's wife says, by what this character has lived and whether Cookie has fallen. */
 export function wifeLines(sb: Lived, cookieDown: boolean): string[] {
+  const lid = ["That's his star. He scratched it so nobody would walk off with his dinner.", "So the tin is still down there with him. You brought me this much. Thank you."];
+  if (has(sb, "home") && (!cookieDown || has(sb, "hand"))) return lid;
   if (cookieDown) return has(sb, "hand")
     ? ["I won't wash it off. Whoever she is, she can reach my door."]
     : ["The castle stopped, and in the morning there was a hand over my door. A child's. Look up."];
@@ -80,12 +90,34 @@ export function wifeLines(sb: Lived, cookieDown: boolean): string[] {
 export type StoryEntry = { id: Beat; name: string; text: string; lead?: string };
 
 /** The Journal's account, newest first. A lead is where to look next; it is dropped once it has been followed. */
+/** What the light stands over, step by step, and the line under the objective while it does (ui/FirstLoop.tsx). */
+export const LIGHT = {
+  copper: "Follow the light to the copper",
+  bank: "Follow the light to the slipped bank",
+  ruts: "Follow the light to the wheel ruts",
+  wife: "Take the lid to the miner's wife, by the light",
+} as const;
+export type LitStep = keyof typeof LIGHT;
+
+/** Whether Tanic has seen the knife and given Ember, as the screen last knew it (ui/ToyLead.tsx writes it). The talk ends
+ *  in Game.ts, so this is how the Journal's lead hears of it without a change there. */
+export const heard = { edge: false, pick: false };
+
+/** The copper rock nearest Hearthfen, on the creek's north bank: placed as world/overworld.ts places copper_0. */
+export const COPPER = (() => {
+  const [x, z] = CREEK.reduce((a, b) => (Math.abs(b[0]) < Math.abs(a[0]) ? b : a));
+  return { x, z: z + 2.3 };
+})();
+
 export function storyView(sb: Lived, cookieDown: boolean): StoryEntry[] {
   const all: StoryEntry[] = [
     { id: "bell", name: "The bell with no rope", text: "Somebody cut the rope of Hearthfen's bell. It rang anyway, once, and the sound came up out of the ground." },
     { id: "bowl", name: "The second bowl", text: "The miner's wife lays supper for two. When the mine goes quiet she takes one bowl away. She asked for his tin, if it is ever found." },
+    { id: "edge", name: "A sharp edge first", text: "Tanic looked at the knife, and spoke of what's knocking under the hill.", lead: has(sb, "knocks") ? undefined : "Carry a stone pick to the copper rock by the creek, and listen as it gives" },
     { id: "knocks", name: "Three knocks", text: "The rock gave way, and something underneath knocked three times.", lead: has(sb, "lunch") ? undefined : "The creek bank slipped, west of the footbridge north of Hearthfen" },
-    { id: "lunch", name: "A place laid for two", text: "An old digging by the creek. Two cups, one heel of bread, no tin. Toy wheels had marked the dirt.", lead: cookieDown ? undefined : "The wheel marks go north through the Giant Forest, up the hill" },
+    { id: "lunch", name: "A place laid for two", text: "An old digging by the creek. Two cups, one heel of bread, no tin. Toy wheels had marked the dirt.", lead: !has(sb, "lid") ? "Something bright is caught in the wheel ruts, between the digging and the footbridge" : undefined },
+    { id: "lid", name: "The lid of his tin", text: "A dented lid lay in the wheel ruts, a crooked star scratched inside it.", lead: has(sb, "home") ? undefined : "Take it to the miner's wife, at the west house" },
+    { id: "home", name: "On his stool", text: "She knew the star, and laid the lid on his stool. The tin itself is still below.", lead: cookieDown ? undefined : "The wheel marks go north through the Giant Forest, up the hill" },
     { id: "hand", name: "The same small hand", text: "A child's chalk hand on the nursery wall, and the same hand on the miner's door in Hearthfen." },
   ];
   return all.filter((e) => has(sb, e.id)).reverse();

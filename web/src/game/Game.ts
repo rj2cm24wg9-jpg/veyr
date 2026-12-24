@@ -83,6 +83,7 @@ import { signReads } from "./world/hearthfen-market";
 import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { createCampMeal, type CampMeal, type MealHud } from "./world/camp-meal";
+import { nightfall } from "./systems/first-dawn.ts";
 import { mealHeld } from "./systems/meal-loop.ts";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
@@ -94,7 +95,7 @@ import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
-import type { SeamNode } from "./world/nodes";
+import { joinNodes, type SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
@@ -2515,6 +2516,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
+    joinNodes(world.root, world.nodes);
+    addFarSmall(world.root);
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();
@@ -2674,6 +2677,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
+        addFarSmall(b.root);
         addFireAnchors(z, b.root, b.fires);
         if (b.glows.length) {
           const gl = buildGlows(b.glows, pxScale, glowI);
@@ -3038,7 +3042,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), findMat.brass);
       lock.position.set(0, 0.4, 0.3);
       root.add(box, pivot, lock);
-      batchStarterProp(root, [...fittings, lock], quality, f.zone === "over");
+      batchStarterProp(root, [...fittings, lock], quality, true);
       lid = pivot;
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 1.0;
@@ -3064,8 +3068,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         wall.add(nug);
         orePieces.push(nug);
       }
-      batchStarterProp(wall, rocks, quality, f.zone === "over");
-      batchStarterProp(wall, orePieces, quality, f.zone === "over");
+      batchStarterProp(wall, rocks, quality, true);
+      batchStarterProp(wall, orePieces, quality, true);
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
@@ -3080,7 +3084,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
       root.add(slab, foot);
-      batchStarterProp(root, [slab, foot], quality, f.zone === "over");
+      batchStarterProp(root, [slab, foot], quality, true);
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }
@@ -3144,7 +3148,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         root.add(wheel);
         cart.push(wheel);
       }
-      batchStarterProp(root, cart, quality, e.zone === "over");
+      batchStarterProp(root, cart, quality, true);
       glow.position.y = 1.6;
     } else {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 0.35), findMat.stone);
@@ -3372,10 +3376,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  /** Low leaves out what the haze has all but taken; without its file, everything is drawn as before */
+  const addFarSmall = (land: THREE.Object3D) => void import("./engine/far-small").then(({ FarSmall }) => land.add(new FarSmall(land, () => canvas.height)), () => {});
   function deferInstancedMeshes(root: THREE.Object3D) {
     root.traverse((o) => {
       const mesh = o as THREE.InstancedMesh;
-      if (mesh.isInstancedMesh && tagOf(mesh).owner !== "shared") deferDispose(mesh);
+      if ((mesh.isInstancedMesh || (o as THREE.BatchedMesh).isBatchedMesh) && tagOf(mesh).owner !== "shared") deferDispose(mesh);
     });
   }
 
@@ -6114,7 +6120,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!meal || !world) return;
     const at = world.anchors.gladeCamp;
     const line = meal.tick(dt, {
-      night: isNightHour(hour),
+      night: nightfall(hour),
       key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
       full: roomFor(items, "cons_roast") < 1,
       held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),
@@ -10217,7 +10223,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const m = o as THREE.InstancedMesh;
         if (!m.isMesh || !m.geometry) return;
         const g = m.geometry;
-        const per = (g.index ? g.index.count : g.attributes.position?.count ?? 0) / 3;
+        const per = Math.min((g.index ? g.index.count : g.attributes.position?.count ?? 0) - g.drawRange.start, g.drawRange.count) / 3;
         const inst = m.isInstancedMesh ? m.count : 1;
         let name = o.name;
         for (let q = o.parent; !name && q; q = q.parent) name = q.name && q.name + ">";

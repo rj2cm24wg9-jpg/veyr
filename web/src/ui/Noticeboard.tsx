@@ -86,7 +86,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [dressed] = useState(() => !!worn && ["new", "read", "done"].includes(boardRead(capOf(who))));
   // the morning after the first supper: the castle notice is new, and taken from here
   const morning = useBoardRead(dawnOf(who));
-  const [fresh] = useState(() => ["new", "read"].includes(boardRead(dawnOf(who))) && quiet && notices.some((n) => n.id === CASTLE_ID && n.state !== "done"));
+  const [fresh] = useState(() => boardRead(dawnOf(who)) === "read" && quiet && notices.some((n) => n.id === CASTLE_ID && n.state !== "done"));
   const take = () => { morning.mark("done"); api.follow(CASTLE_ID); api.press("close"); };
   const beaten = notices.some((n) => n.id === CASTLE_ID && n.state === "done");
   const [sixth] = useState(() => beaten && ["new", "done"].includes(boardRead(castleOf(who))));

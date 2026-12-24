@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { GameApi, Hud } from "../game/Game";
-import { RESTED_TOAST, TAKEN_MS, dawnBegins, dawnCard } from "../game/systems/first-dawn.ts";
+import { RESTED_TOAST, TAKEN_MS, dawnBegins, dawnCard, nightfall, nightPassed } from "../game/systems/first-dawn.ts";
 import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
-import { CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
+import { CASTLE_ROAD, CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
 import { capLoop, capTime, castleStep, sparePiece, wornPiece } from "../game/systems/cap-loop.ts";
 import { copperLoop } from "../game/systems/copper-loop.ts";
 import { BRAMBLE_ID, brambleLoop, brambleTaken } from "../game/systems/bramble-loop.ts";
@@ -12,8 +12,9 @@ import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { pathLost } from "../game/systems/lost-path.ts";
-import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
-import { capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
+import { LIGHT } from "../game/data/second-bell.ts";
+import { setFitting, setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsake } from "../game/world/loop-mark-spot";
+import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { ToyLead } from "./ToyLead";
 import "./first-loop.css";
@@ -90,9 +91,12 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const card = morning ?? errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
   const ate = hud.meal?.stage === "done";
   useEffect(() => { if (dawnBegins(dawn, ate, castleAhead)) markDawn("new"); }, [dawn, ate, castleAhead, markDawn]);
-  // slept: the board is next even if the shared clock would not move for one sleeper
-  const slept = dawn === "new" && hud.toast === RESTED_TOAST;
-  useEffect(() => { if (slept) markDawn("read"); }, [slept, markDawn]);
+  // the board is next only once a night has passed
+  const { state: seen, mark: markSeen } = useBoardRead(nightOf(who));
+  const falling = dawn === "new" && nightfall(hud.hour);
+  useEffect(() => { if (falling) markSeen("read"); }, [falling, markSeen]);
+  const woke = dawn === "new" && nightPassed({ hour: hud.hour, night: hud.night, seen: seen === "read", slept: hud.toast === RESTED_TOAST });
+  useEffect(() => { if (woke) markDawn("read"); }, [woke, markDawn]);
   useEffect(() => {
     if (dawn !== "done") return;
     const t = setTimeout(() => markDawn("over"), TAKEN_MS);
@@ -142,7 +146,17 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { setLoopMark(target); }, [target]);
   useEffect(() => { if (target === "goal" && hud.bearing !== null) setLoopGoal({ ang: hud.bearing + hud.camYaw, dist: hud.dist }); }, [target, hud]);
   useEffect(() => () => setLoopMark(null), []);
-  if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
+  const sought = hud.objective === CASTLE_ROAD;
+  useEffect(() => { setWaymark(sought); }, [sought]);
+  useEffect(() => () => setWaymark(false), []);
+  // the first real gear, shown off where it was made for as long as the news of it is fresh
+  const armed = edge === "done", capped = cap === "done";
+  useEffect(() => { setFitting("sword", armed); }, [armed]);
+  useEffect(() => { setFitting("cap", capped); }, [capped]);
+  useEffect(() => () => { setFitting("sword", false); setFitting("cap", false); }, []);
+  // where the Second Bell's light stands, under whatever else is in hand: first-loop.css shows the one that is lit
+  const light = Object.entries(LIGHT).map(([step, line]) => <span key={step} className="vm-lit-way" data-step={step}>{line}</span>);
+  if (!card) return <>{children}{light}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
   return (
     <>
@@ -178,6 +192,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
       </div>
       <span className="vm-loop-sr" role="status">{done ? card.title : `Step ${card.step} of ${card.of}: ${card.title}`}</span>
     </div>
+    {light}
     <ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} />
     </>
   );

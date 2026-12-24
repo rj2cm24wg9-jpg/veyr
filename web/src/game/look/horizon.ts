@@ -56,3 +56,21 @@ export function ridges(cx: number, cz: number, list: readonly Ridge[], open: (x:
   g.setIndex(idx);
   return g;
 }
+
+/**
+ * The far woods take the haze of the hour like all the land in front of them. Their way through it is counted short, or a
+ * ridge half a kilometre off would never show: on a clear day a third of the nearest and two thirds of the last is haze,
+ * and in a storm they go.
+ */
+export const HAZE_SHARE = 0.6;
+export function ridgeMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <fog_vertex>", `#include <fog_vertex>
+#ifdef USE_FOG
+	vAirRay *= ${HAZE_SHARE};
+#endif`);
+  };
+  m.customProgramCacheKey = () => "ridges";
+  return m;
+}

@@ -6,7 +6,7 @@ import { WATER, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fer
 import type { Mats } from "../engine/materials";
 import { lowTier, starterScatter } from "../engine/lowTier";
 import { bouldersOf, bushesOf, logsOf, stand, stumpsOf } from "../look/grove";
-import { ridges } from "../look/horizon";
+import { ridgeMaterial, ridges } from "../look/horizon";
 import { dressNode } from "../look/crag";
 import { Woodland } from "../look/woodland";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
@@ -1060,11 +1060,14 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     mountain(-220, 1100, 200, 230, true, 2);
     mountain(700, -200, 260, 120, false, 5);
     // wooded ridges all round, one behind another, open only where Harrenvale stands
-    far.add(new THREE.Mesh(ridges(60, 70, [
+    const woods = tag(new THREE.Mesh(ridges(60, 70, [
       { far: 480, high: 78, tooth: 6.5, color: new THREE.Color(0x6f8088), seed: 3 },
       { far: 390, high: 50, tooth: 5.2, color: new THREE.Color(0x4f6256), seed: 2 },
       { far: 310, high: 28, tooth: 4.2, color: new THREE.Color(0x35492f), seed: 1 },
-    ], (x, z) => x > 300 && Math.abs(z - 60) < 170)));
+    ], (x, z) => x > 300 && Math.abs(z - 60) < 170), ridgeMaterial()), "sky");
+    woods.name = "far-woods";
+    woods.frustumCulled = false;
+    root.add(woods);
     const farMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
     hazeMats.push(farMat);
     const baked = tag(flatten(far, farMat), "sky");

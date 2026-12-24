@@ -4734,6 +4734,6 @@ html.vm-sheet-page body {
 #root .vm-panel.wide[aria-label="Journal"] { width: min(780px, 100%); }
 /* where the browser can tell how far a menu has been read, an arrow says there is more, and goes at the end */
 @supports (animation-timeline: scroll()) {
-  .vm-settings::after { content: "▾"; color: transparent; text-align: center; font-size: 18px; line-height: 56px; animation: vm-more linear both; animation-timeline: scroll(nearest); }
+  .vm-settings::after { content: "▾"; color: transparent; text-align: center; font-size: var(--fs-h4); line-height: 56px; animation: vm-more linear both; animation-timeline: scroll(nearest); }
 }
 @keyframes vm-more { 0%, 92% { color: var(--gold); } 100% { color: transparent; } }

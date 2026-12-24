@@ -88,7 +88,8 @@ import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
-import type { SeamNode } from "./world/nodes";
+import { joinNodes, type SeamNode } from "./world/nodes";
+import { FarSmall } from "./engine/far-small";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
@@ -2461,6 +2462,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
+    joinNodes(world.root, world.nodes);
+    world.root.add(new FarSmall(world.root, () => canvas.height));
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();
@@ -2620,6 +2623,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
+        b.root.add(new FarSmall(b.root, () => canvas.height));
         addFireAnchors(z, b.root, b.fires);
         if (b.glows.length) {
           const gl = buildGlows(b.glows, pxScale, glowI);

@@ -82,6 +82,23 @@ test("an amulet's jewel and silk hang behind the open left shoulder, clear of th
   }
 });
 
+test("the silver amulet and the gold one are told apart by outline, not only by colour", () => {
+  // the links on the far shoulder, and how wide the silk ends, both as a player behind sees them
+  const outline = (id: string) => {
+    const p = trinketMesh(id)!.geometry.getAttribute("position"), v = new THREE.Vector3(), low = new THREE.Box3().setFromBufferAttribute(p as THREE.BufferAttribute).min.y;
+    const foot = new THREE.Box3(), link = new THREE.Box3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      if (v.y < low + 0.03) foot.expandByPoint(v);
+      if (v.x < -0.15) link.expandByPoint(v);
+    }
+    return { foot: foot.max.x - foot.min.x, link: link.getSize(new THREE.Vector3()).x };
+  };
+  const silver = outline("trk_home_sapphire_amulet"), gold = outline("trk_home_ruby_amulet");
+  assert.ok(gold.foot > silver.foot * 2.5, `silk: gold ${gold.foot.toFixed(3)} m, silver ${silver.foot.toFixed(3)} m`);
+  assert.ok(gold.link > silver.link * 1.2, `links: gold ${gold.link.toFixed(3)} m, silver ${silver.link.toFixed(3)} m`);
+});
+
 test("the hound bell is big enough to know from behind", () => {
   const seen = facingBack("trk_hound_bell", (r, g, b) => r > b * 1.5 && g > b);
   assert.ok(seen > 150, `${seen.toFixed(0)} cm2 of brass faces back`);

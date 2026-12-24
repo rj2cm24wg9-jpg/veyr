@@ -1,5 +1,5 @@
 /**
- * The worn trinket, on the hero: Elspeth's hound bell swings from the belt, an amulet hangs from a jewelled collar worn over
+ * The worn trinket, on the hero: Elspeth's hound bell swings from the belt on Boe's collar, an amulet hangs from a jewelled collar worn over
  * the cloak, a ring is strapped to a cuff on the sword arm whose jewel stands clear of the cloak (and sits on the hand you see in first person). Made to be read from
  * behind on a phone, which is where the player looks from. Looks only: the item, its numbers and the save are untouched.
  *
@@ -16,10 +16,10 @@ type Bone = "hips" | "chest" | "handR";
 type Place = { bone: Bone; at: P; turn?: P; swings?: boolean };
 
 const SILK: P = [156, 102, 204];
-const GOLD: P = [188, 142, 66], SILVER: P = [186, 192, 200], BRONZE: P = [176, 122, 70], RED: P = [158, 46, 38];
+const GOLD: P = [188, 142, 66], SILVER: P = [186, 192, 200], BRONZE: P = [168, 110, 64], RED: P = [158, 46, 38];
 const GEMS: Record<string, [gem: P, lit: P, metal: P]> = {
   trk_home_amethyst_ring: [[134, 82, 196], [196, 156, 240], BRONZE],
-  trk_home_sapphire_amulet: [[44, 92, 190], [140, 182, 244], SILVER],
+  trk_home_sapphire_amulet: [[36, 82, 186], [92, 144, 232], SILVER],
   trk_home_ruby_amulet: [[176, 28, 42], [244, 120, 116], GOLD],
 };
 
@@ -74,9 +74,10 @@ function shape(id: string, bare = false): number[] {
   const s = new Shapes();
   if (id === "trk_hound_bell") {
     // Boe's red leather, a brass ring and the bell, hung from the belt at the origin: he was a very large hound
-    s.strap([0, 14, 0], [0, -66, 0], [0, 0, 1], 60, 14, RED);
-    s.strap([0, -54, 0], [0, -72, 0], [0, 0, 1], 70, 24, GOLD);
-    houndBell(s, 0, -58, 0, 82, 8);
+    // the collar itself, a closed loop drawn to a point by the weight, so that it is seen to be his and not a purse
+    s.strap([-58, 36, 0], [58, 36, 0], [0, 1, 0], 30, 24, RED);
+    for (const x of [-1, 1]) s.strap([x * 46, 40, 0], [x * 9, -70, 0], [x * 0.95, 0.32, 0], 36, 26, RED);
+    houndBell(s, 0, -58, 0, 82, 7);
     return dusk(s.rows);
   }
   const [gem, lit, metal] = GEMS[id];
@@ -88,27 +89,33 @@ function shape(id: string, bare = false): number[] {
     s.rows.push(...favour(id)); // last, so that TrinketWear can find it
     return dusk(s.rows);
   }
-  collar(s, gem, lit, metal);
+  collar(s, gem, lit, metal, id === "trk_home_ruby_amulet");
   return dusk(s.rows);
 }
 
 /** A livery collar: links of metal and enamel round the shoulders, over the cloak, the amulet before and its fellow stone behind. */
-function collar(s: Shapes, gem: P, lit: P, metal: P) {
-  const N = 12, wide = 29, enamel = gem.map((c) => c * 0.62) as unknown as P; // enamel is duller than the stone it matches
+// The two are told apart by their outline and not only their colour: silver is a narrow chain, a long drop and one slim ribbon;
+// gold, made later and dearer, is broad links, a six-sided jewel and a forked tail.
+function collar(s: Shapes, gem: P, lit: P, metal: P, rich: boolean) {
+  const N = 12, wide = rich ? 34 : 17, enamel = gem.map((c) => c * 0.62) as unknown as P; // enamel is duller than the stone it matches
   const at = (k: number): P => { const a = (2 * Math.PI * k) / N, front = Math.cos(a); return [Math.sin(a) * 178, 138 - 62 * front * front - (front < 0 ? 0 : 10 * front), front > 0 ? front * 172 : front * 196]; };
   const out = (k: number): P => { const a = (2 * Math.PI * k) / N; return unit([Math.sin(a) * 0.45, 0.25 + 0.9 * Math.sin(a) ** 2, Math.cos(a)]); };
   const edge = (k: number, side: number, up: number): P => { const t = unit([0, 1, 2].map((i) => at(k + 1)[i] - at(k - 1)[i]) as unknown as P), n = out(k); return along(at(k), [unit(cross(n, t)), side * wide], [n, up]); };
   for (let k = 0; k < N; k++) {
-    const paint = k % 2 ? enamel : metal;
-    s.quad(edge(k, -1, 0), edge(k + 1, -1, 0), edge(k + 1, 0, 12), edge(k, 0, 12), paint);
-    s.quad(edge(k, 0, 12), edge(k + 1, 0, 12), edge(k + 1, 1, 0), edge(k, 1, 0), paint);
+    // silver is lost against a steel breastplate, so its chain carries an unbroken blue edge; gold can afford whole links
+    const link = k % 2 ? enamel : metal, [top, foot] = rich ? [link, link] : [metal, enamel];
+    s.quad(edge(k, -1, 0), edge(k + 1, -1, 0), edge(k + 1, 0, 12), edge(k, 0, 12), foot);
+    s.quad(edge(k, 0, 12), edge(k + 1, 0, 12), edge(k + 1, 1, 0), edge(k, 1, 0), top);
   }
   // the quiver lies down the middle of the back and the bow across the right: the jewel behind hangs on the open left shoulder
-  for (const [k, w, h] of [[0, 40, 50], [N / 2 - 1, 54, 64]] as const) {
-    const n = out(k), low = along(at(k), [[0, -1, 0], h + 6], [n, 6]);
-    stone(s, low, n, 6, w * 1.3, h * 1.25, 9, metal, metal);
-    stone(s, along(low, [n, 9]), n, 6, w * 0.95, h * 0.95, 16, gem, lit);
-    if (k) s.strap(along(low, [[0, -1, 0], h * 0.85], [n, 12]), along(low, [[0, -1, 0], h + 120], [[0, 0, -1], 46]), [1, 0, 0], 58, 6, gem);
+  for (const [k, w, h] of rich ? [[0, 40, 50], [N / 2 - 1, 56, 66]] : [[0, 34, 62], [N / 2 - 1, 48, 92]]) {
+    const n = out(k), low = along(at(k), [[0, -1, 0], h + 6], [n, 6]), sides = rich && k ? 6 : 4;
+    stone(s, low, n, sides, w * 1.3, h * 1.25, 9, metal, metal);
+    stone(s, along(low, [n, 9]), n, rich && !k ? 5 : sides, w * 0.95, h * 0.95, 16, gem, lit);
+    if (!k) continue;
+    const tail = (x: number, from: number, to: number, w: number) => s.strap(along(low, [[0, -1, 0], from], [n, 12]), along(low, [[1, 0, 0], x], [[0, -1, 0], to], [[0, 0, -1], 46]), [1, 0, 0], w, 6, gem);
+    if (rich) for (const x of [-34, 34]) tail(x, h * 0.85, h + 128, 40);
+    else tail(0, h * 0.85, h + 118, 30);
   }
 }
 

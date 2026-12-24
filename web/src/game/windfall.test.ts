@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { shared } from "./engine/kit.ts";
-import { gustFront } from "./engine/wind.ts";
-import { DROP, LIMBS, PROMPT, SNAP, Windfall, limbGeo } from "./windfall.ts";
+import { WIND_DIR, gustFront } from "./engine/wind.ts";
+import { DROP, LEAD, LIMBS, PROMPT, SNAP, Windfall, crownsUpwind, limbGeo } from "./windfall.ts";
 import { Woodcutting, type ChopTree } from "./woodcutting.ts";
 
 const node = { id: "wood_0", kind: "wood", tier: 0, x: -9, y: 0, z: 35, max: 3 } as unknown as ChopTree;
@@ -120,4 +120,52 @@ test("windfall: the limbs take the log's place inside the woodcutting layer's on
   assert.ok(limbGeo().index!.count / 3 < 170);
   w.update(1 / 30, [], () => 3, () => 0, { x: -9, y: 0, z: 33 }, false);
   assert.equal(w.root.visible, false, "gone with the zone");
+});
+
+/** A line of crowns running upwind from the tree, baked the way the wood is: a trunk at the atlas corner and leaves off it. */
+function canopy() {
+  const pos: number[] = [], uv: number[] = [], [wx, wz] = WIND_DIR;
+  for (let up = 6; up <= 60; up += 6) for (const [y, u] of [[1, 0.012], [4, 0.012], [5, 0.3], [9, 0.3]])
+    for (let i = 0; i < 4; i++) { pos.push(node.x - wx * up, y, node.z - wz * up); uv.push(u, u); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute("aSway", new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1));
+  const wood = new THREE.Group(), mesh = new THREE.Group();
+  wood.add(new THREE.Mesh(g), mesh);
+  return { wood, node: { ...node, mesh } as unknown as ChopTree };
+}
+
+test("windfall: leaves come off the lowest boughs upwind, not off trunks, nor from the far side of the wood", () => {
+  const at = crownsUpwind(canopy().wood, node.x, node.z, 0);
+  assert.equal(at.length, 6);
+  assert.ok(at.every((c) => c.y === 5));
+});
+
+test("windfall: a gust is seen crossing the wood, crown by crown towards the tree, before it brings a limb down", () => {
+  calm();
+  const { node: tree } = canopy(), puffs: { up: number; t: number; vx: number; vz: number }[] = [];
+  const w = new Windfall(() => 0, { burst: (...a) => { const o = a[8] as { vx?: number; vz?: number }; if (o.vx) puffs.push({ up: Math.round(-((a[1] - node.x) * WIND_DIR[0] + (a[3] - node.z) * WIND_DIR[1])), t: shared.time.value, vx: o.vx, vz: o.vz! }); } });
+  const run = (hero: { x: number; y: number; z: number }) => { shared.time.value += 1 / 30; w.update(1 / 30, () => 3, () => 0, hero, () => 1, () => {}); };
+  w.enter(tree, () => 3);
+  for (let i = 0; i < 300; i++) run({ x: 200, y: 0, z: 0 });
+  assert.equal(puffs.length, 0, "nobody there to see it");
+  calm();
+  const hero = { x: node.x, y: 0, z: node.z - 3 };
+  let fell = 0;
+  for (let i = 0; i < 600 && !fell; i++) { run(hero); if (w.limbs.some((l) => l.state === "falling")) fell = shared.time.value; }
+  assert.ok(fell, "it did bring one down");
+  const last = puffs.filter((q) => q.t <= fell && q.t > fell - 4.5 && q.up >= 6).sort((a, b) => a.t - b.t);
+  // a ripple rides on the gust, so two crowns side by side may trade places; the front itself only ever comes nearer
+  for (const a of last) for (const b of last) if (a.up - b.up >= 12) assert.ok(a.t < b.t, `the crown ${a.up} m off goes before the one at ${b.up} m`);
+  assert.ok(last.length >= 5 && fell - last[0].t > 2, `seen ${(fell - last[0].t).toFixed(1)} s ahead`);
+  assert.ok(puffs.every((q) => q.vx * WIND_DIR[0] + q.vz * WIND_DIR[1] > 0), "blown downwind");
+});
+
+test("windfall: walking up in the middle of a gust, the limb waits for the next, which can be seen to come", () => {
+  while (gustFront(node.x, node.z, shared.time.value) < 0.9 * SNAP + 0.1) shared.time.value += 0.02;
+  const g = wood();
+  let t = 0;
+  while (g.count("falling") === 0 && t < 30) { g.step(); t += 1 / 30; }
+  assert.ok(t >= LEAD && t < 20, `${t.toFixed(1)} s`);
 });

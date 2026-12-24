@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { shared } from "./engine/kit.ts";
 import { rng } from "./engine/noise.ts";
-import { gustFront } from "./engine/wind.ts";
+import { WIND_DIR, gustFront } from "./engine/wind.ts";
 import { Shape, type Rgb } from "./shape.ts";
 import type { ChopFx, ChopTree } from "./woodcutting.ts";
 
@@ -18,6 +18,12 @@ export const DROP = 0.95;
 export const PROMPT = 0.2;
 /** They come down one after another, and a first one is left hanging for whoever walks up this close. */
 const APART = 0.55, NEAR = 15;
+/** Whoever is within sight has watched the wood this long before a gust brings a limb down, so its coming can be seen: it crosses about 10 m a second. */
+export const LEAD = 3;
+const SIGHT = 40;
+/** The crowns upwind that shed leaves as a gust reaches them: how far out, how far to each side, and how far apart. */
+const REACH_UP = 38, ASIDE = 11, CELL = 4, SHED = 0.25;
+const TURNED = [0xc98a24, 0xb8661c, 0xa89a3a, 0xd6a63c] as const;
 const HOP = 0.38, REACH = 2.8;
 
 const BARK: Rgb = [0.72, 0.64, 0.5], SOOT: Rgb = [0.1, 0.075, 0.06], TWIG: Rgb = [0.2, 0.12, 0.075], TORN: Rgb = [0.78, 0.5, 0.24];
@@ -65,6 +71,31 @@ export function limbGeo() {
   return s.done();
 }
 
+type Crown = { x: number; y: number; z: number; was: number; tone: number };
+
+/**
+ * Leaves in the crowns upwind of (x, z), one for each patch of canopy a few metres across, taken from the wood as it was
+ * built (world/overworld.ts bakes its trees into a few meshes, whose leaves sample the atlas off its corner).
+ */
+export function crownsUpwind(wood: THREE.Object3D, x: number, z: number, floor: number): { x: number; y: number; z: number }[] {
+  const best = new Map<string, { x: number; y: number; z: number }>(), [wx, wz] = WIND_DIR;
+  wood.updateWorldMatrix(true, true);
+  wood.traverse((o) => {
+    const g = (o as THREE.Mesh).isMesh && !(o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.Mesh).geometry : null, uv = g?.getAttribute("uv"), at = g?.getAttribute("position");
+    if (!uv || !at || !g!.getAttribute("aSway")) return;
+    for (let i = 0; i < at.count; i += 4) { // a leaf card has four corners
+      if (uv.getX(i) < 0.03) continue;
+      p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld);
+      const dx = p.x - x, dz = p.z - z, up = -(dx * wx + dz * wz), side = dx * wz - dz * wx;
+      if (up < 2 || up > REACH_UP || Math.abs(side) > ASIDE || p.y < floor + 3) continue;
+      const cell = `${Math.floor(up / CELL)},${Math.floor(side / CELL)}`, was = best.get(cell);
+      // the lowest boughs, where they show under the rest and leaves have least to fall through
+      if (!was || p.y < was.y) best.set(cell, { x: p.x, y: p.y, z: p.z });
+    }
+  });
+  return [...best.values()];
+}
+
 type State = "crown" | "falling" | "lying" | "hand" | "taken";
 /** `t`: seconds in this state; `grown`: how far on it is while it hangs. */
 type Limb = { state: State; t: number; grown: number; landed: boolean; timed: boolean; x: number; y: number; z: number; yaw: number; size: number; rest: THREE.Quaternion; hang: THREE.Quaternion };
@@ -78,12 +109,20 @@ const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * 
  * give and when there are more; this shows it. While the node is spent new limbs hang loose in the crown. The first comes
  * down on the last of the wait and lands just as it is over; the rest are there for the taking, and wait for a gust. So nothing
  * lies on the ground that cannot be gathered, and there is something there whenever it can.
+ *
+ * A gust is seen before it gets here: as it crosses the wood each crown in turn lets a few leaves go, downwind, until it
+ * reaches this tree.
  */
 export class Windfall {
   private node: ChopTree | null = null;
   readonly limbs: Limb[] = [];
   private left = 0;
   private since = 9;
+  private crowns: Crown[] = [];
+  /** seconds someone has had this tree in sight, the gust on it a moment ago, and whether that one was seen to come */
+  private watched = 0;
+  private front = 1;
+  private seen = false;
   private readonly ground: (x: number, z: number) => number;
   private readonly fx: Pick<ChopFx, "burst" | "dropped">;
 
@@ -95,7 +134,14 @@ export class Windfall {
   enter(node: ChopTree | null, left: (n: ChopTree) => number) {
     this.node = node;
     this.limbs.length = 0;
+    this.crowns = [];
+    this.watched = 0;
+    this.front = 1;
+    this.seen = false;
     if (!node) return;
+    const wood = node.mesh?.parent;
+    const own = [0, 1, 2].map((i) => ({ x: node.x + Math.sin(i * 2.1) * 0.9, y: node.y + HIGH + 0.4 * i, z: node.z + Math.cos(i * 2.1) * 0.9 }));
+    this.crowns = [...(wood ? crownsUpwind(wood, node.x, node.z, node.y) : []), ...own].map((c, i) => ({ ...c, was: 1, tone: TURNED[i % TURNED.length] }));
     this.left = Math.min(LIMBS, left(node));
     this.since = 9;
     // heaped about the foot of the tree, where a look finds the node, on the sides the undergrowth leaves open
@@ -118,10 +164,11 @@ export class Windfall {
   update(dt: number, leftOf: (n: ChopTree) => number, regrow: (id: string) => number, hero: { x: number; y: number; z: number }, size: (away: number) => number, put: (i: number, at: THREE.Matrix4 | null) => void) {
     const n = this.node;
     if (!n) return false;
-    const left = Math.min(LIMBS, leftOf(n)), wait = regrow(n.id), away = Math.hypot(n.x - hero.x, n.z - hero.z), near = away < 40;
+    const left = Math.min(LIMBS, leftOf(n)), wait = regrow(n.id), away = Math.hypot(n.x - hero.x, n.z - hero.z), near = away < SIGHT;
     for (let k = this.left; k > left; k--) this.take(hero);
     this.left = left;
     this.since += dt;
+    this.gust(dt, near, hero);
     this.shed(left, wait, away, near);
     this.keepTime(left, wait, dt);
     const show = size(away);
@@ -148,6 +195,22 @@ export class Windfall {
     return any;
   }
 
+  /** Follows the gust over the wood: leaves off each crown as it gets there, and whether the one on this tree was seen to come. */
+  private gust(dt: number, near: boolean, hero: { x: number; z: number }) {
+    const n = this.node!, now = shared.time.value, front = gustFront(n.x, n.z, now);
+    this.watched = near ? this.watched + dt : 0;
+    if (front < SNAP) this.seen = false;
+    else if (this.front < SNAP) this.seen = this.watched >= LEAD;
+    this.front = front;
+    const wind = Math.min(1.6, shared.wind.value), blow = { up: 0.3, grav: 0.9, drag: 0.35, vx: WIND_DIR[0] * 4.2 * wind, vz: WIND_DIR[1] * 4.2 * wind };
+    for (const c of this.crowns) {
+      const here = gustFront(c.x, c.z, now);
+      // specks close to, and no smaller than can be made out across the wood
+      if (near && wind > 0.3 && here >= SHED && c.was < SHED) this.fx.burst(5, c.x, c.y, c.z, 1.3, c.tone, 2.6, 0.055 + Math.min(40, Math.hypot(c.x - hero.x, c.z - hero.z)) * 0.0055, blow);
+      c.was = here;
+    }
+  }
+
   /** Lets go of the next limb, if it is time. */
   private shed(left: number, wait: number, away: number, near: boolean) {
     const n = this.node!, down = this.limbs.filter((l) => l.state === "falling" || l.state === "lying").length;
@@ -155,7 +218,7 @@ export class Windfall {
     if (spent ? down > 0 || wait <= 0 || wait > DROP - PROMPT : down >= left) return;
     // the wait is all but over, or there is wood to take and none on the ground: it comes down, gust or no gust
     const must = spent || down === 0;
-    if (!must && (this.since < APART || away > NEAR || gustFront(n.x, n.z, shared.time.value) < SNAP)) return;
+    if (!must && (this.since < APART || away > NEAR || !this.seen)) return;
     const l = this.limbs.find((o) => o.state === "crown");
     if (!l) return;
     Object.assign(l, { state: "falling", t: 0, grown: 1, landed: false, timed: false });

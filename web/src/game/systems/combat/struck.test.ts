@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AWAY, FLASH_TIME, Lanes, flashLevel, keepClear, matterOf, struckLook } from "./struck.ts";
-import { guardLine, heroGuard, noteCall, noteHealth, PARRY_WINDOW } from "../../combat/hero-guard.ts";
+import { guardLine, heroGuard, lightFor, noteCall, noteHealth, PARRY_WINDOW } from "../../combat/hero-guard.ts";
 
 test("flesh, plate and a guard are told apart", () => {
   const flesh = struckLook({ matter: matterOf("bandit") });
@@ -391,7 +391,7 @@ test("each answer lights its own button", () => {
   assert.match(css, /\.vm-cue-live\.is-now\.is-parry\) \.vm-block \{ box-shadow/, "the next blow's beat shows even while a riposte is open");
   assert.match(css, /\.vm-guard-read\.is-flee\) \.vm-dodge \{ box-shadow/);
   assert.match(css, /\.vm-guard-read\.is-open\):not\(:has\(\.vm-cue-live\.is-now\)\) \.vm-attack \{ box-shadow/);
-  assert.match(readFileSync(new URL("../../../ui/GuardRead.tsx", import.meta.url), "utf8"), /vm-cue-live is-\$\{heroGuard\.call\.wants\}\$\{heroGuard\.raise && heroGuard\.call\.at > heroGuard\.parryAt \? " is-now"/);
+  assert.match(readFileSync(new URL("../../../ui/GuardRead.tsx", import.meta.url), "utf8"), /vm-cue-live \$\{lightFor\(heroGuard\)\}/);
 });
 
 test("two stars at once are called in the order they land, each with its own beat", () => {
@@ -408,7 +408,7 @@ test("two stars at once are called in the order they land, each with its own bea
       if (t < wisp) calls.push(() => noteCall("parry", 0.3 + (0.7 * t) / wisp));
       if (bram - t <= LEAD + PARRY_WINDOW) calls.push(() => noteCall("parry", 0.6 + (0.4 * t) / bram));
       for (const call of bramFirst ? calls.reverse() : calls) call();
-      const beat = heroGuard.raise ? "raise" : "wait";
+      const beat = lightFor(heroGuard).includes("is-now") ? "raise" : "wait";
       if (beats.at(-1) !== beat) beats.push(beat);
       if (!struck && t > wisp) { noteHealth(100); noteHealth(90); struck = heroGuard.clock - heroGuard.miss.at < 0.01 ? heroGuard.miss.wants : "nobody"; }
     }
@@ -429,4 +429,20 @@ test("a banner thinned for a blow keeps its own fade, so it is never seen before
   const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8");
   assert.match(css, /body:has\(\.vm-cue-live\) \.vm-banner \{ filter: opacity\(0\.15\); \}/);
   assert.doesNotMatch(css, /\.vm-banner \{[^}]*[; {]opacity:[^}]*!important/);
+});
+
+test("the shield's light is on for the parry window, in time for a HUD drawn ten times a second, and out as the blow lands", () => {
+  heroGuard.clock += 100;
+  const on: number[] = [];
+  for (let t = 0; t < 1; t += 1 / 60) {
+    heroGuard.clock += 1 / 60;
+    if (t < 0.8) noteCall("parry", t / 0.8);
+    if (lightFor(heroGuard).includes("is-now")) on.push(0.8 - t);
+  }
+  assert.ok(on[0] >= PARRY_WINDOW + 0.08 && on[0] <= PARRY_WINDOW + 0.12, `comes on ${on[0]} s before the blow`);
+  assert.ok(on.at(-1)! > 0 && on.at(-1)! < 0.03, `goes out with it (${on.at(-1)})`);
+  // the one just parried is over, though its star is still drawn: the riposte has the light
+  heroGuard.clock += 1; noteCall("parry", 0.95); heroGuard.parryAt = heroGuard.clock;
+  assert.equal(lightFor(heroGuard), "");
+  heroGuard.parryAt = -99;
 });

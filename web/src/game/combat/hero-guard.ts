@@ -34,8 +34,8 @@ export const heroGuard = {
   rollAt: -99,
   /** the last blow the cue called (parry-cue.ts): what it wants, when it was last in the air, how full its mark was */
   call: { wants: "parry" as Answer, at: -99, progress: 0, aimed: false },
-  /** a shield raised this instant parries the blow called */
-  raise: false,
+  /** when the blow called lands, by its own mark */
+  lands: -99,
   raisedAt: -99,
   blockAt: -99,
   /** the last blow answered wrongly */
@@ -88,7 +88,7 @@ export function noteCall(wants: Answer, progress: number, aimed = false) {
   }
   const first = dodge && (!parry || left(dodge) <= left(parry) + TOGETHER) ? dodge : parry!;
   heroGuard.call = { wants: first.wants, at: now, progress: first.progress, aimed: first.aimed };
-  heroGuard.raise = first.wants === "parry" && left(first) <= PARRY_WINDOW + heroGuard.mark.wider;
+  heroGuard.lands = now + left(first);
   if (now - heroGuard.miss.at > 0.6) heroGuard.miss.at = -99;
 }
 
@@ -130,6 +130,16 @@ export function noteLanded(): boolean {
   heroGuard.landed = heroGuard.swing;
   heroGuard.landAt = heroGuard.clock;
   return true;
+}
+
+/** The HUD is drawn ten times a second: a light that waited for the parry window would come on up to this late (s). */
+const SNAPSHOT = 0.1;
+/** The button to light for the blow in the air, "now" once a raised shield would turn it: none once it has landed, or been parried. */
+export function lightFor(g: typeof heroGuard): "" | "is-dodge" | "is-parry" | "is-parry is-now" {
+  if (g.call.wants === "dodge") return "is-dodge";
+  const wait = g.lands - g.clock;
+  if (wait <= 0 || g.call.at <= g.parryAt) return "";
+  return wait <= PARRY_WINDOW + g.mark.wider + SNAPSHOT ? "is-parry is-now" : "is-parry";
 }
 
 export type GuardLine = { tone: "open" | "won" | "mark" | "flee" | "miss"; title: string; note: string; fill: number };

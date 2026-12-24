@@ -209,3 +209,26 @@ test("a foe's \"!\" never slides over the HUD, and is there to be read from the 
     assert.ok(shown > frames * 0.95, `seen for ${shown} of ${frames}`);
   } finally { keepClear([]); }
 });
+
+test("blows landing side by side: a new number is not taken for an older one, which would then slide over the HUD", () => {
+  const top = { x: 100, y: 20, w: 100, h: 20 }, bottom = { x: 195, y: 654, w: 390, h: 20 }, banner = { x: 260, y: 330, w: 240, h: 60 };
+  for (const apart of [40, 48, 56]) for (const late of [2, 5, 9]) {
+    const l = new Lanes(), lifts = new Map<number, number>();
+    try {
+      keepClear([top, bottom]);
+      for (let frame = 0; frame < 24; frame++) {
+        // the banner opens as the newest blow lands
+        if (frame === late) keepClear([top, bottom, banner]);
+        l.begin();
+        // newest first, as the game offers them
+        for (const n of frame < late ? [0] : [1, 0]) {
+          const x = 220 + n * apart, own = 330 - frame + n * 4, to = own - l.place(x, own, 35, 26), was = lifts.get(n) ?? -1;
+          const lift = was < 0 ? to : was + (to - was) * 0.267, at = own - lift;
+          lifts.set(n, lift);
+          if (frame < late) assert.ok(at < 664, "it is up before the banner");
+          if (at < 664 && frame >= late) assert.ok(Math.abs(at - banner.y) >= 42, `${apart} apart, frame ${frame}: number ${n} is over the banner at ${at}`);
+        }
+      }
+    } finally { keepClear([]); }
+  }
+});

@@ -53,6 +53,9 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   // already carried and nothing to make a second from: no shopping list
   const done = !!owned && !!sel && !sel.up && sel.c.inputs.some((i) => i.have < i.n);
 
+  // carried but not in use: one tap from here, where the greyed Craft button would sit
+  const spare = done && owned === "Yours: in your bag" && sel && !sel.up ? hud.items.find((i) => i.id === sel.c.out) : undefined;
+
   // the held tool can go into its own upgrade (stone pick into copper pick): hand the new one back
   const upgrade = useRef<ToolUpgrade | null>(null);
   useEffect(() => {
@@ -181,9 +184,13 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <output aria-live="polite">{n}</output>
                 <button type="button" aria-label="One more" disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
               </div>}
-              <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => void craft(sel.c.id, n)}>
-                {busy ? "Crafting…" : n > 1 ? `Craft ${n}` : "Craft"}
-              </button>
+              {spare ? (
+                <button type="button" className="vm-mbtn primary vm-craft-go vm-craft-equip" onClick={() => api.equip(spare.uid)}>{PLAY_ITEMS[sel.c.out]?.kind === "armour" ? "Wear it" : "Equip"}</button>
+              ) : (
+                <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => void craft(sel.c.id, n)}>
+                  {busy ? "Crafting…" : n > 1 ? `Craft ${n}` : "Craft"}
+                </button>
+              )}
             </div>
           </>
         )}

@@ -190,6 +190,10 @@ const ANSWER_LINES = ["Getting there.", "Can't complain.", "Slow but sure.", "As
 const MEET = 2.2, MEET_REST = 45;
 const MEET_LINES = ["Busy day?", "Off again?", "How are you keeping?"];
 
+/** as they put their work down for the midday meal, and as they get up from it. Plain words: no quest or story news. */
+const DOWN_LINES = ["That's midday.", "That'll keep.", "Time to eat, I'd say."];
+const BACK_LINES = ["Back to it, then.", "That was good broth.", "No rest for some."];
+
 /** the way round the houses from one place to another, or straight there when there is none */
 const way = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boolean) => {
   m.path.push(...(wayHome(from, to, clear) ?? [to]));
@@ -511,10 +515,14 @@ export class Crowd {
     m.hop = c.hop || c.step ? { rise: c.hop ? 0.85 : 0, x: c.x, z: c.z, d: Math.max(0.5, gap(c, m.p)) } : null;
   }
 
+  /** caught at work rather than between two jobs: they straighten up from it and stretch before they go */
+  private midJob(m: Member) {
+    return !m.path.length && !["idle", "walk", "carry", "hold", "talk"].includes(m.p.clip);
+  }
+
   /** the working day is over: lanterns first for those who see to them, then home */
   private leave(m: Member, clear: (x: number, z: number) => boolean) {
-    // caught at work rather than between two jobs: they straighten up from it and stretch before they go
-    const done = !m.path.length && !["idle", "walk", "carry", "hold", "talk"].includes(m.p.clip);
+    const done = this.midJob(m);
     m.day = "going";
     m.rest = 0;
     const at = this.stand(m);
@@ -545,7 +553,7 @@ export class Crowd {
 
   /** midday: down tools and off to eat, or there already when the village is first seen halfway through it */
   private dine(m: Member, clear: (x: number, z: number) => boolean, there: boolean) {
-    const s = m.place!, to = s.from ?? s;
+    const s = m.place!, to = s.from ?? s, done = this.midJob(m);
     const at = this.stand(m);
     m.day = "noon";
     if (there) {
@@ -559,6 +567,9 @@ export class Crowd {
     way(m, from, to, clear);
     if (s.from) m.path.push({ ...s, step: true });
     this.corner(m);
+    if (!done) return;
+    m.yawn = STRETCH;
+    this.say(m, DOWN_LINES);
   }
 
   /** where they eat: down on the bench, or stood in the ring, with a word for whoever is there already */
@@ -744,6 +755,10 @@ export class Crowd {
   /** off to work, from wherever they are */
   private setOut(m: Member, clear: (x: number, z: number) => boolean) {
     const stop = m.job!.stops[0], hop = m.eve!.hop;
+    if (m.day === "noon" && m.sat) {
+      this.say(m, BACK_LINES);
+      m.met = this.clock + MEET_REST; // they have been talking to each other this last hour
+    }
     const at = this.stand(m);
     m.day = "out";
     m.porch = null;

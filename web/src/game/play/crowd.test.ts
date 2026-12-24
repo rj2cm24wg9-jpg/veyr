@@ -423,3 +423,29 @@ test("two who meet on their rounds stop, turn to each other, swap a word, and bo
     c.dispose();
   }
 });
+
+test("the whole of midday on every tier: work put down with a stretch and a word, the meal, a word as they get up, and work again", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const DOWN = ["That's midday.", "That'll keep.", "Time to eat, I'd say."], BACK = ["Back to it, then.", "That was good broth.", "No rest for some."];
+  const work = ["sweep", "hoe", "draw", "feed", "hammer", "weave", "stow"], far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const was = new Map<string, { clip: string; day: string }>(), down = new Set<string>(), up = new Set<string>(), again = new Set<string>(), stopped = new Set<string>();
+    for (let hour = 11.6; hour < 14.6; hour += 0.05 / 90) {
+      c.update(0.05, false, true, () => 0, (x, z) => ({ x, z }), far, cam, hour, []);
+      c.eachSpeech((id, _x, _y, _z, text) => { if (DOWN.includes(text)) down.add(id); if (BACK.includes(text)) up.add(id); });
+      for (const p of c.roll()) {
+        const b = was.get(p.id);
+        if (b?.day === "out" && p.day === "noon" && work.includes(b.clip)) { stopped.add(p.id); assert.equal(p.clip, "wake", `${tier}: ${p.id} drops ${b.clip} and goes`); }
+        if (up.has(p.id) && p.day === "out" && work.includes(p.clip)) again.add(p.id);
+        was.set(p.id, { clip: p.clip, day: p.day });
+      }
+    }
+    const all = c.roll(), hands = HEARTHFEN_LIFE.filter((j) => j.stops.some((s) => work.includes(s.clip ?? "")) && all.some((p) => p.id === j.id));
+    assert.ok(stopped.size > 0 && [...stopped].every((id) => down.has(id)), `${tier}: ${[...stopped]} say so as they stop`);
+    assert.equal(up.size, all.length, `${tier}: everybody has a word as they get up`);
+    for (const j of hands) assert.ok(again.has(j.id), `${tier}: ${j.id} is back at work`);
+    c.dispose();
+  }
+});

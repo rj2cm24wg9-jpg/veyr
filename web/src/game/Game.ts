@@ -7050,8 +7050,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       riverBodies.length = 0;
       riverBodies.push(P);
       if (online) for (const r of online.remotes.values()) if (r.state.zone === "over" && r.live(performance.now())) riverBodies.push(r.rig.group.position);
-      riverScene.now = riverClock();
-      riverScene.dt = dt;
+      // by the river's own clock, not the capped frame: on a slow phone its fish still settle when they do for everybody else
+      const since = riverClock() - riverScene.now;
+      riverScene.now += since;
+      riverScene.dt = dt && Math.max(dt, Math.min(0.2, since));
       riverScene.eye = P;
       riverScene.eyeY = P.y;
       riverScene.dark = env.sky?.dark ?? 0;

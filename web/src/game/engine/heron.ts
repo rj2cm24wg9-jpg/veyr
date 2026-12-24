@@ -80,6 +80,8 @@ export class Heron {
     const due = Math.floor(hash(seed + (n % 1009) * 2.3) * this.at.length);
     // only now come into sight: it has been standing there all along
     if (!(Math.abs(clock - this.last) < 3)) { this.here = due; this.to = -1; this.wary = 0; this.stabs = NaN; }
+    // by the clock, not the frame: on a screen that stutters it is back when it is back for everybody else
+    else dt = clock - this.last;
     this.last = clock;
     this.wary = Math.max(0, this.wary - dt);
     const room = (i: number) => bodies.reduce((m, p) => Math.min(m, Math.hypot(p.x - this.at[i].x, p.z - this.at[i].z)), 99);

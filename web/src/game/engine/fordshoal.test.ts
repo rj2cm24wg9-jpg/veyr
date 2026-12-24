@@ -67,6 +67,26 @@ test("to somebody who stands still it comes back, gathers at their feet and rise
   assert.equal(s.gathered, 0);
 });
 
+test("whoever walks over by the stones sends it off, wherever in its pool it has drifted to", () => {
+  for (const fps of [60, 5]) for (let n = 0; n < 60; n++) {
+    const s = shoal(), who = { x: 30, z: -9 };
+    run(s, 1000 + n * 7.3, 6, [who], undefined, fps);
+    const marks = run(s, 1006 + n * 7.3, 5, [who], (t) => { who.z = -9 + t * 3.2; }, fps);
+    assert.equal(marks.filter((m) => m.cue).length, 1, `start ${n} at ${fps} a second`);
+  }
+});
+
+test("two who saw it burst see it whole again in the same place, though one screen is slow", () => {
+  const after = (fps: number) => {
+    const s = shoal(), who = { x: 30, z: -9 };
+    run(s, 500, 6, [who], (t) => { who.z = -9 + t * 3; }, fps);
+    run(s, 506, 8, [{ x: 0, z: 40 }], undefined, fps);
+    return s.fish;
+  };
+  const a = after(60), b = after(5);
+  a.forEach((f, i) => assert.ok(Math.hypot(f.x - b[i].x, f.z - b[i].z) < 0.1, `${i}`));
+});
+
 test("somebody on the bank or standing far off is nothing to it", () => {
   const s = shoal();
   run(s, 0, 20, [{ x: 45, z: 0 }, { x: 33, z: 7 }]);

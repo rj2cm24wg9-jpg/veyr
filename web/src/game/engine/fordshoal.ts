@@ -13,7 +13,7 @@ import { downstream, type Station } from "./river.ts";
 import { DACE, DACE_LOW, type Fish, hash, lens, type Pool, type Shoal, surfacing, UNDER } from "./shoals.ts";
 
 /** How near somebody moving may come, how near somebody who has stood still, and how long they must have stood. */
-export const WARY = { moving: 3.1, still: 0.55, over: 4 };
+export const WARY = { moving: 3.9, still: 0.55, over: 4 };
 /** Metres below the stones: the nearest the fish come to them, the middle of the pool, the furthest they go. */
 export const POOL = { from: 1.1, mid: 3, to: 7.5 };
 /** Least water they swim in. */

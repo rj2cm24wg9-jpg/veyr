@@ -4,7 +4,7 @@ import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/
 import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TINS, CUT_TOP, heardKnocks, noteClear, noteKnocks, noteTins, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
+import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TINS, CUT_TOP, heardKnocks, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -72,6 +72,14 @@ test("sent down empty, the cage goes right out of sight and comes back to where 
   assert.equal(tripAt(0), 0);
   assert.equal(tripAt(TRIP.down + TRIP.below + TRIP.up), 0);
   for (let t = TRIP.down; t <= TRIP.down + TRIP.below; t += 0.1) assert.ok(tripAt(t) > 0.2 + 2.73, "its roof is under the floor while it is loaded");
+});
+
+test("the far end answers after the third knock, and is heard at the mouth before the next pull", () => {
+  assert.ok(ANSWER > CUT_WAY_LENGTH / PULL.run + 2 * PULL.gap + 0.8, "a hush you can hear between the third and the one more");
+  assert.ok(answerAt(ANSWER - 0.01) > CUT_WAY_LENGTH + 20, "nothing on the cable until then");
+  assert.equal(answerAt(ANSWER), CUT_WAY_LENGTH);
+  assert.ok(answerAt(PULL.answered - 0.5) < 0, "all the way back in time");
+  assert.ok(PULL.answered > PULL.every);
 });
 
 test("nobody comes for you at the ring, wherever they have strolled to", () => {

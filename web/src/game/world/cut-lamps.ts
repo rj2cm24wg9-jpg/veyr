@@ -56,6 +56,13 @@ export const tripAt = (t: number) => {
   return TRIP.deep * c * c * (3 - 2 * c);
 };
 
+/** A pull on the cable: seconds between them (longer once there is an answer to wait for), metres a second in, between knocks, the hush after the third, and metres a second back. */
+export const PULL = { every: 9, answered: 12, run: 15, gap: 0.36, hush: 1, back: 21 } as const;
+/** Seconds into a pull that the far end answers it: three knocks, a hush, and one knock more than there should be. */
+export const ANSWER = CUT_WAY_LENGTH / PULL.run + 3 * PULL.gap + PULL.hush;
+/** Where on the cable the answer is, metres in from the mouth, `t` seconds into the pull. Before it starts it is nowhere near. */
+export const answerAt = (t: number) => (t < ANSWER ? 999 : CUT_WAY_LENGTH - (t - ANSWER) * PULL.back);
+
 /** What went out by it, time and again: prints beside the lamps, from the ring to the daylight. `yaw` is the way they go. */
 export const CUT_PRINTS: readonly { x: number; z: number; yaw: number; out: number }[] = (() => {
   const L = caveLayout(CAVE_BY_ID.cave_smugglers), out: { x: number; z: number; yaw: number; out: number }[] = [];

@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
-import { CUT_LIFT, CUT_TALLY } from "../src/game/data/caveSketch.ts";
+import { CUT_LIFT, CUT_TALLY, cutWayPoint } from "../src/game/data/caveSketch.ts";
 import { CUT_LAST } from "../src/game/world/cut-lamps.ts";
 import { ENDS } from "../src/game/world/cut-ride.ts";
 
@@ -16,7 +16,7 @@ const { V, page } = h;
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${ok ? "ok  " : "FAIL"} ${what}`); };
 const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
-const { X, SWORD, state, local, fights, awake, walk } = caveWalker(h, c.id, shot);
+const { X, SWORD, state, local, fights, awake, walk, resume } = caveWalker(h, c.id, shot);
 const says = (t, timeout = 30_000) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout }).then(() => true, () => false);
 const look = async (x, z) => { const [a, b] = await local(); await V("face", Math.atan2(x - a, z - b), 0.05); };
 let calls = 0, tris = 0, shadow = 0;
@@ -111,6 +111,18 @@ const tins = async () => {
   check(await gone, "you are told where they went, and that it is your road too");
   await shot("T5-gone"); await look(0, 12); await page.waitForTimeout(300); await shot("T6-cable");
   check(await noted(".tins"), "and it is noted");
+  await answered("U-sent", says(ONE_MORE, 60_000));
+};
+const ONE_MORE = "Then one more, from the far end";
+/** Looking in along the cable while the pull runs down it and the answer comes back. */
+const answered = async (name, told) => {
+  await walk([[0.3, 2.2]]);
+  await look(...cutWayPoint(10));
+  let done = false;
+  told.then(() => { done = true; });
+  for (let i = 0; i < 40 && !done; i++) { await shot(`${name}-${String(i).padStart(2, "0")}`); await page.waitForTimeout(350); }
+  await shot(`${name}-told`); await count();
+  check(await told, "three knocks, and one more comes back to you from the far end");
 };
 try {
   await h.enter("Delver");
@@ -130,6 +142,25 @@ try {
     await ride(1, "Ride the lift down", "1-down");
     check(await chalk, "below, you are told of the new line on the board");
     await board(true);
+    // put the game down and come back to it
+    await V("soloPlace"); await page.waitForTimeout(3000);
+    await resume();
+    check(await noted(".tins"), "after a reload the tins are still sent");
+    // you wake in the village: back to the cave, which is built again from what was kept
+    await V("loadZone", c.id);
+    for (let k = 0; k < 2; k++) { await V("teleport", X + 0.05, 3.3, c.id); await h.settle(3); }
+    await look(ENDS[1].x + 0.5, ENDS[1].z - 1.6);
+    check(await says("Pull the chain and listen"), "and the chain has nothing to send, only something to hear");
+    await shot("V0-reloaded");
+    const again = says("It is still there", 60_000);
+    await page.keyboard.press("e", { delay: 120 });
+    await answered("V", again);
+    for (let k = 0; k < 2; k++) { await V("teleport", X + CUT_TALLY.x + 1.9, CUT_TALLY.z - 1.3, c.id); await h.settle(3); }
+    await look(CUT_TALLY.x, CUT_TALLY.z); await page.waitForTimeout(900);
+    await shot("W-board-reloaded");
+    check(await says("Read the tally board"), "the board is there");
+    await page.keyboard.press("e", { delay: 120 });
+    check(await says("19 tins for 18 men"), "and still says what you sent");
   } else if (first) {
     for (let k = 0; k < 2; k++) { await V("teleport", X - 1.9, 70.2, c.id); await V("soloPlace"); await h.settle(3); }
     fights.max = (await state()).hp;

@@ -2,12 +2,17 @@ import * as THREE from "three";
 import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, onLeafAtlas, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
+import { WATER, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, onLeafAtlas, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { lowTier, starterScatter } from "../engine/lowTier";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
+import { beds } from "../engine/reeds";
+import { pools } from "../engine/shoals";
+import { Ford } from "../engine/ford";
+import { River, stations } from "../engine/river";
+import { haunts, RiverLife } from "../engine/riverlife";
 import { Colliders } from "./collide";
 import { NODE_DEFS } from "../data/world";
 import { treeNodes } from "./nodes";
@@ -52,8 +57,9 @@ export type Overworld = {
   fires: THREE.Vector3[];
   lamps: THREE.Vector3[];
   shafts: THREE.Mesh[];
-  water: THREE.Mesh[];
-  waterMat: THREE.MeshPhongMaterial;
+  stream: River;
+  riverLife: RiverLife;
+  ford: Ford;
   decks: Deck[];
   bell: THREE.Object3D;
   gate: { doorL: THREE.Object3D; doorR: THREE.Object3D; seal: THREE.Mesh; sealMat: THREE.ShaderMaterial };
@@ -386,49 +392,46 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   anchors.footbridge = new THREE.Vector3(fbx, fbY, fbz);
 
   // ------------------------------------------------------------ water
-  const waterMat = watery(new THREE.MeshPhongMaterial({
-    color: 0x2f4a44, specular: 0x000000, shininess: 10, transparent: true, opacity: 0.78, normalMap: waterNormalTex(), normalScale: new THREE.Vector2(0.001, 0.001), depthWrite: false,
-  }), { flow: [0.08, -0.6], bank: true });
-  const water: THREE.Mesh[] = [];
-  const ribbon = (pts: [number, number][], width: (i: number) => number, depth: number) => {
-    const pos: number[] = [];
-    const uv: number[] = [];
-    const idx: number[] = [];
-    let along = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const [x, z] = pts[i];
-      const [nx, nz] = pts[Math.min(pts.length - 1, i + 1)];
-      const [px, pz] = pts[Math.max(0, i - 1)];
-      let tx = nx - px;
-      let tz = nz - pz;
-      const tl = Math.hypot(tx, tz) || 1;
-      tx /= tl;
-      tz /= tl;
-      const w = width(i);
-      const y = rawHeight(x, z) + depth;
-      if (i > 0) along += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
-      pos.push(x - tz * w, y, z + tx * w, x + tz * w, y, z - tx * w);
-      uv.push(0, along / 10, 1, along / 10);
-      if (i < pts.length - 1) {
-        const a = i * 2;
-        idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  // one mesh for the creek and the river it runs into (engine/river.ts); the creek thins out over the river's own water
+  const creek = { pts: CREEK, depth: 1.25, half: 4.2, strips: 8, speed: 0.75, keep: (x: number, z: number) => smoothstep(4.5, 8.5, distToPolyline(x, z, RIVER)) };
+  const river = { pts: RIVER, depth: 2.6, half: 12.5, strips: 12, speed: 1 };
+  // the hunters' ford: stepping stones from the village's west side to the campfire in the glade
+  const bed = stations(creek, rawHeight);
+  const ford = new Ford(bed.reduce((p, q) => (Math.abs(q.x + 15) < Math.abs(p.x + 15) ? q : p)), 3.5);
+  for (const g of ford.geometries(rawHeight)) batch.add("flat", M.flat, g);
+  anchors.ford = new THREE.Vector3(ford.at.x, ford.face, ford.at.z);
+  // stones carry a walker at full pace, and sound of hard ground rather than grass
+  const { waterAt, pathAt } = terrain;
+  terrain.waterAt = (x, z) => (ford.on(x, z) ? Math.min(0.25, waterAt(x, z)) : waterAt(x, z));
+  terrain.pathAt = (x, z) => (ford.on(x, z) ? 1 : pathAt(x, z));
+  const stream = new River(root, [creek, river], { x: RIVER_X - 9, z: 0, gap: 6, count: 4 }, waterNormalTex(), WATER, rawHeight, ford);
+  // flint and copper lie along the creek, and reeds must not hide them
+  const creekAt = (x: number, off: number): [number, number] => {
+    let best: [number, number] = [x, 45];
+    let bd = 1e9;
+    for (const [cx, cz] of CREEK) {
+      const d = Math.abs(cx - x);
+      if (d < bd) {
+        bd = d;
+        best = [cx, cz + off];
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    const m = tag(new THREE.Mesh(g, waterMat), "water");
-    m.receiveShadow = true;
-    m.renderOrder = 2;
-    root.add(m);
-    water.push(m);
+    return best;
   };
-  const creekPts = CREEK.map(([x, z]) => [x, z] as [number, number]);
-  ribbon(creekPts, () => 3.2, 1.25);
-  const riverPts = RIVER.map(([x, z]) => [x, z] as [number, number]);
-  ribbon(riverPts, () => 9.5, 2.6);
+  const flintSpots = [creekAt(-6, -3.2), creekAt(13, 3.4), creekAt(-24, -3.4), creekAt(30, -3.2)];
+  const copperSpots = [creekAt(0, 2.3), creekAt(-31, 2.8), creekAt(22, -2.9), creekAt(46, 3)];
+  const reach = (x: number, z: number, [px, pz]: [number, number]) => Math.hypot(x - px, z - pz);
+  const reedy = (x: number, z: number) =>
+    pathAt(x, z) < 0.12 && reach(x, z, [ford.at.x, ford.at.z]) > 6.5 && reach(x, z, [fbx, fbz]) > 6 && reach(x, z, [RIVER_X, 0]) > 15 && [...flintSpots, ...copperSpots].every((p) => reach(x, z, p) > 2.4);
+  // shoals keep to deep water, well off the ford and out from among the bridge piers
+  const still = (x: number, z: number) => reach(x, z, [ford.at.x, ford.at.z]) > 12 && reach(x, z, [fbx, fbz]) > 4 && Math.abs(z) + Math.max(0, Math.abs(x - RIVER_X) - 12) > 9;
+  const riverLife = new RiverLife(
+    root,
+    [...haunts(bed, 9, 3.3, 100, 0.8), ...haunts(stations(river, rawHeight), 11, 8.5, 500, 5)],
+    stream, WATER, terrain.waterAt, ford,
+    [...beds(bed, 4.2, 6.5, 900, rawHeight, reedy), ...beds(stations(river, rawHeight), 12.5, 13, 1300, rawHeight, reedy)],
+    [...pools(bed, [-0.5, 0.5], 17, 2100, rawHeight, still), ...pools(stations(river, rawHeight), [-6, 6], 24, 2500, rawHeight, still)],
+  );
 
   // Broken Kingsbridge
   const deckY = Math.max(h(RIVER_X - 11, 0), h(RIVER_X + 11, 0)) + 0.35;
@@ -626,19 +629,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     col.circle(x, z, kind === "stone" ? 1.0 : kind === "iron" ? 1.6 : kind === "fibre" ? 0.2 : 0.5);
     nodes.push({ id, kind, item, tier, seal, x, z, y, max, mesh: gNode });
   };
-  const creekAt = (x: number, off: number): [number, number] => {
-    let best: [number, number] = [x, 45];
-    let bd = 1e9;
-    for (const [cx, cz] of CREEK) {
-      const d = Math.abs(cx - x);
-      if (d < bd) {
-        bd = d;
-        best = [cx, cz + off];
-      }
-    }
-    return best;
-  };
-  const flintSpots = [creekAt(-6, -3.2), creekAt(13, 3.4), creekAt(-24, -3.4), creekAt(30, -3.2)];
   flintSpots.forEach(([x, z], i) => mkNode("flint_" + i, "flint", x, z, 3));
   mkNode("wood_0", "wood", -9, 35, 3);
   const wood = NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood" && d.x === undefined).slice(1);
@@ -652,7 +642,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   ]));
   for (const [i, [x, z]] of ([[-6.5, 31.5], [-16, 52], [11, 76], [25, 92], [-30, 102], [8, 24]] as [number, number][]).entries()) mkNode("fibre_" + i, "fibre", x, z, 3);
   for (const [i, [x, z]] of ([[15, 55], [-25, 75], [35, 121]] as [number, number][]).entries()) mkNode("stone_" + i, "stone", x, z, 3);
-  const copperSpots = [creekAt(0, 2.3), creekAt(-31, 2.8), creekAt(22, -2.9), creekAt(46, 3)];
   copperSpots.forEach(([x, z], i) => mkNode("copper_" + i, "copper", x, z, 3));
   mkNode("iron_0", "iron", IRON.x, IRON.z, 4);
   mkNode("iron_1", "iron", IRON.x - 3, IRON.z + 30, 4);
@@ -1097,7 +1086,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const groundAt = (x: number, z: number) => {
     let y = terrain.heightAt(x, z);
     for (const d of decks) if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) y = Math.max(y, d.y);
-    return y;
+    return Math.max(y, ford.heightAt(x, z));
   };
   nodes.push(...seamNodes(root, "over", groundAt, col));
   placeLoopMark(root, nodes, groundAt);
@@ -1106,7 +1095,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   return {
     root, terrain, col, cullStarterScatters, grass: grassSets, nodes, anchors,
     glows: ctx.glows, smoke: ctx.smoke, fires: ctx.fires, lamps: ctx.lamps,
-    shafts, water, waterMat, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
+    shafts, stream, riverLife, ford, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
     inRiver, groundAt, secondBell, yard,
   };
 }

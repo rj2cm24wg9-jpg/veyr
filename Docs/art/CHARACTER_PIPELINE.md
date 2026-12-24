@@ -15,7 +15,7 @@ For whoever adds a person or a suit. The rights to what is there: `RIGHTS_PEOPLE
 | People | `people.json`, `people_lib.py`, `build_people.py`, `preview_people.py` (same folder) |
 | Suits | `armour_sources.json`, `fit_armour.py`, `fitlib.py` (same folder) |
 | Packing | `pack.mjs` (same folder) |
-| In the game | `web/src/game/cast.ts`, `play/gear.ts`, `play/wardrobe.ts`, `engine/people-cut.ts`, `engine/people.ts`, `engine/people-skin.ts`, `engine/people-shade.ts`, `engine/people-hands.ts`, `engine/hall.ts` |
+| In the game | `web/src/game/cast.ts`, `play/gear.ts`, `play/wardrobe.ts`, `engine/people-cut.ts`, `engine/people.ts`, `engine/people-fit.ts`, `engine/people-circlet.ts`, `engine/people-skin.ts`, `engine/people-shade.ts`, `engine/people-hands.ts`, `engine/hall.ts` |
 
 ## Setting up
 
@@ -139,6 +139,10 @@ If it looks wrong, start with the joints, then the `sections` line: a count of n
 | Person: colour, relief, shine, hair | 2048, 1024, 512, 1024 px | 512, none, 256, 512 px |
 | Suit: colour, relief, shine | 1024, 1024, 512 px | 512, none, 256 px |
 
+`--level 0` or `--level 1` packs only the full or only the light one. Where a group will not go down to its number because its triangles share no seams
+(plates, scales), it is reduced a second time with seams allowed to open. Trousers, skin and linings that lie close under plate are sunk a little
+in the light version, or they would come through its coarser surface.
+
 Textures become KTX2, everything else is packed with meshopt. The light version is for the player's own body on Low and for other players below High.
 
 ### 6. Hook it into the game
@@ -165,10 +169,25 @@ The game sends both codes to other players: `ar` (old) and `as` (this one). Noth
 
 Skin, hair and coat colours need no files: hair is packed as neutral grey, the tunic is undyed wool, and `tints` in `people.ts` multiplies them.
 
+## One garment over another
+
+Suits are fitted to bodies, but people keep wool of their own on wherever a suit has no piece, and wool is thicker. `engine/people-fit.ts` settles
+who goes under whom, once for each person and pair, when they are first dressed; `overAndUnder` in `people.ts` says which rule applies:
+
+- **Let out** (`letOut`): a breastplate's skirt over trousers or over another suit's leg piece; the wearer's tunic over a leg piece.
+- **Drawn in** (`drawIn`): sleeves into gauntlets and under a breastplate's sleeve, trousers into tall boots, a leg piece round the hips under whatever hangs over it.
+- **Stood in** (`standIn`): the shaft of the wearer's own boot goes down into a plate shoe.
+
+What hangs from the waist also moves by its own rule (`skirt` in `people.ts`): it takes as much of the thigh's turn as trousers do at the same height, and its middle
+follows two extra joints, `SkirtFront` and `SkirtBack`, which `PersonSkin` turns with the leg that is further forward or back. None of this needs anything in the files.
+
+The gold circlet has no file: `engine/people-circlet.ts` lays a band round each head, over the hair.
+
 ## Poses, hands and what is carried
 
 - `PersonSkin.sync()` runs after the pose of the frame is set. Limbs follow the rig's; trunk, neck and head keep the person's own posture. `Spine1`, collarbones, toes and fingers are worked out there, and the feet are put on the ground.
 - Every person is scaled to the rig's height, so reach and hit tests are the same for all.
+- How each of the five stands on the choice screen is `STANCE` in `engine/hall.ts`; `PersonSkin.stance` takes it. In the world everybody stands the same way.
 - **Sockets stay on the rig.** `gripL` and `gripR` are moved into the fist while the person is worn. `holder("foreL")` is where a shield hangs. Things that hung on a rig bone move to an anchor at the visible joint. A hand closes when its socket holds something visible.
 - First person (`people-hands.ts`) cuts its arms out of the same files. There is no second model to make.
 - Materials: `people-shade.ts` adds skin, eyes, soft hair and metal in the shade to three's own material. A new file needs nothing for it, as long as its mesh is called `body` or `hair` (a person) or is the only one (a suit).
@@ -179,12 +198,12 @@ From `web/`:
 
 ```sh
 npx tsc --noEmit -p .
-node --test src/game/cast.test.ts src/game/play/wardrobe.test.ts src/game/engine/people-cut.test.ts src/game/engine/people.assets.test.ts
+node --test src/game/cast.test.ts src/game/play/wardrobe.test.ts src/game/engine/people*.test.ts
 npm run check:assets              # the asset gate, then the scan for broken normals
 npm run build && npm run check:bundle
 ```
 
-The third test looks at what is drawn and hidden in every mixture of pieces, the fourth at the files themselves: order of the shifts, sections, seams.
+`people-cut` looks at what is drawn and hidden in every mixture of pieces, `people.assets` at the files themselves (order of the shifts, sections, seams), `people-fit` at every suit over and under every person's own clothes.
 `check:bundle` also fails if the people, the hall or the first-person hands are downloaded at the start: reach them only with `import()`.
 
 ## Look at it
@@ -195,7 +214,8 @@ These need a dev server (`npx vite --host 127.0.0.1 --port 5180 --strictPort`, f
 node scripts/people/stage.mjs job.json out.jpg       # any person, suit and move, in a grid
 node scripts/people/hands.mjs job.json out.jpg       # the same in first person
 node scripts/people/picker.mjs --out folder          # creation and character list, four screen sizes, measured
-node scripts/people/matrix.mjs run full 1/45 folder  # one of the 45 full suits through every move, measured
+node scripts/people/hall.mjs job.json out-prefix     # the hall alone, one picture for each shot
+node scripts/people/matrix.mjs run full 1/50 folder  # one of the 45 full suits, or one of the five in their own clothes, through every move, measured
 node scripts/people/matrix.mjs report folder         # table.md, worst.json and pictures of the worst looks
 ```
 
@@ -208,6 +228,13 @@ A job for the stage; `flat` paints the wearer red and the suit green, which show
 ```
 
 `code` is head, chest, hands, legs, feet; `-` is an empty slot. All fields: `Cell` in `scripts/people/stage.ts` and `hands.ts`.
-`matrix.mjs` has four sets: `full`, `light`, `single` (one piece alone) and `mixed` (121 mixtures). `1/45` is the first of 45 parts, so parts can run side by side.
+`matrix.mjs` has four sets: `full`, `light`, `single` (one piece alone) and `mixed` (121 mixtures). `1/50` is the first of 50 parts, so parts can run side by side.
+What it found last is in `PEOPLE_COMPATIBILITY.md`.
+
+Two players at once, each on the other's screen, dressed and undressed, fighting, gone and back again (from `web/`, about eight minutes without a graphics card):
+
+```sh
+npm run mp:build && node scripts/remote-person-mp-check.mjs --quality low      # --shots folder for pictures
+```
 
 Before calling a suit done, look at it on the broadest and the slightest person, front and back, standing, in `heavy`, in `dodge` and riding (`"ride": true`), alone and mixed with bare slots, then once in the real game on a phone-sized screen.

@@ -64,7 +64,7 @@ const SIZE = 448, NONE = 0, SUIT = 100, INSIDE = 200;
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("c") as HTMLCanvasElement, antialias: false });
 renderer.setSize(SIZE, SIZE, false);
 const target = () => new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-const seen = target(), suitOnly = target(), leaving = target();
+const seen = target(), suitOnly = target(), leaving = target(), skirtOnly = target();
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 white.needsUpdate = true;
 
@@ -126,7 +126,7 @@ async function figure(who: PersonId, code: string, light: boolean, extra: number
   // something in each hand, so that the fists are closed as in a fight
   for (const grip of ["gripL", "gripR"]) rig.sockets[grip].add(new THREE.Object3D());
   const skin = (await dress(rig, look, code, light)) as Dressed, joints = body.frame.names, parts = new Map<string, Part>([["body", body.body], ["hair", body.hair], ...worn.map((w): [string, Part] => [w.name, w])]);
-  const figure = new THREE.Scene(), suit = new THREE.Scene(), whole = new THREE.Scene(), made: THREE.BufferGeometry[] = [], mats: THREE.Material[] = [];
+  const figure = new THREE.Scene(), suit = new THREE.Scene(), whole = new THREE.Scene(), skirts = new THREE.Scene(), made: THREE.BufferGeometry[] = [], mats: THREE.Material[] = [];
   const add = (scene: THREE.Scene, g: THREE.BufferGeometry, m: THREE.Material) => {
     const s = new THREE.SkinnedMesh(g, m);
     made.push(g); mats.push(m);
@@ -155,6 +155,10 @@ async function figure(who: PersonId, code: string, light: boolean, extra: number
     }
     placed.push(add(figure, measured(m.geometry, part, own ? 1 : SUIT + 1, index, joints), ink(mat.side, m.name === "hair" ? mat.map ?? white : white, m.name === "hair" ? mat.alphaTest || 0.45 : 0)));
     if (!own) placed.push(add(suit, measured(m.geometry, part, SUIT + 1, index, joints), ink(mat.side)));
+    // the wearer's tunic or the breastplate, whichever hangs over the legs
+    const hangs = own ? [B.tunic, B.belt] : [10], coat: number[] = [];
+    if (m.name !== "hair") for (let t = 0; t < index.length; t += 3) if (hangs.includes(part.section[index[t]])) coat.push(index[t], index[t + 1], index[t + 2]);
+    if (coat.length) placed.push(add(skirts, measured(m.geometry, part, own ? 1 : SUIT + 1, coat, joints), ink(mat.side)));
     if (m.name === "body") placed.push(add(whole, measured(m.geometry, part, 1, part.index, joints), ink(THREE.BackSide, white, 0, seen.texture)));
   });
   const rods = CORE.map(([a, b, r], i) => {
@@ -179,7 +183,7 @@ async function figure(who: PersonId, code: string, light: boolean, extra: number
   const free = () => { skin.dispose(); for (const g of made) g.dispose(); for (const m of mats) m.dispose(); };
   // without greaves the shin of a leg piece is hose, and the wearer's boot goes over it
   const hose = !SUITS[code[3]]?.greaves;
-  return { rig, skin, figure, suit, whole, follow, free, joints, plan, hose };
+  return { rig, skin, figure, suit, whole, skirts, follow, free, joints, plan, hose };
 }
 function triangles(part: Part, on: (section: number) => boolean) {
   const out: number[] = [];
@@ -188,7 +192,7 @@ function triangles(part: Part, on: (section: number) => boolean) {
 }
 
 const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 20), clear = new THREE.Color(0, 0, 0);
-const pixels = [seen, suitOnly, leaving].map(() => new Float32Array(SIZE * SIZE * 4));
+const pixels = [seen, suitOnly, leaving, skirtOnly].map(() => new Float32Array(SIZE * SIZE * 4));
 function draw(scene: THREE.Scene, to: THREE.WebGLRenderTarget, out: Float32Array) {
   renderer.setRenderTarget(to);
   renderer.setClearColor(clear, 0);
@@ -199,10 +203,10 @@ function draw(scene: THREE.Scene, to: THREE.WebGLRenderTarget, out: Float32Array
 
 export type Shot = {
   move: string; shot: number; yaw: number;
-  /** pixels of the whole figure, those where the wearer shows through the suit, and those where the inside shows */
-  figure: number; through: number; open: number;
-  /** the same by section, `suit over body` and the rod seen */
-  pairs: Record<string, number>; rods: Record<string, number>;
+  /** pixels of the whole figure, those where the wearer shows through the suit, those where a leg piece shows through what hangs over it, and those where the inside shows */
+  figure: number; through: number; under: number; open: number;
+  /** the same by section, `suit over body`, by what hangs over the leg piece, and by the rod seen */
+  pairs: Record<string, number>; hung: Record<string, number>; rods: Record<string, number>;
 };
 /** Looks at the figure as it stands now and counts. */
 function look(f: Awaited<ReturnType<typeof figure>>, move: string, shot: number, yaw: number, pitch: number, map?: Uint8ClampedArray): Shot {
@@ -211,18 +215,25 @@ function look(f: Awaited<ReturnType<typeof figure>>, move: string, shot: number,
   camera.position.set(aim.x + Math.sin(a) * Math.cos(e) * d, aim.y + Math.sin(e) * d, aim.z + Math.cos(a) * Math.cos(e) * d);
   camera.lookAt(aim);
   camera.updateMatrixWorld();
-  const [A, S, L] = pixels;
+  const [A, S, L, K] = pixels;
   draw(f.figure, seen, A);
   draw(f.suit, suitOnly, S);
   draw(f.whole, leaving, L);
-  const out: Shot = { move, shot, yaw, figure: 0, through: 0, open: 0, pairs: {}, rods: {} };
+  draw(f.skirts, skirtOnly, K);
+  const out: Shot = { move, shot, yaw, figure: 0, through: 0, under: 0, open: 0, pairs: {}, hung: {}, rods: {} };
   for (let i = 0; i < SIZE * SIZE * 4; i += 4) {
     const is = A[i];
     if (is === NONE) continue;
     out.figure++;
     let kind = is > INSIDE ? 3 : is > SUIT ? 2 : 1;
     if (is > INSIDE) { out.open++; const r = CORE[is - INSIDE - 1], k = `${r[0]}-${r[1]}`; out.rods[k] = (out.rods[k] ?? 0) + 1; }
-    else if (is <= SUIT && S[i] > SUIT) {
+    else if ((is - SUIT - 1 === 30 || (K[i] <= SUIT && (is - 1 === B.thigh || is - 1 === B.knee))) && K[i] !== NONE && K[i + 3] === 1 && K[i + 2] > A[i + 2] && K[i + 2] < A[i + 2] + 0.03) {
+      // a leg through the skirt or tunic: their outside is less than three centimetres behind it
+      out.under++;
+      const k = `${K[i] > SUIT ? "skirt" : "tunic"}/${is > SUIT ? "leg piece" : "own"}`;
+      out.hung[k] = (out.hung[k] ?? 0) + 1;
+      kind = 4;
+    } else if (is <= SUIT && S[i] > SUIT) {
       const own = is - 1, over = S[i] - SUIT - 1, sides = A[i + 1] && S[i + 1] && A[i + 1] !== S[i + 1];
       // through it: the outside of a section worn over this one is right behind, inside the wearer
       if (!sides && OVER[over]?.includes(own) && !(over === 31 && own === B.shaft && f.hose) && S[i + 3] === 1 && S[i + 2] > A[i + 2] && S[i + 2] < (L[i] === NONE ? A[i + 2] + 0.06 : L[i + 2])) {

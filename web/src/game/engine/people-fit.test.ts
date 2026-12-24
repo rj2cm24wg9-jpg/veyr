@@ -90,3 +90,17 @@ test("a skirt already clear of what is under it stays as it is", async () => {
   letOut(out, [10], body, TROUSERS, body.unit, l, 0.006);
   assert.deepEqual(out.position, bell.position);
 });
+
+test("a leg piece goes in round the hips under the wearer's own tunic, and nowhere else", async () => {
+  for (const who of PEOPLE) {
+    const file = await read(`shared_player_${who}_a.glb`), own = cloth(file.parts.find((p) => p.name === "body")!), unit = own.unit, [, y, z] = file.at[file.joints.indexOf("LeftUpLeg")], hips: Limb = { from: [0, y + 0.14, z], to: [0, y, z], side: 0 };
+    for (const letter of LETTERS) {
+      const suit = cloth((await read(`shared_armour_${SUITS[letter].id}_a.glb`)).parts[0], who), legs = again(suit);
+      drawIn(legs, [30], own, [B.tunic], unit, hips, 0.018, 0.12);
+      const O = reach(own, unit, [B.tunic], hips), I = reach(legs, unit, [30], hips);
+      // from the belt to the hip joint, row by row of two centimetres
+      for (let row = 6; row < 13; row++) for (let col = 0; col < COLS; col++) { const o = O[row * COLS + col], i = I[row * COLS + col]; assert.ok(!o || !i || i < o + 0.003, `${who} in ${SUITS[letter].id}: ${((i - o) * 1000).toFixed(1)} mm out, row ${row}, ${col * 15} degrees round`); }
+      for (let i = 0; i < suit.section.length; i++) if (moved(suit, legs, i)) assert.ok(suit.section[i] === 30 && suit.position[i * 4 + 1] * unit > y - 0.121, "only the top of the leg piece moves");
+    }
+  }
+});

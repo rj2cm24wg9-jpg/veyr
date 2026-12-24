@@ -7,7 +7,7 @@ import { weaponModel } from "../play/weapons.ts";
 import { loadModel } from "./models.ts";
 import { meshy18Url, resolveMeshy18Held } from "./meshy18.ts";
 import type { OwnHand, Stance } from "./people-skin.ts";
-import { dress, type Dressed } from "./people.ts";
+import { dress, rest, type Dressed } from "./people.ts";
 import { buildRealisticHuman, poseHuman, Poser, type Rig } from "./rig.ts";
 import { dotTex, flagstoneTex, glowTex, reliefTex, shaftTex, stoneTex } from "./textures.ts";
 import { resolveWeapons01Held, weapons01Url } from "./weapons01.ts";
@@ -448,6 +448,8 @@ export class Hall {
     this.pool.shadow.map?.dispose();
     for (const o of this.ours) o.dispose();
     this.scene.clear();
+    // four of the five are not seen again
+    rest();
   }
 }
 const _m = new THREE.Matrix4();

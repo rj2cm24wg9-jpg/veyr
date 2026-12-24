@@ -117,7 +117,7 @@ import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { WASTE_NPCS } from "./world/zones/waste_npcs";
-import { RemotePlayer, type NetPlayer } from "./play/remote";
+import { RemotePlayer, kneels, type NetPlayer } from "./play/remote";
 import { TerrainPickups } from "./play/terrain-pickups";
 import { Woodcutting } from "./woodcutting";
 import { weaponModel, shieldCode } from "./play/weapons";
@@ -737,7 +737,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const riverBodies: { x: number; z: number }[] = [];
   /** the most skips this sitting, and whether a stone is about to leave the hand */
   let skimBest = 0;
-  let pendingSkim = false;
+  let pendingSkim = false, onKnees = false;
+  const SKIM_S = 0.55;
   /** the nearest flint in the Giant Forest, while the bag is short of a knife's worth */
   const nextFlint = () => countOf(items, "mat_flint") >= 2 ? null : (world?.nodes ?? []).filter((n) => n.kind === "flint" && nodeLeft(n) > 0).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0] ?? null;
   const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low", lead: () => fordLead(objective(), (id) => isActive(quests, id), nextFlint), tell: (line) => say(line) };
@@ -3960,7 +3961,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       promptAct = () => {
         if (P.action !== "none") return;
         P.yaw = camYaw;
-        startAction("gather", 0.55, hitWindow("gather.mine").at);
+        startAction("gather", SKIM_S, hitWindow("gather.mine").at);
         pendingSkim = true;
       };
     }
@@ -7079,14 +7080,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       g.position.y += steed.seat - RIDER_HIP;
     }
     const armed = mainWeapon().id !== "wpn_fists";
-    const isPick = mainWeapon().moveset.includes("pick");
+    const isPick = mainWeapon().moveset.includes("pick"), skims = P.action === "gather" && P.dur === SKIM_S;
+    // a tool is swung at trees and rock; herbs, a kill and a fallen friend are knelt to, sword in hand or not, until the job is over
+    onKnees = P.action === "gather" && !miningSwing && (kneels(P.action, P.dur) || (pendingGather ? !pendingGather.growTree && pendingGather.tier <= 1 : onKnees));
     const hp = {
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action === "gather" && miningSwing ? "heavy" : P.action,
       style: mainWeapon().family === "bow" ? "bow" as const : mainWeapon().family === "staff" ? "staff" as const : undefined,
       at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none",
-      // a tool is swung at trees and rock; herbs, a kill and a fallen friend are knelt to, sword in hand or not
-      armed: (armed || isPick) && (P.action !== "gather" || miningSwing || !!pendingGather && (!!pendingGather.growTree || pendingGather.tier > 1)),
+      armed: (armed || isPick || skims) && !onKnees,
       // GX-D02: attacks peak where the combat data resolves the blow; foot planting and start/stop/turn blends while on foot
       strikeAt: P.action.startsWith("light") || P.action === "heavy" || (P.action === "gather" && miningSwing) ? P.hitAt : undefined,
       ...(riding ? {} : { plant: strideAmp(sp, P.sprint), lean: playerGait.lean, bank: playerGait.bank, brake: playerGait.brake }),

@@ -7,8 +7,8 @@
 type V3 = readonly [number, number, number];
 /** Triangles in numbered sections; the points are whole numbers, four apart, `unit` metres each. */
 export type Cloth = { position: Int16Array; section: Uint8Array; index: ArrayLike<number> };
-/** A bone at rest. `side`: 1 for the left of the body (x > 0), -1 for the right. */
-export type Limb = { from: V3; to: V3; side: 1 | -1 };
+/** A bone at rest. `side`: 1 for the left of the body (x > 0), -1 for the right, 0 for what is in the middle and has both. */
+export type Limb = { from: V3; to: V3; side: 1 | -1 | 0 };
 
 /** 2 cm along the limb, 15° round it. */
 const STEP = 0.02, COLS = 24;
@@ -97,25 +97,27 @@ function ease(outer: Cloth, over: readonly number[], I: Float32Array, a: Axes, u
 
 /**
  * Draws the inner garment in until it lies `gap` under the outer one wherever there is any of that, and lets it widen again
- * past the outer one's edge by `slope` for each step away from it. Changes `inner` in place.
+ * past the outer one's edge as fast as it goes on from there. With `fade` it stops that far past the end of the limb. Changes
+ * `inner` in place.
  */
-export function drawIn(inner: Cloth, under: readonly number[], outer: Cloth, over: readonly number[], unit: number, limb: Limb, gap: number, slope = 1) {
+export function drawIn(inner: Cloth, under: readonly number[], outer: Cloth, over: readonly number[], unit: number, limb: Limb, gap: number, fade = Infinity) {
   const a = axes(limb), O = reach(outer, unit, over, limb);
   const most = (col: number, down: number) => {
     let r = Infinity;
-    for (let row = 0; row < a.rows; row++) if (O[row * COLS + col]) r = Math.min(r, O[row * COLS + col] - gap + slope * Math.max(0, Math.abs(down - ((row + 0.5) * STEP - ABOVE)) - STEP / 2));
+    for (let row = 0; row < a.rows; row++) if (O[row * COLS + col]) r = Math.min(r, O[row * COLS + col] - gap + Math.max(0, Math.abs(down - ((row + 0.5) * STEP - ABOVE)) - STEP / 2));
     return r;
   };
   each(inner, under, limb.side, (i) => {
     const P = inner.position, [down, u, v] = at(a, P[i * 4] * unit, P[i * 4 + 1] * unit, P[i * 4 + 2] * unit), r = Math.hypot(u, v);
-    if (r < 1e-3 || down < -ABOVE || down > a.length + BELOW) return;
+    if (r < 1e-3 || down < -ABOVE || down > a.length + Math.min(BELOW, fade)) return;
     const [c, d, g] = between(u, v), p = most(c, down), q = most(d, down), to = Math.max(r * 0.35, p === Infinity ? q : q === Infinity ? p : p * (1 - g) + q * g);
-    if (to < r) put(inner, unit, i, a, (u / r) * (to - r), (v / r) * (to - r));
+    const by = (to - r) * Math.min(1, 1 - (down - a.length) / fade);
+    if (by < 0) put(inner, unit, i, a, (u / r) * by, (v / r) * by);
   });
 }
 
 /** Lengthens what ends above a shoe until it stands in it: its lowest `part` metres stretch down to `floor`. Changes `c` in place. */
-export function standIn(c: Cloth, sections: readonly number[], unit: number, side: 1 | -1, floor: number, part = 0.07) {
+export function standIn(c: Cloth, sections: readonly number[], unit: number, side: Limb["side"], floor: number, part = 0.07) {
   let edge = Infinity;
   each(c, sections, side, (i) => { edge = Math.min(edge, c.position[i * 4 + 1] * unit); });
   const top = edge + part, k = (top - floor) / part;

@@ -43,6 +43,9 @@ const ADRIFT = HURLED + HURLS;
 const LIT = ADRIFT + LEAVES;
 /** The frogs of a ford's pool; a phone has two. */
 const FROGS_SHOWN = { low: 2, medium: FROGS, high: FROGS } as const;
+/** Sparks over a lamp that calls, and how high they go: well over the bushes on the banks. */
+export const SPARKS = 16;
+const MAST = 5.5;
 const CROAKERS = LIT + LAMPS;
 const MOVERS = CROAKERS + FROGS;
 /** Seconds a stone's touch goes on frightening what is near. */
@@ -270,7 +273,7 @@ export class RiverLife {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", VERTEX_HEAD).replace("#include <beginnormal_vertex>", VERTEX_POSE).replace("#include <begin_vertex>", "vec3 transformed = lp;");
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", FRAGMENT_HEAD).replace("#include <color_fragment>", FRAGMENT_REED).replace("#include <normal_fragment_begin>", FRAGMENT_LEAF).replace("#include <opaque_fragment>", FRAGMENT_SUNK);
     };
-    mat.customProgramCacheKey = () => "riverlife10";
+    mat.customProgramCacheKey = () => "riverlife11";
     this.mesh = tag(new THREE.Mesh(lifeGeometry(ford, beds, Math.min(SHOALS, this.shoals.length), Math.min(HERONS, this.herons.length)), mat), "fx");
     this.mesh.name = "riverlife";
     this.mesh.receiveShadow = true; // in the shade of the trees like the bank they are on, where there are shadows
@@ -321,7 +324,7 @@ export class RiverLife {
     });
     c.lamps.forEach((l, i) => {
       this.a[LIT + i].set(l.x, l.y, l.z, near ? l.glow : 0);
-      this.b[LIT + i].set(0, 0, 0, 6);
+      this.b[LIT + i].set(0, 0, l.calls, 6);
     });
   }
 
@@ -428,13 +431,13 @@ export class RiverLife {
     for (let i = MOVERS; i < GROWN; i++) if (spans[i] && this.wet[i - MOVERS] > 0) show.push(i);
     this.seen.forEach((_, k) => show.push(SHOALED + k));
     for (const b of this.nearBeds) show.push(GROWN + this.beds.indexOf(b));
-    const key = show.join() + low;
+    const key = show.join() + low + this.crossing?.lamps.map((l) => l.calls > 0);
     if (key === this.drawn) return;
     this.drawn = key;
     const index = this.mesh.geometry.getIndex()!;
     let n = 0;
     for (const i of show) {
-      const [from, all, thin] = spans[i], count = low ? (thin ?? all) : all;
+      const [from, all, thin] = spans[i], spare = i === LIT || i === LIT + 1 ? !this.crossing?.lamps[i - LIT].calls : low, count = spare ? (thin ?? all) : all;
       (index.array as Uint32Array).set(this.whole.subarray(from, from + count), n);
       n += count;
     }
@@ -753,7 +756,13 @@ export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = [], shoals = 0,
     const heart = put(i, [0, 0.07, 0.02], [0, 0, 1], [1, 0.93, 0.62, 1]);
     const edge = [[0, 0], [0.045, 0.03], [0.055, 0.08], [0.028, 0.16], [0, 0.26], [-0.028, 0.16], [-0.055, 0.08], [-0.045, 0.03]].map(([x, y]) => put(i, [x, y, 0.02], [0, 0, 1], [1, 0.5, 0.1, 1]));
     edge.forEach((v, k) => idx.push(heart, v, edge[(k + 1) % edge.length]));
-    spans[i] = [from, idx.length - from];
+    const quiet = idx.length - from;
+    // sparks stand over it while it calls, to be seen past the bushes. aRoot: a spark's time, its drift, its size, and that it is one
+    for (let n = 0; n < SPARKS; n++) {
+      const v = [[0, -1], [0.7, 0], [0, 1.3], [-0.7, 0]].map(([x, y]) => put(i, [x, y, 0.01], [0, 0, 1], [1, 0.4, 0.06, 1], [n / SPARKS, hash(n + 3.5) * 2 - 1, 0.6 + 0.4 * hash(n + 9.5), 1]));
+      idx.push(v[0], v[1], v[2], v[0], v[2], v[3]);
+    }
+    spans[i] = [from, idx.length - from, quiet];
   }
   ford?.stones.forEach((s, i) => {
     if (s.top < 0) return; // awash: the river's own shader wets it
@@ -894,11 +903,21 @@ if (pB.w < 1.5) {
   lp *= 1.45;
 } else if (pB.w > 5.5) {
   // a flame leans and gutters; it and its glow keep facing the eye
-  // and it is a mark to walk to: from further off it is drawn larger, so that it is no smaller than can be seen
-  lp *= clamp(distance(cameraPosition, pA.xyz) * 0.13, 1.0, 2.8);
-  float up = max(lp.y, 0.0);
-  lp.x += up * up * (sin(uWTime * 7.3 + aSlot) + 0.6 * sin(uWTime * 17.0)) * 0.7;
-  lp.y *= 1.0 + 0.1 * sin(uWTime * 12.7 + aSlot * 2.0);
+  float off = distance(cameraPosition, pA.xyz);
+  if (aRoot.w > 0.5) {
+    // it is for whoever is a way off, and is gone by the time they stand at the stones
+    float calls = pB.z * smoothstep(5.0, 10.0, off), big = clamp(off * 0.09, 1.0, 2.4);
+    float k = fract(uWTime * 0.14 + aRoot.x), h = 1.0 - (1.0 - k) * (1.0 - k);
+    lp = position * 0.13 * aRoot.z * big * smoothstep(1.0, 0.75, k) * smoothstep(0.0, 0.05, k) * calls;
+    lp += vec3(aRoot.y * (0.1 + 0.5 * k) + 0.18 * sin(uWTime * 1.9 + aRoot.x * 40.0) * k, 0.2 + h * ${MAST.toFixed(1)}, 0.0);
+    if (calls < 0.01) lp = vec3(0.0);
+  } else {
+    float up = max(lp.y, 0.0);
+    lp.x += up * up * (sin(uWTime * 7.3 + aSlot) + 0.6 * sin(uWTime * 17.0)) * 0.7;
+    lp.y *= 1.0 + 0.1 * sin(uWTime * 12.7 + aSlot * 2.0);
+    // and it is a mark to walk to: from further off it is drawn larger, so that it is no smaller than can be seen
+    lp *= clamp(off * 0.13, 1.0, 2.8);
+  }
   pB.x = atan(cameraPosition.x - pA.x, cameraPosition.z - pA.z);
   vFilm.z = 2.0;
 } else if (pB.w > 4.5) {

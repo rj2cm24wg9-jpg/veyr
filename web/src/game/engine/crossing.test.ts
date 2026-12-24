@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { BURNS, Crossing } from "./crossing.ts";
 import { Ford } from "./ford.ts";
 import { type Course, River, stations } from "./river.ts";
-import { lifeGeometry, RiverLife, type Scene } from "./riverlife.ts";
+import { lifeGeometry, RiverLife, type Scene, SPARKS } from "./riverlife.ts";
 
 const ditch = (_x: number, z: number) => Math.min(0.6, (Math.abs(z) / 3.2) * 1.25 - 1.25);
 const course: Course = { pts: Array.from({ length: 61 }, (_, i) => [i, 0] as [number, number]), depth: 1.25, half: 4.2, strips: 8, speed: 1 };
@@ -98,4 +98,26 @@ test("cairns stand on the banks, clear of the way; no mesh is added and little i
   assert.ok(life.shown().tris < 400, `${life.shown().tris}`);
   assert.ok(life.mesh.visible);
   assert.ok(lifeGeometry().getIndex()!.count > 0);
+});
+
+test("sparks stand over the lamp that calls, and over no other", () => {
+  const { river } = world(), c = new Crossing(ford, river);
+  const run = (s: number) => { for (let t = 0; t < s; t += 0.1) c.update(t, 0.1, [], 1, () => {}); };
+  run(5);
+  assert.deepEqual(c.lamps.map((l) => l.calls), [0, 0], "not for the night's small flames");
+  c.call = 1;
+  run(4);
+  assert.ok(c.lamps[1].calls > 0.95 && c.lamps[0].calls === 0);
+  c.call = 0;
+  run(4);
+  assert.deepEqual(c.lamps.map((l) => l.calls), [0, 0]);
+});
+
+test("the sparks are drawn only while it calls, on the screen of whoever it calls", () => {
+  const { river, root, shared } = world(), life = new RiverLife(root, [], river, shared as never, () => 0, ford);
+  const b = { x: 30, z: -14 }, s: Scene = { now: 0, dt: 0.1, eye: b, bodies: [b], dark: 1, foul: 0, quality: "low" };
+  const run = (lead?: Scene["lead"]) => { for (let i = 0; i < 80; i++) { s.now += s.dt; life.update({ ...s, lead }, () => {}); } return life.shown().tris; };
+  const without = run(), called = run(() => ({ at: { x: 30, z: 14 }, said: "there" }));
+  assert.equal(called - without, SPARKS * 2, "over the one lamp");
+  assert.equal(run(), without);
 });

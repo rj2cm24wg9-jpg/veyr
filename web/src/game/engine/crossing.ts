@@ -21,7 +21,7 @@ const ROUND = 0.75;
 const PILOT = 0.5;
 
 type Leaf = { x: number; y: number; z: number; yaw: number; pitch: number; size: number; /** pushed aside so far */ aside: number };
-type Lamp = { x: number; y: number; z: number; glow: number; /** seconds it has left */ left: number };
+type Lamp = { x: number; y: number; z: number; glow: number; /** seconds it has left */ left: number; /** how much it calls: sparks stand over it, for whoever is a way off */ calls: number };
 type Body = { x: number; z: number };
 
 export class Crossing {
@@ -47,7 +47,7 @@ export class Crossing {
     this.speed = Math.max(0.35, c.speed);
     const s = downstream(c.line, c.along);
     this.gaps = ford.stones.filter((q) => q.top < 0).map((q) => (q.z - s.z) * s.tx - (q.x - s.x) * s.tz);
-    this.lamps = ford.cairns.map(({ x, z }) => ({ x, y: river.bedAt(x, z) + CAIRN, z, glow: 0, left: 0 }));
+    this.lamps = ford.cairns.map(({ x, z }) => ({ x, y: river.bedAt(x, z) + CAIRN, z, glow: 0, left: 0, calls: 0 }));
   }
 
   update(now: number, dt: number, bodies: readonly Body[], dark: number, lit: (l: Lamp) => void, over?: (b: Body, bank: number) => void) {
@@ -75,6 +75,9 @@ export class Crossing {
       const want = Math.max(Math.min(1, l.left / 4), this.call === (i ? 1 : -1) ? 1 : 0, dark > 0.5 ? PILOT : 0);
       l.glow += (want - l.glow) * (1 - Math.exp(-dt * (want > l.glow ? 5 : 1.5)));
       if (l.glow < 0.02) l.glow = 0;
+      const calls = this.call === (i ? 1 : -1) ? 1 : 0;
+      l.calls += (calls - l.calls) * (1 - Math.exp(-dt * 1.5));
+      if (!calls && l.calls < 0.02) l.calls = 0;
     }
     const lasts = (2 * RUN) / this.speed;
     this.leaves.forEach((l, i) => {

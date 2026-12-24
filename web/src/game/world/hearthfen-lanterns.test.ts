@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BoxGeometry, BufferGeometry, Color, DirectionalLight, Group, Mesh, Points, Scene, ShaderMaterial, Vector3, Float32BufferAttribute } from "three";
+import { waking } from "../engine/home-windows.ts";
 import { Colliders } from "./collide.ts";
 import { Round, buildLanterns, byHand, findPanes, inReach, walk } from "./hearthfen-lanterns.ts";
 import { MARKET, buildMarket } from "./hearthfen-market.ts";
@@ -111,6 +112,26 @@ describe("lanterns in the village", () => {
     frame();
     assert.equal(ctx.lamps.length, all);
     assert.equal(mesh.material.uniforms.uI, uI, "it follows the game's own night");
+  });
+  it("keeps each halo's own turn, so a dark window has none", () => {
+    const ctx = village();
+    ctx.glows.push({ x: 40, y: 1, z: 40, size: 2.2, color: 0xffa040 }); // a home window
+    const mesh = buildLanterns(ctx, MARKET.stall), scene = new Scene(), geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(ctx.glows.flatMap((g) => [g.x, g.y, g.z]), 3));
+    geo.setAttribute("gcolor", new Float32BufferAttribute(ctx.glows.flatMap(() => [1, 0.6, 0.2]), 3));
+    geo.setAttribute("gsize", new Float32BufferAttribute(ctx.glows.map((g) => g.size), 1));
+    geo.setAttribute("gturn", new Float32BufferAttribute(ctx.glows.map((_, i) => (i === ctx.glows.length - 1 ? 0.5 : -1)), 1));
+    scene.add(new Points(geo, new ShaderMaterial({ uniforms: { uScale: { value: 400 }, uI: { value: 0.15 }, uTime: { value: 0 } } })));
+    Object.assign(globalThis, { document: { querySelector: () => null } });
+    const frame = () => (mesh.onBeforeRender as unknown as (r: null, s: Scene) => void)(null, scene);
+    frame();
+    frame();
+    const turns = Array.from(mesh.geometry.getAttribute("turn").array.slice(0, mesh.geometry.instanceCount));
+    assert.equal(turns.filter((t) => t === 0.5).length, 1);
+    assert.equal(turns.at(-1), 0.5);
+    assert.ok(turns.slice(0, -1).every((t) => t === -1), "everything else burns as before");
+    assert.match(mesh.material.vertexShader, /haloOn\(litTurn\(turn\), uI\)/);
+    assert.equal(mesh.material.uniforms.uWaking, waking, "the glass and its halo keep the same order");
   });
   it("leaves the game's halos alone if it cannot find itself among them", () => {
     const mesh = buildLanterns(village(), MARKET.stall), scene = new Scene();

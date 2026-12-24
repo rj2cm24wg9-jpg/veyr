@@ -5,6 +5,7 @@ import {
 import { codes, keyLabel, matches } from "../bindings.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
+import { HALO_ON, TURN_GLSL, waking } from "../engine/home-windows.ts";
 import type { Ctx } from "./props";
 
 /**
@@ -63,8 +64,8 @@ export class Round {
   }
 }
 
-const VERT = /* glsl */ `
-attribute vec4 spot; attribute vec4 tone; attribute float level;
+const VERT = /* glsl */ `${TURN_GLSL}${HALO_ON}
+attribute vec4 spot; attribute vec4 tone; attribute float level; attribute float turn;
 uniform float uScale; uniform float uI; uniform float uTime;
 varying vec2 vP; varying vec4 vC;
 void main() {
@@ -77,6 +78,8 @@ void main() {
   float power = uI * flick * level, near = 0.0;
   vec3 rgb = abs(tone.rgb);
   if (kind == 0.0 && tone.x < 0.0) { near = 0.15; power = max(uI, 0.6) * flick * level; }
+  // a house window's halo, or the noticeboard's, is there only while its own glass is lit
+  if (kind == 0.0) power *= haloOn(litTurn(turn), uI);
   if (kind == 1.0) { power = 1.05 * gust * level; near = 0.16; size *= 0.7 + 0.3 * level + 0.8 * level * (1.0 - level); }
   // flame halos spread as the dark deepens
   if (kind == 0.0) size *= 1.0 + 0.28 * step(rgb.b * 2.0, rgb.r) * smoothstep(0.3, 0.95, night);
@@ -113,6 +116,7 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
   const cap = 256, moths = lowTier() ? 0 : 2;
   const spot = new InstancedBufferAttribute(new Float32Array(cap * 4), 4), tone = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
   const level = new InstancedBufferAttribute(new Float32Array(cap).fill(1), 1);
+  const turn = new InstancedBufferAttribute(new Float32Array(cap).fill(-1), 1); // below 0: not tied to a home
   const owner: number[] = [];
   const add = (p: { x: number; y: number; z: number }, size: number, rgb: readonly number[], kind: number, lamp: number) => {
     if (owner.length >= cap) return;
@@ -133,8 +137,9 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
   geo.setAttribute("spot", spot);
   geo.setAttribute("tone", tone);
   geo.setAttribute("level", level);
+  geo.setAttribute("turn", turn);
   geo.instanceCount = 0;
-  const uniforms: Record<string, { value: number }> = { uScale: { value: 400 }, uI: { value: 0.15 }, uTime: { value: 0 } };
+  const uniforms: Record<string, { value: number }> = { uScale: { value: 400 }, uI: { value: 0.15 }, uTime: { value: 0 }, uWaking: waking };
   const mesh = tag(new Mesh(geo, new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: AdditiveBlending })), "fx");
   mesh.name = "hearthfen-lanterns";
   mesh.frustumCulled = false;
@@ -152,13 +157,15 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
     });
     if (!halos) return;
     const at = halos.geometry.getAttribute("position") as BufferAttribute, rgb = halos.geometry.getAttribute("gcolor"), size = halos.geometry.getAttribute("gsize");
+    const turns = halos.geometry.getAttribute("gturn");
     const mine = lamps.map((p) => nearestSpot(at, p));
     if (owner.length + at.count > cap) return void (halos = undefined);
     for (let i = 0; i < at.count; i++) {
       const lamp = mine.indexOf(i), s = lamp < 0 ? 1 : -1; // a minus sign lifts a lantern's halo clear of its glass
       add({ x: at.getX(i), y: at.getY(i), z: at.getZ(i) }, size.getX(i), [s * rgb.getX(i), s * rgb.getY(i), s * rgb.getZ(i)], HALO, lamp);
+      if (turns) turn.setX(owner.length - 1, turns.getX(i));
     }
-    spot.needsUpdate = tone.needsUpdate = true;
+    spot.needsUpdate = tone.needsUpdate = turn.needsUpdate = true;
     halos.visible = false;
     for (const k of ["uScale", "uI", "uTime"]) uniforms[k] = mesh.material.uniforms[k] = halos.material.uniforms[k] as { value: number };
     sun = scene.children.find((o): o is DirectionalLight => (o as DirectionalLight).isDirectionalLight);

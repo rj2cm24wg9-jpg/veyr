@@ -77,7 +77,7 @@ function receipt() {
   const next = corrinStock.left.wpn_stone_pick ? "Stone Pick: 3 flint, 2 wood, 1 fibre." : "Copper needs a Stone Pick or better.";
   // today's want is told while it is the newest thing sold, or the only one
   if (corrinStock.wantMet() && (corrinStock.wantNewest() || !item)) {
-    const name = titled(WANT_WORDS[wanted()].join(" "));
+    const name = titled(WANT_WORDS[wanted(corrinStock.day)].join(" "));
     return { tag: `${name} sold`, text: `Corrin has today's ${name}. ${next}` };
   }
   if (!item) return;
@@ -88,7 +88,7 @@ function receipt() {
 
 /** What the market post says with nothing sold to tell of: the windfall while there is one, and today's want. */
 function market(given: boolean) {
-  const want = corrinStock.wantOpen() ? titled(WANT_WORDS[wanted()].join(" ")) : undefined;
+  const want = corrinStock.wantOpen() ? titled(WANT_WORDS[wanted(corrinStock.day)].join(" ")) : undefined;
   if (!given) return want ? `Wanted today: ${want}. Corrin's apples are down: five into his barrow.` : "Corrin's apples are down in the lane. Gather five into his barrow.";
   return want ? `Corrin trades. Wants ${want} today. Stone Pick: 3 flint, 2 wood, 1 fibre.` : READS.trade(false);
 }
@@ -133,7 +133,7 @@ const SHEET = { w: 1024, h: 640 };
 /** The chalkboard at Corrin's stall: a face for each of BOARD_FACES, side by side along the foot of the sheet. */
 const FACE_W = 146, CHALK = [0, 512, FACE_W * BOARD_FACES.length, 128] as const;
 const CHALK_WORDS: Record<string, readonly string[]> = { mat_leather: ["LEATHER"], cons_bandage: ["BANDAGE"], mat_fibre: ["FIBRE"], wpn_stone_pick: ["STONE", "PICK"], wpn_hunting_bow: ["HUNTING", "BOW"] };
-const WANT_WORDS: Record<ReturnType<typeof wanted>, readonly string[]> = { mat_wood: ["WOOD"], mat_flint: ["FLINT"], mat_bone: ["BONE"], mat_meat: ["RAW", "MEAT"] };
+const WANT_WORDS: Record<ReturnType<typeof wanted>, readonly string[]> = { mat_leather: ["LEATHER"], mat_copper: ["COPPER"] };
 /** a plain patch of the sheet, for what is only painted by its corners */
 const WHITE = [944, 440, 64, 64] as const;
 
@@ -376,7 +376,7 @@ function paintSheet() {
     g.fillStyle = "#f2cc74";
     write(g, item === "want" ? "WANTED" : item ? "BACK IN" : "CORRIN'S", mid, y + 41, 38, FACE, 700, FACE_W - 16);
     g.fillStyle = "#f1ead6";
-    const words = item === "want" ? WANT_WORDS[wanted()] : item ? CHALK_WORDS[item] : ["FAIR", "GOODS"], size = words.length > 1 ? 34 : 36;
+    const words = item === "want" ? WANT_WORDS[wanted(corrinStock.day)] : item ? CHALK_WORDS[item] : ["FAIR", "GOODS"], size = words.length > 1 ? 34 : 36;
     words.forEach((w, i) => write(g, w, mid, y + (words.length > 1 ? 74 + i * 36 : 92), size, FACE, 700, FACE_W - 22));
   });
   const [tx, ty, tw, th] = THANK_YOU;

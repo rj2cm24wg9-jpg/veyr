@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Float32BufferAttribute } from "three";
 import { Matrix4, Vector3, type BufferAttribute } from "three";
-import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES, postBoards, groundBoards, DAY, wanted } from "./hearthfen-stock.ts";
+import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES, postBoards, groundBoards, wanted } from "./hearthfen-stock.ts";
 import { Closing, LONG, buildClosing } from "./hearthfen-closing.ts";
 import { unpackMarket } from "./hearthfen-market.ts";
 
@@ -318,11 +318,11 @@ describe("today's want over a reload", () => {
   it("stays met however long you were away, is met only once, and opens with another day", () => {
     const g = globalThis as { localStorage?: unknown }, before = g.localStorage, store = new Map<string, string>([["veyrmarch.char", "ann"]]);
     g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
-    const stall = () => { const s = new Stock("stall"); s.load(); return s; };
+    const stall = () => { const s = new Stock("stall"); s.load(); s.day = 7; return s; };
     const kept = () => JSON.parse(store.get("veyrmarch.market.ann")!);
     try {
       assert.equal(stall().wantOpen(), true);
-      stall().bought(wanted(), 3);
+      stall().bought(wanted(7), 3);
       // a night away refills his counter, but not the want
       const all = kept();
       all.want.at -= AWAY_MS * 4;
@@ -330,14 +330,18 @@ describe("today's want over a reload", () => {
       assert.equal(stall().wantMet(), true);
       assert.equal(stall().wantOpen(), false);
       const again = stall();
-      again.bought(wanted(), 1);
-      assert.equal(again.wantNewest(), false, "a second sale of it is not today's again");
+      again.bought(wanted(7), 1);
+      assert.equal(again.wantOpen(), false, "a second sale of it opens nothing");
+      // the newest sale is still the newest after a reload, until laid-out goods are sold
+      assert.equal(stall().wantNewest(), true);
+      stall().bought("mat_fibre", 1);
+      assert.equal(stall().wantNewest(), false);
       // yesterday's note
-      all.want.v.day = DAY - 1;
+      all.want.v.day = 6;
       store.set("veyrmarch.market.ann", JSON.stringify(all));
       assert.equal(stall().wantOpen(), true);
       // another character's want is their own
-      stall().bought(wanted(), 1);
+      stall().bought(wanted(7), 1);
       store.set("veyrmarch.char", "bea");
       assert.equal(stall().wantOpen(), true);
     } finally { g.localStorage = before; }

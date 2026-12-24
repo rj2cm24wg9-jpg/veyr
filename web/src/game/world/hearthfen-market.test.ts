@@ -5,8 +5,9 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
-import { STOCK, WANTS, corrinStock, wanted } from "./hearthfen-stock.ts";
-import { RECIPES } from "../data/items.ts";
+import { WANTS, corrinStock, wanted } from "./hearthfen-stock.ts";
+import { ITEMS, RECIPES } from "../data/items.ts";
+import { SELL_RATE } from "../data/shops.ts";
 import { signReads, HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 
@@ -166,6 +167,7 @@ describe("reading a signpost", () => {
     for (const [, , , mark] of SIGNS) assert.ok(read(mark).text.length <= 80, read(mark).text);
   });
   it("gives a receipt at the market post once something is sold back, and the next step", () => {
+    corrinStock.day = 1; // copper wanted, so leather and the bow are plain sales
     const post = () => read("trade");
     // no room for it: still told, and nothing on the counter changes
     corrinStock.bought("mat_leather", 1);
@@ -193,18 +195,26 @@ describe("reading a signpost", () => {
     assert.match(post().text, /apples|Corrin trades/);
   });
   it("names today's want at the post, and says when he has it", () => {
-    const name = { mat_wood: "Wood", mat_flint: "Flint", mat_bone: "Bone", mat_meat: "Raw Meat" }[wanted()];
-    assert.ok(read("trade").text.startsWith(`Wanted today: ${name}. `), read("trade").text);
-    corrinStock.bought(wanted(), 1);
-    assert.equal(read("trade").it.label(), `Market · ${name} sold`);
-    assert.equal(read("trade").text, `Corrin has today's ${name}. Stone Pick: 3 flint, 2 wood, 1 fibre.`);
+    corrinStock.day = 1; // a copper day
+    assert.ok(read("trade").text.startsWith("Wanted today: Copper. "), read("trade").text);
+    corrinStock.bought("mat_copper", 1);
+    assert.equal(corrinStock.redraw(), true, "the boards take WANTED down");
+    assert.equal(read("trade").it.label(), "Market · Copper sold");
+    assert.equal(read("trade").text, "Corrin has today's Copper. Stone Pick: 3 flint, 2 wood, 1 fibre.");
     // a later sale of laid-out goods takes the post over
     corrinStock.bought("mat_leather", 1);
     assert.equal(read("trade").it.label(), "Market · Leather sold");
     corrinStock.restock();
-    assert.equal(read("trade").it.label(), `Market · ${name} sold`, "a restock does not open the want again");
-    for (const w of WANTS) assert.ok(!(w in STOCK), w);
-    assert.equal(new Set([0, 1, 2, 3].map((d) => wanted(d))).size, 4);
+    assert.equal(read("trade").it.label(), "Market · Copper sold", "a restock does not open the want again");
+    // and a leather day is met by leather, though he lays it out too
+    corrinStock.day = 2;
+    corrinStock.bought("mat_leather", 1);
+    assert.equal(read("trade").text, "Corrin has today's Leather. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    corrinStock.restock();
+  });
+  it("only ever wants what he will pay for", () => {
+    for (const w of WANTS) assert.ok(Math.floor(ITEMS[w].value * SELL_RATE) >= 1, w);
+    assert.equal(new Set([0, 1].map((d) => wanted(d))).size, 2);
   });
   it("can be read from in front of its painted face, out of every station's reach", () => {
     // standing before the SMITHY post offered only the workbench

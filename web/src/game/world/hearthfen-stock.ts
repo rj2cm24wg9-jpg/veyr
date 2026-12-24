@@ -30,9 +30,10 @@ const DAWN = 6.5;
 /** The most the clock ever jumps on (resting from dusk to dawn): more than this is it being put right, backwards. */
 const SKIP = 13;
 
-/** What Corrin is after: one thing a new player picks up, another each day by the calendar (UTC). None is on his
- * counter. The day is the one the page was loaded on, so the board and the post never disagree. */
-export const WANTS = ["mat_wood", "mat_flint", "mat_bone", "mat_meat"] as const;
+/** What Corrin is after, turn about by the calendar (UTC): hide off the animals north of the village, and the copper
+ * a Stone Pick opens. Both fetch at least a crown, or he could not be sold them. The day is the one the page was
+ * loaded on, so the board and the post never disagree. */
+export const WANTS = ["mat_leather", "mat_copper"] as const;
 export const DAY = Math.floor(Date.now() / 86_400_000);
 export const wanted = (day = DAY) => WANTS[day % WANTS.length];
 
@@ -54,9 +55,11 @@ export class Stock {
   private spare?: Item;
   /** The day the want was last met, and whether that was the newest sale. Its own note: a night away must not open it again. */
   private metOn?: number;
+  /** Today, by which the want is chosen and met. */
+  day = DAY;
   private metLast = false;
-  wantOpen(): boolean { this.sync(); return this.kept !== undefined && this.metOn !== DAY; }
-  wantMet(): boolean { this.sync(); return this.metOn === DAY; }
+  wantOpen(): boolean { this.sync(); return this.kept !== undefined && this.metOn !== this.day; }
+  wantMet(): boolean { this.sync(); return this.metOn === this.day; }
   wantNewest(): boolean { this.sync(); return this.metLast; }
   /** What you last sold him, if his counter had no room for any of it. */
   over(): Item | undefined { this.sync(); return this.spare; }
@@ -81,7 +84,7 @@ export class Stock {
     this.restock(false); // full, without writing over the note
     const day = this.kept ? recall("want")?.v.day : undefined;
     this.metOn = typeof day === "number" ? day : undefined;
-    this.metLast = false;
+    this.metLast = this.kept ? recall("want")?.v.last === true : false;
     const n = this.kept ? recall(this.kept) : undefined;
     if (!n || n.age > AWAY_MS) return;
     if (typeof n.v.hour === "number" && n.v.hour >= 0 && n.v.hour < 24) this.seen = n.v.hour;
@@ -146,13 +149,15 @@ export class Stock {
     if (hour !== undefined) this.tick(hour);
     if (!(n > 0)) return;
     this.sync();
-    if (item === wanted() && this.metOn !== DAY) {
-      this.metOn = DAY;
-      this.metLast = true;
-      if (this.kept) note("want", { day: DAY });
+    const meets = item === wanted(this.day) && this.metOn !== this.day;
+    if (meets) this.metOn = this.day;
+    // which was sold last, the want or something he lays out, is kept with the day
+    if (meets || (item in STOCK && this.metLast)) {
+      this.metLast = meets;
+      if (this.kept) note("want", { day: this.metOn, last: meets });
     }
+    if (meets) this.dirty = true; // the boards take WANTED down
     if (!(item in STOCK)) return;
-    this.metLast = false;
     const k = item as Item;
     const was = this.left[k];
     this.left[k] = Math.min(STOCK[k], was + Math.floor(n));

@@ -14,6 +14,8 @@ import type { Boss, BossEnv } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
 import { Mob, MOB_KINDS, type MobSnap } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
+import { tag } from "../../engine/tag.ts";
+import { TRAIL, WAKE_S, toShrine } from "../../world/warden-line.ts";
 import { BLOW, BramArc, BramLane, BramToll, FIXED, LEAP, RUN, TOLL, tolled } from "./bram-toll.ts";
 
 /**
@@ -113,6 +115,11 @@ export class Bram implements Boss {
   private toll: BramToll;
   private lane: BramLane;
   private arc: BramArc;
+  private onward: Onward;
+  /** seconds he has lain there, for the words that follow; and which of them were said since the world loaded */
+  private laidT = 0;
+  private saidFree = false;
+  private saidWay = false;
   /** how far through the leap's warning it was, for the stroke as the ring is fixed; and the leaps told in words in this fight */
   private tolledTo = 0;
   private told = 0;
@@ -159,6 +166,7 @@ export class Bram implements Boss {
     this.toll = new BramToll(parent, this.holder);
     this.lane = new BramLane(parent);
     this.arc = new BramArc(parent);
+    this.onward = new Onward(parent);
     this.place();
     this.pose(1, "none", 0);
   }
@@ -231,6 +239,7 @@ export class Bram implements Boss {
     this.toll.dispose();
     this.lane.dispose();
     this.arc.dispose();
+    this.onward.dispose();
     const actor = this.actor;
     actor?.dispose(defer);
     this.actor = null;
@@ -415,7 +424,9 @@ export class Bram implements Boss {
 
   update(dt: number, inArena: boolean) {
     void inArena;
+    const stood = this.st !== "dead";
     this.run(dt);
+    this.lead(dt, stood);
     const at = LEAPS.includes(this.st) ? tolled(this.st === "leap", this.t) : 0;
     const me = this.env.player, far = Math.hypot(me.x - this.x, me.z - this.z);
     // the second stroke: from here the ring stays where it is
@@ -425,6 +436,25 @@ export class Bram implements Boss {
     }
     this.tolledTo = at;
     this.toll.hang(dt, me.zone === this.def.zone && far < 34, this.yaw, this.y, at, Math.sin(this.gait) * Math.min(0.3, this.mv * 0.12));
+  }
+
+  /** Once he is down: lamplight from where he lies to the miners' sign outside the door, and what it is for in words. His roots held the
+   *  lift in their mine (shift-approach.ts). Every client does this for itself, from nothing but his lying there. */
+  private lead(dt: number, stood: boolean) {
+    if (this.st !== "dead") return this.onward.hide();
+    if (stood) this.laidT = 0; // seen falling
+    else if (!this.onward.laid) this.laidT = 99; // come upon later
+    this.laidT += dt;
+    const me = this.env.player, here = me.zone === this.def.zone, sign = Math.hypot(me.x - TRAIL.x, me.z - TRAIL.z);
+    this.onward.show(this.x, this.z, (x, z) => this.ground(x, z), Math.min(1, this.laidT / LEAD.runs), here && sign < LEAD.seen, this.env.time);
+    if (!here || me.dead) return;
+    if (!this.saidFree && this.laidT > LEAD.words && this.laidT < 30 && sign < LEAD.seen) {
+      this.saidFree = true;
+      this.env.say?.("The roots let go. Far off, down in the Lanternvein, a lift begins to run.");
+    } else if (!this.saidWay && sign < LEAD.near) {
+      this.saidWay = true;
+      this.env.say?.("A miners' lamp. Lanternvein Mine: through the Green Gate, and down by the quarry.");
+    }
   }
 
   /** One stroke of the bell on his maul, fainter from further off. */
@@ -1069,6 +1099,128 @@ export class Bram implements Boss {
     p.set("armR", -1.0 * e, 0, -0.1).set("foreR", -0.45 * e);
     p.set("armL", -0.7 * e, 0, 0.25).set("foreL", -0.7 * e);
     this.holder.rotation.x += (Math.PI * e - this.holder.rotation.x) * Math.min(1, dt * 5);
+  }
+}
+
+/** The way on: seconds for the light to run out to the sign, and until it is said; metres within which it is drawn, and the sign is read. */
+export const LEAD = { runs: 3.5, words: 1.5, seen: 42, near: 4.5 } as const;
+
+/** From where he lies to the miners' sign: along the shrine path and out under the door, then over to its foot. */
+export function wayOut(x: number, z: number) {
+  const out = WAKE_S - 5.5;
+  let from = out, best = Infinity;
+  for (let s = out; s < WAKE_S + 12; s += 0.25) {
+    const p = toShrine(s), d = Math.hypot(p.x - x, p.z - z);
+    if (d < best) [best, from] = [d, s];
+  }
+  const via = [{ x, z }];
+  for (let s = from; s > out; s -= 1.5) via.push(toShrine(s));
+  via.push(toShrine(out), { x: TRAIL.x, z: TRAIL.z });
+  // evenly along it, with the corners eased
+  const curve = new THREE.CatmullRomCurve3(via.map((p) => new THREE.Vector3(p.x, 0, p.z)), false, "centripetal");
+  const long = curve.getLength(), n = Math.ceil(long / 0.75);
+  return { long, pts: Array.from({ length: n + 1 }, (_, i) => curve.getPointAt(i / n)) };
+}
+
+const onwardVert = /* glsl */ `
+  attribute vec3 aWay; // metres along and across; and 0 on the ground, 1 the glow at the lamp, 2 the light that stands over it
+  varying vec3 vWay;
+  varying vec2 vP;
+  void main() {
+    vWay = aWay;
+    vP = position.xz;
+    vec4 p = modelViewMatrix * vec4(position, 1.0);
+    if (aWay.z > 0.5) p.x += aWay.y * (aWay.z > 1.5 ? 0.5 : 0.9);
+    if (aWay.z > 0.5 && aWay.z < 1.5) p.y += aWay.x * 0.9;
+    gl_Position = projectionMatrix * p;
+  }`;
+const onwardFrag = /* glsl */ `
+  uniform float uAt, uLong, uTime;
+  varying vec3 vWay;
+  varying vec2 vP;
+  float n2(vec2 p) { return sin(p.x * 3.1 + sin(p.y * 2.3)) * sin(p.y * 3.7 + sin(p.x * 1.9)); }
+  void main() {
+    vec3 amber = vec3(0.95, 0.42, 0.07), gold = vec3(1.0, 0.8, 0.42);
+    float lit = smoothstep(0.86, 1.0, uAt), breath = 0.85 + 0.15 * sin(uTime * 1.7);
+    if (vWay.z > 1.5) { // motes going up
+      float up = vWay.x, side = 1.0 - abs(vWay.y), mote = smoothstep(0.35, 0.8, n2(vec2(vWay.y * 1.7, up * 5.0 - uTime * 0.8)));
+      gl_FragColor = vec4(mix(gold, amber, smoothstep(0.0, 0.3, up)), lit * side * side * smoothstep(0.0, 0.16, up) * (1.0 - up) * (0.35 + 0.45 * mote) * breath);
+    } else if (vWay.z > 0.5) {
+      float r = length(vWay.xy);
+      gl_FragColor = vec4(mix(gold, amber, smoothstep(0.0, 0.45, r)), lit * pow(max(0.0, 1.0 - r), 2.0) * 0.6 * breath);
+    } else {
+      float s = vWay.x, x = abs(vWay.y), brush = n2(vP * 2.4) * 0.5 + n2(vP * 6.5 + 2.0) * 0.3;
+      // dabs of light laid like arrowheads, each pointing on; a brighter one runs along them to the sign
+      float f = fract((s + x * 0.75) / 1.7), dab = smoothstep(0.02, 0.14, f + brush * 0.05) * smoothstep(0.62, 0.4, f + brush * 0.12);
+      float edge = smoothstep(0.98, 0.72, x + brush * 0.12), run = exp(-pow((mod(uTime * 6.0, uLong + 8.0) - s) * 0.42, 2.0));
+      float a = dab * edge * (0.5 + 0.45 * run) + exp(-x * x * 5.0) * (0.16 + 0.3 * run);
+      a *= smoothstep(0.0, 1.2, uAt * (uLong + 1.2) - s) * smoothstep(0.4, 2.0, s) * smoothstep(0.0, 0.8, uLong - s);
+      gl_FragColor = vec4(mix(amber, gold, clamp(run + brush * 0.25, 0.0, 1.0)), a);
+    }
+    if (gl_FragColor.a < 0.015) discard;
+    #include <colorspace_fragment>
+  }`;
+
+/** Lamplight along the way on, and over the sign at the end of it: one small mesh. (Amber: red on the ground is only ever a blow.) */
+class Onward {
+  private mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private from = { x: NaN, z: NaN };
+  constructor(parent: THREE.Object3D) {
+    this.mesh = tag(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+      uniforms: { uAt: { value: 0 }, uLong: { value: 1 }, uTime: { value: 0 } }, vertexShader: onwardVert, fragmentShader: onwardFrag,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4,
+    })), "fx");
+    this.mesh.name = "bram-onward";
+    this.mesh.renderOrder = 4;
+    this.mesh.visible = this.mesh.frustumCulled = false;
+    parent.add(this.mesh);
+  }
+  get laid() { return this.from.x === this.from.x; }
+  /** `at`: 0..1 how far the light has run. */
+  show(x: number, z: number, ground: (x: number, z: number) => number, at: number, near: boolean, time: number) {
+    if (!this.laid || Math.hypot(x - this.from.x, z - this.from.z) > 0.5) this.lay(x, z, ground);
+    this.mesh.visible = near;
+    const u = this.mesh.material.uniforms;
+    u.uAt.value = at;
+    u.uTime.value = time;
+  }
+  private lay(x: number, z: number, ground: (x: number, z: number) => number) {
+    this.from = { x, z };
+    const { long, pts } = wayOut(x, z), pos: number[] = [], way: number[] = [], index: number[] = [];
+    const quad = (n: number) => index.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      for (const side of [-1, 0, 1]) {
+        const px = p.x - ((b.z - a.z) / d) * side * 0.8, pz = p.z + ((b.x - a.x) / d) * side * 0.8;
+        pos.push(px, ground(px, pz) + 0.1, pz);
+        way.push((i / (pts.length - 1)) * long, side, 0);
+      }
+      if (i) for (const k of [0, 1]) index.push(i * 3 - 3 + k, i * 3 - 2 + k, i * 3 + k, i * 3 + k, i * 3 - 2 + k, i * 3 + 1 + k);
+    });
+    const foot = ground(TRAIL.x, TRAIL.z);
+    for (const kind of [2, 1]) {
+      const n = pos.length / 3;
+      for (const up of kind === 2 ? [0, 1] : [-1, 1]) for (const side of [-1, 1]) {
+        pos.push(TRAIL.x, foot + (kind === 2 ? 0.6 + up * 5 : 0.85), TRAIL.z);
+        way.push(up, side, kind);
+      }
+      quad(n);
+    }
+    const g = this.mesh.geometry;
+    g.dispose();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("aWay", new THREE.Float32BufferAttribute(way, 3));
+    g.setIndex(index);
+    this.mesh.material.uniforms.uLong.value = long;
+  }
+  hide() {
+    this.mesh.visible = false;
+    this.from.x = NaN;
+  }
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
   }
 }
 

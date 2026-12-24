@@ -36,7 +36,7 @@ const hooks = registerHooks({
     return result;
   },
 });
-const { Bram } = await import("./bram.ts").finally(() => hooks.deregister());
+const { Bram, LEAD, wayOut } = await import("./bram.ts").finally(() => hooks.deregister());
 const { BLOW, LUNGE } = await import("./bram-toll.ts");
 
 /**
@@ -72,6 +72,7 @@ function makeWorld(foeAt: { x: number; z: number }, party = 1) {
     heard: () => true,
     audio,
     speak: (text: string) => calls.push({ kind: "speak", text }),
+    say: (text: string) => calls.push({ kind: "say", text }),
     hazard: (target: PlayerState, h: unknown) => calls.push({ kind: "hazard", target, h }),
     decals,
     hurt: (q: PlayerState, dmg: number, x: number, z: number, o: unknown) => calls.push({ kind: "hurt", q, dmg, x, z, o }),
@@ -671,4 +672,62 @@ test("poise (ff.poise): heavy blows break the bar and stagger him, then he is im
   } finally {
     seedRng(null);
   }
+});
+
+const onwardOf = (w: ReturnType<typeof makeWorld>) => w.parent.children.find((o) => o.name === "bram-onward") as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+const said = (w: ReturnType<typeof makeWorld>, kind = "say") => w.calls.filter((c) => c.kind === kind).map((c) => String(c.text));
+
+test("beaten, he leaves a way on: from wherever he fell, out under the door, to the miners' sign", async () => {
+  const { DOOR, TRAIL } = await import("../../world/warden-line.ts");
+  for (const [x, z] of [[40, 115.5], [47, 118], [33, 110], [44, 107], [31.5, 114]]) {
+    const { long, pts } = wayOut(x, z), end = pts[pts.length - 1];
+    assert.ok(Math.hypot(pts[0].x - x, pts[0].z - z) < 0.01 && Math.hypot(end.x - TRAIL.x, end.z - TRAIL.z) < 0.01);
+    assert.ok(Math.min(...pts.map((p) => Math.hypot(p.x - DOOR.x, p.z - DOOR.z))) < 0.6, "through the door, not past it");
+    assert.ok(long < 1.5 * Math.hypot(x - TRAIL.x, z - TRAIL.z) + 4, "and no long way round: " + long);
+  }
+});
+
+test("beaten, the light runs out as he settles and the lift is told of once, to those who are there and nobody else", () => {
+  const w = makeWorld({ x: 40, z: 111 }), far = makeWorld({ x: 4, z: 0 });
+  for (const q of [w, far]) {
+    toStalk(q);
+    assert.ok(!onwardOf(q).visible, "not while he stands");
+    q.bram.netHit(0, 40, 111, false, false);
+    for (let i = 0; i < 80 && q.bram.st !== "dead"; i++) step(q, 1);
+    assert.equal(q.bram.st, "dead");
+  }
+  step(w, 5); step(far, 5);
+  const at = onwardOf(w).material.uniforms.uAt;
+  assert.ok(onwardOf(w).visible && at.value > 0 && at.value < 0.5, "on its way out: " + at.value);
+  step(w, 60); step(far, 60);
+  assert.equal(at.value, 1);
+  assert.ok(!onwardOf(far).visible && !said(far).length, "nothing for one who is far off");
+  assert.equal(said(w).length, 1);
+  assert.match(said(w)[0], /Lanternvein/);
+  w.foe.x = 23; w.foe.z = 114;
+  step(w, 30);
+  assert.equal(said(w).length, 2);
+  assert.match(said(w)[1], /Green Gate.*quarry/);
+  assert.ok(![...said(w, "speak"), ...said(far, "speak")].some((t) => /Lanternvein/.test(t)), "never sent to the whole realm");
+  const reds = [...onwardOf(w).material.fragmentShader.matchAll(/vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)/g)].map((m) => m.slice(1).map(Number));
+  assert.ok(reds.length && reds.every(([r, g]) => g > 0.4 * r), "lamplight, not the red of a blow");
+  w.bram.reset();
+  step(w, 1);
+  assert.ok(!onwardOf(w).visible, "called back, he has not been beaten");
+  w.bram.dispose();
+  assert.equal(onwardOf(w), undefined);
+});
+
+test("come upon later, the way on is already lit, and a friend's Bram lights it too", () => {
+  const w = makeWorld({ x: 40, z: 111 });
+  w.bram.setDead(); step(w, 1);
+  assert.ok(onwardOf(w).visible && onwardOf(w).material.uniforms.uAt.value === 1);
+  step(w, 40);
+  assert.equal(said(w).length, 0, "old news is not told");
+  const a = makeWorld({ x: 40, z: 111 }), b = makeWorld({ x: 41, z: 111 });
+  toStalk(a); b.bram.setPuppet(true); b.bram.applySnap(a.bram.snap());
+  a.bram.netHit(0, 40, 111, false, false);
+  for (let i = 0; i < 80; i++) { step(a, 1); b.bram.applySnap(a.bram.snap()); step(b, 1); }
+  assert.ok(onwardOf(b).visible && onwardOf(b).material.uniforms.uAt.value === 1);
+  assert.equal(said(b).length, 1);
 });

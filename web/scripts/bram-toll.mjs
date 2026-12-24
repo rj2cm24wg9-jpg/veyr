@@ -1,11 +1,13 @@
 // Bram's bell slam in his own glade on Low: the ring follows, then lies still; stand in it and it strikes, walk out past the gap from its
 // middle at the second stroke and it does not. Shoots each part, with the draws as it does.
-// --charge, --maul: his charge and his blows the same way. --punish: run back and strike him while he is winded. --counts: only the draws, from set places all round the glade.
+// --charge, --maul: his charge and his blows the same way. --punish: run back and strike him while he is winded.
+// --onward: beat him, see the way on light up, and walk it from his side to the miners' sign. --counts: only the draws, from set places all round the glade.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/bram-toll.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile | landscape]
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
+import { DOOR, TRAIL, WAKE_S, toShrine } from "../src/game/world/warden-line.ts";
 
 const out = arg("out", "/tmp/bram-toll"), name = arg("profile", "desktop"), wide = name === "landscape", mobile = name === "mobile" || wide;
 mkdirSync(out, { recursive: true });
@@ -86,6 +88,36 @@ try {
     seen.sort((a, b) => b.tris - a.tris);
     for (const s of seen.slice(0, 10)) console.log(name, s.x, s.z, s.k, `${s.calls}/${s.tris}`);
     writeFileSync(join(out, `${name}-counts.json`), JSON.stringify(seen));
+    process.exit(0);
+  }
+  if (process.argv.includes("--onward")) {
+    const words = () => page.evaluate(() => document.body.innerText.replace(/\s+/g, " ")), told = [];
+    const hear = async () => { const t = await words(); for (const w of [/The roots let go[^.]*\. [^.]*\./i, /A miners' lamp\. [^.]*\./i]) { const m = t.match(w); if (m && !told.includes(m[0])) told.push(m[0]); } };
+    for (let i = 0; i < 80 && !["dying", "dead"].includes((await boss()).st); i++) { await V("strike", "bram", 200); await V("step", 6); }
+    await until("dead", 400);
+    const b1 = await boss(), beside = { x: b1.x - 2.2, z: b1.z - 1 }, toward = async (at, pitch = 0.3) => { const p = await me(); await V("face", Math.atan2(at.x - p.x, at.z - p.z), pitch); };
+    await V("teleport", beside.x, beside.z, "over"); await toward(DOOR);
+    for (let i = 0; i < 14; i++) { await V("step", 20); await hear(); if (i === 5) { await toward(DOOR); await shot("w1-running-out"); } }
+    await toward(DOOR); await shot("w2-lit");
+    await toward(b1); await shot("w3-by-him");
+    // on foot, along the paint: nothing in the way of it
+    const stops = [...Array.from({ length: 12 }, (_, i) => toShrine(WAKE_S + 6 - i * 1)), TRAIL].map((p) => ({ x: p.x, z: p.z }));
+    await page.keyboard.down("KeyW");
+    let frames = 0;
+    for (const [i, q] of stops.entries()) {
+      for (let n = 0; ; n++) {
+        const p = await me();
+        if (Math.hypot(p.x - q.x, p.z - q.z) < (i === stops.length - 1 ? 1.4 : 0.9)) break;
+        assert.ok(n < 80, `stuck on the way to ${JSON.stringify(q)} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+        await toward(q); await V("step", 4); frames += 4;
+      }
+      if (i === 8) { await page.keyboard.up("KeyW"); await toward(TRAIL); await shot("w4-from-the-door"); await page.keyboard.down("KeyW"); }
+      await hear();
+    }
+    await page.keyboard.up("KeyW"); await V("step", 10); await hear(); await shot("w5-at-the-sign");
+    console.log(name, "onward:", JSON.stringify({ walked: +(frames / 60).toFixed(1), told }));
+    assert.equal(told.length, 2, "told that the lift is free, and where the mine is");
+    assert.deepEqual(h.errors, []);
     process.exit(0);
   }
   if (process.argv.includes("--maul")) {

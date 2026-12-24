@@ -101,6 +101,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/over_crop_pumpkin_mature.glb` | Pumpkin patches, Hearthfen plots |
 | `web/public/models/shared_creature_badger_a.glb` | Static badger, overworld |
 | `web/public/models/shared_npc_exorcist_silent.glb` | The Silent Exorcist, static NPC in Hearthfen |
+| `web/public/models/kingdom_toll_keeper_a.glb` | The Silent Exorcist again, posed and thinned: the Keeper of Tolls at his balance on the Kingsroad |
 | `web/public/models/shared_boss_demon_red.glb` | Red demon statue (landmark) |
 | `web/public/models/over_rock_boulder_crystal.glb` | Crystal-studded boulders, overworld scatter |
 | `web/public/models/over_prop_well_wishing.glb` | Wishing well, Hearthfen |

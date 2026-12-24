@@ -178,7 +178,8 @@ export type { Look };
 export { BODY_NAMES, COATS, HAIR_STYLES, HAIRS, SKINS } from "./look.ts";
 import { lookToHuman } from "./look.ts";
 
-export type Quality = "low" | "medium" | "high";
+import { below, GRASS_METRES, guessQuality, isQuality, ownChanges, Pace, PIXEL_CAP, probeGpu, resolveGfx, storedChanges, storedQuality, storeQuality, tierOf, VIEW_METRES, type Gfx, type Quality, type Tier } from "./engine/gfx.ts";
+export type { Gfx, Quality };
 export type Mode = "loading" | "title" | "select" | "create" | "play" | "bag" | "talk" | "dead" | "reward" | "end" | "pause" | "shop" | "journal" | "map";
 
 /** Menus that sit over play (a shared world keeps running behind them). */
@@ -275,6 +276,7 @@ export type Hud = {
   hurtAt: number;
   view: View;
   quality: Quality;
+  gfx: Gfx;
   muted: boolean;
   /** AUD: music alone off, and the recorded piece playing now */
   musicMuted: boolean;
@@ -381,6 +383,8 @@ export type GameApi = {
   chest: (type: "deposit" | "withdraw", id: string) => void;
   setView: (change: Partial<View>) => void;
   setQuality: (q: Quality) => void;
+  /** change single graphics settings; the preset stays, with these on top */
+  setGfx: (own: Partial<Gfx>) => void;
   setMotionBlur: (on: boolean) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
@@ -458,10 +462,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let view = readView();
   const isTouch = matchMedia("(pointer: coarse)").matches;
   const compactTouch = matchMedia("(pointer: coarse) and (max-height: 480px), (pointer: coarse) and (orientation: landscape) and (max-width: 760px)");
-  // First run starts on Low: the title screen renders the full Hearthfen
-  // scene, and High by default saturates weak GPUs before the player can
-  // reach Settings (playtest blocker #11 / M2). A stored choice always wins.
-  let quality: Quality = (localStorage.getItem("veyrmarch.quality") as Quality) || "low";
+  // A first run starts on Low unless the graphics chip is known to be strong: the title screen renders the full
+  // Hearthfen scene, and High by default saturates weak GPUs before the player can reach Settings (playtest
+  // blocker #11 / M2). A stored choice always wins.
+  let preset: Quality = storedQuality(localStorage) ?? guessQuality({ gpu: isTouch ? "" : probeGpu(), touch: isTouch });
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
@@ -469,7 +473,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const W02 = QS.get("w02") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
-  if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
+  if (BENCH && isQuality(QS.get("tier"))) preset = QS.get("tier") as Quality;
+  /** the three-step tier most of the code branches on; Ultra and Cinematic are High with more in `gfx` */
+  let quality: Tier = tierOf(preset);
+  let gfx: Gfx = resolveGfx(preset, BENCH ? {} : storedChanges(localStorage));
+  const pace = new Pace();
   // ?fixed=1 (tests only: needs ?seed= or ?bench=1): every rendered frame advances the simulation by exactly 1/60 s
   // whatever the wall clock did, and gameplay timers read the simulated clock. With &hold=1 as well the simulation
   // stands still in play until a script asks for frames with __veyr.step(n), so that scripted input lands on the same
@@ -512,7 +520,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
-  renderer.shadowMap.enabled = quality !== "low";
+  renderer.shadowMap.enabled = gfx.shadows > 0;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // The main scene requests refreshes: always in bench, every other draw on High, and on change on Medium.
   renderer.shadowMap.autoUpdate = false;
@@ -523,12 +531,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   camera.position.set(0, 6, -30);
   const hemi = new THREE.HemisphereLight(0xc8d0d8, 0x4e4434, 1.0);
   const sun = new THREE.DirectionalLight(0xffd2a0, 2.6);
-  sun.castShadow = quality !== "low";
-  sun.shadow.mapSize.set(quality === "high" ? 2048 : 1024, quality === "high" ? 2048 : 1024);
+  sun.castShadow = gfx.shadows > 0;
+  const shadowTexels = () => (gfx.shadows > 1 ? 2048 : 1024);
+  sun.shadow.mapSize.set(shadowTexels(), shadowTexels());
   const sc = sun.shadow.camera;
-  // High quality throws shadows across a 110 m square; lower settings keep the tighter 68 m one
+  // "Far" shadows and above cover a 110 m square; "near" keeps the tighter 68 m one
+  const shadowReach = () => (gfx.shadows > 1 ? 55 : 34);
   const shadowSpan = () => {
-    const r = quality === "high" ? 55 : 34;
+    const r = shadowReach();
     sc.left = -r;
     sc.right = r;
     sc.top = r;
@@ -569,7 +579,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // zone, which recompiles every material's shader. Only the nearest few fires keep their lights now (a fire 20 m away
   // adds well under 1 % through the inverse-square fall-off), and unused slots are held by dark stand-in lights so the
   // count three.js compiles for stays the same in every zone. The flames themselves keep the per-tier budget.
-  const fireLightSlots = (q: Quality) => (q === "low" ? 3 : q === "medium" ? 4 : 6);
+  const fireLightSlots = (q: Tier) => (q === "low" ? 3 : q === "medium" ? 4 : 6);
   const fireLightPads: THREE.PointLight[] = [];
   let fireCacheT = -1;
   let fireCacheX = 0;
@@ -638,7 +648,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camera.updateMatrixWorld();
       grassView.frustum.setFromProjectionMatrix(grassProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       grassView.focalPixels = canvas.clientHeight * camera.projectionMatrix.elements[5] * 0.5;
-      cullGrass(40, grassView);
+      cullGrass(GRASS_METRES[gfx.grass], grassView);
     }
     passCounter.begin();
     encodeAir(false);
@@ -661,6 +671,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   setLowTierModels(() => quality === "low"); // PERF-02: Low wolves load shared_mob_wolf_a_lod1.glb
   retierSurfaces(); // materials made at import time did not know the tier yet
   post.setLite(quality !== "high");
+  post.setParts(gfx);
   const applyMotionBlur = () => post.setMotionBlur(motionBlurOn && !reducedMotion.matches ? 1 : 0);
   applyMotionBlur();
   reducedMotion.addEventListener("change", applyMotionBlur);
@@ -2329,7 +2340,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }) : [],
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
-      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, view, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, motionBlur: motionBlurOn, vol: audio.volume,
+      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, view, quality: preset, gfx, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, motionBlur: motionBlurOn, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
       inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents), focusFree: focusFree(),
       online: online ? onlineHud() : null,
@@ -6700,7 +6711,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // PERF-FLICKER: the shadow frustum follows the player in whole shadow-map texels measured in the light's own
     // plane. Snapping world x and z (as before) does not line up with the texel grid of a slanted sun, so every step
     // re-sampled the map half a texel off and shadow edges crawled and shimmered while walking.
-    const snap = quality === "high" ? 110 / 2048 : 68 / 1024;
+    const snap = (2 * shadowReach()) / shadowTexels();
     shadowFwd.copy(sunDir).negate();
     shadowRight.crossVectors(shadowFwd, shadowUpW);
     if (shadowRight.lengthSq() < 1e-6) shadowRight.set(1, 0, 0);
@@ -7333,8 +7344,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function cull() {
     if (!world) return;
-    const d = quality === "low" ? 95 : quality === "medium" ? 150 : 200;
-    const gd = quality === "low" ? 0 : quality === "medium" ? 40 : 60;
+    const d = VIEW_METRES[gfx.view];
+    const gd = GRASS_METRES[gfx.grass];
     world.cullStarterScatters(camera.position.x, camera.position.z, d, quality);
     cullGrass(gd);
     const zb = zones.get(P.zone);
@@ -7369,6 +7380,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // title screen — which renders the full Hearthfen scene — could saturate
     // a weak GPU with no way down (playtest blocker #11 / M2).
     if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH) {
+      // fewer pixels first, for as long as that helps; a whole preset only when it does not (or things are far too slow)
+      if (gfx.adaptive && !FIXED) pace.frame(real);
       autoT += real;
       if (autoT > 6) {
         autoFrames++;
@@ -7377,11 +7390,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           const f = autoFrames / autoTime;
           autoFrames = 0;
           autoTime = 0;
-          if (f < 24 && quality !== "low" && autoDrops < 2) {
+          const next = below(preset);
+          if (f < 24 && next && autoDrops < 4 && (f < 15 || !gfx.adaptive || pace.atFloor)) {
             autoDrops++;
             autoT = 0;
-            perfHud.downgrade(quality, quality === "high" ? "medium" : "low");
-            api.setQuality(quality === "high" ? "medium" : "low");
+            perfHud.downgrade(preset, next);
+            api.setQuality(next);
             say("Graphics lowered to keep things smooth. Change it in the menu.");
           }
         }
@@ -7652,8 +7666,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resize() {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
-    const cap = quality === "low" ? 1 : quality === "medium" ? 1.5 : 2;
-    const pr = Math.min(window.devicePixelRatio || 1, cap);
+    const cap = PIXEL_CAP[preset] * Math.max(1, gfx.scale);
+    const pr = Math.min(window.devicePixelRatio || 1, cap) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
     if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) {
       renderer.setPixelRatio(pr);
       renderer.setSize(w, h, false);
@@ -9661,18 +9675,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       push();
     },
     setQuality(q) {
-      quality = q;
+      preset = q;
+      pace.reset();
+      api.setGfx({}); // a preset is picked whole: the player's own changes to the last one go
+    },
+    setGfx(own) {
+      const picked = Object.keys(own).length > 0;
+      quality = tierOf(preset);
+      gfx = resolveGfx(preset, picked ? { ...gfx, ...own } : {});
+      storeQuality(localStorage, preset, ownChanges(preset, gfx));
       shadowCache.invalidate();
       shadowTick = 0;
-      localStorage.setItem("veyrmarch.quality", q);
-      post.enabled = q !== "low";
-      post.setLite(q !== "high");
+      post.enabled = quality !== "low";
+      post.setLite(quality !== "high");
+      post.setParts(gfx);
       post.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, renderer.getPixelRatio());
       retierSurfaces();
-      renderer.shadowMap.enabled = q !== "low";
-      sun.castShadow = q !== "low";
+      renderer.shadowMap.enabled = gfx.shadows > 0;
+      sun.castShadow = gfx.shadows > 0;
       renderer.shadowMap.type = THREE.PCFShadowMap;
-      const size = q === "high" ? 2048 : 1024;
+      const size = shadowTexels();
       shadowSpan();
       if (sun.shadow.mapSize.x !== size) {
         sun.shadow.mapSize.set(size, size);
@@ -10360,7 +10382,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */
       instancedNames: () => { const n = new Map<string, number>(); scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.visible) n.set((o.name || m.geometry.name || o.parent?.name || "?") + "#" + m.count, (n.get(o.name) ?? 0) + 1); }); return [...n.keys()]; },
       hideInstanced: (minCount: number) => { let k = 0; scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.count >= minCount && o.name !== "crowd") { m.layers.set(5); k++; } }); return k; },
-      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
+      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, preset, gfx, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
       unloadWhy: () => {
         const now = simNow();
         return Object.fromEntries([...zones.keys()].map((z) => [z, unloadBlocker(z, now)]));

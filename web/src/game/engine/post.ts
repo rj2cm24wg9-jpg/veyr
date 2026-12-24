@@ -5,6 +5,7 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { beginScreen, endScreen } from "./shading.ts";
 import { createTemporal } from "./temporal.ts";
+import type { Gfx } from "./gfx.ts";
 
 /** How a region's light is graded after tone mapping. */
 export type Grade = { tint: number; sat: number; contrast: number; vignette: number; bloom: number; lift: number };
@@ -185,6 +186,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let settle = false;
   let rays = 0;
   let bloomScale: number = POST_TIERS.full.bloomScale;
+  /** what the player has switched on, within what the tier can draw */
+  let parts: Pick<Gfx, "ao" | "reflections" | "shafts" | "bloom"> = { ao: 1, reflections: true, shafts: true, bloom: true };
   let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => boolean) | null = null;
   let weather: WeatherGrade = {};
   return {
@@ -205,7 +208,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
         composer.writeBuffer.dispose();
         temporal.release();
       }
-      ao.enabled = temporal.velocity.enabled = temporal.resolve.enabled = temporal.shutter.enabled = !lite;
+      ao.enabled = !lite && parts.ao > 0;
+      temporal.velocity.enabled = temporal.resolve.enabled = temporal.shutter.enabled = !lite;
       temporal.cut();
       input.needsSwap = !lite;
       bloomScale = tier.bloomScale;
@@ -213,6 +217,13 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       this.lite = lite;
     },
     lite: false,
+    /** Single effects the player switched on or off. Call `setSize` afterwards: fine ambient occlusion is drawn larger. */
+    setParts(p: typeof parts) {
+      parts = p;
+      ao.enabled = !this.lite && p.ao > 0;
+      ao.updateGtaoMaterial({ samples: p.ao > 1 ? 16 : 12 });
+      bloom.enabled = p.bloom;
+    },
     /** The camera jumped: do not blend the old place into the new one. */
     cut: () => temporal.cut(),
     /** 0 (off) to 1; High only. */
@@ -221,7 +232,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setSun(x: number, y: number, strength: number, color: THREE.Color) {
       u.uSun.value.set(x, y);
       u.uRayColor.value.copy(color);
-      rays = this.lite ? 0 : strength;
+      rays = this.lite || !parts.shafts ? 0 : strength;
     },
     /** 0 (night, or under a roof) to 1: by day the open sky is not a lamp. */
     setDaylight(k: number) {
@@ -234,7 +245,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       temporal.setSize(Math.floor(w * pr), Math.floor(h * pr));
-      ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));
+      const fine = parts.ao > 1 ? 0.75 : 0.5;
+      ao.setSize(Math.floor(w * pr * fine), Math.floor(h * pr * fine));
       u.uPx.value.set(1 / (w * pr), 1 / (h * pr));
     },
     setOverlay(fn: typeof overlay) {
@@ -272,7 +284,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       if (full) temporal.begin(dt);
       try {
         renderer.setRenderTarget(sceneRT);
-        if (full && temporal.ready) beginScreen(renderer, temporal.history, CONTACT, REFLECTION);
+        if (full && temporal.ready) beginScreen(renderer, temporal.history, CONTACT, parts.reflections ? REFLECTION : 0);
         renderer.render(scene, camera);
         endScreen();
         input.uniforms.tDiffuse.value = sceneRT.texture;

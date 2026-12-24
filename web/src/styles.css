@@ -533,6 +533,10 @@ input {
   color: var(--bone);
   box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.5);
 }
+.vm-seg-five button { flex: 1 1 auto; padding: 0 var(--sp-1); }
+.vm-gfx-row { display: grid; gap: 4px; margin: 10px 0; }
+.vm-gfx-row > span { color: var(--muted); font-size: var(--fs-body-s); }
+.vm-gfx-row .vm-seg button { flex: 1 1 auto; padding: 0 var(--sp-1); }
 .vm-swatches {
   display: flex;
   gap: 8px;

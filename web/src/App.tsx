@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES, type ZoneId } from "./game/data/zones";
 import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
+import { tierOf } from "./game/engine/gfx.ts";
+import { GraphicsDetail } from "./ui/GraphicsDetail";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
 import { HUNGER_MAX } from "./game/systems/hunger";
@@ -298,7 +300,14 @@ function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo
 }
 
 const VOL_LABEL: Record<keyof Hud["vol"], string> = { master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" };
-const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
+const QUALITY_NOTE: Record<Quality, string> = {
+  low: "For phones and older machines: no shadows, grass or glow.",
+  medium: "Shadows, grass, real surfaces and glow, for a recent laptop or tablet.",
+  high: "Adds reflections, contact shading, light shafts and smoother edges, for a graphics card.",
+  ultra: "Finer surfaces, softer shadows, thicker grass and a longer view, for a strong graphics card.",
+  cinematic: "Everything at its fullest, with no lowering of resolution. Only for the most powerful machines.",
+};
+const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High", ultra: "Ultra", cinematic: "Cinematic" };
 const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]> = { fov: ["Field of view", 1], sensitivity: ["Look speed", 5], bob: ["Head bob", 5] };
 
 function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
@@ -373,14 +382,14 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       </div>
       <div className="vm-field">
         <label>Graphics</label>
-        <div className="vm-seg" role="group" aria-label="Graphics quality">
+        <div className="vm-seg vm-seg-five" role="group" aria-label="Graphics quality">
           {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
             <button key={q} className={quality === q ? "on" : ""} aria-pressed={quality === q} onClick={() => api.setQuality(q)}>
               {QUALITY_LABEL[q]}
             </button>
           ))}
         </div>
-        {quality === "high" && (
+        {tierOf(quality) === "high" && (
           <div className="vm-vol">
             <span>Motion blur</span>
             <div className="vm-seg" role="group" aria-label="Motion blur">
@@ -393,7 +402,8 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             </div>
           </div>
         )}
-        <p>High adds reflections, contact shadows, smoother edges, light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
+        <p>{QUALITY_NOTE[quality]} {fps ? `Now ${fps} fps.` : ""}</p>
+        <GraphicsDetail hud={hud} api={api} name={QUALITY_LABEL[quality]} />
       </div>
       <div className="vm-field">
         <label>Sound</label>

@@ -59,7 +59,9 @@ function unitsPerMetre(mesh: THREE.Mesh, points: Float32Array) {
 
 type Thinned = { geometry: THREE.BufferGeometry; runs: { start: number; count: number }[] };
 /** one copy for all who wear the same body, or are the same stone at about the same size; it goes when the file's own does */
-const made = new WeakMap<THREE.BufferGeometry, Map<number, Promise<Thinned | null>>>();
+const made = new WeakMap<THREE.BufferGeometry, { metre: number; work: Promise<Thinned | null> }[]>();
+/** how many times larger or smaller still counts as that: a stride or a crouch changes how large a body measures */
+const SAME = Math.SQRT2;
 /** lists that save less than this are not worth a copy */
 const WORTH = 0.9;
 /**
@@ -70,7 +72,7 @@ const WORTH = 0.9;
 const STUCK = 0.7;
 const ACROSS = { drift: 0.06, paint: 4 };
 /** lets a frame be drawn between one heavy piece of work and the next */
-const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
+export const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
 /** set while this file lets go of a file's own buffers, for the copy to stay */
 let letting = false;
 const thinned = new WeakSet<THREE.Mesh>();
@@ -122,15 +124,16 @@ async function thin(mesh: THREE.Mesh, s: Simplifier) {
   const metre = unitsPerMetre(mesh, points);
   if (!Number.isFinite(metre) || metre <= 0) return false;
   // what may drift unseen on a pebble would show on the same stone made large, so each size has its own
-  const size = Math.round(Math.log2(metre) * 2);
-  const sizes = made.get(from) ?? new Map<number, Promise<Thinned | null>>();
+  const sizes = made.get(from) ?? [];
   made.set(from, sizes);
-  let work = sizes.get(size);
-  if (!work) {
-    sizes.set(size, (work = shorten(from, points, metre, s, mesh.name === "merged_parts")));
-    work.catch(() => sizes.delete(size)); // another may try again
+  let one = sizes.find((q) => Math.max(q.metre / metre, metre / q.metre) < SAME);
+  if (!one) {
+    const painted = [mesh.material].flat().some((m) => m.vertexColors);
+    const fresh = (one = { metre, work: shorten(from, points, metre, s, mesh.name === "merged_parts", painted) });
+    sizes.push(fresh);
+    fresh.work.catch(() => sizes.splice(sizes.indexOf(fresh), 1)); // another may try again
   }
-  const t = await work;
+  const t = await one.work;
   if (!t || mesh.geometry !== from || thinned.has(mesh)) return false; // it may have been changed meanwhile
   const { geometry, runs } = t;
   if (geometry !== from) {
@@ -151,7 +154,7 @@ async function thin(mesh: THREE.Mesh, s: Simplifier) {
   return geometry !== from;
 }
 
-async function shorten(from: THREE.BufferGeometry, points: Float32Array, metre: number, s: Simplifier, joined: boolean): Promise<Thinned | null> {
+async function shorten(from: THREE.BufferGeometry, points: Float32Array, metre: number, s: Simplifier, joined: boolean, painted: boolean): Promise<Thinned | null> {
   const nor = from.getAttribute("normal"), uv = from.getAttribute("uv");
   const n = points.length / 3, looks = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) {
@@ -165,7 +168,7 @@ async function shorten(from: THREE.BufferGeometry, points: Float32Array, metre: 
     const [list] = s.simplifyWithAttributes(whole, points, 3, looks, 5, [NORMAL, NORMAL, NORMAL, PAINT, PAINT], null, 0, drift * metre, ["ErrorAbsolute"]);
     lists.push(list.length ? list : lists.at(-1)!); // never nothing at all: how small is too small to draw is far-small.ts's to say
   }
-  if (lists.at(-1)!.length > whole.length * STUCK) {
+  if (uv && !painted && lists.at(-1)!.length > whole.length * STUCK) { // paint laid on the corners themselves is not looked at here
     await breathe();
     const [list] = s.simplifyWithAttributes(whole, points, 3, looks, 5, [NORMAL, NORMAL, NORMAL, ACROSS.paint, ACROSS.paint], null, 0, ACROSS.drift * metre, ["ErrorAbsolute", "Permissive"]);
     if (list.length) lists[lists.length - 1] = list;

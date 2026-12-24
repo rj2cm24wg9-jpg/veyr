@@ -102,10 +102,18 @@ test("foes far off get their far shapes, one copy for the pack, gone when their 
   };
   shape.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4));
   shape.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
-  const a = one(), b = one(), player = one(), made = one();
+  const standIn = one(), gone = one(), a = one(), b = one(), player = one(), made = one(); // looked at from the last to the first
+  b.skeleton.bones[1]!.position.y = 1.5; // caught in another pose
+  b.skeleton.bones[1]!.scale.setScalar(1.15);
+  standIn.geometry = shape.clone();
+  gone.geometry = shape.clone();
+  const spare = [standIn.geometry, gone.geometry];
   player.position.z = 60;
   made.name = "merged_parts";
-  for (let i = 0; i < 40; i++) {
+  l.from(70); // all found, and then:
+  standIn.visible = false;
+  gone.removeFromParent();
+  for (let i = 0; i < 60; i++) {
     l.from(70);
     await new Promise((r) => setTimeout(r, 5));
   }
@@ -113,6 +121,7 @@ test("foes far off get their far shapes, one copy for the pack, gone when their 
   assert.equal(a.geometry, b.geometry);
   assert.equal(player.geometry, shape);
   assert.equal(made.geometry, shape);
+  assert.deepEqual([standIn.geometry, gone.geometry], spare, "no work for a body that has given way to another");
   let freed = 0;
   a.geometry.addEventListener("dispose", () => freed++);
   shape.dispose();

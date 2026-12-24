@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { canThin, isThinned, thinFarThing } from "./far-body.ts";
+import { breathe, canThin, isThinned, thinFarThing } from "./far-body.ts";
 import { lowTier } from "./lowTier.ts";
 
 /**
@@ -116,8 +116,20 @@ export class FarSmall extends THREE.Object3D {
   /** one after another: the heaviest take some tens of milliseconds, spread over a few frames, once for each kind of thing */
   private async thin() {
     this.thinning = true;
-    for (let mesh = this.heavy.shift(); mesh; mesh = this.heavy.shift()) await thinFarThing(mesh);
+    for (let mesh = this.heavy.shift(); mesh; mesh = this.heavy.shift()) {
+      // a stand-in gives way to the real body when that has come: no work for it then, but look again should it be back
+      if (this.stands(mesh)) await thinFarThing(mesh);
+      else this.asked.delete(mesh);
+      await breathe();
+    }
     this.thinning = false;
+  }
+
+  /** still in the land, with nothing above it hidden */
+  private stands(mesh: THREE.Mesh) {
+    let o: THREE.Object3D | null = mesh;
+    while (o && o !== this.land && o.visible) o = o.parent;
+    return o === this.land;
   }
 
   private away(mesh: THREE.Mesh) {

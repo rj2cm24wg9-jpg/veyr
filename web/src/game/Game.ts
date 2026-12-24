@@ -31,6 +31,7 @@ import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphe
 import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, freezing, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { retierSurfaces, surface } from "./engine/surface.ts";
+import { groundLoading, setGroundSurfaces } from "./look/ground-textures.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName, RARITY_COLOR } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
@@ -2528,6 +2529,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     renderer.compile(scene, camera);
     loading = 1;
     mode = "title";
+    void setGroundSurfaces(gfx.surfaces, { renderer, scene, camera });
     titleCam();
     push();
     // P0-13: once the title screen is interactive, ask the service worker to cache all built chunks
@@ -9719,6 +9721,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.setParts(gfx);
       post.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, renderer.getPixelRatio());
       retierSurfaces();
+      void setGroundSurfaces(gfx.surfaces, { renderer, scene, camera });
       renderer.shadowMap.enabled = gfx.shadows > 0;
       sun.castShadow = gfx.shadows > 0;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -10410,7 +10413,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */
       instancedNames: () => { const n = new Map<string, number>(); scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.visible) n.set((o.name || m.geometry.name || o.parent?.name || "?") + "#" + m.count, (n.get(o.name) ?? 0) + 1); }); return [...n.keys()]; },
       hideInstanced: (minCount: number) => { let k = 0; scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.count >= minCount && o.name !== "crowd") { m.layers.set(5); k++; } }); return k; },
-      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, preset, gfx, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
+      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, preset, gfx, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + groundLoading() + (benchGate > 0 ? 1 : 0) }),
       unloadWhy: () => {
         const now = simNow();
         return Object.fromEntries([...zones.keys()].map((z) => [z, unloadBlocker(z, now)]));

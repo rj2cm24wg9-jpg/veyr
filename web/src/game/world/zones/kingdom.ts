@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
 import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { GROUND_SETS } from "../../look/ground-field.ts";
 import { viewSpans } from "../../engine/view-span.ts";
 import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
@@ -166,7 +167,7 @@ const COL = {
 
 const TMP = new THREE.Color();
 
-type Samp = { h: number; color: THREE.Color; path: number; water: number };
+type Samp = { h: number; color: THREE.Color; path: number; water: number; paved: number };
 
 /** Everything about the ground at a local point. Also records road distance for the scatter passes. */
 function groundSample(x: number, z: number): Samp & { rd: number } {
@@ -242,7 +243,7 @@ function groundSample(x: number, z: number): Samp & { rd: number } {
   const wet = clamp((WL + 0.15 - h) / 0.6, 0, 1);
   c.lerp(COL.marsh, wet * marsh);
   // the town floor: packed earth and tired grass, cobbles on the streets and the square
-  let street = 0;
+  let street = 0, paved = cw > 0.6 ? 1 : 0;
   if (r < 44) {
     const k = smoothstep(44, 42.5, r);
     TMP.copy(COL.earth).lerp(COL.townGrass, smoothstep(0.35, 0.65, n1));
@@ -250,6 +251,7 @@ function groundSample(x: number, z: number): Samp & { rd: number } {
     street = r < 43 ? 1 - smoothstep(2.6, 3.4, streetDist(x, z)) : 0;
     const cob = Math.max(street, 1 - smoothstep(12.5, 13.5, r));
     c.lerp(noise2(x * 1.3, z * 1.3) > 0.5 ? COL.cobble : COL.cobbleB, cob * k);
+    paved = Math.max(paved, cob * k);
   }
   // roads: lighter dirt, worn in the middle
   c.lerp(noise2(x * 0.5, z * 0.5) > 0.45 ? COL.road : COL.roadB, path * (r < 43 ? 0 : 1));
@@ -257,7 +259,7 @@ function groundSample(x: number, z: number): Samp & { rd: number } {
   c.lerp(COL.deck, cw > 0.6 ? 1 : 0);
   const water = marsh > 0.02 ? clamp((WL - h + 0.1) / 0.8, 0, 1) : 0;
   const pathOut = Math.max(path, street, cw > 0.6 ? 1 : 0);
-  return { h, color: c, path: pathOut, water, rd };
+  return { h, color: c, path: pathOut, water, rd, paved };
 }
 
 /** A cylinder whose UVs are in 2 m tiles, so stone drums keep the same block size as the walls. */
@@ -288,6 +290,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     ox: X,
     bounds: gb,
     step,
+    ground: { set: GROUND_SETS.kingdom, tracks: ROADS.map((line) => ({ line, half: 2.8 })), ruts: 1 },
     sample: (x, z) => {
       const s = groundSample(x, z);
       const i = Math.round((x - gb.minX) / step);

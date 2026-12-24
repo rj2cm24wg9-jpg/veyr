@@ -6,6 +6,7 @@ import { Batch, boxUV, grassGeo, rockGeo, tint, treeGeo } from "../../engine/kit
 import { fbm, noise2, rng, smoothstep } from "../../engine/noise";
 import { glowTex } from "../../engine/textures";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { GROUND_SETS } from "../../look/ground-field.ts";
 import { zoneNodes } from "../nodes";
 import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, put, type Ctx, type Glow } from "../props";
@@ -57,6 +58,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     ox: X,
     bounds: { minX: B.minX - 30, maxX: B.maxX + 30, minZ: B.minZ - 30, maxZ: B.maxZ + 40 },
     step: 3,
+    ground: { set: GROUND_SETS.waste, ruts: 1, tracks: [{ half: 3.2, line: Array.from({ length: 101 }, (_, i): [number, number] => { const z = B.minZ - 30 + ((B.maxZ - B.minZ + 70) * i) / 100; return [roadX(z), z]; }) }] },
     sample: (x, z) => {
       const h = heightLocal(x, z);
       const path = 1 - smoothstep(2.5, 4.5, Math.abs(x - roadX(z)));

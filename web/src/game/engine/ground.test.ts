@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { dampAt, DRYING, LANE, laneDampAt, PRINT_SOIL, TURF_DAMP, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
+import { dampAt, DRYING, LANE, laneDampAt, PRINT_SOIL, PRINT_LIP, TURF_DAMP, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
 
 for (const kind of ["turf", "soil", "rock"] as const) {
   test(`ground layer ${kind}: heights stay in 0..1 and the shade averages mid-grey`, () => {
@@ -92,4 +92,8 @@ test("a footprint trail is drawn on any wet bare earth, and never on turf", () =
   mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
   const soft = shader.fragmentShader.split("\n").find((l) => l.includes("float soft_"))!;
   assert.ok(soft.includes("gw.y") && !soft.includes("grMud"), "by the soil under foot, not by the patchy damp");
+});
+
+test("the lip of a print is lit warmly, and never as bright as a bead of water", () => {
+  assert.ok(PRINT_LIP > 0.3 && PRINT_LIP < 1);
 });

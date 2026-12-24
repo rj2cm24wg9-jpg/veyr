@@ -234,6 +234,9 @@ export const MUD_PRINT = 0.68;
 /** The share of bare soil (splat weight) from which wet ground starts, and then fully takes, a print. */
 export const PRINT_SOIL = [0.3, 0.7] as const;
 
+/** The share of a bead's warm glint that the lit lip of a print takes. */
+export const PRINT_LIP = 0.6;
+
 /**
  * How the ground dries: every spot lets go of its water at its own wetness, set by the noise that also places the
  * puddles (high `n` is a hollow). In full rain all of it is wet; afterwards the crowns pale first and the hollows last.
@@ -315,11 +318,12 @@ if (uGrWet > 0.001) {
     // the low threshold takes in the soft edge of the map's cells, so a print reads at walking distance
     float print_ = smoothstep(0.02, 0.35, tr) * soft_;
     // the far lip of the print catches the light, the hollow holds a little water and shows the sky in it
-    float lip = clamp((tr - texture2D(uGrTracks, mu + vec2(0.0039, 0.0039)).r) * 2.5, 0.0, 1.0) * soft_;
+    float lip = clamp((texture2D(uGrTracks, mu).r - texture2D(uGrTracks, mu + vec2(0.0022, 0.0022)).r) * 2.5, 0.0, 1.0) * soft_;
     diffuseColor.rgb *= 1.0 - ${MUD_PRINT} * print_;
     grPud = max(grPud, 0.95 * print_ * (1.0 - lip));
     // no beads or film inside the print: it is one dark pool with a lit lip
-    grSpark *= 1.0 - print_;
+    // the lip also takes a small warm light of its own: the dusk sky is too dim to pick it out on a phone
+    grSpark = max(grSpark * (1.0 - print_), lip * ${PRINT_LIP.toFixed(2)});
     grSheen = max(grSheen * (1.0 - print_), lip * 2.2);
   }
   // drops ring open water and bare trodden path only: not a puddle's damp fringe, and no turf however muddy

@@ -1,5 +1,5 @@
 // The Heartwood Hatchet as it looks in a hand and on a back: the Warden's red heartwood under a smith's iron.
-// Looks only, like his maul (thorn-maul.ts). weapons.ts asks for it (scripts/thorn-maul/seam.mjs holds the exact lines).
+// Looks only, like his maul (thorn-maul.ts). weapons.ts asks for it.
 import { facets, heldLook } from "./held-look.ts";
 
 export const HEARTWOOD_HATCHET_URL = "/models/shared_weapon_hatchet_heartwood.glb";

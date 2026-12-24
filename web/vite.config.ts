@@ -72,6 +72,8 @@ export default defineConfig({
           if (/\/src\/game\/(play\/(village-[^/]+|npc-plates)|engine\/crowd)\.ts$/.test(id)) return "hearthfen";
           // the homestead as it is drawn and lit, kept apart from Game-*.js for the same reason
           if (/\/src\/game\/world\/(homestead-view|homestead-furniture(-meshes)?|bedroll|candlelight)\.ts$/.test(id)) return "homestead";
+          // The fire library is third-party and seldom changes: its own cached chunk, loaded with the game as before.
+          if (id.includes("/src/game/vendor/patch-fire/")) return "patch-fire";
           // The ore seams' packed rocks and spoil tub: data alone, for the same reason.
           if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";

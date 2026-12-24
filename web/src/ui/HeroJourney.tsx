@@ -20,12 +20,12 @@ const Next = ({ label, next }: { label: string; next: NextStep }) => (
 const KIT = `
 .vm-kit { margin: 0; }
 .vm-kit i { display: block; }
-.vm-kit span { display: flex; flex-wrap: wrap; gap: 3px 12px; }
-.vm-kit b.vm-kit-item { display: inline-flex; align-items: center; gap: 5px; font-family: inherit; font-weight: 600; font-size: var(--fs-small); color: var(--bone); white-space: nowrap; }
+.vm-journey-next.vm-kit span { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+.vm-journey-next b.vm-kit-item { display: inline-flex; align-items: center; gap: 5px; font-family: inherit; font-weight: 600; font-size: var(--fs-small); color: var(--bone); white-space: nowrap; }
 .vm-kit-item svg { width: 18px; height: 18px; color: var(--gold); }
 @media (orientation: landscape) and (max-height: 380px), (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
-  .vm-kit span { gap: 1px 8px; }
-  .vm-kit b.vm-kit-item, .vm-select .vm-select-plate b.vm-kit-item { font-size: 12px; gap: 3px; line-height: 1.2; }
+  .vm-journey-next.vm-kit span { gap: 1px 6px; }
+  .vm-journey-next b.vm-kit-item, .vm-select .vm-select-plate b.vm-kit-item { font-size: 12px; gap: 3px; line-height: 1.2; }
   .vm-kit-item svg, .vm-first .vm-kit-item svg { width: 14px; height: 14px; }
 }`;
 
@@ -123,12 +123,31 @@ const SHORT = `
   .vm-select .vm-select-plate { width: 172px; right: calc(8px + var(--sar)); bottom: calc(8px + var(--sab)); max-height: calc(100% - 16px - var(--sab)); padding: 7px 10px 8px; gap: 4px; }
   .vm-select .vm-select-plate :is(b, span, em, i, .vm-err) { line-height: 1.2; }
   .vm-select .vm-select-plate b { font-size: 14px; }
+  .vm-select .vm-select-plate .vm-journey-next b { font-family: inherit; font-size: 13px; }
   .vm-select .vm-select-plate .vm-plate-who { gap: 0 8px; padding-bottom: 3px; }
   .vm-select .vm-select-plate .vm-mbtn { margin-top: 2px; padding: 6px 8px; font-size: 13px; letter-spacing: 0.03em; line-height: 1.25; }
 }`;
 
 /** The same for the promise beside a new hero: all of it stands above Create without scrolling. */
 const SHORT_FIRST = `
+@media (orientation: landscape) and (max-height: 480px), (orientation: portrait) and (max-width: 480px) {
+  .vm-hero-panel:has(.vm-first) { gap: 6px; }
+  .vm-hero-panel:has(.vm-first) .vm-hero-name { font-size: 24px; }
+  .vm-hero-panel:has(.vm-first) .vm-hero-title { margin-top: -3px; }
+  .vm-hero-panel .vm-first { padding: 6px 10px; gap: 3px; }
+  .vm-first .vm-first-gear { padding-top: 4px; }
+}
+/* wide enough for the kit to stand beside the errand: the hero tabs then clear Create too */
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 701px) {
+  .vm-hero-panel .vm-first { grid-template-columns: 172px minmax(0, 1fr); column-gap: 10px; padding: 6px 8px; }
+  .vm-first > ol { grid-column: 1 / -1; }
+  .vm-first i { letter-spacing: 0.03em; }
+}
+/* a laptop's height: the name box stays clear of Create */
+@media (min-width: 900px) and (min-height: 481px) and (max-height: 760px) {
+  .vm-hero-panel:has(.vm-first) { gap: 9px; }
+  .vm-hero-panel .vm-first { gap: 4px; }
+}
 @media (orientation: landscape) and (max-height: 380px), (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
   .vm-hero-panel:has(.vm-first) .vm-hero-name { font-size: 20px; line-height: 1.1; }
   .vm-hero-panel:has(.vm-first) .vm-hero-title { line-height: 1.1; }
@@ -158,7 +177,7 @@ export function HeroPlate({ c, solo, worlds, seen, join, onResume, onChoose, onB
         {!fresh && gear.length > 0 && <p role="img" aria-label={`Wearing ${gear.map((g) => g.name).join(", ")}`}>{gear.map((g) => <ItemIcon key={g.item} id={g.item} size={22} />)}</p>}
       </div>
       {at && <p className="vm-plate-when"><b>Day {at.world.day}, {dayPart(at.world.hour)}</b><span>{at.world.name}</span></p>}
-      {fresh && <Kit label="You carry" items={c.items} />}
+      {fresh && !err && <Kit label="You carry" items={c.items} />}
       {road && <p className="vm-journey-next"><i>You start on</i><b>{ROAD.place}</b><span>{ROAD.line}</span></p>}
       {next && <Next label={at ? "Next" : road ? "Then, in Hearthfen" : "First in Hearthfen"} next={next} />}
       {err && <p className="vm-err" role="alert">{err}</p>}

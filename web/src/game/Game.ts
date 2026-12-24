@@ -84,6 +84,7 @@ import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
+import { heroGuard } from "./combat/hero-guard";
 import { Banners, type Banner, type BannerKind } from "./systems/banners.ts";
 import { fallView, type FallView } from "./systems/fallShot.ts";
 import { FallBrush } from "./systems/fallBrush.ts";
@@ -2494,7 +2495,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     secondBell = buildSecondBell(world, M.flat);
     // its own download, asked for here and waited for: its posts are solid, and stand before anyone walks
     bramRoad = await import("./world/bram-road").then(({ buildBramRoad }) => buildBramRoad(world!.root, M.flat, world!.groundAt, world!.col, (x, z) => world!.terrain.pathAt(x, z) <= 0.3 && world!.terrain.waterAt(x, z) <= 0.1,
-      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 })), () => null);
+      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }), say), () => null);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -4798,7 +4799,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       memberFlag("entered");
       audio.quest();
     }
-    if (from === "castle" && flags.cookie) say((!worldFlags.bram && bramRoad?.lines.hill) || "The toys are still. The box has nothing left to call.");
+    if (from === "castle" && flags.cookie) say("The toys are still. The box has nothing left to call.");
     region = null;
   }
 
@@ -7378,7 +7379,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     frames++;
     frameN++;
     perfHud.frame(real);
-    if (banners.tick(Math.min(0.05, real), !!loadingZone || (mode !== "play" && mode !== "talk"))) push();
+    if (banners.tick(Math.min(0.05, real), !!loadingZone || (mode !== "play" && mode !== "talk"), heroGuard.clock - heroGuard.call.at < 0.12)) push();
     fpsT += real;
     if (fpsT > 1) {
       fps = frames / fpsT;

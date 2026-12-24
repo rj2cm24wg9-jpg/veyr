@@ -16,6 +16,8 @@ export const FADE = 0.6;
 /** shown for less than this, it has not been read */
 export const READ = 2.4;
 const QUEUE = 4;
+/** the most a banner waits, in all, for blows that thin it to pass */
+export const THIN = 8;
 
 const rank = (b: { kind?: BannerKind }) => (b.kind === "fell" ? 2 : b.kind === "level" ? 1 : 0);
 
@@ -23,8 +25,10 @@ export class Banners {
   private now: Omit<Banner, "at" | "out"> | null = null;
   private wait: Omit<Banner, "at" | "out">[] = [];
   private shown = 0;
+  private thinned = 0;
   private covered = false;
-  private at = 0;
+  /** Tells one banner from the next. Never a whole number: the messages beside it on the screen count 1, 2, 3, and two alike leave old words standing. */
+  private at = 0.5;
 
   /** what to draw this frame */
   get view(): Banner | null {
@@ -52,8 +56,11 @@ export class Banners {
     this.enqueue(b);
   }
 
-  /** One frame. `covered`: something stands in front of the words. Returns whether what is drawn changed. */
-  tick(dt: number, covered: boolean): boolean {
+  /**
+   * One frame. `covered`: something stands in front of the words. `thin`: a blow is on its way and they are drawn faint
+   * to leave it in view, which is no time to read them either. Returns whether what is drawn changed.
+   */
+  tick(dt: number, covered: boolean, thin = false): boolean {
     const was = this.view;
     if (covered !== this.covered) {
       this.covered = covered;
@@ -62,7 +69,8 @@ export class Banners {
         else if (!covered) this.start(this.now);
       }
     } else if (!covered && this.now) {
-      this.shown += dt;
+      if (thin && this.thinned < THIN) this.thinned += dt;
+      else this.shown += dt;
       if (this.shown >= this.hold) this.next();
     }
     const is = this.view;
@@ -78,6 +86,7 @@ export class Banners {
   private start(b: Omit<Banner, "at" | "out">) {
     this.now = b;
     this.shown = 0;
+    this.thinned = 0;
     this.at++;
   }
   private next() {

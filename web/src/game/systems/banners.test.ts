@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Banners, HOLD, HOLD_BUSY, READ } from "./banners.ts";
+import { Banners, HOLD, HOLD_BUSY, READ, THIN } from "./banners.ts";
 
 const run = (b: Banners, seconds: number, covered = false) => {
   const seen = new Map<string, number>();
@@ -67,4 +67,25 @@ test("each showing has its own key, so the page plays its entrance once", () => 
   assert.notEqual(b.view!.at, first);
   b.clear();
   assert.equal(b.view, null);
+});
+
+test("time spent thinned by a coming blow is not spent, but an endless fight does not hold the words for ever", () => {
+  const b = new Banners();
+  b.show("Level 8", "Health 163", "level");
+  for (let t = 0; t < 3; t += 0.05) b.tick(0.05, false, true);
+  let read = 0;
+  while (b.view && read < 60) b.tick(0.05, false), (read += 0.05);
+  assert.ok(Math.abs(read - HOLD) < 0.2, `then it stays its whole time: ${read}`);
+  b.show("Level 9", "Health 170", "level");
+  let all = 0;
+  while (b.view && all < 60) b.tick(0.05, false, true), (all += 0.05);
+  assert.ok(all < HOLD + THIN + 0.3, `${all}`);
+});
+
+test("a banner's number is never one the messages beside it could have", () => {
+  const b = new Banners();
+  for (let i = 0; i < 6; i++) {
+    b.show(`Level ${i}`, "", "level");
+    assert.ok(!Number.isInteger(b.view!.at), `${b.view!.at}`);
+  }
 });

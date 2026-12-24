@@ -56,5 +56,5 @@ export const BOARD_LINES = {
  * lingering in it for a while.
  */
 export const watching = (x: number, z: number, out: number) => out > 1 && (Math.hypot(x - CASTLE_DOOR.x, z - CASTLE_DOOR.z) > 7.5 || out > 9);
-/** What is said at the castle's door while Bram still stands. */
-export const HILL_LINE = "The toys are still. Down the hill, one after another, lanterns are catching.";
+/** What is said as the first of them catches, wherever in the forest or the village the player is. */
+export const HILL_LINE = "One after another, lanterns are catching on the castle hill.";

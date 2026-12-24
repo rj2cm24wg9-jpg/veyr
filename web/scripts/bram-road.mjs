@@ -81,19 +81,25 @@ try {
     await p.page.locator(".vm-reward .vm-mbtn").click({ timeout: 15000 });
     await until(async () => (await p.state()).mode === "play", { timeout: 15000 });
     assert.equal((await p.V("bramRoad")).lit, 0, "nothing burns down before anyone is there to see it");
+    // every word shown from here on, however briefly the poll looks away
+    await p.page.evaluate(() => {
+      const said = (window.__said = []), tick = () => { const w = document.querySelector(".vm-toast")?.textContent; if (w && said.at(-1) !== w) said.push(w); requestAnimationFrame(tick); };
+      tick();
+    });
     // round the music box, and out by the courtyard's gate
     for (const [x, z] of [[i ? 8 : -8, 99], [i ? 8 : -8, 109]]) assert.ok((await p.walkTo(1200 + x, z, { near: 1.5, timeout: 30000 })).ok, "round the box");
     const gate = await p.walkTo(1200 + (i ? 0.8 : -0.4), 116.6, { near: 1.2 });
     assert.ok(gate.ok, `walks to the gate ${JSON.stringify(gate)}`);
     await until(async () => { const s = await p.state(); if (s.zone === "over") return true; await p.clearModals(); await p.V("face", 0); await p.V("interact"); return false; }, { timeout: 60000, every: 500 });
     assert.equal((await p.state()).zone, "over", "out on the hill");
-    assert.ok((await until(async () => /lanterns are catching/.test(await said(p)), { timeout: 10000, every: 100 })).ok, "it is said");
     await p.page.waitForTimeout(1500);
     assert.equal((await p.V("bramRoad")).lit, 0, "they wait until the player is clear of the door");
     assert.ok((await p.walkTo(i ? 1.4 : 0, 156, { near: 0.8, timeout: 30000 })).ok, "steps out");
     await p.V("face", Math.PI);
     const lit = [];
     const all = await until(async () => { const s = await p.V("bramRoad"); if (lit.at(-1) !== s.lit) { lit.push(s.lit); if (s.lit >= 4 && !lit.shot) { lit.shot = true; await shot(p, i, "2-hill"); } } return s.lit === s.posts.length; }, { timeout: 60000, every: 60 });
+    const words = await p.page.evaluate(() => window.__said);
+    assert.ok(words.some((w) => /lanterns are catching/.test(w)), `P${i + 1} is told: ${JSON.stringify(words)}`);
     log(`P${i + 1} lanterns burning, as they caught:`, lit.join(" "));
     assert.ok(all.ok && lit.length > 3, "they catch one after another until all burn");
   });
@@ -111,6 +117,8 @@ try {
     await p.V("aim", at.x, at.z);
     const read = await until(async () => { if (/paw board/.test((await p.V("prompt")) ?? "")) await p.V("interact"); return /where Bram keeps his watch/.test(await said(p)); }, { timeout: 20000, every: 400 });
     assert.ok(read.ok, `P${i + 1} reads the board: ${await p.V("prompt")} / ${await said(p)}`);
+    // one message at a time: none left standing from before
+    assert.equal(await p.page.evaluate(() => document.querySelectorAll(".vm-toast").length), 1, `P${i + 1} has one message on the screen`);
     await shot(p, i, "4-board");
     for (const [x, z] of PATH_SHRINE.filter((_, k) => k % 3 === 0 && k > 0 && k < 11)) assert.ok((await p.walkTo(x, z + (i ? 0.8 : 0), { near: 1.6, sprint: true, timeout: 40000 })).ok, "up the grove road");
     await p.V("face", Math.atan2(40 - (await p.state()).x, 114 - (await p.state()).z));

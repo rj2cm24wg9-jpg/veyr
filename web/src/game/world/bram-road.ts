@@ -43,15 +43,14 @@ function halo(): THREE.BufferGeometry {
 
 export type BramRoad = {
   board: { x: number; z: number };
-  /** what the board says, and what is said at the castle's door */
-  lines: Record<"dark" | "stands" | "fallen" | "hill", string>;
+  lines: Record<"dark" | "stands" | "fallen", string>;
   /** `lit`: Cookie is down in this world; `here`: the player is out in it, to see them catch */
   update: (dt: number, now: { lit: boolean; here: boolean; still: boolean; x: number; z: number }) => void;
   /** how many burn, for the checks */
   state: () => { posts: { x: number; z: number }[]; lit: number; shown: boolean };
 };
 
-export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, groundAt: (x: number, z: number) => number, col: Colliders, clear: (x: number, z: number) => boolean, spark: (x: number, y: number, z: number) => void): BramRoad {
+export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, groundAt: (x: number, z: number) => number, col: Colliders, clear: (x: number, z: number) => boolean, spark: (x: number, y: number, z: number) => void, say: (words: string) => void): BramRoad {
   const { posts, board } = bramRoad((x, z) => clear(x, z) && !col.hit(x, z, 0.5));
   const root = tag(new THREE.Group(), "prop", "over");
   root.name = "bram-road";
@@ -107,7 +106,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
   }, () => {});
   return {
     board: { x: posts[board].x, z: posts[board].z },
-    lines: { ...BOARD_LINES, hill: HILL_LINE },
+    lines: BOARD_LINES,
     update(dt, now) {
       if (!seen) {
         // a world where Cookie fell some other day: they have been burning since
@@ -117,7 +116,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
       root.visible = ready && now.here && posts.some((p) => Math.hypot(p.x - now.x, p.z - now.z) < SIGHT);
       out = now.here ? out + dt : 0;
       if (!now.lit) since = null;
-      else if (since === null) { if (ready && watching(now.x, now.z, out)) since = now.still ? all : 0; }
+      else if (since === null) { if (ready && watching(now.x, now.z, out)) { since = now.still ? all : 0; say(HILL_LINE); } }
       else if (since < all && now.here) {
         const was = Math.floor(since / CATCH);
         since = Math.min(all, since + dt);

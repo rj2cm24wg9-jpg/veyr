@@ -70,6 +70,13 @@ async function gather(kind, id, n) {
     await V("teleport", at.x + 1, at.z, "over"); await V("face", -Math.PI / 2); await settle(3); await V("interact"); await settle(3); return false;
   }, `${n} ${id}`, 40);
 }
+/** The card that meets a hero in the world: its words, whether all of it is on the screen, and anything of the game's it lies over. */
+const landed = async (n) => {
+  await p.waitForSelector(".vm-landed.on", { timeout: 90000 }); await p.waitForTimeout(700); await shot(n);
+  const v = await p.evaluate(() => { const e = document.querySelector(".vm-landed"), a = e.firstElementChild.getBoundingClientRect(); return { text: e.innerText.replace(/\s+/g, " "), whole: a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight,
+    over: [...document.querySelectorAll(".vm-hud *, .vm-cluster *, .vm-stick-ghost, .vm-toast, .vm-tip, .vm-prompt, .vm-toy, .vm-banner, button")].filter((o) => { const b = o.getBoundingClientRect(); return !o.closest(".vm-landed") && !o.children.length && b.width && getComputedStyle(o).visibility !== "hidden" && b.left < a.right && a.left < b.right && b.top < a.bottom && a.top < b.bottom; }).map((o) => String(o.className?.baseVal ?? o.className) || o.tagName) }; });
+  await p.waitForSelector(".vm-landed", { state: "detached", timeout: 60000 }); return v;
+};
 /** What a new hero's card tells of their start, and whether every line of it can be seen: on the screen, and under nothing. */
 const begins = () => p.evaluate(() => { const b = document.querySelector(".vm-card.sel .vm-beginning"); return { text: b?.innerText ?? "", clear: !!b && [...b.querySelectorAll("i, b")].every((e) => { const r = e.getBoundingClientRect(); return [[r.left + 1, r.top + 1], [r.right - 1, r.bottom - 1]].every(([x, y]) => { const t = document.elementFromPoint(x, y); return !!t && b.contains(t); }); }) }; });
 /** Nothing in the panel is cut off sideways or drawn outside the screen. */
@@ -111,6 +118,7 @@ try {
   const first = await inward;
   check(/Kingsroad/i.test(first.text) && /Strike/.test(first.text) && /Roll/.test(first.text) && /Read the noticeboard/.test(first.text) && first.bad.length === 0, `the way in tells where they are, how to fight and what comes next (${JSON.stringify(first)})`);
   check(first.keys.join() === (phone ? "button,button" : "J,Space"), `with this device's own controls (${first.keys})`);
+  check(/You carry \| Village Wool \| Bare fists \| Empty bag/i.test(first.text), "and the kit from their card comes with them");
   await until(async () => (await p.evaluate(() => window.__veyr?.state?.().mode)) === "play", "in the world", 600);
   await settle(6); await shot("3-world");
   const kit = await V("state"); check(kit.items.join() === "arm_cloth:1", `and in the world they carry exactly that, and no weapon (${kit.items})`);
@@ -118,7 +126,10 @@ try {
   await V("teleport", road.x - 40, 0, "over"); // running off ends the scene, as losing does
   await until(async () => Math.hypot((await V("state")).x + 7, (await V("state")).z + 11) < 4, "they wake in Hearthfen");
   await until(async () => /Read the noticeboard/.test(await p.evaluate(() => document.querySelector(".vm-tracker")?.textContent ?? "")), "the tracker asks for the step they were promised");
-  check(true, "they wake in Hearthfen and the tracker asks for the step they were promised"); await settle(6); await shot("3b-hearthfen");
+  check(true, "they wake in Hearthfen and the tracker asks for the step they were promised");
+  const woke = await landed("3b-hearthfen"), has = await V("state");
+  check(/^You wake as Tester Village Wool Bare fists Empty bag First Read the noticeboard/i.test(woke.text) && has.items.join() === "arm_cloth:1", `their card meets them there: the same hero, kit and first goal, as the bag bears out (${woke.text})`);
+  check(woke.whole && !woke.over.length, `whole, over nothing of the game's, and gone again by itself (${woke.over})`);
   const objective = (await V("objective")).text;
   check(/Tanic/.test(objective), `the world asks for the same first step (${objective})`);
   for (const [what, x, z, says] of [["bedroll", -7.4, -11.3, /your bedroll/i], ["chest", -7.9, -15.6, /your chest/i]]) {
@@ -202,7 +213,9 @@ try {
   const homeward = arrival(); await press(".vm-select-plate .vm-mbtn"); const second = await homeward;
   check(/The Giant Forest/.test(second.text) && /Day 1, morning/.test(second.text) && /Speak to Sera/.test(second.text) && !/Kingsroad/i.test(second.text) && second.bad.length === 0, `the way back in tells where and when they resume, and what is next (${JSON.stringify(second)})`);
   await until(async () => (await p.evaluate(() => window.__veyr?.state?.().mode)) === "play", "back in the world", 600);
-  await settle(6); const again = await V("state"); await shot("9-resumed");
+  const met = await landed("9-resumed"), again = await V("state");
+  check(/The Giant Forest · Tester Stone Knife Village Wool \d+ in the bag Next Speak to Sera/i.test(met.text) && again.items.some((i) => i.startsWith("wpn_stone_knife")), `the hero chosen after switching is the one who arrives, with their own kit and next step (${met.text})`);
+  check(met.whole && !met.over.length, `whole, and over nothing of the game's (${met.over})`);
   check(Math.hypot(again.x - stood.x, again.z - stood.z) < 6 && again.zone === stood.zone, `one press takes them back to where they stood (${stood.x.toFixed(0)},${stood.z.toFixed(0)} to ${again.x.toFixed(0)},${again.z.toFixed(0)})`);
   check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);
 } catch (e) { check(false, e.message.slice(0, 500)); await shot("fail").catch(() => {}); } finally { await h.browser.close(); }

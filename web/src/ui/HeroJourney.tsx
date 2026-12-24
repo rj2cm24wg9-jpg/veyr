@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { codes, keyLabel } from "../game/bindings";
 import { heroOf } from "../game/heroes";
 import { ITEMS, RECIPES } from "../game/data/items.ts";
@@ -106,6 +107,8 @@ const ARRIVAL = `
 .vm-arrival b { display: block; font-family: var(--font-display); font-weight: 600; font-size: var(--fs-body-l); color: var(--bone); }
 .vm-arrival .vm-arrival-where b { font-size: var(--fs-h3); letter-spacing: 0.06em; line-height: 1.15; }
 .vm-arrival span { color: #d8ccb8; }
+.vm-arrival .vm-kit span { justify-content: center; }
+.vm-arrival b.vm-kit-item { font-size: var(--fs-small); }
 .vm-arrival-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; }
 .vm-arrival-keys span { display: inline-flex; align-items: center; gap: 8px; }
 .vm-arrival-keys kbd { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid rgba(var(--gold-rgb), 0.6); border-radius: 17px; background: rgba(var(--gold-rgb), 0.16); color: var(--gold); font: 600 14px var(--font-display); }
@@ -123,6 +126,10 @@ export function Arrival({ c, solo, world, seen, note }: { c: CharacterJson; solo
     : at ? { place: at.place, line: `Day ${at.world.day}, ${dayPart(at.world.hour)}${at.place === at.world.name ? "" : ` · ${at.world.name}`}` }
     : !c.last_world ? { place: "Hearthfen", line: "You wake by the bell." }
     : world && { place: world.name, line: `Day ${world.day}, ${dayPart(world.hour)}` };
+  const label = at ? "Next" : "First";
+  const card = useRef({ c, where: "", label, next, road });
+  card.current = { c, where: road ? "You wake as" : where ? `${where.place} ·` : "", label, next, road };
+  useEffect(() => () => land(card.current), []); // turned away at the door, the list is back and the card goes without a word
   const touch = window.matchMedia("(pointer: coarse)").matches;
   const key = (a: "attack" | "dodge") => <kbd>{touch ? <Glyph name={a === "attack" ? "sword" : "dodge"} size={18} /> : keyLabel(codes(a)[0])}</kbd>;
   return (
@@ -130,10 +137,92 @@ export function Arrival({ c, solo, world, seen, note }: { c: CharacterJson; solo
       <style href="vm-arrival" precedence="medium">{ARRIVAL}</style>
       {where && <p className="vm-arrival-where"><b>{where.place}</b><span>{where.line}</span></p>}
       {road && <p className="vm-arrival-keys"><span>{key("attack")}Strike; hold for a heavy blow</span><span>{key("dodge")}Roll as its blow lands</span></p>}
-      {next && <p><i>{road ? "Then, in Hearthfen" : at ? "Next" : "First"}</i><b>{next.text}</b><span>{next.sub}</span></p>}
+      {next && <p><i>{road ? "Then, in Hearthfen" : label}</i><b>{next.text}</b><span>{next.sub}</span></p>}
+      <Kit label="You carry" items={c.items} />
       <small>{note}</small>
     </div>
   );
+}
+
+const LANDED = `
+.vm-landed { position: fixed; z-index: 10; left: calc(176px + var(--sal)); right: calc(270px + var(--sar)); bottom: calc(84px + var(--sab)); display: grid; justify-items: center; pointer-events: none; opacity: 0; transition: opacity 0.5s ease; }
+.vm-landed.on { opacity: 1; }
+.vm-landed > div { box-sizing: border-box; max-width: min(460px, 100%); display: grid; gap: 4px; justify-items: center; text-align: center; padding: 9px 18px 10px; border: 1px solid rgba(var(--gold-rgb), 0.45); border-radius: var(--r-panel, 10px); background: linear-gradient(180deg, rgba(38, 29, 36, 0.93), rgba(16, 13, 14, 0.93)); }
+.vm-landed p { margin: 0; line-height: 1.25; }
+.vm-landed i { font-style: normal; font-family: var(--font-display); font-size: var(--fs-caption); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+.vm-landed .vm-landed-who b { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-body-l); color: var(--bone); overflow-wrap: anywhere; }
+.vm-landed .vm-kit > i { display: none; }
+.vm-landed .vm-kit span { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; }
+.vm-landed b.vm-kit-item { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; font-size: var(--fs-small); color: var(--bone); white-space: nowrap; }
+.vm-landed .vm-landed-next b { font-weight: 600; font-size: var(--fs-body); color: var(--bone); }
+.vm-landed .vm-landed-next span { display: block; font-size: var(--fs-small); color: #d8ccb8; }
+@media (orientation: landscape) and (max-height: 480px) {
+  .vm-landed { left: calc(168px + var(--sal)); right: calc(254px + var(--sar)); bottom: calc(58px + var(--sab)); }
+  .vm-landed > div { padding: 3px 12px 4px; gap: 0; }
+  .vm-landed p { line-height: 1.2; }
+  .vm-landed :is(.vm-landed-who, .vm-landed-next) b { font-size: 14px; }
+  .vm-landed .vm-landed-next span { display: none; }
+}
+@media (orientation: landscape) and (max-height: 380px), (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+  .vm-landed { left: calc(98px + var(--sal)); right: calc(158px + var(--sar)); bottom: calc(8px + var(--sab)); }
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  .vm-landed { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); bottom: auto; top: calc(290px + var(--sat)); }
+}`;
+/** What the game itself may put where the card stands: it always comes first. */
+const FIRST = ".vm-toast, .vm-tip, .vm-prompt, .vm-toy, .vm-hotbar, .vm-boss, .vm-tracker";
+const SHOWN_MS = 7000, LATE_MS = 30_000, ROAD_MS = 300_000;
+
+/** In the world, the card they were chosen by: who has arrived, with what, and what to do first. A hero who begins on the road sees it when they wake in Hearthfen. */
+function Landed({ c, where, label, next, road, done }: { c: CharacterJson; where: string; label: string; next: NextStep | null; road: boolean; done: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const born = performance.now();
+    let shown = 0, last = born, up = false, here = 0;
+    const arrived = () => {
+      const q = (s: string) => document.querySelector<HTMLElement>(s);
+      if (!q(".vm-hud") || q(".vm-banner") || Number(q(".vm-fade")?.style.opacity) > 0.05) return false;
+      // on the road the tracker holds its tongue; it names the first step once they have woken
+      return !road || !!q(".vm-tracker")?.textContent?.toLowerCase().includes(next?.text.toLowerCase() ?? "");
+    };
+    const clear = () => {
+      if (document.querySelector(".vm-panel")) return false;
+      const a = ref.current!.firstElementChild!.getBoundingClientRect();
+      return ![...document.querySelectorAll(FIRST)].some((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left < a.right && a.left < b.right && b.top < a.bottom && a.top < b.bottom; });
+    };
+    const tick = setInterval(() => {
+      const now = performance.now();
+      if (up) shown += now - last;
+      last = now;
+      const at = arrived();
+      if (at && !here) here = now;
+      // seen, too late to be news, or back at the menus
+      if (shown > SHOWN_MS || (here ? now - here > LATE_MS : now - born > ROAD_MS) || document.querySelector(".vm-select, .vm-title")) { clearInterval(tick); setOn(false); setTimeout(done, 600); return; }
+      setOn((up = at && clear()));
+    }, 200);
+    return () => clearInterval(tick);
+  }, []);
+  return (
+    <div ref={ref} className={`vm-landed${on ? " on" : ""}`} role="status" aria-hidden={!on}>
+      <style href="vm-landed" precedence="medium">{LANDED}</style>
+      <div>
+        <p className="vm-landed-who"><i>{where}</i> <b>{c.name}</b></p>
+        <Kit label="You carry" items={c.items} />
+        {next && <p className="vm-landed-next"><i>{label}</i> <b>{next.text}</b><span>{next.sub}</span></p>}
+      </div>
+    </div>
+  );
+}
+
+/** The menus are gone once the world is up, so the card stands on its own there, and takes itself down. */
+let landing: (() => void) | null = null;
+function land(card: Omit<Parameters<typeof Landed>[0], "done">) {
+  landing?.();
+  const at = document.body.appendChild(document.createElement("div")), root = createRoot(at);
+  const done = () => { if (landing !== done) return; landing = null; root.unmount(); at.remove(); };
+  landing = done;
+  root.render(<Landed {...card} done={done} />);
 }
 
 /** The chosen character's progress on the character list: what the last visit earned, the level and the tally. What comes next is beside the hero (HeroPlate). */

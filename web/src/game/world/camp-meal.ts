@@ -5,8 +5,9 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadModel } from "../engine/models";
-import { MEAL_LEVEL, mealBegins, mealLine, mealStage, type MealStage } from "../systems/meal-loop.ts";
+import { FIRELIGHT, firelit, vigilStep, MEAL_LEVEL, mealBegins, mealLine, mealStage, type MealStage } from "../systems/meal-loop.ts";
 
 export type MealHud = { stage: MealStage; title: string; sub: string; away: number | null };
 export type MealTick = {
@@ -15,15 +16,20 @@ export type MealTick = {
   held: boolean;
   /** no room for another healing item */
   full: boolean;
+  night: boolean;
   count: (item: string) => number;
   /** metres from the fire, or null in another zone */
   away: number | null;
 };
 
-type Kept = { on?: boolean; lit?: boolean; done?: boolean };
+type Kept = { on?: boolean; lit?: boolean; done?: boolean; vigil?: boolean; dark?: boolean };
 const read = (key: string): Kept => { try { return JSON.parse(localStorage.getItem("veyr.meal." + key) ?? "{}") as Kept; } catch { return {}; } };
 
-export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground: number, url: string) {
+const PROWL = 1.4; // metres past the light's edge
+const WARNING = "A wolf prowls past the firelight. By the fire it will not come at you.";
+const BOLD = "Out of the firelight: the wolves are bold again.";
+
+export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground: number, url: string, wolfUrl: string, groundAt: (x: number, z: number) => number) {
   const root = new THREE.Group();
   root.position.set(at.x, ground, at.z);
   root.rotation.y = 0.4; // the spit's own turn (world/overworld.ts)
@@ -68,13 +74,35 @@ export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground:
   mark.visible = false;
   root.add(mark);
 
+  // the wolf that walks the edge of the light: only a sight, never a foe, so it can neither bite nor be struck
+  const prowler = new THREE.Group();
+  prowler.visible = false;
+  scene.add(prowler);
+  let gait: THREE.AnimationMixer | null = null, ring = 0, asked = false;
+  const summon = () => {
+    asked = true;
+    void loadModel(wolfUrl).then((tpl) => {
+      const body = cloneSkinned(tpl.scene), box = new THREE.Box3().setFromObject(body);
+      const scale = 1.1 / Math.max(0.01, box.max.y - box.min.y); // as tall as the wolves that do bite
+      body.scale.multiplyScalar(scale);
+      body.position.y = -box.min.y * scale;
+      body.traverse((o) => { o.castShadow = false; });
+      prowler.add(body);
+      const walk = tpl.clips.values().next().value;
+      if (walk) (gait = new THREE.AnimationMixer(body)).clipAction(walk).play();
+    }, () => { asked = false; });
+  };
+  let guarded = false, warnIn = 0;
+
   let key = "", kept: Kept = {}, stage: MealStage | null = null, away: number | null = null;
   let t = 0, flare = 0, doneFor = 0, full = false;
   const keep = (v: Kept) => { kept = { ...kept, ...v }; try { localStorage.setItem("veyr.meal." + key, JSON.stringify(kept)); } catch { /* private browsing: it lasts the session */ } };
 
   return {
-    tick(dt: number, f: MealTick) {
-      if (f.key !== key) { key = f.key; kept = read(key); stage = null; doneFor = flare = 0; }
+    /** returns a line to say, when the night by the fire has one */
+    tick(dt: number, f: MealTick): string | null {
+      let line: string | null = null;
+      if (f.key !== key) { key = f.key; kept = read(key); stage = null; doneFor = flare = warnIn = 0; guarded = false; }
       t += dt;
       away = f.away;
       full = f.full;
@@ -102,6 +130,25 @@ export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground:
       mark.visible = away !== null && away > 2.5 && away < 70 && (stage === "light" || stage === "cook");
       mark.position.y = 2.3 + Math.sin(t * 2.4) * 0.12;
       mark.rotation.y = t * 1.5;
+
+      const next = vigilStep(kept, f.night);
+      if (next !== kept) keep(next);
+      const was = guarded;
+      guarded = firelit(kept, f.away);
+      if (was && !guarded && kept.vigil && f.away !== null) line = BOLD;
+      if (warnIn > 0 && (warnIn -= dt) <= 0 && guarded) line = WARNING;
+      // it circles while you sit in the light, and slinks off into the dark when you leave it
+      const near = kept.vigil && f.away !== null && f.away < 70;
+      if (near && !asked) summon();
+      ring += ((guarded ? FIRELIGHT + PROWL : FIRELIGHT + 9) - ring) * Math.min(1, dt * 1.2);
+      prowler.visible = !!near && ring > 0 && ring < FIRELIGHT + 7;
+      if (prowler.visible) {
+        const a = (t * 1.5) / (FIRELIGHT + PROWL), x = at.x + Math.sin(a) * ring, z = at.z + Math.cos(a) * ring;
+        prowler.position.set(x, groundAt(x, z), z);
+        prowler.rotation.y = a + Math.PI / 2;
+        gait?.update(dt);
+      }
+      return line;
     },
     /** the words on the interact button at the fire; null leaves the station's own name */
     prompt: () => (stage === "light" ? "Stir up the fire" : stage === "cook" ? "Roast the meat" : null),
@@ -116,11 +163,14 @@ export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground:
     /** a cooked meal was eaten */
     ate() {
       if (!kept.on || kept.done) return;
-      keep({ done: true });
+      keep({ done: true, vigil: true });
+      warnIn = 3; // after the meal has been spoken for
       doneFor = 14;
       stage = "done";
       flare = 2.5;
     },
+    /** inside the firelight on the first night: hounds and wolves leave this player be */
+    guarded: () => guarded,
     hud(): MealHud | null {
       return stage && { stage, ...mealLine(stage, full), away: away !== null && (stage === "light" || stage === "cook") ? Math.round(away) : null };
     },

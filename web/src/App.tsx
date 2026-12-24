@@ -26,6 +26,7 @@ import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel } from "./ui/xpLabel";
+import { emberSpent } from "./ui/emberSpent";
 import { staminaWinded } from "./ui/staminaWinded";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
@@ -674,11 +675,14 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
 
 const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed", satisfied: "Satisfied", hungry: "Hungry", starving: "Starving" };
 
-function Bar({ v, max, kind: kindIn, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
+function Bar({ v, max, kind: bar, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
+  // Spent ember (mana <= 0) reads as spent. Any ember above zero returns the bar to normal. Other bars are unchanged.
+  const spent = bar === "mana" && emberSpent(v, max);
+  const kindIn = spent ? `${bar} spent` : bar;
   // Spent stamina (stam <= 0) reads as winded. Any recovery above the clear line returns the bar to normal. Other bars are unchanged.
   const winded = kindIn === "stam" && staminaWinded(v, max);
   const kind = winded ? `${kindIn} winded` : kindIn;
-  const base = aria ?? label;
+  const base = `${aria ?? label}${spent ? ", spent" : ""}`;
   const name = winded ? `${base}, spent, winded` : base;
   const shown = Math.ceil(v);
   return (

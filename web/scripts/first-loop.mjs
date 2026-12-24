@@ -517,6 +517,7 @@ async function playNewcomer() {
   await until(async () => (await page.locator(".vm-meal").count()) === 1, "supper is put to them once dressed", 30);
   await quiet(); await shot("n2-supper"); note("ok: supper once dressed", await page.locator(".vm-meal").innerText());
   await supper();
+  await fireside();
   await firstDawn();
 }
 /** The supper step by step, then the night and the morning after (systems/first-dawn.ts). */
@@ -529,12 +530,15 @@ async function supper() {
   // the chest's bandages and Mara's fill the pouch: nothing more to carry until one is used on a wound
   await meal("Make room for the roast"); await shot("d0-full");
   await V("god", false);
-  const hurt = async () => { const p = await V("state"); return p.hp < 100; };
-  for (let i = 0; i < 60 && !(await hurt()); i++) {
+  // any lost health will do: armoured and fed, a bite is small and soon mends, so look after every few steps
+  let bitten = false;
+  for (let i = 0; i < 60 && !bitten; i++) {
     const w = (await wild()).find((m) => m.alive); assert.ok(w, "a wolf is about");
-    await V("teleport", w.x, w.z - 1.5, "over"); await V("step", 90); await page.waitForTimeout(150);
+    await V("teleport", w.x, w.z - 1.5, "over");
+    for (let k = 0; k < 9 && !bitten; k++) { await V("step", 10); const p = await V("hungerTest"); bitten = p.hp < p.maxHp; }
+    await page.waitForTimeout(150);
   }
-  assert.ok(await hurt(), "a wolf has bitten");
+  assert.ok(bitten, `a wolf has bitten ${JSON.stringify(await V("hungerTest"))}`);
   await V("god", true);
   const bandages = await count("cons_bandage");
   await V("press", "heal"); await V("step", 20);
@@ -553,19 +557,37 @@ async function supper() {
   await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => b.textContent.trim() === "Eat")?.click());
   await until(async () => (await count("cons_roast")) === 0, "the roast is eaten");
   await V("press", "bag"); await V("step", 10);
+  await until(async () => (await page.locator(".vm-meal").count()) === 0, "the supper card leaves once eaten");
+}
+/** Every guide card on screen: there should only ever be the one. */
+const cards = () => page.evaluate(() => [".vm-loop", ".vm-meal", ".vm-toy"].filter((q) => [...document.querySelectorAll(q)].some((e) => e.getClientRects().length)));
+/** The first night by the fire: a wolf prowls past the light and hunting wolves leave you be inside it, not outside. */
+async function fireside() {
+  const health = async () => { const p = await V("hungerTest"); return p.maxHp - p.hp; };
+  const heard = async (re) => { for (let i = 0; i < 40 && !(await page.getByText(re).count()); i++) { await V("step", 6); await page.waitForTimeout(60); } assert.ok(await page.getByText(re).count(), String(re)); };
+  await V("teleport", FIRE.x - 1.7, FIRE.z - 1.6, "over"); await V("face", 0.35); await V("camDistance", 9);
+  await heard(/wolf prowls past the firelight/); note("ok: told of the prowler");
+  await V("god", false); await V("spawnTest", "wolf", 2);
+  for (let i = 0; i < 60; i++) { await V("step", 10); assert.equal(await health(), 0, `no bite inside the firelight (look ${i})`); if (i % 10 === 0) await page.waitForTimeout(120); }
+  note("ok: two hunting wolves, ten seconds by the fire, no bite"); await shot("f1-fireside");
+  await V("teleport", FIRE.x - 14, FIRE.z - 4, "over"); await heard(/wolves are bold again/);
+  let bitten = false;
+  for (let i = 0; i < 90 && !bitten; i++) { await V("step", 10); bitten = (await health()) > 0; if (i % 10 === 0) await page.waitForTimeout(120); }
+  assert.ok(bitten, "out of the light the wolves bite"); note("ok: bitten out of the light"); await shot("f2-outside");
+  await V("god", true); await V("camDistance", 6);
 }
 async function firstDawn() {
   const title = () => page.evaluate(() => document.querySelector(".vm-loop b")?.textContent ?? "");
   const says = async (t) => { for (let i = 0; i < 150 && (await title()) !== t; i++) { await V("step", 4); await page.waitForTimeout(80); } assert.equal(await title(), t); note("ok:", t); };
   // the realm owns the clock and puts its own hour back within seconds, so the night is laid on again at each look
   for (let i = 0; i < 60 && (await title()) !== "Sleep till first light"; i++) { await V("setHour", 22); await V("step", 4); await page.waitForTimeout(60); }
-  await says("Sleep till first light"); await V("setHour", 22); await shot("d1-night");
+  await says("Sleep till first light"); await V("setHour", 22); assert.deepEqual(await cards(), [".vm-loop"], "one card at night"); await shot("d1-night");
   await V("teleport", -7.4, -10.9, "over"); await V("face", Math.PI); await V("step", 20);
   assert.match(await V("prompt"), /bedroll/); await V("interact");
   await until(async () => (await page.locator(".vm-panel").count()) > 0 || (await title()) === "First dawn", "the night passes", 30);
   await V("step", 40); await page.waitForTimeout(1200);
   if (await page.locator(".vm-panel").count()) { await V("press", "close"); await V("step", 10); }
-  await says("First dawn"); await V("setHour", 6.6); await V("teleport", 1.5, -30, "over"); await V("face", 0); await V("step", 40); await shot("d2-dawn");
+  await says("First dawn"); await V("setHour", 6.6); await V("teleport", 1.5, -30, "over"); await V("face", 0); await V("step", 40); assert.deepEqual(await cards(), [".vm-loop"], "one card at dawn"); await shot("d2-dawn");
   await V("teleport", BOARD.x + FRONT.x * 1.9, BOARD.z + FRONT.z * 1.9, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("step", 12); await V("renderMin", 1); await V("step", 3);
   const read = page.locator(".vm-nb-cluster button");
   await until(async () => (await read.count()) > 0, "the board can be read"); await read.evaluate((e) => e.click());
@@ -578,11 +600,11 @@ async function firstDawn() {
   await page.screenshot({ path: `${out}/${only}-newcomer-d3-board.png` }); note("ok: the castle notice is new");
   await V("renderMin", 12);
   await page.locator(".vm-nb-take").evaluate((e) => e.click()); await V("step", 10);
-  await says("The castle road is yours"); await page.waitForTimeout(900);
+  await says("The castle road is yours"); assert.deepEqual(await cards(), [".vm-loop"], "one card once taken"); await page.waitForTimeout(900);
   assert.equal(await page.locator(".vm-dawn-won").count(), 1);
   await page.screenshot({ path: `${out}/${only}-newcomer-d4-taken.png` });
   await page.waitForTimeout(10_000); await V("step", 10);
-  await says("Find Cookie's Castle");
+  await says("Find Cookie's Castle"); assert.deepEqual(await cards(), [".vm-loop"], "one card on the castle road");
   assert.match((await V("objective")).text, /Castle/);
 }
 let ok = false;

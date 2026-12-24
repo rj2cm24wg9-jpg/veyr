@@ -8,6 +8,8 @@ import { ZONES } from "../data/zones.ts";
 import { NODE_DEFS, type NodeData, type NodeKind } from "../data/world.ts";
 import type { Colliders } from "./collide";
 import { seamNodes } from "./mining";
+import { NodeBatch } from "./node-batch";
+import { lowTier } from "../engine/lowTier";
 import type { Ore, Seam } from "../data/mining";
 
 /** A gatherable node in a scene: its data, where it stands, and the mesh that shrinks as it is spent. */
@@ -165,6 +167,19 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
   return nodes;
 }
 
+/** nodeMat again, for the batch alone: one material drawn both ways would change its program back and forth every frame */
+const batchMat = nodeMat.clone();
+
+/** On Low, a land's stones and herbs share one draw. Trees already do, and a seam changes shape as it is struck. */
+export function joinNodes(root: THREE.Object3D, nodes: readonly NodeDef[]) {
+  if (!lowTier()) return;
+  const loose = nodes.flatMap((n) => (n.seam || n.growTree ? [] : n.mesh.children)).filter((o): o is THREE.Mesh<THREE.BufferGeometry> => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    return m === nodeMat || (m?.vertexColors && !m.map && !m.transparent && !m.metalness && m.color.getHex() === 0xffffff);
+  });
+  if (loose.length > 1) root.add(tag(new NodeBatch(loose, batchMat), "prop"));
+}
+
 /** Every node of a zone that has its position in the data (Hearthfen's are placed by hand). */
 export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: keyof typeof ZONES, groundAt: (x: number, z: number) => number): NodeDef[] {
   const out: NodeDef[] = [];
@@ -176,6 +191,7 @@ export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: k
     if (d.kind === "wood") trees.push({ d, x, y, z: d.z });
     else out.push(makeNode(M, root, col, d, x, d.z, y));
   }
+  joinNodes(root, out);
   out.push(...treeNodes(M, root, col, trees));
   return [...out, ...seamNodes(root, zone, groundAt, col)];
 }

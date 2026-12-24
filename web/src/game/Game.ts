@@ -68,6 +68,7 @@ import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanActio
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { createFireflies } from "./engine/fireflies.ts";
+import { hearthPuff } from "./engine/home-windows.ts";
 import { gloomLamps, moonlight, moonPhase, skyPhase, waterLight } from "./engine/sky-phase.ts";
 import { MOON_DIR, MOON_GLINT } from "./engine/sky-dusk.ts";
 import { alignEnvironment, createSkyEnv, HDR_SUN_AZIMUTH, iblIntensity, iblSpecular, installIbl, skyEnvGain, skyEnvLift, type SkyCapture } from "./engine/ibl";
@@ -6377,6 +6378,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // reused object, and the light list is re-sorted at most 4x/s (or on zone / day-night change).
   let windowMesh: THREE.Mesh | undefined;
   let windowMeshSearched = false;
+  let hearthLamps = 0; // the lamp level, kept for the homes' chimneys
   const nightGrade = { ...DEFAULT_GRADE };
   const blendGrade = { ...DEFAULT_GRADE };
   let lightCands: { p: THREE.Vector3; fire: boolean }[] = [];
@@ -6685,6 +6687,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sun.target.position.copy(shadowFocus);
     sun.position.copy(shadowFocus).addScaledVector(sunDir, 100);
     const lamps = Math.max(skyPhase(night, 0, morning).lamps, wxLit ? gloomLamps(wx.precip, wx.storm) : 0); // rain brings the lights on
+    hearthLamps = lamps;
     glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + lamps * 1.1;
     if (!windowMeshSearched) {
       windowMeshSearched = true;
@@ -7194,7 +7197,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       smokeT = 0.18;
       for (const s of P.zone === "over" ? world.smoke : zones.get(P.zone)?.smoke ?? []) {
         if (Math.abs(s.x - P.x) > 90 || Math.abs(s.z - P.z) > 90) continue;
-        dust.emit({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: 0.3 + Math.random() * 0.2, vy: 1.0 + Math.random() * 0.4, vz: 0.15, life: 4.5, size: 0.9, grow: 3.2, color: 0x9a928a, a: 0.16, drag: 0.2, grav: -0.05 });
+        dust.emit({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: 0.3 + Math.random() * 0.2, vy: 1.0 + Math.random() * 0.4, vz: 0.15, life: 4.5, size: 0.9, grow: 3.2, color: 0x9a928a, a: 0.16, drag: 0.2, grav: -0.05, ...hearthPuff(s, hearthLamps, performance.now() / 1000) });
       }
     }
     ambT -= dt;

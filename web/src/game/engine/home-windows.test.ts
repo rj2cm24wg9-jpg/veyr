@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
+import { hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
 
 /** the seeds of the Hearthfen houses (world/overworld.ts) */
 const HOMES = [1, 2, 3, 4, 5, 6, 8];
@@ -35,4 +35,19 @@ test("the shader hooks land in three's own standard material", () => {
   mat.onBeforeCompile(shader, undefined as unknown as THREE.WebGLRenderer);
   assert.match(shader.vertexShader, /vPane = vec4/);
   assert.match(shader.fragmentShader, /totalEmissiveRadiance = mix/);
+});
+
+test("a home's chimney thickens as its windows come on, and thins when the lamps are out", () => {
+  const chimney = {};
+  homeChimney(chimney, 5);
+  const day = hearthPuff(chimney, 0, 0)!, night = hearthPuff(chimney, 1, 0)!;
+  assert.ok(night.a > day.a * 2 && night.size > day.size);
+  assert.notEqual(night.color, day.color);
+  const [from] = homeLightsAt(homeTurn(5));
+  assert.ok(hearthPuff(chimney, from, 0)!.a > day.a, "the fire is built up before the window shows it");
+  assert.notEqual(hearthPuff(chimney, 1, 0)!.vx, hearthPuff(chimney, 1, 1.1)!.vx, "it curls");
+});
+
+test("other smoke is left alone", () => {
+  assert.equal(hearthPuff({}, 1, 0), null);
 });

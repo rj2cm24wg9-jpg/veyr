@@ -1,4 +1,4 @@
-import { homePaneColor } from "../engine/home-windows";
+import { homeChimney, homePaneColor } from "../engine/home-windows";
 import * as THREE from "three";
 import { boxUV } from "../engine/kit";
 import type { Ctx } from "./props";
@@ -85,11 +85,13 @@ export function windowModule(ctx: Ctx, f: Frame, x: number, z: number, y: number
   for (const side of [-1, 1]) put(ctx, "flat", boxUV(0.08, 0.68, 0.12), f, x + (rot === 0 ? side * 0.44 : 0), y, z + (rot === 0 ? 0 : side * 0.44), 0, rot, 0, WOOD, false);
 }
 
-export function chimneyModule(ctx: Ctx, f: Frame, x: number, z: number, top: number, rise: number) {
+export function chimneyModule(ctx: Ctx, f: Frame, x: number, z: number, top: number, rise: number, seed?: number) {
   const h = rise + 1.6;
   put(ctx, "stone", bevelledBox(0.76, h, 0.76, 0.07), f, x, top + h / 2 - 0.4, z);
   put(ctx, "stone", boxUV(0.92, 0.15, 0.92), f, x, top + h - 0.35, z);
-  ctx.smoke.push(f.at(x, top + h - 0.2, z));
+  const mouth = f.at(x, top + h - 0.2, z);
+  if (seed !== undefined) homeChimney(mouth, seed);
+  ctx.smoke.push(mouth);
 }
 
 /** Assemble one Hearthfen house from the K1 pieces. The same function is usable by future zones. */
@@ -109,7 +111,7 @@ export function buildVillageHouse(ctx: Ctx, x: number, z: number, w: number, d: 
     const p = f.at(wx, plinth + 1.55, wz);
     ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 2.2, color: 0xffa040 });
   }
-  if (spec.chimney !== false) chimneyModule(ctx, f, w / 2 - 0.9, -d * 0.18, top, roof.rise);
+  if (spec.chimney !== false) chimneyModule(ctx, f, w / 2 - 0.9, -d * 0.18, top, roof.rise, spec.seed ?? 0);
   ctx.col.box(x, z, w + 0.5, d + 0.5, rot);
   return { frame: f, door, base };
 }

@@ -1,5 +1,6 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
+import { craftQtyLabel } from "./craftQtyLabel";
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
@@ -35,6 +36,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const sel = shown.find((r) => r.key === selKey) ?? shown.find((r) => (r.up ? r.u.ok : r.c.ok)) ?? shown[0] ?? null;
   const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
   const n = Math.min(qty, max);
+  const qtyLabel = craftQtyLabel(n, max);
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
   const seeker: Seeker = { zone: hud.zone, items: hud.items, crowns: hud.crowns };
   // a tool you already carry: lead with the next rung instead of where to make a second one
@@ -207,9 +209,9 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-craft-act">
               {/* short of something there is nothing to count, and a phone needs the room for where to get it */}
               {/* nor for gear already carried: a second is made one at a time, and the card needs the height */}
-              {sel.c.ok && !owned && <div className="vm-qty" role="group" aria-label="Quantity">
+              {sel.c.ok && !owned && <div className="vm-qty" role="group" aria-label={qtyLabel.label}>
                 <button type="button" aria-label="One fewer" disabled={n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
-                <output aria-live="polite">{n}</output>
+                <output aria-live="polite">{qtyLabel.text}</output>
                 <button type="button" aria-label="One more" disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
               </div>}
               {spare ? (

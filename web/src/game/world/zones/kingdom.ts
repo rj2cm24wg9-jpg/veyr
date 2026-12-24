@@ -17,6 +17,7 @@ import { banditCrate } from "../bandit-crate";
 import { banditGatePole } from "../bandit-gate";
 import { buildBanditRest } from "../bandit-rest";
 import { buildBanditSpit } from "../bandit-spit";
+import { banditCoffer, banditTollTable } from "../bandit-toll";
 import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
@@ -1083,18 +1084,17 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       banditGatePole(put, ctx, F(77.2, z), side);
       col.circle(W(77.2), z, 0.3);
     }
+    // the table where the road's tolls are counted, facing the fire and the way in
+    const count = Math.atan2(-6.4, -2);
+    banditTollTable(put, ctx, F(98, -77.4, count));
+    col.box(W(98), -77.4, 1.5, 0.72, count);
     // the strongbox: iron-bound oak, padlocked
     const sb = CACHE_DEFS.find((c) => c.id === "bandit_strongbox");
     if (sb) {
       const bx = sb.x + 0.3;
       const bz = sb.z + 0.9;
       const f = F(bx, bz, 0.25);
-      put(ctx, "planksDark", boxUV(1.1, 0.7, 0.7, 1, 1), f, 0, 0.35, 0, 0, 0, 0, 0x8a7060);
-      put(ctx, "planksDark", boxUV(1.14, 0.14, 0.74, 1, 1), f, 0, 0.76, 0, 0, 0, 0, 0x8a7060);
-      for (const s of [-0.42, 0, 0.42]) put(ctx, "metal", new THREE.BoxGeometry(0.1, 0.86, 0.78), f, s, 0.42, 0, 0, 0, 0, T.iron, false);
-      put(ctx, "metal", new THREE.BoxGeometry(1.18, 0.08, 0.78), f, 0, 0.08, 0, 0, 0, 0, T.iron, false);
-      put(ctx, "metal", new THREE.TorusGeometry(0.1, 0.025, 5, 10), f, 0, 0.5, 0.42, 0, 0, 0, 0x6a6a6a, false);
-      put(ctx, "metal", new THREE.BoxGeometry(0.18, 0.16, 0.08), f, 0, 0.36, 0.42, 0, 0, 0, 0x6a6a6a, false);
+      banditCoffer(put, ctx, f);
       col.box(W(bx), bz, 1.2, 0.8, 0.25);
       anchors.strongbox = new THREE.Vector3(W(sb.x), hL(sb.x, sb.z), sb.z);
     }

@@ -1,5 +1,5 @@
 // Cookie's Blade and Pickaxe in the real game on the local realm: in the bag, in the hand, in first person, and the pick
-// breaking iron. Needs scripts/thorn-maul/seam.mjs --write. Set up, not played: having won them.
+// breaking iron. Set up, not played: having won them.
 //   npm run mp:build && node scripts/cookie-gifts/look.mjs <folder>     PHONE=1, QUALITY=low|medium|high, BEFORE=1 (seam left out)
 import assert from "node:assert/strict";
 import { clean, count, run } from "../warden-trail/rig.mjs";

@@ -1,4 +1,11 @@
 import { PLAY_ITEMS as ITEMS, type Rarity } from "../game/data/items";
+import { ThornMaulArt } from "./ThornMaulIcon";
+import { HeartwoodHatchetArt } from "./HeartwoodHatchetIcon";
+import { CookieBladeArt, CookiePickArt } from "./CookieGiftIcons";
+import { CrownbreakerArt } from "./KingArmsIcons";
+import { FlipperArt, LongswordArt } from "./BossArmsIcons";
+import { SmackoArt } from "./SmackoIcon";
+import { EmberTipArt, HearthforgedArt, RivetedAxeArt } from "./HomeArmsIcons";
 /** Hand-drawn item icons in the art bible's palette. */
 
 const S = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
@@ -58,6 +65,17 @@ export function ItemIcon({ id, size = 44 }: { id: string; size?: number }) {
 }
 
 function art(id: string) {
+  if (id === "wpn_bram_maul") return <ThornMaulArt />;
+  if (id === "wpn_heartwood_axe") return <HeartwoodHatchetArt />;
+  if (id === "wpn_cookie_blade") return <CookieBladeArt />;
+  if (id === "wpn_cookie_pick") return <CookiePickArt />;
+  if (id === "wpn_crownbreaker_axe") return <CrownbreakerArt />;
+  if (id === "wpn_stevie_flipper") return <FlipperArt />;
+  if (id === "wpn_finlay_longsword") return <LongswordArt />;
+  if (id === "wpn_smacko") return <SmackoArt />;
+  if (id === "wpn_home_forged_blade") return <HearthforgedArt />;
+  if (id === "wpn_home_forged_axe") return <RivetedAxeArt />;
+  if (id === "wpn_home_tongspear") return <EmberTipArt />;
   switch (id) {
     case "mat_wood":
       return (

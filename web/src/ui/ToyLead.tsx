@@ -9,6 +9,7 @@ import { BOX_TOAST, FOUND_MS, opened, soldierLies, toyCard, type ToyState } from
 import { SPOTS, setToy, toyWay } from "../game/world/toy-find";
 import { pickOf, shelterOf, toyOf, useBoardRead } from "./boardRead";
 import { Glyph } from "./icons";
+import { toyDistLabel } from "./toyDistLabel";
 import { useFold } from "./useFold";
 import "./toy-lead.css";
 
@@ -133,7 +134,7 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
           {!card.done && to && !(card === trail && step === "make" && atBench) && (
             <em>
               <i style={{ transform: `rotate(${to.turn}rad)` }} aria-hidden="true">▲</i>
-              {Math.round(to.dist)} m
+              {toyDistLabel(to.dist)}
             </em>
           )}
         </div>

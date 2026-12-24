@@ -20,6 +20,7 @@ export type ChopFx = {
   landed(at: { x: number; y: number; z: number }): void;
   /** the butt drops off the stump here */
   dropped?(at: { x: number; y: number; z: number }): void;
+  rustle?(at: { x: number; y: number; z: number }, loud: number): void;
   /** the lie of the land, and what stands on it; without them the wood falls on flat, empty ground */
   ground?: Ground;
   solid?: Solid;

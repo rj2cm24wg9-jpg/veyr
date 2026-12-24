@@ -283,3 +283,27 @@ test("windfall: taking one shakes its leaves off and the heap with it, which the
   assert.ok(moved > 0.04, `stirred ${moved.toFixed(3)}`);
   assert.ok(off() < 1e-6, "and lies still");
 });
+
+test("windfall: over bare ground leaves drift down, oftener as new limbs ripen, and only for someone there", () => {
+  calm();
+  const g = watched();
+  g.seen.left = 0; g.seen.wait = 75;
+  g.step();
+  for (let i = 0; i < 60; i++) g.step();
+  const from = shared.time.value, at: number[] = [];
+  let had = g.seen.puffs.length;
+  while (g.seen.wait > LEAD + 1) {
+    g.step();
+    for (const q of g.seen.puffs.slice(had)) if (!q.blown) at.push(q.t - from);
+    had = g.seen.puffs.length;
+  }
+  const gaps = at.slice(1).map((t, i) => t - at[i]);
+  assert.ok(at.length > 20 && at.length < 45, `${at.length} times`);
+  assert.ok(gaps[0] > 3 && gaps.at(-1)! < 1.3, `${gaps[0].toFixed(1)} s apart, then ${gaps.at(-1)!.toFixed(1)}`);
+  gaps.forEach((v, i) => assert.ok(!i || v <= gaps[i - 1] + 0.02));
+  const h = watched();
+  h.hero.z -= 25; h.seen.left = 0; h.seen.wait = 60;
+  h.w.enter(node as unknown as ChopTree, () => 0);
+  for (let i = 0; i < 1800; i++) h.step();
+  assert.equal(h.seen.puffs.filter((q) => !q.blown).length, 0);
+});

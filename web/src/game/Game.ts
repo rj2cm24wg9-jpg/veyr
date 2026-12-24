@@ -714,6 +714,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const woodcutting = new Woodcutting({
     burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)),
     dropped: (at) => audio.thud({ ...nodeAt(at), vol: 0.5 }),
+    rustle: (at, loud) => audio.gather("mat_fibre", { ...nodeAt(at), vol: loud }),
     ground: (x, z) => groundAt(x, z), solid: (x, z, r) => world?.col.resolve(x, z, r) ?? { x, z },
   });
   scene.add(woodcutting.root);
@@ -4265,7 +4266,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (r.got === 0) {
             terrainPickups.refresh();
             floater(`${label} dropped on the ground`, n.x, n.y + 1.4, n.z, "heal");
-          } else floater(`+1 ${label}`, n.x, n.y + 1.4, n.z, "heal");
+          } else floater(`+1 ${label}`, n.x, n.y + (atEye && !n.growTree ? 0 : 1.4), n.z, "heal");
           if (r.node.left <= 0) {
             say(item(r.item).name + " · the node is spent for now");
             audio.spent(n.item, nodeAt(n)); // AUDIO-02

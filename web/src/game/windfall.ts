@@ -108,7 +108,7 @@ type State = "crown" | "falling" | "lying" | "hand" | "taken";
 type Limb = { state: State; t: number; grown: number; /** how far it has torn loose, 0 to 1 */ slip: number; landed: boolean; timed: boolean; x: number; y: number; z: number; yaw: number; size: number; rest: THREE.Quaternion; hang: THREE.Quaternion };
 
 /** `rustle`: leaves shaken at a place, this loud (0 to 1). */
-export type WindfallFx = Pick<ChopFx, "burst" | "dropped"> & { rustle?(at: { x: number; y: number; z: number }, loud: number): void };
+export type WindfallFx = Pick<ChopFx, "burst" | "dropped" | "rustle">;
 
 const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), way = new THREE.Vector3();
@@ -122,7 +122,8 @@ const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * 
  *
  * A gust is seen before it gets here: as it crosses the wood each crown in turn lets a few leaves go, downwind, until it
  * reaches this tree. The limb it will bring down tells how long there is: it tears loose a little further, and drops a few
- * leaves, on each of the last three seconds.
+ * leaves, on each of the last three seconds. Over bare ground, leaves drift down from the limbs that are growing, oftener as
+ * they ripen, so that whoever took the last can see more is on the way.
  */
 export class Windfall {
   private node: ChopTree | null = null;
@@ -137,6 +138,8 @@ export class Windfall {
   /** seconds until the next limb falls, and since one was last pulled out of the heap */
   private due = Infinity;
   private stir = 9;
+  /** seconds until the next leaf drifts down over bare ground */
+  private drift = 0;
   /** the tree itself: how it was planted, how far over it leans (radians) and how fast it is going */
   private tree: { model: THREE.Object3D; stood: THREE.Quaternion } | null = null;
   private among = -1;
@@ -196,6 +199,7 @@ export class Windfall {
     this.since += dt;
     this.gust(dt, near, hero);
     this.tell(dt, left, wait, away, near);
+    this.ripen(dt, left, wait, away);
     this.shed(left, wait, away, near);
     this.keepTime(left, wait, dt);
     this.bend(dt, near);
@@ -263,7 +267,17 @@ export class Windfall {
     if (!next || due <= 0 || count > LEAD || Math.ceil(was) <= count) return;
     const n = this.node!, k = (LEAD + 1 - count) / LEAD, at = { x: n.x + (next.x - n.x) * 0.7, y: n.y + HIGH - 0.4, z: n.z + (next.z - n.z) * 0.7 };
     this.fx.burst(3 + Math.round(5 * k), at.x, at.y, at.z, 0.7, LITTER[count % LITTER.length], 1.9, 0.06, { up: 0.1, grav: 2.4, drag: 0.9 });
-    this.fx.rustle?.(at, 0.25 + 0.4 * k);
+    this.fx.rustle?.(at, 0.4 + 0.6 * k);
+  }
+
+  private ripen(dt: number, left: number, wait: number, away: number) {
+    this.drift -= dt;
+    if (left > 0 || wait <= LEAD + 1 || away > NEAR) { this.drift = Math.min(this.drift, 1); return; }
+    if (this.drift > 0) return;
+    this.drift = 0.8 + wait * 0.045;
+    const n = this.node!, l = this.limbs[Math.floor(wait) % LIMBS];
+    // seen from where the last was taken, looking at the ground: they come into sight at the waist and are gone at the grass
+    this.fx.burst(4, n.x + (l.x - n.x) * 1.1, n.y + 1.35, n.z + (l.z - n.z) * 1.1, 0.5, LITTER[Math.floor(wait) % LITTER.length], 2.6, 0.075, { up: 0, grav: 0.55, drag: 0.8 });
   }
 
   /** The tree gives with the wind that its neighbours stand in, a whole trunk at a time, and springs back when a limb goes. */

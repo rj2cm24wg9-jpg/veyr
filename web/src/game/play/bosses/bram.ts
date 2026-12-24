@@ -116,6 +116,10 @@ export class Bram implements Boss {
   /** how far through the leap's warning it was, for the stroke as the ring is fixed; and the leaps told in words in this fight */
   private tolledTo = 0;
   private told = 0;
+  /** where the lane was laid when he set off, for as long as he runs it; whether he now stands winded at the end of one; and how often that was told in words */
+  private runs = { x: NaN, z: NaN, yaw: 0 };
+  private winded = false;
+  private toldWinded = 0;
   /** seconds until the roots he has called have struck */
   private rootsT = 0;
   /** how hard he fights for this many fighters, and his pressure attack (data/bosstune.ts) */
@@ -188,7 +192,8 @@ export class Bram implements Boss {
     this.toll.hide();
     this.lane.hide();
     this.arc.hide();
-    this.told = this.tolledTo = this.rootsT = 0;
+    this.told = this.toldWinded = this.tolledTo = this.rootsT = 0;
+    this.winded = false;
     this.lastHit.clear();
   }
 
@@ -538,7 +543,11 @@ export class Bram implements Boss {
   private enter(st: St, prev: St) {
     const env = this.env;
     if (LEAPS.includes(prev) && !LEAPS.includes(st)) this.toll.hide();
-    if (prev === "chargetell" && st !== prev) this.lane.hide();
+    if (prev === "chargetell" && st !== "charge" || prev === "charge" && st !== prev) {
+      this.lane.hide();
+      this.runs.x = NaN;
+    }
+    this.winded = prev === "charge" && st === "recover";
     if (prev === "tell" && st !== prev) this.arc.hide();
     switch (st) {
       case "swing":
@@ -549,6 +558,13 @@ export class Bram implements Boss {
         break;
       case "charge":
         this.sfx.swing(true);
+        break;
+      case "recover":
+        if (!this.winded) break;
+        // down on his knees: his charge is spent
+        env.dust.burst(14, this.x + Math.sin(this.yaw) * 1.1, this.y + 0.2, this.z + Math.cos(this.yaw) * 1.1, 3.5, 0x4a4438, 0.7, 0.32, { up: 1 });
+        this.sfx.thud();
+        if (this.toldWinded++ < 2) env.floater("Winded!", this.x, this.y + 1.1, this.z, "info");
         break;
       case "leaptell":
         this.sfx.charge();
@@ -932,8 +948,14 @@ export class Bram implements Boss {
         over = k < 0.7 ? "low" : null;
         break;
       case "stalk":
-      case "recover":
         break;
+      case "recover":
+        if (!this.winded) break;
+        // on his knees with the bell on the ground, heaving for breath: half his height, so it is plain on a phone and from behind
+        this.place(dt);
+        if (this.actor) this.actor.pose("Death_A", dt, 0.4 + 0.012 * Math.sin(k * Math.PI * 4), 1, 16);
+        else this.poseKneel(dt, 1);
+        return;
       case "tell":
         action = blow;
         at = split * ease(k);
@@ -947,8 +969,11 @@ export class Bram implements Boss {
         action = "thrust";
         at = 0.35 * ease(k);
         this.lane.show(this.x, this.z, this.yaw, (x, z) => this.ground(x, z), Math.max(0, this.t), env.time);
+        this.runs = { x: this.x, z: this.z, yaw: this.yaw };
         break;
       case "charge":
+        // it stays where it lies until he has run it
+        if (this.runs.x === this.runs.x) this.lane.show(this.runs.x, this.runs.z, this.runs.yaw, (x, z) => this.ground(x, z), 0, env.time);
         action = "thrust";
         at = 0.35 + 0.65 * Math.min(1, k * 1.5);
         break;

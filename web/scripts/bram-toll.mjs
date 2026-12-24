@@ -1,16 +1,16 @@
 // Bram's bell slam in his own glade on Low: the ring follows, then lies still; stand in it and it strikes, walk out past the gap from its
 // middle at the second stroke and it does not. Shoots each part, with the draws as it does.
 // --charge, --maul: his charge and his blows the same way. --counts: only the draws, from set places all round the glade.
-//   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/bram-toll.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile]
+//   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/bram-toll.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile | landscape]
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
 
-const out = arg("out", "/tmp/bram-toll"), mobile = arg("profile", "desktop") === "mobile", name = mobile ? "mobile" : "desktop";
+const out = arg("out", "/tmp/bram-toll"), name = arg("profile", "desktop"), wide = name === "landscape", mobile = name === "mobile" || wide;
 mkdirSync(out, { recursive: true });
 const h = await open({
-  url: arg("url", "http://127.0.0.1:5191/"), width: mobile ? 390 : 1280, height: mobile ? 844 : 720, dpr: mobile ? 2 : 1, touch: mobile, serviceWorkers: "block",
+  url: arg("url", "http://127.0.0.1:5191/"), width: wide ? 844 : mobile ? 390 : 1280, height: wide ? 390 : mobile ? 844 : 720, dpr: mobile ? 2 : 1, touch: mobile, serviceWorkers: "block",
   query: `?bench=1&tier=${arg("tier", "low")}&seed=11&fixed=1&hold=1&batchSteps=1`,
 });
 const { page, V } = h, boss = () => V("bossState", "bram"), me = () => V("state");
@@ -120,6 +120,8 @@ try {
   if (process.argv.includes("--charge")) {
     await slam("chargetell"); await look(false, 0.5); await V("step", 14); await shot("c1-turning");
     await V("step", 30); await look(false, 0.5); await shot("c2-fixed");
+    await until("charge"); await V("step", 6); await shot("c3-running");
+    await until("recover"); await V("step", 8); await look(false, 0.42); await V("step", 6); await shot("c4-spent");
     for (const go of [false, true]) for (let tries = 1; ; tries++) {
       await V("god", true);
       for (let i = 0; i < 120 && ["chargetell", "charge"].includes((await boss()).st); i++) await V("step", 1); // the last one is over
@@ -136,9 +138,33 @@ try {
       await V("god", true);
       const p1 = await me();
       console.log(name, "charge:", go ? "walks aside" : "stays", JSON.stringify({ took: Math.round(took), moved: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), bitten, ran: +Math.hypot((await boss()).x - b0.x, (await boss()).z - b0.z).toFixed(1), way }));
+      const b1 = await boss();
+      if (!go && took < 20 && Math.hypot(b1.x - b0.x, b1.z - b0.z) < Math.hypot(p0.x - b0.x, p0.z - b0.z) - 1.7 && tries < 5) { console.log(name, "a stone stopped him short of you: again"); await V("step", 40); continue; }
       if (go && took >= 20 && bitten && tries < 5) { console.log(name, "bitten on the way: again"); await V("step", 40); continue; }
       if (go) assert.ok(took < 20, "beside the lane: not his"); else assert.ok(took > 20, "in the lane: struck");
       await V("step", 40);
+      break;
+    }
+    // the roll, still in the lane, on the thumb's own button on a phone, as he comes within so many metres: with the stick held aside, and with none
+    const pad = mobile && await page.locator('[aria-label="Dodge"]').boundingBox();
+    if (mobile) assert.ok(pad && pad.width >= 44 && pad.height >= 44, "a thumb's width");
+    const roll = () => mobile ? page.touchscreen.tap(pad.x + pad.width / 2, pad.y + pad.height / 2) : page.keyboard.press("KeyK");
+    for (const stick of [true, false]) for (const near of [5.5, 4, 2.5]) for (let tries = 1; ; tries++) {
+      await V("god", true); for (let i = 0; i < 120 && ["chargetell", "charge"].includes((await boss()).st); i++) await V("step", 1);
+      await slam("chargetell"); await V("heal"); await until("charge"); await V("god", false); await look();
+      const b0 = await boss(), key = Math.cos(await openWay(await me(), [1, -1].map((k) => b0.yaw + (k * Math.PI) / 2)) - b0.yaw - Math.PI / 2) > 0 ? "KeyD" : "KeyA";
+      let took = 0, rolled = 0, bitten = false;
+      for (let i = 0; i < 60 && (await boss()).st === "charge"; i++) {
+        const p = await me(), b = await boss();
+        if (!rolled && Math.hypot(p.x - b.x, p.z - b.z) <= near) { if (stick) await page.keyboard.down(key); await roll(); rolled = i + 1; }
+        await V("step", 1);
+        const lost = p.hp - (await me()).hp; if (lost >= 20) took = lost; else if (lost > 0.5) bitten = true;
+      }
+      if (stick) await page.keyboard.up(key); await V("god", true);
+      console.log(name, "charge: rolls", stick ? "aside" : "with no stick", `at ${near} m`, JSON.stringify({ took: Math.round(took), rolled, bitten }));
+      await V("step", 40);
+      if (took && bitten && tries < 5) continue;
+      if (stick) assert.equal(took, 0, "rolled through it");
       break;
     }
     assert.deepEqual(h.errors, []);

@@ -405,7 +405,17 @@ test("the charge: the lane turns with you, then not at all, and a friend sees it
     if (w.bram.t < 0.3) assert.ok(Math.abs(laneOf(peer).rotation.y - fixed) < 0.03 && laneOf(peer).material.uniforms.uFixed.value === 1);
   }
   assert.ok(turned && fixed !== null && w.bram.st === "charge");
-  assert.ok(!laneOf(w).visible);
+  const lies = laneOf(w).position.clone();
+  let ran = 0;
+  for (let i = 0; i < 60 && w.bram.st === "charge"; i++) {
+    assert.ok(laneOf(w).visible && laneOf(w).position.equals(lies) && laneOf(w).rotation.y === fixed, "it stays where it lies while he runs it");
+    step(w, 1, 1 / 60); ran++;
+    peer.bram.applySnap(w.bram.snap()); step(peer, 1, 1 / 60);
+  }
+  assert.equal(w.bram.st, "recover");
+  assert.ok(ran >= 29 && ran <= 32 && w.bram.dur === 0.7, "half a second's run, then seven tenths winded");
+  assert.ok(!laneOf(w).visible && !laneOf(peer).visible, "and is gone when he stops");
+  for (const q of [w, peer]) assert.equal(q.calls.filter((c) => c.kind === "floater" && c.text === "Winded!").length, 1, "both are told once that he is spent");
   w.bram.dispose();
   assert.equal(laneOf(w), undefined);
 });

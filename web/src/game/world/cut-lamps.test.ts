@@ -4,7 +4,7 @@ import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/
 import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, noteClear, stoodClear, whose } from "./cut-lamps.ts";
+import { cageLight, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, noteClear, stoodClear, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -24,6 +24,16 @@ test("no lamp stands where you walk, in the ring or in front of the board", () =
     assert.ok(Math.hypot(l.x - CUT_LIFT.x, l.z - CUT_LIFT.z) > CUT_RING.r + 0.2);
     assert.ok(Math.hypot(l.x - CUT_TALLY.x, l.z - CUT_TALLY.z) > 0.9);
   }
+});
+
+test("the dark closes in on the lantern in the cage, and hides the change of ends", () => {
+  let was = Infinity;
+  for (let d = 0; d <= 1.001; d += 0.05) {
+    const reach = cageLight(d);
+    assert.ok(reach > 0 && reach < was, "closer the darker it is");
+    was = reach;
+  }
+  assert.ok(cageLight(1) < 0.03 && cageLight(0.8) > 0.5, "only the lantern as the ride changes ends, the rider too on either side of that");
 });
 
 test("one lamp more than there were men, by the way out, and the prints go from the ring past it", () => {

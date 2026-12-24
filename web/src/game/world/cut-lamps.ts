@@ -10,6 +10,10 @@ import { distToPolyline } from "../engine/noise.ts";
 /** The other end of the lift: a pit head just inside the mouth, off to the side of the way in. */
 export const CUT_TOP = { x: -2.15, z: 4.5, yaw: Math.PI / 2 } as const;
 
+/** What the lantern in the cage holds back when the rest goes dark: how far round it you still see, as a part of the picture's height. At the
+ *  very darkest nothing but the lantern itself, which is drawn over the dark, because that is when the ride changes ends. */
+export const cageLight = (dark: number) => { const k = Math.max(0, Math.min(1, dark)); return 1.5 - 1.08 * k - 0.4 * k ** 8; };
+
 export type CutLamp = { x: number; z: number; /** metres back from the lift along the way */ out: number };
 
 /** Nearest the ring first. Beside the way and never in it, changing sides, clear of ore, finds and water. */

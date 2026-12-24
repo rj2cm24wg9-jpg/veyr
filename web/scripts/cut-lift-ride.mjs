@@ -1,6 +1,6 @@
 // The lift in the Smugglers' Cut, both ways, for a character who has once stood clear of it: it comes down to you, carries you, and lets you off with the lamps lit behind. On a production build:
 // node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720; --first 1 to earn it: from the first sight of the landing, through the knock, straight into the cage)
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
@@ -22,6 +22,33 @@ const look = async (x, z) => { const [a, b] = await local(); await V("face", Mat
 let calls = 0, tris = 0, shadow = 0;
 const count = async () => { const p = (await V("benchFrame")).passes; calls = Math.max(calls, p.main.calls); tris = Math.max(tris, p.main.tris); shadow = Math.max(shadow, p.shadow.tris); };
 /** Gets in at one end and out at the other, holding a key down all the way. */
+// every frame as it is drawn, kept small: the dark halfway is shorter than a screenshot takes
+const watch = () => page.evaluate(() => {
+  const own = window.requestAnimationFrame.bind(window), c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+  c.width = 480;
+  window.__frames = null;
+  window.requestAnimationFrame = (f) => own((t) => {
+    f(t);
+    const from = [...document.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0], kept = window.__frames;
+    if (!kept || !from || kept.t === t) return;
+    kept.t = t;
+    c.height = Math.round(480 * from.height / from.width);
+    g.drawImage(from, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let sum = 0, lit = 0;
+    for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; if (v > 90) lit++; }
+    kept.all.push({ mean: sum / (d.length / 4), lit: lit / (d.length / 4), at: window.__veyr.state().z, url: c.toDataURL("image/jpeg", 0.85) });
+  });
+});
+/** The darkest moment of the ride and the frames either side of it: dark, and the lantern still burning in every one. */
+const halfway = async (name) => {
+  const all = await page.evaluate(() => { const a = window.__frames.all; window.__frames = null; return a; });
+  const turn = all.findIndex((f, i) => i && Math.abs(f.at - all[i - 1].at) > 40), near = all.slice(Math.max(0, turn - 5), turn + 6);
+  near.forEach((f, i) => writeFileSync(`${out}/${name}-dark-${String(i).padStart(2, "0")}.jpg`, Buffer.from(f.url.split(",")[1], "base64")));
+  const mean = Math.min(...near.map((f) => f.mean)), lit = Math.min(...near.map((f) => f.lit));
+  check(turn > 0 && mean < 30, `halfway it goes dark (${mean.toFixed(1)} of 255, ${all.length} frames seen)`);
+  check(near.length > 0 && lit > 0.001, `and the lantern burns through it (never under ${(lit * 100).toFixed(2)}% of the picture lit)`);
+};
 const ride = async (from, prompt, name) => {
   const to = 1 - from, A = ENDS[from], B = ENDS[to];
   await look(A.x, A.z);
@@ -31,6 +58,7 @@ const ride = async (from, prompt, name) => {
   const inside = async () => { const [x, z] = await local(); return Math.hypot(x - A.x, z - A.z) < 1.2; };
   for (let i = 0; i < 4 && !(await inside()); i++) { await page.keyboard.press("e", { delay: 150 }); await page.waitForTimeout(900); }
   check(await inside(), "you are in the cage");
+  await page.evaluate(() => { window.__frames = { all: [], t: 0 }; });
   await page.keyboard.down("w");
   let off = false;
   for (let i = 1; i < 60 && !off; i++) {
@@ -41,12 +69,14 @@ const ride = async (from, prompt, name) => {
     if (!off) await page.waitForTimeout(250);
   }
   await page.keyboard.up("w");
+  await halfway(name);
   const [x, z] = await local(), s = await state();
   check(off && c.id === s.zone, `off at the other end, at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   check(s.hp >= hp && !(await awake()).length, `unhurt and unfollowed (${Math.round(s.hp)} health)`);
 };
 try {
   await h.enter("Delver");
+  await watch();
   await V("soloXp", c.level[0]);
   await V("wield", SWORD);
   // the cave asks who has earned it when it is built

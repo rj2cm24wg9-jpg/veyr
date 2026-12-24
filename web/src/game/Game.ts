@@ -7802,6 +7802,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     keys.clear();
     releases.clear();
     stickX = stickY = 0;
+    sprintHeld = false;
     P.blocking = false;
     P.holding = false;
     if (P.action === "charge") P.action = "none";

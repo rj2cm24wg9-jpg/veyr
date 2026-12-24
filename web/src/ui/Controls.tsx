@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPE } from "react";
 import type { GameApi, Hud, Press } from "../game/Game";
 import { Glyph } from "./icons";
 import { PadGlyph } from "./PadGlyph";
+import { blockLabel, emberLabel } from "./touchButtonLabel";
 import { codes, keyLabel } from "../game/bindings";
 
 /**
@@ -217,11 +218,11 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
         <button className="vm-btn vm-dodge" {...btn("dodge")} aria-label="Dodge">
           <Glyph name="dodge" size={30} />
         </button>
-        <button className={`vm-btn vm-block ${hud.shield ? "" : "is-dim"}`} {...btn("blockDown", "blockUp")} aria-label="Block">
+        <button className={`vm-btn vm-block ${hud.shield ? "" : "is-dim"}`} {...btn("blockDown", "blockUp")} aria-label={blockLabel(hud.shield)}>
           <Glyph name="shield" size={26} />
         </button>
         {hud.ember && (
-          <button className={`vm-btn vm-ember ${hud.emberReady ? "" : "is-dim"}`} {...btn("ember")} aria-label="Ember">
+          <button className={`vm-btn vm-ember ${hud.emberReady ? "" : "is-dim"}`} {...btn("ember")} aria-label={emberLabel(hud.emberReady)}>
             <Glyph name="flame" size={28} />
           </button>
         )}

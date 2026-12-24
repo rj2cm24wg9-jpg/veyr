@@ -58,7 +58,7 @@ const bag = (...items: [string, number, boolean?][]) => ({ zone: "over" as const
 
 test("a tool you carry leads on to the next one: what it still wants, then where to make it", () => {
   assert.equal(nextStep("wpn_stone_pick", bag()), null);
-  assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1])), "Next, a Copper Pick: Copper 0/4. Mine in Hearthfen with your Stone Pick");
+  assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1])), "Next, a Copper Pick at level 2: Copper 0/4. Mine in Hearthfen with your Stone Pick");
   assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2])), "Next: craft a Copper Pick at Mara's Forge in Hearthfen");
   assert.match(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2]), () => "at level 2") ?? "", /, at level 2$/);
   assert.match(nextStep("wpn_copper_pick", bag(["wpn_copper_pick", 1])) ?? "", /^Next, an Iron Pick at level 5: /);
@@ -122,11 +122,25 @@ test("steel says both routes: what to forge it from and what Holt charges", () =
 
 test("a tool made from a boss trophy names the fight and the rest of it", () => {
   const at = (...items: string[]) => materialHint("mat_grave_iron", { zone: "kingdom", items: items.map((id) => ({ id, equipped: false, count: 1 })) }) ?? "";
-  assert.match(at(), /^First beat Boe in .+ for Boe's Fang, then make a Fangbreaker Pickaxe with 2 Steel Ingot \+ 2 Wood, and mine in the Undead Wasteland$/);
-  assert.equal(at("mat_boe_fang"), "First make a Fangbreaker Pickaxe with Boe's Fang + 2 Steel Ingot + 2 Wood, then mine in the Undead Wasteland");
+  assert.match(at(), /^First beat Boe in .+ for Boe's Fang, then make a Fangbreaker Pickaxe with 2 Steel Ingot \+ 2 Wood, and mine in the Undead Wasteland beyond Finlay$/);
+  assert.equal(at("mat_boe_fang"), "First make a Fangbreaker Pickaxe with Boe's Fang + 2 Steel Ingot + 2 Wood, then mine in the Undead Wasteland beyond Finlay");
   assert.match(materialHint("mat_black_iron", { zone: "kingdom", items: [] }) ?? "", /^First beat Boe /);
 });
 
 test("a boss trophy says where its boss is", () => {
   assert.equal(materialHint("mat_boe_fang"), "Won from Boe in the Royal Kennels");
+});
+
+test("a land still shut says what opens the way, and one already entered does not", () => {
+  const at = (id: string, zone: "kingdom" | "waste" | "mire") => materialHint(id, { zone, items: [{ id: "wpn_fangbreaker", equipped: true, count: 1 }] }) ?? "";
+  assert.equal(at("mat_grave_iron", "kingdom"), "Mine in the Undead Wasteland beyond Finlay with your Fangbreaker Pickaxe");
+  assert.equal(at("mat_grave_iron", "waste"), "Mine in the Undead Wasteland with your Fangbreaker Pickaxe");
+  assert.equal(at("mat_black_iron", "kingdom"), "Mine in the Dark Mire past the causeway with your Fangbreaker Pickaxe");
+  assert.equal(at("mat_black_iron", "mire"), "Mine in the Dark Mire with your Fangbreaker Pickaxe");
+});
+
+test("every level above the first is said, and a cuirass takes an article", () => {
+  const bag = (id: string) => ({ zone: "kingdom" as const, items: [{ id, equipped: true, count: 1 }] });
+  assert.match(nextStep("arm_cloth", bag("arm_cloth")) ?? "", /^Next, a Leather Jerkin at level 2: /);
+  assert.match(nextStep("arm_iron_chest", bag("arm_iron_chest")) ?? "", /^Next, a Steel Cuirass at level 7: /);
 });

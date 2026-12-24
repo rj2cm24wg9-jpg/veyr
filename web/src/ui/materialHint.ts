@@ -18,6 +18,15 @@ const order = Object.keys(ZONES);
 const at = (z: ZoneId) => ZONES[z].name.split(" & ")[0].replace(/^The /, "the ");
 const earliest = <T extends { zone: ZoneId }>(list: readonly T[]) => [...list].sort((a, b) => order.indexOf(a.zone) - order.indexOf(b.zone))[0];
 
+// the lands that are shut until something is done, and who is already on the far side of each gate
+const GATES: Partial<Record<ZoneId, { note: string; inside: readonly ZoneId[] }>> = {
+  kingdom: { note: "past the Green Gate", inside: ["kingdom", "hunt", "kennel", "mine", "burger", "mire", "keep", "waste", "citadel"] },
+  mire: { note: "past the causeway", inside: ["mire", "keep", "waste", "citadel"] },
+  waste: { note: "beyond Finlay", inside: ["waste", "citadel"] },
+};
+/** A land's name, and the gate still between the player and it. */
+const land = (z: ZoneId, here?: ZoneId) => (here && GATES[z] && !GATES[z]!.inside.includes(here) ? `${at(z)} ${GATES[z]!.note}` : at(z));
+
 /** The first axe that bites this tier, one you can make or buy ahead of a soulbound reward. */
 const axeFor = (tier: number) => Object.values(ITEMS).filter((d) => d.moveset.includes("axe") && d.kind === "weapon" && d.tier >= tier)
   .sort((a, b) => Number(a.soulbound) - Number(b.soulbound) || a.tier - b.tier || a.name.localeCompare(b.name))[0]?.name;
@@ -67,14 +76,14 @@ function dug(id: string, seeker?: Seeker): string | null {
   if (node) {
     if (node.tier < 2) return `Gather in ${at(node.zone)}`;
     const tool = node.kind === "wood" ? axeFor(node.tier) : pickFor(node.tier);
-    return needsItself(tool, id) ? null : work(node.kind === "wood" ? "Chop" : "Mine", at(node.zone), node.kind === "wood", node.tier, false, tool, seeker);
+    return needsItself(tool, id) ? null : work(node.kind === "wood" ? "Chop" : "Mine", land(node.zone, seeker?.zone), node.kind === "wood", node.tier, false, tool, seeker);
   }
   const ores = Object.entries(ORES).filter(([, o]) => o.item === id).map(([k]) => k);
   const seam = nearest(SEAMS.filter((s) => ores.includes(s.ore)), seeker?.zone);
   if (!seam) return null;
   const tool = pickFor(ORES[seam.ore].tier);
   if (needsItself(tool, id)) return null;
-  const line = work("Mine", at(seam.zone), false, ORES[seam.ore].tier, true, tool, seeker);
+  const line = work("Mine", land(seam.zone, seeker?.zone), false, ORES[seam.ore].tier, true, tool, seeker);
   return line.replace(/(Mine|mine) in /, "$1 a seam in ");
 }
 
@@ -102,7 +111,7 @@ function otherwise(id: string, here?: ZoneId): string | null {
   if (made) return made.station === "hand" ? "Make it from your bag" : `Make it at the ${STATION_NAMES[made.station].toLowerCase()}`;
   if (BASE_RECIPES.some((r) => r.out === id)) return "Make it at your homestead";
   const hunt = hunts(id, here)[0];
-  if (hunt) return `Dropped by ${BEASTS[hunt.kind]?.name ?? hunt.kind}${hunt.night ? " at night" : ""} in ${at(hunt.zone)}`;
+  if (hunt) return `Dropped by ${BEASTS[hunt.kind]?.name ?? hunt.kind}${hunt.night ? " at night" : ""} in ${land(hunt.zone, here)}`;
   const boss = earliest(Object.values(BOSSES).filter((b) => b.rewards.some(([i]) => i === id)));
   return boss ? `Won from ${boss.name.split(",")[0]} in ${at(boss.zone)}` : null;
 }
@@ -160,7 +169,7 @@ export function homesteadHint(need: string, upgradable: readonly string[]): stri
 }
 
 const toolKind = (id: string) => (!ITEMS[id] ? null : ITEMS[id].moveset.includes("pick") ? "pick" : ITEMS[id].family === "axe" ? "axe" : null);
-const aan = (name: string) => (name.endsWith("s") ? name : `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`);
+const aan = (name: string) => (/[^s]s$/.test(name) ? name : `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`);
 
 /**
  * The step after a tool you carry: what the next better one of its kind still wants, or where to make it.
@@ -181,7 +190,7 @@ export function nextStep(made: string, seeker: Seeker, locked: (recipe: string) 
   const held = (id: string) => seeker.items.reduce((n, i) => n + (i.id === id ? i.count ?? 1 : 0), 0);
   const missing = next.inputs.find((i) => held(i.id) < i.n);
   // a far rung: say its level before anyone goes shopping for it
-  const far = (next.level ?? 1) >= 5 ? ` at level ${next.level}` : "";
+  const far = (next.level ?? 1) > 1 ? ` at level ${next.level}` : "";
   if (missing) {
     const hint = materialHint(missing.id, seeker) ?? "keep looking";
     return `Next, ${aan(next.name)}${far}: ${ITEMS[missing.id].name} ${held(missing.id)}/${missing.n}. ${hint}`;

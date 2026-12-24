@@ -18,6 +18,7 @@ import { buildTollCart, wheelTrack } from "../bandit-cart";
 import { banditCrate } from "../bandit-crate";
 import { banditGatePole, tendGate } from "../bandit-gate";
 import { buildBanditRest } from "../bandit-rest";
+import { buildCustomsYard, inYard, YARD } from "../customs-yard";
 import { buildCampSearch, type Hiding } from "../bandit-search";
 import { buildBanditSpit } from "../bandit-spit";
 import { BOARD, banditCoffer, buildTollTable, TOLL } from "../bandit-toll";
@@ -1127,6 +1128,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campSearch = buildCampSearch(put, ctx, new THREE.Vector3(W(91.6), 0, -79.4), hiding, F(98, -77.4, count), BOARD, env, campFire.foe, campFire.seen);
     anchors.banditCamp = new THREE.Vector3(W(CAMP.x), hL(CAMP.x, CAMP.z), CAMP.z);
   }
+  // where the other cart went: the bricked-up customs yard
+  const yard = buildCustomsYard(put, ctx, F(YARD.x, YARD.z, YARD.rot), new Frame(0, 0, 0, 0), X, env, campFire.foe, campFire.seen);
   // the roadside ambush on the Kingsroad: a broken cart, a lean-to
   {
     cart(ctx, W(-90.4), 11.2, 1.9);
@@ -1566,6 +1569,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
             const x = px0 + gx + (r() - 0.5) * gs * 0.8;
             const z = pz0 + gz + (r() - 0.5) * gs * 0.8;
             if (!farm(x, z) || plotEdge(x, z) || rdAt(x, z) < 3.6 || !clearOf(x, z, -2.2)) continue;
+            if (inYard(x, z)) { r(); r(); r(); continue; } // the stalk is left out, and the rest stand where they stood
             wheatSet.add(W(x), hL(x, z) - 0.05, z, r() * 6, 0.9 + r() * 0.35, 0.85 + r() * 0.4);
           }
       }
@@ -1720,6 +1724,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campCart.tend(root, dt);
     campGate.tend(root, dt);
     campSearch.tend(root, dt);
+    yard.tend(root, dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1770,7 +1775,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
-    interacts: [campRest.interact, campToll.interact, campBell.interact, campCart.interact, ...campGate.interacts, ...campSearch.interacts],
+    interacts: [campRest.interact, campToll.interact, campBell.interact, campCart.interact, ...campGate.interacts, ...campSearch.interacts, ...yard.interacts],
     update,
   };
 }

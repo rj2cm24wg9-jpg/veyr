@@ -41,9 +41,9 @@ export const promptOf = (who, text) => plain(`${CAST[who].tag} ${directed.get(`$
 export const hashOf = ({ text, prompt, voice_id, model, settings }) =>
   createHash("sha256").update(JSON.stringify([plain(text), prompt, voice_id, model, settings.stability, settings.similarity])).digest("hex").slice(0, 16);
 
-/** The options of every tool that picks lines, and the lines they pick. */
-export const PICK = { who: { type: "string" }, place: { type: "string" } };
-export const picks = (o) => (l) => (!o.who || o.who === l.who) && (!o.place || o.place === l.place);
+/** The options of every tool that picks lines, and the lines they pick. `own` leaves out what several people say word for word. */
+export const PICK = { who: { type: "string" }, place: { type: "string" }, own: { type: "boolean" } };
+export const picks = (o) => (l) => (!o.who || o.who === l.who) && (!o.place || o.place === l.place) && (!o.own || l.own);
 
 export const isMain = (url) => !!process.argv[1] && fileURLToPath(url) === process.argv[1];
 export function args(options, allowPositionals = false) {

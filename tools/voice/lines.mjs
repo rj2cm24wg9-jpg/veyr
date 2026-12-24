@@ -2,7 +2,7 @@
  * VOICE-01: every line somebody in the game can be heard to say, read out of the game's own data. Nothing is listed by
  * hand, so a line that is added, changed or dropped in the game is added, changed or dropped here.
  *
- *   node --experimental-strip-types tools/voice/lines.mjs [--place Hearthfen] [--who mara] [--missing] [--json]
+ *   node --experimental-strip-types tools/voice/lines.mjs [--place Hearthfen] [--who mara] [--own] [--missing] [--json]
  *
  * It follows the two places that decide: `talkTo` and `opener` in web/src/game/Game.ts (which words) and
  * web/src/voice/speech.ts (whose voice is asked for). What the game only shows is left out: narration under somebody's
@@ -234,7 +234,10 @@ for (const id of Object.keys(BOSSES)) {
 // ---------------------------------------------------------------- for the other tools, and for reading
 
 const listed = [...all.values()];
-/** Every line: {who, key, text, where[], channel, place}. */
+/** a rumour, a mark or a trophy has the same words from everybody, and can wait for its turn to be recorded */
+const mouths = Map.groupBy(listed, (l) => plain(l.text));
+for (const l of listed) l.own = mouths.get(plain(l.text)).length === 1;
+/** Every line: {who, key, text, where[], channel, place, own}. */
 export const allLines = () => listed;
 
 if (isMain(import.meta.url)) {

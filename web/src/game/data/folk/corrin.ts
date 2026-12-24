@@ -18,7 +18,7 @@ export const corrin: Folk = {
   id: "corrin",
   first: [
     "Hello there! Corrin. You've the look of somebody with nothing at all, and I've the very thing for that.",
-    "That's the last one, so it is. So's that one. They're all the last one.",
+    "That's the last one, so it is. So's that one.",
   ],
   start: [{ if: { flag: "gate" }, to: "open" }, { to: "hello" }],
   nodes: {
@@ -81,7 +81,7 @@ export const corrin: Folk = {
     },
     bandage_hardly: { lines: ["Once. He'd no need of it for long."] },
     leather: {
-      lines: ["What leather? Oh, that leather. That's only put by. In case a hunter might want it."],
+      lines: ["What leather? Oh, that leather. That's only put by, six years now, in case a hunter might want it."],
       choices: [
         { text: "There's only one hunter here.", to: "leather_one" },
         { text: "Have you asked her?", to: "leather_asked" },
@@ -102,7 +102,7 @@ export const corrin: Folk = {
       ],
       effect: { remember: ["goat_corrin"] },
     },
-    goat_credit: { lines: ["She looked me in the eye. That's more than Bramble's ever done."] },
+    goat_credit: { lines: ["She'd her own rope. I've lent on less."] },
     goat_way: { lines: ["She's taken her custom up the workshop end. No. No, I stopped in the wrong place there."] },
     goat_harl: { lines: ["He came in to pay her bill. Asked was she eating well. I told him she was in credit."] },
   },
@@ -129,7 +129,7 @@ export const corrin: Folk = {
     { id: "bare", if: { flag: "bare", level: 3 }, line: "You've no armour on. I'm saying nothing. I'm only standing beside some leather." },
     { id: "rich", if: { has: ["coin_crown", 150] }, line: "You're jingling. It's a lovely sound. Bring it over here to me." },
     { id: "home", if: { flag: "home" }, line: "You've a house! A house needs things. I'm only passing on what the house told me." },
-    { id: "party", if: { flag: "party" }, line: "You've friends! Have they money?" },
+    { id: "party", if: { flag: "party" }, line: "You've friends! Then I've the last one of everything. One each." },
     { id: "away", if: { flag: "away:7" }, line: "There you are! I'd a thing put by for you. I've sold it. But I'd it put by." },
   ],
   byes: ["Tell nobody what you paid!", "Come back with friends! Rich ones.", "My best price, that, and my worst mistake."],

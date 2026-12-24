@@ -38,7 +38,7 @@ export const mabry: Folk = {
       pick: [
         "So the miller says, those are not my trousers. And the door opens. Is that the time?",
         "There were three of us on that horse. One of us was the horse. No. You're too young.",
-        "He lifts the lid, and what do you think is in there? I'll need to rest my voice.",
+        "So the bailiff's up a tree in his stockings, and who has the only ladder? I'll need to rest my voice.",
       ],
       choices: [
         { text: "And then?", to: "story_then" },
@@ -128,7 +128,7 @@ export const mabry: Folk = {
       hub: true,
       lines: [],
       pick: [
-        "He got to the end of a story last night, and so did I. First time for the pair of us.",
+        "Harl's been round five nights to hear who was at that door. I've put in another door.",
         "He never stops and I never finish. I've not laughed so much since I was sixty. Either time.",
       ],
       choices: ASKS,
@@ -136,7 +136,7 @@ export const mabry: Folk = {
   },
   topics: [{ text: "Harl's lost his goat.", to: "deny", if: { said: "goat_on", notSaid: "goat_found" } }],
   remarks: {
-    hurt: ["That's your own blood, pet. You're meant to keep it in."],
+    hurt: ["You're bleeding, pet. Sit down, I darned a man once. That bit outlived him."],
     storm: ["Call that thunder? I've been snored at worse than that."],
     rain: ["My knees said rain. My hip said sun. You see what I live with."],
     snow: ["The first snow I ever saw was deeper than this. I was shorter, mind."],

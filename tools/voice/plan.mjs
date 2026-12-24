@@ -2,7 +2,7 @@
  * VOICE-01: what has to be recorded now, and what it would cost: every line of a cast person that has no recording, or
  * whose words, direction, voice, model or settings are no longer the ones it was made from.
  *
- *   node --experimental-strip-types tools/voice/plan.mjs [--place Hearthfen] [--who mara]
+ *   node --experimental-strip-types tools/voice/plan.mjs [--place Hearthfen] [--who mara] [--own]
  *   node --experimental-strip-types tools/voice/plan.mjs --place Hearthfen --max-credits 20000 --out /tmp/batches
  *
  * With --out it writes batches ready for the connector (README.md). It never records anything and cannot: whether and
@@ -41,7 +41,12 @@ if (due.length) {
   row("all", all);
   table(rows, [1, 2, 3, 4]);
 } else console.log(lines.some((l) => CAST[l.who]?.voice) ? "Nothing to record: whoever has a voice has said everything." : "Nothing to record: nobody here has a voice yet.");
-if (waiting.length) console.log(`\nNot cast yet, so left out: ${waiting.map(([who, mine]) => `${who} (${count(mine.length)} lines${CAST[who] ? "" : ", no profile either"})`).join(", ")}`);
+if (waiting.length) {
+  // what they would cost, once they have a voice: nobody has to be cast to ask
+  const cost = (mine) => credits(mine.map((l) => ({ prompt: CAST[l.who] ? promptOf(l.who, l.text) : l.text })));
+  console.log(`\nNot cast yet, so left out: ${waiting.map(([who, mine]) => `${who} (${count(mine.length)} lines, ${count(cost(mine))} credits${CAST[who] ? "" : ", no profile either"})`).join(", ")}`);
+  console.log(`All of those: ${count(waiting.reduce((n, [, mine]) => n + mine.length, 0))} lines, about ${count(cost(waiting.flatMap(([, mine]) => mine)))} credits.`);
+}
 
 if (o.out) {
   const most = Number(o["max-credits"]), wrong = check(readDelivery(), allLines());

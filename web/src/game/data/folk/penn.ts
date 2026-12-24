@@ -64,7 +64,7 @@ export const penn: Folk = {
         "They do. Every morning.",
       ],
     },
-    count: { lines: ["I count them. It's an honour just to count."] },
+    count: { lines: ["I asked for one, once. They voted on it."] },
     tell: {
       lines: [
         "When somebody's born here, or dies, I knock on the hive and tell them. If nobody tells them, they leave.",
@@ -84,7 +84,7 @@ export const penn: Folk = {
     ladder: {
       lines: [
         "Forty years Mabry's had it. I ask for it back every spring.",
-        "I've not needed a ladder since I was fifty. It's the asking.",
+        "I've not needed a ladder since I was fifty. I live in dread of getting it back.",
       ],
       choices: [
         { text: "Mabry said much the same.", to: "same" },
@@ -134,8 +134,8 @@ export const penn: Folk = {
     { id: "goat_truth", if: { said: "goat_truth" }, line: "You told Harl. Good. I knocked and told the bees. They went quiet for him." },
     { id: "goat_lie", if: { said: "goat_lie" }, line: "I'd to tell the bees about Harrenvale. They know fine it's not true. They've agreed to say nothing." },
     { id: "goat_share", if: { said: "goat_share" }, line: "I went by Mabry's to ask for my ladder, and stayed for supper. I forgot to ask." },
-    { id: "falls1", if: { flag: "falls:1" }, line: "I told the bees you were dead. Now I've to go and tell them you're not. They'll want to know why." },
-    { id: "falls3", if: { flag: "falls:3" }, line: "They've stopped going quiet when you die. It's nothing personal. It's the third time." },
+    { id: "falls1", if: { flag: "falls:1" }, line: "I told the bees you were dead. Now I've to go and tell them you're not." },
+    { id: "falls3", if: { flag: "falls:3" }, line: "That's three times I've told them you were dead. They've asked could I save them up." },
     { id: "bear", if: { killed: [["bear"], 1] }, line: "That bear was into the second hive. They'd like it known they had him worried." },
     { id: "home", if: { flag: "home" }, line: "You've a house now. Put something flowering by the door. They'll be passing. It's only polite." },
     { id: "party", if: { flag: "party" }, line: "That's a lot of boots at once. They'll want a meeting." },
@@ -145,7 +145,7 @@ export const penn: Folk = {
   hails: {
     day: ["They've stopped talking. They do that when you come by."],
     morning: ["Good morning. Not so loud. They're only just up."],
-    noon: ["Too warm to argue. Even with Mabry."],
+    noon: ["Too near dinner to argue. Even with Mabry."],
     evening: ["They've counted themselves in. You do the same."],
   },
 };

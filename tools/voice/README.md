@@ -23,7 +23,7 @@ Run everything from the root of the repository. It needs Node 22, `ffmpeg` and `
 
 ```sh
 alias voice='node --experimental-strip-types --no-warnings'
-voice tools/voice/lines.mjs --place Hearthfen      # also --who mara, --missing, --json
+voice tools/voice/lines.mjs --place Hearthfen      # also --who mara, --own, --missing, --json
 voice tools/voice/delivery.mjs
 voice tools/voice/plan.mjs --place Hearthfen
 voice tools/voice/build.mjs --check

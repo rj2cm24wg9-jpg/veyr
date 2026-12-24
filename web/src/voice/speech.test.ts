@@ -95,7 +95,11 @@ class Game implements Host {
   seen = true;
   heard: string[] = [];
   told: string[] = [];
-  get audio() { return { speech: this.speech, muted: this.muted, volume: this.volume }; }
+  audio: Host["audio"];
+  constructor() {
+    const g = this;
+    this.audio = { get speech() { return g.speech; }, get muted() { return g.muted; }, get volume() { return g.volume; }, tells: null };
+  }
   ctx = () => x;
   boss = () => this.foe;
   crowd = (each: (id: string, x: number, y: number, z: number, t: string) => void) => { for (const s of this.shouts) each(...s); };
@@ -280,6 +284,32 @@ describe("people talking among themselves", () => {
     await run(s, 9);
     assert.deepEqual([g.sound.played.length, g.told], [3, []]);
   });
+});
+
+it("puts a word to a sound the eye may miss as it begins, muted or not, for whoever asked for that", async () => {
+  const g = new Game(), s = start(g), texts = () => captions.snapshot().map((c) => c.text);
+  g.muted = true;
+  g.audio.tells!("growl");
+  assert.deepEqual(texts(), [], "not unless it was asked for");
+  captions.change({ show: "all" });
+  try {
+    await run(s, 11);
+    g.audio.tells!("growl");
+    assert.deepEqual(texts(), ["A growl, close by"]);
+    captions.wipe();
+    // it goes on for longer than it would be quiet: still the same growling
+    await run(s, 15, () => g.audio.tells!("growl"));
+    assert.deepEqual(texts(), []);
+    g.audio.tells!("draw");
+    assert.deepEqual(texts(), ["A bowstring, drawn back"]);
+    await run(s, 11);
+    g.audio.tells!("growl");
+    assert.deepEqual(texts(), ["A growl, close by"], "the last sound is the one that is read");
+  } finally {
+    captions.change({ show: "speech" });
+  }
+  s.end();
+  assert.equal(g.audio.tells, null);
 });
 
 it("ends with the character: voices stop, captions go, and a late clip is not played", async () => {

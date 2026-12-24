@@ -16,12 +16,14 @@ export const sera: Folk = {
         { text: "Grand, thank you.", to: "small_grand" },
         { text: "The left one clicks.", to: "small_clicks" },
         { text: "Who told you that?", to: "small_who" },
+        { text: "Fine. How are yours?", to: "small_yours" },
       ],
       effect: { remember: ["sera_small"] },
     },
     small_grand: { lines: ["Good. We never have to do that again."] },
     small_clicks: { lines: ["I know. I heard it from the stream."] },
     small_who: { lines: ["Corrin. He offered to practise with me. I told him I'd snares to see to."] },
+    small_yours: { lines: ["No. Corrin said it was only the one question."] },
     captain: {
       lines: ["I've cut him out of my snares three times. Same snare."],
       choices: [
@@ -67,7 +69,7 @@ export const sera: Folk = {
     hurt: ["You're leaving a trail. A red one. Bind that before something reads it."],
     storm: ["Everything with any sense is under something. Go and be under something."],
     rain: ["Rain takes the tracks out. Mine, theirs, yours. Keep to the road."],
-    snow: ["Snow tells you who's been where. Nobody's been anywhere good."],
+    snow: ["Snow. I can follow the Captain's whole round. It stops at my snare."],
     fog: ["You can't see it. It can still smell you. Keep the wind in your face."],
     night: ["They're up. Walk soft, or don't walk."],
     dawn: ["Best hour there is. Nobody talks in it."],
@@ -75,7 +77,7 @@ export const sera: Folk = {
   notices: [
     { id: "goat_truth", if: { said: "goat_truth" }, line: "Harl asked how you catch a thing that won't be caught. I said sit still and say nothing. He's trying." },
     { id: "goat_lie", if: { said: "goat_lie" }, line: "Harl asked me for news of her from Harrenvale. I'm no liar. I panicked. I said she'd been promoted." },
-    { id: "goat_share", if: { said: "goat_share" }, line: "Smoke from Mabry's chimney, and two voices going at once. I stood there longer than I needed to." },
+    { id: "goat_share", if: { said: "goat_share" }, line: "Harl walked out to me with soup from Mabry's. It was hot when he started talking." },
     { id: "falls1", if: { flag: "falls:1" }, line: "I came out to look for you. I'd brought the spade. No offence." },
     { id: "falls3", if: { flag: "falls:3" }, line: "I've stopped filling it in. Your hole. It was hard on my back." },
     { id: "spider", if: { killed: [["spider"], 3] }, line: "Don't move. There's web on your shoulder. It's empty. Go on." },

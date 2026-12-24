@@ -164,7 +164,7 @@ describe("Harl's goat", () => {
     for (const m of ["goat_mara", "goat_found"]) t.mem.add(m);
     t.open("v1");
     t.say("I've found Agnes.");
-    assert.deepEqual(t.say("Give me a moment, Harl."), []);
+    assert.ok(t.say("Give me a moment, Harl.").includes("I've found Agnes."), "he will wait to hear it");
     assert.ok(!t.mem.has("goat_done"));
     assert.ok(holds(askAbout("penn"), t.x));
   });

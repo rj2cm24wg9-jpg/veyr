@@ -29,7 +29,7 @@ export const mara: Folk = {
     shelf_space: { lines: ["See that you do. There's a space. I'm not saying anything. I'm just saying there's a space."] },
     pretty: { lines: ["Once. A door knocker. Lovely thing, it was. Folk kept using it."], effect: { remember: ["mara_pretty"] } },
     goat: {
-      lines: ["That goat stood in my doorway an hour and watched me work. Never blinked.", "I've never felt so judged. And it was only nails."],
+      lines: ["That goat stood in my doorway an hour and watched me work. Never blinked.", "And it was only nails. If I'd known, I'd have done a sword."],
       choices: [
         { text: "Were they good nails?", to: "goat_nails" },
         { text: "Where did she go?", to: "goat_way" },
@@ -56,14 +56,14 @@ export const mara: Folk = {
     dawn: ["You're early. The fire's not up, and neither am I."],
   },
   notices: [
-    { id: "goat_truth", if: { said: "goat_truth" }, line: "You told Harl straight. Good. It's the only way to hit anything." },
-    { id: "goat_lie", if: { said: "goat_lie" }, line: "Harl wants a helmet made for her. With holes for the horns. I said yes. What was I meant to say?" },
+    { id: "goat_truth", if: { said: "goat_truth" }, line: "Harl was in. Stood there and never said a word. I ended up telling him about an egg." },
+    { id: "goat_lie", if: { said: "goat_lie" }, line: "Harl wanted a helmet for her, with holes for the horns. So I made it. One's squint. That's the goat, not me." },
     { id: "goat_share", if: { said: "goat_share" }, line: "I heard a noise at Mabry's last night, and went over with the hammer. It was laughing. Just laughing." },
     { id: "falls1", if: { flag: "falls:1" }, line: "Heard you died. Did the blade hold?" },
     { id: "falls3", if: { flag: "falls:3" }, line: "Three times, now. It's not the sword. I've checked the sword." },
     { id: "unarmed", if: { flag: "unarmed", level: 3 }, line: "Empty hands. Right. What did you bend, and where is it?" },
     { id: "stone", if: { flag: "stone", level: 4 }, line: "Is that flint? At your age?" },
-    { id: "bare", if: { flag: "bare", level: 5 }, line: "No armour. I've seen cheese better defended." },
+    { id: "bare", if: { flag: "bare", level: 5 }, line: "No armour. I've put more iron round a bucket." },
     { id: "goblin", if: { killed: [["goblin", "redcap"], 5] }, line: "There's goblin in your crossguard. Get that out before it sets. It's worse than porridge." },
     { id: "home", if: { flag: "home" }, line: "I hear you built yourself a bed. Were they my nails? Then it'll outlive you." },
     { id: "party", if: { flag: "party" }, line: "There's more of you now. Do they break things as well?" },

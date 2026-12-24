@@ -23,9 +23,16 @@ export const bramble: Folk = {
       ],
       effect: { remember: ["bramble_roster"] },
     },
-    minutes: { lines: ["Present, Bramble. Item one, the gate. Item two, whether to have an item two. It was close."] },
+    minutes: { lines: ["Present, Bramble. Item one, the gate. Item two, whether to have an item two. I abstained."] },
     recruit: { lines: ["I put up a notice. Somebody wrote 'no' on it. In very good handwriting."] },
-    five: { lines: ["There were five of us, once. I still read them out, on the first of the month. It's only polite."] },
+    five: {
+      lines: ["There were five of us, once. I still read them out, on the first of the month. It's only polite."],
+      choices: [
+        { text: "Would you read them to me?", to: "five_read" },
+        { text: "It's good of you, Captain.", to: null },
+      ],
+    },
+    five_read: { lines: ["Dunstan. Hamish. Big Rab. Wee Rab. Bramble. Present."] },
     safer: { lines: ["Do you? Do you really? I'll put that in the minutes."] },
     fear: {
       lines: ["Every night. It's why I keep walking. If I stand still, the buckles rattle."],
@@ -56,12 +63,12 @@ export const bramble: Folk = {
     { text: "Are you not scared out here?", to: "fear", if: { night: true, notSaid: "bramble_fear" } },
   ],
   remarks: {
-    hurt: ["You're wounded. Sit down, that's an order. It's more of a request."],
+    hurt: ["You're wounded. Sit down. I'll stand guard over you. Facing the other way."],
     storm: ["If the lightning hits the spear, I'm to let go of it. That's the whole drill."],
     rain: ["Wet watch. This cape weighs more than I do. Carry on."],
     snow: ["Snow shows you what's been round the wall in the night. I've stopped looking."],
-    fog: ["Can't see a thing. I challenged a wheelbarrow this morning. It stood its ground."],
-    night: ["If I shout run, don't wait for me. I'll be in front."],
+    fog: ["I've guarded the gate in this fog for two hours. It turns out it's Edda's."],
+    night: ["If I shout run, you run. If I stop shouting, run faster."],
     dawn: ["That's another night nobody got in. I'll write it down. I like writing that one."],
   },
   notices: [
@@ -71,7 +78,7 @@ export const bramble: Folk = {
     { id: "falls1", if: { flag: "falls:1" }, line: "I'd you down as dead. There's a form for that. There's no form for this." },
     { id: "falls4", if: { flag: "falls:4" }, line: "That's four times I've written you up as deceased. I've started leaving the date off." },
     { id: "wolves", if: { killed: [["wolf"], 5] }, line: "Five wolves. I've drawn you a certificate. The wolf on it came out a bit like a horse." },
-    { id: "bare", if: { flag: "bare", level: 4 }, line: "No armour? I knew a man never bothered with it either. Knew." },
+    { id: "bare", if: { flag: "bare", level: 4 }, line: "No armour? I've a spear, and I still go the long way round Edda's rabbit." },
     { id: "level", if: { level: 7 }, line: "You're better at this than I am. I've not minuted that." },
     { id: "home", if: { flag: "home" }, line: "I've put your roof on my round. It adds four minutes. I was glad of them." },
     { id: "party", if: { flag: "party" }, line: "That many of you is a gathering. A gathering wants a permit. Stay as long as you like." },

@@ -13,7 +13,7 @@ const SKELETON = "/models/skeleton_warrior.glb";
 const REGALIA = "/models/shared_boss_graveking_regalia.glb";
 
 export function createGraveKing(env: BossEnv, parent: THREE.Object3D): Boss {
-  const b = new Finlay(env, parent, BOSSES.grave_king, { weapon: "wpn_grave_blade", phases: ["", "The king", "Crown cracked", "The court rises"], greeting: "Kneel. Everyone does, in the end." });
+  const b = new Finlay(env, parent, BOSSES.grave_king, { weapon: "wpn_grave_blade", phases: ["", "The king", "Crown cracked", "The court rises"], greeting: "Kneel. Everyone does, in the end.", riteLine: "The graves remember you." });
   b.plateMat.color.setHex(0xb8c4b0);
   b.plateMat.emissive = new THREE.Color(0x0e2a18);
   b.mat.color.setHex(0xa8b8a8);

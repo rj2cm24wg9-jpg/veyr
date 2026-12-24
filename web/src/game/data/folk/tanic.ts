@@ -60,7 +60,14 @@ export const tanic: Folk = {
       ],
       effect: { remember: ["tanic_joke"] },
     },
-    joke_bench: { lines: ["It was about a bench. The first half was sound."] },
+    joke_bench: {
+      lines: ["It was about a bench. The first half was sound."],
+      choices: [
+        { text: "And the second half?", to: "joke_half" },
+        { text: "I'm sorry I missed it.", to: null },
+      ],
+    },
+    joke_half: { lines: ["Captain Bramble sat on it."] },
     joke_seat: { lines: ["I would have saved you a seat. There were eleven."] },
     thanks: {
       lines: ["You made the knife. I stood next to it."],
@@ -102,14 +109,15 @@ export const tanic: Folk = {
   },
   notices: [
     { id: "goat_truth", if: { said: "goat_truth" }, line: "Harl asked me how far it is to Mabry's. Thirty-one paces. He had thought it was further." },
-    { id: "goat_lie", if: { said: "goat_lie" }, line: "Harl asked me if it was true, about Harrenvale. I said I had not been there. That is also true." },
-    { id: "goat_share", if: { said: "goat_share" }, line: "I hear them from my bench. Harl has a story, and Mabry has a story. It has become one story." },
-    { id: "falls1", if: { flag: "falls:1" }, line: "You died. I would ask you not to make a practice of it." },
+    { id: "goat_lie", if: { said: "goat_lie" }, line: "Harl asked me if it was true, about Harrenvale. I said she had the walk for it. That part is true." },
+    { id: "goat_share", if: { said: "goat_share" }, line: "I hear them from my bench, both at once. As far as I can follow, the miller has eaten the egg." },
+    { id: "falls1", if: { flag: "falls:1" }, line: "You died. Your supper is cold." },
     { id: "falls5", if: { flag: "falls:5" }, line: "That is five. I keep a tally. I should like to put it down." },
     { id: "stone", if: { flag: "stone", level: 4 }, line: "You still carry the stone one. It was meant to last you a week. I am pleased, and a little worried." },
     { id: "home", if: { flag: "home" }, line: "You have built a bed. Good. Four legs. Three of them the same length." },
     { id: "party", if: { flag: "party", said: "tanic_stone" }, line: "You have brought friends. I shall need more pockets." },
-    { id: "away", if: { flag: "away:7" }, line: "You were gone some days. I did not worry. I did count." },
+    { id: "away", if: { flag: "away:7", said: "tanic_stone" }, line: "You were gone some time. I have had to mend the right pocket." },
+    { id: "days", if: { flag: "away:7", notSaid: "tanic_stone" }, line: "You were gone some days. I have the number, if you want it." },
   ],
   byes: ["Your left boot is looser than your right.", "Back before dark, if you can manage it.", "I shall be here. I generally am."],
   hails: {

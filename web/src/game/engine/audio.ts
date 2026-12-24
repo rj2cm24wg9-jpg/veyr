@@ -7,6 +7,7 @@ import { REST, type RiverCue, riverCue } from "./riversound";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
 import type { Desk } from "../../voice/speaker";
+import type { Telling } from "../../voice/sounds";
 import {
   DEFAULT_LISTENER,
   DEFAULT_VOLUMES,
@@ -110,6 +111,8 @@ export class Audio {
   private rec!: GainNode;
   /** where speech plugs in (voice/speaker.ts); null until the first gesture */
   speech: Desk | null = null;
+  /** told of each sound that says something the eye may miss, for the subtitles (voice/sounds.ts) */
+  tells: ((what: Telling) => void) | null = null;
   private soundtrack: Soundtrack | null = null;
   /** recorded effects and ambience beds; null until the first gesture */
   private samples: Samples | null = null;
@@ -684,6 +687,7 @@ export class Audio {
   }
   growl(at?: At) {
     this.at(at, () => {
+      this.tells?.("growl");
       if (this.rec1("growl", 0.55, { spread: 0.12 })) return;
       this.tone(85, 0.55, "sawtooth", 0.12, { to: 68, attack: 0.08 });
       this.tone(88, 0.55, "sawtooth", 0.09, { to: 73, attack: 0.08, detune: 35 });
@@ -698,6 +702,7 @@ export class Audio {
   }
   shriek(at?: At) {
     this.at(at, () => {
+      this.tells?.("shriek");
       this.tone(700, 0.25, "triangle", 0.1, { to: 1100, attack: 0.02 });
       this.tone(706, 0.25, "sawtooth", 0.03, { to: 1110, attack: 0.02 });
     });
@@ -705,6 +710,7 @@ export class Audio {
   /** NIGHT-01: many small legs and mandibles: a dry, fast ticking */
   chitter(at?: At) {
     this.at(at, () => {
+      this.tells?.("chitter");
       for (let i = 0; i < 6; i++) {
         const f = 2400 + Math.random() * 900;
         this.tone(f, 0.035, "square", 0.025, { delay: i * 0.045, to: f * 0.7, attack: 0.002 });
@@ -715,6 +721,7 @@ export class Audio {
   /** NIGHT-01: a long rising and falling howl, with a second voice a little behind */
   howl(at?: At) {
     this.at(at, () => {
+      this.tells?.("howl");
       this.tone(330, 1.6, "sawtooth", 0.05, { to: 520, attack: 0.25 });
       this.tone(332, 1.6, "triangle", 0.09, { to: 523, attack: 0.25, detune: 12 });
       this.tone(520, 0.9, "triangle", 0.07, { to: 360, delay: 1.3, attack: 0.05 });
@@ -724,6 +731,7 @@ export class Audio {
   /** NIGHT-01: a bat's thin, high cry */
   screech(at?: At) {
     this.at(at, () => {
+      this.tells?.("screech");
       this.tone(2600, 0.16, "triangle", 0.07, { to: 3600, attack: 0.005 });
       this.tone(2640, 0.12, "sawtooth", 0.02, { to: 3300, delay: 0.09, attack: 0.005 });
     });
@@ -731,6 +739,7 @@ export class Audio {
   /** NIGHT-01: an ooze shifting: wet bubbles low in the throat */
   gurgle(at?: At) {
     this.at(at, () => {
+      this.tells?.("gurgle");
       for (let i = 0; i < 4; i++) {
         const f = 140 + Math.random() * 120;
         this.tone(f, 0.12, "sine", 0.12, { delay: i * 0.09, to: f * 1.8, attack: 0.01 });
@@ -741,6 +750,7 @@ export class Audio {
   /** NIGHT-01: a bear's roar: deep, broad and long */
   roar(at?: At) {
     this.at(at, () => {
+      this.tells?.("roar");
       this.tone(110, 1.1, "sawtooth", 0.14, { to: 70, attack: 0.12 });
       this.tone(116, 1.1, "sawtooth", 0.1, { to: 74, attack: 0.12, detune: 40 });
       this.hiss(1.0, 500, 0.2, { type: "lowpass", to: 260 });
@@ -749,6 +759,7 @@ export class Audio {
   /** NIGHT-01: a wraith's wail: two thin voices that never agree */
   wail(at?: At) {
     this.at(at, () => {
+      this.tells?.("wail");
       this.tone(620, 1.2, "sine", 0.07, { to: 410, attack: 0.3 });
       this.tone(655, 1.2, "sine", 0.05, { to: 395, attack: 0.3 });
       this.hiss(1.1, 2200, 0.03, { type: "bandpass", q: 6, to: 1400 });
@@ -756,7 +767,10 @@ export class Audio {
   }
   /** NIGHT-01: a bowstring drawn back */
   draw(at?: At) {
-    this.at(at, () => this.hiss(0.45, 900, 0.06, { type: "bandpass", q: 4, to: 1500 }));
+    this.at(at, () => {
+      this.tells?.("draw");
+      this.hiss(0.45, 900, 0.06, { type: "bandpass", q: 4, to: 1500 });
+    });
   }
   /** NIGHT-01: the string let go */
   twang(at?: At) {
@@ -867,6 +881,7 @@ export class Audio {
   /** One clap of thunder, somewhere off to a side: the recorded take if one is loaded, else synthesised. */
   thunder() {
     if (!this.ctx || !this.enabled) return;
+    this.tells?.("thunder");
     if (!this.nature("thunder")) {
       const pan = Math.random() * 1.4 - 0.7;
       this.hiss(3.2, 140, 0.5, { type: "lowpass", to: 50, dest: this.amb, pan });
@@ -934,14 +949,17 @@ export class Audio {
       // each branch is one species: the crow over the ash, then the owl and the wolf at night (the
       // synthesised voices are the fallback until a recording exists, see nature())
       if (grave) {
+        this.tells?.("crow");
         if (!this.nature("crow"))
           for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) this.tone(620, 0.2, "sawtooth", 0.012, { to: 480, delay: i * 0.3, dest: this.amb, pan });
       } else if (o.day < 0.3 && Math.random() < 0.5) {
+        this.tells?.("owl");
         if (!this.nature("owl")) {
           this.tone(330, 1.8, "sine", 0.03, { to: 440, attack: 0.5, dest: this.amb, pan });
           this.tone(440, 1.4, "sine", 0.025, { to: 300, attack: 0.2, delay: 1.5, dest: this.amb, pan });
         }
       } else if (o.day < 0.3) {
+        this.tells?.("wolf");
         if (!this.nature("wolf"))
           for (const [d, l] of [[0, 0.22], [0.42, 0.12], [0.62, 0.4]] as const) this.tone(392, l, "sine", 0.03, { to: 340, attack: 0.04, delay: d, dest: this.amb, pan });
       }
@@ -969,6 +987,7 @@ export class Audio {
       for (let i = 0; i < 3; i++) this.tone(4100, 0.035, "sine", 0.006, { delay: i * 0.055, dest: this.amb, pan });
     }
     if (o.box > 0.01 && t > this.boxNext) {
+      this.tells?.("box");
       this.boxNext = t + 0.42 / Math.max(0.2, this.boxRate);
       this.boxNote(LULLABY[this.boxStep % LULLABY.length]);
       this.boxStep++;

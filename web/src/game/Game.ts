@@ -8685,7 +8685,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       case "bell":
         ringT = 3;
-        if (P.zone === "over") audio.bell(0.22, 330);
+        if (P.zone === "over") {
+          audio.bell(0.22, 330);
+          audio.tells?.("bell");
+        }
         return;
       case "revive":
         if (mpB() && !online?.realm.solo) return; // MP-14: with the realm in charge, a peer's word cannot stand anyone up

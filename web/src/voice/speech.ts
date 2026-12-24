@@ -16,6 +16,7 @@ import { CROWD_VOICES } from "./crowd.ts";
 import { Index, type Clip, type Pack } from "./pack.ts";
 import { PACK } from "./pack.gen.ts";
 import { SCENES } from "./scenes/index.ts";
+import { SOUNDS, type Telling } from "./sounds.ts";
 import { Speaker, type Channel, type Desk, type Lean } from "./speaker.ts";
 
 /** One of the named people, as far as speech needs to know them (play/npcs.ts). */
@@ -38,7 +39,7 @@ export interface Person extends Vec3 {
 
 /** What speech sees of the game. All of it is read afresh, none of it is kept. */
 export interface Host {
-  readonly audio: { readonly speech: Desk | null; readonly muted: boolean; readonly volume: Readonly<Record<Channel, number>> };
+  readonly audio: { readonly speech: Desk | null; readonly muted: boolean; readonly volume: Readonly<Record<Channel, number>>; tells: ((what: Telling) => void) | null };
   readonly me: Spot;
   readonly people: readonly Person[];
   readonly zone: string;
@@ -116,6 +117,7 @@ export class Speech {
   private look = 0;
 
   private line: { who: Person; text: string; until: number; unseen: number; caption: number } | null = null;
+  private readonly noises = new Map<Telling, number>();
 
   constructor(host: Host, o: { pack?: Pack; scenes?: readonly Scene[]; shown?: () => string; rand?: () => number } = {}) {
     this.host = host;
@@ -127,6 +129,7 @@ export class Speech {
     this.banter.onStart = (id) => host.tell(id);
     this.banter.onHeard = (id) => host.hear(id);
     this.stage = this.makeStage();
+    host.audio.tells = (what) => this.sound(what);
   }
 
   /** Once a frame, after the ears have moved. */
@@ -166,6 +169,7 @@ export class Speech {
   /** Off, for good: another character, or none. */
   end(): void {
     this.over = true;
+    this.host.audio.tells = null;
     this.banter.stop(this.stage);
     if (this.partner) this.partner.quiet = false;
     for (const l of this.live.values()) l.voice.stop(0.1);
@@ -380,6 +384,13 @@ export class Speech {
   private scene(): Scene | undefined {
     const id = this.banter.playing;
     return id ? this.banter.scene(id) : undefined;
+  }
+
+  /** A sound that says something the eye may miss: a word for it as it begins, for whoever asked for them. */
+  private sound(what: Telling): void {
+    const [words, quiet] = SOUNDS[what], last = this.noises.get(what) ?? -Infinity;
+    this.noises.set(what, this.t);
+    if (this.t - last > quiet) captions.show("sound", "", words, readingSeconds(words), performance.now());
   }
 
   private drop(): void {

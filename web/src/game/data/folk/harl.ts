@@ -123,9 +123,10 @@ export const harl: Folk = {
         { text: "She's moved in with Mabry.", to: "truth" },
         { text: "She's joined the watch at Harrenvale.", to: "lie" },
         { text: "Go to Mabry's for your supper.", to: "share" },
-        { text: "Give me a moment, Harl.", to: null },
+        { text: "Give me a moment, Harl.", to: "found_wait" },
       ],
     },
+    found_wait: { lines: ["Aye. Aye, take your time. Is that it?"] },
     truth: {
       lines: ["Moved in.", "Did she take her rope?"],
       choices: [{ text: "She took her rope.", to: "truth_end" }],
@@ -190,7 +191,7 @@ export const harl: Folk = {
       hub: true,
       lines: [],
       pick: [
-        "She'll have made sergeant by now. She'd the face for it from a kid.",
+        "She'll have made sergeant by now. She used to send me to my bed.",
         "No letter yet. Well. She'd need somebody to hold the pen.",
         "I told Captain Bramble he should write to her. He went a funny colour.",
       ],
@@ -201,7 +202,7 @@ export const harl: Folk = {
       lines: [],
       pick: [
         "Mabry told me a story last night and stopped just as the door opened. I've not slept.",
-        "She's asleep before I've my boots off. That's how you know she's happy.",
+        "Agnes is asleep before I've my boots off. That's how you know she's happy.",
         "I talk, and Mabry talks, and neither of us hears a word of it. It's lovely.",
       ],
       choices: HOME,
@@ -219,7 +220,7 @@ export const harl: Folk = {
   news: {
     cookie: "The castle's stopped. I slept the whole night. I dreamed about soup. I'd like to go back.",
     bram: "The Warden's down, they say. There's a wind off the forest now, and it's only wind.",
-    boe: "They say that hound's finished, at the kennels. I've three bolts on my door. I'd forgotten the middle one.",
+    boe: "That hound's finished, they say, at the kennels. I've moved the dresser off the door. I'd been using the window.",
     finlay: "The Black Knight's beaten. My gran used him to make me eat my greens. Forty years. For nothing.",
     grave_king: "The dead king's dead. Properly, this time. I'd to have it explained to me twice.",
   },

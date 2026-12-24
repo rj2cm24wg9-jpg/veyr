@@ -46,7 +46,14 @@ export const wren: Folk = {
       ],
     },
     trade_good: { lines: ["That'd be telling. That'd be two crowns."] },
-    trade_mabry: { lines: ["Mabry, mostly. Every week. It's always the same one."] },
+    trade_mabry: {
+      lines: ["Mabry, mostly. Every week. It's always the same one."],
+      choices: [
+        { text: "What's the secret?", to: "trade_same" },
+        { text: "I'd best be going.", to: null },
+      ],
+    },
+    trade_same: { lines: ["Whether Penn's still on about the ladder. He always is. It's the easiest crown we make."] },
     trade_free: { lines: ["Captain Bramble practises saying halt. To the well. The well's not scared either."] },
     box: { lines: ["No. We only sing so we can't hear it."], effect: { remember: ["wren_box"] } },
     goat: {
@@ -84,7 +91,7 @@ export const wren: Folk = {
     { id: "six", if: { level: 5 }, line: "Six, now. You've stopped shutting your eyes." },
     { id: "eight", if: { level: 10 }, line: "Eight. We had a meeting about it." },
     { id: "home", if: { flag: "home" }, line: "Is that your house? What time do you go out?" },
-    { id: "party", if: { flag: "party" }, line: "There's more of you. We're going to need a bigger slate." },
+    { id: "party", if: { flag: "party" }, line: "We've marked your friends. One of them's better than you. It's a crown to know which." },
     { id: "away", if: { flag: "away:7" }, line: "You missed loads. We can tell you. It's a crown a day." },
   ],
   byes: ["Shout something next time!", "We're still watching.", "Do the roll. It's worth half a point."],

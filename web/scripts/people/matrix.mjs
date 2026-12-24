@@ -25,7 +25,7 @@ function mixed() {
 const everyone = (codes) => PEOPLE.flatMap((who) => codes.map((code) => ({ who, code })));
 const SETS = {
   full: () => everyone([...SUITS, "-"].map((l) => l.repeat(5))),
-  light: () => everyone([...SUITS].map((l) => l.repeat(5))).map((j) => ({ ...j, light: true, others: true, most: 2 })),
+  light: () => everyone([...SUITS, "-"].map((l) => l.repeat(5))).map((j) => ({ ...j, light: true, others: true, most: 2 })),
   single: () => everyone([...SUITS].flatMap((l) => SLOTS.map((_, i) => "-".repeat(i) + l + "-".repeat(4 - i)))).map((j) => ({ ...j, most: 2, turns: true })),
   mixed: () => mixed().map((j) => ({ ...j, most: 2, turns: true })),
 };
@@ -65,16 +65,16 @@ if (what === "run") {
   const at = (list, tumbling) => list.map((d) => ({ ...d, shots: d.shots.filter((s) => TUMBLING.includes(s.move) === tumbling) }));
   for (const set of ["full", "light"]) for (const tumbling of [false, true]) {
     const of = at(all.filter((d) => d.set === set), tumbling);
-    if (of.length) table(`Full suits, ${set === "full" ? "near" : "light versions"}, ${tumbling ? "rolling or fallen" : "standing, moving, fighting, riding"}: worst look, wearer through / inside open`, ["suit", ...PEOPLE], [...SUITS, ...(set === "full" ? "-" : "")].map((l) => [NAME[l], ...PEOPLE.map((w) => { const d = of.filter((d) => d.who === w && d.code[0] === l); return `${pct(d, "through")} / ${pct(d, "open")}`; })]));
+    if (of.length) table(`Full suits, ${set === "full" ? "near" : "light versions"}, ${tumbling ? "rolling or fallen" : "standing, moving, fighting, riding"}: worst look, wearer through / inside open`, ["suit", ...PEOPLE], [...SUITS, "-"].map((l) => [NAME[l], ...PEOPLE.map((w) => { const d = of.filter((d) => d.who === w && d.code[0] === l); return `${pct(d, "through")} / ${pct(d, "open")}`; })]));
   }
   const single = at(all.filter((d) => d.set === "single"), false);
   if (single.length) table("One piece alone, not rolling or fallen: worst look over all five people, wearer through / inside open", ["suit", ...SLOTS], [...SUITS].map((l) => [NAME[l], ...SLOTS.map((_, i) => { const d = single.filter((d) => d.code[i] === l); return `${pct(d, "through")} / ${pct(d, "open")}`; })]));
   const legs = (set, l) => pct(at(all.filter((d) => d.set === set && d.code[3] === l), false), "under");
-  table("Leg piece through what hangs over it, not rolling or fallen: worst look", ["leg piece", "the wearer's own tunic", "its own suit's skirt", "the same, light", "another suit's skirt"], [...[...SUITS].map((l) => [NAME[l], ...["single", "full", "light", "mixed"].map((set) => legs(set, l))]), ["the wearer's own trousers", legs("full", "-"), "", "", ""]]);
+  table("Leg piece through the skirt or tunic over it, or legs through the wearer's boots, not rolling or fallen: worst look", ["leg piece", "alone, under the wearer's own tunic", "in its full suit", "the same, light", "under another suit's skirt"], [...[...SUITS].map((l) => [NAME[l], ...["single", "full", "light", "mixed"].map((set) => legs(set, l))]), ["the wearer's own trousers", "", legs("full", "-"), legs("light", "-"), ""]]);
   const rows = Object.keys(SETS).flatMap((set) => [false, true].map((tumbling) => { const d = at(all.filter((d) => d.set === set), tumbling); return [set, tumbling ? "rolling, fallen" : "all other", d.length, over(d, "through"), pct(d, "through"), over(d, "under"), pct(d, "under"), over(d, "open"), pct(d, "open")]; }));
-  table("Looks over the limit", ["set", "moves", "dressed", `wearer over ${LIMIT.through}%`, "worst", `leg piece over ${LIMIT.under}%`, "worst", `inside over ${LIMIT.open}%`, "worst"], rows);
+  table("Looks over the limit", ["set", "moves", "dressed", `wearer over ${LIMIT.through}%`, "worst", `leg over ${LIMIT.under}%`, "worst", `inside over ${LIMIT.open}%`, "worst"], rows);
   const moves = [...new Set(all.flatMap((d) => d.shots.map((s) => s.move)))], by = (m) => all.map((d) => ({ ...d, shots: d.shots.filter((s) => s.move === m) }));
-  table("By move, all of the above: worst look", ["move", "wearer through", "leg piece through", "inside open"], moves.map((m) => [m, pct(by(m), "through"), pct(by(m), "under"), pct(by(m), "open")]));
+  table("By move, all of the above: worst look", ["move", "wearer through", "leg through", "inside open"], moves.map((m) => [m, pct(by(m), "through"), pct(by(m), "under"), pct(by(m), "open")]));
   // the worst look of each fault: the same two sections, or the same limb, count once
   const list = [], seen = new Set();
   for (const s of [...worst(all, "through"), ...worst(all, "under"), ...worst(all, "open")].sort((a, b) => TUMBLING.includes(a.move) - TUMBLING.includes(b.move) || b.per / LIMIT[b.what] - a.per / LIMIT[a.what])) {

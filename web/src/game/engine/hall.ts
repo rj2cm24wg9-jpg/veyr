@@ -76,6 +76,7 @@ export class Hall {
   /** where the camera is now: across, height, depth, how tall the framed slice is, and the middle of the open part of the window */
   private eye: { x: number; y: number; z: number; tall: number; cx: number; cy: number } | null = null;
   private over = false;
+  private queue = 0;
   /** less motion asked for: the camera neither sways nor glides */
   private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -249,24 +250,38 @@ export class Hall {
     if (p !== this.front) this.front.yaw %= Math.PI * 2;
     this.front = p;
     p.look = { ...look };
-    void this.put(p, [], true).then(() => {
-      // the others wait their turn, so the one looked at is never behind them in the queue
-      const all = this.tier() !== "low";
-      return this.people.reduce((q, x) => q.then(() => (x === p || this.over ? undefined : this.put(x, [], false))), Promise.resolve() as Promise<unknown>)
-        .then(() => all && this.people.reduce((q, x) => q.then(() => (x.full || this.over || this.front === this.visitor ? undefined : this.put(x, [], true))), Promise.resolve() as Promise<unknown>));
-    });
+    void this.gather(p);
+  }
+
+  /** The others wait their turn, so the one looked at is never behind them in the queue; a new choice starts a new queue. */
+  private async gather(p: Person) {
+    const queue = ++this.queue, on = () => queue === this.queue && !this.over;
+    await this.bring(p, [], p.full);
+    for (const x of this.people) if (x !== p && on()) await this.put(x, [], false);
+    if (this.tier() !== "low") for (const x of this.people) if (!x.full && on()) await this.put(x, [], true);
   }
 
   /** One saved character, alone and in what they wear. */
   guest(look: Look, worn: ItemDef[]) {
-    const p = this.visitor;
+    const p = this.visitor, known = p.full && p.who === personOf(look);
     for (const x of this.people) x.group.visible = false;
     p.group.visible = true;
     p.yaw = 0;
     p.who = personOf(look);
     p.look = { ...look };
     this.front = p;
-    void this.put(p, worn, true);
+    this.queue++;
+    void this.bring(p, worn, known);
+  }
+
+  /** The one looked at. The light version comes sooner and stands in until the full one is there, unless that is `known` already. */
+  private async bring(p: Person, worn: ItemDef[], known: boolean) {
+    if (!known) {
+      const ask = p.ask;
+      await this.put(p, worn, false);
+      if (p.ask > ask + 1 || this.over) return;   // something else was asked of them meanwhile
+    }
+    await this.put(p, worn, true);
   }
 
   /** Bring a person to what they should look like. Nothing changes on screen until it is all there. */

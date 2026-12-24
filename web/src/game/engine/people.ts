@@ -225,16 +225,26 @@ const linear = (hex: number | undefined, or: number) => new THREE.Color(hex ?? o
 const WOOL = 0x7b7874, HAIR_GREY = 0.22;
 /** The hair dyes of the choice screen as they come out on real strands, which are never as strong as a flat swatch. */
 const STRANDS = [0x2a2118, 0x53392a, 0x7d5a38, 0xa88f6a, 0x7f4a32, 0xb4afa7];
+/** Sleeves, belt, trousers and boots: how they are painted, and what each of the five wears. The coat is the player's to choose. */
+const PAINTED = [0x4a433b, 0x6d4529, 0x523928, 0x684d37];
+const OUTFIT: Record<PersonId, number[]> = {
+  hallam: [0x8a8070, 0x43291c, 0x37332f, 0x48352a],
+  edric: [0x4c4433, 0x7a5a38, 0x7b5f3f, 0x54402f],
+  aldric: [0x5c3127, 0x7a5a30, 0x57514a, 0x352b25],
+  corin: [0x857660, 0x3a2b21, 0x4b4640, 0x7f6243],
+  isolde: [0x8f8472, 0x8a5030, 0x3a322c, 0x6d4029],
+};
 const over = (c: THREE.Color, by: THREE.Color) => new THREE.Color(c.r / by.r, c.g / by.g, c.b / by.b);
 
 /** What each section's painted colour is multiplied by, for one look. */
 export function tints(look: Partial<Look>): Record<number, THREE.Color> {
-  const own = CAST[personOf(look)], tone = linear(SKINS[look.skin ?? -1], SKINS[own.skin]), skin = over(tone, linear(SKINS[own.skin], 0));
+  const who = personOf(look), own = CAST[who], tone = linear(SKINS[look.skin ?? -1], SKINS[own.skin]), skin = over(tone, linear(SKINS[own.skin], 0));
   const shade = linear(STRANDS[HAIRS[look.hairColor ?? -1] ? look.hairColor! : own.hairColor], 0), hair = shade.clone().multiplyScalar(1 / HAIR_GREY), wool = over(linear(COATS[look.coat ?? -1], COATS[own.coat]), linear(WOOL, 0));
-  const B = BODY, dark = new THREE.Color(0.1, 0.09, 0.08);
+  const B = BODY, dark = new THREE.Color(0.1, 0.09, 0.08), [sleeves, belt, trousers, boots] = OUTFIT[who].map((c, i) => over(linear(c, 0), linear(PAINTED[i], 0)));
   return {
     [B.face]: skin, [B.forearm]: skin, [B.hand]: skin, [B.neck]: skin,
     [B.scalp]: skin.clone().lerp(over(shade, tone), 0.8), [B.tunic]: wool, [B.sleeve]: wool,
+    [B.cuffed]: sleeves, [B.belt]: belt, [B.thigh]: trousers, [B.knee]: trousers, [B.shin]: trousers, [B.shaft]: boots, [B.foot]: boots,
     [B.hair]: hair, [B.beard]: hair, [B.brows]: hair.clone().multiplyScalar(0.75), [B.lashes]: dark,
   };
 }

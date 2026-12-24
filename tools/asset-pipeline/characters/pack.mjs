@@ -96,7 +96,7 @@ function joint(root, name) { const at = [0, 0, 0]; for (let n = root.listNodes()
 
 /**
  * What lies under cloth or plate sinks away from it, further the further it is from the edge: skin under the collar and the
- * sleeves, trousers under the shirt.
+ * sleeves, trousers under the shirt and in the boots.
  * The light version, whose few triangles follow neither shape closely, sinks deeper and at once.
  */
 function tuck(pos, nor, sec, index, joint, level) {
@@ -123,6 +123,14 @@ function tuck(pos, nor, sec, index, joint, level) {
   sink(5, rim(10, 11).filter((p) => Math.abs(p[0]) < 0.16 && Math.abs(p[1] - ny) < 0.16), (p, near) => p[1] > near[1] + (p[2] < nz ? 0.002 : 0.012) || (p[2] >= nz && Math.hypot(p[0], p[2] - nz) <= Math.hypot(near[0], near[2] - nz)), level ? 0.032 : 0.016);
   // the trousers under the shirt's skirt, which strides pull taut over them
   sink(30, rim(10, 10).filter((p) => p[1] < ny - 0.5), (p, near) => p[1] < near[1] + 0.01, level ? 0.024 : 0.018);
+  // and inside the boots: their upper edge is a fold, so it is the highest point of the shaft near by
+  const shaft = [], legs = [];
+  for (let i = 0; i < pos.length / 3; i++) { const s = Math.round(sec[i]); if (s === 40) shaft.push(at(i)); else if (s === 31 || s === 32) legs.push(i); }
+  for (const i of legs) {
+    const p = at(i); let top = 0; for (const q of shaft) if (q[1] > top && Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.03) top = q[1];
+    const k = Math.max(0, Math.min(1, (top - 0.004 - p[1]) / (level ? 0.015 : 0.05))), by = (level ? 0.02 : 0.013) * k * k * (3 - 2 * k);
+    for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * by;
+  }
   const cuffs = rim(12, 12), sides = ["Left", "Right"].map((s) => [joint(s + "Hand"), joint(s + "ForeArm")]), line = cuffs.filter((p) => sides.some(([hand]) => far(p, hand) < 0.09));
   // towards the hand from the cuff the skin shows
   sink(2, line, (p, near) => { const [hand, elbow] = sides[p[0] * sides[0][0][0] > 0 ? 0 : 1]; return [0, 1, 2].reduce((a, c) => a + (p[c] - near[c]) * (elbow[c] - hand[c]), 0) <= 0; }, level ? 0.013 : 0.007);

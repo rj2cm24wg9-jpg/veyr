@@ -155,8 +155,8 @@ async function figure(who: PersonId, code: string, light: boolean, extra: number
     }
     placed.push(add(figure, measured(m.geometry, part, own ? 1 : SUIT + 1, index, joints), ink(mat.side, m.name === "hair" ? mat.map ?? white : white, m.name === "hair" ? mat.alphaTest || 0.45 : 0)));
     if (!own) placed.push(add(suit, measured(m.geometry, part, SUIT + 1, index, joints), ink(mat.side)));
-    // the wearer's tunic or the breastplate, whichever hangs over the legs
-    const hangs = own ? [B.tunic, B.belt] : [10], coat: number[] = [];
+    // the wearer's tunic or the breastplate, whichever hangs over the legs, and the wearer's boots, which the legs go into
+    const hangs = own ? [B.tunic, B.belt, B.shaft] : [10], coat: number[] = [];
     if (m.name !== "hair") for (let t = 0; t < index.length; t += 3) if (hangs.includes(part.section[index[t]])) coat.push(index[t], index[t + 1], index[t + 2]);
     if (coat.length) placed.push(add(skirts, measured(m.geometry, part, own ? 1 : SUIT + 1, coat, joints), ink(mat.side)));
     if (m.name === "body") placed.push(add(whole, measured(m.geometry, part, 1, part.index, joints), ink(THREE.BackSide, white, 0, seen.texture)));
@@ -203,7 +203,7 @@ function draw(scene: THREE.Scene, to: THREE.WebGLRenderTarget, out: Float32Array
 
 export type Shot = {
   move: string; shot: number; yaw: number;
-  /** pixels of the whole figure, those where the wearer shows through the suit, those where a leg piece shows through what hangs over it, and those where the inside shows */
+  /** pixels of the whole figure, those where the wearer shows through the suit, those where a leg shows through what is worn over it, and those where the inside shows */
   figure: number; through: number; under: number; open: number;
   /** the same by section, `suit over body`, by what hangs over the leg piece, and by the rod seen */
   pairs: Record<string, number>; hung: Record<string, number>; rods: Record<string, number>;
@@ -227,10 +227,10 @@ function look(f: Awaited<ReturnType<typeof figure>>, move: string, shot: number,
     out.figure++;
     let kind = is > INSIDE ? 3 : is > SUIT ? 2 : 1;
     if (is > INSIDE) { out.open++; const r = CORE[is - INSIDE - 1], k = `${r[0]}-${r[1]}`; out.rods[k] = (out.rods[k] ?? 0) + 1; }
-    else if ((is - SUIT - 1 === 30 || (K[i] <= SUIT && (is - 1 === B.thigh || is - 1 === B.knee))) && K[i] !== NONE && K[i + 3] === 1 && K[i + 2] > A[i + 2] && K[i + 2] < A[i + 2] + 0.03) {
-      // a leg through the skirt or tunic: their outside is less than three centimetres behind it
+    else if ((K[i] - 1 === B.shaft ? is - 1 === B.knee || is - 1 === B.shin || (f.hose && is - SUIT - 1 === 31) : is - SUIT - 1 === 30 || (K[i] <= SUIT && (is - 1 === B.thigh || is - 1 === B.knee))) && K[i] !== NONE && K[i + 3] === 1 && K[i + 2] > A[i + 2] && K[i + 2] < A[i + 2] + 0.03) {
+      // a leg through the skirt, tunic or boot: their outside is less than three centimetres behind it
       out.under++;
-      const k = `${K[i] > SUIT ? "skirt" : "tunic"}/${is > SUIT ? "leg piece" : "own"}`;
+      const k = `${K[i] > SUIT ? "skirt" : K[i] - 1 === B.shaft ? "boot" : "tunic"}/${is > SUIT ? "leg piece" : "own"}`;
       out.hung[k] = (out.hung[k] ?? 0) + 1;
       kind = 4;
     } else if (is <= SUIT && S[i] > SUIT) {

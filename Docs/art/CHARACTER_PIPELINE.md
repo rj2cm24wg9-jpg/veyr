@@ -147,6 +147,7 @@ If it looks wrong, start with the joints, then the `sections` line: a count of n
 in the light version, or they would come through its coarser surface; light helms stand 5 mm further out for the same reason, because their few
 triangles cut across the round of the skull. A beard grown by the script (`shell_beard`) is a pile of like sheets: the light version keeps every
 second one whole, 1.5 mm further out. Reduced like other hair, only its thin outer edges are left and the beard is gone.
+In both versions a person's trousers sink a little where they go into the boots (`tuck`), 13 mm in the full one and 20 mm in the light one.
 
 Textures become KTX2, everything else is packed with meshopt. The light version is for the player's own body on Low and for other players below High.
 
@@ -169,7 +170,7 @@ The game sends both codes to other players: `ar` (old) and `as` (this one). Noth
 3. The new id goes **last**, in the same place, in all of these. They are the order of the shifts in every suit: `PEOPLE` in `fit_armour.py`, `FITS` in `engine/people.ts`, the list in `engine/people-hands.ts`, `PEOPLE` in `scripts/people/matrix.mjs`, `FITS` in `engine/people.assets.test.ts`.
 4. Run `extract_bodies.py`, then build the person, then **fit and pack every suit again**: each needs one more shift.
 5. `cast.ts`: `PersonId`, `CAST` and `personOf`. Who someone is is read from `body`, `hair` and `beard` of the saved look. No look that is saved today may change into someone else, and it must still name the same person with `beard` missing.
-6. `ui/people-copy.ts` (name and words) and `STANCE` in `engine/hall.ts`. The type checker asks for both.
+6. `ui/people-copy.ts` (name and words), `STANCE` in `engine/hall.ts` and `OUTFIT` in `engine/people.ts` (colours of sleeves, belt, trousers and boots). The type checker asks for all three.
 7. Register rows (class `hero_character`), credits and evidence, as for a suit.
 
 Skin, hair and coat colours need no files: hair is packed as neutral grey, the tunic is undyed wool, and `tints` in `people.ts` multiplies them.

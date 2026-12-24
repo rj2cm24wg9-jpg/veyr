@@ -5,7 +5,7 @@ import {
 import { codes, keyLabel, matches } from "../bindings.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
-import { HALO_ON, TURN_GLSL, waking } from "../engine/home-windows.ts";
+import { HALO_ON, NOTICE_TURN, TURN_GLSL, waking } from "../engine/home-windows.ts";
 import type { Ctx } from "./props";
 
 /**
@@ -92,7 +92,7 @@ void main() {
   // flame halos spread as the dark deepens
   if (kind == 0.0) size *= 1.0 + 0.28 * step(rgb.b * 2.0, rgb.r) * smoothstep(0.3, 0.95, night);
   // a lit lamp pools on the ground from the moment it is lit, and deepens with the dark
-  if (kind == 2.0) { power = max(0.55, 0.8 * night) * gust * level; near = 0.3; rgb = vec3(1.0, 0.5, 0.17); }
+  if (kind == 2.0) { power = max(0.55, 0.8 * night) * gust * level * haloOn(litTurn(turn), uI); near = 0.3; rgb = vec3(1.0, 0.5, 0.17); }
   if (kind == 3.0) {
     float a = uTime * (1.3 + fract(seed) * 1.1) + seed * 5.0;
     at += vec3(cos(a) * 0.3, 0.12 * sin(a * 2.3) + 0.05 * sin(a * 7.0), sin(a * 1.17) * 0.3);
@@ -133,10 +133,14 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
     tone.setXYZW(owner.length, rgb[0], rgb[1], rgb[2], kind);
     owner.push(lamp);
   };
+  /** the light a lamp throws on the ground beneath it, laid along the slope */
+  const pool = (p: { x: number; z: number }, lamp: number) => {
+    const slope = (x: number, z: number) => (ctx.h(p.x + x, p.z + z) - ctx.h(p.x - x, p.z - z)) / 2.4;
+    add({ x: p.x, y: ctx.h(p.x, p.z) + 0.05, z: p.z }, 4.6, [slope(1.2, 0), slope(0, 1.2), 0], POOL, lamp);
+  };
   lamps.forEach((p, i) => {
     add(p, 0.55, [1, 0.6, 0.22], FLAME, i);
-    const slope = (x: number, z: number) => (ctx.h(p.x + x, p.z + z) - ctx.h(p.x - x, p.z - z)) / 2.4;
-    add({ x: p.x, y: ctx.h(p.x, p.z) + 0.05, z: p.z }, 4.6, [slope(1.2, 0), slope(0, 1.2), 0], POOL, i);
+    pool(p, i);
     if (hung.has(p)) for (let k = 0; k < moths; k++) add({ x: p.x + k * 0.04, y: p.y + 0.05, z: p.z }, 0.055, [1, 0.86, 0.6], MOTH, i);
   });
 
@@ -172,7 +176,13 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
     for (let i = 0; i < at.count; i++) {
       const lamp = mine.indexOf(i), s = lamp < 0 ? 1 : -1; // a minus sign lifts a lantern's halo clear of its glass
       add({ x: at.getX(i), y: at.getY(i), z: at.getZ(i) }, size.getX(i), [s * rgb.getX(i), s * rgb.getY(i), s * rgb.getZ(i)], HALO, lamp);
-      if (turns) turn.setX(owner.length - 1, turns.getX(i));
+      if (!turns) continue;
+      turn.setX(owner.length - 1, turns.getX(i));
+      // the noticeboard's lantern is not on the round, yet it is the evening's first light: it pools too, with its glass
+      if (turns.getX(i) === NOTICE_TURN && owner.length < cap) {
+        pool({ x: at.getX(i), z: at.getZ(i) }, -1);
+        turn.setX(owner.length - 1, NOTICE_TURN);
+      }
     }
     spot.needsUpdate = tone.needsUpdate = turn.needsUpdate = true;
     halos.visible = false;

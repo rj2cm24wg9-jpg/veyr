@@ -151,7 +151,27 @@ describe("lanterns in the village", () => {
   });
   it("pools on the ground as soon as a lamp is lit, and not under one that is out", () => {
     const { vertexShader } = buildLanterns(village(), MARKET.stall).material;
-    assert.match(vertexShader, /kind == 2\.0\) \{ power = max\(0\.55, 0\.8 \* night\) \* gust \* level;/);
+    assert.match(vertexShader, /kind == 2\.0\) \{ power = max\(0\.55, 0\.8 \* night\) \* gust \* level \* haloOn\(litTurn\(turn\), uI\);/);
+  });
+  it("lays one pool under the noticeboard's lantern, lit with its glass", () => {
+    const ctx = village(), board = { x: -3.4, y: 2.2, z: -16, size: 2.6, color: 0xffa040 };
+    ctx.glows.push(board);
+    const mesh = buildLanterns(ctx, MARKET.stall), scene = new Scene(), geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(ctx.glows.flatMap((g) => [g.x, g.y, g.z]), 3));
+    geo.setAttribute("gcolor", new Float32BufferAttribute(ctx.glows.flatMap(() => [1, 0.6, 0.2]), 3));
+    geo.setAttribute("gsize", new Float32BufferAttribute(ctx.glows.map((g) => g.size), 1));
+    geo.setAttribute("gturn", new Float32BufferAttribute(ctx.glows.map((g) => (g === board ? NOTICE_TURN : -1)), 1));
+    scene.add(new Points(geo, new ShaderMaterial({ uniforms: { uScale: { value: 400 }, uI: { value: 0.15 }, uTime: { value: 0 } } })));
+    Object.assign(globalThis, { document: { querySelector: () => null } });
+    const frame = () => (mesh.onBeforeRender as unknown as (r: null, s: Scene) => void)(null, scene);
+    frame();
+    frame();
+    const spot = mesh.geometry.getAttribute("spot"), tone = mesh.geometry.getAttribute("tone"), turn = mesh.geometry.getAttribute("turn");
+    const pools = Array.from({ length: mesh.geometry.instanceCount }, (_, i) => i).filter((i) => tone.getW(i) === 2 && turn.getX(i) === NOTICE_TURN);
+    assert.equal(pools.length, 1);
+    const [k] = pools;
+    assert.ok(Math.abs(spot.getX(k) - board.x) < 1e-4 && Math.abs(spot.getZ(k) - board.z) < 1e-4);
+    assert.ok(Math.abs(spot.getY(k) - 0.05) < 1e-4, "on the ground, not up at the lantern");
   });
   it("leaves the game's halos alone if it cannot find itself among them", () => {
     const mesh = buildLanterns(village(), MARKET.stall), scene = new Scene();

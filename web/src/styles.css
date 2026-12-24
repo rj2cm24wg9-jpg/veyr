@@ -4482,3 +4482,43 @@ html.vm-sheet-page body {
 .vm-tracker > #vm-tracker-details { transition: opacity var(--t-slow); }
 .vm-tracker.is-resting > #vm-tracker-details { opacity: 0; }
 @media (hover: hover) { .vm-tracker.is-resting:hover > #vm-tracker-details { opacity: 1; } }
+/* second look */
+.vm-vol > span:first-child { flex: 0 0 auto; width: 92px; opacity: 1; }
+.vm-replies .vm-reply { flex-direction: row; align-items: center; justify-content: flex-start; padding: 8px 14px; }
+.vm-bindings summary::before { content: ""; width: 6px; height: 6px; margin: 0 11px 0 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--t-fast); }
+.vm-bindings[open] > summary::before { transform: rotate(45deg); }
+/* a panel hands the keyboard its first button: the ring says so without shouting */
+#root .vm-panel-head > .vm-icon:focus-visible { outline: 1px solid var(--c-focus); outline-offset: -5px; }
+#root .vm-title .vm-mbtn:focus-visible { outline: 1px solid transparent; }
+#root .vm-hot-pick { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* twenty pockets, five by four, filling the case they are in */
+@media (min-width: 900px) and (min-height: 560px) {
+  #root .vm-pack .vm-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  #root .vm-pack .vm-grid .vm-item > :is(svg, img) { width: 58%; height: 58%; }
+  #root .vm-pack .vm-grid .vm-item > :is(b, em, u) { font-size: var(--fs-body-s); }
+  #root .vm-gear-tab { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); }
+  #root .vm-gear-tab .vm-slots { grid-auto-rows: minmax(0, 1fr); gap: 10px; }
+  #root .vm-gear-tab .vm-gslot { justify-content: center; }
+  #root .vm-gear-tab .vm-gslot svg, #root .vm-gear-tab .vm-empty { width: 84px; height: 84px; }
+  #root .vm-gear-tab .vm-stats { font-size: var(--fs-body); }
+}
+@media (orientation: landscape) { .vm-game-menu > .vm-menu-actions { flex-wrap: nowrap; } .vm-game-menu > .vm-menu-actions .vm-mbtn { flex: 1 1 auto; padding-inline: 10px; } }
+@media (orientation: portrait) and (max-width: 560px) {
+  .vm-game-menu > .vm-menu-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  #root .vm-pack .vm-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 899px), (max-height: 559px) { #root .vm-pack .vm-bag-cats button { min-height: 44px; } }
+@media (orientation: landscape) and (max-height: 480px) {
+  #root .vm-bag-cats button { font-size: var(--fs-small); letter-spacing: 0.02em; }
+  .vm-chart-field { height: calc(100svh - 216px); }
+}
+/* the eye keeps to the corner with the homestead button when there is no thumb stick to clear */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .vm-root:not(:has(.vm-builder)) .vm-eye.vm-icon { left: calc(14px + var(--sal)); bottom: calc(70px + var(--sab)); }
+}
+#root .vm-pack .vm-detail > .vm-detail-actions:not(:empty) { z-index: 3; }
+/* the journal's pages stay on one sliding line on a phone held upright too */
+@media (orientation: portrait) and (max-width: 560px) {
+  .vm-game-menu > .vm-tabs { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .vm-game-menu > .vm-tabs button { flex: 0 0 auto; }
+}

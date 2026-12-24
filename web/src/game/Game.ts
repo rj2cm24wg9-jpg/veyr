@@ -2416,7 +2416,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
     const camp = world.anchors.gladeCamp;
-    meal = createCampMeal(world.root, camp, groundAt(camp.x, camp.z), meshy19Url("over_prop_roast_a.glb"));
+    meal = createCampMeal(world.root, camp, groundAt(camp.x, camp.z), meshy19Url("over_prop_roast_a.glb"), meshy19Url("shared_mob_wolf_a.glb"), (x, z) => groundAt(x, z));
     // MESHY-19 world props reuse existing node positions and anchors; they have no interaction of their own.
     const woods = world.nodes.filter((n) => n.kind === "wood").slice(0, 3);
     for (const n of woods) loadWorldProp(meshy19Url("over_tree_birch_a.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
@@ -6031,12 +6031,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function tickMeal(dt: number) {
     if (!meal || !world) return;
     const at = world.anchors.gladeCamp;
-    meal.tick(dt, {
+    const line = meal.tick(dt, {
+      night: isNightHour(hour),
       key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
       full: roomFor(items, "cons_roast") < 1,
       held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),
       count: (id) => countOf(items, id), away: P.zone === "over" ? Math.hypot(P.x - at.x, P.z - at.z) : null,
     });
+    if (line) say(line);
+    // the first night by the fire: wolves leave you be in its light, as they do a Hound Bell (syncGear)
+    P.calm = meal.guarded() || items.some((s) => s.equipped && s.def === "trk_hound_bell");
   }
 
   function tickHunger(dt: number, inCombat: boolean) {
@@ -9236,10 +9240,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!sh) return null;
     const crowns = countOf(items, "coin_crown");
     return {
-      id: sh.id, name: sh.name, buys: sh.buys,
+      id: sh.id, name: sh.name + (sh.id === "hf_corrin" ? corrinStock.sign() : ""), buys: sh.buys,
       stock: sh.stock.map(([it, price]) => {
         const p = price ?? ITEMS[it]?.value ?? 1;
-        return { id: it, name: item(it).name, price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
+        return { id: it, name: item(it).name + (sh.id === "hf_corrin" ? corrinStock.tail(it) : ""), price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
       }),
       sell: sh.buys
         ? items
@@ -9282,11 +9286,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function sell(uid: string, n: number) {
     if (!shopId) return;
-    const s = items.find((x) => x.uid === uid);
+    const s = items.find((x) => x.uid === uid), corrin = shopId === "hf_corrin";
     rpc<{ items: StackJson[]; crowns: number }>("vm_sell", { p_shop: shopId, p_uid: uid, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (s && corrin) corrinStock.bought(s.def, n, hour); // back out on his counter
         if (s) say(`Sold ${n > 1 ? n + " " : ""}${item(s.def).name}`);
       })
       .catch(netError);

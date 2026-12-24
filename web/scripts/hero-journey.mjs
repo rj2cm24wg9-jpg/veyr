@@ -70,6 +70,8 @@ async function gather(kind, id, n) {
     await V("teleport", at.x + 1, at.z, "over"); await V("face", -Math.PI / 2); await settle(3); await V("interact"); await settle(3); return false;
   }, `${n} ${id}`, 40);
 }
+/** What a new hero's card tells of their start, and whether every line of it can be seen: on the screen, and under nothing. */
+const begins = () => p.evaluate(() => { const b = document.querySelector(".vm-card.sel .vm-beginning"); return { text: b?.innerText ?? "", clear: !!b && [...b.querySelectorAll("i, b")].every((e) => { const r = e.getBoundingClientRect(); return [[r.left + 1, r.top + 1], [r.right - 1, r.bottom - 1]].every(([x, y]) => { const t = document.elementFromPoint(x, y); return !!t && b.contains(t); }); }) }; });
 /** Nothing in the panel is cut off sideways or drawn outside the screen. */
 const fits = () => p.evaluate(() => [...document.querySelectorAll(".vm-left-off, .vm-select-plate, .vm-journey, .vm-journey *:not(button), .vm-card.sel button, .vm-hero-panel .vm-mbtn")]
   .filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5 || e.closest(".vm-journey") && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline"); }).map((e) => e.className || e.tagName));
@@ -102,6 +104,7 @@ try {
   check(/Aldric/.test(fresh) && /0 \/ [\d,]+ XP to level 2/.test(fresh) && /Read the noticeboard/.test(fresh) && /sends you to Tanic/.test(fresh) && !/since you set out/i.test(fresh), "the list names the hero, an empty level bar and the first step, with no news yet");
   check((await fits()).length === 0, `it fits (${await fits()})`); await settle(3); await shot("2-list-new");
   check(/you carry\s+Village Wool\s+Bare fists\s+Empty bag/i.test(fresh), "the plate says what this hero carries");
+  const start2 = await begins(); check(/yours in hearthfen\s+Bedroll\s+Chest\s+first to make\s+Stone Knife\s+2 Flint\s+1 Wood/i.test(start2.text) && start2.clear, `their card says what waits for them and the first tool to make, all of it in view (${JSON.stringify(start2)})`);
   await plate("new hero"); check(/begin on the kingsroad/i.test(fresh) && /Something dead is standing on the bridge/.test(fresh), "a new hero's action names where they begin, and the plate what is there");
   const inward = arrival(); await press(".vm-select-plate .vm-mbtn"); await p.waitForSelector(".vm-select-plate", { state: "detached" }); await p.waitForTimeout(400);
   check(!(await p.locator('button:text-matches("^(New World|Create)", "i")').count()), "and one press begins, with no world to name or choose first");
@@ -118,6 +121,11 @@ try {
   check(true, "they wake in Hearthfen and the tracker asks for the step they were promised"); await settle(6); await shot("3b-hearthfen");
   const objective = (await V("objective")).text;
   check(/Tanic/.test(objective), `the world asks for the same first step (${objective})`);
+  for (const [what, x, z, says] of [["bedroll", -7.4, -11.3, /your bedroll/i], ["chest", -7.9, -15.6, /your chest/i]]) {
+    await V("teleport", x + 1, z, "over"); await settle(4);
+    await until(async () => says.test((await V("state")).prompt ?? ""), `the ${what} answers`);
+    check(true, `the ${what} their card promised is there in Hearthfen`);
+  }
   await V("renderMin", 6); await V("setHour", 11); await talkTanic();
   await gather("flint", "mat_flint", 2); await gather("wood", "mat_wood", 1);
   if (phone) await V("press", "bag"); else await p.keyboard.press("KeyI");
@@ -175,13 +183,17 @@ try {
   const apart = (a, b) => a.reduce((n, v, k) => n + Math.abs(v - b[k]), 0) / a.length;
   const two = await on(), b1 = await figure(), b2 = await figure();
   check(two.name === "Second" && /^[12] \/ 2$/.test(two.count ?? ""), `with two heroes the plate counts them (${JSON.stringify(two)})`);
+  const kitOf = () => p.locator(".vm-select-plate .vm-kit").innerText(), newKit = await kitOf(), newStart = await begins();
+  check(/Village Wool\s+Bare fists\s+Empty bag/.test(newKit) && newStart.clear && /Stone Knife\s+2 Flint\s+1 Wood/.test(newStart.text), `the new hero's kit and first tool are told, in view (${JSON.stringify([newKit, newStart])})`);
   check(two.cut === 0 && two.inside, "and its arrows and its press all fit, with nothing to scroll");
   await press('.vm-plate-turn[aria-label^="Next"]'); const other = await on(); await p.waitForTimeout(2500); const a1 = await figure(); await shot("8-switched");
   check(other.name === "Tester" && other.card === "Tester" && other.count !== two.count && /continue in the giant forest/i.test(other.go) && other.cut === 0 && other.inside && other.cardShows, `next shows the other hero at once: name, card and what their press does (${JSON.stringify(other)})`);
+  const oldKit = await kitOf(); check(/Stone Knife\s+Village Wool\s+(\d+ in the bag|Empty bag)/.test(oldKit) && !(await p.locator(".vm-beginning").count()) && /Speak to Sera/.test(await p.locator(".vm-select-plate").innerText()), `with their own kit and next step, and nothing of a beginner's (${oldKit.replace(/\n+/g, " | ")})`);
   check(apart(b1, a1) > 6 && apart(b1, a1) > 2 * apart(b1, b2), `and their own body stands there (${apart(b1, a1).toFixed(1)} apart, against ${apart(b1, b2).toFixed(1)} for one hero breathing)`);
   if (phone) await press('.vm-plate-turn[aria-label^="Previous"]'); else await p.keyboard.press("ArrowLeft");
   await p.waitForFunction(() => document.querySelector(".vm-plate-who b").textContent === "Second"); await p.waitForTimeout(2500); const b3 = await figure();
   check(apart(b1, b3) < apart(a1, b3), `and back again (${apart(b1, b3).toFixed(1)} from the first look, ${apart(a1, b3).toFixed(1)} from the other hero)`);
+  check((await kitOf()) === newKit && (await p.locator(".vm-beginning").count()) === 1 && /Read the noticeboard/.test(await p.locator(".vm-select-plate").innerText()), "with the first hero's kit and first goal again");
   await press(".vm-card:not(.sel) .vm-card-main"); await p.waitForFunction(() => /continue in/i.test(document.querySelector(".vm-select-plate .vm-mbtn")?.textContent)); await p.waitForTimeout(1500);
   const homeward = arrival(); await press(".vm-select-plate .vm-mbtn"); const second = await homeward;
   check(/The Giant Forest/.test(second.text) && /Day 1, morning/.test(second.text) && /Speak to Sera/.test(second.text) && !/Kingsroad/i.test(second.text) && second.bad.length === 0, `the way back in tells where and when they resume, and what is next (${JSON.stringify(second)})`);

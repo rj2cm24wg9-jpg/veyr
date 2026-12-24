@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { codes, keyLabel } from "../game/bindings";
 import { heroOf } from "../game/heroes";
+import { ITEMS, RECIPES } from "../game/data/items.ts";
 import { firstLoop } from "../game/systems/first-loop.ts";
 import type { CharacterJson, WorldCard } from "../net/realm";
 import { boardRead } from "./boardRead";
-import { STARTS_WITH, carried, earned, firstGear, gearOf, journeyOf, lastSetOut, markOf, newJourney, stepTo, type NextStep } from "./heroJourney.ts";
+import { STARTS_WITH, carried, earned, firstGear, journeyOf, lastSetOut, markOf, newJourney, stepTo, type NextStep } from "./heroJourney.ts";
 import { Glyph, ItemIcon } from "./icons";
 import { dayPart, resumeAt, type Seen } from "./leftOff.ts";
 
@@ -23,19 +24,64 @@ const KIT = `
 .vm-journey-next.vm-kit span { display: flex; flex-wrap: wrap; gap: 3px 12px; }
 .vm-journey-next b.vm-kit-item { display: inline-flex; align-items: center; gap: 5px; font-family: inherit; font-weight: 600; font-size: var(--fs-small); color: var(--bone); white-space: nowrap; }
 .vm-kit-item svg { width: 18px; height: 18px; color: var(--gold); }
+.vm-journey-next b.vm-kit-item.part { font-weight: 400; color: #d8ccb8; }
+.vm-beginning { display: grid; gap: 6px; }
+/* a phone held upright, or a very small one: a row each where it fits, clear of New Character below */
+@media (orientation: portrait) and (max-width: 480px), (orientation: landscape) and (max-height: 380px) {
+  .vm-beginning p.vm-kit { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+  .vm-beginning .vm-kit i { letter-spacing: 0.04em; }
+  .vm-beginning .vm-kit span { gap: 2px 8px; }
+}
 @media (orientation: landscape) and (max-height: 380px), (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
   .vm-journey-next.vm-kit span { gap: 1px 6px; }
   .vm-journey-next b.vm-kit-item, .vm-select .vm-select-plate b.vm-kit-item { font-size: 12px; gap: 3px; line-height: 1.2; }
   .vm-kit-item svg, .vm-first .vm-kit-item svg { width: 14px; height: 14px; }
 }`;
 
-/** What a hero sets out with, before anything is earned. */
-const Kit = ({ label, items }: { label: string; items: Parameters<typeof carried>[0] }) => (
-  <p className="vm-journey-next vm-kit">
-    <style href="vm-kit" precedence="medium">{KIT}</style>
-    <i>{label}</i>
-    <span>{carried(items).map((k) => <b key={k.text} className="vm-kit-item">{k.icon ? <ItemIcon id={k.icon} size={18} /> : <Glyph name="bag" size={18} />}{k.text}</b>)}</span>
-  </p>
+/** Everything a hero wears and fights with, and how full the bag is. Once they wear too much to name, the weapon keeps its name and the rest are shown. */
+const Kit = ({ label, items }: { label: string; items: Parameters<typeof carried>[0] }) => {
+  const all = carried(items), last = all.length - 1, many = all.length > 4;
+  return (
+    <p className="vm-journey-next vm-kit">
+      <style href="vm-kit" precedence="medium">{KIT}</style>
+      <i>{label}</i>
+      <span>
+        {all.map((k, n) => {
+          const icon = k.icon ? <ItemIcon id={k.icon} size={18} /> : <Glyph name="bag" size={18} />;
+          return many && n > 0 && n < last
+            ? <b key={k.text} className="vm-kit-item" role="img" aria-label={k.text} title={k.text}>{icon}</b>
+            : <b key={k.text} className="vm-kit-item">{icon}{k.text}</b>;
+        })}
+      </span>
+    </p>
+  );
+};
+
+/** What every character has by the home door from the first morning (Game.ts: the bedroll and the chest). */
+const Bedroll = () => (
+  <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="6.5" cy="13" r="4.5" /><path d="M6.5 13a1.8 1.8 0 1 1 1.8 1.8M6.5 8.5H18a3.5 3.5 0 0 1 3.5 3.5v5.5h-15M13 8.5v9M17.5 8.5v9" />
+  </svg>
+);
+const Chest = () => (
+  <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M3 11V9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v2zM3 11h18v8H3zM10 11v3.5h4V11" />
+  </svg>
+);
+
+/** For a hero who has never set out: what waits for them, and the first tool they will make and what of. */
+const KNIFE = RECIPES.find((k) => k.id === "recipe_stone_knife")!;
+const Beginning = () => (
+  <div className="vm-beginning">
+    <p className="vm-journey-next vm-kit"><i>Yours in Hearthfen</i><span><b className="vm-kit-item"><Bedroll />Bedroll</b><b className="vm-kit-item"><Chest />Chest</b></span></p>
+    <p className="vm-journey-next vm-kit">
+      <i>First to make</i>
+      <span>
+        <b className="vm-kit-item"><ItemIcon id={KNIFE.out} size={18} />{KNIFE.name}</b>
+        {KNIFE.inputs.map((n) => <b key={n.id} className="vm-kit-item part"><ItemIcon id={n.id} size={18} />{n.n} {ITEMS[n.id].name}</b>)}
+      </span>
+    </p>
+  </div>
 );
 
 /** Alone and never set out: such a hero opens on the road, before Hearthfen. Game.ts asks the same before it plays that scene, and names it so. */
@@ -94,10 +140,11 @@ export function Arrival({ c, solo, world, seen, note }: { c: CharacterJson; solo
 export function HeroJourney({ c }: { c: CharacterJson }) {
   const j = useMemo(() => journeyOf(c), [c]);
   const news = useMemo(() => earned(lastSetOut(c.id), markOf(c)), [c]);
-  const hero = heroOf(c.look.hero);
+  const hero = heroOf(c.look.hero), fresh = !c.last_world && !j.done.length;
   const tally = [`${j.crowns.toLocaleString("en-GB")} crowns`, `${j.done.length} quest${j.done.length === 1 ? "" : "s"} done`, j.foes.length ? `Beaten: ${j.foes.join(", ")}` : ""].filter(Boolean).join(" · ");
   return (
     <div className="vm-journey">
+      {fresh && <Beginning />}
       {hero && <p className="vm-journey-hero">{hero.name} · {hero.title}</p>}
       {news.length > 0 && <p className="vm-journey-news" role="status"><i>Since you set out</i>{news.join(" · ")}</p>}
       {j.xp && (
@@ -106,7 +153,7 @@ export function HeroJourney({ c }: { c: CharacterJson }) {
           <span>{j.xp.have.toLocaleString("en-GB")} / {j.xp.need.toLocaleString("en-GB")} XP to level {j.level + 1}</span>
         </div>
       )}
-      <p className="vm-journey-tally">{tally}</p>
+      {!fresh && <p className="vm-journey-tally">{tally}</p>}
     </div>
   );
 }
@@ -218,7 +265,6 @@ const SHORT_FIRST = `
 
 /** Beside the chosen hero: who they are and what they carry, their world and its hour, their next step, and the one press that takes them back to it. */
 export function HeroPlate({ c, solo, worlds, seen, join, onResume, onChoose, onBegin, err }: { c: CharacterJson; solo: boolean; worlds: WorldCard[]; seen: Seen | null; /** an invitation in hand comes first */ join: string; onResume: (w: WorldCard) => void; onChoose: () => void; /** when there is no world to choose between: straight in */ onBegin?: () => void; /** why the last press did not take them in */ err?: string }) {
-  const gear = useMemo(() => gearOf(c), [c]);
   const at = join ? null : resumeAt(c, worlds, seen), next = stepOf(c, at?.world), road = onTheRoad(c, solo), fresh = !at && !c.last_world;
   const heroes = useHeroes(c.id), of = heroes.names.length;
   const turn = (d: -1 | 1) => (
@@ -227,9 +273,8 @@ export function HeroPlate({ c, solo, worlds, seen, join, onResume, onChoose, onB
   const who = (
     <>
       <b aria-live="polite">{c.name}</b>
-      <span>Level {c.level}{fresh ? "" : ` · ${c.weapon}`}</span>
+      <span>Level {c.level}</span>
       {of > 1 && <em aria-label={`Character ${heroes.at + 1} of ${of}`}>{heroes.at + 1} / {of}</em>}
-      {!fresh && gear.length > 0 && <p role="img" aria-label={`Wearing ${gear.map((g) => g.name).join(", ")}`}>{gear.map((g) => <ItemIcon key={g.item} id={g.item} size={22} />)}</p>}
     </>
   );
   return (
@@ -240,7 +285,7 @@ export function HeroPlate({ c, solo, worlds, seen, join, onResume, onChoose, onB
       {!heroOf(c.look.hero) && <style>{".vm-select-light { opacity: 0.3; }"}</style>}
       {of > 1 ? <div className="vm-plate-who many">{turn(-1)}<div>{who}</div>{turn(1)}</div> : <div className="vm-plate-who">{who}</div>}
       {at && <p className="vm-plate-when"><b>Day {at.world.day}, {dayPart(at.world.hour)}</b><span>{at.world.name}</span></p>}
-      {fresh && !err && <Kit label="You carry" items={c.items} />}
+      {!err && <Kit label="You carry" items={c.items} />}
       {road && <p className="vm-journey-next"><i>You start on</i><b>{ROAD.place}</b><span>{ROAD.line}</span></p>}
       {next && <Next label={at ? "Next" : road ? "Then, in Hearthfen" : "First in Hearthfen"} next={next} />}
       {err && <p className="vm-err" role="alert">{err}</p>}

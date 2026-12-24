@@ -57,6 +57,27 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
   #root .vm-banner small { width: fit-content; max-width: 94%; text-wrap: balance; } /* it swells as it opens */
 }
 
+/* a small window has the same column, closer in, under the hint */
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 899px) and (min-height: 481px) {
+  #root .vm-banner { top: max(20%, 164px); left: 234px; right: 148px; }
+  #root .vm-banner div { max-width: 100%; box-sizing: border-box; padding: 4px 14px; font-size: clamp(18px, calc((100vw - 410px) / 14), 30px); line-height: 1.2; letter-spacing: 0.1em; text-wrap: balance; }
+  #root .vm-banner small { width: fit-content; max-width: 94%; text-wrap: balance; }
+}
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 899px) and (min-height: 481px) and (pointer: coarse) {
+  #root .vm-banner { top: max(20%, 217px); } /* the hint is lower for touch */
+}
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 799px) and (min-height: 481px) and (pointer: coarse) {
+  #root .vm-banner { top: 262px; } /* lower again, with a message close below: the title keeps to one line */
+  #root .vm-banner div { padding: 2px 8px; font-size: 18px; letter-spacing: 0.02em; }
+  #root .vm-banner small { margin-top: 4px; line-height: 1.15; }
+}
+/* a tablet held upright, or a window as tall: under the objective or a boss's bar, lower when a party has pushed those down, in one line */
+@media (orientation: portrait) and (min-width: 601px) {
+  #root .vm-banner { top: max(27%, 290px); left: 0; right: 0; }
+  #root:has(.vm-party) .vm-banner { top: max(27%, 350px); }
+  #root .vm-banner div { padding: 6px 40px; font-size: clamp(24px, calc((100vw - 100px) / 19.6), 46px); line-height: 1.25; }
+}
+
 /* Phones: the star, the plaque, the hint and the interaction button each have a lane (scripts/ui-layout.mjs sizes).
    Landscape: the hint hangs under the vitals, the plaque sits between the button and the item bar. */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse) {

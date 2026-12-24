@@ -61,7 +61,7 @@ test("a tool you carry leads on to the next one: what it still wants, then where
   assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1])), "Next, a Copper Pick: Copper 0/4. Mine in Hearthfen with your Stone Pick");
   assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2])), "Next: craft a Copper Pick at Mara's Forge in Hearthfen");
   assert.match(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2]), () => "at level 2") ?? "", /, at level 2$/);
-  assert.match(nextStep("wpn_copper_pick", bag(["wpn_copper_pick", 1])) ?? "", /^Next, an Iron Pick: /);
+  assert.match(nextStep("wpn_copper_pick", bag(["wpn_copper_pick", 1])) ?? "", /^Next, an Iron Pick at level 5: /);
   assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["wpn_copper_pick", 1])), null);
   assert.equal(nextStep("wpn_stone_knife", bag(["wpn_stone_knife", 1])), null);
 });
@@ -77,7 +77,7 @@ test("a level lock says how much experience is left and where it comes from", ()
 });
 
 test("where buying is the only way, the line says the price against the purse", () => {
-  assert.equal(materialHint("mat_iron", { zone: "over", items: [], crowns: 5 }), "Sold at Holt's Smithy, 14 crowns each. You have 5");
+  assert.equal(materialHint("mat_iron", { zone: "over", items: [], crowns: 5 }), "Sold at Holt's Smithy past the Green Gate, 14 crowns each. You have 5");
   assert.equal(materialHint("mat_iron"), "Sold at Holt's Smithy");
 });
 
@@ -99,11 +99,17 @@ test("gear already carried says where it is, materials and the rest say nothing"
 test("armour names the next step up in the same slot", () => {
   const worn = (id: string) => ({ zone: "over" as const, items: [{ id, equipped: true }] });
   assert.match(nextStep("arm_stump_shield", worn("arm_stump_shield")) ?? "", /^Next, an Oak Round Shield: /);
-  assert.match(nextStep("arm_leather_head", worn("arm_leather_head")) ?? "", /^Next, an Iron Helm: /);
+  assert.match(nextStep("arm_leather_head", worn("arm_leather_head")) ?? "", /^Next, an Iron Helm at level 5: Iron 0\/2\. Sold at Holt's Smithy past the Green Gate/);
   assert.equal(nextStep("arm_leather_head", { zone: "over", items: [{ id: "arm_leather_head", equipped: false }, { id: "arm_iron_head", equipped: true }] }), null);
 });
 
 test("with coin for it, leather points at the counter before the hunt", () => {
   assert.equal(materialHint("mat_leather", { zone: "over", items: [], crowns: 15 }), "Sold at Corrin's Stall, 4 crowns each. You have 15");
   assert.match(materialHint("mat_leather", { zone: "over", items: [], crowns: 0 }) ?? "", /^Dropped by Deer/);
+});
+
+test("iron from Hearthfen says it is past the gate, from Harrenvale it does not", () => {
+  const at = (zone: "over" | "kingdom") => materialHint("mat_iron", { zone, items: [], crowns: 17 });
+  assert.equal(at("over"), "Sold at Holt's Smithy past the Green Gate, 14 crowns each. You have 17");
+  assert.equal(at("kingdom"), "Sold at Holt's Smithy, 14 crowns each. You have 17");
 });

@@ -97,23 +97,25 @@ function otherwise(id: string, here?: ZoneId): string | null {
 }
 
 /** A counter's line when buying is the way: what one costs, against the purse. */
-function sold(shop: (typeof SHOPS)[number], id: string, crowns?: number) {
-  if (crowns === undefined) return `Sold at ${shop.name}`;
+function sold(shop: (typeof SHOPS)[number], id: string, crowns?: number, here?: ZoneId) {
+  // Harrenvale is shut behind the Green Gate, and a player still in Hearthfen may not know where the counter is
+  const where = here === "over" && shop.zone === "kingdom" ? `${shop.name} past the Green Gate` : shop.name;
+  if (crowns === undefined) return `Sold at ${where}`;
   const price = shop.stock.find(([i]) => i === id)?.[1] ?? ITEMS[id]?.value ?? 1;
-  return `Sold at ${shop.name}, ${price} crowns each. You have ${crowns}`;
+  return `Sold at ${where}, ${price} crowns each. You have ${crowns}`;
 }
 
 export function materialHint(id: string, seeker?: Seeker): string | null {
   const shop = nearest(SHOPS.filter((s) => s.stock.some(([i]) => i === id)), seeker?.zone);
   const tool = NODE_DEFS.filter((n) => n.item === id && n.tier >= 2).map((n) => (n.kind === "wood" ? axeFor(n.tier) : pickFor(n.tier)))[0];
   // ore you cannot dig yet, but can buy: send them to the counter, not to a fight
-  if (shop && needsItself(tool, id)) return sold(shop, id, seeker?.crowns);
+  if (shop && needsItself(tool, id)) return sold(shop, id, seeker?.crowns, seeker?.zone);
   const found = dug(id, seeker) ?? otherwise(id, seeker?.zone);
   if (!shop) return found;
-  if (!found) return sold(shop, id, seeker?.crowns);
+  if (!found) return sold(shop, id, seeker?.crowns, seeker?.zone);
   // coin in hand and the counter in this land: buying beats going after an animal for it
   const price = shop.stock.find(([i]) => i === id)?.[1] ?? ITEMS[id]?.value ?? 1;
-  if (found.startsWith("Dropped by") && shop.zone === seeker?.zone && (seeker?.crowns ?? 0) >= price) return sold(shop, id, seeker?.crowns);
+  if (found.startsWith("Dropped by") && shop.zone === seeker?.zone && (seeker?.crowns ?? 0) >= price) return sold(shop, id, seeker?.crowns, seeker?.zone);
   // a counter in another land is no help while there is a way to it here
   const elsewhere = order.some((z) => z !== shop.zone && found.includes(`in ${at(z as ZoneId)}`));
   return elsewhere ? found : `${found} · also sold at ${shop.name}`;
@@ -159,9 +161,11 @@ export function nextStep(made: string, seeker: Seeker, locked: (recipe: string) 
   if (!next) return null;
   const held = (id: string) => seeker.items.reduce((n, i) => n + (i.id === id ? i.count ?? 1 : 0), 0);
   const missing = next.inputs.find((i) => held(i.id) < i.n);
+  // a far rung: say its level before anyone goes shopping for it
+  const far = (next.level ?? 1) >= 5 ? ` at level ${next.level}` : "";
   if (missing) {
     const hint = materialHint(missing.id, seeker) ?? "keep looking";
-    return `Next, ${aan(next.name)}: ${ITEMS[missing.id].name} ${held(missing.id)}/${missing.n}. ${hint}`;
+    return `Next, ${aan(next.name)}${far}: ${ITEMS[missing.id].name} ${held(missing.id)}/${missing.n}. ${hint}`;
   }
   const lock = locked(next.id);
   return `Next: craft ${aan(next.name)} at ${stationHint(next.station, seeker.zone) ?? "your bag"}${lock ? `, ${lock}` : ""}`;

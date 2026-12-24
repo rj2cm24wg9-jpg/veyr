@@ -54,7 +54,8 @@ test("the hotbar uses the count helper and warns only the last consumable", () =
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const at = css.indexOf(".vm-hot-count.is-last");
   assert.ok(at > css.indexOf(".vm-hot-count {"), "last-count rule is not with the hotbar count rules");
-  const rule = css.slice(at, at + 500);
-  assert.match(rule, /#d99a3a/, "warning is not the warm amber hunger already uses");
+  const rule = css.slice(at, css.indexOf("}", at) + 1);
+  assert.match(rule, /color:\s*#2a1a0c/, "last count ink is not the soot that stays readable on amber");
+  assert.match(rule, /background:\s*#d99a3a/, "warning is not the warm amber hunger already uses");
   assert.doesNotMatch(rule, /animation/, "last-count warning does not animate");
 });

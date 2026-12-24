@@ -128,13 +128,14 @@ test("a banner that opens over a word already read sends it off; a number just s
   } finally { keepClear([]); }
 });
 
+// every HUD box of a 390 by 664 screen as a riposte lands, with a party, a message and a banner: left, top, right, bottom
+const phone = [
+  [14, 414, 58, 458], [8, 506, 132, 630], [241, 428, 372, 474], [282, 558, 370, 646], [204, 586, 268, 650], [218, 512, 276, 570],
+  [144, 480, 190, 526], [90, 360, 300, 418], [176, 8, 214, 52], [14, 458, 58, 502], [12, 56, 184, 218], [12, 260, 254, 282],
+  [20, 286, 246, 339], [230, 56, 378, 100], [290, 100, 378, 188], [12, 222, 284, 259], [262, 265, 384, 302], [262, 302, 384, 355],
+];
+
 test("on the most crowded phone screen a blow's number is always seen, wherever its foe stands", () => {
-  // every HUD box of a 390 by 664 screen as a riposte lands, with a party, a message and a banner: left, top, right, bottom
-  const phone = [
-    [14, 414, 58, 458], [8, 506, 132, 630], [241, 428, 372, 474], [282, 558, 370, 646], [204, 586, 268, 650], [218, 512, 276, 570],
-    [144, 480, 190, 526], [90, 360, 300, 418], [176, 8, 214, 52], [14, 458, 58, 502], [12, 56, 184, 218], [12, 260, 254, 282],
-    [20, 286, 246, 339], [230, 56, 378, 100], [290, 100, 378, 188], [12, 222, 284, 259], [262, 265, 384, 302], [262, 302, 384, 355],
-  ];
   const l = new Lanes();
   try {
     keepClear(phone.map(([a, b, c, d]) => ({ x: (a + c) / 2, y: (b + d) / 2, w: c - a + 4, h: d - b + 12 })));
@@ -169,5 +170,42 @@ test("a number that has to go up past the HUD is not seen on the way", () => {
       l.begin();
       assert.equal(l.place(200, 338 - frame, 28, 21), 259.5, "then over the message, and there it stays");
     }
+  } finally { keepClear([]); }
+});
+
+test("a foe's \"!\" never slides over the HUD, and is there to be read from the moment the foe turns", () => {
+  const without = (gone: number[]) => phone.filter((_, i) => !gone.includes(i));
+  const tell = (boxes: number[][]) => keepClear(boxes.map(([a, b, c, d]) => ({ x: (a + c) / 2, y: (b + d) / 2, w: c - a + 4, h: d - b + 12 })));
+  const late = phone.findIndex(([a, b]) => a === 12 && b === 222); // the message
+  assert.ok(late >= 0);
+  let shown = 0, frames = 0;
+  try {
+    for (const fps of [30, 60]) for (let x = 20; x <= 370; x += 14) for (let y = 40; y <= 640; y += 20) for (const drift of [-3, -0.4, 2]) for (const crowd of [false, true]) for (const from of [14, 44]) {
+      const l = new Lanes(), open = without([late]);
+      let lift = -1, own = y, seen = 0, clear = 0;
+      tell(open);
+      for (let frame = 0; frame < 60; frame++) {
+        // the message opens over the fight while the mark is up; drawn as Game.ts draws it, easing to where it is told to stand
+        const boxes = frame < from ? open : phone;
+        if (frame === from) tell(phone);
+        own += drift * 60 / fps;
+        l.begin();
+        if (crowd && frame > 6) l.place(x + 10, own - 8, 32, 26);
+        const to = own - l.place(x, own, 14, 21);
+        lift = lift < 0 ? to : lift + (to - lift) * Math.min(1, 16 / fps);
+        const at = own - lift;
+        frames++;
+        // its own spot has long been clear: it is back with its foe, not left behind where it once made way
+        const free = !crowd && from === 44 && frame < 40 && own > 90 && own < 574 && boxes.every(([a, b, c, d]) => x + 12 <= a || x - 12 >= c || own + 20 <= b || own - 20 >= d);
+        clear = free ? clear + 1 : 0;
+        if (clear > 16) assert.ok(at > 664 || Math.abs(at - own) < 100, `the mark at ${x},${y} (drift ${drift}, ${fps} fps, frame ${frame}) is left at ${at}, its foe at ${own}`);
+        if (at > 664 || at < 0) continue;
+        seen++;
+        for (const [a, b, c, d] of boxes) assert.ok(x + 7 <= a || x - 7 >= c || at + 7 <= b || at - 7 >= d, `the mark at ${x},${y} (drift ${drift}, ${fps} fps, frame ${frame}) is over ${[a, b, c, d]}: ${at}`);
+      }
+      assert.ok(seen >= 52, `the mark at ${x},${y} (drift ${drift}, ${fps} fps) is seen for ${seen} frames of 60`);
+      shown += seen;
+    }
+    assert.ok(shown > frames * 0.95, `seen for ${shown} of ${frames}`);
   } finally { keepClear([]); }
 });

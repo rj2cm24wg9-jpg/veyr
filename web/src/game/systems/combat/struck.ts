@@ -82,19 +82,26 @@ const span = { top: Infinity, bottom: -Infinity };
 const BAR = 10;
 /** The furthest a word is moved down when it is given a place, px. Once it has one it keeps it. */
 const REACH = 200;
-/** Nothing this narrow is a word: a blow's number, which must be read whatever else is on screen. */
+/** Nothing this narrow is a word: a blow's number or a foe's "!", which must be read whatever else is on screen. */
 const NUMBER = 52;
 /** How far a held word lets the one rising under it press in, px. */
 const SLACK = 6;
 /** After this many frames a word has been read: if the HUD opens over it, it goes, rather than leap further than `HOP` px. A number
- * moves instead for three times as long: it is what the blow was worth. */
+ * or a foe's "!" moves instead, for as long as it lasts. */
 const READ = 12;
 const HOP = 60;
+/** A foe's "!" is narrower than any number. One that made way goes back once it is `HOME` px off and its foe has been
+ * clear for `SETTLED` frames; a number stays where it was first read. */
+const MARK = 15;
+const HOME = 90;
+const SETTLED = 12;
+/** How much of the way to its place a word is drawn nearer each frame, at 60 a second. */
+const EASE = 0.26;
 /** Below any screen. */
 export const AWAY = 1e5;
 const hits = (b: Box, x: number, y: number, w: number, h: number) => Math.abs(b.x - x) < (b.w + w) / 2 && Math.abs(b.y - y) < (b.h + h) / 2 - 0.01;
 
-type Place = Box & { /** moved off its own spot by the HUD */ moved: boolean; /** found again this frame */ seen: boolean; /** frames shown; -1: it has bowed out for good */ age: number };
+type Place = Box & { /** moved off its own spot by the HUD */ moved: boolean; /** found again this frame */ seen: boolean; /** frames shown; -1: it has bowed out for good */ age: number; /** px above its own spot it is drawn, about: it eases there */ lift: number; /** frames its own spot has been clear while it stood away from it */ clear: number };
 
 /** Screen places taken this frame. Offer the newest text first: later ones give way upward. */
 export class Lanes {
@@ -178,7 +185,8 @@ export class Lanes {
     const small = h > BAR && w <= NUMBER && hud.length > 0;
     const stopped = h > BAR && ((small && (y + h / 2 > span.bottom || y - h / 2 < span.top)) || hud.some((b) => hits(b, x, y, w, h)) || this.held(x, y, w, h));
     let away = false;
-    if (was && (was.moved || stopped) && (was.y >= Math.min(y, own) - SLACK || (small && was.moved)) && was.y < AWAY && this.free(x, was.y, w, h, SLACK)) {
+    const clear = was && w <= MARK && !stopped ? was.clear + 1 : 0;
+    if (was && (was.moved || stopped) && (was.y >= Math.min(y, own) - SLACK || (small && was.moved)) && (clear < SETTLED || Math.abs(y - was.y) < HOME) && was.y < AWAY && this.free(x, was.y, w, h, SLACK)) {
       // it has reached the HUD, or the last of those waiting under it: it stops where it is, and the newer ones queue below
       y = was.y;
       away = true;
@@ -192,15 +200,21 @@ export class Lanes {
         if (y !== AWAY) break;
       }
       if (y === AWAY && small) y = this.gap(x, from, w - 8, h, false); // into the air the HUD's boxes are given at their sides
-      // out of sight for one frame, so that it is next seen in its place and not gliding there over the HUD
-      if (was && was.y < AWAY && y < was.y - SLACK * 2) y = AWAY;
       away = true;
     }
+    // it eases to a new place over some frames, unless it stands below its own spot: where the HUD lies on the way it
+    // is out of sight for one, and next seen where it belongs
+    let lift = own - y;
+    if (small && was && was.y < AWAY && y < AWAY && was.lift >= 0) {
+      const at = own - was.lift;
+      if (Math.abs(was.y - y) > SLACK && Math.abs(at - y) > SLACK * 2 && hud.some((q) => hits(q, x, (at + y) / 2, w - 8, h + Math.abs(at - y) - SLACK * 2))) y = AWAY;
+      else lift = was.lift + (lift - was.lift) * EASE;
+    }
     let age = was ? was.age : 0;
-    if (age > (small ? READ * 3 : READ) && was!.y < AWAY && away && y - was!.y > HOP) age = -1;
+    if (!small && age > READ && was!.y < AWAY && away && y - was!.y > HOP) age = -1;
     if (age < 0) { y = AWAY; away = true; } else if (y < AWAY) age++;
-    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0, moved: false, seen: false, age: 0 });
-    b.x = x; b.y = y; b.w = w; b.h = h; b.moved = away; b.seen = false; b.age = age;
+    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0, moved: false, seen: false, age: 0, lift: 0, clear: 0 });
+    b.x = x; b.y = y; b.w = w; b.h = h; b.moved = away; b.seen = false; b.age = age; b.lift = lift; b.clear = clear;
     this.n++;
     return y;
   }

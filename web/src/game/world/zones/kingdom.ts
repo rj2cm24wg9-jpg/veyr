@@ -11,7 +11,14 @@ import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
-import { buildBanditFire } from "../bandit-fire";
+import { loadModel } from "../../engine/models";
+import { meshy19Url } from "../../engine/meshy19";
+import { banditSack, buildBanditFire } from "../bandit-fire";
+import { banditCrate } from "../bandit-crate";
+import { banditGatePole } from "../bandit-gate";
+import { buildBanditRest } from "../bandit-rest";
+import { buildBanditSpit } from "../bandit-spit";
+import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
 import {
@@ -1052,18 +1059,31 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>;
   {
-    tent(105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52);
-    tent(88.4, -70.6, 0.4, 2.4, 0x6a5a48);
-    tent(106.8, -91.6, -0.8, 2.6, 0x8a7a5a);
-    tent(82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a);
-    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6));
+    for (const [x, z, rot, w, color] of [
+      [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
+      [106.8, -91.6, -0.8, 2.6, 0x8a7a5a], [82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a],
+    ] as const) {
+      banditTent(put, ctx, F(x, z, rot), w, color, { x: W(91.6), z: -79.4 });
+      col.box(W(x), z, w, 2.6, rot);
+    }
+    const turner = MOB_SPAWNS.find((m) => m[0] === "kb2")!; // of the five, the one whose place is beside it
+    campSpit = buildBanditSpit(put, ctx, F(91.6, -82.1), M.flat, new THREE.Vector3(W(turner[2]), 0, turner[3]), () => loadModel(meshy19Url("over_prop_roast_a.glb")).then((m) => m.scene));
+    // a log across the fire from the road, for whoever has cleared the camp
+    campRest = buildBanditRest(put, ctx, F(93.55, -78.75, Math.atan2(-1.95, -0.65)), new THREE.Vector3(W(91.6), 0, -79.4), env, (at, near) => campFire.foe(at, near));
+    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat, campRest.places);
+    col.box(W(91.6), -82.1, 0.5, 2.3, 0);
     col.circle(W(91.6), -79.4, 0.8);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 200, 250, 5);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 285, 335, 6);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 20, 70, 7);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 100, 150, 8);
+    // the way in, where the road from the west passes between the stakes
+    for (const [z, side] of [[-76, 1], [-84.6, -1]] as const) {
+      banditGatePole(put, ctx, F(77.2, z), side);
+      col.circle(W(77.2), z, 0.3);
+    }
     // the strongbox: iron-bound oak, padlocked
     const sb = CACHE_DEFS.find((c) => c.id === "bandit_strongbox");
     if (sb) {
@@ -1079,15 +1099,18 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       col.box(W(bx), bz, 1.2, 0.8, 0.25);
       anchors.strongbox = new THREE.Vector3(W(sb.x), hL(sb.x, sb.z), sb.z);
     }
-    for (const [x, z] of [[100.4, -80.2], [101.2, -79.6], [89.4, -86.6]] as const) crate(ctx, W(x), z, 0.7, x);
+    for (const [x, z, how] of [[100.4, -80.2, "open"], [101.2, -79.6, "roped"], [89.4, -86.6, "ajar"]] as const) {
+      banditCrate(put, ctx, F(x, z, x), how);
+      col.circle(W(x), z, 0.42);
+    }
     for (const [x, z] of [[99.2, -86.4], [84.6, -74.2]] as const) barrel(ctx, W(x), z);
-    for (const [x, z] of [[93.8, -74.2], [90.2, -76.4]] as const) sack(ctx, W(x), z);
+    for (const [x, z, lean] of [[93.8, -74.2, 0.1], [90.2, -76.4, -0.24]] as const) banditSack(put, ctx, F(x, z, x * 3), lean);
     // a stolen cart of quarry stone, and the stone they took as toll
-    cart(ctx, W(80.2), -79.0, Math.PI / 2 - 0.2);
+    cart(ctx, W(79.8), -74.4, Math.PI / 2 + 0.35); // clear of the road, so the fire is seen from it
     for (let k = 0; k < 5; k++) put(ctx, "stoneGrey", boxUV(0.9, 0.5, 0.6, 1, 1), F(103.6 + (k % 3) * 0.95, -84.6 + Math.floor(k / 3) * 0.7), 0, 0.25 + Math.floor(k / 3) * 0.5, 0, 0, k * 0.2, 0, 0xc0c0c0);
     col.box(W(104.6), -84.3, 3.0, 1.4, 0);
     // bedrolls
-    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) box("flat", 0.8, 0.12, 1.9, F(x, z, a), 0, 0.06, 0, 0, 0, 0, 0x6a5a48, false);
+    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) bed(put, ctx, F(x, z, a), 0, 0, 0, 0x6a5a48);
     anchors.banditCamp = new THREE.Vector3(W(CAMP.x), hL(CAMP.x, CAMP.z), CAMP.z);
   }
   // the roadside ambush on the Kingsroad: a broken cart, a lean-to
@@ -1612,7 +1635,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   }
 
   // only some chimneys smoke (it is a town, not a kiln); the bandits' fire always does
-  const smoke = ctx.smoke.filter((s, i) => i % 2 === 0 || s === campFire.smoke);
+  const smoke = ctx.smoke.filter((s, i) => i % 2 === 0 || campFire.smoke.includes(s));
 
   // ------------------------------------------------------------ places
   const regions: Record<string, [string, string]> = {
@@ -1675,7 +1698,9 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ per frame
   const update = (dt: number, t: number) => {
     sails.rotation.z -= dt * 0.55;
-    campFire.tend(root);
+    campSpit.turn(root, t);
+    campFire.tend(root, dt, t);
+    campRest.tend(dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1726,6 +1751,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
+    interacts: [campRest.interact],
     update,
   };
 }

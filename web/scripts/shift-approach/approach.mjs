@@ -1,8 +1,9 @@
 // The way down to the Shift Below, on the player's own realm: held down by Bram's roots; he is beaten by real blows; then the
 // trail sign at his door, the lamps, the bells, the cage, a retreat, the treadle and its gold, being caught, and the same after a reload.
 // --loop: from a clean lift to Mara in Hearthfen, the Journal, and riding the lift both ways, before and after a reload.
+// --beat: its rhythm alone, by touch on a phone: watched once from outside the ring, crossed in the green, at rest; and what standing in the red costs.
 // --sign: only the trail sign against the quest text; --counts: only the draws.
-//   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/shift-approach/approach.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile] [--tier high]
+//   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/shift-approach/approach.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile|landscape] [--tier high]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -11,13 +12,13 @@ import { mineCenter } from "../../src/game/data/mining.ts";
 import { GROVE, TRAIL, TRAIL_SIZE, TRAIL_SUNK, WAKE_S, toShrine } from "../../src/game/world/warden-line.ts";
 import { DEEP_STEP, DIAL, LANDING, LINE, MOUTH_STEP, SHAFT, TREADLE } from "../../src/game/world/shift-approach-run.ts";
 
-const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low"), mobile = arg("profile", "desktop") === "mobile";
+const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low"), profile = arg("profile", "desktop"), mobile = profile !== "desktop", side = profile === "landscape";
 mkdirSync(out, { recursive: true });
 const h = await open({
-  url: arg("url", "http://127.0.0.1:5191/"), width: mobile ? 390 : 1280, height: mobile ? 844 : 720, dpr: mobile ? 2 : 1, touch: mobile, quality: tier, serviceWorkers: "block",
+  url: arg("url", "http://127.0.0.1:5191/"), width: side ? 844 : mobile ? 390 : 1280, height: side ? 390 : mobile ? 844 : 720, dpr: mobile ? 2 : 1, touch: mobile, quality: tier, serviceWorkers: "block",
   query: `?bench=1&tier=${tier}&seed=11&fixed=1&hold=1&batchSteps=1`,
 });
-const { page, V } = h, name = `${mobile ? "mobile" : "desktop"}-${tier}`;
+const { page, V } = h, name = `${profile}-${tier}`;
 const text = () => page.evaluate(() => document.body.innerText);
 await page.addInitScript(() => { const t = setInterval(() => { if (window.__veyr) { window.__veyr.renderMin(1e6); clearInterval(t); } }, 30); });
 const step = async (n) => { for (; n > 0; n -= 30) await V("step", Math.min(30, n)); };
@@ -116,8 +117,8 @@ const visit = async (tag, pictures) => {
   assert.ok(await says(/Three bells/, 60), "it rings again");
   const [clear] = await fall();
   assert.equal(clear, 0, "clear of the red, nobody is hurt");
-  assert.ok(await says(/Over the treadle, a lamp has lit/, 30), "told what to do next");
-  await step(60); await face(LANDING, 0.12);
+  assert.ok(await says(/Cross while the ring is green/, 30), "told what to do next");
+  await step(30); await face(LANDING, 0.12);
   if (pictures) await shot(tag + "-3-landed");
   if (pictures) { await V("teleport", OX.mine - 1.6, 56.6, "mine"); await step(6); await face(TREADLE, 0.3); await step(6); await face(TREADLE, 0.3); await shot(tag + "-3b-treadle"); await stand(0.3, LANDING.z - 5); }
   const a = await walk(LANDING, 200);
@@ -184,7 +185,7 @@ const book = async (pic) => {
 const loop = async () => {
   await wolves(); await stand(DIAL.x - 0.9, DIAL.z - 1.6, DIAL); await step(200);
   assert.ok(await says(/Read the lift/, 30), "nobody has said it can be ridden"); assert.ok(!/Ride the lift/.test(await text()));
-  await stand(0.3, LANDING.z - 5); assert.ok(await says(/Over the treadle, a lamp has lit/, 300), "it lands");
+  await stand(0.3, LANDING.z - 5); assert.ok(await says(/Cross while the ring is green/, 300), "it lands");
   await walk(TREADLE, 300); assert.ok(await says(/A clean lift[^]*Mara, at Hearthfen/, 400), "and sends them to Mara");
   await face(LANDING, 0.1); await shot("l-0-lifted"); assert.deepEqual(await kept(), ["lifted"]);
   // home, and the smith
@@ -205,6 +206,43 @@ const loop = async () => {
   await page.reload(); await h.enter("Winder"); await V("god", true); await page.waitForTimeout(1500); assert.deepEqual(await kept(), ["ridden"]);
   await mine(true); await wolves(); console.log(name, "ridden after a reload:", await bothWays());
   await openBook(); assert.ok(await page.locator(".vm-quest.done", { hasText: "A Clean Lift" }).count(), "done in the Journal"); await V("press", "close");
+};
+/** The stick held forward, or let go. A desktop has its key. */
+const push = async (on) => {
+  if (!mobile) return on ? page.keyboard.down("KeyW") : page.keyboard.up("KeyW");
+  const cdp = (push.cdp ??= await page.context().newCDPSession(page)), q = await page.evaluate(() => { const b = document.querySelector(".vm-stick").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+  if (!on) return cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [q] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: q.x, y: q.y - 48 }] });
+};
+const beat = async () => {
+  await wolves(); await V("god", false); await V("heal");
+  const start = { x: 0.6, z: LANDING.z - 7.6 }, hp = async () => (await at()).hp, till = async (re, max) => { let n = 0; for (; n < max; n += 6) { if (re.test(await text())) return n; await V("step", 6); await page.waitForTimeout(15); } throw new Error("never said " + re); };
+  await stand(start.x, start.z); await step(200); await V("heal"); const full = await hp();
+  // up to it, no further than the first bell asks
+  await push(true); let near;
+  for (let n = 0; n < 300; n += 3) { await V("step", 3); await face(LANDING, 0.2); near = await at(); if (/Three bells/.test(await text())) break; }
+  await push(false); await step(12); near = await at();
+  const gap = Math.hypot(near.x - LANDING.x, near.z - LANDING.z); assert.ok(gap > SHAFT.r + 1.5, `the bells ring well before the ring is reached: ${gap.toFixed(1)} m`);
+  await step(72); await face(LANDING, 0.3); await shot("t-1-red");
+  await till(/Cross while the ring is green/, 200); assert.equal(await hp(), full, "watched from outside, it costs nothing");
+  await step(18); await face(LANDING, 0.3); await shot("t-2-green");
+  await step(330); await face(LANDING, 0.3); await shot("t-3-rising");
+  await step(440); assert.equal(await hp(), full, "and the whole round of it, neither does the next");
+  await face(LANDING, 0.3); await shot("t-4-green-again");
+  // over: round the cage, by the side with the rails
+  await push(true); let steps = 0;
+  for (const q of [{ x: LANDING.x + 1.9, z: LANDING.z - 1.6 }, { x: LANDING.x + 1.9, z: LANDING.z + 0.8 }, { x: LANDING.x + 0.4, z: LANDING.z + 3.6 }]) {
+    for (let n = 0; ; n += 3) { const a = await at(); if (Math.hypot(a.x - q.x, a.z - q.z) < 0.6) break; assert.ok(n < 240, `stuck at ${JSON.stringify(a)}`); await face(q, 0.3); await V("step", 3); steps += 3; }
+  }
+  await push(false); await till(/Across, between the bells/, 60); assert.equal(await hp(), full, "over it unhurt");
+  await face(LANDING, 0.3); await step(12); await face(LANDING, 0.3); await shot("t-5-across");
+  await step(400); assert.ok(!/Three bells/.test(await text()), "at rest"); await V("step", 6); assert.equal(await hp(), full);
+  // off, back, and this time under it
+  await stand(mineCenter(49), 49); await step(420); await stand(LANDING.x + 0.4, LANDING.z - 1.8, { x: LANDING.x, z: 70 }, 0.4); await V("heal");
+  await step(100); await shot("t-6-in-the-red"); const was = await hp(); await step(90); const lost = Math.round(was - (await hp()));
+  assert.ok(lost >= 1 && lost <= SHAFT.dmg, "a knock: " + lost);
+  console.log(name, "the beat:", JSON.stringify({ rangFrom: +gap.toFixed(1), overIn: +(steps / 60).toFixed(1), window: SHAFT.rest + SHAFT.rise, lost }));
 };
 const counts = async () => {
   const r = {};
@@ -245,7 +283,7 @@ try {
     for (let n = 0; n < 150 && !card; n++) { await page.evaluate(() => void window.__veyr.step(20)); await page.waitForTimeout(150); if ((card = (await V("state")).mode === "reward")) await V("press", "rewardClose"); }
     assert.ok(card, "the realm paid for him"); await page.waitForTimeout(6000); await V("beat"); await page.waitForTimeout(1000);
 
-    if (process.argv.includes("--loop")) { await mine(true); await loop(); } else {
+    if (process.argv.includes("--beat")) { await mine(true); await beat(); console.log(name, JSON.stringify(await counts())); } else if (process.argv.includes("--loop")) { await mine(true); await loop(); } else {
     // the way on, from where he fell: the miners' sign beyond the door has its lamp lit
     await V("teleport", GROVE.x - 8, GROVE.z - 1.5, "over"); await V("setHour", 18.6); await step(12);
     for (let n = 0; n < 3; n++) { await V("face", Math.atan2(TRAIL.x - GROVE.x + 8, TRAIL.z - GROVE.z + 1.5), REST); await draw(); await page.waitForTimeout(2300); }

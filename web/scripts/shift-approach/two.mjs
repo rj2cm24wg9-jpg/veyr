@@ -90,8 +90,18 @@ try {
   await sleep(4500);
   await both(async (p) => { await p.clearModals(); await face(p); });
   await shot(A, "desktop", "landed"); await shot(B, "mobile", "landed");
+  // it keeps time for both until one of them has crossed: Bel, at the line, is told of Ada's crossing and it comes to rest for her too
+  const crossed = Promise.all([says(A, /Across, between the bells/, 60000), says(B, /Your friend is across/, 60000)]);
+  for (let n = 0; n < 6; n++) {
+    await until(async () => (await line(A)).uCall === 1, { timeout: 30000, every: 50 });
+    await go(A, LANDING.x - 2.1, LANDING.z); await sleep(700); await go(A, LANDING.x + 3.2, LANDING.z); await sleep(1200);
+    if (await A.page.evaluate(() => /Across, between the bells/.test(document.body.innerText))) break;
+  }
+  for (const [i, q] of (await crossed).entries()) assert.ok(q.ok, [A, B][i].name + " is told of the crossing");
+  await until(async () => (await both(line)).every((l) => l.uCall === 1), { timeout: 30000 }); await sleep(1500);
+  console.log("crossed by one, at rest for both");
   const reds = (await both(line)).map((l) => l.reds);
-  await sleep(4000);
+  await sleep(12000);
   assert.deepEqual((await both(line)).map((l) => l.reds), reds, "it stays down while they are there");
   for (const p of [A, B]) {
     await p.V("teleport", OX.mine + LANDING.x + (p === A ? -1 : 1), LANDING.z - 1.3, "mine"); await p.frames(3, 60000);

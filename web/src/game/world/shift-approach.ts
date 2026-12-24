@@ -17,7 +17,8 @@ import { buildMine } from "./zones/mine";
  * and the haulage line is dark. Once he has fallen the roots let go, and the cable runs with nobody at the crank: its
  * lamps wake ahead of you from the mouth, with a glimmer running along them the way to go and the same sign by them as at
  * Bram's own door (warden-door.ts), and at the landing three bells ring and an empty cage comes down on the red
- * ring, as it will in the fight. Step back over the painted line during the bells, which shows green, and it is called off; walk
+ * ring, as it will in the fight. Then it goes up by itself, and rings again: while it is down or rising the ring is green and
+ * shrinks with the time that is left to cross in, and whoever goes over it unhurt has the measure of it: it comes to rest. Step back over the painted line during the bells, which shows green, and it is called off; walk
  * away over it afterwards and it is hauled up, to ring again when you return. Or stay, and stand on the treadle: your weight
  * winds it up, and if nobody was under it when it fell, gold runs up the whole line and burns there until it rings again.
  * A friend who comes in late finds it as you have it (ShaftRun.note).
@@ -35,6 +36,7 @@ const DRESSING = "/models/shared_shift_landing_a.glb"; // Blender, scripts/shift
 export const SIGN = "/models/shared_shift_sign_a.glb"; // the same script
 const GOLD = 0xffc35a;
 const DUST = 0xb89a80;
+const SAFE = 0x4fbf9a; // the fight's own ring to stand in: here, one you may cross
 const DANGER = 0xd8452a; // the red the coach teaches, and the fight's own
 const CAGE_H = 2.73;
 const PEAL = [330, 415, 494, 659] as const; // a clean lift
@@ -323,6 +325,8 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   let peal: number = PEAL.length;
   /** until you are told of a lift you came too late for */
   let late = 0;
+  /** since somebody crossed; and the ratchet's last tooth */
+  let over = Infinity, tooth = 0;
   let last = -9, cued = -99, click = 0, looked = false, struck = 9;
   const update = (dt: number, t: number) => {
     // it only runs while you are down here: a gap is a visit that ended
@@ -356,12 +360,13 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     const mine = here ? { x: me.x - X, z: me.z } : null;
     const close = mine ? Math.hypot(mine.x - LANDING.x, mine.z - LANDING.z) : 99;
     // your own ride down starts at the top; a friend's shows by how high they stand
-    const spots = all.map((p) => ({ x: p.x - X, z: p.z, up: p === me ? (ride && !ride.up ? 1 : 0) : Math.max(0, (p.y - floor) / high) }));
+    const spots = all.map((p) => ({ x: p.x - X, z: p.z, up: p === me ? (ride && !ride.up ? 1 : 0) : Math.max(0, (p.y - floor) / high), id: p === me ? "me" : (p.cid ?? "friend") }));
     // with the fight in place nobody comes near this cage, because there is none
     const events = run.step(dt, env.flag("bram"), fight ? spots.filter((p) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z) > SHAFT.leave) : spots,
       fight ? [] : all.filter((p) => p !== me).map((p) => ({ x: p.x - X, z: p.z, note: (p as { zs?: unknown }).zs })));
     settle += dt;
     struck += dt;
+    over += dt;
     for (const e of events) {
       if (e === "bell") struck = 0;
       if (e === "land") settle = 0;
@@ -391,10 +396,19 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         env.shake(close < 8 ? 0.4 : 0.15);
         const dmg = mine && under(mine) ? blow(me.hp) : 0;
         if (dmg) env.hurt(dmg, x, z);
-        else env.say("Down, and nobody in it. Over the treadle, a lamp has lit.");
+        else env.say(run.window ? "Down, and empty. Cross while the ring is green." : "Down, and nobody in it. Over the treadle, a lamp has lit.");
+      } else if (e === "cross") {
+        over = 0;
+        env.audio.bell(0.2, 494);
+        env.say((run.crosser === "me" ? "Across, between the bells. " : "Your friend is across, between the bells. ")
+          + (run.st === "down" ? "It rests now. Over the treadle, a lamp has lit." : "It will come down once more, and rest."));
       } else if (e === "set") env.audio.thud();
       else if (e === "haul" && ride) env.audio.clack();
-      else if (e === "haul" && settle < 1e6) env.say(events.includes("wind") ? "The drum takes your weight. Up it goes." : "Up it goes again.");
+      else if (e === "wind" && !events.includes("haul")) env.say("The drum takes your weight. Up it goes.");
+      else if (e === "haul" && settle < 1e6) {
+        if (run.window) env.audio.clack(); // of itself, and it will be back: the ring says how soon
+        else env.say(events.includes("wind") ? "The drum takes your weight. Up it goes." : "Up it goes again.");
+      }
       else if (e === "ready") {
         // one low stroke: it hangs at the top, and will come again
         env.audio.bell(0.12, 196);
@@ -411,6 +425,10 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       env.audio.clack();
       click = 0.42;
     }
+    // the drum takes up its slack before it hauls: three teeth, a second apart
+    const left = run.st === "down" && run.window ? SHAFT.rest - run.t : 0, teeth = left ? Math.ceil(left) : 0;
+    if (teeth && teeth < 4 && teeth !== tooth && close < 16) env.audio.clack();
+    tooth = teeth;
     if (run.st === "up") looked = false;
     const stroke = run.st === "tell" ? Math.max(0, 1 - (run.t % SHAFT.stroke) / SHAFT.stroke) : 0;
     u.uLit.value = run.lit;
@@ -424,6 +442,8 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     if (ring) {
       if (run.warn > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.warn, { color: DANGER });
       else if (settle < 0.55) ring.show(0, x, floor, z, 0, SHAFT.r * (0.7 + settle * 1.6), 0, { color: DUST, alpha: 1 - settle / 0.55 }); // the dust it throws out
+      else if (over < 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.4 + over * 2.2), 0, { color: GOLD, alpha: 1 - over / 1.1 });
+      else if (run.window > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.window, { color: SAFE });
       else if (run.gold < 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.4 + run.gold * 2.2), 0, { color: GOLD, alpha: 1 - run.gold / 1.1 });
       else ring.hide();
       ring.mesh.rotation.x = TIP; // the floor falls away: level, its near half would be under it

@@ -9,7 +9,8 @@
  */
 
 /** `up`: how high in the shaft they are, as `lift` has it: above the floor they are in the cage. */
-export type Spot = { x: number; z: number; up?: number };
+/** `id`: whose place it is, so that somebody can be seen to go in at one side of the ring and out at the other. */
+export type Spot = { x: number; z: number; up?: number; id?: string };
 
 /** Local to the mine. The landing is where the Shift Below comes up (bosses/shift-below.ts, SHIFT_BELOW.x and .z). */
 export const LANDING = { x: -2.5, z: 61.4 } as const;
@@ -36,6 +37,12 @@ export const SHAFT = {
   /** how long it waits, with nobody by, before it is hauled up, and how long that takes */
   linger: 1.5,
   rise: 3,
+  /** until somebody has crossed it, it keeps time: this long on the floor, then up by itself, and the bells again. The way
+   *  over is safe from the fall to the next bell (rest + rise). After `falls` of them it stays down of its own accord */
+  rest: 5.5,
+  falls: 3,
+  /** in at one side of the ring and out at least this far off is a crossing */
+  across: 3.4,
   /** standing in the cage this long rings it up; let down with somebody in it, it takes this long, and falls on nobody */
   board: 0.8,
   lower: 3,
@@ -79,7 +86,7 @@ export const DEEP_STEP = { x: LANDING.x, z: LANDING.z - 2 } as const;
 
 /** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. lower: let down with a rider. */
 export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise" | "lower";
-export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met" | "set";
+export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met" | "set" | "cross";
 /** Somebody else down here, with the note their game sends of what they see. */
 export type Friend = Spot & { note?: unknown };
 const STATES: readonly CageState[] = ["sealed", "up", "tell", "fall", "down", "rise", "lower"];
@@ -111,6 +118,15 @@ export class ShaftRun {
   /** this haul is somebody's work on the treadle; nobody was under the cage when it last came down */
   private wound = false;
   private clear = true;
+  /** how often it has come down since somebody came near; and whether it has done with keeping time */
+  private falls = 0;
+  private held = false;
+  /** how long nobody has been by */
+  private idle = 0;
+  /** where each of those in the ring stepped into it; null for one who was struck there, or rode */
+  private went = new Map<string, Spot | null>();
+  /** who has just crossed */
+  crosser = "";
   /** where the haul up started from */
   private base = 0;
   private bells = 0;
@@ -151,6 +167,14 @@ export class ShaftRun {
       this.clear = true;
       this.lit = 0;
       this.met = false;
+      this.held = false;
+      this.falls = this.st === "down" ? 1 : 0;
+      this.idle = 0;
+      this.went.clear();
+    }
+    if (!by && this.st !== "lower") {
+      this.held = false;
+      this.falls = 0;
     }
     if (this.fresh < SETTLE) {
       this.fresh += dt;
@@ -163,6 +187,7 @@ export class ShaftRun {
         if ((this.st === "up" || this.st === "tell") && friends.some((p) => away(p) < SHAFT.near)) {
           this.go("down");
           this.lift = 0;
+          this.falls = 1;
         } else if (this.st === "up" && friends.some(onTreadle)) {
           // the cage hangs, and a friend is on the treadle: he has just wound it up
           this.gold = SHAFT.wave;
@@ -198,7 +223,7 @@ export class ShaftRun {
     else if ((this.st === "up" || this.st === "tell") && !this.carried && riders.some((p) => (p.up ?? 0) > 0.25)) {
       this.go("lower");
       this.gold = Infinity;
-    } else if (this.st === "up" && near) {
+    } else if (this.st === "up" && (near || (by && this.falls > 0 && !this.held))) { // once begun it can be watched from behind the line
       this.go("tell");
       this.bells = 0;
       this.gold = Infinity;
@@ -225,28 +250,38 @@ export class ShaftRun {
         this.clear = !players.some(under);
         this.stale = this.press > 0;
         this.carried = riders.length > 0;
+        this.falls++;
+        if (this.falls >= SHAFT.falls) this.held = true;
+        for (const p of players) if (p.id !== undefined && under(p)) this.went.set(p.id, null);
         this.go("down");
       }
     } else if (this.st === "down") {
       if (this.press === 1 && !this.stale) {
         this.haul(out);
-        this.wound = true;
+        this.wound = this.held = true;
         out.push("wind");
       } else if (this.aboard >= SHAFT.board) {
         this.haul(out);
         this.carried = true;
-      } else if (by) this.t = 0;
-      else if (this.t > SHAFT.linger) this.haul(out);
+      } else if (by) {
+        this.idle = 0;
+        if (!this.held && !riders.length && this.t >= SHAFT.rest) this.haul(out);
+      } else if ((this.idle += dt) > SHAFT.linger) this.haul(out);
     } else if (this.st === "lower") {
       const k = Math.min(1, this.t / SHAFT.lower);
       this.lift = 1 - k * k * (3 - 2 * k);
       if (k === 1) {
         out.push("set");
-        this.clear = this.carried = true;
+        this.clear = this.carried = this.held = true;
         this.stale = this.press > 0;
         this.go("down");
       }
     } else if (this.st === "rise") {
+      // going up by itself with somebody on the treadle: they have it from here
+      if (this.press === 1 && !this.held && this.falls > 0 && !this.carried) {
+        this.wound = this.held = true;
+        out.push("wind");
+      }
       const k = Math.min(1, this.t / SHAFT.rise);
       this.lift = this.base + (1 - this.base) * k * k * (3 - 2 * k);
       if (k === 1) {
@@ -258,18 +293,38 @@ export class ShaftRun {
         this.go("up");
       }
     }
+    this.cross(players, out);
     return out;
+  }
+
+  /** Somebody who has seen it come down, and goes over the ring from one side to the other unhurt, has the measure of it. */
+  private cross(players: readonly Spot[], out: ShaftEvent[]) {
+    for (const id of this.went.keys()) if (!players.some((p) => p.id === id)) this.went.delete(id);
+    for (const p of players) {
+      if (p.id === undefined) continue;
+      if (under(p)) {
+        if (inside(p)) this.went.set(p.id, null);
+        else if (!this.went.has(p.id)) this.went.set(p.id, { x: p.x, z: p.z });
+        continue;
+      }
+      const from = this.went.get(p.id);
+      this.went.delete(p.id);
+      if (!from || this.held || !this.falls || away(p) > SHAFT.near || Math.hypot(p.x - from.x, p.z - from.z) < SHAFT.across) continue;
+      this.held = true;
+      this.crosser = p.id;
+      out.push("cross");
+    }
   }
 
   /** What a friend who comes in now would have missed, in one small number; nothing while you are finding out yourself. */
   get note(): number | undefined {
     if (!this.seen || this.fresh < SETTLE || this.st === "sealed") return undefined;
-    const bits = [this.gold < Infinity, this.wound, this.clear, this.stale].reduce((n, b, i) => n + (b ? 8 << i : 0), 0);
-    return STATES.indexOf(this.st) + bits + 128 * Math.min(63, Math.round(this.t * 20));
+    const bits = [this.gold < Infinity, this.st === "rise" ? this.wound : this.held, this.clear, this.stale].reduce((n, b, i) => n + (b ? 8 << i : 0), 0);
+    return STATES.indexOf(this.st) + bits + 128 * Math.min(127, Math.round(this.t * 20));
   }
   /** Take things as a friend has them. False if his note is no note. */
   private take(note: unknown, out: ShaftEvent[]) {
-    if (typeof note !== "number" || !Number.isInteger(note) || note < 1 || note >= 128 * 64) return false;
+    if (typeof note !== "number" || !Number.isInteger(note) || note < 1 || note >= 128 * 128) return false;
     const st = STATES[note & 7];
     if (!st || st === "sealed") return false;
     const had = this.gold < Infinity;
@@ -279,7 +334,9 @@ export class ShaftRun {
     this.lift = st === "up" || st === "tell" ? 1 : 0;
     this.bells = Math.min(3, Math.floor(this.t / SHAFT.stroke) + 1);
     this.gold = note & 8 ? SHAFT.wave : Infinity;
-    this.wound = !!(note & 16);
+    this.held = !!(note & 16);
+    this.wound = this.held && st === "rise";
+    this.falls = st === "up" ? 0 : 1;
     this.clear = !!(note & 32);
     this.stale = !!(note & 64);
     if (this.stale) this.press = 1;
@@ -298,6 +355,11 @@ export class ShaftRun {
     if (this.st === "tell" || this.st === "fall") return 1;
     if (this.st === "down") return 0.75;
     return this.st === "rise" ? 1 - Math.min(1, this.t / SHAFT.rise) : 0;
+  }
+  /** 1..0: how much is left of the time to cross in, while it keeps time; 0 when there is nothing to time */
+  get window() {
+    if (this.held || !this.falls || (this.st !== "down" && this.st !== "rise")) return 0;
+    return Math.max(0, 1 - ((this.st === "rise" ? SHAFT.rest : 0) + this.t) / (SHAFT.rest + SHAFT.rise));
   }
   /** the treadle would do something now */
   get wants() {

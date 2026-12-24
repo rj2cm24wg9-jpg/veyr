@@ -18,7 +18,7 @@ test("until Bram falls it is held down and dark, however close you come", () => 
   assert.deepEqual([r.st, r.lift, r.lit, r.seal], ["sealed", 0, 0, 1]);
 });
 
-test("the way in: lamps ahead of you, three bells, then the fall, and a landing that stays put", () => {
+test("the way in: lamps ahead of you, three bells, then the fall, and round again until it has fallen three times", () => {
   const r = new ShaftRun();
   assert.deepEqual(run(r, 3, true, [mouth]), []);
   assert.equal(r.st, "up");
@@ -29,7 +29,9 @@ test("the way in: lamps ahead of you, three bells, then the fall, and a landing 
   run(r, 6, true, [hall]);
   assert.deepEqual(run(r, SHAFT.tell - 0.3, true, [by]), ["bell", "bell", "bell"]);
   assert.equal(r.lift, 1, "nothing has moved while the bells ring");
-  assert.deepEqual(run(r, 30, true, [by]), ["land"], "it falls once, not over and over");
+  const round: ShaftEvent[] = ["haul", "ready", "bell", "bell", "bell", "land"];
+  assert.deepEqual(run(r, 60, true, [by]), ["land", ...round, ...round], "the same each time, and not for ever");
+  assert.equal(SHAFT.falls, 3);
   assert.ok(r.landed);
 });
 
@@ -51,7 +53,8 @@ test("once everybody has gone, either way, it is hauled up and the lamps go out"
     const r = new ShaftRun();
     run(r, 1, true, [mouth]);
     run(r, 6, true, [by]);
-    assert.deepEqual(run(r, 8, true, [by, off]), [], "not while a friend is still beside it");
+    run(r, 30, true, [by, off]);
+    assert.deepEqual(run(r, 30, true, [by, off]), [], "once it rests, not while a friend is still beside it");
     assert.deepEqual(run(r, 8, true, [off]), ["haul", "ready"]);
     assert.deepEqual([r.st, r.lift], ["up", 1]);
     run(r, 8, true, [off]);
@@ -76,8 +79,9 @@ test("a reload finds it as Bram left it, and a fresh visit starts from the top",
   saved.step(DT, true, [mouth]);
   assert.deepEqual([saved.st, saved.lift, saved.lit], ["up", 1, 0]);
   saved.leave();
-  assert.deepEqual(run(saved, 6, true, [by]), ["wake"], "loaded beside it, or a friend is: it is down already and falls on nobody");
+  assert.deepEqual(run(saved, 5, true, [by]), ["wake"], "loaded beside it, or a friend is: it is down already and falls on nobody");
   assert.equal(saved.st, "down");
+  assert.deepEqual(run(saved, 7, true, [by]), ["haul", "ready", "bell", "bell", "bell", "land"], "and the bells come before its first fall");
   saved.leave();
   saved.step(DT, false, [mouth]);
   assert.deepEqual([saved.st, saved.seal], ["sealed", 1], "another world, where he still stands");
@@ -222,11 +226,13 @@ test("a friend who comes in late finds the line as the others have it", () => {
   const waits = new ShaftRun();
   run(waits, 8, true, [mouth]);
   run(waits, 6, true, [by]);
+  join(waits, { x: -2.5, z: 53.5 }); // while it still keeps time: the same for both, all the way round
+  run(waits, 40, true, [by]);
   assert.equal(join(waits, { x: -2.5, z: 53.5 }).bel.st, "down");
   const rings = new ShaftRun();
   run(rings, 8, true, [mouth]);
   run(rings, 1, true, [by]);
-  assert.deepEqual(join(rings, by).ev.filter((e) => e !== "wake"), ["bell", "land"], "the last bell, and the fall");
+  assert.deepEqual(join(rings, by).ev.filter((e) => e !== "wake"), ["bell", "land", "haul", "ready", "bell", "bell"], "the last bell, and the fall, and round again in step");
 
   // with no note to go by, a friend on the treadle under a hanging cage has wound it
   const guess = join(clean(), plate, false);
@@ -313,4 +319,109 @@ test("a friend who sees the ride begin late has the cage catch up with its rider
     }
     assert.ok(gap < 0.12, `${down ? "down" : "up"}: ${gap.toFixed(2)} of the shaft apart`);
   }
+});
+
+const west = { x: LANDING.x - 3, z: LANDING.z }, east = { x: LANDING.x + 3, z: LANDING.z };
+/** At a walk from one place to the next, round the cage where it stands in the way. */
+const walk = (r: ShaftRun, from: Spot, to: Spot, id = "me", speed = 3, others: Spot[] = []) => {
+  const ev: ShaftEvent[] = [], n = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / (speed * DT));
+  for (let i = 0; i <= n; i++) {
+    const p = { x: from.x + ((to.x - from.x) * i) / n, z: from.z + ((to.z - from.z) * i) / n, id }, off = Math.hypot(p.x - LANDING.x, p.z - LANDING.z);
+    if (off < 1.5) p.z = LANDING.z - Math.sqrt(1.5 ** 2 - (p.x - LANDING.x) ** 2);
+    ev.push(...r.step(DT, true, [p, ...others]));
+  }
+  return ev;
+};
+const ready = (at: Spot, id = "me") => {
+  const r = new ShaftRun();
+  run(r, 1, true, [mouth]);
+  assert.deepEqual(run(r, SHAFT.tell + SHAFT.fall + 0.2, true, [{ ...at, id }]).filter((e) => e !== "wake"), ["bell", "bell", "bell", "land"]);
+  return r;
+};
+
+test("the time to cross in: whole as it lands, gone as the bells ring, and long enough at a walk", () => {
+  const r = ready(west);
+  let was = r.window, open = 0;
+  assert.ok(was > 0.95);
+  for (; r.window > 0; open += DT) {
+    r.step(DT, true, [{ ...west, id: "me" }]);
+    assert.ok(r.window < was && r.warn === 0, "only ever less, and never while the red is up");
+    was = r.window;
+  }
+  assert.ok(Math.abs(open - SHAFT.rest - SHAFT.rise) < 0.3, String(open));
+  assert.ok((Math.PI * SHAFT.r) / open < 1.6, "metres a second, all the way round the cage");
+  run(r, 0.1, true, [{ ...west, id: "me" }]);
+  assert.equal(r.st, "tell", "then the bells");
+});
+
+test("a crossing: from one side to the other between the bells, once it has been seen to fall; then it rests", () => {
+  const r = ready(west);
+  assert.deepEqual(walk(r, west, east), ["cross"]);
+  assert.equal(r.crosser, "me");
+  assert.deepEqual([r.window, r.wants], [0, true], "nothing more to time, and the treadle waits");
+  assert.deepEqual(run(r, 30, true, [{ ...east, id: "me" }]), [], "it stays down");
+  // away over the line and back: it keeps time again
+  run(r, 8, true, [far]);
+  assert.deepEqual(run(r, 11.4, true, [{ ...west, id: "me" }]), ["bell", "bell", "bell", "land", "haul", "ready"]);
+
+  const rising = ready(west);
+  run(rising, SHAFT.rest + 0.2, true, [{ ...west, id: "me" }]);
+  assert.equal(rising.st, "rise");
+  assert.ok(walk(rising, west, east).includes("cross"), "under it as it goes up");
+  assert.deepEqual(run(rising, 30, true, [{ ...east, id: "me" }]), ["ready", "bell", "bell", "bell", "land"], "once more, and then it rests");
+});
+
+test("the treadle takes hold of a cage that is already going up by itself", () => {
+  const r = ready(west);
+  run(r, SHAFT.rest + 0.3, true, [{ ...west, id: "me" }]);
+  assert.equal(r.st, "rise");
+  assert.deepEqual(run(r, 6, true, [{ ...plate, id: "me" }]), ["wind", "ready", "clean"], "gold, and no more bells");
+  // trodden down before it even fell: it is not snatched away as it lands, and goes up in its own time as theirs
+  const early = new ShaftRun();
+  run(early, 1, true, [mouth]);
+  run(early, 1, true, [{ ...west, id: "me" }]);
+  assert.deepEqual(run(early, 14, true, [{ ...plate, id: "me" }]), ["bell", "land", "haul", "wind", "ready", "clean"]);
+});
+
+test("no crossing: in and out at one side, struck on the way, before it has been seen to fall, or carried", () => {
+  const back = ready(west);
+  assert.ok(!walk(back, west, { x: west.x + 1.2, z: west.z }).includes("cross"));
+  assert.ok(!walk(back, { x: west.x + 1.2, z: west.z }, west).includes("cross"));
+  assert.ok(back.window > 0, "it keeps time");
+
+  const hit = ready(west), under = { x: LANDING.x - 1.6, z: LANDING.z, id: "me" };
+  run(hit, SHAFT.rest + SHAFT.rise + SHAFT.tell + SHAFT.fall + 0.3, true, [under]);
+  assert.equal(hit.st, "down");
+  assert.ok(!walk(hit, under, east).includes("cross"), "struck");
+  assert.ok(walk(hit, east, west).includes("cross"), "but the next one counts");
+
+  const early = new ShaftRun();
+  run(early, 1, true, [mouth]);
+  assert.ok(!walk(early, west, east, "me", 6).includes("cross"), "straight over at the first bell");
+
+  const rides = ready(west);
+  for (const p of [LANDING, LANDING, MOUTH_STEP]) assert.ok(!run(rides, 0.2, true, [{ ...p, id: "me" }]).includes("cross"));
+});
+
+test("two together: each is timed for themselves, and one crossing brings it to rest for both", () => {
+  const ada = ready(west), bel = ready(west), wait = { ...west, id: "bel" };
+  for (const r of [ada, bel]) {
+    assert.deepEqual(walk(r, west, east, "ada", 3, [wait]), ["cross"]);
+    assert.equal(r.crosser, "ada");
+    assert.deepEqual(run(r, 20, true, [wait, { ...east, id: "ada" }]), []);
+  }
+  // and whoever comes late takes it from the note, as it stands
+  const late = new ShaftRun();
+  late.step(DT, true, [mouth, west], [{ ...west, note: ada.note }]);
+  assert.equal(late.window, 0);
+  const keeps = ready(west);
+  run(keeps, SETTLE - 2, true, [{ ...west, id: "ada" }]);
+  const joins = new ShaftRun();
+  joins.step(DT, true, [mouth, west], [{ ...west, note: keeps.note }]);
+  assert.ok(keeps.window > 0 && Math.abs(joins.window - keeps.window) < 0.03);
+});
+
+test("it can be learnt from behind the line: once it has begun, it goes round for whoever stands back and watches", () => {
+  const r = ready(west), watch = { x: LANDING.x, z: LANDING.z - (SHAFT.near + SHAFT.leave) / 2, id: "me" };
+  assert.deepEqual(run(r, 11.8, true, [watch]), ["haul", "ready", "bell", "bell", "bell", "land"]);
 });

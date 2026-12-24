@@ -37,7 +37,12 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
   const seeker: Seeker = { zone: hud.zone, items: hud.items, crowns: hud.crowns };
   // a tool you already carry: lead with the next rung instead of where to make a second one
-  const next = sel && !sel.up ? nextStep(sel.c.out, seeker, (id) => { const c = crafts.find((r) => r.id === id && r.locked); return c ? levelHint(c.level, hud) : null; }) : null;
+  let nextId = "";
+  const step = sel && !sel.up ? nextStep(sel.c.out, seeker, (id) => { nextId = id; const c = crafts.find((r) => r.id === id && r.locked); return c ? levelHint(c.level, hud) : null; }) : null;
+  // standing at its station already: "here", not the name of somewhere to walk to
+  const there = crafts.find((r) => r.id === nextId && r.can && r.station !== "hand");
+  const where = there && stationHint(there.station, hud.zone);
+  const next = step && where ? step.replace(` at ${where}`, " here") : step;
   // away from the station: which one to walk to (homestead pieces say their own piece)
   const goTo = sel && !sel.up && !sel.c.can && !sel.c.stationLock && !sel.c.stationNeed ? stationHint(sel.c.station, hud.zone) : null;
   // a homestead recipe locked only for want of the piece (a level or realm lock says so itself)

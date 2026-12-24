@@ -74,7 +74,7 @@ function favour(id: string): number[] {
   return s.rows;
 }
 
-function shape(id: string, bare = false): number[] {
+function shape(id: string, bare: boolean, plate: boolean): number[] {
   const s = new Shapes();
   if (id === "trk_hound_bell") {
     // Boe's red leather, a brass ring and the bell, hung from the belt at the origin: he was a very large hound
@@ -93,18 +93,22 @@ function shape(id: string, bare = false): number[] {
     s.rows.push(...favour(id)); // last, so that TrinketWear can find it
     return dusk(s.rows);
   }
-  collar(s, gem, lit, metal, id === "trk_home_ruby_amulet");
+  collar(s, gem, lit, metal, id === "trk_home_ruby_amulet", plate);
   return dusk(s.rows);
 }
 
 /** A livery collar: links of metal and enamel round the shoulders, over the cloak, the amulet before and its fellow stone behind. */
 // The two are told apart by their outline and not only their colour: silver is a narrow chain, a long drop and one slim ribbon;
 // gold, made later and dearer, is broad links, a six-sided jewel and a forked tail.
-function collar(s: Shapes, gem: P, lit: P, metal: P, rich: boolean) {
+function collar(s: Shapes, gem: P, lit: P, metal: P, rich: boolean, plate: boolean) {
   const N = 12, wide = rich ? 34 : 17, enamel = gem.map((c) => c * 0.62) as unknown as P; // enamel is duller than the stone it matches
   const at = (k: number): P => { const a = (2 * Math.PI * k) / N, front = Math.cos(a); return [Math.sin(a) * 178, 138 - 62 * front * front - (front < 0 ? 0 : 10 * front), front > 0 ? front * 172 : front * 196]; };
+  // a breastplate stands out below the shoulders and goes in to the neck above: the jewel hangs clear of the one, and the chain
+  // must follow the other, or it is seen to hang in the air when a heavy blow bends the hero forward
+  const lies: Record<number, [closer: number, lower: number]> = plate ? { 5: [0.7, 20], 6: [0.61, 26], 7: [0.64, 22], 8: [0.85, 10] } : {};
+  const lie = (k: number): P => { const [x, y, z] = at(k), [closer, lower] = lies[k] ?? [1, 0]; return [x, y - lower, z * closer]; };
   const out = (k: number): P => { const a = (2 * Math.PI * k) / N; return unit([Math.sin(a) * 0.45, 0.25 + 0.9 * Math.sin(a) ** 2, Math.cos(a)]); };
-  const edge = (k: number, side: number, up: number): P => { const t = unit([0, 1, 2].map((i) => at(k + 1)[i] - at(k - 1)[i]) as unknown as P), n = out(k); return along(at(k), [unit(cross(n, t)), side * wide], [n, up]); };
+  const edge = (k: number, side: number, up: number): P => { const t = unit([0, 1, 2].map((i) => at(k + 1)[i] - at(k - 1)[i]) as unknown as P), n = out(k); return along(lie(k), [unit(cross(n, t)), side * wide], [n, up]); };
   for (let k = 0; k < N; k++) {
     // silver is lost against a steel breastplate, so its chain carries an unbroken blue edge; gold can afford whole links
     const link = k % 2 ? enamel : metal, [top, foot] = rich ? [link, link] : [metal, enamel];
@@ -116,7 +120,7 @@ function collar(s: Shapes, gem: P, lit: P, metal: P, rich: boolean) {
   // the head of a mace slung on the back does not cover it
   for (const [k, w, h] of rich ? [[0, 40, 50], [N / 2 - 1.3, 56, 66]] : [[0, 34, 62], [N / 2 - 1.3, 48, 92]]) {
     // the one behind faces the player, not the sky: a heavy blow bends the hero well forward
-    const n = k ? unit([out(k)[0], 0.12, out(k)[2]]) : out(k), low = k ? along(at(k), [[0, -1, 0], h * 0.4], [n, 26]) : along(at(k), [[0, -1, 0], h + 6], [n, 6]), sides = rich && k ? 6 : 4;
+    const n = k ? unit([out(k)[0], plate ? 0.3 : 0.12, out(k)[2]]) : out(k), low = k ? along(at(k), [[0, -1, 0], h * 0.4], [n, plate ? 6 : 26]) : along(at(k), [[0, -1, 0], h + 6], [n, 6]), sides = rich && k ? 6 : 4;
     stone(s, low, n, sides, w * 1.3, h * 1.25, 9, metal, metal);
     stone(s, along(low, [n, 9]), n, rich && !k ? 5 : sides, w * 0.95, h * 0.95, 16, gem, lit);
     if (!k) continue;
@@ -141,9 +145,9 @@ function ring(s: Shapes, x: number, y: number, z: number, r: number, w: number, 
   stone(s, [x, y, z + r + 2], [0, 0, 1], 6, 11, 13, 11, gem, lit);
 }
 
-/** The mesh for a trinket, hung from its own origin; null when the item has no look. */
-export function trinketMesh(id: string, bare = false): THREE.Mesh | null {
-  return PLACES[id] ? facets(shape(id, bare), "worn:" + id, 0) : null;
+/** The mesh for a trinket, hung from its own origin; null when the item has no look. `plate`: worn over a breastplate. */
+export function trinketMesh(id: string, bare = false, plate = false): THREE.Mesh | null {
+  return PLACES[id] ? facets(shape(id, bare, plate), "worn:" + id, 0) : null;
 }
 
 type Body = { bones: Record<string, THREE.Object3D>; mesh: THREE.Object3D };
@@ -158,6 +162,7 @@ const PIVOT = new THREE.Vector3(...CUFF).divideScalar(1000);
 /** Keeps the worn trinket on whichever body is on screen. `update` runs once a frame, after the body is posed. */
 export class TrinketWear {
   private id = "";
+  private plate = false;
   private mesh: THREE.Mesh | null = null;
   private inHand: THREE.Mesh | null = null;
   private bared: THREE.Object3D | null = null;
@@ -172,8 +177,10 @@ export class TrinketWear {
   /** `hand`: the right hand drawn in first person, when there is one. */
   update(items: readonly { def: string; equipped: boolean }[], body: Body | null, skin: Skin, dt: number, hand: THREE.Object3D | null = null) {
     const id = items.find((i) => i.equipped && PLACES[i.def])?.def ?? "";
-    if (id !== this.id) this.take(id);
     const place = PLACES[id];
+    // over a breastplate the collar lies on the steel, not under it
+    const chest = place?.bone === "chest" ? armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])).chest : undefined, plate = !!chest && chest !== "leather";
+    if (id !== this.id || plate !== this.plate) this.take(id, plate);
     // the empty draw comes back the moment nothing is worn, or the painted body is not there to cover for it
     const bare = place && skin ? body?.mesh ?? null : null;
     if (bare !== this.bared) {
@@ -190,8 +197,6 @@ export class TrinketWear {
     if (place.swings) this.sway(dt);
     if (this.rest) this.hang(body.mesh);
     if (place.bone === "chest") {
-      // over a breastplate the collar lies on the steel, not under it
-      const chest = armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])).chest, plate = !!chest && chest !== "leather";
       this.mesh.scale.set(plate ? 1.04 : 1, 1, plate ? 1.3 : 1);
       this.mesh.position.y = plate ? 0.01 : 0;
       // it lies loose: the shoulders turn into a blow under it, where turning with them would lay its silk across the quiver
@@ -201,10 +206,11 @@ export class TrinketWear {
     if (this.inHand && hand && this.inHand.parent !== hand) hand.add(this.inHand);
   }
 
-  private take(id: string) {
+  private take(id: string, plate: boolean) {
     for (const m of [this.mesh, this.inHand]) { m?.removeFromParent(); m?.geometry.dispose(); }
     this.id = id;
-    this.mesh = id ? trinketMesh(id) : null;
+    this.plate = plate;
+    this.mesh = id ? trinketMesh(id, false, plate) : null;
     this.inHand = null;
     if (!this.mesh) return;
     this.mesh.position.set(...PLACES[id].at);

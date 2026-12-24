@@ -165,6 +165,25 @@ test("an amulet's jewel shows above a mace slung on the back, and still faces th
   }
 });
 
+test("over a breastplate the chain follows the steel in to the neck, and goes back when the plate comes off", () => {
+  for (const id of ["trk_home_sapphire_amulet", "trk_home_ruby_amulet"]) {
+    const w = new TrinketWear(), b = body(), s = skin(b);
+    // how far behind the spine the chain hangs, and the jewel (the links are the first twelve times four triangles)
+    const behind = (...defs: string[]) => {
+      w.update([id, ...defs].map((def) => ({ def, equipped: true })), b, s, 0.016);
+      let worn = 0; b.group.traverse((o) => { if (o.name.startsWith("worn:")) worn++; });
+      assert.equal(worn, 1);
+      const all = corners(b, () => 0), links = all.slice(0, 144).filter((v) => Math.abs(v.x) < 0.03 && v.z < 0);
+      return { chain: -Math.min(...links.map((v) => v.z)), jewel: -Math.min(...all.slice(144).map((v) => v.z)) };
+    };
+    const cloak = behind(), steel = behind("arm_steel_chest"), again = behind();
+    // the back of the plate is 13 cm from the spine at the neck and 25 cm below the shoulders
+    assert.ok(steel.chain > 0.14 && steel.chain < 0.2, `${id}: chain ${steel.chain.toFixed(3)} m behind the spine`);
+    assert.ok(steel.jewel > 0.25, `${id}: jewel ${steel.jewel.toFixed(3)} m`);
+    assert.deepEqual(again, cloak);
+  }
+});
+
 test("an amulet's silk keeps off the quiver when the shoulders turn into a blow", () => {
   for (const id of ["trk_home_sapphire_amulet", "trk_home_ruby_amulet"]) {
     const w = new TrinketWear(), b = body(), s = skin(b);

@@ -259,7 +259,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - thin leaves of the bed, broken and wandering, carry the stone where nothing has split it
  * - stepped ledges: a worn lip that takes the light and shade beneath it, broken from slab to slab (no pebbled picture here, or it punches holes)
  * - cracks close toward earth, and their edges are chipped, which only the near layers are fine enough to show
- * - a slab is shaded into its crack: all round on floors and roofs, which are rubble, but on walls only where the crack lives
+ * - a slab is shaded into its crack: all round on floors and roofs, which are rubble except where slate or basalt breaks its own way, but on walls only where the crack lives
  * - lamplight on the worn lip beside each crack, and shade that deepens toward its floor
  * - chips the pick has struck off: short scattered strokes, for a whole net of them turns rock into paving
  * - light painted on the hewn faces, from above on walls and from one side on floors and roofs: the lamp is at the eye, and shows no shape on a wall straight ahead
@@ -312,7 +312,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float over = smoothstep(split - soft, split + soft, in01);
         float tone = mix(digHash(n), digHash(n + 1.0), over), stony = mix(digHash(n + 57.0), digHash(n + 58.0), over);
         float seam = 1.0 - smoothstep(0.0, 0.05 + soft, abs(in01 - split));
-        float whole = vDigKind.x + vDigKind.z, wander = vDigN.x + vDigN.z > 0.0 ? 2.3 : 0.0;
+        float whole = vDigKind.x + vDigKind.z, bank = 2.3 * smoothstep(-0.2, 0.2, vDigN.x + vDigN.z), wander = bank * (1.0 - w.y);
         float posts = smoothstep(-0.45, 0.05, sin(vDigW.x * 1.9 + vDigW.z * 1.6 + wander + 1.3 * sin(vDigW.y * 1.9 + wander)) + 0.8 * sin(vDigW.y * 2.6 - vDigW.x * 0.9 + vDigW.z * 1.1 + wander) + (e.a - 0.4) * 1.2);
         float hews = 1.0 - vDigKind.y * mix(0.88, 0.8, w.y) - vDigKind.z * 0.97 * posts;
         vec3 rim = smoothstep(0.0, 0.34, min(vDigAt, 1.0 - vDigAt) * (1.0 + (e.a - 0.4) * 1.6));
@@ -397,7 +397,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
             cliff *= 1.0 + ply * close * ((f.a - 0.48) * 0.5 + (crumb.b - 0.5) * 0.4);
           }
           if (vDigKind.z * upright > 0.0) {
-            float walk = along + wander, sheaf = walk * 0.9 + 0.35 * sin(walk * 1.3) + 0.1 * sin(vDigW.y * 2.3), stand = floor(sheaf), sh = digHash(stand + 23.0);
+            float walk = along + bank, sheaf = walk * 0.9 + 0.35 * sin(walk * 1.3) + 0.1 * sin(vDigW.y * 2.3), stand = floor(sheaf), sh = digHash(stand + 23.0);
             float storey = vDigW.y * (0.55 + 0.5 * sh) + sh * 9.0 + (e.a - 0.4) * 0.1, tier = floor(storey), th = digHash(stand * 7.0 + tier * 3.0);
             float post = walk * (3.0 + 2.2 * th) + th * 7.0 + vDigW.y * (th - 0.5) * 0.9, across = fract(post), h = digHash(floor(post) + stand * 5.0 + tier * 11.0), cw = clamp(spread * 4.4, 0.015, 0.3);
             float drum = vDigW.y * (0.9 + 0.9 * h) + h * 7.0 + across * 0.1 + (e.a - 0.4) * 0.12, joint = fract(drum), broke = digHash(floor(drum) * 5.0 + floor(post) * 11.0 + tier);
@@ -420,9 +420,9 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
           }
           if (vDigKind.y * w.y > 0.01) {
             vec2 t = abs(fract(vec2(vDigW.x * 0.41 + vDigW.z * 0.17, vDigW.z * 0.47 - vDigW.x * 0.23)) - 0.5);
-            float lie = t.x * 7.0 + t.y * 6.0 + abs(fract(vDigW.x * 0.9 - vDigW.z * 0.7) - 0.5) * 1.1 + (e.a - 0.4) * 0.35 + (f.a - 0.48) * 0.12 * close, up = fract(lie), lw = clamp(spread * 6.0, 0.03, 0.5);
-            float ply = vDigKind.y * w.y * (1.0 - smoothstep(0.25, 0.5, lw)), h = digHash(floor(lie) + 41.0), worn = 0.15 + 0.85 * smoothstep(0.3, 0.6, digHash(floor(lie) * 5.0 + floor(vDigW.x * 0.41 + vDigW.z * 0.17 + 0.5) * 3.0 + floor(vDigW.z * 0.47 - vDigW.x * 0.23 + 0.5) * 11.0));
-            cliff *= 1.0 + ply * (h * 0.5 - 0.25 + 0.35 * worn * smoothstep(0.0, lw, up) * (1.0 - smoothstep(lw, lw + 0.12, up)) - 0.65 * worn * smoothstep(0.6, 1.0 - lw * 0.5, up) * (1.0 - smoothstep(1.0 - lw, 1.0, up)));
+            float lie = t.x * 7.0 + t.y * 6.0 + abs(fract(vDigW.x * 0.9 - vDigW.z * 0.7) - 0.5) * 1.1 + (e.a - 0.4) * 0.6 + (e.r - 0.5) * 0.25 + (f.a - 0.48) * 0.12 * close, up = fract(lie), lw = clamp(spread * 6.0, 0.03, 0.5);
+            float ply = vDigKind.y * w.y * (1.0 - smoothstep(0.25, 0.5, lw)), h = digHash(floor(lie) + 41.0), worn = 0.15 + 0.85 * smoothstep(0.0, 0.08, min(t.x, t.y)) * smoothstep(0.3, 0.6, digHash(floor(lie) * 5.0 + floor(vDigW.x * 0.41 + vDigW.z * 0.17 + 0.5) * 3.0 + floor(vDigW.z * 0.47 - vDigW.x * 0.23 + 0.5) * 11.0));
+            cliff *= 1.0 + ply * (h * 0.34 - 0.17 + 0.35 * worn * smoothstep(0.0, lw, up) * (1.0 - smoothstep(lw, lw + 0.12, up)) - 0.65 * worn * smoothstep(0.6, 1.0 - lw * 0.5, up) * (1.0 - smoothstep(1.0 - lw, 1.0, up)));
           }
           if (vDigKind.x * close > 0.0) {
             vec4 fleck = textureLod(uDigSoil, near * 9.0, log2(max(foot * 9.0 * float(textureSize(uDigSoil, 0).x), 1.0)));
@@ -455,7 +455,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-68";
+  mat.customProgramCacheKey = () => "dug-ground-69";
   return mat;
 }
 

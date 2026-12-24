@@ -64,6 +64,21 @@ export function fireMood(t: number) {
   return { burn: 1 + breath + leap, glow: 1 + breath * 0.6 + shiver };
 }
 
+/**
+ * What tells you of the camp from the west road, 60 m off, before you can make out a man in it. The game's smoke thins
+ * out at the treetops, so it is taken up twice more, leaning with the breeze as it goes, and stands over the wood.
+ */
+const plume = (a: Vector3) => [new Vector3(a.x + 1.3, a.y + 6, a.z + 0.6), new Vector3(a.x + 2.8, a.y + 10.5, a.z + 1.3)];
+/**
+ * Firelight caught in that smoke, fainter as it climbs; and, first, low and beyond the fire as you come by the road, a
+ * haze that the men at the fire stand dark against. All of it follows the dark, as the game's other glows do.
+ */
+const BEACON = [
+  { x: 4, y: 1.6, z: 0.4, size: 17, color: 0xc65e24 },
+  { x: 0.7, y: 4.2, z: 0.3, size: 12, color: 0xc05a20 },
+  { x: 1.8, y: 8, z: 0.8, size: 15, color: 0x9c4418 },
+];
+
 export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame) {
   const r = rng(916);
   for (let k = 0; k < 11; k++) {
@@ -86,10 +101,13 @@ export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame) {
   ctx.fires.push(anchor);
   ctx.smoke.push(smoke);
   ctx.glows.push({ x: anchor.x, y: anchor.y + 0.25, z: anchor.z, size: 5.5, color: 0xff8a38 });
+  const column = [smoke, ...plume(anchor)];
+  ctx.smoke.push(...column.slice(1));
+  for (const g of BEACON) ctx.glows.push({ x: anchor.x + g.x, y: anchor.y + g.y, z: anchor.z + g.z, size: g.size, color: g.color });
 
   let tended: Flame | null = null, warmth: FireWarmth | null = null;
   return {
-    smoke,
+    smoke: column,
     /** Finds the flame the game lit here and makes a campfire of it. Cheap to call every frame. */
     tend(root: Object3D, dt = 0, t = 0) {
       if (warmth?.parent !== root) root.add(warmth = new FireWarmth(anchor));

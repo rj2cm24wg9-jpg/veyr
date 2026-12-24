@@ -1090,7 +1090,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     for (const [x, z] of [[99.2, -86.4], [84.6, -74.2]] as const) barrel(ctx, W(x), z);
     for (const [x, z, lean] of [[93.8, -74.2, 0.1], [90.2, -76.4, -0.24]] as const) banditSack(put, ctx, F(x, z, x * 3), lean);
     // a stolen cart of quarry stone, and the stone they took as toll
-    cart(ctx, W(80.2), -79.0, Math.PI / 2 - 0.2);
+    cart(ctx, W(79.8), -74.4, Math.PI / 2 + 0.35); // clear of the road, so the fire is seen from it
     for (let k = 0; k < 5; k++) put(ctx, "stoneGrey", boxUV(0.9, 0.5, 0.6, 1, 1), F(103.6 + (k % 3) * 0.95, -84.6 + Math.floor(k / 3) * 0.7), 0, 0.25 + Math.floor(k / 3) * 0.5, 0, 0, k * 0.2, 0, 0xc0c0c0);
     col.box(W(104.6), -84.3, 3.0, 1.4, 0);
     // bedrolls
@@ -1619,7 +1619,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   }
 
   // only some chimneys smoke (it is a town, not a kiln); the bandits' fire always does
-  const smoke = ctx.smoke.filter((s, i) => i % 2 === 0 || s === campFire.smoke);
+  const smoke = ctx.smoke.filter((s, i) => i % 2 === 0 || campFire.smoke.includes(s));
 
   // ------------------------------------------------------------ places
   const regions: Record<string, [string, string]> = {

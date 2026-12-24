@@ -62,6 +62,10 @@ const BLOW = { push: 62, heavy: 1.75, far: 0.35, arc: 0.95, wide: 1.4, high: 1.1
 const WEIGHT: Record<string, number> = { fists: 0.5, dagger: 0.6, pick: 1, sword: 1, spear: 1, staff: 0.85, axe: 1.25, mace: 1.5, greatsword: 1.6 };
 /** How long one leans on a stack before it starts to go. */
 const PRESS = 0.3;
+/** The fastest somebody is carried along by what they stand on: anything quicker goes from under them. */
+const CARRY = 4;
+/** Nobody can see the yard's edge, so nothing is let fly against it: from this far inside it, going out is ever slower. */
+const EDGE = { from: 1.8, stop: 0.65 };
 const BEAT = 4, ORPHAN = 1.3, TICK = 0.1;
 
 export type YardEv = { k: "yd"; [key: string]: unknown };
@@ -534,7 +538,7 @@ export class YardProps {
       const s = this.stood, b = s && s.on >= 0 ? this.tumble.bodies[s.on] : null;
       // carried along by a stack that slides
       if (s && b) {
-        if (s.p) { const dx = b.p[0] - s.p[0], dz = b.p[2] - s.p[2]; me.x += dx; me.z += dz; s.x += dx; s.z += dz; }
+        if (s.p) { const dx = b.p[0] - s.p[0], dz = b.p[2] - s.p[2], k = Math.min(1, (CARRY * dt) / (Math.hypot(dx, dz) || 1)); me.x += dx * k; me.z += dz * k; s.x += dx * k; s.z += dz * k; }
         s.p = [...b.p];
       }
       const found = this.under(me.x, me.z, me.y), on = found && found.y > me.y - 0.3 ? found : null, pace = Math.hypot(me.vx ?? 0, me.vz ?? 0) / (this.stopped ? 1 - Math.exp(-10 * Math.max(dt, 1e-3)) : 1);
@@ -723,6 +727,13 @@ export class YardProps {
     if (mine) mine.spare = this.wait.size ? new Set([...this.spare, ...this.wait]) : this.spare;
     const follows = claims.map((c, i) => c.goal !== null && this.follow(i, c, dt));
     claims.forEach((c, i) => (t.held[i] = c.turn === 0 || c.keeper !== id || this.lift?.i === i));
+    bodies.forEach((b, i) => {
+      if (t.held[i] || t.rest[i]) return;
+      const x = b.p[0] - YARD_PROPS.x, z = b.p[2] - YARD_PROPS.z, d = Math.hypot(x, z) || 1, out = (b.v[0] * x + b.v[2] * z) / d, most = Math.max(0, YARD_PROPS.r - EDGE.stop - d) * 5;
+      if (d < YARD_PROPS.r - EDGE.from || out <= most) return;
+      b.v[0] -= (x / d) * (out - most);
+      b.v[2] -= (z / d) * (out - most);
+    });
     t.update(dt, who);
     if (stir || t.awake || follows.includes(true) || claims.some((c) => c.keeper === id && c.moving)) { this.block(); this.draw(); }
     if (me && this.self === me) this.haunt(me);
@@ -771,7 +782,7 @@ export class YardProps {
       const [i, turn, keeper, m, ...n] = row as [number, number, string, number, ...number[]];
       const c = Number.isInteger(i) ? this.claims[i] : undefined;
       if (!c || !Number.isInteger(turn) || turn === 0 || (turn | 0) !== turn || typeof keeper !== "string" || !keeper || keeper.length > 64 || !n.every((v) => typeof v === "number" && Number.isFinite(v))) continue;
-      const p: V = [YARD_PROPS.x + n[0] / 1000, this.base + n[1] / 1000, YARD_PROPS.z + n[2] / 1000], l = Math.hypot(...n.slice(3)), up = p[1] - this.ground(p[0], p[2]), high = Math.hypot(Math.max(LOFT.x0 - p[0], 0, p[0] - LOFT.x1), Math.max(LOFT.z0 - p[2], 0, p[2] - LOFT.z1)) < 1.5 ? LOFT.up + 1.4 : 1.8;
+      const p: V = [YARD_PROPS.x + n[0] / 1000, this.base + n[1] / 1000, YARD_PROPS.z + n[2] / 1000], l = Math.hypot(...n.slice(3)), up = p[1] - this.ground(p[0], p[2]), off = Math.hypot(Math.max(LOFT.x0 - p[0], 0, p[0] - LOFT.x1), Math.max(LOFT.z0 - p[2], 0, p[2] - LOFT.z1)), high = Math.max(1.8, LOFT.up + 1.4 - Math.max(0, off - 1.5) * 0.7); // one struck off the loft comes down some way out
       if (l < 1000 || Math.hypot(n[0], n[2]) > (YARD_PROPS.r + 0.5) * 1000 || up < 0.15 || up > high) continue;
       if (turn === c.turn ? keeper > c.keeper : !later(turn, c.turn)) { c.tell = true; continue; } // behind the times
       if (keeper === id && c.keeper === id && turn === c.turn) continue;

@@ -840,3 +840,59 @@ test("strike: whoever stands on a stack does not knock it from under themselves,
   play([c], 2);
   assert.ok(c.up > 1.5 && Math.abs(stackAt(c)[1] - h(12) - 1.1) < 0.03, `up ${c.up}`);
 });
+
+test("strike: driven at the yard's edge, a crate stays in and lies on the ground", () => {
+  for (let k = 22; k < 51; k += 2) for (const main of ["wpn_iron_mace", "wpn_iron_sword"]) for (const action of ["light1", "light2"]) for (const lunge of [2]) {
+    const a = (k / 24) * Math.PI, ux = Math.cos(a), uz = Math.sin(a), x = YARD_PROPS.x + ux * 6.2, z = YARD_PROPS.z + uz * 6.2;
+    const c = new Climber("a", x - ux, z - uz), b = c.yard.tumble.bodies[3];
+    Object.assign(b, { p: [x, h(x) + 0.325, z] });
+    play([c], 0.2);
+    for (let n = 0; n < 2; n++) {
+      const yaw = Math.atan2(b.p[0] - c.me.x, b.p[2] - c.me.z);
+      Object.assign(c.me, { yaw, main, action, hitDone: false });
+      play([c], 0.16);
+      // each blow carries them forward a little
+      Object.assign(c.me, { hitDone: true, vx: Math.sin(yaw) * lunge, vz: Math.cos(yaw) * lunge });
+      play([c], 0.21);
+      c.me.action = "none";
+      play([c], 0.38);
+    }
+    play([c], 8);
+    const low = b.p[1] - axes(b.q).reduce((m, v) => m + Math.abs(v[1]) * 0.325, 0) - h(b.p[0]);
+    assert.ok(!c.yard.tumble.awake && Math.abs(low) < 0.03, `${k} ${main}: ${low} off the ground`);
+    assert.ok(Math.hypot(b.p[0] - YARD_PROPS.x, b.p[2] - YARD_PROPS.z) < YARD_PROPS.r, `${k} ${main}: out of the yard`);
+  }
+});
+
+test("strike: a crate struck off the loft is followed all the way down by the other player", () => {
+  const a = new Climber("a", 13.7, 5.4), b = new Climber("b", 12, -2);
+  play([a, b], 0.5);
+  assert.ok(a.up > 2.8);
+  let gap = 0;
+  Object.assign(a.me, { yaw: Math.PI / 2, main: "wpn_iron_mace", action: "heavy", hitDone: false });
+  play([a, b], 0.2);
+  a.me.hitDone = true;
+  play([a, b], 2, () => { const c = b.yard.claims[6]; if (c.goal && c.moving) gap = Math.max(gap, c.heard); });
+  assert.ok(stackless(a) < 1, `it did not go over: ${stackless(a)}`);
+  assert.ok(gap < 0.2, `not heard for ${gap}`);
+  play([a, b], 6);
+  assert.ok(Math.hypot(...a.yard.tumble.bodies[6].p.map((v, i) => v - b.yard.tumble.bodies[6].p[i])) < 0.02);
+});
+const stackless = (c: Climber) => c.yard.tumble.bodies[6].p[1] - h(c.yard.tumble.bodies[6].p[0]);
+
+test("strike: a stack struck from under somebody lets them down without a jump sideways", () => {
+  for (const lag of [0.1, 0.3]) for (let k = 0; k < 12; k++) {
+    const t = (k / 12) * Math.PI * 2, a = new Climber("a", 12 + Math.sin(t) * 1.6, Math.cos(t) * 1.6), b = new Climber("b", 13.6, 0);
+    stacked([a, b], 12, 0);
+    b.dodge(-1, 0);
+    play([a, b], 1.5, undefined, lag);
+    if (b.up < 1.4) continue;
+    Object.assign(a.me, { yaw: Math.atan2(12 - a.me.x, -a.me.z), main: "wpn_iron_mace", action: "heavy", hitDone: false });
+    play([a, b], 0.1, undefined, lag);
+    a.me.hitDone = true;
+    let x = b.me.x, z = b.me.z, most = 0;
+    play([a, b], 3, () => { most = Math.max(most, Math.hypot(b.me.x - x, b.me.z - z)); x = b.me.x; z = b.me.z; }, lag);
+    assert.ok(most < 0.16, `${k * 30} degrees at ${lag}: ${most} in a frame`);
+    assert.ok(b.up < 1.2, `still up at ${b.up}`);
+  }
+});

@@ -71,7 +71,17 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
     api.use(uid);
   }, [hud.items, api]);
 
+  // once the new piece has landed, its row is brought fully into view (a phone list cuts the last one)
+  const list = useRef<HTMLDivElement>(null);
+  const made = useRef<typeof hud.items | null>(null);
+  useEffect(() => {
+    if (busy || !made.current || made.current === hud.items) return;
+    made.current = null;
+    list.current?.querySelector(".vm-craft.on")?.scrollIntoView({ block: "nearest" });
+  }, [busy, hud.items]);
+
   const craft = async (id: string, times: number) => {
+    made.current = hud.items;
     const recipe = crafts.find((c) => c.id === id);
     upgrade.current = recipe ? { before: hud.items, made: recipe.out, inputs: recipe.inputs.map((i) => i.id) } : null;
     setBusy(true);
@@ -98,7 +108,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
           </button>
         ))}
       </div>
-      <div className="vm-crafts vm-scroll">
+      <div className="vm-crafts vm-scroll" ref={list}>
         {shown.map((r) => {
           if (r.up) {
             const station = { ...r.u, cost: costLabel(r.u.inputs) };
@@ -180,7 +190,8 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {owned && DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
               {!done && <Needs inputs={sel.c.inputs} quantity={n} seeker={next ? undefined : seeker} />}
               {!owned && DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
-              {!walkFirst && !next && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : walk ?? `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
+              {/* carried and standing at its station: there is nowhere to send anyone */}
+              {!walkFirst && !next && !(owned && sel.c.can && sel.c.station !== "hand") && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : walk ?? `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
               {selLock && !home && !(lock && selLock.startsWith("Unlocks")) && <p className="vm-craft-where need">{selLock}</p>}
               {lock && !next && !lockFirst && <p className="vm-craft-where need vm-craft-earn">{lock.earn}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}

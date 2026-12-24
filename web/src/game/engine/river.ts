@@ -147,7 +147,7 @@ export class River {
       shader.fragmentShader = SKYLESS + shader.fragmentShader;
       fineWater(shader);
     };
-    this.material.customProgramCacheKey = () => `river5|${lowTier() ? 0 : 1}`;
+    this.material.customProgramCacheKey = () => `river6|${lowTier() ? 0 : 1}`;
     this.mesh = tag(new THREE.Mesh(riverGeometry(courses, heightAt), this.material), "water");
     this.mesh.name = "river";
     this.mesh.receiveShadow = true;
@@ -312,12 +312,16 @@ const FRAGMENT_FACE = /* glsl */ `{
     float net = 1.0 - abs(c.x * 0.8 + b.y * 0.7) - 0.35 * abs(a.x + a.y);
     outgoingLight += uWSunCol * pow(clamp(net, 0.0, 1.0), 5.0) * (1.0 - rDeep) * (1.0 - rDeep) * calm * 0.17 * rSun;
   #endif
-  outgoingLight = mix(outgoingLight, seen, fres) + glit;
+  // the last hand's breadth is a dark wet margin, not a bright line of sky
+  float margin = smoothstep(0.3, 0.04, rBed);
+  outgoingLight = mix(outgoingLight * (1.0 - 0.45 * margin), seen, fres * (1.0 - 0.8 * margin)) + glit * (1.0 - margin);
 
   // foam: lace at the waterline, white where the bed falls, a V behind each bridge pier, a ring round whatever stands in it
   float grain = 0.5 + 0.5 * (b.x * 0.75 + c.y * 0.65 + a.x * 0.35);
   float lap = rBed + (a.y * 0.5 + sin(uWTime * 0.9 + q.y * 0.55) * 0.35) * 0.075;
   float edge = smoothstep(0.2 + 0.16 * rBank.y, 0.03, lap) * smoothstep(-0.35, 0.25, rBank.y + rNook.x * 0.5);
+  // a quiet bank has no foam: only where the stream runs fast against it, and then in scraps
+  edge *= smoothstep(0.08, 0.5, vRBed.y) + 0.22 * smoothstep(0.25, 0.75, rNook.y + rBank.x * 0.6);
   float span = (vRPos.x - uPiers.x) / uPiers.z;
   float past = vRPos.z - uPiers.y, wake = 0.0;
   if (span > -0.5 && span < uPiers.w - 0.5 && past > -5.5 && past < 11.0) {
@@ -329,7 +333,7 @@ const FRAGMENT_FACE = /* glsl */ `{
   #ifdef W_FINE
     // threads of froth ride the stream; it gathers where the water is broken and thins to a net as it goes
     float veins = smoothstep(0.62, 0.95, 0.5 + a.x * 0.55 + b.x * 0.35) * smoothstep(0.1, 0.4, rBed) * 0.3 * min(vRSpeed, 1.5);
-    float cover = max(max(edge * 0.75, vRBed.y * 1.15 * smoothstep(0.25, 0.6, grain)), max(wake, max(rCollar * 0.9, wStanding(wV) * 0.85)));
+    float cover = max(max(edge * 0.75, vRBed.y * 1.15 * smoothstep(0.25, 0.6, grain)), max(wake, max(rCollar * 0.9, wStanding(wV) * 0.85 * smoothstep(0.22, 0.5, vRBed.x))));
     cover = max(cover, veins);
     float foam = wFroth(vec2(q.x, q.y * 0.75), vec2(0.0, t * 0.62), cover) * (0.45 + 0.5 * cover);
     // too far to see threads: only how much there is

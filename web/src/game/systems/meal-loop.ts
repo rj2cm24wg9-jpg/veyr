@@ -50,3 +50,15 @@ export function mealLine(stage: MealStage, full = false): MealLine {
     case "done": return { title: "A hot meal", sub: "Fed well, you mend half again as fast. Keep a roast for the road." };
   }
 }
+
+/**
+ * The first night by the fire: from the first hot meal until a night has passed, wolves will not strike a player inside
+ * the firelight. Step out of it and they are as they ever were.
+ */
+export const FIRELIGHT = 8;
+export type Vigil = { vigil?: boolean; dark?: boolean };
+/** Over once it has been night and is day again (a night's sleep does it). */
+export const vigilStep = (v: Vigil, night: boolean): Vigil =>
+  !v.vigil ? v : night ? (v.dark ? v : { vigil: true, dark: true }) : v.dark ? { vigil: false, dark: false } : v;
+/** `away`: metres from the fire, or null in another zone. */
+export const firelit = (v: Vigil, away: number | null) => !!v.vigil && away !== null && away < FIRELIGHT;

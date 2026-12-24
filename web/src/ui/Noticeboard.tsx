@@ -12,6 +12,7 @@ import { REACH, canRead } from "../game/world/noticeboard-sight";
 import { boardRead, markBoard, nextRead, capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { usePanelFocus } from "./usePanelFocus";
+import { noticeActionLabel } from "./noticeActionLabel";
 import "./noticeboard.css";
 
 /**
@@ -180,18 +181,18 @@ function Pinned({ n, onFollow, pick, take }: { n: Notice; onFollow: () => void; 
           ))}
         </ol>
       )}
-      {take && <button type="button" className="vm-mbtn vm-nb-take" onClick={take}>Take this work</button>}
+      {take && <button type="button" className="vm-mbtn vm-nb-take" onClick={take} aria-label={noticeActionLabel("take", n.title)}>Take this work</button>}
       {!live && n.state !== "done" && step && <p className="vm-nb-go">{n.gate || `${step.text}. ${step.where}`}</p>}
       <div className="vm-nb-foot">
         <span>{n.giver}</span>
         <span>{n.pay}</span>
       </div>
       {pick && (pick.on
-        ? <span className="vm-nb-track">On your objective line<button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(false)}>Put it back</button></span>
-        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(true)}>Show on objective line</button>)}
+        ? <span className="vm-nb-track">On your objective line<button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(false)} aria-label={noticeActionLabel("put", n.title)}>Put it back</button></span>
+        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(true)} aria-label={noticeActionLabel("show", n.title)}>Show on objective line</button>)}
       {live && n.taken && !pick && (n.tracked
         ? <span className="vm-nb-track">On your objective line</span>
-        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={onFollow}>Show on objective line</button>)}
+        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={onFollow} aria-label={noticeActionLabel("show", n.title)}>Show on objective line</button>)}
     </li>
   );
 }

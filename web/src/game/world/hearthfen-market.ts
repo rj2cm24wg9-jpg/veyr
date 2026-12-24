@@ -8,7 +8,7 @@ import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
 import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
-import { BOARD_FACES, buildBoard, buildTags, corrinStock, sideSigns } from "./hearthfen-stock.ts";
+import { BOARD_FACES, buildBoard, buildTags, corrinStock, groundBoards, postBoards } from "./hearthfen-stock.ts";
 import { SWAY_REACH, Sway, buildSway, type Hung } from "./hearthfen-sway.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
@@ -259,9 +259,9 @@ export function buildSigns(ctx: Ctx) {
   windfall.load(); // and the apples likewise
   const dot = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const;
   const apples = buildWindfall((m) => unpackMarket(m, lowTier()), dot, ctx.h, frame(ctx, MARKET.barrow), frame(ctx, MARKET.stall), windfall, [THANK_YOU[0] / SHEET.w, 1 - (THANK_YOU[1] + THANK_YOU[3]) / SHEET.h, THANK_YOU[2] / SHEET.w, THANK_YOU[3] / SHEET.h]);
-  // the chalkboard facing the counter's customers, then the sign end on to it for those coming along the stalls
-  const chalkAt = frame(ctx, MARKET.stall), chalk = [chalkAt, ...sideSigns(chalkAt)].map((on, i) =>
-    buildBoard([CHALK[0] / SHEET.w, 1 - (CHALK[1] + CHALK[3]) / SHEET.h, CHALK[2] / SHEET.w, CHALK[3] / SHEET.h], dot, on, corrinStock, i < 2));
+  // the chalkboard facing the counter's customers, then the same words under the market post and right of the stall
+  const chalkAt = frame(ctx, MARKET.stall), [px, pz, pyaw] = SIGNS.find((s) => s[3] === "trade")!, chalk = [chalkAt, ...postBoards(frame(ctx, { x: px, z: pz, yaw: pyaw })), ...groundBoards(chalkAt)].map((on, i) =>
+    buildBoard([CHALK[0] / SHEET.w, 1 - (CHALK[1] + CHALK[3]) / SHEET.h, CHALK[2] / SHEET.w, CHALK[3] / SHEET.h], dot, on, corrinStock, i === 0));
   parts.push(...chalk.map((c) => c.geo), apples.geo);
   const tags = buildTags([SOLD[0] / SHEET.w, 1 - (SOLD[1] + SOLD[3]) / SHEET.h, SOLD[2] / SHEET.w, SOLD[3] / SHEET.h], frame(ctx, MARKET.stall), closingOf(ctx));
   parts.push(tags.geo); // before what hangs: the frame below counts its pieces from the end

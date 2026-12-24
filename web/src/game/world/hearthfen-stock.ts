@@ -253,12 +253,14 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
   return { geo, corners: position.length / 3, fixed, pose };
 }
 
-/** Where the side sign hangs: off the left-hand post, out past the counter front, end on to it. */
-export const SIGN = { x: -1.43, y: 1.68, z: 1.57 } as const;
-/** The two boards of the side sign, one facing each way along the stall, as frames to hand to buildBoard.
- * Only the first is `hung`: its cords and arm are seen from both sides. */
-export const sideSigns = (on: Matrix4) => [-1, 1].map((way) =>
+/** Two boards back to back, as frames to hand to buildBoard: centred at x,y,z of `on`, turned by yaw. */
+const backToBack = (on: Matrix4, x: number, y: number, z: number, yaw: number, size: number, gap: number) => [0, Math.PI].map((turn) =>
   on.clone()
-    .multiply(new Matrix4().makeTranslation(SIGN.x, SIGN.y, SIGN.z))
-    .multiply(new Matrix4().makeRotationY((way * Math.PI) / 2))
-    .multiply(new Matrix4().makeTranslation(-BOARD.x, -BOARD.y, 0.012 - BOARD.z)));
+    .multiply(new Matrix4().makeTranslation(x, y, z))
+    .multiply(new Matrix4().makeRotationY(yaw + turn))
+    .multiply(new Matrix4().makeScale(size, size, size))
+    .multiply(new Matrix4().makeTranslation(-BOARD.x, -BOARD.y, gap / size - BOARD.z)));
+/** The same words under the MARKET signpost's plank, either side of the post, for those coming from the noticeboard. */
+export const postBoards = (post: Matrix4) => backToBack(post, 0, 0.75, 0, 0, 1.2, 0.125);
+/** And on the ground past the stall's right post, turned to those coming from that side. */
+export const groundBoards = (stall: Matrix4) => backToBack(stall, 3.05, 0.46, 1.2, 0.95, 1.2, 0.015);

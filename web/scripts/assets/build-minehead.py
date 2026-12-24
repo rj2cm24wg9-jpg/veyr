@@ -110,15 +110,13 @@ box("frame", (3.4, .1, 2.3), (0, 3.22, -.8), inner)
 box("frame", (3.1, 3.1, .05), (0, 1.55, .3), flat(DARK))
 for i in range(4): box("frame", (2.4, .07, .2), (0, .44 - i * .13, .2 - i * .34), lambda p, n: mixed(pale(p, n), rgb(DARK), (p.z + 1.1) / 1.6))
 
-# the cable: from the winch up over the wheel, and down through the roof of the mouth into the dark
+# the cable: down from the wheel through the roof of the mouth into the dark; the game runs the rest of it to wherever the winch stands
 WINCH = Vector((5.6, .95, -2.2))
 rod("frame", (-1.34, 6.75, .3), (-1.05, 3.2, -.6), .04, iron, 5)
-rod("frame", WINCH + Vector((-.3, .1, .15)), (1.3, 7.05, .3), .04, iron, 5)
 
 # the hand winch it runs to: the drum and its crank turn, and nobody is at them
 for s in (-1, 1):
-    beam("frame", WINCH + Vector((s * .62, -1.15, -.42)), WINCH + Vector((s * .62, .12, 0)), .14, .14, oak)
-    beam("frame", WINCH + Vector((s * .62, -1.15, .42)), WINCH + Vector((s * .62, .12, 0)), .14, .14, oak)
+    for z in (-.42, .42): beam("winch", (s * .62, -1.15, z), (s * .62, .12, 0), .14, .14, oak)
 rod("crank", (-.5, 0, 0), (.5, 0, 0), .24, lambda p, n: mixed(iron(p, n), rgb(PALE), .5 * (math.sin(p.x * 60) * .5 + .5)), 10)
 for s in (-1, 1): rod("crank", (s * .5, 0, 0), (s * .56, 0, 0), .36, iron, 10)
 for s in (-1, 1):
@@ -174,7 +172,7 @@ for name in ("frame", "glow"):
     vc = nt.nodes.new("ShaderNodeVertexColor"); vc.layer_name = "Color"
     nt.links.new(vc.outputs[0], b.inputs["Base Color"])
     mats.append(mat)
-AT = {"wheel": AXLE, "crank": WINCH, "tally": Vector((4.6, 0, -4)), "pick": Vector((-5.4, 0, -4))}
+AT = {"wheel": AXLE, "crank": WINCH, "winch": WINCH, "tally": Vector((4.6, 0, -4)), "pick": Vector((-5.4, 0, -4))}
 for name, bm in made.items():
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bm.transform(TO_BLENDER)
@@ -183,7 +181,7 @@ for name, bm in made.items():
     me.color_attributes.active_color = me.color_attributes["Color"]
     for m in mats: me.materials.append(m)
     ob = bpy.data.objects.new(name, me)
-    ob.location = TO_BLENDER @ (AT.get(name, Vector()) + (Vector((0, .33, 0)) if name in ("frame", "wheel", "crank") else Vector()))
+    ob.location = TO_BLENDER @ (AT.get(name, Vector()) + (Vector((0, .33, 0)) if name in ("frame", "wheel", "crank", "winch") else Vector()))
     bpy.context.scene.collection.objects.link(ob)
     ob.select_set(True)
     print("TRIANGLES", name, len(me.polygons), "GLOW", sum(p.material_index for p in me.polygons), "SIZE", [round(v, 2) for v in ob.dimensions])

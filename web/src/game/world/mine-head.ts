@@ -59,6 +59,8 @@ type Use = { x: number; z: number; r: number; zone: ZoneId; height: number; radi
 const X = ZONES.kingdom.ox, AT = { x: X + MINE_ENTRANCE.x, z: MINE_ENTRANCE.z + 1 };
 /** beside the way in, turned to it */
 const TALLY = { x: X + 114.6, z: 55.6, yaw: 0.35 };
+/** out where whoever comes up from the track sees it, square to them; its axle stands this high */
+const WINCH = { x: X + 119, z: 56.4, yaw: 0.35, axle: 0.98 };
 /** cold air: a glimmer deep in the mouth, and wisps that come out of it low over the ground */
 const WISPS = 9, REACH = 7.5;
 
@@ -117,7 +119,7 @@ export class OnwardRoad {
     return [...picks.map(board("over")), ...(b ? [
       ...b.leg.boards.map((k) => ({ x: X + b.leg.posts[k.post].x, z: b.leg.posts[k.post].z, line: k.line })).map(board("kingdom")),
       { x: TALLY.x, z: TALLY.z, r: 3, zone: "kingdom" as ZoneId, height: 1.5, radius: 0.9, label: () => "Read the tally board", act: () => (this.host.on() ? read(WORDS.tally)() : this.host.say(WORDS.sealed)) },
-      { x: AT.x + HELD.crank[0], z: AT.z + HELD.crank[2], r: 2.5, zone: "kingdom" as ZoneId, height: 1.2, radius: 0.9, label: () => (this.host.on() && this.tapped === null ? "Tap the winch" : null), act: () => { this.tapped = this.heard = 0; read(WORDS.tap)(); } },
+      { x: WINCH.x, z: WINCH.z, r: 2.6, zone: "kingdom" as ZoneId, height: 1.2, radius: 0.9, label: () => (this.host.on() && this.tapped === null ? "Tap the winch" : null), act: () => { this.tapped = this.heard = 0; read(WORDS.tap)(); } },
     ] : [])];
   }
 
@@ -136,7 +138,7 @@ export class OnwardRoad {
       col.circle(AT.x + s * 1.45, AT.z - 1.75, 0.22);
       col.circle(TALLY.x + s * 0.85 * Math.cos(TALLY.yaw), TALLY.z - s * 0.85 * Math.sin(TALLY.yaw), 0.16);
     }
-    col.circle(AT.x + HELD.crank[0], AT.z + HELD.crank[2], 0.75);
+    col.circle(WINCH.x, WINCH.z, 0.8);
     const leg = kingdomLeg((x, z) => !col.hit(X + x, z, 0.5));
     for (const p of leg.posts) col.circle(X + p.x, p.z, 0.24);
     const parts = partsOf(MINE_HEAD);
@@ -157,7 +159,12 @@ export class OnwardRoad {
       add(mergeGeometries([p.get("frame-frame")!, loose(p.get("tally-frame")!, "tally").applyMatrix4(tally)])!, this.host.flat, "head");
       b.warm = add(loose(p.get("tally-glow")!, "tally").applyMatrix4(tally), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), "nineteenth");
       b.wheel = add(loose(p.get("wheel-frame")!, "wheel"), this.host.flat, "wheel", HELD.wheel);
-      b.crank = add(loose(p.get("crank-frame")!, "crank"), this.host.flat, "crank", HELD.crank);
+      const foot = Math.min(...[[-0.7, 0], [0.7, 0], [0, -0.5], [0, 0.5]].map(([x, z]) => k.groundAt(WINCH.x + x, WINCH.z + z)));
+      const at = new THREE.Vector3(WINCH.x - AT.x, foot + WINCH.axle - head.position.y, WINCH.z - AT.z);
+      b.crank = add(loose(p.get("crank-frame")!, "crank"), this.host.flat, "crank", [at.x, at.y, at.z]);
+      b.crank.rotation.set(0, WINCH.yaw, 0, "YXZ");
+      // its stand, and the cable from its drum up over the wheel: still, so one draw
+      add(mergeGeometries([loose(p.get("winch-frame")!, "crank").rotateY(WINCH.yaw).translate(at.x, at.y, at.z), cable(at.clone().add(new THREE.Vector3(0, 0.2, 0.1)), new THREE.Vector3(1.25, HELD.wheel[1] + 0.35, 0.3))])!, this.host.flat, "winch");
       const cold = new THREE.InstancedMesh(halo(), glowing(), WISPS + 1);
       cold.name = "mine-cold";
       cold.frustumCulled = false;
@@ -252,5 +259,12 @@ export class OnwardRoad {
 
   /** for the checks */
   state = () => ({ stage: this.stage, since: this.since, tapped: this.tapped, heard: this.heard, wheel: this.built?.wheel?.rotation.z ?? null, crank: this.built?.crank?.rotation.x ?? null, posts: this.built?.leg.posts.map((p) => ({ x: p.x, z: p.z })) ?? [], ready: !!this.built?.cold });
+}
+/** old iron cable from one place to another, with what the packed parts carry */
+function cable(a: THREE.Vector3, b: THREE.Vector3): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(0.035, 0.035, a.distanceTo(b), 5, 1, true).deleteAttribute("uv");
+  g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize()), new THREE.Vector3(1, 1, 1)));
+  const n = g.attributes.position.count, c = new THREE.Color(0x5a4a42);
+  return g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
 }
 const UP = new THREE.Vector3(0, 1, 0);

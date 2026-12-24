@@ -157,8 +157,8 @@ try {
         assert.ok(w.ok, `to the tally board ${JSON.stringify(w)}`);
         await read(p, i, { x: OX + 114.6, z: 55.6 }, /tally board/, /still swinging/);
         await shot(p, i, "9-tally");
-        assert.ok((await p.walkTo(OX + 116.8 + i * 0.7, 56.4, { near: 0.7, timeout: 20000 })).ok, "to the winch");
-        await read(p, i, { x: OX + 116.6, z: 58.8 }, /Tap the winch/, /You knock three times/);
+        assert.ok((await p.walkTo(OX + 118.4 + i * 0.8, 54.3, { near: 0.7, timeout: 20000 })).ok, "to the winch");
+        await read(p, i, { x: OX + 119, z: 56.4 }, /Tap the winch/, /You knock three times/);
         await until(async () => (await p.V("onward")).heard >= 4, { timeout: 30000, every: 60 });
         await shot(p, i, "a-answer");
         assert.ok((await until(async () => said(p, /come back up the cable/), { timeout: 30000 })).ok, `P${i + 1} is answered`);

@@ -1,0 +1,77 @@
+// The lift in the Smugglers' Cut, both ways, for a character who has once stood clear of it: it comes down to you, carries you, and lets you off with the lamps lit behind. On a production build:
+// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720)
+import { mkdirSync } from "node:fs";
+import { arg, open } from "./lib/harness.mjs";
+import { caveWalker } from "./lib/caveWalk.mjs";
+import { CAVE_BY_ID } from "../src/game/data/caves.ts";
+import { ENDS } from "../src/game/world/cut-ride.ts";
+
+const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1";
+mkdirSync(out, { recursive: true });
+const t0 = Date.now(), c = CAVE_BY_ID.cave_smugglers;
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: desktop ? 1280 : 844, height: desktop ? 720 : 390, quality: "low", touch: !desktop, query: "?bench=1&seed=7&tier=low" });
+const { V, page } = h;
+let bad = 0;
+const check = (ok, what) => { if (!ok) bad++; console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${ok ? "ok  " : "FAIL"} ${what}`); };
+const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+const { X, SWORD, state, local, fights, awake, walk } = caveWalker(h, c.id, shot);
+const says = (t, timeout = 30_000) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout }).then(() => true, () => false);
+const look = async (x, z) => { const [a, b] = await local(); await V("face", Math.atan2(x - a, z - b), 0.05); };
+let calls = 0, tris = 0, shadow = 0;
+const count = async () => { const p = (await V("benchFrame")).passes; calls = Math.max(calls, p.main.calls); tris = Math.max(tris, p.main.tris); shadow = Math.max(shadow, p.shadow.tris); };
+/** Gets in at one end and out at the other, holding a key down all the way. */
+const ride = async (from, prompt, name) => {
+  const to = 1 - from, A = ENDS[from], B = ENDS[to];
+  await look(A.x, A.z);
+  check(await says(prompt), `it comes down and waits: "${prompt}"`);
+  await shot(`${name}-0-waits`);
+  const hp = (await state()).hp;
+  const inside = async () => { const [x, z] = await local(); return Math.hypot(x - A.x, z - A.z) < 1.2; };
+  for (let i = 0; i < 4 && !(await inside()); i++) { await page.keyboard.press("e", { delay: 150 }); await page.waitForTimeout(900); }
+  check(await inside(), "you are in the cage");
+  await page.keyboard.down("w");
+  let off = false;
+  for (let i = 1; i < 60 && !off; i++) {
+    if (i < 26 && i % 2) await shot(`${name}-${String(i).padStart(2, "0")}`);
+    if (i % 3 === 0) await count();
+    const [x, z] = await local();
+    off = Math.hypot(x - B.x, z - B.z) > 1.7 && Math.hypot(x - B.x, z - B.z) < 9;
+    if (!off) await page.waitForTimeout(250);
+  }
+  await page.keyboard.up("w");
+  const [x, z] = await local(), s = await state();
+  check(off && c.id === s.zone, `off at the other end, at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  check(s.hp >= hp && !(await awake()).length, `unhurt and unfollowed (${Math.round(s.hp)} health)`);
+};
+try {
+  await h.enter("Delver");
+  await V("soloXp", c.level[0]);
+  await V("wield", SWORD);
+  await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local"), "clear"));
+  await V("loadZone", c.id);
+  for (let k = 0; k < 2; k++) { await V("teleport", X, 1.6, c.id); await V("soloPlace"); await h.settle(3); }
+  fights.max = (await state()).hp;
+  await look(ENDS[1].x, ENDS[1].z);
+  await shot("0-mouth");
+  await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
+  await ride(1, "Ride the lift down", "1-down");
+  await shot("2-landing");
+  check(await walk([[-3.0, 79.2]]), "you can walk away from it");
+  await look(ENDS[0].x, ENDS[0].z); await page.waitForTimeout(800);
+  await shot("3-waiting-below");
+  await walk([[ENDS[0].x + 1.5, ENDS[0].z + 0.2]], async (x, z) => Math.hypot(x - ENDS[0].x, z - ENDS[0].z) < 2.08);
+  const told = says("Daylight. The lamps burn", 90_000);
+  await ride(0, "Ride the lift up", "4-up");
+  check(await told, "at the top you are told where you are and where next");
+  await look(0, 12); await page.waitForTimeout(1500);
+  await shot("5-lamps-behind");
+  check(await walk([[0, 1.9]]), "and out to the daylight");
+  check(calls <= 120 && tris <= 250_000 && !shadow, `inside the Low budget all the way (${calls} calls, ${tris} triangles, ${shadow} shadow)`);
+  check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);
+} catch (e) {
+  check(false, String(e).split("\n")[0]);
+  await shot("crash").catch(() => {});
+}
+await h.browser.close();
+console.log(bad ? `${bad} failed` : "all ok");
+process.exit(bad ? 1 : 0);

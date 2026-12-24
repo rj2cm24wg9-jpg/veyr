@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
+import { CUT_TOP } from "../src/game/world/cut-lamps.ts";
 import { CAVE_SKETCHES, CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY } from "../src/game/data/caveSketch.ts";
 
 const out = arg("out", "scripts/mp/.build/smugglers-landing");
@@ -39,6 +40,10 @@ try {
   if (!near) {
     await shot("0-mouth");
     await budget("at the mouth");
+    // the lift's other end: nothing to ride until you have been to the far one
+    await walk([[-0.2, 4.4]]); await look(CUT_TOP.x, CUT_TOP.z);
+    check(await says("Look down the shaft") && !(await says("Ride the lift", 1500)), "at the mouth the shaft is empty, and says so");
+    await shot("0-shaft");
     check(await walk(CUT_WAY.slice(1, 3)), "down the cable to the first hall");
     await look(CUT_WAY[3][0], CUT_WAY[3][1]); await page.waitForTimeout(1200);
     await shot("1-first-sign");

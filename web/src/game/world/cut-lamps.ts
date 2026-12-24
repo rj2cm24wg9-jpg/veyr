@@ -7,6 +7,9 @@ import { CUT_RING, CUT_WAY, CUT_WAY_LENGTH, cutWayPoint } from "../data/caveSket
 import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams, caveWays, ORE_ROCK } from "../data/caves.ts";
 import { distToPolyline } from "../engine/noise.ts";
 
+/** The other end of the lift: a pit head just inside the mouth, off to the side of the way in. */
+export const CUT_TOP = { x: -2.15, z: 4.5, yaw: Math.PI / 2 } as const;
+
 export type CutLamp = { x: number; z: number; /** metres back from the lift along the way */ out: number };
 
 /** Nearest the ring first. Beside the way and never in it, changing sides, clear of ore, finds and water. */

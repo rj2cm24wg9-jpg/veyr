@@ -513,7 +513,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
 
   const nodes = seamNodes(root, def.id as CaveId, groundAt);
   const here = () => players().filter((p) => p.zone === def.id && !p.dead);
-  const oreAt = solidOre(nodes, col, here);
+  const oreAt = solidOre(nodes, col, here), rockAt = caveWall((x, z) => L.inside(x - X, z), here);
   batch.build(root);
 
   // ---------------------------------------------------------------- dangers
@@ -528,10 +528,14 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
   if (gate) regions.outer = ["Out of the ash-wind", regions.r0[1]];
   void tierColor;
   return {
-    root, groundAt, ceiling, nodes, anchors: {}, interacts: lift?.interacts,
+    root, groundAt: lift ? (x, z) => groundAt(x, z) + lift.under(x - X, z) : groundAt, ceiling, nodes, anchors: {}, interacts: lift?.interacts,
     // ore stands to the roof as far as the camera goes: it comes in front of a deposit, never behind one
-    rock: { floor: (x, z) => (oreAt(x, z) ? Infinity : groundAt(x, z)), roof: (x, z) => overhead(x - X, z) },
-    blocked: caveWall((x, z) => L.inside(x - X, z), here),
+    rock: {
+      floor: (x, z) => { const w = lift?.walls(); return (w && Math.hypot(x - X - w.x, z - w.z) > w.r) || oreAt(x, z) ? Infinity : groundAt(x, z); },
+      // the shaft of the lift goes up through the roof
+      roof: (x, z) => lift?.walls()?.top ?? overhead(x - X, z),
+    },
+    blocked: (x, z) => !lift?.aboard() && rockAt(x, z),
     waterAt: (x, z) => (look.burns ? 0 : L.water(x - X, z)),
     surfaceAt: () => "stone",
     // a sight is named where it opens up in front of you, not back in the tunnel
@@ -547,7 +551,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
     update: (dt) => {
       hazardT = Math.max(0, hazardT - dt);
       const p = players().find((pl) => !pl.dead);
-      if (p && p.zone === def.id) { sight?.update(p.x - X, p.z); deeper?.update(p.x - X, p.z); hollow?.update(p.x - X, p.z, deeper!.full()); lift?.update(p.x - X, p.z, p.hp); }
+      if (p && p.zone === def.id) { sight?.update(p.x - X, p.z); deeper?.update(p.x - X, p.z); hollow?.update(p.x - X, p.z, deeper!.full()); lift?.update(p.x - X, p.z, p.hp, p === players()[0] ? p : null); }
       if (!p || hazardT > 0 || p.zone !== def.id) return;
       const lx = p.x - X;
       if (look.burns && L.water(lx, p.z) > 0.2) {

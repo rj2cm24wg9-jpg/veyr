@@ -8,7 +8,8 @@ import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { selfLit, type CaveLight, type CaveShell } from "./cave";
 import { Dressing, pieces } from "./caveKit";
-import { CUT_LAMPS, noteClear, stoodClear } from "./cut-lamps";
+import { CUT_LAMPS, CUT_TOP, noteClear, stoodClear } from "./cut-lamps";
+import { cutRide, ENDS, LENGTH, LENGTHS, type Rider } from "./cut-ride";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
 import type { ZoneInteract } from "./zone";
@@ -20,7 +21,8 @@ import type { ZoneInteract } from "./zone";
  * (play/bosses/shift-below.ts): three knocks, a ring that fills, and the drop. Once you have read the board you can knock back,
  * which calls it down on the ring you are standing in: get out, or be struck.
  * The first time you get clear, the lanterns on the floor (cut-lamps.ts) light one after another from the ring to the mouth, and
- * the board says where to go next: out, and east to the Lanternvein.
+ * the board says where to go next: out, and east to the Lanternvein. From then on the cage waits on the floor, at whichever end
+ * you are, and carries you between the landing and the mouth (cut-ride.ts).
  */
 const KIT = { landing: "/models/shared_prop_cutlift_a.glb", cage: "/models/shared_shift_cage_a.glb" } as const;
 const LAMP = 0xffa55a, PALE = 0xffd2a0, IRON = new THREE.Color(0x4a4442), ROPE = new THREE.Color(0x8a6c48);
@@ -39,7 +41,11 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   const sketch = CAVE_SKETCHES.find((s) => s.id === "farlanding")!, P = CUT_LIFT, floor = L.floor(P.x, P.z);
   const lights: CaveLight[] = [];
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
-  col.circle(ox + P.x, P.z, CUT_RING.pit);
+  const T = CUT_TOP, floors = [floor, L.floor(T.x, T.z)] as const, ride = cutRide(floors);
+  for (const e of ENDS) col.circle(ox + e.x, e.z, CUT_RING.pit, () => !ride.aboard());
+  /** the shaft that slides by, the dark over and under it, the two pit heads it hides, and the dark between the ends */
+  let shaft: THREE.Mesh | null = null, black: THREE.Mesh | null = null, heads: THREE.Mesh[] = [], blind: THREE.Mesh | null = null, hid: THREE.Object3D[] = [], wantsOn = false, high = 1, creak = 0;
+  const uLamp = { value: 0 }, uBlind = { value: 0 };
   for (const s of [-0.5, 0, 0.5]) col.circle(ox + CUT_TALLY.x + fz * s, CUT_TALLY.z - fx * s, 0.3);
   for (const s of CUT_SIGNS) col.circle(ox + s.x, s.z, 0.18);
   /** the cable keeps to one side of the way until it swings in over the pit */
@@ -63,7 +69,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   const uLit = { value: onward ? 999 : 0 }, uBeat = { value: -99 };
   let cage: THREE.Mesh | null = null, drum: THREE.Mesh | null = null, spin = 0;
   const axle = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
-  let last = 0, beat = -1, ready = true, passed = 0, knocked = 0, drop = -1, landed = false, read = false, inRing = false, under = 0;
+  let seen = false, last = 0, beat = -1, ready = true, passed = 0, knocked = 0, drop = -1, landed = false, read = false, inRing = false, under = 0;
   const begin = () => { drop = 0; ready = false; landed = false; inRing = false; called = false; knocked = 0; };
 
   const near = (x: number, z: number) => Math.max(0, 1 - Math.hypot(x - P.x, z - P.z) / EAR);
@@ -74,18 +80,31 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     audio.hiss(0.04, 1500, 0.12 * k, { q: 1.2 });
   };
 
+  /** the cage stands on the floor at that end, open */
+  const waits = (end: 0 | 1) => onward && drop < 0 && !!cage && !ride.aboard() && ride.end() === end && high < 0.05;
+
   return {
     sketch, lights,
     // what else the room holds stands clear of the pit, and of the view of it from the way in
-    spots: [[P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
+    spots: [[P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], [T.x, T.z], [T.x + 1.4, T.z], [T.x, T.z + 1.3], [T.x, T.z - 1.3], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
     inSight: (x: number, z: number) => inSight(sketch, x, z),
     interacts: [{
       x: ox + CUT_TALLY.x + fx * 0.8, z: CUT_TALLY.z + fz * 0.8, r: 2.2, label: () => "Read the tally board",
-      act: () => { read = true; say(onward ? "Fresh chalk under the tally: \"One stood clear. Follow the lamps out, then east.\" East is the Lanternvein, and the other end of this cable." : "\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
+      act: () => { read = true; say(onward ? "Fresh chalk under the tally: \"One stood clear. She will carry you now. Follow the lamps out, then east.\" East is the Lanternvein, and the other end of this cable." : "\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
     }, {
-      x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (read && drop < 0 && cage ? "Knock three times" : null),
+      x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (read && !onward && drop < 0 && cage ? "Knock three times" : null),
       act: () => { begin(); inRing = called = true; },
+    }, {
+      x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (waits(0) ? "Ride the lift up to the mouth" : null), act: () => { wantsOn = true; },
+    }, {
+      x: ox + T.x, z: T.z, r: CUT_RING.knock + 0.2, label: () => (waits(1) ? "Ride the lift down to the far landing" : !onward && !ride.aboard() ? "Look down the shaft" : null),
+      act: () => { if (onward) wantsOn = true; else say("A long way down, a lantern swings. The winding is done from the far end: nothing comes up until someone sends it."); },
     }] as ZoneInteract[],
+    aboard: ride.aboard,
+    /** How high the cage floor under the rider is, cave-local: everything that stands them on the ground asks for it. */
+    under: (x: number, z: number) => ride.under(x, z, DOWN + 0.08),
+    /** While the lift carries you: how far off the camera may stand, and the top of the shaft once that is all there is. */
+    walls: () => (ride.aboard() ? { x: ENDS[ride.end()].x, z: ENDS[ride.end()].z, r: ride.room(), top: ride.shaft()?.shut ? floors[ride.end()] + 6 : null } : null),
 
     build(root: THREE.Object3D, shell: CaveShell, glows: Glow[]) {
       const roof = (x: number, z: number) => shell.roofAt(x, z) - 0.4;
@@ -108,12 +127,29 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         const hold = (m: THREE.Mesh, name: string) => { m.name = name; m.castShadow = m.receiveShadow = true; root.add(m); return m; };
 
         const still = new Paint();
-        add(still, need(kit, "kerb"), at(P.x, floor - 0.17, P.z, P.yaw));
         for (const s of CUT_SIGNS) add(still, need(kit, "signpost"), at(s.x, L.floor(s.x, s.z) - 0.04, s.z, s.yaw));
         add(still, need(kit, "tally"), at(CUT_TALLY.x, L.floor(CUT_TALLY.x, CUT_TALLY.z) - 0.02, CUT_TALLY.z, CUT_TALLY.yaw));
         const hole = new THREE.PlaneGeometry(1.96, 1.96).rotateX(-Math.PI / 2).toNonIndexed();
-        still.piece(colours(hole, 0.012), at(P.x, floor + 0.06, P.z, P.yaw), shell.lightAt);
         hold(still.done(mat), "cut-landing");
+        heads = ENDS.map((e, i) => {
+          const d = new Paint();
+          add(d, need(kit, "kerb"), at(e.x, floors[i] - 0.17, e.z, e.yaw));
+          d.piece(colours(hole, 0.012), at(e.x, floors[i] + 0.06, e.z, e.yaw), shell.lightAt);
+          return hold(d.done(mat), "cut-head");
+        });
+        shaft = rockShaft(need(kit, "shaft"), uLamp);
+        black = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, fog: false }));
+        const lid = (y: number) => new THREE.PlaneGeometry(5.7, 5.7).rotateX(Math.PI / 2).translate(0, y, 0).getAttribute("position").array;
+        black.geometry.setAttribute("position", new THREE.Float32BufferAttribute([...lid(0.09), ...lid(6.4)], 3));
+        black.geometry.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]);
+        blind = tag(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+          transparent: true, depthTest: false, depthWrite: false, uniforms: { uBlind },
+          vertexShader: "void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }",
+          fragmentShader: "uniform float uBlind; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, uBlind); }",
+        })), "fx");
+        blind.frustumCulled = false;
+        blind.renderOrder = 999;
+        for (const [m, name] of [[shaft, "cut-shaft"], [black, "cut-shaft-dark"], [blind, "cut-blind"]] as const) { m.name = name; m.visible = false; root.add(m); }
 
         // the cage and the drum move, so each is a mesh of its own about its own middle, lit where it hangs
         const moving = (g: THREE.BufferGeometry, y: number, extra?: (d: Paint) => void) => {
@@ -144,8 +180,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       }, (err) => console.warn("cave_smugglers: the lift failed to load", err));
     },
 
-    /** Local player, cave-local, and the health they have. */
-    update(x: number, z: number, hp: number) {
+    /** Local player, cave-local, and the health they have; `rider` is the same player in world places, to be carried. */
+    update(x: number, z: number, hp: number, rider: Rider | null) {
       const t = WATER.uWTime.value, dt = Math.min(0.1, Math.max(0, t - last)), off = Math.hypot(x - P.x, z - P.z), here = cutWayAt(x, z);
       last = t;
       // a roll can carry you through it: only a blow that landed is told as one
@@ -156,7 +192,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         uLit.value = Math.min(999, was + LIGHTING * dt);
         for (const l of CUT_LAMPS) if (l.out > was && l.out <= uLit.value) audio.tone(520 + l.out * 5, 0.5, "sine", 0.03 * Math.max(0.25, 1 - l.out / 60), { attack: 0.004 });
         uBeat.value = (t % BEAT) * BEAT_RUN;
-        if (here > 20) deep = true;
+        if (ride.aboard()) deep = false;
+        else if (here > 20) deep = true;
         else if (deep && here >= 0 && here < 7) { deep = false; say("The last of the lamps. Outside, go east: the Lanternvein is at the far end of the cable."); }
       }
       // the pull: heard as it passes over you, and answered from the far end
@@ -169,7 +206,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
 
       // the drop: three knocks, the ring fills while the cage is hauled up, and down it comes
       if (off > AWAY) ready = true;
-      if (drop < 0 && ready && off < NEAR && cage && inSight(sketch, x, z)) begin();
+      if (!onward && drop < 0 && ready && off < NEAR && cage && inSight(sketch, x, z)) begin();
       let y = HANG, wind = jolt * 2;
       if (drop >= 0) {
         drop += dt;
@@ -199,13 +236,72 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           }
           else if (inRing) say("Out in time. It knocks, the ring fills, and then it falls.");
         }
-        if (back > WIND) { drop = -1; knocked = 3; uFill.value = uHot.value = 0; }
+        if (onward && back > 0) { drop = -1; high = 0; uFill.value = uHot.value = 0; }
+        else if (back > WIND) { drop = -1; knocked = 3; uFill.value = uHot.value = 0; }
       }
       uDust.value = Math.min(9, uDust.value + dt);
       spin += wind * dt;
+      if (onward && drop < 0) {
+        // it goes to whichever end you are nearer while neither is in sight, and comes down to you as you walk up
+        if (!ride.aboard() && z > 30 && z < 55) { ride.wait(z > 42 ? 0 : 1); high = 1; }
+        const e = ENDS[ride.end()], by = Math.hypot(x - e.x, z - e.z), was = high;
+        if (!seen) { seen = true; ride.wait(z > 42 ? 0 : 1); }
+        else if (high > 0 && by < NEAR + 2) {
+          high = Math.max(0, high - dt / 2.4);
+          wind = 3;
+          if (was === 1) { knock(0.7); audio.tone(74, 2.2, "sawtooth", 0.03, { to: 58, attack: 0.2 }); }
+          if (!high) { audio.thud(); uDust.value = ride.end() ? 9 : 0; }
+        }
+        y = DOWN + (HANG - DOWN) * high * high;
+        if (wantsOn && rider) {
+          rider.x -= ox;
+          if (ride.board(rider)) knock(1);
+          rider.x += ox;
+        }
+        wantsOn = false;
+        if (rider && ride.aboard()) {
+          rider.x -= ox;
+          const told = ride.step(rider, dt, DOWN + 0.08);
+          rider.x += ox;
+          if (told === "start") { knock(1); shake(0.12); audio.tone(70, 1.6, "sawtooth", 0.05, { to: 96, attack: 0.3 }); }
+          if (told === "stop") {
+            audio.thud(); shake(0.12); knock(0.6);
+            deep = false;
+            say(ride.end() ? "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein." : "The far landing. The lamps mark the way back, and the lift will wait.");
+          }
+          if (ride.moving()) {
+            wind = 6;
+            jolt = 0.12;
+            creak += dt;
+            if (creak > 0.88) { creak = 0; audio.tone(150 + 40 * Math.sin(t * 3), 0.18, "triangle", 0.035, { to: 110 }); audio.hiss(0.12, 480, 0.03, { to: 300 }); }
+          }
+          y = DOWN + ride.lifted();
+        }
+      }
+      const s = ride.shaft(), end = ride.end();
+      uBlind.value = ride.dark();
+      if (blind) blind.visible = uBlind.value > 0.01;
+      if (shaft && black && cage) {
+        // the cave stands still, so while the rock goes by it is put away: its own meshes, not who is in it
+        if (s?.shut && !hid.length) {
+          const kept: THREE.Object3D[] = [shaft, black, cage, blind!];
+          hid = shaft.parent!.children.filter((o) => (o as THREE.Mesh).isMesh && o.visible && !kept.includes(o));
+          for (const o of hid) o.visible = false;
+        } else if (!s?.shut && hid.length) { for (const o of hid) o.visible = true; hid = []; }
+        if (!s?.shut) heads.forEach((m, i) => { m.visible = !s || i !== end || (end ? s.foot + LENGTH * LENGTHS < 4.7 : s.foot > 0.6); });
+        shaft.visible = !!s;
+        black.visible = !!s?.shut;
+        if (s) {
+          shaft.position.set(ox + ENDS[end].x, floors[end] + s.foot, ENDS[end].z);
+          black.position.set(ox + ENDS[end].x, floors[end], ENDS[end].z);
+          shaft.rotation.y = black.rotation.y = ENDS[end].yaw;
+          uLamp.value = floors[end] + y + 1.9;
+        }
+      }
       if (cage) {
-        cage.position.y = floor + y + jolt * 0.05 * Math.sin(t * 46);
-        cage.rotation.set(Math.sin(t * 1.1) * 0.012 + jolt * 0.03 * Math.sin(t * 31), 0, Math.sin(t * 0.83) * 0.016);
+        cage.position.set(ox + ENDS[end].x, 0, ENDS[end].z);
+        cage.position.y = floors[end] + y + jolt * 0.05 * Math.sin(t * 46);
+        cage.rotation.set(Math.sin(t * 1.1) * 0.012 + jolt * 0.03 * Math.sin(t * 31), ENDS[end].yaw - P.yaw, Math.sin(t * 0.83) * 0.016);
       }
       drum?.quaternion.setFromAxisAngle(axle, spin);
     },
@@ -234,6 +330,34 @@ function colours(g: THREE.BufferGeometry, grey = 1) {
   for (let i = 0; i < n; i++) out.set(c ? [c.getX(i), c.getY(i), c.getZ(i)] : [grey, grey, grey], i * 3);
   g.setAttribute("color", new THREE.Float32BufferAttribute(out, 3));
   return g;
+}
+
+/** The shaft, lengths of it stacked, lit by nothing but the lamp in the cage as it passes. */
+function rockShaft(length: THREE.BufferGeometry, uLamp: { value: number }) {
+  const p = length.getAttribute("position"), c = length.getAttribute("color"), n = length.getAttribute("normal"), pos: number[] = [], tint: number[] = [], out: number[] = [];
+  for (let k = 0; k < LENGTHS; k++) for (let i = 0; i < p.count; i++) {
+    pos.push(p.getX(i), p.getY(i) + k * LENGTH, p.getZ(i));
+    tint.push(c.getX(i), c.getY(i), c.getZ(i));
+    out.push(n.getX(i), n.getY(i), n.getZ(i));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("aTint", new THREE.Float32BufferAttribute(tint, 3));
+  g.setAttribute("aFace", new THREE.Float32BufferAttribute(out, 3));
+  return tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { uLamp },
+    vertexShader: `attribute vec3 aTint; attribute vec3 aFace; uniform float uLamp; varying vec3 vTint; varying vec3 vTo; varying vec3 vFace;
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vTint = aTint; vFace = aFace; vTo = vec3(-position.x, uLamp - w.y, -position.z);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `varying vec3 vTint; varying vec3 vTo; varying vec3 vFace;
+      void main(){
+        float d = length(vTo), k = (0.3 + 0.7 * abs(dot(normalize(vFace), vTo / d))) * 11.0 / (1.6 + d * d);
+        gl_FragColor = vec4(vTint * (vec3(1.0, 0.6, 0.3) * k + vec3(0.05, 0.045, 0.07)), 1.0);
+      }`,
+  })), "prop");
 }
 
 type Line = { p: THREE.Vector3; s: number }[];

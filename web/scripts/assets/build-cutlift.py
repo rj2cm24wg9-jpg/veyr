@@ -2,7 +2,7 @@
 
 Run:  blender --background --python web/scripts/assets/build-cutlift.py -- web/public/models
 
-  shared_prop_cutlift_a.glb   kerb (the fenced head of the pit), signpost, tally, and a hanging lantern with its glass
+  shared_prop_cutlift_a.glb   kerb (the fenced head of the pit), signpost, tally, a hanging lantern with its glass, and a length of the shaft
 
 Contract (world/cutLift.ts): metres, +Y up and +Z forward in glTF, each piece's foot on its own origin. No textures:
 COLOR_0 is the paint; the lettering is laid on by the game. The boards' faces stand clear at z = 0.09 (signpost,
@@ -106,7 +106,32 @@ for part in (n, g):
     bmesh.ops.translate(part.bm, verts=part.bm.verts, vec=(0, 0, 0.5))
 lantern, glass = n.done("lantern"), g.done("glass")
 
-PIECES = (kerb, signpost, tally, lantern, glass)
+# ---- 1.5 m of the shaft, seen from inside: hewn rock behind a timber set. Lengths stack, so its top edge is its bottom edge again
+w = Part()
+HALF, TALL, N = 2.65, 1.5, 5  # room for the camera to stand off the cage
+ROCK = (0.105, 0.085, 0.082)
+cut = [[rnd.uniform(-0.26, 0.06) for _ in range(4 * N)] for _ in range(2)]
+def hewn(i, j):
+    i %= 4 * N
+    side, u = divmod(i, N)
+    along, out = -HALF + 2 * HALF * u / N, HALF + (cut[j % 2][i] if u else 0)
+    x, y = ((along, -out), (out, along), (-along, out), (-out, -along))[side]
+    return (x, y, TALL * j / 2)
+for i in range(4 * N):
+    for j in range(2):
+        a, b, c, d = (w.bm.verts.new(hewn(*q)) for q in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)))
+        for tri in ((a, b, c), (a, c, d)):  # facing in
+            w.bm.faces.new(tri)
+        w._paint((a, b, c, d), ROCK, 0.45)
+for s in (-1, 1):
+    w.box(I, (2 * HALF - 0.1, 0.17, 0.2), (0, s * (HALF - 0.2), 0.75), OAK, 0.02)
+    w.box(I, (0.17, 2 * HALF - 0.5, 0.18), (s * (HALF - 0.2), 0, 0.75), PALE, 0.02)
+    for t in (-1, 1):
+        w.box(I, (0.15, 0.15, TALL), (s * (HALF - 0.21), t * (HALF - 0.21), TALL / 2), DARK)
+    w.rod((s * 0.92, 0, 0), (s * 0.92, 0, TALL), 0.035, RUST, 5)
+shaft = w.done("shaft")
+
+PIECES = (kerb, signpost, tally, lantern, glass, shaft)
 for o in PIECES:
     o.select_set(True)
 path = os.path.join(out_dir, "shared_prop_cutlift_a.glb")

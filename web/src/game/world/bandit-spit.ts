@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, Vector3, type Material, type Object3D } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, Color, CylinderGeometry, Group, IcosahedronGeometry, Mesh, Vector3, type Material, type Object3D } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { tint } from "../engine/kit.ts";
 import { rng } from "../engine/noise.ts";
@@ -37,6 +37,28 @@ function turning(roast: BufferGeometry | null) {
   return mergeGeometries(parts)!;
 }
 
+const COALS = 28;
+/** Coals raked out under the joint: ash worn away into the earth, a glow at the heart, and burnt lumps heaped over it so that it shows between them. */
+function coalBed(put: typeof Put, ctx: Ctx, f: Frame, r: () => number) {
+  const ash = new CylinderGeometry(0.34, 0.56, 0.07, 18, 1, true), p = ash.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), worn = 1 + 0.07 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 5);
+    p.setXYZ(i, x * worn * 0.85, p.getY(i), z * worn * 1.2);
+  }
+  ash.computeVertexNormals();
+  const earth = new Color(0x5f5232), soot = new Color(0x2a2620);
+  tint(ash, (_x, y) => (y > 0 ? soot : earth));
+  put(ctx, "flat", ash, f, 0, 0.03, 0.15, 0, 0, 0, 0xffffff, false);
+  put(ctx, "ember", new CircleGeometry(0.36, 14).rotateX(-Math.PI / 2).scale(0.8, 1, 1.2), f, 0, 0.066, 0.15, 0, 0, 0, 0xffffff, false);
+  // laid round and round from the middle, evenly, and no two alike
+  for (let k = 0; k < COALS; k++) {
+    const q = k * 2.39996 + r() * 0.4, far = Math.sqrt((k + 0.5) / COALS), s = 0.085 + r() * 0.035;
+    // the stub of a branch, burnt through: longer than thick, lying more or less flat
+    const lump = new BoxGeometry(s * 1.55, s * 0.8, s, 1, 1, 1).rotateX(r() * 1.6).rotateZ((r() - 0.5) * 0.8);
+    put(ctx, "flat", lump, f, Math.cos(q) * far * 0.31, 0.115 - far * far * 0.035, 0.15 + Math.sin(q) * far * 0.46, 0, r() * 6, 0, r() < 0.25 ? 0x57504a : 0x241f1c, false);
+  }
+}
+
 /**
  * A spit over raked coals beside the bandits' fire, and the log its turner sits on. The forks, coals and log join the
  * camp's own meshes; what turns is one small mesh more, paid for by the weapon he puts down to turn it (fire-warmth.ts).
@@ -48,12 +70,10 @@ export function buildBanditSpit(put: typeof Put, ctx: Ctx, f: Frame, material: M
     put(ctx, "bark", new CylinderGeometry(0.05, 0.065, 1.12, 6), f, 0, 0.46, z, 0, 0, 0, 0x5a4a3a);
     for (const s of [-1, 1]) put(ctx, "bark", new CylinderGeometry(0.03, 0.045, 0.28, 5), f, s * 0.08, 1.08, z, 0, 0, -s * 0.55, 0x5a4a3a);
   }
-  put(ctx, "bark", new CylinderGeometry(0.4, 0.52, 0.05, 9).scale(0.85, 1, 1.35), f, 0, 0.02, 0.15, 0, 0, 0, 0x3a3532, false);
-  for (let k = 0; k < 12; k++) {
-    const q = r() * Math.PI * 2, out = Math.sqrt(r()), s = 0.03 + r() * 0.035;
-    put(ctx, "ember", new IcosahedronGeometry(s, 0).scale(1.3, 0.7, 1), f, Math.cos(q) * out * 0.27, 0.06, 0.15 + Math.sin(q) * out * 0.46, 0, q, 0, 0xffffff, false);
-  }
-  put(ctx, "bark", new CylinderGeometry(0.17, 0.19, 1.05, 8).rotateZ(Math.PI / 2), f, 0, 0.17, -1.88, 0, 0.12, 0, 0x6a5644);
+  coalBed(put, ctx, f, r);
+  put(ctx, "bark", new CylinderGeometry(0.17, 0.19, 1.05, 12).rotateZ(Math.PI / 2), f, 0, 0.17, -1.88, 0, 0.12, 0, 0x7a6450);
+  // its sawn ends, pale
+  for (const s of [-1, 1]) put(ctx, "bark", new CircleGeometry(0.155, 12).rotateY((s * Math.PI) / 2).translate(s * 0.53, 0, 0), f, 0, 0.17, -1.88, 0, 0.12, 0, 0xb09468, false);
   const coals = f.at(0, 0.25, 0.15);
   ctx.glows.push({ x: coals.x, y: coals.y, z: coals.z, size: 2.6, color: 0xc04a18 });
   // and a haze past the turner as you come by the west road, for his shape to show against

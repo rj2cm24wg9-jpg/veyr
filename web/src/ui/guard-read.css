@@ -83,7 +83,7 @@ body:has(.vm-guard-read.is-open):not(:has(.vm-cue-live.is-now)) .vm-attack { box
 /* what the boss is about now: its call can be lost above the screen, so this line is as large as its name */
 .vm-hud .vm-boss-phase { color: #efcb80; font: 600 var(--fs-body-s)/17px var(--font-body); letter-spacing: 0.03em; }
 .vm-hud .vm-boss-bar { background: #14100d; box-shadow: 0 0 0 1px #14100d, 0 0 0 2px var(--sk-line-hi); }
-.vm-hud .vm-boss-bar i { background: #b8463a; }
+.vm-hud .vm-boss-bar i { background: linear-gradient(180deg, #d95f4a, #b8463a); }
 .vm-hud .vm-boss-bar .pip { background: #f0d8a0; box-shadow: 0 0 0 1px #14100d; }
 @media (max-width: 900px), (max-height: 460px) { .vm-hud .vm-boss { box-shadow: 0 0 4px 3px var(--under); } }
 

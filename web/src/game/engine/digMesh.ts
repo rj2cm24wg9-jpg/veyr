@@ -57,29 +57,35 @@ export function squareOpen(f: DigField, a: number, b: number) {
 const W = N + LIGHT_REACH * 2;
 /** Room to look a piece over in, used again for every piece: what `daylight` returns holds only until it is next called. */
 const SUN = new Float32Array(W ** 3), GLOW = new Float32Array(W ** 3), MARK = new Uint8Array(W ** 3), LINE = new Int32Array(W ** 3);
+/** How high the ground stands in and around that room, as far off as `daylit` looks. */
+const T = W + 16, TOPS = new Float32Array(T ** 2);
 /** In MARK: somebody changed this block; somebody can have come to this open one. In SUN, less than nothing: rock. */
 const CHANGED = 1, FOUND = 2, ROCK = -2;
 /** Where a block's neighbours are in those: the six it shares a face with first, then those it only touches. */
 const NEXT = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((c) => [a, b, c]))).filter((d) => d.some(Boolean))
   .sort((p, q) => Math.hypot(...p) - Math.hypot(...q)).map(([a, b, c]) => (a * W + b) * W + c);
 /**
- * Daylight in the open blocks in and around a piece: 1 under the sky, fading with every block of the way in. `shut` tells
+ * Daylight in the open blocks in and around a piece: 1 under the open sky, less down a narrow shaft, fading with every block of the way in. `shut` tells
  * an open block of a hollow nobody has broken into yet: it is all inside the rock looked at, so nobody can see it.
  */
 export function daylight(f: DigField, [pi, pj, pl]: Piece) {
   const i0 = pi * PIECE - 1 - LIGHT_REACH, j0 = pj * PIECE - 1 - LIGHT_REACH, l0 = pl * PIECE - 1 - LIGHT_REACH;
   const at = (i: number, j: number, l: number) => ((i - i0) * W + (j - j0)) * W + (l - l0);
-  SUN.fill(-1); GLOW.fill(0); MARK.fill(0);
-  const edge: number[] = [], lamps: number[] = [];
+  SUN.fill(-1); GLOW.fill(0); MARK.fill(0); TOPS.fill(NaN);
+  const edge: number[] = [], dim: number[] = [], lamps: number[] = [];
+  const top = (i: number, l: number) => {
+    const k = (i - i0 + 8) * T + l - l0 + 8, y = TOPS[k];
+    return y === y ? y : TOPS[k] = f.surface(i + 0.5, l + 0.5);
+  };
   let open = 0, lost = 0;
   const see = (n: number, a: number, b: number, c: number) => {
     const i = i0 + a, j = j0 + b, l = l0 + c, change = f.change(i, j, l);
     if (change !== undefined) MARK[n] = CHANGED;
     if (f.fills(change, i, j, l)) { SUN[n] = ROCK; return; }
     const sky = f.sky(i, j, l);
-    SUN[n] = sky ? 1 : 0;
+    SUN[n] = !sky ? 0 : f.depth(i, j, l) > 1 ? f.daylit(i, j, l, top) : 1;
     if (change === LAMP) lamps.push(n);
-    if (sky) edge.push(n);
+    if (sky) (SUN[n] === 1 ? edge : dim).push(n);
     // the open air is not searched, only counted as light where a hole meets it
     if (!sky || f.depth(i, j, l) >= -1.5) LINE[open++] = n;
     // a hollow that comes this near the end of what is looked at may well go on beyond it
@@ -103,11 +109,11 @@ export function daylight(f: DigField, [pi, pj, pl]: Piece) {
       if (SUN[m] >= 0 && !(MARK[m] & FOUND)) { MARK[m] |= FOUND; LINE[end++] = m; }
     }
   }
+  /** `from`, brightest first: taking whichever is brighter, the next of those or the next reached, each block is reached first by the most light it can have. */
   const spread = (from: number[], field: Float32Array, fade: number) => {
     let end = 0;
-    for (const n of from) LINE[end++] = n;
-    for (let k = 0; k < end; k++) {
-      const n = LINE[k], v = Math.fround(field[n] * fade);
+    for (let k = 0, next = 0; next < from.length || k < end;) {
+      const n = k < end && !(next < from.length && field[from[next]] > field[LINE[k]]) ? LINE[k++] : from[next++], v = Math.fround(field[n] * fade);
       if (v < 0.03) continue;
       const b = Math.floor(n / W) % W, c = n % W;
       for (let d = 0; d < 6; d++) {
@@ -118,7 +124,7 @@ export function daylight(f: DigField, [pi, pj, pl]: Piece) {
       }
     }
   };
-  spread(edge, SUN, FADE);
+  spread(edge.concat(dim.sort((p, q) => SUN[q] - SUN[p])), SUN, FADE);
   for (const n of lamps) GLOW[n] = 1;
   spread(lamps, GLOW, 0.8);
   return Object.assign((i: number, j: number, l: number): readonly [number, number] => { const n = at(i, j, l); return [Math.max(0, SUN[n]), GLOW[n]]; },
@@ -401,13 +407,15 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
       if (solid[here] === solid[there]) continue;
       const up = solid[here] === 1;
       const lawn = plain[here] && plain[there];
-      // untouched grass is the terrain's to draw, except in the squares beside a hole; its level sides have no area
-      if (lawn && (axis !== 1 || !drawn(i, l))) continue;
+      // untouched grass is the terrain's to draw, except in the squares beside a hole
+      if (lawn && !drawn(i, l)) continue;
       const [oi, oj, ol] = up ? [i, j, l] : [i + da, j + db, l + dc], m = up ? matter(a, b, c) : matter(a + da, b + db, c + dc);
-      const put = (x: number, y: number, z: number) => lawn ? onLawn(x, y, z) : onRock(x, y, z, m);
-      const q = axis === 0 ? [put(a + 1, b, c), put(a + 1, b + 1, c), put(a + 1, b, c + 1), put(a + 1, b + 1, c + 1)]
-        : axis === 1 ? [put(a, b + 1, c), put(a, b + 1, c + 1), put(a + 1, b + 1, c), put(a + 1, b + 1, c + 1)]
-        : [put(a, b, c + 1), put(a + 1, b, c + 1), put(a, b + 1, c + 1), put(a + 1, b + 1, c + 1)];
+      const at4 = axis === 0 ? [[a + 1, b, c], [a + 1, b + 1, c], [a + 1, b, c + 1], [a + 1, b + 1, c + 1]]
+        : axis === 1 ? [[a, b + 1, c], [a, b + 1, c + 1], [a + 1, b + 1, c], [a + 1, b + 1, c + 1]]
+        : [[a, b, c + 1], [a + 1, b, c + 1], [a, b + 1, c + 1], [a + 1, b + 1, c + 1]];
+      // where a hillside steps down a block the side of the step has no area, unless what lies beside it has moved a corner
+      if (lawn && axis !== 1 && at4.every(([x, y, z]) => vert(x, y, z).lawn)) continue;
+      const q = at4.map(([x, y, z]) => lawn ? onLawn(x, y, z) : onRock(x, y, z, m));
       const idx = lawn ? out.lawn.index : out.rock.index;
       // the terrain splits its squares from (0,1) to (1,0); so does this
       if (up) idx.push(q[0], q[1], q[2], q[2], q[1], q[3]); else idx.push(q[0], q[2], q[1], q[2], q[3], q[1]);

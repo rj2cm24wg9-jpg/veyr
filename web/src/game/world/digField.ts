@@ -28,6 +28,9 @@ export const keyCell = (k: number): Cell => {
 export const regionOf = ([i, , l]: Cell) => Math.floor(i / 32) + "," + Math.floor(l / 32);
 const colKey = (i: number, l: number) => (i + 512) * 1024 + (l + 512);
 
+/** Eight ways round: x, and z two places on. How far along each `daylit` looks. */
+const COMPASS = [1, 1, 0, -1, -1, -1, 0, 1], FAR_OFF = [1, 2, 3, 5, 8];
+
 export class DigField {
   /** 0 is dug out; anything else is the code of the ground put there. */
   private readonly changes = new Map<number, number>();
@@ -101,6 +104,21 @@ export class DigField {
     if (!this.touched(i, l)) return j + 0.5 >= h;
     for (let y = j + 1; y <= h + RISE + 1; y++) if (this.solid(i, y, l)) return false;
     return true;
+  }
+  /** How much of the day reaches an open block the sky stands over: all of it in a pit, next to none at the foot of a deep narrow shaft. */
+  daylit(i: number, j: number, l: number, top = (a: number, b: number) => this.surface(a + 0.5, b + 0.5)) {
+    let seen = 0;
+    for (let n = 0; n < 8; n++) {
+      const x = COMPASS[n], z = COMPASS[(n + 2) % 8], far = x && z ? Math.SQRT2 : 1;
+      let rise = 0;
+      for (let k = 0; k < 5; k++) {
+        const s = FAR_OFF[k], up = (top(i + x * s, l + z * s) - j - 0.5) / (s * far);
+        if (up > rise) rise = up;
+      }
+      // four ways open to the sky are as good as all
+      if ((seen += 1 / (1 + rise * rise)) >= 4) return 1;
+    }
+    return Math.sqrt(seen / 4);
   }
   cellOf(k: number) { return keyCell(k); }
   matter(i: number, j: number, l: number): Matter | null {

@@ -59,6 +59,35 @@ test("the skin of a hole has no gaps, and its only edge lies on the terrain's ow
   assert.ok(area >= 4 && area <= 16, area + " squares");
 });
 
+test("nobody can see through the ground beside anything dug, laid or beaten flat, on any slope", () => {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const lands = [bumpy, ...[0.2, 0.45, 0.8, 1.3].map((s) => (x: number, z: number) => 4.3 + (x - 15) * s + (z - 15) * s * 0.4 + Math.sin(z * 0.9) * 0.3)];
+  const did = { dig: 0, place: 0, tamp: 0 };
+  for (const [n, land] of lands.entries()) for (let round = 0; round < 3; round++) {
+    // squares of the terrain are two flat triangles, whatever it was made from
+    const grid = (a: number, b: number) => land(a * 2, b * 2), height = n ? (x: number, z: number) => {
+      const a = Math.floor(x / 2), b = Math.floor(z / 2), u = x / 2 - a, v = z / 2 - b;
+      return u + v <= 1 ? grid(a, b) + (grid(a + 1, b) - grid(a, b)) * u + (grid(a, b + 1) - grid(a, b)) * v
+        : grid(a + 1, b + 1) + (grid(a, b + 1) - grid(a + 1, b + 1)) * (1 - u) + (grid(a + 1, b) - grid(a + 1, b + 1)) * (1 - v);
+    } : land;
+    const f = new DigField(height, bounds);
+    for (let k = 0; k < 14; k++) {
+      const i = 13 + Math.floor(rnd() * 5), l = 13 + Math.floor(rnd() * 5), top = Math.ceil(height(i + 0.5, l + 0.5) - 0.5) - 1, what = rnd();
+      if (what < 0.4) { if (f.tamp([i, top, l])) did.tamp++; }
+      else if (what < 0.7) { if (f.dig([i, top - (rnd() < 0.3 ? 1 : 0), l])) did.dig++; }
+      else if (f.place([i, top + 1, l], "soil")) did.place++;
+    }
+    const [a, b, c] = pieceOf([15, Math.floor(height(15.5, 15.5)), 15]), parts: Built[] = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let d = -1; d <= 1; d++) parts.push(buildPiece(f, [a + i, b + j, c + d], lawn));
+    for (const { a, b } of edges(parts)) for (const p of [a, b]) {
+      if (p.some((v, k) => k !== 1 && (v < 2 || v > 28)) || p[1] < height(p[0], p[2]) - 5) continue; // hollows run on out of the pieces built here
+      assert.ok(Math.abs(p[1] - height(p[0], p[2])) < 1e-6 && (p[0] % 2 === 0 || p[2] % 2 === 0), `a gap at ${p.map((v) => v.toFixed(2))} on land ${n}, round ${round}`);
+    }
+  }
+  assert.ok(Math.min(did.dig, did.place, did.tamp) > 20, JSON.stringify(did));
+});
+
 test("untouched grass beside a hole is drawn at exactly its own height", () => {
   const f = new DigField(bumpy, bounds);
   f.dig([10, Math.floor(bumpy(10.5, 10.5) - 0.5), 10]);
@@ -76,7 +105,10 @@ test("a tunnel is dark away from the sky, and a lamp lights it", () => {
   for (let i = 1; i < 14; i++) for (const j of [-4, -3]) f.dig([i, j, 0]);
   const p = pieceOf([4, -4, 0]);
   const at = daylight(f, p);
-  assert.ok(at(0, -3, 0)[0] === 1, "the shaft is under the sky");
+  assert.equal(at(0, 1, 0)[0], 1, "over the shaft it is day");
+  const foot = at(0, -3, 0)[0];
+  assert.ok(foot >= f.daylit(0, -3, 0) - 1e-6 && foot > 0.5 && foot < 0.8, "down the shaft there is as much of it as its mouth lets in: " + foot);
+  assert.ok(foot > at(1, -3, 0)[0]);
   assert.ok(at(3, -3, 0)[0] < 0.5 && at(3, -3, 0)[0] > at(8, -3, 0)[0]);
   assert.ok(at(12, -3, 0)[0] < 0.05);
   assert.ok(f.hang([12, -3, 0]));
@@ -92,6 +124,10 @@ test("a cut re-draws in a few milliseconds even in hollow ground", () => {
   const t = performance.now();
   for (let n = 0; n < 10; n++) buildPiece(f, [0, -1, 0], lawn);
   assert.ok((performance.now() - t) / 10 < 40);
+  // light spreads from the brightest first: no block has less than its brightest neighbour can give it
+  const at = daylight(f, [0, -1, 0]);
+  for (let i = 1; i < 15; i++) for (let j = -15; j < -1; j++) for (let l = 1; l < 15; l++) if (!f.solid(i, j, l)) for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]])
+    if (!f.solid(i + x, j + y, l + z)) assert.ok(at(i, j, l)[0] >= at(i + x, j + y, l + z)[0] * 0.74 - 0.03, `${[i, j, l]}`);
   console.log("piece ms", ((performance.now() - t) / 10).toFixed(2));
 });
 

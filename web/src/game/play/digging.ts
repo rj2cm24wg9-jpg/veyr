@@ -644,9 +644,9 @@ export class Digging {
     this.snugT = tight === this.snug ? 0 : this.snugT + dt;
     if (this.snugT > (tight ? 0.12 : 0.4)) { this.snug = tight; this.snugT = 0; }
     this.view.update(p.x, p.y, p.z, this.host.low ? 1 : 2, this.host.low ? 48 : 96);
-    // lit under a roof, a good way down an open shaft, and at night in anything deeper than a step
-    const night = this.host.night(), deep = this.field.height(p.x, p.z) - p.y;
-    const lit = !under ? 0 : this.field.sky(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) ? Math.max(ease(deep, 2.5, 7) * 0.6, ease(deep, 0.8, 2) * night) : 1;
+    // lit wherever the day does not reach, and at night in anything deeper than a step
+    const night = this.host.night(), head: Cell = [Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)];
+    const lit = !under ? 0 : this.field.sky(...head) ? Math.max(1 - this.field.daylit(...head), ease(this.field.height(p.x, p.z) - p.y, 0.8, 2) * night) : 1;
     this.glow += (lit - this.glow) * (1 - Math.exp(-dt * 5));
     this.view.lamp.value.set(p.x, p.y + 1.7, p.z, this.glow * (0.94 + Math.sin(t * 9) * 0.03 + Math.sin(t * 23) * 0.02));
     this.view.day.value = 1 - night;

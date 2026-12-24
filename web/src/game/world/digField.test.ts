@@ -189,3 +189,13 @@ test("a body that drops into a shaft while leaning over its edge is not left wed
     assert.ok(Math.floor(at.x) === 0 && Math.floor(at.z) === 0);
   }
 });
+
+test("the day reaches all of a pit, and little of a deep narrow shaft", () => {
+  const f = new DigField(() => 10, bounds), shaft = (wide: number, deep: number, x: number) => { for (let i = 0; i < wide; i++) for (let l = 0; l < wide; l++) for (let j = 9; j >= 10 - deep; j--) f.dig([x + i, j, 20 + l]); };
+  shaft(2, 9, 10); shaft(9, 4, 40);
+  const down = Array.from({ length: 9 }, (_, n) => f.daylit(10, 9 - n, 20));
+  assert.ok(down.every((v, n) => !n || v <= down[n - 1]), "never brighter further down: " + down.map((v) => v.toFixed(2)));
+  assert.ok(down[1] > 0.9 && down[8] < 0.35, down.map((v) => v.toFixed(2)).join());
+  assert.ok(f.daylit(44, 6, 24) > 0.95, "the middle of a quarry is in full day");
+  assert.equal(f.daylit(70, 11, 70), 1);
+});

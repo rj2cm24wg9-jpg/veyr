@@ -200,6 +200,18 @@ export const GROUND_SKY = {
 /** Snow in the shade of a painted dusk: faintly violet, never paper white. */
 const SNOW = "vec3(0.56, 0.6, 0.73)";
 
+/**
+ * How the ground dries: every spot lets go of its water at its own wetness, set by the noise that also places the
+ * puddles (high `n` is a hollow). In full rain all of it is wet; afterwards the crowns pale first and the hollows last.
+ */
+export const DRYING = { crown: 0.75, slope: 1.3, edge: 0.2 } as const;
+/** 0..1, how wet the spot with noise `n` still looks under overall wetness `wet`. The shader below does the same. */
+export function dampAt(n: number, wet: number): number {
+  const from = Math.min(DRYING.crown, Math.max(0, (DRYING.crown - n) * DRYING.slope));
+  const t = Math.min(1, Math.max(0, (wet - from) / DRYING.edge));
+  return t * t * (3 - 2 * t) * Math.sqrt(Math.max(0, wet));
+}
+
 /** Puddles, wet earth, rain rings and drifting mist. `rings` is the number of ripple layers (1 on Low). */
 const SKY_PARS = (rings: number) => `
 uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow; uniform sampler2D uGrTracks; uniform vec2 uGrTrackAt;
@@ -230,14 +242,17 @@ if (uGrWet > 0.001) {
   float flat_ = smoothstep(0.93, 0.99, vGrUp);
   float level = mix(0.9, 0.7, uGrWet) - gw.y * 0.09 + gw.z * 0.12;
   grPud = smoothstep(level, level + 0.1, n) * flat_ * smoothstep(0.15, 0.6, uGrWet);
-  // soaked earth is darker and richer; turf less so than soil
-  float soak = uGrWet * (gw.x * 0.2 + gw.y * 0.36 + gw.z * 0.28);
+  // hollows hold their water longest (see dampAt)
+  float from = clamp((${DRYING.crown} - n) * ${DRYING.slope}, 0.0, ${DRYING.crown});
+  float damp = smoothstep(from, from + ${DRYING.edge}, uGrWet) * sqrt(uGrWet);
+  // soaked turf goes deeper than the trodden way through it, so the route still reads in rain and at dusk
+  float soak = damp * (gw.x * 0.3 + gw.y * 0.22 + gw.z * 0.28);
   diffuseColor.rgb *= 1.0 - soak;
   // trodden earth turns to mud: a deeper umber, slick in patches (the shine is added after the lights)
-  grMud = clamp(gw.y * 1.15 + gw.z * 0.25, 0.0, 1.0) * uGrWet * flat_;
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.74, 0.56), grMud);
+  grMud = clamp(gw.y * 1.15 + gw.z * 0.25, 0.0, 1.0) * damp * flat_;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.02, 0.84, 0.64), grMud);
   // a dark muddy rim, then the water itself
-  diffuseColor.rgb *= 1.0 - 0.22 * uGrWet * smoothstep(level - 0.08, level, n) * flat_;
+  diffuseColor.rgb *= 1.0 - 0.22 * damp * smoothstep(level - 0.08, level, n) * flat_;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
   grN *= 1.0 - grPud;
   // drops ring open water and bare trodden path only: not a puddle's damp fringe, and no turf however muddy
@@ -287,6 +302,8 @@ if (uGrWet > 0.001) {
   float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0 + uGrDrift * 0.9);
   outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
   outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud) * (1.0 - grMud);
+  // the water film on the trodden way catches what light is left in the air
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.085, 0.06, 0.036) + vec3(0.007, 0.005, 0.0025)) * grPath * (1.0 - grPool);
   // broad streaks of shine on the mud, so a wet lane reads even on a small screen. Umber, not the sky's blue:
   // only the brightness of the air is borrowed, so it still dims at night.
   if (grMud > 0.01) {

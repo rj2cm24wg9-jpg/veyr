@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { groundHeights, groundLayer, groundy, splatOf } from "./ground.ts";
+import { dampAt, DRYING, groundHeights, groundLayer, groundy, splatOf } from "./ground.ts";
 
 for (const kind of ["turf", "soil", "rock"] as const) {
   test(`ground layer ${kind}: heights stay in 0..1 and the shade averages mid-grey`, () => {
@@ -43,4 +43,14 @@ test("rain rings show on open water and bare path only, never on turf", () => {
   assert.match(lit[0], /grRing \* grPool;/);
   assert.match(lit[1], /grRing \* grPath \* \(1\.0 - grPool\);/);
   assert.match(src, /grPath = [^;]*gw\.x/, "turf weight takes the path rings away");
+});
+
+test("ground dries from the crowns first and the hollows last, and is all wet in full rain", () => {
+  const crown = 0.2, hollow = 0.75;
+  for (let n = 0; n <= 1; n += 0.05) assert.ok(dampAt(n, 1) > 0.999, `dry spot in full rain at ${n}`);
+  assert.equal(dampAt(crown, 0.5), 0, "a crown has paled half way through drying");
+  assert.ok(dampAt(hollow, 0.3) > 0.5, "a hollow is still dark late on");
+  assert.equal(dampAt(hollow, 0), 0);
+  assert.ok(DRYING.crown + DRYING.edge <= 1);
+  for (let w = 0.05; w <= 1; w += 0.05) assert.ok(dampAt(hollow, w) >= dampAt(crown, w));
 });

@@ -4424,6 +4424,8 @@ html.vm-sheet-page body {
 }
 @media (orientation: landscape) and (max-height: 480px) {
   #root .vm-craftbook { grid-template-columns: 158px minmax(0, 1fr) 210px; }
+  /* a long name wraps beside the picture, never under it: under it, the card's last line is pushed off */
+  #root .vm-craft-info .vm-detail-head { flex-wrap: nowrap; }
   #root .vm-craftbook .vm-craft { padding: 4px 6px 4px 4px; }
   #root .vm-craft-pick { grid-template-columns: 36px minmax(0, 1fr); }
   #root .vm-craft-pick > svg, #root .vm-craft-glyph { width: 36px; height: 36px; }

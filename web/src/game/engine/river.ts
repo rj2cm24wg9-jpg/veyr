@@ -12,6 +12,11 @@ import * as THREE from "three";
 import type { WATER } from "./kit.ts";
 import { type Ford, STONES } from "./ford.ts";
 import { tag } from "./tag.ts";
+import { lowTier } from "./lowTier.ts";
+import { MistBanks } from "../look/mist.ts";
+import { shore } from "../look/shore.ts";
+import { fineWater, PARS_AT, WATER_PARS } from "../look/water.ts";
+import { SKYLESS } from "../look/weathered.ts";
 
 /** Rings on the water at one time. */
 export const RINGS = 8;
@@ -106,12 +111,19 @@ export class River {
   readonly material: THREE.MeshPhongMaterial;
   private rings = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, 99, 0));
   private next = 0;
+  private readonly parent: THREE.Object3D;
+  /** the ground as drawn, which the bank is laid over */
+  private readonly groundAt: (x: number, z: number) => number;
+  /** the wet margin, and the fog that lies on the water: made the first time a tier that shows them is running */
+  private edge?: { bank: THREE.Mesh; mist: MistBanks };
   private rain = { value: 0 };
   private courses: { line: Station[]; course: Course; far: number }[];
   /** the ground under the water, and beside it */
   readonly bedAt: (x: number, z: number) => number;
 
-  constructor(parent: THREE.Object3D, courses: readonly Course[], piers: Piers, ripples: THREE.Texture, shared: typeof WATER, heightAt: (x: number, z: number) => number, ford?: Ford) {
+  constructor(parent: THREE.Object3D, courses: readonly Course[], piers: Piers, ripples: THREE.Texture, shared: typeof WATER, heightAt: (x: number, z: number) => number, ford?: Ford, groundAt = heightAt) {
+    this.parent = parent;
+    this.groundAt = groundAt;
     this.bedAt = heightAt;
     this.courses = courses.map((course) => ({ course, line: stations(course, heightAt), far: course.half + 6 }));
     this.material = new THREE.MeshPhongMaterial({
@@ -129,11 +141,13 @@ export class River {
       Object.assign(shader.uniforms, shared, own);
       shader.vertexShader = shader.vertexShader.replace("#include <common>", VERTEX_HEAD).replace("#include <begin_vertex>", VERTEX_BODY);
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", FRAGMENT_HEAD)
+        .replace(PARS_AT, FRAGMENT_HEAD)
         .replace("#include <color_fragment>", FRAGMENT_TINT)
         .replace("#include <opaque_fragment>", FRAGMENT_FACE);
+      shader.fragmentShader = SKYLESS + shader.fragmentShader;
+      fineWater(shader);
     };
-    this.material.customProgramCacheKey = () => "river3";
+    this.material.customProgramCacheKey = () => `river4|${lowTier() ? 0 : 1}`;
     this.mesh = tag(new THREE.Mesh(riverGeometry(courses, heightAt), this.material), "water");
     this.mesh.name = "river";
     this.mesh.receiveShadow = true;
@@ -182,6 +196,19 @@ export class River {
   update(dt: number, rain: number) {
     for (const r of this.rings) r.z = Math.min(99, r.z + dt);
     this.rain.value = rain;
+    const low = lowTier();
+    if (!low && !this.edge) {
+      const every = (step: number) => this.courses.map(({ line, course }) => {
+        const long = line[line.length - 1].along, n = Math.ceil(long / step);
+        return { line: Array.from({ length: n + 1 }, (_, i) => downstream(line, (i / n) * long)), half: course.half, keep: course.keep };
+      });
+      this.edge = { bank: shore(every(0.9), this.groundAt), mist: new MistBanks(this.parent, every(2), this.groundAt) };
+      this.parent.add(this.edge.bank);
+    }
+    if (this.edge) {
+      this.edge.bank.visible = !low;
+      this.edge.mist.update(low);
+    }
   }
 }
 
@@ -193,14 +220,13 @@ const VERTEX_BODY = /* glsl */ `#include <begin_vertex>
 vRPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vRUv = uv; vRFlow = aFlow; vRBed = aBed; vRSpeed = aSpeed;`;
 
-const FRAGMENT_HEAD = /* glsl */ `#include <common>
+const FRAGMENT_HEAD = /* glsl */ `${PARS_AT}
 varying vec3 vRPos; varying vec2 vRUv; varying vec2 vRFlow; varying vec3 vRBed; varying float vRSpeed;
-uniform float uWTime; uniform vec3 uWSun; uniform vec3 uWSunCol; uniform vec3 uWZenith;
-uniform vec4 uRing[${RINGS}]; uniform float uRain; uniform vec4 uPiers;
+uniform vec4 uRing[${RINGS}]; uniform vec4 uPiers;
 uniform vec3 uFord; uniform vec4 uStone[${STONES}];
-float rHash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }`;
+${WATER_PARS}`;
 
-/** The water's own colour, before the light: silt over a near bed, bottle green over a far one. */
+/** The water's own colour, before the light: the stones of a near bed through clear water, bottle green over a far one. */
 const FRAGMENT_TINT = /* glsl */ `#include <color_fragment>
 // the bank is not ruled with a straight edge: stones and roots push the shallows about
 vec2 rBank = texture2D(normalMap, vRPos.xz * 0.115).xy * 2.0 - 1.0, rNook = texture2D(normalMap, vRPos.zx * 0.43 + 0.3).xy * 2.0 - 1.0;
@@ -219,99 +245,100 @@ if (distance(vRPos.xz, uFord.xy) < uFord.z) {
     rCollar = max(rCollar, max(lace, tail * 0.6));
   }
 }
-float rDeep = 1.0 - exp(-max(rBed, 0.0) * 1.0);
-diffuseColor.rgb = mix(vec3(0.21, 0.17, 0.085), vec3(0.026, 0.074, 0.078), smoothstep(0.1, 0.85, rDeep));
-diffuseColor.a = mix(0.3, 0.86, rDeep);`;
+vec3 wV = cameraPosition - vRPos;
+float dist = length(wV);
+wV /= dist;
+float t = uWTime * vRSpeed, calm = 1.0 / (1.0 + dist * 0.045);
+vec2 q = vRUv;
+// ripples ride the stream: long ones slowly, short ones faster, and a cross-chop that does not travel
+vec2 a = texture2D(normalMap, vec2(q.x * 0.13, q.y * 0.085 - t * 0.075)).xy * 2.0 - 1.0;
+vec2 b = texture2D(normalMap, vec2(q.x * 0.31 + 0.37, q.y * 0.21 - t * 0.26)).xy * 2.0 - 1.0;
+vec2 c = texture2D(normalMap, vec2(q.x * 0.83 + q.y * 0.21, q.y * 0.67 - t * 0.95 + 0.11)).xy * 2.0 - 1.0;
+vec2 rip = a * 0.3 + b * 0.34 + c * (0.3 + 0.5 * vRBed.y) * calm;
+#ifdef W_FINE
+  // wind chop, drawn out along the current, and the stream's own small quick wrinkles
+  vec2 e = texture2D(uChop, vec2(q.x * 0.42, q.y * 0.2 - t * 0.24)).xy * 2.0 - 1.0, f = texture2D(uChop, vec2(q.x * 0.95 + 0.5, q.y * 0.55 - t * 0.8)).xy * 2.0 - 1.0;
+  rip = rip * 0.8 + (e * 0.85 + f * 0.55 * calm) * (0.35 + 0.65 * smoothstep(0.05, 0.5, rBed)) * (0.7 + 0.8 * vRBed.y) * (0.3 + 0.7 * calm);
+#endif
+// from across-and-along to the world
+vec2 along = normalize(vRFlow), across = vec2(-along.y, along.x);
+vec2 wN = (across * rip.x + along * rip.y) * mix(0.2, 0.42, vRBed.y) * (0.45 + 0.55 * calm);
+// rings: where a fish rose, a dragonfly dipped, somebody waded
+float crest = 0.0;
+for (int i = 0; i < ${RINGS}; i++) {
+  vec4 g = uRing[i];
+  float left = 1.0 - g.z / ${RING_LIFE.toFixed(1)};
+  if (left <= 0.0) continue;
+  vec2 d = vRPos.xz - g.xy;
+  float r = length(d), front = 0.12 + g.z * 0.85;
+  if (r > front + 0.5) continue;
+  float w = sin((r - front) * 17.0) * exp(-abs(r - front + 0.18) * 3.6) * left * left * g.w;
+  wN += d / max(r, 0.05) * w * 0.55;
+  crest += max(w, 0.0);
+  // a pale rim runs out in front, no thinner than can be seen from where one stands
+  crest += smoothstep(0.05 + dist * 0.006, 0.0, abs(r - front + 0.1)) * left * left * min(g.w, 1.0) * 0.75;
+}
+wRain(vRPos.xz, dist, wN, crest);
+float rDeep = 1.0 - exp(-max(rBed, 0.0) * 1.0), rSun = smoothstep(0.02, 0.35, uWSun.y);
+// what the water itself gives back: silt held up in the shallows, bottle green and blue below
+vec3 rBody = mix(vec3(0.07, 0.085, 0.05), vec3(0.016, 0.066, 0.07), smoothstep(0.05, 0.75, rDeep));
+#ifdef W_FINE
+  float rPath;
+  vec3 rFloor = wBed(vRPos, wV, wN * 0.9, max(rBed, 0.0), rSun, rPath), rLeft = wThrough(rPath * 0.85);
+  // wet stones shine and darken before they are under
+  diffuseColor.rgb = rFloor * 1.25 * rLeft + rBody * (1.0 - rLeft);
+  diffuseColor.a = smoothstep(0.0, 0.16, rBed) * mix(0.72, 0.97, smoothstep(0.1, 0.6, rBed));
+#else
+  vec3 rLeft = wThrough(max(rBed, 0.0) * 2.2);
+  diffuseColor.rgb = vec3(0.2, 0.165, 0.09) * rLeft + rBody * (1.0 - rLeft);
+  diffuseColor.a = mix(0.3, 0.9, rDeep);
+#endif`;
 
 const FRAGMENT_FACE = /* glsl */ `{
-  float t = uWTime * vRSpeed;
-  vec2 q = vRUv;
-  float dist = length(cameraPosition - vRPos);
-  // ripples ride the stream: long ones slowly, short ones faster, and a cross-chop that does not travel
-  vec2 a = texture2D(normalMap, vec2(q.x * 0.13, q.y * 0.085 - t * 0.075)).xy * 2.0 - 1.0;
-  vec2 b = texture2D(normalMap, vec2(q.x * 0.31 + 0.37, q.y * 0.21 - t * 0.26)).xy * 2.0 - 1.0;
-  vec2 c = texture2D(normalMap, vec2(q.x * 0.83 + q.y * 0.21, q.y * 0.67 - t * 0.95 + 0.11)).xy * 2.0 - 1.0;
-  float calm = 1.0 / (1.0 + dist * 0.045);
-  vec2 rip = a * 0.3 + b * 0.34 + c * (0.3 + 0.5 * vRBed.y) * calm;
-  // from across-and-along to the world
-  vec2 along = normalize(vRFlow), side = vec2(-along.y, along.x);
-  vec2 n = (side * rip.x + along * rip.y) * mix(0.2, 0.42, vRBed.y) * (0.45 + 0.55 * calm);
-
-  // rings: where a fish rose, a dragonfly dipped, somebody waded
-  float crest = 0.0;
-  for (int i = 0; i < ${RINGS}; i++) {
-    vec4 g = uRing[i];
-    float left = 1.0 - g.z / ${RING_LIFE.toFixed(1)};
-    if (left <= 0.0) continue;
-    vec2 d = vRPos.xz - g.xy;
-    float r = length(d), front = 0.12 + g.z * 0.85;
-    if (r > front + 0.5) continue;
-    float w = sin((r - front) * 17.0) * exp(-abs(r - front + 0.18) * 3.6) * left * left * g.w;
-    n += d / max(r, 0.05) * w * 0.55;
-    crest += max(w, 0.0);
-    // a pale rim runs out in front, no thinner than can be seen from where one stands
-    crest += smoothstep(0.05 + dist * 0.006, 0.0, abs(r - front + 0.1)) * left * left * min(g.w, 1.0) * 0.75;
-  }
-  // rain: a drop in every cell, each to its own time
-  if (uRain > 0.02 && dist < 34.0) {
-    for (int k = 0; k < 2; k++) {
-      vec2 p = vRPos.xz * (k == 0 ? 1.7 : 2.6) + float(k) * 7.3, cell = floor(p);
-      float h = rHash(cell), life = fract(uWTime * (0.8 + h * 0.5) + h * 9.0);
-      vec2 d = fract(p) - 0.5 - (vec2(h, fract(h * 57.0)) - 0.5) * 0.4;
-      float r = length(d), w = sin((r - life * 0.32) * 42.0) * smoothstep(0.11, 0.0, abs(r - life * 0.32)) * (1.0 - life);
-      w *= step(fract(h * 131.0), uRain) * smoothstep(34.0, 12.0, dist);
-      n += d / max(r, 0.02) * w * 0.32;
-      crest += max(w, 0.0) * 0.3;
-    }
-  }
-
-  vec3 N = normalize(vec3(n.x, 1.0, n.y));
-  vec3 V = normalize(cameraPosition - vRPos);
-  float cosV = clamp(dot(N, V), 0.0, 1.0);
-  float fres = 0.03 + 0.85 * pow(1.0 - cosV, 4.0);
-  vec3 R = reflect(-V, N);
-  R.y = abs(R.y);
-  #ifdef USE_FOG
-    vec3 hor = fogColor;
-  #else
-    vec3 hor = uWZenith;
-  #endif
-  // the mirrored world: a warm band low down on the sun's side, open sky above, and the dark of the far trees beneath
-  float sunUp = smoothstep(-0.05, 0.15, uWSun.y);
-  float low = 1.0 - smoothstep(0.1, 0.75, uWSun.y);
-  float toSun = max(dot(normalize(R.xz + 1e-4), normalize(uWSun.xz + 1e-4)), 0.0);
-  vec3 band = mix(hor, uWSunCol * 0.85, sunUp * low * toSun * 0.6);
-  vec3 sky = mix(band, uWZenith * 1.12, smoothstep(0.1, 0.6, R.y));
-  float az = atan(R.x, R.z);
-  float trees = 0.2 + 0.1 * sin(az * 9.0 + vRPos.z * 0.05) + 0.055 * sin(az * 23.0 + vRPos.x * 0.21) + 0.03 * sin(az * 61.0);
-  vec3 wood = hor * vec3(0.17, 0.22, 0.2) + vec3(0.02, 0.012, 0.034);
-  vec3 mirror = mix(wood, sky, smoothstep(trees - 0.07, trees + 0.09, R.y));
-  float sd = max(dot(R, normalize(uWSun)), 0.0);
-  vec3 glit = uWSunCol * (pow(sd, 480.0) * 2.6 + pow(sd, 48.0) * 0.16) * sunUp;
+  vec3 N = normalize(vec3(wN.x, 1.0, wN.y)), glit;
+  float cosV = clamp(dot(N, wV), 0.0, 1.0);
+  float fres = 0.028 + 0.9 * pow(1.0 - cosV, 4.2);
+  vec3 seen = wMirror(N, wV, vRPos, 1.0, glit), hor = wAir();
+  float sunUp = smoothstep(-0.05, 0.15, uWSun.y), low = 1.0 - smoothstep(0.1, 0.75, uWSun.y);
+  float toSun = max(dot(normalize(reflect(-wV, N).xz + 1e-4), normalize(uWSun.xz + 1e-4)), 0.0);
   // a low sun is caught by the ripples a long way to either side of its own path
   glit += vec3(1.0, 0.58, 0.24) * uWSunCol * smoothstep(0.35, 0.8, abs(b.x * 0.7 + c.x * 0.6)) * (0.25 + 0.75 * toSun) * low * sunUp * fres * 0.55;
+  #ifdef W_FINE
+    // sparks: single wrinkles that happen to face the sun
+    float spark = smoothstep(0.5, 0.95, e.x * 0.6 + f.y * 0.7 + 0.35 * b.x) * pow(max(toSun, 0.0), 6.0);
+    glit += uWSunCol * spark * sunUp * (0.25 + low) * (0.25 + 0.75 * fres) * 1.3;
+  #else
+    // light through the ripples plays over a near bed
+    float net = 1.0 - abs(c.x * 0.8 + b.y * 0.7) - 0.35 * abs(a.x + a.y);
+    outgoingLight += uWSunCol * pow(clamp(net, 0.0, 1.0), 5.0) * (1.0 - rDeep) * (1.0 - rDeep) * calm * 0.17 * rSun;
+  #endif
+  outgoingLight = mix(outgoingLight, seen, fres) + glit;
 
-  // light through the ripples plays over a near bed
-  float net = 1.0 - abs(c.x * 0.8 + b.y * 0.7) - 0.35 * abs(a.x + a.y);
-  vec3 bedLight = uWSunCol * pow(clamp(net, 0.0, 1.0), 5.0) * (1.0 - rDeep) * (1.0 - rDeep) * calm * 0.17 * smoothstep(0.02, 0.35, uWSun.y);
-  outgoingLight = mix(outgoingLight + bedLight, mirror, fres) + glit;
-
-  // foam: lace at the waterline, white where the bed falls, a V behind each bridge pier
+  // foam: lace at the waterline, white where the bed falls, a V behind each bridge pier, a ring round whatever stands in it
   float grain = 0.5 + 0.5 * (b.x * 0.75 + c.y * 0.65 + a.x * 0.35);
   float lap = rBed + (a.y * 0.5 + sin(uWTime * 0.9 + q.y * 0.55) * 0.35) * 0.075;
   float edge = smoothstep(0.2 + 0.16 * rBank.y, 0.03, lap) * smoothstep(-0.35, 0.25, rBank.y + rNook.x * 0.5);
-  float foam = edge * smoothstep(0.5, 0.72, grain + edge * 0.14) * 0.62;
-  foam += vRBed.y * smoothstep(0.4, 0.72, grain) * 0.85;
   float span = (vRPos.x - uPiers.x) / uPiers.z;
-  float past = vRPos.z - uPiers.y;
+  float past = vRPos.z - uPiers.y, wake = 0.0;
   if (span > -0.5 && span < uPiers.w - 0.5 && past > -5.5 && past < 11.0) {
     float off = abs(fract(span + 0.5) - 0.5) * uPiers.z;
     float arm = smoothstep(0.42, 0.0, abs(off - 1.3 - max(past, 0.0) * 0.13)) * smoothstep(-5.0, -2.0, past) * exp(-max(past, 0.0) * 0.24);
     float churn = smoothstep(1.5, 0.4, off) * step(0.0, past) * exp(-past * 0.5);
-    foam += (arm * 0.9 + churn * 0.6) * smoothstep(0.34, 0.74, grain);
+    wake = arm * 0.9 + churn * 0.6;
   }
-  foam += rCollar * smoothstep(0.3, 0.66, grain + rCollar * 0.12) * 0.62;
-  foam = clamp(foam + crest * 0.4, 0.0, 0.9);
+  #ifdef W_FINE
+    // threads of froth ride the stream; it gathers where the water is broken and thins to a net as it goes
+    float veins = smoothstep(0.62, 0.95, 0.5 + a.x * 0.55 + b.x * 0.35) * smoothstep(0.1, 0.4, rBed) * 0.3 * min(vRSpeed, 1.5);
+    float cover = max(max(edge * 0.75, vRBed.y * 1.15 * smoothstep(0.25, 0.6, grain)), max(wake, max(rCollar * 0.9, wStanding(wV) * 0.85)));
+    cover = max(cover, veins);
+    float foam = wFroth(vec2(q.x, q.y * 0.75), vec2(0.0, t * 0.62), cover) * (0.45 + 0.5 * cover);
+    // too far to see threads: only how much there is
+    foam = mix(foam, cover * 0.42, smoothstep(18.0, 45.0, dist));
+  #else
+    float foam = edge * smoothstep(0.5, 0.72, grain + edge * 0.14) * 0.62 + vRBed.y * smoothstep(0.4, 0.72, grain) * 0.85;
+    foam += wake * smoothstep(0.34, 0.74, grain) + rCollar * smoothstep(0.3, 0.66, grain + rCollar * 0.12) * 0.62;
+  #endif
+  foam = clamp(foam + crest * 0.4, 0.0, 0.92);
   vec3 froth = hor * 0.72 + uWSunCol * 0.2 * sunUp + vec3(0.02);
   outgoingLight = mix(outgoingLight, froth, foam);
 

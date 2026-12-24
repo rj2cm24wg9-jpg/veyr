@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
-import { watery, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
+import { WATER as WAVES, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
 import { glowTex, waterNormalTex } from "../../engine/textures";
+import { pool } from "../../look/water.ts";
+import { depthMap } from "../../look/watertex.ts";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { zoneNodes } from "../nodes";
@@ -389,25 +391,21 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   const F = (lx: number, lz: number, rot = 0, y = H(lx, lz)) => new Frame(X + lx, y, lz, rot);
 
   // ------------------------------------------------------------ the water
-  const waterTex = waterNormalTex().clone();
-  waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping;
-  waterTex.repeat.set(36, 40);
-  waterTex.needsUpdate = true;
   {
     const w = B.maxX - B.minX + 80;
     const d = B.maxZ - B.minZ + 80;
     const g = new THREE.PlaneGeometry(w, d, 1, 1);
     g.rotateX(-Math.PI / 2);
-    const mat = watery(new THREE.MeshPhongMaterial({
-      color: 0x1c2a20,
+    const depth = depthMap({ x: X + B.minX - 40, z: B.minZ - 40, w, d }, WATER, terrain.heightAt, 384);
+    const mat = pool(new THREE.MeshPhongMaterial({
+      color: 0xffffff,
       specular: 0x000000,
       shininess: 10,
-      normalMap: waterTex,
+      normalMap: waterNormalTex(),
       normalScale: new THREE.Vector2(0.001, 0.001),
       transparent: true,
-      opacity: 0.88,
       depthWrite: false,
-    }), { flow: [0.03, 0.05], scale: 0.8, murk: 0.25 });
+    }), WAVES, { flow: [0.03, 0.05], depth, scum: 1, murk: 1, woods: 1 });
     const water = tag(new THREE.Mesh(g, mat), "water");
     water.position.set(X + (B.minX + B.maxX) / 2, WATER, (B.minZ + B.maxZ) / 2);
     water.renderOrder = 1;
@@ -1340,7 +1338,6 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ per frame: the water moves, the wisps drift, bells answer
   let nextBell = 8 + r() * 10;
   const update = (dt: number, t: number) => {
-    waterTex.offset.set((t * 0.004) % 1, (t * 0.0025) % 1);
     moveWisps(t);
     wispMat.opacity = 0.75 + Math.sin(t * 1.3) * 0.2;
     if (t > nextBell) {

@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
+import { WATER, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
 import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
 import { viewSpans } from "../../engine/view-span.ts";
 import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
+import { pool } from "../../look/water.ts";
+import { depthMap } from "../../look/watertex.ts";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
@@ -1337,9 +1339,9 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   layChain();
 
   // ------------------------------------------------------------ water: the marsh to the south
-  const waterMat = watery(new THREE.MeshPhongMaterial({
-    color: 0x24352c, specular: 0x000000, shininess: 10, transparent: true, opacity: 0.9, normalMap: waterNormalTex(), normalScale: new THREE.Vector2(0.001, 0.001),
-  }), { flow: [0.06, 0.04], scale: 0.7, murk: 0.1, bank: true });
+  const waterMat = pool(new THREE.MeshPhongMaterial({
+    color: 0xffffff, specular: 0x000000, shininess: 10, transparent: true, depthWrite: false, normalMap: waterNormalTex(), normalScale: new THREE.Vector2(0.001, 0.001),
+  }), WATER, { flow: [0.06, 0.04], scum: 0.45, murk: 0.3, woods: 0.35, depth: depthMap({ x: W(gb.minX), z: gb.minZ, w: gb.maxX - gb.minX, d: -104 - gb.minZ }, WL, terrain.heightAt, 384) });
   {
     const g = new THREE.PlaneGeometry(700, 340, 1, 1);
     g.rotateX(-Math.PI / 2);
@@ -1348,10 +1350,6 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     m.renderOrder = 2;
     m.receiveShadow = true;
     root.add(m);
-    if (waterMat.normalMap) {
-      waterMat.normalMap.repeat.set(30, 15);
-      waterMat.normalMap.wrapS = waterMat.normalMap.wrapT = THREE.RepeatWrapping;
-    }
   }
 
   // ------------------------------------------------------------ signs and milestones along the roads

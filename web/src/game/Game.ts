@@ -7614,7 +7614,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       flashes.update(dt);
       lootPop.update(dt, P);
       updateCamera(dt, rdt);
-      weather.update(rdt, camera.position, wallT());
+      weather.update(rdt, camera.position, wallT(), { renderer, scene, camera, quality: preset, glow: boltGlow });
       updateBuild();
       nanCheck("camera");
       updateLighting(rdt);

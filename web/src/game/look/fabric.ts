@@ -89,7 +89,7 @@ const BODY: Record<Kind, string> = {
   float lum = dot(fC, vec3(0.3, 0.55, 0.15));
   fC *= mix(vec3(1.08, 1.0, 0.88), vec3(0.8, 0.86, 0.94), smoothstep(0.2, 0.8, fBig));
   fC *= mix(vec3(1.0), vec3(0.52, 0.5, 0.45), foot * 0.75);
-  fC *= mix(vec3(1.0), vec3(0.5, 0.48, 0.47), fRun * 0.8 * (0.35 + 0.65 * uFabAge));
+  fC *= mix(vec3(1.0), vec3(0.5, 0.48, 0.47), fRun * 0.6 * (0.35 + 0.65 * uFabAge));
   // moss starts in the joints, keeps off floors that are walked on, and is no brighter than its stone allows
   float round_ = 0.12, joint = 0.0;
   #ifdef USE_MAP
@@ -127,7 +127,15 @@ const BODY: Record<Kind, string> = {
     float lum = dot(fC, vec3(0.3, 0.55, 0.15));
     fC = mix(fC, vec3(lum) * vec3(1.25, 1.12, 0.96), 0.55 * fBig);
     fC *= mix(vec3(1.0), vec3(0.6, 0.57, 0.5), fRun * 0.5);
-  } else fC *= 0.86 + 0.28 * fFine;`,
+  } else {
+    // bone, chalk and whitewash take the dirt worst; everything plain is a little uneven to the touch
+    float pale = smoothstep(0.2, 0.55, dot(fC, vec3(0.3, 0.55, 0.15)));
+    fC *= 0.86 + 0.28 * fFine;
+    fC *= 1.0 - 0.3 * pale;
+    fC *= mix(vec3(1.0), vec3(0.42, 0.33, 0.22), pale * (0.7 * smoothstep(0.3, 0.72, fMid * 0.6 + fFine * 0.4) + 0.3 * fRun));
+    fC *= 1.0 - 0.5 * pale * (1.0 - smoothstep(0.015, 0.06, abs(pNoise(fT * vec2(5.0, 1.7) + 11.0) - 0.5))); // and it cracks
+    fabDent = 0.012 * fFine * mix(0.4, 1.0, pale);
+  }`,
   metal: /* glsl */ `
   // black iron rusts, copper and brass go green in the hollows; both keep a rubbed, brighter skin elsewhere
   vec2 fW = abs(pFn.y) > 0.6 ? vPaintW.xz : (abs(pFn.x) > abs(pFn.z) ? vPaintW.zy : vPaintW.xy);

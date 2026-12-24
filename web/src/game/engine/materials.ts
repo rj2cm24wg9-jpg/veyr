@@ -32,7 +32,7 @@ export function makeMaterials() {
     plaster: F(plasterTex(), 0.96, { depth: 2, darkProud: true, wear: 0.25 }, { kind: "plaster", scan: "plaster", kit: [4, 3] }),
     stone: F(stoneTex("bone"), 0.95, { depth: 3.4, wear: 0.7 }, { kind: "stone", scan: "masonry", kit: BLOCKS }),
     stoneGrey: F(stoneTex("grey"), 0.95, { depth: 4, wear: 0.8 }, { kind: "stone", scan: "ashlar", kit: BLOCKS }),
-    stoneDark: F(stoneTex("dark"), 0.96, { depth: 5, wear: 1 }, { kind: "stone", scan: "ashlar", kit: BLOCKS, tone: 0.6 }),
+    stoneDark: F(stoneTex("dark"), 0.96, { depth: 5, wear: 1 }, { kind: "stone", scan: "ashlar", kit: BLOCKS, tone: 0.8 }),
     thatch: frosted(F(thatchTex(), 1, { depth: 2.4, wear: 0.2 }, { kind: "roof", scan: "thatch", kit: BLOCKS })),
     shingle: frosted(F(shingleTex(), 0.94, { depth: 3.4, wear: 0.8 }, { kind: "roof", scan: "shingle", kit: BLOCKS })),
     planks: F(planksTex("warm"), 0.88, { depth: 2.8, wear: 0.7 }, { kind: "wood", scan: "boards", kit: BLOCKS }),

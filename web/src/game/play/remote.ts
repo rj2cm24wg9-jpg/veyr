@@ -58,6 +58,18 @@ const DOING_LINGER = 1.2;
 /** seconds "Up again" and the ring's swell last after someone has been helped up, and the colour of it */
 const UP_FOR = 3;
 const RING_UP = 0xffe6b0;
+/** the objective banner in the overlay's own pixels, or null while there is none on show; measured a few times a second */
+let banner: { l: number; r: number; t: number; b: number } | null = null;
+let bannerAt = -Infinity;
+function bannerBox(overlay: Element, now: number) {
+  if (now - bannerAt < 250) return banner;
+  bannerAt = now;
+  const el = document.querySelector(".vm-objective");
+  if (!el || !el.checkVisibility({ visibilityProperty: true })) return (banner = null);
+  const q = el.getBoundingClientRect();
+  const o = overlay.getBoundingClientRect();
+  return (banner = { l: q.left - o.left, r: q.right - o.left, t: q.top - o.top, b: q.bottom - o.top });
+}
 /** the actions that are a blow being struck */
 const FIGHT = /^(light|heavy|charge|cast)/;
 /** a small drawing for each thing the tag can say, in the colours of the item icons: wood haft, pale steel, moss, copper */
@@ -241,6 +253,8 @@ export class RemotePlayer {
   /** the tag above the nameplate naming the job they are at, and the seconds it has left */
   private tag = document.createElement("em");
   private shownTag = 0;
+  /** sizes of the plate and its tag, re-read when the words change and now and then, so that placing costs no layout */
+  private sizes = { plate: 0, w: 0, h: 0, at: -Infinity };
   private busy = 0;
   private job = "";
   /** where they were last seen down, and the seconds left of having been helped up */
@@ -643,6 +657,7 @@ export class RemotePlayer {
       if (words.textContent !== says) {
         words.textContent = says;
         (this.tag.firstChild as SVGElement).innerHTML = TAG_ICONS[says] ?? "";
+        this.sizes.at = -Infinity; // a new word is a new width
       }
       this.tag.style.borderColor = this.state.dead ? "rgba(217,83,58,.95)" : says === "Fighting" ? "#b56a3c" : this.up > 0 ? "#ffe6b0" : "rgba(201,160,90,.6)";
     }
@@ -655,6 +670,31 @@ export class RemotePlayer {
     const off = eye ? _eye.setFromMatrixPosition(eye.matrixWorld).distanceTo(_at.set(s.x, s.y, s.z)) : 0;
     const near = 1 - THREE.MathUtils.smoothstep(off, this.state.dead ? RING_FADE_DOWN : RING_FADE, this.state.dead ? RING_FAR_DOWN : RING_FAR);
     this.tag.style.opacity = (near * this.shownTag).toFixed(2);
+    if (this.shownTag > 0) this.clearBanner();
+  }
+
+  /** The tag hangs above the name; where the objective banner would hide it there, it drops under the plate instead. */
+  private clearBanner() {
+    // where Game has put the plate: its bottom middle, in the overlay's pixels
+    const at = /translate3d\((-?[\d.]+)px, (-?[\d.]+)px/.exec(this.plate.style.transform);
+    const overlay = this.plate.parentElement;
+    if (!at || !overlay || this.plate.style.display === "none") return;
+    const now = performance.now();
+    const z = this.sizes;
+    if (!z.h || now - z.at > 250) {
+      z.plate = this.plate.offsetHeight;
+      z.w = this.tag.offsetWidth;
+      z.h = this.tag.offsetHeight;
+      z.at = now;
+    }
+    const x = Number(at[1]);
+    const y = Number(at[2]);
+    const box = bannerBox(overlay, now);
+    const top = y - z.plate - 2 - z.h; // its usual place
+    const hidden = !!box && x + z.w / 2 > box.l && x - z.w / 2 < box.r && top < box.b && top + z.h > box.t;
+    // under the plate, and under the banner too if the whole plate is up behind it
+    this.tag.style.bottom = hidden ? "auto" : "100%";
+    this.tag.style.top = hidden ? `${Math.round(Math.max(y + 2, box!.b + 2) - (y - z.plate))}px` : "";
   }
 
   /** Shows, moves and words the marker: only for a partner outside the view and more than a few steps off. */

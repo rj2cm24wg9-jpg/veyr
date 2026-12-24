@@ -14,10 +14,13 @@ test("a reached realm names the live count", () => {
   assert.equal(onlineStatusLabel(1.9), "Online — 1 player in realm");
 });
 
-test("an empty realm is an offline line, not a missing one", () => {
-  assert.equal(onlineStatusLabel(0), "Offline — nobody in realm");
-  assert.equal(onlineStatusLabel(-1), "Offline — nobody in realm");
-  assert.equal(onlineStatusLabel(-0.2), "Offline — nobody in realm");
+test("a reached empty realm is an online line, not a missing one", () => {
+  assert.equal(onlineStatusLabel(0), "Online — nobody in realm");
+  assert.equal(onlineStatusLabel(0.9), "Online — nobody in realm");
+  assert.equal(onlineStatusLabel(-1), "Online — nobody in realm");
+  assert.equal(onlineStatusLabel(-0.2), "Online — nobody in realm");
+  assert.notEqual(onlineStatusLabel(0), "Offline — nobody in realm");
+  assert.notEqual(onlineStatusLabel(0), onlineStatusLabel(null));
 });
 
 test("a realm that was not reached says so", () => {

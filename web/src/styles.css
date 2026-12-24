@@ -674,6 +674,20 @@ input {
 @media (prefers-reduced-motion: reduce) {
   .vm-vbar.hp.low { animation: none; }
 }
+/* Spent ember: ashen track and sign, pulsing, until any ember returns. */
+.vm-vbar.mana.spent {
+  --sign-c: var(--muted);
+  background: linear-gradient(180deg, var(--moss), var(--ink));
+  box-shadow: inset 0 0 0 1px var(--muted);
+  animation: vm-winded 1.6s ease-in-out infinite;
+}
+.vm-vbar.mana.spent i {
+  background: var(--muted);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-vbar.mana.spent { animation: none; }
+}
 .vm-vbar.mana {
   height: 12px;
 }
@@ -824,6 +838,21 @@ input {
   color: var(--gold);
   margin-top: 2px;
   font-style: italic;
+}
+/* Nearly beaten: antique-gold fill, and the track pulses. Width stays the health percent.
+   The fill is clipped, so the glow sits on the track and still reads when a sliver is left. */
+#root .vm-boss.is-finishing .vm-boss-bar {
+  box-shadow: 0 0 6px var(--gold);
+  animation: vm-boss-finishing 2.4s ease-in-out infinite;
+}
+#root .vm-boss.is-finishing .vm-boss-bar i {
+  background: var(--gold);
+}
+@keyframes vm-boss-finishing {
+  50% { box-shadow: 0 0 12px var(--gold); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .vm-boss.is-finishing .vm-boss-bar { animation: none; }
 }
 /* HUD-01: below ~900px the centred boss bar would run under the vitals (left) at 50vw. */
 @media (max-width: 900px) {

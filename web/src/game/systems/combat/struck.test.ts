@@ -346,3 +346,17 @@ test("on an upright phone a boss fight's plaque is on the boss's plate, clear of
   assert.ok(party + 38 <= lower, `${party}: with a party its two lines end above the plate at ${lower}`);
   assert.match(portrait, /#root:has\(\.vm-boss\) \.vm-rotate \{ visibility: hidden; \}/, "nothing else lies on the hero");
 });
+
+test("on a phone held sideways a boss fight's plaque is one line, and ends short of the stick and the dodge button", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const sideways = "(orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse)";
+  const boss = css.split("@media").filter((m) => m.split("{")[0].includes(sideways) && m.includes("#root:has(.vm-boss) .vm-guard-read {")).join("");
+  assert.match(boss, /grid-template-columns: auto auto;/, "title and advice side by side");
+  const [, most, sides] = /max-width: min\((\d+)px, calc\(100vw - (\d+)px/.exec(boss)!.map(Number);
+  for (const w of [667, 740, 844, 932]) {
+    const half = Math.min(most, w - sides) / 2;
+    assert.ok(w / 2 - half >= 158, `${w}: clear of the stick`);
+    assert.ok(w / 2 + half <= w - 186, `${w}: clear of the dodge button`);
+    assert.ok(half * 2 >= 269, `${w}: "Struck" and its advice still fit on one line`);
+  }
+});

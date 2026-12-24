@@ -16,7 +16,7 @@ import { banditSack, buildBanditFire } from "../bandit-fire";
 import { BELL, buildTollBell } from "../bandit-bell";
 import { buildTollCart, wheelTrack } from "../bandit-cart";
 import { banditCrate } from "../bandit-crate";
-import { banditGatePole } from "../bandit-gate";
+import { banditGatePole, tendGate } from "../bandit-gate";
 import { buildBanditRest } from "../bandit-rest";
 import { buildBanditSpit } from "../bandit-spit";
 import { BOARD, banditCoffer, buildTollTable, TOLL } from "../bandit-toll";
@@ -1061,7 +1061,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>, campBell: ReturnType<typeof buildTollBell>, campCart: ReturnType<typeof buildTollCart>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>, campBell: ReturnType<typeof buildTollBell>, campCart: ReturnType<typeof buildTollCart>, campGate: ReturnType<typeof tendGate>;
   {
     for (const [x, z, rot, w, color] of [
       [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
@@ -1082,10 +1082,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 20, 70, 7);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 100, 150, 8);
     // the way in, where the road from the west passes between the stakes
-    for (const [z, side] of [[-76, 1], [-84.6, -1]] as const) {
-      banditGatePole(put, ctx, F(77.2, z), side);
+    campGate = tendGate(([[-76, 1], [-84.6, -1]] as const).map(([z, side]) => {
       col.circle(W(77.2), z, 0.3);
-    }
+      return banditGatePole(put, ctx, F(77.2, z), side);
+    }), new THREE.Vector3(W(91.6), 0, -79.4), env, campFire.foe, campFire.seen);
     // and before that, just out of the turner's sight, the bell a traveller rings to pay
     const bell = { x: 65.5, z: -75.2, over: -84 };
     campBell = buildTollBell(put, ctx, F(bell.x, bell.z, 0), F(bell.x, bell.over, 0), env, { ...campFire, done: () => campToll.done && !campFire.foe(new THREE.Vector3(W(91.6), 0, -79.4), TOLL.camp) });
@@ -1714,6 +1714,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campToll.tend(root, dt);
     campBell.tend(root, dt);
     campCart.tend(root, dt);
+    campGate.tend(root, dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1764,7 +1765,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
-    interacts: [campRest.interact, campToll.interact, campBell.interact, campCart.interact],
+    interacts: [campRest.interact, campToll.interact, campBell.interact, campCart.interact, ...campGate.interacts],
     update,
   };
 }

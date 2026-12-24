@@ -60,6 +60,11 @@ const SPREAD = 0.85;
 const ORES = ["flint", "copper"], SPENT = 0.5;
 const GLINT = CROAKERS + FROGS;
 const MOVERS = GLINT + 1;
+/** Catching by hand (`grab`): how long one stands, how far off a fish may be and how far off one's way, the step that takes it; and its leap from the hands. */
+export const CATCH = { still: 4, hint: 7, reach: 2.1, wide: 0.28, step: 0.5, time: 1.3, up: 0.85, on: 1.2 };
+type Prey = { x: number; y: number; z: number; /** as large as it is drawn */ size: number; cm: number; what: "dace" | "trout" };
+/** What somebody is told who has caught one; `best` is the longest they had caught before. */
+export const landed = (f: { what: string; cm: number }, best: number) => `A ${f.what}, ${f.cm} cm! It slips back.${best && f.cm > best ? " Your best yet." : ""}`;
 /** Seconds a stone's touch goes on frightening what is near. */
 const STARTLE = 0.3;
 const SHOALED = MOVERS + STONES;
@@ -259,6 +264,13 @@ export class RiverLife {
   private stone = { x: 0, y: 0, z: 0 };
   /** everybody the creatures shy from: the wading, and where a stone has just struck */
   private feared: Body[] = [];
+  /** who has just stepped out from standing still, from where, and what was in reach of them */
+  private grabs = new Map<Body, { x: number; z: number; t: number; prey: Prey[] }>();
+  private caught?: Prey & { t: number; tx: number; tz: number };
+  /** where the caught one is drawn */
+  private held = 0;
+  private best = 0;
+  private hinted = false;
   private whole: Uint32Array;
   private drawn = "";
 
@@ -306,7 +318,7 @@ export class RiverLife {
   /** How many are on show, for tests and the debug hook. */
   shown() {
     const live = (v: THREE.Vector4) => v.w > 0;
-    return { frogs: this.frogs.map((f) => ({ ...f.now, state: f.state, seat: f.seat })), skimmers: this.skimmers.map((h) => ({ ...this.darters.get(h)!.now, shown: this.flits.includes(h) })), crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed, call: this.crossing.call }, glint: { x: this.a[GLINT].x, y: this.a[GLINT].y, z: this.a[GLINT].z, shown: this.a[GLINT].w > 0 ? this.b[GLINT].z : 0, running: this.glimmer.running, waits: !!this.waymark?.waits }, ore: this.ore.map((o) => ({ x: o.x, z: o.z, hit: o.hit })), ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w === 1).length };
+    return { caught: this.caught && { what: this.caught.what, cm: this.caught.cm, t: this.caught.t, x: this.a[this.held].x, y: this.a[this.held].y, z: this.a[this.held].z, size: this.a[this.held].w }, best: this.best, frogs: this.frogs.map((f) => ({ ...f.now, state: f.state, seat: f.seat })), skimmers: this.skimmers.map((h) => ({ ...this.darters.get(h)!.now, shown: this.flits.includes(h) })), crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed, call: this.crossing.call }, glint: { x: this.a[GLINT].x, y: this.a[GLINT].y, z: this.a[GLINT].z, shown: this.a[GLINT].w > 0 ? this.b[GLINT].z : 0, running: this.glimmer.running, waits: !!this.waymark?.waits }, ore: this.ore.map((o) => ({ x: o.x, z: o.z, hit: o.hit })), ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w === 1).length };
   }
 
   /** Open water, for a stone: not the ford's dry tops. */
@@ -468,10 +480,12 @@ export class RiverLife {
     const out = s.dark < 0.45 && s.foul < 0.35;
     for (const b of scene.bodies) {
       const was = this.stood.get(b);
+      if (was && was.still >= CATCH.still) this.reach(b, was, scene);
       if (!was || Math.hypot(b.x - was.x, b.z - was.z) > 0.12) this.stood.set(b, { x: b.x, z: b.z, still: 0 });
       else was.still += s.dt;
     }
     for (let i = 0; i < FISH; i++) this.place(i, i < fish ? this.near[i] : undefined, s, splash);
+    this.grab(s, splash, fish - 1);
     for (let i = 0; i < FLIES; i++) this.flit(FISH + i, out && i < flies ? (this.fordNear && i >= flies - this.skimmers.length ? this.skimmers[i - flies + this.skimmers.length] : this.near[i]) : undefined, s, splash);
     const brushed = this.presses.update(s.dt, scene.bodies, (b) => this.nearBeds.some((d) => (d.x - b.x) ** 2 + (d.z - b.z) ** 2 < 20));
     if (brushed) splash(brushed.x, s.eyeY ?? 0, brushed.z, 0, "reeds");
@@ -555,6 +569,12 @@ export class RiverLife {
   }
 
   /** The water bends away from whoever walks in it. Foam and spray are the ground-effects lane's (FORD-01). */
+  /** How high the water stands at a place in it. */
+  private faceAt(x: number, z: number) {
+    const off = (p: { x: number; z: number }) => (p.x - x) ** 2 + (p.z - z) ** 2;
+    return this.river.courseBy(x, z).line.reduce((p, q) => (off(q) < off(p) ? q : p)).y;
+  }
+
   private wade(s: Scene, splash: Splash) {
     const ford = this.ford;
     for (const b of s.bodies) {
@@ -590,6 +610,7 @@ export class RiverLife {
       if (gone < 1.1 && !(deep && s.now - was.rang > LAP)) continue;
       if (deep) {
         this.river.ring(b.x, b.z, gone < 0.3 ? 0.35 : 0.65);
+        if (gone >= 1.1) splash(b.x, this.faceAt(b.x, b.z), b.z, 0.3, "foot"); // and every stride throws some up
         was.rang = s.now;
       }
       was.x = b.x;
@@ -677,6 +698,58 @@ export class RiverLife {
     A.set(x, aloft ? f.y : h.y - 0.24 + LIFT * up, z, 1.15 + hash(h.seed + 3) * 0.6);
     // over a half, it is seen as what is out of the water is
     B.set(yaw, aloft ? f.pitch : up ? (own > (f.up ?? 0) ? tilt(bite) : f.pitch) : 0, haste, aloft ? 1 : up * 0.7);
+  }
+
+  /** What lies within reach of somebody who has stood still so long that the fish forgot them: they step at one, and may have it. */
+  private reach(b: Body, was: { x: number; z: number; still: number }, s: Scene) {
+    const near = (f: { x: number; z: number }) => Math.hypot(f.x - was.x, f.z - was.z) < CATCH.reach, stirs = Math.hypot(b.x - was.x, b.z - was.z) > 0.12;
+    if (!stirs && (this.hinted || b !== s.eye || was.still < CATCH.hint)) return;
+    const prey: Prey[] = [];
+    for (let i = 0; i < SHOWN[s.quality][0]; i++) {
+      const h = this.near[i], A = this.a[i];
+      if (h && A.w > 0 && near(A) && A.y < h.y) prey.push({ x: A.x, y: h.y, z: A.z, size: A.w, cm: Math.round(A.w * 27), what: "trout" });
+    }
+    this.pond?.fish.slice(0, DACE_LOW).forEach((f, i) => {
+      const k = hash(i * 3 + 7);
+      if (near(f)) prey.push({ x: f.x, y: this.ford!.face, z: f.z, size: 0.7 + k * 0.25, cm: Math.round(10 + k * 9), what: "dace" });
+    });
+    if (!prey.length) return;
+    if (stirs) this.grabs.set(b, { x: was.x, z: was.z, t: 0, prey });
+    else { this.hinted = true; s.tell?.("They have forgotten you are there. Step at one to catch it."); }
+  }
+
+  /** The step decides: the fish nearest to the way it went is had. It leaps from their hands, and is off down the stream. */
+  private grab(s: Scene, splash: Splash, slot: number) {
+    for (const [b, g] of this.grabs) {
+      g.t += s.dt;
+      const dx = b.x - g.x, dz = b.z - g.z, gone = Math.hypot(dx, dz);
+      if (gone < CATCH.step && g.t < 1.5) continue;
+      this.grabs.delete(b);
+      if (gone < CATCH.step || gone > 4 || !(this.depthAt(b.x, b.z) > WATERLINE || this.ford?.on(b.x, b.z))) continue;
+      const wide = (f: Prey) => { const ex = f.x - g.x, ez = f.z - g.z; return (ex * dx + ez * dz) / gone < 0.2 ? Infinity : Math.abs(ex * dz - ez * dx) / gone; };
+      const f = g.prey.reduce((p, q) => (wide(q) < wide(p) ? q : p));
+      if (wide(f) > CATCH.wide) continue;
+      const o = this.river.courseBy(f.x, f.z), at = o.line.reduce((p, q) => ((q.x - f.x) ** 2 + (q.z - f.z) ** 2 < (p.x - f.x) ** 2 + (p.z - f.z) ** 2 ? q : p));
+      this.caught = { ...f, t: 0, tx: at.tx, tz: at.tz };
+      this.river.ring(f.x, f.z, 1);
+      splash(f.x, f.y, f.z, 0.9, "leap");
+      if (b !== s.eye) continue;
+      this.hinted = true;
+      s.tell?.(landed(f, this.best));
+      this.best = Math.max(this.best, f.cm);
+    }
+    const f = this.caught;
+    if (!f) return;
+    f.t += s.dt;
+    const k = Math.min(1, f.t / CATCH.time), x = f.x + f.tx * CATCH.on * k, z = f.z + f.tz * CATCH.on * k;
+    // it takes the place of the trout furthest off, so no more are drawn than were; and it fights all the way
+    this.held = slot;
+    this.a[slot].set(x, f.y + 4 * CATCH.up * k * (1 - k), z, Math.max(f.size, 1.1));
+    this.b[slot].set(Math.atan2(f.tx, f.tz) + Math.sin(f.t * 17) * 0.5, Math.cos(Math.PI * k) * 0.8, 1, 1.25);
+    if (k < 1) return;
+    this.caught = undefined;
+    this.river.ring(x, z, 1);
+    splash(x, f.y, z, 0.7, "fall");
   }
 
   private flit(i: number, h: Haunt | undefined, s: Scene, splash: Splash) {
@@ -976,6 +1049,8 @@ if (pB.w < 1.5) {
   // a trout swims from the shoulders back, harder when it bolts or leaps
   float tail = clamp(0.2 - position.z, 0.0, 0.6);
   lp.x += sin(uWTime * (5.0 + 16.0 * max(pB.z, pB.w)) + aSlot * 2.4 + position.z * 9.0) * tail * tail * (0.28 + 0.4 * max(pB.z, pB.w));
+  // one that is caught turns its silver to whoever has it: a dark back would be lost against the bank
+  if (pB.w > 1.1) vColor.rgb = mix(vColor.rgb, vec3(1.0, 0.95, 0.8), 0.7);
 } else if (pB.w > 7.5) {
   // a glint on the water: it flashes, and is somewhere near by the next time. It faces the eye; its place does not turn with it
   float beat = uWTime * (0.5 + 0.3 * aRoot.z) + aRoot.z * 9.0, k = fract(beat), n = floor(beat);

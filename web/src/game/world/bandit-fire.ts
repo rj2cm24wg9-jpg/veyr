@@ -110,6 +110,8 @@ export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat 
     smoke: column,
     /** Whether a bandit is, or for all we know may be, on his feet within `r` of a place: all `camp` of them must be known first. */
     foe: (at: Vector3, r: number) => !warmth || warmth.known < camp || warmth.foe(at, r),
+    /** Whether one we have seen is. */
+    seen: (at: Vector3, r: number) => !!warmth && warmth.foe(at, r),
     /** Finds the flame the game lit here and makes a campfire of it. Cheap to call every frame. */
     tend(root: Object3D, dt = 0, t = 0) {
       if (warmth?.parent !== root) root.add(warmth = new FireWarmth(anchor, seat, places));

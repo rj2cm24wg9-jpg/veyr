@@ -1,7 +1,9 @@
-import { BoxGeometry, CylinderGeometry, IcosahedronGeometry, TorusGeometry } from "three";
+import { BoxGeometry, CylinderGeometry, Euler, IcosahedronGeometry, Matrix4, TorusGeometry, type BufferAttribute, type BufferGeometry, type Mesh, type Object3D, type Vector3 } from "three";
 import { boxUV } from "../engine/kit.ts";
 import { rng } from "../engine/noise.ts";
+import type { PlayerState } from "../play/env.ts";
 import type { Ctx, Frame, put as Put } from "./props.ts";
+import type { ZoneInteract } from "./zone.ts";
 
 /**
  * What these five live on: the road's tolls. An iron-bound coffer, and a table where the day's takings are counted.
@@ -36,8 +38,73 @@ export function banditCoffer(put: typeof Put, ctx: Ctx, f: Frame) {
 }
 
 const TOP = 0.74;
-/** `f` looks out across the table at whoever must pay. The collider for it: 1.5 by 0.72. */
-export function banditTollTable(put: typeof Put, ctx: Ctx, f: Frame) {
+/** The board's four fives. The bandits had got half way when you came. */
+export const TOLL = {
+  carts: 20,
+  counted: 10,
+  coins: 3, // a cart
+  hop: 0.45, // seconds a coin is in the air
+  safe: 14, // no counting with a bandit on his feet this near, as at the fire
+  gone: 30, // and only when you are this far off do bandits who are back heap the table again
+};
+export const BOARD = { x: -1.16, y: 1, z: 0.12, wide: 0.78, tall: 0.7 };
+const UP = 0.12; // how high a coin hops
+
+type Pose = [x: number, y: number, z: number, rx: number, ry: number, rz: number];
+/** Part of a mesh the whole zone shares, and where each of its corners is before and after. */
+type Piece = { key: string; from: Float32Array; to: Float32Array; before: Float32Array; after: Float32Array; at?: { pos: BufferAttribute; nor: BufferAttribute; start: number } };
+
+const floats = (g: BufferGeometry, name: string) => Float32Array.from(g.getAttribute(name).array);
+
+/** Finds each piece in the merged meshes, by its own corners. */
+function find(root: Object3D, pieces: Piece[]) {
+  for (const key of new Set(pieces.map((p) => p.key))) {
+    const want = new Map(pieces.filter((p) => p.key === key).map((p) => [`${p.from[0]},${p.from[1]},${p.from[2]}`, p]));
+    for (const o of root.children as Mesh[]) {
+      if (o.name !== key || !o.isMesh) continue;
+      const pos = o.geometry.getAttribute("position") as BufferAttribute, nor = o.geometry.getAttribute("normal") as BufferAttribute, a = pos.array;
+      const xs = new Set([...want.values()].map((p) => p.from[0]));
+      for (let i = 0; i < a.length; i += 3) {
+        if (!xs.has(a[i])) continue;
+        const p = want.get(`${a[i]},${a[i + 1]},${a[i + 2]}`);
+        if (p && !p.at && p.from.every((v, k) => a[i + k] === v)) p.at = { pos, nor, start: i };
+      }
+    }
+  }
+  return pieces.every((p) => p.at);
+}
+
+/** `k` of the way over, lifted by `up` half way. */
+function lay({ from, to, before, after, at }: Piece, k: number, up: number) {
+  if (!at) return;
+  const p = at.pos.array, n = at.nor.array, rise = Math.sin(k * Math.PI) * up;
+  for (let i = 0; i < from.length; i++) {
+    p[at.start + i] = k === 1 ? to[i] : from[i] + (to[i] - from[i]) * k + (i % 3 === 1 ? rise : 0);
+    n[at.start + i] = k < 0.5 ? before[i] : after[i];
+  }
+  for (const a of [at.pos, at.nor]) {
+    a.addUpdateRange(at.start, from.length);
+    a.needsUpdate = true;
+  }
+}
+
+/**
+ * The table, and the counting of it. Win the camp and each press counts one cart: its coins go from the heap to the
+ * stacks and its stroke goes up on the board, till the heap is gone and four fives stand full. When bandits hold the camp
+ * again and you are well away, there is a new heap.
+ *
+ * It pays nothing, and nothing is sent or saved: each player counts for himself.
+ *
+ * `f` looks out across the table at whoever must pay. The collider for it: 1.5 by 0.72.
+ */
+export function buildTollTable(
+  put: typeof Put, ctx: Ctx, f: Frame,
+  env: { players: () => PlayerState[]; say: (s: string) => void; audio: { clack(): void; bell(vol?: number, base?: number): void } },
+  /** a bandit is, or for all we know may be, on his feet within `r` of a place */
+  foe: (at: Vector3, r: number) => boolean,
+  /** the same, but only one we have seen */
+  back: (at: Vector3, r: number) => boolean,
+) {
   const r = rng(77);
   for (const [z, x, tone] of [[-0.24, 0.03, 0xa08468], [0, -0.05, 0x8e7258], [0.24, 0.02, 0xa88c70]] as const) put(ctx, "planks", boxUV(1.5, 0.05, 0.225, 1, 1), f, x, TOP - 0.025, z, 0, (r() - 0.5) * 0.02, 0, tone);
   for (const s of [-1, 1]) {
@@ -45,27 +112,106 @@ export function banditTollTable(put: typeof Put, ctx: Ctx, f: Frame) {
     put(ctx, "bark", new CylinderGeometry(0.03, 0.03, 0.62, 5).rotateX(Math.PI / 2), f, s * 0.55, TOP - 0.075, 0, 0, 0, 0, 0x5c4a3a, false);
   }
   put(ctx, "bark", new CylinderGeometry(0.2, 0.22, 0.42, 9), f, 0.15, 0.21, -0.72, 0, 0, 0, 0x7a6450); // the counter's stump
-  // the count: stacks in a row, a heap still to do, and a few that rolled
-  const coin = (x: number, y: number, z: number, tall: number) => put(ctx, "metal", new CylinderGeometry(0.042, 0.042, tall, 8), f, x, TOP + y + tall / 2, z, 0, r() * 6, 0, r() < 0.3 ? 0xb8bcc0 : GOLD, false);
-  for (let k = 0; k < 6; k++) coin(-0.52 + k * 0.105, 0, 0.16 + (r() - 0.5) * 0.03, 0.05 + ((k * 5) % 7) * 0.016);
-  for (let k = 0; k < 26; k++) {
-    // round and round from the top of the heap down, each lying on those under it
-    const q = k * 2.39996, far = Math.sqrt(k / 25);
-    put(ctx, "metal", new CylinderGeometry(0.042, 0.042, 0.012, 7), f, 0.36 + Math.cos(q) * far * 0.2, TOP + 0.008 + (1 - far) * 0.085, 0.06 + Math.sin(q) * far * 0.14, Math.sin(q) * (1 - far * 0.8) * 0.7 + (r() - 0.5) * 0.3 * (1 - far), 0, -Math.cos(q) * (1 - far * 0.8) * 0.7, r() < 0.2 ? 0xb8bcc0 : GOLD, false);
+
+  /** Something that will move: from one pose to another, or, with no first pose, out of a single point. */
+  const moves = (key: "metal" | "flat", make: () => BufferGeometry, from: Pose | { x: number; y: number }, to: Pose, color: number): Piece => {
+    const end = make().applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(to[3], to[4], to[5])).setPosition(to[0], to[1], to[2])).applyMatrix4(f.m);
+    const g = make();
+    if (!Array.isArray(from)) {
+      const p = g.getAttribute("position");
+      for (let i = 0; i < p.count; i++) p.setXYZ(i, from.x, from.y, 0);
+    }
+    const [x, y, z, rx, ry, rz] = Array.isArray(from) ? from : to;
+    put(ctx, key, g, f, x, y, z, rx, ry, rz, color, false);
+    return { key, from: floats(g, "position"), to: floats(end, "position"), before: floats(g, "normal"), after: floats(end, "normal") };
+  };
+
+  // what they had counted: stacks in a row
+  for (let k = 0; k < 6; k++) {
+    const tall = 0.05 + ((k * 5) % 7) * 0.016;
+    put(ctx, "metal", new CylinderGeometry(0.042, 0.042, tall, 8), f, 0.56 - k * 0.105, TOP + tall / 2, 0.18 + (r() - 0.5) * 0.03, 0, r() * 6, 0, r() < 0.3 ? 0xb8bcc0 : GOLD, false);
+  }
+  // the heap still to do, a cart's coins at a time from the top of it; each goes to the end of the row
+  const left = TOLL.carts - TOLL.counted, last = left * TOLL.coins - 1, coins: Piece[] = [], strokes: Piece[] = [];
+  for (let k = 0; k <= last; k++) {
+    const q = k * 2.39996, far = Math.sqrt(k / last), tip = (1 - far * 0.8) * 0.7, high = k % (TOLL.coins * 2);
+    coins.push(moves("metal", () => new CylinderGeometry(0.042, 0.042, 0.014, 7),
+      [-0.38 + Math.cos(q) * far * 0.2, TOP + 0.008 + (1 - far) * 0.085, -0.07 + Math.sin(q) * far * 0.14, Math.sin(q) * tip + (r() - 0.5) * 0.3 * (1 - far), 0, -Math.cos(q) * tip],
+      [-0.09 - Math.floor(k / (TOLL.coins * 2)) * 0.115 + (r() - 0.5) * 0.008, TOP + 0.007 + high * 0.014, 0.18 + (r() - 0.5) * 0.008, 0, r() * 6, 0], r() < 0.2 ? 0xb8bcc0 : GOLD));
   }
   // somebody's purse, cut from its strings, and the candle it was counted by
-  put(ctx, "flat", new IcosahedronGeometry(0.1, 1).scale(1.15, 0.7, 0.9), f, -0.42, TOP + 0.06, -0.14, 0, 0.5, 0, 0x6e3528);
-  put(ctx, "flat", new CylinderGeometry(0.055, 0.03, 0.07, 7), f, -0.31, TOP + 0.075, -0.17, 0, 0, -1.2, 0x7d4030, false);
+  put(ctx, "flat", new IcosahedronGeometry(0.1, 1).scale(1.15, 0.7, 0.9), f, 0.36, TOP + 0.06, -0.14, 0, 0.5, 0, 0x6e3528);
+  put(ctx, "flat", new CylinderGeometry(0.055, 0.03, 0.07, 7), f, 0.47, TOP + 0.075, -0.17, 0, 0, -1.2, 0x7d4030, false);
   put(ctx, "flat", new CylinderGeometry(0.03, 0.036, 0.12, 7), f, 0.02, TOP + 0.06, -0.16, 0, 0, 0, 0xd8ccb0, false);
   put(ctx, "ember", new IcosahedronGeometry(0.02, 0).scale(0.8, 1.9, 0.8), f, 0.02, TOP + 0.155, -0.16, 0, 0, 0, 0xffffff, false);
   const flame = f.at(0.02, TOP + 0.17, -0.16);
   ctx.glows.push({ x: flame.x, y: flame.y, z: flame.z, size: 1.7, color: 0xffa040 });
-  // the tally of carts, chalked in fives on a board against the table's leg
-  const back = -0.24, foot = 0.5;
-  put(ctx, "planksDark", boxUV(0.62, 0.62, 0.035, 1, 1), f, 0.34, 0.3, foot, back, 0, 0.03, 0x54463c);
-  const chalk = (x: number, y: number, long: number, roll: number) => put(ctx, "flat", new BoxGeometry(0.015, long, 0.006).rotateZ(roll), f, 0.34 + x, 0.3 + y * Math.cos(back), foot + 0.022 + y * Math.sin(back), back, 0, 0, 0xd8d0be, false);
-  for (const [cx, cy, n] of [[-0.14, 0.15, 5], [0.14, 0.15, 5], [-0.14, -0.08, 5], [0.12, -0.08, 3]] as const) {
-    for (let k = 0; k < Math.min(4, n); k++) chalk(cx - 0.075 + k * 0.05, cy, 0.14 + r() * 0.03, (r() - 0.5) * 0.12);
-    if (n === 5) chalk(cx, cy, 0.24, 1.05);
+  // the tally of carts, chalked in fives on a board between two posts at the table's end: to the left of whoever counts,
+  // since his own back hides what is before him and a phone has its buttons on the right
+  const { x: bx, y: by, z: bz } = BOARD, lean = -0.1;
+  for (const s of [-1, 1]) put(ctx, "bark", new CylinderGeometry(0.028, 0.036, 1.42, 6), f, bx + s * 0.33, 0.69, bz - 0.05, 0, 0, s * 0.03, 0x6a5644);
+  put(ctx, "planksDark", boxUV(BOARD.wide, BOARD.tall, 0.035, 1, 1), f, bx, by, bz, lean, 0, 0.02, 0x54463c);
+  for (let n = 0; n < TOLL.carts; n++) {
+    const five = Math.floor(n / 5), nth = n % 5, across = nth === 4;
+    const x = (five % 2 ? 0.185 : -0.185) + (across ? 0 : nth * 0.068 - 0.102), y = five < 2 ? 0.16 : -0.16;
+    const long = across ? 0.32 : 0.2 + r() * 0.03, roll = across ? 1.05 : (r() - 0.5) * 0.12;
+    const stroke = () => new BoxGeometry(0.021, long, 0.006).rotateZ(roll);
+    const pose: Pose = [bx + x, by + y * Math.cos(lean), bz + 0.022 + y * Math.sin(lean), lean, 0, 0];
+    if (n < TOLL.counted) put(ctx, "flat", stroke(), f, ...pose, 0xd8d0be, false);
+    else strokes.push(moves("flat", stroke, { x: -Math.sin(roll) * long / 2, y: Math.cos(roll) * long / 2 }, pose, 0xd8d0be));
   }
+
+  const mid = f.at(0, 0, 0), stand = f.at(0, 0, 0.9), pieces = [...coins, ...strokes];
+  let found: Object3D | null = null, ready = false, count = 0, told = false;
+  const since: number[] = []; // seconds since each cart was counted
+  const me = () => env.players()[0] as (PlayerState & { regenT?: number }) | undefined;
+  const may = () => {
+    const p = me();
+    return !!p && !p.dead && ready && count < left && !((p.regenT ?? 0) > 0) && !foe(mid, TOLL.safe);
+  };
+
+  const interact: ZoneInteract = {
+    x: stand.x, z: stand.z, r: 1.9,
+    label: () => (may() ? `Count the tolls: ${TOLL.counted + count} of ${TOLL.carts}` : null),
+    act() {
+      if (!may()) return;
+      const p = me()!;
+      p.yaw = Math.atan2(mid.x - p.x, mid.z - p.z);
+      since[count++] = 0;
+      env.audio.clack();
+      if (!told) env.say("A stroke for every cart they stopped.");
+      told = true;
+      if (count < left) return;
+      env.say("Twenty carts. The heap is counted out.");
+      env.audio.bell(0.08, 784);
+    },
+  };
+
+  return {
+    interact,
+    get count() { return TOLL.counted + count; },
+    tend(root: Object3D, dt: number) {
+      if (found !== root) {
+        found = root;
+        ready = find(root, pieces);
+      }
+      const p = me();
+      if (count && p && Math.hypot(p.x - mid.x, p.z - mid.z) > TOLL.gone && back(mid, TOLL.safe)) {
+        for (const piece of pieces) lay(piece, 0, 0);
+        since.length = count = 0;
+        told = false;
+      }
+      for (let c = 0; c < since.length; c++) {
+        const was = since[c], end = TOLL.hop * 1.5;
+        if (was >= end) continue;
+        const now = (since[c] = Math.min(end, was + dt));
+        // one after another off the heap, and the stroke as the last comes down
+        for (let j = 0; j < TOLL.coins; j++) {
+          const k = Math.min(1, Math.max(0, now / TOLL.hop - (j / TOLL.coins) * 0.5));
+          lay(coins[c * TOLL.coins + j], k * k * (3 - 2 * k), UP);
+        }
+        lay(strokes[c], Math.max(0, now / end - 0.6) / 0.4, 0);
+      }
+    },
+  };
 }

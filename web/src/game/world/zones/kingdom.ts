@@ -17,7 +17,7 @@ import { banditCrate } from "../bandit-crate";
 import { banditGatePole } from "../bandit-gate";
 import { buildBanditRest } from "../bandit-rest";
 import { buildBanditSpit } from "../bandit-spit";
-import { banditCoffer, banditTollTable } from "../bandit-toll";
+import { BOARD, banditCoffer, buildTollTable } from "../bandit-toll";
 import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
@@ -1059,7 +1059,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>;
   {
     for (const [x, z, rot, w, color] of [
       [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
@@ -1086,8 +1086,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     }
     // the table where the road's tolls are counted, facing the fire and the way in
     const count = Math.atan2(-6.4, -2);
-    banditTollTable(put, ctx, F(98, -77.4, count));
+    campToll = buildTollTable(put, ctx, F(98, -77.4, count), env, campFire.foe, campFire.seen);
     col.box(W(98), -77.4, 1.5, 0.72, count);
+    const tally = F(98, -77.4, count).at(BOARD.x, 0, BOARD.z);
+    col.box(tally.x, tally.z, BOARD.wide, 0.16, count);
     // the strongbox: iron-bound oak, padlocked
     const sb = CACHE_DEFS.find((c) => c.id === "bandit_strongbox");
     if (sb) {
@@ -1700,6 +1702,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campSpit.turn(root, t);
     campFire.tend(root, dt, t);
     campRest.tend(dt);
+    campToll.tend(root, dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1750,7 +1753,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
-    interacts: [campRest.interact],
+    interacts: [campRest.interact, campToll.interact],
     update,
   };
 }

@@ -635,12 +635,69 @@ async function firstDawn() {
   await says("Find Cookie's Castle"); assert.deepEqual(await cards(), [".vm-loop"], "one card on the castle road");
   assert.match((await V("objective")).text, /Castle/);
 }
+/** The Second Bell's opening, played: the toll, the cut rope, the second bowl, three knocks, the laid stone, the Journal. */
+async function playBell() {
+  const bell = () => V("secondBell");
+  const lived = async (b) => (await bell()).lived.includes(b);
+  const words = () => page.evaluate(() => [...document.querySelectorAll(".vm-toast, .vm-say, .vm-talk, .vm-banner, .vm-tip")].map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "));
+  const look = async (n) => { await V("renderMin", 1); await V("step", 2); await page.waitForTimeout(250); await page.screenshot({ path: `${out}/${only}-bell-${n}.png` }); note(n, await words()); await V("renderMin", 12); };
+  const stand = async (x, z, tx, tz, steps = 30) => { await V("teleport", x, z, "over"); await V("face", Math.atan2(tx - x, tz - z)); await V("step", steps); };
+  const talkThrough = async (n) => {
+    for (let i = 0; i < 6 && (await V("state")).mode === "talk"; i++) { await look(`${n}-${i + 1}`); await onward(); await V("step", 4); await page.waitForTimeout(120); }
+  };
+  const press = async (n) => {
+    for (let i = 0; i < 30 && (await V("state")).mode !== "talk"; i++) { await V("step", 3); await V("interact"); await page.waitForTimeout(80); }
+    assert.equal((await V("state")).mode, "talk", `${n}: ${JSON.stringify(await V("prompt"))}`);
+    await talkThrough(n);
+  };
+  await V("god", true);
+  await stand(-4.5, -6, -4.5, 3);
+  await look("0-before");
+  for (let i = 0; i < 400 && !(await lived("bell")); i++) await V("step", 6);
+  assert.ok(await lived("bell"), "the bell sounds for a new character");
+  await look("1-toll");
+  await stand(-4.5, 0.4, -4.5, 3); note("prompt", JSON.stringify(await V("prompt")));
+  await look("2-at-bell"); await press("3-rope");
+  // her table: two bowls, then one
+  { const b = (await bell()).bowl; await stand(b.x + 3, b.z + 1.8, b.x, b.z + 0.9); await look("4-table"); }
+  for (let i = 0; i < 300 && ((await bell()).since ?? 0) < 11; i++) await V("step", 6);
+  await look("5-quiet");
+  { const w = await V("npc", "miners_wife"); await stand(w.x + 1.6, w.z, w.x, w.z); }
+  note("prompt", JSON.stringify(await V("prompt"))); await look("6-wife"); await press("7-wife");
+  // copper gives way and something answers
+  await V("give", "wpn_stone_pick", 1); await V("setHour", 11); await V("step", 30);
+  await toSpot("copper", 1.4); await look("8-copper");
+  for (let i = 0; i < 40 && (await bell()).knocking < 0 && !(await lived("knocks")); i++) { await V("interact"); await V("step", 30); await page.waitForTimeout(80); }
+  for (let i = 0; i < 200 && (await bell()).knocking >= 0 && (await bell()).knocking < 2.0; i++) await V("step", 3);
+  await look("9-knock");
+  for (let i = 0; i < 400 && !(await lived("knocks")); i++) await V("step", 6);
+  await look("10-slip");
+  assert.ok((await bell()).beacon, "a light stands over the slipped bank");
+  const journal = async (n) => {
+    await page.locator('[aria-label*="ournal" i]').first().click(); await V("renderMin", 1); await page.waitForTimeout(400);
+    await page.locator(".vm-quest.story").last().scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
+    await page.screenshot({ path: `${out}/${only}-bell-${n}.png` }); note(n, (await page.locator(".vm-quest.story").allInnerTexts()).join(" / ").replace(/\s+/g, " "));
+    await page.keyboard.press("Escape"); await V("renderMin", 12); await V("step", 10);
+  };
+  await journal("11-journal");
+  const [x, z] = (await bell()).stone;
+  await stand(x + 9, z + 3.5, x, z); await look("12-from-bridge");
+  await stand(x + 2.6, z - 2, x, z); await look("13-digging");
+  await stand(x + 1.3, z - 1, x, z); note("prompt", JSON.stringify(await V("prompt"))); await press("14-stone");
+  await look("15-after");
+  assert.ok(await lived("lunch"), "the laid stone is remembered");
+  assert.ok(!(await bell()).beacon, "the light goes out once it has been looked at");
+  { const w = await V("npc", "miners_wife"); await stand(w.x + 1.6, w.z, w.x, w.z); }
+  await press("16-wife");
+  await journal("17-journal");
+  note("lived", (await bell()).lived.join(","));
+}
 let ok = false;
 try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (beat === "bell" ? playBell() : beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

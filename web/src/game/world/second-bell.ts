@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { merge, place, tint } from "../engine/kit";
 import { BEATS, DIGGING, FIRST_TOLL, HUSH, QUIET, WIFE, WORDS, bowlLaid, tolls, type Beat } from "../data/second-bell";
 import { Frame, put, type Ctx } from "./props";
@@ -7,11 +8,13 @@ import type { VillageHouse } from "./village-kit";
 const ROPE = 0xa88f62, WOOD = 0x6b5138, DARK = 0x3d3128, CLAY = 0x9a6d4a, CLOTH = 0xb9a98c, CHALK = 0xf2ebdc, EARTH = 0x54452f, MOSS = 0x5b6636;
 
 const cyl = (r0: number, r1: number, h: number, n = 7) => new THREE.CylinderGeometry(r0, r1, h, n);
-/** a shallow turned bowl, open upward, with a dark inside */
+/** a shallow turned bowl, open upward, with warm broth in it: big enough to count from across the yard on a phone */
 function bowl(r = 0.15) {
   const g = new THREE.LatheGeometry([[0.05, 0], [0.09, 0.01], [r, 0.08], [r * 0.9, 0.08], [0.05, 0.025], [0, 0.022]].map(([x, y]) => new THREE.Vector2(x, y)), 12);
-  return tint(g, (x, y, z) => new THREE.Color(Math.hypot(x, z) < r * 0.88 && y > 0.02 && y < 0.079 ? 0x4e3420 : CLAY));
+  return tint(g, (x, y, z) => new THREE.Color(Math.hypot(x, z) < r * 0.88 && y > 0.02 && y < 0.079 ? 0xd99a45 : CLAY)).scale(1.4, 1.5, 1.4);
 }
+/** the two bowls stand side by side as the yard sees them: this far either side of the table's middle */
+const APART = 0.23;
 /** An open child's hand about 0.3 m high, facing +z: the shape the Warden's chalk stones use, so the two agree. */
 export function chalkHand(k = 1): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [new THREE.CircleGeometry(0.075 * k, 9)];
@@ -30,9 +33,9 @@ export function secondBellSet(ctx: Ctx, house: VillageHouse, bellX: number, bell
   for (const sx of [-0.52, 0.52]) for (const sz of [-0.26, 0.26]) flat(cyl(0.035, 0.045, top, 6), tx + sx, top / 2, tz + sz, WOOD);
   flat(new THREE.BoxGeometry(1.1, 0.05, 0.05), tx, 0.3, tz, WOOD);
   flat(new THREE.BoxGeometry(0.5, 0.012, 0.74), tx, top + 0.036, tz, CLOTH);
-  put(ctx, "flat", bowl(), f, tx - 0.05, top + 0.04, tz - 0.18);
-  for (const z of [-0.18, 0.18]) flat(new THREE.BoxGeometry(0.03, 0.015, 0.2), tx + 0.2, top + 0.05, tz + z, 0x8a6a48);
-  flat(cyl(0.06, 0.075, 0.17, 8), tx - 0.42, top + 0.12, tz, 0x7d5b41);
+  put(ctx, "flat", bowl(), f, tx - APART, top + 0.04, tz - 0.04);
+  for (const x of [-APART, APART]) flat(new THREE.BoxGeometry(0.2, 0.015, 0.035), tx + x, top + 0.05, tz + 0.25, 0x8a6a48);
+  flat(cyl(0.06, 0.075, 0.17, 8), tx - 0.54, top + 0.12, tz - 0.24, 0x7d5b41);
   flat(cyl(0.18, 0.17, 0.05, 10), tx + 0.02, 0.45, tz + 0.72, WOOD);
   for (const a of [0.4, 2.5, 4.6]) flat(cyl(0.022, 0.03, 0.44, 5), tx + 0.02 + Math.cos(a) * 0.12, 0.22, tz + 0.72 + Math.sin(a) * 0.12, WOOD);
   ctx.col.box(f.at(tx, 0, tz).x, f.at(tx, 0, tz).z, 1.25, 0.7, house.frame.rot);
@@ -41,7 +44,7 @@ export function secondBellSet(ctx: Ctx, house: VillageHouse, bellX: number, bell
   put(ctx, "flat", new THREE.TorusGeometry(0.34, 0.035, 5, 18), g, 0.25, 0.05, 0.3, Math.PI / 2, 0, 0, ROPE);
   put(ctx, "flat", new THREE.TorusGeometry(0.27, 0.035, 5, 16, 5), g, 0.33, 0.1, 0.24, Math.PI / 2, 0, 0.6, ROPE);
   put(ctx, "flat", cyl(0.035, 0.035, 0.9, 5), g, -0.38, 0.05, 0.55, Math.PI / 2, 0, 1.1, ROPE);
-  return { bowl: f.at(tx - 0.05, top + 0.04, tz + 0.18), print: house.frame.at(0, 2.02, 2.4), face: house.frame.rot };
+  return { bowl: f.at(tx + APART, top + 0.04, tz - 0.04), print: house.frame.at(0, 2.02, 2.4), face: house.frame.rot };
 }
 export type SecondBellSet = ReturnType<typeof secondBellSet>;
 
@@ -94,6 +97,31 @@ function digging(): THREE.BufferGeometry {
   return merge(parts);
 }
 
+/** Amber light standing on the slipped bank, thinning upward, with motes going up it: a glow to walk to, not a post. */
+function beacon(): THREE.Mesh {
+  const paint = (from: THREE.BufferGeometry, alpha: (y: number) => number) => {
+    const g = from.index ? from.toNonIndexed() : from, p = g.getAttribute("position"), c = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) c.set([1, 0.62, 0.22, alpha(p.getY(i))], i * 4);
+    g.deleteAttribute("uv");
+    g.deleteAttribute("normal");
+    return g.setAttribute("color", new THREE.BufferAttribute(c, 4));
+  };
+  // two shafts one inside the other, so the middle is brighter than the edge
+  const parts = [[0.14, 0.4, 0.3], [0.45, 1, 0.16]].map(([top, foot, a]) =>
+    paint(new THREE.CylinderGeometry(top, foot, 8, 14, 8, true).translate(0, 4, 0), (y) => a * Math.max(0, 1 - y / 8)));
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4, y = 0.3 + ((i * 0.83) % 5.5), r = 0.3 + (i % 4) * 0.2;
+    parts.push(paint(new THREE.OctahedronGeometry(0.035 + (i % 3) * 0.012).translate(Math.cos(a) * r, y, Math.sin(a) * r), () => 0.95));
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  m.name = "second-bell-beacon";
+  m.onBeforeRender = () => {
+    m.rotation.y = performance.now() / 2600;
+    m.updateMatrixWorld();
+  };
+  return m;
+}
+
 type Deps = {
   root: THREE.Object3D;
   bell: THREE.Object3D;
@@ -125,6 +153,7 @@ export class SecondBell {
   private bowl: THREE.Mesh;
   private hand: THREE.Mesh;
   private dig: THREE.Mesh;
+  private lead = beacon();
   private who = "";
   private hour = -1;
   private since = Infinity;
@@ -161,8 +190,9 @@ export class SecondBell {
     this.dig.position.set(DIGGING.x, this.digY, DIGGING.z);
     this.dig.rotation.y = DIGGING.face;
     this.dig.castShadow = this.dig.receiveShadow = true;
-    d.root.add(this.bowl, this.hand, this.dig);
-    this.hand.visible = this.dig.visible = false;
+    this.lead.position.set(DIGGING.x, this.digY + 0.4, DIGGING.z);
+    d.root.add(this.bowl, this.hand, this.dig, this.lead);
+    this.hand.visible = this.dig.visible = this.lead.visible = false;
     const s = Math.sin(DIGGING.face), c = Math.cos(DIGGING.face);
     const spot = (lx: number, lz: number) => [DIGGING.x + lx * c + lz * s, DIGGING.z - lx * s + lz * c] as const;
     const open = () => d.lived("knocks");
@@ -269,10 +299,12 @@ export class SecondBell {
     this.bowl.visible = this.laid && seen(d.at.bowl.x, d.at.bowl.z, 32);
     this.hand.visible = a.cookie && seen(d.at.print.x, d.at.print.z, 45);
     this.dig.visible = d.lived("knocks") && seen(DIGGING.x, DIGGING.z, 90);
+    // where the earth slipped, until what was left there has been looked at
+    this.lead.visible = this.dig.visible && !d.lived("lunch");
   }
 
   /** test hook */
   state() {
-    return { laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
+    return { bowl: { x: this.d.at.bowl.x, z: this.d.at.bowl.z }, beacon: this.lead.visible, laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
   }
 }

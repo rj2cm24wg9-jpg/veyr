@@ -1,7 +1,7 @@
 /**
  * The deep line: the Lanternvein rails carried on past the Deep Gallery, where zones/mine.ts stops laying them, to the last
- * seam in the mine. It leaves the old rails by a turnout, to clear the gallery's lamp, and has a tip of its own half way
- * down: a full tub from the deep seams is turned over there, and the heap beside it is as high as the work done.
+ * seam in the mine. It leaves the old rails by a turnout, to clear the gallery's lamp. And the two tips, one among the first
+ * seams and one half way down the line: a full tub is turned over at its own, and the heap beside it is as high as the work done.
  */
 import * as THREE from "three";
 import { mineCenter, ORES, type Ore } from "../data/mining.ts";
@@ -12,11 +12,11 @@ import { lowLine } from "./seam-low.ts";
 import { facets } from "./seam-rock.ts";
 import { LINE_MESH } from "./seam-tub-mesh.ts";
 
-/** Seams below this send their waste to the tip; the rest send it out to daylight. */
+/** Seams below this send their waste to the deep tip; the rest to the one in the galleries. */
 export const DEEP = 60;
-export const TIP = 71.2;
-/** The side of the rails the heap is on, across them: the open wall, where nothing stands in front of it. */
-export const SIDE = -1;
+/** Where a tub is turned over, and the side of the rails its heap is on, across them: open floor, with nothing in front. */
+export const TIPS = [{ z: 19.5, side: 1 }, { z: 71.2, side: -1 }] as const;
+export const tipOf = (seam: number) => (seam < DEEP ? 0 : 1);
 /** How many full tubs the heap shows; after that it is trodden down as fast as it rises. */
 export const HEAP = 4;
 /** How far out the heap reaches after each tip. */
@@ -52,7 +52,11 @@ export function deepLine(root: THREE.Object3D, ground: (x: number, z: number) =>
   // from where the turnout has parted from the old rails; a hair above them while they still cross
   for (let z = TURNOUT + 1.3; z < END - 0.6; z += STEP) lay(z, (w) => w === 0, z < CLEAR ? 0.012 : 0);
   lay(END, (w) => w === 1);
-  lay(TIP, (w) => w === 2 || w > 9, 0, SIDE);
+  for (const [i, tip] of TIPS.entries()) {
+    const from = part.length;
+    lay(tip.z, (w) => w === 2 || w > 9, 0, tip.side);
+    for (let k = from + 3; k < part.length; k += 4) if (part[k] > 9) part[k] += i * 8 * HEAP;
+  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -60,21 +64,23 @@ export function deepLine(root: THREE.Object3D, ground: (x: number, z: number) =>
   geo.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 4));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
-  const uHeap = { value: 0 }, uOres = { value: Array.from({ length: HEAP }, () => new THREE.Color()) };
+  const uHeap = { value: TIPS.map(() => 0) }, uOres = { value: Array.from({ length: HEAP * TIPS.length }, () => new THREE.Color()) };
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uHeap, uOres });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
   attribute vec4 aPart;
-  uniform float uHeap; uniform vec3 uOres[${HEAP}];
+  uniform float uHeap[${TIPS.length}]; uniform vec3 uOres[${HEAP * TIPS.length}];
   varying vec3 vSpoil;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
   vSpoil = vec3(1.0);
   if (aPart.w > 9.5) {
     float tip = floor((aPart.w - 9.9) / 8.0), piece = aPart.w - 10.0 - tip * 8.0;
     vSpoil = piece > 4.5 ? uOres[int(tip + 0.5)] : ${SPOIL} * (1.05 + 0.1 * piece);
-    transformed = aPart.xyz + (position - aPart.xyz) * clamp((uHeap - tip) * 2.0 - piece * 0.14, 0.0, 1.0);
+    int place = int((tip + 0.5) / ${HEAP}.0);
+    tip -= float(place) * ${HEAP}.0;
+    transformed = aPart.xyz + (position - aPart.xyz) * clamp((uHeap[place] - tip) * 2.0 - piece * 0.14, 0.0, 1.0);
   }`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vSpoil;")
@@ -87,22 +93,28 @@ export function deepLine(root: THREE.Object3D, ground: (x: number, z: number) =>
   root.add(mesh);
 
   // nobody walks through the stop, nor through the heap, which takes up more floor the higher it is
-  const stop = railAt(END), tip = railAt(TIP), away = SIDE * 2.25;
+  const stop = railAt(END);
   if (solids) for (const back of [0.25, -0.1, 0.6])
     lowLine(solids, ox + stop.x, END, 2).set(ox + stop.x + back * Math.sin(stop.yaw), END + back * Math.cos(stop.yaw), stop.yaw + Math.PI / 2, 0.75);
-  const mound = solids ? [0, -0.39, 0.39, -0.78, 0.78, -1.12, 1.12].map((off) => ({ off, line: lowLine(solids, ox + tip.x + away * Math.cos(tip.yaw), TIP - away * Math.sin(tip.yaw), 2, () => uHeap.value > 0) })) : [];
+  const mounds = TIPS.map(({ z, side }, i) => {
+    const { x, yaw } = railAt(z), away = side * 2.25;
+    const at = (by: number): [number, number] => [ox + x + (away + by) * Math.cos(yaw), z - (away + by) * Math.sin(yaw)];
+    const lines = solids ? [0, -0.39, 0.39, -0.78, 0.78, -1.12, 1.12].map((off) => ({ off, line: lowLine(solids, ...at(0), 2, () => uHeap.value[i] > 0) })) : [];
+    return (wide: number) => {
+      for (const { off, line } of lines) {
+        const by = Math.sign(off) * Math.min(Math.abs(off), wide);
+        line.set(...at(by), yaw, Math.sqrt(wide * wide - by * by));
+      }
+    };
+  });
   return {
     mesh,
-    /** The heap as these tips left it, the last of them only so far up. */
-    heap(tips: Ore[], risen = 1) {
-      for (const [i, ore] of tips.entries()) uOres.value[i].set(ORES[ore].color).multiplyScalar(1.15);
-      const h = uHeap.value = Math.max(0, tips.length - 1 + risen), i = Math.min(HEAP - 1, Math.floor(h));
-      const wide = WIDE[i] + (WIDE[i + 1] - WIDE[i]) * (h - i);
-      for (const { off, line } of mound) {
-        const by = Math.sign(off) * Math.min(Math.abs(off), wide), side = away + by;
-        line.set(ox + tip.x + side * Math.cos(tip.yaw), TIP - side * Math.sin(tip.yaw), tip.yaw, Math.sqrt(wide * wide - by * by));
-      }
+    /** A heap as these tubs left it, the last of them only so far up. */
+    heap(at: number, tubs: Ore[], risen = 1) {
+      for (const [i, ore] of tubs.entries()) uOres.value[at * HEAP + i].set(ORES[ore].color).multiplyScalar(1.15);
+      const h = uHeap.value[at] = Math.max(0, tubs.length - 1 + risen), i = Math.min(HEAP - 1, Math.floor(h));
+      mounds[at](WIDE[i] + (WIDE[i + 1] - WIDE[i]) * (h - i));
     },
-    height: () => uHeap.value,
+    height: (at: number) => uHeap.value[at],
   };
 }

@@ -118,9 +118,9 @@ const body = (field: boolean, track: boolean, sky: string) => `
       c = textureGrad(uGrCol, vec3(gp * s + offA * m, L), dx * s, dy * s);
       if (m > 0.5 && next > 0.01) c = mix(c, textureGrad(uGrCol, vec3(gp * s + offB, L), dx * s, dy * s), next);
     }
-    // a second, wider read takes over with distance
-    if (gFar > 0.01) { float q = s * 0.23; c = mix(c, textureGrad(uGrCol, vec3(gp.yx * q + 0.37, L), dx.yx * q, dy.yx * q), gFar); }
-    float keep_ = (1.0 - 0.5 * calm_) * (1.0 - 0.5 * under_) * (i == 2 || i == 3 ? 0.7 : 1.0);
+    // a second, wider read takes over with distance; up a far cliff it would repeat in level bands, so there it is shifted patch by patch and quieter
+    if (gFar > 0.01) { float q = s * 0.23; vec2 off = fromSide ? (next > 0.5 ? offB : offA) * m : vec2(0.0); c = mix(c, textureGrad(uGrCol, vec3(gp.yx * q + 0.37 + off, L), dx.yx * q, dy.yx * q), gFar); }
+    float keep_ = (1.0 - 0.5 * calm_) * (1.0 - 0.5 * under_) * (i == 2 || i == 3 ? 0.7 : 1.0) * (fromSide ? 1.0 - 0.5 * gFar : 1.0);
     c.rgb = mix(vec3(${MID}), c.rgb, keep_);
     got[i] = c;
     w[i] *= 0.12 + c.a; best = max(best, w[i]);

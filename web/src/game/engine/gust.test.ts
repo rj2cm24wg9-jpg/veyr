@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { GUST_GLSL, windy, windyBaked } from "./kit.ts";
+import { ChunkBatch, GUST_GLSL, flowerGeo, onLeafAtlas, rockGeo, windy, windyBaked, windyBatch } from "./kit.ts";
 import { WIND_DIR, WIND_GLSL } from "./wind.ts";
 
 /** The shader's own wave, run here: its few lines are plain arithmetic once the types are taken off. */
@@ -45,11 +45,28 @@ test("gust: a front travels downwind, and even a storm bends a plant only so far
 });
 
 test("gust: ferns, grass and trees all answer it, in the material they already had", () => {
-  for (const mat of [windy(new THREE.MeshStandardMaterial(), 0.1, 0, 1), windyBaked(new THREE.MeshStandardMaterial(), 0.3)]) {
+  for (const mat of [windy(new THREE.MeshStandardMaterial(), 0.1, 0, 1), windyBaked(new THREE.MeshStandardMaterial(), 0.3), windyBatch(new THREE.MeshStandardMaterial())]) {
     const s = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: "" };
     mat.onBeforeCompile(s as never, null as never);
     assert.match(s.vertexShader, /float front = vFront/);
     assert.match(s.vertexShader, /vTurn\(front, uWind\)/);
     assert.equal(mat.transparent, false);
   }
+});
+
+test("gust: flowers on the woodland floor bend from the root while the stones beside them stand still", () => {
+  const swayOf = (geo: THREE.BufferGeometry) => {
+    const b = new ChunkBatch(64, 100), root = new THREE.Group();
+    b.add("leaf", new THREE.MeshBasicMaterial(), onLeafAtlas(geo), 5, 0, 5, 0, 1, 1, true, { from: 0, scale: Infinity });
+    b.build(root);
+    const g = (root.children[0] as THREE.Mesh).geometry;
+    return { y: g.getAttribute("position"), a: g.getAttribute("aSway") };
+  };
+  const f = swayOf(flowerGeo(11));
+  for (let i = 0; i < f.a.count; i++) {
+    if (f.y.getY(i) < 0.01) assert.ok(f.a.getX(i) < 0.01, "rooted");
+    if (f.y.getY(i) > 0.2) assert.ok(f.a.getX(i) > 0.1, "the head is carried");
+  }
+  const r = swayOf(rockGeo(1)).a;
+  for (let i = 0; i < r.count; i++) assert.equal(r.getX(i), 0);
 });

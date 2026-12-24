@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { stepBrush } from "./engine/brush.ts";
 import { FibreStands, flaxGeo, type FibreNode } from "./fibre.ts";
+import { windyBatch } from "./engine/kit.ts";
 import { lowTier } from "./engine/lowTier.ts";
 import { rng } from "./engine/noise.ts";
 import { isPine } from "./world/pine.ts";
@@ -69,13 +70,16 @@ class Shape {
   private pos: number[] = [];
   private col: number[] = [];
   private idx: number[] = [];
-  v(x: number, y: number, z: number, c: Rgb) { this.pos.push(x, y, z); this.col.push(...c); return this.pos.length / 3 - 1; }
+  private bend: number[] = [];
+  /** `flex`: how the wind takes this corner (engine/kit.ts windyBatch) */
+  v(x: number, y: number, z: number, c: Rgb, flex = 0) { this.pos.push(x, y, z); this.col.push(...c); this.bend.push(flex); return this.pos.length / 3 - 1; }
   quad(a: number, b: number, c: number, d: number) { this.idx.push(a, b, c, a, c, d); }
   tri(a: number, b: number, c: number) { this.idx.push(a, b, c); }
   done() {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute("aFlex", new THREE.Float32BufferAttribute(this.bend, 1));
     g.setIndex(this.idx);
     g.computeVertexNormals();
     return g;
@@ -105,7 +109,7 @@ export function markGeo(paint: Rgb, cloth: Rgb = paint) {
   ring(8, 1.68, 0.11, 0.027, 0.012, cloth);
   // a pair of tails on each side, parting as they hang, so the knot shows from most ways round
   for (const [a, lean, y1] of [[0.5, -0.5, 1.42], [0.6, 0.35, 1.31], [3.6, -0.4, 1.33], [3.7, 0.5, 1.45]]) {
-    const at = (da: number, y: number, k: number) => { const r = trunkR(y) + 0.033; return s.v(leanX(y) + Math.sin(a + da) * r, y, leanZ(y) + Math.cos(a + da) * r, [cloth[0] * k, cloth[1] * k, cloth[2] * k]); };
+    const at = (da: number, y: number, k: number) => { const r = trunkR(y) + 0.033; return s.v(leanX(y) + Math.sin(a + da) * r, y, leanZ(y) + Math.cos(a + da) * r, [cloth[0] * k, cloth[1] * k, cloth[2] * k], y < 1.7 ? -1 : 0); };
     s.quad(at(-0.12, 1.72, 1), at(lean - 0.2, y1, 0.75), at(lean + 0.2, y1 + 0.05, 0.85), at(0.12, 1.72, 1));
   }
   return s.done();
@@ -162,11 +166,11 @@ export function shootGeo() {
     const a = (i / 5) * Math.PI * 2 + r(), lean = 0.18 + r() * 0.22, h = 0.65 + r() * 0.35;
     const dx = Math.sin(a), dz = Math.cos(a), at = (t: number, side = 0, up = 0): [number, number, number] =>
       [dx * (0.13 + lean * t) + dz * side, h * t + up, dz * (0.13 + lean * t) - dx * side];
-    s.tri(s.v(...at(0, -0.018), BARK), s.v(...at(0, 0.018), BARK), s.v(...at(1), [0.2, 0.24, 0.07]));
+    s.tri(s.v(...at(0, -0.018), BARK), s.v(...at(0, 0.018), BARK), s.v(...at(1), [0.2, 0.24, 0.07], h));
     for (let l = 1; l <= 4; l++) {
       const t = l / 4.2, w = 0.17 * (1.15 - t * 0.5) * (l % 2 ? 1 : -1), k = 0.75 + r() * 0.5;
       const c: Rgb = [0.2 * k, 0.29 * k, 0.07 * k];
-      const root = s.v(...at(t), c), low = s.v(...at(t, w * 0.55, -0.03), c), tip = s.v(...at(t, w, 0.08), [0.34 * k, 0.38 * k, 0.1 * k]), top = s.v(...at(t, w * 0.4, 0.1), c);
+      const root = s.v(...at(t), c, h * t), low = s.v(...at(t, w * 0.55, -0.03), c, h * t), tip = s.v(...at(t, w, 0.08), [0.34 * k, 0.38 * k, 0.1 * k], h * t), top = s.v(...at(t, w * 0.4, 0.1), c, h * t);
       s.quad(root, low, tip, top);
     }
   }
@@ -176,11 +180,11 @@ export function shootGeo() {
 /** A pine seedling, one unit tall: a stem with three skirts of new needles, pale at the tips so it reads against the grass. */
 export function seedlingGeo() {
   const s = new Shape(), dark: Rgb = [0.07, 0.15, 0.06], tip: Rgb = [0.34, 0.47, 0.17];
-  s.quad(s.v(-0.025, 0, 0, BARK), s.v(0.025, 0, 0, BARK), s.v(0.012, 0.5, 0, BARK), s.v(-0.012, 0.5, 0, BARK));
+  s.quad(s.v(-0.025, 0, 0, BARK), s.v(0.025, 0, 0, BARK), s.v(0.012, 0.5, 0, BARK, 0.5), s.v(-0.012, 0.5, 0, BARK, 0.5));
   for (let t = 0; t < 3; t++) {
-    const top = s.v(0, 0.5 + t * 0.25, 0, tip), r = 0.3 - t * 0.08, y = 0.14 + t * 0.24;
+    const top = s.v(0, 0.5 + t * 0.25, 0, tip, 0.5 + t * 0.25), r = 0.3 - t * 0.08, y = 0.14 + t * 0.24;
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + t * 0.5, p = (da: number, k: number, dy: number, c: Rgb) => s.v(Math.sin(a + da) * r * k, y + dy, Math.cos(a + da) * r * k, c);
+      const a = (i / 6) * Math.PI * 2 + t * 0.5, p = (da: number, k: number, dy: number, c: Rgb) => s.v(Math.sin(a + da) * r * k, y + dy, Math.cos(a + da) * r * k, c, y + dy);
       s.quad(top, p(-0.42, 0.72, 0.07, dark), p(0, 1, 0, tip), p(0.42, 0.72, 0.07, dark));
     }
   }
@@ -255,7 +259,7 @@ export class Woodcutting {
     this.pile = new LogPile(this.ground, fx.solid);
     const parts = [...PAINT.map(([band, cloth]) => markGeo(band, cloth)), notchGeo(), logGeometry(), shootGeo(), seedlingGeo()];
     const verts = parts.reduce((n, g) => n + g.getAttribute("position").count, 0), index = parts.reduce((n, g) => n + g.index!.count, 0);
-    const mat = surface({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 });
+    const mat = windyBatch(surface({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 }));
     this.root = tag(new THREE.BatchedMesh(MAX_TREES * 3 + MAX_LOGS, verts, index, mat), "prop", "shared");
     this.root.name = "woodcutting";
     this.root.receiveShadow = true;

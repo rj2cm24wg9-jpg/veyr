@@ -541,6 +541,7 @@ export class ChunkBatch implements Cullable {
     // trees (sway starts well off the ground) vary in height too; their girth, and so their collision, does not
     if (sway && sway.from >= 2) sy *= treeHeight(x, z);
     m4.compose(v.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), s.set(sc, sy, sc));
+    if (sway && geo.userData.sway) sway = geo.userData.sway as typeof sway; // a plant among the stones still bends
     const bake = (src: THREE.BufferGeometry) => {
       const g = src.clone();
       if (sway) {
@@ -798,6 +799,54 @@ export function bushGeo(seed: number, size = 1, atlas = false, cards = 9, grow =
   return crown(r, clusters, cards, 1.4 * size * grow, new THREE.Vector3(0, 0, 0), new THREE.Color(0xffffff), ATLAS.bush, atlas);
 }
 
+/**
+ * Wind for the small things of a batched mesh. `aFlex` is 0 on what stands still, a vertex's height on new growth, and
+ * below 0 on a cloth's loose end. They read the same fronts as the trees at the same spot, so a gust takes them together.
+ */
+export function windyBatch<T extends THREE.Material>(mat: T): T {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = shared.time;
+    shader.uniforms.uWind = shared.wind;
+    shader.uniforms.uBrush = brush.at;
+    shader.uniforms.uStir = brush.stir;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; attribute float aFlex;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        #ifdef USE_BATCHING
+        if (aFlex != 0.0) {
+          mat4 bm = modelMatrix * batchingMatrix;
+          mat3 wm = mat3(bm);
+          vec3 at = (bm * vec4(position, 1.0)).xyz;
+          float front = vFront(bm[3].xz, uTime);
+          if (aFlex > 0.0) {
+            float tall = length(wm[1]), stem = max(0.02, aFlex * tall);
+            float bend = 0.034 * aFlex * stem * uWind * (0.4 + 13.0 * front + (0.3 + 1.4 * front) * sin(uTime * 1.9 + bm[3].x * 0.31 + bm[3].z * 0.23) + (0.15 + 1.3 * front) * sin(uTime * 6.3 + at.x * 2.1 + at.z * 1.7));
+            bend /= length(vec2(1.0, bend / (stem * 0.6)));
+            transformed += vLocal(wm, VWIND * bend);
+            transformed.y -= 0.5 * bend * bend / stem / max(1e-4, tall);
+            #ifdef USE_COLOR
+              vColor.rgb *= mix(vec3(1.0), vTurn(front, uWind), min(1.0, aFlex * 1.4));
+            #endif
+            vec3 give = vBrush(at, stem, uTime);
+            transformed += vLocal(wm, give.xz);
+            transformed.y += give.y / max(1e-4, tall);
+          } else {
+            vec3 out0 = normalize(vec3(position.x, 0.0, position.z));
+            float lee = 0.3 + 0.7 * max(0.0, dot(normalize((wm * out0).xz + 1e-4), VWIND));
+            float blow = -aFlex * min(uWind, 1.8) * lee * (0.03 + 0.42 * front) * (0.7 + 0.3 * sin(uTime * 8.0 + at.y * 9.0 + at.x * 3.0));
+            transformed += out0 * blow;
+            transformed.y += 0.55 * blow;
+          }
+        }
+        #endif`,
+      );
+  };
+  mat.customProgramCacheKey = () => "windyBatch";
+  return mat;
+}
+
 /** Ground clutter that Low draws in the same call as the trees: it samples the leaf atlas' plain patch, as their wood does. */
 export function onLeafAtlas(geo: THREE.BufferGeometry) {
   const g = prep(geo.clone()), uv = g.getAttribute("uv");
@@ -999,7 +1048,9 @@ export function flowerGeo(seed: number) {
     head.translate(x, h, z);
     parts.push(tint(head, color));
   }
-  return merge(parts);
+  const g = merge(parts);
+  g.userData.sway = { from: 0, scale: 1.7 };
+  return g;
 }
 
 // ---------------------------------------------------------------- instancing

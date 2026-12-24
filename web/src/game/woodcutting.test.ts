@@ -240,3 +240,12 @@ test("woodcutting: new growth sprouts, only gains height while the tree is away,
   g.computeBoundingBox();
   assert.ok(g.boundingBox!.min.y === 0 && Math.abs(g.boundingBox!.max.y - 1) < 1e-6);
 });
+
+test("woodcutting: wind takes new growth and the loose ends of the cloth, never the trunk's paint or the cut", () => {
+  const flex = (g: THREE.BufferGeometry) => [...g.getAttribute("aFlex").array as Float32Array];
+  assert.ok(flex(notchGeo()).every((f) => f === 0));
+  const mark = markGeo([1, 1, 1]), loose = flex(mark).filter((f) => f !== 0);
+  assert.ok(loose.length === 8 && loose.every((f) => f === -1), "two corners of each of the four tails");
+  const g = seedlingGeo(), y = g.getAttribute("position");
+  flex(g).forEach((f, i) => assert.ok(Math.abs(f - y.getY(i)) < 1e-6, "rooted, and freer the higher it is"));
+});

@@ -64,6 +64,10 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
 
 /* a deed's banner crosses the middle of the screen for five seconds: it thins while the next blow is on its way */
 body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
+/* the line under a banner's title was lost on fog, leaves and the flash of a blow: it lies on the title's own shade, soft
+   at the edge, and takes no more room from the numbers that keep clear of it */
+.vm-banner small { --under: rgba(20, 17, 14, 0.7); width: fit-content; background: var(--under); box-shadow: 0 0 9px 5px var(--under); text-shadow: 0 1px 0 #14100d, 0 0 4px #14100d; }
+@media (max-height: 460px) { .vm-banner small { box-shadow: 0 0 4px 2px var(--under); } }
 @media (pointer: fine) and (min-height: 600px) and (max-height: 800px) { #root .vm-banner { top: max(20%, 166px); } } /* clear of a hint of two lines */
 
 /* it keeps to the column between the vitals (they end 288px in) and the map: the longest title fits on one line, or on
@@ -117,7 +121,7 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
   /* too narrow for a banner between the messages and the buttons: it goes under the map, right of lock and over block */
   #root .vm-banner { top: calc(151px + var(--sat)); left: auto; right: calc(6px + var(--sar)); width: 182px; transform-origin: 60%; background: rgba(20, 17, 14, 0.62); border-radius: var(--r-sm); }
   #root .vm-banner div { display: block; padding: 2px 0; font-size: 15px; line-height: 1.15; letter-spacing: 0.03em; background: none; }
-  #root .vm-banner small { margin: 0; padding: 2px 4px 3px; max-width: none; line-height: 1.15; text-wrap: balance; }
+  #root .vm-banner small { width: auto; background: none; box-shadow: none; margin: 0; padding: 2px 4px 3px; max-width: none; line-height: 1.15; text-wrap: balance; }
 }
 @media (orientation: landscape) and (max-height: 370px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
   #root .vm-banner { top: calc(149px + var(--sat)); }
@@ -130,7 +134,7 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
   .vm-guard-read { top: calc(201px + var(--sat)); bottom: auto; gap: 2px; padding: 3px 12px 4px; }
   #root .vm-banner { top: calc(102px + var(--sat)); left: var(--compact-content); right: var(--compact-right); animation-name: vm-banner-fade; }
   #root .vm-banner div { padding: 1px 20px; font-size: 18px; line-height: 1.15; letter-spacing: 0.12em; white-space: nowrap; }
-  #root .vm-banner small { margin: 1px 0 0; max-width: none; font-size: var(--fs-small); line-height: 1.1; }
+  #root .vm-banner small { margin: 1px auto 0; max-width: none; font-size: var(--fs-small); line-height: 1.1; }
   #root:has(.vm-banner) .vm-top { visibility: hidden; }
   /* a boss's bar keeps that strip: the banner goes under it, and a hint waits */
   #root:has(.vm-boss) .vm-banner { top: calc(152px + var(--sat)); }
@@ -210,7 +214,7 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
     letter-spacing: 0.06em;
     text-wrap: balance;
   }
-  #root .vm-banner small { margin: 0; padding: 2px 2px 3px; max-width: none; font-size: var(--fs-small); line-height: 1.15; text-wrap: balance; }
+  #root .vm-banner small { width: auto; background: none; box-shadow: none; margin: 0; padding: 2px 2px 3px; max-width: none; font-size: var(--fs-small); line-height: 1.15; text-wrap: balance; }
   /* a boss's bar takes the width and puts the map away: the banner has the map's place */
   #root:has(.vm-boss) .vm-banner { top: calc(101px + var(--sat)); }
 }

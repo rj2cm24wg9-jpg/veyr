@@ -288,3 +288,15 @@ test("every fight number and word is told from its inked edge, and has one", () 
     assert.ok(ratio >= 7, `${kind} ${ink} on ${dark}: ${ratio.toFixed(1)}`);
   }
 });
+
+test("the line under a banner's title is read over the white flash of a blow", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const own = read("../../../ui/guard-read.css"), bone = /--bone:\s*(#[0-9a-f]{6})/i.exec(read("../../../styles.css"))![1];
+  const body = /(?:^|\})\s*\.vm-banner small \{([^}]*)\}/.exec(own)?.[1] ?? "";
+  const under = /--under:\s*rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/.exec(body);
+  assert.ok(under && /background: var\(--under\)/.test(body), "it lies on a shade");
+  const light = (c: number[]) => c.map((v) => v / 255).map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const [r, g, b, a] = under.slice(1).map(Number), shade = [r, g, b].map((v) => v * a + 255 * (1 - a));
+  const ratio = (light([1, 3, 5].map((i) => parseInt(bone.slice(i, i + 2), 16))) + 0.05) / (light(shade) + 0.05);
+  assert.ok(ratio >= 4.5, `bone on the shade over white: ${ratio.toFixed(2)}`);
+});

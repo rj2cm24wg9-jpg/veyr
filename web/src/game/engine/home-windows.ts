@@ -93,15 +93,18 @@ export function homeWindows<M extends THREE.Material>(mat: M): M {
       .replace("#include <common>", `#include <common>\nvarying vec4 vPane;${TURN_GLSL}`)
       // a leaded pane (uv past 10, look/homes.ts): small quarrels of old glass, no two alike or quite flat
       .replace("#include <color_fragment>", `#include <color_fragment>
-  float leaded = step(5.0, vPane.x);
-  vec2 pane = vec2(vPane.x - 10.0 * leaded, vPane.y);
+  float lampy = step(15.0, vPane.x), leaded = step(5.0, vPane.x) - lampy;
+  vec2 pane = vec2(vPane.x - 10.0 * leaded - 20.0 * lampy, vPane.y);
+  // a lantern (uv past 20): iron at the corners, a rail across, and the glass between
+  vec2 rim = abs(pane - 0.5) * 2.0, soft = fwidth(pane) * 2.0 + 0.02;
+  float iron = lampy * clamp(max(max(smoothstep(0.8 - soft.x, 0.8, rim.x), smoothstep(0.86 - soft.y, 0.86, rim.y)), 1.0 - smoothstep(0.035, 0.035 + soft.y, abs(pane.y - 0.7))), 0.0, 1.0);
   vec2 quarrel = vec2(pane.x * 3.2 + pane.y * 3.0, pane.x * 3.2 - pane.y * 3.0), edge = abs(fract(quarrel) - 0.5);
   float blur = max(fwidth(quarrel.x), fwidth(quarrel.y));
   float came = leaded * smoothstep(0.42 - blur, 0.46, max(edge.x, edge.y)) * clamp(1.4 - blur * 2.0, 0.0, 1.0);
   float glassy = fract(sin(dot(floor(quarrel), vec2(12.9898, 78.233))) * 43758.5453);
-  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + leaded * (glassy - 0.25) * 1.6), vec3(0.028), came);`)
+  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + leaded * (glassy - 0.25) * 1.6), vec3(0.028), max(came, iron));`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-  roughnessFactor = mix(roughnessFactor + leaded * glassy * 0.2, 0.75, came);`)
+  roughnessFactor = mix(roughnessFactor + leaded * glassy * 0.2, 0.75, max(came, iron));`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
   normal = normalize(normal + leaded * (1.0 - came) * 0.14 * vec3(glassy - 0.5, fract(glassy * 7.31) - 0.5, 0.0));`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
@@ -119,9 +122,17 @@ export function homeWindows<M extends THREE.Material>(mat: M): M {
     bar *= 1.0 - 0.6 * (1.0 - step(0.05, abs(side - 0.5)));
     bar = mix(bar, 1.0 - 0.85 * came, leaded);
     totalEmissiveRadiance = mix(emissive * (0.15 / max(emissive.r, 0.15)), lamp * bar, on);
+  }
+  if (lampy > 0.5) {
+    // a small bright flame behind smoked glass that is amber near it and brown at the corners
+    vec2 wick = vec2((pane.x - 0.5) * 4.6, (pane.y - 0.36) * (pane.y > 0.36 ? 2.7 : 6.5));
+    float tongue = exp(-dot(wick, wick) * 1.6), warm = exp(-dot(pane - vec2(0.5, 0.4), pane - vec2(0.5, 0.4)) * 5.0);
+    float burn = max(totalEmissiveRadiance.r, 0.0) / 1.75;
+    if (vPane.z > 0.5) burn = clamp(burn, 0.0, 1.0);
+    totalEmissiveRadiance = burn * (mix(vec3(0.2, 0.045, 0.008), vec3(0.62, 0.21, 0.04), warm) + vec3(1.5, 0.95, 0.38) * tongue) * (1.0 - iron);
   }`);
   };
-  mat.customProgramCacheKey = () => "home-windows";
+  mat.customProgramCacheKey = () => "home-windows2";
   return mat;
 }
 

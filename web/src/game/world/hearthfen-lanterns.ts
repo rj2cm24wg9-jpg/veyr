@@ -113,7 +113,7 @@ varying vec2 vP; varying vec4 vC;
 void main() {
   float r = dot(vP, vP);
   if (r > 1.0) discard;
-  float a = abs(vC.w - 2.0) < 0.5 ? (1.0 - r) * (1.0 - r) * (1.0 - r) * 0.62 : exp(-r * 4.0) * 0.9;
+  float a = abs(vC.w - 2.0) < 0.5 ? (1.0 - r) * (1.0 - r) * (1.0 - r) * 0.62 : vC.w > 0.5 ? exp(-r * 4.0) * 0.9 : (exp(-r * 13.0) * 0.5 + exp(-r * 4.5) * 0.12) * (1.0 - r);
   gl_FragColor = vec4(vC.rgb * a, a);
   #include <colorspace_fragment>
 }`;
@@ -139,7 +139,7 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
     add({ x: p.x, y: ctx.h(p.x, p.z) + 0.05, z: p.z }, 4.6, [slope(1.2, 0), slope(0, 1.2), 0], POOL, lamp);
   };
   lamps.forEach((p, i) => {
-    add(p, 0.55, [1, 0.6, 0.22], FLAME, i);
+    add(p, 0.3, [0.7, 0.4, 0.15], FLAME, i);
     pool(p, i);
     if (hung.has(p)) for (let k = 0; k < moths; k++) add({ x: p.x + k * 0.04, y: p.y + 0.05, z: p.z }, 0.055, [1, 0.86, 0.6], MOTH, i);
   });

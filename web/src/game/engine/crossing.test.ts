@@ -168,3 +168,20 @@ test("whoever stands by it is led on over the water to the next, at no cost in t
   assert.ok(!end.running && Math.abs(end.x - 34) < 0.5 && end.z > 0, JSON.stringify(end));
   assert.ok(life.shown().tris >= tris);
 });
+
+test("a pick on ore in the water makes the water jump, once a blow; on the bank it does not", () => {
+  const { river, root, shared } = world(), life = new RiverLife(root, [], river, shared as never, () => 0, ford);
+  const b = { x: 14, z: -1.5 }, s: Scene = { now: 0, dt: 0.05, eye: b, bodies: [b], dark: 0, foul: 0, quality: "low" };
+  const find = (z: number, y: number) => { const mesh = new THREE.Group(); mesh.add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.4, 1))); mesh.position.set(14, y, z); return { x: 14, y, z, mesh }; };
+  const face = river.faceAt(14, 0)!, wet = find(0, face - 0.6), dry = find(-9, face + 1), finds = [wet, dry], jumps: number[] = [];
+  // as Game.ts draws them: a blow sets the size back a little, and it comes back, or shrinks once spent
+  const run = (secs: number, target = 1) => { for (let i = 0; i < secs * 20; i++) { s.now += s.dt; for (const f of finds) f.mesh.scale.setScalar(f.mesh.scale.x + (target - f.mesh.scale.x) * 0.3); life.update({ ...s, finds }, (_x, y, _z, _h, cue) => { if (cue === "fall") jumps.push(y); }); } return jumps.length; };
+  assert.equal(run(1), 0);
+  dry.mesh.scale.setScalar(0.92);
+  assert.equal(run(1), 0);
+  for (const n of [1, 2]) { wet.mesh.scale.setScalar(0.92); assert.equal(run(1), n); }
+  wet.mesh.scale.setScalar(0.92);
+  assert.equal(run(2, 0.35), 3, "the last blow is one blow");
+  assert.equal(run(3), 3, "and it grows back in peace");
+  assert.ok(jumps.every((y) => y === face));
+});

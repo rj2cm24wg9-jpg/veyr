@@ -14,6 +14,7 @@ import { loadModel } from "../../engine/models";
 import { meshy19Url } from "../../engine/meshy19";
 import { banditSack, buildBanditFire } from "../bandit-fire";
 import { BELL, buildTollBell } from "../bandit-bell";
+import { buildTollCart, wheelTrack } from "../bandit-cart";
 import { banditCrate } from "../bandit-crate";
 import { banditGatePole } from "../bandit-gate";
 import { buildBanditRest } from "../bandit-rest";
@@ -1060,7 +1061,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>, campBell: ReturnType<typeof buildTollBell>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>, campBell: ReturnType<typeof buildTollBell>, campCart: ReturnType<typeof buildTollCart>;
   {
     for (const [x, z, rot, w, color] of [
       [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
@@ -1092,7 +1093,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(bell.x), bell.over, 0.2);
     // the table where the road's tolls are counted, facing the fire and the way in
     const count = Math.atan2(-6.4, -2);
-    campToll = buildTollTable(put, ctx, F(98, -77.4, count), env, campFire.foe, campFire.seen);
+    campToll = buildTollTable(put, ctx, F(98, -77.4, count), env, campFire.foe, campFire.seen, () => campCart.seen);
     col.box(W(98), -77.4, 1.5, 0.72, count);
     const tally = F(98, -77.4, count).at(BOARD.x, 0, BOARD.z);
     col.box(tally.x, tally.z, BOARD.wide, 0.16, count);
@@ -1114,6 +1115,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     for (const [x, z, lean] of [[93.8, -74.2, 0.1], [90.2, -76.4, -0.24]] as const) banditSack(put, ctx, F(x, z, x * 3), lean);
     // a stolen cart of quarry stone, and the stone they took as toll
     cart(ctx, W(79.8), -74.4, Math.PI / 2 + 0.35); // clear of the road, so the fire is seen from it
+    campCart = buildTollCart(put, ctx, F(79.8, -74.4, Math.PI / 2 + 0.35), env, campFire.foe, campFire.seen);
+    wheelTrack(put, ctx, new Frame(0, 0, 0, 0), ([[96.9, -76.7], [95.2, -76.2], [93.6, -75.75], [90.2, -75.2], [86.5, -75.6], [83.6, -75.75], [82, -75.2], [79.9, -74.43]] as const).map(([x, z]) => [W(x), z]));
     for (let k = 0; k < 5; k++) put(ctx, "stoneGrey", boxUV(0.9, 0.5, 0.6, 1, 1), F(103.6 + (k % 3) * 0.95, -84.6 + Math.floor(k / 3) * 0.7), 0, 0.25 + Math.floor(k / 3) * 0.5, 0, 0, k * 0.2, 0, 0xc0c0c0);
     col.box(W(104.6), -84.3, 3.0, 1.4, 0);
     // bedrolls
@@ -1710,6 +1713,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campRest.tend(dt);
     campToll.tend(root, dt);
     campBell.tend(root, dt);
+    campCart.tend(root, dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1760,7 +1764,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
-    interacts: [campRest.interact, campToll.interact, campBell.interact],
+    interacts: [campRest.interact, campToll.interact, campBell.interact, campCart.interact],
     update,
   };
 }

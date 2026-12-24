@@ -1,8 +1,8 @@
-import { BoxGeometry, CylinderGeometry, Euler, IcosahedronGeometry, Matrix4, TorusGeometry, type BufferGeometry, type Object3D, type Vector3 } from "three";
+import { BoxGeometry, CylinderGeometry, Euler, IcosahedronGeometry, Matrix4, RingGeometry, TorusGeometry, type BufferGeometry, type Object3D, type Vector3 } from "three";
 import { boxUV } from "../engine/kit.ts";
 import { rng } from "../engine/noise.ts";
 import type { PlayerState } from "../play/env.ts";
-import { find, floats, sent, type Part } from "./camp-moving.ts";
+import { find, floats, lay, type Piece } from "./camp-moving.ts";
 import type { Ctx, Frame, put as Put } from "./props.ts";
 import type { ZoneInteract } from "./zone.ts";
 
@@ -44,6 +44,7 @@ export const TOLL = {
   carts: 20,
   counted: 10,
   coins: 3, // a cart
+  twice: 12, // the stroke, of those still to go up, for the cart that paid two tolls (bandit-cart.ts)
   hop: 0.45, // seconds a coin is in the air
   safe: 14, // no counting with a bandit on his feet this near, as at the fire
   won: 1.2, // seconds with none of them on his feet before the camp is called yours
@@ -54,25 +55,12 @@ export const BOARD = { x: -1.16, y: 1, z: 0.12, wide: 0.78, tall: 0.7 };
 const UP = 0.12; // how high a coin hops
 
 type Pose = [x: number, y: number, z: number, rx: number, ry: number, rz: number];
-/** A part that moves, and where each of its corners is before and after. */
-type Piece = Part & { to: Float32Array; before: Float32Array; after: Float32Array };
-
-/** `k` of the way over, lifted by `up` half way. */
-function lay(piece: Piece, k: number, up: number) {
-  const { from, to, before, after, at } = piece;
-  if (!at) return;
-  const p = at.pos.array, n = at.nor.array, rise = Math.sin(k * Math.PI) * up;
-  for (let i = 0; i < from.length; i++) {
-    p[at.start + i] = k === 1 ? to[i] : from[i] + (to[i] - from[i]) * k + (i % 3 === 1 ? rise : 0);
-    n[at.start + i] = k < 0.5 ? before[i] : after[i];
-  }
-  sent(piece);
-}
-
 /**
  * The table, and the counting of it. Win the camp and each press counts one cart: its coins go from the heap to the
  * stacks and its stroke goes up on the board, till the heap is gone and four fives stand full. When bandits hold the camp
  * again and you are well away, there is a new heap.
+ *
+ * One of the twenty is the cart they kept. Whoever has seen what is daubed on it can find its stroke, and rings it.
  *
  * It pays nothing, and nothing is sent or saved: each player counts for himself.
  *
@@ -85,6 +73,8 @@ export function buildTollTable(
   foe: (at: Vector3, r: number) => boolean,
   /** the same, but only one we have seen */
   back: (at: Vector3, r: number) => boolean,
+  /** he has seen the two marks on the cart */
+  marks: () => boolean = () => false,
 ) {
   const r = rng(77);
   for (const [z, x, tone] of [[-0.24, 0.03, 0xa08468], [0, -0.05, 0x8e7258], [0.24, 0.02, 0xa88c70]] as const) put(ctx, "planks", boxUV(1.5, 0.05, 0.225, 1, 1), f, x, TOP - 0.025, z, 0, (r() - 0.5) * 0.02, 0, tone);
@@ -142,28 +132,38 @@ export function buildTollTable(
     else strokes.push(moves("flat", stroke, { x: -Math.sin(roll) * long / 2, y: Math.cos(roll) * long / 2 }, pose, 0xd8d0be));
   }
 
-  const mid = f.at(0, 0, 0), stand = f.at(0, 0, 0.9), pieces = [...coins, ...strokes];
+  // a ring of red chalk about one of them, drawn when it is found
+  const odd = { x: bx + ((TOLL.twice / 5 | 0) % 2 ? 0.185 : -0.185) + (TOLL.twice % 5) * 0.068 - 0.102, y: TOLL.twice < 10 ? 0.16 : -0.16 };
+  const ring = moves("flat", () => new RingGeometry(0.066, 0.086, 11, 1).scale(0.72, 1.9, 1).rotateZ(-0.08), { x: 0, y: 0 }, [odd.x, by + odd.y * Math.cos(lean), bz + 0.027 + odd.y * Math.sin(lean), lean, 0, 0], 0xb8482c);
+
+  const mid = f.at(0, 0, 0), stand = f.at(0, 0, 0.9), pieces = [...coins, ...strokes, ring];
+  let rung = -1; // seconds since that
   let found: Object3D | null = null, ready = false, count = 0, told = false, held = false, quiet = 0;
   const since: number[] = []; // seconds since each cart was counted
   const me = () => env.players()[0] as (PlayerState & { regenT?: number }) | undefined;
   const may = () => {
     const p = me();
-    return !!p && !p.dead && ready && count < left && !((p.regenT ?? 0) > 0) && !foe(mid, TOLL.safe);
+    return !!p && !p.dead && ready && (count < left || (marks() && rung < 0)) && !((p.regenT ?? 0) > 0) && !foe(mid, TOLL.safe);
   };
 
   const interact: ZoneInteract = {
     x: stand.x, z: stand.z, r: 1.9,
-    label: () => (may() ? `Count the tolls: ${TOLL.counted + count} of ${TOLL.carts}` : null),
+    label: () => (!may() ? null : count < left ? `Count the tolls: ${TOLL.counted + count} of ${TOLL.carts}` : "Find that cart on the tally"),
     act() {
       if (!may()) return;
       const p = me()!;
       p.yaw = Math.atan2(mid.x - p.x, mid.z - p.z);
-      since[count++] = 0;
       env.audio.clack();
+      if (count === left) {
+        rung = 0;
+        env.say("Paid twice, counted once. Now cut their line, back at the bell.");
+        return;
+      }
+      since[count++] = 0;
       if (!told) env.say("A stroke for every cart they stopped.");
       told = true;
       if (count < left) return;
-      env.say("Twenty carts. Now cut their line, back at the bell.");
+      env.say(marks() ? "Twenty carts. One of them bore two marks." : "Twenty carts. Wheel marks lead off to one they kept.");
       env.audio.bell(0.08, 784);
     },
   };
@@ -190,8 +190,10 @@ export function buildTollTable(
       if (count && p && Math.hypot(p.x - mid.x, p.z - mid.z) > TOLL.gone && back(mid, TOLL.safe)) {
         for (const piece of pieces) lay(piece, 0, 0);
         since.length = count = 0;
+        rung = -1;
         told = false;
       }
+      if (rung >= 0 && rung < TOLL.hop) lay(ring, Math.min(1, (rung += dt) / TOLL.hop), 0);
       for (let c = 0; c < since.length; c++) {
         const was = since[c], end = TOLL.hop * 1.5;
         if (was >= end) continue;

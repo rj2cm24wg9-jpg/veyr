@@ -34,3 +34,18 @@ export function sent({ from, at }: Part) {
     a.needsUpdate = true;
   }
 }
+
+/** A part that moves, and where each of its corners is before and after. */
+export type Piece = Part & { to: Float32Array; before: Float32Array; after: Float32Array };
+
+/** `k` of the way over, lifted by `up` half way. */
+export function lay(piece: Piece, k: number, up: number) {
+  const { from, to, before, after, at } = piece;
+  if (!at) return;
+  const p = at.pos.array, n = at.nor.array, rise = Math.sin(k * Math.PI) * up;
+  for (let i = 0; i < from.length; i++) {
+    p[at.start + i] = k === 1 ? to[i] : from[i] + (to[i] - from[i]) * k + (i % 3 === 1 ? rise : 0);
+    n[at.start + i] = k < 0.5 ? before[i] : after[i];
+  }
+  sent(piece);
+}

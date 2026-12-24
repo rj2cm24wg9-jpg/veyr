@@ -24,8 +24,8 @@ function make<T>(what: (put: typeof Put, ctx: Ctx, f: Frame) => T) {
 /** The table in a zone whose metal and cloth are each one mesh, as the game merges them. */
 function table() {
   const hero = { x: 0, y: 0, z: 1.2, yaw: 0, dead: false, regenT: 0 } as unknown as PlayerState & { regenT: number };
-  const bandit = { near: false, known: true }, said: string[] = [];
-  const m = make((put, ctx, f) => buildTollTable(put, ctx, f, { players: () => [hero], say: (s) => said.push(s), audio: { clack() {}, bell() {} } }, () => bandit.near || !bandit.known, () => bandit.near));
+  const bandit = { near: false, known: true, marks: false }, said: string[] = [];
+  const m = make((put, ctx, f) => buildTollTable(put, ctx, f, { players: () => [hero], say: (s) => said.push(s), audio: { clack() {}, bell() {} } }, () => bandit.near || !bandit.known, () => bandit.near, () => bandit.marks));
   const root = new Object3D(), mesh: Record<string, Mesh> = {};
   for (const key of ["metal", "flat"]) {
     mesh[key] = new Mesh(mergeGeometries(m.parts.filter((p) => p.key === key).map((p) => (p.g.index ? p.g : p.g.clone().setIndex([...Array(p.g.getAttribute("position").count).keys()]))), false)!);
@@ -151,7 +151,7 @@ test("the last of them falls: you are told the camp is yours, once, and where to
   assert.ok(!c.toll.done);
   for (let i = 0; i < 10; i++) c.toll.interact.act();
   assert.ok(c.toll.done);
-  assert.match(c.said.at(-1)!, /cut their line/);
+  assert.match(c.said.at(-1)!, /Wheel marks lead off/);
   // led away or not yet known is not won
   const d = table();
   d.bandit.near = true;
@@ -159,4 +159,34 @@ test("the last of them falls: you are told the camp is yours, once, and where to
   d.bandit.near = d.bandit.known = false;
   d.run(5);
   assert.equal(d.said.length, 0);
+});
+
+test("with the cart's two marks seen, its one stroke can be found on the tally, once, and is ringed", () => {
+  const RED = 0xb8482c, c = table(), ring = () => { const p = c.parts.filter((q) => q.key === "flat"), i = p.findIndex((q) => q.color === RED); let at = 0; for (const q of p.slice(0, i)) at += q.g.getAttribute("position").count; const a = c.all()[1].slice(at * 3, (at + p[i].g.getAttribute("position").count) * 3), b = new Box3(); for (let k = 0; k < a.length; k += 3) b.expandByPoint(new Vector3(a[k], a[k + 1], a[k + 2])); return b; };
+  const first = c.all();
+  for (let i = 0; i < 10; i++) c.toll.interact.act();
+  c.run(1);
+  assert.equal(c.toll.interact.label(), null, "nothing to look for yet");
+  c.bandit.marks = true;
+  assert.equal(c.toll.interact.label(), "Find that cart on the tally");
+  assert.ok(ring().getSize(new Vector3()).length() < 0.01);
+  c.toll.interact.act();
+  c.run(1);
+  assert.match(c.said.at(-1)!, /Paid twice, counted once.*cut their line/);
+  assert.equal(c.toll.interact.label(), null);
+  const r = ring();
+  assert.equal(c.strokes().filter((s) => r.min.x < s.min.x && r.max.x > s.max.x && r.min.y < s.min.y && r.max.y > s.max.y).length, 1, "about one stroke, all of it");
+  // bandits again, and he far off: it is wiped with the rest
+  c.bandit.near = true;
+  c.hero.x = TOLL.gone + 1;
+  c.run(0.1);
+  assert.deepEqual(c.all(), first);
+});
+
+test("the cart seen first: the counting comes before the finding, and says so", () => {
+  const c = table();
+  c.bandit.marks = true;
+  for (let i = 0; i < 10; i++) { assert.match(c.toll.interact.label()!, /^Count the tolls/); c.toll.interact.act(); }
+  assert.match(c.said.at(-1)!, /One of them bore two marks/);
+  assert.equal(c.toll.interact.label(), "Find that cart on the tally");
 });

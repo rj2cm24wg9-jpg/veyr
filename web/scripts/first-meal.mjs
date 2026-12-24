@@ -101,7 +101,8 @@ try {
   await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => b.textContent.trim() === "Eat")?.click());
   await until(async () => (await count("cons_roast")) === 0, "the roast is eaten");
   await V("press", "bag"); await V("step", 10);
-  await expect("A hot meal");
+  await V("step", 8);
+  await until(async () => (await meal()) === null, "the supper card leaves once the roast is eaten");
   if (!before) assert.equal((await V("hungerTest")).state, "well_fed");
   await atFire(); await shot("5-fed");
   if (!before) {

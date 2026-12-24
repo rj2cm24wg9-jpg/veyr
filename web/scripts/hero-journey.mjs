@@ -147,6 +147,10 @@ try {
     const j = await journey();
     check(/since you set out/i.test(j) && /The Bell Rang finished/.test(j) && /\+\d+ XP/.test(j) && /\+10 crowns/.test(j), `${when}: the list tells what the visit earned`);
     check(/1 quest done/.test(j) && /Speak to Sera/.test(j) && !/\b0 \/ /.test(j), `${when}: the bar has moved and Sera is next`);
+    const both = await p.evaluate(() => { const top = (e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.height >= 44 && r.bottom <= innerHeight && !!t && e.contains(t); };
+      return { who: document.querySelector(".vm-plate-who").innerText, kit: document.querySelector(".vm-select-plate .vm-kit").innerText, cont: top(document.querySelector(".vm-select-plate .vm-mbtn")), fresh: top(document.querySelector(".vm-select .vm-creator-actions .vm-mbtn")) }; });
+    check(/Tester/.test(both.who) && /Level 1/.test(both.who) && /Stone Knife\s+Village Wool/.test(both.kit), `${when}: the plate names the hero, level and gear (${JSON.stringify(both)})`);
+    check(both.cont && both.fresh, `${when}: Continue and New Character can both be pressed without scrolling`);
     await plate(when); check(/Day 1, morning/.test(j) && /continue in the giant forest/i.test(j), `${when}: the plate tells the world's hour and names where they resume`);
     const left = await p.locator(".vm-card.sel .vm-left-off").innerText();
     check(/left off\s*The Giant Forest · Day 1, morning/i.test(left), `${when}: the card tells where and when they left off (${left})`);

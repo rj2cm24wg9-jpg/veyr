@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Box3, Euler, Matrix4, Mesh, Object3D, Vector3, type BufferAttribute, type BufferGeometry } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { QUEST_BY_ID } from "../data/quests.ts";
 import type { PlayerState } from "../play/env.ts";
+import { isActive, type QuestBook } from "../systems/quests.ts";
 import { BELL, buildTollBell, type Heard } from "./bandit-bell.ts";
 import type { Ctx, Frame, put as Put } from "./props.ts";
 
@@ -10,7 +12,7 @@ const ACROSS = -8.8, RISE = 0.3; // the post over the road, and how much higher 
 const bounds = (g: BufferGeometry) => new Box3().setFromBufferAttribute(g.getAttribute("position") as BufferAttribute);
 const indexed = (g: BufferGeometry) => (g.index ? g : g.clone().setIndex([...Array(g.getAttribute("position").count).keys()]));
 
-function station(heard: Heard = "camp") {
+function station(heard: Heard = "camp", questActive?: (id: string) => boolean) {
   const parts: { key: string; g: BufferGeometry; color: unknown }[] = [], ctx = { glows: [], fires: [], smoke: [], lamps: [] } as unknown as Ctx;
   const frame = (dy: number, dz: number) => ({ m: new Matrix4().setPosition(0, dy, dz), at: (x: number, y: number, z: number) => new Vector3(x, y + dy, z + dz) }) as Frame;
   const put = ((_c, key, g, f, x, y, z, rx = 0, ry = 0, rz = 0, color) => {
@@ -18,7 +20,7 @@ function station(heard: Heard = "camp") {
     parts.push({ key, g, color });
   }) as typeof Put;
   const hero = { x: -1, y: 0, z: 0, yaw: 0, dead: false } as unknown as PlayerState, said: string[] = [], tolls: number[] = [], rung: Vector3[] = [], camp = { done: false, faced: [] as Vector3[], settled: 0 };
-  const bell = buildTollBell(put, ctx, frame(0, 0), frame(RISE, ACROSS), { players: () => [hero], say: (s) => said.push(s), audio: { bell: (v = 0) => void tolls.push(v), clack() {} } }, {
+  const bell = buildTollBell(put, ctx, frame(0, 0), frame(RISE, ACROSS), { players: () => [hero], say: (s) => said.push(s), audio: { bell: (v = 0) => void tolls.push(v), clack() {} }, questActive }, {
     ring: (at) => (rung.push(at), heard), face: (at) => void camp.faced.push(at), settle: () => void camp.settled++, done: () => camp.done,
   });
   const root = new Object3D();
@@ -152,7 +154,7 @@ test("won and counted: the line comes down to the far post, TOLL is struck out, 
   assert.equal(s.bell.interact.label(), "Cut down the toll line");
   s.bell.interact.act();
   assert.equal(s.rung.length, 0);
-  assert.match(s.said[0], /No toll on this road now.*Voss/);
+  assert.match(s.said[0], /No toll on this road now/);
   s.run(1);
   assert.equal(stretch().length, 0, "nothing is left over the road");
   const down = s.all();
@@ -174,4 +176,24 @@ test("won and counted: the line comes down to the far post, TOLL is struck out, 
   s.run(1);
   assert.deepEqual(s.all(), hung);
   assert.ok(!s.bell.cut);
+});
+
+test("Voss is named to him who has the oath to report, and to nobody else", () => {
+  const oath = QUEST_BY_ID.q_oath;
+  assert.ok(oath.giver === "voss" && oath.steps.some((q) => q.k === "talk" && q.npc === "voss"), "his quest, and it ends with him");
+  const cut = (book?: QuestBook) => {
+    const s = station("nobody", book && ((id) => isActive(book, id)));
+    s.run(0.1);
+    s.camp.done = true;
+    s.bell.interact.act();
+    assert.equal(s.said.length, 1);
+    assert.match(s.said[0], /^No toll on this road now\./);
+    return /Voss/.test(s.said[0]);
+  };
+  assert.ok(cut({ q_oath: { s: 0, b: 0, done: false } }), "still clearing the road");
+  assert.ok(cut({ q_oath: { s: 1, b: 0, done: false } }), "with only the telling left");
+  assert.ok(!cut({}), "never took it");
+  assert.ok(!cut({ q_oath: { s: 2, b: 0, done: true } }), "told him long ago");
+  assert.ok(!cut({ q_wolves: { s: 0, b: 0, done: false } }), "has other work");
+  assert.ok(!cut(), "where the game does not say");
 });

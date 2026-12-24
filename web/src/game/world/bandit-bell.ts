@@ -48,7 +48,7 @@ type Moves = Part & { how: "bell" | "clapper" | "pull" | "line" | "strike"; /** 
 /** `f` stands at the frame's road-side post and looks into the camp along x, the road on its -z side: to the right of whoever comes, where no screen has anything in the way; `over` at the post across. */
 export function buildTollBell(
   put: typeof Put, ctx: Ctx, f: Frame, over: Frame,
-  env: { players: () => PlayerState[]; say: (s: string) => void; audio: { bell(vol?: number, base?: number): void; clack(): void } },
+  env: { players: () => PlayerState[]; say: (s: string) => void; audio: { bell(vol?: number, base?: number): void; clack(): void }; /** whether he has this quest and has not finished it; where nobody can say, he is taken not to */ questActive?: (id: string) => boolean },
   camp: Camp,
 ) {
   const r = rng(311), V = (x: number, y: number, z: number) => new Vector3(x, y, z), W = BELL.wide, moving: Moves[] = [];
@@ -164,7 +164,7 @@ export function buildTollBell(
       if (label.startsWith("Cut")) {
         cut = 0;
         env.audio.clack();
-        env.say("No toll on this road now. Castellan Voss should hear of it.");
+        env.say(env.questActive?.("q_oath") ? "No toll on this road now. Castellan Voss should hear of it." : "No toll on this road now. The way is free.");
         return;
       }
       since = 0;

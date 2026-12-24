@@ -137,7 +137,11 @@ try {
     const opened = await until(async () => {
       if ((await who2.V("state")).mode === "shop") return true;
       if (await openButton.count()) await openButton.first().evaluate((e) => e.click());
-      else await who2.V("interact");
+      else {
+        if ((await who2.V("state")).mode !== "talk") await who2.V("interact");
+        // the button can be slow to draw: another press before it would shut the conversation again
+        await openButton.first().waitFor({ state: "attached", timeout: 5000 }).catch(() => who2.V("interact"));
+      }
       await who2.page.waitForTimeout(400);
       return (await who2.V("state")).mode === "shop";
     }, { timeout: 30000, every: 200 });

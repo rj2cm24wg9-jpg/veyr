@@ -1,0 +1,6 @@
+.vm-sketch { margin: 4px 0 0; display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px; border-radius: 4px; color: #3a2a1c;
+  background: radial-gradient(120% 140% at 20% 10%, #eadcbc 0%, #dcc99f 62%, #c3a878 100%); }
+.vm-sketch svg { display: block; width: 100%; height: auto; }
+.vm-sketch figcaption { display: grid; gap: 4px; }
+.vm-sketch b { font-weight: 500; font-size: var(--fs-body-s); color: #3a2a1c; }
+.vm-sketch span { font-style: italic; font-size: var(--fs-caption); line-height: 1.4; color: #4a3726; }

@@ -15,7 +15,7 @@ import * as THREE from "three";
 
 /** [0] sun direction, glow strength; [1] glow colour, blue shift; [2] environment specular strength */
 export const AIR = new Float32Array(12);
-/** [0..3] this frame's view space to last frame's clip space; [4] contact, reflection, noise phase; [5] picture size */
+/** [0..3] this frame's view space to last frame's clip space; [4] contact, reflection, noise phase; [5] picture size, shadow taps */
 const VIEW = new Float32Array(24);
 AIR[8] = 1;
 
@@ -27,6 +27,16 @@ class HistoryTexture extends THREE.ExternalTexture {
 }
 const history = new HistoryTexture();
 history.userData.owner = "shared";
+
+/**
+ * The clouds' noise (look/clouds.ts draws it) and where they stand: [0] drift, 1 / metres a repeat, how dark their shade is;
+ * [1] the noise at which cloud begins and is thickest, their height. Nothing is read while the shade is 0.
+ */
+export const CLOUD_MAP = new THREE.WebGLRenderTarget(512, 512, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false });
+CLOUD_MAP.texture.name = "clouds";
+CLOUD_MAP.texture.userData.owner = "shared";
+CLOUD_MAP.texture.clone = () => CLOUD_MAP.texture; // the uniform tables are cloned per material: all must see this one
+export const CLOUD_SKY = new Float32Array(8);
 
 const AIR_DECL = `#ifndef VK_AIR
 	#define VK_AIR
@@ -77,6 +87,16 @@ ${AIR_DECL}
 #ifdef USE_SHADOWMAP
 	uniform highp sampler2D vkHistory;
 	uniform vec4 vkView[ 6 ];
+	uniform sampler2D vkCloudMap;
+	uniform vec4 vkCloud[ 2 ];
+	// the shade of the clouds: the point is followed along the sun's rays to the height they float at
+	float vkCloudShade( vec3 vp ) {
+		if ( vkCloud[ 0 ].w <= 0.0 ) return 1.0;
+		vec3 w = cameraPosition + vp * mat3( viewMatrix );
+		vec2 q = w.xz + vkAir[ 0 ].xz * ( ( vkCloud[ 1 ].z - w.y ) / max( vkAir[ 0 ].y, 0.1 ) );
+		float n = textureLod( vkCloudMap, q * vkCloud[ 0 ].z + vkCloud[ 0 ].xy, 2.0 ).r;
+		return 1.0 - vkCloud[ 0 ].w * smoothstep( vkCloud[ 1 ].x, vkCloud[ 1 ].y, n );
+	}
 	float vkNoise() {
 		return fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * vkView[ 4 ].z, vec2( 0.06711056, 0.00583715 ) ) ) );
 	}
@@ -152,11 +172,57 @@ ${AIR_DECL}
 #endif
 `;
 
-const SUN_SHADOW = "directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;";
-const CONTACT = `${SUN_SHADOW}
-		#if UNROLLED_LOOP_INDEX == 0
-		if ( receiveShadow && max( directLight.color.r, directLight.color.b ) > 0.001 ) directLight.color *= vkContact( geometryPosition, geometryNormal, directLight.direction );
+/**
+ * The sun is the first directional light. With two shadow maps the second light is black and only carries the wide map
+ * (look/sun-shadows.ts): the sun reads the close map, blends to the wide one toward its edge, and fades that out at its own
+ * edge, where shadows used to stop in a line across the land.
+ */
+const SUN_SHADOW = "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;";
+const CONTACT = `#if UNROLLED_LOOP_INDEX == 0
+		if ( receiveShadow && max( directLight.color.r, directLight.color.b ) > 0.001 ) directLight.color *= vkSunShadow() * vkCloudShade( geometryPosition ) * vkContact( geometryPosition, geometryNormal, directLight.direction );
+		#elif UNROLLED_LOOP_INDEX > 1
+		${SUN_SHADOW}
 		#endif`;
+const DIR_LOOP = "#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )";
+const ADD_LIGHT = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
+const ADD_SUN = `#if ! ( defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 1 )
+		${ADD_LIGHT}
+		#endif`;
+const SUN_MAPS = `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+	float vkEdge( vec4 c ) {
+		vec2 e = abs( c.xy - 0.5 ) * 2.0;
+		return max( e.x, e.y );
+	}
+	float vkSunShadow() {
+		DirectionalLightShadow a = directionalLightShadows[ 0 ];
+		vec4 p = vDirectionalShadowCoord[ 0 ];
+		float e = vkEdge( p );
+		#if NUM_DIR_LIGHT_SHADOWS > 1
+			float wide = smoothstep( 0.78, 0.95, e );
+			float s = 1.0;
+			if ( wide < 1.0 ) s = getShadow( directionalShadowMap[ 0 ], a.shadowMapSize, a.shadowIntensity, a.shadowBias, a.shadowRadius, p );
+			if ( wide > 0.0 ) {
+				DirectionalLightShadow b = directionalLightShadows[ 1 ];
+				vec4 q = vDirectionalShadowCoord[ 1 ];
+				float t = getShadow( directionalShadowMap[ 1 ], b.shadowMapSize, b.shadowIntensity, b.shadowBias, b.shadowRadius, q );
+				s = mix( s, mix( t, 1.0, smoothstep( 0.84, 0.99, vkEdge( q ) ) ), wide );
+			}
+			return s;
+		#else
+			float s = getShadow( directionalShadowMap[ 0 ], a.shadowMapSize, a.shadowIntensity, a.shadowBias, a.shadowRadius, p );
+			return mix( s, 1.0, smoothstep( 0.8, 0.98, e ) );
+		#endif
+	}
+#endif
+`;
+// the taps turn a little with every frame, so what resolves frames over time (High) sees many more of them than one frame draws
+const TAPS = /shadow = \(\s*(?:texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \) \)\s*\+?\s*){5}\) \* 0\.2;/;
+const MORE_TAPS = `int taps = max( 5, int( vkView[ 5 ].z ) );
+				shadow = 0.0;
+				for ( int t = 0; t < taps; t ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( t, taps, phi ) * radius, shadowCoord.z ) );
+				shadow /= float( taps );`;
+const PHI = "interleavedGradientNoise( gl_FragCoord.xy ) * PI2;";
 
 const ENV_ADD = "radiance += iblRadiance;";
 // Matt ground and cloth must not mirror a pale sky: that bleaches the painted colour. Only smooth surfaces get the full share
@@ -184,7 +250,10 @@ export function installShading() {
   C.fog_pars_fragment = FOG_PARS_FRAGMENT;
   C.fog_fragment = FOG_FRAGMENT;
   C.lights_pars_begin += SCREEN_PARS;
-  C.lights_fragment_begin = patch(C.lights_fragment_begin, SUN_SHADOW, CONTACT);
+  const [lightsBefore, sunOn] = patch(C.lights_fragment_begin, DIR_LOOP, "\u0000" + DIR_LOOP).split("\u0000");
+  C.lights_fragment_begin = lightsBefore + patch(patch(sunOn, SUN_SHADOW, CONTACT), ADD_LIGHT, ADD_SUN);
+  if (!TAPS.test(C.shadowmap_pars_fragment)) throw new Error("shading: three's shadow filter has changed");
+  C.shadowmap_pars_fragment = patch(C.shadowmap_pars_fragment.replace(TAPS, MORE_TAPS), PHI, "interleavedGradientNoise( gl_FragCoord.xy + 5.588238 * vkView[ 4 ].z ) * PI2;") + SUN_MAPS;
   C.lights_fragment_maps = patch(C.lights_fragment_maps, ENV_ADD, REFLECT);
   // materials that build their own uniforms from this library (the companion's coat) pick the air up from here
   (THREE.UniformsLib.fog as Record<string, THREE.IUniform>).vkAir = { value: AIR };
@@ -194,6 +263,8 @@ export function installShading() {
     if (!lib.uniforms.directionalLights) continue;
     lib.uniforms.vkView = { value: VIEW };
     lib.uniforms.vkHistory = { value: history };
+    lib.uniforms.vkCloudMap = { value: CLOUD_MAP.texture };
+    lib.uniforms.vkCloud = { value: CLOUD_SKY };
   }
 }
 
@@ -244,6 +315,11 @@ export function beginScreen(renderer: THREE.WebGLRenderer, h: ScreenHistory, con
 export function endScreen() {
   VIEW[16] = VIEW[17] = 0;
   history.sourceTexture = null;
+}
+
+/** How many taps soften a shadow's edge (look/sun-shadows.ts). */
+export function setShadowTaps(n: number) {
+  VIEW[22] = n;
 }
 
 /** For the tests. */

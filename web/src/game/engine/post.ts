@@ -21,6 +21,7 @@ const POST_TIERS = {
 } as const;
 
 const GradeShader = {
+  defines: { PIVOT: "0.40" },
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTint: { value: new THREE.Color(0xffffff) },
@@ -82,13 +83,12 @@ const GradeShader = {
       vec3 col = c.rgb * uTint;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, uSat);
-      // painterly shadows: open the toe so shade reads as cool colour, never as black.
-      // LIGHTING-01: the old lift (+55% of the colour plus a 0.05 additive in
-      // full shadow) washed every shaded surface grey-white and, stacked on
-      // the over-bright sun, left the frame with no true shadows at all.
+      // painterly shadows: open the toe a little so shade reads as cool colour, never as black. The light itself now
+      // keeps shade dark against sun (look/daylight.ts), so the grade only has to stop it from closing up.
       float sh = 1.0 - smoothstep(0.0, 0.42, l);
-      col += vec3(0.022, 0.026, 0.038) * sh * sh + col * sh * 0.22;
-      col = (col - 0.5) * uContrast + 0.5 + uLift;
+      col += vec3(0.012, 0.016, 0.03) * sh * sh + col * sh * 0.08;
+      // the pivot is where the land sits in the picture: contrast parts light from shade instead of darkening both
+      col = (col - PIVOT) * uContrast + PIVOT + uLift;
       // split tone: cool the shadows a touch, warm the highlights
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col += mix(vec3(-0.012, 0.0, 0.02), vec3(0.018, 0.008, -0.016), smoothstep(0.15, 0.85, lum));
@@ -270,7 +270,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     render(dt: number) {
       const k = settle ? 1 : Math.min(1, dt * 1.5);
       settle = false;
-      u.uTint.value.lerp(tint.setHex(weather.tint ?? target.tint), k);
+      u.uTint.value.lerp(tint.setHex(weather.tint ?? target.tint, THREE.LinearSRGBColorSpace), k); // a tint of the finished picture, so its plain values
       u.uSat.value += (target.sat - u.uSat.value) * k;
       u.uContrast.value += (target.contrast - u.uContrast.value) * k;
       u.uVignette.value += (target.vignette - u.uVignette.value) * k;
@@ -303,7 +303,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
 
 /** Each region's look: warm Hearthfen, gilded Kingdom, cold green Mire, iron-grey Keep, ash-white Wasteland. */
 export const ZONE_GRADES: Record<string, Grade> = {
-  over: { tint: 0xfff4e4, sat: 1.12, contrast: 1.06, vignette: 0.18, bloom: 0.3, lift: 0 },
+  over: { tint: 0xfff4e4, sat: 1.12, contrast: 1.12, vignette: 0.18, bloom: 0.3, lift: 0 },
   castle: { tint: 0xffe8d0, sat: 1.1, contrast: 1.1, vignette: 0.25, bloom: 0.45, lift: 0 },
   kingdom: { tint: 0xfff0d8, sat: 1.1, contrast: 1.05, vignette: 0.17, bloom: 0.32, lift: 0.005 },
   hunt: { tint: 0xeef4e0, sat: 1.0, contrast: 1.08, vignette: 0.23, bloom: 0.25, lift: 0 },

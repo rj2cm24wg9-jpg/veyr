@@ -10,7 +10,7 @@ export type Sky = {
   /** the physical sky dome and the cloud deck, for rendering the sky into the environment light (engine/ibl.ts) */
   dome: THREE.Mesh;
   deck: THREE.Mesh;
-  set: (o: { sunDir: THREE.Vector3; sunColor: THREE.Color; night: number; time: number; cloud: number; storm?: number; haze?: THREE.Color; exposure?: number; morning?: boolean; moonAngle?: number }) => void;
+  set: (o: { sunDir: THREE.Vector3; sunColor: THREE.Color; night: number; time: number; cloud: number; storm?: number; haze?: THREE.Color; exposure?: number; morning?: boolean; moonAngle?: number; bare?: boolean }) => void;
 };
 
 /** Brightest value the sky may write (linear, before exposure); the sun disc sits here. */
@@ -42,8 +42,9 @@ export function buildSky(): Sky {
 				float skyRoom = SKY_MAX - 1.0;
 				texColor *= ( 1.0 + skyRoom * ( 1.0 - exp( -( skyPeak - 1.0 ) / skyRoom ) ) ) / skyPeak;
 			}
-			gl_FragColor = vec4( texColor, 1.0 );`,
-  );
+			gl_FragColor = vec4( texColor * uDim, 1.0 );`,
+  ).replace("uniform float mieDirectionalG;", "uniform float mieDirectionalG;\n\t\tuniform float uDim;");
+  (physical.material.uniforms as Record<string, { value: unknown }>).uDim = { value: 1 };
   physical.material.defines = { ...physical.material.defines, SKY_MAX: SKY_MAX.toFixed(2) };
   physical.material.needsUpdate = true;
   const uniforms = physical.material.uniforms as Record<string, { value: unknown }>;
@@ -51,7 +52,7 @@ export function buildSky(): Sky {
     mesh: group,
     dome: physical,
     deck,
-    set({ sunDir, night, time, cloud, storm = 0, haze, exposure = 1, morning = false, moonAngle = Math.PI }) {
+    set({ sunDir, night, time, cloud, storm = 0, haze, exposure = 1, morning = false, moonAngle = Math.PI, bare = false }) {
       // Rayleigh is deliberately reduced after sunset: the old gradient kept too
       // much warm daylight in the horizon and made the night captures read as dusk.
       uniforms.turbidity.value = THREE.MathUtils.lerp(8, 2.4, 1 - night);
@@ -62,6 +63,9 @@ export function buildSky(): Sky {
       // a tighter forward lobe would make a smaller, hotter halo; 0.7 keeps the glow soft and narrow
       uniforms.mieDirectionalG.value = THREE.MathUtils.lerp(0.55, 0.7, 1 - night);
       (uniforms.sunPosition.value as THREE.Vector3).copy(sunDir).multiplyScalar(1000);
+      // the lens opens for the land (look/daylight.ts); the sky was already bright enough, so it gives most of that back
+      uniforms.uDim.value = Math.min(1, exposure ** -0.85);
+      uniforms.cloudCoverage.value = bare ? 0 : 0.4; // three's own flat clouds stand in where look/clouds.ts draws none
       const phase = skyPhase(night, cloud, morning);
       // hidden by day, so daylight costs no extra draw
       dome.mesh.visible = phase.dome > 0.005;

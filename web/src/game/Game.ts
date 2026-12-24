@@ -26,6 +26,9 @@ import { ff } from "../ui/flags";
 import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
+import { createSunShadows } from "./look/sun-shadows";
+import { daylight, keyShare, lens, MOON_KEY, roomLight, SKY_FILL } from "./look/daylight";
+import { createClouds, skyMood } from "./look/clouds";
 import { snowTracks } from "./engine/snowtracks";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, freezing, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
@@ -59,7 +62,7 @@ import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, rockGeo, shared } from "./engine/kit";
-import { encodeAir, installShading, setAir } from "./engine/shading";
+import { encodeAir, installShading, setAir, setShadowTaps } from "./engine/shading";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
@@ -536,27 +539,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   camera.position.set(0, 6, -30);
   const hemi = new THREE.HemisphereLight(0xc8d0d8, 0x4e4434, 1.0);
   const sun = new THREE.DirectionalLight(0xffd2a0, 2.6);
-  sun.castShadow = gfx.shadows > 0;
-  const shadowTexels = () => (gfx.shadows > 1 ? 2048 : 1024);
-  sun.shadow.mapSize.set(shadowTexels(), shadowTexels());
-  const sc = sun.shadow.camera;
-  // "Far" shadows and above cover a 110 m square; "near" keeps the tighter 68 m one
-  const shadowReach = () => (gfx.shadows > 1 ? 55 : 34);
-  const shadowSpan = () => {
-    const r = shadowReach();
-    sc.left = -r;
-    sc.right = r;
-    sc.top = r;
-    sc.bottom = -r;
-    sc.updateProjectionMatrix();
-  };
-  shadowSpan();
-  sc.near = 1;
-  sc.far = 220;
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.05;
   own(scene, "shared"); // whatever no zone root owns: the player, the sky, effects
   scene.add(hemi, sun, sun.target);
+  const sunShadows = createSunShadows(scene, sun); // after the sun: some code takes the scene's first directional light
+  const reshadow = () => {
+    sunShadows.set(gfx.shadows);
+    setShadowTaps(sunShadows.plan.taps);
+  };
+  reshadow();
   const post = createPost(renderer, scene, camera);
   post.enabled = quality !== "low";
   const passCounter = createPassCounter(renderer, scene, post.passes);
@@ -639,12 +629,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const shadowCache = new ShadowCache();
   scene.onBeforeRender = () => {
     if (!renderer.shadowMap.enabled) return;
-    renderer.shadowMap.needsUpdate = BENCH || (quality === "medium"
-      ? shadowCache.needsUpdate(scene, camera, sun, P.zone)
-      : shadowTick++ % 2 === 0);
+    renderer.shadowMap.needsUpdate = quality === "medium" && !sunShadows.plan.wide
+      ? BENCH || shadowCache.needsUpdate(scene, camera, sun, P.zone)
+      : sunShadows.tick(BENCH);
   };
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
-  let shadowTick = 0;
   const grassProjection = new THREE.Matrix4();
   const mobView = new THREE.Frustum(), mobViewM = new THREE.Matrix4(), mobBall = new THREE.Sphere(new THREE.Vector3(), 6);
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
@@ -692,6 +681,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(stage);
   const sky = buildSky();
   scene.add(sky.mesh);
+  const clouds = createClouds(renderer);
+  sky.mesh.add(clouds.mesh);
   // The HDR is local and filtered once into a PMREM; failure is non-fatal so a
   // device with an unusual HDR decoder still gets the physical sky and lights.
   // hdrEnv: the sunset HDR (Low, interiors, and until the first sky render); skyEnv: the live sky (Medium/High outdoors)
@@ -6429,12 +6420,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const fogC = new THREE.Color();
   const sunDir = new THREE.Vector3();
   const sunNdc = new THREE.Vector3();
+  const moonKey = new THREE.Vector3(...MOON_KEY).normalize();
   /** the lighting actually applied, eased toward each frame's computed values (PERF-FLICKER) */
-  const shadowFwd = new THREE.Vector3();
-  const shadowRight = new THREE.Vector3();
-  const shadowUp = new THREE.Vector3();
-  const shadowUpW = new THREE.Vector3(0, 1, 0);
-  const shadowFocus = new THREE.Vector3();
   let sunGap = 0;
   const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sky: 1, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
   // PERF-01: updateLighting ran a linear child scan, a fresh grade object and a fresh sorted
@@ -6520,6 +6507,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         density = 0.0105;
         fogC.lerp(cA.setHex(0x8a9068), 0.18 * dayK);
       } else if (reg === "kingdom" || reg === "gate" || reg === "bridge") density = profile.fog;
+    }
+    // Medium and above: the sun's lead over the shade, and the lens to suit it (look/daylight.ts)
+    let envShare = 1;
+    const roofed = !!ZONES[P.zone].indoor && mode !== "title", key = keyShare(el);
+    if (!roofed) sun.intensity *= key.k;
+    if (quality !== "low") {
+      const d = roofed ? roomLight(P.zone) : daylight(h);
+      sun.intensity *= d.sun;
+      hemi.intensity *= d.hemi;
+      hemi.color.lerp(cA.copy(hemi.color).multiply(cB.fromArray(SKY_FILL)), d.blue);
+      envShare = d.env;
+      const ev = d.ev + (roofed ? 0 : lens(P.zone) * dayK);
+      exposure *= 2 ** ev;
+      fogC.multiplyScalar(2 ** (ev * -0.35)); // the haze keeps most of its place in the picture
     }
     // a zone may bring its own air: Blackwood mist, the Mire's green murk, rain over the Keep
     const zf = mode !== "title" && mode !== "select" && mode !== "create" && !openSky ? zones.get(P.zone)?.fog : undefined;
@@ -6650,7 +6651,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (lightCut) post.settleGrade();
     const cutNow = lightCut;
     lightCut = false;
-    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning, moonAngle: moon.angle });
+    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning, moonAngle: moon.angle, bare: clouds.mesh.visible });
+    clouds.update({ level: quality === "low" || roofed || openSky ? 0 : gfx.clouds, time: wallT(), frame: frameN, sunDir, haze: fog.color, dayK, overcast: cover, share: zs ? 1 - zs.mix : 1, exposure: renderer.toneMappingExposure, day: skyMood(((online?.day ?? 0) + wxWraps) * 24 + h) });
     // fireflies keep to the green lands, after dark and out of the rain; Low goes without their draw call
     const flyLand = !menu && quality !== "low" && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
     fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK, 0, morning).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
@@ -6668,10 +6670,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       scene.environment = liveSky.texture;
       // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the
       // sky. The level follows the clock, not the capture, or dusk would dim in steps
-      scene.environmentIntensity = iblIntensity(dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(dayK) * envGain;
+      scene.environmentIntensity = iblIntensity(dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(dayK) * envGain * envShare;
     } else {
       scene.environment = hdrEnv;
-      scene.environmentIntensity = iblIntensity(dayK, indoorNow);
+      scene.environmentIntensity = iblIntensity(dayK, indoorNow) * envShare;
     }
     if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
     // LIVING-02: the wild animals read the same sky
@@ -6700,10 +6702,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const baseGrade = mode === "title" || mode === "select" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
     nightGrade.tint = 0x9aadd2;
     nightGrade.sat = baseGrade.sat * 0.82;
-    nightGrade.contrast = Math.max(1.04, baseGrade.contrast);
+    nightGrade.contrast = 1.02; // the dark is in the light now, not in the grade: what the moon reaches stays readable
     nightGrade.vignette = Math.min(0.42, baseGrade.vignette + 0.1);
     nightGrade.bloom = baseGrade.bloom * 0.65;
-    nightGrade.lift = -0.018;
+    nightGrade.lift = 0;
     // Blend into the night grade across twilight instead of switching it at one instant. The old switch
     // (night > 0.35) put the full blue night grade on at about 19:05 and held it until 06:20, while the sun
     // was still 5 degrees up: on Medium and High a lit sunset measured almost as dark as midnight. It now
@@ -6734,22 +6736,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const fx = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.x : camera.position.x;
     const fz = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.z : camera.position.z;
-    // PERF-FLICKER: the shadow frustum follows the player in whole shadow-map texels measured in the light's own
-    // plane. Snapping world x and z (as before) does not line up with the texel grid of a slanted sun, so every step
-    // re-sampled the map half a texel off and shadow edges crawled and shimmered while walking.
-    const snap = (2 * shadowReach()) / shadowTexels();
-    shadowFwd.copy(sunDir).negate();
-    shadowRight.crossVectors(shadowFwd, shadowUpW);
-    if (shadowRight.lengthSq() < 1e-6) shadowRight.set(1, 0, 0);
-    shadowRight.normalize();
-    shadowUp.crossVectors(shadowRight, shadowFwd).normalize();
-    shadowFocus.set(fx, 0, fz);
-    const ra = Math.round(shadowFocus.dot(shadowRight) / snap) * snap;
-    const ua = Math.round(shadowFocus.dot(shadowUp) / snap) * snap;
-    const fa = shadowFocus.dot(shadowFwd);
-    shadowFocus.copy(shadowRight).multiplyScalar(ra).addScaledVector(shadowUp, ua).addScaledVector(shadowFwd, fa);
-    sun.target.position.copy(shadowFocus);
-    sun.position.copy(shadowFocus).addScaledVector(sunDir, 100);
+    // the maps follow the player, the close one leaning the way the camera looks (its back axis is the matrix's third column)
+    const cm = camera.matrixWorld.elements;
+    sunShadows.follow(key.moon && !ZONES[P.zone].indoor ? moonKey : sunDir, fx, fz, -cm[8], -cm[10]);
     const lamps = Math.max(skyPhase(night, 0, morning).lamps, wxLit ? gloomLamps(wx.precip, wx.storm) : 0); // rain brings the lights on
     hearthLamps = lamps;
     glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + lamps * 1.1;
@@ -9713,22 +9702,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       gfx = resolveGfx(preset, picked ? { ...gfx, ...own } : {});
       storeQuality(localStorage, preset, ownChanges(preset, gfx));
       shadowCache.invalidate();
-      shadowTick = 0;
       post.enabled = quality !== "low";
       post.setLite(quality !== "high");
       post.setParts(gfx);
       post.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, renderer.getPixelRatio());
       retierSurfaces();
       renderer.shadowMap.enabled = gfx.shadows > 0;
-      sun.castShadow = gfx.shadows > 0;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
-      const size = shadowTexels();
-      shadowSpan();
-      if (sun.shadow.mapSize.x !== size) {
-        sun.shadow.mapSize.set(size, size);
-        sun.shadow.map?.dispose();
-        sun.shadow.map = null;
-      }
+      reshadow();
       canvas.width = 0;
       cull();
       push();
@@ -10405,6 +10385,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
     const testMobs: Mob[] = [];
     Object.assign(window.__veyr!, {
+      /** look development: the live scene, for scripts that weigh one light against another */
+      gl: () => ({ renderer, scene, camera, sun, hemi }),
       geometriesDrawn: () => passCounter.geometriesDrawn(),
       arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
       /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */

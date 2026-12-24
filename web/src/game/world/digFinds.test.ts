@@ -44,6 +44,22 @@ test("ore is told of when a blow first lays it bare, once for the whole vein", (
   assert.equal(told, 0, `${done.size} blocks of ${ore} followed`);
 });
 
+test("ore beside a hollow nobody has opened is news like any other", () => {
+  const f = land();
+  // ore whose only open side is a hollow deep in the rock, come upon from the other side
+  let from: Cell | undefined, ore: Cell | undefined;
+  for (const c of where(f, (c) => !!oreAt(f, c) && f.depth(...c) > 3)) {
+    const open = SIDES.filter(([x, y, z]) => !f.solid(c[0] + x, c[1] + y, c[2] + z)), back = open.length === 1 && open[0], plain: Cell | false = back && [c[0] - back[0], c[1] - back[1], c[2] - back[2]];
+    if (!plain || oreAt(f, plain) || SIDES.some(([x, y, z]) => !f.solid(plain[0] + x, plain[1] + y, plain[2] + z) || (plain[0] + x !== c[0] || plain[1] + y !== c[1] || plain[2] + z !== c[2]) && oreAt(f, [plain[0] + x, plain[1] + y, plain[2] + z]))) continue;
+    from = plain; ore = c;
+    break;
+  }
+  assert.ok(from && ore, "there is some");
+  assert.deepEqual(dig(f, new Finds(), from).vein, { ore: oreAt(f, ore), at: ore });
+  f.revert(from, undefined);
+  assert.equal(dig(f, new Finds(), from, true).vein, null, "whoever stands in the hollow has seen it");
+});
+
 test("breaking into a hollow is told once, and not to somebody already standing in one", () => {
   const f = land();
   let wall: Cell | undefined;

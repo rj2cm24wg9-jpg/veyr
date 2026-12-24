@@ -10,14 +10,14 @@ afterEach(() => setLowTierModels(() => false));
 const TALL = 1.85, EYE = 1.72, FRAME = 1 / 60;
 type Height = (x: number, z: number) => number;
 /** Open country well away from anything protected, dug by the real code; only the drawing, the sounds and the save are stood in for. */
-async function miner(height: Height, { pick = 4, bag = 40, root = new THREE.Group(), standing = () => false, clear = (x, z) => ({ x, z }), night = () => 0, change }:
-  { night?: () => number; pick?: number; bag?: number | (() => number); root?: THREE.Group; standing?: DigHost["standing"]; clear?: DigHost["clear"]; change?: (c: GroundChange) => Promise<GroundResult> } = {}) {
+async function miner(height: Height, { pick = 4, bag = 40, root = new THREE.Group(), standing = () => false, clear = (x, z) => ({ x, z }), night = () => 0, others = () => [], change }:
+  { night?: () => number; others?: DigHost["others"]; pick?: number; bag?: number | ((id: string) => number); root?: THREE.Group; standing?: DigHost["standing"]; clear?: DigHost["clear"]; change?: (c: GroundChange) => Promise<GroundResult> } = {}) {
   const said: string[] = [], sounds: string[] = [], quiet = { burst() {} } as unknown as DigHost["dust"];
   const heard = new Proxy({}, { get: (_, name: string) => () => void sounds.push(name) }) as DigHost["audio"];
   const host = {
     root, ground: { bounds: { minX: -112, maxX: 236, minZ: -72, maxZ: 212 }, waterAt: () => 0, lawnAt: () => ({ color: [0.3, 0.4, 0.2], splat: [1, 0, 0], normal: [0, 1, 0] }), hide() {} },
     heightAt: height, lawnMaterial: new THREE.MeshBasicMaterial(), low: true, groundAt: height, gate: () => false, nodes: [], standing, clear,
-    count: () => (typeof bag === "number" ? bag : bag()), tool: () => "the-pick", tall: () => TALL, others: () => [], dust: quiet, sparks: quiet, audio: heard, floater() {}, say: (t: string) => void said.push(t), tip() {}, struck() {}, result() {}, failed() {}, shake() {}, lens() {}, night,
+    count: (id: string) => (typeof bag === "number" ? bag : bag(id)), tool: () => "the-pick", tall: () => TALL, others, dust: quiet, sparks: quiet, audio: heard, floater() {}, say: (t: string) => void said.push(t), tip() {}, struck() {}, result() {}, failed() {}, shake() {}, lens() {}, night,
   } as unknown as DigHost;
   const dig = new Digging(host);
   await dig.open({ load: async () => ({ parts: [], starter: undefined }), change: change ?? (async (c) => ({ items: [], got: c.give?.n ?? 0, dropped: 0 })) }, "test");
@@ -230,6 +230,72 @@ test("the button held down goes on putting ground back, and stops with the last 
   frames(dig, p, 1, see);
   assert.equal(built(), m);
   assert.equal(said.filter((s) => s === "You carry nothing to put back.").length, 1, "told once, not four times a second");
+});
+
+test("a slow save lets nobody build with ground they do not have", async () => {
+  const waits: (() => void)[] = [];
+  let soil = 2;
+  const { dig, look, said } = await miner(() => 10.7, { bag: (id) => (id === "mat_soil" ? soil : 0),
+    change: (c) => new Promise((go) => waits.push(() => { soil -= c.take!.length; go({ items: [], got: 0, dropped: 0 }); })) });
+  let yaw = 0;
+  const p = { x: -59.5, y: 10.7, z: 20.5 }, see = () => look(p, yaw += 0.03, 0.75);
+  see();
+  assert.equal(dig.hud(p, true)!.choice!.n, 2);
+  dig.lay(true, p);
+  assert.equal(dig.hud(p, true)!.choice!.n, 1, "spent as it is laid, though the save has not answered");
+  frames(dig, p, 3, see);
+  assert.equal(dig.field.size, 2, "two were carried, and two are laid");
+  assert.equal(dig.hud(p, true)?.choice ?? null, null);
+  for (let n = 0; n < 3; n++) { await new Promise((go) => setTimeout(go)); waits.shift()?.(); }
+  assert.equal(soil, 0);
+  assert.equal(dig.field.size, 2);
+  assert.deepEqual(said, []);
+});
+
+test("holding the button never hangs a row of lamps, not even when the last of the ground has gone", async () => {
+  const has: Record<string, number> = { mat_soil: 1, mat_wood: 9, mat_fibre: 9 };
+  const { dig, look } = await miner(() => 10.7, { bag: (id) => has[id] ?? 0, change: async (c) => { for (const [id, n] of c.take ?? []) has[id] -= n; return { items: [], got: 0, dropped: 0 }; } });
+  let yaw = 0;
+  const p = { x: -59.5, y: 10.7, z: 20.5 }, see = () => look(p, yaw += 0.03, 0.75);
+  see(); dig.lay(true, p);
+  for (let n = 0; n < 40; n++) { frames(dig, p, 0.05, see); await new Promise((go) => setTimeout(go)); }
+  assert.deepEqual([has.mat_soil, dig.field.lamps().length], [0, 0]);
+  see(); dig.lay(true, p);
+  for (let n = 0; n < 40; n++) { frames(dig, p, 0.05, see); await new Promise((go) => setTimeout(go)); }
+  assert.equal(dig.field.lamps().length, 1, "one press, one lamp");
+});
+
+test("levelling fills what can be filled from here, and passes over a gap at one's own feet, a lamp or an animal", async () => {
+  const cat: Body[] = [], { dig, look, said } = await miner(() => 10, { others: () => cat });
+  for (let i = -62; i < -57; i++) for (let l = 18; l < 23; l++) assert.ok(dig.field.dig([i, 9, l]));
+  // in the pit, a hand's breadth from the next block
+  const p = { x: -59.5, y: 9, z: 20.8 }, back = () => { let n = 0; for (let i = -62; i < -57; i++) for (let l = 18; l < 23; l++) if (dig.field.solid(i, 9, l)) n++; return n; };
+  dig.flatten({ ...p, y: 10 });
+  for (let n = 1; n < 5; n++) {
+    look(p, 0, 0.8);
+    dig.lay(true, p); dig.lay(false);
+    assert.deepEqual([back(), said], [n, []]);
+  }
+  assert.ok(!dig.field.solid(-60, 9, 21), "but not the one the miner is touching");
+  // a lamp in the nearest hole, and a cat in the next: the one after that is filled, and neither is buried
+  const { dig: two, look: see2, said: told } = await miner(() => 10, { others: () => cat }), q = { x: -59.5, y: 10, z: 20.5 };
+  for (const l of [21, 22, 23]) for (const j of [9, 8]) two.field.dig([-60, j, l]);
+  two.field.hang([-60, 8, 21]);
+  cat.push({ x: -59.5, y: 8, z: 22.5 });
+  two.flatten(q);
+  for (let n = 0; n < 6; n++) { see2(q, 0, 0.8); two.lay(true, q); two.lay(false); }
+  assert.equal(two.field.solid(-60, 9, 21) || two.field.solid(-60, 9, 22), false, "neither is roofed over");
+  assert.ok(two.field.solid(-60, 8, 23) || told.length, `${told}`);
+  assert.match(see2(q, 0, 0.8)!.text, /lamp|way|filled/);
+});
+
+test("while levelling, a lamp still goes where the miner looks", async () => {
+  const { dig, look, said } = await miner(() => 10, { bag: (id) => (/wood|fibre/.test(id) ? 3 : 0) }), p = { x: -59.5, y: 10, z: 20.5 };
+  dig.flatten(p);
+  look(p, 0, 0.75);
+  const spot = dig.field.aim([p.x, p.y + EYE, p.z], [0, -Math.sin(0.75), Math.cos(0.75)], 3.4)!.before!;
+  assert.equal(dig.place(p), true, said.join());
+  assert.deepEqual(dig.field.lamps(), [spot]);
 });
 
 test("levelling flattens uneven ground by holding two buttons, and what is beaten flat costs and gives nothing", async () => {

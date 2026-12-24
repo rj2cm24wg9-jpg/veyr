@@ -35,6 +35,9 @@ const PALE = new THREE.Color(0xffe6c0);
 /** The blocks of grass round a sign of ore that are bare. */
 const BARREN = [-2, -1, 0, 1, 2].flatMap((a) => [-2, -1, 0, 1, 2].map((c) => [a, c])).filter(([a, c]) => Math.hypot(a, c) < 2.4);
 
+/** Would a block here be put down on this body? */
+const within = ([i, j, l]: Cell, b: Body, tall: number) => b.x > i - 0.3 && b.x < i + 1.3 && b.z > l - 0.3 && b.z < l + 1.3 && b.y < j + 0.98 && b.y + tall > j + 0.02;
+
 export type DigHud = {
   /** Metres under the grass, and the layer that is; null while on the surface. */
   depth: number | null; layer: string;
@@ -149,7 +152,7 @@ export class Digging {
   private store: Store | null = null;
   private epoch = 0;
   private saving: Promise<void> = Promise.resolve();
-  private unsaved: { c: Cell; was: number | undefined }[] = [];
+  private unsaved: { c: Cell; was: number | undefined; take: GroundChange["take"] }[] = [];
   /** The heaps of spoil left since this world was entered, and the block each came out of. */
   private heaps: { id: string; at: Cell }[] = [];
   private aimed: Aim | null = null;
@@ -163,6 +166,8 @@ export class Digging {
   /** While levelling: the next gap to fill, and whether the block aimed at is turf to be beaten flat. */
   private gap: Cell | null = null;
   private turf = false;
+  /** While levelling: where a lamp would hang, which is wherever the miner looks. */
+  private hook: Cell | null = null;
   /** The button that puts ground back is down, and how long until it lays another. */
   private laying = false;
   private layT = 0;
@@ -267,7 +272,7 @@ export class Digging {
     this.feet = this.signsAt = null;
     this.signs = this.loose = [];
     this.snug = this.laying = false;
-    this.level = this.gap = null;
+    this.level = this.gap = this.hook = null;
     this.glow = this.showT = 0;
     this.finds.forget();
     for (const o of this.marks()) o.visible = false;
@@ -361,30 +366,41 @@ export class Digging {
 
   // ---------------------------------------------------------------- aiming
   private rooted(c: Cell) { return this.field.depth(...c) < 3 && this.host.standing(c[0] + 0.5, c[2] + 0.5); }
+  /** What keeps ground out of an open block: a lamp, whatever is rooted there, or somebody standing in it. */
+  private taken(c: Cell, p: Body | null) {
+    return this.field.change(...c) === LAMP ? "A lamp hangs there. Take it down first."
+      : this.rooted(c) ? "Something is rooted here."
+      : this.host.others().some((o) => within(c, o, 1.6)) ? "Something is in the way."
+      : p && within(c, p, this.host.tall()) ? "You are standing there." : null;
+  }
   private refusal(c: Cell) { return this.field.digIssue(c) ?? (this.rooted(c) ? "Something is rooted here." : null); }
   /** What a swing would do now, or null when it would only be a swing. */
   look(p: Body, eye: number, dir: readonly [number, number, number], pitch: number, power: number): Prompt | null {
-    this.aimed = this.gap = null;
+    this.aimed = this.gap = this.hook = null;
     this.refused = this.turf = false;
     if (!this.active) return null;
     const under = this.under(p);
-    if (this.level !== null) return this.lookLevel([p.x, eye, p.z], dir, this.level, power);
+    if (this.level !== null) {
+      if (this.choice()?.id === LAMP_ID) this.hook = this.field.aim([p.x, eye, p.z], dir, REACH)?.before ?? null;
+      return this.lookLevel(p, [p.x, eye, p.z], dir, this.level, power);
+    }
     // walking about with a pick in hand should not offer to dig up every step of the way
     if (!under && pitch < (power ? 0.38 : 0.75) && !this.field.near(p.x + dir[0] * 2, p.z + dir[2] * 2, 1)) return null;
     const aim = this.field.aim([p.x, eye, p.z], dir, REACH);
     return aim && this.offer(aim, power, under);
   }
   /** While levelling the miner need not aim: whatever is next in front of them is taken. */
-  private lookLevel(eye: readonly [number, number, number], dir: readonly number[], level: number, power: number): Prompt {
+  private lookLevel(p: Body, eye: readonly [number, number, number], dir: readonly number[], level: number, power: number): Prompt {
     const f = this.field, may = (c: Cell) => !this.refusal(c), can = (c: Cell) => blow(f.matter(...c)!, power) > 0 && may(c);
-    this.gap = toFill(f, eye, dir, level, (c) => !this.rooted(c));
+    // one that can be filled from here comes before a nearer one at the miner's own feet, or with a lamp in it
+    this.gap = toFill(f, eye, dir, level, (c) => !this.taken(c, p)) ?? toFill(f, eye, dir, level, (c) => !this.rooted(c));
     const cut = toCut(f, eye, dir, level, can), turf = cut && can(cut.cell) ? null : toTamp(f, eye, dir, level, may);
     if (turf) {
       this.aimed = turf;
       this.turf = true;
       return { text: "Beat the turf flat", can: true };
     }
-    return cut ? this.offer(cut, power, true)! : { text: this.gap ? "Low ground ahead can be filled" : "Level here", can: false };
+    return cut ? this.offer(cut, power, true)! : { text: this.gap ? this.taken(this.gap, p) ?? "Low ground ahead can be filled" : "Level here", can: false };
   }
   private offer(aim: Aim, power: number, under: boolean): Prompt | null {
     this.aimed = aim;
@@ -404,7 +420,7 @@ export class Digging {
   }
   get target() { return this.aimed; }
   /** Nothing is aimed at until `look` finds a block again, so no block is put back where the player was looking earlier. */
-  forget() { this.aimed = this.gap = null; }
+  forget() { this.aimed = this.gap = this.hook = null; }
   /** Holds the ground to the height the miner stands at, or lets it go again. */
   flatten(p: Body) {
     if (!this.active) return;
@@ -473,7 +489,7 @@ export class Digging {
   private commit(c: Cell, was: number | undefined, change: Omit<GroundChange, "region" | "save">, done?: (r: GroundResult) => void) {
     const store = this.store, region = regionOf(c);
     if (!store) return;
-    const mine = this.epoch, entry = { c, was };
+    const mine = this.epoch, entry = { c, was, take: change.take };
     this.unsaved.push(entry);
     // One at a time, each saving only what has been paid for: later blows wait their turn and may still fail.
     this.saving = this.saving.then(() => {
@@ -519,9 +535,11 @@ export class Digging {
   }
 
   // ---------------------------------------------------------------- putting ground back
+  /** What the bag holds, less what blocks already laid but not yet paid for will take out of it: a slow save must not let anyone build with ground they do not have. */
+  private have(id: string) { return this.unsaved.reduce((n, u) => n - (u.take?.find(([t]) => t === id)?.[1] ?? 0), this.host.count(id)); }
   private options() {
-    const list = [...PLACEABLE].map(([id, e]) => ({ id, name: MATTER[e].name, n: this.host.count(id) })).filter((o) => o.n > 0);
-    const lamps = Math.min(...LAMP_COST.map(([id, n]) => Math.floor(this.host.count(id) / n)));
+    const list = [...PLACEABLE].map(([id, e]) => ({ id, name: MATTER[e].name, n: this.have(id) })).filter((o) => o.n > 0);
+    const lamps = Math.min(...LAMP_COST.map(([id, n]) => Math.floor(this.have(id) / n)));
     if (lamps > 0) list.push({ id: LAMP_ID, name: "Lamp", n: lamps });
     return list;
   }
@@ -536,15 +554,15 @@ export class Digging {
     this.showT = SHOWN;
   }
   /** Where the chosen block would go. While levelling that is the next gap; a lamp always goes where the miner looks. */
-  private spot() { return this.level === null || this.choice()?.id === LAMP_ID ? this.aimed?.before ?? null : this.gap; }
+  private spot() { return this.level === null ? this.aimed?.before ?? null : this.choice()?.id === LAMP_ID ? this.hook : this.gap; }
   /** The button that puts ground back goes down, and one block with it, or is let go. */
   lay(on: boolean, p?: Body) {
     this.laying = on;
     this.layT = LAY_FIRST;
     this.denied = false;
     if (on && p) this.place(p);
-    // whoever has just been told why not is not told again four times a second
-    if (this.denied) this.laying = false;
+    // whoever has just been told why not is not told again four times a second; while levelling the button waits for the next low place
+    if (this.denied && this.level === null) this.laying = false;
   }
   /** Puts the chosen block where the player is looking. Looking at their own feet, they climb onto it. */
   place(p: Body, quiet = false): boolean {
@@ -552,24 +570,15 @@ export class Digging {
     if (!this.store) return false;
     const c = this.spot(), pick = this.choice();
     if (!pick) return deny("You carry nothing to put back.");
-    if (!c) return deny(this.level === null ? "Look at the ground or a wall to put it there." : "Nothing ahead lies below the level.");
-    const lamp = pick.id === LAMP_ID, [i, j, l] = c;
-    let raise = false;
+    const lamp = pick.id === LAMP_ID;
+    if (!c) return deny(this.level === null || lamp ? "Look at the ground or a wall to put it there." : "Nothing ahead lies below the level.");
+    const [i, j, l] = c, tall = this.host.tall();
     // what came out of here is not yet in the save, and may still go back
     if (this.waiting(c.join())) return false;
-    // a lamp already hanging here is taken down first
-    if (this.field.change(...c) === LAMP) return deny("A lamp hangs there. Take it down first.");
-    const why = lamp ? this.field.lampIssue(c) : this.field.placeIssue(c);
+    // at the miner's own feet, with room overhead, a block is stepped up onto
+    const raise = !lamp && within(c, p, tall) && p.x > i && p.x < i + 1 && p.z > l && p.z < l + 1 && j <= p.y + 0.6 && j + 1 > p.y && this.field.roof(p.x, p.y + 0.5, p.z, 4) >= j + 1 + tall;
+    const why = lamp ? this.field.lampIssue(c) : this.field.placeIssue(c) ?? this.taken(c, raise ? null : p);
     if (why) return deny(why);
-    if (!lamp) {
-      if (this.rooted(c)) return deny("Something is rooted here.");
-      const inside = (b: Body, tall: number) => b.x > i - 0.3 && b.x < i + 1.3 && b.z > l - 0.3 && b.z < l + 1.3 && b.y < j + 0.98 && b.y + tall > j + 0.02;
-      if (this.host.others().some((o) => inside(o, 1.6))) return deny("Something is in the way.");
-      if (inside(p, this.host.tall())) {
-        raise = p.x > i && p.x < i + 1 && p.z > l && p.z < l + 1 && j <= p.y + 0.6 && j + 1 > p.y;
-        if (!raise || this.field.roof(p.x, p.y + 0.5, p.z, 4) < j + 1 + this.host.tall()) return deny("You are standing there.");
-      }
-    }
     const was = this.field.change(...c);
     if (lamp) this.field.hang(c); else if (!this.field.place(c, PLACEABLE.get(pick.id)!)) return false;
     // up onto it at once, whatever part of a block the grass came to: more than a stride, so nothing else would lift them
@@ -622,7 +631,8 @@ export class Digging {
     if (!this.active || !here) { this.glow = 0; return; }
     if (this.laying && (this.layT -= dt) <= 0) {
       this.layT = LAY_EACH;
-      if (this.choice()) this.place(p, true); else this.laying = false;
+      // lamps are hung one press at a time, also when the last of the ground has just been laid
+      if ((this.choice()?.id ?? LAMP_ID) !== LAMP_ID) this.place(p, true); else this.laying = false;
     }
     this.showT -= dt;
     const under = this.under(p);
@@ -657,7 +667,7 @@ export class Digging {
     }
     if (this.level !== null && Math.abs(this.stance(p) - this.level) > LEVEL_FAR) this.level = null;
     const work = playing && aiming, gap = work && (this.laying || this.showT > 0 || this.level !== null) ? this.spot() : null, what = gap && this.choice();
-    this.ghost.visible = !!what && !this.field.placeIssue(gap!);
+    this.ghost.visible = !!what && !this.field.lampIssue(gap!);
     if (this.ghost.visible) {
       this.ghost.position.set(gap![0] + 0.5, gap![1] + 0.5, gap![2] + 0.5);
       this.ghost.material.color.setHex(what!.id === LAMP_ID ? 0xffb050 : MATTER[PLACEABLE.get(what!.id)!].color).lerp(PALE, 0.35);

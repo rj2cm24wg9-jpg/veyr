@@ -459,7 +459,8 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
 };
 
-export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): GameApi {
+/** `failed`: something the title screen cannot do without never arrived. */
+export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, failed: (e: unknown) => void = () => {}): GameApi {
   // ------------------------------------------------------------ renderer and scene
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let view = readView();
@@ -4046,7 +4047,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   let digPrompt = false, digSwing = false, working = false;
   function digs() {
-    if (combatT > 0 || lockOn || !mainWeapon().moveset.includes("pick") || mobs.some((m) => m.alive && m.zone === P.zone && !m.cfg.flees && Math.hypot(m.x - P.x, m.z - P.z) < 9)) return false;
+    // a foe anywhere about is fought; a deer or a rabbit is only in the way when it is what the pick would hit
+    const foe = (m: Mob) => { const x = m.x - P.x, z = m.z - P.z, d = Math.hypot(x, z); return m.alive && m.zone === P.zone && (m.cfg.flees ? d < 2.8 && x * Math.sin(camYaw) + z * Math.cos(camYaw) > d / 2 : d < 9); };
+    if (combatT > 0 || lockOn || !mainWeapon().moveset.includes("pick") || mobs.some(foe)) return false;
     nearestInteract();
     return digPrompt;
   }
@@ -7747,7 +7750,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       sparks.update(rdt);
       updateTrail(rdt);
       flashes.update(dt);
-      digging?.update(P, P.zone === "over", mode === "play" && !P.dead, !riding && !building, wallT(), rdt);
+      digging?.update(P, P.zone === "over", mode === "play" && !P.dead && !chestKey, !riding && !building, wallT(), rdt);
       lootPop.update(dt, P);
       updateCamera(dt, rdt);
       weather.update(rdt, camera.position, wallT());
@@ -7906,7 +7909,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (!building && mode === "play") {
       for (const act of ["putBack", "nextEarth", "climbOut", "levelGround"] as const) if (matches(act, e.code)) {
-        releases.set(e.code, "putBackUp");
+        if (act === "putBack") releases.set(e.code, "putBackUp");
         press(act);
       }
     }
@@ -8064,7 +8067,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         working = false;
         return;
       case "putBack":
-        if (mode !== "play" || P.dead || riding || P.zone !== "over" || P.action !== "none" || !digging?.active) return;
+        if (mode !== "play" || P.dead || riding || P.zone !== "over" || P.action !== "none" && P.action !== "gather" || !digging?.active) return;
         nearestInteract();
         digging.lay(true, P);
         push();
@@ -9285,6 +9288,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         padX = padY = 0;
         padHeld.clear();
         working = false;
+        digging?.lay(false);
       }
       return;
     }
@@ -10811,7 +10815,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   resize();
   raf = requestAnimationFrame(frame);
-  void init();
+  init().catch((e) => { console.error(e); if (!disposed) failed(e); });
   return api;
 }
 

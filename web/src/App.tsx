@@ -58,6 +58,8 @@ function fmtTime(s: number) {
   return h ? `${h}h ${m % 60}m` : `${m}m`;
 }
 
+const NOT_LOADED = "Part of the game could not be downloaded. Check your connection, then try again.";
+
 export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
@@ -72,7 +74,7 @@ export default function App() {
       .then(({ mountGame }) => {
         if (!alive || !canvas.current || !overlay.current) return;
         try {
-          const g = mountGame(canvas.current, overlay.current);
+          const g = mountGame(canvas.current, overlay.current, () => setError(NOT_LOADED));
           let zonePending = false;
           const off = g.subscribe((next) => {
             const ready = zonePending && next.loadingZone === null;
@@ -86,10 +88,10 @@ export default function App() {
             g.dispose();
           };
         } catch (e) {
-          setError(String((e as Error)?.message ?? e));
+          setError("This device could not start WebGL: " + ((e as Error)?.message ?? e));
         }
       })
-      .catch((e) => setError(String(e)));
+      .catch(() => { if (alive) setError(NOT_LOADED); });
     return () => {
       alive = false;
       dispose?.();
@@ -118,7 +120,7 @@ export default function App() {
     <div className="vm-root">
       <canvas ref={canvas} className="vm-canvas" />
       <div ref={overlay} className="vm-overlay" />
-      {error && <div className="vm-error" role="alert">This device could not start WebGL: {error}</div>}
+      {error && <div className="vm-error" role="alert"><p>{error}</p><button className="vm-mbtn primary" onClick={() => location.reload()}>Try again</button></div>}
       <IconDefs />
       {api && hud && <Screens api={api} hud={hud} />}
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}

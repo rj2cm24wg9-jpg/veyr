@@ -51,7 +51,7 @@ export function toTamp(f: DigField, eye: Eye, dir: readonly number[], level: num
   }
   return null;
 }
-/** The next gap to fill, in the nearest hole whose mouth can be seen: what is thrown in lies at the bottom, or lodges between its walls. */
+/** The next gap to fill, in the nearest hole whose mouth can be seen: what is thrown in lies at the bottom, or lodges between its walls. A hole with something in the way there is passed over whole, or it would be buried. */
 export function toFill(f: DigField, eye: Eye, dir: readonly number[], level: number, can: (c: Cell) => boolean): Cell | null {
   for (const { i, l, own } of columns(eye, dir)) {
     if (own || f.solid(i, level - 1, l)) continue;
@@ -59,7 +59,10 @@ export function toFill(f: DigField, eye: Eye, dir: readonly number[], level: num
     if (f.aim(eye, d, Math.hypot(d[0], d[1], d[2]) - 0.2)) continue;
     let j = level - 1;
     while (j > level - LOW && !f.solid(i, j - 1, l)) j--;
-    for (; j < level; j++) if (!f.placeIssue([i, j, l]) && can([i, j, l])) return [i, j, l];
+    for (; j < level; j++) if (!f.placeIssue([i, j, l])) {
+      if (can([i, j, l])) return [i, j, l];
+      break;
+    }
   }
   return null;
 }

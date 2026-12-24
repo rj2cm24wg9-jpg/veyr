@@ -169,6 +169,8 @@ input {
   inset: 0;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 16px;
   padding: 24px;
   text-align: center;
   background: var(--ink);

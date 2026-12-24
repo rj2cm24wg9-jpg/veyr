@@ -22,11 +22,13 @@ export class Finds {
   /** The block at `c`, which held `was`, has just been dug. `inside`: the miner stands in one of nature's own hollows already. */
   after(f: DigField, c: Cell, was: Matter, inside: boolean): { vein: Find; hollow: "passage" | "cavern" | null } {
     let vein: Find = null, hollow: Cell | null = null;
+    // a hollow nobody has opened hides what borders on it as well as rock does
+    const shut = (a: number, b: number, d: number) => f.solid(a, b, d) || (!inside && f.change(a, b, d) === undefined && f.depth(a, b, d) > 1);
     if (isOre(was)) this.known(was, c);
     for (const [x, y, z] of SIDES) {
       const n: Cell = [c[0] + x, c[1] + y, c[2] + z], m = f.matter(...n);
       if (m && isOre(m)) {
-        const hid = SIDES.every(([i, j, l]) => i === -x && j === -y && l === -z || f.solid(n[0] + i, n[1] + j, n[2] + l));
+        const hid = SIDES.every(([i, j, l]) => i === -x && j === -y && l === -z || shut(n[0] + i, n[1] + j, n[2] + l));
         if (!this.known(m, n) && hid && (!vein || MATTER[m].tier > MATTER[vein.ore].tier)) vein = { ore: m, at: n };
       } else if (!m && !inside && f.change(...n) === undefined && f.depth(...n) > 1) hollow = n;
     }

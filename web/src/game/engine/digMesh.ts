@@ -448,6 +448,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * Notes on the shader, in its order (kept here, since comments inside it are sent to every player):
  * - all three sides, always, by plain reads: explicit gradients cost far more than skipping the unseen sides saves, so the reads inside branches name their level instead
  * - where two walls meet back to back their normals can cancel out: never divide by that
+ * - a corner's normal can lean far from a wall that ends there, and stones laid on from a side the wall does not face are drawn out into streaks: so in its middle a face leans to its own side, and only at its rim does it take what the corners say, which is the same for the face beyond; a side that sees the ground edge-on is left out even there
  * - nothing in the ground is ruled straight: the shapes are read through a slow bend
  * - slabs are drawn shorter than in the picture, or they run toward the eye as streaks along a tunnel; much shorter and the picture needs twice the reads
  * - the same shapes again at a third of the size, for a wall at arm's length; gone before they could shimmer, and not read at all beyond that
@@ -502,10 +503,10 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
       }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
       {
-        vec3 w = vDigN / max(length(vDigN), 0.001);
+        vec3 px3 = dFdx(vDigW), py3 = dFdy(vDigW), lies = abs(cross(px3, py3)), mid = min(vDigAt, 1.0 - vDigAt);
+        vec3 w = (abs(vDigN) / max(length(vDigN), 0.001) + 6.0 * min(mid.yzx, mid.zxy) + 0.01) * smoothstep(0.05, 0.2, lies / max(length(lies), 1e-20));
         w *= w; w *= w; w *= w;
-        w /= max(w.x + w.y + w.z, 0.001);
-        vec3 px3 = dFdx(vDigW), py3 = dFdy(vDigW);
+        w /= max(w.x + w.y + w.z, 1e-20);
         vec3 bent = (vDigW + 0.07 * sin(vDigW.yzx * 3.1) + 0.025 * sin(vDigW.zxy * 9.7)) * 0.4;
         vec4 e = digSides(uDigSoil, w, vDigW * 0.45, vec2(1.0), vec2(1.0));
         vec4 k = digSides(uDigCut, w, bent, vec2(1.33, 0.96), vec2(1.25, 0.9));
@@ -547,7 +548,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
         }
         float snap = mix(0.05 + spread * 3.0, 0.17, w.y), posts = smoothstep(-snap, snap, stands);
         float hews = 1.0 - vDigKind.y * mix(0.88, 0.8, w.y) - vDigKind.z * 0.97 * posts;
-        vec3 rim = smoothstep(0.0, 0.34, min(vDigAt, 1.0 - vDigAt) * (1.0 + (e.a - 0.4) * 1.6));
+        vec3 rim = smoothstep(0.0, 0.34, mid * (1.0 + (e.a - 0.4) * 1.6));
         float itself = 0.75 * (rim.x * rim.y + rim.y * rim.z + rim.z * rim.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vDigOwn, itself);
         float yields = 0.5 * smoothstep(0.38, 0.62, vDig.x);
@@ -740,7 +741,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
       }`)
       .replace("#include <fog_fragment>", "vec3 digClear = gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb = mix(digClear, gl_FragColor.rgb, smoothstep(0.0, 0.5, vDig.y));");
   };
-  mat.customProgramCacheKey = () => "dug-ground-111";
+  mat.customProgramCacheKey = () => "dug-ground-112";
   return mat;
 }
 

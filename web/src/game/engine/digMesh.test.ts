@@ -99,6 +99,21 @@ test("untouched grass beside a hole is drawn at exactly its own height", () => {
   assert.ok(n > 8);
 });
 
+test("every face of cut ground can tell which side of its block it is", () => {
+  // the paint is laid on from that side: were a face to take itself for another, its stones would be drawn out into streaks
+  const f = new DigField(bumpy, bounds, () => null, 7), y = Math.floor(bumpy(3.5, 3.5) - 0.5);
+  let r = 5, faces = 0;
+  for (let n = 0; n < 120; n++) { r = (r * 16807) % 2147483647; const c: Cell = [r % 6, y - (r >> 8) % 5, (r >> 16) % 6]; if (f.solid(...c)) f.dig(c); }
+  for (const { rock: g } of around(f, [3, y, 3])) for (let t = 0; t < g.index.length; t += 3) {
+    const at = [0, 1, 2].map((e) => g.at.slice(g.index[t + e] * 3, g.index[t + e] * 3 + 3)), p = [0, 1, 2].map((e) => g.position.slice(g.index[t + e] * 3, g.index[t + e] * 3 + 3));
+    const still = [0, 1, 2].filter((k) => at.every((a) => a[k] === at[0][k]));
+    assert.equal(still.length, 1, "a face with " + still.length + " sides at " + p[0]);
+    // and over the rest of it the two others run from one edge of the block to the next
+    for (const k of [0, 1, 2]) if (k !== still[0]) assert.deepEqual([...new Set(at.map((a) => a[k]))].sort(), [0, 1]);
+    faces++;
+  }
+  assert.ok(faces > 400, faces + " faces");
+});
 test("a tunnel is dark away from the sky, and a lamp lights it", () => {
   const f = new DigField(() => 0, bounds);
   for (let j = -1; j >= -4; j--) f.dig([0, j, 0]);

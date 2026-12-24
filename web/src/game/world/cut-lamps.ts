@@ -3,7 +3,7 @@
  * ring to the mouth, one for each stroke on the tally. They stand cold until you have knocked and got clear.
  * That is noted with the character on this device: only a picture, and a lost note costs one more knock.
  */
-import { CUT_RING, CUT_WAY, CUT_WAY_LENGTH, cutWayPoint } from "../data/caveSketch.ts";
+import { CUT_LIFT, CUT_RING, CUT_WAY, CUT_WAY_LENGTH, cutWayPoint } from "../data/caveSketch.ts";
 import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams, caveWays, ORE_ROCK } from "../data/caves.ts";
 import { distToPolyline } from "../engine/noise.ts";
 
@@ -60,6 +60,10 @@ export const tripAt = (t: number) => {
 export const PULL = { every: 9, answered: 12, run: 15, gap: 0.36, hush: 1, back: 21 } as const;
 /** Seconds into a pull that the far end answers it: three knocks, a hush, and one knock more than there should be. */
 export const ANSWER = CUT_WAY_LENGTH / PULL.run + 3 * PULL.gap + PULL.hush;
+/** The rail at the far landing, on the open side away from the board: knock here and there is no cable for it to run down first. */
+export const CUT_RAIL = { x: CUT_LIFT.x + 1.25, z: CUT_LIFT.z + 1.25, r: 1.15 } as const;
+/** How far the cage is thrown up its rope, `t` seconds after the answer strikes it from beneath: one jump, and smaller ones as it settles. */
+export const hopAt = (t: number) => (t < 0 || t > 1.6 ? 0 : 0.34 * Math.exp(-t * 2.6) * Math.abs(Math.sin(t * 7.5)));
 /** Where on the cable the answer is, metres in from the mouth, `t` seconds into the pull. Before it starts it is nowhere near. */
 export const answerAt = (t: number) => (t < ANSWER ? 999 : CUT_WAY_LENGTH - (t - ANSWER) * PULL.back);
 

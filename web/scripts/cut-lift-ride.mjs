@@ -1,14 +1,14 @@
 // The lift in the Smugglers' Cut, both ways, for a character who has once stood clear of it: it comes down to you, carries you, and lets you off with the lamps lit behind. On a production build:
-// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720; --first 1 to earn it: from the first sight of the landing, through the knock, straight into the cage; --tins 1 for somebody who has ridden before: only the chain at the mouth and what comes up)
+// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720; --first 1 to earn it: from the first sight of the landing, through the knock, straight into the cage; --tins 1 for somebody who has ridden before: only the chain at the mouth and what comes up; --landing 1 for the knock at the far landing alone, the tins already sent)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
 import { CUT_LIFT, CUT_TALLY, cutWayPoint } from "../src/game/data/caveSketch.ts";
-import { CUT_LAST } from "../src/game/world/cut-lamps.ts";
+import { CUT_LAST, CUT_RAIL } from "../src/game/world/cut-lamps.ts";
 import { ENDS } from "../src/game/world/cut-ride.ts";
 
-const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1", first = arg("first", "") === "1", errand = arg("tins", "") === "1";
+const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1", first = arg("first", "") === "1", landing = arg("landing", "") === "1", errand = landing || arg("tins", "") === "1";
 mkdirSync(out, { recursive: true });
 const t0 = Date.now(), c = CAVE_BY_ID.cave_smugglers;
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: desktop ? 1280 : 844, height: desktop ? 720 : 390, quality: "low", touch: !desktop, query: "?bench=1&seed=7&tier=low" });
@@ -35,9 +35,9 @@ const watch = () => page.evaluate(() => {
     c.height = Math.round(480 * from.height / from.width);
     g.drawImage(from, 0, 0, c.width, c.height);
     const d = g.getImageData(0, 0, c.width, c.height).data;
-    let sum = 0, lit = 0;
-    for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; if (v > 90) lit++; }
-    kept.all.push({ mean: sum / (d.length / 4), lit: lit / (d.length / 4), at: window.__veyr.state().z, url: c.toDataURL("image/jpeg", 0.85) });
+    let sum = 0, lit = 0, cold = 0;
+    for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; sum += v; if (v > 90) lit++; if (d[i + 2] > d[i] + 14 && d[i + 2] > 70) cold++; }
+    kept.all.push({ mean: sum / (d.length / 4), lit: lit / (d.length / 4), cold: cold / (d.length / 4), at: window.__veyr.state().z, url: c.toDataURL("image/jpeg", 0.85) });
   });
 });
 /** The darkest moment of the ride and the frames either side of it: dark, and the lantern still burning in every one. */
@@ -86,6 +86,34 @@ const board = async (sent = false) => {
   await shot("9-board-read");
   check(await noted(sent ? ".tins" : ".knocks"), "and it is kept for this character");
 };
+/** At the landing: the extra knock strikes the cage in front of you, and then you ask for it yourself. */
+const struck = async () => {
+  /** every frame as it is drawn until a while after you are told: how much of it is lit cold, at rest and at most */
+  const see = async (name, told) => {
+    await page.evaluate(() => { window.__frames = { all: [], t: 0 }; });
+    const ok = await told;
+    await page.waitForTimeout(1600); await shot(`${name}-told`);
+    const all = await page.evaluate(() => { const a = window.__frames.all; window.__frames = null; return a; });
+    const top = all.reduce((n, f, i) => (f.cold > all[n].cold ? i : n), 0), rest = all.map((f) => f.cold).sort((a, b) => a - b)[Math.floor(all.length / 4)] * 100, most = all[top].cold * 100;
+    for (let i = Math.max(0, top - 4), k = 0; i < Math.min(all.length, top + 28); i += 4, k++) writeFileSync(`${out}/${name}-${String(k).padStart(2, "0")}.jpg`, Buffer.from(all[i].url.split(",")[1], "base64"));
+    await count();
+    check(ok, `${name}: you are told`);
+    check(most > rest + 1, `${name}: the ring goes cold (${rest.toFixed(1)}% of the picture to ${most.toFixed(1)}%, ${all.length} frames)`);
+  };
+  await walk([[ENDS[0].x + 3.4, ENDS[0].z + 0.4]]);
+  await look(ENDS[0].x, ENDS[0].z);
+  await see("X-struck", page.waitForTimeout(16_000).then(() => page.evaluate(() => window.__caged)));
+  await walk([[CUT_RAIL.x + 0.75, CUT_RAIL.z + 0.45]], async (x, z) => Math.hypot(x - CUT_RAIL.x, z - CUT_RAIL.z) < 0.95);
+  await look(ENDS[0].x, ENDS[0].z);
+  check(await says("Knock on the rail"), "at the landing you can knock on the rail");
+  await shot("Y-rail");
+  const told = says("knocks back, once", 60_000);
+  await page.keyboard.press("e", { delay: 120 });
+  await page.waitForTimeout(500);
+  check(!(await page.evaluate(() => /ride the lift/i.test(document.body.innerText))), "and a second press would not carry you off");
+  await see("Y-knock", told);
+  check(!(await awake()).length, "and brings nothing else down on you");
+};
 /** At the mouth: pull the cage down with nobody in it, count what comes up, send that on, and the lift is yours again. */
 const tins = async () => {
   const chain = async () => { await walk([[0.05, 3.3]], async (x, z) => Math.hypot(x - 0.05, z - 3.3) < 0.35); await look(ENDS[1].x, ENDS[1].z); };
@@ -132,8 +160,16 @@ try {
   // the cave asks who has earned it when it is built
   if (!first) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local"), "clear"));
   if (errand) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local") + ".knocks", "heard"));
+  if (landing) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local") + ".tins", "sent"));
   await V("loadZone", c.id);
-  if (errand) {
+  // the first answer can come while you are still walking up to it
+  await page.evaluate(() => { window.__caged = false; setInterval(() => { if (/then one more, from under the cage/i.test(document.body.innerText)) window.__caged = true; }, 250); });
+  if (landing) {
+    for (let k = 0; k < 2; k++) { await V("teleport", X - 1.9, 70.2, c.id); await V("soloPlace"); await h.settle(3); }
+    fights.max = (await state()).hp;
+    await walk([[-3.0, 76.6]]);
+    await struck();
+  } else if (errand) {
     for (let k = 0; k < 2; k++) { await V("teleport", X, 1.6, c.id); await V("soloPlace"); await h.settle(3); }
     fights.max = (await state()).hp;
     await tins();
@@ -142,6 +178,7 @@ try {
     await ride(1, "Ride the lift down", "1-down");
     check(await chalk, "below, you are told of the new line on the board");
     await board(true);
+    await struck();
     // put the game down and come back to it
     await V("soloPlace"); await page.waitForTimeout(3000);
     await resume();

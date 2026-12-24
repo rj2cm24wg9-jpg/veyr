@@ -8,7 +8,7 @@ import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { selfLit, type CaveLight, type CaveShell } from "./cave";
 import { Dressing, pieces } from "./caveKit";
-import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TINS, CUT_TOP, heardKnocks, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps";
+import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_TINS, CUT_TOP, heardKnocks, hopAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps";
 import { cutRide, ENDS, LENGTH, LENGTHS, type Rider } from "./cut-ride";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
@@ -24,7 +24,8 @@ import type { ZoneInteract } from "./zone";
  * the board says where to go next: out, and east to the Lanternvein. From then on the cage waits on the floor, at whichever end
  * you are, and carries you between the landing and the mouth (cut-ride.ts). Once you have heard the other cage knock, the chain at the
  * mouth sends this one down with nobody in it, and it comes back with nineteen lunch tins: count them, and send them on.
- * After that the far end answers every pull: three knocks, a hush, and one more, which runs back up the cable to the mouth.
+ * After that the far end answers every pull: three knocks, a hush, and one more, which strikes the cage from beneath and runs back up the
+ * cable to the mouth. At the landing you can knock on the rail yourself and have it answer you.
  */
 const KIT = { landing: "/models/shared_prop_cutlift_a.glb", cage: "/models/shared_shift_cage_a.glb", bell: "/models/shared_shift_story_a.glb" } as const;
 const LAMP = 0xffa55a, PALE = 0xffd2a0, IRON = new THREE.Color(0x4a4442), ROPE = new THREE.Color(0x8a6c48);
@@ -57,7 +58,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   /** the cage's trip with nobody in it: seconds into it, or -1; the tins in it, counted or not, and whether they have been sent on */
   let trip = -1, laden = false, counted = false, sent = sentTins(), tins: THREE.Mesh | null = null, pullFrom = 0;
   /** the answer to this pull: knocked at the far end, gone by you, told of; and when you last pulled the chain to hear it */
-  let replied = false, returned = false, toldBack = false, listening = false, asked = -99;
+  let replied = false, returned = false, toldBack = false, listening = false, toldHere = false, atRail = false, asked = -99;
   for (const s of [-0.5, 0, 0.5]) col.circle(ox + CUT_TALLY.x + fz * s, CUT_TALLY.z - fx * s, 0.3);
   for (const s of CUT_SIGNS) col.circle(ox + s.x, s.z, 0.18);
   col.circle(ox + CUT_CHAIN.x, CUT_CHAIN.z, 0.25);
@@ -76,11 +77,11 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   }
   lights.push({ x: ox + P.x + fx * 1.2, y: floor + 2.6, z: P.z + fz * 1.2, color: PALE, reach: 8, power: 1.05 });
 
-  const uPull = { value: -99 }, uBack = { value: 999 }, uFill = { value: 0 }, uHot = { value: 0 }, uDust = { value: 9 };
+  const uPull = { value: -99 }, uBack = { value: 999 }, uFill = { value: 0 }, uHot = { value: 0 }, uDust = { value: 9 }, uStruck = { value: 99 };
   /** the floor lamps: how many metres out from the lift they burn, and where the beat is */
   let onward = stoodClear(), owner = whose(), called = false, deep = false, last19 = onward, lettered: ReturnType<typeof lettering> | null = null, trail: THREE.Object3D | null = null;
   const uLit = { value: onward ? 999 : 0 }, uBeat = { value: -99 };
-  let cage: THREE.Mesh | null = null, drum: THREE.Mesh | null = null, spin = 0;
+  let falling: THREE.Mesh | null = null, risen: THREE.Mesh | null = null, cage: THREE.Mesh | null = null, drum: THREE.Mesh | null = null, spin = 0;
   const axle = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
   let seen = false, last = 0, beat = -1, ready = true, passed = 0, knocked = 0, drop = -1, landed = false, read = false, inRing = false, under = 0;
   const begin = () => { drop = 0; ready = false; landed = false; inRing = false; called = false; knocked = 0; };
@@ -106,6 +107,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   const pull = () => { trip = 0; audio.hiss(0.25, 2400, 0.05, { to: 1500 }); audio.tone(880, 1.3, "sine", 0.07, { attack: 0.002 }); knock(0.8); };
   /** the same chain once the tins have gone: only the cable moves, and you wait for what comes back */
   const listen = () => { asked = pullFrom = last; beat = -1; listening = true; audio.hiss(0.25, 2400, 0.05, { to: 1500 }); knock(0.5); };
+  /** or at the landing: your three knocks are the ones it answers, so the pull is already at the far end */
+  const rap = () => { asked = last; pullFrom = last - CUT_WAY_LENGTH / RUN; beat = 0; passed = 1; knocked = 0; replied = returned = false; listening = true; };
   /** the cage stands on the floor at that end, open */
   const waits = (end: 0 | 1) => onward && drop < 0 && trip < 0 && !!cage && !ride.aboard() && ride.end() === end && high < 0.05;
 
@@ -121,7 +124,9 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (read && !onward && drop < 0 && cage ? "Knock three times" : null),
       act: () => { begin(); inRing = called = true; },
     }, {
-      x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (waits(0) ? "Ride the lift up to the mouth" : null), act: () => { wantsOn = true; },
+      x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (waits(0) && !(sent && atRail) ? "Ride the lift up to the mouth" : null), act: () => { wantsOn = true; },
+    }, {
+      x: ox + CUT_RAIL.x, z: CUT_RAIL.z, r: CUT_RAIL.r, label: () => (sent && waits(0) && last - asked >= PULL.answered - CUT_WAY_LENGTH / RUN ? "Knock on the rail" : null), act: rap,
     }, {
       x: ox + T.x, z: T.z, r: CUT_RING.knock + 0.2, label: () => (waits(1) ? laden ? counted ? "Send the tins on to the Lanternvein" : "Count the lunch tins" : "Ride the lift down to the far landing" : !onward && !ride.aboard() ? "Look down the shaft" : null),
       act: () => { if (laden && counted) pull(); else if (laden) { counted = true; say("Nineteen lunch tins, packed and cold. The board lists eighteen men. The last is smaller, and somebody set it down apart. They were on their way somewhere."); } else if (onward) wantsOn = true; else say("A long way down, a lantern swings. The winding is done from the far end: nothing comes up until someone sends it."); },
@@ -143,7 +148,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       const top = Math.min(roof(P.x, P.z) - 0.1, floor + 4.9), line = run(ox, hang, roof, top, low);
       for (const s of CUT_LANTERNS) { const p = heightAt(line, s); glows.push({ x: p.x, y: p.y - 0.4, z: p.z, size: 1.7, color: LAMP }); }
       glows.push({ x: ox + P.x + fx * 0.5, y: floor + HANG + 1.35, z: P.z + fz * 0.5, size: 2.6, color: LAMP });
-      root.add(ring(ox, L, uFill, uHot), dust(ox + P.x, floor + 0.3, P.z, uDust, low ? 14 : 26));
+      root.add(ring(ox, L, uFill, uHot, uStruck), (falling = sift(ox + P.x, floor, P.z, Math.min(4.4, L.headroom(P.x, P.z) - 0.6), uStruck, low ? 48 : 80)), (risen = rise(ox + P.x, floor, P.z, uStruck)), dust(ox + P.x, floor + 0.3, P.z, uDust, low ? 14 : 26));
       void Promise.all([loadModel(KIT.landing), loadModel(KIT.cage), loadModel(KIT.bell)]).then(([a, b, s]) => {
         const kit = pieces(a.scene), lift = pieces(b.scene), story = pieces(s.scene), one = new THREE.Vector3(1, 1, 1);
         const lamps = floorLamps(ox, L, shell, colours(kit.get("lantern")!.clone()), colours(kit.get("glass")!.clone()), uLit, uBeat, uBack);
@@ -259,7 +264,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         uLit.value = onward ? 999 : 0;
         last19 = onward;
         heard = heardKnocks();
-        sent = sentTins(); trip = -1; laden = counted = toldBack = listening = false; pullFrom = 0; asked = -99; beat = -1;
+        sent = sentTins(); trip = -1; laden = counted = toldBack = toldHere = listening = false; pullFrom = 0; asked = -99; beat = -1;
         lettered?.paint(onward, heard, sent);
         if (trail) trail.visible = onward;
         drop = -1; seen = read = deep = called = inRing = chalked = false; high = 1; uFill.value = uHot.value = 0;
@@ -286,14 +291,26 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       let jolt = drop < 0 && run > CUT_WAY_LENGTH ? Math.exp(-(run - CUT_WAY_LENGTH) / RUN * 2.4) : 0;
       // the answer: once more than the three, and it comes back up the cable to whoever is standing there
       uBack.value = sent ? answerAt(into) : 999;
+      // with a hand on the rail you are knocking, not getting in
+      atRail = Math.hypot(x - CUT_RAIL.x, z - CUT_RAIL.z) < CUT_RAIL.r;
+      uStruck.value = sent && into >= ANSWER ? into - ANSWER : 99;
+      if (falling) falling.visible = uStruck.value < SIFT;
+      if (risen) risen.visible = uStruck.value < SIFT;
       if (sent && into >= ANSWER) {
+        const seesIt = off < NEAR + 2 && inSight(sketch, x, z);
         if (drop < 0) jolt = Math.max(jolt, Math.exp(-(into - ANSWER) * 2));
-        if (!replied) { replied = true; if (drop < 0 && !ride.aboard()) { const k = near(x, z); knock(k); if (k > 0) audio.tone(98, 1.6, "triangle", 0.12 * k, { to: 82 }); } }
-        if (!returned && here >= 0 && uBack.value <= here) {
+        if (!replied) { replied = true; if (drop < 0 && !ride.aboard()) { const k = near(x, z); knock(k); if (k > 0) audio.tone(98, 1.6, "triangle", 0.12 * k, { to: 82 }); if (off < NEAR + 2) { audio.thud(); shake(0.2); } } }
+        // at the landing you see it strike; anywhere else it has to come up the cable to you first
+        if (!returned && (seesIt ? uStruck.value > 0.6 : here >= 0 && uBack.value <= here)) {
           returned = true;
           if (!ride.aboard()) {
             audio.tone(131, 0.9, "triangle", 0.1, { to: 98 }); audio.tone(830, 0.8, "sine", 0.018, { attack: 0.004 });
-            if (listening) { listening = false; toldBack = true; say("Three knocks, a hush, and one more. It is still there, at the far end, and it still has the tins."); }
+            if (seesIt) {
+              if (listening) say("You knock three times. Something under the cage knocks back, once. It is still there, and it still has the tins.");
+              else if (!toldHere) say("Three knocks, and a hush. Then one more, from under the cage: it jumps on its rope, and the ring goes cold. Something at the Lanternvein has the tins. Knock on the rail, and it will answer you.");
+              listening = false; toldBack = toldHere = true;
+            }
+            else if (listening) { listening = false; toldBack = true; say("Three knocks, a hush, and one more. It is still there, at the far end, and it still has the tins."); }
             else if (!toldBack && trip < 0) { toldBack = true; say("Three knocks, and a hush. Then one more, from the far end: the lamps go cold one by one as it comes back to you. Something at the Lanternvein has the tins."); }
           }
         }
@@ -435,7 +452,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       }
       if (cage) {
         cage.position.set(ox + ENDS[end].x, 0, ENDS[end].z);
-        cage.position.y = floors[end] + y + jolt * 0.05 * Math.sin(t * 46);
+        cage.position.y = floors[end] + y + (!end && trip < 0 && !ride.aboard() ? hopAt(uStruck.value) : 0) + jolt * 0.05 * Math.sin(t * 46);
         cage.rotation.set(Math.sin(t * 1.1) * 0.012 + jolt * 0.03 * Math.sin(t * 31), ENDS[end].yaw - P.yaw, Math.sin(t * 0.83) * 0.016);
       }
       drum?.quaternion.setFromAxisAngle(axle, spin);
@@ -627,7 +644,7 @@ function cable(ox: number, line: Line, shell: CaveShell, lantern: THREE.BufferGe
 }
 
 /** The ring painted round the pit. It fills from the pit outward, amber into red, for as long as the cage is on its way up. */
-function ring(ox: number, L: CaveLayout, uFill: { value: number }, uHot: { value: number }) {
+function ring(ox: number, L: CaveLayout, uFill: { value: number }, uHot: { value: number }, uStruck: { value: number }) {
   const pos: number[] = [], k: number[] = [], index: number[] = [], turns = 48, bands = 4, P = CUT_LIFT;
   for (let j = 0; j <= bands; j++) for (let i = 0; i <= turns; i++) {
     const a = i / turns * Math.PI * 2, r = CUT_RING.pit - 0.3 + (CUT_RING.r - CUT_RING.pit + 0.3) * j / bands, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
@@ -640,16 +657,19 @@ function ring(ox: number, L: CaveLayout, uFill: { value: number }, uHot: { value
   g.setAttribute("aK", new THREE.Float32BufferAttribute(k, 2));
   g.setIndex(index);
   const mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uFill, uHot },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uFill, uHot, uStruck },
     vertexShader: "attribute vec2 aK; varying vec2 vK; void main(){ vK = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform float uFill; uniform float uHot; varying vec2 vK;
+    fragmentShader: `uniform float uFill; uniform float uHot; uniform float uStruck; varying vec2 vK;
       void main(){
         // worn paint at rest: a broken red line that says where not to stand
         float worn = 0.55 + 0.45 * sin(vK.y * 9.0 + sin(vK.y * 23.0) * 1.7), line = smoothstep(0.86, 0.9, vK.x) * smoothstep(1.0, 0.97, vK.x);
         vec3 heat = mix(vec3(1.0, 0.52, 0.1), vec3(1.0, 0.13, 0.05), smoothstep(0.35, 1.0, uFill));
         float on = smoothstep(0.0, 0.1, uFill), fill = step(vK.x, uFill) * 0.42 * uHot + smoothstep(0.08, 0.0, abs(vK.x - uFill)) * 0.4 * on * uHot;
         float a = max(line * mix(0.4 * worn, 0.95, on), fill);
-        gl_FragColor = vec4(mix(vec3(0.42, 0.09, 0.05), heat, on), a);
+        // struck from beneath: cold light runs out from the pit, holds in the paint, and goes
+        float gone = exp(-uStruck * 0.8), edge = vK.x - uStruck * 2.2, wash = step(edge, 0.0) * 0.42 + smoothstep(0.2, 0.0, abs(edge)) * 0.5, cold = min(1.0, gone * 1.6);
+        a = max(a, gone * max(wash, line));
+        gl_FragColor = vec4(mix(mix(vec3(0.42, 0.09, 0.05), heat, on), vec3(0.42, 0.56, 1.35), cold * step(edge, 0.12)), a);
       }`,
   })), "fx");
   mesh.name = "cut-ring";
@@ -683,6 +703,59 @@ function dust(x: number, y: number, z: number, uDust: { value: number }, puffs: 
   })), "fx");
   mesh.name = "cut-dust";
   mesh.renderOrder = 5;
+  return mesh;
+}
+
+/** Grit shaken down round the cage from the roof over the pit, for as long as it takes to fall and settle. */
+const SIFT = 2.6;
+function sift(x: number, y: number, z: number, top: number, uStruck: { value: number }, grains: number) {
+  const pos: number[] = [], corner: number[] = [], index: number[] = [];
+  for (let i = 0; i < grains; i++) {
+    const n = i * 4, a = i * 2.4, r = 0.95 + 0.85 * ((i * 0.618) % 1);
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(x + Math.cos(a) * r, y + top * (0.72 + 0.28 * ((i * 0.37) % 1)), z + Math.sin(a) * r); corner.push(u, v, (i * 0.7549) % 1); }
+    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("aC", new THREE.Float32BufferAttribute(corner, 3));
+  g.setIndex(index);
+  const mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uStruck, uFloor: { value: y + 0.1 } },
+    vertexShader: `attribute vec3 aC; uniform float uStruck; uniform float uFloor; varying vec2 vC; varying float vA;
+      void main(){
+        float t = max(0.0, uStruck - aC.z * 0.7), to = position.y - 2.6 * t * t;
+        vec3 p = position; p.y = max(uFloor, to); float down = step(to, uFloor);
+        vec4 v = modelViewMatrix * vec4(p, 1.0); float s = 0.011 + 0.017 * aC.z;
+        // a streak in the air, a small puff where it lands
+        v.xy += aC.xy * mix(vec2(s, s * (1.5 + 7.0 * t)), vec2(0.05 + 0.13 * aC.z), down);
+        vC = aC.xy; vA = smoothstep(0.0, 0.08, t) * mix(0.8, 0.22, down) * (1.0 - smoothstep(${(SIFT - 0.9).toFixed(1)}, ${SIFT.toFixed(1)}, uStruck)); gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: "varying vec2 vC; varying float vA; void main(){ gl_FragColor = vec4(0.66, 0.52, 0.41, vA * smoothstep(1.0, 0.3, length(vC))); }",
+  })), "fx");
+  mesh.name = "cut-sift";
+  mesh.visible = false;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
+/** Cold light standing up out of the pit through the cage, so the answer is seen from behind the rocks too, where the floor is not. */
+function rise(x: number, y: number, z: number, uStruck: { value: number }) {
+  const g = new THREE.CylinderGeometry(1.75, 1.2, 3.4, 20, 1, true).translate(x, y + 1.7, z);
+  const mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uStruck },
+    vertexShader: "varying vec2 vU; varying float vN; void main(){ vU = uv; vec4 v = modelViewMatrix * vec4(position, 1.0); vN = abs(dot(normalize(normalMatrix * normal), normalize(v.xyz))); gl_Position = projectionMatrix * v; }",
+    fragmentShader: `uniform float uStruck; varying vec2 vU; varying float vN;
+      void main(){
+        // up through the cage in a third of a second, uneven like light between boards, and soft at the sides
+        float up = smoothstep(0.0, 0.35, uStruck), gone = exp(-uStruck * 1.5) * (1.0 - smoothstep(${(SIFT - 0.8).toFixed(1)}, ${SIFT.toFixed(1)}, uStruck));
+        float bars = 0.75 + 0.25 * sin(vU.x * 88.0 + sin(vU.x * 31.0) * 2.0);
+        gl_FragColor = vec4(vec3(0.3, 0.44, 1.1) * bars * pow(max(0.0, 1.0 - vU.y / max(0.05, up)), 1.4) * smoothstep(0.0, 0.6, vN) * gone * 0.75, 1.0);
+      }`,
+  })), "fx");
+  mesh.name = "cut-rise";
+  mesh.visible = false;
+  mesh.renderOrder = 4;
   return mesh;
 }
 

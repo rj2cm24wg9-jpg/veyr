@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ENDS } from "./cut-ride.ts";
 import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/caveSketch.ts";
 import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TINS, CUT_TOP, heardKnocks, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
+import { ANSWER, answerAt, cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_RAIL, CUT_TINS, CUT_TOP, heardKnocks, hopAt, noteClear, noteKnocks, noteTins, PULL, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -80,6 +81,24 @@ test("the far end answers after the third knock, and is heard at the mouth befor
   assert.equal(answerAt(ANSWER), CUT_WAY_LENGTH);
   assert.ok(answerAt(PULL.answered - 0.5) < 0, "all the way back in time");
   assert.ok(PULL.answered > PULL.every);
+});
+
+test("the rail is in reach from the open side, and does not take the ride's place where you step off", () => {
+  const off = [ENDS[0].x + ENDS[0].off[0], ENDS[0].z + ENDS[0].off[1]];
+  assert.ok(Math.hypot(off[0] - CUT_RAIL.x, off[1] - CUT_RAIL.z) > CUT_RAIL.r);
+  let room = 0;
+  for (let a = 0; a < 6.28; a += 0.1) for (let r = 0; r < CUT_RAIL.r; r += 0.1) {
+    const x = CUT_RAIL.x + Math.cos(a) * r, z = CUT_RAIL.z + Math.sin(a) * r;
+    if (C.inside(x, z) && Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) > CUT_RING.pit + 0.42) room++;
+  }
+  assert.ok(room > 60, `${room} places to stand and knock`);
+});
+
+test("struck from beneath, the cage jumps clear, never sinks, and is still again well before the next pull", () => {
+  let most = 0;
+  for (let t = -1; t < 4; t += 0.02) { assert.ok(hopAt(t) >= 0); most = Math.max(most, hopAt(t)); }
+  assert.ok(most > 0.15 && most < 0.4, `${most.toFixed(2)} m`);
+  assert.ok(hopAt(1.59) < 0.01 && ANSWER + 1.6 < PULL.answered);
 });
 
 test("nobody comes for you at the ring, wherever they have strolled to", () => {

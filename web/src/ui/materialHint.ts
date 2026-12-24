@@ -61,8 +61,11 @@ function work(verb: string, land: string, axe: boolean, tier: number, seam: bool
     if (recipe && trophy) {
       const boss = won(trophy.id)!;
       const part = (i: { id: string; n: number }) => (won(i.id) ? ITEMS[i.id].name : `${i.n} ${ITEMS[i.id].name.replace(/ Ingot$/, "")}`);
-      if (seeker.items.some((i) => i.id === trophy.id)) return `Make ${a} (${recipe.inputs.map(part).join(", ")}), ${then}`;
-      return `Beat ${boss.name.split(",")[0]} (${at(boss.zone).replace(/^the /, "")}), make ${a} (${ITEMS[trophy.id].name}, ${recipe.inputs.filter((i) => i !== trophy).map(part).join(", ")}), ${then}`;
+      // a shut land is named by what shuts it: that is the part the player has to act on
+      const gate = / (past|beyond) .+$/.exec(land)?.[0];
+      const dig = gate ? `${verb.toLowerCase()}${gate}` : then;
+      if (seeker.items.some((i) => i.id === trophy.id)) return `Make ${a} (${recipe.inputs.map(part).join(", ")}), ${dig}`;
+      return `Beat ${boss.name.split(",")[0]}, make ${a} (+${recipe.inputs.filter((i) => i !== trophy).map(part).join(", ")}), ${dig}`;
     }
     return `First ${recipe ? "make" : "get"} ${a}, then ${then}`;
   }
@@ -136,7 +139,7 @@ export function materialHint(id: string, seeker?: Seeker): string | null {
     const from = forged.inputs.map((i) => `${i.n} ${ITEMS[i.id].name}`).join(" + ");
     const far = (forged.level ?? 1) >= 5 ? ` level ${forged.level}` : "";
     const buy = sold(shop, id, seeker?.crowns, seeker?.zone).replace(/^Sold at/, "buy at");
-    return `Forge it (${from}, ${STATION_NAMES[forged.station as Station].toLowerCase()}${far}) or ${buy.replace(" each", "")}`;
+    return `Forge (${from}${far && `,${far}`}) or ${buy.replace(" each", "").replace(/\. You have .*$/, "")}`;
   }
   const found = dug(id, seeker) ?? otherwise(id, seeker?.zone);
   if (!shop) return found;

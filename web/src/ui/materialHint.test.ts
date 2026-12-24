@@ -116,15 +116,15 @@ test("iron from Hearthfen says it is past the gate, from Harrenvale it does not"
 
 test("steel says both routes: what to forge it from and what Holt charges", () => {
   const at = (zone: "over" | "kingdom") => materialHint("mat_steel", { zone, items: [], crowns: 12 });
-  assert.equal(at("kingdom"), "Forge it (2 Iron + 1 Coal, blacksmith level 6) or buy at Holt's Smithy, 40 crowns. You have 12");
-  assert.match(at("over") ?? "", /or buy at Holt's Smithy past the Green Gate, 40 crowns\./);
+  assert.equal(at("kingdom"), "Forge (2 Iron + 1 Coal, level 6) or buy at Holt's Smithy, 40 crowns");
+  assert.match(at("over") ?? "", /or buy at Holt's Smithy past the Green Gate, 40 crowns$/);
 });
 
 test("a tool made from a boss trophy names the fight and the rest of it", () => {
   const at = (...items: string[]) => materialHint("mat_grave_iron", { zone: "kingdom", items: items.map((id) => ({ id, equipped: false, count: 1 })) }) ?? "";
-  assert.equal(at(), "Beat Boe (Royal Kennels), make a Fangbreaker Pickaxe (Boe's Fang, 2 Steel, 2 Wood), mine in the Undead Wasteland beyond Finlay");
-  assert.equal(at("mat_boe_fang"), "Make a Fangbreaker Pickaxe (Boe's Fang, 2 Steel, 2 Wood), mine in the Undead Wasteland beyond Finlay");
-  assert.match(materialHint("mat_black_iron", { zone: "kingdom", items: [] }) ?? "", /^Beat Boe /);
+  assert.equal(at(), "Beat Boe, make a Fangbreaker Pickaxe (+2 Steel, 2 Wood), mine beyond Finlay");
+  assert.equal(at("mat_boe_fang"), "Make a Fangbreaker Pickaxe (Boe's Fang, 2 Steel, 2 Wood), mine beyond Finlay");
+  assert.match(materialHint("mat_black_iron", { zone: "kingdom", items: [] }) ?? "", /^Beat Boe, .+ mine past the causeway$/);
 });
 
 test("a boss trophy says where its boss is", () => {

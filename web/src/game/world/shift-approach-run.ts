@@ -46,6 +46,11 @@ export const SHAFT = {
   /** stand to a hand crank this long, within `r` of it, while the cage goes up or the bells ring, and the drum is pinned:
    *  it hangs, and comes down on nobody, for this long. As in the fight (SHIFT.crank) */
   crank: { r: 1.35, hold: 1, pin: 14 },
+  /** as it lands the cage jams, and its axle glows and can be struck for this long, as in the fight (SHIFT.jam). `up`: over
+   *  your head, so that you do not hide it from yourself; `end`: how far from the middle its two wheels stand;
+   *  `reach`, `turn`: how near one, and how far turned from it, a blow still tells;
+   *  `lands`: into a swing the blade gets there; `need`: true blows, and you have the measure of it */
+  axle: { open: 2.6, up: 2.02, end: 0.9, reach: 1.5, turn: 1.1, lands: 0.16, need: 3 },
   /** standing in the cage this long rings it up; let down with somebody in it, it takes this long, and falls on nobody */
   board: 0.8,
   lower: 3,
@@ -129,6 +134,8 @@ export class ShaftRun {
   /** 0..1: how far each crank is turned; and how long the drum stays pinned */
   readonly turned = CRANKS.map(() => 0);
   pinned = 0;
+  /** it fell, and has not stirred since: not let down, nor found lying there */
+  private jammed = false;
   /** how long nobody has been by */
   private idle = 0;
   /** where each of those in the ring stepped into it; null for one who was struck there, or rode */
@@ -181,6 +188,7 @@ export class ShaftRun {
       this.went.clear();
       this.pinned = 0;
       this.turned.fill(0);
+      this.jammed = false;
     }
     if (!by && this.st !== "lower") {
       this.held = false;
@@ -270,6 +278,7 @@ export class ShaftRun {
         if (this.falls >= SHAFT.falls) this.held = true;
         for (const p of players) if (p.id !== undefined && under(p)) this.went.set(p.id, null);
         this.go("down");
+        this.jammed = true;
       }
     } else if (this.st === "down") {
       if (this.press === 1 && !this.stale) {
@@ -381,6 +390,14 @@ export class ShaftRun {
     if (this.held || !this.falls || (this.st !== "down" && this.st !== "rise")) return 0;
     return Math.max(0, 1 - ((this.st === "rise" ? SHAFT.rest : 0) + this.t) / (SHAFT.rest + SHAFT.rise));
   }
+  /** 1..0: how much is left of the time to strike the axle in; 0 when it is shut */
+  get axle() {
+    return this.jammed ? Math.max(0, 1 - this.t / SHAFT.axle.open) : 0;
+  }
+  /** it has come down more than once: whoever is here has seen what it does */
+  get known() {
+    return this.falls > 1;
+  }
   /** it has come down before, on this visit */
   get begun() {
     return this.falls > 0;
@@ -402,6 +419,7 @@ export class ShaftRun {
     return this.st === "down" || this.st === "sealed";
   }
   private go(st: CageState) {
+    this.jammed = false;
     this.st = st;
     this.t = 0;
   }
@@ -418,6 +436,39 @@ export class ShaftRun {
     this.go("rise");
   }
 }
+
+const SWINGS: readonly string[] = ["light1", "light2", "light3", "heavy"];
+/**
+ * Your own blows at the axle. When it is open is the same for everybody, because the fall is; whether you struck it in time
+ * is yours alone. Nobody else's swing is known here, so a blow changes nothing that two players would have to agree on.
+ */
+export class Blows {
+  /** true ones on this visit */
+  n = 0;
+  private was = "";
+  private due = 0;
+  leave() {
+    this.n = this.due = 0;
+    this.was = "";
+  }
+  /** What your blow did as it got there: rang on the open axle, or only knocked at a shut one. */
+  step(dt: number, me: (Spot & { yaw: number; action?: string }) | null, axle: number, landed: boolean): "true" | "shut" | null {
+    const act = me?.action && SWINGS.includes(me.action) ? me.action : "";
+    if (act && act !== this.was) this.due = SHAFT.axle.lands;
+    else if (!act) this.due = 0; // broken off
+    this.was = act;
+    if (!this.due || (this.due = Math.max(0, this.due - dt)) > 0) return null;
+    if (!me || !landed || !strikes(me)) return null;
+    if (!axle) return "shut";
+    this.n++;
+    return "true";
+  }
+}
+/** At one of the axle's two ends, and turned to it. */
+export const strikes = (p: Spot & { yaw: number }) => [-1, 1].some((s) => {
+  const dx = LANDING.x - p.x, dz = LANDING.z + s * SHAFT.axle.end - p.z, off = Math.atan2(dx, dz) - p.yaw;
+  return Math.hypot(dx, dz) < SHAFT.axle.reach && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < SHAFT.axle.turn;
+});
 
 /** How far along the line the lamps should be lit for these people. */
 const reach = (open: boolean, players: readonly Spot[]) => {

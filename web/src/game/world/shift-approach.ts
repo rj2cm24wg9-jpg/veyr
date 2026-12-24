@@ -7,7 +7,7 @@ import { Decal } from "../engine/fx";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import { mineFloor } from "./mineLayout";
-import { BELL, CRANKS, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, ShaftRun, TIP, TREADLE, along, blow, needle, under } from "./shift-approach-run";
+import { BELL, CRANKS, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, Blows, ShaftRun, TIP, TREADLE, along, blow, needle, under } from "./shift-approach-run";
 import { LIFT } from "../systems/shift-lift.ts";
 import type { ZoneBuild, ZoneEnv } from "./zone";
 import { buildMine } from "./zones/mine";
@@ -20,6 +20,8 @@ import { buildMine } from "./zones/mine";
  * ring, as it will in the fight. Then it goes up by itself, and rings again: while it is down or rising the ring is green and
  * shrinks with the time that is left to cross in, and whoever goes over it unhurt has the measure of it: it comes to rest.
  * Stand to a hand crank while they ring and it is pinned where it hangs, for one to hold and another to go under.
+ * As it lands it jams, and its axle glows: step in, strike it while it does, and be out again before the bells. Those blows
+ * are your own practice (Blows): the cage does not heed them, because a friend's game would not know of them.
  * Step back over the painted line during the bells, which shows green, and it is called off; walk
  * away over it afterwards and it is hauled up, to ring again when you return. Or stay, and stand on the treadle: your weight
  * winds it up, and if nobody was under it when it fell, gold runs up the whole line and burns there until it rings again.
@@ -35,6 +37,7 @@ import { buildMine } from "./zones/mine";
 const X = ZONES.mine.ox;
 const MODEL = "/models/shared_shift_cage_a.glb"; // Blender, scripts/shift-below/make_shift_cage.py
 const DRESSING = "/models/shared_shift_landing_a.glb"; // Blender, scripts/shift-approach/make_shift_landing.py
+const AXLE = "/models/shared_shift_axle_a.glb"; // the same script
 export const SIGN = "/models/shared_shift_sign_a.glb"; // the same script
 const GOLD = 0xffc35a;
 const DUST = 0xb89a80;
@@ -262,6 +265,12 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   hoist.position.set(x, floor, z);
   let cage: THREE.Mesh | null = null, chain: THREE.Mesh | null = null, drum: THREE.Mesh | null = null;
   let wheels: THREE.InstancedMesh | null = null;
+  /** the axle it jams on: hot as it lands, and cooling as the time to strike it runs out */
+  const hot = new THREE.MeshLambertMaterial({ vertexColors: true });
+  let axle: THREE.Mesh | null = null, sparks: THREE.InstancedMesh | null = null;
+  const blows = new Blows();
+  /** since your last true blow, and from which side; since you were told it was shut */
+  let rang = Infinity, side = 1, dull = Infinity, shut = false;
   const time = { value: 0 };
   const ring = fight ? null : new Decal(time);
   /** round the nearer crank, while standing at it would do something */
@@ -298,7 +307,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     for (const p of MARKS) env.col.circle(X + p.x, p.z, 0.1);
     env.col.circle(X + TREADLE.x + TREADLE.post, TREADLE.z, 0.12);
     for (const s of [-1, 0, 1]) env.col.circle(X + DIAL.x + s * 0.5, DIAL.z, 0.22);
-    void Promise.all([loadModel(MODEL), loadModel(DRESSING), loadModel(SIGN)]).then(([{ scene }, kit, sign]) => {
+    void Promise.all([loadModel(MODEL), loadModel(DRESSING), loadModel(SIGN), loadModel(AXLE)]).then(([{ scene }, kit, sign, shaft]) => {
       dress((n) => geo(n.startsWith("sign") ? sign.scene : n.startsWith("crank") ? scene : kit.scene, n));
       // the scores and the sprung strap are part of the cage: one mesh, and they ride with it
       const worn = mergeGeometries([geo(scene, "cage_b"), geo(kit.scene, "wear")]);
@@ -312,6 +321,14 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       };
       cage = piece("cage_b", worn);
       cage.castShadow = cage.receiveShadow = true;
+      axle = tag(new THREE.Mesh(geo(shaft.scene, "axle"), hot), "prop");
+      axle.name = "shift-approach-axle";
+      axle.position.y = SHAFT.axle.up;
+      cage.add(axle);
+      sparks = tag(new THREE.InstancedMesh(new THREE.BoxGeometry(0.055, 0.055, 0.34), new THREE.MeshBasicMaterial({ color: 0xffc860 }), 14), "fx");
+      sparks.name = "shift-approach-sparks";
+      sparks.visible = sparks.frustumCulled = false;
+      hoist.add(sparks);
       chain = piece("chain");
       drum = piece("drum");
       drum.position.y = drumY - floor;
@@ -329,8 +346,26 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     if (!cage || !chain || !drum) return;
     const y = run.lift * high, shake = run.st === "tell" ? Math.sin(time.value * 37) * 0.03 : 0;
     cage.position.set(shake, y, 0);
+    const rock = rang < 0.5 ? Math.sin(rang * 40) * 0.05 * (1 - rang * 2) : 0; // under your blow
+    if (axle) {
+      const a = run.axle, beat = 0.85 + 0.15 * Math.sin(time.value * 14);
+      hot.emissive.setRGB(1.1 * Math.min(1, a * 2.5) * beat, (0.1 + 0.4 * a) * Math.min(1, a * 2.5) * beat, 0.03 * a * beat);
+      axle.rotation.z = y * 2.2;
+    }
+    if (sparks && (sparks.visible = rang < 0.45)) {
+      for (let i = 0; i < sparks.count; i++) {
+        const a = i * 2.4, v = 2.2 + (i % 5) * 0.55, up = Math.sin(a) * v + 1.2;
+        spoke.position.set(Math.cos(a) * v * rang, SHAFT.axle.up + up * rang - 5 * rang * rang, side * (SHAFT.axle.end + 0.12 + (0.5 + (i % 3) * 0.5) * rang));
+        spoke.rotation.set(-Math.atan2(up - 10 * rang, v), a, 0);
+        spoke.scale.setScalar(Math.max(0.01, 1 - rang / 0.45));
+        spoke.updateMatrix();
+        sparks.setMatrixAt(i, spoke.matrix);
+      }
+      spoke.scale.setScalar(1);
+      sparks.instanceMatrix.needsUpdate = true;
+    }
     // its burst side is turned to the way in; once down it settles onto the slope
-    cage.rotation.set(run.st === "down" ? TIP * Math.min(1, run.lift === 0 ? settle * 6 : 0) : 0, Math.PI + (run.st === "sealed" ? 0.12 : Math.sin(time.value * 0.7) * 0.06 * run.lift), 0);
+    cage.rotation.set(run.st === "down" ? TIP * Math.min(1, run.lift === 0 ? settle * 6 : 0) : 0, Math.PI + (run.st === "sealed" ? 0.12 : Math.sin(time.value * 0.7) * 0.06 * run.lift), rock);
     // the chain hangs from the drum: 8 m of links, drawn up to fit
     chain.position.set(shake, drumY - floor, 0);
     chain.scale.y = Math.max(0.05, (drumY - floor - y - CAGE_H + 0.1) / 8);
@@ -357,6 +392,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     // it only runs while you are down here: a gap is a visit that ended
     if (t - last > 1 || t < last) {
       run.leave();
+      blows.leave();
       ride = null;
       late = 0;
     }
@@ -421,6 +457,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         env.shake(close < 8 ? 0.4 : 0.15);
         const dmg = mine && under(mine) ? blow(me.hp) : 0;
         if (dmg) env.hurt(dmg, x, z);
+        else if (run.known && blows.n < SHAFT.axle.need) env.say("Down, and jammed. Strike its axle while it glows.");
         else env.say(run.window ? "Down, and empty. Cross while the ring is green." : "Down, and nobody in it. Over the treadle, a lamp has lit.");
       } else if (e === "cross") {
         over = 0;
@@ -444,6 +481,30 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         struck = 0;
       }
     }
+    rang += dt;
+    dull += dt;
+    const blow1 = blows.step(dt, mine && !ride ? { ...mine, yaw: me.yaw, action: me.action } : null, run.axle, run.st === "down");
+    if (blow1 === "true") {
+      rang = 0;
+      side = mine!.z < LANDING.z ? -1 : 1;
+      const left = SHAFT.axle.need - blows.n;
+      env.audio.hit(true);
+      env.audio.bell(0.2, [784, 659, 523][Math.max(0, left)] ?? 784);
+      env.shake(0.12);
+      if (left > 0) env.say(left === 2 ? "Struck true. Twice more, while it glows." : "Struck true. Once more.");
+      else if (left === 0) {
+        over = 0;
+        env.say("The axle rings right through. You have the measure of it.");
+      }
+    } else if (blow1 === "shut") {
+      env.audio.clack();
+      if (dull > 6) env.say("Cold iron. Strike as it lands, while the axle glows.");
+      dull = 0;
+    }
+    // it has gone cold with you still in its way
+    const open = run.axle > 0;
+    if (shut && !open && run.window && mine && under(mine)) env.say("It cools. Back out before the bells.");
+    shut = open;
     if (late > 0 && (late -= dt) <= 0 && u.uGold.value) {
       peal = 2; // the end of the peal, still in the air
       env.say("Gold, all down the line. Somebody made a clean lift before you came.");

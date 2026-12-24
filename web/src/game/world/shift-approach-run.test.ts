@@ -3,7 +3,7 @@ import test from "node:test";
 import { SEAMS, mineCenter } from "../data/mining.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
 import { SHIFT, CRANKS as FIGHT } from "../play/bosses/shift-below.ts";
-import { BELL, CRANKS, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, SETTLE, onTreadle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
+import { BELL, Blows, CRANKS, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, SETTLE, onTreadle, strikes, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
 
 const DT = 0.05;
 const run = (r: ShaftRun, secs: number, open: boolean, at: Spot[]) => {
@@ -487,4 +487,53 @@ test("one holds the crank and the other walks straight under it: the same for bo
   ada.step(DT, false, [holds]);
   ada.step(DT, false, [holds]);
   assert.deepEqual([ada.st, ada.pinned], ["sealed", 0]);
+});
+
+const front = { x: LANDING.x, z: LANDING.z - 1.55, yaw: 0 }, back = { x: LANDING.x + 0.3, z: LANDING.z + 1.6, yaw: Math.PI };
+test("the axle is open as it lands and for as long as in the fight, and at no other time", () => {
+  assert.equal(SHAFT.axle.open, SHIFT.jam);
+  const r = ready(west);
+  assert.ok(r.axle > 0.9);
+  let open = 0;
+  for (; r.axle > 0; open += DT) {
+    r.step(DT, true, [{ ...west, id: "me" }]);
+    assert.equal(r.warn, 0, "never while the red is up");
+  }
+  assert.ok(Math.abs(open - SHAFT.axle.open) < 0.3);
+  assert.ok(r.window > 0.6, "and there is time and to spare to walk out again");
+  assert.ok((SHAFT.r + 0.5) / (r.window * (SHAFT.rest + SHAFT.rise)) < 1);
+  // let down with a rider, found lying there, or hauled up at once: nothing has jammed
+  const rides = new ShaftRun();
+  run(rides, 8, true, [mouth]);
+  assert.ok(run(rides, SHAFT.lower + 0.1, true, [{ ...LANDING, up: 1 }]).includes("set") && rides.axle === 0);
+  const found = new ShaftRun();
+  found.step(DT, true, [by]);
+  assert.deepEqual([found.st, found.axle], ["down", 0]);
+  const wound = ready(west);
+  run(wound, 0.6, true, [{ ...plate, id: "me" }]);
+  assert.deepEqual([wound.st, wound.axle], ["rise", 0]);
+});
+
+test("a blow tells from either end of the axle, turned to it, as the blade gets there", () => {
+  for (const p of [front, back]) assert.ok(strikes(p) && under(p), "in the red, which is why it is timed");
+  for (const p of [{ ...front, yaw: Math.PI }, { ...front, z: front.z - 1 }, { x: LANDING.x + 1.6, z: LANDING.z, yaw: -Math.PI / 2 }]) assert.ok(!strikes(p));
+  const b = new Blows(), go = (action: string, secs: number, axle: number, at = front, landed = true) => {
+    const got: string[] = [];
+    for (let t = 0; t < secs; t += DT) { const q = b.step(DT, { ...at, action }, axle, landed); if (q) got.push(q); }
+    return got;
+  };
+  assert.deepEqual(go("light1", 0.1, 1), [], "not at the start of the swing");
+  assert.deepEqual(go("light1", 0.4, 1), ["true"], "once for each");
+  assert.deepEqual([...go("light2", 0.4, 0.5), ...go("light3", 0.5, 0.1)], ["true", "true"]);
+  assert.equal(b.n, SHAFT.axle.need, "three in a row fit in one opening");
+  assert.deepEqual(go("none", 0.2, 1), []);
+  assert.deepEqual(go("heavy", 0.6, 0), ["shut"]);
+  assert.deepEqual([...go("none", 0.1, 1), ...go("dodge", 0.5, 1), ...go("gather", 0.5, 1)], [], "only a weapon's swing");
+  assert.deepEqual([...go("light1", 0.1, 1), ...go("none", 0.5, 1)], [], "broken off");
+  assert.deepEqual(go("light1", 0.5, 1, { ...front, yaw: 2 }), []);
+  assert.deepEqual([...go("none", 0.1, 1), ...go("light1", 0.5, 0, front, false)], [], "hanging, there is nothing there to strike");
+  assert.equal(b.n, 3);
+  assert.equal(b.step(DT, null, 1, true), null);
+  b.leave();
+  assert.equal(b.n, 0);
 });

@@ -1,12 +1,13 @@
-"""Models the dressing of the Shift Below's landing and exports two glTF files. Own work, licence "project".
+"""Models the dressing of the Shift Below's landing and exports three glTF files. Own work, licence "project".
 
 Run:  blender --background --python web/scripts/shift-approach/make_shift_landing.py -- web/public/models
 
   shared_shift_landing_a.glb   wear, bell_post, bell, stump, scar, dash, marker, glass, treadle, plate, rim
+  shared_shift_axle_a.glb      axle: what the fallen cage jams on
   shared_shift_sign_a.glb      sign, sign_lamp: the trail sign, small because the overworld loads it too (world/warden-door.ts)
 
 Contract (world/shift-approach.ts): metres, +Y up and +Z forward in glTF, COLOR_0 is the paint, no textures. `wear` is in
-the second cage's own space (its burst side is +Z); `bell` hangs from its origin; the post's arm reaches along +X and
+the second cage's own space (its burst side is +Z); so is `axle`, which glows and turns about its own origin; `bell` hangs from its origin; the post's arm reaches along +X and
 carries the bell at (0.55, 2.2, 0); `scar` and `dash` lie flat; one steps on `plate`, which
 sinks a little in `treadle`, whose lever stands at +X. `sign` is read from +Z. The modelling helpers are make_shift_cage.py's own.
 """
@@ -187,6 +188,17 @@ y = Part()
 y._grab(bmesh.ops.create_cone(y.bm, cap_ends=True, segments=6, radius1=0.085, radius2=0.065, depth=0.17, matrix=at((0, -0.2, 1.82)))["verts"], (1.0, 0.5, 0.14))
 sign_lamp = y.done("sign_lamp")
 
+# ---- the axle the fallen cage jams on: a shaft right through it, with a toothed wheel standing proud at either end to strike at
+x = Part()
+x.rod(I, (0, -1.02, 0), (0, 1.02, 0), 0.07, BARE, 7)
+for s in (-1, 1):
+    x.rod(I, (0, s * 0.84, 0), (0, s * 0.94, 0), 0.29, BARE, 10)
+    x.rod(I, (0, s * 0.92, 0), (0, s * 1.0, 0), 0.12, RUST, 7)
+    for i in range(8):
+        x.box(rot(i / 8 * math.tau, 4, "Y"), (0.13, 0.1, 0.13), (0, s * 0.89, 0.33), BARE)
+    x.box(I, (0.05, 0.05, 0.36), (0, s * 1.0, 0), IRON, rot(0.7, 4, "Y"))  # the split pin
+axle = x.done("axle", (0, 0, 0.395))  # stood on the ground; the game hangs it in the cage
+
 
 def ship(objs, name):
     bpy.ops.object.select_all(action="DESELECT")
@@ -203,3 +215,4 @@ def ship(objs, name):
 
 ship([wear, bell_post, bell, stump, scar, dash, marker, glass, treadle, plate, rim], "shared_shift_landing_a.glb")
 ship([sign, sign_lamp], "shared_shift_sign_a.glb")
+ship([axle], "shared_shift_axle_a.glb")

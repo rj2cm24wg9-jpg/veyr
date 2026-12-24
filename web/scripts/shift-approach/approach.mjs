@@ -3,6 +3,7 @@
 // --loop: from a clean lift to Mara in Hearthfen, the Journal, and riding the lift both ways, before and after a reload.
 // --beat: its rhythm alone, by touch on a phone: watched once from outside the ring, crossed in the green, at rest; and what standing in the red costs.
 // --crank: pinned overhead from the crank, by touch, walked straight under, and pinned again from the far side.
+// --axle: out of the red, in at once, three blows by the button while the axle glows, and out before the bells; and one too late.
 // --sign: only the trail sign against the quest text; --counts: only the draws.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/shift-approach/approach.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile|landscape] [--tier high]
 import assert from "node:assert/strict";
@@ -80,7 +81,7 @@ const fall = async () => {
 /** The mine's own wolves would bite in the middle of a measurement: they are put down first, by blows. */
 const wolves = async () => {
   for (let n = 0; n < 160; n++) {
-    const m = (await V("mobs")).filter((q) => q.z < 70)[0];
+    const m = (await V("mobs")).filter((q) => q.z < 90)[0];
     if (!m) return;
     if (n % 4 === 0) await V("teleport", m.x + 0.8, m.z, "mine");
     await V("hitMob", m.k, 50); await V("step", 6); await page.waitForTimeout(150);
@@ -261,6 +262,25 @@ const crank = async () => {
   assert.equal((await at()).hp, full, "not a scratch");
   await step(60); await draw(); const s = await V("perf"); console.log(name, "the crank:", `${s.calls}/${s.tris}`);
 };
+const axle = async () => {
+  await wolves(); await V("god", false); await V("give", "wpn_grave_blade", 1); await page.keyboard.press("Digit1");
+  await stand(LANDING.x + 0.4, LANDING.z - 6.8); await step(200); await V("heal"); const full = (await at()).hp;
+  const go = async (q, near) => { await push(true); for (let n = 0; ; n += 3) { const a = await at(); if (Math.hypot(a.x - q.x, a.z - q.z) < near) break; assert.ok(n < 240, `stuck at ${JSON.stringify(a)}`); await face(LANDING, 0.25); await V("step", 3); } await push(false); };
+  const swing = async () => { if (mobile) await page.locator('[aria-label="Attack"], .vm-attack').first().tap(); else await page.keyboard.press("KeyJ"); };
+  const back = async () => { await push(true); for (let n = 0; n < 200; n += 3) { const a = await at(); if (Math.hypot(a.x - LANDING.x, a.z - LANDING.z) > SHAFT.r + 0.6) break; await face({ x: LANDING.x + 0.4, z: LANDING.z - 9 }, 0.25); await V("step", 3); } await push(false); };
+  await go(LANDING, SHAFT.r + 0.7); await says(/Cross while the ring is green/, 300);
+  await go(LANDING, 1.75); await step(170); await swing(); assert.ok(await says(/Cold iron/, 60), "too late: it says so"); await back(); await face(LANDING, 0.25);
+  assert.ok(await says(/Strike its axle while it glows/, 900), "the next time, told what to do"); await V("step", 1); await face(LANDING, 0.25); await shot("x-1-glow");
+  await go(LANDING, 1.75); let took = 0;
+  for (const [i, re] of [/Struck true\. Twice more/, /Struck true\. Once more/, /You have the measure of it/].entries()) {
+    let ok = false;
+    for (let n = 0; n < 90 && !ok; n += 3) { if (n % 12 === 0) await swing(); await V("step", 3); took += 3; await page.waitForTimeout(12); ok = re.test(await text()); }
+    assert.ok(ok, `blow ${i + 1}`); if (i !== 1) { await shot(`x-${i + 2}-blow`); took += 2; }
+  }
+  await back(); await face(LANDING, 0.25); await step(12); await shot("x-5-out"); assert.equal((await at()).hp, full, "in and out unhurt");
+  await step(600); assert.equal((await at()).hp, full); await draw(); const s = await V("perf");
+  console.log(name, "the axle: three blows in", (took / 60).toFixed(1), "s;", `${s.calls}/${s.tris}`);
+};
 const counts = async () => {
   const r = {};
   for (const [k, x, z, to] of [["mouth", 0.6, 3.6, DIAL], ["hall", mineCenter(43.5) - 0.6, 43.5, LANDING], ["landing", 0.3, 55.4, LANDING], ["deep", 1, 69, LANDING]]) {
@@ -300,7 +320,7 @@ try {
     for (let n = 0; n < 150 && !card; n++) { await page.evaluate(() => void window.__veyr.step(20)); await page.waitForTimeout(150); if ((card = (await V("state")).mode === "reward")) await V("press", "rewardClose"); }
     assert.ok(card, "the realm paid for him"); await page.waitForTimeout(6000); await V("beat"); await page.waitForTimeout(1000);
 
-    if (process.argv.includes("--crank")) { await mine(true); await crank(); } else if (process.argv.includes("--beat")) { await mine(true); await beat(); console.log(name, JSON.stringify(await counts())); } else if (process.argv.includes("--loop")) { await mine(true); await loop(); } else {
+    if (process.argv.includes("--axle")) { await mine(true); await axle(); } else if (process.argv.includes("--crank")) { await mine(true); await crank(); } else if (process.argv.includes("--beat")) { await mine(true); await beat(); console.log(name, JSON.stringify(await counts())); } else if (process.argv.includes("--loop")) { await mine(true); await loop(); } else {
     // the way on, from where he fell: the miners' sign beyond the door has its lamp lit
     await V("teleport", GROVE.x - 8, GROVE.z - 1.5, "over"); await V("setHour", 18.6); await step(12);
     for (let n = 0; n < 3; n++) { await V("face", Math.atan2(TRAIL.x - GROVE.x + 8, TRAIL.z - GROVE.z + 1.5), REST); await draw(); await page.waitForTimeout(2300); }

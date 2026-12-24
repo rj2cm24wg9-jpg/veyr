@@ -173,6 +173,14 @@ try {
   assert.deepEqual((await both(line)).map((q) => q.reds), r1.map((q) => q.reds), "and not a bell for either meanwhile");
   console.log("pinned by one for the other, who walks under it");
 
+  // Ada strikes the axle as it lands: it rings for her, and the cage does the same for both
+  await go(A, LANDING.x, LANDING.z - 1.6); await go(B, ...BACK); await face(A);
+  let rang = false, hers = false; const own = (p) => p.page.evaluate(() => /Struck true/.test(document.body.innerText));
+  for (let n = 0; n < 400 && !rang; n++) { await A.page.keyboard.press("KeyJ"); await sleep(110); rang = await own(A); hers ||= await own(B); if (n % 10 === 0) await face(A); }
+  assert.ok(rang, "it rings for Ada"); await sleep(1500); hers ||= await own(B); assert.ok(!hers, "her blow is hers");
+  const after = await both(line); assert.ok(Math.abs(after[0].uTurn - after[1].uTurn) < 0.1 && after[0].uCall === after[1].uCall, "one cage for both: " + JSON.stringify(after));
+  console.log("the axle rings for the one who struck it, and the cage is where it was for both");
+
   // Ada was there for a clean lift: she tells Mara, and rides it down and up while Bel, on foot, watches from the line
   await both((p) => go(p, ...HALL)); assert.ok((await until(async () => (await both(line)).every((q) => q.uTurn > 1.8), { timeout: 40000 })).ok, "at the top for both");
   await A.teleport("over", 6, 12); await A.frames(3, 60000); await A.clearModals();

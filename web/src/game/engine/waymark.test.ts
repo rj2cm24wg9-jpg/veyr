@@ -100,3 +100,19 @@ test("only work that gathers is sought: the nearest flint for a first knife, the
   assert.equal(seek("Bring Mara four copper"), node);
   for (const t of ["Thin the wolves", "Show Tanic your knife", "Make a Stone Pick"]) assert.equal(seek(t), null, t);
 });
+
+test("with all the ore worked out, it looks to what comes back first, and says so once; not for other errands", () => {
+  const w = make(), first = { x: -20, z: 2 }, me = { x: 30, z: -3 }, none: Lead["at"] = null;
+  w.update(1, me, lead(none, "Gather for a Copper Sword"), () => first);
+  assert.deepEqual([w.seek, w.waits], [first, true]);
+  assert.match(w.worked()!, /worked out/);
+  assert.equal(w.worked(), null);
+  w.update(1, me, () => ({ at: first, said: "Gather for a Copper Sword", seek: first }), () => first);
+  assert.equal(w.waits, false, "it is back: there is something to break");
+  for (const said of ["Make a Copper Sword", "Thin the wolves"]) {
+    w.update(1, me, lead(none, said), () => first);
+    assert.deepEqual([w.seek, w.waits], [null, false], said);
+  }
+  w.update(1, me, lead(none, "Gather for a Copper Sword"), () => null);
+  assert.deepEqual([w.seek, w.waits], [null, false], "nor while some is left");
+});

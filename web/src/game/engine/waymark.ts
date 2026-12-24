@@ -14,7 +14,7 @@ export type Lead = { at: At | null; said: string; seek?: At | null };
 export const CALLS = { within: 40, more: 10 };
 
 /** How far from the middle of the stream a thing may lie for the water to show it, and from how far off it does. */
-export const GLINTS = { bank: 5, within: 32, /** how far from the thing it shows, if the water comes so near: clear of the lip of the bank, and whoever stands there can still gather (2.2 m) */ out: 1.8 };
+export const GLINTS = { bank: 5, within: 32, /** how far from the thing it shows, if the water comes so near: clear of the lip of the bank, and whoever stands there can still gather (2.2 m) */ out: 1.8, /** and from how far off it leads to the one that comes back first */ waits: 90 };
 
 /** Which bank of a stream somebody is on: the sign that a ford's own `side` gives. */
 export function bankOf(line: readonly Station[], p: At): -1 | 1 {
@@ -31,6 +31,8 @@ export class Waymark {
   call: -1 | 0 | 1 = 0;
   /** what they are to gather, when it lies by the stream and they are about */
   seek: At | null = null;
+  /** all of it is worked out: what `seek` gives is the one that comes back first */
+  waits = false;
   private lead: Lead | null = null;
   private wait = 0;
   private told = new Set<string>();
@@ -42,14 +44,18 @@ export class Waymark {
     this.ford = ford;
   }
 
-  /** Looks again twice a second: `ask` reads the objective. */
-  update(dt: number, me: At, ask: (() => Lead | null) | undefined) {
+  /** Looks again twice a second: `ask` reads the objective, `rests` finds the ore that comes back first when there is none left to break. */
+  update(dt: number, me: At, ask: (() => Lead | null) | undefined, rests?: (said: string) => At | null) {
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = 0.5;
     this.lead = ask?.() ?? null;
     const by = this.lead?.seek;
     this.seek = by && Math.hypot(by.x - me.x, by.z - me.z) < GLINTS.within && this.line.some((q) => (q.x - by.x) ** 2 + (q.z - by.z) ** 2 < GLINTS.bank ** 2) ? { x: by.x, z: by.z } : null;
+    const none = this.lead && !this.lead.at && /^(Gather|Bring) /.test(this.lead.said), first = none ? rests?.(this.lead!.said) : null;
+    if (none && !first) this.wait = 0.1; // the last of it is only now breaking: before the light has died down
+    this.waits = !!first && Math.hypot(first.x - me.x, first.z - me.z) < GLINTS.waits;
+    if (this.waits) this.seek = { x: first!.x, z: first!.z };
     const at = this.lead?.at, off = Math.hypot(me.x - this.ford.x, me.z - this.ford.z);
     const mine = bankOf(this.line, me);
     const round = at ? off + Math.hypot(at.x - this.ford.x, at.z - this.ford.z) : 0;
@@ -83,6 +89,11 @@ export class Waymark {
   fed(): string | null {
     const l = this.lead;
     return l && this.once("trout", l.said, `A trout rises. Next${this.call ? ", over the ford" : ""}: ${l.said}`);
+  }
+
+  /** And to somebody by the water with nothing left to break. */
+  worked(): string | null {
+    return this.waits ? this.once("worked", "out", "The creek is worked out for now. Ore comes back first where the light waits.") : null;
   }
 
   private once(where: string, what: string, line: string) {

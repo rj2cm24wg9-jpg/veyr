@@ -1,5 +1,6 @@
 import { ZONES, type LandId, type ZoneId } from "../game/data/zones";
 import { isCave } from "../game/data/caves";
+import { loadingMeter } from "./loadingPercent";
 
 const paintings: Record<LandId, { light: string; haze: string; ridge: string; land: string; landmark: string }> = {
   over: { light: "#ffda92", haze: "#99745b", ridge: "#657558", land: "#273c32", landmark: "M132 176l14-24 14 24h-4v20h-20v-20z M168 184l11-19 11 19h-3v13h-16v-13z M199 194v-40l8-8 8 8v40z" },
@@ -60,6 +61,7 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
   // progress — "Loading…" instead of a stuck, fabricated 0% (M3).
   const travel = progress === undefined && !indeterminate;
   const label = `Loading ${name}`;
+  const meter = loadingMeter(progress, indeterminate);
   return (
     <section className={travel ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={label}>
       <ZonePainting zone={zone} />
@@ -69,8 +71,8 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
         <h1>{name}</h1>
         <p className="vm-loading-lore">{sub}</p>
         <div className="vm-loading-meter">
-          <progress aria-label={label} max={1} value={indeterminate ? undefined : progress} />
-          <span aria-hidden="true">{indeterminate || progress === undefined ? "Loading…" : `${Math.round(progress * 100)}%`}</span>
+          <progress aria-label={label} aria-valuetext={meter.valueText} max={1} value={indeterminate ? undefined : progress} />
+          <span aria-hidden="true">{meter.text}</span>
         </div>
       </div>
     </section>

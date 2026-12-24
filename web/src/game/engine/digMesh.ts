@@ -37,6 +37,8 @@ export type Built = {
   drip: Skin;
   /** Exposed ore, gems aside: where a lump sits, which way it faces, and what it is. */
   ore: { x: number; y: number; z: number; nx: number; ny: number; nz: number; matter: Matter; light: number; key: number }[];
+  /** Every block of ore with a face showing here, by its cell. */
+  bare: Map<string, Matter>;
 };
 export type Piece = readonly [number, number, number];
 export const pieceOf = ([i, j, l]: Cell): Piece => [Math.floor(i / PIECE), Math.floor(j / PIECE), Math.floor(l / PIECE)];
@@ -252,7 +254,7 @@ const tintOf = (m: Matter) => {
 export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: number) => Lawn): Built {
   const i0 = piece[0] * PIECE - 1, j0 = piece[1] * PIECE - 1, l0 = piece[2] * PIECE - 1;
   const skin = (): Skin => ({ position: [], normal: [], color: [], own: [], dig: [], at: [], kind: [], vein: [], index: [] });
-  const out: Built = { rock: skin(), gem: skin(), drip: skin(), lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [] };
+  const out: Built = { rock: skin(), gem: skin(), drip: skin(), lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [], bare: new Map() };
   const solid = new Uint8Array(N * N * N), plain = new Uint8Array(N * N * N);
   const n3 = (a: number, b: number, c: number) => (a * N + b) * N + c;
   let filled = 0;
@@ -386,6 +388,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
       }
       if (!m || !isOre(m)) continue;
       const s = up ? 1 : -1, [ai, aj, al] = up ? [i + da, j + db, l + dc] : [i, j, l], lit = light(ai, aj, al);
+      out.bare.set([oi, oj, ol].join(), m);
       if (isGem(m)) {
         crystals(out.gem, m, q.map((n) => out.rock.position.slice(n * 3, n * 3 + 3)), [da * s, db * s, dc * s], lit, (n) => hash3(oi * 3 + da, oj * 3 + db, ol * 3 + dc, (up ? 200 : 600) + n));
         continue;
@@ -771,6 +774,11 @@ export function sightFrom(f: DigField, eye: { x: number; y: number; z: number },
   return s;
 }
 
+/** A lump of ore knocked out of the rock: it tumbles, lies a moment, and is gathered in. */
+type Loose = { from: string; at: THREE.Vector3; way: THREE.Vector3; axis: THREE.Vector3; turn: number; spin: number; age: number; rest: number; size: number; color: number };
+const SPOT = new THREE.Vector3(), SIZE = new THREE.Vector3(), POSE = new THREE.Matrix4(), TURN = new THREE.Quaternion(), TINT = new THREE.Color();
+const LUMPS = 5, MOST_LOOSE = 30, GATHER = 0.34;
+
 type Slot = { rock?: THREE.Mesh; lawn?: THREE.Mesh; built?: Built; changed: boolean;
   /** How much of the rock there is to draw for someone up on the grass: stone in the dark is for those below. */
   above?: number };
@@ -788,6 +796,11 @@ export class DigView {
   private hidden = new Set<string>();
   private lumps: THREE.InstancedMesh | null = null;
   private lumpsStale = false;
+  private readonly lumpMaterial = new THREE.MeshLambertMaterial({ vertexColors: false });
+  private loose: Loose[] = [];
+  private looseMesh: THREE.InstancedMesh | null = null;
+  private clock = 0;
+  private readonly miner = new THREE.Vector3();
   rebuildMs = 0;
   private readonly field: DigField;
   private readonly opts: { lawnMaterial: THREE.Material; lawnAt: (x: number, z: number) => Lawn; hide: (a: number, b: number, gone: boolean) => void; lump: THREE.BufferGeometry; maxLumps: number };
@@ -814,6 +827,7 @@ export class DigView {
     this.opts.lump.dispose();
     this.opts.lump = g;
     if (this.lumps) this.lumps.geometry = g;
+    if (this.looseMesh) this.looseMesh.geometry = g;
   }
   get pending() { return this.queue.size; }
   stats() {
@@ -826,6 +840,7 @@ export class DigView {
   touch(c: Cell) {
     const f = this.field, a0 = Math.floor(c[0] / 2), b0 = Math.floor(c[2] / 2);
     for (let a = a0 - 1; a <= a0 + 1; a++) for (let b = b0 - 1; b <= b0 + 1; b++) this.square(a, b);
+    this.spill(c);
     const first = new Map<string, Piece>();
     for (const r of [3, LIGHT_REACH]) for (const i of [-r, 0, r]) for (const j of [-r, 0, r]) for (const l of [-r, 0, r]) {
       const p = pieceOf([c[0] + i, c[1] + j, c[2] + l]), id = pid(p);
@@ -846,6 +861,71 @@ export class DigView {
     }
     // two blocks share a square of touches; make sure the odd one out still hides its grass
     for (const [k] of this.field.cells()) { const [i, , l] = this.field.cellOf(k); this.square(Math.floor(i / 2), Math.floor(l / 2)); }
+  }
+  /** Ore struck out of the rock falls from it as lumps. A block that is put back takes its lumps with it. */
+  private spill(c: Cell) {
+    const from = c.join();
+    if (this.field.change(...c) !== 0) { this.loose = this.loose.filter((o) => o.from !== from); return; }
+    let m: Matter | undefined;
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const l of [-1, 0, 1]) {
+      const bare = this.slots.get(pid(pieceOf([c[0] + i, c[1] + j, c[2] + l])))?.built?.bare;
+      m = bare?.get(from) ?? m;
+      bare?.delete(from);
+    }
+    if (!m) return;
+    const dx = this.miner.x - c[0] - 0.5, dz = this.miner.z - c[2] - 0.5, far = Math.hypot(dx, dz) || 1;
+    for (let n = 0; n < LUMPS; n++) {
+      const h = (k: number) => hash3(c[0] * 7 + n, c[1] * 5 + k, c[2] * 3, 311);
+      // out toward whoever struck it, and a little to either side
+      const side = (n / (LUMPS - 1) - 0.5) * 2, out = 0.9 + h(1) * 0.8;
+      this.loose.push({ from, at: new THREE.Vector3(c[0] + 0.3 + h(2) * 0.4, c[1] + 0.35 + h(3) * 0.4, c[2] + 0.3 + h(4) * 0.4),
+        way: new THREE.Vector3(dx / far * out - dz / far * side, 1.2 + h(5) * 1.3, dz / far * out + dx / far * side),
+        axis: new THREE.Vector3(h(6) - 0.5, h(7) - 0.5, h(8) - 0.5).normalize(), turn: h(9) * 6, spin: 5 + h(10) * 8, age: 0, rest: 0.75 + n * 0.07, size: 0.42 + h(11) * 0.26, color: MATTER[m].color });
+    }
+    if (this.loose.length > MOST_LOOSE) this.loose.splice(0, this.loose.length - MOST_LOOSE);
+  }
+  private tumble() {
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - this.clock), f = this.field;
+    this.clock = now;
+    if (!this.loose.length) { if (this.looseMesh) this.looseMesh.visible = false; return; }
+    if (!this.looseMesh) {
+      this.looseMesh = new THREE.InstancedMesh(this.opts.lump, this.lumpMaterial, MOST_LOOSE);
+      this.looseMesh.name = "dug-loose";
+      this.looseMesh.frustumCulled = false;
+      this.group.add(this.looseMesh);
+    }
+    const mesh = this.looseMesh;
+    let n = 0;
+    for (const o of this.loose) {
+      o.age += dt;
+      const t = (o.age - o.rest) / GATHER, r = o.size * 0.2;
+      if (t >= 1) continue;
+      if (t < 0) for (let left = dt; left > 0; left -= 0.02) {
+        const h = Math.min(left, 0.02), { at, way } = o;
+        way.y -= 11 * h;
+        for (const k of ["x", "z"] as const) {
+          const was = at[k];
+          at[k] += way[k] * h;
+          const edge = at[k] + Math.sign(way[k]) * r;
+          if (f.solid(Math.floor(k === "x" ? edge : at.x), Math.floor(at.y), Math.floor(k === "z" ? edge : at.z))) { at[k] = was; way[k] *= -0.3; }
+        }
+        at.y += way.y * h;
+        const ground = f.floor(at.x, at.y, at.z) + r;
+        if (at.y < ground) { at.y = ground; way.y = way.y < -1 ? way.y * -0.35 : 0; way.x *= 0.6; way.z *= 0.6; o.spin *= 0.6; }
+        else if (way.y > 0 && f.solid(Math.floor(at.x), Math.floor(at.y + r), Math.floor(at.z))) way.y = 0;
+        o.turn += o.spin * h;
+      }
+      const pull = Math.max(0, t) ** 2;
+      SPOT.copy(this.miner).setY(this.miner.y + 0.95).sub(o.at).multiplyScalar(pull).add(o.at);
+      mesh.setMatrixAt(n, POSE.compose(SPOT, TURN.setFromAxisAngle(o.axis, o.turn + pull * 4), SIZE.setScalar(o.size * (1 - pull * 0.6))));
+      mesh.setColorAt(n, TINT.set(o.color));
+      this.loose[n++] = o;
+    }
+    this.loose.length = n;
+    mesh.count = n;
+    mesh.visible = n > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
   private square(a: number, b: number) {
     const key = a + "," + b;
@@ -873,6 +953,8 @@ export class DigView {
     this.opts.hide(NaN, NaN, false);
     if (this.lumps) this.lumps.count = 0;
     this.lumpsStale = true;
+    this.loose.length = 0;
+    if (this.looseMesh) this.looseMesh.visible = false;
     this.group.visible = false;
   }
   private free(s: Slot) {
@@ -912,6 +994,8 @@ export class DigView {
   update(x: number, y: number, z: number, most = 2, reach = 96) {
     if (!this.field.size && !this.slots.size) return;
     this.watch();
+    this.miner.set(x, y, z);
+    this.tumble();
     const under = this.field.below(x, y, z);
     if (under && this.queue.size < 2) {
       const [a, b, c] = pieceOf([Math.floor(x), Math.floor(y), Math.floor(z)]);
@@ -1026,8 +1110,7 @@ export class DigView {
     const all = [...this.slots.values()].flatMap((s) => s.built?.ore ?? []);
     if (!all.length) { if (this.lumps) this.lumps.count = 0; return; }
     if (!this.lumps) {
-      const mat = new THREE.MeshLambertMaterial({ vertexColors: false });
-      this.lumps = new THREE.InstancedMesh(this.opts.lump, mat, this.opts.maxLumps);
+      this.lumps = new THREE.InstancedMesh(this.opts.lump, this.lumpMaterial, this.opts.maxLumps);
       this.lumps.name = "dug-ore";
       this.lumps.frustumCulled = false;
       this.group.add(this.lumps);
@@ -1055,7 +1138,8 @@ export class DigView {
     if (this.scene?.of.onBeforeRender === this.scene?.mine && this.scene) { this.scene.of.onBeforeRender = this.scene.before; this.scene.of.onAfterRender = this.scene.after; }
     this.scene = null;
     this.lumps?.dispose();
-    (this.lumps?.material as THREE.Material | undefined)?.dispose();
+    this.looseMesh?.dispose();
+    this.lumpMaterial.dispose();
     this.rockMaterial.dispose();
   }
 }

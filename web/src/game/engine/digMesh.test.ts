@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DigField, EYE_GAP, type Cell } from "../world/digField.ts";
+import { isOre, MATTER, type Matter } from "../data/strata.ts";
 import * as THREE from "three";
 import { buildPiece, daylight, type Built, DigView, type Piece, pieceOf, type Sight, sightFrom, squareOpen } from "./digMesh.ts";
 
+const isGem = (m: Matter) => m === "amethyst" || m === "sapphire" || m === "ruby";
 const bounds = { minX: -64, maxX: 64, minZ: -64, maxZ: 64 };
 /** How high over the ground a miner's eye is. */
 const EYE = 1.62;
@@ -409,6 +411,58 @@ test("the stone of a hollow stays where it is when a miner digs, builds or hangs
   // only a pillar has a lamp hung inside it
   assert.ok(lost < kept * 0.05, lost + " corners of stones went when a lamp was hung");
   assert.equal(sprung, 0, "stone sprang from a block just laid");
+});
+
+test("ore struck out of the rock falls as lumps, stays out of the walls, and comes to the miner", (t) => {
+  let now = 5000;
+  t.mock.method(performance, "now", () => now);
+  const f = new DigField(() => 40, bounds, () => null, 3);
+  const view = new DigView(f, { lawnMaterial: new THREE.MeshLambertMaterial(), lawnAt: lawn, hide: () => {}, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 8 });
+  // a room beside a buried block of each kind of thing: metal, gem, plain rock
+  const find = (ok: (m: Matter) => boolean): Cell => {
+    for (let j = 30; j > 4; j--) for (let i = -12; i < 12; i++) for (let l = -12; l < 12; l++) { const m = f.matter(i, j, l); if (m && ok(m) && f.solid(i - 1, j - 1, l) && f.solid(i - 2, j - 1, l)) return [i, j, l]; }
+    throw new Error("none here");
+  };
+  const lumps = () => { const m = view.group.getObjectByName("dug-loose") as THREE.InstancedMesh | undefined; return m?.visible ? m : null; };
+  const step = (p: { x: number; y: number; z: number }, n = 1) => { for (let k = 0; k < n; k++) { now += 16; view.update(p.x, p.y, p.z, 9); } };
+  const strike = (c: Cell) => {
+    const p = { x: c[0] - 1, y: c[1], z: c[2] + 0.5 };
+    for (const a of [1, 2]) for (const b of [0, 1]) { const o: Cell = [c[0] - a, c[1] + b, c[2]]; if (f.solid(...o)) { f.dig(o); view.touch(o); } }
+    step(p, 120);
+    assert.equal(lumps(), null, "lumps lie about before anything was struck");
+    f.dig(c); view.touch(c); step(p);
+    return p;
+  };
+  const at = new THREE.Matrix4(), spot = new THREE.Vector3();
+  for (const kind of [(m: Matter) => isOre(m) && !isGem(m), (m: Matter) => isGem(m)]) {
+    const c = find(kind), was = f.matter(...c)!, p = strike(c), color = MATTER[was].color, tint = new THREE.Color();
+    assert.equal(lumps()?.count, 5);
+    lumps()!.getColorAt(0, tint);
+    assert.equal(tint.getHex(), color, "lumps of some other ore");
+    let fell = 0;
+    for (let k = 0; k < 44; k++) {
+      step(p);
+      for (let n = 0; n < lumps()!.count; n++) {
+        lumps()!.getMatrixAt(n, at); spot.setFromMatrixPosition(at);
+        assert.ok(!f.solid(Math.floor(spot.x), Math.floor(spot.y + 0.02), Math.floor(spot.z)), "a lump is inside the rock at " + spot.toArray().map((v) => v.toFixed(2)));
+        if (spot.y < c[1] + 0.2) fell++;
+      }
+    }
+    assert.ok(fell > 20, "they never reach the floor");
+    let last = Infinity;
+    while (lumps()) { lumps()!.getMatrixAt(lumps()!.count - 1, at); last = spot.setFromMatrixPosition(at).distanceTo(new THREE.Vector3(p.x, p.y + 0.95, p.z)); step(p); assert.ok(now < 60000, "they are never gathered"); }
+    assert.ok(last < 0.35, "the last was gathered " + last.toFixed(2) + " m away");
+  }
+  // plain rock has none; a block put back takes its own away; and a world opened again throws nothing about
+  strike(find((m) => !isOre(m)));
+  assert.equal(lumps(), null);
+  const c = find((m) => isOre(m)), p = strike(c);
+  assert.ok(lumps());
+  f.revert(c, undefined); view.touch(c); step(p);
+  assert.equal(lumps(), null, "lumps are left of a block that is back in the wall");
+  f.dig(c); view.refresh(); step(p, 60);
+  assert.equal(lumps(), null, "opening a world knocks ore about");
+  view.dispose();
 });
 
 test("rock far across a hollow is built as soon as it is in sight, though nobody has been near it", () => {

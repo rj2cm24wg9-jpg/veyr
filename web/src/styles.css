@@ -642,6 +642,22 @@ input {
 .vm-vbar.stam i {
   background: linear-gradient(180deg, #e8c060, #b88a30);
 }
+/* Spent stamina: ashen track and sign, pulsing, until any stamina returns. */
+.vm-vbar.stam.winded {
+  --sign-c: var(--muted);
+  background: linear-gradient(180deg, var(--moss), var(--ink));
+  box-shadow: inset 0 0 0 1px var(--muted);
+  animation: vm-winded 1.6s ease-in-out infinite;
+}
+.vm-vbar.stam.winded i {
+  background: var(--muted);
+}
+@keyframes vm-winded {
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-vbar.stam.winded { animation: none; }
+}
 .vm-vbar.mana {
   height: 12px;
 }

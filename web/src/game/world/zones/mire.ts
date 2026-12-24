@@ -5,6 +5,7 @@ import { tag } from "../../engine/tag";
 import { watery, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { GROUND_SETS } from "../../look/ground-field.ts";
 import { glowTex, waterNormalTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
@@ -351,6 +352,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     ox: X,
     bounds: B,
     step: 2.5,
+    ground: { set: GROUND_SETS.mire },
     sample: (x, z) => {
       const h = heightLocal(x, z);
       const cd = causeDist(x, z);
@@ -361,7 +363,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
       if (z < -112) tc.lerp(cc.keep, smoothstep(-112, -124, z));
       tc.lerp(cc.stone, path * 0.85);
       tc.multiplyScalar(0.85 + noise2(x * 0.4, z * 0.4) * 0.3);
-      return { h, color: tc.clone(), path, water: h < WATER ? Math.min(1, 0.5 + (WATER - h) * 0.6) : 0 };
+      return { h, color: tc.clone(), path, water: h < WATER ? Math.min(1, 0.5 + (WATER - h) * 0.6) : 0, paved: path * 0.75 };
     },
   });
   root.add(terrain.mesh);

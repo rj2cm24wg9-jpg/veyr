@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { snowTracks, SPAN } from "./snowtracks.ts";
 import { lowTier } from "./lowTier.ts";
+import { photoGround, type PhotoGround } from "../look/ground-shader.ts";
+import { isPhotographed, usesGround } from "../look/ground-textures.ts";
+import type { GroundField } from "../look/ground-field.ts";
 
 /**
  * Ground surface detail for every outdoor terrain (GX-B06, roadmap M5).
@@ -254,6 +257,8 @@ const SKY_PARS = (rings: number) => `
 uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow; uniform sampler2D uGrTracks; uniform vec2 uGrTrackAt;
 varying float vGrUp;
 float grPud = 0.0; float grRing = 0.0; float grMud = 0.0; float grPool = 0.0; float grPath = 0.0;
+// the photographed ground (look/ground-shader.ts) says where water gathers, and leaves less of the painted sky in it
+float grDip = 0.0; float grFake = 1.0;
 float grLane = 0.0; float grSheen = 0.0; float grSpark = 0.0;
 float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float grNoise(vec2 p) {
@@ -276,7 +281,7 @@ float grRings(vec2 p) { return grDrop(p * ${rings > 1 ? "1.7" : "1.15"}, 0.0)${r
 const SKY_COLOR = `
 if (uGrWet > 0.001) {
   // water stands where the ground is low and bare, and only on the flat
-  float n = grNoise(gu * 0.34) * 0.64 + grNoise(gu * 1.05 + 19.0) * 0.36;
+  float n = grNoise(gu * 0.34) * 0.64 + grNoise(gu * 1.05 + 19.0) * 0.36 + grDip;
   float flat_ = smoothstep(0.93, 0.99, vGrUp);
   float level = mix(0.9, 0.7, uGrWet) - gw.y * 0.09 + gw.z * 0.12;
   grPud = smoothstep(level, level + 0.1, n) * flat_ * smoothstep(0.15, 0.6, uGrWet);
@@ -375,7 +380,7 @@ if (uGrWet > 0.001) {
   // the far bank of a puddle shows darker shapes than the open sky above it
   // the wind shivers what the water holds
   float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0 + uGrDrift * 0.9);
-  outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
+  outgoingLight = mix(outgoingLight, grSkyC * grShape, grFake * grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
   outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud) * (1.0 - grMud);
   // the water film on the trodden way catches what light is left in the air
   outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.17, 0.115, 0.062) + vec3(0.008, 0.0055, 0.0028)) * grPath * (1.0 - grPool);
@@ -415,8 +420,13 @@ if (uGrMist > 0.001) {
 }
 `;
 
-/** Adds the three-layer ground to a terrain material. The geometry needs a vec3 `splat` attribute. */
-export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
+/**
+ * Adds the three-layer ground to a terrain material. The geometry needs a vec3 `splat` attribute. With surface detail on it
+ * becomes the photographed ground of look/: `field` says what that zone is made of (none: a cave floor; null: painted always).
+ */
+export function groundy<T extends THREE.Material>(mat: T, bump = 1, field?: GroundField | null): T {
+  (globalThis as any).__mats = ((globalThis as any).__mats ?? []).concat(mat); const photo: PhotoGround = { field: field ?? null }, shot = () => isPhotographed(mat);
+  if (field !== null) usesGround(mat, field ? (field.tracks ? 2 : 1) : 0);
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
   const uniforms = {
@@ -429,6 +439,10 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
   mat.onBeforeCompile = (shader, renderer) => {
     const far = !lowTier(); // read as each program is built: a quality change rebuilds it (engine/surface.ts)
     prev?.call(mat, shader, renderer);
+    if (shot()) {
+      Object.assign(shader.uniforms, GROUND_SKY);
+      return ((globalThis as any).__photo ?? photoGround)(shader, photo, bump, { pars: SKY_PARS(2).replace("grFake = 1.0", "grFake = 0.45"), color: SKY_COLOR, light: SKY_LIGHT });
+    }
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 splat;\nvarying vec3 vGrSplat;\nvarying vec3 vGrW;\nvarying float vGrUp;")

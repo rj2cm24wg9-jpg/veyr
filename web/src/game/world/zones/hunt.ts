@@ -5,6 +5,7 @@ import { tag } from "../../engine/tag";
 import { Batch, ChunkBatch, Scatter, boxUV, bushGeo, fernGeo, grassGeo, logGeo, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { GROUND_SETS } from "../../look/ground-field.ts";
 import { bannerTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
@@ -261,6 +262,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     ox: X,
     bounds: B,
     step: 2.5,
+    ground: { set: GROUND_SETS.hunt, tracks: [{ line: TRACK, half: 2.1 }, ...TRAILS.map((line) => ({ line, half: 1 }))], ruts: 0.8 },
     sample: (x, z) => {
       const ro = roll(x, z);
       let h = ro + (fbm(x * 0.06, z * 0.06, 2) - 0.5) * 1.6;

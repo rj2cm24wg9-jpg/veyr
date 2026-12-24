@@ -162,7 +162,7 @@ try {
   await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.locator(".vm-heroes input").fill("tester"); await button("Create$");
   await p.waitForSelector(".vm-heroes .vm-err"); const no = await p.evaluate(() => { const e = document.querySelector(".vm-heroes .vm-err"), r = e.getBoundingClientRect(); return { text: e.textContent, top: r.top, bottom: r.bottom, h: innerHeight, seen: e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
   check(/already have a character called tester/i.test(no.text) && no.seen && no.top >= 0 && no.bottom <= no.h, `a name already taken is refused where it can be read (${JSON.stringify(no)})`); await settle(3); await shot("8-name-taken");
-  await press('.vm-hero-roster button[title="The Unmarked"]'); await press('.vm-heroes [aria-label="Coat colour 4"]');
+  await press('.vm-hero-roster button[title="The Unmarked"]'); await p.locator('.vm-heroes [aria-label="Coat colour 4"]').evaluate((e) => e.scrollIntoView({ block: "center" })); await press('.vm-heroes [aria-label="Coat colour 4"]');
   await p.locator(".vm-heroes input").fill("Second"); await button("Create$");
   await p.waitForFunction(() => document.querySelector(".vm-card.sel b")?.textContent === "Second"); await p.waitForTimeout(2500); await shot("8-two-heroes");
   const others = await p.evaluate(() => [...document.querySelectorAll(".vm-select-cards .vm-card")].map((e) => `${e.querySelector("b").textContent}: ${e.querySelector(".vm-left-off")?.textContent ?? "-"}`));

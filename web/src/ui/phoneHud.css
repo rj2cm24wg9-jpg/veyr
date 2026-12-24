@@ -66,6 +66,8 @@
 /* landscape phones */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse) {
   #root .vm-vitals { width: 166px; gap: 3px 6px; padding: 5px 8px 6px; }
+  /* a worn trinket's line keeps the room it was drawn for (worn-mark.css) */
+  #root .vm-vitals:has(.vm-worn:is(.is-on, .is-off, .is-kept)) { width: 176px; padding-inline: 9px; }
 
   #root .vm-topright { right: calc(8px + var(--sar)); gap: 0; }
   #root .vm-minimap-button { top: calc(56px + var(--sat)); right: calc(8px + var(--sar)); }
@@ -317,6 +319,10 @@
 @media (orientation: landscape) and (max-width: 600px) and (max-height: 360px) and (pointer: coarse) {
   #root .vm-builder { --lane-l: calc(110px + var(--sal)); }
 }
+@media (orientation: landscape) and (min-width: 601px) and (max-height: 460px) and (pointer: coarse) {
+  /* a hint hangs clear of the vitals */
+  #root:has(.vm-builder):not(:has(.vm-boss)) .vm-tip { top: calc(114px + var(--sat)); }
+}
 @media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
   #root .vm-builder { --lane-l: calc(8px + var(--sal)); --lane-r: calc(8px + var(--sar)); }
   #root .vm-build-actions { bottom: calc(var(--lane-b) + 92px); }
@@ -336,4 +342,6 @@
     text-shadow: 0 1px 3px #000, 0 0 8px rgba(var(--shade-rgb), 0.8);
   }
   #root .vm-toast.vm-build-toast { top: calc(290px + var(--sat)); bottom: auto; }
+  /* a hint waits above Salvage, never on it */
+  #root:has(.vm-builder) .vm-tip { bottom: calc(262px + var(--sab)); }
 }

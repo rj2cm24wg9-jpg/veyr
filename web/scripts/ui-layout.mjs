@@ -277,19 +277,19 @@ for (const [w, h, touch, ins] of SIZES) {
   await screenshot(s, tag);
   if (touch && Math.min(w, h) <= 460) {
     // building: the stick, the pieces and the three actions are all up, apart from each other, and leave the middle clear
-    await s.page.evaluate(() => { document.querySelectorAll(".vm-toast, .vm-place").forEach((e) => e.remove()); document.querySelector(".vm-home-toggle").click(); });
+    await s.page.evaluate(() => { document.querySelectorAll(".vm-toast, .vm-place").forEach((e) => { e.style.visibility = "hidden"; }); /* React owns them: hidden, never removed */ document.querySelector(".vm-home-toggle").click(); });
     await s.page.waitForSelector(".vm-builder");
     await s.settle(4);
     const built = await s.page.evaluate(() => {
-      const parts = [".vm-vitals", ".vm-top", ".vm-topright", ".vm-eye", ".vm-stick-ghost", ".vm-build-picker", ".vm-build-read", ".vm-builder header button", ...[1, 2, 3].map((n) => `.vm-build-actions button:nth-child(${n})`)];
+      const parts = [".vm-vitals", ".vm-top", ".vm-topright", ".vm-eye", ".vm-stick-ghost", ".vm-build-picker", ".vm-build-read", ".vm-builder header button", ...[1, 2, 3].map((n) => `.vm-build-actions button:nth-child(${n})`), ".vm-tip"]; // a hint comes and goes, but never sits on a control
       const got = parts.map((q) => ({ q, r: document.querySelector(q)?.getBoundingClientRect() }));
-      const missing = got.filter((g) => !g.r?.width).map((g) => g.q), up = got.filter((g) => g.r?.width), hits = [];
+      const missing = got.filter((g) => !g.r?.width && g.q !== ".vm-tip").map((g) => g.q), up = got.filter((g) => g.r?.width), hits = [];
       up.forEach((a, i) => up.slice(i + 1).forEach((b) => {
         const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
         if (x > 1 && y > 1) hits.push(`${a.q}×${b.q} ${Math.round(x)}×${Math.round(y)}px`);
       }));
       const mid = { l: innerWidth * 0.35, r: innerWidth * 0.65, t: innerHeight * 0.3, b: innerHeight * 0.65 };
-      const over = up.filter(({ q, r }) => q !== ".vm-top" /* the compass keeps its own lane upright */ && r.left < mid.r && r.right > mid.l && r.top < mid.b && r.bottom > mid.t).map((g) => g.q);
+      const over = up.filter(({ q, r }) => q !== ".vm-tip" && q !== ".vm-top" /* the compass keeps its own lane upright */ && r.left < mid.r && r.right > mid.l && r.top < mid.b && r.bottom > mid.t).map((g) => g.q);
       return { missing, hits, over };
     });
     ok(!built.missing.length, `${tag} build mode has the stick and every control ${built.missing.join(", ")}`);

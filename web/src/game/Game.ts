@@ -3629,8 +3629,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push({
       x: a.bed.x, z: a.bed.z, r: 2.0, zone: "over", label: () => "Rest (your bedroll)",
       act: () => !(fade > 0 || fadeTarget) && fadeThen(() => { // eyes already shut: a second tap must not sleep twice
+        const late = hour > 18; // slept through, from the evening on, it is a night all the same
         if (!online) {
-          wasNight ||= hour > 18; // slept through, from the evening on, it is a night all the same
+          wasNight ||= late;
           cutClock(hour > 18 || hour < 6 ? 6.6 : hour + 2);
         } else {
           // the world's clock moves on only if nobody else is here (it belongs to everyone)
@@ -3642,10 +3643,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             .then(() => rpc<{ hour: number; day: number; slept: boolean }>("vm_rest"))
             .then((r) => {
               if (online !== o || ask !== restAsk) return;
-              wasNight ||= r.slept && hour > 18;
               cutClock(r.hour);
               o.day = r.day;
               sleptSeq = ++clockSeq;
+              wasNight ||= r.slept && late;
               if (!r.slept) say("Others are about. The world's clock keeps its own time.");
             })
             .catch(() => {})

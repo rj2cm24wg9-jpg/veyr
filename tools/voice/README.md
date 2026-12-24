@@ -12,6 +12,7 @@ Everything here is generated from data and held together by one test (`web/src/v
 | `delivery/<who>.json` | how lines are to be said: the shown line, and the same line directed |
 | `lines.mjs` | every line the game can say, read out of the game itself, and how much of it is recorded |
 | `delivery.mjs` | checks that the directed words are the shown words |
+| `script.mjs` | prints the script for people to read: the characters, what you can ask them, what is overheard, the bosses |
 | `plan.mjs` | what has to be recorded now, what it would cost, and the batches to record it from |
 | `ingest.mjs` | takes the finished takes in: cuts, levels and encodes them, and writes the manifest |
 | `manifest.json` | every recording and everything about it (written by the tools; the source of the next two) |

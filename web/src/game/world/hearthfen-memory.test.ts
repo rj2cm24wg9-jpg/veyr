@@ -67,6 +67,20 @@ describe("the market over a reload", () => {
     age(AWAY_MS + 1000);
     assert.equal(stall().tail("wpn_stone_pick"), " · 1\u00a0left");
   });
+  it("does not let one character's clock fill another's counter", () => {
+    as("bea");
+    const hers = stall();
+    hers.sold("wpn_stone_pick", 1, 10);
+    hers.sold("wpn_hunting_bow", 1, 10);
+    hers.bought("wpn_hunting_bow", 1, 10);
+    as("ann");
+    const s = stall();
+    s.tick(5);
+    as("bea"); // the same tab, and the game's clock is the first thing to hear of it
+    s.tick(10.1);
+    assert.equal(s.left.wpn_stone_pick, 0);
+    assert.equal(s.tail("wpn_hunting_bow"), " · restocked · 1\u00a0on\u00a0counter");
+  });
   it("is one character's own", () => {
     act(round(), 0);
     stall().sold("mat_fibre", 1);

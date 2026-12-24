@@ -42,16 +42,13 @@ export class Stock {
   private seen?: number;
   /** Told the hour as the clock moves, so a dawn is seen once however it came: waited for, or slept through. */
   tick(hour: number) {
+    this.sync(); // the hour last seen must be this character's own
     const from = this.seen;
     if (from === undefined) return void (this.seen = hour);
     const gone = (hour - from + 24) % 24, toDawn = (DAWN - from + 24) % 24;
     if (gone >= 23) return; // a hair backwards: keep what was seen, so dawn is not crossed twice
     this.seen = hour;
-    if (toDawn > 0 && gone >= toDawn && gone <= SKIP) {
-      this.sync();
-      this.seen = hour;
-      this.restock();
-    }
+    if (toDawn > 0 && gone >= toDawn && gone <= SKIP) this.restock();
   }
   /** Another character may be playing in the same tab: theirs is another note. */
   sync() { if (this.kept && this.owner !== whose()) this.load(); }

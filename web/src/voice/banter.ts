@@ -23,9 +23,10 @@ export interface Spot {
   x: number;
   z: number;
 }
-/** Somebody out and about. `free`: on their feet, out of doors, and not talking to you. */
+/** Somebody out and about. `free`: on their feet, out of doors, and not talking to you. `pace`: how fast they walk, in metres a second. */
 export interface Body extends Spot {
   free: boolean;
+  pace: number;
 }
 
 export interface Stage {
@@ -47,8 +48,8 @@ export interface Stage {
 const START = 17, LOSE = 24;
 /** two people this close can talk without raising their voices */
 const CLOSE = 4.8;
-/** how long they are given to walk over */
-const WALK = 26;
+/** how long they are given to walk over; nobody is asked who could only just make it */
+const WALK = 34, SURE = 0.85;
 const FIRST_REST = [9, 16] as const, REST = [38, 75] as const;
 /** the same scene again, once there is nothing new to say */
 const AGAIN = 12 * 60;
@@ -86,14 +87,13 @@ export class Banter {
     const s = this.s;
     return { on: s.on, scene: s.on === "rest" ? "" : s.scene.id, line: s.on === "talk" ? s.line : -1, left: s.left };
   }
-  /** Is this person in the middle of it? */
-  involves(id: string): boolean {
-    return this.s.on === "talk" && this.s.line >= 0 && this.s.scene.cast.includes(id);
+  scene(id: string): Scene | undefined {
+    return this.scenes.find((x) => x.id === id);
   }
 
   /** Another player here has just started this one: hear the same, if its people are about. */
   cue(id: string): void {
-    if (this.s.on !== "talk") this.cued = id;
+    if (this.s.on === "rest") this.cued = id;
   }
 
   /** Everything off, at once: a fight, a menu, another land. */
@@ -166,7 +166,7 @@ export class Banter {
     if (bodies.some((b) => !b?.free)) return false;
     const spots = x.at ? x.cast.map((id, i) => place(x.at![i], (n) => stage.stop(id, n))) : (bodies as Spot[]);
     if (spots.some((p) => !p)) return false;
-    if (!x.at && !close(spots as Spot[])) return false;
+    if (x.at ? !bodies.every((b, i) => canCome(b!, spots[i]!, b!.pace)) : !close(spots as Spot[])) return false;
     return Math.min(...(spots as Spot[]).map((p) => apart(p, stage.me))) < START;
   }
 
@@ -223,6 +223,8 @@ export class Banter {
 
 const place = (at: number | readonly [number, number], stop: (i: number) => Spot | null | undefined): Spot | null | undefined => (typeof at === "number" ? stop(at) : { x: at[0], z: at[1] });
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+/** somebody at `from` would be at `to` before the others gave up on them */
+export const canCome = (from: Spot, to: Spot, pace: number) => apart(from, to) <= pace * WALK * SURE;
 /** near enough to the next one along to talk without shouting */
 const close = (p: readonly Spot[]) => p.every((a, i) => i === 0 || p.slice(0, i).some((b) => apart(a, b) <= CLOSE));
 

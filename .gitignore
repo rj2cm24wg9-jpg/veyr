@@ -58,3 +58,6 @@ __pycache__/
 
 # MCP browser servers write page snapshots here
 .playwright-mcp/
+
+# What the speech was made from: kept by whoever records, never in the repository (tools/voice/README.md)
+tools/voice/originals/

@@ -1,6 +1,8 @@
 // Asset gate. P0-04: every file under web/public has a row in Docs/art/ASSET_REGISTER.csv, every row a file, and every
 // dependency an accepted licence. GX-A05 adds, per file: the right to deliver it in a browser game (web_delivery_ok),
 // the triangle and texture limits of its class, LODs, KTX2 textures, naming and format.
+// Speech has a register of its own, Docs/audio/VOICE_REGISTER.csv, written by tools/voice/build.mjs: its rows are read
+// with the others, under the same rules.
 // The rules are described in Docs/art/ASSET_GATE.md. A file may fail a rule only if Docs/art/ASSET_GATE_EXCEPTIONS.json
 // lists it for that rule with the hash of its content, so a replaced or new file is never covered.
 //   node scripts/check-assets.mjs                 the repository
@@ -159,7 +161,8 @@ const lodOf = (p) => stem(p).match(LOD)?.[1] ?? "lod0";
 export function checkAssets({ publicDir, registerPath, exceptionsPath, decisionsPath, repoRoot }) {
   const found = [];
   const fail = (rule, path, msg) => found.push({ rule, path, msg });
-  const rows = parseCsv(readFileSync(registerPath, "utf8"));
+  const speech = join(repoRoot, "Docs", "audio", "VOICE_REGISTER.csv");
+  const rows = [registerPath, ...(existsSync(speech) ? [speech] : [])].flatMap((p) => parseCsv(readFileSync(p, "utf8")));
   const files = new Set(walkDir(publicDir));
   const byPath = new Map();
   for (const r of rows) { if (byPath.has(r.path)) fail("register", r.path, "registered twice"); byPath.set(r.path, r); }

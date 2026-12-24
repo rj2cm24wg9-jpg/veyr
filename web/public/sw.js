@@ -56,8 +56,8 @@ self.addEventListener("fetch", (e) => {
     );
     return;
   }
-  // built files carry their version in their name and never change: serve the kept copy first
-  if (own && url.pathname.startsWith("/assets/")) {
+  // built files and recorded lines carry their version in their name and never change: serve the kept copy first
+  if (own && /^\/(assets|audio\/voice)\//.test(url.pathname)) {
     e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
     return;
   }

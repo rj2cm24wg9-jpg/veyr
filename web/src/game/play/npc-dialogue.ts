@@ -118,13 +118,16 @@ export function nextLine(mem: TalkMemory, key: string, lines: readonly string[],
 /**
  * A remark on the moment from this villager, if there is a new one to make; null otherwise. Remembers the
  * current kind even when it is null, so the same remark comes back once the rain has stopped and started again.
+ * `own`: this villager's own words for it, where they have some (data/folk), in turn.
  */
-export function ambientRemark(mem: TalkMemory, key: string, ctx: TalkCtx): string | null {
+export function ambientRemark(mem: TalkMemory, key: string, ctx: TalkCtx, own?: Partial<Record<RemarkKind, readonly string[]>>): string | null {
   const m = memoryOf(mem, key);
   const kind = remarkKind(ctx);
   const was = m.remark;
   m.remark = kind;
   if (!kind || kind === was) return null;
+  const mine = own?.[kind];
+  if (mine?.length) return nextLine(mem, `${key}\u0000${kind}`, mine);
   const set = REMARKS[kind];
   return set[hash(key) % set.length];
 }

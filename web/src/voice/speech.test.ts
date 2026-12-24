@@ -1,0 +1,307 @@
+import { afterEach, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { DialogueCtx, Graph } from "../game/systems/dialogue/dialogue.ts";
+import type { Scene } from "./banter.ts";
+import { captions, readingSeconds } from "./captions.ts";
+import { lineKey } from "./key.ts";
+import { record } from "./pack.ts";
+import { LEAN, Speaker, type Desk } from "./speaker.ts";
+import { Speech, type Host, type Person } from "./speech.ts";
+
+// ---------------------------------------------------------------- as much of a browser as speech touches
+
+const param = (value = 1) => ({
+  value,
+  setValueAtTime(v: number) { this.value = v; }, linearRampToValueAtTime(v: number) { this.value = v; }, setTargetAtTime(v: number) { this.value = v; },
+  setValueCurveAtTime() {}, cancelScheduledValues() {},
+});
+const node = (to: unknown[] = []) => ({ to, connect(d: unknown) { to.push(d); return d; }, disconnect() {} });
+type Source = { buffer: { url: string }; onended: (() => void) | null; stopped: boolean };
+class Sound {
+  currentTime = 0;
+  destination = node();
+  listener = {};
+  state = "running";
+  sources: Source[] = [];
+  panners: { positionX: { value: number }; positionY: { value: number }; positionZ: { value: number } }[] = [];
+  async resume() {}
+  createGain() { return { ...node(), gain: param() }; }
+  createPanner() {
+    const p = { ...node(), panningModel: "", distanceModel: "", refDistance: 1, maxDistance: 1, rolloffFactor: 1, positionX: param(0), positionY: param(0), positionZ: param(0) };
+    this.panners.push(p);
+    return p;
+  }
+  createBufferSource() {
+    const s = { ...node(), buffer: null as never, loop: false, playbackRate: param(), onended: null as (() => void) | null, stopped: false, start() {}, stop() { s.stopped = true; } };
+    this.sources.push(s);
+    return s;
+  }
+  decodeAudioData(d: ArrayBuffer, ok: (b: unknown) => void) { ok({ duration: 1, url: new TextDecoder().decode(d) }); }
+  /** the files played, in order */
+  get played() { return this.sources.map((s) => s.buffer.url.replace(/^\/audio\/voice\/(\w+)\/.*$/, "$1")); }
+}
+const desk = (s: Sound) => ({ ctx: s, out: node(), room: node(), amb: s.createGain(), mus: s.createGain(), rec: s.createGain() }) as unknown as Desk & { amb: { gain: { value: number } }; mus: { gain: { value: number } }; rec: { gain: { value: number } } };
+
+const saved: Record<string, PropertyDescriptor | undefined> = {};
+let fetched: string[] = [];
+beforeEach(() => {
+  fetched = [];
+  const put = (name: string, value: unknown) => {
+    saved[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  };
+  put("document", { createElement: () => ({ canPlayType: () => "probably" }), querySelector: () => null });
+  put("fetch", async (url: string) => { fetched.push(url); return { ok: true, arrayBuffer: async () => new TextEncoder().encode(url).buffer }; });
+});
+afterEach(() => {
+  captions.wipe();
+  for (const [name, d] of Object.entries(saved)) d ? Object.defineProperty(globalThis, name, d) : delete (globalThis as Record<string, unknown>)[name];
+});
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+// ---------------------------------------------------------------- a village of three
+
+const person = (id: string, name: string, x: number, z: number): Person => ({
+  def: { id, name, stops: [{ x, z }], speed: 1 }, zone: "over", indoors: false, talkT: 0, hail: "", nextHail: "", chat: null, quiet: false, x, y: 0, z,
+  call(text) { (this as { hail: string }).hail = text; },
+});
+const GRAPH: Graph = {
+  npc: "mara", start: [{ to: "hello" }],
+  nodes: { hello: { lines: ["Well?"], choices: [{ text: "Yes.", to: "yes" }, { text: "No.", to: "no", if: { flag: "never" } }, { text: "Bye.", to: null }] }, yes: { lines: ["Good.", "Then go."] }, no: { lines: ["Bad."] } },
+};
+const CHAT: Scene = { id: "chat", cast: ["mara", "corrin"], at: [0, 0], lines: [["mara", "One."], ["corrin", "Two."], ["mara", "Three."]] };
+const x: DialogueCtx = { flag: () => false, said: () => false, questDone: () => false, questActive: () => false, night: false, count: () => 0, kills: () => 0, level: 1 };
+
+class Game implements Host {
+  sound = new Sound();
+  speech: Desk | null = desk(this.sound);
+  muted = false;
+  volume = { voice: 0.8, boss: 0.9 };
+  me = { x: 1, z: 1 };
+  mara = person("mara", "Mara", 0, 0);
+  corrin = person("corrin", "Corrin", 2, 0);
+  twin = person("guard2", "Kingdom guard", 3, 0);
+  people = [this.mara, this.corrin, person("guard1", "Kingdom guard", 90, 0), this.twin];
+  zone = "over";
+  mode = "play";
+  night = false;
+  calm = true;
+  talk: { name: string } | null = null;
+  queue: string[] = [];
+  dlg: Host["dlg"] = null;
+  words = "";
+  foe: ReturnType<Host["boss"]> = null;
+  shouts: [string, number, number, number, string][] = [];
+  seen = true;
+  heard: string[] = [];
+  told: string[] = [];
+  get audio() { return { speech: this.speech, muted: this.muted, volume: this.volume }; }
+  ctx = () => x;
+  boss = () => this.foe;
+  crowd = (each: (id: string, x: number, y: number, z: number, t: string) => void) => { for (const s of this.shouts) each(...s); };
+  plate = () => this.seen;
+  hear = (id: string) => void this.heard.push(id);
+  tell = (id: string) => void this.told.push(id);
+  /** open the talk panel on these words */
+  say(name: string, words: string) { this.mode = "talk"; this.talk = { name }; this.words = words; }
+  close() { this.mode = "play"; this.talk = null; this.words = ""; }
+}
+const said = (who: string, ...lines: string[]): [string, string] => [who, lines.map((t) => record(lineKey(who, t), 2, 1)).join("")];
+const PACK = Object.fromEntries([
+  said("mara", "Well?", "Good.", "Then go.", "One.", "Three.", "What?"), said("corrin", "Two."), said("guard2", "Halt."), said("bram", "The roots answer."), said("crowd_f1", "Morning."),
+]);
+const start = (g: Game, o: { scenes?: Scene[]; rand?: () => number; pack?: Record<string, string> } = {}) => new Speech(g, { pack: PACK, scenes: [], shown: () => g.words, rand: () => 0, ...o });
+const run = async (s: Speech, seconds: number, each?: () => void) => {
+  for (let t = 0; t < seconds - 1e-9; t += 0.1) { s.tick(0.1); each?.(); await settle(); }
+};
+
+describe("the talk panel", () => {
+  it("speaks the words on it from where they stand, leans on the music, and is quiet once they are gone", async () => {
+    const g = new Game(), s = start(g), d = g.speech as ReturnType<typeof desk>;
+    g.say("Mara", "Well?");
+    await run(s, 0.2);
+    assert.deepEqual(g.sound.played, ["mara"]);
+    const p = g.sound.panners[0];
+    assert.deepEqual([p.positionX.value, p.positionY.value, p.positionZ.value], [0, 1.5, 0]);
+    assert.equal(d.mus.gain.value, LEAN.talk.mus);
+    assert.equal(g.mara.quiet, false, "the hands go with the words");
+    await run(s, 2.2);
+    assert.equal(d.mus.gain.value, 1);
+    assert.equal(g.mara.quiet, true, "and are still while they listen");
+    g.close();
+    await run(s, 0.1);
+    assert.equal(g.mara.quiet, false);
+    assert.ok(g.sound.sources[0].stopped);
+  });
+  it("has the next words ready: what is queued, or the first of every open answer", async () => {
+    const g = new Game(), s = start(g);
+    g.dlg = { g: GRAPH, node: "hello" };
+    g.say("Mara", "Well?");
+    await run(s, 0.2);
+    assert.equal(fetched.length, 2, "her words, and the one answer that is open and leads somewhere");
+    g.queue = ["Then go."];
+    g.words = "Good.";
+    await run(s, 0.2);
+    assert.equal(fetched.length, 3);
+    assert.deepEqual(g.sound.played, ["mara", "mara"]);
+  });
+  it("cuts off a line that is skipped, and never plays one that comes too late", async () => {
+    const g = new Game(), s = start(g);
+    g.say("Mara", "Well?");
+    await run(s, 0.1);
+    g.words = "Good.";
+    await run(s, 0.1);
+    assert.ok(g.sound.sources[0].stopped);
+    // a slow answer: by the time it arrives the talk is somewhere else
+    let arrive = () => {};
+    globalThis.fetch = (() => new Promise((ok) => { arrive = () => ok({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) } as Response); })) as typeof fetch;
+    g.words = "What?";
+    await run(s, 0.1);
+    g.words = "Nothing we have recorded.";
+    await run(s, 0.1);
+    arrive();
+    await run(s, 0.1);
+    assert.equal(g.sound.sources.length, 2);
+  });
+  it("only reads what nobody has recorded, for about as long as it takes to say", async () => {
+    const g = new Game(), s = start(g), words = "Not a word of this has been recorded, as it happens.";
+    g.say("Mara", words);
+    await run(s, 0.3);
+    assert.equal(g.mara.quiet, false);
+    await run(s, readingSeconds(words));
+    assert.equal(g.mara.quiet, true);
+    assert.deepEqual([g.sound.sources.length, fetched.length], [0, 0]);
+  });
+  it("is the nearer of two people with one name, and nobody when it is a sign that speaks", async () => {
+    const g = new Game(), s = start(g);
+    g.say("Kingdom guard", "Halt.");
+    await run(s, 0.2);
+    assert.deepEqual(g.sound.played, ["guard2"]);
+    g.say("Ruined shrine", "Well?");
+    await run(s, 0.2);
+    assert.equal(g.sound.sources.length, 1);
+    assert.equal(g.twin.quiet, false);
+  });
+});
+
+describe("without sound", () => {
+  for (const [why, off] of [["before the first tap", (g: Game) => (g.speech = null)], ["while muted", (g: Game) => (g.muted = true)]] as const)
+    it(`nothing is fetched ${why}, and everything still happens`, async () => {
+      const g = new Game();
+      off(g);
+      const s = start(g, { scenes: [CHAT] });
+      g.say("Mara", "Well?");
+      await run(s, 0.3);
+      g.close();
+      g.mara.call("What?", 2);
+      await run(s, 25);
+      assert.deepEqual(g.heard, ["chat"]);
+      assert.equal(s.boss("The roots answer."), 0);
+      assert.deepEqual([fetched.length, g.sound.sources.length], [0, 0]);
+    });
+  it("an empty pack is a silent game, and asks for nothing", async () => {
+    const g = new Game(), s = start(g, { pack: {}, scenes: [CHAT] });
+    g.say("Mara", "Well?");
+    await run(s, 0.3);
+    g.close();
+    await run(s, 25);
+    assert.deepEqual(g.heard, ["chat"]);
+    assert.equal(fetched.length, 0);
+  });
+});
+
+describe("greetings, goodbyes and the crowd", () => {
+  it("are said as they are read, once each", async () => {
+    const g = new Game(), s = start(g);
+    g.mara.call("What?", 2);
+    g.shouts = [["stall-sweeper", 4, 1.7, 4, "Morning."], ["nobody we know", 5, 1.7, 5, "Morning."]];
+    await run(s, 0.5);
+    assert.deepEqual(g.sound.played, ["mara", "crowd_f1"]);
+  });
+  it("a goodbye follows you out of a talk, and not every time", async () => {
+    const g = new Game(), s = start(g, { rand: () => 0.1 });
+    g.say("Mara", "Well?");
+    await run(s, 0.3);
+    g.close();
+    await run(s, 2);
+    assert.ok(g.mara.hail, "called after you");
+    const words = g.mara.hail;
+    (g.mara as { hail: string }).hail = "";
+    g.say("Mara", "Well?");
+    await run(s, 0.3);
+    g.close();
+    await run(s, 5);
+    assert.equal(g.mara.hail, "", `not "${words}" again so soon`);
+  });
+});
+
+describe("a boss", () => {
+  it("is heard over everything, from where he stands; one who is only read takes no time", async () => {
+    const g = new Game(), s = start(g), d = g.speech as ReturnType<typeof desk>;
+    g.foe = { x: 5, y: 0, z: 5, def: { id: "bram" } };
+    assert.equal(s.boss("The roots answer."), 2);
+    await run(s, 0.2);
+    assert.deepEqual(g.sound.played, ["bram"]);
+    assert.equal(d.rec.gain.value, LEAN.boss.rec);
+    assert.equal(s.boss("Kneel."), 0);
+  });
+});
+
+describe("people talking among themselves", () => {
+  it("are heard in turn, told to friends once, and remembered", async () => {
+    const g = new Game(), s = start(g, { scenes: [CHAT] }), d = g.speech as ReturnType<typeof desk>;
+    let leaned = 0;
+    await run(s, 25, () => { if (d.mus.gain.value === LEAN.near.mus) leaned++; });
+    assert.deepEqual(g.sound.played, ["mara", "corrin", "mara"]);
+    assert.deepEqual([g.told, g.heard], [["chat"], ["chat"]]);
+    assert.ok(leaned > 30, "a little quieter while they talk");
+    assert.equal(g.mara.chat, null, "and let go afterwards");
+  });
+  it("are put at the foot of the screen while they cannot be seen", async () => {
+    const g = new Game(), s = start(g, { scenes: [CHAT] }), shown: string[] = [];
+    g.seen = false;
+    await run(s, 25, () => { for (const c of captions.snapshot()) if (shown.at(-1) !== `${c.name}: ${c.text}`) shown.push(`${c.name}: ${c.text}`); });
+    assert.deepEqual(shown, ["Mara: One.", "Corrin: Two.", "Mara: Three."]);
+    assert.equal(captions.snapshot().length, 0);
+  });
+  for (const [why, stop] of [["you speak to one of them", (g: Game) => g.say("Mara", "Well?")], ["something attacks", (g: Game) => (g.calm = false)]] as const)
+    it(`stop when ${why}`, async () => {
+      const g = new Game(), s = start(g, { scenes: [CHAT] });
+      while (s.state.banter.line < 1) await run(s, 0.1);
+      stop(g);
+      await run(s, 0.3);
+      assert.equal(s.state.banter.on, "rest");
+      assert.equal(g.corrin.chat, null);
+      assert.ok(g.sound.sources[1]?.stopped ?? true);
+    });
+  it("follow a friend's: the same scene, not announced again", async () => {
+    const g = new Game(), s = start(g, { scenes: [CHAT] });
+    s.cue("chat");
+    await run(s, 9);
+    assert.deepEqual([g.sound.played.length, g.told], [3, []]);
+  });
+});
+
+it("ends with the character: voices stop, captions go, and a late clip is not played", async () => {
+  const g = new Game(), s = start(g);
+  g.say("Mara", "Well?");
+  s.tick(0.1);
+  s.end();
+  await settle();
+  await settle();
+  assert.equal(g.sound.sources.filter((q) => !q.stopped).length, 0);
+  assert.equal(g.mara.quiet, false);
+});
+
+it("the sliders move speech alone, and only when they are moved", () => {
+  const s = new Sound(), d = desk(s), sp = new Speaker(d);
+  let sent = 0;
+  const buses = (sp as unknown as { bus: Record<string, { gain: { value: number; setTargetAtTime: (v: number) => void } }> }).bus;
+  for (const b of Object.values(buses)) { const real = b.gain.setTargetAtTime; b.gain.setTargetAtTime = function (v) { sent++; real.call(this, v); }; }
+  sp.volumes({ voice: 0.5, boss: 1 });
+  sp.volumes({ voice: 0.5, boss: 1 });
+  assert.deepEqual([buses.voice.gain.value, buses.boss.gain.value, sent], [0.5, 1, 0]);
+  sp.volumes({ voice: 0, boss: 1 });
+  assert.deepEqual([buses.voice.gain.value, sent], [0, 1]);
+  assert.deepEqual([d.amb.gain.value, d.mus.gain.value, d.rec.gain.value], [1, 1, 1]);
+});

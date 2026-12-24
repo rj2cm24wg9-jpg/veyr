@@ -149,6 +149,10 @@ import type { Block } from "./world/excavation";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { DIALOGUES } from "./data/dialogues";
+import { FOLK } from "./data/folk/index";
+import { KNOWN, factOf, meeting, noticing, type Opening } from "./systems/dialogue/folk";
+import { captions } from "../voice/captions";
+import type { Speech } from "../voice/speech";
 import { choose as chooseNode, show as showNode, startOf, type DialogueCtx, type Effect as TalkEffect, type Graph } from "./systems/dialogue/dialogue";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
@@ -261,8 +265,6 @@ export type Hud = {
   map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[]; chart: Chart } | null;
   shop: { id: string; name: string; buys: boolean; stock: { id: string; name: string; price: number; ok: boolean }[]; sell: { uid: string; id: string; name: string; count: number; price: number }[] } | null;
   boss: { id: string; name: string; hp: number; max: number; phase: number; phaseName: string } | null;
-  /** the boss line on screen (Finlay speaks) */
-  bossLine: { text: string; at: number } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; /** hunger it fills, if food; raw food is eaten as it is */ food: number; raw: boolean; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
   /** recipes not yet in the book: their ingredients have never all been in hand */
   craftsHidden: number;
@@ -284,7 +286,7 @@ export type Hud = {
   nowPlaying: string | null;
   perfHud: boolean;
   motionBlur: boolean;
-  vol: { master: number; music: number; ambience: number; sfx: number };
+  vol: { master: number; music: number; ambience: number; sfx: number; voice: number; boss: number };
   combat: boolean;
   charge: number;
   inDungeon: boolean;
@@ -390,7 +392,7 @@ export type GameApi = {
   perfLog: (seconds: number) => void;
   setMuted: (m: boolean) => void;
   setMusicMuted: (m: boolean) => void;
-  setVolume: (kind: "master" | "music" | "ambience" | "sfx", v: number) => void;
+  setVolume: (kind: keyof Hud["vol"], v: number) => void;
   /** Enters a persistent world with a server character (the result of vm_join / vm_enter). */
   startOnline: (realm: Realm, enter: EnterJson, isCurrent: () => boolean) => Promise<void>;
 };
@@ -690,7 +692,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
   audio.setMusicMuted(localStorage.getItem("veyrmarch.muted.music") === "1"); // AUD
-  for (const k of ["master", "music", "ambience", "sfx"] as const) {
+  for (const k of ["master", "music", "ambience", "sfx", "voice", "boss"] as const) {
     const v = Number(localStorage.getItem("veyrmarch.vol." + k) ?? NaN);
     if (Number.isFinite(v)) audio.setVolume(k, v);
   }
@@ -757,7 +759,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const rewardDue: Record<string, boolean> = {};
   let rewardBoss = "cookie";
   let doneBoss = "";
-  let bossLine: Hud["bossLine"] = null;
   /** hazards under the local player (Finlay's rite): judged by this client */
   const hazards: { h: Hazard; left: number; decal: ReturnType<DecalPool["get"]>; zone: ZoneId }[] = [];
 
@@ -793,22 +794,44 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  /** A boss line: a subtitle for everyone, and a voice where the device has one. */
+  /** VOICE-01: who says what out loud (voice/speech.ts): a chunk of its own, fetched once you are in the world */
+  let speech: Speech | null = null;
+  let speechDue = !BENCH;
+  function loadSpeech() {
+    speechDue = false;
+    import("../voice/speech")
+      .then(({ Speech }) => {
+        if (disposed) return;
+        speech?.end();
+        speech = new Speech({
+          audio, me: P, people: npcs, ctx: dlgCtx, boss: zoneBoss,
+          get zone() { return P.zone; },
+          get mode() { return mode; },
+          get night() { return hour >= 21 || hour < 5.6; },
+          get calm() { return combatT <= 0; },
+          get talk() { return talk; },
+          get queue() { return talkQueue; },
+          get dlg() { return dlg; },
+          get heard() { return codex.vo ?? []; },
+          crowd: (each) => crowds.get(P.zone)?.eachSpeech(each),
+          plate: (id) => npcPlates.says(id),
+          hear: (id) => {
+            codex.vo = [...(codex.vo ?? []), id];
+            saveCodex(codexId, codex);
+          },
+          tell: (id) => online?.room.event({ k: "ban", s: id, z: P.zone }),
+        });
+      })
+      .catch(() => setTimeout(() => (speechDue = true), 20000)); // no signal: ask again
+  }
+
+  /** A boss line: the words on screen for everyone in this land, and the voice where it is recorded (voice/speech.ts). */
   function speak(text: string, broadcast: boolean) {
-    bossLine = { text, at: performance.now() };
+    const b = zoneBoss()?.def;
+    const spoken = speech?.boss(text) ?? 0;
+    // Boe is a dog, and never says a word: what is told at her fight has no name before it
+    captions.show("boss", b && b.id !== "boe" ? b.name : "", text, Math.max(4.2, spoken + 0.8), performance.now());
     if (broadcast && online) online.room.event({ k: "say", t: text }, true);
-    try {
-      if (!audio.muted && "speechSynthesis" in window) {
-        const u = new SpeechSynthesisUtterance(text);
-        u.pitch = 0.55;
-        u.rate = 0.92;
-        u.volume = 0.9;
-        window.speechSynthesis.speak(u);
-      }
-    } catch {
-      /* no voice on this device: the subtitle carries it */
-    }
-    push();
   }
 
   /** A boss called back for another round: fought on this client only, harder, for crowns and a gilded trophy. */
@@ -1533,7 +1556,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function updateNpcPlates(dt: number) {
     npcLabels.length = 0;
     if (mode === "play" && world) {
-      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.hail });
+      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.chat?.say || n.hail });
       crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
     }
     npcPlates.update(dt, npcLabels, P, camera.position, project, (x, z) => world!.col.hit(x, z, 0));
@@ -2289,7 +2312,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
-      bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
+      rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
       items: items.filter((s) => ITEMS[s.def] && ITEMS[s.def].kind !== "coin").map((s) => {
         const d = item(s.def);
         return {
@@ -4342,12 +4365,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (talkChoices.length) return;
     closeTalk();
   }
-  function closeTalk() {
-    talkChoices = [];
-    dlg = null;
+  /** The panel goes, and whoever you were speaking to goes back to their day. */
+  function leaveTalk() {
     talk = null;
     if (talkNpc) talkNpc.talkT = 0.5;
     talkNpc = null;
+  }
+  function closeTalk() {
+    talkChoices = [];
+    dlg = null;
+    leaveTalk();
     mode = "play";
     const cb = onTalkEnd;
     onTalkEnd = null;
@@ -4358,10 +4385,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let talkShop: string | null = null;
   // ------------------------------------------------------------ NPC-03: conversations with replies
   let talkChoices: { i: number; text: string }[] = [];
-  let dlg: { g: Graph; node: string; name: string; role: string } | null = null;
+  let dlg: { g: Graph; node: string; name: string; role: string; trades: boolean } | null = null;
   const dlgSaid = (m: string) => (codex.dl ?? []).includes(m);
+  const remember = (mem: string[]) => {
+    codex.dl = [...new Set([...(codex.dl ?? []), ...mem])];
+    saveCodex(codexId, codex);
+  };
+  /** days since this character was last played, as the session began */
+  let away = 0;
   const dlgCtx = (): DialogueCtx => ({
-    flag: (f) => (f === "night_foes" ? nightHere() : false) || !!(flags as Record<string, boolean>)[f] || !!worldFlags[f],
+    flag: (f) =>
+      factOf(f, {
+        falls: Math.max(deaths, codex.falls), away, bare: !equippedDefs().some((it) => it.kind === "armour" && it.slot !== "off"),
+        unarmed: mainWeapon().id === "wpn_fists", stone: mainWeapon().id.startsWith("wpn_stone_"), party: !!online?.remotes.size, home: homeReady && !!homesteadBed(homestead),
+      }) ?? ((f === "night_foes" && nightHere()) || !!(flags as Record<string, boolean>)[f] || !!worldFlags[f]),
     said: dlgSaid,
     questDone: (id) => isDone(quests, id),
     questActive: (id) => isActive(quests, id),
@@ -4374,10 +4411,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!e) return;
     // a gift is given once: when every memory it carries is already held, it has been given
     const fresh = !e.remember?.length || !e.remember.every(dlgSaid);
-    if (e.remember?.length) {
-      codex.dl = [...new Set([...(codex.dl ?? []), ...e.remember])];
-      saveCodex(codexId, codex);
-    }
+    if (e.remember?.length) remember(e.remember);
     if (e.give?.length && fresh) {
       grant(e.give);
       audio.reward();
@@ -4388,14 +4422,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (e.note) say(e.note);
   }
-  function dlgNode(id: string, prefix: string[] = [], trades = false) {
+  function dlgNode(id: string, prefix: string[] = []) {
     const d = dlg;
     if (!d) return;
     const s = showNode(d.g, id, dlgCtx());
     if (!s) return closeTalk();
     d.node = id;
     talkEffect(s.effect);
-    openTalkLines(d.name, d.role, [...prefix, ...s.lines], undefined, trades, s.choices);
+    openTalkLines(d.name, d.role, [...prefix, ...s.lines], undefined, d.trades && !!d.g.nodes[id].hub, s.choices);
     dlg = d;
   }
   function chooseReply(i: number) {
@@ -4414,10 +4448,42 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function openDialogue(npc: Npc, g: Graph, prefix: string[], trades: boolean) {
     const start = startOf(g, dlgCtx());
     if (!start) return false;
-    dlg = { g, node: start, name: npc.def.name, role: npc.def.role };
-    dlgNode(start, prefix, trades);
+    dlg = { g, node: start, name: npc.def.name, role: npc.def.role, trades };
+    dlgNode(start, prefix);
     return true;
   }
+  const once = (o: Opening) => (remember([o.mem]), [...o.lines]);
+  /** VOICE-03: what somebody says ahead of anything else, one thing at most: who they are, the news, you, the sky, a rumour. */
+  function opener(id: string): string[] {
+    const f = FOLK[id], x = dlgCtx();
+    const news = latestBossNews(id, x.flag);
+    if (news && firstTime(talkMem, id, "boss", news.flag)) return [f?.news?.[news.flag] ?? news.line];
+    const saw = noticing(f, x);
+    if (saw) return once(saw);
+    // people notice what the March has made of you, once per change
+    const r = remark(marksView({ c: markCodex(), deaths }));
+    if (r && remarked[id] !== r.key) {
+      remarked[id] = r.key;
+      return [r.line];
+    }
+    // NPC-03: or a boss's weapon in your hand
+    const held = mainWeapon().id;
+    const trophy = id !== "tanic" && !id.startsWith("child") ? TROPHY_REMARKS[held] : undefined;
+    if (trophy && firstTime(talkMem, id, "trophy", held)) return [speakerPick(id, trophy)];
+    // NPC-02: or they say something about the hour, the sky or the state of you, once per change
+    const sky = ambientRemark(talkMem, id, { hour, weather: wxLabel, hurt: P.hp < P.maxHp / 3, roofed: !!WX_LAND[P.zone] }, f?.remarks);
+    return sky ? [sky] : [];
+  }
+  /** One rumour of a hidden place from each of them, kept in the Journal. */
+  function rumour(id: string): string[] {
+    const rid = gossiped.has(id) ? null : nextRumour(P.zone, codex.r, placeFound);
+    if (!rid) return [];
+    gossiped.add(id);
+    codex.r.push(rid);
+    saveCodex(codexId, codex);
+    return [RUMOURS[rid].line];
+  }
+  const rumourNoted = () => say("Rumour noted · Journal → Places");
 
   function talkTo(npc: Npc) {
     talkNpc = npc;
@@ -4425,12 +4491,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const id = npc.def.id;
     const keeps = SHOPS.find((sh) => sh.keeper === id && sh.zone === npc.zone);
     talkShop = keeps ? keeps.id : null;
+    // a stranger says who they are before anything else
+    const met = meeting(FOLK[id], dlgCtx());
+    const hello = met ? once(met) : [];
     // quests first: an offer, or a step that is about this NPC
     const biz = online ? npcBusiness(quests, id, level, questCtx()) : null;
     if (biz?.kind === "offer") {
       const q = biz.quest;
       const warn = levelWarning(q, level);
-      openTalkLines(npc.def.name, npc.def.role, warn ? [...q.offer, warn] : q.offer, () =>
+      openTalkLines(npc.def.name, npc.def.role, [...hello, ...q.offer, ...(warn ? [warn] : [])], () =>
         questCall(q.id, "start", false, () => {
           const at = carriesOn(q, npc.zone);
           if (at !== null) carryOn = { npc, quest: q.id, step: at, until: performance.now() + 8000 };
@@ -4447,25 +4516,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           questCall(q.id, "step", false, (r) => {
             if (r.done && q.thanks.length) openTalkLines(npc.def.name, npc.def.role, q.thanks);
           });
-        if (lines.length) openTalkLines(npc.def.name, npc.def.role, lines, after);
+        if (lines.length) openTalkLines(npc.def.name, npc.def.role, [...hello, ...lines], after);
         else {
           after();
-          talkNpc = null;
-          npc.talkT = 0.5;
+          leaveTalk();
         }
         return;
       }
       if (step.k === "give") {
         const have = step.item!.split("|").reduce((n, x) => Math.max(n, countOf(items, x)), 0);
-        openTalkLines(npc.def.name, npc.def.role, [`${step.text}. You have ${have} of ${step.n ?? 1}.`]);
+        openTalkLines(npc.def.name, npc.def.role, [...hello, `${step.text}. You have ${have} of ${step.n ?? 1}.`]);
         return;
       }
     }
-    // NPC-03: someone with a conversation of their own speaks it, opening with a remark about the hour or the sky
-    const graph = DIALOGUES[id];
+    // NPC-03: someone with a conversation of their own speaks it. Tanic teaches first, and talks once you have Ember.
+    const graph = id === "tanic" && !flags.ember ? undefined : DIALOGUES[id];
     if (graph) {
-      const r2 = ambientRemark(talkMem, id, { hour, weather: wxLabel, hurt: P.hp < P.maxHp / 3, roofed: !!WX_LAND[P.zone] || !!dun });
-      if (openDialogue(npc, graph, r2 ? [r2] : [], id === "corrin")) return;
+      let first = hello.length ? hello : opener(id);
+      if (!first.length && (first = rumour(id)).length) rumourNoted();
+      if (openDialogue(npc, graph, first, id === "corrin")) return;
     }
     const L = MORE_LINES;
     // NPC-02: a villager works through their lines before repeating one, and never says the same one twice running
@@ -4525,34 +4594,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     else if (npc.def.after && (worldFlags[npc.def.after.flag] || (flags as Record<string, boolean>)[npc.def.after.flag])) lines = pick(npc.def.after.lines);
     else if (npc.def.lines?.length) lines = pick(npc.def.lines);
     else lines = pick(L.villager);
-    // NPC-03: Hearthfen's people have news of the latest boss you put down, once each
-    const news = !end ? latestBossNews(id, (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f]) : null;
-    if (news && firstTime(talkMem, id, "boss", news.flag)) lines = [news.line, ...lines];
-    // people notice what the March has made of you, once per change
     if (!end && lines.length === 1) {
-      const r = remark(marksView({ c: markCodex(), deaths }));
-      const held = mainWeapon().id;
-      const trophy = id !== "tanic" && !id.startsWith("child") ? TROPHY_REMARKS[held] : undefined;
-      let r2: string | null;
-      if (r && remarked[id] !== r.key) {
-        remarked[id] = r.key;
-        lines = [r.line, ...lines];
-      } else if (trophy && firstTime(talkMem, id, "trophy", held)) {
-        // NPC-03: or they notice a boss's weapon in your hand
-        lines = [speakerPick(id, trophy), ...lines];
-      } else if ((r2 = ambientRemark(talkMem, id, { hour, weather: wxLabel, hurt: P.hp < P.maxHp / 3, roofed: !!WX_LAND[P.zone] || !!dun }))) {
-        // NPC-02: or they say something about the hour, the sky or the state of you, once per change
-        lines = [r2, ...lines];
-      } else if (!gossiped.has(id)) {
-        // otherwise they pass on one rumour of a hidden place, kept in the Journal
-        const rid = nextRumour(P.zone, codex.r, placeFound);
-        if (rid) {
-          gossiped.add(id);
-          codex.r.push(rid);
-          saveCodex(codexId, codex);
-          lines = [...lines, RUMOURS[rid].line];
-          end = () => say("Rumour noted · Journal → Places");
-        }
+      const first = hello.length ? hello : opener(id);
+      lines = [...first, ...lines];
+      const heard = first.length ? [] : rumour(id);
+      if (heard.length) {
+        lines = [...lines, ...heard];
+        end = rumourNoted;
       }
     }
     openTalkLines(npc.def.name, npc.def.role, lines, end, trades);
@@ -4608,7 +4656,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function openMap(here: string | null) {
     if (mode !== "play" && mode !== "talk") return;
     surveyHere();
-    talk = null;
+    leaveTalk();
     mapHere = here;
     waystoneNote = "";
     mode = "map";
@@ -5713,7 +5761,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     checkDeeds();
     startAction("dead", 99, 99);
     mode = "dead";
-    talk = null;
+    leaveTalk();
     audio.death();
     cancelRevive("died");
     goDown();
@@ -7569,7 +7617,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         updateBolts(dt);
         updateArrows(dt);
         updateHazards(dt);
-        if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
         terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
         void terrainPickups.poll(P.zone, groundAt, performance.now(), !soloSession());
@@ -7629,6 +7676,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         ...(music = musicNow()),
         scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
       });
+      if (speechDue && mode === "play") loadSpeech();
+      speech?.tick(rdt);
+      captions.tick(performance.now());
       if (nowPlaying() !== playingWas) {
         playingWas = nowPlaying();
         push();
@@ -7935,7 +7985,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "close":
         if (mode === "bag" || mode === "pause" || mode === "shop" || mode === "journal" || mode === "map") mode = "play";
         else if (mode === "talk") {
-          talkQueue = [];
+          // with replies still to come, straight to them: a talk is never left with neither words nor answers
+          talkQueue = talkChoices.length ? talkQueue.slice(-1) : [];
           advanceTalk();
         }
         push();
@@ -8593,7 +8644,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (ev.to === me) localHazard({ kind: "rite", x: num(ev.x, P.x), z: num(ev.z, P.z), r: Math.min(4, num(ev.r, 2)), t: Math.min(8, num(ev.t, 5)), dmg: Math.min(80, num(ev.d, 30)), text: typeof ev.tx === "string" ? ev.tx : undefined });
         return;
       case "say":
-        if (typeof ev.t === "string") speak(ev.t.slice(0, 120), false);
+        // a boss is heard in his own land
+        if (typeof ev.t === "string" && (o.remotes.get(from)?.state.zone ?? P.zone) === P.zone) speak(ev.t.slice(0, 120), false);
+        return;
+      case "ban":
+        if (ev.z === P.zone) speech?.cue(String(ev.s));
         return;
       case "flag":
         applyWorldFlag(String(ev.f));
@@ -9321,7 +9376,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function openShop(id: string) {
     if (!SHOPS.some((x) => x.id === id)) return;
     shopId = id;
-    talk = null;
+    leaveTalk();
     talkQueue = [];
     mode = "shop";
     audio.ui();
@@ -9370,6 +9425,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    speech?.end();
+    speech = null;
+    speechDue = !BENCH;
     earthBusy = workOpen = false;
     selected = null;
     pendingExcavation = null;
@@ -9538,7 +9596,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       leaveOnline();
       previewSpin = 0;
       mode = "title";
-      talk = null;
+      leaveTalk();
       reward = null;
       setZone("over");
       titleCam();
@@ -9799,6 +9857,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (saved) Object.assign(companion.save, readCompanion(JSON.parse(saved)));
       } catch { /* storage is optional */ }
       codex = loadCodex(codexId);
+      away = codex.at ? (Date.now() - codex.at) / 864e5 : 0;
       // GP-maker: a shared realm that keeps a craft count heals by it; single player and older realms keep the codex
       realmCrafts = !realm.solo && typeof c.crafts === "number" && Number.isFinite(c.crafts) ? Math.max(0, Math.floor(c.crafts)) : null;
       hunger = readHunger(codex.hu);
@@ -9849,6 +9908,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       banner = null;
       level = c.level ?? 1;
       applyChar(c, false);
+      // VOICE-03: a character from before people had first words to say already knows everybody
+      if (!dlgSaid("folk")) remember(flags.talked || level > 1 ? ["folk", KNOWN] : ["folk"]);
       // DISC-01: with the level known, settle which Techniques are open. A save from before Techniques hears of them once, together.
       {
         const before = codex.tk === undefined;
@@ -10188,6 +10249,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       talkTo(n);
       return true;
     },
+    /** VOICE-01: what speech is doing; `scene` starts an overheard conversation as a friend's client would */
+    speech: (scene?: string) => (scene && speech?.cue(scene), speech?.state ?? null),
     talkView: () => (talk ? { mode, name: talk.name, text: talk.text, more: talk.more, choices: talk.choices ?? [] } : null),
     talkNext: () => advanceTalk(),
     choose: (i: number) => chooseReply(i),

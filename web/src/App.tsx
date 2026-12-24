@@ -32,6 +32,7 @@ import { GearCompare } from "./ui/GearCompare";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
+import { Captions, SubtitlesField } from "./ui/Captions";
 import { CapTalk } from "./ui/CapTalk";
 import { FirstLoopOr } from "./ui/FirstLoop";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
@@ -297,7 +298,7 @@ function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo
   );
 }
 
-const VOL_LABEL: Record<keyof Hud["vol"], string> = { master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" };
+const VOL_LABEL: Record<keyof Hud["vol"], string> = { master: "Master", voice: "Voices", boss: "Bosses", music: "Music", ambience: "Ambience", sfx: "Effects" };
 const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
 const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]> = { fov: ["Field of view", 1], sensitivity: ["Look speed", 5], bob: ["Head bob", 5] };
 
@@ -428,6 +429,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         </div>
         <p aria-live="polite">{muted || musicMuted || vol.music === 0 ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
+      <SubtitlesField />
       <HudTextField />
       <div className="vm-field">
         <label>Controls</label>
@@ -851,11 +853,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           {tip.text}
         </div>
       )}
-      {hud.bossLine && (
-        <div className="vm-bossline" key={hud.bossLine.at}>
-          “{hud.bossLine.text}”
-        </div>
-      )}
+      <Captions mode={mode} />
       {title && title.boss && (
         <div className="vm-region" key={title.at}>
           <span className="vm-region-art" style={{ backgroundImage: `url(${zoneArtUrl(hud.zone)})` }} />

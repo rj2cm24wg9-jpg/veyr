@@ -9,9 +9,9 @@ import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { npcMoveSpeed, skipsAhead } from "./npc-movement";
 import { NPC_PACE_REF } from "../engine/gait";
-import { HAILS, HAIL_REST } from "./village-life";
-import { NOON_HAILS, isMidday } from "./village-noon";
-import { EVENING_HAILS, MORNING_HAILS, isEvening, isMorning, villageClock } from "./village-dusk";
+import { hailsOf } from "./village-hails";
+import { HAIL_REST } from "./village-life";
+import { villageClock } from "./village-dusk";
 
 /**
  * Hearthfen's people. Each walks a loop of stops and does something at each one
@@ -192,6 +192,10 @@ export class Npc {
   private hailT = 0;
   private hailRest = 0;
   private hails = 0;
+  /** VOICE-02: somebody to talk to: walk there, then stand and face them (`to`), with `say` over your head on your turn (voice/speech.ts) */
+  chat: { x: number; z: number; to: { x: number; z: number } | null; say: string } | null = null;
+  /** done speaking, and listening to you: the hands are still */
+  quiet = false;
   private actor: ModelActor | null = null;
   private undress: ((defer?: DisposeLater) => void) | null = null;
   private pose: ((p: { move: number; action: string; at: number; block: boolean; armed: boolean }, dt: number) => void) | null = null;
@@ -201,6 +205,19 @@ export class Npc {
 
   get zone(): ZoneId {
     return this.def.zone ?? "over";
+  }
+
+  /** what they will call out the next time you come by, so its recording can be ready; "" for those who call nothing */
+  get nextHail(): string {
+    const set = hailsOf(this.def.id, villageClock.hour);
+    return set ? set[this.hails % set.length] : "";
+  }
+
+  /** Call something out to you now, for this long. */
+  call(text: string, seconds: number) {
+    this.hail = text;
+    this.hailT = seconds;
+    this.hailRest = HAIL_REST;
   }
 
   /** a moment's action laid over the stop's own (The Second Bell: she lifts the bowl) */
@@ -281,10 +298,14 @@ export class Npc {
     let act: HumanAction = "none";
     let faceAt: number | undefined;
     const goHome = night && def.night && def.night !== "stay";
+    const chat = goHome ? null : this.chat;
     if (goHome) {
       const home = def.night as { x: number; z: number };
       tx = home.x;
       tz = home.z;
+    } else if (chat) {
+      tx = chat.x;
+      tz = chat.z;
     } else {
       const s = def.stops[this.i];
       tx = s.x;
@@ -298,11 +319,12 @@ export class Npc {
     // a greeting as you come by: once, then not again for a while. Not from the other side of the village at night.
     this.hailT -= dt;
     this.hailRest -= dt;
-    const lines = (isEvening(villageClock.hour) ? EVENING_HAILS : isMorning(villageClock.hour) ? MORNING_HAILS : isMidday(villageClock.hour) ? NOON_HAILS : HAILS)[def.id];
-    if (lines && visible && !night && !this.indoors && this.talkT <= 0 && dp < 5.5 && this.hailRest <= 0) {
-      this.hail = lines[this.hails++ % lines.length];
-      this.hailT = 3.6;
-      this.hailRest = HAIL_REST;
+    if (visible && !night && !this.indoors && !chat && this.talkT <= 0 && dp < 5.5 && this.hailRest <= 0) {
+      const line = this.nextHail;
+      if (line) {
+        this.hails++;
+        this.call(line, Math.max(3.6, 1.2 + line.length * 0.055));
+      } else this.hailRest = HAIL_REST; // somebody who never calls out: no need to ask every frame
     }
     if (this.hail && (this.hailT <= 0 || this.talkT > 0)) this.hail = "";
     // children call out on the run; everyone else stops and turns to you
@@ -310,7 +332,10 @@ export class Npc {
     if (this.talkT > 0) {
       this.talkT -= dt;
       this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
-      act = "talk";
+      act = this.quiet ? "none" : "talk";
+    } else if (chat?.to) {
+      this.faceYaw = Math.atan2(chat.to.x - this.x, chat.to.z - this.z);
+      act = chat.say ? "talk" : "none";
     } else if (greeting) {
       this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
       act = "talk";
@@ -318,7 +343,7 @@ export class Npc {
       if (dp > 1.3) move = npcMoveSpeed(def, d, !!goHome);
       act = "none";
       this.faceYaw = Math.atan2(tx - this.x, tz - this.z);
-    } else {
+    } else if (!chat) {
       if (goHome) this.indoors = true;
       this.faceYaw = faceAt ?? this.yaw;
       this.wait -= dt;
@@ -345,8 +370,8 @@ export class Npc {
         if (skipsAhead(d, dp)) {
           this.x = tx;
           this.z = tz;
-        } else if (!goHome) this.i = (this.i + 1) % def.stops.length;
-        else this.indoors = true;
+        } else if (goHome) this.indoors = true;
+        else if (!chat) this.i = (this.i + 1) % def.stops.length;
       }
       const nx = this.x + ((tx - this.x) / d) * move * dt;
       const nz = this.z + ((tz - this.z) / d) * move * dt;

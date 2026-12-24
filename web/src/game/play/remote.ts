@@ -90,7 +90,7 @@ function labelBoxes(overlay: Element) {
   return boxes;
 }
 /** the HUD a moved nameplate keeps out from behind, measured a few times a second */
-const HUD_PARTS = ".vm-vitals, .vm-party, .vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-home-toggle, .vm-home-entry, .vm-boss, .vm-compass, .vm-tracker";
+const HUD_PARTS = ".vm-vitals, .vm-party, .vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-caption, .vm-home-toggle, .vm-home-entry, .vm-boss, .vm-compass, .vm-tracker";
 let hud: Box[] = [],
   hudAt = -1;
 function hudBoxes(now: number) {

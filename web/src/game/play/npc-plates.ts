@@ -6,8 +6,8 @@
 export type Label = { id: string; x: number; y: number; z: number; name: string; role: string; say: string };
 
 const NEAR = 9, HEAR = 14;
-/** what a label must not lie under: touch buttons, the prompt, the hint card, the compass and the objective */
-const HUD = ".vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-home-toggle, .vm-compass, .vm-tracker";
+/** what a label must not lie under: touch buttons, the prompt, the hint card, the subtitles, the compass and the objective */
+const HUD = ".vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-caption, .vm-home-toggle, .vm-compass, .vm-tracker";
 
 /** Which labels to show, nearest first: `max` in all and at most two of them speaking. */
 export function pickLabels(all: Label[], me: { x: number; z: number }, max: number): { l: Label; d: number }[] {
@@ -66,6 +66,12 @@ export class NpcPlates {
 
   constructor(root: HTMLElement) {
     this.root = root;
+  }
+
+  /** Are this person's words there to be read, over their head? */
+  says(id: string): boolean {
+    const p = this.plates.get(id);
+    return !!p && p.picked && p.a > 0.3 && !!p.say.textContent;
   }
 
   update(

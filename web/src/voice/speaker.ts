@@ -11,7 +11,7 @@ export type Channel = "voice" | "boss";
 
 /** What the engine offers speech once sound is on. */
 export interface Desk {
-  ctx: ContextLike;
+  ctx: ContextLike & Pick<BaseAudioContext, "decodeAudioData">;
   /** past the compressor and the room: speech is already level, and squeezing it with the blows would pump it */
   out: NodeLike;
   /** into the shared reverb */

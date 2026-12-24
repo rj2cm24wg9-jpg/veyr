@@ -17,7 +17,7 @@ export interface Caption {
 }
 
 export interface CaptionSettings {
-  /** off; speech (the default); all: speech, and what the sounds around you are */
+  /** off: bosses only, whose lines always show; speech (the default): everyone; all: and what the sounds around you are */
   show: "off" | "speech" | "all";
   size: "s" | "m" | "l";
   /** a dark plate behind the words */
@@ -49,6 +49,14 @@ export function readSettings(raw: string | null): CaptionSettings {
   }
 }
 
+function stored(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null; // storage is switched off
+  }
+}
+
 type Listener = () => void;
 
 export class Captions {
@@ -63,7 +71,7 @@ export class Captions {
   };
   /** the same array until something changes, as React asks of a store */
   snapshot = (): readonly Caption[] => this.list;
-  settings = (): CaptionSettings => (this.set ??= readSettings(typeof localStorage === "undefined" ? null : localStorage.getItem(KEY)));
+  settings = (): CaptionSettings => (this.set ??= readSettings(stored()));
 
   change(part: Partial<CaptionSettings>): void {
     this.set = { ...this.settings(), ...part };
@@ -72,37 +80,44 @@ export class Captions {
     } catch {
       /* private browsing: the choice lasts for the visit */
     }
-    if (this.set.show === "off") this.list = [];
     this.tell();
+    this.keep((c) => this.wants(c.kind));
   }
 
-  /** Show a line; the number names it, so it can be taken down early. 0 when subtitles are off. */
+  /** Show a line; the number names it, so it can be taken down early. 0 when the player has not asked for its kind. */
   show(kind: CaptionKind, name: string, text: string, seconds: number, now: number): number {
-    const s = this.settings().show;
-    if (s === "off" || (kind === "sound" && s !== "all") || !text) return 0;
+    if (!text || !this.wants(kind)) return 0;
     const c: Caption = { id: this.next++, kind, name, text, until: now + seconds * 1000 };
-    // one line per speaker, and the oldest makes way
-    this.list = [...this.list.filter((x) => x.name !== name || x.kind !== kind), c].slice(-MOST);
+    // one line per speaker; with no room left the oldest makes way, and a boss's after anyone else's
+    const rest = this.list.filter((x) => x.name !== name || x.kind !== kind);
+    if (rest.length === MOST) rest.splice(Math.max(0, rest.findIndex((x) => x.kind !== "boss")), 1);
+    this.list = [...rest, c];
     this.tell();
     return c.id;
   }
 
   clear(id: number): void {
-    if (!id || !this.list.some((c) => c.id === id)) return;
-    this.list = this.list.filter((c) => c.id !== id);
-    this.tell();
+    this.keep((c) => c.id !== id);
   }
 
   /** Every frame: lines whose time is up go. */
   tick(now: number): void {
-    if (!this.list.length || this.list.every((c) => c.until > now)) return;
-    this.list = this.list.filter((c) => c.until > now);
-    this.tell();
+    this.keep((c) => c.until > now);
   }
 
   wipe(): void {
-    if (!this.list.length) return;
-    this.list = [];
+    this.keep(() => false);
+  }
+
+  /** A boss's words are part of the fight, so no setting takes them away. */
+  private wants(kind: CaptionKind): boolean {
+    const { show } = this.settings();
+    return kind === "boss" || show === "all" || (kind === "near" && show === "speech");
+  }
+
+  private keep(stays: (c: Caption) => boolean): void {
+    if (this.list.every(stays)) return;
+    this.list = this.list.filter(stays);
     this.tell();
   }
 

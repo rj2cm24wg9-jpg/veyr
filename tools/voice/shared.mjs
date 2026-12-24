@@ -1,0 +1,67 @@
+/**
+ * VOICE-01: what every tool here needs: where things are, who speaks, what has been recorded, and what a recording is
+ * made from. How it all fits together is in README.md.
+ */
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { lineKey, plain } from "../../web/src/voice/key.ts";
+
+/** a path from the repository root, wherever the tool is run from */
+export const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
+const json = (path) => JSON.parse(readFileSync(at(path), "utf8"));
+
+export const MODEL = "eleven_v4";
+
+/** Who speaks, by speaker id. */
+export const CAST = json("tools/voice/cast.json");
+
+/** Everything recorded. A recording is one line of the file, so two branches that both record can be merged. */
+export const readManifest = () => json("tools/voice/manifest.json");
+export function writeManifest(rows) {
+  const by = (r) => `${r.who}/${r.key}`;
+  const sorted = [...rows].sort((a, b) => (by(a) < by(b) ? -1 : 1));
+  writeFileSync(at("tools/voice/manifest.json"), sorted.length ? `[\n${sorted.map((r) => JSON.stringify(r)).join(",\n")}\n]\n` : "[]\n");
+  return sorted;
+}
+export const recorded = (rows) => new Map(rows.map((r) => [`${r.who}/${r.key}`, r]));
+
+/** How lines are to be said, one file a person: speaker id -> the line as shown -> the same line, directed. */
+export function readDelivery() {
+  const dir = at("tools/voice/delivery/");
+  return Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith(".json")).sort().map((f) => [f.slice(0, -5), JSON.parse(readFileSync(dir + f, "utf8"))]));
+}
+const directed = new Map(Object.entries(readDelivery()).flatMap(([who, lines]) => Object.entries(lines).map(([text, how]) => [`${who}/${lineKey(who, text)}`, how])));
+
+/** What the voice is given: the line as directed, or else as written, behind the accent direction if this person has one. */
+export const promptOf = (who, text) => plain(`${CAST[who].tag} ${directed.get(`${who}/${lineKey(who, text)}`) ?? text}`);
+
+/** The mark of everything a take is made from: other words, direction, voice, model or settings are another recording. */
+export const hashOf = ({ text, prompt, voice_id, model, settings }) =>
+  createHash("sha256").update(JSON.stringify([plain(text), prompt, voice_id, model, settings.stability, settings.similarity])).digest("hex").slice(0, 16);
+
+/** The options of every tool that picks lines, and the lines they pick. */
+export const PICK = { who: { type: "string" }, place: { type: "string" } };
+export const picks = (o) => (l) => (!o.who || o.who === l.who) && (!o.place || o.place === l.place);
+
+export const isMain = (url) => !!process.argv[1] && fileURLToPath(url) === process.argv[1];
+export function args(options, allowPositionals = false) {
+  try {
+    return parseArgs({ options, allowPositionals });
+  } catch (e) {
+    return stop(e.message);
+  }
+}
+/** Something only a person can put right: say what, and do nothing. */
+export function stop(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+export const count = (n) => n.toLocaleString("en-GB");
+/** Rows of text in columns; the ones numbered in `right` are numbers. */
+export function table(rows, right) {
+  const wide = rows[0].map((_, i) => Math.max(...rows.map((r) => r[i].length)));
+  for (const r of rows) console.log(r.map((c, i) => (right.includes(i) ? c.padStart(wide[i]) : c.padEnd(wide[i]))).join("  ").trimEnd());
+}

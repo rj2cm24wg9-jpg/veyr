@@ -168,7 +168,7 @@ export function warmthCard() {
     if (bars) {
       card.style.left = `${bars.left - at.left}px`;
       card.style.width = `${bars.width}px`;
-      const boxes = [...document.querySelectorAll(".vm-objective,.vm-top > *,.vm-meal,.vm-guard-read,.vm-tip,.vm-toast,.vm-icon,.vm-minimap")].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
+      const boxes = [...document.querySelectorAll(".vm-objective,.vm-top > *,.vm-meal,.vm-guard-read,.vm-tip,.vm-toast,.vm-caption,.vm-icon,.vm-minimap")].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
       card.style.top = `${clearOf(boxes, bars.left, bars.width, bars.bottom + 5, card.offsetHeight) - at.top}px`;
     }
     gone = setTimeout(() => { card?.remove(); was = ""; }, 2500);

@@ -19,7 +19,7 @@ class Village implements Stage {
   hushed = 0;
   seconds = 2;
   constructor(at: Record<string, Spot>) {
-    for (const [id, p] of Object.entries(at)) this.people.set(id, { ...p, free: true, to: null });
+    for (const [id, p] of Object.entries(at)) this.people.set(id, { ...p, free: true, pace: 1.4, to: null });
   }
   body(id: string) { return this.people.get(id) ?? null; }
   stop(id: string, i: number) { return ROUNDS[id]?.[i] ?? null; }
@@ -34,7 +34,7 @@ class Village implements Stage {
       if (p.to === null || this.held.has(id)) continue;
       const t = p.to, d = Math.hypot(t.x - p.x, t.z - p.z);
       if (d < 0.1) continue;
-      const k = Math.min(1, (1.4 * dt) / d);
+      const k = Math.min(1, (p.pace * dt) / d);
       p.x += (t.x - p.x) * k;
       p.z += (t.z - p.z) * k;
     }
@@ -108,7 +108,7 @@ describe("it stops", () => {
     const b = new Banter([TWO], [], stream());
     const v = new Village({ a: { x: 0, z: 0 }, b: { x: 2, z: 0 } });
     while (v.said.length < 2) run(b, v, 0.1);
-    assert.ok(b.involves("a") && b.involves("b") && !b.involves("c"));
+    assert.equal(b.playing, "two");
     return { b, v };
   };
   it("when you speak to one of them", () => {
@@ -162,6 +162,13 @@ describe("choosing", () => {
     w.people.get("a")!.free = false;
     run(busy, w, 60);
     assert.deepEqual(w.said, []);
+  });
+  it("does not ask somebody over who could not get there in time", () => {
+    const b = new Banter([TWO], [], stream()), v = near();
+    Object.assign(v.people.get("b")!, { x: 26, pace: 0.7 });
+    run(b, v, 60);
+    assert.equal(b.state.on, "rest");
+    assert.deepEqual(v.said, []);
   });
   it("joins in with a scene another player has started, and does not announce it again", () => {
     const b = new Banter([TWO], ["two"], stream());

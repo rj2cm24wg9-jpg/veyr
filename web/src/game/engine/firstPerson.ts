@@ -4,6 +4,7 @@ import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
 import { tag } from "./tag.ts";
 import type { Family } from "../data/items.ts";
 import { GuardView } from "../combat/blocking.ts";
+import type { HandKit } from "./people-hands.ts";
 
 type Ring = [x: number, y: number, z: number, width: number, height: number];
 
@@ -90,6 +91,7 @@ export class FirstPerson {
   private right = new THREE.Group();
   private armL: THREE.Mesh;
   private armR: THREE.Mesh;
+  private kit?: HandKit;
   private weapon = new THREE.Group();
   private shield = new THREE.Group();
   private source: THREE.Object3D | null = null;
@@ -223,6 +225,15 @@ export class FirstPerson {
     this.shield.visible = !bow;
   }
 
+  /** The chosen person's own hands take the place of the sculpted ones, which are there from the first frame. */
+  wear(kit: HandKit) {
+    this.kit?.dispose();
+    this.kit = kit;
+    for (const o of [this.left.children[0], this.right.children[0], this.armL, this.armR]) o.visible = false;
+    this.scene.add(kit.root);
+    this.right.add(this.right.userData.ring = kit.ring);
+  }
+
   deflect() { this.parry = 1; }
   lower() { this.ready = this.guard = this.parry = this.sway = 0; }
 
@@ -289,10 +300,14 @@ export class FirstPerson {
       .2 - rightHit * .31 - .18 * narrow, .18 - .115 * narrow + (backhand ? -1 : 1) * (prep * -.62 + (arc ? 1.12 : .22) * rightHit) + guard * .67);
     this.weapon.rotation.set(bow ? 0 : -.32, bow ? Math.PI : tool ? -.6 : .28, 0);
     if (this.arrow) this.arrow.visible = false;
-    if (bow && this.string.visible) this.drawBow(pull, p.holding || (swing && t < peak));
+    const nocked = p.holding || (swing && t < peak);
+    if (bow && this.string.visible) this.drawBow(pull, nocked);
     this.guardView.pose(p, parry, dt, side, narrow, reduced);
-    this.reach(this.left, this.armL, -1);
-    this.reach(this.right, this.armR, 1);
+    if (this.kit) this.kit.pose(this.left, this.right, this.weapon, this.shield, punch, nocked, this.camera, reduced ? 1 : k);
+    else {
+      this.reach(this.left, this.armL, -1);
+      this.reach(this.right, this.armR, 1);
+    }
   }
 
   draw(renderer: THREE.WebGLRenderer, world: THREE.Scene, camera: THREE.Camera, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight) {
@@ -321,6 +336,7 @@ export class FirstPerson {
     this.sleeve.dispose();
     this.material.dispose();
     this.guardView.dispose();
+    this.kit?.dispose();
     this.scene.clear();
   }
 }

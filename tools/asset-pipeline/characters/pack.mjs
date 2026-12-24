@@ -1,8 +1,9 @@
 // Game-ready packing for the character pipeline.
 //   node characters/pack.mjs <in.glb> <out stem> --kind person|armour
 // Writes <stem>.glb (full detail) and <stem>_lod1.glb (the light version for the Low tier and for people further off).
-// Positions sit on a fixed 1/16384 m grid, so a garment, its morph for one person and that person's body can be added up
-// as whole numbers without unpacking. One morph target per person, KTX2 textures, meshopt.
+// Positions sit on a fixed 1/12288 m grid (0.08 mm, reaching 2.66 m: a plumed helm on the tallest person needs 2.2), so a
+// garment, its morph for one person and that person's body can be added up as whole numbers without unpacking.
+// One morph target per person, KTX2 textures, meshopt.
 import { statSync } from "node:fs";
 import sharp from "sharp";
 import { NodeIO } from "@gltf-transform/core";
@@ -12,7 +13,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const [src, stem] = process.argv.slice(2), kind = arg("kind", "armour");
-export const UNIT = 1 / 16384;
+export const UNIT = 1 / 12288;
 // triangles per group of sections that are always shown together: full detail, light version
 const BUDGET = {
   person: [[[0, 1, 5], 4300, 1500], [[2, 3], 1700, 640], [[4], 260, 96], [[10, 11, 12, 13], 2500, 1050], [[30, 31, 32], 800, 380], [[40, 41], 1300, 560], [[50], 3300, 1400], [[51], 1600, 700], [[52], 120, 60], [[53], 110, 40]],
@@ -35,10 +36,11 @@ async function pack(level, dst) {
   for (const node of root.listNodes()) {
     const mesh = node.getMesh(); if (!mesh) continue;
     const prim = mesh.listPrimitives()[0], sem = prim.listSemantics(), get = (s) => prim.getAttribute(s).getArray();
-    const pos = get("POSITION"), nor = get("NORMAL"), uv = get("TEXCOORD_0"), sec = get("_SECTION"), n = pos.length / 3, index = Uint32Array.from(prim.getIndices().getArray());
+    const pos = get("POSITION"), nor = get("NORMAL"), uv = get("TEXCOORD_0"), sec = get("_SECTION"), n = pos.length / 3; let index = Uint32Array.from(prim.getIndices().getArray());
     if (mesh.getName() === "hair") hairUv = { uv: uv.slice(), sec: sec.slice(), index };
     const at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
     if (mesh.getName() === "body") tuck(pos, nor, sec, index, neck(root));
+    if (kind === "armour") index = shorn(pos, index);
     const kept = [], group = (secs) => { const ix = []; for (let t = 0; t < index.length; t += 3) if (secs.includes(Math.round(sec[index[t]]))) ix.push(index[t], index[t + 1], index[t + 2]); return Uint32Array.from(ix); };
     const spare = (s) => { const b = BUDGET.find(([l]) => l[0] === s); return b ? Math.max(0, b[1 + level] - group(b[0]).length / 3) : 0; };
     for (const [secs, ...want] of BUDGET) {
@@ -53,7 +55,7 @@ async function pack(level, dst) {
     // one compact vertex buffer in drawing order
     const order = Uint32Array.from(kept), [remap, used] = MeshoptEncoder.reorderMesh(order, true, true);
     const pick = (a, k, T, f = (x) => x) => { const r = new T(used * k); for (let v = 0; v < n; v++) if (remap[v] !== 0xffffffff) for (let c = 0; c < k; c++) r[remap[v] * k + c] = f(a[v * k + c]); return r; };
-    const q = (x) => Math.max(-32767, Math.min(32767, Math.round(x / UNIT))), acc = (a, type, norm = false) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(a).setNormalized(norm);
+    const q = (x) => { const v = Math.round(x / UNIT); if (Math.abs(v) > 32767) throw new Error(`${x} m does not fit the grid`); return v; }, acc = (a, type, norm = false) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(a).setNormalized(norm);
     const next = { POSITION: acc(pick(pos, 3, Int16Array, q), "VEC3"), NORMAL: acc(pick(nor, 3, Int8Array, (x) => Math.round(x * 127)), "VEC3", true), TEXCOORD_0: acc(pick(uv, 2, Uint16Array, (x) => Math.round(Math.max(0, Math.min(1, x)) * 65535)), "VEC2", true),
       JOINTS_0: acc(pick(get("JOINTS_0"), 4, Uint8Array), "VEC4"), WEIGHTS_0: acc(weights(pick(get("WEIGHTS_0"), 4, Float32Array)), "VEC4", true), _SECTION: acc(pick(sec, 1, Uint8Array, Math.round), "SCALAR") };
     const names = mesh.getExtras().targetNames ?? [], fresh = doc.createPrimitive().setMaterial(prim.getMaterial()).setIndices(acc(used < 65536 ? Uint16Array.from(order) : order, "SCALAR"));
@@ -90,11 +92,33 @@ function tuck(pos, nor, sec, index, [ny, nz]) {
     if (Math.round(sec[i]) !== 5) continue;
     const p = [0, 1, 2].map((c) => pos[i * 3 + c]), out = Math.hypot(p[0], p[2] - nz);
     let d = 1, near = 0; for (const j of line) { const q = Math.hypot(p[0] - pos[j * 3], p[1] - pos[j * 3 + 1], p[2] - pos[j * 3 + 2]); if (q < d) { d = q; near = j; } }
-    // inside the neckline is what shows: nearer the neck than the cloth's edge there
-    if (out <= Math.hypot(pos[near * 3], pos[near * 3 + 2] - nz) || p[1] > pos[near * 3 + 1] + 0.012) continue;
+    // what shows is above the cloth's edge or, in front, nearer the neck than it; down the back everything below the edge is covered
+    if (p[1] > pos[near * 3 + 1] + (p[2] < nz ? 0.002 : 0.012) || (p[2] >= nz && out <= Math.hypot(pos[near * 3], pos[near * 3 + 2] - nz))) continue;
     const k = Math.min(1, d / 0.035), by = 0.016 * k * k * (3 - 2 * k);
     for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * by;
   }
+}
+
+/** Without the threads and shreds a scanned figure leaves behind: slivers that hang on by one edge, and small scraps that stand off the rest. */
+function shorn(pos, index) {
+  const at = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const area = (a, b, c) => { const l = [far(a, b), far(b, c), far(c, a)], s = (l[0] + l[1] + l[2]) / 2; return [Math.sqrt(Math.max(0, s * (s - l[0]) * (s - l[1]) * (s - l[2]))), Math.max(...l)]; };
+  const size = [], tris = [], key = (i) => at(i).map((x) => Math.round(x * 5000)).join(), side = (t, e) => [key(index[t + e]), key(index[t + ((e + 1) % 3)])].sort().join("|"), used = new Map(), thin = [];
+  for (let t = 0; t < index.length; t += 3) for (let e = 0; e < 3; e++) used.set(side(t, e), (used.get(side(t, e)) ?? 0) + 1);
+  for (let t = 0; t < index.length; t += 3) { const [a, long] = area(at(index[t]), at(index[t + 1]), at(index[t + 2])); if (long > 0.04 && (2 * a) / long < 0.0035) thin.push(t); }
+  // a thin triangle inside a closed surface stays: without it the surface has a crack
+  const gone = new Set(); for (let more = true; more; ) { more = false; for (const t of thin) if (!gone.has(t) && [0, 1, 2].filter((e) => used.get(side(t, e)) > 1).length < 2) { gone.add(t); more = true; for (let e = 0; e < 3; e++) used.set(side(t, e), used.get(side(t, e)) - 1); } }
+  for (let t = 0; t < index.length; t += 3) if (!gone.has(t)) { tris.push(t); size.push(area(at(index[t]), at(index[t + 1]), at(index[t + 2]))[0]); }
+  const id = new Map(), up = []; const node = (i) => { const k = key(i); if (!id.has(k)) { id.set(k, up.length); up.push(up.length); } return id.get(k); };
+  const find = (x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; };
+  for (const t of tris) { const a = find(node(index[t])); for (const k of [1, 2]) up[find(node(index[t + k]))] = a; }
+  const parts = new Map(); tris.forEach((t, n) => { const c = find(node(index[t])), p = parts.get(c) ?? { area: 0, tris: [] }; p.area += size[n]; p.tris.push(t); parts.set(c, p); });
+  const cell = (p) => p.map((x) => Math.floor(x / 0.025)), solid = new Set(), whole = [...parts.values()].filter((p) => p.area > 0.003), scraps = [...parts.values()].filter((p) => p.area <= 0.003);
+  for (const p of whole) for (const t of p.tris) for (let k = 0; k < 3; k++) solid.add(cell(at(index[t + k])).join());
+  const near = (p) => { const [x, y, z] = cell(p); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) if (solid.has([x + a, y + b, z + c].join())) return true; return false; };
+  const keep = [...whole, ...scraps.filter((p) => p.tris.every((t) => [0, 1, 2].every((k) => near(at(index[t + k])))))].flatMap((p) => p.tris).sort((a, b) => a - b);
+  console.log(`  shorn: ${index.length / 3 - keep.length} of ${index.length / 3} triangles`);
+  return Uint32Array.from(keep.flatMap((t) => [index[t], index[t + 1], index[t + 2]]));
 }
 
 function weights(w) {

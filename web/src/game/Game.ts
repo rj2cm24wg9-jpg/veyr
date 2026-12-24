@@ -171,6 +171,8 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { loadGobkit } from "./play/gobkit";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 import type { Dressed } from "./engine/people";
+import type { Hall } from "./engine/hall";
+import type { PersonId } from "./cast";
 import { suitCode } from "./play/wardrobe";
 
 // ------------------------------------------------------------------ public types
@@ -337,12 +339,19 @@ export type Press =
 export type GameApi = {
   dispose: () => void;
   subscribe: (fn: (h: Hud) => void) => () => void;
+  /** Creation: the five people stand in the hall (engine/hall.ts), the one `look` describes in front. */
   create: (look: Look) => void;
+  /** Creation: another person, or other colours. */
   preview: (look: Look) => void;
-  /** Character selection: show this character's live model (look + equipped gear) on the title scene. */
+  /** Character selection: show this character's live model (look + equipped gear) in the hall. */
   previewCharacter: (look: Look, items: StackJson[]) => void;
-  /** Turn the previewed character, in radians (drag on the selection screen). */
+  /** Turn the person in front, in radians (drag on either screen). */
   spinPreview: (dx: number) => void;
+  /** Either screen: how close the camera is, 0 the whole figure to 1 the face, and the part of the window no panel covers
+   *  (left, top, right, bottom, each 0..1), which the person is framed in. */
+  viewPreview: (zoom: number, free: [number, number, number, number]) => void;
+  /** Creation: who stands at this point of the window, in CSS pixels. */
+  personAt: (x: number, y: number) => PersonId | null;
   toTitle: () => void;
   cancelMouse: (attack: boolean, block: boolean) => void;
   setStick: (x: number, y: number) => void;
@@ -638,7 +647,30 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const grassProjection = new THREE.Matrix4();
   const mobView = new THREE.Frustum(), mobViewM = new THREE.Matrix4(), mobBall = new THREE.Sphere(new THREE.Vector3(), 6);
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
+  /** the hall where people are chosen, drawn instead of the world on the creation and selection screens */
+  let hall: Hall | null = null, hallAsk = 0, hallView: [number, [number, number, number, number]] = [0, [0, 0, 1, 1]];
+  const inHall = (use: (h: Hall) => void) => {
+    const ask = ++hallAsk;
+    if (hall) return use(hall);
+    // should it not load, the person stands in Hearthfen as they always did
+    void import("./engine/hall").then((m) => {
+      if (ask !== hallAsk) return;
+      hall = new m.Hall(renderer, () => quality);
+      hall.view(...hallView);
+      use(hall);
+    }).catch(() => {});
+  };
   const draw = (rdt: number) => {
+    if (hall && (mode === "create" || mode === "select")) {
+      passCounter.begin();
+      hall.draw(rdt, canvas.clientWidth, canvas.clientHeight);
+      passCounter.end();
+      return;
+    }
+    if (hall && mode === "play") {
+      hall.dispose();
+      hall = null;
+    }
     if (quality === "medium" && world) {
       camera.updateMatrixWorld();
       grassView.frustum.setFromProjectionMatrix(grassProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -9509,13 +9541,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.z = -1.2;
       P.yaw = 2.35;
       setZone("over");
+      items = [];
       buildPlayer();
       P.y = world ? world.groundAt(P.x, P.z) : 0;
+      inHall((h) => h.cast(l));
       push();
     },
     preview(l) {
       look = l;
-      buildPlayer();
+      if (hall) hall.cast(l);
+      else buildPlayer();
     },
     previewCharacter(l, list) {
       // Selection screen: the character stands on the title scene in their own
@@ -9533,14 +9568,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       items = list.map((s) => ({ uid: s.uid, def: s.def, count: s.count, equipped: s.equipped, mod: s.mod ?? null }));
       buildPlayer();
       P.y = world ? world.groundAt(P.x, P.z) : 0;
+      inHall((h) => h.guest(l, equippedDefs()));
       push();
     },
     spinPreview(dx) {
-      if (mode !== "select") return;
-      previewSpin = (previewSpin + dx) % (Math.PI * 2);
+      hall?.turn(dx);
+      if (mode === "select") previewSpin = (previewSpin + dx) % (Math.PI * 2);
     },
+    viewPreview(zoom, free) {
+      hallView = [zoom, free];
+      hall?.view(zoom, free);
+    },
+    personAt: (x, y) => hall?.at(x, y) ?? null,
     toTitle() {
       leaveOnline();
+      hallAsk++;
       previewSpin = 0;
       mode = "title";
       talk = null;

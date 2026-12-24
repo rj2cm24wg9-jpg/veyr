@@ -533,49 +533,365 @@ input {
   color: var(--bone);
   box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.5);
 }
-.vm-swatches {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.vm-swatches button {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--r-round);
-  border: 2px solid rgba(var(--shade-rgb), 0.4);
-}
-.vm-swatches button.on {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35);
-}
-
-/* ------------------------------------------------ creator */
+/* ------------------------------------------------ the hall: who you are, and your saved characters (ui/HallStage.tsx) */
 .vm-creator {
+  --column: clamp(330px, 43vw, 400px);
+  --edge: calc(var(--column) + var(--sp-5) + var(--sal));
   position: absolute;
   inset: 0;
   z-index: 20;
   display: flex;
-  padding: calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal));
-  background: linear-gradient(90deg, rgba(12, 10, 8, 0.8) 0%, rgba(12, 10, 8, 0.55) 38%, rgba(12, 10, 8, 0) 58%);
+  /* the column keeps one height for its heading on both screens, whatever is under it */
+  padding: max(calc(var(--sp-4) + var(--sat)), calc((100vh - 740px) / 2)) calc(var(--sp-4) + var(--sar)) calc(var(--sp-4) + var(--sab)) calc(var(--sp-5) + var(--sal));
+  background: linear-gradient(90deg, rgba(12, 10, 8, 0.9) 0, rgba(12, 10, 8, 0.85) var(--edge), rgba(12, 10, 8, 0) calc(var(--edge) * 1.3));
+  /* drags on the open hall turn the person in front; the panel keeps its own scrolling */
+  touch-action: none;
+  cursor: grab;
+}
+.vm-creator:active {
+  cursor: grabbing;
 }
 .vm-creator-panel {
-  width: min(360px, 52vw);
+  width: var(--column);
   height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  touch-action: pan-y;
+  cursor: auto;
+}
+.vm-creator :is(.vm-creator-body, .vm-select-cards) {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-3);
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
+  scrollbar-width: none;
+  /* room for focus rings and the marker on the rail, which the scroll edge would cut */
+  margin: 0 calc(-1 * var(--sp-2));
+  padding: var(--sp-1) var(--sp-2) var(--sp-5);
+  /* what lies further down fades out rather than being cut */
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - var(--sp-5)), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - var(--sp-5)), transparent);
+}
+.vm-creator .vm-sub {
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* one of several: a thin rail, and a gold lozenge riding on it at the one chosen */
+.vm-people,
+.vm-select-cards {
+  position: relative;
+}
+.vm-people {
+  display: grid;
+  border-left: 1px solid rgba(var(--gold-rgb), 0.3);
+}
+.vm-people button {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: 50px;
+  padding: 0 0 0 var(--sp-4);
+  text-align: left;
+  color: var(--muted);
+  transition: color var(--t-fast);
+}
+.vm-people b {
+  font-family: var(--font-display);
+  font-size: var(--fs-h4);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: var(--bone);
+}
+.vm-people i {
+  font-style: normal;
+}
+.vm-people span {
+  font-size: var(--fs-body-s);
+}
+.vm-people .on b {
+  font-size: var(--fs-h3);
+  color: #f3dca0;
+}
+.vm-people .on span {
+  color: var(--gold);
+}
+.vm-people .on::before,
+.vm-view .on::before,
+.vm-select .vm-card.sel::before {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(var(--gold-rgb), 0.7);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.vm-people .on::before {
+  left: -0.5px;
+  top: 50%;
+}
+.vm-person {
+  color: var(--bone);
+  font-size: var(--fs-lead);
+  line-height: 1.45;
+}
+.vm-person h3 {
+  display: none;
+}
+
+/* colours are lozenges, as on a shield; the button round each is a full finger wide */
+.vm-creator .vm-creator-body .vm-field {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0;
+}
+.vm-creator .vm-field label {
+  font-family: var(--font-body);
+  font-size: var(--fs-body-l);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--bone);
+}
+.vm-creator-body .vm-field + .vm-field {
+  margin-top: calc(-1 * var(--sp-3));
+}
+.vm-swatches {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 6px 6px 12px;
+  flex-wrap: wrap;
+}
+.vm-swatches button {
+  position: relative;
+  width: var(--hit);
+  height: var(--hit);
+}
+.vm-swatches button::before {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  transform: rotate(45deg);
+  background: currentColor;
+  box-shadow: 0 0 0 1px rgba(var(--parch-rgb), 0.4);
+}
+.vm-swatches button.on::before {
+  box-shadow: 0 0 0 3px #15110e, 0 0 0 5px var(--gold);
+}
+
+.vm-creator-foot {
+  display: grid;
+  gap: var(--sp-3);
+}
+.vm-creator-foot .vm-field {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.vm-creator-foot .vm-field input {
+  height: var(--hit);
+  padding: 0 var(--sp-1);
+  border: 0;
+  border-bottom: 1px solid rgba(var(--gold-rgb), 0.6);
+  border-radius: 0;
+  background: none;
+  font: 500 18px var(--display);
+  letter-spacing: 0.03em;
+}
+.vm-creator-foot .vm-field input::placeholder {
+  font: 16px var(--body);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.vm-creator-foot .vm-field input:focus {
+  outline: 0;
+  border-bottom-color: var(--c-focus);
+  box-shadow: 0 1px 0 var(--c-focus);
 }
 .vm-creator-actions {
   display: flex;
-  gap: 10px;
-  margin-top: 4px;
+  gap: var(--sp-3);
 }
-.vm-creator-actions .vm-mbtn {
+.vm-creator .vm-mbtn {
   align-items: center;
+  min-height: var(--hit);
+}
+.vm-creator-actions .primary {
+  flex: 1;
+}
+.vm-creator :is(.vm-people button, .vm-swatches button, .vm-view button, .vm-card):focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: -2px;
+}
+
+/* how close to stand: at the corner of the open hall */
+.vm-view {
+  position: absolute;
+  right: calc(var(--sp-4) + var(--sar));
+  bottom: calc(var(--sp-4) + var(--sab));
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  background: rgba(12, 10, 8, 0.72);
+  color: var(--muted);
+  font-size: var(--fs-body-s);
+  cursor: auto;
+}
+.vm-view button {
+  position: relative;
+  min-height: var(--hit);
+  padding: 0 var(--sp-1);
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--bone);
+}
+.vm-view .on {
+  color: #f3dca0;
+}
+.vm-view .on::before {
+  left: 50%;
+  bottom: -1px;
+}
+
+/* a saved character: who, where, and what they carry */
+.vm-select .vm-panel-head h2 small {
+  display: block;
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.vm-select .vm-select-cards {
+  gap: 0;
+}
+.vm-select .vm-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--sp-3);
+  align-items: center;
+  margin: 0;
+  padding: var(--sp-3) 0 var(--sp-3) var(--sp-4);
+  border: 0;
+  border-left: 1px solid rgba(var(--gold-rgb), 0.3);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.vm-select .vm-card.sel::before {
+  left: -0.5px;
+  top: 24px;
+}
+.vm-select .vm-card-main b {
+  font-size: var(--fs-h4);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+.vm-select .vm-card.sel .vm-card-main b {
+  color: #f3dca0;
+}
+.vm-select .vm-card-main span {
+  font-size: var(--fs-body);
+  color: var(--bone);
+}
+.vm-select .vm-card-main small {
+  font-size: var(--fs-body-s);
+  line-height: 1.35;
+  color: var(--muted);
+}
+.vm-select .vm-card-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.vm-select .vm-savefile {
+  margin: 0;
+  opacity: 1;
+}
+
+/* no height for five names with their roles: the short names side by side, and the one chosen written out below */
+@media (orientation: portrait), (max-height: 740px) {
+  .vm-people {
+    grid-template-columns: repeat(5, 1fr);
+    border-left: 0;
+    border-bottom: 1px solid rgba(var(--gold-rgb), 0.3);
+  }
+  .vm-people button {
+    min-height: var(--hit);
+    padding: 0;
+    text-align: center;
+  }
+  .vm-people :is(b, .on b) {
+    font-size: var(--fs-body-l);
+    letter-spacing: 0;
+  }
+  .vm-people :is(i, span) {
+    display: none;
+  }
+  .vm-people .on::before {
+    left: 50%;
+    top: auto;
+    bottom: -9px;
+  }
+  .vm-person h3 {
+    display: block;
+    font-family: var(--font-display);
+    font-size: var(--fs-h3);
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: 0.03em;
+    color: #f3dca0;
+  }
+  .vm-person h3 span {
+    display: block;
+    margin: 2px 0 var(--sp-1);
+    font-family: var(--font-body);
+    font-size: var(--fs-body);
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--gold);
+  }
+}
+
+/* a phone on its side: the name and the buttons share a line */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vm-creator {
+    --column: clamp(330px, 43vw, 380px);
+    padding-block: calc(var(--sp-2) + var(--sat)) calc(var(--sp-2) + var(--sab));
+    padding-left: calc(var(--sp-4) + var(--sal));
+  }
+  .vm-creator-panel {
+    gap: var(--sp-2);
+  }
+}
+
+/* upright: the people above, a sheet below, and the heading over the hall */
+@media (orientation: portrait) {
+  .vm-creator {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 calc(var(--sp-4) + var(--sar)) calc(var(--sp-3) + var(--sab)) calc(var(--sp-4) + var(--sal));
+    background: linear-gradient(0deg, rgba(12, 10, 8, 0.94) 0, rgba(12, 10, 8, 0.86) 54%, rgba(12, 10, 8, 0) 66%), linear-gradient(180deg, rgba(12, 10, 8, 0.85) 0, rgba(12, 10, 8, 0) 110px);
+  }
+  .vm-creator-panel {
+    width: min(100%, 560px);
+    height: 54%;
+  }
+  .vm-creator .vm-panel-head {
+    position: absolute;
+    top: calc(var(--sp-2) + var(--sat));
+    left: calc(var(--sp-4) + var(--sal));
+    right: calc(var(--sp-4) + var(--sar));
+  }
+  .vm-view {
+    bottom: calc(54% + var(--sp-4));
+  }
 }
 
 /* ------------------------------------------------ hud */
@@ -2317,14 +2633,6 @@ input {
   .vm-menu {
     width: 80vw;
   }
-  .vm-creator {
-    background: linear-gradient(0deg, rgba(12, 10, 8, 0.88) 0%, rgba(12, 10, 8, 0.4) 55%, rgba(12, 10, 8, 0) 70%);
-    align-items: flex-end;
-  }
-  .vm-creator-panel {
-    width: 100%;
-    height: 56%;
-  }
 }
 @media (max-height: 380px) {
   .vm-panel {
@@ -2609,37 +2917,6 @@ input {
   font-weight: 600;
 }
 
-/* ------------------------------------------------ character selection (CHARSELECT-01) */
-.vm-select {
-  /* drags on the empty half turn the hero; the panel keeps its own scrolling */
-  touch-action: none;
-}
-.vm-select-panel {
-  /* room for the card rows; portrait keeps the creator's bottom-sheet rule */
-  gap: 12px;
-}
-@media (orientation: landscape) {
-  .vm-select-panel {
-    width: min(400px, 56vw);
-  }
-}
-.vm-select-cards {
-  max-height: none;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.vm-card.sel {
-  border-color: var(--gold);
-  background: rgba(var(--gold-rgb), 0.12);
-  box-shadow: 0 0 0 1px rgba(var(--gold-rgb), 0.45), 0 8px 24px rgba(0, 0, 0, 0.35);
-  cursor: pointer;
-}
-.vm-card.sel .vm-card-main b {
-  color: var(--gold);
-}
-.vm-card {
-  cursor: pointer;
-}
 .vm-wait {
   padding: 26px 0 30px;
   text-align: center;

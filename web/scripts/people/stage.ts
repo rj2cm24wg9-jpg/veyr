@@ -26,7 +26,7 @@ renderer.setPixelRatio(1);
 // a warm low sun, a cool sky and a dim image light, about as strong as the game's
 const scene = new THREE.Scene();
 const sun = new THREE.DirectionalLight(0xffe2b8, 2.6), hemi = new THREE.HemisphereLight(0xa9b6d8, 0x4a3d33, 1.25), rim = new THREE.DirectionalLight(0x8fa4ff, 0.7);
-sun.position.set(-2.2, 3.4, 3); rim.position.set(2.5, 2.2, -3);
+sun.position.set(-2.2, 3.4, 3); rim.position.set(2.5, 2.6, -3);
 scene.add(sun, hemi, rim);
 {
   const sky = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 12), c: number[] = [], up = new THREE.Color(0x8ea2c8), side = new THREE.Color(0xe8c89a), low = new THREE.Color(0x3a322c);
@@ -80,5 +80,5 @@ async function show(job: Job) {
   }
   return out;
 }
-(window as unknown as { stage: unknown }).stage = { show, loading: peopleLoading };
+(window as unknown as { stage: unknown }).stage = { show, one, THREE, loading: peopleLoading };
 document.title = "ready";

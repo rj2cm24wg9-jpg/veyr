@@ -16,6 +16,8 @@ const model = (tris) => ({ kind: "model", ext: [".glb"], tris, edge: EDGE });
 export const CLASSES = {
   hero_character: model(16000), npc: model(12000), creature: model(12000), boss: model(35000),
   kit_piece: model(1500), hero_prop: model(3000), rock: model(5000), tree: model(10000),
+  // a suit someone wears, of head, chest, hands, legs and feet; not in that table: it is drawn instead of the body it covers
+  worn_armour: model(13000),
   impostor: { kind: "impostor", ext: [".glb", ".ktx2"], edge: EDGE },
   texture: { kind: "texture", ext: [".ktx2"], edge: EDGE },
   ui_art: { kind: "image", ext: [".webp", ".png", ".jpg", ".jpeg", ".avif", ".svg"], edge: EDGE },

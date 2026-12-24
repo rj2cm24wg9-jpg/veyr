@@ -42,6 +42,7 @@ Do not add the file to `ASSET_GATE_EXCEPTIONS.json`. If the gate fails, fix the 
 | `hero_prop` | `.glb` | 3,000 |
 | `rock` | `.glb` | 5,000 |
 | `tree` | `.glb` | 10,000 |
+| `worn_armour` | `.glb` | 13,000 |
 | `impostor` | `.glb`, `.ktx2` | lighter than LOD2 |
 | `texture` | `.ktx2` | — |
 | `ui_art`, `app_icon` | web images | — |
@@ -49,6 +50,8 @@ Do not add the file to `ASSET_GATE_EXCEPTIONS.json`. If the gate fails, fix the 
 | `app_file` | `.webmanifest`, `.js`, `.json`, `.txt`, `.xml` | — |
 
 A new class or format is added in `CLASSES` in the script, in the pull request that needs it.
+
+`worn_armour` is a full suit that a person wears (`Docs/art/CHARACTER_PIPELINE.md`). It is not in the plan's §7 table. It has a limit of its own because it is drawn instead of the body it covers, not on top of it; its textures follow the same rules as those of `hero_character`.
 
 ## What the gate does not check
 

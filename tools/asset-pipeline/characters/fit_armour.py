@@ -81,12 +81,16 @@ def fit(sid, spec, D, figures):
         F, _, P, UV = split(F, P[:, ax] - v, np.ones(len(F), bool), P, UV); c = P[F].mean(1); F = F[~((c >= lo) & (c <= hi)).all(1)]; w = weld(P); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); k = w[e]; key = np.sort(k, 1) @ [len(P), 1]; _, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
         rim = e[(cnt[inv.ravel()] == 1) & (np.abs(P[e][..., ax] - v) < 1e-4).all(1)]
         if len(rim): P = np.concatenate([P, P[rim].mean((0, 1))[None]]); UV = np.concatenate([UV, UV[rim[0]].mean(0)[None]]); F = np.concatenate([F, np.stack([rim[:, 1], rim[:, 0], np.full(len(rim), len(P) - 1)], 1)])
-    if "drop_tone" in spec:   # faces, hair, bare bone and capes, by colour: `chroma` is red over blue, `hue` 0 red, .5 brown, 1 yellow
+    def toned(tests):   # faces by colour: `chroma` is red over blue, `hue` 0 red, .5 brown, 1 yellow, `green` over the other two, `light` the least green
         c = bilinear(img["diffuse"], UV[F].mean(1)); f = P[F].mean(1); bad = np.zeros(len(F), bool); ch = c[:, 0] - c[:, 2]; hue = (c[:, 1] - c[:, 2]) / np.maximum(ch, 1e-3)
-        for t in spec["drop_tone"]:
+        for t in tests:
             lo, hi = np.array(t.get("box", [[-9, 9]] * 3), float).T; on = c[:, 1] - np.maximum(c[:, 0], c[:, 2]) > t["green"] if "green" in t else (ch > t["chroma"]) & (hue >= t.get("hue", [-9, 9])[0]) & (hue <= t.get("hue", [-9, 9])[1])
-            bad |= on & ((f >= lo) & (f <= hi)).all(1)
-        F = F[~tidy(bad, neighbours(weld(P)[F]))]
+            bad |= on & (c[:, 1] > t.get("light", -1)) & ((f >= lo) & (f <= hi)).all(1)
+        return tidy(bad, neighbours(weld(P)[F]))
+    if "drop_tone" in spec: F = F[~toned(spec["drop_tone"])]   # faces, hair, bare bone and capes
+    if "patch_tone" in spec:   # the figure's own skin showing in the cloth: painted like the nearest face that is not
+        bad = np.flatnonzero(toned(spec["patch_tone"])); good = np.setdiff1d(np.arange(len(F)), bad); c = P[F].mean(1); print("   patched", len(bad))
+        if len(bad): t = kdtree(c[good]); o = len(P); UV = np.concatenate([UV, np.repeat(np.array([UV[F[good[t.find(c[i])[1]]]].mean(0) for i in bad]), 3, 0)]); P = np.concatenate([P, P[F[bad]].reshape(-1, 3)]); F = F.copy(); F[bad] = np.arange(o, o + 3 * len(bad)).reshape(-1, 3)
     F, P, UV = compact(F, P, UV)
     jf = figure_joints(spec["joints"]); side = lambda p: np.where(p[:, 0] > 0, "L", "R")
     def along(p, a, b):
@@ -95,7 +99,7 @@ def fit(sid, spec, D, figures):
         return r
     def near_limb(p, a, b, r): t = np.clip(along(p, a, b), 0, 1); return np.array([np.linalg.norm(q - (jf[a + d] * (1 - k) + jf[b + d] * k)) < r for q, k, d in zip(p, t, side(p))])
     half = "L" if spec.get("mirror", True) else None
-    for a, b, ts, r in (("elbow", "wrist", (spec["cuff"], .93), .13), ("knee", "ankle", (.55, spec["boot"], .9), .2)):
+    for a, b, ts, r in (("elbow", "wrist", (spec["cuff"], spec.get("wrist", .93)), .13), ("knee", "ankle", (.55, spec["boot"], .9), .2)):
         for t in ts:
             F, _, P, UV = split(F, along(P, a, b) - t, near_limb(P[F].mean(1), a, b, r), P, UV)
     if half: F, _, P, UV = split(F, P[:, 0], np.ones(len(F), bool), P, UV); F = F[(P[F].mean(1)[:, 0] > 0) == (half == "L")]; F, P, UV = compact(F, P, UV)
@@ -116,10 +120,13 @@ def fit(sid, spec, D, figures):
         q = Q[G[keep][lab == c]].reshape(-1, 3); print("   shell", int((lab == c).sum()), np.round(q.min(0), 2).tolist(), np.round(q.max(0), 2).tolist())
     idx = np.flatnonzero(keep); small = np.isin(lab, ids[cnt < spec.get("crumbs", 60)]); F, G = F[idx[~small]], G[idx[~small]]
     E = edges(G); BW = smooth(BW, E, spec.get("soft", 6)); S = BW @ group
+    if spec.get("collar", 9) < 9:   # the helm comes away from the collar along a line, not from face to face
+        v = BW[w]; F, _, P, UV, v = split(F, (v @ group)[:, SEGI["head"]] - .5, P[F][:, :, 2].max(1) > spec["collar"], P, UV, v); F, _, P, UV, v = split(F, P[:, 2] - spec["collar"], (v @ group)[:, SEGI["head"]][F].mean(1) > .5, P, UV, v)
+        w = weld(P); n = w.max() + 1; first = np.zeros(n, int); first[w] = np.arange(len(P)); Q = P[first]; G = w[F]; BW = v[first]; E = edges(G); S = BW @ group
     fs = S[G].mean(1); s = lambda k: fs[:, SEGI[k + "L"]] + fs[:, SEGI[k + "R"]]; fc = Q[G].mean(1)
     tf, ts = along(fc, "elbow", "wrist"), along(fc, "knee", "ankle"); sec = np.full(len(F), TORSO)
     arm = s("arm") + s("fore") + s("hand"); leg = s("thigh") + s("shin") + s("foot")
-    sec[arm > .5] = ARM; sec[(arm > .5) & (tf > .02)] = SLEEVE; sec[(s("fore") + s("hand") > .5) & (tf > spec["cuff"])] = CUFF; sec[(s("fore") + s("hand") > .5) & (tf > .93)] = HAND
+    sec[arm > .5] = ARM; sec[(arm > .5) & (tf > .02)] = SLEEVE; sec[(s("fore") + s("hand") > .5) & (tf > spec["cuff"])] = CUFF; sec[(s("fore") + s("hand") > .5) & (tf > spec.get("wrist", .93))] = HAND
     sec[leg > .5] = THIGH; sec[(s("shin") + s("foot") > .5) & (ts > .55)] = SHIN; sec[(s("shin") + s("foot") > .5) & (ts > spec["boot"])] = SHAFT; sec[(s("foot") > .5) & (ts > .9)] = FOOT
     sec[(fs[:, SEGI["head"]] > .5) & (fc[:, 2] > spec.get("collar", 9))] = HELM
     lab = components(G, n)   # a skirt hangs from the waist: any shell that reaches it is chest armour however close to the thigh it hangs
@@ -136,8 +143,10 @@ def fit(sid, spec, D, figures):
     S[skirt] = np.eye(len(SEG))[SEGI["torso"]]; R = unpose(Q, S, maps); bi = {str(b).split(":")[-1]: k for k, b in enumerate(bones)}
     k = np.clip((jr["pelvis"][2] + .04 - R[:, 2]) / .3, 0, 1) * spec.get("swing", .55); l = np.clip(R[:, 0] / .16 + .5, 0, 1); X = np.zeros_like(BW); X[:, bi["Hips"]] = 1 - k; X[:, bi["LeftUpLeg"]] = k * l; X[:, bi["RightUpLeg"]] = k * (1 - l)
     low = skirt & (R[:, 2] < jr["pelvis"][2] + .1); BW[low] = X[low]; E = edges(G); BW = smooth(BW, E, 2)
+    ref = Body(V, FB, body); a = np.unique(G[np.isin(sec, (ARM, SLEEVE))]); stray = np.zeros(n, bool); stray[a] = [ref.bvh.find_nearest(R[i])[3] > .12 for i in a]   # shreds of a cape or a strap that hang off the arm
+    ok = ~(stray[G].any(1) & np.isin(sec, (ARM, SLEEVE))); F, G, sec = F[ok], G[ok], sec[ok]; E = edges(G); print("   stray", int((~ok).sum()))
     vs = np.full(n, -1); vs[G.ravel()] = np.repeat(sec, 3); gap = np.array([GAP.get(int(q), 0) for q in vs]) + spec.get("loose", 0); used = np.unique(G)
-    ref = Body(V, FB, body); helm = vs == HELM; gap[helm] = -1
+    helm = vs == HELM; gap[helm] = -1
     lift = lambda p, b: (lambda q: np.where((vs == FOOT)[:, None], np.stack([p[:, 0], p[:, 1], np.maximum(p[:, 2], 0)], 1), q))(push_out(p, normals(p, G), b, gap, E))
     gn = list(D["groups"]); head = np.flatnonzero((D["G"][:, gn.index("scalp")] | D["G"][:, gn.index("ears")]) & body)
     if helm.any():   # a helm is rigid: grow it evenly until it clears the skull, never dent it
@@ -156,7 +165,7 @@ def fit(sid, spec, D, figures):
         T = D["V_" + p].astype(float); c = carry(R, NR, ref, T, E)
         if helm.any(): a, M, t = similarity(V[head], T[head]); c = np.where(helm[:, None], a * R @ M.T + t, c)
         pos[p] = settle(c, Body(T, FB, body)); d = np.linalg.norm(pos[p] - R, axis=1)[used]; print("   ", p, "moved mean %.3f max %.3f" % (d.mean(), d.max()))
-    return dict(F=F, UV=UV, W=BW[w], sec=sec, pos={k: v[w] for k, v in pos.items()}, img=img, spec=spec)
+    return dict(F=F, UV=UV, W=BW[w], sec=sec, mid=np.abs(P[:, 0]) < 1e-5, pos={k: v[w] for k, v in pos.items()}, img=img, spec=spec)
 
 
 def tree_of(P, F):
@@ -189,6 +198,31 @@ def lining(D, slots, P, F, sec):
     return out
 
 
+def trim_neck(jr, cut, F, sec, src, arrs, P):
+    """Plates end at a clean line round the neck: what a figure's own helm leaves behind above it goes. `z` over the neck joint at its middle, `tilt` higher at the back, `r` how far out."""
+    y = lambda q: q[:, 1] - jr["neck"][1]; over = lambda q: q[:, 2] - (jr["neck"][2] + cut.get("z", 0) + cut.get("tilt", .3) * y(q)); out = lambda q: np.hypot(q[:, 0], y(q)) - cut.get("r", .15); own = np.isin(sec, (TORSO, ARM))
+    F, i, *arrs = split(F, over(P), own & (out(P)[F] < 0).any(1), *arrs); sec, src, own = sec[i], src[i], own[i]; P = arrs[-1]
+    F, i, *arrs = split(F, out(P), own & (over(P)[F] > -1e-5).all(1), *arrs); sec, src, own = sec[i], src[i], own[i]; P = arrs[-1]
+    gone = own & (over(P)[F].mean(1) > 0) & (out(P)[F].mean(1) < 0); print("   neck: cut away", int(gone.sum())); return F[~gone], sec[~gone], src[~gone], arrs
+
+
+def standard(D):
+    """A standing collar on the wearer's own neck, under the plates and above them: the neckline of any suit ends against it."""
+    bones, W, V, FB = D["bones"], D["W"].astype(float), D["V__ref"].astype(float), D["F"]; jr = body_joints(bones, D["H__ref"], D["T__ref"]); y = V[:, 1] - jr["neck"][1]
+    top, low = V[:, 2] - (jr["neck"][2] + .058 + .22 * y), V[:, 2] - (jr["neck"][2] - .095 + .3 * y); ok = D["body"] & (V[:, 0] > -1e-4) & (np.hypot(V[:, 0], y) < .16)
+    f = np.flatnonzero(ok[FB].all(1) & (top[FB].min(1) < 0) & (low[FB].max(1) > 0)); key = np.concatenate([FB[f].reshape(-1, 1), np.round(D["FUV"][f].reshape(-1, 2) * 1e5).astype(np.int64)], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); v = FB[f].ravel()[first]; F = inv.ravel().reshape(-1, 3)
+    names = ("_ref",) + PEOPLE; at, dn = [], []
+    for k in names: B = D["V_" + k].astype(float); N = normals(B, FB)[v]; at.append(B[v] + N * .0065); dn.append(N)
+    arrs = [D["FUV"][f].reshape(-1, 2)[first].astype(float), W[v], top[v], low[v], *at, *dn]
+    F, _, *arrs = split(F, arrs[2], np.ones(len(F), bool), *arrs); F, _, *arrs = split(F, arrs[3], np.ones(len(F), bool), *arrs); F = F[(arrs[2][F].mean(1) < 0) & (arrs[3][F].mean(1) > 0)]
+    # its upper edge turns in to the skin, so it has a thickness
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); e = e[(np.abs(arrs[2][e]) < 1e-5).all(1)]; u, k = np.unique(e, return_inverse=True); k = k.reshape(-1, 2); o = len(arrs[0]); n = len(names)
+    rim = [a[u] for a in arrs]; rim[0] = rim[0] + [0, .006]
+    for j in range(n): rim[4 + j] = rim[4 + j] - rim[4 + n + j] * .0075 - [0, 0, .002]
+    F = np.concatenate([F, np.stack([e[:, 1], e[:, 0], k[:, 0] + o], 1), np.stack([e[:, 1], k[:, 0] + o, k[:, 1] + o], 1)]); arrs = [np.concatenate([a, b]) for a, b in zip(arrs, rim)]; print("   collar tris", len(F))
+    return dict(F=F, UV=arrs[0], W=arrs[1], pos=dict(zip(names, arrs[4:4 + n])), sec=np.full(len(F), TORSO), kind=2)
+
+
 def paint_lining(style, p, uv, broad):
     """Ring mail, a quilted arming coat, or plain hide. `uv` is in metres."""
     k, c = next(iter(style.items())); c = np.array(c); fine = noise(p, 700)
@@ -207,11 +241,16 @@ def assemble(sid, spec, D, parts, out, size=1024):
         if r["spec"].get("under"):
             P, F = r["pos"]["_ref"], r["F"]; tree = tree_of(np.concatenate(cp), np.concatenate(cf)); fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12); pairs = neighbours(weld(P)[F])
             keep = grow(tidy(~covered(tree, P[F].mean(1), fn, .03, .10), pairs, 3), pairs, 4); print("   borrowed", int(keep.sum()), "of", len(F)); r["F"], r["sec"] = F[keep], r["sec"][keep]
-    F, UV, W, sec, src = [], [], [], [], []; pos = {k: [] for k in parts[0]["pos"]}; o = 0
+    F, UV, W, sec, src, seam = [], [], [], [], [], []; pos = {k: [] for k in parts[0]["pos"]}; o = 0
     for n, r in enumerate(parts):
-        f, uv, w4, *ps = compact(r["F"], r["UV"], r["W"], *r["pos"].values()); F.append(f + o); UV.append(uv); W.append(w4); sec.append(r["sec"]); src.append(np.full(len(f), n)); o += len(uv)
+        f, uv, w4, sm, *ps = compact(r["F"], r["UV"], r["W"], r["mid"] & r["spec"].get("mirror", True), *r["pos"].values()); F.append(f + o); seam.append(sm); UV.append(uv); W.append(w4); sec.append(r["sec"]); src.append(np.full(len(f), n)); o += len(uv)
         for k, v in zip(pos, ps): pos[k].append(v)
-    F, UV, W, sec, src = (np.concatenate(x) for x in (F, UV, W, sec, src)); pos = {k: np.concatenate(v) for k, v in pos.items()}; nf = len(F); extra = lining(D, spec["slots"], pos["_ref"], F, sec) if "lining" in spec else []
+    F, UV, W, sec, src, seam = (np.concatenate(x) for x in (F, UV, W, sec, src, seam)); pos = {k: np.concatenate(v) for k, v in pos.items()}; nf = len(F)
+    for v in pos.values(): v[seam, 0] = 0   # fitting nudges the cut edge off the middle: put it back, or the two halves part down the back
+    if "neck" in spec:
+        names = [k for k in pos if k != "_ref"]; F, sec, src, (UV, W, *ps) = trim_neck(body_joints(D["bones"], D["H__ref"], D["T__ref"]), spec["neck"], F, sec, src, [UV, W, *(pos[k] for k in names), pos["_ref"]], pos["_ref"]); pos = {"_ref": ps[-1], **dict(zip(names, ps))}; nf = len(F)
+    extra = lining(D, spec["slots"], pos["_ref"], F, sec) if "lining" in spec else []
+    if spec.get("standard"): extra.append(standard(D))
     # a vertex shared by two sections is doubled, so a section can be shown on its own
     u, inv = np.unique(np.stack([F.ravel(), np.repeat(sec, 3)], 1), axis=0, return_inverse=True); F = inv.ravel().reshape(-1, 3); vsec = u[:, 1]; UV, W = UV[u[:, 0]], W[u[:, 0]]; pos = {k: v[u[:, 0]] for k, v in pos.items()}; area = lambda f, x: np.sqrt(np.linalg.norm(np.cross(x[f[:, 1]] - x[f[:, 0]], x[f[:, 2]] - x[f[:, 0]]), axis=1).sum()); flat = lambda x: np.pad(x, ((0, 0), (0, 1)))
     ex = [np.zeros((nf, 3, 9))]; ex[0][:, :, :2] = UV[F]; ex[0][:, :, 8] = src[:, None]; UV = UV.copy()

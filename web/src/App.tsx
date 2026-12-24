@@ -12,7 +12,8 @@ import { HUNGER_MAX } from "./game/systems/hunger";
 import { RANK_NAMES } from "./game/data/marks";
 import { STUDY_NAMES } from "./game/data/renown";
 import { TALENT_LEVEL_CAP } from "./game/data/talents";
-import { BODY_NAMES, COATS as COAT_HEX, HAIRS as HAIR_HEX, HAIR_STYLES, SKINS as SKIN_HEX } from "./game/look";
+import { CAST, personOf, type PersonId } from "./game/cast";
+import { COATS as COAT_HEX, HAIRS as HAIR_HEX, SKINS as SKIN_HEX } from "./game/look";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
@@ -35,8 +36,10 @@ import { Homestead } from "./ui/Homestead";
 import { CapTalk } from "./ui/CapTalk";
 import { FirstLoopOr } from "./ui/FirstLoop";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
+import { HallStage } from "./ui/HallStage";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
+import { PeoplePicker } from "./ui/PeoplePicker";
 import { TitleBackdrop } from "./ui/TitleBackdrop";
 import { PaintedMap } from "./ui/PaintedMap";
 import { Realm } from "./net/realm";
@@ -45,7 +48,6 @@ const cssHex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
 const SKINS = SKIN_HEX.map(cssHex);
 const HAIRS = HAIR_HEX.map(cssHex);
 const COATS = COAT_HEX.map(cssHex);
-const STYLES = HAIR_STYLES.map((s) => (s === "bald" ? "Shaved" : s[0].toUpperCase() + s.slice(1)));
 const MAX_RANK = RANK_NAMES.length - 1;
 
 function fmtTime(s: number) {
@@ -218,7 +220,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
       <Creator
         api={api}
         title="A new character"
-        sub="Your character travels with you between worlds: gear, health and progress."
+        sub="The March has no classes. All five fight, level and wear armour alike."
         confirm="Create"
         error={createErr}
         back={() => {
@@ -451,107 +453,94 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   );
 }
 
-function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class, no mark. The seals do not know you.", confirm = "Wake in Hearthfen", error = "" }: {
+export function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class, no mark. The seals do not know you.", confirm = "Wake in Hearthfen", error = "" }: {
   api: GameApi; back: () => void; onConfirm: (name: string, look: Look) => void | Promise<void>; title?: string; sub?: string; confirm?: string; error?: string;
 }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [localErr, setLocalErr] = useState("");
   const [look, setLook] = useState<Look>({ ...DEFAULT_LOOK });
-  const set = (p: Partial<Look>) => {
-    const next = { ...look, ...p };
+  const show = (next: Look) => {
     setLook(next);
     api.preview(next);
   };
+  const set = (p: Partial<Look>) => show({ ...look, ...p });
+  const who = personOf(look);
+  /** what was chosen for each of the others before leaving them */
+  const kept = useRef<Partial<Record<PersonId, Look>>>({});
+  const choose = (id: PersonId) => {
+    if (id === who) return;
+    kept.current[who] = look;
+    show(kept.current[id] ?? CAST[id]);
+  };
   return (
-    <div className="vm-creator">
+    <HallStage api={api} onTap={choose}>
       <div className="vm-creator-panel vm-scroll" role="dialog" aria-modal="true" aria-label={title}>
-        <h2>{title}</h2>
-        <p className="vm-sub">{sub}</p>
-        <div className="vm-field">
-          <label htmlFor="vm-creator-name">Name</label>
-          <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
+        <div className="vm-panel-head">
+          <h2>{title}</h2>
         </div>
-        <div className="vm-field">
-          <label>Build</label>
-          <div className="vm-seg" role="group" aria-label="Build">
-            {BODY_NAMES.map((b, i) => (
-              <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as Look["body"] })}>
-                {b}
-              </button>
-            ))}
+        <div className="vm-creator-body vm-scroll">
+          <PeoplePicker who={who} choose={choose} />
+          <p className="vm-sub">{sub}</p>
+          <div className="vm-field">
+            <label>Skin</label>
+            <div className="vm-swatches" role="group" aria-label="Skin">
+              {SKINS.map((c, i) => (
+                <button key={c} className={look.skin === i ? "on" : ""} style={{ color: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={look.skin === i} />
+              ))}
+            </div>
+          </div>
+          <div className="vm-field">
+            <label>Hair colour</label>
+            <div className="vm-swatches" role="group" aria-label="Hair colour">
+              {HAIRS.map((c, i) => (
+                <button key={c} className={look.hairColor === i ? "on" : ""} style={{ color: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={look.hairColor === i} />
+              ))}
+            </div>
+          </div>
+          <div className="vm-field">
+            <label>Coat</label>
+            <div className="vm-swatches" role="group" aria-label="Coat">
+              {COATS.map((c, i) => (
+                <button key={c} className={look.coat === i ? "on" : ""} style={{ color: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={look.coat === i} />
+              ))}
+            </div>
           </div>
         </div>
-        <div className="vm-field">
-          <label>Skin</label>
-          <div className="vm-swatches" role="group" aria-label="Skin">
-            {SKINS.map((c, i) => (
-              <button key={c} className={look.skin === i ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={look.skin === i} />
-            ))}
+        <div className="vm-creator-foot">
+          <div className="vm-field">
+            <label htmlFor="vm-creator-name">Name</label>
+            <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" autoComplete="off" enterKeyHint="done" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
           </div>
-        </div>
-        <div className="vm-field">
-          <label>Hair</label>
-          <div className="vm-seg" role="group" aria-label="Hair style">
-            {STYLES.map((s, i) => (
-              <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} onClick={() => set({ hair: i as Look["hair"] })}>
-                {s}
-              </button>
-            ))}
-          </div>
-          <div className="vm-swatches" role="group" aria-label="Hair colour">
-            {HAIRS.map((c, i) => (
-              <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={look.hairColor === i} />
-            ))}
-          </div>
-        </div>
-        <div className="vm-field">
-          <label>Beard</label>
-          <div className="vm-seg" role="group" aria-label="Beard">
-            <button className={look.beard === 0 ? "on" : ""} aria-pressed={look.beard === 0} onClick={() => set({ beard: 0 })}>
-              Clean-shaven
+          {(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}
+          <div className="vm-creator-actions">
+            <button className="vm-mbtn" onClick={back}>
+              Back
             </button>
-            <button className={look.beard === 1 ? "on" : ""} aria-pressed={look.beard === 1} onClick={() => set({ beard: 1 })}>
-              Bearded
+            <button
+              className="vm-mbtn primary"
+              disabled={busy || !name.trim()}
+              aria-label={`${confirm}${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}`}
+              onClick={async () => {
+                if (!name.trim()) {
+                  setLocalErr("Give your character a name.");
+                  return;
+                }
+                setLocalErr("");
+                setBusy(true);
+                try {
+                  await onConfirm(name, look);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "…" : confirm}
             </button>
           </div>
         </div>
-        <div className="vm-field">
-          <label>Coat</label>
-          <div className="vm-swatches" role="group" aria-label="Coat">
-            {COATS.map((c, i) => (
-              <button key={c} className={look.coat === i ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={look.coat === i} />
-            ))}
-          </div>
-        </div>
-        <div className="vm-creator-actions">
-          <button className="vm-mbtn" onClick={back}>
-            Back
-          </button>
-          <button
-            className="vm-mbtn primary"
-            disabled={busy || !name.trim()}
-            aria-label={`${confirm}${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}`}
-            onClick={async () => {
-              if (!name.trim()) {
-                setLocalErr("Give your character a name.");
-                return;
-              }
-              setLocalErr("");
-              setBusy(true);
-              try {
-                await onConfirm(name, look);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {busy ? "…" : confirm}
-          </button>
-        </div>
-        {(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}
       </div>
-    </div>
+    </HallStage>
   );
 }
 

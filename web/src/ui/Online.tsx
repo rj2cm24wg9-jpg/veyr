@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { personOf } from "../game/cast";
 import type { GameApi } from "../game/Game";
 import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
+import { HallStage } from "./HallStage";
 import { Glyph } from "./icons";
+import { PERSON } from "./people-copy";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -228,32 +231,16 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
     api.previewCharacter(c.look, c.items);
   };
 
-  /** Drag the hero (anywhere but the panel) to turn them. */
-  const dragX = useRef<number | null>(null);
-  const onDragDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest("button, input, a, .vm-select-panel")) return;
-    dragX.current = e.clientX;
-  };
-  const onDragMove = (e: React.PointerEvent) => {
-    if (dragX.current === null) return;
-    const dx = e.clientX - dragX.current;
-    dragX.current = e.clientX;
-    api.spinPreview(dx * 0.01);
-  };
-  const onDragEnd = () => {
-    dragX.current = null;
-  };
-
   /** Back to the main menu restores the title camera. */
   const backToMain = () => {
     api.toTitle();
     back();
   };
 
-  /** Equipped armour, for the card's second line (the weapon is in the first). */
-  const wornNames = (c: CharacterJson) => {
-    const names = c.items.filter((i) => i.equipped && ITEMS[i.def]?.slot !== "main").map((i) => ITEMS[i.def]?.name ?? i.def);
-    return names.length ? names.join(" · ") : "No armour";
+  /** What a card says they carry: the weapon, then whatever else is equipped. */
+  const carried = (c: CharacterJson) => {
+    const worn = c.items.filter((i) => i.equipped && ITEMS[i.def]?.slot !== "main").map((i) => ITEMS[i.def]?.name ?? i.def);
+    return [c.weapon, ...(worn.length ? worn : ["no armour"])].join(", ");
   };
 
   const pick = (c: CharacterJson) => {
@@ -315,8 +302,11 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
   const del = async (id: string) => {
     if (!realm) return;
     try {
-      setProfile(await realm.deleteCharacter(id));
+      const p = await realm.deleteCharacter(id);
+      setProfile(p);
       setConfirmDel("");
+      // nobody left to stand in the hall
+      if (!p.characters.length) api.toTitle();
     } catch (e) {
       setErr(errText(e));
     }
@@ -497,19 +487,19 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
   else body = <>{head("Play", back)}</>;
 
   // CHARSELECT-01: the character selection screen. The chosen character stands
-  // as a live 3D model on the title scene, right of this panel (the same
-  // framing as the creator); drag anywhere but the panel to turn them.
+  // in the hall in their own gear, where the creator's people stand.
   if (phase === "chars")
     return (
-      <div className="vm-creator vm-select" onPointerDown={onDragDown} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd} onPointerLeave={onDragEnd}>
+      <HallStage api={api} className="vm-select" empty={!sel}>
         <div className="vm-creator-panel vm-scroll vm-select-panel">
           <div className="vm-panel-head">
-            <h2>{solo ? "My Characters · Single Player" : "My Characters · Online"}</h2>
+            <h2>
+              My Characters <small>{solo ? "Single Player" : "Online"}</small>
+            </h2>
             <button className="vm-icon" onClick={backToMain} aria-label="Back">
               <Glyph name="close" size={22} />
             </button>
           </div>
-          <p className="vm-sub">Choose your hero. Drag them to turn them around.</p>
           {imported > 0 && (
             <p className="vm-note">
               {solo
@@ -525,6 +515,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                 className={`vm-card ${c.id === charId ? "sel" : ""}`}
                 role="button"
                 tabIndex={0}
+                aria-pressed={c.id === charId}
                 onClick={() => select(c)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -536,9 +527,10 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                 <div className="vm-card-main">
                   <b>{c.name}</b>
                   <span>
-                    Level {c.level} · {c.weapon} · {c.place ?? "Hearthfen"}
+                    Level {c.level}, {c.place ?? "Hearthfen"}
                   </span>
-                  <span>{wornNames(c)}</span>
+                  <span>{PERSON[personOf(c.look)].name}</span>
+                  <small>{carried(c)}</small>
                 </div>
                 <div className="vm-card-actions">
                   <button
@@ -585,7 +577,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           </div>
           {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
         </div>
-      </div>
+      </HallStage>
     );
 
   return (

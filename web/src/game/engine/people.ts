@@ -5,6 +5,7 @@ import { CAST, personOf, type PersonId } from "../cast.ts";
 import type { Rig } from "./rig.ts";
 import { BODY, cutFor, type SuitId } from "./people-cut.ts";
 import { PersonSkin, type Frame } from "./people-skin.ts";
+import { kinds, looseEdges, outward, shaded, type Kind } from "./people-shade.ts";
 
 /**
  * The playable people and everything they wear, in a chunk of its own that loads with the first body it draws.
@@ -26,7 +27,7 @@ type Part = {
   fits: Int16Array[];
   section: Uint8Array;
   index: ArrayLike<number>;
-  worn: Map<PersonId, Attr>;
+  worn: Map<string, Attr>;
   cuts: Map<string, THREE.BufferAttribute>;
 };
 type Body = { frame: Frame; body: Part; hair: Part };
@@ -48,18 +49,20 @@ function packed(src: Attr, size: number, Out: typeof Uint8Array | typeof Uint16A
   return new THREE.BufferAttribute(out, size, normalized);
 }
 
-function part(m: THREE.Mesh, tinted: boolean): Part {
-  const g = m.geometry, material = m.material as THREE.MeshStandardMaterial;
-  material.vertexColors = tinted;
+function part(m: THREE.Mesh, kind: Kind): Part {
+  const g = m.geometry, material = shaded(m.material as THREE.MeshStandardMaterial, kind);
+  material.vertexColors = kind !== "suit";
   material.userData.owner = "shared";
   for (const t of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap, material.aoMap]) if (t) { t.userData.owner = "shared"; t.anisotropy = 4; }
+  const position = strided(g.attributes.position, Int16Array, false), index = g.index!.array;
+  const section = Uint8Array.from({ length: g.attributes._section.count }, (_, i) => g.attributes._section.getX(i));
+  const made: Record<string, Attr> = kind === "suit" ? {} : { kind: kinds(section, kind === "hair" ? looseEdges(position, index, section) : undefined) };
   return {
     name: m.name, material,
-    shared: { normal: xyz(strided(g.attributes.normal, Int8Array, true), true), uv: packed(g.attributes.uv, 2, Uint16Array, true), skinIndex: packed(g.attributes.skinIndex, 4, Uint8Array, false), skinWeight: packed(g.attributes.skinWeight, 4, Uint8Array, true) },
-    position: strided(g.attributes.position, Int16Array, false),
+    shared: { ...made, normal: xyz(strided(g.attributes.normal, Int8Array, true), true), uv: packed(g.attributes.uv, 2, Uint16Array, true), skinIndex: packed(g.attributes.skinIndex, 4, Uint8Array, false), skinWeight: packed(g.attributes.skinWeight, 4, Uint8Array, true) },
+    position,
     fits: (g.morphAttributes.position ?? []).map((t) => strided(t as Attr, Int16Array, false)),
-    section: Uint8Array.from({ length: g.attributes._section.count }, (_, i) => g.attributes._section.getX(i)),
-    index: g.index!.array, worn: new Map(), cuts: new Map(),
+    section, index, worn: new Map(), cuts: new Map(),
   };
 }
 
@@ -81,7 +84,7 @@ function once<T>(map: Map<string, Promise<T>>, url: string, make: (scene: THREE.
 const meshes = (scene: THREE.Object3D) => { const out = new Map<string, THREE.Mesh>(); scene.traverse((o) => (o as THREE.Mesh).isMesh && out.set(o.name, o as THREE.Mesh)); return out; };
 
 const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", id, light), (scene) => {
-  const m = meshes(scene), skinned = m.get("body") as THREE.SkinnedMesh, body = part(skinned, true), { bones, boneInverses } = skinned.skeleton;
+  const m = meshes(scene), skinned = m.get("body") as THREE.SkinnedMesh, body = part(skinned, "body"), hair = part(m.get("hair")!, "hair"), { bones, boneInverses } = skinned.skeleton;
   const at = boneInverses.map((i) => new THREE.Vector3(-i.elements[12], -i.elements[13], -i.elements[14]));
   const names = bones.map((b) => b.name.replace(/^mixamorig[:.]?/, "")), parent = bones.map((b) => bones.indexOf(b.parent as THREE.Bone));
   // the soles, read off the shoes: the ends of what lies within two centimetres of the ground
@@ -93,17 +96,30 @@ const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", i
     if (body.section[i] === BODY.scalp) top = Math.max(top, y);
   }
   const foot = at[names.indexOf("LeftFoot")], toe = at[names.indexOf("LeftToeBase")];
-  return { frame: { names, parent, at, inverses: boneInverses, height: top, heel: foot.z - back, toe: front - toe.z }, body, hair: part(m.get("hair")!, true) };
+  const skull = at[names.indexOf("Head")];
+  hair.index = outward(hair.position, hair.index, [skull.x / unit, (skull.y + 0.08) / unit, skull.z / unit], 0.004 / unit);
+  return { frame: { names, parent, at, inverses: boneInverses, height: top, heel: foot.z - back, toe: front - toe.z }, body, hair };
 });
-const loadSuit = (id: SuitId, light: boolean) => once(suits, file("armour", id, light), (scene) => part([...meshes(scene).values()][0], false));
+const loadSuit = (id: SuitId, light: boolean) => once(suits, file("armour", id, light), (scene) => part([...meshes(scene).values()][0], "suit"));
 
-/** The part's points on one person. */
-function positions(p: Part, who: PersonId) {
-  let a = p.worn.get(who);
+/** The part's points on one person. `collar`: with the neck drawn in under a breastplate, whose collar lies closer than the tunic's. */
+function positions(p: Part, who: PersonId, collar?: Frame) {
+  const key = collar ? who + "/collar" : who;
+  let a = p.worn.get(key);
   if (!a) {
     const shift = p.fits[FITS.indexOf(who)], out = Int16Array.from(p.position);
     if (shift) for (let i = 0; i < out.length; i++) out[i] += shift[i];
-    p.worn.set(who, (a = xyz(out, false)));
+    if (collar) {
+      const unit = Math.cbrt(Math.abs(collar.inverses[0].determinant())), base = collar.at[collar.names.indexOf("Neck")].y, n = p.shared.normal;
+      for (let i = 0; i < p.section.length; i++) {
+        if (p.section[i] !== BODY.neck) continue;
+        const k = 0.009 * THREE.MathUtils.smoothstep(base + 0.075 - out[i * 4 + 1] * unit, 0, 0.05) / unit;
+        out[i * 4] -= n.getX(i) * k;
+        out[i * 4 + 1] -= n.getY(i) * k;
+        out[i * 4 + 2] -= n.getZ(i) * k;
+      }
+    }
+    p.worn.set(key, (a = xyz(out, false)));
   }
   return a;
 }
@@ -142,10 +158,10 @@ function paint(p: Part, colours: Record<number, THREE.Color>) {
 }
 
 /** One draw: shared points, its own cut and (for skin, hair and wool) its own colours. */
-function piece(p: Part, sections: number[], who: PersonId, colours?: Record<number, THREE.Color>) {
+function piece(p: Part, sections: number[], who: PersonId, colours?: Record<number, THREE.Color>, collar?: Frame) {
   const index = cut(p, sections);
   if (!index.count) return null;
-  const g = new THREE.BufferGeometry().setIndex(index).setAttribute("position", positions(p, who));
+  const g = new THREE.BufferGeometry().setIndex(index).setAttribute("position", positions(p, who, collar));
   for (const k in p.shared) g.setAttribute(k, p.shared[k] as THREE.BufferAttribute);
   if (colours) g.setAttribute("color", paint(p, colours));
   g.userData.owner = "shared";
@@ -153,6 +169,8 @@ function piece(p: Part, sections: number[], who: PersonId, colours?: Record<numb
   m.name = p.name;
   m.castShadow = p.name !== "hair";
   m.receiveShadow = true;
+  // hair is mixed with what lies behind it, which has to be there first
+  m.renderOrder = p.name === "hair" ? 1 : 0;
   return m;
 }
 
@@ -197,6 +215,7 @@ export async function dress(rig: Rig, look: Partial<Look>, code: string, light: 
   const { who, plan, body, worn } = await fetchPerson(look, code, light);
   if (!still()) return null;
   const colours = tints(look);
-  const drawn = [piece(body.body, plan.body, who, colours), piece(body.hair, plan.hair, who, colours), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who))];
+  const plated = !plan.body.includes(BODY.tunic);
+  const drawn = [piece(body.body, plan.body, who, colours, plated ? body.frame : undefined), piece(body.hair, plan.hair, who, colours), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who))];
   return new Dressed(rig, who, code, light, body.frame, drawn.filter((m) => !!m));
 }

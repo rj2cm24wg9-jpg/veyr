@@ -13,14 +13,16 @@ type Suit = {
   greaves?: boolean;
   /** the boots reach to the knee */
   tall?: boolean;
+  /** the breastplate closes round the throat, so that under a closed helm no neck shows */
+  gorget?: boolean;
 };
 export const SUITS: Record<string, Suit> = {
   l: { id: "leather", tall: true },
   i: { id: "iron", greaves: true },
-  s: { id: "steel", greaves: true, closed: true },
+  s: { id: "steel", greaves: true, closed: true, gorget: true },
   h: { id: "hound", tall: true },
-  g: { id: "grave", greaves: true, closed: true },
-  b: { id: "bk", greaves: true, closed: true },
+  g: { id: "grave", greaves: true, closed: true, gorget: true },
+  b: { id: "bk", greaves: true, closed: true, gorget: true },
   z: { id: "bronze", greaves: true },
   v: { id: "silver", greaves: true },
   o: { id: "gilded", greaves: true },
@@ -36,7 +38,8 @@ export type Cut = { body: number[]; hair: number[]; suits: { id: SuitId; section
 /** `code`: five letters, head chest hands legs feet (play/wardrobe.ts); anything unknown is an empty slot. */
 export function cutFor(code: string): Cut {
   const [head, chest, hands, legs, feet] = [0, 1, 2, 3, 4].map((i) => SUITS[code[i]] as Suit | undefined);
-  const B = BODY, body: number[] = [B.neck, B.cuffed], hair: number[] = [];
+  const B = BODY, body: number[] = [B.cuffed], hair: number[] = [];
+  if (!head?.closed || !chest?.gorget) body.push(B.neck);
   if (!head?.closed) {
     body.push(B.face, B.scalp, B.eyes);
     hair.push(B.beard, B.brows, B.lashes);

@@ -111,3 +111,24 @@ test("no wall is cut open by the edge of a wide phone screen, wherever the body 
   }
   assert.ok(closest > lens, `rock ${closest.toFixed(3)} m from the eye, and the lens reaches ${lens.toFixed(3)}`);
 });
+
+test("a dug-out vein carries its own ore's colour, and bare rock away from ore carries none", () => {
+  const f = new DigField(() => 40, bounds, () => null, 7);
+  let hit: Cell | null = null;
+  for (let j = 32; j > 4 && !hit; j--) for (let i = -30; i < 30 && !hit; i++) for (let l = -30; l < 30 && !hit; l++) if (f.matter(i, j, l) === "copper" && f.solid(i - 1, j, l)) hit = [i, j, l];
+  assert.ok(hit, "no copper to dig out");
+  f.dig([hit[0] - 1, hit[1], hit[2]]);
+  let ore = 0, bare = 0;
+  for (const { rock } of around(f, hit)) {
+    const n = rock.position.length / 3;
+    assert.equal(rock.kind.length, n * 4);
+    assert.equal(rock.vein.length, n * 4);
+    for (let v = 0; v < n; v++) {
+      const [r, g, b, share] = rock.vein.slice(v * 4, v * 4 + 4);
+      assert.ok(share >= 0 && share <= 1);
+      if (rock.kind[v * 4 + 3]) { assert.ok(share > 0, "a corner of an ore block with no ore in it"); ore++; }
+      if (!share) { assert.deepEqual([r, g, b], [0, 0, 0]); bare++; }
+    }
+  }
+  assert.ok(ore >= 4 && bare > 0, ore + " ore corners, " + bare + " bare");
+});

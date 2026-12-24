@@ -24,9 +24,10 @@ export type Built = {
   /**
    * color and dig.x are what a corner's neighbours come to between them, the same whichever block asks, so they run on
    * across a join; own and dig.w are the one block's. at is each corner odd or even, from which a face knows its middle.
-   * kind is shared too: how much of the ground there is granite, slate and basalt.
+   * kind is shared too: how much of the ground there is granite, slate and basalt; its last is 1 on every corner of a block of ore.
+   * vein is shared: the colour of the ore round a corner, times how much of the ground there is ore, and that share.
    */
-  rock: { position: number[]; normal: number[]; color: number[]; own: number[]; dig: number[]; at: number[]; kind: number[]; index: number[] };
+  rock: { position: number[]; normal: number[]; color: number[]; own: number[]; dig: number[]; at: number[]; kind: number[]; vein: number[]; index: number[] };
   lawn: { position: number[]; normal: number[]; color: number[]; splat: number[]; index: number[] };
   /** Exposed ore: where a lump sits, which way it faces, and what it is. */
   ore: { x: number; y: number; z: number; nx: number; ny: number; nz: number; matter: Matter; light: number; key: number }[];
@@ -90,16 +91,22 @@ export function daylight(f: DigField, [pi, pj, pl]: Piece) {
 }
 const AROUND = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
 
+const ores = new Map<Matter, THREE.Color>();
+const oreOf = (m: Matter) => {
+  let c = ores.get(m);
+  if (!c) ores.set(m, c = new THREE.Color(MATTER[m].color).multiplyScalar(m === "coal" ? 0.1 : 1)); // its own grey is that of the rock round it
+  return c;
+};
 const tint = new Map<Matter, THREE.Color>();
 const tintOf = (m: Matter) => {
   let c = tint.get(m);
-  if (!c) tint.set(m, c = new THREE.Color(isOre(m) ? MATTER.stone.color : MATTER[m].color).lerp(new THREE.Color(MATTER[m].color), isOre(m) ? 0.3 : 1));
+  if (!c) tint.set(m, c = new THREE.Color(isOre(m) ? MATTER.stone.color : MATTER[m].color).lerp(new THREE.Color(MATTER[m].color), isOre(m) ? 0.1 : 1));
   return c;
 };
 
 export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: number) => Lawn): Built {
   const i0 = piece[0] * PIECE - 1, j0 = piece[1] * PIECE - 1, l0 = piece[2] * PIECE - 1;
-  const out: Built = { rock: { position: [], normal: [], color: [], own: [], dig: [], at: [], kind: [], index: [] }, lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [] };
+  const out: Built = { rock: { position: [], normal: [], color: [], own: [], dig: [], at: [], kind: [], vein: [], index: [] }, lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [] };
   const solid = new Uint8Array(N * N * N), plain = new Uint8Array(N * N * N);
   const n3 = (a: number, b: number, c: number) => (a * N + b) * N + c;
   let filled = 0;
@@ -166,29 +173,33 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const id = n3(a, b, c) * 64 + MATTER[own].code, known = rockIds.get(id);
     if (known !== undefined) return known;
     const v = vert(a, b, c), g = out.rock;
-    let r = 0, gr = 0, bl = 0, rocky = 0, ground = 0, sun = 0, glow = 0, air = 0;
-    const kind = [0, 0, 0];
+    let r = 0, gr = 0, bl = 0, host = 0, rocky = 0, ground = 0, sun = 0, glow = 0, air = 0;
+    const kind = [0, 0, 0], vein = [0, 0, 0, 0];
     for (let q = 0; q < 8; q++) {
       const da = a + (q & 1) - 1, db = b + ((q >> 1) & 1) - 1, dc = c + (q >> 2) - 1;
       if (solid[n3(da, db, dc)]) {
         const m = f.matter(i0 + da, j0 + db, l0 + dc)!, t = tintOf(m);
-        r += t.r; gr += t.g; bl += t.b; rocky += MATTER[m].rock; ground++;
+        if (!isOre(m)) { r += t.r; gr += t.g; bl += t.b; host++; }
+        rocky += MATTER[m].rock; ground++;
         const k = m === "granite" ? 0 : m === "slate" ? 1 : m === "basalt" ? 2 : -1;
         if (k >= 0) kind[k]++;
+        if (isOre(m)) { const o = oreOf(m); vein[0] += o.r; vein[1] += o.g; vein[2] += o.b; vein[3]++; }
       } else { const [s, w] = light(i0 + da, j0 + db, l0 + dc); sun += s; glow += w; air++; }
     }
     ground ||= 1; air ||= 1;
+    if (!host) { const t = tintOf(own); r = t.r; gr = t.g; bl = t.b; host = 1; }
     const shade = 0.88 + 0.24 * hash3(i0 + a, j0 + b, l0 + c, 95);
     // a corner deep in a nook sees less light
     const nook = 0.55 + 0.45 * Math.min(1, air / 4);
     const n = g.position.length / 3;
     g.position.push(...v.p); g.normal.push(...v.n);
-    const mine = tintOf(own);
-    g.color.push(r / ground * shade, gr / ground * shade, bl / ground * shade);
+    const mine = isOre(own) ? { r: r / host, g: gr / host, b: bl / host } : tintOf(own);
+    g.color.push(r / host * shade, gr / host * shade, bl / host * shade);
     g.own.push(mine.r * shade, mine.g * shade, mine.b * shade);
     g.dig.push(rocky / ground, sun / air * nook, glow / air * nook, MATTER[own].rock);
     g.at.push((i0 + a) & 1, (j0 + b) & 1, (l0 + c) & 1);
-    g.kind.push(kind[0] / ground, kind[1] / ground, kind[2] / ground);
+    g.kind.push(kind[0] / ground, kind[1] / ground, kind[2] / ground, isOre(own) ? 1 : 0);
+    g.vein.push(vein[0] / ground, vein[1] / ground, vein[2] / ground, vein[3] / ground);
     rockIds.set(id, n);
     return n;
   };
@@ -247,6 +258,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - (the axis the face looks along is a constant 0 here, so of the three products only the face's own is left)
  * - the line wanders, and goes round a stone, never through one; it must not follow the slabs, or soil rings each of them
  * - stones shrink away as the rock takes over, small ones and boulders alike, so that nothing is ever cut through; gravel is 0.35 rock by itself and keeps all of its own
+ * - ore runs through its rock in veins that swell and pinch out, with flecks beside them; it takes the light and shade of the rock it lies in, and glints in the lamp
  * - (the picture fades every slab to dark at its edge, split or not: that is divided out again, or it reads as mortar)
  * - hewn faces: the distance to a crack climbs evenly to a ridge, so its slope is a flat plane that turns sharply at each ridge, as rock broken by a pick does; read a little way up the wall, large and small, always on one side (a blend of sides has no slope), for the screen's own slopes come in blocks of four pixels and draw stairs; some of the wall stays calm
  * - a pixel is worked out as earth or as rock, both only along the join (what takes a derivative stays outside the two)
@@ -274,12 +286,12 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
   const cut = cutTexture(); // painted while the world loads, not at the first blow of the pick
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uDigSoil: { value: groundTexture("soil") }, uDigCut: { value: cut }, uDigLamp: lamp });
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 dig;\nattribute vec3 own;\nattribute vec3 at;\nattribute vec3 kind;\nvarying vec4 vDig;\nvarying vec3 vDigOwn;\nvarying vec3 vDigAt;\nvarying vec3 vDigKind;\nvarying vec3 vDigW;\nvarying vec3 vDigN;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvDig = dig;\nvDigOwn = own;\nvDigAt = at;\nvDigKind = kind;\nvDigW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDigN = normal;");
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 dig;\nattribute vec3 own;\nattribute vec3 at;\nattribute vec4 kind; attribute vec4 vein;\nvarying vec4 vDig;\nvarying vec3 vDigOwn;\nvarying vec3 vDigAt;\nvarying vec4 vDigKind; varying vec4 vDigVein;\nvarying vec3 vDigW;\nvarying vec3 vDigN;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvDig = dig;\nvDigOwn = own;\nvDigAt = at;\nvDigKind = kind;\nvDigVein = vein;\nvDigW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDigN = normal;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
       uniform sampler2D uDigSoil; uniform sampler2D uDigCut; uniform vec4 uDigLamp;
-      varying vec4 vDig; varying vec3 vDigOwn; varying vec3 vDigAt; varying vec3 vDigKind; varying vec3 vDigW; varying vec3 vDigN;
-      vec3 digBump = vec3(0.0);
+      varying vec4 vDig; varying vec3 vDigOwn; varying vec3 vDigAt; varying vec4 vDigKind; varying vec4 vDigVein; varying vec3 vDigW; varying vec3 vDigN;
+      vec3 digBump = vec3(0.0); vec3 digMetal = vec3(0.0);
       float digHash(float n) { return fract(sin(mod(n, 97.0) * 12.9898 + 4.1) * 437.585); }
       float crackLip(float d, float p) { return smoothstep(0.0, p + 0.008, d) * (1.0 - smoothstep(0.012, 0.05 + p, d)); }
       vec2 digPlane(vec3 p, vec3 w) { return w.y > max(w.x, w.z) ? p.xz : w.x > w.z ? p.zy : p.xy; }
@@ -466,6 +478,23 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.145, 0.108, 0.08), stone * (1.0 - rock));
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.5, 0.7, rock));
         diffuseColor.rgb = (diffuseColor.rgb + vec3(0.035, 0.032, 0.05) * rock) * mix(earth, cliff, rock);
+        float rich = mix(vDigVein.w, vDigKind.w, itself) * rock;
+        if (rich > 0.02) {
+          float flow = dot(vDigW, vec3(0.9, 1.5, 0.7)) + 0.55 * sin(dot(vDigW, vec3(1.7, -1.3, 2.1))) + 0.2 * sin(dot(vDigW, vec3(-4.1, 3.3, 4.7))) + (e.a - 0.4) * 0.5;
+          float cross1 = dot(vDigW, vec3(-1.3, 0.8, 1.6)) + 0.4 * sin(dot(vDigW, vec3(2.3, 2.9, -1.9))) + (e.a - 0.4) * 0.6;
+          float swell = 0.5 + 0.5 * sin(dot(vDigW, vec3(3.1, -2.3, 2.7)) + 2.0 * sin(cross1 * 2.0)), ragged = (slab - 0.5) * 0.1 + ((f.a - 0.48) * 0.22 + (grain - 0.47) * 0.3) * close;
+          float d1 = abs(fract(flow * 1.15) - 0.5) + ragged, d2 = abs(fract(cross1 * 1.3) - 0.5) + ragged, vp = clamp(spread * 1.6, 0.025, 0.2);
+          float w1 = (0.04 + 0.12 * smoothstep(0.2, 0.95, swell) + 0.1 * itself * vDigKind.w) * smoothstep(0.1, 0.75, rich), w2 = (0.085 * smoothstep(0.35, 1.0, 1.0 - swell) - 0.01) * smoothstep(0.35, 0.9, rich);
+          float ore = max(1.0 - smoothstep(w1 - vp, w1 + vp, d1), 1.0 - smoothstep(w2 - vp, w2 + vp, d2)) * smoothstep(0.05, 0.25, rich);
+          float near1 = 1.0 - smoothstep(w1, w1 + 0.2, d1);
+          ore = max(ore * (0.72 + 0.28 * smoothstep(0.3, 0.5, f.a)), near1 * close * smoothstep(0.6, 0.68, grain) * smoothstep(0.2, 0.5, rich) * 0.8);
+          float shade = max(1.0 - smoothstep(w1, w1 + 0.07, d1), 1.0 - smoothstep(w2, w2 + 0.05, d2)) * smoothstep(0.1, 0.4, rich);
+          vec3 metal = vDigVein.rgb / max(vDigVein.w, 0.001);
+          float body = clamp(dot(diffuseColor.rgb, vec3(0.34)) / max(dot(vDigOwn, vec3(0.34)), 0.02), 0.25, 1.7);
+          float facet = body * (0.62 + 0.3 * smoothstep(0.35, 0.65, mix(slab, f.a + 0.06, close)) + (crumb.b - 0.5) * 0.7 * close);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.4 * shade), mix(vec3(dot(metal, vec3(0.34))), metal, 0.82) * facet, ore * 0.93);
+          digMetal = (metal * 0.7 + 0.3) * ore * facet;
+        }
         vec2 b = (e.gb - 0.5) * 2.0 * mix(0.6 - stone * 0.45, 0.16, rock)
           + (crumb.gb - 0.5) * close * mix(1.2 * (1.0 - stone), 0.12, rock);
         b += tilt * rock;
@@ -484,9 +513,13 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float carried = uDigLamp.w * (1.0 - sky * 0.75) * (0.35 + 0.65 * max(0.0, dot(nw, toLamp / max(far, 0.01)))) * pow(max(0.0, 1.0 - far / 11.0), 2.0);
         vec3 lit = vec3(0.045, 0.038, 0.075) * (1.0 - sky) + vec3(1.5, 1.0, 0.58) * carried + vec3(1.5, 0.8, 0.34) * vDig.z * vDig.z;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
+        if (digMetal.r + digMetal.g + digMetal.b > 0.0) {
+          vec3 half1 = normalize(toLamp / max(far, 0.01) + normalize(cameraPosition - vDigW));
+          reflectedLight.indirectDiffuse += digMetal * vec3(1.5, 1.1, 0.75) * carried * pow(max(0.0, dot(nw, half1)), 14.0) * 0.8;
+        }
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-87";
+  mat.customProgramCacheKey = () => "dug-ground-92";
   return mat;
 }
 
@@ -605,7 +638,7 @@ export class DigView {
       this.group.add(m);
       return m;
     };
-    slot.rock = mesh(b.rock, [["dig", b.rock.dig, 4], ["own", b.rock.own, 3], ["at", b.rock.at, 3], ["kind", b.rock.kind, 3]], this.rockMaterial);
+    slot.rock = mesh(b.rock, [["dig", b.rock.dig, 4], ["own", b.rock.own, 3], ["at", b.rock.at, 3], ["kind", b.rock.kind, 4], ["vein", b.rock.vein, 4]], this.rockMaterial);
     slot.lawn = mesh(b.lawn, [["splat", b.lawn.splat, 3]], this.opts.lawnMaterial);
     this.lumpsStale = true;
   }

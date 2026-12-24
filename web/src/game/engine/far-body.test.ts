@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { FAR_BODY, farLevel, thinFarBody } from "./far-body.ts";
+import { farLevel, thinFarBody } from "./far-body.ts";
 import { setLowTierModels } from "./lowTier.ts";
 import type { ModelActor } from "./models.ts";
 
@@ -27,12 +27,12 @@ function person() {
   const owned: THREE.Object3D[] = [];
   return { mesh, first: g, owned, actor: { root, ownGeometry: (o: THREE.Object3D) => void owned.push(o) } as unknown as ModelActor };
 }
-function drawn(mesh: THREE.SkinnedMesh, metres: number, fov = 60) {
+function drawn(mesh: THREE.SkinnedMesh, metres: number, fov = 60, tall = 390) {
   const camera = new THREE.PerspectiveCamera(fov, 2, 0.1, 500);
   camera.position.set(0, 0, metres);
   camera.updateMatrixWorld(true);
   mesh.updateMatrixWorld(true);
-  mesh.onBeforeRender(null as never, null as never, camera, mesh.geometry, mesh.material as THREE.Material, null as never);
+  mesh.onBeforeRender({ getDrawingBufferSize: (v: THREE.Vector2) => v.set(tall * 2, tall) } as never, null as never, camera, mesh.geometry, mesh.material as THREE.Material, null as never);
   const { start, count } = mesh.geometry.drawRange;
   return Array.from(mesh.geometry.index!.array.slice(start, start + count));
 }
@@ -42,7 +42,7 @@ test("near by, a townsperson is drawn exactly as made; far off, with fewer trian
   const p = person();
   const whole = Array.from(p.first.index!.array);
   await thinFarBody(p.actor);
-  const [near, mid, far] = [5, FAR_BODY[0].from + 1, FAR_BODY[1].from + 1].map((d) => drawn(p.mesh, d));
+  const [near, mid, far] = [12.5, 14, 28].map((d) => drawn(p.mesh, d));
   assert.deepEqual(near, whole);
   assert.ok(mid.length > 0 && mid.length < near.length * 0.7, `${mid.length / 3} of ${near.length / 3}`);
   assert.ok(far.length > 0 && far.length < mid.length, `${far.length / 3} of ${mid.length / 3}`);
@@ -74,12 +74,37 @@ test("the shared body is left alone, the copy is freed with the person, and a sh
   assert.equal(p.mesh.geometry.drawRange.count, before!.count);
 });
 
+test("the size of the file's own units does not matter, nor does a rig that scales them", async () => {
+  setLowTierModels(() => true);
+  const counts = [];
+  for (const k of [1, 100]) {
+    const p = person();
+    p.first.scale(k, k, k);
+    p.actor.root.scale.setScalar(1 / k);
+    await thinFarBody(p.actor);
+    counts.push(drawn(p.mesh, 40).length);
+  }
+  assert.ok(Math.abs(counts[0]! - counts[1]!) <= counts[0]! * 0.05, `${counts}`);
+});
+
+test("parts already joined for one person are thinned in place, with no spare copy", async () => {
+  setLowTierModels(() => true);
+  const p = person();
+  p.mesh.name = "merged_parts";
+  await thinFarBody(p.actor);
+  assert.equal(p.mesh.geometry, p.first);
+  assert.ok(drawn(p.mesh, 40).length < drawn(p.mesh, 5).length);
+});
+
 test("a zoomed-in view, or a switch to a higher quality, shows the whole body", async () => {
   setLowTierModels(() => true);
-  assert.equal(farLevel(FAR_BODY[0].from + 1), 1);
-  assert.equal(farLevel(FAR_BODY[0].from + 1, Math.tan(Math.PI / 12)), 0);
+  assert.deepEqual([200, 27, 20, 5].map(farLevel), [0, 0, 1, 2]);
   const p = person();
   await thinFarBody(p.actor);
+  const whole = p.first.index!.count;
+  assert.ok(drawn(p.mesh, 14).length < whole);
+  assert.equal(drawn(p.mesh, 14, 30).length, whole);
+  assert.equal(drawn(p.mesh, 14, 60, 844).length, whole, "a phone held upright shows people larger");
   setLowTierModels(() => false);
   assert.equal(drawn(p.mesh, 100).length, p.first.index!.count);
 });

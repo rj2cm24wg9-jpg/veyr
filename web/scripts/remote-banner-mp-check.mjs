@@ -60,7 +60,16 @@ try {
     const o = box(banner), name = box(plate.firstChild), tagged = tag.style.display !== "none", t = tagged ? box(tag) : null;
     const meet = (p) => !!p && p.l < o.r && p.r > o.l && p.t < o.b - 0.5 && p.b > o.t + 0.5;
     const top = tagged ? t.t : name.t;
-    return { tagged, solid: tagged && Number(tag.style.opacity) > 0.9, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
+    // printed over a townsperson's name label (play/npc-plates.ts)
+    const mine = [name, t].filter(Boolean);
+    const onLabel = [...document.querySelectorAll(".vm-npc")].filter((e) => Number(e.style.opacity) > 0.3)
+      .flatMap((e) => [...e.querySelectorAll("b, i")].map((w) => ({ w: w.textContent, ...box(w) })))
+      .filter((l) => mine.some((m) => m.l < l.r - 1 && m.r > l.l + 1 && m.t < l.b - 1 && m.b > l.t + 1)).map((l) => l.w);
+    const labels = [...document.querySelectorAll(".vm-npc")].filter((e) => Number(e.style.opacity) > 0.6)
+      .map((e) => ({ name: e.querySelector("b").textContent, ...box(e) })).filter((l) => l.r > 0 && l.l < innerWidth);
+    // how near the plate is to the nearest label, sideways: under 0 they share a column, so one had to move
+    const beside = Math.min(1e9, ...labels.map((l) => Math.max(l.l - box(plate).r, box(plate).l - l.r)));
+    return { onLabel, shown: labels.map((l) => l.name), beside: Math.round(beside), tagged, solid: tagged && Number(tag.style.opacity) > 0.9, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
       held: Math.abs(top - (o.b + 2)) <= 1.5, top: Math.round(top), banner: [Math.round(o.t), Math.round(o.b)] };
   }, who);
   /** the views where the banner is in the way and where it is clear, read while the partner's tag says `word` */
@@ -71,7 +80,7 @@ try {
     for (const turn of [0, -0.65, 0.65]) {
       if (turn2) break;
       // a tall screen needs a steeper look to lift the plate to the banner
-      for (let pitch = -0.6; pitch <= 0.65 && (held.length < 2 || free.length < 2); pitch += 0.022) {
+      for (let pitch = -0.6; pitch <= 0.65 && (held.length < 2 || free.length < 2 || (word === "Trading" && pitch <= 0.3)); pitch += 0.022) {
         if (before) await before();
         await a.V("face", yaw + turn, pitch, yaw + turn);
         let got = null;
@@ -105,6 +114,22 @@ try {
     const hid = all.filter((s) => s.nameHidden || s.tagHidden);
     check(all.length > 0 && !hid.length, `${what}: neither word nor name is behind the banner`, { hidden: hid.length, first: hid[0] });
     check(all.every((s) => s.order), `${what}: the word stays above the name`, all.find((s) => !s.order));
+    const over = all.filter((s) => s.onLabel.length);
+    check(!over.length, `${what}: nothing is printed over anyone's name label`, { views: over.length, of: all.length, first: over[0] });
+    if (word === "Trading") {
+      const near = all.filter((s) => s.shown.includes("Corrin") && s.beside < 0);
+      check(near.length > 0, "Trading: some of those views have Corrin's label in the plate's own column", { views: near.length, of: all.length });
+      if (shots && near.length) {
+        // the most level look straight ahead, so both labels sit mid-picture
+        const { turn, pitch } = [...near].sort((x, y) => Math.abs(x.turn) - Math.abs(y.turn) || Math.abs(x.pitch - 0.08) - Math.abs(y.pitch - 0.08))[0];
+        await a.V("face", yaw + turn, pitch, yaw + turn);
+        await a.V("renderMin", 1);
+        await a.frames(3);
+        await until(async () => { const g = await read(); return !!g?.solid && g.shown.includes("Corrin"); }, { timeout: 20000, every: 80 });
+        await a.page.screenshot({ path: join(shots, "trading-label.png") });
+        await a.V("renderMin", 12);
+      }
+    }
   };
   /** keeps the partner at something while their tag is read */
   const whileDoing = async (word, step, every = 500, renew, before) => {

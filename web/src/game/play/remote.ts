@@ -74,6 +74,21 @@ function bannerBox(overlay: Element, now: number) {
   const o = overlay.getBoundingClientRect();
   return (banner = { l: q.left - o.left, r: q.right - o.left, t: q.top - o.top, b: q.bottom - o.top });
 }
+/** the sizes of townspeople's name labels, read once for each */
+const labelSizes = new WeakMap<HTMLElement, { w: number; h: number }>();
+/** Townspeople's name labels on show (play/npc-plates.ts), from where they have been put: no layout is read. */
+function labelBoxes(overlay: Element) {
+  const boxes: Box[] = [];
+  for (const el of overlay.getElementsByClassName("vm-npc") as HTMLCollectionOf<HTMLElement>) {
+    const at = /translate3d\((-?[\d.]+)px, (-?[\d.]+)px/.exec(el.style.transform);
+    if (!at || Number(el.style.opacity) < 0.3) continue;
+    let z = labelSizes.get(el);
+    if (!z?.w) labelSizes.set(el, (z = { w: el.offsetWidth, h: el.offsetHeight }));
+    const x = Number(at[1]), y = Number(at[2]);
+    boxes.push({ l: x - z.w / 2, r: x + z.w / 2, t: y - z.h, b: y });
+  }
+  return boxes;
+}
 /** the actions that are a blow being struck */
 const FIGHT = /^(light|heavy|charge|cast)/;
 /** a small drawing for each thing the tag can say, in the colours of the item icons: wood haft, pale steel, moss, copper */
@@ -690,7 +705,7 @@ export class RemotePlayer {
     this.tag.style.opacity = (near * this.shownTag).toFixed(2);
   }
 
-  /** Puts the nameplate at its spot on screen, kept out from behind the objective banner, name and tag together. */
+  /** Puts the nameplate at its spot on screen, clear of the objective banner and of name labels, name and tag together. */
   place(x: number, y: number) {
     let at = y;
     const overlay = this.plate.parentElement;
@@ -705,7 +720,7 @@ export class RemotePlayer {
         z.tagged = tagged;
         z.at = now;
       }
-      at = plateY(x, y, z.w, z.tall, bannerBox(overlay, now));
+      at = plateY(x, y, z.w, z.tall, bannerBox(overlay, now), labelBoxes(overlay));
     }
     this.plate.style.transform = `translate3d(${x}px, ${at}px, 0) translate(-50%, -100%)`;
   }

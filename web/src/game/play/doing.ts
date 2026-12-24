@@ -33,11 +33,18 @@ export type Box = { l: number; r: number; t: number; b: number };
 
 /**
  * Where a nameplate's bottom edge goes. The plate is `wide` across, centred on `x`, and reaches `tall` above its bottom `y`
- * (the tag included). Where the objective banner would cover any of it, it hangs just under the banner instead.
+ * (the tag included). Where the objective banner would cover any of it, it hangs just under the banner instead. Where it
+ * would then print over somebody's name label, it moves the shorter way, just above or just under, to clear ground.
  */
-export function plateY(x: number, y: number, wide: number, tall: number, banner: Box | null) {
-  const covered = !!banner && x + wide / 2 > banner.l && x - wide / 2 < banner.r && y - tall < banner.b && y > banner.t;
-  return covered ? banner!.b + 2 + tall : y;
+export function plateY(x: number, y: number, wide: number, tall: number, banner: Box | null, labels: readonly Box[] = []) {
+  const covers = (b: Box, at: number) => x + wide / 2 > b.l && x - wide / 2 < b.r && at - tall < b.b && at > b.t;
+  const base = banner && covers(banner, y) ? banner.b + 2 + tall : y;
+  if (!labels.some((l) => covers(l, base))) return base;
+  let best: number | null = null;
+  for (const l of labels)
+    for (const at of [l.t - 2, l.b + 2 + tall])
+      if (at >= tall && !(banner && covers(banner, at)) && !labels.some((o) => covers(o, at)) && (best === null || Math.abs(at - base) < Math.abs(best - base))) best = at;
+  return best ?? base;
 }
 
 /** Seconds their tag reads Crafting after they make something. */

@@ -77,3 +77,16 @@ test("a partner has crafted only when their count goes up, never on the first on
   assert.equal(crafted(12, 3), false);
   assert.equal(crafted(12, undefined), false); // a client that sends no count
 });
+
+test("a nameplate moves off a townsperson's name label, the shorter way, and never back under the banner", () => {
+  const banner = { l: 300, r: 540, t: 32, b: 66 };
+  const label = { l: 390, r: 450, t: 120, b: 150 };
+  assert.equal(plateY(420, 130, 80, 30, banner, [label]), 118); // mostly above it: up
+  assert.equal(plateY(420, 170, 80, 30, banner, [label]), 182); // mostly below it: down
+  assert.equal(plateY(600, 140, 80, 30, banner, [label]), 140); // to one side of it: left alone
+  const high = { l: 390, r: 450, t: 70, b: 100 };
+  assert.equal(plateY(420, 60, 80, 30, banner, [high]), 132); // no room between banner and label: under both
+  const stacked = [label, { l: 390, r: 450, t: 152, b: 180 }];
+  assert.equal(plateY(420, 170, 80, 30, banner, stacked), 212); // clear of the pair, not just of one
+  assert.equal(plateY(420, 20, 80, 30, null, [{ l: 390, r: 450, t: 10, b: 40 }]), 72); // never off the top of the screen
+});

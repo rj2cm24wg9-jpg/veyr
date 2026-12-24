@@ -807,7 +807,7 @@ export function bushGeo(seed: number, size = 1, atlas = false, cards = 9, grow =
   return crown(r, clusters, cards, 1.4 * size * grow, new THREE.Vector3(0, 0, 0), new THREE.Color(0xffffff), ATLAS.bush, atlas);
 }
 
-/** Wind for the stems among baked stones and stumps: `windyBaked`'s own lean at the same strength, and nothing for the rest. */
+/** Wind for the stems among baked stones and stumps: `windyBaked`'s own lean at the same strength, less for a plant picked small, and nothing for the rest. */
 export function windyStems<T extends THREE.Material>(mat: T, strength: number): T {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -821,7 +821,7 @@ export function windyStems<T extends THREE.Material>(mat: T, strength: number): 
         `#include <begin_vertex>
         if (aSway > 0.0) {
           vec2 at = (modelMatrix * vec4(position, 1.0)).xz;
-          transformed += vLocal(mat3(modelMatrix), VWIND * (${strength.toFixed(3)} * aSway * vLean(at, uTime, vFront(at, uTime), uWind)));
+          transformed += vLocal(mat3(modelMatrix), VWIND * (${strength.toFixed(3)} * aSway * length(modelMatrix[1].xyz) * vLean(at, uTime, vFront(at, uTime), uWind)));
         }`,
       );
   };

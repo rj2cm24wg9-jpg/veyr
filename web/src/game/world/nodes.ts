@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { surface } from "../engine/surface.ts";
 import { tag } from "../engine/tag";
 import { isPine } from "./pine";
-import { flatten, flowerGeo, grassGeo, mushroomGeo, pineCards, prep, rockGeo, stumpGeo, tint, treeGeo } from "../engine/kit";
+import { flatten, flowerGeo, grassGeo, mushroomGeo, pineCards, prep, rockGeo, stumpGeo, tint, treeGeo, windyStems } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
 import { ZONES } from "../data/zones.ts";
@@ -17,6 +17,8 @@ export type SeamNode = NodeSpot & { kind: Ore; seam: Seam; showDamage: (left: nu
 export type NodeDef = SeamNode | (NodeSpot & { kind: NodeKind; seam?: undefined; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void });
 
 const nodeMat = surface({ vertexColors: true });
+/** the herbs in flower, which bend with the meadow around them */
+const herbMat = windyStems(surface({ vertexColors: true }), 0.35);
 
 /**
  * Builds one node's mesh at world (x, z). Shared by every zone builder so a coal seam looks
@@ -40,7 +42,7 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
     for (let k = 0; k < c.count; k++) if (Math.sin(p.getX(k) * 7 - p.getY(k) * 9 + seed) > 0.62) c.setXYZ(k, vein[0], vein[1], vein[2]);
     add(rg, 0, py, 0, r() * 6, scale);
   };
-  let radius = 0.5;
+  let radius = 0.5, stems = 0;
   switch (d.kind) {
     case "flint":
       for (let i = 0; i < 5; i++) {
@@ -69,6 +71,7 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
       for (let i = 0; i < 5; i++) {
         const f = flowerGeo(d.id.length * 3 + i);
         tint(f, d.kind === "marigold" ? 0xe88a2a : 0xd8e0d4);
+        stems = f.userData.sway.scale;
         add(f, (r() - 0.5) * 0.8, 0, (r() - 0.5) * 0.8, r() * 6, 1.3);
       }
       radius = 0.2;
@@ -101,7 +104,11 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
       radius = 1.4;
       break;
   }
-  const baked = flatten(g, nodeMat);
+  const baked = flatten(g, stems ? herbMat : nodeMat);
+  if (stems) {
+    const p = baked.geometry.getAttribute("position");
+    baked.geometry.setAttribute("aSway", new THREE.BufferAttribute(Float32Array.from({ length: p.count }, (_, i) => Math.max(0, p.getY(i)) / stems), 1));
+  }
   baked.castShadow = true;
   baked.receiveShadow = true;
   const holder = new THREE.Group();

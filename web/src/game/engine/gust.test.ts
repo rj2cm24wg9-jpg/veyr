@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import * as THREE from "three";
 import { ChunkBatch, GUST_GLSL, flowerGeo, onLeafAtlas, rockGeo, windy, windyBaked, windyBatch, windyStems } from "./kit.ts";
@@ -89,4 +90,31 @@ test("gust: Medium and High bend the same flowers just as far, in the stones' ow
   const s = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: "" };
   windyStems(new THREE.MeshStandardMaterial(), 0.35).onBeforeCompile(s as never, null as never);
   assert.match(s.vertexShader, /if \(aSway > 0\.0\)[^]*vLean\(at, uTime, vFront/);
+});
+
+test("gust: marigold and widow's veil bend from the root in the one draw they had, and are gathered as before", async () => {
+  registerHooks({
+    resolve(specifier, context, next) {
+      try { return next(specifier, context); } catch (error) {
+        if (specifier.startsWith(".") && !/\.[^/]+$/.test(specifier)) return next(`${specifier}.ts`, context);
+        throw error;
+      }
+    },
+  });
+  const { makeNode } = await import("../world/nodes.ts");
+  const { NODE_DEFS } = await import("../data/world.ts");
+  const M = { grass: new THREE.MeshBasicMaterial() } as never;
+  for (const kind of ["marigold", "widowsveil", "rotcap", "stone"]) {
+    const d = NODE_DEFS.find((n) => n.kind === kind)!, root = new THREE.Group();
+    const n = makeNode(M, root, { circle() {} } as never, d, 3, 4, 1);
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    assert.equal(meshes.length, 1);
+    assert.deepEqual([n.id, n.item, n.max, n.x, n.z, n.growTree], [d.id, d.item, d.max, 3, 4, undefined]);
+    const a = meshes[0].geometry.getAttribute("aSway"), p = meshes[0].geometry.getAttribute("position");
+    const herb = kind === "marigold" || kind === "widowsveil";
+    assert.equal(!!a, herb);
+    assert.equal((meshes[0].material as THREE.Material).customProgramCacheKey().includes("stems"), herb);
+    if (herb) for (let i = 0; i < p.count; i++) assert.ok(p.getY(i) < 0.01 ? a.getX(i) < 0.01 : p.getY(i) < 0.3 || a.getX(i) > 0.15);
+  }
 });

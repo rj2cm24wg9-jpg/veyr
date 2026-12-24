@@ -7,12 +7,33 @@ import "./guard-read.css";
 
 /** What the fight's own words and numbers may not cross. */
 const KEEP = ".vm-vitals, .vm-topright, .vm-compass, .vm-tracker, .vm-place, .vm-boss, .vm-minimap-button, .vm-toast, .vm-banner > *, .vm-guard-read, .vm-tip, .vm-prompt, .vm-lock, .vm-block, .vm-attack, .vm-dodge, .vm-stick, .vm-eye, .vm-home-toggle, .vm-hot-slot:not(.is-empty)";
+const boxOf = (r: DOMRect): Box => ({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width + 4, h: r.height + 12 });
+/** Where the plaque opens on this screen, measured once for each layout with one that is never painted. */
+const lane = { for: "", box: null as Box | null };
+function plaqueLane(): Box | null {
+  const key = `${innerWidth}x${innerHeight}${document.querySelector(".has-party") ? "+party" : ""}`, hud = document.querySelector(".vm-hud")?.parentElement;
+  if (lane.for === key || !hud) return lane.box;
+  const probe = document.createElement("div");
+  probe.className = "vm-guard-read is-open";
+  probe.style.visibility = "hidden";
+  probe.innerHTML = "<strong>Strike now</strong><i></i><span>Parried: your next light blow hits harder</span>";
+  hud.append(probe);
+  lane.box = boxOf(probe.getBoundingClientRect());
+  lane.for = key;
+  probe.remove();
+  return lane.box;
+}
 function keepHud() {
   const boxes: Box[] = [];
   for (const e of document.querySelectorAll(KEEP)) {
     const r = e.getBoundingClientRect();
     // a little air: a word swells by a tenth as it lands, and a blow you took is in larger type
-    if (r.width && getComputedStyle(e).visibility !== "hidden") boxes.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width + 4, h: r.height + 12 });
+    if (r.width && getComputedStyle(e).visibility !== "hidden") boxes.push(boxOf(r));
+  }
+  // a blow is in the air: the plaque opens as it lands, so its first word starts clear of there
+  if (heroGuard.clock - heroGuard.call.at < 0.3 && !document.querySelector(".vm-guard-read")) {
+    const box = plaqueLane();
+    if (box) boxes.push(box);
   }
   keepClear(boxes);
   // a quest's count that found no room over the fight: the plaque says it instead

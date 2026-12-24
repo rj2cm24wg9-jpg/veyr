@@ -126,3 +126,7 @@ test("a tool made from a boss trophy names the fight and the rest of it", () => 
   assert.equal(at("mat_boe_fang"), "First make a Fangbreaker Pickaxe with Boe's Fang + 2 Steel Ingot + 2 Wood, then mine in the Undead Wasteland");
   assert.match(materialHint("mat_black_iron", { zone: "kingdom", items: [] }) ?? "", /^First beat Boe /);
 });
+
+test("a boss trophy says where its boss is", () => {
+  assert.equal(materialHint("mat_boe_fang"), "Won from Boe in the Royal Kennels");
+});

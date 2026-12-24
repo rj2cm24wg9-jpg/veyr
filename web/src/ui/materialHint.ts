@@ -104,7 +104,7 @@ function otherwise(id: string, here?: ZoneId): string | null {
   const hunt = hunts(id, here)[0];
   if (hunt) return `Dropped by ${BEASTS[hunt.kind]?.name ?? hunt.kind}${hunt.night ? " at night" : ""} in ${at(hunt.zone)}`;
   const boss = earliest(Object.values(BOSSES).filter((b) => b.rewards.some(([i]) => i === id)));
-  return boss ? `Won from ${boss.name.split(",")[0]}` : null;
+  return boss ? `Won from ${boss.name.split(",")[0]} in ${at(boss.zone)}` : null;
 }
 
 /** A counter's line when buying is the way: what one costs, against the purse. */

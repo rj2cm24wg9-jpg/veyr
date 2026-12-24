@@ -1,8 +1,11 @@
 import { useMemo } from "react";
+import { codes, keyLabel } from "../game/bindings";
 import { heroOf } from "../game/heroes";
+import { firstLoop } from "../game/systems/first-loop.ts";
 import type { CharacterJson, WorldCard } from "../net/realm";
+import { boardRead } from "./boardRead";
 import { earned, firstGear, gearOf, journeyOf, lastSetOut, markOf, newJourney, type NextStep } from "./heroJourney.ts";
-import { ItemIcon } from "./icons";
+import { Glyph, ItemIcon } from "./icons";
 import { dayPart, resumeAt, type Seen } from "./leftOff.ts";
 
 const Next = ({ label, next }: { label: string; next: NextStep }) => (
@@ -13,6 +16,58 @@ const Next = ({ label, next }: { label: string; next: NextStep }) => (
     {next.pays && <em>Pays {next.pays}</em>}
   </p>
 );
+
+/** Alone and never set out: such a hero opens on the road, before Hearthfen. Game.ts asks the same before it plays that scene, and names it so. */
+const onTheRoad = (c: CharacterJson, solo: boolean) => solo && !c.last_world && c.level <= 1 && !c.flags.talked && !c.marks?.falls && !Object.keys(c.marks?.k ?? {}).length;
+const ROAD = { place: "The Kingsroad, at night", line: "Something dead is standing on the bridge." };
+
+const BOARD = "Beside the road. It sends you to Tanic.";
+
+/** The next step in the words the tracker will use in the world: a new hero is sent to the noticeboard before anyone. */
+function stepOf(c: CharacterJson, world?: Pick<WorldCard, "code">): NextStep | null {
+  const next = journeyOf(c).next;
+  if (!next || (!world && c.last_world)) return next; // which board they have read depends on the world
+  const read = world ? boardRead(`${world.code}.${c.name}`) : "";
+  const card = firstLoop({ objective: next.text, count: (id) => c.items.reduce((n, i) => n + (i.def === id ? i.count : 0), 0), ember: !!c.flags.ember, read: read !== "" && read !== "new", begun: false });
+  return card ? { text: card.title, sub: card.stage === "read" ? BOARD : card.where, pays: next.pays } : next;
+}
+
+const ARRIVAL = `
+.vm-arrival { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 2px 4px 6px; }
+.vm-arrival p { margin: 0; }
+.vm-arrival i { display: block; font-style: normal; font-family: var(--font-display); font-size: var(--fs-caption); letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
+.vm-arrival b { display: block; font-family: var(--font-display); font-weight: 600; font-size: var(--fs-body-l); color: var(--bone); }
+.vm-arrival .vm-arrival-where b { font-size: var(--fs-h3); letter-spacing: 0.06em; line-height: 1.15; }
+.vm-arrival span { color: #d8ccb8; }
+.vm-arrival-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; }
+.vm-arrival-keys span { display: inline-flex; align-items: center; gap: 8px; }
+.vm-arrival-keys kbd { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid rgba(var(--gold-rgb), 0.6); border-radius: 17px; background: rgba(var(--gold-rgb), 0.16); color: var(--gold); font: 600 14px var(--font-display); }
+.vm-arrival small { font-size: var(--fs-small); color: var(--muted); }
+@media (max-height: 400px) {
+  .vm-arrival { gap: 6px; padding: 0; }
+  .vm-arrival .vm-arrival-where b { font-size: 20px; }
+  .vm-arrival-keys kbd { height: 28px; min-width: 28px; }
+}`;
+
+/** While the world opens: where this hero is about to stand, what to do there first, and how to fight if that is what waits. */
+export function Arrival({ c, solo, world, seen, note }: { c: CharacterJson; solo: boolean; world: WorldCard | null; seen: Seen | null; note: string }) {
+  const road = onTheRoad(c, solo), at = world && resumeAt(c, [world], seen), next = stepOf(c, world ?? undefined);
+  const where = road ? ROAD
+    : at ? { place: at.place, line: `Day ${at.world.day}, ${dayPart(at.world.hour)}${at.place === at.world.name ? "" : ` · ${at.world.name}`}` }
+    : !c.last_world ? { place: "Hearthfen", line: "You wake by the bell." }
+    : world && { place: world.name, line: `Day ${world.day}, ${dayPart(world.hour)}` };
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  const key = (a: "attack" | "dodge") => <kbd>{touch ? <Glyph name={a === "attack" ? "sword" : "dodge"} size={18} /> : keyLabel(codes(a)[0])}</kbd>;
+  return (
+    <div className="vm-arrival" role="status">
+      <style href="vm-arrival" precedence="medium">{ARRIVAL}</style>
+      {where && <p className="vm-arrival-where"><b>{where.place}</b><span>{where.line}</span></p>}
+      {road && <p className="vm-arrival-keys"><span>{key("attack")}Strike; hold for a heavy blow</span><span>{key("dodge")}Roll as its blow lands</span></p>}
+      {next && <p><i>{road ? "Then, in Hearthfen" : at ? "Next" : "First"}</i><b>{next.text}</b><span>{next.sub}</span></p>}
+      <small>{note}</small>
+    </div>
+  );
+}
 
 /** The chosen character's progress on the character list: what the last visit earned, the level and the tally. What comes next is beside the hero (HeroPlate). */
 export function HeroJourney({ c }: { c: CharacterJson }) {
@@ -70,10 +125,9 @@ const SHORT_FIRST = `
 }`;
 
 /** Beside the chosen hero: who they are and what they carry, their world and its hour, their next step, and the one press that takes them back to it. */
-export function HeroPlate({ c, worlds, seen, join, onResume, onChoose, onBegin, err }: { c: CharacterJson; worlds: WorldCard[]; seen: Seen | null; /** an invitation in hand comes first */ join: string; onResume: (w: WorldCard) => void; onChoose: () => void; /** when there is no world to choose between: straight in */ onBegin?: () => void; /** why the last press did not take them in */ err?: string }) {
-  const next = useMemo(() => journeyOf(c).next, [c]);
+export function HeroPlate({ c, solo, worlds, seen, join, onResume, onChoose, onBegin, err }: { c: CharacterJson; solo: boolean; worlds: WorldCard[]; seen: Seen | null; /** an invitation in hand comes first */ join: string; onResume: (w: WorldCard) => void; onChoose: () => void; /** when there is no world to choose between: straight in */ onBegin?: () => void; /** why the last press did not take them in */ err?: string }) {
   const gear = useMemo(() => gearOf(c), [c]);
-  const at = join ? null : resumeAt(c, worlds, seen);
+  const at = join ? null : resumeAt(c, worlds, seen), next = stepOf(c, at?.world), road = onTheRoad(c, solo);
   return (
     <section className="vm-journey vm-select-plate" aria-label={`${c.name}: where they are`}>
       <style href="vm-plate-short" precedence="medium">{SHORT}</style>
@@ -83,10 +137,11 @@ export function HeroPlate({ c, worlds, seen, join, onResume, onChoose, onBegin, 
         {gear.length > 0 && <p role="img" aria-label={`Wearing ${gear.map((g) => g.name).join(", ")}`}>{gear.map((g) => <ItemIcon key={g.item} id={g.item} size={22} />)}</p>}
       </div>
       {at && <p className="vm-plate-when"><b>Day {at.world.day}, {dayPart(at.world.hour)}</b><span>{at.world.name}</span></p>}
-      {next && <Next label={at ? "Next" : "First in Hearthfen"} next={next} />}
+      {road && <p className="vm-journey-next"><i>You start on</i><b>{ROAD.place}</b><span>{ROAD.line}</span></p>}
+      {next && <Next label={at ? "Next" : road ? "Then, in Hearthfen" : "First in Hearthfen"} next={next} />}
       {err && <p className="vm-err" role="alert">{err}</p>}
       <button className="vm-mbtn primary" onClick={() => (at ? onResume(at.world) : join ? onChoose() : (onBegin ?? onChoose)())}>
-        {at ? `Continue in ${at.place}` : join ? `Join world ${join}` : worlds.length ? "Choose a world" : "Begin in Hearthfen"}
+        {at ? `Continue in ${at.place}` : join ? `Join world ${join}` : worlds.length ? "Choose a world" : road ? "Begin on the Kingsroad" : "Begin in Hearthfen"}
       </button>
     </section>
   );
@@ -94,7 +149,9 @@ export function HeroPlate({ c, worlds, seen, join, onResume, onChoose, onBegin, 
 
 /** The hero picker's promise to a new character: the first thing to do in Hearthfen, and the gear the first session earns. */
 export function FirstStep() {
-  const { level, next } = newJourney();
+  const { level, next: quest } = newJourney();
+  const card = quest && firstLoop({ objective: quest.text, count: () => 0, ember: false, read: false, begun: false });
+  const next = quest && card ? { text: card.title, sub: BOARD, pays: quest.pays } : quest;
   return next && (
     <section className="vm-journey vm-first" aria-label="Your first session in Hearthfen">
       <style href="vm-first-short" precedence="medium">{SHORT_FIRST}</style>

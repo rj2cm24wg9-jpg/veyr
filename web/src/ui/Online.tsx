@@ -3,7 +3,7 @@ import type { GameApi } from "../game/Game";
 import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
-import { HeroJourney, HeroPlate } from "./HeroJourney";
+import { Arrival, HeroJourney, HeroPlate } from "./HeroJourney";
 import { forget, setOut } from "./heroJourney.ts";
 import { Glyph } from "./icons";
 import { follow, forgetSeen, lastSeen, leftOff } from "./leftOff.ts";
@@ -157,6 +157,8 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
   const [code, setCode] = useState(() => (solo ? "" : joinLink));
   const [worldName, setWorldName] = useState("");
   const [busyText, setBusyText] = useState("");
+  /** the world being entered, once it is known, for the words shown on the way in */
+  const [bound, setBound] = useState<WorldCard | null>(null);
   /** why a hero's own press (Continue, Begin) did not take them in: told beside that press, for that hero */
   const [refused, setRefused] = useState<{ id: string; why: string } | null>(null);
   const [confirmDel, setConfirmDel] = useState("");
@@ -272,8 +274,9 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
     setPhase(code.length === 6 ? "join" : "worlds");
   };
 
-  const enter = async (label: string, go: () => Promise<EnterJson>, from: Phase) => {
+  const enter = async (label: string, go: () => Promise<EnterJson>, from: Phase, to: WorldCard | null = null) => {
     if (!realm) return;
+    setBound(to);
     // what they have now, to tell on their return what this visit earned
     if (char) {
       setOut(char.id, char);
@@ -306,7 +309,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
     setPhase("busy");
     try {
       const w = await realm.createWorld(worldName.trim() || `${char.name}'s Realm`);
-      if (solo) return void enter(`Entering ${w.name}…`, () => realm.enter(w.id, char.id), "newworld");
+      if (solo) return void enter(`Entering ${w.name}…`, () => realm.enter(w.id, char.id), "newworld", w);
       setMade(w);
       setCopied(false);
       setPhase("code");
@@ -328,7 +331,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
       const w = await realm.createWorld(`${char.name}'s Hearthfen`);
       // should entering fail, the list knows this world and a second press does not raise another
       setProfile(await realm.profile());
-      await enter(`Entering ${w.name}…`, () => realm.enter(w.id, char.id), "chars");
+      await enter(`Entering ${w.name}…`, () => realm.enter(w.id, char.id), "chars", w);
     } catch (e) {
       setRefused({ id: char.id, why: errText(e) });
       setPhase("chars");
@@ -371,8 +374,9 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
   if (phase === "loading" || phase === "busy")
     body = (
       <>
-        {head(phase === "busy" ? "" : "Play", back)}
-        <div className="vm-wait">{phase === "busy" ? busyText : solo ? "Opening your worlds on this device…" : "Reaching the realm…"}</div>
+        {head(phase === "busy" ? char?.name ?? "" : "Play", back)}
+        {phase === "busy" && char ? <Arrival c={char} solo={solo} world={bound} seen={lastSeen(char.id)} note={busyText} />
+          : <div className="vm-wait">{phase === "busy" ? busyText : solo ? "Opening your worlds on this device…" : "Reaching the realm…"}</div>}
       </>
     );
   else if (phase === "nobackend")
@@ -423,7 +427,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
                 </span>
               </div>
               <div className="vm-card-actions">
-                <button className="vm-mbtn small primary" onClick={() => enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "worlds")}>
+                <button className="vm-mbtn small primary" onClick={() => enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "worlds", w)}>
                   Play
                 </button>
                 {confirmDel === w.id ? (
@@ -491,7 +495,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
               Share
             </button>
           )}
-          <button className="vm-mbtn primary" onClick={() => enter(`Entering ${made.name}…`, () => realm!.enter(made.id, char.id), "code")}>
+          <button className="vm-mbtn primary" onClick={() => enter(`Entering ${made.name}…`, () => realm!.enter(made.id, char.id), "code", made)}>
             Enter World
           </button>
         </div>
@@ -645,8 +649,8 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
           {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
         </div>
         {char && (
-          <HeroPlate c={char} err={refused?.id === char.id ? refused.why : ""} worlds={profile?.worlds ?? []} seen={lastSeen(char.id)} join={code.length === 6 ? code : ""} onChoose={() => pick(char)} onBegin={solo && profile?.worlds.length === 0 ? () => void begin() : undefined}
-            onResume={(w) => void enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "chars")} />
+          <HeroPlate c={char} solo={solo} err={refused?.id === char.id ? refused.why : ""} worlds={profile?.worlds ?? []} seen={lastSeen(char.id)} join={code.length === 6 ? code : ""} onChoose={() => pick(char)} onBegin={solo && profile?.worlds.length === 0 ? () => void begin() : undefined}
+            onResume={(w) => void enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "chars", w)} />
         )}
       </div>
       </>

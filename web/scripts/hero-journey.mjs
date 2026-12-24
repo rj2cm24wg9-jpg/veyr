@@ -44,6 +44,14 @@ const plate = async (when) => {
   });
   check(bad.length === 0, `${when}: the plate fits beside the hero and its action can be pressed (${bad})`);
 };
+/** The words on the way in, read the moment they show: all of them on the screen, and nothing cut off. */
+const arrival = () => p.waitForFunction(() => {
+  const e = document.querySelector(".vm-arrival"); if (!e) return null;
+  const r = e.closest(".vm-panel").getBoundingClientRect(), w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), g = document.createRange(), bad = [];
+  if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push("off screen");
+  while (w.nextNode()) { if (w.currentNode.parentElement.tagName === "STYLE") continue; g.selectNodeContents(w.currentNode); const t = g.getBoundingClientRect(); if (t.left < r.left || t.right > r.right || t.top < r.top || t.bottom > r.bottom) bad.push(`cut: ${w.currentNode.data}`); }
+  return { text: e.innerText.replace(/\n+/g, " | "), keys: [...e.querySelectorAll("kbd")].map((k) => (k.querySelector("svg") ? "button" : k.textContent)), bad };
+}, null, { polling: 50 }).then((v) => v.jsonValue());
 const count = async (id) => Number((await V("state")).items.find((s) => s.startsWith(id + ":"))?.split(":")[1] ?? 0);
 async function talkTanic() {
   await until(async () => {
@@ -69,7 +77,7 @@ try {
   await p.goto(url); await p.waitForSelector(".vm-title");
   await button("Single Player"); await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.waitForTimeout(2500);
   const start = await p.locator(".vm-heroes .vm-journey").innerText();
-  check(/starts at level 1/i.test(start) && /Speak to Tanic/.test(start) && /80 XP · 10 crowns · the ember/.test(start), "the picker tells where a new hero starts and what the first errand pays");
+  check(/starts at level 1/i.test(start) && /Read the noticeboard/.test(start) && /sends you to Tanic/.test(start) && /80 XP · 10 crowns · the ember/.test(start), "the picker tells where a new hero starts and what the first errand pays");
   check(["Stone Knife", "Leather", "Stone Pick", "Copper Sword"].every((g, i, all) => start.indexOf(g) > (i ? start.indexOf(all[i - 1]) : 0)), "it shows the gear the first session earns, in order");
   const seen = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), f = r(".vm-first"), a = r(".vm-hero-panel .vm-creator-actions"); return { f: [f.top, f.bottom], a: [a.top, a.bottom], h: innerHeight }; });
   check(seen.f[0] >= 0 && seen.f[1] <= seen.a[0] + 0.5 && seen.a[1] <= seen.h, `the whole promise and Create show together without scrolling (${JSON.stringify(seen)})`);
@@ -79,13 +87,21 @@ try {
   await p.waitForSelector(".vm-select .vm-journey"); await p.waitForTimeout(2500);
   const fresh = await journey();
   check(!(await p.locator(".vm-left-off").count()), "someone who has not set out has left off nowhere");
-  check(/Aldric/.test(fresh) && /0 \/ [\d,]+ XP to level 2/.test(fresh) && /Speak to Tanic/.test(fresh) && !/since you set out/i.test(fresh), "the list names the hero, an empty level bar and the first step, with no news yet");
+  check(/Aldric/.test(fresh) && /0 \/ [\d,]+ XP to level 2/.test(fresh) && /Read the noticeboard/.test(fresh) && /sends you to Tanic/.test(fresh) && !/since you set out/i.test(fresh), "the list names the hero, an empty level bar and the first step, with no news yet");
   check((await fits()).length === 0, `it fits (${await fits()})`); await settle(3); await shot("2-list-new");
-  await plate("new hero"); check(/begin in hearthfen/i.test(fresh), "a new hero's action names where they begin");
-  await press(".vm-select-plate .vm-mbtn"); await p.waitForSelector(".vm-select-plate", { state: "detached" }); await p.waitForTimeout(400);
+  await plate("new hero"); check(/begin on the kingsroad/i.test(fresh) && /Something dead is standing on the bridge/.test(fresh), "a new hero's action names where they begin, and the plate what is there");
+  const inward = arrival(); await press(".vm-select-plate .vm-mbtn"); await p.waitForSelector(".vm-select-plate", { state: "detached" }); await p.waitForTimeout(400);
   check(!(await p.locator('button:text-matches("^(New World|Create)", "i")').count()), "and one press begins, with no world to name or choose first");
+  const first = await inward;
+  check(/Kingsroad/i.test(first.text) && /Strike/.test(first.text) && /Roll/.test(first.text) && /Read the noticeboard/.test(first.text) && first.bad.length === 0, `the way in tells where they are, how to fight and what comes next (${JSON.stringify(first)})`);
+  check(first.keys.join() === (phone ? "button,button" : "J,Space"), `with this device's own controls (${first.keys})`);
   await until(async () => (await p.evaluate(() => window.__veyr?.state?.().mode)) === "play", "in the world", 600);
   await settle(6); await shot("3-world");
+  const road = await V("state"); check(road.x > 80 && Math.abs(road.z) < 5, `they stand on the bridge they were told of (${road.x.toFixed(0)},${road.z.toFixed(0)})`);
+  await V("teleport", road.x - 40, 0, "over"); // running off ends the scene, as losing does
+  await until(async () => Math.hypot((await V("state")).x + 7, (await V("state")).z + 11) < 4, "they wake in Hearthfen");
+  await until(async () => /Read the noticeboard/.test(await p.evaluate(() => document.querySelector(".vm-tracker")?.textContent ?? "")), "the tracker asks for the step they were promised");
+  check(true, "they wake in Hearthfen and the tracker asks for the step they were promised"); await settle(6); await shot("3b-hearthfen");
   const objective = (await V("objective")).text;
   check(/Tanic/.test(objective), `the world asks for the same first step (${objective})`);
   await V("renderMin", 6); await V("setHour", 11); await talkTanic();
@@ -135,7 +151,8 @@ try {
   check(/choose a world/i.test(await p.locator(".vm-select-plate .vm-mbtn").innerText()), "with a world already there, a second new hero is asked to choose");
   check(others.length === 2 && others.some((o) => /^Tester: Left off The Giant Forest/.test(o)) && others.includes("Second: -"), `every returning hero's card tells it (${others.join("; ")})`);
   await press(".vm-card:not(.sel) .vm-card-main"); await p.waitForFunction(() => /continue in/i.test(document.querySelector(".vm-select-plate .vm-mbtn")?.textContent)); await p.waitForTimeout(1500);
-  await press(".vm-select-plate .vm-mbtn");
+  const homeward = arrival(); await press(".vm-select-plate .vm-mbtn"); const second = await homeward;
+  check(/The Giant Forest/.test(second.text) && /Day 1, morning/.test(second.text) && /Speak to Sera/.test(second.text) && !/Kingsroad/i.test(second.text) && second.bad.length === 0, `the way back in tells where and when they resume, and what is next (${JSON.stringify(second)})`);
   await until(async () => (await p.evaluate(() => window.__veyr?.state?.().mode)) === "play", "back in the world", 600);
   await settle(6); const again = await V("state"); await shot("9-resumed");
   check(Math.hypot(again.x - stood.x, again.z - stood.z) < 6 && again.zone === stood.zone, `one press takes them back to where they stood (${stood.x.toFixed(0)},${stood.z.toFixed(0)} to ${again.x.toFixed(0)},${again.z.toFixed(0)})`);

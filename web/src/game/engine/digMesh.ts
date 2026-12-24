@@ -116,18 +116,23 @@ function crystals(g: Skin, m: Matter, quad: number[][], n: readonly number[], li
     const [o, p, q, s, w] = u + v < 1 ? [quad[0], quad[2], quad[1], u, v] : [quad[3], quad[1], quad[2], 1 - u, 1 - v];
     const pq = [0, 1, 2].map((i) => p[i] - o[i]), oq = [0, 1, 2].map((i) => q[i] - o[i]), slope = [0, 1, 2].map((i) => pq[(i + 1) % 3] * oq[(i + 2) % 3] - pq[(i + 2) % 3] * oq[(i + 1) % 3]);
     const dot = (x: readonly number[], y: readonly number[]) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2], outward = (dot(slope, n) < 0 ? -1 : 1) / (Math.hypot(...slope) || 1);
-    // a crystal too long for its place lies over further, and only then is shorter
-    const up = Math.min(Math.cos(lean), (cap - wide) / length), out = Math.sqrt(1 - up * up);
-    // never lean into rising rock: go the other way, and where that is no better stand square to the face
-    const lay = (way: number) => [0, 1, 2].map((i) => n[i] * up + flat[i] * out * way), rise = (x: number[]) => dot(x, slope) * outward;
+    const z = 3 - quad.indexOf(o), far = quad[z], pf = [0, 1, 2].map((i) => p[i] - far[i]), qf = [0, 1, 2].map((i) => q[i] - far[i]), cross = [0, 1, 2].map((i) => pf[(i + 1) % 3] * qf[(i + 2) % 3] - pf[(i + 2) % 3] * qf[(i + 1) % 3]);
+    const fold = cross.map((x) => x * (dot(cross, n) < 0 ? -1 : 1) / (Math.hypot(...cross) || 1));
+    // however the rock bulges here, a crystal may reach no farther than `cap` from the block's own face: one too long lies over further, and only then is shorter
+    const stand = [0, 1, 2].map((i) => o[i] + (p[i] - o[i]) * s + (q[i] - o[i]) * w), room = Math.round(dot(quad[0], n)) + cap - dot(stand, n) - wide * 0.8;
+    const up = Math.max(0.12, Math.min(Math.cos(lean), room / length)), out = Math.sqrt(1 - up * up);
+    // never lean into rising rock: go the other way, and where that still lies too flat, on either half of a folded face, stand up just enough to root
+    const lay = (way: number) => [0, 1, 2].map((i) => n[i] * up + flat[i] * out * way), half = slope.map((x) => x * outward);
     let d = lay(1);
-    if (rise(d) < 0.3) d = lay(-1);
-    if (rise(d) < 0.3) d = slope.map((x) => x * outward);
+    if (dot(d, half) < 0.45) d = lay(-1);
+    for (const m of [fold, half]) {
+      const low = dot(d, m);
+      if (low < 0.45) { const keep = Math.sqrt((1 - 0.45 * 0.45) / Math.max(1e-6, 1 - low * low)); d = d.map((x, i) => (x - m[i] * low) * keep + m[i] * 0.45); }
+    }
     const aside = Math.abs(dot(d, t)) < 0.8 ? t : b, on = dot(d, aside), rest = Math.sqrt(1 - on * on), e = aside.map((x, i) => (x - d[i] * on) / rest);
     const f = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
-    const stand = [0, 1, 2].map((i) => o[i] + (p[i] - o[i]) * s + (q[i] - o[i]) * w), over = dot(d, n);
-    // however the rock bulges there, it may reach no farther than `cap` from the block's own face
-    if (over > 0) length = Math.max(0.03, Math.min(length, (Math.round(dot(quad[0], n)) + cap - dot(stand, n) - wide) / over));
+    const over = dot(d, n);
+    if (over > 0) length = Math.max(0.05, Math.min(length, room / over));
     const root = stand.map((x, i) => x - d[i] * sunk);
     const ring = (along: number, size: number, i: number) => { const a = (i + h(5)) / sides * 6.283, x = Math.cos(a) * size, y = Math.sin(a) * size; return [0, 1, 2].map((q) => root[q] + d[q] * along + e[q] * x + f[q] * y); };
     const neck = sunk + length * (0.6 + 0.14 * h(6)), tip = [0, 1, 2].map((q) => root[q] + d[q] * (sunk + length) + e[q] * wide * 0.3 * (h(7) - 0.5));
@@ -558,7 +563,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         if (vDigKind.w < -0.5) {
           float pocket = smoothstep(0.3, 0.7, itself + (slab - 0.5) * 0.35 + (f.a - 0.48) * 0.5 * close) * rock;
           float druse = pocket * smoothstep(0.5, 0.66, mix(slab, crumb.b * 0.6 + f.a * 0.45, close));
-          diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), vDigVein.rgb * 0.12 + 0.26, pocket), vDigVein.rgb * (0.08 + 0.22 * slab), druse * 0.4);
+          diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), vDigVein.rgb * 0.05 + 0.3, pocket), vDigVein.rgb * (0.08 + 0.22 * slab), druse * 0.15);
           digMetal = vDigVein.rgb * druse * 0.6;
         }
         vec2 b = (e.gb - 0.5) * 2.0 * mix(0.6 - stone * 0.45, 0.16, rock)
@@ -592,7 +597,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         }
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-104";
+  mat.customProgramCacheKey = () => "dug-ground-108";
   return mat;
 }
 

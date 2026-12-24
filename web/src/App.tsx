@@ -2,7 +2,7 @@ import { MealCard } from "./ui/MealCard";
 import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, Children, cloneElement, isValidElement } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES, type ZoneId } from "./game/data/zones";
 import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
@@ -348,6 +348,7 @@ function HudTextField() {
 
 function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: React.ReactNode }) {
   const muted = hud.muted;
+  const touch = useMedia("(pointer: coarse)");
   const musicMuted = hud.musicMuted;
   const view = hud.view;
   const perfHud = hud.perfHud;
@@ -366,7 +367,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
               onClick={() => api.setView({ first })}>{first ? "First person" : "Third person"}</button>
           ))}
         </div>
-        <p>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</p>
+        <p>{touch ? "Switch in play with the eye. Drag to look." : <>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</>}</p>
         {view.first && <>
           {(Object.keys(CAMERA_RANGE) as (keyof typeof VIEW_RANGES)[]).map((key) => {
             const [label, step] = CAMERA_RANGE[key];
@@ -773,7 +774,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
       {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
-        <div className="vm-vitals">
+        <div className={hud.combat || hud.boss ? "vm-vitals is-fight" : "vm-vitals"}>
           <div className="vm-id">
             <Portrait />
             <div className="vm-name">
@@ -999,7 +1000,16 @@ const journalTabHint: { current: "talents" | null } = { current: null };
 const KIND_LABEL: Record<Kind, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket", coin: "Currency" };
 
 /** What an empty place on the body shows, faintly: the plainest thing that goes there. */
-const SLOT_GHOST: Partial<Record<Slot, string>> = { off: "arm_oak_shield", head: "arm_leather_head", chest: "arm_leather_chest", hands: "arm_leather_hands", legs: "arm_leather_legs", feet: "arm_leather_feet" };
+const SLOT_GHOST: Partial<Record<Slot, string>> = { off: "arm_oak_shield", head: "arm_leather_head", chest: "arm_leather_chest", hands: "arm_leather_hands", legs: "arm_leather_legs", feet: "arm_leather_feet", trinket: "trk_home_amethyst_ring" };
+
+/** Stands each stat's figure in its own column: a line's first word or words are its name, the rest its value. The words themselves are unchanged. */
+function columns(list: React.ReactElement<{ children?: React.ReactNode }>) {
+  return cloneElement(list, {}, Children.map(list.props.children, (row) => {
+    if (!isValidElement<{ children?: React.ReactNode }>(row)) return row;
+    const [name, ...value] = Children.toArray(row.props.children);
+    return typeof name === "string" && name.endsWith(" ") && value.length ? cloneElement(row, {}, name, <b>{value}</b>) : row;
+  }));
+}
 
 function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const station = hud.station;
@@ -1052,13 +1062,14 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       api.journal();
     }
   };
-  const stats = (
+  const stats = columns(
     <div className="vm-stats">
       <span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>
       <span>Health {hp}/{maxHp}</span>
       <span>Stamina {Math.ceil(stam)}/{maxStam}</span>
       <span>Food {hunger}/{HUNGER_MAX}</span>
-      <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {defence}</span>
+      <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage}</span>
+      <span>Defence {defence}</span>
       {load !== null && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
       <span>{countLabel(crowns, "Crown")}</span>
       {sets.map(([k, b]) => (

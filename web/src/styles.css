@@ -3121,10 +3121,13 @@ input {
 .vm-vbar.stam, .vm-vbar.mana, .vm-vbar.food {
   height: 12px;
 }
-/* a full bar has nothing to say: it steps back after a moment and returns the instant it is spent */
-.vm-vitals .vm-vbar:has(> i[style*="width: 100%"]) { opacity: 0.42; transition: opacity 0.6s 1.4s; }
+/* a full bar is calmer, never faint: it must read at arm's length. Its number steps back with a mouse, out of a fight;
+   phones always show health, and a fight shows everything at full strength */
+.vm-vitals .vm-vbar:has(> i[style*="width: 100%"]) { opacity: 0.86; transition: opacity 0.6s 1.4s; }
 .vm-vitals .vm-vbar-num { transition: opacity var(--t-base); }
 .vm-vitals .vm-vbar:has(> i[style*="width: 100%"]) .vm-vbar-num { opacity: 0; transition: opacity 0.6s 1.4s; }
+.vm-vitals.is-fight .vm-vbar.vm-vbar, .vm-vitals.is-fight .vm-vbar.vm-vbar .vm-vbar-num { opacity: 1; transition-delay: 0s; }
+@media (pointer: coarse) { .vm-vitals .vm-vbar.hp:has(> i) { opacity: 1; } .vm-vitals .vm-vbar.hp:has(> i) .vm-vbar-num { opacity: 1; } }
 @media (hover: hover) { .vm-vitals .vm-vbar:has(> i[style*="width: 100%"]):hover, .vm-vitals .vm-vbar:has(> i[style*="width: 100%"]):hover .vm-vbar-num { opacity: 1; transition-delay: 0s; } }
 /* SURVIVAL-01: hunger, green when fed, amber when hungry, a slow red pulse when starving */
 .vm-vbar.food i {
@@ -3747,7 +3750,7 @@ html.vm-sheet-page body {
     width: max-content;
     max-width: calc(100vw - 214px - 176px - var(--sal) - var(--sar));
     padding: 2px 10px;
-    background: rgba(20, 17, 14, 0.42);
+    background: rgba(20, 17, 14, 0.8);
     line-height: normal;
   }
   .vm-top .vm-place b { overflow: hidden; text-overflow: ellipsis; }
@@ -4548,3 +4551,86 @@ html.vm-sheet-page body {
   .vm-game-menu > .vm-tabs { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .vm-game-menu > .vm-tabs button { flex: 0 0 auto; }
 }
+
+/* ---- what lies over the world keeps its own dark ground: on white fog the pale glass washed out to grey ---- */
+:root { --sk-glass: rgba(17, 14, 11, 0.86); }
+.vm-vitals { background: linear-gradient(90deg, rgba(14, 11, 9, 0.88), rgba(14, 11, 9, 0.82) 72%, rgba(14, 11, 9, 0.5)); }
+.vm-btn { background: rgba(17, 14, 11, 0.84); box-shadow: inset 0 0 0 1px rgba(var(--parch-rgb), 0.45), 0 0 0 1px rgba(var(--shade-rgb), 0.45), 0 2px 8px rgba(var(--shade-rgb), 0.35); }
+.vm-attack { background: rgba(74, 52, 27, 0.94); box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 1px rgba(var(--shade-rgb), 0.45), 0 2px 8px rgba(var(--shade-rgb), 0.35); }
+.vm-ember { background: rgba(84, 38, 17, 0.92); }
+/* a control that cannot act dims its picture, not the ground under it */
+.vm-btn.is-dim { opacity: 1; }
+.vm-btn.is-dim > svg { opacity: 0.55; }
+.vm-stick-ghost { opacity: 0.6; background: rgba(17, 14, 11, 0.42); box-shadow: inset 0 0 0 1px rgba(var(--parch-rgb), 0.6), 0 0 0 1px rgba(var(--shade-rgb), 0.6); }
+.vm-compass { background: rgba(14, 11, 9, 0.8); }
+@media (pointer: coarse) { .vm-root .vm-eye { opacity: 1; } }
+/* a deed's banner: soft on every side, never a strip with a cut edge */
+#root .vm-banner div { background: linear-gradient(90deg, transparent, var(--sk-line-hi) 50%, transparent) bottom / 100% 1px no-repeat, rgba(20, 17, 14, 0.74); border-bottom: 0; border-radius: 40%; box-shadow: 0 0 22px 12px rgba(20, 17, 14, 0.74); }
+@media (max-height: 480px), (max-width: 600px) {
+  #root .vm-banner div { box-shadow: 0 0 10px 6px rgba(20, 17, 14, 0.74); border-radius: var(--r-xl); }
+}
+@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse),
+       (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
+  /* here the whole banner has the ground, in the column beside the fight */
+  #root .vm-banner { background: rgba(20, 17, 14, 0.76); box-shadow: 0 0 10px 6px rgba(20, 17, 14, 0.76); }
+  #root .vm-banner div { background: none; box-shadow: none; }
+}
+/* under a boss's plate it stands well clear */
+@media (min-width: 900px) and (min-height: 481px) { #root:has(.vm-boss) .vm-banner { top: max(27%, 196px); } }
+
+/* ---- menus: nothing wraps out of shape, and what scrolls says so ---- */
+.vm-game-menu > .vm-menu-actions .vm-mbtn { white-space: nowrap; padding-inline: 8px; letter-spacing: 0.03em; font-size: var(--fs-body-s); }
+.vm-settings { display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--sk-line-hi) transparent; }
+.vm-settings > * { flex: 0 0 auto; }
+/* a fade over the foot while there is more below; at the end it rests on empty ground and cannot be seen */
+.vm-settings::after { content: ""; flex: 0 0 36px; position: sticky; bottom: 0; margin-top: -12px; pointer-events: none; z-index: 3; background: linear-gradient(transparent, var(--sk-panel) 90%); }
+@media (orientation: portrait) and (max-width: 560px) {
+  .vm-game-menu .vm-seg.vm-seg-five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+  .vm-game-menu .vm-seg.vm-seg-five button { padding: 0; font-size: var(--fs-small); letter-spacing: 0; }
+}
+/* the journal's eight pages in one line at every size; it slides where they cannot all fit */
+.vm-game-menu > .vm-tabs:not(.vm-pack-tabs) { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: var(--sp-1); }
+.vm-game-menu > .vm-tabs:not(.vm-pack-tabs) button { flex: 1 0 auto; padding-inline: 7px; letter-spacing: 0.02em; white-space: nowrap; font-size: var(--fs-small); }
+
+/* gear: a card is as tall as what is in it, and the numbers stand in a column */
+@media (min-width: 900px) and (min-height: 560px) {
+  #root .vm-gear-tab { grid-template-rows: auto; }
+  #root .vm-gear-tab .vm-slots { grid-auto-rows: auto; align-content: start; }
+  #root .vm-gear-tab .vm-gslot { min-height: 0; padding-block: 12px; }
+  #root .vm-gear-tab .vm-gslot svg, #root .vm-gear-tab .vm-empty { width: 72px; height: 72px; }
+}
+#root .vm-gear-tab .vm-stats span:not(.vm-setbonus) { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.vm-stats b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* building on a phone on its side: the next piece shows half its face and fades, so the row reads as sliding */
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) {
+  .vm-builder .vm-build-picker { grid-auto-columns: calc((100% - 16px) / 4.55); -webkit-mask-image: linear-gradient(90deg, #000 88%, rgba(0, 0, 0, 0.35)); mask-image: linear-gradient(90deg, #000 88%, rgba(0, 0, 0, 0.35)); }
+}
+
+/* touch: nothing to press is under 44px, mostly by reaching past what is drawn */
+@media (pointer: coarse) {
+  .vm-root .vm-tracker-head { position: relative; }
+  .vm-root .vm-tracker-head::after { content: ""; position: absolute; inset: -15px -8px; }
+  .vm-root .vm-seg button { min-width: 44px; }
+  .vm-root .vm-home-panel header button { width: 44px; min-width: 44px; min-height: 44px; }
+  .vm-root .vm-hot-pick-slot { min-height: 44px; }
+  .vm-root .vm-chart-pin::before { content: ""; position: absolute; inset: -4px; }
+}
+@media (orientation: portrait) and (pointer: coarse) { #root .vm-hot-slot { max-width: 44px; } }
+
+/* the bag's plate: what runs under its footer fades into it, so a cut row reads as more below */
+#root .vm-pack .vm-detail > .vm-detail-actions:not(:empty)::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% + 1px); height: 28px; pointer-events: none; background: linear-gradient(transparent, var(--sk-solid)); }
+#root .vm-hot-assign { padding-bottom: 20px; }
+@media (orientation: portrait) and (max-width: 600px) {
+  #root .vm-pack .vm-detail { max-height: 47vh; gap: 6px; }
+  .vm-game-menu > .vm-tabs:not(.vm-pack-tabs) { -webkit-mask-image: linear-gradient(90deg, #000 86%, rgba(0, 0, 0, 0.3)); mask-image: linear-gradient(90deg, #000 86%, rgba(0, 0, 0, 0.3)); }
+}
+@media (pointer: coarse) { #root .vm-pack .vm-hot-pick { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); } }
+
+/* all eight journal pages show at once where the screen has the width */
+#root .vm-panel.wide[aria-label="Journal"] { width: min(780px, 100%); }
+/* where the browser can tell how far a menu has been read, an arrow says there is more, and goes at the end */
+@supports (animation-timeline: scroll()) {
+  .vm-settings::after { content: "▾"; color: transparent; text-align: center; font-size: 18px; line-height: 56px; animation: vm-more linear both; animation-timeline: scroll(nearest); }
+}
+@keyframes vm-more { 0%, 92% { color: var(--gold); } 100% { color: transparent; } }

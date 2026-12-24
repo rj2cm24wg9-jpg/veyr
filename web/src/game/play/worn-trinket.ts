@@ -125,18 +125,20 @@ function collar(s: Shapes, gem: P, lit: P, metal: P, rich: boolean, plate: boole
     const from = s.rows.length, cut = rich && !k ? 5 : sides;
     stone(s, along(low, [n, 9]), n, cut, w * 0.95, h * 0.95, 16, gem, lit);
     if (plate) {
-      // the stone's back lies on its setting and is never seen: left out, it pays for the hanger. `loft` closes the two ends by turns
+      // the stone's back lies on its setting and is never seen: left out, it pays for the pad below. `loft` closes the two ends by turns
       const ends = from + cut * 2 * 18;
       s.rows = s.rows.filter((_, i) => i < ends || Math.floor((i - ends) / 18) % 2 === 1);
     }
     if (!k) continue;
     if (plate) {
-      // the chain has gone in to the neck and the jewel lies out on the steel: a hanger joins them, or from the side it floats
+      // the chain has gone in to the neck and the jewel lies out on the steel: a pad of silk fills between them, or from the side it floats
       const [a, b, t] = [lie(Math.floor(k)), lie(Math.ceil(k)), k % 1], link = [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t) as unknown as P;
-      const across = unit(cross([0, 1, 0], n)), top = along(low, [cross(n, across), h * 1.1], [n, 5]), half = rich ? 20 : 12;
-      const c = [along(link, [across, -half]), along(link, [across, half]), along(top, [across, half]), along(top, [across, -half])] as const;
-      s.quad(c[0], c[1], c[2], c[3], metal);
-      s.quad(c[3], c[2], c[1], c[0], metal);
+      const across = unit(cross([0, 1, 0], n)), up = cross(n, across), edge = (p: P): [P, P] => [along(p, [across, -w / 2]), along(p, [across, w / 2])];
+      const [[l0, l1], [t0, t1], [f0, f1]] = [edge(link), edge(along(low, [up, h * 0.75])), edge(along(low, [up, h * -0.75]))];
+      s.quad(l0, t0, t1, l1, enamel);
+      s.quad(l1, f1, f0, l0, enamel);
+      s.tri(l0, f0, t0, enamel);
+      s.tri(l1, t1, f1, enamel);
     }
     const tail = (x: number, from: number, to: number, w: number) => s.strap(along(low, [[0, -1, 0], from], [n, 12]), along(low, [[1, 0, 0], x + 30], [[0, -1, 0], to], [[0, 0, -1], 46]), [1, 0, 0], w, 6, gem);
     if (rich) for (const x of [-34, 34]) tail(x, h * 0.85, h + 116, 40);

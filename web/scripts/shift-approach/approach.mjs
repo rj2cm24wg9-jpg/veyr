@@ -5,6 +5,7 @@
 // --crank: pinned overhead from the crank, by touch, walked straight under, and pinned again from the far side.
 // --axle: out of the red, in at once, three blows by the button while the axle glows, and out again before the cage, broken loose, slams down; and one blow too late.
 // --caught: hit by the ordinary fall and by the cage broken loose: seen coming, told what it cost and what to do; and then done properly.
+// --roll: a roll by the button through the slam, inside the red: unhurt, told why; the axle struck on the next fall, and a roll out of the red for the gold.
 // --sign: only the trail sign against the quest text; --counts: only the draws.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/shift-approach/approach.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile|landscape] [--tier high]
 import assert from "node:assert/strict";
@@ -283,33 +284,61 @@ const axle = async () => {
   await step(600); assert.equal((await at()).hp, full); await draw(); const s = await V("perf");
   console.log(name, "the axle: three blows in", (took / 60).toFixed(1), "s;", `${s.calls}/${s.tris}`);
 };
+const hp = async () => (await at()).hp;
+const off = async () => { const a = await at(); return Math.hypot(a.x - LANDING.x, a.z - LANDING.z); };
+const go = async (near) => { await push(true); for (let n = 0; (await off()) > near; n += 3) { assert.ok(n < 240, "stuck"); await face(LANDING, 0.25); await V("step", 3); } await push(false); };
+const getOut = async () => { await push(true); for (let n = 0; n < 240 && (await off()) < SHAFT.r + 0.6; n += 3) { await face({ x: LANDING.x + 0.4, z: LANDING.z - 9 }, 0.25); await V("step", 3); } await push(false); await face(LANDING, 0.25); };
+const blows = async () => {
+  for (let n = 0; n < 200; n += 3) { if (n % 12 === 0) { if (mobile) await page.locator('[aria-label="Attack"], .vm-attack').first().tap(); else await page.keyboard.press("KeyJ"); } await V("step", 3); await page.waitForTimeout(12); if (/It breaks loose/.test(await text())) return; }
+  throw new Error("never broke loose: " + (await text()).slice(0, 300));
+};
+/** Armed, whole, and outside the red with the wolves gone. */
+const ready = async () => {
+  await wolves(); await V("god", false); await V("give", "wpn_grave_blade", 1); await page.keyboard.press("Digit1");
+  await stand(LANDING.x + 0.4, LANDING.z - 6.8); await step(200); await V("heal");
+};
 /** Caught on purpose: once by the ordinary fall, once by the cage broken loose; told each time what happened and what to do; and then done properly. */
 const caught = async () => {
-  await wolves(); await V("god", false); await V("give", "wpn_grave_blade", 1); await page.keyboard.press("Digit1");
-  await stand(LANDING.x + 0.4, LANDING.z - 6.8); await step(200); await V("heal"); const hp = async () => (await at()).hp;
-  const off = async () => { const a = await at(); return Math.hypot(a.x - LANDING.x, a.z - LANDING.z); };
-  const go = async (near) => { await push(true); for (let n = 0; (await off()) > near; n += 3) { assert.ok(n < 240, "stuck"); await face(LANDING, 0.25); await V("step", 3); } await push(false); };
-  const out = async () => { await push(true); for (let n = 0; n < 240 && (await off()) < SHAFT.r + 0.6; n += 3) { await face({ x: LANDING.x + 0.4, z: LANDING.z - 9 }, 0.25); await V("step", 3); } await push(false); await face(LANDING, 0.25); };
-  const blows = async () => {
-    for (let n = 0; n < 200; n += 3) { if (n % 12 === 0) { if (mobile) await page.locator('[aria-label="Attack"], .vm-attack').first().tap(); else await page.keyboard.press("KeyJ"); } await V("step", 3); await page.waitForTimeout(12); if (/It breaks loose/.test(await text())) return; }
-    throw new Error("never broke loose: " + (await text()).slice(0, 300));
-  };
+  await ready();
   /** steps on, a little at a time, until it costs health: what it cost */
   const hit = async (pic) => {
     const was = await hp(); let n = 0;
     for (; n < 420; n += 2) { await V("step", 2); const lost = was - (await hp()); if (lost > 0.5) { await shot(pic + "-hit"); await V("step", 24); await shot(pic + "-after"); console.log(name, pic, "cost", Math.round(lost), "at", (await off()).toFixed(2), "m:", (await text()).split("\n").filter((s) => /aught|loose|jammed|Cold|bells/.test(s)).join(" | ")); return lost; } }
     throw new Error("it never fell");
   };
-  await go(1.9); let lost = await hit("c-1-fall"); assert.ok(lost >= 1 && lost <= SHAFT.dmg); assert.ok(await says(/Caught/, 12), "told so"); await out();
+  await go(1.9); let lost = await hit("c-1-fall"); assert.ok(lost >= 1 && lost <= SHAFT.dmg); assert.ok(await says(/Caught/, 12), "told so"); await getOut();
   assert.ok(await says(/Strike its axle while it glows/, 900)); await go(1.75); await blows(); await V("step", 40); await face(LANDING, 0.25); await shot("c-2-red");
-  lost = await hit("c-3-slam"); assert.ok(lost >= 1 && lost <= SHAFT.dmg); assert.ok(await says(/Caught/, 12), "and again"); await out(); const left = await hp();
+  lost = await hit("c-3-slam"); assert.ok(lost >= 1 && lost <= SHAFT.dmg); assert.ok(await says(/Caught/, 12), "and again"); await getOut(); const left = await hp();
   assert.ok(await says(/Stand clear, and strike the axle as it lands/, 700), "it rings again of itself, and says what to do"); await shot("c-4-bells");
-  assert.ok(await says(/Strike its axle while it glows/, 300), "and can be struck again"); await go(1.75); await blows(); await out();
+  assert.ok(await says(/Strike its axle while it glows/, 300), "and can be struck again"); await go(1.75); await blows(); await getOut();
   assert.ok(await says(/Gold runs up the line/, 200), "clear of it this time"); assert.ok((await hp()) >= left - 0.5); await step(20); await shot("c-5-gold");
   // left to rest, it says how to have it back
   await go(1.75); await V("step", 30); if (mobile) await page.locator('[aria-label="Attack"], .vm-attack').first().tap(); else await page.keyboard.press("KeyJ");
   assert.ok(await says(/Wind it up at the treadle, and it falls again/, 60)); await shot("c-6-cold"); await stand(TREADLE.x, TREADLE.z); assert.ok(await says(/The drum takes your weight/, 90));
   await step(200); await stand(LANDING.x + 0.4, LANDING.z - 4); assert.ok(await says(/Three bells/, 90), "wound up, it falls again"); console.log(name, "caught twice, 10 health each; then loose, clear, and wound up again");
+};
+/** The last moment, by the dodge button: rolled out of the red, which is as good as walking; and rolled into the cage, still in the red: unhurt, told why, and struck on the next fall. */
+const roll = async () => {
+  await ready(); const full = await hp();
+  const loose = async () => { assert.ok(await says(/Strike its axle while it glows/, 900)); await go(1.75); await blows(); await V("step", Math.round((SHAFT.loose.tell + SHAFT.loose.drop) * 60) - 12); };
+  /** rolls that way, and steps on until the cage is down: what it says then */
+  const dodge = async (to, pic) => {
+    await face(to, 0.25); await push(true); await V("step", 1);
+    if (mobile) { // the other thumb, with the stick still held
+      const mid = (q) => page.evaluate((c) => { const b = document.querySelector(c).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, q), s = await mid(".vm-stick");
+      await push.cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: s.x, y: s.y - 48, id: 0 }, { ...(await mid(".vm-dodge")), id: 1 }] });
+    } else await page.keyboard.press("Space");
+    await V("step", 2); await push(false); await shot(pic);
+    for (let n = 0; n < 40; n++) { const q = (await text()).match(/(It missed you|Rolled through it|Clear of it|Caught)[^\n]*/); if (q) { console.log(name, pic, (await off()).toFixed(2), "m off, health", await hp(), "of", full + ":", q[0]); assert.equal(await hp(), full, "unhurt"); return q[0]; } await V("step", 1); await page.waitForTimeout(15); }
+    throw new Error("it never landed");
+  };
+  await go(SHAFT.r + 0.7); await says(/Cross while the ring is green/, 400);
+  await loose(); assert.match(await dodge(LANDING, "r-1-roll"), /Rolled through it! On the next fall, strike and get clear/); assert.ok((await off()) < SHAFT.r);
+  await V("step", 4); await shot("r-2-slam"); await step(36); await shot("r-3-why"); assert.ok(!/Look in the cage/.test(await text()), "nothing else to press"); await getOut();
+  assert.ok(await says(/Up it goes, to fall again\. Wait outside the ring/, 500), "seen, not only heard"); await step(30); await shot("r-4-up");
+  assert.ok(await says(/Stand clear, and strike the axle as it lands/, 400), "what to do, as it rings again"); await shot("r-5-bells");
+  await loose(); assert.match(await dodge({ x: LANDING.x, z: LANDING.z - 9 }, "r-6-out"), /Clear of it! Gold runs up the line/); await face(LANDING, 0.25); await step(10); await shot("r-7-gold");
+  console.log(name, "rolled through the slam unhurt; struck it on the next fall, rolled out of the red, and gold");
 };
 const counts = async () => {
   const r = {};
@@ -350,7 +379,7 @@ try {
     for (let n = 0; n < 150 && !card; n++) { await page.evaluate(() => void window.__veyr.step(20)); await page.waitForTimeout(150); if ((card = (await V("state")).mode === "reward")) await V("press", "rewardClose"); }
     assert.ok(card, "the realm paid for him"); await page.waitForTimeout(6000); await V("beat"); await page.waitForTimeout(1000);
 
-    if (process.argv.includes("--caught")) { await mine(true); await caught(); } else if (process.argv.includes("--axle")) { await mine(true); await axle(); } else if (process.argv.includes("--crank")) { await mine(true); await crank(); } else if (process.argv.includes("--beat")) { await mine(true); await beat(); console.log(name, JSON.stringify(await counts())); } else if (process.argv.includes("--loop")) { await mine(true); await loop(); } else {
+    if (process.argv.includes("--roll")) { await mine(true); await roll(); } else if (process.argv.includes("--caught")) { await mine(true); await caught(); } else if (process.argv.includes("--axle")) { await mine(true); await axle(); } else if (process.argv.includes("--crank")) { await mine(true); await crank(); } else if (process.argv.includes("--beat")) { await mine(true); await beat(); console.log(name, JSON.stringify(await counts())); } else if (process.argv.includes("--loop")) { await mine(true); await loop(); } else {
     // the way on, from where he fell: the miners' sign beyond the door has its lamp lit
     await V("teleport", GROVE.x - 8, GROVE.z - 1.5, "over"); await V("setHour", 18.6); await step(12);
     for (let n = 0; n < 3; n++) { await V("face", Math.atan2(TRAIL.x - GROVE.x + 8, TRAIL.z - GROVE.z + 1.5), REST); await draw(); await page.waitForTimeout(2300); }

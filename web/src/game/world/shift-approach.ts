@@ -273,8 +273,8 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   const blows = new Blows();
   /** since your last true blow, and from which side; since you were told it was shut */
   let rang = Infinity, side = 1, dull = Infinity, shut = false;
-  /** since it came down on you; and whether you still have that to put right */
-  let hit = Infinity, again = false;
+  /** since it came down on you; since you rolled through that; and whether you still have it to do properly */
+  let hit = Infinity, rolled = Infinity, again = false;
   /** how far your blows have shoved it over; and how the axle has spun */
   let lean = 0, spin = 0;
   const time = { value: 0 };
@@ -403,7 +403,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       blows.leave();
       ride = null;
       late = lean = 0;
-      hit = Infinity;
+      hit = rolled = Infinity;
       again = false;
     }
     last = t;
@@ -439,12 +439,16 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     struck += dt;
     over += dt;
     hit += dt;
+    rolled += dt;
     /** It has come down: were you struck? Rolling under it is no blow, and at the last of your health it only knocks you. */
     const crushed = () => {
       if (!mine || !under(mine)) return false;
       const was = me.hp, dmg = blow(was);
       if (dmg) env.hurt(dmg, x, z);
-      if (dmg && me.hp >= was) return false;
+      if (dmg && me.hp >= was) {
+        if (me.action === "dodge") rolled = 0;
+        return false;
+      }
       hit = 0;
       return true;
     };
@@ -493,7 +497,8 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         settle = blows.n = 0;
         again = !events.includes("freed");
         const struck = crushed();
-        if (again) env.say((struck ? "Caught." : "It missed you.") + " It will fall again: strike, then get out of the red.");
+        if (again) env.say(rolled === 0 ? "Rolled through it! On the next fall, strike and get clear."
+          : (struck ? "Caught." : "It missed you.") + " It will fall again: strike, then get out of the red.");
       } else if (e === "freed") {
         peal = 0;
         env.say("Clear of it! Gold runs up the line. The treadle is lit.");
@@ -501,7 +506,10 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       else if (e === "haul" && ride) env.audio.clack();
       else if (e === "wind" && !events.includes("haul")) env.say("The drum takes your weight. Up it goes.");
       else if (e === "haul" && settle < 1e6) {
-        if (run.window) env.audio.clack(); // of itself, and it will be back: the ring says how soon
+        if (run.window) { // of itself, and it will be back: the ring says how soon
+          env.audio.clack();
+          if (again) env.say("Up it goes, to fall again. Wait outside the ring.");
+        }
         else env.say(events.includes("wind") ? "The drum takes your weight. Up it goes." : "Up it goes again.");
       }
       else if (e === "ready") {
@@ -571,6 +579,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     if (ring) {
       if (run.warn > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.warn, { color: DANGER });
       else if (hit < 1.2) ring.show(0, x, floor, z, 0, SHAFT.r, 1, { color: DANGER, alpha: Math.min(1, (1.2 - hit) * 2) }); // where you stood, and why
+      else if (rolled < 1.2) ring.show(0, x, floor, z, 0, SHAFT.r, 1, { color: SAFE, alpha: Math.min(1, (1.2 - rolled) * 2) }); // it came down on you, and did nothing
       else if (settle < 0.55 && run.gold > 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.7 + settle * 1.6), 0, { color: DUST, alpha: 1 - settle / 0.55 }); // the dust it throws out
       else if (over < 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.4 + over * 2.2), 0, { color: GOLD, alpha: 1 - over / 1.1 });
       else if (run.window > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.window, { color: SAFE });
@@ -598,7 +607,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
             : run.st === "up" ? "The lift is up, past the Cart Hall. Nobody has wound it." : "The needle is moving."),
     }, {
       x, z, r: 2.6,
-      label: () => (run.st === "sealed" ? "Look at the seal" : run.st !== "down" || ride || run.axle || hit < 4 ? null : canRide("down") ? "Ride the lift up" : "Look in the cage"),
+      label: () => (run.st === "sealed" ? "Look at the seal" : run.st !== "down" || ride || run.axle || hit < 4 || (again && !run.rests) ? null : canRide("down") ? "Ride the lift up" : "Look in the cage"),
       act: () => {
         if (canRide("down")) return board(true);
         if (run.st === "sealed") return env.say("A warden's roots, sealed with sap. Bram's. It will not move while he stands.");

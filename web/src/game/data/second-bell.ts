@@ -4,7 +4,7 @@
  * and an old digging holds a place laid for two. All of it is optional: it gates nothing, and nothing here is an
  * item, a quest or a world flag. What a character has lived is kept in its codex (`sb`).
  */
-export const BEATS = ["bell", "bowl", "knocks", "lunch", "lid", "home", "hand"] as const;
+export const BEATS = ["bell", "bowl", "edge", "knocks", "lunch", "lid", "home", "hand"] as const;
 export type Beat = (typeof BEATS)[number];
 type Lived = readonly string[] | undefined;
 const has = (sb: Lived, b: Beat) => !!sb?.includes(b);
@@ -89,10 +89,15 @@ export function wifeLines(sb: Lived, cookieDown: boolean): string[] {
 export type StoryEntry = { id: Beat; name: string; text: string; lead?: string };
 
 /** The Journal's account, newest first. A lead is where to look next; it is dropped once it has been followed. */
+/** Whether Tanic has seen the knife and given Ember, as the screen last knew it (ui/ToyLead.tsx writes it). The talk ends
+ *  in Game.ts, so this is how the Journal's lead hears of it without a change there. */
+export const heard = { edge: false };
+
 export function storyView(sb: Lived, cookieDown: boolean): StoryEntry[] {
   const all: StoryEntry[] = [
     { id: "bell", name: "The bell with no rope", text: "Somebody cut the rope of Hearthfen's bell. It rang anyway, once, and the sound came up out of the ground." },
     { id: "bowl", name: "The second bowl", text: "The miner's wife lays supper for two. When the mine goes quiet she takes one bowl away. She asked for his tin, if it is ever found." },
+    { id: "edge", name: "A sharp edge first", text: "Tanic looked at the knife, and spoke of what's knocking under the hill.", lead: has(sb, "knocks") ? undefined : "Carry a stone pick to the copper rock by the creek, and listen as it gives" },
     { id: "knocks", name: "Three knocks", text: "The rock gave way, and something underneath knocked three times.", lead: has(sb, "lunch") ? undefined : "The creek bank slipped, west of the footbridge north of Hearthfen" },
     { id: "lunch", name: "A place laid for two", text: "An old digging by the creek. Two cups, one heel of bread, no tin. Toy wheels had marked the dirt.", lead: !has(sb, "lid") ? "Something bright is caught in the wheel ruts, between the digging and the footbridge" : undefined },
     { id: "lid", name: "The lid of his tin", text: "A dented lid lay in the wheel ruts, a crooked star scratched inside it.", lead: has(sb, "home") ? undefined : "Take it to the miner's wife, at the west house" },

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { merge, place, tint } from "../engine/kit";
 import { loadModel } from "../engine/models";
-import { BEATS, DIGGING, FIRST_TOLL, HUSH, LID, QUIET, WIFE, WORDS, bowlLaid, tolls, type Beat } from "../data/second-bell";
+import { BEATS, DIGGING, FIRST_TOLL, HUSH, LID, QUIET, WIFE, WORDS, heard, bowlLaid, tolls, type Beat } from "../data/second-bell";
 import { Frame, put, type Ctx } from "./props";
 import type { VillageHouse } from "./village-kit";
 
@@ -167,6 +167,7 @@ export class SecondBell {
   private lid = new THREE.Group();
   private heapY: number;
   private sought = 0;
+  private edged = 0;
   private searching = false;
   /** where to stand, and a gold arc round it that fills as the spoil is turned over */
   private circle = new THREE.Group();
@@ -262,6 +263,8 @@ export class SecondBell {
     const { d } = this;
     if (a.who !== this.who) {
       this.who = a.who;
+      this.edged = 0;
+      heard.edge = false; // another character's, until the screen says again
       this.since = Infinity;
       this.near = 0;
       this.pulse = this.knocking = this.hour = -1;
@@ -335,6 +338,11 @@ export class SecondBell {
     this.bowl.visible = this.laid && seen(d.at.bowl.x, d.at.bowl.z, 32);
     this.hand.visible = a.cookie && seen(d.at.print.x, d.at.print.z, 45);
     this.dig.visible = d.lived("knocks") && seen(DIGGING.x, DIGGING.z, 90);
+    // Tanic's lead, noted a few seconds after the talk so it does not talk over what was just learned
+    if (heard.edge && a.playing && !d.lived("edge") && (this.edged += dt) > 4) {
+      d.live("edge");
+      if (!d.lived("knocks")) d.say("Remembered · Journal");
+    }
     this.tin(dt, a, here, seen);
   }
 

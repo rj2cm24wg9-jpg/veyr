@@ -754,12 +754,37 @@ async function chased(bell, lived, look, ruts) {
   note("chase ends: found", await lived("lid"), "after", ticks, "looks, health", start, "->", await hp(), "resets", resets, "best", best.toFixed(2), (await pack()).map((m) => `${m.key}:${far(m, ruts).toFixed(1)}:${m.st}`).join(" "));
   await look("c4-end");
 }
+/** --beat edge: the knife shown to Tanic, his line about the hill, and the lead it leaves in the Journal. */
+async function playEdge() {
+  const lived = async () => (await V("secondBell")).lived;
+  const shot = async (n) => { await V("renderMin", 1); await V("step", 2); await page.waitForTimeout(300); await page.screenshot({ path: `${out}/${only}-edge-${n}.png` }); await V("renderMin", 12); };
+  await V("god", true);
+  await talkTo("tanic");
+  assert.ok(!(await lived()).includes("edge"), "nothing to remember before the knife");
+  await V("give", "wpn_stone_knife", 1); await V("step", 10);
+  for (let i = 0; i < 40 && (await V("state")).mode !== "talk"; i++) { const n = await V("npc", "tanic"); await V("teleport", n.x + 1.2, n.z, "over"); await V("face", -Math.PI / 2); await V("step", 4); await V("interact"); await page.waitForTimeout(60); }
+  const said = [];
+  for (let i = 0; i < 12 && (await V("state")).mode === "talk"; i++) {
+    await page.waitForTimeout(2600); // the words type themselves out
+    const line = (await page.locator(".vm-talk").first().innerText()).replace(/\s+/g, " ");
+    if (/sharp edge/.test(line)) await shot("1-tanic");
+    said.push(line); await onward(); await V("step", 4); await page.waitForTimeout(150);
+  }
+  assert.ok(said.some((l) => /A sharp edge first/.test(l)), said.join(" / "));
+  for (let i = 0; i < 100 && !(await lived()).includes("edge"); i++) { await V("step", 6); await page.waitForTimeout(40); }
+  assert.ok((await lived()).includes("edge"), "the lead is remembered");
+  await shot("2-remembered");
+  await page.locator('[aria-label*="ournal" i]').first().click(); await V("renderMin", 1); await page.waitForTimeout(400);
+  await page.locator(".vm-quest.story").first().scrollIntoViewIfNeeded(); await page.waitForTimeout(150);
+  await page.screenshot({ path: `${out}/${only}-edge-3-journal.png` });
+  note("journal", (await page.locator(".vm-quest.story").allInnerTexts()).join(" / ").replace(/\s+/g, " "));
+}
 let ok = false;
 try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (beat === "bell" || beat === "chase" ? playBell() : beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (beat === "edge" ? playEdge() : beat === "bell" || beat === "chase" ? playBell() : beat === "newcomer" ? playNewcomer() : cap ? playCap() : lost ? playLost() : bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

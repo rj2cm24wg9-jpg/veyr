@@ -347,3 +347,177 @@ test("by somebody's door of a morning: the stretch, then good morning to you, th
     c.dispose();
   }
 });
+
+test("a working day on every tier: they break off for a word with a neighbour, or a stretch, and then get on with it", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const work = ["sweep", "hoe", "draw", "feed", "hammer", "stow"], far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  type M = { job?: { id: string; stops: { x: number; z: number; clip?: string }[] }; beat: number; to: object; yawn: number; at: number; path: unknown[]; p: { x: number; z: number; yaw: number; clip: string } };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const members = (c as unknown as { members: M[] }).members, was = new Map<string, M["p"] & { at: number; paused: boolean; from: string }>();
+    const stretched = new Set<string>(), resumed = new Set<string>(), said = new Set<string>();
+    let faced = 0, hours = 0, paused = 0;
+    for (let i = 0; i < 6000; i++) {
+      c.update(0.05, false, true, () => 0, (x, z) => ({ x, z }), far, cam, 10.5, []);
+      c.eachSpeech((_id, _x, _y, _z, text) => said.add(text));
+      for (const m of members) {
+        const id = m.job?.id;
+        if (!id) continue;
+        const b = was.get(id), stop = m.job!.stops[m.at], on = m.beat > 0 && Math.hypot(m.p.x - stop.x, m.p.z - stop.z) < 0.09 /* at the work, not met on the way to it */ && ["talk", "idle"].includes(m.p.clip) && work.includes(m.job!.stops[m.at].clip ?? ""), up = m.p.clip === "wake", now = (on || up) && !m.path.length;
+        if (now) paused++;
+        hours++;
+        if (up) stretched.add(id);
+        if (on) {
+          const o = members.find((q) => q.p === m.to)!;
+          assert.ok(Math.hypot(o.p.x - m.p.x, o.p.z - m.p.z) < 8, "a neighbour, not somebody across the village");
+          if (m.beat < 1 && Math.cos(m.p.yaw - Math.atan2(o.p.x - m.p.x, o.p.z - m.p.z)) > 0.99) faced++;
+        }
+        if (now && b?.paused) assert.ok(Math.hypot(m.p.x - b.x, m.p.z - b.z) < 0.02, `${id} stands still for it`);
+        if (b?.paused && !now && m.at === b.at) { assert.equal(m.p.clip, m.job!.stops[m.at].clip, `${id} takes the same work up again`); resumed.add(id); }
+        was.set(id, { ...m.p, at: m.at, paused: now, from: "" });
+      }
+    }
+    assert.ok(stretched.size >= 2, `${tier}: ${[...stretched]} stretch`);
+    assert.ok(resumed.size >= 4, `${tier}: ${[...resumed]} go back to it`);
+    assert.ok(faced > 0, `${tier}: neighbours face each other`);
+    assert.ok(["How goes it?", "Warm work, this.", "All well?", "Nearly done?"].some((l) => said.has(l)), `${tier}: somebody calls across`);
+    assert.ok(["Getting there.", "Can't complain.", "Slow but sure.", "Ask me at supper."].some((l) => said.has(l)), `${tier}: and is answered`);
+    assert.ok(paused / hours < 0.2, `${tier}: mostly they work (${(paused / hours).toFixed(2)} paused)`);
+    c.dispose();
+  }
+});
+
+test("two who meet on their rounds stop, turn to each other, swap a word, and both walk on", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const MEET = ["Busy day?", "Off again?", "How are you keeping?"], far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  type M = { job?: { id: string }; beat: number; to: object; at: number; said: string; hail: number; day: string; p: { x: number; z: number; yaw: number; clip: string } };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const members = (c as unknown as { members: M[] }).members, last = new Map<M, number>();
+    let met = 0, faced = 0;
+    const open: { m: M; o: M; t: number; x: number; z: number; done: boolean }[] = [];
+    for (let i = 0; i < 9000; i++) {
+      const t = i * 0.05;
+      c.update(0.05, false, true, () => 0, (x, z) => ({ x, z }), far, cam, 10.5, []);
+      for (const m of members) if (m.job && m.hail > 3.39 && MEET.includes(m.said)) {
+        const o = members.find((q) => q.p === m.to)!;
+        met++;
+        assert.ok(t - (last.get(m) ?? -99) > 44, `${tier}: ${m.job.id} does not stop for everybody`);
+        last.set(m, t);
+        open.push({ m, o, t, x: m.p.x, z: m.p.z, done: false });
+      }
+      for (const e of open) {
+        if (e.done) continue;
+        if (t - e.t > 3 && t - e.t < 3.06) {
+          const d = Math.hypot(e.o.p.x - e.m.p.x, e.o.p.z - e.m.p.z), eye = (a: M, b: M) => Math.cos(a.p.yaw - Math.atan2(b.p.x - a.p.x, b.p.z - a.p.z));
+          assert.ok(d < 2.3 && Math.hypot(e.m.p.x - e.x, e.m.p.z - e.z) < 0.1, "stood where they met");
+          assert.ok(!["walk", "carry"].includes(e.m.p.clip));
+          if (eye(e.m, e.o) > 0.95) faced++;
+        }
+        if (t - e.t > 12) { e.done = true; assert.ok(Math.hypot(e.m.p.x - e.x, e.m.p.z - e.z) > 0.3, `${tier}: ${e.m.job!.id} went on their way`); }
+      }
+    }
+    assert.ok(met >= 2 && faced >= 2, `${tier}: ${met} met, ${faced} face to face`);
+    c.dispose();
+  }
+});
+
+test("the whole of midday on every tier: work put down with a stretch and a word, the meal, a word as they get up, and work again", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const DOWN = ["That's midday.", "That'll keep.", "Time to eat, I'd say."], BACK = ["Back to it, then.", "That was good broth.", "No rest for some."];
+  const work = ["sweep", "hoe", "draw", "feed", "hammer", "weave", "stow"], far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const was = new Map<string, { clip: string; day: string }>(), down = new Set<string>(), up = new Set<string>(), again = new Set<string>(), stopped = new Set<string>();
+    for (let hour = 11.6; hour < 14.6; hour += 0.05 / 90) {
+      c.update(0.05, false, true, () => 0, (x, z) => ({ x, z }), far, cam, hour, []);
+      c.eachSpeech((id, _x, _y, _z, text) => { if (DOWN.includes(text)) down.add(id); if (BACK.includes(text)) up.add(id); });
+      for (const p of c.roll()) {
+        const b = was.get(p.id);
+        if (b?.day === "out" && p.day === "noon" && work.includes(b.clip)) { stopped.add(p.id); assert.equal(p.clip, "wake", `${tier}: ${p.id} drops ${b.clip} and goes`); }
+        if (up.has(p.id) && p.day === "out" && work.includes(p.clip)) again.add(p.id);
+        was.set(p.id, { clip: p.clip, day: p.day });
+      }
+    }
+    const all = c.roll(), hands = HEARTHFEN_LIFE.filter((j) => j.stops.some((s) => work.includes(s.clip ?? "")) && all.some((p) => p.id === j.id));
+    assert.ok(stopped.size > 0 && [...stopped].every((id) => down.has(id)), `${tier}: ${[...stopped]} say so as they stop`);
+    assert.equal(up.size, all.length, `${tier}: everybody has a word as they get up`);
+    for (const j of hands) assert.ok(again.has(j.id), `${tier}: ${j.id} is back at work`);
+    c.dispose();
+  }
+});
+
+test("the end of the day on every tier: a word as work goes down, somebody answers, words on the way home, and all in by night", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const PART = ["That's me done.", "Enough for one day.", "Lamps are coming on. Home.", "Leave it for the morning."], TILL = ["Till morning, then.", "Good night to you.", "Mind how you go.", "Sleep well."];
+  const work = ["sweep", "hoe", "draw", "feed", "hammer", "weave", "stow"], solid = await houses(), far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  type M = { job?: { id: string }; day: string; beat: number; yawn: number; hail: number; said: string; to: object; lamp: object | null; p: { x: number; z: number; yaw: number; clip: string } };
+  for (const tier of ["low", "medium", "high"] as const) {
+    let parted = 0, answered = 0, onTheWay = 0, faced = 0;
+    // a few evenings: who is near whom as the day ends is not the same every time
+    for (const seed of ["crowd-over", "a", "b", "c"]) {
+      const c = new Crowd(new THREE.Group(), "over", [], tier, seed, () => 0, HEARTHFEN_LIFE), members = (c as unknown as { members: M[] }).members, was = new Map<M, string>();
+      for (let hour = 17.3; hour < 20.95; hour += 0.05 / 90) {
+        const before = new Map(members.map((m) => [m, m.day]));
+        c.update(0.05, false, true, () => 0, solid, far, cam, hour, []);
+        for (const m of members) {
+          if (!m.job) continue;
+          if (before.get(m) === "out" && m.day === "going" && work.includes(was.get(m) ?? "")) { assert.ok(PART.includes(m.said) && m.hail > 3, `${tier}: ${m.job.id} says so`); parted++; }
+          else if (m.hail > 3.39 && PART.includes(m.said) && m.day === "going") onTheWay++;
+          if (m.hail > 3.39 && TILL.includes(m.said)) answered++;
+          if (m.day === "going" && m.beat > 0 && m.beat < 0.5 && m.yawn <= 0 && !m.lamp) { const o = members.find((q) => q.p === m.to)!; if (Math.cos(m.p.yaw - Math.atan2(o.p.x - m.p.x, o.p.z - m.p.z)) > 0.95) faced++; }
+          was.set(m, m.p.clip);
+        }
+      }
+      assert.ok(c.roll().every((p) => p.id === "group" || p.day === "in"), `${tier}: all in by night`);
+      c.dispose();
+    }
+    assert.ok(parted >= 4 && answered >= 2 && onTheWay >= 1 && faced >= 1, `${tier}: parted ${parted}, answered ${answered}, met on the way ${onTheWay}, faced ${faced}`);
+  }
+});
+
+test("nobody finishes for the day beside a free neighbour and tells it to thin air: it is said to them, and answered, wherever the player stands", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const PART = ["That's me done.", "Enough for one day.", "Lamps are coming on. Home.", "Leave it for the morning."], TILL = ["Till morning, then.", "Good night to you.", "Mind how you go.", "Sleep well."];
+  type M = { job?: { id: string }; day: string; beat: number; yawn: number; hail: number; said: string; to: object; p: { x: number; z: number; clip: string } };
+  const { lanternRound } = await import("./village-dusk.ts");
+  // the village's lanterns, lit when they are due: most of those on Low have one to see to on the way home
+  const LAMPS = [[3.5, -18], [-1.8, -8], [3.4, 1.5], [-1.6, 13], [3.6, 22], [8, 3.5], [22, 3.2], [-6, -2]].map(([x, z]) => ({ x, z })), due = new Map(lanternRound(LAMPS).map((l) => [l.lamp as object, l.due]));
+  const solid = await houses(), cam = { x: 0, z: 0 };
+  let beside = 0, answered = 0;
+  for (const player of [{ x: 200, z: 200 }, { x: 1.6, z: -14.2 }]) for (const tier of ["low", "medium"] as const) for (const seed of ["crowd-over", "a", "b", "c"]) for (const from of [17.3, 17.9]) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, seed, () => 0, HEARTHFEN_LIFE), members = (c as unknown as { members: M[] }).members.filter((m) => m.job);
+    const live = [...LAMPS], attended = new Set<object>();
+    const owed = new Map<M, { t: number; by: M; x: number; z: number }>(), day = new Map<M, string>(), beat = new Map<M, number>();
+    for (let hour = from, t = 0; hour < 20.5; hour += 0.05 / 90, t += 0.05) {
+      c.update(0.05, false, true, () => 0, solid, player, cam, hour, live);
+      live.splice(0, live.length, ...LAMPS.filter((l) => hour > due.get(l)!));
+      for (const l of LAMPS) if (Math.abs(hour - due.get(l)!) < 0.2 / 90 && members.some((m) => m.p.clip === "light" && Math.hypot(m.p.x - l.x, m.p.z - l.z) < 1.2)) attended.add(l);
+      for (const m of members) {
+        const spoke = m.hail > 3.34 && PART.includes(m.said);
+        if (spoke && day.get(m) === "out" && m.day === "going" && members.some((o) => o !== m && ["out", "going"].includes(o.day) && Math.hypot(o.p.x - m.p.x, o.p.z - m.p.z) < 2.5 && o.yawn <= 0 && o.p.clip !== "light" && (o.beat <= 0 || o.to === m.p) /* not in the middle of a word with somebody else */)) {
+          beside++;
+          assert.ok(members.every((o) => o.p !== m.to || Math.hypot(o.p.x - m.p.x, o.p.z - m.p.z) > 0.6), `${tier} ${seed}: ${m.job!.id} is stood in whoever they say it to`);
+          assert.ok(m.beat > 4.9, `${tier} ${seed}: ${m.job!.id} says it to nobody, player at ${player.x}`);
+        }
+        if (spoke && m.beat > 4.9 && (beat.get(m) ?? 0) <= 0) owed.set(members.find((o) => o.p === m.to)!, { t, by: m, x: m.p.x, z: m.p.z });
+        const word = owed.get(m);
+        if (word && m.hail > 3.3 && TILL.includes(m.said)) {
+          assert.ok(Math.hypot(word.by.p.x - word.x, word.by.p.z - word.z) < 0.3, `${tier} ${seed}: ${word.by.job!.id} has walked off before ${m.job!.id} can answer`);
+          owed.delete(m);
+          answered++;
+        }
+      }
+      for (const m of members) { day.set(m, m.day); beat.set(m, m.beat); }
+      for (const [m, word] of owed) assert.ok(t - word.t < 2.5, `${tier} ${seed}: ${m.job!.id} never answers`);
+    }
+    assert.ok(attended.size >= 5, `${tier} ${seed}: a word on the way makes nobody late for a lantern, ${attended.size} of ${LAMPS.length} attended`);
+    c.dispose();
+  }
+  assert.ok(beside >= 8 && answered >= beside, `beside a neighbour ${beside}, answered ${answered}`);
+});

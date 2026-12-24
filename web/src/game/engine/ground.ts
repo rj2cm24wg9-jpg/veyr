@@ -309,7 +309,7 @@ if (uGrWet > 0.001) {
   outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
   outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud) * (1.0 - grMud);
   // the water film on the trodden way catches what light is left in the air
-  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.085, 0.06, 0.036) + vec3(0.007, 0.005, 0.0025)) * grPath * (1.0 - grPool);
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.17, 0.115, 0.062) + vec3(0.008, 0.0055, 0.0028)) * grPath * (1.0 - grPool);
   // broad streaks of shine on the mud, so a wet lane reads even on a small screen. Umber, not the sky's blue:
   // only the brightness of the air is borrowed, so it still dims at night.
   if (grMud > 0.01) {

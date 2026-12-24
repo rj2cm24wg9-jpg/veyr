@@ -17,6 +17,8 @@ const PER_PATCH = 5;
 const CROPPED = 0.28, SHOOTS = 0.64;
 /** Metres from the middle of a patch to each plant: far enough apart to count. */
 const SPREAD = 0.4;
+/** Metres to the top of a wheat patch's wand: the field round it grows to 1.6, and an eye is at about that too. */
+const WAND = 2.3;
 /** Seconds what was picked takes to come to hand. */
 const HOP = 0.45;
 
@@ -29,13 +31,17 @@ class Plant {
   private petal: number[] = [];
   private col: number[] = [];
   private idx: number[] = [];
+  private wand: number[] = [];
   private up = new THREE.Vector3();
+  /** set while building what belongs to the wand and not to the plant */
+  onWand = false;
 
   private v(x: number, y: number, z: number, c: V3, k = 1, off: V3 = [0, 0, 0]) {
     this.up.set(x * 1.6 + off[0] * 6, 1, z * 1.6 + off[2] * 6).normalize();
     this.pos.push(x, y, z);
     this.nor.push(this.up.x, this.up.y, this.up.z);
     this.petal.push(...off);
+    this.wand.push(this.onWand ? 1 : 0);
     this.col.push(c[0] * k, c[1] * k, c[2] * k);
     return this.pos.length / 3 - 1;
   }
@@ -75,9 +81,17 @@ class Plant {
     }
   }
 
+  /** a pennant from its knot, `wide` deep, out through `mid` to a point at `end` */
+  cloth([x, y, z]: V3, wide: number, mid: V3, end: V3, c: V3) {
+    const low: V3 = [mid[0], mid[1] - wide, mid[2]], at = (o: V3, k: number) => this.v(x + o[0], y + o[1], z + o[2], c, k, o);
+    const knot = this.v(x, y, z, c), hem = this.v(x, y - wide * 0.4, z, c, 0.8), over = at(mid, 1.15), under = at(low, 0.85), tip = at(end, 1);
+    this.idx.push(knot, hem, under, knot, under, over, over, under, tip);
+  }
+
   done() {
     const g = new THREE.BufferGeometry();
     for (const [name, a] of [["position", this.pos], ["normal", this.nor], ["aPetal", this.petal], ["color", this.col]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(a, 3));
+    g.setAttribute("aOnWand", new THREE.Float32BufferAttribute(this.wand, 1));
     g.setIndex(this.idx);
     return g;
   }
@@ -113,15 +127,25 @@ export function widowsveilGeo() {
   return g.done();
 }
 
-/** A handful of wheat: broad blades, each up to a long ear. */
+/**
+ * A handful of wheat: broad blades, each up to a long ear. With it comes the reaper's wand, which one plant of a patch shows:
+ * a hazel pole that stands clear of the field, with a sprig of what grows at its foot tied to the top. The sprig is dead while
+ * the patch is cut and green as it grows; its ears and the red cloth are out only when there is wheat to cut.
+ */
 export function wheatGeo() {
   const g = new Plant(), r = rng(0x5b07), BASE: V3 = [0.26, 0.15, 0.03], STALK: V3 = [0.44, 0.26, 0.05], EAR: V3 = [0.62, 0.3, 0.035], BEARD: V3 = [0.8, 0.46, 0.09];
-  for (let i = 0; i < 6; i++) {
-    const a = i * 2.4 + r() * 0.5, d = 0.03 + r() * 0.06, out = 0.08 + r() * 0.1, h = 0.78 + r() * 0.26;
+  for (let i = 0; i < 4; i++) {
+    const a = i * 2.4 + r() * 0.5, d = 0.03 + r() * 0.06, out = 0.08 + r() * 0.1, h = 0.98 + r() * 0.3;
     const at = (t: number): V3 => [Math.sin(a) * (d + out * t), h * t, Math.cos(a) * (d + out * t)];
-    g.stem(at, 0.042, r() * 3, BASE, STALK, [0, 1]);
-    g.flower(at(1), a, 3, STALK, [{ r: 0.062, y: 0.09, c: EAR }, { r: 0.016, y: 0.3, c: BEARD }]);
+    g.stem(at, 0.05, r() * 3, BASE, STALK, [0, 1]);
+    g.flower(at(1), a, 3, STALK, [{ r: 0.075, y: 0.1, c: EAR }, { r: 0.016, y: 0.3, c: BEARD }]);
   }
+  g.onWand = true;
+  const top: V3 = [0.05, WAND, 0.04], pole = (t: number): V3 => [top[0] * t, WAND * t, top[2] * t];
+  for (const turn of [0.4, 1.97]) g.stem(pole, 0.03, turn, [0.13, 0.08, 0.04], [0.24, 0.15, 0.08], [0, 1]);
+  for (let i = 0; i < 3; i++) g.leaf([top[0], WAND - 0.12, top[2]], i * 2.094, 0.34, 0.3, 0.09, [0.5, 0.36, 0.09]);
+  g.flower([top[0], WAND, top[2]], 0.5, 3, STALK, [{ r: 0.15, y: 0.16, c: EAR }, { r: 0.04, y: 0.5, c: BEARD }]);
+  g.cloth([top[0], WAND - 0.06, top[2]], 0.24, [0.26, -0.04, 0.1], [0.6, -0.22, 0.04], [0.3, 0.03, 0.022]);
   return g.done();
 }
 
@@ -153,11 +177,14 @@ function flowering<T extends THREE.Material>(mat: T): T {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     prev.call(mat, shader, renderer);
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPetal;").replace(
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPetal; attribute float aOnWand; attribute float aWand;").replace(
       "#include <project_vertex>",
       `#ifdef USE_INSTANCING
         float grown = length(instanceMatrix[1].xyz) / max(1e-4, length(instanceMatrix[0].xyz));
+        if (aOnWand > 0.5) transformed = mix(position, transformed, 0.22); // a pole gives less to the wind than a stem
         transformed -= aPetal * (1.0 - 0.55 * smoothstep(0.52, 0.6, grown) - 0.45 * smoothstep(0.7, 0.98, grown));
+        // the wand is as tall over cut wheat as over ripe, and only where a plant has one
+        if (aOnWand > 0.5) transformed *= vec3(aWand, aWand / max(0.1, grown), aWand);
       #endif
       #include <project_vertex>`,
     );
@@ -209,6 +236,7 @@ export class HerbPatches {
       mesh.boundingSphere = new THREE.Sphere();
       mesh.visible = false;
       mesh.count = 0;
+      geo.setAttribute("aWand", new THREE.InstancedBufferAttribute(new Float32Array(MAX_PLANTS), 1).setUsage(THREE.DynamicDrawUsage));
       this.root.add(mesh);
       return mesh;
     };
@@ -244,7 +272,7 @@ export class HerbPatches {
       t.tall.forEach((tall, i) => {
         const at = plantAt(n, i), k = at.size * show;
         m.compose(p.set(at.x, t.y[i] - 0.02, at.z), q.setFromAxisAngle(UP, at.turn), s.set(k, k * tall, k));
-        this.put(n.kind, tint(c, TINTS[n.kind], tall));
+        this.put(n.kind, tint(c, TINTS[n.kind], tall), n.kind === "wheat" && i === 0); // the first plant is the last to be picked
       });
     }
     for (let i = this.picked.length - 1; i >= 0; i--) {
@@ -259,17 +287,19 @@ export class HerbPatches {
     for (const mesh of Object.values(this.meshes)) {
       mesh.visible = mesh.count > 0;
       if (!mesh.count) continue;
-      mesh.boundingSphere!.radius += 1;
+      mesh.boundingSphere!.radius += mesh === this.meshes.wheat ? WAND + 0.8 : 1;
+      mesh.geometry.attributes.aWand.needsUpdate = true;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
     }
   }
 
-  /** One more of this kind, as `m` has it. */
-  private put(kind: HerbKind, colour: THREE.Color) {
+  /** One more of this kind, as `m` has it, with a wand or without. */
+  private put(kind: HerbKind, colour: THREE.Color, wand = false) {
     const mesh = this.meshes[kind], ball = mesh.boundingSphere!;
     if (mesh.count >= MAX_PLANTS) return;
     mesh.setMatrixAt(mesh.count, m);
+    mesh.geometry.attributes.aWand.setX(mesh.count, wand ? 1 : 0);
     mesh.setColorAt(mesh.count++, colour);
     if (ball.isEmpty()) ball.set(p, 0);
     else ball.expandByPoint(p);

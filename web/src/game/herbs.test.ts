@@ -125,3 +125,18 @@ test("herbs: wheat comes up green in a gold field and turns gold only when it ca
     assert.ok(grown(h, kind).every((g) => g > 0.99));
   }
 });
+
+test("herbs: each wheat patch has one wand, cut or ripe, on the plant picked last; what is picked and other herbs have none", () => {
+  const { h, left, run } = garden(node("a", 1, "wheat"), node("b", 12, "wheat"), node("m", 6));
+  const wands = (kind: HerbKind) => Array.from({ length: h.meshes[kind].count }, (_, i) => h.meshes[kind].geometry.getAttribute("aWand").getX(i));
+  run(0.1);
+  assert.deepEqual([wands("wheat"), wands("marigold")], [[1, 0, 0, 1, 0, 0], [0, 0, 0]]);
+  left.set("a", 0);
+  run(1 / 30);
+  assert.deepEqual([h.picked.length > 0, wands("wheat").reduce((a, b) => a + b)], [true, 2]);
+  const g = h.meshes.wheat.geometry, at = g.getAttribute("position"), on = g.getAttribute("aOnWand");
+  let wand = 0, plant = 0;
+  for (let i = 0; i < at.count; i++) if (on.getX(i)) wand = Math.max(wand, at.getY(i)); else plant = Math.max(plant, at.getY(i));
+  assert.ok(wand > 2.3 && plant < 1.8, "the wand clears a field of 1.6 and the wheat stays wheat");
+  assert.ok(h.meshes.wheat.boundingSphere!.containsPoint(new THREE.Vector3(1, wand, 0)), "it is not culled with its foot out of view");
+});

@@ -591,12 +591,23 @@ test("by the west door, morning and evening, nobody waits in the place the miner
   assert.ok(waited > 100);
 });
 
+/** the houses, and the long table, its posts, the rail and the stalls beside it as the village builds them */
+async function street() {
+  const { Colliders } = await import("../world/collide.ts");
+  const { buildMarket } = await import("../world/hearthfen-market.ts");
+  const { buildSupper } = await import("../world/hearthfen-supper.ts");
+  const col = new Colliders(), ctx = { batch: { add() {} }, M: {}, col, h: () => 0, glows: [], smoke: [], fires: [], lamps: [] };
+  buildSupper(ctx as never);
+  buildMarket(ctx as never);
+  const walls = await houses();
+  return (x: number, z: number) => { const a = walls(x, z); return col.resolve(a.x, a.z, 0.38); };
+}
 type Sitter = { job?: { id: string }; day: string; sat: boolean; hail: number; said: string; p: { x: number; z: number; clip: string; show: boolean } };
 /** a village on a given evening of the six, and how to let it live until an hour with somebody stood at `me` */
 async function evening(n: number, tier: "low" | "medium" | "high", hour: number) {
   const { Crowd } = await import("./crowd.ts");
   const THREE = await import("three");
-  const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE), solid = await houses();
+  const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE), solid = await street();
   (c as unknown as { evening: () => number }).evening = () => n;
   const members = (c as unknown as { members: Sitter[] }).members, heard: { id: string; said: string; hour: number }[] = [], was = new Map<Sitter, number>();
   const until = (to: number, me: { x: number; z: number } | (() => { x: number; z: number }), each?: () => void, cam = { x: 0, z: 0 }) => {
@@ -694,4 +705,24 @@ test("sent indoors in the middle of a word, by a night slept through, they come 
   live(5.7, 8);
   assert.ok(c.roll().every((m) => m.day === "out"));
   c.dispose();
+});
+
+test("stand still in somebody's way of an evening and they come round you: nobody treads the same spot", async () => {
+  let met = 0;
+  for (const me of [{ x: 12, z: -15.6 }, { x: 7, z: -17 }, { x: 10, z: -17.2 }, { x: 1.6, z: -8 }, { x: -12, z: -2.2 }]) for (const n of [0, 1, 2]) {
+    const v = await evening(n, "low", 17.6), at = new Map<Sitter, { x: number; z: number; t: number }>();
+    let t = 0;
+    v.until(20.95, me, () => {
+      t += 0.05;
+      for (const m of v.members) {
+        const was = at.get(m), walking = m.day === "going" && ["walk", "carry"].includes(m.p.clip);
+        if (walking && Math.hypot(m.p.x - me.x, m.p.z - me.z) < 1.3) met++;
+        if (!was || !walking || Math.hypot(m.p.x - was.x, m.p.z - was.z) > 1.5) at.set(m, { x: m.p.x, z: m.p.z, t });
+        else assert.ok(t - was.t < 14, `evening ${n}: ${m.job!.id} is walking on the spot in front of somebody at ${me.x},${me.z}`);
+      }
+    });
+    assert.ok(v.members.every((m) => !m.job || m.day === "in"), `evening ${n}: all in by night`);
+    v.c.dispose();
+  }
+  assert.ok(met > 100, `in the way ${met} times`);
 });

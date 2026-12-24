@@ -96,6 +96,10 @@ type Member = {
   at: number;
   /** seconds spent walking without getting nearer */
   stuck: number;
+  /** seconds you have been stood in their way */
+  held: number;
+  /** corners left of the way round you, which are not to be cut */
+  arc: number;
   /** seconds left of a greeting, and until they may greet again */
   hail: number;
   rest: number;
@@ -139,6 +143,8 @@ type Member = {
 const TURN = 4.5;
 /** seconds a greeting stays up, and how much of it they stand still for */
 const HAIL = 3.4, HAIL_STILL = 2.2;
+/** how much lower a head is on a bench */
+const SEATED = 0.42;
 
 type At = { x: number; z: number };
 const gap = (a: At, b: At) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -334,6 +340,8 @@ export class Crowd {
         job,
         at: 0,
         stuck: 0,
+        held: 0,
+        arc: 0,
         hail: 0,
         rest: 0,
         said: "",
@@ -446,6 +454,12 @@ export class Crowd {
       m.hail -= dt;
       m.beat -= dt;
       const seated = m.sat && !!m.seat?.from;
+      // somebody stood still in the way: a step aside or two, and then the long way round them
+      m.held = dpl < 1.3 && dist > 0.3 && !seated && !m.hop ? m.held + dt : Math.max(0, m.held - dt / 2);
+      if (m.held > 2.2 && m.job && m.day !== "out") {
+        m.held = 0;
+        this.past(m, player, clear);
+      }
       // at work, and which work: a passer-by gets a word, and then they get on with it
       const stop = m.job && m.day === "out" && !m.path.length ? m.job.stops[m.at] : null;
       // work is done at the thing itself, not a step short of it
@@ -471,7 +485,7 @@ export class Crowd {
           m.wait -= dt;
           if (m.wait <= 0) this.next(m, clear);
         }
-      } else if (dpl < 1 && !m.hop && m.p.clip !== "light") {
+      } else if (dpl < (m.arc ? 0.7 : 1) && !m.hop && m.p.clip !== "light") {
         // step aside from the player rather than stand in their way
         let ax = (p.x - player.x) / (dpl || 1), az = (p.z - player.z) / (dpl || 1);
         const then = m.path[0];
@@ -479,7 +493,7 @@ export class Crowd {
         else if (m.porch && !then && dist < 1.6) {
           // you are stood in their place by the door: beside you will do
           aim(m, p);
-        } else if (then && !then.hop && (!then.step || m.seat) && dist < 1.6) this.corner(m); // cut the corner; or in to their seat past you
+        } else if (then && !then.hop && (!then.step || m.seat) && !m.arc && dist < 1.6) this.corner(m); // cut the corner; or in to their seat past you
         else if (dist > near) {
           // on their way somewhere: round the player on the side that gets them there, not back and forth
           const side = az * dx - ax * dz < 0 ? -1 : 1;
@@ -513,7 +527,7 @@ export class Crowd {
         p.clip = walk;
         if (m.stuck > (m.job ? 1.5 : 0.1)) {
           m.stuck = 0;
-          if (this.detour(m, clear) || m.path.length) this.corner(m);
+          if (this.detour(m, clear, player) || m.path.length) this.corner(m);
           else if (m.job && m.day === "out") this.next(m, clear);
           else {
             aim(m, p);
@@ -571,17 +585,52 @@ export class Crowd {
   }
 
   /** caught on something: the way round it to where they were going, if there is one that is not the way they tried */
-  private detour(m: Member, clear: (x: number, z: number) => boolean) {
+  private detour(m: Member, clear: (x: number, z: number) => boolean, who: At) {
     if (!m.job || m.hop) return false;
-    const way = wayHome(m.p, { x: m.tx, z: m.tz }, clear);
+    const to = { x: m.tx, z: m.tz }, near = gap(who, m.p) < 3;
+    // not back through whoever is stood there, if there is any other way
+    const way = (near && wayHome(m.p, to, (x, z) => clear(x, z) && gap(who, { x, z }) > 1.05)) || wayHome(m.p, to, clear);
     if (!way || way.length < 2) return false;
     m.path.unshift(...way);
     return true;
   }
 
+  /** round somebody stood in the way: an arc about them, on whichever side there is room, until the way on is open */
+  private past(m: Member, who: At, clear: (x: number, z: number) => boolean) {
+    // where they are stood is only a corner: make for the one after it
+    if (m.path.length && !m.path[0].hop && !m.path[0].step && gap(who, { x: m.tx, z: m.tz }) < 1.2) this.corner(m);
+    const to = { x: m.tx, z: m.tz }, a0 = bearing(who, m.p);
+    // the next few metres, which is all that being in the way is about
+    const open = (a: At, b: At) => {
+      const d = gap(a, b);
+      for (let s = 0.3; s < Math.min(d, 4); s += 0.3) {
+        const x = a.x + ((b.x - a.x) * s) / d, z = a.z + ((b.z - a.z) * s) / d;
+        if (!clear(x, z) || gap(who, { x, z }) < 1.05) return false;
+      }
+      return true;
+    };
+    let best: Pt[] | null = null;
+    for (const side of [1, -1]) {
+      const arc: Pt[] = [];
+      for (let i = 1; i <= 6; i++) {
+        const a = a0 + (side * i * Math.PI) / 6, c = { x: who.x + Math.sin(a) * 1.5, z: who.z + Math.cos(a) * 1.5 };
+        if (!clear(c.x, c.z)) break;
+        arc.push(c);
+        if (!open(c, to)) continue;
+        if (!best || arc.length < best.length) best = arc;
+        break;
+      }
+    }
+    if (!best) return;
+    m.path.unshift(...best, to);
+    this.corner(m);
+    m.arc = best.length;
+  }
+
   private corner(m: Member) {
     const c = m.path.shift()!;
     m.stuck = 0;
+    m.arc = m.path.length ? Math.max(0, m.arc - 1) : 0;
     aim(m, c);
     m.hop = c.hop || c.step ? { rise: c.hop ? 0.85 : 0, x: c.x, z: c.z, d: Math.max(0.5, gap(c, m.p)) } : null;
   }
@@ -982,7 +1031,7 @@ export class Crowd {
 
   /** call `say` for everyone greeting the player just now */
   eachSpeech(say: (id: string, x: number, y: number, z: number, text: string) => void) {
-    for (const m of this.members) if (m.job && m.hail > 0 && m.p.show) say(m.job.id, m.p.x, m.p.y + COSTUMES[m.batch].height * m.p.scale, m.p.z, m.said);
+    for (const m of this.members) if (m.job && m.hail > 0 && m.p.show) say(m.job.id, m.p.x, m.p.y + (COSTUMES[m.batch].height - (m.p.clip === "sit" || m.p.clip === "eat" ? SEATED : 0)) * m.p.scale, m.p.z, m.said);
   }
 
   /** for the browser checks: where everyone is, what they are doing and which stop they are on */

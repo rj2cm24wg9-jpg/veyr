@@ -799,7 +799,9 @@ export class Bram implements Boss {
         this.z = s.z;
         if (rng() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: rng() - 0.5, vy: 0.8, vz: rng() - 0.5, life: 0.5, size: 0.35, color: 0x4a4438, a: 0.5, grav: 1 });
         this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < RUN.wide, 22 + (Math.min(this.phaseN, 2) - 1) * 2, { knock: 3 });
-        if (this.t <= 0 || bumped) this.go("recover", 0.7);
+        // run out, he is winded long enough to run back to him and strike; stopped by a stone, only as much of that as he had run
+        if (this.t <= 0) this.go("recover", WINDED.most);
+        else if (bumped) this.go("recover", WINDED.least + (WINDED.most - WINDED.least) * Math.min(1, Math.hypot(this.x - this.sx, this.z - this.sz) / RUN.long));
         break;
       }
       case "leaptell":
@@ -953,7 +955,7 @@ export class Bram implements Boss {
         if (!this.winded) break;
         // on his knees with the bell on the ground, heaving for breath: half his height, so it is plain on a phone and from behind
         this.place(dt);
-        if (this.actor) this.actor.pose("Death_A", dt, 0.4 + 0.012 * Math.sin(k * Math.PI * 4), 1, 16);
+        if (this.actor) this.actor.pose("Death_A", dt, 0.4 + 0.012 * Math.sin(env.time * 9), 1, 16);
         else this.poseKneel(dt, 1);
         return;
       case "tell":
@@ -1069,6 +1071,9 @@ export class Bram implements Boss {
     this.holder.rotation.x += (Math.PI * e - this.holder.rotation.x) * Math.min(1, dt * 5);
   }
 }
+
+/** Seconds on his knees after a charge: stopped by a stone as he sets off, and after the whole run. */
+export const WINDED = { least: 0.7, most: 1.7 } as const;
 
 type Over = null | "low" | "roar";
 

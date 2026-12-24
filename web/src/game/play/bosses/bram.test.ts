@@ -385,6 +385,19 @@ test("the maul: the painted arc is as far as the blow reaches, the step he takes
   }
 });
 
+test("the charge: a stone that stops him at once leaves no more of an opening than before, and he always gets up", () => {
+  const w = makeWorld({ x: 46, z: 116.5 });
+  (w.env.col as { resolve: (x: number, z: number) => { x: number; z: number } }).resolve = (x, z) => ({ x: Math.min(x, 41), z });
+  w.bram.applySnap({ ...w.bram.snap(), s: 5, t: 0.1, d: 1.25, x: 40, z: 114, yw: Math.PI / 2 });
+  for (let i = 0; i < 30 && w.bram.st !== "recover"; i++) step(w, 1, 1 / 60);
+  assert.equal(w.bram.st, "recover");
+  assert.ok(w.bram.dur >= 0.7 && w.bram.dur < 0.8, "cut short after a metre: " + w.bram.dur);
+  const down = w.bram.dur;
+  let t = 0;
+  for (; t < 2 && w.bram.st === "recover"; t += 1 / 60) step(w, 1, 1 / 60);
+  assert.ok(w.bram.st !== "recover" && Math.abs(t - down) < 0.05);
+});
+
 test("the charge: the lane turns with you, then not at all, and a friend sees it lie the same way", () => {
   const w = makeWorld({ x: 46, z: 116.5 }), peer = makeWorld({ x: 47, z: 110 });
   const laneOf = (q: ReturnType<typeof makeWorld>) => q.parent.children.find((o) => o.name === "bram-lane") as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -413,7 +426,8 @@ test("the charge: the lane turns with you, then not at all, and a friend sees it
     peer.bram.applySnap(w.bram.snap()); step(peer, 1, 1 / 60);
   }
   assert.equal(w.bram.st, "recover");
-  assert.ok(ran >= 29 && ran <= 32 && w.bram.dur === 0.7, "half a second's run, then seven tenths winded");
+  assert.ok(ran >= 29 && ran <= 32 && w.bram.dur === 1.7, "half a second's run, then long enough winded to run back to him: " + w.bram.dur);
+  assert.ok(Math.abs(peer.bram.dur - w.bram.dur) < 0.01, "and a friend sees him down as long");
   assert.ok(!laneOf(w).visible && !laneOf(peer).visible, "and is gone when he stops");
   for (const q of [w, peer]) assert.equal(q.calls.filter((c) => c.kind === "floater" && c.text === "Winded!").length, 1, "both are told once that he is spent");
   w.bram.dispose();

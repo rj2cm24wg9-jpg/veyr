@@ -148,10 +148,11 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const sought = hud.objective === CASTLE_ROAD;
   useEffect(() => { setWaymark(sought); }, [sought]);
   useEffect(() => () => setWaymark(false), []);
-  // the first real gear, shown off at the forge for as long as the news of it is fresh
-  const fresh = edge === "done";
-  useEffect(() => { setFitting(fresh); }, [fresh]);
-  useEffect(() => () => setFitting(false), []);
+  // the first real gear, shown off where it was made for as long as the news of it is fresh
+  const armed = edge === "done", capped = cap === "done";
+  useEffect(() => { setFitting("sword", armed); }, [armed]);
+  useEffect(() => { setFitting("cap", capped); }, [capped]);
+  useEffect(() => () => { setFitting("sword", false); setFitting("cap", false); }, []);
   if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
   return (

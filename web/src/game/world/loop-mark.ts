@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BOARD } from "./noticeboard-sight";
-import { ANVIL, nearestSpot, onFitting, onLoopMark, onWaymark, takeLoopGoal, WAYMARKS, type Spot } from "./loop-mark-spot";
+import { FITTINGS, nearestSpot, onFitting, onLoopMark, onWaymark, takeLoopGoal, WAYMARKS, type Fitting, type Spot } from "./loop-mark-spot";
 import { distToPolyline } from "../engine/noise";
 import { PATH_MAIN } from "./layout";
 import { weaponModel } from "../play/weapons";
@@ -49,7 +49,9 @@ export function placeLoopMark(root: THREE.Object3D, nodes: readonly Spot[], h: (
   onLoopMark((m) => { want = m; goal.set = false; mark.visible = m !== null; });
   root.add(tag(mark, "prop", "shared"));
   placeWaymarks(root, h);
-  placeFitting(root, h);
+  // the sword the player now holds; the cap, its model fetched only for a character who has just made one
+  placeFitting(root, h, "sword", 2.4, async () => weaponModel("wpn_copper_sword"));
+  placeFitting(root, h, "cap", 2.6, async () => (await (await import("../engine/models")).loadModel("/models/over_prop_leathercap_a.glb")).scene);
 }
 
 /** The lettering, in paint on a weathered board: warm wood, bone letters, an arrow up the road. */
@@ -103,23 +105,42 @@ function placeWaymarks(root: THREE.Object3D, h: (x: number, z: number) => number
 }
 
 /**
- * The first real gear, shown off where it was made: the Copper Sword itself turning over Mara's anvil in a shaft of amber
- * light with sparks going up. There only while the news is fresh. One mesh, so one draw call, with no shadows.
+ * New gear, shown off where it was made: the thing itself turning over the anvil or the bench in a shaft of amber light
+ * with sparks going up. There only while the news is fresh. One mesh, so one draw call, with no shadows.
  */
-function placeFitting(root: THREE.Object3D, h: (x: number, z: number) => number) {
-  let cue: THREE.Mesh | null = null;
-  const build = () => {
-    // every part as bare triangles with a colour and how solid it is
-    const paint = (from: THREE.BufferGeometry, rgba: (i: number, y: number) => [number, number, number, number]) => {
-      const g = from.index ? from.toNonIndexed() : from, p = g.getAttribute("position"), c = new Float32Array(p.count * 4);
-      for (let i = 0; i < p.count; i++) c.set(rgba(i, p.getY(i)), i * 4);
-      return new THREE.BufferGeometry().setAttribute("position", p).setAttribute("color", new THREE.BufferAttribute(c, 4));
-    };
-    // the sword the player now holds, unlit so the copper reads bright under her eaves
-    const held = weaponModel("wpn_copper_sword").children[0] as THREE.Mesh;
-    const blade = held.geometry.index ? held.geometry.toNonIndexed() : held.geometry.clone(), own = blade.getAttribute("color");
-    const warm = new THREE.Color(0xffd090);
-    const parts = [paint(blade, (i) => [own.getX(i) * warm.r, own.getY(i) * warm.g, own.getZ(i) * warm.b, 1]).scale(2.4, 2.4, 2.4).translate(0, 0.4, 0)];
+function placeFitting(root: THREE.Object3D, h: (x: number, z: number) => number, which: Fitting, size: number, gear: () => Promise<THREE.Object3D>) {
+  const at = FITTINGS[which];
+  let cue: THREE.Mesh | null = null, asked = false, wanted = false;
+  // every part as bare triangles with a colour and how solid it is
+  const paint = (from: THREE.BufferGeometry, rgba: (i: number, y: number) => [number, number, number, number]) => {
+    const g = from.index ? from.toNonIndexed() : from, p = g.getAttribute("position"), n = p.count;
+    const at = new Float32Array(n * 3), c = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { at.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3); c.set(rgba(i, p.getY(i)), i * 4); }
+    return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(at, 3)).setAttribute("color", new THREE.BufferAttribute(c, 4));
+  };
+  // the thing itself, warm and unlit so it reads under eaves: its faces are shaded once, here, so a dome is not a flat blot
+  const solid = (from: THREE.Object3D) => {
+    const out: THREE.BufferGeometry[] = [], warm = new THREE.Color(0xffd090), sun = new THREE.Vector3(0.4, 0.8, -0.45).normalize();
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    from.updateMatrixWorld(true);
+    from.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, own = g.getAttribute("color");
+      // a packed model keeps its points as small integers, scaled back by its node
+      const p = paint(g, (i) => [own.getX(i) * warm.r, own.getY(i) * warm.g, own.getZ(i) * warm.b, 1]).applyMatrix4(m.matrixWorld);
+      const v = p.getAttribute("position"), k = p.getAttribute("color");
+      for (let i = 0; i < v.count; i += 3) {
+        a.fromBufferAttribute(v, i); b.fromBufferAttribute(v, i + 1); c.fromBufferAttribute(v, i + 2);
+        const lit = 0.65 + 0.45 * Math.max(0, b.sub(a).cross(c.sub(a)).normalize().dot(sun));
+        for (let j = i; j < i + 3; j++) k.setXYZ(j, k.getX(j) * lit, k.getY(j) * lit, k.getZ(j) * lit);
+      }
+      out.push(p);
+    });
+    return out;
+  };
+  const build = async () => {
+    const parts = solid(await gear()).map((g) => g.scale(size, size, size).translate(0, 0.4, 0));
     for (let i = 0; i < 14; i++) {
       const a = i * 2.4, y = 0.15 + ((i * 0.37) % 1.6), r = 0.26 + (i % 3) * 0.13;
       parts.push(paint(new THREE.OctahedronGeometry(0.028 + (i % 2) * 0.014).translate(Math.cos(a) * r, y, Math.sin(a) * r), () => [1, 0.62, 0.22, 1]));
@@ -127,17 +148,23 @@ function placeFitting(root: THREE.Object3D, h: (x: number, z: number) => number)
     // last, so it is drawn last: an open shaft turned inside out, only its far side showing, thinning to nothing upward
     const shaft = new THREE.CylinderGeometry(0.2, 0.52, 2.1, 14, 1, true).translate(0, 1.05, 0).scale(-1, 1, 1);
     parts.push(paint(shaft, (_i, y) => [1, 0.66, 0.24, 0.5 * Math.max(0, 1 - y / 2.1)]));
-    cue = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false }));
-    cue.name = "forge-fitting";
-    const face = h(ANVIL.x, ANVIL.z) + 1.32; // the anvil's face
-    cue.position.set(ANVIL.x, face, ANVIL.z);
-    cue.onBeforeRender = () => {
+    const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false }));
+    mesh.name = `fitting-${which}`;
+    const face = h(at.x, at.z) + at.up;
+    mesh.position.set(at.x, face, at.z);
+    mesh.onBeforeRender = () => {
       const t = performance.now() / 1000;
-      cue!.rotation.y = t * 1.4;
-      cue!.position.y = face + Math.sin(t * 2) * 0.05;
-      cue!.updateMatrixWorld();
+      mesh.rotation.y = t * 1.4;
+      mesh.position.y = face + Math.sin(t * 2) * 0.05;
+      mesh.updateMatrixWorld();
     };
-    root.add(tag(cue, "prop", "shared"));
+    mesh.visible = wanted;
+    root.add(tag(mesh, "prop", "shared"));
+    cue = mesh;
   };
-  onFitting((on) => { if (on && !cue) build(); if (cue) cue.visible = on; });
+  onFitting(which, (on) => {
+    wanted = on;
+    if (cue) cue.visible = on;
+    else if (on && !asked) { asked = true; void build().catch(() => { asked = false; }); }
+  });
 }

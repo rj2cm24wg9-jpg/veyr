@@ -283,6 +283,9 @@ async function capOn(at = {}) {
   } else { await shot("h5-make"); await craft("Leather Cap", "arm_leather_head"); }
   await expect("Dressed for the road", 3); assert.match(await page.locator(".vm-loop").innerText(), /Leather Cap: \+2 defence/);
   await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await tipless(); await shot("h6-dressed");
+  // the new cap shown off over the workbench
+  await V("teleport", 6.6, 11.4, "over"); await V("face", 0); await V("camDistance", 5); await V("step", 30); await page.waitForTimeout(900); await V("step", 3); await shot("h6-fitting");
+  await V("camDistance", null); await V("step", 10);
   await readBoard(); assert.match(await page.locator(".vm-nb-won").innerText(), /Dressed for the road\..*Next: Caller Cookie/);
   assert.doesNotMatch(await page.locator(".vm-nb").innerText(), /Leather Cap/); await closeBoard();
   await expect("Find Cookie's Castle", 1);

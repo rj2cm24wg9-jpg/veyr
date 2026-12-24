@@ -7,7 +7,5 @@
 .vm-meal-steps i { flex: 1; height: 3px; background: #4a3f2e; border-radius: 2px; }
 .vm-meal-steps i.on { background: #7f8f55; }
 .vm-meal-steps i.now { background: #e0b45a; }
-.vm-meal.done { border-left-color: #7f8f55; }
-.vm-meal.done .vm-meal-title { color: #e0b45a; }
 @media (orientation: portrait) and (max-width: 560px) { .vm-meal { top: 336px; width: min(240px, 64vw); } }
 @media (min-width: 900px) and (min-height: 560px) { .vm-meal { top: 370px; width: 270px; } }

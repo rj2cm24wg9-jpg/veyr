@@ -260,6 +260,25 @@ export class DigField {
     const keep = (v: number) => Math.min(Math.floor(v) + 1 - RADIUS - 0.02, Math.max(Math.floor(v) + RADIUS + 0.02, v)), nx = keep(x), nz = keep(z);
     return this.fits(nx, feet, z, tall) ? { x: nx, z } : this.fits(x, feet, nz, tall) ? { x, z: nz } : this.fits(nx, feet, nz, tall) ? { x: nx, z: nz } : null;
   }
+  /**
+   * Ground can close over whoever stands in it: a block that could not be saved comes back where it was dug. The nearest
+   * spot with room for them, or else straight up into the open; null while they have the room they need.
+   */
+  freed(x: number, feet: number, z: number, tall: number): { x: number; y: number; z: number } | null {
+    const i = Math.floor(x), l = Math.floor(z);
+    let shut = false;
+    for (let j = Math.floor(feet + 0.35); j < feet + tall - 0.05 && !shut; j++) shut = this.solid(i, j, l) && this.top(i, j, l, x, z) > feet + 0.35;
+    if (!shut) return null;
+    let best: { x: number; y: number; z: number } | null = null, near = Infinity;
+    const spot = (a: number, j: number, c: number) => {
+      if (!this.solid(a, j, c) || this.solid(a, j + 1, c)) return;
+      const sx = a === i ? x : a + 0.5, sz = c === l ? z : c + 0.5, y = this.top(a, j, c, sx, sz), d = Math.hypot(sx - x, y - feet, sz - z);
+      if (d < near && this.fits(sx, y, sz, tall)) { near = d; best = { x: sx, y, z: sz }; }
+    };
+    for (let a = i - 2; a <= i + 2; a++) for (let c = l - 2; c <= l + 2; c++) for (let j = Math.floor(feet) - 3; j <= feet + 3; j++) spot(a, j, c);
+    for (let j = Math.floor(feet); !best && j <= this.height(x, z) + RISE + 1; j++) spot(i, j, l);
+    return best;
+  }
   /** Moves a body from (x, z) toward (nx, nz), sliding along what it meets and stepping up one block. */
   walk(x: number, z: number, nx: number, nz: number, y: number, tall: number) {
     const can = (ax: number, az: number) => {

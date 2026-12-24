@@ -272,7 +272,10 @@ export class Digging {
   /** The height to draw the player at: a stride up a block is eased, a drop falls. */
   stand(p: Body, dt: number) {
     let feet = this.stance(p);
-    const eased = p.y === this.shown, col = this.field.near(p.x, p.z, 0) || this.field.below(p.x, feet, p.z);
+    const dug = () => this.field.near(p.x, p.z, 0) || this.field.below(p.x, feet, p.z);
+    const shut = dug() ? this.field.freed(p.x, feet, p.z, this.host.tall()) : null;
+    if (shut) { Object.assign(p, shut); feet = this.shown = shut.y; }
+    const eased = p.y === this.shown, col = dug();
     let floor = col ? this.field.floor(p.x, feet, p.z) : this.host.groundAt(p.x, p.z);
     const edge = this.perch && eased && floor < feet - 0.3 ? this.field.reachFloor(p.x, feet, p.z) : -Infinity;
     if (edge >= feet - 0.3) floor = edge;
@@ -441,6 +444,7 @@ export class Digging {
     if (!pick) return deny("You carry nothing to put back.");
     if (!a?.before) return deny("Look at the ground or a wall to put it there.");
     const lamp = pick.id === LAMP_ID, c = a.before, [i, j, l] = c;
+    let raise = false;
     // a lamp already hanging here is taken down first
     if (this.field.change(...c) === LAMP) return deny("A lamp hangs there. Take it down first.");
     const why = lamp ? this.field.lampIssue(c) : this.field.placeIssue(c);
@@ -450,12 +454,14 @@ export class Digging {
       const inside = (b: Body, tall: number) => b.x > i - 0.3 && b.x < i + 1.3 && b.z > l - 0.3 && b.z < l + 1.3 && b.y < j + 0.98 && b.y + tall > j + 0.02;
       if (others.some((o) => inside(o, 1.6))) return deny("Something is in the way.");
       if (inside(p, this.host.tall())) {
-        const raise = p.x > i && p.x < i + 1 && p.z > l && p.z < l + 1 && j <= p.y + 0.6 && j + 1 > p.y;
+        raise = p.x > i && p.x < i + 1 && p.z > l && p.z < l + 1 && j <= p.y + 0.6 && j + 1 > p.y;
         if (!raise || this.field.roof(p.x, p.y + 0.5, p.z, 4) < j + 1 + this.host.tall()) return deny("You are standing there.");
       }
     }
     const was = this.field.change(...c);
     if (lamp) this.field.hang(c); else if (!this.field.place(c, PLACEABLE.get(pick.id)!)) return false;
+    // up onto it at once, whatever part of a block the grass came to: more than a stride, so nothing else would lift them
+    if (raise) { this.feet = j + 1; this.shown = p.y; this.fall = 0; this.perch = false; }
     this.sound("place", lamp ? null : PLACEABLE.get(pick.id)!, { x: i + 0.5, y: j + 0.5, z: l + 0.5 });
     this.redraw(c);
     this.commit(c, was, { tier: 0, x: i + 0.5, z: l + 0.5, take: lamp ? LAMP_COST : [[pick.id, 1]] });

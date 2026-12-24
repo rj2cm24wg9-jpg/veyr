@@ -122,6 +122,47 @@ test("the ring's silk falls straight down and its jewel faces back however the s
   }
 });
 
+/** The worn mesh's corners from `from` on, in the hero's own frame. */
+function corners(b: ReturnType<typeof body>, from: (count: number) => number, to = (count: number) => count) {
+  b.group.updateMatrixWorld(true);
+  let mesh!: THREE.Mesh; b.group.traverse((o) => { if (o.name.startsWith("worn:")) mesh = o as THREE.Mesh; });
+  const p = mesh.geometry.getAttribute("position"), out: THREE.Vector3[] = [];
+  for (let i = from(p.count); i < to(p.count); i++) out.push(b.mesh.worldToLocal(mesh.localToWorld(new THREE.Vector3().fromBufferAttribute(p, i))));
+  return out;
+}
+
+test("the ring's jewel stays out at the hero's side all through a blow, tied to the wrist, and comes back to it", () => {
+  const w = new TrinketWear(), b = body(), s = skin(b);
+  b.group.position.set(40, 2, -7); b.group.rotation.y = 2.1;
+  // where the hand goes in the three light blows, as measured in the game
+  for (const [x, y, z] of [[-0.22, 1.08, 0.23], [-0.44, 1.35, 0.22], [-0.225, 1.34, 0.4], [0.03, 1.21, 0.36], [0.092, 1.17, 0.29], [-0.09, 1.12, 0.3], [-0.15, 1.39, 0.42], [-0.51, 1.18, -0.04], [-0.24, 1.74, 0.11]]) {
+    b.bones.handR.position.set(x, y, z);
+    b.bones.handR.rotation.set(-1.2, x * 3, 0.6);
+    w.update(wear("trk_home_amethyst_ring"), b, s, 0.016);
+    const jewel = new THREE.Box3().setFromPoints(corners(b, (n) => n - 96, (n) => n - 36)), mid = jewel.getCenter(new THREE.Vector3());
+    assert.ok(mid.x < -0.33, `wrist at ${x}: jewel at ${mid.x.toFixed(2)}`);
+    // the ribbon: one end on the cuff, the other at the jewel
+    const cuff = b.mesh.worldToLocal(b.bones.handR.localToWorld(new THREE.Vector3(0, 0.062, 0)));
+    const tie = corners(b, (n) => n - 144, (n) => n - 132);
+    assert.ok(Math.min(...tie.map((v) => v.distanceTo(cuff))) < 0.06, "tied to the cuff");
+    assert.ok(Math.min(...tie.map((v) => v.distanceTo(mid))) < 0.09, "and to the jewel");
+  }
+});
+
+test("an amulet's silk keeps off the quiver when the shoulders turn into a blow", () => {
+  for (const id of ["trk_home_sapphire_amulet", "trk_home_ruby_amulet"]) {
+    const w = new TrinketWear(), b = body(), s = skin(b);
+    b.group.rotation.y = -0.7;
+    for (const turn of [0, 0.32, -0.32]) {
+      b.bones.chest.rotation.y = turn;
+      w.update(wear(id), b, s, 0.016);
+      const all = corners(b, () => 0), low = Math.min(...all.map((v) => v.y)), foot = all.filter((v) => v.y < low + 0.03);
+      const mid = foot.reduce((t, v) => t + v.x, 0) / foot.length;
+      assert.ok(mid > 0.11, `${id}, shoulders turned ${turn}: silk ends ${mid.toFixed(3)} m left of the spine`);
+    }
+  }
+});
+
 test("it follows the hero onto a rebuilt body (a change of armour) and onto the skin when that loads", () => {
   const w = new TrinketWear(), a = body(), b = body();
   w.update(wear("trk_hound_bell"), a, null, 0.016);

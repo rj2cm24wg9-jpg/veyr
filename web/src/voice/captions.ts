@@ -30,6 +30,8 @@ export const CAPTION_DEFAULTS: CaptionSettings = { show: "speech", size: "m", pl
 const KEY = "veyrmarch.captions";
 /** at most this many on screen at once: a phone has room for two */
 const MOST = 2;
+/** nothing said for this long, in ms, and they are done talking: longer than anybody waits between two lines */
+const LULL = 1500;
 /** which makes way for which, when there is no room */
 const RANK: Record<CaptionKind, number> = { sound: 0, near: 1, boss: 2 };
 
@@ -66,6 +68,8 @@ export class Captions {
   private readonly subs = new Set<Listener>();
   private next = 1;
   private set: CaptionSettings | null = null;
+  private busy = false;
+  private last = 0;
 
   subscribe = (fn: Listener): (() => void) => {
     this.subs.add(fn);
@@ -74,6 +78,8 @@ export class Captions {
   /** the same array until something changes, as React asks of a store */
   snapshot = (): readonly Caption[] => this.list;
   settings = (): CaptionSettings => (this.set ??= readSettings(stored()));
+  /** From the first line to the end of the conversation, the pauses in it included: for what makes way for the words. */
+  talking = (): boolean => this.busy;
 
   change(part: Partial<CaptionSettings>): void {
     this.set = { ...this.settings(), ...part };
@@ -98,6 +104,7 @@ export class Captions {
     }
     const c: Caption = { id: this.next++, kind, name, text, until: now + seconds * 1000 };
     this.list = [...rest, c];
+    this.busy = true;
     this.tell();
     return c.id;
   }
@@ -109,10 +116,15 @@ export class Captions {
   /** Every frame: lines whose time is up go. */
   tick(now: number): void {
     this.keep((c) => c.until > now);
+    if (this.list.length) this.last = now;
+    else if (this.busy && now - this.last > LULL) this.wipe();
   }
 
   wipe(): void {
-    this.keep(() => false);
+    if (!this.busy) return;
+    this.busy = false;
+    this.list = [];
+    this.tell();
   }
 
   /** A boss's words are part of the fight, so no setting takes them away. */

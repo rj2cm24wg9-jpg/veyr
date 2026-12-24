@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { lineKey, plain } from "../../web/src/voice/key.ts";
 import { clipFile } from "../../web/src/voice/pack.ts";
 import { allLines } from "./lines.mjs";
-import { CAST, args, at, count, hashOf, readManifest, recorded, stop, writeManifest } from "./shared.mjs";
+import { CAST, args, at, count, hashOf, readManifest, readRetired, recorded, stop, writeManifest } from "./shared.mjs";
 
 const RATE = 48000, STEP = RATE / 100;
 /** silence kept before the first sound and after the last, in seconds, and the fades within it */
@@ -130,7 +130,14 @@ const [batch, takes] = positionals.map((f) => JSON.parse(readFileSync(f, "utf8")
 const { who, voice_id, model, settings } = batch, voice = CAST[who]?.voice;
 if (voice?.id !== voice_id) stop(`This batch was made with another voice than the one cast.json gives ${who}.`);
 
-const have = recorded(readManifest()), live = recorded(allLines()), items = new Map(batch.items.map((i) => [i.key, i]));
+const have = recorded(readManifest()), retired = readRetired(), live = recorded(allLines()), items = new Map(batch.items.map((i) => [i.key, i]));
+const originalOf = (key, version) => at(`tools/voice/originals/${who}/${key}-${version.toString(36)}`);
+/** A number no other take of this line has had: a browser keeps what it fetched under a name, and an original is the only copy of a take that was paid for. */
+function nextVersion(key, had, take) {
+  let v = (had?.version ?? retired[`${who}/${key}`] ?? 0) + 1;
+  while (existsSync(originalOf(key, v)) && !readFileSync(originalOf(key, v)).equals(take)) v++;
+  return v;
+}
 const wrong = [], ready = [], temp = mkdtempSync(join(tmpdir(), "voice-"));
 let same = 0;
 try {
@@ -149,7 +156,7 @@ try {
     if (!x) { wrong.push(`${key}: broken: ${text}`); continue; }
     const words = wordsIn(decode(original, WORDS));
     if (!words) { wrong.push(`${key}: silent: ${text}`); continue; }
-    const made = deliver(x, words, original), version = (had?.version ?? 0) + 1, base = clipFile(who, key, version).slice(1);
+    const made = deliver(x, words, original), version = nextVersion(key, had, take), base = clipFile(who, key, version).slice(1);
     ready.push({
       had, take, made, doubts: doubts(text, words, made),
       row: {
@@ -164,7 +171,7 @@ try {
 if (wrong.length) stop(`Nothing was changed. Put these right, or take them out of the takes:\n  ${wrong.join("\n  ")}`);
 
 for (const { had, take, made, doubts, row } of ready) {
-  const original = at(`tools/voice/originals/${who}/${row.key}-${row.version.toString(36)}`);
+  const original = originalOf(row.key, row.version);
   mkdirSync(dirname(original), { recursive: true });
   writeFileSync(original, take);
   mkdirSync(dirname(at(`web/public/${row.files[0]}`)), { recursive: true });

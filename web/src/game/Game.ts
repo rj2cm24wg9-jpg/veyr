@@ -463,6 +463,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let view = readView();
   const isTouch = matchMedia("(pointer: coarse)").matches;
   const compactTouch = matchMedia("(pointer: coarse) and (max-height: 480px), (pointer: coarse) and (orientation: landscape) and (max-width: 760px)");
+  const phoneTouch = matchMedia("(pointer: coarse) and (max-height: 480px), (pointer: coarse) and (max-width: 760px)"); // either way up
   // First run starts on Low: the title screen renders the full Hearthfen
   // scene, and High by default saturates weak GPUs before the player can
   // reach Settings (playtest blocker #11 / M2). A stored choice always wins.
@@ -1556,7 +1557,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function updateNpcPlates(dt: number) {
     npcLabels.length = 0;
     if (mode === "play" && world) {
-      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.chat?.say || n.hail });
+      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.chat?.say || n.hail, first: !!n.chat?.say });
       crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
     }
     npcPlates.update(dt, npcLabels, P, camera.position, project, (x, z) => world!.col.hit(x, z, 0));
@@ -3629,6 +3630,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       x: a.bed.x, z: a.bed.z, r: 2.0, zone: "over", label: () => "Rest (your bedroll)",
       act: () => !(fade > 0 || fadeTarget) && fadeThen(() => { // eyes already shut: a second tap must not sleep twice
         if (!online) {
+          wasNight ||= hour > 18; // slept through, from the evening on, it is a night all the same
           cutClock(hour > 18 || hour < 6 ? 6.6 : hour + 2);
         } else {
           // the world's clock moves on only if nobody else is here (it belongs to everyone)
@@ -3640,6 +3642,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             .then(() => rpc<{ hour: number; day: number; slept: boolean }>("vm_rest"))
             .then((r) => {
               if (online !== o || ask !== restAsk) return;
+              wasNight ||= r.slept && hour > 18;
               cutClock(r.hour);
               o.day = r.day;
               sleptSeq = ++clockSeq;
@@ -8977,6 +8980,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
   function tipBlocked() {
+    if (phoneTouch.matches && captions.talking()) return true; // no room for a hint and the subtitles: it comes when they are done
     return compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
   }
   function flushTips() {
@@ -9839,6 +9843,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       }
       hour = w.hour;
+      wasNight = isNightHour(hour); // this world's own night, not the one the last character was left in
       playTime = c.play_seconds;
       deaths = c.deaths;
       kills = c.kills;

@@ -17,6 +17,7 @@ Everything here is generated from data and held together by one test (`web/src/v
 | `manifest.json` | every recording and everything about it (written by the tools; the source of the next two) |
 | `build.mjs` | writes the list the game reads (`web/src/voice/pack.gen.ts`) and the rights register (`Docs/audio/VOICE_REGISTER.csv`) |
 | `listen.py` | optional: hears the recordings back and lists the ones that say something else |
+| `retired.json` | the last number of every recording that was dropped: if its line comes back, the next take goes on from there, so no name is ever used twice |
 | `originals/` | the takes as they came. Ignored by git: keep them somewhere safe yourself |
 
 Run everything from the root of the repository. It needs Node 22, `ffmpeg` and `curl`, and nothing has to be installed.

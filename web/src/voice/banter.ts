@@ -53,6 +53,8 @@ const WALK = 34, SURE = 0.85;
 const FIRST_REST = [9, 16] as const, REST = [38, 75] as const;
 /** the same scene again, once there is nothing new to say */
 const AGAIN = 12 * 60;
+/** how long a friend's scene is worth joining: somebody who was waving at you when it started is free again by then */
+const JOIN = 8;
 
 type State =
   | { on: "rest"; left: number }
@@ -66,8 +68,8 @@ export class Banter {
   private readonly last = new Map<string, number>();
   private s: State;
   private t = 0;
-  /** a scene somebody else in this world has just started */
-  private cued = "";
+  /** a scene somebody else in this world has just started, and how much longer it is worth joining */
+  private cued = { id: "", left: 0 };
   /** called when a scene starts here (tell the others), and when its first line has been said (it counts as heard) */
   onStart: (id: string) => void = () => {};
   onHeard: (id: string) => void = () => {};
@@ -93,12 +95,12 @@ export class Banter {
 
   /** Another player here has just started this one: hear the same, if its people are about and it is as true for you. */
   cue(id: string): void {
-    if (this.s.on === "rest") this.cued = id;
+    if (this.s.on === "rest") this.cued = { id, left: JOIN };
   }
 
   /** Everything off, at once: a fight, a menu, another land. */
   stop(stage: Stage): void {
-    this.cued = "";
+    this.cued.left = 0;
     if (this.s.on === "rest") return;
     const cast = this.s.scene.cast;
     if (this.s.on === "talk") stage.hush();
@@ -112,8 +114,8 @@ export class Banter {
     s.left -= dt;
     if (s.on === "rest") {
       const cue = this.cued;
-      this.cued = "";
-      const told = cue ? this.scenes.find((x) => x.id === cue && holds(x.when, ctx) && this.possible(x, stage)) : undefined;
+      const told = cue.left > 0 ? this.scenes.find((x) => x.id === cue.id && holds(x.when, ctx) && this.possible(x, stage)) : undefined;
+      cue.left -= dt;
       if (told) return this.begin(told, stage, false);
       if (s.left > 0) return;
       const next = this.choose(stage, ctx);
@@ -171,6 +173,7 @@ export class Banter {
   }
 
   private begin(x: Scene, stage: Stage, tell: boolean): void {
+    this.cued.left = 0;
     this.s = { on: "walk", scene: x, left: WALK };
     if (tell) this.onStart(x.id);
     this.gather(x, stage);

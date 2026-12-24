@@ -93,6 +93,27 @@ test("a line goes when its time is up, or when it is taken down, and never says 
   assert.deepEqual(texts(c), []);
 });
 
+test("they are talking until nobody has said anything for a while, not until the end of each line", () => {
+  const c = new Captions();
+  let told = 0;
+  c.subscribe(() => told++);
+  assert.equal(c.talking(), false);
+  c.show("near", "Mara", "Mind the sparks.", 2, 0);
+  for (let t = 0; t <= 3200; t += 16) c.tick(t);
+  assert.deepEqual(texts(c), []);
+  assert.equal(c.talking(), true, "a pause");
+  c.show("near", "Odo", "I always do.", 2, 3200);
+  for (let t = 3200; t <= 6600; t += 16) c.tick(t);
+  assert.equal(c.talking(), true);
+  told = 0;
+  for (let t = 6600; t <= 9000; t += 16) c.tick(t);
+  assert.equal(c.talking(), false);
+  assert.equal(told, 1, "whoever made way is told once");
+  c.show("near", "Mara", "You never do.", 2, 9000);
+  c.wipe();
+  assert.equal(c.talking(), false, "you have left");
+});
+
 test("the snapshot is the same array until something changes, and only then is anyone told", () => {
   const c = new Captions();
   let told = 0;

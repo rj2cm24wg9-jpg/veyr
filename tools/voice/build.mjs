@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { record } from "../../web/src/voice/pack.ts";
 import { allLines } from "./lines.mjs";
-import { CAST, args, at, count, isMain, readManifest, recorded, writeManifest } from "./shared.mjs";
+import { CAST, args, at, count, isMain, readManifest, readRetired, recorded, writeManifest, writeRetired } from "./shared.mjs";
 
 const PACK = "web/src/voice/pack.gen.ts", REGISTER = "Docs/audio/VOICE_REGISTER.csv", PUBLIC = "web/public/", SPOKEN = "audio/voice/";
 
@@ -55,11 +55,14 @@ if (isMain(import.meta.url)) {
     const live = recorded(allLines());
     let rows = readManifest();
     if (o.prune) {
-      for (const r of rows) if (!live.has(`${r.who}/${r.key}`)) {
+      const gone = rows.filter((r) => !live.has(`${r.who}/${r.key}`)), retired = readRetired();
+      for (const r of gone) retired[`${r.who}/${r.key}`] = r.version;
+      if (gone.length) writeRetired(retired);
+      for (const r of gone) {
         for (const f of r.files) rmSync(at(PUBLIC + f), { force: true });
         console.log(`dropped  ${r.who}: ${r.text}`);
       }
-      rows = rows.filter((r) => live.has(`${r.who}/${r.key}`));
+      rows = rows.filter((r) => !gone.includes(r));
     }
     // a line can move to another quest or hour and keep its recording: say where it is said today
     rows = writeManifest(rows.map((r) => ({ ...r, where: live.get(`${r.who}/${r.key}`)?.where ?? r.where })));

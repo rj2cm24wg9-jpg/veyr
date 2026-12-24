@@ -36,3 +36,8 @@ test("a phone's quest cards open for each new step and then fold; larger screens
   for (const card of ["./MealCard.tsx", "./ToyLead.tsx"]) assert.match(read(card), /phone && <button type="button" className="vm-fold" aria-expanded=\{open\}/, card);
   assert.match(read("./FirstLoop.tsx"), /const open = fold\.phone \? fold\.open : wide;/);
 });
+
+test("a quest card folds for the subtitles on the very screens where they need its room", () => {
+  const tight = /const TIGHT = "([^"]+)"/.exec(read("./useFold.ts"))?.[1];
+  assert.ok(tight && read("./captions.css").includes(`@media ${tight} {`));
+});

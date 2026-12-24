@@ -3,7 +3,8 @@
  * a phone screen is never a wall of labels; nobody is named through a wall. DOM only: no draw calls.
  */
 
-export type Label = { id: string; x: number; y: number; z: number; name: string; role: string; say: string };
+/** `first`: in the middle of a conversation, which is heard out before anybody's good morning */
+export type Label = { id: string; x: number; y: number; z: number; name: string; role: string; say: string; first?: boolean };
 
 const NEAR = 9, HEAR = 14;
 /** what a label must not lie under: touch buttons, the prompt, the hint card, the subtitles, the compass and the objective */
@@ -15,7 +16,7 @@ export function pickLabels(all: Label[], me: { x: number; z: number }, max: numb
   return all
     .map((l) => ({ l, d: Math.hypot(l.x - me.x, l.z - me.z) }))
     .filter((o) => o.d < (o.l.say ? HEAR : NEAR))
-    .sort((a, b) => a.d - b.d)
+    .sort((a, b) => Number(!!b.l.first) - Number(!!a.l.first) || a.d - b.d)
     // a third caller keeps their name and loses their bubble
     .map((o) => (o.l.say && ++speaking > 2 ? { l: { ...o.l, say: "" }, d: o.d } : o))
     .filter((o) => (o.l.name || o.l.say) && (o.l.say || o.d < NEAR))

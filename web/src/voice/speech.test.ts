@@ -268,14 +268,24 @@ describe("people talking among themselves", () => {
     assert.deepEqual(shown, ["Mara: One.", "Corrin: Two.", "Mara: Three."]);
     assert.equal(captions.snapshot().length, 0);
   });
-  for (const [why, stop] of [["you speak to one of them", (g: Game) => g.say("Mara", "Well?")], ["something attacks", (g: Game) => (g.calm = false)]] as const)
+  it("stay at the foot of the screen until the line is over, and go back over their heads with the next", async () => {
+    const g = new Game(), s = start(g, { scenes: [CHAT] }), shown = new Set<string>();
+    g.seen = false;
+    while (!captions.snapshot().length) await run(s, 0.1);
+    g.seen = true;
+    await run(s, 0.5);
+    assert.equal(captions.snapshot().length, 1, "it does not jump about while you read it");
+    await run(s, 25, () => { for (const c of captions.snapshot()) shown.add(c.text); });
+    assert.deepEqual([...shown], ["One."]);
+  });
+  for (const [why, stop] of [["you speak to one of them", (g: Game) => g.say("Mara", "Well?")], ["something attacks", (g: Game) => (g.calm = false)], ["you leave for another land", (g: Game) => (g.zone = "mire")]] as const)
     it(`stop when ${why}`, async () => {
       const g = new Game(), s = start(g, { scenes: [CHAT] });
       while (s.state.banter.line < 1) await run(s, 0.1);
       stop(g);
       await run(s, 0.3);
       assert.equal(s.state.banter.on, "rest");
-      assert.equal(g.corrin.chat, null);
+      assert.deepEqual([g.mara.chat, g.corrin.chat], [null, null], "neither is left standing there");
       assert.ok(g.sound.sources[1]?.stopped ?? true);
     });
   it("follow a friend's: the same scene, not announced again", async () => {

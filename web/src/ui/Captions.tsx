@@ -20,13 +20,14 @@ function Line({ kind, name, text, names }: Pick<Caption, "kind" | "name" | "text
 export function Captions({ mode }: { mode: Hud["mode"] }) {
   const lines = useSyncExternalStore(captions.subscribe, captions.snapshot);
   const settings = useSettings();
+  const talking = useSyncExternalStore(captions.subscribe, captions.talking);
   if (mode !== "play" && mode !== "dead") return null;
   // a boss's line comes last: where there is room for only one (captions.css), it is the one left
   const boss = (c: Caption) => Number(c.kind === "boss");
   // There before the first line, or a screen reader would miss it. A log and not a status: those are the game's own messages
   // (scripts/open-world-loop.mjs reads them).
   return (
-    <div className={`vm-captions ${look(settings)}`} role="log" aria-label="Subtitles">
+    <div className={`vm-captions ${look(settings)}${talking ? " is-talking" : ""}`} role="log" aria-label="Subtitles">
       {[...lines].sort((a, b) => boss(a) - boss(b)).map((c) => <Line key={c.id} kind={c.kind} name={c.name} text={c.text} names={settings.names} />)}
     </div>
   );

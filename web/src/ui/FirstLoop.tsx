@@ -92,7 +92,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const morning = here && castleAhead && free ? dawnCard({ state: dawn, night: hud.night }) : null;
   const card = morning ?? errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
   // a phone on its side shows each step, and each thing gathered, for a moment; elsewhere the kept choice stands
-  const fold = useFold(card ? `${card.title} ${card.needs.map((n) => n.have).join()}` : null, SHORT_PHONE);
+  const fold = useFold(card ? `${card.title} ${card.needs.map((n) => n.have).join()}` : null, SHORT_PHONE, false);
   const open = fold.phone ? fold.open : wide;
   const ate = hud.meal?.stage === "done";
   useEffect(() => { if (dawnBegins(dawn, ate, castleAhead)) markDawn("new"); }, [dawn, ate, castleAhead, markDawn]);

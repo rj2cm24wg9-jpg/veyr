@@ -353,9 +353,9 @@ export class Speech {
         c.to = to;
         c.say = say;
       },
+      // in whatever land they are: you may have left it in the middle of their talk
       release: (id) => {
-        const p = this.person(id);
-        if (p) p.chat = null;
+        for (const p of h.people) if (p.def.id === id) p.chat = null;
       },
       speak: (id, text) => {
         const p = this.person(id)!, clip = this.clip(id, text);
@@ -398,16 +398,16 @@ export class Speech {
     this.line = null;
   }
 
-  /** Words you can hear and not see over a head go to the foot of the screen for as long as that lasts. */
+  /** Words you can hear and not see over a head go to the foot of the screen, and stay there until they have been said: a line does not jump about. */
   private foot(dt: number): void {
     const l = this.line;
     if (!l) return;
     if (this.t >= l.until) return this.drop();
-    if (this.host.mode !== "play" || this.host.plate(l.who.def.id)) {
-      l.unseen = 0;
+    if (this.host.mode !== "play") {
       captions.clear(l.caption);
-      l.caption = 0;
-    } else if ((l.unseen += dt) > UNSEEN && !l.caption) l.caption = captions.show("near", l.who.def.name, l.text, Math.max(1, l.until - this.t), performance.now());
+      l.unseen = l.caption = 0;
+    } else if (this.host.plate(l.who.def.id)) l.unseen = 0;
+    else if ((l.unseen += dt) > UNSEEN && !l.caption) l.caption = captions.show("near", l.who.def.name, l.text, Math.max(1, l.until - this.t), performance.now());
   }
 }
 

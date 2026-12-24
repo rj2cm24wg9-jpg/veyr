@@ -68,15 +68,14 @@
   #root .has-plate .vm-caption.is-boss { --fade: 16px; }
   body:has(.vm-toast, .vm-dawn-won) #root .vm-caption:not(:last-child) { display: none; }
 }
-/* all but the tall ones, upright: the side cards and the turn-your-phone note wait while someone speaks */
+/* all but the tall ones, upright: the turn-your-phone note and the small signs wait while people talk (a quest card folds: useFold.ts) */
 @media (orientation: landscape) and (max-height: 460px) and (pointer: coarse), (orientation: portrait) and (max-width: 600px) and (max-height: 779px) and (pointer: coarse) {
-  #root:has(.vm-caption) :is(.vm-toy, .vm-meal, .vm-rotate, .vm-lit-way, .vm-loop-pips, .vm-home-entry:not(.vm-home-toggle)) { visibility: hidden; }
+  #root:has(.is-talking) :is(.vm-rotate, .vm-lit-way, .vm-loop-pips, .vm-home-entry:not(.vm-home-toggle)) { visibility: hidden; }
 }
 /* upright: at the hero's feet, over the interaction button, the plaque or a message */
 @media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
   #root .vm-captions { --most: 19px; bottom: calc(250px + var(--sab)); left: calc((100vw + var(--sal) - var(--sar)) / 2); width: calc(100vw - 32px - var(--sal) - var(--sar)); }
   #root:where(:has(.vm-guard-read):not(:has(.vm-boss))) .vm-captions { bottom: calc(292px + var(--sab)); }
-  #root:has(.vm-caption):has(.vm-prompt) .vm-tip { visibility: hidden; }
 }
 @media (orientation: portrait) and (max-width: 600px) and (min-height: 780px) and (pointer: coarse) {
   :where(body:has(.vm-toast, .vm-dawn-won)) #root .vm-captions { bottom: calc(378px + var(--sab)); }
@@ -86,7 +85,7 @@
   :where(body:has(.vm-dawn-won)) #root .vm-captions { bottom: calc(264px + var(--sab)); }
   #root:where(:has(.vm-loop-act)) .vm-captions { --most: 15px; }
   #root .vm-caption:not(:last-child) { display: none; }
-  #root:has(.vm-caption) .vm-tracker > span { visibility: hidden; }
+  #root:has(.is-talking) .vm-tracker > span { visibility: hidden; }
 }
 /* sideways: over the hero's head, under a message. A banner takes that place, and they go over it, or under it if they must */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse) {
@@ -94,15 +93,15 @@
   #root:where(:has(.vm-toast)) .vm-captions { top: calc(148px + var(--sat)); }
   #root:where(:has(.vm-banner)) .vm-captions { --most: 17px; top: calc(58px + var(--sat)); }
   #root:where(:has(.vm-banner):has(.vm-toast, .vm-boss)) .vm-captions { top: calc(190px + var(--sat)); }
-  #root:has(.vm-banner):has(.vm-caption) .vm-tracker > span { visibility: hidden; }
+  #root:has(.vm-banner):has(.is-talking) .vm-tracker > span { visibility: hidden; }
   #root:has(.vm-banner, .vm-prompt) .vm-caption:not(:last-child), #root .is-l .vm-caption:not(:last-child) { display: none; }
 }
-/* the smaller phones, sideways: one line at a time, beside a tip or the plaque, and no large type under a message */
+/* the smaller phones, sideways: one line at a time, beside the plaque, and no large type under a message */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
   #root .vm-captions { top: calc(98px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar)) / 2); width: calc(100vw - 392px - var(--sal) - var(--sar)); }
-  #root:where(:has(.vm-guard-read, .vm-tip):not(:has(.vm-boss))) .vm-captions { top: calc(74px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar) + 54px) / 2); width: calc(100vw - 446px - var(--sal) - var(--sar)); }
+  #root:where(:has(.vm-guard-read):not(:has(.vm-boss))) .vm-captions { top: calc(74px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar) + 54px) / 2); width: calc(100vw - 446px - var(--sal) - var(--sar)); }
   #root:where(:has(.vm-toast)) .vm-captions { --most: 17px; top: calc(172px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar) - 40px) / 2); width: calc(100vw - 456px - var(--sal) - var(--sar)); }
-  #root:has(.vm-caption) :is(.vm-tracker, .vm-loop-body) > span { visibility: hidden; }
+  #root:has(.is-talking) :is(.vm-tracker, .vm-loop-body) > span { visibility: hidden; }
   #root .vm-caption:not(:last-child) { display: none; }
 }
 

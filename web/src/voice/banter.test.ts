@@ -182,6 +182,18 @@ describe("choosing", () => {
     assert.equal(v.said.length, 3);
     assert.deepEqual(told, []);
   });
+  it("joins a friend's scene a little late when somebody was busy, and not once it is half over", () => {
+    for (const busy of [4, 12]) {
+      const b = new Banter([TWO], ["two"], stream()), v = near(), a = v.people.get("a")!;
+      a.free = false;
+      b.cue("two");
+      run(b, v, busy);
+      assert.deepEqual(v.said, []);
+      a.free = true;
+      run(b, v, 1.5);
+      assert.equal(v.said.length, busy === 4 ? 1 : 0, `${busy} s`);
+    }
+  });
   it("leaves a friend's scene to them when it is about something that has not happened to you", () => {
     const theirs = { ...TWO, when: { said: "goat_share" } };
     for (const mine of [false, true]) {

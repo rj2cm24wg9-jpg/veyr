@@ -27,6 +27,13 @@ export function writeManifest(rows) {
 }
 export const recorded = (rows) => new Map(rows.map((r) => [`${r.who}/${r.key}`, r]));
 
+/** Lines that were dropped, and the last number a recording of theirs had: should one come back, its next take goes on from there. */
+export const readRetired = () => json("tools/voice/retired.json");
+export function writeRetired(all) {
+  const sorted = Object.keys(all).sort().map((k) => `  ${JSON.stringify(k)}: ${all[k]}`);
+  writeFileSync(at("tools/voice/retired.json"), sorted.length ? `{\n${sorted.join(",\n")}\n}\n` : "{}\n");
+}
+
 /** How lines are to be said, one file a person: speaker id -> the line as shown -> the same line, directed. */
 export function readDelivery() {
   const dir = at("tools/voice/delivery/");

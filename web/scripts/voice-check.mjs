@@ -1,6 +1,7 @@
-// VOICE-01: what Hearthfen says, in the real game. Everybody there can be spoken to and walked away from; Harl's goat can be looked
-// for, found and told of, and is remembered after a reload; two people talking among themselves are read over their heads, or at the
-// foot of the screen while you look away; the subtitle settings are kept; and nothing is fetched that was never recorded.
+// VOICE-01: what Hearthfen says, in the real game. Everybody there can be spoken to and walked away from. Harl's goat can be looked for,
+// found and told of; it turns out as it does once a night has been slept through, and that is remembered after a reload. Two people
+// talking among themselves are read over their heads, or at the foot of the screen while you look away; the subtitle settings are
+// kept; and nothing is fetched that was never recorded.
 //   npm run build && npx vite preview --port 4173 --strictPort &   node scripts/voice-check.mjs [--url URL] [--size 390x844] [--shots folder [--dpr 2]]
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -72,9 +73,17 @@ const ready = async () => {
   return until(() => V("speech"));
 };
 
+/** A new player's first minute is a fight on the road, over once they leave it: they wake in bed, and can be stood elsewhere from then on. */
+const wake = async () => {
+  await V("teleport", 40, 40, "over");
+  return until(async () => { const s = await V("state"); return s.x < 0 && s.mode === "play"; }, 15000);
+};
+
 try {
   await h.enter("Wayfarer");
   check((await ready())?.lines !== undefined, "speech is there once you are in the world", { recorded: (await V("speech"))?.lines });
+
+  await wake();
 
   // ---------------------------------------------------------------- everybody
   const met = {};
@@ -97,6 +106,27 @@ try {
   const told = await talk("v1", /found Agnes/, /for your supper/, /being asked now/, /leave gaps/);
   check(/How long is a gap/.test(told.at(-1)), "Harl is told, and goes to supper", told.at(-1));
   await leave();
+  // a rest by day moves the world on two hours: rest until the evening, and then to bed. The night is slept through, and never seen
+  const clock = async () => (await V("weather")).hour;
+  const rest = async () => {
+    await V("teleport", -7.4, -11.3, "over");
+    const from = await clock();
+    await until(async () => Math.abs((await clock()) - from) > 1 || (await V("interact"), false), 15000);
+    return clock();
+  };
+  await page.evaluate(() => (window.__hour = undefined));
+  await until(async () => (await clock()) < 9.5, 10000); // the world's own hour is back: it has only just begun
+  let hour = await clock();
+  for (let i = 0; i < 8 && hour > 6.7 && hour < 18; i++) hour = await rest();
+  const waits = await talk("v1");
+  check(hour > 18 && waits.some((t) => /good shirt/.test(t)), "that evening he is still getting ready", [hour, ...waits]);
+  await leave();
+  check((await rest()) < 7, "you sleep until morning", await clock());
+  await until(async () => (await mode()) === "play", 8000);
+  await page.evaluate(() => (window.__hour = 10));
+  const supper = await talk("v1");
+  check(/story last night|asleep before|Mabry talks/.test(supper[0]), "and by then he has been", supper[0]);
+  await leave();
 
   // ---------------------------------------------------------------- overheard
   const banter = async () => (await V("speech")).banter;
@@ -110,14 +140,20 @@ try {
     if (!(await until(async () => (await V("speech", id)).banter.scene === id, 8000))) return null;
     return until(async () => { const s = await V("speech"); return s.banter.on === "talk" && s.banter.line >= 0 && s; }, 60000);
   };
-  const on = await scene("hf_sword", 4.6, -8.2, [7.4, -4]);
+  const on = await scene("hf_sword", 2.4, -0.4, [5.8, -4]);
   check(on, "Mara walks over to Corrin and they talk", on?.banter ?? (await banter()));
-  const over = await until(() => page.evaluate(() => [...document.querySelectorAll(".vm-npc p")].map((p) => p.textContent).filter(Boolean)[0]), 20000);
-  check(over, "their words are over their heads", over);
+  // theirs, and not the good morning of somebody passing by
+  const SWORD = /worst sword|You made it|difficult week|another like it|asking for it|Four crowns|robbery|third time/;
+  // on a phone held upright their heads are behind the HUD more often than not, and then the words are at the foot already
+  const over = await until(() => page.evaluate(([re, upright]) => {
+    const heads = [...document.querySelectorAll(".vm-npc")].filter((e) => +e.style.opacity > 0.9).map((e) => e.querySelector("p").textContent);
+    return [...heads, ...(upright ? [...document.querySelectorAll(".vm-caption")].map((e) => e.textContent) : [])].find((t) => new RegExp(re).test(t));
+  }, [SWORD.source, height > width]), 30000);
+  check(over, `their words are over their heads${height > width ? ", or below when the HUD is in the way" : ""}`, over);
   await snap("overheard");
-  await V("aim", 4.6, -30); // turn your back on them
+  await V("aim", 2.4, 30); // turn your back on them
   const foot = await until(() => page.evaluate(() => document.querySelector(".vm-captions .vm-caption")?.textContent), 30000);
-  check(/^(Mara|Corrin): /.test(foot ?? ""), "with your back turned they are read at the foot of the screen", foot);
+  check(/^(Mara|Corrin): /.test(foot ?? "") && SWORD.test(foot), "with your back turned they are read at the foot of the screen", foot);
   await snap("subtitle");
   await V("teleport", 40, 40, "over");
   check(await until(async () => (await banter()).on === "rest", 10000), "they are left to it when you walk off");

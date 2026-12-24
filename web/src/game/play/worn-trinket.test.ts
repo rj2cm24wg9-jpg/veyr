@@ -46,8 +46,9 @@ test("an amulet is seen from behind as well as before, and lies over a breastpla
   const w = new TrinketWear(), who = body(), s = skin(who);
   const depth = (...defs: string[]) => { w.update(["trk_home_ruby_amulet", ...defs].map((def) => ({ def, equipped: true })), who, s, 0.016); return who.group.getObjectByName("worn:trk_home_ruby_amulet")!.scale.z; };
   assert.equal(depth(), 1);
-  assert.ok(depth("arm_steel_chest") > 1.2);
-  assert.equal(depth("arm_leather_chest"), 1);
+  // every chest piece is built on the same torso, 25 cm deep at the back: leather swallows a collar laid flat as surely as steel
+  for (const chest of ["arm_leather_chest", "arm_iron_chest", "arm_steel_chest", "arm_hound_chest", "arm_bk_chest", "arm_gi_chest"]) assert.ok(depth(chest) > 1.2, chest);
+  assert.equal(depth("arm_leather_head"), 1);
 });
 
 test("the ring's jewel and silk stand off the outer side of the wrist and face the player behind", () => {

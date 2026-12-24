@@ -178,8 +178,8 @@ export class TrinketWear {
   update(items: readonly { def: string; equipped: boolean }[], body: Body | null, skin: Skin, dt: number, hand: THREE.Object3D | null = null) {
     const id = items.find((i) => i.equipped && PLACES[i.def])?.def ?? "";
     const place = PLACES[id];
-    // over a breastplate the collar lies on the steel, not under it
-    const chest = place?.bone === "chest" ? armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])).chest : undefined, plate = !!chest && chest !== "leather";
+    // over a breastplate the collar lies on it, not under it; a leather jerkin stands out from the body just as far as steel
+    const chest = place?.bone === "chest" ? armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])).chest : undefined, plate = !!chest;
     if (id !== this.id || plate !== this.plate) this.take(id, plate);
     // the empty draw comes back the moment nothing is worn, or the painted body is not there to cover for it
     const bare = place && skin ? body?.mesh ?? null : null;

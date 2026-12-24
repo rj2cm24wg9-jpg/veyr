@@ -66,6 +66,9 @@ export function lens(zone: string) {
 /** Under a roof: the plain keys are near black in the deep places, so each gets the fill and the lens its own fires need. */
 const ROOMS: Record<string, Daylight> = {
   castle: { sun: 1.25, hemi: 0.9, env: 1.1, ev: 0.35, blue: 0 },
+  keep: { sun: 1.5, hemi: 1.45, env: 1.6, ev: 1.25, blue: 0.3 },
+  citadel: { sun: 1.3, hemi: 1.5, env: 1.6, ev: 1.15, blue: 0.2 },
+  kennel: { sun: 1.1, hemi: 1.3, env: 1.4, ev: 0.95, blue: 0 },
 };
 const ROOM: Daylight = { sun: 1.1, hemi: 1, env: 1.2, ev: 0.6, blue: 0 };
 export function roomLight(zone: string): Daylight {

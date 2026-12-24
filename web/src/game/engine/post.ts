@@ -107,6 +107,13 @@ const GradeShader = {
 const CONTACT = 0.72;
 const REFLECTION = 0.9;
 
+/**
+ * Contact shading, faded out where its reach shrinks to a pixel or two: past that it finds only its own rounding, which
+ * lay over distant hills in level dark bands. Counted in pixels, so a sharper picture keeps its shade further out.
+ */
+export const AO_OUTPUT =
+  "vec4(vec3(mix(1., ao, smoothstep(1.2, 3., radius * resolution.y * .5 * cameraProjectionMatrix[1][1] / - viewPos.z))), 1.)";
+
 /** Sky brightness (linear) from which it starts to glow, and at which it glows in full. The sun disc is 4 (sky.ts). */
 export const SKY_GLOW = [1.6, 3.4] as const;
 /** How much of it is then taken: the halo around the sun is wide, and in full it still whites out the view into the light. */
@@ -164,6 +171,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const ao = new GTAOPass(scene, camera, 1, 1);
   ao.setGBuffer(depth);
   ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+  ao.gtaoMaterial.defines.FRAGMENT_OUTPUT = AO_OUTPUT;
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
   ao.blendIntensity = 0.85;
   composer.addPass(ao);

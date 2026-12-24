@@ -23,14 +23,15 @@ export class DigSound {
     switch (m) {
       case "soil":
         a.step("dirt", at);
-        a.tone(about(92), broke ? 0.16 : 0.1, "sine", 0.34, { to: 46 });
-        a.hiss(0.07, 760, 0.2, { type: "lowpass", to: 260 });
-        if (broke) { a.hiss(0.3, 1500, 0.13, { to: 420, q: 0.7, delay: 0.05 }); a.tone(70, 0.12, "sine", 0.2, { to: 44, delay: 0.09 }); }
+        a.tone(about(92), broke ? 0.16 : 0.1, "sine", 0.26, { to: 46 });
+        a.hiss(0.08, about(980), 0.55, { to: 420, q: 0.7 });
+        if (broke) { a.hiss(0.32, 1700, 0.4, { to: 480, q: 0.7, delay: 0.05 }); a.tone(70, 0.12, "sine", 0.14, { to: 44, delay: 0.09 }); }
         return;
       case "clay":
-        a.tone(about(168), 0.11, "sine", 0.34, { to: 62 });
-        a.hiss(0.05, 460, 0.34, { type: "lowpass" });
-        if (broke) { a.tone(190, 0.1, "sine", 0.12, { to: 430, delay: 0.07 }); a.hiss(0.12, 620, 0.2, { type: "lowpass", to: 240, delay: 0.1 }); }
+        a.tone(about(176), 0.11, "sine", 0.26, { to: 66 });
+        a.hiss(0.06, about(680), 0.9, { q: 1.1 });
+        // the wet pull as it comes away
+        if (broke) { a.tone(230, 0.12, "sine", 0.2, { to: 620, delay: 0.07 }); a.hiss(0.14, 820, 0.42, { to: 380, q: 0.9, delay: 0.1 }); }
         return;
       case "sand":
         a.hiss(broke ? 0.6 : 0.2, about(4600), broke ? 0.2 : 0.16, { to: 1700, q: 0.5 });
@@ -38,13 +39,13 @@ export class DigSound {
         return;
       case "gravel":
         a.step("dirt", at);
-        a.tone(about(120), 0.07, "triangle", 0.16, { to: 70 });
-        this.rattle(broke ? 12 : 5, broke ? 0.5 : 0.16, 3000, 0.2);
+        a.tone(about(120), 0.07, "triangle", 0.12, { to: 70 });
+        this.rattle(broke ? 12 : 5, broke ? 0.5 : 0.16, 3000, 0.7);
         return;
     }
-    if (broke) { a.spent(MATTER[m].item, at); this.rattle(7, 0.34, 2300, 0.12, 0.07); } else a.gather(MATTER[m].item, at);
+    if (broke) { a.spent(MATTER[m].item, at); this.rattle(7, 0.34, 2300, 0.4, 0.07); } else a.gather(MATTER[m].item, at);
     const ring = RING[m];
-    if (ring) for (const [k, v] of [[1, 0.05], [2.32, 0.03], [3.87, 0.018]]) a.tone(about(ring * k, 0.04), 0.5 / k ** 0.5, "sine", v, { attack: 0.002 });
+    if (ring) for (const [k, v] of [[1, 0.09], [2.32, 0.05], [3.87, 0.03]]) a.tone(about(ring * k, 0.04), 0.5 / k ** 0.5, "sine", v, { attack: 0.002 });
     else if (m === "granite") a.tone(about(104), 0.16, "sine", 0.3, { to: 52 });
     else if (m === "slate") { a.hiss(0.035, 6200, 0.16, { type: "highpass" }); a.hiss(0.09, 3100, 0.1, { q: 4, delay: 0.02 }); }
     else if (m === "basalt") { a.tone(about(78), 0.22, "sine", 0.34, { to: 40 }); a.tone(about(1240), 0.16, "triangle", 0.035); }
@@ -54,15 +55,15 @@ export class DigSound {
   laid(m: Matter | null) {
     const a = this.a;
     if (!m) {
-      for (const [f, v] of [[1850, 0.05], [2790, 0.03]]) a.tone(f, 0.22, "sine", v);
-      a.hiss(0.32, 700, 0.09, { to: 1900, delay: 0.06 });
+      for (const [f, v] of [[1850, 0.09], [2790, 0.05]]) a.tone(f, 0.22, "sine", v);
+      a.hiss(0.34, 700, 0.3, { to: 1900, delay: 0.06 });
     } else if (MATTER[m].rock > 0.5) {
-      a.tone(about(230), 0.06, "triangle", 0.24, { to: 140 });
-      a.hiss(0.03, 2700, 0.18, { q: 1.4 });
-      a.tone(84, 0.1, "sine", 0.26, { to: 50 });
+      a.tone(about(410), 0.06, "triangle", 0.3, { to: 230 });
+      a.hiss(0.04, 2700, 0.5, { q: 1.4 });
+      a.tone(84, 0.1, "sine", 0.18, { to: 50 });
     } else for (const [delay, v] of [[0, 1], [0.12, 0.55]]) {
-      a.tone(about(118), 0.09, "sine", 0.3 * v, { to: 62, delay });
-      a.hiss(0.06, 900, 0.2 * v, { type: "lowpass", delay });
+      a.tone(about(124), 0.09, "sine", 0.24 * v, { to: 64, delay });
+      a.hiss(0.07, about(900), 0.75 * v, { to: 460, q: 0.8, delay });
     }
   }
   /** Ore ringing back through the rock from where it lies. */
@@ -78,8 +79,9 @@ export class DigSound {
   }
   /** Old air let out of a hollow. */
   gust(big: boolean) {
-    this.a.hiss(big ? 1.8 : 1.1, 260, 0.26, { to: big ? 620 : 900, q: 0.6 });
-    this.a.tone(58, 1.2, "sine", big ? 0.2 : 0.12, { to: 42, attack: 0.2 });
+    this.a.hiss(big ? 1.9 : 1.2, big ? 420 : 560, 0.62, { to: big ? 820 : 1300, q: 0.7 });
+    this.a.hiss(big ? 1.6 : 0.9, 1500, 0.2, { to: 2600, q: 0.8, delay: 0.12 });
+    this.a.tone(58, 1.2, "sine", big ? 0.14 : 0.08, { to: 42, attack: 0.2 });
   }
   deny() { this.a.deny(); }
 }

@@ -36,17 +36,56 @@ function keepHud() {
     if (box) boxes.push(box);
   }
   keepClear(boxes);
-  // a quest's count that found no room over the fight: the plaque says it instead
-  for (const e of document.querySelectorAll<HTMLElement>(".vm-float-info")) {
-    if (e.style.visibility || !/ \d+\/\d+$/.test(e.textContent ?? "") || e.getBoundingClientRect().top < innerHeight) continue;
-    e.style.visibility = "hidden"; // said once
-    tally.text = e.textContent!;
-    tally.at = heroGuard.clock;
+  // what was won, or a quest's count, and found no room over the fight: the plaque says it instead
+  for (const e of document.querySelectorAll<HTMLElement>(".vm-float-info, .vm-float-heal")) {
+    if (e.style.visibility || !/^\+\d+ \S| \d+\/\d+$/.test(e.textContent ?? "")) continue;
+    const seen = glimpsed.get(e) ?? { here: 0, away: 0 };
+    glimpsed.set(e, seen);
+    if (!seen.here && !seen.away) outdate(e.textContent!);
+    if (e.getBoundingClientRect().top < innerHeight) seen.here++;
+    else if (++seen.away > 1 && seen.here < 6) {
+      e.style.visibility = "hidden"; // said once
+      waiting.push({ text: e.textContent!, at: heroGuard.clock });
+    }
+  }
+  const age = heroGuard.clock - said.at;
+  if (age >= 0 && age < SAID) return;
+  said.text = "";
+  while (waiting.length && !(heroGuard.clock - waiting[0].at < STALE && heroGuard.clock >= waiting[0].at)) waiting.shift();
+  if (waiting.length && !URGENT.has(guardLine(heroGuard, RIPOSTE_WINDOW)?.tone ?? "")) {
+    said.text = nextWords();
+    said.at = heroGuard.clock;
   }
 }
-/** The last such count, and when; `TALLIED` seconds is as long as the word itself would have stood. */
-const tally = { text: "", at: -9 };
-const TALLIED = 1.6;
+/** How many snapshots each word has been on screen, and out of sight: half a second of it has been read. */
+const glimpsed = new WeakMap<Element, { here: number; away: number }>();
+const waiting: { text: string; at: number }[] = [];
+/** What the plaque says of them now, and since when; a line stands `SAID` seconds, and news waits `STALE` at most. */
+const said = { text: "", at: -9 };
+const SAID = 1.4, STALE = 6;
+/** A new count makes the quest's last one old news. */
+function outdate(text: string) {
+  const name = text.replace(/\d+\/\d+$/, "");
+  if (name !== text) for (let i = waiting.length; i--;) if (waiting[i].text !== text && waiting[i].text.replace(/\d+\/\d+$/, "") === name) waiting.splice(i, 1);
+}
+/** The plaque's own note is worth more than any loot while it says what to do about this blow. */
+const URGENT = new Set(["open", "flee", "miss"]);
+/** As many as fit the note's line, like added to like: "Thin the Pack 2/5 · +2 Bone". */
+function nextWords(): string {
+  const line: { n: number; name: string }[] = [];
+  const text = () => line.map((l) => (l.n ? `+${l.n} ${l.name}` : l.name)).join(" · ");
+  while (waiting.length) {
+    const [, n, name] = /^\+(\d+) (.+)$/.exec(waiting[0].text) ?? ["", "0", waiting[0].text];
+    const same = line.find((l) => l.name === name && l.n);
+    if (same) same.n += +n;
+    else {
+      line.push({ n: +n, name });
+      if (line.length > 1 && text().length > 40) { line.pop(); break; }
+    }
+    waiting.shift();
+  }
+  return text();
+}
 
 /** The parry loop in words, under the fight: strike now, what the riposte did, how far Still Hand has come. Drawn anew with each HUD snapshot. */
 export function GuardRead({ hud }: { hud: Hud }) {
@@ -57,14 +96,14 @@ export function GuardRead({ hud }: { hud: Hud }) {
   const line = guardLine(heroGuard, RIPOSTE_WINDOW);
   // a blow is in the air: the stylesheet makes whatever would lie over its star or cross step back
   const cue = heroGuard.clock - heroGuard.call.at < 0.12 && <i className="vm-cue-live" hidden />;
-  const since = heroGuard.clock - tally.at, count = since >= 0 && since < TALLIED && <em>{tally.text}</em>;
-  if (!line) return count ? <>{cue}<div className="vm-guard-read is-count" role="status">{count}</div></> : cue || null;
+  const since = heroGuard.clock - said.at, won = !!said.text && since >= 0 && since < SAID && !URGENT.has(line?.tone ?? "") && <em>{said.text}</em>;
+  if (!line) return won ? <>{cue}<div className="vm-guard-read is-count" role="status">{won}</div></> : cue || null;
   return (<>
     {cue}
     <div className={`vm-guard-read is-${line.tone}${(hud.prompt?.length ?? 0) > 13 ? " by-long-prompt" : ""}`} role="status">
       <strong>{line.title}</strong>
       {line.tone !== "miss" && <i><b style={{ transform: `scaleX(${line.fill.toFixed(3)})` }} /></i>}
-      {count || <span>{line.note}</span>}
+      {won || <span>{line.note}</span>}
     </div>
   </>);
 }

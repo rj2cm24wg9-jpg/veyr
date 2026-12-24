@@ -20,7 +20,7 @@
 }
 .vm-guard-read strong { font: 700 var(--fs-h3-s) / 1.05 var(--font-display); color: var(--gold); }
 .vm-guard-read span { font: 600 var(--fs-small) / 1.2 var(--font-body); }
-.vm-guard-read em { font: 700 var(--fs-small) / 1.2 var(--font-body); color: #fff3d0; } /* a quest's count the fight left no room for */
+.vm-guard-read em { font: 700 var(--fs-small) / 1.2 var(--font-body); color: #fff3d0; } /* loot, XP and a quest's count that the fight left no room for */
 .vm-guard-read.is-count { min-width: 0; }
 .vm-guard-read i { width: 100%; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(var(--gold-rgb), 0.18); }
 .vm-guard-read b { display: block; height: 100%; background: var(--gold); transform-origin: left; }

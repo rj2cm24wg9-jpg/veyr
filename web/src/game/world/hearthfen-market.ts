@@ -71,10 +71,12 @@ const READS: Record<Exclude<Mark, "notice">, (open: boolean) => string> = {
 };
 
 const titled = (words: string) => words.toLowerCase().replace(/(^| )./g, (c) => c.toUpperCase());
+/** The step after trading: the pick's makings while his is still on the counter, what it is for once it has gone. */
+const nextStep = () => (corrinStock.left.wpn_stone_pick ? "Stone Pick: 3 flint, 2 wood, 1 fibre." : "Copper needs a Stone Pick or better.");
 /** What the market post says once you have sold Corrin something: what he has of it, and the pick that comes next. */
 function receipt() {
   const over = corrinStock.over(), item = over ?? corrinStock.latest();
-  const next = corrinStock.left.wpn_stone_pick ? "Stone Pick: 3 flint, 2 wood, 1 fibre." : "Copper needs a Stone Pick or better.";
+  const next = nextStep();
   // today's want is told while it is the newest thing sold, or the only one
   if (corrinStock.wantMet() && (corrinStock.wantNewest() || !item)) {
     const name = titled(WANT_WORDS[wanted(corrinStock.day)].join(" "));
@@ -89,8 +91,8 @@ function receipt() {
 /** What the market post says with nothing sold to tell of: the windfall while there is one, and today's want. */
 function market(given: boolean) {
   const want = corrinStock.wantOpen() ? titled(WANT_WORDS[wanted(corrinStock.day)].join(" ")) : undefined;
-  if (!given) return want ? `Wanted today: ${want}. Corrin's apples are down: five into his barrow.` : "Corrin's apples are down in the lane. Gather five into his barrow.";
-  return want ? `Corrin trades. Wants ${want} today. Stone Pick: 3 flint, 2 wood, 1 fibre.` : READS.trade(false);
+  if (!given) return want ? `Wanted: ${want}. Barrow needs 5 apples. ${nextStep()}` : "Corrin's apples are down in the lane. Gather five into his barrow.";
+  return want ? `Corrin trades. Wants ${want} today. ${nextStep()}` : READS.trade(false);
 }
 
 /** The signposts as things to press. A reading gives way to any person, station or find in reach. */

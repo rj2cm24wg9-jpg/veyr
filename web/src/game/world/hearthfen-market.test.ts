@@ -196,7 +196,11 @@ describe("reading a signpost", () => {
   });
   it("names today's want at the post, and says when he has it", () => {
     corrinStock.day = 1; // a copper day
-    assert.ok(read("trade").text.startsWith("Wanted today: Copper. "), read("trade").text);
+    // the apples are still down (nothing has given them): the want, them and the pick, all in one short message
+    assert.equal(read("trade").text, "Wanted: Copper. Barrow needs 5 apples. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    corrinStock.day = 2;
+    assert.ok(read("trade").text.startsWith("Wanted: Leather. ") && read("trade").text.length <= 80, read("trade").text);
+    corrinStock.day = 1;
     corrinStock.bought("mat_copper", 1);
     assert.equal(corrinStock.redraw(), true, "the boards take WANTED down");
     assert.equal(read("trade").it.label(), "Market · Copper sold");

@@ -1,22 +1,30 @@
 // Xbox mode end to end with a SIMULATED controller (navigator.getGamepads is replaced; Chromium, software renderer).
 // It proves the wiring: every step below is done with controller input alone. It says nothing about a real Xbox:
 // Edge's own controller handling, speed, memory and the television's edges need the console itself.
-//   node scripts/xbox.mjs --url http://127.0.0.1:4173/ --out xbox-out [--size 1920x1080] [--video]
+// Three parts, run side by side: "start" (first visit, settings, character, world) "play" (from inside the world), "save" (quit and come back).
+//   node scripts/xbox.mjs --url http://127.0.0.1:4173/ --out xbox-out --part start|play|save [--size 1920x1080]
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "xbox-out");
+const part = arg("part", "start");
 const [width, height] = arg("size", "1920x1080").split("x").map(Number);
 mkdirSync(out, { recursive: true });
 const results = [];
-const check = (name, ok, note = "") => { results.push(ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
+const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
 
-const h = await open({ url, width, height, quality: "low", storage: { "veyrmarch.platform": "ask", "veyrmarch.hint": "0" } });
+const h = await open({ url, width, height, quality: "low", storage: part === "start" ? { "veyrmarch.platform": "ask", "veyrmarch.hint": "" } : { "veyrmarch.platform": "xbox" } });
 const { page, V, settle } = h;
 await page.addInitScript(() => {
   const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
   window.__pad = pad;
   window.__padOn = true;
+  // a software renderer draws about one frame a second: draw only for pictures, so everything else runs at speed
+  window.__draw = false;
+  for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "drawRangeElements"]) {
+    const real = WebGL2RenderingContext.prototype[f];
+    WebGL2RenderingContext.prototype[f] = function (...a) { if (window.__draw) return real.apply(this, a); };
+  }
   navigator.getGamepads = () => (window.__padOn ? [pad] : [null]);
 });
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, L3: 10, R3: 11, Up: 12, Down: 13, Left: 14, Right: 15 };
@@ -27,11 +35,19 @@ const press = async (b, hold = 3) => { await set(b, true); await frames(hold); a
 const chord = async (b) => { await set("LB", true); await frames(2); await press(b); await set("LB", false); await frames(3); };
 const at = () => page.evaluate(() => { const e = document.querySelector("[data-pad-focus]"); return e ? (e.getAttribute("aria-label") || e.textContent || e.placeholder || e.tagName).trim().slice(0, 60) : null; });
 const mode = async () => (await V("state")).mode;
-const until = async (fn, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await page.waitForTimeout(120); } return false; };
-const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await page.waitForTimeout(120); } return false; };
+const shot = async (n) => {
+  await page.evaluate(() => { window.__draw = true; });
+  await frames(2);
+  await page.screenshot({ path: `${out}/${n}.png` });
+  await page.evaluate(() => { window.__draw = false; });
+};
 /** Walks the highlight to a control by moving only as a player would; false if it cannot be reached. */
 const reach = async (re) => {
   const src = re.source;
+  // the screen that holds it may still be opening
+  await until(() => page.evaluate((src) => { const r = new RegExp(src); return [...document.querySelectorAll("button:not(:disabled), input, summary, [role=button]")].some((e) => r.test((e.getAttribute("aria-label") || e.textContent || e.placeholder || "").trim())); }, src), 8000);
+  let waits = 0;
   for (let i = 0; i < 70; i++) {
     const d = await page.evaluate((src) => {
       const r = new RegExp(src), now = document.querySelector("[data-pad-focus]");
@@ -46,24 +62,36 @@ const reach = async (re) => {
     }, src);
     if (d === "here") return true;
     if (d === "none") return false;
-    if (d === "wait") { await frames(3); continue; }
+    if (d === "wait") { if (waits++ > 40) return false; await frames(3); i--; continue; }
     const was = await at();
     await press(d);
     if ((await at()) === was) await press(d === "Down" || d === "Up" ? "Right" : "Down");
   }
   return false;
 };
-const go = async (re) => { const ok = await reach(re); if (ok) await press("A"); return ok; };
+const go = async (re) => { const ok = await reach(re); if (!ok) console.log(`     could not reach ${re}; highlight on: ${await at()}`); if (ok) await press("A"); return ok; };
 
-try {
+/** The opening scene and a fall both put the player somewhere else a moment later: goes again until it holds. */
+const goTo = async (x, z) => {
+  for (let i = 0; i < 8; i++) {
+    await V("teleport", x, z, "over"); await frames(12);
+    const s = await V("state");
+    if (Math.hypot(s.x - x, s.z - z) < 1.5) return true;
+  }
+  return false;
+};
+
+async function start() {
   // ------------------------------------------------ first visit
+  await page.addInitScript(() => localStorage.removeItem("veyrmarch.hint"));
   await page.goto(url);
   await page.waitForSelector(".vm-platform");
   await frames(5);
   await shot("01-platform");
+  await press("Left");
   check("first visit asks how you play", true);
   check("Xbox can be chosen", await go(/^Play on Xbox/));
-  check("console can be chosen", (await until(() => at().then((a) => /Series S/.test(a ?? "")), 5000)) && (await go(/^Series S/)));
+  check("console can be chosen", await go(/^Series S/));
   await frames(5);
   check("the choice is kept", await page.evaluate(() => localStorage.getItem("veyrmarch.platform") === "xbox" && document.documentElement.dataset.platform === "xbox" && !document.querySelector(".vm-platform")));
   await V("state");
@@ -81,7 +109,7 @@ try {
     await frames(4); await press("B"); await frames(4);
     const got = await page.evaluate(() => localStorage.getItem("veyrmarch.padBindings"));
     await shot("04-bindings");
-    const ok = got === '{"dodge":0,"lock":1}';
+    const ok = JSON.parse(got).dodge === 0 && JSON.parse(got).lock === 1;
     return ok && (await go(/^Reset controller$/)) && (await page.evaluate(() => localStorage.getItem("veyrmarch.padBindings"))) === "{}";
   })());
   await press("B");
@@ -90,7 +118,6 @@ try {
   // ------------------------------------------------ a character, named with the on-screen keys
   check("title: Single Player", await go(/^Single Player/));
   await page.waitForSelector(".vm-select");
-  await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New Character" && !b.disabled)));
   check("New Character", await go(/^New Character$/));
   await page.waitForSelector(".vm-creator:not(.vm-select)");
   await frames(4);
@@ -104,20 +131,24 @@ try {
   await shot("06-creator");
   check("Create", await go(/^Create$/));
   await page.waitForSelector(".vm-select");
-  check("Play", (await until(() => page.evaluate(() => [...document.querySelectorAll(".vm-card button")].some((b) => b.textContent.trim() === "Play")))) && (await go(/^Play$/)));
-  await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "New World")));
+  check("Play", await go(/^Play$/));
   check("New World", await go(/^New World$/));
-  await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Create")));
   check("Create world", await go(/^Create$/));
   check("in the world with the controller alone", await until(async () => (await mode()) === "play", 120000));
-  await settle(6);
+  await settle(3);
+  check("the first hint names the controller's buttons", await until(() => page.evaluate(() => !!document.querySelector(".vm-hint-pad .vm-pad-b")), 5000));
   await shot("07-hint");
   await press("A");
   await frames(4);
   check("any button closes the first hint", await page.evaluate(() => !document.querySelector(".vm-hint-overlay")));
+}
 
-  // ------------------------------------------------ moving, looking, fighting
-  const st = () => page.evaluate(() => { const s = window.__veyr.state(); return { x: s.x ?? s.p?.x, z: s.z ?? s.p?.z, yaw: s.camYaw ?? s.yaw }; });
+async function playing() {
+  await h.enter("Bram");
+  await V("god", true);
+  await page.evaluate(() => { window.__draw = false; });
+  // ------------------------------------------------ moving, looking
+  const st = () => page.evaluate(() => ({ x: window.__veyr.state().x, z: window.__veyr.state().z, yaw: window.__veyr.lock().camYaw }));
   const s0 = await st();
   await stick(0, -1, 0, 0); await frames(25);
   const s1 = await st();
@@ -127,7 +158,7 @@ try {
   check("right stick turns the view", Math.abs(s2.yaw - s1.yaw) > 0.05, [s1.yaw, s2.yaw]);
   check("touch controls are hidden", await page.evaluate(() => [...document.querySelectorAll(".vm-attack, .vm-dodge, .vm-stick, .vm-eye, .vm-topright")].every((e) => !e.getClientRects().length)));
   await shot("08-play");
-  const view = () => page.evaluate(() => JSON.parse(localStorage.getItem("veyrmarch.view") ?? "{}").first === true);
+  const view = async () => (await V("perspective")).first === true;
   await press("R3"); const first = await view(); await settle(4); await shot("09-first-person"); await press("R3");
   check("R3 switches perspective and back", first && !(await view()));
   await set("LB", true); await frames(4); await shot("10-lb-layer");
@@ -147,6 +178,69 @@ try {
     check(`${name}: opens, has a highlight, closes`, up && !!lit && shut, lit);
   }
 
+  // ------------------------------------------------ the work of the game
+  const bag = async (id) => (await V("state")).items.filter((i) => i.startsWith(id + ":")).reduce((n, i) => n + Number(i.split(":")[1]), 0);
+  for (const [kind, id] of [["wood", "mat_wood"], ["stone", "mat_stone"]]) {
+    // some stand beside something else that is offered first
+    for (const n of (await V("nodes", kind)).filter((n) => n.left > 0).slice(0, 12)) {
+      await goTo(n.x + 1, n.z);
+      if (await until(async () => /^Gather/.test(await V("prompt")), 1200)) break;
+    }
+    const before = await bag(id), prompt = await V("prompt");
+    if (kind === "wood") await shot("13-gather");
+    await set("RT", true);
+    const got = await until(async () => (await bag(id)) > before, 12000);
+    await set("RT", false);
+    check(`hold RT gathers ${kind}`, got, prompt);
+  }
+  const at0 = await page.evaluate(() => { for (const id of ["sera", "tanic"]) { const n = window.__veyr.npc(id); if (n) return { id, ...n }; } return null; });
+  if (at0) {
+    await goTo(at0.x + 1.2, at0.z); await frames(6);
+    const said = await V("prompt");
+    await press("X");
+    const up = await until(async () => (await mode()) === "talk", 5000);
+    await frames(8); await shot("14-talk");
+    for (let i = 0; i < 12 && (await mode()) === "talk"; i++) { await press("A"); await frames(6); if (i > 6) await press("B"); }
+    check("X speaks, A continues, talk ends", up && (await mode()) !== "talk", said);
+    while ((await mode()) !== "play") { await press("B"); await frames(4); }
+  } else check("someone to speak to", false);
+  await V("give", "mat_wood", 60); await V("give", "mat_stone", 60); await V("give", "mat_flint", 20); await V("give", "mat_fibre", 20);
+  await goTo(12.9, -35); await V("face", Math.PI, 0.55); await frames(8);
+  await chord("Y");
+  const site = () => page.evaluate(() => { const b = document.querySelector(".vm-builder"); return b && { n: Number(b.dataset.pieceCount), ok: b.dataset.valid === "true", kind: document.querySelector(".vm-build-pricing strong")?.textContent, why: document.querySelector(".vm-build-status")?.textContent }; });
+  check("LB + Y opens building", await until(async () => !!(await site()), 5000), await site());
+  const k0 = (await site()).kind; await press("RB"); const k1 = (await site()).kind; await press("LB"); await frames(4);
+  check("RB and LB change the piece", k0 !== k1 && (await site()).kind === k0, [k0, k1, (await site()).kind]);
+  for (let i = 0; i < 6 && !(await site()).ok; i++) { await press(i % 2 ? "Up" : "Down"); await frames(4); }
+  await shot("15-build");
+  const n0 = (await site()).n; await press("A");
+  check("A places it", await until(async () => (await site()).n === n0 + 1, 6000), await site());
+  await frames(6); await press("Y"); await press("B");
+  check("B leaves building", await until(async () => !(await site()), 4000));
+  await press("Down"); await until(() => page.evaluate(() => !!document.querySelector(".vm-craftbook")), 5000);
+  const items0 = (await V("state")).items.join();
+  await frames(4);
+  // the first recipe that can be made with what is carried
+  let canCraft = false;
+  for (let i = 0; i < 12 && !canCraft; i++) { await press(i ? "Down" : "Right"); await frames(3); canCraft = await page.evaluate(() => !!document.querySelector(".vm-craft-go:not(:disabled)")); }
+  await shot("17-craft");
+  if (canCraft) await press("X");
+  check("X crafts what can be crafted", canCraft && await until(async () => (await V("state")).items.join() !== items0, 6000));
+  while ((await mode()) !== "play") { await press("B"); await frames(4); }
+  const foe = (await V("mobs"))[0];
+  if (foe) {
+    await V("teleport", foe.x + 1.6, foe.z, "over"); await V("aim", foe.x, foe.z); await frames(4);
+    const hp = () => page.evaluate(([k]) => window.__veyr.mobs().filter((m) => m.k === k).reduce((n, m) => n + m.hp, 0), [foe.k]);
+    const h0 = await hp(); await press("A"); await shot("16-fight");
+    let hurt = false;
+    for (let i = 0; i < 14 && !hurt; i++) { await V("aim", foe.x, foe.z); await press("RT"); await frames(20); hurt = (await hp()) < h0; }
+    check("RT strikes a foe", hurt, foe.k);
+    await set("LT", true); await frames(6); const guard = (await V("state")).block; await set("LT", false); await frames(4);
+    check("LT blocks", guard === true);
+    await stick(0, 1, 0, 0); await press("B"); const roll = (await V("state")).action; await stick(0, 0, 0, 0);
+    check("B dodges", /dodge|roll/.test(roll), roll);
+  } else check("a foe to fight", false);
+
   // ------------------------------------------------ B as the browser's Back, and a lost controller
   await page.evaluate(() => history.back()); await page.waitForTimeout(400);
   check("the browser's Back does not leave the game", (await mode()) === "play");
@@ -163,6 +257,32 @@ try {
   const keys = await page.evaluate(() => !document.querySelector(".vm-pad-hints"));
   await press("L3"); await frames(3);
   check("prompts follow keyboard, then controller", keys && await page.evaluate(() => !!document.querySelector(".vm-pad-hints")));
+}
+
+async function save() {
+  await h.enter("Bram");
+  await page.evaluate(() => { window.__draw = false; });
+  await V("god", true);
+  await frames(60);
+  await V("give", "mat_wood", 20); await goTo(12.9, -35); await V("face", Math.PI, 0.55); await frames(8);
+  await chord("Y"); await until(() => page.evaluate(() => document.querySelector(".vm-builder")?.dataset.valid === "true"), 5000);
+  await press("A");
+  const placed = () => page.evaluate(() => Number(document.querySelector(".vm-builder")?.dataset.pieceCount));
+  check("a floor is placed", await until(async () => (await placed()) === 1, 5000));
+  await press("B"); await frames(4);
+  const before = (await V("state")).items.join();
+  await press("Menu"); await until(async () => (await mode()) === "pause", 4000);
+  check("Save and quit", await go(/^Save and quit$/i) && await until(async () => !["pause", "play"].includes(await mode())));
+  check("back in: Play, Play", (await go(/^Play$/)) && (await until(() => page.evaluate(() => !!document.querySelector(".vm-online .vm-card")))) && (await go(/^Play$/)));
+  check("in the world again", await until(async () => (await mode()) === "play", 60000));
+  await frames(10);
+  check("the backpack is as it was", (await V("state")).items.join() === before, before);
+  await goTo(12.9, -35); await frames(6); await chord("Y"); 
+  check("so is what was built", await until(async () => (await placed()) === 1, 6000), await placed());
+}
+
+try {
+  await ({ start, play: playing, save })[part]();
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 300) + ` (highlight: ${await at().catch(() => "?")})`);
   await shot("99-stopped").catch(() => {});

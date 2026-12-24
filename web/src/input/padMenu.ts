@@ -7,6 +7,7 @@ import { Repeat, nearest, type Dir } from "./spatial";
 const ROOTS = [".vm-title", ".vm-creator", ".earth-panel", ".vm-talk-wrap", ".vm-panel-screen", ".vm-home-modal", ".vm-reward", ".vm-dead", ".vm-platform", ".vm-osk", ".vm-qr"];
 const STOPS = "button:not(:disabled), input:not(:disabled):not([type=file]), select:not(:disabled), summary, [role=button][tabindex='0']";
 const FIRST = [".vm-osk-key", "[data-pad-first]", ".vm-item", ".vm-reply", ".vm-craft-pick", ".vm-card .primary", ".primary", "[aria-pressed=true]"];
+const NO_BACK = ".vm-dead, .vm-title, .vm-platform";
 const MARK = "data-pad-focus";
 
 const shown = (el: Element) => {
@@ -31,15 +32,20 @@ const escape = () => window.dispatchEvent(new KeyboardEvent("keydown", { code: "
 export class PadMenu {
   /** a menu has the controller */
   open = false;
+  /** B leaves this menu */
+  get leaves() { return !!this.root && !this.root.matches(NO_BACK); }
   private root: HTMLElement | null = null;
   private at: HTMLElement | null = null;
   private box = { left: 0, top: 0, right: 0, bottom: 0 };
   private repeat = new Repeat();
+  /** a button has been pressed since this menu opened */
+  private touched = false;
 
   constructor(private editText: (el: HTMLInputElement) => void) {}
 
   private stops(root: HTMLElement) {
-    return [...root.querySelectorAll<HTMLElement>(STOPS)].filter(shown);
+    // a card with buttons of its own is not a stop as well: the buttons inside it could never be reached
+    return [...root.querySelectorAll<HTMLElement>(STOPS)].filter((el) => shown(el) && !(el.matches("[role=button]") && el.querySelector("button")));
   }
 
   private focus(el: HTMLElement) {
@@ -61,6 +67,11 @@ export class PadMenu {
   }
 
   private settle(root: HTMLElement) {
+    // a list that arrives late (characters, worlds) takes the highlight, as long as the player has not moved it
+    if (!this.touched && this.at?.matches(".vm-icon, .vm-creator-actions .primary") && root.contains(this.at)) {
+      const late = this.stops(root).find((el) => el.matches(".vm-card .primary"));
+      if (late) return this.focus(late);
+    }
     if (this.at && this.at.isConnected && root.contains(this.at) && !(this.at as HTMLButtonElement).disabled && shown(this.at)) {
       if (!this.at.hasAttribute(MARK)) this.at.setAttribute(MARK, "");
       this.box = this.at.getBoundingClientRect();
@@ -69,7 +80,9 @@ export class PadMenu {
     const all = this.stops(root);
     if (!all.length) return this.clear();
     let next: HTMLElement | undefined;
-    if (this.at && this.root === root) {
+    const lead = all.find((el) => el.matches("[data-pad-first]"));
+    if (lead) next = lead;
+    else if (this.at && this.root === root) {
       // the control went (sold, crafted, moved): take the one nearest to where it was
       const mx = (this.box.left + this.box.right) / 2, my = (this.box.top + this.box.bottom) / 2;
       const far = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return Math.hypot((r.left + r.right) / 2 - mx, (r.top + r.bottom) / 2 - my); };
@@ -124,7 +137,7 @@ export class PadMenu {
   }
 
   private back(root: HTMLElement) {
-    if (root.matches(".vm-dead, .vm-title, .vm-platform")) return;
+    if (root.matches(NO_BACK)) return;
     // out of an item's details, back to the item
     if (this.at?.closest(".vm-detail")) {
       const item = root.querySelector<HTMLElement>(".vm-item[aria-pressed=true], .vm-craft-pick[aria-pressed=true]");
@@ -156,13 +169,17 @@ export class PadMenu {
       this.root = root;
       return this.open;
     }
-    if (root !== this.root) this.clear();
+    if (root !== this.root) {
+      this.clear();
+      this.touched = false;
+    }
     this.settle(root);
     this.root = root;
     const d = f.down;
     const dir: Dir | null = d.has(12) ? "up" : d.has(13) ? "down" : d.has(14) ? "left" : d.has(15) ? "right"
       : Math.hypot(f.lx, f.ly) < 0.5 ? null : Math.abs(f.lx) > Math.abs(f.ly) ? (f.lx > 0 ? "right" : "left") : f.ly > 0 ? "down" : "up";
     const go = this.repeat.step(dir, dt);
+    if (go || f.pressed.length) this.touched = true;
     if (go) this.move(root, go);
     if (f.ry) {
       const box = this.at?.closest<HTMLElement>(".vm-scroll");

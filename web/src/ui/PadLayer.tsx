@@ -21,6 +21,7 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
   const [field, setField] = useState<HTMLInputElement | null>(null);
   const [lost, setLost] = useState(false);
   const [layer, setLayer] = useState(false);
+  const [leaves, setLeaves] = useState(false);
 
   useEffect(() => {
     let raf = 0;
@@ -29,8 +30,12 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
     let playApi: GameApi | null = null;
     let captured = false;
     let wasLayer = false;
+    let wasLeaves = false;
+    let marked = false;
     const menu = new PadMenu(setField);
     if (isXbox()) setInputMethod("pad");
+    // asks Edge on Xbox for the buttons themselves rather than its own cursor; browsers without it ignore this
+    try { (navigator as Navigator & { gamepadInputEmulation?: string }).gamepadInputEmulation = "gamepad"; } catch { /* read-only there */ }
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000));
@@ -45,6 +50,13 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
           if (hud?.mode === "play") api?.press("pause");
         }
       }
+      if (!f.on && !f.lost) {
+        // no controller: a phone or a keyboard player pays for nothing more than this
+        if (marked) menu.clear();
+        marked = false;
+        return;
+      }
+      marked = true;
       if (f.pressed.length || Math.hypot(f.lx, f.ly) > 0.4 || Math.hypot(f.rx, f.ry) > 0.4) {
         setInputMethod("pad");
         setLost(false);
@@ -66,6 +78,7 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
         return;
       }
       const inMenu = menu.step(f, dt, using || f.pressed.length > 0);
+      if (menu.leaves !== wasLeaves) setLeaves((wasLeaves = menu.leaves));
       if (!api || !hud) return;
       if (playApi !== api) {
         play = new PadPlay(api, { open: (what) => now.current.open(what) });
@@ -77,8 +90,8 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
       if (show !== wasLayer) setLayer((wasLayer = show));
     };
     raf = requestAnimationFrame(tick);
-    const key = (e: KeyboardEvent) => { if (e.isTrusted) setInputMethod("keys"); };
-    const pointer = (e: PointerEvent) => { if (e.isTrusted) setInputMethod(e.pointerType === "touch" ? "touch" : "keys"); };
+    const key = (e: KeyboardEvent) => { if (!e.isTrusted) return; setInputMethod("keys"); setLost(false); };
+    const pointer = (e: PointerEvent) => { if (!e.isTrusted) return; setInputMethod(e.pointerType === "touch" ? "touch" : "keys"); setLost(false); };
     // a mouse only counts once it is really moved: some browsers send a stray move when the page changes under it
     const mouse = (e: MouseEvent) => { if (e.isTrusted && Math.hypot(e.movementX, e.movementY) > 6 && padFrame().down.size === 0) setInputMethod("keys"); };
     window.addEventListener("keydown", key, true);
@@ -104,7 +117,7 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
           {padActions.filter((a) => padCode(a) >= SHIFT).map((a) => <span key={a}><PadButton code={padCode(a) - SHIFT} /> {PAD_ACTIONS[a][1]}</span>)}
         </div>
       )}
-      {pad && hud && <PadHints hud={hud} />}
+      {pad && hud && !field && <PadHints hud={hud} leaves={leaves} />}
     </>
   );
 }
@@ -112,7 +125,7 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
 const Hint = ({ children, text }: { children: React.ReactNode; text: string }) => <span>{children} {text}</span>;
 
 /** What the buttons do here and now, along the bottom of the television. */
-function PadHints({ hud }: { hud: Hud }) {
+function PadHints({ hud, leaves }: { hud: Hud; leaves: boolean }) {
   const xbox = usePlatform() === "xbox";
   if (!xbox) return null;
   const { mode, home } = hud;
@@ -144,7 +157,7 @@ function PadHints({ hud }: { hud: Hud }) {
   return (
     <div className="vm-pad-hints is-menu" aria-hidden="true">
       <Hint text="Select"><PadButton code={0} /></Hint>
-      {mode !== "title" && mode !== "dead" && <Hint text="Back"><PadButton code={1} /></Hint>}
+      {leaves && <Hint text="Back"><PadButton code={1} /></Hint>}
       {mode === "bag" && <Hint text="Use, equip or craft"><PadButton code={2} /></Hint>}
       {tabs && <Hint text="Section"><PadButton code={4} /><PadButton code={5} /></Hint>}
       {mode === "bag" && <Hint text="Category"><PadButton code={6} /><PadButton code={7} /></Hint>}

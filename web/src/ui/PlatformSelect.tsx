@@ -50,13 +50,13 @@ export function PlatformSelect({ api }: { api: GameApi }) {
       ) : (
         <>
           <div className="vm-plat-row">
-            <button type="button" className={`vm-plat-card${best === "mobile" ? " is-best" : ""}`} data-pad-first={best === "mobile" ? "" : undefined} onClick={() => choose("mobile")}>
+            <button type="button" aria-label={`Play on Mobile${best === "mobile" ? ", suggested for this device" : ""}`} className={`vm-plat-card${best === "mobile" ? " is-best" : ""}`} data-pad-first={best === "mobile" ? "" : undefined} onClick={() => choose("mobile")}>
               <span className="vm-plat-art" aria-hidden="true"><Glyph name="hand" size={44} /></span>
               <b>Play on Mobile</b>
               <span>Touch controls and a compact screen, for iPhone and iPad.</span>
               {tag("mobile")}
             </button>
-            <button type="button" className={`vm-plat-card${best === "xbox" ? " is-best" : ""}`} data-pad-first={best !== "mobile" ? "" : undefined} onClick={() => setAsked(true)}>
+            <button type="button" aria-label={`Play on Xbox${best === "xbox" ? ", suggested for this device" : ""}`} className={`vm-plat-card${best === "xbox" ? " is-best" : ""}`} data-pad-first={best !== "mobile" ? "" : undefined} onClick={() => setAsked(true)}>
               <span className="vm-plat-art" aria-hidden="true"><PadButton code={3} /><PadButton code={2} /><PadButton code={1} /><PadButton code={0} /></span>
               <b>Play on Xbox</b>
               <span>Full controller play, with a larger screen layout for your television.</span>

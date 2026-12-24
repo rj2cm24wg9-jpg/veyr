@@ -8,7 +8,7 @@ import { padCapture } from "./PadLayer";
 
 function Choice<T extends string | number | boolean>({ label, options, value, onPick }: { label: string; options: readonly (readonly [T, string])[]; value: T; onPick: (v: T) => void }) {
   return (
-    <div className="vm-vol">
+    <div className="vm-vol vm-plat-set">
       <span>{label}</span>
       <div className="vm-seg" role="group" aria-label={label}>
         {options.map(([v, name]) => <button key={String(v)} className={v === value ? "on" : ""} aria-pressed={v === value} onClick={() => onPick(v)}>{name}</button>)}
@@ -20,7 +20,7 @@ const ON_OFF = [[true, "On"], [false, "Off"]] as const;
 
 function Slide({ label, value, range: [min, max], step = 5, onSet }: { label: string; value: number; range: readonly [number, number]; step?: number; onSet: (n: number) => void }) {
   return (
-    <label className="vm-vol vm-camera-range">
+    <label className="vm-vol vm-camera-range vm-plat-set">
       <span>{label}</span>
       <input type="range" aria-label={label} aria-valuetext={`${value}%`} min={min} max={max} step={step} value={value} onChange={(e) => onSet(Number(e.target.value))} />
       <output>{value}%</output>

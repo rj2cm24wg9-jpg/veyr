@@ -21,3 +21,14 @@ export function capacitySuffix(state: CapacityState): string {
   if (state === "near") return " · nearly full";
   return "";
 }
+
+/**
+ * Accessible name for the readout.
+ * capacityLabel already ends with ", full" when the count has reached the limit,
+ * so the visible " · full" suffix is not appended again. Nearly full is only
+ * on the suffix, so that suffix is appended. Normal adds nothing.
+ */
+export function capacityAnnounced(base: string, state: CapacityState): string {
+  if (state === "full") return base;
+  return `${base}${capacitySuffix(state)}`;
+}

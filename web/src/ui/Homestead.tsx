@@ -1,7 +1,7 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
-import { capacityState, capacitySuffix } from "./capacityState";
+import { capacityAnnounced, capacityState, capacitySuffix } from "./capacityState";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
@@ -11,11 +11,13 @@ import { usePanelFocus } from "./usePanelFocus";
 const key = (action: Binding) => keyLabel(codes(action)[0]);
 
 // Capacity readout (builder pieces, chest slots): count / limit,
-// announced with what the numbers mean. Full and nearly full share
-// one suffix on the visible text and on aria-label and title.
+// announced with what the numbers mean. The visible suffix warns
+// when the readout is full or nearly full. capacityLabel already
+// says ", full" at the limit, so the accessible name says it once.
 function Capacity({ count, limit, unit }: { count: number; limit: number; unit: string }) {
-  const suffix = capacitySuffix(capacityState(count, limit));
-  const label = `${capacityLabel(count, limit, unit)}${suffix}`;
+  const state = capacityState(count, limit);
+  const suffix = capacitySuffix(state);
+  const label = capacityAnnounced(capacityLabel(count, limit, unit), state);
   return <span role="img" aria-label={label} title={label}>{count} / {limit}{suffix}</span>;
 }
 

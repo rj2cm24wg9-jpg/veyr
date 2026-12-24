@@ -1199,6 +1199,15 @@ input {
   color: #e4bd67;
   font-weight: 700;
 }
+/* The last of a consumable. Hunger amber (#d99a3a) with soot ink, so ×1
+   reads on the dark slot and on a selected one, apart from a plain gold count. */
+.vm-hot-count.is-last {
+  color: #2a1a0c;
+  background: #d99a3a;
+  border-radius: var(--r-xs);
+  padding: 0 2px;
+  line-height: 1.15;
+}
 @media (pointer: coarse), (max-width: 720px) {
   /* Touch / narrow screens: dock the bar along the top so it never covers the thumb cluster or stick. */
   .vm-hotbar { left: 50%; right: auto; transform: translateX(-50%); top: calc(56px + var(--sat)); bottom: auto; max-width: none; margin: 0; gap: 3px; }

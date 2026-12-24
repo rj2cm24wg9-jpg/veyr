@@ -254,7 +254,7 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
 }
 
 /** Where the side sign hangs: off the left-hand post, out past the counter front, end on to it. */
-export const SIGN = { x: -1.43, y: 1.88, z: 1.57 } as const;
+export const SIGN = { x: -1.43, y: 1.68, z: 1.57 } as const;
 /** The two boards of the side sign, one facing each way along the stall, as frames to hand to buildBoard.
  * Only the first is `hung`: its cords and arm are seen from both sides. */
 export const sideSigns = (on: Matrix4) => [-1, 1].map((way) =>

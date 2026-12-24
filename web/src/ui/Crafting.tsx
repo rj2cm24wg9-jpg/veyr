@@ -154,7 +154,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {walkFirst && !next && <p className="vm-craft-where need">{walk}</p>}
               <Needs inputs={sel.c.inputs} quantity={n} seeker={next ? undefined : seeker} />
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
-              {!walkFirst && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : walk ?? `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
+              {!walkFirst && !next && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : walk ?? `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
               {selLock && !home && !(lockNote && selLock.startsWith("Unlocks")) && <p className="vm-craft-where need">{selLock}</p>}
               {lockNote && !lockFirst && <p className="vm-craft-where need">{lockNote}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}

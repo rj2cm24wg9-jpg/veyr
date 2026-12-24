@@ -110,6 +110,9 @@ try {
   await tap(page, "Store all Wood");
   await page.getByRole("button", { name: /^Store Wood/ }).waitFor({ state: "detached" });
   await shot("4-chest-open");
+  // nothing of the HUD may sit on the open chest: a hint card once hid its name
+  assert.ok(await page.locator(".vm-storage h2").evaluate((h) => { const r = h.getBoundingClientRect(); return h.closest(".vm-storage").contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)); }), "the chest's name is in the open");
+  assert.equal(await page.locator(".vm-tip:visible").count(), 0, "no hint over an open chest");
   await tap(page, "Close (Storage )?chest");
   await says("Open storage chest · 1/16 full");
 

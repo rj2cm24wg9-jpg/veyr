@@ -1199,6 +1199,8 @@ input {
 /* the builder rises into the quest tracker's place under the vitals and hid its first pieces */
 .vm-builder ~ .vm-hud .vm-vitals .vm-tracker { display: none; }
 .vm-storage-row { display: flex; gap: 4px; }
+/* a hint card sat on the open chest's name on a phone */
+body:has(.vm-storage) .vm-tip { visibility: hidden; }
 .vm-storage-columns button.vm-storage-all { width: auto; min-width: 44px; justify-content: center; }
 @media (pointer: coarse), (max-width: 620px) {
   .vm-builder { left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); bottom: calc(7px + var(--sab)); width: auto; max-width: 370px; padding: 8px; }

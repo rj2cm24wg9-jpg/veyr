@@ -8,7 +8,7 @@ import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
 import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
-import { buildTags, corrinStock } from "./hearthfen-stock.ts";
+import { BOARD_FACES, buildBoard, buildTags, corrinStock } from "./hearthfen-stock.ts";
 import { SWAY_REACH, Sway, buildSway, type Hung } from "./hearthfen-sway.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
@@ -103,7 +103,10 @@ export const PAPERS = [
   { id: "bell", px: [512, 352, 192, 160], x: 0.78, y: 1.3, w: 0.54, h: 0.45, turn: 0.07 },
   { id: "scrap", px: [704, 352, 160, 96], x: -0.74, y: 1.05, w: 0.46, h: 0.28, turn: 0.06 },
 ] as const;
-const SHEET = { w: 1024, h: 512 };
+const SHEET = { w: 1024, h: 640 };
+/** The chalkboard at Corrin's stall: a face for each of BOARD_FACES, side by side along the foot of the sheet. */
+const CHALK = [0, 512, 170 * BOARD_FACES.length, 128] as const;
+const CHALK_WORDS: Record<string, readonly string[]> = { mat_leather: ["LEATHER"], cons_bandage: ["BANDAGE"], mat_fibre: ["FIBRE"], wpn_stone_pick: ["STONE", "PICK"], wpn_hunting_bow: ["HUNTING", "BOW"] };
 /** a plain patch of the sheet, for what is only painted by its corners */
 const WHITE = [944, 440, 64, 64] as const;
 
@@ -256,7 +259,8 @@ export function buildSigns(ctx: Ctx) {
   windfall.load(); // and the apples likewise
   const dot = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const;
   const apples = buildWindfall((m) => unpackMarket(m, lowTier()), dot, ctx.h, frame(ctx, MARKET.barrow), frame(ctx, MARKET.stall), windfall, [THANK_YOU[0] / SHEET.w, 1 - (THANK_YOU[1] + THANK_YOU[3]) / SHEET.h, THANK_YOU[2] / SHEET.w, THANK_YOU[3] / SHEET.h]);
-  parts.push(apples.geo);
+  const chalk = buildBoard([CHALK[0] / SHEET.w, 1 - (CHALK[1] + CHALK[3]) / SHEET.h, CHALK[2] / SHEET.w, CHALK[3] / SHEET.h], dot, frame(ctx, MARKET.stall));
+  parts.push(chalk.geo, apples.geo);
   const tags = buildTags([SOLD[0] / SHEET.w, 1 - (SOLD[1] + SOLD[3]) / SHEET.h, SOLD[2] / SHEET.w, SOLD[3] / SHEET.h], frame(ctx, MARKET.stall), closingOf(ctx));
   parts.push(tags.geo); // before what hangs: the frame below counts its pieces from the end
   const sway = new Sway(hung), hanging = buildSway(hung, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h], sway);
@@ -294,6 +298,7 @@ export function buildSigns(ctx: Ctx) {
     if (corrinStock.redraw() || moved) {
       stalls.pose(at, normal, color, at.count - birds.corners - stalls.corners);
       tags.pose(at, normal, at.count - birds.corners - stalls.corners - hanging.corners - tags.corners);
+      chalk.pose(at, normal, at.count - birds.corners - stalls.corners - hanging.corners - tags.corners - apples.corners - chalk.corners);
       flock.rest(closing.done("awning") > 0 ? byNight : byDay);
     }
     last = now;
@@ -325,6 +330,16 @@ function paintSheet() {
   g.fillStyle = "#7c3320";
   write(g, "SOLD", sx + sw / 2, sy + 23, 19, FACE, 700, sw - 10);
   write(g, "OUT", sx + sw / 2, sy + 41, 19, FACE, 700, sw - 10);
+  BOARD_FACES.forEach((item, f) => {
+    const x = CHALK[0] + f * 170, y = CHALK[1], mid = x + 85;
+    g.fillStyle = "#6b4a2a"; g.fillRect(x, y, 170, 128);
+    g.fillStyle = "#25231f"; g.fillRect(x + 7, y + 7, 156, 114);
+    g.fillStyle = "#c9a45a";
+    write(g, item ? "BACK IN" : "CORRIN'S", mid, y + 36, 24, FACE, 700, 146);
+    g.fillStyle = "#f1ead6";
+    const words = item ? CHALK_WORDS[item] : ["FAIR", "GOODS"], size = words.length > 1 ? 34 : 36;
+    words.forEach((w, i) => write(g, w, mid, y + (words.length > 1 ? 74 + i * 36 : 92), size, FACE, 700, 148));
+  });
   const [tx, ty, tw, th] = THANK_YOU;
   g.fillStyle = "#e6d3a3"; g.fillRect(tx, ty, tw, th);
   g.strokeStyle = "#8a6a34"; g.lineWidth = 3; g.strokeRect(tx + 2, ty + 2, tw - 4, th - 4);

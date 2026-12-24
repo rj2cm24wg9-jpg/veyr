@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { RECIPES } from "../data/items.ts";
 import { MOB_LOOT } from "../data/world.ts";
 import { STATIONS } from "../data/zones.ts";
-import { MEAL_LEVEL, mealBegins, mealHeld, mealLine, mealStage } from "./meal-loop.ts";
+import { MEAL_LEVEL, mealBegins, mealHeld, FIRELIGHT, firelit, vigilStep, mealLine, mealStage } from "./meal-loop.ts";
 
 const f = (v: Partial<Parameters<typeof mealStage>[0]> = {}) => ({ meat: 0, wood: 0, roast: 0, lit: false, ...v });
 
@@ -39,4 +39,17 @@ test("with no room for another healing item, the card says so instead of sending
   assert.match(mealLine("cook", true).sub, /bandage/);
   assert.notDeepEqual(mealLine("cook", true), mealLine("cook"));
   for (const s of ["meat", "wood", "light", "eat", "done"] as const) assert.deepEqual(mealLine(s, true), mealLine(s));
+});
+
+test("the fire keeps wolves off from supper until a night has passed, and only inside its light", () => {
+  const eaten = { vigil: true };
+  assert.equal(firelit(eaten, 2), true);
+  assert.equal(firelit(eaten, FIRELIGHT), false, "out of the light");
+  assert.equal(firelit(eaten, null), false, "another zone");
+  assert.equal(firelit({}, 2), false, "nothing eaten");
+  assert.equal(vigilStep(eaten, false), eaten, "supper by day: the night is still to come");
+  const night = vigilStep(eaten, true);
+  assert.equal(firelit(night, 2), true);
+  assert.equal(firelit(vigilStep(night, false), 2), false, "morning");
+  assert.equal(firelit(vigilStep(vigilStep(night, false), true), 2), false, "and it does not come back");
 });

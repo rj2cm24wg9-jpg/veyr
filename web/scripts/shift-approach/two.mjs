@@ -177,6 +177,9 @@ try {
   await go(A, LANDING.x, LANDING.z - 1.6); await go(B, ...BACK); await face(A);
   let rang = false, hers = false; const own = (p) => p.page.evaluate(() => /Struck true/.test(document.body.innerText));
   for (let n = 0; n < 400 && !rang; n++) { await A.page.keyboard.press("KeyJ"); await sleep(110); rang = await own(A); hers ||= await own(B); if (n % 10 === 0) await face(A); }
+  let whole = false, broke = false; const has = (p, re) => p.page.evaluate((s) => document.body.innerText.includes(s), re);
+  for (let n = 0; n < 400 && !whole; n++) { await A.page.keyboard.press("KeyJ"); await sleep(110); whole = await has(A, "You have the measure of it"); broke ||= await has(A, "breaks loose"); if (n % 10 === 0) await face(A); }
+  assert.ok(whole && !broke, "all three, and with a friend here the cage stays where it is for both");
   assert.ok(rang, "it rings for Ada"); await sleep(1500); hers ||= await own(B); assert.ok(!hers, "her blow is hers");
   const after = await both(line); assert.ok(Math.abs(after[0].uTurn - after[1].uTurn) < 0.1 && after[0].uCall === after[1].uCall, "one cage for both: " + JSON.stringify(after));
   console.log("the axle rings for the one who struck it, and the cage is where it was for both");

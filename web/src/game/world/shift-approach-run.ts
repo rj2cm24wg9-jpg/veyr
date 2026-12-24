@@ -51,6 +51,9 @@ export const SHAFT = {
    *  `reach`, `turn`: how near one, and how far turned from it, a blow still tells;
    *  `lands`: into a swing the blade gets there; `need`: true blows, and you have the measure of it */
   axle: { open: 2.6, up: 2.02, end: 0.9, reach: 1.5, turn: 1.1, lands: 0.16, need: 3 },
+  /** struck true so often by somebody alone down here it breaks loose: up by `hop` of the shaft, shaking for `tell` (time to
+   *  get out of the red), and down again in `drop` */
+  loose: { tell: 1.6, hop: 0.13, drop: 0.16 },
   /** standing in the cage this long rings it up; let down with somebody in it, it takes this long, and falls on nobody */
   board: 0.8,
   lower: 3,
@@ -94,11 +97,13 @@ function arc(a: number, r: number) {
 export const MOUTH_STEP = { x: 2.8, z: 8 } as const;
 export const DEEP_STEP = { x: LANDING.x, z: LANDING.z - 2 } as const;
 
-/** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. lower: let down with a rider. */
-export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise" | "lower";
-export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met" | "set" | "cross" | "pin";
+/** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. lower: let down with a rider.
+ *  loose: struck off its axle, and about to slam down. */
+export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise" | "lower" | "loose";
+export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met" | "set" | "cross" | "pin" | "slam" | "freed";
 /** Somebody else down here, with the note their game sends of what they see. */
 export type Friend = Spot & { note?: unknown };
+/** those a note can name: `loose` is over before it would get there */
 const STATES: readonly CageState[] = ["sealed", "up", "tell", "fall", "down", "rise", "lower"];
 /** this long after you come in, a friend's note is still taken for the truth; after that yours is as good */
 export const SETTLE = 6;
@@ -157,6 +162,14 @@ export class ShaftRun {
   /** Forget the visit (the zone was left): the next look finds the world as it stands, without playing it through. */
   leave() {
     this.seen = false;
+  }
+
+  /** Your last blow told, and there is nobody else here whose cage would not have felt it: it breaks loose. */
+  loosen() {
+    if (this.st !== "down" || !this.jammed) return false;
+    this.go("loose");
+    for (const id of this.went.keys()) this.went.set(id, null); // out of its way is not a crossing
+    return true;
   }
 
   /** `open`: Bram has fallen. `players`: everybody alive in the mine, in its own coordinates. */
@@ -292,6 +305,21 @@ export class ShaftRun {
         this.idle = 0;
         if (!this.held && !riders.length && this.t >= SHAFT.rest) this.haul(out);
       } else if ((this.idle += dt) > SHAFT.linger) this.haul(out);
+    } else if (this.st === "loose") {
+      const { tell, hop, drop } = SHAFT.loose;
+      this.lift = hop * (this.t < tell ? Math.min(1, this.t / 0.2) : Math.max(0, 1 - ((this.t - tell) / drop) ** 2));
+      if (this.lift === 0 && this.t > tell) {
+        out.push("slam");
+        this.clear = !players.some(under);
+        this.stale = this.press > 0;
+        this.go("down");
+        // clear of it, that was its last; caught, and it keeps time until you have done it
+        this.held = this.clear;
+        if (this.clear && by) {
+          out.push("freed");
+          this.gold = 0;
+        }
+      }
     } else if (this.st === "lower") {
       const k = Math.min(1, this.t / SHAFT.lower);
       this.lift = 1 - k * k * (3 - 2 * k);
@@ -336,7 +364,7 @@ export class ShaftRun {
       }
       const from = this.went.get(p.id);
       this.went.delete(p.id);
-      if (!from || this.held || (!this.falls && !this.pinned) || away(p) > SHAFT.near || Math.hypot(p.x - from.x, p.z - from.z) < SHAFT.across) continue;
+      if (!from || this.held || this.st === "loose" || (!this.falls && !this.pinned) || away(p) > SHAFT.near || Math.hypot(p.x - from.x, p.z - from.z) < SHAFT.across) continue;
       this.held = true;
       this.crosser = p.id;
       out.push("cross");
@@ -345,7 +373,7 @@ export class ShaftRun {
 
   /** What a friend who comes in now would have missed, in one small number; nothing while you are finding out yourself. */
   get note(): number | undefined {
-    if (!this.seen || this.fresh < SETTLE || this.st === "sealed") return undefined;
+    if (!this.seen || this.fresh < SETTLE || !STATES.includes(this.st) || this.st === "sealed") return undefined;
     const bits = [this.gold < Infinity, this.st === "rise" ? this.wound : this.held, this.clear, this.stale].reduce((n, b, i) => n + (b ? 8 << i : 0), 0);
     return STATES.indexOf(this.st) + bits + 128 * Math.min(127, Math.round(this.st === "up" ? this.pinned * 8 : this.t * 20));
   }
@@ -375,12 +403,13 @@ export class ShaftRun {
 
   /** 0..1: how near the fall is, for the ring on the floor */
   get warn() {
+    if (this.st === "loose") return Math.min(1, this.t / SHAFT.loose.tell);
     return this.st === "tell" ? Math.min(1, this.t / SHAFT.tell) : this.st === "fall" ? 1 : 0;
   }
   /** 0..1: how strongly the line you can step back over is shown: full while the bells ring, steady while the cage waits
    *  for you to go, fading as it is hauled up */
   get back() {
-    if (this.st === "tell" || this.st === "fall") return 1;
+    if (this.st === "tell" || this.st === "fall" || this.st === "loose") return 1;
     if (this.st === "down") return 0.75;
     return this.st === "rise" ? 1 - Math.min(1, this.t / SHAFT.rise) : 0;
   }
@@ -416,7 +445,7 @@ export class ShaftRun {
   }
   /** on the floor, so it is in your way and can be looked into */
   get landed() {
-    return this.st === "down" || this.st === "sealed";
+    return this.st === "down" || this.st === "sealed" || this.st === "loose";
   }
   private go(st: CageState) {
     this.jammed = false;
@@ -440,7 +469,8 @@ export class ShaftRun {
 const SWINGS: readonly string[] = ["light1", "light2", "light3", "heavy"];
 /**
  * Your own blows at the axle. When it is open is the same for everybody, because the fall is; whether you struck it in time
- * is yours alone. Nobody else's swing is known here, so a blow changes nothing that two players would have to agree on.
+ * is yours alone. Nobody else's swing is known here, so a blow changes nothing that two players would have to agree on: only
+ * for somebody alone in the mine does the last of them break the cage loose (ShaftRun.loosen).
  */
 export class Blows {
   /** true ones on this visit */

@@ -537,3 +537,40 @@ test("a blow tells from either end of the axle, turned to it, as the blade gets 
   b.leave();
   assert.equal(b.n, 0);
 });
+
+test("struck loose, it leaps, gives you time to get out of the red, and slams down: clear of it, gold; caught, and you may try again", () => {
+  const out = { x: LANDING.x, z: LANDING.z - SHAFT.r - 0.4 };
+  const strike = () => { const r = ready(west); assert.ok(r.loosen()); return r; };
+  const r = strike();
+  assert.ok(!r.loosen(), "once");
+  let last = 0, top = 0;
+  const ev: ShaftEvent[] = [];
+  // from where you strike to outside the red, at a walk
+  for (let t = 0, z: number = front.z; t < SHAFT.loose.tell + SHAFT.loose.drop + 0.1; t += DT) {
+    ev.push(...r.step(DT, true, [{ x: LANDING.x, z: (z = Math.max(out.z, z - 3 * DT)), id: "me" }]));
+    if (r.st !== "loose") continue;
+    assert.ok(r.warn >= last && r.landed && !r.wants && r.axle === 0 && r.window === 0 && r.note === undefined);
+    last = r.warn;
+    top = Math.max(top, r.lift);
+  }
+  assert.deepEqual(ev, ["slam", "freed"]);
+  assert.ok(last === 1 && top === SHAFT.loose.hop);
+  assert.deepEqual([r.st, r.lift, r.gold < 1, r.wants], ["down", 0, true, true]);
+  assert.deepEqual(run(r, 20, true, [{ ...out, id: "me" }]), [], "that was its last: it rests");
+  assert.ok(run(r, 4.5, true, [{ ...plate, id: "me" }]).includes("clean"), "and the treadle winds it as ever");
+  const hit = strike();
+  assert.deepEqual(run(hit, 2, true, [{ ...front, id: "me" }]), ["slam"]);
+  assert.equal(hit.gold, Infinity);
+  assert.ok(run(hit, 14, true, [{ ...out, id: "me" }]).includes("land"), "it comes again");
+  // through under it to the far side is out of its way, not a crossing
+  const past = strike(), went: ShaftEvent[] = [];
+  for (let t = 0; t < 2; t += DT) went.push(...past.step(DT, true, [{ x: LANDING.x, z: Math.min(LANDING.z + 3, front.z + t * 4), id: "me" }]));
+  assert.deepEqual(went, ["slam", "freed"]);
+  // hanging, let down, or found lying there, there is nothing to break; and the roots take it back
+  const idle = new ShaftRun();
+  idle.step(DT, true, [by]);
+  assert.ok(!idle.loosen());
+  const shut = strike();
+  run(shut, 0.2, false, [front]);
+  assert.deepEqual([shut.st, shut.lift], ["sealed", 0]);
+});

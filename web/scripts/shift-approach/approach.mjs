@@ -3,7 +3,7 @@
 // --loop: from a clean lift to Mara in Hearthfen, the Journal, and riding the lift both ways, before and after a reload.
 // --beat: its rhythm alone, by touch on a phone: watched once from outside the ring, crossed in the green, at rest; and what standing in the red costs.
 // --crank: pinned overhead from the crank, by touch, walked straight under, and pinned again from the far side.
-// --axle: out of the red, in at once, three blows by the button while the axle glows, and out before the bells; and one too late.
+// --axle: out of the red, in at once, three blows by the button while the axle glows, and out again before the cage, broken loose, slams down; and one blow too late.
 // --sign: only the trail sign against the quest text; --counts: only the draws.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/shift-approach/approach.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile|landscape] [--tier high]
 import assert from "node:assert/strict";
@@ -272,12 +272,13 @@ const axle = async () => {
   await go(LANDING, 1.75); await step(170); await swing(); assert.ok(await says(/Cold iron/, 60), "too late: it says so"); await back(); await face(LANDING, 0.25);
   assert.ok(await says(/Strike its axle while it glows/, 900), "the next time, told what to do"); await V("step", 1); await face(LANDING, 0.25); await shot("x-1-glow");
   await go(LANDING, 1.75); let took = 0;
-  for (const [i, re] of [/Struck true\. Twice more/, /Struck true\. Once more/, /You have the measure of it/].entries()) {
+  for (const [i, re] of [/Struck true\. Twice more/, /Struck true\. Once more/, /It breaks loose/].entries()) {
     let ok = false;
     for (let n = 0; n < 90 && !ok; n += 3) { if (n % 12 === 0) await swing(); await V("step", 3); took += 3; await page.waitForTimeout(12); ok = re.test(await text()); }
     assert.ok(ok, `blow ${i + 1}`); if (i !== 1) { await shot(`x-${i + 2}-blow`); took += 2; }
   }
-  await back(); await face(LANDING, 0.25); await step(12); await shot("x-5-out"); assert.equal((await at()).hp, full, "in and out unhurt");
+  await back(); await face(LANDING, 0.25); await step(14); await face(LANDING, 0.25); await step(2); await shot("x-5-out"); assert.ok(await says(/Gold runs up the line/, 200), "clear of it, and paid in gold");
+  await step(10); await shot("x-6-gold"); assert.equal((await at()).hp, full, "in and out unhurt");
   await step(600); assert.equal((await at()).hp, full); await draw(); const s = await V("perf");
   console.log(name, "the axle: three blows in", (took / 60).toFixed(1), "s;", `${s.calls}/${s.tris}`);
 };

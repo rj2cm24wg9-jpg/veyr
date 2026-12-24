@@ -21,7 +21,9 @@ import { buildMine } from "./zones/mine";
  * shrinks with the time that is left to cross in, and whoever goes over it unhurt has the measure of it: it comes to rest.
  * Stand to a hand crank while they ring and it is pinned where it hangs, for one to hold and another to go under.
  * As it lands it jams, and its axle glows: step in, strike it while it does, and be out again before the bells. Those blows
- * are your own practice (Blows): the cage does not heed them, because a friend's game would not know of them.
+ * are your own practice (Blows) while a friend is down here, because their game would not know of them. Alone, the cage
+ * answers: each shoves it over on its axle, and the last breaks it loose. It leaps, shaking, and the ring fills with red: be
+ * out before it slams down, and gold runs up the line.
  * Step back over the painted line during the bells, which shows green, and it is called off; walk
  * away over it afterwards and it is hauled up, to ring again when you return. Or stay, and stand on the treadle: your weight
  * winds it up, and if nobody was under it when it fell, gold runs up the whole line and burns there until it rings again.
@@ -271,6 +273,8 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   const blows = new Blows();
   /** since your last true blow, and from which side; since you were told it was shut */
   let rang = Infinity, side = 1, dull = Infinity, shut = false;
+  /** how far your blows have shoved it over; and how the axle has spun */
+  let lean = 0, spin = 0;
   const time = { value: 0 };
   const ring = fight ? null : new Decal(time);
   /** round the nearer crank, while standing at it would do something */
@@ -344,13 +348,15 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   const spoke = new THREE.Object3D(), turn = new THREE.Matrix4();
   const pose = () => {
     if (!cage || !chain || !drum) return;
-    const y = run.lift * high, shake = run.st === "tell" ? Math.sin(time.value * 37) * 0.03 : 0;
+    const loose = run.st === "loose";
+    const kick = !loose && rang < 0.3 ? Math.sin((rang / 0.3) * Math.PI) * 0.09 * Math.min(1, Math.abs(lean) * 20) : 0; // off the floor, under your blow
+    const y = run.lift * high + kick, shake = run.st === "tell" || loose ? Math.sin(time.value * 37) * (loose ? 0.07 : 0.03) : 0;
     cage.position.set(shake, y, 0);
-    const rock = rang < 0.5 ? Math.sin(rang * 40) * 0.05 * (1 - rang * 2) : 0; // under your blow
+    const rock = rang < 0.5 ? Math.sin(rang * 40) * 0.05 * (1 - rang * 2) : loose ? Math.sin(time.value * 19) * 0.09 : 0; // under your blow, or on its way off
     if (axle) {
-      const a = run.axle, beat = 0.85 + 0.15 * Math.sin(time.value * 14);
+      const a = loose ? 0.35 : run.axle, beat = 0.85 + 0.15 * Math.sin(time.value * 14);
       hot.emissive.setRGB(1.1 * Math.min(1, a * 2.5) * beat, (0.1 + 0.4 * a) * Math.min(1, a * 2.5) * beat, 0.03 * a * beat);
-      axle.rotation.z = y * 2.2;
+      axle.rotation.z = run.lift * high * 2.2 + spin;
     }
     if (sparks && (sparks.visible = rang < 0.45)) {
       for (let i = 0; i < sparks.count; i++) {
@@ -365,7 +371,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       sparks.instanceMatrix.needsUpdate = true;
     }
     // its burst side is turned to the way in; once down it settles onto the slope
-    cage.rotation.set(run.st === "down" ? TIP * Math.min(1, run.lift === 0 ? settle * 6 : 0) : 0, Math.PI + (run.st === "sealed" ? 0.12 : Math.sin(time.value * 0.7) * 0.06 * run.lift), rock);
+    cage.rotation.set(run.st === "down" ? TIP * Math.min(1, run.lift === 0 ? settle * 6 : 0) : loose ? TIP : 0, Math.PI + (run.st === "sealed" ? 0.12 : Math.sin(time.value * 0.7) * 0.06 * run.lift), rock + lean);
     // the chain hangs from the drum: 8 m of links, drawn up to fit
     chain.position.set(shake, drumY - floor, 0);
     chain.scale.y = Math.max(0.05, (drumY - floor - y - CAGE_H + 0.1) / 8);
@@ -394,7 +400,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       run.leave();
       blows.leave();
       ride = null;
-      late = 0;
+      late = lean = 0;
     }
     last = t;
     time.value = u.uT.value = t;
@@ -468,6 +474,16 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         env.audio.clack();
         env.audio.bell(0.16, 392);
         env.say("Pinned. It hangs there while the ring is green.");
+      } else if (e === "slam") {
+        env.audio.thud();
+        env.shake(close < 8 ? 0.45 : 0.15);
+        settle = blows.n = 0;
+        const dmg = mine && under(mine) ? blow(me.hp) : 0;
+        if (dmg) env.hurt(dmg, x, z);
+        if (!events.includes("freed")) env.say("Caught under it. Strike it loose again, and get clear.");
+      } else if (e === "freed") {
+        peal = 0;
+        env.say("Clear of it! Gold runs up the line. The treadle is lit.");
       } else if (e === "set") env.audio.thud();
       else if (e === "haul" && ride) env.audio.clack();
       else if (e === "wind" && !events.includes("haul")) env.say("The drum takes your weight. Up it goes.");
@@ -492,7 +508,12 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       env.audio.bell(0.2, [784, 659, 523][Math.max(0, left)] ?? 784);
       env.shake(0.12);
       if (left > 0) env.say(left === 2 ? "Struck true. Twice more, while it glows." : "Struck true. Once more.");
-      else if (left === 0) {
+      else if (left === 0 && spots.length === 1 && run.loosen()) {
+        struck = 0;
+        env.audio.clack();
+        env.shake(0.3);
+        env.say("It breaks loose! Out of the red!");
+      } else if (left === 0) {
         over = 0;
         env.say("The axle rings right through. You have the measure of it.");
       }
@@ -501,9 +522,13 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       if (dull > 6) env.say("Cold iron. Strike as it lands, while the axle glows.");
       dull = 0;
     }
+    if (run.st === "loose") spin += dt * 16;
+    // it stays where your blows have shoved it, until it moves again
+    const goal = run.st === "down" && spots.length === 1 && blows.n < SHAFT.axle.need ? side * 0.075 * blows.n : 0; // to your right, from either end
+    lean += (goal - lean) * Math.min(1, dt * (goal ? 14 : 5));
     // it has gone cold with you still in its way
     const open = run.axle > 0;
-    if (shut && !open && run.window && mine && under(mine)) env.say("It cools. Back out before the bells.");
+    if (shut && !open && run.st === "down" && run.window && mine && under(mine)) env.say("It cools. Back out before the bells.");
     shut = open;
     if (late > 0 && (late -= dt) <= 0 && u.uGold.value) {
       peal = 2; // the end of the peal, still in the air
@@ -522,16 +547,16 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     if (run.st === "up") looked = false;
     const stroke = run.st === "tell" ? Math.max(0, 1 - (run.t % SHAFT.stroke) / SHAFT.stroke) : 0;
     u.uLit.value = run.lit;
-    u.uRed.value = run.st === "tell" ? 0.45 + 0.55 * stroke : run.st === "fall" ? 1 : 0;
+    u.uRed.value = run.st === "tell" ? 0.45 + 0.55 * stroke : run.st === "fall" || run.st === "loose" ? 1 : 0;
     u.uGold.value = run.gold < 1e6 ? 1 : 0;
     u.uWave.value = run.wave;
     u.uPress.value = run.press;
     u.uCall.value = run.wants ? 1 : 0;
     u.uSeal.value = run.seal;
-    u.uSway.value = run.st === "tell" || run.st === "rise" ? 1 : run.lit * 0.25;
+    u.uSway.value = run.st === "tell" || run.st === "loose" || run.st === "rise" ? 1 : run.lit * 0.25;
     if (ring) {
       if (run.warn > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.warn, { color: DANGER });
-      else if (settle < 0.55) ring.show(0, x, floor, z, 0, SHAFT.r * (0.7 + settle * 1.6), 0, { color: DUST, alpha: 1 - settle / 0.55 }); // the dust it throws out
+      else if (settle < 0.55 && run.gold > 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.7 + settle * 1.6), 0, { color: DUST, alpha: 1 - settle / 0.55 }); // the dust it throws out
       else if (over < 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.4 + over * 2.2), 0, { color: GOLD, alpha: 1 - over / 1.1 });
       else if (run.window > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.window, { color: SAFE });
       else if (run.gold < 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.4 + run.gold * 2.2), 0, { color: GOLD, alpha: 1 - run.gold / 1.1 });

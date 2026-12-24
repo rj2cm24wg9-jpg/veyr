@@ -78,6 +78,8 @@ export default defineConfig({
           if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
           // the creek and river: mostly shader text, and Game-*.js has no room to spare for it
           if (/\/src\/game\/engine\/(river|riverlife|ford|reeds|shoals|waymark)\.ts$/.test(id)) return "water";
+          // materials, grass, foliage, water, weather and effects of the graphics presets: mostly shader text, for the same reason
+          if (id.includes("/src/game/look/")) return "look";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

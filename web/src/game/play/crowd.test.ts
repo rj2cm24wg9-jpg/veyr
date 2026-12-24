@@ -966,3 +966,57 @@ test("supper walked in with them is thanked for, you stood in the way of it does
   assert.ok(v.members.every((m) => m.day === "in"));
   v.c.dispose();
 });
+
+test("opening up on every tier: the table swept, the stall swept, stocked and mended, called open, and all of them at work by nine", async () => {
+  const { OPENING, COUNTER } = await import("./crowd.ts");
+  const solid = await village();
+  for (const p of [OPENING, OPENING.first!, ...Object.values(OPENING.brings), ...Object.values(OPENING.brings).flatMap((b) => b.from ?? [])]) { const s = solid(p.x, p.z); assert.ok(Math.hypot(s.x - p.x, s.z - p.z) < 0.02, `somebody can stand at ${p.x.toFixed(2)},${p.z.toFixed(2)}`); }
+  for (const p of [OPENING, ...Object.values(OPENING.brings)]) assert.ok(Math.hypot(p.x - COUNTER.x, p.z - COUNTER.z) > 1.1, "the counter is left to you");
+  // from their doors at dawn; and with the village first seen as it is about to start
+  for (const tier of ["low", "medium", "high"] as const) for (const from of [5, 7.95]) {
+    const v = await evening(0, tier, from), said = new Set<string>(), did = new Map<string, number>(), at = (id: string) => v.members.find((m) => m.job?.id === id)!;
+    for (let h = from; h < 9; h += 0.05 / 90) {
+      v.c.update(0.05, h < 5.6, true, () => 0, solid, AWAY, { x: 0, z: 0 }, h, []);
+      for (const m of v.members.filter((o) => o.day === "pot")) {
+        if (m.hail > 0) said.add(m.said);
+        for (const [name, p, clip] of [["table", OPENING.first!, "sweep"], ["stall", OPENING, "sweep"], ...Object.entries(OPENING.brings).map(([id, b]) => [id, b, b.job?.clip ?? "stow"] as const)] as const)
+          if (m.p.clip === clip && Math.hypot(m.p.x - p.x, m.p.z - p.z) < 0.5 && (name === m.job!.id || m.job!.id === OPENING.by)) did.set(name, h);
+        if (m.job!.id === "gossip-a") assert.notEqual(m.p.clip, "carry", "a mallet is not a basket");
+      }
+    }
+    assert.deepEqual([...did.keys()].sort(), ["gossip-a", "gossip-b", "road-walker", "stall", "table"], `${tier} from ${from}`);
+    for (const b of Object.values(OPENING.brings)) assert.ok(said.has(b.give) && said.has(b.back), `${tier} from ${from}: ${[...said].join("|")}`);
+    assert.ok(said.has(OPENING.allIn[0]) && OPENING.off.some((l) => said.has(l)), "called open, and answered");
+    assert.ok(Math.max(...["gossip-a", "gossip-b", "road-walker"].map((id) => did.get(id)!)) < OPENING.close - 0.05, `${tier} from ${from}: done with time in hand`);
+    assert.ok(v.members.every((m) => m.day === "out"), `${tier} from ${from}: at work by nine`);
+    assert.ok(at(OPENING.by));
+    v.c.dispose();
+  }
+});
+
+test("opening up with you: walked with, stood in the way, and late to start, it still gets done, and the same day has its eggs, errands and supper", async () => {
+  const { BRINGS, EGGS_TO, ERRANDS, OPENING } = await import("./crowd.ts");
+  const solid = await village();
+  for (const id of [...Object.keys(OPENING.brings)]) {
+    const v = await evening(0, "low", 7), m = v.members.find((o) => o.job?.id === id)!, said = new Set<string>();
+    for (let h = 7; h < 9; h += 0.05 / 90) {
+      v.c.update(0.05, false, true, () => 0, solid, { x: m.p.x + 2, z: m.p.z + 1 }, { x: 0, z: 0 }, h, []);
+      for (const o of v.members) if (o.hail > 0) said.add(o.said);
+    }
+    assert.ok(said.has(OPENING.withYou[0]), `${id}: ${[...said].join("|")}`);
+    v.c.dispose();
+  }
+  for (const me of [OPENING, OPENING.first!, ...Object.values(OPENING.brings)]) {
+    const v = await evening(0, "low", 7), you = { x: me.x, z: me.z };
+    for (let h = 7; h < 9; h += 0.05 / 90) v.c.update(0.05, false, true, () => 0, solid, you, { x: 0, z: 0 }, h, []);
+    assert.ok(v.members.every((m) => m.day === "out"), "at work all the same");
+    v.c.dispose();
+  }
+  const v = await evening(0, "low", 5), said = new Set<string>();
+  for (let h = 5; h < 18.19; h += 0.05 / 90) {
+    v.c.update(0.05, h < 5.6, true, () => 0, solid, AWAY, { x: 0, z: 0 }, h, []);
+    for (const o of v.members) if (o.hail > 0) said.add(o.said);
+  }
+  for (const line of [OPENING.allIn[0], ...EGGS_TO.map((t) => t.give), ERRANDS["gossip-a"].ask, ERRANDS["gossip-b"].ask, ...Object.values(BRINGS).map((b) => b.give)]) assert.ok(said.has(line), line);
+  v.c.dispose();
+});

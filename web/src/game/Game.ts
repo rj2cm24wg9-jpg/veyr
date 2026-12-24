@@ -10259,6 +10259,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // test builds only (`vite` dev, or a build with VITE_MP_TEST=1): the production bundle must not carry it (web/scripts/mp/forge.test.mjs)
     ...(import.meta.env.DEV || import.meta.env.VITE_MP_TEST === "1"
       ? {
+          /** read, or set, the Single Player realm's own clock: unlike setHour, no heartbeat turns it back */
+          worldClockTest: async (h?: number) => {
+            const o = online;
+            if (!o?.realm.solo) throw new Error("Single Player only");
+            if (h !== undefined) {
+              await (o.realm.backend as SoloBackend).exec("update vm_worlds set hour = $2, clock_at = now() where id = $1", [o.worldId, h]);
+              sleptSeq = ++clockSeq; // an answer asked before now still holds the old hour
+              cutClock(h);
+            }
+            return hour;
+          },
           /** SURVIVAL-01: read this character's hunger, or set it (for the hunger harness) */
           hungerTest: (v?: number) => {
             if (typeof v === "number") setHunger(v, true);

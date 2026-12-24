@@ -5,6 +5,9 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
+import { WANTS, corrinStock, wanted } from "./hearthfen-stock.ts";
+import { ITEMS, RECIPES } from "../data/items.ts";
+import { SELL_RATE } from "../data/shops.ts";
 import { signReads, HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 
@@ -51,6 +54,7 @@ describe("Hearthfen market", () => {
     for (let z = -26; z < 4; z += 0.5) assert.ok(free(1.4, z, 0.8), `road at ${z}`);
     const shop = SHOPS.find((s) => s.id === "hf_corrin")!;
     assert.ok(free(shop.x, shop.z));
+    for (const [x, z] of [[3.9, -8.1], [5.83, -1.27]]) assert.ok(!free(x, z, 0.1), "the low boards are solid");
     const npcs = readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8");
     const stops = [...npcs.matchAll(/\{ x: (-?[\d.]+), z: (-?[\d.]+), wait/g)].map((m) => [+m[1], +m[2]]);
     assert.ok(stops.length > 20);
@@ -61,6 +65,7 @@ describe("Hearthfen market", () => {
     const { market } = build();
     for (const s of Object.values(MARKET)) assert.ok(market.covers(s.x, s.z));
     assert.ok(!market.covers(1.4, -12));
+    for (const [x, z] of [[3.9, -8.1], [5.83, -1.27]]) assert.ok(market.covers(x, z), "no grass through the low boards");
   });
 
   it("keeps every paper on the planks, on its own part of the sheet, and off its neighbours", () => {
@@ -160,6 +165,60 @@ describe("reading a signpost", () => {
   });
   it("says it in one short message", () => {
     for (const [, , , mark] of SIGNS) assert.ok(read(mark).text.length <= 80, read(mark).text);
+  });
+  it("gives a receipt at the market post once something is sold back, and the next step", () => {
+    corrinStock.day = 1; // copper wanted, so leather and the bow are plain sales
+    const post = () => read("trade");
+    // no room for it: still told, and nothing on the counter changes
+    corrinStock.bought("mat_leather", 1);
+    assert.equal(post().it.label(), "Market · Leather sold");
+    assert.equal(post().text, "Leather sold, counter full. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    assert.equal(corrinStock.left.mat_leather, 3);
+    assert.equal(corrinStock.latest(), undefined);
+    corrinStock.sold("mat_leather", 1);
+    assert.equal(post().it.label(), "Read the sign · Market");
+    corrinStock.bought("mat_leather", 1);
+    assert.equal(post().it.label(), "Market · Leather back");
+    assert.equal(post().text, "1 Leather back, 3 on his counter. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    const pick = RECIPES.find((r) => r.out === "wpn_stone_pick")!;
+    assert.deepEqual(pick.inputs.map((i) => `${i.n} ${i.id.slice(4)}`), ["3 flint", "2 wood", "1 fibre"]);
+    corrinStock.sold("wpn_hunting_bow", 1);
+    corrinStock.bought("wpn_hunting_bow", 1);
+    assert.ok(post().text.length <= 80, post().text);
+    corrinStock.sold("wpn_stone_pick", 1);
+    assert.equal(post().text, "1 Hunting Bow back, 1 on his counter. Copper needs a Stone Pick or better.");
+    // the newest sale is the one told, and a restock forgets it
+    corrinStock.bought("cons_bandage", 2);
+    assert.equal(post().it.label(), "Market · Bandage sold");
+    corrinStock.restock();
+    assert.equal(post().it.label(), "Read the sign · Market");
+    assert.match(post().text, /apples|Corrin trades/);
+  });
+  it("names today's want at the post, and says when he has it", () => {
+    corrinStock.day = 1; // a copper day
+    // the apples are still down (nothing has given them): the want, them and the pick, all in one short message
+    assert.equal(read("trade").text, "Wanted: Copper. Barrow needs 5 apples. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    corrinStock.day = 2;
+    assert.ok(read("trade").text.startsWith("Wanted: Leather. ") && read("trade").text.length <= 80, read("trade").text);
+    corrinStock.day = 1;
+    corrinStock.bought("mat_copper", 1);
+    assert.equal(corrinStock.redraw(), true, "the boards take WANTED down");
+    assert.equal(read("trade").it.label(), "Market · Copper sold");
+    assert.equal(read("trade").text, "Corrin has today's Copper. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    // a later sale of laid-out goods takes the post over
+    corrinStock.bought("mat_leather", 1);
+    assert.equal(read("trade").it.label(), "Market · Leather sold");
+    corrinStock.restock();
+    assert.equal(read("trade").it.label(), "Market · Copper sold", "a restock does not open the want again");
+    // and a leather day is met by leather, though he lays it out too
+    corrinStock.day = 2;
+    corrinStock.bought("mat_leather", 1);
+    assert.equal(read("trade").text, "Corrin has today's Leather. Stone Pick: 3 flint, 2 wood, 1 fibre.");
+    corrinStock.restock();
+  });
+  it("only ever wants what he will pay for", () => {
+    for (const w of WANTS) assert.ok(Math.floor(ITEMS[w].value * SELL_RATE) >= 1, w);
+    assert.equal(new Set([0, 1].map((d) => wanted(d))).size, 2);
   });
   it("can be read from in front of its painted face, out of every station's reach", () => {
     // standing before the SMITHY post offered only the workbench

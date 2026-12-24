@@ -1,0 +1,196 @@
+import * as THREE from "three";
+import { shared } from "./engine/kit.ts";
+import { rng } from "./engine/noise.ts";
+import { gustFront } from "./engine/wind.ts";
+import { Shape, type Rgb } from "./shape.ts";
+import type { ChopFx, ChopTree } from "./woodcutting.ts";
+
+/** Limbs under the one tree that sheds them: as many as the realm lets its node give. */
+export const LIMBS = 3;
+/** A gust this strong brings a loose limb down. */
+export const SNAP = 0.45;
+/** With this many seconds left on the realm's wait, limbs begin to come down, so that they lie still once they can be taken. */
+export const EARLY = 8;
+/** How high in the crown they hang, and how long one takes to reach the ground and to lie still. */
+const HIGH = 3.3, DROP = 0.95;
+export const SETTLE = 0.9;
+/** They come down one after another, and a first one is left hanging for whoever walks up this close. */
+const APART = 0.55, NEAR = 15;
+const HOP = 0.38, REACH = 2.8;
+
+const BARK: Rgb = [0.72, 0.64, 0.5], SOOT: Rgb = [0.1, 0.075, 0.06], TWIG: Rgb = [0.2, 0.12, 0.075], TORN: Rgb = [0.78, 0.5, 0.24];
+const LEAF: readonly Rgb[] = [[0.62, 0.36, 0.06], [0.46, 0.33, 0.07], [0.6, 0.23, 0.05]];
+
+/** A birch limb about 1.7 m long, lying along x: pale banded bark, a torn end, forks, and the last amber leaves, which the wind still stirs. */
+export function limbGeo() {
+  const s = new Shape(), r = rng(29);
+  type P = readonly [number, number, number];
+  const tube = (path: readonly P[], from: number, to: number, sides: number, tone: (k: number) => Rgb) => {
+    let was = 0;
+    path.forEach(([x, y, z], j) => {
+      const a = path[Math.max(0, j - 1)], b = path[Math.min(path.length - 1, j + 1)], dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz) || 1;
+      const w = from + (to - from) * (j / (path.length - 1)), c = tone(j);
+      let first = 0;
+      for (let i = 0; i < sides; i++) {
+        const t = (i / sides) * Math.PI * 2, out = Math.sin(t) * w, k = 0.72 + 0.28 * Math.cos(t);
+        const id = s.v(x - (dz / d) * out, y + Math.cos(t) * w, z + (dx / d) * out, [c[0] * k, c[1] * k, c[2] * k]);
+        if (!i) first = id;
+      }
+      if (j) for (let i = 0; i < sides; i++) { const n = (i + 1) % sides; s.quad(was + i, was + n, first + n, first + i); }
+      was = first;
+    });
+  };
+  const stem: P[] = [[-0.82, 0, 0], [-0.5, 0.03, 0.03], [-0.44, 0.03, 0.035], [-0.1, 0.07, 0.02], [-0.04, 0.07, 0.015], [0.32, 0.06, -0.06], [0.85, 0.02, -0.02]];
+  tube(stem, 0.062, 0.014, 5, (j) => (j === 1 || j === 4 ? SOOT : j > 5 ? TWIG : BARK));
+  // the end it tore from
+  const mid = s.v(-0.93, 0.03, 0.01, TORN);
+  for (let i = 0; i < 5; i++) {
+    const at = (n: number) => { const t = (n / 5) * Math.PI * 2; return s.v(-0.82, Math.cos(t) * 0.062, Math.sin(t) * 0.062, [TORN[0] * 0.8, TORN[1] * 0.8, TORN[2] * 0.8]); };
+    s.tri(mid, at(i), at(i + 1));
+  }
+  const forks: readonly (readonly P[])[] = [
+    [[-0.3, 0.05, 0.03], [0, 0.12, 0.26], [0.3, 0.1, 0.46]],
+    [[0.05, 0.07, 0], [0.28, 0.17, -0.26], [0.62, 0.12, -0.44]],
+    [[0.34, 0.06, -0.06], [0.58, 0.2, 0.1], [0.86, 0.24, 0.24]],
+  ];
+  for (const f of forks) tube(f, 0.028, 0.009, 3, (j) => (j ? TWIG : BARK));
+  for (const [end, n] of [[forks[0][2], 5], [forks[1][2], 5], [forks[2][2], 4], [stem[6], 4]] as const)
+    for (let i = 0; i < n; i++) {
+      const a = r() * Math.PI * 2, l = 0.13 + r() * 0.07, w = l * 0.42, x = end[0] - r() * 0.2, y = end[1] + r() * 0.05, z = end[2] + (r() - 0.5) * 0.14;
+      const c = LEAF[Math.floor(r() * LEAF.length)], dx = Math.cos(a), dz = Math.sin(a), lift = 0.03 + r() * 0.07;
+      s.quad(s.v(x, y, z, c), s.v(x + dx * l * 0.5 - dz * w, y + lift, z + dz * l * 0.5 + dx * w, c, 0.16), s.v(x + dx * l, y + lift * 0.5, z + dz * l, [c[0] * 1.25, c[1] * 1.25, c[2]], 0.24), s.v(x + dx * l * 0.5 + dz * w, y + lift, z + dz * l * 0.5 - dx * w, c, 0.16));
+    }
+  return s.done();
+}
+
+type State = "crown" | "falling" | "lying" | "hand" | "taken";
+/** `t`: seconds in this state; `grown`: how far on it is while it hangs. */
+type Limb = { state: State; t: number; grown: number; landed: boolean; x: number; y: number; z: number; yaw: number; size: number; rest: THREE.Quaternion; hang: THREE.Quaternion };
+
+const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
+const m = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), way = new THREE.Vector3();
+const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * x * (3 - 2 * x); };
+
+/**
+ * Dead limbs that gusts bring down from a tree at the wood's edge. The realm owns how many can be taken, the wood they
+ * give and when there are more; this shows it. While the node is spent new limbs hang loose in the crown, and the gusts
+ * at the end of the wait bring them down, so what lies on the ground is never less than what can be gathered.
+ */
+export class Windfall {
+  private node: ChopTree | null = null;
+  readonly limbs: Limb[] = [];
+  private left = 0;
+  private since = 9;
+  private readonly ground: (x: number, z: number) => number;
+  private readonly fx: Pick<ChopFx, "burst" | "dropped">;
+
+  constructor(ground: (x: number, z: number) => number, fx: Pick<ChopFx, "burst" | "dropped">) {
+    this.ground = ground;
+    this.fx = fx;
+  }
+
+  enter(node: ChopTree | null, left: (n: ChopTree) => number) {
+    this.node = node;
+    this.limbs.length = 0;
+    if (!node) return;
+    this.left = Math.min(LIMBS, left(node));
+    this.since = 9;
+    // heaped about the foot of the tree, where a look finds the node, on the sides the undergrowth leaves open
+    // all there: one is still up, for the first gust to bring down in front of whoever comes
+    const down = this.left === LIMBS ? LIMBS - 1 : this.left;
+    for (let i = 0; i < LIMBS; i++) {
+      const a = [-1.45, 0.75, -0.3][i], out = [0.58, 0.62, 0.78][i], x = node.x + Math.sin(a) * out, z = node.z + Math.cos(a) * out;
+      const yaw = a + [0.12, -0.2, 0.28][i], size = 1.08 - i * 0.1, dx = Math.cos(yaw) * 0.7, dz = -Math.sin(yaw) * 0.7;
+      const slope = Math.atan2(this.ground(x + dx, z + dz) - this.ground(x - dx, z - dz), 1.4);
+      const turn = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
+      this.limbs.push({
+        state: i < down ? "lying" : "crown", t: 9, grown: i < this.left ? 1 : 0, landed: true, x, y: this.ground(x, z) + 0.05 + i * 0.045, z, yaw, size,
+        rest: turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), slope)),
+        hang: turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.75)),
+      });
+    }
+  }
+
+  /** `size`: how large they show that far from the hero, 0 for not at all. `put`: draws limb i there, or not. Returns whether any shows. */
+  update(dt: number, leftOf: (n: ChopTree) => number, regrow: (id: string) => number, hero: { x: number; y: number; z: number }, size: (away: number) => number, put: (i: number, at: THREE.Matrix4 | null) => void) {
+    const n = this.node;
+    if (!n) return false;
+    const left = Math.min(LIMBS, leftOf(n)), wait = regrow(n.id), away = Math.hypot(n.x - hero.x, n.z - hero.z), near = away < 40;
+    for (let k = this.left; k > left; k--) this.take(hero);
+    this.left = left;
+    this.since += dt;
+    this.shed(left, wait, away, near);
+    const show = size(away);
+    let any = false;
+    this.limbs.forEach((l, i) => {
+      l.t += dt;
+      if (l.state === "crown") l.grown = left > 0 && wait <= 0 ? Math.min(1, l.grown + dt) : Math.max(l.grown, 1 - Math.max(0, wait - EARLY) / 50);
+      if (l.state === "falling") {
+        if (!l.landed && l.t >= DROP) {
+          l.landed = true;
+          if (near) {
+            this.fx.burst(6, l.x, l.y, l.z, 1.5, 0x8a7a5c, 0.6, 0.12, { up: 0.8, grav: 4, drag: 2 });
+            this.fx.dropped?.(l);
+          }
+        }
+        if (l.t >= DROP + SETTLE) l.state = "lying";
+      }
+      if ((l.state === "hand" && l.t >= HOP) || (l.state === "taken" && l.t >= 0.5)) { l.state = "crown"; l.grown = 0; l.t = 0; }
+      const big = show * this.place(l, n, hero);
+      if (big <= 0.01) return put(i, null);
+      put(i, m.compose(p, q, s.setScalar(big * l.size)));
+      any = true;
+    });
+    return any;
+  }
+
+  /** Lets go of the next limb, if it is time. */
+  private shed(left: number, wait: number, away: number, near: boolean) {
+    const n = this.node!, down = this.limbs.filter((l) => l.state === "falling" || l.state === "lying").length;
+    const spent = left <= 0, due = spent ? LIMBS - down : left - down;
+    if (due <= 0 || (spent && (wait <= 0 || wait > EARLY))) return;
+    // there is wood to take and none on the ground, or the wait is all but over: it comes down, gust or no gust
+    const must = spent ? wait < DROP + SETTLE + (due - 1) * APART : down === 0;
+    if (!must && (this.since < APART || (!spent && away > NEAR) || gustFront(n.x, n.z, shared.time.value) < SNAP)) return;
+    const l = this.limbs.find((o) => o.state === "crown");
+    if (!l || (must && this.since < 0.1)) return;
+    Object.assign(l, { state: "falling", t: 0, grown: 1, landed: false });
+    this.since = 0;
+    if (near) this.fx.burst(9, n.x + (l.x - n.x) * 0.6, n.y + HIGH, n.z + (l.z - n.z) * 0.6, 1.4, 0xb9862e, 1.9, 0.13, { up: 0.3, grav: 1.5, drag: 1.6 });
+  }
+
+  /** One fewer to take: the one lying nearest whoever stands there, into their hands if that is this player. */
+  private take(hero: { x: number; z: number }) {
+    const n = this.node!, order: State[] = ["lying", "falling", "crown"], far = (l: Limb) => Math.hypot(l.x - hero.x, l.z - hero.z);
+    const l = this.limbs.filter((o) => order.includes(o.state)).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || far(a) - far(b))[0];
+    if (!l) return;
+    if (l.state === "crown") { l.grown = 0; return; }
+    l.state = Math.hypot(n.x - hero.x, n.z - hero.z) < REACH ? "hand" : "taken";
+    l.t = 0;
+  }
+
+  /** Where a limb is now, into p and q; returns its size. */
+  private place(l: Limb, n: ChopTree, hero: { x: number; y: number; z: number }) {
+    q.copy(l.rest);
+    p.set(l.x, l.y, l.z);
+    if (l.state === "hand") {
+      const k = ease(l.t / HOP);
+      p.set(l.x + (hero.x - l.x) * k, l.y + (hero.y + 1.05 - l.y) * k + Math.sin(k * Math.PI) * 0.5, l.z + (hero.z - l.z) * k);
+      return 1 - k * 0.7;
+    }
+    if (l.state === "taken") return 1 - ease(l.t / 0.5);
+    if (l.state === "crown" || (l.state === "falling" && l.t < DROP)) {
+      const k = l.state === "crown" ? 0 : l.t / DROP, sway = gustFront(n.x, n.z, shared.time.value) * Math.sin(shared.time.value * 6.3 + l.yaw) * 0.12;
+      p.set(n.x + (l.x - n.x) * (0.55 + 0.45 * k), l.y + (n.y + HIGH - l.y) * (1 - k * k), n.z + (l.z - n.z) * (0.55 + 0.45 * k));
+      // it swings level as it falls and rolls once on the way
+      q.copy(l.hang).slerp(l.rest, ease(k)).multiply(tip.setFromAxisAngle(X, k * Math.PI * 2 + (k ? 0 : sway)));
+      return l.state === "crown" ? ease(l.grown) : 1;
+    }
+    if (l.state === "falling") { // it bounces once and rocks to rest
+      const e = l.t - DROP, die = Math.exp(-e * 5.5) * (1 - ease(e / SETTLE));
+      p.y += Math.abs(Math.sin(e * 9)) * 0.24 * die;
+      q.multiply(tip.setFromAxisAngle(way.set(0, 0, 1), Math.sin(e * 15) * 0.26 * die));
+    }
+    return 1;
+  }
+}

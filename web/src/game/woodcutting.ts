@@ -4,6 +4,8 @@ import { FibreStands, flaxGeo, type FibreNode } from "./fibre.ts";
 import { windyBatch } from "./engine/kit.ts";
 import { lowTier } from "./engine/lowTier.ts";
 import { rng } from "./engine/noise.ts";
+import { Shape, type Rgb } from "./shape.ts";
+import { LIMBS, Windfall, limbGeo } from "./windfall.ts";
 import { isPine } from "./world/pine.ts";
 import { surface } from "./engine/surface.ts";
 import { tag } from "./engine/tag.ts";
@@ -32,6 +34,8 @@ export const MARK_RANGE = 38;
 export const GATHER_SIGHT = 45;
 /** a stand of flax, as gatherSize measures it: gone by 54 m */
 const FIBRE_RADIUS = 1.2;
+/** a fallen limb: gone by 45 m, where the log it replaces was */
+const LIMB_RADIUS = 1;
 type Patch = { x: number; z: number; body: THREE.Mesh; radius: number };
 export const gatherSize = (away: number, radius: number) => Math.min(1, Math.max(0, (1 - away / (radius * GATHER_SIGHT)) * 5));
 /** The realm's own wait before a cut tree stands again (vm_gather). */
@@ -59,32 +63,10 @@ export function fallAngle(t: number) {
   return 0.05 + 1.45 * k ** 2.6 - 0.07 * Math.exp(-after * 5) * Math.abs(Math.sin(after * 9));
 }
 
-type Rgb = readonly [number, number, number];
 const BARK: Rgb = [0.2, 0.13, 0.075], PALE: Rgb = [0.72, 0.5, 0.27], HEART: Rgb = [0.42, 0.24, 0.1], CUT: Rgb = [0.12, 0.06, 0.025];
 const BONE: Rgb = [0.9, 0.82, 0.64], COPPER: Rgb = [0.72, 0.2, 0.05], GOLD: Rgb = [0.8, 0.52, 0.1];
 /** Forester's marks, a broad band of paint and a cloth tied over it: bone and copper on pine, the reverse on oak, old gold on ironwood. */
 const PAINT: readonly (readonly [Rgb, Rgb])[] = [[BONE, COPPER], [COPPER, BONE], [GOLD, BONE]];
-
-/** Coloured triangles gathered by hand, so every part shares one small vertex layout. */
-class Shape {
-  private pos: number[] = [];
-  private col: number[] = [];
-  private idx: number[] = [];
-  private bend: number[] = [];
-  /** `flex`: how the wind takes this corner (engine/kit.ts windyBatch) */
-  v(x: number, y: number, z: number, c: Rgb, flex = 0) { this.pos.push(x, y, z); this.col.push(...c); this.bend.push(flex); return this.pos.length / 3 - 1; }
-  quad(a: number, b: number, c: number, d: number) { this.idx.push(a, b, c, a, c, d); }
-  tri(a: number, b: number, c: number) { this.idx.push(a, b, c); }
-  done() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute("aFlex", new THREE.Float32BufferAttribute(this.bend, 1));
-    g.setIndex(this.idx);
-    g.computeVertexNormals();
-    return g;
-  }
-}
 
 /** The young tree's trunk: its radius and lean at height y (engine/kit.ts treeGeo("young", 47)). */
 const trunkR = (y: number) => 0.178 - y * 0.0185;
@@ -239,6 +221,8 @@ export class Woodcutting {
   /** what grows back: leafy shoots, or a seedling where a pine stood */
   private readonly shoot: number[];
   private readonly fibre = new FibreStands(flaxGeo());
+  private readonly windfall: Windfall;
+  private readonly limbIds: number[] = [];
   private readonly logs: (Log | null)[] = Array(MAX_LOGS).fill(null);
   private from: readonly unknown[] | null = null;
   private trees: Tree[] = [];
@@ -257,10 +241,10 @@ export class Woodcutting {
     this.fx = fx;
     this.ground = (x, z) => (fx.ground ? fx.ground(x, z) : this.level);
     this.pile = new LogPile(this.ground, fx.solid);
-    const parts = [...PAINT.map(([band, cloth]) => markGeo(band, cloth)), notchGeo(), logGeometry(), shootGeo(), seedlingGeo()];
+    const parts = [...PAINT.map(([band, cloth]) => markGeo(band, cloth)), notchGeo(), logGeometry(), shootGeo(), seedlingGeo(), limbGeo()];
     const verts = parts.reduce((n, g) => n + g.getAttribute("position").count, 0), index = parts.reduce((n, g) => n + g.index!.count, 0);
     const mat = windyBatch(surface({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 }));
-    this.root = tag(new THREE.BatchedMesh(MAX_TREES * 3 + MAX_LOGS, verts, index, mat), "prop", "shared");
+    this.root = tag(new THREE.BatchedMesh(MAX_TREES * 3 + MAX_LOGS + LIMBS, verts, index, mat), "prop", "shared");
     this.root.name = "woodcutting";
     this.root.receiveShadow = true;
     this.root.sortObjects = false;
@@ -271,6 +255,8 @@ export class Woodcutting {
     const add = (geo: number) => { const id = this.root.addInstance(geo); this.root.setVisibleAt(id, false); return id; };
     for (let i = 0; i < MAX_TREES; i++) { this.marks.push(add(ids[0])); this.notches.push(add(ids[3])); this.shoots.push(add(ids[5])); }
     for (let i = 0; i < MAX_LOGS; i++) this.logIds.push(add(ids[4]));
+    for (let i = 0; i < LIMBS; i++) this.limbIds.push(add(ids[7]));
+    this.windfall = new Windfall(this.ground, fx);
     this.root.visible = false;
   }
 
@@ -296,6 +282,8 @@ export class Woodcutting {
       this.pile.update(dt, loose, this.trees.flatMap((t) => (t.body ? [t.body] : [])), hero);
       for (let i = 0; i < MAX_LOGS; i++) any = this.log(i, dt, hero) || any;
     }
+    any = this.windfall.update(dt, left as unknown as Left, regrow, hero, (away) => (low ? gatherSize(away, LIMB_RADIUS) : away < 90 ? 1 : 0),
+      (i, at) => { this.root.setVisibleAt(this.limbIds[i], !!at); if (at) this.root.setMatrixAt(this.limbIds[i], at); }) || any;
     this.root.visible = any;
   }
 
@@ -318,13 +306,14 @@ export class Woodcutting {
   private enter(nodes: readonly object[], left: Left) {
     for (const t of this.trees) if (t.moved) this.stand(t, t.left > 0 ? 1 : 0);
     this.logs.fill(null);
-    for (const id of [...this.marks, ...this.notches, ...this.shoots, ...this.logIds]) this.root.setVisibleAt(id, false);
+    for (const id of [...this.marks, ...this.notches, ...this.shoots, ...this.logIds, ...this.limbIds]) this.root.setVisibleAt(id, false);
     this.from = nodes;
     this.dressed = -1;
     const seen = new Map<THREE.Object3D, number>();
     this.trees = [];
     this.patches = [];
     const fibre: FibreNode[] = [];
+    let fallen: ChopTree | null = null;
     for (const n of nodes as readonly (ChopTree & { growTree?: unknown })[]) {
       if (!n.growTree) {
         // the node's own holder shrinks as it is spent, so this sizes the one mesh inside it
@@ -333,6 +322,11 @@ export class Woodcutting {
         if ((n as { kind?: string }).kind === "fibre") {
           body.visible = false; // the flax stands in its place
           fibre.push(n);
+          continue;
+        }
+        if ((n as { kind?: string }).kind === "wood" && !fallen) {
+          body.visible = false; // limbs from the tree above it lie there instead of a log
+          fallen = n;
           continue;
         }
         if (!body.geometry.boundingSphere) body.geometry.computeBoundingSphere();
@@ -348,6 +342,7 @@ export class Woodcutting {
       this.root.setGeometryIdAt(this.shoots[slot], this.shoot[isPine(n) ? 1 : 0]);
     }
     this.fibre.enter(fibre, left);
+    this.windfall.enter(fallen, left);
   }
 
   private tree(t: Tree, dt: number, left: number, regrow: number, hero: { x: number; y: number; z: number }) {

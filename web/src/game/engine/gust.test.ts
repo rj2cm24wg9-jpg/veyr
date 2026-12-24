@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 import * as THREE from "three";
 import { ChunkBatch, GUST_GLSL, flowerGeo, onLeafAtlas, rockGeo, windy, windyBaked, windyBatch, windyStems } from "./kit.ts";
-import { WIND_DIR, WIND_GLSL } from "./wind.ts";
+import { WIND_DIR, WIND_GLSL, gustFront } from "./wind.ts";
 
 /** The shader's own wave, run here: its few lines are plain arithmetic once the types are taken off. */
 const field = (() => {
@@ -19,6 +19,10 @@ const field = (() => {
     front(x: number, z: number, t: number): number; lean(x: number, z: number, t: number, wind: number): number;
   };
 })();
+
+test("gust: what the game reads is what the plants bend to", () => {
+  for (let t = 0; t < 60; t += 0.7) for (const [x, z] of [[-9, 35], [30, 111]]) assert.ok(Math.abs(gustFront(x, z, t) - field.front(x, z, t)) < 1e-9);
+});
 
 test("gust: calm spells with clear fronts between them, all along the road to Bram's grove", () => {
   for (const [x, z] of [[4, 100], [16, 107], [30, 111], [0, 40]]) {

@@ -87,11 +87,14 @@ import { buildMeshy20 } from "./world/meshy20";
 import { heroGuard } from "./combat/hero-guard";
 import { Banners, type Banner, type BannerKind } from "./systems/banners.ts";
 import { fallView, type FallView } from "./systems/fallShot.ts";
+import { PUSH, SWEEP, introTitle, introView, type IntroView } from "./systems/introShot.ts";
 import { FallBrush } from "./systems/fallBrush.ts";
 import { toppleTurn } from "./systems/fallClear.ts";
 import { bodyMiddle, bossOnScreen } from "./systems/fallSeen.ts";
 import { buildBirchGroves } from "./world/birch_groves";
 import type { BramRoad } from "./world/bram-road";
+import { nurseryLeaf } from "./systems/cookieSight.ts";
+import type { CookieSight } from "./world/cookie-sight";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
@@ -1145,6 +1148,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** the camera leaves the shoulder to show a boss as it wakes */
   const INTRO_CAM = 3.2;
   let introCam = 0;
+  /** Cookie and Bram are looked at from in front of the hero (systems/introShot.ts) */
+  let introFrom: (IntroView & { a: number }) | null = null;
   /** the fallen boss has the screen: the view leaves the hero for the body, and waits on it behind the prize (seconds in, seconds since it lay still, and how far the shot has let go) */
   const fallBrush = new FallBrush();
   /** Bram fights among pillars: how far his body turns as it goes down so that it lies clear of them (drawn only: where he stood is unchanged) */
@@ -2587,10 +2592,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!p) {
         p = (async () => {
           zoneLoadStage.set("castle", "chunk");
-          const [{ buildDungeon }, { Cookie }] = await Promise.all([import("./world/dungeon"), import("./play/boss")]);
+          const [{ buildDungeon }, { Cookie }, sight] = await Promise.all([import("./world/dungeon"), import("./play/boss"), import("./world/cookie-sight").catch(() => null)]);
           zoneLoadStage.set("castle", "build");
           const d = buildDungeon(mats!, world!.col, { slab: () => flags.slab, nursery: () => flags.nursery, exit: () => flags.cookie });
           dun = d;
+          cookieSight = sight?.buildCookieSight(d.root, d.exitGate, mats!.flat, world!.col, {
+            part: () => audio.bell(0.14, 392),
+            lantern: (x, y, z) => { sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }); audio.bell(0.12, 523); },
+          }) ?? null;
           d.root.visible = P.zone === "castle";
           tagRest(d.root, "prop");
           scene.add(own(d.root, "castle"));
@@ -2907,6 +2916,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ The Second Bell (world/second-bell.ts)
   let secondBell: SecondBell | null = null;
   let bramRoad: BramRoad | null = null;
+  let cookieSight: CookieSight | null = null;
   const beatLived = (id: string) => !!codex.sb?.includes(id);
   const liveBeat = (id: string) => {
     if (beatLived(id)) return;
@@ -6366,14 +6376,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const bx = introBoss.x;
       const bz = introBoss.z;
       const size = introBoss.def.r ? Math.min(3.2, 1.6 + introBoss.def.r * 0.12) : 2;
-      const a0 = Math.atan2(P.x - bx, P.z - bz) + (u - 0.5) * 0.7;
-      const rad = size * 2.6 - u * 0.8;
+      const f = introFrom;
+      const a0 = f ? f.a + f.side + (u - 0.5) * 2 * SWEEP : Math.atan2(P.x - bx, P.z - bz) + (u - 0.5) * 0.7;
+      const rad = f ? f.rad - u * PUSH : size * 2.6 - u * 0.8;
       const ix = bx + Math.sin(a0) * rad;
       const iz = bz + Math.cos(a0) * rad;
       const iy = Math.max(groundAt(ix, iz) + 0.6, introBoss.y + size * 0.45);
       const here = camera.position.clone();
       camera.position.set(here.x + (ix - here.x) * e, here.y + (iy - here.y) * e, here.z + (iz - here.z) * e);
-      camera.lookAt(x + (bx - x) * e, camTgt.y + (introBoss.y + size * 0.85 - camTgt.y) * e, z + (bz - z) * e);
+      camera.lookAt(x + (bx - x) * e, camTgt.y + (introBoss.y + size * (f ? 0.72 : 0.85) - camTgt.y) * e, z + (bz - z) * e);
     } else introCam = 0;
     if (fallShot) {
       const f = fallShot;
@@ -7109,6 +7120,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (d < 14) tb.rotation.z = 0.15 + Math.sin(t * 9 + tb.position.x) * 0.04 * (1 - d / 14);
       }
     }
+    cookieSight?.update(dt, { here: P.zone === "castle" && mode !== "loading", down: flags.cookie, free: mode === "play" && !fallShot, still: reducedMotion.matches, z: P.z, eye: camera.position });
     // the dungeon puzzle
     if (dun) {
       const wp = dun.weight.position;
@@ -7125,6 +7137,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       dun.slab.position.y += ((flags.slab ? 9.2 : 3.1) - dun.slab.position.y) * Math.min(1, dt * 1.5);
       dun.plate.position.y = flags.slab ? 0.0 : 0.06;
       dun.nurseryDoor.rotation.y += ((flags.nursery ? -1.6 : 0) - dun.nurseryDoor.rotation.y) * Math.min(1, dt * 2);
+      // it swings on its edge, back against the passage wall, not on its middle in the way of what lies beyond
+      const swung = nurseryLeaf(dun.nurseryDoor.rotation.y);
+      dun.nurseryDoor.position.set(swung.x, 0, swung.z);
       dun.exitGate.position.y += ((flags.cookie ? 6.5 : 0) - dun.exitGate.position.y) * Math.min(1, dt * 1.2);
       // marked floor tiles
       if (P.zone === "castle" && mode === "play") {
@@ -7213,8 +7228,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         audio.bell(0.2, 523);
         placeAt = performance.now();
         placeBoss = true;
-        placeName = zb.def.name;
-        placeSub = zb.def.title;
+        [placeName, placeSub] = introTitle(zb.def.id) ?? [zb.def.name, zb.def.title];
+        const toHero = Math.atan2(P.x - zb.x, P.z - zb.z);
+        introFrom = introTitle(zb.def.id) ? { a: toHero, ...introView((x, z, pad) => env.col.hit(x, z, pad), zb.x, zb.z, toHero, Math.hypot(P.x - zb.x, P.z - zb.z), camera.aspect < 0.8 ? 7 : 5.8) } : null;
+        flushTips();
       }
       if (zb.st === "dying" && lastBossSt !== "dying" && lastBossSt !== "dead" && !P.dead && Math.hypot(P.x - zb.x, P.z - zb.z) < 30) bossFell(zb);
       lastBossSt = zb.st;
@@ -8895,9 +8912,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
   function tipBlocked() {
-    // a fallen boss has the picture: a hint keeps until the view is back on the hero
-    return !!fallShot || compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
+    // a boss that is met, shows its first blow or falls has the picture: a hint keeps until it is over
+    return bossHasView() || compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
   }
+  const bossHasView = () => !!fallShot || introCam > 0 || !!zoneBoss()?.showing;
   function flushTips() {
     const blocked = tipBlocked();
     if (blocked && tip) {
@@ -8905,7 +8923,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       tip = null;
       push();
     }
-    if (tip || fallShot) return;
+    if (tip || bossHasView()) return;
     if (pausedTip) {
       if (blocked) return;
       tip = { ...pausedTip, at: performance.now() };
@@ -10130,6 +10148,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return b ? bossHit(b, dmg, true, false) : 0;
     },
     bramRoad: () => bramRoad?.state() ?? null,
+    cookieSight: () => cookieSight?.state() ?? null,
     /** where a boss's body stands on this screen (0..1 across and down), or null when it is not in the picture; `ray` also asks what is drawn in front of it, and how much of the picture its body fills and how much of the body, and of what is round its head, nothing but the ground covers (percent, slow; null: ask again) */
     bossOnScreen: (id: string, ray = false) => {
       const b = bosses.get(id);

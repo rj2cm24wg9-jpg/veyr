@@ -22,7 +22,7 @@ const HALF = 0.45;
 const AIRY = 0.95;
 
 /** Solid anywhere within `r`: the colliders answer for one grid cell at a time, so a wide pad alone misses the next cell's. */
-function near(hit: Solid, x: number, z: number, r: number) {
+export function near(hit: Solid, x: number, z: number, r: number) {
   if (hit(x, z, 0.3)) return true;
   for (let k = 0; k < 8; k++) if (hit(x + Math.sin((k * Math.PI) / 4) * r, z + Math.cos((k * Math.PI) / 4) * r, 0.1)) return true;
   return false;
@@ -36,7 +36,7 @@ function clear(hit: Solid, x0: number, z0: number, x1: number, z1: number, short
 }
 
 /** How much of a place about as wide as a head can be seen: 0 to 3. */
-function sees(hit: Solid, x0: number, z0: number, x1: number, z1: number, short: number, half = HALF) {
+export function sees(hit: Solid, x0: number, z0: number, x1: number, z1: number, short: number, half = HALF) {
   const len = Math.hypot(x1 - x0, z1 - z0) || 1;
   const ax = ((z1 - z0) / len) * half, az = (-(x1 - x0) / len) * half;
   let n = 0;

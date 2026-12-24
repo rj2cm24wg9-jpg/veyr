@@ -44,3 +44,12 @@
 - Licence: CC0 1.0, from the same pack as the copper lantern above (the file's own mesh and material names match it: `HalloweenBits`).
 - Changed by `web/scripts/assets/build-bramlantern.py` (Blender 5.3): texture dropped, repainted on the vertices as oak and iron, foot
   stones and a separate paw board modelled and added, then packed by the same script. 668 and 132 triangles, no textures.
+
+## The toy theatre at Cookie's courtyard
+
+- File: `castle_prop_cookiearch_a.glb`. Sources: the proscenium arch frame, the open house tabs and the house lighting bracket of
+  "Theatre Stage and Backstage" by 3dassets.dev, in the owner's Drive library as `3dassets_theatre-stage-and-backstage-glb.zip`
+  (Drive id `1-P1LENUo2VFcwOHRBYRBnM0wmYLXnbV6`).
+- Licence: CC0 1.0, as for the maker's other packs already in the register. The archive itself carries no licence file.
+- Changed by `web/scripts/assets/build-cookiearch.py` (Blender 5.3): resized to the passage, plain colours repainted on the vertices as
+  velvet, gilt and oak. Cookie's face, the two carpets and the paw on the far gate are modelled there. No textures.

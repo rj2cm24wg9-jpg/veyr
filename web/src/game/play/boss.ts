@@ -5,7 +5,7 @@ import type { Decal } from "../engine/fx";
 import { Poser, buildCookie, characterMaterial, poseCookie, type CookieAction, type Rig } from "../engine/rig";
 import { BOSSES } from "../data/bosses.ts";
 import { Pressure } from "../data/bosstune.ts";
-import { cookieBeam, cookieBeamHits, cookieFinale, cookieNextPhase, cookiePeck, cookiePeckHits, cookieToyLimit } from "../data/cookieFight.ts";
+import { cookieBeam, cookieBeamHits, cookieFinale, cookieFirst, cookieNextPhase, cookiePeck, cookiePeckHits, cookiePeckMark, cookieToyLimit, isFirstTell } from "../data/cookieFight.ts";
 import type { Boss, BossEnv } from "./bossapi";
 import { ThreatTable } from "../systems/net/events";
 import { DUN } from "../world/layout";
@@ -87,6 +87,11 @@ export class Cookie implements Boss {
   onBox = false;
   deadT = 0;
   boxRate = 1;
+  /** seconds left in which the only blow he has is the first, shown slowly (data/cookieFight.ts) */
+  private first = 0;
+  private warned = false;
+  /** seconds left in which he is still being met: hints keep out of the way until his first blow has been shown */
+  private meeting = 0;
   staggerCount = 0;
   /** true on clients that do not run the world */
   puppet = false;
@@ -119,6 +124,26 @@ export class Cookie implements Boss {
     this.blockMats = blockMats;
     parent.add(this.rig.group);
     this.place();
+  }
+
+  get showing() {
+    return (this.meeting > 0 && !this.warned) || (this.st === "pecktell" && isFirstTell(this.dur));
+  }
+
+  /** The first blow, as it is shown: the mark on the floor, a word over his head, and his coat reddening as it comes. */
+  private showPeck(k: number) {
+    const slow = isFirstTell(this.dur);
+    this.decal?.show(1, this.x, 0, this.z, cookiePeckMark(this.yaw), cookiePeck.reach, k, { half: cookiePeck.half });
+    if (!slow) return;
+    if (!this.warned) {
+      this.warned = true;
+      this.env.floater("Step aside!", this.x, 3, this.z, "crit");
+      this.sfx.charge();
+    }
+    if (this.flash <= 0) {
+      this.mat.emissive.setHex(0xff7a30);
+      this.mat.emissiveIntensity = 0.35 * k;
+    }
   }
 
   get adds() {
@@ -175,6 +200,8 @@ export class Cookie implements Boss {
     this.spinV = 0;
     this.rig.group.visible = true;
     this.boxRate = 1;
+    this.first = this.meeting = 0;
+    this.warned = false;
     this.place();
   }
 
@@ -207,6 +234,12 @@ export class Cookie implements Boss {
     if (this.st !== "dormant") return;
     this.st = "intro";
     this.t = this.dur = 3.2;
+    this.meet();
+  }
+
+  private meet() {
+    this.warned = false;
+    this.meeting = 3.2 + cookieFirst.wait;
   }
 
   private go(st: St, dur: number) {
@@ -380,6 +413,7 @@ export class Cookie implements Boss {
   /** Sounds and shapes when a puppet changes state. */
   private puppetEnter(st: St, prev: St) {
     const env = this.env;
+    if (st === "intro") this.meet();
     if (TELLS.includes(prev)) {
       env.decals.release(this.decal);
       this.decal = null;
@@ -444,6 +478,7 @@ export class Cookie implements Boss {
     }
     if (this.st === "dead") return;
     this.t -= dt;
+    this.meeting -= dt;
     if (this.net) {
       const k = Math.min(1, dt * 9);
       this.x += (this.net.x - this.x) * k;
@@ -467,7 +502,7 @@ export class Cookie implements Boss {
         break;
       case "pecktell":
         action = "pecktell";
-        this.decal?.show(1, this.x, 0, this.z, this.yaw, cookiePeck.reach, k, { half: cookiePeck.half });
+        this.showPeck(k);
         break;
       case "peck":
         action = "peck";
@@ -651,6 +686,7 @@ export class Cookie implements Boss {
     }
     if (this.st === "dead") return;
     this.t -= dt;
+    this.meeting -= dt;
     const d = Math.hypot(p.x - this.x, p.z - this.z);
     const k = 1 - Math.max(0, this.t) / this.dur;
     let action: CookieAction = "idle";
@@ -689,7 +725,9 @@ export class Cookie implements Boss {
         this.faceTo(p.x, p.z, 2, dt);
         this.musicLid.rotation.x = -1.9 + Math.sin(env.time * 3) * 0.05;
         if (this.t <= 0) {
-          this.callToys(1.4);
+          this.first = cookieFirst.wait;
+          this.recover(0);
+          this.cd = this.callCd = 0;
         }
         break;
       case "idle":
@@ -704,7 +742,14 @@ export class Cookie implements Boss {
           this.go("perch", 0.5);
           break;
         }
-        if (this.cd <= 0) {
+        if (this.first > 0) {
+          this.first = this.phaseN > 1 ? 0 : this.first - dt;
+          if (d < 3.4) {
+            this.first = 0;
+            this.go("pecktell", cookieFirst.tell);
+            this.decal = env.decals.get();
+          }
+        } else if (this.cd <= 0) {
           if (this.callCd <= 0 && alive < cookieToyLimit(this.env.party?.("cookie") ?? this.press.party)) {
             this.callToys(1.4);
           } else if (this.phaseN >= 2 && d < 6 && rng() < 0.55) {
@@ -735,7 +780,7 @@ export class Cookie implements Boss {
       case "pecktell":
         action = "pecktell";
         if (k < cookiePeck.lockAt) this.faceTo(p.x, p.z, 4, dt);
-        this.decal?.show(1, this.x, 0, this.z, this.yaw, cookiePeck.reach, k, { half: cookiePeck.half });
+        this.showPeck(k);
         if (this.t <= 0) {
           env.decals.release(this.decal);
           this.decal = null;

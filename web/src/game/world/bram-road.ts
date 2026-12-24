@@ -8,10 +8,10 @@ import type { Colliders } from "./collide";
  * The lantern road from Cookie's castle to Bram's stones (systems/bramRoad.ts says where and when). Five draws at most, all
  * instanced, the same on every tier: no light, no shadow caster, no texture. None are made from beyond the wood.
  */
-const URL = "/models/over_prop_bramlantern_a.glb";
+export const LANTERN = "/models/over_prop_bramlantern_a.glb";
 const SIGHT = 85;
 /** the middle of the panes, from the foot of the post, in the model's own space */
-const PANES = { y: 1.92, z: 0.86 };
+export const PANES = { y: 1.92, z: 0.86 };
 const COLD = 0.07;
 /** what turns the panes' own amber, and the halo's, to the green of new leaves */
 const GREEN = { pane: new THREE.Color(0.42, 1.12, 1.15), halo: new THREE.Color(0.3, 1.55, 2.1), paw: new THREE.Color(0.62, 1.08, 0.66) };
@@ -19,7 +19,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 /** the board hangs lower and larger than it was made, to be read from up the road */
 const PLANK = { size: 1.45, drop: 0.86 };
 
-function plain(m: THREE.Mesh): THREE.BufferGeometry {
+export function plain(m: THREE.Mesh): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry(), n = m.geometry.attributes.position.count;
   for (const k of ["position", "normal", "color"]) { // unpacked: the model is quantised, each part to its own range
     const from = m.geometry.attributes[k], a = new Float32Array(n * 3);
@@ -31,7 +31,7 @@ function plain(m: THREE.Mesh): THREE.BufferGeometry {
 }
 
 /** Three crossed discs, bright in the middle and gone at the rim: a halo from any side. */
-function halo(): THREE.BufferGeometry {
+export function halo(): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], N = 14, R = 0.85;
   for (let k = 0; k < 3; k++) {
     const c = Math.cos((k * Math.PI) / 3), s = Math.sin((k * Math.PI) / 3);
@@ -92,7 +92,7 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
     panes.instanceColor!.needsUpdate = glow.instanceColor!.needsUpdate = true;
     glow.visible = since !== null;
   };
-  void loadModel(URL).then((t) => {
+  void loadModel(LANTERN).then((t) => {
     t.scene.updateMatrixWorld(true);
     t.scene.traverse((o) => {
       const m = o as THREE.Mesh;

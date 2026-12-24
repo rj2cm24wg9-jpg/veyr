@@ -1,4 +1,12 @@
 export const cookiePeck = { tell: 0.95, lockAt: 0.45, reach: 3.6, half: 0.8 } as const;
+/** Which way the peck's mark is laid on the floor: the cone of engine/fx.ts opens behind the yaw it is given. */
+export const cookiePeckMark = (yaw: number) => yaw + Math.PI;
+/**
+ * His first blow of a fight, always the peck, before any toy is called: held for longer, so that a new player sees the mark on
+ * the floor, reads it and steps out. `wait`: how long he walks after someone who keeps away before he goes on to the rest.
+ */
+export const cookieFirst = { tell: 1.7, wait: 7 } as const;
+export const isFirstTell = (tell: number) => tell > (cookiePeck.tell + cookieFirst.tell) / 2;
 export const cookieBeam = { reach: 22, half: 0.95 } as const;
 
 export function cookiePeckHits(x: number, z: number, yaw: number): boolean {

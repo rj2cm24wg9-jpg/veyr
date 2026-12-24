@@ -49,6 +49,44 @@ describe("the market over a reload", () => {
     assert.equal(stall().hold("wpn_stone_pick", 1, 23), null);
     assert.ok(stall().hold("wpn_stone_pick", 1, 7));
   });
+  it("remembers what was sold back to him", () => {
+    stall().sold("wpn_stone_pick", 1, 10);
+    stall().bought("wpn_stone_pick", 1, 10);
+    assert.ok(stall().hold("wpn_stone_pick", 1, 11));
+  });
+  it("still says restocked after a reload, and not once it lapses or the note is spoiled", () => {
+    stall().sold("wpn_stone_pick", 1, 10);
+    stall().bought("wpn_stone_pick", 1, 10);
+    assert.equal(stall().tail("wpn_stone_pick"), " · restocked · 1\u00a0on\u00a0counter");
+    const key = "veyrmarch.market.ann", spoiled = JSON.parse(store.get(key)!);
+    spoiled.stall.v.back = { wpn_stone_pick: 7, wpn_hunting_bow: "1" };
+    store.set(key, JSON.stringify(spoiled));
+    assert.equal(stall().tail("wpn_stone_pick"), " · 1\u00a0left");
+    stall().sold("wpn_stone_pick", 1, 10);
+    stall().bought("wpn_stone_pick", 1, 10);
+    age(AWAY_MS + 1000);
+    assert.equal(stall().tail("wpn_stone_pick"), " · 1\u00a0left");
+  });
+  it("does not let one character's clock fill another's counter", () => {
+    as("bea");
+    const hers = stall();
+    hers.sold("wpn_stone_pick", 1, 10);
+    hers.sold("wpn_hunting_bow", 1, 10);
+    hers.bought("wpn_hunting_bow", 1, 10);
+    as("ann");
+    const s = stall();
+    s.tick(5);
+    as("bea"); // the same tab, and the game's clock is the first thing to hear of it
+    s.tick(10.1);
+    assert.equal(s.left.wpn_stone_pick, 0);
+    assert.equal(s.tail("wpn_hunting_bow"), " · restocked · 1\u00a0on\u00a0counter");
+  });
+  it("keeps the chalkboard's item over a reload", () => {
+    const s = stall();
+    s.sold("mat_fibre", 1); s.sold("wpn_stone_pick", 1);
+    s.bought("wpn_stone_pick", 1); s.bought("mat_fibre", 1);
+    assert.equal(stall().latest(), "mat_fibre");
+  });
   it("is one character's own", () => {
     act(round(), 0);
     stall().sold("mat_fibre", 1);

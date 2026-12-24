@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PLAY_ITEMS } from "../data/items.ts";
 import { boxUV } from "../engine/kit.ts";
 import { PUSH, Tumble, axes, type Body, type Kind, type Pusher, type Q, type V } from "../systems/tumble.ts";
 import type { Box, Circle, Colliders } from "./collide.ts";
@@ -17,6 +18,9 @@ import type { Ctx } from "./props.ts";
  *
  * Dodge into one and it is climbed instead: a crate, a barrel on its end, or a stack of the two. From the top of a barrel
  * on a crate, and from nothing lower, the smith's fuel loft is in reach, with a crate up there to be shoved down.
+ *
+ * Strike one and it takes the blow where it lands: a crate skids and turns, a barrel goes over and rolls, a stack loses its
+ * top. A mace sends it further than a knife does, a heavy blow further than a light one. Whoever struck it is its keeper.
  *
  * The yard says so itself: somebody has chalked a crate, a barrel and an arrow on the loft's boards, beside a ladder whose
  * foot has gone and whose rungs begin where that stack leaves off. Barrels are chalked with which way is up, and worn pale
@@ -53,6 +57,9 @@ const reach = (b: Body, x: number, y: number, z: number) => {
   return k.shape === "crate" ? (a[0] + a[1] + a[2]) * k.half : a[1] * k.half + Math.sqrt(Math.max(0, 1 - a[1] * a[1])) * k.r;
 };
 const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
+/** A blow, in newton seconds: how hard for each kind of weapon, how far past its own length it lands on wood, how wide, and how high above the feet; and the most speed it can lend. */
+const BLOW = { push: 62, heavy: 1.75, far: 0.35, arc: 0.95, wide: 1.4, high: 1.1, most: 5 };
+const WEIGHT: Record<string, number> = { fists: 0.5, dagger: 0.6, pick: 1, sword: 1, spear: 1, staff: 0.85, axe: 1.25, mace: 1.5, greatsword: 1.6 };
 /** How long one leans on a stack before it starts to go. */
 const PRESS = 0.3;
 const BEAT = 4, ORPHAN = 1.3, TICK = 0.1;
@@ -143,8 +150,8 @@ const loftParts = (y: number): Part[] => {
 };
 
 type Pose = { p: V; q: Q };
-/** This player as the game keeps them: `y` is theirs to be stood on things by, and a dodge into something is a climb. */
-export type Walker = { x: number; y: number; z: number; vx?: number; vz?: number; action?: string; dodgeX?: number; dodgeZ?: number };
+/** This player as the game keeps them: `y` is theirs to be stood on things by, a dodge into something is a climb, and `hitDone` turns true as a swing of `main` lands. */
+export type Walker = { x: number; y: number; z: number; vx?: number; vz?: number; action?: string; dodgeX?: number; dodgeZ?: number; yaw?: number; main?: string; hitDone?: boolean };
 /** Something that can be stood on: a prop's number, or -1 for the loft. */
 type Top = { on: number; x: number; z: number; y: number; hx: number; hz: number; c: number; s: number; round: boolean };
 /** Who works one of them out, and how fresh that is. `goal` is where its keeper last said it was, `left` how long since they had a shoulder to it. */
@@ -195,6 +202,8 @@ export class YardProps {
   /** Was brought to a stand last frame, so that what speed they have is only the start of what they mean. */
   private stopped = false;
   private dt = 0;
+  /** Whether a swing is on its way. */
+  private swung = false;
   private loft: number;
   private loud = 0;
   private lastHit = 0;
@@ -548,6 +557,48 @@ export class YardProps {
     this.at.z = me.z;
     if (was !== (this.aloft || !!this.climb)) this.block();
   }
+  /** As this player's swing lands: what it lands on is sent off. */
+  private strike(me: Walker, id: string) {
+    const act = me.action ?? "", heavy = act === "heavy", due = this.swung;
+    this.swung = (heavy || act.startsWith("light")) && me.hitDone === false;
+    if (!due || this.swung || !me.hitDone || !(heavy || act.startsWith("light")) || this.climb) return;
+    const arm = PLAY_ITEMS[me.main ?? "wpn_fists"] ?? PLAY_ITEMS.wpn_fists, weight = WEIGHT[arm.family ?? "fists"];
+    if (!weight) return; // a bow's arrow is not in the hand
+    const { bodies } = this.tumble, yaw = me.yaw ?? 0, fx = Math.sin(yaw), fz = Math.cos(yaw), level = me.y + BLOW.high, on = this.aloft && this.stood && this.stood.on >= 0 ? bodies[this.stood.on] : null;
+    const found: { i: number; score: number; ux: number; uz: number; y: number }[] = [];
+    bodies.forEach((b, i) => {
+      const tall = reach(b, 0, 1, 0), dx = b.p[0] - me.x, dz = b.p[2] - me.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+      if (this.lift?.i === i || b.p[1] + tall < me.y + 0.1 || b.p[1] - tall > me.y + 1.9) return;
+      if (on && b.p[1] <= on.p[1] + 0.05 && Math.hypot(b.p[0] - on.p[0], b.p[2] - on.p[2]) < 0.6) return; // what they stand on
+      const gap = d - reach(b, ux, 0, uz), off = Math.acos(Math.max(-1, Math.min(1, ux * fx + uz * fz)));
+      if (gap > (arm.range ?? 1.2) + BLOW.far || (off > (heavy ? BLOW.wide : BLOW.arc) && gap > 0.15) || off > 1.8) return;
+      // not through the loft
+      if (level < this.loft && [0.25, 0.5, 0.75].some((k) => this.inLoft(me.x + dx * k, me.z + dz * k))) return;
+      const y = Math.min(b.p[1] + tall * 0.8, Math.max(b.p[1] - tall * 0.6, level));
+      found.push({ i, score: Math.max(0, gap) + off * 0.8 + Math.abs(level - y) * 1.5, ux, uz, y });
+    });
+    found.sort((a, b) => a.score - b.score);
+    // a light blow is spent on the first thing it meets, a heavy one goes on through
+    found.slice(0, heavy ? 3 : 1).forEach(({ i, ux, uz, y }, k) => {
+      this.take(i, id);
+      const b = bodies[i], kind = b.kind, m = kind.mass, side = act === "light2" ? -0.3 : 0.3;
+      const j = Math.min(BLOW.push * weight * (heavy ? BLOW.heavy : act === "light3" ? 1.25 : 1) * (k ? 0.5 : 1), BLOW.most * m);
+      // mostly the way they face, somewhat away from them, and a little across with the swing
+      let x = fx * 0.7 + ux * 0.5 + fz * side, z = fz * 0.7 + uz * 0.5 - fx * side;
+      const l = Math.hypot(x, z) || 1;
+      x /= l; z /= l;
+      const J: V = [x * j, 0.16 * j, z * j], out = reach(b, ux, 0, uz) * 0.8, r: V = [-ux * out + fz * side * -0.4, y - b.p[1], -uz * out - fx * side * -0.4];
+      const T: V = [r[1] * J[2] - r[2] * J[1], r[2] * J[0] - r[0] * J[2], r[0] * J[1] - r[1] * J[0]];
+      const [tip, turn] = kind.shape === "crate" ? [(m * kind.half ** 2) / 1.5, (m * kind.half ** 2) / 1.5] : [m * (kind.r ** 2 * 0.35 + kind.half ** 2 / 3), 0.7 * m * kind.r ** 2];
+      axes(b.q).forEach((a, n) => { const w = (a[0] * T[0] + a[1] * T[1] + a[2] * T[2]) / (n === 1 ? turn : tip); for (let c = 0; c < 3; c++) b.w[c] += a[c] * w; });
+      const fast = Math.hypot(...b.w), slow = Math.min(1, 9 / (fast || 1));
+      b.w = b.w.map((v) => v * slow) as V;
+      b.v = b.v.map((v, c) => v + J[c] / m) as V;
+      if (k) return;
+      this.lastHit = 0;
+      this.hit([b.p[0] - ux * out, y, b.p[2] - uz * out], 1.6 + (j / m) * 0.5);
+    });
+  }
   /** What this player is shoving, and the crate ahead that it is up against. Once begun on, slipping round the side of it is no matter. */
   private against(mine: Pusher, to: { x: number; z: number }, ours: (i: number) => boolean) {
     const { bodies } = this.tumble;
@@ -631,6 +682,7 @@ export class YardProps {
     if (!me) { if (this.climb) { this.climb = null; this.aloft = true; } } // down, but where they were
     else if (Math.hypot(me.x - YARD_PROPS.x, me.z - YARD_PROPS.z) < YARD_PROPS.r + 3) { this.hold(me); this.stand(me, dt, id); }
     else { this.aloft = false; this.climb = this.stood = null; this.ghosts.clear(); this.at = { x: me.x, z: me.z }; }
+    if (me) this.strike(me, id); else this.swung = false;
     const who: Pusher[] = [];
     let mine: Pusher | undefined;
     const by = new Map<string, Pusher>();

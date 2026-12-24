@@ -454,7 +454,7 @@ test("yard: knocking one off and walking on does not put it straight back up", (
 class Climber {
   col = new Colliders();
   yard = new YardProps({ col: this.col, h });
-  me = { x: 0, y: 0, z: 0, vx: 0, vz: 0, action: "none", dodgeX: 0, dodgeZ: 0 };
+  me = { x: 0, y: 0, z: 0, vx: 0, vz: 0, action: "none", dodgeX: 0, dodgeZ: 0, hitDone: true };
   want: [number, number] = [0, 0];
   left = 0;
   inbox: { due: number; ev: YardEv }[] = [];
@@ -758,4 +758,85 @@ test("chalk: the ladder stops short of whoever and whatever is stacked under it,
     assert.ok(min.y > 0.65 + 0.9 && max.y <= LOFT.up, `${min.y} to ${max.y}`);
   }
   assert.equal(seen, 5);
+});
+
+/** Swings what is in the hand, facing (x, z): the blow lands a third of a second in. */
+const swing = (all: Climber[], c: Climber, x: number, z: number, main = "wpn_iron_sword", action = "light1") => {
+  Object.assign(c.me, { yaw: Math.atan2(x - c.me.x, z - c.me.z), main, action, hitDone: false });
+  play(all, 0.2);
+  Object.assign(c.me, { hitDone: true });
+  play(all, 0.3);
+  c.me.action = "none";
+};
+const went = (c: Climber, i: number, from: readonly number[]) => Math.hypot(c.yard.tumble.bodies[i].p[0] - from[0], c.yard.tumble.bodies[i].p[2] - from[2]);
+
+test("strike: a crate skids and a barrel goes over, away from whoever struck it, and both come to rest in the yard", () => {
+  for (const [i, x, z] of [[3, 12.7, 1.2], [4, 9.7, 0.4]] as const) {
+    const c = new Climber("a", x, z), from = [...c.yard.tumble.bodies[i].p], loud: number[] = [];
+    c.yard.knocked = (_, v) => loud.push(v);
+    swing([c], c, from[0], from[2], "wpn_iron_axe");
+    play([c], 6);
+    assert.ok(went(c, i, from) > 0.25, `${i} went ${went(c, i, from)}`);
+    assert.ok(loud.length > 0 && loud[0] > 0.3);
+    assert.ok(!c.yard.tumble.awake, `${i} still going`);
+    if (i === 4) assert.ok(Math.abs(axes(c.yard.tumble.bodies[4].q)[1][1]) < 0.3, "the barrel stayed up");
+  }
+});
+
+test("strike: a heavy mace sends it further than a knife, and no blow sends it far or fast enough to be lost", () => {
+  const far = (main: string, action: string) => {
+    const c = new Climber("a", 12, -1.6), b = c.yard.tumble.bodies[3];
+    Object.assign(b, { p: [12, h(12) + 0.325, -0.6], q: [0, 0, 0, 1] });
+    let fast = 0;
+    swing([c], c, 12, -0.6, main, action);
+    play([c], 3, () => { fast = Math.max(fast, Math.hypot(...b.v)); });
+    assert.ok(fast < 6 && Math.hypot(b.p[0] - YARD_PROPS.x, b.p[2] - YARD_PROPS.z) < YARD_PROPS.r, `${main}: ${fast}`);
+    return went(c, 3, [12, 0, -0.6]);
+  };
+  const knife = far("wpn_stone_knife", "light1"), sword = far("wpn_iron_sword", "light1"), mace = far("wpn_iron_mace", "heavy");
+  assert.ok(knife > 0.02 && knife < sword && sword < mace && mace < 4, `${knife} ${sword} ${mace}`);
+});
+
+test("strike: the barrel is knocked off the crate it stands on, alike for both players", () => {
+  const a = new Climber("a", 12, -1.5), b = new Climber("b", 9, -2);
+  stacked([a, b], 12, 0);
+  swing([a, b], a, 12, 0, "wpn_iron_mace", "heavy");
+  play([a, b], 9);
+  for (const c of [a, b]) assert.ok(stackAt(c)[1] - h(12) < 0.6, `${c.id}: still up at ${stackAt(c)[1]}`);
+  a.yard.tumble.bodies.forEach((o, i) => assert.ok(Math.hypot(...o.p.map((v, k) => v - b.yard.tumble.bodies[i].p[k])) < 0.02, `prop ${i} apart`));
+});
+
+test("strike: out of reach, behind, from a bow, or cut short, a swing moves nothing; one swing is one blow", () => {
+  const quiet = (x: number, z: number, tx: number, tz: number, main = "wpn_iron_sword", done = true) => {
+    const c = new Climber("a", x, z);
+    Object.assign(c.me, { yaw: Math.atan2(tx - x, tz - z), main, action: "light1", hitDone: false });
+    play([c], 0.2);
+    if (done) c.me.hitDone = true; else c.me.action = "hurt";
+    play([c], 0.4);
+    return !c.yard.claims.some((k) => k.turn);
+  };
+  assert.ok(quiet(12.7, -2, 12.7, 2.9), "out of reach");
+  assert.ok(quiet(12.7, 1.5, 12.7, -5), "behind");
+  assert.ok(quiet(12.7, 1.5, 12.7, 2.9, "wpn_hunting_bow"), "bow");
+  assert.ok(quiet(12.7, 1.5, 12.7, 2.9, "wpn_iron_sword", false), "cut short");
+  assert.ok(!quiet(12.7, 1.5, 12.7, 2.9), "and it does otherwise");
+  const c = new Climber("a", 12.7, 1.5);
+  swing([c], c, 12.7, 2.9);
+  play([c], 4);
+  const turn = c.yard.claims[3].turn;
+  Object.assign(c.me, { action: "light1", hitDone: true });
+  play([c], 1);
+  assert.equal(c.yard.claims[3].turn, turn);
+  assert.equal(c.yard.tumble.awake, false);
+});
+
+test("strike: whoever stands on a stack does not knock it from under themselves, and may strike what is beside it", () => {
+  const c = new Climber("a", 12, -1.6);
+  stacked([c], 12, 0);
+  c.dodge(0, 1);
+  play([c], 1.5);
+  assert.ok(c.up > 1.5);
+  swing([c], c, 12, 5, "wpn_iron_mace", "heavy");
+  play([c], 2);
+  assert.ok(c.up > 1.5 && Math.abs(stackAt(c)[1] - h(12) - 1.1) < 0.03, `up ${c.up}`);
 });

@@ -18,6 +18,7 @@ import { placeNoticeboard } from "./noticeboard";
 import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
+import { YardProps } from "./yard-props";
 import {
   Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, toyBlock, trough, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
@@ -64,6 +65,7 @@ export type Overworld = {
   hazeMats: THREE.Material[];
   inRiver: (x: number, z: number) => boolean;
   secondBell: SecondBellSet;
+  yard: YardProps;
   groundAt: (x: number, z: number) => number;
 };
 
@@ -130,8 +132,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   fence(ctx, [[-17.5, -19.5], [-11.5, -19.5], [-11.5, -23.5], [-17.5, -23.5], [-17.5, -19.5]]);
   fence(ctx, [[17.5, -9.5], [24, -9.5], [24, -17.5], [17.5, -17.5]]);
   for (const [x, z] of [[3.5, -18], [-1.8, -8], [3.4, 1.5], [-1.6, 13], [3.6, 22], [8, 3.5], [22, 3.2], [-6, -2]]) lamp(ctx, x, z, Math.atan2(-x, -z));
-  for (let i = 0; i < 4; i++) crate(ctx, 13.8 + (i % 2) * 0.8, 3.2 + Math.floor(i / 2) * 0.8, 0.65, i);
-  barrel(ctx, 8.6, 3.1);
+  const yard = new YardProps(ctx); // the smithy's crates and barrels, which can be pushed about
   sack(ctx, 9.4, 2.7);
   anchors.chest = new THREE.Vector3(-7.9, 0, -15.6);
   anchors.bed = new THREE.Vector3(-7.4, 0, -11.9);
@@ -1089,7 +1090,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   // ------------------------------------------------------------ finish
   for (const s of scatters) (s as Scatter | ChunkBatch).build(root);
   for (const s of grassSets) s.build(root);
-  batch.build(root);
+  yard.bind(batch.build(root));
 
   const inRiver = (x: number, z: number) => {
     if (Math.abs(x - RIVER_X) > 14) return false;
@@ -1109,6 +1110,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     root, terrain, col, cullStarterScatters, grass: grassSets, nodes, anchors,
     glows: ctx.glows, smoke: ctx.smoke, fires: ctx.fires, lamps: ctx.lamps,
     shafts, water, waterMat, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
-    inRiver, groundAt, secondBell,
+    inRiver, groundAt, secondBell, yard,
   };
 }

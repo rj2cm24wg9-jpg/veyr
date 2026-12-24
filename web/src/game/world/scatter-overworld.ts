@@ -23,15 +23,18 @@ const map = new THREE.DataTexture(tops, wide, deep, THREE.RedFormat, THREE.Float
 map.needsUpdate = true;
 const uniforms = { uClearMap: { value: map }, uClearOrigin: { value: new THREE.Vector2(x0, z0) }, uClearAny: { value: 0 } };
 
-/** Where the built cells are now. Walls and fences stand between cells and clear nothing of their own. */
-export function clearUnder(pieces: readonly Piece[], heightAt: (x: number, z: number) => number) {
+/**
+ * Where the built cells are now. Walls and fences stand between cells and clear nothing of their own. A cell with
+ * something `solid` in it (a trunk, a big rock) keeps its planting: hiding it would leave something unseen to walk into.
+ */
+export function clearUnder(pieces: readonly Piece[], heightAt: (x: number, z: number) => number, solid: (x: number, z: number) => boolean = () => false) {
   tops.fill(OPEN);
   let any = 0;
   for (const p of pieces) {
     if (BUILD[p.kind].footprint === "edge") continue;
     const at = piecePoint(p);
     const i = Math.floor((at.x - x0) / CELL), j = Math.floor((at.z - z0) / CELL);
-    if (i < 0 || j < 0 || i >= wide || j >= deep) continue;
+    if (i < 0 || j < 0 || i >= wide || j >= deep || solid(at.x, at.z)) continue;
     tops[j * wide + i] = Math.max(tops[j * wide + i], heightAt(at.x, at.z) + HEADROOM);
     any = 1;
   }
@@ -60,29 +63,37 @@ const WORLD = `#include <project_vertex>
     #endif
     cw = modelMatrix * cw;`;
 
+function teach(mat: THREE.Material, cut: boolean) {
+  if (mat.userData.clearable) return;
+  mat.userData.clearable = true;
+  const prev = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev?.call(mat, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    const head = cut ? "#include <common>\nvarying vec3 vClearW;" : `#include <common>\n${BUILT}`;
+    const body = cut ? `${WORLD}\n    vClearW = cw.xyz;\n  }` : `${WORLD}\n    if (clearedAt(cw.xyz)) gl_Position = projectionMatrix * viewMatrix * vec4(cw.x, cw.y - 100.0, cw.z, 1.0);\n  }`;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", head).replace("#include <project_vertex>", body);
+    if (cut) shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vClearW;\n${BUILT}`)
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n  if (clearedAt(vClearW)) discard;");
+  };
+  mat.customProgramCacheKey = () => `${prevKey.call(mat)}|clearable${cut ? "-cut" : ""}`;
+  mat.needsUpdate = true;
+}
+
 /**
- * Teach a planting material about built cells. Wraps what it already does (wind, paint), so call it once they are on.
- * Cut-out leaves already throw pixels away, so theirs are cut exactly at the wall. Solid blades and pebbles are sunk
- * a vertex at a time instead, which leaves the depth test alone; they are too small to show the stretch.
+ * Teach planting materials about built cells, cut exactly at the cell's edge. Each wraps what the material already
+ * does (wind, paint), so call it once those are on.
  */
 export function clearable(...materials: THREE.Material[]) {
-  for (const mat of materials) {
-    if (mat.userData.clearable) continue;
-    mat.userData.clearable = true;
-    const prev = mat.onBeforeCompile;
-    const prevKey = mat.customProgramCacheKey;
-    const cut = mat.alphaTest > 0;
-    mat.onBeforeCompile = (shader, renderer) => {
-      prev?.call(mat, shader, renderer);
-      Object.assign(shader.uniforms, uniforms);
-      const head = cut ? "#include <common>\nvarying vec3 vClearW;" : `#include <common>\n${BUILT}`;
-      const body = cut ? `${WORLD}\n    vClearW = cw.xyz;\n  }` : `${WORLD}\n    if (clearedAt(cw.xyz)) gl_Position = projectionMatrix * viewMatrix * vec4(cw.x, cw.y - 100.0, cw.z, 1.0);\n  }`;
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", head).replace("#include <project_vertex>", body);
-      if (cut) shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>\nvarying vec3 vClearW;\n${BUILT}`)
-        .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n  if (clearedAt(vClearW)) discard;");
-    };
-    mat.customProgramCacheKey = () => `${prevKey.call(mat)}|clearable${cut ? "-cut" : ""}`;
-    mat.needsUpdate = true;
-  }
+  for (const mat of materials) teach(mat, true);
+}
+
+/**
+ * The same for grass, which is solid and there is a great deal of: it is sunk a vertex at a time instead, which leaves
+ * the depth test alone. Only for blades, as anything longer would be stretched across the cell's edge.
+ */
+export function sinkable(...materials: THREE.Material[]) {
+  for (const mat of materials) teach(mat, false);
 }

@@ -12,7 +12,7 @@ import { Colliders } from "./collide";
 import { NODE_DEFS } from "../data/world";
 import { treeNodes } from "./nodes";
 import { pointInPlot } from "../systems/homestead";
-import { clearable } from "./scatter-overworld";
+import { clearable, sinkable } from "./scatter-overworld";
 import { placeLoopMark } from "./loop-mark";
 import { placeNoticeboard } from "./noticeboard";
 import {
@@ -154,7 +154,8 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const clutter = new ChunkBatch(64, 120);
   clutter.cat = "prop";
   scatters.push(forest, clutter);
-  clearable(M.foliage, M.clutter, M.grass, M.fern, M.wheat);
+  clearable(M.foliage, M.clutter, M.fern, M.wheat);
+  sinkable(M.grass);
   const treeGeos: Record<string, ReturnType<typeof treeGeo>[]> = {};
   for (const k of kinds) treeGeos[k] = [0, 1].map((v) => treeGeo(k, v + 1));
   const sway = (k: TreeKind) => ({ from: k === "pine" ? 6 : k === "young" ? 2 : 5, scale: 10 });

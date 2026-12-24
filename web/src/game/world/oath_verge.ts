@@ -3,6 +3,7 @@ import { distToPolyline, rng } from "../engine/noise";
 import { fernGeo } from "../engine/kit";
 import { fernMaterial } from "../engine/materials";
 import { tag } from "../engine/tag";
+import { clearable } from "./scatter-overworld";
 import { CLEARINGS, PATH_MAIN, PATH_SHRINE } from "./layout";
 
 /**
@@ -44,6 +45,7 @@ export function buildOathVerge(parent: THREE.Object3D, groundAt: (x: number, z: 
   const mesh = new THREE.InstancedMesh(fernGeo(), fernMaterial(), ferns.length);
   mesh.name = "oath-verge";
   mesh.receiveShadow = true;
+  clearable(mesh.material);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
   ferns.forEach((f, i) => mesh.setMatrixAt(i, m.compose(p.set(f.x - cx, groundAt(f.x, f.z) - cy - 0.04, f.z - cz), q.setFromAxisAngle(up, f.yaw), s.setScalar(f.size))));
   mesh.computeBoundingSphere();

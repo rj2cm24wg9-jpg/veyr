@@ -182,8 +182,9 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     refresh(plot: Homestead, enabled: boolean) {
       active = enabled;
       root.visible = enabled;
-      clearUnder(enabled ? plot.pieces : [], groundAt);
       col.drop("homestead");
+      // after the drop: only the world's own solids keep their cell planted, not the walls just taken down
+      clearUnder(enabled ? plot.pieces : [], groundAt, (x, z) => col.occupiesCell(x, z));
       for (const batch of batches.values()) { batch.mesh.count = 0; batch.pieces = []; }
       floorCells.clear();
       woodDecks.clear();

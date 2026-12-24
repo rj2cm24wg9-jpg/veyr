@@ -196,7 +196,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {spare ? (
                 <button type="button" className="vm-mbtn primary vm-craft-go vm-craft-equip" onClick={() => api.equip(spare.uid)}>{PLAY_ITEMS[sel.c.out]?.kind === "armour" ? "Wear it" : "Equip"}</button>
               ) : (
-                <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => void craft(sel.c.id, n)}>
+                <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => { setSelKey(sel.key); void craft(sel.c.id, n); }}>
                   {busy ? "Crafting…" : n > 1 ? `Craft ${n}` : "Craft"}
                 </button>
               )}

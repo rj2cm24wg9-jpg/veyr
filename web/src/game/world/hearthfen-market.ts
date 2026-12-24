@@ -8,7 +8,7 @@ import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
 import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
-import { BOARD_FACES, buildBoard, buildTags, corrinStock, groundBoards, postBoards } from "./hearthfen-stock.ts";
+import { BOARD_FACES, buildBoard, BOARD, buildTags, corrinStock, groundBoards, postBoards } from "./hearthfen-stock.ts";
 import { SWAY_REACH, Sway, buildSway, type Hung } from "./hearthfen-sway.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
@@ -170,6 +170,13 @@ export function lantern(ctx: Ctx, m: Matrix4, x: number, y: number, z: number) {
   byHand(p);
 }
 
+/** Where a pair of the low boards stands, seen from above. */
+const footprint = (pair: Matrix4[]) => {
+  const at = new Vector3(BOARD.x, BOARD.y, BOARD.z).applyMatrix4(pair[0]), along = new Vector3().setFromMatrixColumn(pair[0], 0);
+  return { x: at.x, z: at.z, w: BOARD.w * along.length(), d: 0.26, yaw: Math.atan2(-along.z, along.x) };
+};
+const tradePost = (ctx: Ctx) => { const [x, z, yaw] = SIGNS.find((s) => s[3] === "trade")!; return frame(ctx, { x, z, yaw }); };
+
 /** Builds the stall, the noticeboard, the barrow and the pennants between them. `covers` is true where they stand, so no grass grows through them. */
 export function buildMarket(ctx: Ctx) {
   const low = lowTier();
@@ -209,7 +216,9 @@ export function buildMarket(ctx: Ctx) {
     }
   }
 
-  const feet = spots.map(([key]) => MARKET[key]);
+  const low2 = [postBoards(tradePost(ctx)), groundBoards(stall)].map(footprint);
+  for (const s of low2) ctx.col.box(s.x, s.z, s.w, s.d, s.yaw);
+  const feet = [...spots.map(([key]) => MARKET[key]), ...low2];
   const covers = (x: number, z: number) => flags.covers(x, z) || feet.some((s) => {
     const dx = x - s.x, dz = z - s.z, c = Math.cos(s.yaw), i = Math.sin(s.yaw);
     return Math.abs(dx * c - dz * i) < s.w / 2 + 0.25 && Math.abs(dx * i + dz * c) < s.d / 2 + 0.25;
@@ -260,7 +269,7 @@ export function buildSigns(ctx: Ctx) {
   const dot = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const;
   const apples = buildWindfall((m) => unpackMarket(m, lowTier()), dot, ctx.h, frame(ctx, MARKET.barrow), frame(ctx, MARKET.stall), windfall, [THANK_YOU[0] / SHEET.w, 1 - (THANK_YOU[1] + THANK_YOU[3]) / SHEET.h, THANK_YOU[2] / SHEET.w, THANK_YOU[3] / SHEET.h]);
   // the chalkboard facing the counter's customers, then the same words under the market post and right of the stall
-  const chalkAt = frame(ctx, MARKET.stall), [px, pz, pyaw] = SIGNS.find((s) => s[3] === "trade")!, chalk = [chalkAt, ...postBoards(frame(ctx, { x: px, z: pz, yaw: pyaw })), ...groundBoards(chalkAt)].map((on, i) =>
+  const chalkAt = frame(ctx, MARKET.stall), chalk = [chalkAt, ...postBoards(tradePost(ctx)), ...groundBoards(chalkAt)].map((on, i) =>
     buildBoard([CHALK[0] / SHEET.w, 1 - (CHALK[1] + CHALK[3]) / SHEET.h, CHALK[2] / SHEET.w, CHALK[3] / SHEET.h], dot, on, corrinStock, i === 0));
   parts.push(...chalk.map((c) => c.geo), apples.geo);
   const tags = buildTags([SOLD[0] / SHEET.w, 1 - (SOLD[1] + SOLD[3]) / SHEET.h, SOLD[2] / SHEET.w, SOLD[3] / SHEET.h], frame(ctx, MARKET.stall), closingOf(ctx));

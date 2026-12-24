@@ -51,6 +51,7 @@ describe("Hearthfen market", () => {
     for (let z = -26; z < 4; z += 0.5) assert.ok(free(1.4, z, 0.8), `road at ${z}`);
     const shop = SHOPS.find((s) => s.id === "hf_corrin")!;
     assert.ok(free(shop.x, shop.z));
+    for (const [x, z] of [[3.9, -8.1], [5.83, -1.27]]) assert.ok(!free(x, z, 0.1), "the low boards are solid");
     const npcs = readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8");
     const stops = [...npcs.matchAll(/\{ x: (-?[\d.]+), z: (-?[\d.]+), wait/g)].map((m) => [+m[1], +m[2]]);
     assert.ok(stops.length > 20);
@@ -61,6 +62,7 @@ describe("Hearthfen market", () => {
     const { market } = build();
     for (const s of Object.values(MARKET)) assert.ok(market.covers(s.x, s.z));
     assert.ok(!market.covers(1.4, -12));
+    for (const [x, z] of [[3.9, -8.1], [5.83, -1.27]]) assert.ok(market.covers(x, z), "no grass through the low boards");
   });
 
   it("keeps every paper on the planks, on its own part of the sheet, and off its neighbours", () => {

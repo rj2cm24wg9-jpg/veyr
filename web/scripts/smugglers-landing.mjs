@@ -1,22 +1,22 @@
 // The Smugglers' Cut on foot from the mouth: along the lantern cable to the far landing, the lift's warning and drop, the tally board, the journal page and a page reload, on a production build:
-// node --experimental-strip-types scripts/smugglers-landing.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on)
+// node --experimental-strip-types scripts/smugglers-landing.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for a 1280 x 720 window with keys; --from landing to start at the gallery)
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
-import { CAVE_SKETCHES, CUT_LIFT, CUT_TALLY, CUT_WAY } from "../src/game/data/caveSketch.ts";
+import { CAVE_SKETCHES, CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY } from "../src/game/data/caveSketch.ts";
 
 const out = arg("out", "scripts/mp/.build/smugglers-landing");
 mkdirSync(out, { recursive: true });
-const t0 = Date.now();
-const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: +arg("w", 844), height: +arg("h", 390), quality: "low", touch: true, query: "?bench=1&seed=7&tier=low" });
+const t0 = Date.now(), desktop = arg("desktop", "") === "1";
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: desktop ? 1280 : 844, height: desktop ? 720 : 390, quality: "low", touch: !desktop, query: "?bench=1&seed=7&tier=low" });
 const { V, page } = h;
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${ok ? "ok  " : "FAIL"} ${what}`); };
 const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
 const sketch = CAVE_SKETCHES.find((s) => s.id === "farlanding"), c = CAVE_BY_ID[sketch.cave];
 const { X, SWORD, state, local, fights, awake, walk, journal, resume } = caveWalker(h, c.id, shot);
-const says = (t) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout: 15_000 }).then(() => true, () => false);
+const says = (t, timeout = 15_000) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout }).then(() => true, () => false);
 const look = async (x, z) => { const [a, b] = await local(); await V("face", Math.atan2(x - a, z - b), 0.05); };
 const budget = async (where) => {
   const p = (await V("benchFrame")).passes;
@@ -29,22 +29,26 @@ try {
   await V("wield", SWORD);
   await V("loadZone", c.id);
   for (let k = 0; k < 2; k++) { await V("teleport", X, 3, c.id); await V("soloPlace"); await h.settle(3); }
+  const near = arg("from", "") === "landing";
+  if (near) { await V("teleport", X - 0.9, 67.6, c.id); await V("soloPlace"); await h.settle(3); }
   await V("face", 0, 0.05);
   await V("heal");
   fights.max = (await state()).hp;
   await V("god", false);
   await page.waitForTimeout(2500);
-  await shot("0-mouth");
-  await budget("at the mouth");
-  check(await walk(CUT_WAY.slice(1, 3)), "down the cable to the first hall");
-  await look(CUT_WAY[3][0], CUT_WAY[3][1]); await page.waitForTimeout(1200);
-  await shot("1-first-sign");
-  check(await walk(CUT_WAY.slice(3, 5)), "past the first sign to the Old Workings");
-  await look(CUT_WAY[5][0], CUT_WAY[5][1]); await page.waitForTimeout(1200);
-  await shot("2-fork");
-  check(!(await journal()).length, "the page is not in the journal yet");
-  check(await walk([...CUT_WAY.slice(5, 7), [-0.9, 67.6]]), "through the Echoing Hall to the gallery");
-  check(fights.killed >= 2, `fought through on foot (${fights.killed} beaten, at most ${fights.most} at once, never under ${Math.round(fights.low * 100)}% health)`);
+  if (!near) {
+    await shot("0-mouth");
+    await budget("at the mouth");
+    check(await walk(CUT_WAY.slice(1, 3)), "down the cable to the first hall");
+    await look(CUT_WAY[3][0], CUT_WAY[3][1]); await page.waitForTimeout(1200);
+    await shot("1-first-sign");
+    check(await walk(CUT_WAY.slice(3, 5)), "past the first sign to the Old Workings");
+    await look(CUT_WAY[5][0], CUT_WAY[5][1]); await page.waitForTimeout(1200);
+    await shot("2-fork");
+    check(!(await journal()).length, "the page is not in the journal yet");
+    check(await walk([...CUT_WAY.slice(5, 7), [-0.9, 67.6]]), "through the Echoing Hall to the gallery");
+    check(fights.killed >= 2, `fought through on foot (${fights.killed} beaten, at most ${fights.most} at once, never under ${Math.round(fights.low * 100)}% health)`);
+  }
   check(await walk([[-1.9, 70.2]]) && await says(sketch.title), "the landing is named as it opens up");
   const hp = (await state()).hp;
   await look(CUT_LIFT.x, CUT_LIFT.z);
@@ -72,8 +76,11 @@ try {
     await walk([[clear[0], 77.6], clear]);
     await walk([[fence[0] - 0.6, fence[1]]], async (x, z) => Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) < 2.08);
     const ok = await says("Knock three times");
-    await page.keyboard.press("e");
-    return ok;
+    // the prompt goes when the knock is taken; a frame here can outlast a press
+    const taken = () => page.waitForFunction(() => !document.body.innerText.toLowerCase().includes("knock three times"), null, { timeout: 2500 }).then(() => true, () => false);
+    for (let i = 1; i <= 3; i++) { await page.keyboard.press("e", { delay: 120 }); if (await taken()) { if (i > 1) console.log(`      (took ${i} presses)`); break; } }
+    const [x, z] = await local();
+    return ok && Math.hypot(x - CUT_LIFT.x, z - CUT_LIFT.z) < CUT_RING.r;
   };
   await page.waitForTimeout(1500);
   check(await knock(), "you can knock from the fence");
@@ -89,14 +96,37 @@ try {
   await look(CUT_LIFT.x, CUT_LIFT.z);
   check(await says("Out in time"), "step out and it misses");
   await shot("8-clear");
+  // what it opens: the lamps come up from the ring toward the mouth, and the board has the next step
+  await look(CUT_WAY[7][0], CUT_WAY[7][1]);
+  for (let i = 0; i < 4; i++) { await shot(`8-lamps-${i}`); await page.waitForTimeout(700); }
+  await budget("with the lamps lit");
   now = (await state()).hp;
   check(now >= full, `and costs nothing (${Math.round(full)} to ${Math.round(now)})`);
+  await walk([[-3.4, 77.2], [-5.4, 75.9]]);
+  await look(CUT_TALLY.x - 1.4, CUT_TALLY.z); await page.waitForTimeout(900);
+  await says("Read the tally board");
+  await shot("9-board-onward");
+  await page.keyboard.press("e");
+  check(await says("Follow the lamps out, then east"), "the board has the next step");
   let j = await journal("9-journal");
   check(j.at(-1)?.title === sketch.title && j.every((p) => p.fits), `the journal has the page, whole on the phone (${j.map((p) => p.title).join(", ") || "no pages"})`);
   check((await walk([[-4.1, 77.5], [-4.1, 84.5]])) && (await state()).hp > 0, `on past it to the pool, on ${Math.round((await state()).hp)} of ${fights.max} health (${fights.killed} beaten, at most ${fights.most} at once)`);
+  // and the way out: lamp by lamp to the mouth
+  check(await walk([[-4.1, 77.5], [-1.9, 70.2], ...CUT_WAY.slice(5, 7).reverse()]), "back out along the lamps to the Old Workings");
+  await look(CUT_WAY[4][0], CUT_WAY[4][1]); await page.waitForTimeout(1200);
+  await shot("10-way-out");
+  await budget("on the way out");
+  // it is said as you come up to the last lamps, and may be gone again by the time a slow machine has you at the very mouth
+  const told = says("go east", 240_000);
+  check(await walk(CUT_WAY.slice(0, 5).reverse()), "and on to the mouth");
+  check(await Promise.race([told, page.waitForTimeout(15_000).then(() => false)]), "where the lamps end you are told which way to go");
+  await shot("11-mouth");
   await V("soloPlace");
   await page.waitForTimeout(3000);
   await resume();
+  await look(CUT_WAY[1][0], CUT_WAY[1][1]); await page.waitForTimeout(1500);
+  await shot("12-reloaded");
+  check(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("veyrmarch.cutlift.") && localStorage[k] === "clear")), "after a reload the lamps are still yours");
   j = await journal();
   check(j.at(-1)?.title === sketch.title, `after a reload the page is still there (${j.map((p) => p.title).join(", ") || "no pages"})`);
   check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);

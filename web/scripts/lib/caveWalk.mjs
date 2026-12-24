@@ -17,7 +17,7 @@ export function caveWalker(h, cave, shot) {
   };
   /** Fights what has come close as a careful player would: out of the way of a blow being wound up, and in when it is spent. */
   const fight = async () => {
-    const end = Date.now() + 75_000;
+    const end = Date.now() + 75_000, from = (await state()).frameN;
     let foes, moving = false, rolled = 0;
     const go = async (on) => { if (on !== moving) { moving = on; await page.keyboard[on ? "down" : "up"]("w"); } };
     const all = async () => (await V("zoneMobs", cave)).filter((m) => m.alive).length, before = await all();
@@ -26,7 +26,7 @@ export function caveWalker(h, cave, shot) {
       fights.most = Math.max(fights.most, foes.length);
       if (!s.items.some((i) => i.startsWith(SWORD))) await V("wield", SWORD);
       if (s.hp <= 0) throw new Error(`killed by the ${m.k}`);
-      if (Date.now() > end) { await shot("stuck"); throw new Error(`no end to the fight: ${foes.map((f) => `${f.k} ${f.st} ${f.hp} hp at ${f.x.toFixed(1)}, ${f.z.toFixed(1)}`).join("; ")}, you at ${x.toFixed(1)}, ${z.toFixed(1)}`); }
+      if (Date.now() > end) { await shot("stuck"); throw new Error(`no end to the fight: ${foes.map((f) => `${f.k} ${f.st} ${f.hp} hp at ${f.x.toFixed(1)}, ${f.z.toFixed(1)}`).join("; ")}, you at ${x.toFixed(1)}, ${z.toFixed(1)}, ${s.frameN - from} frames`); }
       await V("face", Math.atan2(m.x - x, m.z - z), 0.15);
       if (m.st === "tell" && (m.d < 4 || m.k === "ghost") && Date.now() - rolled > 900) { rolled = Date.now(); await page.keyboard.press("k"); }
       else if (m.d < 2.2) { await go(false); await page.keyboard.press("j"); }

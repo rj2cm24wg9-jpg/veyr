@@ -8,6 +8,7 @@ import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { selfLit, type CaveLight, type CaveShell } from "./cave";
 import { Dressing, pieces } from "./caveKit";
+import { CUT_LAMPS, noteClear, stoodClear } from "./cut-lamps";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
 import type { ZoneInteract } from "./zone";
@@ -18,6 +19,8 @@ import type { ZoneInteract } from "./zone";
  * cable, and at the far end the lift cage knocks. Come close and the cage shows what the Shift Below will do with it
  * (play/bosses/shift-below.ts): three knocks, a ring that fills, and the drop. Once you have read the board you can knock back,
  * which calls it down on the ring you are standing in: get out, or be struck.
+ * The first time you get clear, the lanterns on the floor (cut-lamps.ts) light one after another from the ring to the mouth, and
+ * the board says where to go next: out, and east to the Lanternvein.
  */
 const KIT = { landing: "/models/shared_prop_cutlift_a.glb", cage: "/models/shared_shift_cage_a.glb" } as const;
 const LAMP = 0xffa55a, PALE = 0xffd2a0, IRON = new THREE.Color(0x4a4442), ROPE = new THREE.Color(0x8a6c48);
@@ -27,6 +30,8 @@ const EVERY = 9, RUN = 15, EAR = 17;
 const HANG = 1.75, DOWN = 0.2, KNOCKS = 1.1, HOIST = 1.3, FALL = 0.2, REST = 2.2, WIND = 4;
 /** How near sets it off, and how far off you go before it will do it again. */
 const NEAR = 6.6, AWAY = 13;
+/** The lamps on the floor: how fast they light, how often a brighter beat runs out along them, and how fast. */
+const LIGHTING = 11, BEAT = 5, BEAT_RUN = 16;
 /** What a drop costs whoever is still in the ring: less than half the boss's, and never the last of their health. */
 const BLOW = 12;
 
@@ -53,10 +58,13 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   lights.push({ x: ox + P.x + fx * 1.2, y: floor + 2.6, z: P.z + fz * 1.2, color: PALE, reach: 8, power: 1.05 });
 
   const uPull = { value: -99 }, uFill = { value: 0 }, uHot = { value: 0 }, uDust = { value: 9 };
+  /** the floor lamps: how many metres out from the lift they burn, and where the beat is */
+  let onward = stoodClear(), called = false, deep = false, lettered: ReturnType<typeof lettering> | null = null, trail: THREE.Object3D | null = null;
+  const uLit = { value: onward ? 999 : 0 }, uBeat = { value: -99 };
   let cage: THREE.Mesh | null = null, drum: THREE.Mesh | null = null, spin = 0;
   const axle = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
   let last = 0, beat = -1, ready = true, passed = 0, knocked = 0, drop = -1, landed = false, read = false, inRing = false, under = 0;
-  const begin = () => { drop = 0; ready = false; landed = false; inRing = false; knocked = 0; };
+  const begin = () => { drop = 0; ready = false; landed = false; inRing = false; called = false; knocked = 0; };
 
   const near = (x: number, z: number) => Math.max(0, 1 - Math.hypot(x - P.x, z - P.z) / EAR);
   const knock = (k: number) => {
@@ -73,10 +81,10 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     inSight: (x: number, z: number) => inSight(sketch, x, z),
     interacts: [{
       x: ox + CUT_TALLY.x + fx * 0.8, z: CUT_TALLY.z + fz * 0.8, r: 2.2, label: () => "Read the tally board",
-      act: () => { read = true; say("\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
+      act: () => { read = true; say(onward ? "Fresh chalk under the tally: \"One stood clear. Follow the lamps out, then east.\" East is the Lanternvein, and the other end of this cable." : "\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
     }, {
       x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (read && drop < 0 && cage ? "Knock three times" : null),
-      act: () => { begin(); inRing = true; },
+      act: () => { begin(); inRing = called = true; },
     }] as ZoneInteract[],
 
     build(root: THREE.Object3D, shell: CaveShell, glows: Glow[]) {
@@ -87,6 +95,10 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       root.add(ring(ox, L, uFill, uHot), dust(ox + P.x, floor + 0.3, P.z, uDust, low ? 14 : 26));
       void Promise.all([loadModel(KIT.landing), loadModel(KIT.cage)]).then(([a, b]) => {
         const kit = pieces(a.scene), lift = pieces(b.scene), one = new THREE.Vector3(1, 1, 1);
+        const lamps = floorLamps(ox, L, shell, colours(kit.get("lantern")!.clone()), colours(kit.get("glass")!.clone()), uLit, uBeat);
+        trail = lamps.glow;
+        trail.visible = onward;
+        root.add(lamps.stand, lamps.glow);
         // the lantern stands on its foot in the file; here it hangs from its ring
         for (const k of ["lantern", "glass"]) kit.get(k)?.translate(0, -0.5, 0);
         const need = (m: Map<string, THREE.BufferGeometry>, k: string) => { const g = m.get(k); if (!g) throw new Error(`cut lift: missing piece ${k}`); return colours(g); };
@@ -127,7 +139,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         wheel.translate(-c.x, -c.y, -c.z);
         drum = hold(moving(wheel, top), "cut-drum");
 
-        root.add(cable(ox, line, shell, need(kit, "lantern"), need(kit, "glass"), uPull), lettering(ox, L, shell));
+        root.add(cable(ox, line, shell, need(kit, "lantern"), need(kit, "glass"), uPull), (lettered = lettering(ox, L, shell, onward)).mesh);
         for (const g of [...kit.values(), ...lift.values()]) g.dispose();
       }, (err) => console.warn("cave_smugglers: the lift failed to load", err));
     },
@@ -138,6 +150,15 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       last = t;
       // a roll can carry you through it: only a blow that landed is told as one
       if (under) { if (hp < under) say("The cage comes down on you. The ring shows where it will land."); under = 0; }
+      // the lamps on the floor come up from the ring outward, and a beat keeps running the same way: out
+      if (onward) {
+        const was = uLit.value;
+        uLit.value = Math.min(999, was + LIGHTING * dt);
+        for (const l of CUT_LAMPS) if (l.out > was && l.out <= uLit.value) audio.tone(520 + l.out * 5, 0.5, "sine", 0.03 * Math.max(0.25, 1 - l.out / 60), { attack: 0.004 });
+        uBeat.value = (t % BEAT) * BEAT_RUN;
+        if (here > 20) deep = true;
+        else if (deep && here >= 0 && here < 7) { deep = false; say("The last of the lamps. Outside, go east: the Lanternvein is at the far end of the cable."); }
+      }
       // the pull: heard as it passes over you, and answered from the far end
       const n = Math.floor(t / EVERY), run = (t - n * EVERY) * RUN;
       if (n !== beat) { beat = n; passed = 0; knocked = 0; }
@@ -169,6 +190,13 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           audio.tone(330, 1.6, "triangle", 0.07, { to: 290, attack: 0.002 });
           shake(0.22);
           if (off < CUT_RING.r) { if (hp > 1) { under = hp; hurt(Math.min(BLOW, hp - 1), ox + P.x, P.z); } }
+          else if (called && !onward) {
+            onward = true;
+            noteClear();
+            lettered?.paint(true);
+            if (trail) trail.visible = true;
+            say("Out in time. Along the floor the old lamps catch, one after another, back the way you came.");
+          }
           else if (inRing) say("Out in time. It knocks, the ring fills, and then it falls.");
         }
         if (back > WIND) { drop = -1; knocked = 3; uFill.value = uHot.value = 0; }
@@ -348,31 +376,41 @@ function dust(x: number, y: number, z: number, uDust: { value: number }, puffs: 
 }
 
 /** What is painted on the boards: the way on, and the shift's tally. */
-function lettering(ox: number, L: CaveLayout, shell: CaveShell) {
+function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean) {
   const c = document.createElement("canvas");
   c.width = 1024; c.height = 1024;
-  const g = c.getContext("2d")!;
-  const word = (t: string, x: number, y: number, size: number, a = 0.92) => { g.fillStyle = `rgba(236,220,186,${a})`; g.font = `700 ${size}px Georgia, "Times New Roman", serif`; g.fillText(t, x, y); };
-  g.textAlign = "center"; g.textBaseline = "middle";
-  word("LANTERNVEIN", 512, 68, 122, 1);
-  word("LIFT", 430, 256, 214, 1);
-  // the arrow: straight on
-  g.strokeStyle = "rgba(236,220,186,0.92)"; g.lineCap = "round"; g.lineWidth = 26;
-  g.beginPath(); g.moveTo(790, 336); g.lineTo(790, 176); g.moveTo(728, 236); g.lineTo(790, 170); g.lineTo(852, 236); g.stroke();
-  // the tally: eighteen in fives, and one more, lower and not in the same hand
-  word("LANTERNVEIN  \u00b7  FAR LANDING", 512, 448, 56);
-  word("MEN DOWN", 512, 520, 52, 0.8);
-  g.lineWidth = 11;
-  const stroke = (x: number, y: number, h: number, lean: number) => { g.beginPath(); g.moveTo(x - lean, y - h / 2); g.lineTo(x + lean, y + h / 2); g.stroke(); };
-  for (let i = 0, x = 176; i < 18; i++) {
-    if (i % 5 === 4) { g.beginPath(); g.moveTo(x - 4 * 36 - 14, 676); g.lineTo(x - 22, 584); g.stroke(); x += 34; }
-    else { stroke(x, 630, 100, Math.sin(i * 5.1) * 5); x += 36; }
-  }
-  g.strokeStyle = "rgba(226,120,84,0.95)"; g.lineWidth = 9;
-  stroke(520, 790, 124, 15);
-  const map = new THREE.CanvasTexture(c);
+  const g = c.getContext("2d")!, map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
+  const paint = (onward: boolean) => {
+    g.clearRect(0, 0, 1024, 1024);
+    const word = (t: string, x: number, y: number, size: number, a = 0.92) => { g.fillStyle = `rgba(236,220,186,${a})`; g.font = `700 ${size}px Georgia, "Times New Roman", serif`; g.fillText(t, x, y); };
+    g.textAlign = "center"; g.textBaseline = "middle";
+    word("LANTERNVEIN", 512, 68, 122, 1);
+    word("LIFT", 430, 256, 214, 1);
+    // the arrow: straight on
+    g.strokeStyle = "rgba(236,220,186,0.92)"; g.lineCap = "round"; g.lineWidth = 26;
+    g.beginPath(); g.moveTo(790, 336); g.lineTo(790, 176); g.moveTo(728, 236); g.lineTo(790, 170); g.lineTo(852, 236); g.stroke();
+    // the tally: eighteen in fives, and one more, lower and not in the same hand
+    word("LANTERNVEIN  \u00b7  FAR LANDING", 512, 448, 56);
+    word("MEN DOWN", 512, 520, 52, 0.8);
+    g.lineWidth = 11;
+    const stroke = (x: number, y: number, h: number, lean: number) => { g.beginPath(); g.moveTo(x - lean, y - h / 2); g.lineTo(x + lean, y + h / 2); g.stroke(); };
+    for (let i = 0, x = 176; i < 18; i++) {
+      if (i % 5 === 4) { g.beginPath(); g.moveTo(x - 4 * 36 - 14, 676); g.lineTo(x - 22, 584); g.stroke(); x += 34; }
+      else { stroke(x, 630, 100, Math.sin(i * 5.1) * 5); x += 36; }
+    }
+    g.strokeStyle = "rgba(226,120,84,0.95)"; g.lineWidth = 9;
+    stroke(150, 780, 124, 15);
+    if (onward) {
+      // your own hand, in fresh chalk: whiter than the paint, and gone over twice
+      const chalk = (t: string, x: number, y: number, size: number) => { g.fillStyle = g.strokeStyle = "#ffffff"; g.lineWidth = 3; g.font = `700 ${size}px Georgia, "Times New Roman", serif`; g.fillText(t, x, y, 800); g.strokeText(t, x, y, 800); };
+      chalk("ONE STOOD CLEAR", 590, 736, 74);
+      chalk("LAMPS OUT, THEN EAST", 590, 824, 62);
+    }
+    map.needsUpdate = true;
+  };
+  paint(onward);
   const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [], light = new THREE.Color(), v = new THREE.Vector3();
   const board = (at: { x: number; z: number; yaw: number }, w: number, h: number, y: number, out: number, lean: number, v0: number, v1: number) => {
     const n = pos.length / 3, turn = new THREE.Matrix4().makeRotationY(at.yaw), tilt = new THREE.Matrix4().makeRotationX(lean);
@@ -395,5 +433,71 @@ function lettering(ox: number, L: CaveLayout, shell: CaveShell) {
   geo.setIndex(index);
   const mesh = tag(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })), "prop");
   mesh.name = "cut-lettering";
-  return mesh;
+  return { mesh, paint };
+}
+
+/** The lanterns on the floor, cold or burning, in one draw call; and the light they throw, in another that is only drawn once they are lit. */
+function floorLamps(ox: number, L: CaveLayout, shell: CaveShell, lantern: THREE.BufferGeometry, glass: THREE.BufferGeometry, uLit: { value: number }, uBeat: { value: number }) {
+  const pos: number[] = [], tint: number[] = [], way: number[] = [], light = new THREE.Color(), v = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3(), SIZE = 1.35;
+  const gp: number[] = [], gc: number[] = [], gw: number[] = [], index: number[] = [];
+  CUT_LAMPS.forEach((l, i) => {
+    const y = L.floor(l.x, l.z), turn = new THREE.Matrix4().makeRotationY(i * 1.9).scale(new THREE.Vector3(SIZE, SIZE, SIZE)).setPosition(ox + l.x, y - 0.02, l.z);
+    shell.lightAt(ox + l.x, y + 0.3, l.z, light);
+    for (const [g, lit] of [[lantern, 0], [glass, 1]] as const) {
+      const p = g.getAttribute("position"), c = g.getAttribute("color");
+      for (let k = 0; k < p.count; k += 3) {
+        const q = [0, 1, 2].map((o) => new THREE.Vector3().fromBufferAttribute(p, k + o).applyMatrix4(turn));
+        n.crossVectors(e.subVectors(q[1], q[0]), f.subVectors(q[2], q[0])).normalize();
+        const face = 0.62 + 0.38 * Math.abs(n.x * 0.5 + n.y * 0.4 + n.z * 0.7);
+        q.forEach((o, j) => { pos.push(o.x, o.y, o.z); tint.push(c.getX(k + j) * light.r * face, c.getY(k + j) * light.g * face, c.getZ(k + j) * light.b * face); way.push(l.out, lit); });
+      }
+    }
+    // a pool on the floor, laid to its slope, and a halo that turns to face you
+    for (const halo of [0, 1]) {
+      const m = gp.length / 3;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const r = 2.1, x = l.x + a * r * (1 - halo), z = l.z + b * r * (1 - halo);
+        v.set(ox + x, halo ? y + 0.2 * SIZE : (L.inside(x, z) ? L.floor(x, z) : y) + 0.06, z);
+        gp.push(v.x, v.y, v.z); gc.push(a, b); gw.push(l.out, halo);
+      }
+      index.push(m, m + 1, m + 2, m, m + 2, m + 3);
+    }
+  });
+  const uniforms = { uWTime: WATER.uWTime, uLit, uBeat };
+  const burn = `uniform float uWTime; uniform float uLit; uniform float uBeat;
+      float burn(float at){ float d = uBeat - at, k = d > 0.0 ? exp(-d * 0.28) : exp(d * 1.4), on = smoothstep(0.0, 2.5, uLit - at);
+        return on * (0.8 + 0.07 * sin(uWTime * 9.0 + at * 3.1) + 0.75 * k); }`;
+  const body = new THREE.BufferGeometry();
+  body.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  body.setAttribute("aTint", new THREE.Float32BufferAttribute(tint, 3));
+  body.setAttribute("aWay", new THREE.Float32BufferAttribute(way, 2));
+  const stand = tag(new THREE.Mesh(body, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms,
+    vertexShader: `attribute vec3 aTint; attribute vec2 aWay; varying vec3 vC; varying float vFar; ${burn}
+      void main(){
+        float b = burn(aWay.x);
+        vC = mix(aTint * (1.0 + 1.2 * b), mix(aTint * 0.12 + vec3(0.012, 0.011, 0.012), vec3(1.0, 0.62, 0.22) * (0.9 + 1.5 * b), min(1.0, b * 1.4)), aWay.y);
+        vec4 v = modelViewMatrix * vec4(position, 1.0); vFar = -v.z; gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: "varying vec3 vC; varying float vFar; void main(){ gl_FragColor = vec4(vC * exp(-vFar * 0.02), 1.0); }",
+  })), "prop");
+  stand.name = "cut-lamps";
+  const pools = new THREE.BufferGeometry();
+  pools.setAttribute("position", new THREE.Float32BufferAttribute(gp, 3));
+  pools.setAttribute("aC", new THREE.Float32BufferAttribute(gc, 2));
+  pools.setAttribute("aWay", new THREE.Float32BufferAttribute(gw, 2));
+  pools.setIndex(index);
+  const glow = tag(new THREE.Mesh(pools, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms,
+    vertexShader: `attribute vec2 aC; attribute vec2 aWay; varying vec2 vC; varying float vB; ${burn}
+      void main(){
+        vC = aC; vB = burn(aWay.x) * mix(0.62, 0.8, aWay.y);
+        vec4 v = modelViewMatrix * vec4(position, 1.0); v.xy += aC * 0.95 * aWay.y;
+        vB *= exp(v.z * 0.02); gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: "varying vec2 vC; varying float vB; void main(){ float k = max(0.0, 1.0 - length(vC)); gl_FragColor = vec4(vec3(1.0, 0.56, 0.2) * vB * k * k, 1.0); }",
+  })), "fx");
+  glow.name = "cut-lamplight";
+  glow.renderOrder = 2;
+  return { stand, glow };
 }

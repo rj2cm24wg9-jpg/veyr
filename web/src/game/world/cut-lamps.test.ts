@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/caveSketch.ts";
+import { CAVE_BY_ID, caveLayout, caveWays } from "../data/caves.ts";
+import { MINE_ENTRANCE } from "../data/mining.ts";
+import { distToPolyline } from "../engine/noise.ts";
+import { CUT_LAMPS, noteClear, stoodClear } from "./cut-lamps.ts";
+
+const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
+
+test("a lamp for each stroke on the tally, in order from the ring to the mouth, the next never far", () => {
+  assert.equal(CUT_LAMPS.length, 18);
+  assert.ok(CUT_LAMPS[0].out < CUT_RING.r + 3 && CUT_LAMPS.at(-1)!.out > CUT_WAY_LENGTH - 3);
+  for (let i = 1; i < 18; i++) {
+    const gap = CUT_LAMPS[i].out - CUT_LAMPS[i - 1].out;
+    assert.ok(gap > 1.5 && gap < 7.5, `${gap.toFixed(1)} m between lamps ${i - 1} and ${i}`);
+  }
+});
+
+test("no lamp stands where you walk, in the ring or in front of the board", () => {
+  for (const l of CUT_LAMPS) {
+    assert.ok(C.inside(l.x, l.z) && !C.water(l.x, l.z));
+    for (const w of [...caveWays(def), CUT_WAY as [number, number][]]) assert.ok(distToPolyline(l.x, l.z, w) > 0.42 + 0.3, `in the way at ${l.x}, ${l.z}`);
+    assert.ok(Math.hypot(l.x - CUT_LIFT.x, l.z - CUT_LIFT.z) > CUT_RING.r + 0.2);
+    assert.ok(Math.hypot(l.x - CUT_TALLY.x, l.z - CUT_TALLY.z) > 0.9);
+  }
+});
+
+test("the board says east, and the Lanternvein is", () => {
+  const dx = MINE_ENTRANCE.x - def.x, dz = MINE_ENTRANCE.z - def.z;
+  assert.ok(dx > 0 && Math.abs(dz) < dx * 0.41, "nearer east than south-east");
+});
+
+test("getting clear is kept for the character who did it, and storage that fails is no error", () => {
+  const store = new Map<string, string>([["veyrmarch.char", "a"]]), g = globalThis as { localStorage?: unknown }, was = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const put = (value: unknown) => Object.defineProperty(globalThis, "localStorage", { value, configurable: true, writable: true });
+  try {
+    put({ getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+    assert.equal(stoodClear(), false);
+    noteClear();
+    assert.equal(stoodClear(), true);
+    store.set("veyrmarch.char", "b");
+    assert.equal(stoodClear(), false);
+    put(undefined);
+    noteClear();
+    assert.equal(stoodClear(), false);
+  } finally { if (was) Object.defineProperty(globalThis, "localStorage", was); else delete g.localStorage; }
+});

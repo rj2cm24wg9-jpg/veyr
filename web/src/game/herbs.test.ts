@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { HerbPatches, herbRegrown, marigoldGeo, plantAt, widowsveilGeo, type HerbKind, type HerbNode } from "./herbs.ts";
+import { HerbPatches, herbRegrown, isHerb, marigoldGeo, plantAt, rotcapGeo, wheatGeo, widowsveilGeo, type HerbKind, type HerbNode } from "./herbs.ts";
 
 const tuft = () => new THREE.Group().add(new THREE.Mesh());
 const node = (id: string, x: number, kind: HerbKind = "marigold"): HerbNode => ({ id, kind, x, y: 2, z: 0, max: 3, mesh: tuft() });
@@ -79,14 +79,15 @@ test("herbs: every patch of a kind in sight is one draw, none when there are non
   run(0.1, 200);
   assert.ok(!h.meshes.marigold.visible && !h.meshes.widowsveil.visible);
   // a tuft was 800; with a second patch behind the player in the same draw, two together still come to less
-  for (const g of [marigoldGeo(), widowsveilGeo()]) assert.ok((g.index!.count / 3) * 3 * 2 <= 800, `${g.index!.count / 3} triangles`);
+  for (const g of [marigoldGeo(), widowsveilGeo(), rotcapGeo()]) assert.ok((g.index!.count / 3) * 3 * 2 <= 800, `${g.index!.count / 3} triangles`);
+  assert.ok(wheatGeo().index!.count / 3 * 3 <= 198, "a wheat tuft was 198");
 });
 
 test("herbs: petals fold on to the heart of their flower, plants stand clear of one another, and each on its own ground", () => {
-  for (const g of [marigoldGeo(), widowsveilGeo()]) {
+  for (const g of [marigoldGeo(), widowsveilGeo(), wheatGeo(), rotcapGeo()]) {
     const at = g.getAttribute("position"), petal = g.getAttribute("aPetal"), hearts = new Set<string>();
     for (let i = 0; i < at.count; i++) if (Math.hypot(petal.getX(i), petal.getY(i), petal.getZ(i))) hearts.add([at.getX(i) - petal.getX(i), at.getY(i) - petal.getY(i), at.getZ(i) - petal.getZ(i)].map((v) => v.toFixed(3)).join());
-    assert.ok(hearts.size === 4 || hearts.size === 5);
+    assert.ok(hearts.size >= 4 && hearts.size <= 6);
   }
   const n = { x: 3030, z: 60, max: 3 }, b = [0, 1, 2].map((i) => plantAt(n, i));
   for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) assert.ok(Math.hypot(b[i].x - b[j].x, b[i].z - b[j].z) > 0.6);
@@ -103,4 +104,24 @@ test("herbs: a tuft that another layer has joined into one mesh is put out of si
   n.mesh.clear();
   run(0.1);
   assert.ok(n.mesh.scale.x < 0.01);
+});
+
+test("herbs: wheat comes up green in a gold field and turns gold only when it can be cut; rotcap goes from pale cut stalks to dark caps", () => {
+  assert.deepEqual(["wheat", "rotcap", "marigold", "widowsveil", "stone", undefined].map(isHerb), [true, true, true, true, false, false]);
+  for (const kind of ["wheat", "rotcap"] as const) {
+    const { h, left, run, wait } = garden(node("a", 1, kind)), look = () => { h.meshes[kind].getColorAt(0, c); return [c.r, c.g, c.b] as const; };
+    run(0.1);
+    assert.deepEqual(look(), [1, 1, 1]);
+    left.set("a", 0);
+    const [cut, shoots, , late] = [75, 40, 20, 0].map((s) => { wait(s); run(0.6); return look(); });
+    if (kind === "wheat") {
+      const red = (q: readonly number[]) => (q[0] * 0.44) / (q[1] * 0.26);
+      assert.ok(cut[0] < 0.6 && red(cut) > 1.4, "dark stubble");
+      assert.ok(red(shoots) < 0.7 && red(late) < 0.9, "green right up to the last");
+    } else assert.ok(cut[0] > 1.5 && cut[0] > shoots[0] && shoots[0] > late[0], "pale where it was cut, and darker as it grows");
+    left.set("a", 3);
+    run(2);
+    assert.deepEqual(look(), [1, 1, 1]);
+    assert.ok(grown(h, kind).every((g) => g > 0.99));
+  }
 });

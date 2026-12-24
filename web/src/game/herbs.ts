@@ -4,8 +4,9 @@ import { rng } from "./engine/noise.ts";
 import { tag } from "./engine/tag.ts";
 import { plantHash } from "./engine/wind.ts";
 
-export type HerbKind = "marigold" | "widowsveil";
-export const isHerb = (kind: string | undefined): kind is HerbKind => kind === "marigold" || kind === "widowsveil";
+const KINDS = ["marigold", "widowsveil", "wheat", "rotcap"] as const;
+export type HerbKind = (typeof KINDS)[number];
+export const isHerb = (kind: string | undefined): kind is HerbKind => (KINDS as readonly (string | undefined)[]).includes(kind);
 /** What this layer needs of a herb node: the same one the realm counts. */
 export type HerbNode = { id: string; kind: HerbKind; x: number; y: number; z: number; max: number; mesh: THREE.Object3D };
 
@@ -40,10 +41,10 @@ class Plant {
   }
 
   /** a flat stem along `at`, jointed so that the wind can curve it */
-  stem(at: (t: number) => V3, wide: number, turn: number, foot: V3, top: V3) {
+  stem(at: (t: number) => V3, wide: number, turn: number, foot: V3, top: V3, joints: readonly number[] = [0, 0.5, 0.82, 1]) {
     const wx = Math.cos(turn) * wide, wz = Math.sin(turn) * wide;
     let was: number[] = [];
-    for (const t of [0, 0.5, 0.82, 1]) {
+    for (const t of joints) {
       const [x, y, z] = at(t), k = 1 - t * 0.4, c = t ? top : foot;
       const now = [this.v(x - wx * k, y, z - wz * k, c), this.v(x + wx * k, y, z + wz * k, c)];
       if (t) this.idx.push(was[0], was[1], now[1], was[0], now[1], now[0]);
@@ -112,6 +113,32 @@ export function widowsveilGeo() {
   return g.done();
 }
 
+/** A handful of wheat: broad blades, each up to a long ear. */
+export function wheatGeo() {
+  const g = new Plant(), r = rng(0x5b07), BASE: V3 = [0.26, 0.15, 0.03], STALK: V3 = [0.44, 0.26, 0.05], EAR: V3 = [0.62, 0.3, 0.035], BEARD: V3 = [0.8, 0.46, 0.09];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.4 + r() * 0.5, d = 0.03 + r() * 0.06, out = 0.08 + r() * 0.1, h = 0.78 + r() * 0.26;
+    const at = (t: number): V3 => [Math.sin(a) * (d + out * t), h * t, Math.cos(a) * (d + out * t)];
+    g.stem(at, 0.042, r() * 3, BASE, STALK, [0, 1]);
+    g.flower(at(1), a, 3, STALK, [{ r: 0.062, y: 0.09, c: EAR }, { r: 0.016, y: 0.3, c: BEARD }]);
+  }
+  return g.done();
+}
+
+/** Rotcap: a huddle of wet, plum-dark caps on pale stalks, out of a little moss. */
+export function rotcapGeo() {
+  const g = new Plant(), r = rng(0x2d4f), ROOT: V3 = [0.24, 0.19, 0.13], STALK: V3 = [0.6, 0.5, 0.36];
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7 + r() * 0.5, d = i ? 0.12 + r() * 0.05 : 0.01, h = i ? 0.2 + r() * 0.12 : 0.4, R = i ? 0.09 + r() * 0.03 : 0.15;
+    const at = (t: number): V3 => [Math.sin(a) * (d + 0.05 * t), h * t, Math.cos(a) * (d + 0.05 * t)];
+    for (const turn of [a, a + 1.57]) g.stem(at, 0.034, turn, ROOT, STALK, [0, 1]);
+    const [x, y, z] = at(1);
+    g.flower([x, y + 0.03, z], a, 7, [0.4, 0.22, 0.11], [{ r: R * 0.55, y: -0.012, c: [0.25, 0.11, 0.07] }, { r: R, y: -0.075, c: [0.1, 0.035, 0.045] }]);
+  }
+  for (let i = 0; i < 5; i++) g.leaf([0, 0.01, 0], i * 1.26 + r() * 0.4, 0.2 + r() * 0.07, 0.04, 0.045, [0.11, 0.17, 0.05]);
+  return g.done();
+}
+
 /** Where plant `i` of a patch grows, from the middle of it. */
 export function plantAt(n: { x: number; z: number; max: number }, i: number) {
   const of = Math.min(n.max, PER_PATCH), a = (i / of) * Math.PI * 2 + plantHash(n.x, n.z, 11) * 6.3, d = of > 1 ? SPREAD : 0;
@@ -121,7 +148,7 @@ export function plantAt(n: { x: number; z: number; max: number }, i: number) {
 /** How tall a picked plant stands with `regrow` of `of` seconds still to go: soonest at first, never quite ready to pick. */
 export const herbRegrown = (regrow: number, of: number) => CROPPED + (SHOOTS - CROPPED) * Math.min(1, Math.max(0, 1 - regrow / of)) ** 0.75;
 
-/** Petals are folded to nothing on a picked plant, show as buds once it is nearly there, and open as it comes to its full height. */
+/** Petals, ears and caps are folded to nothing on a picked plant, show as buds once it is nearly there, and open as it comes to its full height. */
 function flowering<T extends THREE.Material>(mat: T): T {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -139,8 +166,20 @@ function flowering<T extends THREE.Material>(mat: T): T {
   return mat;
 }
 
-/** Over the plant's own greens: dry gold where it was just picked, the fresh green of new shoots, and the plant as it is. */
-const STRAW = new THREE.Color(2.9, 1.6, 0.9), FRESH = new THREE.Color(1.3, 1.9, 1.2), GREEN = new THREE.Color(1, 1, 1);
+/** Over a plant's own colours: `cut` where it was just picked, `fresh` on new shoots, `late` until it is ripe, and then the plant as it is. */
+type Tints = Record<"cut" | "fresh" | "late", THREE.Color>;
+const RIPE = new THREE.Color(1, 1, 1);
+const LEAFY: Tints = { cut: new THREE.Color(2.9, 1.6, 0.9), fresh: new THREE.Color(1.3, 1.9, 1.2), late: RIPE }; // dry gold, among greens
+const TINTS: Record<HerbKind, Tints> = {
+  marigold: LEAFY,
+  widowsveil: LEAFY,
+  wheat: { cut: new THREE.Color(0.42, 0.36, 0.5), fresh: new THREE.Color(0.42, 1.25, 1.2), late: new THREE.Color(0.52, 1.15, 1) }, // its field is gold, so it is gold last
+  rotcap: { cut: new THREE.Color(1.6, 1.6, 1.5), fresh: new THREE.Color(1.25, 1.2, 1.1), late: RIPE },
+};
+const tint = (c: THREE.Color, { cut, fresh, late }: Tints, tall: number) => {
+  const k = (tall - CROPPED) / (SHOOTS - CROPPED);
+  return k < 0.4 ? c.lerpColors(cut, fresh, k / 0.4) : k < 1 ? c.lerpColors(fresh, late, (k - 0.4) / 0.6) : c.lerpColors(late, RIPE, (tall - SHOOTS) / (1 - SHOOTS));
+};
 const UP = new THREE.Vector3(0, 1, 0);
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
 
@@ -148,8 +187,8 @@ type Patch = { node: HerbNode; left: number; tall: number[]; y: number[] };
 type Picked = { kind: HerbKind; t: number; x: number; y: number; z: number; turn: number; size: number };
 
 /**
- * Marigold and widowsveil as plants, in place of the plain tufts at their nodes. The realm owns the count, the herb it
- * gives and when it returns; this reads them and shows them: one plant fewer in flower for each picked, cropped stems,
+ * Marigold, widowsveil, wheat and rotcap as plants, in place of the plain tufts at their nodes. The realm owns the count, the herb it
+ * gives and when it returns; this reads them and shows them: one plant fewer that is ripe for each picked, cropped stems,
  * and new growth. All of a kind in sight are one draw.
  */
 export class HerbPatches {
@@ -164,7 +203,7 @@ export class HerbPatches {
       const mesh = tag(new THREE.InstancedMesh(geo, mat, MAX_PLANTS), "foliage", "shared");
       mesh.name = kind;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.setColorAt(0, GREEN); // so the material is built with instance colours from the start
+      mesh.setColorAt(0, RIPE); // so the material is built with instance colours from the start
       mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
       mesh.receiveShadow = true;
       mesh.boundingSphere = new THREE.Sphere();
@@ -173,7 +212,7 @@ export class HerbPatches {
       this.root.add(mesh);
       return mesh;
     };
-    this.meshes = { marigold: make("marigold", marigoldGeo()), widowsveil: make("widowsveil", widowsveilGeo()) };
+    this.meshes = { marigold: make("marigold", marigoldGeo()), widowsveil: make("widowsveil", widowsveilGeo()), wheat: make("wheat", wheatGeo()), rotcap: make("rotcap", rotcapGeo()) };
     this.root.name = "herb-patches";
   }
 
@@ -203,9 +242,9 @@ export class HerbPatches {
       t.left = have;
       if (show <= 0) continue;
       t.tall.forEach((tall, i) => {
-        const at = plantAt(n, i), ripe = Math.min(1, (tall - CROPPED) / (SHOOTS - CROPPED)), k = at.size * show;
+        const at = plantAt(n, i), k = at.size * show;
         m.compose(p.set(at.x, t.y[i] - 0.02, at.z), q.setFromAxisAngle(UP, at.turn), s.set(k, k * tall, k));
-        this.put(n.kind, ripe < 0.4 ? c.lerpColors(STRAW, FRESH, ripe / 0.4) : c.lerpColors(FRESH, GREEN, (ripe - 0.4) / 0.6));
+        this.put(n.kind, tint(c, TINTS[n.kind], tall));
       });
     }
     for (let i = this.picked.length - 1; i >= 0; i--) {
@@ -215,7 +254,7 @@ export class HerbPatches {
       const k = f.t / HOP, hop = k * k * (3 - 2 * k);
       p.set(f.x + (hero.x - f.x) * hop, f.y + (hero.y + 1.05 - f.y) * hop + Math.sin(hop * Math.PI) * 0.35, f.z + (hero.z - f.z) * hop);
       m.compose(p, q.setFromAxisAngle(UP, f.turn), s.setScalar(f.size * (1 - hop * 0.7)));
-      this.put(f.kind, GREEN);
+      this.put(f.kind, RIPE);
     }
     for (const mesh of Object.values(this.meshes)) {
       mesh.visible = mesh.count > 0;
@@ -227,11 +266,11 @@ export class HerbPatches {
   }
 
   /** One more of this kind, as `m` has it. */
-  private put(kind: HerbKind, tint: THREE.Color) {
+  private put(kind: HerbKind, colour: THREE.Color) {
     const mesh = this.meshes[kind], ball = mesh.boundingSphere!;
     if (mesh.count >= MAX_PLANTS) return;
     mesh.setMatrixAt(mesh.count, m);
-    mesh.setColorAt(mesh.count++, tint);
+    mesh.setColorAt(mesh.count++, colour);
     if (ball.isEmpty()) ball.set(p, 0);
     else ball.expandByPoint(p);
   }

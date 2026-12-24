@@ -450,7 +450,7 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   cookie: { title: "Cookie is defeated", sub: "The music box winds down. The toys go still.", seal: "Seal broken · The Green Gate answers the Core · Lanterns wake on the forest road." },
   boe: { title: "Boe rests", sub: "The collar goes dark. He licks your hand, once, and lies down.", seal: "The red collar · Elspeth will want it back." },
   finlay: { title: "Finlay falls", sub: "The captain of the March kneels in the black rain and does not get up.", seal: "The Black Keep is silent. Beyond the ring, a stair runs down into ash." },
-  bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
+  bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The shrine is quiet again · The forest lanterns turn green." },
   shift_below: { title: "The shift is over", sub: "The drum winds down. The board is full, and one small collar tag is left over.", seal: "Blue ore under the broken floor · The nineteenth tin has a toll number on it. Show Voss." },
   stevie: { title: "Stevie is flipped", sub: "He sits down on the bun, winded. The grill hisses on without him.", seal: "Stevie's Flipper · Burger Land is yours to wander." },
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
@@ -7093,7 +7093,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.gate.seal.visible = !flags.gate;
     // bell, sails, key, banners, toy blocks
     secondBell?.update(dt, { who: codexId, zone: P.zone, x: P.x, z: P.z, camX: camera.position.x, camZ: camera.position.z, hour, playing: mode === "play", cookie: cookieDown() });
-    bramRoad?.update(dt, { lit: cookieDown(), here: P.zone === "over" && mode !== "loading", still: reducedMotion.matches, x: P.x, z: P.z });
+    bramRoad?.update(dt, { inside: !!online && !["title", "loading", "select", "create"].includes(mode), lit: cookieDown(), green: !!worldFlags.bram, here: P.zone === "over" && mode !== "loading", free: mode === "play" && !fallShot, owed: !!rewardDue.bram || rewardWaiting, still: reducedMotion.matches, x: P.x, z: P.z, eye: camera.position });
     if (ringT > 0) ringT -= dt;
     world.bell.rotation.x = ringT > 0 ? Math.sin(t * 7) * 0.45 * (ringT / 3) : Math.sin(t * 0.6) * 0.02;
     world.sails.rotation.z += dt * 0.5;

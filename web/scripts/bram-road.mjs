@@ -132,9 +132,18 @@ try {
   assert.deepEqual(errors, [], "no page errors");
   // a world where it happened some other day: they are burning when the player comes in
   await P[0].closeTab();
+  // every word shown on the way back in
+  await P[0].ctx.addInitScript(() => {
+    const told = (window.__told = []), tick = () => { const w = document.querySelector(".vm-toast")?.textContent; if (w && told.at(-1) !== w) told.push(w); requestAnimationFrame(tick); };
+    tick();
+  });
   await P[0].reopen();
   const back = await until(async () => { const s = await P[0].V("bramRoad"); return s && s.lit === s.posts.length; }, { timeout: 60000 });
   assert.ok(back.ok, "still burning on the next visit");
+  // they are so from the first look at the world, and nothing is told a second time
+  await P[0].page.waitForTimeout(3000);
+  const told = await P[0].page.evaluate(() => window.__told);
+  assert.ok(!told.some((w) => /lanterns are/.test(w)), `not told again: ${JSON.stringify(told)}`);
   log("PASS");
 } catch (e) {
   failed = true;

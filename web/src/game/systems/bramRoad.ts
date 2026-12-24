@@ -4,14 +4,16 @@ import { CASTLE_DOOR, PATH_MAIN, PATH_SHRINE } from "../world/layout.ts";
 /**
  * The way from Cookie to Bram: lantern posts down the castle hill, a paw board where the road turns off, and more lanterns
  * up to the edge of his stones. They stand dark until Cookie is down in this world and burn from then on, for everybody in
- * it. Read from the world's own flag: nothing is saved, asked of the realm, or gated.
+ * it; when Bram falls they turn green, from his stones back to the castle. Read from the world's own flags: nothing is
+ * saved, asked of the realm, or gated.
  */
 export type Post = { x: number; z: number; yaw: number };
 
 /** where the grove road leaves the main one */
 export const FORK = { x: PATH_SHRINE[0][0], z: PATH_SHRINE[0][1] };
 const MAIN = { first: 156, last: 111, gap: 10.5, side: 2.9 };
-const GROVE = { first: 7, gap: 7, side: 2.3 };
+// wide of the path: the lantern hangs over it, and the view comes along behind the player
+const GROVE = { first: 7, gap: 7, side: 3.3 };
 /** seconds from one lantern catching to the next, and for one to come up to full */
 export const CATCH = 0.45, RISE = 0.6;
 
@@ -46,10 +48,13 @@ export function bramRoad(open: (x: number, z: number) => boolean = () => true): 
 /** How bright each lantern is, `since` seconds after the first caught: one after another, away from the castle. */
 export const litAt = (since: number, i: number) => Math.max(0, Math.min(1, (since - i * CATCH) / RISE));
 
+/** How green each is, `since` seconds after the first turned: from Bram's stones back towards the castle. */
+export const greenAt = (since: number, i: number, posts: number) => litAt(since, posts - 1 - i);
+
 export const BOARD_LINES = {
   dark: "A bear's paw in lime wash, pointing off the road. The lantern over it is cold.",
   stands: "A bear's paw in lime wash. The lanterns go on to the old stones, where Bram keeps his watch.",
-  fallen: "A bear's paw in lime wash. It is quiet up at the old stones now.",
+  fallen: "A bear's paw in lime wash. It is quiet up at the old stones now, and the lanterns burn green.",
 } as const;
 /**
  * Whether there is anyone placed to see the first one catch: out of the castle's doorway, where the view is all wall, or
@@ -58,3 +63,9 @@ export const BOARD_LINES = {
 export const watching = (x: number, z: number, out: number) => out > 1 && (Math.hypot(x - CASTLE_DOOR.x, z - CASTLE_DOOR.z) > 7.5 || out > 9);
 /** What is said as the first of them catches, wherever in the forest or the village the player is. */
 export const HILL_LINE = "One after another, lanterns are catching on the castle hill.";
+/** How much of a lantern's halo is left this far from the eye: right by it, it would be a disc over the screen. */
+export const haloAt = (away: number) => Math.max(0, Math.min(1, (away - 2.5) / 4));
+/** Whether the view has been the player's own for long enough since Bram fell: longer while his prize is still to come. */
+export const calmEnough = (calm: number, owed: boolean) => calm > (owed ? 6 : 0.4);
+/** What is said as the first of them turns. */
+export const GREEN_LINE = "The lanterns are turning green, from the old stones all the way down the hill.";

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
-import { BOARD_LINES, CATCH, HILL_LINE, RISE, bramRoad, litAt, watching } from "../systems/bramRoad";
+import { BOARD_LINES, CATCH, GREEN_LINE, HILL_LINE, RISE, bramRoad, calmEnough, greenAt, haloAt, litAt, watching } from "../systems/bramRoad";
 import type { Colliders } from "./collide";
 
 /**
@@ -13,6 +13,9 @@ const SIGHT = 85;
 /** the middle of the panes, from the foot of the post, in the model's own space */
 const PANES = { y: 1.92, z: 0.86 };
 const COLD = 0.07;
+/** what turns the panes' own amber, and the halo's, to the green of new leaves */
+const GREEN = { pane: new THREE.Color(0.42, 1.12, 1.15), halo: new THREE.Color(0.3, 1.55, 2.1), paw: new THREE.Color(0.62, 1.08, 0.66) };
+const WHITE = new THREE.Color(1, 1, 1);
 /** the board hangs lower and larger than it was made, to be read from up the road */
 const PLANK = { size: 1.45, drop: 0.86 };
 
@@ -44,10 +47,10 @@ function halo(): THREE.BufferGeometry {
 export type BramRoad = {
   board: { x: number; z: number };
   lines: Record<"dark" | "stands" | "fallen", string>;
-  /** `lit`: Cookie is down in this world; `here`: the player is out in it, to see them catch */
-  update: (dt: number, now: { lit: boolean; here: boolean; still: boolean; x: number; z: number }) => void;
+  /** `lit`: Cookie is down in this world; `green`: so is Bram; `here`: the player is out in it; `free`: and nothing covers the view; `owed`: his prize may be on its way */
+  update: (dt: number, now: { /** the player is in a world, and its flags are known */ inside: boolean; lit: boolean; green: boolean; here: boolean; free: boolean; owed: boolean; still: boolean; x: number; z: number; eye: THREE.Vector3 }) => void;
   /** how many burn, for the checks */
-  state: () => { posts: { x: number; z: number }[]; lit: number; shown: boolean };
+  state: () => { posts: { x: number; z: number }[]; lit: number; green: number; shown: boolean };
 };
 
 export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, groundAt: (x: number, z: number) => number, col: Colliders, clear: (x: number, z: number) => boolean, spark: (x: number, y: number, z: number) => void, say: (words: string) => void): BramRoad {
@@ -69,18 +72,22 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
     return mesh;
   };
   /** seconds since the first caught; null while they are dark */
-  let since: number | null = null, seen = false, drawn = -1, out = 0;
+  let since: number | null = null, seen = false, drawn = NaN, out = 0;
+  /** the same since the first turned green, at Bram's end; null while he stands */
+  let turned: number | null = null, calm = 0;
   const all = posts.length * CATCH + RISE;
   const c = new THREE.Color(), warm = new THREE.Color();
+  const near = posts.map(() => 1);
   const shine = () => {
     if (!panes || !glow) return;
     posts.forEach((_, i) => {
       const k = since === null ? 0 : litAt(since, i);
-      panes!.setColorAt(i, c.setScalar(COLD + (1.25 - COLD) * k));
-      glow!.setColorAt(i, warm.setScalar(k));
+      const g = turned === null ? 0 : greenAt(turned, i, posts.length);
+      panes!.setColorAt(i, c.lerpColors(WHITE, GREEN.pane, g).multiplyScalar(COLD + (1.25 - COLD) * k));
+      glow!.setColorAt(i, warm.lerpColors(WHITE, GREEN.halo, g).multiplyScalar(k * near[i]));
     });
     // lime wash: pale by any light, and warm once its own lantern burns
-    paw?.setColorAt(0, c.setScalar(0.42 + 0.4 * (since === null ? 0 : litAt(since, board))));
+    paw?.setColorAt(0, c.lerpColors(WHITE, GREEN.paw, turned === null ? 0 : greenAt(turned, board, posts.length)).multiplyScalar(0.42 + 0.4 * (since === null ? 0 : litAt(since, board))));
     if (paw) paw.instanceColor!.needsUpdate = true;
     panes.instanceColor!.needsUpdate = glow.instanceColor!.needsUpdate = true;
     glow.visible = since !== null;
@@ -108,14 +115,20 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
     board: { x: posts[board].x, z: posts[board].z },
     lines: BOARD_LINES,
     update(dt, now) {
-      if (!seen) {
+      // the title screen: whatever world comes next is looked at afresh
+      if (!now.inside) {
+        seen = false;
+        since = turned = null;
+      } else if (!seen) {
         // a world where Cookie fell some other day: they have been burning since
         seen = true;
         if (now.lit) since = all;
+        if (now.green) turned = all;
       }
+      const here = now.here && now.inside;
       root.visible = ready && now.here && posts.some((p) => Math.hypot(p.x - now.x, p.z - now.z) < SIGHT);
-      out = now.here ? out + dt : 0;
-      if (!now.lit) since = null;
+      out = here ? out + dt : 0;
+      if (!now.lit || !now.inside) since = null;
       else if (since === null) { if (ready && watching(now.x, now.z, out)) { since = now.still ? all : 0; say(HILL_LINE); } }
       else if (since < all && now.here) {
         const was = Math.floor(since / CATCH);
@@ -123,9 +136,24 @@ export function buildBramRoad(parent: THREE.Object3D, flat: THREE.Material, grou
         const i = Math.floor(since / CATCH);
         if (i !== was && pane[i]) spark(pane[i].x, pane[i].y, pane[i].z);
       }
-      const k = since ?? -1;
-      if (k !== drawn && ready) { drawn = k; shine(); }
+      // the green waits for the prize to come and be taken, though not for ever, and for the gold to have caught
+      calm = now.green && here && now.free ? calm + dt : 0;
+      if (!now.green || !now.inside) turned = null;
+      else if (turned === null) { if (ready && calmEnough(calm, now.owed) && (since === null || since >= all)) { turned = now.still || since === null ? all : 0; if (since !== null) say(GREEN_LINE); } }
+      else if (turned < all && now.here) {
+        const was = Math.floor(turned / CATCH);
+        turned = Math.min(all, turned + dt);
+        const i = Math.floor(turned / CATCH), p = pane[posts.length - 1 - i];
+        if (i !== was && p) spark(p.x, p.y, p.z);
+      }
+      const k = (since ?? -1) + (turned ?? -1) * 100;
+      let moved = false;
+      if (root.visible && since !== null) pane.forEach((p, i) => {
+        const h = haloAt(p.distanceTo(now.eye));
+        if (h !== near[i]) { near[i] = h; moved = true; }
+      });
+      if ((k !== drawn || moved) && ready) { drawn = k; shine(); }
     },
-    state: () => ({ posts: posts.map(({ x, z }) => ({ x, z })), lit: since === null ? 0 : posts.filter((_, i) => litAt(since!, i) >= 1).length, shown: root.visible }),
+    state: () => ({ posts: posts.map(({ x, z }) => ({ x, z })), lit: since === null ? 0 : posts.filter((_, i) => litAt(since!, i) >= 1).length, green: turned === null ? 0 : posts.filter((_, i) => greenAt(turned!, i, posts.length) >= 1).length, shown: root.visible }),
   };
 }

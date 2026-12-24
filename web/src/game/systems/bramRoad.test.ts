@@ -3,7 +3,7 @@ import test from "node:test";
 import { BOSSES } from "../data/bosses.ts";
 import { distToPolyline } from "../engine/noise.ts";
 import { CASTLE_DOOR, PATH_MAIN, PATH_SHRINE } from "../world/layout.ts";
-import { CATCH, FORK, RISE, bramRoad, litAt, watching } from "./bramRoad.ts";
+import { CATCH, FORK, RISE, bramRoad, calmEnough, greenAt, haloAt, litAt, watching } from "./bramRoad.ts";
 
 const B = BOSSES.bram;
 
@@ -48,4 +48,25 @@ test("they catch one after another, away from the castle, and then all burn", ()
   assert.equal(litAt(RISE, 0), 1);
   assert.equal(litAt(CATCH, 1), 0);
   for (let i = 0; i < n; i++) assert.equal(litAt(n * CATCH + RISE, i), 1);
+});
+
+test("they turn green the other way: from Bram's stones back to the castle", () => {
+  const n = bramRoad().posts.length;
+  assert.equal(greenAt(RISE, n - 1, n), 1, "his end first");
+  assert.equal(greenAt(RISE, 0, n), 0);
+  for (let i = 1; i < n; i++) assert.ok(greenAt(2, i, n) >= greenAt(2, i - 1, n));
+  for (let i = 0; i < n; i++) assert.equal(greenAt(n * CATCH + RISE, i, n), 1);
+});
+
+test("the green waits for a prize on its way, but not for one that never comes", () => {
+  assert.equal(calmEnough(0.1, false), false);
+  assert.equal(calmEnough(1, false), true);
+  assert.equal(calmEnough(3, true), false);
+  assert.equal(calmEnough(7, true), true);
+});
+
+test("a halo is whole from up the road and gone when the view brushes past it", () => {
+  assert.equal(haloAt(12), 1);
+  assert.equal(haloAt(2), 0);
+  assert.ok(haloAt(4) < 0.5);
 });

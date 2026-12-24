@@ -64,7 +64,9 @@ const PLACE = /* glsl */ `
   float fWall = 1.0 - smoothstep(0.3, 0.65, fA.y), fUp = smoothstep(0.55, 0.9, pFn.y);
   vec2 fM = vMapUv * uFabTile;
   vec2 fW = fA.y > 0.65 ? vPaintW.xz : (fA.x > fA.z ? vPaintW.zy : vPaintW.xy);
-  float fBig = pNoise(fW * 0.37 + 7.0), fMid = pNoise(fW * 1.7 + 31.0), fFine = pNoise(fW * 9.0 + 3.0);
+  // turned off the axes, or its cells show as squares along every edge it draws
+  vec2 fT = mat2(0.8, 0.6, -0.6, 0.8) * fW;
+  float fBig = pNoise(fW * 0.37 + 7.0), fMid = pNoise(fT * 1.7 + 31.0), fFine = pNoise(fT * 8.3 + 3.0) * 0.6 + pNoise(fW * 23.0 + fT * 9.0) * 0.4;
   float fRun = fWall * smoothstep(0.26, 0.62, pNoise(vec2(fW.x * 5.5, fW.y * 0.45)) * (0.45 + 0.9 * pNoise(vec2(fW.x * 1.3 + 40.0, fW.y * 0.2))));
   vec3 fC = diffuseColor.rgb;`;
 
@@ -88,8 +90,14 @@ const BODY: Record<Kind, string> = {
   fC *= mix(vec3(1.08, 1.0, 0.88), vec3(0.8, 0.86, 0.94), smoothstep(0.2, 0.8, fBig));
   fC *= mix(vec3(1.0), vec3(0.52, 0.5, 0.45), foot * 0.75);
   fC *= mix(vec3(1.0), vec3(0.5, 0.48, 0.47), fRun * 0.8 * (0.35 + 0.65 * uFabAge));
-  float moss = smoothstep(0.62, 0.82, fMid * 0.5 + fFine * 0.25 + fBig * 0.2 + foot * 0.3 + fUp * 0.22) * uFabAge;
-  fC = mix(fC, vec3(0.075, 0.095, 0.03) * (0.6 + fFine) + fC * 0.12, moss * 0.8);
+  // moss starts in the joints, keeps off floors that are walked on, and is no brighter than its stone allows
+  float round_ = 0.12, joint = 0.0;
+  #ifdef USE_MAP
+    round_ = dot(diffuse * texture2D(map, vMapUv, 5.0).rgb, vec3(0.3, 0.55, 0.15));
+    joint = clamp(1.0 - dot(diffuse * sampledDiffuseColor.rgb, vec3(0.3, 0.55, 0.15)) / max(round_, 0.004), -0.5, 0.7);
+  #endif
+  float moss = smoothstep(0.64, 0.84, fMid * 0.48 + fFine * 0.27 + fBig * 0.2 + foot * 0.26 + fUp * 0.16 + joint * 0.24 - (1.0 - uFabAge) * 0.3) * uFabAge;
+  fC = mix(fC, vec3(0.075, 0.09, 0.033) * (0.45 + fFine) * mix(0.22, 1.0, smoothstep(0.01, 0.16, round_)) + fC * 0.12, moss * 0.8);
   fC = mix(fC, vec3(lum) * vec3(1.35, 1.32, 1.15), smoothstep(0.8, 0.9, pNoise(fW * 3.3 + 90.0)) * 0.45 * uFabAge * (1.0 - moss));
   fabRough = 0.08 * moss;`,
   roof: /* glsl */ `${PLACE}
@@ -128,8 +136,10 @@ const BODY: Record<Kind, string> = {
   float bite = pNoise(fW * 13.0) * 0.55 + pNoise(fW * 41.0 + 9.0) * 0.45;
   float iron = 1.0 - smoothstep(0.3, 0.5, sat);
   float eaten = smoothstep(0.52, 0.74, bite);
+  // forged iron is black from the fire, not grey, and too rough to mirror the sky: a cap that did looked like blue plastic
+  fC *= mix(vec3(1.0), vec3(0.6, 0.54, 0.47), iron);
   fC = mix(fC, mix(vec3(0.13, 0.24, 0.17), vec3(0.16, 0.065, 0.025), iron), eaten * mix(0.45, 0.6, iron));
-  fabRough = mix(0.16, 0.42, eaten);
+  fabRough = mix(mix(0.2, 0.5, iron), mix(0.42, 0.8, iron), eaten);
   fabMetal = (1.0 - 0.8 * eaten) * mix(1.0, 0.55, iron);
   fabDent = -0.004 * eaten;`,
 };
@@ -159,6 +169,9 @@ const NORMAL = /* glsl */ `
   normal = normalize(max(abs(det), 1e-9) * normal - clamp(length(grad) > 0.0 ? abs(det) / length(grad) : 1.0, 0.0, 1.0) * grad);
 }`;
 
+/** Whether the weather is on: the define has no value, so it is there or it is not. */
+const worn = (mat: THREE.Material) => mat.defines?.VK_FABRIC !== undefined;
+
 /** Wrap a world material that already has `painted()` on it. */
 export function fabric<T extends THREE.MeshStandardMaterial>(mat: T, spec: Fabric): T {
   const kit = spec.kit ?? [1, 1];
@@ -168,7 +181,7 @@ export function fabric<T extends THREE.MeshStandardMaterial>(mat: T, spec: Fabri
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     prev?.call(mat, shader, renderer);
-    if (!mat.defines?.VK_FABRIC) return;
+    if (!worn(mat)) return;
     Object.assign(shader.uniforms, { uFabTile: { value: own.tile }, uFabAge: age, uGrWet: GROUND_SKY.uGrWet, uFabUnder: own.under, uFabUnderRelief: own.underRelief });
     let f = shader.fragmentShader.replace("#include <common>", `#include <common>\n#define FAB_${spec.kind.toUpperCase()}\n${COMMON}`);
     if (spec.kind === "flat")
@@ -241,7 +254,7 @@ function wear() {
     }
     l.under.value = rubble?.color ?? null;
     l.underRelief.value = rubble?.relief ?? null;
-    if (!!mat.map !== !!map || !!mat.defines?.VK_FABRIC !== on) mat.needsUpdate = true;
+    if (!!mat.map !== !!map || worn(mat) !== on) mat.needsUpdate = true;
     mat.map = map;
     const { VK_FABRIC: _, ...defines } = mat.defines ?? {};
     if (on) defines.VK_FABRIC = "";

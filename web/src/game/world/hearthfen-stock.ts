@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Matrix3, PlaneGeometry, Vector3, type BufferAttribute, type Matrix4 } from "three";
+import { BufferGeometry, Float32BufferAttribute, Matrix3, PlaneGeometry, Vector3, type BufferAttribute, Matrix4 } from "three";
 import type { Closing } from "./hearthfen-closing.ts";
 import { note, recall } from "./hearthfen-memory.ts";
 import { whose } from "./seam-memory.ts";
@@ -202,7 +202,7 @@ export const BOARD = { x: 2.05, y: 1.4, z: 0.92, w: 0.98, h: 0.74 } as const;
 
 /** The chalkboard, as corners of the village's signs mesh: two cords and a back, then one face per entry of
  * BOARD_FACES, all but the matching one folded away. `uv` is the painted strip, `dot` a plain white texel. */
-export function buildBoard(uv: readonly [number, number, number, number], dot: readonly [number, number], on: Matrix4, stock: Stock = corrinStock) {
+export function buildBoard(uv: readonly [number, number, number, number], dot: readonly [number, number], on: Matrix4, stock: Stock = corrinStock, hung = true) {
   const quad = new PlaneGeometry(1, 1).toNonIndexed(), spot = quad.getAttribute("position"), tex = quad.getAttribute("uv");
   const face = new Vector3(0, 0, 1).applyMatrix3(new Matrix3().setFromMatrix4(on)), p = new Vector3();
   const position: number[] = [], normal: number[] = [], color: number[] = [], uvs: number[] = [];
@@ -216,7 +216,7 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
     }
   };
   const top = BOARD.y + BOARD.h / 2;
-  for (const side of [1, -1]) {
+  for (const side of hung ? [1, -1] : []) {
     for (const dx of [-0.3, 0.3]) add(BOARD.x + dx, top + 0.11, BOARD.z, 0.025, 0.22, [0.12, 0.08, 0.05], side);
     add(1.98, top + 0.23, BOARD.z, 1.12, 0.06, [0.14, 0.09, 0.05], side); // the arm they hang from, out of the post
   }
@@ -252,3 +252,13 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
   pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
   return { geo, corners: position.length / 3, fixed, pose };
 }
+
+/** Where the side sign hangs: off the left-hand post, out past the counter front, end on to it. */
+export const SIGN = { x: -1.43, y: 1.88, z: 1.57 } as const;
+/** The two boards of the side sign, one facing each way along the stall, as frames to hand to buildBoard.
+ * Only the first is `hung`: its cords and arm are seen from both sides. */
+export const sideSigns = (on: Matrix4) => [-1, 1].map((way) =>
+  on.clone()
+    .multiply(new Matrix4().makeTranslation(SIGN.x, SIGN.y, SIGN.z))
+    .multiply(new Matrix4().makeRotationY((way * Math.PI) / 2))
+    .multiply(new Matrix4().makeTranslation(-BOARD.x, -BOARD.y, 0.012 - BOARD.z)));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Float32BufferAttribute } from "three";
 import { Matrix4, type BufferAttribute } from "three";
-import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES } from "./hearthfen-stock.ts";
+import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES, sideSigns } from "./hearthfen-stock.ts";
 import { Closing, LONG, buildClosing } from "./hearthfen-closing.ts";
 import { unpackMarket } from "./hearthfen-market.ts";
 
@@ -255,6 +255,32 @@ describe("buying from Corrin", () => {
     assert.ok(inPost, "the arm comes out of the post");
     for (let i = board.fixed; i < board.corners; i++) assert.ok(at.getX(i) > 1.5, "the board itself clears it");
   });
+  it("hangs a two-sided sign off the left-hand post, saying what the board says", () => {
+    const stock = new Stock();
+    const boards = sideSigns(new Matrix4()).map((m, i) => buildBoard([0, 0, 1, 1], [0, 0], m, stock, i === 0));
+    const ways = boards.map((b) => {
+      const at = b.geo.getAttribute("position") as BufferAttribute, nor = b.geo.getAttribute("normal") as BufferAttribute;
+      for (let i = b.fixed; i < b.fixed + 6; i++) {
+        assert.ok(at.getZ(i) > 1, "clear of the counter front");
+        assert.ok(at.getY(i) > 1, "off the ground");
+      }
+      return Math.round(nor.getX(b.fixed));
+    });
+    assert.deepEqual(ways.sort(), [-1, 1], "one face each way along the stall");
+    const hung = boards[0].geo.getAttribute("position");
+    assert.ok(Array.from({ length: boards[0].fixed }, (_, i) => i).some((i) => hung.getX(i) <= -1.35 && hung.getX(i) >= -1.5 && hung.getZ(i) >= 0.84 && hung.getZ(i) <= 1), "its arm comes out of the post");
+    for (const b of boards) { const at = b.geo.getAttribute("position"); for (let i = 0; i < b.corners; i++) assert.ok(at.getZ(i) < 2.1, "nothing sticks out past the sign"); }
+    stock.sold("mat_leather", 1);
+    stock.bought("mat_leather", 1);
+    for (const b of boards) {
+      const at = b.geo.getAttribute("position") as BufferAttribute, nor = b.geo.getAttribute("normal") as BufferAttribute;
+      b.pose(at, nor, 0);
+      const i = b.fixed + BOARD_FACES.indexOf("mat_leather") * 6;
+      assert.ok(at.getY(i) !== at.getY(i + 1) || at.getZ(i) !== at.getZ(i + 1), "BACK IN LEATHER is the face out");
+    }
+    const market = readFileSync(new URL("./hearthfen-market.ts", import.meta.url), "utf8");
+    assert.match(market, /sideSigns\(/);
+  });
   it("hangs one chalk face at a time, the one that matches", () => {
     const s = new Stock();
     const open = { done: () => 0 } as unknown as Parameters<InstanceType<typeof Stock>["clock"]>[0];
@@ -279,7 +305,7 @@ describe("buying from Corrin", () => {
     assert.equal(board.corners, at.count);
     assert.ok(open);
     const market = readFileSync(new URL("./hearthfen-market.ts", import.meta.url), "utf8");
-    assert.match(market, /chalk\.pose\(/);
+    assert.match(market, /c\.pose\(at, normal, first\)/);
   });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");

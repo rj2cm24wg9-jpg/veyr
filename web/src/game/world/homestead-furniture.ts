@@ -58,3 +58,38 @@ export function morningPieces(plot: Homestead, from: { x: number; z: number }) {
   const far = (p: Piece) => Math.hypot(piecePoint(p).x - from.x, piecePoint(p).z - from.z);
   return FURNITURE.flatMap((kind) => plot.pieces.filter((p) => p.kind === kind).sort((a, b) => far(a) - far(b)).slice(0, 1));
 }
+
+type Box = { w: number; h: number };
+/**
+ * Where on screen a plaque's middle may sit, in pixels: near what it names, but wholly inside the part of the view the
+ * HUD leaves clear (under the objective banner, above the action buttons, and in landscape between the hint card and
+ * the button column). One that would fall on the first goes above it.
+ */
+export function cueSpot(x: number, y: number, size: Box, view: Box, first?: { x: number; y: number }) {
+  const wide = view.w >= view.h;
+  const fit = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const spot = {
+    x: fit(x, view.w * (wide ? 0.25 : 0.02) + size.w / 2, view.w * (wide ? 0.82 : 0.98) - size.w / 2),
+    y: fit(y, view.h * 0.27 + size.h / 2, view.h * 0.5 - size.h / 2),
+  };
+  if (first && Math.abs(spot.x - first.x) < size.w && Math.abs(spot.y - first.y) < size.h + 2) spot.y = first.y - size.h - 3;
+  return spot;
+}
+
+/** Whether a solid wall (not a doorway) stands between two places on the ground. */
+export function walledOff(plot: Homestead, a: { x: number; z: number }, b: { x: number; z: number }) {
+  return plot.pieces.some((p) => {
+    if (!isWall(p.kind) || p.kind === "doorway") return false;
+    // in the wall's own frame it runs along u and is crossed along v
+    const at = piecePoint(p), yaw = p.turn * Math.PI / 2;
+    const uv = (q: { x: number; z: number }) => ({ u: (q.x - at.x) * Math.cos(yaw) - (q.z - at.z) * Math.sin(yaw), v: (q.x - at.x) * Math.sin(yaw) + (q.z - at.z) * Math.cos(yaw) });
+    const from = uv(a), to = uv(b);
+    return from.v * to.v < 0 && Math.abs(from.u + (to.u - from.u) * from.v / (from.v - to.v)) <= 1;
+  });
+}
+
+/** Whether the place (x, z) is under one's own roof: a floored and roofed cell. */
+export function indoorsAt(plot: Homestead, x: number, z: number) {
+  const { i, j } = snapPiece("floor", x, z, 0);
+  return plot.pieces.some((p) => p.kind === "floor" && p.i === i && p.j === j) && plot.pieces.some((p) => p.kind === "roof" && p.i === i && p.j === j);
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { BUILD, piecePoint, snapPiece, emptyHomestead } from "../systems/homestead.ts";
-import { FURNITURE, furnitureGeometry, indoorsOf, isDay, isFurniture, MADE_ON_LOW, morningPieces, wakeWatch } from "./homestead-furniture.ts";
+import { cueSpot, indoorsAt, walledOff, FURNITURE, furnitureGeometry, indoorsOf, isDay, isFurniture, MADE_ON_LOW, morningPieces, wakeWatch } from "./homestead-furniture.ts";
 
 test("the chest and bench stand on the floor, inside what stops a walker, and stay cheap", () => {
   for (const kind of FURNITURE) {
@@ -85,4 +85,37 @@ test("on waking, the nearest chest and the nearest bench are the ones pointed ou
 
 test("the flame is still the last thing in the home bed, which is how day leaves it undrawn", () => {
   assert.match(readFileSync(new URL("./bedroll.ts", import.meta.url), "utf8"), /0xe6d9b8\),\s*flame\(\),\s*\]\);/);
+});
+
+test("a plaque stays wholly inside the clear part of the view, on any shape of screen, and two never overprint", () => {
+  for (const view of [{ w: 844, h: 390 }, { w: 1280, h: 800 }, { w: 1024, h: 768 }, { w: 390, h: 844 }]) {
+    const size = { w: 170, h: 27 }, wide = view.w >= view.h;
+    for (const [x, y] of [[-500, 900], [5000, -90], [view.w / 2, view.h / 2], [view.w * 0.8, view.h * 0.6]]) {
+      const s = cueSpot(x, y, size, view);
+      assert.ok(s.x - size.w / 2 >= view.w * (wide ? 0.25 : 0.02) - 0.5 && s.x + size.w / 2 <= view.w * (wide ? 0.82 : 0.98) + 0.5, `${view.w}x${view.h} x ${s.x}`);
+      assert.ok(s.y - size.h / 2 >= view.h * 0.27 - 0.5 && s.y + size.h / 2 <= view.h * 0.5 + 0.5, `${view.w}x${view.h} y ${s.y}`);
+    }
+    const first = cueSpot(400, 200, size, view), second = cueSpot(410, 202, size, view, first);
+    assert.ok(Math.abs(second.y - first.y) >= size.h, "stacked");
+  }
+});
+
+test("a solid wall parts two places, and a doorway or a wall off to one side does not", () => {
+  const plot = emptyHomestead(), wall = snapPiece("wall", 52, 35, 0), at = piecePoint(wall);
+  const a = { x: at.x, z: at.z - 1 }, b = { x: at.x + 0.3, z: at.z + 1 };
+  plot.pieces.push(wall);
+  assert.ok(walledOff(plot, a, b));
+  assert.ok(!walledOff(plot, { x: a.x + 4, z: a.z }, { x: b.x + 4, z: b.z }));
+  assert.ok(!walledOff(plot, a, { x: a.x + 0.5, z: a.z }), "the same side");
+  plot.pieces = [snapPiece("doorway", 52, 35, 0)];
+  assert.ok(!walledOff(plot, a, b));
+});
+
+test("indoors means floored and roofed", () => {
+  const plot = emptyHomestead(), floor = snapPiece("floor", 52, 36, 0), at = piecePoint(floor);
+  plot.pieces.push(floor);
+  assert.ok(!indoorsAt(plot, at.x, at.z));
+  plot.pieces.push(snapPiece("roof", at.x, at.z, 0));
+  assert.ok(indoorsAt(plot, at.x + 0.5, at.z - 0.5));
+  assert.ok(!indoorsAt(plot, at.x + 9, at.z));
 });

@@ -101,6 +101,43 @@ try {
   await shot("2-rested");
   console.log("ok  indoors the bed rests and mends");
 
+  const home = () => page.evaluate(() => ({ ...document.documentElement.dataset }));
+  /** Every plaque up stands on bare view: nothing of the HUD over any part of it, and no hint card under it. */
+  const readable = async (name) => {
+    await wait(() => document.querySelectorAll(".vm-home-cue:not([hidden])").length === document.documentElement.dataset.homeCue.split(" ").length);
+    await shot(name);
+    const covered = await page.evaluate(() => {
+      const view = document.querySelector("canvas").getBoundingClientRect(), bad = [], placed = [];
+      for (const label of document.querySelectorAll(".vm-home-cue:not([hidden])")) {
+        const b = label.getBoundingClientRect(), name = label.textContent;
+        const meets = (r) => r.width && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+        if (b.left < view.left || b.right > view.right || b.top < view.top || b.bottom > view.bottom) bad.push(`${name} off screen`);
+        for (const el of document.querySelectorAll(".vm-tip, .vm-prompt")) if (meets(el.getBoundingClientRect())) bad.push(`${name} under ${el.className}`);
+        for (const r of placed) if (meets(r)) bad.push(`${name} overprinted`);
+        placed.push(b);
+        // the label takes no pointer, so this finds what else is there; .vm-touch is the bare look-around layer and draws nothing
+        for (const fx of [0.02, 0.25, 0.5, 0.75, 0.98]) for (const fy of [0.1, 0.5, 0.9]) {
+          const el = document.elementFromPoint(b.left + b.width * fx, b.top + b.height * fy);
+          if (el?.tagName !== "CANVAS" && el?.className !== "vm-touch") bad.push(`${name} under ${el?.className || el?.tagName}`);
+        }
+      }
+      return bad;
+    });
+    assert.deepEqual([...new Set(covered)], [], `${name}: plaques clear of the HUD`);
+  };
+  await V("teleport", C.x, C.z, "over");
+  await look(51, 37, 0.3);
+  await wait(() => document.documentElement.dataset.homeCue === "chest bench");
+  await readable("2b-first-visit");
+  // the game opens in third person, where the camera stands outside the house: it is the player who is indoors
+  await page.keyboard.press("KeyV");
+  await h.settle(20);
+  await wait(() => document.documentElement.dataset.homeCue === "chest bench");
+  await readable("2c-first-visit-third");
+  await page.keyboard.press("KeyV");
+  await h.settle(20);
+  console.log("ok  first time indoors with them, the chest and the bench are named, clear of the HUD");
+
   await look(51, 38, 1.2);
   await says("Open storage chest · empty");
   await shot("3-chest");
@@ -115,6 +152,9 @@ try {
   assert.equal(await page.locator(".vm-tip:visible").count(), 0, "no hint over an open chest");
   await tap(page, "Close (Storage )?chest");
   await says("Open storage chest · 1/16 full");
+  await V("teleport", C.x, C.z, "over");
+  await look(51, 37, 0.3);
+  await wait(() => document.documentElement.dataset.homeCue === "bench"); // the chest has been used; the bench only looked at is not
 
   await look(51, 36, 0.8);
   await says("Craft at your bench");
@@ -137,6 +177,7 @@ try {
   await says("Open storage chest · 1/16 full");
   await V("face", 0.4, -0.9);
   await shot("6b-ceiling");
+  assert.equal(await page.locator(".vm-home-cue:visible").count(), 0, "no plaque on the ceiling picture");
   // boards, not a flat slab: count the seams and grain lines crossing three level lines of the ceiling
   const edges = await page.evaluate(async (src) => {
     const img = new Image(); img.src = src; await img.decode();
@@ -164,7 +205,6 @@ try {
   console.log("ok  the room, the bed and the chest's wood are there after a reload");
 
   // the morning after: sleep the night through from inside the house
-  const home = () => page.evaluate(() => ({ ...document.documentElement.dataset }));
   // out of bench mode, which snaps the light: here it eases to the new hour, as a player sees it
   const plain = new URL(page.url());
   plain.searchParams.delete("bench");
@@ -176,27 +216,34 @@ try {
   await V("teleport", C.x, C.z, "over");
   await V("worldClockTest", 23);
   await wait(() => document.documentElement.dataset.homeDay === "night");
-  assert.equal((await home()).homeCue, "", "nothing is pointed out at night");
   await look(53, 38, 1.3);
   await says("Sleep until morning");
   await shot("9-night");
   await use();
   await wait(() => /Morning, under your own roof\. Mended\./.test(document.body.innerText));
-  await wait(() => document.documentElement.dataset.homeCue === "chest bench");
-  assert.equal((await home()).homeDay, "day", "the candle is out");
+  await wait(() => document.documentElement.dataset.homeDay === "day"); // the candle is out
   await h.settle(20);
   await shot("10-woke");
   await look(51, 37, 0.3);
-  await shot("11-cues");
-  await V("teleport", X(52.2), Z(37.9), "over"); // up to the chest
-  await look(51, 38, 1.2);
-  await says("Open storage chest");
-  await wait(() => !document.documentElement.dataset.homeCue.includes("chest"));
-  assert.equal((await home()).homeCue, "bench", "the bench is still to be visited");
-  await shot("12-at-chest");
+  await wait(() => document.documentElement.dataset.homeCue === "bench"); // after the reload too: the chest is not named again
+  await readable("11-morning");
+  await look(51, 36, 0.8); // up to the bench, where the game's own prompt takes over
+  await says("Craft at your bench");
+  await wait(() => document.documentElement.dataset.homeCue === "");
+  await V("give", "mat_wood", 30); await V("give", "mat_fibre", 30); await V("give", "mat_stone", 30); await V("refresh");
+  await use();
+  await page.locator(".vm-craft.ok .vm-craft-pick").first().click();
+  await page.locator(".vm-craft-go:not([disabled])").click();
+  await page.waitForTimeout(800);
+  await shot("12-crafted");
+  await tap(page, "Close");
+  await V("teleport", C.x, C.z, "over");
+  await look(51, 37, 0.3);
+  await h.settle(20);
+  assert.equal((await home()).homeCue, "", "crafted at, so not named again");
   await V("teleport", X(53), Z(37.6), "over");
   await V("face", Math.PI, 0.75); // back at the doorway, the light on the floor
   await shot("13-doorway-light");
-  console.log("ok  woke to daylight with the candle out, and was shown the chest and the bench");
+  console.log("ok  woke to daylight with the candle out, and was shown the bench until crafting at it");
   assert.deepEqual(h.errors, []);
 } finally { await h.browser.close(); }

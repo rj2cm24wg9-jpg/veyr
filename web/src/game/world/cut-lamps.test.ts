@@ -4,7 +4,7 @@ import { CUT_LIFT, CUT_RING, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH } from "../data/
 import { CAVE_BY_ID, caveLayout, caveSpawns, caveWays } from "../data/caves.ts";
 import { MINE_ENTRANCE } from "../data/mining.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { cageLight, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, heardKnocks, noteClear, noteKnocks, stoodClear, whose } from "./cut-lamps.ts";
+import { cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TINS, CUT_TOP, heardKnocks, noteClear, noteKnocks, noteTins, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps.ts";
 
 const def = CAVE_BY_ID.cave_smugglers, C = caveLayout(def);
 
@@ -52,6 +52,28 @@ test("one lamp more than there were men, by the way out, and the prints go from 
   });
 });
 
+test("the chain hangs by the pit head, out of everybody's way", () => {
+  assert.ok(C.inside(CUT_CHAIN.x, CUT_CHAIN.z) && !C.water(CUT_CHAIN.x, CUT_CHAIN.z));
+  for (const w of [...caveWays(def), CUT_WAY as [number, number][]]) assert.ok(distToPolyline(CUT_CHAIN.x, CUT_CHAIN.z, w) > 0.42 + 0.3);
+  const d = Math.hypot(CUT_CHAIN.x - CUT_TOP.x, CUT_CHAIN.z - CUT_TOP.z);
+  assert.ok(d > CUT_RING.pit + 0.42 + 0.25 && d < 3, "room to walk between, and the cage in front of you");
+  for (const l of [...CUT_LAMPS, CUT_LAST]) assert.ok(Math.hypot(l.x - CUT_CHAIN.x, l.z - CUT_CHAIN.z) > 1);
+});
+
+test("a tin for each man on the board and one more, apart, all of them on the cage's floor or on each other", () => {
+  assert.equal(CUT_TINS.length, CUT_LAMPS.length + 1);
+  const last = CUT_TINS.at(-1)!, rest = CUT_TINS.slice(0, -1);
+  assert.ok(rest.every((t) => t.size > last.size && Math.hypot(t.x - last.x, t.z - last.z) > 0.25));
+  for (const t of CUT_TINS) assert.ok(Math.abs(t.x) < 0.7 && Math.abs(t.z) < 0.6, "inside the bars");
+  CUT_TINS.forEach((a, i) => { for (const b of CUT_TINS.slice(i + 1)) assert.ok(Math.abs(a.x - b.x) > 0.2 || Math.abs(a.y - b.y) > 0.15 || Math.abs(a.z - b.z) > 0.2, "none inside another"); });
+});
+
+test("sent down empty, the cage goes right out of sight and comes back to where it stood", () => {
+  assert.equal(tripAt(0), 0);
+  assert.equal(tripAt(TRIP.down + TRIP.below + TRIP.up), 0);
+  for (let t = TRIP.down; t <= TRIP.down + TRIP.below; t += 0.1) assert.ok(tripAt(t) > 0.2 + 2.73, "its roof is under the floor while it is loaded");
+});
+
 test("nobody comes for you at the ring, wherever they have strolled to", () => {
   // play/mobs.ts: how near each notices you, through rock or not, and how far an idle one strolls from its post
   const NOTICE: Record<string, number> = { bandit: 13, deserter: 14, cave_spider: 11, cave_bat: 10 }, STROLL = 4;
@@ -86,13 +108,18 @@ test("getting clear is kept for the character who did it, and storage that fails
     assert.equal(heardKnocks(), false, "clear of the ring is not yet a ride");
     noteKnocks();
     assert.ok(heardKnocks() && stoodClear(), "one note does not cost the other");
+    assert.equal(sentTins(), false, "nor is a ride the tins");
+    noteTins();
+    assert.ok(sentTins() && heardKnocks() && stoodClear());
     store.set("veyrmarch.char", "b");
+    assert.equal(sentTins(), false);
     assert.equal(stoodClear(), false);
     assert.equal(heardKnocks(), false);
     assert.notEqual(whose(), a);
     put(undefined);
     noteKnocks();
-    assert.equal(heardKnocks(), false);
+    noteTins();
+    assert.equal(heardKnocks() || sentTins(), false);
     noteClear();
     assert.equal(stoodClear(), false);
   } finally { if (was) Object.defineProperty(globalThis, "localStorage", was); else delete g.localStorage; }

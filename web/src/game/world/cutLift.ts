@@ -8,7 +8,7 @@ import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { selfLit, type CaveLight, type CaveShell } from "./cave";
 import { Dressing, pieces } from "./caveKit";
-import { cageLight, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TOP, heardKnocks, noteClear, noteKnocks, stoodClear, whose } from "./cut-lamps";
+import { cageLight, CUT_CHAIN, CUT_LAMPS, CUT_LAST, CUT_PRINTS, CUT_TINS, CUT_TOP, heardKnocks, noteClear, noteKnocks, noteTins, sentTins, stoodClear, TRIP, tripAt, whose } from "./cut-lamps";
 import { cutRide, ENDS, LENGTH, LENGTHS, type Rider } from "./cut-ride";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
@@ -22,9 +22,10 @@ import type { ZoneInteract } from "./zone";
  * which calls it down on the ring you are standing in: get out, or be struck.
  * The first time you get clear, the lanterns on the floor (cut-lamps.ts) light one after another from the ring to the mouth, and
  * the board says where to go next: out, and east to the Lanternvein. From then on the cage waits on the floor, at whichever end
- * you are, and carries you between the landing and the mouth (cut-ride.ts).
+ * you are, and carries you between the landing and the mouth (cut-ride.ts). Once you have heard the other cage knock, the chain at the
+ * mouth sends this one down with nobody in it, and it comes back with nineteen lunch tins: count them, and send them on.
  */
-const KIT = { landing: "/models/shared_prop_cutlift_a.glb", cage: "/models/shared_shift_cage_a.glb" } as const;
+const KIT = { landing: "/models/shared_prop_cutlift_a.glb", cage: "/models/shared_shift_cage_a.glb", bell: "/models/shared_shift_story_a.glb" } as const;
 const LAMP = 0xffa55a, PALE = 0xffd2a0, IRON = new THREE.Color(0x4a4442), ROPE = new THREE.Color(0x8a6c48);
 /** Seconds between pulls, how fast one runs down the cable, and how near you have to be to hear it. */
 const EVERY = 9, RUN = 15, EAR = 17;
@@ -52,8 +53,11 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
   /** the lantern in the cage, about the cage's own middle; seconds since the change of ends, and how many knocks have come back since */
   const flame = new THREE.Vector3(), eye = new THREE.Vector3();
   let since = 9, drawn = 0, held: THREE.Mesh | null = null, answered = 3, heard = heardKnocks(), chalked = false;
+  /** the cage's trip with nobody in it: seconds into it, or -1; the tins in it, counted or not, and whether they have been sent on */
+  let trip = -1, laden = false, counted = false, sent = sentTins(), tins: THREE.Mesh | null = null, pullFrom = 0;
   for (const s of [-0.5, 0, 0.5]) col.circle(ox + CUT_TALLY.x + fz * s, CUT_TALLY.z - fx * s, 0.3);
   for (const s of CUT_SIGNS) col.circle(ox + s.x, s.z, 0.18);
+  col.circle(ox + CUT_CHAIN.x, CUT_CHAIN.z, 0.25);
   /** the cable keeps to one side of the way until it swings in over the pit */
   const hang = (s: number): [number, number] => {
     const [x, z] = cutWayPoint(s), [a, b] = cutWayPoint(Math.max(0, s - 0.8)), [c, d] = cutWayPoint(Math.min(CUT_WAY_LENGTH, s + 0.8));
@@ -95,25 +99,30 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
     audio.hiss(0.04, 1500, 0.12 * k, { q: 1.2 });
   };
 
+  /** a pull on the chain at the mouth, and the cage goes down without you */
+  const pull = () => { trip = 0; audio.hiss(0.25, 2400, 0.05, { to: 1500 }); audio.tone(880, 1.3, "sine", 0.07, { attack: 0.002 }); knock(0.8); };
   /** the cage stands on the floor at that end, open */
-  const waits = (end: 0 | 1) => onward && drop < 0 && !!cage && !ride.aboard() && ride.end() === end && high < 0.05;
+  const waits = (end: 0 | 1) => onward && drop < 0 && trip < 0 && !!cage && !ride.aboard() && ride.end() === end && high < 0.05;
 
   return {
     sketch, lights,
     // what else the room holds stands clear of the pit, of the view of it from the way in, and of the lens as you step off (the pit prop by the east wall)
-    spots: [[CUT_LAST.x, CUT_LAST.z], [P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], [-0.4, 77.4], [T.x, T.z], [T.x + 1.4, T.z], [T.x, T.z + 1.3], [T.x, T.z - 1.3], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
+    spots: [[CUT_LAST.x, CUT_LAST.z], [CUT_CHAIN.x, CUT_CHAIN.z], [P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], [-0.4, 77.4], [T.x, T.z], [T.x + 1.4, T.z], [T.x, T.z + 1.3], [T.x, T.z - 1.3], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
     inSight: (x: number, z: number) => inSight(sketch, x, z),
     interacts: [{
       x: ox + CUT_TALLY.x + fx * 0.8, z: CUT_TALLY.z + fz * 0.8, r: 2.2, label: () => "Read the tally board",
-      act: () => { read = true; chalked = false; say(heard ? "A new line in chalk: \"Three knocks came back. Not our cage. East, to the Lanternvein.\" Eighteen men went down there. Something is still working their lift." : onward ? "Fresh chalk under the tally: \"One stood clear. She will carry you now. Follow the lamps out, then east.\" East is the Lanternvein, and the other end of this cable." : "\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
+      act: () => { read = true; chalked = false; say(sent ? "The newest line is in your own chalk: \"19 tins for 18 men. Sent east, to the Lanternvein.\" Whoever the last one was packed for is not on this board." : heard ? "A new line in chalk: \"Three knocks came back. Not our cage. East, to the Lanternvein.\" Eighteen men went down there. Something is still working their lift." : onward ? "Fresh chalk under the tally: \"One stood clear. She will carry you now. Follow the lamps out, then east.\" East is the Lanternvein, and the other end of this cable." : "\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""); },
     }, {
       x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (read && !onward && drop < 0 && cage ? "Knock three times" : null),
       act: () => { begin(); inRing = called = true; },
     }, {
       x: ox + P.x, z: P.z, r: CUT_RING.knock, label: () => (waits(0) ? "Ride the lift up to the mouth" : null), act: () => { wantsOn = true; },
     }, {
-      x: ox + T.x, z: T.z, r: CUT_RING.knock + 0.2, label: () => (waits(1) ? "Ride the lift down to the far landing" : !onward && !ride.aboard() ? "Look down the shaft" : null),
-      act: () => { if (onward) wantsOn = true; else say("A long way down, a lantern swings. The winding is done from the far end: nothing comes up until someone sends it."); },
+      x: ox + T.x, z: T.z, r: CUT_RING.knock + 0.2, label: () => (waits(1) ? laden ? counted ? "Send the tins on to the Lanternvein" : "Count the lunch tins" : "Ride the lift down to the far landing" : !onward && !ride.aboard() ? "Look down the shaft" : null),
+      act: () => { if (laden && counted) pull(); else if (laden) { counted = true; say("Nineteen lunch tins, packed and cold. The board lists eighteen men. The last is smaller, and somebody set it down apart. They were on their way somewhere."); } else if (onward) wantsOn = true; else say("A long way down, a lantern swings. The winding is done from the far end: nothing comes up until someone sends it."); },
+    }, {
+      x: ox + CUT_CHAIN.x, z: CUT_CHAIN.z, r: 1.7, label: () => (!heard || !waits(1) ? null : !laden ? sent ? null : "Pull the chain: send it down empty" : counted ? "Send the tins on to the Lanternvein" : null),
+      act: pull,
     }, {
       x: ox + CUT_LAST.x, z: CUT_LAST.z, r: 1.5, label: () => (onward && last19 && !ride.aboard() ? "Look at the small lamp" : null),
       act: () => say("Eighteen lamps for eighteen strokes. This is the nineteenth: a small one, set low. The prints all go past it to the daylight, and none of them is a man's."),
@@ -130,8 +139,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       for (const s of CUT_LANTERNS) { const p = heightAt(line, s); glows.push({ x: p.x, y: p.y - 0.4, z: p.z, size: 1.7, color: LAMP }); }
       glows.push({ x: ox + P.x + fx * 0.5, y: floor + HANG + 1.35, z: P.z + fz * 0.5, size: 2.6, color: LAMP });
       root.add(ring(ox, L, uFill, uHot), dust(ox + P.x, floor + 0.3, P.z, uDust, low ? 14 : 26));
-      void Promise.all([loadModel(KIT.landing), loadModel(KIT.cage)]).then(([a, b]) => {
-        const kit = pieces(a.scene), lift = pieces(b.scene), one = new THREE.Vector3(1, 1, 1);
+      void Promise.all([loadModel(KIT.landing), loadModel(KIT.cage), loadModel(KIT.bell)]).then(([a, b, s]) => {
+        const kit = pieces(a.scene), lift = pieces(b.scene), story = pieces(s.scene), one = new THREE.Vector3(1, 1, 1);
         const lamps = floorLamps(ox, L, shell, colours(kit.get("lantern")!.clone()), colours(kit.get("glass")!.clone()), uLit, uBeat);
         trail = lamps.glow;
         trail.visible = onward;
@@ -147,6 +156,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         const still = new Paint();
         for (const s of CUT_SIGNS) add(still, need(kit, "signpost"), at(s.x, L.floor(s.x, s.z) - 0.04, s.z, s.yaw));
         add(still, need(kit, "tally"), at(CUT_TALLY.x, L.floor(CUT_TALLY.x, CUT_TALLY.z) - 0.02, CUT_TALLY.z, CUT_TALLY.yaw));
+        add(still, need(story, "bell"), at(CUT_CHAIN.x, L.floor(CUT_CHAIN.x, CUT_CHAIN.z) - 0.03, CUT_CHAIN.z, CUT_CHAIN.yaw));
         const hole = new THREE.PlaneGeometry(1.96, 1.96).rotateX(-Math.PI / 2).toNonIndexed();
         hold(still.done(mat), "cut-landing");
         heads = ENDS.map((e, i) => {
@@ -215,14 +225,22 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         held.position.set(fx * 0.35, 1.75, fz * 0.35);
         held.rotation.y = P.yaw;
         cage.add(held);
+        const packed = new Paint(), tin = need(kit, "tin"), middle = at(P.x, floor + HANG, P.z, P.yaw);
+        for (const q of CUT_TINS) add(packed, tin, middle.clone().multiply(new THREE.Matrix4().makeRotationY(q.yaw).scale(new THREE.Vector3(q.size, q.size, q.size)).setPosition(q.x, q.y, q.z)));
+        tins = packed.done(mat);
+        tins.geometry.translate(-ox - P.x, -floor - HANG, -P.z);
+        tins.geometry.computeBoundingSphere();
+        tins.name = "cut-tins";
+        tins.visible = laden;
+        cage.add(tins);
         const wheel = need(lift, "drum");
         wheel.computeBoundingBox();
         const c = wheel.boundingBox!.getCenter(new THREE.Vector3());
         wheel.translate(-c.x, -c.y, -c.z);
         drum = hold(moving(wheel, top), "cut-drum");
 
-        root.add(cable(ox, line, shell, need(kit, "lantern"), need(kit, "glass"), uPull), (lettered = lettering(ox, L, shell, onward, heard)).mesh);
-        for (const g of [...kit.values(), ...lift.values()]) g.dispose();
+        root.add(cable(ox, line, shell, need(kit, "lantern"), need(kit, "glass"), uPull), (lettered = lettering(ox, L, shell, onward, heard, sent)).mesh);
+        for (const g of [...kit.values(), ...lift.values(), ...story.values()]) g.dispose();
       }, (err) => console.warn("cave_smugglers: the lift failed to load", err));
     },
 
@@ -236,7 +254,8 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         uLit.value = onward ? 999 : 0;
         last19 = onward;
         heard = heardKnocks();
-        lettered?.paint(onward, heard);
+        sent = sentTins(); trip = -1; laden = counted = false; pullFrom = 0;
+        lettered?.paint(onward, heard, sent);
         if (trail) trail.visible = onward;
         drop = -1; seen = read = deep = called = inRing = chalked = false; high = 1; uFill.value = uHot.value = 0;
       }
@@ -254,7 +273,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
         else if (deep && here >= 0 && here < 7) { deep = false; say(nineteenth() ? "The last of the lamps, and then one more: a small one, by the way out. Outside, go east: the Lanternvein is at the far end of the cable." : "The last of the lamps. Outside, go east: the Lanternvein is at the far end of the cable."); }
       }
       // the pull: heard as it passes over you, and answered from the far end
-      const n = Math.floor(t / EVERY), run = (t - n * EVERY) * RUN;
+      const n = Math.floor((t - pullFrom) / EVERY), run = (t - pullFrom - n * EVERY) * RUN;
       if (n !== beat) { beat = n; passed = 0; knocked = 0; }
       uPull.value = run;
       if (!passed && here >= 0 && run > here) { passed = 1; audio.tone(92, 0.7, "sawtooth", 0.028, { to: 70, attack: 0.12 }); audio.hiss(0.5, 620, 0.03, { to: 380 }); }
@@ -287,7 +306,7 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
           else if (called && !onward) {
             onward = true;
             noteClear();
-            lettered?.paint(true, heard);
+            lettered?.paint(true, heard, sent);
             if (trail) trail.visible = true;
             say("Out in time. The old lamps catch, one after another, back the way you came. And the cage stays down: it will carry you now.");
           }
@@ -300,16 +319,37 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
       spin += wind * dt;
       if (onward && drop < 0) {
         // it goes to whichever end you are nearer while neither is in sight, and comes down to you as you walk up
-        if (!ride.aboard() && z > 30 && z < 55) { ride.wait(z > 42 ? 0 : 1); high = 1; }
+        if (!ride.aboard() && z > 30 && z < 55) { ride.wait(z > 42 ? 0 : 1); high = 1; trip = -1; laden = counted = false; }
         const e = ENDS[ride.end()], by = Math.hypot(x - e.x, z - e.z), was = high;
         if (!seen) { seen = true; ride.wait(z > 42 ? 0 : 1); }
+        else if (trip >= 0) {
+          const from = trip, at = (s: number) => from < s && trip >= s;
+          trip += dt;
+          wind = trip < TRIP.down ? -4 : trip > TRIP.down + TRIP.below ? 4 : 0;
+          jolt = wind ? 0.12 : 0;
+          if (at(TRIP.down)) {
+            // out of sight. Empty, something down there loads it; laden, the pull runs in along the cable to the far end
+            if (laden) {
+              laden = counted = false; sent = chalked = true; pullFrom = t;
+              noteTins();
+              lettered?.paint(true, true, true);
+              say("Down they go, and the lanterns swing one after another along the cable, to the Lanternvein. That is your road too: out, and east.");
+            } else { laden = true; since = -0.3; answered = 0; }
+          }
+          if (at(TRIP.down + TRIP.below)) { knock(0.6); audio.tone(74, 3, "sawtooth", 0.035, { to: 58, attack: 0.2 }); }
+          if (trip >= TRIP.down + TRIP.below + TRIP.up) {
+            trip = -1; audio.thud(); shake(0.08);
+            if (laden) say("You sent it down empty. It has come up with tins in it.");
+          }
+        }
         else if (high > 0 && by < NEAR + 2) {
           high = Math.max(0, high - dt / 2.4);
           wind = 3;
           if (was === 1) { knock(0.7); audio.tone(74, 2.2, "sawtooth", 0.03, { to: 58, attack: 0.2 }); }
           if (!high) { audio.thud(); uDust.value = ride.end() ? 9 : 0; }
         }
-        y = DOWN + (HANG - DOWN) * high * high;
+        y = DOWN + (HANG - DOWN) * high * high - (trip < 0 ? 0 : tripAt(trip));
+        if (tins) tins.visible = laden;
         if (wantsOn && rider) {
           rider.x -= ox;
           if (ride.board(rider)) knock(1);
@@ -327,14 +367,14 @@ export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders,
             if (!heard) {
               heard = chalked = true;
               noteKnocks();
-              lettered?.paint(true, true);
+              lettered?.paint(true, true, sent);
               say("Halfway, and the lantern holds. Three knocks come back out of the rock. They are not from this cage.");
             }
           }
           if (told === "stop") {
             audio.thud(); shake(0.12); knock(0.6);
             deep = false;
-            say(!ride.end() ? chalked ? "The far landing. There is a fresh line of chalk on the tally board." : "The far landing. The lamps mark the way back, and the lift will wait." : nineteenth() ? "Daylight. By the way out one more lamp catches, a small one. Outside, go east: the Lanternvein." : "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein.");
+            say(!ride.end() ? chalked ? "The far landing. There is a fresh line of chalk on the tally board." : "The far landing. The lamps mark the way back, and the lift will wait." : nineteenth() ? "Daylight. By the way out one more lamp catches, a small one. Outside, go east: the Lanternvein. Or pull the chain by the pit head, and see what else is down there." : !sent ? "Daylight. The signal chain by the pit head still runs. It would send the cage down empty." : "Daylight. The lamps burn all the way back down behind you. Outside, go east: the Lanternvein.");
           }
           if (ride.moving()) {
             wind = 6;
@@ -624,13 +664,13 @@ function dust(x: number, y: number, z: number, uDust: { value: number }, puffs: 
 }
 
 /** What is painted on the boards: the way on, and the shift's tally. */
-function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean, heard: boolean) {
+function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean, heard: boolean, sent: boolean) {
   const c = document.createElement("canvas");
   c.width = 1024; c.height = 1024;
   const g = c.getContext("2d")!, map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const paint = (onward: boolean, heard: boolean) => {
+  const paint = (onward: boolean, heard: boolean, sent: boolean) => {
     g.clearRect(0, 0, 1024, 1024);
     const word = (t: string, x: number, y: number, size: number, a = 0.92) => { g.fillStyle = `rgba(236,220,186,${a})`; g.font = `700 ${size}px Georgia, "Times New Roman", serif`; g.fillText(t, x, y); };
     g.textAlign = "center"; g.textBaseline = "middle";
@@ -656,8 +696,8 @@ function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean,
       if (heard) {
         // rubbed small to make room: the new line is the big one
         chalk("ONE STOOD CLEAR", 590, 712, 42);
-        chalk("3 KNOCKS CAME BACK", 590, 776, 66);
-        chalk("EAST: LANTERNVEIN", 530, 848, 56);
+        chalk(sent ? "19 TINS FOR 18 MEN" : "3 KNOCKS CAME BACK", 590, 776, 66);
+        chalk(sent ? "SENT EAST: LANTERNVEIN" : "EAST: LANTERNVEIN", 530, 848, 56);
         g.lineCap = "round"; g.lineWidth = 12;
         g.beginPath(); g.moveTo(862, 846); g.lineTo(956, 846); g.moveTo(928, 822); g.lineTo(956, 846); g.lineTo(928, 870); g.stroke();
       } else {
@@ -667,7 +707,7 @@ function lettering(ox: number, L: CaveLayout, shell: CaveShell, onward: boolean,
     }
     map.needsUpdate = true;
   };
-  paint(onward, heard);
+  paint(onward, heard, sent);
   const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [], light = new THREE.Color(), v = new THREE.Vector3();
   const board = (at: { x: number; z: number; yaw: number }, w: number, h: number, y: number, out: number, lean: number, v0: number, v1: number) => {
     const n = pos.length / 3, turn = new THREE.Matrix4().makeRotationY(at.yaw), tilt = new THREE.Matrix4().makeRotationX(lean);

@@ -41,6 +41,21 @@ export const CUT_LAMPS: readonly CutLamp[] = (() => {
 /** One more than the tally has men: a small lamp by the way out, which catches the first time you come back up to it. */
 export const CUT_LAST = { x: 1.7, z: 3.2 } as const;
 
+/** The signal chain by the pit head at the mouth. Pulled, it sends the cage down with nobody in it. */
+export const CUT_CHAIN = { x: -1.25, z: 2.45, yaw: 1.2 } as const;
+/** What comes back up in it: a lunch tin for each man on the board, nine a side, and one more by itself between them. About the cage's foot, open side +z. */
+export const CUT_TINS: readonly { x: number; y: number; z: number; yaw: number; size: number }[] = [
+  ...Array.from({ length: 18 }, (_, i) => { const k = i % 9, side = i < 9 ? -1 : 1; return { x: side * (k < 5 ? 0.62 : 0.33), y: 0.1 + (k % 5) * 0.215, z: 0.12 + 0.02 * Math.sin(i * 3.1), yaw: 0.12 * Math.sin(i * 4.7), size: 1.35 }; }),
+  { x: 0, y: 0.1, z: 0.3, yaw: -0.4, size: 0.95 },
+];
+/** The cage's trip with nobody in it: seconds going down, out of sight, and coming up; and how far it goes. */
+export const TRIP = { down: 3, below: 2.8, up: 3.6, deep: 3.4 } as const;
+/** How far under its place the cage is, `t` seconds into a trip. */
+export const tripAt = (t: number) => {
+  const k = t < TRIP.down ? t / TRIP.down : 1 - (t - TRIP.down - TRIP.below) / TRIP.up, c = Math.max(0, Math.min(1, k));
+  return TRIP.deep * c * c * (3 - 2 * c);
+};
+
 /** What went out by it, time and again: prints beside the lamps, from the ring to the daylight. `yaw` is the way they go. */
 export const CUT_PRINTS: readonly { x: number; z: number; yaw: number; out: number }[] = (() => {
   const L = caveLayout(CAVE_BY_ID.cave_smugglers), out: { x: number; z: number; yaw: number; out: number }[] = [];
@@ -66,3 +81,6 @@ export const noteClear = () => { try { localStorage.setItem(key(), "clear"); } c
 /** Whether they have ridden it and heard the other cage knock back. Kept beside the first, so a note from before this one still reads. */
 export const heardKnocks = () => { try { return localStorage.getItem(key() + ".knocks") === "heard"; } catch { return false; } };
 export const noteKnocks = () => { try { localStorage.setItem(key() + ".knocks", "heard"); } catch { /* storage unavailable: on the board until the cave is left */ } };
+/** Whether they have sent the tins on. Until then the chain will bring them up again. */
+export const sentTins = () => { try { return localStorage.getItem(key() + ".tins") === "sent"; } catch { return false; } };
+export const noteTins = () => { try { localStorage.setItem(key() + ".tins", "sent"); } catch { /* storage unavailable: on the board until the cave is left */ } };

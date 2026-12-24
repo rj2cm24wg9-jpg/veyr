@@ -1,5 +1,5 @@
 // The lift in the Smugglers' Cut, both ways, for a character who has once stood clear of it: it comes down to you, carries you, and lets you off with the lamps lit behind. On a production build:
-// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720; --first 1 to earn it: from the first sight of the landing, through the knock, straight into the cage)
+// node --experimental-strip-types scripts/cut-lift-ride.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on; --desktop 1 for 1280 x 720; --first 1 to earn it: from the first sight of the landing, through the knock, straight into the cage; --tins 1 for somebody who has ridden before: only the chain at the mouth and what comes up)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 import { caveWalker } from "./lib/caveWalk.mjs";
@@ -8,7 +8,7 @@ import { CUT_LIFT, CUT_TALLY } from "../src/game/data/caveSketch.ts";
 import { CUT_LAST } from "../src/game/world/cut-lamps.ts";
 import { ENDS } from "../src/game/world/cut-ride.ts";
 
-const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1", first = arg("first", "") === "1";
+const out = arg("out", "scripts/mp/.build/cut-lift-ride"), desktop = arg("desktop", "") === "1", first = arg("first", "") === "1", errand = arg("tins", "") === "1";
 mkdirSync(out, { recursive: true });
 const t0 = Date.now(), c = CAVE_BY_ID.cave_smugglers;
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: desktop ? 1280 : 844, height: desktop ? 720 : 390, quality: "low", touch: !desktop, query: "?bench=1&seed=7&tier=low" });
@@ -74,15 +74,43 @@ const ride = async (from, prompt, name) => {
   check(off && c.id === s.zone, `off at the other end, at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   check(s.hp >= hp && !(await awake()).length, `unhurt and unfollowed (${Math.round(s.hp)} health)`);
 };
-const board = async () => {
+const noted = (what) => page.evaluate((w) => Object.keys(localStorage).some((k) => k.startsWith("veyrmarch.cutlift.") && k.endsWith(w)), what);
+const board = async (sent = false) => {
   await walk([[CUT_TALLY.x + 1.9, CUT_TALLY.z - 1.3]]);
   await look(CUT_TALLY.x, CUT_TALLY.z); await page.waitForTimeout(900);
   await shot("9-board");
   check(await says("Read the tally board"), "the board can be read again");
   await page.keyboard.press("e", { delay: 120 });
-  check(await says("Three knocks came back"), "it has the knocks, and the way to the Lanternvein");
+  if (sent) check(await says("19 tins for 18 men"), "it has what you sent on, and where to");
+  else check(await says("Three knocks came back"), "it has the knocks, and the way to the Lanternvein");
   await shot("9-board-read");
-  check(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("veyrmarch.cutlift.") && k.endsWith(".knocks"))), "and it is kept for this character");
+  check(await noted(sent ? ".tins" : ".knocks"), "and it is kept for this character");
+};
+/** At the mouth: pull the cage down with nobody in it, count what comes up, send that on, and the lift is yours again. */
+const tins = async () => {
+  const chain = async () => { await walk([[0.05, 3.3]], async (x, z) => Math.hypot(x - 0.05, z - 3.3) < 0.35); await look(ENDS[1].x, ENDS[1].z); };
+  const cage = () => walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.1);
+  await chain(); await page.waitForTimeout(700);
+  check(await says("Pull the chain"), "the chain can be pulled");
+  await shot("T0-chain");
+  const heavy = says("It has come up with tins in it", 60_000);
+  await page.keyboard.press("e", { delay: 120 });
+  for (let i = 1; i <= 5; i++) { await page.waitForTimeout(900); await shot(`T1-trip-${i}`); await count(); }
+  check(await heavy, "it comes back with tins in it");
+  await cage(); await look(ENDS[1].x, ENDS[1].z); await page.waitForTimeout(700);
+  await shot("T2-tins"); await count();
+  check(await says("Count the lunch tins"), "they can be counted");
+  await page.keyboard.press("e", { delay: 120 });
+  check(await says("Nineteen lunch tins") && await says("eighteen men"), "nineteen, for eighteen men");
+  await shot("T3-counted");
+  await chain(); await look(ENDS[1].x + 0.5, ENDS[1].z - 1.6); await page.waitForTimeout(700); await shot("T3-from-the-chain");
+  check(await says("Send the tins on"), "and they can be sent on");
+  const gone = says("lanterns swing one after another", 60_000);
+  await page.keyboard.press("e", { delay: 120 });
+  await page.waitForTimeout(1200); await shot("T4-down-they-go");
+  check(await gone, "you are told where they went, and that it is your road too");
+  await shot("T5-gone"); await look(0, 12); await page.waitForTimeout(300); await shot("T6-cable");
+  check(await noted(".tins"), "and it is noted");
 };
 try {
   await h.enter("Delver");
@@ -91,8 +119,18 @@ try {
   await V("wield", SWORD);
   // the cave asks who has earned it when it is built
   if (!first) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local"), "clear"));
+  if (errand) await page.evaluate(() => localStorage.setItem("veyrmarch.cutlift." + (localStorage.getItem("veyrmarch.char") ?? "local") + ".knocks", "heard"));
   await V("loadZone", c.id);
-  if (first) {
+  if (errand) {
+    for (let k = 0; k < 2; k++) { await V("teleport", X, 1.6, c.id); await V("soloPlace"); await h.settle(3); }
+    fights.max = (await state()).hp;
+    await tins();
+    await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
+    const chalk = says("There is a fresh line of chalk", 90_000);
+    await ride(1, "Ride the lift down", "1-down");
+    check(await chalk, "below, you are told of the new line on the board");
+    await board(true);
+  } else if (first) {
     for (let k = 0; k < 2; k++) { await V("teleport", X - 1.9, 70.2, c.id); await V("soloPlace"); await h.settle(3); }
     fights.max = (await state()).hp;
     await look(CUT_LIFT.x, CUT_LIFT.z); await page.waitForTimeout(1200);
@@ -132,7 +170,8 @@ try {
     await shot("3-waiting-below");
     await walk([[ENDS[0].x + 1.5, ENDS[0].z + 0.2]], async (x, z) => Math.hypot(x - ENDS[0].x, z - ENDS[0].z) < 2.08);
   }
-  const told = says(first ? "Daylight. By the way out one more lamp" : "Daylight. The lamps burn", 90_000);
+  if (!errand) {
+  const told = says(first ? "Daylight. By the way out one more lamp" : "Daylight. The signal chain by the pit head", 90_000);
   await ride(0, "Ride the lift up", "4-up");
   check(await told, "at the top you are told where you are and where next");
   await look(0, 12); await page.waitForTimeout(1500);
@@ -149,10 +188,12 @@ try {
   await shot("8-prints");
   check(await walk([[0, 1.9]]), "and out to the daylight");
   if (first) {
-    // all the way round: back down it, to what the first ride left on the board
+    await tins();
+    // all the way round: back down it, to what you have left on the board
     await walk([[-0.4, 4.2]], async (x, z) => Math.hypot(x - ENDS[1].x, z - ENDS[1].z) < 2.2);
     await ride(1, "Ride the lift down", "A-down");
-    await board();
+    await board(true);
+  }
   }
   check(calls <= 120 && tris <= 250_000 && !shadow, `inside the Low budget all the way (${calls} calls, ${tris} triangles, ${shadow} shadow)`);
   check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);

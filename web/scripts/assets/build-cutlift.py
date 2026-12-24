@@ -2,7 +2,7 @@
 
 Run:  blender --background --python web/scripts/assets/build-cutlift.py -- web/public/models
 
-  shared_prop_cutlift_a.glb   kerb (the fenced head of the pit), signpost, tally, a hanging lantern with its glass, and a length of the shaft
+  shared_prop_cutlift_a.glb   kerb (the fenced head of the pit), signpost, tally, a hanging lantern with its glass, a length of the shaft, and a miner's lunch tin
 
 Contract (world/cutLift.ts): metres, +Y up and +Z forward in glTF, each piece's foot on its own origin. No textures:
 COLOR_0 is the paint; the lettering is laid on by the game. The boards' faces stand clear at z = 0.09 (signpost,
@@ -131,7 +131,17 @@ for s in (-1, 1):
     w.rod((s * 0.92, 0, 0), (s * 0.92, 0, TALL), 0.035, RUST, 5)
 shaft = w.done("shaft")
 
-PIECES = (kerb, signpost, tally, lantern, glass, shaft)
+# ---- a miner's lunch tin: a dented box with its corners off, a lid that overhangs, and a wire handle lying back
+TIN, SEAMED = (0.62, 0.4, 0.1), (0.3, 0.17, 0.045)
+m = Part()
+m.box(I, (0.19, 0.15, 0.13), (0, 0, 0.065), TIN, 0.018)
+m.box(I, (0.202, 0.162, 0.03), (0, 0, 0.142), SEAMED)
+m.box(I, (0.05, 0.012, 0.05), (0, -0.081, 0.118), IRON)
+for a, b in (((-0.07, 0.0, 0.155), (-0.05, 0.02, 0.195)), ((-0.05, 0.02, 0.195), (0.05, 0.02, 0.195)), ((0.05, 0.02, 0.195), (0.07, 0.0, 0.155))):
+    m.rod(a, b, 0.007, IRON, 4)
+tin = m.done("tin")
+
+PIECES = (kerb, signpost, tally, lantern, glass, shaft, tin)
 for o in PIECES:
     o.select_set(True)
 path = os.path.join(out_dir, "shared_prop_cutlift_a.glb")

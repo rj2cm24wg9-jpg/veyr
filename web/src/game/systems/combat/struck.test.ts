@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AWAY, FLASH_TIME, Lanes, flashLevel, keepClear, matterOf, struckLook } from "./struck.ts";
+import { guardLine, heroGuard, lightFor, noteBounty, noteCall, noteHealth, noteSpoil, PARRY_WINDOW, spoilsLine } from "../../combat/hero-guard.ts";
 
 test("flesh, plate and a guard are told apart", () => {
   const flesh = struckLook({ matter: matterOf("bandit") });
@@ -331,4 +332,152 @@ test("the large \"!\" is a foe's alarm alone, and a boss's phase is as large as 
   const base = readFileSync(new URL("../../../styles.css", import.meta.url), "utf8");
   const name = /\.vm-boss-name \{[^}]*?font-size:\s*(var\([^)]+\))/.exec(base)![1];
   assert.ok(rule(".vm-hud .vm-boss-phase").includes(`600 ${name}/`));
+});
+
+test("on an upright phone a boss fight's plaque is on the boss's plate, clear of the hero and the ring at their feet", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const base = readFileSync(new URL("../../../styles.css", import.meta.url), "utf8");
+  const portrait = css.split("@media").filter((m) => m.startsWith(" (orientation: portrait) and (max-width: 600px) and (pointer: coarse)")).join("");
+  const top = (sel: string, from: string) => Number(new RegExp(`${sel.replace(/[.():#]/g, "\\$&")} \\{[^}]*?top: calc\\((\\d+)px \\+ var\\(--sat\\)\\)`).exec(from)?.[1]);
+  const phone = base.slice(base.indexOf(".vm-boss { top: calc(204px")); // the upright phone's own rules
+  const plate = top(".vm-boss", phone), lower = top(".vm-boss.has-party", phone), PLATE = 59;
+  const alone = top("#root:has(.vm-boss) .vm-guard-read", portrait), party = top("#root:has(.vm-boss.has-party) .vm-guard-read", portrait);
+  assert.ok(alone >= plate + PLATE && alone <= plate + PLATE + 8, `${alone}: close under the plate at ${plate}`);
+  assert.ok(alone + 38 <= 306, "its two lines end above the hero's hood on a 390 by 664 screen");
+  assert.ok(party + 38 <= lower, `${party}: with a party its two lines end above the plate at ${lower}`);
+  assert.match(portrait, /#root:has\(\.vm-boss\) \.vm-rotate \{ visibility: hidden; \}/, "nothing else lies on the hero");
+});
+
+test("on a phone held sideways a boss fight's plaque is one line, and ends short of the stick and the dodge button", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const sideways = "(orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse)";
+  const boss = css.split("@media").filter((m) => m.split("{")[0].includes(sideways) && m.includes("#root:has(.vm-boss) .vm-guard-read {")).join("");
+  assert.match(boss, /grid-template-columns: auto auto;/, "title and advice side by side");
+  const [, most, sides] = /max-width: min\((\d+)px, calc\(100vw - (\d+)px/.exec(boss)!.map(Number);
+  for (const w of [667, 740, 844, 932]) {
+    const half = Math.min(most, w - sides) / 2;
+    assert.ok(w / 2 - half >= 158, `${w}: clear of the stick`);
+    assert.ok(w / 2 + half <= w - 186, `${w}: clear of the dodge button`);
+    assert.ok(half * 2 >= 269, `${w}: "Struck" and its advice still fit on one line`);
+  }
+});
+
+test("with several foes at once the call is the blow that lands first, whatever order they are read in", () => {
+  /** A star and a cross in the air together, landing after so many seconds: what is asked for, frame by frame. */
+  const both = (star: number, cross: number, starFirst: boolean) => {
+    heroGuard.clock += 100;
+    const said: string[] = [];
+    for (let t = 0; t < Math.min(star, cross) - 0.02; t += 1 / 60) {
+      heroGuard.clock += 1 / 60;
+      const calls = [() => noteCall("parry", t / star), () => noteCall("dodge", t / cross)];
+      for (const call of starFirst ? calls : calls.reverse()) call();
+      if (t > 0.05) said.push(heroGuard.call.wants);
+    }
+    return new Set(said);
+  };
+  for (const order of [true, false]) {
+    assert.deepEqual([...both(0.5, 1.2, order)], ["parry"], "the toy strikes well before Cookie: shield");
+    assert.deepEqual([...both(0.9, 0.5, order)], ["dodge"], "Cookie first: roll");
+    assert.deepEqual([...both(0.5, 0.7, order)], ["dodge"], "together: one roll answers both");
+  }
+  heroGuard.clock += 1 / 60;
+  noteCall("parry", 0.9);
+  assert.equal(heroGuard.call.wants, "parry", "the cross is gone: what is left is a star");
+});
+
+test("each answer lights its own button", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8");
+  assert.match(css, /\.vm-cue-live\.is-parry:not\(\.is-now\)\):not\(:has\(\.vm-guard-read\.is-open\)\) \.vm-block \{ box-shadow/);
+  assert.match(css, /\.vm-cue-live\.is-now\.is-parry\) \.vm-block \{ box-shadow/, "the next blow's beat shows even while a riposte is open");
+  assert.match(css, /\.vm-guard-read\.is-flee\) \.vm-dodge \{ box-shadow/);
+  assert.match(css, /\.vm-guard-read\.is-open\):not\(:has\(\.vm-cue-live\.is-now\)\) \.vm-attack \{ box-shadow/);
+  assert.match(readFileSync(new URL("../../../ui/GuardRead.tsx", import.meta.url), "utf8"), /vm-cue-live \$\{lightFor\(heroGuard\)\}/);
+});
+
+test("two stars at once are called in the order they land, each with its own beat", () => {
+  const dt = 1 / 60, LEAD = 0.45, wisp = 0.55, bram = 0.95; // when each lands; a star sets out LEAD before its window
+  assert.match(readFileSync(new URL("../../combat/parry-cue.ts", import.meta.url), "utf8"), /const LEAD = 0\.45;/, "the star's own lead, which hero-guard.ts counts on");
+  for (const bramFirst of [true, false]) {
+    heroGuard.clock += 100;
+    const beats: string[] = [];
+    let struck = "";
+    for (let t = 0; t < bram - 0.001; t += dt) {
+      heroGuard.clock += dt;
+      // Bram's mark is long and already fuller than the wisp's: how full it looks must not decide
+      const calls: (() => void)[] = [];
+      if (t < wisp) calls.push(() => noteCall("parry", 0.3 + (0.7 * t) / wisp));
+      if (bram - t <= LEAD + PARRY_WINDOW) calls.push(() => noteCall("parry", 0.6 + (0.4 * t) / bram));
+      for (const call of bramFirst ? calls.reverse() : calls) call();
+      const beat = lightFor(heroGuard).includes("is-now") ? "raise" : "wait";
+      if (beats.at(-1) !== beat) beats.push(beat);
+      if (!struck && t > wisp) { noteHealth(100); noteHealth(90); struck = heroGuard.clock - heroGuard.miss.at < 0.01 ? heroGuard.miss.wants : "nobody"; }
+    }
+    assert.deepEqual(beats, ["wait", "raise", "wait", "raise"], "the wisp's beat, then Bram's");
+    assert.equal(struck, "parry", "the wisp's blow is told as its own while Bram's mark still fills");
+  }
+});
+
+test("a parried wisp does not hide Bram's own red cross", () => {
+  heroGuard.clock += 100;
+  heroGuard.parryAt = heroGuard.clock;
+  for (let t = 0; t < 0.5; t += 1 / 60) { heroGuard.clock += 1 / 60; noteCall("dodge", t / 0.9); }
+  assert.equal(guardLine(heroGuard, 1.2)?.title, "Dodge");
+  heroGuard.parryAt = -99;
+});
+
+test("a banner thinned for a blow keeps its own fade, so it is never seen before the words know of it", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8");
+  assert.match(css, /body:has\(\.vm-cue-live\) \.vm-banner \{ filter: opacity\(0\.15\); \}/);
+  assert.doesNotMatch(css, /\.vm-banner \{[^}]*[; {]opacity:[^}]*!important/);
+});
+
+test("the shield's light is on for the parry window, in time for a HUD drawn ten times a second, and out as the blow lands", () => {
+  heroGuard.clock += 100;
+  const on: number[] = [];
+  for (let t = 0; t < 1; t += 1 / 60) {
+    heroGuard.clock += 1 / 60;
+    if (t < 0.8) noteCall("parry", t / 0.8);
+    if (lightFor(heroGuard).includes("is-now")) on.push(0.8 - t);
+  }
+  assert.ok(on[0] >= PARRY_WINDOW + 0.08 && on[0] <= PARRY_WINDOW + 0.12, `comes on ${on[0]} s before the blow`);
+  assert.ok(on.at(-1)! > 0 && on.at(-1)! < 0.03, `goes out with it (${on.at(-1)})`);
+  // the one just parried is over, though its star is still drawn: the riposte has the light
+  heroGuard.clock += 1; noteCall("parry", 0.95); heroGuard.parryAt = heroGuard.clock;
+  assert.equal(lightFor(heroGuard), "");
+  heroGuard.parryAt = -99;
+});
+
+test("what a pack paid is told once, whole, when its blows have stopped", () => {
+  const wait = (s: number) => { heroGuard.clock += s; };
+  wait(100);
+  noteSpoil("+3 Wood"); // chopped: no foe paid it
+  wait(5);
+  assert.equal(spoilsLine(), null);
+  noteCall("parry", 0.9);
+  noteSpoil("Thin the Pack 1/5");
+  wait(1); noteCall("parry", 0.9); noteSpoil("Thin the Pack 2/5");
+  wait(1.2);
+  assert.equal(spoilsLine(), null, "another may yet leap");
+  wait(0.5);
+  assert.deepEqual(spoilsLine(), { title: "Foes felled", note: "Thin the Pack 2/5" });
+  wait(1); assert.ok(spoilsLine(), "it stands long enough to read");
+  wait(2.1); assert.equal(spoilsLine(), null, "and once");
+  // then the carcasses: experience first, the goods as they land
+  noteSpoil("+12 XP"); wait(0.5); noteSpoil("+1 Raw Hide"); wait(0.2); noteSpoil("+2 Raw Meat");
+  assert.equal(spoilsLine(), null, "more may be falling");
+  wait(0.6);
+  assert.deepEqual(spoilsLine(), { title: "Spoils", note: "+1 Raw Hide · +2 Raw Meat · +12 XP" });
+  noteSpoil("+12 XP"); wait(0.4); noteSpoil("+1 Raw Hide"); wait(0.1); // the next carcass: it grows where it stands
+  assert.deepEqual(spoilsLine(), { title: "Spoils", note: "+2 Raw Hide · +2 Raw Meat · +24 XP" });
+  // a third wolf comes: its star first, the reward again after it
+  noteCall("parry", 0.5);
+  assert.equal(spoilsLine(), null);
+  wait(1.6);
+  assert.equal(spoilsLine()?.title, "Spoils");
+  wait(3.1); assert.equal(spoilsLine(), null);
+  // the bounty's last foe floats no 5/5: its banner says so
+  noteCall("parry", 0.9); noteSpoil("Thin the Pack 4/5");
+  noteBounty({ title: "Bounty ready", sub: "Thin the Pack · claim it in the journal", at: 7 });
+  wait(1.6);
+  assert.equal(spoilsLine()?.note, "Thin the Pack complete");
 });

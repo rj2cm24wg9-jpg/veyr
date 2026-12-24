@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { steelParts } from "./steel-armour.ts";
 import { surface } from "./surface.ts";
 import { tag } from "./tag.ts";
 import { swingKeys } from "./procedural-locomotion.ts";
@@ -499,7 +500,8 @@ export function buildHuman(look: HumanLook): Rig {
   if (look.armour) armourParts(b, look.armour, f);
   if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
   // build() bakes the parts in place, so the kept copy is taken first
-  const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone(), metal: p.metal })) : undefined;
+  let kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone(), metal: p.metal })) : undefined;
+  if (kept && look.armour && !look.soldier) kept = fitSteel(look.armour, f) ?? kept;
   const height = (look.height ?? HUMAN_BASE_HEIGHT) / HUMAN_BASE_HEIGHT;
   const rig = b.build(charMat, HUMAN_BASE_HEIGHT * height);
   if (kept) {
@@ -575,8 +577,26 @@ export const SOLE_THICK = 0.012, SOLE_SHADE = 0.45;
 /** The sole's footprint, heel to toe along the foot bone: [across, along]. */
 const SOLE_OUTLINE = [[-0.034, -0.021], [0.034, -0.021], [0.047, 0.06], [0.028, 0.146], [-0.028, 0.146], [-0.047, 0.06]] as const;
 
+/**
+ * The kept copy for the skinned hero (and other players in that skin) when they wear steel: those slots are plate
+ * fitted to that body. This rig's own body is built wider and square, so it keeps the shapes below.
+ */
+function fitSteel(a: ArmourLook, f: number): Rig["armour"] {
+  const slots = (Object.keys(a) as (keyof ArmourLook)[]).filter((slot) => a[slot] === "steel");
+  if (!slots.length) return undefined;
+  const rest = { ...a };
+  const parts: NonNullable<Rig["armour"]> = [];
+  const put: Pick<RigBuilder, "part"> = { part: (bone, geo, color, metal = false) => void parts.push({ bone, geo, color: new THREE.Color(color), metal }) };
+  for (const slot of slots) {
+    delete rest[slot];
+    for (const p of steelParts(slot)) put.part(p.bone, p.geo, p.color, p.metal);
+  }
+  armourParts(put, rest, f);
+  return parts;
+}
+
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
-function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
+function armourParts(b: Pick<RigBuilder, "part">, a: ArmourLook, f: number) {
   // iron is left matte: fully metallic with nothing to reflect, it rendered near black. Steel is the shiny step up.
   const metalFor = (style: ArmourStyle) => style === "steel" || style === "bk" || style === "grave";
   // the two late plate sets share their greaves, gauntlets and sabatons

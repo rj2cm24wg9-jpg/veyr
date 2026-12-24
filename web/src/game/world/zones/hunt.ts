@@ -1,3 +1,4 @@
+import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
@@ -875,6 +876,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     if (z > cz - 1 && z < cz + 13) return true;
     return false;
   };
+  const NOWHERE: Pick<typeof forest, "add"> = { add: () => {} };
   const spacing = 7.2;
   let trees = 0;
   for (let gx = B.minX + 2; gx < B.maxX; gx += spacing)
@@ -887,15 +889,18 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
       if (r() > 0.36 + dens * 0.5 + (edge < 22 ? 0.35 : 0)) continue;
       const y = h(X + x, z);
       const roll2 = r();
+      // nothing stands before a cave's mouth; the dice still roll, so every other tree keeps its place
+      const mouth = onCaveMouth("hunt", x, z, 1.5);
       const isOak = dens < 0.48 && roll2 < 0.45 && edge > 18;
       if (!isOak && roll2 > 0.97) {
-        forest.add("leaf", M.foliage, deadPine.geo, X + x, y - 0.1, z, r() * 6, 0.9 + r() * 0.3, 0.9 + r() * 0.3, true, { from: 6, scale: 10 });
-        col.circle(X + x, z, deadPine.r + 0.15);
+        (mouth ? NOWHERE : forest).add("leaf", M.foliage, deadPine.geo, X + x, y - 0.1, z, r() * 6, 0.9 + r() * 0.3, 0.9 + r() * 0.3, true, { from: 6, scale: 10 });
+        if (!mouth) col.circle(X + x, z, deadPine.r + 0.15);
         continue;
       }
       const tg = isOak ? oaks[Math.floor(r() * oaks.length)] : pines[Math.floor(r() * pines.length)];
       const s = isOak ? 0.95 + r() * 0.45 : 1.0 + r() * 0.5;
-      forest.add("leaf", M.foliage, tg.geo, X + x, y - 0.15, z, r() * Math.PI * 2, s, s * (0.9 + r() * 0.3), true, isOak ? { from: 5, scale: 10 } : { from: 6, scale: 10 }, tg.far);
+      (mouth ? NOWHERE : forest).add("leaf", M.foliage, tg.geo, X + x, y - 0.15, z, r() * Math.PI * 2, s, s * (0.9 + r() * 0.3), true, isOak ? { from: 5, scale: 10 } : { from: 6, scale: 10 }, tg.far);
+      if (mouth) continue;
       col.circle(X + x, z, (isOak ? 0.7 : 0.42) * s + 0.15);
       trees++;
     }
@@ -937,26 +942,27 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     let inClear = false;
     for (const c of CLEARINGS) if (Math.hypot(x - c.x, z - c.z) < c.r * 0.8) inClear = true;
     const y = h(X + x, z);
+    const mouth = onCaveMouth("hunt", x, z);
     const roll2 = r();
     if (roll2 < 0.5) {
       if (inClear && r() < 0.75) continue;
       fernSet.add(X + x, y - 0.05, z, r() * 6, 0.9 + r() * 1.0);
     } else if (roll2 < 0.58) {
       if (inClear) continue;
-      forest.add("leaf", M.foliage, bushGeos[i % 2], X + x, y - 0.1, z, r() * 6, 0.7 + r() * 0.6, 0.6 + r() * 0.5, false, { from: 0.2, scale: 5 });
+      (mouth ? NOWHERE : forest).add("leaf", M.foliage, bushGeos[i % 2], X + x, y - 0.1, z, r() * 6, 0.7 + r() * 0.6, 0.6 + r() * 0.5, false, { from: 0.2, scale: 5 });
     } else if (roll2 < 0.6) {
       const sc = 0.4 + r() * 0.9;
-      const sc2 = sc > 0.8 && (keepClear(x, z, 0.5) || inClear) ? 0.5 : sc;
+      const sc2 = sc > 0.8 && (keepClear(x, z, 0.5) || inClear || mouth) ? 0.5 : sc;
       flat(rockGeos[i % 3], x, y - 0.12 * sc2, z, r() * 6, sc2, sc2 * (0.7 + r() * 0.5));
       if (sc2 > 0.8) col.circle(X + x, z, sc2 * 0.75);
     } else if (roll2 < 0.606) {
       if (keepClear(x, z, 3) || inClear) continue;
       const big = r() < 0.5;
       const ry = r() * Math.PI;
-      flat(big ? logBig : logSmall, x, y + (big ? 0.38 : 0.26), z, ry, 1);
+      if (!mouth) flat(big ? logBig : logSmall, x, y + (big ? 0.38 : 0.26), z, ry, 1);
       // colliders along the log
       const half = big ? 3.2 : 1.8;
-      for (const t of [-1, 0, 1]) col.circle(X + x + Math.cos(ry) * half * 0.66 * t, z - Math.sin(ry) * half * 0.66 * t, big ? 0.6 : 0.42);
+      if (!mouth) for (const t of [-1, 0, 1]) col.circle(X + x + Math.cos(ry) * half * 0.66 * t, z - Math.sin(ry) * half * 0.66 * t, big ? 0.6 : 0.42);
       // ferns and mushrooms at its sides
       for (let k = 0; k < 3; k++) fernSet.add(X + x + (r() - 0.5) * 3, y - 0.05, z + (r() - 0.5) * 3, r() * 6, 0.8 + r() * 0.5);
       flat(mushG, x + Math.sin(ry) * 0.7, y, z + Math.cos(ry) * 0.7, r() * 6, 1.2);

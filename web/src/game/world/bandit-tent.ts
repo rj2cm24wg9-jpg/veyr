@@ -85,7 +85,7 @@ export function banditTent(put: typeof Put, ctx: Ctx, f: Frame, w: number, color
   bed(put, ctx, f, -front * 0.1, 0.35, Math.PI / 2, 0x5b4a3c);
 }
 
-/** A straw-stuffed bed on the ground: a rumpled blanket and a rolled cloak for a pillow. `x`, `z` and `turn` are in the frame. */
+/** A straw-stuffed bed on the ground: a rumpled blanket and a rolled cloak for a pillow, which it returns. `x`, `z` and `turn` are in the frame. */
 export function bed(put: typeof Put, ctx: Ctx, f: Frame, x: number, z: number, turn: number, color: number) {
   const g = new BoxGeometry(0.74, 0.13, 1.72, 3, 1, 4), p = g.getAttribute("position");
   for (let i = 0; i < p.count; i++) {
@@ -98,4 +98,5 @@ export function bed(put: typeof Put, ctx: Ctx, f: Frame, x: number, z: number, t
   put(ctx, "flat", g, f, x, 0.065, z, 0, turn, 0, 0xffffff, false);
   const roll = new CylinderGeometry(0.11, 0.11, 0.62, 7).rotateZ(Math.PI / 2).translate(0, 0.13, -0.74);
   put(ctx, "flat", roll, f, x, 0.03, z, 0, turn, 0, 0x7a6748, false);
+  return [g, roll];
 }

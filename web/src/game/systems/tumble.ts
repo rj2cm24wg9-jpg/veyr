@@ -7,8 +7,8 @@ export type Q = [number, number, number, number];
 /** `half`: a crate's half side. `half` and `r`: a barrel's half length along its own y, and its radius at the belly. */
 export type Kind = { shape: "crate"; half: number; mass: number } | { shape: "barrel"; half: number; r: number; rim: number; mass: number };
 export type Body = { kind: Kind; p: V; q: Q; v: V; w: V };
-/** Someone walking: `x, y, z` at the feet, and how fast they are going. */
-export type Pusher = { x: number; y: number; z: number; vx: number; vz: number };
+/** Someone walking: `x, y, z` at the feet, how fast they are going, which bodies they are taking care not to push, and which way they mean to go: a stack that way gets it at the top, at arm's length. */
+export type Pusher = { x: number; y: number; z: number; vx: number; vz: number; spare?: ReadonlySet<number>; arms?: { x: number; z: number } };
 export type World = {
   ground: (x: number, z: number) => number;
   /** Where a circle of radius r may stand: walls and posts push it out. */
@@ -18,7 +18,7 @@ export type World = {
 
 const STEP = 1 / 120, ROUNDS = 10, G = 9.81, GRIP = 0.55, SLOP = 0.004, SIDES = 14;
 /** Shoulder width, and the height hands and hips push between; how hard and how fast a person can shove. */
-export const PUSH = { r: 0.42, low: 0.5, high: 1.35, force: 520, speed: 1.9 };
+export const PUSH = { r: 0.42, low: 0.5, high: 1.35, force: 520, speed: 1.9, arms: 0.28 };
 const STILL = 0.045, REST = 0.5;
 
 const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -161,8 +161,9 @@ export class Tumble {
   /** Whether this person is up against that one. */
   touches(i: number, who: Pusher) {
     const b = this.bodies[i];
-    if (Math.hypot(who.x - b.p[0], who.z - b.p[2]) > reach(b.kind) + PUSH.r) return false;
-    return !!this.shove(b, who)?.at.some((t) => t.d > 0.02);
+    const arms = this.armed(b, who);
+    if (Math.hypot(who.x - b.p[0], who.z - b.p[2]) > reach(b.kind) + PUSH.r + (arms ? PUSH.arms : 0)) return false;
+    return !!this.shove(b, who, arms)?.at.some((t) => t.d > 0.02);
   }
   get awake() { return this.rest.some((r, i) => !r && !this.held[i]); }
   /** Stirs one, or all. */
@@ -194,9 +195,18 @@ export class Tumble {
     this.acc += Math.min(dt, 0.05);
     for (; this.acc >= STEP && this.awake; this.acc -= STEP) this.step(who);
   }
-  private shove(b: Body, who: Pusher) {
+  /** Whether something lies on it (1), or it on something (-1). */
+  private on(b: Body, side: number) {
+    return this.bodies.some((o) => o !== b && (o.p[1] - b.p[1]) * side > 0.35 && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.6);
+  }
+  private armed(b: Body, { x, z, arms }: Pusher) {
+    if (!arms) return false;
+    const dx = b.p[0] - x, dz = b.p[2] - z;
+    return dx * arms.x + dz * arms.z > 0.6 * Math.hypot(dx, dz) && this.on(b, -1);
+  }
+  private shove(b: Body, who: Pusher, arms = false) {
     const mid = (PUSH.low + PUSH.high) / 2, c: V = [who.x, who.y + mid, who.z];
-    return meet(hull(b, c), drum(c, [0, 1, 0], (PUSH.high - PUSH.low) / 2, PUSH.r, b.p));
+    return meet(hull(b, c), drum(c, [0, 1, 0], (PUSH.high - PUSH.low) / 2, PUSH.r + (arms ? PUSH.arms : 0), b.p));
   }
   private turn(i: number, t: V): V {
     const a = this.ax[i], k = this.ii[i], o: V = [0, 0, 0];
@@ -280,12 +290,17 @@ export class Tumble {
         if (d > 1e-4) all.push(this.add(4096 + i * 64 + k, i, -1, [dx / d, 0, dz / d], r > 0.1 ? [p[0] - (dx / d) * r, p[1], p[2] - (dz / d) * r] : p, Math.min(d, 0.2)));
       });
       for (const h of who) {
-        if (Math.hypot(h.x - b.p[0], h.z - b.p[2]) > R + PUSH.r) continue;
-        const m = this.shove(b, h), l = m ? Math.hypot(m.n[0], m.n[2]) : 0;
+        const arms = this.armed(b, h);
+        if (h.spare?.has(i) || Math.hypot(h.x - b.p[0], h.z - b.p[2]) > R + PUSH.r + (arms ? PUSH.arms : 0)) continue;
+        const under = this.on(b, 1);
+        if (h.arms && under && B.some((o) => this.armed(o, h) && Math.abs(o.p[1] - b.p[1]) > 0.35 && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.6 && this.shove(o, h, true))) continue;
+        const m = this.shove(b, h, arms), l = m ? Math.hypot(m.n[0], m.n[2]) : 0;
         if (!m || l < 0.3) continue;
         const n: V = [m.n[0] / l, 0, m.n[2] / l], deep = Math.max(...m.at.map((t) => t.d));
         const aim = Math.min(PUSH.speed, Math.max((deep - 0.012) * 26, 0, h.vx * n[0] + h.vz * n[2]));
-        if (deep > 0) for (const t of m.at) { const c = this.add(-2, i, -1, n, t.p, t.d, (PUSH.force * STEP) / m.at.length, aim, 0.1); all.push(c); leant.push({ c, i, x: h.x, z: h.z }); }
+        // one bends to a box by itself, or it would only tip away from them; a stack is shoved at the top
+        const low = b.kind.shape === "crate" && !under && !this.on(b, -1);
+        if (deep > 0) for (const t of m.at) { const c = this.add(-2, i, -1, n, low ? [t.p[0], Math.min(t.p[1], b.p[1] + 0.12), t.p[2]] : t.p, t.d, (PUSH.force * STEP) / m.at.length, aim, 0.1); all.push(c); leant.push({ c, i, x: h.x, z: h.z }); }
       }
     });
     for (let k = 0; k < ROUNDS; k++) for (const c of all) {

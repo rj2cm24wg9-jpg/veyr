@@ -34,7 +34,7 @@ class Link {
         c.walk(1 / 60);
         for (const m of c.inbox.filter((m) => m.due <= this.now)) c.yard.receive(m.ev, c.id);
         c.inbox = c.inbox.filter((m) => m.due > this.now);
-        c.yard.update(1 / 60, c.id, c.at, this.all.filter((o) => o !== c).map((o) => ({ id: o.id, ...o.at })), (ev) => {
+        c.yard.update(1 / 60, c.id, { ...c.at, vx: c.go[0], vz: c.go[1] }, this.all.filter((o) => o !== c).map((o) => ({ id: o.id, ...o.at })), (ev) => {
           this.sent++;
           for (const o of this.all) if (o !== c && (this.loss === 0 || Math.abs(Math.sin(++this.n * 12.9898) * 43758.5) % 1 > this.loss)) o.inbox.push({ due: this.now + this.lag, ev: JSON.parse(JSON.stringify(ev)), from: c.id });
         });
@@ -299,5 +299,90 @@ test("yard: the guard goes on with his round when crates are left on his stop, w
     }
     assert.ok(blocked > 0, "nothing in his way");
     assert.ok(rounds >= 3, `${rounds} rounds in two minutes`);
+  }
+});
+
+/** Two crates in line in the open, the rest out of the way, `a` at the near end of them. */
+const inLine = (yaw: number, others: Client[] = []) => {
+  const a = new Client("a", 10.2, -2);
+  for (const c of [a, ...others]) {
+    const at = [[11.3, -2], [12.3, -2], [16.5, 0], [16.5, 2.5]];
+    at.forEach(([x, z], i) => Object.assign(c.yard.tumble.bodies[i], { p: [x, h(x) + 0.325, z], q: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] }));
+    c.yard.claims.slice(0, 4).forEach((q) => Object.assign(q, { turn: 1, keeper: "a" }));
+    c.yard.update(0, c.id, null);
+  }
+  a.yard.claims.slice(0, 4).forEach((q) => (q.moving = true)); // so that it lays its blocks where they now are
+  return a;
+};
+const height = (c: Client, i: number) => { const p = c.yard.tumble.bodies[i].p; return p[1] - h(p[0]); };
+const level = (c: Client, i: number) => Math.max(...axes(c.yard.tumble.bodies[i].q).map((x) => Math.abs(x[1])));
+
+test("yard: a crate kept shoved against another goes up on it, stays, and comes down when shoved again, for both players", () => {
+  for (const [yaw, lag, loss] of [[0, 0.1, 0], [0.25, 0.2, 0.2], [0.785, 0.15, 0.1]]) {
+    const b = new Client("b", 12, 0.6), a = inLine(yaw, [b]), l = new Link([a, b], lag, loss), what = `yaw ${yaw}`;
+    let quick = 0, was = height(b, 0);
+    a.go = [3.4, 0];
+    l.run(5, () => { quick = Math.max(quick, Math.abs(height(b, 0) - was)); was = height(b, 0); });
+    // the stick is still held, and it stands
+    for (const c of [a, b]) assert.ok(Math.abs(height(c, 0) - 0.975) < 0.03 && level(c, 0) > 0.99, `${what}: ${c.id} has it at ${height(c, 0)}, ${level(c, 0)}`);
+    assert.ok(quick < 0.12, `${what}: jumps ${quick} for the other player`);
+    // let go, stand a moment, then back away: that must not bring it down either
+    a.go = [0, 0];
+    l.run(1);
+    const stood = places(a)[0];
+    a.go = [-3.4, 0];
+    l.run(0.4);
+    a.go = [0, 0];
+    l.run(12);
+    assert.ok(Math.hypot(places(a)[0][0] - stood[0], places(a)[0][2] - stood[2]) < 0.01, `${what}: backing away shifts it`);
+    assert.ok(Math.abs(height(b, 0) - 0.975) < 0.03 && !a.yard.tumble.awake && apart(a, b) < 0.003, `${what}: apart ${apart(a, b)}`);
+    const [x, , z] = places(a)[1], d = Math.hypot(x - a.at.x, z - a.at.z);
+    a.go = [((x - a.at.x) / d) * 3.4, ((z - a.at.z) / d) * 3.4];
+    l.run(3.5);
+    a.go = [-3.4, 0];
+    l.run(12);
+    for (const c of [a, b]) assert.ok(height(c, 0) < 0.4 && height(c, 1) < 0.4, `${what}: ${c.id} still has it at ${height(c, 0)}`);
+    assert.ok(apart(a, b) < 0.003 && !a.yard.tumble.awake && !b.yard.tumble.awake, `${what}: apart ${apart(a, b)} at the end`);
+  }
+});
+
+test("yard: walked away from half way up, or its keeper gone, a crate drops and settles", () => {
+  for (const gone of [false, true]) {
+    const b = new Client("b", 12, 0.6), a = inLine(0, [b]), l = new Link([a, b], 0.1);
+    a.go = [3.4, 0];
+    for (let k = 0; k < 300 && height(a, 0) < 0.6; k++) l.run(1 / 60);
+    assert.ok(height(a, 0) >= 0.6, "never went up");
+    if (gone) l.all = [b]; else a.at = { x: 0, y: 0, z: -20 };
+    l.run(16);
+    const c = gone ? b : a;
+    assert.equal(c.yard.tumble.awake, false);
+    assert.ok(height(c, 0) < 0.4 || Math.abs(height(c, 0) - 0.975) < 0.03, `left at ${height(c, 0)}`);
+    assert.ok(tilt(c) < 4, "left hanging");
+  }
+});
+
+test("yard: a shove that is not at another crate, or at one with something on it, lifts nothing", () => {
+  const a = inLine(0), l = new Link([a]);
+  a.yard.tumble.bodies[1].p[2] = 1;
+  a.go = [3.4, 0];
+  l.run(3, () => assert.ok(height(a, 0) < 0.45));
+  const c = new Client("c", 12.6, 2.6), m = new Link([c]);
+  c.go = [3.4, 0];
+  m.run(3, () => assert.ok(height(c, 0) < 0.6 && height(c, 1) < 0.6));
+});
+
+test("yard: whoever put a crate up can back away at once, or after standing a while, without bringing it down", () => {
+  for (const wait of [0, 6, 90]) for (const rest of [0, 10, 30]) {
+    const a = inLine(0), l = new Link([a]);
+    // easing in and out of a walk, as the game does
+    const walk = (want: number, frames: number, until = () => false) => {
+      for (let k = 0; k < frames && !until(); k++) { a.go = [a.go[0] + (want - a.go[0]) * (1 - Math.exp(-(want ? 10 : 14) / 60)), 0]; l.run(1 / 60.01); }
+    };
+    walk(3.4, 400, () => height(a, 0) > 0.95 && level(a, 0) > 0.999 && height(a, 0) < 0.99);
+    walk(3.4, wait);
+    walk(0, rest);
+    walk(-3.4, 24);
+    walk(0, 200);
+    assert.ok(Math.abs(height(a, 0) - 0.975) < 0.03 && !a.yard.tumble.awake, `held on ${wait}, stood ${rest}: at ${height(a, 0)}`);
   }
 });

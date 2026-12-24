@@ -11,12 +11,17 @@ import type { Ctx } from "./props.ts";
  * is tidy again when a world is next entered. Online, each has a keeper, whoever last put a shoulder to it or knocked
  * something into it: they work out where it goes and everybody else follows. The later `turn` wins, then the lower id,
  * so all end up with the same yard, and two players can each push their own at once.
+ *
+ * Keep shoving one crate squarely against another and it is heaved up on top. It is left alone there until whoever put
+ * it up lets go or steps back: the next shove brings the stack down.
  */
 export const YARD_PROPS = { x: 12.4, z: 1.2, r: 7 } as const;
 const CRATE: Kind = { shape: "crate", half: 0.325, mass: 22 };
 const BARREL: Kind = { shape: "barrel", half: 0.45, r: 0.36, rim: 0.31, mass: 30 };
 const spin = (a: number): Q => [0, Math.sin(a / 2), 0, Math.cos(a / 2)];
 const lying = (a: number): Q => { const s = Math.SQRT1_2; return [s * Math.cos(a / 2), s * Math.sin(a / 2), -s * Math.sin(a / 2), s * Math.cos(a / 2)]; };
+/** `b`, then `a` about the world's own directions. */
+const turned = ([x, y, z, w]: Q, [a, b, c, d]: Q): Q => [w * a + x * d + y * c - z * b, w * b - x * c + y * d + z * a, w * c + x * b - y * a + z * d, w * d - x * a - y * b - z * c];
 /** x, height above the ground, z */
 const TIDY: readonly [Kind, V, Q][] = [
   [CRATE, [13.8, 0.325, 2.6], spin(0.06)], [CRATE, [14.52, 0.325, 2.66], spin(-0.05)], [CRATE, [14.14, 0.975, 2.62], spin(0.3)],
@@ -26,6 +31,8 @@ const TIDY: readonly [Kind, V, Q][] = [
 const FLOOR = { x0: 7.8, x1: 13.2, z0: 3.8, z1: 11.2 }, SACK = { x: 9.4, z: 2.7, r: 0.28 };
 /** How far a walker sinks in before being stopped: that is the push. */
 const GIVE = 0.07;
+/** How long a crate is shoved against another before it goes up, how long that takes, and how high it is carried over. */
+const HEAVE = { after: 0.4, takes: 0.8, over: 0.12 };
 const BEAT = 4, ORPHAN = 1.3, TICK = 0.1;
 
 export type YardEv = { k: "yd"; [key: string]: unknown };
@@ -77,6 +84,11 @@ export class YardProps {
   private was = new Map<string, { x: number; z: number }>();
   readonly claims: Claim[] = TIDY.map(unclaimed);
   private room: unknown;
+  /** The crate this player is heaving up, the one it goes on, and where it was. */
+  private lift: { i: number; on: number; t: number; p: V; q: Q; to: { x: number; z: number } } | null = null;
+  private strain = 0;
+  private spare = new Set<number>();
+  private eased = 0;
   private loud = 0;
   private lastHit = 0;
   /** Something knocked, at this loudness (0 to 1). */
@@ -120,6 +132,9 @@ export class YardProps {
     this.tidy().forEach((b, i) => { Object.assign(this.tumble.bodies[i], b); this.claims[i] = unclaimed(); });
     this.tumble.sleep();
     this.tumble.met.clear();
+    this.lift = null;
+    this.strain = 0;
+    this.spare.clear();
     this.was.clear();
     this.block();
     this.draw();
@@ -208,11 +223,77 @@ export class YardProps {
     }
   }
 
+  /** Makes one this player's to work out, from where its last keeper had it. */
+  private take(i: number, id: string) {
+    const c = this.claims[i], t = this.tumble;
+    if (c.turn === 0 || c.keeper !== id) {
+      if (c.goal) Object.assign(t.bodies[i], { p: [...c.goal.p], q: [...c.goal.q] });
+      Object.assign(c, { turn: (c.turn + 1) | 0 || 1, keeper: id, goal: null, sent: 99 });
+    }
+    t.held[i] = false;
+    t.wake(i);
+  }
+  /** A crate flat on the ground with nothing on it, `but` aside. */
+  private loose(i: number, but = -1) {
+    const { bodies } = this.tumble, b = bodies[i];
+    return b.kind.shape === "crate" && b.p[1] - this.ground(b.p[0], b.p[2]) < 0.42 && axes(b.q).some((a) => Math.abs(a[1]) > 0.97) &&
+      !bodies.some((o, k) => k !== but && o.p[1] > b.p[1] + 0.35 && Math.hypot(o.p[0] - b.p[0], o.p[2] - b.p[2]) < 0.75);
+  }
+  private heave(dt: number, id: string, mine: Pusher | undefined, wish: { x: number; z: number }) {
+    const t = this.tumble, { bodies } = t, claims = this.claims, ours = (i: number) => claims[i].turn !== 0 && claims[i].keeper === id, pace = Math.hypot(wish.x, wish.z);
+    if (!this.lift) {
+      if (this.spare.size) {
+        // done with it once they let go, turn away, or are well clear of it
+        const [x, , z] = bodies[[...this.spare][1]].p, dx = x - (mine?.x ?? x), dz = z - (mine?.z ?? z);
+        this.eased = pace < 0.3 || dx * wish.x + dz * wish.z < 0 ? this.eased + dt : 0;
+        if (!mine || this.eased > 0.2 || Math.hypot(dx, dz) > 1.7) { this.spare.clear(); this.eased = 0; }
+        this.strain = 0;
+        return;
+      }
+      const to = { x: wish.x / (pace || 1), z: wish.z / (pace || 1) };
+      let on = -1;
+      const i = !mine || pace < 0.8 ? -1 : bodies.findIndex((b, i) => {
+        const dx = b.p[0] - mine.x, dz = b.p[2] - mine.z;
+        if (!ours(i) || dx * to.x + dz * to.z < 0.8 * Math.hypot(dx, dz) || !this.loose(i) || !t.touches(i, mine)) return false;
+        on = bodies.findIndex((o, j) => {
+          const ox = o.p[0] - b.p[0], oz = o.p[2] - b.p[2], d = Math.hypot(ox, oz);
+          return j !== i && d > 0.5 && d < 0.88 && ox * to.x + oz * to.z > 0.75 * d && (ours(j) || !claims[j].moving) && this.loose(j);
+        });
+        return on >= 0;
+      });
+      this.strain = i < 0 ? Math.max(0, this.strain - dt * 2) : this.strain + dt;
+      if (i < 0 || this.strain < HEAVE.after) return;
+      this.take(i, id);
+      this.take(on, id);
+      this.strain = 0;
+      this.spare = new Set([i, on]);
+      this.lift = { i, on, t: 0, p: [...bodies[i].p], q: [...bodies[i].q], to };
+    }
+    const l = this.lift, b = bodies[l.i], under = bodies[l.on].p;
+    l.t += dt / HEAVE.takes;
+    // let go of, walked away from, or somebody else's now: it drops from where it is
+    const lost = !mine || Math.hypot(mine.x - under[0], mine.z - under[2]) > 2.1 || !ours(l.i) || !ours(l.on) || !this.loose(l.on, l.i);
+    if (lost || l.t >= 1) {
+      this.lift = null;
+      b.v = [0, 0, 0]; b.w = [0, 0, 0];
+      if (ours(l.i)) { t.held[l.i] = false; t.wake(l.i); }
+      if (!lost) this.hit(b.p, 1.8);
+      return;
+    }
+    const ease = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
+    const up = ease(l.t / 0.55), go = ease((l.t - 0.35) / 0.5), down = ease((l.t - 0.8) / 0.2), top = under[1] + 0.665, was = b.p;
+    b.p = [l.p[0] + (under[0] - l.to.x * 0.04 - l.p[0]) * go, l.p[1] + (top + HEAVE.over * (1 - down) - l.p[1]) * up, l.p[2] + (under[2] - l.to.z * 0.04 - l.p[2]) * go];
+    b.v = b.p.map((v, k) => (dt > 0 ? (v - was[k]) / dt : 0)) as V;
+    // its near edge comes up first
+    const a = 0.11 * Math.sin(Math.PI * Math.min(1, l.t / 0.85));
+    b.q = turned([l.to.z * Math.sin(a), 0, -l.to.x * Math.sin(a), Math.cos(a)], l.q);
+  }
+
   /**
-   * One frame. `me` is this player where they may push (null when they cannot), `others` the players seen here, by id;
+   * One frame. `me` is this player where they may push (null when they cannot) and how they mean to walk, `others` the players seen here, by id;
    * `send` puts a message in this player's next bundle, and is absent when nobody else is in the world.
    */
-  update(dt: number, id: string, me: { x: number; y: number; z: number } | null, others: readonly { id: string; x: number; y: number; z: number }[] = [], send?: (ev: YardEv) => void) {
+  update(dt: number, id: string, me: { x: number; y: number; z: number; vx?: number; vz?: number } | null, others: readonly { id: string; x: number; y: number; z: number }[] = [], send?: (ev: YardEv) => void) {
     const t = this.tumble, { bodies } = t, claims = this.claims;
     this.lastHit -= dt;
     const who: Pusher[] = [];
@@ -229,7 +310,10 @@ export class YardProps {
     }
     if (this.was.size > 16) this.was.clear();
     // walking into it, not only standing by it
-    const into = (i: number) => !!mine && (bodies[i].p[0] - mine.x) * mine.vx + (bodies[i].p[2] - mine.z) * mine.vz > 0.12 && t.touches(i, mine);
+    const wish = { x: me?.vx ?? mine?.vx ?? 0, z: me?.vz ?? mine?.vz ?? 0 };
+    const pace = Math.hypot(wish.x, wish.z);
+    if (mine && pace > 0.8) mine.arms = { x: wish.x / pace, z: wish.z / pace };
+    const into = (i: number) => !!mine && !this.spare.has(i) && (bodies[i].p[0] - mine.x) * wish.x + (bodies[i].p[2] - mine.z) * wish.z > 0.12 && t.touches(i, mine);
     let stir = false;
     claims.forEach((c, i) => {
       c.heard += dt;
@@ -240,16 +324,13 @@ export class YardProps {
       c.left = them && t.touches(i, them) ? 0 : c.left + dt;
       const shoulder = (!busy || c.left > 0.3) && (!ours || t.rest[i]) && into(i), struck = !ours && !busy && t.met.has(i), orphan = !ours && c.moving && c.heard > (others.some((o) => o.id === c.keeper) ? BEAT * 1.5 : ORPHAN * 1.5);
       if (!shoulder && !struck && !orphan) return;
-      if (!ours) {
-        if (c.goal) Object.assign(bodies[i], { p: [...c.goal.p], q: [...c.goal.q] });
-        Object.assign(c, { turn: (c.turn + 1) | 0 || 1, keeper: id, goal: null, sent: 99 });
-      }
       stir = true;
-      t.held[i] = false;
-      t.wake(i);
+      this.take(i, id);
     });
+    this.heave(dt, id, mine, wish);
+    if (mine) mine.spare = this.spare;
     const follows = claims.map((c, i) => c.goal !== null && this.follow(i, c, dt));
-    claims.forEach((c, i) => (t.held[i] = c.turn === 0 || c.keeper !== id));
+    claims.forEach((c, i) => (t.held[i] = c.turn === 0 || c.keeper !== id || this.lift?.i === i));
     t.update(dt, who);
     if (stir || t.awake || follows.includes(true) || claims.some((c) => c.keeper === id && c.moving)) { this.block(); this.draw(); }
     const due: number[] = [];

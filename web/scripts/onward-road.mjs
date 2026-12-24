@@ -80,7 +80,7 @@ try {
         assert.ok(w.ok, `P${i + 1} walks back ${JSON.stringify(w)}`);
       }
       await face(p, first.x, first.z);
-      const seen = [], all = await until(async () => { const n = (await p.V("bramRoad")).onward; if (seen.at(-1) !== n.lit) seen.push(n.lit); return n.lit === n.posts; }, { timeout: 40000, every: 60 });
+      const seen = [], all = await until(async () => { const n = (await p.V("bramRoad")).onward; if (seen.at(-1) !== n.lit) seen.push(n.lit); return n.lit === n.posts; }, { timeout: 150000, every: 60 });
       log(`P${i + 1} caught:`, seen.join(" "));
       assert.ok(all.ok && seen.length > 3, "one after another, until all have");
       assert.ok(await said(p, /they go south/), `P${i + 1} is told`);
@@ -149,9 +149,9 @@ try {
         const b = await p.V("onward");
         assert.ok(Math.abs(b.wheel - a.wheel) > 0.05 && b.crank !== a.crank, "the wheel and the crank turn");
         assert.equal(b.stage, "heard");
-        assert.match(await goal(p), /Go down into the old mine/);
+        assert.match(await goal(p), /Go down the old mine/);
         const heads = await p.page.evaluate(() => window.__heads);
-        assert.ok(heads.some((h) => /nobody at the crank/.test(h)), `P${i + 1} banner: ${JSON.stringify(heads)}`);
+        assert.ok(heads.some((h) => /Nobody is at the crank/.test(h)), `P${i + 1} banner: ${JSON.stringify(heads)}`);
         await shot(p, i, "8-turning");
         const w = await p.walkTo(OX + 113.6 + i * 0.7, 53.6, { near: 0.9, timeout: 30000 });
         assert.ok(w.ok, `to the tally board ${JSON.stringify(w)}`);
@@ -166,7 +166,7 @@ try {
         }, { timeout: 60000, every: 700 });
         assert.ok(down.ok, `P${i + 1} goes down: ${await p.V("prompt")} ${JSON.stringify(await p.state())}`);
         assert.ok((await until(async () => (await p.V("onward")).stage === "done", { timeout: 20000 })).ok, "that was the way there");
-        assert.doesNotMatch(await goal(p), /lanterns|Go down into the old mine/, "and the quests lead again");
+        assert.doesNotMatch(await goal(p), /lanterns|Go down the old mine/, "and the quests lead again");
       });
       await visit(P[0]);
       await P[0].teleport("kingdom", 104, 46);

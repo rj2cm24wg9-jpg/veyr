@@ -95,7 +95,7 @@ export const atMouth = (x: number, z: number) => Math.hypot(x - MINE_ENTRANCE.x,
 export function onwardLine(stage: Stage, road: boolean): { text: string; sub: string } | null {
   if (!road) return null;
   if (stage === "go") return { text: "Follow the new lanterns", sub: "To the old mine in Harrenvale's quarry" };
-  if (stage === "heard") return { text: "Go down into the old mine", sub: "Cold air is coming up the stair" };
+  if (stage === "heard") return { text: "Go down the old mine", sub: "Cold air is coming up the stair" };
   return null;
 }
 
@@ -108,7 +108,7 @@ export const LAST = [1.5, 2.1] as const;
 
 export const WORDS = {
   led: "By the paw board more lanterns are catching. A miner's pick is painted under the first, and they go south.",
-  mouth: ["The Old Mine", "The wheel is turning, and there is nobody at the crank."],
+  mouth: ["The Old Mine", "The wheel turns. Nobody is at the crank."],
   sealed: "Eighteen tags for eighteen men, and one more on a nail of its own. The wheel stands still: there is a warden's mark cut in the post. Bram's.",
   tally: "Eighteen tags for eighteen men. One more hangs below the line, and it is still swinging.",
 } as const;

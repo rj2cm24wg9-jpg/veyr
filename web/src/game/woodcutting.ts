@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { stepBrush } from "./engine/brush.ts";
 import { FibreStands, flaxGeo, type FibreNode } from "./fibre.ts";
+import { HerbPatches, isHerb, type HerbNode } from "./herbs.ts";
 import { windyBatch } from "./engine/kit.ts";
 import { lowTier } from "./engine/lowTier.ts";
 import { rng } from "./engine/noise.ts";
@@ -35,6 +36,8 @@ export const MARK_RANGE = 38;
 export const GATHER_SIGHT = 45;
 /** a stand of flax, as gatherSize measures it: gone by 54 m */
 const FIBRE_RADIUS = 1.2;
+/** a patch of herbs: gone by 40 m */
+const HERB_RADIUS = 0.9;
 /** a fallen limb: gone by 45 m, where the log it replaces was */
 const LIMB_RADIUS = 1;
 type Patch = { x: number; z: number; body: THREE.Mesh; radius: number };
@@ -222,6 +225,7 @@ export class Woodcutting {
   /** what grows back: leafy shoots, or a seedling where a pine stood */
   private readonly shoot: number[];
   private readonly fibre = new FibreStands(flaxGeo());
+  private readonly herbs = new HerbPatches();
   private readonly windfall: Windfall;
   private readonly limbIds: number[] = [];
   private readonly logs: (Log | null)[] = Array(MAX_LOGS).fill(null);
@@ -265,7 +269,7 @@ export class Woodcutting {
   update<N extends object>(dt: number, nodes: readonly N[] = NONE as readonly N[], left: (n: N) => number, regrow: (id: string) => number, hero: { x: number; y: number; z: number }, chopping: boolean) {
     stepBrush(dt, hero); // the undergrowth parts round the woodcutter as they walk
     if (nodes !== this.from) this.enter(nodes, left as unknown as Left);
-    if (this.fibre.mesh.parent !== this.root.parent) this.root.parent?.add(this.fibre.mesh);
+    if (this.fibre.mesh.parent !== this.root.parent) this.root.parent?.add(this.fibre.mesh, this.herbs.root);
     this.mine = chopping ? 0 : this.mine + dt;
     const low = lowTier();
     for (const p of this.patches) {
@@ -274,6 +278,7 @@ export class Woodcutting {
       if (k > 0) p.body.scale.setScalar(k);
     }
     this.fibre.update(dt, left as unknown as Left, regrow, REGROW_SECONDS, hero, (away) => (low ? gatherSize(away, FIBRE_RADIUS) : away < 140 ? 1 : 0));
+    this.herbs.update(dt, left as unknown as (n: HerbNode) => number, regrow, REGROW_SECONDS, hero, (away) => (low ? gatherSize(away, HERB_RADIUS) : away < 140 ? 1 : 0));
     this.clear();
     let any = false;
     for (const t of this.trees) any = this.tree(t, dt, (left as unknown as Left)(t.node), regrow(t.node.id), hero) || any;
@@ -313,12 +318,17 @@ export class Woodcutting {
     const seen = new Map<THREE.Object3D, number>();
     this.trees = [];
     this.patches = [];
-    const fibre: FibreNode[] = [];
+    const fibre: FibreNode[] = [], herbs: HerbNode[] = [];
     let fallen: ChopTree | null = null;
     for (const n of nodes as readonly (ChopTree & { growTree?: unknown })[]) {
       if (!n.growTree) {
         // the node's own holder shrinks as it is spent, so this sizes the one mesh inside it
         const body = n.mesh?.children[0] as THREE.Mesh | undefined;
+        if (isHerb((n as { kind?: string }).kind)) {
+          if (body) body.visible = false; // the plants stand in its place
+          herbs.push(n as unknown as HerbNode);
+          continue;
+        }
         if (!body?.isMesh) continue;
         if ((n as { kind?: string }).kind === "fibre") {
           body.visible = false; // the flax stands in its place
@@ -343,6 +353,7 @@ export class Woodcutting {
       this.root.setGeometryIdAt(this.shoots[slot], this.shoot[isPine(n) ? 1 : 0]);
     }
     this.fibre.enter(fibre, left);
+    this.herbs.enter(herbs, left as unknown as (n: HerbNode) => number, this.fx.ground);
     this.windfall.enter(fallen, left);
   }
 

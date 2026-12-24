@@ -327,7 +327,8 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
           joint = fract(drum);
           broke = digHash(floor(drum) * 5.0 + floor(post) * 11.0 + tier);
           ledge = min(min(fract(sheaf), 1.0 - fract(sheaf)) * 1.1, fract(storey) * 1.4);
-          stands += upright * ((h - 0.5) * 0.7 + 0.2 * step(0.7, broke) + (min(f.b, 0.2) - 0.1) * 1.1 * close);
+          float flank = min(across, 1.0 - across) + (e.a - 0.4) * 0.5 + (min(f.b, 0.2) - 0.16) * 1.2 * close;
+          stands += upright * (1.0 - smoothstep(0.06, 0.2, spread)) * ((h - 0.5) * 0.7 + 0.2 * step(0.7, broke) - 0.4 * (1.0 - smoothstep(0.0, 0.3, flank)) + (min(f.b, 0.2) - 0.16) * 1.1 * close);
           bold = mix(1.0, bold, smoothstep(0.25, 0.7, stands));
         }
         float snap = mix(0.05 + spread * 3.0, 0.17, w.y), posts = smoothstep(-snap, snap, stands);
@@ -413,12 +414,12 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
             cliff *= 1.0 + ply * close * ((f.a - 0.48) * 0.5 + (crumb.b - 0.5) * 0.4);
           }
           if (vDigKind.z * upright > 0.0) {
-            float cw = clamp(spread * 4.4, 0.015, 0.3), chip = ((f.a - 0.48) * 0.35 + (crumb.r - 0.47) * 0.25) * close;
+            float cw = clamp(spread * 4.4, 0.015, 0.3), chip = ((f.a - 0.48) * 0.35 + (crumb.r - 0.47) * 0.25) * close * smoothstep(0.35, 0.6, e.b + (h - 0.5) * 0.4);
             float turn = smoothstep(-cw, cw, across + chip * 0.5 - 0.3 - 0.4 * h), pillar = vDigKind.z * upright * posts * (1.0 - 0.8 * smoothstep(0.008, 0.03, spread)) * (1.0 - smoothstep(0.06, 0.2, spread));
             float face = mix(1.0, mix(1.35, 0.78, turn), bold) * (0.7 + 0.35 * broke + 0.35 * th) * mix(0.45, 1.0, smoothstep(0.0, 0.07 + spread * 2.0, ledge)) * (1.0 + (e.a - 0.4) * 0.7 + (e.b - 0.5) * 0.6 + (crumb.b - 0.5) * 0.2 * close);
             face *= mix(1.0 - 0.58 * bold, 1.0, smoothstep(0.0, 0.05 + cw, min(across, 1.0 - across) + min(chip, 0.0))) * mix(0.6, 1.0, smoothstep(0.0, 0.025 + cw, min(joint, 1.0 - joint)));
-            float fresh = smoothstep(0.0, 0.08, stands) * (1.0 - smoothstep(0.08, 0.22, stands)), below = smoothstep(-0.2, -snap, stands) * (1.0 - posts) * mix(0.35, 0.9, (1.0 - smoothstep(0.01, 0.07, f.b)) * close);
-            face *= 1.0 + 0.22 * fresh;
+            float fresh = smoothstep(0.0, 0.08, stands) * (1.0 - smoothstep(0.08, 0.22, stands)), below = smoothstep(-snap - 0.15, -snap, stands) * (1.0 - posts) * mix(0.35, 0.9, (1.0 - smoothstep(0.01, 0.07, f.b)) * close);
+            face = mix(1.0, face, 0.35 + 0.65 * smoothstep(0.1, 0.6, stands)) * (1.0 + 0.14 * fresh);
             cliff *= mix(1.0, face, pillar) * (1.0 - below * vDigKind.z * upright * (1.0 - smoothstep(0.03, 0.12, spread)));
             cut += vec3(w.z, 0.0, w.x) * (0.5 - turn) * bold * pillar * seen;
           }
@@ -473,7 +474,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-76";
+  mat.customProgramCacheKey = () => "dug-ground-77";
   return mat;
 }
 

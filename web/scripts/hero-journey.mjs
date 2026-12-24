@@ -1,13 +1,13 @@
 // A hero's progress, there and back: pick, turn and confirm a hero, enter the world as them, play Tanic's first
 // errand to its reward, save and quit, and find that progress on the character list, also after a reload.
-// Menus are pressed with a real mouse, or real touches at the two phone sizes; the walking between places is skipped.
-//   node scripts/hero-journey.mjs --url http://127.0.0.1:4173/ --out DIR [--size desktop|phone|portrait]
+// Menus are pressed with a real mouse, or real touches at the phone sizes; the walking between places is skipped.
+//   node scripts/hero-journey.mjs --url http://127.0.0.1:4173/ --out DIR [--size desktop|phone|portrait|small]
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const out = arg("out", "/tmp/hero-journey"), url = arg("url", "http://127.0.0.1:4173/"); mkdirSync(out, { recursive: true });
 const size = arg("size", "desktop"), phone = size !== "desktop", tag = size;
-const h = await open({ url, width: { desktop: 1280, phone: 844, portrait: 390 }[size], height: { desktop: 720, phone: 390, portrait: 844 }[size], quality: "low", touch: phone });
+const h = await open({ url, width: { desktop: 1280, phone: 844, portrait: 390, small: 568 }[size], height: { desktop: 720, phone: 390, portrait: 844, small: 320 }[size], quality: "low", touch: phone });
 const { page: p, V, settle } = h, t0 = Date.now();
 p.setDefaultTimeout(60000);
 let failed = 0;
@@ -36,6 +36,10 @@ const plate = async (when) => {
     if (a.left < l.right && l.left < a.right && a.top < l.bottom && l.top < a.bottom) bad.push("over the list");
     if (b.height < 44 || b.width < 120) bad.push(`action ${b.width}x${b.height}`);
     if (!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest(".vm-select-plate .vm-mbtn")) bad.push("action covered");
+    // every word of it, not only its frame: nothing cut at an edge or left below a scroll
+    const q = document.querySelector(".vm-select-plate"), w = document.createTreeWalker(q, NodeFilter.SHOW_TEXT), g = document.createRange();
+    if (q.scrollHeight > q.clientHeight + 1) bad.push(`scrolls ${q.scrollHeight} in ${q.clientHeight}`);
+    while (w.nextNode()) { if (w.currentNode.parentElement.tagName === "STYLE") continue; g.selectNodeContents(w.currentNode); const t = g.getBoundingClientRect(); if (t.left < a.left || t.right > a.right || t.top < a.top || t.bottom > a.bottom) bad.push(`cut: ${w.currentNode.data}`); }
     return bad;
   });
   check(bad.length === 0, `${when}: the plate fits beside the hero and its action can be pressed (${bad})`);
@@ -114,7 +118,7 @@ try {
   await back("on return"); await p.locator(".vm-card.sel").scrollIntoViewIfNeeded(); await settle(3); await shot("5-list-progress");
   await p.goto(url); await p.waitForSelector(".vm-title"); await button("Single Player"); await back("after a reload");
   // the list's preview is the picker's turntable: turn, then come in close
-  const [x, y] = { desktop: [900, 380], phone: [540, 150], portrait: [195, 200] }[size];
+  const [x, y] = { desktop: [900, 380], phone: [540, 150], portrait: [195, 200], small: [440, 50] }[size];
   if (phone) {
     const cdp = await p.context().newCDPSession(p), touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
     await touch("touchStart", [[x, y]]); for (let i = 1; i <= 6; i++) await touch("touchMove", [[x + i * 15, y]]); await touch("touchEnd", []); await settle(4); await shot("6-turned");

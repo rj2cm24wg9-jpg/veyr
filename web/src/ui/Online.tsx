@@ -157,6 +157,8 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
   const [code, setCode] = useState(() => (solo ? "" : joinLink));
   const [worldName, setWorldName] = useState("");
   const [busyText, setBusyText] = useState("");
+  /** why a hero's own press (Continue, Begin) did not take them in: told beside that press, for that hero */
+  const [refused, setRefused] = useState<{ id: string; why: string } | null>(null);
   const [confirmDel, setConfirmDel] = useState("");
   const [copied, setCopied] = useState(false);
   const [imported, setImported] = useState(0);
@@ -279,6 +281,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
     }
     setBusyText(label);
     setErr("");
+    setRefused(null);
     setPhase("busy");
     try {
       const e = await go();
@@ -291,7 +294,8 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
       await api.startOnline(realm, e, () => alive.on);
     } catch (e) {
       if (!alive.on) return;
-      setErr(errText(e));
+      if (from === "chars" && char) setRefused({ id: char.id, why: errText(e) });
+      else setErr(errText(e));
       setPhase(from);
     }
   };
@@ -317,6 +321,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
   const begin = async () => {
     if (!realm || !char) return;
     setErr("");
+    setRefused(null);
     setBusyText("Raising a new world…");
     setPhase("busy");
     try {
@@ -325,7 +330,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
       setProfile(await realm.profile());
       await enter(`Entering ${w.name}…`, () => realm.enter(w.id, char.id), "chars");
     } catch (e) {
-      setErr(errText(e));
+      setRefused({ id: char.id, why: errText(e) });
       setPhase("chars");
     }
   };
@@ -640,7 +645,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
           {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
         </div>
         {char && (
-          <HeroPlate c={char} worlds={profile?.worlds ?? []} seen={lastSeen(char.id)} join={code.length === 6 ? code : ""} onChoose={() => pick(char)} onBegin={solo && profile?.worlds.length === 0 ? () => void begin() : undefined}
+          <HeroPlate c={char} err={refused?.id === char.id ? refused.why : ""} worlds={profile?.worlds ?? []} seen={lastSeen(char.id)} join={code.length === 6 ? code : ""} onChoose={() => pick(char)} onBegin={solo && profile?.worlds.length === 0 ? () => void begin() : undefined}
             onResume={(w) => void enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "chars")} />
         )}
       </div>

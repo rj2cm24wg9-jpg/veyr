@@ -1,6 +1,6 @@
 // Bram's bell slam in his own glade on Low: the ring follows, then lies still; stand in it and it strikes, walk out past the gap from its
 // middle at the second stroke and it does not. Shoots each part, with the draws as it does.
-// --charge: his charge the same way. --counts: only the draws, from set places all round the glade.
+// --charge, --maul: his charge and his blows the same way. --counts: only the draws, from set places all round the glade.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/bram-toll.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile]
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -73,7 +73,7 @@ try {
   await page.waitForTimeout(1500);
   await V("god", true);
   const b = await boss();
-  if (!process.argv.includes("--charge")) await V("strike", "bram", Math.ceil(b.hp * 0.51)); // the charge is his from the first, before his wolves come
+  if (!process.argv.includes("--charge") && !process.argv.includes("--maul")) await V("strike", "bram", Math.ceil(b.hp * 0.51)); // the charge is his from the first, before his wolves come
   if (process.argv.includes("--counts")) {
     // the same places and headings each time, across the glade from its rim and its middle: the heaviest first, and what is in it
     const seen = [];
@@ -86,6 +86,35 @@ try {
     seen.sort((a, b) => b.tris - a.tris);
     for (const s of seen.slice(0, 10)) console.log(name, s.x, s.z, s.k, `${s.calls}/${s.tris}`);
     writeFileSync(join(out, `${name}-counts.json`), JSON.stringify(seen));
+    process.exit(0);
+  }
+  if (process.argv.includes("--maul")) {
+    // close by, on open ground: what he paints before a blow is what it reaches, his step included
+    const near = async () => {
+      for (let i = 0, was = ""; i < 600; i++) {
+        const b = await boss();
+        if (b.st === "tell" && was === "stalk") return;
+        was = b.st;
+        if (b.st === "stalk") {
+          const to = Array.from({ length: 16 }, (_, k) => (k * Math.PI) / 8).map((a) => ({ x: b.x + Math.sin(a) * 2.6, z: b.z + Math.cos(a) * 2.6, room: roomOn(b, a) })).sort((p, q) => q.room - p.room)[0];
+          await V("teleport", to.x, to.z, "over"); await look(false, 0.5);
+        }
+        await V("step", 2);
+      }
+      throw new Error("no blow");
+    };
+    await near(); await V("step", 12); await look(false, 0.5); await shot("m1-turning"); await V("step", 24); await look(false, 0.5); await shot("m2-fixed");
+    for (const go of [false, true]) {
+      await V("god", true); for (let i = 0; i < 200 && (await boss()).st !== "stalk"; i++) await V("step", 1);
+      await near(); await V("heal"); await V("god", false); await look(false, 0.42);
+      if (go) await page.keyboard.down("KeyS");
+      const hp = (await me()).hp;
+      for (let i = 0; i < 90 && ["tell", "swing"].includes((await boss()).st); i++) { await V("step", 1); if ((await boss()).st === "swing" && i > 60) break; }
+      const p = await me(), b = await boss(); if (go) await page.keyboard.up("KeyS"); await V("god", true);
+      console.log(name, "maul:", go ? "steps back" : "stays", JSON.stringify({ took: Math.round(hp - p.hp), away: +Math.hypot(p.x - b.x, p.z - b.z).toFixed(2) }));
+      if (go) assert.equal(Math.round(hp - p.hp), 0, "past the paint: unhurt"); else assert.ok(hp - p.hp > 10, "in the paint: struck");
+    }
+    assert.deepEqual(h.errors, []);
     process.exit(0);
   }
   if (process.argv.includes("--charge")) {

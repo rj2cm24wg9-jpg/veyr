@@ -37,6 +37,7 @@ const hooks = registerHooks({
   },
 });
 const { Bram } = await import("./bram.ts").finally(() => hooks.deregister());
+const { BLOW, LUNGE } = await import("./bram-toll.ts");
 
 /**
  * Bram, Warden of the Giant Forest — driven through the public Boss surface with a
@@ -98,6 +99,8 @@ function step(world: ReturnType<typeof makeWorld>, n: number, dt = 0.1): string[
   }
   return seen;
 }
+
+const arcOf = (w: ReturnType<typeof makeWorld>) => w.parent.children.find((o) => o.name === "bram-arc") as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
 function toStalk(world: ReturnType<typeof makeWorld>) {
   world.bram.startIntro();
@@ -253,11 +256,10 @@ test("Bram telegraphs the opening and follow-up swings, and their hits still off
   }
   assert.equal(w.bram.st, "tell");
   assert.equal(w.bram.dur, 0.8);
-  const cone = w.calls.find((c) => c.kind === "decal" && c.shape === 1);
-  assert.ok(cone && typeof cone.yaw === "number");
-  assert.ok(Math.cos(cone.yaw - w.bram.yaw) < -0.999, "the decal's -Z axis faces the swing");
-  const ink = (cone.o as { color: number }).color;
-  assert.ok((ink >> 16) > 2 * ((ink >> 8) & 255), "the tell is red, as the coach teaches, not green on grass");
+  const arc = arcOf(w);
+  assert.ok(arc.visible && Math.cos(arc.rotation.y - w.bram.yaw) > 0.999, "painted the way he will swing");
+  const inks = [...arc.material.fragmentShader.matchAll(/mix\(vec3\(([\d.]+), ([\d.]+), [\d.]+\), vec3\(([\d.]+), ([\d.]+), [\d.]+\), clamp/g)][0].slice(1).map(Number);
+  assert.ok(inks[0] > 2 * inks[1] && inks[2] > 2 * inks[3], "the tell is red, as the coach teaches, not green on grass");
   assert.equal(w.calls.filter((c) => c.kind === "hurt").length, 0);
   for (let i = 0; i < 60 && w.bram.comboI === 0; i++) step(w, 1, 0.025);
   assert.equal(w.bram.st, "tell");
@@ -361,6 +363,26 @@ test("the roots and the bell take turns: never two circles on the ground at once
   }
   seedRng(null);
   assert.ok(leaps > 5 && roots > 5, `both still come: ${leaps} leaps, ${roots} roots`);
+});
+
+test("the maul: the painted arc is as far as the blow reaches, the step he takes with it included", () => {
+  for (const [cb, blow] of [[0, BLOW.first], [1, BLOW.last]] as const) {
+    const struck = (far: number, off: number) => {
+      const w = makeWorld({ x: 40, z: 114 });
+      w.bram.applySnap({ ...w.bram.snap(), s: 3, t: 0.2, d: 0.8, cb, x: 40, z: 114, yw: 0 }); // turned already: he only swings now
+      w.foe.x = 40 + Math.sin(off) * far; w.foe.z = 114 + Math.cos(off) * far;
+      step(w, 1, 1 / 60);
+      const painted = arcOf(w).material.uniforms.uBlow.value;
+      assert.deepEqual([painted.x, painted.y], [blow.r, blow.half]);
+      for (let i = 0; i < 60 && w.bram.st !== "swing"; i++) step(w, 1, 1 / 60);
+      assert.ok(!arcOf(w).visible, "gone as the blow falls");
+      for (let i = 0; i < 40 && w.bram.st === "swing"; i++) step(w, 1, 1 / 60);
+      return w.calls.some((c) => c.kind === "hurt" && c.q === w.foe);
+    };
+    assert.ok(struck(blow.r + LUNGE - 0.12, 0), "red to the end of his step");
+    assert.ok(!struck(blow.r + LUNGE + 0.12, 0), "and no further");
+    assert.ok(struck(2, blow.half - 0.08) && !struck(2, blow.half + 0.12), "and to its sides");
+  }
 });
 
 test("the charge: the lane turns with you, then not at all, and a friend sees it lie the same way", () => {

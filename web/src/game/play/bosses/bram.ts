@@ -4,7 +4,6 @@ import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models.ts";
 import { lowTier } from "../../engine/lowTier.ts";
 import { cullOutOfView, mergeSkinnedParts } from "../../engine/partmerge.ts";
 import { selectDisposable, type DisposeLater } from "../../engine/dispose.ts";
-import type { Decal } from "../../engine/fx.ts";
 import { Poser, buildHuman, characterMaterial, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig.ts";
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
 import { BossPoise, Pressure, fightersOf } from "../../data/bosstune.ts";
@@ -15,7 +14,7 @@ import type { Boss, BossEnv } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
 import { Mob, MOB_KINDS, type MobSnap } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
-import { BramLane, BramToll, FIXED, LEAP, RUN, TOLL, tolled } from "./bram-toll.ts";
+import { BLOW, BramArc, BramLane, BramToll, FIXED, LEAP, RUN, TOLL, tolled } from "./bram-toll.ts";
 
 /**
  * Bram, Warden of the Giant Forest (the first memorable boss: the ruined shrine
@@ -111,9 +110,9 @@ export class Bram implements Boss {
   sz = 0;
   deadT = 0;
   hitDone = false;
-  decal: Decal | null = null;
   private toll: BramToll;
   private lane: BramLane;
+  private arc: BramArc;
   /** how far through the leap's warning it was, for the stroke as the ring is fixed; and the leaps told in words in this fight */
   private tolledTo = 0;
   private told = 0;
@@ -155,6 +154,7 @@ export class Bram implements Boss {
     parent.add(this.rig.group);
     this.toll = new BramToll(parent, this.holder);
     this.lane = new BramLane(parent);
+    this.arc = new BramArc(parent);
     this.place();
     this.pose(1, "none", 0);
   }
@@ -187,9 +187,8 @@ export class Bram implements Boss {
   private clearFight() {
     this.toll.hide();
     this.lane.hide();
+    this.arc.hide();
     this.told = this.tolledTo = this.rootsT = 0;
-    this.env.decals.release(this.decal);
-    this.decal = null;
     this.lastHit.clear();
   }
 
@@ -226,6 +225,7 @@ export class Bram implements Boss {
     this.clearFight();
     this.toll.dispose();
     this.lane.dispose();
+    this.arc.dispose();
     const actor = this.actor;
     actor?.dispose(defer);
     this.actor = null;
@@ -539,11 +539,7 @@ export class Bram implements Boss {
     const env = this.env;
     if (LEAPS.includes(prev) && !LEAPS.includes(st)) this.toll.hide();
     if (prev === "chargetell" && st !== prev) this.lane.hide();
-    if (TELLS.includes(prev)) {
-      env.decals.release(this.decal);
-      this.decal = null;
-    }
-    if (st === "tell" && !this.decal) this.decal = env.decals.get();
+    if (prev === "tell" && st !== prev) this.arc.hide();
     switch (st) {
       case "swing":
         this.sfx.swing(this.comboI >= 2);
@@ -647,10 +643,9 @@ export class Bram implements Boss {
 
   private beginDeath() {
     if (this.st === "dying" || this.st === "dead") return;
-    this.env.decals.release(this.decal);
-    this.decal = null;
     this.toll.hide();
     this.lane.hide();
+    this.arc.hide();
     this.clearAdds();
     this.kx = this.kz = 0;
     this.mv = 0;
@@ -737,19 +732,20 @@ export class Bram implements Boss {
         break;
       }
       case "tell": {
-        if (p && k < 0.7) this.faceTo(p.x, p.z, 5 * this.pace, dt);
+        if (p && k < BLOW.turn) this.faceTo(p.x, p.z, 5 * this.pace, dt);
         if (p && d > 2.4 && k < 0.6) this.mv = 2.2;
         if (this.t <= 0) {
-          this.go("swing", 0.3);
-          this.kx += Math.sin(this.yaw) * 4;
-          this.kz += Math.cos(this.yaw) * 4;
+          this.go("swing", BLOW.swing);
+          this.kx += Math.sin(this.yaw) * BLOW.push;
+          this.kz += Math.cos(this.yaw) * BLOW.push;
         }
         break;
       }
       case "swing": {
         const last = this.comboI >= this.comboN - 1;
-        if (k < 0.7)
-          this.strike((q) => this.inCone(q, last ? 3.4 : 3.1, last ? 0.75 : 1.05), (this.comboI === 2 ? 22 : this.comboI === 1 ? 18 : 16) + (Math.min(this.phaseN, 2) - 1) * 2, { knock: last ? 2.8 : 1.6, parryable: true, source: { stagger: (s) => this.parry(s) } });
+        const reach = last ? BLOW.last : BLOW.first;
+        if (k < BLOW.live)
+          this.strike((q) => this.inCone(q, reach.r, reach.half), (this.comboI === 2 ? 22 : this.comboI === 1 ? 18 : 16) + (Math.min(this.phaseN, 2) - 1) * 2, { knock: last ? 2.8 : 1.6, parryable: true, source: { stagger: (s) => this.parry(s) } });
         if (k > 0.4 && !this.hitDone) {
           this.hitDone = true;
           env.flashes.arc(this.x + Math.sin(this.yaw) * 0.6, this.y + 1.15, this.z + Math.cos(this.yaw) * 0.6, this.yaw, 2.6, last, 0x8aa040, this.comboI === 1);
@@ -856,7 +852,7 @@ export class Bram implements Boss {
       const s = env.col.resolve(this.x + this.kx * dt, this.z + this.kz * dt, 0.7);
       this.x = s.x;
       this.z = s.z;
-      const decay = 7;
+      const decay = BLOW.drag;
       this.kx *= Math.exp(-dt * decay);
       this.kz *= Math.exp(-dt * decay);
       if (Math.abs(this.kx) + Math.abs(this.kz) < 0.05) this.kx = this.kz = 0;
@@ -931,7 +927,6 @@ export class Bram implements Boss {
     let at = 0;
     let over: Over = null;
     // the coach teaches "red on the ground is a blow coming"; moss green vanished into the grass here
-    const danger = 0xd8452a;
     switch (this.st) {
       case "intro":
         over = k < 0.7 ? "low" : null;
@@ -942,8 +937,7 @@ export class Bram implements Boss {
       case "tell":
         action = blow;
         at = split * ease(k);
-        // The cone decal points along local -Z; Bram swings toward +Z.
-        this.decal?.show(1, this.x, this.y, this.z, this.yaw + Math.PI, this.comboI === this.comboN - 1 ? 3.4 : 3.1, k, { half: this.comboI === this.comboN - 1 ? 0.75 : 1.05, color: danger });
+        this.arc.show(this.x, this.z, this.yaw, (x, z) => this.ground(x, z), k, this.comboI === this.comboN - 1, env.time);
         break;
       case "swing":
         action = blow;

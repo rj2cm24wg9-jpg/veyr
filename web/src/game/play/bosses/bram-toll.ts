@@ -85,31 +85,31 @@ const laneFrag = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
-/** Where his charge will run, from his feet; laid over the ground as the ring is. */
-export class BramLane {
+/** Paint on the ground before his feet, turned the way he faces (+Z of the sheet) and laid over the ground as the ring is. */
+class Sheet {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private flat: Float32Array;
   private laid = { x: NaN, z: NaN, yaw: NaN };
-  constructor(parent: THREE.Object3D) {
-    const g = new THREE.PlaneGeometry(RUN.out * 2, REACH, 4, 14);
-    g.rotateX(Math.PI / 2).translate(0, 0, REACH / 2); // along +Z, the way he faces
+  constructor(parent: THREE.Object3D, name: string, fragmentShader: string, wide: number, from: number, to: number, across: number, along: number) {
+    const g = new THREE.PlaneGeometry(wide * 2, to - from, across, along);
+    g.rotateX(Math.PI / 2).translate(0, 0, (from + to) / 2);
     const p = g.getAttribute("position"), uv = g.getAttribute("uv");
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
     this.flat = (p.array as Float32Array).slice();
     this.mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uAt: { value: 0 }, uFixed: { value: 0 }, uTime: { value: 0 } }, vertexShader: vert, fragmentShader: laneFrag,
+      uniforms: { uAt: { value: 0 }, uFixed: { value: 0 }, uTime: { value: 0 }, uBlow: { value: new THREE.Vector2(1, 1) } }, vertexShader: vert, fragmentShader,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4,
     })), "fx");
-    this.mesh.name = "bram-lane";
+    this.mesh.name = name;
     this.mesh.renderOrder = 4;
     this.mesh.visible = this.mesh.frustumCulled = false;
     parent.add(this.mesh);
   }
-  /** `left`: what remains of the wind-up. */
-  show(x: number, z: number, yaw: number, ground: (x: number, z: number) => number, left: number, time: number) {
+  /** `at`: 0..1 through the warning; `fixed`: he no longer turns. */
+  protected lay(x: number, z: number, yaw: number, ground: (x: number, z: number) => number, at: number, fixed: boolean, time: number) {
     const u = this.mesh.material.uniforms;
-    u.uAt.value = Math.max(0, Math.min(1, 1 - left / RUN.tell));
-    u.uFixed.value = left <= RUN.lock ? 1 : 0;
+    u.uAt.value = Math.max(0, Math.min(1, at));
+    u.uFixed.value = fixed ? 1 : 0;
     u.uTime.value = time;
     this.mesh.visible = true;
     if (Math.hypot(x - this.laid.x, z - this.laid.z) < 0.02 && Math.abs(yaw - this.laid.yaw) < 0.002) return;
@@ -131,6 +131,63 @@ export class BramLane {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
+  }
+}
+
+/** Where his charge will run. */
+export class BramLane extends Sheet {
+  constructor(parent: THREE.Object3D) { super(parent, "bram-lane", laneFrag, RUN.out, 0, REACH, 4, 14); }
+  /** `left`: what remains of the wind-up. */
+  show(x: number, z: number, yaw: number, ground: (x: number, z: number) => number, left: number, time: number) {
+    this.lay(x, z, yaw, ground, 1 - left / RUN.tell, left <= RUN.lock, time);
+  }
+}
+
+/** The maul's blows: how far from him and how far to either side of straight ahead, the last of a row and those before it. He turns with you for `turn` of the
+ * wind-up. As he swings he goes forward (`push`, dying away at `drag`), and what he reaches on the way counts for `live` seconds. */
+export const BLOW = { last: { r: 3.4, half: 0.75 }, first: { r: 3.1, half: 1.05 }, turn: 0.7, swing: 0.3, live: 0.7, push: 4, drag: 7 } as const;
+export const LUNGE = (BLOW.push / BLOW.drag) * (1 - Math.exp(-BLOW.drag * BLOW.swing * BLOW.live));
+const SPAN = BLOW.last.r + LUNGE + 0.6;
+
+const arcFrag = /* glsl */ `
+  uniform float uAt, uFixed, uTime;
+  uniform vec2 uBlow; // reach, half angle
+  varying vec2 vP;
+  float n2(vec2 p) { return sin(p.x * 3.1 + sin(p.y * 2.3)) * sin(p.y * 3.7 + sin(p.x * 1.9)); }
+  // metres inside the blow as he stands d further on; negative outside it
+  float inside(vec2 p, float d) {
+    p.y -= d;
+    vec2 q = vec2(abs(p.x), p.y);
+    float side = q.y * sin(uBlow.y) - q.x * cos(uBlow.y);
+    return min(uBlow.x - length(p), side);
+  }
+  void main() {
+    float L = ${LUNGE.toFixed(3)}, brush = n2(vP * 2.2) * 0.5 + n2(vP * 6.0 + 3.0) * 0.25;
+    float in0 = max(max(inside(vP, 0.0), inside(vP, L * 0.33)), max(inside(vP, L * 0.67), inside(vP, L)));
+    float hit = step(0.0, in0), r = length(vP), R = uBlow.x + L;
+    float rim = smoothstep(0.3 + brush * 0.1, 0.16 + brush * 0.1, in0) * hit;
+    float broken = step(0.0, sin(r * 5.0 + atan(vP.x, vP.y) * 9.0 - uTime * 4.0));
+    float fill = smoothstep(uAt * R + 0.06, uAt * R - 0.06, r + brush * 0.12 * (1.0 - uAt)) * hit;
+    float front = exp(-pow((r - uAt * R) * 5.0, 2.0)) * hit;
+    vec3 red = mix(vec3(0.42, 0.022, 0.014), vec3(0.86, 0.2, 0.03), clamp(front + rim * 0.35, 0.0, 1.0));
+    float danger = mix(rim * broken * 0.85, rim * 0.95, uFixed) + hit * 0.16 + fill * (0.34 + brush * 0.12) + front * 0.35;
+    // the pale line past the reach
+    float w = (-in0 - 0.2) / 0.36;
+    float safe = (1.0 - hit) * smoothstep(-0.08, 0.05, w) * smoothstep(0.5, 0.3, w + brush * 0.12) * mix(0.3, 0.8, uFixed) * smoothstep(1.2, 2.2, vP.y);
+    float al = clamp(max(danger, safe), 0.0, 0.9) * (0.86 + 0.14 * n2(vP * 14.0)) * smoothstep(0.35, 0.9, r);
+    if (al < 0.02) discard;
+    gl_FragColor = vec4(mix(vec3(0.68, 0.6, 0.46), red, hit), al);
+    #include <colorspace_fragment>
+  }`;
+
+/** What the next blow of his maul will reach, the step he takes with it included. */
+export class BramArc extends Sheet {
+  constructor(parent: THREE.Object3D) { super(parent, "bram-arc", arcFrag, SPAN, -0.2, SPAN, 8, 8); }
+  /** `k`: 0..1 through the wind-up. */
+  show(x: number, z: number, yaw: number, ground: (x: number, z: number) => number, k: number, last: boolean, time: number) {
+    const b = last ? BLOW.last : BLOW.first;
+    this.mesh.material.uniforms.uBlow.value.set(b.r, b.half);
+    this.lay(x, z, yaw, ground, k, k >= BLOW.turn, time);
   }
 }
 

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BUILD } from "../systems/homestead.ts";
-import { FURNITURE, furnitureGeometry, isFurniture, MADE_ON_LOW } from "./homestead-furniture.ts";
+import { readFileSync } from "node:fs";
+import { BUILD, piecePoint, snapPiece, emptyHomestead } from "../systems/homestead.ts";
+import { FURNITURE, furnitureGeometry, indoorsOf, isDay, isFurniture, MADE_ON_LOW, morningPieces, wakeWatch } from "./homestead-furniture.ts";
 
 test("the chest and bench stand on the floor, inside what stops a walker, and stay cheap", () => {
   for (const kind of FURNITURE) {
@@ -21,4 +22,67 @@ test("only the chest and bench are made furniture, and Low's full ones stay a sm
   assert.ok(isFurniture("chest") && isFurniture("bench") && !isFurniture("bed") && !isFurniture("wall"));
   const full = FURNITURE.reduce((sum, kind) => sum + MADE_ON_LOW * furnitureGeometry(kind).attributes.position.count / 3, 0);
   assert.ok(full < 30_000, `${full} triangles`);
+});
+
+/** The direction to the sun as Game.ts lights it, from the hour and its elevation in TIME_KEYS. */
+function sunAt(hour: number, elevation: number) {
+  const azi = (hour - 6) / 14 * Math.PI, el = elevation * Math.PI / 180;
+  const v = [Math.cos(azi) * Math.cos(el), Math.sin(el), -Math.sin(azi) * Math.cos(el) - 0.25];
+  const n = Math.hypot(...v);
+  return v.map((q) => q / n);
+}
+const MORNING = sunAt(6.6, 7.4);
+
+test("waking is noticed with the light easing as the game eases it, from any hour a bed can be slept in", () => {
+  for (const [hour, elevation] of [[19, 6.2], [23, -15.9], [2, -14.4], [5.5, -1.8]]) {
+    for (const dt of [1 / 120, 1 / 30, 0.05]) {
+      const woken = wakeWatch(), dir = sunAt(hour, elevation);
+      let woke = 0, t = 0;
+      const frame = () => { if (woken({ x: dir[0], y: dir[1] }, t += dt)) woke++; };
+      frame();
+      for (let i = 0; i < 400; i++) {
+        const k = 1 - Math.exp(-dt * 3);
+        dir.forEach((q, a) => { dir[a] = q + (MORNING[a] - q) * k; });
+        const n = Math.hypot(...dir);
+        dir.forEach((q, a) => { dir[a] = q / n; });
+        frame();
+      }
+      assert.equal(woke, 1, `from ${hour} at ${dt}s a frame`);
+    }
+  }
+});
+
+test("a dawn watched, a game just loaded and a day's rest are not a night slept through", () => {
+  const dawn = wakeWatch();
+  // five in the morning to nine, at the realm's 90 seconds an hour
+  for (let t = 0; t <= 360; t++) {
+    const hour = 5 + t / 90, elevation = hour < 6.2 ? -6 + (hour - 5) / 1.2 * 10 : 4 + (hour - 6.2) / 1.4 * 12;
+    const [x, y] = sunAt(hour, elevation);
+    assert.ok(!dawn({ x, y }, t), `woke at ${hour}`);
+  }
+  assert.ok(!wakeWatch()({ x: MORNING[0], y: MORNING[1] }, 1), "just loaded");
+  const rest = wakeWatch();
+  for (const [hour, el, t] of [[10, 35, 0], [12, 55, 1]]) { const [x, y] = sunAt(hour, el); assert.ok(!rest({ x, y }, t)); }
+  assert.ok(!isDay(0.05) && isDay(0.13));
+});
+
+test("daylight falls on the roofed, floored side of an outer doorway, and on neither side of an inner one", () => {
+  const plot = emptyHomestead();
+  const door = snapPiece("doorway", 52, 35, 0), at = piecePoint(door);
+  const cell = (dz: number, kind: "floor" | "roof") => snapPiece(kind, at.x + 0.2, at.z + dz, 0);
+  plot.pieces.push(door, cell(1, "floor"), cell(1, "roof"));
+  assert.equal(indoorsOf(plot, door)?.side, 1);
+  plot.pieces.push(cell(-1, "floor"), cell(-1, "roof"));
+  assert.equal(indoorsOf(plot, door), null, "a door between two rooms");
+});
+
+test("on waking, the nearest chest and the nearest bench are the ones pointed out", () => {
+  const plot = emptyHomestead();
+  const near = snapPiece("chest", 52, 36, 0), far = snapPiece("chest", 60, 36, 0), bench = snapPiece("bench", 52, 40, 0);
+  plot.pieces.push(far, near, bench);
+  assert.deepEqual(morningPieces(plot, { x: 52, z: 37 }), [near, bench]);
+});
+
+test("the flame is still the last thing in the home bed, which is how day leaves it undrawn", () => {
+  assert.match(readFileSync(new URL("./bedroll.ts", import.meta.url), "utf8"), /0xe6d9b8\),\s*flame\(\),\s*\]\);/);
 });

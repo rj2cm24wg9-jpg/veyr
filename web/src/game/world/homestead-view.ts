@@ -8,7 +8,7 @@ import { groundAlongRay } from "../systems/build-site";
 import { bedrollGeometry, createHomeBed } from "./bedroll";
 import { candlelit, kindle } from "./candlelight";
 import type { Colliders } from "./collide";
-import { furnitureGeometry, isFurniture, MADE_ON_LOW } from "./homestead-furniture";
+import { furnitureGeometry, indoorsOf, isDay, isFurniture, MADE_ON_LOW, morningPieces, wakeWatch } from "./homestead-furniture";
 import { clearUnder } from "./scatter-overworld";
 
 const timber = 0x805033;
@@ -20,6 +20,46 @@ const CEILING_BUTTS = [-0.52, null, 0.34, null, -0.16, 0.6, null];
 const iron = 0x454d50;
 const stone = 0x8f8e7d;
 const radians = (p: Piece) => p.turn * Math.PI / 2;
+/** The candle's flame is the last thing laid into the home bed's mesh (bedroll.ts), so day can leave it undrawn. */
+const FLAME_CORNERS = new THREE.ConeGeometry(0.03, 0.11, 6).index!.count;
+const CUES: Partial<Record<PieceKind, string>> = { chest: "Chest · your stores", bench: "Workbench · craft" };
+/** How many doorways cast daylight, and how long a cue waits to be seen. */
+const DOORS_LIT = 8, CUE_SECONDS = 120;
+
+/** A warm patch on the floor inside a doorway: from the sill at z = 0 into the room, dying away. Added light, so black is none. */
+function doorLightGeometry() {
+  const geo = new THREE.PlaneGeometry(1, 1.7, 4, 4).rotateX(-Math.PI / 2).translate(0, 0, 0.95);
+  const at = geo.attributes.position, rgb = new Float32Array(at.count * 3), warm = new THREE.Color(0xffc783);
+  for (let i = 0; i < at.count; i++) {
+    const deep = (at.getZ(i) - 0.1) / 1.7, across = Math.abs(at.getX(i)) * 2;
+    at.setX(i, at.getX(i) * (1.05 + 0.6 * deep)); // the light opens out as it falls
+    warm.clone().multiplyScalar(0.42 * (1 - deep) * (1 - across * across)).toArray(rgb, i * 3);
+  }
+  return geo.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
+}
+
+/** The name over one's own chest or bench on waking. */
+function plaque(text: string) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 384, height: 80 });
+  const g = canvas.getContext("2d")!;
+  g.fillStyle = "rgba(30, 22, 18, 0.86)";
+  g.strokeStyle = "#c8963f";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.roundRect(2, 2, 380, 60, 12);
+  g.moveTo(180, 62); g.lineTo(192, 77); g.lineTo(204, 62);
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#eadbb4";
+  g.font = "600 30px Cinzel, Georgia, serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, 192, 33, 356);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
 const deckY = WOOD_DECK_TOP;
 const stairSteps = 8;
 const stairRun = 1.6;
@@ -176,6 +216,72 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   }
   const fires = candlelit(solid);
   const homeBed = createHomeBed(root, solid, yOf);
+
+  const daylight = tag(new THREE.InstancedMesh(doorLightGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }), DOORS_LIT), "building", "homestead");
+  daylight.name = "Homestead daylight";
+  daylight.count = 0;
+  let built = emptyHomestead(), day: boolean | undefined, doors = 0, woken = wakeWatch(), sunLamp: THREE.DirectionalLight | undefined;
+  // one plaque each, in the scene from the start: the frame hook runs while the scene is being walked, so it may
+  // show and hide them but never add or remove
+  const signs = new Map(Object.keys(CUES).map((kind) => {
+    const sign = tag(new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, toneMapped: false })), "building", "homestead");
+    sign.scale.set(0.86, 0.18, 1);
+    sign.visible = false;
+    return [kind as PieceKind, sign] as const;
+  }));
+  root.add(daylight, ...signs.values()); // the signs after it, so their places are set the same frame
+  const cues: { piece: Piece; until: number }[] = [];
+  const eye = new THREE.Vector3();
+  const dropCue = (i: number) => { signs.get(cues.splice(i, 1)[0].piece.kind)!.visible = false; };
+  /** By day the candle is out: no flame, and no light on the walls. */
+  function candle() {
+    homeBed.target()?.mesh.geometry.setDrawRange(0, day ? homeBed.target()!.mesh.geometry.index!.count - FLAME_CORNERS : Infinity);
+    fires.refresh(day ? { ...built, bed: null } : built, yOf);
+    daylight.count = day ? doors : 0;
+  }
+  // what the page is showing, for the walkthroughs
+  const report = () => Object.assign(document.documentElement.dataset, { homeDay: day ? "day" : "night", homeCue: cues.map((c) => c.piece.kind).join(" ") });
+  /** Each frame, as the scene's places are updated and before anything is drawn, so the candle is never a frame behind. */
+  function morning() {
+    let scene: THREE.Object3D = daylight;
+    for (; scene.parent; scene = scene.parent) if (!scene.visible) return; // away in another zone, or at the title
+    if (sunLamp?.parent !== scene) sunLamp = scene.children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight);
+    if (!sunLamp) return;
+    const sun = eye.subVectors(sunLamp.position, sunLamp.target.position).normalize();
+    const bed = homeBed.target()?.piece, seconds = performance.now() / 1000;
+    const woke = woken(sun, seconds), now = isDay(sun.y), turned = now !== day;
+    day = now;
+    if (turned) candle();
+    let changed = turned;
+    if (woke && bed) {
+      while (cues.length) dropCue(0);
+      for (const piece of morningPieces(built, piecePoint(bed))) {
+        const sign = signs.get(piece.kind)!, at = piecePoint(piece);
+        if (!sign.material.map) {
+          sign.material.map = plaque(CUES[piece.kind]!); // drawn on first use, when the game's lettering has loaded
+          sign.material.needsUpdate = true;
+        }
+        sign.position.set(at.x, yOf(piece) + 1.22, at.z);
+        sign.visible = true;
+        cues.push({ piece, until: seconds + CUE_SECONDS });
+      }
+      changed = true;
+    }
+    // reached (the game is offering it, in either view), taken down, waited too long, or night again
+    const offered = cues.length ? document.querySelector(".vm-prompt")?.textContent ?? "" : "";
+    for (let i = cues.length - 1; i >= 0; i--) {
+      const { piece, until } = cues[i];
+      if (day && seconds < until && !offered.includes(BUILD[piece.kind].interaction!.label) && built.pieces.some((p) => pieceKey(p) === pieceKey(piece))) continue;
+      dropCue(i);
+      changed = true;
+    }
+    if (changed) report();
+  }
+  const place = daylight.updateMatrixWorld.bind(daylight);
+  daylight.updateMatrixWorld = (force?: boolean) => {
+    place(force);
+    morning();
+  };
   // the land it is built on catches the firelight too, from the moment it stands there
   const land = () => {
     const mats = new Set<THREE.Material>();
@@ -212,7 +318,14 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         }
       }
       if (!enabled) {
-        fires.refresh(emptyHomestead(), yOf); // or the ground would stay lit by what is no longer there
+        // another zone, the title or another character: nothing of this house's morning carries over
+        built = emptyHomestead();
+        doors = daylight.count = 0;
+        day = undefined;
+        woken = wakeWatch();
+        while (cues.length) dropCue(0);
+        report();
+        fires.refresh(built, yOf); // or the ground would stay lit by what is no longer there
         return;
       }
       const scoped = col.scoped("homestead");
@@ -246,7 +359,17 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         batch.mesh.computeBoundingSphere();
       }
       homeBed.refresh(plot);
-      fires.refresh(plot, yOf);
+      built = plot;
+      doors = 0;
+      for (const door of plot.pieces) {
+        const inside = indoorsOf(plot, door);
+        if (!inside || doors === DOORS_LIT) continue;
+        const at = piecePoint(door), cell = `${inside.i}:${inside.j}`;
+        matrix.makeRotationY(radians(door) + (inside.side < 0 ? Math.PI : 0)).setPosition(at.x, (woodTops.get(cell) ?? groundAt(at.x, at.z) + deckY) + 0.012, at.z);
+        daylight.setMatrixAt(doors++, matrix);
+      }
+      daylight.instanceMatrix.needsUpdate = true;
+      candle();
     },
     /** What the player is pointing at. `atEye` stops the sight line at pieces already standing, so a chest goes in front of a wall and not behind it. */
     aim(camera: THREE.Camera, ndc: THREE.Vector2, remove: boolean, atEye = false, edge = false) {
@@ -331,6 +454,15 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       for (const batch of batches.values()) batch.mesh.dispose();
       for (const geo of [...geos.values(), ...plain.values()]) geo.dispose();
       roofShell?.dispose();
+      for (const sign of signs.values()) {
+        sign.material.map?.dispose();
+        sign.material.dispose();
+      }
+      daylight.geometry.dispose();
+      (daylight.material as THREE.Material).dispose();
+      daylight.dispose();
+      delete document.documentElement.dataset.homeDay;
+      delete document.documentElement.dataset.homeCue;
       homeBed.dispose();
       fires.dispose();
       solid.dispose();

@@ -162,5 +162,41 @@ try {
   await V("face", -0.1, 0.02);
   await shot("8-outside");
   console.log("ok  the room, the bed and the chest's wood are there after a reload");
+
+  // the morning after: sleep the night through from inside the house
+  const home = () => page.evaluate(() => ({ ...document.documentElement.dataset }));
+  // out of bench mode, which snaps the light: here it eases to the new hour, as a player sees it
+  const plain = new URL(page.url());
+  plain.searchParams.delete("bench");
+  await page.waitForTimeout(7000);
+  await page.goto(plain.href);
+  await h.enter("Householder");
+  await V("god", true);
+  await V("renderMin", 24);
+  await V("teleport", C.x, C.z, "over");
+  await V("worldClockTest", 23);
+  await wait(() => document.documentElement.dataset.homeDay === "night");
+  assert.equal((await home()).homeCue, "", "nothing is pointed out at night");
+  await look(53, 38, 1.3);
+  await says("Sleep until morning");
+  await shot("9-night");
+  await use();
+  await wait(() => /Morning, under your own roof\. Mended\./.test(document.body.innerText));
+  await wait(() => document.documentElement.dataset.homeCue === "chest bench");
+  assert.equal((await home()).homeDay, "day", "the candle is out");
+  await h.settle(20);
+  await shot("10-woke");
+  await look(51, 37, 0.3);
+  await shot("11-cues");
+  await V("teleport", X(52.2), Z(37.9), "over"); // up to the chest
+  await look(51, 38, 1.2);
+  await says("Open storage chest");
+  await wait(() => !document.documentElement.dataset.homeCue.includes("chest"));
+  assert.equal((await home()).homeCue, "bench", "the bench is still to be visited");
+  await shot("12-at-chest");
+  await V("teleport", X(53), Z(37.6), "over");
+  await V("face", Math.PI, 0.75); // back at the doorway, the light on the floor
+  await shot("13-doorway-light");
+  console.log("ok  woke to daylight with the candle out, and was shown the chest and the bench");
   assert.deepEqual(h.errors, []);
 } finally { await h.browser.close(); }

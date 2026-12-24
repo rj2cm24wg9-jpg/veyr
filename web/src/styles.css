@@ -3923,6 +3923,32 @@ html.vm-sheet-page body {
 #root .vm-xp-row .vm-xp { flex: 1; }
 #root .vm-xp i { background: linear-gradient(90deg, #5a3a9a, #a67ae8); box-shadow: 0 0 6px rgba(166, 122, 232, 0.5); }
 #root .vm-xp-num { margin-left: 6px; }
+/* Almost the next level: antique-gold fill and XP tag. The bar width stays the fill percent.
+   The track carries the glow; the fill sits in an overflow clip, so a shadow on the fill alone would not show. */
+#root .vm-xp-row.near > span:first-child {
+  color: var(--gold);
+  text-shadow: 0 0 6px rgba(var(--gold-rgb), 0.55);
+  animation: vm-xp-near 2.4s ease-in-out infinite;
+}
+#root .vm-xp-row.near .vm-xp {
+  box-shadow: 0 0 6px rgba(var(--gold-rgb), 0.55);
+  animation: vm-xp-near 2.4s ease-in-out infinite;
+}
+#root .vm-xp-row.near .vm-xp i {
+  background: var(--gold);
+  box-shadow: 0 0 6px rgba(var(--gold-rgb), 0.7);
+}
+@keyframes vm-xp-near {
+  50% {
+    box-shadow: 0 0 10px rgba(var(--gold-rgb), 0.95);
+    text-shadow: 0 0 8px rgba(var(--gold-rgb), 0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .vm-xp-row.near > span:first-child,
+  #root .vm-xp-row.near .vm-xp,
+  #root .vm-xp-row.near .vm-xp i { animation: none; }
+}
 
 /* quest tracker */
 .vm-tracker {

@@ -44,8 +44,9 @@ test("the health bar uses the low helper for its class and name", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('import { healthLow } from "./ui/healthLow";'), "bar does not use the low helper");
   assert.ok(src.includes('kindGiven === "hp" && healthLow(v, max)'), "low is not limited to the health bar");
-  assert.ok(src.includes("const kindIn = lowHp ? `${kindGiven} low` : kindGiven;"), "low health does not add the low class");
-  assert.ok(src.includes('const base = `${aria ?? label}${lowHp ? ", low" : ""}`;'), "aria-label does not say health is low");
+  assert.ok(src.includes("const kindLow = lowHp ? `${kindGiven} low` : kindGiven;"), "low health does not add the low class");
+  assert.ok(src.includes("const kindIn = spent ? `${kindLow} spent` : kindLow;"), "low health does not reach the bar class");
+  assert.ok(src.includes('const base = `${aria ?? label}${lowHp ? ", low" : ""}${spent ? ", spent" : ""}`;'), "aria-label does not say health is low");
   assert.ok(src.includes('<div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>'), "low health does not share the bar name");
   assert.ok(src.includes('<Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />'), "health call site changed");
   assert.equal(src.split("healthLow(").length - 1, 1, "healthLow is used outside the hp bar");

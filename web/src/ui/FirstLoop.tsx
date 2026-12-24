@@ -17,6 +17,8 @@ import { setFitting, setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsak
 import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { ToyLead } from "./ToyLead";
+import { SHORT_PHONE } from "./HudParts";
+import { useFold } from "./useFold";
 import "./first-loop.css";
 
 const OPEN_KEY = "veyrmarch.quest.open"; // the tracker's own choice, shared
@@ -58,7 +60,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const { state: bees, mark: markBees } = useBoardRead(pennOf(who));
   const { state: walk, mark: markWalk } = useBoardRead(brambleOf(who));
   const { state: dawn, mark: markDawn } = useBoardRead(dawnOf(who));
-  const [open, setOpen] = useState(() => load(OPEN_KEY) !== "0");
+  const [wide, setWide] = useState(() => load(OPEN_KEY) !== "0");
   const here = hud.zone === "over" && !!hud.online && !hud.home?.building && !hud.prologue;
   const blade = hud.weaponId === "wpn_fists" ? hud.items.filter((i) => i.kind === "weapon" && !i.equipped).sort((a, b) => b.dmg - a.dmg)[0] : undefined;
   const count = (id: string) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0);
@@ -89,6 +91,9 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const free = !road || road === castle || road.stage === "done";
   const morning = here && castleAhead && free ? dawnCard({ state: dawn, night: hud.night }) : null;
   const card = morning ?? errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
+  // a phone on its side shows each step, and each thing gathered, for a moment; elsewhere the kept choice stands
+  const fold = useFold(card ? `${card.title} ${card.needs.map((n) => n.have).join()}` : null, SHORT_PHONE);
+  const open = fold.phone ? fold.open : wide;
   const ate = hud.meal?.stage === "done";
   useEffect(() => { if (dawnBegins(dawn, ate, castleAhead)) markDawn("new"); }, [dawn, ate, castleAhead, markDawn]);
   // the board is next only once a night has passed
@@ -163,7 +168,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
     {morning && done && createPortal(<div className="vm-dawn-won" aria-hidden="true"><small>First dawn</small><b>Notice taken</b></div>, document.body)}
     <div className={`vm-objective vm-tracker vm-loop${open ? "" : " is-collapsed"}${done ? " is-done" : ""}`}>
       <button type="button" className="vm-tracker-head" aria-expanded={open} aria-label={`${card.title}. ${done ? "Complete" : `Step ${card.step} of ${card.of}`}. ${open ? "Hide" : "Show"} the details`}
-        onClick={() => { setOpen(!open); save(OPEN_KEY, open ? "0" : "1"); }}>
+        onClick={() => { if (fold.phone) return fold.toggle(); setWide(!open); save(OPEN_KEY, open ? "0" : "1"); }}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{card.title}</b>
         {!done && <small className="vm-loop-of">{card.step}/{card.of}</small>}

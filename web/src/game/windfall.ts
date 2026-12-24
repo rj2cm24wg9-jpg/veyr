@@ -23,7 +23,7 @@ export const LEAD = 3;
 const SIGHT = 40;
 /** The crowns upwind that shed leaves as a gust reaches them: how far out, how far to each side, and how far apart. */
 const REACH_UP = 38, ASIDE = 11, CELL = 4, SHED = 0.25;
-const TURNED = [0xc98a24, 0xb8661c, 0xa89a3a, 0xd6a63c] as const;
+const TURNED = [0xcf8420, 0xa9501c, 0xb8682a, 0xdca23c] as const;
 const HOP = 0.38, REACH = 2.8;
 
 const BARK: Rgb = [0.72, 0.64, 0.5], SOOT: Rgb = [0.1, 0.075, 0.06], TWIG: Rgb = [0.2, 0.12, 0.075], TORN: Rgb = [0.78, 0.5, 0.24];
@@ -202,11 +202,11 @@ export class Windfall {
     if (front < SNAP) this.seen = false;
     else if (this.front < SNAP) this.seen = this.watched >= LEAD;
     this.front = front;
-    const wind = Math.min(1.6, shared.wind.value), blow = { up: 0.3, grav: 0.9, drag: 0.35, vx: WIND_DIR[0] * 4.2 * wind, vz: WIND_DIR[1] * 4.2 * wind };
+    const wind = Math.min(1.6, shared.wind.value), blow = { up: 0.3, grav: 0.9, drag: 0.35, vx: WIND_DIR[0] * 6 * wind, vz: WIND_DIR[1] * 6 * wind };
     for (const c of this.crowns) {
       const here = gustFront(c.x, c.z, now);
       // specks close to, and no smaller than can be made out across the wood
-      if (near && wind > 0.3 && here >= SHED && c.was < SHED) this.fx.burst(5, c.x, c.y, c.z, 1.3, c.tone, 2.6, 0.055 + Math.min(40, Math.hypot(c.x - hero.x, c.z - hero.z)) * 0.0055, blow);
+      if (near && wind > 0.3 && here >= SHED && c.was < SHED) this.fx.burst(7, c.x, c.y, c.z, 1.6, c.tone, 3, 0.06 + Math.min(40, Math.hypot(c.x - hero.x, c.z - hero.z)) * 0.0085, blow);
       c.was = here;
     }
   }

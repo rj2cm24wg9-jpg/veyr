@@ -10,6 +10,7 @@
  * there are things near, and not drawn at all away from the water.
  */
 import * as THREE from "three";
+import { Glimmer } from "./glimmer.ts";
 import { type Lead, Waymark } from "./waymark.ts";
 import { tag } from "./tag.ts";
 import { Crossing, LAMPS, LEAVES } from "./crossing.ts";
@@ -243,7 +244,7 @@ export class RiverLife {
   private crossing?: Crossing;
   private waymark?: Waymark;
   private raised?: readonly Find[];
-  private sought: { x: number; z: number } | null = null;
+  private glimmer = new Glimmer();
   private pond?: FordShoal;
   private frogs: Frog[] = [];
   private skimmers: Haunt[] = [];
@@ -301,7 +302,7 @@ export class RiverLife {
   /** How many are on show, for tests and the debug hook. */
   shown() {
     const live = (v: THREE.Vector4) => v.w > 0;
-    return { frogs: this.frogs.map((f) => ({ ...f.now, state: f.state, seat: f.seat })), skimmers: this.skimmers.map((h) => ({ ...this.darters.get(h)!.now, shown: this.flits.includes(h) })), crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed, call: this.crossing.call }, glint: { x: this.a[GLINT].x, y: this.a[GLINT].y, z: this.a[GLINT].z, shown: this.a[GLINT].w > 0 ? this.b[GLINT].z : 0 }, ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w === 1).length };
+    return { frogs: this.frogs.map((f) => ({ ...f.now, state: f.state, seat: f.seat })), skimmers: this.skimmers.map((h) => ({ ...this.darters.get(h)!.now, shown: this.flits.includes(h) })), crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed, call: this.crossing.call }, glint: { x: this.a[GLINT].x, y: this.a[GLINT].y, z: this.a[GLINT].z, shown: this.a[GLINT].w > 0 ? this.b[GLINT].z : 0, running: this.glimmer.running }, ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w === 1).length };
   }
 
   /** Open water, for a stone: not the ford's dry tops. */
@@ -352,19 +353,12 @@ export class RiverLife {
     }
   }
 
-  /** Light on the water by what they are after: it dies down where it was before it comes up at the next. */
+  /** Light on the water by what they are after. */
   private glint(s: Scene) {
-    const to = this.waymark?.seek ?? null, at = this.a[GLINT], b = this.b[GLINT];
-    if (!to || to.x !== this.sought?.x || to.z !== this.sought.z) {
-      b.z -= s.dt * 2;
-      if (b.z <= 0) {
-        this.sought = to;
-        const w = to && this.waymark!.water(to, (x, z) => this.river.bedAt(x, z));
-        at.set(w?.x ?? 0, w?.y ?? 0, w?.z ?? 0, w ? 1 : 0);
-        b.z = 0;
-      }
-    } else b.z = Math.min(1, b.z + s.dt * 1.2);
-    b.w = 8;
+    const w = this.waymark, g = this.glimmer;
+    if (w) g.update(s.dt, s.eye, w.seek, this.crossing!.line, (at) => w.water(at, this.river.bedAt), (x, z) => this.river.faceAt(x, z), (x, z) => this.river.ring(x, z, 0.4));
+    this.a[GLINT].set(g.x, g.y, g.z, g.on ? 1 : 0);
+    this.b[GLINT].set(0, 0, g.lit, 8);
   }
 
   /** The frogs: only met with near the ford, and put back where they sat when nobody is. */

@@ -122,9 +122,9 @@ test("the sparks are drawn only while it calls, on the screen of whoever it call
   assert.equal(run(), without);
 });
 
-test("light glitters by what they came for, dies down there when it is taken, and comes up by the next", () => {
+test("light glitters by what they came for, dies down there when it is taken, and comes up by the next for one who is not by it", () => {
   const { river, root, shared } = world(), life = new RiverLife(root, [], river, shared as never, () => 0, ford);
-  const b = { x: 12, z: -8 }, s: Scene = { now: 0, dt: 0.1, eye: b, bodies: [b], dark: 0, foul: 0, quality: "low" };
+  const b = { x: 12, z: -20 }, s: Scene = { now: 0, dt: 0.1, eye: b, bodies: [b], dark: 0, foul: 0, quality: "low" };
   const run = (secs: number, seek: { x: number; z: number } | null) => { for (let i = 0; i < secs * 10; i++) { s.now += s.dt; life.update({ ...s, lead: () => ({ at: null, said: "", seek }) }, () => {}); } return life.shown().glint; };
   const none = (run(1, null), life.shown().tris), one = run(3, { x: 14, z: -3.2 });
   assert.ok(one.shown === 1 && Math.abs(one.x - 14) < 0.5 && one.z > -3.2 && one.z < 0, JSON.stringify(one));
@@ -154,4 +154,17 @@ test("ore on the bed stands up out of the water; what lies on the bank is left a
   assert.ok(Math.abs(top(half) - top(sunk)) < 1e-6);
   for (const f of [dry, high]) assert.equal(f.mesh.children[0].scale.y, 1);
   assert.deepEqual([sunk.x, sunk.z, sunk.mesh.position.y], [14, 0, face - 0.6]);
+});
+
+test("whoever stands by it is led on over the water to the next, at no cost in triangles", () => {
+  const { river, root, shared } = world(), life = new RiverLife(root, [], river, shared as never, () => 0, ford);
+  const b = { x: 14, z: -4 }, s: Scene = { now: 0, dt: 0.1, eye: b, bodies: [b], dark: 0, foul: 0, quality: "low" };
+  const run = (secs: number, seek: { x: number; z: number }) => { for (let i = 0; i < secs * 10; i++) { s.now += s.dt; life.update({ ...s, lead: () => ({ at: null, said: "", seek }) }, () => {}); } return life.shown().glint; };
+  run(3, { x: 14, z: -3.2 });
+  const next = { x: 34, z: 3.2 }, tris = GLITTER * 6, mid = run(1.6, next);
+  assert.ok(mid.running && mid.shown === 1 && mid.x > 15 && mid.x < 24 && river.faceAt(mid.x, mid.z) !== null, JSON.stringify(mid));
+  b.x = 28;
+  const end = run(6, next);
+  assert.ok(!end.running && Math.abs(end.x - 34) < 0.5 && end.z > 0, JSON.stringify(end));
+  assert.ok(life.shown().tris >= tris);
 });

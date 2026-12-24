@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { HALO_ON, NOTICE_TURN, turnGlow, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
+import { HALO_ON, TURN_GLSL, armWaking, wakeTurn, waking, NOTICE_TURN, turnGlow, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
 
 /** the seeds of the Hearthfen houses (world/overworld.ts) */
 const HOMES = [1, 2, 3, 4, 5, 6, 8];
@@ -31,10 +31,12 @@ test("a home's pane is told apart from lantern glass and other windows by its co
 test("the shader hooks land in three's own standard material", () => {
   const mat = homeWindows(new THREE.MeshStandardMaterial());
   const lib = THREE.ShaderLib.standard;
-  const shader = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as Parameters<THREE.Material["onBeforeCompile"]>[0];
+  const shader = { uniforms: {} as Record<string, unknown>, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as Parameters<THREE.Material["onBeforeCompile"]>[0];
   mat.onBeforeCompile(shader, undefined as unknown as THREE.WebGLRenderer);
   assert.match(shader.vertexShader, /vPane = vec4/);
   assert.match(shader.fragmentShader, /totalEmissiveRadiance = mix/);
+  assert.equal(shader.uniforms.uWaking, waking);
+  assert.match(shader.fragmentShader, /litTurn\(vPane\.w\)/);
 });
 
 test("a home's chimney thickens as its windows come on, and thins when the lamps are out", () => {
@@ -69,4 +71,40 @@ test("a halo takes its window's turn, on the same thresholds as the glass", () =
   const [from, to] = homeLightsAt(0);
   assert.ok(HALO_ON.includes(`${from} + turn * ${(homeLightsAt(1)[0] - from).toFixed(2)}`));
   assert.ok(HALO_ON.includes(`due + ${(to - from).toFixed(2)}`));
+});
+
+test("at dawn the neighbours darken first, your window after them and the lantern last", () => {
+  // a lamp is out below its due, so the higher due goes dark sooner
+  const off = (turn: number) => homeLightsAt(wakeTurn(turn))[0];
+  const lantern = off(NOTICE_TURN), mine = off(homeTurn(OWN_HOME));
+  assert.ok(mine > homeLightsAt(wakeTurn(NOTICE_TURN))[1], "your window is out before the lantern begins to fade");
+  const others = HOMES.filter((h) => h !== OWN_HOME).map((h) => off(homeTurn(h))).sort((a, b) => a - b);
+  assert.ok(others[0] > mine && mine > lantern);
+  for (let i = 1; i < others.length; i++) assert.ok(others[i] - others[i - 1] > 0.02, "one by one");
+  assert.ok(homeLightsAt(wakeTurn(1))[1] <= 1, "all are full at full lamps in either order");
+});
+
+test("the order changes only with every lamp full or every lamp out", () => {
+  waking.value = 0;
+  armWaking(0.6);
+  assert.equal(waking.value, 0);
+  armWaking((1.25 - 0.15) / 1.1);
+  assert.equal(waking.value, 1);
+  armWaking(0.4);
+  assert.equal(waking.value, 1);
+  armWaking((0.15 - 0.15) / 1.1);
+  assert.equal(waking.value, 0);
+  assert.ok(TURN_GLSL.includes(`abs(turn - ${NOTICE_TURN})`) && TURN_GLSL.includes("0.25 + 0.75 * turn"));
+});
+
+test("the window glass itself reads the lamp level as it is drawn", () => {
+  const mat = homeWindows(new THREE.MeshStandardMaterial());
+  const draw = () => (mat.onBeforeRender as unknown as () => void)();
+  waking.value = 0;
+  mat.emissiveIntensity = 0.15 + 1.6; // what Game.ts sets with every lamp full
+  draw();
+  assert.equal(waking.value, 1);
+  mat.emissiveIntensity = 0.15;
+  draw();
+  assert.equal(waking.value, 0);
 });

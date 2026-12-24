@@ -1,4 +1,4 @@
-import { HALO_ON } from "./home-windows.ts";
+import { HALO_ON, TURN_GLSL, waking } from "./home-windows.ts";
 import * as THREE from "three";
 import { tag } from "./tag.ts";
 
@@ -161,15 +161,15 @@ export function buildGlows(spots: { x: number; y: number; z: number; size: numbe
   geo.setAttribute("gsize", new THREE.BufferAttribute(siz, 1));
   geo.setAttribute("gturn", new THREE.BufferAttribute(turn, 1));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uScale: scale, uI: intensity, uTime: { value: 0 } },
+    uniforms: { uScale: scale, uI: intensity, uTime: { value: 0 }, uWaking: waking },
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */ `${HALO_ON}
+    vertexShader: /* glsl */ `${TURN_GLSL}${HALO_ON}
       attribute vec3 gcolor; attribute float gsize; attribute float gturn; uniform float uScale; uniform float uI; uniform float uTime; varying vec3 vC; varying float vWarm;
       void main() {
         float flick = 0.88 + 0.12 * sin(uTime * 9.0 + position.x * 3.1 + position.z * 1.7);
-        vC = gcolor * uI * flick * haloOn(gturn, uI);
+        vC = gcolor * uI * flick * haloOn(litTurn(gturn), uI);
         // flame colours (lanterns, windows, braziers) spill further than the cave's pale light and spores
         vWarm = step(gcolor.b * 2.0, gcolor.r) * smoothstep(0.45, 1.15, uI);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);

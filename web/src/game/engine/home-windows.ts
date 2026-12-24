@@ -7,6 +7,16 @@ import * as THREE from "three";
  * No geometry and no draw calls are added; lantern glass and every other window are left as they were.
  */
 
+/** The noticeboard's lantern takes its turn just after your own home and before any neighbour: home, then what is next. */
+export const NOTICE_TURN = 0.18;
+
+/** `wakeTurn` for the shaders, mixed in by the shared uniform. A negative turn (no lamp of its own) stays negative. */
+export const TURN_GLSL = `
+  uniform float uWaking;
+  float litTurn(float turn) {
+    return mix(turn, abs(turn - ${NOTICE_TURN}) < 0.005 ? 0.0 : 0.25 + 0.75 * turn, uWaking);
+  }`;
+
 /** the house seed of the player's own home (world/overworld.ts) */
 export const OWN_HOME = 1;
 
@@ -18,6 +28,24 @@ export function homeTurn(seed: number) {
   return seed === OWN_HOME ? 0 : 0.3 + ((seed * 0.618034) % 1) * 0.7;
 }
 
+/** Which order the lamps are keeping: 0 the evening's, 1 the morning's. One uniform, shared by panes and halos. */
+export const waking = { value: 0 };
+
+/**
+ * The order only changes where it cannot be seen: with every lamp full (so the next thing is waking) or every
+ * lamp out (so the next thing is evening). Between the two it is left alone, whatever rain does to the light.
+ */
+export function armWaking(lamps: number) {
+  if (lamps >= 0.99) waking.value = 1;
+  else if (lamps <= 0.01) waking.value = 0;
+}
+
+/**
+ * A lamp's place in the morning, by its evening turn. A lamp goes out sooner the later its place, so the
+ * neighbours darken first, your own window after them and the noticeboard's lantern last of all.
+ */
+export const wakeTurn = (turn: number) => (Math.abs(turn - NOTICE_TURN) < 0.005 ? 0 : 0.25 + 0.75 * turn);
+
 /** The vertex colour that marks a home's pane: full red, no green, its turn in the blue. */
 export function homePaneColor(seed: number) {
   return paneColor(homeTurn(seed));
@@ -25,8 +53,6 @@ export function homePaneColor(seed: number) {
 
 const paneColor = (turn: number) => new THREE.Color().setRGB(1, 0, turn);
 
-/** The noticeboard's lantern takes its turn just after your own home and before any neighbour: home, then what is next. */
-export const NOTICE_TURN = 0.18;
 export const noticePaneColor = () => paneColor(NOTICE_TURN);
 
 /** Where on the game's lamp level (0 to 1) a home with this turn starts and finishes lighting. */
@@ -50,18 +76,21 @@ export const HALO_ON = `
  * from that, so this needs no hook of its own there.
  */
 export function homeWindows<M extends THREE.Material>(mat: M): M {
+  // the village's glass is drawn every frame it is in view, so it watches the lamp level for the whole village
+  mat.onBeforeRender = () => armWaking(((mat as unknown as THREE.MeshStandardMaterial).emissiveIntensity - 0.15) / 1.6);
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWaking = waking;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 color;\nvarying vec4 vPane;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
   vPane = vec4(uv, step(0.99, color.r) * step(color.g, 0.01), color.b);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec4 vPane;")
+      .replace("#include <common>", `#include <common>\nvarying vec4 vPane;${TURN_GLSL}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
   if (vPane.z > 0.5) {
     // emissive arrives multiplied by its intensity, and its red is full
     float lamps = clamp((emissive.r - 0.15) / 1.6, 0.0, 1.0);
-    float due = ${homeLightsAt(0)[0]} + vPane.w * ${(homeLightsAt(1)[0] - homeLightsAt(0)[0]).toFixed(2)};
+    float due = ${homeLightsAt(0)[0]} + litTurn(vPane.w) * ${(homeLightsAt(1)[0] - homeLightsAt(0)[0]).toFixed(2)};
     float on = smoothstep(due, due + ${(homeLightsAt(0)[1] - homeLightsAt(0)[0]).toFixed(2)}, lamps);
     // a flame low in the room: gold by the sill, deepening to orange under the eaves and at the sides
     float side = abs(vPane.x - 0.5) * 2.0;
@@ -99,7 +128,7 @@ const COLD = new THREE.Color(0x9a928a), DUSK = new THREE.Color(0xc4a096), NIGHT 
 export function hearthPuff(at: object, lamps: number, time: number) {
   const turn = chimneys.get(at);
   if (turn === undefined) return null;
-  const due = homeLightsAt(turn)[0];
+  const due = homeLightsAt(waking.value ? wakeTurn(turn) : turn)[0];
   const lit = ease(lamps, Math.max(0, due - 0.12), due + 0.1);
   const sway = time * 1.4 + turn * Math.PI * 2;
   return {

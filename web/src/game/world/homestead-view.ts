@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lowTier } from "../engine/lowTier";
 import { surface } from "../engine/surface";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
@@ -7,6 +8,7 @@ import { groundAlongRay } from "../systems/build-site";
 import { bedrollGeometry, createHomeBed } from "./bedroll";
 import { candlelit, kindle } from "./candlelight";
 import type { Colliders } from "./collide";
+import { furnitureGeometry, isFurniture, MADE_ON_LOW } from "./homestead-furniture";
 import { clearUnder } from "./scatter-overworld";
 
 const timber = 0x805033;
@@ -124,9 +126,17 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   function geometry(kind: PieceKind) {
     let geo = geos.get(kind);
     if (!geo) {
-      geo = kindle(kind, BUILD[kind].geometry?.() ?? builtin(kind));
+      geo = kindle(kind, BUILD[kind].geometry?.() ?? (isFurniture(kind) ? furnitureGeometry(kind) : builtin(kind)));
       geos.set(kind, geo);
     }
+    return geo;
+  }
+  // Low has a triangle budget: a plot crowded with chests or benches draws them as the plain shapes, a twelfth the cost
+  const plain = new Map<PieceKind, THREE.BufferGeometry>();
+  function shapeOf(kind: PieceKind, count: number) {
+    if (!isFurniture(kind) || !lowTier() || count <= MADE_ON_LOW) return geometry(kind);
+    let geo = plain.get(kind);
+    if (!geo) plain.set(kind, geo = builtin(kind));
     return geo;
   }
   // The ghost is see-through and its outline is drawn over everything: a ceiling would show through the roof boards.
@@ -164,27 +174,6 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     if (BUILD[p.kind].footprint !== "prop" || p.kind === "stairs" || !floorCells.has(cell)) return ground;
     return woodTops.get(cell) ?? ground + deckY;
   }
-  // the made chest and bench arrive in a chunk of their own; the plain shapes stand until then, and stay if it never comes
-  let disposed = false;
-  void import("./homestead-furniture.ts").then(({ FURNITURE, furnitureGeometry }) => {
-    if (disposed) return;
-    for (const kind of FURNITURE) {
-      const plain = geos.get(kind);
-      geos.delete(kind);
-      const made = kindle(kind, furnitureGeometry(kind));
-      geos.set(kind, made);
-      const batch = batches.get(kind);
-      if (batch) {
-        batch.mesh.geometry = made;
-        batch.mesh.computeBoundingSphere();
-      }
-      if (ghost.geometry === plain) ghost.geometry = made;
-      edges.get(kind)?.dispose();
-      edges.delete(kind);
-      if (lines.visible && ghost.geometry === made) lines.geometry = edgesOf(kind);
-      plain?.dispose();
-    }
-  }).catch((error: unknown) => console.warn("homestead furniture", error));
   const fires = candlelit(solid);
   const homeBed = createHomeBed(root, solid, yOf);
   // the land it is built on catches the firelight too, from the moment it stands there
@@ -241,6 +230,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         }
         batch.pieces = pieces;
         batch.mesh.count = pieces.length;
+        batch.mesh.geometry = shapeOf(kind, pieces.length);
         for (const [index, p] of pieces.entries()) {
           const at = piecePoint(p);
           const yaw = radians(p);
@@ -334,13 +324,12 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       return y;
     },
     dispose() {
-      disposed = true;
       col.drop("homestead");
       root.removeFromParent();
       grid.geometry.dispose();
       grid.material.dispose();
       for (const batch of batches.values()) batch.mesh.dispose();
-      for (const geo of geos.values()) geo.dispose();
+      for (const geo of [...geos.values(), ...plain.values()]) geo.dispose();
       roofShell?.dispose();
       homeBed.dispose();
       fires.dispose();

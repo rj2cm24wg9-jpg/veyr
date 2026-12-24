@@ -31,6 +31,7 @@ import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphe
 import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, freezing, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { retierSurfaces, surface } from "./engine/surface.ts";
+import { dressScans } from "./look/fabric.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName, RARITY_COLOR } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
@@ -2434,6 +2435,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const M = makeMaterials();
     mats = M;
     for (const material of Object.values(M)) own(material, "shared");
+    dressScans(renderer, quality, gfx.surfaces);
     loading = 0.15;
     push();
     await tick();
@@ -9719,6 +9721,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.setParts(gfx);
       post.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, renderer.getPixelRatio());
       retierSurfaces();
+      dressScans(renderer, quality, gfx.surfaces);
       renderer.shadowMap.enabled = gfx.shadows > 0;
       sun.castShadow = gfx.shadows > 0;
       renderer.shadowMap.type = THREE.PCFShadowMap;

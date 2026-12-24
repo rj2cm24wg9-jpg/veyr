@@ -28,6 +28,7 @@ import {
 } from "./props";
 import { secondBellSet, type SecondBellSet } from "./second-bell";
 import { buildVillageHouse } from "./village-kit";
+import { buttress, corbels } from "../look/walls";
 import { MARKET, buildMarket, buildSigns } from "./hearthfen-market";
 import { buildWell } from "./hearthfen-well";
 import { buildPlacedLandmarks } from "./landmark-kit";
@@ -488,6 +489,10 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
         const wf = new Frame(GATE.x, yb, zm, 0);
         put(ctx, "stone", new THREE.BoxGeometry(3.2, 11, zb - za + 0.2), wf, 0, 3.5, 0);
         for (let k = 0; k < (zb - za) / 2.2; k++) put(ctx, "stone", new THREE.BoxGeometry(3.4, 1.1, 1.1), wf, 0, 9.5, -(zb - za) / 2 + 0.8 + k * 2.2);
+        // the village side of it, a quarter turn round so that a face looks along z
+        const side = new Frame(GATE.x, yb - 2, zm, -Math.PI / 2);
+        for (const u of [-0.25, 0.25]) buttress(ctx, side, u * (zb - za), 1.6, 1, 10, 0.5);
+        corbels(ctx, side, zb - za, 10.95, 1.6, 1);
         col.box(GATE.x, zm, 3.4, zb - za + 0.4, 0);
       }
     }

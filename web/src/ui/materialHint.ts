@@ -43,8 +43,19 @@ function work(verb: string, land: string, axe: boolean, tier: number, seam: bool
     .sort((a, b) => Number(b.equipped) - Number(a.equipped) || b.tier - a.tier)[0];
   if (!owned) {
     if (!tool) return `${verb} in ${land}`;
-    const make = RECIPES.some((r) => ITEMS[r.out]?.name === tool);
-    return `First ${make ? "make" : "get"} ${/^[AEIOU]/.test(tool) ? "an" : "a"} ${tool}, then ${verb.toLowerCase()} in ${land}`;
+    const recipe = RECIPES.find((r) => ITEMS[r.out]?.name === tool);
+    const a = `${/^[AEIOU]/.test(tool) ? "an" : "a"} ${tool}`;
+    const then = `${verb.toLowerCase()} in ${land}`;
+    // a tool built round a boss's trophy: say there is a fight first, and what else goes into it
+    const won = (id: string) => (id.startsWith("mat_") ? Object.values(BOSSES).find((b) => b.rewards.some(([r]) => r === id)) : undefined);
+    const trophy = recipe?.inputs.find((i) => won(i.id));
+    if (recipe && trophy) {
+      const boss = won(trophy.id)!;
+      const part = (i: { id: string; n: number }) => (won(i.id) ? ITEMS[i.id].name : `${i.n} ${ITEMS[i.id].name}`);
+      if (seeker.items.some((i) => i.id === trophy.id)) return `First make ${a} with ${recipe.inputs.map(part).join(" + ")}, then ${then}`;
+      return `First beat ${boss.name.split(",")[0]} in ${at(boss.zone)} for ${ITEMS[trophy.id].name}, then make ${a} with ${recipe.inputs.filter((i) => i !== trophy).map(part).join(" + ")}, and ${then}`;
+    }
+    return `First ${recipe ? "make" : "get"} ${a}, then ${then}`;
   }
   return seam && !owned.equipped ? `Equip your ${owned.name}, then ${verb.toLowerCase()} in ${land}` : `${verb} in ${land} with your ${owned.name}`;
 }

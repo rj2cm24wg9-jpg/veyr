@@ -119,3 +119,10 @@ test("steel says both routes: what to forge it from and what Holt charges", () =
   assert.equal(at("kingdom"), "Forge it from 2 Iron + 1 Coal at the blacksmith (level 6), or buy at Holt's Smithy, 40 crowns each. You have 12");
   assert.match(at("over") ?? "", /or buy at Holt's Smithy past the Green Gate, 40 crowns each/);
 });
+
+test("a tool made from a boss trophy names the fight and the rest of it", () => {
+  const at = (...items: string[]) => materialHint("mat_grave_iron", { zone: "kingdom", items: items.map((id) => ({ id, equipped: false, count: 1 })) }) ?? "";
+  assert.match(at(), /^First beat Boe in .+ for Boe's Fang, then make a Fangbreaker Pickaxe with 2 Steel Ingot \+ 2 Wood, and mine in the Undead Wasteland$/);
+  assert.equal(at("mat_boe_fang"), "First make a Fangbreaker Pickaxe with Boe's Fang + 2 Steel Ingot + 2 Wood, then mine in the Undead Wasteland");
+  assert.match(materialHint("mat_black_iron", { zone: "kingdom", items: [] }) ?? "", /^First beat Boe /);
+});

@@ -32,7 +32,7 @@ const FLOOR = { x0: 7.8, x1: 13.2, z0: 3.8, z1: 11.2 }, SACK = { x: 9.4, z: 2.7,
 /** How far a walker sinks in before being stopped: that is the push. */
 const GIVE = 0.07;
 /** How long one is shoved against a crate before it goes up, how long that takes, how high it is carried over, and how near counts as against. */
-const HEAVE = { after: 0.35, takes: 0.95, over: 0.12, near: 0.16 };
+const HEAVE = { after: 0.25, takes: 0.95, over: 0.12, near: 0.28 };
 /** How far one reaches from its middle in a direction. */
 const reach = (b: Body, x: number, y: number, z: number) => {
   const a = axes(b.q).map((v) => Math.abs(v[0] * x + v[1] * y + v[2] * z)), k = b.kind;

@@ -1183,6 +1183,16 @@ input {
   color: #e4bd67;
   font-weight: 700;
 }
+/* The last of a consumable. Same warm amber hunger already uses (#d99a3a),
+   on a darker chip so ×1 stays readable on the slot and apart from a gold stack. */
+.vm-hot-count.is-last {
+  color: #f0e2c1;
+  background: #6a3f16;
+  box-shadow: inset 0 0 0 1px #d99a3a;
+  border-radius: var(--r-xs);
+  padding: 0 2px;
+  line-height: 1.15;
+}
 @media (pointer: coarse), (max-width: 720px) {
   /* Touch / narrow screens: dock the bar along the top so it never covers the thumb cluster or stick. */
   .vm-hotbar { left: 50%; right: auto; transform: translateX(-50%); top: calc(56px + var(--sat)); bottom: auto; max-width: none; margin: 0; gap: 3px; }

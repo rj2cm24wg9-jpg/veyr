@@ -29,6 +29,7 @@ import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
 import { emberSpent } from "./ui/emberSpent";
 import { staminaWinded } from "./ui/staminaWinded";
 import { healthLow } from "./ui/healthLow";
+import { bossFinishing } from "./ui/bossFinishing";
 import { compassLabel } from "./ui/compassLabel";
 import { compassNear } from "./ui/compassNear";
 import { bagItemLabel } from "./ui/bagItemLabel";
@@ -772,6 +773,15 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   useLayoutEffect(() => {
     xpRow.current?.classList.toggle("near", near);
   }, [near]);
+  // The plain health line stays on the progressbar so that readout stays pinned. Nearly beaten is that line plus the finishing suffix, written after React applies the base.
+  const bossBar = useRef<HTMLDivElement>(null);
+  const boss = hud.boss;
+  useLayoutEffect(() => {
+    const node = bossBar.current;
+    if (!node || !boss) return;
+    const plain = `${boss.name}, health ${boss.hp} of ${boss.max}`;
+    node.setAttribute("aria-label", bossFinishing(boss.hp, boss.max) ? `${plain}, nearly beaten` : plain);
+  }, [boss, boss?.hp, boss?.max, boss?.name]);
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
@@ -811,7 +821,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           {ref && !hud.boss && tracker}
         </div>
         {hud.boss ? (
-          <div className={`vm-boss${hasParty ? " has-party" : ""}`}>
+          <div className={`vm-boss${hasParty ? " has-party" : ""}${bossFinishing(hud.boss.hp, hud.boss.max) ? " is-finishing" : ""}`}>
             <div className="vm-boss-name">{hud.boss.name}</div>
             <div className="vm-boss-meter">
               <div
@@ -821,6 +831,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
                 aria-valuemin={0}
                 aria-valuemax={hud.boss.max}
                 aria-valuenow={hud.boss.hp}
+                ref={bossBar}
               >
                 <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
                 <span className="pip" style={{ left: "66%" }} />

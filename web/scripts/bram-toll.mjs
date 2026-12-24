@@ -7,10 +7,58 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
+import { PATH_EAST, PATH_MAIN } from "../src/game/world/layout.ts";
 import { DOOR, TRAIL, WAKE_S, toShrine } from "../src/game/world/warden-line.ts";
 
 const out = arg("out", "/tmp/bram-toll"), name = arg("profile", "desktop"), wide = name === "landscape", mobile = name === "mobile" || wide;
 mkdirSync(out, { recursive: true });
+if (process.argv.includes("--road")) {
+  const { clean, log, run, until } = await import("./warden-trail/rig.mjs");
+  await run(out, async ({ stack, p, shot, has }) => {
+    const { page } = p, V = (...a) => p.V(...a), pic = async (s) => { await shot(`${name}-${s}`, 13, 2); }, dist = (a, x, z) => Math.hypot(a.x - x, a.z - z);
+    const toward = async (x, z, pitch = 0.22) => { const q = await p.state(); await V("face", Math.atan2(x - q.x, z - q.z), pitch, Math.atan2(x - q.x, z - q.z)); };
+    const kept = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("veyrmarch.bramRoad.")).map((k) => localStorage.getItem(k)).join());
+    const lights = async () => (await V("heavy", 5000)).some((m) => m.name === "bram-road-light");
+    await page.setViewportSize(wide ? { width: 844, height: 390 } : mobile ? { width: 390, height: 844 } : { width: 1280, height: 720 });
+    await page.evaluate((t) => { localStorage.setItem("veyrmarch.quality", t); addEventListener("beforeunload", () => 0); }, arg("tier", "low"));
+    const world = (await p.net()).world;
+    for (const flag of ["cookie", "gate", "bram"]) await stack.dev("flag", { world, flag });
+    await page.reload(); await p.enter(); await V("god", true);
+    await V("renderMin", 30);
+    const main = PATH_MAIN.filter(([, z]) => z >= 3 && z <= 106).reverse(), east = PATH_EAST.filter(([x]) => x < 98), road = [...main, ...east, [98, 0]];
+    const near = (x, z) => road.reduce((b, q, i) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(road[b][0] - x, road[b][1] - z) ? i : b), 0);
+    /** On foot along the road from one place on it to another; stuck is a failure. */
+    const walk = async (from, to) => {
+      await page.keyboard.down("KeyW");
+      for (let i = from; i <= to; i += i + 2 > to && i < to ? 1 : 2) {
+        const [x, z] = road[i];
+        assert.ok(await until(async () => { const q = await p.state(); if (dist(q, x, z) < 2.2) return true; await toward(x, z); return false; }, { timeout: 25000, every: 60 }), `stuck on the way to ${x}, ${z}: ${JSON.stringify(await p.state()).slice(0, 60)}`);
+      }
+      await page.keyboard.up("KeyW");
+    };
+    const look = async (s, i, ahead = 5) => { const [x, z] = road[Math.min(road.length - 1, i + ahead)]; await toward(x, z); await pic(s); };
+    // a new character is not shown a way they have not earned
+    await p.teleport("over", ...road[near(0, 60)]); await page.waitForTimeout(800); await V("renderMin", 1); await page.waitForTimeout(800);
+    assert.ok(!(await lights()), "nothing before the glade");
+    await p.teleport("over", TRAIL.x - 1.6, TRAIL.z - 1.6);
+    await has("the glade is remembered")(async () => (await kept()) === "led");
+    await page.waitForTimeout(1500); await p.teleport("over", 17, 108.6); await page.waitForTimeout(800); await toward(5, 101, 0.12); await pic("r0-from-the-sign");
+    assert.ok(await lights(), "lit from the sign on");
+    await p.teleport("over", ...road[0]);
+    const a = near(-5.5, 76), b = near(1, 56), c = near(4.5, 2.5), d = near(34, 0), e = near(74, 0);
+    await walk(0, a); await look("r1-forest", a); await walk(a, b); log("walked to the creek");
+    await page.reload(); await p.enter(); await V("god", true); await V("renderMin", 30);
+    await p.teleport("over", ...road[b]); await page.waitForTimeout(2500); await look("r2-reloaded", b); assert.ok(await lights(), "lit again after a reload");
+    await walk(b, c - 4); await look("r3-hearthfen", c - 4); await walk(c - 4, d); await look("r4-east", d);
+    await walk(d, e); await look("r5-the-bridge", e, 8); await walk(e, road.length - 1);
+    await has("told at the gate")(() => page.evaluate(() => /signs end at the Green Gate/i.test(document.body.innerText)));
+    await toward(112, 0); await pic("r6-the-gate");
+    assert.equal(await kept(), "there");
+    await page.reload(); await p.enter(); await p.teleport("over", ...road[d]); await V("renderMin", 1); await page.waitForTimeout(2500);
+    assert.ok(!(await lights()), "done once the gate is reached");
+    assert.deepEqual(clean(p), []);
+  });
+}
 const h = await open({
   url: arg("url", "http://127.0.0.1:5191/"), width: wide ? 844 : mobile ? 390 : 1280, height: wide ? 390 : mobile ? 844 : 720, dpr: mobile ? 2 : 1, touch: mobile, serviceWorkers: "block",
   query: `?bench=1&tier=${arg("tier", "low")}&seed=11&fixed=1&hold=1&batchSteps=1`,

@@ -36,7 +36,7 @@ const hooks = registerHooks({
     return result;
   },
 });
-const { Bram, LEAD, wayOut } = await import("./bram.ts").finally(() => hooks.deregister());
+const { Bram, LEAD, ROAD, roadStops, wayOut } = await import("./bram.ts").finally(() => hooks.deregister());
 const { BLOW, LUNGE } = await import("./bram-toll.ts");
 
 /**
@@ -730,4 +730,69 @@ test("come upon later, the way on is already lit, and a friend's Bram lights it 
   for (let i = 0; i < 80; i++) { step(a, 1); b.bram.applySnap(a.bram.snap()); step(b, 1); }
   assert.ok(onwardOf(b).visible && onwardOf(b).material.uniforms.uAt.value === 1);
   assert.equal(said(b).length, 1);
+});
+
+test("the miners' signs keep to the road from his glade to the Green Gate, each in sight of the last, none on a bridge", async () => {
+  const { BRIDGE, CREEK, GATE, PATH_EAST, PATH_MAIN } = await import("../../world/layout.ts");
+  const { TRAIL } = await import("../../world/warden-line.ts");
+  const off = (x: number, z: number, line: [number, number][]) => Math.min(...line.map(([a, b]) => Math.hypot(a - x, b - z)));
+  let last: { x: number; z: number } = TRAIL;
+  for (const p of roadStops) {
+    assert.ok(Math.min(off(p.x, p.z, PATH_MAIN), off(p.x, p.z, PATH_EAST)) < 3.5, JSON.stringify(p));
+    assert.ok(Math.hypot(p.x - last.x, p.z - last.z) < 27, "too far from the last: " + JSON.stringify(p));
+    assert.ok(off(p.x, p.z, CREEK) > 5 && Math.abs(p.x - BRIDGE.x) > 10, "clear of the water: " + JSON.stringify(p));
+    last = p;
+  }
+  assert.ok(Math.hypot(last.x - GATE.x, last.z - GATE.z) < 14 && last.x < GATE.x);
+});
+
+test("the road's signs: lit for whoever stood there with him beaten, out as they are passed, lit again next time until the gate is reached", async () => {
+  const { LIFT } = await import("../../systems/shift-lift.ts");
+  const kept = new Map<string, string>(), was = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } });
+  try {
+    LIFT.bind("solo.Ada");
+    const open = new Set(["gate"]);
+    const visit = (at: { x: number; z: number }) => {
+      const w = makeWorld(at);
+      Object.assign(w.env, { flag: (f: string) => open.has(f) });
+      Object.assign(w.env.col, { hit: () => false });
+      w.bram.setDead();
+      step(w, 1);
+      return w;
+    };
+    const light = (w: ReturnType<typeof makeWorld>) => w.parent.children.find((o) => o.name === "bram-road-light") as THREE.Mesh;
+    const dims = (w: ReturnType<typeof makeWorld>) => { const a = light(w).geometry.getAttribute("aDim"), n = a.count / roadStops.length; return roadStops.map((_, i) => +a.getX(i * n).toFixed(2)); };
+    const go = (w: ReturnType<typeof makeWorld>, i: number) => { w.foe.x = roadStops[i].x + 1; w.foe.z = roadStops[i].z; step(w, 15); };
+
+    assert.ok(!light(visit(roadStops[6])).visible, "not for one who never stood in his glade");
+    open.clear();
+    assert.ok(!light(visit({ x: 40, z: 111 })).visible, "nor while the gate cannot be opened");
+    open.add("cookie");
+    const w = visit({ x: 24, z: 112 });
+    assert.ok(light(w).visible && dims(w).every((d) => d === 0));
+    go(w, 0); go(w, 1);
+    assert.deepEqual(dims(w).slice(0, 3), [1, 1, 0], "behind you out, ahead still lit");
+    w.foe.x = roadStops[2].x + ROAD.passed + 3; w.foe.z = roadStops[2].z; step(w, 5);
+    assert.equal(dims(w)[2], 0, "not until it is passed");
+
+    const again = visit(roadStops[6]);
+    step(again, 15);
+    assert.ok(light(again).visible, "after a reload, wherever you are on the road");
+    assert.equal(dims(again)[7], 0);
+    go(again, roadStops.length - 1);
+    assert.ok(dims(again).every((d) => d === 1));
+    assert.equal(said(again).filter((t) => /Green Gate/.test(t)).length, 1);
+    assert.ok(!light(visit(roadStops[6])).visible, "the gate reached, they have done their work");
+
+    LIFT.bind("solo.Bea");
+    assert.ok(!light(visit(roadStops[6])).visible, "another character's are their own");
+    assert.ok(light(visit({ x: 24, z: 112 })).visible);
+    assert.deepEqual([...kept.keys()].sort(), ["veyrmarch.bramRoad.solo.Ada", "veyrmarch.bramRoad.solo.Bea"]);
+    w.bram.dispose();
+    assert.equal(light(w), undefined);
+  } finally {
+    LIFT.bind("");
+    if (was) Object.defineProperty(globalThis, "localStorage", was); else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
 });

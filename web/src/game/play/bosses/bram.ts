@@ -1,5 +1,6 @@
 import { rng } from "../../engine/rng.ts";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models.ts";
 import { lowTier } from "../../engine/lowTier.ts";
 import { cullOutOfView, mergeSkinnedParts } from "../../engine/partmerge.ts";
@@ -16,6 +17,8 @@ import { Mob, MOB_KINDS, type MobSnap } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
 import { tag } from "../../engine/tag.ts";
 import { TRAIL, WAKE_S, toShrine } from "../../world/warden-line.ts";
+import { GATE, PATH_EAST, PATH_MAIN } from "../../world/layout.ts";
+import { LIFT } from "../../systems/shift-lift.ts";
 import { BLOW, BramArc, BramLane, BramToll, FIXED, LEAP, RUN, TOLL, tolled } from "./bram-toll.ts";
 
 /**
@@ -116,6 +119,7 @@ export class Bram implements Boss {
   private lane: BramLane;
   private arc: BramArc;
   private onward: Onward;
+  private road: RoadSigns;
   /** seconds he has lain there, for the words that follow; and which of them were said since the world loaded */
   private laidT = 0;
   private saidFree = false;
@@ -167,6 +171,7 @@ export class Bram implements Boss {
     this.lane = new BramLane(parent);
     this.arc = new BramArc(parent);
     this.onward = new Onward(parent);
+    this.road = new RoadSigns(parent, env);
     this.place();
     this.pose(1, "none", 0);
   }
@@ -240,6 +245,7 @@ export class Bram implements Boss {
     this.lane.dispose();
     this.arc.dispose();
     this.onward.dispose();
+    this.road.dispose();
     const actor = this.actor;
     actor?.dispose(defer);
     this.actor = null;
@@ -427,6 +433,7 @@ export class Bram implements Boss {
     const stood = this.st !== "dead";
     this.run(dt);
     this.lead(dt, stood);
+    this.road.update(dt, this.st === "dead");
     const at = LEAPS.includes(this.st) ? tolled(this.st === "leap", this.t) : 0;
     const me = this.env.player, far = Math.hypot(me.x - this.x, me.z - this.z);
     // the second stroke: from here the ring stays where it is
@@ -1123,19 +1130,24 @@ export function wayOut(x: number, z: number) {
 }
 
 const onwardVert = /* glsl */ `
+  attribute float aDim; // how far it has gone out
+  varying float vDim;
   attribute vec3 aWay; // metres along and across; and 0 on the ground, 1 the glow at the lamp, 2 the light that stands over it
   varying vec3 vWay;
   varying vec2 vP;
   void main() {
     vWay = aWay;
+    vDim = aDim;
     vP = position.xz;
     vec4 p = modelViewMatrix * vec4(position, 1.0);
-    if (aWay.z > 0.5) p.x += aWay.y * (aWay.z > 1.5 ? 0.5 : 0.9);
-    if (aWay.z > 0.5 && aWay.z < 1.5) p.y += aWay.x * 0.9;
+    float far = clamp(-p.z / 13.0, 1.0, 3.2); // a lamp far off keeps its size to the eye
+    if (aWay.z > 0.5) p.x += aWay.y * far * (aWay.z > 1.5 ? 0.5 : 0.9);
+    if (aWay.z > 0.5 && aWay.z < 1.5) p.y += aWay.x * far * 0.9;
     gl_Position = projectionMatrix * p;
   }`;
 const onwardFrag = /* glsl */ `
   uniform float uAt, uLong, uTime;
+  varying float vDim;
   varying vec3 vWay;
   varying vec2 vP;
   float n2(vec2 p) { return sin(p.x * 3.1 + sin(p.y * 2.3)) * sin(p.y * 3.7 + sin(p.x * 1.9)); }
@@ -1157,19 +1169,21 @@ const onwardFrag = /* glsl */ `
       a *= smoothstep(0.0, 1.2, uAt * (uLong + 1.2) - s) * smoothstep(0.4, 2.0, s) * smoothstep(0.0, 0.8, uLong - s);
       gl_FragColor = vec4(mix(amber, gold, clamp(run + brush * 0.25, 0.0, 1.0)), a);
     }
+    gl_FragColor.a *= 1.0 - vDim;
     if (gl_FragColor.a < 0.015) discard;
     #include <colorspace_fragment>
   }`;
+const onwardMaterial = () => new THREE.ShaderMaterial({
+  uniforms: { uAt: { value: 0 }, uLong: { value: 1 }, uTime: { value: 0 } }, vertexShader: onwardVert, fragmentShader: onwardFrag,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4,
+});
 
 /** Lamplight along the way on, and over the sign at the end of it: one small mesh. (Amber: red on the ground is only ever a blow.) */
 class Onward {
   private mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private from = { x: NaN, z: NaN };
   constructor(parent: THREE.Object3D) {
-    this.mesh = tag(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-      uniforms: { uAt: { value: 0 }, uLong: { value: 1 }, uTime: { value: 0 } }, vertexShader: onwardVert, fragmentShader: onwardFrag,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4,
-    })), "fx");
+    this.mesh = tag(new THREE.Mesh(new THREE.BufferGeometry(), onwardMaterial()), "fx");
     this.mesh.name = "bram-onward";
     this.mesh.renderOrder = 4;
     this.mesh.visible = this.mesh.frustumCulled = false;
@@ -1210,6 +1224,7 @@ class Onward {
     g.dispose();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("aWay", new THREE.Float32BufferAttribute(way, 3));
+    g.setAttribute("aDim", new THREE.Float32BufferAttribute(new Float32Array(way.length / 3), 1));
     g.setIndex(index);
     this.mesh.material.uniforms.uLong.value = long;
   }
@@ -1221,6 +1236,188 @@ class Onward {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
+  }
+}
+
+/** The miners' signs along the road from his glade to the Green Gate: metres to the side of the road, how near counts as passed,
+ *  how long the light at the foot of one is, how big it stands, seconds for its light to go out, and how many are drawn ahead of you. */
+export const ROAD = { off: 2.5, passed: 7, long: 5.5, size: 1.15, out: 1.2, ahead: 3 } as const;
+const SIGN = "/models/shared_shift_sign_a.glb"; // the trail sign by his door, and by the lamps in the mine
+
+/** Where they stand: on the road south to Hearthfen, over the green, and east to the gate; none on a bridge. */
+export const roadStops = (() => {
+  const from = PATH_MAIN.findIndex(([, z]) => z >= 3), to = PATH_MAIN.findIndex(([, z]) => z >= 106);
+  const path = [...PATH_MAIN.slice(from, to + 1).reverse(), ...PATH_EAST.filter(([x]) => x < GATE.x)];
+  const curve = new THREE.CatmullRomCurve3(path.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal"), pts = curve.getSpacedPoints(480);
+  return [[5, 101], [-3, 86], [-6, 71], [1, 56], [2.5, 36], [0.2, 20], [4.5, 2.5], [21, 1], [38, 0], [55, 1], [67, 0], [94, 0]].map(([x, z]) => {
+    let i = 1;
+    pts.forEach((p, k) => { if (k && k < 480 && Math.hypot(p.x - x, p.z - z) < Math.hypot(pts[i].x - x, pts[i].z - z)) i = k; });
+    const a = pts[i - 1], b = pts[i + 1], d = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: pts[i].x, z: pts[i].z, tx: (b.x - a.x) / d, tz: (b.z - a.z) / d };
+  });
+})();
+
+/** How far this character has followed them: kept on this device beside the lift's own book and never in the save. */
+class RoadBook {
+  private who = "";
+  at: "" | "led" | "there" = "";
+  /** Whose it is, by the lift's book (systems/shift-lift.ts); true if that has just changed. */
+  bind() {
+    const who = LIFT["who"];
+    if (who === this.who) return false;
+    this.who = who;
+    let raw: string | null = null;
+    try { raw = who ? localStorage.getItem(this.key) : null; } catch { /* storage is optional */ }
+    this.at = raw === "led" || raw === "there" ? raw : "";
+    return true;
+  }
+  reach(to: "led" | "there") {
+    if (this.at === to || this.at === "there") return;
+    this.at = to;
+    try { if (this.who) localStorage.setItem(this.key, to); } catch { /* it lasts for this visit */ }
+  }
+  private get key() { return "veyrmarch.bramRoad." + this.who; }
+}
+
+/**
+ * The mine's own trail sign again, every fifteen or twenty metres from his glade to the Green Gate, each with its lamp lit and a
+ * few strokes of light on the road that point on. They are for whoever has stood in the glade with him beaten. The light of one
+ * goes out as you pass it; all are lit again at the next visit, until you have reached the gate. Two small draws, near ones only.
+ */
+class RoadSigns {
+  private light: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private posts: THREE.Mesh | null = null;
+  private book = new RoadBook();
+  private out: number[] = roadStops.map(() => 0);
+  private passed = -1;
+  private laid = false;
+  private gone = false;
+  private each = { light: 0, post: 0 };
+  private parent: THREE.Object3D;
+  private env: BossEnv;
+  constructor(parent: THREE.Object3D, env: BossEnv) {
+    this.parent = parent;
+    this.env = env;
+    this.light = tag(new THREE.Mesh(new THREE.BufferGeometry(), onwardMaterial()), "fx");
+    this.light.name = "bram-road-light";
+    this.light.renderOrder = 4;
+    this.light.visible = this.light.frustumCulled = false;
+    this.light.material.uniforms.uAt.value = 1;
+    this.light.material.uniforms.uLong.value = ROAD.long;
+    parent.add(this.light);
+  }
+
+  update(dt: number, beaten: boolean) {
+    const me = this.env.player, here = me.zone === "over", { flag } = this.env;
+    if (this.book.bind()) this.fresh();
+    if (here && beaten && !me.dead && Math.hypot(me.x - TRAIL.x, me.z - TRAIL.z) < LEAD.seen) this.book.reach("led");
+    // whoever has been down to the mine needs no showing; and nobody is sent to a gate that cannot be opened yet
+    if (!this.laid && here && this.book.at === "led" && !LIFT.stage && (flag?.("gate") || flag?.("cookie"))) this.lay();
+    let near = 0, best = Infinity;
+    roadStops.forEach((p, i) => {
+      const d = Math.hypot(p.x - me.x, p.z - me.z);
+      if (d < best) [best, near] = [d, i];
+    });
+    const shown = this.laid && here && best < 60;
+    this.light.visible = shown;
+    if (this.posts) this.posts.visible = shown;
+    if (!shown) return;
+    if (best < ROAD.passed && near > this.passed && !me.dead) {
+      this.passed = near;
+      if (near === roadStops.length - 1) {
+        this.book.reach("there");
+        this.env.say?.("The miners' signs end at the Green Gate. Lanternvein lies beyond it, by the quarry.");
+      }
+    }
+    const dim = this.light.geometry.getAttribute("aDim") as THREE.BufferAttribute, n = dim.count / roadStops.length;
+    for (let i = 0; i <= this.passed; i++) if (this.out[i] < 1) {
+      this.out[i] = Math.min(1, this.out[i] + dt / ROAD.out);
+      for (let k = 0; k < n; k++) dim.setX(i * n + k, this.out[i]);
+      dim.needsUpdate = true;
+    }
+    const first = Math.max(0, near - 1), last = Math.min(roadStops.length, near + 1 + ROAD.ahead);
+    this.light.geometry.setDrawRange(first * this.each.light, (last - first) * this.each.light);
+    this.posts?.geometry.setDrawRange(first * this.each.post, (last - first) * this.each.post);
+    this.light.material.uniforms.uTime.value = this.env.time;
+  }
+
+  /** All lit again. */
+  private fresh() {
+    this.passed = -1;
+    this.out.fill(0);
+    this.laid = false;
+    this.posts?.removeFromParent();
+    this.posts?.geometry.dispose();
+    this.posts = null;
+  }
+
+  private lay() {
+    this.laid = true;
+    const ground = (x: number, z: number) => { const y = this.env.groundAt(x, z); return Number.isFinite(y) ? y : 0; };
+    const pos: number[] = [], way: number[] = [], index: number[] = [], spots: THREE.Matrix4[] = [];
+    for (const p of roadStops) {
+      // beside the road, on the first side and stretch of it with room to stand
+      let at = { x: p.x, z: p.z };
+      search: for (const on of [0, 1.5, -1.5, 3, -3]) for (const side of [1, -1]) for (const off of [ROAD.off, ROAD.off + 0.8]) {
+        at = { x: p.x + p.tx * on - p.tz * side * off, z: p.z + p.tz * on + p.tx * side * off };
+        if (!this.env.col.hit(at.x, at.z, 0.9) && !this.env.blocked(at.x, at.z)) break search;
+      }
+      const foot = ground(at.x, at.z), yaw = Math.atan2(-p.tx, -p.tz); // read by whoever comes along it
+      spots.push(new THREE.Matrix4().compose(new THREE.Vector3(at.x, foot, at.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3().setScalar(ROAD.size)));
+      const strips = 6, base = pos.length / 3;
+      for (let i = 0; i <= strips; i++) for (const side of [-1, 0, 1]) {
+        const s = (i / strips) * ROAD.long, x = p.x + p.tx * (s - ROAD.long / 2) - p.tz * side * 0.8, z = p.z + p.tz * (s - ROAD.long / 2) + p.tx * side * 0.8;
+        pos.push(x, ground(x, z) + 0.1, z);
+        way.push(s, side, 0);
+        if (i && side < 1) { const k = base + i * 3 + side + 1; index.push(k - 3, k - 2, k, k, k - 2, k + 1); }
+      }
+      const lamp = new THREE.Vector3(0, 1.82, 0.2).applyMatrix4(spots[spots.length - 1]);
+      for (const kind of [2, 1]) {
+        const n = pos.length / 3;
+        for (const up of kind === 2 ? [0, 1] : [-1, 1]) for (const side of [-1, 1]) {
+          pos.push(lamp.x, lamp.y + (kind === 2 ? up * 3.5 : 0), lamp.z);
+          way.push(up, side, kind);
+        }
+        index.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+      }
+    }
+    const g = this.light.geometry;
+    g.dispose();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("aWay", new THREE.Float32BufferAttribute(way, 3));
+    g.setAttribute("aDim", new THREE.Float32BufferAttribute(new Float32Array(way.length / 3), 1));
+    g.setIndex(index);
+    this.each.light = index.length / roadStops.length;
+    loadModel(SIGN).then((t) => {
+      if (this.gone || !this.laid || this.posts) return;
+      const parts: THREE.BufferGeometry[] = [];
+      let mat: THREE.Material | null = null;
+      t.scene.updateMatrixWorld(true);
+      for (const at of spots) t.scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        mat ??= m.material as THREE.Material;
+        parts.push(m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(at));
+      });
+      const all = mergeGeometries(parts);
+      for (const q of parts) q.dispose();
+      if (!all || !mat) return;
+      this.each.post = (all.index?.count ?? all.getAttribute("position").count) / roadStops.length;
+      this.posts = tag(new THREE.Mesh(all, mat), "prop");
+      this.posts.name = "bram-road-signs";
+      this.posts.castShadow = !lowTier();
+      this.posts.receiveShadow = true;
+      this.posts.frustumCulled = this.posts.visible = false;
+      this.parent.add(this.posts);
+    }).catch((err) => console.warn("bram: the road's signs failed to load", err));
+  }
+
+  dispose() {
+    this.gone = true;
+    this.fresh();
+    this.light.removeFromParent();
+    this.light.geometry.dispose();
+    this.light.material.dispose();
   }
 }
 

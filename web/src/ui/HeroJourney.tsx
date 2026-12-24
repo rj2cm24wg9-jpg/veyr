@@ -194,7 +194,7 @@ function Landed({ c, where, label, next, road, done }: { c: CharacterJson; where
     };
     const tick = setInterval(() => {
       const now = performance.now();
-      if (up) shown += now - last;
+      if (up) shown += Math.min(now - last, 400); // a stall while the world settles is not time spent reading
       last = now;
       const at = arrived();
       if (at && !here) here = now;

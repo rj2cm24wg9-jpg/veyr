@@ -72,10 +72,10 @@ async function gather(kind, id, n) {
 }
 /** The card that meets a hero in the world: its words, whether all of it is on the screen, and anything of the game's it lies over. */
 const landed = async (n) => {
-  await p.waitForSelector(".vm-landed.on", { timeout: 90000 }); await p.waitForTimeout(700); await shot(n);
+  await p.waitForSelector(".vm-landed.on", { timeout: 90000 }); await p.waitForTimeout(700);
   const v = await p.evaluate(() => { const e = document.querySelector(".vm-landed"), a = e.firstElementChild.getBoundingClientRect(); return { text: e.innerText.replace(/\s+/g, " "), whole: a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight,
     over: [...document.querySelectorAll(".vm-hud *, .vm-cluster *, .vm-stick-ghost, .vm-toast, .vm-tip, .vm-prompt, .vm-toy, .vm-banner, button")].filter((o) => { const b = o.getBoundingClientRect(); return !o.closest(".vm-landed") && !o.children.length && b.width && getComputedStyle(o).visibility !== "hidden" && b.left < a.right && a.left < b.right && b.top < a.bottom && a.top < b.bottom; }).map((o) => String(o.className?.baseVal ?? o.className) || o.tagName) }; });
-  await p.waitForSelector(".vm-landed", { state: "detached", timeout: 60000 }); return v;
+  await shot(n); await p.waitForSelector(".vm-landed", { state: "detached", timeout: 60000 }); return v;
 };
 /** What a new hero's card tells of their start, and whether every line of it can be seen: on the screen, and under nothing. */
 const begins = () => p.evaluate(() => { const b = document.querySelector(".vm-card.sel .vm-beginning"); return { text: b?.innerText ?? "", clear: !!b && [...b.querySelectorAll("i, b")].every((e) => { const r = e.getBoundingClientRect(); return [[r.left + 1, r.top + 1], [r.right - 1, r.bottom - 1]].every(([x, y]) => { const t = document.elementFromPoint(x, y); return !!t && b.contains(t); }); }) }; });

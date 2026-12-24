@@ -38,11 +38,15 @@ interface Man {
   warm: number;
   /** a player on the log: how far down, and what is out of his hands while he sits */
   sat: number;
+  /** called by the bell: how far he has turned out to it, and how much of that is his feet's to give */
+  heed: number;
+  turn: number;
   laid: Object3D[];
   at: Vector3;
   hands: Vector3[];
-  /** his own pose, put back before he next moves */
-  kept: { bone: Object3D; q: Quaternion; p?: Vector3 }[];
+  /** his own pose, and the one he was drawn in */
+  kept: { bone: Object3D; q: Quaternion; p?: Vector3; drawn?: { q: Quaternion; p: Vector3 } }[];
+  drawn: { yaw: number; at: Vector3 };
   yaw: number;
   truly: Vector3;
 }
@@ -73,7 +77,7 @@ function study(group: Object3D): Man | null {
   for (const { hand } of arms) hand.traverse((o) => { if ((o as SkinnedMesh).isMesh && !(o as SkinnedMesh).isSkinnedMesh && o.visible) held.push(o); });
   return {
     legs, held, truly: new Vector3(), group, arms, outlaw: arms.length === 2 && isOutlaw(s), spine: bone("Spine1"), hips: bone("Hips"),
-    calm: 0, warm: 0, sat: 0, laid: [], at: group.position.clone(), hands: arms.map(() => new Vector3()), kept: [], yaw: 0,
+    calm: 0, warm: 0, sat: 0, heed: 0, turn: 0, laid: [], at: group.position.clone(), hands: arms.map(() => new Vector3()), kept: [], drawn: { yaw: 0, at: new Vector3() }, yaw: 0,
   };
 }
 
@@ -102,6 +106,8 @@ function reach({ upper, fore, hand }: Man["arms"][number], to: Vector3, bend: Ve
 
 export class FireWarmth extends Object3D {
   private men = new Map<Object3D, Man>();
+  /** every bandit whose own body has been seen here, up or fallen, near or since led away */
+  private met = new Set<Object3D>();
   private look = 0;
   private dt = 0;
   private t = 0;
@@ -111,6 +117,9 @@ export class FireWarmth extends Object3D {
   /** whose turn at the spit it is, how far he is from his true place to the log, and how far down on it */
   private cook: Object3D | null = null;
   private over = 0;
+  /** a bell somebody rang, how long ago, and for how long it is heeded */
+  private heard: Vector3 | null = null;
+  private call: { at: Vector3; ago: number; last: number } | null = null;
   private down = 0;
 
   constructor(fire: Vector3, seat: Seat | null = null, places: Place[] = []) {
@@ -119,6 +128,11 @@ export class FireWarmth extends Object3D {
     this.seat = seat;
     this.places = places;
     this.name = "bandit-fire-warmth";
+  }
+
+  /** How many stand looking out to the bell, for the tests. */
+  get heeding() {
+    return [...this.men.values()].filter((m) => m.heed > 0.5).length;
   }
 
   /** How many are warming themselves now, for the tests. */
@@ -131,6 +145,12 @@ export class FireWarmth extends Object3D {
     return this.down > 0.95;
   }
 
+  /** How many of the camp's bandits are known by their own bodies. Until a body loads its owner cannot be told from anybody else. */
+  get known() {
+    for (const g of this.met) if (g.parent !== this.parent) this.met.delete(g);
+    return this.met.size;
+  }
+
   /** Whether a bandit is on his feet within `r` of a place. Ask between `tend` and the drawing, while they stand where they truly are. */
   foe(at: Vector3, r: number) {
     for (const m of this.men.values()) {
@@ -141,20 +161,23 @@ export class FireWarmth extends Object3D {
     return false;
   }
 
-  /** Before the foes move: everyone gets his own pose back. */
+  /**
+   * Everyone gets his own pose back. The foes have moved already this frame, so only what is still as it was drawn goes
+   * back: an animation writes a bone only when its value changes, and what it did write (a fall, say) stands.
+   */
   tend(root: Object3D, dt: number, t: number) {
     for (const m of this.men.values()) {
       for (const o of m.laid) o.visible = true;
       m.laid.length = 0;
       if (!m.kept.length) continue;
-      for (const { bone, q, p } of m.kept) {
-        bone.quaternion.copy(q);
-        if (p) bone.position.copy(p);
+      for (const { bone, q, p, drawn } of m.kept) {
+        if (!drawn || bone.quaternion.equals(drawn.q)) bone.quaternion.copy(q);
+        if (p && (!drawn || bone.position.equals(drawn.p))) bone.position.copy(p);
       }
       // a player's body is only ever posed, never moved, and has already been put where it goes this frame
       if (m.outlaw) {
-        m.group.rotation.y = m.yaw;
-        m.group.position.copy(m.truly);
+        if (m.group.rotation.y === m.drawn.yaw) m.group.rotation.y = m.yaw;
+        if (m.group.position.equals(m.drawn.at)) m.group.position.copy(m.truly);
       }
       m.kept.length = 0;
     }
@@ -171,6 +194,7 @@ export class FireWarmth extends Object3D {
       if (!man) continue;
       this.men.set(g, man);
       seen.add(g);
+      if (man.outlaw) this.met.add(g);
     }
     for (const g of this.men.keys()) if (!seen.has(g)) this.men.delete(g);
     if (this.cook && this.men.has(this.cook)) return;
@@ -178,6 +202,16 @@ export class FireWarmth extends Object3D {
     this.over = this.down = 0;
     // always the same man, and so the same for every player: not whoever's body happens to load first
     if (this.seat) for (const m of this.men.values()) if (m.outlaw && m.legs.length === 2 && this.athome(m.group.position)) this.cook = m.group;
+  }
+
+  /** The toll bell has gone at `at`: for `last` seconds whoever is not already busy looks out that way, his blade up. */
+  hear(at: Vector3, last: number) {
+    this.call = { at: at.clone(), ago: 0, last };
+  }
+
+  /** Whoever rang has gone: they need look no longer. */
+  hush() {
+    this.call = null;
   }
 
   private athome(p: Vector3) {
@@ -194,9 +228,13 @@ export class FireWarmth extends Object3D {
     if (this.dt > 0) {
       const dt = this.dt;
       this.dt = 0;
+      if (this.call && (this.call.ago += dt) > this.call.last) this.call = null;
       for (const m of this.men.values()) {
         if (!m.outlaw) this.rest(m, dt);
-        else if (!(m.group === this.cook && this.tendSpit(m, dt))) this.pose(m, dt);
+        else if (!(m.group === this.cook && this.tendSpit(m, dt)) && !this.heeds(m, dt)) this.pose(m, dt);
+        for (const k of m.kept) k.drawn = { q: k.bone.quaternion.clone(), p: k.bone.position.clone() };
+        m.drawn.yaw = m.group.rotation.y;
+        m.drawn.at.copy(m.group.position);
       }
     }
     super.updateMatrixWorld(force);
@@ -213,7 +251,7 @@ export class FireWarmth extends Object3D {
       watched = true;
       if (Math.min(o.group.position.distanceTo(g.position), o.group.position.distanceTo(seat.at)) < RISE) near = true;
     }
-    const sit = !near && !fell && this.athome(g.position);
+    const sit = !near && !fell && !this.call && this.athome(g.position);
     if (fell) this.over = this.down = 0; // where he falls is where he is
     else if (!watched) this.over = this.down = sit ? 1 : 0; // nobody to see him get there
     else if (sit) {
@@ -310,6 +348,46 @@ export class FireWarmth extends Object3D {
     g.updateMatrixWorld(true);
   }
 
+  private company(g: Object3D) {
+    for (const o of this.men.values()) if (!o.outlaw && o.group.position.distanceTo(g.position) < FOE) return true;
+    return false;
+  }
+
+  /** The bell: true while he stands looking out to it, or is turning back, so that nothing else poses him. */
+  private heeds(m: Man, dt: number): boolean {
+    const g = m.group, call = this.call;
+    // the fire lets go of him first; and not everybody is as quick
+    if (m.heed <= 0 && (!call || m.warm >= 0.01 || call.ago < 0.25 + (g.id % 5) * 0.14)) return false;
+    if (!m.hips || !g.visible) {
+      m.heed = 0;
+      return false;
+    }
+    g.updateWorldMatrix(true, true);
+    const up = g.worldToLocal(_a.setFromMatrixPosition(m.hips.matrixWorld)).y > 0.55, busy = this.company(g);
+    const still = g.position.distanceTo(m.at) / dt < 0.25;
+    m.at.copy(g.position);
+    m.calm = m.warm = 0;
+    m.heed = up ? Math.min(1, Math.max(0, m.heed + dt * (busy ? -6 : call ? 2.2 : -1.6))) : 0;
+    if (m.heed <= 0) return false;
+    m.turn = Math.min(1, Math.max(0, m.turn + dt * (still ? 2.4 : -4))); // walking, he goes on the way he was going
+    const k = m.heed * m.heed * (3 - 2 * m.heed), at = (this.heard ??= new Vector3());
+    if (call) at.copy(call.at);
+    m.yaw = g.rotation.y;
+    m.truly.copy(g.position);
+    for (const bone of [m.spine, m.arms[1].upper, m.arms[1].fore]) if (bone) m.kept.push({ bone, q: bone.quaternion.clone() });
+    const to = Math.atan2(at.x - g.position.x, at.z - g.position.z);
+    g.rotation.y = m.yaw + Math.atan2(Math.sin(to - m.yaw), Math.cos(to - m.yaw)) * k * m.turn;
+    g.updateWorldMatrix(false, true);
+    const fx = Math.sin(g.rotation.y), fz = Math.cos(g.rotation.y), shake = Math.sin(this.t * 5 + g.id) * 0.12;
+    const world = (x: number, y: number, z: number) => _dir.set(x * fz + z * fx, y, -x * fx + z * fz).normalize();
+    // his right arm up, and what is in it over his head
+    const { upper, fore, hand } = m.arms[1];
+    aim(upper, fore, world(-0.4, 0.9, 0.2), k);
+    aim(fore, hand, world(-0.1 + shake, 1, 0.12), k);
+    g.updateMatrixWorld(true);
+    return true;
+  }
+
   private pose(m: Man, dt: number) {
     const g = m.group, away = Math.hypot(this.fire.x - g.position.x, this.fire.z - g.position.z);
     if (away > TURN || !m.hips) m.warm = m.calm = 0;
@@ -327,9 +405,7 @@ export class FireWarmth extends Object3D {
     const up = g.worldToLocal(_a.setFromMatrixPosition(m.hips.matrixWorld)).y > 0.55;
     m.calm = fast < 1 && up ? m.calm + dt : 0;
     // with a player in reach he has other things on his mind (their body may be hidden from their own eyes: count it)
-    let company = false;
-    for (const o of this.men.values()) if (!o.outlaw && o.group.position.distanceTo(g.position) < FOE) company = true;
-    const want = !company && m.calm > 0.5 ? 1 : 0;
+    const want = !this.company(g) && !this.call && m.calm > 0.5 ? 1 : 0;
     m.warm += (want - m.warm) * (1 - Math.exp(-dt * (want ? 2.4 : 9)));
     if (m.warm < 0.01) return;
 

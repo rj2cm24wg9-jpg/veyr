@@ -192,6 +192,7 @@ import { lookToHuman } from "./look.ts";
 
 import { GrassField } from "./look/grass-field.ts";
 import { dressStones } from "./look/crag.ts";
+import { clearLeaves } from "./look/wood-shader.ts";
 import { below, GRASS_METRES, guessQuality, isQuality, ownChanges, Pace, PIXEL_CAP, probeGpu, resolveGfx, storedChanges, storedQuality, storeQuality, tierOf, VIEW_METRES, type Gfx, type Quality, type Tier } from "./engine/gfx.ts";
 export type { Gfx, Quality };
 export type Mode = "loading" | "title" | "select" | "create" | "play" | "bag" | "talk" | "dead" | "reward" | "end" | "pause" | "shop" | "journal" | "map";
@@ -6304,6 +6305,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (returning) hands?.lower();
     if (atEye !== first) post.cut();
     atEye = first;
+    clearLeaves(0);
     if (playerRig && (first || returning)) playerRig.group.visible = !first;
     const near = first ? 0.045 : 0.15;
     const goal = first ? view.fov : camera.aspect < 1 ? 70 : 60;
@@ -6460,6 +6462,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camera.position.set(here.x + (ix - here.x) * e, here.y + (iy - here.y) * e, here.z + (iz - here.z) * e);
       camera.lookAt(x + (bx - x) * e, camTgt.y + (introBoss.y + size * 0.85 - camTgt.y) * e, z + (bz - z) * e);
     } else introCam = 0;
+    clearLeaves(camera.position.distanceTo(camTgt));
     void dt;
   }
 

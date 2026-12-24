@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { bouldersOf, bushesOf, kinOf, logsOf, snagsOf, stand, stumpsOf } from "./grove.ts";
 import { ridges, skyline } from "./horizon.ts";
 import { detailAt, detailSteps, kinAt, Woodland } from "./woodland.ts";
+import { clearLeaves, LEAF_CLEAR, wooded } from "./wood-shader.ts";
 
 const tris = (g: THREE.BufferGeometry) => g.index!.count / 3;
 const whole = (g: THREE.BufferGeometry) => {
@@ -78,4 +79,21 @@ test("the far woods close into a ring and keep their gap", () => {
   whole(ring);
   assert.ok(tris(ring) < 3000 && tris(gap) < tris(ring) * 0.55);
   assert.ok(Math.abs(skyline(list[0], 0) - skyline(list[0], Math.PI * 2)) < 1e-6);
+});
+
+test("leaves in front of the lens give way on every preset; wood, rock and the leaves round the traveller stay", () => {
+  clearLeaves(5.8);
+  assert.ok(LEAF_CLEAR.value > 3 && LEAF_CLEAR.value < 4.2, `${LEAF_CLEAR.value} m of a 5.8 m boom`);
+  clearLeaves(40);
+  assert.ok(LEAF_CLEAR.value <= 4.5, "a camera that has flown to a boss does not thin the whole wood");
+  clearLeaves(0);
+  assert.equal(LEAF_CLEAR.value, 0.9, "through the traveller's own eyes only what brushes the face goes");
+  // Lambert takes Low's short path, Standard the full one
+  for (const [mat, lib] of [[new THREE.MeshLambertMaterial(), THREE.ShaderLib.lambert], [new THREE.MeshStandardMaterial(), THREE.ShaderLib.standard]] as const) {
+    const shader = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader, uniforms: {} } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    wooded(mat as THREE.Material).onBeforeCompile(shader, null as unknown as THREE.WebGLRenderer);
+    assert.equal(shader.uniforms.uLeafClear, LEAF_CLEAR, "one value for every tree, by reference");
+    assert.equal(shader.fragmentShader.split("uniform float uLeafClear;").length, 2);
+    assert.match(shader.fragmentShader, /if \(vLeafy > 0\.5\) \{[^}]*uLeafClear[^}]*diffuseColor\.a \*=[^}]*\}\s+#include <alphatest_fragment>/);
+  }
 });

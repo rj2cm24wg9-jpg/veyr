@@ -41,7 +41,23 @@ function fetchScan(renderer: THREE.WebGLRenderer | null | undefined) {
   }).catch((e: unknown) => console.warn("[woods] bark scan not loaded", e));
 }
 
+/**
+ * How near the eye a leaf gives way, in metres. The camera is held off trunks, not off crowns: looking down under a
+ * tree, the leaves in front of the lens hid the traveller and the ground. Game.ts sets it from the boom every frame.
+ */
+export const LEAF_CLEAR = { value: 0.9 };
+/** `boom`: metres from the camera to the traveller it follows, 0 when it follows nobody or looks out of their eyes. */
+export const clearLeaves = (boom: number) => { LEAF_CLEAR.value = Math.min(4.5, Math.max(0.9, boom * 0.62)); };
+const CLEAR_PARS = "uniform float uLeafClear;";
+const CLEAR_GLSL = /* glsl */ `if (vLeafy > 0.5) {
+  // in clumps the size of a leaf: what is left still reads as a spray, where a grain per pixel read as a net
+  float off = length(vViewPosition) / uLeafClear;
+  if (off < 1.3) diffuseColor.a *= smoothstep(0.95, 1.05, off + (pNoise(vPaintW.xz * 8.0 + vPaintW.y * vec2(5.3, 7.1)) - 0.5) * 0.6);
+}
+#include <alphatest_fragment>`;
+
 const PARS = /* glsl */ `
+${CLEAR_PARS}
 uniform sampler2DArray uWoodScan;
 varying vec4 vBark; varying float vLeafy;
 vec4 vkSkin = vec4(0.5, 0.5, 0.42, 0.5); vec3 vkTilt = vec3(0.0); vec2 vkDx = vec2(0.0), vkDy = vec2(0.0); float vkKind = 0.0, vkSoft = 0.0, vkGlow = 0.0;`;
@@ -89,7 +105,7 @@ const SKIN_GLSL = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.045, 0.065, 0.018), vec3(0.125, 0.16, 0.04), n2 * 0.6 + tone * 0.25), vkSoft);
   }
 }
-#include <alphatest_fragment>`;
+${CLEAR_GLSL}`;
 
 const NORMAL_GLSL = /* glsl */ `#include <normal_fragment_maps>
 if (vLeafy > 0.5) normal = normalize(vNormal); // a crown is lit as one mass, whichever way a card faces
@@ -139,9 +155,11 @@ export function wooded<T extends THREE.Material>(mat: T): T {
           if (vLeafy < 0.5) vColor.rgb = color * vColor.a;
           vColor.a = 1.0;
         #endif`);
+    shader.uniforms.uLeafClear = LEAF_CLEAR;
     if (low || !shader.fragmentShader.includes("#include <lights_physical_pars_fragment>")) {
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vLeafy;")
+        .replace("#include <common>", `#include <common>\n${CLEAR_PARS}\nvarying float vLeafy;`)
+        .replace("#include <alphatest_fragment>", CLEAR_GLSL)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (vLeafy > 0.5) normal = normalize(vNormal);");
       return;
     }

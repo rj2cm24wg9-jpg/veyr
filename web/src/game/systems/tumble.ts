@@ -298,9 +298,9 @@ export class Tumble {
         if (!m || l < 0.3) continue;
         const n: V = [m.n[0] / l, 0, m.n[2] / l], deep = Math.max(...m.at.map((t) => t.d));
         const aim = Math.min(PUSH.speed, Math.max((deep - 0.012) * 26, 0, h.vx * n[0] + h.vz * n[2]));
-        // one bends to a box by itself, or it would only tip away from them; a stack is shoved at the top
-        const low = b.kind.shape === "crate" && !under && !this.on(b, -1);
-        if (deep > 0) for (const t of m.at) { const c = this.add(-2, i, -1, n, low ? [t.p[0], Math.min(t.p[1], b.p[1] + 0.12), t.p[2]] : t.p, t.d, (PUSH.force * STEP) / m.at.length, aim, 0.1); all.push(c); leant.push({ c, i, x: h.x, z: h.z }); }
+        // one bends to a box by itself or a barrel on its side, or it would only tip away from them; a stack is shoved at the top
+        const low = (b.kind.shape === "crate" || Math.abs(this.ax[i][1][1]) < 0.7) && !under && !this.on(b, -1);
+        if (deep > 0) for (const t of m.at) { const c = this.add(-2, i, -1, n, low ? [t.p[0], Math.min(t.p[1], b.p[1] + (b.kind.shape === "crate" ? 0.12 : -0.14)), t.p[2]] : t.p, t.d, (PUSH.force * STEP) / m.at.length, aim, 0.1); all.push(c); leant.push({ c, i, x: h.x, z: h.z }); }
       }
     });
     for (let k = 0; k < ROUNDS; k++) for (const c of all) {

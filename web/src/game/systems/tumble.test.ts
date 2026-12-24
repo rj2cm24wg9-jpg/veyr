@@ -109,3 +109,15 @@ test("tumble: asleep it costs nothing and never drifts", () => {
   run(t, 5);
   assert.equal(JSON.stringify(t.bodies), was);
 });
+
+test("tumble: a barrel on its side moves off when shoved on the end, and does not dig its nose in", () => {
+  const r = Math.SQRT1_2, t: Tumble = new Tumble([body(BARREL, 0, 0.36, 0, [0, 0, r, r])], flat), h = { x: -1.3, y: 0, z: 0, vx: 0, vz: 0 };
+  t.wake();
+  run(t, 2, () => {
+    // stopped by it as the yard's own blocks do
+    const a = axes(t.bodies[0].q)[1], to = Math.min(h.x + 3.4 / 60, Math.max(h.x, t.bodies[0].p[0] - Math.abs(a[0]) * 0.45 - Math.sqrt(Math.max(0, 1 - a[0] * a[0])) * 0.36 - 0.42 + 0.07));
+    h.vx = (to - h.x) * 60; h.x = to;
+    return [h];
+  }, () => assert.ok(Math.abs(axes(t.bodies[0].q)[1][1]) < 0.15, "nose down"));
+  assert.ok(t.bodies[0].p[0] > 1, `went ${t.bodies[0].p[0]}`);
+});

@@ -90,7 +90,15 @@ function flatPiece(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation) 
   }
 }
 
+/** A small square box of window glass is a lantern's: marked by uv past 20, for its iron and its flame (engine/home-windows.ts). */
+export function lampGlass(geo: THREE.BufferGeometry) {
+  const p = (geo as THREE.BoxGeometry).parameters as unknown as Params | undefined, uv = geo.getAttribute("uv");
+  if (geo.type !== "BoxGeometry" || !p || p.width !== p.depth || (p.width as number) > 0.42) return;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + 20);
+}
+
 export function lay(key: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation) {
+  if (key === "window") return lampGlass(geo);
   if (key === "flat" || key === "timber") return flatPiece(geo, color);
   const t = KIT[key];
   if (t) tiles(geo, t[0], t[1]);

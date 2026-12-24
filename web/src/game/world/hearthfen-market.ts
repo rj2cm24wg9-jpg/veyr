@@ -1,3 +1,4 @@
+import { lampGlass } from "../look/lay.ts";
 import { buildWindfall, windfall } from "./hearthfen-windfall.ts";
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
@@ -191,6 +192,7 @@ export const frame = (ctx: Ctx, s: Spot) => new Matrix4().makeRotationY(s.yaw).s
 const pane = () => {
   const g = new BoxGeometry(0.16, 0.25, 0.16), faces = [...g.index!.array];
   faces.splice(12, 12);
+  lampGlass(g);
   return g.setIndex(faces);
 };
 

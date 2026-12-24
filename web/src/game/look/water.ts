@@ -146,7 +146,7 @@ export function pool(mat: THREE.MeshPhongMaterial, shared: Shared, o: Pool): THR
       .replace("#include <opaque_fragment>", POOL_FACE);
     fineWater(shader);
   };
-  mat.customProgramCacheKey = () => `pool2|${lowTier() ? 0 : 1}`;
+  mat.customProgramCacheKey = () => `pool3|${lowTier() ? 0 : 1}`;
   return mat;
 }
 
@@ -170,7 +170,7 @@ float shore = smoothstep(0.55, 0.05, wDeep);
   vec2 wFine = texture2D(uChop, wP * 0.31 + wGo * 0.5).xy * 2.0 - 1.0;
   wN += wFine * 0.05 * calm * (1.0 + uRain * 2.0);
 #endif
-wRain(wP, dist, wN, crest);
+wRain(wP - uDeepAt.xy, dist, wN, crest); // small numbers: far lands lie thousands of metres out, too far for the hash
 // tea-brown over the mud, then black-green
 vec3 wBody = mix(vec3(0.036, 0.06, 0.044), vec3(0.008, 0.02, 0.0125), uPool.y);
 vec3 wMud = mix(vec3(0.12, 0.1, 0.06), vec3(0.075, 0.07, 0.036), uPool.y);
@@ -183,33 +183,38 @@ vec3 wMud = mix(vec3(0.12, 0.1, 0.06), vec3(0.075, 0.07, 0.036), uPool.y);
 #endif
 diffuseColor.rgb = mix(wBody, wFloor, wLeft);
 diffuseColor.a = mix(0.35, 0.95, smoothstep(0.02, 0.4, wDeep));
-// duckweed gathers along the banks and in lazy rafts; it lies on the water, so it takes the light as a leaf does
-vec2 wIsle = texture2D(normalMap, wP.yx * 0.017 + wGo * 0.01 + 0.61).xy * 2.0 - 1.0;
-float raft = smoothstep(0.1, 0.75, wIsle.x * 1.1 + wBig.y * 0.55 + wMid.x * 0.3 + 0.12) * 0.8 + shore * shore * 0.55;
-raft *= uPool.x * smoothstep(0.0, 0.09, wDeep);
+// duckweed is blown against banks, trunks and reeds and packs there into mats of every size, with dark open water between
+vec2 wL = wP - uDeepAt.xy + wGo * 0.12; // counted from the map's corner: small numbers keep the noise fine
+vec2 wBend = vec2(vkMottle(wL * 0.31), vkMottle(wL.yx * 0.31 + 17.0)) - 0.5;
+float mat = vkMottle(wL * 0.13 + wBend * 0.9) * 0.5 + vkMottle(wL * 0.43 + wBend * 1.7 + 31.0) * 0.32 + vkMottle(wL * 1.35 + wBend * 2.2 + 57.0) * 0.18;
+float caught = texture2D(uDeepMap, wAt).g * inMap; // how much stands here to hold it
+float raft = mat + smoothstep(1.1, 0.1, wDeep) * 0.1 + caught * 0.17;
+raft = (raft - 0.665 + uPool.x * 0.06) * step(0.01, uPool.x);
 float weed = 0.0;
 #ifdef W_FINE
-  if (raft > 0.01) {
-    // two sizes of leaf, and crumbs along the edge of each raft
-    vec4 leaf = texture2D(uPebble, wP * 1.35 + wGo * 0.35), pad = texture2D(uPebble, wP.yx * 0.71 + wGo.yx * 0.35 + 0.23);
-    vec2 clot = texture2D(normalMap, wP * 0.47 + 0.19).xy * 2.0 - 1.0;
-    float thick = raft + clot.x * 0.28 + clot.y * 0.2, big = step(0.62, pad.g + clot.x * 0.3) * smoothstep(0.3, 0.45, pad.a);
-    float leafy = max(smoothstep(0.2, 0.45, leaf.a), big);
-    weed = smoothstep(0.42, 0.62, thick - (1.0 - leaf.a) * 0.18) * mix(leafy, 0.8, smoothstep(5.0, 18.0, dist));
-    vec3 green = mix(vec3(0.034, 0.055, 0.014), vec3(0.115, 0.135, 0.036), clamp(leaf.a * 0.6 + clot.y * 0.5 + big * 0.2, 0.0, 1.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, green, weed);
+  if (raft > -0.12) {
+    // crumbs and single leaves come away from the edge; far off only the mat is seen
+    vec2 turned = mat2(0.788, -0.616, 0.616, 0.788) * wL;
+    float crumb = vkMottle(wL * 5.3 + wBend * 4.0) * 0.6 + vkMottle(turned * 13.0) * 0.4, near = smoothstep(16.0, 4.0, dist);
+    weed = smoothstep(-0.03, 0.075, raft + (crumb - 0.5) * mix(0.05, 0.17, near));
+    float leaf = mix(0.5, texture2D(uPebble, turned * 2.3).a, near * smoothstep(9.0, 3.0, dist));
+    // old mats yellow and brown in the middle, the young edge is green
+    vec3 green = mix(vec3(0.03, 0.041, 0.014), vec3(0.088, 0.098, 0.036), clamp(crumb * 0.7 + leaf * 0.45 - 0.1, 0.0, 1.0));
+    green = mix(green, vec3(0.066, 0.056, 0.026), smoothstep(0.1, 0.26, raft) * vkMottle(wL * 0.9 + 5.0) * 0.7);
+    weed *= smoothstep(0.02, 0.16, wDeep + (crumb - 0.5) * 0.12); // it stops short of the mud, in scraps
+    diffuseColor.rgb = mix(diffuseColor.rgb, green * (0.75 + 0.5 * leaf), weed * 0.94);
     diffuseColor.a = max(diffuseColor.a, weed * 0.96);
   }
 #else
-  weed = smoothstep(0.45, 0.8, raft) * 0.7;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.09, 0.024), weed);
+  weed = smoothstep(-0.06, 0.1, raft) * smoothstep(0.0, 0.12, wDeep) * 0.72;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.062, 0.022), weed);
 #endif`;
 
 const POOL_FACE = /* glsl */ `{
   // a bubble swells, sits, and goes: marsh gas
   float skin = 0.0;
   if (uPool.x > 0.0 && dist < 22.0) {
-    vec2 p = wP * 0.8, cell = floor(p);
+    vec2 p = (wP - uDeepAt.xy) * 0.8, cell = floor(p);
     float h = rHash(cell), run = uWTime * (0.13 + h * 0.1) + h * 17.0, life = fract(run), pick = rHash(cell + floor(run) * 3.7);
     vec2 d = (fract(p) - 0.5 - (vec2(pick, fract(pick * 41.0)) - 0.5) * 0.7) / 0.8;
     float r = length(d), big = (0.02 + 0.035 * h) * smoothstep(0.0, 0.3, life), on = step(pick, 0.35 * uPool.x) * smoothstep(0.1, 0.3, wDeep);
@@ -225,7 +230,7 @@ const POOL_FACE = /* glsl */ `{
   // a film of old leaves and iron: the faintest colours, seen only at a slant
   vec3 oil = 0.5 + 0.5 * cos(6.283 * (wBig.x * 1.4 + wMid.y * 0.6 + vec3(0.0, 0.33, 0.67)));
   seen *= mix(vec3(1.0), 0.72 + 0.5 * oil, uPool.x * 0.45 * smoothstep(0.1, 0.5, wBig.y + 0.35));
-  float open = 1.0 - weed * 0.88;
+  float open = 1.0 - weed * 0.95;
   outgoingLight = mix(outgoingLight, seen, fres * open) + glit * open;
   // a pale line of scum where the water meets the mud and whatever stands in it
   float line = max(smoothstep(0.085, 0.02, wDeep + wMid.y * 0.02) * smoothstep(-0.2, 0.3, wBig.x + wMid.y), wStanding(wV) * 0.8);

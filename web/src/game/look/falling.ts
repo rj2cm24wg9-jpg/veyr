@@ -13,8 +13,8 @@ import { roofTexture, SKY_NOW } from "./weathered.ts";
 /** The most of each at once: streaks, flakes, splashes with eaves' drips, and whether the far curtains are hung. */
 export const FALLING: Record<Quality, { rain: number; snow: number; hits: number; far: boolean }> = {
   low: { rain: 260, snow: 208, hits: 0, far: false },
-  medium: { rain: 1100, snow: 880, hits: 160, far: true },
-  high: { rain: 2800, snow: 2240, hits: 520, far: true },
+  medium: { rain: 1500, snow: 880, hits: 160, far: true },
+  high: { rain: 4200, snow: 2240, hits: 520, far: true },
   ultra: { rain: 4500, snow: 3600, hits: 800, far: true },
   cinematic: { rain: 7000, snow: 5600, hits: 1200, far: true },
 };
@@ -56,7 +56,7 @@ varying vec3 vR;
 ${WIND_GLSL}
 ${ROOF_GLSL}
 void main() {
-  // three depths of rain: fine drops at arm's length, streaks across the yard, long smears against the far trees
+  // three depths of rain: fine drops at arm's length, streaks across the yard, a grey comb against the far trees
   float s = aSeed.w, far = step(0.3, s) + step(0.68, s);
   vec3 box = far < 0.5 ? vec3(9.0, 8.0, 9.0) : far < 1.5 ? vec3(26.0, 16.0, 26.0) : vec3(68.0, 26.0, 68.0);
   float pace = 0.8 + 0.5 * fract(s * 57.3);
@@ -65,15 +65,18 @@ void main() {
   p.xz += VWIND * uRun.y * pace;
   vec3 c = uCam + vec3(0.0, box.y * 0.1, 0.0), o = mod(p - c, box) - box * 0.5, w = c + o;
   vec3 go = normalize(vec3(VWIND.x * uBlow * ${RAIN.blow.toFixed(1)}, -${RAIN.fall.toFixed(1)} - uBlow * ${RAIN.gale.toFixed(1)}, VWIND.y * uBlow * ${RAIN.blow.toFixed(1)}));
-  float d = distance(w, uCam), len = (far < 0.5 ? 0.26 : far < 1.5 ? 0.75 : 1.9) * (0.7 + 0.6 * fract(s * 91.7));
-  float thin = far < 0.5 ? 0.0035 : far < 1.5 ? 0.008 : 0.02, wide = max(thin, 0.85 * d / uPx);
+  float d = distance(w, uCam), len = (far < 0.5 ? 0.2 : far < 1.5 ? 0.5 : 1.3) * (0.6 + 0.6 * fract(s * 91.7));
+  len = min(len, 0.075 * d * (0.7 + 0.5 * fract(s * 33.1))); // never longer than a tenth of the picture
+  float thin = far < 0.5 ? 0.0022 : far < 1.5 ? 0.005 : 0.012, px = d / uPx, wide = clamp(thin, 0.75 * px, 1.0 * px); // half a width: two pixels at most
   vec3 side = normalize(cross(go, w - uCam));
   vec3 e = abs(o) / (box * 0.5);
-  float a = (1.0 - smoothstep(0.72, 1.0, max(e.x, e.z))) * (1.0 - smoothstep(0.85, 1.0, e.y)) * smoothstep(0.35, 1.3, d) * mix(1.0, thin / wide, 0.45);
+  float a = (1.0 - smoothstep(0.72, 1.0, max(e.x, e.z))) * (1.0 - smoothstep(0.85, 1.0, e.y)) * smoothstep(0.5, 1.6, d) * mix(1.0, min(1.0, thin / wide), 0.3);
+  // each depth keeps to its own distance, so nothing meant for the trees is drawn across the lens
+  a *= far < 0.5 ? 1.0 : far < 1.5 ? smoothstep(2.5, 5.0, d) : smoothstep(9.0, 15.0, d);
   // it comes in sheets, on the same gusts that bend the trees
   a *= mix(1.0, 0.25 + 1.5 * smoothstep(0.25, 0.8, vGust(w.xz, uTime)), 0.35 + 0.6 * uBlow);
   if (w.y < roofAt(w.xz)) a = 0.0;
-  vR = vec3(position.xy, a * (far < 0.5 ? 0.75 : far < 1.5 ? 0.95 : 0.7) * (0.7 + 0.3 * uHard));
+  vR = vec3(position.xy, min(0.9, a * (far < 0.5 ? 1.0 : far < 1.5 ? 1.25 : 1.0) * (0.7 + 0.3 * uHard)));
   w += side * position.x * wide - go * position.y * len;
   gl_Position = a < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
@@ -81,16 +84,16 @@ const RAIN_FRAG = /* glsl */ `
 uniform vec3 uLight; uniform vec4 vkSky[4];
 varying vec3 vR;
 void main() {
-  float a = vR.z * (1.0 - abs(vR.x)) * smoothstep(0.0, 0.12, vR.y) * smoothstep(1.0, 0.5, vR.y);
+  float a = vR.z * smoothstep(1.0, 0.35, abs(vR.x)) * smoothstep(0.0, 0.12, vR.y) * smoothstep(1.0, 0.5, vR.y);
   if (a < 0.004) discard;
-  gl_FragColor = vec4(uLight + vec3(0.62, 0.73, 1.0) * vkSky[2].w * 0.5, a);
+  gl_FragColor = vec4(uLight * vec3(1.02, 1.05, 1.1) + vec3(0.62, 0.73, 1.0) * vkSky[2].w * 0.5, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
 const HIT_VERT = /* glsl */ `
 attribute vec4 aSeed;
-uniform vec3 uCam; uniform vec2 uFocus; uniform float uTime, uHard, uWet, uPx;
+uniform vec3 uCam; uniform vec2 uFocus; uniform vec4 uRun; uniform float uTime, uHard, uWet, uPx;
 varying vec4 vH;
 ${WIND_GLSL}
 ${ROOF_GLSL}
@@ -100,7 +103,17 @@ void main() {
   vH = vec4(0.0);
   vec3 up = vec3(0.0, 1.0, 0.0), at;
   float a, wide, tall, life;
-  if (aSeed.w < 0.62) {
+  if (aSeed.w > 0.84) {
+    // the haze of broken drops that hangs over ground under heavy rain
+    vec2 p = mod(aSeed.xy * 26.0 + VWIND * uRun.y * 0.12 - uFocus, 26.0) - 13.0 + uFocus;
+    float y = roofAt(p);
+    if (y < -9000.0) return;
+    life = 2.0;
+    at = vec3(p.x, y - 0.04, p.y);
+    wide = 1.1 + 1.3 * fract(aSeed.w * 77.0);
+    tall = 0.22 + 0.2 * fract(aSeed.w * 191.0);
+    a = 0.13 * uHard * smoothstep(0.2, 0.9, vGust(p, uTime)) * smoothstep(2.5, 5.0, distance(at, uCam)) * smoothstep(13.0, 10.0, distance(p, uFocus));
+  } else if (aSeed.w < 0.56) {
     // a splash: a new spot in the yard each time
     float run = uTime * 3.1 + aSeed.z * 13.0, n = floor(run);
     life = fract(run);
@@ -148,6 +161,7 @@ varying vec4 vH;
 void main() {
   float x = abs(vH.x), y = vH.y, a;
   if (vH.w < 0.0) a = (1.0 - x) * smoothstep(1.0, 0.3, y);
+  else if (vH.w > 1.5) a = (1.0 - x) * (1.0 - x) * (1.0 + 2.0 * x) * (1.0 - y) * (1.0 - y) * smoothstep(0.0, 0.12, y);
   else {
     // a crown: thin walls flaring out, beads thrown off its rim, a bright foot
     float wall = 0.3 + 0.45 * y, crown = smoothstep(0.4, 0.0, abs(x - wall)) * smoothstep(0.8, 0.1, y) * 0.6;

@@ -182,7 +182,7 @@ export function buildGlows(spots: { x: number; y: number; z: number; size: numbe
         vec2 d = gl_PointCoord - 0.5;
         float r = dot(d, d) * 4.0;
         // after dark a warm light has a bright heart and a wide amber pool around it
-        float a = mix(exp(-r * 4.0) * 0.9, exp(-r * 11.0) * 0.95 + exp(-r * 2.8) * 0.26 * (1.0 - r), vWarm);
+        float a = mix(exp(-r * 4.0) * 0.9, exp(-r * 18.0) * 0.6 + exp(-r * 5.0) * 0.15 * (1.0 - r), vWarm);
         gl_FragColor = vec4(vC * a, a);
         #include <colorspace_fragment>
       }`,

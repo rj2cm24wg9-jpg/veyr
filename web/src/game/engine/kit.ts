@@ -512,6 +512,12 @@ class WoodView extends THREE.LOD {
 /** One chunk of a ChunkBatch; the last four say where, and for what distances, its plants were last chosen. */
 type WoodChunk = { mesh: THREE.Mesh; lod?: PlantLod; cx: number; cz: number; drawn: boolean; /** in range, with something to show */ on: boolean; px: number; pz: number; near: number; lim: number };
 
+/** Pieces merge only when they carry the same data: beside a plant that sways, a stone is told to stand still. */
+function evenSway(geos: (THREE.BufferGeometry | null | undefined)[]) {
+  if (!geos.some((g) => g?.hasAttribute("aSway"))) return;
+  for (const g of geos) if (g && !g.hasAttribute("aSway")) g.setAttribute("aSway", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count), 1));
+}
+
 /**
  * Static scatter baked into one mesh per chunk per material. All tree species share one
  * atlas material, so a chunk of forest is a single draw call.
@@ -541,7 +547,8 @@ export class ChunkBatch implements Cullable {
     // trees (sway starts well off the ground) vary in height too; their girth, and so their collision, does not
     if (sway && sway.from >= 2) sy *= treeHeight(x, z);
     m4.compose(v.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), s.set(sc, sy, sc));
-    if (sway && geo.userData.sway) sway = geo.userData.sway as typeof sway; // a plant among the stones still bends
+    const stem = geo.userData.sway as typeof sway; // a plant among the stones still bends
+    sway = stem ?? sway;
     const bake = (src: THREE.BufferGeometry) => {
       const g = src.clone();
       if (sway) {
@@ -549,7 +556,7 @@ export class ChunkBatch implements Cullable {
         const a = new Float32Array(pos.count);
         for (let i = 0; i < pos.count; i++) a[i] = Math.max(0, pos.getY(i) - sway.from) / sway.scale;
         g.setAttribute("aSway", new THREE.BufferAttribute(a, 1));
-        toneLeaves(g, x, z);
+        if (!stem) toneLeaves(g, x, z);
       }
       g.applyMatrix4(m4);
       return prep(g);
@@ -564,6 +571,7 @@ export class ChunkBatch implements Cullable {
       parent = wood;
     }
     for (const b of this.buckets.values()) {
+      evenSway([...b.geos, ...b.planted.flatMap((p) => [p.near, p.far, p.distant])]);
       const lod = b.planted.length ? new PlantLod(b.planted) : undefined;
       const g = lod?.geo ?? mergeGeometries(b.geos, false);
       if (!g) continue;
@@ -797,6 +805,28 @@ export function bushGeo(seed: number, size = 1, atlas = false, cards = 9, grow =
   const n = 2 + Math.floor(r() * 3);
   for (let i = 0; i < n; i++) clusters.push({ x: (r() - 0.5) * 1.6 * size, y: (0.6 + r() * 0.5) * size, z: (r() - 0.5) * 1.6 * size, rad: (0.8 + r() * 0.4) * size });
   return crown(r, clusters, cards, 1.4 * size * grow, new THREE.Vector3(0, 0, 0), new THREE.Color(0xffffff), ATLAS.bush, atlas);
+}
+
+/** Wind for the stems among baked stones and stumps: `windyBaked`'s own lean at the same strength, and nothing for the rest. */
+export function windyStems<T extends THREE.Material>(mat: T, strength: number): T {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev.call(mat, shader, renderer);
+    shader.uniforms.uTime = shared.time;
+    shader.uniforms.uWind = shared.wind;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; attribute float aSway;\n" + WIND_GLSL + GUST_GLSL)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        if (aSway > 0.0) {
+          vec2 at = (modelMatrix * vec4(position, 1.0)).xz;
+          transformed += vLocal(mat3(modelMatrix), VWIND * (${strength.toFixed(3)} * aSway * vLean(at, uTime, vFront(at, uTime), uWind)));
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => `${key.call(mat)}|stems`;
+  return mat;
 }
 
 /**

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { ChunkBatch, GUST_GLSL, flowerGeo, onLeafAtlas, rockGeo, windy, windyBaked, windyBatch } from "./kit.ts";
+import { ChunkBatch, GUST_GLSL, flowerGeo, onLeafAtlas, rockGeo, windy, windyBaked, windyBatch, windyStems } from "./kit.ts";
 import { WIND_DIR, WIND_GLSL } from "./wind.ts";
 
 /** The shader's own wave, run here: its few lines are plain arithmetic once the types are taken off. */
@@ -69,4 +69,24 @@ test("gust: flowers on the woodland floor bend from the root while the stones be
   }
   const r = swayOf(rockGeo(1)).a;
   for (let i = 0; i < r.count; i++) assert.equal(r.getX(i), 0);
+});
+
+test("gust: Medium and High bend the same flowers just as far, in the stones' own mesh", () => {
+  const baked = (geos: THREE.BufferGeometry[], sway?: { from: number; scale: number }) => {
+    const b = new ChunkBatch(64, 100), root = new THREE.Group();
+    for (const g of geos) b.add("flat", new THREE.MeshBasicMaterial(), g, 5, 0, 5, 0, 1, 1, false, sway);
+    b.build(root);
+    assert.equal(root.children.length, 1, "one draw for the chunk");
+    return (root.children[0] as THREE.Mesh).geometry;
+  };
+  const flower = flowerGeo(11), n = flower.getAttribute("position").count;
+  const low = baked([onLeafAtlas(flower)], { from: 0, scale: Infinity }).getAttribute("aSway");
+  const mixed = baked([flower, rockGeo(1)]), a = mixed.getAttribute("aSway"), c = mixed.getAttribute("color");
+  assert.ok(a.count > n);
+  for (let i = 0; i < a.count; i++) assert.equal(a.getX(i), i < n ? low.getX(i) : 0);
+  for (let i = 0; i < n; i++) assert.equal(c.getX(i), flower.getAttribute("color").getX(i), "the petals keep their colour");
+  assert.equal(baked([rockGeo(1)]).hasAttribute("aSway"), false, "stones alone carry nothing extra");
+  const s = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: "" };
+  windyStems(new THREE.MeshStandardMaterial(), 0.35).onBeforeCompile(s as never, null as never);
+  assert.match(s.vertexShader, /if \(aSway > 0\.0\)[^]*vLean\(at, uTime, vFront/);
 });

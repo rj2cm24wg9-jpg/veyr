@@ -178,8 +178,9 @@ export class TrinketWear {
   update(items: readonly { def: string; equipped: boolean }[], body: Body | null, skin: Skin, dt: number, hand: THREE.Object3D | null = null) {
     const id = items.find((i) => i.equipped && PLACES[i.def])?.def ?? "";
     const place = PLACES[id];
+    const wears = place ? armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])) : {};
     // over a breastplate the collar lies on it, not under it; a leather jerkin stands out from the body just as far as steel
-    const chest = place?.bone === "chest" ? armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])).chest : undefined, plate = !!chest;
+    const plate = place?.bone === "chest" && !!wears.chest;
     if (id !== this.id || plate !== this.plate) this.take(id, plate);
     // the empty draw comes back the moment nothing is worn, or the painted body is not there to cover for it
     const bare = place && skin ? body?.mesh ?? null : null;
@@ -194,7 +195,12 @@ export class TrinketWear {
       host.add(this.mesh);
       this.settle();
     }
-    if (place.swings) this.sway(dt);
+    if (place.swings) {
+      // leg armour of any kind takes the cloak off the hip, which leaves the belt 5 cm further in
+      const [x, y, z] = place.at, k = wears.legs ? 0.84 : 1;
+      this.mesh.position.set(x * k, y, z * k);
+      this.sway(dt);
+    }
     if (this.rest) this.hang(body.mesh);
     if (place.bone === "chest") {
       this.mesh.scale.set(plate ? 1.04 : 1, 1, plate ? 1.3 : 1);

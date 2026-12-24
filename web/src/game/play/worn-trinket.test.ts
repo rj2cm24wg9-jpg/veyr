@@ -248,6 +248,24 @@ test("the bell swings when the hero sets off, never into the leg, and comes to r
   assert.ok(run(3, 0, 0) < 0.03, "a doorway does not fling it");
 });
 
+test("the bell keeps to the belt when leg armour takes the cloak off the hip, and goes back out over the cloak", () => {
+  const w = new TrinketWear(), b = body(), s = skin(b);
+  const out = (...defs: string[]) => {
+    w.update(["trk_hound_bell", ...defs].map((def) => ({ def, equipped: true })), b, s, 0.016);
+    const at = b.group.getObjectByName("worn:trk_hound_bell")!.position;
+    return Math.hypot(at.x, at.z);
+  };
+  // the hip is 24 cm out under the cloak and 19 in leg armour; the collar's leather is 2 to 3 thick, and it must swing free
+  const cloak = out();
+  assert.ok(cloak > 0.29 && cloak < 0.33, String(cloak));
+  for (const legs of ["arm_leather_legs", "arm_iron_legs", "arm_steel_legs", "arm_hound_legs", "arm_bk_legs", "arm_gi_legs"]) {
+    const near = out(legs);
+    assert.ok(near > 0.24 && near < 0.28, `${legs}: ${near}`);
+  }
+  assert.equal(out("arm_steel_chest"), cloak);
+  assert.equal(out(), cloak);
+});
+
 test("a ring also sits on the hand seen in first person", () => {
   const w = new TrinketWear(), b = body(), hand = new THREE.Group();
   w.update(wear("trk_home_amethyst_ring"), b, skin(b), 0.016, hand);

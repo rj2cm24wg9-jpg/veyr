@@ -89,7 +89,6 @@ import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
 import { joinNodes, type SeamNode } from "./world/nodes";
-import { FarSmall } from "./engine/far-small";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
@@ -2463,7 +2462,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildHaunts("over", M, world.col, world.groundAt, world.root);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
     joinNodes(world.root, world.nodes);
-    world.root.add(new FarSmall(world.root, () => canvas.height));
+    addFarSmall(world.root);
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();
@@ -2623,7 +2622,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
-        b.root.add(new FarSmall(b.root, () => canvas.height));
+        addFarSmall(b.root);
         addFireAnchors(z, b.root, b.fires);
         if (b.glows.length) {
           const gl = buildGlows(b.glows, pxScale, glowI);
@@ -3322,6 +3321,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  /** Low leaves out what the haze has all but taken; without its file, everything is drawn as before */
+  const addFarSmall = (land: THREE.Object3D) => void import("./engine/far-small").then(({ FarSmall }) => land.add(new FarSmall(land, () => canvas.height)), () => {});
   function deferInstancedMeshes(root: THREE.Object3D) {
     root.traverse((o) => {
       const mesh = o as THREE.InstancedMesh;

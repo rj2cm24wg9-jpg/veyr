@@ -10,11 +10,13 @@ import { ff } from "../../ui/flags.ts";
 import type { HumanLook } from "./rig.ts";
 import { lowTier } from "./lowTier.ts";
 import { cullOutOfView, mergeSkinnedParts } from "./partmerge.ts";
-import { thinFarBody } from "./far-body.ts";
 import { retargetClip } from "./retarget.ts";
 import { clipGroundSpeed, gaitPick, NPC_PACE_REF } from "./gait.ts";
 
 export { gaitPick } from "./gait.ts";
+
+/** Low: shorter triangle lists for a person seen from afar (far-body.ts). Its own file; without it the whole body stays. */
+const thinFarBody = (a: ModelActor) => import("./far-body.ts").then((m) => m.thinFarBody(a), () => {});
 
 /**
  * NPC dressing on the KayKit adventurer bodies (CC0). One body per person, a bare head swapped in for the hair

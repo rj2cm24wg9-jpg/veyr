@@ -425,7 +425,7 @@ if (uGrMist > 0.001) {
  * becomes the photographed ground of look/: `field` says what that zone is made of (none: a cave floor; null: painted always).
  */
 export function groundy<T extends THREE.Material>(mat: T, bump = 1, field?: GroundField | null): T {
-  (globalThis as any).__mats = ((globalThis as any).__mats ?? []).concat(mat); const photo: PhotoGround = { field: field ?? null }, shot = () => isPhotographed(mat);
+  const photo: PhotoGround = { field: field ?? null }, shot = () => isPhotographed(mat);
   if (field !== null) usesGround(mat, field ? (field.tracks ? 2 : 1) : 0);
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
@@ -441,7 +441,7 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1, field?: Grou
     prev?.call(mat, shader, renderer);
     if (shot()) {
       Object.assign(shader.uniforms, GROUND_SKY);
-      return ((globalThis as any).__photo ?? photoGround)(shader, photo, bump, { pars: SKY_PARS(2).replace("grFake = 1.0", "grFake = 0.45"), color: SKY_COLOR, light: SKY_LIGHT });
+      return photoGround(shader, photo, bump, { pars: SKY_PARS(2).replace("grFake = 1.0", "grFake = 0.45"), color: SKY_COLOR, light: SKY_LIGHT });
     }
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader

@@ -6,7 +6,6 @@ import * as THREE from "three";
  * compiled. A file that does not arrive leaves the painted ground for good.
  */
 export const GROUND_MAPS = { uGrCol: { value: null as THREE.Texture | null }, uGrDat: { value: null as THREE.Texture | null } };
-(globalThis as any).__maps = GROUND_MAPS;
 const SIZE = ["", "512", "1k"];
 type Ground = THREE.Material & { defines?: Record<string, unknown> };
 /** every terrain material, and which shape of the shader it takes: 0 a cave floor, 1 a zone with a map, 2 one with tracks too */

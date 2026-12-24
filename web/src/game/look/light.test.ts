@@ -117,6 +117,7 @@ test("day light: no hour jumps, the sun leads the fill by day, and the lens neve
     assert.ok(Math.abs(d.ev - was.ev) < 0.05 && Math.abs(d.hemi - was.hemi) < 0.12, `hour ${h.toFixed(2)}`);
     assert.ok(d.ev >= 0 && d.ev <= 1);
     if (h > 7 && h < 18) assert.ok(d.sun > 1 && d.hemi < 0.6, `hour ${h.toFixed(2)}`);
+    assert.ok(d.fill >= 1.2 && d.fill <= 1.8 && Math.abs(d.fill - was.fill) < 0.05, `shade at ${h.toFixed(2)}`);
     was = d;
   }
 });

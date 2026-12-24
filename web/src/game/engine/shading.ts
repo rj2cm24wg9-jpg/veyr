@@ -13,7 +13,7 @@ import * as THREE from "three";
  * (including GLB materials, clones, and ones with their own onBeforeCompile) without touching any of them.
  */
 
-/** [0] sun direction, glow strength; [1] glow colour, blue shift; [2] environment specular strength */
+/** [0] sun direction, glow strength; [1] glow colour, blue shift; [2] environment specular strength, light in the shade */
 export const AIR = new Float32Array(12);
 /** [0..3] this frame's view space to last frame's clip space; [4] contact, reflection, noise phase; [5] picture size, shadow taps */
 const VIEW = new Float32Array(24);
@@ -181,12 +181,12 @@ ${AIR_DECL}
 const SUN_SHADOW = "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;";
 const CONTACT = `#if UNROLLED_LOOP_INDEX == 0
 		if ( receiveShadow && max( directLight.color.r, directLight.color.b ) > 0.001 ) directLight.color *= vkSunShadow() * vkCloudShade( geometryPosition ) * vkContact( geometryPosition, geometryNormal, directLight.direction );
-		#elif UNROLLED_LOOP_INDEX > 1
+		#elif UNROLLED_LOOP_INDEX > 2 || ( UNROLLED_LOOP_INDEX == 2 && NUM_DIR_LIGHT_SHADOWS < 3 )
 		${SUN_SHADOW}
 		#endif`;
 const DIR_LOOP = "#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )";
 const ADD_LIGHT = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
-const ADD_SUN = `#if ! ( defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 1 )
+const ADD_SUN = `#if ! ( defined( USE_SHADOWMAP ) && UNROLLED_LOOP_INDEX > 0 && UNROLLED_LOOP_INDEX < 3 && NUM_DIR_LIGHT_SHADOWS > UNROLLED_LOOP_INDEX )
 		${ADD_LIGHT}
 		#endif`;
 const SUN_MAPS = `
@@ -243,7 +243,15 @@ const SUN_MAPS = `
 	#endif
 #endif
 `;
-const UNDER_SKY = `#if defined( USE_SHADOWMAP ) && defined( RE_IndirectDiffuse ) && NUM_DIR_LIGHT_SHADOWS > 2
+const UNDER_SKY = `#if defined( USE_SHADOWMAP ) && defined( RE_IndirectDiffuse )
+	// under the open sky shade is violet rather than the sky's plain blue, and fuller the lower the sun (look/daylight.ts)
+	if ( vkAir[ 2 ].y > 0.0 ) {
+		vec3 vkFill = vec3( 1.03, 0.9, 1.0 ) * vkAir[ 2 ].y;
+		iblIrradiance = mix( iblIrradiance, vec3( dot( iblIrradiance, vec3( 0.3, 0.5, 0.2 ) ) ), 0.35 ) * vkFill;
+		irradiance *= vkFill;
+	}
+#endif
+#if defined( USE_SHADOWMAP ) && defined( RE_IndirectDiffuse ) && NUM_DIR_LIGHT_SHADOWS > 2
 	if ( receiveShadow && vkCloud[ 1 ].w > 0.0 ) {
 		float vkSeen = 1.0 - vkCloud[ 1 ].w * ( 1.0 - vkSkyOpen( normalize( geometryNormal * mat3( viewMatrix ) ) ) );
 		irradiance *= vkSeen;
@@ -265,10 +273,11 @@ const PHI = "interleavedGradientNoise( gl_FragCoord.xy ) * PI2;";
 
 const ENV_ADD = "radiance += iblRadiance;";
 // Matt ground and cloth must not mirror a pale sky: that bleaches the painted colour. Only smooth surfaces get the full share
-const REFLECT = `iblRadiance *= mix( vkAir[ 2 ].x, 0.55, smoothstep( 0.3, 0.75, material.roughness ) );
-	#ifdef USE_SHADOWMAP
+const REFLECT = `#ifdef USE_SHADOWMAP
 		vec4 vkSsr = vkReflect( geometryPosition, geometryNormal, geometryViewDir, material.roughness );
-		iblRadiance = mix( iblRadiance, vkSsr.rgb, vkSsr.a );
+		iblRadiance = mix( iblRadiance * mix( vkAir[ 2 ].x, 0.24, smoothstep( 0.3, 0.75, material.roughness ) ), vkSsr.rgb, vkSsr.a );
+	#else
+		iblRadiance *= mix( vkAir[ 2 ].x, 0.55, smoothstep( 0.3, 0.75, material.roughness ) );
 	#endif
 	${ENV_ADD}`;
 
@@ -312,8 +321,9 @@ const c = new THREE.Color();
 const linearGlow = new THREE.Color();
 /**
  * The air for this frame. `glow` is the haze colour looking into the sun and `strength` how much of it shows (0..1).
+ * `fill` is the strength of the light in the shade under the open sky (look/daylight.ts), 0 under a roof.
  */
-export function setAir(sunDir: THREE.Vector3, glow: THREE.Color, strength: number, blueShift: number, specular: number) {
+export function setAir(sunDir: THREE.Vector3, glow: THREE.Color, strength: number, blueShift: number, specular: number, fill = 0) {
   linearGlow.copy(glow);
   AIR[0] = sunDir.x;
   AIR[1] = sunDir.y;
@@ -321,6 +331,7 @@ export function setAir(sunDir: THREE.Vector3, glow: THREE.Color, strength: numbe
   AIR[3] = strength;
   AIR[7] = blueShift;
   AIR[8] = specular;
+  AIR[9] = fill;
   encodeAir(false);
 }
 

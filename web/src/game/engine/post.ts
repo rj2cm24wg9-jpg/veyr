@@ -86,12 +86,15 @@ const GradeShader = {
       // painterly shadows: open the toe a little so shade reads as cool colour, never as black. The light itself now
       // keeps shade dark against sun (look/daylight.ts), so the grade only has to stop it from closing up.
       float sh = 1.0 - smoothstep(0.0, 0.42, l);
-      col += vec3(0.012, 0.016, 0.03) * sh * sh + col * sh * 0.08;
+      col += vec3(0.024, 0.021, 0.034) * sh * sh + col * sh * 0.08;
       // the pivot is where the land sits in the picture: contrast parts light from shade instead of darkening both
-      col = (col - PIVOT) * uContrast + PIVOT + uLift;
+      // in the dark the same step taken off every channel would turn olive into emerald: there the tone moves, not the hue
+      float l1 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      vec3 kept = col * max(0.0, (l1 - PIVOT) * uContrast + PIVOT) / max(l1, 0.001);
+      col = mix((col - PIVOT) * uContrast + PIVOT, kept, 0.8 * (1.0 - smoothstep(0.15, 0.5, l1))) + uLift;
       // split tone: cool the shadows a touch, warm the highlights
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col += mix(vec3(-0.012, 0.0, 0.02), vec3(0.018, 0.008, -0.016), smoothstep(0.15, 0.85, lum));
+      col += mix(vec3(0.004, -0.01, 0.018), vec3(0.018, 0.008, -0.016), smoothstep(0.15, 0.85, lum));
       float v = 1.0 - smoothstep(0.2, 0.85, length(d * vec2(1.15, 1.0)));
       col *= mix(1.0 - uVignette, 1.0, v);
       col = mix(col, uFlashColor, uFlash * (1.0 - v * 0.6));

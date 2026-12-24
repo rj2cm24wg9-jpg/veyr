@@ -38,9 +38,12 @@ export function buildSky(): Sky {
   physical.material.fragmentShader = physical.material.fragmentShader.replace(
     "gl_FragColor = vec4( texColor, 1.0 );",
     `float skyPeak = max( max( texColor.r, texColor.g ), texColor.b );
-			if ( skyPeak > 1.0 ) {
-				float skyRoom = SKY_MAX - 1.0;
-				texColor *= ( 1.0 + skyRoom * ( 1.0 - exp( -( skyPeak - 1.0 ) / skyRoom ) ) ) / skyPeak;
+			// the haze round the sun rolls off early and warms, or the whole view into the light is white; the disc alone goes on up
+			float skyFrom = 0.6, skyRoom = mix( 1.1, SKY_MAX - skyFrom, smoothstep( 60.0, 600.0, skyPeak ) );
+			if ( skyPeak > skyFrom ) {
+				float skyOver = 1.0 - exp( -( skyPeak - skyFrom ) / ( skyRoom * 2.0 ) );
+				texColor *= ( skyFrom + skyRoom * skyOver ) / skyPeak;
+				texColor *= mix( vec3( 1.0 ), vec3( 1.05, 0.97, 0.8 ), skyOver * 0.9 );
 			}
 			gl_FragColor = vec4( texColor * uDim, 1.0 );`,
   ).replace("uniform float mieDirectionalG;", "uniform float mieDirectionalG;\n\t\tuniform float uDim;");

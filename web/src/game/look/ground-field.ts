@@ -10,12 +10,15 @@ import * as THREE from "three";
 export const LAYER = { grass: 0, litter: 1, dirt: 2, mud: 3, cobble: 4, rock: 5, ash: 6, moss: 7, cracked: 8 } as const;
 type Layer = (typeof LAYER)[keyof typeof LAYER];
 
-/** Each class of ground is one or two scans mixed in drifts, and `damp` is how wet its hollows are in dry weather. */
-export type GroundSet = { turf: [Layer, Layer]; soil: [Layer, Layer]; track: Layer; rock: Layer; stone: Layer; damp: number };
+/**
+ * Each class of ground is one or two scans mixed in drifts, and `damp` is how wet its hollows are in dry weather. With `crag`
+ * only a real crag is bare rock: the paint also calls every slope over 29 degrees rock, and every pale yard.
+ */
+export type GroundSet = { turf: [Layer, Layer]; soil: [Layer, Layer]; track: Layer; rock: Layer; stone: Layer; damp: number; crag?: number };
 export const GROUND_SETS = {
   /** meadow and wood: litter and bare earth under the trees, stones trodden into the way */
-  over: { turf: [LAYER.grass, LAYER.moss], soil: [LAYER.litter, LAYER.dirt], track: LAYER.dirt, rock: LAYER.rock, stone: LAYER.cobble, damp: 0.12 },
-  hunt: { turf: [LAYER.moss, LAYER.grass], soil: [LAYER.litter, LAYER.litter], track: LAYER.mud, rock: LAYER.rock, stone: LAYER.cobble, damp: 0.2 },
+  over: { turf: [LAYER.grass, LAYER.moss], soil: [LAYER.litter, LAYER.dirt], track: LAYER.dirt, rock: LAYER.rock, stone: LAYER.cobble, damp: 0.12, crag: 1 },
+  hunt: { turf: [LAYER.moss, LAYER.grass], soil: [LAYER.litter, LAYER.litter], track: LAYER.mud, rock: LAYER.rock, stone: LAYER.cobble, damp: 0.2, crag: 1 },
   kingdom: { turf: [LAYER.grass, LAYER.grass], soil: [LAYER.dirt, LAYER.dirt], track: LAYER.dirt, rock: LAYER.rock, stone: LAYER.cobble, damp: 0.08 },
   mire: { turf: [LAYER.moss, LAYER.mud], soil: [LAYER.mud, LAYER.moss], track: LAYER.mud, rock: LAYER.rock, stone: LAYER.cobble, damp: 0.6 },
   waste: { turf: [LAYER.ash, LAYER.ash], soil: [LAYER.ash, LAYER.cracked], track: LAYER.dirt, rock: LAYER.cracked, stone: LAYER.cobble, damp: 0 },

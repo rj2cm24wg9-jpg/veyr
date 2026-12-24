@@ -231,7 +231,7 @@ vec3 gfPos; vec3 objectNormal;
   green = mix(green, vec3(0.5, 1.28, 0.42), broad);
   vec3 blade = mix(earth, max(light, 0.045) * green, 0.72) * (0.82 + 0.36 * clump.z) * (0.9 + 0.2 * ra.z);
   blade = mix(blade, max(light, 0.06) * vec3(2.3, 1.75, 0.82), dry * 0.8);
-  float deep = mix(0.30, 0.62, max(1.0 - grown.r, 0.4 * smoothstep(12.0, 26.0, away)));
+  float deep = mix(0.3, 0.62, max(1.0 - grown.r, 0.4 * smoothstep(12.0, 26.0, away)));
   vec3 col = blade * mix(deep, 1.42, t * (0.55 + 0.45 * t));
   // the wind turns the blades over and shows their paler backs: a gust is a band of light running through the meadow
   col *= mix(vec3(1.0), 0.95 + vec3(0.62, 0.58, 0.44) * front * min(uWind, 1.2), t * 0.9);
@@ -293,6 +293,8 @@ function bladeMaterial(uniforms: Look) {
     v = swap(v, "#include <beginnormal_vertex>", BLADE_VERT);
     shader.vertexShader = swap(v, "#include <begin_vertex>", "vec3 transformed = gfPos;");
     let f = swap(shader.fragmentShader, "#include <common>", "#include <common>\nvarying vec3 vBladeCol; varying vec2 vBlade; uniform float uGrWet;");
+    // a sward shades itself: a lone flat blade would throw the whole sky back and look frosted
+    f = swap(f, "#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat gfShine = mix(0.2, 0.8, uGrWet); material.specularColor *= gfShine; material.specularColorBlended *= gfShine; material.specularF90 *= gfShine;");
     f = swap(f, "#include <color_fragment>", "diffuseColor.rgb = vBladeCol;");
     f = swap(f, "#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor - 0.3 * uGrWet, 0.96, vBlade.y);");
     f = swap(f, "#include <lights_physical_pars_fragment>", "#include <lights_physical_pars_fragment>\n" + THROUGH);

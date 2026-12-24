@@ -6545,7 +6545,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       } else if (reg === "kingdom" || reg === "gate" || reg === "bridge") density = profile.fog;
     }
     // Medium and above: the sun's lead over the shade, and the lens to suit it (look/daylight.ts)
-    let envShare = 1;
+    let envShare = 1, shadeFill = 0;
     const roofed = !!ZONES[P.zone].indoor && mode !== "title", key = keyShare(el);
     if (!roofed) sun.intensity *= key.k;
     if (quality !== "low") {
@@ -6554,6 +6554,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hemi.intensity *= d.hemi;
       hemi.color.lerp(cA.copy(hemi.color).multiply(cB.fromArray(SKY_FILL)), d.blue);
       envShare = d.env;
+      shadeFill = d.fill;
       const ev = d.ev + (roofed ? 0 : lens(P.zone) * dayK);
       exposure *= 2 ** ev;
       fogC.multiplyScalar(2 ** (ev * -0.35)); // the haze keeps most of its place in the picture
@@ -6721,7 +6722,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const lowSun = 1 - 0.7 * THREE.MathUtils.smoothstep(sunDir.y, 0.1, 0.85);
     airGlow.copy(fog.color).lerp(sun.color, 0.7).multiplyScalar(1.15);
     const spec = THREE.MathUtils.lerp(iblSpecular(true, fog.color), iblSpecular(false, fog.color), litEased.sky);
-    setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
+    setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec, shadeFill);
     alignEnvironment(scene, sunDir, liveSky ? liveSky.sunAzimuth : HDR_SUN_AZIMUTH);
     WATER.uWTime.value = wallT();
     const glint = waterLight(1 - dayK, cover, morning, moon.lit); // after sunset the creek mirrors the moon

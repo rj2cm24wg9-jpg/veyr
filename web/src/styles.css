@@ -1390,7 +1390,7 @@ input {
   height: auto;
   min-height: 46px;
   padding: 6px 14px 6px 12px;
-  border-radius: 16px;
+  border-radius: var(--r-3xl);
   font-size: var(--fs-body-s);
   line-height: 1.25;
   white-space: normal;

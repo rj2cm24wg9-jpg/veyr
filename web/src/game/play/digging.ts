@@ -8,6 +8,9 @@ import { ORES, type Ore } from "../data/mining.ts";
 import { DigField } from "../world/digField.ts";
 import type { Root, Sign } from "../world/geology.ts";
 import { landRefusal, wallGround } from "../world/digProtection.ts";
+import { Finds } from "../world/digFinds.ts";
+import { toCut, toFill, toTamp } from "../world/levelling.ts";
+import { DigSound, type Ears } from "./digSound.ts";
 import { pointInPlot } from "../systems/homestead.ts";
 import type { GroundChange, GroundResult, GroundSave } from "../../net/dig-save.ts";
 import { type Aim, type Cell, EYE_GAP, LAMP, regionOf, STEP } from "../world/digField.ts";
@@ -20,8 +23,16 @@ export const PROSPECT_LEVEL = 3;
 export const LAMP_COST = [["mat_wood", 1], ["mat_fibre", 1]] as const;
 const LAMP_ID = "lamp";
 const GRAVITY = 22;
+/** Held down, ground goes on being put back: how long until the second block, and between those after it. */
+const LAY_FIRST = 0.36, LAY_EACH = 0.26;
+/** How long the block about to be put down is shown after another has been chosen. */
+const SHOWN = 2.5;
+/** A level is let go by whoever climbs or falls this far from it. */
+const LEVEL_FAR = 6;
+const ease = (v: number, from: number, to: number) => THREE.MathUtils.smoothstep(v, from, to);
 /** What breaks rock of each hardness, by the names players know: short, for the button on a phone. */
 const NEEDS: Record<number, string> = { 1: "a Stone Pick", 2: "a Stone Pick", 3: "a Copper Pick", 4: "an Iron Pick" };
+const PALE = new THREE.Color(0xffe6c0);
 /** The blocks of grass round a sign of ore that are bare. */
 const BARREN = [-2, -1, 0, 1, 2].flatMap((a) => [-2, -1, 0, 1, 2].map((c) => [a, c])).filter(([a, c]) => Math.hypot(a, c) < 2.4);
 
@@ -31,6 +42,8 @@ export type DigHud = {
   /** What the next block put down will be, and how many there are. */
   choice: { id: string; name: string; n: number } | null; choices: number;
   canClimb: boolean;
+  /** One height is being held: see world/levelling.ts. */
+  level: boolean;
 };
 export type Body = { x: number; y: number; z: number };
 export type Prompt = { text: string; can: boolean };
@@ -53,13 +66,17 @@ export type DigHost = {
   /** Which very pick, or whatever else, is in the hand. */
   tool: () => string | undefined;
   tall: () => number;
+  /** How dark it is under the sky: 0 by day, 1 at night. */
+  night: () => number;
+  /** Everybody a block must not be put down on. */
+  others: () => readonly Body[];
   dust: Particles; sparks: Particles;
-  audio: { deny: () => void; gather: (kind: string, at?: { pos: THREE.Vector3 }) => void; spent: (kind: string, at?: { pos: THREE.Vector3 }) => void; step: (surface: "dirt", at?: { pos: THREE.Vector3 }) => void };
+  audio: Ears;
   /** What a block gave, beside where it was, with the colour of the stuff itself. */
   floater: (text: string, x: number, y: number, z: number, color: number) => void;
   say: (text: string) => void;
   /** A hint, shown the first time its moment comes and never again. */
-  tip: (id: "dig" | "vein" | "under" | "iron") => void;
+  tip: (id: "dig" | "vein" | "under" | "iron" | "flat") => void;
   /** Ore gave way under the pick here. */
   struck: (x: number, z: number) => void;
   result: (r: GroundResult) => void;
@@ -140,6 +157,20 @@ export class Digging {
   /** The block aimed at is one that may not be dug. */
   private refused = false;
   private wear: { key: string; hits: number } | null = null;
+  private readonly finds = new Finds();
+  private readonly sounds: DigSound;
+  /** The height being held while levelling: blocks from this one up are in the way, those below it are missing. */
+  private level: number | null = null;
+  /** While levelling: the next gap to fill, and whether the block aimed at is turf to be beaten flat. */
+  private gap: Cell | null = null;
+  private turf = false;
+  /** The button that puts ground back is down, and how long until it lays another. */
+  private laying = false;
+  private layT = 0;
+  private denied = false;
+  private showT = 0;
+  /** How brightly the miner's own lamp burns, 0..1: the rock, the hands and the body are all lit by it. */
+  glow = 0;
   private picked = "";
   private feet: number | null = null;
   private shown = NaN;
@@ -156,6 +187,9 @@ export class Digging {
   private tight = false;
   private listened = 0;
   private readonly outline: THREE.LineSegments;
+  /** Where the next block will be put, and the height being held. */
+  private readonly ghost: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
+  private readonly plane: THREE.LineSegments;
   private readonly crack: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private cracks: THREE.Texture[] = [];
   private readonly dark: THREE.Mesh;
@@ -173,6 +207,7 @@ export class Digging {
 
   constructor(host: DigHost) {
     this.host = host;
+    this.sounds = new DigSound(host.audio);
     const height = host.heightAt;
     this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot, gate: host.gate }));
     this.tops = host.nodes.flatMap(({ kind, x, z }) => (kind in ORES && kind !== "stone" ? [{ ore: kind as Ore, x, z }] : []));
@@ -189,11 +224,19 @@ export class Digging {
       new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     // seen only from below ground, past the last piece of rock that has been drawn: the dark, never the sky
     this.dark = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0, -80), new THREE.Vector2(30, -80), new THREE.Vector2(30, 0)], 20), new THREE.MeshBasicMaterial({ color: 0x08060d, side: THREE.DoubleSide, fog: false }));
-    for (const o of [this.outline, this.crack, this.dark]) { o.visible = false; o.frustumCulled = false; host.root.add(o); }
-    this.outline.name = "dig-aim"; this.crack.name = "dig-crack"; this.dark.name = "dig-dark";
+    this.ghost = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.98, 0.98), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, depthWrite: false, fog: false }));
+    const grid: number[] = [];
+    for (let k = -4; k <= 5; k++) grid.push(k, 0, -4, k, 0, 5, -4, 0, k, 5, 0, k);
+    this.plane = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(grid, 3)),
+      new THREE.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.3, depthWrite: false, fog: false }));
+    this.ghost.renderOrder = this.plane.renderOrder = 4;
+    for (const o of this.marks()) { o.visible = false; o.frustumCulled = false; host.root.add(o); }
+    this.outline.name = "dig-aim"; this.crack.name = "dig-crack"; this.dark.name = "dig-dark"; this.ghost.name = "dig-ghost"; this.plane.name = "dig-level";
     void loadModel("/models/over_ore_lump_a.glb").then((t) => this.view.setLump(plainGeometry(t.scene, false)), () => {});
     void loadModel("/models/shared_prop_lamp_miner.glb").then((t) => { this.lampGeo = plainGeometry(t.scene, true); this.syncLamps(); }, () => {});
   }
+
+  private marks() { return [this.outline, this.crack, this.dark, this.ghost, this.plane]; }
 
   /** Whose ground this is. Only a single-player world is dug: a shared one has no way to agree on the holes yet. */
   async open(store: Store | null, world = "") {
@@ -224,27 +267,21 @@ export class Digging {
     this.heaps = [];
     this.feet = this.signsAt = null;
     this.signs = this.loose = [];
-    this.snug = false;
-    this.outline.visible = this.crack.visible = this.dark.visible = false;
+    this.snug = this.laying = false;
+    this.level = this.gap = null;
+    this.glow = this.showT = 0;
+    this.finds.forget();
+    for (const o of this.marks()) o.visible = false;
     this.syncLamps();
   }
   dispose() {
     this.epoch++;
     this.close();
     this.view.dispose();
-    for (const o of [this.outline, this.crack, this.dark, this.lampMesh]) if (o) { o.removeFromParent(); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+    for (const o of [...this.marks(), this.lampMesh] as (THREE.Mesh | null)[]) if (o) { o.removeFromParent(); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
     for (const t of this.cracks) t.dispose();
   }
   get active() { return !!this.store; }
-
-  private sound(what: "blow" | "break" | "place" | "deny" | "ring", m: Matter | null, spot: { x: number; y: number; z: number }) {
-    const audio = this.host.audio, at = { pos: new THREE.Vector3(spot.x, spot.y, spot.z) };
-    if (what === "deny") return audio.deny();
-    if (what === "ring") return audio.gather(m ? MATTER[m].item : "mat_iron", at);
-    if (m && MATTER[m].rock > 0.5) return what === "break" ? audio.spent(MATTER[m].item, at) : audio.gather(MATTER[m].item, at);
-    audio.step("dirt", at);
-    if (what !== "blow") audio.gather("mat_fibre", at);
-  }
 
   // ---------------------------------------------------------------- where the player is
   /** Under the ground far enough that nothing on the surface can touch or reach them. */
@@ -324,21 +361,33 @@ export class Digging {
   cameraFloor(x: number, z: number, y: number) { return this.field.near(x, z, 0) ? this.field.floor(x, y, z) : this.field.height(x, z); }
 
   // ---------------------------------------------------------------- aiming
-  private refusal(c: Cell) {
-    const why = this.field.digIssue(c);
-    if (why) return why;
-    return this.field.depth(...c) < 3 && this.host.standing(c[0] + 0.5, c[2] + 0.5) ? "Something is rooted here." : null;
-  }
+  private rooted(c: Cell) { return this.field.depth(...c) < 3 && this.host.standing(c[0] + 0.5, c[2] + 0.5); }
+  private refusal(c: Cell) { return this.field.digIssue(c) ?? (this.rooted(c) ? "Something is rooted here." : null); }
   /** What a swing would do now, or null when it would only be a swing. */
   look(p: Body, eye: number, dir: readonly [number, number, number], pitch: number, power: number): Prompt | null {
-    this.aimed = null;
-    this.refused = false;
+    this.aimed = this.gap = null;
+    this.refused = this.turf = false;
     if (!this.active) return null;
     const under = this.under(p);
+    if (this.level !== null) return this.lookLevel([p.x, eye, p.z], dir, this.level, power);
     // walking about with a pick in hand should not offer to dig up every step of the way
     if (!under && pitch < (power ? 0.38 : 0.75) && !this.field.near(p.x + dir[0] * 2, p.z + dir[2] * 2, 1)) return null;
     const aim = this.field.aim([p.x, eye, p.z], dir, REACH);
-    if (!aim) return null;
+    return aim && this.offer(aim, power, under);
+  }
+  /** While levelling the miner need not aim: whatever is next in front of them is taken. */
+  private lookLevel(eye: readonly [number, number, number], dir: readonly number[], level: number, power: number): Prompt {
+    const f = this.field, may = (c: Cell) => !this.refusal(c), can = (c: Cell) => blow(f.matter(...c)!, power) > 0 && may(c);
+    this.gap = toFill(f, eye, dir, level, (c) => !this.rooted(c));
+    const cut = toCut(f, eye, dir, level, can), turf = cut && can(cut.cell) ? null : toTamp(f, eye, dir, level, may);
+    if (turf) {
+      this.aimed = turf;
+      this.turf = true;
+      return { text: "Beat the turf flat", can: true };
+    }
+    return cut ? this.offer(cut, power, true)! : { text: this.gap ? "Low ground ahead can be filled" : "Level here", can: false };
+  }
+  private offer(aim: Aim, power: number, under: boolean): Prompt | null {
     this.aimed = aim;
     const m = this.field.matter(...aim.cell)!, d = MATTER[m], why = this.refusal(aim.cell);
     this.refused = !!why;
@@ -356,7 +405,13 @@ export class Digging {
   }
   get target() { return this.aimed; }
   /** Nothing is aimed at until `look` finds a block again, so no block is put back where the player was looking earlier. */
-  forget() { this.aimed = null; }
+  forget() { this.aimed = this.gap = null; }
+  /** Holds the ground to the height the miner stands at, or lets it go again. */
+  flatten(p: Body) {
+    if (!this.active) return;
+    this.level = this.level === null ? Math.round(this.stance(p)) : null;
+    if (this.level !== null) this.host.tip("flat");
+  }
 
   // ---------------------------------------------------------------- the blow
   private face(a: Aim) {
@@ -369,6 +424,7 @@ export class Digging {
     const m = this.field.matter(...a.cell);
     if (!m) return;
     const d = MATTER[m], worth = blow(m, power), key = a.cell.join(), at = this.face(a);
+    if (this.turf) return this.tamp(a.cell, at);
     if (!worth || this.waiting(key)) return;
     if (this.wear?.key !== key) this.wear = { key, hits: 0 };
     this.wear.hits += worth;
@@ -376,12 +432,14 @@ export class Digging {
     this.host.dust.burst(chips, at.x, at.y, at.z, 2.4, d.color, 0.7, d.rock > 0.5 ? 0.12 : 0.2, { up: 1.4, grav: 9 });
     if (d.rock > 0.5) this.host.sparks.burst(isOre(m) ? 10 : 4, at.x, at.y, at.z, 3, isOre(m) ? d.color : 0xffe0b0, 0.3, 0.09, { up: 1.5 });
     this.host.shake(d.rock > 0.5 ? 0.07 : 0.03);
-    if (this.wear.hits < d.hits) { this.sound("blow", m, at); return; }
+    const spot = { pos: new THREE.Vector3(at.x, at.y, at.z) };
+    if (this.wear.hits < d.hits) return this.sounds.blow(m, false, spot);
     this.wear = null;
     const was = this.field.change(...a.cell);
     if (!this.field.dig(a.cell)) return;
-    this.sound("break", m, at);
+    this.sounds.blow(m, true, spot);
     this.redraw(a.cell);
+    this.reveal(a.cell, m, p);
     this.listen(a.cell, p, level);
     this.commit(a.cell, was, { tier: d.tier, pick: this.host.tool(), x: a.cell[0] + 0.5, z: a.cell[2] + 0.5, give: { id: d.item, n: d.yield, rubble: !isOre(m) } }, (r) => {
       if (r.got) this.host.floater(`+${r.got} ${d.name}`, at.x, at.y + 0.5, at.z, d.color);
@@ -389,6 +447,29 @@ export class Digging {
       if (r.dropped && !r.got) this.view.leave(a.cell);
       if (isOre(m)) this.host.struck(a.cell[0] + 0.5, a.cell[2] + 0.5);
     });
+  }
+  private tamp(c: Cell, at: { x: number; y: number; z: number }) {
+    const was = this.field.change(...c), m = this.waiting(c.join()) ? null : this.field.tamp(c);
+    if (!m) return;
+    this.sounds.laid(m);
+    this.host.dust.burst(10, at.x, at.y, at.z, 1.6, MATTER[m].color, 0.6, 0.22, { up: 0.6, grav: 5 });
+    this.redraw(c);
+    this.commit(c, was, { tier: 0, x: c[0] + 0.5, z: c[2] + 0.5 });
+  }
+  /** Tells of what has just come to light: a vein, or a hollow behind the rock. */
+  private reveal(c: Cell, was: Matter, p: Body) {
+    const f = this.field, i = Math.floor(p.x), j = Math.floor(p.y + 0.5), l = Math.floor(p.z);
+    const { vein, hollow } = this.finds.after(f, c, was, f.change(i, j, l) === undefined && f.depth(i, j, l) > 1);
+    if (vein) {
+      const { name, color } = MATTER[vein.ore], [x, y, z] = [0, 1, 2].map((k) => (c[k] + vein.at[k]) / 2 + 0.5);
+      this.sounds.find(vein.ore);
+      this.host.sparks.burst(26, x, y, z, 2.2, color, 0.9, 0.1, { up: 1.2, grav: 3 });
+      this.host.floater(`${name} vein`, x, y + 0.3, z, color);
+    }
+    if (hollow) {
+      this.sounds.gust(hollow === "cavern");
+      this.host.say(hollow === "cavern" ? "Cold air pours out. A great hollow lies behind the rock." : "Cold air comes through. The rock is hollow here.");
+    }
   }
   private commit(c: Cell, was: number | undefined, change: Omit<GroundChange, "region" | "save">, done?: (r: GroundResult) => void) {
     const store = this.store, region = regionOf(c);
@@ -434,7 +515,7 @@ export class Digging {
     if (!best) return;
     const dy = best.c[1] + 0.5 - (p.y + 1), dx = best.c[0] + 0.5 - p.x, dz = best.c[2] + 0.5 - p.z;
     const way = Math.abs(dy) > Math.hypot(dx, dz) ? (dy > 0 ? "above you" : "below you") : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? "to the east" : "to the west") : dz > 0 ? "to the north" : "to the south";
-    this.sound("ring", best.m, { x: best.c[0], y: best.c[1], z: best.c[2] });
+    this.sounds.ring(best.m, { pos: new THREE.Vector3(best.c[0], best.c[1], best.c[2]) });
     this.host.say(`The rock rings. ${MATTER[best.m].name} ${way}, ${Math.max(2, Math.round(best.d))} m.`);
   }
 
@@ -453,15 +534,27 @@ export class Digging {
     const all = this.options(), now = this.choice();
     if (!now) return this.host.say("Dig something out first. What you carry can be put back.");
     this.picked = all[(all.indexOf(all.find((o) => o.id === now.id)!) + 1) % all.length].id;
+    this.showT = SHOWN;
+  }
+  /** Where the chosen block would go. While levelling that is the next gap; a lamp always goes where the miner looks. */
+  private spot() { return this.level === null || this.choice()?.id === LAMP_ID ? this.aimed?.before ?? null : this.gap; }
+  /** The button that puts ground back goes down, and one block with it, or is let go. */
+  lay(on: boolean, p?: Body) {
+    this.laying = on;
+    this.layT = LAY_FIRST;
+    this.denied = false;
+    if (on && p) this.place(p);
+    // whoever has just been told why not is not told again four times a second
+    if (this.denied) this.laying = false;
   }
   /** Puts the chosen block where the player is looking. Looking at their own feet, they climb onto it. */
-  place(p: Body, others: readonly Body[]): boolean {
-    const deny = (why: string) => { this.sound("deny", null, p); this.host.say(why); return false; };
+  place(p: Body, quiet = false): boolean {
+    const deny = (why: string) => { if (!quiet) { this.denied = true; this.sounds.deny(); this.host.say(why); } return false; };
     if (!this.store) return false;
-    const a = this.aimed, pick = this.choice();
+    const c = this.spot(), pick = this.choice();
     if (!pick) return deny("You carry nothing to put back.");
-    if (!a?.before) return deny("Look at the ground or a wall to put it there.");
-    const lamp = pick.id === LAMP_ID, c = a.before, [i, j, l] = c;
+    if (!c) return deny(this.level === null ? "Look at the ground or a wall to put it there." : "Nothing ahead lies below the level.");
+    const lamp = pick.id === LAMP_ID, [i, j, l] = c;
     let raise = false;
     // what came out of here is not yet in the save, and may still go back
     if (this.waiting(c.join())) return false;
@@ -470,9 +563,9 @@ export class Digging {
     const why = lamp ? this.field.lampIssue(c) : this.field.placeIssue(c);
     if (why) return deny(why);
     if (!lamp) {
-      if (this.field.depth(i, j, l) < 3 && this.host.standing(i + 0.5, l + 0.5)) return deny("Something is rooted here.");
+      if (this.rooted(c)) return deny("Something is rooted here.");
       const inside = (b: Body, tall: number) => b.x > i - 0.3 && b.x < i + 1.3 && b.z > l - 0.3 && b.z < l + 1.3 && b.y < j + 0.98 && b.y + tall > j + 0.02;
-      if (others.some((o) => inside(o, 1.6))) return deny("Something is in the way.");
+      if (this.host.others().some((o) => inside(o, 1.6))) return deny("Something is in the way.");
       if (inside(p, this.host.tall())) {
         raise = p.x > i && p.x < i + 1 && p.z > l && p.z < l + 1 && j <= p.y + 0.6 && j + 1 > p.y;
         if (!raise || this.field.roof(p.x, p.y + 0.5, p.z, 4) < j + 1 + this.host.tall()) return deny("You are standing there.");
@@ -482,7 +575,9 @@ export class Digging {
     if (lamp) this.field.hang(c); else if (!this.field.place(c, PLACEABLE.get(pick.id)!)) return false;
     // up onto it at once, whatever part of a block the grass came to: more than a stride, so nothing else would lift them
     if (raise) { this.feet = j + 1; this.shown = p.y; this.fall = 0; this.perch = false; }
-    this.sound("place", lamp ? null : PLACEABLE.get(pick.id)!, { x: i + 0.5, y: j + 0.5, z: l + 0.5 });
+    const m = lamp ? null : PLACEABLE.get(pick.id)!;
+    this.sounds.laid(m);
+    if (m) this.host.dust.burst(12, i + 0.5, j + 0.15, l + 0.5, 1.5, MATTER[m].color, 0.55, 0.2, { up: 0.5, grav: 4 });
     this.redraw(c);
     this.commit(c, was, { tier: 0, x: i + 0.5, z: l + 0.5, take: lamp ? LAMP_COST : [[pick.id, 1]] });
     return true;
@@ -523,8 +618,14 @@ export class Digging {
   ashore(p: Body) { return this.active && !this.host.clear(p.x, p.z) && this.climb(p, true); }
 
   // ---------------------------------------------------------------- every frame
-  update(p: Body, playing: boolean, aiming: boolean, t: number, dt: number) {
-    if (!this.active) return;
+  update(p: Body, here: boolean, playing: boolean, aiming: boolean, t: number, dt: number) {
+    if (!playing || !here) this.laying = false;
+    if (!this.active || !here) { this.glow = 0; return; }
+    if (this.laying && (this.layT -= dt) <= 0) {
+      this.layT = LAY_EACH;
+      if (this.choice()) this.place(p, true); else this.laying = false;
+    }
+    this.showT -= dt;
     const under = this.under(p);
     if (!under && !this.field.near(p.x, p.z, 1)) this.way = { x: p.x, y: p.y, z: p.z };
     if (!under && !(this.signsAt && Math.hypot(this.signsAt.x - p.x, this.signsAt.z - p.z) < 8)) {
@@ -543,15 +644,28 @@ export class Digging {
     this.snugT = tight === this.snug ? 0 : this.snugT + dt;
     if (this.snugT > (tight ? 0.12 : 0.4)) { this.snug = tight; this.snugT = 0; }
     this.view.update(p.x, p.y, p.z, this.host.low ? 1 : 2, this.host.low ? 48 : 96);
-    const lamp = this.view.lamp.value, sky = under && !this.field.sky(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) ? 1 : 0;
-    lamp.set(p.x, p.y + 1.7, p.z, lamp.w + (sky * (0.94 + Math.sin(t * 9) * 0.03 + Math.sin(t * 23) * 0.02) - lamp.w) * (1 - Math.exp(-dt * 5)));
+    // lit under a roof, a good way down an open shaft, and at night in anything deeper than a step
+    const night = this.host.night(), deep = this.field.height(p.x, p.z) - p.y;
+    const lit = !under ? 0 : this.field.sky(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) ? Math.max(ease(deep, 2.5, 7) * 0.6, ease(deep, 0.8, 2) * night) : 1;
+    this.glow += (lit - this.glow) * (1 - Math.exp(-dt * 5));
+    this.view.lamp.value.set(p.x, p.y + 1.7, p.z, this.glow * (0.94 + Math.sin(t * 9) * 0.03 + Math.sin(t * 23) * 0.02));
+    this.view.day.value = 1 - night;
     this.dark.visible = under;
     if (under) {
       let low = Infinity;
       for (let n = 0; n < 8; n++) low = Math.min(low, this.field.height(p.x + Math.cos(n * Math.PI / 4) * 30, p.z + Math.sin(n * Math.PI / 4) * 30));
       this.dark.position.set(p.x, Math.min(low - 1, p.y + 30), p.z);
     }
-    const a = playing && aiming ? this.aimed : null, ok = !!a && !this.refusal(a.cell);
+    if (this.level !== null && Math.abs(this.stance(p) - this.level) > LEVEL_FAR) this.level = null;
+    const work = playing && aiming, gap = work && (this.laying || this.showT > 0 || this.level !== null) ? this.spot() : null, what = gap && this.choice();
+    this.ghost.visible = !!what && !this.field.placeIssue(gap!);
+    if (this.ghost.visible) {
+      this.ghost.position.set(gap![0] + 0.5, gap![1] + 0.5, gap![2] + 0.5);
+      this.ghost.material.color.setHex(what!.id === LAMP_ID ? 0xffb050 : MATTER[PLACEABLE.get(what!.id)!].color).lerp(PALE, 0.35);
+    }
+    this.plane.visible = work && this.level !== null;
+    if (this.plane.visible) this.plane.position.set(Math.floor(p.x), this.level! + 0.03, Math.floor(p.z));
+    const a = work ? this.aimed : null, ok = !!a && !this.refusal(a.cell);
     this.outline.visible = !!a;
     this.crack.visible = false;
     if (!a) return;
@@ -573,9 +687,9 @@ export class Digging {
     if (!this.active) return null;
     const under = this.under(p), c = this.choice();
     // on ground that is not to be dug the panel would only stand where the build button belongs
-    if (!under && !(this.aimed && !this.refused && (tool || c))) return null;
+    if (!under && this.level === null && !(this.aimed && !this.refused && (tool || c))) return null;
     const depth = under ? Math.max(1, Math.round(this.field.height(p.x, p.z) - p.y)) : null;
-    return { depth, layer: depth === null ? "" : LAYERS[layerAt(depth)].name, choice: c, choices: this.options().length, canClimb: under };
+    return { depth, layer: depth === null ? "" : LAYERS[layerAt(depth)].name, choice: c, choices: this.options().length, canClimb: under, level: this.level !== null };
   }
 
   private syncLamps() {

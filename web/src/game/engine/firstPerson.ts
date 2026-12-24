@@ -78,6 +78,9 @@ const smooth = (t: number) => THREE.MathUtils.smoothstep(t, 0, 1);
 
 /** Local-only overlay. Borrow geometry/materials from the equipped renderables
  * without moving their sockets or changing the animation seen by peers. */
+/** A miner's lamp: its colour, and where it hangs beside the eye. */
+const LAMP = new THREE.Color(1, 0.74, 0.46), OVERHEAD = new THREE.Vector3(0.35, 0.9, 0.35);
+
 export class FirstPerson {
   private scene = tag(new THREE.Scene(), "actor", "shared");
   private camera = new THREE.PerspectiveCamera(62, 1, .015, 5);
@@ -295,7 +298,8 @@ export class FirstPerson {
     this.reach(this.right, this.armR, 1);
   }
 
-  draw(renderer: THREE.WebGLRenderer, world: THREE.Scene, camera: THREE.Camera, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight) {
+  /** `lamp`: how far a miner's lamp, below ground, stands in for the sky and the sun. */
+  draw(renderer: THREE.WebGLRenderer, world: THREE.Scene, camera: THREE.Camera, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight, lamp = 0) {
     this.scene.environment = world.environment;
     this.scene.environmentIntensity = world.environmentIntensity;
     this.ambient.color.copy(sky.color);
@@ -304,6 +308,15 @@ export class FirstPerson {
     this.key.color.copy(sun.color);
     this.key.intensity = sun.intensity + .5;
     this.key.position.copy(sun.position).sub(sun.target.position).normalize().applyQuaternion(this.inverse.copy(camera.quaternion).invert());
+    if (lamp > 0) {
+      const to = THREE.MathUtils.lerp;
+      this.ambient.color.lerp(LAMP, lamp);
+      this.ambient.intensity = to(this.ambient.intensity, 1.5, lamp);
+      this.key.color.lerp(LAMP, lamp);
+      this.key.intensity = to(this.key.intensity, 1.6, lamp);
+      this.key.position.lerp(OVERHEAD, lamp);
+      this.scene.environmentIntensity *= 1 - lamp * 0.7;
+    }
     // this scene turns with the camera, so the surroundings its metal mirrors have to turn back
     this.scene.environmentRotation.setFromQuaternion(this.inverse.multiply(this.envTurn.setFromEuler(world.environmentRotation)));
     const clear = renderer.autoClear;

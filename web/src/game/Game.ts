@@ -333,7 +333,7 @@ export type Hud = {
 };
 
 export type Press =
-  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed" | "swap" | "workDown" | "workUp" | "putBack" | "nextEarth" | "climbOut";
+  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed" | "swap" | "workDown" | "workUp" | "putBack" | "putBackUp" | "levelGround" | "nextEarth" | "climbOut";
 
 export type GameApi = {
   dispose: () => void;
@@ -658,7 +658,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       encodeAir(true);
       renderer.render(scene, camera);
     }
-    if (atEye && hands && !building) hands.draw(renderer, scene, camera, sun, hemi);
+    if (atEye && hands && !building) hands.draw(renderer, scene, camera, sun, hemi, digging?.glow);
     passCounter.end();
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
@@ -886,6 +886,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return b ? b.groundAt(x, z) : 0;
   }
   let digging: Digging | null = null;
+  /** Far enough down that nothing on the surface can be reached, or matters. */
+  const below = () => P.zone === "over" && !!digging?.deep(P);
   function excavatedFloor(x: number, z: number, feet: number) {
     const cut = world?.terrain.excavation?.field;
     if (cut?.near(x, z)) return cut.floor(x, feet, z);
@@ -1378,6 +1380,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let camSnap = false; // GX-A01 close camera (dev hook)
   let lookT = 10;
   let shake = 0;
+  /** 0 by day, 1 in the dead of night, as the sky is lit just now. */
+  let night = 0;
   let hitStop = 0;
   /** the world slows for a moment after a roll passes through a blow */
   let slowT = 0;
@@ -1405,7 +1409,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stickY = 0;
   const keys = new Set<string>();
   const heldBinding = (action: Binding) => codes(action).some(code => keys.has(code));
-  const releases = new Map<string, "attackUp" | "blockUp" | "workUp">();
+  const releases = new Map<string, Press>();
 
   // projectiles
   const bolts: Projectile[] = [];
@@ -1548,7 +1552,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** names over the people near you, and whatever they are calling out (play/npc-plates.ts) */
   function updateNpcPlates(dt: number) {
     npcLabels.length = 0;
-    if (mode === "play" && world) {
+    if (mode === "play" && world && !below()) {
       for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.hail });
       crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
     }
@@ -2462,6 +2466,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
       count: (id) => countOf(items, id),
       tool: () => equipped(items, "main")?.uid,
+      night: () => night,
+      others: () => mobs.filter((m) => m.zone === P.zone && m.state !== "dead"),
       tall: () => eyeStature + 0.12,
       audio,
       floater: (text, x, y, z, color) => floater(text, x, y, z, "loot").style.setProperty("--lump", `#${color.toString(16).padStart(6, "0")}`),
@@ -4021,6 +4027,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     digSwing = true;
   }
   let digPrompt = false, digSwing = false, working = false;
+  function digs() {
+    if (combatT > 0 || lockOn || !mainWeapon().moveset.includes("pick") || mobs.some((m) => m.alive && m.zone === P.zone && !m.cfg.flees && Math.hypot(m.x - P.x, m.z - P.z) < 9)) return false;
+    nearestInteract();
+    return digPrompt;
+  }
   async function changePlot(action: BuildAction, message?: string) {
     const o = online;
     if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
@@ -5486,7 +5497,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode !== "play" || P.dead || !flags.ember) return;
     if (P.action !== "none") return;
     // blows cannot reach a miner deep in the rock, so fire cannot leave it either
-    if (P.zone === "over" && digging?.deep(P)) return say("No room to cast Ember down here");
+    if (below()) return say("No room to cast Ember down here");
     // MAGE-01: a staff in the main hand makes Ember cheaper and quicker (none: 8 breath, 0.6 s, as before)
     const cast = emberCast(mainWeapon().id);
     if (P.mana < cast.cost) {
@@ -5665,7 +5676,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || mode === "map"));
     if (P.dead || !exposed) return false;
     // nothing on the grass can reach a miner deep below it
-    if (P.zone === "over" && digging?.deep(P)) return false;
+    if (below()) return false;
     // only the boss's own blows are harder in a rematch, not its helpers'
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
     if (P.iframe > 0) {
@@ -6776,7 +6787,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const openAir = !ZONES[P.zone].indoor || openSky || mode === "title";
     post.setDaylight(ZONES[P.zone].indoor && mode !== "title" ? 0 : dayK);
     post.setSun(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, sunSeen && openAir ? profile.shafts * (0.25 + 0.45 * (1 - Math.min(1, sunDir.y * 1.4))) * dayK : 0, sun.color);
-    const night = 1 - dayK;
+    night = 1 - dayK;
     const baseGrade = mode === "title" || mode === "select" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
     nightGrade.tint = 0x9aadd2;
     nightGrade.sat = baseGrade.sat * 0.82;
@@ -6845,7 +6856,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     stage.intensity += ((bossLit ? 60 : 0) - stage.intensity) * Math.min(1, rdt * 2);
     if (litBoss) stage.position.set(litBoss.x, litBoss.y + 6.5, litBoss.z - 1.5);
     // a hand lantern's worth of warm light around the player where there is no sky
-    const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
+    const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : Math.max(night * 0.45, digging?.glow ?? 0);
     // while a boss is being shown, the same light keys it from the camera so it is not a silhouette
     const keyed = introCam > 0.4;
     lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * (cutNow ? 1 : Math.min(1, rdt * 3));
@@ -7050,7 +7061,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.action !== "dodge") {
       let nx = P.x + (P.vx + P.kx) * dt;
       let nz = P.z + (P.vz + P.kz) * dt;
-      if (blockedAt(nx, nz) && !(P.zone === "over" && digging?.deep(P))) {
+      if (blockedAt(nx, nz) && !below()) {
         nx = P.x;
         nz = P.z;
       }
@@ -7064,7 +7075,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const wp = dun.weight.position;
       if (Math.abs(P.z - wp.z) < 1.3 && P.x < wp.x && P.x > wp.x - 1.6 && P.vx > 0.5) weightX = Math.min(9, weightX + P.vx * dt * 0.5);
     }
-    const deep = P.zone === "over" && !!digging?.deep(P);
+    const deep = below();
     const solved = deep ? P : env.col.resolve(P.x, P.z, 0.42, P.y);
     P.x = solved.x;
     P.z = solved.z;
@@ -7707,7 +7718,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       sparks.update(rdt);
       updateTrail(rdt);
       flashes.update(dt);
-      if (P.zone === "over") digging?.update(P, mode === "play" && !P.dead, !riding && !building, wallT(), rdt);
+      digging?.update(P, P.zone === "over", mode === "play" && !P.dead, !riding && !building, wallT(), rdt);
       lootPop.update(dt, P);
       updateCamera(dt, rdt);
       weather.update(rdt, camera.position, wallT());
@@ -7865,9 +7876,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       press(mode === "play" ? "workDown" : "interact");
     }
     if (!building && mode === "play") {
-      if (matches("putBack", e.code)) press("putBack");
-      if (matches("nextEarth", e.code)) press("nextEarth");
-      if (matches("climbOut", e.code)) press("climbOut");
+      for (const act of ["putBack", "nextEarth", "climbOut", "levelGround"] as const) if (matches(act, e.code)) {
+        releases.set(e.code, "putBackUp");
+        press(act);
+      }
     }
     if (!building && mode === "play" && matches("block", e.code)) {
       releases.set(e.code, "blockUp");
@@ -7902,6 +7914,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     releases.clear();
     stickX = stickY = 0;
     working = false;
+    digging?.lay(false);
     P.blocking = false;
     P.holding = false;
     if (P.action === "charge") P.action = "none";
@@ -7950,8 +7963,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "attackDown":
         if (mode !== "play" || P.dead) return;
         if (riding) return dismount();
-        // below ground there is nothing to fight and every blow is for the rock
-        if (P.zone === "over" && digging?.deep(P)) {
+        // below ground there is nothing to fight and every blow is for the rock. So it is on the grass, with a pick over ground it can dig and no foe about
+        if (below() || digs()) {
           working = true;
           return press("interact");
         }
@@ -8024,11 +8037,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "putBack":
         if (mode !== "play" || P.dead || riding || P.zone !== "over" || P.action !== "none" || !digging?.active) return;
         nearestInteract();
-        digging.place(P, mobs.filter((m) => m.zone === P.zone && m.state !== "dead"));
+        digging.lay(true, P);
         push();
         return;
+      case "putBackUp":
+        digging?.lay(false);
+        return;
       case "nextEarth":
-        if (mode === "play" && P.zone === "over" && digging?.active) digging.cycle();
+      case "levelGround":
+        if (mode === "play" && P.zone === "over" && !riding && digging) p === "nextEarth" ? digging.cycle() : digging.flatten(P);
         push();
         return;
       case "climbOut":
@@ -9120,6 +9137,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     tipT = 0.5;
     surveyHere();
     noteZone(P.zone);
+    if (below()) return; // what is on the grass overhead is no news down here
     let seen = false;
     for (const m of mobs) {
       if (!m.alive || m.zone !== P.zone || m.cfg.flees) continue;
@@ -9225,8 +9243,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ gamepad
-  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "workDown", 14: "putBack", 15: "nextEarth", 6: "ember", 12: "heal", 13: "steed", 8: "bag", 11: "lock" };
-  const PAD_UP: Record<number, Press> = { 3: "workUp", 2: "attackUp", 5: "attackUp", 7: "attackUp", 4: "blockUp" };
+  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "workDown", 14: "putBack", 6: "ember", 12: "heal", 13: "steed", 8: "bag", 11: "lock" };
+  const PAD_UP: Record<number, Press> = { 14: "putBackUp", 3: "workUp", 2: "attackUp", 5: "attackUp", 7: "attackUp", 4: "blockUp" };
+  let padAt = 0;
   function pollPad(rdt: number) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let gp: Gamepad | null = null;
@@ -9263,6 +9282,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (on === padHeld.has(i)) continue;
       if (on) padHeld.add(i);
       else padHeld.delete(i);
+      if (i === 15 && !building) {
+        // tapped it changes what is put back; held, it starts and stops levelling
+        if (on) padAt = playTime;
+        else press(playTime - padAt < 0.45 ? "nextEarth" : "levelGround");
+        continue;
+      }
       if (!on) {
         if (PAD_UP[i]) press(PAD_UP[i]);
         continue;

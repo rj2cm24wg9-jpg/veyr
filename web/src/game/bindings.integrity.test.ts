@@ -20,7 +20,7 @@ import {
 // ---------------------------------------------------------------------------
 describe("BINDINGS constant", () => {
   it("has the expected number of actions", () => {
-    assert.equal(Object.keys(BINDINGS).length, 27); // three mining keys: put a block back, change block, climb out
+    assert.equal(Object.keys(BINDINGS).length, 28); // four mining keys: put a block back, change block, climb out, level the ground
   });
 
   it("every entry is a 3-tuple [category, label, codes[]]", () => {

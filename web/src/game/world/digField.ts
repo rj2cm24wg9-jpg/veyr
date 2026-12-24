@@ -2,7 +2,7 @@
  * Ground that can be dug and built in any direction. World-aligned blocks one metre on a side; only blocks
  * somebody changed are stored. How it is drawn lives in engine/digMesh.ts.
  */
-import { MATTER, MATTER_BY_CODE, type Earth, type Matter } from "../data/strata.ts";
+import { isOre, MATTER, MATTER_BY_CODE, type Earth, type Matter } from "../data/strata.ts";
 import { Geology, type Root, type Sign } from "./geology.ts";
 
 export type Cell = readonly [i: number, j: number, l: number];
@@ -168,6 +168,14 @@ export class DigField {
     return true;
   }
 
+  /** Beats turf flat: the same earth, its top now level with its block. */
+  tamp(c: Cell): Earth | null {
+    const m = this.lawn(...c) && !this.digIssue(c) ? this.matter(...c) : null;
+    if (!m || isOre(m)) return null;
+    this.set(c, MATTER[m].code);
+    return m as Earth;
+  }
+
   lampIssue(c: Cell): string | null {
     if (this.change(...c) === LAMP) return "A lamp hangs there already.";
     return this.placeIssue(c);
@@ -206,11 +214,12 @@ export class DigField {
     return null;
   }
 
+  /** Does the grass still stand on this block, which is known to be solid? */
+  private grown(i: number, j: number, l: number) { return this.change(i, j, l) === undefined && this.depth(i, j + 1, l) <= 0 && this.change(i, j + 1, l) === undefined; }
+  /** Is this a block of nature's own turf? */
+  lawn(i: number, j: number, l: number) { return this.grown(i, j, l) && this.solid(i, j, l); }
   /** Where the grass still stands at the top of a column, its exact height; otherwise the top of the block. */
-  private top(i: number, j: number, l: number, x: number, z: number) {
-    const lawn = this.change(i, j, l) === undefined && this.depth(i, j + 1, l) <= 0 && this.change(i, j + 1, l) === undefined;
-    return lawn ? this.height(x, z) : j + 1;
-  }
+  private top(i: number, j: number, l: number, x: number, z: number) { return this.grown(i, j, l) ? this.height(x, z) : j + 1; }
   /** The standing surface under a point for something whose feet are at y. */
   floor(x: number, y: number, z: number) {
     const i = Math.floor(x), l = Math.floor(z), h = this.height(x, z);

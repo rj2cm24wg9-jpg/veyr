@@ -10,14 +10,14 @@ afterEach(() => setLowTierModels(() => false));
 const TALL = 1.85, EYE = 1.72, FRAME = 1 / 60;
 type Height = (x: number, z: number) => number;
 /** Open country well away from anything protected, dug by the real code; only the drawing, the sounds and the save are stood in for. */
-async function miner(height: Height, { pick = 4, bag = 40, root = new THREE.Group(), standing = () => false, clear = (x, z) => ({ x, z }), change }:
-  { pick?: number; bag?: number; root?: THREE.Group; standing?: DigHost["standing"]; clear?: DigHost["clear"]; change?: (c: GroundChange) => Promise<GroundResult> } = {}) {
+async function miner(height: Height, { pick = 4, bag = 40, root = new THREE.Group(), standing = () => false, clear = (x, z) => ({ x, z }), night = () => 0, change }:
+  { night?: () => number; pick?: number; bag?: number | (() => number); root?: THREE.Group; standing?: DigHost["standing"]; clear?: DigHost["clear"]; change?: (c: GroundChange) => Promise<GroundResult> } = {}) {
   const said: string[] = [], sounds: string[] = [], quiet = { burst() {} } as unknown as DigHost["dust"];
   const heard = new Proxy({}, { get: (_, name: string) => () => void sounds.push(name) }) as DigHost["audio"];
   const host = {
     root, ground: { bounds: { minX: -112, maxX: 236, minZ: -72, maxZ: 212 }, waterAt: () => 0, lawnAt: () => ({ color: [0.3, 0.4, 0.2], splat: [1, 0, 0], normal: [0, 1, 0] }), hide() {} },
     heightAt: height, lawnMaterial: new THREE.MeshBasicMaterial(), low: true, groundAt: height, gate: () => false, nodes: [], standing, clear,
-    count: () => bag, tool: () => "the-pick", tall: () => TALL, dust: quiet, sparks: quiet, audio: heard, floater() {}, say: (t: string) => void said.push(t), tip() {}, struck() {}, result() {}, failed() {}, shake() {}, lens() {}, night: () => 0,
+    count: () => (typeof bag === "number" ? bag : bag()), tool: () => "the-pick", tall: () => TALL, others: () => [], dust: quiet, sparks: quiet, audio: heard, floater() {}, say: (t: string) => void said.push(t), tip() {}, struck() {}, result() {}, failed() {}, shake() {}, lens() {}, night,
   } as unknown as DigHost;
   const dig = new Digging(host);
   await dig.open({ load: async () => ({ parts: [], starter: undefined }), change: change ?? (async (c) => ({ items: [], got: c.give?.n ?? 0, dropped: 0 })) }, "test");
@@ -41,7 +41,7 @@ test("a block put down at your own feet lifts you onto it, wherever in a block t
     p.y = height(p.x, p.z);
     look(p, 0, 1.5);
     const cell = dig.target?.before;
-    if (!cell || !dig.place(p, [])) { wrong.push(`${part / 20} slope ${slope}: refused`); continue; }
+    if (!cell || !dig.place(p)) { wrong.push(`${part / 20} slope ${slope}: refused`); continue; }
     go(p, 3);
     if (Math.abs(p.y - (cell[1] + 1)) > 0.02) wrong.push(`${(part / 20).toFixed(2)} slope ${slope} at ${ox},${oz}: feet at ${p.y.toFixed(2)}, block top at ${cell[1] + 1}`);
   }
@@ -145,7 +145,7 @@ test("nothing is put into a hole that is not saved yet, so a refused blow gives 
   breakIt(dig, cell);
   await Promise.resolve();
   at(dig, [-60, 9, 20], cell);
-  assert.equal(dig.place(p, []), false, "not while the blow is on its way");
+  assert.equal(dig.place(p), false, "not while the blow is on its way");
   assert.equal(dig.field.solid(...cell), false);
   waits[0].fail();
   await (dig as unknown as { saving: Promise<void> }).saving;
@@ -155,7 +155,7 @@ test("nothing is put into a hole that is not saved yet, so a refused blow gives 
   waits[1].go();
   await (dig as unknown as { saving: Promise<void> }).saving;
   at(dig, [-60, 9, 20], cell);
-  assert.equal(dig.place(p, []), true, "and once it is saved the hole can be filled");
+  assert.equal(dig.place(p), true, "and once it is saved the hole can be filled");
 });
 
 test("a pit stops whatever walks on the grass; a step down does not, nor does a passage far below", async () => {
@@ -200,4 +200,81 @@ test("on ground that may not be dug, the panel leaves its place to the build but
   const open = await miner(() => 10.7);
   assert.equal(open.look(p, 0, 1.2)?.can, true);
   assert.ok(open.dig.hud(p, true));
+});
+
+/** Frames of the game with somebody standing still, looking at whatever `see` finds. */
+const frames = (dig: Digging, p: Body, seconds: number, see: () => unknown, playing = true, here = true) => { for (let t = 0; t < seconds; t += FRAME) { see(); dig.update(p, here, playing, true, t, FRAME); } };
+
+test("the button held down goes on putting ground back, and stops with the last block, a menu, or the finger", async () => {
+  let left = 6;
+  const { dig, look, said } = await miner(() => 10.7, { bag: () => left, change: async (c) => { if (c.take) left--; return { items: [], got: 0, dropped: 0 }; } });
+  let yaw = 0;
+  const p = { x: -59.5, y: 10.7, z: 20.5 }, see = () => look(p, yaw += 0.03, 0.75), built = () => dig.field.size; // turning about, or there is soon no room
+  see();
+  dig.lay(true, p);
+  assert.equal(built(), 1, "the first at once");
+  frames(dig, p, 0.3, see); await new Promise((go) => setTimeout(go));
+  assert.equal(built(), 1, "a tap is one block");
+  for (let n = 0; n < 40; n++) { frames(dig, p, 0.05, see); await new Promise((go) => setTimeout(go)); }
+  assert.ok(built() >= 4 && built() <= 6, `${built()} blocks`);
+  const n = built();
+  dig.lay(false);
+  frames(dig, p, 1, see);
+  assert.equal(built(), n, "let go");
+  see(); dig.lay(true, p); frames(dig, p, 0.1, see, false); await new Promise((go) => setTimeout(go));
+  const m = built();
+  frames(dig, p, 1, see);
+  assert.equal(built(), m, "a menu lets go of it too");
+  left = 0;
+  see(); dig.lay(true, p);
+  frames(dig, p, 1, see);
+  assert.equal(built(), m);
+  assert.equal(said.filter((s) => s === "You carry nothing to put back.").length, 1, "told once, not four times a second");
+});
+
+test("levelling flattens uneven ground by holding two buttons, and what is beaten flat costs and gives nothing", async () => {
+  const paid: GroundChange[] = [], height: Height = (x, z) => 10.6 + (x + 59.5) * 0.35 + Math.sin(z * 1.3) * 0.2;
+  const { dig, look } = await miner(height, { change: async (c) => { paid.push(c); return { items: [], got: c.give?.n ?? 0, dropped: 0 }; } });
+  const p = { x: -59.5, y: height(-59.5, 20.5), z: 20.5 };
+  look(p, 0, 0.9);
+  dig.flatten(p);
+  assert.equal(dig.hud(p, true)?.level, true);
+  for (let turn = 0; turn < 24; turn++) for (let n = 0; n < 40; n++) {
+    const offer = look(p, turn * Math.PI / 6, 0.9);
+    if (offer?.can) { for (let k = 0; k < 4 && dig.target; k++) dig.strike(p, 4, 1); }
+    dig.lay(true, p); dig.lay(false);
+    await (dig as unknown as { saving: Promise<void> }).saving;
+  }
+  const off: string[] = [];
+  for (let i = -62; i < -57; i++) for (let l = 18; l < 23; l++) {
+    const d = dig.field.floor(i + 0.5, 11.5, l + 0.5) - 11;
+    if (Math.hypot(i + 60, l - 20) < 2.3 && Math.abs(d) > 0.1) off.push(`${i},${l}: ${d.toFixed(2)}`);
+  }
+  assert.deepEqual(off, []);
+  const beaten = paid.filter((c) => !c.give && !c.take).length;
+  assert.ok(beaten > 3 && paid.some((c) => c.give) && paid.some((c) => c.take), `${beaten} beaten of ${paid.length}`);
+  // whoever leaves the level behind has let it go
+  p.y = 20;
+  frames(dig, p, 0.1, () => {});
+  assert.equal((dig as unknown as { level: number | null }).level, null);
+});
+
+test("the miner's lamp is lit where the sky does not reach, and at night in anything deeper than a step", async () => {
+  let dark = 0;
+  const { dig } = await miner(() => 10, { night: () => dark });
+  const glow = (y: number, here = true) => { frames(dig, { x: -59.5, y, z: 20.5 }, 3, () => {}, true, here); return Math.round(dig.glow * 100) / 100; };
+  for (let j = 9; j > 0; j--) dig.field.dig([-60, j, 20]);
+  assert.equal(glow(10), 0);
+  assert.equal(glow(8), 0, "two metres down by day the sun does it");
+  assert.equal(glow(1), 0.6, "far down an open shaft");
+  dark = 1;
+  assert.equal(glow(10), 0, "not on the grass, even at night");
+  assert.equal(glow(8), 1);
+  dark = 0;
+  dig.field.place([-60, 6, 20], "stone");
+  assert.equal(glow(1), 1, "under a roof");
+  assert.equal(glow(1, false), 0, "and out in any other land");
+  glow(1);
+  dig.close();
+  assert.equal(dig.glow, 0);
 });

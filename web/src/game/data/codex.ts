@@ -164,6 +164,7 @@ export const TIPS: Record<string, string> = {
   vein: "Ore at the surface is the top of a vein. Dig beside it and follow it down.",
   iron: "An Iron Pick takes iron to make. The first iron gives to Cookie's Pickaxe, won in the castle.",
   under: "Climb out takes you back to the grass. A lamp is wood and fibre, and dug ground makes a step.",
+  flat: "Levelling holds the height you stand at. Keep digging to cut what is above it, and keep putting back to fill what is below.",
   shrine: "Shrines heal you, set where you wake, and let you travel between them.",
   station: "Benches, forges and pots craft gear from what you gather. Open the bag beside one.",
   level: "Each level raises health and stamina. The journal lists your quests, bestiary and deeds.",

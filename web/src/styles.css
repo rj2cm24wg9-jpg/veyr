@@ -1043,7 +1043,8 @@ input {
 .vm-mining p span { opacity: 0.8; }
 .vm-mining div { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (pointer: coarse) { .vm-mining kbd { display: none; } }
-.vm-mining button { display: flex; align-items: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 10px; }
+.vm-mining button { display: flex; align-items: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 10px; touch-action: none; }
+.vm-mining button[aria-pressed="true"] { background: #6a4a22; border-color: #e6bd74; color: #fff1d2; }
 .vm-builder {
   position: absolute;
   left: calc(16px + var(--sal));

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBindings } from "./bindings.ts";
+import { codes, parseBindings } from "./bindings.ts";
 import { aimScore, eyeHeight, pitchLimit, sanitize, shoulderLook, shoulderTilt } from "./perspective.ts";
 
 test("view preferences default to third person and reject corrupt storage", () => {
@@ -41,6 +41,9 @@ test("a pre-existing V shortcut survives camera binding migration", () => {
   assert.equal(migrated.attack, "KeyV");
   assert.equal(migrated.block, "KeyC");
   assert.equal(migrated.perspective, "KeyN");
+  // the keys that came later make way for it, and no two actions of the field share one
+  const taken = (["attack", "block", "perspective", "putBack", "nextEarth", "climbOut", "levelGround"] as const).map((a) => codes(a, migrated)[0]);
+  assert.equal(new Set(taken).size, taken.length, taken.join());
 });
 
 test("camera slider ranges derive from the sanitize clamps", async () => {

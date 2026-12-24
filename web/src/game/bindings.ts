@@ -14,9 +14,10 @@ export const BINDINGS = {
   lockLeft: ["Combat", "Previous target", ["KeyZ"]],
   lockRight: ["Combat", "Next target", ["KeyX"]],
   interact: ["Interaction", "Interact (hold to mine)", ["KeyE"]],
-  putBack: ["Mining", "Put a block back", ["KeyC"]],
+  putBack: ["Mining", "Put a block back (hold)", ["KeyC"]],
   nextEarth: ["Mining", "Change what to put back", ["KeyY"]],
   climbOut: ["Mining", "Climb out", ["KeyL"]],
+  levelGround: ["Mining", "Level the ground", ["KeyN"]],
   bag: ["Inventory", "Bag", ["KeyI", "Tab"]],
   perspective: ["Camera and menus", "Switch perspective", ["KeyV"]],
   map: ["Camera and menus", "Map", ["KeyM"]],
@@ -32,7 +33,7 @@ export type Binding = keyof typeof BINDINGS;
 export const actions = Object.keys(BINDINGS) as Binding[];
 export type Overrides = Partial<Record<Binding, string>>;
 const buildOnly = new Set<Binding>(["rotate", "salvage", "place", "next", "previous"]);
-const playOnly = new Set<Binding>(["attack", "block", "ember", "lock", "lockLeft", "lockRight", "interact", "putBack", "nextEarth", "climbOut"]);
+const playOnly = new Set<Binding>(["attack", "block", "ember", "lock", "lockLeft", "lockRight", "interact", "putBack", "nextEarth", "climbOut", "levelGround"]);
 const storageKey = "veyrmarch.bindings";
 let overrides: Overrides = {};
 
@@ -70,12 +71,13 @@ export function parseBindings(value: string | null): Overrides {
       const code = (parsed as Overrides)[action];
       return typeof code === "string" ? [[action, code]] : [];
     })) as Overrides;
-    // V, and later C, Y and L, used to be free. Keep an existing player's own
+    // V, and later C, Y, L and N, used to be free. Keep an existing player's own
     // binding there and give the newer action a spare key instead.
-    for (const action of ["perspective", "putBack", "nextEarth", "climbOut"] as const) {
+    for (const action of ["perspective", "putBack", "nextEarth", "climbOut", "levelGround"] as const) {
       if (next[action] || !Object.values(next).includes(BINDINGS[action][2][0])) continue;
       const spare = ["KeyC", "KeyN", "KeyU", "KeyY", "KeyL", "KeyO", "KeyP"].find(code =>
-        !bindingIssue(action, code, next));
+        // the newest of them gives up its own key to any that came before it
+        !bindingIssue(action, code, action === "levelGround" ? next : { levelGround: "-", ...next }));
       if (spare) next[action] = spare;
     }
     let invalid: Binding[];

@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { lowTier } from "../../engine/lowTier";
+import { bouldersOf, bushesOf, logsOf, stand, stumpsOf } from "../../look/grove";
+import { ridges } from "../../look/horizon";
+import { Woodland } from "../../look/woodland";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -1399,18 +1403,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ far horizon: fogged hills all round, a white tooth north
   {
     const parts: THREE.BufferGeometry[] = [];
-    const fr = rng(57);
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * Math.PI * 2;
-      const d = 280 + fr() * 70;
-      const x = Math.cos(a) * d;
-      const z = Math.sin(a) * d;
-      if (z < -120 && Math.abs(x) < 220) continue; // the Mire stays flat
-      const g = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-      g.scale(60 + fr() * 50, 22 + fr() * 26 + (z > 100 ? 18 : 0), 60 + fr() * 50);
-      g.translate(W(x), -6, z);
-      parts.push(tint(g, z > 80 ? 0x24301e : 0x3a4a2c));
-    }
+    parts.push(ridges(X, 0, [
+      { far: 350, high: 58, tooth: 5.6, color: new THREE.Color(0x4a5a44), seed: 6 },
+      { far: 285, high: 34, tooth: 4.4, color: new THREE.Color(0x34462a), seed: 5 },
+    ], (x, z) => z < -120 && Math.abs(x - X) < 220)); // the Mire stays flat
     const mtn = new THREE.ConeGeometry(240, 300, 24, 4);
     mtn.translate(W(-60), 150 - 100, 1100);
     parts.push(tint(mtn, 0xc8ccd4));
@@ -1437,7 +1433,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   }
 
   const scatters: Cullable[] = [];
-  const forest = new ChunkBatch(96, 170);
+  const low = lowTier();
+  const forest = low ? new ChunkBatch(96, 170) : new Woodland(96, 340);
   const clutter = new ChunkBatch(64, 110);
   clutter.cat = "prop";
   const wheatSet = new Scatter([{ geo: wheatGeo(), mat: M.wheat }], 64, 130);
@@ -1449,12 +1446,13 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   for (const k of ["oak", "beech", "pine", "young"] as TreeKind[]) trees[k] = [0, 1].map((v) => treeGeo(k, v + 21));
   const sway = (k: TreeKind) => ({ from: k === "pine" ? 6 : k === "young" ? 2 : 5, scale: 10 });
   const radiusOf = (k: TreeKind) => (k === "oak" ? 0.7 : k === "pine" ? 0.4 : k === "beech" ? 0.3 : 0.2);
-  const hedgeG = bushGeo(91, 1.2, true);
-  const bushGs = [bushGeo(5, 1, true), bushGeo(6, 1, true)];
+  const hedgeG = low ? bushGeo(91, 1.2, true) : stand(bushesOf(1.2));
+  const bushGs = low ? [bushGeo(5, 1, true), bushGeo(6, 1, true)] : [stand(bushesOf()), stand(bushesOf())];
   const rocks = [rockGeo(3), rockGeo(4)];
   const rocksFar = [rockGeo(3, true, 0x8a847a, 1), rockGeo(4, true, 0x8a847a, 1)]; // PERF-04: far clutter chunks on Low
   const logG = logGeo(4, 0.36);
   const stumpG = stumpGeo(0.45, 0.5);
+  const boulder = low ? null : stand(bouldersOf()), fallen = low ? logG : stand(logsOf(4, 0.36)), felled = low ? stumpG : stand(stumpsOf(0.45, 0.5));
   const marigold = flowerGeo(77);
   tint(marigold, (_x, y) => (y > 0.15 ? new THREE.Color(0xe88a2a) : new THREE.Color(0x4e5e34)));
   const wild = flowerGeo(13);
@@ -1531,14 +1529,16 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     const roll2 = r();
     if (roll2 < 0.012 && clearOf(x, z)) {
       const sc = 0.4 + r() * 0.8;
-      clutter.add("flat", M.clutter, rocks[i % 2], W(x), y - 0.1 * sc, z, r() * 6, sc, sc * (0.7 + r() * 0.5), false, undefined, rocksFar[i % 2]);
+      if (boulder) forest.add("leaf", M.foliage, boulder, W(x), y - 0.1 * sc, z, r() * 6, sc, sc * (0.7 + r() * 0.5));
+      else clutter.add("flat", M.clutter, rocks[i % 2], W(x), y - 0.1 * sc, z, r() * 6, sc, sc * (0.7 + r() * 0.5), false, undefined, rocksFar[i % 2]);
       if (sc > 0.85) col.circle(W(x), z, sc * 0.7);
     } else if (roll2 < 0.02) {
       clutter.add("flat", M.clutter, wild, W(x), y, z, r() * 6, 0.9 + r() * 0.5, undefined, false, undefined, null);
     } else if (roll2 < 0.026 && clearOf(x, z)) {
       forest.add("leaf", M.foliage, bushGs[i % 2], W(x), y - 0.15, z, r() * 6, 0.6 + r() * 0.6, 0.6 + r() * 0.5, false, { from: 0.2, scale: 5 });
     } else if (roll2 < 0.0275 && clearOf(x, z) && rd > 8) {
-      clutter.add("flat", M.clutter, roll2 < 0.027 ? logG : stumpG, W(x), y + 0.15, z, r() * 6, 0.7 + r() * 0.5);
+      if (boulder) forest.add("leaf", M.foliage, roll2 < 0.027 ? fallen : felled, W(x), y + (roll2 < 0.027 ? 0.15 : 0), z, r() * 6, 0.7 + r() * 0.5);
+      else clutter.add("flat", M.clutter, roll2 < 0.027 ? logG : stumpG, W(x), y + 0.15, z, r() * 6, 0.7 + r() * 0.5);
     }
   }
   // the wheat: a jittered grid over every wheat plot

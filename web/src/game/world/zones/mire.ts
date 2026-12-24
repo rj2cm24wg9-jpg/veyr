@@ -1,5 +1,8 @@
 import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
+import { lowTier } from "../../engine/lowTier";
+import { bouldersOf, logsOf, snagsOf, stand, stumpsOf } from "../../look/grove";
+import { Woodland } from "../../look/woodland";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { watery, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
@@ -1094,17 +1097,18 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ dead trees, reeds, logs, lilies
   const scatters: Cullable[] = [];
-  const forest = new ChunkBatch(64, 110);
+  const low = lowTier();
+  const forest = low ? new ChunkBatch(64, 110) : new Woodland(64, 200);
   const clutter = new ChunkBatch(64, 80);
   clutter.cat = "prop";
   scatters.push(forest, clutter);
   const deadTrees = [1, 2, 3].map((v) => {
     const t = treeGeo("oak", v + 300);
-    return { geo: darken(t.trunk, 0.52, 0.55, 0.5), r: t.radius };
+    return { geo: low ? darken(t.trunk, 0.52, 0.55, 0.5) : stand(snagsOf(v, t.height * 0.8, t.radius), [1, 1, 1, 0.62]), r: t.radius };
   });
   const deadSnag = (() => {
     const t = treeGeo("pine", 311);
-    return { geo: darken(t.trunk, 0.45, 0.48, 0.44), r: t.radius };
+    return { geo: low ? darken(t.trunk, 0.45, 0.48, 0.44) : stand(snagsOf(9, t.height * 0.85, t.radius), [1, 1, 1, 0.55]), r: t.radius };
   })();
   const huts = HUTS.map((h) => ({ x: h.x, z: h.z }));
   const clearOf = (x: number, z: number, pad: number) => {
@@ -1191,6 +1195,10 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   const logG = logGeo(5, 0.36);
   const stumpG = stumpGeo(0.5, 0.6);
   const mushG = mushroomGeo(17);
+  const grown = low ? null : { rock: stand(bouldersOf(true, 0x5a564c)), log: stand(logsOf(5, 0.36), [1, 1, 1, 0.7]), stump: stand(stumpsOf(0.5, 0.6), [1, 1, 1, 0.7]) };
+  /** Low keeps its floor in chunks of its own; above that it stands with the trees (look/woodland.ts) */
+  const lay = (g: THREE.BufferGeometry, better: THREE.BufferGeometry | undefined, x: number, y: number, z: number, ry: number, sc: number, sy = sc) =>
+    better ? forest.add("dead", M.foliage, better, x, y, z, ry, sc, sy) : clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy);
   for (let i = 0; i < 16000; i++) {
     const x = B.minX + 2 + r() * (B.maxX - B.minX - 4);
     const z = B.minZ + 2 + r() * (B.maxZ - B.minZ - 4);
@@ -1221,14 +1229,14 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     if (roll > 0.995 && !clearOf(x, z, 1)) {
       const ry = r() * Math.PI;
       const mouth = onCaveMouth("mire", x, z, 1);
-      if (!mouth) clutter.add("flat", M.clutter, logG, X + x, Math.max(h, WATER - 0.2) + 0.1, z, ry, 1);
+      if (!mouth) lay(logG, grown?.log, X + x, Math.max(h, WATER - 0.2) + 0.1, z, ry, 1);
       if (h > DEEP && !mouth) for (const t of [-1, 0, 1]) col.circle(X + x + Math.cos(ry) * 1.6 * t, z - Math.sin(ry) * 1.6 * t, 0.42);
     } else if (roll > 0.99 && !clearOf(x, z, 0)) {
-      clutter.add("flat", M.clutter, stumpG, X + x, h - 0.1, z, r() * 6, 0.7 + r() * 0.6);
+      lay(stumpG, grown?.stump, X + x, h - 0.1, z, r() * 6, 0.7 + r() * 0.6);
     } else if (roll > 0.985 && h > -0.3) {
       const roll3 = 0.4 + r() * 0.8;
       const sc = onCaveMouth("mire", x, z) ? Math.min(0.5, roll3) : roll3;
-      clutter.add("flat", M.clutter, rockGeos[i % 3], X + x, h - 0.15 * sc, z, r() * 6, sc, sc * (0.6 + r() * 0.4));
+      lay(rockGeos[i % 3], grown?.rock, X + x, h - 0.15 * sc, z, r() * 6, sc, sc * (0.6 + r() * 0.4));
       if (sc > 0.85 && !clearOf(x, z, 0)) col.circle(X + x, z, sc * 0.7);
     } else if (roll > 0.98 && h > 0) {
       clutter.add("flat", M.clutter, mushG, X + x, h, z, r() * 6, 1 + r() * 0.8);

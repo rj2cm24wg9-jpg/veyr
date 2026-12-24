@@ -1,5 +1,8 @@
 import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
+import { lowTier } from "../../engine/lowTier";
+import { bouldersOf, bushesOf, kinOf, logsOf, snagsOf, stand, stumpsOf } from "../../look/grove";
+import { Woodland } from "../../look/woodland";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { Batch, ChunkBatch, Scatter, boxUV, bushGeo, fernGeo, grassGeo, logGeo, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
@@ -843,20 +846,24 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ Blackwood: pines and oaks
   const scatters: Cullable[] = [];
-  const forest = new ChunkBatch(64, 140);
+  const low = lowTier();
+  const forest = low ? new ChunkBatch(64, 140) : new Woodland(64, 260);
   const clutter = new ChunkBatch(64, 100);
   clutter.cat = "prop";
   scatters.push(forest, clutter);
   const pines = [1, 2, 3].map((v) => {
     const t = treeGeo("pine", v + 40);
+    if (!low) return { geo: stand(kinOf("pine"), [0.62, 0.7, 0.68, 0.7], true), far: undefined, r: t.radius };
     return { geo: darken(t.whole, 0.52, 0.6, 0.58), far: darken(t.far, 0.52, 0.6, 0.58), r: t.radius };
   });
   const oaks = [1, 2].map((v) => {
     const t = treeGeo("oak", v + 60);
+    if (!low) return { geo: stand(kinOf("oak"), [0.7, 0.74, 0.62, 0.75]), far: undefined, r: t.radius };
     return { geo: darken(t.whole, 0.6, 0.64, 0.52), far: darken(t.far, 0.6, 0.64, 0.52), r: t.radius };
   });
   const deadPine = (() => {
     const t = treeGeo("pine", 77);
+    if (!low) return { geo: stand(snagsOf(5, t.height * 0.8, t.radius), [1, 1, 1, 0.85]), r: t.radius };
     // keep only the trunk: a grey dead snag
     return { geo: darken(t.trunk, 0.7, 0.7, 0.72), r: t.radius };
   })();
@@ -923,14 +930,16 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
   }
   const fernSet = new Scatter([{ geo: fernG, mat: M.fern }], 64, 75);
   scatters.push(fernSet);
-  const bushGeos = [0, 1].map((i) => darken(bushGeo(i + 13, 1, true), 0.55, 0.62, 0.52));
+  const bushGeos = [0, 1].map((i) => (low ? darken(bushGeo(i + 13, 1, true), 0.55, 0.62, 0.52) : stand(bushesOf(), [0.65, 0.72, 0.62, 0.8])));
   const rockGeos = [0, 1, 2].map((i) => rockOf(i, true, 0.68));
   const logBig = logGeo(7, 0.5);
   const logSmall = logGeo(4, 0.34);
   const stumpG = stumpGeo(0.55, 0.7);
   const mushG = mushroomGeo(7);
+  const boulder = low ? null : stand(bouldersOf(true, 0x7a756b));
+  const grown = new Map<THREE.BufferGeometry, THREE.BufferGeometry>(boulder ? [...rockGeos.map((g) => [g, boulder] as const), [logBig, stand(logsOf(7, 0.5), [1, 1, 1, 0.8])], [logSmall, stand(logsOf(4, 0.34), [1, 1, 1, 0.8])], [stumpG, stand(stumpsOf(0.55, 0.7), [1, 1, 1, 0.8])]] : []);
   const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) =>
-    clutter.add("flat", M.clutter, g, X + x, y, z, ry, sc, sy, false, undefined, g === mushG ? null : undefined); // PERF-04: no mushrooms in far chunks on Low
+    grown.has(g) ? forest.add("leaf", M.foliage, grown.get(g)!, X + x, y, z, ry, sc, sy) : clutter.add("flat", M.clutter, g, X + x, y, z, ry, sc, sy, false, undefined, g === mushG ? null : undefined); // PERF-04: no mushrooms in far chunks on Low
   const near = (x: number, z: number) => Math.min(trackDist(x, z), trailDist(x, z) + 1.4);
   for (let i = 0; i < 6500; i++) {
     const x = B.minX + 2 + r() * (B.maxX - B.minX - 4);

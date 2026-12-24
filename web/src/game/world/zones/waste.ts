@@ -1,5 +1,8 @@
 import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
+import { lowTier } from "../../engine/lowTier";
+import { bouldersOf, snagsOf, stand } from "../../look/grove";
+import { Woodland } from "../../look/woodland";
 import { tag } from "../../engine/tag";
 import { CACHE_DEFS } from "../../data/world.ts";
 import { ZONES } from "../../data/zones.ts";
@@ -94,14 +97,22 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   // nothing stands before a cave's mouth; the dice still roll, so everything else keeps its place
   const nowhere: Ctx = { ...ctx, batch: new Batch() };
   // ------------------------------------------------------------ dead trees and grey rock
-  const trunks = [0, 1, 2, 3, 4, 5].map((i) => tint(treeGeo(i % 2 ? "oak" : "beech", 300 + i).trunk, 0x6a645c));
+  // above Low they stand in one batch with their own bark and stone (look/woodland.ts)
+  const wood = lowTier() ? null : new Woodland(64, 260);
+  const trunks = wood ? [] : [0, 1, 2, 3, 4, 5].map((i) => tint(treeGeo(i % 2 ? "oak" : "beech", 300 + i).trunk, 0x6a645c));
+  const dead = stand([...(wood ? [...snagsOf(20, 12, 0.5), ...snagsOf(21, 9, 0.4), ...snagsOf(22, 14, 0.56)] : [[new THREE.BufferGeometry()]])], [1, 1, 1, 0.8]);
+  const boulder = wood && stand(bouldersOf(false, 0x77736b));
   for (let i = 0; i < 90; i++) {
     const x = (r() - 0.5) * (B.maxX - B.minX - 20);
     const z = B.minZ + 10 + r() * (B.maxZ - B.minZ - 30);
     if (busy(x, z) || Math.abs(z - riverZ(x)) < 9) continue;
     const s = 0.6 + r() * 0.5;
     const mouth = onCaveMouth("waste", x, z, 1);
-    put(mouth ? nowhere : ctx, "bark", trunks[i % trunks.length].clone(), F(x, z, r() * 6, H(x, z) - 0.2), 0, 0, 0, (r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2, 0xffffff);
+    if (wood) {
+      const turn = r() * 6;
+      r(); r(); // the tilt Low gives its trunks: the dice must fall the same on every tier
+      if (!mouth) wood.add("dead", M.foliage, dead, X + x, H(x, z) - 0.2, z, turn, s * 1.15);
+    } else put(mouth ? nowhere : ctx, "bark", trunks[i % trunks.length].clone(), F(x, z, r() * 6, H(x, z) - 0.2), 0, 0, 0, (r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2, 0xffffff);
     if (!mouth) col.circle(X + x, z, 0.5 * s + 0.2);
   }
   for (let i = 0; i < 120; i++) {
@@ -110,9 +121,14 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     if (busy(x, z, -2)) continue;
     const s = 0.5 + r() * 1.8;
     const mouth = onCaveMouth("waste", x, z, 1);
-    put(mouth ? nowhere : ctx, "flat", rockGeo(i * 13 + 5, false, 0x77736b).scale(s, s * 0.7, s), F(x, z, r() * 6, H(x, z) - 0.25 * s), 0, 0, 0, 0, 0, 0, 0xffffff);
+    if (wood) {
+      const turn = r() * 6;
+      if (!mouth) wood.add("dead", M.foliage, boulder!, X + x, H(x, z) - 0.25 * s, z, turn, s, s * 0.75);
+    } else put(mouth ? nowhere : ctx, "flat", rockGeo(i * 13 + 5, false, 0x77736b).scale(s, s * 0.7, s), F(x, z, r() * 6, H(x, z) - 0.25 * s), 0, 0, 0, 0, 0, 0, 0xffffff);
     if (s > 1 && !mouth) col.circle(X + x, z, s * 0.7);
   }
+
+  wood?.build(root);
 
   // ------------------------------------------------------------ the field of the fallen: bones, cairns, broken spears, toppled columns
   const BONE = 0xd9d0b8;
@@ -421,6 +437,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     npcs: WASTE_NPCS,
     update,
     fog: { color: 0x7c6a56, density: 0.0085 },
+    scatters: wood ? [wood] : [],
     sky: { zen: 0x4a4650, hor: 0xa08a78, sun: 0xffc9a0, dim: 0.8, mix: 0.82 },
   };
 }

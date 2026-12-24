@@ -1,4 +1,6 @@
+import { paintLeaves, type LeafKind } from "../look/leaves.ts";
 import * as THREE from "three";
+import { lowTier } from "./lowTier.ts";
 import { rng, type Rand } from "./noise.ts";
 
 /**
@@ -317,7 +319,7 @@ export const barkTex = (pale = false) =>
 
 /** A cluster of leaves on transparent ground, for alpha-tested foliage cards. */
 export const leafTex = (kind: "oak" | "beech" | "pine" | "bush" = "oak") =>
-  make("leaf_" + kind, 256, 256, (g, w, h, r) => paintLeaves(g, w, h, r, kind), { repeat: false });
+  make("leaf_" + kind, 256, 256, (g, _w, _h, r) => paintLeaves(g, r, kind), { repeat: false });
 
 /** Below this alpha a leaf texel is cut away; the same number as `alphaTest` on the foliage material. */
 export const FOLIAGE_CUTOFF = 0.45;
@@ -424,21 +426,23 @@ function blur(a: Float32Array, t: number) {
 }
 
 /** All foliage in one texture: oak, beech, pine, bush quadrants, plus a solid patch that trunks sample. */
-const foliagePaint = () =>
-  make("foliage", 512, 512, (g, w, h, r) => {
+const foliagePaint = (size = lowTier() ? 512 : 1024) =>
+  make("foliage", size, size, (g, w, h, r) => {
     g.clearRect(0, 0, w, h);
-    const quads: [string, number, number][] = [["oak", 0, 256], ["beech", 256, 256], ["pine", 0, 0], ["bush", 256, 0]];
+    const half = w / 2, patch = (w * 12) / 512;
+    const quads: [LeafKind, number, number][] = [["oak", 0, half], ["beech", half, half], ["pine", 0, 0], ["bush", half, 0]];
     for (const [k, x, y] of quads) {
       g.save();
       g.translate(x, y);
       g.beginPath();
-      g.rect(0, 0, 256, 256);
+      g.rect(0, 0, half, half);
       g.clip();
-      paintLeaves(g, 256, 256, r, k as "oak");
+      g.scale(half / 256, half / 256);
+      paintLeaves(g, r, k);
       g.restore();
     }
     g.fillStyle = "rgb(214,206,194)";
-    g.fillRect(0, h - 12, 12, 12);
+    g.fillRect(0, h - patch, patch, patch);
   }, { repeat: false });
 
 let foliageMap: THREE.Texture | undefined;
@@ -462,42 +466,6 @@ export function foliageFrom(painted: THREE.Texture): THREE.Texture {
   t.anisotropy = painted.anisotropy;
   t.needsUpdate = true;
   return t;
-}
-
-function paintLeaves(g: CanvasRenderingContext2D, w: number, h: number, r: Rand, kind: "oak" | "beech" | "pine" | "bush") {
-  {
-    const palettes: Record<string, number[][]> = {
-      oak: [[96, 120, 58], [124, 144, 68], [150, 160, 76], [82, 104, 50], [172, 168, 84]],
-      beech: [[138, 156, 72], [164, 176, 84], [118, 138, 62], [188, 184, 96]],
-      pine: [[62, 86, 58], [78, 104, 66], [52, 74, 52], [96, 116, 72]],
-      bush: [[92, 116, 56], [114, 136, 64], [80, 98, 50], [140, 150, 74]],
-    };
-    const pal = palettes[kind];
-    const cx = w / 2;
-    const cy = h / 2;
-    const count = kind === "pine" ? 420 : 300;
-    for (let i = 0; i < count; i++) {
-      const a = r() * Math.PI * 2;
-      const rad = Math.sqrt(r()) * (w * 0.46);
-      const x = cx + Math.cos(a) * rad;
-      const y = cy + Math.sin(a) * rad;
-      const c = pal[Math.floor(r() * pal.length)];
-      const shade = 0.75 + (1 - (y / h)) * 0.4 + r() * 0.1;
-      g.fillStyle = rgb(c[0] * shade, c[1] * shade, c[2] * shade);
-      g.save();
-      g.translate(x, y);
-      g.rotate(a + (r() - 0.5));
-      if (kind === "pine") {
-        g.fillRect(-1, -9, 2.2, 18);
-      } else {
-        const s = kind === "beech" ? 8 : 9;
-        g.beginPath();
-        g.ellipse(0, 0, s * (0.6 + r() * 0.5), s * 0.42, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.restore();
-    }
-  }
 }
 
 export const fernTex = () =>

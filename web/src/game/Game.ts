@@ -1584,7 +1584,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     const list: { id: number; x: number; y: number; z: number; hp: number; max: number; reel: boolean }[] = [];
     // a foe that has just fallen keeps its bar for a moment, so the killing blow is seen to empty it
     const barred = (m: Mob) => m.hp < m.max && m.zone === P.zone && (m.alive || (m.deadT < 0.45 && bars.has(m.id)));
-    if (mode === "play") {
+    if (mode === "play" && !below()) {
       for (const m of mobs) if (barred(m) && m.distTo(P.x, P.z) < 26) list.push({ id: m.id, x: m.x, y: m.y + m.cfg.height + 0.5, z: m.z, hp: m.hp, max: m.max, reel: m.state === "stagger" });
       for (const m of allAdds()) if (barred(m)) list.push({ id: m.id, x: m.x, y: m.y + m.cfg.height + 0.5, z: m.z, hp: m.hp, max: m.max, reel: m.state === "stagger" });
     }

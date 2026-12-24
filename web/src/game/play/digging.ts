@@ -26,6 +26,8 @@ const GRAVITY = 22;
 const LAY_FIRST = 0.36, LAY_EACH = 0.26;
 /** How long the block about to be put down is shown after another has been chosen. */
 const SHOWN = 2.5;
+/** How long the panel outlasts the last ground worth working, so that its buttons do not come and go under a thumb. */
+const LINGER = 0.8;
 /** A level is let go by whoever climbs or falls this far from it. */
 const LEVEL_FAR = 6;
 const ease = (v: number, from: number, to: number) => THREE.MathUtils.smoothstep(v, from, to);
@@ -173,6 +175,7 @@ export class Digging {
   private layT = 0;
   private denied = false;
   private showT = 0;
+  private panelT = 0;
   /** How brightly the miner's own lamp burns, 0..1: the rock, the hands and the body are all lit by it. */
   glow = 0;
   private picked = "";
@@ -273,7 +276,7 @@ export class Digging {
     this.signs = this.loose = [];
     this.snug = this.laying = false;
     this.level = this.gap = this.hook = null;
-    this.glow = this.showT = 0;
+    this.glow = this.showT = this.panelT = 0;
     this.finds.forget();
     for (const o of this.marks()) o.visible = false;
     this.syncLamps();
@@ -635,6 +638,7 @@ export class Digging {
       if ((this.choice()?.id ?? LAMP_ID) !== LAMP_ID) this.place(p, true); else this.laying = false;
     }
     this.showT -= dt;
+    this.panelT = this.aimed && !this.refused ? LINGER : this.panelT - dt;
     const under = this.under(p);
     if (!under && !this.field.near(p.x, p.z, 1)) this.way = { x: p.x, y: p.y, z: p.z };
     if (!under && !(this.signsAt && Math.hypot(this.signsAt.x - p.x, this.signsAt.z - p.z) < 8)) {
@@ -696,7 +700,8 @@ export class Digging {
     if (!this.active) return null;
     const under = this.under(p), c = this.choice();
     // on ground that is not to be dug the panel would only stand where the build button belongs
-    if (!under && this.level === null && !(this.aimed && !this.refused && (tool || c))) return null;
+    const work = this.laying || (this.panelT > 0 || this.aimed && !this.refused) && (tool || c);
+    if (!under && this.level === null && !work) return null;
     const depth = under ? Math.max(1, Math.round(this.field.height(p.x, p.z) - p.y)) : null;
     return { depth, layer: depth === null ? "" : LAYERS[layerAt(depth)].name, choice: c, choices: this.options().length, canClimb: under, level: this.level !== null };
   }

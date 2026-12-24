@@ -205,6 +205,22 @@ test("on ground that may not be dug, the panel leaves its place to the build but
 /** Frames of the game with somebody standing still, looking at whatever `see` finds. */
 const frames = (dig: Digging, p: Body, seconds: number, see: () => unknown, playing = true, here = true) => { for (let t = 0; t < seconds; t += FRAME) { see(); dig.update(p, here, playing, true, t, FRAME); } };
 
+test("the panel does not come and go under the thumb that holds its button", async () => {
+  const { dig, look } = await miner(() => 10.7), p = { x: -59.5, y: 10.7, z: 20.5 }, sky = () => look(p, 0, -0.9);
+  frames(dig, p, 0.2, () => look(p, 0, 0.9));
+  frames(dig, p, 0.5, sky);
+  assert.ok(dig.hud(p, true), "a glance away does not take it");
+  frames(dig, p, 0.6, sky);
+  assert.equal(dig.hud(p, true), null, "nothing here to work: the build button has its place back");
+  look(p, 0, 0.9);
+  dig.lay(true, p);
+  frames(dig, p, 3, sky);
+  assert.ok(dig.hud(p, true), "held, it stays wherever the miner looks");
+  dig.lay(false);
+  frames(dig, p, 1, sky);
+  assert.equal(dig.hud(p, true), null);
+});
+
 test("the button held down goes on putting ground back, and stops with the last block, a menu, or the finger", async () => {
   let left = 6;
   const { dig, look, said } = await miner(() => 10.7, { bag: () => left, change: async (c) => { if (c.take) left--; return { items: [], got: 0, dropped: 0 }; } });

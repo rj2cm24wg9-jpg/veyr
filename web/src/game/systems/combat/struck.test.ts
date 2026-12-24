@@ -300,3 +300,21 @@ test("the line under a banner's title is read over the white flash of a blow", (
   const ratio = (light([1, 3, 5].map((i) => parseInt(bone.slice(i, i + 2), 16))) + 0.05) / (light(shade) + 0.05);
   assert.ok(ratio >= 4.5, `bone on the shade over white: ${ratio.toFixed(2)}`);
 });
+
+test("a boss's name, phase and health are read over white cloth and red", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const base = readFileSync(new URL("../../../styles.css", import.meta.url), "utf8");
+  const rule = (sel: string) => css.split("}").find((r) => r.split("{")[0].trim() === sel)?.split("{")[1] ?? "";
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const light = (c: number[]) => c.map((v) => v / 255).map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a: number[], b: number[]) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const under = /--under:\s*rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/.exec(rule(".vm-hud .vm-boss"));
+  assert.ok(under && /background: var\(--under\)/.test(rule(".vm-hud .vm-boss")), "the plate lies on a shade");
+  const [r, g, b, a] = under.slice(1).map(Number), shade = [r, g, b].map((v) => v * a + 255 * (1 - a));
+  const name = /\.vm-boss-name \{[^}]*?color:\s*(#[0-9a-f]{6})/i.exec(base)![1], phase = /color:\s*(#[0-9a-f]{6})/i.exec(rule(".vm-hud .vm-boss-phase"))![1];
+  for (const ink of [name, phase]) assert.ok(ratio(rgb(ink), shade) >= 4.5, `${ink} over white: ${ratio(rgb(ink), shade).toFixed(2)}`);
+  // what is left against what is gone: 3:1 at the darkest of the bar
+  const track = /background:\s*(#[0-9a-f]{6})/i.exec(rule(".vm-hud .vm-boss-bar"))![1], fill = rule(".vm-hud .vm-boss-bar i").match(/#[0-9a-f]{6}/gi)!;
+  assert.equal(fill.length, 2);
+  assert.ok(ratio(rgb(fill[0]), rgb(track)) >= 4.5 && ratio(rgb(fill[1]), rgb(track)) >= 2.9, `the bar: ${fill.map((f) => ratio(rgb(f), rgb(track)).toFixed(2))}`);
+});

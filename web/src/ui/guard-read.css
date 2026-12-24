@@ -62,6 +62,16 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
 }
 #root .vm-float-hurt { --edge: #2e0705; color: #ff9f86; line-height: 1; }
 
+/* a boss's plate was lost on Cookie's striped tent, red bar on red cloth: it lies on the same soft shade, no larger than it
+   was, and the bar has a dark track inside an inked rim, so what is left and what is gone are both seen */
+.vm-hud .vm-boss { --under: rgba(20, 17, 14, 0.72); background: var(--under); box-shadow: 0 0 8px 5px var(--under); }
+.vm-hud :is(.vm-boss-name, .vm-boss-hp, .vm-boss-phase) { text-shadow: 0 1px 0 #14100d, 0 0 3px #14100d; }
+.vm-hud .vm-boss-phase { color: #efcb80; }
+.vm-hud .vm-boss-bar { background: #14100d; box-shadow: 0 0 0 1px #14100d, 0 0 0 2px rgba(181, 137, 58, 0.75); }
+.vm-hud .vm-boss-bar i { background: linear-gradient(180deg, #e0634c, #a83a32); }
+.vm-hud .vm-boss-bar .pip { background: #f0d8a0; box-shadow: 0 0 0 1px #14100d; }
+@media (max-width: 900px), (max-height: 460px) { .vm-hud .vm-boss { box-shadow: 0 0 4px 3px var(--under); } }
+
 /* a deed's banner crosses the middle of the screen for five seconds: it thins while the next blow is on its way */
 body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
 /* the line under a banner's title was lost on fog, leaves and the flash of a blow: it lies on the title's own shade, soft

@@ -168,6 +168,7 @@ const LANDED = `
 }
 @media (orientation: portrait) and (max-width: 700px) {
   .vm-landed { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); bottom: auto; top: calc(290px + var(--sat)); }
+  .vm-landed.low { top: calc(420px + var(--sat)); } /* below the lead to the shelter */
 }`;
 /** What the game itself may put where the card stands: it always comes first. */
 const FIRST = ".vm-toast, .vm-tip, .vm-prompt, .vm-toy, .vm-hotbar, .vm-boss, .vm-tracker";
@@ -176,10 +177,10 @@ const SHOWN_MS = 7000, LATE_MS = 30_000, ROAD_MS = 300_000;
 /** In the world, the card they were chosen by: who has arrived, with what, and what to do first. A hero who begins on the road sees it when they wake in Hearthfen. */
 function Landed({ c, where, label, next, road, done }: { c: CharacterJson; where: string; label: string; next: NextStep | null; road: boolean; done: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(false), [low, setLow] = useState(false);
   useEffect(() => {
     const born = performance.now();
-    let shown = 0, last = born, up = false, here = 0;
+    let shown = 0, last = born, up = false, here = 0, off = 0;
     const arrived = () => {
       const q = (s: string) => document.querySelector<HTMLElement>(s);
       if (!q(".vm-hud") || q(".vm-banner") || Number(q(".vm-fade")?.style.opacity) > 0.05) return false;
@@ -199,12 +200,16 @@ function Landed({ c, where, label, next, road, done }: { c: CharacterJson; where
       if (at && !here) here = now;
       // seen, too late to be news, or back at the menus
       if (shown > SHOWN_MS || (here ? now - here > LATE_MS : now - born > ROAD_MS) || document.querySelector(".vm-select, .vm-title")) { clearInterval(tick); setOn(false); setTimeout(done, 600); return; }
+      const was = up;
       setOn((up = at && clear()));
+      if (was && !up) off = now;
+      // something of the game's stands here: try the other place, but never move while it can be seen
+      if (at && !up && now - off > 600) setLow((l) => !l);
     }, 200);
     return () => clearInterval(tick);
   }, []);
   return (
-    <div ref={ref} className={`vm-landed${on ? " on" : ""}`} role="status" aria-hidden={!on}>
+    <div ref={ref} className={`vm-landed${on ? " on" : ""}${low ? " low" : ""}`} role="status" aria-hidden={!on}>
       <style href="vm-landed" precedence="medium">{LANDED}</style>
       <div>
         <p className="vm-landed-who"><i>{where}</i> <b>{c.name}</b></p>

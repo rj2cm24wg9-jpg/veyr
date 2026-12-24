@@ -113,3 +113,9 @@ test("iron from Hearthfen says it is past the gate, from Harrenvale it does not"
   assert.equal(at("over"), "Sold at Holt's Smithy past the Green Gate, 14 crowns each. You have 17");
   assert.equal(at("kingdom"), "Sold at Holt's Smithy, 14 crowns each. You have 17");
 });
+
+test("steel says both routes: what to forge it from and what Holt charges", () => {
+  const at = (zone: "over" | "kingdom") => materialHint("mat_steel", { zone, items: [], crowns: 12 });
+  assert.equal(at("kingdom"), "Forge it from 2 Iron + 1 Coal at the blacksmith (level 6), or buy at Holt's Smithy, 40 crowns each. You have 12");
+  assert.match(at("over") ?? "", /or buy at Holt's Smithy past the Green Gate, 40 crowns each/);
+});

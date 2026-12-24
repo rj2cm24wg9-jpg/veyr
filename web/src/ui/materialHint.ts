@@ -110,6 +110,14 @@ export function materialHint(id: string, seeker?: Seeker): string | null {
   const tool = NODE_DEFS.filter((n) => n.item === id && n.tier >= 2).map((n) => (n.kind === "wood" ? axeFor(n.tier) : pickFor(n.tier)))[0];
   // ore you cannot dig yet, but can buy: send them to the counter, not to a fight
   if (shop && needsItself(tool, id)) return sold(shop, id, seeker?.crowns, seeker?.zone);
+  // a material that is both forged and sold: what goes into it and what it costs to skip that
+  const forged = id.startsWith("mat_") ? RECIPES.find((r) => r.out === id && r.station !== "hand") : undefined;
+  if (shop && forged) {
+    const from = forged.inputs.map((i) => `${i.n} ${ITEMS[i.id].name}`).join(" + ");
+    const far = (forged.level ?? 1) >= 5 ? ` (level ${forged.level})` : "";
+    const buy = sold(shop, id, seeker?.crowns, seeker?.zone).replace(/^Sold at/, "buy at");
+    return `Forge it from ${from} at the ${STATION_NAMES[forged.station as Station].toLowerCase()}${far}, or ${buy}`;
+  }
   const found = dug(id, seeker) ?? otherwise(id, seeker?.zone);
   if (!shop) return found;
   if (!found) return sold(shop, id, seeker?.crowns, seeker?.zone);

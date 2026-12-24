@@ -407,6 +407,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
             vec4 fleck = textureLod(uDigSoil, near * 9.0, log2(max(foot * 9.0 * float(textureSize(uDigSoil, 0).x), 1.0)));
             cliff *= 1.0 + vDigKind.x * close * (0.45 * smoothstep(0.5, 0.62, fleck.r) - 0.45 * smoothstep(0.52, 0.66, fleck.a) + (fleck.b - 0.5) * 0.7);
           }
+          cliff *= 1.0 + 0.45 * vDigKind.y + 0.8 * vDigKind.z;
           cliff *= 1.0 + dot(cut, vec3(0.25, 0.75, 0.6 * w.y));
           cliff *= mix(vec3(1.0), mix(vec3(0.2, 0.17, 0.27), vec3(0.45, 0.41, 0.52), smoothstep(gape * 0.3, gape + 0.001, cleft)), crack * torn * (0.35 + 0.65 * wide));
         }
@@ -433,7 +434,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-63";
+  mat.customProgramCacheKey = () => "dug-ground-65";
   return mat;
 }
 

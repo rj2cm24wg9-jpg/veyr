@@ -18,8 +18,6 @@ export type SeamNode = NodeSpot & { kind: Ore; seam: Seam; showDamage: (left: nu
 export type NodeDef = SeamNode | (NodeSpot & { kind: NodeKind; seam?: undefined; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void });
 
 const nodeMat = surface({ vertexColors: true });
-/** the same, for the batch alone: one material drawn both ways would change its program back and forth every frame */
-const batchMat = nodeMat.clone();
 
 /**
  * Builds one node's mesh at world (x, z). Shared by every zone builder so a coal seam looks
@@ -168,6 +166,9 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
   stumps.boundingSphere = canopy.boundingSphere!.clone();
   return nodes;
 }
+
+/** nodeMat again, for the batch alone: one material drawn both ways would change its program back and forth every frame */
+const batchMat = nodeMat.clone();
 
 /** Every node of a zone that has its position in the data (Hearthfen's are placed by hand). */
 export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: keyof typeof ZONES, groundAt: (x: number, z: number) => number): NodeDef[] {

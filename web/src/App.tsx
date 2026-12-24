@@ -2,7 +2,7 @@ import { MealCard } from "./ui/MealCard";
 import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, Children, cloneElement, isValidElement } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES, type ZoneId } from "./game/data/zones";
 import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
@@ -1002,6 +1002,15 @@ const KIND_LABEL: Record<Kind, string> = { weapon: "Weapon", armour: "Armour", c
 /** What an empty place on the body shows, faintly: the plainest thing that goes there. */
 const SLOT_GHOST: Partial<Record<Slot, string>> = { off: "arm_oak_shield", head: "arm_leather_head", chest: "arm_leather_chest", hands: "arm_leather_hands", legs: "arm_leather_legs", feet: "arm_leather_feet", trinket: "trk_home_amethyst_ring" };
 
+/** Stands each stat's figure in its own column: a line's first word or words are its name, the rest its value. The words themselves are unchanged. */
+function columns(list: React.ReactElement<{ children?: React.ReactNode }>) {
+  return cloneElement(list, {}, Children.map(list.props.children, (row) => {
+    if (!isValidElement<{ children?: React.ReactNode }>(row)) return row;
+    const [name, ...value] = Children.toArray(row.props.children);
+    return typeof name === "string" && name.endsWith(" ") && value.length ? cloneElement(row, {}, name, <b>{value}</b>) : row;
+  }));
+}
+
 function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const station = hud.station;
   const [tab, setTab] = useState<"bag" | "craft" | "gear">(() => {
@@ -1053,15 +1062,15 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       api.journal();
     }
   };
-  const stats = (
+  const stats = columns(
     <div className="vm-stats">
-      <span>Level {level} <b>{xpLabel(xp, xpLo, xpHi).title}</b></span>
-      <span>Health <b>{hp}/{maxHp}</b></span>
-      <span>Stamina <b>{Math.ceil(stam)}/{maxStam}</b></span>
-      <span>Food <b>{hunger}/{HUNGER_MAX}</b></span>
-      <span>Damage <b>{main?.dmg ?? ITEMS.wpn_fists.damage}</b></span>
-      <span>Defence <b>{defence}</b></span>
-      {load !== null && <span>Carry weight <b>{load}/{LOAD_LIMIT}</b></span>}
+      <span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>
+      <span>Health {hp}/{maxHp}</span>
+      <span>Stamina {Math.ceil(stam)}/{maxStam}</span>
+      <span>Food {hunger}/{HUNGER_MAX}</span>
+      <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage}</span>
+      <span>Defence {defence}</span>
+      {load !== null && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
       <span>{countLabel(crowns, "Crown")}</span>
       {sets.map(([k, b]) => (
         <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>

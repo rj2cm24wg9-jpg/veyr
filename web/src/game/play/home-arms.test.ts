@@ -10,10 +10,11 @@ import { HOTBAR_SIZE, assignHotbarSlot, decodeHotbarAssignment, deriveHotbar, en
 const tris = (g: THREE.Object3D) => { let n = 0; g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; }); return n; };
 const box = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g);
 
-for (const [name, id, make, most] of [["the Hearthforged Blade", "wpn_iron_sword", homeBlade, 120], ["the Riveted War Axe", "wpn_iron_axe", homeAxe, 76], ["the Ember-Tip Spear", "wpn_steel_spear", homeSpear, 32]] as const) {
+for (const [name, id, make, most] of [["the Hearthforged Blade", "wpn_iron_sword", homeBlade, 120], ["the Riveted War Axe", "wpn_graveiron_axe", homeAxe, 76], ["the Ember-Tip Spear", "wpn_steel_spear", homeSpear, 32]] as const) {
   test(`on the Low tier ${name} is one draw, no heavier than the plain shape it replaces, and held where that was`, () => {
     const g = make(false), plain = weaponModel(id);
-    assert.equal(tris(plain), most, "the plain shape of its family");
+    // the plain axe is now only seen in grave iron, with a bone spike of ten triangles set on top
+    assert.equal(tris(plain) - (id === "wpn_graveiron_axe" ? 10 : 0), most, "the plain shape of its family");
     assert.equal(g.children.length, 1);
     assert.ok(tris(g) <= most, `${tris(g)} triangles`);
     assert.ok(box(g).min.y < -0.1 && box(g).min.y > -0.4, "the hand closes on the handle");

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AWAY, FLASH_TIME, Lanes, flashLevel, keepClear, matterOf, struckLook } from "./struck.ts";
+import { heroGuard, noteCall } from "../../combat/hero-guard.ts";
 
 test("flesh, plate and a guard are told apart", () => {
   const flesh = struckLook({ matter: matterOf("bandit") });
@@ -359,4 +360,35 @@ test("on a phone held sideways a boss fight's plaque is one line, and ends short
     assert.ok(w / 2 + half <= w - 186, `${w}: clear of the dodge button`);
     assert.ok(half * 2 >= 269, `${w}: "Struck" and its advice still fit on one line`);
   }
+});
+
+test("with several foes at once the call is the blow that lands first, whatever order they are read in", () => {
+  /** A star and a cross in the air together, landing after so many seconds: what is asked for, frame by frame. */
+  const both = (star: number, cross: number, starFirst: boolean) => {
+    heroGuard.clock += 100;
+    const said: string[] = [];
+    for (let t = 0; t < Math.min(star, cross) - 0.02; t += 1 / 60) {
+      heroGuard.clock += 1 / 60;
+      const calls = [() => noteCall("parry", t / star), () => noteCall("dodge", t / cross)];
+      for (const call of starFirst ? calls : calls.reverse()) call();
+      if (t > 0.05) said.push(heroGuard.call.wants);
+    }
+    return new Set(said);
+  };
+  for (const order of [true, false]) {
+    assert.deepEqual([...both(0.5, 1.2, order)], ["parry"], "the toy strikes well before Cookie: shield");
+    assert.deepEqual([...both(0.9, 0.5, order)], ["dodge"], "Cookie first: roll");
+    assert.deepEqual([...both(0.5, 0.7, order)], ["dodge"], "together: one roll answers both");
+  }
+  heroGuard.clock += 1 / 60;
+  noteCall("parry", 0.9);
+  assert.equal(heroGuard.call.wants, "parry", "the cross is gone: what is left is a star");
+});
+
+test("each answer lights its own button", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8");
+  assert.match(css, /\.vm-cue-live\.is-parry\):not\(:has\(\.vm-guard-read\.is-open\)\) \.vm-block \{ box-shadow/);
+  assert.match(css, /\.vm-guard-read\.is-flee\) \.vm-dodge \{ box-shadow/);
+  assert.match(css, /\.vm-guard-read\.is-open\) \.vm-attack \{ box-shadow/);
+  assert.match(readFileSync(new URL("../../../ui/GuardRead.tsx", import.meta.url), "utf8"), /vm-cue-live is-\$\{heroGuard\.call\.wants\}/);
 });

@@ -37,6 +37,10 @@
 .vm-guard-read.is-miss strong { color: var(--bone); }
 body:has(.vm-guard-read.is-flee) .vm-dodge { box-shadow: 0 0 0 3px #ff5a3c, 0 0 20px 4px rgba(255, 90, 60, 0.6); }
 
+/* a star is closing, and it is the next blow to land: the shield is the button for it, brightest as the star is whole */
+body:has(.vm-cue-live.is-parry):not(:has(.vm-guard-read.is-open)) .vm-block { box-shadow: 0 0 0 3px #ffa62e, 0 0 20px 4px rgba(255, 166, 46, 0.6); animation: vm-shield-call 0.45s ease-in; }
+@keyframes vm-shield-call { from { box-shadow: 0 0 0 1px rgba(255, 166, 46, 0.35), 0 0 6px 1px rgba(255, 166, 46, 0.15); } }
+
 /* while the riposte is there to take, the button that takes it is lit */
 body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0 22px 4px rgba(255, 166, 46, 0.6); }
 

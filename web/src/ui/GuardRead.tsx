@@ -95,7 +95,7 @@ export function GuardRead({ hud }: { hud: Hud }) {
   useEffect(() => () => keepClear([]), []);
   const line = guardLine(heroGuard, RIPOSTE_WINDOW);
   // a blow is in the air: the stylesheet makes whatever would lie over its star or cross step back
-  const cue = heroGuard.clock - heroGuard.call.at < 0.12 && <i className="vm-cue-live" hidden />;
+  const cue = heroGuard.clock - heroGuard.call.at < 0.12 && <i className={`vm-cue-live is-${heroGuard.call.wants}`} hidden />;
   const since = heroGuard.clock - said.at, won = !!said.text && since >= 0 && since < SAID && !URGENT.has(line?.tone ?? "") && <em>{said.text}</em>;
   if (!line) return won ? <>{cue}<div className="vm-guard-read is-count" role="status">{won}</div></> : cue || null;
   return (<>

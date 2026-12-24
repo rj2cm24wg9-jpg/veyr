@@ -47,9 +47,26 @@ export function noteRolls(have: number, need: number, rank: number) {
   heroGuard.roll = { have, need, rank };
 }
 
-/** A blow is in the air (parry-cue.ts, each frame of it): what was said of an earlier one is old advice. */
+/** The fullest mark of each kind this frame, and how fast it fills: which of two blows lands first. */
+const inAir = { parry: { at: -99, progress: 0, rate: 1, aimed: false }, dodge: { at: -99, progress: 0, rate: 1, aimed: false } };
+/** A roll begun as the first lands still carries you through one this close behind it (s). */
+const TOGETHER = 0.3;
+
+/**
+ * A blow is in the air (parry-cue.ts, each frame of it): what was said of an earlier one is old advice. With several
+ * foes at once the call is the blow that lands first, or your feet when both land together: a roll answers either.
+ */
 export function noteCall(wants: Answer, progress: number, aimed = false) {
-  heroGuard.call = { wants, at: heroGuard.clock, progress, aimed };
+  const now = heroGuard.clock, a = inAir[wants];
+  if (a.at !== now) {
+    const since = now - a.at;
+    if (since < 0 || since > 0.1) a.rate = 1; // a new blow: about a second, until its next frame says
+    else if (progress > a.progress) a.rate = (progress - a.progress) / since;
+    a.at = now; a.progress = progress; a.aimed = aimed;
+  } else if (progress > a.progress) { a.progress = progress; a.aimed = aimed; }
+  const { parry, dodge } = inAir, left = (b: typeof a) => (b.at === now ? (1 - b.progress) / b.rate : Infinity);
+  const first: Answer = left(dodge) <= left(parry) + TOGETHER && dodge.at === now ? "dodge" : "parry";
+  heroGuard.call = { wants: first, at: now, progress: inAir[first].progress, aimed: inAir[first].aimed };
   if (heroGuard.clock - heroGuard.miss.at > 0.6) heroGuard.miss.at = -99;
 }
 

@@ -416,7 +416,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
           if (vDigKind.z * upright > 0.0) {
             float cw = clamp(spread * 4.4, 0.015, 0.3), chip = ((f.a - 0.48) * 0.35 + (crumb.r - 0.47) * 0.25) * close * smoothstep(0.35, 0.6, e.b + (h - 0.5) * 0.4);
             float turn = smoothstep(-cw, cw, across + chip * 0.5 - 0.3 - 0.4 * h), pillar = vDigKind.z * upright * posts * (1.0 - 0.8 * smoothstep(0.008, 0.03, spread)) * (1.0 - smoothstep(0.06, 0.2, spread));
-            float face = mix(1.0, mix(1.35, 0.78, turn), bold) * (0.7 + 0.35 * broke + 0.35 * th) * mix(0.45, 1.0, smoothstep(0.0, 0.07 + spread * 2.0, ledge)) * (1.0 + (e.a - 0.4) * 0.7 + (e.b - 0.5) * 0.6 + (crumb.b - 0.5) * 0.2 * close);
+            float face = mix(1.0, mix(1.35, 0.78, turn), bold) * (0.7 + 0.35 * broke + 0.35 * th) * mix(0.45, 1.0, smoothstep(0.0, 0.07 + spread * 2.0, ledge)) * (1.0 + ((e.a - 0.4) * 0.7 + (e.b - 0.5) * 0.6) * (1.0 - 0.6 * close) + (crumb.b - 0.5) * 0.2 * close);
             face *= mix(1.0 - 0.58 * bold, 1.0, smoothstep(0.0, 0.05 + cw, min(across, 1.0 - across) + min(chip, 0.0))) * mix(0.6, 1.0, smoothstep(0.0, 0.025 + cw, min(joint, 1.0 - joint)));
             float fresh = smoothstep(0.0, 0.08, stands) * (1.0 - smoothstep(0.08, 0.22, stands)), below = smoothstep(-snap - 0.15, -snap, stands) * (1.0 - posts) * mix(0.35, 0.9, (1.0 - smoothstep(0.01, 0.07, f.b)) * close);
             face = mix(1.0, face, 0.35 + 0.65 * smoothstep(0.1, 0.6, stands)) * (1.0 + 0.14 * fresh);
@@ -435,18 +435,30 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
           }
           if (vDigKind.z * close > 0.0) {
             float hair = (1.0 - smoothstep(0.008, 0.022 + fp, f.b)) * smoothstep(0.38, 0.55, e.a + 0.3 * (e.b - 0.5)), worn = smoothstep(0.42, 0.6, e.a + (e.r - 0.5) * 0.4);
-            cliff *= 1.0 + vDigKind.z * close * posts * ((f.a - 0.48) * 0.8 * smoothstep(0.02, 0.1, f.b) * (0.35 + 0.65 * worn) - 0.55 * hair + (min(grain, 0.49) - 0.46) * 2.4 + (crumb.b - 0.5) * 0.3);
+            vec4 flake = textureLod(uDigCut, near * 2.7 + 0.31, log2(max(foot * 2.7 * 512.0, 1.0)));
+            float struck = smoothstep(0.34, 0.54, e.a + 0.5 * (f.a - 0.48));
+            cliff *= 1.0 + vDigKind.z * close * mix(0.35, 1.0, posts) * struck * ((flake.a - 0.55) * 1.0 - 0.26 * (1.0 - smoothstep(0.01, 0.04 + fp * 2.7, flake.b)) + 0.25 * crackLip(flake.b - 0.03, fp * 2.7));
+            cliff *= 1.0 + vDigKind.z * close * posts * ((f.a - 0.48) * 1.3 * smoothstep(0.02, 0.1, f.b) * (0.35 + 0.65 * worn) - 0.55 * hair + (min(grain, 0.49) - 0.46) * 2.4 + (crumb.b - 0.5) * 0.3);
           }
           if (vDigKind.y * w.y > 0.01) {
-            vec2 t = abs(fract(vec2(vDigW.x * 0.41 + vDigW.z * 0.17, vDigW.z * 0.47 - vDigW.x * 0.23)) - 0.5);
-            float lie = t.x * 7.0 + t.y * 6.0 + abs(fract(vDigW.x * 0.9 - vDigW.z * 0.7) - 0.5) * 1.1 + (e.a - 0.4) * 0.6 + (e.r - 0.5) * 0.25 + (f.a - 0.48) * 0.12 * close, up = fract(lie), lw = clamp(spread * 6.0, 0.03, 0.5);
-            float ply = vDigKind.y * w.y * (1.0 - smoothstep(0.25, 0.5, lw)), h = digHash(floor(lie) + 41.0), worn = 0.15 + 0.85 * smoothstep(0.0, 0.08, min(t.x, t.y)) * smoothstep(0.3, 0.6, digHash(floor(lie) * 5.0 + floor(vDigW.x * 0.41 + vDigW.z * 0.17 + 0.5) * 3.0 + floor(vDigW.z * 0.47 - vDigW.x * 0.23 + 0.5) * 11.0));
-            cliff *= 1.0 + ply * (h * 0.34 - 0.17 + 0.35 * worn * smoothstep(0.0, lw, up) * (1.0 - smoothstep(lw, lw + 0.12, up)) - 0.65 * worn * smoothstep(0.6, 1.0 - lw * 0.5, up) * (1.0 - smoothstep(1.0 - lw, 1.0, up)));
+            float dip = vDigW.x * 0.8 + vDigW.z * 0.6, run = vDigW.z * 0.8 - vDigW.x * 0.6;
+            float jog = digHash(floor(run * 1.3 + 0.6 * sin(dip * 2.1) + (e.a - 0.4) * 0.25) + 17.0);
+            float lie = dip * 2.1 + 0.9 * sin(run * 1.3 + 0.8 * sin(dip * 0.9)) + 0.5 * sin(dip * 1.9 + run * 0.7) + 0.6 * jog + 0.75 * abs(fract(dip * 0.8 + run * 0.9) - 0.5) + 0.6 * abs(fract(run * 1.9 - dip * 0.5) - 0.5) + (e.a - 0.4) * 0.25 + (min(f.b, 0.2) - 0.16) * 0.8 * close;
+            float up = fract(lie), tread = floor(lie), lw = clamp(spread * 4.0, 0.03, 0.5), sheet = run * (0.7 + 0.8 * digHash(tread + 29.0)) + digHash(tread + 3.0) * 7.0 + 0.25 * sin(dip * 3.7) + (e.a - 0.4) * 0.25, side = fract(sheet);
+            float h = digHash(tread * 5.0 + floor(sheet) * 11.0 + 41.0), high = 0.3 + 0.7 * digHash(tread * 3.0 + floor(sheet) * 7.0 + 5.0);
+            float ply = vDigKind.y * w.y * (1.0 - smoothstep(0.25, 0.5, lw));
+            cliff *= 1.0 + ply * (h * 0.6 - 0.3 + 0.45 * high * smoothstep(0.0, lw, up) * (1.0 - smoothstep(lw, lw + 0.12, up)) - 0.6 * high * smoothstep(0.7, 1.0 - lw * 0.5, up) * (1.0 - smoothstep(1.0 - lw, 1.0, up)));
+            cliff *= 1.0 - ply * 0.5 * high * (1.0 - smoothstep(0.0, 0.02 + lw * 0.5, min(side, 1.0 - side)));
+            cliff *= 1.0 + ply * close * ((f.a - 0.48) * 0.9 - 0.45 * (1.0 - smoothstep(0.008, 0.022 + fp, f.b)) * smoothstep(0.36, 0.5, e.a) + (crumb.b - 0.5) * 0.5);
+            cut += vec3(0.8, 0.0, 0.6) * (h - 0.5) * 0.7 * ply * seen;
           }
           if (vDigKind.x * close > 0.0) {
             vec4 fleck = textureLod(uDigSoil, near * 9.0, log2(max(foot * 9.0 * float(textureSize(uDigSoil, 0).x), 1.0)));
             cliff *= 1.0 + vDigKind.x * close * (0.45 * smoothstep(0.5, 0.62, fleck.r) - 0.45 * smoothstep(0.52, 0.66, fleck.a) + (fleck.b - 0.5) * 0.7);
           }
+          float reach = vDigKind.z * (1.0 - smoothstep(0.01, 0.03, spread));
+          cliff *= 1.0 + reach * posts * (slab - 0.6) * 1.1;
+          cliff *= mix(1.0, clamp(pow(max(dot(cliff, vec3(0.34)), 0.05) / 0.62, 0.55), 0.55, 1.5), reach);
           cliff *= 1.0 + 0.45 * vDigKind.y + 0.8 * vDigKind.z;
           cliff *= 1.0 + dot(cut, vec3(0.25, 0.75, 0.6 * w.y));
           cliff *= mix(vec3(1.0), mix(vec3(0.2, 0.17, 0.27), vec3(0.45, 0.41, 0.52), smoothstep(gape * 0.3, gape + 0.001, cleft)), crack * torn * (0.35 + 0.65 * wide));
@@ -474,7 +486,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-79";
+  mat.customProgramCacheKey = () => "dug-ground-84";
   return mat;
 }
 

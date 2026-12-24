@@ -30,7 +30,7 @@ test("what is worked for next is what the smith sells at that price, and what th
   const last = aimOf({ own: 4, steel: 1 })!; assert.deepEqual([last.price, last.what], [price("mat_steel"), "the Fangbreaker's last steel"]);
   const won = aimOf({ own: 4, steel: 3 })!; assert.deepEqual([won.price, won.what, won.foot], [0, "Boe's Fang", "Fangbreaker: steel 2 of 2"]);
   assert.equal(aimOf({ own: 4, steel: 2, fang: true })!.what, "forge it at Holt's");
-  const king = aimOf({ own: 6 })!; assert.deepEqual([king.price, king.pick, king.what, HALTS[king.stop].tier, king.foot], [0, "Soulbreaker", "the Dead Citadel", 7, "Soulbreaker: the Grave King's"]);
+  const king = aimOf({ own: 6, blade: true })!; assert.deepEqual([king.price, king.pick, king.what, HALTS[king.stop].tier, king.foot], [0, "Soulbreaker", "the Dead Citadel", 7, "Soulbreaker: the Grave King's"]);
   const he = BOSSES[KING.id as keyof typeof BOSSES]; assert.ok(he.rewards.some(([id]) => id === "wpn_soulbreaker_pick")); assert.equal(he.name.toLowerCase(), KING.name.toLowerCase());
   assert.equal(aimOf({ own: 7 }), null, "there is none after");
 });
@@ -89,15 +89,15 @@ test("the smith's steel is told as it is had, and what is left when there is eno
 
 test("the bag and the crafting book tell what they have for the Fangbreaker", () => {
   const line = (id: string, count = 1, equipped = false) => bagItemLabel({ name: PLAY_ITEMS[id].name, rarity: PLAY_ITEMS[id].rarity, count, equipped });
-  assert.deepEqual(carried([line("wpn_copper_pick"), line("wpn_iron_pick", 1, true), line("mat_steel", 3), line("mat_steel"), line("wpn_steel_sword"), line("mat_boe_fang")]), { own: 4, pick: "Iron Pick", steel: 4, fang: true });
-  assert.deepEqual(carried([line("wpn_fangbreaker")]), { own: 6, pick: "Fangbreaker Pickaxe", steel: 0, fang: false }); assert.deepEqual(carried([]), { own: 0, steel: 0, fang: false });
+  assert.deepEqual(carried([line("wpn_copper_pick"), line("wpn_iron_pick", 1, true), line("mat_steel", 3), line("mat_steel"), line("wpn_steel_sword"), line("mat_boe_fang")]), { own: 4, pick: "Iron Pick", steel: 4, fang: true, black: 0, hide: false });
+  assert.deepEqual(carried([line("wpn_fangbreaker")]), { own: 6, pick: "Fangbreaker Pickaxe", steel: 0, fang: false, black: 0, hide: false }); assert.deepEqual(carried([]), { own: 0, steel: 0, fang: false, black: 0, hide: false });
   const needs = (out: string, ...have: number[]) => RECIPES.find((r) => r.out === out)!.inputs.map((i, k) => `${PLAY_ITEMS[i.id].name} ${have[k]}/${i.n}`).join("");
   assert.deepEqual(booked([needs("wpn_iron_pick", 9, 9), needs("wpn_fangbreaker", 0, 1, 12)]), { iron: 9, steel: 1, fang: false });
   assert.deepEqual(booked([needs("wpn_steel_dagger", 12, 0)]), { steel: 12 }, "in any recipe"); assert.deepEqual(booked([needs("wpn_iron_pick", 9, 9)]), { iron: 9 });
   const t = at({ own: 4, best: 4, steel: 2, fang: true });
   assert.equal(known(t, {}), t); assert.equal(known(t, { steel: 2, fang: true }), t);
   const made = known(t, { steel: 0, fang: false }, 9);
-  assert.deepEqual([made.own, made.best, made.open, aimOf(made)!.pick], [6, 6, { stop: 3, pick: "Fangbreaker Pickaxe", at: 9 }, "Soulbreaker"], "forged, whatever is in their hand");
+  assert.deepEqual([made.own, made.best, made.open, aimOf(made)!.pick], [6, 6, { stop: 3, pick: "Fangbreaker Pickaxe", at: 9 }, "Black Iron Sword"], "forged, whatever is in their hand");
   assert.equal(known(t, { steel: 2, fang: false }).own, 4, "the fang was sold"); assert.equal(known(t, { steel: 0 }).own, 4, "a dagger");
   assert.equal(known(t, { own: 4, steel: 0, fang: false }).own, 4, "the bag knows");
   const found = known(t, carried([line("wpn_iron_pick", 1, true), line("wpn_fangbreaker")]), 9);
@@ -106,7 +106,7 @@ test("the bag and the crafting book tell what they have for the Fangbreaker", ()
 });
 
 test("steel is counted as it is forged, whether or not any recipe on show takes it", () => {
-  const book = (iron: number, coal: number, more = "") => [`Iron ${iron}/3Wood 2/2`, `Iron ${iron}/2Coal ${coal}/1`, "Black Iron 40/3", ...(more ? [more] : [])];
+  const book = (iron: number, coal: number, more = "") => [`Iron ${iron}/3Wood 2/2`, `Iron ${iron}/2Coal ${coal}/1`, "Black Iron 0/3", ...(more ? [more] : [])];
   const t = at({ own: 4, best: 4 });
   assert.equal(anvil(t, undefined, book(4, 2), 0).iron, 4, "not the black iron");
   let r = anvil(t, 4, book(4, 2), 1); assert.deepEqual([r.got, r.slip, r.t], [0, undefined, t], "not made yet");
@@ -124,14 +124,51 @@ test("steel is counted as it is forged, whether or not any recipe on show takes 
   r = anvil(t, 4, book(2, 1, row(1, 1)), 1); assert.deepEqual([r.t.steel, r.t.fang, r.got], [1, true, 1]);
   r = anvil(r.t, 2, book(0, 0, row(1, 2)), 1); assert.deepEqual([r.t.steel, r.slip!.line], [2, "Next: forge it at Holt's"]);
   r = anvil(r.t, 0, book(0, 0, row(0, 0)), 0, 7); assert.deepEqual([r.t.own, r.t.open!.stop, r.slip!.lead, r.slip!.line, r.slip!.note], [6, 3, "Fangbreaker forged!", "Opens the Deep Gallery: black iron", "Put it in your hand"]);
-  assert.equal(anvil(at({ own: 6, best: 6 }), 4, book(2, 1), 1).slip, undefined, "whoever has one is not told of steel");
+  assert.equal(anvil(at({ own: 6, best: 6, blade: true }), 4, book(2, 1), 1).slip, undefined, "whoever has one is not told of steel");
 });
 
-test("with the Fangbreaker the smith is only a buyer, and the way is to the Grave King", () => {
-  const t = at({ own: 6, best: 6, due: 24 }), r = visit(t, sight(0, BUYER.name, 6), sight(24, BUYER.name, 6));
+test("with the black iron sword the smith is only a buyer, and the way is to the Grave King", () => {
+  const t = at({ own: 6, best: 6, due: 24, blade: true }), r = visit(t, sight(0, BUYER.name, 6), sight(24, BUYER.name, 6));
   assert.deepEqual(r.slips, ["Your haul: 24 crowns | You have 0. Next: the Dead Citadel", "+24 crowns | You have 24. Next: the Dead Citadel"]);
   assert.equal(look(r.t, r.eye, sight(24, null, null)).say, "Next: the Soulbreaker, won from the Grave King in the Dead Citadel.");
   assert.deepEqual(visit({ ...t, due: 0 }, sight(90, BUYER.name, 6), { ...sight(50, BUYER.name, 6), asked: 1 }).slips, [null, null], "no errand, no slip");
+});
+
+test("black iron is kept for the sword, as many as the recipe asks, and then its steel, level and leather are told", () => {
+  const sword = RECIPES.find((r) => r.out === "wpn_blackiron_sword")!, n = (id: string) => sword.inputs.find((i) => i.id === id)!.n;
+  const own = { own: 6 }, aim = (o: object, lv: number | null = 10) => aimOf({ ...own, ...o }, lv)!;
+  assert.deepEqual(aim({}).tally, [0, n("mat_black_iron")]); assert.deepEqual([aim({ black: 1 }).what, aim({ black: 1 }).foot, HALTS[aim({}).stop].name], ["3 more black iron", "Black Iron Sword: 1 of 4", "Deep Gallery"]);
+  assert.deepEqual([aim({ black: 4 }).price, aim({ black: 4, steel: 1 }).price], [n("mat_steel") * BUYER.steel, BUYER.steel]);
+  assert.deepEqual([aim({ black: 5, steel: 2 }, 7).foot, aim({ black: 4, steel: 2 }, 7).what], [`Black Iron Sword: level 7 of ${sword.level}`, `reach level ${sword.level}`]);
+  assert.equal(aim({ black: 4, steel: 2, hide: false }).what, "leather at the Market"); assert.equal(aim({ black: 4, steel: 2 }).what, "Holt's anvil"); assert.equal(aim({ black: 4, steel: 2, hide: true }, null).foot, "Black Iron Sword: ready to forge");
+  store.clear(); store.set("veyrmarch.trade.local", JSON.stringify({ due: 0, own: 6, best: 6 }));
+  const tell = (h: ReturnType<typeof weigh>) => reckoning(h, "wpn_fangbreaker", weighed(h, "wpn_fangbreaker"), 6);
+  assert.equal(tell(weigh({ blackiron: 1 })), "Haul weighed. Keep the black iron: 2 of 4 for the Black Iron Sword."); assert.deepEqual([tradeNote().black, tradeNote().due], [2, 0]);
+  const two = weigh({ blackiron: 2, iron: 1 }); assert.equal(tell(two), "Haul weighed. Keep the black iron: 4 of 4 for the Black Iron Sword. The rest is worth 30 crowns at Holt's Smithy.", "two are kept, two and the iron sold"); assert.deepEqual([tradeNote().black, tradeNote().due, two.crowns], [6, 30, 30]);
+  assert.equal(tell(weigh({ blackiron: 1 })), "Haul weighed: worth 24 crowns at Holt's Smithy in Harrenvale. Next: the Black Iron Sword.", "no more is needed"); assert.equal(tradeNote().black, 8);
+  // seen in the bag before it was weighed, it is not counted again
+  store.set("veyrmarch.haul.local", JSON.stringify({ owed: { blackiron: 1, iron: 3 } }));
+  const seen = known(at({ own: 6, best: 6 }), { black: 2 }); assert.deepEqual([seen.black, seen.pre], [2, 2]);
+  store.set("veyrmarch.trade.local", JSON.stringify(seen)); assert.match(tell(weigh({ blackiron: 1 })), /2 of 4/); assert.deepEqual([tradeNote().black, tradeNote().pre, tradeNote().due], [2, undefined, 0]);
+  store.clear();
+});
+
+test("the sword is told as it is forged, and the way on to the Grave King", () => {
+  const row = (b: number, st: number, l: number) => [`Black Iron ${b}/4Steel Ingot ${st}/2Leather ${l}/1`], t = at({ own: 6, best: 6, black: 4, steel: 2 });
+  assert.equal(anvil(t, undefined, row(4, 2, 1), 0, 1, "Black Iron Sword").slip, undefined, "not made yet");
+  const r = anvil(t, undefined, row(0, 0, 0), 0, 1, "Black Iron Sword");
+  assert.deepEqual([r.t.blade, r.t.black, r.slip!.lead, r.slip!.line], [true, 0, "Black Iron Sword forged!", "It is in your hand: damage 33"]);
+  assert.equal(r.slip!.say, "Your Black Iron Sword is in your hand. Next: the Soulbreaker, won from the Grave King in the Dead Citadel."); assert.equal(aimOf(r.t)!.pick, "Soulbreaker");
+  assert.equal(anvil(t, undefined, row(0, 0, 0), 0, 1, "Black Iron Pick").t.blade, undefined, "a pick is no blade"); assert.equal(anvil(t, undefined, row(0, 0, 0), 0, 1, "Black Iron Mace").t.blade, true);
+  assert.equal(carried(["Black Iron Mace, rare"]).blade, true);
+  assert.equal(anvil(at({ own: 4, best: 4, black: 4, steel: 2 }), undefined, row(0, 0, 0), 0, 1, "Black Iron Sword").slip!.say, "Your Black Iron Sword is in your hand. Next: the Fangbreaker's 2 steel.");
+  store.clear(); store.set("veyrmarch.trade.local", JSON.stringify({ due: 0, own: 6, best: 6 })); assert.equal(errand("wpn_blackiron_sword", 1, 0, never).aim!.pick, "Soulbreaker", "one they had before"); assert.equal(tradeNote().blade, true);
+});
+
+test("the smith's steel for the sword is told, and black iron sold is no longer counted", () => {
+  const t = at({ own: 6, best: 6, black: 4 }), shop = (purse: number, o: Partial<Sight> = {}) => ({ ...sight(purse, BUYER.name, 6), ...o });
+  assert.deepEqual(visit(t, shop(80), shop(40, { asked: 1 }), shop(0, { asked: 1 })).slips.slice(1), ["Steel 1 of 2 | You have 40. Enough for the sword's last steel", "Steel 2 of 2 | You have 0. Next: Holt's anvil"]);
+  const r = visit({ ...t, due: 5 }, shop(0), shop(24, { black: 2, steel: 0 })); assert.deepEqual([r.t.black, r.slips[1]], [2, "+24 crowns | You have 24. Next: 2 more black iron"]);
 });
 
 test("looking in at the smith and leaving ends the errand, and at another's only a sale does", () => {

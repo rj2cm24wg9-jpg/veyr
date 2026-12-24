@@ -4,27 +4,30 @@
  * is shown with what is in the purse and what is wanting; and from the day a better pick is had, by buying or otherwise, the
  * boards of the mine point to the hall it opens, until its best ore is broken there; and that is the first ore to be weighed
  * toward the pick after. The smith's own is followed by the Fangbreaker, which is not sold: he has the steel for it, and the
- * anvil. The last is the Grave King's.
+ * anvil. The last is the Grave King's, and a long way off; until then there is the black iron, which is worth more on that anvil
+ * than on the counter.
  *
  * The purse and the counter are read where the player reads them, off the screen: nothing is asked of the realm, and what is
  * not in sight is not spoken of. The note is each character's own, kept on the device, and costs nothing if lost.
  */
 import { PLAY_ITEMS, RECIPES } from "../data/items.ts";
 import { ORES, SEAMS } from "../data/mining.ts";
-import { an, BUYER, board as slate, crown, halls, HALTS, listed, near, pickIn, topOres, unweighed, WEIGH, type Aim, type Cue, type Haul } from "./seam-halts.ts";
+import { an, BUYER, board as slate, crown, halls, HALTS, listed, near, pickIn, topOres, unweighed, weigh, WEIGH, type Aim, type Cue, type Haul } from "./seam-halts.ts";
 import { sinceBreak, whose } from "./seam-memory.ts";
 
 /** Crowns yet to be had for ore that was weighed, the best pick they are known to own and the best seen in their hand, the hall
  *  a new one opens, since when, and whether that has been told, when its first ore was broken, until that is weighed, and what
- *  they were last seen to have for the Fangbreaker. */
-export type Trade = { due: number; own: number; best: number; open?: { stop: number; pick: string; at: number; told?: boolean }; first?: number; steel?: number; fang?: boolean };
+ *  they were last seen to have for the Fangbreaker, and for the black iron sword: with how much of that iron was then still to
+ *  be weighed, and whether they have such a blade. */
+export type Trade = { due: number; own: number; best: number; open?: { stop: number; pick: string; at: number; told?: boolean }; first?: number; steel?: number; fang?: boolean; black?: number; pre?: number; hide?: boolean; blade?: boolean };
 
 const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 export function tradeNote(who = whose()): Trade {
   try {
     const s = JSON.parse(localStorage.getItem(`veyrmarch.trade.${who}`) ?? "null") as Partial<Trade> | null, o = s?.open;
     const open = o && HALTS[o.stop] && typeof o.pick === "string" && Number.isFinite(o.at) ? { open: { stop: o.stop, pick: o.pick, at: o.at, told: !!o.told } } : {};
-    return { due: count(s?.due), own: count(s?.own), best: count(s?.best), ...open, ...(count(s?.first) && { first: s!.first }), ...(count(s?.steel) && { steel: count(s?.steel) }), ...(s?.fang === true && { fang: true }) };
+    return { due: count(s?.due), own: count(s?.own), best: count(s?.best), ...open, ...(count(s?.first) && { first: s!.first }), ...(count(s?.steel) && { steel: count(s?.steel) }), ...(s?.fang === true && { fang: true }),
+      ...(count(s?.black) && { black: count(s?.black) }), ...(count(s?.pre) && { pre: count(s?.pre) }), ...(typeof s?.hide === "boolean" && { hide: s.hide }), ...(s?.blade === true && { blade: true }) };
   } catch { return { due: 0, own: 0, best: 0 }; }
 }
 const keep = (t: Trade, who = whose()) => { try { localStorage.setItem(`veyrmarch.trade.${who}`, JSON.stringify(t)); } catch { /* storage unavailable */ } };
@@ -43,12 +46,28 @@ const FORGED = PLAY_ITEMS[FANG.out], SOUL = PLAY_ITEMS.wpn_soulbreaker_pick;
 const short = (name: string) => (name.endsWith("'s Pickaxe") ? name : name.replace(" Pickaxe", ""));
 /** Who has the last pick, and where he sits. The same as in data/bosses.ts and data/codex.ts, which are not fetched for it. */
 export const KING = { id: "grave_king", name: "the Grave King", where: "the Dead Citadel" };
+const SWORD = RECIPES.find((r) => r.out === "wpn_blackiron_sword")!, BLACK = SWORD.inputs.find((i) => i.id === "mat_black_iron")!.n;
+/** What black iron is best made into; either will do. */
+const BLADES = [SWORD.out, "wpn_blackiron_mace"].map((id) => PLAY_ITEMS[id]);
+/** The note, with the blade that is in their hand. */
+const withBlade = (t: Trade, main?: string): Trade => (!t.blade && BLADES.some((d) => d.id === main) ? { ...t, blade: true } : t);
+/** Whether the smith's steel is of use to them. */
+const wants = (t: Pick<Trade, "own" | "blade">) => t.own >= PLAY_ITEMS[BUYER.pick].tier && (t.own < FORGED.tier || (t.own === FORGED.tier && !t.blade));
+const level = () => { const n = parseInt((text(".vm-lvl") ?? "").replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : null; };
 /** What to work for next: the smith's pick for whoever has none as good, then the steel for the Fangbreaker, and with that, what
- *  no coin buys; then the last, which is to be won. */
-export function aimOf({ own, steel = 0, fang }: Pick<Trade, "own" | "steel" | "fang">): Aim | null {
+ *  no coin buys; then a sword of the ore it breaks, and the last, which is to be won. */
+export function aimOf({ own, steel = 0, fang, black = 0, hide, blade }: Omit<Trade, "due" | "best">, lv = level()): Aim | null {
   const { name, value, tier } = PLAY_ITEMS[BUYER.pick], next = FORGED;
   if (own < tier) return { pick: name, stop: halls(0, tier)!, price: value, what: an(name), foot: name };
   if (own >= SOUL.tier) return null;
+  if (own === next.tier && !blade) {
+    const all = Math.min(black, BLACK), of = SWORD.level ?? 1, more = STEEL - steel, name = SWORD.name;
+    const to = (foot: string, what: string, price = 0): Aim => ({ pick: name, stop: halls(tier, next.tier)!, price, what, foot: `${name}: ${foot}`, tell: `Holt forges it at level ${of}`, note: `Holt forges it of ${BLACK} black iron, ${STEEL} steel and leather, at level ${of}` });
+    if (all < BLACK) return { ...to(`${all} of ${BLACK}`, `${BLACK - all} more black iron`), tally: [all, BLACK] };
+    if (more > 0) return to(`steel ${steel} of ${STEEL}`, `the sword's ${more === 1 ? "last" : more} steel`, more * BUYER.steel);
+    if (lv !== null && lv < of) return to(`level ${lv} of ${of}`, `reach level ${of}`);
+    return hide === false ? to("wants leather", "leather at the Market") : to("ready to forge", "Holt's anvil");
+  }
   if (own >= next.tier) return { pick: short(SOUL.name), stop: halls(next.tier, SOUL.tier)!, price: 0, what: KING.where, foot: `${short(SOUL.name)}: ${KING.name}'s` };
   const pick = short(next.name), more = STEEL - steel, stop = halls(tier, next.tier)!, foot = `${pick}: steel ${Math.min(steel, STEEL)} of ${STEEL}`;
   if (more > 0) return { pick, stop, price: more * BUYER.steel, what: `the ${pick}'s ${more === 1 ? "last" : more} steel`, foot };
@@ -62,18 +81,26 @@ export function reckoned(crowns: number, before: number, aim: Aim | null, have: 
 }
 /** Weighed: it is owed to them from now on. Gives what to say of it. */
 export function weighed(haul: Haul, main?: string): string {
-  const { first: _, ...t } = tradeNote();
+  const { first: _, pre = 0, ...t } = withBlade(tradeNote(), main);
   // whoever broke those seams had a pick that could
   const own = Math.max(t.own, pickIn(main), ...haul.ores.map(([o]) => ORES[o].tier));
-  keep({ ...t, own, due: t.due + haul.crowns });
-  return reckoned(haul.crowns, t.due, aimOf({ ...t, own }), purse());
+  // the black iron among it, of which some may have been seen in the bag already
+  const n = haul.ores.find(([o]) => o === "blackiron")?.[1] ?? 0, seen = Math.min(pre, n), had = Math.max(0, (t.black ?? 0) - seen);
+  const now = { ...t, own, ...(n && { black: (t.black ?? 0) + n - seen }), ...(pre > seen && { pre: pre - seen }) }, aim = aimOf(now);
+  const kept = own === FORGED.tier && !t.blade ? Math.min(n, now.black ?? 0, Math.max(0, BLACK - had)) : 0;
+  if (kept) {
+    haul.crowns -= weigh({ blackiron: 1 }).crowns / ORES.blackiron.yield * kept;
+    haul.keep = `${Math.min(now.black!, BLACK)} of ${BLACK} for the ${SWORD.name}`;
+  }
+  keep({ ...now, due: t.due + haul.crowns });
+  return `${reckoned(haul.crowns, t.due, aim, purse())}${aim?.pick === SWORD.name && !kept ? ` Next: the ${SWORD.name}.` : ""}`;
 }
 
 /** What is on the screen now, with the best pick they own where the smith's own list tells it, by what it has beside the pick, the
- *  steel they have where the list of what they may sell does, and how much of it they have asked for and not yet been given. */
-export type Sight = { purse: number; shop: string | null; own: number | null; steel?: number | null; asked?: number };
+ *  steel and black iron they have where the list of what they may sell does, and how much steel they have asked for and not yet been given. */
+export type Sight = { purse: number; shop: string | null; own: number | null; steel?: number | null; black?: number | null; asked?: number };
 /** The slip on the counter: what was just paid, what they have, and what that is toward, and opens. */
-export type Slip = { lead: string; line: string; fill?: number; note?: string; done?: boolean };
+export type Slip = { lead: string; line: string; fill?: number; note?: string; done?: boolean; say?: string };
 /** What was seen last, whether this visit is part of an errand, whether anything was traded on it, and the slip shown. */
 export type Eye = { purse: number; shop: string | null; own: number | null; on: boolean; paid: boolean; slip: Slip | null };
 export const BLINK: Eye = { purse: 0, shop: null, own: null, on: false, paid: false, slip: null };
@@ -83,9 +110,9 @@ export function ownedBy(line: string): number {
   const name = /than your (.+)$|as your (.+)$/.exec(line)?.slice(1).find(Boolean);
   return Object.values(PLAY_ITEMS).find((d) => d.name === name && d.moveset.includes("pick"))?.tier ?? 0;
 }
-const opens = ({ pick, stop }: Aim) => `${/ /.test(pick) ? an(pick, true) : `The ${pick}`} opens the ${HALTS[stop].name}: ${listed(topOres(stop))}`;
+const opens = ({ pick, stop, note }: Aim) => note ?? `${/ /.test(pick) ? an(pick, true) : `The ${pick}`} opens the ${HALTS[stop].name}: ${listed(topOres(stop))}`;
 /** What is left, when no coin buys it. */
-const after = (steel: number | undefined, { pick, what }: Aim) => (pick === short(SOUL.name) ? `Next: the ${pick}, won from ${KING.name} in ${KING.where}.` : `${steelOf(steel)}. Next for the ${pick}: ${what}.`);
+const after = (steel: number | undefined, { pick, what, foot, note }: Aim) => (note ? `${foot}. Next: ${what}.` : pick === short(SOUL.name) ? `Next: the ${pick}, won from ${KING.name} in ${KING.where}.` : `${steelOf(steel)}. Next for the ${pick}: ${what}.`);
 const steelOf = (steel = 0) => `Steel ${Math.min(steel, STEEL)} of ${STEEL}`;
 /** Of a new pick, and whether it is in their hand. */
 const newly = ({ stop, pick }: NonNullable<Trade["open"]>, held: boolean) => `Your ${pick} opens the ${HALTS[stop].name}: ${listed(topOres(stop))}. ${held ? "Follow the lanterns." : "Put it in your hand."}`;
@@ -103,6 +130,7 @@ export function look(t: Trade, eye: Eye, now: Sight, at = Date.now()): { t: Trad
   const got = Math.max(0, Math.min(now.asked ?? 0, Math.floor((eye.purse - have) / BUYER.steel)));
   if (now.steel != null) { if (now.steel !== (t.steel ?? 0)) t = { ...t, steel: now.steel }; }
   else if (got) t = { ...t, steel: (t.steel ?? 0) + got };
+  if (now.black != null) t = known(t, { black: now.black });
   if (now.shop !== eye.shop) {
     const aim = aimed(eye.own);
     // they have sold what they meant to
@@ -111,7 +139,7 @@ export function look(t: Trade, eye: Eye, now: Sight, at = Date.now()): { t: Trad
     else if (eye.on && eye.paid && aim && !aim.price) say = after(t.steel, aim);
     else if (eye.on && eye.paid && aim && eye.purse < aim.price) say = `${crown(aim.price - eye.purse)} more for ${aim.what}. Back to the seams.`;
     // whoever has not been down the mine has no errand here, nor whoever wants for nothing of his
-    const goes = now.shop === BUYER.name && t.best > 0 && now.own !== null && now.own < FORGED.tier;
+    const goes = now.shop === BUYER.name && t.best > 0 && now.own !== null && (now.own < FORGED.tier || !!aimed(now.own)?.price);
     eye = { ...BLINK, shop: now.shop, purse: have, own: now.own, on: !!now.shop && (t.due > 0 || goes) };
     if (eye.on && t.due) eye.slip = slipOf(`Your haul: ${crown(t.due)}`, have, aimed(eye.own));
   }
@@ -127,7 +155,7 @@ export function look(t: Trade, eye: Eye, now: Sight, at = Date.now()): { t: Trad
   } else if (got) {
     eye.paid = true;
     const aim = aimed(own);
-    if (was.on && own! >= pick.tier && own! < FORGED.tier) eye.slip = { ...slipOf(steelOf(t.steel), have, aim), fill: Math.min(1, (t.steel ?? 0) / STEEL) };
+    if (was.on && own !== null && wants({ ...t, own })) eye.slip = { ...slipOf(steelOf(t.steel), have, aim), fill: Math.min(1, (t.steel ?? 0) / STEEL) };
   } else if (have > was.purse) {
     eye.paid = true;
     if (t.due) t = { ...t, due: Math.max(0, t.due - (have - was.purse)) };
@@ -167,50 +195,58 @@ const under = (name: string, part: string) => [...document.querySelectorAll(".vm
 /** The best pick owned, if the smith's own is on show. */
 const beside = () => { const line = under(PLAY_ITEMS[BUYER.pick].name, ".vm-gear-compare"); return line ? ownedBy(line) : null; };
 const { name: INGOT } = PLAY_ITEMS.mat_steel, { name: TOOTH } = PLAY_ITEMS.mat_boe_fang;
-/** What a list on the screen tells of what they have toward the Fangbreaker. */
-export type Has = Partial<Pick<Trade, "own" | "steel" | "fang">> & { pick?: string };
+const { name: DARK } = PLAY_ITEMS.mat_black_iron, { name: HIDE } = PLAY_ITEMS.mat_leather;
+/** What a list on the screen tells of what they have toward the Fangbreaker, and the sword. */
+export type Has = Partial<Pick<Trade, "own" | "steel" | "fang" | "black" | "hide" | "blade">> & { pick?: string };
 /** How many of that among such lines as "Steel Ingot \u00d72, uncommon". */
 const many = (lines: string[], name: string) => lines.reduce((n, l) => { const m = /^(.*?)(?: \u00d7(\d+))?(?:, .*)?$/.exec(l)!; return m[1] === name ? n + Number(m[2] ?? 1) : n; }, 0);
 /** All that they carry, by the names in the bag. */
 export function carried(lines: string[]): Has {
   const picks = Object.values(PLAY_ITEMS).filter((d) => d.moveset.includes("pick") && many(lines, d.name));
   const best = picks.sort((a, b) => b.tier - a.tier)[0];
-  return { own: best?.tier ?? 0, ...(best && { pick: best.name }), steel: many(lines, INGOT), fang: many(lines, TOOTH) > 0 };
+  return { own: best?.tier ?? 0, ...(best && { pick: best.name }), steel: many(lines, INGOT), fang: many(lines, TOOTH) > 0, black: many(lines, DARK), hide: many(lines, HIDE) > 0, ...(BLADES.some((d) => many(lines, d.name)) && { blade: true }) };
 }
 /** What the crafting book says they have, by the needs of any of its recipes: "Boe's Fang 0/1Steel Ingot 1/2Wood 5/2". */
 export function booked(lines: string[]): Has & { iron?: number } {
   // the first to tell of it is right: those of the homestead, which come last, count what is in the chests there as well
   const has = new Map([...lines].reverse().flatMap((l) => [...l.matchAll(/([A-Z]\D*?) (\d+)\/\d+/g)].map((m) => [m[1], Number(m[2])] as const)));
-  const steel = has.get(INGOT), fang = has.get(TOOTH), iron = has.get(PLAY_ITEMS.mat_iron.name);
-  return { ...(iron !== undefined && { iron }), ...(steel !== undefined && { steel }), ...(fang !== undefined && { fang: fang > 0 }) };
+  const steel = has.get(INGOT), fang = has.get(TOOTH), iron = has.get(PLAY_ITEMS.mat_iron.name), black = has.get(DARK), hide = has.get(HIDE);
+  return { ...(iron !== undefined && { iron }), ...(steel !== undefined && { steel }), ...(fang !== undefined && { fang: fang > 0 }), ...(black !== undefined && { black }), ...(hide !== undefined && { hide: hide > 0 }) };
 }
 /** The note put right by it. */
 export function known(t: Trade, has: Has, at = Date.now()): Trade {
   // the fang and the steel gone at one stroke have gone into the pick
   const forged = t.fang && has.fang === false && has.own === undefined && has.steel !== undefined && (t.steel ?? 0) - has.steel === STEEL;
-  const { own, steel, fang } = { own: t.own, steel: t.steel ?? 0, fang: !!t.fang, ...has, ...(forged && { own: Math.max(t.own, FORGED.tier) }) };
-  if (own === t.own && steel === (t.steel ?? 0) && fang === !!t.fang) return t;
+  const { pick: found, ...all } = { ...has, ...(forged && { own: Math.max(t.own, FORGED.tier) }), ...(has.black !== undefined && { pre: unweighed("blackiron") * ORES.blackiron.yield }) };
+  const news = Object.entries(all).filter(([k, v]) => v !== (t[k as keyof Trade] ?? (k === "hide" ? undefined : typeof v === "number" ? 0 : false)));
+  if (!news.length) return t;
+  const own = all.own ?? t.own;
   // a better pick than was ever in their hand, whether seen made or found in the bag
-  const pick = forged ? FORGED.name : own > t.own && own > t.best ? has.pick : undefined, stop = pick ? halls(t.best, own) : null;
-  return { ...t, own, steel, fang, ...(stop !== null && { best: own, open: { stop, pick: pick!, at } }) };
+  const pick = forged ? FORGED.name : own > t.own && own > t.best ? found : undefined, stop = pick ? halls(t.best, own) : null;
+  return { ...t, ...Object.fromEntries(news), ...(stop !== null && { best: own, open: { stop, pick: pick!, at } }) };
 }
 const IRON = RECIPES.find((r) => r.out === "mat_steel")!.inputs.find((i) => i.id === "mat_iron")!.n;
-/** One look at the crafting book, with the iron they had at the last and the ingots asked of the anvil since. A recipe is not in it
+/** What is told of a blade that is made. */
+const told = (name: string, t: Trade) => { const aim = aimOf(t), on = aim && (aim.price ? `Next: ${aim.what}.` : after(t.steel, aim)); return { ...(on && { note: on }), done: true, say: `Your ${name} is in your hand.${on ? ` ${on}` : ""}` }; };
+/** One look at the crafting book, with the iron they had at the last, the ingots asked of the anvil since, and the last thing that was. A recipe is not in it
  *  until all it takes has been had at once, so the steel may be in none: then it is told by the iron that went into it. */
-export function anvil(t: Trade, iron: number | undefined, lines: string[], asked: number, at = Date.now()): { t: Trade; iron?: number; got: number; slip?: Slip } {
+export function anvil(t: Trade, iron: number | undefined, lines: string[], asked: number, at = Date.now(), struck?: string): { t: Trade; iron?: number; got: number; slip?: Slip } {
   const { iron: left, ...has } = booked(lines);
   // however many are asked for, they are made one by one
   const got = iron === undefined || left === undefined ? 0 : Math.max(0, Math.min(asked, Math.floor((iron - left) / IRON)));
   iron = left ?? iron; // a page of the book that takes no iron does not tell of any
-  const next = known(t, { ...(got && { steel: (t.steel ?? 0) + got }), ...has }, at);
-  if (next.open && next.open !== t.open) return { t: next, iron, got, slip: { lead: `${short(next.open.pick)} forged!`, line: `Opens the ${HALTS[next.open.stop].name}: ${listed(topOres(next.open.stop))}`, fill: 1, note: "Put it in your hand", done: true } };
+  // the black iron gone from the bag upon it
+  const blade = !t.blade && (t.black ?? 0) - (has.black ?? Infinity) >= BLACK ? BLADES.find((d) => d.name === struck) : undefined;
+  const next = known(t, { ...(got && { steel: (t.steel ?? 0) + got }), ...has, ...(blade && { blade: true }) }, at);
+  if (blade) return { t: next, iron, got, slip: { lead: `${blade.name} forged!`, line: `It is in your hand: damage ${blade.damage}`, fill: 1, ...told(blade.name, next) } };
+  if (next.open && next.open !== t.open) return { t: next, iron, got, slip: { lead: `${short(next.open.pick)} forged!`, line: `Opens the ${HALTS[next.open.stop].name}: ${listed(topOres(next.open.stop))}`, fill: 1, note: "Put it in your hand", done: true, say: newly(next.open, false) } };
   const aim = aimOf(next);
-  if (!got || next.own < PLAY_ITEMS[BUYER.pick].tier || next.own >= FORGED.tier || !aim) return { t: next, iron, got };
-  return { t: next, iron, got, slip: { lead: steelOf(next.steel), line: aim.price ? `${STEEL - next.steel!} more for the ${aim.pick}` : `Next: ${aim.what}`, fill: Math.min(1, next.steel! / STEEL), note: opens(aim) } };
+  if (!got || !wants(next) || !aim) return { t: next, iron, got };
+  return { t: next, iron, got, slip: { lead: steelOf(next.steel), line: aim.price ? `${aim.price / BUYER.steel} more for the ${aim.pick}` : `Next: ${aim.what}`, fill: Math.min(1, next.steel! / STEEL), note: opens(aim) } };
 }
 const texts = (what: string, of = (e: Element): string | null => e.textContent) => [...document.querySelectorAll(what)].map((e) => of(e)?.trim() ?? "");
-/** The steel among what they may sell, if that is on show: a counter that does not buy has no such list. */
-const forSale = () => (texts(".vm-tabs button[aria-pressed=true]").includes("Sell") ? many(texts(".vm-craft-text > b"), INGOT) : null);
+/** The steel and the black iron among what they may sell, if that is on show: a counter that does not buy has no such list. */
+const forSale = () => { const sell = texts(".vm-tabs button[aria-pressed=true]").includes("Sell"), all = sell ? texts(".vm-craft-text > b") : []; return { steel: sell ? many(all, INGOT) : null, black: sell ? many(all, DARK) : null }; };
 
 /** Where words go, and the game they are for: the mine lends it, and it is not used on another. */
 const running = () => (globalThis as { __veyr?: unknown }).__veyr;
@@ -222,9 +258,14 @@ if (typeof document !== "undefined") {
   // a click on the smith's steel, until the purse has paid for it, or it was refused
   let asked: number[] = [];
   // and the ingots still to come from the anvil; the iron in the bag, and the slip on the book
-  let heat = { n: 0, at: 0 }, iron: number | undefined, told: Slip | null = null;
+  let heat = { n: 0, at: 0 }, iron: number | undefined, slip: Slip | null = null, struck = { name: "", at: 0 };
+  // leather asked for at a counter, by what was in the purse then
+  let hide = { purse: 0, at: 0 };
   document.addEventListener("click", (e) => {
     const go = (e.target as Element | null)?.closest?.(".vm-craftbook button:not(:disabled)");
+    const what = go?.matches(".vm-craft-go") ? document.querySelector(".vm-craft.on .vm-craft-text > b")?.textContent : go?.matches('[aria-label^="Craft "]') ? go.closest(".vm-craft")?.querySelector(".vm-craft-text > b")?.textContent : null;
+    if (what) struck = { name: what, at: Date.now() };
+    if ((e.target as Element | null)?.closest?.(`button[aria-label^="Buy ${HIDE} "]`)) hide = { purse: purse() ?? 0, at: Date.now() };
     if (go?.matches(`[aria-label^="Craft ${INGOT}:"]`)) heat = { n: heat.n + 1, at: Date.now() };
     else if (go?.matches(".vm-craft-go") && document.querySelector(".vm-craft.on .vm-craft-text > b")?.textContent === INGOT) heat = { n: heat.n + (parseInt(document.querySelector(".vm-craftbook .vm-qty output")?.textContent ?? "", 10) || 1), at: Date.now() };
     if ((e.target as Element | null)?.closest?.(`button[aria-label^="Buy ${PLAY_ITEMS.mat_steel.name} "]`)) asked.push(Date.now());
@@ -233,28 +274,31 @@ if (typeof document !== "undefined") {
     const all = bag[0]?.querySelector(".vm-bag-cats button")?.getAttribute("aria-pressed") === "true";
     const say = (words: string) => { if (voice && voice.game === running()) voice.say(words); };
     if (Date.now() - heat.at > 6000) heat.n = 0;
+    if (Date.now() - struck.at > 6000) struck.name = "";
     if (book.length) {
-      const t = tradeNote(), a = anvil(t, iron, texts(".vm-craft-mats"), heat.n);
+      const t = tradeNote(), a = anvil(t, iron, texts(".vm-craft-mats"), heat.n, Date.now(), struck.name);
       iron = a.iron; if (a.got) heat = { n: heat.n - a.got, at: Date.now() };
       if (t.best && a.t !== t) keep(a.t);
-      if (t.best && a.slip) lay(told = a.slip);
+      if (t.best && a.slip) { lay(slip = a.slip); if (a.t.blade) struck.name = ""; }
     } else {
       const t = tradeNote();
       // closed upon it: the one on the anvil is finished, and no more are begun
-      const now = !t.best ? t : heat.n ? { ...t, steel: (t.steel ?? 0) + 1 } : all && document.querySelector(".vm-grid") ? known(t, carried(texts(".vm-grid .vm-item", (e) => e.getAttribute("aria-label")))) : t;
+      // but a blade is not taken for made until it is said to be
+      const blade = t.blade ? undefined : BLADES.find((d) => d.name === struck.name && (text(".vm-toast") ?? "").includes(`${d.name} crafted`));
+      const now = !t.best ? t : blade ? known(t, { blade: true, black: Math.max(0, (t.black ?? 0) - BLACK), steel: Math.max(0, (t.steel ?? 0) - STEEL) }) : heat.n ? { ...t, steel: (t.steel ?? 0) + 1 }
+        : all && document.querySelector(".vm-grid") ? known(t, carried(texts(".vm-grid .vm-item", (e) => e.getAttribute("aria-label")))) : t;
       if (now !== t) keep(now);
-      if (told) {
-        lay(null);
-        const aim = aimOf(now);
-        if (told.done && now.open) say(newly(now.open, false));
-        else if (!told.done && aim) say(aim.price ? `${steelOf(now.steel)} for the ${aim.pick}.` : after(now.steel, aim));
-      }
-      told = null; heat.n = 0; iron = undefined;
+      if (slip) lay(null);
+      const aim = aimOf(now), words = blade && now !== t ? told(blade.name, now).say : slip?.say ?? (slip && aim ? (aim.price ? `${steelOf(now.steel)} for the ${aim.pick}.` : after(now.steel, aim)) : null);
+      if (words) say(words);
+      slip = null; heat.n = 0; iron = undefined;
+      if (blade) struck.name = "";
     }
+    if (hide.at && (purse() ?? hide.purse) < hide.purse) { keep(known(tradeNote(), { hide: true })); hide.at = 0; } else if (Date.now() - hide.at > 6000) hide.at = 0;
     asked = asked.filter((at) => Date.now() - at < 6000);
     if (!open.length && !eye.shop && !asked.length) return;
     const have = purse() ?? eye.purse, t = tradeNote(), shop = open[0]?.textContent?.trim() || null;
-    const next = look(t, eye, { purse: have, shop, own: shop === BUYER.name ? beside() : null, steel: shop ? forSale() : null, asked: asked.length });
+    const next = look(t, eye, { purse: have, shop, own: shop === BUYER.name ? beside() : null, ...(shop && forSale()), asked: asked.length });
     asked.splice(0, next.got);
     if (next.eye.slip !== eye.slip) lay(next.eye.slip);
     eye = next.eye;
@@ -266,7 +310,7 @@ if (typeof document !== "undefined") {
 /** In the mine, now and then: what the boards should point to, and the word that goes with it. */
 export function errand(main: string | undefined, have = purse(), at = Date.now(), ago = sinceBreak): { cue: Cue | null; aim: typeof slate.aim; say?: string } {
   const was = tradeNote(), tier = pickIn(main);
-  let t = was, say: string | undefined;
+  let t = withBlade(was, main), say: string | undefined;
   if (tier > t.own) t = { ...t, own: tier };
   if (tier > t.best) {
     // the first pick ever seen here is no news
@@ -303,7 +347,7 @@ export function errands(say: (text: string) => void) {
     const e = errand(main), key = JSON.stringify([e.cue, e.aim]);
     if (key !== shown) { shown = key; slate.cue = e.cue; slate.aim = e.aim; }
     // it has been sold: the board has the next to tell of
-    if (!slate.flare && slate.haul?.crowns && !tradeNote().due) slate.haul = null;
+    if (!slate.flare && (slate.haul?.crowns || slate.haul?.keep) && !tradeNote().due) slate.haul = null;
     if (e.say) say(e.say);
   };
 }

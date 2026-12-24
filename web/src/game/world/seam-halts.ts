@@ -81,7 +81,8 @@ export function tidings(i: number, held?: string, ago?: (id: string) => number |
 /** Who buys ore, just out of the mine, what part of its worth they pay, the pick they sell, at its worth, and what they ask for steel. The realm pays nobody inside it. The same as in
  *  data/shops.ts, which the title screen reads too: taken from there, it would fetch the tub and its rails along with it. */
 export const BUYER = { id: "hv_holt", name: "Holt's Smithy", rate: 0.3, pick: "wpn_iron_pick", steel: 40 };
-export type Haul = { ores: [Ore, number][]; crowns: number };
+/** With `keep`, what the part of it is for that is not to be sold; the crowns are then for the rest. */
+export type Haul = { ores: [Ore, number][]; crowns: number; keep?: string };
 /** What that many broken seams of each ore gave, the dearest first, and what it is worth there. */
 export function weigh(seams: Partial<Record<Ore, number>>): Haul {
   const worth = (o: Ore) => Math.floor(PLAY_ITEMS[ORES[o].item].value * BUYER.rate);
@@ -90,28 +91,30 @@ export function weigh(seams: Partial<Record<Ore, number>>): Haul {
 }
 export const crown = (n: number) => `${n} crown${n > 1 ? "s" : ""}`;
 /** Told when it is weighed, with what it makes in their purse and the best pick they own (seam-purse.ts); the board has the amounts. Whoever broke those seams had the pick for it, whatever is in their hand now. */
-export function reckoning({ ores, crowns }: Haul, held?: string, makes = "", own = 0) {
+export function reckoning({ ores, crowns, keep }: Haul, held?: string, makes = "", own = 0) {
+  if (keep) return `Haul weighed. Keep the black iron: ${keep}.${crowns ? ` The rest is worth ${crown(crowns)} at ${BUYER.name}.${makes}` : ""}`;
   const can = Math.max(own, pickIn(held), ...ores.map(([o]) => ORES[o].tier)), next = HALTS.find((h) => h.tier > can);
-  return `${crowns ? `Haul weighed: worth ${crown(crowns)} at ${BUYER.name} in Harrenvale.${makes}` : "Haul weighed: nobody buys it raw. Keep it for the forge."}${next && !makes.includes(next.pick.replace(" Pickaxe", "")) ? ` Next pick: ${next.pick}.` : ""}`;
+  return `${crowns ? `Haul weighed: worth ${crown(crowns)} at ${BUYER.name} in Harrenvale.${makes}` : "Haul weighed: nobody buys it raw. Keep it for the forge."}${next && !makes.includes("Next:") && !makes.includes(next.pick.replace(" Pickaxe", "")) ? ` Next pick: ${next.pick}.` : ""}`;
 }
 /** Where the boards point: to a stop, with a strip over the others and one on its own, and the pick that opens it, or, for -1, out by the door, which is told
  *  on the Lantern Room's board alone, with the crowns to be had there, those in the purse, and what they are saved for. */
 export type Cue = { at: number; strip: string; here: string; pick?: string; sum?: { due: number; have: number | null } };
 export const WEIGH: Cue = { at: 0, strip: "Weigh haul", here: "Weigh haul here" };
 /** What the coin is for, as the boards tell it: the pick and the stop it opens, the crowns for what is still to be bought, with
- *  what that is, or none with what is to be done, and the line for the foot of that stop's own board. */
-export type Aim = { pick: string; stop: number; price: number; what: string; foot: string };
+ *  what that is, or none with what is to be done, and the line for the foot of that stop's own board. What is no pick opens
+ *  nothing: it has the ore of that stop to be gathered, so much of so much, and its own last line and note. */
+export type Aim = { pick: string; stop: number; price: number; what: string; foot: string; tally?: [number, number]; tell?: string; note?: string };
 /** The haul on the Lantern Room's board, for how long its lantern flares over it, and where to go when there is none to weigh. */
 export const board: { haul: Haul | null; flare: number; cue: Cue | null; aim: (Aim & { have: number | null }) | null } = { haul: null, flare: 0, cue: null, aim: null };
 
 /** A tubful (TUBFUL in seam-ride.ts, which builds on this file). */
 export const LOADS = 5;
-/** How many seams' ore is waiting for the scales, by the note seam-ride.ts keeps of what is owed a weighing. The tub tips itself
+/** How many seams' ore, or of that one ore, is waiting for the scales, by the note seam-ride.ts keeps of what is owed a weighing. The tub tips itself
  *  as soon as it is full; the ore it brought is the miner's, and waits until it is weighed. */
-export function unweighed(): number {
+export function unweighed(only?: Ore): number {
   try {
     const owed: unknown = JSON.parse(localStorage.getItem(`veyrmarch.haul.${whose()}`) ?? "null")?.owed;
-    return owed && typeof owed === "object" ? Object.entries(owed).reduce((n, [o, k]) => n + (o in ORES && k > 0 ? Math.floor(k) : 0), 0) : 0;
+    return owed && typeof owed === "object" ? Object.entries(owed).reduce((n, [o, k]) => n + (o in ORES && (!only || o === only) && k > 0 ? Math.floor(k) : 0), 0) : 0;
   } catch { return 0; }
 }
 export const brimming = () => unweighed() >= LOADS;
@@ -193,20 +196,21 @@ function paint() {
     if (here) strip((CELL[0] - STRIP[0]) / 2, 12, here, 0, true);
     const mid = CELL[0] / 2;
     g.fillStyle = "#f2e4c4";
-    if (aim?.price && have !== null) {
-      const [x, y, w, h] = [34, 94, CELL[0] - 68, 58], to = (n: number) => w * Math.min(1, n / aim!.price);
+    const [part, whole] = aim?.tally && !due ? aim.tally : [have, aim?.price ?? 0];
+    if (whole && part !== null) {
+      const [x, y, w, h] = [34, 94, CELL[0] - 68, 58], to = (n: number) => w * Math.min(1, n / whole);
       g.fillStyle = "#120c09"; g.fillRect(x, y, w, h);
-      g.fillStyle = "#6fae7c"; g.fillRect(x, y, to(have + due), h);
-      g.fillStyle = "#c8902f"; g.fillRect(x, y, to(have), h);
+      g.fillStyle = "#6fae7c"; g.fillRect(x, y, to(part + due), h);
+      g.fillStyle = "#c8902f"; g.fillRect(x, y, to(part), h);
       g.strokeStyle = "#a8843f"; g.lineWidth = 5; g.strokeRect(x, y, w, h);
       g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "#120c09"; g.fillStyle = "#fff3d6";
-      const says = `${have}${due ? ` + ${due}` : ""} of ${aim.price}`;
+      const says = `${part}${due ? ` + ${due}` : ""} of ${whole}${aim!.tally ? ` ${topOres(aim!.stop)[0]}` : ""}`;
       g.font = `bold 50px ${PLAIN}`; g.strokeText(says, mid, y + h / 2 + 2, w - 24); g.fillText(says, mid, y + h / 2 + 2, w - 24);
     } else word(due ? `+${crown(due)}` : aim?.foot.replace(/^.*: (.)/, (_, a: string) => a.toUpperCase()) ?? "", mid, 124, 66, 450, PLAIN);
     g.fillStyle = "#e3b95c";
     if (!aim) return word(have === null ? "for your ore" : `makes ${have + due}`, mid, 205, 54, 450, PLAIN);
-    word(aim.price ? `${have !== null && have + due >= aim.price ? "Buys" : "for"} ${aim.what}` : `Next: ${aim.what}`, mid, 180, 44, 456, PLAIN);
-    g.fillStyle = "#f2e4c4"; word(`to open the ${HALTS[aim.stop].name}`, mid, 224, 38, 456, PLAIN);
+    word(aim.tally && !here ? `from the ${HALTS[aim.stop].name}` : aim.price ? `${have !== null && have + due >= aim.price ? "Buys" : "for"} ${aim.what}` : `Next: ${aim.what}`, mid, 180, 44, 456, PLAIN);
+    g.fillStyle = "#f2e4c4"; word(!aim.tell ? `to open the ${HALTS[aim.stop].name}` : here ? `for the ${aim.pick}` : aim.tell, mid, 224, 38, 456, PLAIN);
   };
   let aim: typeof board.aim = null;
   let cue: Cue | null = null;
@@ -237,7 +241,7 @@ function paint() {
   /** The Lantern Room's board tells the last haul weighed there, or with none, what it always does. */
   const chalk = (last: Haul | null) => {
     hauled = !!last && !cue;
-    if (last && hauled) write(0, "Haul weighed", last.ores.slice(0, 5).map(([o, n]) => [o, `${n} ${called(o)}`] as const), last.crowns ? `Worth ${crown(last.crowns)} at ${BUYER.name}` : "Keep it for the forge");
+    if (last && hauled) write(0, "Haul weighed", last.ores.slice(0, 5).map(([o, n]) => [o, `${n} ${called(o)}`] as const), last.keep ?? (last.crowns ? `Worth ${crown(last.crowns)} at ${BUYER.name}` : "Keep it for the forge"));
     else if (cue?.sum) sell(cue.sum.due, cue.sum.have, cue.here);
     else if (cue?.pick) {
       const { name, ores, tier } = HALTS[cue.at];

@@ -332,3 +332,17 @@ test("the large \"!\" is a foe's alarm alone, and a boss's phase is as large as 
   const name = /\.vm-boss-name \{[^}]*?font-size:\s*(var\([^)]+\))/.exec(base)![1];
   assert.ok(rule(".vm-hud .vm-boss-phase").includes(`600 ${name}/`));
 });
+
+test("on an upright phone a boss fight's plaque is on the boss's plate, clear of the hero and the ring at their feet", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const base = readFileSync(new URL("../../../styles.css", import.meta.url), "utf8");
+  const portrait = css.split("@media").filter((m) => m.startsWith(" (orientation: portrait) and (max-width: 600px) and (pointer: coarse)")).join("");
+  const top = (sel: string, from: string) => Number(new RegExp(`${sel.replace(/[.():#]/g, "\\$&")} \\{[^}]*?top: calc\\((\\d+)px \\+ var\\(--sat\\)\\)`).exec(from)?.[1]);
+  const phone = base.slice(base.indexOf(".vm-boss { top: calc(204px")); // the upright phone's own rules
+  const plate = top(".vm-boss", phone), lower = top(".vm-boss.has-party", phone), PLATE = 59;
+  const alone = top("#root:has(.vm-boss) .vm-guard-read", portrait), party = top("#root:has(.vm-boss.has-party) .vm-guard-read", portrait);
+  assert.ok(alone >= plate + PLATE && alone <= plate + PLATE + 8, `${alone}: close under the plate at ${plate}`);
+  assert.ok(alone + 38 <= 306, "its two lines end above the hero's hood on a 390 by 664 screen");
+  assert.ok(party + 38 <= lower, `${party}: with a party its two lines end above the plate at ${lower}`);
+  assert.match(portrait, /#root:has\(\.vm-boss\) \.vm-rotate \{ visibility: hidden; \}/, "nothing else lies on the hero");
+});

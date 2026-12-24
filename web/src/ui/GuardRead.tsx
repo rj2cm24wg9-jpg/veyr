@@ -11,7 +11,7 @@ const boxOf = (r: DOMRect): Box => ({ x: r.left + r.width / 2, y: r.top + r.heig
 /** Where the plaque opens on this screen, measured once for each layout with one that is never painted. */
 const lane = { for: "", box: null as Box | null };
 function plaqueLane(): Box | null {
-  const key = `${innerWidth}x${innerHeight}${document.querySelector(".has-party") ? "+party" : ""}`, hud = document.querySelector(".vm-hud")?.parentElement;
+  const key = `${innerWidth}x${innerHeight}${document.querySelector(".has-party") ? "+party" : ""}${document.querySelector(".vm-boss") ? "+boss" : ""}`, hud = document.querySelector(".vm-hud")?.parentElement;
   if (lane.for === key || !hud) return lane.box;
   const probe = document.createElement("div");
   probe.className = "vm-guard-read is-open";

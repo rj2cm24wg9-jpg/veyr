@@ -2,6 +2,7 @@
 // trail sign at his door, the lamps, the bells, the cage, a retreat, the treadle and its gold, being caught, and the same after a reload.
 // --loop: from a clean lift to Mara in Hearthfen, the Journal, and riding the lift both ways, before and after a reload.
 // --beat: its rhythm alone, by touch on a phone: watched once from outside the ring, crossed in the green, at rest; and what standing in the red costs.
+// --crank: pinned overhead from the crank, by touch, walked straight under, and pinned again from the far side.
 // --sign: only the trail sign against the quest text; --counts: only the draws.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/shift-approach/approach.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile|landscape] [--tier high]
 import assert from "node:assert/strict";
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { OX, arg, open } from "../lib/harness.mjs";
 import { mineCenter } from "../../src/game/data/mining.ts";
 import { GROVE, TRAIL, TRAIL_SIZE, TRAIL_SUNK, WAKE_S, toShrine } from "../../src/game/world/warden-line.ts";
-import { DEEP_STEP, DIAL, LANDING, LINE, MOUTH_STEP, SHAFT, TREADLE } from "../../src/game/world/shift-approach-run.ts";
+import { DEEP_STEP, DIAL, LANDING, LINE, MOUTH_STEP, CRANKS, SHAFT, TREADLE } from "../../src/game/world/shift-approach-run.ts";
 
 const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low"), profile = arg("profile", "desktop"), mobile = profile !== "desktop", side = profile === "landscape";
 mkdirSync(out, { recursive: true });
@@ -244,6 +245,22 @@ const beat = async () => {
   assert.ok(lost >= 1 && lost <= SHAFT.dmg, "a knock: " + lost);
   console.log(name, "the beat:", JSON.stringify({ rangFrom: +gap.toFixed(1), overIn: +(steps / 60).toFixed(1), window: SHAFT.rest + SHAFT.rise, lost }));
 };
+const crank = async () => {
+  await wolves(); await V("god", false);
+  await stand(0.6, LANDING.z - 7.6); await step(200); await V("heal"); const full = (await at()).hp;
+  const go = async (q, near = 0.5, pitch = 0.3) => { await push(true); for (let n = 0; ; n += 3) { const a = await at(); if (Math.hypot(a.x - q.x, a.z - q.z) < near) break; assert.ok(n < 300, `stuck at ${JSON.stringify(a)}, going to ${JSON.stringify(q)}`); await face(q, pitch); await V("step", 3); } await push(false); };
+  await go({ x: 0.4, z: LANDING.z - 4.4 }); assert.ok(await says(/Cross while the ring is green/, 300), "seen to fall once");
+  await go(CRANKS[1], 1.1); assert.ok(await says(/Look at the crank/, 30), "it can be asked about"); await V("interact"); assert.ok(await says(/It stops the drum/, 30));
+  await step(300); await face(LANDING, 0.3); await shot("c-1-crank");
+  assert.ok(await says(/Pinned\. It hangs there/, 400), "pinned"); await step(20); await face(LANDING, 0.3); await shot("c-2-pinned");
+  const from = { x: LANDING.x + 0.2, z: LANDING.z - 3 }; await go(from); await go({ x: LANDING.x, z: LANDING.z + 3.4 }, 0.5, 0.1);
+  assert.ok(await says(/Across, between the bells/, 60), "straight under it"); await face(LANDING, 0.3); await step(6); await shot("c-3-under");
+  await go({ x: CRANKS[0].x + 0.7, z: CRANKS[0].z + 0.5 }); await face(LANDING, 0.3);
+  assert.ok(await says(/Three bells/, 1000), "it wears off, and they ring"); await step(30); await face(LANDING, 0.3); await shot("c-4-far-crank");
+  assert.ok(await says(/Pinned\. It hangs there/, 200), "and from this side too");
+  assert.equal((await at()).hp, full, "not a scratch");
+  await step(60); await draw(); const s = await V("perf"); console.log(name, "the crank:", `${s.calls}/${s.tris}`);
+};
 const counts = async () => {
   const r = {};
   for (const [k, x, z, to] of [["mouth", 0.6, 3.6, DIAL], ["hall", mineCenter(43.5) - 0.6, 43.5, LANDING], ["landing", 0.3, 55.4, LANDING], ["deep", 1, 69, LANDING]]) {
@@ -283,7 +300,7 @@ try {
     for (let n = 0; n < 150 && !card; n++) { await page.evaluate(() => void window.__veyr.step(20)); await page.waitForTimeout(150); if ((card = (await V("state")).mode === "reward")) await V("press", "rewardClose"); }
     assert.ok(card, "the realm paid for him"); await page.waitForTimeout(6000); await V("beat"); await page.waitForTimeout(1000);
 
-    if (process.argv.includes("--beat")) { await mine(true); await beat(); console.log(name, JSON.stringify(await counts())); } else if (process.argv.includes("--loop")) { await mine(true); await loop(); } else {
+    if (process.argv.includes("--crank")) { await mine(true); await crank(); } else if (process.argv.includes("--beat")) { await mine(true); await beat(); console.log(name, JSON.stringify(await counts())); } else if (process.argv.includes("--loop")) { await mine(true); await loop(); } else {
     // the way on, from where he fell: the miners' sign beyond the door has its lamp lit
     await V("teleport", GROVE.x - 8, GROVE.z - 1.5, "over"); await V("setHour", 18.6); await step(12);
     for (let n = 0; n < 3; n++) { await V("face", Math.atan2(TRAIL.x - GROVE.x + 8, TRAIL.z - GROVE.z + 1.5), REST); await draw(); await page.waitForTimeout(2300); }

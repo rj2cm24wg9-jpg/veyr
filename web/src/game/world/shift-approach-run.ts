@@ -43,6 +43,9 @@ export const SHAFT = {
   falls: 3,
   /** in at one side of the ring and out at least this far off is a crossing */
   across: 3.4,
+  /** stand to a hand crank this long, within `r` of it, while the cage goes up or the bells ring, and the drum is pinned:
+   *  it hangs, and comes down on nobody, for this long. As in the fight (SHIFT.crank) */
+  crank: { r: 1.35, hold: 1, pin: 14 },
   /** standing in the cage this long rings it up; let down with somebody in it, it takes this long, and falls on nobody */
   board: 0.8,
   lower: 3,
@@ -57,7 +60,7 @@ const down = Math.atan(0.13); // the mine's floor falls away as it goes in (mine
 /** What lies flat down here is tipped by this about x, or its near half is under the floor. */
 export const TIP = down;
 /** The signal posts, one each side of the way in; `turn` points the arm, and its bell, over the landing. */
-export const POSTS = [{ x: -5.3, z: 58.4, turn: 0 }, { x: 0.3, z: 58.4, turn: Math.PI }] as const;
+export const POSTS = [{ x: -5.3, z: 57, turn: 0 }, { x: 0, z: 57, turn: Math.PI }] as const;
 /** The bell's place on its post. */
 export const BELL = { out: 0.55, up: 2.2 } as const;
 /** Strokes of paint just outside the ring: stand behind these. */
@@ -74,6 +77,8 @@ export const MARKS: readonly Spot[] = [Math.PI - 0.55, Math.PI + 0.6, -0.6, 0.43
 /** (`post`: its lever, the only part that is in the way.) */
 export const TREADLE = { x: 0.2, z: 54.4, post: 1, hx: 0.8, hz: 0.72 } as const;
 export const onTreadle = (p: Spot) => Math.abs(p.x - TREADLE.x) < TREADLE.hx && Math.abs(p.z - TREADLE.z) < TREADLE.hz;
+/** The hand cranks, one each side of the landing, where the fight has them (bosses/shift-below.ts CRANKS). These too go by where people stand. */
+export const CRANKS: readonly Spot[] = [{ x: -7.6, z: 63 }, { x: 0.2, z: 59.7 }];
 /** The trail signs in the mine: one by the first lamp, one where the tunnel leaves the Cart Hall. */
 export const SIGNS: readonly Spot[] = [{ x: 1, z: 14.5 }, { x: 0.2, z: 48.5 }];
 function arc(a: number, r: number) {
@@ -86,7 +91,7 @@ export const DEEP_STEP = { x: LANDING.x, z: LANDING.z - 2 } as const;
 
 /** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. lower: let down with a rider. */
 export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise" | "lower";
-export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met" | "set" | "cross";
+export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul" | "wind" | "ready" | "clean" | "met" | "set" | "cross" | "pin";
 /** Somebody else down here, with the note their game sends of what they see. */
 export type Friend = Spot & { note?: unknown };
 const STATES: readonly CageState[] = ["sealed", "up", "tell", "fall", "down", "rise", "lower"];
@@ -121,6 +126,9 @@ export class ShaftRun {
   /** how often it has come down since somebody came near; and whether it has done with keeping time */
   private falls = 0;
   private held = false;
+  /** 0..1: how far each crank is turned; and how long the drum stays pinned */
+  readonly turned = CRANKS.map(() => 0);
+  pinned = 0;
   /** how long nobody has been by */
   private idle = 0;
   /** where each of those in the ring stepped into it; null for one who was struck there, or rode */
@@ -171,6 +179,8 @@ export class ShaftRun {
       this.falls = this.st === "down" ? 1 : 0;
       this.idle = 0;
       this.went.clear();
+      this.pinned = 0;
+      this.turned.fill(0);
     }
     if (!by && this.st !== "lower") {
       this.held = false;
@@ -200,6 +210,11 @@ export class ShaftRun {
     this.gold += dt;
     this.press = Math.max(0, Math.min(1, this.press + (open && players.some(onTreadle) ? dt : -dt) / SHAFT.press));
     if (this.press === 0) this.stale = false;
+    this.pinned = this.st === "up" ? Math.max(0, this.pinned - dt) : 0;
+    CRANKS.forEach((c, i) => {
+      const on = this.cranky && players.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < SHAFT.crank.r);
+      this.turned[i] = Math.max(0, Math.min(1, this.turned[i] + (on ? dt / SHAFT.crank.hold : -dt * 0.5)));
+    });
 
     // called back for a rematch or another world: the roots take it again
     if (!open && this.st !== "sealed") {
@@ -223,7 +238,7 @@ export class ShaftRun {
     else if ((this.st === "up" || this.st === "tell") && !this.carried && riders.some((p) => (p.up ?? 0) > 0.25)) {
       this.go("lower");
       this.gold = Infinity;
-    } else if (this.st === "up" && (near || (by && this.falls > 0 && !this.held))) { // once begun it can be watched from behind the line
+    } else if (this.st === "up" && !this.pinned && (near || (by && this.falls > 0 && !this.held))) { // once begun it can be watched from behind the line
       this.go("tell");
       this.bells = 0;
       this.gold = Infinity;
@@ -236,7 +251,8 @@ export class ShaftRun {
       if (!by) {
         out.push("slack");
         this.go("up");
-      } else {
+      } else if (this.turned.includes(1)) this.pin(out);
+      else {
         while (this.bells < 3 && this.t >= this.bells * SHAFT.stroke) {
           this.bells++;
           out.push("bell");
@@ -291,6 +307,7 @@ export class ShaftRun {
           this.gold = 0;
         }
         this.go("up");
+        if (this.turned.includes(1)) this.pin(out);
       }
     }
     this.cross(players, out);
@@ -303,13 +320,14 @@ export class ShaftRun {
     for (const p of players) {
       if (p.id === undefined) continue;
       if (under(p)) {
-        if (inside(p)) this.went.set(p.id, null);
+        // it stands in the way when it is down; hanging, or on its way up empty, there is a way through under it
+        if (inside(p) && (this.carried || this.st === "down" || this.st === "lower")) this.went.set(p.id, null);
         else if (!this.went.has(p.id)) this.went.set(p.id, { x: p.x, z: p.z });
         continue;
       }
       const from = this.went.get(p.id);
       this.went.delete(p.id);
-      if (!from || this.held || !this.falls || away(p) > SHAFT.near || Math.hypot(p.x - from.x, p.z - from.z) < SHAFT.across) continue;
+      if (!from || this.held || (!this.falls && !this.pinned) || away(p) > SHAFT.near || Math.hypot(p.x - from.x, p.z - from.z) < SHAFT.across) continue;
       this.held = true;
       this.crosser = p.id;
       out.push("cross");
@@ -320,7 +338,7 @@ export class ShaftRun {
   get note(): number | undefined {
     if (!this.seen || this.fresh < SETTLE || this.st === "sealed") return undefined;
     const bits = [this.gold < Infinity, this.st === "rise" ? this.wound : this.held, this.clear, this.stale].reduce((n, b, i) => n + (b ? 8 << i : 0), 0);
-    return STATES.indexOf(this.st) + bits + 128 * Math.min(127, Math.round(this.t * 20));
+    return STATES.indexOf(this.st) + bits + 128 * Math.min(127, Math.round(this.st === "up" ? this.pinned * 8 : this.t * 20));
   }
   /** Take things as a friend has them. False if his note is no note. */
   private take(note: unknown, out: ShaftEvent[]) {
@@ -329,7 +347,8 @@ export class ShaftRun {
     if (!st || st === "sealed") return false;
     const had = this.gold < Infinity;
     this.go(st);
-    this.t = (note >> 7) / 20;
+    this.t = st === "up" ? 0 : (note >> 7) / 20;
+    this.pinned = st === "up" ? Math.min(SHAFT.crank.pin, (note >> 7) / 8) : 0; // hanging, its time is only of use while it is pinned
     this.seal = this.base = 0;
     this.lift = st === "up" || st === "tell" ? 1 : 0;
     this.bells = Math.min(3, Math.floor(this.t / SHAFT.stroke) + 1);
@@ -358,8 +377,17 @@ export class ShaftRun {
   }
   /** 1..0: how much is left of the time to cross in, while it keeps time; 0 when there is nothing to time */
   get window() {
+    if (this.pinned) return this.pinned / SHAFT.crank.pin;
     if (this.held || !this.falls || (this.st !== "down" && this.st !== "rise")) return 0;
     return Math.max(0, 1 - ((this.st === "rise" ? SHAFT.rest : 0) + this.t) / (SHAFT.rest + SHAFT.rise));
+  }
+  /** it has come down before, on this visit */
+  get begun() {
+    return this.falls > 0;
+  }
+  /** a crank would do something now */
+  get cranky() {
+    return this.st === "tell" || (this.st === "rise" && !this.carried);
   }
   /** the treadle would do something now */
   get wants() {
@@ -376,6 +404,12 @@ export class ShaftRun {
   private go(st: CageState) {
     this.st = st;
     this.t = 0;
+  }
+  private pin(out: ShaftEvent[]) {
+    this.go("up");
+    this.pinned = SHAFT.crank.pin;
+    this.turned.fill(0);
+    out.push("pin");
   }
   private haul(out: ShaftEvent[]) {
     this.base = this.lift;

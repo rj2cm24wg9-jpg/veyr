@@ -7,7 +7,7 @@ import { OX, arg } from "../lib/harness.mjs";
 import { launch, newPlayer, sleep, startStack, until } from "../mp/driver.mjs";
 import { mineCenter } from "../../src/game/data/mining.ts";
 import { GROVE } from "../../src/game/world/warden-line.ts";
-import { DIAL, LANDING, TREADLE } from "../../src/game/world/shift-approach-run.ts";
+import { CRANKS, DIAL, LANDING, TREADLE } from "../../src/game/world/shift-approach-run.ts";
 
 const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low");
 mkdirSync(out, { recursive: true });
@@ -162,6 +162,16 @@ try {
   await both((p, i) => go(p, ...(i ? NEAR : BESIDE)));
   assert.ok((await until(async () => (await both(line)).every((q, i) => q.reds > r0[i].reds), { timeout: 8000, every: 50 })).ok, "and rings again for both");
   console.log("hauled up when both had gone, and rang again when they came back");
+
+  // one at the crank, one under the cage: the bells stop for both, and it hangs until she has let it go
+  const pins = both((p) => says(p, /Pinned\. It hangs there/, 60000));
+  await go(A, CRANKS[1].x, CRANKS[1].z + 0.8); await go(B, LANDING.x, LANDING.z - 3.4);
+  for (const [i, q] of (await pins).entries()) assert.ok(q.ok, [A, B][i].name + " is told it is pinned");
+  const r1 = await both(line), told2 = both((p, i) => says(p, i ? /Across, between the bells/ : /Your friend is across/, 20000));
+  await go(B, LANDING.x, LANDING.z - 1); await sleep(700); await go(B, LANDING.x + 0.3, LANDING.z + 3.2);
+  for (const [i, q] of (await told2).entries()) assert.ok(q.ok, [A, B][i].name + " is told who went under");
+  assert.deepEqual((await both(line)).map((q) => q.reds), r1.map((q) => q.reds), "and not a bell for either meanwhile");
+  console.log("pinned by one for the other, who walks under it");
 
   // Ada was there for a clean lift: she tells Mara, and rides it down and up while Bel, on foot, watches from the line
   await both((p) => go(p, ...HALL)); assert.ok((await until(async () => (await both(line)).every((q) => q.uTurn > 1.8), { timeout: 40000 })).ok, "at the top for both");

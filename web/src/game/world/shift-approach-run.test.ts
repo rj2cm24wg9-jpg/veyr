@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SEAMS, mineCenter } from "../data/mining.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
-import { BELL, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, SETTLE, onTreadle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
+import { SHIFT, CRANKS as FIGHT } from "../play/bosses/shift-below.ts";
+import { BELL, CRANKS, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, TIP, TREADLE, ShaftRun, along, blow, needle, SETTLE, onTreadle, under, type ShaftEvent, type Spot } from "./shift-approach-run.ts";
 
 const DT = 0.05;
 const run = (r: ShaftRun, secs: number, open: boolean, at: Spot[]) => {
@@ -424,4 +425,66 @@ test("two together: each is timed for themselves, and one crossing brings it to 
 test("it can be learnt from behind the line: once it has begun, it goes round for whoever stands back and watches", () => {
   const r = ready(west), watch = { x: LANDING.x, z: LANDING.z - (SHAFT.near + SHAFT.leave) / 2, id: "me" };
   assert.deepEqual(run(r, 11.8, true, [watch]), ["haul", "ready", "bell", "bell", "bell", "land"]);
+});
+
+test("the cranks are the fight's own, in the same places, and do what they do there", () => {
+  assert.deepEqual(CRANKS, FIGHT);
+  assert.deepEqual([SHAFT.crank.r, SHAFT.crank.hold, SHAFT.crank.pin], [SHIFT.crank.r, SHIFT.crank.hold, SHIFT.crank.pin]);
+  for (const c of CRANKS) {
+    assert.ok(mineInside(c.x, c.z) && !under(c) && Math.hypot(c.x - LANDING.x, c.z - LANDING.z) < SHAFT.near, "in reach, out of the red");
+    for (const s of SEAMS) if (s.zone === "mine") assert.ok(Math.hypot(s.x - c.x, s.z - c.z) > 1.2, s.id);
+    for (const p of [...POSTS, DEEP_STEP, ...MARKS]) assert.ok(Math.hypot(p.x - c.x, p.z - c.z) > 2, "clear of what stands there");
+  }
+});
+
+test("a crank pins the cage while the bells ring, from either side, and then they ring again", () => {
+  for (const c of CRANKS) {
+    const r = new ShaftRun(), me = { ...c, id: "me" };
+    run(r, 1, true, [mouth]);
+    const ev = run(r, 1.6, true, [me]);
+    assert.ok(ev.includes("pin") && !ev.includes("land"), ev.join());
+    assert.deepEqual([r.st, r.lift, r.warn], ["up", 1, 0]);
+    let open = 0;
+    const quiet: ShaftEvent[] = [];
+    for (; r.window > 0; open += DT) quiet.push(...r.step(DT, true, [{ ...west, id: "me" }]));
+    assert.deepEqual(quiet, ["bell"], "not a sound until it is over");
+    assert.ok(Math.abs(open + 0.5 - SHAFT.crank.pin) < 1, String(open));
+    assert.deepEqual(run(r, SHAFT.tell + 0.3, true, [{ ...west, id: "me" }]), ["bell", "bell", "land"], "nobody at the crank: it comes down");
+  }
+});
+
+test("a crank does nothing to a cage on the floor, nor by brushing past; begun as it rises, it is pinned at the top", () => {
+  const r = ready(west), at = { ...CRANKS[0], id: "me" };
+  run(r, 3, true, [at]);
+  assert.deepEqual([r.st, ...r.turned], ["down", 0, 0]);
+  assert.deepEqual(run(r, 6, true, [at]), ["haul", "ready", "pin"]);
+  const by2 = new ShaftRun();
+  run(by2, 1, true, [mouth]);
+  assert.ok(!run(by2, SHAFT.crank.hold - 0.2, true, [at]).includes("pin"));
+  assert.ok(run(by2, 3, true, [{ ...west, id: "me" }]).includes("land"));
+});
+
+test("one holds the crank and the other walks straight under it: the same for both, and for whoever comes late", () => {
+  const ada = new ShaftRun(), bel = new ShaftRun(), holds = { ...CRANKS[1], id: "ada" };
+  const before = { x: LANDING.x, z: LANDING.z - 3.2 }, beyond = { x: LANDING.x, z: LANDING.z + 3.2 };
+  for (const r of [ada, bel]) {
+    run(r, 1, true, [mouth]);
+    assert.ok(run(r, 1.6, true, [holds, { ...before, id: "bel" }]).includes("pin"));
+    const ev: ShaftEvent[] = [];
+    for (let z = before.z; z < beyond.z; z += 0.15) ev.push(...r.step(DT, true, [holds, { x: LANDING.x, z, id: "bel" }]));
+    assert.deepEqual(ev, ["cross"], "through the middle, too");
+    assert.equal(r.crosser, "bel");
+  }
+  const late = new ShaftRun();
+  run(ada, SETTLE - 3, true, [holds]);
+  assert.ok(ada.pinned > 0);
+  late.step(DT, true, [mouth, holds], [{ ...holds, note: ada.note }]);
+  assert.ok(late.st === "up" && Math.abs(late.pinned - ada.pinned) < 0.13);
+  late.leave();
+  late.step(DT, true, [mouth]);
+  assert.equal(late.pinned, 0);
+  // the roots take it back, pinned or not
+  ada.step(DT, false, [holds]);
+  ada.step(DT, false, [holds]);
+  assert.deepEqual([ada.st, ada.pinned], ["sealed", 0]);
 });

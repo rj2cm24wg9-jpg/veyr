@@ -7,7 +7,7 @@ import { Decal } from "../engine/fx";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import { mineFloor } from "./mineLayout";
-import { BELL, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, ShaftRun, TIP, TREADLE, along, blow, needle, under } from "./shift-approach-run";
+import { BELL, CRANKS, DEEP_STEP, DIAL, EDGE, LANDING, LINE, MARKS, MOUTH_STEP, POSTS, SHAFT, SIGNS, ShaftRun, TIP, TREADLE, along, blow, needle, under } from "./shift-approach-run";
 import { LIFT } from "../systems/shift-lift.ts";
 import type { ZoneBuild, ZoneEnv } from "./zone";
 import { buildMine } from "./zones/mine";
@@ -18,7 +18,9 @@ import { buildMine } from "./zones/mine";
  * lamps wake ahead of you from the mouth, with a glimmer running along them the way to go and the same sign by them as at
  * Bram's own door (warden-door.ts), and at the landing three bells ring and an empty cage comes down on the red
  * ring, as it will in the fight. Then it goes up by itself, and rings again: while it is down or rising the ring is green and
- * shrinks with the time that is left to cross in, and whoever goes over it unhurt has the measure of it: it comes to rest. Step back over the painted line during the bells, which shows green, and it is called off; walk
+ * shrinks with the time that is left to cross in, and whoever goes over it unhurt has the measure of it: it comes to rest.
+ * Stand to a hand crank while they ring and it is pinned where it hangs, for one to hold and another to go under.
+ * Step back over the painted line during the bells, which shows green, and it is called off; walk
  * away over it afterwards and it is hauled up, to ring again when you return. Or stay, and stand on the treadle: your weight
  * winds it up, and if nobody was under it when it fell, gold runs up the whole line and burns there until it rings again.
  * A friend who comes in late finds it as you have it (ShaftRun.note).
@@ -218,6 +220,7 @@ function drawLine(landing: boolean) {
         put("bell_post", p.x, p.z, STEADY, { yaw: p.turn, lean: 0.03 });
         put("bell", p.x + Math.cos(p.turn) * BELL.out, p.z, BELLS, { up: mineFloor(p.x, p.z) - mineFloor(p.x + Math.cos(p.turn) * BELL.out, p.z) + BELL.up });
       });
+      for (const c of CRANKS) put("crank_post", c.x, c.z, STEADY, { yaw: facing(c) });
       put("scar", LANDING.x, LANDING.z, STEADY, { flat: true, up: 0.03 });
       for (const d of EDGE) put("dash", d.x, d.z, STEADY, { yaw: d.yaw, flat: true, up: 0.03, lift: 0.62 });
       for (const d of LINE) put("dash", d.x, d.z, BACK, { yaw: d.yaw, flat: true, up: 0.03, size: 1.25, lift: 0.62 });
@@ -239,6 +242,11 @@ function bellX(i: 0 | 1) {
   return (X + POSTS[i].x + Math.cos(POSTS[i].turn) * BELL.out).toFixed(3);
 }
 
+/** A crank is turned to the landing. */
+function facing(c: { x: number; z: number }) {
+  return Math.atan2(LANDING.x - c.x, LANDING.z - c.z);
+}
+
 type ZonePlayer = ReturnType<ZoneEnv["players"]>[number];
 const { bounds: B } = ZONES.mine;
 const inMine = (p: { x: number; z: number }) => p.x - X > B.minX - 5 && p.x - X < B.maxX + 5 && p.z > B.minZ - 10 && p.z < B.maxZ + 5;
@@ -253,8 +261,11 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   const hoist = new THREE.Group();
   hoist.position.set(x, floor, z);
   let cage: THREE.Mesh | null = null, chain: THREE.Mesh | null = null, drum: THREE.Mesh | null = null;
+  let wheels: THREE.InstancedMesh | null = null;
   const time = { value: 0 };
   const ring = fight ? null : new Decal(time);
+  /** round the nearer crank, while standing at it would do something */
+  const stand = fight ? null : new Decal(time);
   for (const p of SIGNS) env.col.circle(X + p.x, p.z, 0.12);
   const geo = (from: THREE.Object3D, n: string) => {
     const o = from.getObjectByName(n) as THREE.Mesh | undefined;
@@ -280,14 +291,15 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
   };
   const canRide = (at: "up" | "down") => !ride && LIFT.rides && run.st === at;
   if (!fight) {
-    b.root.add(hoist, ring!.mesh);
+    b.root.add(hoist, ring!.mesh, stand!.mesh);
     env.col.circle(x, z, 1.1, () => run.landed && !ride);
     for (const p of POSTS) env.col.circle(X + p.x, p.z, 0.2);
+    for (const p of CRANKS) env.col.circle(X + p.x, p.z, 0.3);
     for (const p of MARKS) env.col.circle(X + p.x, p.z, 0.1);
     env.col.circle(X + TREADLE.x + TREADLE.post, TREADLE.z, 0.12);
     for (const s of [-1, 0, 1]) env.col.circle(X + DIAL.x + s * 0.5, DIAL.z, 0.22);
     void Promise.all([loadModel(MODEL), loadModel(DRESSING), loadModel(SIGN)]).then(([{ scene }, kit, sign]) => {
-      dress((n) => geo(n.startsWith("sign") ? sign.scene : kit.scene, n));
+      dress((n) => geo(n.startsWith("sign") ? sign.scene : n.startsWith("crank") ? scene : kit.scene, n));
       // the scores and the sprung strap are part of the cage: one mesh, and they ride with it
       const worn = mergeGeometries([geo(scene, "cage_b"), geo(kit.scene, "wear")]);
       if (!worn) throw new Error("shift approach: the cage and its wear do not fit together");
@@ -303,12 +315,16 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       chain = piece("chain");
       drum = piece("drum");
       drum.position.y = drumY - floor;
+      wheels = tag(new THREE.InstancedMesh(geo(scene, "crank_wheel"), mat, CRANKS.length), "prop");
+      wheels.name = "shift-approach-wheels";
+      b.root.add(wheels);
       pose();
     }, (err) => console.warn("shift approach: the cage failed to load", err));
   }
 
   /** seconds since it landed; none yet on this visit */
   let settle = Infinity;
+  const spoke = new THREE.Object3D(), turn = new THREE.Matrix4();
   const pose = () => {
     if (!cage || !chain || !drum) return;
     const y = run.lift * high, shake = run.st === "tell" ? Math.sin(time.value * 37) * 0.03 : 0;
@@ -319,6 +335,15 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
     chain.position.set(shake, drumY - floor, 0);
     chain.scale.y = Math.max(0.05, (drumY - floor - y - CAGE_H + 0.1) / 8);
     drum.rotation.x = -y * 2.2;
+    // a wheel runs back as the pin wears out: the time that is left can be read off it
+    CRANKS.forEach((c, i) => {
+      const o = spoke;
+      o.position.set(X + c.x, mineFloor(c.x, c.z), c.z);
+      o.rotation.set(0, facing(c), 0);
+      o.updateMatrix();
+      wheels!.setMatrixAt(i, o.matrix.multiply(turn.makeRotationZ(7 * Math.max(run.turned[i], run.pinned / SHAFT.crank.pin)).setPosition(0, 1.05, 0.2)));
+    });
+    wheels!.instanceMatrix.needsUpdate = true;
   };
 
   /** how far through the peal it is */
@@ -387,7 +412,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       } else if (close > 16) continue;
       else if (e === "bell") {
         env.audio.bell(0.22, 330);
-        if (run.t < SHAFT.stroke) env.say("Three bells. Stand clear of the red.");
+        if (run.t < SHAFT.stroke) env.say(run.begun ? "Three bells. Stand clear, or stand to a crank and pin it." : "Three bells. Stand clear of the red.");
       } else if (e === "slack") {
         env.audio.clack();
         env.say("The bells stop. It waits while you stand behind the line.");
@@ -402,6 +427,10 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
         env.audio.bell(0.2, 494);
         env.say((run.crosser === "me" ? "Across, between the bells. " : "Your friend is across, between the bells. ")
           + (run.st === "down" ? "It rests now. Over the treadle, a lamp has lit." : "It will come down once more, and rest."));
+      } else if (e === "pin") {
+        env.audio.clack();
+        env.audio.bell(0.16, 392);
+        env.say("Pinned. It hangs there while the ring is green.");
       } else if (e === "set") env.audio.thud();
       else if (e === "haul" && ride) env.audio.clack();
       else if (e === "wind" && !events.includes("haul")) env.say("The drum takes your weight. Up it goes.");
@@ -426,7 +455,7 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       click = 0.42;
     }
     // the drum takes up its slack before it hauls: three teeth, a second apart
-    const left = run.st === "down" && run.window ? SHAFT.rest - run.t : 0, teeth = left ? Math.ceil(left) : 0;
+    const left = run.pinned || (run.st === "down" && run.window ? SHAFT.rest - run.t : 0), teeth = left ? Math.ceil(left) : 0;
     if (teeth && teeth < 4 && teeth !== tooth && close < 16) env.audio.clack();
     tooth = teeth;
     if (run.st === "up") looked = false;
@@ -446,7 +475,10 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       else if (run.window > 0) ring.show(0, x, floor, z, 0, SHAFT.r, run.window, { color: SAFE });
       else if (run.gold < 1.1) ring.show(0, x, floor, z, 0, SHAFT.r * (0.4 + run.gold * 2.2), 0, { color: GOLD, alpha: 1 - run.gold / 1.1 });
       else ring.hide();
-      ring.mesh.rotation.x = TIP; // the floor falls away: level, its near half would be under it
+      const at = mine && run.cranky && close < 14 ? CRANKS.reduce((a, c) => (Math.hypot(c.x - mine.x, c.z - mine.z) < Math.hypot(a.x - mine.x, a.z - mine.z) ? c : a)) : null;
+      if (at) stand!.show(0, X + at.x, mineFloor(at.x, at.z), at.z, 0, SHAFT.crank.r, run.turned[CRANKS.indexOf(at)], { color: SAFE });
+      else stand!.hide();
+      stand!.mesh.rotation.x = ring.mesh.rotation.x = TIP; // the floor falls away: level, its near half would be under it
     }
     // an old needle: it trembles while the drum is turning
     u.uTurn.value = needle(run.lift) + (run.st === "rise" || run.st === "tell" ? Math.sin(t * 23) * 0.025 : 0);
@@ -477,7 +509,11 @@ export function addShiftApproach(b: ZoneBuild, env: ZoneEnv, fight = !!BOSSES.sh
       x: X + TREADLE.x, z: TREADLE.z, r: 1.7,
       label: () => (run.wants && (run.press === 0 || run.stale) ? "Look at the treadle" : null),
       act: () => env.say(run.stale ? "It is trodden down already. Step off it, and on again." : "It wants a body's weight. Stand on it, and the drum will turn."),
-    }];
+    }, ...CRANKS.map((c) => ({
+      x: X + c.x, z: c.z, r: 1.6,
+      label: () => (run.st === "sealed" || run.cranky || run.pinned ? null : "Look at the crank"),
+      act: () => env.say("It stops the drum. Stand to it while the bells ring, and the cage hangs where it is."),
+    }))];
   }
   // what a friend who comes in late would have missed goes out with where you stand
   if (!fight) Object.assign(b, { share: () => run.note });

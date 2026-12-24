@@ -336,6 +336,8 @@ const toByte = (v: number) => SRGB[Math.round(Math.sqrt(Math.min(1, v)) * 4096)]
 const FAR_BLUR = [0, 1, 4, 6, 4];
 /** How far each level's leaf colour moves to that of the level two smaller, so a far crown is masses of tone and not single leaves. */
 const FAR_CALM = [0, 0.15, 0.55, 0.8, 0.8];
+/** Above Low the picture is antialiased and the sprays are painted open, so the gaps between their twigs are kept as far as they go. */
+const FINE_BLUR = [0], FINE_CALM = [0, 0.1, 0.35, 0.55, 0.7];
 
 /**
  * The mip chain for cut-out leaves, built by hand because the GPU's own chain turns distant crowns to grain:
@@ -345,7 +347,7 @@ const FAR_CALM = [0, 0.15, 0.55, 0.8, 0.8];
  * the alpha test equal to the full-size painting, separately for each of the `tiles` x `tiles` leaf kinds.
  * Input is canvas RGBA (top row first); output is texture order (bottom row first). No shader or draw cost.
  */
-export function foliageMips(src: ArrayLike<number>, size: number, tiles: number, cutoff = FOLIAGE_CUTOFF) {
+export function foliageMips(src: ArrayLike<number>, size: number, tiles: number, cutoff = FOLIAGE_CUTOFF, blurs = FAR_BLUR, calms = FAR_CALM) {
   // premultiplied linear colour, so empty texels carry no weight
   const pyramid: { n: number; px: Float32Array }[] = [];
   const base = new Float32Array(size * size * 4);
@@ -378,7 +380,7 @@ export function foliageMips(src: ArrayLike<number>, size: number, tiles: number,
     colour[l] = out;
   }
   const calm = (level: number, x: number, y: number, c: number) => {
-    const { n } = pyramid[level], own = colour[level][(y * n + x) * 3 + c], amount = FAR_CALM[Math.min(level, FAR_CALM.length - 1)];
+    const { n } = pyramid[level], own = colour[level][(y * n + x) * 3 + c], amount = calms[Math.min(level, calms.length - 1)];
     if (!amount) return own;
     const far = Math.min(level + 2, pyramid.length - 1 - Math.log2(tiles)); // never past one texel per tile
     if (far <= level) return own;
@@ -398,7 +400,7 @@ export function foliageMips(src: ArrayLike<number>, size: number, tiles: number,
       const x0 = (tile % across) * t, y0 = Math.floor(tile / across) * t;
       let alpha = new Float32Array(t * t);
       for (let i = 0; i < t * t; i++) alpha[i] = px[((y0 + Math.floor(i / t)) * n + x0 + (i % t)) * 4 + 3];
-      for (let k = FAR_BLUR[Math.min(level, FAR_BLUR.length - 1)]; k > 0; k--) alpha = blur(alpha, t);
+      for (let k = blurs[Math.min(level, blurs.length - 1)]; k > 0; k--) alpha = blur(alpha, t);
       if (level === 0) want[tile] = alpha.reduce((s, a) => s + (a > cutoff ? 1 : 0), 0) / (t * t);
       else if (across === tiles) {
         // put the cut at the level that keeps `want`, with the full 0..1 range either side of it so rounding to a byte loses nothing
@@ -438,7 +440,7 @@ const foliagePaint = (size = lowTier() ? 512 : 1024) =>
       g.rect(0, 0, half, half);
       g.clip();
       g.scale(half / 256, half / 256);
-      paintLeaves(g, r, k);
+      paintLeaves(g, r, k, !lowTier());
       g.restore();
     }
     g.fillStyle = "rgb(214,206,194)";
@@ -457,7 +459,7 @@ export function foliageFrom(painted: THREE.Texture): THREE.Texture {
   const px = (x: number, y: number, channel: number) => src![(y * c.width + x) * 4 + channel];
   const near = (v: number, want: number) => Math.abs(v - want) < 12;
   if (!src || ![214, 206, 194, 255].every((v, i) => near(px(6, c.height - 6, i), v)) || !near(px(c.width - 1, 0, 3), 0)) return painted;
-  const mips = foliageMips(src, c.width, 2);
+  const mips = lowTier() ? foliageMips(src, c.width, 2) : foliageMips(src, c.width, 2, FOLIAGE_CUTOFF, FINE_BLUR, FINE_CALM);
   const t = new THREE.DataTexture(mips[0].data, c.width, c.height);
   t.mipmaps = mips;
   t.colorSpace = THREE.SRGBColorSpace;

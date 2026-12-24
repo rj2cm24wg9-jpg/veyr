@@ -85,17 +85,20 @@ function plan(kind: Species, seed: number, H: number, R: number): Plan {
       base.blobs.push({ c: t.path[11].clone(), r: 1.5 });
       return { ...base, height: H, radius: R, skin: SKIN.pine, tile: 1.1, bark: new THREE.Color(0x77614f), barkTop: new THREE.Color(0xb06a3c), trunk: t.path, trunkRad: t.rad, leaf: "pine", cards: 300, size: 1.35, hue: new THREE.Color(0xb4c4a4), moss: 0.35, roots: 4, lobes: 4 };
     }
-    const slim = seed % 3 === 1 ? 0.76 : 1, tiers = 13;
+    const slim = seed % 3 === 1 ? 0.76 : 1, tiers = 16, foot = range(r, 0.2, 0.27), thinSide = r() * 6.28;
     for (let i = 0; i < tiers; i++) {
-      const f = i / (tiers - 1), y = H * lerp(0.13, 0.955, Math.pow(f, 0.92)), reach = (lerp(3.7, 0.5, Math.pow(f, 0.85))) * slim, n = i > tiers - 3 ? 4 : i > tiers * 0.5 ? 6 : 7;
-      const at = along(t.path, Math.pow(y / (H * 0.97), 1 / 1.35));
+      const f = i / (tiers - 1), n = f > 0.85 ? 4 : f > 0.45 ? 5 : 6;
+      // the lowest boughs are old and short, the widest stand a little above them
+      const reach = lerp(3.7, 0.6, Math.pow(f, 1.05)) * lerp(0.62, 1, smoothstep(0, 0.14, f)) * slim * range(r, 0.86, 1.12);
+      const y = H * lerp(foot, 0.965, Math.pow(f, 0.94));
       for (let k = 0; k < n; k++) {
-        if (i < 3 && r() < 0.3) continue; // lower boughs die back and leave gaps
-        const len = reach * range(r, 0.78, 1.15);
-        base.boughs.push({ from: at.clone().add(V(0, range(r, -0.35, 0.35), 0)), dir: (k / n) * 6.283 + i * GOLD + range(r, -0.22, 0.22), len, drop: range(r, 0.32, 0.6) * lerp(1.1, 0.55, f), wide: len * range(r, 0.34, 0.44) + 0.22, hue: r(), t: f });
+        const dir = (k / n) * 6.283 + i * GOLD + range(r, -0.3, 0.3), gone = r();
+        if (gone < (f < 0.2 ? 0.34 : 0.1)) continue; // boughs die back and leave gaps
+        const len = reach * range(r, 0.66, 1.2) * (1 - 0.16 * Math.cos(dir - thinSide)), up = y + range(r, -0.42, 0.42) * lerp(1, 0.4, f);
+        base.boughs.push({ from: along(t.path, Math.pow(up / (H * 0.97), 1 / 1.35)).setY(up), dir, len, drop: range(r, 0.34, 0.7) * lerp(1.15, 0.5, f), wide: len * range(r, 0.34, 0.46) + 0.2, hue: r(), t: f });
       }
     }
-    return { ...base, height: H, radius: R, skin: SKIN.pine, tile: 1.1, bark: new THREE.Color(0x75604e), trunk: t.path, trunkRad: t.rad, leaf: "pine", cards: 0, size: 0, hue: new THREE.Color(0xa9bda0), moss: 0.5, roots: 4, flare: 0.4, lobes: 4 };
+    return { ...base, height: H, radius: R, skin: SKIN.pine, tile: 1.1, bark: new THREE.Color(0x75604e), trunk: t.path, trunkRad: t.rad, leaf: "pine", cards: 0, size: 0, hue: new THREE.Color(0xc6cfbc), moss: 0.5, roots: 4, flare: 0.4, lobes: 4 };
   }
   if (kind === "beech") {
     const t = trunkOf(r, H * 0.93, R, 0.16, 0.42, 0.05, 11);
@@ -230,18 +233,18 @@ export function growTree(kind: Exclude<Species, "bush">, seed: number, H: number
       g.tube({ path: thin(l.path, n), rad: thin(l.rad, n), sides: [l.level === 1 ? (kind === "giant" ? 8 : 6) : 4, 3, 3][lod], skin: p.skin, tile: p.tile, color, w: (_at, t) => (kind === "snag" ? 0 : -0.55 * t * t) });
     }
     if (wood) return g.build();
-    const quad = TILE[p.leaf], share = [1, 0.36, 0.11][lod], grow = [1, 1.6, 2.65][lod], c = new THREE.Color(), d = V(), e = V();
+    const quad = TILE[p.leaf], share = [1, 0.5, 0.2][lod], grow = [1.12, 1.45, 2.05][lod], vary = [1, 0.55, 0.25][lod], c = new THREE.Color(), d = V(), e = V();
     crown.out.forEach((l, i) => {
       if (i >= crown.out.length * share) return;
       const lit = smoothstep(0.32, 0.92, l.deep);
-      c.copy(DEEP).lerp(LIT, lit).multiply(p.hue).multiplyScalar(lerp(0.88, 1.1, l.hue));
+      c.copy(DEEP).lerp(LIT, lit).multiply(p.hue).multiplyScalar(1 + (l.hue - 0.5) * 0.2 * vary);
       // young leaves at the rim are yellower than the old ones inside
-      c.multiply(tmp.setRGB(lerp(0.94, 1.1, l.hue * lit), 1, lerp(1, 0.86, l.hue * lit)));
+      c.multiply(tmp.setRGB(lerp(0.96, 1.06, l.hue * lit * vary), 1, lerp(1, 0.88, l.hue * lit * vary)));
       const s = grow, a = l.a.clone().multiplyScalar(s), b = l.b.clone().multiplyScalar(s);
       g.card(l.p, a, b, lod === NEAR ? a.length() * 0.34 : 0, quad, l.turn, (at, out) => {
         d.subVectors(at, l.blob.c).normalize();
         e.subVectors(at, crown.centre).divide(crown.rad).normalize();
-        out.copy(d).multiplyScalar(0.6).addScaledVector(e, 0.5);
+        out.copy(d).multiplyScalar(0.3 + 0.3 * vary).addScaledVector(e, 0.8 - 0.3 * vary); // far off, one mass
         out.y += 0.22;
         out.normalize();
       }, c);
@@ -255,16 +258,16 @@ export function growTree(kind: Exclude<Species, "bush">, seed: number, H: number
 /** A fir's boughs: each a sheet of needles hung over its own branch, spine up and sides down, tip lowest. */
 function boughs(g: Grower, p: Plan, lod: number, c: THREE.Color) {
   if (!p.boughs.length) return;
-  const q = TILE.pine, step = [1, 2, 5][lod], fat = [1, 1.45, 2.3][lod], u = V(), w = V(), n = V(), at = V();
+  const q = TILE.pine, share = [1, 0.62, 0.36][lod], fat = [1.1, 1.5, 2.3][lod], hang = [0.55, 0.8, 0.85][lod], u = V(), w = V(), n = V(), at = V();
   p.boughs.forEach((b, i) => {
-    if (i % step) return;
+    if (Math.floor(i * share) === Math.floor((i - 1) * share)) return;
     u.set(Math.cos(b.dir), 0, Math.sin(b.dir));
     w.set(-u.z, 0, u.x);
-    const rows = lod === NEAR ? 4 : lod === MID ? 3 : 2, base = g.count, wide = b.wide * fat, len = b.len * (lod === FAR ? 1.12 : 1);
+    const rows = lod === NEAR ? 4 : lod === MID ? 3 : 2, base = g.count, wide = b.wide * fat, len = b.len * (lod === FAR ? 1.15 : 1);
     for (let j = 0; j < rows; j++) {
       const t = j / (rows - 1), out = len * t, y = b.from.y + 0.12 - b.drop * len * (0.35 * t + 0.65 * t * t) + 0.16 * len * Math.pow(t, 6);
       for (let k = -1; k <= 1; k++) {
-        const side = k * wide * lerp(0.42, 1, Math.sin(Math.min(1, t * 1.35) * 1.57)), sag = Math.abs(k) * wide * 0.42;
+        const side = k * wide * lerp(0.72, 1, Math.sin(Math.min(1, t * 1.35) * 1.57)), sag = Math.abs(k) * wide * hang;
         at.copy(b.from).setY(y - sag).addScaledVector(u, out).addScaledVector(w, side);
         n.copy(u).multiplyScalar(0.35 + 0.5 * t).addScaledVector(w, k * 0.55).setY(0.75).normalize();
         const lit = lerp(0.36, 1.02, Math.pow(t, 0.8)) * (k ? 0.94 : 1.04) * lerp(0.84, 1.12, b.t) * lerp(0.9, 1.1, b.hue);
@@ -300,11 +303,11 @@ export function growBush(seed: number, size = 1): Grown {
   blobs.push({ c: V(0, 1.15 * size, 0), r: 0.7 * size });
   const p = { cards: 120, blobs, size: 0.72 * size } as Plan, crown = leavesOf(p, r), col = new THREE.Color();
   const make = (lod: number) => {
-    const g = new Grower(), share = [1, 0.34, 0.11][lod], grow = [1, 1.65, 2.8][lod], d = V();
+    const g = new Grower(), share = [1, 0.5, 0.2][lod], grow = [1.12, 1.45, 2.05][lod], vary = [1, 0.55, 0.25][lod], d = V();
     if (lod < FAR) for (const s of stems) g.tube({ path: s, rad: [0.045, 0.03, 0.01], sides: lod ? 3 : 5, skin: SKIN.oak, tile: 0.4, color: (_a, _t, o) => o.set(0x6b5f50).multiplyScalar(0.7), w: () => 0.3 });
     crown.out.forEach((l, i) => {
       if (i >= crown.out.length * share) return;
-      col.copy(DEEP).lerp(LIT, smoothstep(0.3, 0.9, l.deep)).multiplyScalar(lerp(0.85, 1.12, l.hue));
+      col.copy(DEEP).lerp(LIT, smoothstep(0.3, 0.9, l.deep)).multiplyScalar(1 + (l.hue - 0.5) * 0.2 * vary);
       g.card(l.p, l.a.clone().multiplyScalar(grow), l.b.clone().multiplyScalar(grow), lod === NEAR ? l.a.length() * 0.3 : 0, TILE.bush, l.turn, (at, out) => {
         d.subVectors(at, l.blob.c).normalize();
         out.set(at.x, at.y - 0.2 * size, at.z).normalize().multiplyScalar(0.6).addScaledVector(d, 0.5);

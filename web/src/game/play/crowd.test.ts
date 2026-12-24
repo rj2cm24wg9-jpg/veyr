@@ -726,3 +726,55 @@ test("stand still in somebody's way of an evening and they come round you: nobod
   }
   assert.ok(met > 100, `in the way ${met} times`);
 });
+
+test("market errands on every tier: work down, out with empty hands, a place in the queue, asked and thanked for, and carried back and set down", async () => {
+  const { COUNTER, ERRANDS, QUEUE } = await import("./crowd.ts");
+  const stall = await street();
+  for (const p of [COUNTER, ...QUEUE]) { const s = stall(p.x, p.z); assert.ok(Math.hypot(s.x - p.x, s.z - p.z) < 0.02, `somebody can stand at ${p.x},${p.z}`); }
+  for (const tier of ["low", "medium", "high"] as const) {
+    const v = await evening(0, tier, 9.6), said = new Map<string, string[]>(), did = new Map<string, string[]>();
+    type S = Sitter & { served: number | null; load: number; tx: number; tz: number };
+    let waited = 0;
+    v.until(17, AWAY, () => {
+      const at = (v.members as S[]).filter((m) => m.day === "shop");
+      assert.ok(at.filter((m) => m.served !== null).length < 2, "one at the counter at a time");
+      for (const a of at) for (const b of at) if (a !== b) assert.ok(Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z) > 0.6, `${tier}: ${a.job!.id} is stood in ${b.job!.id}`);
+      if (at.some((m) => m.served !== null) && at.some((m) => m.served === null && m.p.clip === "idle")) waited++;
+      for (const m of v.members as S[]) {
+        if (!m.job || !(m.job.id in ERRANDS)) continue;
+        const id = m.job.id, l = did.get(id) ?? [], now = m.day === "shop" ? (m.served === null ? "go" : m.p.clip === "talk" ? "ask" : m.load > 0 ? "has" : "") : m.load > 0 ? (m.p.clip === "stow" ? "down" : "back") : "";
+        if (now && l.at(-1) !== now) l.push(now);
+        did.set(id, l);
+        if (m.day === "shop" && m.hail > 3.34) (said.get(id) ?? said.set(id, []).get(id)!).push(m.said);
+        if (now === "go" && m.p.clip !== "wake") assert.ok(["walk", "idle", "talk"].includes(m.p.clip), `${id} goes with empty hands: ${m.p.clip}`);
+      }
+    });
+    const ids = v.members.map((m) => m.job?.id ?? "").filter((id) => id in ERRANDS);
+    assert.ok(ids.length >= 4, `${tier}: ${ids}`);
+    for (const id of ids) {
+      assert.deepEqual(did.get(id)!.filter((s, i, a) => s !== a[i - 1]).join(">"), "go>ask>has>back>down", `${tier}: ${id}`);
+      assert.ok(said.get(id)!.includes(ERRANDS[id].ask), `${id} asks for it`);
+    }
+    assert.ok(waited > 20, `${tier}: somebody waits their turn, ${(waited * 0.05).toFixed(1)} s`);
+    assert.ok(v.members.every((m) => m.day === "out"));
+    v.c.dispose();
+  }
+});
+
+test("at the counter before them: they wait behind you and say so, are served once you step away, and give it up if you stay", async () => {
+  const { COUNTER } = await import("./crowd.ts");
+  const me = { x: COUNTER.x + 0.2, z: COUNTER.z + 0.2 };
+  for (const stay of [false, true]) {
+    const v = await evening(0, "low", 9.9), a = v.members.find((m) => m.job!.id === "gossip-a")! as Sitter & { served: number | null; load: number }, said = new Set<string>();
+    const hear = () => { if (a.hail > 0) said.add(a.said); };
+    let hour = 9.9;
+    while (a.day !== "shop" || Math.hypot(a.p.x - me.x, a.p.z - me.z) > 1.75) { v.until((hour += 0.01), me, hear); assert.ok(hour < 10.6, "they come"); }
+    v.until((hour += 4 / 90), me, hear);
+    assert.ok([...said].some((s) => /After you|You were first/.test(s)), [...said].join());
+    assert.equal(a.served, null, "not past you");
+    v.until((hour += (stay ? 26 : 1) / 90), me, hear);
+    if (stay) assert.ok(said.has("I'll come back later.") && (a.day as string) === "out" && a.load <= 0);
+    else { v.until((hour += 9 / 90), AWAY, hear); assert.ok(a.load > 0 && said.has("Nails, Corrin. The long ones."), [...said].join()); }
+    v.c.dispose();
+  }
+});

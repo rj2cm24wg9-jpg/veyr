@@ -6,7 +6,7 @@ import { DOOR_GAP, DOUSE_LINES, DUSK, EVENINGS, EVENING_LINES, HOMES, LAMP_LINES
 import type { DisposeLater } from "../engine/dispose";
 import type { Stop } from "./npcs";
 import { WIFE } from "../data/second-bell.ts";
-import { YardView } from "./yardView.ts";
+import type { YardView } from "./yardView.ts";
 
 /**
  * Background villagers: people at the edges of the street scenes who are there when you talk to nobody. Those with
@@ -105,14 +105,19 @@ type Member = {
   rest: number;
   said: string;
   heard: number;
-  /** their evening, and where in the day they are: at their round, on the way home, indoors, up and putting lanterns out, away to eat, or sitting up after supper */
+  /** their evening, and where in the day they are: at their round, on the way home, indoors, up and putting lanterns out, away to eat, sitting up after supper, or gone to market */
   eve: Evening | null;
   leaves: number;
   wakes: number;
-  day: "out" | "going" | "in" | "up" | "noon" | "late";
+  day: "out" | "going" | "in" | "up" | "noon" | "late" | "shop";
   /** the bench they are in or on their way to; and, on the evenings it is their turn to sit up, the one they have then */
   seat: Place | null;
   bench: Place | null;
+  /** at market: which place in the queue is theirs, seconds they have been served for (null until it is their turn), whether they have been today, and seconds it will take to set down what they are bringing back */
+  queue: number;
+  served: number | null;
+  shopped: boolean;
+  load: number;
   /** where they eat at midday, how long after noon they stop work, and whether they have sat down to it */
   place: Place | null;
   late: number;
@@ -212,6 +217,29 @@ const PART_LINES = ["That's me done.", "Enough for one day.", "Lamps are coming 
 const TILL_LINES = ["Till morning, then.", "Good night to you.", "Mind how you go.", "Sleep well."];
 
 /**
+ * Market: by twos, a few of them put their work down and go to Corrin's stall. The second waits behind the first, and
+ * both behind you if you are at the counter; each asks for what they came for, and carries it back to where they work.
+ * Scenery: nothing is bought, no coin changes hands and Corrin's stock is his own. The hour each sets off is by job id.
+ */
+export const ERRANDS: Record<string, { at: number; ask: string }> = {
+  "gossip-a": { at: 10.05, ask: "Nails, Corrin. The long ones." },
+  "gossip-b": { at: 10.18, ask: "Any twine left, Corrin?" },
+  "west-bed": { at: 10.85, ask: "Onions, please. Don't tell the east bed." },
+  "smithy-sweeper": { at: 11, ask: "Lamp oil, if you've any." },
+  "south-bed": { at: 14.9, ask: "Has the seed come in? Beans." },
+  "stall-sweeper": { at: 15.2, ask: "A new broom head, Corrin. This one's done." },
+  "bench-a": { at: 16.2, ask: "A candle or two, please." },
+  "bell-b": { at: 16.35, ask: "A bit of paper, Corrin, and ink." },
+};
+export const COUNTER = { x: 3.6, z: -4.5, face: 1.45 }, QUEUE = [{ x: 2.2, z: -4 }, { x: 1, z: -3.6 }];
+/** seconds: asking, then until they have it and say thank you, then until they go; kept waiting by you before they give it up; and setting it down again */
+const ASK = 3.6, THANK = 5.2, SERVED = 7.6, PATIENCE = 22, SET_DOWN = 2.6;
+/** Plain words: no quest or story news. */
+const SHOP_LINES = ["Only a few bits to get.", "Out of everything again, wouldn't you know.", "Corrin will have it. He always has."], ERRAND_LINES = ["I'll just go to the stall.", "Back in a moment.", "Won't be long."];
+const BEHIND_LINES = ["Take your time.", "Busy today.", "I'm after you, then."], AFTER_YOU = ["After you. I'm in no hurry.", "You were first. Go on."], LATER_LINES = ["I'll come back later."];
+const THANK_LINES = ["Much obliged.", "That's the one. Thank you.", "On the slate, if you would."];
+
+/**
  * After supper: two of them sit up under the lantern at the market's long table while the rest turn in, a different two
  * each evening. All six are on every tier, so a phone sees who a desktop does. They sit until UP, which gets them
  * home before the road is anybody else's; SAT is when whoever has only just come finds them there already.
@@ -295,6 +323,7 @@ export class Crowd {
   private clock = 0;
   /** Hearthfen only: the hens and the yard cat, who come and go with the villagers */
   private yard: YardView | null = null;
+  private gone = false;
   readonly people: number;
   readonly zone: string;
   /** the village's lanterns in the order they are lit, those burning now, and those somebody is seeing to */
@@ -314,7 +343,8 @@ export class Crowd {
 
   constructor(parent: THREE.Object3D, zone: string, spots: Spot[], tier: CrowdTier, seed: string, groundAt: (x: number, z: number) => number, jobs: Job[] = []) {
     this.zone = zone;
-    if (zone === "over") this.yard = new YardView(parent, tier, groundAt);
+    // their own file, fetched once the village stands: they are not needed to walk into it
+    if (zone === "over") import("./yardView.ts").then(({ YardView }) => { if (!this.gone) this.yard = new YardView(parent, tier, groundAt); }, (e) => console.warn("[yard] not loaded", e));
     this.rand = stream(hash(seed));
     const plan = crowdPlan(spots, jobs, tier, seed);
     this.people = plan.length;
@@ -360,6 +390,10 @@ export class Crowd {
         place: (job && PLACES[job.id]) ?? null,
         seat: null,
         bench: null,
+        queue: 0,
+        served: null,
+        shopped: false,
+        load: 0,
         late: NOON_SPREAD * part(13),
         sat: false,
         answer: 0,
@@ -433,6 +467,9 @@ export class Crowd {
           if (m.day === "going" || m.day === "late") this.setOut(m, clear);
           else if (m.day === "in" && hour >= m.wakes) this.rise(m, clear);
         }
+        const errand = ERRANDS[m.job!.id];
+        if (errand && hour < errand.at - slack) m.shopped = false;
+        else if (errand && !m.shopped && m.day === "out" && hour < errand.at + 0.25 && hour >= errand.at && m.beat <= 0 && m.hail <= 0) this.errand(m, clear);
         if (m.place && m.day === "out" && hour >= NOON + m.late && hour < (fresh ? BACK : NOON_LAST)) this.dine(m, clear, fresh && hour > NOON + 0.3);
         else if (m.day === "noon" && (hour < NOON - slack || hour >= BACK + m.late)) this.setOut(m, clear);
         p.show = drawn && m.day !== "in";
@@ -448,7 +485,7 @@ export class Crowd {
       const dist = Math.hypot(dx, dz), ahead = Math.atan2(dx, dz);
       const dpl = gap(player, p);
       const toPlayer = bearing(p, player);
-      const walk: Clip = m.eve?.lamps && m.day !== "out" && m.day !== "noon" ? "walk" : m.job?.gait ?? "walk";
+      const walk: Clip = m.load > 0 ? "carry" : m.day === "shop" || (m.eve?.lamps && m.day !== "out" && m.day !== "noon") ? "walk" : m.job?.gait ?? "walk";
       let pace = m.lamp ? LAMP_PACE : m.speed;
       m.rest -= dt;
       m.hail -= dt;
@@ -471,9 +508,14 @@ export class Crowd {
       if (m.job && m.day !== "late" && dpl < 3.6 && m.rest <= 0 && m.hail <= 0 && m.yawn <= 0 && m.beat <= 0 && !(m.eve && (m.day === "up" || m.day === "going") && gap(p, HOMES[m.eve.home].door) < 4 && this.members.some((o) => o !== m && o.hail > 0 && gap(o.p, p) < 4))) {
         m.rest = HAIL_REST;
         const early = isMorning(hour), late = isEvening(hour);
-        this.say(m, m.day === "noon" ? NOON_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
+        this.say(m, m.day === "noon" ? NOON_LINES : m.day === "shop" ? SHOP_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
       }
-      if (seated || task?.clip === "weave") {
+      if (m.load > 0 && task?.wait) {
+        // back from market: what they went for goes down beside their work
+        m.load -= dt;
+        p.clip = "stow";
+        turnTo(p, task.face ?? p.yaw, dt * 4);
+      } else if (seated || task?.clip === "weave") {
         // a seat is a seat: they neither get up for you nor turn round in it, and those who weave talk without getting up
         const ease = Math.min(1, dt * 6);
         p.x += dx * ease;
@@ -508,7 +550,7 @@ export class Crowd {
         // work, or the walk, stops for a word: whoever is speaking has their hands going, if there is no basket in them
         p.clip = !task && walk === "carry" ? "hold" : m.hail > 1 ? "talk" : "idle";
         turnTo(p, bearing(p, m.to!), dt * 4);
-      } else if (m.hail > HAIL - HAIL_STILL && dpl < 5 && !m.hop && m.yawn <= 0 && p.clip !== "light") {
+      } else if (m.hail > HAIL - HAIL_STILL && dpl < 5 && m.served === null && !m.hop && m.yawn <= 0 && p.clip !== "light") {
         // a word with whoever has come up to them, then back to it
         p.clip = walk === "carry" ? "hold" : "talk";
         turnTo(p, toPlayer, dt * 5);
@@ -548,6 +590,8 @@ export class Crowd {
         this.arrive(m, dt, dpl, toPlayer, clear);
       } else if (m.day === "noon") {
         this.settle(m, dt, dpl);
+      } else if (m.day === "shop") {
+        this.atMarket(m, dt, player, clear);
       } else if (m.job) {
         m.stuck = 0;
         const stop = m.job.stops[m.at];
@@ -644,7 +688,7 @@ export class Crowd {
   private leave(m: Member, clear: (x: number, z: number) => boolean) {
     const done = this.midJob(m), stood = !m.path.length && Math.hypot(m.tx - m.p.x, m.tz - m.p.z) < 0.3;
     m.day = "going";
-    m.rest = 0;
+    m.rest = m.load = 0;
     const at = this.stand(m);
     // over the rail only if they are still inside it: from there no way round exists
     this.onward(m, this.over(m, at, clear), clear);
@@ -683,6 +727,7 @@ export class Crowd {
     const s = m.place!, to = s.from ?? s, done = this.midJob(m);
     const at = this.stand(m);
     m.day = "noon";
+    m.load = 0;
     m.seat = s;
     if (there) {
       put(m.p, s);
@@ -856,6 +901,52 @@ export class Crowd {
     if (m.wick > 1.2 || this.hour > turn + 8 / 90) this.onward(m, m.p, clear);
   }
 
+  /** put their work down and off to the stall, to the first free place in the queue */
+  private errand(m: Member, clear: (x: number, z: number) => boolean) {
+    const done = this.midJob(m), from = this.over(m, this.stand(m), clear);
+    m.shopped = true;
+    m.day = "shop";
+    m.queue = this.members.some((o) => o !== m && o.day === "shop" && o.served === null && o.queue === 0) ? 1 : 0;
+    m.served = null;
+    m.wait = 0;
+    way(m, from, QUEUE[m.queue], clear);
+    this.corner(m);
+    if (done) m.yawn = STRETCH;
+    this.say(m, ERRAND_LINES);
+  }
+
+  /** at the stall: wait for the counter, ask, thank Corrin, and back to work with it */
+  private atMarket(m: Member, dt: number, player: At, clear: (x: number, z: number) => boolean) {
+    m.hop = null;
+    if (m.served === null) {
+      const was = m.wait, taken = this.members.find((o) => o !== m && o.day === "shop" && (o.served !== null || o.queue < m.queue)), you = gap(player, COUNTER) < 1.5;
+      m.wait += dt;
+      m.p.clip = "idle";
+      turnTo(m.p, bearing(m.p, COUNTER), dt * 4);
+      if (was < 0.5 && m.wait >= 0.5 && (taken || you)) {
+        this.say(m, you ? AFTER_YOU : BEHIND_LINES);
+        m.rest = HAIL_REST;
+      }
+      if (you && !taken && m.wait > PATIENCE) {
+        this.setOut(m, clear);
+        return this.say(m, LATER_LINES);
+      }
+      if (taken || you || m.wait < 1 || m.hail > 0) return;
+      m.served = 0;
+      return aim(m, COUNTER);
+    }
+    const was = m.served, t = (m.served += dt);
+    turnTo(m.p, COUNTER.face, dt * 5);
+    if (was === 0) this.say(m, [ERRANDS[m.job!.id].ask]);
+    if (was < THANK && t >= THANK) this.say(m, THANK_LINES);
+    if (t > ASK) m.load = SET_DOWN;
+    m.p.clip = t < ASK ? "talk" : "hold";
+    if (t < SERVED) return;
+    this.setOut(m, clear);
+    m.load = SET_DOWN;
+    m.rest = HAIL_REST / 2;
+  }
+
   /** down on the bench for the evening */
   private sit(m: Member) {
     const s = m.bench!;
@@ -957,6 +1048,8 @@ export class Crowd {
     m.porch = null;
     m.sat = false;
     m.seat = null;
+    m.served = null;
+    m.load = 0;
     m.wick = m.hail = m.yawn = m.beat = m.answer = 0;
   }
 
@@ -1009,6 +1102,7 @@ export class Crowd {
     }
     const at = this.stand(m);
     m.day = "out";
+    m.served = null;
     m.porch = null;
     m.at = 0;
     m.wait = stop.wait;
@@ -1041,6 +1135,7 @@ export class Crowd {
 
   dispose(defer?: DisposeLater) {
     for (const b of this.batches) b?.dispose(defer);
+    this.gone = true;
     this.yard?.dispose(defer);
     this.yard = null;
     this.batches = [];

@@ -87,6 +87,8 @@ import { mealHeld } from "./systems/meal-loop.ts";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
 import { STARTER_EXIT } from "./world/excavationProtection";
+import { REACH as BOARD_REACH, canRead } from "./world/noticeboard-sight";
+import type { DigHud, Digging } from "./play/digging";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
@@ -324,10 +326,12 @@ export type Hud = {
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
+  /** below ground, or about to dig; `hold`: the prompt is worked by holding it */
+  dig: DigHud | null; hold: boolean;
 };
 
 export type Press =
-  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed" | "swap";
+  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed" | "swap" | "workDown" | "workUp" | "putBack" | "nextEarth" | "climbOut";
 
 export type GameApi = {
   dispose: () => void;
@@ -879,15 +883,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const b = zones.get(zoneAt(x));
     return b ? b.groundAt(x, z) : 0;
   }
+  let digging: Digging | null = null;
   function excavatedFloor(x: number, z: number, feet: number) {
-    const field = world?.terrain.excavation?.field;
-    return field?.near(x, z) ? field.floor(x, feet, z) : groundAt(x, z);
+    const cut = world?.terrain.excavation?.field;
+    if (cut?.near(x, z)) return cut.floor(x, feet, z);
+    const field = digging?.active && zoneAt(x) === "over" ? digging.field : undefined;
+    return field && (field.near(x, z, 0) || field.below(x, feet, z)) ? field.floor(x, feet, z) : groundAt(x, z);
   }
   /** The surface under a point, by the same rule as the local player's own footsteps (AUDIO-02). */
   function surfaceAt(zone: ZoneId, x: number, z: number): "grass" | "dirt" | "stone" | "wood" {
     if (zone === "castle") return z > DUN.doorZ && z < DUN.galleryZ1 ? "wood" : "stone";
     if (zone !== "over") return zones.get(zone)?.surfaceAt?.(x, z) ?? "stone";
     if (!world) return "grass";
+    if (zone === P.zone && digging?.near(P) && digging.under(P) && Math.hypot(x - P.x, z - P.z) < 1) return P.y < world.terrain.heightAt(x, z) - 4 ? "stone" : "dirt";
     if (world.decks.some((d) => x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ)) return "wood";
     if (world.ford.on(x, z)) return "stone";
     return world.terrain.pathAt(x, z) > 0.3 ? "dirt" : "grass";
@@ -1391,7 +1399,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stickY = 0;
   const keys = new Set<string>();
   const heldBinding = (action: Binding) => codes(action).some(code => keys.has(code));
-  const releases = new Map<string, "attackUp" | "blockUp">();
+  const releases = new Map<string, "attackUp" | "blockUp" | "workUp">();
 
   // projectiles
   const bolts: Projectile[] = [];
@@ -2282,7 +2290,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       prologue: !!cold,
       ember: flags.ember, homeChest: flags.chest, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
-      prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
+      prompt, hold: digPrompt, dig: P.zone === "over" && mode === "play" && !building ? digging?.hud(P, mainWeapon().moveset.includes("pick")) ?? null : null, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
       bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
@@ -2421,9 +2429,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world = buildOverworld(M, {
       gate: () => flags.gate || (gateOpening && gateT > 0.8),
       starterExcavation: W02,
+      diggable: !W02,
+      dugNear: (x, z) => !!digging?.field.near(x, z, 24),
     });
     world.yard.knocked = (at, vol) => audio.thud({ ...nodeAt(at), vol: 0.15 + vol * 0.45 });
     env.col = world.col;
+    // mining is its own chunk: fetched with the world, not with the title screen
+    const mining = await import("./play/digging");
+    if (disposed) return;
+    if (!W02) void loadModel("/models/over_rock_spoil_a.glb").then((t) => { if (!disposed) terrainPickups.setHeap(mining.plainGeometry(t.scene, false)); }, () => {});
+    if (world.terrain.dig) digging = new mining.Digging({
+      root: world.root, ground: world.terrain.dig, heightAt: world.terrain.heightAt, lawnMaterial: world.terrain.mesh.material as THREE.Material, low: quality === "low",
+      groundAt, dust, sparks,
+      standing: (x, z) => !!world?.col.hit(x, z, 0.45) || piecesNear(homestead, null, { x, z }, 1.5).length > 0,
+      clear: (x, z) => world!.col.resolve(x, z, 0.42),
+      count: (id) => countOf(items, id),
+      tall: () => eyeStature + 0.12,
+      audio,
+      floater: (text, x, y, z) => floater(text, x, y, z, "heal"),
+      say,
+      result: (got) => { setItems(got.items); if (got.dropped) terrainPickups.refresh(); },
+      failed: netError,
+      shake: (n) => (shake = Math.max(shake, n)),
+    });
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
     const camp = world.anchors.gladeCamp;
@@ -3005,7 +3033,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), findMat.brass);
       lock.position.set(0, 0.4, 0.3);
       root.add(box, pivot, lock);
-      batchStarterProp(root, [...fittings, lock], quality, W02 && f.zone === "over");
+      batchStarterProp(root, [...fittings, lock], quality, f.zone === "over");
       lid = pivot;
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 1.0;
@@ -3031,8 +3059,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         wall.add(nug);
         orePieces.push(nug);
       }
-      batchStarterProp(wall, rocks, quality, W02 && f.zone === "over");
-      batchStarterProp(wall, orePieces, quality, W02 && f.zone === "over");
+      batchStarterProp(wall, rocks, quality, f.zone === "over");
+      batchStarterProp(wall, orePieces, quality, f.zone === "over");
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
@@ -3047,7 +3075,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
       root.add(slab, foot);
-      batchStarterProp(root, [slab, foot], quality, W02 && f.zone === "over");
+      batchStarterProp(root, [slab, foot], quality, f.zone === "over");
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }
@@ -3111,7 +3139,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         root.add(wheel);
         cart.push(wheel);
       }
-      batchStarterProp(root, cart, quality, W02 && e.zone === "over");
+      batchStarterProp(root, cart, quality, e.zone === "over");
       glow.position.y = 1.6;
     } else {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 0.35), findMat.stone);
@@ -3747,12 +3775,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function nearestInteract() {
     prompt = "";
     promptAct = null;
+    digPrompt = false;
+    if (!digSwing) digging?.forget(); // a blow on its way still lands where it was aimed
     const field = W02 && online?.realm.solo && P.zone === "over" && !riding ? world?.terrain.excavation?.field : undefined;
     if (field?.belowSurface(P.x, P.y, P.z) && camPitch <= 0.2) {
       prompt = "Climb out of the starter cut";
       promptAct = exitExcavation;
       return;
     }
+    const canDig = !!digging?.active && P.zone === "over" && !riding && !building;
+    if (canDig && digging!.under(P)) return digInteract();
     let best = 1e9;
     let fallback: { score: number; label: string; act: () => void } | undefined;
     for (const it of interacts) {
@@ -3790,6 +3822,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     for (const drop of terrainPickups.nearby(P.x, P.z)) {
       if (drop.zone !== P.zone) continue;
+      if (canDig && camPitch > (mainWeapon().moveset.includes("pick") ? 0.38 : 0.75) && item(drop.def).kind === "mat" && !digging!.heapFits(drop.def, drop.count, packLoad(items), LOAD_LIMIT)) continue;
       const score = view.first ? sight(drop.x, drop.z, 0.35, 0.28) : Math.hypot(drop.x - P.x, drop.z - P.z);
       if (!Number.isFinite(score) || score >= best) continue;
       best = score;
@@ -3896,8 +3929,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       }
     }
-    // standing at the water with nothing else to hand: a stone to skim (engine/skim.ts)
-    if (!promptAct && world && P.zone === "over" && !riding && combatT <= 0 && P.speed < 1 && world.riverLife.canSkim(P.x, P.z, camYaw)) {
+    // the noticeboard shows its own button while no prompt is up, and the ground it stands on is never dug
+    const free = !promptAct, board = P.zone === "over" && canRead(view.first ? BOARD_REACH.first : innerHeight > innerWidth ? BOARD_REACH.tall : BOARD_REACH.wide, performance.now());
+    if (canDig && free && !board) digInteract();
+    else if (free && !board && sharedNow() && P.zone === "over" && camPitch > 0.8 && mainWeapon().moveset.includes("pick")) {
+      prompt = "The ground here can only be dug in Single Player";
+      promptAct = () => audio.deny();
+    }
+    // standing at the water with nothing else to hand: a stone to skim (engine/skim.ts). A bank that may not be dug is nothing to hand
+    if (free && !digPrompt && world && P.zone === "over" && !riding && combatT <= 0 && P.speed < 1 && world.riverLife.canSkim(P.x, P.z, camYaw)) {
       prompt = "Skim a stone";
       promptAct = () => {
         if (P.action !== "none") return;
@@ -3916,7 +3956,43 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     });
     if (flight) online?.room.event({ k: "skim", ...o }, true);
   }
-
+  /** Offers the block in view, and below ground whatever lies underfoot that there is room to carry. */
+  function digInteract() {
+    const dig = digging!, eyes = view.first || dig.snug;
+    const pitch = eyes ? camPitch : camPitch + Math.max(0, camPitch - 0.55) * 0.92, cp = Math.cos(pitch);
+    const pick = mainWeapon(), power = pick.moveset.includes("pick") ? pick.tier : 0;
+    const offer = dig.look(P, P.y + eyeStature - 0.13, [Math.sin(camYaw) * cp, -Math.sin(pitch), Math.cos(camYaw) * cp], pitch, power);
+    if (!working && dig.under(P)) {
+      const lamp = dig.lampNear(P);
+      if (lamp && P.action === "none") {
+        prompt = "Take the lamp down";
+        promptAct = () => dig.unhang(lamp);
+        return;
+      }
+      for (const drop of terrainPickups.nearby(P.x, P.z)) {
+        if (drop.zone !== P.zone || Math.hypot(drop.x - P.x, drop.z - P.z) > 1.1 || !roomFor(items, drop.def)) continue;
+        // a heap there is no room for never stands between the pick and the rock
+        if (item(drop.def).kind === "mat" && !dig.heapFits(drop.def, drop.count, packLoad(items), LOAD_LIMIT)) continue;
+        prompt = `Pick up ${drop.count} × ${item(drop.def).name}`;
+        promptAct = () => void claimTerrain(drop.id);
+        return;
+      }
+    }
+    if (!offer) return;
+    prompt = offer.text;
+    digPrompt = offer.can;
+    promptAct = offer.can ? swingPick : () => { if (P.action === "none") audio.deny(); };
+  }
+  function swingPick() {
+    if (P.action !== "none" || !digging?.target || P.stam < 3) return;
+    P.stam -= 3;
+    P.stamT = Math.max(P.stamT, 0.25);
+    P.yaw = camYaw;
+    startAction("gather", digging.swing, hitWindow("gather.mine").at);
+    miningSwing = true;
+    digSwing = true;
+  }
+  let digPrompt = false, digSwing = false, working = false;
   async function changePlot(action: BuildAction, message?: string) {
     const o = online;
     if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
@@ -3963,6 +4039,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
         if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => excavatedFloor(x, z, Infinity)) ?? "";
+        if (!buildIssue && digging?.active && [loc, ...footprintPoints(candidate)].some((p) => digging!.field.floor(p.x, groundAt(p.x, p.z), p.z) < groundAt(p.x, p.z) - 0.3))
+          buildIssue = "The ground here has been dug away.";
         if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
           buildIssue = "Something is in the way.";
         if (!buildIssue && atEye) {
@@ -4867,6 +4945,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a new action forgets what an interrupted gather or revive was aimed at
     pendingGather = null;
     pendingExcavation = null;
+    digSwing = false;
     pendingRevive = null;
     pendingDress = null;
     pendingSkim = false;
@@ -5378,6 +5457,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function castEmber() {
     if (mode !== "play" || P.dead || !flags.ember) return;
     if (P.action !== "none") return;
+    // blows cannot reach a miner deep in the rock, so fire cannot leave it either
+    if (P.zone === "over" && digging?.deep(P)) return say("No room to cast Ember down here");
     // MAGE-01: a staff in the main hand makes Ember cheaper and quicker (none: 8 breath, 0.6 s, as before)
     const cast = emberCast(mainWeapon().id);
     if (P.mana < cast.cost) {
@@ -5555,6 +5636,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a shared world does not stop for menus
     const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || mode === "map"));
     if (P.dead || !exposed) return false;
+    // nothing on the grass can reach a miner deep below it
+    if (P.zone === "over" && digging?.deep(P)) return false;
     // only the boss's own blows are harder in a rematch, not its helpers'
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
     if (P.iframe > 0) {
@@ -6236,7 +6319,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!world) return;
     // Keep portraits, the death scene and boss introductions on their original camera.
     const inWorld = mode !== "title" && mode !== "select" && mode !== "create" && mode !== "loading";
-    const first = view.first && inWorld && !P.dead && !(introCam > 0 && introBoss && mode === "play");
+    const first = (view.first || (P.zone === "over" && !!digging?.snug)) && inWorld && !P.dead && !(introCam > 0 && introBoss && mode === "play");
     const returning = atEye && !first;
     if (returning) hands?.lower();
     if (atEye !== first) post.cut();
@@ -6257,11 +6340,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       stride += (Math.min(1, P.speed / SPEEDS.walk) - stride) * (1 - Math.exp(-rdt * 10));
       const bob = motion * stride * Math.sin(P.phase * 2) * (P.sprint ? 0.045 : 0.026);
       const ceiling = ZONES[P.zone].indoor ? zones.get(P.zone)?.ceiling?.(P.x, P.z) ??
-        (P.zone === "castle" && P.z > DUN.galleryZ1 + 6 ? Infinity : 6.6) : Infinity;
+        (P.zone === "castle" && P.z > DUN.galleryZ1 + 6 ? Infinity : 6.6) : P.zone === "over" && digging?.near(P) ? digging.ceiling(P) : Infinity;
       // Stay on the resolved player centre, never advance the lens through
       // a wall or interpolate across a corner. Clamp separately for stairs.
       const y = eyeHeight(P.y, excavatedFloor(P.x, P.z, P.y), ceiling, eyeStature, riding && steed ? steed.seat : null, bob);
-      camera.position.set(P.x, y, P.z);
+      const at = P.zone === "over" && digging?.near(P) ? digging.eye(P, y) : P;
+      camera.position.set(at.x, y, at.z);
       const jolt = reducedMotion.matches ? 0 : Math.min(0.025, shake * 0.08);
       shake = Math.max(0, shake - rdt * 1.6);
       camera.rotation.set(-camPitch + jolt, Math.PI + camYaw, 0, "YXZ");
@@ -6355,15 +6439,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     const right = { x: -Math.cos(camYaw), z: Math.sin(camYaw) };
-    const shoulder = portrait ? 0 : 0.45;
+    const pit = P.zone === "over" && digging?.near(P) ? digging : null, inPit = !!pit?.under(P);
+    if (pit) {
+      dist = Math.min(dist, pit.boom(camTgt, dirX, dirY, dirZ, dist));
+      if (inPit) lift = 0;
+    }
+    const shoulder = portrait || inPit ? 0 : 0.45;
     let x = camTgt.x + dirX * dist + right.x * shoulder;
     let z = camTgt.z + dirZ * dist + right.z * shoulder;
     let y = camTgt.y + dirY * dist + lift;
-    const g = groundAt(x, z) + 0.5;
+    const g = inPit ? -Infinity : (pit ? pit.cameraFloor(x, z, y) : groundAt(x, z)) + 0.5;
     if (y < g) y = g;
     if (P.zone === "castle" && !(P.z > DUN.galleryZ1 + 6)) y = Math.min(y, 6.6);
     else if (ZONES[P.zone].indoor && P.zone !== "castle") y = Math.min(y, zones.get(P.zone)?.ceiling?.(P.x, P.z) ?? 6.6);
-    const k = returning ? 1 : 1 - Math.exp(-rdt * 10);
+    const k = returning ? 1 : 1 - Math.exp(-rdt * (inPit ? 22 : 10));
     camPos.x += (x - camPos.x) * k;
     camPos.y += (y - camPos.y) * k;
     camPos.z += (z - camPos.z) * k;
@@ -6686,7 +6775,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       weather.setWeather(weatherKind, 0.3, 0);
       post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     } else {
-      const wet = wxOpen ? wx.precip : 0;
+      const wet = wxOpen && !(P.zone === "over" && digging?.snug) ? wx.precip : 0; // none falls under a dug roof
       weather.setWeather(wxCold ? "snow" : "rain", wet, wx.wind, wxOpen ? wx.fog : -1);
       // rain cools and flattens the grade it falls through (day or night), rather than replacing it
       if (wet > 0.05) {
@@ -6868,6 +6957,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           pendingSkim = false;
           throwSkim();
         }
+        if (P.action === "gather" && digSwing) {
+          const pick = mainWeapon();
+          digSwing = false;
+          digging?.strike(P, pick.moveset.includes("pick") ? pick.tier : 0, level);
+        }
         if (P.action === "gather" && pendingDress) {
           const m = pendingDress;
           pendingDress = null;
@@ -6928,7 +7022,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.action !== "dodge") {
       let nx = P.x + (P.vx + P.kx) * dt;
       let nz = P.z + (P.vz + P.kz) * dt;
-      if (blockedAt(nx, nz)) {
+      if (blockedAt(nx, nz) && !(P.zone === "over" && digging?.deep(P))) {
         nx = P.x;
         nz = P.z;
       }
@@ -6942,7 +7036,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const wp = dun.weight.position;
       if (Math.abs(P.z - wp.z) < 1.3 && P.x < wp.x && P.x > wp.x - 1.6 && P.vx > 0.5) weightX = Math.min(9, weightX + P.vx * dt * 0.5);
     }
-    const solved = env.col.resolve(P.x, P.z, 0.42, P.y);
+    const deep = P.zone === "over" && !!digging?.deep(P);
+    const solved = deep ? P : env.col.resolve(P.x, P.z, 0.42, P.y);
     P.x = solved.x;
     P.z = solved.z;
     {
@@ -6958,21 +7053,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         else P.z = wp.z + Math.sign(P.z - wp.z) * 1.35;
       }
     }
-    const field = P.zone === "over" ? world.terrain.excavation?.field : undefined;
-    if (field && (field.near(priorX, priorZ) || field.near(P.x, P.z))) {
-      const walked = field.walk(priorX, priorZ, P.x, P.z, P.y, eyeStature + 0.12);
+    const cutField = P.zone === "over" ? world.terrain.excavation?.field : undefined;
+    if (cutField && (cutField.near(priorX, priorZ) || cutField.near(P.x, P.z))) {
+      const walked = cutField.walk(priorX, priorZ, P.x, P.z, P.y, eyeStature + 0.12);
       P.x = walked.x;
       P.z = walked.z;
+      const y = excavatedFloor(P.x, P.z, P.y);
+      P.y = homeView?.walkHeight(P.x, P.z, P.y, y) ?? y;
+    } else if (P.zone === "over" && digging?.active && (digging.field.near(priorX, priorZ) || digging.near(P))) {
+      digging.walk(priorX, priorZ, P);
+      const y = digging.stand(P, dt);
+      P.y = digging.under(P) ? y : homeView?.walkHeight(P.x, P.z, P.y, y) ?? y;
+    } else {
+      const y = groundAt(P.x, P.z);
+      P.y = P.zone === "over" ? homeView?.walkHeight(P.x, P.z, P.y, y) ?? y : y;
     }
-    const y = excavatedFloor(P.x, P.z, P.y);
-    P.y = P.zone === "over" ? homeView?.walkHeight(P.x, P.z, P.y, y) ?? y : y;
     const sp = Math.hypot(P.vx, P.vz);
     P.speed = sp;
     const lk = lockPos();
     const strafe = !riding && !!lk && !P.sprint && (P.action === "none" || P.action === "charge" || P.action === "cast");
     // Keep the same direction through a committed strike. Moving sideways or
     // backing away in first person should never turn a guard away from the foe.
-    if (view.first && !riding && !strafe && (P.action === "none" || P.action === "charge")) P.yaw = camYaw;
+    if ((view.first || (P.zone === "over" && digging?.snug)) && !riding && !strafe && (P.action === "none" || P.action === "charge")) P.yaw = camYaw;
     else if (strafe || (sp > 0.3 && (P.action === "none" || P.action === "charge" || P.action === "cast"))) {
       const want = strafe ? Math.atan2(lk!.x - P.x, lk!.z - P.z) : Math.atan2(P.vx, P.vz);
       const diff = Math.atan2(Math.sin(want - P.yaw), Math.cos(want - P.yaw));
@@ -7541,9 +7643,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         updateHazards(dt);
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
-        terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
-        void terrainPickups.poll(P.zone, groundAt, performance.now(), !soloSession());
+        terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null, soloSession());
+        void terrainPickups.poll(P.zone, (x, z, was) => {
+          // a heap first seen from afar lies in the hole it came out of, not on the grass above
+          const here = !!digging?.under(P) && Math.hypot(x - P.x, z - P.z) < 6;
+          return was !== undefined || here ? excavatedFloor(x, z, was ?? P.y + 0.5) : digging?.field.sunk(x, z) ?? excavatedFloor(x, z, P.y + 0.5);
+        }, performance.now(), !soloSession());
         nearestInteract();
+        if (working && digPrompt && P.action === "none" && mode === "play") swingPick();
         edgePortals();
         const reg: string = P.zone === "castle" ? (P.z > DUN.galleryZ1 + 4 ? "nursery" : "dungeon") : P.zone === "over" ? regionAt(P.x, P.z) : zones.get(P.zone)?.regionAt?.(P.x, P.z) ?? P.zone;
         if (reg !== region) {
@@ -7570,6 +7677,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       sparks.update(rdt);
       updateTrail(rdt);
       flashes.update(dt);
+      if (P.zone === "over") digging?.update(P, mode === "play" && !P.dead, !riding && !building, wallT(), rdt);
       lootPop.update(dt, P);
       updateCamera(dt, rdt);
       weather.update(rdt, camera.position, wallT());
@@ -7722,7 +7830,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       press("wake");
       return;
     }
-    if (!building && matches("interact", e.code)) press("interact");
+    if (!building && matches("interact", e.code)) {
+      releases.set(e.code, "workUp");
+      press(mode === "play" ? "workDown" : "interact");
+    }
+    if (!building && mode === "play") {
+      if (matches("putBack", e.code)) press("putBack");
+      if (matches("nextEarth", e.code)) press("nextEarth");
+      if (matches("climbOut", e.code)) press("climbOut");
+    }
     if (!building && mode === "play" && matches("block", e.code)) {
       releases.set(e.code, "blockUp");
       press("blockDown");
@@ -7755,6 +7871,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     keys.clear();
     releases.clear();
     stickX = stickY = 0;
+    working = false;
     P.blocking = false;
     P.holding = false;
     if (P.action === "charge") P.action = "none";
@@ -7803,6 +7920,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "attackDown":
         if (mode !== "play" || P.dead) return;
         if (riding) return dismount();
+        // below ground there is nothing to fight and every blow is for the rock
+        if (P.zone === "over" && digging?.deep(P)) {
+          working = true;
+          return press("interact");
+        }
         if (P.action === "none" || P.action.startsWith("light")) {
           P.holding = true;
           P.holdT = 0;
@@ -7810,6 +7932,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         return;
       case "attackUp":
+        working = false;
         if (!P.holding) return;
         P.holding = false;
         if (P.action === "charge") {
@@ -7857,11 +7980,39 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         dust.burst(6, P.x, P.y + 0.1, P.z, 1.5, 0x9a8a70, 0.6, 0.35, { up: 0.5, grav: 0, a: 0.4 });
         return;
       }
+      case "workDown":
+        // holding the key keeps the pick swinging; a lamp, a heap or anything else offered is one press, as before
+        working = false;
+        if (mode === "play" && !P.dead) {
+          nearestInteract();
+          working = digPrompt;
+        }
+        return press("interact");
+      case "workUp":
+        working = false;
+        return;
+      case "putBack":
+        if (mode !== "play" || P.dead || riding || P.zone !== "over" || P.action !== "none" || !digging?.active) return;
+        nearestInteract();
+        digging.place(P, mobs.filter((m) => m.zone === P.zone && m.state !== "dead"));
+        push();
+        return;
+      case "nextEarth":
+        if (mode === "play" && P.zone === "over" && digging?.active) digging.cycle();
+        push();
+        return;
+      case "climbOut":
+        if (mode !== "play" || P.dead || P.action !== "none" || P.zone !== "over" || !digging?.climb(P)) return;
+        P.vx = P.vz = P.kx = P.kz = 0;
+        snapCam();
+        void heartbeat();
+        push();
+        return;
       case "interact":
         if (mode === "talk") return advanceTalk();
         if (mode === "dead") return wake();
         if (mode !== "play" || P.dead) return;
-        if (view.first || W02) nearestInteract();
+        nearestInteract();
         if (riding && promptAct) dismount();
         if (promptAct) promptAct();
         push();
@@ -9044,8 +9195,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ gamepad
-  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "interact", 6: "ember", 12: "heal", 13: "steed", 8: "bag", 11: "lock" };
-  const PAD_UP: Record<number, Press> = { 2: "attackUp", 5: "attackUp", 7: "attackUp", 4: "blockUp" };
+  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "workDown", 14: "putBack", 15: "nextEarth", 6: "ember", 12: "heal", 13: "steed", 8: "bag", 11: "lock" };
+  const PAD_UP: Record<number, Press> = { 3: "workUp", 2: "attackUp", 5: "attackUp", 7: "attackUp", 4: "blockUp" };
   function pollPad(rdt: number) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let gp: Gamepad | null = null;
@@ -9071,7 +9222,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (building) buildAim = null;
       const scale = view.first ? view.sensitivity / 100 : 1;
       camYaw -= rx * 2.6 * rdt * scale;
-      camPitch = pitchLimit(camPitch + ry * 1.5 * rdt * scale, view.first);
+      camPitch = pitchLimit(camPitch + ry * 1.5 * rdt * scale, view.first || !!digging?.snug);
       lookT = 0;
     }
     let any = !!(padX || padY || rx || ry);
@@ -9097,6 +9248,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (i === 9) press(chestKey ? "close" : mode === "play" ? "pause" : mode === "pause" ? "resume" : "close");
       else if (i === 1) press(mode === "play" ? "dodge" : "close");
       else if (i === 0 && mode !== "play") press(mode === "reward" ? "rewardClose" : mode === "end" ? "endClose" : mode === "dead" ? "wake" : "interact");
+      else if (i === 13 && mode === "play" && digging?.under(P)) press("climbOut"); // no whistling for a steed down a hole
       else if (PAD_DOWN[i]) press(PAD_DOWN[i]);
     }
     if (any && !padOn) {
@@ -9340,6 +9492,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    working = digSwing = false;
+    void digging?.open(null);
     earthBusy = workOpen = false;
     selected = null;
     pendingExcavation = null;
@@ -9447,6 +9601,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       companion.dispose();
       leaveOnline();
       terrainPickups.dispose();
+      digging?.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -9534,7 +9689,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (building && view.first) buildAim = null; // turning the head aims the piece
       const scale = view.first ? view.sensitivity / 100 : 1;
       camYaw -= dx * (view.first ? 0.0045 : 0.0065) * scale;
-      camPitch = pitchLimit(camPitch + dy * 0.004 * scale, view.first);
+      camPitch = pitchLimit(camPitch + dy * 0.004 * scale, view.first || !!digging?.snug);
       lookT = 0;
     },
     press,
@@ -9714,6 +9869,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         earth = savedEarth;
         excavation.field.restore(edits);
         if (excavation.field.snapshot().length) excavation.rebuild();
+      }
+      if (realm.solo && digging) {
+        const solo = realm.backend as SoloBackend;
+        await digging.open({ load: () => solo.loadGround(w.id), change: (change) => solo.changeGround(c.id, w.id, change) }, w.id);
+        if (disposed || !isCurrent()) return;
       }
       name = c.name;
       look = c.look as Look;
@@ -10421,6 +10581,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           passes: passCounter.passes(),
         };
       },
+      dug: () => ({
+        blocks: digging?.field.cells().map(([k, v]) => [...digging!.field.cellOf(k), v]) ?? [], target: digging?.target ?? null, snug: !!digging?.snug,
+        under: !!digging?.under(P), hud: digging?.hud(P, true) ?? null, ...digging?.view.stats(), passes: passCounter.passes(),
+      }),
+      /** What fills a block, for tests: "" is open. */
+      groundIs: (i: number, j: number, l: number) => (digging?.field.solid(i, j, l) ? digging.field.matter(i, j, l) : ""),
       homesteadPieces: () => homestead.pieces.map((p) => ({ ...p })),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);

@@ -21,6 +21,7 @@ export const BAG_CATS: readonly [BagCat, string, string][] = [
 export const RESOURCE_IDS: ReadonlySet<string> = new Set([
   "mat_wood", "mat_flint", "mat_fibre", "mat_stone", "mat_copper", "mat_iron", "mat_coal", "mat_wheat",
   "mat_black_iron", "mat_grave_iron", "mat_tin", "mat_silver", "mat_gold", "mat_oak", "mat_ironwood",
+  "mat_soil", "mat_sand", "mat_clay", "mat_gravel", "mat_granite", "mat_slate", "mat_basalt",
   "herb_marigold", "herb_rotcap", "herb_widowsveil", "gem_amethyst", "gem_sapphire", "gem_ruby",
 ]);
 

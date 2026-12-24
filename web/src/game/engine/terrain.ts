@@ -10,6 +10,7 @@ import {
 import { PLOT, pointInPlot } from "../systems/homestead";
 import { BLOCK_WIDTH, Excavation } from "../world/excavation.ts";
 import { STARTER_PATCH, starterProtection } from "../world/excavationProtection.ts";
+import type { Lawn } from "./digMesh.ts";
 
 /** Height of the castle door terrace. */
 export const DOOR_H = 7;
@@ -103,9 +104,11 @@ export type Terrain = {
   pathAt: (x: number, z: number) => number;
   waterAt: (x: number, z: number) => number;
   excavation?: { field: Excavation; rebuild: () => void; stats: () => { rebuildMs: number; addedTriangles: number; removedTriangles: number } };
+  /** The ground under this terrain, when it can be dug (world/digField.ts); drawn by engine/digMesh.ts. */
+  dig?: { bounds: { minX: number; maxX: number; minZ: number; maxZ: number }; waterAt: (x: number, z: number) => number; lawnAt: (x: number, z: number) => Lawn; /** Takes one 2 m square out of the terrain or puts it back; no square at all puts back every one. */ hide: (a: number, b: number, gone: boolean) => void };
 };
 
-export function buildTerrain(starterExcavation = false): Terrain {
+export function buildTerrain(starterExcavation = false, diggable = false): Terrain {
   const nx = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / STEP) + 1;
   const nz = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / STEP) + 1;
   const heights = new Float32Array(nx * nz);
@@ -264,10 +267,42 @@ export function buildTerrain(starterExcavation = false): Terrain {
     } };
   }
 
+  let dig: Terrain["dig"];
+  if (diggable) {
+    const waterAt = (x: number, z: number) => grid(waters, x, z);
+    const three = (arr: Float32Array, x: number, z: number, n: number) => {
+      const i = Math.min(nx - 2, Math.max(0, Math.floor((x - BOUNDS.minX) / STEP))), j = Math.min(nz - 2, Math.max(0, Math.floor((z - BOUNDS.minZ) / STEP)));
+      const u = (x - BOUNDS.minX) / STEP - i, v = (z - BOUNDS.minZ) / STEP - j, at = (k: number) => arr[k * 3 + n];
+      const a = j * nx + i, d = a + nx;
+      return u + v <= 1 ? at(a) + (at(a + 1) - at(a)) * u + (at(d) - at(a)) * v : at(d + 1) + (at(d) - at(d + 1)) * (1 - u) + (at(a + 1) - at(d + 1)) * (1 - v);
+    };
+    const gone = new Set<number>(), index = geo.index!;
+    const draw = (q: number, on: boolean) => {
+      for (let n = 0; n < 6; n++) index.array[q * 6 + n] = on ? idx[q * 6 + n] : idx[q * 6];
+      index.addUpdateRange(q * 6, 6);
+      index.needsUpdate = true;
+    };
+    dig = {
+      bounds: { ...BOUNDS },
+      waterAt,
+      lawnAt: (x, z) => ({ color: [three(col, x, z, 0), three(col, x, z, 1), three(col, x, z, 2)], splat: [three(splat, x, z, 0), three(splat, x, z, 1), three(splat, x, z, 2)] }),
+      hide: (a, b, off) => {
+        if (Number.isNaN(a)) { for (const q of gone) draw(q, true); gone.clear(); return; }
+        const i = a - BOUNDS.minX / STEP, j = b - BOUNDS.minZ / STEP;
+        if (i < 0 || j < 0 || i >= nx - 1 || j >= nz - 1) return;
+        const q = j * (nx - 1) + i;
+        if (gone.has(q) === off) return;
+        if (off) gone.add(q); else gone.delete(q);
+        draw(q, !off);
+      },
+    };
+  }
+
   return {
     mesh,
     heightAt,
     excavation,
+    dig,
     pathAt: (x, z) => (x > DUN_X - 200 ? 0 : grid(paths, x, z)),
     waterAt: (x, z) => (x > DUN_X - 200 ? 0 : grid(waters, x, z)),
   };

@@ -4,7 +4,9 @@ import type { Exchange, GroundJson } from "../../net/exchange.ts";
 type Ground = GroundJson & { freeAt: number; expiresAt: number; marker: THREE.Mesh };
 
 export class TerrainPickups {
-  private geometry = new THREE.OctahedronGeometry(0.28);
+  private gem: THREE.BufferGeometry = new THREE.OctahedronGeometry(0.28);
+  private heap: THREE.BufferGeometry | null = null;
+  private heaps = false;
   private material = new THREE.MeshBasicMaterial({ color: 0xffbd68 });
   private drops = new Map<string, Ground>();
   private exchange: Pick<Exchange, "ground" | "pickup"> | null = null;
@@ -15,15 +17,29 @@ export class TerrainPickups {
   private polling = false;
   private claiming = false;
 
-  bind(exchange: Pick<Exchange, "ground" | "pickup"> | null, root: THREE.Object3D | null) {
+  bind(exchange: Pick<Exchange, "ground" | "pickup"> | null, root: THREE.Object3D | null, heaps = false) {
     if (exchange === this.exchange && root === this.root) return;
     for (const drop of this.drops.values()) drop.marker.removeFromParent();
     this.drops.clear();
     this.exchange = exchange;
     this.root = root;
+    this.heaps = heaps;
+    this.dress();
     this.generation++;
     this.nextPoll = 0;
     this.polling = this.claiming = false;
+  }
+
+  /** The heap of spoil, once its model has loaded: worn where the ground can be dug, and nowhere else. */
+  setHeap(geometry: THREE.BufferGeometry) {
+    this.heap?.dispose();
+    this.heap = geometry.translate(0, -0.35, 0); // markers sit 0.35 up; the heap sits on the floor
+    this.dress();
+  }
+  private get geometry() { return (this.heaps && this.heap) || this.gem; }
+  private dress() {
+    this.material.color.set(this.geometry === this.gem ? 0xffbd68 : 0x8a6a48);
+    for (const drop of this.drops.values()) drop.marker.geometry = this.geometry;
   }
 
   refresh() { this.nextPoll = 0; }
@@ -33,7 +49,7 @@ export class TerrainPickups {
     this.drops.delete(id);
   }
 
-  async poll(zone: string, groundAt: (x: number, z: number) => number, now = performance.now(), repeat = true) {
+  async poll(zone: string, groundAt: (x: number, z: number, was?: number) => number, now = performance.now(), repeat = true) {
     for (const drop of this.drops.values()) if (drop.expiresAt <= now) this.remove(drop.id);
     const { exchange, root, generation, revision } = this;
     if (!exchange || !root || now < this.nextPoll || this.polling || this.claiming) return;
@@ -46,8 +62,9 @@ export class TerrainPickups {
       for (const drop of ground) {
         if (drop.terrain !== true || drop.zone !== zone || drop.gone_in <= 0) continue;
         seen.add(drop.id);
-        const marker = this.drops.get(drop.id)?.marker ?? new THREE.Mesh(this.geometry, this.material);
-        marker.position.set(drop.x, groundAt(drop.x, drop.z) + 0.35, drop.z);
+        // the save keeps no height, so a drop stays at the level where it was first seen, however deep that is
+        const known = this.drops.get(drop.id)?.marker, marker = known ?? new THREE.Mesh(this.geometry, this.material);
+        marker.position.set(drop.x, groundAt(drop.x, drop.z, known?.position.y) + 0.35, drop.z);
         if (!marker.parent) root.add(marker);
         this.drops.set(drop.id, { ...drop, marker, freeAt: now + drop.free_in * 1000, expiresAt: now + drop.gone_in * 1000 });
       }
@@ -86,7 +103,8 @@ export class TerrainPickups {
 
   dispose() {
     this.bind(null, null);
-    this.geometry.dispose();
+    this.gem.dispose();
+    this.heap?.dispose();
     this.material.dispose();
   }
 }

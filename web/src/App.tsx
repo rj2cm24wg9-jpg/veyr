@@ -32,6 +32,7 @@ import { GearCompare } from "./ui/GearCompare";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
+import { Mining } from "./ui/Mining";
 import { CapTalk } from "./ui/CapTalk";
 import { FirstLoopOr } from "./ui/FirstLoop";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
@@ -759,7 +760,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {showControls && !building && hud.meal && <MealCard meal={hud.meal} />}
       {showControls && <NoticeboardPrompt api={api} hud={hud} />}
       {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
-      {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
+      {showControls && hud.dig && !home?.chest && <Mining dig={hud.dig} api={api} pad={hud.pad} />}
+      {showControls && home && (!hud.dig || home.chest) && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
           <div className="vm-id">

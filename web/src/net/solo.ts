@@ -11,6 +11,7 @@ import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
 import { type BuildAction, piecePoint } from "../game/systems/homestead";
 import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
+import { changeGround, type GroundChange, type GroundResult, type GroundSave, loadGround } from "./dig-save";
 import { loadEarth, commitEarth } from "./earthworks-save";
 import { eatRawFood } from "./food-save";
 
@@ -43,6 +44,8 @@ function hash(s: string) {
 }
 
 export type SoloBackend = Backend & {
+  loadGround: (world: string) => Promise<GroundSave>;
+  changeGround: (char: string, world: string, change: GroundChange) => Promise<GroundResult>;
   loadExcavation: (world: string) => Promise<unknown>;
   loadEarth: (world: string, char: string) => ReturnType<typeof loadEarth>;
   commitEarth: (world: string, char: string, plan: Parameters<typeof commitEarth>[3]) => ReturnType<typeof commitEarth>;
@@ -360,6 +363,8 @@ export function soloBackend(): Promise<SoloBackend> {
     } else void persist();
     const backend: SoloBackend = {
       kind: "solo",
+      loadGround: (world) => queue(() => loadGround(pg, world)),
+      changeGround: (char, world, change) => run(() => pg.transaction((tx) => changeGround(tx, char, world, change))),
       loadExcavation: (world) => queue(async () => {
         const { rows: [row] } = await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", ["excavation.v1." + world]);
         try { return row ? JSON.parse(row.v) : undefined; } catch { return undefined; }

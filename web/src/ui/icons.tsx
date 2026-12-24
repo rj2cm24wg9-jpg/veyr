@@ -108,6 +108,32 @@ function art(id: string) {
           <path d="M18 22 c4 -2 8 -2 10 0" stroke="#cfc8bc" />
         </g>
       );
+    case "mat_soil":
+    case "mat_sand":
+    case "mat_clay":
+    case "mat_gravel": {
+      const [heap, lit, grain] = { mat_soil: ["#5b442f", "#7d6146", "#2f2318"], mat_sand: ["#b59b68", "#d8c593", "#8a7346"], mat_clay: ["#955f45", "#bd8465", "#64392a"], mat_gravel: ["#6f6960", "#a39c8f", "#3f3b36"] }[id];
+      return (
+        <g {...S}>
+          <path d="M6 37 C10 28 16 18 24 15 C31 17 38 27 42 37 C34 41 14 41 6 37 Z" fill={heap} />
+          <path d="M14 30 C17 23 20 20 24 19" stroke={lit} strokeWidth={2.4} />
+          <g fill={id === "mat_gravel" ? lit : grain} stroke="none"><circle cx="19" cy="32" r="2.2" /><circle cx="28" cy="27" r="1.8" /><circle cx="33" cy="34" r="2.4" /><circle cx="25" cy="36" r="1.5" /><circle cx="12" cy="36" r="1.6" /></g>
+        </g>
+      );
+    }
+    case "mat_granite":
+    case "mat_slate":
+    case "mat_basalt": {
+      const [face, side, vein] = { mat_granite: ["#8c7b76", "#665652", "#cbb9b1"], mat_slate: ["#626978", "#444a57", "#929bab"], mat_basalt: ["#423f49", "#2a2830", "#6f6a7c"] }[id];
+      return (
+        <g {...S}>
+          <path d="M8 20 L24 10 L40 18 L40 33 L25 41 L9 34 Z" fill={side} />
+          <path d="M8 20 L24 10 L40 18 L24 27 Z" fill={face} />
+          <path d="M24 27 L25 41" stroke="#1c1916" />
+          <path d={id === "mat_slate" ? "M10 25 L24 32 M10 30 L24 37 M26 32 L39 25" : "M14 19 l4 -1 M25 15 l3 1 M30 20 l3 -1 M14 28 l3 2 M31 31 l4 -2"} stroke={vein} strokeWidth={1.8} />
+        </g>
+      );
+    }
     case "mat_bone":
       return (
         <g {...S}>

@@ -13,7 +13,10 @@ export const BINDINGS = {
   lock: ["Combat", "Target lock", ["KeyT"]],
   lockLeft: ["Combat", "Previous target", ["KeyZ"]],
   lockRight: ["Combat", "Next target", ["KeyX"]],
-  interact: ["Interaction", "Interact", ["KeyE"]],
+  interact: ["Interaction", "Interact (hold to mine)", ["KeyE"]],
+  putBack: ["Mining", "Put a block back", ["KeyC"]],
+  nextEarth: ["Mining", "Change what to put back", ["KeyY"]],
+  climbOut: ["Mining", "Climb out", ["KeyL"]],
   bag: ["Inventory", "Bag", ["KeyI", "Tab"]],
   perspective: ["Camera and menus", "Switch perspective", ["KeyV"]],
   map: ["Camera and menus", "Map", ["KeyM"]],
@@ -29,7 +32,7 @@ export type Binding = keyof typeof BINDINGS;
 export const actions = Object.keys(BINDINGS) as Binding[];
 export type Overrides = Partial<Record<Binding, string>>;
 const buildOnly = new Set<Binding>(["rotate", "salvage", "place", "next", "previous"]);
-const playOnly = new Set<Binding>(["attack", "block", "ember", "lock", "lockLeft", "lockRight", "interact"]);
+const playOnly = new Set<Binding>(["attack", "block", "ember", "lock", "lockLeft", "lockRight", "interact", "putBack", "nextEarth", "climbOut"]);
 const storageKey = "veyrmarch.bindings";
 let overrides: Overrides = {};
 
@@ -67,12 +70,13 @@ export function parseBindings(value: string | null): Overrides {
       const code = (parsed as Overrides)[action];
       return typeof code === "string" ? [[action, code]] : [];
     })) as Overrides;
-    // V used to be free. Keep an existing player's custom movement/combat
-    // binding and assign a spare key to the new camera action instead.
-    if (!next.perspective && Object.values(next).includes("KeyV")) {
+    // V, and later C, Y and L, used to be free. Keep an existing player's own
+    // binding there and give the newer action a spare key instead.
+    for (const action of ["perspective", "putBack", "nextEarth", "climbOut"] as const) {
+      if (next[action] || !Object.values(next).includes(BINDINGS[action][2][0])) continue;
       const spare = ["KeyC", "KeyN", "KeyU", "KeyY", "KeyL", "KeyO", "KeyP"].find(code =>
-        !bindingIssue("perspective", code, next));
-      if (spare) next.perspective = spare;
+        !bindingIssue(action, code, next));
+      if (spare) next[action] = spare;
     }
     let invalid: Binding[];
     do {

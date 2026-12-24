@@ -74,10 +74,10 @@ export type Overworld = {
   groundAt: (x: number, z: number) => number;
 };
 
-export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExcavation?: boolean }): Overworld {
+export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExcavation?: boolean; diggable?: boolean; dugNear?: (x: number, z: number) => boolean }): Overworld {
   const root = new THREE.Group();
   root.name = "overworld";
-  const terrain = buildTerrain(state.starterExcavation);
+  const terrain = buildTerrain(state.starterExcavation, state.diggable);
   root.add(terrain.mesh);
   const col = new Colliders();
   const batch = new Batch();
@@ -187,7 +187,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   };
   scatters.push(fernSet);
   const cullStarterScatters = (x: number, z: number, distance: number, quality: string) => {
-    const detail = starterScatter(quality, !!terrain.excavation);
+    const detail = starterScatter(quality, !!terrain.excavation || !!state.dugNear?.(x, z));
     forest.lodNear = clutter.lodNear = detail?.near ?? LOD_NEAR_LOW;
     forest.cull(x, z, Math.min(distance, detail?.forest ?? forest.maxDist));
     clutter.cull(x, z, Math.min(distance, detail?.clutter ?? clutter.maxDist));

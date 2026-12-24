@@ -318,3 +318,17 @@ test("a boss's name, phase and health are read over white cloth and red", () => 
   assert.equal(fill.length, 2);
   assert.ok(ratio(rgb(fill[0]), rgb(track)) >= 4.5 && ratio(rgb(fill[1]), rgb(track)) >= 2.9, `the bar: ${fill.map((f) => ratio(rgb(f), rgb(track)).toFixed(2))}`);
 });
+
+test("the large \"!\" is a foe's alarm alone, and a boss's phase is as large as its name", () => {
+  const css = readFileSync(new URL("../../../ui/guard-read.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (sel: string) => css.split("}").find((r) => r.split("{")[0].trim() === sel)?.split("{")[1] ?? "";
+  assert.doesNotMatch(rule(".vm-float.vm-float-info"), /vm-alarm/, "a word's own \"!\" is in the word's type");
+  const [, limit, gain, most] = /width: clamp\(0px, \((\d+)px - 100%\) \* (\d+), (\d+)px\)/.exec(rule(".vm-float-info::after"))!.map(Number);
+  const wide = (word: number) => Math.max(0, Math.min(most, (limit - word) * gain));
+  assert.equal(wide(4), most, "over a lone \"!\"");
+  assert.equal(wide(6), most, "in the largest type too");
+  for (const word of [12, 36, 92]) assert.equal(wide(word), 0, `not over a word ${word} px wide`);
+  const base = readFileSync(new URL("../../../styles.css", import.meta.url), "utf8");
+  const name = /\.vm-boss-name \{[^}]*?font-size:\s*(var\([^)]+\))/.exec(base)![1];
+  assert.ok(rule(".vm-hud .vm-boss-phase").includes(`600 ${name}/`));
+});

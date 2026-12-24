@@ -45,7 +45,8 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
   .vm-guard-read:is(.is-open, .is-won, .is-flee) strong { font-size: var(--fs-h3); }
   .vm-guard-read:is(.is-open, .is-flee) span { display: none; } /* the lit button says the rest */
 }
-/* the "!" over a foe that has seen you: the display face at twice the size, for that one character of the fight's words */
+/* the "!" over a foe that has seen you: the display face at twice the size. It is drawn over a word no wider than a lone "!",
+   so that "The forest rages!" ends in a "!" of its own size */
 @font-face {
   font-family: "vm-alarm";
   src: url("@fontsource/cinzel/files/cinzel-latin-700-normal.woff2") format("woff2");
@@ -53,7 +54,13 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
   size-adjust: 200%;
   unicode-range: U+21;
 }
-.vm-float.vm-float-info { font-family: "vm-alarm", var(--font-body); line-height: 21px; }
+.vm-float.vm-float-info { line-height: 21px; }
+.vm-float-info::after {
+  content: "!"; content: "!" / "";
+  position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+  width: clamp(0px, (9px - 100%) * 99, 24px); height: 40px; overflow: hidden;
+  font-family: "vm-alarm", var(--font-body); line-height: 50px; text-align: center;
+}
 /* a thin inked edge, so that what a blow did reads on grass, mud and fire alike, no larger than it was; a blow you
    took is edged in dark blood */
 #root .vm-float {
@@ -66,7 +73,8 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
    was, and the bar has a dark track inside an inked rim, so what is left and what is gone are both seen */
 .vm-hud .vm-boss { --under: rgba(20, 17, 14, 0.72); background: var(--under); box-shadow: 0 0 8px 5px var(--under); }
 .vm-hud :is(.vm-boss-name, .vm-boss-hp, .vm-boss-phase) { text-shadow: 0 1px 0 #14100d, 0 0 3px #14100d; }
-.vm-hud .vm-boss-phase { color: #efcb80; }
+/* what the boss is about now: its call can be lost above the screen, so this line is as large as its name */
+.vm-hud .vm-boss-phase { color: #efcb80; font: 600 var(--fs-body-s)/17px var(--font-body); letter-spacing: 0.03em; }
 .vm-hud .vm-boss-bar { background: #14100d; box-shadow: 0 0 0 1px #14100d, 0 0 0 2px rgba(181, 137, 58, 0.75); }
 .vm-hud .vm-boss-bar i { background: linear-gradient(180deg, #e0634c, #a83a32); }
 .vm-hud .vm-boss-bar .pip { background: #f0d8a0; box-shadow: 0 0 0 1px #14100d; }

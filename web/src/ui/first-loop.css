@@ -46,3 +46,5 @@
 .vm-dawn-won b { font-size: 1.7rem; font-weight: 600; }
 @keyframes vm-dawn-won { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 @media (orientation: portrait) { .vm-dawn-won { top: 61%; } }
+/* upright, the turn-your-phone note sits where the news lands: it waits while the news is up */
+body:has(.vm-dawn-won) .vm-rotate { visibility: hidden; }

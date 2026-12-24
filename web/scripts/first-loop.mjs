@@ -626,6 +626,10 @@ async function firstDawn() {
   await page.locator(".vm-nb-take").evaluate((e) => e.click()); await V("step", 10);
   await says("The castle road is yours"); assert.deepEqual(await cards(), [".vm-loop"], "one card once taken"); await page.waitForTimeout(900);
   assert.equal(await page.locator(".vm-dawn-won").count(), 1);
+  assert.ok(await page.evaluate(() => {
+    const n = document.querySelector(".vm-rotate") ?? document.querySelector(".vm-dawn-won").appendChild(Object.assign(document.createElement("div"), { className: "vm-rotate" }));
+    return getComputedStyle(n).visibility === "hidden" || getComputedStyle(n).display === "none";
+  }), "nothing prints across the first-dawn news");
   await page.screenshot({ path: `${out}/${only}-newcomer-d4-taken.png` });
   await page.waitForTimeout(10_000); await V("step", 10);
   await says("Find Cookie's Castle"); assert.deepEqual(await cards(), [".vm-loop"], "one card on the castle road");

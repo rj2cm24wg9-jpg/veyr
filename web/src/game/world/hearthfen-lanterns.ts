@@ -5,11 +5,12 @@ import {
 import { codes, keyLabel, matches } from "../bindings.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
+import { HALO_ON, NOTICE_TURN, TURN_GLSL, waking } from "../engine/home-windows.ts";
 import type { Ctx } from "./props";
 
 /**
  * Hearthfen's lantern round. As night comes on the village's lanterns are lit one after another, from Corrin's stall
- * outwards, and at dawn they go out in the same order. The hung ones can be put out and lit again by hand.
+ * outwards, and at dawn they go out in reverse. The hung ones can be put out and lit again by hand.
  *
  * The round is read off the world's clock, so everyone in a realm sees the same one. What a player does by hand is
  * theirs alone: it is not saved or sent, and the next dusk or dawn takes the lantern back.
@@ -17,7 +18,9 @@ import type { Ctx } from "./props";
  * Draws: the flames, pools and moths share one instanced mesh with the village's halos, which it takes over from the
  * game's own halo points. One draw replaces one draw.
  */
-const FIRST = 0.02, LAST = 0.3, REACH = 2.1;
+// between the noticeboard's lantern and your own window (engine/home-windows.ts)
+export const FIRST = 0.09, LAST = 0.18;
+const REACH = 2.1;
 const HALO = 0, FLAME = 1, POOL = 2, MOTH = 3;
 const hung = new WeakSet<Vector3>();
 /** Marks a lamp a player can reach up to. */
@@ -63,8 +66,8 @@ export class Round {
   }
 }
 
-const VERT = /* glsl */ `
-attribute vec4 spot; attribute vec4 tone; attribute float level;
+const VERT = /* glsl */ `${TURN_GLSL}${HALO_ON}
+attribute vec4 spot; attribute vec4 tone; attribute float level; attribute float turn;
 uniform float uScale; uniform float uI; uniform float uTime;
 varying vec2 vP; varying vec4 vC;
 void main() {
@@ -77,8 +80,19 @@ void main() {
   float power = uI * flick * level, near = 0.0;
   vec3 rgb = abs(tone.rgb);
   if (kind == 0.0 && tone.x < 0.0) { near = 0.15; power = max(uI, 0.6) * flick * level; }
+  if (kind == 0.0) {
+    // from the road the village has to read as lamps, not specks: far off, a halo grows and holds its light
+    float far = smoothstep(18.0, 50.0, distance(at, cameraPosition)) * smoothstep(0.02, 0.1, night);
+    size *= 1.0 + 0.35 * far;
+    power = max(power, 0.75 * far * flick * level);
+    // a house window's halo, or the noticeboard's, is there only while its own glass is lit
+    power *= haloOn(litTurn(turn), uI);
+  }
   if (kind == 1.0) { power = 1.05 * gust * level; near = 0.16; size *= 0.7 + 0.3 * level + 0.8 * level * (1.0 - level); }
-  if (kind == 2.0) { power = 0.8 * night * gust * level; near = 0.3; rgb = vec3(1.0, 0.5, 0.17); }
+  // flame halos spread as the dark deepens
+  if (kind == 0.0) size *= 1.0 + 0.28 * step(rgb.b * 2.0, rgb.r) * smoothstep(0.3, 0.95, night);
+  // a lit lamp pools on the ground from the moment it is lit, and deepens with the dark
+  if (kind == 2.0) { power = max(0.55, 0.8 * night) * gust * level * haloOn(litTurn(turn), uI); near = 0.3; rgb = vec3(1.0, 0.5, 0.17); }
   if (kind == 3.0) {
     float a = uTime * (1.3 + fract(seed) * 1.1) + seed * 5.0;
     at += vec3(cos(a) * 0.3, 0.12 * sin(a * 2.3) + 0.05 * sin(a * 7.0), sin(a * 1.17) * 0.3);
@@ -111,6 +125,7 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
   const cap = 256, moths = lowTier() ? 0 : 2;
   const spot = new InstancedBufferAttribute(new Float32Array(cap * 4), 4), tone = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
   const level = new InstancedBufferAttribute(new Float32Array(cap).fill(1), 1);
+  const turn = new InstancedBufferAttribute(new Float32Array(cap).fill(-1), 1); // below 0: not tied to a home
   const owner: number[] = [];
   const add = (p: { x: number; y: number; z: number }, size: number, rgb: readonly number[], kind: number, lamp: number) => {
     if (owner.length >= cap) return;
@@ -118,10 +133,14 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
     tone.setXYZW(owner.length, rgb[0], rgb[1], rgb[2], kind);
     owner.push(lamp);
   };
+  /** the light a lamp throws on the ground beneath it, laid along the slope */
+  const pool = (p: { x: number; z: number }, lamp: number) => {
+    const slope = (x: number, z: number) => (ctx.h(p.x + x, p.z + z) - ctx.h(p.x - x, p.z - z)) / 2.4;
+    add({ x: p.x, y: ctx.h(p.x, p.z) + 0.05, z: p.z }, 4.6, [slope(1.2, 0), slope(0, 1.2), 0], POOL, lamp);
+  };
   lamps.forEach((p, i) => {
     add(p, 0.55, [1, 0.6, 0.22], FLAME, i);
-    const slope = (x: number, z: number) => (ctx.h(p.x + x, p.z + z) - ctx.h(p.x - x, p.z - z)) / 2.4;
-    add({ x: p.x, y: ctx.h(p.x, p.z) + 0.05, z: p.z }, 4.6, [slope(1.2, 0), slope(0, 1.2), 0], POOL, i);
+    pool(p, i);
     if (hung.has(p)) for (let k = 0; k < moths; k++) add({ x: p.x + k * 0.04, y: p.y + 0.05, z: p.z }, 0.055, [1, 0.86, 0.6], MOTH, i);
   });
 
@@ -131,8 +150,9 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
   geo.setAttribute("spot", spot);
   geo.setAttribute("tone", tone);
   geo.setAttribute("level", level);
+  geo.setAttribute("turn", turn);
   geo.instanceCount = 0;
-  const uniforms: Record<string, { value: number }> = { uScale: { value: 400 }, uI: { value: 0.15 }, uTime: { value: 0 } };
+  const uniforms: Record<string, { value: number }> = { uScale: { value: 400 }, uI: { value: 0.15 }, uTime: { value: 0 }, uWaking: waking };
   const mesh = tag(new Mesh(geo, new ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: AdditiveBlending })), "fx");
   mesh.name = "hearthfen-lanterns";
   mesh.frustumCulled = false;
@@ -150,13 +170,21 @@ export function buildLanterns(ctx: Ctx, from: { x: number; z: number }) {
     });
     if (!halos) return;
     const at = halos.geometry.getAttribute("position") as BufferAttribute, rgb = halos.geometry.getAttribute("gcolor"), size = halos.geometry.getAttribute("gsize");
+    const turns = halos.geometry.getAttribute("gturn");
     const mine = lamps.map((p) => nearestSpot(at, p));
     if (owner.length + at.count > cap) return void (halos = undefined);
     for (let i = 0; i < at.count; i++) {
       const lamp = mine.indexOf(i), s = lamp < 0 ? 1 : -1; // a minus sign lifts a lantern's halo clear of its glass
       add({ x: at.getX(i), y: at.getY(i), z: at.getZ(i) }, size.getX(i), [s * rgb.getX(i), s * rgb.getY(i), s * rgb.getZ(i)], HALO, lamp);
+      if (!turns) continue;
+      turn.setX(owner.length - 1, turns.getX(i));
+      // the noticeboard's lantern is not on the round, yet it is the evening's first light: it pools too, with its glass
+      if (turns.getX(i) === NOTICE_TURN && owner.length < cap) {
+        pool({ x: at.getX(i), z: at.getZ(i) }, -1);
+        turn.setX(owner.length - 1, NOTICE_TURN);
+      }
     }
-    spot.needsUpdate = tone.needsUpdate = true;
+    spot.needsUpdate = tone.needsUpdate = turn.needsUpdate = true;
     halos.visible = false;
     for (const k of ["uScale", "uI", "uTime"]) uniforms[k] = mesh.material.uniforms[k] = halos.material.uniforms[k] as { value: number };
     sun = scene.children.find((o): o is DirectionalLight => (o as DirectionalLight).isDirectionalLight);

@@ -1,3 +1,5 @@
+import { NOTICE_TURN, OWN_HOME, homeChimney, homePaneColor, homeTurn, noticePaneColor, turnGlow } from "../engine/home-windows";
+import { BOARD } from "./noticeboard-sight";
 import * as THREE from "three";
 import { boxUV } from "../engine/kit";
 import type { Ctx } from "./props";
@@ -77,18 +79,37 @@ export function doorModule(ctx: Ctx, f: Frame, x: number, z: number, plinth: num
   return f.at(x, 0, z + 1.2);
 }
 
-export function windowModule(ctx: Ctx, f: Frame, x: number, z: number, y: number, rot = 0) {
-  put(ctx, "window", new THREE.BoxGeometry(0.76, 0.64, 0.08), f, x, y, z, 0, rot, 0, 0xffffff, false);
+export function windowModule(ctx: Ctx, f: Frame, x: number, z: number, y: number, rot = 0, glass: THREE.ColorRepresentation = 0xffffff) {
+  put(ctx, "window", new THREE.BoxGeometry(0.76, 0.64, 0.08), f, x, y, z, 0, rot, 0, glass, false);
   put(ctx, "flat", boxUV(0.94, 0.1, 0.18), f, x, y - 0.37, z, 0, rot, 0, WOOD);
   put(ctx, "flat", boxUV(0.08, 0.68, 0.12), f, x, y, z, 0, rot, 0, WOOD);
   for (const side of [-1, 1]) put(ctx, "flat", boxUV(0.08, 0.68, 0.12), f, x + (rot === 0 ? side * 0.44 : 0), y, z + (rot === 0 ? 0 : side * 0.44), 0, rot, 0, WOOD, false);
 }
 
-export function chimneyModule(ctx: Ctx, f: Frame, x: number, z: number, top: number, rise: number) {
+export function chimneyModule(ctx: Ctx, f: Frame, x: number, z: number, top: number, rise: number, seed?: number) {
   const h = rise + 1.6;
   put(ctx, "stone", bevelledBox(0.76, h, 0.76, 0.07), f, x, top + h / 2 - 0.4, z);
   put(ctx, "stone", boxUV(0.92, 0.15, 0.92), f, x, top + h - 0.35, z);
-  ctx.smoke.push(f.at(x, top + h - 0.2, z));
+  const mouth = f.at(x, top + h - 0.2, z);
+  if (seed !== undefined) homeChimney(mouth, seed);
+  ctx.smoke.push(mouth);
+}
+
+/**
+ * A lantern on a post at the noticeboard's side: the next thing to walk to once you have found home.
+ * It joins the village's own batches and halos, so it adds no draw and no light.
+ */
+export function noticeLantern(ctx: Ctx) {
+  const side = 1.45, x = BOARD.x + Math.cos(BOARD.rot) * side, z = BOARD.z - Math.sin(BOARD.rot) * side;
+  const f = new Frame(x, ctx.h(x, z), z, BOARD.rot);
+  put(ctx, "flat", boxUV(0.16, 2.3, 0.16), f, 0, 1.15, 0, 0, 0, 0, WOOD);
+  put(ctx, "window", new THREE.BoxGeometry(0.34, 0.42, 0.34), f, 0, 2.53, 0, 0, 0, 0, noticePaneColor(), false);
+  for (const dx of [-0.17, 0.17]) for (const dz of [-0.17, 0.17]) put(ctx, "metal", boxUV(0.04, 0.46, 0.04), f, dx, 2.53, dz, 0, 0, 0, 0x2e3034, false);
+  put(ctx, "metal", boxUV(0.46, 0.06, 0.46), f, 0, 2.31, 0, 0, 0, 0, 0x2e3034, false);
+  put(ctx, "metal", new THREE.ConeGeometry(0.34, 0.22, 4), f, 0, 2.87, 0, 0, Math.PI / 4, 0, 0x2e3034, false);
+  const p = f.at(0, 2.53, 0);
+  ctx.glows.push(turnGlow(p, 2.6, NOTICE_TURN));
+  ctx.col.box(x, z, 0.24, 0.24, BOARD.rot);
 }
 
 /** Assemble one Hearthfen house from the K1 pieces. The same function is usable by future zones. */
@@ -104,12 +125,13 @@ export function buildVillageHouse(ctx: Ctx, x: number, z: number, w: number, d: 
   const door = doorModule(ctx, f, dx, d / 2 + 0.08, plinth);
   for (const [wx, wz, wr] of [[-w / 2 + 1.1, d / 2 + 0.06, 0], [w / 2 - 1.1, d / 2 + 0.06, 0], [0, -d / 2 - 0.06, Math.PI]]) {
     if (Math.abs(wx - dx) < 1.25 && wr === 0) continue;
-    windowModule(ctx, f, wx, wz, plinth + 1.55, wr);
+    windowModule(ctx, f, wx, wz, plinth + 1.55, wr, homePaneColor(spec.seed ?? 0));
     const p = f.at(wx, plinth + 1.55, wz);
-    ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 2.2, color: 0xffa040 });
+    ctx.glows.push(turnGlow(p, 2.2, homeTurn(spec.seed ?? 0)));
   }
-  if (spec.chimney !== false) chimneyModule(ctx, f, w / 2 - 0.9, -d * 0.18, top, roof.rise);
+  if (spec.chimney !== false) chimneyModule(ctx, f, w / 2 - 0.9, -d * 0.18, top, roof.rise, spec.seed ?? 0);
   ctx.col.box(x, z, w + 0.5, d + 0.5, rot);
+  if (spec.seed === OWN_HOME) noticeLantern(ctx); // raised with your house, the pair you steer by at dusk
   return { frame: f, door, base };
 }
 

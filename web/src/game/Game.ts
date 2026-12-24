@@ -67,6 +67,10 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
+import { createFireflies } from "./engine/fireflies.ts";
+import { hearthPuff } from "./engine/home-windows.ts";
+import { gloomLamps, moonlight, moonPhase, skyPhase, waterLight } from "./engine/sky-phase.ts";
+import { MOON_DIR, MOON_GLINT } from "./engine/sky-dusk.ts";
 import { alignEnvironment, createSkyEnv, HDR_SUN_AZIMUTH, iblIntensity, iblSpecular, installIbl, skyEnvGain, skyEnvLift, type SkyCapture } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
@@ -722,6 +726,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (hard > 0) dust.burst(Math.round(4 + hard * 8), x, y + 0.05, z, 0.5 + hard * 0.7, 0xc4d0cc, 0.45, 0.07, { up: 1 + hard * 1.5, grav: 9, a: 0.75, spread: 0.4 });
   };
   const weather = new WeatherScaffold(quality);
+  const fireflies = createFireflies(quality === "low" ? 36 : 90, pxScale);
+  scene.add(fireflies.points);
   scene.add(dust.points, sparks.points);
   const woodcutting = new Woodcutting({
     burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)),
@@ -6435,6 +6441,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // reused object, and the light list is re-sorted at most 4x/s (or on zone / day-night change).
   let windowMesh: THREE.Mesh | undefined;
   let windowMeshSearched = false;
+  let hearthLamps = 0; // the lamp level, kept for the homes' chimneys
   const nightGrade = { ...DEFAULT_GRADE };
   const blendGrade = { ...DEFAULT_GRADE };
   let lightCands: { p: THREE.Vector3; fire: boolean }[] = [];
@@ -6452,6 +6459,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function updateLighting(rdt: number) {
     if (!world) return;
     const h = mode === "title" || mode === "select" || mode === "create" ? 8.2 : hour;
+    const morning = h < 12;
     let i = 0;
     while (i < TIME_KEYS.length - 2 && TIME_KEYS[i + 1].h <= h) i++;
     const a = TIME_KEYS[i];
@@ -6558,6 +6566,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the authored grey of an open court already is an overcast sky; only the open lands are dimmed */
     const wxLit = wxOpen && !ZONES[P.zone].indoor;
     const cover = wxLit ? wx.cloud : 0;
+    // the moon's shape and light follow the world's day; wxWraps covers midnights the server has not sent yet
+    const moon = moonPhase((online?.day ?? 0) + wxWraps, h);
+    if (wxLit) {
+      const m = moonlight(moon.lit, 1 - dayK);
+      sun.intensity *= m.key;
+      hemi.intensity *= m.fill;
+    }
     if (cover > 0.01) {
       const k = cover * (0.45 + 0.55 * dayK);
       wxGrey.setHex(0x8d959f).lerp(cA.setHex(0x4b5159), wx.storm).multiplyScalar(0.12 + 0.88 * dayK);
@@ -6634,7 +6649,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (lightCut) post.settleGrade();
     const cutNow = lightCut;
     lightCut = false;
-    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning, moonAngle: moon.angle });
+    // fireflies keep to the green lands, after dark and out of the rain; Low goes without their draw call
+    const flyLand = !menu && quality !== "low" && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
+    fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK, 0, morning).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
     // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
     // zone sky and the cloud deck). Low and interiors: the sunset HDR, dimmed with the sun so it does not light the night.
     const indoorNow = !!ZONES[P.zone]?.indoor;
@@ -6666,8 +6684,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
     alignEnvironment(scene, sunDir, liveSky ? liveSky.sunAzimuth : HDR_SUN_AZIMUTH);
     WATER.uWTime.value = wallT();
-    WATER.uWSun.value.copy(sunDir);
-    WATER.uWSunCol.value.copy(sun.color);
+    const glint = waterLight(1 - dayK, cover, morning, moon.lit); // after sunset the creek mirrors the moon
+    WATER.uWSun.value.copy(glint.moon ? MOON_DIR : sunDir);
+    WATER.uWSunCol.value.copy(glint.moon ? MOON_GLINT : sun.color).multiplyScalar(glint.moon && ZONES[P.zone]?.indoor ? 0 : glint.strength);
     WATER.uWZenith.value.copy(zen);
     sky.mesh.position.copy(camera.position);
     // light shafts: only under an open sky, and only while the sun is in front of the lens
@@ -6730,12 +6749,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shadowFocus.copy(shadowRight).multiplyScalar(ra).addScaledVector(shadowUp, ua).addScaledVector(shadowFwd, fa);
     sun.target.position.copy(shadowFocus);
     sun.position.copy(shadowFocus).addScaledVector(sunDir, 100);
-    glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + night * 1.1;
+    const lamps = Math.max(skyPhase(night, 0, morning).lamps, wxLit ? gloomLamps(wx.precip, wx.storm) : 0); // rain brings the lights on
+    hearthLamps = lamps;
+    glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + lamps * 1.1;
     if (!windowMeshSearched) {
       windowMeshSearched = true;
       windowMesh = world.root.children.find((c) => c.name === "window") as THREE.Mesh | undefined;
     }
-    if (windowMesh) (windowMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + night * 1.6;
+    if (windowMesh) (windowMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + lamps * 1.6;
     for (const s of world.shafts) s.visible = P.zone === "over" && dayK > 0.5 && quality !== "low";
     (world.shafts[0]?.material as THREE.MeshBasicMaterial | undefined)?.opacity !== undefined &&
       // fades from zero where the shafts appear (dayK 0.5), so they do not pop in at a fixed hour
@@ -7266,7 +7287,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       smokeT = 0.18;
       for (const s of P.zone === "over" ? world.smoke : zones.get(P.zone)?.smoke ?? []) {
         if (Math.abs(s.x - P.x) > 90 || Math.abs(s.z - P.z) > 90) continue;
-        dust.emit({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: 0.3 + Math.random() * 0.2, vy: 1.0 + Math.random() * 0.4, vz: 0.15, life: 4.5, size: 0.9, grow: 3.2, color: 0x9a928a, a: 0.16, drag: 0.2, grav: -0.05 });
+        dust.emit({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: 0.3 + Math.random() * 0.2, vy: 1.0 + Math.random() * 0.4, vz: 0.15, life: 4.5, size: 0.9, grow: 3.2, color: 0x9a928a, a: 0.16, drag: 0.2, grav: -0.05, ...hearthPuff(s, hearthLamps, performance.now() / 1000) });
       }
     }
     ambT -= dt;

@@ -184,15 +184,19 @@ function prey(zone: ZoneId) {
  * A level lock as progress. Only the very next level has a number to fill; further off, say what gives it.
  * `task` is the objective the HUD is showing.
  */
-export function levelProgress(need: number, at: { level: number; xp: number; xpLo: number; xpHi: number; zone: ZoneId }, task = "") {
+export function levelProgress(need: number, at: { level: number; xp: number; xpLo: number; xpHi: number; zone: ZoneId; items?: readonly { id: string }[] }, task = "") {
   const of = at.xpHi - at.xpLo, have = Math.max(0, at.xp - at.xpLo);
   if (need !== at.level + 1 || of <= 0 || have >= of) return { bar: `Locked until level ${need}. You are level ${at.level}`, part: null, earn: "Fights and tasks give XP" };
   const { kind, zone } = prey(at.zone);
   const fights = Math.ceil((of - have) / MOB_XP[kind]);
   const name = BEASTS[kind]?.name ?? kind;
+  const hunt = `about ${fights} ${name} fight${fights === 1 ? "" : "s"} in ${landName(zone)}`;
+  // a tool is no match for a wolf: whoever carries nothing else is told to arm themselves
+  const armed = !at.items || at.items.some((i) => ITEMS[i.id]?.kind === "weapon" && !toolKind(i.id));
   return {
     bar: `Level ${need}: ${have}/${of} XP`,
     part: have / of,
-    earn: `Earn it: about ${fights} ${name} fight${fights === 1 ? "" : "s"} in ${landName(zone)}${task ? `, or your task: ${task}` : ""}`,
+    // the task first: it is the safe way for someone new
+    earn: `Earn it: ${task ? `your task (${task}), or ` : ""}${hunt}${armed ? "" : ". Make a Stone Knife first"}`,
   };
 }

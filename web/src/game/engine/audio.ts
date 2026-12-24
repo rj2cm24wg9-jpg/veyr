@@ -3,6 +3,7 @@ import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
+import { REST, type RiverCue, riverCue } from "./riversound";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
 import {
@@ -764,6 +765,19 @@ export class Audio {
   bell(vol = 0.25, base = 392) {
     for (const [m, v] of [[1, 1], [2.76, 0.4], [5.4, 0.2], [0.5, 0.5]] as const) this.tone(base * m, 2.4, "sine", vol * v, { attack: 0.002 });
   }
+  /** WATER-01: a leap, a wet footfall, reeds brushed aside (engine/riversound.ts); each rests a moment before it is heard again. */
+  river(cue: RiverCue, at: At) {
+    const t = this.ctx?.currentTime ?? 0;
+    if (t < (this.riverRest[cue] ?? 0)) return;
+    this.at(at, () => {
+      this.riverRest[cue] = t + REST[cue];
+      this.riverHeard[cue] = (this.riverHeard[cue] ?? 0) + 1;
+      riverCue(this, cue);
+    });
+  }
+  private riverRest: Partial<Record<RiverCue, number>> = {};
+  /** how often each has sounded (for tests and the debug overlay) */
+  readonly riverHeard: Partial<Record<RiverCue, number>> = {};
   thud(at?: At) {
     this.at(at, () => {
       if (this.rec1("thud", 0.75, { spread: 0.1 })) {

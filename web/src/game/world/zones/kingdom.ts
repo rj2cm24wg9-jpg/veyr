@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
 import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { viewSpans } from "../../engine/view-span.ts";
 import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
@@ -1575,7 +1576,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ finish the static meshes
   for (const s of [forest, clutter, wheatSet]) s.build(root);
   for (const s of grassSets) s.build(root);
-  batch.build(root);
+  viewSpans([terrain.mesh, ...batch.build(root)]);
 
   // banners: one mesh, one material, waved per vertex
   const bannerMat = surface({ map: bannerTex(), side: THREE.DoubleSide });

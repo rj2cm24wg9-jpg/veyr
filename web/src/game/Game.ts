@@ -155,7 +155,7 @@ import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, vein
 import { makeProtectedVolumeCheck } from "./world/protectedVolumes";
 import { footprint, planEarth, type Work, type Fill, type Earth, type Intent } from "./systems/earthworks";
 import type { Block } from "./world/excavation";
-import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
+import { GRAVES, NAME_ALL, NAME_CROWNS, QUEST_STONES, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { DIALOGUES } from "./data/dialogues";
 import { choose as chooseNode, show as showNode, startOf, type DialogueCtx, type Effect as TalkEffect, type Graph } from "./systems/dialogue/dialogue";
@@ -3268,10 +3268,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const got = f.kind === "vein" ? broken(codex.mg, f.id) : f.kind === "grave" ? laid(codex.nd, f.id) || carried === f.id : found(f.id);
       const wall = f.kind === "vein" ? m.root.getObjectByName("wall") : null;
       if (wall) wall.visible = !got;
+      // in a shared world a quest's stone stands, without the glint that marks a name to take
+      const stoneOnly = sharedNow() && f.kind === "grave" && QUEST_STONES.has(f.id);
       // Low: a hidden cache is six small draws, so it is drawn only from where it can be made out
-      m.root.visible = !sharedNow() && !(quality === "low" && f.kind === "cache" && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) > 45);
-      m.glow.visible = !got;
-      if (!got) {
+      m.root.visible = (!sharedNow() || stoneOnly) && !(quality === "low" && f.kind === "cache" && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) > 45);
+      m.glow.visible = !got && !stoneOnly;
+      if (!got && !stoneOnly) {
         m.glow.position.y = (f.kind === "cache" ? 1.0 : f.kind === "vein" ? 2.1 : 1.35) + Math.sin(findT * 2 + m.x) * 0.06;
         (m.glow.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(findT * 3 + m.z) * 0.35;
         if (f.kind !== "cache") m.glow.rotation.z = findT * 0.6;
@@ -3555,7 +3557,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!m) continue;
         interacts.push({ x: m.x, z: m.z, r: 3.2, zone: v.zone, label: () => (broken(codex.mg, v.id) ? null : "Break the ore wall"), act: () => breakVein(v) });
       }
-    if (!sharedNow())
+    if (sharedNow()) for (const g of GRAVES) { if (QUEST_STONES.has(g.id)) buildFind(g); }
+    else
       for (const g of GRAVES) {
         const m = buildFind(g);
         if (!m) continue;
@@ -8960,8 +8963,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
   function tipBlocked() {
-    // a hint waits out a fight, a boss and building; on a phone it also waits while a prompt has its place
-    return combatT > 0 || !!zoneBoss()?.fighting || (P.zone === "over" && !!(building || chestKey)) || (compactTouch.matches && !!prompt);
+    return compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
   }
   function flushTips() {
     const blocked = tipBlocked();
@@ -10127,7 +10129,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     secondBell: () => secondBell?.state() ?? null,
     yard: () => world?.yard.tumble.bodies.map((b) => [...b.p, ...b.q].map((v) => Math.round(v * 1000) / 1000)) ?? null,
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
-    graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
+    graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, shown: !!findMeshes.get(g.id)?.root.visible, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),
     setLevel: (n: number) => applyProgress({ xp: LEVEL_XP[n - 1] ?? 0, level: n }),
     perspective: () => ({ ...view, atEye, pitch: camPitch, eye: camera.position.toArray(), fovNow: camera.fov,

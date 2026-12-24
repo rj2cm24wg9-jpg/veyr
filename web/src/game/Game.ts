@@ -9232,10 +9232,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!sh) return null;
     const crowns = countOf(items, "coin_crown");
     return {
-      id: sh.id, name: sh.name, buys: sh.buys,
+      id: sh.id, name: sh.name + (sh.id === "hf_corrin" ? corrinStock.sign() : ""), buys: sh.buys,
       stock: sh.stock.map(([it, price]) => {
         const p = price ?? ITEMS[it]?.value ?? 1;
-        return { id: it, name: item(it).name, price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
+        return { id: it, name: item(it).name + (sh.id === "hf_corrin" ? corrinStock.tail(it) : ""), price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
       }),
       sell: sh.buys
         ? items
@@ -9278,11 +9278,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function sell(uid: string, n: number) {
     if (!shopId) return;
-    const s = items.find((x) => x.uid === uid);
+    const s = items.find((x) => x.uid === uid), corrin = shopId === "hf_corrin";
     rpc<{ items: StackJson[]; crowns: number }>("vm_sell", { p_shop: shopId, p_uid: uid, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (s && corrin) corrinStock.bought(s.def, n, hour); // back out on his counter
         if (s) say(`Sold ${n > 1 ? n + " " : ""}${item(s.def).name}`);
       })
       .catch(netError);

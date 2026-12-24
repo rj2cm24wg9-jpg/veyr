@@ -171,8 +171,10 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {next && <p className="vm-craft-where vm-craft-next" style={{ color: "var(--gold)" }}>{next}</p>}
               {lockFirst && <p className="vm-craft-where need vm-craft-earn">{lock.earn}</p>}
               {walkFirst && !next && <p className="vm-craft-where need">{walk}</p>}
+              {/* carried already: what it is reads before what another would cost */}
+              {owned && DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
               {!done && <Needs inputs={sel.c.inputs} quantity={n} seeker={next ? undefined : seeker} />}
-              {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
+              {!owned && DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
               {!walkFirst && !next && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : walk ?? `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
               {selLock && !home && !(lock && selLock.startsWith("Unlocks")) && <p className="vm-craft-where need">{selLock}</p>}
               {lock && !next && !lockFirst && <p className="vm-craft-where need vm-craft-earn">{lock.earn}</p>}
@@ -180,7 +182,8 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
             </div>
             <div className="vm-craft-act">
               {/* short of something there is nothing to count, and a phone needs the room for where to get it */}
-              {sel.c.ok && <div className="vm-qty" role="group" aria-label="Quantity">
+              {/* nor for gear already carried: a second is made one at a time, and the card needs the height */}
+              {sel.c.ok && !owned && <div className="vm-qty" role="group" aria-label="Quantity">
                 <button type="button" aria-label="One fewer" disabled={n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
                 <output aria-live="polite">{n}</output>
                 <button type="button" aria-label="One more" disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>

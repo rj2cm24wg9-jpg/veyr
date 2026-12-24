@@ -11,6 +11,8 @@ const MAX_BUNDLES = 60;
 /** a stand has one bundle for each cut it gives, up to this many */
 const PER_STAND = 5;
 const STUBBLE = 0.13;
+/** as tall as it gets before it can be cut again */
+const SHOOTS = 0.55;
 /** Metres from the middle of a stand to each bundle: far enough apart to count from across a yard. */
 const SPREAD = 0.52;
 /** Seconds the plant shudders for when the player takes hold of it. */
@@ -60,10 +62,11 @@ export function bundleAt(n: { x: number; z: number; max: number }, i: number) {
   return { x: n.x + Math.sin(a) * d, z: n.z + Math.cos(a) * d, turn: plantHash(n.x + i, n.z, 8) * 6.3, size: 1.22 + ((i % 3) - 1) * 0.2 + plantHash(n.x, n.z + i, 9) * 0.08 };
 }
 
-/** How tall a cut bundle stands with `regrow` of `of` seconds still to go: stubble, then shoots, never quite ready to cut. */
-export const regrown = (regrow: number, of: number) => STUBBLE + 0.42 * Math.min(1, Math.max(0, 1 - regrow / of));
+/** How tall a cut bundle stands with `regrow` of `of` seconds still to go: stubble, then shoots, soonest at first, never quite ready to cut. */
+export const regrown = (regrow: number, of: number) => STUBBLE + (SHOOTS - STUBBLE) * Math.min(1, Math.max(0, 1 - regrow / of)) ** 0.75;
 
-/** Only a grown bundle flowers: the petals are folded to nothing on stubble and shoots, and open as it comes to its full height. */
+/** Only a grown bundle flowers: the petals are folded to nothing on stubble and young shoots, show as closed buds on
+ * shoots that are nearly there, and open as the bundle comes to its full height. */
 function flowering<T extends THREE.Material>(mat: T): T {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -71,7 +74,8 @@ function flowering<T extends THREE.Material>(mat: T): T {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPetal;").replace(
       "#include <project_vertex>",
       `#ifdef USE_INSTANCING
-        transformed -= aPetal * (1.0 - smoothstep(0.6, 0.98, length(instanceMatrix[1].xyz) / max(1e-4, length(instanceMatrix[0].xyz))));
+        float grown = length(instanceMatrix[1].xyz) / max(1e-4, length(instanceMatrix[0].xyz));
+        transformed -= aPetal * (1.0 - 0.6 * smoothstep(0.44, 0.52, grown) - 0.4 * smoothstep(0.6, 0.98, grown));
       #endif
       #include <project_vertex>`,
     );
@@ -89,7 +93,9 @@ type Sheaf = { t: number; floor: number; mine: boolean; x: number; y: number; z:
 const LIE = 0.6, HOP = 0.38, LEFT = 5;
 const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * x * (3 - 2 * x); };
 
-const STRAW = new THREE.Color(0.95, 0.72, 0.42), GREEN = new THREE.Color(1, 1, 1);
+/** Over the plant's own greens: dry gold where it was just cut, the fresh green of new shoots, and the plant as it is. */
+const STRAW = new THREE.Color(2.7, 1.5, 0.8), FRESH = new THREE.Color(1.1, 1.65, 1.1), GREEN = new THREE.Color(1, 1, 1);
+const tint = (c: THREE.Color, ripe: number) => (ripe < 0.4 ? c.lerpColors(STRAW, FRESH, ripe / 0.4) : c.lerpColors(FRESH, GREEN, (ripe - 0.4) / 0.6));
 const UP = new THREE.Vector3(0, 1, 0);
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), twist = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
 
@@ -144,10 +150,10 @@ export class FibreStands {
       if (show <= 0) continue;
       const shake = t.tug < TUG ? Math.sin(t.tug * 42) * 0.16 * (1 - t.tug / TUG) : 0;
       for (let i = 0; i < t.tall.length && k < MAX_BUNDLES; i++) {
-        const b = bundleAt(n, i), tall = t.tall[i], ripe = Math.min(1, (tall - STUBBLE) / (0.55 - STUBBLE)), wide = b.size * (0.8 + 0.2 * ripe) * show;
+        const b = bundleAt(n, i), tall = t.tall[i], ripe = Math.min(1, (tall - STUBBLE) / (SHOOTS - STUBBLE)), wide = b.size * (0.8 + 0.2 * ripe) * show;
         m.compose(p.set(b.x, n.y - 0.02, b.z), q.setFromEuler(e.set(shake, b.turn, shake * 0.6, "XYZ")), s.set(wide, b.size * tall * show, wide));
         this.mesh.setMatrixAt(k, m);
-        this.mesh.setColorAt(k++, c.lerpColors(STRAW, GREEN, ripe));
+        this.mesh.setColorAt(k++, tint(c, ripe));
       }
       if (ball.isEmpty()) ball.set(p.set(n.x, n.y + 0.6, n.z), 0);
       else ball.expandByPoint(p.set(n.x, n.y + 0.6, n.z));

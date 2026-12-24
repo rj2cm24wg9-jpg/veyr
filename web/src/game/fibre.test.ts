@@ -134,3 +134,27 @@ test("flax: height is the stand's own to set, so a bundle does not change size a
   assert.equal(sh.uniforms.uWindCurl.value, 1);
   assert.match(sh.vertexShader, /mix\(k, k \* k, uWindCurl\)/);
 });
+
+test("flax: how far on a cut stand is can be told at a glance: gold stubble, green shoots, buds, and flowers only when it is ripe", () => {
+  const { f, left, run, wait } = field(node("a", 1)), c = new THREE.Color(), m = new THREE.Matrix4();
+  // the stems' own colour under the bundle's tint, as the shader has it
+  const look = () => { f.mesh.getColorAt(0, c); f.mesh.getMatrixAt(0, m); const col = (i: number) => new THREE.Vector3().setFromMatrixColumn(m, i).length(); return { red: (c.r * 0.32) / (c.g * 0.42), grown: col(1) / col(0) }; };
+  run(0.1);
+  const whole = look();
+  left.set("a", 0);
+  wait(75);
+  run(0.1);
+  const cut = look(), seen = [cut];
+  assert.ok(cut.red > 1.25, "gold, where all around is green");
+  for (const s of [55, 35, 15, 0]) { wait(s); run(0.1); seen.push(look()); }
+  assert.ok(seen.slice(2).every((q) => q.red < 0.8), "green by half way");
+  assert.ok(seen.every((q, i) => !i || q.grown > seen[i - 1].grown + 0.02), "and taller at every look");
+  const sh = { uniforms: {}, vertexShader: "#include <common>\n#include <begin_vertex>\n#include <project_vertex>", fragmentShader: "" };
+  (f.mesh.material as THREE.Material).onBeforeCompile(sh as never, {} as never);
+  const [, bud, b0, b1, flower, f0, f1] = sh.vertexShader.match(/1\.0 - ([\d.]+) \* smoothstep\(([\d.]+), ([\d.]+), grown\) - ([\d.]+) \* smoothstep\(([\d.]+), ([\d.]+), grown\)/)!.map(Number);
+  const open = (g: number) => bud * THREE.MathUtils.smoothstep(g, b0, b1) + flower * THREE.MathUtils.smoothstep(g, f0, f1);
+  assert.equal(open(cut.grown), 0);
+  assert.equal(open(seen[2].grown), 0, "no blue by half way");
+  assert.ok(open(seen[4].grown) > 0.4 && open(seen[4].grown) < 0.65, "closed buds at the last");
+  assert.ok(open(whole.grown) > 0.99, "open only when ripe");
+});

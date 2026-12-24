@@ -6,6 +6,7 @@ import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { REST, type RiverCue, riverCue } from "./riversound";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
+import type { Desk } from "../../voice/speaker";
 import {
   DEFAULT_LISTENER,
   DEFAULT_VOLUMES,
@@ -107,6 +108,8 @@ export class Audio {
   musicMuted = false;
   /** recorded music: straight to the master, past the room and the compressor it was not mixed for */
   private rec!: GainNode;
+  /** where speech plugs in (voice/speaker.ts); null until the first gesture */
+  speech: Desk | null = null;
   private soundtrack: Soundtrack | null = null;
   /** recorded effects and ambience beds; null until the first gesture */
   private samples: Samples | null = null;
@@ -171,18 +174,24 @@ export class Audio {
         g.gain.value = amt;
         from.connect(g).connect(pre);
       };
+      // a gain after each bed, always 1 here: speech alone leans on these, so a level set below never fights it
+      const under = (from: GainNode, to: AudioNode) => {
+        const g = c.createGain();
+        from.connect(g).connect(to);
+        return g;
+      };
       this.sfx = c.createGain();
       this.sfx.gain.value = this.vol.sfx;
       this.sfx.connect(comp);
       send(this.sfx, 0.55);
       this.amb = c.createGain();
       this.amb.gain.value = this.ambLevel;
-      this.amb.connect(comp);
-      send(this.amb, 0.35);
+      const amb = under(this.amb, comp);
+      send(amb, 0.35);
       this.mus = c.createGain();
       this.mus.gain.value = this.musicMuted ? 0 : 0.46 * this.vol.music;
-      this.mus.connect(comp);
-      send(this.mus, 0.8);
+      const mus = under(this.mus, comp);
+      send(mus, 0.8);
       this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -200,7 +209,7 @@ export class Audio {
       this.loadMusic();
       this.rec = c.createGain();
       this.rec.gain.value = this.musicMuted ? 0 : this.vol.music;
-      this.rec.connect(this.master);
+      this.speech = { ctx: c, out: this.master, room: pre, amb, mus, rec: under(this.rec, this.master) };
       this.soundtrack = new Soundtrack(c, this.rec);
       this.samples = new Samples(c);
       // positional takes go into the effects bus, so they share its room and compressor
@@ -217,11 +226,17 @@ export class Audio {
         water: sm.loop("amb_water", this.amb),
       };
       void sm.load();
+      document.addEventListener("visibilitychange", this.wake);
     }
-    if (this.ctx.state === "suspended") void this.ctx.resume();
+    this.wake();
     this.loadMusic();
     this.soundtrack?.unlock(this.scene ?? undefined, this.musicOn);
   }
+
+  /** Sound again after a phone call, another app or a locked screen: iOS calls that "interrupted", everyone else "suspended". */
+  private wake = () => {
+    if (this.ctx && this.ctx.state !== "running" && this.ctx.state !== "closed" && !document.hidden) this.ctx.resume().catch(() => {});
+  };
 
   private loadMusic() {
     if (this.music || this.musicLoading || !this.ctx) return;
@@ -253,7 +268,7 @@ export class Audio {
     const l = this.levels();
     if (kind === "music") this.musicLevel();
     else if (kind === "master") this.master.gain.setTargetAtTime(l.master, t, 0.05);
-    else {
+    else if (kind === "sfx" || kind === "ambience") {
       if (kind === "sfx") this.sfx.gain.setTargetAtTime(l.sfx, t, 0.05);
       this.amb.gain.setTargetAtTime(l.amb, t, 0.05);
     }

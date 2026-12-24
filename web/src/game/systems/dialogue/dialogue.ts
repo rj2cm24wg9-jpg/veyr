@@ -43,6 +43,8 @@ export type DNode = {
   lines: string[];
   pick?: string[];
   choices?: Choice[];
+  /** VOICE-03: the talk rests here, so every open topic of the graph may be raised (offered before the last reply) */
+  hub?: true;
   effect?: Effect;
 };
 export type Graph = {
@@ -50,6 +52,8 @@ export type Graph = {
   /** the first entry whose condition holds starts the conversation */
   start: { if?: Cond; to: string }[];
   nodes: Record<string, DNode>;
+  /** things the player may bring up wherever the talk rests; each closes behind itself with a memory */
+  topics?: Choice[];
 };
 
 export type DialogueCtx = {
@@ -86,6 +90,12 @@ export function startOf(g: Graph, x: DialogueCtx): string | null {
   return null;
 }
 
+/** Every reply a node could offer, in the order shown: its own, with the graph's topics ahead of the last (which is how one leaves). */
+export function repliesOf(g: Graph, n: DNode): Choice[] {
+  const own = n.choices ?? [];
+  return n.hub && g.topics?.length ? [...own.slice(0, -1), ...g.topics, ...own.slice(-1)] : own;
+}
+
 export type Shown = { id: string; lines: string[]; choices: { i: number; text: string }[]; effect?: Effect };
 
 /** What a node says and which replies the player has, given what they have done. */
@@ -93,13 +103,14 @@ export function show(g: Graph, id: string, x: DialogueCtx, rand: () => number = 
   const n = g.nodes[id];
   if (!n) return null;
   const lines = n.pick?.length ? [...n.lines, n.pick[Math.floor(rand() * n.pick.length) % n.pick.length]] : [...n.lines];
-  const choices = (n.choices ?? []).map((c, i) => ({ c, i })).filter(({ c }) => holds(c.if, x)).map(({ c, i }) => ({ i, text: c.text }));
+  const choices = repliesOf(g, n).map((c, i) => ({ c, i })).filter(({ c }) => holds(c.if, x)).map(({ c, i }) => ({ i, text: c.text }));
   return { id, lines, choices, effect: n.effect };
 }
 
 /** The player picks reply `i` of node `id`: where the talk goes next (null: it ends) and what the reply does. */
 export function choose(g: Graph, id: string, i: number, x: DialogueCtx): { to: string | null; effect?: Effect } | null {
-  const c = g.nodes[id]?.choices?.[i];
+  const n = g.nodes[id];
+  const c = n && repliesOf(g, n)[i];
   if (!c || !holds(c.if, x)) return null;
   return { to: c.to, effect: c.effect };
 }
@@ -109,15 +120,18 @@ export function lint(g: Graph): string[] {
   const out: string[] = [];
   for (const s of g.start) if (!g.nodes[s.to]) out.push(`${g.npc}: start -> missing ${s.to}`);
   if (!g.start.length || g.start[g.start.length - 1].if) out.push(`${g.npc}: the last start entry must have no condition (a fallback)`);
+  if (g.topics?.length && !Object.values(g.nodes).some((n) => n.hub)) out.push(`${g.npc}: topics and nowhere to raise them`);
+  for (const c of g.topics ?? []) if (!c.if) out.push(`${g.npc}: the topic "${c.text}" never closes`);
   const reach = new Set<string>(g.start.map((s) => s.to));
   for (const [id, n] of Object.entries(g.nodes)) {
     if (!n.lines.length && !n.pick?.length) out.push(`${g.npc}.${id}: says nothing`);
-    for (const c of n.choices ?? []) {
+    if (n.hub && !n.choices?.length) out.push(`${g.npc}.${id}: a resting place needs a way to leave`);
+    for (const c of repliesOf(g, n)) {
       if (c.to !== null && !g.nodes[c.to]) out.push(`${g.npc}.${id}: "${c.text}" -> missing ${c.to}`);
       if (c.to) reach.add(c.to);
     }
     if (n.choices?.length && !n.choices.some((c) => !c.if)) out.push(`${g.npc}.${id}: every reply is conditional; one must always be open`);
-    const gifts = [n.effect, ...(n.choices ?? []).map((c) => c.effect)].filter((e) => e?.give?.length);
+    const gifts = [n.effect, ...repliesOf(g, n).map((c) => c.effect)].filter((e) => e?.give?.length);
     for (const e of gifts) if (!e!.remember?.length) out.push(`${g.npc}.${id}: a gift without a memory could be taken twice`);
   }
   for (const id of Object.keys(g.nodes)) if (!reach.has(id)) out.push(`${g.npc}.${id}: unreachable`);

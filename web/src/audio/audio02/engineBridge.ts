@@ -13,11 +13,11 @@ import type { Vec3 } from './types.ts';
 
 // ------------------------------------------------------------------ volume
 
-export type VolumeKind = 'master' | 'music' | 'ambience' | 'sfx';
+export type VolumeKind = 'master' | 'music' | 'ambience' | 'sfx' | 'voice' | 'boss';
 export type Volumes = Record<VolumeKind, number>;
 
-/** The engine's mix as it was before Batch 3: master 0.9, ambience 0.62 × effects. */
-export const DEFAULT_VOLUMES: Volumes = { master: 1, music: 0.7, ambience: 0.8, sfx: 0.8 };
+/** The engine's mix as it was before Batch 3: master 0.9, ambience 0.62 × effects. Speech has two of its own (voice/speaker.ts). */
+export const DEFAULT_VOLUMES: Volumes = { master: 1, music: 0.7, ambience: 0.8, sfx: 0.8, voice: 0.9, boss: 0.9 };
 
 export interface VolumeState {
   vol: Volumes;

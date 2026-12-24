@@ -5,6 +5,8 @@
 // with this person is spoken before any graph.
 
 import type { Graph } from "../systems/dialogue/dialogue.ts";
+import { withFolk } from "../systems/dialogue/folk.ts";
+import { FOLK } from "./folk/index.ts";
 
 const WOLVES = ["warg", "gravewolf"];
 const WEBS = ["spider", "spiderling", "broodmother"];
@@ -22,6 +24,7 @@ const sera: Graph = {
   ],
   nodes: {
     hello: {
+      hub: true,
       lines: ["Mind the snares by the stream. Mine, not the goblins'. Theirs are worse."],
       choices: [
         { text: "What hunts out here?", to: "what" },
@@ -30,6 +33,7 @@ const sera: Graph = {
       ],
     },
     night: {
+      hub: true,
       lines: ["You're out late. So am I, and I don't like it either."],
       choices: [
         { text: "What's moving tonight?", to: "night_ask" },
@@ -75,6 +79,7 @@ const sera: Graph = {
       effect: { remember: ["sera_warg"], note: "Sera's hunt: kill the warg past the glade, at night" },
     },
     warg_wait: {
+      hub: true,
       lines: ["The warg's still out there. I heard it last night. Past the glade, after dusk."],
       choices: [
         { text: "Remind me how to fight it.", to: "advice" },
@@ -86,6 +91,7 @@ const sera: Graph = {
       effect: { remember: ["sera_warg_paid"], give: [["coin_crown", 40], ["cons_nightwatch", 1]], note: "Sera's hunt: done" },
     },
     after: {
+      hub: true,
       lines: ["The glade's been quieter since the warg."],
       pick: [
         "If you bring me a warg fang, keep it. Hang it by your door. It means something out here.",
@@ -107,6 +113,7 @@ const mara: Graph = {
   ],
   nodes: {
     hello: {
+      hub: true,
       lines: [],
       pick: [
         "If it's not iron or flint, it's not my business.",
@@ -129,6 +136,7 @@ const mara: Graph = {
     },
     taps: { lines: ["Bats, I tell myself. Bats."] },
     seen: {
+      hub: true,
       lines: ["You've been out at night. I can smell it on you: wet fur and something worse."],
       choices: [
         { text: "What do I do with what they drop?", to: "make" },
@@ -136,6 +144,7 @@ const mara: Graph = {
       ],
     },
     trophy: {
+      hub: true,
       lines: ["Is that a claw? Let me see. Fine work, whoever grew it.", "Keep it. A smith can't make that, and a smith knows."],
       choices: [{ text: "Can you use it?", to: "make" }, { text: "I'll keep it.", to: null }],
     },
@@ -148,6 +157,7 @@ const bramble: Graph = {
   start: [{ if: { night: true }, to: "night" }, { to: "hello" }],
   nodes: {
     hello: {
+      hub: true,
       lines: ["Captain Bramble. Of the watch. Such as it is."],
       choices: [
         { text: "Any trouble?", to: "trouble" },
@@ -156,6 +166,7 @@ const bramble: Graph = {
       ],
     },
     night: {
+      hub: true,
       lines: ["Inside the lamps, if you've any sense. I can't watch the whole wood."],
       choices: [{ text: "What's out there?", to: "warn" }, { text: "I can look after myself.", to: "brave" }],
     },
@@ -267,4 +278,5 @@ const watch1: Graph = {
   },
 };
 
-export const DIALOGUES: Record<string, Graph> = { sera, mara, bramble, odo, ivo, watch1 };
+/** These, and everybody with a file of their own (data/folk), which may also add to one of these. */
+export const DIALOGUES: Record<string, Graph> = withFolk({ sera, mara, bramble, odo, ivo, watch1 }, FOLK);

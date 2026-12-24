@@ -42,3 +42,9 @@
 - File: `over_prop_leathercap_a.glb` (1,042 triangles, one mesh, no textures). Source: none. Modelled from nothing for Veyrmarch by
   `web/scripts/assets/build-leathercap.py` (Blender 5.3), packed by the same script as the noticeboard.
 - Checked first: the Drive library's hats. They are modern or costume pieces, with no medieval leather cap. Nothing of theirs is in this model.
+
+## The lid of the miner's lunch tin
+
+- File: `over_prop_tinlid_a.glb` (688 triangles, one mesh, no textures). Source: none. Modelled from nothing for Veyrmarch by
+  `web/scripts/assets/build-tinlid.py` (Blender 5.3), packed by the same script as the noticeboard.
+- Checked first: the Drive library has no lunch tin or tin lid (only a treasure-chest lid). Nothing of anyone's is in this model.

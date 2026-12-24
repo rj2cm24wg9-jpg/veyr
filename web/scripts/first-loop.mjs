@@ -650,6 +650,16 @@ async function playBell() {
     assert.equal((await V("state")).mode, "talk", `${n}: ${JSON.stringify(await V("prompt"))}`);
     await talkThrough(n);
   };
+  // the ruts are safe ground for someone who can be hurt: a fresh newcomer stands in them a long while
+  {
+    const r = (await bell()).ruts, hp = async () => (await V("state")).hp;
+    await V("teleport", r.x, r.z, "over"); await V("step", 30);
+    const was = await hp();
+    for (let i = 0; i < 40; i++) await V("step", 30);
+    const near = (await wild()).filter((m) => m.alive).map((m) => Math.hypot(m.x - r.x, m.z - r.z)).sort((a, b) => a - b)[0];
+    note("at the ruts: health", was, "->", await hp(), "nearest wolf", near?.toFixed(1));
+    assert.ok(was > 0 && (await hp()) === was, "nothing reaches a newcomer in the ruts");
+  }
   await V("god", true);
   await stand(-4.5, -6, -4.5, 3);
   await look("0-before");
@@ -686,8 +696,23 @@ async function playBell() {
   await stand(x + 1.3, z - 1, x, z); note("prompt", JSON.stringify(await V("prompt"))); await press("14-stone");
   await look("15-after");
   assert.ok(await lived("lunch"), "the laid stone is remembered");
-  assert.ok(!(await bell()).beacon, "the light goes out once it has been looked at");
-  { const w = await V("npc", "miners_wife"); await stand(w.x + 1.6, w.z, w.x, w.z); }
+  // the missing tin: the light moves to the ruts; stand in them and the lid comes up
+  const at = async () => (await bell()).lead;
+  const ruts = (await bell()).ruts;
+  assert.deepEqual(await at(), { x: ruts.x, z: ruts.z }, "the light moves to the ruts");
+  await stand(ruts.x + 3.2, ruts.z + 2.2, ruts.x, ruts.z); await look("15b-ruts");
+  await V("teleport", ruts.x + 1.2, ruts.z + 0.4, "over"); await V("face", Math.atan2(-1.2, -0.4)); await V("step", 12); await look("15c-searching");
+  for (let i = 0; i < 300 && !(await lived("lid")); i++) await V("step", 6);
+  assert.ok((await bell()).held, "the lid is held up to be seen");
+  await V("step", 40); await look("15d-found");
+  await journal("15e-journal");
+  // and again: nothing more to find, nothing stuck
+  await stand(x + 1.3, z - 1, x, z); await V("teleport", ruts.x, ruts.z, "over"); await V("step", 200);
+  assert.ok(!(await bell()).held, "searched ruts give nothing twice");
+  { const w = await V("npc", "miners_wife"); await stand(w.x + 1.9, w.z + 0.9, w.x, w.z); }
+  assert.ok(await lived("home"), "she has the lid");
+  assert.ok((await bell()).lid && !(await bell()).beacon, "it lies on his stool, and the light is out");
+  await look("15f-home");
   await press("16-wife");
   await journal("17-journal");
   note("lived", (await bell()).lived.join(","));

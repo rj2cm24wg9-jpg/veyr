@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { merge, place, tint } from "../engine/kit";
-import { BEATS, DIGGING, FIRST_TOLL, HUSH, QUIET, WIFE, WORDS, bowlLaid, tolls, type Beat } from "../data/second-bell";
+import { loadModel } from "../engine/models";
+import { BEATS, DIGGING, FIRST_TOLL, HUSH, LID, QUIET, WIFE, WORDS, bowlLaid, tolls, type Beat } from "../data/second-bell";
 import { Frame, put, type Ctx } from "./props";
 import type { VillageHouse } from "./village-kit";
 
@@ -44,7 +45,12 @@ export function secondBellSet(ctx: Ctx, house: VillageHouse, bellX: number, bell
   put(ctx, "flat", new THREE.TorusGeometry(0.34, 0.035, 5, 18), g, 0.25, 0.05, 0.3, Math.PI / 2, 0, 0, ROPE);
   put(ctx, "flat", new THREE.TorusGeometry(0.27, 0.035, 5, 16, 5), g, 0.33, 0.1, 0.24, Math.PI / 2, 0, 0.6, ROPE);
   put(ctx, "flat", cyl(0.035, 0.035, 0.9, 5), g, -0.38, 0.05, 0.55, Math.PI / 2, 0, 1.1, ROPE);
-  return { bowl: f.at(tx + APART, top + 0.04, tz - 0.04), print: house.frame.at(0, 2.02, 2.4), face: house.frame.rot };
+  // where the wheels let the lid fall: turned earth, a few stones, the two ruts running through it
+  const h = new Frame(LID.x, ctx.h(LID.x, LID.z), LID.z, -1.1);
+  put(ctx, "flat", new THREE.SphereGeometry(0.55, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.22, 0.8), h, 0, -0.01, 0, 0, 0, 0, EARTH);
+  for (const [x, z, r] of [[-0.5, 0.2, 0.17], [0.48, -0.22, 0.13], [0.3, 0.42, 0.09]]) put(ctx, "flat", new THREE.DodecahedronGeometry(r, 0), h, x, r * 0.5, z, x, z * 3, 0, 0x77716a);
+  for (const x of [-0.09, 0.09]) put(ctx, "flat", new THREE.BoxGeometry(0.04, 0.014, 2.6), h, x, 0.03, -0.9, 0, 0, 0, 0x2b2117);
+  return { stool: f.at(tx + 0.02, 0.49, tz + 0.72), bowl: f.at(tx + APART, top + 0.04, tz - 0.04), print: house.frame.at(0, 2.02, 2.4), face: house.frame.rot };
 }
 export type SecondBellSet = ReturnType<typeof secondBellSet>;
 
@@ -148,12 +154,19 @@ const NEAR_BELL = 28;
 /** seconds after the rock gives way: past the loot message, evenly spaced */
 const KNOCKS = [1.7, 2.7, 3.7] as const;
 const SLIP = 5.6;
+/** seconds standing in the ruts before the lid turns up, and how long it is held up to be seen */
+const SEARCH = 1.6, HELD = 3.5;
 
 export class SecondBell {
   private bowl: THREE.Mesh;
   private hand: THREE.Mesh;
   private dig: THREE.Mesh;
   private lead = beacon();
+  /** the lid: in the ruts, then over the finder's head, then on his stool */
+  private lid = new THREE.Group();
+  private heapY: number;
+  private sought = 0;
+  private held = 0;
   private who = "";
   private hour = -1;
   private since = Infinity;
@@ -190,8 +203,11 @@ export class SecondBell {
     this.dig.position.set(DIGGING.x, this.digY, DIGGING.z);
     this.dig.rotation.y = DIGGING.face;
     this.dig.castShadow = this.dig.receiveShadow = true;
-    this.lead.position.set(DIGGING.x, this.digY + 0.4, DIGGING.z);
-    d.root.add(this.bowl, this.hand, this.dig, this.lead);
+    this.heapY = d.ground(LID.x, LID.z);
+    this.lid.name = "second-bell-lid";
+    this.lid.visible = false;
+    void loadModel("/models/over_prop_tinlid_a.glb").then((g) => this.lid.add(g.scene.clone(true))).catch(() => {});
+    d.root.add(this.bowl, this.hand, this.dig, this.lead, this.lid);
     this.hand.visible = this.dig.visible = this.lead.visible = false;
     const s = Math.sin(DIGGING.face), c = Math.cos(DIGGING.face);
     const spot = (lx: number, lz: number) => [DIGGING.x + lx * c + lz * s, DIGGING.z - lx * s + lz * c] as const;
@@ -231,6 +247,7 @@ export class SecondBell {
       this.since = Infinity;
       this.near = 0;
       this.pulse = this.knocking = this.hour = -1;
+      this.sought = this.held = 0;
     }
     const b = d.bell.position;
     const here = a.zone === "over";
@@ -299,12 +316,60 @@ export class SecondBell {
     this.bowl.visible = this.laid && seen(d.at.bowl.x, d.at.bowl.z, 32);
     this.hand.visible = a.cookie && seen(d.at.print.x, d.at.print.z, 45);
     this.dig.visible = d.lived("knocks") && seen(DIGGING.x, DIGGING.z, 90);
-    // where the earth slipped, until what was left there has been looked at
-    this.lead.visible = this.dig.visible && !d.lived("lunch");
+    this.tin(dt, a, here, seen);
+  }
+
+  /** The missing tin: its lid is searched for in the ruts, carried up where it can be seen, and taken home. */
+  private tin(dt: number, a: Around, here: boolean, seen: (x: number, z: number, r: number) => boolean) {
+    const { d } = this;
+    const near = (p: { x: number; z: number }, r: number) => here && a.playing && Math.hypot(a.x - p.x, a.z - p.z) < r;
+    if (d.lived("lunch") && !d.lived("lid")) {
+      // no button: stand in the ruts and the search goes on; step away and it starts over
+      if (!near(LID, 1.6)) this.sought = here && !a.playing ? this.sought : 0;
+      else {
+        const was = this.sought;
+        this.sought += dt;
+        if (!was) d.say(WORDS.search);
+        if (Math.floor(was / 0.4) !== Math.floor(this.sought / 0.4)) d.dust(10, LID.x, this.heapY + 0.1, LID.z, 1.2, 0.18);
+        if (this.sought >= SEARCH) {
+          d.live("lid");
+          d.say(WORDS.found);
+          this.held = HELD;
+        }
+      }
+    }
+    if (d.lived("lid") && !d.lived("home") && near(WIFE, 2.4)) {
+      d.live("home");
+      d.say(WORDS.home);
+      this.held = 0;
+    }
+    this.held = Math.max(0, this.held - dt);
+    const lid = this.lid;
+    if (this.held > 0) {
+      const up = Math.min(1, (HELD - this.held) * 2.5);
+      lid.position.set(a.x, d.ground(a.x, a.z) + 0.5 + up * 1.45, a.z); // just over the head: higher and its own message covers it
+      lid.rotation.set(1.1, (HELD - this.held) * 2, 0);
+      lid.scale.setScalar(2.2);
+      lid.visible = here;
+    } else if (d.lived("home")) {
+      lid.position.copy(d.at.stool);
+      lid.rotation.set(0, d.at.face + 0.3, 0);
+      lid.scale.setScalar(1.15);
+      lid.visible = seen(lid.position.x, lid.position.z, 32);
+    } else {
+      lid.position.set(LID.x, this.heapY + 0.32, LID.z);
+      lid.rotation.set(0.95, -0.6, 0.25); // stood on its edge in the spoil, the star's side up
+      lid.scale.setScalar(2);
+      lid.visible = d.lived("lunch") && !d.lived("lid") && seen(LID.x, LID.z, 45);
+    }
+    // one light, always over the next thing to do: the slipped bank, the ruts, then her door
+    const next = !d.lived("lunch") ? (d.lived("knocks") ? DIGGING : null) : !d.lived("lid") ? LID : !d.lived("home") ? WIFE : null;
+    this.lead.visible = !!next && seen(next.x, next.z, 90);
+    if (next) this.lead.position.set(next.x, d.ground(next.x, next.z) + 0.4, next.z);
   }
 
   /** test hook */
   state() {
-    return { bowl: { x: this.d.at.bowl.x, z: this.d.at.bowl.z }, beacon: this.lead.visible, laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
+    return { bowl: { x: this.d.at.bowl.x, z: this.d.at.bowl.z }, beacon: this.lead.visible, lead: { x: this.lead.position.x, z: this.lead.position.z }, ruts: LID, held: this.held > 0, lid: this.lid.visible ? this.lid.position.toArray() : null, laid: this.laid, since: Number.isFinite(this.since) ? this.since : null, knocking: this.knocking, digging: this.dig.visible, hand: this.hand.visible, lived: BEATS.filter((x) => this.d.lived(x)), stone: this.stone, print: { x: this.d.at.print.x, z: this.d.at.print.z }, tris: [this.bowl, this.hand, this.dig].map((m) => (m.geometry.index?.count ?? 0) / 3) };
   }
 }

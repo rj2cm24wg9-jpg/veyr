@@ -140,3 +140,22 @@ test("herbs: each wheat patch has one wand, cut or ripe, on the plant picked las
   assert.ok(wand > 2.3 && plant < 1.8, "the wand clears a field of 1.6 and the wheat stays wheat");
   assert.ok(h.meshes.wheat.boundingSphere!.containsPoint(new THREE.Vector3(1, wand, 0)), "it is not culled with its foot out of view");
 });
+
+test("herbs: cut wheat comes to hand as a sheaf, stalks drawn together, and the sprig on the wand is all that hangs when it is dead", () => {
+  const { h, left, run } = garden(node("a", 1, "wheat"));
+  run(0.1);
+  left.set("a", 2);
+  run(1 / 30);
+  assert.equal(h.picked.length, 1);
+  run(0.5);
+  assert.equal(h.picked.length, 1, "slow enough to see");
+  h.meshes.wheat.getMatrixAt(h.meshes.wheat.count - 1, m);
+  const e = m.elements, wide = Math.hypot(e[0], e[1], e[2]), tall = Math.hypot(e[4], e[5], e[6]);
+  assert.ok(Math.abs(wide / tall - 0.45) < 0.01, `${wide / tall}`);
+  run(0.4);
+  assert.equal(h.picked.length, 0);
+  const g = h.meshes.wheat.geometry, at = g.getAttribute("position"), on = g.getAttribute("aOnWand");
+  const sprig = Array.from({ length: at.count }, (_, i) => i).filter((i) => on.getX(i) === 2);
+  assert.equal(sprig.length, 12, "three leaves");
+  assert.ok(sprig.every((i) => at.getY(i) > 2.1));
+});

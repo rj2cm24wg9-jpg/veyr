@@ -18,9 +18,9 @@ const CROPPED = 0.28, SHOOTS = 0.64;
 /** Metres from the middle of a patch to each plant: far enough apart to count. */
 const SPREAD = 0.4;
 /** Metres to the top of a wheat patch's wand: the field round it grows to 1.6, and an eye is at about that too. */
-const WAND = 2.3;
+const WAND = 2.3, KNOT = WAND - 0.12;
 /** Seconds what was picked takes to come to hand. */
-const HOP = 0.45;
+const HOP = 0.45, SHEAF = 0.75;
 
 type V3 = readonly [number, number, number];
 
@@ -33,15 +33,15 @@ class Plant {
   private idx: number[] = [];
   private wand: number[] = [];
   private up = new THREE.Vector3();
-  /** set while building what belongs to the wand and not to the plant */
-  onWand = false;
+  /** 1 while building what belongs to the wand and not to the plant, 2 for the sprig on it, which hangs when it is dead */
+  onWand = 0;
 
   private v(x: number, y: number, z: number, c: V3, k = 1, off: V3 = [0, 0, 0]) {
     this.up.set(x * 1.6 + off[0] * 6, 1, z * 1.6 + off[2] * 6).normalize();
     this.pos.push(x, y, z);
     this.nor.push(this.up.x, this.up.y, this.up.z);
     this.petal.push(...off);
-    this.wand.push(this.onWand ? 1 : 0);
+    this.wand.push(this.onWand);
     this.col.push(c[0] * k, c[1] * k, c[2] * k);
     return this.pos.length / 3 - 1;
   }
@@ -140,10 +140,12 @@ export function wheatGeo() {
     g.stem(at, 0.05, r() * 3, BASE, STALK, [0, 1]);
     g.flower(at(1), a, 3, STALK, [{ r: 0.075, y: 0.1, c: EAR }, { r: 0.016, y: 0.3, c: BEARD }]);
   }
-  g.onWand = true;
+  g.onWand = 1;
   const top: V3 = [0.05, WAND, 0.04], pole = (t: number): V3 => [top[0] * t, WAND * t, top[2] * t];
   for (const turn of [0.4, 1.97]) g.stem(pole, 0.03, turn, [0.13, 0.08, 0.04], [0.24, 0.15, 0.08], [0, 1]);
-  for (let i = 0; i < 3; i++) g.leaf([top[0], WAND - 0.12, top[2]], i * 2.094, 0.34, 0.3, 0.09, [0.5, 0.36, 0.09]);
+  g.onWand = 2;
+  for (let i = 0; i < 3; i++) g.leaf([top[0], KNOT, top[2]], i * 2.094, 0.56, 0.6, 0.17, [0.95, 0.76, 0.15]);
+  g.onWand = 1;
   g.flower([top[0], WAND, top[2]], 0.5, 3, STALK, [{ r: 0.15, y: 0.16, c: EAR }, { r: 0.04, y: 0.5, c: BEARD }]);
   g.cloth([top[0], WAND - 0.06, top[2]], 0.24, [0.26, -0.04, 0.1], [0.6, -0.22, 0.04], [0.3, 0.03, 0.022]);
   return g.done();
@@ -183,6 +185,7 @@ function flowering<T extends THREE.Material>(mat: T): T {
         float grown = length(instanceMatrix[1].xyz) / max(1e-4, length(instanceMatrix[0].xyz));
         if (aOnWand > 0.5) transformed = mix(position, transformed, 0.22); // a pole gives less to the wind than a stem
         transformed -= aPetal * (1.0 - 0.55 * smoothstep(0.52, 0.6, grown) - 0.45 * smoothstep(0.7, 0.98, grown));
+        if (aOnWand > 1.5) transformed.y = mix(transformed.y, ${KNOT.toFixed(2)} - 0.6 * (transformed.y - ${KNOT.toFixed(2)}), 1.0 - smoothstep(0.3, 0.36, grown));
         // the wand is as tall over cut wheat as over ripe, and only where a plant has one
         if (aOnWand > 0.5) transformed *= vec3(aWand, aWand / max(0.1, grown), aWand);
       #endif
@@ -278,10 +281,12 @@ export class HerbPatches {
     for (let i = this.picked.length - 1; i >= 0; i--) {
       const f = this.picked[i];
       f.t += dt;
-      if (f.t >= HOP) { this.picked.splice(i, 1); continue; }
-      const k = f.t / HOP, hop = k * k * (3 - 2 * k);
+      const sheaf = f.kind === "wheat", hopFor = sheaf ? SHEAF : HOP;
+      if (f.t >= hopFor) { this.picked.splice(i, 1); continue; }
+      const k = f.t / hopFor, hop = k * k * (3 - 2 * k);
       p.set(f.x + (hero.x - f.x) * hop, f.y + (hero.y + 1.05 - f.y) * hop + Math.sin(hop * Math.PI) * 0.35, f.z + (hero.z - f.z) * hop);
       m.compose(p, q.setFromAxisAngle(UP, f.turn), s.setScalar(f.size * (1 - hop * 0.7)));
+      if (sheaf) m.scale(s.set(1 - Math.min(1, k * 3) * 0.55, 1, 1 - Math.min(1, k * 3) * 0.55)); // the stalks are drawn together as they are cut
       this.put(f.kind, RIPE);
     }
     for (const mesh of Object.values(this.meshes)) {

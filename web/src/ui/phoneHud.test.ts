@@ -28,3 +28,11 @@ test("the quest details start folded only on landscape phones, and a kept choice
   assert.match(src, /SHORT_PHONE = "\(orientation: landscape\) and \(max-height: 460px\) and \(pointer: coarse\)"/);
   assert.match(src, /kept === null \? !window\.matchMedia\(SHORT_PHONE\)\.matches : kept !== "0"/);
 });
+
+test("a phone's quest cards open for each new step and then fold; larger screens never fold", () => {
+  const fold = read("./useFold.ts");
+  assert.match(fold, /setTimeout\(\(\) => setOpen\(false\), NEWS_MS\)/);
+  assert.match(fold, /open: !phone \|\| open/);
+  for (const card of ["./MealCard.tsx", "./ToyLead.tsx"]) assert.match(read(card), /phone && <button type="button" className="vm-fold" aria-expanded=\{open\}/, card);
+  assert.match(read("./FirstLoop.tsx"), /const open = fold\.phone \? fold\.open : wide;/);
+});

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { homesteadHint, materialHint, stationHint } from "./materialHint.ts";
+import { homesteadHint, materialHint, nextStep, stationHint } from "./materialHint.ts";
 import { BASE_RECIPES, RECIPES } from "../game/data/items.ts";
 
 test("every ingredient of every recipe says where to get it", () => {
@@ -52,4 +52,21 @@ test("a hint looks in this land first, and says what to do when the tool is miss
   assert.equal(materialHint("mat_wood", carrying("over")), "Gather in Hearthfen");
   assert.match(materialHint("mat_copper", carrying("over")) ?? "", /^First make a Stone Pick, then mine in Hearthfen/);
   assert.match(materialHint("mat_copper", carrying("over", ["wpn_stone_pick", false])) ?? "", /^Mine in Hearthfen with your Stone Pick/);
+});
+
+const bag = (...items: [string, number, boolean?][]) => ({ zone: "over" as const, items: items.map(([id, count, equipped]) => ({ id, count, equipped: !!equipped })) });
+
+test("a tool you carry leads on to the next one: what it still wants, then where to make it", () => {
+  assert.equal(nextStep("wpn_stone_pick", bag()), null);
+  assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1])), "Next, a Copper Pick: Copper 0/4. Mine in Hearthfen with your Stone Pick");
+  assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2])), "Next: craft a Copper Pick at Mara's Forge in Hearthfen");
+  assert.match(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["mat_copper", 4], ["mat_wood", 2]), () => 2) ?? "", /, at level 2$/);
+  assert.match(nextStep("wpn_copper_pick", bag(["wpn_copper_pick", 1])) ?? "", /^Next, an Iron Pick: /);
+  assert.equal(nextStep("wpn_stone_pick", bag(["wpn_stone_pick", 1], ["wpn_copper_pick", 1])), null);
+  assert.equal(nextStep("wpn_stone_knife", bag(["wpn_stone_knife", 1])), null);
+});
+
+test("seam ore with the pick still in the bag says to equip it", () => {
+  assert.match(materialHint("mat_silver", bag(["wpn_iron_pick", 1])) ?? "", /^Equip your Iron Pick, then mine a seam in /);
+  assert.match(materialHint("mat_silver", bag(["wpn_iron_pick", 1, true])) ?? "", /^Mine a seam in .* with your Iron Pick/);
 });

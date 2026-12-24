@@ -25,7 +25,7 @@ const withTool = (tool: string | null | undefined) => (tool ? ` with ${/^[AEIOU]
 const needsItself = (tool: string | null | undefined, id: string) => !!tool && RECIPES.some((r) => ITEMS[r.out]?.name === tool && r.inputs.some((i) => i.id === id));
 
 /** Where the player stands and what they carry, when the screen knows. */
-export type Seeker = { zone: ZoneId; items: readonly { id: string; equipped: boolean }[] };
+export type Seeker = { zone: ZoneId; items: readonly { id: string; equipped: boolean; count?: number }[] };
 
 /** This land's if it has one, else the earliest. */
 const nearest = <T extends { zone: ZoneId }>(list: readonly T[], here?: ZoneId) => list.find((x) => x.zone === here) ?? earliest(list);
@@ -124,4 +124,31 @@ export function homesteadHint(need: string, upgradable: readonly string[]): stri
   if (tier !== "1" && upgradable.includes(piece)) return `Upgrade this ${piece} to Tier ${tier}: it is in the list`;
   const which = tier === "1" ? piece : `Tier ${tier} ${piece}`;
   return `Craft this at your ${which} in ${at("over")}. None yet? Open Homestead`;
+}
+
+const toolKind = (id: string) => (!ITEMS[id] ? null : ITEMS[id].moveset.includes("pick") ? "pick" : ITEMS[id].family === "axe" ? "axe" : null);
+const aan = (name: string) => `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;
+
+/**
+ * The step after a tool you carry: what the next better one of its kind still wants, or where to make it.
+ * `made` is the tool on screen; null when it is not yours, or you already carry a better one.
+ * `locked` is the crafting list's level lock on that next recipe.
+ */
+export function nextStep(made: string, seeker: Seeker, locked: (recipe: string) => number | null = () => null): string | null {
+  const kind = toolKind(made);
+  if (!kind || !seeker.items.some((i) => i.id === made)) return null;
+  const tier = ITEMS[made].tier;
+  if (seeker.items.some((i) => toolKind(i.id) === kind && ITEMS[i.id].tier > tier)) return null;
+  // the soulbound ones are boss rewards, not the next rung
+  const next = RECIPES.filter((r) => toolKind(r.out) === kind && ITEMS[r.out].tier > tier && !ITEMS[r.out].soulbound)
+    .sort((a, b) => ITEMS[a.out].tier - ITEMS[b.out].tier)[0];
+  if (!next) return null;
+  const held = (id: string) => seeker.items.reduce((n, i) => n + (i.id === id ? i.count ?? 1 : 0), 0);
+  const missing = next.inputs.find((i) => held(i.id) < i.n);
+  if (missing) {
+    const hint = materialHint(missing.id, seeker) ?? "keep looking";
+    return `Next, ${aan(next.name)}: ${ITEMS[missing.id].name} ${held(missing.id)}/${missing.n}. ${hint}`;
+  }
+  const level = locked(next.id);
+  return `Next: craft ${aan(next.name)} at ${stationHint(next.station, seeker.zone) ?? "your bag"}${level ? `, at level ${level}` : ""}`;
 }

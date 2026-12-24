@@ -40,9 +40,10 @@ export async function loadData(webRoot = WEB_ROOT) {
   const [q, p, b, ex, mi] = await Promise.all([ts("quests.ts"), ts("progression.ts"), ts("bosses.ts"), ts("explore.ts"), ts("mining.ts")]);
   const cacheZone = Object.fromEntries(rows(sql, "vm_cache_spots").filter((t) => t.length >= 2).map((t) => [t[0], t[1]]));
   return {
+    // the caves (data/caves.ts) are optional delves outside every act, so the campaign path leaves their foes out
     // NIGHT-01's slots (nt_ keys) stand only when the night director wakes them near the player after dark (or in the
     // mine); they are optional fights, not the campaign's fixed foes, so the profiles below leave them out
-    spawns: rows(sql, "vm_mob_spawns").filter((t) => t.length >= 5 && !String(t[0]).startsWith("nt_")).map((t) => ({ key: t[0], kind: t[1], respawns: t[3] === "true", zone: t[4] })),
+    spawns: rows(sql, "vm_mob_spawns").filter((t) => t.length >= 5 && !String(t[0]).startsWith("nt_") && !t[4].startsWith("cave_")).map((t) => ({ key: t[0], kind: t[1], respawns: t[3] === "true", zone: t[4] })),
     mobXp: Object.fromEntries(rows(sql, "vm_mob_kinds").filter((t) => t.length >= 2).map((t) => [t[0], Math.trunc(t[1])])),
     loot: rows(sql, "vm_loot").filter((t) => t.length >= 4),
     flagMobs: Object.fromEntries(rows(sql, "vm_world_flag_rules").filter((t) => t[1] !== "null").map((t) => [t[0], t[1]])),

@@ -1,3 +1,4 @@
+import { CAVE_IDS } from "../../data/caves";
 import { registerZone } from "../zone";
 
 /**
@@ -13,3 +14,5 @@ registerZone("waste", () => import("./waste").then((m) => m.buildWaste));
 registerZone("citadel", () => import("./citadel").then((m) => m.buildCitadel));
 registerZone("mine", () => import("./mine").then((m) => m.buildMine));
 registerZone("burger", () => import("./burger").then((m) => m.buildBurger));
+// the caves (data/caves.ts): one chunk builds them all, each from its own seed
+for (const id of CAVE_IDS) registerZone(id, () => import("./caves").then((m) => m.caveBuilder(id)));

@@ -36,7 +36,7 @@ export function HeroJourney({ c }: { c: CharacterJson }) {
 }
 
 /** Beside the chosen hero: who they are and what they carry, their world and its hour, their next step, and the one press that takes them back to it. */
-export function HeroPlate({ c, worlds, seen, join, onResume, onChoose }: { c: CharacterJson; worlds: WorldCard[]; seen: Seen | null; /** an invitation in hand comes first */ join: string; onResume: (w: WorldCard) => void; onChoose: () => void }) {
+export function HeroPlate({ c, worlds, seen, join, onResume, onChoose, onBegin }: { c: CharacterJson; worlds: WorldCard[]; seen: Seen | null; /** an invitation in hand comes first */ join: string; onResume: (w: WorldCard) => void; onChoose: () => void; /** when there is no world to choose between: straight in */ onBegin?: () => void }) {
   const next = useMemo(() => journeyOf(c).next, [c]);
   const gear = useMemo(() => gearOf(c), [c]);
   const at = join ? null : resumeAt(c, worlds, seen);
@@ -49,7 +49,7 @@ export function HeroPlate({ c, worlds, seen, join, onResume, onChoose }: { c: Ch
       </div>
       {at && <p className="vm-plate-when"><b>Day {at.world.day}, {dayPart(at.world.hour)}</b><span>{at.world.name}</span></p>}
       {next && <Next label={at ? "Next" : "First in Hearthfen"} next={next} />}
-      <button className="vm-mbtn primary" onClick={() => (at ? onResume(at.world) : onChoose())}>
+      <button className="vm-mbtn primary" onClick={() => (at ? onResume(at.world) : join ? onChoose() : (onBegin ?? onChoose)())}>
         {at ? `Continue in ${at.place}` : join ? `Join world ${join}` : worlds.length ? "Choose a world" : "Begin in Hearthfen"}
       </button>
     </section>

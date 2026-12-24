@@ -313,6 +313,23 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
     }
   };
 
+  /** The first hero on this device has no world to choose between: raise theirs and wake them in it. */
+  const begin = async () => {
+    if (!realm || !char) return;
+    setErr("");
+    setBusyText("Raising a new world…");
+    setPhase("busy");
+    try {
+      const w = await realm.createWorld(`${char.name}'s Hearthfen`);
+      // should entering fail, the list knows this world and a second press does not raise another
+      setProfile(await realm.profile());
+      await enter(`Entering ${w.name}…`, () => realm.enter(w.id, char.id), "chars");
+    } catch (e) {
+      setErr(errText(e));
+      setPhase("chars");
+    }
+  };
+
   /** Delete a world you made, or leave one you joined. */
   const dropWorld = async (w: WorldCard) => {
     if (!realm) return;
@@ -623,7 +640,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
           {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
         </div>
         {char && (
-          <HeroPlate c={char} worlds={profile?.worlds ?? []} seen={lastSeen(char.id)} join={code.length === 6 ? code : ""} onChoose={() => pick(char)}
+          <HeroPlate c={char} worlds={profile?.worlds ?? []} seen={lastSeen(char.id)} join={code.length === 6 ? code : ""} onChoose={() => pick(char)} onBegin={solo && profile?.worlds.length === 0 ? () => void begin() : undefined}
             onResume={(w) => void enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "chars")} />
         )}
       </div>

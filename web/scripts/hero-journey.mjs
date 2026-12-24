@@ -78,7 +78,8 @@ try {
   check(/Aldric/.test(fresh) && /0 \/ [\d,]+ XP to level 2/.test(fresh) && /Speak to Tanic/.test(fresh) && !/since you set out/i.test(fresh), "the list names the hero, an empty level bar and the first step, with no news yet");
   check((await fits()).length === 0, `it fits (${await fits()})`); await settle(3); await shot("2-list-new");
   await plate("new hero"); check(/begin in hearthfen/i.test(fresh), "a new hero's action names where they begin");
-  await press(".vm-select-plate .vm-mbtn"); await button("(New World|Create)"); await button("Create");
+  await press(".vm-select-plate .vm-mbtn"); await p.waitForSelector(".vm-select-plate", { state: "detached" }); await p.waitForTimeout(400);
+  check(!(await p.locator('button:text-matches("^(New World|Create)", "i")').count()), "and one press begins, with no world to name or choose first");
   await until(async () => (await p.evaluate(() => window.__veyr?.state?.().mode)) === "play", "in the world", 600);
   await settle(6); await shot("3-world");
   const objective = (await V("objective")).text;

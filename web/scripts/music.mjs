@@ -12,6 +12,8 @@ if (out) mkdirSync(out, { recursive: true });
 const url = arg("url", "http://127.0.0.1:4173/");
 const h = await open({ url, width: 960, height: 540, quality: "low" });
 const { V, page } = h;
+// a wait that names no limit of its own gets 80 s, not the harness's ten minutes: a stall that long outlasts the piece being checked
+page.setDefaultTimeout(80000);
 const fails = [];
 // Progress: this script and music-fight.mjs share one CI step budget, so say how long each takes and what
 // it was last doing. A heartbeat every 30 s and a kill signal both name the last check that passed.
@@ -69,7 +71,7 @@ try {
   await h.click("^Single Player");
   const inPlay = () => mode().then((x) => x === "play");
   for (let i = 0; i < 300 && !(await inPlay()); i++) {
-    if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", "Music").catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
+    if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", "Music", { timeout: 5000 }).catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
     else (await h.click("^(Continue|Play)$")) || (await h.click("^(New Character|New World|Create)"));
     await page.waitForTimeout(1500);
   }
@@ -142,6 +144,17 @@ try {
   await until(() => window.__veyr.music().cue === "menu", null, 60000);
   const mt = await steady("return to title");
   check(mt.cue === "menu", `the menu cue has the scene again (${mt.cue})`);
+
+  // a returning hero: one press on the list, and the piece the menu is playing carries on in the world
+  await h.click("^Single Player");
+  await page.waitForSelector(".vm-select-plate .vm-mbtn");
+  check(await h.click("^Continue in "), "a returning hero is offered the way back");
+  check(await until(() => window.__veyr.state().mode === "play", null, 240000), "and one press puts them in the world");
+  await until(() => window.__veyr.music().cue === "world", null, 60000);
+  const mb = await steady("back in the world");
+  check(mb.cue === "world", `the world cue has the scene again (${mb.cue})`);
+  await shot("returned");
+
   const files = [...new Set(requested)];
   check(files.length <= 2 && files.every((f) => /veyrmarch-chronicle|war-of-the-veyrmarch/.test(f)), `only the menu and world piece and the opening fight's piece are fetched in the whole run (${files.join(", ")})`);
 

@@ -864,3 +864,24 @@ test("from dawn: whoever steps over a rail to their bed is done with it once the
   for (const t of EGGS_TO) assert.ok(said.has(t.give) && said.has(t.back), t.id);
   v.c.dispose();
 });
+
+test("the well is as solid as it is in the game: home from the egg round, and out of a morning, she ends up at it and nowhere else", async () => {
+  const { EGGS } = await import("./crowd.ts");
+  // the real yard: the stone drum, the washing line, the pails, and a yard's width to come in by
+  const { Colliders } = await import("../world/collide.ts");
+  const { buildWell } = await import("../world/hearthfen-well.ts");
+  const v = await evening(0, "low", 5), walls = await street(), home = HEARTHFEN_LIFE.find((j) => j.id === EGGS.by)!.stops[0], well = new Colliders();
+  buildWell({ batch: { add() {} }, M: {}, col: well, h: () => 0, glows: [], smoke: [], fires: [], lamps: [] } as never);
+  const solid = (x: number, z: number) => { const a = walls(x, z); return well.resolve(a.x, a.z, 0.38); };
+  const she = v.members.find((m) => m.job?.id === EGGS.by)!;
+  let wound = 0, round = false, back = 0;
+  for (let h = 5; h < 10.6; h += 0.05 / 90) {
+    v.c.update(0.05, h < 5.6, true, () => 0, solid, AWAY, { x: 0, z: 0 }, h, []);
+    if (she.day === "eggs") round = true;
+    if (she.day !== "out" || she.p.clip !== "draw") continue;
+    assert.ok(Math.hypot(she.p.x - home.x, she.p.z - home.z) < 0.2, `winds the well at ${she.p.x.toFixed(1)},${she.p.z.toFixed(1)}, ${h.toFixed(2)}`);
+    round ? back++ : wound++;
+  }
+  assert.ok(wound > 40 && back > 40, `${wound} and ${back}`);
+  v.c.dispose();
+});

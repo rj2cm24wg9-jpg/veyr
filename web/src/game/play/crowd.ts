@@ -304,6 +304,12 @@ const way = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boole
   m.path.push(...(wayHome(from, to, clear) ?? [to]));
 };
 
+/** the way to their work: where there is no finding a way in (the well has a yard's width to come at it by), in by the next place on their round, as they do all day */
+const toWork = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boolean) => {
+  const by = m.job!.stops[1], steps = wayHome(from, to, clear), round = steps ? null : wayHome(from, by, clear);
+  m.path.push(...(steps ?? (round ? [...round, { x: to.x, z: to.z }] : [to])));
+};
+
 /** lamplighters step out: the round will not wait for them */
 const LAMP_PACE = 1.5;
 
@@ -1013,16 +1019,18 @@ export class Crowd {
       if (!e.goal) {
         e.goal = home;
         m.path = [];
-        way(m, m.p, home, clear);
+        toWork(m, m.p, home, clear);
         return this.corner(m);
       }
       if (!there) return;
       this.say(m, e.with > COMPANY_FOR ? ROUND_WITH_YOU : ROUND_LINES);
       m.rest = HAIL_REST / 2;
+      // brought up short of it: they find their own way to work from there
+      if (gap(m.p, home) > 0.5) return this.setOut(m, clear);
       m.day = "out";
       m.at = 0;
       m.wait = home.wait;
-      return;
+      return aim(m, home);
     }
     if (m.served !== null) {
       if ((m.served += dt) > HANDED) on();
@@ -1217,7 +1225,7 @@ export class Crowd {
     m.wait = stop.wait;
     m.wick = 0;
     m.lamp = null;
-    way(m, at, hop ?? stop, clear);
+    toWork(m, at, hop ?? stop, clear);
     if (hop) m.path.push({ ...stop, hop: true });
     this.corner(m);
   }

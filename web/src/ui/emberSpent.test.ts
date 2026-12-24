@@ -30,9 +30,9 @@ test("ember is never spent when max ember is not positive", () => {
 test("the ember bar uses the spent helper for its class and name", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('import { emberSpent } from "./ui/emberSpent";'), "bar does not use the spent helper");
-  assert.ok(src.includes('bar === "mana" && emberSpent(v, max)'), "spent is not limited to the ember bar");
-  assert.ok(src.includes('const kindIn = spent ? `${bar} spent` : bar;'), "spent ember does not add the spent class");
-  assert.ok(src.includes('const base = `${aria ?? label}${spent ? ", spent" : ""}`;'), "aria-label does not say ember is spent");
+  assert.ok(src.includes('kindLow === "mana" && emberSpent(v, max)'), "spent is not limited to the ember bar");
+  assert.ok(src.includes('const kindIn = spent ? `${kindLow} spent` : kindLow;'), "spent ember does not add the spent class");
+  assert.ok(src.includes('const base = `${aria ?? label}${lowHp ? ", low" : ""}${spent ? ", spent" : ""}`;'), "aria-label does not say ember is spent");
   assert.ok(src.includes('<div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>'), "spent ember does not use the shared bar name");
   assert.ok(src.includes('<Bar v={mana} max={maxMana} kind="mana" label="EM" aria="Ember" />'), "ember call site changed");
   assert.equal(src.split("emberSpent(v, max)").length - 1, 1, "emberSpent is used outside the mana bar");

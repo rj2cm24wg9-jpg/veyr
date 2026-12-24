@@ -28,6 +28,7 @@ import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel } from "./ui/xpLabel";
 import { emberSpent } from "./ui/emberSpent";
 import { staminaWinded } from "./ui/staminaWinded";
+import { healthLow } from "./ui/healthLow";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { GearCompare } from "./ui/GearCompare";
@@ -675,14 +676,17 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
 
 const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed", satisfied: "Satisfied", hungry: "Hungry", starving: "Starving" };
 
-function Bar({ v, max, kind: bar, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
+function Bar({ v, max, kind: kindGiven, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
+  // Low health (still up, under 30%) reads as low on the HP bar only. Zero health stays a plain empty bar.
+  const lowHp = kindGiven === "hp" && healthLow(v, max);
+  const kindLow = lowHp ? `${kindGiven} low` : kindGiven;
   // Spent ember (mana <= 0) reads as spent. Any ember above zero returns the bar to normal. Other bars are unchanged.
-  const spent = bar === "mana" && emberSpent(v, max);
-  const kindIn = spent ? `${bar} spent` : bar;
+  const spent = kindLow === "mana" && emberSpent(v, max);
+  const kindIn = spent ? `${kindLow} spent` : kindLow;
   // Spent stamina (stam <= 0) reads as winded. Any recovery above the clear line returns the bar to normal. Other bars are unchanged.
   const winded = kindIn === "stam" && staminaWinded(v, max);
   const kind = winded ? `${kindIn} winded` : kindIn;
-  const base = `${aria ?? label}${spent ? ", spent" : ""}`;
+  const base = `${aria ?? label}${lowHp ? ", low" : ""}${spent ? ", spent" : ""}`;
   const name = winded ? `${base}, spent, winded` : base;
   const shown = Math.ceil(v);
   return (

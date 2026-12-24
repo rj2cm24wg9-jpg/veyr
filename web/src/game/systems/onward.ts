@@ -103,6 +103,24 @@ export function onwardLine(stage: Stage, road: boolean): { text: string; sub: st
 export const turning = (since: number) => (since < 0.35 ? 1.6 * (since / 0.35) : since < 1.1 ? 0.12 : Math.min(0.75, 0.12 + (since - 1.1) * 0.35));
 /** How much of their light the lanterns by the mouth keep in the cold breath that comes with it. */
 export const gutter = (since: number) => (since < 0.2 || since > 2.6 ? 1 : 0.45 + 0.3 * Math.sin(since * 23) * Math.sin(since * 9));
+/**
+ * The winch, tapped with the pit tally's three notches: three knocks go down, the wheel stops, and three come back from below
+ * before it runs on. Seconds since the first knock.
+ */
+export const KNOCKS = [0, 0.4, 0.8] as const, ANSWERS = [2.6, 3.4, 4.2] as const, TAPPED = 6;
+/** the wheel's share of its speed while it listens and answers: it stops, jerks back at each knock, and then runs on */
+export const listening = (t: number) => {
+  if (t >= TAPPED) return 1;
+  const hit = ANSWERS.find((a) => t >= a && t < a + 0.22);
+  if (hit !== undefined) return -2.4 * (1 - (t - hit) / 0.22);
+  if (t < 0.8) return 1 - t / 0.8;
+  return t < ANSWERS[2] + 0.6 ? 0 : (t - ANSWERS[2] - 0.6) / (TAPPED - ANSWERS[2] - 0.6);
+};
+/** the lanterns by the mouth dip at each answer */
+export const answered = (t: number) => {
+  const hit = ANSWERS.find((a) => t >= a && t < a + 0.5);
+  return hit === undefined ? 1 : 0.25 + 1.5 * (t - hit);
+};
 /** when the last two catch, one after the other */
 export const LAST = [1.5, 2.1] as const;
 
@@ -110,5 +128,7 @@ export const WORDS = {
   led: "By the paw board more lanterns are catching. A miner's pick is painted under the first, and they go south.",
   mouth: ["The Old Mine", "The wheel turns. Nobody is at the crank."],
   sealed: "Eighteen tags for eighteen men, and one more on a nail of its own. The wheel stands still: there is a warden's mark cut in the post. Bram's.",
+  tap: "Three notches are cut in the handle, the same three as on the pit tally in Bram's belt. You knock three times.",
+  answer: "Three knocks come back up the cable.",
   tally: "Eighteen tags for eighteen men. One more hangs below the line, and it is still swinging.",
 } as const;

@@ -111,9 +111,9 @@ box("frame", (3.1, 3.1, .05), (0, 1.55, .3), flat(DARK))
 for i in range(4): box("frame", (2.4, .07, .2), (0, .44 - i * .13, .2 - i * .34), lambda p, n: mixed(pale(p, n), rgb(DARK), (p.z + 1.1) / 1.6))
 
 # the cable: from the winch up over the wheel, and down through the roof of the mouth into the dark
-WINCH = Vector((-3.55, .95, -2.6))
-rod("frame", (1.34, 6.75, .3), (1.05, 3.2, -.6), .04, iron, 5)
-rod("frame", WINCH + Vector((.3, .1, .15)), (-1.3, 7.05, .3), .04, iron, 5)
+WINCH = Vector((5.6, .95, -2.2))
+rod("frame", (-1.34, 6.75, .3), (-1.05, 3.2, -.6), .04, iron, 5)
+rod("frame", WINCH + Vector((-.3, .1, .15)), (1.3, 7.05, .3), .04, iron, 5)
 
 # the hand winch it runs to: the drum and its crank turn, and nobody is at them
 for s in (-1, 1):

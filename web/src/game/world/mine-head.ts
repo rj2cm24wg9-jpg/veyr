@@ -4,7 +4,7 @@ import { MINE_ENTRANCE } from "../data/mining";
 import { ZONES, type ZoneId } from "../data/zones";
 import { tag } from "../engine/tag";
 import { CATCH } from "../systems/bramRoad";
-import { AT_MOUTH, LAST, WORDS, advance, atMouth, gutter, kingdomLeg, kingdomRoute, nextOn, onwardLine, overRoute, readStage, turning, type Leg, type Stage } from "../systems/onward";
+import { ANSWERS, AT_MOUTH, KNOCKS, LAST, TAPPED, WORDS, advance, answered, atMouth, gutter, kingdomLeg, kingdomRoute, listening, nextOn, onwardLine, overRoute, readStage, turning, type Leg, type Stage } from "../systems/onward";
 import type { Colliders } from "./collide";
 import { LANTERN, LanternRow, glowing, halo, partsOf } from "./lantern-row";
 
@@ -16,7 +16,7 @@ import { LANTERN, LanternRow, glowing, halo, partsOf } from "./lantern-row";
 export const MINE_HEAD = "/models/kingdom_prop_minehead_a.glb";
 type Parts = Promise<Map<string, THREE.BufferGeometry>>;
 /** where the model holds each of its loose parts */
-const HELD = { wheel: [0, 7.08, 0.3], crank: [-3.55, 1.28, -2.6], tally: [4.6, 0, -4], pick: [-5.4, 0, -4] } as const;
+const HELD = { wheel: [0, 7.08, 0.3], crank: [5.6, 1.28, -2.2], tally: [4.6, 0, -4], pick: [-5.4, 0, -4] } as const;
 const loose = (g: THREE.BufferGeometry, k: keyof typeof HELD) => g.clone().translate(-HELD[k][0], -HELD[k][1], -HELD[k][2]);
 
 /** The boards with a pick on them, each on its own post. Two draws, from near one; none from afar. */
@@ -51,6 +51,7 @@ export type OnwardHost = {
   banner: (title: string, sub: string) => void;
   bell: (vol: number, base: number) => void;
   creak: () => void;
+  knock: () => void;
   sparks: (x: number, y: number, z: number) => void;
 };
 type Use = { x: number; z: number; r: number; zone: ZoneId; height: number; radius: number; label: () => string | null; act: () => void };
@@ -71,6 +72,9 @@ export class OnwardRoad {
   private t = 0;
   private seen = false;
   private rung = 0;
+  /** seconds since the winch was tapped, and how many knocks have been heard, down and back */
+  private tapped: number | null = null;
+  private heard = 0;
   private routes = { over: overRoute(), kingdom: kingdomRoute() };
 
   constructor(private host: OnwardHost) {}
@@ -113,6 +117,7 @@ export class OnwardRoad {
     return [...picks.map(board("over")), ...(b ? [
       ...b.leg.boards.map((k) => ({ x: X + b.leg.posts[k.post].x, z: b.leg.posts[k.post].z, line: k.line })).map(board("kingdom")),
       { x: TALLY.x, z: TALLY.z, r: 3, zone: "kingdom" as ZoneId, height: 1.5, radius: 0.9, label: () => "Read the tally board", act: () => (this.host.on() ? read(WORDS.tally)() : this.host.say(WORDS.sealed)) },
+      { x: AT.x + HELD.crank[0], z: AT.z + HELD.crank[2], r: 2.5, zone: "kingdom" as ZoneId, height: 1.2, radius: 0.9, label: () => (this.host.on() && this.tapped === null ? "Tap the winch" : null), act: () => { this.tapped = this.heard = 0; read(WORDS.tap)(); } },
     ] : [])];
   }
 
@@ -182,6 +187,18 @@ export class OnwardRoad {
       else if (now.free && atMouth(x - X, z)) { this.since = now.still ? 60 : 0; this.rung = 0; }
     } else this.since += dt;
     this.seen = true;
+    if (!on) this.tapped = null;
+    if (this.tapped !== null) {
+      this.tapped += dt;
+      const beats = [...KNOCKS, ...ANSWERS];
+      while (this.heard < beats.length && this.tapped >= beats[this.heard]) {
+        if (this.heard < KNOCKS.length) this.host.knock();
+        else this.host.bell(0.24, 98);
+        if (++this.heard === beats.length) this.host.say(WORDS.answer);
+      }
+      if (this.tapped >= TAPPED) this.tapped = null;
+    }
+    const tap = this.tapped;
     const s = this.since;
     b.head.visible = near < 130;
     b.picks.show(on ? x : Infinity, z);
@@ -189,7 +206,7 @@ export class OnwardRoad {
     b.row.update(x, z, now.eye, (i) => {
       if (!on) return 0;
       if (i < first) return 1;
-      return s === null ? 0 : Math.max(0, Math.min(1, (s - LAST[i - first]) / CATCH)) * gutter(s);
+      return s === null ? 0 : Math.max(0, Math.min(1, (s - LAST[i - first]) / CATCH)) * gutter(s) * (tap === null ? 1 : answered(tap));
     });
     if (s !== null && s < 4) {
       // a creak, one low bell far down, and the two lanterns
@@ -204,7 +221,7 @@ export class OnwardRoad {
     }
     if (!b.head.visible) return;
     if (s !== null && !now.still) {
-      const w = turning(s) * dt;
+      const w = turning(s) * dt * (tap === null ? 1 : listening(tap));
       if (b.wheel) b.wheel.rotation.z -= w;
       if (b.crank) b.crank.rotation.x -= w * 2.2;
     }
@@ -234,6 +251,6 @@ export class OnwardRoad {
   }
 
   /** for the checks */
-  state = () => ({ stage: this.stage, since: this.since, wheel: this.built?.wheel?.rotation.z ?? null, crank: this.built?.crank?.rotation.x ?? null, posts: this.built?.leg.posts.map((p) => ({ x: p.x, z: p.z })) ?? [], ready: !!this.built?.cold });
+  state = () => ({ stage: this.stage, since: this.since, tapped: this.tapped, heard: this.heard, wheel: this.built?.wheel?.rotation.z ?? null, crank: this.built?.crank?.rotation.x ?? null, posts: this.built?.leg.posts.map((p) => ({ x: p.x, z: p.z })) ?? [], ready: !!this.built?.cold });
 }
 const UP = new THREE.Vector3(0, 1, 0);

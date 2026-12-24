@@ -6,7 +6,7 @@ import { PORTALS } from "../data/zones.ts";
 import { distToPolyline } from "../engine/noise.ts";
 import { PATH_EAST, PATH_MAIN, PATH_SHRINE, VILLAGE } from "../world/layout.ts";
 import { FORK } from "./bramRoad.ts";
-import { AT_MOUTH, COME, KINGSROAD, LAST, QUARRY_TRACK, advance, atMouth, gutter, kingdomLeg, kingdomRoute, nextOn, onwardLine, overLeg, overRoute, readStage, turning } from "./onward.ts";
+import { ANSWERS, AT_MOUTH, COME, KINGSROAD, KNOCKS, LAST, QUARRY_TRACK, TAPPED, advance, answered, atMouth, gutter, kingdomLeg, kingdomRoute, listening, nextOn, onwardLine, overLeg, overRoute, readStage, turning } from "./onward.ts";
 
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -89,4 +89,17 @@ test("the wheel jolts, hangs and then runs, and the lamps gutter and come back",
   for (let t = 0; t < 4; t += 0.05) assert.ok(gutter(t) > 0.1 && gutter(t) <= 1);
   assert.equal(gutter(3), 1);
   assert.ok(LAST[1] < 3);
+});
+
+test("the winch: three knocks down, a stop, three back, and it runs on", () => {
+  assert.equal(KNOCKS.length, ANSWERS.length, "as many as the notches on the tally");
+  assert.equal(listening(0), 1);
+  for (let t = KNOCKS[2]; t < ANSWERS[0]; t += 0.05) assert.equal(listening(t), 0, "it listens");
+  for (const a of ANSWERS) {
+    assert.ok(listening(a + 0.01) < -1, "it jerks back");
+    assert.ok(answered(a + 0.01) < 0.4, "and the lamps dip");
+  }
+  assert.equal(answered(1), 1);
+  assert.equal(listening(TAPPED), 1);
+  for (let t = 0; t < 8; t += 0.02) assert.ok(answered(t) > 0.2 && answered(t) <= 1 && listening(t) <= 1, `${t}`);
 });

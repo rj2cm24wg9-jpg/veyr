@@ -2507,7 +2507,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     onward = await import("./world/mine-head").then(({ OnwardRoad }) => new OnwardRoad({
       kingdom: () => zones.get("kingdom") ?? null, flat: M.flat, col: () => world!.col.scoped("kingdom"), who: () => codexId,
       on: () => !!worldFlags.bram && !(online && online.mining === false), here: () => P, say, banner: showBanner,
-      bell: (vol, base) => audio.bell(vol, base), creak: () => { audio.clack(); audio.squeak(); }, sparks: (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }),
+      bell: (vol, base) => audio.bell(vol, base), creak: () => { audio.clack(); audio.squeak(); }, knock: () => audio.clack(), sparks: (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }),
     }), () => null);
     bramRoad = await import("./world/bram-road").then(({ buildBramRoad }) => buildBramRoad(world!.root, M.flat, world!.groundAt, world!.col, (x, z) => world!.terrain.pathAt(x, z) <= 0.3 && world!.terrain.waterAt(x, z) <= 0.1,
       (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }), say, () => onward?.led()), () => null);

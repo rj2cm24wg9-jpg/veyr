@@ -304,8 +304,12 @@ export const SCENARIOS = [
 
   ["MPT-14", "Runner takeover", async (S) => {
     const [A, B, C, D] = S.P;
-    await D.teleport("kingdom", -140, 0);
-    await all([B, C], (p, i) => p.teleport("kingdom", -140, 0));
+    // Leave overworld so A is its only runner. Kennel is already built by MPT-06, and this spot is beyond
+    // Boe's reach, so his fight stays shut. Kingdom would be a first build for three clients (crowd and
+    // townsfolk): in CI run 51559710337 that stall was ~184 s and the scenario then exceeded 240 s.
+    const out = BOSS.boe;
+    await D.teleport(out.zone, out.out[0], out.out[1]);
+    await all([B, C], (p, i) => p.teleport(out.zone, out.out[0] + (i + 1) * 1.5, out.out[1]));
     await A.teleport("over", 28, 126);
     await sleep(2500);
     await all([B, C], (p, i) => p.teleport("over", 30 + i * 2, 124));

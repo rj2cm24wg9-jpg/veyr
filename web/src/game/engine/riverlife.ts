@@ -54,6 +54,11 @@ export const SEEN = 38;
 export const LEAP = { time: 0.78, up: 0.72, on: 1.5 };
 /** How near a body comes before a trout bolts. */
 export const SHY = { fish: 3.4 };
+/**
+ * Whoever stands still by the water is forgotten: after a while the trout whose lie is in reach comes over beside them and
+ * feeds there, a rise every few seconds, till they move. `near` is how close they may stand to it, once forgotten.
+ */
+export const WATCH = { after: 3, settle: 2.5, every: 4.5, reach: 7.5, near: 0.7, pace: 1.1, beside: 1.3, /** and no further than this from its lie toward the bank: they stay over deep water */ out: 0.8, /** one that has come over is off at a step from here */ start: 5 };
 
 /** Seconds for a stone to dry, and how much wetter than the last a foot leaves each dry stone it treads. */
 export const DRY = 16;
@@ -92,6 +97,14 @@ export type Trout = { x: number; y: number; z: number; pitch: number; /** 0..1 t
 /** A rise to a fly: seconds coming up, and going down again. */
 export const RISE = { up: 0.45, down: 0.95 };
 
+/** How far up it is `v` seconds after it takes the fly (before, below nought), and how it points. */
+const upAt = (v: number) => {
+  const k = Math.max(0, v < 0 ? 1 + v / RISE.up : 1 - v / RISE.down);
+  return k * k * (3 - 2 * k);
+};
+const tilt = (v: number) => (v < 0 ? 0.42 * upAt(v) : v < RISE.down ? -0.3 * Math.sin((Math.PI * v) / RISE.down) : 0);
+const LIFT = 0.22;
+
 /** Where the trout of a haunt is at a moment, if nobody troubles it. */
 export function troutAt(h: Haunt, now: number, out: Trout): Trout {
   const every = 11 + hash(h.seed + 1) * 17;
@@ -114,10 +127,9 @@ export function troutAt(h: Haunt, now: number, out: Trout): Trout {
   const next = u > every - RISE.up, v = next ? u - every : u > fly - RISE.up ? u - fly : u;
   out.up = 0;
   if (v < RISE.down && !(next ? hash(h.seed * 3.1 + ((n + 1) % 997)) < 0.62 : out.leaps && v >= 0)) {
-    const k = v < 0 ? 1 + v / RISE.up : 1 - v / RISE.down;
-    out.up = k * k * (3 - 2 * k);
-    out.y += 0.22 * out.up;
-    out.pitch = v < 0 ? 0.42 * out.up : -0.3 * Math.sin(Math.PI * k);
+    out.up = upAt(v);
+    out.y += LIFT * out.up;
+    out.pitch = tilt(v);
   }
   if (leaps && u < LEAP.time) {
     const k = u / LEAP.time;
@@ -151,7 +163,7 @@ export function flyAt(h: Haunt, now: number, out: { x: number; y: number; z: num
   return out;
 }
 
-type Kept = { rises: number; aloft: boolean; dips: number; /** bolted: how far off its place it is, and how hard it still swims */ ox: number; oz: number; vx: number; vz: number; calm: number };
+type Kept = { rises: number; aloft: boolean; dips: number; /** bolted: how far off its place it is, and how hard it still swims */ ox: number; oz: number; vx: number; vz: number; calm: number; /** come over to somebody: how far, and the last fly it took there */ lx: number; lz: number; fed: number };
 
 export type Scene = {
   now: number;
@@ -176,6 +188,8 @@ export class RiverLife {
   private a = Array.from({ length: MOVERS }, () => new THREE.Vector4(0, -999, 0, 0));
   private b = Array.from({ length: MOVERS }, () => new THREE.Vector4(0, 0, 0, 0));
   private kept = new Map<Haunt, Kept>();
+  /** where each body stopped, and for how many seconds it has stood there */
+  private stood = new WeakMap<object, { x: number; z: number; still: number }>();
   private near: Haunt[] = [];
   private scanned = -1;
   private from = { x: 0, z: 0 };
@@ -368,6 +382,11 @@ export class RiverLife {
     }
     const [fish, flies] = SHOWN[s.quality], hens = HENS_SHOWN[s.quality];
     const out = s.dark < 0.45 && s.foul < 0.35;
+    for (const b of scene.bodies) {
+      const was = this.stood.get(b);
+      if (!was || Math.hypot(b.x - was.x, b.z - was.z) > 0.12) this.stood.set(b, { x: b.x, z: b.z, still: 0 });
+      else was.still += s.dt;
+    }
     for (let i = 0; i < FISH; i++) this.place(i, i < fish ? this.near[i] : undefined, s, splash);
     for (let i = 0; i < FLIES; i++) this.flit(FISH + i, out && i < flies ? (this.fordNear && i >= flies - this.skimmers.length ? this.skimmers[i - flies + this.skimmers.length] : this.near[i]) : undefined, s, splash);
     const brushed = this.presses.update(s.dt, scene.bodies, (b) => this.nearBeds.some((d) => (d.x - b.x) ** 2 + (d.z - b.z) ** 2 < 20));
@@ -498,17 +517,23 @@ export class RiverLife {
     if (!h) { A.w = 0; return; }
     const f = troutAt(h, s.now, this.trout);
     let k = this.kept.get(h);
-    if (!k) this.kept.set(h, (k = { rises: f.rises, aloft: f.air >= 0, dips: -1, ox: 0, oz: 0, vx: 0, vz: 0, calm: 0 }));
+    if (!k) this.kept.set(h, (k = { rises: f.rises, aloft: f.air >= 0, dips: -1, ox: 0, oz: 0, vx: 0, vz: 0, calm: 0, lx: 0, lz: 0, fed: -1 }));
     let yaw = Math.atan2(h.ux, h.uz), haste = 0;
-    const x = f.x + k.ox, z = f.z + k.oz;
+    const x = f.x + k.ox + k.lx, z = f.z + k.oz + k.lz;
+    let host: Body | undefined, still = WATCH.after;
     for (const b of s.bodies) {
-      const dx = x - b.x, dz = z - b.z;
-      if (k.calm > 0 || dx * dx + dz * dz > SHY.fish * SHY.fish) continue;
+      const dx = x - b.x, dz = z - b.z, stood = this.stood.get(b)?.still ?? 0;
+      if (stood >= still && (b.x - h.x) ** 2 + (b.z - h.z) ** 2 < WATCH.reach ** 2) { host = b; still = stood; }
+      const shy = stood >= WATCH.after ? WATCH.near : k.lx || k.lz ? WATCH.start : SHY.fish;
+      if (k.calm > 0 || dx * dx + dz * dz > shy * shy) continue;
       // away along the stream, whichever way that is, and never up the bank
       const way = dx * h.ux + dz * h.uz >= 0 ? 1 : -1;
       k.vx = h.ux * way * 6.5;
       k.vz = h.uz * way * 6.5;
       k.calm = 5;
+      k.ox += k.lx;
+      k.oz += k.lz;
+      k.lx = k.lz = 0;
       this.river.ring(x, z, 0.8);
       splash(x, h.y, z, 0.35, "rise");
     }
@@ -528,6 +553,22 @@ export class RiverLife {
     }
     // one that has been put to flight does not leap till it is home
     const away = k.calm > 0 || Math.hypot(k.ox, k.oz) > 0.8;
+    // over to whoever it has forgotten is there: in open water, and to one side, where they do not stand in their own light
+    let wx = 0, wz = 0, bite = -9, took = -1;
+    if (host && !away) {
+      const dx = host.x - h.x, dz = host.z - h.z, on = dx * h.ux + dz * h.uz, over = dz * h.ux - dx * h.uz;
+      const a = Math.max(-3.5, Math.min(3.5, on + (on > 0 ? -1 : 1) * WATCH.beside)), c = Math.sign(over) * Math.min(WATCH.out, Math.max(0, Math.abs(over) - 1.6));
+      wx = h.ux * a - h.uz * c;
+      wz = h.uz * a + h.ux * c;
+      const t = still - WATCH.after - WATCH.settle;
+      took = Math.floor(t / WATCH.every);
+      bite = t - took * WATCH.every;
+      if (bite > WATCH.every - RISE.up) bite -= WATCH.every;
+      if (t < -RISE.up) bite = -9;
+    }
+    const tx = wx - k.lx, tz = wz - k.lz, go = Math.min(1, (s.dt * WATCH.pace) / (Math.hypot(tx, tz) || 1));
+    k.lx += tx * go;
+    k.lz += tz * go;
     const aloft = f.air >= 0 && !away;
     if (aloft !== k.aloft) {
       k.aloft = aloft;
@@ -540,10 +581,15 @@ export class RiverLife {
       splash(x, h.y, z, 0.15, "rise");
     }
     k.rises = f.rises;
-    const up = away || aloft ? 0 : f.up ?? 0;
-    A.set(x, (f.air >= 0 && !aloft) || away ? h.y - 0.24 : f.y, z, 1.15 + hash(h.seed + 3) * 0.6);
+    const own = aloft ? 0 : upAt(bite), up = away || aloft ? 0 : Math.max(own, f.up ?? 0);
+    if (took > k.fed && took >= 0 && !aloft) {
+      this.river.ring(x, z, 0.9);
+      splash(x, h.y, z, 0.15, "rise");
+    }
+    k.fed = took;
+    A.set(x, aloft ? f.y : h.y - 0.24 + LIFT * up, z, 1.15 + hash(h.seed + 3) * 0.6);
     // over a half, it is seen as what is out of the water is
-    B.set(yaw, aloft || up ? f.pitch : 0, haste, aloft ? 1 : up * 0.7);
+    B.set(yaw, aloft ? f.pitch : up ? (own > (f.up ?? 0) ? tilt(bite) : f.pitch) : 0, haste, aloft ? 1 : up * 0.7);
   }
 
   private flit(i: number, h: Haunt | undefined, s: Scene, splash: Splash) {
@@ -558,7 +604,7 @@ export class RiverLife {
     const at = d.update(s.now, s.dt, f, skims ? this.stirring : s.bodies, this.time.value, Math.min(1, s.foul), (p) => !p.reed || (p.x - ex) ** 2 + (p.z - ez) ** 2 < far * far);
     if (at.off) splash(at.x, at.y, at.z, 0, "whirr");
     let k = this.kept.get(h);
-    if (!k && skims) this.kept.set(h, (k = { rises: 0, aloft: false, dips: -1, ox: 0, oz: 0, vx: 0, vz: 0, calm: 0 }));
+    if (!k && skims) this.kept.set(h, (k = { rises: 0, aloft: false, dips: -1, ox: 0, oz: 0, vx: 0, vz: 0, calm: 0, lx: 0, lz: 0, fed: -1 }));
     if (k) {
       if (f.dips >= 0 && f.dips !== k.dips && at.astray < (skims ? 0.4 : 0.1) && at.y < h.y + (skims ? 0.2 : 0.1)) this.river.ring(at.x, at.z, 0.35);
       k.dips = f.dips;

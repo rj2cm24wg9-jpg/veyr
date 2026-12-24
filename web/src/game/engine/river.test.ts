@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { River, riverGeometry, RING_LIFE, RINGS, stations, type Course } from "./river.ts";
-import { flyAt, haunts, LEAP, lifeGeometry, RISE, RiverLife, SEEN, SHY, SHOWN, troutAt, type Body, type Scene } from "./riverlife.ts";
+import { flyAt, haunts, LEAP, lifeGeometry, RISE, RiverLife, SEEN, SHY, SHOWN, troutAt, WATCH, type Body, type Scene } from "./riverlife.ts";
 import { CREEK, RIVER } from "../world/layout.ts";
 
 /** A straight ditch along +x, 1 m deep in the middle and dry 4 m out, falling half a metre between x = 40 and 41. */
@@ -157,4 +157,47 @@ test("a trout that takes a fly brings its back up out of the water, just as the 
   }
   assert.ok(seen > 30 && seen < 140, `${seen} rises`);
   assert.ok(RISE.up + RISE.down < 2);
+});
+
+test("stand still on the bank and a trout comes over to feed beside you; one step and it bolts", () => {
+  const { life, river, spots } = make();
+  const h = spots[3], who: Body = { x: h.x, z: h.z + 4 };
+  const trout = () => (life.mesh.userData.poses as THREE.Vector4[]).slice(0, 10).filter((v) => v.w > 0).reduce((p, q) => (Math.hypot(p.x - who.x, p.z - who.z) < Math.hypot(q.x - who.x, q.z - who.z) ? p : q));
+  let now = 1000, rises = 0, up = 0, was = { x: NaN, z: 0 };
+  const watch = (seconds: number, smooth = true) => {
+    for (let i = 0; i < seconds * 60; i++) {
+      now += 1 / 60;
+      life.update(scene({ now, eye: h, bodies: [who] }), (x, _y, z, _hard, cue) => { if (cue === "rise" && Math.hypot(x - who.x, z - who.z) < WATCH.start) rises++; });
+      const t = trout();
+      if (smooth && was.x === was.x) assert.ok(Math.hypot(t.x - was.x, t.z - was.z) < 0.12, "it swims there");
+      was = { x: t.x, z: t.z };
+      if (t.y > h.y - 0.05) up++;
+    }
+  };
+  const off = () => Math.hypot(trout().x - who.x, trout().z - who.z);
+  watch(1);
+  const first = off();
+  watch(9);
+  assert.ok(off() < 4 && off() < first, `${first} then ${off()} m`);
+  assert.ok(Math.abs(trout().z) < 2.4, "in the water");
+  rises = up = 0;
+  watch(WATCH.every * 4);
+  assert.ok(rises >= 4, `${rises} rises beside them`);
+  assert.ok(up > 20, "with its back out of the water");
+  who.x += 0.5;
+  const live = river.live();
+  watch(2, false);
+  assert.ok(off() > WATCH.start, `${off()} m once they stir`);
+  assert.ok(live > 0);
+});
+
+test("a trout holds its place for somebody passing by, and stays clear of the bank", () => {
+  const { life, spots } = make();
+  const h = spots[3], who: Body = { x: h.x, z: h.z + 5 };
+  for (let i = 0; i < 1200; i++) {
+    who.x = h.x + Math.sin(i / 60);
+    life.update(scene({ now: 1000 + i / 60, eye: h, bodies: [who] }), quiet);
+    const near = (life.mesh.userData.poses as THREE.Vector4[]).slice(0, 10).filter((v) => v.w > 0).reduce((p, q) => (Math.hypot(p.x - h.x, p.z - h.z) < Math.hypot(q.x - h.x, q.z - h.z) ? p : q));
+    assert.ok(Math.hypot(near.x - h.x, near.z - h.z) < 1.8);
+  }
 });

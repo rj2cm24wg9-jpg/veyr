@@ -28,6 +28,8 @@ const LAY_FIRST = 0.36, LAY_EACH = 0.26;
 const SHOWN = 2.5;
 /** How long the panel outlasts the last ground worth working, so that its buttons do not come and go under a thumb. */
 const LINGER = 0.8;
+/** Grass keeps this far from a hole, where the turf falls away to its edge. */
+const VERGE = 0.5;
 /** A level is let go by whoever climbs or falls this far from it. */
 const LEVEL_FAR = 6;
 const ease = (v: number, from: number, to: number) => THREE.MathUtils.smoothstep(v, from, to);
@@ -202,7 +204,7 @@ export class Digging {
   private readonly dark: THREE.Mesh;
   private lampMesh: THREE.InstancedMesh | null = null;
   private lampGeo: THREE.BufferGeometry | null = null;
-  private plants: { mesh: THREE.Mesh; box: THREE.Box3 | undefined; own: Plants | undefined }[] | null = null;
+  private plants: { mesh: THREE.Mesh; box: THREE.Box3 | undefined; own: Plants | undefined; /** How far a tuft's blades stand from its root. */ reach: number }[] | null = null;
   private undo: (() => void)[] = [];
   /** The seams and rocks of ore that stand in the open. */
   private readonly tops: readonly Root[];
@@ -515,7 +517,8 @@ export class Digging {
     });
   }
   private waiting(cell: string) { return this.unsaved.some((u) => u.c.join() === cell); }
-  private redraw(c: Cell) {
+  /** Shows a block that has changed: the ground itself, what grew on it, and the lamps. */
+  redraw(c: Cell) {
     this.view.touch(c);
     if (Math.abs(this.field.depth(...c)) < 1.6) { this.clearPlants(c); this.signsAt = null; }
     this.syncLamps();
@@ -736,20 +739,34 @@ export class Digging {
         const m = o as THREE.InstancedMesh, own = m.userData.plants as Plants | undefined;
         if (!m.isMesh || !(own || (m.isInstancedMesh ? m.boundingBox : /^(leaf|flat)$/.test(m.name))) || m.name.startsWith("dug")) return;
         if (!m.isInstancedMesh && !m.geometry.boundingBox) m.geometry.computeBoundingBox();
-        this.plants!.push({ mesh: m, box: (m.isInstancedMesh ? m.boundingBox : m.geometry.boundingBox)?.clone(), own });
+        const p = m.geometry.getAttribute("position"), blades = m.isInstancedMesh && m.geometry.userData.grassBlades;
+        let reach = 0;
+        if (blades) for (let k = 0; k < p.count; k++) reach = Math.max(reach, Math.hypot(p.getX(k), p.getZ(k)));
+        this.plants!.push({ mesh: m, box: (m.isInstancedMesh ? m.boundingBox : m.geometry.boundingBox)?.clone(), own, reach });
       });
     }
+    const open = (i: number, l: number) => { const j = Math.floor(f.height(i + 0.5, l + 0.5) - 0.5); return f.change(i, j, l) !== undefined || f.change(i, j + 1, l) !== undefined; };
     const gone = (x: number, y: number, z: number) => {
       const i = Math.floor(x), l = Math.floor(z);
       if (only ? i !== only[0] || l !== only[2] : !f.touched(i, l) && !this.barren.has(i + "," + l)) return false;
-      const h = f.height(x, z), j = Math.floor(f.height(i + 0.5, l + 0.5) - 0.5);
+      const h = f.height(x, z);
       // what is rooted there stays: a tree beside a bare patch keeps its foot
       if (!only && y > h - 1.5 && y < h + 1.9 && this.barren.has(i + "," + l) && !this.host.standing(x, z)) return true;
-      return y > h - 1.5 && y < h + 1.9 && (f.change(i, j, l) !== undefined || f.change(i, j + 1, l) !== undefined);
+      return y > h - 1.5 && y < h + 1.9 && open(i, l);
+    };
+    /** The blades of a tuft stand up to `wide` metres from its root: the share of that it keeps when none may hang over a hole. */
+    const room = (x: number, z: number, wide: number) => {
+      let left = wide;
+      const r = wide + VERGE, [i0, i1, l0, l1] = only ? [only[0], only[0], only[2], only[2]] : [Math.floor(x - r), x + r, Math.floor(z - r), z + r];
+      for (let i = i0; i <= i1; i++) for (let l = l0; l <= l1; l++) {
+        const d = Math.hypot(Math.max(i - x, 0, x - i - 1), Math.max(l - z, 0, z - l - 1)) - VERGE;
+        if (d < left && f.touched(i, l) && open(i, l)) left = d;
+      }
+      return left < wide * 0.25 ? 0 : left / wide;
     };
     const cols = only ? null : [...f.cells().map(([k]) => f.cellOf(k)), ...[...this.barren].map((k): Cell => { const [i, l] = k.split(",").map(Number); return [i, 0, l]; })];
     if (cols && !cols.length) return;
-    for (const { mesh, box, own } of this.plants) {
+    for (const { mesh, box, own, reach } of this.plants) {
       const hit = (c: Cell) => !box || c[0] + 1 > box.min.x && c[0] < box.max.x && c[2] + 1 > box.min.z && c[2] < box.max.z;
       if (only ? !hit(only) : !cols!.some(hit)) continue;
       if (own) {
@@ -761,10 +778,13 @@ export class Digging {
       if (inst.isInstancedMesh) {
         const a = inst.instanceMatrix, was: [number, number[]][] = [];
         for (let n = 0; n < a.count; n++) {
-          const o = n * 16;
-          if (!a.array[o + 5] || !gone(a.array[o + 12], a.array[o + 13], a.array[o + 14])) continue;
-          was.push([o, Array.from(a.array.slice(o, o + 12))]);
-          for (let q = 0; q < 12; q++) a.array[o + q] = 0;
+          const o = n * 16, m = a.array, x = m[o + 12], z = m[o + 14];
+          if (!m[o + 5]) continue;
+          // a tuft of grass beside a hole draws in; everything else goes when its root does
+          const keep = gone(x, m[o + 13], z) ? 0 : reach ? room(x, z, reach * Math.hypot(m[o], m[o + 1], m[o + 2])) : 1;
+          if (keep === 1) continue;
+          was.push([o, Array.from(m.slice(o, o + 12))]);
+          for (let q = 0; q < 12; q++) if (!keep || q < 4 || q > 7) m[o + q] *= keep;
         }
         if (!was.length) continue;
         a.needsUpdate = true;

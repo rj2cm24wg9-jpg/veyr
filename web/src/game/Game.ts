@@ -10563,7 +10563,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
           signs: (x: number, z: number) => digging?.field.signs(x, z, 8) ?? [],
           /** Opens blocks unpaid and unsaved, and stands the player below: to look at what lies deep without an hour's digging. */
           delve: (cells: [number, number, number][], stand?: [number, number, number]) => {
-            for (const c of cells) if (digging?.field.dig(c)) digging.view.touch(c);
+            for (const c of cells) if (digging?.field.dig(c)) digging.redraw(c);
             if (stand) { [P.x, P.y, P.z] = stand; snapCam(); }
           },
           /** the last blows that connected, as `HitEvent`s (CB-00) */

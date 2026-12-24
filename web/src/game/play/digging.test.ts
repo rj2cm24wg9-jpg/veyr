@@ -1,7 +1,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { ChunkBatch, fernGeo, flowerGeo, onLeafAtlas, Scatter, treeGeo } from "../engine/kit.ts";
+import { ChunkBatch, fernGeo, flowerGeo, grassGeo, onLeafAtlas, Scatter, treeGeo } from "../engine/kit.ts";
 import { setLowTierModels } from "../engine/lowTier.ts";
 import { Digging, type Body, type DigHost } from "./digging.ts";
 import type { GroundChange, GroundResult } from "../../net/dig-save.ts";
@@ -119,6 +119,39 @@ for (const low of [true, false]) test(`${low ? "Low" : "High"}: what grew on a d
   dig.close();
   see(at[0]);
   assert.equal(over(at), grown, "another world has its flowers");
+});
+
+test("no blade of grass hangs over a hole, whether it is dug now or was there when the world opened", async () => {
+  const meadow = () => {
+    const root = new THREE.Group(), tufts = new Scatter([{ geo: grassGeo(29, 16, 0.2, 1.15), mat: new THREE.MeshBasicMaterial() }], 48, 45);
+    for (let n = 0; n < 900; n++) tufts.add(-66 + (n % 30) * 0.41, 10.68, 14 + Math.floor(n / 30) * 0.41, n, 0.8 + (n % 7) * 0.1);
+    tufts.build(root);
+    return { root, blocks: [...root.children] as THREE.InstancedMesh[] };
+  };
+  /** How far each blade's foot is from the hole, tuft by tuft; nothing for a tuft that is gone. */
+  const feet = (blocks: THREE.InstancedMesh[], [i, , l]: readonly [number, number, number]) => blocks.flatMap((m) => {
+    const p = m.geometry.getAttribute("position"), at = new THREE.Matrix4(), v = new THREE.Vector3();
+    return Array.from({ length: m.count }, (_, k) => {
+      m.getMatrixAt(k, at);
+      const from: number[] = [];
+      for (let q = 0; at.elements[5] && q < p.count; q++) if (!p.getY(q)) { v.fromBufferAttribute(p, q).applyMatrix4(at); from.push(Math.hypot(Math.max(i - v.x, 0, v.x - i - 1), Math.max(l - v.z, 0, v.z - l - 1))); }
+      return from;
+    });
+  });
+  const cell = [-60, 10, 20] as const, now = meadow(), before = feet(now.blocks, cell);
+  assert.ok(before.flat().some((d) => d === 0), "grass over the block to begin with");
+  const { dig } = await miner(() => 10.7, { root: now.root });
+  breakIt(dig, cell);
+  const after = feet(now.blocks, cell), nearest = Math.min(...after.flat());
+  assert.ok(nearest > 0.45, `the nearest blade stands ${nearest.toFixed(2)} m from the hole`);
+  assert.ok(after.filter((t, k) => t.length && Math.min(...before[k]) < 0.3).length > 5, "tufts beside it draw in and are not all lost");
+  before.forEach((t, k) => { if (Math.min(...t) > 1.2) assert.deepEqual(after[k], t, "grass further off is left alone"); });
+  const loaded = meadow(), other = await miner(() => 10.7, { root: loaded.root });
+  assert.ok(other.dig.field.dig([...cell]));
+  (other.dig as unknown as { clearPlants(): void }).clearPlants();
+  assert.deepEqual(feet(loaded.blocks, cell), after, "a hole that was there already looks the same");
+  dig.close();
+  assert.deepEqual(feet(now.blocks, cell), before, "another world has its grass");
 });
 
 /** Aims at the block straight ahead at the given height, whatever else the eye would see on the way. */

@@ -285,6 +285,18 @@ async function capOn(at = {}) {
   await V("teleport", 1.5, 4, "over"); await V("face", 0); await V("step", 10); await quiet(); await tipless(); await shot("h6-dressed");
   // the new cap shown off over the workbench
   await V("teleport", 6.6, 11.4, "over"); await V("face", 0); await V("camDistance", 5); await V("step", 30); await page.waitForTimeout(900); await V("step", 3); await shot("h6-fitting");
+  // a passing hint never lies across the supper card: force both on screen and measure
+  const clash = await page.evaluate(() => {
+    const m = document.querySelector(".vm-meal");
+    if (!m) return "no supper card";
+    const t = document.querySelector(".vm-tip") ?? m.parentElement.appendChild(Object.assign(document.createElement("div"), { className: "vm-tip", innerHTML: "<b>Hint</b>Each level raises health and stamina. The journal lists your quests, bestiary and deeds." }));
+    const shown = (e) => getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none";
+    const a = t.getBoundingClientRect(), b = m.getBoundingClientRect();
+    const over = shown(t) && shown(m) && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    if (t.innerHTML.startsWith("<b>Hint</b>Each")) t.remove();
+    return over ? `hint ${JSON.stringify(a)} over supper ${JSON.stringify(b)}` : "clear";
+  });
+  note("hint and supper:", clash); assert.equal(clash, "clear");
   await V("camDistance", null); await V("step", 10);
   await readBoard(); assert.match(await page.locator(".vm-nb-won").innerText(), /Dressed for the road\..*Next: Caller Cookie/);
   assert.doesNotMatch(await page.locator(".vm-nb").innerText(), /Leather Cap/); await closeBoard();

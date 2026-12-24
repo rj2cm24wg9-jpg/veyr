@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DigField, EYE_GAP, type Cell } from "../world/digField.ts";
-import { buildPiece, daylight, type Built, pieceOf, squareOpen } from "./digMesh.ts";
+import * as THREE from "three";
+import { buildPiece, daylight, type Built, DigView, type Piece, pieceOf, type Sight, sightFrom, squareOpen } from "./digMesh.ts";
 
 const bounds = { minX: -64, maxX: 64, minZ: -64, maxZ: 64 };
 const lawn = () => ({ color: [1, 1, 1], splat: [1, 0, 0] }) as const;
@@ -219,4 +220,149 @@ test("gems stand out of the rock as whole crystals, always the same ones, and no
   assert.ok(holes >= 4, "gems found in only " + holes + " worlds");
   assert.ok(closest > lens, `a crystal ${closest.toFixed(3)} m from the eye, and the lens reaches ${lens.toFixed(3)}`);
   console.log("nearest crystal to the eye", closest.toFixed(3), "lens", lens.toFixed(3));
+});
+
+/** Every triangle of the skin, filed under the blocks it touches or all but touches: `meets` can step over a corner. */
+function filed(f: DigField, cells: Cell[]) {
+  const by = new Map<string, number[][]>(), ids = new Map(cells.flatMap(([i, j, l]) => [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-1, 1].map((c) => pieceOf([i + a * 9, j + b * 9, l + c * 9]))))).map((p) => [p.join(), p] as [string, Piece]));
+  for (const [id, p] of ids) {
+    const b = buildPiece(f, p, lawn);
+    for (const g of [b.rock, b.lawn]) for (let t = 0; t < g.index.length; t += 3) {
+      const v = [0, 1, 2].flatMap((e) => g.position.slice(g.index[t + e] * 3, g.index[t + e] * 3 + 3)), tri = Object.assign(v, { id });
+      const lo = [0, 1, 2].map((k) => Math.floor(Math.min(v[k], v[k + 3], v[k + 6]) - 0.06)), hi = [0, 1, 2].map((k) => Math.floor(Math.max(v[k], v[k + 3], v[k + 6]) + 0.06));
+      for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let l = lo[2]; l <= hi[2]; l++) { const k = i + "," + j + "," + l; by.get(k)?.push(tri) ?? by.set(k, [tri]); }
+    }
+  }
+  return { by, ids };
+}
+/** Where a line first meets the skin, and the piece it meets. */
+function meets(by: Map<string, number[][]>, o: number[], d: number[], reach: number) {
+  let best = Infinity, id = "", last = "";
+  for (let t = 0; t < Math.min(reach, best + 1); t += 0.05) {
+    const k = o.map((v, q) => Math.floor(v + d[q] * t)).join();
+    if (k === last) continue;
+    last = k;
+    for (const v of by.get(k) ?? []) {
+      const a = [v[3] - v[0], v[4] - v[1], v[5] - v[2]], b = [v[6] - v[0], v[7] - v[1], v[8] - v[2]], s = [o[0] - v[0], o[1] - v[1], o[2] - v[2]];
+      const h = [d[1] * b[2] - d[2] * b[1], d[2] * b[0] - d[0] * b[2], d[0] * b[1] - d[1] * b[0]], det = a[0] * h[0] + a[1] * h[1] + a[2] * h[2];
+      if (Math.abs(det) < 1e-9) continue;
+      const u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / det, q = [s[1] * a[2] - s[2] * a[1], s[2] * a[0] - s[0] * a[2], s[0] * a[1] - s[1] * a[0]];
+      const w = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det, at = (b[0] * q[0] + b[1] * q[1] + b[2] * q[2]) / det;
+      if (u >= -1e-6 && w >= -1e-6 && u + w <= 1 + 1e-6 && at > 0 && at < best) { best = at; id = (v as unknown as { id: string }).id; }
+    }
+  }
+  return { best, id };
+}
+
+test("nothing an eye below ground can really see is ever left out", () => {
+  let rays = 0, out = 0, dark = 0, views = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    // steep land and gentle, with the grass at every height within its block
+    const top = (x: number, z: number) => seed > 6 ? 20 + [0.55, 0.7, 0.2][seed - 7] + bumpy(x, z) * 0.15 : 20 + bumpy(x, z) * (seed % 3), f = new DigField(top, bounds, () => null, seed), cut: Cell[] = [];
+    const rnd = (() => { let n = seed * 7919; return () => (n = (n * 48271) % 2147483647) / 2147483647; })();
+    const dig = (i: number, j: number, l: number) => { if (f.dig([i, j, l]) || !f.solid(i, j, l)) cut.push([i, j, l]); };
+    // a shaft from the grass, a passage, a bend, a stair of diagonal cuts, a wide room and a second way out
+    const g = Math.floor(top(0.5, 0.5)) + 1, deep = g - 8 - seed;
+    for (let j = g; j >= deep; j--) dig(0, j, 0);
+    for (let k = 1; k < 9; k++) for (const y of [0, 1]) dig(k, deep + y, 0);
+    for (let k = 1; k < 7; k++) for (const y of [0, 1]) dig(8, deep + y, k);
+    for (let k = 1; k < 7; k++) for (const y of [0, 1, 2]) dig(8 + k, deep + k + y, 6);
+    for (let i = -5; i < 0; i++) for (let l = -2; l < 3; l++) for (const y of [0, 1, 2]) dig(i, deep + y, l);
+    if (seed % 2) for (let j = deep; j <= Math.floor(top(-3.5, 0.5)) + 1; j++) dig(-4, j, 0);
+    // and an open pit, from which one looks out over the rim
+    const pit = cut.length;
+    if (seed > 6) for (let i = 20; i < 28; i++) for (let l = 20; l < 28; l++) for (let y = 23; y >= 17; y--) if (f.depth(i, y, l) > 0 && f.depth(i, y, l) < 3) dig(i, y, l);
+    const { by } = filed(f, cut), camera = new THREE.PerspectiveCamera(75, 844 / 390, 0.1, 400), clip = new THREE.Matrix4(), v = new THREE.Vector3();
+    for (let n = 0; n < (seed > 6 ? 400 : 150); n++) {
+      // a third of them in the shafts, looking up
+      const up = n % 3 === 0, [i, j, l] = up ? [n % 2 ? 0 : -4, deep + Math.floor(rnd() * 5), 0] as Cell : seed > 6 ? cut[pit + Math.floor(rnd() * (cut.length - pit))] : cut[Math.floor(rnd() * cut.length)];
+      if (f.solid(i, j, l)) continue;
+      // the game keeps an eye half a metre clear of rock on every side
+      const y = j + (f.solid(i, j + 1, l) || f.solid(i, j - 1, l) ? EYE_GAP : rnd()), at = f.eye(i + 0.2 + rnd() * 0.6, y, l + 0.2 + rnd() * 0.6);
+      if (!f.below(at.x, y, at.z)) continue;
+      camera.position.set(at.x, y, at.z);
+      camera.rotation.set(up ? 0.6 + rnd() * 0.8 : (rnd() - 0.5) * 2.8, rnd() * 6.28, 0, "YXZ");
+      camera.updateMatrixWorld();
+      const s: Sight | null = sightFrom(f, camera.position, clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      assert.ok(s, "no answer for an eye in an open block");
+      views++;
+      if (!s.mouth) dark++;
+      for (let r = 0; r < (up ? 200 : 50); r++) {
+        // half of them at the way out and a little round it, where a mistake would show
+        const near = (a: number, b: number) => Math.max(-1, Math.min(1, a - (b - a) * 0.1 + rnd() * (b - a) * 1.2)), gap: Sight["mouth"] = r % 2 ? s.mouth : null;
+        const sx: number = gap ? near(gap[0], gap[2]) : rnd() * 2 - 1, sy: number = gap ? near(gap[1], gap[3]) : rnd() * 2 - 1, o = camera.position.toArray(), d = v.set(sx, sy, 0.5).unproject(camera).sub(camera.position).normalize().toArray();
+        const { best, id } = meets(by, o, d, 60);
+        rays++;
+        const hit = o.map((q, k) => q + d[k] * Math.min(best, 60)), m = s.mouth, open = !!m && sx >= m[0] && sx <= m[2] && sy >= m[1] && sy <= m[3];
+        if (best === Infinity) out++;
+        if (open) continue;
+        const where: string = `seed ${seed}, eye ${o.map((q) => q.toFixed(2))}, screen ${sx.toFixed(2)},${sy.toFixed(2)}, at ${hit.map((q) => q.toFixed(2))}`;
+        assert.ok(best < Infinity, "daylight outside the opening: " + where);
+        assert.ok(s.pieces.has(id), `piece ${id} is in sight and was left out: ` + where);
+        hit.forEach((q, k) => assert.ok(q > s.from[k] - 1 && q < s.to[k] + 1, "what is in sight reaches past its box: " + where));
+      }
+    }
+  }
+  console.log("rays", rays, "to daylight", out, "views", views, "with none", dark);
+  assert.ok(out > 300 && dark > views / 4);
+});
+
+test("down a hole the surface is left out of the drawing, and is back the moment it is over", () => {
+  const f = new DigField(() => 20, bounds, () => null, 3), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 400);
+  const grass = new THREE.MeshLambertMaterial();
+  let asked = 0, walls = 0;
+  scene.onBeforeRender = () => { asked++; };
+  const view = new DigView(f, { lawnMaterial: grass, lawnAt: lawn, hide: () => {}, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 8 });
+  const add = (name: string, x: number, y: number, z: number, size = 1, mat: THREE.Material = new THREE.MeshBasicMaterial()) => { const m = new THREE.Mesh(new THREE.BoxGeometry(size, 1, size), mat); m.name = name; m.position.set(x, y, z); scene.add(m); return m; };
+  const land0 = new THREE.Group();
+  scene.add(land0.add(view.group));
+  const land = add("land", 0, 19.5, 0, 200, grass), house = add("house", 10, 23, 0, 6), over = add("over", 0.5, 30, 0.5), miner = add("miner", 5.5, 8.5, 0.5);
+  const mark = add("mark", -30, 25, 0, 1, new THREE.MeshBasicMaterial({ depthTest: false })), sky = add("sky", 0, 0, 0, 300), dust = add("dust", 50, 50, 50);
+  sky.userData.cat = "sky";
+  sky.frustumCulled = dust.frustumCulled = false;
+  const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
+  scene.add(crowd);
+  const cells: Cell[] = [];
+  for (let j = 19; j >= 8; j--) cells.push([0, j, 0]);
+  for (let k = 1; k < 8; k++) cells.push([k, 8, 0], [k, 9, 0]);
+  for (const c of cells) { f.dig(c); view.touch(c); }
+  for (let n = 0; n < 40; n++) view.update(5.5, 8, 0.5, 9);
+  const all: THREE.Object3D[] = [land, house, over, miner, mark, sky, dust, crowd];
+  const drawn = (x: number, y: number, z: number, at: [number, number, number], shadowMap = { enabled: false, needsUpdate: false, autoUpdate: false }) => {
+    camera.position.set(x, y, z); camera.lookAt(...at); camera.updateMatrixWorld(); scene.updateMatrixWorld();
+    const hook = [{ shadowMap }, scene, camera, null] as unknown as Parameters<typeof scene.onBeforeRender>;
+    scene.onBeforeRender(...hook);
+    const names = all.filter((o) => o.layers.test(camera.layers)).map((o) => o.name || "crowd").join();
+    const s = sightFrom(f, camera.position, new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const o of view.group.children) if (s?.pieces.has(o.name.slice(4))) { walls++; assert.ok(o.layers.test(camera.layers), o.name + " is in sight and was left out"); }
+    scene.onAfterRender(...hook);
+    assert.ok(all.every((o) => o.layers.mask === 1 && o.visible), "something stayed hidden");
+    return names;
+  };
+  const put = (y: number) => { for (let n = 0; n < 2; n++) crowd.setMatrixAt(n, new THREE.Matrix4().makeTranslation(5.5 + n * 40, y, 0.5)); crowd.instanceMatrix.needsUpdate = true; };
+  put(22);
+  assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5]), "miner,mark,dust", "along the passage");
+  const guest = new THREE.SkinnedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const skin = new Float32Array(24 * 4).fill(0).map((_, n) => (n % 4 ? 0 : 1));
+  guest.geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(new Uint16Array(24 * 4), 4)).setAttribute("skinWeight", new THREE.BufferAttribute(skin, 4));
+  const bone = new THREE.Bone();
+  guest.add(bone); guest.bind(new THREE.Skeleton([bone])); guest.name = "guest"; scene.add(guest); all.push(guest);
+  guest.position.set(4.5, 8.5, 0.5);
+  assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5]), "miner,mark,dust,guest", "a body in the passage");
+  guest.position.set(4.5, 22, 0.5);
+  assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5]), "miner,mark,dust", "and the same body gone up to the grass");
+  land0.visible = false;
+  assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5]), all.map((o) => o.name || "crowd").join(), "in another zone nothing is touched");
+  land0.visible = true;
+  put(9);
+  assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5]), "miner,mark,dust,crowd", "copies that came down into the passage");
+  put(22);
+  assert.equal(drawn(0.5, 9.5, 0.5, [0.6, 30, 0.5]), "land,over,mark,sky,dust", "up the shaft, only what stands over it");
+  assert.equal(drawn(0.5, 24, 8, [0.5, 20, 0.5]), all.map((o) => o.name || "crowd").join(), "from above, everything");
+  house.castShadow = true;
+  assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5], { enabled: true, needsUpdate: true, autoUpdate: false }), "house,miner,mark,dust", "what casts stays in a shadow map that is kept");
+  assert.ok(walls > 0, "no rock in sight to check");
+  assert.equal(asked, 8, "whoever asked before is still told");
+  view.dispose();
+  assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5]), all.map((o) => o.name || "crowd").join());
 });

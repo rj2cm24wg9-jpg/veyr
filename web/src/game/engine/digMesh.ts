@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { isOre, MATTER, type Matter } from "../data/strata.ts";
 import { hash3 } from "../data/strata.ts";
-import { type Cell, type DigField, LAMP } from "../world/digField.ts";
+import { type Cell, cellKey, type DigField, LAMP } from "../world/digField.ts";
 import { cutTexture } from "./digTexture.ts";
 import { groundTexture } from "./ground.ts";
+import { tagOf } from "./tag.ts";
 
 /**
  * Draws a DigField. The rules work in one-metre blocks; what is seen is a smooth skin over them. Each
@@ -601,6 +602,76 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
   return mat;
 }
 
+type Rect = [x0: number, y0: number, x1: number, y1: number];
+export type Sight = {
+  /** Where on the screen daylight comes in, in clip space, or null where every line of sight ends in rock. */
+  mouth: Rect | null;
+  /** The open blocks in sight, as a box, and the pieces whose skin lines them. */
+  from: [number, number, number];
+  to: [number, number, number];
+  pieces: Set<string>;
+};
+/** More open blocks in sight than this is not worth working out. */
+const SIGHT_MOST = 4000;
+/** Worn edges let a line of sight pass this far outside the blocks. */
+const WORN = 0.8;
+/** In front of the eye by at least this. */
+const NEAR = 0.001;
+/**
+ * What an eye below ground can see, or null where that cannot be told. Sight is followed from block to open block, the
+ * part of the screen each is seen through narrowing at every face. A straight line never turns back, so the blocks are
+ * taken in order of their distance and each is done with before the next ones ask for it.
+ */
+export function sightFrom(f: DigField, eye: { x: number; y: number; z: number }, clip: THREE.Matrix4): Sight | null {
+  const o = [Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z)], at = [eye.x, eye.y, eye.z], m = clip.elements;
+  if (!f.below(eye.x, eye.y, eye.z) || f.solid(o[0], o[1], o[2])) return null;
+  const s: Sight = { mouth: null, from: [o[0], o[1], o[2]], to: [o[0] + 1, o[1] + 1, o[2] + 1], pieces: new Set() };
+  let ring = new Map<number, { c: number[]; r: Rect }>([[cellKey(o[0], o[1], o[2]), { c: o, r: [-1, -1, 1, 1] }]]), seen = 0;
+  const p = [0, 0, 0];
+  while (ring.size) {
+    const next: typeof ring = new Map();
+    for (const { c, r } of ring.values()) {
+      if (++seen > SIGHT_MOST) return null;
+      for (let a = 0; a < 3; a++) { s.from[a] = Math.min(s.from[a], c[a]); s.to[a] = Math.max(s.to[a], c[a] + 1); }
+      // only a block at the edge of its piece can have its walls in another
+      if (c === o || c.some((v) => ((v + 1) & (PIECE - 1)) < 2)) for (let n = 0; n < 8; n++) s.pieces.add(pid(pieceOf([c[0] + (n & 1 ? 1 : -1), c[1] + (n & 2 ? 1 : -1), c[2] + (n & 4 ? 1 : -1)])));
+      for (let a = 0; a < 3; a++) for (const way of [-1, 1]) {
+        if ((c[a] - o[a]) * way < 0) continue;
+        const to = [c[0], c[1], c[2]];
+        to[a] += way;
+        // the grid of keys ends well outside the land
+        if (to[1] < -63) continue;
+        // the top block at a rim is only partly ground: over a pit's edge one looks out across its grass
+        const rim = f.solid(to[0], to[1], to[2]);
+        if (rim && (a === 1 || f.change(to[0], to[1], to[2]) !== undefined || f.depth(to[0], to[1], to[2]) >= 1)) continue;
+        const b = (a + 1) % 3, d = (a + 2) % 3;
+        // the face as the screen has it, cut off where it passes the eye
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, bx = 0, by = 0, bw = 0;
+        for (let n = 0; n < 5; n++) {
+          p[a] = c[a] + (way > 0 ? 1 : 0);
+          p[b] = c[b] + (n === 1 || n === 2 ? 1 + WORN : -WORN);
+          p[d] = c[d] + (n === 2 || n === 3 ? 1 + WORN : -WORN);
+          const w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15], x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+          const add = (u: number, v: number) => { x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); };
+          if (n && (w < NEAR) !== (bw < NEAR)) { const t = (NEAR - bw) / (w - bw); add((bx + (x - bx) * t) / NEAR, (by + (y - by) * t) / NEAR); }
+          if (w >= NEAR) add(x / w, y / w);
+          bx = x; by = y; bw = w;
+        }
+        // a face the eye is all but touching fills the screen, whichever way it looks
+        const close = c === o && Math.abs(c[a] + (way > 0 ? 1 : 0) - at[a]) < 0.1;
+        const q: Rect = close ? [r[0], r[1], r[2], r[3]] : [Math.max(r[0], x0), Math.max(r[1], y0), Math.min(r[2], x1), Math.min(r[3], y1)];
+        if (q[0] >= q[2] || q[1] >= q[3]) continue;
+        const join = (t: Rect) => { t[0] = Math.min(t[0], q[0]); t[1] = Math.min(t[1], q[1]); t[2] = Math.max(t[2], q[2]); t[3] = Math.max(t[3], q[3]); };
+        if (rim || f.depth(to[0], to[1], to[2]) <= 0) { if (s.mouth) join(s.mouth); else s.mouth = q; continue; }
+        const k = cellKey(to[0], to[1], to[2]), had = next.get(k);
+        if (had) join(had.r); else next.set(k, { c: to, r: q });
+      }
+    }
+    ring = next;
+  }
+  return s;
+}
+
 type Slot = { rock?: THREE.Mesh; lawn?: THREE.Mesh; built?: Built; changed: boolean };
 const pid = ([a, b, c]: Piece) => a + "," + b + "," + c;
 
@@ -619,6 +690,17 @@ export class DigView {
   rebuildMs = 0;
   private readonly field: DigField;
   private readonly opts: { lawnMaterial: THREE.Material; lawnAt: (x: number, z: number) => Lawn; hide: (a: number, b: number, gone: boolean) => void; lump: THREE.BufferGeometry; maxLumps: number };
+
+  /** The scene whose drawing this has a say in, and what was asked of it before. */
+  private scene: { of: THREE.Scene; before: THREE.Scene["onBeforeRender"]; after: THREE.Scene["onAfterRender"]; mine: THREE.Scene["onBeforeRender"] } | null = null;
+  private readonly unseen: { o: THREE.Object3D; mask: number }[] = [];
+  private readonly bounds = new WeakMap<THREE.Object3D, { of: THREE.BufferGeometry; version: number; count: number; box: THREE.Box3 }>();
+  private readonly clip = new THREE.Matrix4();
+  private readonly crop = new THREE.Matrix4();
+  private readonly mouth = new THREE.Frustum();
+  private readonly eye = new THREE.Vector3();
+  private readonly room = new THREE.Box3();
+  private readonly box = new THREE.Box3();
 
   constructor(field: DigField, opts: DigView["opts"]) {
     this.field = field;
@@ -727,6 +809,7 @@ export class DigView {
   /** One frame's work: at most `most` pieces, plus the hollows around a player who is underground. */
   update(x: number, y: number, z: number, most = 2, reach = 96) {
     if (!this.field.size && !this.slots.size) return;
+    this.watch();
     const under = this.field.below(x, y, z);
     if (under && this.queue.size < 2) {
       const [a, b, c] = pieceOf([Math.floor(x), Math.floor(y), Math.floor(z)]);
@@ -752,6 +835,83 @@ export class DigView {
     }
     this.settle(far);
     if (this.lumpsStale && !this.queue.size) this.setLumps(x, y, z);
+  }
+
+  /** Asks to be told of every drawing of the scene: only then is it known where the camera ended up. */
+  private watch() {
+    let top: THREE.Object3D = this.group;
+    while (top.parent) top = top.parent;
+    const of = top as THREE.Scene;
+    if (this.scene || !of.isScene) return;
+    const before = of.onBeforeRender, after = of.onAfterRender;
+    const mine: typeof before = (...a) => { before.apply(of, a); this.hideUnseen(a[0], a[2]); };
+    of.onBeforeRender = mine;
+    of.onAfterRender = (...a) => { this.showAll(); after.apply(of, a); };
+    this.scene = { of, before, after, mine };
+  }
+  private showAll() {
+    for (const { o, mask } of this.unseen) o.layers.mask = mask;
+    this.unseen.length = 0;
+  }
+  /**
+   * Down a hole, everything on the surface is behind rock. For this one drawing, leaves out whatever is neither in the
+   * open blocks in sight nor to be seen through the way out. Nobody else's `visible` is touched.
+   */
+  private hideUnseen(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
+    this.showAll();
+    if (!this.field.size) return;
+    // in another zone the whole of this land is put away
+    for (let o: THREE.Object3D | null = this.group; o; o = o.parent) if (!o.visible) return;
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
+    const sight = sightFrom(this.field, this.eye, this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (!sight) return;
+    const { mouth, from, to } = sight;
+    this.room.min.set(...from).subScalar(1);
+    this.room.max.set(...to).addScalar(1);
+    if (mouth) {
+      const [x0, y0, x1, y1] = mouth, w = x1 - x0, h = y1 - y0;
+      this.crop.set(2 / w, 0, 0, -(x0 + x1) / w, 0, 2 / h, 0, -(y0 + y1) / h, 0, 0, 1, 0, 0, 0, 0, 1).multiply(this.clip);
+      this.mouth.setFromProjectionMatrix(this.crop, camera.coordinateSystem, camera.reversedDepth);
+    }
+    // a shadow map drawn now may be kept for later, so nothing that casts may be missing from it
+    const casting = renderer.shadowMap.enabled && (renderer.shadowMap.autoUpdate || renderer.shadowMap.needsUpdate);
+    const look = (o: THREE.Object3D) => {
+      if (!o.visible) return;
+      const m = o as THREE.Mesh;
+      if ((m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine) && !(casting && o.castShadow) && !this.inSight(m, sight)) {
+        this.unseen.push({ o, mask: o.layers.mask });
+        o.layers.mask = 0;
+      }
+      for (const c of o.children) look(c);
+    };
+    look(this.scene!.of);
+  }
+  private inSight(m: THREE.Mesh, { mouth, pieces }: Sight) {
+    if (m.parent === this.group && m.name.startsWith("dug-") && pieces.has(m.name.slice(4))) return true;
+    const mat = m.material as THREE.Material;
+    // marks that are drawn over everything are meant to be seen through rock
+    if (Array.isArray(mat) || !mat.depthTest) return true;
+    if (mat === this.opts.lawnMaterial && m.parent !== this.group) return !!mouth;
+    if (!m.frustumCulled) return !!mouth || tagOf(m).cat !== "sky";
+    const box = this.boxOf(m);
+    return box.intersectsBox(this.room) && m.parent !== this.group || (!!mouth && this.mouth.intersectsBox(box));
+  }
+  /** Bounds in the world. A crowd of copies is measured again only when copies have been moved or their number has changed. */
+  private boxOf(m: THREE.Mesh) {
+    const g = m.geometry, copies = m as unknown as THREE.InstancedMesh, posed = m as unknown as THREE.SkinnedMesh;
+    if (posed.isSkinnedMesh) {
+      if (!posed.boundingSphere) posed.computeBoundingSphere();
+      return posed.boundingSphere!.getBoundingBox(this.box).applyMatrix4(m.matrixWorld);
+    }
+    if (!g.boundingBox) g.computeBoundingBox();
+    if (!copies.isInstancedMesh) return this.box.copy(g.boundingBox!).applyMatrix4(m.matrixWorld).expandByScalar(0.5);
+    let b = this.bounds.get(m);
+    if (!b || b.of !== g || b.version !== copies.instanceMatrix.version || b.count !== copies.count) {
+      const box = new THREE.Box3(), at = new THREE.Matrix4(), one = new THREE.Box3();
+      for (let n = 0; n < copies.count; n++) { copies.getMatrixAt(n, at); box.union(one.copy(g.boundingBox!).applyMatrix4(at)); }
+      this.bounds.set(m, b = { of: g, version: copies.instanceMatrix.version, count: copies.count, box });
+    }
+    return this.box.copy(b.box).applyMatrix4(m.matrixWorld).expandByScalar(0.5);
   }
 
   private setLumps(x: number, y: number, z: number) {
@@ -784,6 +944,9 @@ export class DigView {
   }
   dispose() {
     this.reset();
+    this.showAll();
+    if (this.scene?.of.onBeforeRender === this.scene?.mine && this.scene) { this.scene.of.onBeforeRender = this.scene.before; this.scene.of.onAfterRender = this.scene.after; }
+    this.scene = null;
     this.lumps?.dispose();
     (this.lumps?.material as THREE.Material | undefined)?.dispose();
     this.rockMaterial.dispose();

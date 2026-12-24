@@ -95,3 +95,10 @@ test("gear already carried says where it is, materials and the rest say nothing"
   assert.equal(ownedNote("wpn_copper_pick", [{ id: "wpn_stone_pick", equipped: true }]), null);
   assert.equal(ownedNote("mat_fibre", [{ id: "mat_fibre", equipped: false }]), null);
 });
+
+test("armour names the next step up in the same slot", () => {
+  const worn = (id: string) => ({ zone: "over" as const, items: [{ id, equipped: true }] });
+  assert.match(nextStep("arm_stump_shield", worn("arm_stump_shield")) ?? "", /^Next, an Oak Round Shield: /);
+  assert.match(nextStep("arm_leather_head", worn("arm_leather_head")) ?? "", /^Next, an Iron Helm: /);
+  assert.equal(nextStep("arm_leather_head", { zone: "over", items: [{ id: "arm_leather_head", equipped: false }, { id: "arm_iron_head", equipped: true }] }), null);
+});

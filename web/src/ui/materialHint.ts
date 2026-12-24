@@ -136,21 +136,23 @@ export function homesteadHint(need: string, upgradable: readonly string[]): stri
 }
 
 const toolKind = (id: string) => (!ITEMS[id] ? null : ITEMS[id].moveset.includes("pick") ? "pick" : ITEMS[id].family === "axe" ? "axe" : null);
-const aan = (name: string) => `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;
+const aan = (name: string) => (name.endsWith("s") ? name : `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`);
 
 /**
  * The step after a tool you carry: what the next better one of its kind still wants, or where to make it.
- * `made` is the tool on screen; null when it is not yours, or you already carry a better one.
+ * `made` is the tool or armour on screen; null when it is not yours, or you already carry a better one.
+ * Armour climbs within its slot: helm to helm, shield to shield.
  * `locked` is the crafting list's level lock on that next recipe.
  */
 export function nextStep(made: string, seeker: Seeker, locked: (recipe: string) => string | null = () => null): string | null {
-  const kind = toolKind(made);
+  const rung = (id: string) => { const d = ITEMS[id]; return d?.kind === "armour" ? d.slot : toolKind(id); };
+  const kind = rung(made);
   if (!kind || !seeker.items.some((i) => i.id === made)) return null;
   const tier = ITEMS[made].tier;
-  if (seeker.items.some((i) => toolKind(i.id) === kind && ITEMS[i.id].tier > tier)) return null;
-  // the soulbound ones are boss rewards, not the next rung
-  const next = RECIPES.filter((r) => toolKind(r.out) === kind && ITEMS[r.out].tier > tier && !ITEMS[r.out].soulbound)
-    .sort((a, b) => ITEMS[a.out].tier - ITEMS[b.out].tier)[0];
+  if (seeker.items.some((i) => rung(i.id) === kind && ITEMS[i.id].tier > tier)) return null;
+  // the soulbound ones are boss rewards, not the next step up
+  const next = RECIPES.filter((r) => rung(r.out) === kind && ITEMS[r.out].tier > tier && !ITEMS[r.out].soulbound)
+    .sort((a, b) => ITEMS[a.out].tier - ITEMS[b.out].tier || (a.level ?? 1) - (b.level ?? 1))[0];
   if (!next) return null;
   const held = (id: string) => seeker.items.reduce((n, i) => n + (i.id === id ? i.count ?? 1 : 0), 0);
   const missing = next.inputs.find((i) => held(i.id) < i.n);

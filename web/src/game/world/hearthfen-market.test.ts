@@ -92,7 +92,8 @@ describe("the Stone Pick's slate", () => {
     assert.deepEqual(slateLines(), ["STONE PICK", "3 FLINT", "2 WOOD", "1 FIBRE"]);
     const source = readFileSync(new URL("./hearthfen-market.ts", import.meta.url), "utf8");
     assert.match(source, /recipeBoards\(chalkAt\)/);
-    assert.match(source, /slateLines\(\)\.forEach/);
+    assert.match(source, /slateLines\(bought\)\.forEach/);
+    assert.deepEqual(slateLines(true), ["STONE PICK", "3 FLINT", "2 WOOD", "FIBRE BOUGHT"]);
     // room on the sheet for the whole slate, under the seven chalk faces
     const [w, h] = source.match(/const SHEET = \{ w: (\d+), h: (\d+) \}/)!.slice(1).map(Number);
     assert.ok(w >= 146 * BOARD_FACES.length && h >= 512 + 128 + 128, `${w}x${h}`);

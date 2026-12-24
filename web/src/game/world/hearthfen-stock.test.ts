@@ -280,13 +280,27 @@ describe("buying from Corrin", () => {
   it("keeps the recipe slate's one face out, two-sided, left of the stall and off the ground", () => {
     const boards = recipeBoards(new Matrix4()).map((m) => buildBoard([0, 0, 1, 1], [0, 0], m, new Stock(), false, true));
     const faces = boards.map((b) => {
-      assert.equal(b.corners, b.fixed + 6, "one face");
+      assert.equal(b.corners, b.fixed + 12, "two faces");
       const at = b.geo.getAttribute("position") as BufferAttribute, nor = b.geo.getAttribute("normal") as BufferAttribute;
       for (let i = 0; i < b.corners; i++) assert.ok(at.getY(i) > -0.01 && at.getY(i) < 1 && at.getX(i) < -0.7, "low, and left of the middle of the counter");
       assert.ok(at.getY(b.fixed) !== at.getY(b.fixed + 1) || at.getX(b.fixed) !== at.getX(b.fixed + 1), "not folded away");
       return new Vector3(nor.getX(b.fixed), 0, nor.getZ(b.fixed)).normalize();
     });
     assert.ok(faces[0].dot(faces[1]) < -0.99, "one face each way");
+  });
+  it("turns the slate over when Corrin's fibre is bought, and back when he restocks", () => {
+    const stock = new Stock();
+    const board = buildBoard([0, 0, 1, 1], [0, 0], new Matrix4(), stock, false, true);
+    const at = board.geo.getAttribute("position") as BufferAttribute, nor = board.geo.getAttribute("normal") as BufferAttribute;
+    const out = () => [0, 1].filter((f) => { const i = board.fixed + f * 6; return at.getX(i) !== at.getX(i + 1) || at.getY(i) !== at.getY(i + 1); });
+    assert.deepEqual(out(), [0]);
+    stock.sold("mat_fibre", 1);
+    assert.equal(stock.redraw(), true);
+    board.pose(at, nor, 0);
+    assert.deepEqual(out(), [1]);
+    stock.restock();
+    board.pose(at, nor, 0);
+    assert.deepEqual(out(), [0]);
   });
   it("hangs one chalk face at a time, the one that matches", () => {
     const s = new Stock();

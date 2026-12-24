@@ -139,11 +139,11 @@ const FACE_W = 146, CHALK = [0, 512, FACE_W * BOARD_FACES.length, 128] as const;
 const CHALK_WORDS: Record<string, readonly string[]> = { mat_leather: ["LEATHER"], cons_bandage: ["BANDAGE"], mat_fibre: ["FIBRE"], wpn_stone_pick: ["STONE", "PICK"], wpn_hunting_bow: ["HUNTING", "BOW"] };
 const WANT_WORDS: Record<ReturnType<typeof wanted>, readonly string[]> = { mat_leather: ["LEATHER"], mat_copper: ["COPPER"] };
 /** The slate with the Stone Pick's makings, under the chalk strip. */
-const SLATE = [0, CHALK[1] + CHALK[3], 148, 128] as const;
-/** What the slate says, from the bench's own recipe. */
-export const slateLines = () => {
+const SLATE = [0, CHALK[1] + CHALK[3], 296, 128] as const; // two faces side by side
+/** What the slate says, from the bench's own recipe: and once Corrin's fibre has been bought today, that it has. */
+export const slateLines = (bought = false) => {
   const pick = RECIPES.find((r) => r.out === "wpn_stone_pick")!;
-  return ["STONE PICK", ...pick.inputs.map((i) => `${i.n} ${i.id.slice(4).toUpperCase()}`)];
+  return ["STONE PICK", ...pick.inputs.map((i) => (bought && i.id === "mat_fibre" ? "FIBRE BOUGHT" : `${i.n} ${i.id.slice(4).toUpperCase()}`))];
 };
 /** a plain patch of the sheet, for what is only painted by its corners */
 const WHITE = [944, 440, 64, 64] as const;
@@ -310,8 +310,8 @@ export function buildSigns(ctx: Ctx) {
   const chalkAt = frame(ctx, MARKET.stall), chalk = [chalkAt, ...postBoards(tradePost(ctx)), ...groundBoards(chalkAt)].map((on, i) =>
     buildBoard([CHALK[0] / SHEET.w, 1 - (CHALK[1] + CHALK[3]) / SHEET.h, CHALK[2] / SHEET.w, CHALK[3] / SHEET.h], dot, on, corrinStock, i === 0));
   const slates = recipeBoards(chalkAt).map((on) => buildBoard([SLATE[0] / SHEET.w, 1 - (SLATE[1] + SLATE[3]) / SHEET.h, SLATE[2] / SHEET.w, SLATE[3] / SHEET.h], dot, on, corrinStock, false, true));
-  // the slates go first: the frame below counts what moves from the end
-  parts.push(...slates.map((s) => s.geo), ...chalk.map((c) => c.geo), apples.geo);
+  const painted = [...slates, ...chalk]; // posed together, in this order: the frame below counts them from the end
+  parts.push(...painted.map((c) => c.geo), apples.geo);
   const tags = buildTags([SOLD[0] / SHEET.w, 1 - (SOLD[1] + SOLD[3]) / SHEET.h, SOLD[2] / SHEET.w, SOLD[3] / SHEET.h], frame(ctx, MARKET.stall), closingOf(ctx));
   parts.push(tags.geo); // before what hangs: the frame below counts its pieces from the end
   const sway = new Sway(hung), hanging = buildSway(hung, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h], sway);
@@ -349,8 +349,8 @@ export function buildSigns(ctx: Ctx) {
     if (corrinStock.redraw() || moved) {
       stalls.pose(at, normal, color, at.count - birds.corners - stalls.corners);
       tags.pose(at, normal, at.count - birds.corners - stalls.corners - hanging.corners - tags.corners);
-      let first = at.count - birds.corners - stalls.corners - hanging.corners - tags.corners - apples.corners - chalk.reduce((n, c) => n + c.corners, 0);
-      for (const c of chalk) { c.pose(at, normal, first); first += c.corners; }
+      let first = at.count - birds.corners - stalls.corners - hanging.corners - tags.corners - apples.corners - painted.reduce((n, c) => n + c.corners, 0);
+      for (const c of painted) { c.pose(at, normal, first); first += c.corners; }
       flock.rest(closing.done("awning") > 0 ? byNight : byDay);
     }
     last = now;
@@ -393,11 +393,14 @@ function paintSheet() {
     words.forEach((w, i) => write(g, w, mid, y + (words.length > 1 ? 74 + i * 36 : 92), size, FACE, 700, FACE_W - 22));
   });
   const [lx, ly, lw, lh] = SLATE;
-  g.fillStyle = "#6b4a2a"; g.fillRect(lx, ly, lw, lh);
-  g.fillStyle = "#25231f"; g.fillRect(lx + 7, ly + 7, lw - 14, lh - 14);
-  slateLines().forEach((line, i) => {
-    g.fillStyle = i ? "#f1ead6" : "#f2cc74";
-    write(g, line, lx + lw / 2, ly + 32 + i * 28, i ? 27 : 24, FACE, 700, lw - 18);
+  [false, true].forEach((bought, f) => {
+    const x = lx + (f * lw) / 2, w = lw / 2;
+    g.fillStyle = "#6b4a2a"; g.fillRect(x, ly, w, lh);
+    g.fillStyle = "#25231f"; g.fillRect(x + 7, ly + 7, w - 14, lh - 14);
+    slateLines(bought).forEach((line, i) => {
+      g.fillStyle = i && !line.endsWith("BOUGHT") ? "#f1ead6" : "#f2cc74";
+      write(g, line, x + w / 2, ly + 32 + i * 28, i ? 27 : 24, FACE, 700, w - 18);
+    });
   });
   const [tx, ty, tw, th] = THANK_YOU;
   g.fillStyle = "#e6d3a3"; g.fillRect(tx, ty, tw, th);

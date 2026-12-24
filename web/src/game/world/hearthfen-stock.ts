@@ -242,7 +242,7 @@ export const recipeBoards = (stall: Matrix4) => backToBack(stall, -1.4, 0.46, 2.
 /** The chalkboard, as corners of the village's signs mesh: two cords and a back, then one face per entry of
  * BOARD_FACES, all but the matching one folded away. `uv` is the painted strip, `dot` a plain white texel. */
 export function buildBoard(uv: readonly [number, number, number, number], dot: readonly [number, number], on: Matrix4, stock: Stock = corrinStock, hung = true, slate = false) {
-  const faces = slate ? [null] : BOARD_FACES; // a slate is one face, painted once and never changed
+  const faces = slate ? [null, null] : BOARD_FACES; // the slate has two: before and after his fibre is bought
   const quad = new PlaneGeometry(1, 1).toNonIndexed(), spot = quad.getAttribute("position"), tex = quad.getAttribute("uv");
   const face = new Vector3(0, 0, 1).applyMatrix3(new Matrix3().setFromMatrix4(on)), p = new Vector3();
   const position: number[] = [], normal: number[] = [], color: number[] = [], uvs: number[] = [];
@@ -276,9 +276,10 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
   geo.setAttribute("color", new Float32BufferAttribute(color, 3));
   geo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
   const pose = (at: BufferAttribute, nor: BufferAttribute, first: number) => {
-    const want = BOARD_FACES.indexOf(stock.latest() ?? (stock.wantOpen() ? "want" : null));
+    stock.sync();
+    const want = slate ? (stock.left.mat_fibre < STOCK.mat_fibre ? 1 : 0) : BOARD_FACES.indexOf(stock.latest() ?? (stock.wantOpen() ? "want" : null));
     let i = first + fixed;
-    BOARD_FACES.forEach((_, f) => {
+    faces.forEach((_, f) => {
       for (let k = 0; k < spot.count; k++, i++) {
         p.set(BOARD.x, BOARD.y, BOARD.z);
         if (f === want) p.set(BOARD.x + spot.getX(k) * BOARD.w, BOARD.y + spot.getY(k) * BOARD.h, BOARD.z);
@@ -289,7 +290,7 @@ export function buildBoard(uv: readonly [number, number, number, number], dot: r
     });
     for (const a of [at, nor]) { a.addUpdateRange((first + fixed) * 3, (i - first - fixed) * 3); a.needsUpdate = true; }
   };
-  if (!slate) pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
+  pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
   return { geo, corners: position.length / 3, fixed, pose };
 }
 

@@ -291,6 +291,9 @@ export class RemotePlayer {
   /** where the nameplate was last put, for the plates that give way to this one */
   private spot: Box | null = null;
   private static crowd = new Set<RemotePlayer>();
+  /** the off-screen marker: where it was last put, and its size, measured when its words change */
+  private cueSpot: Box | null = null;
+  private cueSize = { w: 0, h: 0, line: "" };
   private busy = 0;
   private job = "";
   /** where they were last seen down, and the seconds left of having been helped up */
@@ -754,6 +757,22 @@ export class RemotePlayer {
     return boxes;
   }
 
+  /** What a marker gives way to: every other partner's nameplate on show, and the markers of those placed before this one. */
+  private aroundCue(overlay: Element) {
+    const boxes: Box[] = [];
+    let before = true;
+    for (const p of RemotePlayer.crowd) {
+      if (p === this) {
+        before = false;
+        continue;
+      }
+      if (p.plate.parentElement !== overlay) continue;
+      if (p.spot && p.plate.style.display !== "none") boxes.push(p.spot);
+      if (before && p.cueSpot && p.cue.style.display !== "none") boxes.push(p.cueSpot);
+    }
+    return boxes;
+  }
+
   /** Shows, moves and words the marker: only for a partner outside the view and more than a few steps off. */
   private point(s: { x: number; y: number; z: number }) {
     const eye = eyeCam;
@@ -779,8 +798,21 @@ export class RemotePlayer {
     this.cue.style.borderColor = this.state.dead ? "rgba(217,83,58,.95)" : "rgba(201,160,90,.6)";
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.cue.style.transform = `translate3d(${Math.round(w * (0.5 + CUE_X * Math.sin(a)))}px, ${Math.round(h * (CUE_MID - CUE_Y * Math.cos(a)))}px, 0) translate(-50%, -50%)`;
     this.cue.style.display = "";
+    const x = Math.round(w * (0.5 + CUE_X * Math.sin(a)));
+    let y = Math.round(h * (CUE_MID - CUE_Y * Math.cos(a)));
+    const overlay = this.cue.parentElement;
+    if (overlay) {
+      RemotePlayer.crowd.add(this);
+      const z = this.cueSize;
+      if (!z.w || z.line !== line) this.cueSize = { w: this.cue.offsetWidth, h: this.cue.offsetHeight, line };
+      const { w: wide, h: tall } = this.cueSize;
+      // partners off the same way would otherwise share one spot: give way just as nameplates do
+      const now = performance.now();
+      y = plateY(x, y + tall / 2, wide, tall, bannerBox(overlay, now), this.aroundCue(overlay), hudBoxes(now)) - tall / 2;
+      this.cueSpot = { l: x - wide / 2, r: x + wide / 2, t: y - tall / 2, b: y + tall / 2 };
+    }
+    this.cue.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
   }
 
   remove() {

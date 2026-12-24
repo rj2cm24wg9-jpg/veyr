@@ -122,8 +122,8 @@ try {
   const objective = (await V("objective")).text;
   check(/Tanic/.test(objective), `the world asks for the same first step (${objective})`);
   for (const [what, x, z, says] of [["bedroll", -7.4, -11.3, /your bedroll/i], ["chest", -7.9, -15.6, /your chest/i]]) {
-    await V("teleport", x + 1, z, "over"); await settle(4);
-    await until(async () => says.test((await V("state")).prompt ?? ""), `the ${what} answers`);
+    await V("teleport", x + 1, z, "over"); await V("face", -Math.PI / 2); await settle(4);
+    await until(async () => says.test((await V("perspective")).prompt ?? ""), `the ${what} answers`);
     check(true, `the ${what} their card promised is there in Hearthfen`);
   }
   await V("renderMin", 6); await V("setHour", 11); await talkTanic();

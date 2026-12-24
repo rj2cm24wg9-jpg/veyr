@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { LAMPS, LEAVES } from "./crossing.ts";
 import { CAIRN, Ford, STONES } from "./ford.ts";
 import { River, stations, type Course } from "./river.ts";
-import { DRY, haunts, lifeGeometry, RiverLife, type Scene, SPARKS } from "./riverlife.ts";
+import { DRY, GLITTER, haunts, lifeGeometry, RiverLife, type Scene, SPARKS } from "./riverlife.ts";
 
 /** A straight ditch along +x, 1.25 m deep in the middle, its water's edge 3.2 m out. */
 const ditch = (_x: number, z: number) => Math.min(0.6, (Math.abs(z) / 3.2) * 1.25 - 1.25);
@@ -114,7 +114,7 @@ test("rain wets every stone; the sheen costs few triangles", () => {
   const { life, scene } = world();
   life.update({ ...scene, foul: 1, rain: 1 }, () => {});
   assert.ok(life.shown().wet!.every((w) => w > 0.9));
-  const drift = LEAVES * 4 + LAMPS * (38 + SPARKS * 2);
+  const drift = LEAVES * 4 + LAMPS * (38 + SPARKS * 2) + GLITTER * 6;
   assert.ok((lifeGeometry(ford).getIndex()!.count - lifeGeometry().getIndex()!.count) / 3 - drift <= 6 * 27, "six dry stones, 27 each");
 });
 

@@ -57,3 +57,26 @@ test("what it says it pays is what the quest pays", () => {
   assert.equal(fordLead({ text: "Speak to Tanic", at: south }), null, "the noticeboard has a newcomer first");
   assert.equal(fordLead({ text: "Thin the wolves", at: north })!.said, "Thin the wolves (120 XP, 25 crowns, 2 × Leather)");
 });
+
+test("what is to be gathered by the stream is shown, in the water beside it; nothing else is", () => {
+  const w = make(), bed = (_x: number, z: number) => Math.min(0.6, Math.abs(z) * 0.4 - 1.2);
+  const flint = { x: 12, z: 3.2 };
+  w.update(1, { x: 4, z: 9 }, () => ({ at: flint, said: "Gather", seek: flint }));
+  assert.deepEqual(w.seek, flint);
+  const at = w.water(flint, bed)!;
+  assert.ok(bed(at.x, at.z) < at.y - 0.15 && Math.hypot(at.x - flint.x, at.z - flint.z) < 1.8, JSON.stringify(at));
+  for (const [me, seek] of [[{ x: 4, z: 9 }, { x: 12, z: 9 }], [{ x: 4, z: 60 }, flint], [{ x: 4, z: 9 }, null]] as const) {
+    w.update(1, me, () => ({ at: flint, said: "Gather", seek }));
+    assert.equal(w.seek, null);
+  }
+});
+
+test("only work that gathers is sought: the nearest flint for a first knife, then what the marker is on", () => {
+  const node = { x: 1, z: 2 }, flint = { x: 3, z: 4 };
+  const seek = (text: string, f: typeof flint | null = flint) => fordLead({ text, at: node }, undefined, () => f)!.seek;
+  assert.equal(seek("Make an edge"), flint);
+  assert.equal(seek("Make an edge", null), null);
+  assert.equal(seek("Gather for a Stone Pick"), node);
+  assert.equal(seek("Bring Mara four copper"), node);
+  for (const t of ["Thin the wolves", "Show Tanic your knife", "Make a Stone Pick"]) assert.equal(seek(t), null, t);
+});

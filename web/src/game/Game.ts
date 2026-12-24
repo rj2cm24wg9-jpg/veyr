@@ -699,7 +699,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** the most skips this sitting, and whether a stone is about to leave the hand */
   let skimBest = 0;
   let pendingSkim = false;
-  const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low", lead: () => fordLead(objective(), (id) => isActive(quests, id)), tell: (line) => say(line) };
+  /** the nearest flint in the Giant Forest, while the bag is short of a knife's worth */
+  const nextFlint = () => countOf(items, "mat_flint") >= 2 ? null : (world?.nodes ?? []).filter((n) => n.kind === "flint" && nodeLeft(n) > 0).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0] ?? null;
+  const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low", lead: () => fordLead(objective(), (id) => isActive(quests, id), nextFlint), tell: (line) => say(line) };
   // the time of day, so that everyone on a bank sees the same leap
   const riverClock = () => (FREEZE || FIXED ? wallT() : Date.now() / 1000);
   const riverSplash = (x: number, y: number, z: number, hard: number, cue: RiverCue) => {

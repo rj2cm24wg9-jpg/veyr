@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { BURNS, Crossing } from "./crossing.ts";
 import { Ford } from "./ford.ts";
 import { type Course, River, stations } from "./river.ts";
-import { lifeGeometry, RiverLife, type Scene, SPARKS } from "./riverlife.ts";
+import { lifeGeometry, RiverLife, GLITTER, type Scene, SPARKS } from "./riverlife.ts";
 
 const ditch = (_x: number, z: number) => Math.min(0.6, (Math.abs(z) / 3.2) * 1.25 - 1.25);
 const course: Course = { pts: Array.from({ length: 61 }, (_, i) => [i, 0] as [number, number]), depth: 1.25, half: 4.2, strips: 8, speed: 1 };
@@ -120,4 +120,18 @@ test("the sparks are drawn only while it calls, on the screen of whoever it call
   const without = run(), called = run(() => ({ at: { x: 30, z: 14 }, said: "there" }));
   assert.equal(called - without, SPARKS * 2, "over the one lamp");
   assert.equal(run(), without);
+});
+
+test("light glitters by what they came for, dies down there when it is taken, and comes up by the next", () => {
+  const { river, root, shared } = world(), life = new RiverLife(root, [], river, shared as never, () => 0, ford);
+  const b = { x: 12, z: -8 }, s: Scene = { now: 0, dt: 0.1, eye: b, bodies: [b], dark: 0, foul: 0, quality: "low" };
+  const run = (secs: number, seek: { x: number; z: number } | null) => { for (let i = 0; i < secs * 10; i++) { s.now += s.dt; life.update({ ...s, lead: () => ({ at: null, said: "", seek }) }, () => {}); } return life.shown().glint; };
+  const none = (run(1, null), life.shown().tris), one = run(3, { x: 14, z: -3.2 });
+  assert.ok(one.shown === 1 && Math.abs(one.x - 14) < 0.5 && one.z > -3.2 && one.z < 0, JSON.stringify(one));
+  assert.equal(life.shown().tris - none, GLITTER * 6);
+  const mid = run(0.7, { x: 20, z: 3.2 });
+  assert.ok(mid.shown < 0.7 && Math.abs(mid.x - 14) < 0.5, "it does not slide from one to the other");
+  assert.ok(Math.abs(run(3, { x: 20, z: 3.2 }).x - 20) < 0.5);
+  assert.equal(run(2, null).shown, 0);
+  assert.equal(life.shown().tris, none);
 });

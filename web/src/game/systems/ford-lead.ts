@@ -17,9 +17,12 @@ export function payFor(objective: string, live: (quest: string) => boolean = () 
 /** A newcomer's first step is the noticeboard's to give (systems/first-loop.ts): the ford does not talk over it. */
 const FIRST = QUESTS.find((q) => q.id === "q_bell")!.steps[0].text;
 
-/** The objective as the ford tells it (engine/waymark.ts): "Thin the wolves (120 XP, 25 crowns, 2 × Leather)". */
-export function fordLead(o: { text: string; at: { x: number; z: number } | null }, live?: (quest: string) => boolean): Lead | null {
+const EDGE = QUESTS.find((q) => q.id === "q_bell")!.steps[1].text;
+
+/** The objective as the ford tells it (engine/waymark.ts): "Thin the wolves (120 XP, 25 crowns, 2 × Leather)". `flint` is the nearest, while a knife wants more. */
+export function fordLead(o: { text: string; at: { x: number; z: number } | null }, live?: (quest: string) => boolean, flint?: () => { x: number; z: number } | null): Lead | null {
   if (!o.text || o.text === FIRST) return null;
   const pay = payFor(o.text, live);
-  return { at: o.at, said: pay ? `${o.text} (${pay})` : o.text };
+  const seek = o.text === EDGE ? (flint?.() ?? null) : /^(Gather|Bring) /.test(o.text) ? o.at : null;
+  return { at: o.at, said: pay ? `${o.text} (${pay})` : o.text, seek };
 }

@@ -5,8 +5,12 @@ import { SHOPS } from "../data/shops.ts";
 import { BUYER, HALTS, reckoning, weigh } from "./seam-halts.ts";
 import { bagItemLabel } from "../../ui/bagItemLabel.ts";
 import { BOSSES } from "../data/bosses.ts";
+import { QUESTS } from "../data/quests.ts";
+import { KINGDOM_NPCS } from "./zones/kingdom_npcs.ts";
+import { MIRE_NPCS } from "./zones/mire_npcs.ts";
+import { WASTE_NPCS } from "./zones/waste_npcs.ts";
 import { gearCompare } from "../../ui/gearCompare.ts";
-import { aimOf, anvil, BLINK, booked, carried, errand, KING, known, look, ownedBy, reckoned, tradeNote, weighed, type Eye, type Sight, type Trade } from "./seam-purse.ts";
+import { aimOf, along, anvil, BLINK, booked, carried, errand, KING, known, look, ownedBy, reckoned, tradeNote, weighed, type Eye, type Sale, type Sight, type Trade, WAY } from "./seam-purse.ts";
 
 const store = new Map<string, string>();
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
@@ -15,7 +19,7 @@ const at = (o: Partial<Trade> = {}): Trade => ({ due: 0, own: 3, best: 3, ...o }
 const sight = (purse: number, shop: string | null = BUYER.name, own: number | null = 3) => ({ purse, shop, own });
 /** Comes to a counter and does those things there. */
 const visit = (t: Trade, ...seen: Sight[]) => {
-  let r: ReturnType<typeof look> = { t, eye: BLINK as Eye, got: 0 };
+  let r: ReturnType<typeof look> = { t, eye: BLINK as Eye, got: 0, paid: [] };
   const slips: (string | null)[] = [];
   for (const s of seen) { r = look(r.t, r.eye, s, 5000); slips.push(r.eye.slip && `${r.eye.slip.lead} | ${r.eye.slip.line}`); }
   return { ...r, slips };
@@ -169,6 +173,40 @@ test("the smith's steel for the sword is told, and black iron sold is no longer 
   const t = at({ own: 6, best: 6, black: 4 }), shop = (purse: number, o: Partial<Sight> = {}) => ({ ...sight(purse, BUYER.name, 6), ...o });
   assert.deepEqual(visit(t, shop(80), shop(40, { asked: 1 }), shop(0, { asked: 1 })).slips.slice(1), ["Steel 1 of 2 | You have 40. Enough for the sword's last steel", "Steel 2 of 2 | You have 0. Next: Holt's anvil"]);
   const r = visit({ ...t, due: 5 }, shop(0), shop(24, { black: 2, steel: 0 })); assert.deepEqual([r.t.black, r.slips[1]], [2, "+24 crowns | You have 24. Next: 2 more black iron"]);
+});
+
+test("black iron sold as the counter is shut is taken off the count when it is paid for, and that alone", () => {
+  const dark = (n: number, o: Partial<Sale> = {}): Sale => ({ name: "Black Iron", n, pay: n * 12, last: true, on: true, at: 0, ...o }), t = at({ own: 6, best: 6, black: 4, steel: 2, hide: true });
+  const list = (purse: number, o: Partial<Sight> = {}) => ({ ...sight(purse, BUYER.name, 6), black: 4, steel: 2, hide: true, ...o }), gone = (purse: number, ...sold: Sale[]) => ({ ...sight(purse, null, null), sold });
+  let r = look(t, BLINK, list(5)); r = look(r.t, r.eye, list(5, { sold: [dark(4)] })); assert.equal(r.t.black, 4);
+  const shut = look(r.t, r.eye, gone(5, dark(4))); assert.deepEqual([shut.t.black, shut.paid.length, shut.say], [4, 0, undefined], "not paid yet, and it may be refused");
+  const all = look(shut.t, shut.eye, gone(53, dark(4))); assert.deepEqual([all.t.black ?? 0, all.paid.length, all.say], [0, 1, "+48 crowns. Black Iron Sword: 0 of 4. Next: 4 more black iron."]);
+  assert.deepEqual([aimOf(all.t, 10)!.tally, look(all.t, all.eye, gone(53)).say], [[0, 4], undefined], "the board asks for it again, and it is told once");
+  assert.equal(look(r.t, r.eye, gone(53, dark(4))).t.black, 0, "paid in the very moment of shutting it");
+  assert.equal(look(shut.t, shut.eye, gone(40, dark(4))).t.black, 4, "other coin, too little for it"); assert.equal(look(shut.t, shut.eye, gone(17, dark(4), dark(1))).t.black, 3, "of two, the one it pays for");
+  assert.equal(look(shut.t, shut.eye, gone(65, dark(4), dark(1))).t.black, 0); const seen = look(r.t, r.eye, list(17, { black: 3, sold: [dark(1)] })); assert.deepEqual([seen.t.black, seen.paid.length], [3, 1], "in sight of the list, that is right, and it is not taken off twice");
+  assert.equal(look(seen.t, seen.eye, gone(17)).t.black, 3); assert.equal(look(shut.t, shut.eye, gone(17, { ...dark(1), on: false })).say, "+12 crowns. Black Iron Sword: 3 of 4. Next: 1 more black iron."); assert.equal(look(shut.t, shut.eye, gone(17, { ...dark(1), name: "Coal", on: false })).say, undefined, "no errand");
+  const both = look(shut.t, shut.eye, { ...gone(13, dark(4)), asked: 1 }); assert.deepEqual([both.t.black ?? 0, both.t.steel, both.got, both.paid.length], [0, 3, 1, 1], "a sale and a purchase in one moment");
+  assert.equal(look(shut.t, shut.eye, gone(17, { ...dark(1), name: "Steel Ingot" })).t.steel, 1); assert.equal(aimOf(look(shut.t, shut.eye, gone(17, { ...dark(1), name: "Leather" })).t, 10)!.foot, "Black Iron Sword: wants leather");
+});
+
+test("the Soulbreaker's board tells the road to the Grave King by the step the tracker is at", () => {
+  const legs = ["q_collar", "q_causeway", "q_keep", "q_wasteland"].map((id) => QUESTS.find((q) => q.id === id)!), named = new Map([...KINGDOM_NPCS, ...MIRE_NPCS, ...WASTE_NPCS].map((n) => [n.id, n.name]));
+  assert.deepEqual(WAY, legs.flatMap((q) => [`Speak to ${named.get(q.giver)}`, ...q.steps.map((s) => s.text)].map((what, n) => ({ quest: q.name.replace(/^The /, ""), what, n, of: q.steps.length }))), "the same road as the quests");
+  for (const q of legs) for (const s of q.steps) assert.equal(QUESTS.flatMap((x) => x.steps).filter((x) => x.text === s.text).length, 1, `${s.text}: no other quest's`);
+  const own = { own: 6, blade: true }, on = (road: number, now: string | null = null) => aimOf({ ...own, road }, 10, now)!, gate = along(0, "Open the bone gate"), g = on(gate);
+  assert.deepEqual([g.pick, g.road, g.what, g.tell, g.tally, g.foot, g.price], ["Soulbreaker", "Grave King 5 of 7", "Open the bone gate", "won in the Dead Citadel", [4, 7], "Soulbreaker: Grave King 5 of 7", 0]);
+  assert.equal(along(gate, "Follow a side road"), gate); assert.equal(along(gate, null), gate); assert.equal(along(gate, "Cross to the Black Keep"), gate, "no step back");
+  const back = along(0, "Return the collar to Elspeth"), voss = along(back, "Speak to Castellan Voss"); const v = on(voss, "Speak to Castellan Voss"); assert.deepEqual([v.tell, v.road, v.what, v.tally], ["Grave King, Dead Citadel", "Causeway 0 of 5", "Speak to Castellan Voss", [0, 5]]);
+  assert.equal(along(gate, "Speak to Mother Phem"), gate, "she has other work"); assert.equal(along(0, "Speak to Castellan Voss"), 0);
+  // whether the last of a quest is behind them, only the tracker can tell
+  const end = along(gate, "Defeat the Grave King"); assert.equal(on(end, "Defeat the Grave King").road, "Grave King 7 of 7");
+  for (const [n, now] of [[end, "Speak to Sera"], [along(0, "Defeat Finlay"), "Speak to Sera"], [voss, "Clear the Kingsroad bandits"]] as const) assert.deepEqual([on(n, now).road, on(n, now).what], [undefined, "the Dead Citadel"]);
+  const dust = on(along(gate, "The Grave King is dust")); assert.deepEqual([dust.what, dust.foot, dust.road], ["look in your bag", "Soulbreaker: the King is dust", undefined]); assert.equal(aimOf({ own: 7, road: 99 }), null);
+  const looked = known(at({ ...own, best: 6, road: WAY.length + 1 }), carried(["Fangbreaker Pickaxe, rare", "Black Iron Sword, rare"])); assert.deepEqual([looked.road, on(along(looked.road, "The Grave King is dust")).what], [WAY.length + 2, "the Dead Citadel"], "he fell before they came");
+  store.clear(); store.set("veyrmarch.trade.local", JSON.stringify({ due: 0, ...own, best: 6, road: gate })); assert.equal(errand("wpn_blackiron_sword", 1, 0, never).aim!.road, "Grave King 5 of 7", "kept with the note"); store.clear();
+  const sale: Sale = { name: "Gold Ore", n: 1, pay: 9, last: true, on: true, at: 0 };
+  assert.equal(look(at({ ...own, best: 6, road: gate }), BLINK, { ...sight(9, null, null), sold: [sale] }).say, "+9 crowns. Next: the Soulbreaker, won from the Grave King in the Dead Citadel. Grave King 5 of 7: Open the bone gate.");
 });
 
 test("looking in at the smith and leaving ends the errand, and at another's only a sale does", () => {

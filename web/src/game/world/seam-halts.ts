@@ -102,8 +102,9 @@ export type Cue = { at: number; strip: string; here: string; pick?: string; sum?
 export const WEIGH: Cue = { at: 0, strip: "Weigh haul", here: "Weigh haul here" };
 /** What the coin is for, as the boards tell it: the pick and the stop it opens, the crowns for what is still to be bought, with
  *  what that is, or none with what is to be done, and the line for the foot of that stop's own board. What is no pick opens
- *  nothing: it has the ore of that stop to be gathered, so much of so much, and its own last line and note. */
-export type Aim = { pick: string; stop: number; price: number; what: string; foot: string; tally?: [number, number]; tell?: string; note?: string };
+ *  nothing: it has the ore of that stop to be gathered, so much of so much, and its own last line and note. And what is won, not
+ *  made, has the road to it: how far along they are, in words. */
+export type Aim = { pick: string; stop: number; price: number; what: string; foot: string; tally?: [number, number]; road?: string; tell?: string; note?: string };
 /** The haul on the Lantern Room's board, for how long its lantern flares over it, and where to go when there is none to weigh. */
 export const board: { haul: Haul | null; flare: number; cue: Cue | null; aim: (Aim & { have: number | null }) | null } = { haul: null, flare: 0, cue: null, aim: null };
 
@@ -204,12 +205,12 @@ function paint() {
       g.fillStyle = "#c8902f"; g.fillRect(x, y, to(part), h);
       g.strokeStyle = "#a8843f"; g.lineWidth = 5; g.strokeRect(x, y, w, h);
       g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "#120c09"; g.fillStyle = "#fff3d6";
-      const says = `${part}${due ? ` + ${due}` : ""} of ${whole}${aim!.tally ? ` ${topOres(aim!.stop)[0]}` : ""}`;
+      const says = aim?.road && !due ? aim.road : `${part}${due ? ` + ${due}` : ""} of ${whole}${aim!.tally ? ` ${topOres(aim!.stop)[0]}` : ""}`;
       g.font = `bold 50px ${PLAIN}`; g.strokeText(says, mid, y + h / 2 + 2, w - 24); g.fillText(says, mid, y + h / 2 + 2, w - 24);
     } else word(due ? `+${crown(due)}` : aim?.foot.replace(/^.*: (.)/, (_, a: string) => a.toUpperCase()) ?? "", mid, 124, 66, 450, PLAIN);
     g.fillStyle = "#e3b95c";
     if (!aim) return word(have === null ? "for your ore" : `makes ${have + due}`, mid, 205, 54, 450, PLAIN);
-    word(aim.tally && !here ? `from the ${HALTS[aim.stop].name}` : aim.price ? `${have !== null && have + due >= aim.price ? "Buys" : "for"} ${aim.what}` : `Next: ${aim.what}`, mid, 180, 44, 456, PLAIN);
+    word(aim.tally && !aim.road && !here ? `from the ${HALTS[aim.stop].name}` : aim.price ? `${have !== null && have + due >= aim.price ? "Buys" : "for"} ${aim.what}` : `Next: ${aim.what}`, mid, 180, 44, 456, PLAIN);
     g.fillStyle = "#f2e4c4"; word(!aim.tell ? `to open the ${HALTS[aim.stop].name}` : here ? `for the ${aim.pick}` : aim.tell, mid, 224, 38, 456, PLAIN);
   };
   let aim: typeof board.aim = null;

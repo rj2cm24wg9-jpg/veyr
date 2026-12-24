@@ -149,6 +149,22 @@ test("the ring's jewel stays out at the hero's side all through a blow, tied to 
   }
 });
 
+test("an amulet's jewel shows above a mace slung on the back, and still faces the player when a heavy blow bends the hero forward", () => {
+  // the mesh is twelve links of four triangles, the two jewels, then the silk: one strap of twelve triangles, or two
+  for (const [id, silk, lowest] of [["trk_home_ruby_amulet", 72, -0.02], ["trk_home_sapphire_amulet", 36, -0.06]] as const) {
+    const geo = trinketMesh(id)!.geometry, p = geo.getAttribute("position"), n = geo.getAttribute("normal"), bent = new THREE.Matrix4().makeRotationX(0.7);
+    let low = 9, seen = 0;
+    for (let i = 144; i < p.count - silk; i += 3) {
+      const [a, b, d] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k));
+      if (a.z > 0) continue; // the jewel in front
+      low = Math.min(low, a.y, b.y, d.y);
+      seen += Math.max(0, -new THREE.Vector3().fromBufferAttribute(n, i).transformDirection(bent).z) * b.sub(a).cross(d.sub(a)).length() * 5000;
+    }
+    assert.ok(low > lowest, `${id}: the jewel reaches down to ${low.toFixed(3)} m`);
+    assert.ok(seen > 120, `${id}: ${seen.toFixed(0)} cm2 of jewel faces back when bent forward`);
+  }
+});
+
 test("an amulet's silk keeps off the quiver when the shoulders turn into a blow", () => {
   for (const id of ["trk_home_sapphire_amulet", "trk_home_ruby_amulet"]) {
     const w = new TrinketWear(), b = body(), s = skin(b);

@@ -112,13 +112,15 @@ function collar(s: Shapes, gem: P, lit: P, metal: P, rich: boolean) {
     s.quad(edge(k, 0, 12), edge(k + 1, 0, 12), edge(k + 1, 1, 0), edge(k, 1, 0), top);
   }
   // the quiver lies down the middle of the back and the bow across the right: the jewel behind hangs on the open left shoulder,
-  // its silk falling outward because the foot of the quiver slants that way
-  for (const [k, w, h] of rich ? [[0, 40, 50], [N / 2 - 1, 56, 66]] : [[0, 34, 62], [N / 2 - 1, 48, 92]]) {
-    const n = out(k), low = along(at(k), [[0, -1, 0], h + 6], [n, 6]), sides = rich && k ? 6 : 4;
+  // its silk falling outward because the foot of the quiver slants that way. It is pinned up on the links, not below them, so that
+  // the head of a mace slung on the back does not cover it
+  for (const [k, w, h] of rich ? [[0, 40, 50], [N / 2 - 1.3, 56, 66]] : [[0, 34, 62], [N / 2 - 1.3, 48, 92]]) {
+    // the one behind faces the player, not the sky: a heavy blow bends the hero well forward
+    const n = k ? unit([out(k)[0], 0.12, out(k)[2]]) : out(k), low = k ? along(at(k), [[0, -1, 0], h * 0.4], [n, 26]) : along(at(k), [[0, -1, 0], h + 6], [n, 6]), sides = rich && k ? 6 : 4;
     stone(s, low, n, sides, w * 1.3, h * 1.25, 9, metal, metal);
     stone(s, along(low, [n, 9]), n, rich && !k ? 5 : sides, w * 0.95, h * 0.95, 16, gem, lit);
     if (!k) continue;
-    const tail = (x: number, from: number, to: number, w: number) => s.strap(along(low, [[0, -1, 0], from], [n, 12]), along(low, [[1, 0, 0], x + 38], [[0, -1, 0], to], [[0, 0, -1], 46]), [1, 0, 0], w, 6, gem);
+    const tail = (x: number, from: number, to: number, w: number) => s.strap(along(low, [[0, -1, 0], from], [n, 12]), along(low, [[1, 0, 0], x + 30], [[0, -1, 0], to], [[0, 0, -1], 46]), [1, 0, 0], w, 6, gem);
     if (rich) for (const x of [-34, 34]) tail(x, h * 0.85, h + 116, 40);
     else tail(0, h * 0.85, h + 106, 30);
   }

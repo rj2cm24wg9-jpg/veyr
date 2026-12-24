@@ -517,6 +517,10 @@ async function playNewcomer() {
   await until(async () => (await page.locator(".vm-meal").count()) === 1, "supper is put to them once dressed", 30);
   await quiet(); await shot("n2-supper"); note("ok: supper once dressed", await page.locator(".vm-meal").innerText());
   await supper();
+  // eaten by day: the road ahead is the next step, and no dawn until a night has been
+  for (let i = 0; i < 30; i++) { await V("step", 4); await page.waitForTimeout(60); }
+  assert.equal(await page.evaluate(() => document.querySelector(".vm-loop b")?.textContent), "Find Cookie's Castle", "supper by day does not bring the dawn");
+  note("ok: supper by day, the castle is next"); await shot("s1-by-day");
   await fireside();
   await firstDawn();
 }

@@ -79,6 +79,7 @@ import { signReads } from "./world/hearthfen-market";
 import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { createCampMeal, type CampMeal, type MealHud } from "./world/camp-meal";
+import { nightfall } from "./systems/first-dawn.ts";
 import { mealHeld } from "./systems/meal-loop.ts";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
@@ -5984,7 +5985,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!meal || !world) return;
     const at = world.anchors.gladeCamp;
     const line = meal.tick(dt, {
-      night: isNightHour(hour),
+      night: nightfall(hour),
       key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
       full: roomFor(items, "cons_roast") < 1,
       held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),

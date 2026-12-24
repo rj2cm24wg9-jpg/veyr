@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { GameApi, Hud } from "../game/Game";
-import { RESTED_TOAST, TAKEN_MS, dawnBegins, dawnCard } from "../game/systems/first-dawn.ts";
+import { RESTED_TOAST, TAKEN_MS, dawnBegins, dawnCard, nightfall, nightPassed } from "../game/systems/first-dawn.ts";
 import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
 import { CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
 import { capLoop, capTime, castleStep, sparePiece, wornPiece } from "../game/systems/cap-loop.ts";
@@ -13,7 +13,7 @@ import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { pathLost } from "../game/systems/lost-path.ts";
 import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
-import { capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
+import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { ToyLead } from "./ToyLead";
 import "./first-loop.css";
@@ -90,9 +90,12 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const card = morning ?? errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
   const ate = hud.meal?.stage === "done";
   useEffect(() => { if (dawnBegins(dawn, ate, castleAhead)) markDawn("new"); }, [dawn, ate, castleAhead, markDawn]);
-  // slept: the board is next even if the shared clock would not move for one sleeper
-  const slept = dawn === "new" && hud.toast === RESTED_TOAST;
-  useEffect(() => { if (slept) markDawn("read"); }, [slept, markDawn]);
+  // the board is next only once a night has passed
+  const { state: seen, mark: markSeen } = useBoardRead(nightOf(who));
+  const falling = dawn === "new" && nightfall(hud.hour);
+  useEffect(() => { if (falling) markSeen("read"); }, [falling, markSeen]);
+  const woke = dawn === "new" && nightPassed({ hour: hud.hour, night: hud.night, seen: seen === "read", slept: hud.toast === RESTED_TOAST });
+  useEffect(() => { if (woke) markDawn("read"); }, [woke, markDawn]);
   useEffect(() => {
     if (dawn !== "done") return;
     const t = setTimeout(() => markDawn("over"), TAKEN_MS);

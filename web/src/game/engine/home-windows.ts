@@ -91,6 +91,19 @@ export function homeWindows<M extends THREE.Material>(mat: M): M {
   vPane = vec4(uv, step(0.99, color.r) * step(color.g, 0.01), color.b);`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec4 vPane;${TURN_GLSL}`)
+      // a leaded pane (uv past 10, look/homes.ts): small quarrels of old glass, no two alike or quite flat
+      .replace("#include <color_fragment>", `#include <color_fragment>
+  float leaded = step(5.0, vPane.x);
+  vec2 pane = vec2(vPane.x - 10.0 * leaded, vPane.y);
+  vec2 quarrel = vec2(pane.x * 3.2 + pane.y * 3.0, pane.x * 3.2 - pane.y * 3.0), edge = abs(fract(quarrel) - 0.5);
+  float blur = max(fwidth(quarrel.x), fwidth(quarrel.y));
+  float came = leaded * smoothstep(0.42 - blur, 0.46, max(edge.x, edge.y)) * clamp(1.4 - blur * 2.0, 0.0, 1.0);
+  float glassy = fract(sin(dot(floor(quarrel), vec2(12.9898, 78.233))) * 43758.5453);
+  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + leaded * (glassy - 0.25) * 1.6), vec3(0.028), came);`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor + leaded * glassy * 0.2, 0.75, came);`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+  normal = normalize(normal + leaded * (1.0 - came) * 0.14 * vec3(glassy - 0.5, fract(glassy * 7.31) - 0.5, 0.0));`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
   if (vPane.z > 0.5) {
     // emissive arrives multiplied by its intensity, and its red is full
@@ -98,12 +111,13 @@ export function homeWindows<M extends THREE.Material>(mat: M): M {
     float due = ${homeLightsAt(0)[0]} + litTurn(vPane.w) * ${(homeLightsAt(1)[0] - homeLightsAt(0)[0]).toFixed(2)};
     float on = smoothstep(due, due + ${(homeLightsAt(0)[1] - homeLightsAt(0)[0]).toFixed(2)}, lamps);
     // a flame low in the room: gold by the sill, deepening to orange under the eaves and at the sides
-    float side = abs(vPane.x - 0.5) * 2.0;
-    float near = clamp(1.0 - length(vec2(side * 0.75, vPane.y - 0.3)), 0.0, 1.0);
+    float side = abs(pane.x - 0.5) * 2.0;
+    float near = clamp(1.0 - length(vec2(side * 0.75, pane.y - 0.3)), 0.0, 1.0);
     vec3 lamp = mix(vec3(0.5, 0.11, 0.02), vec3(2.0, 0.82, 0.16), near);
     // one bar across and the lead down each quarter
-    float bar = 1.0 - 0.75 * (1.0 - step(0.045, abs(vPane.y - 0.56)));
+    float bar = 1.0 - 0.75 * (1.0 - step(0.045, abs(pane.y - 0.56)));
     bar *= 1.0 - 0.6 * (1.0 - step(0.05, abs(side - 0.5)));
+    bar = mix(bar, 1.0 - 0.85 * came, leaded);
     totalEmissiveRadiance = mix(emissive * (0.15 / max(emissive.r, 0.15)), lamp * bar, on);
   }`);
   };

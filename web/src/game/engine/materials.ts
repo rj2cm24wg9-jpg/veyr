@@ -37,7 +37,7 @@ export function makeMaterials() {
     planks: F(planksTex("warm"), 0.88, { depth: 2.8, wear: 0.7 }, { kind: "wood", scan: "boards", kit: BLOCKS }),
     planksDark: F(planksTex("dark"), 0.9, { depth: 3.4, wear: 0.8 }, { kind: "wood", scan: "boards", kit: BLOCKS, tone: 0.6 }),
     paint: R(nurseryPaintTex(), 0.86, { depth: 0.8, wear: 0.2 }),
-    wallpaper: R(wallpaperTex(), 0.94, { depth: 0.3, wear: 0.1 }),
+    wallpaper: fabric(R(wallpaperTex(), 0.94, { depth: 0.3, wear: 0.1 }), { kind: "plaster", kit: [2.5, 2.5] }), // damp has had it off the wall in places
     flagstone: F(flagstoneTex(), 0.92, { depth: 3.4, wear: 1 }, { kind: "stone", scan: "flags", kit: [3, 3], age: 0.6 }),
     flat,
     /** frames and beams: the same material as `flat`, merged apart so that they can throw shadows */

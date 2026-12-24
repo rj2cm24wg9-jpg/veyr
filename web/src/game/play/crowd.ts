@@ -5,6 +5,7 @@ import { BACK, NOON, NOON_LAST, NOON_LINES, NOON_SPREAD, PLACES, REPLY_LINES, SI
 import { DOOR_GAP, DOUSE_LINES, DUSK, EVENINGS, EVENING_LINES, HOMES, LAMP_LINES, LAST_HOME, LEAVE, LEAVE_SPREAD, MORNING_LINES, RISE, STRETCH, WAKE, WAKE_SPREAD, isEvening, isMorning, roundOf, underLamp, villageClock, wayHome, type Evening, type HomeId, type Lantern, type Pt } from "./village-dusk.ts";
 import type { DisposeLater } from "../engine/dispose";
 import type { Stop } from "./npcs";
+import { WIFE } from "../data/second-bell.ts";
 import { YardView } from "./yardView.ts";
 
 /**
@@ -116,6 +117,9 @@ type Member = {
   to: Person | null;
   /** when they may next stop for somebody they meet on the way */
   met: number;
+  /** what they answer with, and whether a neighbour and they have said good morning today */
+  back: string[];
+  greeted: boolean;
   /** seconds left of a stretch on the doorstep, or at their work */
   yawn: number;
   /** the lantern they are going to or reaching up to, and seconds left there once it burns */
@@ -197,6 +201,16 @@ const BACK_LINES = ["Back to it, then.", "That was good broth.", "No rest for so
 /** the end of the day: as they put their work down or meet on the way home, and what comes back. Plain words: no quest or story news. */
 const PART_LINES = ["That's me done.", "Enough for one day.", "Lamps are coming on. Home.", "Leave it for the morning."];
 const TILL_LINES = ["Till morning, then.", "Good night to you.", "Mind how you go.", "Sleep well."];
+
+/** whether the miner's wife, at her table by the west door, has that place or stands between it and the door */
+const inHerWay = (door: Pt, p: Pt) => [0, 0.25, 0.5, 0.75, 1].some((k) => gap(WIFE, { x: door.x + (p.x - door.x) * k, z: door.z + (p.z - door.z) * k }) < 0.75);
+
+/** hours that those with a lantern to put out are up before they need be, for a word on the step */
+const EARLIER = 0.08;
+/** the start of it: what comes back to whoever sets off for work, the first good morning to a neighbour, and what comes back to that */
+const GO_LINES = ["Mind how you go.", "I'm not far behind you.", "See you at midday.", "Go easy."];
+const GREET_LINES = ["Morning, neighbour.", "You're up early.", "Fair morning for it."];
+const GREETED_LINES = ["Morning to you.", "Same as ever.", "It'll do.", "Morning. Sleep all right?"];
 
 /** the way round the houses from one place to another, or straight there when there is none */
 const way = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boolean) => {
@@ -285,12 +299,14 @@ export class Crowd {
         heard: 0,
         eve,
         leaves: eve?.lamps ? DUSK + i * 0.02 : LEAVE - EARLY + LEAVE_SPREAD * part(5),
-        wakes: eve?.lamps ? RISE + i * 0.02 : WAKE + WAKE_SPREAD * part(9),
+        wakes: eve?.lamps ? RISE - EARLIER + i * 0.02 : WAKE + WAKE_SPREAD * part(9),
         day: "out",
         yawn: 0,
         beat: 0,
         to: null,
         met: 0,
+        back: ANSWER_LINES,
+        greeted: false,
         porch: null,
         place: (job && PLACES[job.id]) ?? null,
         late: NOON_SPREAD * part(13),
@@ -391,11 +407,11 @@ export class Crowd {
       const near = stop?.clip ? 0.08 : 0.3;
       const task = dist <= near ? stop : null;
       const busy = !!task?.clip && task.clip !== "talk";
-      if (m.answer > 0 && (m.answer -= dt) <= 0 && (m.sat || m.beat > 0)) this.say(m, m.sat ? REPLY_LINES : isEvening(hour) ? TILL_LINES : ANSWER_LINES);
+      if (m.answer > 0 && (m.answer -= dt) <= 0 && (m.sat || m.beat > 0)) this.say(m, m.sat ? REPLY_LINES : m.back);
       if (m.job && dpl < 3.6 && m.rest <= 0 && m.hail <= 0 && m.yawn <= 0 && m.beat <= 0) {
         m.rest = HAIL_REST;
         const early = isMorning(hour), late = isEvening(hour);
-        this.say(m, m.day === "noon" ? NOON_LINES : early ? (m.lamp ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
+        this.say(m, m.day === "noon" ? NOON_LINES : early ? (m.lamp && gap(p, HOMES[m.eve!.home].door) > 4 ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines);
       }
       if (seated || task?.clip === "weave") {
         // a seat is a seat: they neither get up for you nor turn round in it, and those who weave talk without getting up
@@ -463,7 +479,9 @@ export class Crowd {
           // somebody they are coming up to, not somebody they are leaving
           if (o && this.clock > o.met && Math.cos(bearing(p, o.p) - ahead) > 0.6) {
             m.met = o.met = this.clock + MEET_REST;
-            this.word(m, o, MEET_LINES);
+            if (isEvening(hour)) this.word(m, o, PART_LINES, TILL_LINES);
+            else if (isMorning(hour) && !m.greeted && !o.greeted) this.word(m, o, GREET_LINES, GREETED_LINES);
+            else this.word(m, o, MEET_LINES);
           }
         }
       } else if (m.day === "going" || m.day === "up") {
@@ -473,6 +491,7 @@ export class Crowd {
       } else if (m.job) {
         m.stuck = 0;
         const stop = m.job.stops[m.at];
+        if (!m.greeted && isMorning(hour) && stop.wait > 0 && m.hail <= 0 && dpl >= 3.6) this.greet(m, clear);
         const spell = Math.ceil((m.wait - 5) / SPELL);
         m.wait -= dt;
         if (m.wait <= 0 && m.job.stops.length > 1) this.next(m, clear);
@@ -539,7 +558,7 @@ export class Crowd {
     if (!stood && !done) return;
     // a last word to whoever is near enough to answer, or to nobody in particular
     const mate = this.near(m, CALL);
-    if (mate && !around(m.p, mate.p, clear).length) this.word(m, mate, PART_LINES);
+    if (mate && !around(m.p, mate.p, clear).length) this.word(m, mate, PART_LINES, TILL_LINES);
     else this.say(m, PART_LINES);
   }
 
@@ -608,9 +627,18 @@ export class Crowd {
     else m.yawn = STRETCH;
   }
 
+  /** at their work of a morning: good morning, once, to a neighbour in sight they have not had a word with yet */
+  private greet(m: Member, clear: (x: number, z: number) => boolean) {
+    const mate = this.near(m, CALL);
+    if (mate && mate.p !== m.to && !mate.greeted && !around(m.p, mate.p, clear).length) this.word(m, mate, GREET_LINES, GREETED_LINES);
+  }
+
   /** out and about, and free to stop: at work or between jobs, or going home, with time in hand for any lantern still to see to */
   private about(m: Member) {
-    return m.day === "out" || (m.day === "going" && !m.porch?.here && (!m.lamp || m.beat > 0 || m.lamp.due - this.hour > ((gap(m.lamp, m.p) * 1.25) / LAMP_PACE + BEAT * 1.5) / 90));
+    if (m.day === "out") return true;
+    // by the door: of an evening they are home, of a morning they are out on the step
+    if ((m.day !== "going" && m.day !== "up") || (m.porch && m.porch.here !== (m.day === "up"))) return false;
+    return !m.lamp || m.beat > 0 || (m.day === "up" ? m.lamp.out : m.lamp.due) - this.hour > ((gap(m.lamp, m.p) * 1.25) / LAMP_PACE + BEAT * 1.5) / 90;
   }
 
   /** the nearest of the others out and about who is not in the middle of anything else, or only of those stood at their place */
@@ -618,18 +646,20 @@ export class Crowd {
     let mate: Member | undefined;
     for (const o of this.members) {
       const d = gap(o.p, m.p);
-      if (o !== m && o.job && d < reach && this.about(o) && Math.max(o.hail, o.yawn, o.beat) <= 0 && (!still || (!o.path.length && Math.hypot(o.tx - o.p.x, o.tz - o.p.z) < 0.3))) { mate = o; reach = d; }
+      if (o !== m && o.job && d > 0.65 && d < reach && this.about(o) && Math.max(o.hail, o.yawn, o.beat) <= 0 && (!still || (!o.path.length && Math.hypot(o.tx - o.p.x, o.tz - o.p.z) < 0.3))) { mate = o; reach = d; }
     }
     return mate;
   }
 
   /** both stop and turn to each other: one speaks, the other answers */
-  private word(m: Member, mate: Member, lines: string[]) {
+  private word(m: Member, mate: Member, lines: string[], back = ANSWER_LINES) {
     m.beat = mate.beat = BEAT;
     m.to = mate.p;
     mate.to = m.p;
     mate.answer = 1.8;
-    this.say(m, isEvening(this.hour) ? PART_LINES : lines);
+    mate.back = back;
+    if (lines === GREET_LINES) m.greeted = mate.greeted = true;
+    this.say(m, lines);
   }
 
   private say(m: Member, lines: string[]) {
@@ -670,9 +700,10 @@ export class Crowd {
     nx /= n;
     nz /= n;
     const left = LINGER + this.rand() * 10;
-    for (const side of [1.1, -1.1, 2, -2]) for (const out of [0.2, 0.6, 1]) {
+    // beside the door, or a row further out once that is full
+    for (const row of [[0.2, 0.6, 1], [1.8]]) for (const side of [1.1, -1.1, 2, -2]) for (const out of row) {
       const x = door.x - nx * out - nz * side, z = door.z - nz * out + nx * side;
-      if (clear(x, z) && !this.members.some((o) => o !== m && o.porch && gap(o.porch, { x, z }) < 0.8)) return { x, z, nx, nz, left, here: false };
+      if (clear(x, z) && !inHerWay(door, { x, z }) && !this.members.some((o) => o !== m && o.porch && gap(o.porch, { x, z }) < 0.8)) return { x, z, nx, nz, left, here: false };
     }
     return { x: door.x - nx * 0.6, z: door.z - nz * 0.6, nx, nz, left, here: false };
   }
@@ -744,6 +775,8 @@ export class Crowd {
     if (!this.through(home)) return;
     m.day = "up";
     const { door } = HOMES[home], s = (m.porch = this.doorstep(m, clear));
+    m.greeted = false;
+    m.to = null;
     m.rest = 20; // not a word until they are out on the step
     s.left = m.eve!.lamps ? 0 : LOOK + this.rand() * 5;
     put(m.p, { x: door.x + s.nx, z: door.z + s.nz });
@@ -764,9 +797,16 @@ export class Crowd {
     s.left! -= dt;
     this.byDoor(m, dt, dpl, toPlayer);
     if (s.left! > 0 || (m.hail > 0 && !m.eve!.lamps)) return;
+    // whoever is coming out behind them, or still stretching, is given a moment: nobody goes off without a word
+    if (s.left! > -6 && this.members.some((o) => o !== m && o.eve?.home === m.eve!.home && (o.day === "in" ? o.wakes - this.hour < 2 / 90 : o.day === "up" && o.porch && (!o.porch.here || o.yawn > 0)))) return;
     m.porch = null;
-    if (dpl < 5 && !m.eve!.lamps) this.say(m, OFF_LINES);
     this.onward(m, m.p, clear);
+    // a word as they go: to a neighbour, who has one back, or else to you
+    const mate = this.about(m) ? this.near(m, CALL) : undefined;
+    if (mate && ((mate.porch && mate.eve!.home === m.eve!.home) || !around(m.p, mate.p, clear).length)) {
+      m.met = mate.met = this.clock + MEET_REST;
+      this.word(m, mate, OFF_LINES, GO_LINES);
+    } else if (dpl < 5 && !m.eve!.lamps) this.say(m, OFF_LINES);
   }
 
   /** off to work, from wherever they are */

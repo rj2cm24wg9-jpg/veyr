@@ -521,3 +521,71 @@ test("nobody finishes for the day beside a free neighbour and tells it to thin a
   }
   assert.ok(beside >= 8 && answered >= beside, `beside a neighbour ${beside}, answered ${answered}`);
 });
+
+test("the start of the day on every tier: a word as they set off, one good morning to a neighbour, each answered, and no lantern missed", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { lanternRound } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const OFF = ["Well. Work won't do itself.", "Best make a start.", "I'll be off, then. Mind how you go.", "Right. To it."], GO = ["Mind how you go.", "I'm not far behind you.", "See you at midday.", "Go easy."];
+  const GREET = ["Morning, neighbour.", "You're up early.", "Fair morning for it."], BACK = ["Morning to you.", "Same as ever.", "It'll do.", "Morning. Sleep all right?"];
+  const LAMPS = [[3.5, -18], [-1.8, -8], [3.4, 1.5], [-1.6, 13], [3.6, 22], [8, 3.5], [22, 3.2], [-6, -2]].map(([x, z]) => ({ x, z })), out = new Map(lanternRound(LAMPS).map((l) => [l.lamp as object, l.out]));
+  type M = { job?: { id: string }; day: string; beat: number; hail: number; said: string; to: object | null; porch: { here: boolean } | null; p: { x: number; z: number; clip: string } };
+  const solid = await houses(), cam = { x: 0, z: 0 };
+  for (const tier of ["low", "medium", "high"] as const) {
+    let off = 0, greeted = 0, answered = 0;
+    for (const player of [{ x: 200, z: 200 }, { x: -12.4, z: -2.6 }]) for (const seed of ["crowd-over", "a", "b"]) {
+      const c = new Crowd(new THREE.Group(), "over", [], tier, seed, () => 0, HEARTHFEN_LIFE), members = (c as unknown as { members: M[] }).members.filter((m) => m.job);
+      const live = [...LAMPS], attended = new Set<object>(), beat = new Map<M, number>(), greets = new Map<M, number>(), at = `${tier} ${seed}, you at ${player.x}`;
+      const owed = new Map<M, { t: number; by: M; back: string[]; x: number; z: number }>();
+      for (let hour = 5, t = 0; hour < 9; hour += 0.05 / 90, t += 0.05) {
+        c.update(0.05, false, true, () => 0, solid, player, cam, hour, live);
+        live.splice(0, live.length, ...LAMPS.filter((l) => hour < out.get(l)!));
+        for (const l of LAMPS) if (Math.abs(hour - out.get(l)!) < 0.2 / 90 && members.some((m) => m.p.clip === "light" && Math.hypot(m.p.x - l.x, m.p.z - l.z) < 1.2)) attended.add(l);
+        for (const m of members) {
+          if (m.beat > 4.9 && (beat.get(m) ?? 0) <= 0 && m.hail > 3.3 && (OFF.includes(m.said) || GREET.includes(m.said))) {
+            const mate = members.find((o) => o.p === m.to)!, hello = GREET.includes(m.said);
+            assert.ok(Math.hypot(mate.p.x - m.p.x, mate.p.z - m.p.z) > 0.6, `${at}: ${m.job!.id} is stood in ${mate.job!.id}`);
+            owed.set(mate, { t, by: m, back: hello ? BACK : GO, x: m.p.x, z: m.p.z });
+            if (hello) for (const o of [m, mate]) greets.set(o, (greets.get(o) ?? 0) + 1);
+            hello ? greeted++ : off++;
+          }
+          const word = owed.get(m);
+          if (word && m.hail > 3.3 && word.back.includes(m.said)) {
+            assert.ok(Math.hypot(word.by.p.x - word.x, word.by.p.z - word.z) < 0.3, `${at}: ${word.by.job!.id} walks off before the answer`);
+            owed.delete(m);
+            answered++;
+          }
+        }
+        for (const m of members) beat.set(m, m.beat);
+        for (const [m, word] of owed) assert.ok(t - word.t < 2.5, `${at}: ${m.job!.id} never answers "${word.by.said}"`);
+      }
+      for (const [m, n] of greets) assert.equal(n, 1, `${at}: ${m.job!.id} says good morning to the neighbours once`);
+      assert.ok(attended.size >= 5, `${at}: ${attended.size} of ${LAMPS.length} lanterns put out by hand`);
+      assert.ok(members.every((m) => m.day === "out"), `${at}: everybody is at work`);
+      c.dispose();
+    }
+    assert.ok(off >= 6 && greeted >= 6, `${tier}: ${off} words as they set off and ${greeted} good mornings in six mornings`);
+    assert.equal(answered, off + greeted, tier);
+  }
+});
+
+test("by the west door, morning and evening, nobody waits in the place the miner's wife has", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { WIFE } = await import("../data/second-bell.ts");
+  const THREE = await import("three");
+  type M = { job?: { id: string }; day: string; porch: { here: boolean; left: number | null } | null; p: { x: number; z: number } };
+  // the door itself is 0.84 m from her: they may brush past on the way in, not through her
+  let waited = 0;
+  for (const seed of ["crowd-over", "a"]) for (const [from, to] of [[5, 8], [18, 20.95]]) {
+    const c = new Crowd(new THREE.Group(), "over", [], "medium", seed, () => 0, HEARTHFEN_LIFE);
+    for (let hour = from; hour < to; hour += 0.1 / 90) {
+      c.update(0.1, false, true, () => 0, (x, z) => ({ x, z }), { x: 200, z: 200 }, { x: 0, z: 0 }, hour, []);
+      for (const m of (c as unknown as { members: M[] }).members) if (m.porch?.here) {
+        waited++;
+        assert.ok(Math.hypot(m.p.x - WIFE.x, m.p.z - WIFE.z) > (m.porch.left === null ? 0.6 : 0.9), `${seed} ${hour.toFixed(2)}: ${m.job!.id} is ${m.porch.left === null ? "going in through" : "stood in"} her, ${Math.hypot(m.p.x - WIFE.x, m.p.z - WIFE.z).toFixed(2)} m`);
+      }
+    }
+    c.dispose();
+  }
+  assert.ok(waited > 100);
+});

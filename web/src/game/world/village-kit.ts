@@ -20,9 +20,23 @@ export type VillageHouse = { frame: Frame; door: THREE.Vector3; base: number };
 const WOOD = 0x4a3f34;
 const bevelCache = new Map<string, THREE.BufferGeometry>();
 
-/** A deliberately shallow bevel: it catches the physical-sky light without making a costly hero mesh. */
-export function bevelledBox(w: number, h: number, d: number, bevel = 0.08) {
-  const key = `${w}|${h}|${d}|${bevel}`;
+/** Metres a texture tile covers: plaster is painted 4 m x 3 m, stone and planks 2 m x 2 m. */
+const PLASTER = [4, 3] as const, BLOCKS = [2, 2] as const;
+
+/** ExtrudeGeometry writes uv in metres, and lays its sides on their backs: lay every face upright in tiles, v counted from `foot` below. */
+function tiles(g: THREE.BufferGeometry, [tu, tv]: readonly [number, number], foot = 0) {
+  const uv = g.getAttribute("uv"), p = g.getAttribute("position"), n = g.getAttribute("normal");
+  for (let i = 0; i < uv.count; i++) {
+    const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
+    const top = ny > nx && ny > nz;
+    uv.setXY(i, (nx > nz && !top ? p.getZ(i) : p.getX(i)) / tu, (top ? p.getZ(i) : p.getY(i) + foot) / tv);
+  }
+  return g;
+}
+
+/** A deliberately shallow bevel: it catches the physical-sky light without making a costly hero mesh. `tile` is the texture's size in metres. */
+export function bevelledBox(w: number, h: number, d: number, bevel = 0.08, tile: readonly [number, number] = BLOCKS) {
+  const key = `${w}|${h}|${d}|${bevel}|${tile}`;
   const cached = bevelCache.get(key);
   if (cached) return cached.clone();
   const s = new THREE.Shape();
@@ -31,13 +45,13 @@ export function bevelledBox(w: number, h: number, d: number, bevel = 0.08) {
   s.lineTo(x, y - b); s.quadraticCurveTo(x, y, x - b, y); s.lineTo(-x + b, y);
   s.quadraticCurveTo(-x, y, -x, y - b); s.lineTo(-x, -y + b); s.quadraticCurveTo(-x, -y, -x + b, -y);
   const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bevel * 0.45, bevelThickness: bevel * 0.35, bevelSegments: 1, curveSegments: 1 });
-  g.translate(0, 0, -d / 2);
+  tiles(g.translate(0, 0, -d / 2), tile, y);
   bevelCache.set(key, g);
   return g.clone();
 }
 
 export function wallPanel(ctx: Ctx, f: Frame, w: number, h: number, d: number, y: number, stone = false) {
-  put(ctx, stone ? "stone" : "plaster", bevelledBox(w, h, d, 0.1), f, 0, y, 0, 0, 0, 0, stone ? 0xd5c7ae : 0xffffff);
+  put(ctx, stone ? "stone" : "plaster", bevelledBox(w, h, d, 0.1, stone ? BLOCKS : PLASTER), f, 0, y, 0, 0, 0, 0, stone ? 0xd5c7ae : 0xffffff);
 }
 
 export function timberFrame(ctx: Ctx, f: Frame, w: number, h: number, z: number, braces = true) {
@@ -65,7 +79,7 @@ export function roofModule(ctx: Ctx, f: Frame, w: number, d: number, top: number
 /** The triangle of wall under a roof's end, with a post up its middle. */
 export function gable(ctx: Ctx, f: Frame, x: number, d: number, top: number, rise: number) {
   const s = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, rise)]);
-  put(ctx, "plaster", new THREE.ExtrudeGeometry(s, { depth: 0.14, bevelEnabled: false }).translate(0, 0, -0.07).rotateY(Math.PI / 2), f, x, top, 0);
+  put(ctx, "plaster", tiles(new THREE.ExtrudeGeometry(s, { depth: 0.14, bevelEnabled: false }), PLASTER).translate(0, 0, -0.07).rotateY(Math.PI / 2), f, x, top, 0);
   put(ctx, "flat", boxUV(0.2, rise * 0.94, 0.16), f, x, top + rise * 0.47, 0, 0, 0, 0, WOOD, false);
   put(ctx, "flat", boxUV(0.2, 0.18, d), f, x, top, 0, 0, 0, 0, WOOD, false);
 }

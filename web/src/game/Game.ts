@@ -1579,7 +1579,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           continue;
         }
         r.plate.style.display = "";
-        r.plate.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -100%)`;
+        r.place(p.x, p.y);
         r.plate.style.opacity = String(Math.max(0.35, Math.min(1, 1.4 - dist / 40)));
         r.plate.classList.toggle("down", st.dead);
         r.plate.classList.toggle("hurt", st.hp < st.maxHp);
@@ -8399,7 +8399,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function netState(): NetPlayer {
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
-      mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0,
+      mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0, cr: codex.crafts,
       hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, kt: P.kit,
     };
   }

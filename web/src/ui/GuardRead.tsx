@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect } from "react";
 import type { Hud } from "../game/Game";
-import { guardLine, heroGuard, lightFor, noteHealth } from "../game/combat/hero-guard";
+import { guardLine, heroGuard, lightFor, noteBounty, noteHealth, noteSpoil, spoilsLine } from "../game/combat/hero-guard";
 import { type Box, keepClear } from "../game/systems/combat/struck";
 import { RIPOSTE_WINDOW } from "../game/systems/combat/riposte";
 import "./guard-read.css";
@@ -41,7 +41,10 @@ function keepHud() {
     if (e.style.visibility || !/^\+\d+ \S| \d+\/\d+$/.test(e.textContent ?? "")) continue;
     const seen = glimpsed.get(e) ?? { here: 0, away: 0 };
     glimpsed.set(e, seen);
-    if (!seen.here && !seen.away) outdate(e.textContent!);
+    if (!seen.here && !seen.away) {
+      outdate(e.textContent!);
+      noteSpoil(e.textContent!);
+    }
     if (e.getBoundingClientRect().top < innerHeight) seen.here++;
     else if (++seen.away > 1 && seen.here < 6) {
       e.style.visibility = "hidden"; // said once
@@ -91,12 +94,16 @@ function nextWords(): string {
 export function GuardRead({ hud }: { hud: Hud }) {
   heroGuard.stamina = hud.stam / (hud.maxStam || 1);
   noteHealth(hud.hp);
+  noteBounty(hud.banner);
   useLayoutEffect(keepHud); // ten times a second, with the HUD's own snapshot
   useEffect(() => () => keepClear([]), []);
   const line = guardLine(heroGuard, RIPOSTE_WINDOW);
+  const spoils = URGENT.has(line?.tone ?? "") ? null : spoilsLine();
+  if (spoils) waiting.length = 0; // it says them all
   // a blow is in the air: the stylesheet makes whatever would lie over its star or cross step back
   const cue = heroGuard.clock - heroGuard.call.at < 0.12 && <i className={`vm-cue-live ${lightFor(heroGuard)}`} hidden />;
   const since = heroGuard.clock - said.at, won = !!said.text && since >= 0 && since < SAID && !URGENT.has(line?.tone ?? "") && <em>{said.text}</em>;
+  if (spoils) return <>{cue}<div className={`vm-guard-read is-won is-spoils${(hud.prompt?.length ?? 0) > 13 ? " by-long-prompt" : ""}`} role="status"><strong>{spoils.title}</strong><span>{spoils.note}</span></div></>;
   if (!line) return won ? <>{cue}<div className="vm-guard-read is-count" role="status">{won}</div></> : cue || null;
   return (<>
     {cue}

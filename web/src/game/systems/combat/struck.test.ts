@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AWAY, FLASH_TIME, Lanes, flashLevel, keepClear, matterOf, struckLook } from "./struck.ts";
-import { guardLine, heroGuard, lightFor, noteCall, noteHealth, PARRY_WINDOW } from "../../combat/hero-guard.ts";
+import { guardLine, heroGuard, lightFor, noteBounty, noteCall, noteHealth, noteSpoil, PARRY_WINDOW, spoilsLine } from "../../combat/hero-guard.ts";
 
 test("flesh, plate and a guard are told apart", () => {
   const flesh = struckLook({ matter: matterOf("bandit") });
@@ -445,4 +445,39 @@ test("the shield's light is on for the parry window, in time for a HUD drawn ten
   heroGuard.clock += 1; noteCall("parry", 0.95); heroGuard.parryAt = heroGuard.clock;
   assert.equal(lightFor(heroGuard), "");
   heroGuard.parryAt = -99;
+});
+
+test("what a pack paid is told once, whole, when its blows have stopped", () => {
+  const wait = (s: number) => { heroGuard.clock += s; };
+  wait(100);
+  noteSpoil("+3 Wood"); // chopped: no foe paid it
+  wait(5);
+  assert.equal(spoilsLine(), null);
+  noteCall("parry", 0.9);
+  noteSpoil("Thin the Pack 1/5");
+  wait(1); noteCall("parry", 0.9); noteSpoil("Thin the Pack 2/5");
+  wait(1.2);
+  assert.equal(spoilsLine(), null, "another may yet leap");
+  wait(0.5);
+  assert.deepEqual(spoilsLine(), { title: "Foes felled", note: "Thin the Pack 2/5" });
+  wait(1); assert.ok(spoilsLine(), "it stands long enough to read");
+  wait(2.1); assert.equal(spoilsLine(), null, "and once");
+  // then the carcasses: experience first, the goods as they land
+  noteSpoil("+12 XP"); wait(0.5); noteSpoil("+1 Raw Hide"); wait(0.2); noteSpoil("+2 Raw Meat");
+  assert.equal(spoilsLine(), null, "more may be falling");
+  wait(0.6);
+  assert.deepEqual(spoilsLine(), { title: "Spoils", note: "+1 Raw Hide · +2 Raw Meat · +12 XP" });
+  noteSpoil("+12 XP"); wait(0.4); noteSpoil("+1 Raw Hide"); wait(0.1); // the next carcass: it grows where it stands
+  assert.deepEqual(spoilsLine(), { title: "Spoils", note: "+2 Raw Hide · +2 Raw Meat · +24 XP" });
+  // a third wolf comes: its star first, the reward again after it
+  noteCall("parry", 0.5);
+  assert.equal(spoilsLine(), null);
+  wait(1.6);
+  assert.equal(spoilsLine()?.title, "Spoils");
+  wait(3.1); assert.equal(spoilsLine(), null);
+  // the bounty's last foe floats no 5/5: its banner says so
+  noteCall("parry", 0.9); noteSpoil("Thin the Pack 4/5");
+  noteBounty({ title: "Bounty ready", sub: "Thin the Pack · claim it in the journal", at: 7 });
+  wait(1.6);
+  assert.equal(spoilsLine()?.note, "Thin the Pack complete");
 });

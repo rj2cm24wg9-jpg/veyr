@@ -172,3 +172,55 @@ export function guardLine(g: typeof heroGuard, window: number): GuardLine | null
   if (parried < TOLD) return { tone: "mark", title: "Parried", note, fill };
   return null;
 }
+
+/**
+ * What a fight paid, told once when the blows have stopped: its words fly by one at a time while the next foe leaps.
+ * Read from the words the game itself floats, so it can say nothing the game did not. Experience is only ever
+ * floated for a foe, and what drops from the foe lands just after it.
+ */
+const spoils = { xp: 0, goods: new Map<string, number>(), counts: new Map<string, string>(), xpAt: -99, at: -99, from: -99 };
+/** A count is this fight's if a blow was in the air this lately, and goods are a foe's this long after its experience (s). */
+const FOUGHT = 8, FALLS = 2.5;
+/** Blows must have stopped this long before it is told, and goods, or experience still waiting for its goods, have landed this long; it stands so long (s). */
+const QUIET = 1.5, DOWN = 0.5, FALLING = 1.7, STANDS = 3;
+function clearSpoils() {
+  spoils.xp = 0; spoils.goods.clear(); spoils.counts.clear();
+  spoils.xpAt = spoils.at = spoils.from = -99;
+}
+/** One word the game has just floated: "+12 XP", "+2 Bone", "Thin the Pack 2/5". */
+export function noteSpoil(text: string) {
+  const now = heroGuard.clock, got = /^\+(\d+) (.+)$/.exec(text), count = /^(\D.*) (\d+\/\d+)$/.exec(text);
+  if (spoils.at > now || (spoils.from >= 0 && now - spoils.from >= STANDS)) clearSpoils();
+  if (got?.[2] === "XP") { spoils.xp += +got[1]; spoils.xpAt = now; }
+  else if (got && now - spoils.xpAt >= 0 && now - spoils.xpAt < FALLS) spoils.goods.set(got[2], (spoils.goods.get(got[2]) ?? 0) + +got[1]);
+  else if (count && now - heroGuard.call.at < FOUGHT) spoils.counts.set(count[1], count[2]);
+  else return;
+  spoils.at = now;
+}
+/** A bounty's last foe floats no count: a banner says the bounty is ready ("Thin the Pack · claim it in the journal"). */
+export function noteBounty(banner: { title: string; sub: string; at: number } | null) {
+  if (!banner || banner.at === bountyAt) return;
+  bountyAt = banner.at;
+  if (banner.title.toLowerCase() !== "bounty ready" || heroGuard.clock - heroGuard.call.at >= FOUGHT) return;
+  spoils.counts.clear();
+  spoils.counts.set(banner.sub.split(" · ")[0], "complete");
+  spoils.at = heroGuard.clock;
+}
+let bountyAt = -1;
+
+/** The fight's reward, once it is quiet enough to read it. */
+export function spoilsLine(): { title: string; note: string } | null {
+  const now = heroGuard.clock;
+  if (spoils.at < 0 || spoils.at > now) return null;
+  if (now - heroGuard.call.at < QUIET) { spoils.from = -99; return null; } // another foe: told after it
+  if (spoils.from < 0) {
+    if (now - spoils.at < (spoils.at === spoils.xpAt ? FALLING : DOWN)) return null;
+    spoils.from = now;
+  } else spoils.from = Math.max(spoils.from, spoils.at); // more of it: the line grows where it stands
+  if (now - spoils.from >= STANDS) { clearSpoils(); return null; }
+  const goods = [...spoils.goods].map(([name, n]) => `+${n} ${name}`), rest = goods.splice(3).length;
+  return {
+    title: spoils.xp ? "Spoils" : "Foes felled",
+    note: [...goods, ...(rest ? [`${rest} more`] : []), ...(spoils.xp ? [`+${spoils.xp} XP`] : []), ...[...spoils.counts].slice(-1).map(([name, n]) => `${name} ${n}`)].join(" · "),
+  };
+}

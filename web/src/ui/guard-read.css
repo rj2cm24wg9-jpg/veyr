@@ -282,6 +282,27 @@ body:has(.vm-cue-live) .vm-banner { filter: opacity(0.15); }
   #root:has(.vm-boss) .vm-guard-read :is(span, em) { display: inline; line-height: 1.1; text-wrap: balance; }
   #root:has(.vm-boss) .vm-guard-read i { grid-column: 1 / -1; grid-row: 2; height: 3px; }
 }
+/* upright, against any other foe too: there it lay over the hero and the foe at the very moment to strike. One line, at the
+   hero's feet */
+@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
+  #root:not(:has(.vm-boss)) .vm-guard-read:not(.is-count) {
+    left: 0; right: 0; bottom: calc(253px + var(--sab)); width: fit-content; max-width: calc(100vw - 16px); min-width: 0; margin-inline: auto; transform: none;
+    box-sizing: border-box;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 2px 10px 3px;
+    white-space: normal;
+  }
+  #root:not(:has(.vm-boss)) .vm-guard-read strong { font-size: var(--fs-body); white-space: nowrap; }
+  #root:not(:has(.vm-boss)) .vm-guard-read:is(.is-open, .is-won, .is-flee) strong { font-size: var(--fs-h4); }
+  #root:not(:has(.vm-boss)) .vm-guard-read :is(span, em) { display: inline; line-height: 1.1; text-wrap: balance; }
+  #root:not(:has(.vm-boss)) .vm-guard-read i { grid-column: 1 / -1; grid-row: 2; height: 3px; }
+}
+/* on a short screen with a party it keeps left of the banner's column */
+@media (orientation: portrait) and (max-width: 600px) and (max-height: 655px) and (pointer: coarse) {
+  #root:not(:has(.vm-boss)):has(.vm-top.has-party) .vm-guard-read:not(.is-count) { left: calc(8px + var(--sal)); right: auto; margin: 0; max-width: calc(62vw + 4px); }
+}
 /* upright, it is on the boss's own plate: under it, or with a party above it, where it is clear of the hero */
 @media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
   #root:has(.vm-boss) .vm-guard-read { top: calc(268px + var(--sat)); bottom: auto; left: 0; right: 0; width: fit-content; max-width: calc(100vw - 16px); margin-inline: auto; transform: none; }

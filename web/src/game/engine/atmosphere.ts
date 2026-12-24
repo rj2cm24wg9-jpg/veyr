@@ -25,7 +25,7 @@ export type WeatherKind = "clear" | "rain" | "snow";
 
 /** Seconds (time constants) for the ground to soak in the rain, and to dry once it stops. */
 export const SOAK_S = 5;
-export const DRY_S = 50;
+export const DRY_S = 80;
 
 /**
  * How wet the ground is after `dt` seconds under `rain` (0..1). It soaks fast and dries slowly, so puddles and

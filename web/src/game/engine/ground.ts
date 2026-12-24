@@ -213,6 +213,19 @@ export const GLINT_MAX = [0.11, 0.08, 0.045] as const;
 export const TRODDEN_SNOW = 0.5;
 
 /**
+ * The trodden way once the rain has stopped: its damp patches hang on longer than the rest (`hold` scales when a spot
+ * gives up its water), with firm edges, darkened by `dark`. It is how a player sees that weather has passed.
+ */
+export const LANE = { hold: 0.4, edge: 0.12, dark: 0.34 } as const;
+
+/** How damp the trodden way still is where the puddle noise is `n`, after the rain. Mirrors the shader. */
+export function laneDampAt(n: number, wet: number): number {
+  const from = Math.max(0, Math.min(DRYING.crown, (DRYING.crown - n) * DRYING.slope)) * LANE.hold;
+  const t = Math.max(0, Math.min(1, (wet - from) / LANE.edge));
+  return t * t * (3 - 2 * t);
+}
+
+/**
  * How the ground dries: every spot lets go of its water at its own wetness, set by the noise that also places the
  * puddles (high `n` is a hollow). In full rain all of it is wet; afterwards the crowns pale first and the hollows last.
  */
@@ -229,6 +242,7 @@ const SKY_PARS = (rings: number) => `
 uniform float uGrWet; uniform float uGrRain; uniform float uGrMist; uniform float uGrTime; uniform vec2 uGrDrift; uniform float uGrSnow; uniform sampler2D uGrTracks; uniform vec2 uGrTrackAt;
 varying float vGrUp;
 float grPud = 0.0; float grRing = 0.0; float grMud = 0.0; float grPool = 0.0; float grPath = 0.0;
+float grLane = 0.0; float grSheen = 0.0; float grSpark = 0.0;
 float grHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float grNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -267,6 +281,18 @@ if (uGrWet > 0.001) {
   diffuseColor.rgb *= 1.0 - 0.22 * damp * smoothstep(level - 0.08, level, n) * flat_;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.43, 0.52), grPud);
   grN *= 1.0 - grPud;
+  // rain over: the lane itself stays dark and shining in patches, and dries out last (see laneDampAt)
+  float after = 1.0 - smoothstep(0.02, 0.3, uGrRain);
+  float held = from * ${LANE.hold};
+  grLane = smoothstep(held, held + ${LANE.edge}, uGrWet) * smoothstep(0.35, 0.8, gw.y) * flat_ * after;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(${(1 - LANE.dark).toFixed(2)}, ${(1 - LANE.dark * 1.08).toFixed(2)}, ${(1 - LANE.dark * 1.1).toFixed(2)}), grLane);
+  if (grLane > 0.01) {
+    grSheen = smoothstep(0.3, 0.85, grNoise(gu * vec2(0.9, 0.45) + 31.0)) * grLane * (1.0 - grPud);
+    // a few small round beads of water, one to a cell
+    vec2 cell = floor(gu * 2.6); float pick = grHash(cell + 5.0);
+    vec2 bead = fract(gu * 2.6) - 0.5 - (vec2(grHash(cell + 13.0), grHash(cell + 29.0)) - 0.5) * 0.6;
+    grSpark = (1.0 - smoothstep(0.04, 0.12, length(bead))) * step(0.72, pick) * grLane * smoothstep(0.1, 0.5, uGrWet);
+  }
   // drops ring open water and bare trodden path only: not a puddle's damp fringe, and no turf however muddy
   grPool = smoothstep(0.6, 0.95, grPud);
   grPath = smoothstep(0.5, 0.8, grMud) * (1.0 - smoothstep(0.08, 0.25, gw.x));
@@ -286,6 +312,8 @@ if (uGrSnow > 0.001) {
   grMud *= 1.0 - cover;
   grPool *= 1.0 - cover;
   grPath *= 1.0 - cover;
+  grSheen *= 1.0 - cover;
+  grSpark *= 1.0 - cover;
   // where thawing snow meets the earth it goes to dark slush
   diffuseColor.rgb *= 1.0 - 0.3 * uGrWet * cover * (1.0 - cover) * 4.0 * (1.0 - cover);
   // footprints: trodden snow is shaded and violet, and its sides catch the light
@@ -334,6 +362,9 @@ if (uGrWet > 0.001) {
   float spark = glint * (grPud * 0.5 * smoothstep(0.85, 1.35, grShape) + uGrWet * 0.04);
   outgoingLight += min(directionalLights[0].color * spark, vec3(${GLINT_MAX.join(", ")}));
   #endif
+  // after the rain: a warm film on the damp lane, and small points where water still lies in the grit
+  outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.095, 0.064, 0.038) + vec3(0.006, 0.004, 0.002)) * grSheen * (0.35 + 0.65 * fres);
+  outgoingLight += vec3(0.13, 0.095, 0.052) * grSpark;
   outgoingLight += (grSkyC * 1.15 + 0.045) * grRing * grPool;
   // on the mud the ring is a fainter, warmer splash
   outgoingLight += (dot(grSkyC, vec3(1.0)) * vec3(0.24, 0.2, 0.15) + vec3(0.024, 0.018, 0.011)) * grRing * grPath * (1.0 - grPool);

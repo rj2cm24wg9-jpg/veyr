@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { dampAt, DRYING, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
+import { dampAt, DRYING, LANE, laneDampAt, GLINT_MAX, groundHeights, groundLayer, groundy, splatOf, TRODDEN_SNOW } from "./ground.ts";
 
 for (const kind of ["turf", "soil", "rock"] as const) {
   test(`ground layer ${kind}: heights stay in 0..1 and the shade averages mid-grey`, () => {
@@ -70,4 +70,17 @@ test("lying snow is thinner on the trodden way, so the route reads in snow", () 
   const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>" };
   mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
   assert.ok(shader.fragmentShader.includes(`cover *= 1.0 - ${TRODDEN_SNOW} * smoothstep(0.35, 0.85, gw.y)`));
+});
+
+test("after the rain the trodden way stays damp in patches longer than the ground around it", () => {
+  for (const n of [0.25, 0.45, 0.65]) assert.ok(laneDampAt(n, 1) > 0.99, "soaked when the rain stops");
+  assert.ok(laneDampAt(0.5, 0.2) > dampAt(0.5, 0.2) + 0.5, "the lane holds what the turf has given up");
+  assert.ok(laneDampAt(0.75, 0.1) > 0.8 && laneDampAt(0.2, 0.1) === 0, "patchy: hollows are still damp where crowns have dried");
+  assert.equal(laneDampAt(0.45, 0), 0, "and it does dry");
+  assert.ok(LANE.dark > 0.2 && LANE.dark < 0.5);
+  const mat = groundy(new THREE.MeshStandardMaterial());
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>" };
+  mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  assert.ok(shader.fragmentShader.includes("1.0 - smoothstep(0.02, 0.3, uGrRain)"), "nothing of it while rain is falling");
+  assert.ok(shader.fragmentShader.includes("* grSheen"));
 });

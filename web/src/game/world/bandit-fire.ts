@@ -30,7 +30,7 @@ type Flame = Object3D & {
 };
 const isFlame = (o: Object3D): o is Flame => typeof (o as Partial<Flame>).setType === "function";
 
-/** A sack of somebody's grain: flat-footed, slumped at the belly, gathered and tied at the neck. Drawn with the tents. */
+/** A sack of somebody's grain: flat-footed, slumped at the belly, gathered and tied at the neck. Drawn with the tents. Returns the sack and its cord. */
 export function banditSack(put: typeof Put, ctx: Ctx, f: Frame, lean: number) {
   const g = new LatheGeometry([[0, 0], [0.23, 0], [0.29, 0.13], [0.27, 0.29], [0.17, 0.43], [0.06, 0.5], [0.12, 0.6]].map(([r, y]) => new Vector2(r, y)), 12);
   const p = g.getAttribute("position");
@@ -50,7 +50,9 @@ export function banditSack(put: typeof Put, ctx: Ctx, f: Frame, lean: number) {
   const cloth = new Color(0x8c7450), dirt = new Color(0x4e3f2c), out = new Color();
   tint(g, (x, y, z) => out.copy(dirt).lerp(cloth, Math.min(1, 0.25 + y * 3.2) * (y > 0.35 ? 0.8 + 0.2 * Math.cos(Math.atan2(z, x) * 6) : 1)));
   put(ctx, "flat", g, f, 0, 0, 0);
-  put(ctx, "flat", new CylinderGeometry(0.075, 0.075, 0.03, 8), f, lean * 0.25, 0.5, 0, 0, 0, 0, 0x2e241a, false);
+  const cord = new CylinderGeometry(0.075, 0.075, 0.03, 8);
+  put(ctx, "flat", cord, f, lean * 0.25, 0.5, 0, 0, 0, 0, 0x2e241a, false);
+  return [g, cord];
 }
 
 /**

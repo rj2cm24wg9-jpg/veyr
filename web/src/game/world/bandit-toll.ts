@@ -75,6 +75,8 @@ export function buildTollTable(
   back: (at: Vector3, r: number) => boolean,
   /** he has seen the two marks on the cart */
   marks: () => boolean = () => false,
+  /** he has something else to do here first (bandit-search.ts) */
+  busy: () => boolean = () => false,
 ) {
   const r = rng(77);
   for (const [z, x, tone] of [[-0.24, 0.03, 0xa08468], [0, -0.05, 0x8e7258], [0.24, 0.02, 0xa88c70]] as const) put(ctx, "planks", boxUV(1.5, 0.05, 0.225, 1, 1), f, x, TOP - 0.025, z, 0, (r() - 0.5) * 0.02, 0, tone);
@@ -143,7 +145,7 @@ export function buildTollTable(
   const me = () => env.players()[0] as (PlayerState & { regenT?: number }) | undefined;
   const may = () => {
     const p = me();
-    return !!p && !p.dead && ready && (count < left || (marks() && rung < 0)) && !((p.regenT ?? 0) > 0) && !foe(mid, TOLL.safe);
+    return !!p && !p.dead && ready && !busy() && (count < left || (marks() && rung < 0)) && !((p.regenT ?? 0) > 0) && !foe(mid, TOLL.safe);
   };
 
   const interact: ZoneInteract = {

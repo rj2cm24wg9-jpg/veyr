@@ -24,8 +24,8 @@ function make<T>(what: (put: typeof Put, ctx: Ctx, f: Frame) => T) {
 /** The table in a zone whose metal and cloth are each one mesh, as the game merges them. */
 function table() {
   const hero = { x: 0, y: 0, z: 1.2, yaw: 0, dead: false, regenT: 0 } as unknown as PlayerState & { regenT: number };
-  const bandit = { near: false, known: true, marks: false }, said: string[] = [];
-  const m = make((put, ctx, f) => buildTollTable(put, ctx, f, { players: () => [hero], say: (s) => said.push(s), audio: { clack() {}, bell() {} } }, () => bandit.near || !bandit.known, () => bandit.near, () => bandit.marks));
+  const bandit = { near: false, known: true, marks: false, busy: false }, said: string[] = [];
+  const m = make((put, ctx, f) => buildTollTable(put, ctx, f, { players: () => [hero], say: (s) => said.push(s), audio: { clack() {}, bell() {} } }, () => bandit.near || !bandit.known, () => bandit.near, () => bandit.marks, () => bandit.busy));
   const root = new Object3D(), mesh: Record<string, Mesh> = {};
   for (const key of ["metal", "flat"]) {
     mesh[key] = new Mesh(mergeGeometries(m.parts.filter((p) => p.key === key).map((p) => (p.g.index ? p.g : p.g.clone().setIndex([...Array(p.g.getAttribute("position").count).keys()]))), false)!);
@@ -189,4 +189,14 @@ test("the cart seen first: the counting comes before the finding, and says so", 
   for (let i = 0; i < 10; i++) { assert.match(c.toll.interact.label()!, /^Count the tolls/); c.toll.interact.act(); }
   assert.match(c.said.at(-1)!, /One of them bore two marks/);
   assert.equal(c.toll.interact.label(), "Find that cart on the tally");
+});
+
+test("with receipts in hand the counting waits", () => {
+  const c = table();
+  c.bandit.busy = true;
+  assert.equal(c.toll.interact.label(), null);
+  c.toll.interact.act();
+  assert.equal(c.toll.count, TOLL.counted);
+  c.bandit.busy = false;
+  assert.match(c.toll.interact.label()!, /^Count/);
 });

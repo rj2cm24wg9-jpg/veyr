@@ -18,6 +18,7 @@ import { buildTollCart, wheelTrack } from "../bandit-cart";
 import { banditCrate } from "../bandit-crate";
 import { banditGatePole, tendGate } from "../bandit-gate";
 import { buildBanditRest } from "../bandit-rest";
+import { buildCampSearch, type Hiding } from "../bandit-search";
 import { buildBanditSpit } from "../bandit-spit";
 import { BOARD, banditCoffer, buildTollTable, TOLL } from "../bandit-toll";
 import { banditTent, bed } from "../bandit-tent";
@@ -1061,7 +1062,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>, campBell: ReturnType<typeof buildTollBell>, campCart: ReturnType<typeof buildTollCart>, campGate: ReturnType<typeof tendGate>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>, campBell: ReturnType<typeof buildTollBell>, campCart: ReturnType<typeof buildTollCart>, campGate: ReturnType<typeof tendGate>, campSearch: ReturnType<typeof buildCampSearch>;
   {
     for (const [x, z, rot, w, color] of [
       [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
@@ -1093,7 +1094,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(bell.x), bell.over, 0.2);
     // the table where the road's tolls are counted, facing the fire and the way in
     const count = Math.atan2(-6.4, -2);
-    campToll = buildTollTable(put, ctx, F(98, -77.4, count), env, campFire.foe, campFire.seen, () => campCart.seen);
+    campToll = buildTollTable(put, ctx, F(98, -77.4, count), env, campFire.foe, campFire.seen, () => campCart.seen, () => campSearch.ready);
     col.box(W(98), -77.4, 1.5, 0.72, count);
     const tally = F(98, -77.4, count).at(BOARD.x, 0, BOARD.z);
     col.box(tally.x, tally.z, BOARD.wide, 0.16, count);
@@ -1107,12 +1108,14 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       col.box(W(bx), bz, 1.2, 0.8, 0.25);
       anchors.strongbox = new THREE.Vector3(W(sb.x), hL(sb.x, sb.z), sb.z);
     }
+    const hiding = { beds: [] as Hiding[] } as { beds: Hiding[]; sack: Hiding; crate: Hiding };
     for (const [x, z, how] of [[100.4, -80.2, "open"], [101.2, -79.6, "roped"], [89.4, -86.6, "ajar"]] as const) {
-      banditCrate(put, ctx, F(x, z, x), how);
+      const f = F(x, z, x), parts = banditCrate(put, ctx, f, how);
+      if (how === "ajar") hiding.crate = { f, parts };
       col.circle(W(x), z, 0.42);
     }
     for (const [x, z] of [[99.2, -86.4], [84.6, -74.2]] as const) barrel(ctx, W(x), z);
-    for (const [x, z, lean] of [[93.8, -74.2, 0.1], [90.2, -76.4, -0.24]] as const) banditSack(put, ctx, F(x, z, x * 3), lean);
+    for (const [x, z, lean] of [[93.8, -74.2, 0.1], [90.2, -76.4, -0.24]] as const) { const f = F(x, z, x * 3); hiding.sack = { f, parts: banditSack(put, ctx, f, lean) }; } // the second is the one worth a look
     // a stolen cart of quarry stone, and the stone they took as toll
     cart(ctx, W(79.8), -74.4, Math.PI / 2 + 0.35); // clear of the road, so the fire is seen from it
     campCart = buildTollCart(put, ctx, F(79.8, -74.4, Math.PI / 2 + 0.35), env, campFire.foe, campFire.seen);
@@ -1120,7 +1123,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     for (let k = 0; k < 5; k++) put(ctx, "stoneGrey", boxUV(0.9, 0.5, 0.6, 1, 1), F(103.6 + (k % 3) * 0.95, -84.6 + Math.floor(k / 3) * 0.7), 0, 0.25 + Math.floor(k / 3) * 0.5, 0, 0, k * 0.2, 0, 0xc0c0c0);
     col.box(W(104.6), -84.3, 3.0, 1.4, 0);
     // bedrolls
-    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) bed(put, ctx, F(x, z, a), 0, 0, 0, 0x6a5a48);
+    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) { const f = F(x, z, a); hiding.beds.push({ f, parts: bed(put, ctx, f, 0, 0, 0, 0x6a5a48) }); }
+    campSearch = buildCampSearch(put, ctx, new THREE.Vector3(W(91.6), 0, -79.4), hiding, F(98, -77.4, count), BOARD, env, campFire.foe, campFire.seen);
     anchors.banditCamp = new THREE.Vector3(W(CAMP.x), hL(CAMP.x, CAMP.z), CAMP.z);
   }
   // the roadside ambush on the Kingsroad: a broken cart, a lean-to
@@ -1715,6 +1719,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     campBell.tend(root, dt);
     campCart.tend(root, dt);
     campGate.tend(root, dt);
+    campSearch.tend(root, dt);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1765,7 +1770,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
-    interacts: [campRest.interact, campToll.interact, campBell.interact, campCart.interact, ...campGate.interacts],
+    interacts: [campRest.interact, campToll.interact, campBell.interact, campCart.interact, ...campGate.interacts, ...campSearch.interacts],
     update,
   };
 }

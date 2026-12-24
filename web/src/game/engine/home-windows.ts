@@ -119,10 +119,25 @@ const ease = (x: number, a: number, b: number) => {
 };
 const COLD = new THREE.Color(0x9a928a), DUSK = new THREE.Color(0xc4a096), NIGHT = new THREE.Color(0x645e86), mixed = new THREE.Color();
 
+/** how long a home's breakfast fire smokes hard after its window goes dark, in seconds */
+export const BREAKFAST = 45;
+const MORNING = new THREE.Color(0xd8cbb8);
+/** when each chimney's home got up, this morning */
+const woke = new WeakMap<object, number>();
+
+/** 1 as a home gets up (its window just dark on a morning), falling to 0 as its fire settles. */
+function breakfast(at: object, lamps: number, due: number, time: number) {
+  if (lamps > due + 0.12) woke.delete(at); // still asleep
+  else if (waking.value && lamps < due && !woke.has(at)) woke.set(at, time);
+  const since = woke.get(at);
+  return since === undefined ? 0 : Math.max(0, 1 - (time - since) / BREAKFAST);
+}
+
 /**
  * One puff from a home's chimney, or null for any other smoke (left as it was). The fire is built up
  * just before the windows light and banked again with the lamps at dawn: a thin grey thread by day, then
- * a thicker curl, warm grey at dusk and violet-grey against the night. Only the look of the puff changes;
+ * a thicker curl, warm grey at dusk and violet-grey against the night, and a full pale plume when its home
+ * gets up at dawn. Only the look of the puff changes;
  * the game emits them at the same rate from the same particles, so nothing is added to draw.
  */
 export function hearthPuff(at: object, lamps: number, time: number) {
@@ -131,11 +146,13 @@ export function hearthPuff(at: object, lamps: number, time: number) {
   const due = homeLightsAt(waking.value ? wakeTurn(turn) : turn)[0];
   const lit = ease(lamps, Math.max(0, due - 0.12), due + 0.1);
   const sway = time * 1.4 + turn * Math.PI * 2;
+  const up = breakfast(at, lamps, due, time);
+  const a = 0.12 + 0.24 * lit - 0.05 * lit * ease(lamps, 0.5, 1);
   return {
-    color: mixed.copy(COLD).lerp(DUSK, lit).lerp(NIGHT, lit * ease(lamps, 0.5, 1)).getHex(),
-    a: 0.12 + 0.24 * lit - 0.05 * lit * ease(lamps, 0.5, 1),
-    size: 0.8 + 0.3 * lit,
-    grow: 3 + 0.6 * lit,
+    color: mixed.copy(COLD).lerp(DUSK, lit).lerp(NIGHT, lit * ease(lamps, 0.5, 1)).lerp(MORNING, up).getHex(),
+    a: a + (0.44 - a) * up,
+    size: 0.8 + 0.3 * lit + 0.5 * up,
+    grow: 3 + 0.6 * lit + 1.2 * up,
     vx: 0.3 + 0.45 * lit * Math.sin(sway),
     vz: 0.15 + 0.3 * lit * Math.cos(sway),
   };

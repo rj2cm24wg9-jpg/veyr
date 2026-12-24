@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { HALO_ON, TURN_GLSL, armWaking, wakeTurn, waking, NOTICE_TURN, turnGlow, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
+import { BREAKFAST, HALO_ON, TURN_GLSL, armWaking, wakeTurn, waking, NOTICE_TURN, turnGlow, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
 
 /** the seeds of the Hearthfen houses (world/overworld.ts) */
 const HOMES = [1, 2, 3, 4, 5, 6, 8];
@@ -107,4 +107,23 @@ test("the window glass itself reads the lamp level as it is drawn", () => {
   mat.emissiveIntensity = 0.15;
   draw();
   assert.equal(waking.value, 0);
+});
+
+test("a home getting up at dawn sends out a full plume that settles", () => {
+  const chimney = {};
+  homeChimney(chimney, 5);
+  waking.value = 1;
+  const asleep = hearthPuff(chimney, 1, 0)!;
+  const up = hearthPuff(chimney, 0, 10)!;
+  assert.ok(up.a > asleep.a && up.size > asleep.size);
+  waking.value = 0; // every lamp out: the order goes back to evening, the fire is still going
+  assert.ok(hearthPuff(chimney, 0, 10 + BREAKFAST / 2)!.size > hearthPuff(chimney, 0, 10 + BREAKFAST)!.size);
+  assert.ok(hearthPuff(chimney, 0, 10 + BREAKFAST * 2)!.a < 0.13, "a thin day thread again");
+});
+
+test("no breakfast plume in the evening or for someone who joins by day", () => {
+  const chimney = {};
+  homeChimney(chimney, 6);
+  waking.value = 0;
+  assert.ok(hearthPuff(chimney, 0, 0)!.a < 0.13);
 });

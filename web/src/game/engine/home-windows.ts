@@ -7,26 +7,30 @@ import * as THREE from "three";
  * No geometry and no draw calls are added; lantern glass and every other window are left as they were.
  */
 
-/** The noticeboard's lantern takes its turn just after your own home and before any neighbour: home, then what is next. */
-export const NOTICE_TURN = 0.18;
+/**
+ * Dusk spreads outward from the noticeboard: its lantern first (turn 0), then your own window, then each neighbour
+ * by how far their door is from the board.
+ */
+export const NOTICE_TURN = 0;
+
+/** the house seed of the player's own home (world/overworld.ts) */
+export const OWN_HOME = 1;
+/** the neighbours' seeds, nearest the board first */
+const OUTWARD = [5, 3, 2, 6, 4, 8, 9];
+
+/** A lamp's place in the evening, 0 first to 1 last, from its house seed; other hamlets keep golden-ratio steps. */
+export function homeTurn(seed: number) {
+  if (seed === OWN_HOME) return 0.2;
+  const i = OUTWARD.indexOf(seed);
+  return 0.44 + 0.56 * (i < 0 ? (seed * 0.618034) % 1 : i / (OUTWARD.length - 1));
+}
 
 /** `wakeTurn` for the shaders, mixed in by the shared uniform. A negative turn (no lamp of its own) stays negative. */
 export const TURN_GLSL = `
   uniform float uWaking;
   float litTurn(float turn) {
-    return mix(turn, abs(turn - ${NOTICE_TURN}) < 0.005 ? 0.0 : 0.25 + 0.75 * turn, uWaking);
+    return turn == 0.0 ? turn : mix(turn, 0.25 + 0.75 * turn, uWaking);
   }`;
-
-/** the house seed of the player's own home (world/overworld.ts) */
-export const OWN_HOME = 1;
-
-/**
- * A home's place in the evening, 0 first to 1 last, from its house seed. Your own lamp is lit well before
- * any other, so dusk shows the way back; golden-ratio steps keep the rest spread out.
- */
-export function homeTurn(seed: number) {
-  return seed === OWN_HOME ? 0 : 0.3 + ((seed * 0.618034) % 1) * 0.7;
-}
 
 /** Which order the lamps are keeping: 0 the evening's, 1 the morning's. One uniform, shared by panes and halos. */
 export const waking = { value: 0 };
@@ -44,7 +48,7 @@ export function armWaking(lamps: number) {
  * A lamp's place in the morning, by its evening turn. A lamp goes out sooner the later its place, so the
  * neighbours darken first, your own window after them and the noticeboard's lantern last of all.
  */
-export const wakeTurn = (turn: number) => (Math.abs(turn - NOTICE_TURN) < 0.005 ? 0 : 0.25 + 0.75 * turn);
+export const wakeTurn = (turn: number) => (turn === NOTICE_TURN ? 0 : 0.25 + 0.75 * turn);
 
 /** The vertex colour that marks a home's pane: full red, no green, its turn in the blue. */
 export function homePaneColor(seed: number) {

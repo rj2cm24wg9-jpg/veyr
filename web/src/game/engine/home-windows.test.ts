@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { BREAKFAST, HALO_ON, TURN_GLSL, armWaking, wakeTurn, waking, NOTICE_TURN, turnGlow, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
 
@@ -59,11 +60,22 @@ test("your own home is alight before any neighbour has begun", () => {
   for (const seed of HOMES.filter((h) => h !== OWN_HOME)) assert.ok(homeLightsAt(homeTurn(seed))[0] > mine[1]);
 });
 
-test("the noticeboard's lantern lights after your home and ahead of every neighbour", () => {
-  const notice = homeLightsAt(NOTICE_TURN)[0];
-  assert.ok(notice > homeLightsAt(homeTurn(OWN_HOME))[0]);
-  for (const seed of HOMES.filter((h) => h !== OWN_HOME)) assert.ok(notice < homeLightsAt(homeTurn(seed))[0]);
+test("the noticeboard's lantern is fully lit before your window begins, and both before any neighbour", () => {
+  const [notice, mine] = [NOTICE_TURN, homeTurn(OWN_HOME)].map(homeLightsAt);
+  assert.ok(notice[0] < mine[0] && notice[1] <= mine[0] + 1e-9);
+  for (const seed of HOMES.filter((h) => h !== OWN_HOME)) assert.ok(homeLightsAt(homeTurn(seed))[0] > mine[1]);
   assert.equal(noticePaneColor().b, NOTICE_TURN);
+});
+
+test("the neighbours light outward from the noticeboard, by where their houses really stand", () => {
+  const village = readFileSync(new URL("../world/overworld.ts", import.meta.url), "utf8");
+  const board = readFileSync(new URL("../world/noticeboard-sight.ts", import.meta.url), "utf8").match(/BOARD = \{ x: (-?[\d.]+), z: (-?[\d.]+)/)!;
+  const houses = [...village.matchAll(/buildVillageHouse\(ctx, (-?[\d.]+), (-?[\d.]+),.*?seed: (\d+)/g)]
+    .map(([, x, z, seed]) => ({ seed: +seed, far: Math.hypot(+x - +board[1], +z - +board[2]) }))
+    .filter((h) => h.seed !== OWN_HOME)
+    .sort((a, b) => a.far - b.far);
+  assert.equal(houses.length, 7);
+  houses.forEach((h, i) => assert.ok(!i || homeTurn(h.seed) > homeTurn(houses[i - 1].seed), `house ${h.seed} is out of order`));
 });
 
 test("a halo takes its window's turn, on the same thresholds as the glass", () => {
@@ -94,7 +106,9 @@ test("the order changes only with every lamp full or every lamp out", () => {
   assert.equal(waking.value, 1);
   armWaking((0.15 - 0.15) / 1.1);
   assert.equal(waking.value, 0);
-  assert.ok(TURN_GLSL.includes(`abs(turn - ${NOTICE_TURN})`) && TURN_GLSL.includes("0.25 + 0.75 * turn"));
+  // the shaders: the lantern and anything with no turn of its own (below 0) keep their value, the rest wake as wakeTurn says
+  assert.ok(TURN_GLSL.includes("turn == 0.0 ? turn : mix(turn, 0.25 + 0.75 * turn, uWaking)"));
+  assert.ok(wakeTurn(-1) < 0);
 });
 
 test("the window glass itself reads the lamp level as it is drawn", () => {

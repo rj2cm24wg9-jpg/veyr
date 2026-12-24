@@ -137,6 +137,9 @@ try {
     await shot(p, i, "2-prize-read");
     const off = await p.page.evaluate(() => [...document.querySelectorAll(".vm-reward > *")].filter((e) => { const r = e.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth; }).map((e) => e.className));
     if (!measure) assert.deepEqual(off, [], `P${i + 1}: the whole prize is on the screen, and the button that takes it`);
+    // no word of a gift runs to the edge of its card or over it
+    const tight = await p.page.evaluate(() => [...document.querySelectorAll(".vm-reward-card")].flatMap((c) => { const box = c.getBoundingClientRect(); return [...c.querySelectorAll("b, b + span")].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); const w = r.getBoundingClientRect(); return w.left < box.left + 5 || w.right > box.right - 5 || w.bottom > box.bottom - 2; }).map((e) => e.textContent); }));
+    if (!measure) assert.deepEqual(tight, [], `P${i + 1}: every gift's words lie inside its card`);
     await p.V("press", "rewardClose");
     await until(async () => /^Level /.test(await p.page.evaluate(() => (window.__finish.at(-1).o > 0.9 ? window.__finish.at(-1).words : ""))), { timeout: 12000, every: 50 });
     await shot(p, i, "3-level");

@@ -118,8 +118,16 @@ try {
   let hole = null, tried = 0;
   for (const { at: [i, , l] } of shows.slice(0, 6)) {
     if ((await has("mat_copper")) >= 4) break;
-    await go(i - 1.2, l + 0.5); await page.keyboard.press("Digit1"); await look(Math.PI / 2, 1.2);
-    if (!tried++) { assert.match(await V("prompt"), /loose copper here/, "the ground says what shows in it"); await said(`"${await V("prompt")}"`); }
+    if (!tried++) {
+      // from whichever side no tree or stone is in the way
+      let says = "";
+      for (const a of [0, 1, 2, 3].map((q) => q * Math.PI / 2)) {
+        await go(i + 0.5 + Math.cos(a) * 1.7, l + 0.5 + Math.sin(a) * 1.7); await page.keyboard.press("Digit1"); await look(Math.atan2(-Math.cos(a), -Math.sin(a)), 1.2);
+        if (/loose copper here/.test(says = await V("prompt"))) break;
+      }
+      assert.match(says, /loose copper here/, "the ground says what shows in it");
+      await said(`"${says}"`);
+    }
     await go(i + 0.5, l + 0.5);
     const had = await has("mat_copper");
     // down onto it, then along it

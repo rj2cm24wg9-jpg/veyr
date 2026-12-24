@@ -4368,6 +4368,8 @@ html.vm-sheet-page body {
 .vm-root:has(.vm-builder) .vm-eye { left: auto; right: calc(18px + var(--sar)); }
 @media (orientation: portrait) {
   .vm-eye.vm-icon { left: calc(14px + var(--sal)); bottom: calc(236px + var(--sab)); }
+  /* over the view button and the lane where hints come up, under the messages */
+  .vm-home-entry.vm-mining { bottom: calc(418px + var(--sab)); }
   .vm-root:has(.vm-builder) .vm-eye { left: auto; bottom: calc(26px + var(--sab)); }
 }
 @media (pointer: fine) and (min-width: 900px) {

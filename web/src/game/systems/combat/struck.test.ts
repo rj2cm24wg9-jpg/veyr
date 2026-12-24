@@ -234,6 +234,38 @@ test("blows landing side by side: a new number is not taken for an older one, wh
   }
 });
 
+test("a foe's \"!\" does not slide over the HUD while the camera is swung round", () => {
+  const boxes = phone.map(([a, b, c, d]) => ({ x: (a + c) / 2, y: (b + d) / 2, w: c - a + 4, h: d - b + 12 }));
+  try {
+    keepClear(boxes);
+    for (const fps of [30, 60]) for (let x0 = 20; x0 <= 370; x0 += 25) for (let y0 = 60; y0 <= 600; y0 += 30) for (const speed of [-110, -80, -50, 50, 80, 110]) for (const rise of [-50, 0, 50]) for (const two of [false, true]) {
+      const l = new Lanes();
+      let lift = -1, far = -1, x = x0, own = y0, vx = 0, vy = 0;
+      const hidden = [0, 0];
+      for (let frame = 0; frame < 40; frame++) {
+        // still, then swung fast and easing to rest, as the camera does
+        if (frame === 10) { vx = speed; vy = rise; }
+        x += vx; own += vy; vx *= 0.8; vy *= 0.8;
+        l.begin();
+        // a second foe's, which is offered first and swings with it
+        if (two) { const to = own - 30 - l.place(x + 120, own - 30, 14, 21); far = far < 0 ? to : far + (to - far) * Math.min(1, 16 / fps); }
+        const to = own - l.place(x, own, 14, 21);
+        lift = lift < 0 ? to : lift + (to - lift) * Math.min(1, 16 / fps);
+        for (const [mx, at] of two ? [[x, own - lift], [x + 120, own - 30 - far]] : [[x, own - lift]]) {
+          if (mx < 7 || mx > 383) continue;
+          const gone = at > 664 || at < 0;
+          const n = mx === x ? 0 : 1;
+          hidden[n] = gone ? hidden[n] + 1 : 0;
+          assert.ok(hidden[n] <= 8, `from ${x0},${y0} swung ${speed},${rise} (${fps} fps, two ${two}, frame ${frame}): out of sight for ${hidden[n]} frames`);
+          if (gone) continue;
+          // the glyph itself is 8 px wide
+          for (const [a, b, c, d] of phone) assert.ok(mx + 4 <= a || mx - 4 >= c || at + 7 <= b || at - 7 >= d, `from ${x0},${y0} swung ${speed},${rise} (${fps} fps, two ${two}, frame ${frame}): the mark at ${mx.toFixed()},${at.toFixed()} is over ${[a, b, c, d]}`);
+        }
+      }
+    }
+  } finally { keepClear([]); }
+});
+
 test("every fight number and word is told from its inked edge, and has one", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const base = read("../../../styles.css"), own = read("../../../ui/guard-read.css");

@@ -101,12 +101,17 @@ const EASE = 0.26;
 export const AWAY = 1e5;
 const hits = (b: Box, x: number, y: number, w: number, h: number) => Math.abs(b.x - x) < (b.w + w) / 2 && Math.abs(b.y - y) < (b.h + h) / 2 - 0.01;
 
+/** Whether the HUD lies between `at`, where a text is drawn, and `y`, where it is to be. */
+const barred = (x: number, at: number, y: number, w: number, h: number) => Math.abs(at - y) > SLACK * 2 && hud.some((q) => hits(q, x, (at + y) / 2, w - 8, h + Math.abs(at - y) - SLACK * 2));
+
+/** A foe's "!" that moves further than this on screen in a frame, px, is being swung round by the camera. */
+const STEADY = 12;
 /** The furthest a text's own spot moves on screen in a frame, px. Several blows can land at once, and their numbers look
  * alike: for those, only a fast turn of the camera. */
 const SAME = 60;
 const SAME_NUMBER = 36;
 
-type Place = Box & { /** where it would stand if nothing were in the way */ own: number; /** moved off its own spot by the HUD */ moved: boolean; /** found again this frame */ seen: boolean; /** frames shown; -1: it has bowed out for good */ age: number; /** px above its own spot it is drawn, about: it eases there */ lift: number; /** frames its own spot has been clear while it stood away from it */ clear: number };
+type Place = Box & { /** where it would stand if nothing were in the way */ own: number; /** moved off its own spot by the HUD */ moved: boolean; /** found again this frame */ seen: boolean; /** frames shown; -1: it has bowed out for good */ age: number; /** px above its own spot it is drawn, about: it eases there */ lift: number; /** frames its own spot has been clear while it stood away from it */ clear: number; /** frames left in which the camera's swing still shows in how it is drawn */ turn: number };
 
 /** Screen places taken this frame. Offer the newest text first: later ones give way upward. */
 export class Lanes {
@@ -133,6 +138,15 @@ export class Lanes {
     }
     if (best) best.seen = true;
     return best;
+  }
+  /** A foe's "!" that the camera has swung may be any of last frame's, and is still drawn off its spot by as much as that
+   * one was. Whether it could be seen on its way to standing `lift` off its spot. */
+  private adrift(lift: number, w: number, h: number) {
+    for (let i = 0; i < this.lastN; i++) {
+      const b = this.last[i];
+      if (b.w === w && b.h === h && b.y < AWAY && b.lift >= 0 && Math.abs(b.lift - lift) > SLACK) return true;
+    }
+    return false;
   }
   /** `slack`: px a word below may press into it, the frame before that word learns to queue */
   private free(x: number, y: number, w: number, h: number, slack = 0) {
@@ -212,16 +226,18 @@ export class Lanes {
     // it eases to a new place over some frames, unless it stands below its own spot: where the HUD lies on the way it
     // is out of sight for one, and next seen where it belongs
     let lift = own - y;
-    if (small && was && was.y < AWAY && y < AWAY && was.lift >= 0) {
-      const at = own - was.lift;
-      if (Math.abs(was.y - y) > SLACK && Math.abs(at - y) > SLACK * 2 && hud.some((q) => hits(q, x, (at + y) / 2, w - 8, h + Math.abs(at - y) - SLACK * 2))) y = AWAY;
+    const swung = small && w <= MARK && !(was && Math.max(Math.abs(was.x - x), Math.abs(was.own - own)) <= STEADY);
+    const turn = swung ? SETTLED : was ? Math.max(0, was.turn - 1) : 0;
+    if (swung) { if (this.adrift(lift, w, h)) y = AWAY; }
+    else if (small && was && was.y < AWAY && y < AWAY && was.lift >= 0) {
+      if ((turn > 0 || Math.abs(was.y - y) > SLACK) && barred(x, own - was.lift, y, w, h)) y = AWAY;
       else lift = was.lift + (lift - was.lift) * EASE;
     }
     let age = was ? was.age : 0;
     if (!small && age > READ && was!.y < AWAY && away && y - was!.y > HOP) age = -1;
     if (age < 0) { y = AWAY; away = true; } else if (y < AWAY) age++;
-    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0, own: 0, moved: false, seen: false, age: 0, lift: 0, clear: 0 });
-    b.x = x; b.y = y; b.w = w; b.h = h; b.moved = away; b.seen = false; b.age = age; b.own = own; b.lift = lift; b.clear = clear;
+    const b = this.taken[this.n] ?? (this.taken[this.n] = { x: 0, y: 0, w: 0, h: 0, own: 0, moved: false, seen: false, age: 0, lift: 0, clear: 0, turn: 0 });
+    b.x = x; b.y = y; b.w = w; b.h = h; b.moved = away; b.seen = false; b.age = age; b.own = own; b.lift = lift; b.clear = clear; b.turn = turn;
     this.n++;
     return y;
   }

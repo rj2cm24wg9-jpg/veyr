@@ -413,7 +413,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const { waterAt, pathAt } = terrain;
   terrain.waterAt = (x, z) => (ford.on(x, z) ? Math.min(0.25, waterAt(x, z)) : waterAt(x, z));
   terrain.pathAt = (x, z) => (ford.on(x, z) ? 1 : pathAt(x, z));
-  const stream = new River(root, [creek, river], { x: RIVER_X - 9, z: 0, gap: 6, count: 4 }, waterNormalTex(), WATER, rawHeight, ford);
+  const stream = new River(root, [creek, river], { x: RIVER_X - 9, z: 0, gap: 6, count: 4 }, waterNormalTex(), WATER, rawHeight, ford, terrain.heightAt);
   // flint and copper lie along the creek, and reeds must not hide them
   const creekAt = (x: number, off: number): [number, number] => {
     let best: [number, number] = [x, 45];

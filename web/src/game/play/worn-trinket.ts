@@ -122,8 +122,24 @@ function collar(s: Shapes, gem: P, lit: P, metal: P, rich: boolean, plate: boole
     // the one behind faces the player, not the sky: a heavy blow bends the hero well forward
     const n = k ? unit([out(k)[0], plate ? 0.3 : 0.12, out(k)[2]]) : out(k), low = k ? along(at(k), [[0, -1, 0], h * 0.4], [n, plate ? 6 : 26]) : along(at(k), [[0, -1, 0], h + 6], [n, 6]), sides = rich && k ? 6 : 4;
     stone(s, low, n, sides, w * 1.3, h * 1.25, 9, metal, metal);
-    stone(s, along(low, [n, 9]), n, rich && !k ? 5 : sides, w * 0.95, h * 0.95, 16, gem, lit);
+    const from = s.rows.length, cut = rich && !k ? 5 : sides;
+    stone(s, along(low, [n, 9]), n, cut, w * 0.95, h * 0.95, 16, gem, lit);
+    if (plate) {
+      // the stone's back lies on its setting and is never seen: left out, it pays for the pad below. `loft` closes the two ends by turns
+      const ends = from + cut * 2 * 18;
+      s.rows = s.rows.filter((_, i) => i < ends || Math.floor((i - ends) / 18) % 2 === 1);
+    }
     if (!k) continue;
+    if (plate) {
+      // the chain has gone in to the neck and the jewel lies out on the steel: a pad of silk fills between them, or from the side it floats
+      const [a, b, t] = [lie(Math.floor(k)), lie(Math.ceil(k)), k % 1], link = [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t) as unknown as P;
+      const across = unit(cross([0, 1, 0], n)), up = cross(n, across), edge = (p: P): [P, P] => [along(p, [across, -w / 2]), along(p, [across, w / 2])];
+      const [[l0, l1], [t0, t1], [f0, f1]] = [edge(link), edge(along(low, [up, h * 0.75])), edge(along(low, [up, h * -0.75]))];
+      s.quad(l0, t0, t1, l1, enamel);
+      s.quad(l1, f1, f0, l0, enamel);
+      s.tri(l0, f0, t0, enamel);
+      s.tri(l1, t1, f1, enamel);
+    }
     const tail = (x: number, from: number, to: number, w: number) => s.strap(along(low, [[0, -1, 0], from], [n, 12]), along(low, [[1, 0, 0], x + 30], [[0, -1, 0], to], [[0, 0, -1], 46]), [1, 0, 0], w, 6, gem);
     if (rich) for (const x of [-34, 34]) tail(x, h * 0.85, h + 116, 40);
     else tail(0, h * 0.85, h + 106, 30);

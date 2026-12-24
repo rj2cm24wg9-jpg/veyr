@@ -63,3 +63,11 @@
 - Changed by `web/scripts/assets/build-minehead.py` (Blender 5.3): one wheel taken off its stand and thinned, the board's eighteen tags
   redrawn in brass, both repainted on the vertices. The headframe, mouth, winch, cable, nineteenth tag and pick board are modelled
   there. No textures.
+
+## What is left at Bram's stones
+
+- File: `over_prop_grovekept_a.glb`. Source: the bridal bouquet of "Wedding and Chapel Kit" by 3dassets.dev, in the owner's Drive
+  library as `3dassets_wedding-and-chapel-kit-glb.zip` (Drive id `1DqyRl2mCC7si9TSVCFGUdgb6btuxcqe9`).
+- Licence: CC0 1.0, as for the maker's other packs already in the register. The archive itself carries no licence file.
+- Changed by `web/scripts/assets/build-grovekept.py` (Blender 5.3): one bloom thinned and repainted on the vertices; the candles,
+  stalks, leaves, garland, belt and slate are modelled there. No textures.

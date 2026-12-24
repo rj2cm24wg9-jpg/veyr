@@ -92,6 +92,7 @@ import { FallBrush } from "./systems/fallBrush.ts";
 import { toppleTurn } from "./systems/fallClear.ts";
 import { bodyMiddle, bossOnScreen } from "./systems/fallSeen.ts";
 import { buildBirchGroves } from "./world/birch_groves";
+import { TALE } from "./systems/groveKept";
 import type { BramRoad } from "./world/bram-road";
 import type { OnwardRoad } from "./world/mine-head";
 import { nurseryLeaf } from "./systems/cookieSight.ts";
@@ -3582,6 +3583,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });
     secondBellPrompts();
     if (bramRoad) interacts.push({ ...bramRoad.board, r: 2.8, zone: "over", height: 1.6, radius: 0.7, label: () => "Read the paw board", act: () => say(bramRoad!.lines[!cookieDown() ? "dark" : worldFlags.bram ? "fallen" : "stands"]) });
+    if (bramRoad) interacts.push({ ...bramRoad.grove.told, r: 2.4, zone: "over", height: 1.6, radius: 0.7, label: () => (bramRoad!.grove.readable ? "Read Bram's stone" : null), act: () => openTalkLines(TALE.name, TALE.place, [...TALE.lines]) });
     if (onward) interacts.push(...onward.interacts(bramRoad?.picks ?? []));
     // caches beyond Hearthfen: once per character per world (the server checks you stand by it)
     for (const c of CACHE_DEFS) {
@@ -7127,7 +7129,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.gate.seal.visible = !flags.gate;
     // bell, sails, key, banners, toy blocks
     secondBell?.update(dt, { who: codexId, zone: P.zone, x: P.x, z: P.z, camX: camera.position.x, camZ: camera.position.z, hour, playing: mode === "play", cookie: cookieDown() });
-    bramRoad?.update(dt, { inside: !!online && !["title", "loading", "select", "create"].includes(mode), lit: cookieDown(), green: !!worldFlags.bram, here: P.zone === "over" && mode !== "loading", free: mode === "play" && !fallShot, owed: !!rewardDue.bram || rewardWaiting, on: online?.mining !== false, still: reducedMotion.matches, x: P.x, z: P.z, eye: camera.position });
+    bramRoad?.update(dt, { inside: !!online && !["title", "loading", "select", "create"].includes(mode), lit: cookieDown(), green: !!worldFlags.bram, here: P.zone === "over" && mode !== "loading", free: mode === "play" && !fallShot, owed: !!rewardDue.bram || rewardWaiting, on: online?.mining !== false, fight: !["dead", "dormant"].includes(bosses.get("bram")?.st ?? "dead"), still: reducedMotion.matches, x: P.x, z: P.z, eye: camera.position });
     onward?.update(dt, { here: !!online && !["title", "loading", "select", "create"].includes(mode), free: mode === "play" && !fallShot, still: reducedMotion.matches, eye: camera.position });
     if (ringT > 0) ringT -= dt;
     world.bell.rotation.x = ringT > 0 ? Math.sin(t * 7) * 0.45 * (ringT / 3) : Math.sin(t * 0.6) * 0.02;

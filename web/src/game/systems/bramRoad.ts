@@ -54,7 +54,7 @@ export const greenAt = (since: number, i: number, posts: number) => litAt(since,
 export const BOARD_LINES = {
   dark: "A bear's paw in lime wash, pointing off the road. The lantern over it is cold.",
   stands: "A bear's paw in lime wash. The lanterns go on to the old stones, where Bram keeps his watch.",
-  fallen: "A bear's paw in lime wash. It is quiet up at the old stones now, and the lanterns burn green.",
+  fallen: "A bear's paw in lime wash. It is quiet up at the old stones now, and the lanterns burn green. Somebody has been carrying roses up there.",
 } as const;
 /**
  * Whether there is anyone placed to see the first one catch: out of the castle's doorway, where the view is all wall, or

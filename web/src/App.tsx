@@ -26,6 +26,7 @@ import { Crafting } from "./ui/Crafting";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
+import { volumeSliderLabel } from "./ui/volumeSliderLabel";
 import { finishedQuestMark } from "./ui/finishedQuestMark";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
@@ -427,10 +428,11 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).map((k) => {
           const name = VOL_LABEL[k];
           const pct = Math.round(vol[k] * 100);
+          const spoken = volumeSliderLabel(name, pct);
           return (
           <label className="vm-vol" key={k}>
             <span>{name}</span>
-            <input type="range" data-vol={k} aria-label={name + " volume"} aria-valuetext={`${pct}%`} min={0} max={100} step={5} value={pct} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
+            <input type="range" data-vol={k} aria-label={name + " volume"} title={spoken} aria-valuetext={spoken} min={0} max={100} step={5} value={pct} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
           </label>
           );
         })}

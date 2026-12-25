@@ -61,13 +61,14 @@ test("settings sliders announce the value the screen shows", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   // Camera sliders show "Off" (bob 0), degrees (fov) or percent beside the
   // slider, but a screen reader heard the bare number; volume sliders show
-  // no number at all, so the bare 0-100 had no unit.
+  // no number at all, so the bare 0-100 had no unit. The spoken value now
+  // names the channel with that percent (see volumeSliderLabel).
   assert.ok(
     app.includes("aria-valuetext={shown}"),
     "camera slider does not announce its shown value",
   );
   assert.ok(
-    app.includes('aria-valuetext={`${pct}%`}'),
+    app.includes("aria-valuetext={spoken}"),
     "volume slider does not announce percent",
   );
 });
@@ -104,8 +105,11 @@ test("volume rows compute label and percent once, not per span and slider", () =
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(app.split("VOL_LABEL[k]").length - 1, 1, "volume label looked up more than once per row");
   assert.equal(app.split("Math.round(vol[k] * 100)").length - 1, 1, "volume percent computed more than once per row");
+  assert.ok(app.includes("const spoken = volumeSliderLabel(name, pct);"), "shared percent is not named with its channel");
+  assert.equal(app.split("volumeSliderLabel(").length - 1, 1, "volume phrase computed more than once per row");
   assert.ok(app.includes('aria-label={name + " volume"}'), "volume slider does not read the shared label");
-  assert.ok(app.includes("aria-valuetext={`${pct}%`}"), "volume slider does not announce the shared percent");
+  assert.ok(app.includes("aria-valuetext={spoken}"), "volume slider does not announce the shared percent");
+  assert.ok(app.includes("title={spoken}"), "volume slider hover title is not the shared percent");
 });
 
 // Settings read hud.muted and hud.musicMuted five times each per

@@ -275,3 +275,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 
 Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons. `web/public/models/shared_weapon_arrow_plain.glb`
 is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/convert_library_arrow.py`; it is the arrow seen in flight from every bow shot.
+
+## Software — qrcode-generator (MIT)
+
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence; draws the code that carries a player key from a television to a phone.

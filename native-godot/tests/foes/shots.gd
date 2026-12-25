@@ -86,6 +86,7 @@ func shot_7_fight() -> void:
 ## The land as the spawner fills it: a deer at graze, its carcass with the button's words, and the warg by night.
 func shot_8_deer() -> void:
 	main.systems.spawner.settle()
+	Tick.drop(main.systems.spawner)
 	Tick.add(main.systems.spawner, 4.0)
 	hero.global_position = Vector3(60, 0.1, 40)
 	await frames(40)
@@ -104,6 +105,9 @@ func shot_8_deer() -> void:
 
 
 func shot_9_night() -> void:
+	main.systems.spawner.settle()
+	Tick.drop(main.systems.spawner)
+	Tick.add(main.systems.spawner, 4.0)
 	Game.hour = 22.5
 	await stand(Vector3(0, 0.1, 30), Vector3.BACK, 60)
 	for s: Variant in main.systems.spawner.stands:

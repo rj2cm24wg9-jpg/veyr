@@ -85,6 +85,19 @@ recoloured by `tools/asset-pipeline/characters/fit_armour.py`. The gloves and th
 | `shared_armour_silver_a` | [valkyrie-warrior](https://mint.gg/free-3d-models/valkyrie-warrior), [female-elf-warrior](https://mint.gg/free-3d-models/female-elf-warrior), [medieval-knight-armor](https://mint.gg/free-3d-models/medieval-knight-armor) |
 | `shared_armour_gilded_a` | [fantasy-paladin-character](https://mint.gg/free-3d-models/fantasy-paladin-character) |
 
+## Five shields — Mint and Poly Haven (CC0 1.0)
+
+Not required by the licence; credited anyway. Mint's are **AI-generated models**. Repainted, given a grip that fits a fist and
+simplified by `tools/asset-pipeline/characters/shields.mjs`; the wood on the back of each is that of Poly Haven's kite.
+
+| File in `web/public/models` | Model | Held as |
+| --- | --- | --- |
+| `shared_shield_heater_iron.glb` | [Knight Heater Shield](https://mint.gg/free-3d-models/knight-heater-shield), Mint | `arm_iron_shield` |
+| `shared_shield_kite_steel.glb` | [Norman Kite Shield](https://mint.gg/free-3d-models/norman-kite-shield), Mint | `arm_steel_kite` |
+| `shared_shield_kite_silver.glb` | [Kite Shield](https://polyhaven.com/a/kite_shield), Ulan Cabanilla, Poly Haven | `arm_home_silver_shield` |
+| `shared_shield_round_oak.glb` | [Round Wooden Viking Shield](https://mint.gg/free-3d-models/round-wooden-viking-shield), Mint | `arm_oak_shield` |
+| `shared_shield_buckler_oak.glb` | [Steel Round Buckler](https://mint.gg/free-3d-models/steel-round-buckler), Mint | `arm_home_buckler` |
+
 ## 3D models — Meshy (CC BY 4.0) — WORLD-ENV-01
 
 Model created with Meshy – CC BY 4.0 License

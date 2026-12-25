@@ -80,6 +80,26 @@ export async function readPeopleFile(file: string): Promise<PeopleFile> {
   };
 }
 
+/**
+ * The pictures of a shipped file that say of themselves the wrong thing. A KTX2 picture is marked as colour (sRGB) or as plain numbers,
+ * and the graphics card believes it: a bump picture marked as colour leans every surface away from the light, which comes out nearly black.
+ */
+export function wronglyMarked(file: string): string[] {
+  type Slot = { index: number } | undefined;
+  const buf = readFileSync(MODELS + file), length = buf.readUInt32LE(12), g = JSON.parse(buf.toString("utf8", 20, 20 + length)), wrong: string[] = [];
+  for (const m of g.materials ?? []) {
+    const pbr = m.pbrMetallicRoughness ?? {}, slots: [string, Slot, number][] = [["colour", pbr.baseColorTexture, 2], ["glow", m.emissiveTexture, 2], ["shine", pbr.metallicRoughnessTexture, 1], ["bumps", m.normalTexture, 1], ["shade", m.occlusionTexture, 1]];
+    for (const [what, slot, mark] of slots) {
+      const source = slot && g.textures[slot.index].extensions?.KHR_texture_basisu?.source;
+      if (source === undefined) continue;
+      // the data format descriptor of the picture: its third word holds the transfer function, 1 linear and 2 sRGB
+      const at = 28 + length + (g.bufferViews[g.images[source].bufferView].byteOffset ?? 0), says = buf[at + buf.readUInt32LE(at + 48) + 14];
+      if (says !== mark) wrong.push(`${file} ${m.name ?? ""}: ${what} is marked ${says}, not ${mark}`);
+    }
+  }
+  return wrong;
+}
+
 /** The points of a part in metres, as one of the five wears it: `shift` is the number of their shift (people.ts adds it up the same way). */
 export function placed(p: FilePart, shift = -1): Float64Array {
   const by = p.shifts[shift];

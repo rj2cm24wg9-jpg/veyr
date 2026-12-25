@@ -6,10 +6,11 @@ import * as THREE from "three";
 import { CAST, type PersonId } from "../../src/game/cast";
 import { lookToHuman, type Look } from "../../src/game/look";
 import { dress, peopleLoading, type Dressed } from "../../src/game/engine/people";
+import { setModelRenderer } from "../../src/game/engine/models";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type Rig } from "../../src/game/engine/rig";
 import { SteedBody } from "../../src/game/play/steed";
 import { RIDER_HIP } from "../../src/game/data/steed";
-import { weaponModel } from "../../src/game/play/weapons";
+import { GLB_HELD, weaponModel } from "../../src/game/play/weapons";
 
 type Cell = {
   who?: PersonId; look?: Partial<Look>; code?: string; light?: boolean;
@@ -24,6 +25,7 @@ const canvas = document.getElementById("c") as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.setPixelRatio(1);
+setModelRenderer(renderer);
 
 // a warm low sun, a cool sky and a dim image light, about as strong as the game's
 const scene = new THREE.Scene();
@@ -42,12 +44,19 @@ const floor = new THREE.Mesh(new THREE.CircleGeometry(1.1, 40).rotateX(-Math.PI 
 scene.add(floor);
 const red = new THREE.MeshBasicMaterial({ color: 0xff0000 }), green = new THREE.MeshBasicMaterial({ color: 0x00ff00, side: THREE.DoubleSide });
 
+/** A held item once its file, if it has one, has taken the place of the code-built stand-in. */
+async function held(id: string) {
+  const g = weaponModel(id), first = g.children[0];
+  if (GLB_HELD[id] || id === "shield") for (let i = 0; i < 200 && g.children[0] === first; i++) await new Promise((r) => setTimeout(r, 25));
+  return g;
+}
+
 async function one(c: Cell, light: boolean) {
   const look = { ...CAST[c.who ?? "hallam"], ...c.look } as Look;
   const rig: Rig = buildRealisticHuman(lookToHuman(look));
-  if (c.weapon) rig.sockets[c.style === "bow" ? "gripL" : "gripR"].add(weaponModel(c.weapon));
+  if (c.weapon) rig.sockets[c.style === "bow" ? "gripL" : "gripR"].add(await held(c.weapon));
   const skin = (await dress(rig, look, c.code ?? "-----", c.light ?? light)) as Dressed;
-  if (c.shield) { const s = weaponModel(c.shield); s.rotation.set(0, Math.PI / 2, 0); s.position.set(0.06, 0.05, -0.1); (skin.holder("foreL") ?? rig.bones.foreL).add(s); }
+  if (c.shield) { const s = await held(c.shield); s.rotation.set(0, Math.PI / 2, 0); s.position.set(0.06, 0.05, -0.1); (skin.holder("foreL") ?? rig.bones.foreL).add(s); }
   const poser = new Poser(rig);
   const pose = { t: 1.2, move: c.ride ? 0 : c.move ?? 0, phase: c.phase ?? 0, action: c.action ?? "none", at: c.at ?? 0, block: c.block ?? false, armed: !!c.weapon, style: c.style } as Parameters<typeof poseHuman>[1];
   skin.ride = !!c.ride;

@@ -113,6 +113,8 @@ export class PersonSkin {
   /** balls that fill the body, for whoever rolls, lies or kneels */
   private touch: { i: number; r: number; at: THREE.Vector3 }[] = [];
   private breath = 0;
+  /** how much further out a shield hangs for what is worn on the left arm, metres: carried at the side, and raised */
+  private slack: [number, number] = [0, 0];
   private over = 0;
   private rise = 0;
 
@@ -244,6 +246,32 @@ export class PersonSkin {
       m.frustumCulled = true;
       this.root.add(m);
     }
+    this.slack = this.straps(meshes);
+  }
+
+  /** A shield is strapped over whatever is on the arm: reads off the meshes how far plates and sleeves stand out round the elbow. */
+  private straps(meshes: THREE.SkinnedMesh[]): [number, number] {
+    const { frame, k } = this, { upper, fore, a: length } = this.arm[0], unit = Math.cbrt(Math.abs(frame.inverses[0].determinant()));
+    const way = (d: Drive, x: number, y: number) => new THREE.Vector3(x, y, 0).applyQuaternion(_q.copy(d.turn).invert());
+    const sides = [upper, fore].map((d) => ({ i: d.i, out: way(d, 1, 0), up: way(d, 0, 1), most: 0 }));
+    for (const { geometry: g } of meshes) {
+      const { position: p, skinIndex: j, skinWeight: w } = g.attributes, seen = new Uint8Array(p.count), index = g.index!;
+      for (let t = 0; t < index.count; t++) {
+        const v = index.getX(t);
+        if (seen[v]++) continue;
+        for (const s of sides) {
+          let on = 0;
+          for (let c = 0; c < 4; c++) if (j.getComponent(v, c) === s.i) on += w.getComponent(v, c);
+          if (on < 0.5) continue;
+          _v.fromBufferAttribute(p, v).multiplyScalar(unit).sub(frame.at[s.i]);
+          // a shield reaches a hand's breadth above the elbow
+          if (s.i === fore.i || _v.dot(s.up) * k < 0.2 - length) s.most = Math.max(s.most, _v.dot(s.out) * k);
+        }
+      }
+    }
+    // its board is six centimetres from the arm's middle as it is
+    const [above, below] = sides.map((s) => Math.max(0, s.most - 0.06));
+    return [Math.max(above, below), below];
   }
 
   private holds(side: "L" | "R") {
@@ -658,12 +686,12 @@ export class PersonSkin {
     }
   }
 
-  /** A raised shield stands upright on the middle of the forearm, whichever way that lies. `_v` is where the forearm's things hang. */
+  /** A raised shield stands upright on the middle of the forearm, whichever way that lies. `_v` is where the forearm's things hang: further out over thick sleeves. */
   private strap(d: Drive) {
     const k = smooth(0, 1, this.fade.shield);
-    if (!k) return;
     // the board's face is the forearm's outer side; its things are placed 5 cm up and 10 cm across from the elbow
-    _e.set(1, 0, 0).applyQuaternion(d.now);
+    _v.addScaledVector(_e.set(1, 0, 0).applyQuaternion(d.now), lerp(this.slack[0], this.slack[1], k));
+    if (!k) return;
     _d.copy(UP).addScaledVector(_e, -_e.y).normalize();
     _q.setFromRotationMatrix(_m.makeBasis(_e, _d, _s.crossVectors(_e, _d)));
     _a.set(0, -0.17, 0).applyQuaternion(d.now).addScaledVector(_d, -0.05).addScaledVector(_s, 0.1);

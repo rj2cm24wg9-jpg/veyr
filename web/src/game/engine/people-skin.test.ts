@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { PersonSkin, type Frame } from "./people-skin.ts";
+import { SLOT_SECTIONS, SUITS } from "./people-cut.ts";
 import { readPeopleFile, type PeopleFile } from "./people-files.ts";
 import { FISTS, RIDER_HIP } from "../data/steed.ts";
 import { advanceHumanGait, strideAmp } from "./procedural-locomotion.ts";
@@ -138,6 +139,34 @@ for (const who of WHO) test(`${who}: a raised shield faces ahead, before the che
     assert.ok(off < 35, `${off.toFixed(0)} degrees aside`);
     assert.ok(Math.abs(at.x) < 0.2 && at.z > 0.25, `held at ${at.toArray()}`);
     assert.ok(at.y + 0.3 > p.joint("Head").y - 0.08 && at.y < p.joint("Head").y, `the rim is at ${at.y + 0.3}, the chin at ${p.joint("Head").y}`);
+  }
+});
+
+for (const { id } of Object.values(SUITS)) test(`${id}: no plate of the shield arm comes through the board, carried, on the move or raised`, async () => {
+  const suit = (await readPeopleFile(`shared_armour_${id}_a.glb`)).parts[0], sleeves = [...SLOT_SECTIONS[1], ...SLOT_SECTIONS[2]] as number[];
+  for (const who of WHO) {
+    const p = person(who, { blade: true, shield: true }), shift = suit.shifts[suit.shiftNames.indexOf(who)], index: number[] = [];
+    for (let t = 0; t < suit.index.length; t += 3) if (sleeves.includes(suit.section[suit.index[t]])) index.push(...suit.index.subarray(t, t + 3));
+    const g = new THREE.BufferGeometry().setIndex(index).setAttribute("position", new THREE.Float32BufferAttribute(Float32Array.from(suit.position, (v, i) => v + shift[i]), 3));
+    g.setAttribute("skinIndex", new THREE.BufferAttribute(suit.joints, 4)).setAttribute("skinWeight", new THREE.BufferAttribute(suit.weights, 4, true));
+    const mesh = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial()), points = [...new Set(index)], v = new THREE.Vector3(), into = new THREE.Matrix4();
+    p.skin.put([mesh]);
+    let most = -1;
+    for (const over of [{}, { move: 0.5 }, { move: 1 }, { block: true }]) for (let i = 0, phase = 0; i < 60; i++) {
+      phase = advanceHumanGait(phase, (over.move ?? 0) * 4.2, false, DT);
+      p.step({ ...over, phase, plant: strideAmp((over.move ?? 0) * 4.2, false) });
+      if (i < 40 || i % 5) continue;
+      p.rig.group.updateMatrixWorld(true);
+      p.skin.skeleton.update();
+      into.copy(p.shield.matrixWorld).invert();
+      for (const n of points) {
+        mesh.getVertexPosition(n, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(into);
+        // what lies behind the smallest of the boards
+        if (Math.hypot(v.x, v.y) < 0.2) most = Math.max(most, v.z);
+      }
+    }
+    if (process.env.SHOW) console.log(id, who, "the arm reaches", (most * 100).toFixed(1), "cm towards the board");
+    assert.ok(most < 0.02, `${who}: the arm is ${(most * 100).toFixed(1)} cm through the board`);
   }
 });
 

@@ -8,8 +8,8 @@ import { statSync } from "node:fs";
 import sharp from "sharp";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from "@gltf-transform/extensions";
-import { encodeToKTX2 } from "ktx2-encoder";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
+import { ktx } from "./ktx.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const [src, stem] = process.argv.slice(2), kind = arg("kind", "armour");
@@ -224,10 +224,4 @@ async function grey(bytes, { uv, sec, index }) {
   const mean = Object.fromEntries(Object.keys(sum).map((s) => [s, sum[s] / count[s]])), all = Object.values(sum).reduce((a, b) => a + b, 0) / Object.values(count).reduce((a, b) => a + b, 0);
   for (let i = 0; i < W * H; i++) data.fill(Math.max(0, Math.min(255, Math.round(srgb(Math.min(1, (lum[i] / (mean[owner[i]] ?? all)) * HAIR_GREY))))), i * 4, i * 4 + 3);
   return sharp(data, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
-}
-
-async function ktx(bytes, size, { colour, uastc }) {
-  const imageDecoder = async (b) => { const { data, info } = await sharp(b).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: new Uint8Array(data), width: info.width, height: info.height }; };
-  const png = await sharp(bytes).resize(size, size, { kernel: "lanczos3" }).png().toBuffer();
-  return encodeToKTX2(new Uint8Array(png), { isUASTC: uastc, generateMipmap: true, isSetKTX2SRGBTransferFunc: colour, isPerceptual: colour, qualityLevel: 230, compressionLevel: 2, needSupercompression: uastc, enableRDO: uastc, rdoQualityLevel: 1.4, imageDecoder });
 }

@@ -88,3 +88,22 @@ export function vertexPbr<T extends THREE.Material>(mat: T): T {
   mat.customProgramCacheKey = () => "vertex-pbr";
   return mat;
 }
+
+/**
+ * Metal mirrors what is about it, and out of doors that is mostly blue sky: steel read as blue paint. These lines, for after
+ * `lights_fragment_maps`, leave what it mirrors its light and take most of its colour. `metal` is GLSL, 0 to 1.
+ */
+export const greySky = (metal: string) => /* glsl */ `
+	radiance = mix( radiance, dot( radiance, vec3( 0.3, 0.59, 0.11 ) ) * vec3( 1.03, 1.0, 0.95 ), 0.85 * ${metal} );
+	iblIrradiance = mix( iblIrradiance, vec3( dot( iblIrradiance, vec3( 0.3, 0.59, 0.11 ) ) ), 0.85 * ${metal} );
+`;
+/** The same for a material as it comes from its file or from `vertexPbr`: blades and hafts in a hand. */
+export function steelNotBlue<T extends THREE.Material>(mat: T): T {
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    before.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>" + greySky("metalnessFactor"));
+  };
+  mat.customProgramCacheKey = () => key + "-grey-sky";
+  return mat;
+}

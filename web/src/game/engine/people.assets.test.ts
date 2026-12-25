@@ -5,7 +5,7 @@ import { PEOPLE } from "../cast.ts";
 import { ITEMS } from "../content.ts";
 import { suitCode } from "../play/wardrobe.ts";
 import { BODY, SLOT_SECTIONS, SUITS, cutFor } from "./people-cut.ts";
-import { Shell, placed, readPeopleFile, type FilePart, type PeopleFile } from "./people-files.ts";
+import { Shell, placed, readPeopleFile, wronglyMarked, type FilePart, type PeopleFile } from "./people-files.ts";
 
 /** The order the shifts are stored in; people.ts picks one by its place, so a file in another order dresses everyone wrongly. */
 const FITS = ["hallam", "edric", "aldric", "corin", "isolde"], SETS = Object.values(SUITS), GRID = 12288;
@@ -47,6 +47,10 @@ test("near and far are one person: their joints rest in the same places", () => 
     const far = people.find((g) => g.file === f.file.replace(".glb", "_lod1.glb"))!;
     f.at.forEach((p, j) => p.forEach((v, c) => assert.ok(Math.abs(v - far.at[j][c]) < 1e-4, `${f.file} ${f.joints[j]}`)));
   }
+});
+
+test("colours are marked as colours, and shine and bumps as numbers", () => {
+  for (const f of [...people, ...suits]) assert.deepEqual(wronglyMarked(f.file), []);
 });
 
 test("every suit carries five shapes, in the order the game reads them", () => {

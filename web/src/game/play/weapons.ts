@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
-import { vertexPbr } from "../engine/surface.ts";
+import { steelNotBlue, vertexPbr } from "../engine/surface.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 import { thornMaul } from "./thorn-maul.ts";
 import { heartwoodHatchet } from "./heartwood-hatchet.ts";
@@ -12,7 +12,7 @@ import { homeAxe, homeBlade, homeSpear } from "./home-arms.ts";
 import { addTierTool } from "./tier-tools.ts";
 
 /** One draw per weapon: steel, brass, wood and hide keep their own shine through a per-vertex attribute. */
-const heldMat = vertexPbr(new THREE.MeshStandardMaterial({ vertexColors: true }));
+const heldMat = steelNotBlue(vertexPbr(new THREE.MeshStandardMaterial({ vertexColors: true })));
 
 /** Held-item models. Built along +y from the grip; the hand socket turns +y forward. */
 
@@ -40,9 +40,9 @@ function blade(len: number, w: number, color: number, shininess = 70) {
   return mesh(g, phong(color, shininess));
 }
 
-/** What other players are told about a shield: 1 wood, 2 iron, 3 steel, 4 grave iron (any non-zero still reads as "has a shield"). */
-const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"];
-export const shieldCode = (id: string | undefined) => (id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
+/** What other players are told about a shield: its place in this list, 1 for a plain wooden one. Any number still means a shield, also to a game that does not know it yet. */
+const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield", "arm_home_silver_shield", "arm_oak_shield", "arm_home_buckler", "arm_home_band_shield"];
+export const shieldCode = (id: string | undefined) => Math.max(1, SHIELD_SENT.indexOf(id ?? ""));
 export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
 
 export function weaponModel(id: string): THREE.Group {
@@ -59,7 +59,8 @@ export function weaponModel(id: string): THREE.Group {
   if (id === "wpn_home_tongspear") return homeSpear(heldModels.hammer);
   const raw = buildWeapon(id);
   const out = new THREE.Group();
-  if (GLB_HELD[id]) wearGlb(out, id);
+  const h = id === "shield" ? WOODEN : GLB_HELD[id];
+  if (h) wearGlb(out, h);
   if (!raw.children.length) return out;
   const m = flatten(raw, heldMat, true);
   m.castShadow = true;
@@ -149,6 +150,9 @@ function buildWeapon(id: string): THREE.Group {
       g.add(b);
       break;
     }
+    case "arm_oak_shield":
+    case "arm_home_buckler":
+    case "arm_home_band_shield":
     case "shield": {
       const s = mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.07, 14), lam(0x7a5e40), 0, 0, 0, Math.PI / 2, 0, 0);
       g.add(s);
@@ -374,37 +378,55 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
 // The files lie flat with their base on y = 0 (the asset gate); `rot` and `at` stand them up on the held-item frame
 // (built along +y from the grip, a shield's face on +z), `scale` sizes them to the item.
 
-type GlbHeld = { url: string; rot: [number, number, number]; at: [number, number, number]; scale: number };
+type GlbHeld = {
+  url: string; rot: [number, number, number]; at: [number, number, number]; scale: number;
+  /** drawn with the pictures in its file: as they are, or lit as the suits of armour are */
+  own?: "plain" | "suit";
+};
+/** A shield of the library, made ready by tools/asset-pipeline/characters/shields.mjs, which prints how high its grip sits. */
+const shield = (name: string, grip: number, out = 0.012): GlbHeld => ({ url: `/models/shared_shield_${name}.glb`, rot: [0, 0, 0], at: [0, -grip, out], scale: 1, own: "suit" });
+/** The wooden round shield the Stump Shield wears (MESHY-18), for everyone else who is only known to hold a wooden one. */
+const WOODEN: GlbHeld = { url: "/models/shared_shield_round_wood.glb", rot: [0, 0, 0], at: [0, -0.28, 0.012], scale: 0.7, own: "plain" };
 export const GLB_HELD: Record<string, GlbHeld> = {
   // the seax is a long knife: it stands in for the Steel Dagger. Grip at the origin, blade tip about 0.43 m up like the dagger's.
   wpn_steel_dagger: { url: "/models/shared_weapon_seax_a.glb", rot: [-Math.PI / 2, 0, 0], at: [0, 0.17, 0], scale: 0.75 },
   // the steel buckler stands in for the Ironband Shield (a banded round shield): disc face on +z, centred on the hand
-  arm_home_band_shield: { url: "/models/shared_shield_buckler_steel.glb", rot: [Math.PI / 2, 0, 0], at: [0, 0, -0.101], scale: 1.5 },
+  arm_home_band_shield: { url: "/models/shared_shield_buckler_steel.glb", rot: [Math.PI / 2, 0, 0], at: [0, 0, -0.083], scale: 1.5 },
+  arm_iron_shield: shield("heater_iron", 0.424),
+  arm_steel_kite: shield("kite_steel", 0.452),
+  arm_home_silver_shield: shield("kite_silver", 0.611, 0.024),
+  arm_oak_shield: shield("round_oak", 0.31),
+  arm_home_buckler: shield("buckler_oak", 0.2),
 };
 
-const glbGeo = new Map<string, Promise<THREE.BufferGeometry | null>>();
+const glbs = new Map<string, Promise<THREE.Object3D | null>>();
 
-/** The merged geometry of a held GLB, loaded once. Null when it cannot be loaded. */
-function loadHeldGeometry(url: string) {
-  let p = glbGeo.get(url);
+/** A held GLB, loaded once. Null when it cannot be loaded. */
+function loadHeld({ url, own }: GlbHeld) {
+  let p = glbs.get(url);
   if (!p) {
     // the loader pulls in the whole engine: it is imported when first needed, so that this file stays light for its tests
-    p = import("../engine/models").then(({ loadModel }) => loadModel(url)).then(
-      (tpl) => flatten(tpl.scene, heldMat, true).geometry,
-      () => null,
-    );
-    glbGeo.set(url, p);
+    p = import("../engine/models").then(({ loadModel }) => loadModel(url)).then(async ({ scene }) => {
+      if (own === "suit") {
+        const { shaded } = await import("../engine/people-shade");
+        scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) shaded((o as THREE.Mesh).material as THREE.MeshStandardMaterial, "suit"); });
+      }
+      if (own) return scene;
+      const m = flatten(scene, heldMat, true);
+      m.castShadow = true;
+      return m;
+    }).catch(() => null);
+    glbs.set(url, p);
   }
   return p;
 }
 
-/** Puts the GLB model of held item `id` in `out` once loaded, in place of whatever was built there. */
-function wearGlb(out: THREE.Group, id: string) {
-  const h = GLB_HELD[id];
-  void loadHeldGeometry(h.url).then((geo) => {
-    if (!geo) return;
-    const m = new THREE.Mesh(geo.clone(), heldMat);
-    m.castShadow = true;
+/** Puts the GLB model of a held item in `out` once loaded, in place of whatever was built there. */
+function wearGlb(out: THREE.Group, h: GlbHeld) {
+  void loadHeld(h).then((loaded) => {
+    if (!loaded) return;
+    // a clone shares shape and material with all who carry one
+    const m = loaded.clone();
     m.rotation.set(...h.rot);
     m.scale.setScalar(h.scale);
     m.position.set(...h.at);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { lowTier } from "./lowTier.ts";
 import { BODY } from "./people-cut.ts";
+import { greySky } from "./surface.ts";
 
 /**
  * How the people catch the light: skin the light sinks into, wet eyes, hair that ends in strands, and suits whose metal holds
@@ -90,13 +91,14 @@ function person(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParamet
 
 /** Plate and mail are metal or not, with nothing between; a little of their own colour stays where there is nothing to mirror. Cloth and leather are matt. */
 function suit(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParametersWithUniforms) {
-  const f = swap(shader.fragmentShader, "#include <metalnessmap_fragment>", /* glsl */ `#include <metalnessmap_fragment>
+  let f = swap(shader.fragmentShader, "#include <metalnessmap_fragment>", /* glsl */ `#include <metalnessmap_fragment>
 	float plate = smoothstep( 0.35, 0.75, metalnessFactor );
 	roughnessFactor = mix( max( roughnessFactor, 0.68 ), clamp( roughnessFactor, 0.3, 0.7 ), plate );
 	// silver short of chalk, blackened steel and bronze a little brighter than the weak sky would show them
 	float pale = smoothstep( 0.2, 0.7, diffuseColor.g );
 	diffuseColor.rgb *= 1.0 - 0.25 * plate * pale;
 	metalnessFactor = 0.85 * plate;`);
+  f = swap(f, "#include <lights_fragment_maps>", "#include <lights_fragment_maps>" + greySky("plate"));
   shader.fragmentShader = onePicture(m, swap(f, "#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 + 0.5 * plate * ( 1.0 - pale );"));
 }
 

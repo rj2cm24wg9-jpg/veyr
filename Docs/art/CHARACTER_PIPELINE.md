@@ -202,6 +202,20 @@ The gold circlet has no file: `engine/people-circlet.ts` lays a band round each 
 - First person (`people-hands.ts`) cuts its arms out of the same files. There is no second model to make.
 - Materials: `people-shade.ts` adds skin, eyes, soft hair and metal in the shade to three's own material. A new file needs nothing for it, as long as its mesh is called `body` or `hair` (a person) or is the only one (a suit).
 
+## A new shield
+
+`node characters/shields.mjs <folder with the library files> ../../web/public/models <name>`, from `tools/asset-pipeline`. An entry in its `SHIELDS` table says how high the
+shield is, how many triangles it keeps (the gate allows 3,000; the five have 900 to 1,300), where the bar for the hand is, and how it is painted. The run prints the line for
+`GLB_HELD` in `play/weapons.ts`. Then:
+
+- add the id at the end of `SHIELD_SENT` there, or other players see a plain wooden one; the order is what goes over the wire, so never change it;
+- add the file to `KTX2_URLS` in `engine/models.ts`, and a row to the loop in `register.mjs`.
+
+Nothing has to be said about armour: `PersonSkin.straps` measures what is worn on the arm and hangs the shield that much further out.
+
+**Pictures.** Only the colour picture is marked sRGB. A bump or shine picture marked as colour turns the whole surface away from the light, and it comes out nearly black.
+`ktx.mjs` marks them, and `shields.test.ts` and `people.assets.test.ts` read the marks off the shipped files (`wronglyMarked` in `engine/people-files.ts`).
+
 ## Checks
 
 From `web/`:

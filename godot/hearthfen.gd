@@ -1,0 +1,201 @@
+extends Node3D
+
+# Independent greybox. No access to Three.js saves, accounts or realms.
+const SAVE := "user://hearthfen_quarry_v1.json"
+var quarry := preload("res://quarry.gd").new()
+var controls := preload("res://controls.gd").new()
+var player := CharacterBody3D.new()
+var camera := Camera3D.new()
+var ground := StaticBody3D.new()
+var surface := MeshInstance3D.new()
+var shape := CollisionShape3D.new()
+var hud := Label.new()
+var blade: MeshInstance3D
+var avatar := Node3D.new()
+var dummy := Node3D.new()
+var tanic := Vector3(6,1,6)
+var first := false
+var pitch := 0.22
+var swing := 0.0
+var dash := 0.0
+var cooldown := 0.0
+var paused := false
+var bag := false
+var notice := "Approach Tanic or strike the training post"
+var hits := 0
+var writable := true
+
+func box(parent: Node, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var model := MeshInstance3D.new()
+	var cube := BoxMesh.new()
+	cube.size = size
+	model.mesh = cube
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	model.material_override = mat
+	parent.add_child(model)
+	model.position = pos
+	return model
+
+func _ready():
+	controls.configure(0.22, false)
+	if FileAccess.file_exists(SAVE):
+		writable = quarry.restore(SAVE)
+		if not writable:
+			notice = "Unknown save format. Mining disabled."
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48,-36,0)
+	sun.light_color = Color("ffcd88")
+	add_child(sun)
+	var env := Environment.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("ada0d0")
+	env.ambient_light_energy = 0.65
+	camera.environment = env
+	add_child(ground)
+	ground.add_child(surface)
+	ground.add_child(shape)
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color("84715f")
+	surface.material_override = stone
+	rebuild()
+	var base := CollisionShape3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(16,0.2,16)
+	base.shape = floor_shape
+	ground.add_child(base)
+	base.position = Vector3(8,-0.1,8)
+	box(self,base.position,floor_shape.size,Color("453344"))
+	add_child(player)
+	player.position = Vector3(8,1.05,8)
+	var body := CollisionShape3D.new()
+	body.shape = CapsuleShape3D.new()
+	body.shape.radius = 0.32
+	body.shape.height = 1.7
+	player.add_child(body)
+	body.position.y = 0.85
+	player.add_child(avatar)
+	figure(avatar,Color("394156"))
+	player.add_child(camera)
+	camera.current = true
+	blade = box(player,Vector3.ZERO,Vector3(0.07,0.09,1.1),Color("ebcc91"))
+	var smith := Node3D.new()
+	smith.name = "Tanic"
+	add_child(smith)
+	smith.position = tanic
+	figure(smith,Color("a35e38"))
+	label(smith,"Tanic")
+	add_child(dummy)
+	dummy.position = Vector3(8,1,5)
+	box(dummy,Vector3(0,0.7,0),Vector3(0.3,1.4,0.3),Color("66342b"))
+	box(dummy,Vector3(0,1.1,0),Vector3(1.2,0.22,0.32),Color("bb7633"))
+	label(dummy,"Training post")
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(hud)
+	hud.position = Vector2(20,16)
+	hud.add_theme_constant_override("outline_size",5)
+	hud.add_theme_color_override("font_outline_color",Color("281c31"))
+	update_camera()
+
+func figure(root: Node3D, color: Color):
+	box(root,Vector3(0,0.92,0),Vector3(0.58,1.05,0.36),color)
+	box(root,Vector3(0,1.59,0),Vector3(0.34,0.36,0.34),Color("c29670"))
+	for side in [-1,1]:
+		box(root,Vector3(side*0.15,0.24,0),Vector3(0.2,0.48,0.26),Color("312431"))
+
+func label(root: Node3D, text: String):
+	var tag := Label3D.new()
+	tag.text = text
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.position.y = 2.0
+	root.add_child(tag)
+
+func rebuild():
+	surface.mesh = quarry.build(true)
+	shape.shape = surface.mesh.create_trimesh_shape() if surface.mesh.get_surface_count() else null
+
+func update_camera():
+	avatar.visible = not first
+	camera.rotation.x = -pitch
+	camera.position = Vector3(0,1.52,0) + camera.basis.z * (0.0 if first else 3.6)
+
+func persist():
+	notice = "Quarry saved" if writable and quarry.save_to(SAVE) else "Save unavailable. Check storage."
+
+func _unhandled_input(event: InputEvent):
+	if event.is_action_pressed("pause"):
+		paused = not paused
+	elif event.is_action_pressed("swap"):
+		controls.configure(controls.deadzone, not controls.swapped)
+	elif event.is_action_pressed("less") or event.is_action_pressed("more"):
+		controls.configure(controls.deadzone + (0.05 if event.is_action_pressed("more") else -0.05),controls.swapped)
+	elif paused:
+		return
+	elif event.is_action_pressed("view"):
+		first = not first
+		update_camera()
+	elif event.is_action_pressed("bag"):
+		bag = not bag
+	elif event.is_action_pressed("center"):
+		pitch = 0.22
+	elif event.is_action_pressed("save"):
+		persist()
+	elif event.is_action_pressed("talk"):
+		notice = "Tanic: Cut stone ahead of you. Each block goes straight into your bag." if player.position.distance_to(tanic) < 2.6 else "Move closer to Tanic"
+	elif event.is_action_pressed("mine") and writable:
+		var target := player.position - player.basis.z * 1.45
+		if quarry.mine(floori(target.x),floori(target.z)):
+			rebuild()
+			persist()
+		else:
+			notice = "No stone ahead"
+	elif event.is_action_pressed("attack") and swing <= 0 and not Input.is_action_pressed("block"):
+		swing = 0.38
+	elif event.is_action_pressed("dodge") and cooldown <= 0:
+		dash = 0.17
+		cooldown = 0.8
+
+func _physics_process(dt: float):
+	hud.text = "HEARTHFEN    •    %s    |    Stone %d    |    Hits %d    |    Deadzone %.2f\n%s    B dodge    Y bag    RT strike    LT guard    View camera    Menu pause\nD-pad ↑ swap A/X    ← → deadzone    ↓ save    |    WASD + arrows    E/F    J/Q    V\n%s" % [
+		"Paused" if paused else ("First person" if first else "Third person"), quarry.holes.size(),hits,controls.deadzone,
+		"X talk    A mine" if controls.swapped else "A talk    X mine",
+		"Bag • mat_stone × %d" % quarry.holes.size() if bag else notice]
+	if paused:
+		return
+	var look := Input.get_vector("left","right","up","down",controls.deadzone)
+	player.rotate_y(-look.x * dt * 2.7)
+	pitch = clampf(pitch + look.y * dt * 1.8,-0.18,0.85)
+	update_camera()
+	var move := Input.get_vector("west","east","north","south",controls.deadzone)
+	var dir := player.basis * Vector3(move.x,0,move.y)
+	var guard := Input.is_action_pressed("block")
+	if dash > 0 and dir.is_zero_approx():
+		dir = player.basis.z
+	var speed := 9.0 if dash > 0 else (1.6 if guard else (5.5 if Input.is_action_pressed("sprint") else 3.2))
+	player.velocity = dir * speed + Vector3.UP * (player.velocity.y - dt * 20)
+	# Step up from a mined cell onto the remaining stratum.
+	var dest := player.position + dir.normalized() * 0.42
+	if player.is_on_floor() and player.position.y < 0.1 and quarry.solid(floori(dest.x),floori(dest.z)):
+		player.velocity.y = 7.0
+	player.move_and_slide()
+	player.position.x = clampf(player.position.x,0.4,15.6)
+	player.position.z = clampf(player.position.z,0.4,15.6)
+	for actor in [dummy, get_node_or_null("Tanic")]:
+		if actor:
+			actor.position.y = 1 if quarry.solid(floori(actor.position.x),floori(actor.position.z)) else 0
+	dash -= dt
+	cooldown -= dt
+	var previous := swing
+	swing = maxf(0,swing-dt)
+	if previous > 0.19 and swing <= 0.19:
+		var offset := dummy.position - player.position
+		offset.y = 0
+		if offset.length() < 2.3 and offset.normalized().dot(-player.basis.z) > 0.55:
+			hits += 1
+			notice = "Training post struck!"
+			dummy.rotation.x = -0.25
+	dummy.rotation.x = move_toward(dummy.rotation.x,0,dt)
+	var arc := sin(swing * PI / 0.38)
+	blade.position = Vector3(0.36 - arc * 0.55,1.22,-0.75)
+	blade.rotation.y = 1.4 if guard else arc - 0.45

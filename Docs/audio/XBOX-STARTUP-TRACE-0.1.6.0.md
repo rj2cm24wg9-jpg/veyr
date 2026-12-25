@@ -27,6 +27,17 @@ drawn frame, a lower starting quality on console.
 ## For the packaging lane
 The app loads the live site, so a web fix needs no new package.
 
-## Do not ship with the hotfix
-`claude/friendly-bohr-p29tqq` also makes a controller press start the sound, which would begin audio loading at the menu.
-Hold that until the menu fault is fixed.
+## The hotfix commit (audio part of Safe Startup)
+**Take `377962c9` only** (cherry-picks cleanly onto `main` at `9b6b446e`): `web/src/audio/menuHold.ts`,
+`menuHold.test.ts`, `web/src/game/engine/audio.ts` (15 lines), `web/scripts/audio-menu-check.mjs`.
+
+On Xbox nothing audio is created or fetched until a world screen is up or the player unmutes, so the menus are silent.
+
+| Built game, after a click, a key, controller B and a touch at the title | Audio requests | AudioContexts |
+| --- | --- | --- |
+| `main` without the fix | 20 | 1 |
+| `main` with `377962c9` | 0 | 0 |
+
+**Keep out:** every other commit on `claude/friendly-bohr-p29tqq` (dialogue subtitles, sound captions, subtitle settings,
+controller sound wake). If `claude/wonderful-noether-9f0a2n` lands its `padSound.ts`, its `unlock()` call is held at the
+menu by this fix too, and `301e8dd2` here (a second controller wake) should be dropped, not merged beside it.

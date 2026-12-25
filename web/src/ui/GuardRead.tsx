@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect } from "react";
 import type { Hud } from "../game/Game";
 import { guardLine, heroGuard, lightFor, noteBounty, noteHealth, noteSpoil, spoilsLine } from "../game/combat/hero-guard";
+import { usePlatform } from "../input/usePad";
 import { guardFillMeter } from "./guardFill";
+import { guardReadPadGuide } from "./guardReadPadGuide";
+import { actionLabel } from "./PadGlyph";
 import { type Box, keepClear } from "../game/systems/combat/struck";
 import { RIPOSTE_WINDOW } from "../game/systems/combat/riposte";
 import "./guard-read.css";
@@ -98,14 +101,21 @@ export function GuardRead({ hud }: { hud: Hud }) {
   noteBounty(hud.banner);
   useLayoutEffect(keepHud); // ten times a second, with the HUD's own snapshot
   useEffect(() => () => keepClear([]), []);
+  const platform = usePlatform();
   const line = guardLine(heroGuard, RIPOSTE_WINDOW);
   const spoils = URGENT.has(line?.tone ?? "") ? null : spoilsLine();
   if (spoils) waiting.length = 0; // it says them all
   // a blow is in the air: the stylesheet makes whatever would lie over its star or cross step back
   const cue = heroGuard.clock - heroGuard.call.at < 0.12 && <i className={`vm-cue-live ${lightFor(heroGuard)}`} hidden />;
+  const guide = guardReadPadGuide(platform, actionLabel("block"), lightFor(heroGuard), line?.note ?? "");
+  const hint = guide ? <span>{guide}</span> : null;
   const since = heroGuard.clock - said.at, won = !!said.text && since >= 0 && since < SAID && !URGENT.has(line?.tone ?? "") && <em>{said.text}</em>;
-  if (spoils) return <>{cue}<div className={`vm-guard-read is-won is-spoils${(hud.prompt?.length ?? 0) > 13 ? " by-long-prompt" : ""}`} role="status"><strong>{spoils.title}</strong><span>{spoils.note}</span></div></>;
-  if (!line) return won ? <>{cue}<div className="vm-guard-read is-count" role="status">{won}</div></> : cue || null;
+  if (spoils) return <>{cue}<div className={`vm-guard-read is-won is-spoils${(hud.prompt?.length ?? 0) > 13 ? " by-long-prompt" : ""}`} role="status"><strong>{spoils.title}</strong><span>{spoils.note}</span>{hint}</div></>;
+  if (!line) {
+    if (won) return <>{cue}<div className="vm-guard-read is-count" role="status">{won}{hint}</div></>;
+    if (hint) return <>{cue}<div className="vm-guard-read" role="status">{hint}</div></>;
+    return cue || null;
+  }
   // strike and dodge: the bar's width is the time left, which the line does not say
   const meter = guardFillMeter(line.tone, line.fill);
   return (<>
@@ -118,6 +128,7 @@ export function GuardRead({ hud }: { hud: Hud }) {
         </i>
       )}
       {won || <span>{line.note}</span>}
+      {hint}
     </div>
   </>);
 }

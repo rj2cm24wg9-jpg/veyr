@@ -270,7 +270,7 @@ export class PersonSkin {
     this.arms();
     for (const d of this.drives) aim[d.i]!.copy(d.now).multiply(d.turn);
     for (const h of this.hands) {
-      const shut = this.holds(h.side) ? 1 - 0.45 * this.fade.dead : Math.max(this.fade.guard, (this.own(h.side === "L" ? 0 : 1)?.shut ?? 0) * this.fade.still);
+      const shut = this.holds(h.side) || this.ride ? 1 - 0.45 * this.fade.dead : Math.max(this.fade.guard, (this.own(h.side === "L" ? 0 : 1)?.shut ?? 0) * this.fade.still);
       for (const { i, j, f } of h.joints) local[i]!.setFromAxisAngle(h.hinge, h.sign * lerp(EASE[j] + f * 0.045, CLOSED[j], shut));
       for (const t of h.thumb) local[t.i]!.setFromAxisAngle(t.axis, lerp(t.ease, t.shut, shut));
     }
@@ -580,6 +580,14 @@ export class PersonSkin {
           this.reach(_a, a.a, a.b, see(_b, own.elbow), -1, see(_t, own.at).multiplyScalar(this.size).add(pos[this.back[0]]));
           this.along(_qc, see(_d, own.fingers), see(_e, own.back).multiplyScalar(s));
           this.lay(a, k);
+        }
+        // the reins, just over the withers; a blade stays in the hand that carries it
+        if (this.ride && (left || !this.holds("R"))) {
+          const hips = body.hips.now, see = (v: THREE.Vector3, x: number, y: number, z: number) => v.set(x, y, z).applyQuaternion(hips);
+          _a.copy(a.at).applyQuaternion(chest.now).add(pos[this.back[3]]);
+          this.reach(_a, a.a, a.b, see(_b, s * 0.45, -1, -0.5), -1, see(_t, s * 0.07, 0.1, 0.34).multiplyScalar(this.size).add(pos[this.back[0]]));
+          this.along(_qc, see(_d, -s * 0.2, -0.2, 1), see(_e, s, 0.25, 0.2).multiplyScalar(s));
+          this.lay(a, free);
         }
       }
       _a.copy(a.at).applyQuaternion(chest.now).add(pos[this.back[3]]);

@@ -17,9 +17,11 @@ export const STEED_TURN = 5.5;
 export const STEED_CALL = 0.7;
 /** Height of the saddle above the ground, metres, for a horse STEED_HEIGHT tall at the head. */
 export const STEED_HEIGHT = 1.9;
-export const SADDLE_Y = 0.92;
+export const SADDLE_Y = 1.34;
 /** How far above its feet the sitting clip puts the rider's seat. */
 export const RIDER_HIP = 0.2;
+/** Where the reins end in the rider's fists: to each side, over the seat and before it. */
+export const FISTS = { x: 0.045, y: 0.2, z: 0.42 };
 /** Stamina per second a gallop costs while foes are about (out of a fight it is free). */
 export const GALLOP_STAM = 6;
 

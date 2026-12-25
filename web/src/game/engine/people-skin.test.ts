@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { PersonSkin, type Frame } from "./people-skin.ts";
 import { readPeopleFile, type PeopleFile } from "./people-files.ts";
+import { FISTS, RIDER_HIP } from "../data/steed.ts";
 import { advanceHumanGait, strideAmp } from "./procedural-locomotion.ts";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanPose } from "./rig.ts";
 
@@ -154,6 +155,20 @@ test("a foot on the ground stays where it is while the body walks, jogs and spri
     if (process.env.SHOW) console.log(who, speed, "slides", ((slip / held) / (speed * DT)).toFixed(2), "of the way, frames held", held);
     assert.ok(held > 20, "a foot does come down");
     assert.ok(slip / held < 0.12 * speed * DT, `${who} at ${speed} m/s: a held foot slides ${((slip / held / DT) * 100).toFixed(0)} cm a second`);
+  }
+});
+
+test("a rider holds the reins where they end, astride, and lets go of one for a blade", () => {
+  for (const who of WHO) for (const blade of [false, true]) {
+    const p = person(who, { blade });
+    p.skin.ride = true;
+    for (let i = 0; i < 40; i++) p.step();
+    for (const [side, s] of [["Left", 1], ["Right", -1]] as const) {
+      const fist = p.joint(side + "Hand").lerp(p.joint(side + "HandMiddle1"), 0.8), knee = p.joint(side + "Leg"), off = fist.distanceTo(new THREE.Vector3(s * FISTS.x, FISTS.y + RIDER_HIP, FISTS.z));
+      if (blade && s < 0) assert.ok(off > 0.2, `${who}'s blade is ${off.toFixed(2)} m from the reins`);
+      else assert.ok(off < 0.03, `${who}'s ${side} fist is ${off.toFixed(3)} m from its rein`);
+      assert.ok(knee.x * s > 0.2, `${who}'s ${side} knee is ${(knee.x * s).toFixed(2)} m out`);
+    }
   }
 });
 

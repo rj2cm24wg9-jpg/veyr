@@ -7,6 +7,8 @@ import { CAST, type PersonId } from "../../src/game/cast";
 import { lookToHuman, type Look } from "../../src/game/look";
 import { dress, peopleLoading, type Dressed } from "../../src/game/engine/people";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type Rig } from "../../src/game/engine/rig";
+import { SteedBody } from "../../src/game/play/steed";
+import { RIDER_HIP } from "../../src/game/data/steed";
 import { weaponModel } from "../../src/game/play/weapons";
 
 type Cell = {
@@ -47,9 +49,9 @@ async function one(c: Cell, light: boolean) {
   const skin = (await dress(rig, look, c.code ?? "-----", c.light ?? light)) as Dressed;
   if (c.shield) { const s = weaponModel(c.shield); s.rotation.set(0, Math.PI / 2, 0); s.position.set(0.06, 0.05, -0.1); (skin.holder("foreL") ?? rig.bones.foreL).add(s); }
   const poser = new Poser(rig);
-  const pose = { t: 1.2, move: c.move ?? 0, phase: c.phase ?? 0, action: c.action ?? "none", at: c.at ?? 0, block: c.block ?? false, armed: !!c.weapon, style: c.style } as Parameters<typeof poseHuman>[1];
-  for (let i = 0; i < 40; i++) poseHuman(poser, pose, 0.05);
+  const pose = { t: 1.2, move: c.ride ? 0 : c.move ?? 0, phase: c.phase ?? 0, action: c.action ?? "none", at: c.at ?? 0, block: c.block ?? false, armed: !!c.weapon, style: c.style } as Parameters<typeof poseHuman>[1];
   skin.ride = !!c.ride;
+  for (let i = 0; i < 40; i++) poseHuman(poser, pose, 0.05);
   skin.sync();
   if (c.flat) skin.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isMesh) m.material = m.name === "body" || m.name === "hair" ? red : green; });
   return { rig, skin };
@@ -65,6 +67,14 @@ async function show(job: Job) {
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i], { rig, skin } = await one(c, light);
     scene.add(rig.group);
+    // a rider comes with the horse, seated on it as the game does it
+    const steed = c.ride ? new SteedBody() : null;
+    if (steed) {
+      while (!steed.ready) await new Promise((r) => setTimeout(r, 50));
+      for (let n = 0; n < 40; n++) steed.update(1 / 30, c.move ?? 0);
+      rig.group.position.y = steed.seat - RIDER_HIP;
+      scene.add(steed.group);
+    }
     floor.visible = !c.flat;
     const yaw = ((c.yaw ?? 25) * Math.PI) / 180, pitch = ((c.pitch ?? 6) * Math.PI) / 180, d = c.dist ?? 4.6, a = new THREE.Vector3(...(c.aim ?? [0, 0.95, 0]));
     const cam = new THREE.PerspectiveCamera(c.fov ?? 28, w / h, 0.05, 30);
@@ -77,6 +87,7 @@ async function show(job: Job) {
     out.push({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
     scene.remove(rig.group);
     skin.dispose();
+    steed?.dispose();
   }
   return out;
 }

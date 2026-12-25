@@ -5624,6 +5624,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     steedCallT = STEED_CALL;
+    steed ??= new SteedBody(); // the horse loads while it comes
     P.holding = false;
     audio.bell(0.1, 784);
     say("You whistle. Hooves on the road.");
@@ -5633,8 +5634,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     steedCallT = 0;
     // something may have changed while it came: a foe, a door
     if (mountRefusal(steedCtx()) !== null) return;
-    if (!steed) steed = new SteedBody();
-    zoneRoot(P.zone).add(steed.group);
+    zoneRoot(P.zone).add((steed ??= new SteedBody()).group);
     riding = true;
     P.blocking = false;
     P.holding = false;

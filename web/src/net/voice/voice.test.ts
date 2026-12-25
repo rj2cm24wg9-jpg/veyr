@@ -90,7 +90,10 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
   t.after(() => v.leave());
   await v.join();
   assert.equal(v.snapshot().status, "denied");
+  v.setMode("open");
   const wait = v.join();
+  v.setMode("open");
+  assert.equal(v.snapshot().mode, "mute");
   v.leave();
   grant(stream);
   await wait;
@@ -154,6 +157,23 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
   (track as typeof track & { onmute(): void }).onmute();
   assert.equal(v.snapshot().status, "interrupted");
   assert.equal(stops, 3);
+  const permission = Object.assign(new EventTarget(), {state: "granted"});
+  Object.assign(globals.navigator, { permissions: { query: async () => permission } });
+  await v.join();
+  assert.equal(v.snapshot().status, "ready");
+  permission.state = "prompt";
+  permission.dispatchEvent(new Event("change"));
+  assert.equal(v.snapshot().status, "interrupted");
+  assert.equal(stops, 4);
+  permission.state = "denied";
+  permission.dispatchEvent(new Event("change"));
+  assert.equal(stops, 4);
+  Object.assign(globals.navigator, { permissions: undefined });
+  const late = v.join();
+  host.dispatchEvent(new Event("pagehide"));
+  await late;
+  assert.equal(v.snapshot().status, "interrupted");
+  assert.equal(stops, 5);
   for (const [name, expected] of [["NotFoundError","no-input"],["NotReadableError","device-busy"]]) {
     globals.navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("input",name); };
     await v.join();

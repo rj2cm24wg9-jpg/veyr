@@ -36,7 +36,7 @@ func network_tick(camera: Camera3D, feet: Vector3, zone: String, peers: Array, c
 - JavaScriptBridge.get_interface("VeyrVoice").create(cid) returns a session. Connection IDs and zone keys use 1–96 ASCII letters, digits, underscores or hyphens. Use fresh connection IDs for a new session. Never use a device key. Pass metres in a common coordinate system. Convert both listener and peer vectors consistently if mirroring Z between engines.
 - At 5–10 Hz send frame(JSON.stringify({connected,listener,peers})). Peers are up to 64 fresh, unique, eligible same-zone players with {cid,x,y,z,zone}, excluding self. Source positions from multiplayer state, never from voice events. Omit stale or blocked players. A malformed frame fails closed. Supply the first frame before joining.
 - Call link.join() directly on a Join action. A gamepad poll may lack browser activation. Offer a focusable HTML Join button with a direct click handler if needed. Wait for state.status == "ready" before link.approve(cid, audio_bool, text_bool). Both peers must explicitly approve audio. Text reception works independently, even if microphone permission fails. Resubmit both flags together when changing one. Reapprove after peer removal, zone change or disconnect.
-- Use link.mode("mute"), link.mode("ptt") or link.mode("open"), link.hold(true/false), link.leaveVoice(). Release PTT on controller loss and menu changes. Call link.disconnect() on transport loss. This silences peers and clears routing but keeps the muted capture device allocated. For suspend, account switch or room exit call comms.stop() to dispose and release capture, then start fresh.
+- Use link.mode("mute"), link.mode("ptt") or link.mode("open"), link.hold(true/false), link.leaveVoice(). Release PTT on controller loss and menu changes. Call link.disconnect() on transport loss. This clears approval and routing, resets open mic to mute and cancels pending capture. An already joined microphone stays allocated and muted. For suspend, account switch or room exit call comms.stop() to dispose and release capture, then start fresh.
 - Each poll() returns one JSON string with {state,events,messages}. VoiceShell.tick already calls it. Only one consumer should drain it. State contains status, mode, transmitting, speaking and peers[{cid,state,speaking}]. Send events through Room.event or its equivalent. At the incoming bundle boundary call comms.incoming(bundle_sender_cid,event) for voice1 and chat1 only. The first argument must come from the transport, never the payload. Never log descriptions, addresses or text.
 - protocol.ts contains the pure TypeScript ports, microphone gating, signal validation, spatial math and peer selection. index.ts owns browser capture and WebRTC. bridge.ts adapts the ports to JSON. Outgoing and incoming queues are bounded. A stalled shell stops transmission after the 1.5 s freshness window plus up to one watchdog tick.
 
@@ -51,6 +51,16 @@ Zone filtering and recipient fields do not hide broadcasts from other room membe
 Run node --experimental-strip-types --test src/net/voice/*.test.ts and node src/net/voice/bridge-smoke.mjs from web. The latter loads the IIFE in Chromium with synthetic input, exchanges text between two sessions and verifies muted join and disposal. It does not test Godot WASM, real console permissions or a media route. Check VoiceShell.gd with Godot --headless --check-only --script in a Godot 4 project. Repeat on the actual export and Series X before claiming readiness.
 
 Branch module only. No game entry point imports this code yet. Keep it out of solo play and the default startup bundle. No assets, migrations, persistent preferences, recording, transcription or service keys.
+
+### Real Godot web export smoke
+
+From web with Godot on PATH and the matching official single-threaded release template installed, run
+
+```sh
+GODOT_WEB_TEMPLATE=/path/to/web_nothreads_release.zip CHROMIUM_PATH=/usr/bin/chromium node src/net/voice/godot-smoke.mjs
+```
+
+This creates a temporary Godot project, bundles the bridge, exports WebAssembly and serves it only on loopback. Two GDScript sessions exchange a text event twice, verify a single delivery, join from a click with fake microphones, route a voice invitation and test PTT and disposal. It stops before ICE negotiation completes. No claim of headset audio, multiplayer authentication or Xbox compatibility follows from this check.
 
 ## Existing browser game alternative on 9b6b446e
 

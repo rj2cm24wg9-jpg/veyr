@@ -35,11 +35,31 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
   const voice = factory(transport);
   function reset() {
     last = -Infinity;
-    voice.silence();
+    // Cancel a pending permission request too. A late grant must stop its tracks.
+    if (voice.snapshot().status === "requesting") voice.leave();
+    else {
+      voice.setMode("mute");
+      voice.silence();
+    }
     for (const cid of positions.keys()) voice.allow(cid, false);
     positions.clear();
     chat.clear();
     outbound.length = lines.length = 0;
+  }
+  function revoke(cid: string, audio: boolean, text: boolean) {
+    if (text) {
+      chat.delete(cid);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (lines[i].from === cid) lines.splice(i, 1);
+      }
+    }
+    if (audio) {
+      voice.allow(cid, false);
+      for (let i = outbound.length - 1; i >= 0; i--) {
+        const e = outbound[i];
+        if (e.k === "voice1" && e.to === cid && e.op !== "bye") outbound.splice(i, 1);
+      }
+    }
   }
   function frame(json: string) {
     if (closed) return false;
@@ -61,8 +81,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     }
     if (!fresh() || zone !== me.zone) reset();
     for (const cid of positions.keys()) if (!next.has(cid)) {
-      voice.allow(cid, false);
-      chat.delete(cid);
+      revoke(cid, true, true);
     }
     positions = next;
     zone = me.zone;
@@ -79,16 +98,9 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     hold(value: boolean) { if (!closed) voice.hold(fresh() && value === true); },
     approve(cid: string, audio: boolean, text: boolean) {
       if (!fresh() || !positions.has(cid)) return false;
-      voice.allow(cid, audio === true);
-      if (text === true) {
-        if (!chat.has(cid)) chat.set(cid, { seq: 0, at: -Infinity });
-      } else chat.delete(cid);
-      if (audio !== true) {
-        for (let i = outbound.length - 1; i >= 0; i--) {
-          const e = outbound[i];
-          if (e.k === "voice1" && e.to === cid && e.op !== "bye") outbound.splice(i, 1);
-        }
-      }
+      revoke(cid, audio !== true, text !== true);
+      if (audio === true) voice.allow(cid, true);
+      if (text === true && !chat.has(cid)) chat.set(cid, { seq: 0, at: -Infinity });
       return true;
     },
     receive(from: string, json: string) {

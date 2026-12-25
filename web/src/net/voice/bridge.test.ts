@@ -82,3 +82,38 @@ test("browser factory is safe outside a browser and text survives unsupported ca
   assert.ok(b.say("still here"));
   b.dispose();
 });
+
+test("revoked text stays discarded even after reapproval before the next poll", () => {
+  const b = create("a");
+  b.frame(frame);
+  b.approve("b", false, true);
+  assert.ok(b.receive("b", JSON.stringify({ k: "chat1", zone: "over", seq: 1, text: "queued" })));
+  b.approve("b", false, false);
+  b.approve("b", false, true);
+  assert.deepEqual(JSON.parse(b.poll()).messages, []);
+  b.dispose();
+});
+
+test("disconnect cancels pending permission and clears open mic before reconnect", () => {
+  class Pending extends ProximityVoice {
+    pending = false;
+    override async join() { this.pending = true; }
+    override leave() { this.pending = false; super.leave(); }
+    override snapshot(): ReturnType<ProximityVoice["snapshot"]> {
+      const state = super.snapshot();
+      return this.pending ? { ...state, status: "requesting" } : state;
+    }
+  }
+  const b = session("a", t => new Pending(t), () => 1);
+  b.frame(frame);
+  b.join();
+  assert.equal(JSON.parse(b.poll()).state.status, "requesting");
+  b.disconnect();
+  b.frame(frame);
+  assert.equal(JSON.parse(b.poll()).state.status, "off");
+  b.mode("open");
+  b.disconnect();
+  b.frame(frame);
+  assert.equal(JSON.parse(b.poll()).state.mode, "mute");
+  b.dispose();
+});

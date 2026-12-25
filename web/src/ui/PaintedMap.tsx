@@ -3,6 +3,7 @@ import type { Chart, ChartMark } from "../game/data/chart";
 import { CAVE_TIERS } from "../game/data/caves";
 import { CaveSketch } from "./CaveSketch";
 import { exploredProgress, unseenCaveLabel } from "./exploredProgress";
+import { mapLegendCount } from "./mapLegendCount";
 import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
@@ -88,12 +89,15 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const inspected = pins.find((pin) => pin.id === (hover ?? focus ?? selection));
   let goal: ChartMark | undefined;
   const present = new Set<Kind>();
+  const counts = new Map<Kind, number>();
   const notes: string[] = [];
   for (const m of marks) {
     if (m.k === "goal" && !goal) goal = m;
     present.add(m.k);
+    counts.set(m.k, (counts.get(m.k) ?? 0) + 1);
     notes.push(`${labels[m.k]}: ${m.label}`);
   }
+  counts.set("me", 1);
   const kinds = order.filter((k) => k === "me" || present.has(k));
   return (
     <section className="vm-chart" aria-label="Survey chart">
@@ -123,7 +127,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
           : <><b>Survey notes</b><span>Hover, tap, or focus a pin to inspect it.</span></>}
       </div>
       <div className="vm-chart-key" role="group" aria-label="Map legend">
-        {kinds.map((k) => <span key={k}><i className={k}><Seal kind={k} /></i>{labels[k]}</span>)}
+        {kinds.map((k) => <span key={k}><i className={k}><Seal kind={k} /></i>{mapLegendCount(labels[k], counts.get(k) ?? 0)}</span>)}
       </div>
       {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}
       {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}

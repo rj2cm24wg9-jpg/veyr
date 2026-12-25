@@ -20,6 +20,7 @@ import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
 import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
+import { hudIconLabel } from "./ui/hudIconLabel";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { BAG_CATS, bagCategory, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Crafting } from "./ui/Crafting";
@@ -869,24 +870,24 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         <div className="vm-topright">
           {(showControls || mode === "map") && (
-            <button className="vm-icon vm-map-opener" onClick={() => api.map()} aria-label="Open map">
+            <button className="vm-icon vm-map-opener" onClick={() => api.map()} {...hudIconLabel("map")}>
               <Glyph name="map" size={24} />
             </button>
           )}
           {hud.online && (
-            <button className="vm-icon" onClick={() => api.journal()} aria-label="Journal">
+            <button className="vm-icon" onClick={() => api.journal()} {...hudIconLabel("journal")}>
               <Glyph name="book" size={24} />
             </button>
           )}
           {showControls && (
-            <button className="vm-icon vm-nav-craft" onClick={() => { bagTabHint.current = "craft"; api.press("bag"); }} aria-label="Crafting">
+            <button className="vm-icon vm-nav-craft" onClick={() => { bagTabHint.current = "craft"; api.press("bag"); }} {...hudIconLabel("crafting")}>
               <CraftGlyph size={24} />
             </button>
           )}
-          <button className="vm-icon" onClick={() => api.press("bag")} aria-label="Bag">
+          <button className="vm-icon" onClick={() => api.press("bag")} {...hudIconLabel("bag")}>
             <Glyph name="bag" size={24} />
           </button>
-          <button className="vm-icon" onClick={() => api.press("pause")} aria-label="Menu">
+          <button className="vm-icon" onClick={() => api.press("pause")} {...hudIconLabel("menu")}>
             <Glyph name="menu" size={24} />
           </button>
         </div>

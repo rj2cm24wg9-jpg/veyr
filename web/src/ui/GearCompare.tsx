@@ -1,5 +1,6 @@
 import { ITEMS } from "../game/data/items";
 import { gearCompare, type Held } from "./gearCompare";
+import { gearToneLabel } from "./gearToneLabel";
 
 // the moss and red tokens are too dark for small text on the panel (3.1:1 and 2.2:1), so both are lifted toward parchment
 const lift = (token: string) => `color-mix(in srgb, var(${token}) 55%, var(--parch))`;
@@ -11,8 +12,9 @@ export function GearCompare({ id, held, uid, tier = false }: { id: string; held:
   // the selected stack is left out, so a carried pick is not compared with itself
   const c = gearCompare(id, held.filter((h) => h.uid !== uid));
   if (!c) return null;
+  const label = gearToneLabel(c.tone, c.text, tier ? ITEMS[id].tier : undefined);
   return (
-    <span className="vm-gear-compare" style={{ display: "block", color: TONE[c.tone] }}>
+    <span className="vm-gear-compare" style={{ display: "block", color: TONE[c.tone] }} role="img" aria-label={label} title={label}>
       {tier && `Tier ${ITEMS[id].tier} · `}<span aria-hidden>{MARK[c.tone]} </span>{c.text}
     </span>
   );

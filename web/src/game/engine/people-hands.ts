@@ -40,8 +40,8 @@ export const TUNE = {
   /** where along the palm the haft lies */
   seat: 0.008,
   bend: 0.7,
-  /** how far the second hand may be from its shoulder before it slides down the haft, and how near the first it may come */
-  span: 1, near: 0.1,
+  /** how far the second hand may be from its shoulder before it slides down the haft (any further, and its elbow comes into view), and how near the first it may come */
+  span: 0.88, near: 0.1,
   close: [-0.1, 0, 0, 0.05],
   most: [1.6, 1.85, 1.35],
   open: [[0.3, 0.42, 0.25], [0.38, 0.5, 0.3], [0.45, 0.58, 0.34], [0.52, 0.62, 0.36]],

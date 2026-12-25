@@ -62,7 +62,7 @@ async function weapon(id: string) {
   return new THREE.Group().add(body);
 }
 
-type Inside = { kit: HandKit; left: THREE.Group; right: THREE.Group; weapon: THREE.Group; scene: THREE.Scene };
+type Inside = { kit: HandKit; left: THREE.Group; right: THREE.Group; weapon: THREE.Group; scene: THREE.Scene; camera: THREE.PerspectiveCamera };
 const inside = (h: FirstPerson) => h as unknown as Inside;
 const wide = 16 / 9, look = (who: PersonId) => CAST[who] as Look;
 function move(h: FirstPerson, family: string, action: string, at: number, more: { block?: boolean; pull?: number; aspect?: number; mining?: boolean; steps?: number } = {}) {
@@ -118,7 +118,7 @@ function gaps(kit: HandKit, side: 0 | 1, held: THREE.Object3D) {
 const armed = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon" && d.id !== "wpn_fists");
 const MOVES: [string, number, object?][] = [["none", 0], ["none", 0, { block: true }], ["light1", 0.2], ["light1", 0.45], ["light2", 0.45], ["heavy", 0.3], ["heavy", 0.5], ["gather", 0.45, { mining: true }]];
 
-test("every weapon and tool is held: palm, fingers and thumb within 1.5 cm of the haft, elbows below, joints as they bend", async () => {
+test("every weapon and tool is held: palm, fingers and thumb within 1.5 cm of the haft, elbows below and at rest out of sight, joints as they bend", async () => {
   // the biggest and the smallest hands bare, and a pair in gauntlets; the light ones are those of phones
   for (const light of [false, true]) for (const [who, code] of [["hallam", "-----"], ["isolde", "-----"], ["corin", "--s--"]] as const) await holds(who, code, light);
 });
@@ -134,6 +134,7 @@ async function holds(who: PersonId, code: string, light: boolean) {
       const say = `${def.id} ${action} ${at} ${JSON.stringify(more ?? {})}`, i = inside(hands), held = i.weapon.children[0];
       const both = !bow && kit.arms[0].holding === "haft";
       if (both) two.add(def.family);
+      if (both && action === "none" && !more && bone(kit, 0, 1).project(i.camera).y > -1.1) wrong.push(`${say} the second elbow is in the picture`);
       for (const side of (bow ? [0] : both ? [0, 1] : [1]) as (0 | 1)[]) {
         const near = gaps(kit, side, i.weapon);
         assert.ok(held);

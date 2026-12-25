@@ -1,7 +1,7 @@
 // Every menu by controller. It works on whatever screen is open: the controls already on it are the stops, so a new
 // menu needs nothing special. The highlight is `data-pad-focus` (React leaves unknown attributes alone).
 import type { PadFrame } from "./pad";
-import { Repeat, nearest, type Dir } from "./spatial";
+import { Repeat, nearest, type Dir } from "./spatial.ts";
 
 /** Screens that take the controller, nearest the player last. */
 const ROOTS = [".vm-title", ".vm-creator", ".earth-panel", ".vm-talk-wrap", ".vm-panel-screen", ".vm-home-modal", ".vm-reward", ".vm-dead", ".vm-platform", ".vm-osk", ".vm-qr"];
@@ -53,7 +53,8 @@ export class PadMenu {
   /** the field the letters were opened for: the highlight goes back to it */
   private typing: HTMLElement | null = null;
 
-  constructor(private editText: (el: HTMLInputElement) => void) {}
+  private editText: (el: HTMLInputElement) => void;
+  constructor(editText: (el: HTMLInputElement) => void) { this.editText = editText; }
 
   private stops(root: HTMLElement) {
     // a card with buttons of its own is not a stop as well: the buttons inside it could never be reached
@@ -113,7 +114,8 @@ export class PadMenu {
       const active = document.activeElement as HTMLElement | null;
       next = active && all.includes(active) && !isClose(active) ? active : undefined;
       for (const s of FIRST) next ??= all.find((el) => el.matches(s));
-      next ??= all.find((el) => !isClose(el)) ?? all[0];
+      // never the cross: while a list loads there is nothing else, and it would stay there for the next A to leave by
+      next ??= all.find((el) => !isClose(el));
     }
     if (next) this.focus(next);
   }

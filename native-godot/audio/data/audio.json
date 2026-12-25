@@ -4287,6 +4287,10 @@
   "moan_noise": [
    "amb/moan_noise.ogg",
    0.12566
+  ],
+  "fire": [
+   "amb/fire.ogg",
+   0.23901
   ]
  },
  "zones": {

@@ -175,6 +175,10 @@ async function render(web) {
 		const r = save(`amb/${name}.ogg`, (await run("noise", name)).audio, 3);
 		record(`amb/${name}`, { files: [r.file], gains: [r.gain] });
 	}
+	if (!done("amb/fire") && !late()) {
+		const r = save("amb/fire.ogg", (await run("fire")).audio, 3);
+		record("amb/fire", { files: [r.file], gains: [r.gain] });
+	}
 	if (!done("amb/amb_forest") && !late()) {
 		const src = readFileSync(join(WEB, "public/audio/amb/amb_forest.opus")).toString("base64");
 		const r = save("amb/amb_forest.ogg", (await run("forest", src)).audio, 3);
@@ -278,7 +282,7 @@ async function manifest(web) {
 	const tracks = {};
 	for (const [id, t] of Object.entries(web.TRACKS)) tracks[id] = { file: set(`music/${id}`)[0][0], title: t.title, gain: t.gain, duration: t.durationSec, outro_fade: t.outroFadeSec };
 	const beds = {};
-	for (const id of [...web.LOOPS, ...Object.keys(NOISE_LOOPS)]) beds[id] = set(`amb/${id}`)[0];
+	for (const id of [...web.LOOPS, ...Object.keys(NOISE_LOOPS), "fire"]) beds[id] = set(`amb/${id}`)[0];
 	const zones = {};
 	for (const [id, z] of Object.entries(web.ZONES)) zones[id] = { indoor: !!z.indoor, music: z.music };
 	const nature = {};

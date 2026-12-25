@@ -327,4 +327,23 @@ async function theme(id: string, stem: "base" | "fight", seed: number) {
 	return { audio: pack(out, false), bars };
 }
 
-(window as any).R = { cue, tub, far, box, noise, forest, makeup, theme, themeInfo };
+/**
+ * New in the native game: the web game has no fire sound. A hearth made of the game's own noise and hiss, so that it
+ * belongs to the same mix: a low roar, and crackles of chance length, pitch and weight. A four-second loop.
+ */
+async function fire() {
+	seeded(11);
+	const r = dry(8.5);
+	const random = Math.random;
+	Math.random = () => 0;
+	r.a.loopNoise(r.bus, "lowpass", 260, 0.18, 0.7);
+	Math.random = random;
+	for (let t = 0.05; t < 8.3; t += 0.02 + Math.random() * 0.15)
+		r.a.hiss(0.006 + Math.random() * 0.024, 1300 + Math.random() * 3600, 0.03 + Math.random() ** 3 * 0.4, { delay: t, q: 1.5 + Math.random() * 3 });
+	const x = (await r.ctx.startRendering()).getChannelData(0);
+	const loop = x.slice(SR * 4, SR * 8), fade = SR / 4;
+	for (let i = 0; i < fade; i++) loop[i] = loop[i] * (i / fade) + x[SR * 8 + i] * (1 - i / fade);
+	return { audio: pack([loop], false) };
+}
+
+(window as any).R = { cue, tub, far, box, noise, fire, forest, makeup, theme, themeInfo };

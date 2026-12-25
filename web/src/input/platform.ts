@@ -1,3 +1,5 @@
+import { isQuality, storedChanges, storedQuality, type Gfx, type Quality, type Tier } from "../game/engine/gfx.ts";
+
 // How this device plays: with touch controls, on an Xbox and a television, or at a computer. It is a device
 // setting (localStorage), never part of a character or world, so an Xbox's choices cannot reach an iPhone.
 
@@ -14,25 +16,21 @@ export type Tv = {
   console: Console;
   /** HUD and menu size, how solid the HUD is, and the edge kept clear for the television, in % */
   size: number; opacity: number; margin: number;
-  /** drawn 3D resolution, in %, separate from the size of the interface */
-  scale: number;
-  /** lower the drawn resolution for a while when frames run late */
-  dynamic: boolean;
   /** frames a second at most; 0 leaves it to the browser */
   cap: 0 | 30;
 };
-export const TV_RANGES = { size: [75, 135], opacity: [40, 100], margin: [0, 8], scale: [50, 100] } as const;
+export const TV_RANGES = { size: [75, 135], opacity: [40, 100], margin: [0, 8] } as const;
 
 /** Starting points, on the cautious side until each console has been measured. Targets, not promises. */
-export const PRESETS: Record<Console, { quality: "low" | "medium" | "high"; scale: number; cap: 0 | 30 }> = {
-  seriesx: { quality: "high", scale: 100, cap: 0 },
-  seriess: { quality: "medium", scale: 100, cap: 0 },
-  one: { quality: "low", scale: 85, cap: 30 },
+export const CONSOLE_GFX: Record<Console, { quality: Quality; own: Partial<Gfx>; cap: 0 | 30 }> = {
+  seriesx: { quality: "high", own: {}, cap: 0 },
+  seriess: { quality: "medium", own: {}, cap: 0 },
+  one: { quality: "low", own: { scale: 0.85, adaptive: true }, cap: 30 },
 };
-export const TV_DEFAULTS: Tv = { console: "seriess", size: 100, opacity: 100, margin: 3, scale: 100, dynamic: true, cap: 0 };
+export const TV_DEFAULTS: Tv = { console: "seriess", size: 100, opacity: 100, margin: 3, cap: 0 };
 
 /** The most pixels drawn at each quality in Xbox mode: about 900p, 1080p and 1440p, whatever the television. */
-export const PIXELS: Record<"low" | "medium" | "high", number> = { low: 1600 * 900, medium: 1920 * 1080, high: 2560 * 1440 };
+export const PIXELS: Record<Tier, number> = { low: 1600 * 900, medium: 1920 * 1080, high: 2560 * 1440 };
 
 export const parsePlatform = (raw: unknown): Platform | null => ((PLATFORMS as readonly unknown[]).includes(raw) ? (raw as Platform) : null);
 
@@ -45,7 +43,6 @@ export function parseTv(raw: string | null): Tv {
       const n = v?.[k];
       if (typeof n === "number" && Number.isFinite(n)) out[k] = Math.min(TV_RANGES[k][1], Math.max(TV_RANGES[k][0], n));
     }
-    if (typeof v?.dynamic === "boolean") out.dynamic = v.dynamic;
     if (v?.cap === 0 || v?.cap === 30) out.cap = v.cap;
   } catch {
     /* the defaults */
@@ -64,38 +61,8 @@ export function recommend(d: { ua: string; coarse: boolean; pad: boolean }): Pla
 export const tvZoom = (width: number, height: number, size: number) =>
   Math.round(Math.min(width / 1067, height / 600) * (size / 100) * 1000) / 1000;
 
-/** Pixel ratio for the 3D view: the usual one, held to a pixel budget, then scaled. */
-export function renderRatio(base: number, w: number, h: number, budget: number, scale: number) {
-  return Math.min(base, Math.sqrt(budget / Math.max(1, w * h))) * scale;
-}
-
-/** Steps the drawn resolution between 60% and 100% to hold a frame rate. Slow to act: each step rebuilds the view. */
-export class DynamicScale {
-  value = 1;
-  private t = 0;
-  private n = 0;
-  private good = 0;
-  /** `real` is the last frame's length in seconds. True when the scale has just changed. */
-  step(real: number, target: number): boolean {
-    if (real > 0.5) return false; // a pause or a load, not a slow frame
-    this.t += real;
-    this.n++;
-    if (this.t < 2) return false;
-    const fps = this.n / this.t;
-    this.t = this.n = 0;
-    if (fps < target * 0.85) {
-      this.good = 0;
-      if (this.value <= 0.6) return false;
-      this.value = Math.max(0.6, Math.round((this.value - 0.1) * 100) / 100);
-      return true;
-    }
-    this.good = fps > target * 0.96 ? this.good + 1 : 0;
-    if (this.good < 5 || this.value >= 1) return false;
-    this.good = 0;
-    this.value = Math.min(1, Math.round((this.value + 0.05) * 100) / 100);
-    return true;
-  }
-}
+/** Pixel ratio for the 3D view: the usual one, held to a pixel budget. */
+export const tvRatio = (base: number, w: number, h: number, budget: number) => Math.min(base, Math.sqrt(budget / Math.max(1, w * h)));
 
 // ------------------------------------------------------------------ this device
 
@@ -126,14 +93,26 @@ export function onPlatform(fn: () => void) {
   return () => void watchers.delete(fn);
 }
 
-/** Graphics quality is kept apart for each way of playing, so trying Xbox mode on a phone does not lose the phone's. */
-export function choosePlatform(next: Platform, setQuality: (q: "low" | "medium" | "high") => void) {
-  const quality = get("veyrmarch.quality");
-  if (current && current !== next && quality) put(`veyrmarch.quality.${current}`, quality);
+type SetGfx = { setQuality: (q: Quality) => void; setGfx: (own: Partial<Gfx>) => void };
+const useGfx = (api: SetGfx, q: Quality, own: Partial<Gfx>) => {
+  api.setQuality(q);
+  if (Object.keys(own).length) api.setGfx(own);
+};
+
+/** Graphics settings are kept apart for each way of playing, so trying Xbox mode on a phone does not lose the phone's. */
+export function choosePlatform(next: Platform, api: SetGfx) {
   if (current !== next) {
-    const kept = get(`veyrmarch.quality.${next}`);
-    if (kept === "low" || kept === "medium" || kept === "high") setQuality(kept);
-    else if (next === "xbox") setQuality(PRESETS[tvNow.console].quality);
+    const store = { getItem: get, setItem: put };
+    const quality = storedQuality(store);
+    if (current && quality) put(`veyrmarch.gfx.${current}`, JSON.stringify({ quality, own: storedChanges(store) }));
+    let kept: { quality?: unknown; own?: Partial<Gfx> } = {};
+    try {
+      kept = JSON.parse(get(`veyrmarch.gfx.${next}`) ?? "{}") ?? {};
+    } catch {
+      /* none kept */
+    }
+    if (isQuality(kept.quality)) useGfx(api, kept.quality, kept.own ?? {});
+    else if (next === "xbox") useGfx(api, CONSOLE_GFX[tvNow.console].quality, CONSOLE_GFX[tvNow.console].own);
   }
   current = next;
   put(KEY, next);
@@ -145,10 +124,10 @@ export function saveTv(change: Partial<Tv>) {
   put(TV_KEY, JSON.stringify(tvNow));
   applyPlatform();
 }
-export function chooseConsole(which: Console, setQuality: (q: "low" | "medium" | "high") => void) {
-  const { quality, scale, cap } = PRESETS[which];
-  saveTv({ console: which, scale, cap });
-  setQuality(quality);
+export function chooseConsole(which: Console, api: SetGfx) {
+  const { quality, own, cap } = CONSOLE_GFX[which];
+  saveTv({ console: which, cap });
+  useGfx(api, quality, own);
 }
 
 /** Writes the choice to <html> for the stylesheet. Touch and computer play set nothing: they look as they always have. */

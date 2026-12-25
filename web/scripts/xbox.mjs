@@ -105,6 +105,10 @@ async function start() {
   check("settings: graphics to Low", await go(/^Low$/));
   check("settings: a slider moves", await (async () => { if (!(await reach(/^Interface size$/))) return false; const v = () => page.evaluate(() => JSON.parse(localStorage.getItem("veyrmarch.tv")).size); const a = await v(); await press("Right"); const b = await v(); await press("Left"); return b > a && (await v()) === a; })());
   await shot("03-settings");
+  check("the highlight stays out of folded sections", await (async () => {
+    for (let i = 0; i < 26; i++) { await press("Down"); if (await page.evaluate(() => { const e = document.querySelector("[data-pad-focus]"); return !e || (e.tagName !== "SUMMARY" && !!e.closest("details:not([open])")); })) return false; }
+    return true;
+  })(), await at());
   check("settings: rebinding by controller", await (async () => {
     if (!(await go(/^Controller buttons$/)) || !(await go(/^Change Target lock/))) return false;
     await frames(4); await press("B"); await frames(4);
@@ -317,6 +321,9 @@ async function places() {
   // ------------------------------------------------ trading
   await V("give", "mat_leather", 4);
   await goTo(4.6, -2.8); await V("aim", 4.6, -4.2); await frames(6);
+  // the market's windfall lies in front of the stall until someone takes it
+  for (let i = 0; i < 3 && /^Pick up/.test(await V("prompt")); i++) { await press("X"); await until(async () => !/^Pick up/.test(await V("prompt")), 5000); }
+  await until(async () => /^Talk/.test(await V("prompt")), 8000);
   const said = await V("prompt"); await press("X");
   for (let i = 0; i < 8 && (await mode()) === "talk"; i++) { if (await reach(/wares|trade|buy|shop|stall/i).catch(() => false)) { await press("A"); await frames(6); break; } await press("A"); await frames(4); }
   check("X opens a stall", await until(async () => (await mode()) === "shop", 5000), said);

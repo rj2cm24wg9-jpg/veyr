@@ -7,7 +7,7 @@ import { PICK_DONE_MS, pickCard, pickNext, pickStep, type PickState } from "../g
 import { HOME_TOAST_MS, shelterCard, shelterNext, type ShelterState } from "../game/systems/shelter-lead.ts";
 import { heard } from "../game/data/second-bell.ts";
 import { BOX_TOAST, FOUND_MS, opened, soldierLies, toyCard, type ToyState } from "../game/systems/toy-lead.ts";
-import { SPOTS, setToy, toyWay } from "../game/world/toy-find";
+import { SPOTS, setToy, toyWay } from "../game/world/toy-way";
 import { pickOf, shelterOf, toyOf, useBoardRead } from "./boardRead";
 import { Glyph } from "./icons";
 import { toyDistLabel } from "./toyDistLabel";

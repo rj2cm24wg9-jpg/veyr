@@ -1,5 +1,6 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
+import { craftMissing } from "./craftMissing";
 import { craftQtyLabel } from "./craftQtyLabel";
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
@@ -8,6 +9,7 @@ import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
 import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, ownedNote, stationHint, type Seeker } from "./materialHint.ts";
+import { craftLockProgress } from "./craftLockProgress.ts";
 import { handBackAfterUpgrade, type ToolUpgrade } from "../game/play/tool-upgrade.ts";
 
 type Craft = Hud["crafts"][number];
@@ -51,6 +53,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const home = sel && !sel.up && sel.c.stationNeed && sel.c.stationLock === `Requires ${sel.c.stationNeed}` ? homesteadHint(sel.c.stationNeed, hud.stationUpgrades.map((u) => u.name)) : null;
   const walk = home ?? (goTo && `Craft this at ${goTo}`);
   const lock = sel && !sel.up && sel.c.locked ? levelProgress(sel.c.level, hud, hud.objective) : null;
+  const lockBar = lock && lock.part !== null ? craftLockProgress(lock.part, lock.bar) : null;
   // with every material in hand the level is what stands in the way, so how to earn it leads the panel
   const lockFirst = !!lock && !next && !!sel && !sel.up && sel.c.inputs.every((i) => i.have >= i.n);
   // with every material in hand the walk is the next step, so it leads the panel
@@ -185,7 +188,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 {lock && !next && (
                   <div className="vm-craft-level">
                     <p className="vm-craft-where need">{lock.bar}</p>
-                    {lock.part !== null && <div aria-hidden="true" style={{ height: 4, background: "rgba(255,255,255,0.14)" }}><div style={{ width: `${Math.round(lock.part * 100)}%`, height: "100%", background: "var(--gold)" }} /></div>}
+                    {lockBar && <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={lockBar.percent} aria-label={lockBar.label} style={{ height: 4, background: "rgba(255,255,255,0.14)" }}><div style={{ width: `${lockBar.percent}%`, height: "100%", background: "var(--gold)" }} /></div>}
                   </div>
                 )}
                 </div>
@@ -246,9 +249,12 @@ function MaterialSummary({ inputs }: { inputs: Inputs }) {
 }
 
 function Needs({ inputs, quantity = 1, seeker }: { inputs: Inputs; quantity?: number; seeker?: Seeker }) {
+  // the rows say each gap; this line adds them for the quantity on the card
+  const missing = craftMissing(inputs, quantity);
   return (
-    <div className="vm-needs" style={inputs.some((i) => i.have < i.n * quantity) ? { paddingBlock: 3 } : undefined}>
+    <div className="vm-needs" style={missing.kinds > 0 ? { paddingBlock: 3 } : undefined}>
       <p className="vm-needs-title">Required materials</p>
+      <p className={missing.kinds > 0 ? "vm-craft-where need" : "vm-craft-where"} aria-live="polite" aria-atomic="true">{missing.label}</p>
       <ul>
         {/* what is missing comes first, so every "where to get it" sits together at the top */}
         {inputs.map((input) => ({ ...input, n: input.n * quantity })).sort((a, b) => Number(a.have >= a.n) - Number(b.have >= b.n)).map((i) => (

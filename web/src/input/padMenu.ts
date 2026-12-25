@@ -12,6 +12,8 @@ const NO_BACK = ".vm-dead, .vm-title, .vm-platform";
 const MARK = "data-pad-focus";
 
 const shown = (el: Element) => {
+  // a folded section still gives the controls inside it a size
+  if (el.tagName !== "SUMMARY" && el.closest("details:not([open])")) return false;
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
 };

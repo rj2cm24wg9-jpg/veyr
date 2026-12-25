@@ -18,8 +18,10 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const [visible, setVisible] = useState(false);
   const top = useMedia("(pointer: coarse), (max-width: 720px)");
   const ref = useMedia(REF_LAYOUT);
-  /** the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
-  const docked = top && !ref;
+  /** a phone held sideways has the bar along its foot (phoneHud.css), with room above it for the label */
+  const sideways = useMedia("(orientation: landscape) and (max-height: 460px) and (min-width: 601px)");
+  /** otherwise the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
+  const docked = top && !ref && !sideways;
   const touch = useMedia("(pointer: coarse)");
   useEffect(() => {
     if (!selectedId) {
@@ -63,10 +65,10 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
           pointerEvents: "none",
           zIndex: 1,
           padding: "3px 10px",
-          color: "#f0e2c1",
-          background: "#211b16e0",
-          border: "1px solid #725a39",
-          borderRadius: "var(--r-md-l)",
+          color: "var(--bone)",
+          background: "var(--sk-solid)",
+          border: "1px solid var(--sk-line)",
+          borderRadius: "var(--r-sm)",
           fontSize: "var(--fs-caption)",
           transition: "opacity .25s",
           opacity: visible ? 1 : 0,

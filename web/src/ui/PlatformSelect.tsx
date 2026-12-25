@@ -20,7 +20,7 @@ export function PlatformSelect({ api }: { api: GameApi }) {
   useEffect(() => { box.current?.querySelector<HTMLElement>("[data-pad-first]")?.focus({ preventScroll: true }); }, [asked]);
   const choose = (p: Platform) => {
     if (p === "xbox") setInputMethod("pad");
-    choosePlatform(p, api.setQuality);
+    choosePlatform(p, api);
   };
   const tag = (p: Platform) => (best === p ? <em className="vm-plat-best">Suggested for this device</em> : null);
   return (
@@ -38,7 +38,7 @@ export function PlatformSelect({ api }: { api: GameApi }) {
         <>
           <div className="vm-plat-row is-three">
             {CONSOLES.map((c, i) => (
-              <button key={c} type="button" className="vm-plat-card is-small" data-pad-first={i === 1 ? "" : undefined} onClick={() => { choose("xbox"); chooseConsole(c, api.setQuality); }}>
+              <button key={c} type="button" className="vm-plat-card is-small" data-pad-first={i === 1 ? "" : undefined} onClick={() => { choose("xbox"); chooseConsole(c, api); }}>
                 <b>{CONSOLE_LABEL[c]}</b>
                 <span>{CONSOLE_NOTE[c]}</span>
               </button>

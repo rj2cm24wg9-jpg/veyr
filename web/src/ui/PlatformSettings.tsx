@@ -39,23 +39,21 @@ export function PlatformSettings({ api }: { api: GameApi }) {
       <label>Playing on</label>
       <div className="vm-seg" role="group" aria-label="Playing on">
         {PLATFORMS.map((p) => (
-          <button key={p} className={platform === p ? "on" : ""} aria-pressed={platform === p} onClick={() => { choosePlatform(p, api.setQuality); if (p === "xbox") setInputMethod("pad"); }}>{PLATFORM_LABEL[p]}</button>
+          <button key={p} className={platform === p ? "on" : ""} aria-pressed={platform === p} onClick={() => { choosePlatform(p, api); if (p === "xbox") setInputMethod("pad"); }}>{PLATFORM_LABEL[p]}</button>
         ))}
       </div>
       {platform === "xbox" ? <>
-        <Choice label="Console" options={CONSOLES.map((c) => [c, CONSOLE_LABEL[c]] as const)} value={set.console} onPick={(c) => { chooseConsole(c, api.setQuality); setSet(tv()); }} />
+        <Choice label="Console" options={CONSOLES.map((c) => [c, CONSOLE_LABEL[c]] as const)} value={set.console} onPick={(c) => { chooseConsole(c, api); setSet(tv()); }} />
         <Slide label="Interface size" value={set.size} range={TV_RANGES.size} onSet={(size) => change({ size })} />
         <Slide label="HUD opacity" value={set.opacity} range={TV_RANGES.opacity} onSet={(opacity) => change({ opacity })} />
         <Slide label="Screen margin" value={set.margin} range={TV_RANGES.margin} step={1} onSet={(margin) => change({ margin })} />
-        <Slide label="3D resolution" value={set.scale} range={TV_RANGES.scale} onSet={(scale) => change({ scale })} />
-        <Choice label="Adjust resolution to keep speed" options={ON_OFF} value={set.dynamic} onPick={(dynamic) => change({ dynamic })} />
         <Choice label="Frame rate" options={[[0, "Up to 60"], [30, "Steady 30"]] as const} value={set.cap} onPick={(cap) => change({ cap: cap as 0 | 30 })} />
         {document.fullscreenEnabled && <button className="vm-mbtn small" onClick={() => {
           const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
           done.then(() => setFull(""), () => setFull("The browser did not allow it. Its own menu may offer full screen."));
         }}>Full screen</button>}
         {full && <p role="status">{full}</p>}
-        <p>Interface size and 3D resolution are separate. If the edges of the screen are cut off, raise the margin.</p>
+        <p>Interface size does not change how sharp the world is: that is under Graphics. If the edges of the screen are cut off, raise the margin.</p>
       </> : <p>Xbox gives a controller layout for a television. Your characters and worlds are not affected.</p>}
     </div>
   );

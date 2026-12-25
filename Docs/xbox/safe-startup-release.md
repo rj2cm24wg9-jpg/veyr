@@ -1,37 +1,47 @@
 # Safe Startup: release gate and rollback
 
-**A fix is written but not merged or deployed**: `claude/determined-noether-2ud854` (checked at `cd259a4d`,
-25 December). The live site fails the gate. Nothing here says why the console is slow.
+**The fix is merged and deployed, and passes the gate locally.** Pull request #289, commit `42561bd2`; production was
+READY on `e6304b63`, which includes it (25 December, about 15:25 UTC). **Not yet retested on the console.** Nothing here
+says why the console is slow.
 
-## What the gate showed (headless Chromium, drawing on the processor, not a console)
+## Gate results (headless Chromium, drawing on the processor, not a console)
 
-| Start | Stored quality at load | Menu appeared | Picture |
-| --- | --- | --- | --- |
-| As the 0.1.6.0 shell starts it | High | 85 s once, not within 360 s once | 1600x900 in the run that got there, after stepping down to Low |
-| Control: Low stored beforehand | Low | 29 s | 1600x900 |
-| Branch `cd259a4d`, local preview, High stored by the shell | High, then Low | 5.8 s (local files, so not comparable) | 1067x600, **PASS** |
+| Run | Menu | d-pad | Single Player to world | Picture: menu, world | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| Deployed `e6304b63`, local build, shell's High stored | 7 s | moves | 31 s | 1067x600, **640x360** | **PASS** |
+| Candidate `cd259a4d`, same way, before the merge | 6 s | moves | 28 s | 1067x600, **640x360** | **PASS** |
+| Live site | not reached | not tried | not tried | none read | **UNKNOWN** |
 
-Its code aims for 640x360 under software; the canvas read 1067x600. Worth a look by that lane. World entry was not tried.
+**The live site was not measured.** It answers this automated browser with a Vercel Security Checkpoint ("Failed to
+verify your browser"). Earlier live runs gave one menu at 85 s, one at 29 s with Low stored, and several timeouts. Any of
+the timeouts may have been that check, so **do not use those times to compare High with Low**. What stands is from the
+code: a stored High skips the software-renderer guard (`web/src/game/Game.ts`), and the shell stores High for Series X.
 
-Three runs on the live site, so read the times as a sign, not a measurement. The mechanism is in the code: the game guesses Low for a
-software renderer only when nothing is stored (`web/src/game/Game.ts`), and the shell stores High for Series X first. The
-automatic step-down needs several seconds of frames before each step.
+**1067x600 against 640x360:** the larger figure is the picture left behind the menu, which the candidate stops drawing.
+In the world it is 640x360, as written. It did not affect world entry.
 
-**A web change can do this; no new package is needed for it.** It has to override the stored High when the renderer is
-software, because changing the default will not reach a console that already stored one.
+Times are from local files on a server processor. They do not predict the console.
 
-## Pre-upload checklist (for the web fix, or before offering any package)
+## Charlie's retest, now
 
-- [ ] `node tools/xbox-release-audit/safe-start-check.mjs <preview or live address>` says **PASS**: the report box reads
-      SOFTWARE, the picture is smaller than 1600x900, the d-pad moves the menu
-- [ ] The same command with the new shell's commit as a second argument, if `xbox/` changed
-- [ ] A High preset the player chose is not overwritten on a **GPU** (needs a test in `web/`, owned by the fix's lane)
-- [ ] Nothing in the change clears storage: saves, player key and settings stay
-- [ ] Menu and world entry tried with a controller in a normal browser
-- [ ] For a package only: `update-over-0.1.6.0.md`, dry run exit 0
+A web change only: no new package. **Install nothing, delete nothing, do not uninstall.** 0.1.6.0 stays.
 
-The gate judges picture size and whether the menu answers. It **does not** judge speed, and cannot show the **GPU** case:
-only the console can.
+1. Xbox: highlight Veyrmarch, **Menu** button, **Quit**. Then start it.
+2. If it says it is running as an app, or App type is not **Game**, set Game and start again.
+3. Wait up to 3 minutes for the menu. Time it.
+4. Photograph the box (hold both sticks in if it is not there): **GPU** or **SOFTWARE**, frames a second, memory.
+5. Press the d-pad: does the menu answer, and after how long?
+6. **Single Player**, make or pick a character, and time it until you can walk.
+7. Still slow or stuck: quit, start again, repeat once. Then send `renderer.json` and say what is on screen.
+8. A screen reading **Failed to verify your browser**: photograph it and stop.
+
+Expect the first start after this change to be on **Low**, even on a console that draws on the graphics chip: it resets a
+stored setting once. A setting picked afterwards is kept.
+
+The gate **does not** judge speed and cannot show the **GPU** case: only the console can. To gate a later change, build
+`web/`, run `npx vite preview --host 127.0.0.1 --port 4188`, then
+`node tools/xbox-release-audit/safe-start-check.mjs http://127.0.0.1:4188/`. For a new package, also follow
+`update-over-0.1.6.0.md`.
 
 ## Roll back if, on the console
 

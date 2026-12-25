@@ -470,11 +470,12 @@ test("the Safe Startup gate passes only a small picture and a moving menu under 
   assert.match(judge({ ...good, world: false, stage: "character list" }).why.join(), /no world within .*character list/);
   assert.equal(judge({ ...good, world: false }).verdict, "FAIL");
   assert.match(judge({ ...good, worldPixels: LOW_PIXELS }).why.join(), /in the world it draws/);
+  assert.match(judge({ menu: false, challenged: true }).why.join(), /security check, not the game/);
   for (const m of [{ menu: false }, { ...good, renderer: "GPU" }, { ...good, renderer: "" }, { ...good, pixels: 0 }, {}])
     assert.equal(judge(m).verdict, "UNKNOWN", JSON.stringify(m));
   // the budget is Low's own, as the game has it
   assert.match(readFileSync(new URL("../../web/src/input/platform.ts", import.meta.url), "utf8"), /PIXELS[^\n]*low: 1600 \* 900/);
   const page = repo("safe-startup-release.md").replace(/\s+/g, " ");
-  for (const must of [/written but not merged or deployed/, /Roll back if/, /does not\*\* judge speed/, /ask first/, /fixed only when the person at the Xbox says so/])
+  for (const must of [/merged and deployed/, /Not yet retested on the console/, /live site was not measured/, /Roll back if/, /does not\*\* judge speed/, /ask first/, /fixed only when the person at the Xbox says so/])
     assert.match(page, must);
 });

@@ -15,6 +15,7 @@ export const WORLD_LIMIT = 600;
 export const LOW_PIXELS = 1600 * 900;
 
 export function judge(m) {
+  if (m.challenged) return { verdict: "UNKNOWN", why: ["the host showed this automated browser a security check, not the game: test a local build instead"] };
   if (!m.menu) return { verdict: "UNKNOWN", why: ["the menu did not appear, so nothing else was measured"] };
   if (m.renderer !== "SOFTWARE") return { verdict: "UNKNOWN", why: [`the report box said ${m.renderer || "nothing"}, not SOFTWARE: this run does not test the software case`] };
   if (!(m.pixels > 0)) return { verdict: "UNKNOWN", why: ["no picture size was read"] };
@@ -94,6 +95,7 @@ async function measure(url, ref) {
     const qualityAtStart = await page.evaluate(() => localStorage.getItem("veyrmarch.quality"));
     const menu = await page.getByRole("button", { name: /single player/i }).first().waitFor({ timeout: 360000 }).then(() => true, () => false);
     const out = { menu, qualityAtStart, menuSeconds: Math.round((Date.now() - started) / 100) / 10 };
+    out.challenged = !menu && (await page.evaluate(() => /Vercel Security Checkpoint/i.test(document.body.innerText)).catch(() => false));
     if (!menu) return out;
     const pad = (b) => page.evaluate((b) => window.__send({ t: "pad", v: 1, i: 0, on: true, b, l: 0, r: 0, lx: 0, ly: 0, rx: 0, ry: 0 }), b);
     const focused = () => page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120) ?? "");

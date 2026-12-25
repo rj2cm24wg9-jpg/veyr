@@ -155,7 +155,7 @@ renderer only: **no real Xbox or phone, no frame-rate measurement.**
 
 ## Saves and database
 - [ ] No save field renamed or removed (confirm on the final head; the save-health work touches `net/solo.ts`)
-- [ ] No change to `web/server/schema.sql` (confirm on the final head)
+- [x] No change to `web/server/schema.sql` (no branch listed above touches `web/server/` or any SQL file)
 
 ## Release
 Game code and the service worker change, so copy `Docs/ops/RELEASE_CHECKLIST.md` here. The merge queue deploys

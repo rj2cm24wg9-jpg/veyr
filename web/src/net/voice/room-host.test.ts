@@ -157,3 +157,47 @@ test("panel exposes only permitted contacts and reflects mute, block and revocat
   assert.equal(update().contacts.length,1);
   client.dispose();
 });
+
+test("a delayed private packet cannot reach a new session reusing a departed CID", () => {
+  const {a,b,attach,roster} = fixture();
+  const alice = attach(a), bob = attach(b);
+  const delayed = chat("b",1);
+  bob.close();
+  const replacement = {...b};
+  roster.add(replacement);
+  assert.throws(()=>attach(replacement),/Unavailable/);
+  replacement.cid = "fresh";
+  const fresh = attach(replacement);
+  assert.equal(alice.receive(delayed),false);
+  assert.deepEqual(fresh.inbox,[]);
+  assert.ok(alice.receive(chat("fresh",2)));
+  assert.equal(fresh.inbox[0].from,"a");
+});
+
+test("losing the private roster releases an active mic and a new roster cannot reopen it", () => {
+  let time = 0, live = false, stops = 0;
+  const {a,host,attach} = fixture();
+  const alice = attach(a);
+  class Capture extends ProximityVoice {
+    override async join() { live = true; }
+    override leave() { live = false; stops++; super.leave(); }
+    override snapshot() {
+      const s = super.snapshot();
+      return live ? {...s,status:"ready" as const} : s;
+    }
+  }
+  const link = privateSession("a", t=>new Capture(t),()=>time);
+  function refresh() {
+    host.refresh();
+    assert.ok(link.accept(JSON.stringify(alice.inbox.shift()),1,0));
+  }
+  refresh();
+  link.join();
+  assert.ok(live);
+  time += 1500;
+  assert.equal(JSON.parse(link.poll()).state.online,false);
+  assert.equal(stops,1);
+  refresh();
+  assert.equal(JSON.parse(link.poll()).state.status,"off");
+  link.dispose();
+});

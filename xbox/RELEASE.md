@@ -30,8 +30,22 @@ Do not use it for new work here: guides and the record no longer need it.
 ## Version
 
 `major.minor.run.repeat`: the first two from `Package.appxmanifest`, then the workflow's run number, then how often that run was
-repeated. Every run uses up a number, failed, cancelled and pull request runs too, so numbers may be missing. `tools/version.mjs` refuses a version not above the last one in `released.json`. If it does (the workflow was renamed,
-which starts its count again), raise the minor number in the manifest. Leave the manifest's last two numbers 0.
+repeated. Every run uses up a number, failed, cancelled and pull request runs too, so numbers may be missing. Leave the
+manifest's last two numbers 0.
+
+`tools/version.mjs` is the first check in a run, before anything is built, and names the way out:
+
+| Refused because | Do |
+| --- | --- |
+| Not above the last one in `released.json`, for example 0.1.6.0 again. Happens when the workflow file was renamed, which starts its count at 1 | Raise the minor number: 0.1.0.0 to 0.2.0.0 |
+| The run number is above 65535, the most Windows allows | Rename `xbox.yml` **and** raise the minor number, in one commit. Either one alone is refused |
+| The minor number is above 65535, or is 65535 and used | Raise the major number, set the minor to 0 |
+
+**After any rename, raise the minor number at once**, even if a run is not refused. Only handed-out versions are in the record, so
+a new count could reach a number that an older, unrecorded build already had. Never lower or delete an entry to get a build through.
+
+What a console does with a wrong version: the same number with other contents is refused (`0x80073CFB`), a lower one too
+(`0x80073D06`). The installed app and its saves stay. Never uninstall to get past it: that loses the saves.
 
 ## Certificate
 
@@ -39,7 +53,15 @@ which starts its count again), raise the minor number in the manifest. Leave the
   is nothing to rotate, leak or lose. Do not add a `.pfx` to the repository, its secrets or Drive.
 - Updates match on the name `Veyrmarch.Shell` and publisher `CN=Veyrmarch`. **Never change either:** the console would install a
   second app without the first one's saves. A test holds them.
-- A certificate lasts three years and is not timestamped, so an old package may stop installing after that. Build a new one.
+- A certificate lasts three years and the signature is not timestamped. `installableUntil` in `released.json` is the last moment the
+  package can be installed: **25 December 2029, 12:40 UTC, for 0.1.6.0.** `tools/check.mjs` refuses a folder past its date, and gives notice
+  in the last 90 days.
+- **After that date** an installed app keeps running (Microsoft says so for Windows; not tried on a console). Only installing the old
+  package fails, with `0x800B0101`. Build a new version: it has a new certificate, and goes over the old app as any update does.
+  Do not turn the console's clock back, uninstall, or sign the old package again: its key no longer exists.
+- `0x800B0101` before that date means the console's clock is wrong. Correct it and install again.
+- Each build checks its new certificate's dates before signing with it.
+- No timestamp is added because it would make every build depend on an outside service, to gain only the installing of packages over three years old.
 - CI installs an update signed by a second certificate over the first, and checks that there is still one app with its files.
   That is Windows. The console's own answer comes the first time an update goes over 0.1.6.0.
 
@@ -129,6 +151,7 @@ The frame rates are this project's working limits, not Microsoft's. Read them fr
 | Install refused: dependency, `0x80073CF3` | A `Microsoft.` file is missing or wrong | Add all five in one go. No new build |
 | Install refused: `0x80073CFB`, `0x80073D06` | Same or newer version already there | New build. Do not uninstall |
 | Install refused: `0x800B0109`, `0x800B0100` | The console does not accept the signature | Check the copy's fingerprints. If they match, per-build certificates do not suit the console: change signing before any other release |
+| Install refused: `0x800B0101` | Outside the certificate's dates | Check the console's date and time first. Really expired: new build, see Certificate |
 | Install refused: `0x80073CFD` | The console's system is too old | Update the console |
 | Installs, then closes at once | Memory, a dependency, or a shell fault | Confirm Game and all five files. Then a shell fix, from the console's crash report in Device Portal |
 | "Could not be reached" | Network | No new build |

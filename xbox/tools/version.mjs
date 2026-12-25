@@ -14,16 +14,27 @@ export const newer = (a, b) => {
   return i >= 0 && x[i] > y[i];
 };
 
+const MAX = 65535;
+const refuse = (why, fix) => Object.assign(new Error(why), { fix });
+const MINOR = "Raise the minor number in xbox/Veyrmarch/Package.appxmanifest (0.1.0.0 to 0.2.0.0) and push. Never lower or remove an entry in released.json.";
+
 /** @returns {{ version: string, manifest: string }} */
 export function next(manifest, run, attempt, handedOut) {
   const m = IDENTITY.exec(manifest);
-  if (!m) throw new Error("no version in the manifest's Identity");
-  if (m[4] !== "0" || m[5] !== "0") throw new Error("the manifest sets major.minor only: leave the last two numbers 0");
+  if (!m) throw refuse("no version in the manifest's Identity", "Restore the Identity line in Package.appxmanifest.");
+  if (m[4] !== "0" || m[5] !== "0") throw refuse("the manifest sets major.minor only: leave the last two numbers 0", "Set them back to 0 in Package.appxmanifest.");
   const parts = [m[2], m[3], run, attempt - 1].map(Number);
-  if (parts.some((n) => !Number.isInteger(n) || n < 0 || n > 65535)) throw new Error(`not a package version: ${parts.join(".")}`);
+  if (parts.some((n) => !Number.isInteger(n) || n < 0)) throw refuse(`not a package version: ${parts.join(".")}`, "The run number and attempt come from xbox.yml: see its version step.");
+  // Windows keeps each part in 16 bits. A higher minor does not help a run number that is too high: the count itself has to start again
+  if (parts[2] > MAX) throw refuse(`run number ${parts[2]} is used up: no part of a version goes above ${MAX}`,
+    "Rename .github/workflows/xbox.yml, which starts GitHub's count at 1 again, and in the same commit raise the minor number in Package.appxmanifest.");
+  // one less for repeats: the update test needs a version above this one
+  if (parts[3] >= MAX) throw refuse(`repeat ${parts[3]} leaves no version above it for the update test`, "Push, for a new run, instead of repeating this one.");
+  if (parts[1] > MAX) throw refuse(`minor number ${parts[1]} is above ${MAX}`, "Raise the major number in Package.appxmanifest and set the minor to 0.");
+  if (parts[0] > MAX) throw refuse(`major number ${parts[0]} is above ${MAX}`, "Correct it in Package.appxmanifest.");
   const version = parts.join(".");
   const last = handedOut.reduce((a, b) => (newer(b, a) ? b : a), "0.0.0.0");
-  if (!newer(version, last)) throw new Error(`${version} is not above ${last}, which has been handed out: raise the minor number in Package.appxmanifest`);
+  if (!newer(version, last)) throw refuse(`${version} is not above ${last}, which has been handed out: a console would refuse it (0x80073CFB or 0x80073D06)`, parts[1] >= MAX ? "Raise the major number in Package.appxmanifest and set the minor to 0." : MINOR);
   return { version, manifest: manifest.replace(IDENTITY, `$1${version}$6`) };
 }
 
@@ -37,7 +48,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch (e) {
     // to the error stream: the workflow reads the version from the other
     failed([{ check: "package version", expected: `above ${released.at(-1)?.version ?? "0.0.0.0"}, from a manifest version ending .0.0`, actual: e.message,
-      fix: "Raise the minor number in xbox/Veyrmarch/Package.appxmanifest (0.1.0.0 to 0.2.0.0). Never lower released.json." }], process.env, console.error);
+      fix: e.fix ?? "See Version in xbox/RELEASE.md." }], process.env, console.error);
     process.exit(1);
   }
 }

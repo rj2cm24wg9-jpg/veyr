@@ -65,7 +65,7 @@ async function run(fault, make = "package") {
     writeFileSync(join(dir, "xbox/toolchain.json"), JSON.stringify(held));
     rmSync(join(dir, "out"), { recursive: true });
   }
-  const values = { "github.run_number": 7, "github.run_attempt": 1, "github.sha": "abcdef1234567", "github.run_id": 9, "steps.offered.outputs.artifact-digest": "a".repeat(64) };
+  const values = { "github.run_number": { collides: 6, "used up": 65536 }[fault] ?? 7, "github.run_attempt": 1, "github.sha": "abcdef1234567", "github.run_id": 9, "steps.offered.outputs.artifact-digest": "a".repeat(64) };
   const ps = shell(dir, env), got = { ran: [], uploads: {}, stopped: null, log: "", ids: {} };
   for (const s of steps) {
     for (const l of readFileSync(env.GITHUB_ENV, "utf8").split(/\r?\n/).filter(Boolean)) env[l.slice(0, l.indexOf("="))] = l.slice(l.indexOf("=") + 1);
@@ -92,6 +92,9 @@ async function run(fault, make = "package") {
 const NOTHING = {}, FAILED = "failed-do-not-install-0.1.7.0", GOOD = "Veyrmarch-Xbox-0.1.7.0";
 // what breaks: [the step that must stop it, what the message must say, whether a signed package existed by then]
 const BREAKS = {
+  collides: ["version", /0\.1\.6\.0 is not above 0\.1\.6\.0[^]*Raise the minor number/],
+  "used up": ["version", /run number 65536 is used up[^]*Rename \.github\/workflows\/xbox\.yml/],
+  expired: ["rehearse", /the certificate's dates[^]*valid now/],
   signtool: ["tools", /build file: bin\/10\.0\.22621\.0\/x64\/signtool\.exe[^]*not there/],
   vs: ["tools", /build tool: Visual Studio[^]*17\.14\.x[^]*18\.1\.2\.3/],
   nuget: ["restore", /NuGet package not listed: evil/],
@@ -128,7 +131,7 @@ test("dry run of the package job", { skip, concurrency: Math.max(2, cpus().lengt
     assert.deepEqual(Object.keys(r.uploads), [GOOD]);
     assert.equal(r.uploads[GOOD].length, 9);
     assert.ok(r.uploads[GOOD].includes("SHA256SUMS.txt"));
-    assert.match(r.summary, /"version": "0\.1\.7\.0"/);
+    assert.match(r.summary, /"version": "0\.1\.7\.0"[^]*"installableUntil": "20\d\d-/);
     assert.deepEqual(r.left, []);
   });
   add("preflight only: every rehearsal runs, nothing is built, and the summary says so", async () => {

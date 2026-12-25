@@ -2,7 +2,7 @@
 
 Run 6 made 0.1.6.0. Since then signing, installing and packing changed, and the update test was added. All of that has run only
 against stand-ins on Linux. This is the order for the first run on a real Windows machine. **0.1.6.0 stays the package to install
-throughout**; nothing here touches it, Drive or a console, and nothing here needs Charlie.
+throughout**; nothing here touches it, Drive or a console.
 
 ## The switch
 
@@ -15,7 +15,7 @@ So a push by accident, or a merge to `main`, makes no package until someone chan
 
 ## Order
 
-1. **Get the coordinator's go-ahead.** Each run uses up a version number, a preflight too. If the preflight is run 7, the package
+1. **Get Charlie's go-ahead**, for the preflight and again for the package run. Each run uses up a version number, a preflight too. If the preflight is run 7, the package
    is 0.1.8.0 or later.
 2. **Check on this side:** `node --test xbox/test/*.mjs`. All pass, none skipped (`PWSH=/path/to/pwsh` if PowerShell is not on the path).
 3. **Start the preflight.** Put the date and reason in `why` in `run.json`, leave `make` at `preflight`, commit **without** `[skip ci]`, push.
@@ -57,6 +57,17 @@ Judged by what is newest, not by experience:
 2. **`signing`, "No certificates were found"**: `signtool` cannot use the key. Do not make the key exportable to get past it without a review.
 3. **The rehearsal's own scrap package** refused by `makeappx` or `signtool`. It has no app in it. Fix `tools/preflight.ps1`; the real package is not in question.
 4. **`install update.msix`**: read the `0x` code in `RELEASE.md`, and the state in the message.
+
+## If it stops on the version or the certificate
+
+| The message | It means | Do |
+| --- | --- | --- |
+| `package version`: 0.1.6.0 (or lower) is not above 0.1.6.0 | GitHub's count started again. Nothing was built, and 0.1.6.0 is not affected | Raise the minor number in `Package.appxmanifest`; step 3 again |
+| `package version`: run number … is used up | Above 65535 | Rename `xbox.yml` and raise the minor number in one commit |
+| `the certificate's dates` | The machine's clock, or the certificate command, is not as expected. Nothing was signed; the key is removed | Re-run failed jobs once, then look at `Set-Signature` |
+| `the package can still be installed` (`check.mjs`) | That folder's certificate has expired, or this computer's clock is wrong | Check the clock. Expired: build a new version. Never sign the old one again |
+
+The first run cannot collide by itself: the count is at 6, so the next is 7. More in `RELEASE.md`, Version and Certificate.
 
 ## Rules for the runs
 

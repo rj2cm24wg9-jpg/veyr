@@ -16,6 +16,6 @@ export function failed(problems, env = process.env, out = console.log) {
 }
 export function noted(what, env = process.env, out = console.log) {
   out(`note: ${what}`);
-  if (env.GITHUB_ACTIONS) out(`::warning title=Build tools::${line(what)}`);
+  if (env.GITHUB_ACTIONS) out(`::warning title=Xbox::${line(what)}`);
   summary(`- Note: ${what}`, env);
 }

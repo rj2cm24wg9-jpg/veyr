@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { X509Certificate } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { check, hashes, parse } from "../tools/check.mjs";
+import { check, hashes, parse, signer } from "../tools/check.mjs";
 
 const PKG = "Veyrmarch_0.1.7.0_x64.msix";
 const folder = (t, sums = true) => {
@@ -39,4 +40,23 @@ test("nothing to compare with, two packages, or a damaged list is refused", (t) 
   writeFileSync(join(two, "Veyrmarch_0.1.8.0_x64.msix"), "");
   assert.throws(() => check(two, []), /2 Veyrmarch packages/);
   assert.throws(() => parse("abc  INSTALL.txt"), /damaged/);
+});
+
+// Public certificates only, made for this test like a build's: three years, no key kept
+const CER = "MIIBfDCCASOgAwIBAgIUQJ/Sy/qjjZJqHaSU9fdYvloHmtIwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJVmV5cm1hcmNoMB4XDTI2MTIyNTEzMzY0M1oXDTI5MTIyNDEzMzY0M1owFDESMBAGA1UEAwwJVmV5cm1hcmNoMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEX9ljMDaPbI9JDdfu9/60afETzPXrCHATfq7TNG/9VAvPvKkq3NtkWw+TWUDwATXut3Gy0sL9fByZKLyjUwTM7KNTMFEwHQYDVR0OBBYEFHbk5Hq190L3Z4IYO29CgNDewYLKMB8GA1UdIwQYMBaAFHbk5Hq190L3Z4IYO29CgNDewYLKMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAwRAIge9HwftHvHe9j05lpIHljoU1CL02H+hrUdn0C3pYZEYcCIBDuaD/D3xTMg2PTEXT+nzVUEa+TLhgYQXcEsOZW/c4+";
+const OTHER = "MIIBdTCCARugAwIBAgIUeGDdxLyQH2oDlcpX5uP26ozq8AkwCgYIKoZIzj0EAwIwEDEOMAwGA1UEAwwFT3RoZXIwHhcNMjYxMjI1MTMzNjQzWhcNMjkxMjI0MTMzNjQzWjAQMQ4wDAYDVQQDDAVPdGhlcjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABKQz//CL5j4VlpJgDfnArBaiQWHe7egjqix4vqNauUZ1CyF+T6SNrxfx6uCOMysFx2T74M6DSK4cdqjKK0fufi2jUzBRMB0GA1UdDgQWBBQdASX+krSWZKF0I18SxPfBeyWt1jAfBgNVHSMEGDAWgBQdASX+krSWZKF0I18SxPfBeyWt1jAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCICHKVSg02yfa2qNcwOubhpKn5EtEi8kfUv13rnyvcd9qAiEAtSu5M9NIOxgLUDHcK+4cY/iXJx3sVR1uyKorspIqHeo=";
+test("a package is refused outside its certificate's dates, and under another name", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "veyr-")), put = (b) => writeFileSync(join(dir, "p.cer"), Buffer.from(b, "base64"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  assert.throws(() => signer(dir), /0 certificates/);
+  put(CER);
+  const c = new X509Certificate(Buffer.from(CER, "base64")), from = +new Date(c.validFrom), to = +new Date(c.validTo);
+  assert.equal(signer(dir, new Date(from)).problem, null);
+  assert.equal(signer(dir, new Date(from)).days, 1095);
+  assert.equal(signer(dir, new Date(to)).problem, null);
+  assert.match(signer(dir, new Date(to + 1000)).problem, /^expired 20\d\d-/);
+  assert.match(signer(dir, new Date(to + 1000)).fix, /build a new version.*Do not/);
+  assert.match(signer(dir, new Date(from - 1000)).fix, /^Correct this computer's clock/);
+  put(OTHER);
+  assert.match(signer(dir, new Date(from + 86400000)).problem, /made for CN=Other/);
 });

@@ -22,6 +22,10 @@ function Set-Signature([string]$Package, [string]$Cer, [int]$Days) {
       $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Veyrmarch' -KeyUsage DigitalSignature -FriendlyName Veyrmarch -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays($Days) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
       Export-Certificate -Cert $cert -FilePath $Cer | Out-Null
     } catch { Stop-Check 'a certificate to sign with' 'made in Cert:\CurrentUser\My' "$_" 'New-SelfSignedCertificate or Export-Certificate in xbox/tools/package.ps1 is refused on this machine.' }
+    # no timestamp is added, so these dates are how long the package can be installed
+    $made = New-Object Security.Cryptography.X509Certificates.X509Certificate2 $Cer
+    $now = Get-Date
+    if ($made.NotBefore -gt $now -or $made.NotAfter -lt $now.AddDays($Days - 1)) { Stop-Check 'the certificate''s dates' "valid now ($($now.ToString('u'))) and for $Days days" "$($made.NotBefore.ToString('u')) to $($made.NotAfter.ToString('u'))" 'The machine''s clock changed, or New-SelfSignedCertificate did not take -NotAfter. Re-run failed jobs once; if it happens again, see Set-Signature in xbox/tools/package.ps1.' }
     Invoke-Kit signtool @('sign', '/fd', 'SHA256', '/sha1', $cert.Thumbprint, $Package) 'signing' '0x8007000B: the manifest''s Publisher is not CN=Veyrmarch, or the package is damaged. No certificates found: the key could not be used without exporting it. No package was offered.'
   } finally { if ($cert) { Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey } }
   if (Test-Path "Cert:\CurrentUser\My\$($cert.Thumbprint)") { Stop-Check 'the private key is gone' 'no longer in Cert:\CurrentUser\My' 'still there' 'Remove-Item -DeleteKey did not work. Nothing may be handed out until it does.' }
@@ -33,7 +37,7 @@ function Get-Thumbprint([string]$Cer) { (New-Object Security.Cryptography.X509Ce
 function Set-Trust([string]$Package, [string]$Cer) {
   try { foreach ($store in 'TrustedPeople', 'Root') { Import-Certificate -FilePath $Cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null } }
   catch { Stop-Check 'trusting the certificate' 'imported to Cert:\LocalMachine' "$_" 'This needs an administrator, which GitHub''s machines are.' }
-  Invoke-Kit signtool @('verify', '/pa', $Package) 'the signature holds' 'The package is unsigned, was changed after signing, or its certificate is not trusted. No package was offered.'
+  Invoke-Kit signtool @('verify', '/pa', $Package) 'the signature holds' '0x800B0101: outside the certificate''s dates. Otherwise the package is unsigned, was changed after signing, or its certificate is not trusted. No package was offered.'
 }
 function Remove-Trust([string]$Cer) {
   if (-not (Test-Path -LiteralPath $Cer)) { return }

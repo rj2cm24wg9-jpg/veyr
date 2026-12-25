@@ -21,13 +21,27 @@ test("repeating a run makes a new version, below the next run's", () => {
   assert.ok(newer(again, "0.1.7.0") && newer("0.1.8.0", again));
 });
 test("a run count that started again is refused, until the minor number is raised", () => {
-  assert.throws(() => next(manifest, 1, 1, released), /0\.1\.6\.0.*raise the minor/);
+  assert.throws(() => next(manifest, 1, 1, released), (e) => /0\.1\.6\.0.*0x80073CFB/.test(e.message) && /Raise the minor/.test(e.fix));
   assert.throws(() => next(manifest, 6, 1, released), /not above/);
   assert.equal(next(at("0.2.0.0"), 1, 1, released).version, "0.2.1.0");
 });
 test("numbers are compared as numbers", () => { assert.ok(newer("0.1.10.0", "0.1.9.0")); assert.ok(!newer("0.1.9.0", "0.1.9.0")); });
 test("a manifest or count that cannot make a version is refused", () => {
   for (const f of [() => next("<Package/>", 7, 1, []), () => next(at("0.1.5.0"), 7, 1, []), () => next(manifest, 70000, 1, []), () => next(manifest, NaN, 1, [])]) assert.throws(f);
+});
+test("each number that is used up is refused with the way out that works for it", () => {
+  const says = (f, why, fix) => assert.throws(f, (e) => why.test(e.message) && fix.test(e.fix));
+  assert.equal(next(manifest, 65535, 1, released).version, "0.1.65535.0");
+  says(() => next(manifest, 65536, 1, released), /run number 65536 is used up/, /Rename .*xbox\.yml.*same commit raise the minor/);
+  // renaming alone starts the count below what was handed out; raising the minor alone leaves the run number too high
+  says(() => next(manifest, 1, 1, ["0.1.65535.0"]), /not above/, /Raise the minor/);
+  says(() => next(at("0.2.0.0"), 65536, 1, ["0.1.65535.0"]), /used up/, /Rename/);
+  assert.equal(next(at("0.2.0.0"), 1, 1, ["0.1.65535.0"]).version, "0.2.1.0");
+  assert.equal(next(manifest, 7, 65535, released).version, "0.1.7.65534");
+  says(() => next(manifest, 7, 65536, released), /update test/, /new run/);
+  says(() => next(at("0.65536.0.0"), 7, 1, released), /minor/, /Raise the major/);
+  says(() => next(at("0.65535.0.0"), 1, 1, ["0.65535.1.0"]), /not above/, /Raise the major/);
+  assert.equal(next(at("1.0.0.0"), 1, 1, ["0.65535.65535.0"]).version, "1.0.1.0");
 });
 test("the name and publisher that installed consoles match updates and saves on are unchanged", () => {
   assert.match(real, /<Identity Name="Veyrmarch\.Shell" Publisher="CN=Veyrmarch" /);
@@ -36,6 +50,7 @@ test("the record of versions handed out is whole, in order, and one the next bui
   record.forEach((r, i) => {
     assert.match(r.version, /^\d+\.\d+\.\d+\.\d+$/);
     assert.match(r.zipSha256, /^[0-9a-f]{64}$/);
+    assert.ok(new Date(r.installableUntil) > new Date(r.date), r.version);
     assert.ok(r.commit && r.run && r.date && r.console, r.version);
     assert.ok(r.files[`Veyrmarch_${r.version}_x64.msix`] && Object.values(r.files).every((h) => /^[0-9a-f]{64}$/.test(h)), r.version);
     if (i) assert.ok(newer(r.version, record[i - 1].version), r.version);

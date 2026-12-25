@@ -17,7 +17,7 @@ import { TALENT_LEVEL_CAP } from "./game/data/talents";
 import { BODY_NAMES, COATS as COAT_HEX, HAIRS as HAIR_HEX, HAIR_STYLES, SKINS as SKIN_HEX } from "./game/look";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
-import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
+import { HUD_CAPTION_FONT, HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
 import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
@@ -914,7 +914,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {hud.bossLine && (
-        <div className="vm-bossline" key={hud.bossLine.at}>
+        <div className="vm-bossline" key={hud.bossLine.at} style={{ fontSize: HUD_CAPTION_FONT }}>
           “{hud.bossLine.text}”
         </div>
       )}

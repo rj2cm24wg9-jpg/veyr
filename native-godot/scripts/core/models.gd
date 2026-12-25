@@ -8,7 +8,7 @@ const LICENCES := {
 	"CC-BY-4.0": "CC BY 4.0, creativecommons.org/licenses/by/4.0",
 	"CC0-1.0": "CC0, public domain",
 	"MIT": "MIT licence",
-	"project": "made for this game",
+	"project": "Made for this game",
 }
 ## The most triangles a model of each kind may have when it is seen close by (Docs/art/ASSET_GATE.md).
 ## A "set" is one file with many shapes in it: the limit then holds for each shape, and none has to stand on the ground.

@@ -13,8 +13,10 @@ shows it in the game.
 | Fallen limbs that give wood | `art/gather/over_prop_limb_a.glb`, 1,400 triangles | Drive: "Moss Covered Fallen Log", Meshy Community; finished in Blender (`tools/models/gather.py`) | CC BY 4.0, credited in the game | From Drive |
 | Flint | `art/gather/over_rock_flint_a.glb`, 2,520 triangles | Drive: "Rock 09", Jenelle van Heerden, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
 | Nettles that give fibre | `art/gather/over_plant_nettle_a.glb`, 2,938 triangles | Drive: "Nettle Plant", Rob Tuytel and Rico Cilliers, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
-| Houses, bell, board, lamps, tents, fences, quest places | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
-| Hero, friends, villagers, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/story/villager.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
+| Hearthfen's ten people | `art/people/` 9 bodies, 4,062 to 10,000 triangles | Drive and the web game: 5 by Meshy, 4 by Mint; rigged and given clips in Blender (`tools/people`) | CC BY 4.0, credited in the game; CC0 1.0 | From Drive. The four by Mint stand in Mint's own free library (github.com/mintdotgg/free-3d-models, `catalog.json`), which Mint releases under CC0 (mint.gg/3d-model-licenses) |
+| The stilt camp's fire and shelters, the shrine and hearth stones, Penn's hives | `art/places/` 4, 382 to 2,600 triangles | Drive: Meshy (2), Poly Haven (1); the project's own (1); finished in Blender (`tools/places`) | CC BY 4.0, credited in the game; CC0 1.0; the project's own | From Drive |
+| Houses, bell, board, lamps, fences, the bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
+| Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
 | Hills, trees, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 

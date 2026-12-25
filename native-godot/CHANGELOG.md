@@ -9,13 +9,15 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   version starts there. Not proven on a console yet.
 - **Start:** on a console the engine now draws and fills the card's memory through one queue, as programs known to run there do.
 - **Start:** a title picture while Hearthfen is made ready. The first hit, ember and menu no longer stutter.
-- **Start:** if the graphics card is lost all the same, the app stays open on a page that says why, instead of closing.
+- **Start:** if the graphics card is lost all the same, `start.log` says why and what the card was doing.
 - **Things to gather** are real models: a mossy fallen log, split flint, nettles.
 - **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
 - **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,
   fight the same foes and bosses, dig the same hill, go home with what you earned. `TOGETHER.md` has the two-console test.
 - **Writing to friends:** LB + D-pad up. Nine ready lines, or a letter board made for a controller. On or off in Options, Sound.
-- **Hearthfen:** eight people to speak to, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
+- **Hearthfen's people** are real figures that stand, look at you, walk and talk; the camp's fire and shelters, the shrine and
+  Penn's hives are models too.
+- **Hearthfen:** ten people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
   first made knife.
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.

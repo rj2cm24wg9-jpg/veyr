@@ -156,3 +156,21 @@ test("direct party and proximity never broadcast, share cooldown and respect loc
   assert.deepEqual(JSON.parse(b.poll()).direct, []);
   b.dispose();
 });
+
+test("proximity rechecks vertical range on drain and rejects false scopes and recipients", () => {
+  const b = create("a");
+  const update = (y: number) => b.frame(JSON.stringify({ connected: true, listener: me, peers: [{ ...me, cid: "b", y }] }));
+  update(1);
+  b.approve("b", false, true);
+  const line = { k: "chat2", channel: "proximity", scope: "over", to: "a", seq: 1, text: "near" };
+  for (const patch of [{ scope: "mine" }, { to: "c" }, { channel: "unknown" }, { channel: "party" }])
+    assert.ok(!b.receive("b", JSON.stringify({ ...line, ...patch })));
+  assert.ok(b.receive("b", JSON.stringify(line)));
+  assert.ok(b.send("proximity", "reply"));
+  update(25);
+  const batch = JSON.parse(b.poll());
+  assert.deepEqual([batch.messages, batch.direct], [[], []]);
+  assert.ok(!b.frame(JSON.stringify({ ...JSON.parse(frame), party: { id: "team", members: ["b"] } })));
+  assert.ok(!b.send("party", "outside"));
+  b.dispose();
+});

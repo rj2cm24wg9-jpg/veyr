@@ -235,3 +235,112 @@ func test_forty_awake_are_cheap_and_make_nothing() -> void:
 	for f in all:
 		f.free()
 	await stop(m)
+
+
+func test_wolves_rouse_each_other_and_heed_the_bell() -> void:
+	var m := await start()
+	_alone(m)
+	m.hero.global_position = Vector3(0, 0.1, 30)
+	var pack: Array[Mob] = []
+	for i in 3:
+		pack.append(_mob("wolf", Vector3(-3 + i * 3, 0.1, 37)))
+	pack[0].notice()
+	check(pack.all(func(w: Mob) -> bool: return w.fighting()), "one wolf sees you and the pack is up")
+	Mob.belled = true
+	check(await _until(func() -> bool: return not pack.any(func(w: Mob) -> bool: return w.fighting()), 300), "they leave the bearer of the bell alone")
+	pack[1].take_hit(5, m.hero.global_position)
+	check(await _until(func() -> bool: return pack[1].state == Foe.CHASE, 120), "until struck")
+	Mob.belled = false
+	for w in pack:
+		w.free()
+	await stop(m)
+
+
+func test_it_gives_up_and_goes_home() -> void:
+	var m := await start()
+	_alone(m)
+	m.hero.global_position = Vector3(0, 0.1, 30)
+	var g := _mob("goblin", Vector3(0, 0.1, 36))
+	g.notice()
+	g.take_hit(10, m.hero.global_position)
+	g.home = Vector3(0, 0, 36 - float(g.def.leash) - 4)
+	check(await _until(func() -> bool: return g.state == Foe.RETURN, 200), "drawn too far it turns for home")
+	check(await _until(func() -> bool: return g.hp == g.max_hp, 400), "and mends on the way")
+	g.free()
+	await stop(m)
+
+
+func test_followers_lose_heart() -> void:
+	var m := await start()
+	_alone(m)
+	m.hero.global_position = Vector3(0, 0.1, 30)
+	var led := ""
+	var leader := ""
+	for kind: String in GameData.table("mobs").kinds:
+		var ai: Dictionary = GameData.table("mobs").kinds[kind].ai
+		if ai.morale != "falter" and not ai.follows.is_empty() and led == "":
+			led = kind
+			leader = ai.follows[0]
+	var boss := _mob(leader, Vector3(0, 0.1, 42))
+	var man := _mob(led, Vector3(3, 0.1, 42))
+	man.join()
+	boss.take_hit(100000, m.hero.global_position)
+	same(man.state, Foe.FLEE, "a %s runs when its %s falls" % [led, leader])
+	boss.free()
+	man.free()
+	await stop(m)
+
+
+func test_a_brood_is_never_more_than_four() -> void:
+	var m := await start()
+	_alone(m)
+	m.hero.global_position = Vector3(0, 0.1, 30)
+	Pool.stock("mob_spiderling", Mob.of.bind("spiderling"), 6, false)
+	var b := _mob("broodmother", Vector3(0, 0.1, 40))
+	var lay: Dictionary = b.attacks.filter(func(a: Dictionary) -> bool: return a.name == "spawn")[0]
+	for i in 4:
+		b.attack = lay
+		b.on_strike()
+	same(m.systems.spawner._extra.size(), 4, "four young at a time")
+	b.free()
+	m.systems.spawner.clear()
+	await stop(m)
+
+
+func test_a_wolf_takes_a_deer() -> void:
+	var m := await start()
+	_alone(m)
+	m.hero.global_position = Vector3(0, 0.1, -20)
+	var w := _mob("wolf", Vector3(60, 0.1, 60))
+	var d := _mob("deer", Vector3(60, 0.1, 61))
+	w.mind._hunger = 0.0
+	Tick.drop(d)
+	Tick.drop(w)
+	for i in 60:
+		w.think(0.1)
+		if d.state == Foe.DEAD:
+			break
+		await frames(2)
+	check(d.state == Foe.DEAD and d.was_taken, "hungry, a wolf brings down what it can reach (%d)" % w.mind.state)
+	w.free()
+	d.free()
+	await stop(m)
+
+
+func test_the_fallen_stay_fallen_through_a_save() -> void:
+	var m := await start()
+	var sp: Node3D = m.systems.spawner
+	m.hero.global_position = Vector3(0, 0.1, 20)
+	await frames(40)
+	sp.stand("g1").mob.take_hit(500, m.hero.global_position)
+	await frames(5)
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(sp.to_data()))
+	check(float(kept.due.g1) > 140.0, "the wait is kept")
+	sp.settle()
+	sp._due.clear()
+	sp.from_data(kept)
+	await frames(60)
+	check(sp.stand("g1").mob == null, "and it is not back early")
+	var realm := LocalRealm.from_data(JSON.parse_string(JSON.stringify(Game.realm.to_data())))
+	check(FoeRules.loot(realm, "g1").dup, "nor pays twice")
+	await stop(m)

@@ -17,6 +17,8 @@ const SINK := 1.5
 static var summon: Callable
 ## where nobody common starts a fight: a boss's ring. x, z and how far
 static var quiet := Vector3(0, 0, 0)
+## the hero wears the Hound Bell: hounds and wolves leave them be until struck
+static var belled := false
 
 var mind: WildMind ## wild animals only
 var night := false
@@ -33,6 +35,7 @@ var _side := 1.0
 var _last := ""
 var _cowed := false
 var _shaken := false
+var _angry := false ## you struck it first
 var _bar := POISE
 var _since := 9.0
 var _roam := Vector3.ZERO
@@ -99,6 +102,7 @@ func stand_up(at: Vector3) -> void:
 	_wait = 0.0
 	_cowed = false
 	_shaken = false
+	_angry = false
 	_bar = POISE
 	_last = ""
 	_sink = 0.0
@@ -356,6 +360,8 @@ func _nearest() -> Node3D:
 
 ## Nobody common walks into a boss's ring.
 func _may_fight(who: Node3D) -> bool:
+	if belled and not _angry and who == Game.hero and def.get("family", "") == "hound":
+		return false
 	return can_fight(who) and (quiet.z <= 0.0 or Vector2(who.global_position.x - quiet.x, who.global_position.z - quiet.y).length() > quiet.z)
 
 
@@ -480,10 +486,7 @@ func on_strike() -> void:
 func _land() -> void:
 	if int(attack.dmg) <= 0 or (attack.get("target", false) and _clock < float(attack.active) * 0.5):
 		return
-	var was := _landed
 	super()
-	if _landed and not was and attack.name == "web" and target.has_method("pin"):
-		target.pin(1.6)
 
 
 func _blink() -> void:
@@ -527,6 +530,7 @@ func on_struck(_how: String) -> void:
 	if state == DEAD:
 		return
 	lurking = false
+	_angry = true
 	if mind:
 		mind.struck = true
 	if def.get("flees", false):

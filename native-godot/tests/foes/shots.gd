@@ -24,8 +24,18 @@ func _line(kinds: Array, state := Foe.IDLE) -> Array[Mob]:
 func _show(name_: String, kinds: Array, state := Foe.IDLE) -> void:
 	hero.home = Vector3(0, 0.1, -40)
 	var all := _line(kinds, state)
-	await stand(Vector3(0, 0.1, -40), Vector3.BACK, 8)
+	hero.visible = false
+	await stand(Vector3(0, 0.1, -60), Vector3.BACK, 4)
+	var eye := Camera3D.new()
+	main.add_child(eye)
+	eye.fov = 50
+	eye.look_at_from_position(Vector3(0, 2.1, -41.5), Vector3(0, 0.9, -31))
+	eye.make_current()
+	await frames(6)
 	await take(name_)
+	eye.free()
+	hero.visible = true
+	hero.camera.make_current()
 	for m in all:
 		m.queue_free()
 	await frames(2)

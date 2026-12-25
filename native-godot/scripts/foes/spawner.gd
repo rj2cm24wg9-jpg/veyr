@@ -58,7 +58,7 @@ func settle() -> void:
 	var edge: Rect2 = _world.bounds().grow(-2.0)
 	var ring: Variant = _world.get("ring")
 	Mob.quiet = Vector3(ring.x, ring.z, RING) if ring is Vector3 else Vector3.ZERO
-	var spots: Array = _world.get("foe_spots") if _world.get("foe_spots") else []
+	var spots: Array = (_world.get("foe_spots") as Array).duplicate() if _world.get("foe_spots") else []
 	var need: Dictionary = {}
 	for s: Dictionary in table.spawns.get(_zone, []):
 		var at := Vector3(s.x, 0, s.z)
@@ -101,6 +101,7 @@ func think(dt: float) -> void:
 	_clock += dt
 	if Game.hero == null:
 		return
+	Mob.belled = Game.equipped("trinket").get("id", "") == "trk_hound_bell"
 	_wake_near()
 	_tidy()
 	_dress(dt)

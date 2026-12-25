@@ -46,6 +46,15 @@ function gather(pc: RTCPeerConnection, peer: Peer) {
   });
 }
 
+// WebView2 shell v1 denies every permission. Future hosts must explicitly advertise
+// a scoped prompt. Even then the player must opt in and the browser must grant it.
+export function shellBlocksMic() {
+  const host = (globalThis as typeof globalThis & {
+    __veyrXbox?: { bridge?: unknown; microphone?: unknown };
+  }).__veyrXbox;
+  return !!host && !(host.bridge === 1 && host.microphone === "prompt");
+}
+
 export class ProximityVoice implements VoicePort {
   private room: Transport;
   private status: Status = "off";
@@ -74,16 +83,20 @@ export class ProximityVoice implements VoicePort {
   }
 
   // Call directly from an explicit Join voice gesture. Never from room entry or a retry.
-  async join() {
-    if (this.status === "ready" || this.status === "requesting") return;
-    if (!globalThis.isSecureContext || !globalThis.navigator?.mediaDevices?.getUserMedia ||
+  join() { return this.start(true); }
+  listen() { return this.start(false); }
+
+  private async start(capture: boolean) {
+    if (this.status === "ready" || this.status === "listening" || this.status === "requesting") return;
+    if (capture && shellBlocksMic()) { this.status = "policy-blocked"; return; }
+    if (!globalThis.isSecureContext || (capture && !globalThis.navigator?.mediaDevices?.getUserMedia) ||
         !globalThis.AudioContext || !globalThis.RTCPeerConnection || !globalThis.StereoPannerNode) {
       this.status = "unsupported";
       return;
     }
     const policy = (document as Document & { permissionsPolicy?: { allowsFeature(name: string): boolean } }).permissionsPolicy
       ?? (document as Document & { featurePolicy?: { allowsFeature(name: string): boolean } }).featurePolicy;
-    if (policy && !policy.allowsFeature("microphone")) { this.status = "policy-blocked"; return; }
+    if (capture && policy && !policy.allowsFeature("microphone")) { this.status = "policy-blocked"; return; }
     const epoch = ++this.epoch;
     this.status = "requesting";
     // A native permission prompt can blur the page. Watch actual suspension immediately.
@@ -93,30 +106,32 @@ export class ProximityVoice implements VoicePort {
     try {
       const ctx = this.ctx = new AudioContext();
       const resume = ctx.resume().then(() => true, () => false);
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = capture ? await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true }, video: false,
-      });
-      const [track, ...extra] = stream.getTracks();
+      }) : null;
+      const [track, ...extra] = stream?.getTracks() ?? [];
       extra.forEach(t => t.stop());
       if (epoch !== this.epoch) { track?.stop(); return; }
-      if (!track) throw new Error("No input");
-      this.track = track;
-      track.enabled = false;
-      track.onended = this.interrupt;
-      track.onmute = this.interrupt;
-      navigator.mediaDevices.addEventListener?.("devicechange", this.interrupt);
+      if (capture && !track) throw new Error("No input");
+      if (track) {
+        this.track = track;
+        track.enabled = false;
+        track.onended = this.interrupt;
+        track.onmute = this.interrupt;
+        navigator.mediaDevices.addEventListener?.("devicechange", this.interrupt);
+      }
       // Some embedded browsers leave resume pending after a permission prompt.
       let timeout: ReturnType<typeof setTimeout> | undefined;
       const running = await Promise.race([resume, new Promise<boolean>(resolve => {
         timeout = setTimeout(() => resolve(false), 3000);
       })]);
       clearTimeout(timeout);
-      if (!running || ctx.state !== "running" || track.readyState !== "live") throw new Error("Audio unavailable");
+      if (!running || ctx.state !== "running" || (track && (track.readyState !== "live" || track.muted))) throw new Error("Audio unavailable");
       if (epoch !== this.epoch) return;
-      this.local = meter(ctx, stream);
-      this.status = "ready";
+      if (stream) this.local = meter(ctx, stream);
+      this.status = capture ? "ready" : "listening";
       window.addEventListener("blur", this.interrupt);
-      void this.watchPermission(epoch);
+      if (capture) void this.watchPermission(epoch);
       ctx.onstatechange = () => { if (ctx.state !== "running") this.interrupt(); };
       this.timer = setInterval(() => { if (!this.fresh()) this.silence(); }, 250);
       if (document.hidden) this.interrupt();
@@ -169,7 +184,7 @@ export class ProximityVoice implements VoicePort {
   }
   // Deny is a two-way block. No peer is approved by default.
   allow(cid: string, yes: boolean) {
-    if (yes && cid !== this.room.cid && this.status === "ready" && this.room.live().some(p => p.cid === cid)) this.allowed.add(cid);
+    if (yes && cid !== this.room.cid && (this.status === "ready" || this.status === "listening") && this.room.live().some(p => p.cid === cid)) this.allowed.add(cid);
     else {
       this.allowed.delete(cid);
       this.nearby.delete(cid);
@@ -190,7 +205,7 @@ export class ProximityVoice implements VoicePort {
 
   // Supply fresh remote positions only, 5–10 Hz. No per-frame renderer work.
   update(listener: Listener, positions: ReadonlyMap<string, Position>) {
-    if (this.status !== "ready") return;
+    if (this.status !== "ready" && this.status !== "listening") return;
     if (this.room.status !== "connected") { this.silence(); return; }
     const now = this.updated = performance.now();
     this.nearby = mixPeers(this.room.cid, listener, positions, this.allowed, this.room.live());
@@ -263,6 +278,7 @@ export class ProximityVoice implements VoicePort {
         element.muted = true;
         element.autoplay = true;
         element.srcObject = stream;
+        void element.play?.().catch(() => {});
         const ctx = this.ctx!;
         p.meter = meter(ctx, stream);
         p.gain = ctx.createGain();
@@ -273,10 +289,17 @@ export class ProximityVoice implements VoicePort {
       } catch { this.fail(cid, p); }
     };
     // Do not rely on track.enabled alone. Negotiate with the sender detached.
-    p.sender = pc.addTrack(this.track!);
-    if (p.sender) await p.sender.replaceTrack(null);
+    if (this.track) {
+      p.sender = pc.addTrack(this.track);
+      if (p.sender) await p.sender.replaceTrack(null);
+    } else if (!offer) {
+      pc.addTransceiver("audio", { direction: "recvonly" });
+    }
     p.attached = false;
-    if (offer) await pc.setRemoteDescription({ type: "offer", sdp: offer });
+    if (offer) {
+      await pc.setRemoteDescription({ type: "offer", sdp: offer });
+      if (this.status === "listening" && current()) pc.getTransceivers()[0].direction = "recvonly";
+    }
     await pc.setLocalDescription(offer ? await pc.createAnswer() : await pc.createOffer());
     if (!current()) return;
     await gather(pc, p);

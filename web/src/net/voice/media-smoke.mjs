@@ -125,6 +125,41 @@ try {
   await disconnected();
   assert.equal(b.snapshot().mode,"mute");
   console.log({partyPeak,afterPartyExit:energy,permissionRevocation:"passed"});
+
+  // Lower CID offers here. Test a receive-only answer, then a receive-only offer.
+  party = "team";
+  distance = 1;
+  flush();
+  for (const link of Object.values(links)) link.voiceChannel("proximity");
+  b.leave();
+  await b.listen();
+  assert.equal(b.snapshot().status,"listening");
+  assert.equal(input,2);
+  approve();
+  await connected();
+  b.setMode("open");
+  assert.equal(b.snapshot().mode,"mute");
+  a.setMode("ptt"); a.hold(true);
+  await sleep(750);
+  assert.ok(energy > 1000);
+  const answerPeak = energy;
+  a.leave(); b.leave();
+  await sleep(350);
+  energy = 0;
+  started = false;
+  input = 1;
+  await a.listen();
+  assert.equal(input,1);
+  await b.join();
+  started = true;
+  approve();
+  await connected();
+  b.setMode("ptt"); b.hold(true);
+  inputs[0] = inputs[1];
+  await sleep(850);
+  assert.ok(energy > 1000);
+  assert.equal(a.snapshot().transmitting,false);
+  console.log({listenAnswer:answerPeak,listenOffer:energy});
 } finally {
   clearInterval(feed); clearInterval(tick);
   for (const s of sinks) s.stop();

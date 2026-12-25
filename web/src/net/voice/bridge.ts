@@ -1,5 +1,7 @@
-import { ProximityVoice } from "./index.ts";
+import { ProximityVoice, shellBlocksMic } from "./index.ts";
 import { valid, type Listener, type Position, type Signal, type Transport, type VoicePort } from "./protocol.ts";
+
+export const protocolVersion = 1;
 
 type Chat = { k: "chat1"; seq: number; text: string; zone: string };
 type Channel = "proximity" | "party";
@@ -149,6 +151,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       return true;
     },
     join() { if (fresh()) void voice.join(); },
+    listen() { if (fresh()) void voice.listen?.(); },
     mode(value: string) {
       if (fresh()) voice.setMode(value === "open" || value === "ptt" ? value : "mute");
     },
@@ -225,7 +228,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
           canVoice:!access || access.audio.has(cid), canText:!access || access.text.has(cid) };
       });
       return JSON.stringify({
-        state: { ...snapshot, channel, contacts, hasParty:!!party, online:fresh(), privateSocket:!!access },
+        state: { ...snapshot, channel, contacts, shellBlocksMic:shellBlocksMic(), hasParty:!!party, online:fresh(), privateSocket:!!access },
         events: queue.filter(e => e.k === "chat1"),
         direct: [...routed.splice(0).filter(e => eligible(e.to, e.channel, e.scope)),
           ...signals.map(e => partyVoice ? {...e, party} : e)],
@@ -276,7 +279,7 @@ export function privateSession(self: string, factory: (t: Transport) => VoicePor
   const list = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 64 && v.every(id);
   return {
     // Deliberately no public say(), receive(), or client-controlled frame().
-    join:s.join, mode:s.mode, hold:s.hold, voiceChannel:s.voiceChannel, approve:s.approve,
+    join:s.join, listen:s.listen, mode:s.mode, hold:s.hold, voiceChannel:s.voiceChannel, approve:s.approve,
     muteText:s.muteText, block:s.block, leaveVoice:s.leaveVoice, send:s.send, poll:s.poll,
     dispose, disconnect:dispose,
     accept(raw: string, rightX: number, rightZ: number) {

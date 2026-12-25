@@ -27,15 +27,18 @@ Every file with its source page: `AUDIO_ASSET_CREDITS.md`, `Docs/audio/SFX_MANIF
 
 | What | Files (`audio/`) | Source | Licence |
 | --- | --- | --- | --- |
-| Music: Veyrmarch Chronicle, The Forgotten Kingdom, War of the Veyrmarch, The Grave King's Awakening | `music/` 4 | ElevenLabs Music, the owner's account | Starter plan terms, `Docs/audio/RIGHTS_ELEVENLABS.md`. **Held until the owner confirms:** private test packages only |
+| Music: Veyrmarch Chronicle, The Forgotten Kingdom, War of the Veyrmarch, The Grave King's Awakening | `music/` 4 | ElevenLabs Music, the owner's account | Starter plan terms, `Docs/audio/RIGHTS_ELEVENLABS.md`. **Held: not in the package until the owner confirms the licence** |
 | Music: Battle Theme A, Battle Theme B for RPG, Sinister Boss Appears! | `music/cc0-*` 3 | cynicmusic, opengameart.org | CC0 1.0 |
-| Effects and ambience not named below | `sfx/`, `amb/amb_*` | ElevenLabs Sound Effects, the owner's account | `Docs/audio/RIGHTS_ELEVENLABS_SFX.md`. **The plan on the day is for the owner to confirm** |
+| Effects and ambience not named below, 57 files | `sfx/`, `amb/amb_*` | ElevenLabs Sound Effects, the owner's account | `Docs/audio/RIGHTS_ELEVENLABS_SFX.md`. **Held: not in the package until the owner confirms the licence** |
 | Steps on grass and stone 3 to 5 | `sfx/step_grass_*`, `sfx/step_stone_*` | Fantozzi, opengameart.org | CC0 1.0 |
 | Steps on earth 3 to 5, `chop_3`, `ui_2`, `ui_3`, `deny_1`, `deny_2` | `sfx/` | Kenney, kenney.nl | CC0 1.0 |
 | Steps on wood 3 to 5 | `sfx/step_wood_*` | TinyWorlds, opengameart.org | CC0 1.0 |
 | `chop_4`, `chop_5`, `mine_3` to `mine_5`, `hit_l_4`, `hit_l_5`, `hit_h_3`, `hit_h_4`, `block_2`, `block_3`, `wolf_1`, `drip_1`, `drip_2` | `sfx/` | rubberduck, opengameart.org | CC0 1.0 |
 | `wolf_2`; `thunder_1` | `sfx/` | CaveboyTup; WuxiaScrub, opengameart.org | CC0 1.0 |
-| Instruments, themes, noise beds | `synth/`, `themes/`, the rest of `amb/` | the game's own synthesiser | the project's own |
+| Instruments, themes, noise beds, and what plays where a recording is held | `synth/`, `themes/`, the rest of `amb/` | the game's own synthesiser | the project's own |
+
+What is held is listed in `exclude_filter` in `export_presets.cfg`. Once the owner has confirmed a licence, take the files out of
+that list and credit them in `AUDIO_ASSET_CREDITS.md`; `tests/audio` holds the two lists to each other.
 
 ## Programs in the package
 

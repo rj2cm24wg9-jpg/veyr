@@ -114,7 +114,7 @@ func _ready() -> void:
 	voices = Voices.new()
 	for part: Node in [pool, soundtrack, themes, beds, voices]:
 		add_child(part)
-	soundtrack.setup(bank.data.music)
+	soundtrack.setup(bank.data.music, bank.there)
 	themes.setup(bank.data.music)
 	beds.setup(bank)
 	beds.play = play

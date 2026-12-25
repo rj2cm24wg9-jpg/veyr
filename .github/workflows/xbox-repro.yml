@@ -1,6 +1,6 @@
 name: xbox-repro
 
-# Temporary: what Direct3D's debug layer says about the packages that exist, on both ways of drawing.
+# Temporary: the packages that exist, with a driver that behaves like the console's (xbox-native/tests/stand_in.c). Second run.
 on:
   push:
     branches: ["claude/sleepy-gates-05ck02"]
@@ -11,18 +11,19 @@ permissions:
   actions: read
 
 jobs:
-  layers:
-    name: "${{ matrix.package }} ${{ matrix.os }} ${{ matrix.renderer }}"
+  start:
+    name: "${{ matrix.package }} ${{ matrix.name }}"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025, package: "0.2.7.0", run: 51827109718, renderer: forward_plus }
-          - { os: windows-2025, package: "0.2.8.0", run: 51836768695, renderer: forward_plus }
-          - { os: windows-2025, package: "0.2.7.0", run: 51827109718, renderer: mobile }
-          - { os: windows-2022, package: "0.2.8.0", run: 51836768695, renderer: forward_plus }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+          - { package: "0.2.7.0", run: 51827109718, name: console, with: "" }
+          - { package: "0.2.8.0", run: 51836768695, name: console, with: "" }
+          - { package: "0.2.9.0", run: 51842281153, name: console, with: "-Listen" }
+          - { package: "0.2.9.0", run: 51842281153, name: lost-at-start, with: "-Order 'pipeline 40'" }
+          - { package: "0.2.9.0", run: 51842281153, name: lost-in-play, with: "-Order 'second 30'" }
+    runs-on: windows-2025
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -30,31 +31,24 @@ jobs:
           sparse-checkout: xbox-native
       - name: tools
         shell: cmd
+        run: xbox-native\tests\build.cmd tools
+      - name: who asks Windows' d3d12.dll for what
+        if: always()
+        shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          cl /nologo /EHsc /std:c++17 xbox-native\tests\listen.cpp advapi32.lib || exit /b 1
-          cl /nologo /EHsc /std:c++17 xbox-native\tests\barriers_probe.cpp d3d12.lib dxgi.lib && barriers_probe.exe
+          dumpbin /nologo /exports C:\Windows\System32\d3d12.dll
+          dumpbin /nologo /imports C:\Windows\System32\d3d12SDKLayers.dll | findstr /i "d3d12 dxgi .dll"
+          dumpbin /nologo /imports C:\Windows\System32\D3D12Core.dll | findstr /i "d3d12 dxgi .dll"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Veyrmarch_xbox
           run-id: ${{ matrix.run }}
           github-token: ${{ github.token }}
           path: ship
-      - name: start it with the debug layer
+      - name: start it
         shell: powershell
-        run: |
-          $ear = Start-Process .\listen.exe -ArgumentList 'Veyrmarch.exe', '120', 'said.txt' -PassThru -NoNewWindow -RedirectStandardOutput heard.txt
-          try { xbox-native\package\prove.ps1 -Folder ship -Name layers -Seconds 420 -Engine -Arguments "--verbose --gpu-validation --rendering-method ${{ matrix.renderer }}" 6>&1 | Out-File proof-log.txt -Width 400 }
-          catch { "$_" | Tee-Object -Append proof-log.txt }
-          $ear.WaitForExit(20000) | Out-Null
-          Get-Content heard.txt
-          '---- first of each'
-          $seen = @{}
-          if (Test-Path said.txt) { foreach ($l in Get-Content said.txt) { $k = [regex]::Match($l, '\[ [A-Z_ ]+#\d+: \w+').Value; if (-not $k) { $k = $l.Substring(0, [Math]::Min(80, $l.Length)) }; $seen[$k]++; if ($seen[$k] -le 3) { $l.Substring(0, [Math]::Min(1400, $l.Length)) } } }
-          '---- the app'
-          Get-Content proof-log.txt | Where-Object { $_ -notmatch 'Loading resource|Completed load' } | Select-Object -Last 90
-          New-Item -ItemType Directory -Force proof | Out-Null
-          Copy-Item said.txt, heard.txt, proof-log.txt proof -ErrorAction SilentlyContinue
+        run: xbox-native\tests\like_a_console.ps1 -Folder ship -Tools tools -Name ${{ matrix.name }} ${{ matrix.with }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
-        with: { name: "layers-${{ matrix.os }}-${{ matrix.package }}-${{ matrix.renderer }}", path: proof }
+        with: { name: "console-${{ matrix.package }}-${{ matrix.name }}", path: proof }

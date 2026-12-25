@@ -32,6 +32,13 @@ function onePicture(m: THREE.MeshStandardMaterial, main: string) {
   return swap(main, "#include <aomap_fragment>", swap(V.aomap_fragment, "texture2D( aoMap, vAoMapUv ).r", "orm.r"));
 }
 
+/**
+ * What lies over something else is drawn as if it were that much nearer (`lift`, in tenths of a millimetre), so the small slips
+ * between two layers that bend do not show: no thread of shirt in a joint of plate, no plate through a skirt.
+ */
+const LIFT = (s: string) => swap(swap(s, "#include <common>", "#include <common>\nattribute float lift;"), "#include <project_vertex>", /* glsl */ `#include <project_vertex>
+	vec4 nearer = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - 0.0001 * lift / max( - mvPosition.z, 0.3 ) ), 1.0 );
+	gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
 const KIND_VERTEX = (s: string) => swap(swap(s, "#include <common>", "#include <common>\nattribute vec4 kind;\nvarying vec4 vKind;"), "#include <begin_vertex>", "#include <begin_vertex>\nvKind = kind;");
 
 const SKIN = /* glsl */ `
@@ -81,7 +88,7 @@ void RE_Direct_Hair${LIGHT} {
 }`;
 
 function person(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParametersWithUniforms, low: boolean) {
-  shader.vertexShader = KIND_VERTEX(shader.vertexShader);
+  shader.vertexShader = LIFT(KIND_VERTEX(shader.vertexShader));
   let f = swap(shader.fragmentShader, "#include <lights_physical_pars_fragment>", "#include <lights_physical_pars_fragment>" + SKIN);
   f = swap(f, "#include <color_fragment>", EYE);
   f = swap(f, "#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nroughnessFactor = max( roughnessFactor, 0.3 * vKind.y );");
@@ -91,6 +98,7 @@ function person(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParamet
 
 /** Plate and mail are metal or not, with nothing between; a little of their own colour stays where there is nothing to mirror. Cloth and leather are matt. */
 function suit(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.vertexShader = LIFT(shader.vertexShader);
   let f = swap(shader.fragmentShader, "#include <metalnessmap_fragment>", /* glsl */ `#include <metalnessmap_fragment>
 	float plate = smoothstep( 0.35, 0.75, metalnessFactor );
 	roughnessFactor = mix( max( roughnessFactor, 0.68 ), clamp( roughnessFactor, 0.3, 0.7 ), plate );

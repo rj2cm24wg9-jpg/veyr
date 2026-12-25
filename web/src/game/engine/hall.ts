@@ -7,7 +7,7 @@ import { weaponModel } from "../play/weapons.ts";
 import { loadModel } from "./models.ts";
 import { meshy18Url, resolveMeshy18Held } from "./meshy18.ts";
 import type { OwnHand, Stance } from "./people-skin.ts";
-import { dress, rest, type Dressed } from "./people.ts";
+import { MISSED, dress, rest, type Dressed } from "./people.ts";
 import { buildRealisticHuman, poseHuman, Poser, type Rig } from "./rig.ts";
 import { dotTex, flagstoneTex, glowTex, reliefTex, shaftTex, stoneTex } from "./textures.ts";
 import { resolveWeapons01Held, weapons01Url } from "./weapons01.ts";
@@ -294,29 +294,34 @@ export class Hall {
     const ask = ++p.ask, still = () => ask === p.ask && !this.over;
     p.key = key;
     const rig = buildRealisticHuman(lookToHuman(p.look));
+    const stand = () => {
+      if (p.rig === rig) return;
+      this.drop(p);
+      p.rig = rig;
+      p.poser = new Poser(rig);
+      p.group.add(rig.group);
+    };
+    // where a file is long in coming, or does not come at all, the plain body stands here
+    const missed = setTimeout(() => { if (still() && p.skin?.who !== p.who) stand(); }, MISSED);
     try {
       const skin = await dress(rig, p.look, code, !full, still);
       if (!skin) return void rig.mesh.geometry.dispose();
       skin.stance = STANCE[p.who];
       const swap = p.skin && p.rig;
-      this.drop(p);
-      p.rig = rig;
-      p.poser = new Poser(rig);
+      stand();
       p.skin = skin;
       p.full = full;
       if (!swap) p.shown = 0;
-      p.group.add(rig.group);
       for (let i = 0; i < 30; i++) this.pose(p, 0.05);
       if (worn.length) this.arm(p, worn, still);
     } catch {
       if (!still()) return void rig.mesh.geometry.dispose();
-      // the file did not come: they are asked for again the next time they are looked at, and until then the plain body stands here
+      // they are asked for again the next time they are looked at
       p.key = "";
       if (p.skin?.who === p.who) return void rig.mesh.geometry.dispose();
-      this.drop(p);
-      p.rig = rig;
-      p.poser = new Poser(rig);
-      p.group.add(rig.group);
+      stand();
+    } finally {
+      clearTimeout(missed);
     }
   }
 

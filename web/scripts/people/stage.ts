@@ -20,7 +20,8 @@ type Cell = {
   /** flat colours: what is the wearer's own in red, the suit in green */
   flat?: boolean;
 };
-type Job = { cells: Cell[]; w?: number; h?: number; cols?: number; light?: boolean; bg?: number };
+/** `sun`: how far round the light goes, in degrees: 0 on their faces, 180 on their backs */
+type Job = { cells: Cell[]; w?: number; h?: number; cols?: number; light?: boolean; bg?: number; sun?: number };
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -32,7 +33,8 @@ setModelRenderer(renderer);
 const scene = new THREE.Scene();
 const sun = new THREE.DirectionalLight(0xffe2b8, 2.6), hemi = new THREE.HemisphereLight(0xa9b6d8, 0x4a3d33, 1.25), rim = new THREE.DirectionalLight(0x8fa4ff, 0.7);
 sun.position.set(-2.2, 3.4, 3); rim.position.set(2.5, 2.6, -3);
-scene.add(sun, hemi, rim);
+const lamps = new THREE.Group().add(sun, rim);
+scene.add(lamps, hemi);
 {
   const sky = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 12), c: number[] = [], up = new THREE.Color(0x8ea2c8), side = new THREE.Color(0xe8c89a), low = new THREE.Color(0x3a322c);
   for (let i = 0; i < g.attributes.position.count; i++) { const y = g.attributes.position.getY(i) / 10, k = y > 0 ? side.clone().lerp(up, Math.min(1, y * 2)) : side.clone().lerp(low, Math.min(1, -y * 5)); c.push(k.r, k.g, k.b); }
@@ -73,6 +75,7 @@ async function show(job: Job) {
   renderer.setClearColor(job.bg ?? 0x6f747c);
   renderer.setScissorTest(true);
   renderer.autoClear = true;
+  lamps.rotation.y = ((job.sun ?? 0) * Math.PI) / 180;
   const out: { calls: number; triangles: number }[] = [];
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i], { rig, skin } = await one(c, light);

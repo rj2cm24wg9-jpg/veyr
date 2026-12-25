@@ -111,6 +111,8 @@ export function rest() {
 }
 
 const skirted = new WeakSet<Part>();
+/** How far over the wearer's own clothes a suit is drawn, and how much further whatever hangs from the waist, before and behind: tenths of a millimetre. */
+const OVERLIES = 100, HANGS = 250;
 /**
  * What hangs from the waist turns with the legs under it: as much as trousers do at every height, where the files let it lag, and
  * in the middle with whichever leg is further forward (or, behind, further back). So no knee comes through a breastplate's skirt.
@@ -119,6 +121,8 @@ const skirted = new WeakSet<Part>();
 function skirt(p: Part, frame: Frame, own = false) {
   if (skirted.has(p)) return p;
   skirted.add(p);
+  // the free fourth number of every point says how far over the rest it lies (people-shade.ts, LIFT)
+  if (!own) for (let i = 3; i < p.position.length; i += 4) p.position[i] = OVERLIES;
   const at = p.shared.skinIndex.array as Uint8Array, by = p.shared.skinWeight.array as Uint8Array, unit = metres(frame), { smoothstep } = THREE.MathUtils;
   // the two joints after the body's own are PersonSkin's HEM
   const left = frame.names.indexOf("LeftUpLeg"), right = frame.names.indexOf("RightUpLeg"), hips = frame.names.indexOf("Hips"), hem = frame.names.length;
@@ -138,7 +142,10 @@ function skirt(p: Part, frame: Frame, own = false) {
     // measured on trousers: the turn begins four centimetres above the hip joint in the middle and fourteen at the sides, and is whole twenty below that
     const x = p.position[i * 4] * unit, k = smoothstep(y + 0.04 + 0.1 * smoothstep(Math.abs(x), 0.02, 0.15) - p.position[i * 4 + 1] * unit, 0, 0.2);
     if (!k) continue;
-    const middle = k * (1 - smoothstep(Math.abs(x), narrow, wide)), front = smoothstep(p.position[i * 4 + 2] * unit - z, -0.05, 0.05);
+    // the back of a suit's skirt is one sheet, as far round as its corners: it hangs on the leg further back, and the other goes from under it
+    const over = p.position[i * 4 + 2] * unit - z, front = smoothstep(over, -0.05, 0.05), sheet = own ? 0 : 1 - smoothstep(Math.atan2(Math.abs(x), -over), 0.75, 1.15);
+    const middle = k * Math.max(sheet, 1 - smoothstep(Math.abs(x), narrow, wide));
+    p.position[i * 4 + 3] += HANGS * k * (1 - smoothstep(Math.abs(x), 0.1, 0.18));
     const share = new Map<number, number>([[x > 0 ? left : right, k - middle], [hem, middle * front * half], [hem + 1, middle * (1 - front) * half], [hips, middle * (1 - half)]]), legs = lies(i);
     for (let c = 0; c < 4; c++) { const j = at[i * 4 + c], w = by[i * 4 + c] / 255; if (w && j !== left && j !== right) share.set(j, (share.get(j) ?? 0) + (w / (1 - legs)) * (1 - k)); }
     const most = [...share].sort((a, b) => b[1] - a[1]).slice(0, 4), all = most.reduce((t, [, w]) => t + w, 0);
@@ -259,7 +266,8 @@ function paint(p: Part, colours: Record<number, THREE.Color>) {
 function piece(p: Part, sections: number[], who: PersonId, colours?: Record<number, THREE.Color>, fit?: Fit) {
   const index = cut(p, sections);
   if (!index.count) return null;
-  const g = new THREE.BufferGeometry().setIndex(index).setAttribute("position", positions(p, who, fit?.key, fit?.fit));
+  const at = positions(p, who, fit?.key, fit?.fit) as THREE.InterleavedBufferAttribute, g = new THREE.BufferGeometry().setIndex(index).setAttribute("position", at);
+  if (p.name !== "hair") g.setAttribute("lift", new THREE.InterleavedBufferAttribute(at.data, 1, 3, false));
   for (const k in p.shared) g.setAttribute(k, p.shared[k] as THREE.BufferAttribute);
   if (colours) g.setAttribute("color", paint(p, colours));
   g.userData.owner = "shared";
@@ -352,6 +360,9 @@ export async function dress(rig: Rig, look: Partial<Look>, code: string, light: 
   return still() ? new Dressed(rig, all.who, light, all.body.frame).wear(look, all) : null;
 }
 
+/** How long, in milliseconds, someone may be missing before the rig's own plain figure stands in for them. A file the host refuses is asked for over and over for two minutes (gobkit.ts). */
+export const MISSED = 6000;
+
 /**
  * The same for someone out in the world, who should not be gone while a file is on its way: they are there as soon as their body
  * is, in what has arrived of `code` and their own clothes for the rest, and put each other piece on as it comes. Rejects only if
@@ -363,8 +374,10 @@ export async function appear(rig: Rig, look: Partial<Look>, code: string, light:
   for (const c of coming) c.catch(() => {});
   // the sword and shield would hang in the air with nobody there to hold them
   bare.visible = false;
+  const missed = setTimeout(() => { bare.visible = true; rig.mesh.layers.enable(0); }, MISSED);
   try {
     await loadBody(personOf(look), light);
+    rig.mesh.layers.disable(0);
     const person = await dress(rig, look, here(), light, still);
     if (person && person.code !== code) for (const c of coming) void c.then(async () => {
       if (here() === person.code) return;
@@ -373,6 +386,7 @@ export async function appear(rig: Rig, look: Partial<Look>, code: string, light:
     }).catch(() => {});
     return person;
   } finally {
+    clearTimeout(missed);
     bare.visible = true;
   }
 }

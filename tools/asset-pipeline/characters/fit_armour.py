@@ -64,6 +64,22 @@ def paint_glove(spec, p, along, back, thumb, mask):
     return np.clip(col, 0, 1), h, np.clip(rough, .05, 1), metal
 
 
+def breeches(Q, G, fc, sec, may, jf, side):
+    """Of the faces that could be either, those a skirt hides: they face away from the leg with nothing of the figure beneath them, and the skirt lies further out. The skirt then ends at its own hem, not in rags of what is worn under it."""
+    fn = np.cross(Q[G[:, 1]] - Q[G[:, 0]], Q[G[:, 2]] - Q[G[:, 0]]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12); axis, u = np.zeros_like(fc), np.zeros(len(G))
+    for d in "LR": m = side == d; a = jf["hip" + d]; x = jf["knee" + d] - a; u[m] = np.clip((fc[m] - a) @ x / (x @ x), 0, 1); axis[m] = fc[m] - a - u[m][:, None] * x
+    r = np.linalg.norm(axis, axis=1); axis /= np.maximum(r, 1e-12)[:, None]; tree = lambda m: BVHTree.FromPolygons([tuple(p) for p in Q], [tuple(int(i) for i in f) for f in G[m]]); every, cloth = tree(np.ones(len(G), bool)), tree(sec == TORSO)
+    def meets(t, c, d, far, way): h = t.ray_cast(tuple(c + d * .004), tuple(d), max(far, .001)); return h[0] is not None and np.dot(h[1], d) * way > .2
+    k = np.flatnonzero(may & ((axis * fn).sum(1) > .2)); k = k[[not meets(every, fc[i], -axis[i], r[i] - .01, -1) for i in k]]; may = np.zeros(len(G), bool); may[k] = True
+    hid = np.zeros(len(G), bool); hid[k] = [meets(cloth, fc[i], fn[i], .3, 1) or meets(cloth, fc[i], axis[i], .3, 1) for i in k]; pairs = neighbours(G)
+    under = tidy(hid & (u > .35), pairs, 2) & may   # higher up, what hangs from the belt lies over the skirt as the skirt does over the breeches
+    bins = np.linspace(0, 1, 9); at = np.clip(np.digitize(u, bins) - 1, 0, 7); far = np.array([np.quantile(r[under & (at == b)], .9) if (under & (at == b)).sum() > 3 else np.nan for b in range(8)]); ok = ~np.isnan(far)
+    if not ok.any(): return np.zeros(len(G), bool)
+    may &= r < np.interp(u, (bins[:-1] + bins[1:])[ok] / 2, far[ok]) * 1.12 + .008   # and round the leg to where no skirt lies over it, no further out than those
+    for _ in range(40): under |= grow(under, pairs, 1) & may
+    print("   breeches under the skirt", int(under.sum())); return under
+
+
 def fit(sid, spec, D, figures):
     """One figure → rest-pose armour for every person, as arrays."""
     P, F, UV, img = load_figure(os.path.join(figures, spec["src"] + ".glb"))
@@ -110,6 +126,7 @@ def fit(sid, spec, D, figures):
     for a, b, ts, r in (("elbow", "wrist", (spec["cuff"], spec.get("wrist", .93)), .13), ("knee", "ankle", (.55, spec["boot"], .9), .2)):
         for t in ts:
             F, _, P, UV = split(F, along(P, a, b) - t, near_limb(P[F].mean(1), a, b, r), P, UV)
+    if "waist" in spec: F, _, P, UV = split(F, P[:, 2] - spec["hem"], np.abs(P[F].mean(1)[:, 0]) < .34, P, UV)
     if half: F, _, P, UV = split(F, P[:, 0], np.ones(len(F), bool), P, UV); F = F[(P[F].mean(1)[:, 0] > 0) == (half == "L")]; F, P, UV = compact(F, P, UV)
     bones, W, V, FB, body = D["bones"], D["W"].astype(float), D["V__ref"].astype(float), D["F"], D["body"]
     jr = body_joints(bones, D["H__ref"], D["T__ref"]); maps = segment_maps(jr, jf, spec["lat"])
@@ -122,6 +139,7 @@ def fit(sid, spec, D, figures):
     # inner lining: faces that look at the skin with no skin nearby looking the same way
     fn = np.cross(Q[G[:, 1]] - Q[G[:, 0]], Q[G[:, 2]] - Q[G[:, 0]]); fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12); fc = Q[G].mean(1)
     keep = np.array([posed.near(c, m)[2] > -0.1 for c, m in zip(fc, fn)])
+    for box in spec.get("skirt", []): lo, hi = np.array(box, float).T; keep |= ((fc >= lo) & (fc <= hi)).all(1) & (fn[:, 1] * np.sign(fc[:, 1] - jf["pelvis"][1]) > .3)   # cloth hanging free has no skin behind it: its outer side stays
     lab = components(G[keep], n); ids, cnt = np.unique(lab, return_counts=True)
     print("FIT", sid, "tris", len(F), "outer", int(keep.sum()), "shells", len(ids))
     for c in ids[np.argsort(-cnt)][:12]:
@@ -144,10 +162,11 @@ def fit(sid, spec, D, figures):
             if fc[m][:, 2].max() > spec["waist"] and "legs_below" not in spec: sec[m & (sec >= THIGH) & (fc[:, 2] > spec["hem"])] = TORSO
     if "legs_below" in spec: sec[(sec == TORSO) & (fc[:, 2] < spec["legs_below"])] = THIGH   # trousers that run into the belt
     for box in spec.get("skirt", []): lo, hi = np.array(box, float).T; sec[((fc >= lo) & (fc <= hi)).all(1)] = TORSO   # loincloths and tabards
+    if "waist" in spec and spec.get("breeches", True): sec[breeches(Q, G, fc, sec, (sec == TORSO) & (leg > .5) & (fc[:, 2] < spec["waist"]), jf, side(fc))] = THIGH
     print("   sections", {int(k): int((sec == k).sum()) for k in np.unique(sec)})
     ok = np.isin(sec, [k for sl in spec["slots"] for k in SLOT[sl] if k != HAND and k in spec.get("sections", range(99))]); F, G, sec = F[ok], G[ok], sec[ok]
     # back to the rest pose. Skirts move with the torso here, and share the thighs' swing once worn
-    S = BW @ group; skirt = np.zeros(n, bool); skirt[G[sec == TORSO]] = True; skirt &= S[:, SEGI["thighL"]] + S[:, SEGI["thighR"]] > .02
+    S = BW @ group; skirt = np.zeros(n, bool); skirt[G[sec == TORSO]] = True; skirt &= S[:, [SEGI[k + d] for k in ("thigh", "shin") for d in "LR"]].sum(1) > .02
     S[skirt] = np.eye(len(SEG))[SEGI["torso"]]; R = unpose(Q, S, maps); bi = {str(b).split(":")[-1]: k for k, b in enumerate(bones)}
     k = np.clip((jr["pelvis"][2] + .05 - R[:, 2]) / .2, 0, 1) * spec.get("swing", .85); l = np.clip(R[:, 0] / .16 + .5, 0, 1); X = np.zeros_like(BW); X[:, bi["Hips"]] = 1 - k; X[:, bi["LeftUpLeg"]] = k * l; X[:, bi["RightUpLeg"]] = k * (1 - l)
     low = skirt & (R[:, 2] < jr["pelvis"][2] + .1); BW[low] = X[low]; E = edges(G); BW = smooth(BW, E, 2)

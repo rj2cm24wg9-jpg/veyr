@@ -344,7 +344,9 @@ export class PersonSkin {
     for (const l of this.leg) {
       const d = _v.copy(DOWN).applyQuaternion(rot[l.thigh.i]).applyQuaternion(_q), pitch = Math.atan2(d.z, -d.y);
       ahead = Math.max(ahead, pitch);
-      behind = Math.min(behind, pitch);
+      // behind, a bent knee pushes it out too: it lies against the shin a little below
+      d.multiplyScalar(l.a).add(_w.copy(DOWN).applyQuaternion(rot[l.shin.i]).applyQuaternion(_q).multiplyScalar(0.14 * this.size));
+      behind = Math.min(behind, pitch, Math.atan2(d.z, -d.y));
     }
     this.hem[0].rotation.x = -ahead;
     this.hem[1].rotation.x = -behind;

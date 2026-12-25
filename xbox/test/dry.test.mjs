@@ -57,8 +57,12 @@ async function run(fault, make = "package") {
   for (const f of readdirSync(join(dir, "xbox/tools")).filter((f) => f.endsWith(".ps1"))) writeFileSync(join(dir, "xbox/tools", f), linux(readFileSync(join(dir, "xbox/tools", f), "utf8")));
   // what the signing steps are given, made wrong
   const manifest = join(dir, "xbox/Veyrmarch/Package.appxmanifest"), install = join(dir, "xbox/INSTALL.md");
-  const swap = { "manifest name": ['Name="Veyrmarch.Shell"', 'Name="Veyrmarch.Game"'], "manifest publisher": ['Publisher="CN=Veyrmarch"', 'Publisher="CN=Charlie"'] }[fault];
+  const swap = { "manifest name": ['Name="Veyrmarch.Shell"', 'Name="Veyrmarch.Game"'], "manifest publisher": ['Publisher="CN=Veyrmarch"', 'Publisher="CN=Charlie"'], "manifest for arm": ['Version="0.1.0.0"', 'Version="0.1.0.0" ProcessorArchitecture="arm64"'] }[fault];
   if (swap) writeFileSync(manifest, readFileSync(manifest, "utf8").replace(...swap));
+  const icon = join(dir, "xbox/Veyrmarch/Assets/Square150x150Logo.scale-200.png");
+  if (fault === "icon gone" || fault === "icon renamed") { if (fault === "icon renamed") copyFileSync(icon, icon.replace("Square150x150", "Square150")); rmSync(icon); }
+  if (fault === "icon empty") writeFileSync(icon, "");
+  if (fault === "icon pointer") writeFileSync(icon, "version https://git-lfs.github.com/spec/v1\n");
   if (fault === "guide gone") rmSync(install);
   if (fault === "guide empty") writeFileSync(install, "\n");
   for (const s of ["CurrentUser/My", "LocalMachine/Root", "LocalMachine/TrustedPeople"]) mkdirSync(join(dir, "cert", s), { recursive: true });
@@ -71,7 +75,7 @@ async function run(fault, make = "package") {
     writeFileSync(join(dir, "xbox/toolchain.json"), JSON.stringify(held));
     rmSync(join(dir, "out"), { recursive: true });
   }
-  const values = { "github.run_number": { collides: 6, "used up": 65536 }[fault] ?? 7, "github.run_attempt": 1, "github.sha": "abcdef1234567", "github.run_id": 9, "steps.offered.outputs.artifact-digest": "a".repeat(64) };
+  const values = { "github.run_number": { collides: 6, "count backwards": 5, "used up": 65536 }[fault] ?? 7, "github.run_attempt": 1, "github.sha": "abcdef1234567", "github.run_id": 9, "steps.offered.outputs.artifact-digest": "a".repeat(64) };
   const ps = shell(dir, env), got = { ran: [], uploads: {}, stopped: null, log: "", ids: {} };
   for (const s of steps) {
     for (const l of readFileSync(env.GITHUB_ENV, "utf8").split(/\r?\n/).filter(Boolean)) env[l.slice(0, l.indexOf("="))] = l.slice(l.indexOf("=") + 1);
@@ -84,8 +88,11 @@ async function run(fault, make = "package") {
     const r = await ps.ask(JSON.stringify(got.ids));
     got.log += `\n== ${s.name}\n${r.out}`;
     // the version the later steps read: lost, cut short, or left from an earlier build
-    const other = { "version lost": "", "version short": "VERSION=0.1.7\n", "version stale": "VERSION=0.1.6.0\n" }[fault];
+    const other = { "version lost": "", "version short": "VERSION=0.1.7\n", "version stale": "VERSION=0.1.6.0\n", "version of another build": "VERSION=0.1.8.0\n" }[fault];
     if (s.id === "version" && other !== undefined) writeFileSync(env.GITHUB_ENV, readFileSync(env.GITHUB_ENV, "utf8").replace(/^VERSION=.*\r?\n/m, other));
+    // the manifest and VERSION agree, on a version that consoles already have or are past
+    const back = { "version backwards": "0.1.5.0", "version shipped": "0.1.6.0" }[fault];
+    if (s.id === "version" && back) for (const f of [env.GITHUB_ENV, manifest]) writeFileSync(f, readFileSync(f, "utf8").replaceAll("0.1.7.0", back));
     if (s.id) got.ids[s.id] = { outcome: r.code ? "failure" : "success" };
     if (r.code && !bad) got.stopped = s.id ?? s.name;
     if (!r.code) got.ran.push(s.id ?? s.name); else if (bad) got.log += "\nTHE CLEANING UP FAILED TOO";
@@ -119,9 +126,21 @@ const BREAKS = {
   "manifest name": ["version", /name is Veyrmarch\.Game, not Veyrmarch\.Shell/],
   "manifest publisher": ["version", /publisher is CN=Charlie, not CN=Veyrmarch/],
   "certificate subject": ["rehearse", /FAILED CHECK: signing[^]*0x8007000B/],
+  "manifest for arm": ["version", /made for arm64, not x64/],
+  "count backwards": ["version", /0\.1\.5\.0 is not above 0\.1\.6\.0/],
+  "version backwards": ["sign", /a version above the shipped ones[^]*above 0\.1\.6\.0[^]*found: +0\.1\.5\.0/],
+  "version shipped": ["sign", /a version above the shipped ones[^]*above 0\.1\.6\.0[^]*found: +0\.1\.6\.0/],
+  "icon gone": ["sign", /picture in the package: Assets\/Square150x150Logo\.png[^]*missing/],
+  "icon renamed": ["sign", /picture in the package: Assets\/Square150x150Logo\.png[^]*missing/],
+  "icon empty": ["sign", /picture in the package: Assets\/Square150x150Logo\.png[^]*empty/],
+  "icon pointer": ["sign", /picture in the package: Assets\/Square150x150Logo\.png[^]*not PNG data/],
+  "program for arm": ["sign", /the built program[^]*x64[^]*found: +machine 0xAA64/],
+  "program broken": ["sign", /the built program[^]*found: +not a Windows program/],
+  "program gone": ["sign", /the built program[^]*found: +missing/],
   "version lost": ["sign", /the version to sign[^]*found: +''/],
   "version short": ["sign", /the version to sign[^]*found: +'0\.1\.7'/],
-  "version stale": ["sign", /the built package's identity[^]*expected: .*0\.1\.6\.0[^]*found: .*0\.1\.7\.0/],
+  "version stale": ["sign", /a version above the shipped ones[^]*found: +0\.1\.6\.0/],
+  "version of another build": ["sign", /the built package's identity[^]*expected: .*0\.1\.8\.0[^]*found: .*0\.1\.7\.0/],
   "guide gone": ["sign", /the install guide[^]*missing/],
   "guide empty": ["sign", /the install guide[^]*empty/],
   "built nothing": ["sign", /a package was built/],

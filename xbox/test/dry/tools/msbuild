@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # Stand-in: "restores" what nuget.json lists, and "builds" a package with the parts the workflow looks for.
-import json, os, re, sys, zipfile
+import glob, json, os, re, struct, sys, zipfile
 a, fault = ' '.join(sys.argv[1:]), os.environ.get('FAULT', '')
 if '-version' in a: print('17.14.60.7913'); sys.exit()
 if 't:Restore' in a:
@@ -26,10 +26,14 @@ for i, f in enumerate(held['dependencies']):
         if fault == 'dependency': z.writestr('more', 'x')
 tools = ''.join('<build:Item Name="%s" Version="%s" />' % (n, v['seen']) for n, v in held['after'].items())
 if fault == 'sdk': tools = tools.replace('10.0.22621.5040', '10.0.26100.1')
+visual = re.search(r'<uap:VisualElements[^]*?</uap:VisualElements>'.replace('[^]', r'[\s\S]'), open('xbox/Veyrmarch/Package.appxmanifest').read())[0].replace('uap:', '')
 with zipfile.ZipFile('out/p/Veyrmarch.msix', 'w') as z:
-    z.writestr('AppxManifest.xml', '<Package xmlns:build="b"><Identity Name="%s" Publisher="%s" Version="%s" ProcessorArchitecture="%s" /><Dependencies>%s</Dependencies><Capabilities><Capability Name="internetClient" /></Capabilities><build:Metadata>%s</build:Metadata></Package>' % (name, publisher, version, cpu, ''.join('<PackageDependency Name="%s" MinVersion="1" />' % n for n in names), tools))
-    for f in ('Bridge/bridge.js', 'Bridge/diag.js', 'Veyrmarch.exe', 'resources.pri'): z.writestr(f, f)
-    for i in range(5): z.writestr('Assets/%d.png' % i, b'\x89PNG')
+    z.writestr('AppxManifest.xml', '<Package xmlns:build="b"><Identity Name="%s" Publisher="%s" Version="%s" ProcessorArchitecture="%s" /><Properties><Logo>Assets\\StoreLogo.png</Logo></Properties><Applications><Application Id="App" Executable="Veyrmarch.exe">%s</Application></Applications><Dependencies>%s</Dependencies><Capabilities><Capability Name="internetClient" /></Capabilities><build:Metadata>%s</build:Metadata></Package>' % (name, publisher, version, cpu, visual, ''.join('<PackageDependency Name="%s" MinVersion="1" />' % n for n in names), tools))
+    for f in ('Bridge/bridge.js', 'Bridge/diag.js', 'resources.pri'): z.writestr(f, f)
+    # the project's own pictures, and a program with the processor in its header
+    for f in glob.glob('xbox/Veyrmarch/Assets/*.png'): z.write(f, 'Assets/' + os.path.basename(f))
+    machine = 0xAA64 if fault == 'program for arm' else 0x8664
+    if fault != 'program gone': z.writestr('Veyrmarch.exe', 'text' if fault == 'program broken' else b'MZ'.ljust(60, b'\0') + struct.pack('<I', 64) + b'PE\0\0' + struct.pack('<H', machine))
 if fault == 'built nothing': os.remove('out/p/Veyrmarch.msix')
 if fault == 'built twice': os.makedirs('out/a'); open('out/a/Veyrmarch_0.1.6.0_x64.msix', 'wb').write(open('out/p/Veyrmarch.msix', 'rb').read())
 if fault == 'built broken': open('out/p/Veyrmarch.msix', 'r+b').truncate(100)

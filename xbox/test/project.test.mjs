@@ -98,6 +98,7 @@ for (const [name, plant, says] of [
   ["an empty app name in the manifest", rename('Name="Veyrmarch.Shell"', 'Name=""'), /name is missing/],
   ["another publisher in the manifest", rename('Publisher="CN=Veyrmarch"', 'Publisher="CN=Charlie"'), /publisher is CN=Charlie, not CN=Veyrmarch/],
   ["no publisher in the manifest", rename(' Publisher="CN=Veyrmarch"', ""), /publisher is missing/],
+  ["another processor in the manifest", rename('Version="0.1.0.0"', 'Version="0.1.0.0" ProcessorArchitecture="arm64"'), /made for arm64, not x64/],
   ["no version in the manifest", inManifest(""), /Identity has no version/],
   ["an empty version in the manifest", inManifest(' Version=""'), /Identity has no version/],
   ["a manifest lowered below what was handed out", inManifest(' Version="0.0.0.0"'), /0\.1\.6\.0, above the manifest's 0\.0/],

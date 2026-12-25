@@ -71,6 +71,8 @@ export function sources(manifest, countsText, releasedText) {
     const has = new RegExp(`<Identity\\b[^>]*\\s${k}="([^"]*)"`).exec(manifest)?.[1];
     if (has !== right) out.push(`the manifest's ${k.toLowerCase()} is ${has || "missing"}, not ${right}: a console would install a second app without the first one's saves`);
   }
+  const cpu = /<Identity\b[^>]*\sProcessorArchitecture="([^"]*)"/.exec(manifest)?.[1];
+  if (cpu !== undefined && cpu !== "x64") out.push(`the manifest is made for ${cpu || "no processor"}, not x64: leave ProcessorArchitecture out, the build fills it in`);
   if (counts) {
     for (const [k, v] of Object.entries(counts)) {
       if (!SERIES.test(k)) out.push(`counts.json: "${k}" is not a major.minor`);

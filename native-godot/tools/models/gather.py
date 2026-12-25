@@ -133,7 +133,7 @@ def flint():
         (0.24, (0.5, 0.34), (0.1, -0.2, 3.3)),
     ]:
         c = copy(o, size, [t + r.uniform(-0.1, 0.1) for t in turn], Vector((at[0], at[1], 0)))
-        c.data.transform(Matrix.Translation((0, 0, -box(c)[0].z - size * 0.06)))
+        c.data.transform(Matrix.Translation((0, 0, -box(c)[0].z - size * 0.05)))
         parts.append(c)
     finish(parts, "over_rock_flint_a", 1024, ["Base Color", "Normal"], True)
 

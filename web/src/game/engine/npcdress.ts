@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { decoderReady } from "./ktx2.ts";
 import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models.ts";
 import type { DisposeLater } from "./dispose.ts";
 import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan.ts";
@@ -55,9 +56,12 @@ let ktx2Loader: KTX2Loader | null = null;
 function bodies2(): Promise<GLTFLoader> {
   if (!renderer) return Promise.reject(new Error("no renderer yet"));
   const r = renderer;
-  return (loader2 ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(({ KTX2Loader: K }) => {
-    ktx2Loader = new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r);
+  return (loader2 ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(async ({ KTX2Loader: K }) => {
+    ktx2Loader = await decoderReady(new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r));
     return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2Loader);
+  }).catch((e) => {
+    loader2 = null; // the next body asks again
+    throw e;
   }));
 }
 const tpl2 = new Map<string, Promise<ModelTemplate>>();

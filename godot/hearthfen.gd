@@ -16,7 +16,7 @@ var hud := Label.new()
 var blade: MeshInstance3D
 var avatar := Node3D.new()
 var dummy := Node3D.new()
-var tanic := Vector3(6,1,6)
+var village := preload("res://village.gd").new()
 var first := false
 var pitch := 0.34
 var swing := 0.0
@@ -85,12 +85,17 @@ func _ready():
 	player.add_child(camera)
 	camera.current = true
 	blade = box(player,Vector3.ZERO,Vector3(0.07,0.09,1.1),Color("ebcc91"))
-	var smith := Node3D.new()
-	smith.name = "Tanic"
-	add_child(smith)
-	smith.position = tanic
-	figure(smith,Color("a35e38"))
-	label(smith,"Tanic")
+	village.setup(self)
+	for id in village.CAST:
+		var data: Array = village.CAST[id]
+		var actor := Node3D.new()
+		actor.name = id
+		add_child(actor)
+		actor.position = Vector3(data[1],1,data[2])
+		actor.rotation.y = atan2(8-actor.position.x,8-actor.position.z)
+		village.actors[id] = actor
+		figure(actor,Color("a35e38"))
+		label(actor,data[0])
 	add_child(dummy)
 	dummy.position = Vector3(8,1,5)
 	box(dummy,Vector3(0,0.7,0),Vector3(0.3,1.4,0.3),Color("66342b"))
@@ -144,6 +149,7 @@ func persist() -> bool:
 	return true
 
 func _exit_tree():
+	village.close()
 	chat.leave()
 
 func _pad_change(_device: int, connected: bool):
@@ -151,6 +157,7 @@ func _pad_change(_device: int, connected: bool):
 		interrupt("Controller disconnected")
 
 func interrupt(reason: String):
+	village.close()
 	paused = true
 	chatting = false
 	pause_reason = reason
@@ -163,6 +170,17 @@ func _notification(what: int):
 		interrupt("Focus lost")
 
 func _unhandled_input(event: InputEvent):
+	if not paused and village.speaker != "":
+		if event.is_action_pressed("bag") or event.is_action_released("bag"):
+			village.push(event.is_action_pressed("bag"))
+			return
+		if event.is_action_pressed("dodge"):
+			village.close()
+			notice = ""
+			return
+		if event.is_action_pressed("pause") or event.is_action_pressed("mine") or event.is_action_pressed("attack"):
+			village.close()
+			notice = ""
 	if chatting:
 		if event.is_action_pressed("pause") or event.is_action_pressed("dodge"):
 			chatting = false
@@ -205,7 +223,12 @@ func _unhandled_input(event: InputEvent):
 	elif event.is_action_pressed("save"):
 		persist()
 	elif event.is_action_pressed("talk"):
-		notice = "Tanic: Cut stone ahead of you. Each block goes straight into your bag." if player.position.distance_to(tanic) < 2.6 else "Move closer to Tanic"
+		var nearby := village.nearest(player.position)
+		if nearby != "":
+			bag = false
+			notice = village.talk(nearby)
+		else:
+			notice = "Move closer to a villager"
 	elif event.is_action_pressed("mine"):
 		if not writable:
 			notice = "Save could not be read. Mining disabled."
@@ -240,6 +263,17 @@ func _physics_process(dt: float):
 	if paused:
 		hud.text = chat.panel() if chatting else "Paused    %s\nMenu / Esc resume    •    Y / I chat    •    X / F restore Low    •    View / V title" % pause_reason
 		return
+	var nearby := village.nearest(player.position)
+	if village.speaker != "":
+		village.remaining -= dt
+		if village.remaining <= 0 or nearby != village.speaker:
+			if notice.begins_with(village.CAST[village.speaker][0] + ":"):
+				notice = ""
+			village.close()
+	if nearby != "" and not bag:
+		hud.text += "\n%s / E  %s %s" % ["X" if controls.swapped else "A","Next •" if nearby == village.speaker else "Talk to",village.CAST[nearby][0]]
+	if village.speaker != "":
+		hud.text = "%s\n%s / E  Next    B / Space  Close    Hold Y / I  Voice reply\n%s" % [notice,"X" if controls.swapped else "A",village.reply]
 	var look := Input.get_vector("left","right","up","down",controls.deadzone)
 	player.rotate_y(-look.x * dt * 2.7)
 	pitch = clampf(pitch + look.y * dt * 1.8,-0.18,0.85)
@@ -258,7 +292,7 @@ func _physics_process(dt: float):
 	player.move_and_slide()
 	player.position.x = clampf(player.position.x,0.4,15.6)
 	player.position.z = clampf(player.position.z,0.4,15.6)
-	for actor in [dummy, get_node_or_null("Tanic")]:
+	for actor in [dummy] + village.actors.values():
 		if actor:
 			actor.position.y = 1 if quarry.solid(floori(actor.position.x),floori(actor.position.z)) else 0
 	dash -= dt

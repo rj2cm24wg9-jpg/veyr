@@ -23,6 +23,8 @@ var holding := false
 var bridge: JavaScriptObject
 var reply := ""
 var subtitle := ""
+var consent := false
+var poll_time := 0.0
 
 func _init():
 	for entry in preload("res://village_lines.json").data:
@@ -35,30 +37,65 @@ func setup(parent: Node):
 	audio.unit_size = 2
 	audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	if OS.has_feature("web"):
-		if JavaScriptBridge.eval("typeof window.VeyrNpcVoice?.beginTurn === 'function' && typeof window.VeyrNpcVoice?.endTurn === 'function' && typeof window.VeyrNpcVoice?.cancel === 'function'",true):
-			bridge = JavaScriptBridge.get_interface("VeyrNpcVoice")
+		var api = JavaScriptBridge.get_interface("VeyrNPC")
+		if api:
+			bridge = api.create(JSON.stringify(preload("res://village_lines.json").data))
 
 func push(down: bool):
 	if down == holding or speaker == "":
 		return
-	if not down:
-		holding = false
-		if bridge:
-			bridge.endTurn()
-		reply = ""
-		return
-	if not bridge or bridge.ready != true:
+	if not bridge:
 		reply = "Voice unavailable • subtitles only"
 		return
-	# The host must have explicit prior consent. No mic access or secrets here.
-	holding = bridge.beginTurn(speaker,lines[speaker][line].id) == true
-	reply = "Listening… release to finish" if holding else "Voice unavailable"
+	if not consent:
+		consent = true
+		bridge.optIn(true)
+		reply = "Mic enabled • hold Y / I to reply"
+		return
+	holding = down
+	if down:
+		bridge.down()
+	else:
+		bridge.up()
+	poll_voice(0.2)
 
-func play(entry: Dictionary):
+func poll_voice(dt: float):
+	if not bridge or speaker == "":
+		return
+	poll_time -= dt
+	if poll_time > 0:
+		return
+	poll_time = 0.15
+	var state = JSON.parse_string(bridge.poll())
+	if not state is Dictionary:
+		return
+	if state.get("caption","") != "":
+		subtitle = state.caption
+	var mic: String = state.get("mic","off")
+	if mic == "listening":
+		reply = "Listening… release to finish"
+	elif mic != "off" and mic != "idle":
+		reply = "Mic: " + mic
+	elif consent and mic == "idle":
+		reply = "Mic enabled • hold Y / I to reply"
+
+func point(p: Vector3) -> Dictionary:
+	return {"x":p.x,"y":p.y,"z":p.z,"zone":"hearthfen"}
+
+func play(entry: Dictionary, listener: Node3D):
 	audio.stop()
 	audio.stream = null
 	audio.position = actors[speaker].position + Vector3.UP * 1.5
 	audio.max_distance = entry.range
+	if bridge:
+		var ear := point(listener.global_position)
+		ear.rightX = listener.global_basis.x.x
+		ear.rightZ = listener.global_basis.x.z
+		var cue := {"id":entry.id,"questState":entry.questState}
+		if bridge.open(JSON.stringify({"npc":speaker,"listener":ear,"source":point(audio.position),
+				"choices":{"greet":cue,"repeat":cue}})):
+			bridge.choose("greet")
+			return
 	var path := "res://voice/%s.mp3" % entry.clip
 	if ResourceLoader.exists(path,"AudioStream"):
 		audio.stream = load(path)
@@ -78,18 +115,21 @@ func nearest(point: Vector3) -> String:
 			distance = d
 	return best
 
-func talk(id: String) -> String:
+func talk(id: String, listener: Node3D) -> String:
 	if not CAST.has(id):
 		return ""
 	if holding and bridge:
 		bridge.cancel()
+	if bridge:
+		bridge.close()
+	consent = false
 	holding = false
 	reply = ""
 	line = (line + 1) % lines[id].size() if speaker == id else 0
 	speaker = id
 	remaining = 9.0
 	var entry: Dictionary = lines[id][line]
-	play(entry)
+	play(entry,listener)
 	subtitle = "%s: %s" % [entry.name,entry.subtitle]
 	return subtitle
 
@@ -97,6 +137,9 @@ func close():
 	subtitle = ""
 	if holding and bridge:
 		bridge.cancel()
+	if bridge:
+		bridge.close()
+	consent = false
 	holding = false
 	reply = ""
 	audio.stop()

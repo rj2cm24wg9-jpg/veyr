@@ -151,6 +151,8 @@ func persist() -> bool:
 
 func _exit_tree():
 	village.close()
+	if village.bridge:
+		village.bridge.dispose()
 	chat.leave()
 
 func _pad_change(_device: int, connected: bool):
@@ -173,7 +175,8 @@ func _notification(what: int):
 func _unhandled_input(event: InputEvent):
 	if not paused and village.speaker != "":
 		if event.is_action_pressed("bag") or event.is_action_released("bag"):
-			village.push(event.is_action_pressed("bag"))
+			if not chat.online:
+				village.push(event.is_action_pressed("bag"))
 			return
 		if event.is_action_pressed("dodge"):
 			village.close()
@@ -227,7 +230,7 @@ func _unhandled_input(event: InputEvent):
 		var nearby := village.nearest(player.position)
 		if nearby != "":
 			bag = false
-			notice = village.talk(nearby)
+			notice = village.talk(nearby,camera)
 		else:
 			notice = "Move closer to a villager"
 	elif event.is_action_pressed("mine"):
@@ -268,6 +271,7 @@ func _physics_process(dt: float):
 		return
 	var nearby := village.nearest(player.position)
 	if village.speaker != "":
+		village.poll_voice(dt)
 		village.remaining -= dt
 		if village.remaining <= 0 or nearby != village.speaker:
 			if notice.begins_with(village.CAST[village.speaker][0] + ":"):
@@ -276,7 +280,7 @@ func _physics_process(dt: float):
 	if nearby != "" and not bag:
 		hud.text += "\n%s / E  %s %s" % ["X" if controls.swapped else "A","Next •" if nearby == village.speaker else "Talk to",village.CAST[nearby][0]]
 	if village.speaker != "":
-		hud.text = "%s\n%s / E  Next    B / Space  Close    Hold Y / I  Voice reply\n%s" % [village.subtitle,"X" if controls.swapped else "A",village.reply]
+		hud.text = "%s\n%s / E  Next    B / Space  Close    Y / I  Enable local mic, then hold to reply\n%s" % [village.subtitle,"X" if controls.swapped else "A",village.reply]
 	var look := Input.get_vector("left","right","up","down",controls.deadzone)
 	player.rotate_y(-look.x * dt * 2.7)
 	pitch = clampf(pitch + look.y * dt * 1.8,-0.18,0.85)

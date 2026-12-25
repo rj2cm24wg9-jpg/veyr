@@ -5267,7 +5267,8 @@
    "musicMuted",
    "enabled",
    "footsteps",
-   "tick"
+   "tick",
+   "tells"
   ],
   "inline": [
    [
@@ -5312,7 +5313,7 @@
    ],
    [
     "Game.ts",
-    "if (P.zone === \"over\") audio.bell(0.22, 330);"
+    "audio.bell(0.22, 330);"
    ],
    [
     "Game.ts",

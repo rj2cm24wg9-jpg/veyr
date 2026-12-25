@@ -346,3 +346,20 @@ test("every prepared Drive text that mentions installing carries the same expiry
     assert.ok(text.includes(file.startsWith("Version info template") ? blank : dated), `${file} lacks the warning`);
   }
 });
+
+test("the result template stays in step with the troubleshooting guide", () => {
+  const form = repo("install-result-template.md"), guide = repo("troubleshooting.md");
+  const column = (text, heading) => text.split(heading)[1].split("\n## ")[0].split("\n")
+    .filter((l) => l.startsWith("| ") && !/^\| (What you see|Case|---)/.test(l)).map((l) => l.split("|")[1].replace(/\(.*$/, "").trim());
+  // one line in the form for every failure the guide gives a safe step for, in the same words and order
+  assert.deepEqual(column(form, "## If anything failed"), [...column(guide, "## If the install or the first launch fails"), "Something else"]);
+  for (const field of [/Version shown in Device Portal/, /First launch: .*copy it exactly/, /\*\*exactly\*\*, with the whole code/])
+    assert.match(form, field);
+  // the form asks for the same report-box answers and files the guides explain
+  for (const word of ["GPU", "SOFTWARE", "NO WEBGL2", "UNKNOWN"]) {
+    assert.ok(form.includes(word), word);
+    assert.ok(repo("install-iphone.md").includes(word), `install-iphone.md: ${word}`);
+  }
+  for (const file of [form, guide]) assert.ok(file.includes("renderer.json"));
+  for (const code of form.match(/0x[0-9A-F]{8}/g) ?? []) assert.ok(guide.includes(code), code);
+});

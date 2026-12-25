@@ -12,9 +12,11 @@ A blank or "didn't check" answer is **unknown**, never a pass.
 | --- | --- |
 | Date | |
 | Console model and OS version | |
-| Did the install succeed first time? If not, the error code | |
+| Did the install succeed first time? | |
+| Version shown in Device Portal, My games & apps (should match the heading) | |
 | Set to Game before the first launch? | |
 | Report box: GPU / SOFTWARE / NO WEBGL2 / UNKNOWN / no box | |
+| First launch: opened, closed by itself, or showed a message (copy it exactly) | |
 | Title screen appeared? | |
 | World loaded? If stuck, at what percentage or message, and for how long | |
 | Frames a second and slowest 1% after a minute in Hearthfen | |
@@ -24,6 +26,20 @@ A blank or "didn't check" answer is **unknown**, never a pass.
 | Single Player: gathered something, waited 10 s, quit fully, reopened: still there? | |
 | Online character: the same test | |
 | Both still there after restarting the console? | |
+
+## If anything failed
+
+Copy the words on screen **exactly**, with the whole code; do not summarise them. The safe next step for each case is in
+`troubleshooting.md`. Write "did not happen" for the others.
+
+| Case | Exact error text and code, or what was on screen |
+| --- | --- |
+| Certificate not trusted while installing | |
+| Version already installed | |
+| A dependency or package is missing | |
+| Install seems to hang | |
+| App closes on launch | |
+| Something else | |
 
 ## Photos and files
 

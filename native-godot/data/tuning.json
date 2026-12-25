@@ -5,5 +5,9 @@
 "defence":{"block_facing_half_angle":1.75,"parry_window":0.22,"parry_stagger":1.3,"finlay_riposte_window":3,"shield_block_damage_and_stamina":[0.3,0.9],"bk_set_block_cost":0.5,"knockback_speed":4},
 "attacks":{"dodge_speed_and_falloff":[9,0.55],"dodge_seconds":0.46,"dodge_iframes":0.32,"combo_third_light_damage":1.2,"damage_roll_min_and_spread":[0.92,0.16],"reach_add_heavy_light":[0.9,0.7],"arc_axe_heavy_spear_other":[2.3,1.7,0.8,1.2],"bk_set_damage":1.15,"opening_damage":1.25,"light_seconds_third_other":[0.5,0.38],"heavy_seconds":0.62,"backstab_behind_dot":-0.45,"ember_base_damage":14,"soft_lock_range":4.8,"lock_drop_extra_and_next_range":[4,9],"lock_cone_half_angle_and_near":[1.3,4]},
 "camera":{"near_first_third":[0.045,0.15],"fov_portrait_landscape":[70,60],"boom_start":5.6,"pitch_start":0.3,"boom_portrait_boss_indoor_outdoor":[7.2,7.4,5.4,5.8],"boom_ease_rate":2,"auto_follow_delay_speed_rate":[0.5,1.6],"pitch_recentre_delay_below_target":[2.5,0.22,0.3],"target_height":1.55,"shoulder":0.45,"ground_clearance":0.5,"follow_rate":10,"lock_yaw_rate":5},
+"pad_feel":{"look_yaw_pitch_per_second":[2.9,1.7],"look_ease_flat_and_curve":[0.35,0.65],"target_flick":0.8,"sprint_ends_under_lean":0.3,"held_work_repeat":0.25,"menu_first_repeat":0.36,"menu_repeat":0.1},
+"people":{"run_beyond_going_home_and_else":[10,14],"walk_speed":1.35,"skip_ahead_player_and_distance":[14,1.5]},
+"world":{"night_from_and_until_hour":[20.5,5.5],"dropped_item_reach":2.6},
+"landed_blow":{"finisher_stop_and_shake":[0.12,0.26],"stop_heavy_light":[0.09,0.055],"shake_heavy_light":[0.22,0.1]},
 "death":{"cold_open_wake_iframes":5}
 }

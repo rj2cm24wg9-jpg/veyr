@@ -105,7 +105,7 @@ func foe(kind: String) -> Dictionary:
 	return table("foes").get(kind, {})
 
 
-## Level 1 to the cap: xp needed, max_hp, max_stam and the rest of progression.statsFor.
+## Level 1 to the cap: level, xp, maxHp, maxStam, power, mana (as progression.statsFor spells them), talent_points, focus_slots.
 func level_row(level: int) -> Dictionary:
 	var all: Array = rows("levels")
 	return all[clampi(level, 1, all.size()) - 1]

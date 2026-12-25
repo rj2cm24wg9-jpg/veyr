@@ -120,6 +120,7 @@ const SKIP = Symbol("not data");
 /** A value as JSON can hold it. Functions inside a table keep their source, so the rule can be ported. */
 export function plain(v, inside = false) {
   if (v === null || typeof v === "string" || typeof v === "boolean") return v;
+  if (Number.isNaN(v)) throw new Error("a table holds NaN: a rule was called with the wrong argument");
   if (typeof v === "number") return Number.isFinite(v) ? v : v > 0 ? 1e30 : -1e30;
   if (typeof v === "function") return inside && !/^class\b/.test(String(v)) ? { $fn: String(v).replace(/\s+/g, " ") } : SKIP;
   if (typeof v !== "object") return SKIP;
@@ -232,6 +233,29 @@ export const TUNING = {
     ["follow_rate", "game/Game.ts", /const k = returning \? 1 : 1 - Math\.exp\(-rdt \* (\d+)\);/],
     ["lock_yaw_rate", "game/Game.ts", /camYaw \+= diff \* Math\.min\(1, rdt \* (\d+)\);\s*const aim = view\.first/],
   ],
+  pad_feel: [
+    ["look_yaw_pitch_per_second", "input/padPlay.ts", /api\.turn\(ease\(f\.rx\) \* ([\d.]+) \* rate[\s\S]*?ease\(f\.ry\) \* ([\d.]+) \* rate/],
+    ["look_ease_flat_and_curve", "input/padPlay.ts", /v \* \(([\d.]+) \+ ([\d.]+) \* Math\.abs\(v\)\)/],
+    ["target_flick", "input/padPlay.ts", /Math\.abs\(f\.rx\) > ([\d.]+) \? Math\.sign/],
+    ["sprint_ends_under_lean", "input/padPlay.ts", /this\.sprint && lean < ([\d.]+)\)/],
+    ["held_work_repeat", "input/padPlay.ts", /this\.workT = ([\d.]+);/],
+    ["menu_first_repeat", "input/spatial.ts", /this\.t = -(0\.36);/],
+    ["menu_repeat", "input/spatial.ts", /this\.t = -(0\.1);/],
+  ],
+  people: [
+    ["run_beyond_going_home_and_else", "game/play/npc-movement.ts", /goHome \? (\d+) : (\d+)\)/],
+    ["walk_speed", "game/play/npc-movement.ts", /def\.speed \?\? ([\d.]+);/],
+    ["skip_ahead_player_and_distance", "game/play/npc-movement.ts", /toPlayer > (\d+) && distance > ([\d.]+);/],
+  ],
+  world: [
+    ["night_from_and_until_hour", "game/systems/encounters.ts", /hour >= ([\d.]+) \|\| hour < ([\d.]+);/],
+    ["dropped_item_reach", "game/play/terrain-pickups.ts", /Math\.hypot\(drop\.x - x, drop\.z - z\) <= ([\d.]+)\)/],
+  ],
+  landed_blow: [
+    ["finisher_stop_and_shake", "game/systems/combat/cues.ts", /hitStop: (0\.12), shake: (0\.26) \}/],
+    ["stop_heavy_light", "game/systems/combat/cues.ts", /hitStop: heavy \? ([\d.]+) : ([\d.]+),/],
+    ["shake_heavy_light", "game/systems/combat/cues.ts", /shake: heavy \? ([\d.]+) : ([\d.]+),/],
+  ],
   death: [
     ["cold_open_wake_iframes", "game/Game.ts", /P\.hp = 1;\s*P\.iframe = (\d+);/],
   ],
@@ -273,14 +297,15 @@ function innerConsts(file) {
 
 // ------------------------------------------------------------------ the words the player reads
 
-const TEXTISH = /[A-Za-z][^\s]* +[^\s]*[A-Za-z]|^[A-Z][a-z’']+[.!?]$/;
-const CODEISH = /gl_|uniform |varying |#include|vec[234]\(|^\.|^\d|rgba?\(|px |^[a-z0-9_-]+( [a-z0-9_-]+)*$|^vm-|[{};]\s*$|^M[\d ]|https?:/;
+/** Judged as written and with every {expression} read as 0. A capital and a trailing space is the front half of a line ("Revive " + name). */
+const TEXTISH = /[A-Za-z]\S*(?: +[^\sA-Za-z]+)* +\S*[A-Za-z]|^[A-Z][a-z’']+[.!?]$|^\s*[A-Z][a-z]+ [^a-z]*$|^ [·×a-z ]*[a-z]{3,}\.?$/;
+const CODEISH = /gl_|uniform |varying |#include|vec[234]\(|^\.|rgba?\(|px |^\d+(\.\d+)?%? \d|^[a-z0-9_-]*[0-9_-][a-z0-9_-]*( [a-z0-9_-]+)*$|^[a-z]+( [a-z]+)* [a-z]*[0-9_-][a-z0-9_-]*$|^vm-|[{};]\s*$|^M[\d ]|https?:/;
 
 /** Every written line in a file, by the function or constant it sits in. `${...}` in a template is kept as {expression}. */
 function stringsOf(file) {
   const out = {};
-  const add = (node, text) => {
-    if (!TEXTISH.test(text) || CODEISH.test(text)) return;
+  const add = (node, text, bare = text) => {
+    if (![text, bare].some((t) => TEXTISH.test(t) && !CODEISH.test(t))) return;
     let where = "";
     for (let p = node.parent; p; p = p.parent) {
       if ((ts.isFunctionDeclaration(p) || ts.isMethodDeclaration(p) || ts.isClassDeclaration(p)) && p.name) { where = p.name.getText() + (where ? "." + where : ""); }
@@ -292,7 +317,8 @@ function stringsOf(file) {
   const walk = (node) => {
     if (ts.isImportDeclaration(node) || ts.isTypeNode(node)) return;
     if (ts.isStringLiteralLike(node)) add(node, node.text);
-    else if (ts.isTemplateExpression(node)) add(node, node.head.text + node.templateSpans.map((s) => `{${s.expression.getText().replace(/\s+/g, " ")}}${s.literal.text}`).join(""));
+    else if (ts.isTemplateExpression(node)) add(node, node.head.text + node.templateSpans.map((s) => `{${s.expression.getText().replace(/\s+/g, " ")}}${s.literal.text}`).join(""),
+      node.head.text + node.templateSpans.map((s) => "0" + s.literal.text).join(""));
     ts.forEachChild(node, walk);
   };
   walk(parse(file, source(file)));
@@ -332,6 +358,7 @@ export async function build() {
   /** A bag of one area's constants: {module: {NAME: value}}. `want` is "*" (every data constant) or a list of names. */
   async function bag(name, spec, more = async () => ({})) {
     const files = Object.keys(spec);
+    const gave = new Set();
     await table(name, files, async (...mods) => {
       const out = {};
       files.forEach((f, i) => {
@@ -343,10 +370,16 @@ export async function build() {
           const v = plain(mods[i][n]);
           if (v !== SKIP && !(all && isEmpty(v))) group[n] = v;
         }
+        if (Object.keys(group).length) gave.add(f);
         if (Object.keys(group).length) out[out[key] ? f.replace(/\.tsx?$/, "").replace(/[^A-Za-z0-9]+/g, "_") : key] = group;
       });
       return { ...out, ...(await more(...mods)) };
     }, { rows: (d) => Object.values(d).reduce((n, g) => n + (g && typeof g === "object" ? Object.keys(g).length : 1), 0) });
+    // a file whose constants all turned out to be code gives the table nothing: the account must say so
+    if (gave.size) for (const f of files) if (!gave.has(f)) {
+      fed.get(f).delete(name);
+      tables[name].source = tables[name].source.filter((x) => x !== "web/src/" + f);
+    }
   }
 
   const D = "game/data/", S = "game/systems/", P = "game/play/", W = "game/world/", C = "game/systems/combat/";
@@ -423,7 +456,8 @@ export async function build() {
     mine_entrance: m.MINE_ENTRANCE,
     pick_for_tier: Object.fromEntries([...Array(8).keys()].map((t) => [t, m.pickFor(t)])),
     zone_band: Object.fromEntries(Object.keys(zones.ZONES).map((z) => [z, m.zoneBand(z)])),
-    dig_tier_by_zone: Object.fromEntries(Object.keys(zones.ZONES).map((z) => [z, m.mineTierAt(z)])),
+    // the mine only: the best ore tier within 10 m, for each metre of depth (index = local z)
+    mine_tier_by_z: [...Array(88).keys()].map((z) => m.mineTierAt(z)),
     ore_glows: Object.fromEntries(Object.keys(mining.ORES).map((o) => [o, m.oreGlows(o)])),
   }));
   await bag("digging", { [W + "excavation.ts"]: "*", [W + "excavationProtection.ts"]: "*", [S + "earthworks.ts"]: "*", [D + "caves.ts"]: ["ORE_ROCK", "WALKER", "oreTierForLayout"] });
@@ -517,7 +551,9 @@ export async function build() {
   await table("boss_scaling", [D + "bosses.ts", D + "bosstune.ts", D + "renown.ts"], () => Object.fromEntries(Object.values(bosses.BOSSES).map((b) => [b.id, {
     hp_by_party: [1, 2, 3, 4].map((n) => bosses.bossHp(b, n)),
     tune_by_party: [1, 2, 3, 4].map((n) => tune.bossTune(b.id, n)),
-    rematch_crowns: renown.rematchCrowns(b.id),
+    // [phase - 1][party - 1]: the pressure attack grows with the phase for some bosses
+    tune_by_phase: [1, 2, 3].map((phase) => [1, 2, 3, 4].map((n) => tune.bossTune(b.id, n, phase))),
+    rematch_crowns: renown.rematchCrowns(b.crowns),
   }])));
   await bag("boss_rules", { [D + "bosstune.ts"]: ["PRESS_MIN_TELL", "BOSS_POISE", "BASE"], [D + "renown.ts"]: ["REMATCH"] });
   await bag("boss_fights", {
@@ -546,6 +582,9 @@ export async function build() {
     [P + "mobs.ts"]: ["MOB_STATES", "NOTICE_T", "BROOD_MAX", "HOWL_RANGE", "FRENZY_T", "CRY_GAP", "COWARDS", "LURKERS", "QUADS", "MODEL_HEIGHT", "CLIP_ALIAS", "summoner"],
     [P + "mobai.ts"]: "*",
   }, async () => ({ attack_shapes: ["ring", "cone", "line"] }));
+  // which model each kind wears, with its tint, scale and the clip each state and attack plays
+  await data("foe_models", P + "mobs.ts", "MODELS");
+  await bag("tumble", { [S + "tumble.ts"]: "*" });
   await data("wildlife_species", S + "wildlife/species.ts", "PROFILES");
   await bag("wildlife", { [S + "wildlife/species.ts"]: "*", [S + "wildlife/brain.ts"]: "*", [S + "wildlife/habitat.ts"]: "*", [S + "wildlife/harvest.ts"]: "*" });
 
@@ -591,7 +630,7 @@ export async function build() {
 
   // ---- homestead
   await table("homestead_pieces", [S + "homestead.ts", D + "base-stations.ts"], (m) =>
-    Object.fromEntries(Object.entries(m.BUILD).map(([id, p]) => [id, { ...p, tier: m.pieceTier(id), wall: m.isWall(id) }])));
+    Object.fromEntries(Object.entries(m.BUILD).map(([id, p]) => [id, { ...p, tier: m.pieceTier({ kind: id }), wall: m.isWall(id) }])));
   await bag("homestead", { [S + "homestead.ts"]: ["PLOT", "BUILD_LIMIT", "GRID_Z", "WORLD_BOUNDS", "MAX_GROUND_VARIATION", "WOOD_DECK_TOP", "WOOD_DECK_BOTTOM",
     "TERRAIN_SAMPLE_COUNT", "TERRAIN_HEIGHT_MIN", "TERRAIN_HEIGHT_MAX", "STONE_PIECES"], [S + "build-site.ts"]: "*" });
 
@@ -668,8 +707,10 @@ const LOGIC = "logic only";
 /** Every file in game/{data,systems,play,world} and input that feeds no table but `strings`. A new file must be listed. */
 const NO_TABLE = {
   [LOGIC]: [
+    "game/data/chart.ts", "game/data/death.ts", "game/play/worn-effect.ts",
     "game/play/bossapi.ts", "game/play/bosses/index.ts", "game/play/tool-upgrade.ts", "game/play/terrain-pickups.ts",
-    "game/systems/dialogue/dialogue.ts", "game/systems/encounters.ts", "game/systems/lost-path.ts", "game/systems/tumble.ts",
+    "game/systems/dialogue/dialogue.ts", "game/systems/encounters.ts", "game/systems/recipe-book.ts", "game/systems/techniques.ts", "game/systems/combat/cues.ts",
+    "game/systems/combat/types.ts", "game/systems/wildlife/harvest.ts", "game/world/camp-moving.ts",
     "game/systems/net/index.ts", "game/systems/w10-placement.ts",
     "game/world/collide.ts", "game/world/caveField.ts", "game/world/caveOre.ts", "game/world/caveView.ts", "game/world/noticeboard-sight.ts",
     "game/world/hearthfen-memory.ts", "game/world/pine.ts", "game/world/zone.ts", "game/world/zones/index.ts",

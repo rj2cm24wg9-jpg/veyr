@@ -73,6 +73,25 @@ test("cave floors are walkable where the web says so", async () => {
   }
 });
 
+test("results of rules are the rules' own", async () => {
+  const bosses = await web("game/data/bosses.ts"), tune = await web("game/data/bosstune.ts"), mining = await web("game/data/mining.ts");
+  const made = read("boss_scaling");
+  for (const b of Object.values(bosses.BOSSES)) {
+    assert.equal(made[b.id].rematch_crowns, Math.round(b.crowns / 2), b.id + " rematch crowns");
+    for (const phase of [1, 2, 3]) for (const n of [1, 2, 3, 4])
+      assert.deepEqual(made[b.id].tune_by_phase[phase - 1][n - 1], JSON.parse(JSON.stringify(tune.bossTune(b.id, n, phase))), `${b.id} phase ${phase} party ${n}`);
+  }
+  const tiers = read("mining_rules").mine_tier_by_z;
+  assert.ok(tiers.some((t) => t > 0));
+  tiers.forEach((t, z) => assert.equal(t, mining.mineTierAt(z)));
+  assert.deepEqual(Object.keys(read("foe_models")), Object.keys((await web("game/play/mobs.ts")).MODELS));
+});
+
+test("lines with a value in them are in strings", () => {
+  const lines = new Set(Object.values(read("strings")).flatMap((f) => Object.values(f).flat()));
+  for (const l of ["Speak to {who}", "Enter {c.name}", "Pick up {drop.count} × {item(drop.def).name}", "Remembered · Journal", "Level ", "2 Bone → Bandage", "{d.crowns} crowns"]) assert.ok(lines.has(l), l);
+});
+
 test("every source file is accounted for", () => {
   const account = read("coverage"), index = read("index");
   const files = ["game/data", "game/systems", "game/play", "game/world", "input"].flatMap(sourceFiles);

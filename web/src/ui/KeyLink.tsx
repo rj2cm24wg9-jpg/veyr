@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { CODE_LEN, linkTopic, newLinkCode, normalizeLinkCode, receiveKey, sendKey, showLinkCode } from "../net/key-link";
 import type { Realm } from "../net/realm";
 import { usePanelFocus } from "./usePanelFocus";
+import "./key-link.css";
 
 type Ask = { mode: "get" } | { mode: "send"; code: string };
 

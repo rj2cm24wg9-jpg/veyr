@@ -42,7 +42,7 @@ test("CapTalk speaks that phrase once, for the line the player is shown", () => 
   const src = readFileSync(new URL("./CapTalk.tsx", import.meta.url), "utf8");
   assert.match(src, /import \{ capTalkLabel \} from "\.\/capTalkLabel"/);
   assert.match(src, /const next = said && talk \? \{ \.\.\.hud, talk: \{ \.\.\.talk, text: lines! \} \} : hud;/);
-  assert.match(src, /<div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">\{capTalkLabel\(next\.talk\)\}<\/div>/);
+  assert.match(src, /<div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true" title=\{title\}>\{capTalkLabel\(next\.talk\)\}<\/div>/);
   assert.equal(src.includes("aria-label={capTalkLabel"), false);
   assert.equal(src.includes('aria-label={next'), false);
 });

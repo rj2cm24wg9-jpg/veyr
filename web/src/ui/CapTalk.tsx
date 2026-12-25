@@ -4,6 +4,7 @@ import { DIALOGUES } from "../game/data/dialogues";
 import { seraSays } from "../game/systems/cap-loop.ts";
 import { capOf, useBoardRead } from "./boardRead";
 import { capTalkLabel } from "./capTalkLabel";
+import { capTalkTitle } from "./capTalkTitle";
 
 /** How Sera greets someone she has no other business with, by day, by night and while her hunt is out. */
 const GREETINGS = ["hello", "night", "warg_wait", "after"].map((id) => DIALOGUES.sera.nodes[id].lines![0]);
@@ -19,11 +20,12 @@ export function CapTalk({ hud, children }: { hud: Hud; children: (hud: Hud) => R
   const [lines] = useState(() => (state === "new" || state === "read" ? seraSays((id) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0)).join(" ") : null));
   const talk = hud.talk, said = !!lines && talk?.name === "Sera" && GREETINGS.includes(talk.text);
   const next = said && talk ? { ...hud, talk: { ...talk, text: lines! } } : hud;
+  const title = capTalkTitle(next.talk);
   useEffect(() => { if (said && state === "new") mark("read"); }, [said, state, mark]);
   return (
     <>
-      <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{capTalkLabel(next.talk)}</div>
-      {children(next)}
+      <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true" title={title}>{capTalkLabel(next.talk)}</div>
+      <div title={title}>{children(next)}</div>
     </>
   );
 }

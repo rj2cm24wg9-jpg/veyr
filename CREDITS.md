@@ -235,7 +235,7 @@ is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/conve
 
 ## 3D models in the native Godot game
 
-Every model, its maker, licence, source and changes: `native-godot/data/models.json`. `Models.credits()` gives the same lines; the game shows them, shortened, under Controls.
+Every model, its maker, licence, source and changes: `native-godot/data/models.json`. `Models.credits()` gives the same lines for the Credits page in the game's menu.
 
 Model created with Meshy – CC BY 4.0 License
 

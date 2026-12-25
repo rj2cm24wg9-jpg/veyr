@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { titlePaintingLabel } from "./titlePaintingLabel";
 
 const EMBERS = Array.from({ length: 25 }, (_, i) => ({
   x: ((i * 37 + 11) % 103) / 103,
@@ -116,7 +117,7 @@ export function TitleBackdrop() {
 
   return (
     <div className="vm-title-backdrop" aria-hidden="true">
-      <div ref={art} className="vm-title-painting" />
+      <div ref={art} className="vm-title-painting" title={titlePaintingLabel()} />
       <div ref={haze} className="vm-title-haze" />
       <div className="vm-title-scrim" />
       <canvas ref={canvas} className="vm-title-embers" />

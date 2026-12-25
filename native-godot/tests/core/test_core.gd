@@ -230,11 +230,11 @@ func test_shared_clock() -> void:
 
 
 func test_pool() -> void:
-	Pool.stock("t", Node3D.new, 2)
-	var a := Pool.take("t") as Node3D
-	var b := Pool.take("t")
+	Spare.stock("t", Node3D.new, 2)
+	var a := Spare.take("t") as Node3D
+	var b := Spare.take("t")
 	check(a.visible and a != b, "two are lent")
-	check(Pool.take("t") == a, "a third takes back the oldest")
-	Pool.give(a)
-	Pool.give(b)
-	check(not a.visible and Pool.counts("t") == Vector2i(2, 0), "and all come home, asleep")
+	check(Spare.take("t") == a, "a third takes back the oldest")
+	Spare.give(a)
+	Spare.give(b)
+	check(not a.visible and Spare.counts("t") == Vector2i(2, 0), "and all come home, asleep")

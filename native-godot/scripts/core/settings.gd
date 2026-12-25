@@ -4,6 +4,10 @@ extends Node
 
 signal changed(key: String)
 
+const Presets := preload("res://scripts/gfx/presets.gd")
+## what the hero and the effects call some of these
+const NAMES := {"look_speed": "look", "aim_speed": "aim", "shake": "camera_shake", "preset": "graphics"}
+
 const DEFAULTS := {
 	# controller and mouse. look and aim are % of the normal turning speed, dead zones % of the stick's travel
 	"look": 100, "aim": 60, "mouse": 100, "dead_left": 18, "dead_right": 18, "invert_x": false, "invert_y": false,
@@ -53,6 +57,20 @@ func text(key: String) -> String:
 
 func map(key: String) -> Dictionary:
 	return _v[key]
+
+
+## A percentage as 0..1 (or more).
+func part(key: String) -> float:
+	return num(NAMES.get(key, key)) / 100.0
+
+
+func value(key: String) -> Variant:
+	return _v[NAMES.get(key, key)]
+
+
+## What the chosen graphics preset asks of the renderer.
+func preset() -> Dictionary:
+	return Presets.ALL[text("graphics")]
 
 
 func put(key: String, value: Variant) -> void:

@@ -38,7 +38,7 @@ func _ready() -> void:
 
 func clear() -> void:
 	for s in spots:
-		Game.withdraw(s.offer)
+		Play.withdraw(s.offer)
 		if s.has("body"):
 			s.body.queue_free()
 	spots.clear()
@@ -55,7 +55,7 @@ func clear() -> void:
 func build() -> void:
 	clear()
 	var kinds: Dictionary = {}
-	for row in Places.of("nodes", Game.zone):
+	for row in Places.of("nodes", Play.zone):
 		var s := row
 		s.tree = s.kind == "wood" and not s.log
 		s.shape = ("oak" if s.tier >= 2 else "tree") if s.tree else ("log" if s.kind == "wood" else s.kind)
@@ -64,7 +64,7 @@ func build() -> void:
 		var i := Interact.make(s.at, _words.bind(s), _work.bind(s), REACH + (0.6 if SOLID.has(s.kind) else 0.0))
 		i.work = true
 		i.owner = self
-		s.offer = Game.offer(i)
+		s.offer = Play.offer(i)
 		_solid(s)
 		if not kinds.has(s.shape):
 			kinds[s.shape] = []
@@ -75,7 +75,7 @@ func build() -> void:
 		_lay(k, kinds[k], "index")
 	if not felled.is_empty():
 		_lay("stump", felled, "stump")
-	var kept: Dictionary = Game.view.get("nodes", {})
+	var kept: Dictionary = Play.view.get("nodes", {})
 	for s in spots:
 		s.left = s.max
 		s.back = 0.0
@@ -134,7 +134,7 @@ func _words(s: Dictionary) -> String:
 ## The best axe or pick in the bag: it need not be in the hand.
 static func tool_tier(family: String) -> int:
 	var t := 0
-	for i: Dictionary in Game.items():
+	for i: Dictionary in Play.items():
 		var d := GameData.item(i.def)
 		if d.get("family", "") == family:
 			t = maxi(t, int(d.tier))
@@ -143,7 +143,7 @@ static func tool_tier(family: String) -> int:
 
 ## Why this cannot be worked, or "".
 static func refusal(s: Dictionary) -> String:
-	if s.seal != null and not Game.has_flag("cookie"):
+	if s.seal != null and not Play.has_flag("cookie"):
 		return "The vein rings too green. A seal still holds this iron. Something must answer for it first."
 	if s.tier < 2 or tool_tier(s.tool) >= s.tier:
 		return ""
@@ -161,24 +161,24 @@ static func blow_seconds(s: Dictionary) -> float:
 
 
 func _work(s: Dictionary) -> void:
-	if not _at.is_empty() or _asking or s.left <= 0 or Game.hero.hp <= 0.0:
+	if not _at.is_empty() or _asking or s.left <= 0 or Play.hero.hp <= 0.0:
 		return
 	var why := refusal(s)
 	if why:
-		Game.say(why, "bad")
+		Play.say(why, "bad")
 		return
 	_at = {"spot": s, "t": 0.0, "for": blow_seconds(s), "landed": false}
-	Game.hero.face(s.at - Game.hero.global_position)
+	Play.hero.face(s.at - Play.hero.global_position)
 	_swing()
 
 
 ## The hero's own swing, with nothing to hit but the work.
 func _swing() -> void:
-	if Game.hero.has_method(&"work_swing"):
-		Game.hero.call(&"work_swing", float(_at.for))
+	if Play.hero.has_method(&"work_swing"):
+		Play.hero.call(&"work_swing", float(_at.for))
 	else:
-		Game.hero.set(&"_landed", true)
-		Game.hero.set(&"_swing", Hero.SWING_TIME)
+		Play.hero.set(&"_landed", true)
+		Play.hero.set(&"_swing", Hero.SWING_TIME)
 
 
 func _process(dt: float) -> void:
@@ -190,25 +190,25 @@ func _process(dt: float) -> void:
 	var s: Dictionary = _at.spot
 	if not _at.landed and _at.t >= _at.for * HIT:
 		_at.landed = true
-		if Game.hero.global_position.distance_to(s.at) < s.offer.r + 1.0 and Game.hero.hp > 0.0:
+		if Play.hero.global_position.distance_to(s.at) < s.offer.r + 1.0 and Play.hero.hp > 0.0:
 			_strike(s)
 	if _at.t >= _at.for:
 		_at = {}
 		# the button held down goes on working
-		if Pad.held("interact") and s.left > 0 and Game.nearest == s.offer:
+		if Pad.held("interact") and s.left > 0 and Play.nearest == s.offer:
 			_work(s)
 
 
 func _strike(s: Dictionary) -> void:
 	_asking = true
-	var r := await Game.ask("gather", {"node": s.id})
+	var r := await Play.ask("gather", {"node": s.id})
 	_asking = false
 	if not is_inside_tree():
 		return
 	if r.has("error"):
-		Game.say(r.error, "bad")
+		Play.say(r.error, "bad")
 		return
-	var from: Vector3 = Game.hero.global_position
+	var from: Vector3 = Play.hero.global_position
 	var at: Vector3 = s.at + (from - s.at).normalized() * 0.4 * s.size + Vector3(0, 1.0 if s.tree else 0.5, 0)
 	_chip_paint.albedo_color = DUST.get(s.kind, Color("9a948a"))
 	_chips.global_position = at
@@ -221,7 +221,7 @@ func _strike(s: Dictionary) -> void:
 	if s.left <= 0:
 		if s.tree:
 			_fell(s, from)
-		Game.say(str(GameData.item(s.item).name) + " · the node is spent for now")
+		Play.say(str(GameData.item(s.item).name) + " · the node is spent for now")
 	_show(s)
 
 

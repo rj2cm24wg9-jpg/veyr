@@ -45,7 +45,7 @@ func shot_places() -> void:
 	main.systems.daylight.set_clock(18.6)
 	await stand(Vector3(-4.8, 0.1, -17.2), Vector3(-0.5, 0, 1))
 	await take("bedroll")
-	Game.ask("member_flag", {"flag": "sh_forest"})
+	Play.ask("member_flag", {"flag": "sh_forest"})
 	await stand(Vector3(40, 0.1, 81), Vector3(0, 0, 1))
 	await take("shrine")
 	await main.systems.travel._rest(Places.of("shrines", "over", true)[1])

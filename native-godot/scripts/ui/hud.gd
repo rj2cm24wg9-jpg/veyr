@@ -202,10 +202,10 @@ func _fit() -> void:
 # ------------------------------------------------------------------ every frame: only what moves
 
 func _process(dt: float) -> void:
-	var hero := Game.hero
+	var hero := Play.hero
 	if hero == null or screen:
 		return
-	var now := Vector3(hero.hp, hero.stamina, float(Game.view.get("food", 100.0)))
+	var now := Vector3(hero.hp, hero.stamina, float(Play.view.get("food", 100.0)))
 	if now != _was:
 		if now.x < _was.x or now.y < _was.y:
 			_vitals_left = VITALS_SHOWN
@@ -240,17 +240,17 @@ func _process(dt: float) -> void:
 
 ## Twelve times a second: what is worth reading again.
 func think(_dt: float) -> void:
-	var hero := Game.hero
+	var hero := Play.hero
 	if hero == null:
 		return
 	# talk and trade put their own panel where the hotbar is
 	_low.visible = Pad.mode != "menu"
-	if Game.prompt != _prompt_was:
-		_prompt_was = Game.prompt
+	if Play.prompt != _prompt_was:
+		_prompt_was = Play.prompt
 		_prompt.text = _prompt_was
 		_prompt_box.visible = _prompt_was != ""
 	var boss: Node3D
-	for f in Game.foes:
+	for f in Play.foes:
 		if is_instance_valid(f) and f is Foe and f.boss_id != "" and f.state != Foe.IDLE and f.alive():
 			boss = f
 	_boss.show_foe(boss)
@@ -304,7 +304,7 @@ func gain(id: String, n: int) -> void:
 
 
 func _draw_slots() -> void:
-	var items := Game.items()
+	var items := Play.items()
 	var worn := ""
 	for i in _slots.size():
 		var s: Dictionary = items[i] if i < items.size() else {}
@@ -316,4 +316,4 @@ func _draw_slots() -> void:
 		_worn_was = worn
 		_held.text = str(GameData.item(worn).get("name", "")) if worn else ""
 		_hotbar_left = HOTBAR_SHOWN
-	_vitals.level(Game.level(), int(Game.view.get("xp", 0)), int(Game.view.get("xp_lo", 0)), int(Game.view.get("xp_hi", 1)))
+	_vitals.level(Play.level(), int(Play.view.get("xp", 0)), int(Play.view.get("xp_lo", 0)), int(Play.view.get("xp_hi", 1)))

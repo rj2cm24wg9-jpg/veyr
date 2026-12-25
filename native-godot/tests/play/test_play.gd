@@ -1,4 +1,4 @@
-extends Fighter # tests/bosses/fighter.gd: a hero who guards, dodges and binds wounds with the controller
+extends Suite
 ## The hero in Hearthfen, played with a controller.
 
 
@@ -59,8 +59,8 @@ func test_block_and_parry() -> void:
 	Pad.button(1, true)
 	Pad.button(1, false)
 	Pad.button(4, false)
-	same(p.hp, 101.0 if Game.realm.progress.max_hp() > 100 else 100.0, "LB + B binds the wound")
-	same(Game.realm.bag.count_of("cons_bandage"), 1, "with one bandage")
+	same(p.hp, 101.0 if Play.realm.progress.max_hp() > 100 else 100.0, "LB + B binds the wound")
+	same(Play.realm.bag.count_of("cons_bandage"), 1, "with one bandage")
 	p.take_hit(500, front)
 	same(p.hp, 0.0, "down")
 	await frames(60 * 3)
@@ -82,16 +82,27 @@ func test_cookie_fight() -> void:
 		if p.hp < 100.0:
 			break
 	check(told and p.hp < 100.0, "it warns, then lands (%s)" % p.hp)
-	# now fight it with the controller, answering what it shows
+	# now fight it with the trigger, guarding whenever it winds up
 	p.hp = 100.0
 	p.toggle_lock()
 	check(p.lock_on == m.systems.boss_keeper.boss, "locks on")
 	var cookie: Foe = m.systems.boss_keeper.boss
-	await duel(cookie, 120.0)
-	check(Game.realm.progress.flags.has("cookie"), "Cookie falls (hero left with %d)" % p.hp)
+	for i in 60 * 120:
+		if not is_instance_valid(cookie) or not cookie.alive() or p.hp <= 0.0:
+			break
+		var winding := cookie.state == Foe.TELL
+		var near := p.global_position.distance_to(cookie.global_position) < 2.4
+		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding else 0.0)
+		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding else 0.0)
+		axis(JOY_AXIS_LEFT_Y, 0.0 if near else -1.0)
+		await get_tree().physics_frame
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	axis(JOY_AXIS_LEFT_Y, 0.0)
+	check(Play.realm.progress.flags.has("cookie"), "Cookie falls (hero left with %d)" % p.hp)
 	for id: String in ["wpn_cookie_blade", "wpn_cookie_pick", "key_cookie_core"]:
-		same(Game.realm.bag.count_of(id), 1, id)
-	same(Game.realm.progress.next_boss(), "bram", "Bram is next")
+		same(Play.realm.bag.count_of(id), 1, id)
+	same(Play.realm.progress.next_boss(), "bram", "Bram is next")
 	await stop(m)
 
 
@@ -127,23 +138,23 @@ func test_leave_and_come_back() -> void:
 	for i in 6:
 		m.world.site.dig_at(hill + Vector3(2, 5.5 - i * 0.6, 1), 1.0, 9)
 	await give("mat_copper", 7)
-	Game.realm.progress.live("bell")
-	Game.realm.progress.defeat("cookie")
+	Play.realm.progress.live("bell")
+	Play.realm.progress.defeat("cookie")
 	p.global_position = Vector3(3, 0.1, 9)
 	p.hp = 64
 	p.set_first_person(true)
 	same(m.save(), OK, "saves")
 	var dug := m.world.site.field.density.duplicate()
-	var bag: Array = Game.realm.bag.to_data()
+	var bag: Array = Play.realm.bag.to_data()
 	await stop(m)
 	Main.saving = true
 	m = await start()
 	Main.saving = false
 	p = m.hero
 	check(m.world.site.field.density == dug, "the hill is as it was dug")
-	same(Game.realm.bag.to_data(), bag, "the pack")
-	same([p.hp, Game.realm.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
-	check(Game.realm.progress.flags.has("cookie") and Game.realm.progress.beats.has("bell") and m.systems.boss_keeper.boss == null, "Cookie stays down")
+	same(Play.realm.bag.to_data(), bag, "the pack")
+	same([p.hp, Play.realm.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
+	check(Play.realm.progress.flags.has("cookie") and Play.realm.progress.beats.has("bell") and m.systems.boss_keeper.boss == null, "Cookie stays down")
 	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood")
 	Main.saving = true
 	same(m.save(), OK, "saves again")
@@ -151,7 +162,7 @@ func test_leave_and_come_back() -> void:
 	await stop(m)
 	m = await start()
 	Main.saving = false
-	check(Game.realm.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.systems.boss_keeper.boss != null, "a new journey starts clean")
+	check(Play.realm.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.systems.boss_keeper.boss != null, "a new journey starts clean")
 	var kept := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside"))
 	same(kept.size(), 1, "and the old one is set aside, not deleted")
 	await stop(m)

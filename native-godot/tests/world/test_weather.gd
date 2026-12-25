@@ -30,7 +30,7 @@ func test_rain_comes_in_slowly() -> void:
 	var m := await start()
 	var w: Weather = m.systems.weather
 	w.turn("clear")
-	same(Game.weather, "clear", "a clear sky")
+	same(Play.weather, "clear", "a clear sky")
 	check(not w._rain.emitting, "nothing falls from it")
 	var heard: Array[String] = []
 	var hear := func(k: String) -> void: heard.append(k)
@@ -40,7 +40,7 @@ func test_rain_comes_in_slowly() -> void:
 	check(w.now.precip < 0.1, "half a second on it is not raining yet: %.2f" % w.now.precip)
 	for i in 200:
 		w.think(0.1)
-	same(Game.weather, "rain", "twenty seconds on it is")
+	same(Play.weather, "rain", "twenty seconds on it is")
 	check("rain" in heard, "and that is told")
 	check(w._rain.emitting and not w._flakes.emitting, "drops fall, not flakes")
 	check(w.wet > 0.4, "the ground is wet: %.2f" % w.wet)

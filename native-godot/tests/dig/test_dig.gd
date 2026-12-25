@@ -94,10 +94,10 @@ func test_mine_with_the_controller() -> void:
 	axis(JOY_AXIS_LEFT_Y, 0.0)
 	await frames(5)
 	check(m.world.site.field.edits.size() > 100, "RT digs (%d points changed)" % m.world.site.field.edits.size())
-	check(Game.realm.bag.load_used() > 0, "and fills the pack: %s" % str(Game.realm.bag.to_data()))
+	check(Play.realm.bag.load_used() > 0, "and fills the pack: %s" % str(Play.realm.bag.to_data()))
 	check(p.global_position.x - first.x > 3.0, "the tunnel can be walked into (%.1f m)" % (p.global_position.x - first.x))
 	check(p.global_position.y > -10.0, "nobody fell through")
-	print("     slowest chunk redraw: %.1f ms; dug up: %s" % [slowest, Game.realm.bag.to_data().slice(4).map(func(s: Dictionary) -> String: return "%s x%d" % [s.def, s.count])])
+	print("     slowest chunk redraw: %.1f ms; dug up: %s" % [slowest, Play.realm.bag.to_data().slice(4).map(func(s: Dictionary) -> String: return "%s x%d" % [s.def, s.count])])
 	await stop(m)
 
 
@@ -132,11 +132,11 @@ func test_first_ore_is_answered() -> void:
 	m.hero.swap()
 	for i in 8:
 		m.hero.mine(m.world.site.to_global(Vector3(at) * DigField.CELL), Vector3.UP)
-	check(Game.realm.progress.beats.has("knocks"), "three knocks")
+	check(Play.realm.progress.beats.has("knocks"), "three knocks")
 	same(await use_at(m.world.digging), "An old digging", "the old digging can be looked at")
 	same(await use_at(m.world.lid), "Search the wheel ruts", "the lid is in the ruts")
 	same(await use_at(m.world.wife + Vector3(1.5, 0, 0)), "Give her the lid", "she is the one to give it to")
-	check(Game.realm.progress.beats.has("home"), "the lid comes home")
+	check(Play.realm.progress.beats.has("home"), "the lid comes home")
 	await stop(m)
 
 

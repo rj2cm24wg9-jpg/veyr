@@ -37,12 +37,12 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	var cam := get_viewport().get_camera_3d()
-	if cam == null or Game.hero == null:
+	if cam == null or Play.hero == null:
 		return
 	for i in _left.size():
 		if _left[i] <= 0.0:
 			continue
-		var to := _from[i] - Game.hero.global_position
+		var to := _from[i] - Play.hero.global_position
 		var ahead := -cam.global_basis.z
 		# the angle on the screen: up is ahead, right is right
 		var side := cam.global_basis.x

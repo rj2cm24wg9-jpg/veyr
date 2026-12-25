@@ -85,7 +85,7 @@ func _begin(part: String) -> void:
 			h.global_position = main.world.ring + Vector3(0, 0.1, -6)
 			h.face(Vector3.BACK)
 		"night_rain":
-			Game.hour = 23.5
+			Play.hour = 23.5
 			if main.systems.has("weather") and main.systems.weather.has_method("turn"):
 				main.systems.weather.turn("rain")
 			h.global_position = main.world.spawn + Vector3(0, 0.1, 0)

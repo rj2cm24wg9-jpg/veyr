@@ -138,7 +138,7 @@ func _shut_keys() -> void:
 
 func _begin() -> void:
 	if name_.strip_edges() == "":
-		Game.say("Give your character a name.", "bad")
+		Play.say("Give your character a name.", "bad")
 		_name.grab_focus()
 		return
 	menus.open("slots", {"for": "new", "who": {"name": name_.strip_edges(), "look": look.duplicate()}})

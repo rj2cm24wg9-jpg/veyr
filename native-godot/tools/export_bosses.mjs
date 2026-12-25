@@ -1,4 +1,4 @@
-// Writes data/boss_fights.json from the shipping game's own boss tables: how hard each boss presses for 1 to 4
+// Writes data/boss_moves.json from the shipping game's own boss tables: how hard each boss presses for 1 to 4
 // fighters, its poise, and the Shift Below's numbers. Reads web/; never writes there.
 //   node --experimental-strip-types tools/export_bosses.mjs           write
 //   node --experimental-strip-types tools/export_bosses.mjs --check   fail if the committed file is out of date
@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, "../data/boss_fights.json");
+const out = join(here, "../data/boss_moves.json");
 const src = (p) => new URL(`../../web/src/game/${p}`, import.meta.url);
 const [{ bossTune, BOSS_POISE }, cookie] = await Promise.all([import(src("data/bosstune.ts").href), import(src("data/cookieFight.ts").href)]);
 
@@ -29,5 +29,5 @@ const data = {
 };
 const text = JSON.stringify(data, null, 1) + "\n";
 if (process.argv.includes("--check")) {
-  if (readFileSync(out, "utf8") !== text) { console.error("data/boss_fights.json is out of date"); process.exit(1); }
+  if (readFileSync(out, "utf8") !== text) { console.error("data/boss_moves.json is out of date"); process.exit(1); }
 } else writeFileSync(out, text);

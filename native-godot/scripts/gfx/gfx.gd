@@ -3,11 +3,7 @@ extends Node
 ## follows how hard the graphics chip is working.
 
 ## most, least: the 3D picture's share of the screen's height and width. shadow: the sun's map, a side.
-const PRESETS := {
-	"performance": {"most": 0.85, "least": 0.6, "msaa": Viewport.MSAA_2X, "shadow": 2048, "filter": RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, "far": 60.0, "splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "ssao": false, "volumetric": false, "lod": 2.0, "aniso": Viewport.ANISOTROPY_4X},
-	"balanced": {"most": 1.0, "least": 0.7, "msaa": Viewport.MSAA_2X, "shadow": 4096, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "far": 90.0, "splits": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "ssao": true, "volumetric": false, "lod": 1.0, "aniso": Viewport.ANISOTROPY_8X},
-	"quality": {"most": 1.0, "least": 0.85, "msaa": Viewport.MSAA_4X, "shadow": 4096, "filter": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, "far": 130.0, "splits": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "ssao": true, "volumetric": true, "lod": 1.0, "aniso": Viewport.ANISOTROPY_16X},
-}
+const PRESETS := preload("res://scripts/gfx/presets.gd").ALL
 const STEP := 0.05
 ## Changing the resolution makes the engine lay out its buffers again, so it is done seldom: down at once when the chip
 ## falls behind, up only after a long quiet spell.
@@ -76,8 +72,8 @@ func apply_world() -> void:
 			env.volumetric_fog_length = 48.0
 		env.adjustment_enabled = true
 		env.adjustment_brightness = Settings.num("brightness") / 100.0
-	if Game.world:
-		for sun: DirectionalLight3D in Game.world.find_children("*", "DirectionalLight3D", true, false):
+	if Play.world:
+		for sun: DirectionalLight3D in Play.world.find_children("*", "DirectionalLight3D", true, false):
 			sun.directional_shadow_mode = p.splits
 			sun.directional_shadow_max_distance = p.far
 

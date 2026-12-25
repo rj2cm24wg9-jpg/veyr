@@ -1,7 +1,7 @@
 class_name Daylight
 extends Node3D
 ## The clock and what it does to the light: sun, moon, stars, sky, haze and lamps, through the shipping game's own keys
-## (Game.ts updateLighting, look/daylight.ts, engine/sky-phase.ts, all in data/world.json). An hour is 90 seconds.
+## (Play.ts updateLighting, look/daylight.ts, engine/sky-phase.ts, all in data/world.json). An hour is 90 seconds.
 ## There is one light with a shadow: the sun by day, the moon by night. Weather leaves what it does in `sky_now`.
 
 const HOUR_SECONDS := 90.0
@@ -43,7 +43,7 @@ func _ready() -> void:
 	_keys = _read(t.light)
 	_shares = t.daylight
 	take_over()
-	_struck = int(Game.hour)
+	_struck = int(Play.hour)
 	add_to_group(&"daylight")
 	Tick.add(self, 10.0)
 
@@ -53,16 +53,16 @@ func _ready() -> void:
 func take_over() -> void:
 	if env == null:
 		_build()
-	if Game.world == null:
+	if Play.world == null:
 		return
 	if _sky.get_parent():
 		_sky.get_parent().remove_child(_sky)
-	for n: Node in Game.world.find_children("*", "WorldEnvironment", true, false):
+	for n: Node in Play.world.find_children("*", "WorldEnvironment", true, false):
 		n.get_parent().remove_child(n)
 		n.queue_free()
 	_lamps.clear()
 	_lamp_full.clear()
-	for n: Node in Game.world.find_children("*", "Light3D", true, false):
+	for n: Node in Play.world.find_children("*", "Light3D", true, false):
 		if n is DirectionalLight3D:
 			n.get_parent().remove_child(n)
 			n.queue_free()
@@ -71,7 +71,7 @@ func take_over() -> void:
 			n.set_meta(&"full", n.light_energy)
 		_lamps.append(n)
 		_lamp_full.append(n.get_meta(&"full"))
-	Game.world.add_child(_sky)
+	Play.world.add_child(_sky)
 	_glows.clear()
 	_glow_full.clear()
 	for g: float in [2.6, 5.0]: # window panes and lamp glass, as Kit paints them
@@ -121,9 +121,9 @@ func _exit_tree() -> void:
 
 
 ## Jumps to an hour (a night slept away, a scene that wants its own light). The day moves on when the clock goes round.
-func set_clock(hour: float, day := Game.day) -> void:
-	Game.hour = fposmod(hour, 24.0)
-	Game.day = day
+func set_clock(hour: float, day := Play.day) -> void:
+	Play.hour = fposmod(hour, 24.0)
+	Play.day = day
 	_strike()
 	settle()
 
@@ -134,11 +134,11 @@ func settle() -> void:
 
 
 func think(dt: float) -> void:
-	if Game.playing and Game.host and not get_tree().paused:
-		Game.hour += dt / HOUR_SECONDS
-		if Game.hour >= 24.0:
-			Game.hour -= 24.0
-			Game.day += 1
+	if Play.playing and Play.host and not get_tree().paused:
+		Play.hour += dt / HOUR_SECONDS
+		if Play.hour >= 24.0:
+			Play.hour -= 24.0
+			Play.day += 1
 	_strike()
 	_drift += dt * 0.004 * (0.4 + 2.0 * float(sky_now.wind))
 	_light()
@@ -157,7 +157,7 @@ func _process(dt: float) -> void:
 
 
 func _strike() -> void:
-	var h := int(Game.hour)
+	var h := int(Play.hour)
 	if h != _struck:
 		_struck = h
 		Events.hour_struck.emit(h)
@@ -170,7 +170,7 @@ static func moon_angle(day: int, hour: float) -> float:
 
 
 func _light() -> void:
-	var h := Game.hour
+	var h := Play.hour
 	var i := 0
 	while i < _keys.size() - 2 and _keys[i + 1].h <= h:
 		i += 1
@@ -191,7 +191,7 @@ func _light() -> void:
 	var storm: float = sky_now.storm
 	var wet: float = sky_now.precip
 	var mist: float = sky_now.fog
-	var phase := moon_angle(Game.day, h)
+	var phase := moon_angle(Play.day, h)
 	var moonlit := (1.0 - cos(phase)) / 2.0
 	var dark := _ramp(night, 0.6, 1.0)
 
@@ -238,7 +238,7 @@ func _light() -> void:
 	var air := (a.fog as Color).lerp(b.fog, t).lerp(Color("a8728a"), 0.3 * day + 0.35 * dusk).lerp(overcast, cloud * (0.5 + 0.35 * storm))
 	env.fog_light_color = air
 	env.fog_light_energy = lerpf(0.75, 0.9, day)
-	var haze: float = AIR.get(Game.zone, 0.006)
+	var haze: float = AIR.get(Play.zone, 0.006)
 	env.fog_density = minf(0.04, haze * (1.0 + mist * 3.0 + wet * 0.8))
 
 	# lamps and windows: lit as the gold leaves the sky, or when rain darkens the day

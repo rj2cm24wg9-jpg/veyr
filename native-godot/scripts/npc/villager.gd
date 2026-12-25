@@ -77,9 +77,9 @@ func _settle() -> void:
 func _hour_says() -> String:
 	if def.night == null:
 		return "work"
-	if Game.hour >= 20.5 or Game.hour < 5.5:
+	if Play.hour >= 20.5 or Play.hour < 5.5:
 		return "home"
-	return "supper" if seat.is_finite() and Game.hour >= float(GameData.table("people").dusk) else "work"
+	return "supper" if seat.is_finite() and Play.hour >= float(GameData.table("people").dusk) else "work"
 
 
 func _target() -> Vector3:
@@ -99,7 +99,7 @@ func _resting_yaw() -> float:
 
 
 func think(dt: float) -> void:
-	var hero := Game.hero
+	var hero := Play.hero
 	if hero == null:
 		return
 	var to := hero.global_position - global_position
@@ -161,7 +161,7 @@ func _process(dt: float) -> void:
 		var at := Vector2(position.x, position.z)
 		var to := _way[_leg] - at
 		# nobody walks into the hero's back
-		var h := Game.hero
+		var h := Play.hero
 		var blocked := h != null and Vector2(h.global_position.x - at.x, h.global_position.z - at.y).length() < 1.1
 		var speed: float = float(def.speed) if float(def.speed) > 0.0 else 1.4
 		var step := speed * dt
@@ -185,7 +185,7 @@ func _process(dt: float) -> void:
 
 
 func _place(at: Vector3) -> void:
-	position = Vector3(at.x, Game.world.height_at(at.x, at.z), at.z)
+	position = Vector3(at.x, Play.world.height_at(at.x, at.z), at.z)
 
 
 func _show(on: bool) -> void:
@@ -197,7 +197,7 @@ func _show(on: bool) -> void:
 func _hail() -> void:
 	_hail_rest = HAIL_REST
 	var table: Dictionary = GameData.table("people").hails
-	var when := "evening" if Game.hour >= 18.2 or Game.hour < 4.0 else ("morning" if Game.hour < 9.0 else ("noon" if Game.hour >= 11.0 and Game.hour < 14.0 else "day"))
+	var when := "evening" if Play.hour >= 18.2 or Play.hour < 4.0 else ("morning" if Play.hour < 9.0 else ("noon" if Play.hour >= 11.0 and Play.hour < 14.0 else "day"))
 	var lines: Array = table[when].get(def.id, [])
 	if lines.is_empty():
 		return

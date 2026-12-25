@@ -14,7 +14,7 @@ static func table(what: String) -> Array:
 
 static func of(what: String, zone: String, brought_in := false, key := "zone") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var ground: Rect2 = Game.world.bounds()
+	var ground: Rect2 = Play.world.bounds()
 	for r: Dictionary in table(what):
 		if r[key] != zone or r.get("x") == null:
 			continue
@@ -24,7 +24,7 @@ static func of(what: String, zone: String, brought_in := false, key := "zone") -
 				continue
 			at = inside(at)
 		var row := r.duplicate()
-		row.at = Vector3(at.x, Game.world.height_at(at.x, at.y), at.y)
+		row.at = Vector3(at.x, Play.world.height_at(at.x, at.y), at.y)
 		out.append(row)
 	return out
 
@@ -47,5 +47,5 @@ static func table_zones() -> Dictionary:
 
 ## A place on the ground this land has: the same one, or if it lies beyond the edge the nearest a little inside.
 static func inside(at: Vector2) -> Vector2:
-	var ground: Rect2 = Game.world.bounds()
+	var ground: Rect2 = Play.world.bounds()
 	return at if ground.has_point(at) else at.clamp(ground.position + Vector2.ONE * EDGE, ground.end - Vector2.ONE * EDGE)

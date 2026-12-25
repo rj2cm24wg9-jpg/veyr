@@ -1,4 +1,4 @@
-extends Fighter
+extends Bout
 ## Cookie, played.
 
 
@@ -11,7 +11,7 @@ func test_a_careful_hero_wins() -> void:
 	same(phases_seen, [1, 2, 3] as Array[int], "every phase is reached")
 	check(tells > 8, "with warnings (%d)" % tells)
 	await frames(5)
-	check(Game.has_flag("cookie"), "the realm knows")
+	check(Play.has_flag("cookie"), "the realm knows")
 	same(count("key_cookie_core"), 1, "and pays")
 	same(began[1], 1, "won, once")
 	await all_clear(b)
@@ -29,7 +29,7 @@ func test_a_still_hero_loses() -> void:
 	await frames(60 * 5)
 	same(b.moment, "asleep", "Cookie sits down again")
 	same(b.hp, b.max_hp, "whole")
-	check(not Game.has_flag("cookie"), "nothing is won")
+	check(not Play.has_flag("cookie"), "nothing is won")
 	await stop(m)
 
 

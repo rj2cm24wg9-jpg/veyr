@@ -1,4 +1,4 @@
-extends Fighter
+extends Bout
 ## Bram, played.
 
 

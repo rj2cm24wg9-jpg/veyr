@@ -37,7 +37,7 @@ func show_item(id: String, worn := false, nothing := "") -> void:
 	_kind.text = "" if d.is_empty() else "%s%s" % [str(d.rarity).capitalize(), "  tier %d" % int(d.tier) if int(d.tier) > 0 else ""]
 	_facts.text = "\n".join(GearMath.facts(d))
 	_facts.visible = _facts.text != ""
-	var c := GearMath.compare(id, Game.items()) if not worn else {}
+	var c := GearMath.compare(id, Play.items()) if not worn else {}
 	var mark: String = {"up": "Better: ", "down": "Worse: "}.get(c.get("tone", ""), "")
 	_versus.text = "In use" if worn else (mark + str(c.get("text", "")))
 	_versus.add_theme_color_override("font_color", Ui.GOLD if worn else GearMath.tone(c.get("tone", "")))

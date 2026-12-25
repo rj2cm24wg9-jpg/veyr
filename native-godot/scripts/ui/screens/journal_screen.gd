@@ -36,13 +36,13 @@ func open(_args: Dictionary) -> void:
 	_pages.clear()
 	if _objective:
 		_pages.append(["Now", _objective, Ui.GOLD])
-	var quests: Dictionary = Game.view.get("quests", {}) if Game.view.get("quests", {}) is Dictionary else {}
+	var quests: Dictionary = Play.view.get("quests", {}) if Play.view.get("quests", {}) is Dictionary else {}
 	var table: Dictionary = GameData.table("quests") if GameData.table("quests") is Dictionary else {}
 	for id: String in quests:
 		var q: Variant = table.get(id, table.get("quests", {}).get(id, {}) if table.get("quests") is Dictionary else {})
 		if q is Dictionary and q.has("name"):
 			_pages.append([str(q.name), str(q.get("text", q.get("intro", ""))), Ui.BONE])
-	var beats: Array = Game.view.get("beats", [])
+	var beats: Array = Play.view.get("beats", [])
 	for e: Dictionary in GameData.story.entries:
 		if beats.has(e.id):
 			_pages.append([str(e.name), str(e.text), Ui.BONE])
@@ -50,7 +50,7 @@ func open(_args: Dictionary) -> void:
 		_pages.append(["The Second Bell", "Nothing yet. Walk about Hearthfen and talk to people.", Ui.DUST])
 	for id in GameData.boss_order:
 		var d: Dictionary = GameData.bosses[id]
-		var down := Game.has_flag(d.flag)
+		var down := Play.has_flag(d.flag)
 		_pages.append([d.name + ("  (fallen)" if down else ""), str(d.get("title", "Still out there.")) if not down else "You have beaten this one.", Ui.BETTER if down else Ui.DUST])
 	for i in maxi(_pages.size(), _rows.size()):
 		if i >= _rows.size():

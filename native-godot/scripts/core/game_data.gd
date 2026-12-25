@@ -1,6 +1,8 @@
 extends Node
-## Autoload. The shared tables: data/game_data.json (generated from web/src, same ids as the live game) and
-## data/native_data.json (hand-kept). Everything else reads items, ores and bosses from here.
+## Autoload. The shared tables: data/<name>.json, written from web/src by tools/export_data.mjs (same ids as the live
+## game; data/index.json lists them) and data/native_data.json, which is kept by hand. JSON numbers arrive as floats.
+
+const DIR := "res://data/"
 
 var items: Dictionary = {}
 var ores: Dictionary = {}
@@ -17,38 +19,129 @@ var sprint_speed: float = 6.4
 var load_limit: int = 40
 var heal_cap: int = 4
 var reach: float = 3.0
-var _recipes: Array = []
+
+## name -> parsed table, filled the first time a table is asked for and kept.
 var _tables: Dictionary = {}
 
 
 func _init() -> void:
-	var shared: Dictionary = _read("res://data/game_data.json")
-	var native: Dictionary = _read("res://data/native_data.json")
-	items = shared.items
-	ores = shared.ores
-	bosses = shared.bosses
+	var native: Dictionary = _read(DIR + "native_data.json")
+	items = table("items")
+	ores = table("ores")
+	bosses = table("bosses").duplicate(true)
 	bosses.merge(native.bosses)
 	boss_order.assign(native.bossOrder)
+	# the prototype's two foes keep their hand-kept shape; every shipped kind is in table("foes")
 	foes = native.foes
-	var peck: Dictionary = shared.cookie.peck
+	var peck: Dictionary = table("boss_fights").cookieFight.cookiePeck
 	foes.cookie.hp = bosses.cookie.hp
 	foes.cookie.xp = bosses.cookie.xp
 	foes.cookie.attack.merge({"tell": peck.tell, "size": peck.reach, "half": peck.half}, true)
-	story = shared.secondBell
-	pad = shared.pad
-	pad_defaults = shared.padDefaults
-	level_xp = shared.levelXp
+	story = table("second_bell")
+	pad = table("pad_actions")
+	pad_defaults = table("pad").pad.PAD_DEFAULTS
+	for row: Dictionary in rows("levels"):
+		level_xp.append(row.xp)
 	starter_items = native.starterItems
-	walk_speed = shared.speeds.walk
-	sprint_speed = shared.speeds.sprint
-	load_limit = int(shared.loadLimit)
-	heal_cap = int(shared.healCap)
-	reach = shared.seamReach
-	_recipes = shared.get("recipes", [])
+	var rules: Dictionary = table("rules")
+	walk_speed = rules.content.SPEEDS.walk
+	sprint_speed = rules.content.SPEEDS.sprint
+	load_limit = int(rules.rules.LOAD_LIMIT)
+	heal_cap = int(rules.rules.HEAL_CAP)
+	reach = table("world_rules").mining.SEAM_REACH
+
+
+## A table keyed by id (or by name). Shared, so read it, never write into it. {} for one that has not been exported.
+func table(name: String) -> Dictionary:
+	var found: Variant = _tables.get(name)
+	if found == null and not FileAccess.file_exists(DIR + name + ".json"):
+		return {}
+	if found == null:
+		found = _load(name)
+	assert(found is Dictionary, name + " is a list: use rows()")
+	return found
+
+
+## A table that is a list in the web game: spawns, seams, levels, portals and the like.
+func rows(name: String) -> Array:
+	var found: Variant = _tables.get(name)
+	if found == null:
+		found = _load(name)
+	assert(found is Array, name + " is keyed: use table()")
+	return found
+
+
+## Every table named in data/index.json, read now, so none is read during play.
+func load_all() -> void:
+	for name: String in table("index"):
+		if not _tables.has(name):
+			_load(name)
 
 
 func item(id: String) -> Dictionary:
 	return items.get(id, {})
+
+
+func item_description(id: String) -> String:
+	return table("item_descriptions").get(id, "")
+
+
+func recipe(id: String) -> Dictionary:
+	return _by_id("recipes", id)
+
+
+func shop(id: String) -> Dictionary:
+	return _by_id("shops", id)
+
+
+func npc(id: String) -> Dictionary:
+	return table("npcs").get(id, {})
+
+
+func quest(id: String) -> Dictionary:
+	return table("quests").get(id, {})
+
+
+## Every field of the web's MOBS row, with xp, profile, poise and matter folded in.
+func foe(kind: String) -> Dictionary:
+	return table("foes").get(kind, {})
+
+
+## Level 1 to the cap: level, xp, maxHp, maxStam, power, mana (as progression.statsFor spells them), talent_points, focus_slots.
+func level_row(level: int) -> Dictionary:
+	var all: Array = rows("levels")
+	return all[clampi(level, 1, all.size()) - 1]
+
+
+## A number the web writes inline, by the group and name it has in the "tuning" table.
+func tuning(group: String, name: String) -> Variant:
+	return table("tuning")[group][name]
+
+
+## id -> row for tables the web keeps as a list.
+func _by_id(name: String, id: String) -> Dictionary:
+	var key: String = name + "#id"
+	var index: Variant = _tables.get(key)
+	if index == null:
+		var all: Variant = _tables.get(name)
+		if all == null:
+			all = _load(name)
+		var made: Dictionary = {}
+		if all is Dictionary:
+			made = all
+		else:
+			for row: Dictionary in all:
+				made[row.id] = row
+		_tables[key] = made
+		index = made
+	return index.get(id, {})
+
+
+func _load(name: String) -> Variant:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + name + ".json"))
+	assert(parsed != null, "cannot read " + DIR + name + ".json")
+	_tables[name] = parsed
+	return parsed
 
 
 ## A place on the web game's map. The axes are the same: +X east, +Z north.
@@ -56,17 +149,10 @@ static func from_web(x: float, z: float) -> Vector3:
 	return Vector3(x, 0.0, z)
 
 
-## Any other exported table, data/<name>.json, read once. Empty if there is no such file.
-func table(name_: String) -> Variant:
-	if not _tables.has(name_):
-		var path := "res://data/%s.json" % name_
-		_tables[name_] = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {}
-	return _tables[name_]
-
-
-## Every recipe: {id, out, station, level, inputs: [{id, n}]}. Empty until the exported tables hold them.
+## Every recipe: {id, out, station, level, inputs: [{id, n}]}.
 func recipes() -> Array:
-	return _recipes
+	var all: Variant = _load("recipes") if not _tables.has("recipes") else _tables.recipes
+	return all if all is Array else all.values()
 
 
 static func _read(path: String) -> Dictionary:

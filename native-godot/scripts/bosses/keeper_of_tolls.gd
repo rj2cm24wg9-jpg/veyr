@@ -49,7 +49,7 @@ func _init() -> void:
 
 ## The blow that is like the weapon in the hero's hand.
 func mirrored() -> String:
-	return LIKE.get(str(Game.equipped("main").get("family", "")), "sweep")
+	return LIKE.get(str(Play.equipped("main").get("family", "")), "sweep")
 
 
 func _next(far: float) -> String:
@@ -141,7 +141,7 @@ func _load_pan() -> void:
 	word("A pan is loaded. Break it!", 1.8)
 
 
-func _pan_broken(_f: Foe) -> void:
+func _pan_broken(_f: Brawler) -> void:
 	if state == DEAD:
 		return
 	_put_down()
@@ -150,7 +150,7 @@ func _pan_broken(_f: Foe) -> void:
 
 
 ## The loaded pan nearest to being the hero's business, or null.
-func in_the_way() -> Foe:
+func in_the_way() -> Brawler:
 	for a in adds:
 		if a.up:
 			return a
@@ -176,10 +176,10 @@ func _price(amount: float, how: String, behind: bool) -> float:
 
 func _put_down() -> void:
 	if _beam_mark:
-		Pool.give(_beam_mark)
+		Spare.give(_beam_mark)
 		_beam_mark = null
 	if _square:
-		Pool.give(_square)
+		Spare.give(_square)
 		_square = null
 
 

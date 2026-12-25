@@ -1,7 +1,7 @@
 class_name Main
 extends Node3D
 ## Puts the world, the hero and the systems together, and saves. What each system does is its own business: it is a node
-## with a script in SYSTEMS, added here if the script is there, that listens to Events and uses Game.
+## with a script in SYSTEMS, added here if the script is there, that listens to Events and uses Play.
 
 const SYSTEMS: Array[String] = [
 	"res://scripts/gfx/gfx.gd", "res://scripts/gfx/effects.gd", "res://scripts/gfx/frame_report.gd",
@@ -33,9 +33,9 @@ func _ready() -> void:
 	add_child(world)
 	hero = (load("res://scenes/hero.tscn") as PackedScene).instantiate()
 	var kept := SaveGame.read(slot) if saving else {}
-	Game.open_realm(kept.get("realm", {}))
-	Game.world = world
-	Game.hero = hero
+	Play.open_realm(kept.get("realm", {}))
+	Play.world = world
+	Play.hero = hero
 	hero.site = world.site
 	hero.home = world.spawn + Vector3(0, 0.1, 0)
 	add_child(hero)
@@ -47,25 +47,25 @@ func _ready() -> void:
 			systems[path.get_file().get_basename()] = s
 			add_child(s)
 	if kept.is_empty():
-		if not newcomer.is_empty() and Game.realm.has_method("new_member"):
-			Game.realm.new_member(Game.member, newcomer)
-			Game.refresh("all")
+		if not newcomer.is_empty() and Play.realm.has_method("new_member"):
+			Play.realm.new_member(Play.member, newcomer)
+			Play.refresh("all")
 		hero.give_starter()
 	else:
 		restore(kept)
 	hero.died.connect(_on_died)
 	Pad.action.connect(_on_action)
-	Game.playing = true
-	Events.zone_entered.emit(Game.zone)
+	Play.playing = true
+	Events.zone_entered.emit(Play.zone)
 
 
 func _exit_tree() -> void:
-	Game.playing = false
-	Game.offers.clear()
-	Game.foes.clear()
-	Game.hero = null
-	Game.world = null
-	Pool.recall()
+	Play.playing = false
+	Play.offers.clear()
+	Play.foes.clear()
+	Play.hero = null
+	Play.world = null
+	Spare.recall()
 
 
 func _process(dt: float) -> void:
@@ -86,8 +86,8 @@ func save() -> Error:
 
 ## Each system keeps its own part of the save, under its own name, if it has to_data() and from_data().
 func snapshot() -> Dictionary:
-	Game.ask("save_health", {"hp": hero.hp})
-	var d := {"realm": Game.realm.to_data(), "hero": hero.to_data(), "dig": world.site.field.to_data(), "zone": Game.zone, "hour": Game.hour, "day": Game.day}
+	Play.ask("save_health", {"hp": hero.hp})
+	var d := {"realm": Play.realm.to_data(), "hero": hero.to_data(), "dig": world.site.field.to_data(), "zone": Play.zone, "hour": Play.hour, "day": Play.day}
 	for id: String in systems:
 		if systems[id].has_method("to_data"):
 			d[id] = systems[id].to_data()
@@ -95,13 +95,13 @@ func snapshot() -> Dictionary:
 
 
 func restore(d: Dictionary) -> void:
-	Game.hour = float(d.get("hour", Game.hour))
-	Game.day = int(d.get("day", 1))
+	Play.hour = float(d.get("hour", Play.hour))
+	Play.day = int(d.get("day", 1))
 	hero.from_data(d.get("hero", {}))
 	if not world.site.load_data(d.get("dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
 		hero.global_position = hero.home
-		Game.say("The hill has filled in since you were last here.")
+		Play.say("The hill has filled in since you were last here.")
 	for id: String in systems:
 		if systems[id].has_method("from_data") and d.has(id):
 			systems[id].from_data(d[id])
@@ -117,10 +117,10 @@ func begin_again() -> bool:
 
 
 func _on_action(a: String, down: bool) -> void:
-	if not down or not Game.playing:
+	if not down or not Play.playing:
 		return
 	match a:
-		"interact": Game.interact()
+		"interact": Play.interact()
 		"bag", "craft", "gear", "journal", "map", "pause": Events.screen_wanted.emit(a, {})
 
 

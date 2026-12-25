@@ -128,11 +128,11 @@ func on_menu(a: String) -> bool:
 
 ## The station the hero is standing at, from what the interact button offers and from the zone's own list.
 func _near() -> String:
-	if Game.world and Game.world.has_method(&"station_near"):
-		return str(Game.world.call(&"station_near", Game.hero.global_position))
-	if Game.hero:
+	if Play.world and Play.world.has_method(&"station_near"):
+		return str(Play.world.call(&"station_near", Play.hero.global_position))
+	if Play.hero:
 		for s: Dictionary in GameData.table("console").stations:
-			if s.zone == Game.zone and Vector2(Game.hero.global_position.x - s.x, Game.hero.global_position.z - s.z).length() < float(s.r):
+			if s.zone == Play.zone and Vector2(Play.hero.global_position.x - s.x, Play.hero.global_position.z - s.z).length() < float(s.r):
 				return s.kind
 	return ""
 
@@ -140,10 +140,10 @@ func _near() -> String:
 ## [why it cannot be made now or "", a word or two for the list, "level", "need" or "place"]
 func _state(r: Dictionary) -> Array:
 	var names: Dictionary = GameData.table("console").stationNames
-	if Game.level() < int(r.get("level", 1)):
+	if Play.level() < int(r.get("level", 1)):
 		return ["You need to be level %d." % int(r.get("level", 1)), "Level %d" % int(r.get("level", 1)), "level"]
 	for n: Dictionary in r.inputs:
-		if Game.count(n.id) < int(n.n):
+		if Play.count(n.id) < int(n.n):
 			return ["You are short of what is marked below.", "Short", "need"]
 	if r.station != "hand" and r.station != _here:
 		return ["You have everything. Make it at: %s." % _where(r.station), names[r.station], "place"]
@@ -153,7 +153,7 @@ func _state(r: Dictionary) -> Array:
 ## A station by its own name in this land, if there is one here.
 func _where(kind: String) -> String:
 	for s: Dictionary in GameData.table("console").stations:
-		if s.kind == kind and s.zone == Game.zone:
+		if s.kind == kind and s.zone == Play.zone:
 			return s.name
 	for s: Dictionary in GameData.table("console").stations:
 		if s.kind == kind:
@@ -188,7 +188,7 @@ func _tell() -> void:
 		line[0].visible = i < r.inputs.size()
 		if line[0].visible:
 			var n: Dictionary = r.inputs[i]
-			var have := Game.count(n.id)
+			var have := Play.count(n.id)
 			line[1].show_item(n.id)
 			line[2].text = GameData.item(n.id).get("name", n.id)
 			line[3].text = "%d of %d" % [have, int(n.n)]
@@ -203,12 +203,12 @@ func _make(i: int) -> void:
 	var r := _recipes[i]
 	var s := _state(r)
 	if s[0]:
-		Game.say(s[0], "bad")
+		Play.say(s[0], "bad")
 		return
 	_busy = true
-	var answer: Dictionary = await Game.ask("craft", {"recipe": r.id, "station": _here if _here else "hand"})
+	var answer: Dictionary = await Play.ask("craft", {"recipe": r.id, "station": _here if _here else "hand"})
 	_busy = false
 	if answer.has("error"):
-		Game.say(answer.error, "bad")
+		Play.say(answer.error, "bad")
 	else:
-		Game.say("Made: %s." % r.name, "good")
+		Play.say("Made: %s." % r.name, "good")

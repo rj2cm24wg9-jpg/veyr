@@ -25,7 +25,7 @@ var _wake: Dictionary = {}
 
 
 func _ready() -> void:
-	_home = Game.world
+	_home = Play.world
 	add_child(_stones)
 	var over := CanvasLayer.new()
 	over.layer = 90
@@ -53,7 +53,7 @@ func _exit_tree() -> void:
 ## Puts out this land's shrines, ways, chests and stones. Done while the land comes in, never in play.
 func _furnish(zone: String) -> void:
 	for o in _offers:
-		Game.withdraw(o)
+		Play.withdraw(o)
 	_offers.clear()
 	_edges.clear()
 	for n in _stones.get_children():
@@ -76,17 +76,17 @@ func _furnish(zone: String) -> void:
 	for f in Places.of("finds", zone):
 		var chest: bool = f.kind == "cache"
 		var node := _chest(f.at) if chest else _rune(f.at)
-		var open: bool = f.id in Game.view.get("finds", [])
+		var open: bool = f.id in Play.view.get("finds", [])
 		_lid(node, open and chest)
 		_offer(f.at, func() -> String:
 			if chest:
-				return "" if f.id in Game.view.get("finds", []) else "Open the cache"
+				return "" if f.id in Play.view.get("finds", []) else "Open the cache"
 			return "Read the rune stone", _find.bind(f, node), 2.2)
 	for c in Places.of("caches", zone):
 		var node := _chest(c.at)
-		_lid(node, Game.view.get("member_flags", {}).has(c.id))
+		_lid(node, Play.view.get("member_flags", {}).has(c.id))
 		_offer(c.at, func() -> String:
-			return "" if Game.view.get("member_flags", {}).has(c.id) else ("Open your chest" if c.id == "chest" else "Search"),
+			return "" if Play.view.get("member_flags", {}).has(c.id) else ("Open your chest" if c.id == "chest" else "Search"),
 			_open.bind(c, node), 1.8 if c.id == "chest" else 2.0)
 	Batch.join(_stones)
 
@@ -95,20 +95,20 @@ func _offer(at: Vector3, label: Variant, act: Callable, r: float, rank := 0) -> 
 	var i := Interact.make(at, label, act, r)
 	i.owner = self
 	i.rank = rank
-	_offers.append(Game.offer(i))
+	_offers.append(Play.offer(i))
 
 
 func _find(f: Dictionary, node: Node3D) -> void:
-	var before: Array = Game.view.get("finds", [])
+	var before: Array = Play.view.get("finds", [])
 	var known: bool = f.id in before
 	if not known:
-		var r := await Game.ask("find", {"id": f.id})
+		var r := await Play.ask("find", {"id": f.id})
 		if r.has("error"):
-			Game.say(r.error, "bad")
+			Play.say(r.error, "bad")
 			return
 	if f.kind == "cache":
 		_lid(node, true)
-	Game.say(str(f.text), "plain", 7.0)
+	Play.say(str(f.text), "plain", 7.0)
 	if known:
 		return
 	var n := 0
@@ -116,14 +116,14 @@ func _find(f: Dictionary, node: Node3D) -> void:
 	for row: Dictionary in Places.table("finds"):
 		if row.kind == f.kind:
 			m += 1
-			n += int(row.id in Game.view.get("finds", []))
-	Game.say("%s %d of %d" % ["Cache found." if f.kind == "cache" else "Rune stone read.", n, m], "good")
+			n += int(row.id in Play.view.get("finds", []))
+	Play.say("%s %d of %d" % ["Cache found." if f.kind == "cache" else "Rune stone read.", n, m], "good")
 
 
 func _open(c: Dictionary, node: Node3D) -> void:
-	var r := await Game.ask("member_flag", {"flag": c.id})
+	var r := await Play.ask("member_flag", {"flag": c.id})
 	if r.has("error"):
-		Game.say(r.error, "bad")
+		Play.say(r.error, "bad")
 		return
 	_lid(node, true)
 
@@ -131,26 +131,26 @@ func _open(c: Dictionary, node: Node3D) -> void:
 # ------------------------------------------------------------------ resting and travelling
 
 static func knows(shrine: String) -> bool:
-	return WorldRules.known(Game.view.get("member_flags", {}), shrine)
+	return WorldRules.known(Play.view.get("member_flags", {}), shrine)
 
 
 func _rest(s: Dictionary) -> void:
-	if _going or Game.hero.hp <= 0.0:
+	if _going or Play.hero.hp <= 0.0:
 		return
 	var bed: bool = s.id == "hearthfen"
-	var r := await Game.ask("rest" if bed else "shrine_rest", {} if bed else {"shrine": s.id})
+	var r := await Play.ask("rest" if bed else "shrine_rest", {} if bed else {"shrine": s.id})
 	if r.has("error"):
-		Game.say(r.error, "bad")
+		Play.say(r.error, "bad")
 		return
 	last = s.id
 	if bed:
 		await _dim(1.0)
-		Game.hour = float(r.hour)
-		Game.day = int(r.day)
+		Play.hour = float(r.hour)
+		Play.day = int(r.day)
 		get_tree().call_group(&"daylight", &"settle")
 		await _dim(0.0)
-	Game.hero.hp = float(r.get("hp", Game.hero.max_hp()))
-	Game.say("You rest. Mended.", "good")
+	Play.hero.hp = float(r.get("hp", Play.hero.max_hp()))
+	Play.say("You rest. Mended.", "good")
 	_ask_where(s)
 
 
@@ -177,11 +177,11 @@ func to_shrine(shrine: String) -> void:
 	if s.is_empty() or _going:
 		return
 	if not opened(s.zone):
-		Game.say(NOT_YET)
+		Play.say(NOT_YET)
 		return
-	var r := await Game.ask("travel", {"shrine": shrine})
+	var r := await Play.ask("travel", {"shrine": shrine})
 	if r.has("error"):
-		Game.say(r.error, "bad")
+		Play.say(r.error, "bad")
 		return
 	last = shrine
 	await go(str(r.zone), Vector2(r.x, r.z), 0.0, str(s.name))
@@ -189,10 +189,10 @@ func to_shrine(shrine: String) -> void:
 
 ## Through a way that is walked up to and entered.
 func enter(p: Dictionary) -> void:
-	if p.get("flag") and not Game.has_flag(p.flag):
-		Game.say(str(p.get("shut", NOT_YET)))
+	if p.get("flag") and not Play.has_flag(p.flag):
+		Play.say(str(p.get("shut", NOT_YET)))
 	elif not opened(p.to):
-		Game.say(NOT_YET)
+		Play.say(NOT_YET)
 	else:
 		await go(p.to, Vector2(p.tx, p.tz), float(p.get("tyaw", 0.0)), Places.zone_name(p.to))
 
@@ -207,7 +207,7 @@ static func scene_of(zone: String) -> String:
 
 
 func opened(zone: String) -> bool:
-	return zone == "over" or zone == Game.zone or scene_of(zone) != ""
+	return zone == "over" or zone == Play.zone or scene_of(zone) != ""
 
 
 ## Takes the hero somewhere, in this land or another, behind a short dark.
@@ -215,21 +215,21 @@ func go(zone: String, at: Vector2, yaw: float, words := "") -> void:
 	if _going or not opened(zone):
 		return
 	_going = true
-	var h := Game.hero
+	var h := Play.hero
 	h.set_physics_process(false)
 	await _dim(1.0)
-	if zone != Game.zone:
+	if zone != Play.zone:
 		await _swap(zone)
 	if is_instance_valid(h):
 		var p := Places.inside(at)
-		h.global_position = Vector3(p.x, Game.world.height_at(p.x, p.y) + 0.1, p.y)
+		h.global_position = Vector3(p.x, Play.world.height_at(p.x, p.y) + 0.1, p.y)
 		h.velocity = Vector3.ZERO
 		h.face(Vector3(sin(yaw), 0, cos(yaw)))
 		h.reset_physics_interpolation()
 		h.set_physics_process(true)
 	_going = false
 	if words:
-		Game.say(words, "good")
+		Play.say(words, "good")
 	await _dim(0.0)
 
 
@@ -243,19 +243,19 @@ func _swap(zone: String) -> void:
 			await get_tree().process_frame
 		var scene := ResourceLoader.load_threaded_get(path) as PackedScene
 		if scene == null:
-			Game.say(NOT_YET)
+			Play.say(NOT_YET)
 			return
 		next = scene.instantiate()
-	Events.zone_left.emit(Game.zone)
-	var was: Node3D = Game.world
+	Events.zone_left.emit(Play.zone)
+	var was: Node3D = Play.world
 	was.get_parent().remove_child(was)
 	if was != _home:
 		was.queue_free()
 	get_parent().add_child(next)
 	get_parent().move_child(next, 0)
-	Game.world = next
-	Game.zone = zone
-	Game.hero.site = next.get(&"site")
+	Play.world = next
+	Play.zone = zone
+	Play.hero.site = next.get(&"site")
 	Events.zone_entered.emit(zone)
 
 
@@ -269,10 +269,10 @@ func _dim(to: float) -> void:
 
 ## {zone, at, words}
 func wake_place() -> Dictionary:
-	var fell := Game.zone
+	var fell := Play.zone
 	if Places.table_zones().get(fell, {}).get("indoor", false):
 		for p: Dictionary in Places.table("portals"):
-			if p.to == fell and not Places.table_zones()[p.from].indoor and (fell != "castle" or not Game.has_flag("cookie")):
+			if p.to == fell and not Places.table_zones()[p.from].indoor and (fell != "castle" or not Play.has_flag("cookie")):
 				var words := "You wake at the castle door. The music box is still playing." if fell == "castle" else "You wake outside %s." % Places.zone_name(fell)
 				return {"zone": p.from, "at": Vector2(p.x, p.z - 4.0), "words": words}
 	var s := Places.find("shrines", last)
@@ -287,21 +287,21 @@ func wake_place() -> Dictionary:
 func _on_fell() -> void:
 	_panel.close()
 	_wake = wake_place()
-	if _wake.at != Vector2.INF and _wake.zone == Game.zone:
+	if _wake.at != Vector2.INF and _wake.zone == Play.zone:
 		var p := Places.inside(_wake.at)
-		Game.hero.home = Vector3(p.x, Game.world.height_at(p.x, p.y) + 0.1, p.y)
+		Play.hero.home = Vector3(p.x, Play.world.height_at(p.x, p.y) + 0.1, p.y)
 	else:
-		Game.hero.home = (_home as Hearthfen).spawn + Vector3(0, 0.1, 0)
+		Play.hero.home = (_home as Hearthfen).spawn + Vector3(0, 0.1, 0)
 
 
 func _on_rose() -> void:
 	if _wake.is_empty():
 		return
-	Game.say(_wake.words)
-	if _wake.zone != Game.zone:
+	Play.say(_wake.words)
+	if _wake.zone != Play.zone:
 		var at: Vector2 = _wake.at
 		if at == Vector2.INF:
-			at = Vector2(Game.hero.home.x, Game.hero.home.z)
+			at = Vector2(Play.hero.home.x, Play.hero.home.z)
 		go(_wake.zone, at, 0.0)
 	_wake = {}
 
@@ -309,18 +309,18 @@ func _on_rose() -> void:
 # ------------------------------------------------------------------ walking
 
 func think(dt: float) -> void:
-	var h := Game.hero
-	if h == null or not Game.playing or _going or h.hp <= 0.0:
+	var h := Play.hero
+	if h == null or not Play.playing or _going or h.hp <= 0.0:
 		return
 	_said = maxf(0.0, _said - dt)
 	for s in _shrines:
 		if h.global_position.distance_to(s.at) < 3.0:
 			if not knows(s.id):
-				Game.ask("member_flag", {"flag": "sh_" + s.id})
+				Play.ask("member_flag", {"flag": "sh_" + s.id})
 				if s.id == "forest":
-					Game.ask("member_flag", {"flag": "shrine"})
+					Play.ask("member_flag", {"flag": "shrine"})
 				last = s.id
-				Game.say("Shrine found · you will wake here, and travel between shrines you know", "good", 6.0)
+				Play.say("Shrine found · you will wake here, and travel between shrines you know", "good", 6.0)
 	for p in _edges:
 		var off := h.global_position - (p.at as Vector3)
 		off.y = 0.0
@@ -333,35 +333,35 @@ func think(dt: float) -> void:
 
 ## A road is taken by walking it. A shut one gives a word and a step back.
 func _edge(p: Dictionary, off: Vector3) -> void:
-	var shut: bool = p.get("flag") and not Game.has_flag(p.flag)
+	var shut: bool = p.get("flag") and not Play.has_flag(p.flag)
 	if not shut and opened(p.to):
 		enter(p)
 		return
 	if _said <= 0.0:
 		_said = SHUT_WAIT
-		Game.say(str(p.get("shut", NOT_YET)) if shut else NOT_YET)
+		Play.say(str(p.get("shut", NOT_YET)) if shut else NOT_YET)
 
 
 func _walk(at: Vector3) -> void:
-	var land: Dictionary = Places.table_zones().get(Game.zone, {}).get("bounds", {})
+	var land: Dictionary = Places.table_zones().get(Play.zone, {}).get("bounds", {})
 	if land.is_empty():
 		return
-	if not walked.has(Game.zone):
-		walked[Game.zone] = Survey.read("")
-	Survey.walk(walked[Game.zone], land, at.x, at.z)
+	if not walked.has(Play.zone):
+		walked[Play.zone] = Survey.read("")
+	Survey.walk(walked[Play.zone], land, at.x, at.z)
 
 
 ## Whether the hero has been near enough to a place to have it on the map.
 func seen(x: float, z: float) -> bool:
-	return walked.has(Game.zone) and Survey.seen(walked[Game.zone], Places.table_zones()[Game.zone].bounds, x, z)
+	return walked.has(Play.zone) and Survey.seen(walked[Play.zone], Places.table_zones()[Play.zone].bounds, x, z)
 
 
 func to_data() -> Dictionary:
 	var out: Dictionary = {}
 	for z: String in walked:
 		out[z] = Survey.write(walked[z])
-	var at := Game.hero.global_position
-	return {"last": last, "survey": out, "zone": Game.zone, "x": at.x, "z": at.z}
+	var at := Play.hero.global_position
+	return {"last": last, "survey": out, "zone": Play.zone, "x": at.x, "z": at.z}
 
 
 func from_data(d: Dictionary) -> void:
@@ -370,7 +370,7 @@ func from_data(d: Dictionary) -> void:
 	for z: String in d.get("survey", {}):
 		walked[z] = Survey.read(str(d.survey[z]))
 	var zone := str(d.get("zone", "over"))
-	if zone != Game.zone and opened(zone):
+	if zone != Play.zone and opened(zone):
 		go.call_deferred(zone, Vector2(d.get("x", 0.0), d.get("z", 0.0)), 0.0)
 
 

@@ -1,0 +1,4 @@
+{
+"rules":{"HEAL_CAP":4,"HEAL_FULL":"You can carry only 4 healing items","LOAD_LIMIT":40},
+"content":{"SPEEDS":{"walk":4.2,"sprint":6.4,"cap":7},"BOE_HP":120,"COOKIE_REWARDS":["wpn_cookie_blade","wpn_cookie_pick","key_cookie_core"],"WORLD_CODE_ALPHABET":"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"}
+}

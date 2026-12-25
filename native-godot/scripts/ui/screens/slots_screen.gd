@@ -60,4 +60,4 @@ func _pick(i: int) -> void:
 func _begin(slot: int) -> void:
 	var why := Journeys.begin(get_tree(), slot, _who)
 	if why:
-		Game.say(why, "bad", 6.0)
+		Play.say(why, "bad", 6.0)

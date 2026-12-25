@@ -179,7 +179,7 @@ func end_minute() -> void:
 		return
 	var s := _tally.sum(_budget())
 	minutes.append("%s  %s  hour %.0f %s: %.1f fps, average %.2f ms, slowest hundredth %.1f, longest %.1f, late %d of %d, over 50 ms %d; %s; %d nodes, %d objects, shaders built in play %d" % [
-		Time.get_time_string_from_system(), Game.zone, Game.hour, Game.weather, s.fps, s.average, s.slow, s.worst, s.late, s.frames, s.long,
+		Time.get_time_string_from_system(), Play.zone, Play.hour, Play.weather, s.fps, s.average, s.slow, s.worst, s.late, s.frames, s.long,
 		_machine().replace("\n", ", "), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 		int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW))])
 	_tally = Tally.new()

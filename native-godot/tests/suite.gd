@@ -101,19 +101,19 @@ func stop(m: Main) -> void:
 
 
 func count(def: String) -> int:
-	return Game.count(def)
+	return Play.count(def)
 
 
 func give(def: String, n := 1) -> void:
-	await Game.ask("gather", {"drops": {def: n}})
+	await Play.ask("gather", {"drops": {def: n}})
 
 
 ## Goes to a place and does what the interact button says there. The words that were on the prompt, or "".
 func use_at(place: Vector3) -> String:
-	Game.hero.global_position = place + Vector3(0, 0.1, 0)
+	Play.hero.global_position = place + Vector3(0, 0.1, 0)
 	await frames(8)
-	var words := Game.prompt
-	Game.interact()
+	var words := Play.prompt
+	Play.interact()
 	await frames(2)
 	return words
 

@@ -21,9 +21,9 @@ static func ask(r: LocalRealm, rule: String, a: Dictionary) -> Variant:
 		"use":
 			return _eat(r, str(a.get("uid", "")))
 		"rest":
-			var h := Game.hour
+			var h := Play.hour
 			r.hp = r.progress.max_hp()
-			return {"hour": 6.6 if h > 18.0 or h < 6.0 else h + 2.0, "day": Game.day + (1 if h > 18.0 else 0), "slept": true, "hp": r.hp}
+			return {"hour": 6.6 if h > 18.0 or h < 6.0 else h + 2.0, "day": Play.day + (1 if h > 18.0 else 0), "slept": true, "hp": r.hp}
 		"shrine_rest":
 			if Places.find("shrines", str(a.get("shrine", ""))).is_empty():
 				return _no("Unknown shrine.")

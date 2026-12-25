@@ -13,7 +13,7 @@ var _cloth := StandardMaterial3D.new()
 
 
 func _ready() -> void:
-	Game.playing = false
+	Play.playing = false
 	# the colours are kept as they are painted on a screen, not as light
 	_cloth.vertex_color_use_as_albedo = true
 	_cloth.vertex_color_is_srgb = true

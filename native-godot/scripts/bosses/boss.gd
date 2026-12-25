@@ -1,5 +1,5 @@
 class_name Boss
-extends Foe
+extends Brawler
 ## A boss: phases by health, a table of moves, and a warning on the floor for every one of them. A move is
 ##   {how, tell, dmg, guard, ...}: `tell` seconds of warning, following you for the first `lock` of it at `turn` radians
 ##   a second. `guard` is what answers it: "parry" (parry or block), "block", or "none" (only a dodge or being elsewhere).
@@ -69,12 +69,18 @@ var _speed_now := 0.0
 ## Things every boss borrows, made while the land is loading.
 static func stock() -> void:
 	FloorMark.stock()
-	Pool.stock(BLOCKS, func() -> Node:
+	Spare.stock(BLOCKS, func() -> Node:
 		var n := Node3D.new()
 		Kit.put(n, Kit.box(Vector3.ONE * 1.3), Vector3(0, 0.65, 0), Color("8e3b32"))
 		Kit.put(n, Kit.box(Vector3(1.36, 0.16, 1.36)), Vector3(0, 0.2, 0), Kit.GOLD)
 		Kit.put(n, Kit.box(Vector3(1.36, 0.16, 1.36)), Vector3(0, 1.1, 0), Kit.GOLD)
 		return n, 4)
+
+
+var _giving := false
+var _parried := false
+## what the realm paid for its fall
+var paid: Dictionary = {}
 
 
 func _ready() -> void:
@@ -87,18 +93,8 @@ func _ready() -> void:
 	hp = max_hp
 	radius = size.x
 	centre = global_position
-	collision_layer = 8
-	collision_mask = 0
 	add_to_group("foes")
-	Game.foes.append(self)
 	tree_exiting.connect(leave)
-	var shape := CollisionShape3D.new()
-	var c := CapsuleShape3D.new()
-	c.radius = size.x
-	c.height = maxf(size.y, size.x * 2.0)
-	shape.shape = c
-	shape.position.y = c.height / 2.0
-	add_child(shape)
 	figure = Node3D.new()
 	add_child(figure)
 	_word = Label3D.new()
@@ -157,7 +153,7 @@ func _special(_k: float, _dt: float) -> void:
 	recover(0.0)
 
 
-## What a blow really costs it. `how` is Foe's word for the blow; `behind`: it came from the back.
+## What a blow really costs it. `how` is Brawler's word for the blow; `behind`: it came from the back.
 func _price(amount: float, _how: String, _behind: bool) -> float:
 	return amount * (1.3 if moment == "open" else 1.0)
 
@@ -181,11 +177,8 @@ func fighting() -> bool:
 ## The heroes who can be hurt here.
 func fighters() -> Array[Node3D]:
 	var out: Array[Node3D] = []
-	if Game.hero and Game.hero.hp > 0.0 and span(Game.hero.global_position - centre) < reach():
-		out.append(Game.hero)
-	for id: String in Game.friends:
-		var f: Variant = Game.friends[id]
-		if f is Node3D and is_instance_valid(f) and f.has_method("take_hit") and float(f.get("hp")) > 0.0 and span(f.global_position - centre) < reach():
+	for f in Fighter.all:
+		if f.fair_game() and span(f.global_position - centre) < reach():
 			out.append(f)
 	return out
 
@@ -200,7 +193,7 @@ func _physics_process(dt: float) -> void:
 		_word_left -= dt
 		_word.visible = _word_left > 0.0
 	if moment == "asleep":
-		if Game.hero and Game.hero.hp > 0.0 and span(Game.hero.global_position - centre) < ring_r:
+		if Play.hero and Game.hp > 0.0 and span(Play.hero.global_position - centre) < ring_r:
 			wake()
 		_place(dt)
 		_pose(0.0, dt)
@@ -225,7 +218,7 @@ func _physics_process(dt: float) -> void:
 ## Who it is after: the nearest, kept for two seconds. With nobody left near, the fight is over and starts afresh.
 func _look_round(dt: float) -> void:
 	_choose_in -= dt
-	if _choose_in > 0.0 and foe_now and is_instance_valid(foe_now) and foe_now.get("hp") > 0.0 and span(foe_now.global_position - centre) < reach():
+	if _choose_in > 0.0 and foe_now and is_instance_valid(foe_now) and foe_now.fair_game() and span(foe_now.global_position - centre) < reach():
 		return
 	var all := fighters()
 	_choose_in = 2.0 if not all.is_empty() else 0.0
@@ -475,15 +468,16 @@ func might() -> float:
 ## A blow no guard answers comes "from behind": the hero's own rule then prices it as unguarded.
 func _give(f: Node3D, amount: float, guard: String, knock: float, from: Vector3) -> String:
 	var n := maxi(1, roundi(amount))
-	var how := str(f.take_hit(n, from if guard != "none" else f.global_position - f.call("forward")))
-	if how in ["hit", "block"] and f is CharacterBody3D:
-		var away: Vector3 = f.global_position - from
-		away.y = 0.0
-		# never thrown out of the ring: leaving it is the hero's own choice
-		var out := span(f.global_position - centre)
-		knock = minf(knock, maxf(0.0, ring_r - out)) if away.dot(f.global_position - centre) > 0.0 else knock
-		f.velocity = away.normalized() * sqrt(80.0 * knock * (1.0 if how == "hit" else 0.4)) # `knock` in metres, against the hero's own braking
-	return how
+	var away: Vector3 = f.global_position - from
+	away.y = 0.0
+	# never thrown out of the ring: leaving it is the hero's own choice
+	if away.dot(f.global_position - centre) > 0.0:
+		knock = minf(knock, maxf(0.0, ring_r - span(f.global_position - centre)))
+	_giving = true
+	_parried = false
+	var hit: bool = f.hurt(float(n), from, {"parryable": guard == "parry", "unblockable": guard == "none", "knock": knock, "source": self, "src": boss_id})
+	_giving = false
+	return "parry" if _parried else ("hit" if hit else "miss")
 
 
 func _hurt_once(f: Node3D) -> void:
@@ -500,7 +494,7 @@ func _once(r: float) -> void:
 
 ## A circle on the floor and what comes down in it. `chase`: seconds it still follows `f` for.
 func drop_on(at: Vector3, r: float, seconds: float, dmg: float, guard := "none", block := false, f: Node3D = null, chase := 0.0) -> Dictionary:
-	var d := {"at": at, "r": r, "t": seconds, "all": seconds, "dmg": dmg, "guard": guard, "mark": FloorMark.lend(), "block": Pool.take(BLOCKS) if block else null, "who": f, "chase": chase}
+	var d := {"at": at, "r": r, "t": seconds, "all": seconds, "dmg": dmg, "guard": guard, "mark": FloorMark.lend(), "block": Spare.take(BLOCKS) if block else null, "who": f, "chase": chase}
 	if d.block:
 		d.block.global_position = at + Vector3.UP * 60.0
 	falling.append(d)
@@ -520,9 +514,9 @@ func _fall(dt: float) -> void:
 		if d.t > 0.0:
 			continue
 		falling.remove_at(i)
-		Pool.give(d.mark)
+		Spare.give(d.mark)
 		if d.block:
-			Pool.give_after(d.block, 0.9)
+			Spare.give_after(d.block, 0.9)
 		Events.impact.emit(0.3, d.at)
 		for f in fighters():
 			if span(f.global_position - d.at) < float(d.r):
@@ -536,7 +530,7 @@ func _press(dt: float) -> void:
 		if _queue[i].t <= 0.0:
 			var q: Dictionary = _queue[i]
 			_queue.remove_at(i)
-			if is_instance_valid(q.who) and q.who.hp > 0.0:
+			if is_instance_valid(q.who) and q.who.fair_game():
 				drop_on(ground_at(q.who.global_position), float(q.r), float(q.wait), float(q.dmg))
 	if _tune.is_empty() or phase < int(_tune.press.from):
 		return
@@ -556,7 +550,7 @@ func _press(dt: float) -> void:
 
 
 func _retune() -> void:
-	var all: Dictionary = GameData.table("boss_fights").get("tune", {})
+	var all: Dictionary = GameData.table("boss_moves").get("tune", {})
 	if all.has(boss_id):
 		_tune = all[boss_id][_party - 1][phase - 1]
 
@@ -573,19 +567,41 @@ func take_hit(amount: float, from: Vector3, how := "cut") -> int:
 	var behind := absf(angle_difference(yaw, atan2(to.x, to.z))) > 2.1
 	var asked := _price(amount, how, behind)
 	var n := maxi(1, roundi(asked))
-	hp = maxf(0.0, hp - n)
+	hp = maxf(1.0, hp - n) # it falls when the realm says so
+	_tell_realm(how)
 	var at := global_position + Vector3(0, minf(1.7, size.y * 0.7), 0) + to.normalized() * size.x
 	Events.foe_struck.emit(self, n, "crit" if asked > amount * 1.05 else ("block" if asked < amount * 0.95 else "hit"), at)
 	Events.impact.emit(0.55 if how in ["heavy", "blunt"] else 0.25, at)
-	if hp <= 0.0:
-		_die()
-	else:
+	if state != DEAD:
 		_felt(n, how, behind)
 	return n
 
 
+## Every blow is the realm's to price: its health is the one that counts, and the realm pays for the fall.
+func _tell_realm(how: String) -> void:
+	var r: Dictionary = await Game.ask("boss_hit", {"boss": boss_id, "heavy": how in ["heavy", "blunt"], "fire": how == "fire"})
+	if r.has("error") or not r.has("hp") or state == DEAD:
+		return
+	hp = maxf(1.0, max_hp * float(r.hp) / maxf(1.0, float(r.max)))
+	if r.dead:
+		paid = r
+		_die()
+
+
+## Tells the realm that a fight begins, and that we are in it.
+func _open_in_realm() -> void:
+	await Game.beat()
+	await Game.ask("boss_rules")
+	await Game.ask("encounter_join", {"boss": boss_id, "x": Zones.world_x(Game.zone, Game.place.x), "z": Game.place.z})
+	await Game.ask("boss_reset", {"boss": boss_id})
+
+
+## The hero's parry comes back through here in the middle of our own blow; whoever dealt it then answers for it.
 func stagger(seconds: float) -> void:
-	open_up(seconds)
+	if _giving:
+		_parried = true
+	else:
+		open_up(seconds)
 
 
 func _die() -> void:
@@ -594,9 +610,9 @@ func _die() -> void:
 	moment = "fallen"
 	t = 3.0
 	dur = 3.0
+	alive = false
+	hp = 0.0
 	remove_from_group("foes")
-	Game.foes.erase(self)
-	collision_layer = 0
 	lift = 0.0
 	_place(0.0)
 	fell.emit(self)
@@ -608,6 +624,24 @@ func reset() -> void:
 	_clear()
 	_settle()
 	Events.boss_ended.emit(self, false)
+	Play.say("%s goes back to its place, whole again." % title, "plain", 4.0)
+
+
+## Made ahead of its turn, so that calling it costs nothing: out of sight and out of the fight until come_forth().
+func wait_unseen() -> void:
+	Play.foes.erase(self)
+	remove_from_group("foes")
+	collision_layer = 0
+	hide()
+	process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func come_forth() -> void:
+	process_mode = Node.PROCESS_MODE_INHERIT
+	show()
+	collision_layer = 8
+	add_to_group("foes")
+	Play.foes.append(self)
 
 
 func _settle() -> void:
@@ -628,9 +662,9 @@ func _settle() -> void:
 func _clear() -> void:
 	_unmark()
 	for d in falling:
-		Pool.give(d.mark)
+		Spare.give(d.mark)
 		if d.block:
-			Pool.give(d.block)
+			Spare.give(d.block)
 	falling.clear()
 	_queue.clear()
 	for a in adds:
@@ -639,7 +673,6 @@ func _clear() -> void:
 
 
 func leave() -> void:
-	Game.foes.erase(self)
 	_clear()
 
 
@@ -665,7 +698,7 @@ func ground() -> Vector3:
 
 
 func ground_at(at: Vector3) -> Vector3:
-	return Vector3(at.x, Game.world.height_at(at.x, at.z), at.z)
+	return Vector3(at.x, Play.world.height_at(at.x, at.z), at.z)
 
 
 ## How far, along the ground.
@@ -687,7 +720,7 @@ func _arc(k: float, to_lift: float, high: float) -> void:
 
 
 func _place(_dt: float) -> void:
-	global_position.y = Game.world.height_at(global_position.x, global_position.z) + lift
+	global_position.y = Play.world.height_at(global_position.x, global_position.z) + lift
 	rotation.y = yaw
 
 
@@ -705,7 +738,7 @@ func _draw(k: float) -> void:
 
 func _unmark() -> void:
 	if _sign:
-		Pool.give(_sign)
+		Spare.give(_sign)
 		_sign = null
 
 

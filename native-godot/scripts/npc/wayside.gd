@@ -20,7 +20,7 @@ func _ready() -> void:
 ## Builds this zone's board and meetings. Called while a zone is being entered.
 func enter(zone: String) -> void:
 	for o in _offers:
-		Game.withdraw(o)
+		Play.withdraw(o)
 	_offers.clear()
 	_marks.clear()
 	for c in get_children():
@@ -44,7 +44,7 @@ func enter(zone: String) -> void:
 		if e.zone != zone:
 			continue
 		# the web game nudges a meeting off walls; here it only has to stay inside the land
-		var land: Rect2 = Game.world.bounds().grow(-5.0)
+		var land: Rect2 = Play.world.bounds().grow(-5.0)
 		var at := _ground(clampf(float(e.x), land.position.x, land.end.x), clampf(float(e.z), land.position.y, land.end.y))
 		var mark := Node3D.new()
 		mark.position = at
@@ -92,7 +92,7 @@ func killed(i: int) -> int:
 	var b := _bounty(bounty.ids[i])
 	var n := 0
 	for kind: String in b.kinds:
-		n += int(Game.view.get("kill_counts", {}).get(kind, 0))
+		n += int(Play.view.get("kill_counts", {}).get(kind, 0))
 	return clampi(n - int(bounty.base[i]), 0, int(b.n))
 
 
@@ -104,12 +104,12 @@ func claim(i: int) -> void:
 	if b.has("item"):
 		drops[b.item[0]] = int(b.item[1])
 	bounty.paid[i] = true
-	var r: Dictionary = await Game.ask("gather", {"drops": drops})
+	var r: Dictionary = await Play.ask("gather", {"drops": drops})
 	if r.has("error"):
 		bounty.paid[i] = false
-		Game.say(r.error, "bad")
+		Play.say(r.error, "bad")
 		return
-	Game.say("%s paid: %s" % [b.name, _pay_words(b)], "good")
+	Play.say("%s paid: %s" % [b.name, _pay_words(b)], "good")
 
 
 ## A standing board: it waits as long as you like, and a new one goes up when all three are paid.
@@ -117,7 +117,7 @@ func _post() -> void:
 	if not bounty.is_empty() and not bounty.paid.all(func(p: bool) -> bool: return p):
 		return
 	var number := int(bounty.get("board", 0)) + 1
-	var level := Game.level()
+	var level := Play.level()
 	var pool: Array = GameData.table("people").bounties.filter(func(b: Dictionary) -> bool: return int(b.level) <= level + 2)
 	pool.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absi(int(a.level) - level) < absi(int(b.level) - level))
 	var near := pool.slice(0, mini(pool.size(), 6))
@@ -131,7 +131,7 @@ func _post() -> void:
 		if not bounty.ids.has(b.id):
 			var n := 0
 			for kind: String in b.kinds:
-				n += int(Game.view.get("kill_counts", {}).get(kind, 0))
+				n += int(Play.view.get("kill_counts", {}).get(kind, 0))
 			bounty.ids.append(b.id)
 			bounty.base.append(n)
 			bounty.paid.append(false)
@@ -156,21 +156,21 @@ func _pay_words(b: Dictionary) -> String:
 func visible_now(e: Dictionary) -> bool:
 	if met.has(e.id):
 		return false
-	var night := Game.hour >= 20.5 or Game.hour < 5.5
+	var night := Play.hour >= 20.5 or Play.hour < 5.5
 	if (e.get("when", "") == "night" and not night) or (e.get("when", "") == "day" and night):
 		return false
 	# the pedlar is here one day in so many
-	return not e.has("chanceDays") or absi(hash("%d:%s" % [Game.day, e.id])) % int(e.chanceDays) == 0
+	return not e.has("chanceDays") or absi(hash("%d:%s" % [Play.day, e.id])) % int(e.chanceDays) == 0
 
 
 func meet(e: Dictionary) -> void:
 	if not visible_now(e):
 		return
 	panel.face = null
-	if e.has("need") and Game.count(e.need) == 0:
+	if e.has("need") and Play.count(e.need) == 0:
 		panel.say(e.name, e.role, e.get("needLines", e.lines))
 		return
-	if e.has("toll") and Game.count("coin_crown") < int(e.toll):
+	if e.has("toll") and Play.count("coin_crown") < int(e.toll):
 		# the fight the shipping game starts here needs bandits, which this build cannot raise yet: they wait
 		panel.say(e.name, e.role, ["\"Road tax,\" the bigger one says, and looks at your purse. \"Come back when it is heavier.\""])
 		return
@@ -179,14 +179,14 @@ func meet(e: Dictionary) -> void:
 			return
 		met.append(e.id)
 		if e.has("need"):
-			await Game.ask("consume", {"item": e.need, "n": 1})
+			await Play.ask("consume", {"item": e.need, "n": 1})
 		if e.has("toll"):
-			await Game.ask("consume", {"item": "coin_crown", "n": int(e.toll)})
+			await Play.ask("consume", {"item": "coin_crown", "n": int(e.toll)})
 		var drops: Dictionary = {}
 		for p: Array in e.get("reward", []):
 			drops[p[0]] = int(p[1])
 		if not drops.is_empty():
-			await Game.ask("gather", {"drops": drops})
+			await Play.ask("gather", {"drops": drops})
 		_show_marks())
 
 
@@ -196,8 +196,8 @@ func _show_marks() -> void:
 
 
 func _offer(i: Interact) -> void:
-	_offers.append(Game.offer(i))
+	_offers.append(Play.offer(i))
 
 
 func _ground(x: float, z: float) -> Vector3:
-	return Vector3(x, Game.world.height_at(x, z), z)
+	return Vector3(x, Play.world.height_at(x, z), z)

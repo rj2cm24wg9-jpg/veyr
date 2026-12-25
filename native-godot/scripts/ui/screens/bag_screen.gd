@@ -124,7 +124,7 @@ func _at() -> int:
 
 func _stack() -> Dictionary:
 	var i := _at()
-	return Game.items()[i] if i >= 0 and i < Game.items().size() else {}
+	return Play.items()[i] if i >= 0 and i < Play.items().size() else {}
 
 
 func _chosen(_i: int) -> void:
@@ -143,21 +143,21 @@ func _use(i: int) -> void:
 		var from := _from
 		_from = -1
 		if i != from:
-			_answer(await Game.ask("swap_places", {"a": from, "b": mini(i, Game.items().size() - 1)}))
+			_answer(await Play.ask("swap_places", {"a": from, "b": mini(i, Play.items().size() - 1)}))
 		_draw_bag()
 		menus.rehint()
 		return
-	var s: Dictionary = Game.items()[i] if i < Game.items().size() else {}
+	var s: Dictionary = Play.items()[i] if i < Play.items().size() else {}
 	var d := GameData.item(s.get("def", ""))
 	if d.is_empty():
 		return
 	if GearMath.usable(d):
-		if Game.hero:
-			Game.hero.use(s.uid)
+		if Play.hero:
+			Play.hero.use(s.uid)
 	elif d.slot != "none":
-		_answer(await Game.ask("take_off" if s.equipped else "equip", {"uid": s.uid}))
+		_answer(await Play.ask("take_off" if s.equipped else "equip", {"uid": s.uid}))
 	else:
-		Game.say("That is for making things with." if d.kind == "mat" else "That is not something to use.")
+		Play.say("That is for making things with." if d.kind == "mat" else "That is not something to use.")
 	menus.rehint()
 
 
@@ -167,23 +167,23 @@ func _drop() -> void:
 		return
 	var d := GameData.item(s.def)
 	if d.get("soulbound", false):
-		Game.say("That will not leave you.", "bad")
+		Play.say("That will not leave you.", "bad")
 		return
 	var n := int(s.count)
 	menus.open("confirm", {"title": "Drop it?", "text": "%s%s will be gone from your bag." % [d.name, " x%d" % n if n > 1 else ""], "yes": "Drop", "act": func() -> void:
-		_answer(await Game.ask("drop", {"uid": s.uid, "n": n}))
+		_answer(await Play.ask("drop", {"uid": s.uid, "n": n}))
 		menus.back()})
 
 
 func _answer(r: Dictionary) -> void:
 	if r.has("error"):
-		Game.say(r.error, "bad")
+		Play.say(r.error, "bad")
 
 
 func _in_kind(i: int) -> bool:
-	if i >= Game.items().size():
+	if i >= Play.items().size():
 		return false
-	var id: String = Game.items()[i].def
+	var id: String = Play.items()[i].def
 	var kind := str(GameData.item(id).get("kind", ""))
 	var c: int = {"weapon": 1, "armour": 2, "consumable": 3, "key": 6}.get(kind, 7)
 	if kind == "mat":
@@ -192,7 +192,7 @@ func _in_kind(i: int) -> bool:
 
 
 func _draw_bag() -> void:
-	var items := Game.items()
+	var items := Play.items()
 	for i in _slots.size():
 		_slots[i].show_stack(items[i] if i < items.size() else {})
 		_slots[i].modulate = Color(1, 1, 1, 1.0 if _cat == 0 or _in_kind(i) else 0.35)

@@ -54,12 +54,12 @@ func target() -> Dictionary:
 
 
 func _hours() -> float:
-	return Game.day * 24.0 + Game.hour
+	return Play.day * 24.0 + Play.hour
 
 
 func _land() -> Dictionary:
 	var c: Dictionary = GameData.table("world").climate
-	return c.get(Game.zone, {"wet": 0.0, "storm": 0.0, "fog": 0.0, "wind": 0.1})
+	return c.get(Play.zone, {"wet": 0.0, "storm": 0.0, "fog": 0.0, "wind": 0.1})
 
 
 ## Holds one kind of sky: clear, overcast, rain, storm, fog or snow. "" lets it go its own way again.
@@ -76,8 +76,8 @@ func settle() -> void:
 	wet = now.precip if not cold else 0.0
 	snow = now.precip if cold else 0.0
 	var kind := WeatherRules.label(now, cold)
-	if kind != Game.weather:
-		Game.weather = kind
+	if kind != Play.weather:
+		Play.weather = kind
 		Events.weather_changed.emit(kind)
 	_show()
 
@@ -101,13 +101,13 @@ func think(dt: float) -> void:
 	snow = _toward(snow, falling if cold else 0.0, dt * (0.25 if cold else 1.0))
 	_said += dt
 	var kind := WeatherRules.label(now, cold)
-	if kind != Game.weather:
-		var words := WeatherRules.line(Game.weather, kind)
-		Game.weather = kind
+	if kind != Play.weather:
+		var words := WeatherRules.line(Play.weather, kind)
+		Play.weather = kind
 		Events.weather_changed.emit(kind)
 		if words and _said >= TELL_EVERY:
 			_said = 0.0
-			Game.say(words)
+			Play.say(words)
 	_storm(dt)
 	_show()
 
@@ -193,7 +193,7 @@ func _process(_dt: float) -> void:
 	var at := cam.global_position + ahead.normalized() * 9.0
 	_rain.global_position = at + Vector3(0, 11, 0)
 	_flakes.global_position = at + Vector3(0, 6, 0)
-	_rings.global_position = Vector3(at.x, Game.hero.global_position.y + 0.04 if Game.hero else 0.0, at.z)
+	_rings.global_position = Vector3(at.x, Play.hero.global_position.y + 0.04 if Play.hero else 0.0, at.z)
 
 
 func _process_of(room: Vector3, slow: float, fast: float) -> ParticleProcessMaterial:

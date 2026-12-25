@@ -49,17 +49,17 @@ func _init() -> void:
 
 func open(args: Dictionary) -> void:
 	_here = str(args.get("here", ""))
-	var z: Dictionary = GameData.table("console").zones.get(Game.zone, {})
+	var z: Dictionary = GameData.table("console").zones.get(Play.zone, {})
 	_name.text = str(z.get("name", ""))
 	_sub.text = str(z.get("sub", ""))
-	if Game.hero:
-		_middle = Vector2(Game.hero.global_position.x, Game.hero.global_position.z)
+	if Play.hero:
+		_middle = Vector2(Play.hero.global_position.x, Play.hero.global_position.z)
 	_near = 1.6
 	_mark()
 	if _here:
 		_sub.text = "Where will you go?" if _marks.size() > 1 else "You have found no other shrine yet."
-	if _painted != Game.zone:
-		_painted = Game.zone
+	if _painted != Play.zone:
+		_painted = Play.zone
 		_image = Image.create_empty(CELLS, CELLS, false, Image.FORMAT_RGB8)
 		_image.fill(Color("5c553f"))
 		_picture = ImageTexture.create_from_image(_image)
@@ -85,29 +85,29 @@ func on_menu(a: String) -> bool:
 
 
 func _bounds() -> Rect2:
-	if Game.world and Game.world.has_method(&"bounds"):
-		return Game.world.call(&"bounds")
+	if Play.world and Play.world.has_method(&"bounds"):
+		return Play.world.call(&"bounds")
 	return Rect2(-60, -60, 120, 120)
 
 
 ## You, the bosses that are awake here, and everything that can be used or spoken to.
 func _mark() -> void:
 	_marks.clear()
-	if Game.hero:
-		_marks.append({"at": Vector2(Game.hero.global_position.x, Game.hero.global_position.z), "words": "You", "color": Ui.BONE, "me": true})
+	if Play.hero:
+		_marks.append({"at": Vector2(Play.hero.global_position.x, Play.hero.global_position.z), "words": "You", "color": Ui.BONE, "me": true})
 	if _here:
 		for s: Dictionary in GameData.table("console").shrines:
-			if s.id != _here and (s.id == "hearthfen" or Game.has_flag("sh_" + s.id) or (s.id == "forest" and Game.has_flag("shrine"))):
-				_marks.append({"at": Vector2(s.x, s.z), "words": s.name, "color": Ui.AMBER, "shrine": s.id, "away": s.zone != Game.zone})
+			if s.id != _here and (s.id == "hearthfen" or Play.has_flag("sh_" + s.id) or (s.id == "forest" and Play.has_flag("shrine"))):
+				_marks.append({"at": Vector2(s.x, s.z), "words": s.name, "color": Ui.AMBER, "shrine": s.id, "away": s.zone != Play.zone})
 		_list_marks()
 		return
-	for f in Game.foes:
+	for f in Play.foes:
 		if is_instance_valid(f) and f.get(&"boss_id"):
 			_marks.append({"at": Vector2(f.global_position.x, f.global_position.z), "words": str(GameData.bosses[f.get(&"boss_id")].name), "color": Ui.BLOOD})
 	for s: Dictionary in GameData.table("console").stations + GameData.table("console").shrines:
-		if s.zone == Game.zone and _bounds().has_point(Vector2(s.x, s.z)) and Game.world.has_method(&"shows_station"):
+		if s.zone == Play.zone and _bounds().has_point(Vector2(s.x, s.z)) and Play.world.has_method(&"shows_station"):
 			_marks.append({"at": Vector2(s.x, s.z), "words": s.name, "color": Ui.AMBER})
-	for o in Game.offers:
+	for o in Play.offers:
 		if o.work or _marks.size() > 40:
 			continue
 		var words := o.words()
@@ -131,9 +131,9 @@ func _list_marks() -> void:
 
 
 func _far(at: Vector2) -> String:
-	if Game.hero == null:
+	if Play.hero == null:
 		return ""
-	var d := at - Vector2(Game.hero.global_position.x, Game.hero.global_position.z)
+	var d := at - Vector2(Play.hero.global_position.x, Play.hero.global_position.z)
 	if d.length() < 2.0:
 		return ""
 	# +Z is north and +X is east, as the signs in the land have it
@@ -160,7 +160,7 @@ func _process(dt: float) -> void:
 	if not visible:
 		return
 	# the ground is read a few rows at a time, so that opening the map is instant
-	if _next < CELLS and Game.world:
+	if _next < CELLS and Play.world:
 		var b := _bounds()
 		var till := mini(_next + 8, CELLS)
 		for y in range(_next, till):
@@ -178,13 +178,13 @@ func _process(dt: float) -> void:
 
 
 func _ground(p: Vector2) -> Color:
-	var h: float = Game.world.call(&"height_at", p.x, p.y)
-	var c: Color = PAINT.get(str(Game.world.call(&"surface_at", p.x, p.y)), Color("6f7448"))
-	var water: float = Game.world.call(&"water_at", p.x, p.y)
+	var h: float = Play.world.call(&"height_at", p.x, p.y)
+	var c: Color = PAINT.get(str(Play.world.call(&"surface_at", p.x, p.y)), Color("6f7448"))
+	var water: float = Play.world.call(&"water_at", p.x, p.y)
 	if water > h:
 		return PAINT.water.darkened(clampf((water - h) * 0.08, 0.0, 0.35))
 	# light from the west, as the evening sun has it, and a little unevenness like paint
-	var slope: float = h - float(Game.world.call(&"height_at", p.x - 1.5, p.y))
+	var slope: float = h - float(Play.world.call(&"height_at", p.x - 1.5, p.y))
 	c = c.lightened(clampf(slope * 0.18, 0.0, 0.3)) if slope > 0.0 else c.darkened(clampf(-slope * 0.22, 0.0, 0.4))
 	return c.darkened(0.06 * absf(sin(p.x * 0.73 + p.y * 0.31) * cos(p.y * 0.47)))
 
@@ -211,7 +211,7 @@ func _paint() -> void:
 			continue
 		var p := _spot(m.at, seen, k)
 		if m.has("me"):
-			var way := Vector2(-sin(Game.hero.heading), -cos(Game.hero.heading))
+			var way := Vector2(-sin(Play.hero.heading), -cos(Play.hero.heading))
 			var side := Vector2(-way.y, way.x)
 			var tri := PackedVector2Array([p + way * 14, p - way * 9 + side * 9, p - way * 4, p - way * 9 - side * 9])
 			_field.draw_colored_polygon(tri, Ui.BONE)

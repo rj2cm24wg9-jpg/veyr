@@ -80,7 +80,7 @@ func on_menu(a: String) -> bool:
 			menus.open("confirm", {"title": name_, "text": "Put everything on this page back to how it came?", "yes": "Put it back", "act": func() -> void:
 				Settings.reset(SettingWords.SECTIONS[name_].map(func(s: Array) -> String: return s[0]))
 				menus.back()
-				Game.say("Put back.", "good")})
+				Play.say("Put back.", "good")})
 			return true
 	return false
 

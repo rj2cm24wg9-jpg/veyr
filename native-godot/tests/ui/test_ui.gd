@@ -84,10 +84,10 @@ func test_tabs_and_way_back() -> void:
 	same((_held() as Button).text, "Start again", "to where it was")
 	await tap(JOY_BUTTON_B)
 	same(menus.screen, "", "B closes")
-	Game.online = true
+	Play.online = true
 	await tap(JOY_BUTTON_START)
 	check(menus.screen == "pause" and not get_tree().paused, "with others, the world goes on")
-	Game.online = false
+	Play.online = false
 	await tap(JOY_BUTTON_START)
 	same(menus.screen, "", "Menu closes it too")
 	await stop(m)
@@ -113,34 +113,34 @@ func test_bag() -> void:
 	var m := await start()
 	await give("mat_copper", 3)
 	await tap(JOY_BUTTON_DPAD_UP)
-	var first: String = Game.items()[0].def
-	var second: String = Game.items()[1].def
+	var first: String = Play.items()[0].def
+	var second: String = Play.items()[1].def
 	await tap(JOY_BUTTON_X)
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
-	same([Game.items()[0].def, Game.items()[1].def], [second, first], "X then A moves a thing")
+	same([Play.items()[0].def, Play.items()[1].def], [second, first], "X then A moves a thing")
 	await tap(JOY_BUTTON_X)
 	await tap(JOY_BUTTON_B)
 	same(m.systems.menus.screen, "bag", "B lets go of what is being moved, and stays")
-	var had := Game.items().size()
-	for i in Game.items().size():
-		if Game.items()[i].def == "mat_copper":
+	var had := Play.items().size()
+	for i in Play.items().size():
+		if Play.items()[i].def == "mat_copper":
 			m.systems.menus._screens.bag._slots[i].grab_focus()
 	await tap(JOY_BUTTON_Y)
 	same(m.systems.menus.screen, "confirm", "dropping asks")
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_A)
-	same([Game.count("mat_copper"), Game.items().size(), m.systems.menus.screen], [0, had - 1, "bag"], "and then it is gone")
+	same([Play.count("mat_copper"), Play.items().size(), m.systems.menus.screen], [0, had - 1, "bag"], "and then it is gone")
 	check(_held() != null and _held().is_visible_in_tree(), "something is still chosen")
 	await give("mat_meat", 2)
-	Game.realm.food = 40.0
-	Game.refresh("bag")
+	Play.realm.food = 40.0
+	Play.refresh("bag")
 	await frames(2)
-	for i in Game.items().size():
-		if Game.items()[i].def == "mat_meat":
+	for i in Play.items().size():
+		if Play.items()[i].def == "mat_meat":
 			m.systems.menus._screens.bag._slots[i].grab_focus()
 	await tap(JOY_BUTTON_A)
-	same(Game.count("mat_meat"), 1, "raw meat can be eaten from the bag")
+	same(Play.count("mat_meat"), 1, "raw meat can be eaten from the bag")
 	await stop(m)
 
 
@@ -149,7 +149,7 @@ func test_gear_compares() -> void:
 	await give("wpn_steel_sword")
 	await tap(JOY_BUTTON_BACK)
 	same(m.systems.menus.screen, "gear", "View opens the gear")
-	var better := GearMath.compare("wpn_steel_sword", Game.items())
+	var better := GearMath.compare("wpn_steel_sword", Play.items())
 	same(better.tone, "up", "steel beats what the hero starts with")
 	check(better.text.begins_with("+") and better.text.contains("damage over your"), "and says by how much: " + better.text)
 	await tap(JOY_BUTTON_DPAD_RIGHT)
@@ -158,8 +158,8 @@ func test_gear_compares() -> void:
 		if pack._choices[i].visible and pack._choices[i].get_meta("words").text == GameData.item("wpn_steel_sword").name:
 			pack._choices[i].grab_focus()
 	await tap(JOY_BUTTON_A)
-	same(Game.equipped("main").get("id", ""), "wpn_steel_sword", "A holds it")
-	same(GearMath.compare("wpn_steel_sword", Game.items()), {}, "nothing to compare with itself")
+	same(Play.equipped("main").get("id", ""), "wpn_steel_sword", "A holds it")
+	same(GearMath.compare("wpn_steel_sword", Play.items()), {}, "nothing to compare with itself")
 	await stop(m)
 
 
@@ -223,15 +223,15 @@ func test_craft_says_what_is_missing() -> void:
 			page._rows[i].grab_focus()
 	check(not r.is_empty(), "something can be made at the bench at level 1")
 	check(page._why.text.contains("short"), "it says what is missing")
-	var had := Game.count(r.out)
+	var had := Play.count(r.out)
 	await tap(JOY_BUTTON_A)
-	same(Game.count(r.out), had, "and does not make it")
+	same(Play.count(r.out), had, "and does not make it")
 	for n: Dictionary in r.inputs:
 		await give(n.id, int(n.n))
 	await frames(2)
 	check(page._why.text.begins_with("Ready"), "with everything in the bag it is ready")
 	await tap(JOY_BUTTON_A)
-	same(Game.count(r.out), had + 1, "A makes it: " + r.name)
+	same(Play.count(r.out), had + 1, "A makes it: " + r.name)
 	check(_held() != null, "and something is still chosen")
 	await stop(m)
 
@@ -321,10 +321,10 @@ func test_weapon_ring() -> void:
 	axis(JOY_AXIS_RIGHT_X, 0.0)
 	axis(JOY_AXIS_RIGHT_Y, 0.0)
 	await frames(2)
-	same(Game.equipped("main").get("id", ""), "wpn_steel_sword", "letting go takes what it pointed at")
+	same(Play.equipped("main").get("id", ""), "wpn_steel_sword", "letting go takes what it pointed at")
 	check(not ring.open and not Pad.look_taken, "and the stick turns the view again")
 	await tap(JOY_BUTTON_Y)
-	check(Game.equipped("main").get("id", "") != "wpn_steel_sword" and not ring.open, "a quick press only changes")
+	check(Play.equipped("main").get("id", "") != "wpn_steel_sword" and not ring.open, "a quick press only changes")
 	await stop(m)
 
 
@@ -347,8 +347,8 @@ func test_map_agrees_with_the_eyes() -> void:
 
 func test_map_at_a_shrine_offers_the_way() -> void:
 	var m := await start()
-	Game.realm.member_flags["sh_forest"] = true
-	Game.refresh("flags")
+	Play.realm.member_flags["sh_forest"] = true
+	Play.refresh("flags")
 	Events.screen_wanted.emit("map", {"here": "forest"})
 	await frames(3)
 	var gone: Array = []

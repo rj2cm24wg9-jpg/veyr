@@ -18,7 +18,7 @@ func test_a_long_fight_builds_nothing() -> void:
 	await frames(120)
 	check(fx._numbers.all(func(l: Label3D) -> bool: return not l.visible), "and go")
 	for k: String in fx.KINDS:
-		same(Pool.counts("fx_" + k).y, 0, k + " all came home")
+		same(Spare.counts("fx_" + k).y, 0, k + " all came home")
 	Settings.put("damage_numbers", false)
 	Events.foe_struck.emit(m.hero, 12, "cut", m.hero.global_position)
 	check(fx._numbers.all(func(l: Label3D) -> bool: return not l.visible), "none if the player does not want them")

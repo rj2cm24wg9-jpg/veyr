@@ -39,7 +39,7 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
-	if not _down or not Game.playing or Game.hero == null:
+	if not _down or not Play.playing or Play.hero == null:
 		return
 	_held += dt
 	if not open:
@@ -58,7 +58,7 @@ func _process(dt: float) -> void:
 func _open() -> void:
 	_stacks.clear()
 	_at = -1
-	for s: Dictionary in Game.items():
+	for s: Dictionary in Play.items():
 		if GameData.item(s.def).get("slot", "") == "main" and _stacks.size() < PLACES:
 			if s.equipped:
 				_at = _stacks.size()
@@ -86,9 +86,9 @@ func _choose() -> void:
 	var s: Dictionary = _stacks[_at] if _at >= 0 else {}
 	_shut()
 	if not s.is_empty() and not s.equipped:
-		var r: Dictionary = await Game.ask("equip", {"uid": s.uid})
+		var r: Dictionary = await Play.ask("equip", {"uid": s.uid})
 		if r.has("error"):
-			Game.say(r.error, "bad")
+			Play.say(r.error, "bad")
 
 
 func _shut() -> void:

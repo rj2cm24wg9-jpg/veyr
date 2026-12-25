@@ -1,4 +1,4 @@
-extends Fighter
+extends Bout
 ## Boe, played.
 
 

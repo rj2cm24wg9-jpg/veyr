@@ -19,7 +19,7 @@ func test_fell_a_tree() -> void:
 	var hear := func(id: String, drops: Dictionary) -> void: got.append([id, drops])
 	Events.gathered.connect(hear)
 	var s := await _go(m, "wood_1")
-	check(Game.prompt.begins_with("Chop tree"), "the prompt says what the button does: %s" % Game.prompt)
+	check(Play.prompt.begins_with("Chop tree"), "the prompt says what the button does: %s" % Play.prompt)
 	var had := count("mat_wood")
 	press(JOY_BUTTON_X, true)
 	await frames(20)
@@ -32,7 +32,7 @@ func test_fell_a_tree() -> void:
 	same(m.systems.gathering._falling.size(), 1, "it can be seen falling")
 	await frames(330)
 	same(m.systems.gathering._falling.size(), 0, "and is gone after")
-	check(Game.prompt == "", "a stump has nothing to give")
+	check(Play.prompt == "", "a stump has nothing to give")
 	check(s.block.disabled, "nor does it stand in the way")
 	WorldRules.ahead += 80.0
 	await frames(30)
@@ -45,16 +45,16 @@ func test_fell_a_tree() -> void:
 func test_the_right_tool() -> void:
 	var m := await start()
 	var s := await _go(m, "oak_0")
-	check(Game.prompt.contains("needs a tier 2 axe"), "an oak asks for an axe: %s" % Game.prompt)
+	check(Play.prompt.contains("needs a tier 2 axe"), "an oak asks for an axe: %s" % Play.prompt)
 	await tap(JOY_BUTTON_X)
 	await frames(90)
 	same(s.left, 3, "and gives nothing without one")
-	check((await Game.ask("gather", {"node": "oak_0"})).has("error"), "the realm refuses it as well")
+	check((await Play.ask("gather", {"node": "oak_0"})).has("error"), "the realm refuses it as well")
 	await give("wpn_stone_hatchet")
 	await tap(JOY_BUTTON_X)
 	await frames(90)
 	same(count("mat_oak"), 1, "a hatchet in the bag is enough")
-	check((await Game.ask("gather", {"node": "iron_0"})).has("error"), "sealed iron stays shut")
+	check((await Play.ask("gather", {"node": "iron_0"})).has("error"), "sealed iron stays shut")
 	await stop(m)
 
 
@@ -62,9 +62,9 @@ func test_nodes_are_kept() -> void:
 	var m := await start()
 	for i in 3:
 		WorldRules.ahead += 1.0
-		await Game.ask("gather", {"node": "flint_0"})
-	check((await Game.ask("gather", {"node": "flint_0"})).has("error"), "a spent node gives nothing")
-	var again := LocalRealm.from_data(JSON.parse_string(JSON.stringify(Game.realm.to_data())))
+		await Play.ask("gather", {"node": "flint_0"})
+	check((await Play.ask("gather", {"node": "flint_0"})).has("error"), "a spent node gives nothing")
+	var again := LocalRealm.from_data(JSON.parse_string(JSON.stringify(Play.realm.to_data())))
 	same(int(again.land.nodes.flint_0.left), 0, "and is still spent when the save is read")
 	WorldRules.ahead = 0.0
 	await stop(m)

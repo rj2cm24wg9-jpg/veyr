@@ -54,8 +54,8 @@ func _special(_k: float, dt: float) -> void:
 			elif not _licked:
 				_licked = true
 				go("lick", 1.5)
-				if foe_now == Game.hero:
-					Game.hero.hp = minf(Game.hero.max_hp(), Game.hero.hp + Game.hero.max_hp() * 0.08)
+				if foe_now == Play.hero:
+					Game.hp = minf(Play.hero.max_hp, Game.hp + Play.hero.max_hp * 0.08)
 			if t <= 0.0:
 				_wake_collar(1.4)
 		"lick":

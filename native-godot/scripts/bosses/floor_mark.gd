@@ -1,7 +1,7 @@
 class_name FloorMark
 extends MeshInstance3D
 ## A warning on the floor, drawn before a blow lands: the rim is where it will hit, and it fills as the blow comes. All
-## of them share one mesh and one shader, and are lent out by the Pool.
+## of them share one mesh and one shader, and are lent out by the Spare.
 
 const DANGER := Color("ff5a2c")
 const HELP := Color("4fbf9a") ## a ring you want to stand in
@@ -13,11 +13,11 @@ static var _paint: ShaderMaterial
 
 
 static func stock() -> void:
-	Pool.stock(POOL, FloorMark.new, 16)
+	Spare.stock(POOL, FloorMark.new, 16)
 
 
 static func lend() -> FloorMark:
-	return Pool.take(POOL) as FloorMark
+	return Spare.take(POOL) as FloorMark
 
 
 func _init() -> void:
@@ -32,7 +32,7 @@ func _init() -> void:
 	tone(DANGER)
 
 
-## The Pool calls this when the mark comes back.
+## The Spare calls this when the mark comes back.
 func rest() -> void:
 	tone(DANGER)
 

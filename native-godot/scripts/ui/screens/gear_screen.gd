@@ -108,7 +108,7 @@ func hints() -> Array:
 	var at := get_viewport().gui_get_focus_owner()
 	if at in _choices:
 		return [["accept", "Wear" if _slot > 0 else "Hold"], ["back", "Back to the slots"]]
-	return [["accept", "Choose"], ["use", "Take off" if not Game.equipped(SLOTS[_slot][0]).is_empty() else ""]]
+	return [["accept", "Choose"], ["use", "Take off" if not Play.equipped(SLOTS[_slot][0]).is_empty() else ""]]
 
 
 func on_menu(a: String) -> bool:
@@ -124,9 +124,9 @@ func on_menu(a: String) -> bool:
 			_choices[0].grab_focus()
 		return true
 	if a == "use" and at in _rows:
-		for s: Dictionary in Game.items():
+		for s: Dictionary in Play.items():
 			if s.equipped and GameData.item(s.def).get("slot", "") == SLOTS[_slot][0]:
-				_answer(await Game.ask("take_off", {"uid": s.uid}))
+				_answer(await Play.ask("take_off", {"uid": s.uid}))
 				break
 		return true
 	return false
@@ -140,26 +140,26 @@ func _pick_slot(i: int) -> void:
 
 
 func _wear(uid: String) -> void:
-	_answer(await Game.ask("equip", {"uid": uid}))
+	_answer(await Play.ask("equip", {"uid": uid}))
 	_rows[_slot].grab_focus()
 
 
 func _answer(r: Dictionary) -> void:
 	if r.has("error"):
-		Game.say(r.error, "bad")
+		Play.say(r.error, "bad")
 
 
 func _tell(uid: String) -> void:
-	for s: Dictionary in Game.items():
+	for s: Dictionary in Play.items():
 		if s.uid == uid:
 			_card.show_item(s.def, s.equipped)
 	menus.rehint()
 
 
 func _draw_gear() -> void:
-	var items := Game.items()
+	var items := Play.items()
 	for i in SLOTS.size():
-		var d := Game.equipped(SLOTS[i][0])
+		var d := Play.equipped(SLOTS[i][0])
 		_icons[i].show_item(d.get("id", ""))
 		_names[i].text = str(d.get("name", "%s: nothing" % SLOTS[i][1]))
 		_names[i].add_theme_color_override("font_color", Ui.rarity(d) if not d.is_empty() else Ui.DUST)
@@ -181,9 +181,9 @@ func _draw_gear() -> void:
 		_choices[i].visible = false
 	_none.visible = n == 0
 	_none.text = "Nothing else you carry goes on your %s." % str(SLOTS[_slot][1]).to_lower()
-	_card.show_item(Game.equipped(SLOTS[_slot][0]).get("id", ""), true, "%s: nothing" % SLOTS[_slot][1])
-	var v := Game.view
-	var hand := Game.equipped("main")
-	_stats.text = "%s, level %d\nHealth %d of %d\nStamina %d\nDamage %d    Defence %d" % [v.get("name", ""), Game.level(),
-		int(Game.hero.hp if Game.hero else v.get("hp", 0)), int(v.get("max_hp", 100)), int(v.get("max_stamina", 100)),
+	_card.show_item(Play.equipped(SLOTS[_slot][0]).get("id", ""), true, "%s: nothing" % SLOTS[_slot][1])
+	var v := Play.view
+	var hand := Play.equipped("main")
+	_stats.text = "%s, level %d\nHealth %d of %d\nStamina %d\nDamage %d    Defence %d" % [v.get("name", ""), Play.level(),
+		int(Play.hero.hp if Play.hero else v.get("hp", 0)), int(v.get("max_hp", 100)), int(v.get("max_stamina", 100)),
 		int(hand.get("damage", GameData.item("wpn_fists").get("damage", 0))), GearMath.defence(items)]

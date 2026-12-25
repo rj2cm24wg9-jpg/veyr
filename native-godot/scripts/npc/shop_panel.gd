@@ -108,7 +108,7 @@ func _trade() -> void:
 		return
 	var g := goods[at]
 	var many := n
-	var r: Dictionary = await Game.ask("sell" if selling else "buy",
+	var r: Dictionary = await Play.ask("sell" if selling else "buy",
 		{"shop": shop_id, "uid": g.uid, "n": many} if selling else {"shop": shop_id, "item": g.item, "n": many})
 	var thing: String = GameData.item(g.item).name
 	_said.text = str(r.error) if r.has("error") else "%s %s%s for %s." % ["Sold" if selling else "Bought", "%d " % many if many > 1 else "", thing, coins(g.price * many)]
@@ -120,7 +120,7 @@ func _refresh() -> void:
 	var s := PeopleRules.shop_def(shop_id)
 	goods.clear()
 	if selling:
-		for stack: Dictionary in Game.items():
+		for stack: Dictionary in Play.items():
 			var d := GameData.item(stack.def)
 			if d.is_empty() or d.soulbound or d.kind in ["key", "coin"] or stack.equipped:
 				continue
@@ -134,7 +134,7 @@ func _refresh() -> void:
 				goods.append({"item": row.item, "price": int(row.price) if int(row.price) > 0 else int(d.value), "uid": "", "count": 20})
 	at = clampi(at, 0, maxi(0, goods.size() - 1))
 	n = clampi(n, 1, mini(20, goods[at].count) if not goods.is_empty() else 1)
-	var crowns := Game.count("coin_crown")
+	var crowns := Play.count("coin_crown")
 	_purse.text = coins(crowns)
 	_sides.text = ("Selling yours" if selling else "Buying theirs") if s.buys else "They only sell here."
 	var top := clampi(at - ROWS / 2, 0, maxi(0, goods.size() - ROWS))
@@ -157,9 +157,9 @@ func _refresh() -> void:
 func _about(g: Dictionary) -> String:
 	var d := GameData.item(g.item)
 	var out: PackedStringArray = [str(d.name), _figures(d), "",
-		"How many:  < %d >" % n, "%s:  %s" % ["You get" if selling else "Costs", coins(g.price * n)], "You carry:  %d" % Game.count(g.item)]
+		"How many:  < %d >" % n, "%s:  %s" % ["You get" if selling else "Costs", coins(g.price * n)], "You carry:  %d" % Play.count(g.item)]
 	if d.slot != "none":
-		var worn := Game.equipped(d.slot)
+		var worn := Play.equipped(d.slot)
 		out.append("")
 		out.append("%s now:  %s" % [SLOT_WORDS.get(d.slot, "Worn"), worn.get("name", "nothing")])
 		if not worn.is_empty():

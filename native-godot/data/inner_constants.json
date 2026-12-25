@@ -1,0 +1,12 @@
+{
+"WX_LAND":{"castle":"over","mine":"over","burger":"over","kennel":"hunt","citadel":"waste"},
+"BOSS_SRC":["cookie","boe","finlay","rite"],
+"CALM_KINDS":["deer","horse","mouse","rabbit"],
+"PLACE_AGAIN_MS":90000,
+"INTRO_CAM":3.2,
+"STOW":{"at":[-0.18,1.62,-0.22],"rot":[0,0,-2.6]},
+"RACK":{"x":-4.6,"z":-15.2,"yaw":-0.5},
+"LOCK_RANGE":16,
+"ELITES":["kennelmaster","horse","standard_bearer","grave_confessor","witch"],
+"RADAR_R":46
+}

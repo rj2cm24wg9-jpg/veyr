@@ -1,5 +1,5 @@
 extends Node
-## Taking, following and finishing quests (web/src/game/systems/quests.ts, Game.ts questTick and questResult). The realm
+## Taking, following and finishing quests (web/src/game/systems/quests.ts, Play.ts questTick and questResult). The realm
 ## decides; this knows when to ask, what to announce and what the objective line says. A journal reads active(), done()
 ## and steps(id).
 
@@ -20,7 +20,7 @@ func _ready() -> void:
 
 func think(dt: float) -> void:
 	_clock += dt
-	if Game.realm == null or not Game.playing:
+	if Play.realm == null or not Play.playing:
 		return
 	for q: Dictionary in _all():
 		if not book().has(q.id):
@@ -35,7 +35,7 @@ func think(dt: float) -> void:
 
 
 func book() -> Dictionary:
-	return Game.view.get("quests", {})
+	return Play.view.get("quests", {})
 
 
 func def(id: String) -> Dictionary:
@@ -56,7 +56,7 @@ func can_start(q: Dictionary) -> bool:
 			return false
 	if book().has(q.id) or not q.requires.all(is_done):
 		return false
-	return q.main or Game.level() >= int(q.level)
+	return q.main or Play.level() >= int(q.level)
 
 
 ## What a person has for the hero: {"kind": "offer", "quest"} or {"kind": "step", "quest", "step", "ready"}, or {}.
@@ -136,7 +136,7 @@ func progress(id: String) -> String:
 		return ""
 	var n := int(step.get("n", 1))
 	if step.k == "kill":
-		return "%d/%d" % [clampi(int(Game.view.get("kill_counts", {}).get(step.kind, 0)) - int(book()[id].b), 0, n), n]
+		return "%d/%d" % [clampi(int(Play.view.get("kill_counts", {}).get(step.kind, 0)) - int(book()[id].b), 0, n), n]
 	if step.k in ["have", "give"] and n > 1:
 		return "%d/%d" % [mini(n, _carried(step.item)), n]
 	return ""
@@ -186,7 +186,7 @@ func _step(id: String) -> Dictionary:
 func _carried(items: String) -> int:
 	var n := 0
 	for item in items.split("|"):
-		n = maxi(n, Game.count(item))
+		n = maxi(n, Play.count(item))
 	return n
 
 
@@ -205,16 +205,16 @@ func _looks_done(id: String) -> bool:
 func _holds(id: String, step: Dictionary) -> bool:
 	var n := int(step.get("n", 1))
 	match str(step.k):
-		"cflag", "flag": return Game.has_flag(step.flag)
+		"cflag", "flag": return Play.has_flag(step.flag)
 		"have": return _carried(step.item) >= n
-		"kill": return int(Game.view.get("kill_counts", {}).get(step.kind, 0)) - int(book()[id].b) >= n
+		"kill": return int(Play.view.get("kill_counts", {}).get(step.kind, 0)) - int(book()[id].b) >= n
 		"reach":
-			if Game.zone != step.zone or Game.hero == null:
+			if Play.zone != step.zone or Play.hero == null:
 				return false
-			var at := Game.hero.global_position
+			var at := Play.hero.global_position
 			return not step.has("x") or Vector2(at.x - float(step.x), at.z - float(step.z)).length() < float(step.get("r", 10))
-		"boss": return Game.has_flag(GameData.bosses.get(step.boss, {}).get("flag", step.boss))
-		"level": return Game.level() >= n
+		"boss": return Play.has_flag(GameData.bosses.get(step.boss, {}).get("flag", step.boss))
+		"level": return Play.level() >= n
 	return false
 
 
@@ -223,12 +223,12 @@ func _call(id: String, op: String, now := false) -> Dictionary:
 		return {"error": "busy"}
 	_asking[id] = true
 	var was := is_done(id)
-	var r: Dictionary = await Game.ask("quest", {"quest": id, "op": op})
+	var r: Dictionary = await Play.ask("quest", {"quest": id, "op": op})
 	_asking.erase(id)
 	if r.has("error"):
 		_wait[id] = _clock + 4.0
 		if now and r.error != "not yet":
-			Game.say(r.error, "bad")
+			Play.say(r.error, "bad")
 		return r
 	_announce(id, op, r, was)
 	return r
@@ -237,7 +237,7 @@ func _call(id: String, op: String, now := false) -> Dictionary:
 func _announce(id: String, op: String, r: Dictionary, was: bool) -> void:
 	var q := def(id)
 	if op == "start":
-		Game.say(("" if q.main else "New quest: ") + (str(q.name) if not q.main else str(q.steps[0].text)), "good")
+		Play.say(("" if q.main else "New quest: ") + (str(q.name) if not q.main else str(q.steps[0].text)), "good")
 	elif r.done and not was:
 		var gifts: PackedStringArray = []
 		if int(q.rewards.xp) > 0:
@@ -246,9 +246,9 @@ func _announce(id: String, op: String, r: Dictionary, was: bool) -> void:
 			gifts.append("%d crowns" % int(q.rewards.crowns))
 		for p: Array in q.rewards.items:
 			gifts.append(("%d " % int(p[1]) if int(p[1]) > 1 else "") + str(GameData.item(p[0]).get("name", p[0])))
-		Game.say("%s · Quest complete · %s" % [q.name, " · ".join(gifts)], "good", 6.0)
+		Play.say("%s · Quest complete · %s" % [q.name, " · ".join(gifts)], "good", 6.0)
 	elif not r.done:
-		Game.say(str(q.steps[int(r.step)].text), "good")
+		Play.say(str(q.steps[int(r.step)].text), "good")
 	think(0.0)
 
 

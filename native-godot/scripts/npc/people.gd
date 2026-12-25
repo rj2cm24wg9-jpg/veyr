@@ -43,7 +43,7 @@ func enter(zone: String) -> void:
 		menus = get_parent().systems.menus
 		menus.register("shop", shop)
 	for o in _offers:
-		Game.withdraw(o)
+		Play.withdraw(o)
 	_offers.clear()
 	for v in villagers:
 		Tick.drop(v)
@@ -53,7 +53,7 @@ func enter(zone: String) -> void:
 	# the land's solid things must be in the physics world before ways are found round them
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	if _zone != zone or Game.world == null:
+	if _zone != zone or Play.world == null:
 		return
 	var data: Dictionary = GameData.table("people")
 	var here: Array = data.npcs.filter(func(n: Dictionary) -> bool: return n.zone == zone and not _taken(n.id))
@@ -69,7 +69,7 @@ func enter(zone: String) -> void:
 		_table(table)
 		await get_tree().physics_frame
 		await get_tree().physics_frame
-	paths.build(Game.world, around.grow(6.0))
+	paths.build(Play.world, around.grow(6.0))
 	var seats := 0
 	for n: Dictionary in here:
 		var v := Villager.new()
@@ -91,7 +91,7 @@ func enter(zone: String) -> void:
 		o.node = v
 		o.owner = v
 		o.rank = 1
-		_offers.append(Game.offer(o))
+		_offers.append(Play.offer(o))
 
 
 func villager(id: String) -> Villager:
@@ -113,7 +113,7 @@ func from_data(d: Dictionary) -> void:
 
 ## The miner's wife already stands at her own table in the stand-in village, and The Second Bell speaks for her.
 func _taken(id: String) -> bool:
-	return id == "miners_wife" and Game.world is Hearthfen
+	return id == "miners_wife" and Play.world is Hearthfen
 
 
 func _table(at: Vector3) -> void:
@@ -121,7 +121,7 @@ func _table(at: Vector3) -> void:
 		return
 	var t := Node3D.new()
 	t.name = "Supper"
-	t.position = Vector3(at.x, Game.world.height_at(at.x, at.z), at.z)
+	t.position = Vector3(at.x, Play.world.height_at(at.x, at.z), at.z)
 	add_child(t)
 	Kit.put(t, Kit.box(Vector3(2.7, 0.1, 1.1)), Vector3(0, 0.82, 0), Kit.TIMBER)
 	for x: float in [-1.15, 1.15]:

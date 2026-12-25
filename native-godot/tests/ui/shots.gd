@@ -7,7 +7,7 @@ func shot_hud() -> void:
 	await stand(Vector3(1.5, 0.1, -20), Vector3(-1, 0, 14))
 	Events.objective.emit("Answer Cookie, in the ring north of Hearthfen")
 	Events.subtitle.emit("Mara", "That bell rang twice. There is only one bell in Hearthfen that I know of.", 60.0)
-	await Game.ask("gather", {"drops": {"mat_copper": 3}})
+	await Play.ask("gather", {"drops": {"mat_copper": 3}})
 	main.systems.hud._hurt.show_blow(9, "hit", hero.global_position + Vector3(6, 0, 1))
 	Tick.drop(main.systems.hud)
 	main.systems.hud._prompt.text = "Talk to Mara"
@@ -71,14 +71,14 @@ func _shot_of(id: String, args: Dictionary) -> void:
 
 
 func _dress_up() -> void:
-	if Game.count("wpn_steel_sword") > 0:
+	if Play.count("wpn_steel_sword") > 0:
 		return
-	await Game.ask("gather", {"drops": {"wpn_steel_sword": 1, "wpn_iron_pick": 1, "arm_gi_chest": 1, "mat_wood": 8, "mat_flint": 3, "cons_draught": 2, "herb_marigold": 4, "gem_ruby": 1, "mat_leather": 3, "wpn_ash_bow": 1}})
+	await Play.ask("gather", {"drops": {"wpn_steel_sword": 1, "wpn_iron_pick": 1, "arm_gi_chest": 1, "mat_wood": 8, "mat_flint": 3, "cons_draught": 2, "herb_marigold": 4, "gem_ruby": 1, "mat_leather": 3, "wpn_ash_bow": 1}})
 	hero.hp = 71.0
 	hero.stamina = 60.0
 	for b: String in ["bell", "knocks"]:
-		Game.realm.progress.live(b)
-	Game.refresh("quest")
+		Play.realm.progress.live(b)
+	Play.refresh("quest")
 
 
 func shot_title() -> void:

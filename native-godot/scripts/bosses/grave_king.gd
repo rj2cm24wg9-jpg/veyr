@@ -8,5 +8,6 @@ func _init() -> void:
 	who = "grave_king"
 	greeting = "Kneel. Everyone does, in the end."
 	phase_names = ["", "The king", "Crown cracked", "The court rises"]
-	poise = GameData.table("boss_fights").poise.grave_king
+	rite_line = "The graves remember you."
+	poise = GameData.table("boss_moves").poise.grave_king
 	size = Vector2(0.65, 2.4)

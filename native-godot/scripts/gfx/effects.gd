@@ -1,6 +1,6 @@
 extends Node3D
 ## What a blow, a broken rock or a fall throws up: sparks, chips, dust, ash, and numbers over a struck foe. All of it is
-## made while loading and lent out by Pool, so a fight builds nothing.
+## made while loading and lent out by Spare, so a fight builds nothing.
 
 ## colour, how many, seconds, speed, size, how hard it falls, how far it spreads (degrees)
 const KINDS := {
@@ -27,7 +27,7 @@ var _soft: Texture2D
 func _ready() -> void:
 	_soft = _round_dot()
 	for kind: String in KINDS:
-		Pool.stock("fx_" + kind, _puff.bind(kind), EACH)
+		Spare.stock("fx_" + kind, _puff.bind(kind), EACH)
 	for i in NUMBERS:
 		var l := Label3D.new()
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -47,19 +47,19 @@ func _ready() -> void:
 	Events.hero_struck.connect(_on_hero_struck)
 	Events.mined.connect(_on_mined)
 	Events.gathered.connect(func(id: String, _d: Dictionary) -> void:
-		if Game.hero:
-			burst("wood" if id.contains("tree") or id.contains("wood") else "chips", Game.hero.global_position + Game.hero.forward() * 1.2 + Vector3(0, 1.0, 0)))
+		if Play.hero:
+			burst("wood" if id.contains("tree") or id.contains("wood") else "chips", Play.hero.global_position + Play.hero.forward() * 1.2 + Vector3(0, 1.0, 0)))
 	Events.impact.connect(func(weight: float, at: Vector3) -> void:
 		if weight > 0.3:
 			burst("dust", at))
 	Events.levelled.connect(func(_l: int) -> void:
-		if Game.hero:
-			burst("rise", Game.hero.global_position))
+		if Play.hero:
+			burst("rise", Play.hero.global_position))
 
 
 ## Throws one up. `way` is where most of it goes; up if left out.
 func burst(kind: String, at: Vector3, way := Vector3.UP) -> void:
-	var p := Pool.take("fx_" + kind) as GPUParticles3D
+	var p := Spare.take("fx_" + kind) as GPUParticles3D
 	p.global_position = at
 	if way.length_squared() > 0.001 and absf(way.normalized().dot(Vector3.UP)) < 0.99:
 		p.look_at(at + way, Vector3.UP)
@@ -67,7 +67,7 @@ func burst(kind: String, at: Vector3, way := Vector3.UP) -> void:
 	else:
 		p.global_basis = Basis.IDENTITY
 	p.restart()
-	Pool.give_after(p, KINDS[kind].life + 0.1)
+	Spare.give_after(p, KINDS[kind].life + 0.1)
 
 
 func number(text: String, at: Vector3, color: Color, big := false) -> void:
@@ -97,7 +97,7 @@ func _process(dt: float) -> void:
 
 
 func _on_foe_struck(f: Node3D, amount: int, how: String, at: Vector3) -> void:
-	var from := Game.hero.global_position if Game.hero else at
+	var from := Play.hero.global_position if Play.hero else at
 	var away := (at - from) * Vector3(1, 0, 1) + Vector3(0, 0.6, 0)
 	burst("spark" if how in ["heavy", "blocked", "riposte"] else "ash", at, away)
 	if amount > 0:
@@ -106,9 +106,9 @@ func _on_foe_struck(f: Node3D, amount: int, how: String, at: Vector3) -> void:
 
 
 func _on_hero_struck(amount: int, how: String, from: Vector3) -> void:
-	if Game.hero == null:
+	if Play.hero == null:
 		return
-	var h := Game.hero.global_position
+	var h := Play.hero.global_position
 	var to := (from - h) * Vector3(1, 0, 1)
 	var at := h + Vector3(0, 1.15, 0) + to.normalized() * 0.6
 	match how:
@@ -121,7 +121,7 @@ func _on_hero_struck(amount: int, how: String, from: Vector3) -> void:
 
 func _on_mined(r: Dictionary, at: Vector3) -> void:
 	var broke: Array = r.get("broke", [])
-	burst("copper" if broke.has(DigField.COPPER) or broke.has(DigField.IRON) else "chips", at, (Game.hero.global_position + Vector3(0, 1.4, 0) - at) if Game.hero else Vector3.UP)
+	burst("copper" if broke.has(DigField.COPPER) or broke.has(DigField.IRON) else "chips", at, (Play.hero.global_position + Vector3(0, 1.4, 0) - at) if Play.hero else Vector3.UP)
 
 
 func _puff(kind: String) -> GPUParticles3D:

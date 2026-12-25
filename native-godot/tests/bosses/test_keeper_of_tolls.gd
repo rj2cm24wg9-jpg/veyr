@@ -1,4 +1,4 @@
-extends Fighter
+extends Bout
 ## The Keeper of Tolls, played.
 
 

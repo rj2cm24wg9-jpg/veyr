@@ -10,7 +10,7 @@ extends Boss
 
 const ORDER := {1: ["sway", "lash", "sway", "cage"], 2: ["sway", "cage", "lash", "cage"], 3: ["sway", "sway", "cage"]}
 
-var _n: Dictionary = GameData.table("boss_fights").shift
+var _n: Dictionary = GameData.table("boss_moves").shift
 var _beat_n := 0
 var _far_for := 0.0
 var _rounds := 0
@@ -129,7 +129,7 @@ func _cranks_turn(dt: float) -> void:
 			_rings[i] = FloorMark.lend()
 			_rings[i].tone(FloorMark.HELP)
 		elif not lit and _rings[i]:
-			Pool.give(_rings[i])
+			Spare.give(_rings[i])
 			_rings[i] = null
 		if not lit:
 			continue
@@ -163,7 +163,7 @@ func _tidy() -> void:
 		_crank_rest[i] = 0.0
 		_held[i] = 0.0
 		if _rings.size() == 2 and _rings[i]:
-			Pool.give(_rings[i])
+			Spare.give(_rings[i])
 			_rings[i] = null
 
 

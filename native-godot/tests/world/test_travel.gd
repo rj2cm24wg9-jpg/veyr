@@ -14,16 +14,16 @@ func test_rest_and_travel() -> void:
 	(m.systems.daylight as Daylight).set_clock(21.0, 1)
 	m.hero.hp = 20.0
 	await _stand(m, -7.4, -10.6)
-	same(Game.prompt, "Rest (your bedroll)", "the bedroll is where it was")
+	same(Play.prompt, "Rest (your bedroll)", "the bedroll is where it was")
 	await tap(JOY_BUTTON_X)
 	await frames(70)
-	near(Game.hour, 6.6, 0.1, "sleep lasts till morning")
-	same(Game.day, 2, "of the next day")
+	near(Play.hour, 6.6, 0.1, "sleep lasts till morning")
+	same(Play.day, 2, "of the next day")
 	near(m.hero.hp, m.hero.max_hp(), 0.1, "and mends")
 	check(not t._panel.open, "with no other shrine known there is nothing to choose")
 	await _stand(m, 40.0, 76.5)
 	check(Travel.knows("forest"), "walking up to the shrine finds it")
-	same(Game.prompt, "Rest at the ruined shrine", "and it can be rested at")
+	same(Play.prompt, "Rest at the ruined shrine", "and it can be rested at")
 	await tap(JOY_BUTTON_X)
 	await frames(20)
 	check(t._panel.asking(), "it asks where to go")
@@ -31,7 +31,7 @@ func test_rest_and_travel() -> void:
 	await frames(80)
 	check(m.hero.global_position.distance_to(Vector3(-7.4, 0, -9.8)) < 1.5, "the first choice is Hearthfen: %s" % m.hero.global_position)
 	same(Pad.mode, "play", "and the hero can move again")
-	check((await Game.ask("travel", {"shrine": "lodge"})).has("error"), "a shrine not found cannot be travelled to")
+	check((await Play.ask("travel", {"shrine": "lodge"})).has("error"), "a shrine not found cannot be travelled to")
 	await stop(m)
 
 
@@ -63,24 +63,24 @@ func test_roads_not_open_yet() -> void:
 func test_chest_and_cache() -> void:
 	var m := await start()
 	await _stand(m, -7.9, -14.4)
-	same(Game.prompt, "Open your chest", "the chest by the bedroll")
+	same(Play.prompt, "Open your chest", "the chest by the bedroll")
 	var had := count("cons_bandage")
 	await tap(JOY_BUTTON_X)
 	await frames(10)
 	same(count("cons_bandage") - had, 2, "two bandages in it")
-	check(Game.prompt != "Open your chest", "and it opens once")
-	await Game.ask("consume", {"item": "cons_bandage", "n": 4}) # only so many can be carried
+	check(Play.prompt != "Open your chest", "and it opens once")
+	await Play.ask("consume", {"item": "cons_bandage", "n": 4}) # only so many can be carried
 	var heard: Array[String] = []
 	var hear := func(text: String, _s: float, _k: String) -> void: heard.append(text)
 	Events.said.connect(hear)
 	await _stand(m, -58.0, 35.0)
-	same(Game.prompt, "Open the cache", "the trapper's box")
-	var crowns: int = Game.view.crowns
+	same(Play.prompt, "Open the cache", "the trapper's box")
+	var crowns: int = Play.view.crowns
 	await tap(JOY_BUTTON_X)
 	await frames(10)
 	check(not heard.any(func(w: String) -> bool: return w.contains("full")), "it fits: %s" % [heard])
-	same(int(Game.view.crowns) - crowns, 15, "fifteen crowns")
-	check((await Game.ask("find", {"id": "c_over_mill"})).has("error"), "given once")
+	same(int(Play.view.crowns) - crowns, 15, "fifteen crowns")
+	check((await Play.ask("find", {"id": "c_over_mill"})).has("error"), "given once")
 	Events.said.disconnect(hear)
 	await stop(m)
 

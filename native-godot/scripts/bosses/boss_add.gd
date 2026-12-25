@@ -1,5 +1,5 @@
 class_name BossAdd
-extends Foe
+extends Brawler
 ## Somebody a boss calls into the fight: a tin soldier, a mouse, a goblin. It is made with the boss and only woken in the
 ## fight, so nothing is built while blows are falling. It pays nothing: the boss pays.
 
@@ -18,6 +18,7 @@ var figure: Node3D
 var _is: Dictionary
 var _t := 0.0
 var _wait := 0.0
+var velocity := Vector3.ZERO
 var _way := 0.0
 var _sign: FloorMark
 
@@ -28,15 +29,6 @@ func _ready() -> void:
 	radius = _is.radius
 	height = _is.tall
 	top_level = true
-	collision_layer = 0
-	collision_mask = 1
-	var shape := CollisionShape3D.new()
-	var c := CapsuleShape3D.new()
-	c.radius = radius
-	c.height = maxf(_is.tall, radius * 2.0)
-	shape.shape = c
-	shape.position.y = c.height / 2.0
-	add_child(shape)
 	figure = Node3D.new()
 	add_child(figure)
 	call("_build_" + kind)
@@ -48,7 +40,7 @@ func leave() -> void:
 	park()
 
 
-func alive() -> bool:
+func open() -> bool:
 	return up
 
 
@@ -60,23 +52,18 @@ func rise(at: Vector3) -> void:
 	_t = 0.0
 	global_position = at
 	figure.rotation = Vector3.ZERO
-	collision_layer = 8
 	show()
 	set_physics_process(true)
 	add_to_group("foes")
-	if not Game.foes.has(self):
-		Game.foes.append(self)
 
 
 func park() -> void:
 	up = false
 	state = IDLE
 	_unmark()
-	collision_layer = 0
 	hide()
 	set_physics_process(false)
 	remove_from_group("foes")
-	Game.foes.erase(self)
 
 
 func take_hit(amount: float, from: Vector3, how := "cut") -> int:
@@ -90,8 +77,6 @@ func take_hit(amount: float, from: Vector3, how := "cut") -> int:
 		state = DEAD
 		_t = 0.0
 		_unmark()
-		collision_layer = 0
-		Game.foes.erase(self)
 		remove_from_group("foes")
 		fell.emit(self) # not on the bus: the realm pays nothing for it
 	return n
@@ -135,7 +120,7 @@ func _physics_process(dt: float) -> void:
 				_t = 0.0
 				var ahead := Vector3(sin(_way), 0, cos(_way))
 				var along := to.dot(ahead)
-				if along > -0.3 and along < float(_is.len) and absf(to.x * ahead.z - to.z * ahead.x) < float(_is.w) + 0.2 and f.take_hit(int(_is.dmg), global_position) == "parry":
+				if along > -0.3 and along < float(_is.len) and absf(to.x * ahead.z - to.z * ahead.x) < float(_is.w) + 0.2 and not f.hurt(float(_is.dmg), global_position, {"parryable": true, "source": self, "src": boss.boss_id}):
 					_wait = 2.0
 		STRIKE:
 			velocity = Vector3(sin(_way), 0, cos(_way)) * (4.0 if far > 1.2 else 0.0)
@@ -148,14 +133,15 @@ func _physics_process(dt: float) -> void:
 			if _t > float(_is.recover):
 				state = CHASE
 				_wait = maxf(_wait, float(_is.cool))
-	move_and_slide()
-	global_position.y = Game.world.height_at(global_position.x, global_position.z)
+	var to_be := global_position + velocity * dt
+	var free := Land.push_out(to_be.x, to_be.z, radius, to_be.y)
+	global_position = Vector3(free.x, Land.floor_at(free.x, free.y, to_be.y), free.y)
 	rotation.y = _way
 
 
 func _unmark() -> void:
 	if _sign:
-		Pool.give(_sign)
+		Spare.give(_sign)
 		_sign = null
 
 

@@ -30,8 +30,8 @@ func _init() -> void:
 
 
 func open(args: Dictionary) -> void:
-	_who.text = str(Game.view.get("name", ""))
-	_where.text = "Level %d.  Day %d.  %s" % [Game.level(), Game.day, "The world goes on while you are in here." if Game.online else "The world waits while you are in here."]
+	_who.text = str(Play.view.get("name", ""))
+	_where.text = "Level %d.  Day %d.  %s" % [Play.level(), Play.day, "The world goes on while you are in here." if Play.online else "The world waits while you are in here."]
 	_why.text = "The controller was lost. Turn it on again to carry on." if args.get("why", "") == "controller" else ""
 
 
@@ -42,26 +42,26 @@ func _main() -> Main:
 func _save() -> void:
 	var m := _main()
 	if m and m.save() == OK:
-		Game.say("Saved.", "good")
+		Play.say("Saved.", "good")
 	else:
-		Game.say("That save belongs to a newer version of the game, or could not be written. Nothing was changed.", "bad", 6.0)
+		Play.say("That save belongs to a newer version of the game, or could not be written. Nothing was changed.", "bad", 6.0)
 
 
 func _again() -> void:
 	menus.open("confirm", {"title": "Start again?", "text": "Your journey so far is set aside, not deleted, and a new one begins here with the same name and face.", "yes": "Start again", "act": func() -> void:
-		Main.newcomer = {"name": Game.view.get("name", "Wanderer"), "look": Game.view.get("look", {})}
+		Main.newcomer = {"name": Play.view.get("name", "Wanderer"), "look": Play.view.get("look", {})}
 		if not _main().begin_again():
 			menus.back()
-			Game.say("The last journey could not be set aside, so nothing was changed.", "bad", 6.0)})
+			Play.say("The last journey could not be set aside, so nothing was changed.", "bad", 6.0)})
 
 
 func _leave() -> void:
 	menus.open("confirm", {"title": "Leave to title?", "text": "Your journey is saved first.", "yes": "Save and leave", "act": func() -> void:
 		if _going:
 			return
-		if Main.saving and Game.hero.hp > 0.0 and _main().save() != OK:
+		if Main.saving and Play.hero.hp > 0.0 and _main().save() != OK:
 			menus.back()
-			Game.say("The save could not be written, so you have not left.", "bad", 6.0)
+			Play.say("The save could not be written, so you have not left.", "bad", 6.0)
 			return
 		_going = true
 		menus.close()

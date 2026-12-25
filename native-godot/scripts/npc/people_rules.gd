@@ -46,11 +46,11 @@ static func met(r: LocalRealm, step: Dictionary, base: int) -> bool:
 		"have", "give": return count_any(r.bag, step.item) >= n
 		"kill": return int(r.kills.get(step.kind, 0)) - base >= n
 		"reach":
-			if Game.zone != step.zone or Game.hero == null:
+			if Play.zone != step.zone or Play.hero == null:
 				return false
 			if not step.has("x"):
 				return true
-			var at := Game.hero.global_position
+			var at := Play.hero.global_position
 			return Vector2(at.x - float(step.x), at.z - float(step.z)).length() <= float(step.get("r", 10)) + 1.0
 		"flag": return r.member_flags.has(step.flag) or r.progress.flags.has(step.flag)
 		"boss": return r.progress.flags.has(GameData.bosses.get(step.boss, {}).get("flag", step.boss))
@@ -185,9 +185,9 @@ static func _sell(r: LocalRealm, shop: String, uid: String, n: int) -> Dictionar
 
 
 static func _at_counter(s: Dictionary) -> bool:
-	if Game.hero == null or Game.zone != s.zone:
+	if Play.hero == null or Play.zone != s.zone:
 		return false
-	var at := Game.hero.global_position
+	var at := Play.hero.global_position
 	return Vector2(at.x - float(s.x), at.z - float(s.z)).length() <= 14.0
 
 

@@ -1,217 +1,215 @@
 class_name Hero
-extends CharacterBody3D
-## The hero: how it moves, what it can take, what it holds and how it is told what to do. What the hands do is in
-## arms.gd, whom they do it to in aim.gd, the camera in view.gd, the body in figure.gd and the feel of a blow in feel.gd.
-## `heading` is the way the view looks and `facing` the way the body stands: 0 is north (+Z), growing toward +X.
+extends Fighter
+## Our own hero, ported from the web game's playerUpdate, attack, resolveSwing, hurtPlayer and updateCamera (Game.ts):
+## the same speeds, costs, windows and reach. Feet and walls come from `Land`, numbers from `Growth` and `Outfit`, the bag
+## and the sheet from `Game`. Third and first person, the stick or the mouse.
 
-signal mined(result: Dictionary, where: Vector3)
-signal hurt(amount: int, how: String)
-signal died
+signal fell(killer: String)
+signal woke
+## A blow, a tool or a shot has reached the middle of its swing: gathering and mining listen.
+signal swung(slot: String)
 
+const RADIUS := 0.42
+const STEP_UP := 0.65
 const GRAVITY := 22.0
-const LOOK_SPEED := 2.9 ## radians a second with the stick at its rim
+const JUMP := 6.6
 const MOUSE := 0.0024
-const DIG_RADIUS := 0.95
-const DODGE_LEAST := 12.0
-const DODGE_COST := 20.0
-const DODGE_TIME := 0.46
-const DODGE_SAFE := 0.32
-const DODGE_SPEED := 9.0
-const RUN_COST := 11.0 ## a second, and only with foes about
-const RIM := 0.92
-const SWING_TIME := 0.42 ## one blow of a pick
-const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit is never a trap
-const TURN := 12.0
+const LOCK_RANGE := 16.0
+const CRIT := 1.75
+const BARE := {"cut": 0.6, "stam": 1.3}
+const SWINGS: Array[String] = ["light1", "light2", "light3", "heavy"]
 
-@onready var yaw: Node3D = $Yaw
-@onready var arm: SpringArm3D = $Yaw/Arm
-@onready var camera: Camera3D = $Yaw/Arm/Camera
-@onready var body: Node3D = $Body
-
-var site: DigSite
-var hp := 100.0
-var stamina := 100.0
-## what Ember burns
-var breath := 30.0
+var growth := Growth.new()
+var outfit := Outfit.new()
+var body: Node3D
+var camera := Camera3D.new()
 var first_person := false
-var controls := true:
-	set(on):
-		controls = on
-		if not on and arms:
-			arms.drop()
-			running = false
-var blocking := false
-var block_time := 0.0
-## the bow is up: the view is at the shoulder
-var aiming := false
-var running := false
+
+var stamina := 100.0
+var max_stamina := 100.0
+var mana := 0.0
+var max_mana := 0.0
+var max_hp := 100.0
+var hunger := 80.0
+var velocity := Vector2.ZERO
+var rise := 0.0
+var grounded := true
+var sprinting := false
 var riding := false
-var home := Vector3.ZERO
-var heading := 0.0
-var facing := 0.0
-## seconds the hero has been in the world
-var clock := 0.0
-## seconds until a fight is over, and until a blow can land again
-var fighting := 0.0
-var safe := 0.0
+## Seconds of fight left: no rest, no free running.
+var combat := 0.0
+## Off while a menu or a scene has the controller.
+var controls := true
 
-var arms: HeroArms
-var sight: HeroAim
-var view: HeroView
-var feel: HeroFeel
-var marks: HeroMarks
-var figure: HeroFigure
-var techniques: Techniques
-var steed: Steed
-## the foe the view is held on, or null
-var lock_on: Node3D:
-	get:
-		return sight.held if sight and is_instance_valid(sight.held) else null
-	set(f):
-		sight.held = f
+var action := ""
+var at := 0.0
+var dur := 0.0
+var lock_on: Target
+var cam_yaw := 0.0
+var cam_pitch := 0.3
+## Held by a scene (a boss's entrance): the hero's camera leaves the view alone.
+var camera_free := false
+## Runs when the present action reaches its middle: a gather, a cast. Forgotten when the action is broken off.
+var work := Callable()
+## What a press of the attack button may do instead of a swing: Callable() -> bool, the newest first. Mining, building.
+var tools: Array[Callable] = []
 
-var _pitch := -0.18
-var _dodge_dir := Vector3.ZERO
+var _done := false
+var _lands := 0.0
+var _combo := 0
+var _combo_t := 0.0
+var _queued := false
+var _holding := false
+var _hold := 0.0
+var _safe := 0.0
+var _block_t := 0.0
 var _tired := 0.0
-var _whole := 0.0 ## seconds until wounds begin to close
-var _go := Vector3.ZERO
-var _push := Vector3.ZERO
-var _falling := 0.0
-var _stand := 1.0
-var _rolled := -1.0
-var _held := ["?", "?"]
-## seconds left of the swing now being made
-var _swing: float:
-	get:
-		return arms.dur - arms.at if arms.swinging() or arms.action == "work" else 0.0
+var _rest := 0.0
+var _knock := Vector2.ZERO
+var _dodge := Vector2.ZERO
+var _ember_wait := 0.0
+var _riposte_until := 0.0
+var _oath := 0.0
+var _clock := 0.0
+var _rush := 0.0
+var _kindle := 0.0
+var _slip := 0.0
+var _stood := -1000.0
+var _dodged := -10.0
+var _chain := 0
+var _dist := 5.8
+var _look_t := 0.0
+var _cam_at := Vector3.ZERO
+var _snap := true
+var _stride := 0.0
+var _foot := 0
+var _bob := 0.0
+var _call := 0.0
+var _steed: Node3D
+var _bolts: Array[Dictionary] = []
+var _ring: MeshInstance3D
+var _hands: Node3D
+var _state_shown := ""
+var _held_shown := ""
 
 
 func _ready() -> void:
-	floor_block_on_wall = false
-	arm.add_excluded_object(get_rid())
-	arms = HeroArms.new(self)
-	sight = HeroAim.new(self)
-	marks = HeroMarks.new()
-	feel = HeroFeel.new()
-	feel.hero = self
-	add_child(feel)
-	figure = HeroFigure.new()
-	body.add_child(figure)
-	figure.build(self)
-	view = HeroView.new(self)
-	# a lantern at the belt, for the dark of a tunnel
-	var glow := OmniLight3D.new()
-	glow.light_color = Kit.AMBER
-	glow.light_energy = 1.1
-	glow.omni_range = 6.0
-	glow.position = Vector3(0, 1.3, 0)
-	add_child(glow)
-	Pool.stock("arrow", Shot.arrow, 10)
-	Events.view_changed.connect(func(_what: String) -> void: _show_held())
+	Fighter.mine = self
+	id = Game.hero
+	add_child(camera)
+	camera.top_level = true
+	camera.current = true
+	camera.far = Settings.preset().far
+	Game.changed.connect(_on_changed)
+	Settings.changed.connect(func(what: String) -> void:
+		if what == "preset":
+			camera.far = Settings.preset().far)
 	Pad.action.connect(_on_action)
-	set_first_person(false)
+	_make_body()
+	_on_changed(&"sheet")
+	stamina = max_stamina
+	mana = max_mana
 
 
-func give_starter() -> void:
-	var kit: Dictionary = {}
-	for s: Array in GameData.starter_items:
-		kit[s[0]] = int(s[1])
-	Game.ask("gather", {"drops": kit})
-	for id: String in ["arm_stump_shield", "wpn_stone_knife"]:
-		equip_def(id)
+func _make_body() -> void:
+	if ResourceLoader.exists("res://scripts/core/figure.gd"):
+		var maker: GDScript = load("res://scripts/core/figure.gd")
+		body = maker.make(&"hero", Game.sheet.get("look", {}))
+	if body == null:
+		body = MeshInstance3D.new()
+		var shape := CapsuleMesh.new()
+		shape.radius = 0.32
+		shape.height = 1.78
+		(body as MeshInstance3D).mesh = shape
+		body.position.y = 0.89
+	add_child(body)
 
 
-func equip_def(id: String) -> void:
-	for s: Dictionary in Game.items():
-		if s.def == id:
-			Game.ask("equip", {"uid": s.uid})
-			return
+## Put down somewhere: a new land, a shrine, a bed.
+func place_at(where: Vector3, facing := NAN) -> void:
+	global_position = Vector3(where.x, Land.floor_at(where.x, where.z, where.y if where.y else INF), where.z)
+	velocity = Vector2.ZERO
+	_knock = Vector2.ZERO
+	rise = 0.0
+	grounded = true
+	if not is_nan(facing):
+		yaw = facing
+		cam_yaw = facing
+	_snap = true
+	lock_on = null
+	_tell()
 
 
-func forward() -> Vector3:
-	return Vector3(sin(heading), 0, cos(heading))
-
-
-## The way the body stands, which is where a blow goes.
-func ahead() -> Vector3:
-	return Vector3(sin(facing), 0, cos(facing))
-
-
-func aim() -> Vector3:
-	return -camera.global_basis.z
+func flat() -> Vector2:
+	return Vector2(global_position.x, global_position.z)
 
 
 func eye() -> Vector3:
-	return global_position + Vector3.UP * (HeroView.EYE + lift())
+	return global_position + Vector3(0, 1.62, 0)
 
 
-## How far the saddle lifts the hero.
-func lift() -> float:
-	return steed.seat() if riding and steed else 0.0
+## Where the hero looks: along the view in first person, along the body otherwise.
+func aim() -> Vector3:
+	return -camera.global_basis.z if first_person else Vector3(sin(yaw), 0, cos(yaw))
 
 
-func tilt() -> float:
-	return _pitch
+func holding(family: String) -> bool:
+	return outfit.family() == family
 
 
-func speed() -> float:
-	return Vector2(velocity.x, velocity.z).length()
+func busy() -> bool:
+	return action != ""
 
 
-func family() -> String:
-	return weapon().family
+func _on_changed(part: StringName) -> void:
+	if part == &"bag" or part == &"sheet":
+		outfit = Outfit.of(Game.bag)
+		set_meta(&"hound_bell", outfit.wears("trk_hound_bell"))
+		_dress()
+	if part == &"sheet":
+		shown_name = Game.sheet.get("name", "")
+		growth = Growth.of(Game.sheet, Game.codex)
+		var was := max_hp
+		max_hp = float(Game.sheet.get("max_hp", 100)) + (0.0 if Game.shared() else growth.health)
+		if max_hp > was and not dead and was > 0.0:
+			Game.hp = minf(max_hp, Game.hp + max_hp - was)
+		Game.hp = minf(Game.hp, max_hp)
+		max_stamina = growth.stamina
+		stamina = minf(stamina, max_stamina)
+		var breath: float = Game.sheet.get("mana_max", 0)
+		max_mana = breath + growth.mana if breath > 0.0 else 0.0
 
 
-func holding_pick() -> bool:
-	return family() == "pick"
+func _dress() -> void:
+	if not body.has_method("wear"):
+		return
+	var looks: Dictionary = GameData.table("gear_looks")
+	for slot: StringName in [&"head", &"chest", &"hands", &"legs", &"feet"]:
+		var item := Game.worn(slot)
+		body.wear(slot, StringName(_style(item.get("def", ""), looks)))
+	var main: String = outfit.weapon.get("id", "")
+	body.hold(&"hand_r", &"" if main == "wpn_fists" else StringName(main))
+	body.hold(&"shield", StringName(outfit.off.get("id", "")))
 
 
-func set_first_person(on: bool) -> void:
-	first_person = on
-	figure.see_through_eyes(on)
-	body.visible = not on
-	view.snap()
+static func _style(id_: String, looks: Dictionary) -> String:
+	if id_ == "" or id_ == "arm_cloth":
+		return ""
+	if looks.has(id_) and looks[id_] is String:
+		return looks[id_]
+	for style: String in ["leather", "hound", "bk", "grave", "steel", "iron"]:
+		if style in id_:
+			return style
+	return "iron" if int(GameData.item(id_).get("tier", 0)) >= 2 else "leather"
 
 
-## Turns the view: `turn` to the left, `tilt` upward, radians.
-func look(turn: float, tilt_: float) -> void:
-	heading = wrapf(heading + turn, -PI, PI)
-	yaw.rotation.y = heading + PI # a camera looks down its own -Z
-	_pitch = clampf(_pitch + tilt_, -1.35, 1.2)
-	arm.rotation.x = _pitch
-
-
-## Turns the hero and the view together.
-func face(dir: Vector3) -> void:
-	heading = atan2(dir.x, dir.z)
-	turn_to(heading)
-	look(0, 0)
-
-
-## The body alone.
-func turn_to(way: float) -> void:
-	facing = wrapf(way, -PI, PI)
-
-
-func turn_to_place(at: Vector3) -> void:
-	turn_to(atan2(at.x - global_position.x, at.z - global_position.z))
-
-
-## Which way the hero means to go: the stick, or where the body already stands.
-func going() -> float:
-	var stick := Pad.move()
-	if stick.length() > 0.2:
-		var to := from_stick(stick)
-		return atan2(to.x, to.z)
-	return heading if first_person else facing
-
+# ------------------------------------------------------------------ buttons
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not controls:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var k := MOUSE * Settings.num("mouse") / 100.0
-		look(-e.relative.x * k, -e.relative.y * k)
+		look(-e.relative.x * MOUSE, e.relative.y * MOUSE)
 	elif e is InputEventMouseButton:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			if e.pressed:
@@ -224,480 +222,1029 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _on_action(a: String, down: bool) -> void:
 	if a == "attack" and not down:
-		arms.release_attack()
-	if not down or not controls or hp <= 0.0:
+		_let_go()
 		return
-	if riding and a in ["attack", "block", "dodge"]:
-		return # the steed answers: the hero gets down first
+	if a == "block" and not down:
+		blocking = false
+		return
+	if not down or not controls or dead or downed:
+		return
 	match a:
-		"attack": arms.press_attack()
-		"dodge": arms.press_dodge()
-		"sprint":
-			if not Settings.on("hold_sprint") and Pad.method == "pad":
-				running = not running
+		"attack": _press()
+		"block":
+			if riding:
+				dismount()
+			else:
+				blocking = true
+				_block_t = 0.0
+		"dodge": dodge()
+		"interact":
+			if riding:
+				dismount()
+			Near.use()
+		"lock": lock_or_jump()
+		"ember": cast_ember()
+		"heal": quick_heal()
 		"swap": swap()
-		"heal": heal()
-		"lock": toggle_lock()
+		"steed": whistle()
 		"perspective": set_first_person(not first_person)
-		"hotNext": step_hotbar(1)
-		"hotPrevious": step_hotbar(-1)
+
+
+func _press() -> void:
+	if riding:
+		dismount()
+		return
+	for i in range(tools.size() - 1, -1, -1):
+		if tools[i].call():
+			return
+	if action == "" or action.begins_with("light"):
+		_holding = true
+		_hold = 0.0
+		if action.begins_with("light"):
+			attack(false)
+
+
+func _let_go() -> void:
+	if not _holding:
+		return
+	_holding = false
+	if action == "charge":
+		action = ""
+		attack(true)
+	elif action == "":
+		attack(false)
+
+
+func set_first_person(on: bool) -> void:
+	first_person = on
+	body.visible = not on
+	if on:
+		cam_pitch = clampf(cam_pitch, -1.2, 1.2)
+	_snap = true
+
+
+## Turns the view. `tilt` above 0 looks down.
+func look(turn: float, tilt: float) -> void:
+	turn *= Settings.part("look_speed") * (-1.0 if Settings.value("invert_x") else 1.0)
+	tilt *= Settings.part("look_speed") * (-1.0 if Settings.value("invert_y") else 1.0)
+	cam_yaw = wrapf(cam_yaw + turn, -PI, PI)
+	cam_pitch = clampf(cam_pitch + tilt, -1.45 if first_person else -0.5, 1.45 if first_person else 1.15)
+	if turn or tilt:
+		_look_t = 0.0
+
+
+# ------------------------------------------------------------------ acting
+
+func start(what: String, seconds: float, lands := 2.0) -> void:
+	action = what
+	at = 0.0
+	dur = seconds
+	_lands = lands
+	_done = false
+	work = Callable()
+
+
+## Work with the hands: `then` runs part way through, unless something breaks it off.
+func work_at(what: String, seconds: float, then: Callable, lands := 0.45) -> bool:
+	if action != "" or dead or downed or riding:
+		return false
+	start(what, seconds, lands)
+	work = then
+	return true
+
+
+func out_of_breath() -> void:
+	Game.say("Out of breath")
+
+
+func attack(heavy: bool) -> void:
+	var w := outfit.weapon
+	if action != "" and action != "charge":
+		if action.begins_with("light") and at > dur * 0.45:
+			_queued = true
+		return
+	var step := 0 if heavy else _combo % 3 + 1 if _combo_t > 0.0 else 1
+	var slot := "heavy" if heavy else "light%d" % step
+	var move := Moves.of(outfit.family(), slot)
+	var cost := roundf(((float(w["stamHeavy"]) * 1.3 if heavy else float(w["stamLight"]) * 1.4) * float(move["stamina"]) + 2.0) * (1.0 + outfit.modifier("stam")))
+	if stamina < cost * 0.5:
+		out_of_breath()
+		return
+	stamina = maxf(0.0, stamina - cost)
+	_tired = 0.7
+	_soft_lock(4.8)
+	_combo = step
+	start(slot, move["dur"], Moves.LANDS[slot])
+	Sound.swing(heavy, global_position)
+
+
+func dodge() -> void:
+	if riding:
+		dismount()
+		return
+	if action == "dodge" or action == "hurt" and at < 0.15:
+		return
+	if action != "" and action != "charge" and action != "gather" and not (_done and at > dur * 0.5):
+		return
+	if stamina < 12.0:
+		out_of_breath()
+		return
+	# a dagger steps instead of rolling: shorter, cheaper, fewer safe moments
+	var quick := outfit.family() == "dagger"
+	stamina = maxf(0.0, stamina - _roll_cost() * (0.6 if quick else 1.0))
+	_tired = 0.6
+	_holding = false
+	var stick := _stick()
+	var way := velocity
+	if stick.length() < 0.2 or way.length() < 0.3:
+		way = Vector2(sin(yaw), cos(yaw)) * (1.0 if stick.length() > 0.2 else -1.0)
+	_dodge = way.normalized()
+	if stick.length() > 0.2:
+		yaw = atan2(_dodge.x, _dodge.y)
+	start("dodge", 0.34 if quick else 0.46, 9.0)
+	_safe = 0.24 if quick else 0.32
+	Sound.play(&"dodge", global_position)
+	Fx.burst(6, global_position + Vector3(0, 0.1, 0), 1.5, Color("9a8a70", 0.4), 0.6, 0.35, 0.5, 0.0)
+
+
+func _roll_cost() -> float:
+	return 20.0 * growth.roll_cost * (1.0 - growth.mark("roll"))
+
+
+func lock_or_jump() -> void:
+	if riding:
+		return
+	if lock_on:
+		lock_on = null
+		Sound.play(&"ui")
+		return
+	var seen := lock_candidates()
+	if seen:
+		lock_on = seen[0]
+		Sound.play(&"ui")
+	else:
+		jump()
+
+
+func jump() -> void:
+	if grounded and action == "" and not blocking and stamina >= 6.0:
+		stamina -= 6.0
+		_tired = maxf(_tired, 0.3)
+		rise = JUMP
+		grounded = false
+		Sound.play(&"dodge", global_position, 0.5)
+
+
+func cast_ember() -> void:
+	if not Game.flag("ember"):
+		return
+	if action != "":
+		return
+	var cast := _ember()
+	if mana < float(cast["cost"]):
+		Game.say("No breath for Ember")
+		return
+	if _ember_wait > 0.0:
+		return
+	mana -= float(cast["cost"])
+	_ember_wait = cast["cd"]
+	_soft_lock(14.0)
+	start("cast", 0.5, Moves.LANDS["cast"])
+	Sound.play(&"ember", global_position)
+
+
+func _ember() -> Dictionary:
+	var staff: Dictionary = GameData.table("combat")["staff"]
+	return staff["BY_ID"].get(outfit.weapon.get("id", ""), staff["EMBER_BASE"])
+
+
+func ember_damage() -> int:
+	return roundi(14.0 * growth.ember * float(_ember()["power"]))
+
+
+## The bandage first; without one, the weakest thing carried that heals.
+func quick_heal() -> void:
+	var best: Dictionary = {}
+	for s: Dictionary in Game.bag:
+		var d := GameData.item(s["def"])
+		if d.get("kind", "") == "consumable" and int(d["heal"]) > 0:
+			if s["def"] == "cons_bandage":
+				best = s
+				break
+			if best.is_empty() or int(d["heal"]) < int(GameData.item(best["def"])["heal"]):
+				best = s
+	if best.is_empty():
+		Game.say("Nothing to heal with. Craft bandages from fibre.")
+	else:
+		use(best["uid"])
+
+
+## Uses a thing from the bag: food and bandages mend, gear is put on.
+func use(uid: String) -> void:
+	var before := Game.hp
+	var def := ""
+	for s: Dictionary in Game.bag:
+		if s["uid"] == uid:
+			def = s["def"]
+	await Game.beat()
+	var r := await Game.try_ask("use", {"uid": uid})
+	if r.has("error"):
+		return
+	var heal := int(r.get("heal", 0))
+	if heal > 0:
+		Game.hp = minf(max_hp, before + heal)
+		Fx.number("+%d" % heal, global_position + Vector3(0, 2.2, 0), "heal")
+		Sound.play(&"pickup", global_position)
+	var food: Dictionary = GameData.table("hunger")["hunger"]["FOODS"].get(def, {})
+	if food:
+		hunger = minf(100.0, hunger + float(food["nourish"]))
+
+
+## Y: the other of the two weapons last held, or the next one in the bag.
+func swap() -> void:
+	if action != "" and action != "charge" or riding:
+		return
+	var now: String = outfit.weapon.get("id", "")
+	var arms: Array = Game.bag.filter(func(s: Dictionary) -> bool: return GameData.item(s["def"]).get("slot", "") == "main" and not s.get("equipped", false))
+	if arms.is_empty():
+		Game.say("No second weapon")
+		return
+	var other: String = Game.codex.get("alt", "")
+	var pick: Dictionary = arms[0]
+	for s: Dictionary in arms:
+		if s["def"] == other:
+			pick = s
+	Game.note("alt", now)
+	_holding = false
+	blocking = false
+	if not (await Game.try_ask("equip", {"uid": pick["uid"]})).has("error"):
+		Sound.play(&"ui")
+
+
+# ------------------------------------------------------------------ the steed
+
+func whistle() -> void:
+	if riding or _call > 0.0:
+		dismount()
+		return
+	if growth.level < 5:
+		Game.say("No horse answers yet. At level 5 one will.")
+	elif Zones.def(Land.zone).get("indoor", false):
+		Game.say("No horse comes in here")
+	elif combat > 0.0:
+		Game.say("Not with foes about")
+	else:
+		_call = 0.7
+		_holding = false
+		Sound.bell(0.1, 784.0, global_position)
+		Game.say("You whistle. Hooves on the road.")
+
+
+func _mount() -> void:
+	if combat > 0.0 or dead or action != "":
+		return
+	if _steed == null and body.has_method("wear"):
+		_steed = body.get_script().make(&"steed")
+		add_child(_steed)
+	if _steed:
+		_steed.visible = true
+	riding = true
+	blocking = false
+	Fx.burst(10, global_position + Vector3(0, 0.1, 0), 2.0, Color("9a8a70", 0.4), 0.8, 0.4, 0.6, 0.0)
+
+
+func dismount(thrown := false) -> void:
+	_call = 0.0
+	if not riding:
+		return
+	riding = false
+	body.position.y = 0.0 if body.has_method("wear") else 0.89
+	if _steed:
+		_steed.visible = false
+	if thrown:
+		Game.say("You are thrown from the saddle!")
+
+
+# ------------------------------------------------------------------ targets
+
+func lock_candidates() -> Array[Target]:
+	var out: Array[Target] = []
+	var score: Dictionary = {}
+	for t in Target.all:
+		if not t.open() or t.calm:
+			continue
+		var to := Vector2(t.global_position.x, t.global_position.z) - flat()
+		var d := to.length()
+		if d > LOCK_RANGE or absf(t.global_position.y - global_position.y) > 5.0:
+			continue
+		var off := absf(angle_difference(cam_yaw, atan2(to.x, to.y)))
+		if off > 1.3 and d > 4.0:
+			continue
+		out.append(t)
+		score[t] = d + off * 6.0
+	out.sort_custom(func(a: Target, b: Target) -> bool: return score[a] < score[b])
+	return out
+
+
+## The right stick flicked while a foe is held: the nearest foe on that side.
+func switch_lock(right: bool) -> void:
+	if lock_on == null:
+		return
+	var here := atan2(lock_on.global_position.x - global_position.x, lock_on.global_position.z - global_position.z)
+	var best: Target = null
+	var least := INF
+	for t in lock_candidates():
+		if t == lock_on:
+			continue
+		var turn := angle_difference(here, atan2(t.global_position.x - global_position.x, t.global_position.z - global_position.z))
+		if (turn < -0.04 if right else turn > 0.04) and absf(turn) < least:
+			least = absf(turn)
+			best = t
+	if best:
+		lock_on = best
+		Sound.play(&"ui")
+
+
+func _soft_lock(reach: float) -> void:
+	if lock_on:
+		_face_now(lock_on.global_position)
+		return
+	if first_person:
+		yaw = cam_yaw
+		return
+	var facing := atan2(velocity.x, velocity.y) if velocity.length() > 0.5 else yaw
+	var best: Target = null
+	var least := INF
+	for t in Target.all:
+		if not t.open() or t.calm:
+			continue
+		var to := Vector2(t.global_position.x, t.global_position.z) - flat()
+		var off := absf(angle_difference(facing, atan2(to.x, to.y)))
+		if to.length() > reach + t.radius or off > 1.9:
+			continue
+		if to.length() + off * 1.5 < least:
+			least = to.length() + off * 1.5
+			best = t
+	if best:
+		_face_now(best.global_position)
+
+
+func _face_now(p: Vector3) -> void:
+	yaw = atan2(p.x - global_position.x, p.z - global_position.z)
+
+
+# ------------------------------------------------------------------ blows
+
+func _land_swing() -> void:
+	swung.emit(action)
+	var w := outfit.weapon
+	var family := outfit.family()
+	var heavy := action == "heavy"
+	var move := Moves.of(family, action)
+	var bow := family == "bow"
+	var reaping := action == "light3" and growth.has("reaping") and not bow
+	var reach := float(w["range"]) + float(move["reach"]) + (0.4 if reaping else 0.0)
+	var arc := float(move["arc"]) * (1.5 if reaping else 1.0)
+	var rush := _rush > _clock
+	var riposte := (2.0 if w["id"] == "wpn_finlay_longsword" else 1.0) + growth.riposte if _oath > 0.0 else 1.0
+	var answering := not heavy and _clock < _riposte_until
+	if answering:
+		riposte = maxf(riposte, 2.0 if family == "sword" else 1.6)
+	var base := float(w["damage"]) * (1.6 if heavy else 1.0) * growth.power * (1.15 if outfit.whole_set("bk") else 1.0) * riposte \
+		* growth.damage * (1.0 + outfit.modifier("dmg")) * (1.0 + growth.mark("bow") if bow else 1.0) * float(move["mul"])
+	var struck: Array[Target] = []
+	for t in Target.all:
+		if t.open() and _in_swing(t, reach, arc):
+			struck.append(t)
+	if bow:
+		# an arrow stops in the first it meets, a full draw goes through to a second
+		struck.sort_custom(func(a: Target, b: Target) -> bool: return _gap(a) < _gap(b))
+		struck.resize(mini(struck.size(), 2 if heavy else 1))
+		var far := global_position.distance_to(struck[-1].global_position) if struck else reach
+		Foes.shot(global_position + Vector3(0, 1.35, 0) + Vector3(sin(yaw), 0, cos(yaw)) * 0.6, global_position + Vector3(0, 1.2, 0) + Vector3(sin(yaw), 0, cos(yaw)) * far, "arrow")
+	var hits := 0
+	var any_crit := false
+	for t in struck:
+		var dmg := maxi(1, roundi(base * randf_range(0.92, 1.08)))
+		if w["id"] == "wpn_smacko" and hits == 0 and (_chain + 1) % 4 == 0:
+			dmg *= 2
+			Fx.number("Smack!", t.global_position + Vector3(0, 2.6, 0), "crit")
+		var crit := rush or randf() < growth.crit
+		if crit:
+			dmg = roundi(dmg * CRIT)
+			any_crit = true
+		var word := t.opening(global_position)
+		if word != "" and word != "Opening":
+			dmg = roundi(dmg * (2.0 if family == "dagger" and word == "Backstab" else 1.25) * growth.opening)
+		else:
+			word = ""
+		dmg = maxi(1, roundi(dmg * (1.0 + growth.versus(t.kind) + (growth.mark("heavy") if heavy else 0.0))))
+		var dealt := _strike(t, dmg, heavy, false)
+		if dealt <= 0:
+			continue
+		if bow:
+			Game.deed("arrow")
+		if hits == 0:
+			_chain += 1
+		hits += 1
+		var head := t.global_position + Vector3(0, t.height + 0.55, 0)
+		Fx.number("%d!" % dealt if crit else str(dealt), head, "crit" if crit or heavy or action == "light3" or word != "" else "dmg")
+		if word != "" and not crit:
+			Fx.number(word, head + Vector3(0, 0.35, 0), "info")
+		if crit:
+			Fx.burst(16, t.global_position + Vector3(0, 1.3, 0), 6.0, Color("fff2a0"), 0.4, 0.2, 2.0, 5.0)
+	if not hits:
+		return
+	if rush:
+		_rush = 0.0
+	if _kindle > _clock:
+		_kindle = 0.0
+		fire_burst(struck[0].global_position, 2.2, maxi(1, roundi(ember_damage() * 0.6)), "Kindled")
+	_oath = 0.0
+	if answering:
+		_riposte_until = 0.0
+	Sound.hit(heavy, global_position)
+	if any_crit:
+		Sound.play(&"crit", global_position)
+	Fx.hold(0.09 if heavy else 0.055)
+	Fx.shake_by(maxf(0.22 if heavy else 0.1, 0.18 if any_crit else 0.0))
+	Pad.rumble(0.25 if heavy else 0.12, 0.7 if heavy else 0.4, 0.12 if heavy else 0.07)
+	combat = 3.0
+
+
+func _gap(t: Target) -> float:
+	return global_position.distance_to(t.global_position) - t.radius
+
+
+func _in_swing(t: Target, reach: float, arc: float) -> bool:
+	var to := Vector2(t.global_position.x, t.global_position.z) - flat()
+	var d := to.length()
+	if d > reach + t.radius or absf(t.global_position.y - global_position.y) > 2.2 + t.height * 0.5:
+		return false
+	return d <= t.radius + 0.4 or absf(angle_difference(yaw, atan2(to.x, to.y))) <= arc
+
+
+## One blow of ours on a target, with all that weapons and the realm make of it.
+func _strike(t: Target, dmg: int, heavy: bool, fire: bool) -> int:
+	if t is Foe:
+		Foes.engage(t)
+	var b := Blow.of(dmg, global_position, id, heavy, fire)
+	b.family = outfit.family()
+	var dealt := t.take(b)
+	if dealt <= 0:
+		return dealt
+	combat = 3.0
+	if not t.alive:
+		_on_kill()
+		return dealt
+	if fire:
+		return dealt
+	var w: String = outfit.weapon.get("id", "")
+	if heavy and (w == "wpn_smacko" or b.family == "mace"):
+		t.stagger(1.4 if b.family == "mace" else 1.1)
+	var u: Dictionary = GameData.table("combat")["uniques"]
+	if w == u["LULLABY"]["id"] and randf() < float(u["LULLABY"]["chance"]):
+		_hold_foe(t, u["LULLABY"])
+	elif w == u["ROOTBOUND"]["id"] and heavy and randf() < float(u["ROOTBOUND"]["chance"]):
+		_hold_foe(t, u["ROOTBOUND"])
+	return dealt
+
+
+func _hold_foe(t: Target, how: Dictionary) -> void:
+	t.stagger(how["hold"])
+	Fx.number(how["word"], t.global_position + Vector3(0, 2.6, 0), "info")
+
+
+func _on_kill() -> void:
+	if growth.has("bloodrush"):
+		_rush = _clock + 5.0
+		Fx.number("Bloodrush", global_position + Vector3(0, 2.6, 0), "crit")
+	var heal := growth.kill_heal + (12.0 if outfit.weapon.get("id", "") == "wpn_grave_blade" else 0.0)
+	if heal > 0.0 and not dead and Game.hp < max_hp:
+		Game.hp = minf(max_hp, Game.hp + heal)
+		Fx.number("+%d" % int(heal), global_position + Vector3(0, 2.3, 0), "heal")
+
+
+## Fire around a point: burns every foe in reach.
+func fire_burst(where: Vector3, reach: float, dmg: int, word: String) -> void:
+	Fx.ring(where, reach, Color("ff8a30"), 0.45)
+	Fx.burst(18, where + Vector3(0, 0.8, 0), 5.0, Color("ff8a30"), 0.5, 0.25, 1.5, 3.0)
+	Sound.play(&"burn", where)
+	if word:
+		Fx.number(word, where + Vector3(0, 2.7, 0), "crit")
+	for t: Target in Target.all.duplicate():
+		if t.open() and t.global_position.distance_to(where) < reach + t.radius:
+			_burn(t, dmg)
+
+
+func _burn(t: Target, dmg: int) -> void:
+	var d := _strike(t, dmg, false, true)
+	if d > 0:
+		Fx.number("%d fire" % d, t.global_position + Vector3(0, t.height + 0.4, 0), "crit")
+		Game.deed("burn")
+
+
+func _loose_ember() -> void:
+	var f := Vector3(sin(yaw), 0, cos(yaw))
+	if first_person:
+		f = -camera.global_basis.z
+	elif lock_on:
+		f = (lock_on.global_position + Vector3(0, lock_on.height * 0.6, 0) - global_position - Vector3(0, 1.3, 0)).normalized()
+	_bolts.append({"at": global_position + Vector3(0, 1.3, 0) + f * 0.8, "way": f * 19.0, "life": 0.9, "dmg": ember_damage()})
+	if growth.has("kindled"):
+		_kindle = _clock + 6.0
+		Fx.number("Kindled", global_position + Vector3(0, 2.6, 0), "crit")
+
+
+func _fly_bolts(dt: float) -> void:
+	for i in range(_bolts.size() - 1, -1, -1):
+		var b := _bolts[i]
+		b["life"] -= dt
+		b["at"] += b["way"] * dt
+		var p: Vector3 = b["at"]
+		Fx.burst(2, p, 0.6, Color("ff7a2a") if randf() < 0.5 else Color("ffc060"), 0.35, 0.35, 0.3, -1.0)
+		var met: Target = null
+		for t in Target.all:
+			if t.open() and Vector2(p.x - t.global_position.x, p.z - t.global_position.z).length() < t.radius + 0.5 \
+					and p.y > t.global_position.y - 0.3 and p.y < t.global_position.y + t.height + 0.5:
+				met = t
+				break
+		if met:
+			_burn(met, b["dmg"])
+			if growth.wildfire > 0.0:
+				Fx.ring(p, growth.wildfire, Color("ff8a30"), 0.45)
+				for t: Target in Target.all.duplicate():
+					if t != met and t.open() and t.global_position.distance_to(met.global_position) < growth.wildfire + t.radius:
+						_burn(t, maxi(1, roundi(int(b["dmg"]) * 0.5)))
+		if met or Land.solid(p.x, p.z, 0.05, p.y) or p.y < Land.floor_at(p.x, p.z, p.y) or b["life"] <= 0.0:
+			if b["life"] > 0.0:
+				Fx.burst(24, p, 5.0, Color("ff8a30"), 0.5, 0.3, 1.0, 2.0)
+				Sound.play(&"burn", p)
+			_bolts.remove_at(i)
+
+
+# ------------------------------------------------------------------ being struck
+
+func fair_game() -> bool:
+	return super() and (controls or Game.shared())
+
+
+func hurt(damage: float, from: Vector3, how: Dictionary = {}) -> bool:
+	if not fair_game():
+		return false
+	var chest := global_position + Vector3(0, 1.8, 0)
+	if _safe > 0.0:
+		if action == "dodge" and _clock - _dodged > 0.6:
+			_dodged = _clock
+			Fx.number("Dodged", chest, "info")
+			Game.deed("dodge")
+			if growth.has("slipstream"):
+				_slip = _clock + 2.5
+				stamina = minf(max_stamina, stamina + _roll_cost())
+				Fx.number("Slipstream", chest + Vector3(0, 0.6, 0), "info")
+			if growth.has("cinderstep"):
+				fire_burst(global_position, 2.5, maxi(1, roundi(10.0 * growth.ember)), "Cinder Step")
+		return false
+	var d := damage
+	var to := Vector2(from.x, from.z) - flat()
+	var source: Target = how.get("source")
+	if blocking and absf(angle_difference(yaw, atan2(to.x, to.y))) < 1.75 and not how.get("unblockable", false):
+		if _block_t < 0.22 + growth.mark("parry") and how.get("parryable", false) and source:
+			_parry(source)
+			return false
+		d = roundf(d * (0.3 if outfit.shield else BARE["cut"]))
+		stamina -= damage * (0.9 if outfit.shield else BARE["stam"]) * (0.5 if outfit.whole_set("bk") else 1.0) * growth.block_cost
+		_tired = 0.8
+		Sound.play(&"block", global_position)
+		Fx.burst(8, global_position + Vector3(sin(yaw) * 0.6, 1.2, cos(yaw) * 0.6), 3.0, Color("ffe0b0"), 0.3, 0.15)
+		Fx.shake_by(0.03)
+		Pad.rumble(0.3, 0.2, 0.08)
+		if stamina <= 0.0:
+			stamina = 0.0
+			blocking = false
+			d = damage
+			Game.say("Guard broken")
+			start("hurt", 0.9)
+			_holding = false
+	if d > 0.0:
+		d = maxf(1.0, roundf(d * (1.0 - outfit.cut) * (1.0 - growth.mark("guard"))))
+	if growth.has("laststand") and d >= Game.hp and Game.hp > 1.0 and _clock - _stood > 180.0:
+		_stood = _clock
+		d = Game.hp - 1.0
+		_safe = maxf(_safe, 1.5)
+		Game.say("Last Stand. Not this time. On your feet.")
+		Fx.ring(global_position, 2.5, Color("fff0c0"), 0.6)
+		Sound.play(&"reward")
+	Game.hp -= d
+	if riding:
+		dismount(true)
+	combat = 4.0
+	_rest = 6.0
+	Pad.rumble(minf(1.0, 0.35 + d * 0.02), 0.4, 0.16)
+	Fx.number("−%d" % int(d), chest, "hurt")
+	Sound.play(&"hurt", global_position)
+	Fx.flash(Color("8a1010"), minf(0.35, 0.12 + d * 0.01))
+	Fx.shake_by(0.18 + d * 0.01)
+	_knock -= to.normalized() * float(how.get("knock", 1.0)) * 4.0
+	if action in ["", "charge", "gather"]:
+		start("hurt", 0.35)
+		_holding = false
+	if body.has_method("flash"):
+		body.flash()
+	if Game.hp <= 0.0:
+		_fall(source.kind if source else str(how.get("src", "")))
+	return true
+
+
+func _parry(source: Target) -> void:
+	source.stagger(1.3)
+	if growth.has("shockguard"):
+		Fx.ring(global_position, 3.0, Color("fff0c0"), 0.4)
+		for t in Target.all:
+			if t != source and t.open() and t.global_position.distance_to(global_position) < 3.0 + t.radius:
+				t.stagger(0.9)
+	if outfit.weapon.get("id", "") == "wpn_finlay_longsword" or growth.riposte > 0.0:
+		_oath = 3.0
+	_riposte_until = _clock + 0.8
+	Sound.play(&"parry", global_position)
+	Pad.rumble(0.3, 0.9, 0.09)
+	Game.deed("parry")
+	Fx.burst(20, global_position + Vector3(sin(yaw) * 0.7, 1.3, cos(yaw) * 0.7), 6.0, Color("fff0c0"), 0.4, 0.2)
+	Fx.number("Parried!", global_position + Vector3(0, 2.2, 0), "crit")
+	Fx.hold(0.12)
+	Fx.shake_by(0.15)
+
+
+func _fall(killer: String) -> void:
+	Game.hp = 0.0
+	dead = true
+	blocking = false
+	_holding = false
+	lock_on = null
+	start("dead", 99.0, 99.0)
+	Sound.play(&"death", global_position)
+	if body.has_method("die"):
+		body.die(&"stay")
+	fell.emit(killer)
+
+
+## On their feet again: rested, where the world put them.
+func stand_up() -> void:
+	dead = false
+	downed = false
+	action = ""
+	_state_shown = ""
+	Game.hp = max_hp
+	stamina = max_stamina
+	mana = max_mana
+	hunger = maxf(hunger, 50.0)
+	_knock = Vector2.ZERO
+	_safe = 1.0
+	if body.has_method("renew"):
+		body.renew()
+	woke.emit()
+
+
+# ------------------------------------------------------------------ every step
+
+func _stick() -> Vector2:
+	return Input.get_vector("move_left", "move_right", "move_forward", "move_back") if controls and not dead and not downed else Vector2.ZERO
 
 
 func _physics_process(dt: float) -> void:
-	clock += dt
-	fighting = maxf(0.0, fighting - dt)
-	safe = maxf(0.0, safe - dt)
-	_tired = maxf(0.0, _tired - dt)
-	_whole = maxf(0.0, _whole - dt)
-	var live := controls and hp > 0.0
-	var stick := Pad.move() if live else Vector2.ZERO
-	if live:
-		_look_about(dt)
-	sight.follow(dt)
-	arms.step(dt, live)
-	_guard(live and Pad.held("block"), dt)
-	_run(live, stick)
-	_move(from_stick(stick).normalized() if stick.length() > 0.08 else Vector3.ZERO, minf(1.0, stick.length()), dt)
-	_turn_body(dt)
-	_recover(dt)
-	view.step(dt)
-	body.rotation.y = lerp_angle(body.rotation.y, facing, 1.0 - exp(-22.0 * dt))
-	figure.pose(dt)
-
-
-func _look_about(dt: float) -> void:
-	var turn := Pad.look(aiming or blocking)
-	if turn != Vector2.ZERO:
-		view.idle = 0.0
-		look(-turn.x * LOOK_SPEED * dt, turn.y * LOOK_SPEED * 0.62 * dt)
-	elif aiming and arms.pressing:
-		sight.assist(dt)
-
-
-func _guard(on: bool, dt: float) -> void:
-	aiming = on and family() == "bow" and arms.action != "dodge" and not riding
-	on = on and family() != "bow" and arms.yields() and not riding
-	if on and arms.action != "":
-		arms.give_way() # a guard goes up over a charge, or a swing whose blow is spent
-	if on and not blocking:
-		var foe := sight.soft(going())
-		if foe:
-			turn_to_place(foe.global_position)
-		elif first_person:
-			turn_to(heading)
-	block_time = block_time + dt if on and blocking else 0.0
-	blocking = on
-
-
-## L3 starts a run and it lasts until the stick comes back; or the rim of the stick runs, if the player likes it so.
-func _run(live: bool, stick: Vector2) -> void:
-	var lean := stick.length()
-	if Settings.on("hold_sprint") or Pad.method == "keys":
-		running = live and Pad.held("sprint")
-	if lean < 0.3 or not live:
-		running = false
-	if Settings.on("edge_run") and live and lock_on == null:
-		running = running or lean > RIM
-		if lean <= RIM and not Pad.held("sprint"):
-			running = false
-
-
-func _move(want: Vector3, lean: float, dt: float) -> void:
-	var ground := is_on_floor()
-	var a := arms.action
-	var pace := 0.0
-	var spent := fighting > 0.0 and stamina <= 5.0
-	var run := running and a == "" and not blocking and not aiming and not spent
-	if riding:
-		pace = steed.pace(lean, (running or lean > RIM) and not spent)
-		if pace > GameData.sprint_speed * 1.2 and fighting > 0.0:
-			spend(steed.tires() * dt, 0.4)
-	elif want != Vector3.ZERO and a != "dodge":
-		pace = GameData.sprint_speed if run else GameData.walk_speed * minf(1.0, lean * 1.25)
-		match a:
-			"": pass
-			"charge": pace *= 0.35
-			"cast", "hurt", "work": pace *= 0.3
-			_: pace *= 0.35 if arms.part() > 0.7 else 0.12
-		if blocking or aiming:
-			pace = minf(pace, 2.0)
-		if techniques:
-			pace *= techniques.speed_mul()
-		if Game.world and Game.world.water_at(global_position.x, global_position.z) - global_position.y > 0.3:
-			pace *= 0.7
-		if run and fighting > 0.0:
-			spend(RUN_COST * (1.0 - marks.share("sprint")) * dt, 0.4)
-	var way := ahead() if riding and pace > 0.0 else want
-	# quick to start and quicker to stop; in the air there is little to push against
-	_go = _go.lerp(way * pace, 1.0 - exp(-dt * ((10.0 if pace > 0.0 else 14.0) if ground else 2.5)))
-	if a == "dodge":
-		_go = _dodge_dir * DODGE_SPEED * (1.0 - arms.part() * 0.55)
-	velocity.x = _go.x + _push.x
-	velocity.z = _go.z + _push.z
-	_push *= exp(-dt * 9.0)
-	if not ground:
-		_falling = maxf(_falling, -velocity.y)
-	velocity.y = 0.0 if ground and velocity.y <= 0.0 else velocity.y - GRAVITY * dt
-	if ground and is_on_wall() and lean > 0.3 and a in ["", "dodge"]:
-		_vault(way)
-	move_and_slide()
-	if is_on_wall():
-		_go = Vector3(velocity.x, 0, velocity.z)
-	if is_on_floor() and not ground:
-		_land()
-	if global_position.y < -20.0:
-		global_position = home
-		velocity = Vector3.ZERO
-		_go = Vector3.ZERO
-
-
-func _land() -> void:
-	if _falling > 5.0:
-		feel.land(_falling)
-		if _falling > 12.0 and arms.action != "hurt":
-			arms.drop()
-			arms.start("hurt", 0.3)
-	_falling = 0.0
-
-
-## Something low ahead with room above it: hop onto it, or over it, no higher than it needs.
-func _vault(dir: Vector3) -> void:
-	if dir == Vector3.ZERO or get_wall_normal().dot(dir) > -0.3:
+	if Land.travelling:
 		return
-	for high: float in [0.45, 0.8, FOOT_LIFT]:
-		var up := Vector3.UP * high
-		if test_move(global_transform, up):
-			return
-		if not test_move(global_transform.translated(up), dir * 0.5):
-			velocity.y = sqrt(2.0 * GRAVITY * (high + 0.1))
-			_go = dir * maxf(3.0, _go.length())
-			return
-
-
-func _turn_body(dt: float) -> void:
-	var a := arms.action
-	var foe := lock_on
-	if first_person and not riding:
-		facing = heading
-	elif riding:
-		var stick := Pad.move()
-		if stick.length() > 0.1:
-			var to := from_stick(stick)
-			facing = rotate_toward(facing, atan2(to.x, to.z), steed.turn_rate() * dt)
-	elif aiming or (family() == "bow" and a == "charge"):
-		facing = rotate_toward(facing, heading, 20.0 * dt)
-	elif foe and not (running and a == "") and a not in ["dodge", "hurt"]:
-		facing = rotate_toward(facing, atan2(foe.global_position.x - global_position.x, foe.global_position.z - global_position.z), TURN * dt)
-	elif a in ["", "charge", "cast"] and not blocking:
-		if Vector2(_go.x, _go.z).length() > 0.3:
-			facing = rotate_toward(facing, atan2(_go.x, _go.z), TURN * dt)
-	elif arms.swinging() and not arms.landed or blocking:
-		# a swing or a guard can still be leaned a little toward where the stick points
-		if Pad.move().length() > 0.3:
-			facing = rotate_toward(facing, going(), 2.5 * dt)
-
-
-func _recover(dt: float) -> void:
-	var fed := _fed()
-	if _tired <= 0.0 and not (running and fighting > 0.0):
-		stamina = minf(max_stamina(), stamina + (10.0 if blocking else 32.0) * fed.x * dt)
-	if fighting <= 0.0 and _whole <= 0.0 and hp > 0.0 and hp < max_hp():
-		hp = minf(max_hp(), hp + 2.0 * fed.y * dt)
-
-
-## What a full or an empty belly does to breath (x) and to closing wounds (y).
-func _fed() -> Vector2:
-	var food := float(Game.view.get("food", 100.0))
-	if food >= 75.0:
-		return Vector2(1.1, 1.5)
-	if food >= 40.0:
-		return Vector2.ONE
-	return Vector2(0.85, 0.5) if food >= 15.0 else Vector2(0.7, 0.0)
-
-
-## Rolls away, or steps if a dagger is held: the way the stick leans, or straight back.
-func dodge() -> bool:
-	if riding or not arms.open() and arms.action != "hurt":
-		return false
-	if stamina < DODGE_LEAST:
-		Game.say("Out of breath", "plain", 1.2)
-		return false
-	var stick := Pad.move()
-	_dodge_dir = from_stick(stick).normalized() if stick.length() > 0.2 else -ahead()
-	var quick: Dictionary = Moves.table().quickstep
-	var dagger := family() == "dagger"
-	spend(DODGE_COST * (float(quick.staminaMul) if dagger else 1.0) * (1.0 - marks.share("roll")), 0.6)
-	var held := arms.pressing
-	arms.drop()
-	arms.pressing = held
-	arms.start("dodge", float(quick.duration) if dagger else DODGE_TIME)
-	safe = maxf(safe, float(quick.iframe) if dagger else DODGE_SAFE)
-	blocking = false
-	if stick.length() > 0.2 and lock_on == null and not first_person and not dagger:
-		turn_to(atan2(_dodge_dir.x, _dodge_dir.z))
-	return true
-
-
-## A lean of the stick (x right, y forward) as a way in the world, seen from the camera.
-func from_stick(v: Vector2) -> Vector3:
-	return forward() * v.y + Vector3(-cos(heading), 0, sin(heading)) * v.x
-
-
-## Knocked, or carried by its own blow, metres a second at first.
-func push(v: Vector3) -> void:
-	_push += v
-
-
-func max_hp() -> float:
-	return float(Game.view.get("max_hp", 100))
-
-
-func max_stamina() -> float:
-	return float(Game.view.get("max_stamina", 100))
-
-
-func max_breath() -> float:
-	return 30.0 + 2.0 * (Game.level() - 1)
-
-
-func dodging() -> bool:
-	return arms.action == "dodge" and safe > 0.0
-
-
-## Draws done, the string goes: an arrow along the view.
-func loose(slot: String) -> void:
-	var w := weapon()
-	var m := Moves.of("bow", slot)
-	var reach := float(w.range) + float(m.reach)
-	var from := eye() + ahead() * 0.5 + Vector3.DOWN * 0.2
-	(Pool.take("arrow") as Shot).loose(from, sight.line(from, reach), float(Moves.table().arrowSpeed), reach, 0.28, 2 if slot == "heavy" else 1, _arrow_met.bind(slot, float(m.dmgMul)))
-	Pad.rumble(0.15, 0.55, 0.09)
-	feel.kick(0.05)
-
-
-func _arrow_met(foe: Node3D, slot: String, chain: float) -> void:
-	if foe:
-		arms.shot(foe, chain * marks.bonus("bow"), slot)
-		marks.note("arrow")
-
-
-func rock_ahead() -> Dictionary:
-	var from := camera.global_position
-	# from the eye, not the shoulder camera: rock behind the hero is never in reach
-	var eye := global_position + Vector3.UP * 1.6
-	var far := from.distance_to(eye) + GameData.reach
-	var q := PhysicsRayQueryParameters3D.create(from, from + aim() * far, 3, [get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or not (hit.collider as CollisionObject3D).get_collision_layer_value(2):
-		return {}
-	return hit if eye.distance_to(hit.position) <= GameData.reach else {}
-
-
-func mine(where: Vector3, normal: Vector3) -> Dictionary:
-	# a little into the rock, so the bite is out of the wall and not out of the air in front
-	var at := where - normal * 0.3
-	var tier := int(weapon().tier)
-	var mat := site.field.material_near(site.to_local(where - normal * 0.15))
-	var r := site.dig_at(at, DIG_RADIUS, tier)
-	# softer rock at the edge of the bite may still give, so it is what was aimed at that decides
-	if DigField.bite(mat, tier) <= 0.0:
-		Game.say("The rock here goes no deeper." if mat == DigField.BEDROCK else "Your pick skates off the %s. It wants a better one." % DigField.ORE[mat])
-	if not r.drops.is_empty():
-		var got: Dictionary = Game.realm.ask(Game.member, "gather", {"drops": r.drops})
-		Game.refresh("bag")
-		if not got.get("left", {}).is_empty():
-			Game.say("Your pack is full.")
-	mined.emit(r, where)
-	Events.mined.emit(r, where)
-	return r
-
-
-## A blow coming in. Returns "dodge", "parry", "block" or "hit".
-func take_hit(damage: int, from: Vector3) -> String:
-	if hp <= 0.0:
-		return "dodge"
-	if safe > 0.0:
-		# one roll counts once, however many blades it passes through
-		if arms.action == "dodge" and clock > _rolled:
-			_rolled = clock + 0.6
-			marks.note("dodge")
-			feel.clean_roll()
-			Events.hero_struck.emit(0, "dodge", from)
-		return "dodge"
-	fighting = 4.0
-	var t := Moves.table()
-	var guarded := blocking and CombatRules.in_arc(global_position, ahead(), from, 99.0, 1.75)
-	if guarded and block_time <= CombatRules.PARRY_WINDOW + marks.share("parry"):
-		_parried(from)
-		return "parry"
-	var n := damage
-	var how := "hit"
-	if guarded:
-		var shield := not Game.equipped("off").is_empty()
-		var bare: Dictionary = t.greatBlock if family() == "greatsword" else t.bareBlock
-		spend(damage * (0.9 if shield else float(bare.stam)), 0.8)
-		if stamina > 0.0:
-			how = "block"
-			n = CombatRules.strike(damage, false, 1.0, true, true) if shield else maxi(1, roundi(damage * float(bare.cut)))
+	_clock += dt
+	_time(dt)
+	var stick := _stick()
+	stick.y = -stick.y
+	var lean := minf(1.0, stick.length())
+	var f := Vector2(sin(cam_yaw), cos(cam_yaw))
+	var way := (f * stick.y + Vector2(-f.y, f.x) * stick.x).normalized()
+	var can_move := true
+	var pace := 1.0
+	if action != "":
+		at += dt
+		var k := at / dur
+		match action:
+			"dodge":
+				can_move = false
+			"charge":
+				pace = 0.35
+			"gather", "hurt", "dead":
+				can_move = false
+			"cast":
+				pace = 0.3
+			_:
+				can_move = k > 0.7
+				pace = 0.35
+				if not _done and at >= dur * _lands * 0.95:
+					_knock += Vector2(sin(yaw), cos(yaw)) * (2.4 if action == "heavy" else 1.5)
+		if not _done and at >= dur * _lands:
+			_done = true
+			if action in SWINGS:
+				_land_swing()
+			elif action == "cast":
+				_loose_ember()
+			elif work.is_valid():
+				var then := work
+				work = Callable()
+				then.call()
+		if action != "dead" and action != "" and at >= dur:
+			var light := action.begins_with("light")
+			action = ""
+			if light:
+				_combo_t = 0.45
+				if _queued:
+					_queued = false
+					attack(false)
+	if _call > 0.0:
+		_call -= dt
+		if _call <= 0.0:
+			_mount()
+	var fighting := combat > 0.0
+	var run := lean > 0.92 and lock_on == null or Pad.held("sprint")
+	sprinting = run and not riding and (not fighting or stamina > 5.0) and action == "" and not blocking and lean > 0.3 and controls
+	var gallop := run and riding and (not fighting or stamina > 5.0)
+	var want := 0.0
+	if can_move and lean > 0.08:
+		if riding:
+			want = 10.8 if gallop else 7.6 * lean
 		else:
-			how = "break"
-			blocking = false
-			Game.say("Guard broken", "bad", 1.5)
-	# a greatsword's great blow, once begun, is not turned aside
-	var set_on := family() == "greatsword" and arms.action == "heavy" and arms.part() >= float(t.hyper.from)
-	n = maxi(1, roundi(n * (float(t.hyper.damage) if set_on else 1.0) * (1.0 - marks.share("guard")) * (1.0 - _armour())))
-	if techniques:
-		n = techniques.last_stand(hp, n)
-	hp = maxf(0.0, hp - n)
-	_whole = 6.0
-	if not set_on:
-		push((global_position - from).slide(Vector3.UP).normalized() * (1.5 if how == "block" else 4.0))
-	if hp <= 0.0:
-		arms.drop()
-	elif how == "break":
-		arms.drop()
-		arms.start("hurt", float(t.riposte.guardBreak))
-	elif how == "hit" and arms.action in ["", "charge", "work"]:
-		arms.drop()
-		arms.start("hurt", 0.35)
-	if how == "block":
-		Pad.rumble(0.35, 0.3, 0.1)
-		feel.blow(0.2, global_position, 0.0, 0.05)
+			want = (GameData.sprint_speed if sprinting else GameData.walk_speed * minf(1.0, lean * 1.25)) * pace * (1.2 if _slip > _clock else 1.0)
+		if blocking:
+			want = minf(want, 2.0)
+		if Land.water_at(global_position.x, global_position.z) > 0.3:
+			want *= 0.7
+		if outfit.loads > GameData.load_limit:
+			want *= 0.76
+	if fighting and want > 0.0 and (sprinting or gallop):
+		stamina = maxf(0.0, stamina - (11.0 * (1.0 - growth.mark("sprint")) if sprinting else 6.0) * dt)
+		_tired = 0.4
+	velocity = velocity.lerp(way * want, 1.0 - exp(-dt * (10.0 if want > 0.0 else 14.0)))
+	_walk(dt)
+	_turn(dt)
+	_mend(dt)
+	_fly_bolts(dt)
+	_step_sounds(dt)
+	_tell()
+
+
+func _time(dt: float) -> void:
+	_safe = maxf(0.0, _safe - dt)
+	_combo_t = maxf(0.0, _combo_t - dt)
+	_ember_wait = maxf(0.0, _ember_wait - dt)
+	_tired = maxf(0.0, _tired - dt)
+	_rest = maxf(0.0, _rest - dt)
+	_oath = maxf(0.0, _oath - dt)
+	combat = maxf(0.0, combat - dt)
+	for foe in Foes.all:
+		if foe.victim == self and foe.state in [Foe.CHASE, Foe.TELL, Foe.ACTIVE]:
+			combat = maxf(combat, 1.0)
+			break
+	if blocking:
+		_block_t += dt
+	if _holding:
+		_hold += dt
+		if _hold > 0.25 and action == "" and controls:
+			start("charge", 99.0, 99.0)
+
+
+func _walk(dt: float) -> void:
+	var p := global_position
+	var go := (velocity + _knock) * dt
+	if action == "dodge":
+		go = _dodge * 9.0 * (1.0 - at / dur * 0.55) * dt
+	_knock *= exp(-dt * 9.0)
+	var to := Vector2(p.x, p.z) + go
+	if Land.barred(to.x, to.y):
+		to = Vector2(p.x, p.z)
+	to = Land.push_out(to.x, to.y, RADIUS, p.y)
+	var b: Dictionary = Zones.def(Land.zone).get("bounds", {})
+	if b:
+		var edge := 0.5 if Zones.def(Land.zone).get("indoor", false) else 6.0
+		to.x = clampf(to.x, float(b.minX) + edge, float(b.maxX) - edge)
+		to.y = clampf(to.y, float(b.minZ) + edge, float(b.maxZ) - edge)
+	var ground := Land.floor_at(to.x, to.y, p.y)
+	# a ledge higher than a step is a wall, unless we are above it
+	if ground > p.y + STEP_UP:
+		var slid := Vector2(p.x, to.y)
+		if Land.floor_at(slid.x, slid.y, p.y) > p.y + STEP_UP:
+			slid = Vector2(to.x, p.z)
+			if Land.floor_at(slid.x, slid.y, p.y) > p.y + STEP_UP:
+				slid = Vector2(p.x, p.z)
+		to = slid
+		ground = Land.floor_at(to.x, to.y, p.y)
+	var y := p.y
+	if grounded and rise <= 0.0 and ground > y - STEP_UP:
+		y = ground
 	else:
-		Pad.rumble(minf(1.0, 0.35 + n * 0.02), 0.4, 0.16)
-		feel.blow(minf(1.0, 0.4 + n * 0.02), global_position, 0.0, 0.18 + n * 0.01)
-	hurt.emit(n, how)
-	Events.hero_struck.emit(n, how, from)
-	if hp <= 0.0:
+		rise -= GRAVITY * dt
+		y += rise * dt
+		grounded = y <= ground
+		if grounded:
+			y = ground
+			rise = 0.0
+	global_position = Vector3(to.x, y, to.y)
+	velocity_flat = Vector3(velocity.x, 0, velocity.y)
+
+
+func _turn(dt: float) -> void:
+	var free := action in ["", "charge", "cast"]
+	var held := lock_on != null and not riding and not sprinting and free
+	if first_person and not riding and not held and action in ["", "charge"]:
+		yaw = cam_yaw
+	elif held:
+		yaw = rotate_toward(yaw, atan2(lock_on.global_position.x - global_position.x, lock_on.global_position.z - global_position.z), dt * 12.0)
+	elif velocity.length() > 0.3 and free:
+		yaw = rotate_toward(yaw, atan2(velocity.x, velocity.y), dt * (5.5 if riding else 12.0))
+
+
+func _mend(dt: float) -> void:
+	var rules: Dictionary = GameData.table("hunger")["hunger"]
+	var state := "well_fed" if hunger >= 75.0 else "satisfied" if hunger >= 40.0 else "hungry" if hunger >= 15.0 else "starving"
+	var fed: Dictionary = rules["EFFECTS"][state]
+	if _tired <= 0.0 and not (sprinting and combat > 0.0):
+		stamina = minf(max_stamina, stamina + (10.0 if blocking else 32.0) * dt * (1.25 if outfit.whole_set("hound") else 1.0) * outfit.regen * growth.regen * float(fed["stamRegen"]))
+	if max_mana > 0.0:
+		mana = minf(max_mana, mana + (1.2 if combat > 0.0 else 3.0) * dt)
+	if dead or downed:
+		return
+	if combat <= 0.0 and _rest <= 0.0 and Game.hp < max_hp:
+		Game.hp = minf(max_hp, Game.hp + 2.0 * float(fed["hpRegen"]) * dt)
+	if controls:
+		hunger = maxf(0.0, hunger - float(rules["HUNGER_DRAIN"]) / 60.0 * (float(rules["HUNGER_COMBAT"]) if combat > 0.0 else 1.0) * dt)
+	if float(fed["bleed"]) > 0.0 and Game.hp > ceilf(max_hp * 0.25):
+		Game.hp -= float(fed["bleed"]) * dt
+
+
+func _step_sounds(dt: float) -> void:
+	var v := velocity.length()
+	_bob += v * dt
+	if not grounded or v < 1.0 or riding or action == "dodge":
+		return
+	var long := 1.6 if sprinting else 1.15
+	_stride += v * dt / long
+	if int(_stride) != _foot:
+		_foot = int(_stride)
+		Sound.step(str(Land.surface_at(global_position.x, global_position.z)), global_position, sprinting)
+		if sprinting and randf() < 0.5 and not first_person:
+			Fx.burst(1, global_position + Vector3(0, 0.1, 0), 0.4, Color("9a8a70", 0.35), 0.7, 0.35, 0.5, 0.0)
+
+
+func _tell() -> void:
+	Game.zone = Land.zone if Land.zone else Game.zone
+	Game.place = global_position
+	Game.yaw = yaw
+
+
+# ------------------------------------------------------------------ the view
+
+func _process(dt: float) -> void:
+	if controls and not dead:
+		var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		if turn != Vector2.ZERO:
+			var m := turn.length()
+			turn *= 0.35 + 0.65 * m * m
+			var slow := Settings.part("aim_speed") if blocking else 1.0
+			if lock_on and absf(turn.x) > 0.8:
+				_flick(turn.x > 0.0)
+			look(-turn.x * 2.9 * slow * dt, turn.y * 1.7 * slow * dt)
+		else:
+			_flicked = false
+	if body.has_method("wear"):
+		_pose()
+	else:
+		body.rotation.y = yaw
+	if not camera_free:
+		_view(dt)
+	_show_ring()
+	Sound.listen(camera.global_position, -camera.global_basis.z)
+
+
+var _flicked := false
+
+
+func _flick(right: bool) -> void:
+	if not _flicked:
+		_flicked = true
+		switch_lock(right)
+
+
+## The body's clip, told to it only when it changes.
+func _pose() -> void:
+	body.rotation.y = yaw
+	if dead:
+		return
+	var v := velocity.length()
+	var back := velocity.dot(Vector2(sin(yaw), cos(yaw))) < -0.2 * v and v > 0.3
+	if riding and _steed:
+		_steed.rotation.y = yaw
+		_steed.set_move(v)
+		body.position.y = 0.92
+		body.set_move(0.0)
+		body.stance = &"ride"
+		return
+	body.set_move(-v if back else v)
+	body.stance = &"block" if blocking and action == "" else &"idle_combat" if combat > 0.0 else &"idle"
+	var key := action + str(_combo) + str(_clock - at if action else 0.0).left(8)
+	if key == _state_shown:
+		return
+	_state_shown = key
+	match action:
+		"":
+			body.stop()
+		"dodge":
+			body.play_for(&"dodge", dur)
+		"hurt":
+			body.play_for(&"guard_break" if dur > 0.5 else &"hurt", dur)
+		"charge", "gather", "cast":
+			body.play_for(StringName(action), dur if action != "charge" else 0.4)
+		_:
+			body.play_for(StringName(action), dur)
+
+
+func _view(dt: float) -> void:
+	_hold_view(dt)
+	var fov: float = Settings.value("fov")
+	camera.near = 0.045 if first_person else 0.15
+	camera.fov = lerpf(camera.fov, (fov if first_person else fov - 8.0) + (3.0 if sprinting else 0.0), 1.0 - exp(-dt * 12.0))
+	if first_person:
+		var sway := minf(1.0, velocity.length() / 4.0) * sin(_bob * 2.6) * 0.026 * Settings.part("shake")
+		camera.global_position = global_position + Vector3(0, (2.4 if riding else 1.62) + sway, 0)
+		camera.global_basis = Basis.from_euler(Vector3(-cam_pitch + minf(0.025, Fx.shake * 0.08), PI + cam_yaw, 0))
+		return
+	_look_t += dt
+	# the view drifts round behind a hero who runs with the stick alone
+	if _look_t > 1.6 and velocity.length() > 0.5 and action == "" and lock_on == null:
+		var off := angle_difference(cam_yaw, atan2(velocity.x, velocity.y))
+		if absf(off) < 2.6:
+			cam_yaw += off * minf(1.0, dt * 0.9)
+	if _look_t > 2.5 and cam_pitch < 0.22:
+		cam_pitch += (0.3 - cam_pitch) * minf(1.0, dt * 1.2)
+	var indoor: bool = Zones.def(Land.zone).get("indoor", false)
+	var far := 7.4 if lock_on and lock_on.height > 2.5 else 5.4 if indoor else 5.8
+	_dist += (far - _dist) * minf(1.0, dt * 2.0)
+	var from := global_position + Vector3(0, 2.4 if riding else 1.55, 0)
+	var back := Vector3(-sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), -cos(cam_yaw) * cos(cam_pitch))
+	var side := Vector3(-cos(cam_yaw), 0, sin(cam_yaw)) * 0.45
+	var d := _dist
+	var s := 0.6
+	while s <= _dist:
+		var p := from + back * s
+		if Land.solid(p.x, p.z, 0.22, p.y) or Land.floor_at(p.x, p.z, p.y) > p.y + 0.2:
+			d = maxf(0.6, s - 0.35)
+			break
+		s += 0.3
+	var at_ := from + back * d + side * minf(1.0, d / 3.0)
+	at_.y = maxf(at_.y, Land.floor_at(at_.x, at_.z, at_.y) + 0.5)
+	if data_roof(at_) > 0.5:
+		at_.y = minf(at_.y, data_roof(at_) + Land.floor_at(at_.x, at_.z) - 0.3)
+	_cam_at = at_ if _snap else _cam_at.lerp(at_, 1.0 - exp(-dt * 10.0))
+	_snap = false
+	var jolt := Vector3(randf() - 0.5, randf() - 0.5, 0) * Fx.shake * 0.6 if Fx.shake > 0.0 else Vector3.ZERO
+	camera.global_position = _cam_at + jolt
+	var look_to := from + side * 0.9
+	if camera.global_position.distance_squared_to(look_to) > 0.01:
+		camera.look_at(look_to)
+	body.visible = d > 1.0
+
+
+func data_roof(p: Vector3) -> float:
+	return Land.data.cover_at(p.x, p.z) if Land.data and Zones.def(Land.zone).get("indoor", false) else 0.0
+
+
+## Keeps the view on the foe that is held, and lets go when it falls or is left behind.
+func _hold_view(dt: float) -> void:
+	if lock_on == null:
+		return
+	if not is_instance_valid(lock_on) or not lock_on.open() or lock_on.global_position.distance_to(global_position) > LOCK_RANGE + 4.0 or dead:
+		var fallen := is_instance_valid(lock_on) and not lock_on.alive
 		lock_on = null
-		died.emit()
-	return how
+		if fallen and not dead:
+			var next := lock_candidates()
+			if next and next[0].global_position.distance_to(global_position) < 9.0:
+				lock_on = next[0]
+		return
+	var to := lock_on.global_position - global_position
+	cam_yaw += angle_difference(cam_yaw, atan2(to.x, to.z)) * minf(1.0, dt * 5.0)
+	var tilt := atan2(1.62 - to.y - minf(1.6, lock_on.height * 0.6), maxf(0.4, Vector2(to.x, to.z).length())) if first_person else 0.3
+	cam_pitch += (tilt - cam_pitch) * minf(1.0, dt * (5.0 if first_person else 2.0))
+	_look_t = 0.0
 
 
-func _parried(from: Vector3) -> void:
-	arms.riposte_until = clock + (3.0 if weapon().id == "wpn_finlay_longsword" else float(Moves.table().riposte.window))
-	Pad.rumble(0.3, 0.9, 0.09)
-	feel.blow(0.7, eye() + ahead() * 0.7, 0.12, 0.15)
-	marks.note("parry")
-	hurt.emit(0, "parry")
-	Events.hero_struck.emit(0, "parry", from)
+func _show_ring() -> void:
+	if lock_on == null:
+		if _ring:
+			Fx.free_mark(_ring)
+			_ring = null
+		return
+	if _ring == null:
+		_ring = Fx.mark()
+	Fx.show_mark(_ring, 4, lock_on.global_position, 0.0, lock_on.radius + 0.55, 0.6, 0.0, Color("ff6a3a", 0.9))
 
 
-## The next main-hand item after the one held: a weapon if a pick is held, else a pick.
-func swap() -> void:
-	_next_main(1, func(d: Dictionary) -> bool: return (d.family == "pick") != holding_pick(), Game.items().size())
-
-
-func step_hotbar(way: int) -> void:
-	_next_main(way, func(_d: Dictionary) -> bool: return true, mini(Inventory.HOTBAR, Game.items().size()))
-
-
-func _next_main(way: int, want: Callable, n: int) -> void:
-	var all := Game.items()
-	var at := 0
-	for i in n:
-		if all[i].equipped and GameData.item(all[i].def).get("slot", "") == "main":
-			at = i
-	for k in range(1, n + 1):
-		var i := posmod(at + way * k, n)
-		var d := GameData.item(all[i].def)
-		if d.get("slot", "") == "main" and not all[i].equipped and want.call(d):
-			Game.ask("equip", {"uid": all[i].uid})
-			return
-
-
-func heal() -> bool:
-	if hp >= max_hp():
-		return false
-	for s: Dictionary in Game.items():
-		var d := GameData.item(s.def)
-		if d.get("kind", "") == "consumable" and d.heal > 0:
-			return use(s.uid)
-	Game.say("Nothing to heal with.")
-	return false
-
-
-## Eats, drinks or binds one of a stack.
-func use(uid: String) -> bool:
-	Game.realm.ask(Game.member, "save_health", {"hp": hp})
-	var r: Dictionary = Game.realm.ask(Game.member, "use", {"uid": uid})
-	if r.has("error"):
-		Game.say(r.error)
-		return false
-	hp = float(r.get("hp", hp))
-	Game.refresh("bag")
-	return true
-
-
-## One blow at a tree, a stone or a bush, this many seconds long. What it yields is the world's business.
-func work_swing(seconds: float) -> void:
-	if arms.open():
-		var held := arms.pressing
-		arms.drop()
-		arms.pressing = held
-		arms.start("work", seconds, 0.5, func() -> void:
-			Pad.rumble(0.35, 0.3, 0.07)
-			feel.kick(0.06))
-
-
-func toggle_lock() -> void:
-	sight.toggle()
-
-
-func revive() -> void:
-	hp = max_hp()
-	stamina = max_stamina()
-	breath = max_breath()
-	arms.drop()
-	fighting = 0.0
-	velocity = Vector3.ZERO
-	_go = Vector3.ZERO
-	_push = Vector3.ZERO
-	global_position = home
-	view.snap()
-
-
-func weapon() -> Dictionary:
-	var w := Game.equipped("main")
-	return w if not w.is_empty() else GameData.item("wpn_fists")
-
-
-func spend(n: float, wait: float) -> void:
-	stamina = maxf(0.0, stamina - n)
-	_tired = maxf(_tired, wait)
-
-
-## The share of a blow that armour takes: sixty defence halves it.
-func _armour() -> float:
-	var n := 0.0
-	for slot: String in ["head", "chest", "hands", "legs", "feet"]:
-		n += float(Game.equipped(slot).get("defence", 0))
-	return n / (n + 60.0)
-
-
-func _show_held() -> void:
-	var main := Game.equipped("main")
-	var off := Game.equipped("off")
-	var now := [main.get("id", ""), off.get("id", "")]
-	if now != _held:
-		_held = now
-		arms.changed()
-		figure.wear(main, off)
-
-
-func to_data() -> Dictionary:
-	return {"pos": [global_position.x, global_position.y, global_position.z], "heading": heading, "hp": hp, "first": first_person, "breath": breath}
-
-
-func from_data(d: Dictionary) -> void:
-	var p: Array = d.get("pos", [])
-	if p.size() == 3:
-		global_position = Vector3(p[0], p[1], p[2])
-	heading = float(d.get("heading", 0.0))
-	turn_to(heading)
-	look(0, 0)
-	hp = clampf(float(d.get("hp", 100.0)), 1.0, max_hp())
-	_whole = 6.0
-	stamina = max_stamina()
-	breath = clampf(float(d.get("breath", max_breath())), 0.0, max_breath())
-	set_first_person(bool(d.get("first", false)))
+func _exit_tree() -> void:
+	super()
+	if _ring:
+		Fx.free_mark(_ring)

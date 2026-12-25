@@ -10,18 +10,18 @@ func test_villagers_stand_walk_and_keep_hours() -> void:
 		check(people.villager(id) != null, id + " is in Hearthfen")
 	var bramble: Villager = people.villager("bramble")
 	var from := bramble.position
-	Game.hero.global_position = from + Vector3(4, 0.1, 0)
+	Play.hero.global_position = from + Vector3(4, 0.1, 0)
 	await frames(900)
 	check(bramble.position.distance_to(from) > 3.0, "the captain walks his rounds (%.1f m)" % bramble.position.distance_to(from))
 	var mara: Villager = people.villager("mara")
-	Game.hour = 19.0
+	Play.hour = 19.0
 	await frames(120)
 	same(mara.doing, "supper", "evening is supper")
-	Game.hour = 22.0
+	Play.hour = 22.0
 	await frames(2400)
 	same(mara.doing, "home", "night is home")
 	check(mara.indoors and not mara.visible, "Mara is indoors by night")
-	Game.hour = 9.0
+	Play.hour = 9.0
 	await frames(120)
 	check(mara.visible and mara.doing == "work", "and out again in the morning")
 	await stop(m)
@@ -48,19 +48,19 @@ func test_talk_and_answer_with_the_stick() -> void:
 	var people := _people(m)
 	var sera: Villager = people.villager("sera")
 	await _go_to(sera)
-	same(Game.prompt, "Talk to Sera", "the prompt names her")
+	same(Play.prompt, "Talk to Sera", "the prompt names her")
 	await tap(JOY_BUTTON_X)
 	check(people.panel.open and Pad.mode == "menu", "X opens the talk")
 	same(people.panel.speaker, "Sera", "she speaks")
 	check(people.panel.asking() and people.panel.choices.size() == 3, "and offers three answers")
-	var heading := Game.hero.heading
+	var heading := Play.hero.heading
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	same(people.panel.at, 1, "D-pad moves the mark")
 	await tap(JOY_BUTTON_A)
 	check(people.panel.line.begins_with("After dark"), "A takes the answer: %s" % people.panel.line)
 	await tap(JOY_BUTTON_B)
 	check(not people.panel.open and Pad.mode == "play", "B leaves")
-	check(absf(wrapf(heading - Game.hero.heading, -PI, PI)) < PI, "the camera stayed sane")
+	check(absf(wrapf(heading - Play.hero.heading, -PI, PI)) < PI, "the camera stayed sane")
 	await stop(m)
 
 
@@ -73,12 +73,12 @@ func test_penn_tanic_and_mara_from_offer_to_pay() -> void:
 	# Tanic: the talk, then the knife the hero already carries
 	await _talk(people.villager("tanic"))
 	await _hear_out(people)
-	check(Game.has_flag("talked"), "Tanic has been spoken to")
+	check(Play.has_flag("talked"), "Tanic has been spoken to")
 	await frames(40)
 	await _talk(people.villager("tanic"))
 	await _hear_out(people)
 	await frames(40)
-	check(Game.has_flag("ember") and quests.is_done("q_bell"), "Ember learned, and The Bell Rang is done")
+	check(Play.has_flag("ember") and quests.is_done("q_bell"), "Ember learned, and The Bell Rang is done")
 	# Old Penn: four fibre
 	await _talk(people.villager("penn"))
 	await _hear_out(people)
@@ -95,8 +95,8 @@ func test_penn_tanic_and_mara_from_offer_to_pay() -> void:
 	same(count("mat_fibre"), 0, "the fibre is taken")
 	check(count("coin_crown") > crowns, "and Penn pays")
 	# Mara: copper
-	if Game.level() < 2:
-		await Game.ask("loot", {"xp": 100, "kind": "wolf", "drops": {}})
+	if Play.level() < 2:
+		await Play.ask("loot", {"xp": 100, "kind": "wolf", "drops": {}})
 	await _talk(people.villager("mara"))
 	check(people.panel.speaker == "Mara", "Mara speaks")
 	await _hear_out(people)
@@ -170,8 +170,8 @@ func test_buy_and_sell_at_corrins() -> void:
 	same(count("coin_crown"), purse + int(first.price), "at three tenths of its worth")
 	await tap(JOY_BUTTON_B)
 	check(not shop.open_now and Pad.mode == "play", "B leaves the counter")
-	Game.hero.global_position = Vector3(0, 0.1, 50)
-	var far: Dictionary = await Game.ask("buy", {"shop": "hf_corrin", "item": "cons_bandage", "n": 1})
+	Play.hero.global_position = Vector3(0, 0.1, 50)
+	var far: Dictionary = await Play.ask("buy", {"shop": "hf_corrin", "item": "cons_bandage", "n": 1})
 	same(far.get("error", ""), "Stand at the counter", "nothing is sold from across the fen")
 	await stop(m)
 
@@ -187,7 +187,7 @@ func test_bounty_board_and_the_cart() -> void:
 	var posted: Array = people.wayside.bounty.ids
 	var b: Dictionary = people.wayside._bounty(posted[0])
 	for i in int(b.n):
-		await Game.ask("loot", {"xp": 1, "kind": b.kinds[0], "drops": {}})
+		await Play.ask("loot", {"xp": 1, "kind": b.kinds[0], "drops": {}})
 	var crowns := count("coin_crown")
 	await use_at(Vector3(board.x, 0, float(board.z) - 1.4))
 	same(str(people.panel.choices[0]), "Claim: %s" % b.name, "ready to claim")
@@ -209,7 +209,7 @@ func test_bounty_board_and_the_cart() -> void:
 
 func _village() -> Main:
 	var m := await start()
-	Game.hour = 10.0
+	Play.hour = 10.0
 	await frames(10)
 	return m
 
@@ -219,9 +219,9 @@ func _people(m: Main) -> Node:
 
 
 func _go_to(v: Villager) -> void:
-	Game.hero.global_position = v.position + Vector3(0, 0.1, -1.4)
-	Game.hero.velocity = Vector3.ZERO
-	Game.hero.face(Vector3(0, 0, 1))
+	Play.hero.global_position = v.position + Vector3(0, 0.1, -1.4)
+	Play.hero.velocity = Vector3.ZERO
+	Play.hero.face(Vector3(0, 0, 1))
 	await frames(10)
 
 

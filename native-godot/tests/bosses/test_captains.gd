@@ -1,4 +1,4 @@
-extends Fighter
+extends Bout
 ## The captain's duel and the two bosses who share it. They are not in the order of the story here: a test starts them.
 
 

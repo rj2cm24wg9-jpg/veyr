@@ -27,8 +27,8 @@ func _init() -> void:
 	parry_open = 1.9
 	greeting = "Caller Cookie, button and bow, count the toys and don't be slow."
 	phase_names = ["", "Peck and call", "The coat opens.", "Cookie climbs the music box!"]
-	var peck: Dictionary = GameData.table("boss_fights").cookie.peck
-	var beam: Dictionary = GameData.table("boss_fights").cookie.beam
+	var peck: Dictionary = GameData.table("boss_moves").cookie.peck
+	var beam: Dictionary = GameData.table("boss_moves").cookie.beam
 	table = {
 		"peck": {"how": How.STRIKE, "tell": peck.tell, "lock": peck.lockAt, "turn": 4.0, "r": peck.reach, "half": peck.half, "time": 0.3, "dmg": 14, "knock": 1.8, "rest": 1.0},
 		"slide": {"how": How.RUSH, "tell": 0.75, "lock": 0.6, "turn": 5.0, "speed": 13.0, "time": 1.05, "r": 1.7, "w": 1.4, "dmg": 16, "guard": "block", "knock": 3.0, "rest": 1.0, "bump": 1.8},
@@ -125,7 +125,7 @@ func _felt(_n: int, how: String, behind: bool) -> void:
 ## The browser game sends you here with a few levels and forged gear; this one lets you walk up on the first evening, so
 ## it goes easier on somebody that green who comes alone.
 func might() -> float:
-	return 0.7 if _party == 1 and Game.level() < 3 else 1.0
+	return 0.7 if _party == 1 and Play.level() < 3 else 1.0
 
 
 func _tidy() -> void:

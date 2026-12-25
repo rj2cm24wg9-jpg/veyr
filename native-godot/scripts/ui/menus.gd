@@ -193,7 +193,7 @@ func _show(name_: String, args: Dictionary) -> void:
 	screen = name_
 	Pad.mode = "menu"
 	if stops_time:
-		get_tree().paused = not Game.online
+		get_tree().paused = not Play.online
 	_mouse(true)
 	_root.visible = true
 	node.visible = true
@@ -229,7 +229,7 @@ func _dress() -> void:
 	_title.visible = not tabbed
 	_title.text = str(node.get(&"title")) if node.get(&"title") else ""
 	_crowns.visible = tabbed
-	_crowns.text = "%d crowns" % int(Game.view.get("crowns", 0)) if Game.playing else ""
+	_crowns.text = "%d crowns" % int(Play.view.get("crowns", 0)) if Play.playing else ""
 	rehint()
 
 

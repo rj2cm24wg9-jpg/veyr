@@ -14,7 +14,7 @@ func _init() -> void:
 	speeds = [0.0, 2.4, 3.2, 3.2]
 	size = Vector2(0.75, 2.6)
 	word_height = 3.6
-	poise = GameData.table("boss_fights").poise.bram
+	poise = GameData.table("boss_moves").poise.bram
 	blows([16, 18, 22], 0.8, 0.65)
 	table.rush = {"how": How.RUSH, "tell": 0.9, "lock": 0.65, "turn": 4.0, "speed": 22.0, "time": 0.5, "r": 1.6, "w": 1.6, "dmg": 22, "guard": "block", "knock": 3.0, "rest": 0.7}
 	table.leap = {"how": How.LEAP, "tell": 0.8, "lock": 0.56, "r": 2.8, "time": 0.45, "high": 2.6, "dmg": 28, "guard": "block", "knock": 3.2, "open": 1.2, "open_word": ""}

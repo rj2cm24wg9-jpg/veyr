@@ -64,7 +64,14 @@ export class ProximityVoice {
   private failed = new Set<string>();
   private retry = new Map<string, number>();
 
-  constructor(room: Transport) { this.room = room; }
+  private iceServers: RTCIceServer[];
+
+  // Optional operator-approved STUN only. Never take a URL from a signal or room peer.
+  constructor(room: Transport, stun?: string) {
+    if (stun && !/^stun:[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(stun)) throw new Error("Invalid STUN endpoint");
+    this.room = room;
+    this.iceServers = stun ? [{ urls: stun }] : [];
+  }
 
   // Call directly from an explicit Join voice gesture. Never from room entry or a retry.
   async join() {
@@ -89,7 +96,13 @@ export class ProximityVoice {
       this.track = track;
       track.enabled = false;
       track.onended = this.interrupt;
-      if (!await resume || ctx.state !== "running" || track.readyState !== "live") throw new Error("Audio unavailable");
+      // Some embedded browsers leave resume pending after a permission prompt.
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const running = await Promise.race([resume, new Promise<boolean>(resolve => {
+        timeout = setTimeout(() => resolve(false), 3000);
+      })]);
+      clearTimeout(timeout);
+      if (!running || ctx.state !== "running" || track.readyState !== "live") throw new Error("Audio unavailable");
       if (epoch !== this.epoch) return;
       this.local = meter(ctx, stream);
       this.status = "ready";
@@ -124,7 +137,7 @@ export class ProximityVoice {
   }
   // Deny is a two-way block. No peer is approved by default.
   allow(cid: string, yes: boolean) {
-    if (yes && this.status === "ready" && this.room.live().some(p => p.cid === cid)) this.allowed.add(cid);
+    if (yes && cid !== this.room.cid && this.status === "ready" && this.room.live().some(p => p.cid === cid)) this.allowed.add(cid);
     else {
       this.allowed.delete(cid);
       this.nearby.delete(cid);
@@ -206,7 +219,7 @@ export class ProximityVoice {
   }
 
   private async connect(cid: string, p: Peer, offer?: string) {
-    const pc = p.pc = new RTCPeerConnection({ iceServers: [] });
+    const pc = p.pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const current = () => this.peers.get(cid) === p;
     pc.onconnectionstatechange = () => {
       if (!current()) return;

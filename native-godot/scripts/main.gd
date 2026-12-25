@@ -63,6 +63,9 @@ func _ready() -> void:
 		show_screen("")
 		hud.say("Saved." if save() == OK else "That save belongs to a newer version of the game, or could not be written. Nothing was changed."))
 	_objective()
+	# only for somebody who plays: tests and pictures look at the world from its first moment
+	if saving and DisplayServer.get_name() != "headless":
+		add_child(Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled))
 
 
 func _process(dt: float) -> void:

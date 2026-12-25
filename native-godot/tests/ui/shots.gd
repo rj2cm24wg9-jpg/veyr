@@ -16,6 +16,7 @@ func shot_hud() -> void:
 		await get_tree().process_frame
 	await take("hud")
 	Events.subtitle.emit("", "", 0.0)
+	main.systems.hud._prompt_box.visible = false
 	Tick.add(main.systems.hud, 12.0)
 
 

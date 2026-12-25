@@ -11,7 +11,7 @@ const SYSTEMS: Array[String] = [
 	"res://scripts/hero/ember.gd", "res://scripts/hero/techniques.gd", "res://scripts/hero/steed.gd",
 	"res://scripts/net/party.gd",
 	"res://scripts/world/hearthfen_story.gd",
-	"res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd",
+	"res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd", "res://scripts/ui/wheel.gd",
 ]
 const AUTOSAVE := 60.0
 

@@ -200,3 +200,120 @@ func test_words_and_gains() -> void:
 	await frames(3)
 	check(not hud._subtitle.visible, "and not when they are off")
 	await stop(m)
+
+
+func test_craft_says_what_is_missing() -> void:
+	var m := await start()
+	Events.screen_wanted.emit("craft", {"station": "bench"})
+	await frames(3)
+	var page: Object = m.systems.menus._screens.craft
+	var r: Dictionary = {}
+	for i in page._recipes.size():
+		if r.is_empty() and page._recipes[i].station == "bench" and int(page._recipes[i].get("level", 1)) <= 1 and page._state(page._recipes[i])[2] == "need":
+			r = page._recipes[i]
+			page._rows[i].grab_focus()
+	check(not r.is_empty(), "something can be made at the bench at level 1")
+	check(page._why.text.contains("short"), "it says what is missing")
+	var had := Game.count(r.out)
+	await tap(JOY_BUTTON_A)
+	same(Game.count(r.out), had, "and does not make it")
+	for n: Dictionary in r.inputs:
+		await give(n.id, int(n.n))
+	await frames(2)
+	check(page._why.text.begins_with("Ready"), "with everything in the bag it is ready")
+	await tap(JOY_BUTTON_A)
+	same(Game.count(r.out), had + 1, "A makes it: " + r.name)
+	check(_held() != null, "and something is still chosen")
+	await stop(m)
+
+
+func test_settings_by_controller() -> void:
+	var m := await start()
+	var menus: Menus = m.systems.menus
+	var told: Array[String] = []
+	for s: String in SettingWords.SECTIONS:
+		for row: Array in SettingWords.SECTIONS[s]:
+			told.append(row[0])
+			check(str(row[2]).length() > 5, row[0] + " is explained")
+	for k: String in Settings.DEFAULTS:
+		check(k in ["pad", "keys"] or k in told, k + " has a row")
+	await tap(JOY_BUTTON_START)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	same(menus.screen, "settings", "the menu leads to the settings")
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	same(int(Settings.num("look")), 110, "right turns look speed up")
+	for i in 3:
+		await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	same(int(Settings.num("hud_scale")), 105, "RB leads to the interface page")
+	await tap(JOY_BUTTON_Y)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	same([int(Settings.num("hud_scale")), int(Settings.num("look"))], [100, 110], "Y puts this page back, and no other")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	await tap(JOY_BUTTON_A)
+	check(Settings.on("voice_chat"), "voice chat is one switch (%s, %s)" % [menus.screen, _held()])
+	await stop(m)
+
+
+func test_buttons_can_be_moved() -> void:
+	var m := await start()
+	Events.screen_wanted.emit("controls", {})
+	await frames(3)
+	var page: Object = m.systems.menus._screens.controls
+	page._rows.dodge.grab_focus()
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_Y)
+	same([Pad.code_of("dodge"), Pad.code_of("swap")], [3, 1], "dodge goes to Y, and what was there takes B")
+	check(page._say.text.contains("moved to B"), "and the page says so: " + page._say.text)
+	page._rows.map.grab_focus()
+	await tap(JOY_BUTTON_A)
+	press(JOY_BUTTON_LEFT_SHOULDER, true)
+	await frames(2)
+	await tap(JOY_BUTTON_DPAD_UP)
+	press(JOY_BUTTON_LEFT_SHOULDER, false)
+	await frames(2)
+	same(Pad.code_of("map"), 112, "LB + D-pad up can be used")
+	page._rows.attack.grab_focus()
+	await tap(JOY_BUTTON_A)
+	press(JOY_BUTTON_LEFT_SHOULDER, true)
+	await tap(JOY_BUTTON_X)
+	press(JOY_BUTTON_LEFT_SHOULDER, false)
+	await frames(2)
+	same(Pad.code_of("attack"), 7, "a held action cannot live on LB")
+	check(page._say.text.contains("held down"), "and the page says why")
+	await tap(JOY_BUTTON_B)
+	same(m.systems.menus.screen, "", "B leaves")
+	await stop(m)
+
+
+func test_weapon_ring() -> void:
+	var m := await start()
+	await give("wpn_steel_sword")
+	var ring: Wheel = m.systems.wheel
+	press(JOY_BUTTON_Y, true)
+	await frames(25)
+	check(ring.open and not get_tree().paused and Pad.mode == "play", "holding Y brings up the ring, and time goes on")
+	var yaw := m.hero.heading
+	var place := -1
+	for i in ring._stacks.size():
+		if ring._stacks[i].def == "wpn_steel_sword":
+			place = i
+	var way := ring._way(place)
+	axis(JOY_AXIS_RIGHT_X, way.x)
+	axis(JOY_AXIS_RIGHT_Y, way.y)
+	await frames(4)
+	same(m.hero.heading, yaw, "the stick points, and does not turn the view")
+	press(JOY_BUTTON_Y, false)
+	await frames(3)
+	axis(JOY_AXIS_RIGHT_X, 0.0)
+	axis(JOY_AXIS_RIGHT_Y, 0.0)
+	await frames(2)
+	same(Game.equipped("main").get("id", ""), "wpn_steel_sword", "letting go takes what it pointed at")
+	check(not ring.open and not Pad.look_taken, "and the stick turns the view again")
+	await tap(JOY_BUTTON_Y)
+	check(Game.equipped("main").get("id", "") != "wpn_steel_sword" and not ring.open, "a quick press only changes")
+	await stop(m)

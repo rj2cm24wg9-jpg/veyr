@@ -94,8 +94,9 @@ func _ready() -> void:
 			_draw_gear())
 
 
-func open(_args: Dictionary) -> void:
-	_slot = 0
+func open(args: Dictionary) -> void:
+	if not args.has("again"):
+		_slot = 0
 	_draw_gear()
 
 

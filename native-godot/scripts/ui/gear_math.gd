@@ -37,7 +37,7 @@ static func _pick(d: Dictionary, items: Array) -> Dictionary:
 	var best: Dictionary = {}
 	for s: Dictionary in items:
 		var o := GameData.item(s.def)
-		if str(o.get("moveset", "")).contains("pick") and int(o.tier) > int(best.get("tier", -1)):
+		if str(o.get("moveset", "")).contains("pick") and o.id != d.id and int(o.tier) > int(best.get("tier", -1)):
 			best = o
 	var from := int(best.get("tier", 0))
 	if int(d.tier) > from:

@@ -148,14 +148,14 @@ func open(name_: String, args: Dictionary = {}) -> void:
 	_show(name_, args)
 
 
-## One step back. The last one closes the menus and gives the game its buttons again.
+## One step back: the screen before is told "again", so that it can stay as it was left. The last one closes the menus and gives the game its buttons again.
 func back() -> void:
 	if _stack.size() <= 1:
 		close()
 		return
 	_stack.pop_back()
 	var to: Array = _stack.back()
-	_show(to[0], to[1])
+	_show(to[0], to[1].merged({"again": true}, true))
 	if to.size() > 2:
 		var was: Variant = to.pop_back()
 		if is_instance_valid(was) and was is Control and was.is_visible_in_tree():

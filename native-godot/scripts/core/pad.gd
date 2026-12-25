@@ -59,6 +59,8 @@ var mode := "play":
 			release_all()
 			mode = m
 var method := "pad"
+## true while the weapon ring is up: the right stick points at a place on it instead of turning the view
+var look_taken := false
 ## the controller in use, or -1
 var device := -1
 
@@ -148,7 +150,7 @@ func move() -> Vector2:
 ## Right stick: x right, y up, eased so small leans aim finely, with the player's speed and inversion in it already.
 ## Multiply by a turning rate and by dt.
 func look(aiming := false) -> Vector2:
-	if mode == "menu":
+	if mode == "menu" or look_taken:
 		return Vector2.ZERO
 	var v := _stick(Input.get_vector("look_left", "look_right", "look_down", "look_up", 0.0), Settings.num("dead_right"))
 	v = Vector2(v.x * (0.35 + 0.65 * absf(v.x)), v.y * (0.35 + 0.65 * absf(v.y)))

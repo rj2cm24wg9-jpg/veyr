@@ -8,7 +8,7 @@ var title := ""
 var _focus_was: Control
 
 
-## Shown now, with whatever the asker passed along.
+## Shown now, with whatever the asker passed along. "again" is true when the player has come back to it with B.
 func open(_args: Dictionary) -> void:
 	pass
 

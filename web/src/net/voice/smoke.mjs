@@ -53,9 +53,9 @@ try {
   console.log("Signalling and ICE candidate presence", await page.evaluate(() => signals));
   await connected();
   assert.equal(await page.evaluate(() => clients.a.snapshot().transmitting), false);
-  await page.evaluate(() => { clients.a.setMode("ptt"); clients.a.hold(true); });
+  await page.evaluate(() => clients.a.setMode("open"));
   await page.waitForFunction(() => window.heard, null, { timeout: 8000 });
-  await page.evaluate(() => { clients.a.hold(false); remote.x = 30; tick(); });
+  await page.evaluate(() => { clients.a.setMode("mute"); remote.x = 30; tick(); });
   assert.deepEqual(await page.evaluate(() => Object.values(clients).map(v => v.snapshot().peers[0].state)), ["away", "away"]);
   await page.evaluate(() => { remote.x = 3; });
   await connected();
@@ -69,5 +69,5 @@ try {
     for (const v of Object.values(clients)) v.leave();
   });
   assert.deepEqual(errors, []);
-  console.log(browser.version(), "connected, muted, PTT heard, distance cutoff, reconnect, open, block, leave passed");
+  console.log(browser.version(), "connected, muted, voice heard, distance cutoff, reconnect, open, block, leave passed");
 } finally { await browser.close(); }

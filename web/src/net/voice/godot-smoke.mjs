@@ -69,6 +69,7 @@ var elapsed := 0.0
 var socket := WebSocketPeer.new()
 var authenticated := false
 var queued := false
+var invitation := {}
 var received := false
 var listener = {"x":0,"y":1,"z":2,"zone":"over","rightX":1,"rightZ":0}
 
@@ -97,13 +98,13 @@ func _ready():
         return
     var first = tick(a,"b")
     tick(b,"a")
-    b.link.approve("a",false,true)
+    b.link.allowText("a",true)
     a.link.say("Hello from Godot")
     var packet = tick(a,"b").events[0]
     b.incoming("a",packet)
     b.incoming("a",packet)
     var lines = tick(b,"a").messages
-    a.link.approve("b",false,true)
+    a.link.allowText("b",true)
     b.send_text("party","party only")
     var party = tick(b,"a").direct[0]
     var broadcast = a.incoming("b",party)
@@ -117,20 +118,20 @@ func _ready():
     c.send_text("proximity","near")
     var near = c.tick(listener,[peer],true).direct[0]
     tick(a,"c")
-    a.link.approve("c",false,true)
+    a.link.allowText("c",true)
     var local = a.direct("c",near)
     a.mute_text("c",true)
     var remaining = tick(a,"c").messages.size()
     a.block_peer("c",true)
-    var denied = not a.link.approve("c",true,true)
+    var denied = not a.link.allowText("c",true)
     c.stop()
     print("VOICE_ROUTES=" + JSON.stringify([broadcast,accepted,team.channel,team.text,local,remaining,denied]))
     print("VOICE_TEXT=" + JSON.stringify([first.state.status,lines]))
 
 func _input(event):
     if event is InputEventMouseButton and event.pressed and a.link != null:
-        a.link.join()
-        b.link.join()
+        a.set_voice(true)
+        b.set_voice(true)
 
 func _process(_delta):
     elapsed += _delta
@@ -159,7 +160,7 @@ func _process(_delta):
             press.pressed = int(command) < 100
             Input.parse_input_event(press)
         var focus = get_viewport().gui_get_focus_owner()
-        window.fixtureState = JSON.stringify([str(focus.name) if focus else "",panel.visible,panel._ui.message.text,panel._ui.mic.text,panel._ui.text.text,panel._ui.block.text,panel._ui.talk.text,panel._channel,panel._ui.notice.text,panel._ui.mode.text,panel._ui.hint.text,panel._ui.join.disabled])
+        window.fixtureState = JSON.stringify([str(focus.name) if focus else "",panel.visible,panel._ui.message.text,panel._ui.mic.text,panel._ui.text.text,panel._ui.block.text,panel._ui.onoff.text,panel._channel,panel._ui.notice.text,panel._ui.voice.text,panel._ui.hint.text])
     if not received:
         socket.poll()
         if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -170,35 +171,28 @@ func _process(_delta):
                 # Inspect the first exchange directly before switching to the host pump.
                 room.set_process(false)
             var batch = secure.pump(socket,Vector3.RIGHT)
-            if not queued and secure.link.approve("friend",false,true):
+            if not queued and secure.link.allowText("friend",true):
                 queued = secure.send_text("party","from Godot")
             if not batch.get("messages",[]).is_empty():
                 received = true
-                secure.link.approve("friend",false,false)
+                secure.link.allowText("friend",false)
                 print("VOICE_SOCKET=" + JSON.stringify(batch.messages))
 
     if a.link == null:
         return
     var state = tick(a,"b").state
-    var other = tick(b,"a").state
-    if state.status == "ready" and other.status == "ready":
-        a.link.approve("b",true,true)
-        b.link.approve("a",true,true)
-        var invitation = tick(b,"a").direct[0]
+    var other = tick(b,"a")
+    for event in other.direct:
+        if event.k == "voice1" and event.op == "hello":
+            invitation = event
+    if state.status == "ready" and other.state.status == "ready" and state.mode == "open" and not invitation.is_empty():
         var accepted = not a.incoming("b",invitation) and a.direct("b",invitation)
-        a.link.mode("ptt")
-        a.pad_ptt(2,true)
-        var active = tick(a,"b").state
-        Input.joy_connection_changed.emit(1,false)
-        var other_pad = tick(a,"b").state.pttHeld
-        Input.joy_connection_changed.emit(2,false)
-        var released = tick(a,"b").state.pttHeld
-        Input.joy_connection_changed.emit(2,true)
-        var reconnected = tick(a,"b").state.pttHeld
-        print("VOICE_PAD=" + JSON.stringify([active.pttHeld,other_pad,released,reconnected]))
+        a.set_voice(false)
+        var off = tick(a,"b").state
+        print("VOICE_SETTING=" + JSON.stringify([off.voiceOn,off.status,off.mode,a.voice_on,b.voice_on]))
         a.stop()
         b.stop()
-        print("VOICE_DONE=" + JSON.stringify([state.mode,active.mode,active.transmitting,a.link == null,b.link == null,invitation.op,accepted]))
+        print("VOICE_DONE=" + JSON.stringify([state.mode,a.link == null,b.link == null,invitation.op,accepted]))
 `);
   await build({ entryPoints: [fileURLToPath(new URL("bridge.ts", import.meta.url))],
     bundle: true, format: "iife", globalName: "VeyrVoice", target: "es2022", outfile: join(out,"voice.js") });
@@ -210,10 +204,10 @@ func _process(_delta):
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader"] });
   const page = await browser.newPage({viewport:{width:1920,height:1080}});
   const errors = [];
-  let text, routes, pad;
+  let text, routes, setting;
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => {
-    if (m.text().startsWith("VOICE_PAD=")) pad = JSON.parse(m.text().split("=")[1]);
+    if (m.text().startsWith("VOICE_SETTING=")) setting = JSON.parse(m.text().split("=")[1]);
     if (m.text().startsWith("VOICE_ROUTES=")) routes = JSON.parse(m.text().split("=")[1]);
     if (m.text().startsWith("VOICE_TEXT=")) text = JSON.parse(m.text().split("=")[1]);
     if (m.type() === "error") console.error(m.text().slice(0, 240));
@@ -274,10 +268,10 @@ func _process(_delta):
   const done = page.waitForEvent("console", { predicate: m => m.text().startsWith("VOICE_DONE="), timeout: 20000 });
   await page.mouse.click(100, 100);
   const result = await done;
-  assert.deepEqual(pad, [true, true, false, false]);
+  assert.deepEqual(setting, [false, "off", "mute", false, true]);
   assert.deepEqual(routes, [false, true, "party", "party only", true, 0, true]);
   assert.deepEqual(text, ["off", [{ from: "a", text: "Hello from Godot" }]]);
-  assert.deepEqual(JSON.parse(result.text().split("=")[1]), ["mute", "ptt", false, true, true, "hello", true]);
+  assert.deepEqual(JSON.parse(result.text().split("=")[1]), ["open", true, true, "hello", true]);
   await page.waitForFunction(() => window.fixtureState && window.chatOnline);
   const state = () => page.evaluate(() => JSON.parse(window.fixtureState));
   const capture = async name => {
@@ -301,7 +295,10 @@ func _process(_delta):
     await tap(code);
     assert.equal((await state())[0],key);
   };
-  await move(12,"text"); // Talk and player selector disabled before joining.
+  await move(12,"onoff");
+  assert.equal((await state())[6],"Voice chat:  Off");
+  await move(12,"voice"); // The player selector is disabled with one player.
+  await move(14,"text");
   assert.equal((await state())[4],"Allow text");
   await tap(0);
   assert.equal((await state())[4],"Mute text");
@@ -325,28 +322,17 @@ func _process(_delta):
   assert.equal((await state())[4],"Allow text");
   await tap(0);
   assert.equal((await state())[4],"Mute text");
-  await move(11,"join");
+  await move(11,"onoff");
   await tap(0);
-  await page.waitForFunction(() => JSON.parse(window.fixtureState)[3] === "Mic muted");
+  await page.waitForFunction(() => JSON.parse(window.fixtureState)[3] === "No one connected");
+  assert.equal((await state())[6],"Voice chat:  On");
+  await capture("voice-on");
   await move(12,"voice");
   await tap(0);
-  await move(11,"join");
-  await move(14,"talk");
-  await padEdge(0);
-  await page.waitForFunction(() => JSON.parse(window.fixtureState)[6] === "Waiting");
-  await capture("ptt");
-  await padEdge(100);
-  await page.waitForFunction(() => JSON.parse(window.fixtureState)[6] === "Hold to talk");
-  await move(14,"mode");
+  assert.equal((await state())[9],"Unmute voice");
   await tap(0);
-  assert.equal((await state())[9],"Confirm");
-  assert.equal((await state())[3],"Mic muted");
-  await tap(0);
-  assert.equal((await state())[3],"Open mic");
-  await tap(0);
-  assert.equal((await state())[3],"Mic muted");
-  await move(13,"talk");
-  await move(13,"join");
+  assert.equal((await state())[9],"Mute voice");
+  await move(11,"onoff");
   await tap(0);
   assert.equal((await state())[3],"Mic off");
   if (process.env.VOICE_XBOX_BRIDGE) {
@@ -360,7 +346,6 @@ func _process(_delta):
     await page.addScriptTag({content:readFileSync(process.env.VOICE_XBOX_BRIDGE,"utf8")
       .replace("%SHELL%","test").replace("%MODEL%","Xbox Series X")});
     assert.deepEqual(await page.evaluate(()=>window.fixtureReady),{t:"ready",v:1});
-    await page.waitForFunction(()=>JSON.parse(window.fixtureState)[11] === true);
     const buttons = async b => {
       await page.evaluate(b => window.chrome.webview.dispatchEvent(new MessageEvent("message",
         {data:{t:"pad",v:1,i:0,on:true,b,l:0,r:0,lx:0,ly:0,rx:0,ry:0}})),b);
@@ -372,19 +357,16 @@ func _process(_delta):
     assert.equal((await state())[0],"nearby");
     await buttons(128);
     await buttons(0);
-    assert.equal((await state())[0],"mode");
+    assert.equal((await state())[0],"onoff");
     await buttons(4);
     await buttons(0);
     await page.waitForFunction(()=>JSON.parse(window.fixtureState)[3] === "Listening only", null, {timeout:7000});
+    assert.match((await state())[10],/blocks the mic/);
     await capture("xbox-listening");
     assert.equal(await page.evaluate(()=>window.micCalls),0);
-    await buttons(256);
-    await buttons(0);
-    assert.equal((await state())[0],"join");
     await buttons(4);
     await buttons(0);
-    await page.waitForFunction(()=>JSON.parse(window.fixtureState)[3] === "Xbox mic blocked");
-    await capture("xbox-text");
+    await page.waitForFunction(()=>JSON.parse(window.fixtureState)[3] === "Mic off");
     console.log("WebView2 pad script, no capture, listen and leave passed");
   }
   await tap(1);
@@ -405,7 +387,7 @@ func _process(_delta):
   await page.waitForFunction(() => window.chatOnline === false);
   assert.deepEqual(observer,[]);
   assert.deepEqual(errors, []);
-  console.log(browser.version(), "Godot WASM private socket round trip, observer isolation, text, duplicate suppression, voice invitation, fake mic, PTT and disposal passed");
+  console.log(browser.version(), "Godot WASM private socket round trip, observer isolation, text, duplicate suppression, voice invitation, fake mic, On/Off setting and disposal passed");
 } finally {
   clearInterval(refresh);
   for (const socket of sockets?.clients ?? []) socket.terminate();

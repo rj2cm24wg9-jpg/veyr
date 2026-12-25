@@ -5,7 +5,8 @@ const PROTOCOL_VERSION := 1
 var failure := ""
 var link: JavaScriptObject
 var _private := false
-var _ptt_device := -1
+# The player's setting. Off by default. The host saves it and it survives room changes.
+var voice_on := false
 
 func start(cid: String, authenticated_socket := false) -> bool:
     stop()
@@ -31,27 +32,23 @@ func start(cid: String, authenticated_socket := false) -> bool:
     link = api.createPrivate(cid) if _private else api.create(cid)
     if link != null:
         failure = ""
-        Input.joy_connection_changed.connect(_joy_changed)
+        if voice_on:
+            link.voiceOn(true)
     return link != null
 
-# Forward edges from the configured PTT action, never a per-frame button level.
-func pad_ptt(device: int, pressed: bool) -> void:
-    if link == null or device < 0:
-        return
-    if pressed and _ptt_device == -1:
-        _ptt_device = device
-        link.hold(true)
-    elif not pressed and _ptt_device == device:
-        release_ptt()
-
-func release_ptt() -> void:
-    _ptt_device = -1
+# The one voice control. Call from the Settings toggle's press.
+func set_voice(on: bool) -> void:
+    voice_on = on
     if link != null:
-        link.hold(false)
+        link.voiceOn(on)
 
-func _joy_changed(device: int, connected: bool) -> void:
-    if not connected and device == _ptt_device:
-        release_ptt()
+func mute_voice(cid: String, muted: bool) -> void:
+    if link != null:
+        link.muteVoice(cid, muted)
+
+func allow_text(cid: String) -> void:
+    if link != null:
+        link.allowText(cid, true)
 
 # Feed only the dedicated authenticated connection. Never a public Room event.
 func host_packet(raw: String, right: Vector3) -> bool:
@@ -96,9 +93,6 @@ func block_peer(cid: String, blocked: bool) -> void:
         link.block(cid, blocked)
 
 func stop() -> void:
-    if Input.joy_connection_changed.is_connected(_joy_changed):
-        Input.joy_connection_changed.disconnect(_joy_changed)
-    release_ptt()
     if link != null:
         link.dispose()
         link = null

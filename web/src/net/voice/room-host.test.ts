@@ -91,7 +91,7 @@ test("restricted bridge accepts only ordered authority snapshots and purges queu
   host.refresh();
   const first = JSON.stringify(alice.inbox[0]);
   assert.ok(read());
-  assert.ok(client.approve("b",false,true));
+  assert.ok(client.allowText("b",true));
   assert.ok(bob.receive(chat("a",1)));
   assert.ok(read());
   assert.ok(client.send("party","queued"));
@@ -99,7 +99,7 @@ test("restricted bridge accepts only ordered authority snapshots and purges queu
   host.refresh();
   assert.ok(read());
   assert.ok(!client.accept(first,1,0));
-  assert.ok(!client.approve("b",false,true));
+  assert.ok(!client.allowText("b",true));
   blocked.clear();
   host.refresh();
   assert.ok(read());
@@ -145,7 +145,7 @@ test("panel exposes only permitted contacts and reflects mute, block and revocat
   assert.deepEqual(state.contacts.map((p:{cid:string})=>p.cid),["b"]);
   assert.equal(state.contacts[0].text,false);
   assert.ok(client.voiceChannel("party"));
-  assert.ok(client.approve("c",false,true));
+  assert.ok(client.allowText("c",true));
   client.muteText("c",true);
   assert.equal(update().contacts[1].muted,true);
   client.block("c",true);
@@ -174,7 +174,7 @@ test("a delayed private packet cannot reach a new session reusing a departed CID
   assert.equal(fresh.inbox[0].from,"a");
 });
 
-test("losing the private roster releases an active mic and a new roster cannot reopen it", () => {
+test("losing the private roster releases an active mic; only the On setting reopens it", () => {
   let time = 0, live = false, stops = 0;
   const {a,host,attach} = fixture();
   const alice = attach(a);
@@ -192,12 +192,17 @@ test("losing the private roster releases an active mic and a new roster cannot r
     assert.ok(link.accept(JSON.stringify(alice.inbox.shift()),1,0));
   }
   refresh();
-  link.join();
+  link.voiceOn(true);
   assert.ok(live);
   time += 1500;
   assert.equal(JSON.parse(link.poll()).state.online,false);
   assert.equal(stops,1);
+  assert.ok(!live);
   refresh();
+  assert.ok(live, "still On, so a fresh roster rejoins");
+  link.voiceOn(false);
+  refresh();
+  assert.ok(!live);
   assert.equal(JSON.parse(link.poll()).state.status,"off");
   link.dispose();
 });

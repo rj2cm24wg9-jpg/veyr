@@ -54,7 +54,7 @@ test("Claude room tap uses the dedicated socket only and never admits public voi
   t.mock.timers.tick(100);
   assert.equal(socket.readyState,3);
   socket.accept(roster);
-  assert.equal(controls.approve("b",false,true),false);
+  assert.equal(controls.allowText("b",true),false);
   instance.left();
   assert.equal(clears,1);
 });

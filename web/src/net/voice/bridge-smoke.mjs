@@ -21,14 +21,14 @@ try {
     const frame = cid => JSON.stringify({ connected: true, listener, peers: [{ cid, ...listener }] });
     a.frame(frame("b"));
     b.frame(frame("a"));
-    b.approve("a", false, true);
+    b.allowText("a", true);
     a.say("Can you hear me?");
     const { events, state } = JSON.parse(a.poll());
     b.receive("a", JSON.stringify(events[0]));
     window.a = a;
     window.b = b;
     window.timer = setInterval(() => a.frame(frame("b")), 100);
-    document.querySelector("button").onclick = () => a.join();
+    document.querySelector("button").onclick = () => { a.voiceOn(false); a.voiceOn(true); };
     return [state.status, JSON.parse(b.poll()).messages];
   });
   assert.deepEqual(result, ["off", [{ from: "a", text: "Can you hear me?" }]]);
@@ -51,45 +51,58 @@ try {
   await permission("denied");
   await page.click("button");
   const waitStatus = status => page.waitForFunction(s => JSON.parse(window.a.poll()).state.status === s, status, {timeout:5000});
-  await waitStatus("denied");
+  // A refused microphone still lets the player listen.
+  await waitStatus("listening");
   assert.equal(await page.evaluate(() => !!window.input), false);
   await permission("granted");
   await page.click("button");
   await waitStatus("ready");
-  await page.evaluate(() => window.a.mode("open"));
+  const mode = () => page.waitForFunction(() => JSON.parse(window.a.poll()).state.mode === "open", null, {timeout:5000});
+  await mode();
+  // Losing focus releases the device; the On setting brings it back by itself.
+  await page.evaluate(() => { window.first = window.input; window.dispatchEvent(new Event("blur")); });
+  await page.waitForFunction(() => window.input !== window.first && window.input.readyState === "live");
+  assert.equal(await page.evaluate(() => window.first.readyState), "ended");
+  await mode();
+  // A withdrawn permission does not.
   await permission("denied");
   await waitStatus("interrupted");
-  assert.deepEqual(await page.evaluate(() => [window.input.readyState, JSON.parse(window.a.poll()).state.mode]), ["ended","mute"]);
   await permission("granted");
+  await page.waitForTimeout(600);
+  assert.deepEqual(await page.evaluate(() => [window.input.readyState, JSON.parse(window.a.poll()).state.status,
+    JSON.parse(window.a.poll()).state.mode]), ["ended","interrupted","mute"]);
   await page.click("button");
-  await page.waitForFunction(() => JSON.parse(window.a.poll()).state.status === "ready");
+  await waitStatus("ready");
   assert.deepEqual(await page.evaluate(() => {
+    window.a.voiceOn(false);
     const s = JSON.parse(window.a.poll()).state;
+    const released = window.input.readyState;
     clearInterval(window.timer);
     window.a.dispose();
     window.b.dispose();
-    return [s.mode, s.transmitting, JSON.parse(window.a.poll()).state.status, window.b.say("after")];
-  }), ["mute", false, "off", false]);
+    return [s.voiceOn, s.status, released, JSON.parse(window.a.poll()).state.status, window.b.say("after")];
+  }), [false, "off", "ended", "off", false]);
   // Lose the private roster while the browser still has an active microphone.
-  // Reconnection must not reopen the device, and text must remain usable.
+  // The device is released, and only the On setting reopens it on a fresh roster.
   await page.evaluate(() => {
     const pose = {x:0,y:0,z:0,zone:"field"};
     window.privateLink = window.VeyrVoice.createPrivate("a");
     window.refreshVoice = seq => privateLink.accept(JSON.stringify({k:"roster1",seq,to:"a",listener:pose,
       peers:[{cid:"b",...pose}],audio:["b"],text:["b"]}),1,0);
-    document.querySelector("button").onclick = () => { refreshVoice(1); privateLink.join(); };
+    document.querySelector("button").onclick = () => { refreshVoice(1); privateLink.voiceOn(true); };
   });
   await page.click("button");
   await page.waitForFunction(()=>JSON.parse(privateLink.poll()).state.status === "ready");
   assert.equal(await page.evaluate(()=>window.input.readyState),"live");
   await page.waitForFunction(()=>JSON.parse(privateLink.poll()).state.online === false);
+  assert.equal(await page.evaluate(()=>{ window.first = window.input; refreshVoice(2); return window.first.readyState; }),"ended");
+  await page.waitForFunction(()=>window.input !== window.first && window.input.readyState === "live");
   assert.deepEqual(await page.evaluate(()=>{
-    const released = window.input.readyState;
-    refreshVoice(2);
+    privateLink.voiceOn(false);
     const state = JSON.parse(privateLink.poll()).state;
     const sent = privateLink.send("proximity","Back");
     privateLink.dispose();
-    return [released,state.status,state.mode,sent];
+    return [window.input.readyState,state.status,state.mode,sent];
   }),["ended","off","mute",true]);
   // WebView2 may provide a host port before its shell marker is installed.
   // A granted site permission must not bypass the shell policy.
@@ -101,12 +114,11 @@ try {
     const pose = {x:0,y:0,z:0,zone:"field"};
     link.accept(JSON.stringify({k:"roster1",seq:1,to:"a",listener:pose,
       peers:[{cid:"b",...pose}],audio:["b"],text:["b"]}),1,0);
-    link.join();
+    link.voiceOn(true);
     const before = JSON.parse(link.poll()).state;
-    link.listen();
+    link.accept(JSON.stringify({k:"roster1",seq:2,to:"a",listener:pose,
+      peers:[{cid:"b",...pose}],audio:["b"],text:["b"]}),1,0);
     await new Promise(resolve=>setTimeout(resolve,250));
-    link.mode("open");
-    link.hold(true);
     const queued = link.send("proximity","Ready");
     const {state,direct} = JSON.parse(link.poll());
     link.dispose();
@@ -115,5 +127,5 @@ try {
   });
   assert.deepEqual(shell,[true,"policy-blocked","listening","mute",false,0,true,[["b","Ready"]]]);
   assert.deepEqual(errors, []);
-  console.log(browser.version(), "browser bridge global, text, mic denial, live permission withdrawal, muted rejoin, disposal, roster loss and missing shell marker fallback passed");
+  console.log(browser.version(), "browser bridge global, text, mic denial, live permission withdrawal, listen on refusal, focus-loss rejoin, Off releases the mic, roster loss and missing shell marker fallback passed");
 } finally { await browser.close(); }

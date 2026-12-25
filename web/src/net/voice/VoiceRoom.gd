@@ -47,20 +47,14 @@ func attach(socket: WebSocketPeer, cid: String, camera: Camera3D, names: Diction
     set_process(true)
     return true
 
-func _command(method: String, args: Array) -> void:
-    if shell.link == null:
-        return
+# Bind the host's Settings toggle here. Off by default.
+func set_voice(on: bool) -> void:
+    shell.set_voice(on)
+
+# Older host chat adapters. Mode and talk-button commands no longer exist.
+func _command(method: String, _args: Array) -> void:
     match method:
-        "join": shell.link.join()
-        "setMode":
-            if args.size() == 1 and args[0] in ["mute","ptt","open"]:
-                shell.link.mode(args[0])
-        "hold":
-            if args.size() == 1:
-                shell.link.hold(args[0] == true)
-        "silence":
-            shell.release_ptt()
-            shell.link.mode("mute")
+        "join": set_voice(true)
         "leave": stop()
 
 func _send(text: String) -> void:
@@ -118,12 +112,10 @@ func _process(delta: float) -> void:
 
 func _activity() -> void:
     var line := ""
-    if _state.status == "interrupted":
-        line = "Voice stopped   ·   Open chat to rejoin"
-    elif _state.mode == "open":
-        line = "Open mic" + ("   ·   Speaking" if _state.speaking else "")
+    if _state.voiceOn and _state.status == "interrupted":
+        line = "Voice stopped   ·   Check your headset, then turn voice off and on"
     elif _state.transmitting:
-        line = "Talking"
+        line = "Mic on" + ("   ·   Speaking" if _state.speaking else "")
     for peer in _state.contacts:
         if peer.speaking and not peer.blocked:
             line += ("   ·   " if not line.is_empty() else "") + str(_names.get(peer.cid,"Player")).left(24) + " speaking"

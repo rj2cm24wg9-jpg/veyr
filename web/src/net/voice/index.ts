@@ -63,7 +63,8 @@ export class ProximityVoice implements VoicePort {
   private room: Transport;
   private status: Status = "off";
   private mode: Mode = "mute";
-  private held = false;
+  private resumable = false;
+  private capture = true;
   private ctx?: AudioContext;
   private track?: MediaStreamTrack;
   private local?: ReturnType<typeof meter>;
@@ -76,6 +77,9 @@ export class ProximityVoice implements VoicePort {
   private peers = new Map<string, Peer>();
   private failed = new Set<string>();
   private retry = new Map<string, { until: number; delay: number }>();
+  private heard = new Set<string>(); // Peers whose voice has signalled us.
+  private tried = new Map<string, number>(); // Last unanswered invitation.
+  private device = ""; // The mic the player turned on with.
 
   private iceServers: RTCIceServer[];
 
@@ -89,6 +93,8 @@ export class ProximityVoice implements VoicePort {
   // Call directly from an explicit Join voice gesture. Never from room entry or a retry.
   join() { return this.start(true); }
   listen() { return this.start(false); }
+  // A deliberate On may pick up whatever mic is now the default.
+  forget() { this.device = ""; }
 
   private async start(capture: boolean) {
     if (this.status === "ready" || this.status === "listening" || this.status === "requesting") return;
@@ -103,10 +109,11 @@ export class ProximityVoice implements VoicePort {
     if (capture && policy && !policy.allowsFeature("microphone")) { this.status = "policy-blocked"; return; }
     const epoch = ++this.epoch;
     this.status = "requesting";
+    this.capture = capture;
     // A native permission prompt can blur the page. Watch actual suspension immediately.
-    window.addEventListener("pagehide", this.interrupt);
+    window.addEventListener("pagehide", this.suspend);
     document.addEventListener("visibilitychange", this.visibility);
-    if (document.hidden) { this.interrupt(); return; }
+    if (document.hidden) { this.suspend(); return; }
     try {
       const ctx = this.ctx = new AudioContext();
       const resume = ctx.resume().then(() => true, () => false);
@@ -118,6 +125,14 @@ export class ProximityVoice implements VoicePort {
       if (epoch !== this.epoch) { track?.stop(); return; }
       if (capture && !track) throw new Error("No input");
       if (track) {
+        // An automatic rejoin must never open a different mic from the one the player turned on.
+        const device = `${track.getSettings?.().deviceId ?? ""}|${track.label ?? ""}`;
+        if (this.device && device !== this.device) {
+          track.stop();
+          this.interrupt();
+          return;
+        }
+        this.device = device;
         this.track = track;
         track.enabled = false;
         track.onended = this.interrupt;
@@ -134,11 +149,11 @@ export class ProximityVoice implements VoicePort {
       if (epoch !== this.epoch) return;
       if (stream) this.local = meter(ctx, stream);
       this.status = capture ? "ready" : "listening";
-      window.addEventListener("blur", this.interrupt);
+      window.addEventListener("blur", this.suspend);
       if (capture) void this.watchPermission(epoch);
-      ctx.onstatechange = () => { if (ctx.state !== "running") this.interrupt(); };
+      ctx.onstatechange = () => { if (ctx.state !== "running") this.suspend(); };
       this.timer = setInterval(() => { if (!this.fresh()) this.silence(); }, 250);
-      if (document.hidden) this.interrupt();
+      if (document.hidden) this.suspend();
     } catch (error) {
       if (epoch !== this.epoch) return;
       this.leave();
@@ -163,12 +178,18 @@ export class ProximityVoice implements VoicePort {
     if (this.permission && this.permission.state !== "granted") this.interrupt();
   };
   private interrupt = () => { this.leave(); this.status = "interrupted"; };
-  private visibility = () => { if (document.hidden) this.interrupt(); };
+  private suspend = () => { this.interrupt(); this.resumable = true; };
+  private visibility = () => { if (document.hidden) this.suspend(); };
+  resume() {
+    if (this.status !== "interrupted" || !this.resumable || document.hidden || document.hasFocus?.() === false) return;
+    this.resumable = false;
+    void this.start(this.capture);
+  }
   private fresh() {
     return this.room.status === "connected" && performance.now() - this.updated < 1500;
   }
   private sync() {
-    if (this.track) this.track.enabled = audible(this.mode, this.held,
+    if (this.track) this.track.enabled = audible(this.mode,
       this.fresh() && [...this.peers.values()].some(p => p.pc?.connectionState === "connected"));
     for (const [cid,p] of this.peers) {
       const attach = !!this.track?.enabled && p.pc?.connectionState === "connected";
@@ -179,11 +200,6 @@ export class ProximityVoice implements VoicePort {
   }
   setMode(mode: Mode) {
     this.mode = this.status === "ready" ? mode : "mute";
-    this.held = false;
-    this.sync();
-  }
-  hold(down: boolean) {
-    this.held = down && this.status === "ready" && this.mode === "ptt" && this.fresh();
     this.sync();
   }
   // Deny is a two-way block. No peer is approved by default.
@@ -194,11 +210,13 @@ export class ProximityVoice implements VoicePort {
       this.nearby.delete(cid);
       this.retry.delete(cid);
       this.failed.delete(cid);
+      this.heard.delete(cid);
+      this.tried.delete(cid);
       this.drop(cid);
     }
   }
   snapshot() {
-    return { status: this.status, mode: this.mode, pttHeld: this.held, transmitting: !!this.track?.enabled,
+    return { status: this.status, mode: this.mode, transmitting: !!this.track?.enabled,
       speaking: !!this.track?.enabled && !!this.local?.speaking(),
       peers: [...this.allowed].map(cid => {
         const p = this.peers.get(cid);
@@ -212,10 +230,19 @@ export class ProximityVoice implements VoicePort {
     if (this.status !== "ready" && this.status !== "listening") return;
     if (this.room.status !== "connected") { this.silence(); return; }
     const now = this.updated = performance.now();
-    this.nearby = mixPeers(this.room.cid, listener, positions, this.allowed, this.room.live());
+    this.nearby = mixPeers(this.room.cid, listener, positions, this.allowed, this.room.live(),
+      this.peers, this.heard, this.tried);
     for (const [cid, p] of this.peers) {
       const mix = this.nearby.get(cid);
       if (!mix) { this.drop(cid); continue; }
+      // An unanswered invitation usually means their voice is still off. Ask again,
+      // with a fresh ID, so turning it on connects in seconds. Not a failed route.
+      if (!p.pc && now - p.started > 8000) {
+        this.heard.delete(cid);
+        this.tried.set(cid, now);
+        this.drop(cid, false);
+        continue;
+      }
       if (p.pc?.connectionState !== "connected" && now - p.started > 15000) {
         this.fail(cid, p);
         continue;
@@ -238,8 +265,12 @@ export class ProximityVoice implements VoicePort {
     if (this.room.status === "connected") this.room.event({ k: "voice1", to, id, op, sdp });
   }
   receive(cid: string, e: unknown) {
-    if (!this.fresh() || !this.nearby.has(cid) || !valid(e, this.room.cid) ||
+    if (!this.fresh() || !this.allowed.has(cid) || !valid(e, this.room.cid) ||
         !this.room.live().some(p => p.cid === cid)) return;
+    // Note who has voice on even before they hold a slot: the next update ranks them by distance.
+    if (e.op === "bye") this.heard.delete(cid);
+    else this.heard.add(cid);
+    if (!this.nearby.has(cid)) return;
     let p = this.peers.get(cid);
     if (e.op === "bye") {
       if (p?.id === e.id) {
@@ -250,6 +281,11 @@ export class ProximityVoice implements VoicePort {
     }
     // Higher cid invites, lower offers. A random invitation binds all subsequent signals.
     if (e.op === "hello") {
+      // The inviter owns the invitation. A new one replaces a half-made attempt.
+      if (p && p.id !== e.id && this.room.cid < cid && p.pc?.connectionState !== "connected") {
+        this.drop(cid, false);
+        p = undefined;
+      }
       if (p || this.room.cid >= cid || performance.now() < (this.retry.get(cid)?.until ?? 0)) return;
       p = { id: e.id, started: performance.now() };
       this.peers.set(cid, p);
@@ -347,17 +383,19 @@ export class ProximityVoice implements VoicePort {
   }
   silence() {
     this.updated = -Infinity;
-    this.held = false;
     this.nearby.clear();
     this.sync();
     for (const cid of this.peers.keys()) this.drop(cid);
   }
   leave() {
     ++this.epoch;
+    this.resumable = false;
     this.silence();
     this.allowed.clear();
     this.failed.clear();
     this.retry.clear();
+    this.heard.clear();
+    this.tried.clear();
     clearInterval(this.timer);
     this.permission?.removeEventListener("change", this.permissionChange);
     this.permission = undefined;
@@ -371,8 +409,8 @@ export class ProximityVoice implements VoicePort {
       void this.ctx.close().catch(() => {});
       this.ctx = undefined;
     }
-    globalThis.window?.removeEventListener("blur", this.interrupt);
-    globalThis.window?.removeEventListener("pagehide", this.interrupt);
+    globalThis.window?.removeEventListener("blur", this.suspend);
+    globalThis.window?.removeEventListener("pagehide", this.suspend);
     globalThis.document?.removeEventListener("visibilitychange", this.visibility);
     this.mode = "mute";
     this.status = "off";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { audible, spatial, valid } from "./protocol.ts";
+import { audible, mixPeers, spatial, valid } from "./protocol.ts";
 import { ProximityVoice } from "./index.ts";
 
 const here = { x: 0, y: 0, z: 0, zone: "over", rightX: 1, rightZ: 0 };
@@ -14,11 +14,10 @@ test("3D falloff, camera right, zone and invalid coordinate boundary", () => {
     assert.equal(spatial(here, { ...here, ...change }).gain, 0);
 });
 
-test("mute wins over held PTT and active input is required", () => {
-  for (const mode of ["ptt", "mute", "open"] as const) {
-    assert.equal(audible(mode, true, false), false);
-    assert.equal(audible(mode, false, true), mode === "open");
-    assert.equal(audible(mode, true, true), mode !== "mute");
+test("mute wins and active input is required", () => {
+  for (const mode of ["mute", "open"] as const) {
+    assert.equal(audible(mode, false), false);
+    assert.equal(audible(mode, true), mode === "open");
   }
 });
 
@@ -112,8 +111,6 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
   v.receive("a", { ...sent[0], to: "b", op: "bye", id: "f".repeat(32) });
   v.update(here, positions);
   assert.equal(sent.length, 1);
-  v.setMode("ptt");
-  v.hold(true);
   v.silence();
   assert.equal(sent[1].op, "bye");
   v.update(here, positions);
@@ -129,9 +126,9 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
   assert.equal(sent[3].op, "answer");
   assert.equal(v.snapshot().peers[0].state, "connected");
   assert.equal(track.enabled, false);
-  v.hold(true);
+  v.setMode("open");
   assert.equal(v.snapshot().speaking, true);
-  v.hold(false);
+  v.setMode("mute");
   assert.equal(track.enabled, false);
   v.setMode("open");
   assert.equal(track.enabled, true);
@@ -209,7 +206,6 @@ test("WebView2 shell v1 denies capture before prompting, listen-only cannot tran
   voice.allow("a",true);
   voice.update(here,new Map([["a",here]]));
   voice.setMode("open");
-  voice.hold(true);
   assert.equal(voice.snapshot().status,"listening");
   assert.equal(voice.snapshot().peers[0].state,"waiting");
   assert.equal(voice.snapshot().transmitting,false);
@@ -221,6 +217,7 @@ test("WebView2 shell v1 denies capture before prompting, listen-only cannot tran
 });
 
 test("failed direct routes back off, disarm capture and recover only muted", async t => {
+  const sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA\r\n";
   let now = 0;
   t.mock.method(performance,"now",()=>now);
   const sent: any[] = [];
@@ -228,7 +225,15 @@ test("failed direct routes back off, disarm capture and recover only muted", asy
   const track = {enabled:false,readyState:"live",stop(){}};
   const globals = {
     window:host,document:host,isSecureContext:true, StereoPannerNode:class {},
-    RTCPeerConnection:class {},
+    RTCPeerConnection:class {
+      connectionState = "new";
+      addTrack() {}
+      async setRemoteDescription() {}
+      async createAnswer() { return {}; }
+      setLocalDescription() { return new Promise(() => {}); }
+      getReceivers() { return []; }
+      close() {}
+    },
     navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[track]};}}},
     AudioContext:class {
       state = "running";
@@ -252,6 +257,7 @@ test("failed direct routes back off, disarm capture and recover only muted", asy
     voice.setMode("open");
     const previous = sent.at(-1);
     assert.equal(previous.op,"hello");
+    voice.receive("a",{ ...previous, to:"b", op:"offer", sdp });
     now += 15001;
     tick();
     assert.equal(voice.snapshot().mode,"mute");
@@ -266,4 +272,120 @@ test("failed direct routes back off, disarm capture and recover only muted", asy
     assert.notEqual(sent.at(-1).id,previous.id);
     assert.equal(track.enabled,false);
   }
+});
+
+// Minimal browser for lifecycle tests. Returns the event host and capture counter.
+function browser(t: import("node:test").TestContext, pc: new () => unknown = class {}) {
+  const host = Object.assign(new EventTarget(), { hidden: false });
+  const track = { readyState: "live", enabled: false, stop() {} } as any;
+  const log = { captures: 0 };
+  const globals = {
+    window: host, document: host, isSecureContext: true, StereoPannerNode: class {}, RTCPeerConnection: pc,
+    navigator: { mediaDevices: { async getUserMedia() { log.captures++; return { getTracks: () => [track] }; } } },
+    AudioContext: class {
+      state = "running";
+      async resume() {} async close() {}
+      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+      createAnalyser() { return { disconnect() {} }; }
+    },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => { if (old) Object.defineProperty(globalThis, key, old); else Reflect.deleteProperty(globalThis, key); });
+  }
+  return { host, track, log };
+}
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("rejoins after a suspend or lost focus, never after a device change", async t => {
+  const { host, track, log } = browser(t);
+  const v = new ProximityVoice(room);
+  t.after(() => v.leave());
+  await v.join();
+  v.resume();
+  assert.equal(log.captures, 1);
+  host.dispatchEvent(new Event("blur"));
+  host.hidden = true;
+  v.resume();
+  assert.equal(log.captures, 1, "not while hidden");
+  host.hidden = false;
+  v.resume();
+  await settle();
+  assert.deepEqual([v.snapshot().status, log.captures], ["ready", 2]);
+  track.onmute();
+  v.resume();
+  await settle();
+  assert.deepEqual([v.snapshot().status, log.captures], ["interrupted", 2]);
+});
+
+test("an unanswered invitation is repeated with a new ID and is not a failed route", async t => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  browser(t);
+  const sent: any[] = [];
+  const v = new ProximityVoice({ ...room, event: e => sent.push(e) });
+  t.after(() => v.leave());
+  await v.join();
+  v.allow("a", true);
+  const tick = () => v.update(here, new Map([["a", here]]));
+  tick();
+  now = 8001;
+  tick();
+  assert.deepEqual(sent.map(e => e.op), ["hello", "hello"]);
+  assert.notEqual(sent[0].id, sent[1].id);
+  assert.equal(v.snapshot().peers[0].state, "waiting");
+});
+
+test("the inviter's new invitation replaces a half-made call", async t => {
+  let made = 0, closed = 0;
+  browser(t, class {
+    connectionState = "new";
+    constructor() { made++; }
+    addTrack() {}
+    createOffer() { return new Promise(() => {}); }
+    setLocalDescription() {}
+    getReceivers() { return []; }
+    close() { closed++; }
+  });
+  const v = new ProximityVoice({ ...room, cid: "a", live: () => [{ cid: "b" }] });
+  t.after(() => v.leave());
+  await v.join();
+  v.allow("b", true);
+  v.update(here, new Map([["b", here]]));
+  const hello = { k: "voice1", op: "hello", to: "a", id: "a".repeat(32) };
+  v.receive("b", hello);
+  v.receive("b", hello);
+  assert.deepEqual([made, closed], [1, 0]);
+  v.receive("b", { ...hello, id: "b".repeat(32) });
+  assert.deepEqual([made, closed], [2, 1]);
+});
+
+test("players with voice off cannot hold every slot", () => {
+  const listener = { x: 0, y: 0, z: 0, zone: "z", rightX: 1, rightZ: 0 };
+  const at = (x: number) => ({ x, y: 0, z: 0, zone: "z" });
+  const crowd = new Map([["b", at(2)], ["c", at(3)], ["d", at(4)], ["e", at(9)]]);
+  const live = [...crowd.keys()].map(cid => ({ cid }));
+  const pick = (heard: string[], tried: [string, number][] = []) => [...mixPeers("a", listener, crowd,
+    crowd.keys(), live, new Set(), new Set(heard), new Map(tried)).keys()].sort();
+  assert.deepEqual(pick([]), ["b", "c", "d"]);
+  assert.deepEqual(pick([], [["b", 1], ["c", 1], ["d", 1]]), ["b", "c", "e"], "untried ones get a turn");
+  assert.deepEqual(pick(["e"]), ["b", "c", "e"], "someone heard from outranks silent players");
+});
+
+test("an automatic rejoin never opens a different mic", async t => {
+  const { host, track, log } = browser(t);
+  track.label = "headset";
+  const v = new ProximityVoice(room);
+  t.after(() => v.leave());
+  await v.join();
+  host.dispatchEvent(new Event("blur"));
+  track.label = "webcam";
+  v.resume();
+  await settle();
+  assert.deepEqual([v.snapshot().status, v.snapshot().transmitting, log.captures], ["interrupted", false, 2]);
+  v.leave();
+  v.forget(); // turned off and on by the player
+  await v.join();
+  assert.equal(v.snapshot().status, "ready");
 });

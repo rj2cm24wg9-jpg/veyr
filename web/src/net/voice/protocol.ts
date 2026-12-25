@@ -1,9 +1,10 @@
 export type Position = { x: number; y: number; z: number; zone: string };
 export type Listener = Position & { rightX: number; rightZ: number };
-export type Mode = "mute" | "ptt" | "open";
+// Voice is one On/Off setting. There is no push-to-talk.
+export type Mode = "mute" | "open";
 
-export function audible(mode: Mode, held: boolean, active: boolean) {
-  return active && (mode === "open" || (mode === "ptt" && held));
+export function audible(mode: Mode, active: boolean) {
+  return active && mode === "open";
 }
 
 // Full within 2 metres, smooth fade to silence at 24 m. Use camera right, not avatar facing.
@@ -44,14 +45,16 @@ export interface Transport {
   event(signal: Signal): void;
 }
 export type VoiceState = {
-  status: Status; mode: Mode; pttHeld?: boolean; transmitting: boolean; speaking: boolean;
+  status: Status; mode: Mode; transmitting: boolean; speaking: boolean;
   peers: { cid: string; state: string; speaking: boolean }[];
 };
 export interface VoicePort {
   join(): Promise<void>;
   listen?(): Promise<void>;
+  // Rejoin after a suspend or focus loss only. Never after a device or permission change.
+  resume?(): void;
+  forget?(): void;
   setMode(mode: Mode): void;
-  hold(down: boolean): void;
   allow(cid: string, yes: boolean): void;
   update(listener: Listener, positions: ReadonlyMap<string, Position>): void;
   receive(cid: string, value: unknown): void;
@@ -61,15 +64,22 @@ export interface VoicePort {
 }
 
 export function mixPeers(self: string, listener: Listener, positions: ReadonlyMap<string, Position>,
-    allowed: Iterable<string>, live: readonly { cid: string }[]) {
+    allowed: Iterable<string>, live: readonly { cid: string }[], keep?: { has(cid: string): boolean },
+    heard?: { has(cid: string): boolean }, tried?: { get(cid: string): number | undefined }) {
   const present = new Set(live.map(p => p.cid));
-  const mixes = new Map<string, ReturnType<typeof spatial>>();
+  const mixes: [string, ReturnType<typeof spatial>][] = [];
   for (const cid of allowed) {
     const pos = positions.get(cid);
     if (!pos || !present.has(cid) || cid === self) continue;
     const mix = spatial(listener, pos);
-    if (mix.gain > 0) mixes.set(cid, mix);
-    if (mixes.size === 3) break;
+    if (mix.gain > 0) mixes.push([cid, mix]);
   }
-  return mixes;
+  // The three nearest with voice on. A small bonus for existing links stops near ties churning calls.
+  const rank = ([cid, mix]: typeof mixes[number]) => mix.gain + (keep?.has(cid) ? 0.1 : 0);
+  // With `heard`, players who never answered only fill free slots, least recently tried first,
+  // so nearby players with voice off cannot hold every slot.
+  const known = ([cid]: typeof mixes[number]) => !heard || heard.has(cid) ? 1 : 0;
+  const age = ([cid]: typeof mixes[number]) => tried?.get(cid) ?? 0;
+  return new Map(mixes.sort((a, b) =>
+    known(b) - known(a) || (known(a) ? 0 : age(a) - age(b)) || rank(b) - rank(a)).slice(0, 3));
 }

@@ -33,6 +33,9 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
   let members = new Set<string>();
   const blocked = new Set<string>();
   const muted = new Set<string>();
+  const silenced = new Set<string>();
+  // The player's setting. It outlives drops and suspends until they turn it off.
+  let wanted = false, listened = false;
   const routed: Routed[] = [];
   function eligible(cid: string, channel: Channel, scope: string) {
     if (blocked.has(cid) || (access && !access.text.has(cid))) return false;
@@ -59,6 +62,27 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     for (const cid of participants().keys()) voice.allow(cid,false);
     for (let i = outbound.length - 1; i >= 0; i--) if (outbound[i].k === "voice1") outbound.splice(i,1);
     partyVoice = partyMode;
+  }
+  // Bring the live session back in line with the setting on every presence frame.
+  function reconcile() {
+    if (!wanted || closed) return;
+    const { status, mode } = voice.snapshot();
+    // A session that fell back to listening rejoins that way after a zone change or gap.
+    if (status === "off") void (listened && voice.listen ? voice.listen() : voice.join());
+    else if (!listened && ["policy-blocked", "denied", "no-input"].includes(status)) {
+      // No usable mic: hearing others still works.
+      listened = true;
+      void voice.listen?.();
+    } else if (status === "interrupted") voice.resume?.();
+    else if (status === "ready" || status === "listening") {
+      if (status === "ready" && mode !== "open") voice.setMode("open");
+      for (const cid of participants().keys()) voice.allow(cid,
+        !blocked.has(cid) && !silenced.has(cid) && (!access || access.audio.has(cid)));
+    }
+  }
+  function leaveVoice() {
+    for (let i = outbound.length - 1; i >= 0; i--) if (outbound[i].k === "voice1") outbound.splice(i, 1);
+    voice.leave();
   }
   function reset() {
     last = -Infinity;
@@ -140,6 +164,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     positions = next;
     zone = me.zone;
     last = now();
+    reconcile();
     voice.update(f.listener as Listener, partyVoice ? new Map(Array.from(group, cid => [cid, me])) : next);
     return true;
   }
@@ -150,12 +175,24 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       if (partyVoice !== (channel === "party")) switchVoice(channel === "party");
       return true;
     },
-    join() { if (fresh()) void voice.join(); },
-    listen() { if (fresh()) void voice.listen?.(); },
-    mode(value: string) {
-      if (fresh()) voice.setMode(value === "open" || value === "ptt" ? value : "mute");
+    // Call straight from the player's button press so the browser allows audio.
+    voiceOn(yes: boolean) {
+      if (closed) return;
+      wanted = yes === true;
+      listened = false;
+      voice.forget?.();
+      if (!wanted) leaveVoice();
+      else if (fresh()) {
+        const { status } = voice.snapshot();
+        if (status === "ready" || status === "listening") reconcile();
+        else void voice.join();
+      }
     },
-    hold(value: boolean) { if (!closed) voice.hold(fresh() && value === true); },
+    muteVoice(cid: string, yes: boolean) {
+      if (closed || !id(cid)) return;
+      if (yes) { silenced.add(cid); revoke(cid, true, false); }
+      else if (yes === false) { silenced.delete(cid); reconcile(); }
+    },
     muteText(cid: string, yes: boolean) {
       if (closed || !id(cid)) return;
       if (yes) {
@@ -171,12 +208,11 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
         for (let i = routed.length - 1; i >= 0; i--) if (routed[i].to === cid) routed.splice(i, 1);
       } else if (yes === false) blocked.delete(cid);
     },
-    approve(cid: string, audio: boolean, text: boolean) {
+    allowText(cid: string, yes: boolean) {
       if (!fresh() || blocked.has(cid) || (!positions.has(cid) && !members.has(cid))) return false;
-      if (access && ((audio && !access.audio.has(cid)) || (text && !access.text.has(cid)))) return false;
-      revoke(cid, audio !== true, text !== true);
-      if (audio === true) voice.allow(cid, true);
-      if (text === true && !chat.has(cid)) chat.set(cid, { seq: 0, at: -Infinity });
+      if (access && yes && !access.text.has(cid)) return false;
+      if (yes !== true) revoke(cid, false, true);
+      else if (!chat.has(cid)) chat.set(cid, { seq: 0, at: -Infinity });
       return true;
     },
     receive(from: string, json: string) {
@@ -224,11 +260,11 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       const contacts = Array.from(participants().keys(), cid => {
         const peer = snapshot.peers.find(p => p.cid === cid);
         return { cid, blocked:blocked.has(cid), muted:muted.has(cid), text:chat.has(cid),
-          audio:!!peer, speaking:!!peer?.speaking, state:peer?.state ?? "off",
+          audio:!!peer, voiceMuted:silenced.has(cid), speaking:!!peer?.speaking, state:peer?.state ?? "off",
           canVoice:!access || access.audio.has(cid), canText:!access || access.text.has(cid) };
       });
       return JSON.stringify({
-        state: { ...snapshot, channel, contacts, shellBlocksMic:shellBlocksMic(), hasParty:!!party, online:fresh(), privateSocket:!!access },
+        state: { ...snapshot, voiceOn:wanted, channel, contacts, shellBlocksMic:shellBlocksMic(), hasParty:!!party, online:fresh(), privateSocket:!!access },
         events: queue.filter(e => e.k === "chat1"),
         direct: [...routed.splice(0).filter(e => eligible(e.to, e.channel, e.scope)),
           ...signals.map(e => partyVoice ? {...e, party} : e)],
@@ -237,14 +273,11 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       });
     },
     disconnect() { if (!closed) reset(); },
-    leaveVoice() {
-      if (closed) return;
-      for (let i = outbound.length - 1; i >= 0; i--) if (outbound[i].k === "voice1") outbound.splice(i, 1);
-      voice.leave();
-    },
     dispose() {
       if (closed) return;
       closed = true;
+      wanted = false;
+      silenced.clear();
       blocked.clear();
       muted.clear();
       reset();
@@ -279,8 +312,8 @@ export function privateSession(self: string, factory: (t: Transport) => VoicePor
   const list = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 64 && v.every(id);
   return {
     // Deliberately no public say(), receive(), or client-controlled frame().
-    join:s.join, listen:s.listen, mode:s.mode, hold:s.hold, voiceChannel:s.voiceChannel, approve:s.approve,
-    muteText:s.muteText, block:s.block, leaveVoice:s.leaveVoice, send:s.send, poll:s.poll,
+    voiceOn:s.voiceOn, muteVoice:s.muteVoice, voiceChannel:s.voiceChannel, allowText:s.allowText,
+    muteText:s.muteText, block:s.block, send:s.send, poll:s.poll,
     dispose, disconnect:dispose,
     accept(raw: string, rightX: number, rightZ: number) {
       if (ended) return false;

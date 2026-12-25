@@ -63,8 +63,8 @@ hub.refresh();
 await a.join(); await b.join();
 started = true;
 function approve() {
-  assert.ok(links.a.approve("b",true,true));
-  assert.ok(links.b.approve("a",true,true));
+  a.allow("b",true);
+  b.allow("a",true);
 }
 approve();
 const tick = setInterval(flush,50);
@@ -89,11 +89,11 @@ try {
   await sleep(500);
   console.log({frames,energy,sinks:sinks.length});
   assert.ok(frames > 0 && energy < 100);
-  a.setMode("ptt"); a.hold(true);
+  a.setMode("open");
   await sleep(1000);
   const peak = energy;
   assert.ok(peak>1000);
-  a.hold(false);
+  a.setMode("mute");
   await sleep(500);
   energy = frames = 0;
   await sleep(500);
@@ -101,13 +101,12 @@ try {
   console.log({peak, mutedPeak:energy, mutedFrames:frames});
 
   // No more signalling is needed once connected. Server revocation still has to stop RTP.
-  links.a.mode("open");
+  a.setMode("open");
   await sleep(600);
   assert.ok(energy > 1000);
   allowed = false;
   flush();
   await disconnected();
-  assert.equal(links.a.approve("b",true,true),false);
   allowed = true;
   distance = 100;
   flush();
@@ -115,8 +114,7 @@ try {
   approve();
   await connected();
   assert.equal(a.snapshot().mode,"mute");
-  links.a.mode("ptt");
-  links.a.hold(true);
+  a.setMode("open");
   await sleep(750);
   assert.ok(energy > 1000);
   const partyPeak = energy;
@@ -139,7 +137,7 @@ try {
   await connected();
   b.setMode("open");
   assert.equal(b.snapshot().mode,"mute");
-  a.setMode("ptt"); a.hold(true);
+  a.setMode("open");
   await sleep(750);
   assert.ok(energy > 1000);
   const answerPeak = energy;
@@ -154,7 +152,7 @@ try {
   started = true;
   approve();
   await connected();
-  b.setMode("ptt"); b.hold(true);
+  b.setMode("open");
   inputs[0] = inputs[1];
   await sleep(850);
   assert.ok(energy > 1000);

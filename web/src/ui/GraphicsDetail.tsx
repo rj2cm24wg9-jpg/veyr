@@ -1,15 +1,17 @@
 import { optionsFor, ownChanges, PIXEL_CAP } from "../game/engine/gfx.ts";
 import type { GameApi, Hud } from "../game/Game";
+import { graphicsDetailSummaryLabel } from "./graphicsDetailLabel";
 
 /** The single graphics settings behind a preset, folded away: most players only ever pick the preset. */
 export function GraphicsDetail({ hud, api, name }: { hud: Hud; api: GameApi; name: string }) {
   const { quality, gfx } = hud;
   const changed = Object.keys(ownChanges(quality, gfx)).length;
+  const summaryLabel = graphicsDetailSummaryLabel(changed, name);
   // more than one drawn pixel per CSS pixel only shows on a screen that has them
   const sharper = (window.devicePixelRatio || 1) > PIXEL_CAP[quality];
   return (
     <details className="vm-bindings vm-gfx">
-      <summary>Fine-tune{changed ? ` (${changed} changed)` : ""}</summary>
+      <summary title={summaryLabel} aria-label={summaryLabel}>Fine-tune{changed ? ` (${changed} changed)` : ""}</summary>
       {optionsFor(quality).map((o) => (
         <div className="vm-gfx-row" key={o.key}>
           <span>{o.label}</span>

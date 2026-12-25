@@ -370,7 +370,7 @@ export class RemotePlayer {
     const still = () => this.rig === rig && !this.gone;
     if (!this.raw || !realSkinOn()) return this.oldBody(rig);
     rig.mesh.layers.disable(0);
-    void import("../engine/people").then((m) => m.dress(rig, this.raw!, this.armour, RemotePlayer.light(), still)).then((s) => {
+    void import("../engine/people").then((m) => m.appear(rig, this.raw!, this.armour, RemotePlayer.light(), still)).then((s) => {
       if (s) this.skin = s;
     }).catch(() => {
       if (!still()) return;

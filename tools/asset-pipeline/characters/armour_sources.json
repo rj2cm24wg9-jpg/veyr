@@ -1786,6 +1786,10 @@
      "grade": {
       "sat": 0.8,
       "gain": 0.62
+     },
+     "grade_metal": {
+      "sat": 0.3,
+      "gain": 0.62
      }
     },
     {
@@ -1795,7 +1799,10 @@
       "hands",
       "legs",
       "feet"
-     ]
+     ],
+     "grade_metal": {
+      "sat": 0.3
+     }
     }
    ],
    "glove": {

@@ -71,12 +71,13 @@ function part(m: THREE.Mesh, kind: Kind): Part {
 const bodies = new Map<string, Promise<Body>>(), suits = new Map<string, Promise<Part>>();
 /** Files on their way (the browser checks wait for none). */
 let waiting = 0;
+const arrived = new Set<string>();
 export const peopleLoading = () => waiting;
 function once<T>(map: Map<string, Promise<T>>, url: string, make: (scene: THREE.Object3D) => T) {
   let p = map.get(url);
   if (!p) {
     waiting++;
-    p = loadGobkit(url).then((t) => make(t.scene)).finally(() => waiting--);
+    p = loadGobkit(url).then((t) => { const made = make(t.scene); arrived.add(url); return made; }).finally(() => waiting--);
     map.set(url, p);
     // a failed download is asked for again next time
     p.catch(() => map.delete(url));
@@ -286,31 +287,49 @@ function circlet(b: Body, who: PersonId, light: boolean) {
 /** A person standing on a rig, dressed. */
 export class Dressed extends PersonSkin {
   readonly who: PersonId;
-  readonly code: string;
   readonly light: boolean;
+  /** what they have on now (play/wardrobe.ts) */
+  code = "";
   private drawn2: THREE.SkinnedMesh[] = [];
-  constructor(rig: Rig, who: PersonId, code: string, light: boolean, frame: Frame, drawn: THREE.SkinnedMesh[]) {
+  private gold: THREE.Mesh | null = null;
+  constructor(rig: Rig, who: PersonId, light: boolean, frame: Frame) {
     super(rig, frame);
     this.who = who;
-    this.code = code;
     this.light = light;
-    this.drawn2 = drawn;
-    this.root.userData.person = `${who} ${code}`; // for the checks that ask whom a scene shows
-    this.put(drawn);
   }
-  dispose() {
-    super.dispose();
+  /** Off with what they have on, on with `code`, which `fetchPerson` brought. */
+  wear(look: Partial<Look>, code: string, { who, plan, body, worn }: Fetched) {
+    this.strip();
+    const colours = tints(look), [, chest, hands, legs, feet] = [0, 1, 2, 3, 4].map((i) => worn[plan.suits.findIndex((s) => s.id === SUITS[code[i]]?.id)] as Part | undefined);
+    const fits = overAndUnder(code, who, body, { chest, hands, legs, feet }, this.light);
+    const drawn = [piece(body.body, plan.body, who, colours, fits.own), piece(body.hair, plan.hair, who, colours), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who, undefined, worn[i] === chest ? fits.chest : worn[i] === legs ? fits.legs : undefined))];
+    this.code = code;
+    this.root.userData.person = `${who} ${code}`; // for the checks that ask whom a scene shows
+    this.put((this.drawn2 = drawn.filter((m) => !!m)));
+    if (plan.circlet) this.bones.find((b) => b.name === "mixamorigHead")?.add((this.gold = circlet(body, who, this.light)));
+    return this;
+  }
+  private strip() {
     // the points are shared with everyone else of this shape: let go of them before the rest is freed
-    for (const { geometry: g } of this.drawn2) {
+    for (const m of this.drawn2) {
+      const g = m.geometry;
+      m.removeFromParent();
       for (const k of Object.keys(g.attributes)) if (k !== "color") g.deleteAttribute(k);
       g.setIndex(null);
       g.dispose();
     }
     this.drawn2 = [];
+    this.gold?.removeFromParent();
+    this.gold = null;
+  }
+  dispose() {
+    super.dispose();
+    this.strip();
   }
 }
 
-/** Everything `dress` needs, fetched but not yet put on. */
+type Fetched = Awaited<ReturnType<typeof fetchPerson>>;
+/** Everything it takes to dress someone, fetched but not yet put on. */
 export async function fetchPerson(look: Partial<Look>, code: string, light: boolean) {
   const who = personOf(look), plan = cutFor(code);
   const [body, ...worn] = await Promise.all([loadBody(who, light), ...plan.suits.map((s) => loadSuit(s.id, light))]);
@@ -323,12 +342,27 @@ export async function fetchPerson(look: Partial<Look>, code: string, light: bool
  * file does not arrive, before the rig is touched; `still` is asked last, so a slow download never lands on the wrong rig.
  */
 export async function dress(rig: Rig, look: Partial<Look>, code: string, light: boolean, still: () => boolean = () => true): Promise<Dressed | null> {
-  const { who, plan, body, worn } = await fetchPerson(look, code, light);
-  if (!still()) return null;
-  const colours = tints(look), [, chest, hands, legs, feet] = [0, 1, 2, 3, 4].map((i) => worn[plan.suits.findIndex((s) => s.id === SUITS[code[i]]?.id)] as Part | undefined);
-  const fits = overAndUnder(code, who, body, { chest, hands, legs, feet }, light);
-  const drawn = [piece(body.body, plan.body, who, colours, fits.own), piece(body.hair, plan.hair, who, colours), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who, undefined, worn[i] === chest ? fits.chest : worn[i] === legs ? fits.legs : undefined))];
-  const person = new Dressed(rig, who, code, light, body.frame, drawn.filter((m) => !!m));
-  if (plan.circlet) person.bones.find((b) => b.name === "mixamorigHead")?.add(circlet(body, who, light));
-  return person;
+  const all = await fetchPerson(look, code, light);
+  return still() ? new Dressed(rig, all.who, light, all.body.frame).wear(look, code, all) : null;
+}
+
+/**
+ * The same for someone out in the world, who should not be gone while a file is on its way: they are there as soon as their body
+ * is, in what has arrived of `code` and their own clothes for the rest, and put the rest on when it comes. Rejects only if the
+ * body does not arrive.
+ */
+export async function appear(rig: Rig, look: Partial<Look>, code: string, light: boolean, still: () => boolean): Promise<Dressed | null> {
+  const all = fetchPerson(look, code, light), bare = rig.mesh.skeleton.bones[0];
+  all.catch(() => {});
+  // the sword and shield would hang in the air with nobody there to hold them
+  bare.visible = false;
+  try {
+    await loadBody(personOf(look), light);
+    const here = [...code].map((l) => (SUITS[l] && !arrived.has(file("armour", SUITS[l].id, light)) ? "-" : l)).join("");
+    const person = await dress(rig, look, here, light, still);
+    if (person && here !== code) all.then((a) => { if (still()) person.wear(look, code, a); }, () => {});
+    return person;
+  } finally {
+    bare.visible = true;
+  }
 }

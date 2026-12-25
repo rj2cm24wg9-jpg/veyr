@@ -1858,7 +1858,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (realSkinOn()) {
       const rig = playerRig, still = () => rig === playerRig;
       rig.mesh.layers.disable(0);
-      void import("./engine/people").then((m) => m.dress(rig, look, suits, quality === "low" && mode !== "select" && mode !== "create", still)).then((s) => {
+      void import("./engine/people").then((m) => m.appear(rig, look, suits, quality === "low" && mode !== "select" && mode !== "create", still)).then((s) => {
         if (s) playerSkin = s;
       }).catch(() => loadGobkit(REAL_SKIN_URL).then((t) => {
         if (!still()) return;
@@ -10057,7 +10057,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     become: (l: Look) => { look = l; buildPlayer(); },
     person: () => { const s = playerSkin as Dressed | null; return s?.who ? `${s.who} ${s.code}${s.light ? " light" : ""}` : ""; },
     /** Stands another player's avatar beside this one, to look at without a second client. */
-    ghost: (lk: Look, ar: string, w: string, a: HumanAction = "none") => {
+    ghost: (lk: Look, ar: string, w: string, a: HumanAction = "none", sh = 1) => {
       const r = new RemotePlayer("ghost", "ghost", "Ghost", lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay, lk);
       const x = P.x + Math.sin(P.yaw) * 2;
       const z = P.z + Math.cos(P.yaw) * 2;
@@ -10065,7 +10065,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const tick = () => {
         if (!playerRig) return r.remove();
         const now = performance.now();
-        r.apply({ x, z, y: groundAt(x, z), yw: P.yaw + Math.PI, a, at: 0.5, du: 1e6, ac: 1, mv: 0, sp: 0, b: 0, d: 0, zn: P.zone, hp: 100, mh: 100, w, sh: 1, ar }, now);
+        r.apply({ x, z, y: groundAt(x, z), yw: P.yaw + Math.PI, a, at: 0.5, du: 1e6, ac: 1, mv: 0, sp: 0, b: 0, d: 0, zn: P.zone, hp: 100, mh: 100, w, sh, ar }, now);
         r.update((now - last) / 1000, now + 500, env.time, P.zone);
         last = now;
         requestAnimationFrame(tick);

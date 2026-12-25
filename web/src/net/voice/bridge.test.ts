@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ProximityVoice } from "./index.ts";
+import { create, session } from "./bridge.ts";
+import { mixPeers, type Transport } from "./protocol.ts";
+
+const me = { x: 0, y: 0, z: 0, rightX: 1, rightZ: 0, zone: "over" };
+const frame = JSON.stringify({ connected: true, listener: me, peers: [{ ...me, cid: "b" }] });
+
+test("pure peer selection excludes self, absent, distant and unapproved players and caps connections", () => {
+  const ids = ["self", "far", "missing", "1", "2", "3", "4", "blocked"];
+  const positions = new Map(ids.map(cid => [cid, { ...me, x: cid === "far" ? 30 : 1 }]));
+  const live = ids.filter(cid => cid !== "missing").map(cid => ({ cid }));
+  assert.deepEqual([...mixPeers("self", me, positions, ids.slice(0, -1), live).keys()], ["1", "2", "3"]);
+});
+
+test("Godot JSON transport drains once, rejects stale and forged senders, tears down permanently", () => {
+  let time = 0, delivered = 0, left = 0;
+  let port!: Transport;
+  const b = session("a", t => {
+    port = t;
+    return {
+      async join() {}, hold() {}, allow() {}, setMode() {}, update() {}, silence() {},
+      leave() { left++; }, receive() { delivered++; },
+      snapshot: () => ({ status: "off", mode: "mute", transmitting: false, speaking: false, peers: [] }),
+    };
+  }, () => time);
+  const hello = { k: "voice1", op: "hello", id: "a".repeat(32), to: "b" } as const;
+  assert.ok(b.frame(frame));
+  port.event(hello);
+  assert.deepEqual(JSON.parse(b.poll()).events, [hello]);
+  assert.deepEqual(JSON.parse(b.poll()).events, []);
+  const incoming = JSON.stringify({ ...hello, to: "a" });
+  assert.ok(!b.receive("unknown", incoming));
+  assert.ok(!b.receive("b", JSON.stringify(hello)));
+  assert.ok(b.receive("b", incoming));
+  assert.equal(delivered, 1);
+  port.event(hello);
+  time = 1500;
+  assert.ok(!b.receive("b", incoming));
+  assert.deepEqual(JSON.parse(b.poll()).events, []);
+  assert.ok(!b.frame("{"));
+  assert.ok(!b.frame(frame.replace('"x":0', '"x":null')));
+  assert.ok(b.frame(frame));
+  b.dispose();
+  b.dispose();
+  assert.equal(left, 1);
+  assert.ok(!b.frame(frame));
+  assert.ok(!b.say("hello"));
+});
+
+test("public zone text works without microphone, with separate approval, throttling and replay checks", () => {
+  let now = 0;
+  const b = session("a", t => new ProximityVoice(t), () => now);
+  b.frame(frame);
+  assert.ok(!b.say("x".repeat(241)));
+  assert.ok(!b.say("line\nbreak"));
+  assert.ok(b.say("Hello"));
+  assert.ok(!b.say("spam"));
+  const msg = JSON.parse(b.poll()).events[0];
+  const data = JSON.stringify(msg);
+  assert.ok(!b.receive("b", data));
+  b.approve("b", false, true);
+  assert.ok(!b.receive("b", data.replace("over", "mine")));
+  assert.ok(b.receive("b", data));
+  assert.ok(!b.receive("b", JSON.stringify({ ...msg, seq: 2 })));
+  now = 1100;
+  assert.ok(!b.receive("b", data));
+  assert.deepEqual(JSON.parse(b.poll()).messages, [{ from: "b", text: "Hello" }]);
+  assert.ok(b.receive("b", JSON.stringify({ ...msg, seq: 2 })));
+  b.approve("b", false, false);
+  assert.deepEqual(JSON.parse(b.poll()).messages, []);
+  b.disconnect();
+  assert.ok(!b.say("offline"));
+});
+
+test("browser factory is safe outside a browser and text survives unsupported capture", () => {
+  const b = create("a");
+  b.frame(frame);
+  b.join();
+  assert.equal(JSON.parse(b.poll()).state.status, "unsupported");
+  assert.ok(b.say("still here"));
+  b.dispose();
+});

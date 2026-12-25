@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { weaponModel } from "../play/weapons.ts";
-import { GuardView, GuardWatch, parryLight, type GuardInput } from "./blocking.ts";
+import { GuardView, GuardWatch, hangShield, parryLight, type GuardInput } from "./blocking.ts";
 
 const DT = 1 / 60;
 const up = (stam: number, action = "none"): GuardInput => ({ blocking: true, action, stam, maxStam: 100 });
@@ -73,12 +73,16 @@ const rig = (shielded: boolean) => {
 };
 
 test("raised, the shield stays under the eye line and clear of the sword, at rest nothing moves", () => {
-  const { left, right, view, frame } = rig(true);
+  const { left, right, view, frame } = rig(true), shield = hangShield(left.children[0].children[0]);
   frame({ ...up(100), blocking: false });
   assert.equal(left.position.x, -0.36);
   assert.equal(right.position.x, 0.36);
   for (let i = 0; i < 60; i++) frame(up(100));
-  assert.ok(left.position.y < -0.4 && left.position.x < 0);
+  left.updateMatrixWorld(true);
+  const middle = shield.getWorldPosition(new THREE.Vector3());
+  assert.ok(middle.y < -0.25 && middle.x < 0);
+  assert.ok(middle.distanceTo(left.position) < 0.06, "the fist has the grip, in the middle of its back");
+  assert.ok(new THREE.Vector3(0, 0, 1).transformDirection(shield.matrixWorld).z < -0.95, "its face is to the foe");
   assert.ok(right.position.x > 0.35);
   assert.equal(view.sparks.visible, false, "nothing drawn until a blow lands");
 });
@@ -105,11 +109,7 @@ test("each shield the game can hand you is in view when raised, and leaves the f
   eye.updateMatrixWorld(true);
   for (const id of ["shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"]) {
     const { left, frame } = rig(true);
-    // as FirstPerson.gear hangs it on the hand
-    const disc = weaponModel(id);
-    disc.rotation.set(0, -0.45, 0);
-    disc.position.set(-0.06, -0.035, -0.075);
-    disc.scale.setScalar(0.83);
+    const disc = hangShield(weaponModel(id));
     left.children[0].add(disc);
     for (let i = 0; i < 60; i++) frame(up(100));
     left.updateMatrixWorld(true);

@@ -3,7 +3,7 @@ import { surface } from "./surface.ts";
 import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
 import { tag } from "./tag.ts";
 import type { Family } from "../data/items.ts";
-import { GuardView } from "../combat/blocking.ts";
+import { GuardView, hangShield } from "../combat/blocking.ts";
 import type { HandKit } from "./people-hands.ts";
 
 type Ring = [x: number, y: number, z: number, width: number, height: number];
@@ -214,13 +214,7 @@ export class FirstPerson {
       this.off = off;
       this.offChild = off?.children[0];
       this.shield.clear();
-      if (off) {
-        const disc = off.clone(true);
-        disc.rotation.set(0, -.45, 0);
-        disc.position.set(-.06, -.035, -.075);
-        disc.scale.setScalar(.83);
-        this.shield.add(disc);
-      }
+      if (off) this.shield.add(hangShield(off.clone(true)));
     }
     this.shield.visible = !bow;
   }

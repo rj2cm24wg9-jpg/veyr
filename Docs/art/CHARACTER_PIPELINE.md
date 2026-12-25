@@ -162,7 +162,7 @@ Textures become KTX2, everything else is packed with meshopt. The light version 
 3. `play/gear.ts`: the same key in `STYLE_OF`, with the **old** style nearest to it. Older clients read only the old code, so its six letters, `lishbg`, never change.
 4. `engine/people.ts` needs nothing: it finds the file by the suit's name.
 5. The test that names every set (`play/wardrobe.test.ts`), and `SUITS` in `web/scripts/people/matrix.mjs`.
-6. A register row for each of the two files (class `worn_armour`, `placement` near), a line in `CREDITS.md` and `THIRD_PARTY_NOTICES.md`, the evidence in `RIGHTS_PEOPLE.md`.
+6. A register row for each of the two files: add the set to the list in `register.mjs` and run it (`node tools/asset-pipeline/characters/register.mjs`; again after every repack, `--check` only looks). A line in `CREDITS.md` and `THIRD_PARTY_NOTICES.md`, the evidence in `RIGHTS_PEOPLE.md`.
 
 The game sends both codes to other players: `ar` (old) and `as` (this one). Nothing about them is saved.
 
@@ -175,7 +175,7 @@ The game sends both codes to other players: `ar` (old) and `as` (this one). Noth
 4. Run `extract_bodies.py`, then build the person, then **fit and pack every suit again**: each needs one more shift.
 5. `cast.ts`: `PersonId`, `CAST` and `personOf`. Who someone is is read from `body`, `hair` and `beard` of the saved look. No look that is saved today may change into someone else, and it must still name the same person with `beard` missing.
 6. `ui/people-copy.ts` (name and words), `STANCE` in `engine/hall.ts` and `OUTFIT` in `engine/people.ts` (colours of sleeves, belt, trousers and boots). The type checker asks for all three.
-7. Register rows (class `hero_character`), credits and evidence, as for a suit.
+7. Register rows (`register.mjs`), credits and evidence, as for a suit.
 
 Skin, hair and coat colours need no files: hair is packed as neutral grey, the tunic is undyed wool, and `tints` in `people.ts` multiplies them.
 

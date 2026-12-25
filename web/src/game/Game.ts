@@ -6972,7 +6972,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       steedCallT -= dt;
       if (steedCallT <= 0) mount();
     }
-    if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
+    if (riding && (P.dead || !soloSession() || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
     const sprintWant = (mag > 0.92 && !lockOn) || heldBinding("sprint");
@@ -10057,7 +10057,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     become: (l: Look) => { look = l; buildPlayer(); },
     person: () => { const s = playerSkin as Dressed | null; return s?.who ? `${s.who} ${s.code}${s.light ? " light" : ""}` : ""; },
     /** Stands another player's avatar beside this one, to look at without a second client. */
-    ghost: (lk: Look, ar: string, w: string, a: HumanAction = "none", sh = 1) => {
+    ghost: (lk: Look, ar: string, w: string, a: HumanAction = "none", sh = 1, turn = Math.PI) => {
       const r = new RemotePlayer("ghost", "ghost", "Ghost", lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay, lk);
       const x = P.x + Math.sin(P.yaw) * 2;
       const z = P.z + Math.cos(P.yaw) * 2;
@@ -10065,7 +10065,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const tick = () => {
         if (!playerRig) return r.remove();
         const now = performance.now();
-        r.apply({ x, z, y: groundAt(x, z), yw: P.yaw + Math.PI, a, at: 0.5, du: 1e6, ac: 1, mv: 0, sp: 0, b: 0, d: 0, zn: P.zone, hp: 100, mh: 100, w, sh, ar }, now);
+        r.apply({ x, z, y: groundAt(x, z), yw: P.yaw + turn, a, at: 0.5, du: 1e6, ac: 1, mv: 0, sp: 0, b: 0, d: 0, zn: P.zone, hp: 100, mh: 100, w, sh, ar }, now);
         r.update((now - last) / 1000, now + 500, env.time, P.zone);
         last = now;
         requestAnimationFrame(tick);
@@ -10097,7 +10097,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return rows.map((r) => r.def + ":" + r.count);
     },
     wield: (def: string) => {
-      items = addItem(items, def, 1, uid);
+      items = def ? addItem(items, def, 1, uid) : items.map((i) => ({ ...i, equipped: false })); // "" puts everything down
       const it = items.find((i) => i.def === def);
       if (it) items = equip(items, it.uid);
       syncGear();

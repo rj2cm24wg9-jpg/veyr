@@ -86,6 +86,14 @@ const RADIUS = 0.2;
 const MOTES = 24, CAP = MOTES + 4 + CRACK.length * 2;
 type Mote = { ember: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number };
 
+/** Hangs a shield, its face on +z, on the left hand as its bearer sees it: from behind, the grip in its middle in the fist. */
+export function hangShield(disc: THREE.Object3D) {
+  disc.rotation.set(0, Math.PI - 0.45, 0);
+  disc.position.set(0.015, -0.005, -0.045);
+  disc.scale.setScalar(0.83);
+  return disc;
+}
+
 /** Moves the two first-person hands for a shield, and throws the sparks. One extra draw, only while sparks fly. */
 export class GuardView {
   readonly watch = new GuardWatch();
@@ -142,8 +150,8 @@ export class GuardView {
       L.rotation.x += (-0.3 - L.rotation.x) * g;
       L.rotation.y += (0.45 - L.rotation.y) * g;
       L.rotation.z += (0.3 - L.rotation.z) * g;
-      // every shield model is held by its middle: slide it up the arm, so the fist is behind the lower rim, not over the boss
-      this.shield.position.set(0.03 * g, 0.22 * g, 0);
+      // the fist has the grip, in the middle of the shield's back: hand and shield go up together
+      L.position.add(this.at.set(-0.045 * g, 0.19 * g, -0.03 * g).applyEuler(L.rotation));
       // the sword waits on its own side instead of passing through the boards
       R.position.lerp(this.at.set(1.08 * side, -0.18 - 0.12 * narrow, -0.5), g);
       R.rotation.x += (-0.56 - R.rotation.x) * g;
@@ -174,7 +182,7 @@ export class GuardView {
     }
     if (ev) {
       // where the shield (or the bare blade) met it
-      if (armed) this.at.set(L.position.x - 0.02, L.position.y + 0.32, L.position.z);
+      if (armed) this.at.set(L.position.x + 0.08, L.position.y + 0.155, L.position.z + 0.03);
       else this.at.set(0, R.position.y + 0.25, -0.6);
       if (ev === "parry") this.burst(20, 1.5, 0.1, 0.42);
       else if (ev === "break") {

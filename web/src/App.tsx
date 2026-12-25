@@ -24,6 +24,7 @@ import { Crafting } from "./ui/Crafting";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
+import { shopBuyLabel } from "./ui/shopBuyLabel";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
 import { emberSpent } from "./ui/emberSpent";
@@ -1284,6 +1285,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
               ? <p className="vm-sub">Nothing for sale here.</p>
               : stock.map((it) => {
                 const price = countLabel(it.price, "crown");
+                const buyLabel = shopBuyLabel({ name: it.name, price: it.price, ok: it.ok }, crowns, price);
                 return (
                 <div key={it.id} className={`vm-craft ${it.ok ? "ok" : ""}`}>
                   <ItemIcon id={it.id} size={40} />
@@ -1292,7 +1294,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                     <span>{price}</span>
                     <GearCompare id={it.id} held={carried} tier />
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={buyLabel} title={buyLabel} onClick={() => api.buy(it.id, 1)}>
                     Buy
                   </button>
                 </div>

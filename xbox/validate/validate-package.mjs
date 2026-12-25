@@ -7,7 +7,7 @@
 // that is set on the console, and only the report shows whether it took.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { inflateRawSync } from "node:zlib";
+import { crc32, inflateRawSync } from "node:zlib";
 import { X509Certificate } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
@@ -52,13 +52,16 @@ export function zipEntries(buf) {
       if (csize === 0xffffffff) csize = next();
       if (offset === 0xffffffff) offset = next();
     }
-    const where = offset;
+    const where = offset, sum = buf.readUInt32LE(at + 16);
+    const size = usize;
     out.push({
       name: decodeURIComponent(name),
       data() {
         const start = where + 30 + buf.readUInt16LE(where + 26) + buf.readUInt16LE(where + 28);
         const raw = buf.subarray(start, start + csize);
-        return method === 0 ? raw : inflateRawSync(raw);
+        const data = method === 0 ? raw : inflateRawSync(raw);
+        if (crc32(data) !== sum || (size !== 0xffffffff && data.length !== size)) throw new Error(`${name} is damaged (checksum does not match)`);
+        return data;
       },
     });
     at += 46 + nameLen + extraLen + buf.readUInt16LE(at + 32);
@@ -86,6 +89,28 @@ export function versionAtLeast(have, need) {
   return true;
 }
 
+const DOWNLOAD = "Do not install it. Send: this whole output, the name and size in bytes of the zip you downloaded, and the link of the CI run it came from.";
+const BUILD = "Do not install it: the build is at fault. Send: this whole output and the link of the CI run it came from.";
+const KEEP = "Do not install it over your game, and do not uninstall anything. Send: this whole output, the CI run link, and the version on the console (Dev Home > Veyrmarch > View details).";
+const SHOW = "Send: a photo of the report box, the console model, and whether renderer.json is listed under LocalAppData > Veyrmarch.Shell > LocalState in Device Portal.";
+const REPORT = "Send: renderer.json itself, a photo of the report box, the console model and the package version you installed.";
+/** Matched in order against a failed check's name. A test holds that every failure has one. */
+const SEND = [
+  [/renderer\.json from the console/, SHOW],
+  [/report is from the build/, `${REPORT} Also say whether you closed Veyrmarch fully and opened it again after installing.`],
+  [/report is from a console/, REPORT],
+  [/running as a Game/, `${REPORT} Also a photo of Veyrmarch's app type in Dev Home (View details).`],
+  [/graphics chip/, `${REPORT} Also say whether the same place is smooth in the console's Edge browser.`],
+  [/Xbox mode/, `${REPORT} Also a photo of the title screen.`],
+  [/installed app|installed one|thumbprint/, KEEP],
+  [/opens$|unpacks|exactly one Veyrmarch|public certificate|certificate can be read|folder can be read/, DOWNLOAD],
+  [/./, BUILD],
+];
+const sendFor = (results) => {
+  for (const r of results) if (!r.ok) r.send = SEND.find(([re]) => re.test(r.name))[1];
+  return results;
+};
+
 const files = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
 
 function opened(path) {
@@ -95,16 +120,29 @@ function opened(path) {
   return { path, entries, ...manifest(m.data().toString("utf8")) };
 }
 
-export function checkShip(dir, { installed = null, sameCert = false } = {}) {
+export function checkShip(dir, options) {
   const results = [];
+  try {
+    shipChecks(dir, results, options);
+  } catch (e) {
+    results.push({ name: "the folder can be read to the end", ok: false, note: e.message });
+  }
+  return sendFor(results);
+}
+
+function shipChecks(dir, results, { installed = null, sameCert = false } = {}) {
   const check = (name, ok, note = "") => { results.push({ name, ok: !!ok, note }); return !!ok; };
   const all = files(dir);
   const packages = [];
   for (const p of all.filter((f) => /\.(msix|appx)$/i.test(f))) {
     try { packages.push(opened(p)); } catch (e) { check(`${basename(p)} opens`, false, e.message); }
   }
+  let whole = true;
+  for (const p of packages) {
+    try { for (const e of p.entries) e.data(); } catch (e) { whole = check(`${basename(p.path)} unpacks whole`, false, e.message); }
+  }
   const mine = packages.filter((p) => p.identity.Name === EXPECT.name);
-  if (!check("exactly one Veyrmarch package", mine.length === 1, `found ${mine.length}`)) return results;
+  if (!check("exactly one Veyrmarch package", mine.length === 1, `found ${mine.length}`) || !whole) return;
   const app = mine[0], id = app.identity;
   const names = app.entries.map((e) => e.name);
 
@@ -123,6 +161,9 @@ export function checkShip(dir, { installed = null, sameCert = false } = {}) {
     const hit = packages.find((p) => p.identity.Name === d.Name && /^(x64|neutral)$/i.test(p.identity.ProcessorArchitecture ?? "neutral") && versionAtLeast(p.identity.Version, d.MinVersion));
     check(`dependency ${d.Name} >= ${d.MinVersion} is in the folder, x64`, hit, hit ? basename(hit.path) : "missing, too old, or wrong architecture");
   }
+
+  const extra = packages.filter((p) => p !== app && !EXPECT.dependencies.includes(p.identity.Name));
+  check("no unexpected package beside it", !extra.length, extra.map((p) => basename(p.path)).join(", "));
 
   const stray = [...all.map((f) => f.slice(dir.length + 1).replaceAll("\\", "/")), ...names].filter((f) => KEY_FILES.test(f));
   check("no private key or .env files", !stray.length, stray.join(", "));
@@ -150,7 +191,6 @@ export function checkShip(dir, { installed = null, sameCert = false } = {}) {
       check("certificate can be read", false, e.message);
     }
   }
-  return results;
 }
 
 /** Will it go over the installed app and keep its saves? Name and publisher decide that; an older version is refused. */
@@ -174,23 +214,29 @@ export function describe(dir) {
 
 /** The report the app keeps in LocalState\renderer.json: the only proof of Game type and of real graphics. */
 export function checkReportFile(path, version) {
-  const absent = (note) => [{ name: "renderer.json from the console is there and readable", ok: false, note }];
+  const absent = (note) => sendFor([{ name: "renderer.json from the console is there and readable", ok: false, note }]);
   const file = existsSync(path) && statSync(path).isDirectory() ? join(path, "renderer.json") : path;
   if (!existsSync(file)) return absent("not found: see TRIAGE.md, \"No renderer.json\"");
   let json;
-  try { json = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return absent("not complete JSON: download it again"); }
-  return [{ name: "renderer.json from the console is there and readable", ok: true, note: json?.at ?? "" }, ...checkReport(json ?? {}, version)];
+  try {
+    const raw = readFileSync(file);
+    // Windows tools save UTF-16 as readily as UTF-8
+    json = JSON.parse(raw.toString(raw[0] === 0xff && raw[1] === 0xfe ? "utf16le" : "utf8").replace(/^\uFEFF/, ""));
+  } catch { return absent("empty, cut off or not JSON: download it again"); }
+  const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  if (!object(json) || !object(json.report) || !object(json.memory)) return absent("JSON, but not the app's report (no memory and report in it)");
+  return [{ name: "renderer.json from the console is there and readable", ok: true, note: String(json.at ?? "") }, ...checkReport(json, version)];
 }
 
 export function checkReport(json, version) {
-  const { memory = {}, report = {} } = json;
-  return [
+  const { memory, report } = json;
+  return sendFor([
     ...(version ? [{ name: "report is from the build just installed", ok: report.shell === version, note: `${report.shell}, wanted ${version}` }] : []),
     { name: "report is from a console", ok: /Xbox/i.test(report.model ?? ""), note: report.model ?? "" },
-    { name: "running as a Game (memory limit over 3 GB)", ok: memory.limit >= 3072, note: `${memory.limit} MB` },
+    { name: "running as a Game (memory limit over 3 GB)", ok: typeof memory.limit === "number" && memory.limit >= 3072, note: `${memory.limit} MB` },
     { name: "WebGL2 is drawn by the graphics chip", ok: report.verdict === "GPU", note: `${report.verdict} ${report.renderer ?? ""}` },
     { name: "Xbox mode is on", ok: report.platform === "xbox", note: report.platform ?? "" },
-  ];
+  ]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -207,13 +253,19 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   if (about) {
-    console.log(JSON.stringify(describe(about), null, 2));
+    try {
+      console.log(JSON.stringify(describe(about), null, 2));
+    } catch (e) {
+      console.error(`FAIL cannot describe ${about}: ${e.message}\n     ${DOWNLOAD}`);
+      process.exit(1);
+    }
     process.exit(0);
   }
   const installed = JSON.parse(readFileSync(new URL("./installed.json", import.meta.url), "utf8"));
   const results = report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
-  for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${r.name}${r.note ? "  (" + r.note + ")" : ""}`);
+  for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${r.name}${r.note ? "  (" + r.note + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
   const bad = results.filter((r) => !r.ok).length;
   console.log(`${results.length - bad}/${results.length} checks passed`);
+  if (bad) console.log("Never send the Device Portal password or your player key.");
   process.exit(bad ? 1 : 0);
 }

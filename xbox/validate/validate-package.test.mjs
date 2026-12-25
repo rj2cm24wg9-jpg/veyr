@@ -1,10 +1,11 @@
 // node --test xbox/validate/validate-package.test.mjs   (needs openssl for the throwaway certificate)
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { crc32 } from "node:zlib";
 import { checkReport, checkReportFile, checkShip, describe, EXPECT, versionAtLeast, zipEntries } from "./validate-package.mjs";
 
 /** A stored (uncompressed) zip, plain or with a zip64 directory as makeappx writes. */
@@ -18,7 +19,7 @@ function zip(entries, zip64 = false) {
     const x = Buffer.alloc(zip64 ? 28 : 0);
     if (zip64) { x.writeUInt16LE(1, 0); x.writeUInt16LE(24, 2); [data.length, data.length, at].forEach((v, i) => x.writeBigUInt64LE(BigInt(v), 4 + i * 8)); }
     const c = Buffer.alloc(46);
-    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(n.length, 28); c.writeUInt16LE(x.length, 30);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(crc32(data), 16); c.writeUInt16LE(n.length, 28); c.writeUInt16LE(x.length, 30);
     for (const [off, v] of [[20, data.length], [24, data.length], [42, at]]) c.writeUInt32LE(zip64 ? 0xffffffff : v, off);
     local.push(l, n, data);
     central.push(c, n, x);
@@ -116,4 +117,71 @@ test("renderer.json must be there, whole, and from the new build", () => {
   const report = { shell: "0.1.6.0", model: "Xbox Series X", verdict: "GPU", platform: "xbox" };
   writeFileSync(join(dir, "renderer.json"), "\uFEFF" + JSON.stringify({ memory: { limit: 5120 }, report }));
   assert.equal(bad(), "report is from the build just installed");
+});
+
+const APPX = "Veyrmarch_0.1.7.0_x64.msix";
+/** The names of what failed; each failure must also say what to send back. */
+function faults(results) {
+  const bad = results.filter((r) => !r.ok);
+  for (const r of bad) assert.match(r.send ?? "", /Send: /, `${r.name} says nothing to send`);
+  return bad.map((r) => r.name).join(" | ");
+}
+const broken = (change, make) => {
+  const dir = ship(make);
+  const path = join(dir, APPX);
+  writeFileSync(path, change(readFileSync(path)));
+  return faults(checkShip(dir));
+};
+
+test("a cut off, empty or damaged package fails without crashing", () => {
+  for (const change of [(b) => b.subarray(0, b.length / 2), (b) => b.subarray(0, b.length - 10), () => Buffer.alloc(0), () => Buffer.from("<html>Sign in to GitHub</html>"), (b) => b.subarray(200)])
+    assert.match(broken(change), /opens|unpacks|folder can be read/);
+  // one byte of one file flipped: only the checksum can tell
+  assert.match(broken((b) => { b[b.indexOf("PNG")] ^= 1; return b; }), /unpacks whole/);
+  const dir = ship();
+  writeFileSync(join(dir, `${DEPS[0]}.appx`), "cut");
+  assert.match(faults(checkShip(dir)), /appx opens/);
+});
+test("a folder that is not there, or holds nothing, fails without crashing", () => {
+  assert.match(faults(checkShip(join(root, "nowhere"))), /folder can be read/);
+  assert.match(faults(checkShip(mkdtempSync(join(root, "empty-")))), /one Veyrmarch/);
+});
+test("wrong architecture, in the app or in a dependency", () => {
+  for (const arch of ["x86", "arm", "arm64", "neutral"]) assert.match(faults(checkShip(ship({ app: { arch } }))), /architecture is x64/);
+  const dir = ship();
+  writeFileSync(join(dir, `${DEPS[2]}.appx`), zip({ "AppxManifest.xml": xml({ name: DEPS[2], arch: "arm64", version: "99.0.0.0", deps: "" }) }));
+  assert.match(faults(checkShip(dir)), /dependency Microsoft\.UI\.Xaml/);
+});
+test("missing and extra dependencies", () => {
+  for (const name of DEPS) {
+    const dir = ship();
+    rmSync(join(dir, `${name}.appx`));
+    assert.ok(faults(checkShip(dir)).includes(`dependency ${name} `), name);
+  }
+  assert.match(faults(checkShip(ship({ app: { deps: needs([...DEPS, "Microsoft.Extra.1.0"]) } }))), /five expected.*Extra/);
+  const dir = ship();
+  writeFileSync(join(dir, "Other.appx"), zip({ "AppxManifest.xml": xml({ name: "Other.Framework", deps: "" }) }));
+  assert.match(faults(checkShip(dir)), /unexpected package/);
+});
+test("a version not above 0.1.6.0 is refused against the real record", () => {
+  const installed = JSON.parse(readFileSync(new URL("./installed.json", import.meta.url), "utf8"));
+  assert.equal(installed.version, "0.1.6.0");
+  const run = (version) => faults(checkShip(ship({ app: { version } }), { installed }));
+  for (const version of ["0.1.6.0", "0.1.5.0", "0.1.5.99", "0.0.99.0"]) assert.match(run(version), /version is above/, version);
+  for (const version of ["0.1.6.1", "0.1.7.0", "0.1.10.0", "0.2.0.0"]) assert.doesNotMatch(run(version), /version is above/, version);
+  for (const version of ["0.1.7", "next", ""]) assert.match(run(version), /four numbers/, version);
+});
+test("malformed renderer.json fails without crashing", () => {
+  const dir = mkdtempSync(join(root, "bad-report-"));
+  const file = join(dir, "renderer.json");
+  for (const text of ["", "{", "null", "[]", '"x"', "{}", '{"report":null,"memory":null}', '{"report":[],"memory":{}}', '{"report":{}}', "<html></html>", "\u0000\u0000"]) {
+    writeFileSync(file, text);
+    assert.equal(faults(checkReportFile(dir, "0.1.7.0")), "renderer.json from the console is there and readable", JSON.stringify(text));
+  }
+  // the right shape with the wrong things in it: text is not a memory limit
+  writeFileSync(file, '{"memory":{"limit":"5120"},"report":{"model":7,"verdict":true}}');
+  assert.match(faults(checkReportFile(dir, "0.1.7.0")), /running as a Game.*graphics chip/);
+  const good = { memory: { limit: 5120 }, report: { shell: "0.1.7.0", model: "Xbox Series S", verdict: "GPU", platform: "xbox" } };
+  writeFileSync(file, Buffer.from("\uFEFF" + JSON.stringify(good), "utf16le"));
+  assert.equal(faults(checkReportFile(dir, "0.1.7.0")), "");
 });

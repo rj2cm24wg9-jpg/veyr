@@ -1,12 +1,12 @@
 # Package validation
 
-Unzip the CI download, then, with Node 22:
+Unzip the CI download, then, with Node 22.2 or newer:
 
 ```bash
 node xbox/validate/validate-package.mjs path/to/Veyrmarch-Xbox-0.1.N.0
 ```
 
-Exit code 0 means every check passed. After the first launch, download `LocalState/renderer.json` ([how](DEVICE_PORTAL.md)) and run:
+Exit code 0 means every check passed. Under each `FAIL` is a line saying what to do and exactly what to send back. After the first launch, download `LocalState/renderer.json` ([how](DEVICE_PORTAL.md)) and run:
 
 ```bash
 node xbox/validate/validate-package.mjs --report renderer.json
@@ -37,7 +37,8 @@ Tests (need `openssl`): `node --test xbox/validate/validate-package.test.mjs`
 | Architecture | x64; `Windows.Universal` or `Windows.Xbox` |
 | Capabilities | `internetClient` only: no restricted (`rescap`) or device capability |
 | Contents | `Veyrmarch.exe`, `resources.pri`, both bridge scripts, real PNGs (not LFS pointers) |
-| Dependencies | Exactly the five expected ones are declared; every one is in the folder, x64 or neutral, at least `MinVersion` |
+| Damage | Every file in every package unpacks and matches its checksum and length |
+| Dependencies | No other package in the folder; exactly the five expected ones are declared; every one is in the folder, x64 or neutral, at least `MinVersion` |
 | Secrets | No `.pfx`, `.key`, `.pem`, `.snk` or `.env`; no service key, secret key, signed token or private key in any file of the app (8-bit and UTF-16) |
 | Certificate | One `.cer`, subject equal to the publisher, for code signing, in date, the same one found in the package's signature |
 

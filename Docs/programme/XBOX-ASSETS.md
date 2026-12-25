@@ -106,3 +106,55 @@ from the title stays in `title`, so it releases nothing.
 
 **Done when:** none of those files is requested while `mode` is `title`, each is requested once after leaving it, and
 time to menu and to world are no worse.
+
+## Second tier: the other requests before the menu (audit only, nothing implemented)
+
+Measured on `main` `e6304b63` in headless Chromium with the shell's Series X settings (Low preset after Safe Startup),
+up to the first moment the menu responds: about 100 files (110 request paths less blob URLs, the worker and the icon),
+26.9 MB stored: models 18.4, code, styles, fonts, sky and animal data 7.5, texture decoder 0.6, title art 0.4.
+The 12.9 MB of props above is not repeated here. Paths are under `web/src`.
+
+### Characters and creatures (about 5.4 MB)
+
+| Asset | kB stored | Asked for by | Verdict |
+| --- | --- | --- | --- |
+| `shared_player_archer_a` | 1166 | `game/engine/models.ts:706-711`, `engine/realskin.ts:28`, `game/Game.ts:1871`, `engine/npcdress.ts:180` | Needed as soon as a character is shown. Could wait for leaving `title`; risk is the stand-in body showing first |
+| `adv_knight` (+ `.clips.json`) | 717 | `engine/models.ts:617-633` | **Keep:** carries the clips for every adventurer body |
+| `adv_barbarian`, `rogue`, `rogue_hooded`, `mage` | 570 | `engine/models.ts:618-621`, via `engine/npcdress.ts:320` | Could wait with their villagers |
+| `shared_npc_tanic_a`, `maiden_a` | 1054 | `game/play/npcs.ts:59,147`; built at `Game.ts:2551-2553` | Could wait; Tanic is the first quest giver, so check arrival |
+| `orcchainbrute`, `minion_a/b/c`, `wolf_a_lod1`, `animal_stag/deer` | 1468 | `play/gobkit.ts:24,34`, `play/mobs.ts:1010`, `engine/lowTier.ts:6`; spawned at `Game.ts:2555` | Could wait; a foe must not be able to act before its body is in |
+| `shared_boss_warlord_ironclad_lod1` | 414 | `engine/beasts.ts:10`, `play/mobs.ts:1043`; `spawnZoneBosses` is awaited at `Game.ts:2540` | **Keep** unless the owner separates the await: boot waits on the bosses |
+
+All of these are started by `init()` in `Game.ts`. There is no switch in another file that knows the title has been left,
+so deferring them is the `Game.ts` owner's work.
+
+### Other requests
+
+| Asset | kB | Asked for by | Verdict |
+| --- | --- | --- | --- |
+| `toposcope_sunset_1k.hdr` (sky light) | 1432 | `engine/ibl.ts:38-42`; `Game.ts:731` | Best of this tier: not awaited, has a fallback, unseen on the title. Risk: lighting changes a moment after entry |
+| `yard_cat.bin`, `yard_hen.bin` | 947 | `engine/yardAnimals.ts:13-14,83` | Safe to hold until play: scenery. Risk: the animals appear late |
+| `over_prop_roast_a`, `noticeboard_a`, `tinlid_a`, `birch_a_lod1` | 256 | `Game.ts:2480`, `world/noticeboard.ts:11`, `world/second-bell.ts:229`, `world/birch_groves.ts:76` | Small; the noticeboard is the first objective. Not worth it alone |
+| `basis_transcoder.wasm/.js` | 585 | `engine/models.ts:45` | **Keep:** the first textured model needs it |
+| `keyart.webp`, `keyart-sm.webp` | 412 | `styles.css:3034-3053`, `ui/xbox.css:51` | **Keep:** it is the menu |
+| Code chunks, CSS, fonts, `sw.js` | about 5100 | the page and its imports | **Keep** here; splitting code is a separate job |
+
+### Compression
+
+The live server already sends `.glb` and `.wasm` with Brotli (`adv_knight` 717 kB arrives as 299 kB), so packing files
+for transfer gains little there. Models already use KTX2 or WebP textures and mostly meshopt. What is left:
+- `orcchainbrute` is not meshopt-packed: 420 kB stored, about 143 kB compressed. Saves storage, barely any transfer.
+- `player_archer` is 645 kB texture and 232 kB of 11 clips; smaller textures or fewer clips would cut it. Art decision.
+- `adv_knight`, `adv_mage`: no worthwhile change.
+- The sky and animal data already arrive compressed too: 1432 kB as 1098 kB, and 947 kB as 657 kB.
+
+Re-encoding changes file hashes and needs `npm run check:assets` and a look in the game. None is urgent for the menu.
+
+### Test plan for whoever defers any of these
+
+1. Record requests from load to the first answered frame of the menu, shell settings on: none of the deferred files.
+2. Leave the title by each road (Play, Single Player, a new character): each file is requested once.
+3. Time to menu and time to a character in the world, before and after, same machine; neither may get worse.
+4. Look at entry to Hearthfen: no stand-in body left, no unarmed or invisible foe, Tanic and the noticeboard present.
+5. Run the wiring and asset tests; several read `Game.ts` and model paths as text.
+6. Offline: after a full download, the deferred files still load with no network.

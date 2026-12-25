@@ -117,3 +117,42 @@ test("disconnect cancels pending permission and clears open mic before reconnect
   assert.equal(JSON.parse(b.poll()).state.mode, "mute");
   b.dispose();
 });
+
+test("direct party and proximity never broadcast, share cooldown and respect local blocks", () => {
+  let now = 0;
+  const b = session("a", t => new ProximityVoice(t), () => now);
+  const update = (x: number, members = ["a","c"]) => b.frame(JSON.stringify({
+    connected: true, listener: me, peers: [{ ...me, x, cid: "b" }], party: { id: "p", members },
+  }));
+  update(24);
+  assert.equal(b.send("proximity", "edge"), false);
+  update(23);
+  assert.ok(b.send("proximity", "near"));
+  const batch = JSON.parse(b.poll());
+  assert.deepEqual(batch.events, []);
+  assert.deepEqual(batch.direct.map((e: any) => e.to), ["b"]);
+  assert.ok(!b.send("party", "spam"));
+  now = 1000;
+  assert.ok(b.send("party", "team"));
+  const packet = JSON.parse(b.poll()).direct[0];
+  assert.equal(packet.to, "c");
+  const incoming = JSON.stringify({ ...packet, to: "a" });
+  b.approve("b", false, true);
+  b.approve("c", false, true);
+  assert.ok(!b.receive("b", incoming));
+  assert.ok(b.receive("c", incoming));
+  b.muteText("c", true);
+  assert.deepEqual(JSON.parse(b.poll()).messages, []);
+  b.muteText("c", false);
+  b.block("c", true);
+  now = 2000;
+  update(2);
+  assert.ok(!b.approve("c", true, true));
+  assert.ok(!b.send("party", "blocked"));
+  b.block("c", false);
+  assert.ok(!b.receive("c", JSON.stringify({ ...packet, to: "a", seq: 3 })));
+  assert.ok(b.send("party", "pending"));
+  update(2, ["a"]);
+  assert.deepEqual(JSON.parse(b.poll()).direct, []);
+  b.dispose();
+});

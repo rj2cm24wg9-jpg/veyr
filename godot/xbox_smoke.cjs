@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const { mkdirSync } = require("node:fs");
 const bridge = execFileSync("git", ["show", "9b063c02008fe600cc5b3b8997d523257a731d4f:xbox/Veyrmarch/Bridge/bridge.js"], { encoding: "utf8" });
 
+const packaged = process.env.PACKAGED === "1";
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
@@ -22,14 +23,22 @@ async function main() {
       clips.push(route.request().url().split("/").pop());
       return route.fulfill({ status: 200, body: "" }); // exercise caption fallback
     });
-    const host = require("node:fs").readFileSync(process.env.NPC_HOST, "utf8");
+    // With PACKAGED=1 only the shipped npc.js can install the bridge.
+    const host = packaged ? "" : require("node:fs").readFileSync(process.env.NPC_HOST, "utf8")
+      + "\nwindow.VeyrNPC = VeyrNPC;";
     await page.addInitScript({ content: host + `
-      window.VeyrNPC = VeyrNPC;
       window.turns = [];
       window.SpeechRecognition = class {
         processLocally = false;
-        start() { window.turns.push(this.processLocally ? "local" : "unexpected"); }
-        stop() { window.turns.push("end"); this.onend(); }
+        start() {
+          window.turns.push(this.processLocally && this.lang === "en-GB" ? "local" : "unexpected");
+          window.recognizer = this;
+        }
+        stop() {
+          window.turns.push("end");
+          if (window.words) this.onresult({results: [{isFinal: true, 0: {transcript: window.words}}]});
+          this.onend();
+        }
         abort() {}
       };
       window.chrome.webview = {
@@ -69,6 +78,44 @@ async function main() {
       await sample(0);
       await frames();
     };
+    if (packaged) {
+      await page.goto("http://127.0.0.1:8181/packaged/index.html");
+      await start();
+      assert.equal(await page.evaluate(() => typeof window.VeyrNPC?.create), "function");
+      const [first, next] = require("./village_lines.json").map(row => row.subtitle);
+      await tap(4, "Third person • Stone 0");
+      await tap(4, first);
+      await tap(32, "Mic enabled");
+      assert.deepEqual(await page.evaluate(() => window.turns), []);
+      for (const words of ["hello", "repeat"]) {
+        await page.evaluate(s => window.words = s, words);
+        await sample(32);
+        await expect("Listening");
+        await sample(0);
+        await expect("Mic enabled");
+        await expect(next);
+        await shot(words);
+      }
+      assert.deepEqual(await page.evaluate(() => window.turns), ["local", "end", "local", "end"]);
+      await tap(256, next);
+      await tap(512, first);
+      await tap(32, "Mic enabled");
+      await sample(32);
+      await expect("Listening");
+      await sample(0, false);
+      await expect("Controller disconnected");
+      // A recognizer can deliver a late result after focus or pad loss.
+      await page.evaluate(() => window.recognizer.onresult({results: [{isFinal: true, 0: {transcript: "hello"}}]}));
+      await sample(0);
+      await frames();
+      await tap(1, "Third person • Stone 0");
+      await tap(4, first);
+      await tap(8, "Third person • Stone 0");
+      assert.deepEqual(await page.evaluate(() => window.turns), ["local", "end", "local", "end", "local"]);
+      assert.deepEqual(clips, []);
+      assert.deepEqual(errors, []);
+      return;
+    }
     await page.goto("http://127.0.0.1:8181/host/index.html");
     await start();
     await shot("start");

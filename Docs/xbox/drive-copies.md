@@ -1,7 +1,7 @@
 # Drive copies of the guides: which are out of date
 
 **Use the guides in this repository.** The copies in Drive were uploaded early on 25 December 2026 and have not been
-updated. Each was read on 25 December, about 13:02 UTC, and compared with this folder. Nothing in Drive was changed.
+updated. Each was read on 25 December, about 13:02 UTC (modification times unchanged at 13:09), and compared with this folder. Nothing in Drive was changed.
 
 | Drive document | Repository file | State | What is wrong in the Drive copy |
 | --- | --- | --- | --- |
@@ -14,6 +14,8 @@ updated. Each was read on 25 December, about 13:02 UTC, and compared with this f
 | Version info template | `version-info-template.md` | Stale | Lacks run number, artifact checksum, validator result and certificate expiry |
 
 `INSTALL.txt` in Ready to Install came with the build and is not one of these copies.
+
+Corrected text for every stale document is ready in `drive-upload/`, with the steps for uploading it.
 
 Replacing a Drive copy means uploading a new document and removing the old one, because the connector cannot edit a
 document's text. That needs the owner's permission.

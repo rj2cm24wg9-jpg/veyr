@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
+import { bindingChangeLabel, bindingCustomMark, bindingIsCustom, bindingKeyTitle } from "./bindingsCustom";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
 const grouped = groups.map(group => [group, actions.filter(action => BINDINGS[action][0] === group)] as const);
@@ -27,9 +28,11 @@ export function Bindings() {
         const keys = codes(action, custom).map(keyLabel);
         const defaults = defaultCodes.map(keyLabel);
         const isEditing = editing === action;
+        const rebound = bindingIsCustom(custom[action]);
+        const mark = bindingCustomMark(rebound);
         return <div className="vm-binding-row" key={action}>
           <span>{name}</span>
-          <button type="button" className="vm-mbtn small" aria-label={isEditing ? `Press a key for ${name}, or Escape to cancel` : `Change ${name}: ${keys.join(" or ")}`}
+          <button type="button" className="vm-mbtn small" title={bindingKeyTitle(defaults, rebound)} aria-label={isEditing ? `Press a key for ${name}, or Escape to cancel` : bindingChangeLabel(name, keys, rebound)}
             onClick={() => { setEditing(action); setMessage(""); }}
             onBlur={() => setEditing(current => current === action ? null : current)}
             onKeyDown={event => {
@@ -46,6 +49,7 @@ export function Bindings() {
               setMessage(`${name} set to ${keyLabel(event.code)}.`);
             }}>
             {isEditing ? "Press a key…" : keys.join(" / ")}
+            {!isEditing && mark ? <small>{mark}</small> : null}
           </button>
           {custom[action] && !isEditing && <button type="button" className="vm-mbtn small vm-binding-reset"
             aria-label={`Reset ${name} to ${defaults.join(" or ")}`}

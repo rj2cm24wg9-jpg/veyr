@@ -41,13 +41,18 @@ import { gearCompare } from "./ui/gearCompare";
 import { ItemTip, Pips, tipAt, walkGrid, type PackTip } from "./ui/packGrid";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
+import { PadLayer } from "./ui/PadLayer";
+import { PlatformSelect } from "./ui/PlatformSelect";
+import { PadSettingsField, PlatformSettings } from "./ui/PlatformSettings";
+import { PadButton, PadGlyph } from "./ui/PadGlyph";
+import { usePlatform, usePlatformLayout } from "./input/usePad";
 import { Homestead } from "./ui/Homestead";
 import { Mining } from "./ui/Mining";
 import { CapTalk } from "./ui/CapTalk";
 import { FirstLoopOr } from "./ui/FirstLoop";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
-import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
+import { Online, PlayerKey, copyText, hasJoinLink, hasScannedKey } from "./ui/Online";
 import { TitleBackdrop } from "./ui/TitleBackdrop";
 import { PaintedMap } from "./ui/PaintedMap";
 import { Realm } from "./net/realm";
@@ -121,6 +126,8 @@ export default function App() {
     };
   }, []);
 
+  const platform = usePlatform();
+  usePlatformLayout(hud?.mode);
   const booting = !hud || hud.mode === "loading";
   const loadingZone = error ? null : booting ? "over" : hud.loadingZone;
   return (
@@ -130,6 +137,12 @@ export default function App() {
       {error && <div className="vm-error" role="alert"><p>{error}</p><button className="vm-mbtn primary" onClick={() => location.reload()}>Try again</button></div>}
       <IconDefs />
       {api && hud && <Screens api={api} hud={hud} />}
+      {api && !platform && hud?.mode === "title" && <PlatformSelect api={api} />}
+      <PadLayer api={api} hud={hud} open={(what) => {
+        if (what === "journal") return api?.journal();
+        bagTabHint.current = what;
+        api?.press("bag");
+      }} />
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
       {!loadingZone && hud?.mode === "play" && !hud.home?.building && !hud.banner && !hud.tip && !hud.prompt && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
@@ -142,7 +155,7 @@ const DEFAULT_LOOK: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, b
 function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const mode = hud.mode;
   // a ?join=CODE link opens straight into online play
-  const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasJoinLink() ? "online" : "main"));
+  const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasScannedKey() ? "settings" : hasJoinLink() ? "online" : "main"));
   const [creating, setCreating] = useState<"solo" | "online">("online");
   const [createErr, setCreateErr] = useState("");
   // M5: Escape backs out of menu screens. The game's window key handler
@@ -368,6 +381,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   return (
     <div className="vm-settings vm-scroll">
       {extra}
+      <PlatformSettings api={api} />
       <div className="vm-field">
         <label>Camera</label>
         <div className="vm-seg" role="group" aria-label="Camera perspective">
@@ -457,8 +471,8 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
           Touch: left thumb moves (push to the edge to run), right thumb drags the view. Tap the sword for quick strikes, hold it for a heavy blow. Roll with the arrow. Hold the shield to block; block just as a blow lands to parry. The ring button holds the view on one foe; tap it again to let go.
         </p>
         <Bindings />
-        <p>Gamepad{hud.pad ? " (connected)" : ""}: left stick move, right stick look, X or RB attack (hold for heavy), A roll, LB block, Y interact, LT Ember, D-pad up bandage; where you dig, D-pad left puts earth back, right changes it and down climbs out; press the right stick to hold a foe in view, Back bag, Start pause.</p>
       </div>
+      <PadSettingsField connected={hud.pad} />
       <div className="vm-field">
         <label>Developer</label>
         <div className="vm-seg" role="group" aria-label="Developer">
@@ -921,6 +935,15 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       )}
       {hint && showControls && (
         <div className="vm-hint-overlay" role="dialog" aria-label="How to play" onPointerDown={closeHint}>
+          {hud.pad ? <div className="vm-hint-pad">
+            <span><PadButton code={10} /> Left stick: move. Press it to run</span>
+            <span><PadGlyph action="perspective" /> Right stick: look. Press it to change view</span>
+            <span><PadGlyph action="attack" /> Strike; hold for a heavy blow, or to mine</span>
+            <span><PadGlyph action="block" /> Hold to block; time it to parry</span>
+            <span><PadGlyph action="dodge" /> Roll through attacks</span>
+            <span><PadGlyph action="interact" /> Talk, gather, enter</span>
+            <span><PadButton code={4} /> Hold for heal, Ember, steed and building</span>
+          </div> : <>
           <div className="vm-hint-left">
             <b>Move</b>
             <span>Left thumb anywhere. Push to the edge to run.</span>
@@ -935,7 +958,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <span><Glyph name="shield" size={18} /> Hold to block; time it to parry</span>
             <span><Glyph name="hand" size={18} /> Gold button: talk, gather, enter</span>
           </div>
-          <div className="vm-hint-tap">Tap to begin</div>
+          </>}
+          <div className="vm-hint-tap">{hud.pad ? "Press any button to begin" : "Tap to begin"}</div>
         </div>
       )}
       {mode === "bag" && <Bag api={api} hud={hud} />}
@@ -1210,14 +1234,14 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       )}
                     </div>
                     <div className="vm-hot-assign">
-                      <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${hotbarKey(assignedSlot)})` : ""}.</p>
+                      <p className="vm-sub">Hotbar — choose a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${hotbarKey(assignedSlot)})` : ""}.</p>
                       <div className="vm-hot-pick" role="group" aria-label="Assign to hotbar slot">
                         {hud.hotbar.slots.map((s, i) => (
                           <button key={i} type="button"
                             className={`vm-hot-pick-slot${s.id ? " is-filled" : ""}${assignedSlot === i ? " is-here" : ""}${over === i ? " is-drop" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
                             disabled={!usable}
                             aria-label={(assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${hotbarKey(i)}` : `Put ${selected.name} in hotbar slot ${hotbarKey(i)}${s.id ? ` (now ${s.name})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
-                            title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${hotbarKey(i)}`}
+                            title={assignedSlot === i ? "Choose again to remove" : s.id ? s.name : `Slot ${hotbarKey(i)}`}
                             onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}
                             onDragOver={(e) => { e.preventDefault(); if (over !== i) setOver(i); }} onDragLeave={() => setOver(-1)}
                             onDrop={(e) => { e.preventDefault(); setOver(-1); if (usable) api.hotbarAssign(i, selected.id); }}>
@@ -1226,7 +1250,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                           </button>
                         ))}
                       </div>
-                      {assignedSlot >= 0 && <p className="vm-sub">Tap its slot again to take it off the hotbar.</p>}
+                      {assignedSlot >= 0 && <p className="vm-sub">Choose its slot again to take it off the hotbar.</p>}
                       {!usable && <p className="vm-sub">Only weapons, tools and consumables go on the hotbar.</p>}
                     </div>
                     {selected.enchants.length > 0 && (
@@ -1754,7 +1778,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             ))}
           </div>
         )}
-        <div className="vm-talk-more">{done ? (more ? "Tap to continue" : choices?.length ? "Choose a reply" : "Tap to close") : ""}</div>
+        <div className="vm-talk-more">{done ? (more ? (hud.pad ? "A to continue" : "Tap to continue") : choices?.length ? "Choose a reply" : hud.pad ? "B to close" : "Tap to close") : ""}</div>
       </div>
     </div>
   );

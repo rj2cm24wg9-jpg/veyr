@@ -2,6 +2,8 @@ import { FirstPerson } from "./engine/firstPerson";
 import { aimScore, eyeHeight, pitchLimit, readView, sanitize, saveView, shoulderLook, shoulderTilt, type View } from "./perspective";
 import { createPassCounter, createPerfHud } from "./engine/perfhud";
 import { codes, isNativeControlKey, matches, type Binding } from "./bindings";
+import { inputMethod, onInputMethod, rumble } from "../input/pad";
+import { PIXELS, isXbox, tv, tvRatio } from "../input/platform";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
@@ -317,7 +319,7 @@ export type Hud = {
   focusFree: number;
   /** a one-time hint */
   tip: { text: string; at: number } | null;
-  /** a gamepad is driving */
+  /** a controller is what the player is using now */
   pad: boolean;
   /** death and respawn details while mode === "dead" */
   death: {
@@ -362,6 +364,11 @@ export type GameApi = {
   toTitle: () => void;
   cancelMouse: (attack: boolean, block: boolean) => void;
   setStick: (x: number, y: number) => void;
+  setSprint: (on: boolean) => void;
+  /** turns the view by radians (right and down are positive): a controller's stick, already timed and scaled */
+  turn: (yaw: number, pitch: number) => void;
+  /** radians from the middle of the view to the nearest foe in it (right is positive), or null */
+  foeOffset: () => number | null;
   setKeys: (codes: string[]) => void;
   look: (dx: number, dy: number) => void;
   press: (p: Press) => void;
@@ -397,7 +404,7 @@ export type GameApi = {
   piecesNear: (kind: PieceKind | null, radius: number) => Piece[];
   upgradeStation: (key: string) => void;
   earthCommand: (command: string, x?: number, z?: number) => void;
-  build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
+  build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest" | "nearer" | "farther", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
   chest: (type: "deposit" | "withdraw", id: string) => void;
   setView: (change: Partial<View>) => void;
@@ -1103,11 +1110,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   let pausedTip: Hud["tip"] = null;
   const pendingTips = new Set<string>();
   let tipT = 0;
-  let padX = 0;
-  let padFlick = 0;
-  let padY = 0;
-  let padOn = false;
-  const padHeld = new Set<number>();
+  /** L3: run until the stick is let go */
+  let sprintHeld = false;
   let shopId: string | null = null;
   /** consecutive connecting hits (Smacko's fourth hit lands twice) and a riposte after a parry (Finlay's Longsword) */
   let hitChain = 0;
@@ -1293,6 +1297,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   let chestKey: string | null = null;
   let warmedAt = -Infinity;
   let buildAim: THREE.Vector2 | null = null;
+  /** metres ahead a controller has set the piece at; 0 follows the view */
+  let buildReach = 0;
   const homeNdc = new THREE.Vector2();
   const soloSession = () => !online || online.realm.solo;
   /** changes with every new action, so other screens restart a repeated swing */
@@ -2381,7 +2387,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       online: online ? onlineHud() : null,
       radar: mode === "play" ? radar() : null,
       codex: mode === "journal" ? codexView() : null,
-      tip, pad: padOn,
+      tip, pad: inputMethod() === "pad",
       death: mode === "dead" ? (() => {
         const wt = resolveWakeTarget({
           diedZone: P.zone,
@@ -2502,7 +2508,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       struck: (x, z) => secondBell?.struck(x, z),
       result: (got) => { setItems(got.items); if (got.dropped) terrainPickups.refresh(); },
       failed: netError,
-      shake: shakeBy,
+      shake: (v) => { shakeBy(v); rumble(v * 2, v * 5, 45); }, // the harder the ground, the more of it comes back through the handle
       lens: (eyes) => { if (!view.first) camPitch = pitchLimit(eyes ? shoulderLook(camPitch) : shoulderTilt(camPitch), eyes); },
     });
     tagRest(world.root, "prop");
@@ -4126,9 +4132,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (atEye) camera.updateMatrixWorld();
     const aim = homeView.aim(camera, buildAim ?? homeNdc, removing, atEye);
     // at eye level a piece 3 m off fills the view, so looking out past reach holds the ghost further away
-    const ahead = atEye ? 4.6 : 3.1;
+    const ahead = buildReach || (atEye ? 4.6 : 3.1);
     const fallback = { x: P.x + Math.sin(camYaw) * ahead, z: P.z + Math.cos(camYaw) * ahead };
-    const at = aim && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
+    const at = aim && !buildReach && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
     const snapped = snapPiece(buildKind, at.x, at.z, buildTurn);
     const candidate = removing ? aim?.piece ?? [...piecesNear(homestead, null, at, 1.35)].reverse()[0] : snapped;
     buildPiece = candidate ?? null;
@@ -4173,6 +4179,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       if (!building && P.zone !== "over") { say("Build in the open world, within reach."); return; }
       building = !building;
       buildAim = null;
+      buildReach = 0;
       if (building && view.first) buildTurn = facingTurn(camYaw);
       removing = false;
       chestKey = null;
@@ -4182,6 +4189,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       if (kind && BUILD[kind]) { buildKind = kind; removing = false; }
       if (command === "rotate") buildTurn = (buildTurn + 1) % 4;
       if (command === "removal") removing = !removing;
+      if (command === "farther" || command === "nearer") buildReach = Math.max(1.5, Math.min(PLOT.reach, (buildReach || 3) + (command === "farther" ? 0.75 : -0.75)));
       if ((command === "next" || command === "previous") && !kind) {
         const known = new Set(knownPieces());
         const kinds = pieceKinds().filter((k) => known.has(k) || k === buildKind); // the picker's own list
@@ -5789,6 +5797,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         if (mainWeapon().id === "wpn_finlay_longsword" || tm.riposte > 0) riposte = 3;
         if (ff("riposte")) ripUntil = openRiposte(playTime);
         audio.parry();
+        rumble(0.3, 0.9, 90);
         if (atEye) hands?.deflect();
         codex.parries++;
         if (realmMarks) realmMarks.parries++;
@@ -5843,6 +5852,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (d > 0) coachNote("hurt");
     if (riding) dismount(true);
     hurtAt = performance.now();
+    rumble(Math.min(1, 0.35 + d * 0.02), 0.4, 160);
     combatT = 4;
     P.regenT = 6;
     floater("\u2212" + d, P.x, P.y + 1.7, P.z, "hurt", P);
@@ -7006,8 +7016,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (!world || !playerRig || !playerPoser) return;
     const t = env.time;
     // input
-    let ix = stickX + padX;
-    let iy = stickY + padY;
+    let ix = stickX;
+    let iy = stickY;
     if (heldBinding("forward")) iy += 1;
     if (heldBinding("back")) iy -= 1;
     if (heldBinding("right")) ix += 1;
@@ -7126,7 +7136,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
-    const sprintWant = (mag > 0.92 && !lockOn) || heldBinding("sprint");
+    const sprintWant = (mag > 0.92 && !lockOn) || sprintHeld || heldBinding("sprint");
     P.sprint = !riding && sprintWant && (!inCombat || P.stam > 5) && P.action === "none" && !P.blocking;
     // in the saddle a gallop is free on an open road; with foes about it tires you like a run
     const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
@@ -7578,7 +7588,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   function frame(now: number) {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
-    pollPad(Math.min(0.05, Math.max(0.001, (now - last) / 1000)));
+    const xbox = isXbox() && !BENCH;
+    if (xbox && tv().cap && now - last < 1000 / tv().cap - 4) return;
     const real = Math.max(0.001, (now - last) / 1000);
     const held = HOLD && mode === "play" && stepLeft <= 0;
     // a frozen benchmark view stands entirely still in play (no render-step animation either), except for the frames
@@ -7602,7 +7613,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     // a weak GPU with no way down (playtest blocker #11 / M2).
     if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH) {
       // fewer pixels first, for as long as that helps; a whole preset only when it does not (or things are far too slow)
-      if (gfx.adaptive && !FIXED) pace.frame(real);
+      // (it aims for 60: a frame held back to a steady 30 on purpose counts as one that was on time)
+      if (gfx.adaptive && !FIXED) pace.frame(xbox && tv().cap ? (real * tv().cap) / 60 : real);
       autoT += real;
       if (autoT > 6) {
         autoFrames++;
@@ -7896,7 +7908,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
     const cap = PIXEL_CAP[preset] * Math.max(1, gfx.scale);
-    const pr = Math.min(window.devicePixelRatio || 1, cap) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
+    const most = Math.min(window.devicePixelRatio || 1, cap);
+    // a television is held to a number of pixels, whatever its own resolution
+    const pr = (isXbox() && !BENCH ? tvRatio(most, w, h, PIXELS[quality]) : most) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
     if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) {
       renderer.setPixelRatio(pr);
       renderer.setSize(w, h, false);
@@ -8007,7 +8021,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     keys.clear();
     releases.clear();
     stickX = stickY = 0;
-    working = false;
+    working = sprintHeld = false;
     digging?.lay(false);
     P.blocking = false;
     P.holding = false;
@@ -8033,6 +8047,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
+  const offInput = onInputMethod(() => push());
   // Hotbar: the wheel cycles hotbar slots. Renamed (not onWheel) so it does not clash
   // with CB-06's canvas wheel handler, which steps the lock while a foe is held;
   // when locked on, the wheel belongs to the lock, not the hotbar.
@@ -8095,7 +8110,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         P.holding = false;
         let dx = P.vx;
         let dz = P.vz;
-        const mag = Math.hypot(stickX + padX, stickY + padY) + (keys.size ? 1 : 0);
+        const mag = Math.hypot(stickX, stickY) + (keys.size ? 1 : 0);
         if (mag < 0.2 || Math.hypot(dx, dz) < 0.3) {
           dx = -Math.sin(P.yaw);
           dz = -Math.cos(P.yaw);
@@ -9336,78 +9351,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     return { r: RADAR_R, pts };
   }
 
-  // ------------------------------------------------------------ gamepad
-  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "workDown", 14: "putBack", 6: "ember", 12: "heal", 13: "steed", 8: "bag", 11: "lock" };
-  const PAD_UP: Record<number, Press> = { 14: "putBackUp", 3: "workUp", 2: "attackUp", 5: "attackUp", 7: "attackUp", 4: "blockUp" };
-  let padAt = 0;
-  function pollPad(rdt: number) {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let gp: Gamepad | null = null;
-    for (const g of pads) if (g && g.connected && g.buttons.length >= 10) { gp = g; break; }
-    if (!gp) {
-      if (padOn) {
-        padOn = false;
-        padX = padY = 0;
-        padHeld.clear();
-        working = false;
-        digging?.lay(false);
-      }
-      return;
-    }
-    const dead = (v: number) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82);
-    padX = dead(gp.axes[0] ?? 0);
-    padY = -dead(gp.axes[1] ?? 0);
-    const rx = dead(gp.axes[2] ?? 0);
-    const ry = dead(gp.axes[3] ?? 0);
-    // CB-06: a flick of the right stick while a foe is held switches targets (once per flick)
-    const flick = Math.abs(rx) > 0.8 ? Math.sign(rx) : 0;
-    if (flick && !padFlick && lockOn && mode === "play") switchLock(flick > 0 ? "right" : "left");
-    padFlick = flick;
-    if (rx || ry) {
-      if (building) buildAim = null;
-      const scale = view.first ? view.sensitivity / 100 : 1;
-      camYaw -= rx * 2.6 * rdt * scale;
-      camPitch = pitchLimit(camPitch + ry * 1.5 * rdt * scale, view.first || !!digging?.snug);
-      lookT = 0;
-    }
-    let any = !!(padX || padY || rx || ry);
-    for (let i = 0; i < gp.buttons.length; i++) {
-      const on = gp.buttons[i].pressed || gp.buttons[i].value > 0.5;
-      if (on) any = true;
-      if (on === padHeld.has(i)) continue;
-      if (on) padHeld.add(i);
-      else padHeld.delete(i);
-      if (i === 15 && !building) {
-        // tapped it changes what is put back; held, it starts and stops levelling
-        if (on) padAt = playTime;
-        else press(playTime - padAt < 0.45 ? "nextEarth" : "levelGround");
-        continue;
-      }
-      if (!on) {
-        if (PAD_UP[i]) press(PAD_UP[i]);
-        continue;
-      }
-      if (chestKey && (i === 1 || i === 9)) { build("closeChest"); continue; }
-      if (i === 10 && mode === "play" && !chestKey) { build("toggle"); continue; }
-      if (building && mode === "play") {
-        if (i === 0 || i === 7) { build("place"); continue; }
-        if (i === 1) { build("toggle"); continue; }
-        if (i === 2) { build("removal"); continue; }
-        if (i === 3) { build("rotate"); continue; }
-        if (i === 14 || i === 15) { build(i === 14 ? "previous" : "next"); continue; }
-      }
-      if (i === 9) press(chestKey ? "close" : mode === "play" ? "pause" : mode === "pause" ? "resume" : "close");
-      else if (i === 1) press(mode === "play" ? "dodge" : "close");
-      else if (i === 0 && mode !== "play") press(mode === "reward" ? "rewardClose" : mode === "end" ? "endClose" : mode === "dead" ? "wake" : "interact");
-      else if (i === 13 && mode === "play" && digging?.under(P)) press("climbOut"); // no whistling for a steed down a hole
-      else if (PAD_DOWN[i]) press(PAD_DOWN[i]);
-    }
-    if (any && !padOn) {
-      padOn = true;
-      push();
-    }
-  }
-
   /** Mirrors the server's view of this character's experience, level, health and quests. */
   function applyProgress(p: { xp?: number; level?: number; xp_lo?: number; xp_hi?: number; max_hp?: number; quests?: QuestBook; kill_counts?: Record<string, number> }, announce = true) {
     const before = level;
@@ -9737,6 +9680,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     aimBuild(x, y) {
       if (!building) return;
       const rect = canvas.getBoundingClientRect();
+      buildReach = 0;
       buildAim ??= new THREE.Vector2();
       buildAim.set((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
       updateBuild();
@@ -9761,6 +9705,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("wheel", onHotbarWheel);
+      offInput();
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
       skyEnv?.dispose();
@@ -9833,6 +9778,24 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     setStick(x, y) {
       stickX = x;
       stickY = y;
+    },
+    setSprint(on) {
+      sprintHeld = on;
+    },
+    turn(yaw, pitch) {
+      if (mode !== "play" || chestKey) return;
+      if (building) buildAim = null;
+      const scale = view.first ? view.sensitivity / 100 : 1;
+      camYaw -= yaw * scale;
+      camPitch = pitchLimit(camPitch + pitch * scale, view.first || !!digging?.snug);
+      lookT = 0;
+    },
+    foeOffset() {
+      const ref = lockCandidates()[0];
+      if (!ref) return null;
+      const q = "mob" in ref ? ref.mob : ref.boss;
+      const a = camYaw - Math.atan2(q.x - P.x, q.z - P.z);
+      return Math.atan2(Math.sin(a), Math.cos(a));
     },
     setKeys(codes) {
       keys.clear();
@@ -10272,7 +10235,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       socket.updateWorldMatrix(true, false);
       return { position: socket.getWorldPosition(new THREE.Vector3()).toArray(), scale: socket.getWorldScale(new THREE.Vector3()).toArray(), children: socket.children.map((o) => o.name) };
     },
-    state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps, notice: { name: placeName, boss: placeBoss, age: placeAt ? performance.now() - placeAt : null, shownAgo: Object.fromEntries([...placeShown].map(([r, t]) => [r, Math.round(performance.now() - t)])) } }),
+    state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, block: P.blocking, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps, notice: { name: placeName, boss: placeBoss, age: placeAt ? performance.now() - placeAt : null, shownAgo: Object.fromEntries([...placeShown].map(([r, t]) => [r, Math.round(performance.now() - t)])) } }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;
       if (zn !== P.zone) setZone(zn);

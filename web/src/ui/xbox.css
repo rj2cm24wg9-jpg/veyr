@@ -1,0 +1,143 @@
+/* Controller glyphs, the first-visit platform choice and the television layout. Everything that changes the play
+   screen sits under html[data-platform="xbox"], which only Xbox mode sets: phones and computers are untouched. */
+
+/* ---------------------------------------------------------------- controller buttons */
+.vm-pad-b {
+  display: inline-grid; place-items: center; flex: 0 0 auto; box-sizing: border-box; vertical-align: middle;
+  height: 1.7em; min-width: 1.7em; padding: 0 .3em; border-radius: 99px;
+  font: 700 .86em/1 var(--font-body); color: #f4ead8; background: #17130f; border: .12em solid #8d7a5c; letter-spacing: 0;
+}
+.vm-pad-b.is-a { color: #8fd66a; border-color: #5f9a42; }
+.vm-pad-b.is-b { color: #f2705f; border-color: #b0463a; }
+.vm-pad-b.is-x { color: #6fb2f0; border-color: #3f78b0; }
+.vm-pad-b.is-y { color: #f3cb4d; border-color: #b08a22; }
+.vm-pad-b.is-bumper { border-radius: .7em .7em .3em .3em; padding: 0 .5em; }
+.vm-pad-b.is-trigger { border-radius: 1em 1em .25em .25em; padding: 0 .5em; }
+.vm-pad-b.is-stick { box-shadow: inset 0 0 0 .14em #4c4031; }
+svg.vm-pad-b { width: 1.8em; height: 1.8em; padding: 0; border: 0; background: none; }
+svg.vm-pad-b > :first-child { fill: #17130f; stroke: #8d7a5c; stroke-width: 1.5; }
+svg.vm-pad-b .on { fill: #f0d48f; }
+svg.is-round.vm-pad-b .on { fill: none; stroke: #f0d48f; stroke-width: 1.8; }
+.vm-pad-chord { display: inline-flex; align-items: center; gap: .2em; }
+.vm-pad-chord i { font-style: normal; opacity: .7; }
+
+/* where the controller is: brighter than keyboard focus, readable across a room */
+#root [data-pad-focus] {
+  outline: 3px solid #ffd98a !important; outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(20, 14, 8, .85), 0 0 22px 4px rgba(255, 190, 90, .55) !important;
+  position: relative; z-index: 2;
+}
+
+/* settings rows: the name in one column, its control in the other */
+.vm-vol.vm-plat-set { display: grid; grid-template-columns: minmax(7em, 11.5em) minmax(0, 1fr); font-size: var(--fs-body); }
+.vm-vol.vm-camera-range.vm-plat-set { grid-template-columns: minmax(7em, 11.5em) minmax(56px, 1fr) 3em; }
+.vm-vol.vm-plat-set > span { width: auto; font: 500 var(--fs-body)/1.3 var(--font-body); letter-spacing: 0; text-transform: none; }
+.vm-plat-set .vm-seg button { white-space: nowrap; }
+
+/* as wide as the rows above it, so moving down the list by controller lands on it */
+.vm-bindings > .vm-mbtn { width: 100%; }
+
+.vm-hint-overlay:has(.vm-hint-pad) { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0; }
+.vm-hint-pad { display: grid; gap: 9px; padding: 20px 28px 14px; background: #1d1814; border: 1px solid #7a6040; border-bottom: 0; border-radius: 8px 8px 0 0; min-width: 400px; box-sizing: border-box; }
+.vm-hint-pad span:not(.vm-pad-b) { font-size: var(--fs-body-l); gap: 10px; }
+.vm-hint-pad b.vm-pad-b { display: inline-grid; font: 700 .86em/1 var(--font-body); letter-spacing: 0; }
+.vm-hint-pad b.vm-pad-b:not(.is-a, .is-b, .is-x, .is-y) { color: #f4ead8; }
+.vm-hint-pad ~ .vm-hint-tap { position: static; transform: none; min-width: 400px; box-sizing: border-box; margin: 0; padding: 10px 28px 18px; background: #1d1814; border: 1px solid #7a6040; border-top: 0; border-radius: 0 0 8px 8px; }
+
+/* ---------------------------------------------------------------- first visit */
+.vm-platform {
+  position: absolute; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: calc(16px + var(--sat)) calc(18px + var(--sar)) calc(16px + var(--sab)) calc(18px + var(--sal)); overflow: auto; touch-action: pan-y; text-align: center; color: var(--parch);
+  background: radial-gradient(ellipse at 50% 30%, rgba(74, 46, 24, .5), rgba(14, 11, 16, .94) 72%), url("/art/keyart-sm.webp") center / cover, #120f0d;
+}
+.vm-platform h2 { margin: 0; font: 500 21px/1.2 var(--font-display); color: var(--bone); }
+.vm-platform p { margin: 0; max-width: 56ch; font-size: var(--fs-body); color: var(--muted); }
+.vm-plat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(680px, 100%); }
+.vm-plat-row.is-three { grid-template-columns: repeat(3, 1fr); }
+.vm-plat-card {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 7px; min-height: 148px; padding: 18px 16px 14px; cursor: pointer;
+  color: var(--bone); background: linear-gradient(180deg, rgba(52, 40, 30, .94), rgba(24, 19, 16, .96)); border: 1px solid #7a6040; border-radius: 6px;
+  box-shadow: inset 0 0 0 3px rgba(18, 14, 11, .9), inset 0 0 0 4px rgba(184, 115, 51, .35), 0 10px 30px rgba(0, 0, 0, .5);
+}
+.vm-plat-card.is-small { min-height: 96px; justify-content: center; }
+.vm-plat-card.is-best { border-color: var(--gold); }
+.vm-plat-card:is(:hover, :focus-visible) { background: linear-gradient(180deg, rgba(82, 58, 36, .96), rgba(36, 27, 20, .96)); }
+.vm-plat-card b { font: 700 20px/1.15 var(--font-display); color: #f3dcae; }
+.vm-plat-card > span:not(.vm-plat-art) { font-size: var(--fs-body); line-height: 1.35; color: #cdbfa6; }
+.vm-plat-art { display: flex; gap: 6px; align-items: center; min-height: 46px; font-size: 17px; color: var(--gold); }
+.vm-plat-best { margin-top: auto; font: 700 var(--fs-small)/1 var(--font-body); color: var(--gold); }
+.vm-plat-other { min-height: 44px; padding: 8px 18px; color: var(--bone); background: rgba(20, 16, 13, .8); border: 1px solid #5d4a33; border-radius: 5px; font-size: var(--fs-body-l); cursor: pointer; }
+.vm-plat-other.is-best { border-color: var(--gold); color: #f3dcae; }
+@media (orientation: portrait) and (max-width: 560px) {
+  .vm-plat-row:not(.is-three) { grid-template-columns: 1fr; }
+  .vm-plat-card { min-height: 0; }
+}
+@media (max-height: 420px) {
+  .vm-platform { gap: 8px; }
+  .vm-platform .vm-wordmark { font-size: 22px; }
+  .vm-plat-card { min-height: 0; padding: 10px 12px; gap: 4px; }
+  .vm-plat-art { min-height: 30px; }
+}
+
+/* ---------------------------------------------------------------- on-pad keyboard, code to scan, notices */
+.vm-osk, .vm-qr { position: absolute; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(8, 6, 5, .72); }
+.vm-osk { align-items: end; padding-bottom: calc(18px + var(--sab)); }
+.vm-osk-card, .vm-qr-card { display: grid; gap: 7px; padding: 14px 16px; color: var(--parch); background: #1d1814; border: 1px solid #7a6040; border-radius: 8px; }
+.vm-osk-card label { color: var(--muted); font-size: var(--fs-body); }
+.vm-osk-text { display: block; min-height: 34px; padding: 5px 10px; font: 500 20px/1.2 var(--font-body); background: #0f0c0a; border: 1px solid #4c3d2b; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 520px; }
+.vm-osk-text i { display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: text-bottom; background: var(--gold); }
+.vm-osk-row { display: flex; justify-content: center; gap: 6px; }
+.vm-osk-key { min-width: 46px; height: 40px; padding: 0 10px; font-size: 18px; color: var(--bone); background: #33291f; border: 1px solid #5d4a33; border-radius: 5px; }
+.vm-osk-key.is-wide { font-size: var(--fs-body-l); display: inline-flex; align-items: center; gap: 7px; }
+.vm-osk-key.is-done { background: #6b4420; border-color: #b87333; }
+.vm-qr-card { justify-items: center; text-align: center; max-width: 420px; }
+.vm-qr-card h2 { margin: 0; font: 500 21px/1.2 var(--font-display); }
+.vm-qr-card svg { width: min(270px, 52vh); height: auto; }
+.vm-qr-card p { margin: 0; font-size: var(--fs-body); color: var(--muted); }
+.vm-pad-lost { position: absolute; z-index: 90; left: 50%; top: calc(18px + var(--sat)); transform: translateX(-50%); display: grid; gap: 2px; padding: 10px 20px; text-align: center; color: var(--parch); background: #2a1814f2; border: 1px solid #a8503c; border-radius: 6px; font-size: var(--fs-body-l); }
+
+/* ---------------------------------------------------------------- held LB, and what the buttons do */
+.vm-pad-layer {
+  position: absolute; z-index: 13; left: 50%; bottom: calc(186px + var(--sab)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; padding: 9px 16px;
+  box-sizing: border-box; width: max-content; max-width: min(640px, calc(100% - 24px));
+  color: var(--bone); background: rgba(22, 18, 15, .9); border: 1px solid #7a6040; border-radius: 6px; font-size: var(--fs-body-l); white-space: nowrap; pointer-events: none;
+}
+/* an upright phone has its prompt and hints where that row would be */
+@media (orientation: portrait) { .vm-pad-layer { bottom: calc(302px + var(--sab)); } }
+.vm-pad-hints {
+  position: absolute; z-index: 13; right: calc(8px + var(--sar)); bottom: calc(6px + var(--sab)); display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+  color: #e9dcc2; font-size: var(--fs-body); text-shadow: 0 1px 2px #000, 0 0 5px #000; pointer-events: none; opacity: var(--tv-opacity, 1);
+}
+.vm-pad-hints span:not(.vm-pad-b) { white-space: nowrap; }
+.vm-pad-hints.is-menu { z-index: 85; right: 50%; transform: translateX(50%); flex-direction: row; gap: 20px; bottom: calc(2px + var(--sab)); padding: 3px 14px; background: rgba(14, 11, 9, .82); border-radius: 5px; }
+
+/* ---------------------------------------------------------------- the television */
+html[data-platform="xbox"] {
+  /* one 600 px tall layout drawn as large as the screen, apart from the 3D view and its overlay */
+  & .vm-root > :not(.vm-canvas, .vm-overlay, .vm-fade, .vm-touch, .vm-vignette) { zoom: var(--tv-zoom, 1); }
+  & .vm-overlay > * { font-size: calc(18px * var(--tv-zoom, 1)); }
+
+  & :is(.vm-stick, .vm-eye, .vm-topright, .vm-home-toggle, .vm-rotate, .earth-entry, .vm-fold),
+  & .vm-cluster > .vm-btn:not(.vm-prompt) { display: none !important; }
+  & :is(.vm-hud, .vm-hotbar) { opacity: var(--tv-opacity, 1); }
+
+  /* the smallest type goes up a step: nothing on a television is read from 40 cm */
+  & #root { --fs-micro: 12px; --fs-caption: 13px; --fs-small: 13px; --fs-body-s: 14px; --fs-body: 15px; --fs-body-l: 16px; --fs-lead: 17px; }
+
+  /* the prompt stands where the eye is, not under a thumb that is not there */
+  & #root .vm-cluster { position: absolute; inset: auto auto calc(134px + var(--sab)) 50%; width: auto; height: auto; transform: translateX(-50%); display: block; pointer-events: none; }
+  & #root .vm-cluster .vm-prompt { position: static; transform: none; width: auto; max-width: 440px; height: auto; min-height: 42px; padding: 7px 18px 7px 14px; font-size: 17px; border-radius: 6px; }
+  & #root .vm-prompt span:not(.vm-pad-b) { white-space: nowrap; overflow: visible; }
+  /* messages clear the prompt and the held-LB row */
+  & #root .vm-toast { bottom: calc(238px + var(--sab)); }
+  /* a boss's health and a hint fit between the vitals and the map, however wide the margin */
+  & #root :is(.vm-boss, .vm-tip) { width: min(388px, calc(452px - 2 * var(--sal))); max-width: none; }
+  /* digging: the list stands in the free corner, under the quest and over the hotbar */
+  & #root .vm-mining { left: calc(12px + var(--sal)); bottom: calc(74px + var(--sab)); }
+  /* building: the panel stands under the vitals; the buttons it would repeat are in the hint column */
+  &:has(.vm-builder) #root .vm-tracker { display: none; }
+  & #root .vm-builder { top: calc(196px + var(--sat)); bottom: auto; width: 278px; padding: 10px; }
+  & #root .vm-builder :is(.vm-build-actions, .vm-build-help, header button, header small) { display: none; }
+  & #root .vm-hot-key { display: none; }
+  & #root .vm-panel-screen { padding-bottom: calc(30px + var(--sab)); }
+}

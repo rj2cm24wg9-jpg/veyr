@@ -1113,6 +1113,8 @@ input {
 .vm-mining div { display: flex; flex-wrap: wrap; gap: 4px; }
 @media (pointer: coarse) { .vm-mining kbd { display: none; } }
 .vm-mining button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; min-height: 44px; padding: 0 8px; touch-action: none; white-space: nowrap; }
+.vm-mining.is-pad > span { display: flex; align-items: center; gap: 8px; min-height: 26px; white-space: nowrap; }
+.vm-root:has(.vm-pad-layer) .vm-mining { visibility: hidden; }
 .vm-mining button[aria-pressed="true"] { background: #6a4a22; border-color: #e6bd74; color: #fff1d2; }
 .vm-builder {
   position: absolute;
@@ -4681,7 +4683,7 @@ html.vm-sheet-page body {
 /* in one both narrow and low the words step up over it instead, as far as the middle of the view lets them; in a fight it makes room, as on a phone */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-width: 1100px) and (max-height: 560px) {
   .vm-root:has(.vm-guard-read) .vm-mining { visibility: hidden; }
-  .vm-root:has(.vm-mining):not(:has(.vm-guard-read)) .vm-cluster > .vm-prompt { bottom: min(138px, 50vh - 72px); }
+  .vm-root:has(.vm-mining):not(:has(.vm-guard-read, .vm-pad-layer)) .vm-cluster > .vm-prompt { bottom: min(138px, 50vh - 72px); }
 }
 /* and what is said in passing keeps to the right of it */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-width: 900px) and (min-height: 461px) {

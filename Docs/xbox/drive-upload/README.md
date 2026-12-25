@@ -1,5 +1,20 @@
 # Replacing the stale Drive documents: ordered checklist
 
+## The owner's one decision
+
+| Reply | What happens | What is left in Drive |
+| --- | --- | --- |
+| **replace** (recommended) | Upload the five below, one at a time; each old copy goes to the trash only after its replacement is checked | Current guides and template |
+| **trash** | The five old copies go to the trash, nothing is uploaded | Only the Device Portal and controller guides; no "Start here" |
+| **leave** | Nothing changes. Use the guides in the repository | Five stale documents, one saying no package is ready |
+
+Either trash can be undone from Drive's trash for 30 days. None of the three touches a package file.
+
+## Dry run of "replace"
+
+Nothing here has been run. Checked against the Drive listing of 25 December, 13:19 UTC: each old ID below had the
+matching title, was in the folder shown, could be trashed by the connector and had not been modified since upload.
+
 **Not done. Start only after the owner says so**, because each old copy has to be removed afterwards: the Drive connector
 cannot edit a document's text. The five files in the table are generated; edit the guides in `Docs/xbox/` and run
 `node tools/xbox-release-audit/drive-text.mjs`. Do not edit them by hand.
@@ -10,7 +25,9 @@ Folders: Guides `1aVTbJzp1wcDeMgF64qsOwOarJwt4lUXd`, Ready to Install `12tSHCdTx
 
 ## Before the first upload
 
-- [ ] The owner has approved replacing these documents
+- [ ] The owner has replied **replace**
+- [ ] If the install result is already in, the guides have been updated to say so first ("Start here" says the package
+      has never been installed on an Xbox)
 - [ ] `node tools/xbox-release-audit/drive-text.mjs --check` says the upload texts are up to date
 - [ ] `node --test tools/xbox-release-audit/audit.test.mjs` passes
 - [ ] Each old copy below is still in its folder, and its modified time is still 25 December 2026, 12:21 to 12:23 UTC.

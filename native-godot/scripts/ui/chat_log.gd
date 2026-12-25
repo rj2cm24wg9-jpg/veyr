@@ -53,7 +53,7 @@ func add(who: String, text: String) -> void:
 
 ## The clock stands still while a screen covers it, so nothing is missed.
 func _process(dt: float) -> void:
-	if not visible:
+	if not is_visible_in_tree():
 		return
 	for c: Control in get_children():
 		var left: float = c.get_meta("left") - dt
@@ -66,3 +66,11 @@ func _process(dt: float) -> void:
 		var c := get_child(i) as Control
 		high += c.get_combined_minimum_size().y + get_theme_constant("separation")
 		c.visible = high <= room or i == get_child_count() - 1
+
+
+## Where the highest line to be seen begins, on the canvas; far below everything when there is none.
+func top() -> float:
+	for c: Control in get_children():
+		if c.visible and not c.is_queued_for_deletion():
+			return c.global_position.y
+	return INF

@@ -82,6 +82,7 @@ func _on_entered() -> void:
 	_drop_friends()
 	_held = ""
 	if Net.is_host():
+		main.hold() # back from being put aside, perhaps with nobody left
 		return
 	if not visiting:
 		if Main.saving and main.player.hp > 0.0:
@@ -156,6 +157,9 @@ func _go_home() -> void:
 	var pos: Array = _own.pos
 	var yaw: float = _own.yaw
 	main.world.site.load_data(_own.dig)
+	main.break_off()
+	if main.player.hp <= 0.0:
+		main.player.revive()
 	visiting = false
 	arrived = false
 	_own = {}
@@ -163,7 +167,7 @@ func _go_home() -> void:
 	main.player.global_position = Vector3(pos[0], pos[1], pos[2])
 	main.player.yaw.rotation.y = yaw
 	main._call_foes()
-	if Main.saving and main.player.hp > 0.0:
+	if Main.saving:
 		main.save()
 	Net.note("back in our own world")
 
@@ -237,6 +241,8 @@ func _on_struck(friend: Friend, foe: SliceFoe, damage: int) -> void:
 
 func _process(dt: float) -> void:
 	main.hud.party(friends.values())
+	# while the connection is down the hill we stand in is only a picture of our friend's
+	main.player.may_dig = not visiting or arrived and Net.state == Net.GUEST
 	if friends.is_empty() or visiting and not arrived:
 		return
 	_hero_wait -= dt
@@ -296,8 +302,6 @@ func _give_world(id: int) -> void:
 
 ## Our own swing went into the rock.
 func _on_swung(where: Vector3, radius: float, tier: int) -> void:
-	if visiting and not arrived:
-		return
 	_dug_at = Time.get_ticks_msec()
 	Net.send(&"dig", [where, radius, tier])
 
@@ -367,20 +371,22 @@ func _ember(f: Friend, d: Array) -> void:
 			or now - int(_embers.get(f.id, -10000)) < rest * 800.0:
 		return
 	_embers[f.id] = now
-	_lit[f.id] = now
+	_lit.get_or_add(f.id, []).append(now)
 	FriendBolt.seen(main, from, d[1])
 	for other: int in friends:
 		if other != f.id:
 			Net.send(&"ember", d, other)
 
 
-## It struck a foe. One ember, one burn, as hard as embers are and no further off than they fly.
+## It struck a foe. One burn for each ember still in the air, as hard as embers are and no further off than they fly.
 func _burn(f: Friend, foe: SliceFoe, n: int) -> void:
 	var far := Vector2(f.trail.last.x - foe.global_position.x, f.trail.last.z - foe.global_position.z).length()
-	var lit: int = _lit.get(f.id, -10000)
-	if not foe.alive() or Time.get_ticks_msec() - lit > (EmberBolt.LIFE + 1.0) * 1000.0 or far > EmberBolt.SPEED * EmberBolt.LIFE + foe.radius + EmberBolt.REACH + HIT_SLACK:
+	var lit: Array = _lit.get(f.id, [])
+	while not lit.is_empty() and Time.get_ticks_msec() - int(lit[0]) > (EmberBolt.LIFE + 1.0) * 1000.0:
+		lit.pop_front()
+	if lit.is_empty() or not foe.alive() or far > EmberBolt.SPEED * EmberBolt.LIFE + foe.radius + EmberBolt.REACH + HIT_SLACK:
 		return
-	_lit.erase(f.id)
+	lit.pop_front()
 	foe.take_hit(clampi(n, 1, roundi(EmberBolt.HURT * float(GameData.table("combat").staff.EMBER_BASE.power))), f.trail.last)
 
 
@@ -473,12 +479,13 @@ func _arrive(d: Dictionary) -> void:
 		var p := main.player
 		p.velocity = Vector3.ZERO
 		p.global_position = p.home + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0)
+		main.break_off()
 	arrived = true
 	ground = ""
 	main.hold()
 	_held = ""
 	_look()
-	if main.hud.screen == "together":
+	if main.hud.together() == "main": # but not under the thumbs of somebody who writes
 		main.show_screen("")
 	Net.note("the world is here: %d foes, %d places dug" % [foes.size(), main.world.site.field.edits.size()])
 
@@ -486,8 +493,14 @@ func _arrive(d: Dictionary) -> void:
 ## The host's rock in place of what lies here. What we had broken toward our next ore stays ours.
 func _lay(d: Dictionary) -> bool:
 	var ours := main.world.site.field.spare.duplicate() if arrived else {}
-	var ok := main.world.site.load_data(d)
-	main.world.site.field.spare = ours
+	var site := main.world.site
+	var ok := site.load_data(d)
+	site.field.spare = ours
+	var p := main.player
+	if arrived and [0.3, 1.0, 1.6].any(func(up: float) -> bool: return site.field.solid(site.to_local(p.global_position + Vector3(0, up, 0)))):
+		p.velocity = Vector3.ZERO
+		p.global_position = p.home
+		main.hud.say("The hill had closed around you. You are back in the village.")
 	return ok
 
 

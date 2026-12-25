@@ -27,6 +27,7 @@ const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit i
 var bag := Inventory.new()
 var progress := Progress.new()
 var site: DigSite
+var may_dig := true ## false while the rock before us is a friend's and they cannot be reached
 var hp := 100.0
 var stamina := 100.0
 var mana := 0.0
@@ -272,6 +273,9 @@ func rock_ahead() -> Dictionary:
 
 
 func mine(where: Vector3, normal: Vector3) -> Dictionary:
+	if not may_dig:
+		said.emit("The rock waits for your friend.")
+		return {"removed": 0, "drops": {}}
 	# a little into the rock, so the bite is out of the wall and not out of the air in front
 	var at := where - normal * 0.3
 	var tier := int(_weapon().tier)

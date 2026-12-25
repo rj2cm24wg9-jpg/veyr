@@ -20,6 +20,7 @@ const PLATE_SIDE := 8
 ## A screen opened from the pause menu, and the row there that leads to it. B goes back to that row.
 const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "again": 5}
 ## Written lines end at least this far above the foot of the page: over the hotbar and what X would do.
+const LEGEND := 36.0 ## one line of buttons at the foot of a screen
 const CHAT_ABOVE := 120.0
 
 var player: Player
@@ -106,6 +107,7 @@ func _ready() -> void:
 	left.add_child(_health)
 	left.add_child(_breath)
 	left.add_child(_mana)
+	_party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN # as wide as our own health
 	left.add_child(_party)
 	_left = left
 	page.add_child(_chat)
@@ -215,9 +217,10 @@ func _process(dt: float) -> void:
 		_worth_left = maxf(0.0, _worth_left - dt)
 	_worth.visible = _worth_left > 0.0
 	# with the largest text there is not always room for both: what is being said goes first
-	for c: Control in [_card, _worth]:
-		c.modulate.a = 0.0 if _line_plate.visible and _line_plate.get_global_rect().intersects(c.get_global_rect()) else 1.0
 	_fit_chat()
+	for c: Control in [_card, _worth]:
+		var at := c.get_global_rect()
+		c.modulate.a = 0.0 if _line_plate.visible and _line_plate.get_global_rect().intersects(at) or _chat.top() < at.end.y else 1.0
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
@@ -259,7 +262,8 @@ func _edges() -> void:
 	_worth.custom_minimum_size.x = fit.side
 	_card.custom_minimum_size.x = fit.side
 	_party.custom_minimum_size.x = minf(260.0, fit.side)
-	_chat.custom_minimum_size.x = fit.side
+	# the larger the text, the narrower that column, and a line of a friend's would be a tower of single words
+	_chat.custom_minimum_size.x = maxf(fit.side, minf(320.0, get_viewport().get_visible_rect().size.x * 0.42 - size.x))
 	_boss.custom_minimum_size.x = fit.boss
 	_banner.custom_minimum_size.x = fit.boss
 	_mark.margin = size.x
@@ -278,7 +282,9 @@ func _edges() -> void:
 
 ## A short screen covers no more of the picture than it needs. One with pages keeps its size, so turning them moves nothing.
 func _fit_list() -> void:
-	var tall := _list_room.y if screen == "options" else clampf(_list.get_combined_minimum_size().y, 90.0, _list_room.y)
+	# buttons that need a second line take it from the list
+	var most := _list_room.y - maxf(0.0, _legend.size.y - LEGEND)
+	var tall := most if screen == "options" else clampf(_list.get_combined_minimum_size().y, 90.0, most)
 	_scroll.custom_minimum_size = Vector2(_list_room.x, tall)
 
 
@@ -300,6 +306,23 @@ func page_takes(a: String) -> bool:
 ## A line a friend wrote, or news of them when `who` is empty.
 func told(who: String, text: String) -> void:
 	_chat.add(who, text)
+	# behind a screen the log is not to be seen, and whether the world goes on hangs on who is here
+	if who == "" and screen != "" and _who.text == "":
+		say(text, 6.0)
+
+
+## The world stopped, or went on, while the menu was open.
+func held() -> void:
+	if screen == "pause":
+		_title.text = "The world goes on" if Net.shared() else "Paused"
+
+
+## The view of Play together that is open, or "".
+func together() -> String:
+	for c in _list.get_children():
+		if c is TogetherPage:
+			return (c as TogetherPage).view
+	return ""
 
 
 ## Written lines keep to the left edge: over the speech where that is wide enough to reach them, and never up into the step.
@@ -497,7 +520,7 @@ func open(which: String) -> void:
 				var d: Dictionary = GameData.bosses[id]
 				_text(d.name + ("   (fallen)" if player.progress.flags.has(d.flag) else ""))
 		"pause":
-			_title.text = "The world goes on" if Net.shared() else "Paused"
+			held()
 			_button("Return to Hearthfen", resumed.emit)
 			_button("Save", saved.emit)
 			_button("Options", open.bind("options"))
@@ -521,12 +544,16 @@ func open(which: String) -> void:
 				_shade.color.a = 0.0 if Settings.PAGES[options.page] == "Picture" else 0.55)
 			_list.add_child(options)
 		"together", "talk":
-			var page := TogetherPage.make("main" if which == "together" else "talk", _list_room.x)
+			var page := TogetherPage.make("main" if which == "together" else "talk", Vector2(_list_room.x, _list_room.y - LEGEND - 6.0))
 			page.done.connect(resumed.emit)
 			page.turned.connect(func() -> void:
 				_title.text = page.title()
 				_scroll.scroll_vertical = 0
 				_draw_legend())
+			page.drawn.connect(func(anew: bool) -> void:
+				# new rows have no place yet: followed at once, the lit one would take the list back to the top
+				_scroll.follow_focus = not anew
+				_bring = 3)
 			_list.add_child(page)
 	if not which in ["options", "together", "talk"]:
 		var rows := MenuFocus.buttons(_list)

@@ -7,6 +7,8 @@ extends VBoxContainer
 signal done
 ## Another view, with other buttons.
 signal turned
+## It is being drawn anew (true), and stands again with a row lit (false).
+signal drawn(anew: bool)
 
 const GOLD := Color("c79a45")
 const PALE := Color("a79fae")
@@ -17,19 +19,20 @@ const TITLES := {"main": "Play together", "talk": "Write to friends", "write": "
 var root := "main"
 var view := ""
 
-var _wide := 600.0
+var _room := Vector2(600, 400)
 var _note := ""
 var _worlds: Array[Dictionary] = []
-var _sure_of := 0
+var _sure_of := 0 ## whom, by network id, the next press sends away; 1 is our own world
 var _board: PadBoard
 var _details: Label
 var _clock := 0.0
 
 
-static func make(first: String, wide: float) -> TogetherPage:
+## `room`: how wide it is, and how tall it can be before it has to be scrolled.
+static func make(first: String, room: Vector2) -> TogetherPage:
 	var p := TogetherPage.new()
 	p.root = first
-	p._wide = wide
+	p._room = room
 	return p
 
 
@@ -120,7 +123,7 @@ func _process(dt: float) -> void:
 func _show(lit: String) -> void:
 	_board = null
 	_details = null
-	var at := maxi(0, _rows().map(func(b: Button) -> String: return str(b.get_meta("row"))).find(lit)) if lit else 0
+	drawn.emit(true)
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -137,13 +140,15 @@ func _show(lit: String) -> void:
 		"details":
 			_details = _text("\n".join(Net.report()), PALE)
 	var rows := _rows()
-	if rows.is_empty():
-		return
-	MenuFocus.chain(rows)
-	for i in rows.size():
-		if str(rows[i].get_meta("row")) == lit:
-			at = i
-	rows[clampi(at, 0, rows.size() - 1)].grab_focus()
+	if not rows.is_empty():
+		MenuFocus.chain(rows)
+		# a row that has gone hands over to the first, never to whatever now stands in its place: that may be "Close my world"
+		var at := 0
+		for i in rows.size():
+			if str(rows[i].get_meta("row")) == lit:
+				at = i
+		rows[at].grab_focus()
+	drawn.emit(false)
 
 
 func _rows() -> Array[Button]:
@@ -173,7 +178,9 @@ func _main() -> void:
 			_text("Knocking at %s..." % Net.last_address)
 			_row("cancel", "Give up", Net.leave)
 		_:
-			if Net.is_host():
+			if Net.shut():
+				_text("The network went away. Your world opens again when it is back.")
+			elif Net.is_host():
 				_text("Your world is open. Friends will find it, or can join by address:  " + _where_we_are())
 			else:
 				_text("You are in %s's world. What you earn here is yours; your own hill waits as you left it." % Net.name_of(1))
@@ -183,14 +190,18 @@ func _main() -> void:
 				for id: int in Net.roster:
 					if id != 1:
 						_row("away %d" % id, ("Press again to send %s away" if _sure_of == id else "Send %s away") % Net.name_of(id), _send_away.bind(id))
-			_row("close", "Close my world" if Net.is_host() else "Go back to my own world", Net.leave)
+				_row("close", "Press again to close it for everybody" if _sure_of == 1 else "Close my world", _close)
+			else:
+				_row("close", "Go back to my own world", Net.leave)
 	_row("details", "Connection details", go.bind("details"))
 
 
 func _talk() -> void:
 	if not Net.shared():
 		_text("Nobody is here to read that yet.")
-		_row("main", "Play together", go.bind("main"))
+		_row("main", "Play together", func() -> void:
+			root = "main" # B leaves it from there
+			go("main"))
 		return
 	for l in Net.lines.slice(-5):
 		_text(l.text if l.who == "" else "%s: %s" % [l.who, l.text], PALE if l.who == "" else GOLD)
@@ -202,7 +213,7 @@ func _talk() -> void:
 
 
 func _letters(start: String, most: int, finish: String, act: Callable, lines: Array = PadBoard.LETTERS) -> void:
-	_board = PadBoard.make(start, most, finish, _wide, lines)
+	_board = PadBoard.make(start, most, finish, _room, lines)
 	_board.done.connect(act)
 	add_child(_board)
 
@@ -222,6 +233,15 @@ func _send_away(id: int) -> void:
 	else:
 		_sure_of = id
 	_again()
+
+
+## With friends in it, only when pressed twice.
+func _close() -> void:
+	if Net.shared() and _sure_of != 1:
+		_sure_of = 1
+		_again()
+	else:
+		Net.leave()
 
 
 func _where_we_are() -> String:

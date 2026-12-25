@@ -43,6 +43,11 @@ func at(p: Vector3i) -> int:
 	return density[index(p)] if inside(p) else 0
 
 
+## Whether a place, in the site's own metres, is within the rock.
+func solid(p: Vector3) -> bool:
+	return at(Vector3i((p / CELL).round())) >= SURFACE
+
+
 func generate() -> void:
 	var hills := FastNoiseLite.new()
 	hills.seed = field_seed

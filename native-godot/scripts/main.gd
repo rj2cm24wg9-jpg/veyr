@@ -81,8 +81,7 @@ func _process(dt: float) -> void:
 	if _lines.is_empty() and _clock > float(GameData.story.firstToll) and here.distance_to(world.bell) < 32.0:
 		_live("bell", "toll")
 	if not _lines.is_empty() and here.distance_to(_spoken_at) > TALK_REACH + 2.0:
-		_lines.clear() # walked off in the middle: nothing was agreed
-		hud.hush()
+		break_off() # walked off in the middle: nothing was agreed
 	elif not _lines.is_empty() and hud.quiet():
 		_say_line() # something else was said over it
 	if _since_mark > 0.5:
@@ -128,9 +127,17 @@ func show_screen(which: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if which else Input.MOUSE_MODE_CAPTURED
 
 
+## Whatever was being said to us is over.
+func break_off() -> void:
+	if not _lines.is_empty():
+		_lines.clear()
+		hud.hush()
+
+
 ## An open screen stops the world, unless there are friends in it.
 func hold() -> void:
 	get_tree().paused = hud.screen != "" and not Net.shared()
+	hud.held()
 
 
 func _on_action(a: String, down: bool) -> void:
@@ -357,7 +364,8 @@ func _on_died() -> void:
 	_lines.clear()
 	hud.say("You wake in Hearthfen.", 5.0)
 	await get_tree().create_timer(2.5).timeout
-	player.revive()
+	if player.hp <= 0.0: # or something else has woken them since
+		player.revive()
 
 
 func _begin_again() -> void:

@@ -30,8 +30,9 @@ const TEXT_MAX := 120
 const FILE := "user://net.cfg"
 const HELLO_TIME := 6.0
 const JOIN_TIME := 5.0
-const TRIES := 6
 const AGAIN := 3.0
+## How long a lost connection is tried again: a router needs most of a minute to start.
+const PATIENCE := 60.0
 ## What a guest may write: so many lines at once, then one each so many seconds.
 const LINES := 5.0
 const LINE_EVERY := 1.6
@@ -56,7 +57,9 @@ var proto := PROTO
 var _enet: ENetMultiplayerPeer
 var _id := 1
 var _clock := 0.0
-var _tries := 0
+var _lost := -1.0 ## seconds since the connection was lost, or -1
+var _key := "" ## tells the host that whoever knocks is the one it still believes to be here
+var _keys: Dictionary = {} ## host: id -> theirs
 var _again := 0.0
 var _waiting: Dictionary = {} ## host: connected, not yet let in -> seconds
 var _purse: Dictionary = {} ## host: id -> {left, at}
@@ -64,11 +67,13 @@ var _since_report := 0.0
 var _sent := 0
 var _received := 0
 var _wake := ALONE
+var _sought := false
 var _host_id := ""
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_key = "%08x%08x" % [randi(), randi()]
 	read()
 	# guests speak only to the host, who passes on what the others should know
 	(multiplayer as SceneMultiplayer).server_relay = false
@@ -83,6 +88,11 @@ func _ready() -> void:
 
 func is_host() -> bool:
 	return state == HOST
+
+
+## The network went away under our open world, and it has not opened again yet.
+func shut() -> bool:
+	return state == HOST and _lost >= 0.0
 
 
 func is_guest() -> bool:
@@ -108,6 +118,19 @@ func name_of(id: int) -> String:
 func open() -> String:
 	if state != ALONE:
 		return "You are already playing together."
+	if not _open_door():
+		return "The world could not be opened: this console would not give the game its network port."
+	state = HOST
+	_id = 1
+	_lost = -1.0
+	_host_id = "%08x%08x" % [randi(), randi()]
+	roster = {1: {"name": my_name, "seat": 0}}
+	changed.emit()
+	entered.emit()
+	return ""
+
+
+func _open_door() -> bool:
 	finder.stop()
 	_enet = ENetMultiplayerPeer.new()
 	# one place more than there are seats, so that a fifth player is told why and not left to wait
@@ -115,21 +138,14 @@ func open() -> String:
 	if err != OK:
 		note("could not open UDP port %d: %s" % [port, error_string(err)])
 		_enet = null
-		return "The world could not be opened: this console would not give the game its network port."
+		return false
 	multiplayer.multiplayer_peer = _enet
-	state = HOST
-	_id = 1
-	_tries = 0
-	_host_id = "%08x%08x" % [randi(), randi()]
-	roster = {1: {"name": my_name, "seat": 0}}
 	finder.answer = func() -> Dictionary:
 		return {"id": _host_id, "name": my_name, "players": roster.size(), "max": SEATS, "port": port, "proto": proto}
 	err = finder.listen()
 	note("opened as \"%s\" on %s, UDP port %d; %s" % [my_name, ", ".join(addresses()), port,
 		"answering searches on %d" % find_port if err == OK else "searches will not find it (port %d: %s)" % [find_port, error_string(err)]])
-	changed.emit()
-	entered.emit()
-	return ""
+	return true
 
 
 ## Joins the world at an address, "192.168.1.20" or "192.168.1.20:28765". "" or what is wrong.
@@ -141,7 +157,7 @@ func join(address: String) -> String:
 		return "That is not an address. It looks like 192.168.1.20."
 	last_address = address.strip_edges()
 	write()
-	_tries = 0
+	_lost = -1.0
 	return _reach()
 
 
@@ -190,6 +206,7 @@ func send_away(id: int) -> void:
 	if state == HOST and id != 1 and roster.has(id):
 		note("sent %s (%d) away" % [name_of(id), id])
 		_turn_down(id, "The host has asked you to leave.")
+		_out(id)
 
 
 func _over(why: String) -> void:
@@ -197,8 +214,10 @@ func _over(why: String) -> void:
 	finder.stop()
 	state = ALONE
 	roster = {}
+	_lost = -1.0
 	_waiting.clear()
 	_purse.clear()
+	_keys.clear()
 	lines.clear()
 	closed.emit(why)
 	changed.emit()
@@ -241,7 +260,7 @@ func _on_connected(id: int) -> void:
 func _on_reached() -> void:
 	note("reached the host, saying hello")
 	_enet.get_peer(1).set_timeout(32, 4000, 9000)
-	_hello.rpc_id(1, {"proto": proto, "name": my_name})
+	_hello.rpc_id(1, {"proto": proto, "name": my_name, "key": _key})
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -251,9 +270,16 @@ func _hello(d: Dictionary) -> void:
 		return
 	_waiting.erase(id)
 	if not d.get("proto") is int or d.proto != proto:
-		note("turned %d away: their version is %s, ours %d" % [id, d.get("proto"), proto])
+		note("turned %d away: their version is %s, ours %d" % [id, d.proto if d.get("proto") is int else "unknown", proto])
 		_turn_down(id, "The two consoles have different versions of the game. Install the same package on both.")
 		return
+	# back before we noticed that they were gone: the one we still see is only what is left of them
+	var key := str(d.get("key", "")).left(40)
+	var old: Variant = _keys.find_key(key) if key else null
+	if old != null:
+		note("%s (%d) knocks again as %d" % [name_of(old), old, id])
+		_enet.disconnect_peer(old)
+		_out(old, false)
 	if roster.size() >= SEATS:
 		note("turned %d away: full" % id)
 		_turn_down(id, "That world already has four players.")
@@ -263,12 +289,13 @@ func _hello(d: Dictionary) -> void:
 	while taken.has(seat):
 		seat += 1
 	roster[id] = {"name": _free_name(str(d.get("name", ""))), "seat": seat}
+	_keys[id] = key
 	note("%s came in (%d, seat %d)" % [name_of(id), id, seat])
 	_welcome.rpc_id(id, roster)
 	_tell_roster()
 	joined.emit(id)
 	changed.emit()
-	_news("%s has joined." % name_of(id))
+	_news(("%s has joined." if old == null else "%s is back.") % name_of(id))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -277,7 +304,7 @@ func _welcome(r: Dictionary) -> void:
 		return
 	state = GUEST
 	_id = multiplayer.get_unique_id()
-	_tries = 0
+	_lost = -1.0
 	roster = r
 	note("let in by %s as %d after %.1f s; here: %s" % [name_of(1), me(), _clock, ", ".join(roster.values().map(func(x: Dictionary) -> String: return x.name))])
 	changed.emit()
@@ -320,20 +347,23 @@ func _bye(how: String) -> void:
 			_over("%s has closed their world." % name_of(1))
 
 
-## A reason first, and then the door: closed at once, the reason would never arrive.
+## A reason first, and then the door: it closes once the other console has said that the reason arrived.
 func _turn_down(id: int, why: String) -> void:
 	_refused.rpc_id(id, why)
-	var from := _enet
-	get_tree().create_timer(0.6, true, false, true).timeout.connect(func() -> void:
-		if from == _enet and _enet and multiplayer.get_peers().has(id):
-			_enet.disconnect_peer(id))
+	_enet.get_peer(id).peer_disconnect_later()
 
 
 func _on_gone(id: int) -> void:
 	if state != HOST:
 		return
 	_waiting.erase(id)
+	_out(id)
+
+
+## Nothing more is sent to whoever is out, though their connection may take a moment longer to end.
+func _out(id: int, told := true) -> void:
 	_purse.erase(id)
+	_keys.erase(id)
 	if roster.has(id):
 		var who := name_of(id)
 		roster.erase(id)
@@ -341,7 +371,8 @@ func _on_gone(id: int) -> void:
 		_tell_roster()
 		parted.emit(id)
 		changed.emit()
-		_news("%s has left." % who)
+		if told:
+			_news("%s has left." % who)
 
 
 func _on_failed() -> void:
@@ -354,33 +385,53 @@ func _on_lost() -> void:
 	if state in [GUEST, JOINING]:
 		note("the connection to the host is lost")
 		_retry()
+	elif state == HOST:
+		# a send that fails (the router restarts, the cable is out) ends the whole door, and nobody else is told
+		note("the network went away under our open world")
+		_alone(HOST)
+		_waiting.clear()
+		_drop()
+		finder.stop()
+		_lost = 0.0
+		_again = AGAIN
+		changed.emit()
+		said.emit("The network went away. Your world opens again when it is back.")
 
 
 ## A dropped connection is tried again for a while; a first knock that nobody answers is not.
 func _retry() -> void:
-	var was_in := state == GUEST or _tries > 0
-	for id: int in roster.keys():
-		if id != me():
-			parted.emit(id)
-	roster = {}
+	var was_in := state == GUEST or _lost >= 0.0
+	_alone(JOINING)
 	_drop()
 	if not was_in:
 		_over("No world answered at %s. Is it open, and are both consoles on the same network?" % last_address)
 		return
-	_tries += 1
-	if _tries > TRIES:
+	if _lost > PATIENCE:
 		_over("The connection to your friend was lost.")
 		return
-	if _tries == 1:
+	if _lost < 0.0:
+		_lost = 0.0
 		said.emit("The connection was lost. Trying again.")
-	state = JOINING
 	_again = AGAIN
-	note("try %d of %d in %d s" % [_tries, TRIES, AGAIN])
+	note("knocking again in %d s; lost for %d s" % [AGAIN, _lost])
 	changed.emit()
+
+
+## The others are gone. Whoever hears of it already finds us without them.
+func _alone(now: int) -> void:
+	var others := roster.keys().filter(func(id: int) -> bool: return id != _id)
+	state = now
+	roster = {1: roster[1]} if now == HOST else {}
+	_purse.clear()
+	_keys.clear()
+	for id: int in others:
+		parted.emit(id)
 
 
 func _process(dt: float) -> void:
 	_clock += dt
+	if _lost >= 0.0:
+		_lost += dt
 	if state == JOINING:
 		if _again > 0.0:
 			_again -= dt
@@ -388,6 +439,16 @@ func _process(dt: float) -> void:
 				_over("The connection to your friend was lost.")
 		elif _clock > JOIN_TIME:
 			_on_failed()
+	elif state == HOST and _lost >= 0.0:
+		_again -= dt
+		if _again <= 0.0:
+			_again = AGAIN
+			if _open_door():
+				_lost = -1.0
+				said.emit("Your world is open again.")
+				changed.emit()
+			elif _lost > PATIENCE:
+				_over("The network went away, and your world is closed.")
 	elif state == HOST:
 		for id: int in _waiting.keys():
 			_waiting[id] += dt
@@ -436,6 +497,8 @@ func send(what: StringName, data: Variant, to := 0, quick := false) -> void:
 
 
 func _one(id: int, what: StringName, data: Variant, quick: bool) -> void:
+	if not _enet or _enet.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return # gone a moment ago, and not told of it yet
 	_sent += 1
 	if quick:
 		_quick.rpc_id(id, what, data)
@@ -543,7 +606,7 @@ static func clean(text: String, most: int) -> String:
 
 ## A line in the record: on the television under Connection details, and in the console's start.log.
 func note(text: String) -> void:
-	var line := "%s %s" % [Time.get_time_string_from_system(), text]
+	var line := "%s %s" % [Time.get_time_string_from_system(), text.left(240)]
 	print("net: ", line)
 	journal.append(line)
 	if journal.size() > 60:
@@ -618,16 +681,18 @@ func rename(to: String) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_wake = state
+		_sought = finder.looking()
 		if state != ALONE:
 			note("put aside")
 			_farewell("aside")
-			for id: int in roster.keys():
-				if id != me():
-					parted.emit(id)
+			_alone(ALONE)
 			_drop()
-			finder.stop()
-			state = ALONE
-	elif what == NOTIFICATION_APPLICATION_RESUMED and _wake != ALONE:
+		finder.stop()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and _wake == ALONE:
+		if _sought:
+			finder.look()
+		_sought = false
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		note("back")
 		var was := _wake
 		_wake = ALONE
@@ -636,7 +701,7 @@ func _notification(what: int) -> void:
 			if wrong:
 				_over(wrong)
 		else:
-			_tries = 1
+			_lost = 0.0
 			if _reach() != "":
 				_over("The connection to your friend was lost.")
 	elif what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_EXIT_TREE] and state != ALONE:

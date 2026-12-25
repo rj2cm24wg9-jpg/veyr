@@ -73,6 +73,7 @@ func see() -> Dictionary:
 		"rock": hash(main.world.site.field.density), "ground": main.coop.ground, "paused": get_tree().paused, "said": said,
 		"lines": Net.lines, "shown": main.hud._chat.get_children().map(func(c: Node) -> String: return c.get_meta("words")),
 		"group": get_tree().get_nodes_in_group("foes").size(), "screen": main.hud.screen,
+		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home,
 	}
 
 
@@ -199,7 +200,7 @@ func aside(on: bool) -> void:
 
 
 func last_try() -> void:
-	Net._tries = Net.TRIES
+	Net._lost = Net.PATIENCE + 1.0
 
 
 func begin_again() -> void:
@@ -208,3 +209,31 @@ func begin_again() -> void:
 
 func report() -> String:
 	return "\n".join(Net.report())
+
+
+## The network goes away under an open world: the engine closes such a connection by itself.
+func cut() -> void:
+	Net._enet.close()
+
+
+## A guest's own network goes and comes back so fast that the host has not noticed.
+func blink() -> void:
+	Engine.print_error_messages = false # the engine complains of a connection it finds destroyed
+	Net._enet.host.destroy()
+	Net._on_lost()
+	Engine.print_error_messages = true
+
+
+## As when the host's rock comes back over a place we had dug while the connection was down.
+func bury() -> void:
+	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
+	main.player.global_position = hill + Vector3(0, 1.5, 0)
+	spoil()
+
+
+func die() -> void:
+	main.player.take_hit(100000, main.player.global_position + Vector3.FORWARD)
+
+
+func talk() -> void:
+	main._talk("Tanic", main.player.global_position, ["One.", "Two."])

@@ -158,7 +158,7 @@ func _play() -> void:
 	var cole := c[2]
 	for part: Callable in [_find_and_join.bind(ash, bea), _presence.bind(ash, bea), _foes.bind(ash, bea), _rock.bind(ash, bea),
 			_third.bind(ash, bea, cole), _chat.bind(ash, bea, cole), _menus.bind(ash, bea), _saves.bind(ash, bea),
-			_put_aside.bind(ash, bea, cole), _turned_away.bind(ash, bea), _home_again.bind(ash, bea), _other_way_round.bind(ash, bea, cole)]:
+			_put_aside.bind(ash, bea, cole), _network_blips.bind(ash, bea, cole), _turned_away.bind(ash, bea), _home_again.bind(ash, bea), _other_way_round.bind(ash, bea, cole)]:
 		var t := Time.get_ticks_msec()
 		part.call()
 		print("%s %s (%.1f s)" % ["FAIL" if _failed else "ok  ", part.get_method(), (Time.get_ticks_msec() - t) / 1000.0])
@@ -302,6 +302,13 @@ func _embers_fly(ash: Console, bea: Console, g: int) -> void:
 	bea.ask(["forge", &"burn", [g, 14]])
 	OS.delay_msec(200)
 	same(ash.see().foes[g].hp, s.foes[g].hp, "and only once")
+	had = s.foes[g].hp
+	bea.ask(["stand", at + Vector3(0, 0.1, 14.5), Vector3.FORWARD])
+	OS.delay_msec(200)
+	bea.ask(["throw_ember"])
+	OS.delay_msec(650)
+	ok(bea.ask(["throw_ember"]), "a second one while the first may still be flying")
+	s = until(ash, "both burn", func(d: Dictionary) -> bool: return is_equal_approx(had - foe(d, g).hp, 28.0))
 	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
 	bea.ask(["heal"])
 
@@ -337,6 +344,8 @@ func _rock(ash: Console, bea: Console) -> void:
 	bea.ask(["spoil"])
 	ok(bea.see().rock != was, "rock that differs through some fault")
 	until(bea, "is noticed and mended", func(d: Dictionary) -> bool: return d.rock == was)
+	bea.ask(["bury"])
+	until(bea, "whoever the mended rock would close around is back in the village", func(d: Dictionary) -> bool: return d.rock == was and d.pos.distance_to(d.home) < 1.0)
 	for x: Console in [ash, bea]:
 		x.ask(["swap"])
 
@@ -388,6 +397,11 @@ func _put_aside(ash: Console, bea: Console, cole: Console) -> void:
 	ash.ask(["aside", true])
 	until(bea, "the host's console goes to its home screen: the guest waits", func(d: Dictionary) -> bool: return d.state == Net.JOINING and d.visiting)
 	same(bea.ask(["saved"]).rock, home, "their own hill still safe")
+	var there := bea.see()
+	bea.ask(["swap"])
+	bea.ask(["dig", 6, 4.0])
+	bea.ask(["swap"])
+	same([bea.see().rock, bea.see().bag], [there.rock, there.bag], "and the friend's gives nothing until they are back")
 	ash.ask(["aside", false])
 	for c: Console in [bea, cole]:
 		until(c, c.name + " is back when the host is", func(d: Dictionary) -> bool: return d.state == Net.GUEST and d.arrived and d.friends.size() == 2, 30.0)
@@ -396,6 +410,26 @@ func _put_aside(ash: Console, bea: Console, cole: Console) -> void:
 	bea.ask(["aside", false])
 	until(ash, "and come back by themselves", func(d: Dictionary) -> bool: return d.friends.has("Bea") and who(d, "Bea").shown, 30.0)
 	same(bea.ask(["saved"]).rock, home, "their own hill still safe after all that")
+
+
+func _network_blips(ash: Console, bea: Console, cole: Console) -> void:
+	bea.ask(["blink"])
+	until(bea, "a guest whose network blinks knows it", func(d: Dictionary) -> bool: return d.state == Net.JOINING)
+	var s := until(bea, "and is back", func(d: Dictionary) -> bool: return d.arrived and d.state == Net.GUEST, 20.0)
+	same(s.roster.size(), 3, "once, not beside what the host still saw of them")
+	ok(s.roster.has("Bea") and ash.see().roster.has("Bea"), "under their own name", s.roster)
+	until(cole, "and the others see one of them", func(d: Dictionary) -> bool: return d.friends.size() == 2 and d.friends.has("Bea"))
+	ash.ask(["screen", "pause"])
+	ok(not ash.see().paused, "a menu does not stop a world with friends in it")
+	ash.ask(["cut"])
+	s = until(ash, "the host's network goes: nobody is left standing there", func(d: Dictionary) -> bool: return d.friends.is_empty() and d.roster == ["Ash"])
+	ok(s.said.back().contains("opens again"), "and the host is told", s.said)
+	ok(s.paused, "alone now, the menu stops the world")
+	for c: Console in [bea, cole]:
+		until(c, c.name + " is let in again without a hand on anything", func(d: Dictionary) -> bool: return d.arrived and d.state == Net.GUEST and d.roster.size() == 3, 30.0)
+	s = until(ash, "the host too sees them all", func(d: Dictionary) -> bool: return d.friends.size() == 2)
+	ok(not s.paused, "and the world goes on", s.screen)
+	ash.ask(["screen", ""])
 
 
 func _turned_away(ash: Console, bea: Console) -> void:
@@ -420,11 +454,16 @@ func _turned_away(ash: Console, bea: Console) -> void:
 func _home_again(ash: Console, bea: Console) -> void:
 	var kept: Dictionary = bea.ask(["saved"])
 	var earned: int = bea.see().xp
+	bea.ask(["die"])
+	same(bea.see().hp, 0.0, "a guest falls, and leaves before they wake")
 	bea.ask(["leave"])
 	var s := until(bea, "home again", func(d: Dictionary) -> bool: return not d.visiting and d.state == Net.ALONE)
 	same(s.rock, kept.rock, "to the hill they left")
 	ok(s.pos.distance_to(kept.pos) < 0.5, "and the place", [s.pos, kept.pos])
 	same(s.xp, earned, "with what they earned")
+	ok(s.hp > 0.0, "and awake")
+	OS.delay_msec(2700)
+	ok(bea.see().pos.distance_to(kept.pos) < 0.5 and bea.ask(["saved"]).pos.distance_to(kept.pos) < 0.5, "there they stay", [bea.see().pos, kept.pos])
 	ok(s.friends.is_empty() and s.group == 3 and s.foes.values().all(func(f: Dictionary) -> bool: return not f.puppet), "and foes of their own", s.foes)
 	until(ash, "the host sees them go", func(d: Dictionary) -> bool: return not d.friends.has("Bea") and d.shown.has("Bea has left."))
 	bea.ask(["screen", "pause"])
@@ -447,7 +486,10 @@ func _other_way_round(ash: Console, bea: Console, cole: Console) -> void:
 	s = until(cole, "found again", func(d: Dictionary) -> bool: return d.worlds.size() == 1 and d.worlds[0].name == "Bea")
 	cole.ask(["join", s.worlds[0].address])
 	until(cole, "and joined", func(d: Dictionary) -> bool: return d.arrived and d.rock == bea.see().rock)
+	cole.ask(["talk"])
 	bea.ask(["begin_again"])
 	s = until(cole, "a new journey closes the world first", func(d: Dictionary) -> bool: return d.state == Net.ALONE and not d.visiting)
 	ok(s.said.back().contains("closed their world"), "and says so", s.said)
+	OS.delay_msec(300)
+	ok(cole.see().speech.contains("closed their world"), "for long enough to be read, whoever was speaking", cole.see().speech)
 	ok(bea.see().xp == 0 and bea.see().state == Net.ALONE, "and begins", bea.see().xp)

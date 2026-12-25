@@ -9,6 +9,8 @@ const LETTERS := ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"]
 const SIGNS := "!-:;()&/+\""
 const NUMBERS := ["12345", "67890", ".:"]
 const GAP := 6
+const PLATE := 66.0 ## two lines of what was written
+const PLATE_EDGE := 24.0
 
 var text := ""
 var most := 120
@@ -22,24 +24,31 @@ var _shown := Label.new()
 var _upper := false
 var _signs := false
 var _wide := 52.0
+var _tall := 46.0
+var _plate := PLATE
 var _enter := false
 
 
-static func make(start: String, most_: int, finish: String, wide: float, lines: Array = LETTERS) -> PadBoard:
+## All of it is in sight at once, however large the text is: a player who writes must not have to scroll.
+static func make(start: String, most_: int, finish: String, room: Vector2, lines: Array = LETTERS) -> PadBoard:
 	var b := PadBoard.new()
 	b.text = start
 	b.most = most_
 	b.finish_word = finish
 	b._lines = lines
 	var across: int = lines[0].length()
-	b._wide = minf(64.0 if across < 10 else 54.0, floorf((wide - 24.0 - GAP * (across - 1)) / across))
+	b._wide = minf(64.0 if across < 10 else 54.0, floorf((room.x - 24.0 - GAP * (across - 1)) / across))
+	var rows := lines.size() + 1
+	var left := room.y - PLATE_EDGE - GAP * rows
+	b._plate = PLATE if left - PLATE >= 40.0 * rows else PLATE / 2.0
+	b._tall = clampf(floorf((left - b._plate) / rows), 30.0, 46.0)
 	return b
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", GAP)
 	var plate := PanelContainer.new()
-	_shown.custom_minimum_size.y = 58
+	_shown.custom_minimum_size.y = _plate
 	_shown.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	_shown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_shown.add_theme_font_size_override("font_size", 22)
@@ -135,13 +144,22 @@ func _sign(on: bool) -> void:
 
 func _draw_text() -> void:
 	_shown.text = text + ("_" if text.length() < most else "")
+	# the end is what is being written; the board stays where it is under the thumb
+	_shown.max_lines_visible = 2 if _plate == PLATE else 1
+	_shown.lines_skipped = maxi(0, _shown.get_line_count() - _shown.max_lines_visible)
 
 
 func _key(words: String, wide: float) -> Button:
 	var b := Button.new()
 	b.text = words
-	b.custom_minimum_size = Vector2(wide, 46)
-	b.add_theme_font_size_override("font_size", 22)
+	b.custom_minimum_size = Vector2(wide, _tall)
+	b.add_theme_font_size_override("font_size", 22 if _tall > 40.0 else 20)
+	if _tall < 46.0:
+		for kind: String in ["normal", "hover", "pressed", "focus"]:
+			var box := get_theme_stylebox(kind, "Button").duplicate() as StyleBox
+			box.content_margin_top = 0.0
+			box.content_margin_bottom = 0.0
+			b.add_theme_stylebox_override(kind, box)
 	return b
 
 

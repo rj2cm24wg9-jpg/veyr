@@ -1,16 +1,18 @@
 // One download for the page's life, whatever screen is showing: the panel on the title screen only looks at it.
-import { CACHE, download, isKept, type OfflineEnv, type Why } from "./offline";
-import { browserEnv } from "./release";
+import { CACHE, download, isKept, type OfflineEnv, type Why } from "./offline.ts";
+import { browserEnv } from "./release.ts";
 
 export type Offline =
   | { phase: "none" }
   | { phase: "checking" }
+  | { phase: "idle" }
   | { phase: "ready"; bytes: number }
   | { phase: "running"; done: number; total: number }
   | { phase: "stopped"; done: number; total: number }
-  | { phase: "failed"; why: Why; done: number; total: number; failed: number };
+  | { phase: "failed"; why: Why | "storage"; done: number; total: number; failed: number };
 
-const STOPPED = "veyrmarch.offline.stopped";
+/** How often to look for the offline worker: with none even registered by then, the device will not keep the game. */
+export const WORKER_WAIT_MS = 30_000;
 let state: Offline = { phase: "none" };
 let abort: AbortController | null = null;
 let begun = false;
@@ -44,41 +46,73 @@ async function env(): Promise<OfflineEnv | null> {
   };
 }
 
+const refused = () => set({ phase: "failed", why: "storage", done: 0, total: 0, failed: 0 });
+
+/** False when stopped, or when no worker comes: `ready` alone never settles if registration was refused.
+    A worker still installing is waited for, however slow the connection. */
+function workerReady(stop: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = (ok: boolean) => {
+      clearTimeout(timer);
+      stop.removeEventListener("abort", no);
+      resolve(ok);
+    };
+    const no = () => settle(false);
+    const look = () =>
+      navigator.serviceWorker.getRegistration().then((found) => {
+        if (stop.aborted) return;
+        if (found) timer = setTimeout(look, WORKER_WAIT_MS);
+        else no();
+      }, no);
+    let timer = setTimeout(look, WORKER_WAIT_MS);
+    stop.addEventListener("abort", no);
+    navigator.serviceWorker.ready.then(() => settle(true), no);
+  });
+}
+
 export async function startDownload() {
   if (abort) return;
   const mine = (abort = new AbortController());
   try {
-    localStorage.removeItem(STOPPED);
     const e = await env();
     if (!e) return;
     set({ phase: "running", done: 0, total: 0 });
     // ask the browser not to clear it when space runs short
     void navigator.storage?.persist?.().catch(() => {});
     // nothing opens offline until the worker is in place
-    await navigator.serviceWorker.ready;
+    if (!(await workerReady(mine.signal))) {
+      if (mine.signal.aborted) set({ phase: "stopped", done: 0, total: 0 });
+      else refused();
+      return;
+    }
     const r = await download(e, (done, total) => set({ phase: "running", done, total }), mine.signal);
     if (r.ok) set({ phase: "ready", bytes: r.bytes });
     else if (r.why === "stopped") set({ phase: "stopped", done: r.done, total: r.total });
     else set({ phase: "failed", why: r.why, done: r.done, total: r.total, failed: r.failed.length });
+  } catch {
+    // the browser would not open its storage
+    refused();
   } finally {
     abort = null;
   }
 }
 
 export function stopDownload() {
-  localStorage.setItem(STOPPED, "1");
   abort?.abort();
 }
 
-/** The first look: already kept, or start unless the player stopped it before. */
+/** The first look: already kept, or offer it. Never started unasked: 149 MB behind the menu slows a console's start. */
 export async function beginOffline() {
   if (begun) return;
   begun = true;
   set({ phase: "checking" });
-  const e = await env();
-  if (!e) return set({ phase: "none" });
-  const kept = await isKept(e);
-  if (kept) return set({ phase: "ready", bytes: kept.bytes });
-  if (localStorage.getItem(STOPPED)) return set({ phase: "stopped", done: 0, total: 0 });
-  await startDownload();
+  try {
+    const e = await env();
+    if (!e) return set({ phase: "none" });
+    const kept = await isKept(e);
+    if (kept) return set({ phase: "ready", bytes: kept.bytes });
+  } catch {
+    return refused();
+  }
+  set({ phase: "idle" });
 }

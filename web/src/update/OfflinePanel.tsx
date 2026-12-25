@@ -9,6 +9,7 @@ const WHY = {
   space: "Not enough room on this device.",
   newer: "A new version is out. Update first, then download.",
   files: "Some files could not be downloaded.",
+  storage: "This device would not let the game keep files. It still plays online.",
 };
 
 /** On the Xbox title screen: how far the full download has got. It stands inside .vm-title, so the controller finds it. */
@@ -41,6 +42,9 @@ export function OfflinePanel() {
             <button className="vm-mbtn small" onClick={() => void startDownload()}>Try again</button>
           )}
         </>
+      )}
+      {s.phase === "idle" && (
+        <button className="vm-mbtn small" onClick={() => void startDownload()}>Download for offline · about 150 MB</button>
       )}
       {s.phase === "stopped" && (
         <>

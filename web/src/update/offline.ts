@@ -56,6 +56,8 @@ export async function download(env: OfflineEnv, progress: (done: number, total: 
     total = paths.reduce((n, p) => n + offline[p][0], 0);
 
     const todo: string[] = [];
+    // the size is known now: show it while the files already held are checked
+    progress(0, total);
     for (const p of paths) {
       if (stop.aborted) return no("stopped");
       const hit = await env.cache.match(p, { ignoreVary: true });
@@ -76,6 +78,7 @@ export async function download(env: OfflineEnv, progress: (done: number, total: 
     let next = 0;
     let full = false;
     let inARow = 0;
+    let cut = false;
     const worker = async () => {
       // several in a row failing is the network, not the files: no sense asking for hundreds more
       while (next < todo.length && !stop.aborted && !full && inARow < 6) {
@@ -88,6 +91,8 @@ export async function download(env: OfflineEnv, progress: (done: number, total: 
         } catch (e) {
           if ((e as Error)?.name === "QuotaExceededError") full = true;
           inARow++;
+          // fetch and body reads reject with TypeError when the connection goes: that is not a bad file
+          if (e instanceof TypeError) cut = true;
           failed.push(p);
         }
       }
@@ -95,7 +100,7 @@ export async function download(env: OfflineEnv, progress: (done: number, total: 
     await Promise.all([worker(), worker(), worker()]);
     if (stop.aborted) return no("stopped");
     if (full) return no("space");
-    if (failed.length || next < todo.length) return no(inARow >= 6 ? "network" : "files");
+    if (failed.length || next < todo.length) return no(cut || inARow >= 6 ? "network" : "files");
 
     // last, the page: it must be this build's, as the files are
     const page = await ask("/");

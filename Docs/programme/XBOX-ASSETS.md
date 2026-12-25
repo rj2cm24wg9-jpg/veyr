@@ -22,11 +22,29 @@ version over the old one keeps saves.
 
 ## Full download (Xbox)
 
-On the Xbox title screen the whole game is fetched once (`web/src/update/offline.ts`), about 149 MB, each file checked
+On the Xbox title screen the player can choose to fetch the whole game once (`web/src/update/offline.ts`), about 149 MB, each file checked
 against its hash in `/version.json`. It can be stopped and resumed from the controller; after a release only the changed
 files are fetched. A device takes one sound format, so the other (`.m4a` where Opus plays) and the `.woff` fonts are left.
 `npm run check:bundle` fails if the listed files pass 200 MB (170 MB now).
 
 Offline means Single Player. Shared worlds, sign-in and checking for updates need the network.
+
+It never starts by itself: a download behind the menu slows a console's start.
+
+### If it goes wrong (what the player sees, and what a retry does)
+
+| State | Shown | Retry |
+| --- | --- | --- |
+| Storage refused, or no offline worker | This device would not let the game keep files. It still plays online. | Try again |
+| Not enough room | Not enough room on this device. | Try again; files held are kept |
+| Connection lost | The download stopped: no connection. | Try again fetches only what is missing |
+| Game closed or Stop | Download button on the next start | Fetches only what is missing |
+
+### Console checks once this is merged and deployed (package 0.1.6.0 needs no rebuild)
+
+1. Title: a download button top right, nothing downloading until pressed.
+2. Press it: MB count rises. Note the final "Ready to play offline" line, or photograph the error.
+3. Quit half way, reopen, press it: the count starts from what is held, not zero.
+4. When ready, disconnect the Xbox network, reopen: does the title appear, and does Single Player load your world?
 
 **Not verified:** a real console, or WebView2. Tested in Chromium with a simulated controller.

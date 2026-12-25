@@ -1,6 +1,6 @@
 # Puts a signed package together: make.ps1 -Version 0.2.7.0 -Exe <folder> [-Engine <dll>] [-Pck <file>] -Out <folder>
-# Without the engine the app still installs and shows its report screen.
-param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Exe, [string]$Engine, [string]$Pck, [Parameter(Mandatory)][string]$Out)
+# Without the engine the app still installs and shows its report screen. -Add puts more files next to the app: for tests only.
+param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Exe, [string]$Engine, [string]$Pck, [string[]]$Add, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
 $kit = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1).DirectoryName
 $lay = Join-Path $Out 'layout'
@@ -10,6 +10,7 @@ foreach ($f in Get-ChildItem "$lay\Assets\*.png") { if ([IO.File]::ReadAllBytes(
 Copy-Item (Join-Path $Exe 'Veyrmarch.exe') $lay
 if ($Engine) { Copy-Item $Engine "$lay\veyrmarch_engine.dll" }
 if ($Pck) { Copy-Item $Pck "$lay\Veyrmarch.pck" }
+if ($Add) { Copy-Item $Add $lay }
 $manifest = [xml](Get-Content "$PSScriptRoot\AppxManifest.xml" -Raw)
 $manifest.Package.Identity.Version = $Version
 $manifest.Save("$lay\AppxManifest.xml")

@@ -1,6 +1,7 @@
 import { FirstPerson } from "./engine/firstPerson";
 import { aimScore, eyeHeight, pitchLimit, readView, sanitize, saveView, type View } from "./perspective";
 import { createPassCounter, createPerfHud } from "./engine/perfhud";
+import { worldHidden } from "./engine/menuCover";
 import { codes, isNativeControlKey, matches, type Binding } from "./bindings";
 import { inputMethod, onInputMethod, rumble } from "../input/pad";
 import { PIXELS, isXbox, tv, tvRatio } from "../input/platform";
@@ -7735,7 +7736,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else if (!BATCH_STEPS || (!held && stepLeft === 0)) {
       updateFireFx(rdt);
-      draw(rdt);
+      if (!worldHidden(mode)) draw(rdt);
     }
     hudT += rdt;
     if (hudT > 0.1) {

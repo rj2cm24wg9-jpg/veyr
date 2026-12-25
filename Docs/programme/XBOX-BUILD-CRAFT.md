@@ -37,3 +37,10 @@ is 14 px at 720p (a line about 2.2% of screen height), from the Xbox type scale 
 spot adds no sound or message of its own. Neither was changed.
 Only a real Series X can show: the controller in the console's own WebView, 4K output scaling and TV safe
 area, legibility from a sofa, trigger thresholds and feel, frame rate, and suspend/resume while holding RT.
+
+## Emergency, 25 Dec: menu unusable on Series X 0.1.6.0
+The shell loads the live site, so web fixes need no new package. On a software renderer (stand-in, not a console) the
+title menu drew the whole village behind its opaque art: 0.86 fps, 70 s from Single Player to the character list.
+`worldHidden` (`engine/menuCover.ts`) stops that draw in `title` mode: 19 fps and 4 s in the same run.
+`node scripts/xbox-boot.mjs` checks it. Not confirmed on hardware. Still slow without a GPU: the character screens and
+the world. Ask for the shell's report (hold both sticks in 1.5 s): first line GPU or SOFTWARE, fps, shell memory.

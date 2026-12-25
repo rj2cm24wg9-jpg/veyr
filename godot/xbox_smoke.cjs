@@ -11,13 +11,27 @@ async function main() {
     args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--disable-dev-shm-usage"],
   });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const page = await browser.newPage({ viewport: { width: 768, height: 432 } });
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", m => {
       if (m.type() === "error" || /SCRIPT ERROR/.test(m.text())) errors.push(m.text());
     });
-    await page.addInitScript({ content: `
+    const clips = [];
+    await page.route("**/npc-voice/*.mp3", route => {
+      clips.push(route.request().url().split("/").pop());
+      return route.fulfill({ status: 200, body: "" }); // exercise caption fallback
+    });
+    const host = require("node:fs").readFileSync(process.env.NPC_HOST, "utf8");
+    await page.addInitScript({ content: host + `
+      window.VeyrNPC = VeyrNPC;
+      window.turns = [];
+      window.SpeechRecognition = class {
+        processLocally = false;
+        start() { window.turns.push(this.processLocally ? "local" : "unexpected"); }
+        stop() { window.turns.push("end"); this.onend(); }
+        abort() {}
+      };
       window.chrome.webview = {
         addEventListener: (name, callback) => window.feed = callback,
         postMessage: message => { if (message.t === "ready") window.ready = message.v; }
@@ -26,11 +40,12 @@ async function main() {
     const sample = (b, on = true) => page.evaluate(([b, on]) =>
       window.feed({ data: { t: "pad", v: 1, i: 0, on, b, l: 0, r: 0, lx: 0, ly: 0, rx: 0, ry: 0 } }), [b, on]);
     const frames = () => page.evaluate(() => new Promise(resolve => {
-      let left = 6;
+      let left = 4;
       const frame = () => --left ? requestAnimationFrame(frame) : resolve();
       requestAnimationFrame(frame);
     }));
     const expect = async text => {
+      console.log("Waiting for", text, await page.locator("#canvas").getAttribute("aria-label"), errors);
       await page.waitForFunction(text => document.querySelector("#canvas")?.getAttribute("aria-label")?.includes(text),
         text, { timeout: 60000 });
       console.log("Verified", text);
@@ -54,7 +69,7 @@ async function main() {
       await sample(0);
       await frames();
     };
-    await page.goto("http://127.0.0.1:8181/release/index.html");
+    await page.goto("http://127.0.0.1:8181/host/index.html");
     await start();
     await shot("start");
     await tap(128, "Graphics • Low");
@@ -65,6 +80,17 @@ async function main() {
     await tap(4, "Enter the quarry • Low");
     await tap(4, "Third person • Stone 0");
     await shot("quarry");
+    await tap(4, "Good to see you up and about.");
+    await tap(32, "Mic enabled");
+    assert.deepEqual(await page.evaluate(() => window.turns), []);
+    await sample(32);
+    await expect("Listening");
+    await shot("npc");
+    await sample(0);
+    await page.waitForFunction(() => window.turns.includes("end"));
+    assert.deepEqual(await page.evaluate(() => window.turns), ["local", "end"]);
+    assert.deepEqual(clips, [require("./village_lines.json")[0].clip + ".mp3"]);
+    await tap(8, "Third person • Stone 0");
     await tap(2, "First person • Stone 0");
     await tap(16, "First person • Stone 1");
     await shot("mined");

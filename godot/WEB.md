@@ -25,14 +25,17 @@ The chat adapter follows Task A at 6fc9f1b4. It emits method names and argument 
 The test reads the unmodified bridge from the shell commit. Fetch that history if missing. Use Node and the repo's Playwright dependency. From godot/ run
 
     git fetch origin claude/xbox-dev-shell
-    mkdir -p build/release
-    godot --headless --export-release Web build/release/index.html
-    GODOT_WEB_DIR=build/release python3 web_check.py
+    git fetch origin codex/xbox-proximity-voice
+    mkdir -p build/host build/adapter
+    git -C .. archive 833e65b0 web/src/net/voice | tar -x -C build/adapter
+    ../web/node_modules/.bin/esbuild build/adapter/web/src/net/voice/npc/shell.ts --bundle --format=iife --global-name=VeyrNPC --target=es2022 --outfile=build/npc.js
+    godot --headless --export-release Web build/host/index.html
+    GODOT_WEB_DIR=build/host python3 web_check.py
     python3 -m http.server 8181 --bind 127.0.0.1 --directory build
 
 In another terminal from godot/ run
 
-    SHOTS=build/smoke node xbox_smoke.cjs
+    NPC_HOST=build/npc.js SHOTS=build/smoke node xbox_smoke.cjs
 
 Set CHROMIUM_PATH for system Chromium or PLAYWRIGHT for a separate absolute module path. The smoke test opens an isolated local browser profile. It uses simulated Windows button flags and checks the canvas accessible name after each transition. It allows multiple animation frames for each input. This tests routing, not very short taps or real hardware latency.
 
@@ -46,8 +49,10 @@ Run the isolated save failure and recovery checks with `godot --headless --scrip
 
 ## Hearthfen conversations
 
-The 12 village IDs come from web/src/game/play/npcs.ts on main at 42561bd2. Godot stages them in the quarry for this greybox. A / E starts or advances dialogue, B / Space closes it. Swapping A and X moves talk to X. During dialogue hold Y / I for a voice reply. No host means subtitles only. Move away, time out, pause or lose focus to interrupt.
+The 12 village IDs come from web/src/game/play/npcs.ts on main at 42561bd2. Godot stages them in the quarry for this greybox. A / E starts or advances dialogue, B / Space closes it. Swapping A and X moves talk to X. During dialogue use Y / I once to opt into local speech input, then hold it on a fresh press and release to finish. No host means subtitles only. Move away, time out, pause or lose focus to interrupt.
 
 village_lines.json contains 24 existing entries from web/src/net/voice/npc/manifest.json on codex/xbox-proximity-voice, verified against 2bb63083. Use the first two HAILS per speaker except miners_wife, whose first two bell.initial entries introduce the bell. This does not advance any quest. Import only approved recordings at res://voice/<clip>.mp3 before exporting. The spatial player follows the selected speaker and uses the manifest range. Missing clips stay silent.
 
-The optional Web host must install window.VeyrNpcVoice before world entry. This is an adapter proposal for Task A's local pushToTalk, separate from room voice. Expose ready only after explicit opt-in and local recognition support. beginTurn(npcId,lineId) should start down() and return true only for an accepted turn. endTurn() calls up() on release. cancel() aborts on interruption. The host owns any recognition and routing. This build requests no microphone, sends no transcript and provides no remote service. The smoke test uses a fake host that checks the two IDs and release.
+The optional Web host uses Task A at 833e65b0. For an approved build, load the bundled npc.js before the engine in the same top-level page. Supply approved MP3s under ./npc-voice/<clip>.mp3 for this host. Without the host the game uses imported local audio or subtitles. The standalone ZIP does not bundle a recognizer or recordings.
+
+VeyrNPC.create receives the manifest subset. open receives speaker, source, listener and the current greet/repeat line only. choose resolves captions and spatial audio. No quest, trade, inventory or reward action is exposed. Voice uses optIn, down, up, cancel, close and dispose. The host requires local-only recognition and explicit permission. No automatic language downloads. The smoke test uses Task A with simulated local recognition and an empty audio response to test fallback without a microphone or audio service.

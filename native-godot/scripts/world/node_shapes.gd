@@ -2,6 +2,9 @@ class_name NodeShapes
 ## What can be gathered, in greybox: one mesh for each kind, with a surface for each colour, so a whole land of a kind
 ## is one MultiMesh. Real models replace these by putting another mesh under the same name.
 
+## what the wind bends
+const GRASS: Array[String] = ["fibre", "wheat", "marigold", "widowsveil", "rotcap"]
+
 static var _made: Dictionary = {}
 
 
@@ -64,7 +67,7 @@ static func _make(kind: String) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for c: Color in tools:
 		tools[c].commit(out)
-		out.surface_set_material(out.get_surface_count() - 1, Kit.paint(c))
+		out.surface_set_material(out.get_surface_count() - 1, Sway.paint(c, 0.16) if kind in GRASS else (Sway.paint(c) if kind in ["tree", "oak"] else Kit.paint(c)))
 	return out
 
 

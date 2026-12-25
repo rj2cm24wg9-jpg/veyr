@@ -5,6 +5,7 @@ extends Suite
 func test_the_clock_turns() -> void:
 	var m := await start()
 	var d: Daylight = m.systems.daylight
+	m.systems.weather.turn("clear")
 	var struck: Array[int] = []
 	var hear := func(h: int) -> void: struck.append(h)
 	Events.hour_struck.connect(hear)
@@ -20,6 +21,7 @@ func test_the_clock_turns() -> void:
 func test_the_light_follows_the_hour() -> void:
 	var m := await start()
 	var d: Daylight = m.systems.daylight
+	m.systems.weather.turn("clear")
 	d.set_clock(12.5)
 	var noon := d.sun.light_energy
 	check(d.night < 0.01 and d.lamps < 0.01, "noon is day, and the lamps are out")

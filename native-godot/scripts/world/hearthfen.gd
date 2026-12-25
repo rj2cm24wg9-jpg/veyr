@@ -186,7 +186,7 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 			crowns.append(Transform3D(turn.scaled(Vector3.ONE * (1.0 - 0.24 * k)), p + Vector3(0, (4.0 + 1.9 * k) * s, 0)))
 		Kit.block(self, Vector3(0.7 * s, 5, 0.7 * s), p + Vector3(0, 2.5, 0))
 	_many(Kit.tube(0.22, 0.38, 4.4, 7), trunks, Color("453642"))
-	_many(Kit.tube(0.0, 2.3, 3.4, 8), crowns, Color("4a5236"))
+	_many(Kit.tube(0.0, 2.3, 3.4, 8), crowns, Color("4a5236"), true)
 
 
 func _ring() -> void:
@@ -211,7 +211,7 @@ static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> No
 	return n
 
 
-func _many(mesh: Mesh, at: Array[Transform3D], color: Color) -> void:
+func _many(mesh: Mesh, at: Array[Transform3D], color: Color, leaves := false) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -220,5 +220,5 @@ func _many(mesh: Mesh, at: Array[Transform3D], color: Color) -> void:
 		mm.set_instance_transform(i, at[i])
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
-	n.material_override = Kit.paint(color)
+	n.material_override = Sway.paint(color) if leaves else Kit.paint(color)
 	add_child(n)

@@ -11,6 +11,7 @@ import { SPOTS, setToy, toyWay } from "../game/world/toy-way";
 import { pickOf, shelterOf, toyOf, useBoardRead } from "./boardRead";
 import { Glyph } from "./icons";
 import { toyDistLabel } from "./toyDistLabel";
+import { toyLeadPadGuide } from "./toyLeadPadGuide";
 import { useFold } from "./useFold";
 import "./toy-lead.css";
 
@@ -113,6 +114,8 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
   const { phone, open, toggle } = useFold(card ? card.title : null);
   // the last reading may be for the step before this one: show none until it has caught up
   const to = toy ? way?.box : way?.goal && spots?.some((p) => p === way.goal!.at) ? way.goal : undefined;
+  // the pickup button already shows interact; this is only how to walk the arrow
+  const guide = toyLeadPadGuide(hud.pad, !!(toy && !toy.done && to));
   const aim = to && !toy ? (to as NonNullable<typeof way>["goal"]).at : null;
   useEffect(() => { setToy({ lies, seeking, goal: aim, listening: !!spots }); return () => setToy({ lies: false, seeking: false, goal: null, listening: false }); }, [lies, seeking, aim, !!spots]);
   // out of the tracker's column: the button and the card take the places the game's own do
@@ -138,6 +141,7 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
               {toyDistLabel(to.dist)}
             </em>
           )}
+          {guide && <span>{guide}</span>}
         </div>
       )}
     </>,

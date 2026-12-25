@@ -14,13 +14,22 @@ const senders = new Set<RTCRtpSender>();
 let own: { source: MediaStreamAudioSourceNode; meter: AnalyserNode } | null = null;
 let refusal = "";
 
-/** Call from a press: browsers will not start sound before one. */
+let noSound = false;
+
+/** Call from a press: browsers will not start sound before one. null where the device cannot start it at all. */
 export function wake() {
-  context ??= new AudioContext();
+  try {
+    context ??= new AudioContext();
+    noSound = false;
+  } catch (e) {
+    if (!noSound) console.warn(`[voice] sound: ${(e as Error)?.name}: ${(e as Error)?.message}`);
+    noSound = true;
+    return null;
+  }
   if (context.state !== "running") void context.resume().catch(() => {});
   return context;
 }
-export const soundState = () => context?.state ?? "not started";
+export const soundState = () => context?.state ?? (noSound ? "unavailable" : "not started");
 
 export type MicResult = "on" | "denied" | "none" | "unsupported" | "failed";
 
@@ -61,6 +70,7 @@ function listenToSelf(track: MediaStreamTrack) {
   if (typeof AudioContext === "undefined") return;
   try {
     const ctx = wake();
+    if (!ctx) return;
     const source = ctx.createMediaStreamSource(new MediaStream([track]));
     const meter = ctx.createAnalyser();
     meter.fftSize = 256;
@@ -119,6 +129,7 @@ export function createLink(): Link {
   pc.addEventListener("track", (e) => {
     const stream = new MediaStream([e.track]);
     const ctx = wake();
+    if (!ctx) return;
     // Chrome only feeds a remote stream to the sound graph while an element is also holding it
     element = new Audio();
     element.muted = true;

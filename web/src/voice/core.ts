@@ -74,12 +74,12 @@ export type Link = {
 };
 
 type Spot = { x: number; z: number; zone: string };
-type Other = { voice: number; link: Link | null; call: number; tried: number; loud: number; since: number; down: number; fails: number; refused: number };
-const stranger = (): Other => ({ voice: -Infinity, link: null, call: 0, tried: -Infinity, loud: -Infinity, since: 0, down: 0, fails: 0, refused: -Infinity });
+type Other = { voice: number; link: Link | null; call: number; tried: number; loud: number; since: number; down: number; fails: number; refused: number; broken: string };
+const stranger = (): Other => ({ voice: -Infinity, link: null, call: 0, tried: -Infinity, loud: -Infinity, since: 0, down: 0, fails: 0, refused: -Infinity, broken: "" });
 
 const spot = (s: unknown): Spot | null => {
   const v = s as { x?: unknown; z?: unknown; zn?: unknown } | null;
-  return v && typeof v.x === "number" && typeof v.z === "number" ? { x: v.x, z: v.z, zone: String(v.zn ?? "") } : null;
+  return v && Number.isFinite(v.x) && Number.isFinite(v.z) ? { x: v.x as number, z: v.z as number, zone: String(v.zn ?? "") } : null;
 };
 
 export class Proximity implements RoomVoice {
@@ -90,8 +90,8 @@ export class Proximity implements RoomVoice {
   private announced = -Infinity;
   private calls = 0;
   private ticked = -Infinity;
-  /** a call could not be connected (the first failure of a run of them) */
-  onTrouble: (paths: string) => void = () => {};
+  /** a call could not be connected (the first failure of a run of them); `broken` if it could not even be set up */
+  onTrouble: (paths: string, broken: string) => void = () => {};
 
   readonly room: VoiceRoom;
   private make: () => Link;
@@ -124,9 +124,9 @@ export class Proximity implements RoomVoice {
   heard(b: Bundle): Bundle {
     const at = spot(b.s);
     if (at) this.spots.set(b.c, at);
-    if (!b.ev?.some((e) => e.k === "vc")) return b;
-    for (const e of b.ev) if (e.k === "vc") this.message(b.c, e);
-    return { ...b, ev: b.ev.filter((e) => e.k !== "vc") };
+    if (!b.ev?.some((e) => e?.k === "vc")) return b;
+    for (const e of b.ev) if (e?.k === "vc") this.message(b.c, e);
+    return { ...b, ev: b.ev.filter((e) => e?.k !== "vc") };
   }
 
   left() {
@@ -147,15 +147,22 @@ export class Proximity implements RoomVoice {
     o.down = 0;
   }
 
-  private failed(o: Other) {
-    if (!o.fails++) this.onTrouble(o.link?.paths() ?? "");
+  /** `broken`: why the call could not be set up on this device, or empty when no way through was found */
+  private failed(o: Other, broken = "") {
+    o.broken = broken;
+    if (!o.fails++) this.onTrouble(o.link?.paths() ?? "", broken);
     this.hangUp(o);
   }
 
   private connect(o: Other) {
     o.since = this.clock();
     o.down = 0;
-    return (o.link = this.make());
+    try {
+      return (o.link = this.make());
+    } catch (e) {
+      this.failed(o, (e as Error)?.name || "error");
+      return null;
+    }
   }
 
   private id(cid: string) {
@@ -212,19 +219,20 @@ export class Proximity implements RoomVoice {
     else if (t === "offer" && this.distance(from) <= DROP) {
       this.hangUp(o);
       const link = this.connect(o);
+      if (!link) return;
       o.call = call;
       link.answer(e.sdp).then(
         (sdp) => o.link === link && this.room.event({ k: "vc", t: "answer", to: from, n: call, sdp }, true),
-        () => this.drop(o, link),
+        (e) => this.drop(o, link, e),
       );
     } else if (t === "answer" && o.link && o.call === call) {
       const link = o.link;
-      link.accept(e.sdp).catch(() => this.drop(o, link));
+      link.accept(e.sdp).catch((why) => this.drop(o, link, why));
     }
   }
 
-  private drop(o: Other, link: Link) {
-    if (o.link === link) this.failed(o);
+  private drop(o: Other, link: Link, why: unknown) {
+    if (o.link === link) this.failed(o, (why as Error)?.name || "error");
   }
 
   /** Forget every call and start over: what we had is from before the page stopped running. */
@@ -259,6 +267,7 @@ export class Proximity implements RoomVoice {
         const state = o.link.state();
         if (state === "connected") {
           o.fails = o.down = 0;
+          o.broken = "";
           o.since = -Infinity;
         } else if (state === "disconnected") o.down ||= now;
         if (!heard || d > DROP || choice === "block") this.hangUp(o);
@@ -274,10 +283,11 @@ export class Proximity implements RoomVoice {
   private call(cid: string, o: Other) {
     o.tried = this.clock();
     const link = this.connect(o);
+    if (!link) return;
     const call = (o.call = ++this.calls);
     link.offer().then(
       (sdp) => o.link === link && this.room.event({ k: "vc", t: "offer", to: cid, n: call, sdp }, true),
-      () => this.drop(o, link),
+      (e) => this.drop(o, link, e),
     );
   }
 
@@ -306,6 +316,8 @@ export class Proximity implements RoomVoice {
           cid, name: this.room.peers.get(cid)!.name, distance: d, muted: choice === "mute", blocked: choice === "block", connected,
           /** near enough to be heard, and no connection can be made */
           trouble: o.fails > 0 && !connected && !choice && d <= FAR,
+          /** why, when the call could not be set up at all; empty when the two networks could not meet */
+          broken: o.broken,
           speaking: volume > 0 && now - o.loud <= SPEAK_HOLD_MS,
         };
       })

@@ -4,7 +4,7 @@
 import { createChoices, Proximity, transmits, type Choices } from "./core";
 import { closeMic, createLink, micLevel, micLive, micRefusal, micSilent, openMic, soundState, wake } from "./device";
 import { roomTap } from "./tap";
-import { micSays, micShort, micVerdict, SHELL_SAYS, type MicState } from "./words";
+import { micSays, micShort, micVerdict, SHELL_SAYS, soundSays, soundShort, troubleSays, type MicState } from "./words";
 
 const ON_KEY = "veyrmarch.voice";
 
@@ -122,12 +122,12 @@ function settings() {
     b.setAttribute("aria-pressed", String(chosen));
   }
   const about = "In online worlds, speak with players near you. Sound goes straight between your devices and is never recorded or stored. Players you speak with can learn your network address.";
-  const note = !supported ? "This device cannot use voice chat." : on && room ? `${micSays(mic, inShell())}${soundState() === "running" ? "" : " Press the screen or a key once to start the sound."}` : shellCannot ? `${SHELL_SAYS} ${about}` : about;
+  const note = !supported ? "This device cannot use voice chat." : on && room ? `${micSays(mic, inShell())}${soundSays(soundState())}` : shellCannot ? `${SHELL_SAYS} ${about}` : about;
   const p = f.querySelector(".vm-voice-note")!;
   if (p.textContent !== note) p.textContent = note;
   const people = on && room ? room.list() : [];
   const box = f.querySelector<HTMLElement>(".vm-voice-people")!;
-  const rows = people.map((x) => `${x.cid}|${x.name}|${x.muted}|${x.blocked}|${x.trouble}`).join();
+  const rows = people.map((x) => `${x.cid}|${x.name}|${x.muted}|${x.blocked}|${x.trouble}|${x.broken}`).join();
   if (box.dataset.rows !== rows) {
     box.dataset.rows = rows;
     box.replaceChildren(...people.flatMap((x) => {
@@ -135,7 +135,7 @@ function settings() {
       const mute = button(x.muted ? `Unmute ${x.name}` : `Mute ${x.name}`, () => room?.choose(x.cid, x.muted ? null : "mute"), x.muted ? "on" : "");
       const block = button(x.blocked ? `Unblock ${x.name}` : `Block ${x.name}`, () => room?.choose(x.cid, x.blocked ? null : "block"), x.blocked ? "on" : "");
       pair.append(mute, block);
-      return x.trouble ? [el("p", "vm-voice-trouble", `No voice link with ${x.name}: your two networks could not connect directly, and the game has no relay. Still trying. Another network (or mobile data) may work.`), pair] : [pair];
+      return x.trouble ? [el("p", "vm-voice-trouble", troubleSays(x.name, x.broken)), pair] : [pair];
     }));
   }
 }
@@ -146,7 +146,7 @@ function chipText() {
   const people = room?.list() ?? [];
   const lost = people.filter((x) => x.trouble).map((x) => x.name);
   if (lost.length) lines.push(`No voice link: ${lost.join(", ")}`);
-  if (soundState() !== "running" && people.some((x) => x.connected)) lines.push("Press a button to hear");
+  if (soundState() !== "running" && people.some((x) => x.connected)) lines.push(soundShort(soundState()));
   return lines.join("\n");
 }
 
@@ -190,7 +190,7 @@ export function installVoice() {
   roomTap.join = (r, solo) => {
     const p = new Proximity(r, createLink, () => Date.now(), choices!);
     if (solo) return p;
-    p.onTrouble = (paths) => console.warn(`[voice] no direct connection to a player; addresses found here: ${paths}`);
+    p.onTrouble = (paths, broken) => console.warn(broken ? `[voice] a call could not be set up: ${broken}` : `[voice] no direct connection to a player; addresses found here: ${paths}`);
     room = p;
     // once the room has finished being built
     queueMicrotask(() => void apply());
@@ -228,7 +228,7 @@ export function installVoice() {
       void apply();
     }
     // sound stopped by a suspend may resume by itself; if not, the chip asks for a press
-    if (room?.on && soundState() !== "running") wake();
+    if (room?.on && soundState() !== "running" && soundState() !== "unavailable") wake();
     // the room stops sending while the game is busy elsewhere: keep calls and volumes right regardless
     room?.tick();
     refresh();

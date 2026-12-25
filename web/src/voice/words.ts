@@ -49,3 +49,13 @@ export function micVerdict(t: {
     : "MIC OPEN, NO SOUND YET (speak, then look again)";
   return `${mic}; heard another player: ${t.heard ? "yes" : "no"}`;
 }
+/** After the microphone's sentence in Settings, and on the play screen, while players cannot be heard here. */
+export const soundSays = (sound: string) =>
+  sound === "running" ? "" : sound === "unavailable" ? " This device could not start its sound, so you will not hear other players." : " Press the screen or a key once to start the sound.";
+export const soundShort = (sound: string) => (sound === "running" ? "" : sound === "unavailable" ? "No sound on this device" : "Press a button to hear");
+
+/** Why there is no call with a player who is near: `broken` when it could not even be set up. */
+export const troubleSays = (name: string, broken: string) =>
+  broken
+    ? `No voice link with ${name}: the call could not be set up (${broken}). Still trying.`
+    : `No voice link with ${name}: your two networks could not connect directly, and the game has no relay. Still trying. Another network (or mobile data) may work.`;

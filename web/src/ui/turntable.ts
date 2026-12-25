@@ -1,8 +1,10 @@
-/** The turntable: one finger or the mouse turns the person in front, two fingers or the wheel zoom. */
+/** The turntable: one finger, the mouse or a controller's stick turns the person in front, two fingers or the wheel zoom. */
 export type Point = { id: number; x: number; y: number };
 
 /** radians turned per pixel dragged */
 export const TURN = 0.01;
+/** and per second with a controller's stick right over: once round in two and a half seconds */
+export const STICK_TURN = 2.5;
 /** zoom (0 whole figure, 1 face) per unit of wheel travel */
 const WHEEL = 0.0015;
 

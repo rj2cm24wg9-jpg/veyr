@@ -27,7 +27,7 @@ export function PeoplePicker({ who, choose }: { who: PersonId; choose: (id: Pers
           // the narrow layouts show the short name alone (styles.css)
           const [before, after] = p.name.split(p.short);
           return (
-            <button key={id} className={id === who ? "on" : ""} aria-pressed={id === who} aria-label={`${p.name}, ${p.role}`} onClick={() => choose(id)}>
+            <button key={id} className={id === who ? "on" : ""} data-pad-first={id === who || undefined} aria-pressed={id === who} aria-label={`${p.name}, ${p.role}`} onClick={() => choose(id)}>
               <b>
                 <i>{before}</i>
                 {p.short}

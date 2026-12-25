@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { PersonId } from "../game/cast";
 import type { GameApi } from "../game/Game";
-import { Turntable, clampZoom, wheelZoom } from "./turntable";
+import { padFrame } from "../input/pad";
+import { usePad } from "../input/usePad";
+import { STICK_TURN, Turntable, clampZoom, wheelZoom } from "./turntable";
 
 /** a press that strays no further than this, in pixels, is a tap and not a turn */
 const TAP = 6;
@@ -9,6 +11,7 @@ const TAP = 6;
 /**
  * Creation and the saved-character list, over the hall. On the part no panel covers a drag turns the person in front,
  * the wheel or two fingers zoom, and a tap says who was tapped; the hall is told how close to stand and where there is room.
+ * With a controller the right stick turns, and everything else is a button on the panel.
  */
 export function HallStage({ api, className = "", empty = false, onTap, children }: {
   api: GameApi; className?: string; empty?: boolean; onTap?: (id: PersonId) => void; children: ReactNode;
@@ -53,6 +56,20 @@ export function HallStage({ api, className = "", empty = false, onTap, children 
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  const pad = usePad();
+  useEffect(() => {
+    if (!pad || empty) return;
+    let raf = 0, last = performance.now();
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const { rx } = padFrame();
+      if (rx) api.spinPreview(rx * STICK_TURN * Math.min(0.05, (now - last) / 1000));
+      last = now;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [api, pad, empty]);
+
   const down = (e: PointerEvent<HTMLDivElement>) => {
     // the panel and the buttons are inside this box: only the open hall itself turns
     if (e.target !== e.currentTarget || e.button !== 0) return;
@@ -93,7 +110,7 @@ export function HallStage({ api, className = "", empty = false, onTap, children 
           </button>
         </div>
       )}
-      {!empty && <p className="vm-turn">Drag to turn</p>}
+      {!empty && <p className="vm-turn">{pad ? "Right stick turns" : "Drag to turn"}</p>}
     </div>
   );
 }

@@ -23,7 +23,7 @@ let choice = "";
 browser.newContext = async (o) => {
   const ctx = await open(o);
   await ctx.addInitScript(([tier, pick]) => {
-    try { localStorage.setItem("veyrmarch.quality", tier); } catch {}
+    try { localStorage.setItem("veyrmarch.quality", tier); localStorage.setItem("veyrmarch.platform", "desktop"); } catch {}
     // the person is chosen by a press on their name, the moment the character screen is there
     new MutationObserver(() => {
       const b = document.querySelector(`.vm-people button[aria-label^="${pick}"]`);

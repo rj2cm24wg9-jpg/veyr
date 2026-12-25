@@ -36,6 +36,7 @@ class Job:
 
 var shape := WildsShape.new()
 var focus: Node3D
+var also: Array[Node3D] = [] ## friends elsewhere in our world: the ground is solid round them too, for the foes they fight
 var governor := DetailGovernor.new()
 ## Off where there is no screen: frame times there say nothing.
 var governed := DisplayServer.get_name() != "headless"
@@ -185,6 +186,8 @@ func _show() -> void:
 func _physics_process(_dt: float) -> void:
 	if focus:
 		make_solid(focus.global_position)
+		for n in also:
+			make_solid(n.global_position)
 
 
 ## Colliders for the ground round a point. The square under it is there when this returns.
@@ -214,8 +217,12 @@ func make_solid(at: Vector3) -> void:
 				made_on_the_spot += 1
 			else:
 				_solid_jobs[k] = _job(k, true)
+	var kept: Array[Vector2] = [here]
+	for n: Node3D in also + ([focus] as Array[Node3D]):
+		if n:
+			kept.append(Vector2(n.global_position.x, n.global_position.z))
 	for k: Vector3i in solid.keys():
-		if TerrainLod.distance(k, here) > SOLID_KEEP:
+		if kept.all(func(p: Vector2) -> bool: return TerrainLod.distance(k, p) > SOLID_KEEP):
 			(solid[k] as Node).queue_free()
 			solid.erase(k)
 

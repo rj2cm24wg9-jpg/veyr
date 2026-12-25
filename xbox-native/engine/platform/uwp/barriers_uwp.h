@@ -4,8 +4,8 @@
 
 // Whether the engine may use Direct3D 12's enhanced barriers. Without them it uses the older resource states.
 //
-// Not on a console yet: the automatic run starts the game on Windows 10.0.20348, whose Direct3D does not have them, so every
-// start that is known to work used resource states. Make this true only after a start on a console with them.
+// Not on a console yet: in an app a Series X is said not to offer them, and nobody has seen them work there. The automatic run
+// starts the game both ways. Make this true only after a start on a console with --try-enhanced-barriers.
 inline constexpr bool ENHANCED_BARRIERS_PROVEN = false;
 
 // p_offered: what OPTIONS12 says. p_device_10: whether there is an ID3D12Device10, which makes every resource when they are used.

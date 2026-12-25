@@ -40,6 +40,7 @@ var world: Hearthfen
 var player: Player
 var hud: Hud
 var boss: SliceFoe
+var coop: Coop
 var story: Story
 var _clock := 0.0
 var _since_save := 0.0
@@ -70,10 +71,15 @@ func _ready() -> void:
 	else:
 		restore(kept)
 	world.wilds.focus = player
+	coop = Coop.new()
+	coop.main = self
+	add_child(coop)
 	story = Story.make(self)
 	add_child(story)
 	_make_systems()
 	_call_foes()
+	Net.said.connect(hud.say.bind(6.0))
+	Net.heard.connect(hud.told)
 	player.said.connect(hud.say)
 	player.mined.connect(_on_mined)
 	player.died.connect(_on_died)
@@ -136,8 +142,7 @@ func _process(dt: float) -> void:
 	if _lines.is_empty() and _clock > float(GameData.story.firstToll) and here.distance_to(world.bell) < 32.0:
 		_live("bell", "toll")
 	if not _lines.is_empty() and here.distance_to(_spoken_at) > TALK_REACH + 2.0:
-		_lines.clear() # walked off in the middle: nothing was agreed
-		hud.hush()
+		break_off() # walked off in the middle: nothing was agreed
 	elif not _lines.is_empty() and hud.quiet():
 		_say_line() # something else was said over it
 	if _since_mark > 0.5:
@@ -159,7 +164,7 @@ func save() -> Error:
 
 
 func snapshot() -> Dictionary:
-	return {"player": player.to_data(), "dig": world.site.field.to_data()}
+	return coop.own({"player": player.to_data(), "dig": world.site.field.to_data()})
 
 
 func restore(d: Dictionary) -> void:
@@ -172,7 +177,7 @@ func restore(d: Dictionary) -> void:
 
 func show_screen(which: String) -> void:
 	hud.open(which)
-	get_tree().paused = which != ""
+	hold()
 	if which:
 		player.controls = false
 	else:
@@ -183,11 +188,24 @@ func show_screen(which: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if which else Input.MOUSE_MODE_CAPTURED
 
 
+## Whatever was being said to us is over.
+func break_off() -> void:
+	if not _lines.is_empty():
+		_lines.clear()
+		hud.hush()
+
+
+## An open screen stops the world, unless there are friends in it.
+func hold() -> void:
+	get_tree().paused = hud.screen != "" and not Net.shared()
+	hud.held()
+
+
 func _on_action(a: String, down: bool) -> void:
 	if not down:
 		return
 	if hud.screen != "":
-		if a == "dodge" and hud.back(): # one screen back, where there is one
+		if hud.page_takes(a) or a == "dodge" and hud.back(): # a page's own button, or one screen back where there is one
 			pass
 		elif a in ["pause", "dodge"] or a == hud.screen and hud.may_close(): # Menu, B, or the button that opened it
 			show_screen("")
@@ -195,6 +213,9 @@ func _on_action(a: String, down: bool) -> void:
 			hud.turn(1 if a == "hotNext" else -1)
 	elif a in ["bag", "craft", "journal", "pause"]:
 		show_screen(a)
+	elif a == "talk":
+		if player.controls: # the Enter that sent a line must not open the page again
+			show_screen("talk" if Net.shared() else "together")
 	elif a == "interact" and player.hp > 0.0 and player.controls:
 		var near := _near()
 		if not near.is_empty():
@@ -372,6 +393,7 @@ func _spawn(kind: String, at: Vector3, id := "") -> SliceFoe:
 	var f := SliceFoe.make(kind, at, player, id)
 	f.fell.connect(_on_fell)
 	add_child(f)
+	coop.know(f)
 	return f
 
 
@@ -384,6 +406,7 @@ func _call_boss() -> void:
 ## Everyone who can be fought, in their places.
 func _call_foes() -> void:
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		coop.forget(f)
 		f.remove_from_group("foes")
 		f.queue_free()
 	for at in world.foe_spots:
@@ -403,7 +426,8 @@ func _on_fell(f: SliceFoe) -> void:
 	hud.say("%s has fallen." % GameData.bosses[f.boss_id].name, 6.0)
 	if saving:
 		save()
-	_call_boss()
+	if not coop.visiting: # there the host calls the next
+		_call_boss()
 	_objective()
 
 
@@ -411,11 +435,13 @@ func _on_died() -> void:
 	_lines.clear()
 	hud.say("You wake in Hearthfen.", 5.0)
 	await get_tree().create_timer(2.5).timeout
-	player.revive()
+	if player.hp <= 0.0: # or something else has woken them since
+		player.revive()
 
 
 func _begin_again() -> void:
 	show_screen("")
+	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
 	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return

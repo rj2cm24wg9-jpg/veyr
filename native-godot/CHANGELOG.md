@@ -1,0 +1,25 @@
+# What changed, package by package
+
+Newest first. Each lane adds its own lines under **Next** in plain words, as a player would say them.
+
+## Next
+
+- **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
+  graphics card away. This is the likely cause of the 0.2.7.0 crash. Not proven on a console yet.
+- **Start:** on a console the engine now draws and fills the card's memory through one queue, as programs known to run there do.
+- **Start:** a title picture while Hearthfen is made ready. The first hit, ember and menu no longer stutter.
+- **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,
+  fight the same foes and bosses, dig the same hill, go home with what you earned. `TOGETHER.md` has the two-console test.
+- **Writing to friends:** LB + D-pad up. Nine ready lines, or a letter board made for a controller. On or off in Options, Sound.
+- **Hearthfen:** eight people to speak to, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
+  first made knife.
+- **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
+  left, the hotbar below, controller buttons drawn on every page.
+- **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
+  free recordings play in their place.
+- **Speed:** the picture's size and detail follow the console's own frame time.
+
+## 0.2.8.0 and before
+
+0.2.8.0: the older, proven way of telling Direct3D about textures; a report screen that says why the graphics card went.
+0.2.7.0: the first Godot package. It closed at its start on a Series X with 0x887a0005.

@@ -124,7 +124,7 @@ func _village() -> void:
 	Kit.put(self, Kit.box(Vector3(1.0, 0.1, 1.7)), wife + Vector3(-1.1, 0.8, 0), Kit.TIMBER)
 	for s: float in [-0.4, 0.4]:
 		Kit.put(self, Kit.tube(0.16, 0.09, 0.1), wife + Vector3(-1.1, 0.9, s), Kit.COPPER)
-	figure(self, wife, Color("6b4a5e"), PI / 2)
+	_stand(Folk.make("edda", 1.68, "wife"), wife, PI / 2)
 	# palisade, open where the roads pass
 	for i in range(0, 210, 3):
 		var a := TAU * i / 210.0
@@ -154,10 +154,7 @@ static func blocked(at: Vector2) -> bool:
 ## The noticeboard, and Tanic at the mouth of Workshop lane.
 func _board() -> void:
 	Kit.block(self, Vector3(2.1, 2.4, 0.3), board + Vector3(0, 1.2, 0), BOARD_TURN)
-	var look: Dictionary = GameData.npc("tanic").look
-	var man := figure(self, tanic, Color.hex((int(look.coat) << 8) | 0xff).lightened(0.12), PI + float(GameData.npc("tanic").stops[0].face))
-	man.scale = Vector3.ONE * 1.12
-	Kit.put(man, Kit.tube(0.3, 0.33, 0.1, 9), Vector3(0, 0.88, 0), Kit.COPPER)
+	_stand(Folk.make("tanic", GameData.table("npc_plans").tanic.height), tanic, PI + float(GameData.npc("tanic").stops[0].face))
 	Kit.block(self, Vector3(0.7, 1.9, 0.7), tanic + Vector3(0, 0.95, 0))
 
 
@@ -251,6 +248,13 @@ func _lookout() -> void:
 		Kit.put(self, Kit.box(Vector3(2.2 - i * 0.45, 0.7, 2.0 - i * 0.4)), lookout + Vector3(0, 0.25 + i * 0.65, 0), Kit.STONE, Vector3(0, i * 0.5, 0))
 	Kit.block(self, Vector3(2, 3, 2), lookout + Vector3(0, 1.5, 0))
 	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0)
+
+
+## Somebody who stays where they are.
+func _stand(who: Folk, at: Vector3, turn: float) -> void:
+	who.position = at
+	who.rotation.y = turn
+	add_child(who)
 
 
 static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> Node3D:

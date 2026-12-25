@@ -67,6 +67,18 @@ static func credits() -> Array:
 	return out
 
 
+## The same in one short paragraph, the names of each maker's models together, for a page with little room.
+static func thanks() -> String:
+	var by := {}
+	for r: Dictionary in GameData.rows("models"):
+		for p: Dictionary in _parts(r):
+			var whose := "Model created with Meshy – CC BY 4.0 License, creativecommons.org/licenses/by/4.0, changed for this game" if p.licence == "CC-BY-4.0" and _by_meshy(p) else "%s, %s" % [p.maker, LICENCES[p.licence]]
+			var names: Array = by.get_or_add(whose, [])
+			if p.name not in names:
+				names.append(p.name)
+	return "3D models\n" + "\n".join(by.keys().map(func(k: String) -> String: return "%s: %s." % [k, ", ".join(by[k])]))
+
+
 static func _by_meshy(p: Dictionary) -> bool:
 	return "meshy" in (p.name + p.source + p.maker).to_lower()
 

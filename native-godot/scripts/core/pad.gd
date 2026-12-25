@@ -37,11 +37,13 @@ const KEYS := {
 	"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN], "move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 	"sprint": [KEY_SHIFT], "attack": [KEY_J], "dodge": [KEY_SPACE, KEY_K], "block": [KEY_F], "ember": [KEY_Q], "heal": [KEY_H],
 	"steed": [KEY_G], "lock": [KEY_T], "interact": [KEY_E], "bag": [KEY_I, KEY_TAB], "perspective": [KEY_V], "map": [KEY_M], "craft": [KEY_O],
-	"build": [KEY_B], "swap": [KEY_R], "journal": [KEY_L], "pause": [KEY_ESCAPE], "hotNext": [KEY_BRACKETRIGHT], "hotPrevious": [KEY_BRACKETLEFT],
+	"build": [KEY_B], "swap": [KEY_R], "journal": [KEY_L], "pause": [KEY_ESCAPE], "talk": [KEY_ENTER], "hotNext": [KEY_BRACKETRIGHT], "hotPrevious": [KEY_BRACKETLEFT],
 }
 
 ## A screen is open: the buttons mean what PadLayout.IN_MENU says, wherever the player has moved them.
 var menu := false
+## Buttons a page inside a screen asks for while it is open (the letter board takes X and Y): code -> name.
+var also := {}
 ## The last thing touched was a controller. The first target is an Xbox, so that is what a new game assumes.
 var using_pad := true
 ## True only while an action from a D-pad arrow is being told: the same press may also have moved the focus.
@@ -166,7 +168,7 @@ func button(code: int, down: bool) -> void:
 		return
 	if menu:
 		if down:
-			var said: String = PadLayout.IN_MENU.get(code, "")
+			var said: String = also.get(code, PadLayout.IN_MENU.get(code, ""))
 			# the button that opened a screen closes it, except A, which chooses
 			if not said and code != PadLayout.A and _by_code.get(code, "") in OPENERS:
 				said = _by_code[code]

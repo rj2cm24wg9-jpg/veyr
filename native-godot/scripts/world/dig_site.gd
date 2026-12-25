@@ -4,6 +4,8 @@ extends Node3D
 ## physics frame, so a swing at a corner where eight meet is not one long frame.
 
 signal dug(result: Dictionary, where: Vector3)
+## Our own swing took something away: what a friend's world needs to do the same.
+signal swung(where: Vector3, radius: float, pick_tier: int)
 
 const CHUNK := 16
 
@@ -38,6 +40,21 @@ func rebuild_all() -> void:
 
 ## One swing at a place in the world.
 func dig_at(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
+	var r := _dig(where, radius, pick_tier)
+	if r.changed:
+		swung.emit(where, radius, pick_tier)
+	return r
+
+
+## A friend's swing: the rock goes, and what it yields is theirs. Swings only ever take away, so two consoles that heard
+## the same ones in another order still end with the same rock.
+func dig_for_friend(where: Vector3, radius: float, pick_tier: int) -> void:
+	var ours := field.spare.duplicate()
+	_dig(where, radius, pick_tier)
+	field.spare = ours
+
+
+func _dig(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	var r := field.dig(to_local(where), radius, pick_tier)
 	if r.changed:
 		# a cell reads the points one further on, and a chunk draws cells one further back

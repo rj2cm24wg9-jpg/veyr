@@ -2,8 +2,8 @@
 
 **Godot is the primary engine and Xbox is the first target.** New work goes here. The Three.js game in `web/` is the fallback,
 and the reference for ids, words, numbers, art and design. What plays today: Hearthfen in greybox and its whole first loop
-(below), a hill that can be dug anywhere, a sword fight and the first boss. It stands alone. Nothing here changes the shipping
-game in `web/`, its saves or its realm.
+(below), a hill that can be dug anywhere, a sword fight, the first boss, and all of it with friends on two to four consoles
+(`TOGETHER.md`). It stands alone. Nothing here changes the browser game in `web/`, its saves or its realm.
 
 ## Run it
 
@@ -12,7 +12,7 @@ Get Godot 4.8 stable (the standard build, not .NET) from <https://godotengine.or
 ```sh
 godot --path native-godot                              # play
 godot --path native-godot res://scenes/deep.tscn       # the deep: five layers of ore. R pick, J dig, C (LB + D-pad down) lay a stone
-native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 30 s)
+native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about a minute)
 godot --headless --fixed-fps 60 --path native-godot res://tests/one_suite.tscn -- tests/core/test_systems.gd    # one file of them
 node native-godot/tools/export_data.mjs                # after a change to items, ores, bosses or bindings in web/src
 node native-godot/tools/export_data.mjs --check        # fails if the shared data is out of date
@@ -54,7 +54,8 @@ The shipping game's own layout, read from `web/src/game/`.
 | LB held + X | throw the ember, once Tanic has given it | Q |
 | L3 / R3 | sprint / first or third person | Shift / V |
 | D-pad up / down / left | bag / crafting / journal | I / O / L |
-| Menu | pause: save, options, controls, begin again | Esc |
+| LB held + D-pad up | write to friends | Enter |
+| Menu | pause: save, options, controls, play together, begin again | Esc |
 | View, D-pad right, LB + A, Y, D-pad down | gear, map, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
 
 Options, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
@@ -115,7 +116,8 @@ Played by controller events in `tests/story/story_tests.tscn`. The people and pl
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |
 | Sound | A few cues in this scene: gathering, crafting, the ember, the reward. The rest of `scripts/audio/` is not wired in here yet. |
-| Multiplayer, touch controls | None in this scene. |
+| Multiplayer | Two to four consoles on one home network share a world: heroes, foes, bosses, the ember, the hill and written messages. How it works, the two-console test and its limits: `TOGETHER.md`. Not yet tried on real consoles. |
+| Touch controls | None in this scene. |
 
 ## GDScript, not C#
 
@@ -139,7 +141,7 @@ of rock, took at most 17 ms on a 2.3 GHz server core with no GPU. If that hitche
    off the ground, or a picture over 2048 pixels or not compressed for the graphics card. An import with no window leaves
    pictures uncompressed: set `compress/mode=2` in each picture's `.import` file (and `compress/normal_map=1` for a normal
    map), and import again. A file with many shapes has the kind `set`; shapes from several makers go in `parts`. `Models.credits()`
-   gives the lines for a credits page; no page shows them yet, and one has to before a build is given to anyone. `tools/models/gather.py` is a worked example of step 2.
+   gives the lines for a credits page; until there is one, `Models.thanks()` shows them, shortened, under Controls. `tools/models/gather.py`, `tools/people` and `tools/places` are worked examples of step 2.
 6. The files the web game ships are meshopt or KTX2 compressed for browsers. Start from the Blender source or the original
    `.glb`, not from those.
 

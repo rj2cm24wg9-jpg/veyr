@@ -1,7 +1,8 @@
 class_name Hud
 extends CanvasLayer
 ## Health, stamina, ember breath, the hotbar, the step to do now and the mark over it, what X would do here, the pay when
-## something is finished, and the screens that exist: bag, crafting, noticeboard, journal, pause and what pause leads to.
+## something is finished, friends and what they write, and the screens that exist: bag, crafting, noticeboard, journal,
+## playing together, pause and what pause leads to.
 ## Made for a television across a room: nothing under HudLayout.TEXT, words on a plate, all of it inside the safe area.
 ## While a screen is open the rest of the HUD is put away, so nothing shows through or beside it.
 
@@ -17,11 +18,16 @@ const GOLD := Color("c79a45")
 const BRIGHT := Color("e9bd68")
 const PLATE_SIDE := 8
 ## A screen opened from the pause menu, and the row there that leads to it. B goes back to that row.
-const UNDER_PAUSE := {"options": 2, "controls": 3, "again": 4}
+const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "again": 5}
+## Written lines end at least this far above the foot of the page: over the hotbar and what X would do.
+const LEGEND := 36.0 ## one line of buttons at the foot of a screen
+const CHAT_ABOVE := 120.0
 
 var player: Player
 var story: Story ## null where there is nobody to talk to
 var screen := ""
+## The screen this one was opened from.
+var came_from := ""
 
 var _health := ProgressBar.new()
 var _breath := ProgressBar.new()
@@ -46,7 +52,7 @@ var _title := Label.new()
 var _list := VBoxContainer.new()
 var _line_left := 0.0
 var _prompt_row := HBoxContainer.new()
-var _legend := HBoxContainer.new()
+var _legend := HFlowContainer.new()
 var _notice := Label.new()
 var _shade := ColorRect.new()
 var _page := Control.new()
@@ -66,6 +72,9 @@ var _list_room := Vector2(640, 470)
 var _slot_style := _box(0.62, 0.3, 1, 4, 2)
 var _held_style := _box(0.72, 1.0, 2, 4, 2)
 var _empty_style := _box(0.4, 0.25, 1, 0, 0)
+var _left: VBoxContainer
+var _party := VBoxContainer.new()
+var _chat := ChatLog.new()
 
 
 func _ready() -> void:
@@ -99,6 +108,12 @@ func _ready() -> void:
 	left.add_child(_health)
 	left.add_child(_breath)
 	left.add_child(_mana)
+	_party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN # as wide as our own health
+	left.add_child(_party)
+	_left = left
+	page.add_child(_chat)
+	_chat.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_chat.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_worth.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_worth.add_theme_font_size_override("font_size", HudLayout.TEXT)
 	_worth.add_theme_constant_override("line_spacing", -2)
@@ -176,7 +191,8 @@ func _ready() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
 	inner.add_child(scroll)
-	_legend.add_theme_constant_override("separation", 10)
+	_legend.add_theme_constant_override("h_separation", 26)
+	_legend.add_theme_constant_override("v_separation", 6)
 	inner.add_child(_legend)
 	_edges()
 	player.bag.changed.connect(_draw_slots)
@@ -205,8 +221,10 @@ func _process(dt: float) -> void:
 		_worth_left = maxf(0.0, _worth_left - dt)
 	_worth.visible = _worth_left > 0.0
 	# with the largest text there is not always room for both: what is being said goes first
+	_fit_chat()
 	for c: Control in [_card, _worth]:
-		c.modulate.a = 0.0 if _line_plate.visible and _line_plate.get_global_rect().intersects(c.get_global_rect()) else 1.0
+		var at := c.get_global_rect()
+		c.modulate.a = 0.0 if _line_plate.visible and _line_plate.get_global_rect().intersects(at) or _chat.top() < at.end.y else 1.0
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
@@ -247,6 +265,9 @@ func _edges() -> void:
 	# narrow enough to stay clear of the boss bar in the middle
 	_worth.custom_minimum_size.x = fit.side
 	_card.custom_minimum_size.x = fit.side
+	_party.custom_minimum_size.x = minf(260.0, fit.side)
+	# the larger the text, the narrower that column, and a line of a friend's would be a tower of single words
+	_chat.custom_minimum_size.x = maxf(fit.side, minf(320.0, get_viewport().get_visible_rect().size.x * 0.42 - size.x))
 	_boss.custom_minimum_size.x = fit.boss
 	_banner.custom_minimum_size.x = fit.boss
 	_mark.margin = size.x
@@ -265,7 +286,9 @@ func _edges() -> void:
 
 ## A short screen covers no more of the picture than it needs. One with pages keeps its size, so turning them moves nothing.
 func _fit_list() -> void:
-	var tall := _list_room.y if screen == "options" else clampf(_list.get_combined_minimum_size().y, 90.0, _list_room.y)
+	# buttons that need a second line take it from the list
+	var most := _list_room.y - maxf(0.0, _legend.size.y - LEGEND)
+	var tall := most if screen == "options" else clampf(_list.get_combined_minimum_size().y, 90.0, most)
 	_scroll.custom_minimum_size = Vector2(_list_room.x, tall)
 
 
@@ -274,6 +297,74 @@ func turn(by: int) -> void:
 	for c in _list.get_children():
 		if c is SettingsPage:
 			(c as SettingsPage).turn(by)
+
+
+## A page with buttons of its own hears them first. True if it took this one.
+func page_takes(a: String) -> bool:
+	for c in _list.get_children():
+		if c is TogetherPage:
+			return (c as TogetherPage).takes(a)
+	return false
+
+
+## A line a friend wrote, or news of them when `who` is empty.
+func told(who: String, text: String) -> void:
+	_chat.add(who, text)
+	# behind a screen the log is not to be seen, and whether the world goes on hangs on who is here
+	if who == "" and screen != "" and _who.text == "":
+		say(text, 6.0)
+
+
+## The world stopped, or went on, while the menu was open.
+func held() -> void:
+	if screen == "pause":
+		_title.text = "The world goes on" if Net.shared() else "Paused"
+
+
+## The view of Play together that is open, or "".
+func together() -> String:
+	for c in _list.get_children():
+		if c is TogetherPage:
+			return (c as TogetherPage).view
+	return ""
+
+
+## Written lines keep to the left edge: over the speech where that is wide enough to reach them, and never up into the step.
+func _fit_chat() -> void:
+	var foot := _page.size.y - CHAT_ABOVE
+	var speech := _line_plate.get_global_rect()
+	if _line_plate.visible and speech.position.x < _page.global_position.x + _chat.size.x + 8.0:
+		foot = minf(foot, speech.position.y - _page.global_position.y - 8.0)
+	_chat.offset_bottom = foot - _page.size.y
+	_chat.room = foot - _left.size.y - 12.0
+
+
+## How the friends in this world fare.
+func party(friends: Array) -> void:
+	if friends.size() != _party.get_child_count():
+		for c in _party.get_children():
+			_party.remove_child(c)
+			c.queue_free()
+		for f in friends:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			var l := Label.new()
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.clip_text = true
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			l.add_theme_font_size_override("font_size", HudLayout.TEXT)
+			var b := ProgressBar.new()
+			_bar(b, Color("a8433c"), Vector2(90, 10))
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(l)
+			row.add_child(b)
+			_party.add_child(row)
+	for i in friends.size():
+		var f: Friend = friends[i]
+		(_party.get_child(i).get_child(0) as Label).text = f.who
+		var bar := _party.get_child(i).get_child(1) as ProgressBar
+		bar.max_value = f.max_hp
+		bar.value = f.hp
 
 
 ## `who` stands over it in gold when somebody is speaking.
@@ -366,7 +457,7 @@ func boss(foe: SliceFoe) -> void:
 
 ## B: one screen back where there is one. False when it should leave the menus.
 func back() -> bool:
-	if not UNDER_PAUSE.has(screen):
+	if not UNDER_PAUSE.has(screen) or screen == "together" and came_from != "pause":
 		return false
 	open("pause")
 	return true
@@ -375,6 +466,7 @@ func back() -> bool:
 func open(which: String) -> void:
 	var from := screen
 	var row := UNDER_PAUSE.get(from, 0) as int if which == "pause" else 0
+	came_from = from
 	screen = which
 	if which:
 		_prompt_row.visible = false # Main stands still behind a screen, so nobody else would take it down
@@ -454,15 +546,17 @@ func open(which: String) -> void:
 				var d: Dictionary = GameData.bosses[id]
 				_text(d.name + ("   (fallen)" if player.progress.flags.has(d.flag) else ""))
 		"pause":
-			_title.text = "Paused"
+			held()
 			_button("Return to Hearthfen", resumed.emit)
 			_button("Save", saved.emit)
 			_button("Options", open.bind("options"))
 			_button("Controls", open.bind("controls"))
+			_button("Play together", open.bind("together"))
 			_button("Begin again", open.bind("again"))
 		"controls":
 			_title.text = "Controls"
 			_controls()
+			_text(Models.thanks())
 		"again":
 			_title.text = "Begin again?"
 			_text("A new journey starts from nothing. This one is saved first and set aside.")
@@ -476,7 +570,19 @@ func open(which: String) -> void:
 				# brightness and the rest are chosen by looking at the picture
 				_shade.color.a = 0.0 if Settings.PAGES[options.page] == "Picture" else 0.55)
 			_list.add_child(options)
-	if which != "options":
+		"together", "talk":
+			var page := TogetherPage.make("main" if which == "together" else "talk", Vector2(_list_room.x, _list_room.y - LEGEND - 6.0))
+			page.done.connect(resumed.emit)
+			page.turned.connect(func() -> void:
+				_title.text = page.title()
+				_scroll.scroll_vertical = 0
+				_draw_legend())
+			page.drawn.connect(func(anew: bool) -> void:
+				# new rows have no place yet: followed at once, the lit one would take the list back to the top
+				_scroll.follow_focus = not anew
+				_bring = 3)
+			_list.add_child(page)
+	if not which in ["options", "together", "talk"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		if not rows.is_empty():
@@ -518,12 +624,19 @@ func _draw_legend() -> void:
 		says.append_array([[12, "Up", ""], [13, "Down", "Read on"]])
 	if screen == "options":
 		says.append_array([[14, "Left", ""], [15, "Right", "Change"]])
+	for c in _list.get_children():
+		if c is TogetherPage:
+			says = (c as TogetherPage).hints()
+	# a button and its word stay together when there are too many for one line
 	for s: Array in says:
-		_legend.add_child(PadGlyph.fixed(s[0], s[1]))
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 10)
+		pair.add_child(PadGlyph.fixed(s[0], s[1]))
 		if s[2]:
 			var l := Label.new()
-			l.text = s[2] + "   "
-			_legend.add_child(l)
+			l.text = s[2]
+			pair.add_child(l)
+		_legend.add_child(pair)
 
 
 ## Every action that leads somewhere, on the player's own buttons.

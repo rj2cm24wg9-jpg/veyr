@@ -354,8 +354,8 @@ func _every_screen_by_controller() -> void:
 	var m := await _start()
 	await press(JOY_BUTTON_START)
 	var names: Array = MenuFocus.buttons(m.hud._list).map(func(b: Button) -> String: return b.text)
-	same(names, ["Return to Hearthfen", "Save", "Options", "Controls", "Begin again"], "the pause menu")
-	for leads: Array in [[2, "options"], [3, "controls"], [4, "again"]]:
+	same(names, ["Return to Hearthfen", "Save", "Options", "Controls", "Play together", "Begin again"], "the pause menu")
+	for leads: Array in [[2, "options"], [3, "controls"], [4, "together"], [5, "again"]]:
 		for i: int in leads[0]:
 			await press(JOY_BUTTON_DPAD_DOWN)
 		await press(JOY_BUTTON_A)
@@ -398,7 +398,7 @@ func _every_screen_by_controller() -> void:
 	m.player.bag.from_data([])
 	m.show_screen("bag")
 	await frames(3)
-	ok(m.hud._legend.get_child_count() == 2, "an empty bag offers only Back", m.hud._legend.get_child_count())
+	ok(m.hud._legend.get_child_count() == 1, "an empty bag offers only Back", m.hud._legend.get_child_count())
 	await press(JOY_BUTTON_B)
 	same([m.hud.screen, get_tree().paused, Pad.menu], ["", false, false], "back in play")
 	m.queue_free()

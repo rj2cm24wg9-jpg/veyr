@@ -1,0 +1,92 @@
+// What the project file, the manifest and the code point at is there, and they agree. The dry run has a stand-in for the build, so
+// without this a wrong name shows only on Windows, in a run that has used up a version number.   node --test xbox/test/*.mjs
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { test } from "node:test";
+
+const root = new URL("../Veyrmarch/", import.meta.url);
+const all = readdirSync(root, { recursive: true }).map((f) => f.replaceAll("\\", "/")).filter((f) => !/^(bin|obj)(\/|$)/.test(f) && statSync(new URL(f, root)).isFile());
+const now = () => ({
+  names: [...all], held: JSON.parse(readFileSync(new URL("../toolchain.json", import.meta.url), "utf8")),
+  text: Object.fromEntries(all.filter((f) => !f.endsWith(".png")).map((f) => [f, readFileSync(new URL(f, root), "utf8").replace(/^\uFEFF/, "")])),
+  size: Object.fromEntries(all.filter((f) => f.endsWith(".png")).map((f) => { const b = readFileSync(new URL(f, root)); return [f, b.toString("latin1", 1, 4) === "PNG" ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null]; })),
+});
+// the size each picture has at 100%
+const PICTURES = { "Assets/StoreLogo.png": [50, 50], "Assets/Square150x150Logo.png": [150, 150], "Assets/Square44x44Logo.png": [44, 44], "Assets/Wide310x150Logo.png": [310, 150], "Assets/SplashScreen.png": [620, 300] };
+
+/** Everything wrong, by name. */
+function wrong({ names, text, size, held }) {
+  const out = [], say = (ok, what) => { if (!ok) out.push(what); };
+  const project = text["Veyrmarch.csproj"].replace(/<!--[^]*?-->/g, ""), manifest = text["Package.appxmanifest"].replace(/<!--[^]*?-->/g, "");
+  const tag = (t) => new RegExp(`<${t}>([^<]*)</${t}>`).exec(project)?.[1];
+
+  // the project and the folder hold the same files. Case counts: these tests run on Linux, and so does Git
+  const listed = [...project.matchAll(/<(?:Compile|Content|Page|ApplicationDefinition|AppxManifest) Include="([^"]+)"/g)].map((m) => m[1].replaceAll("\\", "/"));
+  const like = (p) => new RegExp(`^${p.replace(/[.+()[\]]/g, "\\$&").replaceAll("*", "[^/]*")}$`);
+  for (const p of listed) say(names.some((n) => like(p).test(n)), `in the project, not in the folder: ${p}`);
+  for (const n of names) if (n !== "Veyrmarch.csproj") say(listed.some((p) => like(p).test(n)), `in the folder, not in the project: ${n}`);
+  for (const [, u] of project.matchAll(/<DependentUpon>([^<]+)</g)) say(names.includes(u), `DependentUpon: ${u}`);
+
+  // pictures: Windows takes Name.png, or Name.scale-200.png at twice the size
+  const pictures = [...manifest.matchAll(/(?:Logo|Image)="([^"]+\.png)"|<Logo>([^<]+)</g)].map((m) => (m[1] ?? m[2]).replaceAll("\\", "/"));
+  for (const p of new Set([...pictures, ...Object.keys(PICTURES)])) {
+    say(pictures.includes(p), `not named by the manifest: ${p}`);
+    if (!PICTURES[p]) { say(false, `no size known for ${p}`); continue; }
+    const found = names.map((n) => [n, /^(.*?)(?:\.scale-(\d+))?\.png$/.exec(n)]).filter(([, m]) => m && `${m[1]}.png` === p);
+    say(found.length, `picture not there: ${p}`);
+    for (const [n, m] of found) say(`${size[n]}` === `${PICTURES[p].map((v) => (v * (m[2] ?? 100)) / 100)}`, `picture ${n}: ${size[n] ?? "not a PNG"}`);
+  }
+
+  // one name for the app, in the project, the manifest and the code
+  const entry = /EntryPoint="([^"]+)"/.exec(manifest)?.[1], [space, cls] = (entry ?? ".").split(".");
+  say(entry === `${tag("RootNamespace")}.App`, `EntryPoint ${entry}`);
+  say(text["App.xaml"].includes(`x:Class="${entry}"`), "App.xaml is another class than EntryPoint");
+  say(new RegExp(`namespace ${space}\\b[^]*partial class ${cls}\\b`).test(text["App.xaml.cs"] ?? ""), "App.xaml.cs is another class than EntryPoint");
+  say(/x:Class="Veyrmarch\.MainPage"/.test(text["MainPage.xaml"]) && /new MainPage\(\)/.test(text["App.xaml.cs"] ?? ""), "the page the app opens");
+  // sign.ps1 looks for Veyrmarch*.msix, and the workflow for Veyrmarch.exe
+  say(tag("AssemblyName") === "Veyrmarch" && manifest.includes('Executable="$targetnametoken$.exe"'), `AssemblyName ${tag("AssemblyName")}`);
+
+  // the oldest system it installs on and the newest it was made for
+  const family = /<TargetDeviceFamily Name="Windows\.Universal" MinVersion="([\d.]+)" MaxVersionTested="([\d.]+)"/.exec(manifest) ?? [];
+  say(family[1] === tag("TargetPlatformMinVersion"), `MinVersion ${family[1]}, in the project ${tag("TargetPlatformMinVersion")}`);
+  say(family[2] === tag("TargetPlatformVersion") && family[2] === held.sdk, `MaxVersionTested ${family[2]}, in the project ${tag("TargetPlatformVersion")}, held ${held.sdk}`);
+  say(/<Resource Language="([^"]+)"/.exec(manifest)?.[1] === tag("DefaultLanguage"), "language");
+  // sign.ps1 signs it, with a certificate made for each build
+  say(tag("AppxPackageSigningEnabled") === "false" && tag("AppxBundle") === "Never", "the build must leave one unsigned package, not a bundle");
+
+  // the scripts the shell opens, and the two words it fills in: a word left as it is would be the version on the TV
+  const code = text["MainPage.xaml.cs"], folder = /GetFileAsync\(@"([^"\\]+)\\" \+ name\)/.exec(code)?.[1];
+  const opened = [...code.matchAll(/\bScript\("([^"]+)"\)/g)].map((m) => `${folder}/${m[1]}`), scripts = names.filter((n) => n.endsWith(".js"));
+  for (const n of new Set([...opened, ...scripts])) say(opened.includes(n) && scripts.includes(n), `script opened by the shell and in the folder: ${n}`);
+  for (const n of scripts) for (const [w] of text[n].matchAll(/%[A-Z]+%/g)) say(code.includes(`Replace("${w}"`), `${n}: nothing fills in ${w}`);
+  return out;
+}
+
+test("the project, the manifest and the code name what is there, and agree", () => assert.deepEqual(wrong(now()), []));
+
+const swap = (file, a, b) => (p) => { assert.ok(p.text[file].includes(a), a); p.text[file] = p.text[file].replace(a, b); };
+const lose = (n) => (p) => { p.names.splice(p.names.indexOf(n), 1); };
+for (const [name, plant, says] of [
+  ["a source file that is gone", lose("PadBridge.cs"), /not in the folder: PadBridge\.cs/],
+  ["a source file the project does not list", (p) => p.names.push("Extra.cs"), /not in the project: Extra\.cs/],
+  ["a name in other letters", (p) => { lose("PadBridge.cs")(p); p.names.push("Padbridge.cs"); }, /not in the folder: PadBridge\.cs/],
+  ["a picture that is gone", lose("Assets/StoreLogo.png"), /picture not there: Assets\/StoreLogo/],
+  ["a picture of another size", (p) => { p.size["Assets/SplashScreen.scale-200.png"] = [620, 300]; }, /SplashScreen\.scale-200\.png: 620,300/],
+  ["a Git LFS pointer for a picture", (p) => { p.size["Assets/StoreLogo.png"] = null; }, /StoreLogo\.png: not a PNG/],
+  ["another entry point", swap("Package.appxmanifest", 'EntryPoint="Veyrmarch.App"', 'EntryPoint="Shell.App"'), /EntryPoint Shell\.App/],
+  ["another oldest system", swap("Package.appxmanifest", 'MinVersion="10.0.17763.0"', 'MinVersion="10.0.19041.0"'), /MinVersion 10\.0\.19041/],
+  ["another SDK in the manifest", swap("Package.appxmanifest", 'MaxVersionTested="10.0.22621.0"', 'MaxVersionTested="10.0.26100.0"'), /MaxVersionTested 10\.0\.26100/],
+  ["another name for the program", swap("Veyrmarch.csproj", "<AssemblyName>Veyrmarch<", "<AssemblyName>Shell<"), /AssemblyName Shell/],
+  ["a bundle", swap("Veyrmarch.csproj", "<AppxBundle>Never<", "<AppxBundle>Always<"), /not a bundle/],
+  ["another folder for the scripts", swap("MainPage.xaml.cs", 'GetFileAsync(@"Bridge\\"', 'GetFileAsync(@"Scripts\\"'), /Scripts\/bridge\.js/],
+  ["a version nobody fills in", swap("Bridge/diag.js", '"%SHELL%"', '"%VERSION%"'), /nothing fills in %VERSION%/],
+]) test(`refused: ${name}`, () => { const p = now(); plant(p); assert.match(wrong(p).join("\n"), says); });
+
+test("every file and link the guides name is there", () => {
+  const xbox = new URL("../", import.meta.url), there = readdirSync(xbox, { recursive: true }).map((f) => f.replaceAll("\\", "/"));
+  for (const g of there.filter((f) => /^[^/]+\.md$/.test(f))) {
+    const t = readFileSync(new URL(g, xbox), "utf8");
+    for (const [, l] of t.matchAll(/\]\((?!https?:)([^)#]+)[^)]*\)/g)) assert.ok(there.includes(l), `${g}: link to ${l}`);
+    for (const [, f] of t.matchAll(/`(?:xbox\/)?((?:tools|test|Veyrmarch|Bridge)\/[\w./-]+\.\w+)[^`]*`/g)) assert.ok(there.includes(f) || there.includes(`Veyrmarch/${f}`), `${g}: ${f}`);
+  }
+});

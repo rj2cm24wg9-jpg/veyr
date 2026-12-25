@@ -14,7 +14,8 @@ stops before the build and makes no package.
    `failed-do-not-install-<version>`, kept 7 days for finding out why.
 3. Copy the unzipped folder to where players get it, and check the copy: `node xbox/tools/check.mjs <folder>` names any file that is
    missing, altered or extra. Then add the entry shown on the run's summary page to [released.json](released.json). This may be
-   pushed at once: it starts no build. When a console has run it, change its `console` line.
+   pushed at once: it starts no build. Change the version in "Install evidence" and "When a value does not match" with it, and run the tests:
+   no run does that for you. When a console has run it, change its `console` line.
 
 ## Merging: mind `[skip ci]`
 

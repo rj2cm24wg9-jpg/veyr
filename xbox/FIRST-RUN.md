@@ -27,7 +27,9 @@ So a push by accident, or a merge to `main`, makes no package until someone chan
 6. **Read it in this order** (the table below). A red step ends it: nothing has the name `Veyrmarch-Xbox-…`.
 7. **Check a green package:** download it, unzip, `node xbox/tools/check.mjs <folder>`. Look at `screen.png` and `screen-update.png` in
    `xbox-start-proof-1`: both must show the game, not only a window.
-8. **Write it down.** Add the entry from the summary page to `released.json` only if the package is handed out. In `RELEASE.md`, take out what is said to be
+8. **Write it down.** Add the entry from the summary page to `released.json` only if the package is handed out. **In the same commit** put
+   its version in place of the old one in `RELEASE.md`, "Install evidence" and "When a value does not match", and run step 2 again: the tests want
+   both to be about the last entry, and a push of only these files starts no run that would say so. In `RELEASE.md`, take out what is said to be
    unproven and now is proven. Leave `make` at `package` from then on.
 9. **Stop there.** Whether it goes to Drive or replaces 0.1.6.0 is a separate decision, made after the console's answer about 0.1.6.0.
    Its first answer was a menu too slow to use. The repair is in the live game, so the retest ([RETEST.md](RETEST.md)) needs no package and comes first.

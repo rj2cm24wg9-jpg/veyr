@@ -98,7 +98,7 @@ public:
 	}
 };
 
-static std::string clear_shaders() {
+std::string clear_shaders() {
 	std::error_code error;
 	uintmax_t count = 0;
 	for (const std::wstring &folder : { paths::local + L"\\shader_cache", paths::cache + L"\\shader_cache", paths::local + L"\\vulkan" }) {

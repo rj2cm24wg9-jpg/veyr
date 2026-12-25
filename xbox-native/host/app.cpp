@@ -105,17 +105,18 @@ bool exists(const std::wstring &p_path) {
 	return GetFileAttributesExW(p_path.c_str(), GetFileExInfoStandard, &data);
 }
 
-static std::wstring simple_file() { return paths::local + L"\\simple-graphics.txt"; }
+// The lighter renderer is the ordinary one here: the full one lost the graphics card on a console while the title loaded.
+static std::wstring full_file() { return paths::local + L"\\full-graphics.txt"; }
 
 bool simple_graphics() {
-	return exists(simple_file());
+	return !exists(full_file());
 }
 
 void set_simple_graphics(bool p_on) {
 	if (p_on) {
-		write_text(simple_file(), "Delete this file for the full renderer.\n");
+		DeleteFileW(full_file().c_str());
 	} else {
-		DeleteFileW(simple_file().c_str());
+		write_text(full_file(), "Delete this file for the lighter renderer.\n");
 	}
 }
 
@@ -280,7 +281,7 @@ static Report report_of_last_start() {
 	const journal::LastStart &last = journal::last;
 	if (last.known && !last.ok) {
 		report.title = "The last start did not finish";
-		report.summary = "It stopped while " + (last.stage.empty() ? std::string("opening the app") : last.stage) + ". Your saves are not touched. Press A to try again; if it stops at the same place, turn on simpler graphics with X.";
+		report.summary = "It stopped while " + (last.stage.empty() ? std::string("opening the app") : last.stage) + ". Your saves are not touched. Press A to try again.";
 		if (!last.why.empty()) {
 			report.details.push_back(last.why);
 		}
@@ -336,9 +337,7 @@ static int run_engine() {
 	for (wchar_t &c : app_arguments) {
 		c = c == L'\r' || c == L'\n' || c == L'\t' ? L' ' : c;
 	}
-	if (simple_graphics()) {
-		app_arguments = L"--rendering-method mobile " + app_arguments;
-	}
+	app_arguments = (simple_graphics() ? L"--rendering-method mobile " : L"--rendering-method forward_plus ") + app_arguments;
 
 	static VeyrHost host = {};
 	host.version = VEYR_HOST_VERSION;
@@ -383,6 +382,14 @@ static DWORD WINAPI engine_thread(void *) {
 		if (wants_report() || (journal::last.known && !journal::last.ok)) {
 			journal::stage("showing the report");
 			Report report = report_of_last_start();
+			if (journal::last.known && !journal::last.ok) {
+				// The next start must not repeat this one: no stored shaders that may be the cause, and the lighter renderer.
+				report.details.push_back(clear_shaders());
+				if (!simple_graphics()) {
+					set_simple_graphics(true);
+					report.details.push_back("Simpler graphics is on again. X turns the full renderer back on.");
+				}
+			}
 			add_memory_advice(report);
 			journal::ok(); // Leaving from this page is not another failure.
 			if (show_report(report) == Choice::CLOSE) {

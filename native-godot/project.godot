@@ -58,5 +58,7 @@ window/stretch/aspect="expand"
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.web="gl_compatibility"
+renderer/rendering_method.xbox="mobile"
+rendering_device/pipeline_cache/enable.xbox=false
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1

@@ -131,6 +131,11 @@ func preset() -> Dictionary:
 	return PRESETS[preset_name()]
 
 
+## Whether the full renderer runs. The lighter one, an Xbox's ordinary choice, has no SSAO and no FSR.
+func full_renderer() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
 func apply_picture() -> void:
 	var p := preset()
 	var view := get_tree().root

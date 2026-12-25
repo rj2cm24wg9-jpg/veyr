@@ -65,7 +65,7 @@ func _ready() -> void:
 
 func _apply() -> void:
 	var p := Settings.preset()
-	_env.ssao_enabled = p.ssao
+	_env.ssao_enabled = p.ssao and Settings.full_renderer()
 	_env.tonemap_exposure = 1.05 * Settings.part("brightness")
 	_sun.directional_shadow_max_distance = p.shadow_far
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if p.shadow_splits == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

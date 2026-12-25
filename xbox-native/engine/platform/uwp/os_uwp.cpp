@@ -6,6 +6,7 @@
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/os/main_loop.h"
+#include "core/templates/safe_refcount.h"
 #include "drivers/windows/dir_access_windows.h"
 #include "drivers/windows/file_access_windows.h"
 #include "drivers/windows/ip_windows.h"
@@ -105,6 +106,8 @@ bool OS_UWP::_check_internal_feature_support(const String &p_feature) {
 	return p_feature == "xbox" || p_feature == "console" || p_feature == "uwp";
 }
 
+extern SafeFlag d3d12_device_lost; // Set by our patch in drivers/d3d12.
+
 void OS_UWP::run() {
 	if (!main_loop) {
 		return;
@@ -115,6 +118,11 @@ void OS_UWP::run() {
 	while (!close_wanted) {
 		DisplayServer::get_singleton()->process_events();
 		if (close_wanted || Main::iteration()) {
+			break;
+		}
+		if (d3d12_device_lost.is_set()) { // Nothing can be drawn any more. Never count this as a start that worked.
+			host->fatal("The graphics card stopped while the game was drawing. The log says why.");
+			set_exit_code(EXIT_FAILURE);
 			break;
 		}
 		// A few frames in, everything that can go wrong at the start has had its chance.

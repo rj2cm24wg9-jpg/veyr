@@ -122,10 +122,38 @@ index db01f0b..9bef512 100644
  	}
  
  	if (swap_chain->color_space != new_color_space) {
-@@ -4445,20 +4453,112 @@ void RenderingDeviceDriverD3D12::command_bind_push_constants(CommandBufferID p_c
+@@ -4445,20 +4453,145 @@ void RenderingDeviceDriverD3D12::command_bind_push_constants(CommandBufferID p_c
  
  // ----- CACHE -----
  
++#include "core/config/project_settings.h"
++
++SafeFlag d3d12_device_lost; // Read by OS_UWP::run.
++
++// A lost card fails in whatever is called next, often CreateRootSignature. Only the reason says what happened.
++bool RenderingDeviceDriverD3D12::_check_device_lost(const char *p_where) {
++	const HRESULT reason = device ? device->GetDeviceRemovedReason() : S_OK;
++	if (SUCCEEDED(reason)) {
++		return false;
++	}
++	if (!d3d12_device_lost.is_set()) {
++		d3d12_device_lost.set();
++		ERR_PRINT(vformat("Direct3D 12: the graphics card was lost, noticed in %s, reason 0x%08x.", p_where, (uint32_t)reason));
++	}
++	return true;
++}
++
++// prepare.py puts a call at the top of every function that is given a shader.
++bool RenderingDeviceDriverD3D12::_shader_missing(ShaderID p_shader, const char *p_where) {
++	if (likely(p_shader.id != 0)) {
++		return false;
++	}
++	if (!_check_device_lost(p_where)) {
++		ERR_PRINT_ONCE(vformat("Direct3D 12: %s was given a shader that could not be made.", p_where));
++	}
++	return true;
++}
++
 +static const uint32_t PIPELINE_CACHE_MAGIC = 0x32314356; // Raise after a change of the keys or the header.
 +
 +struct PipelineCacheHeader {
@@ -151,6 +179,9 @@ index db01f0b..9bef512 100644
 +
  bool RenderingDeviceDriverD3D12::pipeline_cache_create(const Vector<uint8_t> &p_data) {
 -	return false;
++	if (!GLOBAL_GET("rendering/rendering_device/pipeline_cache/enable")) {
++		return false; // As in the official engine, which keeps none with Direct3D 12.
++	}
 +	ComPtr<ID3D12Device1> device_1;
 +	device->QueryInterface(device_1.GetAddressOf());
 +	if (!device_1) {
@@ -234,12 +265,14 @@ index db01f0b..9bef512 100644
 +		if (pipeline_library.library && SUCCEEDED(pipeline_library.library->StorePipeline((LPCWSTR)name.get_data(), *r_pso))) {
 +			pipeline_library.size.add(p_code_size);
 +		}
++	} else {
++		_check_device_lost("CreatePipelineState");
 +	}
 +	return res;
  }
  
  /*******************/
-@@ -5584,7 +5684,44 @@ RDD::PipelineID RenderingDeviceDriverD3D12::render_pipeline_create(
+@@ -5584,7 +5717,44 @@ RDD::PipelineID RenderingDeviceDriverD3D12::render_pipeline_create(
  		D3D12_PIPELINE_STATE_STREAM_DESC pssd = {};
  		pssd.pPipelineStateSubobjectStream = &pipeline_desc;
  		pssd.SizeInBytes = sizeof(pipeline_desc);
@@ -285,7 +318,7 @@ index db01f0b..9bef512 100644
  	} else {
  		D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = pipeline_desc.GraphicsDescV0();
  		res = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(pso.GetAddressOf()));
-@@ -5727,7 +5864,11 @@ RDD::PipelineID RenderingDeviceDriverD3D12::compute_pipeline_create(ShaderID p_s
+@@ -5727,7 +5897,11 @@ RDD::PipelineID RenderingDeviceDriverD3D12::compute_pipeline_create(ShaderID p_s
  		D3D12_PIPELINE_STATE_STREAM_DESC pssd = {};
  		pssd.pPipelineStateSubobjectStream = &pipeline_desc;
  		pssd.SizeInBytes = sizeof(pipeline_desc);
@@ -298,7 +331,7 @@ index db01f0b..9bef512 100644
  	} else {
  		D3D12_COMPUTE_PIPELINE_STATE_DESC desc = pipeline_desc.ComputeDescV0();
  		res = device->CreateComputePipelineState(&desc, IID_PPV_ARGS(pso.GetAddressOf()));
-@@ -6208,6 +6349,9 @@ RenderingDeviceDriverD3D12::~RenderingDeviceDriverD3D12() {
+@@ -6208,6 +6382,9 @@ RenderingDeviceDriverD3D12::~RenderingDeviceDriverD3D12() {
  }
  
  bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
@@ -308,7 +341,7 @@ index db01f0b..9bef512 100644
  	HKEY hkey = nullptr;
  	LSTATUS result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock", 0, KEY_READ, &hkey);
  	if (result != ERROR_SUCCESS) {
-@@ -6224,6 +6368,7 @@ bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
+@@ -6224,6 +6401,7 @@ bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
  	}
  
  	return (value != 0);
@@ -316,7 +349,7 @@ index db01f0b..9bef512 100644
  }
  
  Error RenderingDeviceDriverD3D12::_initialize_device() {
-@@ -6410,7 +6555,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
+@@ -6410,7 +6588,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
  	D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
  	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));
  	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ERR_UNAVAILABLE, "CheckFeatureSupport failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
@@ -332,7 +365,7 @@ index db01f0b..9bef512 100644
  
  	D3D12_FEATURE_DATA_D3D12_OPTIONS1 options1 = {};
  	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, &options1, sizeof(options1));
-@@ -6675,7 +6828,12 @@ Error RenderingDeviceDriverD3D12::initialize(uint32_t p_device_index, uint32_t p
+@@ -6675,7 +6861,12 @@ Error RenderingDeviceDriverD3D12::initialize(uint32_t p_device_index, uint32_t p
  	ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_CANT_CREATE);
  
  	// Set the pipeline cache ID based on the adapter information.
@@ -349,7 +382,7 @@ diff --git a/drivers/d3d12/rendering_device_driver_d3d12.h b/drivers/d3d12/rende
 index 2a6da98..2c0e684 100644
 --- a/drivers/d3d12/rendering_device_driver_d3d12.h
 +++ b/drivers/d3d12/rendering_device_driver_d3d12.h
-@@ -134,6 +134,18 @@ class RenderingDeviceDriverD3D12 : public RenderingDeviceDriver {
+@@ -134,6 +134,20 @@ class RenderingDeviceDriverD3D12 : public RenderingDeviceDriver {
  	SamplerCapabilities sampler_capabilities;
  	RenderingShaderContainerFormatD3D12 shader_container_format;
  	String pipeline_cache_id;
@@ -364,6 +397,8 @@ index 2a6da98..2c0e684 100644
 +		SafeNumeric<uint32_t> compiled;
 +	};
 +	PipelineLibrary pipeline_library;
++	bool _check_device_lost(const char *p_where);
++	bool _shader_missing(ShaderID p_shader, const char *p_where);
 +	HRESULT _pipeline_create_cached(ID3D12Device2 *p_device, const D3D12_PIPELINE_STATE_STREAM_DESC &p_desc, const uint32_t p_key[4], uint64_t p_code_size, ID3D12PipelineState **r_pso);
  	D3D12_HEAP_TYPE dynamic_persistent_upload_heap = D3D12_HEAP_TYPE_UPLOAD;
  

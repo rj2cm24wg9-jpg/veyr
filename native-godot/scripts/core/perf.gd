@@ -87,7 +87,7 @@ func set_picture(to: float) -> void:
 	_low = 0.0
 	scale_now = to
 	var view := get_tree().root
-	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if to >= 0.999 else Viewport.SCALING_3D_MODE_FSR
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if to >= 0.999 or not Settings.full_renderer() else Viewport.SCALING_3D_MODE_FSR
 	view.scaling_3d_scale = to
 
 

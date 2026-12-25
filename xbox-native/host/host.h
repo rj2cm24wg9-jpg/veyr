@@ -83,3 +83,4 @@ extern winrt::com_ptr<::IUnknown> core_window;
 extern std::wstring app_version;
 bool simple_graphics();
 void set_simple_graphics(bool p_on);
+std::string clear_shaders(); // Says what it did.

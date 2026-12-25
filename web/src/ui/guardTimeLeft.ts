@@ -1,4 +1,4 @@
-import { guardFillMeter } from "./guardFill";
+import { guardFillMeter } from "./guardFill.ts";
 
 /**
  * Visible remainder for a strike or dodge bar.

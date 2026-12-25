@@ -1,9 +1,11 @@
 import type { GameApi, Hud } from "../game/Game";
 import { earthworksApplyLabel } from "./earthworksApplyLabel";
+import { earthworksEmptyGuide } from "./earthworksEmptyGuide";
 
 export function Earthworks({ api, state }: { api: GameApi; state: NonNullable<Hud["earth"]> }) {
   const command = api.earthCommand;
   if (!state.open) return <button className="vm-mbtn earth-entry" onClick={() => command("toggle")}>Earthworks</button>;
+  const guide = earthworksEmptyGuide(state.cells, state.work);
   return <section className="earth-panel" aria-label="Earthworks" onPointerDown={e => e.stopPropagation()}>
     <header><b>Earthworks</b><span>{state.soil} soil · {state.stones} stone</span>
       <button aria-label="Close earthworks" onClick={() => command("toggle")}>×</button>
@@ -26,6 +28,7 @@ export function Earthworks({ api, state }: { api: GameApi; state: NonNullable<Hu
         <button onClick={() => command("material")}>Fill · {state.fill}</button>
         {state.work !== "Backfill" && <button onClick={() => command("rotate")}>Rotate · {["E", "N", "W", "S"][state.turn]}</button>}
         <small>{state.work === "Backfill" ? "Restore one layer at A." : state.work === "Flatten" ? "Match B to A’s depth." : "Set B one layer below A."}</small>
+        {guide && <small>{guide}</small>}
         <span role="status">{state.status}</span>
       </div>
     </div>

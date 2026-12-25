@@ -1,4 +1,5 @@
 import type { CaveSketch as Sketch } from "../game/data/caveSketch";
+import { caveSketchTitle } from "./caveSketchTitle";
 import "./CaveSketch.css";
 
 /** One glowcap in ink, its foot at (x, y), `h` tall: a warm wash first, then the line over it. */
@@ -136,10 +137,11 @@ const DRAWINGS: Record<Sketch["id"], { alt: string; lines: React.ReactNode }> = 
 /** A page of the cave journal: the delver's own drawing of a sight, and a line under it. */
 export function CaveSketch({ sketch }: { sketch: Sketch }) {
   const drawing = DRAWINGS[sketch.id];
+  const title = caveSketchTitle(drawing.alt);
   return (
     <figure className="vm-sketch" data-sketch={sketch.id}>
       <svg viewBox="0 0 200 116" fill="none" stroke="#3a2a1c" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round"
-        role="img" aria-label={drawing.alt}>
+        role="img" aria-label={drawing.alt} title={title}>
         {drawing.lines}
       </svg>
       <figcaption><b>{sketch.title}</b><span>{sketch.note}</span></figcaption>

@@ -25,6 +25,7 @@ import { rollFor, rollSpeedMul } from "./systems/combat/equip-load";
 import { BARE_BLOCK, HYPER_DAMAGE, blockOf, gsAttack, gsDuration, hyperActive } from "./systems/combat/greatsword";
 import { feelFor } from "./systems/combat/feel";
 import { ff } from "../ui/flags";
+import { resourceNodeLabel } from "../ui/resourceNodeLabel";
 import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
@@ -3582,7 +3583,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             if (n.seam) return seamLabel(n);
             const left = nodeLeft(n);
             if (left <= 0) return null;
-            if (!n.growTree) return "Gather " + item(n.item).name;
+            if (!n.growTree) {
+              const tool = nodeTool(n);
+              return resourceNodeLabel({
+                name: item(n.item).name,
+                left,
+                max: n.max,
+                tier: n.tier,
+                toolTier: tool === "axe" ? axeTier() : toolTier(),
+                tool,
+                sealed: !!(n.seal && !seals.includes(n.seal)),
+              });
+            }
             if (n.tier < 2) return `Chop tree · ${left}/${n.max}`;
             return axeTier() < n.tier
               ? `${item(n.item).name} · needs a tier ${n.tier} axe`

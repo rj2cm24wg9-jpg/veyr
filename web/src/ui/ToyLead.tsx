@@ -1,3 +1,4 @@
+import { PadGlyph } from "./PadGlyph";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GameApi, Hud } from "../game/Game";
@@ -6,7 +7,7 @@ import { PICK_DONE_MS, pickCard, pickNext, pickStep, type PickState } from "../g
 import { HOME_TOAST_MS, shelterCard, shelterNext, type ShelterState } from "../game/systems/shelter-lead.ts";
 import { heard } from "../game/data/second-bell.ts";
 import { BOX_TOAST, FOUND_MS, opened, soldierLies, toyCard, type ToyState } from "../game/systems/toy-lead.ts";
-import { SPOTS, setToy, toyWay } from "../game/world/toy-find";
+import { SPOTS, setToy, toyWay } from "../game/world/toy-way";
 import { pickOf, shelterOf, toyOf, useBoardRead } from "./boardRead";
 import { Glyph } from "./icons";
 import { toyDistLabel } from "./toyDistLabel";
@@ -122,7 +123,7 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
           <button type="button" className="vm-btn vm-prompt" onClick={() => mark("read")}>
             <Glyph name="bag" size={22} />
             <span>Pick up the toy soldier</span>
-            {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
+            {hud.pad ? <PadGlyph action="interact" /> : <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
           </button>
         </div>
       )}

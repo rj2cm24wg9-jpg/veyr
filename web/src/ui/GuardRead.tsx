@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect } from "react";
 import type { Hud } from "../game/Game";
 import { guardLine, heroGuard, lightFor, noteBounty, noteHealth, noteSpoil, spoilsLine } from "../game/combat/hero-guard";
 import { guardFillMeter } from "./guardFill";
+import { guardMeterTitle } from "./guardMeterTitle";
 import { type Box, keepClear } from "../game/systems/combat/struck";
 import { RIPOSTE_WINDOW } from "../game/systems/combat/riposte";
 import "./guard-read.css";
@@ -113,7 +114,7 @@ export function GuardRead({ hud }: { hud: Hud }) {
     <div className={`vm-guard-read is-${line.tone}${(hud.prompt?.length ?? 0) > 13 ? " by-long-prompt" : ""}`} role="status">
       <strong>{line.title}</strong>
       {line.tone !== "miss" && (
-        <i role={meter ? "meter" : undefined} aria-label={meter?.name} aria-valuemin={meter ? 0 : undefined} aria-valuemax={meter ? 100 : undefined} aria-valuenow={meter?.now} aria-valuetext={meter?.value}>
+        <i role={meter ? "meter" : undefined} aria-label={meter?.name} aria-valuemin={meter ? 0 : undefined} aria-valuemax={meter ? 100 : undefined} aria-valuenow={meter?.now} aria-valuetext={meter?.value} title={guardMeterTitle(meter)}>
           <b style={{ transform: `scaleX(${line.fill.toFixed(3)})` }} />
         </i>
       )}

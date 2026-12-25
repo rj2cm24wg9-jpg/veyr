@@ -12,7 +12,8 @@ Get Godot 4.8 stable (the standard build, not .NET) from <https://godotengine.or
 ```sh
 godot --path native-godot                              # play
 godot --path native-godot res://scenes/deep.tscn       # the deep: five layers of ore. R pick, J dig, C (LB + D-pad down) lay a stone
-native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 15 s)
+native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 30 s)
+godot --headless --fixed-fps 60 --path native-godot res://tests/one_suite.tscn -- tests/core/test_systems.gd    # one file of them
 node native-godot/tools/export_data.mjs                # after a change to items, ores, bosses or bindings in web/src
 node native-godot/tools/export_data.mjs --check        # fails if the shared data is out of date
 godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
@@ -20,9 +21,23 @@ godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/fo
 godot --path native-godot res://tests/story/shots/story_shots.tscn -- /absolute/folder    # the villagers and their quests
 ```
 
+A curtain (`scripts/world/curtain.gd`) stands before the world until the land is made and the graphics card has its programs for a
+first fight. A new scene can use it with one line, as `scripts/main.gd` does; tests and pictures (`Main.saving` off) go without.
+
 Without `run.sh`: `godot --headless --path native-godot --import` once, then
 `godot --headless --fixed-fps 60 --path native-godot res://tests/tests.tscn`. The exit code is 0 only if every check held;
 `run.sh` also fails on any script error.
+
+## How it is put together
+
+`scripts/main.gd` holds two lists. `SYSTEMS` are the parts that look after themselves: each is one script, made when the game
+starts and found in `main.systems` by its file's name. `NOT_YET` is what the design has and the game does not, with the ticket
+and the lane that bring it; the log says it once and `tests/core/test_systems.gd` names each one. A path in `SYSTEMS` that does
+not load prints an error and fails the tests. A script that arrives fails them too, until its row moves from one list to the other.
+
+What every part may use, all autoloads: `Play` (the journey being played, one place to ask), `Events` (what happened, for whoever
+shows, sounds or counts it), `Game` (the realm's answers and the save), `Near` (what X does here), `Tick` (thinking shared out over
+frames) and `Spare` (things made once and lent out). A new test is a file `tests/<area>/test_<what>.gd` that extends `Suite`.
 
 ## Controls
 
@@ -119,7 +134,13 @@ of rock, took at most 17 ms on a 2.3 GHz server core with no GPU. If that hitche
 3. Put it in `native-godot/art/`. Godot imports it on opening, or with `--headless --import`. Suffixes on object names make
    colliders (`-col`, `-convcol`), and simpler distance meshes are made on import.
 4. Replace the matching piece in `kit.gd` or `hearthfen.gd`. The colliders are separate boxes, so play does not change.
-5. The files the web game ships are meshopt or KTX2 compressed for browsers. Start from the Blender source or the original
+5. Add its row to `data/models.json` in the same commit: file, name, maker, licence, source, changes, kind, triangles, where
+   it is used, lane. `tests/models` fails on a model with no row, a licence that may not be used, too many triangles, a pivot
+   off the ground, or a picture over 2048 pixels or not compressed for the graphics card. An import with no window leaves
+   pictures uncompressed: set `compress/mode=2` in each picture's `.import` file (and `compress/normal_map=1` for a normal
+   map), and import again. A file with many shapes has the kind `set`; shapes from several makers go in `parts`. `Models.credits()`
+   gives the lines for a credits page; no page shows them yet, and one has to before a build is given to anyone. `tools/models/gather.py` is a worked example of step 2.
+6. The files the web game ships are meshopt or KTX2 compressed for browsers. Start from the Blender source or the original
    `.glb`, not from those.
 
 ## Where it can go

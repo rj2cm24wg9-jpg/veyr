@@ -91,6 +91,28 @@ a Series X). These compare two builds on one machine; they are not console times
 | World reached | 198 s | 48.8 s |
 | Canvas | 1600×900 (after the step-down) | 640×360 |
 
+The helper used to go on into the world reloads the page, so the "World reached" row above includes a second
+start. `xbox-startup.mjs` no longer reloads; the same build measured that way:
+
+| Branch, same machine (several runs) | |
+| --- | --- |
+| World reached, from page open | 44 to 60 s |
+| Longest freeze on the way in | 7.5 to 10.6 s |
+
+That freeze is mostly the first frame's shader links and texture uploads. Linking and uploading them in slices beforehand
+was tried and did not shorten it or bring the world sooner on the software renderer, so it was left out.
+
+Presses of 100 ms seen by the game, with the shell's `bridge.js` (`--bridge`), sent from outside the page:
+
+| | live code | branch |
+| --- | --- | --- |
+| Title | 1/10 | 10/10 |
+| World (frames of about 0.1 s on the branch, 0.8 s live) | 0/10 | 0/10 |
+
+The shell's script keeps only the latest state, so a press and release that both arrive during one frame are never
+read. A fix on the game's side (keep what was pressed since the last read) needs no new package; it belongs in
+`web/src/input`, which this work does not touch.
+
 Before, the game compiled High's shaders, stepped down at the title screen and compiled Low's as well.
 
 Not established: whether the console draws with its graphics chip. Read the shell's report (hold both sticks in)

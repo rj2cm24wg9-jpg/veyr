@@ -7,7 +7,8 @@ const { createHash } = require("node:crypto");
 const bridge = execFileSync("git", ["show", "9b063c02008fe600cc5b3b8997d523257a731d4f:xbox/Veyrmarch/Bridge/bridge.js"], { encoding: "utf8" });
 
 const updateTest = process.env.UPDATE_TEST === "1";
-const handoff = updateTest || process.env.HANDOFF === "1";
+const previous = process.env.PREVIOUS_RELEASE;
+const handoff = previous || updateTest || process.env.HANDOFF === "1";
 const xbox = handoff || process.env.XBOX === "1";
 const packaged = xbox || process.env.PACKAGED === "1";
 async function main() {
@@ -97,6 +98,33 @@ async function main() {
     };
     if (packaged) {
       const url = "http://127.0.0.1:8181/" + (handoff ? "handoff" : "packaged") + "/index.html";
+      if (previous) {
+        // Unpack both actual archives under build/handoff, newest last.
+        const next = require("./release/content-manifest.json");
+        assert.match(previous, /^[0-9]{10}$/);
+        assert.ok(Number(previous) < next.release);
+        const oldURL = new URL("r" + previous + "/index.html", url).href;
+        await page.goto(oldURL);
+        await start();
+        await expect("Update " + next.version + " available");
+        await tap(4, "Third person • Stone 0");
+        await tap(4, "Third person • Stone 1");
+        assert.equal(page.url(), oldURL);
+        await tap(1, "Paused");
+        await tap(2, "Enter the quarry • Low");
+        await expect("Update " + next.version + " available");
+        await tap(1, "Diagnostics •");
+        await shot("before-update");
+        await Promise.all([page.waitForURL(new URL(next.entry, url).href, {timeout: 60000}), sample(16)]);
+        await start();
+        await expect("Hearthfen " + next.version);
+        await expect("Content up to date");
+        await tap(4, "Third person • Stone 1");
+        await shot("after-update");
+        assert.deepEqual(errors, []);
+        assert.deepEqual(clips, []);
+        return;
+      }
       if (updateTest) {
         // Simulate a new directory with the identical game payload, on this origin
         // only. No new version is published or written into the release.

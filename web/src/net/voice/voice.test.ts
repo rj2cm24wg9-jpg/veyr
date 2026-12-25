@@ -186,3 +186,36 @@ test("no credentials, TURN or arbitrary URLs accepted as optional STUN", () => {
     assert.throws(() => new ProximityVoice(room, server), /Invalid STUN/);
   assert.equal(new ProximityVoice(room, "stun:example.invalid:3478").snapshot().status, "off");
 });
+
+test("WebView2 shell v1 denies capture before prompting, listen-only cannot transmit", async t => {
+  const host = new EventTarget();
+  let prompts = 0;
+  const globals = {
+    window:host, document:host, isSecureContext:true, __veyrXbox:{bridge:1},
+    StereoPannerNode:class {}, RTCPeerConnection:class {},
+    navigator:{mediaDevices:{getUserMedia(){ prompts++; throw Error("Unexpected request"); }}},
+    AudioContext:class { state = "running"; async resume() {} async close() {} },
+  };
+  for (const [key,value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(() => old ? Object.defineProperty(globalThis,key,old) : Reflect.deleteProperty(globalThis,key));
+  }
+  const voice = new ProximityVoice(room);
+  t.after(() => voice.leave());
+  await voice.join();
+  assert.equal(voice.snapshot().status,"policy-blocked");
+  await voice.listen();
+  voice.allow("a",true);
+  voice.update(here,new Map([["a",here]]));
+  voice.setMode("open");
+  voice.hold(true);
+  assert.equal(voice.snapshot().status,"listening");
+  assert.equal(voice.snapshot().peers[0].state,"waiting");
+  assert.equal(voice.snapshot().transmitting,false);
+  assert.equal(voice.snapshot().mode,"mute");
+  assert.equal(prompts,0);
+  host.dispatchEvent(new Event("pagehide"));
+  assert.equal(voice.snapshot().status,"interrupted");
+  assert.deepEqual(voice.snapshot().peers,[]);
+});

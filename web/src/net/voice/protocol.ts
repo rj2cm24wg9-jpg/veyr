@@ -36,7 +36,7 @@ export function valid(e: unknown, self: string): e is Signal {
 }
 
 // Structural ports. Neither engine nor browser types cross this boundary.
-export type Status = "policy-blocked" | "no-input" | "device-busy" | "off" | "requesting" | "ready" | "unsupported" | "denied" | "unavailable" | "interrupted";
+export type Status = "listening" | "policy-blocked" | "no-input" | "device-busy" | "off" | "requesting" | "ready" | "unsupported" | "denied" | "unavailable" | "interrupted";
 export interface Transport {
   readonly cid: string;
   readonly status: "connecting" | "connected" | "closed";
@@ -49,6 +49,7 @@ export type VoiceState = {
 };
 export interface VoicePort {
   join(): Promise<void>;
+  listen?(): Promise<void>;
   setMode(mode: Mode): void;
   hold(down: boolean): void;
   allow(cid: string, yes: boolean): void;

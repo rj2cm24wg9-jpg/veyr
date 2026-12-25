@@ -4,6 +4,8 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { ModelTemplate } from "../engine/models";
 import { lightByTheWorld } from "../look/selflit.ts";
+import { again } from "../engine/again.ts";
+import { decoderReady } from "../engine/ktx2.ts";
 
 /**
  * Artwork handover, mobs: the nine Gobkit bodies (CC0). Rigged, with their own clips (Idle, Walk, Run, Attack, Hit, Death,
@@ -45,28 +47,29 @@ export const isGobkit = isGob;
 
 const cache = new Map<string, ModelTemplate>();
 const pending = new Map<string, Promise<ModelTemplate>>();
-let loader: GLTFLoader | null = null;
+let loader: Promise<GLTFLoader> | null = null;
 
-function shared(): GLTFLoader {
+function shared(): Promise<GLTFLoader> {
   if (loader) return loader;
   // capability probe only: which compressed formats this GPU takes. The context is released straight away.
   const canvas = document.createElement("canvas");
   const probe = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "low-power" });
-  const ktx2 = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(1).detectSupport(probe);
+  const ktx2 = decoderReady(new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(1).detectSupport(probe));
   probe.forceContextLoss();
   probe.dispose();
-  loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
-  return loader;
+  return (loader = ktx2.then((k) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(k)).catch((e) => {
+    loader = null; // the next body asks again
+    throw e;
+  }));
 }
 
 export const gobkitReady = (url: string) => cache.get(url);
 
-/** A Gobkit body as a ModelTemplate (cloned per actor by ModelActor). Kept for the session: nine small files. */
+/** A Gobkit body as a ModelTemplate (cloned per actor by ModelActor). Kept for the session. Its wearer shows a stand-in until it comes, so it is asked for patiently. */
 export function loadGobkit(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);
   if (hit) return hit;
-  const p = shared()
-    .loadAsync(url)
+  const p = again(() => shared().then((l) => l.loadAsync(url)))
     .then((g) => {
       lightByTheWorld(g.scene);
       g.scene.traverse((o) => {

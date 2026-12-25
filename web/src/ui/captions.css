@@ -117,9 +117,31 @@
   #root .vm-caption:not(:last-child) { display: none; }
 }
 
+/* on a television (xbox.css) the HUD is one 600 px tall layout, where vw means nothing. Low in the middle, between the cards on
+   the left and the buttons on the right: over the plaque or the prompt, and over a message only if a prompt is under that */
+:where(html[data-platform="xbox"]) #root .vm-captions {
+  --fs: 21px;
+  --wide: min(410px, 100% - 2 * var(--sal) - 402px);
+  top: auto;
+  bottom: calc(100px + var(--sab));
+  left: max(50%, var(--sal) + 296px + var(--wide) / 2);
+  width: var(--wide);
+}
+:where(html[data-platform="xbox"]) #root .vm-caption.is-boss { font-size: inherit; }
+:where(html[data-platform="xbox"]) #root:where(:has(.vm-guard-read)) .vm-captions { bottom: calc(12% + 66px); }
+:where(html[data-platform="xbox"]) #root:where(:has(.vm-prompt)) .vm-captions { bottom: calc(186px + var(--sab)); }
+:where(html[data-platform="xbox"]) #root:where(:has(.vm-prompt):has(.vm-guard-read)) .vm-captions { bottom: calc(max(12%, 170px) + 66px); }
+:where(html[data-platform="xbox"]:has(.vm-dawn-won)) #root .vm-captions { bottom: calc(31% + 20px); }
+:where(html[data-platform="xbox"]) #root:where(:has(.vm-toast, .vm-banner)) .vm-captions { --most: 21px; }
+:where(html[data-platform="xbox"]) #root:where(:has(.vm-prompt):has(.vm-toast)) .vm-captions { bottom: calc(304px + var(--sab)); }
+:where(html[data-platform="xbox"]) #root:where(:has(.vm-builder)) .vm-captions { bottom: calc(14px + var(--sab)); }
+html[data-platform="xbox"] #root:has(.vm-prompt, .vm-toast, .vm-pad-layer, .vm-builder) .vm-caption:not(:last-child) { display: none; }
+
 /* lying dead: the last word, at the foot of the screen, clear of the card */
 #root:where(:has(.vm-dead)) .vm-captions { top: auto; bottom: calc(6px + var(--sab)); left: 50%; width: calc(100vw - 32px); z-index: 31; }
 #root:has(.vm-dead) .vm-caption:not(:last-child) { display: none; }
+/* on a television it is as tall as the screen: beside it */
+:where(html[data-platform="xbox"]) #root:where(:has(.vm-dead)) .vm-captions { --most: 19px; --wide: min(260px, 50% - 252px - var(--sal)); left: calc(50% + 242px + var(--wide) / 2); width: var(--wide); bottom: 50%; translate: 0 50%; }
 /* a phone on its side is hardly taller than the card: keep off its button at least */
 @media (max-height: 460px) {
   #root:where(:has(.vm-dead)) .vm-captions { --most: 17px; bottom: calc(1px + var(--sab)); }

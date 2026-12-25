@@ -28,6 +28,8 @@ class Village implements Stage {
   release(id: string) { this.held.delete(id); }
   speak(id: string, text: string) { this.said.push(`${id}: ${text}`); return this.seconds; }
   hush() { this.hushed++; }
+  coming: string[] = [];
+  soon(lines: Scene["lines"]) { for (const [, text] of lines) if (!this.coming.includes(text)) this.coming.push(text); }
   /** walk everyone who has been sent somewhere */
   walk(dt: number) {
     for (const [id, p] of this.people) {
@@ -62,13 +64,14 @@ describe("a scene", () => {
     assert.deepEqual(heard, ["two"]);
     assert.deepEqual(started, ["two"]);
     assert.equal(v.held.size, 0);
-    assert.equal(b.playing, "");
+    assert.equal(b.state.on, "rest");
   });
   it("fetches somebody who is across the village before it starts", () => {
     const b = new Banter([TWO], [], stream());
     const v = new Village({ a: { x: 0, z: 0 }, b: { x: 18, z: 0 } });
     run(b, v, 18);
     assert.deepEqual(v.said, [], "still on the way");
+    assert.deepEqual(v.coming, ["One.", "Two.", "Three."], "and the first words can be made ready");
     assert.equal(b.state.on, "walk");
     run(b, v, 30);
     assert.equal(v.said.length, 3);
@@ -108,7 +111,7 @@ describe("it stops", () => {
     const b = new Banter([TWO], [], stream());
     const v = new Village({ a: { x: 0, z: 0 }, b: { x: 2, z: 0 } });
     while (v.said.length < 2) run(b, v, 0.1);
-    assert.equal(b.playing, "two");
+    assert.deepEqual([b.state.on, b.state.scene], ["talk", "two"]);
     return { b, v };
   };
   it("when you speak to one of them", () => {
@@ -130,7 +133,7 @@ describe("it stops", () => {
     b.stop(v);
     b.stop(v);
     assert.equal(v.hushed, 1);
-    assert.equal(b.playing, "");
+    assert.equal(b.state.on, "rest");
   });
 });
 
@@ -162,6 +165,16 @@ describe("choosing", () => {
     w.people.get("a")!.free = false;
     run(busy, w, 60);
     assert.deepEqual(w.said, []);
+  });
+  it("is not begun by people who are still too far from you to be waited for, however near the place is", () => {
+    const b = new Banter([TWO], [], stream()), told: string[] = [];
+    b.onStart = (id) => told.push(id);
+    const v = new Village({ a: { x: 0, z: -24 }, b: { x: 28, z: 0 } });
+    run(b, v, 30);
+    assert.deepEqual([told, b.state.on], [[], "rest"], "or your friends would be told of a talk that is dropped at once");
+    v.people.get("a")!.z = -18;
+    run(b, v, 5);
+    assert.deepEqual([told, b.state.on], [["two"], "walk"]);
   });
   it("does not ask somebody over who could not get there in time", () => {
     const b = new Banter([TWO], [], stream()), v = near();

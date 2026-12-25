@@ -40,4 +40,6 @@ test("a phone's quest cards open for each new step and then fold; larger screens
 test("a quest card folds for the subtitles on the very screens where they need its room", () => {
   const tight = /const TIGHT = "([^"]+)"/.exec(read("./useFold.ts"))?.[1];
   assert.ok(tight && read("./captions.css").includes(`@media ${tight} {`));
+  // and until they are done there is nothing to tap: a tap that could not open it was kept, and opened it for good afterwards
+  assert.match(read("./useFold.ts"), /return \{ phone: phone && !talking, /);
 });

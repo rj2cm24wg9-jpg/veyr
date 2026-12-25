@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { lineKey, plain } from "../../web/src/voice/key.ts";
 import { clipFile } from "../../web/src/voice/pack.ts";
 import { allLines } from "./lines.mjs";
-import { CAST, args, at, count, hashOf, readManifest, readRetired, recorded, stop, writeManifest } from "./shared.mjs";
+import { CAST, args, at, count, hashOf, readManifest, readRetired, recorded, spoiled, stop, writeManifest } from "./shared.mjs";
 
 const RATE = 48000, STEP = RATE / 100;
 /** silence kept before the first sound and after the last, in seconds, and the fades within it */
@@ -149,7 +149,7 @@ try {
     const take = fetchTake(takes[key]);
     if (!take?.length) { wrong.push(`${key}: the take could not be fetched: ${text}`); continue; }
     const hash = hashOf({ text, prompt, voice_id, model, settings }), source = createHash("sha256").update(take).digest("hex");
-    if (had?.hash === hash && had.source === source && had.files.every((f) => existsSync(at(`web/public/${f}`)))) { same++; continue; }
+    if (had?.hash === hash && had.source === source && !spoiled(had).length) { same++; continue; }
     const original = join(temp, key);
     writeFileSync(original, take);
     const x = decode(original, RUMBLE);

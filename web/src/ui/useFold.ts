@@ -13,7 +13,8 @@ export const NEWS_MS = 6_000;
  * Quest cards on a phone: `news` (the step in hand) opens the card for a few seconds, then it folds to
  * its title so the world has the screen. A tap opens or folds it. `phone` is false on larger screens,
  * where a card stays as it was. A card that `yields` lies where the subtitles do on all but tall phones:
- * there it is folded while people talk, and its few seconds begin when they are done.
+ * there it is folded while people talk, with nothing to tap (`phone` is false for as long), and its few
+ * seconds begin when they are done.
  */
 export function useFold(news: string | null, query = PHONE, yields = true) {
   const phone = useMedia(query), tight = useMedia(TIGHT) && yields;
@@ -34,5 +35,5 @@ export function useFold(news: string | null, query = PHONE, yields = true) {
   useEffect(() => {
     if (!kept) unread.current = false;
   }, [kept]);
-  return { phone, open: !phone || open, toggle: () => setOpen(!open) };
+  return { phone: phone && !talking, open: !phone || open, toggle: () => setOpen(!open) };
 }

@@ -37,6 +37,13 @@ test("volume sliders carry their label as accessible name", () => {
   );
 });
 
+test("speech has a volume only when there is something for it to turn down", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Nobody is recorded yet: a "Voices" slider would move and change nothing. A boss is read out by the device until he is.
+  assert.match(app, /const SILENT: Partial<Record<keyof Hud\["vol"\], boolean>> = \{ voice: !RECORDED\.voice, boss: !RECORDED\.boss && !\("speechSynthesis" in window\) \};/);
+  assert.ok(app.includes(".filter((k) => !SILENT[k]).map((k) => {"));
+});
+
 test("graphics quality options are keyed by the Quality union", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(

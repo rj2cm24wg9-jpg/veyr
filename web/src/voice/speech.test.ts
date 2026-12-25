@@ -43,19 +43,23 @@ class Sound {
 const desk = (s: Sound) => ({ ctx: s, out: node(), room: node(), amb: s.createGain(), mus: s.createGain(), rec: s.createGain() }) as unknown as Desk & { amb: { gain: { value: number } }; mus: { gain: { value: number } }; rec: { gain: { value: number } } };
 
 const saved: Record<string, PropertyDescriptor | undefined> = {};
+const put = (name: string, value: unknown) => {
+  if (!(name in saved)) saved[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+};
 let fetched: string[] = [];
 beforeEach(() => {
   fetched = [];
-  const put = (name: string, value: unknown) => {
-    saved[name] = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-  };
   put("document", { createElement: () => ({ canPlayType: () => "probably" }), querySelector: () => null });
   put("fetch", async (url: string) => { fetched.push(url); return { ok: true, arrayBuffer: async () => new TextEncoder().encode(url).buffer }; });
 });
 afterEach(() => {
   captions.wipe();
-  for (const [name, d] of Object.entries(saved)) d ? Object.defineProperty(globalThis, name, d) : delete (globalThis as Record<string, unknown>)[name];
+  for (const [name, d] of Object.entries(saved)) {
+    if (d) Object.defineProperty(globalThis, name, d);
+    else delete (globalThis as Record<string, unknown>)[name];
+    delete saved[name];
+  }
 });
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -76,7 +80,7 @@ class Game implements Host {
   sound = new Sound();
   speech: Desk | null = desk(this.sound);
   muted = false;
-  volume = { voice: 0.8, boss: 0.9 };
+  volume = { master: 1, voice: 0.8, boss: 0.9 };
   me = { x: 1, z: 1 };
   mara = person("mara", "Mara", 0, 0);
   corrin = person("corrin", "Corrin", 2, 0);
@@ -167,6 +171,16 @@ describe("the talk panel", () => {
     await run(s, 0.1);
     assert.equal(g.sound.sources.length, 2);
   });
+  it("leaves the music alone for a voice that never comes, and does not wait for it for ever", async () => {
+    const g = new Game(), s = start(g), d = g.speech as ReturnType<typeof desk>, limits: unknown[] = [];
+    g.foe = { x: 5, y: 0, z: 5, def: { id: "bram" } };
+    globalThis.fetch = (async (_: string, o?: RequestInit) => { limits.push(o?.signal); throw new TypeError("offline"); }) as typeof fetch;
+    g.say("Mara", "Well?");
+    s.boss("The roots answer.");
+    await run(s, 0.5);
+    assert.deepEqual([d.mus.gain.value, d.rec.gain.value, g.sound.sources.length], [1, 1, 0]);
+    assert.ok(limits.length && limits.every((l) => l instanceof AbortSignal), "a request that has gone quiet would hold up all the others");
+  });
   it("only reads what nobody has recorded, for about as long as it takes to say", async () => {
     const g = new Game(), s = start(g), words = "Not a word of this has been recorded, as it happens.";
     g.say("Mara", words);
@@ -221,6 +235,12 @@ describe("greetings, goodbyes and the crowd", () => {
     g.shouts = [["stall-sweeper", 4, 1.7, 4, "Morning."], ["nobody we know", 5, 1.7, 5, "Morning."]];
     await run(s, 0.5);
     assert.deepEqual(g.sound.played, ["mara", "crowd_f1"]);
+    // still up over her head when a short talk is over: that is the same greeting
+    g.say("Mara", "Well?");
+    await run(s, 0.5);
+    g.close();
+    await run(s, 0.5);
+    assert.deepEqual(g.sound.played, ["mara", "crowd_f1", "mara"]);
   });
   it("a goodbye follows you out of a talk, and not every time", async () => {
     const g = new Game(), s = start(g, { rand: () => 0.1 });
@@ -249,6 +269,25 @@ describe("a boss", () => {
     assert.equal(d.rec.gain.value, LEAN.boss.rec);
     assert.equal(s.boss("Kneel."), 0);
   });
+  it("has his lines read by the device until they are recorded, as loud as the sliders say and not while muted", async () => {
+    const g = new Game(), s = start(g), read: [string, number][] = [];
+    let hushed = 0;
+    put("SpeechSynthesisUtterance", class { text: string; volume = 1; constructor(text: string) { this.text = text; } });
+    put("speechSynthesis", { speak: (u: { text: string; volume: number }) => void read.push([u.text, Math.round(u.volume * 100) / 100]), cancel: () => void hushed++ });
+    g.foe = { x: 5, y: 0, z: 5, def: { id: "bram" } };
+    g.volume = { master: 0.5, voice: 1, boss: 1 };
+    s.boss("Kneel.");
+    s.boss("The roots answer.");
+    assert.deepEqual(read, [["Kneel.", 0.5]], "and never one that is");
+    g.muted = true;
+    s.boss("Kneel.");
+    g.muted = false;
+    g.volume.boss = 0;
+    s.boss("Kneel.");
+    assert.equal(read.length, 1);
+    s.end();
+    assert.equal(hushed, 1, "nor does it go on over the title");
+  });
 });
 
 describe("people talking among themselves", () => {
@@ -267,6 +306,43 @@ describe("people talking among themselves", () => {
     await run(s, 25, () => { for (const c of captions.snapshot()) if (shown.at(-1) !== `${c.name}: ${c.text}`) shown.push(`${c.name}: ${c.text}`); });
     assert.deepEqual(shown, ["Mara: One.", "Corrin: Two.", "Mara: Three."]);
     assert.equal(captions.snapshot().length, 0);
+  });
+  it("keep their line while you look in your bag, and it can be read when you are back", async () => {
+    const g = new Game(), s = start(g, { scenes: [CHAT] }), texts = () => captions.snapshot().map((c) => c.text);
+    g.seen = false;
+    while (!texts().length) await run(s, 0.1);
+    g.mode = "bag";
+    await run(s, 5);
+    assert.deepEqual(texts(), [], "not over the bag");
+    g.mode = "play";
+    await run(s, 0.6);
+    assert.deepEqual(texts(), ["One."]);
+  });
+  it("have their words fetched while they walk over, and on a slow line are read sooner than talk over each other", async () => {
+    const g = new Game(), s = start(g, { scenes: [CHAT] });
+    let t = 0;
+    const coming: { at: number; come: () => void }[] = [], step = () => { t += 0.1; for (const c of coming) if (t >= c.at) c.come(); };
+    globalThis.fetch = ((url: string) => new Promise((ok) => {
+      fetched.push(url);
+      coming.push({ at: t + 1.2, come: () => ok({ ok: true, arrayBuffer: async () => new TextEncoder().encode(url).buffer } as Response) });
+    })) as typeof fetch;
+    while (s.state.banter.on === "rest") await run(s, 0.1, step);
+    assert.equal(fetched.length, 3, "before anybody has said a word");
+    await run(s, 25, step);
+    assert.deepEqual(g.heard, ["chat"]);
+    assert.deepEqual(g.sound.played, ["corrin", "mara"], "the first came while the next would have been talking");
+  });
+  it("break off to answer you, and the answer is heard", async () => {
+    const g = new Game(), s = start(g, { scenes: [CHAT] });
+    g.say("Mara", "Well?");
+    await run(s, 0.3); // so it is there at once the next time
+    g.close();
+    while (s.state.banter.line < 0) await run(s, 0.1);
+    assert.deepEqual(s.state.live, ["mara"], "it is she who is talking");
+    g.say("Mara", "Well?");
+    await run(s, 0.2);
+    assert.deepEqual(s.state.live, ["mara"]);
+    assert.equal(g.sound.sources.at(-1)!.stopped, false);
   });
   it("stay at the foot of the screen until the line is over, and go back over their heads with the next", async () => {
     const g = new Game(), s = start(g, { scenes: [CHAT] }), shown = new Set<string>();

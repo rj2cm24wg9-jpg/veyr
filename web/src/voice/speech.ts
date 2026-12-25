@@ -39,7 +39,7 @@ export interface Person extends Vec3 {
 
 /** What speech sees of the game. All of it is read afresh, none of it is kept. */
 export interface Host {
-  readonly audio: { readonly speech: Desk | null; readonly muted: boolean; readonly volume: Readonly<Record<Channel, number>>; tells: ((what: Telling) => void) | null };
+  readonly audio: { readonly speech: Desk | null; readonly muted: boolean; readonly volume: Readonly<Record<Channel | "master", number>>; tells: ((what: Telling) => void) | null };
   readonly me: Spot;
   readonly people: readonly Person[];
   readonly zone: string;
@@ -66,8 +66,10 @@ export interface Host {
 
 /** A boss line comes with its words alone: whoever is fought here is asked first, then the rest. */
 const BOSSES = ["cookie", "bram", "boe", "finlay", "grave_king", "stevie", "narrator"];
-/** how late a recording may arrive and still be worth playing: an answer, a greeting in passing */
-const LATE = { talk: 1.5, bark: 0.8, boss: 1.2 };
+/** how late a recording may arrive and still be worth playing: an answer, a line among others (the next one would run into it), a greeting in passing */
+const LATE = { talk: 1.5, near: 0.3, bark: 0.8, boss: 1.2 };
+/** a request that has gone quiet is given up after this many ms: a few of them would hold up every other */
+const PATIENCE = 10_000;
 /** farewells: how often, and how long before the same person has another */
 const BYE_ODDS = 0.35, BYE_REST = 180, BYE_NEAR = 9;
 /** how long somebody's words may be out of sight before they are put at the foot of the screen */
@@ -75,6 +77,20 @@ const UNSEEN = 0.35;
 
 /** the words really in the talk panel: some are changed on their way there (ui/CapTalk.tsx), and the voice says what is read */
 const onScreen = () => document.querySelector(".vm-talk p[aria-label]")?.getAttribute("aria-label") ?? "";
+
+/** A boss nobody has recorded yet is read out by the device, where it has a voice, as he was before there were recordings. */
+function readOut(text: string, volume: number): void {
+  if (!(volume > 0)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.pitch = 0.55;
+    u.rate = 0.92;
+    u.volume = volume;
+    speechSynthesis.speak(u);
+  } catch {
+    // no voice on this device: the words are on the screen
+  }
+}
 
 interface Kit {
   desk: Desk;
@@ -89,7 +105,7 @@ function kitFor(desk: Desk): Kit {
   const exts = ["m4a"];
   if (probe.canPlayType('audio/ogg; codecs="opus"')) exts.unshift("opus");
   const decode = (d: ArrayBuffer) => new Promise<AudioBuffer>((ok, bad) => void desk.ctx.decodeAudioData(d, ok, bad)?.catch?.(() => {}));
-  return (shared = { desk, speaker: new Speaker(desk), clips: new Clips({ fetch: (u) => fetch(u), decode, now: () => performance.now() }, exts) });
+  return (shared = { desk, speaker: new Speaker(desk), clips: new Clips({ fetch: (u) => fetch(u, { signal: AbortSignal.timeout?.(PATIENCE) }), decode, now: () => performance.now() }, exts) });
 }
 
 export class Speech {
@@ -136,12 +152,12 @@ export class Speech {
   tick(dt: number): void {
     const h = this.host;
     this.t += dt;
-    this.ticks++;
     this.kit?.speaker.volumes(h.audio.volume);
-    this.talk(dt);
-    if (h.mode !== "talk") this.barks(dt);
+    // before anybody answers you: it may be one of these you are speaking to
     if (h.mode === "talk" || !h.calm || h.mode === "dead") this.banter.stop(this.stage);
     else if (h.mode === "play") this.banter.update(dt, this.stage, h.ctx());
+    this.talk(dt);
+    if (h.mode !== "talk") this.barks(dt);
     this.foot(dt);
     for (const [who, l] of this.live) {
       if (l.voice.ended) this.live.delete(who);
@@ -151,13 +167,13 @@ export class Speech {
     this.kit?.speaker.under(this.t < u.boss ? "boss" : this.t < u.talk ? "talk" : this.t < u.near ? "near" : "none");
   }
 
-  /** A boss speaks: how long the recording takes, or 0 when there is none and it is only read. */
+  /** A boss speaks: how long the recording takes, or 0 when there is none. */
   boss(text: string): number {
-    const b = this.host.boss();
-    const clip = this.kit && this.index.findAny(b ? [b.def.id, ...BOSSES] : BOSSES, text);
-    if (!clip) return 0;
-    this.play("boss", clip, b ?? { ...this.host.me, y: 0 }, 2.2, LATE.boss, () => true);
-    this.until.boss = this.t + clip.seconds;
+    const b = this.host.boss(), { muted, volume } = this.host.audio;
+    const clip = this.index.findAny(b ? [b.def.id, ...BOSSES] : BOSSES, text);
+    if (!clip && !muted) readOut(text, volume.master * volume.boss);
+    if (!clip || !this.kit) return 0;
+    this.play("boss", clip, b ?? { ...this.host.me, y: 0 }, 2.2, LATE.boss, () => true, "boss");
     return clip.seconds;
   }
 
@@ -174,6 +190,7 @@ export class Speech {
     if (this.partner) this.partner.quiet = false;
     for (const l of this.live.values()) l.voice.stop(0.1);
     this.live.clear();
+    globalThis.speechSynthesis?.cancel();
     shared?.clips.forget();
     shared?.speaker.under("none");
     captions.wipe();
@@ -197,13 +214,15 @@ export class Speech {
     return this.kit && this.index.find(who, text);
   }
 
-  /** Play it from where they stand, unless it comes too late or is no longer wanted by the time it does. */
-  private play(ch: Channel, clip: Clip, from: Vec3, up: number, late: number, wanted: () => boolean): void {
+  /** Play it from where they stand, unless it comes too late or is no longer wanted by the time it does. Only a voice that is really heard leans on the music. */
+  private play(ch: Channel, clip: Clip, from: Vec3, up: number, late: number, wanted: () => boolean, lean?: Exclude<Lean, "none">): void {
     const k = this.kit!, asked = this.t;
     const go = (b: AudioBuffer | null) => {
       if (!b || this.over || this.t - asked > late || !wanted()) return;
       const voice = k.speaker.say(ch, clip.who, b, mouth(from, up));
-      if (voice) this.live.set(clip.who, { voice, from, up });
+      if (!voice) return;
+      this.live.set(clip.who, { voice, from, up });
+      if (lean) this.until[lean] = this.t + clip.seconds;
     };
     const b = k.clips.ready(clip.file);
     if (b) go(b);
@@ -250,10 +269,7 @@ export class Speech {
     // the hands go with the words: about as long as they take to say
     this.gesture = clip ? clip.seconds : readingSeconds(words) * 0.75;
     if (!p) return;
-    if (clip) {
-      this.play("voice", clip, p, 1.5, LATE.talk, () => this.words === words);
-      this.until.talk = this.t + clip.seconds;
-    }
+    if (clip) this.play("voice", clip, p, 1.5, LATE.talk, () => this.words === words, "talk");
     this.want(p.def.id, this.host.queue.length ? this.host.queue.slice(0, 2) : this.answers());
   }
 
@@ -288,6 +304,7 @@ export class Speech {
 
   private barks(dt: number): void {
     const h = this.host, b = this.bye;
+    this.ticks++; // of being out and about: whoever was greeting you before a talk still is, after a short one
     if (b && this.t >= b.at) {
       this.bye = null;
       if (h.mode === "play" && !b.who.chat && b.who.talkT <= 0 && apart(b.who, h.me) < BYE_NEAR) b.who.call(b.text, readingSeconds(b.text));
@@ -363,14 +380,11 @@ export class Speech {
         // before it is played: a recording that is ready plays at once, and asks whether this is still the line
         this.drop();
         this.line = { who: p, text, until: this.t + seconds, unseen: 0, caption: 0 };
-        if (clip) {
-          this.play("voice", clip, p, 1.5, LATE.talk, () => this.line?.text === text);
-          this.until.near = this.t + clip.seconds;
-        }
-        // the next few of the scene, so that nobody waits for their own words
-        const x = this.scene(), i = this.banter.state.line;
-        for (const [who, t] of x?.lines.slice(i + 1, i + 4) ?? []) this.want(who, [t]);
+        if (clip) this.play("voice", clip, p, 1.5, LATE.near, () => this.line?.text === text, "near");
         return seconds;
+      },
+      soon: (lines) => {
+        for (const [who, text] of lines) this.want(who, [text]);
       },
       hush: () => {
         const l = this.line;
@@ -379,11 +393,6 @@ export class Speech {
         this.drop();
       },
     };
-  }
-
-  private scene(): Scene | undefined {
-    const id = this.banter.playing;
-    return id ? this.banter.scene(id) : undefined;
   }
 
   /** A sound that says something the eye may miss: a word for it as it begins, for whoever asked for them. */
@@ -402,11 +411,13 @@ export class Speech {
   private foot(dt: number): void {
     const l = this.line;
     if (!l) return;
-    if (this.t >= l.until) return this.drop();
     if (this.host.mode !== "play") {
+      // you are in a menu: they stand as they were, and so does what they were saying
+      l.until += dt;
       captions.clear(l.caption);
       l.unseen = l.caption = 0;
-    } else if (this.host.plate(l.who.def.id)) l.unseen = 0;
+    } else if (this.t >= l.until) this.drop();
+    else if (this.host.plate(l.who.def.id)) l.unseen = 0;
     else if ((l.unseen += dt) > UNSEEN && !l.caption) l.caption = captions.show("near", l.who.def.name, l.text, Math.max(1, l.until - this.t), performance.now());
   }
 }

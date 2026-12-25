@@ -151,6 +151,7 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Co
 import { DIALOGUES } from "./data/dialogues";
 import { FOLK } from "./data/folk/index";
 import { KNOWN, factOf, meeting, noticing, type Opening } from "./systems/dialogue/folk";
+import { optional } from "../optional";
 import { captions } from "../voice/captions";
 import type { Speech } from "../voice/speech";
 import { choose as chooseNode, show as showNode, startOf, type DialogueCtx, type Effect as TalkEffect, type Graph } from "./systems/dialogue/dialogue";
@@ -800,7 +801,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let speechDue = !BENCH;
   function loadSpeech() {
     speechDue = false;
-    import("../voice/speech")
+    optional(() => import("../voice/speech"))
       .then(({ Speech }) => {
         if (disposed) return;
         speech?.end();
@@ -826,7 +827,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .catch(() => setTimeout(() => (speechDue = true), 20000)); // no signal: ask again
   }
 
-  /** A boss line: the words on screen for everyone in this land, and the voice where it is recorded (voice/speech.ts). */
+  /** A boss line: the words on screen for everyone in this land, and a voice: his recording, or until there is one the device's (voice/speech.ts). */
   function speak(text: string, broadcast: boolean) {
     const b = zoneBoss()?.def;
     const spoken = speech?.boss(text) ?? 0;

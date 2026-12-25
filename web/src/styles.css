@@ -1727,11 +1727,15 @@ input {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 0 calc(16px + var(--sar)) calc(14px + var(--sab)) calc(16px + var(--sal));
+  padding: calc(8px + var(--sat)) calc(16px + var(--sar)) calc(14px + var(--sab)) calc(16px + var(--sal));
   background: linear-gradient(0deg, rgba(10, 8, 7, 0.55), transparent 50%);
 }
+/* never taller than the screen: who is speaking and what they say come first, and the rest scrolls */
 .vm-talk {
   width: min(720px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  touch-action: pan-y;
   padding: 12px 18px 10px;
   border-radius: var(--r-2xl);
   background: linear-gradient(180deg, rgba(40, 34, 28, 0.96), rgba(24, 20, 17, 0.96));
@@ -1779,10 +1783,15 @@ input {
   margin: 8px 0 6px;
 }
 .vm-replies .vm-reply {
-  justify-content: flex-start;
-  text-align: left;
+  text-align: center;
   min-height: 44px;
   white-space: normal;
+}
+/* a phone on its side: somebody who trades has answers and wares to show, so the answers go two to a line */
+@media (orientation: landscape) and (max-height: 460px) {
+  .vm-talk { padding-block: 8px 6px; }
+  .vm-trades + .vm-replies { display: grid; grid-template-columns: 1fr 1fr; }
+  .vm-trades .vm-mbtn { padding-inline: 8px; }
 }
 
 /* ------------------------------------------------ death, reward, ending */

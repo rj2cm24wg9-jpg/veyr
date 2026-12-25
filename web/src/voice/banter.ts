@@ -39,6 +39,8 @@ export interface Stage {
   /** stand facing `to`; `say` is what they are saying, or "" while they listen */
   hold(id: string, to: Spot, say: string): void;
   release(id: string): void;
+  /** these come next: have their recordings ready, so that nobody waits for their own words */
+  soon(lines: Scene["lines"]): void;
   /** the line begins: how many seconds it takes */
   speak(id: string, text: string): number;
   hush(): void;
@@ -81,16 +83,9 @@ export class Banter {
     this.s = { on: "rest", left: this.between(FIRST_REST) };
   }
 
-  /** Who is talking just now, and which scene it is; "" when nobody is. */
-  get playing(): string {
-    return this.s.on === "talk" ? this.s.scene.id : "";
-  }
   get state(): { on: State["on"]; scene: string; line: number; left: number } {
     const s = this.s;
     return { on: s.on, scene: s.on === "rest" ? "" : s.scene.id, line: s.on === "talk" ? s.line : -1, left: s.left };
-  }
-  scene(id: string): Scene | undefined {
-    return this.scenes.find((x) => x.id === id);
   }
 
   /** Another player here has just started this one: hear the same, if its people are about and it is as true for you. */
@@ -147,6 +142,7 @@ export class Banter {
     s.gap = false;
     const [who, text] = s.scene.lines[s.line];
     s.left = stage.speak(who, text);
+    stage.soon(s.scene.lines.slice(s.line + 1, s.line + 4));
     this.face(s, stage, text);
   }
 
@@ -162,20 +158,22 @@ export class Banter {
     return old[0] ?? null;
   }
 
-  /** Everyone in it is about, and the place is near enough to you to overhear. */
+  /** Everyone in it is about, the place is near enough to you to overhear, and one of them near enough not to be given up on at once. */
   private possible(x: Scene, stage: Stage): boolean {
     const bodies = x.cast.map((id) => stage.body(id));
     if (bodies.some((b) => !b?.free)) return false;
     const spots = x.at ? x.cast.map((id, i) => place(x.at![i], (n) => stage.stop(id, n))) : (bodies as Spot[]);
     if (spots.some((p) => !p)) return false;
     if (x.at ? !bodies.every((b, i) => canCome(b!, spots[i]!, b!.pace)) : !close(spots as Spot[])) return false;
-    return Math.min(...(spots as Spot[]).map((p) => apart(p, stage.me))) < START;
+    const within = (at: readonly (Spot | null | undefined)[], reach: number) => at.some((p) => apart(p!, stage.me) < reach);
+    return within(spots, START) && within(bodies, LOSE);
   }
 
   private begin(x: Scene, stage: Stage, tell: boolean): void {
     this.cued.left = 0;
     this.s = { on: "walk", scene: x, left: WALK };
     if (tell) this.onStart(x.id);
+    stage.soon(x.lines.slice(0, 3));
     this.gather(x, stage);
   }
 

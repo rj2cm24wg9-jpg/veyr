@@ -25,7 +25,7 @@ The pages can change. What counts for a recording is what applied on the day it 
 
 ## What the owner has to confirm
 
-`"licence"` in a voice's entry in `tools/voice/cast.json` is copied into the register as the right to deliver in a browser. It is to read `confirmed` only once the owner has confirmed these for that voice, and until then the asset gate refuses its recordings:
+`"licence"` in a voice's entry in `tools/voice/cast.json` is copied into the register, whenever `tools/voice/build.mjs` is run, as the right to deliver in a browser. It is to read `confirmed` only once the owner has confirmed these for that voice, and until then the asset gate refuses its recordings:
 
 1. The account was on a paid plan that includes commercial use on the day of recording. A receipt or a screenshot of the subscription page is evidence; keep it outside this repository and note its date here.
 2. For a library voice: that its own page sets no condition that a browser game would break, and whether it has a notice period.

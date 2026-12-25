@@ -1,8 +1,9 @@
 # How Veyrmarch speaks
 
-Everybody in the game speaks from recordings made beforehand. The game never makes a voice itself and never calls a
-service: it looks a line up by who says it and the words (`web/src/voice/key.ts`), and plays the file if there is one. A
-line without a recording is simply read, so words can change at any time and nothing breaks.
+Everybody in the game speaks from recordings made beforehand. The game never calls a service: it looks a line up by who
+says it and the words (`web/src/voice/key.ts`), and plays the file if there is one. A line without a recording is simply
+read, so words can change at any time and nothing breaks. Until a boss has been recorded his lines are read out by the
+player's own device, where it has a voice, as they were before there were recordings (`readOut` in `web/src/voice/speech.ts`).
 
 Everything here is generated from data and held together by one test (`web/src/voice/pack.test.ts`).
 
@@ -16,12 +17,13 @@ Everything here is generated from data and held together by one test (`web/src/v
 | `plan.mjs` | what has to be recorded now, what it would cost, and the batches to record it from |
 | `ingest.mjs` | takes the finished takes in: cuts, levels and encodes them, and writes the manifest |
 | `manifest.json` | every recording and everything about it (written by the tools; the source of the next two) |
-| `build.mjs` | writes the list the game reads (`web/src/voice/pack.gen.ts`) and the rights register (`Docs/audio/VOICE_REGISTER.csv`) |
+| `build.mjs` | writes the list the game reads (`web/src/voice/pack.gen.ts`), which volumes Settings has a use for (`recorded.gen.ts`, beside it) and the rights register (`Docs/audio/VOICE_REGISTER.csv`) |
 | `listen.py` | optional: hears the recordings back and lists the ones that say something else |
 | `retired.json` | the last number of every recording that was dropped: if its line comes back, the next take goes on from there, so no name is ever used twice |
 | `originals/` | the takes as they came. Ignored by git: keep them somewhere safe yourself |
 
-Run everything from the root of the repository. It needs Node 22, `ffmpeg` and `curl`, and nothing has to be installed.
+Run everything from the root of the repository. It needs Node 22, `ffmpeg` and `curl`, and `npm ci` once in `web/`: the
+lines are read out of the game's own modules.
 
 ```sh
 alias voice='node --experimental-strip-types --no-warnings'
@@ -52,7 +54,8 @@ in place of the word (`/ˈkɒrɪn/`), exactly as it stands under `pronunciation`
    voice is chosen by. `"voice": null` until then, and every tool says "not cast" and carries on.
 3. Cast them with the owner: `"voice": {"id", "name", "source", "licence"}`. `source` says where the voice is from (the
    voice library, or designed for this game). `licence` is `confirmed` once the owner has confirmed what
-   `Docs/audio/RIGHTS_ELEVENLABS_VOICE.md` asks; with any other word there, the asset gate keeps the recordings out.
+   `Docs/audio/RIGHTS_ELEVENLABS_VOICE.md` asks; with any other word there, the asset gate keeps the recordings out. It can
+   be confirmed, or taken back, after recording: run `build.mjs`, which carries the word into the register.
 4. `tag` stays `""` unless the voice loses its accent: then it is one direction (`"[Welsh accent]"`) put before every line.
    `stability` and `similarity` go from 0 to 1. Changing any of these means recording that person again.
 

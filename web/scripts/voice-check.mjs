@@ -35,13 +35,17 @@ const until = async (fn, ms = 60000) => {
   for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(120)) { const v = await fn(); if (v) return v; }
   return null;
 };
-/** a picture of a frame that has really been drawn */
-const snap = async (name) => {
+/** A picture of a frame that has really been drawn. Drawing it takes longer than a line does, so `words` waits for the next one, and it is taken again if they were gone by then. */
+const snap = async (name, words) => {
   if (!shots) return;
   await V("renderMin", 1);
   await h.settle(3);
-  await page.screenshot({ path: join(shots, `${width}x${height}-${name}.png`) });
   await V("renderMin", LIGHT);
+  for (let i = 0; i < 4; i++) {
+    const said = words && (await until(words, 20000));
+    await page.screenshot({ path: join(shots, `${width}x${height}-${name}.png`) });
+    if (!said || said === (await words())) break;
+  }
 };
 /** everything said until there is something to answer, or it is over */
 const hear = async () => {
@@ -93,6 +97,18 @@ try {
     check(await leave(), `${who} lets you walk away`);
   }
   check(new Set(Object.values(met)).size === 12, "twelve people, each with something of their own to say", met);
+  // the trader has the most to show at once: four answers and his wares, under his name and his words
+  await talk("corrin", /honest/);
+  await leave();
+  await talk("corrin");
+  await until(() => page.evaluate(() => /Choose/.test(document.querySelector(".vm-talk-more")?.textContent ?? "")), 10000);
+  const panel = await page.evaluate(() => {
+    const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
+    return { screen: innerHeight, panel: box(".vm-talk"), name: box(".vm-talk-name"), answers: document.querySelectorAll(".vm-reply").length };
+  });
+  check(panel.answers === 4 && panel.panel[0] >= 0 && panel.panel[1] <= panel.screen, "Corrin's name, his words and his answers are all on the screen", panel);
+  await snap("trader");
+  await leave();
 
   // ---------------------------------------------------------------- the goat
   await talk("v1", /keep an eye out/);
@@ -145,16 +161,18 @@ try {
   // theirs, and not the good morning of somebody passing by
   const SWORD = /worst sword|You made it|difficult week|another like it|asking for it|Four crowns|robbery|third time/;
   // on a phone held upright their heads are behind the HUD more often than not, and then the words are at the foot already
-  const over = await until(() => page.evaluate(([re, upright]) => {
+  const overhead = () => page.evaluate(([re, upright]) => {
     const heads = [...document.querySelectorAll(".vm-npc")].filter((e) => +e.style.opacity > 0.9).map((e) => e.querySelector("p").textContent);
     return [...heads, ...(upright ? [...document.querySelectorAll(".vm-caption")].map((e) => e.textContent) : [])].find((t) => new RegExp(re).test(t));
-  }, [SWORD.source, height > width]), 30000);
+  }, [SWORD.source, height > width]);
+  const over = await until(overhead, 30000);
   check(over, `their words are over their heads${height > width ? ", or below when the HUD is in the way" : ""}`, over);
-  await snap("overheard");
+  await snap("overheard", overhead);
   await V("aim", 2.4, 30); // turn your back on them
-  const foot = await until(() => page.evaluate(() => document.querySelector(".vm-captions .vm-caption")?.textContent), 30000);
+  const below = () => page.evaluate(() => document.querySelector(".vm-captions .vm-caption")?.textContent);
+  const foot = await until(below, 30000);
   check(/^(Mara|Corrin): /.test(foot ?? "") && SWORD.test(foot), "with your back turned they are read at the foot of the screen", foot);
-  await snap("subtitle");
+  await snap("subtitle", below);
   await V("teleport", 40, 40, "over");
   check(await until(async () => (await banter()).on === "rest", 10000), "they are left to it when you walk off");
 

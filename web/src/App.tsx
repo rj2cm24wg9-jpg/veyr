@@ -38,6 +38,7 @@ import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
 import { Captions, SubtitlesField } from "./ui/Captions";
+import { RECORDED } from "./voice/recorded.gen";
 import { CapTalk } from "./ui/CapTalk";
 import { FirstLoopOr } from "./ui/FirstLoop";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
@@ -304,6 +305,8 @@ function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo
 }
 
 const VOL_LABEL: Record<keyof Hud["vol"], string> = { master: "Master", voice: "Voices", boss: "Bosses", music: "Music", ambience: "Ambience", sfx: "Effects" };
+/** Speech has a volume once there is something to hear: a recording, or for a boss the device's own voice (voice/speech.ts). */
+const SILENT: Partial<Record<keyof Hud["vol"], boolean>> = { voice: !RECORDED.voice, boss: !RECORDED.boss && !("speechSynthesis" in window) };
 const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
 const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]> = { fov: ["Field of view", 1], sensitivity: ["Look speed", 5], bob: ["Head bob", 5] };
 
@@ -411,7 +414,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             Off
           </button>
         </div>
-        {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).map((k) => {
+        {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).filter((k) => !SILENT[k]).map((k) => {
           const name = VOL_LABEL[k];
           const pct = Math.round(vol[k] * 100);
           return (
@@ -1674,7 +1677,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
   const done = shown >= text.length;
   return (
     <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(text.length))}>
-      <div className="vm-talk" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(text.length))}>
+      <div className="vm-talk vm-scroll" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(text.length))}>
         {name && (
           <div className="vm-talk-name">
             {name}

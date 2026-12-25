@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { isOptional } from "./optional";
 import { applyFlags } from "./ui/flags";
 import { applyHudText } from "./ui/hudText";
 import "@fontsource/cinzel/latin-500.css";
@@ -15,6 +16,7 @@ import "./ui/phoneHud.css";
 // deployment has its own), so Play would wait on "Reaching the realm…" forever. Reload once to
 // pick up the current build; a second failure within a minute is shown as an error instead.
 window.addEventListener("vite:preloadError", (e) => {
+  if (isOptional()) return;
   try {
     const last = Number(sessionStorage.getItem("veyrmarch.reloaded") ?? 0);
     if (Date.now() - last < 60_000) return;

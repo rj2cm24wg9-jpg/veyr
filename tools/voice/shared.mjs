@@ -3,7 +3,7 @@
  * made from. How it all fits together is in README.md.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { lineKey, plain } from "../../web/src/voice/key.ts";
@@ -26,6 +26,8 @@ export function writeManifest(rows) {
   return sorted;
 }
 export const recorded = (rows) => new Map(rows.map((r) => [`${r.who}/${r.key}`, r]));
+/** The files of a recording that are missing, or not the size they were made: a copy that was cut short is silence in the game. */
+export const spoiled = (row) => row.files.filter((f, i) => statSync(at(`web/public/${f}`), { throwIfNoEntry: false })?.size !== row.bytes[i]);
 
 /** Lines that were dropped, and the last number a recording of theirs had: should one come back, its next take goes on from there. */
 export const readRetired = () => json("tools/voice/retired.json");

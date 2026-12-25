@@ -16,8 +16,8 @@ const root = new URL("../../../", import.meta.url);
 const tool = (name: string) => import(new URL(`tools/voice/${name}`, root).href);
 const { PEOPLE, allLines } = await tool("lines.mjs");
 const { check } = await tool("delivery.mjs");
-const { packOf, registerOf } = await tool("build.mjs");
-const { CAST, MODEL, hashOf, readDelivery, readManifest } = await tool("shared.mjs");
+const { heardOf, packOf, registerOf } = await tool("build.mjs");
+const { CAST, MODEL, hashOf, readDelivery, readManifest, spoiled } = await tool("shared.mjs");
 
 type Line = { who: string; key: string; text: string; where: string[]; channel: string; place: string };
 type Row = Line & { version: number; seconds: number; files: string[]; bytes: number[]; prompt: string; voice: { id: string }; model: string; settings: object; hash: string };
@@ -52,6 +52,7 @@ describe("the recordings", () => {
 
   it("agrees with the manifest: the pack, the register and what each take was made from", () => {
     assert.equal(read("web/src/voice/pack.gen.ts"), packOf(rows), "run tools/voice/build.mjs");
+    assert.equal(read("web/src/voice/recorded.gen.ts"), heardOf(rows), "run tools/voice/build.mjs");
     assert.equal(read("Docs/audio/VOICE_REGISTER.csv"), registerOf(rows), "run tools/voice/build.mjs");
     const index = new Index(PACK);
     assert.equal(index.size, rows.length);
@@ -60,6 +61,7 @@ describe("the recordings", () => {
       assert.deepEqual(r.files, [`${clip?.file.slice(1)}.opus`, `${clip?.file.slice(1)}.m4a`]);
       assert.ok(Math.abs(clip!.seconds - r.seconds) <= 0.051, `${r.files[0]} is ${r.seconds} s, and ${clip!.seconds} in the pack`);
       assert.equal(r.hash, hashOf({ ...r, voice_id: r.voice.id }), `${r.files[0]}: its words or its direction were changed by hand`);
+      assert.deepEqual(spoiled(r), [], "cut short: take it in again with tools/voice/ingest.mjs");
     }
   });
 

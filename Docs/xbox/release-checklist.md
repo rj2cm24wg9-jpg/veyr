@@ -67,6 +67,7 @@ Passing gates 1 to 6 means the package is well formed and starts on Windows. It 
 | 1 | 51780326472 | xbox-dev-shell `daf67276` | failure | APPX1618: logo PNGs were Git LFS pointers |
 | 4 | 51782499190 | eager-ritchie `77be8939` | cancelled | Signed artifact made; install step hit a PowerShell 7 module error; superseded by run 5 |
 | 5 | 51785429977 | eager-ritchie `d4ffea10` | failure | Contents check: `Properties\Default.rd.xml is missing` from the package; no artifact |
+| 6 | 51785871867 | eager-ritchie `8165b2c2` | success | All gates passed; uploaded to Ready to Install ([version info](versions/0.1.6.0.md)) |
 
 Run 4's artifact (0.1.4.0) passed the validator 24/24 and matched its digest. **It was not uploaded:** gate 1 failed,
 and the next commit changed a build setting it was made without.

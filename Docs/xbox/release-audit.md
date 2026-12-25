@@ -1,0 +1,57 @@
+# Release audit: is Ready to Install still what was recorded?
+
+Run it before installing, and after anything new goes into the folder. It only reads. It checks the file list, sizes,
+SHA-256, the certificate thumbprint and who can see the files. It does not check that the package works on an Xbox,
+and does not replace the gates in `release-checklist.md`.
+
+## The easy way: ask a Claude session with the Drive connector
+
+> Run the release audit in Docs/xbox/release-audit.md on Ready to Install. Read only: change nothing in Drive.
+
+The session lists the folder (every page), reads the sharing of the folder and each file, downloads each file, writes
+`listing.json`, and runs the command below. Keep `listing.json` and the downloads outside the repository.
+
+## On a computer (Node 22 or later)
+
+1. In Drive, download the **Ready to Install** folder and unzip it.
+2. From the repository:
+
+```bash
+node tools/xbox-release-audit/audit.mjs --record Docs/xbox/versions/0.1.6.0.md --files "PATH/TO/Ready to Install"
+```
+
+This checks the files but cannot see sharing, so it ends **INCOMPLETE**. Then check sharing by hand (below).
+
+## From the iPhone only
+
+The files cannot be hashed there, so this is a partial check, not a pass:
+
+- [ ] The folder holds the files listed in the version record and `Version info <version>` (the blank template may be
+      there too). Nothing else, and no name twice
+- [ ] Each size matches the record (Drive rounds sizes, so this is approximate)
+
+## Sharing by hand
+
+In Drive, open **Share** on the folder and on **every** file: only you are listed, and general access is
+**Restricted**.
+
+## The result
+
+| Verdict | Exit code | Meaning | Do |
+| --- | --- | --- | --- |
+| **PASS** | 0 | Everything matches and is owner-only | Go on to the install |
+| **FAIL** | 1 | Something differs, is missing, extra or shared | Do not install. Follow the "What to do" line |
+| **INCOMPLETE** | 2 | Something could not be checked | Not a pass. Check the `??` lines |
+
+## `listing.json`
+
+```json
+{ "complete": true,
+  "folder": { "permissions": [ { "role": "owner", "type": "user", "emailAddress": "…" } ] },
+  "files": [ { "name": "…", "size": "123", "permissions": [ { "role": "owner", "type": "user" } ] } ] }
+```
+
+`complete` is true only when no further page of results remains. The permissions are as Drive returns them.
+`--owner you@example.com` also requires that the single owner is that account.
+
+Tests: `node --test tools/xbox-release-audit/audit.test.mjs`

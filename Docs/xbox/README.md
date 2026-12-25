@@ -89,6 +89,7 @@ And say, in words:
 | `controller.md` | Buttons |
 | `update-reinstall.md` | Before installing a second package, or uninstalling |
 | `troubleshooting.md` | Errors and problems |
+| `release-audit.md` | Checking the Drive folder against the version record |
 | `release-checklist.md` | Checks a package must pass, and recording results |
 
 ## About this package and the Drive folder

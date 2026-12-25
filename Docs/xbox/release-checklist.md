@@ -45,7 +45,7 @@ openssl x509 -inform der -in ship/*.cer -noout -fingerprint -sha1 -subject -endd
 1. Move whatever is in **Ready to Install** (except the blank template) to **Previous Versions**.
 2. Upload every file from `ship`, unchanged, plus the filled-in version info, named `Version info 0.1.N.0`.
 3. Change no sharing settings.
-4. Read the folder back: same file names and sizes.
+4. Run the release audit (`release-audit.md`) against the new version record. It must end **PASS**.
 
 ## Install verification (on the console)
 

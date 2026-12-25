@@ -16,6 +16,7 @@ import { LIGHT } from "../game/data/second-bell.ts";
 import { setFitting, setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsake } from "../game/world/loop-mark-spot";
 import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
+import { firstLoopActLabel } from "./firstLoopActLabel";
 import { firstLoopNeedLabel } from "./firstLoopNeedLabel";
 import { ToyLead } from "./ToyLead";
 import { SHORT_PHONE } from "./HudParts";
@@ -164,6 +165,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const light = Object.entries(LIGHT).map(([step, line]) => <span key={step} className="vm-lit-way" data-step={step}>{line}</span>);
   if (!card) return <>{children}{light}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
+  const actLabel = card.act ? firstLoopActLabel({ act: card.act, title: card.title, wear: spare?.name, equip: blade?.name }) : "";
   return (
     <>
     {morning && done && createPortal(<div className="vm-dawn-won" aria-hidden="true"><small>First dawn</small><b>Notice taken</b></div>, document.body)}
@@ -189,7 +191,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
         </div>
       )}
       {card.act && (
-        <button type="button" className="vm-loop-act" onClick={() => (card.act === "craft" ? onCraft() : card.act === "wear" ? spare && api.equip(spare.uid) : blade && api.equip(blade.uid))}>
+        <button type="button" className="vm-loop-act" aria-label={actLabel} title={actLabel} onClick={() => (card.act === "craft" ? onCraft() : card.act === "wear" ? spare && api.equip(spare.uid) : blade && api.equip(blade.uid))}>
           <Glyph name={card.act === "equip" ? "sword" : "bag"} size={20} />{card.act === "craft" ? "Open crafting" : card.act === "wear" ? "Put it on" : "Equip it"}
         </button>
       )}

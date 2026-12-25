@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import { RARITY_COLOR, type Rarity } from "../game/data/items";
 import type { Hud } from "../game/Game";
 import { GearCompare } from "./GearCompare";
+import { packSlotTitle } from "./packSlotTitle";
 
 export type PackItem = Hud["items"][number];
 export type PackTip = { uid: string; x: number; y: number } | null;
@@ -33,12 +34,13 @@ export function tipAt(el: HTMLElement, uid: string): PackTip {
   return { uid, x: r.right + 244 < innerWidth ? r.right + 8 : r.left - 240, y: Math.max(8, Math.min(innerHeight - 190, r.top)) };
 }
 
-/** The card beside a pocket: what it is, what it does, and how it stands against what is worn. */
+/** The card beside a pocket: what it is, what it does, and how it stands against what is worn. The title names the item, the count and any state. */
 export function ItemTip({ tip, items }: { tip: PackTip; items: PackItem[] }) {
   const it = tip && items.find((i) => i.uid === tip.uid);
   if (!it) return null;
+  const title = packSlotTitle(it);
   return (
-    <div className="vm-itemtip" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>
+    <div className="vm-itemtip" aria-hidden="true" title={title} style={{ left: tip.x, top: tip.y }}>
       <b style={{ color: RARITY_COLOR[it.rarity as Rarity] }}>{it.name}</b>
       <span className="vm-rarity"><Pips rarity={it.rarity} />{it.rarity} · tier {it.tier}{it.equipped ? " · equipped" : ""}</span>
       {it.dmg > 0 && <i><span>Damage</span>{it.dmg}</i>}

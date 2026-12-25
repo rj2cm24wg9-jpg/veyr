@@ -13,7 +13,7 @@ import { boardRead, markBoard, nextRead, capOf, castleOf, copperOf, dawnOf, bram
 import { Glyph, ItemIcon } from "./icons";
 import { needChip } from "./needChip";
 import { usePanelFocus } from "./usePanelFocus";
-import { noticeActionLabel } from "./noticeActionLabel";
+import { noticeActionLabel, noticeJournalLabel } from "./noticeActionLabel";
 import "./noticeboard.css";
 
 /**
@@ -133,6 +133,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   useEffect(() => { if (dressed) markBoard(capOf(who), "over"); }, [who, dressed]);
   useEffect(() => { if (beaten) markBoard(castleOf(who), "over"); }, [who, beaten]);
   useEffect(() => markBoard(who, nextRead(boardRead(who), hud.ember)), [who, hud.ember]);
+  const journalLabel = noticeJournalLabel();
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel wide vm-game-menu vm-nb" role="dialog" aria-modal="true" aria-label="Hearthfen noticeboard">
@@ -147,7 +148,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
         <ol className="vm-nb-list vm-scroll">
           {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={pick(n)} take={fresh && n.id === CASTLE_ID ? take : undefined} />)}
         </ol>
-        <button type="button" className="vm-mbtn vm-nb-journal" onClick={onJournal}>Open the Journal</button>
+        <button type="button" className="vm-mbtn vm-nb-journal" onClick={onJournal} title={journalLabel} aria-label={journalLabel}>Open the Journal</button>
       </div>
     </div>
   );
@@ -160,6 +161,9 @@ function Pinned({ n, onFollow, pick, take }: { n: Notice; onFollow: () => void; 
   useEffect(() => { if (take) at.current?.scrollIntoView({ block: "nearest" }); }, []);
   const live = n.state === "now" || n.begun || !!pick?.on;
   const step = n.steps.find((s) => s.state === "now");
+  const takeLabel = noticeActionLabel("take", n.title);
+  const showLabel = noticeActionLabel("show", n.title);
+  const putLabel = noticeActionLabel("put", n.title);
   return (
     <li ref={at} className={`vm-nb-note is-${n.state}${take ? " is-fresh" : ""}`} aria-current={n.state === "now" ? "step" : undefined}>
       <div className="vm-nb-top">
@@ -185,18 +189,18 @@ function Pinned({ n, onFollow, pick, take }: { n: Notice; onFollow: () => void; 
           ))}
         </ol>
       )}
-      {take && <button type="button" className="vm-mbtn vm-nb-take" onClick={take} aria-label={noticeActionLabel("take", n.title)}>Take this work</button>}
+      {take && <button type="button" className="vm-mbtn vm-nb-take" onClick={take} title={takeLabel} aria-label={takeLabel}>Take this work</button>}
       {!live && n.state !== "done" && step && <p className="vm-nb-go">{n.gate || `${step.text}. ${step.where}`}</p>}
       <div className="vm-nb-foot">
         <span>{n.giver}</span>
         <span>{n.pay}</span>
       </div>
       {pick && (pick.on
-        ? <span className="vm-nb-track">On your objective line<button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(false)} aria-label={noticeActionLabel("put", n.title)}>Put it back</button></span>
-        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(true)} aria-label={noticeActionLabel("show", n.title)}>Show on objective line</button>)}
+        ? <span className="vm-nb-track">On your objective line<button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(false)} title={putLabel} aria-label={putLabel}>Put it back</button></span>
+        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={() => pick.set(true)} title={showLabel} aria-label={showLabel}>Show on objective line</button>)}
       {live && n.taken && !pick && (n.tracked
         ? <span className="vm-nb-track">On your objective line</span>
-        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={onFollow} aria-label={noticeActionLabel("show", n.title)}>Show on objective line</button>)}
+        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={onFollow} title={showLabel} aria-label={showLabel}>Show on objective line</button>)}
     </li>
   );
 }

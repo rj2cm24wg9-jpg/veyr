@@ -803,6 +803,11 @@ export class Crowd {
     for (const m of this.members) if (m.job && m.hail > 0 && m.p.show) say(m.job.id, m.p.x, m.p.y + COSTUMES[m.batch].height * m.p.scale, m.p.z, m.said);
   }
 
+  /** Everyone out of doors, for what lies under their feet (engine/footshade.ts). */
+  eachShown(at: (x: number, y: number, z: number) => void) {
+    for (const { p } of this.members) if (p.show) at(p.x, p.y, p.z);
+  }
+
   /** for the browser checks: where everyone is, what they are doing and which stop they are on */
   roll() {
     return this.members.map((m) => ({ id: m.job?.id ?? "group", x: m.p.x, z: m.p.z, clip: m.p.clip, at: m.at, show: m.p.show, day: m.day, lamp: m.lamp ? [m.lamp.x, m.lamp.z] : null }));

@@ -53,6 +53,7 @@ import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { kitOf } from "./play/bosses/shift-kit";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
+import { FootShade } from "./engine/footshade";
 import { LootPop } from "./engine/lootpop";
 import { Lanes } from "./systems/combat/struck";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
@@ -730,6 +731,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const fireflies = createFireflies(quality === "low" ? 36 : 90, pxScale);
   scene.add(fireflies.points);
   scene.add(dust.points, sparks.points);
+  const footShade = new FootShade();
+  scene.add(footShade.mesh);
   const woodcutting = new Woodcutting({
     burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)),
     dropped: (at) => audio.thud({ ...nodeAt(at), vol: 0.5 }),
@@ -903,6 +906,36 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const field = world?.terrain.excavation?.field;
     return field?.near(x, z) ? field.floor(x, feet, z) : groundAt(x, z);
   }
+  /** Where nothing casts a shadow (Low), a soft dark patch lies under everybody near, so that they stand on the ground. */
+  const shadeFeet = (() => {
+    let level = 0;
+    const flat = () => level;
+    const under = (x: number, y: number, z: number, wide: number, long = wide, yaw = 0) => {
+      level = y; // on a step, a deck or a slab the ground below is not what they stand on
+      footShade.put(x, y, z, wide, Math.abs(y - groundAt(x, z)) < 0.3 ? groundAt : flat, long, yaw);
+    };
+    const body = (g: THREE.Object3D | undefined, wide = 0.5, long = wide) => { if (g?.visible) under(g.position.x, g.position.y, g.position.z, wide, long, g.rotation.y); };
+    const villager = (x: number, y: number, z: number) => under(x, y, z, 0.55);
+    const foe = (m: Mob) => {
+      const t = m.zone === P.zone && m.rig.group.visible && m.tread;
+      if (t) under(m.x, m.y, m.z, t[0], t[1], m.yaw);
+    };
+    return () => {
+      footShade.begin(camera.position.x, camera.position.z);
+      if (gfx.shadows <= 0 && world) {
+        if (riding && steed) body(steed.group, 0.5, 1.25);
+        else body(playerRig?.group);
+        if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone) body(r.rig.group);
+        const boss = zoneBoss(), hound = boss?.def.id === "boe";
+        if (boss && boss.st !== "dead") under(boss.x, boss.y, boss.z, 0.75, hound ? 1.3 : 0.75, boss.yaw);
+        mobs.forEach(foe);
+        boss?.adds.forEach(foe);
+        for (const n of npcs) if (n.zone === P.zone) body(n.rig.group);
+        crowds.get(P.zone)?.eachShown(villager);
+      }
+      footShade.end();
+    };
+  })();
   /** The surface under a point, by the same rule as the local player's own footsteps (AUDIO-02). */
   function surfaceAt(zone: ZoneId, x: number, z: number): "grass" | "dirt" | "stone" | "wood" {
     if (zone === "castle") return z > DUN.doorZ && z < DUN.galleryZ1 ? "wood" : "stone";
@@ -7709,6 +7742,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // labels must use this frame's camera, not the last render's
       camera.updateMatrixWorld();
+      shadeFeet();
       updateOverlay(rdt);
       codexTick(rdt);
       updateFinds(rdt);
@@ -9538,6 +9572,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       terrainPickups.dispose();
       homeView?.dispose();
       field.dispose();
+      footShade.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);

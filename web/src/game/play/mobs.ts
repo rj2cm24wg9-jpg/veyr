@@ -13,6 +13,8 @@ import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
+import { foeArm } from "./foe-arms";
+import { Lash } from "./lash";
 import { buildRabbit } from "./rabbit";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
@@ -729,39 +731,20 @@ function attach(parent: THREE.Object3D | undefined, mat: THREE.Material, parts: 
   return m;
 }
 
-/** A bullwhip in the hand: a short grip and a lash that curls forward, down and in on itself, so that it clears the floor however he stands. */
-function whip(): Part[] {
-  const out: Part[] = [C(0.028, 0.024, 0.32, 0, 0.06, 0, 0x2a1a10, 0, 0, 0, 6)];
-  let x = 0;
-  let y = 0.22;
-  let a = 0.15;
-  for (let i = 0; i < 12; i++) {
-    const len = 0.2 - i * 0.006;
-    const nx = x + Math.sin(a) * len;
-    const ny = y + Math.cos(a) * len;
-    const r = 0.018 - i * 0.0011;
-    out.push(C(r, r * 0.92, len + 0.02, (x + nx) / 2, (y + ny) / 2, 0, 0x4a3020, 0, 0, -a, 5));
-    x = nx;
-    y = ny;
-    a += 0.42 + i * 0.05;
-  }
-  return out;
-}
-
 /** Weapons, shields, helmets' plumes, tusks, jaws, weed: everything worn beyond the body. */
 function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
   const S = rig.sockets;
   const Bn = rig.bones;
   switch (kind) {
     case "bandit": {
-      S.gripR?.add(weaponModel(pick(["wpn_iron_sword", "wpn_iron_axe", "wpn_stone_knife", "cudgel"])));
+      S.gripR?.add(foeArm(pick(["wpn_iron_sword", "wpn_iron_axe", "wpn_stone_knife", "cudgel"])));
       // a scarf over the face and leather patches
       attach(Bn.head, mat, [B(0.17, 0.07, 0.05, 0, 0.045, 0.1, 0x5a2a22)]);
       attach(Bn.chest, mat, [B(0.08, 0.07, 0.02, 0.08, -0.02, 0.15, 0x7a5a3a, 0, 0, 0.3), B(0.06, 0.09, 0.02, -0.1, 0.1, 0.148, 0x4a3422, 0, 0, -0.2)]);
       break;
     }
     case "deserter": {
-      S.gripR?.add(weaponModel(pick(["wpn_iron_spear", "wpn_iron_mace", "wpn_iron_sword"])));
+      S.gripR?.add(foeArm(pick(["wpn_iron_spear", "wpn_iron_mace", "wpn_iron_sword"])));
       // a faded Kingdom tabard: slate cloth, a gold band, torn short
       attach(Bn.chest, mat, [B(0.27, 0.36, 0.02, 0, -0.02, 0.165, 0x3a4556), B(0.05, 0.36, 0.022, 0, -0.02, 0.168, 0xb08a3e), B(0.27, 0.32, 0.02, 0, -0.04, -0.16, 0x3a4556)]);
       attach(Bn.hips, mat, [B(0.25, 0.34, 0.02, 0, -0.2, 0.25, 0x344050, -0.08), B(0.05, 0.3, 0.022, 0, -0.18, 0.255, 0xa0803a, -0.08)]);
@@ -791,8 +774,7 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       break;
     }
     case "kennelmaster":
-      attach(S.gripR, mat, whip());
-      S.gripL?.add(weaponModel("wpn_iron_mace"));
+      S.gripL?.add(foeArm("wpn_iron_mace"));
       // a hound-hide mantle and an iron muzzle-mask
       attach(Bn.chest, mat, [E(0.3, 0.1, 0.2, 0, 0.2, -0.02, 0x221e1b), B(0.16, 0.06, 0.04, 0, 0.21, 0.13, 0x8a2420)]);
       attach(Bn.head, mat, [B(0.15, 0.06, 0.04, 0, 0.05, 0.115, 0x45484d), B(0.02, 0.1, 0.045, 0, 0.08, 0.118, 0x45484d)]);
@@ -837,7 +819,7 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       break;
     }
     case "black_guard": {
-      S.gripR?.add(weaponModel("wpn_blackiron_sword"));
+      S.gripR?.add(foeArm("wpn_blackiron_sword"));
       const holder = new THREE.Group();
       holder.rotation.set(0, Math.PI / 2, 0);
       holder.position.set(0.06, 0.05, -0.1);
@@ -851,20 +833,20 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       break;
     }
     case "keep_knight":
-      S.gripR?.add(weaponModel("wpn_steel_greatsword"));
+      S.gripR?.add(foeArm("wpn_steel_greatsword"));
       attach(Bn.head, mat, [K(0.03, 0.16, 0, 0.36, -0.02, 0x6a1a1c, -0.3, 0, 0, 5)]);
       break;
     case "skeleton":
-      S.gripR?.add(weaponModel(pick(["wpn_iron_sword", "wpn_iron_spear", "wpn_iron_axe"])));
+      S.gripR?.add(foeArm(pick(["wpn_iron_sword", "wpn_iron_spear", "wpn_iron_axe"])));
       attach(Bn.chest, mat, [0, 1, 2, 3].map((i) => B(0.24 - i * 0.03, 0.02, 0.02, 0, 0.12 - i * 0.06, 0.13, 0xe8e0c8)));
       attach(Bn.head, mat, [E(0.024, 0.028, 0.01, 0.042, 0.125, 0.118, 0x1a3a22), E(0.024, 0.028, 0.01, -0.042, 0.125, 0.118, 0x1a3a22)]);
       break;
     case "undead_knight":
-      S.gripR?.add(weaponModel("wpn_steel_greatsword"));
+      S.gripR?.add(foeArm("wpn_steel_greatsword"));
       attach(Bn.head, mat, [E(0.024, 0.02, 0.01, 0.04, 0.12, 0.13, 0x6aff9a), E(0.024, 0.02, 0.01, -0.04, 0.12, 0.13, 0x6aff9a)]);
       break;
     case "standard_bearer": {
-      S.gripR?.add(weaponModel("wpn_iron_spear"));
+      S.gripR?.add(foeArm("wpn_iron_spear"));
       attach(Bn.back ?? Bn.chest, mat, [B(0.04, 2.2, 0.04, 0.1, 0.6, -0.16, 0x3a2a1a), B(0.6, 0.8, 0.02, 0.4, 1.3, -0.16, 0x5a1a1e), B(0.6, 0.06, 0.022, 0.4, 1.7, -0.16, 0xc8a040)]);
       break;
     }
@@ -904,7 +886,7 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       break;
     }
     case "crypt_dead": {
-      S.gripR?.add(weaponModel(pick(["club", "wpn_iron_axe", "wpn_iron_sword"])));
+      S.gripR?.add(foeArm(pick(["club", "wpn_iron_axe", "wpn_iron_sword"])));
       const rags: Part[] = [];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
@@ -996,7 +978,7 @@ type Worn = {
 const MODELS: Partial<Record<MobKind, Worn>> = {
   // FIGURES-01: the wolves, the hounds and the deer have coats, bones and clips of their own (tools/asset-pipeline/figures/). A tint only shifts the coat.
   wolf: { urls: [WOLF_BODY], quad: true, tint: 0xffffff, roughness: 0.9, beast: HOUND },
-  blackwolf: { urls: [WOLF_BODY], quad: true, tint: 0x8f8d9c, roughness: 0.92, beast: HOUND },
+  blackwolf: { urls: [WOLF_BODY], quad: true, tint: 0x84796c, roughness: 0.92, beast: HOUND },
   hound: { urls: [HOUND_BODY], quad: true, tint: 0xf6e8d2, roughness: 0.9, beast: HOUND },
   kennel_hound: { urls: [KENNEL_BODY], quad: true, tint: 0xffffff, roughness: 0.92, beast: HOUND }, // and the kennelmaster's collar (wear)
   deer: { urls: DEER_BODIES, quad: true, tint: 0xffffff, roughness: 0.9, beast: DEER },
@@ -1015,8 +997,8 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   necromancer: { urls: FIGURES.necromancer, tint: 0xffffff },
   grave_confessor: { urls: FIGURES.grave_confessor, tint: 0xffffff },
   // half there: a robed dead thing, and a monk and a market woman who have not noticed that they died
-  wraith: { urls: FIGURES.wraith, tint: 0xb8c8ff, fade: 0.62, spirit: 0x8fa4ff, emissive: 0x1c2c58, emissiveIntensity: 0.5 },
-  ghost: { urls: FIGURES.ghost, tint: 0xffffff, fade: 0.6, spirit: 0x8ad8c8 },
+  wraith: { urls: FIGURES.wraith, tint: 0xb8c8ff, fade: 0.66, spirit: 0x8fa4ff, emissive: 0x1c2c58, emissiveIntensity: 0.5 },
+  ghost: { urls: FIGURES.ghost, tint: 0xffffff, fade: 0.66, spirit: 0x8ad8c8 },
   // the walking dead: grey-green on the ash, dry and yellow in the crypt, wet and blue from the mire
   zombie: { urls: CORPSES, quad: true, tint: 0xd6dcc8, roughness: 0.92, beast: CORPSE },
   crypt_dead: { urls: [CORPSES[0], CORPSES[2]], quad: true, tint: 0xd8c49c, roughness: 0.96, beast: CORPSE },
@@ -1119,6 +1101,8 @@ export class Mob {
   /** NIGHT-01: spawned by the night director (despawns when no one is near, or at dawn) */
   roamer = false;
   private gob = false;
+  /** the kennelmaster's whip, which hangs and flies by itself (play/lash.ts) */
+  private lash: Lash | null = null;
   private swing = "1H_Melee_Attack_Chop";
   id = nextId++;
   cfg: Cfg;
@@ -1209,6 +1193,7 @@ export class Mob {
     this.rig = made.rig;
     this.mat = made.mat;
     this.mouse = made.mouse;
+    if (kind === "kennelmaster") this.rig.group.add((this.lash = new Lash(this.mat)).mesh);
     if (made.rabbit) this.bunny = this.rig.group.children[0] as THREE.Group;
     this.poser = made.mouse || made.rabbit ? null : new Poser(this.rig);
     if (isWild(kind) && HABITATS[kind].zones.includes(zone)) {
@@ -1249,7 +1234,7 @@ export class Mob {
     if (this.disposed) return;
     const g = this.rig.group;
     const held = this.rig.sockets.gripR?.children[0], url = worn.urls[this.id % worn.urls.length];
-    for (const c of g.children) c.visible = false;
+    for (const c of g.children) c.visible = c === this.lash?.mesh;
     // Asset Upgrade 4: the loaded GLB takes the same seeded coat shade as the rig fallback,
     // so a wolf/deer/horse keeps its individual colour once its model loads. Tint only —
     // the model's scale (and the mob's collision radius) never changes.
@@ -2491,7 +2476,10 @@ export class Mob {
     }
     const poser = this.poser!;
     const k = this.atk && this.state === "tell" ? 1 - Math.max(0, this.t) / this.atk.tell : this.atk && this.state === "active" ? 1 - Math.max(0, this.t) / this.atk.active : 0;
-    if (this.actor) return this.animateModel(this.actor, dt, k);
+    if (this.actor) {
+      this.animateModel(this.actor, dt, k);
+      return this.swingLash(dt);
+    }
     if (QUADS.has(this.kind)) {
       let action: QuadAction = "none";
       let at = 0;
@@ -2548,5 +2536,22 @@ export class Mob {
       const key = this.rig.sockets.back?.getObjectByName("key");
       if (key) key.rotation.z += dt * (this.state === "dead" ? 0 : this.state === "recover" ? 1 : 5);
     }
+    this.swingLash(dt);
+  }
+
+  /** The whip follows whichever hand he has now, along the ground he stands on, and sinks with him. */
+  private swingLash(dt: number) {
+    const g = this.rig.group, hand = this.lash && (this.actor?.handR ?? this.rig.sockets.gripR);
+    if (!this.lash || !hand) return;
+    hand.updateWorldMatrix(true, false);
+    this.lash.follow(hand, g, g.position.y, dt);
+  }
+
+  /** The ground this foe darkens (engine/footshade.ts): metres to either side, and before and behind. Null once it sinks away. */
+  get tread(): readonly [number, number] | null {
+    const r = this.cfg.radius, tall = this.cfg.height;
+    if (this.state === "dead" && (this.wild ? this.stripped : this.deadT > 3.5)) return null;
+    if (this.beast) return [0.6 * r, 0.62 * tall];
+    return this.state === "dead" ? [0.3 * tall, 0.5 * tall] : [0.9 * r, 0.9 * r];
   }
 }

@@ -24,7 +24,7 @@ export function spectral<T extends THREE.MeshStandardMaterial>(mat: T, body: THR
         `{
           float edge = 1.0 - saturate(abs(dot(normalize(vViewPosition), normal))); edge *= edge;
           float drift = 0.5 + 0.5 * sin(vSpirit * 17.0 - uSpiritTime * 1.3 + 2.0 * sin((vMist.x + vMist.y) * 11.0 + uSpiritTime * 0.7));
-          diffuseColor.a = min(1.0, diffuseColor.a * (mix(0.8, 1.4, smoothstep(0.55, 0.92, vSpirit)) + 1.5 * edge)) * smoothstep(0.02 + 0.1 * drift, 0.42, vSpirit);
+          diffuseColor.a = min(1.0, diffuseColor.a * (mix(0.95, 1.5, smoothstep(0.4, 0.8, vSpirit)) + 1.5 * edge)) * smoothstep(0.02 + 0.1 * drift, 0.42, vSpirit);
           outgoingLight += uSpiritGlow * (edge + 0.12 * drift);
         }
         #include <opaque_fragment>`,

@@ -15,7 +15,7 @@ function strip(g: THREE.BufferGeometry, [u, v]: number[]) {
 }
 
 export function standardGeometry(): THREE.BufferGeometry {
-  const X = -0.09, Z = -0.23, TOP = 2.62;
+  const X = 0.19, Z = -0.23, TOP = 2.62; // behind the shoulder without the spear: behind the head it seemed to grow out of his helmet
   const pole = strip(new THREE.CylinderGeometry(0.014, 0.021, 1.62, 6, 1).translate(X, 1.02 + 0.81, Z), WOOD);
   const bar = strip(new THREE.CylinderGeometry(0.012, 0.012, 0.78, 5, 1).rotateZ(Math.PI / 2).translate(X, TOP, Z - 0.02), WOOD);
   const spike = strip(new THREE.ConeGeometry(0.03, 0.17, 5, 1).translate(X, 2.64 + 0.085, Z), IRON);

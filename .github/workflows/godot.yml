@@ -1,0 +1,51 @@
+name: godot
+
+# The game (native-godot). Every push that touches it, on any branch: the whole native suite, then the game's files as the
+# Xbox package takes them. A pull request shows the run of its own branch's push. The console app, the engine and the signed
+# package are xbox-native.yml; the web game kept for reference is ci.yml. Standard runners: free for a public repository.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "native-godot/**"
+      # the exporters and the sound tests read the web game's own tables and sounds
+      - "web/src/**"
+      - "web/public/audio/**"
+      - ".github/workflows/godot.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch replaces the run of the older one
+concurrency:
+  group: godot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  game:
+    name: tests, and the game's files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            native-godot
+            web/src
+            web/public/audio
+      - name: engine
+        run: echo "GODOT=$(native-godot/tools/engine.sh)" >> "$GITHUB_ENV"
+      - name: tests
+        run: native-godot/tests/run.sh
+      - name: the game's files
+        run: |
+          mkdir -p native-godot/builds
+          "$GODOT" --headless --path native-godot --export-pack Xbox builds/Veyrmarch.pck 2>&1 | tee export.log
+          if grep -qE "SCRIPT ERROR|Parse Error|^ERROR" export.log; then exit 1; fi
+          ls -l native-godot/builds/Veyrmarch.pck
+      # On a PC: Godot_v4.8-stable_win64.exe --main-pack Veyrmarch.pck
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: Veyrmarch-pck, path: native-godot/builds/Veyrmarch.pck, retention-days: 7, if-no-files-found: error }

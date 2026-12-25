@@ -20,16 +20,41 @@ offers **Update now** (controller or touch); in play it says so once and waits.
 **The shell needs no change** for this. A new package is only needed when `xbox/` changes, and installing a higher
 version over the old one keeps saves.
 
+## Charlie: two checks on the Xbox now (package 0.1.6.0, nothing to merge or reinstall)
+
+**1. Is Veyrmarch set to Game?** As an app it gets 1 GB of memory and part of the graphics chip; as a game, 5 GB and all
+of it. Either:
+- Dev Home: highlight Veyrmarch, press **View**, **View details**, set **App type** to **Game**; or
+- Device Portal: **Settings**, tick **Treat UWP apps as games by default**.
+
+Then close Veyrmarch fully and start it again. Say which it was before you changed it.
+
+**2. Photograph the diagnostics box.** It appears by itself at the top on a version's first start. If it is not there,
+**hold both sticks in (click them) for 1.5 seconds**; the same hides it. Wait 15 seconds, then photograph the whole
+screen. Take a second photo a minute later (on the menu, or wherever it is stuck). The lines that matter:
+
+| Line in the box | What it tells us |
+| --- | --- |
+| First line: **GPU**, **SOFTWARE**, **UNKNOWN** or **NO WEBGL2** | Whether the graphics chip is drawing |
+| `frames a second`, `worst frame` | How slow it really is |
+| `shell memory X of Y MB` | **NOT RUNNING AS A GAME** beside it means step 1 did not take |
+
+If the box never appears, even after holding the sticks, say so: that is a finding too. If a photo is not possible, the
+last report is also kept in the app's `LocalState` folder as `renderer.json` (Device Portal, File explorer).
+
 ## Full download (Xbox)
 
-On the Xbox title screen the player can choose to fetch the whole game once (`web/src/update/offline.ts`), about 149 MB, each file checked
+On the Xbox title screen the player can choose to fetch the whole game once (`web/src/update/offline.ts`), 149 MB stored (about 112 MB if every file travelled compressed), each file checked
 against its hash in `/version.json`. It can be stopped and resumed from the controller; after a release only the changed
 files are fetched. A device takes one sound format, so the other (`.m4a` where Opus plays) and the `.woff` fonts are left.
 `npm run check:bundle` fails if the listed files pass 200 MB (170 MB now).
 
 Offline means Single Player. Shared worlds, sign-in and checking for updates need the network.
 
-It never starts by itself: a download behind the menu slows a console's start.
+It never starts by itself: a download behind the menu slows a console's start. Before the button is pressed the menu
+looks once at what is kept and asks for no game file (`offline-nostart.test.ts` guards this). Checked with the shell's
+own scripts at 1920x1080, 1280x720 and 960x540 in headless Chromium, not on a console. The first-start diagnostics box
+covers part of the button until it is put away.
 
 ### If it goes wrong (what the player sees, and what a retry does)
 

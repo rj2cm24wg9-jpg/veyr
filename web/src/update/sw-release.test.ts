@@ -24,11 +24,13 @@ function worker(kept: Record<string, string>, served: Record<string, string>) {
     keys: async () => [...store.keys()].map((u) => new Request(u)),
   };
   const listeners = new Map<string, (e: unknown) => void>();
+  const fetched: string[] = [];
   vm.runInNewContext(SOURCE, {
     URL, Response, Promise, setTimeout, Uint8Array, crypto: webcrypto,
     self: { addEventListener: (t: string, f: (e: unknown) => void) => listeners.set(t, f), location: { origin: HOST }, skipWaiting() {} },
     caches: { open: async () => cache, match: cache.match, keys: async () => [] },
     fetch: async (r: Request | string) => {
+      fetched.push(new URL(at(r)).pathname);
       const body = served[new URL(at(r)).pathname];
       return body === undefined ? Promise.reject(new Error("offline")) : new Response(body);
     },
@@ -43,6 +45,7 @@ function worker(kept: Record<string, string>, served: Record<string, string>) {
       await answer;
       await Promise.all(waits);
     },
+    fetched,
     has: (path: string) => store.has(HOST + path),
     /** A request the worker may or may not take for itself. */
     ask(path: string, headers: Record<string, string>) {
@@ -56,6 +59,12 @@ function worker(kept: Record<string, string>, served: Record<string, string>) {
 
 const manifest = (build: string, files: Record<string, string>, chunks: string[] = []): string =>
   JSON.stringify({ build, chunks, files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, hash(v)])) } satisfies Manifest);
+
+test("opening the page costs the page and the release list: no game file is fetched unasked", async () => {
+  const sw = worker({}, { "/": "page", "/version.json": manifest("1", { "/models/a.glb": "a", "/audio/c.opus": "c" }) });
+  await sw.open();
+  assert.deepEqual(sw.fetched.sort(), ["/", "/version.json"]);
+});
 
 test("a release drops the kept files it changed or removed, and keeps the rest", async () => {
   const sw = worker(

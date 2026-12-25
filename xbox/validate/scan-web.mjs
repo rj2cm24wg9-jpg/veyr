@@ -90,10 +90,10 @@ export function followImports(entries, fallback = fileURLToPath(new URL("../../w
   return { third: third.sort((a, b) => a.path.localeCompare(b.path)), own, unfollowed: [...unfollowed].sort() };
 }
 
-/** @returns {{uses: Map<string,string[]>, unchecked: string[], loads: {how: string, ref?: string, from: string, where: string}[]}} what is used (name -> the first place in each file), what could not be read, and scripts fetched by address */
+/** @returns {{uses: Map<string,string[]>, unchecked: string[], loads: {how: string, ref?: string, from: string, where: string}[], wasm: {name: string, where: string}[]}} what is used (name -> the first place in each file), what could not be read, and scripts fetched by address */
 export function scanScripts(scripts) {
   const ts = typescript();
-  const uses = new Map(), unchecked = [], loads = [];
+  const uses = new Map(), unchecked = [], loads = [], wasm = [];
   for (const { path, text } of scripts) {
     const tree = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind(ts, path));
     const at = (node) => `${path}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`;
@@ -205,11 +205,15 @@ export function scanScripts(scripts) {
       }
       if (ts.isCallExpression(node) && /(^|\.)set(Timeout|Interval)$/.test(node.expression.getText(tree)) && node.arguments[0] && (ts.isStringLiteralLike(node.arguments[0]) || ts.isTemplateExpression(node.arguments[0]))) lost("code built from text", node);
       loading(node);
+      // WebAssembly is not read: note each file named, and each script that loads some
+      const named = ts.isStringLiteralLike(node) || ts.isTemplateTail?.(node) || node.kind === ts.SyntaxKind.TemplateTail ? node.text.match(/([^/\\?#]*\.wasm)([?#].*)?$/i)?.[1] : undefined;
+      if (named !== undefined) wasm.push({ name: named, where: at(node) });
+      if (ts.isIdentifier(node) && node.text === "WebAssembly") wasm.push({ name: "", where: `${path}` });
       ts.forEachChild(node, visit);
     };
     visit(tree);
   }
-  return { uses, unchecked, loads };
+  return { uses, unchecked, loads, wasm };
 }
 
 /** The scripts written into a page (or an SVG), the addresses it loads them from, and frames given the microphone. */

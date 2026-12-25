@@ -71,8 +71,11 @@ may drop, so a finding says the code is there, not that it runs.
 the microphone, markup in SVG). A run-time load is quiet only when it names a script that was read; a computed address, another
 host or a missing file is printed as not judged.
 
-Not covered: what is inside those unjudged loads, WebAssembly, files the build writes into `dist/`, and whatever version the live
-site is serving.
+**WebAssembly and `dist/`** are listed, not read, and never fail the check. Each `.wasm` named or found is a line; so is each
+script, page and module in `web/dist` that is not an unchanged copy from `public/`. Run `npm run build` first; a missing or old
+`dist/` is said.
+
+Not covered: what is inside anything listed as not checked, and whatever version the live site is serving.
 
 ## Game classification
 

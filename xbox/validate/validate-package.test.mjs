@@ -1,7 +1,7 @@
 // node --test xbox/validate/validate-package.test.mjs   (needs openssl for the throwaway certificate)
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash, X509Certificate } from "node:crypto";
 import { join } from "node:path";
@@ -620,7 +620,7 @@ const LOADS = {
   "decoder folder": [{}, "loader.setTranscoderPath(base + 'basis/')", /setTranscoderPath.*worked out/],
   "script element": [{}, "document.createElement('script')", /script element/],
   "audio worklet": [{}, "ctx.audioWorklet.addModule('/w.js')", /addModule "\/w\.js"/],
-  "wasm served as it is": [{ "public/m.wasm": "x" }, "1", /m\.wasm is served as it is/],
+  "wasm served as it is": [{ "public/m.wasm": "x" }, "1", /unknown WebAssembly: m\.wasm public\/m\.wasm/],
   "eval in the page": [{ "index.html": "<script>eval(x)</script>" }, "1", /code built from text at index\.html/],
 };
 for (const [route, [files, main, want]] of Object.entries(LOADS)) test(`${route}: reported, not judged`, () => {
@@ -632,4 +632,47 @@ test("comments, data blocks and links are not scripts", () => {
   const results = page({ "index.html": '<!-- <script>navigator.mediaDevices</script> --><script type="application/ld+json">{"a":"mediaDevices"}</script><a href="https://x.example">x</a><link rel="icon" href="/i.png">' });
   assert.equal(faults(results), "");
   assert.equal(said(results), "");
+});
+
+const built = (files, more = {}, main = "1") => page({ "package.json": "{}", ...more, ...Object.fromEntries(Object.entries(files).map(([f, c]) => [`dist/${f}`, c])) }, main);
+const lines = (results, kind) => results.filter((r) => r.warn && r.name.startsWith(`unknown ${kind}`)).map((r) => `${r.name} ${r.note}`);
+
+test("every script, page and module the build wrote is listed and counted, without failing", () => {
+  const results = built({ "index.html": "<p>", "assets/index-a1.js": "x", "assets/w.mjs": "y", "assets/a.css": "z", "i.png": "p", "sw.js": "same", "other.svg": "<svg/>" }, { "public/sw.js": "same" });
+  assert.equal(faults(results), "");
+  assert.deepEqual(lines(results, "build output").map((l) => l.split(" ")[3]).sort(), ["assets/index-a1.js", "assets/w.mjs", "index.html", "other.svg"]);
+  assert.match(results.map((r) => r.name).join("\n"), /dist\/ files: 7 in all, 1 copied from public\/ and read there, 4 scripts, pages and modules not read, 2 other/);
+});
+test("a public file the build rewrote is listed, not taken as read", () => {
+  assert.equal(lines(built({ "sw.js": "changed" }, { "public/sw.js": "same" }), "build output").length, 1);
+});
+test("a built file that mentions the microphone says so, and stays a note", () => {
+  const results = built({ "assets/v.js": "navigator.mediaDevices" });
+  assert.match(lines(results, "build output")[0], /MENTIONS THE MICROPHONE/);
+  assert.equal(faults(results), "");
+});
+test("no build, or an old one, is said", () => {
+  assert.match(lines(page({ "package.json": "{}" }), "build output").join(), /no dist/);
+  const top = mkdtempSync(join(root, "old-")), shell = join(top, "shell"), web = join(top, "src");
+  for (const d of [shell, web, join(top, "dist")]) mkdirSync(d);
+  writeFileSync(join(shell, "Package.appxmanifest"), xml());
+  writeFileSync(join(shell, "P.cs"), "using System;");
+  writeFileSync(join(top, "index.html"), "<p>");
+  writeFileSync(join(top, "dist", "a.js"), "1");
+  utimesSync(join(top, "dist", "a.js"), new Date(0), new Date(0));
+  writeFileSync(join(web, "main.ts"), "1");
+  assert.match(lines(checkSource(shell, web), "build output").join(), /older than the source/);
+});
+const WASM = {
+  "in dist": [() => built({ "basis/t.wasm": "w" }), /t\.wasm dist\/basis\/t\.wasm/],
+  "in public": [() => page({ "public/m.wasm": "w" }), /m\.wasm public\/m\.wasm/],
+  "named by the game": [() => page({}, 'fetch("/engine/x.wasm?v=1")'), /x\.wasm main\.ts:1/],
+  "named in a template": [() => page({}, "fetch(`${base}y.wasm`)"), /y\.wasm main\.ts:1/],
+  "imported from npm": [() => app('import "db";', { "db/index.js": "new URL('./db.wasm', import.meta.url)" }), /db\.wasm db\/index\.js:1/],
+  "loaded by a script": [() => page({ "public/l.js": "WebAssembly.instantiateStreaming(r)" }), /loaded by 1 script\(s\) public\/l\.js/],
+};
+for (const [route, [run, want]] of Object.entries(WASM)) test(`WebAssembly ${route}: listed and counted, not failed`, () => {
+  const results = run();
+  assert.match(lines(results, "WebAssembly").join(" | "), want);
+  assert.equal(faults(results), "");
 });

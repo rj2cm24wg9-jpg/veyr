@@ -337,7 +337,7 @@ const sources = (all, ext) => all.filter((f) => ext.test(f) && !/[\\/](bin|obj|n
 const read = (all, ext) => sources(all, ext).map((f) => readFileSync(f, "utf8")).join("\n");
 
 /** The npm scripts the game imports: what they ask of the browser is reported per package. Returns where they need the microphone. */
-function thirdParty(gameFiles, read, short, note, results) {
+function thirdParty(gameFiles, read, short, note, results, wasm) {
   // what a build starts from; a folder without one has every file followed
   const starts = gameFiles.filter((f) => /^(main\.[jt]sx?|.*worker\.[jt]s)$/.test(basename(f)));
   const { third, own, unfollowed } = followImports(starts.some((f) => basename(f).startsWith("main.")) ? starts : gameFiles);
@@ -347,7 +347,8 @@ function thirdParty(gameFiles, read, short, note, results) {
   const mic = new Set(), packages = new Map();
   for (const f of [...third, ...outside]) (packages.get(f.pkg) ?? packages.set(f.pkg, []).get(f.pkg)).push(f);
   for (const [pkg, group] of packages) {
-    const { uses, unchecked } = scanScripts(group);
+    const { uses, unchecked, wasm: named } = scanScripts(group);
+    wasm.push(...named);
     for (const [use, where] of [...uses].sort()) {
       if (MICROPHONE.test(use)) for (const x of where) mic.add(x);
       else if (WEB_APIS[use] !== "ok") note(`third-party ${pkg}: navigator.${use} in ${where.length} file(s)`, `first at ${where[0]}: ${Object.hasOwn(WEB_APIS, use) ? `asks for ${WEB_APIS[use]}, which the shell refuses` : "not checked"}`);
@@ -363,8 +364,42 @@ function thirdParty(gameFiles, read, short, note, results) {
   return [...mic].sort();
 }
 
+/** One line for each WebAssembly file named or found, and one for the scripts that load any: none of it is read. */
+function noteWebAssembly(wasm, note) {
+  const byName = new Map();
+  for (const { name, where } of wasm) (byName.get(name) ?? byName.set(name, new Set()).get(name)).add(where);
+  for (const [name, places] of [...byName].sort()) {
+    const where = [...places].sort();
+    note(name ? `unknown WebAssembly: ${name}` : `unknown WebAssembly: loaded by ${where.length} script(s)`, `${where.slice(0, 3).join(", ")}${where.length > 3 ? ` and ${where.length - 3} more` : ""}: not read`);
+  }
+}
+
+/** What `npm run build` wrote into dist/: the minified output is not judged, so every script, page and module in it is listed. */
+function buildFiles(web, game, note, results, wasm) {
+  const dist = join(web, "dist"), pub = join(web, "public");
+  if (!existsSync(dist)) {
+    // a folder with no package.json is not a project that builds
+    if (existsSync(join(web, "package.json"))) note("unknown build output: there is no dist/ folder", "run `npm run build` first to list what the build writes");
+    return;
+  }
+  const all = files(dist), name = (f) => relative(dist, f).replaceAll("\\", "/");
+  const newest = Math.max(...files(game).map((f) => statSync(f).mtimeMs));
+  if (all.every((f) => statSync(f).mtimeMs < newest)) note("unknown build output: dist/ is older than the source", "build again: this lists an earlier build");
+  let copied = 0, listed = 0;
+  for (const f of all.sort()) {
+    if (!/\.([cm]?js|html?|xhtml|svg|wasm)$/i.test(f)) continue;
+    // byte for byte a file of public/ that was read above
+    const from = join(pub, name(f));
+    if (!/\.wasm$/i.test(f) && existsSync(from) && readFileSync(from).equals(readFileSync(f))) { copied++; continue; }
+    listed++;
+    if (/\.wasm$/i.test(f)) wasm.push({ name: basename(f), where: `dist/${name(f)}` });
+    else note(`unknown build output: ${name(f)}`, `${statSync(f).size} bytes${/\b(getUserMedia|mediaDevices|SpeechRecognition|webkitSpeechRecognition)\b/.test(readFileSync(f, "utf8")) ? ", MENTIONS THE MICROPHONE" : ""}: written by the build, not judged`);
+  }
+  results.push({ name: `dist/ files: ${all.length} in all, ${copied} copied from public/ and read there, ${listed} scripts, pages and modules not read, ${all.length - copied - listed} other`, ok: true, note: "" });
+}
+
 /** index.html and public/, which the build copies as they are: read them, and say which run-time loads lead to nothing read. */
-function pageFiles(game, loads, note, results) {
+function pageFiles(game, loads, note, results, wasm) {
   const web = dirname(game), pub = join(web, "public"), index = join(web, "index.html");
   const all = [...(existsSync(index) ? [index] : []), ...(existsSync(pub) ? files(pub) : [])];
   if (basename(game) === "src" && !existsSync(index)) note("unknown route: no index.html beside the game folder", "the page itself was not read");
@@ -379,9 +414,11 @@ function pageFiles(game, loads, note, results) {
       scripts.push(...part.scripts);
       loads.push(...part.loads);
       for (const where of part.microphone) mic.add(where);
-    } else if (/\.(wasm|[cm]?tsx?|jsx)$/i.test(f)) note(`unknown route: ${name(f)} is served as it is`, "not read");
+    } else if (/\.wasm$/i.test(f)) wasm.push({ name: basename(f), where: name(f) });
+    else if (/\.([cm]?tsx?|jsx)$/i.test(f)) note(`unknown route: ${name(f)} is served as it is`, "not read");
   }
   const found = scanScripts(scripts);
+  wasm.push(...found.wasm);
   loads.push(...found.loads);
   for (const [use, where] of [...found.uses].sort()) {
     if (MICROPHONE.test(use)) for (const x of where) mic.add(x);
@@ -441,7 +478,7 @@ export function checkSource(dir, game) {
     const scripts = [...sources(all, /\.js$/i), ...(game ? sources(files(game), /\.[cm]?[jt]sx?$/i) : [])];
     // short names: from inside the folder that was scanned
     const short = (f) => (game && !relative(game, f).startsWith("..") ? relative(game, f) : relative(dir, f));
-    const { uses, unchecked, loads } = scanScripts(scripts.map((f) => ({ path: short(f), text: readFileSync(f, "utf8") })));
+    const { uses, unchecked, loads, wasm } = scanScripts(scripts.map((f) => ({ path: short(f), text: readFileSync(f, "utf8") })));
     for (const [use] of [...uses].sort()) {
       if (!Object.hasOwn(WEB_APIS, use)) note(`unknown web API: navigator.${use}`, `not checked: add it to WEB_APIS (${uses.get(use)[0]})`);
       else if (!["ok", "microphone"].includes(WEB_APIS[use])) note(`will not work on Xbox: ${use}`, `asks for ${WEB_APIS[use]}, and the shell refuses every permission request (${uses.get(use)[0]})`);
@@ -449,10 +486,12 @@ export function checkSource(dir, game) {
     for (const what of unchecked) note(`unknown route: ${what}`, "not checked: read it by eye");
     const mic = [...new Set([...uses].filter(([use]) => MICROPHONE.test(use)).flatMap(([, where]) => where))].sort();
     if (game) {
-      mic.push(...thirdParty(sources(files(game), /\.[cm]?[jt]sx?$/i), scripts, short, note, results));
+      mic.push(...thirdParty(sources(files(game), /\.[cm]?[jt]sx?$/i), scripts, short, note, results, wasm));
       // import() in the game's own files is already answered for by following its imports
-      mic.push(...pageFiles(resolve(game), loads.filter((l) => l.how !== "import()"), note, results));
+      mic.push(...pageFiles(resolve(game), loads.filter((l) => l.how !== "import()"), note, results, wasm));
+      buildFiles(dirname(resolve(game)), resolve(game), note, results, wasm);
     }
+    noteWebAssembly(wasm, note);
     if (needed.has("microphone")) mic.push("the shell's own code");
     results.push(microphoneCheck(mic, declared, code));
   } catch (e) {

@@ -47,17 +47,44 @@ something that is gone, or a web file is in no row.
 - **The web's own mistakes are not carried over.** Its comments sometimes disagree with its code: the code that runs decides. Things
   behind a switch that is off in the live game (axe, greatsword, equipment load, charged runs, finisher) are off here too.
 
+## The same line, another answer
+
+Measured in Godot 4.8 and Node 22. Everything not listed gave the same answer in both.
+
+| Written | TypeScript | GDScript | So |
+| --- | --- | --- | --- |
+| `5 / 2` | 2.5 | 2 | `5.0 / 2` |
+| `2 ** -1` | 0.5 | 0 | `2.0 ** -1` |
+| `Math.round(-2.5)` | -2 | `round(-2.5)` is -3 | `floor(x + 0.5)` |
+| `-7.5 % 5` | -2.5 | an error: `%` is for whole numbers | `fmod(x, y)` |
+| `1 << 31` | -2147483648 | 2147483648 | keep 32 bits: `& 0xffffffff`, take off 2^32 above 2^31 |
+| `Math.imul(a, b)`, `x >>> 0` | 32 bits | 64 bits | `(a * b) & 0xffffffff` |
+| `String(3)` where 3 is a decimal | `3` | `3.0` | `str(int(x))` |
+| `String(0.1 + 0.2)` | `0.30000000000000004` | `0.3` | never compare by text |
+| `Number("12abc")` | NaN | `int("12abc")` is 12 | ask `is_valid_int()` first |
+| `[3, 10, 1].sort()` | 1, 10, 3 (as text) | 1, 3, 10 | the web nearly always gives its own compare |
+| equal rows in `sort` | stay in order | may change places | compare the place in the list last |
+| keys of `{b, a, 10, 9}` | 9, 10, b, a | b, a, 10, 9 | sort where the order matters |
+| `if ([])`, `if ({})` | true | false | say what is meant: `== null`, `is_empty()` |
+| `list[-1]` | undefined | the last one | look at the index first |
+| the length of a flame sign (one emoji) | 2 | 1 | count letters, not halves |
+| a local changed inside a function in it | changes | does not | an array, a dictionary, a member |
+| `[1].includes(1)`, the list from JSON | true | `[1.0].has(1)` is false | `int()` on the way in |
+| 0.1 in a position | 0.1 | 0.10000000149 | `is_equal_approx` |
+
 ## Web work that is not on `main`
 
-It stays on its branches and is not lost; bring it straight to Godot, not to the web game first.
+It stays in these commits and is not lost. Bring it straight to Godot, not to the web game first. A lane that merges `main` keeps
+`main`'s `web/` from then on (`git checkout origin/main -- web`, and take out what only its branch added); the commit below still
+has its own.
 
-| Branch | Holds |
-| --- | --- |
-| `claude/busy-bohr-4zvn3y` | People, armour and hands: 83 files |
-| `claude/vibrant-mayer-bxok4k` | Graphics and foes' bodies: 110 files |
-| `claude/sharp-ritchie-gqzoaf` | Digging anywhere in the starter land: 73 files. Its `seed.sql` holds item and recipe ids that wait for a decision |
-| `claude/great-heisenberg-2wyst2` | Spoken lines and audio: 67 files. Recordings are held until their licence is confirmed |
-| `claude/sharp-fermat-gjchrd` | Voice chat for the browser: 17 files, for reference |
-| `claude/quest-panel-phone` | Panels on small screens: 7 files |
+| Commit | On | Holds |
+| --- | --- | --- |
+| `46d53b2b5` | `claude/busy-bohr-4zvn3y` | People, armour and hands: 83 files. `tools/heroes/` there reads its models and moves for Godot |
+| `e415701af` | `claude/vibrant-mayer-bxok4k` | Graphics and foes' bodies: 110 files |
+| `2fa10e314` | `claude/sharp-ritchie-gqzoaf` | Digging anywhere in the starter land: 73 files. Its `seed.sql` holds item and recipe ids that wait for a decision |
+| `bc61125f2` | `claude/great-heisenberg-2wyst2` | Spoken lines and audio: 67 files. Recordings are held until their licence is confirmed |
+| `952b7fd62` | `claude/sharp-fermat-gjchrd` | Voice chat for the browser: 17 files, for reference |
+| `3df7911aa` | `claude/quest-panel-phone` | Panels on small screens: 7 files |
 
 The whole web game as it was before the move is on `legacy/threejs`.

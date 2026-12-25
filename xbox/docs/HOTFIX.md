@@ -39,6 +39,9 @@ A freeze is a stretch in which the page answers nothing. On the console, expect 
 | Multiplayer (`mp`) | MPT-02 failed once (one client sent nothing), then passed 2 of 2 reruns. MPT-04, 05, 07, 09, 11, 15, 21 fail on both |
 | Not run | black-frame, endings, music, location notice and map, benchmark, sim |
 
+**Short presses may be lost in the world** while frames are long: tap and nothing happens, so hold the button a moment
+([VALIDATION.md](VALIDATION.md#audit-of-7c929565-candidate-after-289)). Seen only in headless Chromium.
+
 The package itself is untouched by a web deploy: `0.1.6.0` still passes its package checks.
 
 ## Shell fixes still owed (for the shell's owner)

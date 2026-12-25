@@ -33,6 +33,19 @@ aside), and the source's `bridge.js` and `diag.js` are run in a stand-in page.
 not a measured console target. **Not covered:** how fast the menu really is, the web game's own menu and loading, and CI does
 not run this validator.
 
+### Audit of `7c929565` (candidate after #289)
+
+`claude/determined-noether-2ud854`, against the merged `cd259a4d`: its own commit changes only `Docs/perf/xbox.md` and
+`web/scripts/xbox-startup.mjs`. No shipped web code, shell, package or workflow. **Verdict: safe to leave unmerged; nothing
+in it changes what the console runs.** Checked 25 Dec 2026: the script's syntax, a build, and one run with 0.1.6.0's
+`bridge.js` in headless Chromium (software drawing). No full suite.
+
+It reports, and the run reproduced, that **a short press can be lost**: of ten 100 ms presses the game saw 10 at the title
+and 0 in the world. The packaged `bridge.js` keeps only the latest state, so a press released before the next read is gone
+(confirmed directly). The **Controller** guard above holds each press until it is read, so it passes anyway and does not
+cover this. No package is needed if the game remembers presses from the shell's messages (`web/src/input`); otherwise
+`bridge.js` has to hold them. Headless frame lengths are not the console's: whether Charlie's console drops presses is unknown.
+
 ## If a line says FAIL
 
 Each `FAIL` has a `Next:` line under it. **Never uninstall** to fix one: Single Player worlds would be lost.

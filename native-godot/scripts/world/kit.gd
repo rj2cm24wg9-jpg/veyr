@@ -141,11 +141,17 @@ static func house(parent: Node3D, at: Vector3, size: Vector2, turn: float, thatc
 	return h
 
 
-static func lamp(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0) -> void:
-	put(parent, tube(0.06, 0.08, 2.4, 6), at + Vector3(0, 1.2, 0), TIMBER)
-	put(parent, box(Vector3(0.26, 0.34, 0.26)), at + Vector3(0, 2.45, 0), AMBER, Vector3.ZERO, 5.0)
+## A post with a lantern on its arm, and the light it gives. The arm points the way `turn` says.
+static func lamp(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0, turn := 0.0) -> void:
+	var stand := Transform3D(Basis(Vector3.UP, turn), at)
+	Look.put(parent, Look.mesh("village", "lamp"), stand, Look.fabric()).visibility_range_end = 160.0
+	light(parent, stand * Vector3(0, 2.05, 0.6), energy, reach)
+
+
+## Lamplight with nothing to be seen holding it.
+static func light(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0) -> void:
 	var l := OmniLight3D.new()
-	l.position = at + Vector3(0, 2.5, 0)
+	l.position = at
 	l.light_color = Color("ff9d4a")
 	l.light_energy = energy
 	l.omni_range = reach

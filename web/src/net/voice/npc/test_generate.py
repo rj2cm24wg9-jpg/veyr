@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from generate import PLAN, START, END, check, generate, plan
+from generate import PLAN, START, END, check, generate, plan, batches, estimate, verify
 
 ACCOUNT = dict(tier="creator", status="active", character_count=100,
                character_limit=PLAN, next_character_count_reset_unix=END)
@@ -16,6 +16,12 @@ class BatchTest(unittest.TestCase):
         self.assertEqual({j[2] for j in jobs}, {r["file"] for r in rows})
         self.assertLessEqual(sum(len(j[1]) for j in jobs), PLAN)
         self.assertEqual(len({r["npcId"] for r in rows}), 41)
+        totals = [(name, len(part), len(clips), estimate(clips)) for name, part, clips in batches(rows, jobs)]
+        self.assertEqual(totals[0], ("story", 444, 422, 28027))
+        self.assertEqual(totals[1], ("replies", 123, 57, 1292))
+        self.assertEqual(sum(t[3] for t in totals), estimate(jobs))
+        self.assertEqual(estimate(jobs), 126808)
+        self.assertEqual(check(ACCOUNT, estimate(jobs), START), 100)
 
     def test_limits(self):
         self.assertEqual(check(ACCOUNT, PLAN - 100, START), 100)
@@ -52,6 +58,8 @@ class BatchTest(unittest.TestCase):
                     run()
                     self.assertEqual(len(posts), 2)
                     self.assertTrue((directory / "manifest.json").exists())
+                    (directory / "a.mp3").write_bytes(b"unapproved replacement")
+                    self.assertRaisesRegex(ValueError, "Invalid generation record", verify, directory, [], jobs)
                 else:
                     self.assertRaises(ValueError, run)
                     self.assertEqual(len(posts), 1)

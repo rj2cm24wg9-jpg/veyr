@@ -88,10 +88,17 @@ def generate(rows, jobs, directory, request=api, clock=time.time):
                 with (directory / file).open("xb") as out:
                     out.write(audio)
                 account = request(subscription)
+                # Usage can arrive late. Read-only polling must never replay TTS.
+                for delay in (1, 2, 4):
+                    if account["character_count"] != before or request is not api:
+                        break
+                    time.sleep(delay)
+                    account = request(subscription)
                 after = account["character_count"]
                 timestamp = clock()
                 print(json.dumps(dict(file=file, voice=voice, requestId=ref, model=MODEL,
                                       tier=account["tier"], before=before, after=after,
+                                      sha256=hashlib.sha256(audio).hexdigest(),
                                       generatedUTC=datetime.fromtimestamp(timestamp, timezone.utc).isoformat())),
                       file=receipts, flush=True)
                 remaining -= len(line)
@@ -123,12 +130,37 @@ def estimate(jobs):
     return sum(len(line) for _, line, _ in jobs)
 
 
+def verify(directory, rows, jobs):
+    if json.loads((directory / "manifest.json").read_text(encoding="utf8")) != rows:
+        raise ValueError("Manifest differs from reviewed plan")
+    receipts = [json.loads(line) for line in (directory / "receipts.jsonl").read_text().splitlines()]
+    if len(receipts) != len(jobs) or {p.name for p in directory.glob("*.mp3")} != {j[2] for j in jobs}:
+        raise ValueError("Unexpected clip or receipt count")
+    for receipt, (voice, line, file) in zip(receipts, jobs):
+        stamp = datetime.fromisoformat(receipt["generatedUTC"]).timestamp()
+        path = directory / file
+        if (receipt["model"] != MODEL or receipt["tier"] != "creator" or receipt["voice"] != voice
+                or receipt["file"] != file or receipt["after"] - receipt["before"] != len(line)
+                or not START <= stamp < END or receipt["after"] > PLAN
+                or hashlib.sha256(path.read_bytes()).hexdigest() != receipt["sha256"]):
+            raise ValueError("Invalid generation record for " + file)
+        info = json.loads(subprocess.check_output([
+            "ffprobe", "-v", "error", "-show_entries", "stream=codec_name,sample_rate,duration",
+            "-of", "json", str(path)]))
+        stream, = info["streams"]
+        if stream["codec_name"] != "mp3" or stream["sample_rate"] != "44100" or not float(stream["duration"]) > 0:
+            raise ValueError("Invalid audio for " + file)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--generate", action="store_true")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--generate", action="store_true")
+    action.add_argument("--verify", action="store_true", help="check paid outputs with ffprobe offline")
+    action.add_argument("--balance", action="store_true", help="read Creator credits without generating")
     parser.add_argument("--batch", choices=BATCHES)
     parser.add_argument("--confirmed-commercial-non-beta", action="store_true")
-    parser.add_argument("--manifest", action="store_true", help="print offline manifest to stdout")
+    action.add_argument("--manifest", action="store_true", help="print offline manifest to stdout")
     args = parser.parse_args()
     rows, jobs = plan()
     parts = [(name, part, clips) for name, part, clips in batches(rows, jobs)
@@ -139,10 +171,20 @@ if __name__ == "__main__":
         for name, part, clips in parts:
             print(f"{name}: {len(part)} rows, {len(clips)} clips, {estimate(clips)} credits")
         print(f"Full estimate: {len(rows)} rows, {len(jobs)} clips, {estimate(jobs)} credits")
+    root = HERE / "paid-batch"
+    if args.balance:
+        if not os.getenv("ELEVENLABS_API_KEY"):
+            parser.error("Missing ELEVENLABS_API_KEY")
+        account = api("user/subscription")
+        used = check(account, 0, time.time())
+        print("Used:", used, "included remaining:", min(account["character_limit"], PLAN) - used)
+    if args.verify:
+        for name, part, clips in parts:
+            verify(root / name, part, clips)
+            print(name, "verified")
     if args.generate:
         if args.manifest or not args.confirmed_commercial_non_beta or not os.getenv("ELEVENLABS_API_KEY"):
             parser.error("Need commercial non-Beta confirmation and ELEVENLABS_API_KEY, without --manifest")
-        root = HERE / "paid-batch"
         root.mkdir(exist_ok=True)
         if any((root / name).exists() for name, _, _ in parts):
             parser.error("Output already exists. Check receipts and select only an unstarted batch.")

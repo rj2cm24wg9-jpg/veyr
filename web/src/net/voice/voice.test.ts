@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { audible, spatial, valid } from "./protocol.ts";
+import { ProximityVoice } from "./index.ts";
+
+const here = { x: 0, y: 0, z: 0, zone: "over", rightX: 1, rightZ: 0 };
+const room = { cid: "b", status: "connected" as const, live: () => [{ cid: "a", j: 0 }], event() {} };
+
+test("3D falloff, camera right, zone and invalid coordinate boundary", () => {
+  assert.deepEqual(spatial(here, here), { gain: 1, pan: 0 });
+  assert.deepEqual(spatial(here, { ...here, x: -13 }), { gain: 0.5, pan: -1 });
+  assert.equal(spatial({ ...here, rightX: 0, rightZ: -1 }, { ...here, z: -2 }).pan, 1);
+  for (const change of [{ y: 24 }, { zone: "mine" }, { x: NaN }, { z: Infinity }])
+    assert.equal(spatial(here, { ...here, ...change }).gain, 0);
+});
+
+test("mute wins over held PTT and active input is required", () => {
+  for (const mode of ["ptt", "mute", "open"] as const) {
+    assert.equal(audible(mode, true, false), false);
+    assert.equal(audible(mode, false, true), mode === "open");
+    assert.equal(audible(mode, true, true), mode !== "mute");
+  }
+});
+
+test("reject misdirected, malformed, oversized and non-audio signals", () => {
+  const msg = { k: "voice1", op: "hello", to: "b", id: "a".repeat(32) };
+  const sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA\r\n";
+  assert.ok(valid(msg, "b"));
+  assert.ok(valid({ ...msg, op: "answer", sdp }, "b"));
+  for (const change of [{ to: "c" }, { id: "" }, { k: "chat" }, { op: "ice" }, { sdp },
+    { op: "offer", sdp: sdp + "m=video 9\r\n" }, { op: "offer", sdp: sdp.repeat(800) }])
+    assert.equal(valid({ ...msg, ...change }, "b"), false);
+  assert.equal(valid(null, "b"), false);
+});
+
+test("off by default and no prompt in an insecure context", async () => {
+  const v = new ProximityVoice(room);
+  assert.equal(v.snapshot().status, "off");
+  await v.join();
+  assert.equal(v.snapshot().status, "unsupported");
+  v.leave();
+});
+
+test("permission denial, cancellation while prompting, consent and cleanup", async t => {
+  const host = new EventTarget();
+  let stops = 0, closes = 0, requests = 0;
+  const track = { readyState: "live", enabled: true, stop() { stops++; } };
+  const stream = { getTracks: () => [track] };
+  let grant!: (s: typeof stream) => void;
+  const pending = new Promise<typeof stream>(resolve => { grant = resolve; });
+  const globals = {
+    window: host, document: host, isSecureContext: true, StereoPannerNode: class {},
+    RTCPeerConnection: class {},
+    navigator: { mediaDevices: { async getUserMedia() {
+      if (++requests === 1) throw new DOMException("No", "NotAllowedError");
+      return pending;
+    } } },
+    AudioContext: class {
+      state = "running";
+      async resume() {}
+      async close() { closes++; }
+      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+      createAnalyser() { return { disconnect() {} }; }
+    },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => { if (old) Object.defineProperty(globalThis, key, old); else Reflect.deleteProperty(globalThis, key); });
+  }
+  const sent: any[] = [];
+  const v = new ProximityVoice({ ...room, event(e) { sent.push(e); } });
+  t.after(() => v.leave());
+  await v.join();
+  assert.equal(v.snapshot().status, "denied");
+  const wait = v.join();
+  v.leave();
+  grant(stream);
+  await wait;
+  assert.equal(stops, 1);
+  assert.equal(v.snapshot().status, "off");
+  await v.join();
+  const positions = new Map([["a", here]]);
+  v.update(here, positions);
+  assert.equal(sent.length, 0);
+  assert.equal(track.enabled, false);
+  v.allow("a", true);
+  v.update(here, positions);
+  v.update(here, positions);
+  assert.equal(sent.length, 1);
+  assert.ok(valid(sent[0], "a"));
+  v.receive("a", { ...sent[0], to: "b", op: "bye", id: "f".repeat(32) });
+  v.update(here, positions);
+  assert.equal(sent.length, 1);
+  v.setMode("ptt");
+  v.hold(true);
+  v.silence();
+  assert.equal(sent[1].op, "bye");
+  v.update(here, positions);
+  assert.notEqual(sent[2].id, sent[0].id);
+  host.dispatchEvent(new Event("blur"));
+  assert.equal(v.snapshot().status, "interrupted");
+  assert.equal(v.snapshot().peers.length, 0);
+  v.leave();
+  v.leave();
+  assert.equal(stops, 2);
+  assert.equal(closes, 3);
+});

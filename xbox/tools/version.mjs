@@ -48,11 +48,57 @@ export function counted(manifest, files, counts) {
   return null;
 }
 
+const VERSION = /^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){3}$/, SERIES = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
+
+/** Do the three places a version comes from agree: the manifest, counts.json and released.json, each as its text? A version left out or
+ *  misspelt there compares as nothing, and one already handed out would be made again. @returns {string[]} everything wrong, by name */
+export function sources(manifest, countsText, releasedText) {
+  const out = [], read = {};
+  for (const [name, text, right] of [["counts.json", countsText, (v) => v && typeof v === "object" && !Array.isArray(v)], ["released.json", releasedText, Array.isArray]]) {
+    try { read[name] = JSON.parse(text); } catch (e) { out.push(`${name} cannot be read: ${e.message}`); continue; }
+    if (!right(read[name])) { out.push(`${name} holds another kind of list`); delete read[name]; continue; }
+    // JSON keeps the last of two lines with one name and says nothing
+    const lines = [...text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)].filter((m) => m[1]).length;
+    let names = 0;
+    JSON.parse(text, function (k, v) { if (!Array.isArray(this) && k !== "") names++; return v; });
+    if (Object.hasOwn(read[name], "")) names++;
+    if (lines !== names) out.push(`${name} has the same name twice: only the last would count`);
+  }
+  const counts = read["counts.json"], released = read["released.json"], m = IDENTITY.exec(manifest), now = m && `${m[2]}.${m[3]}`;
+  if (!now) out.push("the manifest's Identity has no version of four numbers");
+  if (counts) {
+    for (const [k, v] of Object.entries(counts)) {
+      if (!SERIES.test(k)) out.push(`counts.json: "${k}" is not a major.minor`);
+      else if (now && newer(k, now)) out.push(`counts.json has ${k}, above the manifest's ${now}: builds of ${k} may be out, and a console refuses a lower version`);
+      if (typeof v !== "string" || !/^[\w.-]+\.ya?ml$/.test(v)) out.push(`counts.json: ${k || '""'} is counted by ${JSON.stringify(v)}, not a workflow file`);
+    }
+    if (now && !Object.hasOwn(counts, now)) out.push(`counts.json has no line for the manifest's ${now}`);
+  }
+  if (released && !released.length) out.push("released.json is empty: 0.1.6.0 was handed out");
+  for (const [i, r] of (released ?? []).entries()) {
+    const v = r?.version;
+    if (typeof v !== "string" || !VERSION.test(v) || v.split(".").some((n) => n > MAX)) { out.push(`released.json, entry ${i + 1}: version ${JSON.stringify(v) ?? "is missing"}${v === undefined ? "" : " is not one"}`); continue; }
+    const series = v.split(".").slice(0, 2).join(".");
+    if (counts && !Object.hasOwn(counts, series)) out.push(`released.json has ${v}, and counts.json has no line for ${series}`);
+    if (now && newer(series, now)) out.push(`released.json has ${v}, above the manifest's ${now}`);
+    if (released.findIndex((o) => o?.version === v) !== i) out.push(`released.json has ${v} twice`);
+    for (const end of ["msix", "cer"]) {
+      const names = Object.keys(r.files ?? {}).filter((f) => f.startsWith("Veyrmarch_") && f.endsWith(`.${end}`));
+      if (`${names}` !== `Veyrmarch_${v}_x64.${end}`) out.push(`released.json, ${v}: its .${end} is ${names.join(", ") || "missing"}`);
+    }
+  }
+  return out;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = new URL("../Veyrmarch/Package.appxmanifest", import.meta.url);
-  const released = JSON.parse(readFileSync(new URL("../released.json", import.meta.url), "utf8"));
+  const [was, counts, record] = [at, new URL("../counts.json", import.meta.url), new URL("../released.json", import.meta.url)].map((f) => readFileSync(f, "utf8"));
+  let released = [];
   try {
-    const { version, manifest } = next(readFileSync(at, "utf8"), Number(process.argv[2]), Number(process.argv[3]), released.map((r) => r.version));
+    const wrong = sources(was, counts, record);
+    if (wrong.length) throw refuse(wrong.join("; "), "Put the named line right in Package.appxmanifest, xbox/counts.json or xbox/released.json. git log shows what it was. Nothing was built.");
+    released = JSON.parse(record);
+    const { version, manifest } = next(was, Number(process.argv[2]), Number(process.argv[3]), released.map((r) => r.version));
     writeFileSync(at, manifest);
     console.log(version);
   } catch (e) {

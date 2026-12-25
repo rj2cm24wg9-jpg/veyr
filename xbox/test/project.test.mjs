@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { test } from "node:test";
+import { sources } from "../tools/version.mjs";
 
 const root = new URL("../Veyrmarch/", import.meta.url);
 const all = readdirSync(root, { recursive: true }).map((f) => f.replaceAll("\\", "/")).filter((f) => !/^(bin|obj)(\/|$)/.test(f) && statSync(new URL(f, root)).isFile());
@@ -81,6 +82,48 @@ for (const [name, plant, says] of [
   ["another folder for the scripts", swap("MainPage.xaml.cs", 'GetFileAsync(@"Bridge\\"', 'GetFileAsync(@"Scripts\\"'), /Scripts\/bridge\.js/],
   ["a version nobody fills in", swap("Bridge/diag.js", '"%SHELL%"', '"%VERSION%"'), /nothing fills in %VERSION%/],
 ]) test(`refused: ${name}`, () => { const p = now(); plant(p); assert.match(wrong(p).join("\n"), says); });
+
+// where a version comes from: the manifest, counts.json and released.json
+const texts = () => ["Veyrmarch/Package.appxmanifest", "counts.json", "released.json"].map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"));
+test("the manifest, the counts and the record of versions agree", () => assert.deepEqual(sources(...texts()), []));
+
+const inManifest = (v) => (t) => { t[0] = t[0].replace(/(<Identity\b[^>]*?) Version="[^"]*"/, `$1${v}`); };
+const inJson = (n, change) => (t) => { const o = JSON.parse(t[n]); t[n] = JSON.stringify(change(o) ?? o); };
+const inCounts = (change) => inJson(1, change), inRecord = (change) => inJson(2, change);
+const another = (v) => (o) => { const r = structuredClone(o[0]); r.version = v; r.files = Object.fromEntries(Object.entries(r.files).map(([k, h]) => [k.replace(o[0].version, v), h])); o.push(r); };
+const first = (v) => inRecord((o) => { o[0].version = v; });
+for (const [name, plant, says] of [
+  ["no version in the manifest", inManifest(""), /Identity has no version/],
+  ["an empty version in the manifest", inManifest(' Version=""'), /Identity has no version/],
+  ["a manifest lowered below what was handed out", inManifest(' Version="0.0.0.0"'), /0\.1\.6\.0, above the manifest's 0\.0/],
+  ["a manifest below a line in the counts", inCounts((o) => { o["0.2"] = "xbox.yml"; }), /counts\.json has 0\.2, above the manifest's 0\.1/],
+  ["a manifest the counts do not know", inManifest(' Version="0.2.0.0"'), /no line for the manifest's 0\.2/],
+  ["no counts", inCounts(() => ({})), /0\.1\.6\.0, and counts\.json has no line for 0\.1/],
+  ["counts of another kind", (t) => { t[1] = '["xbox.yml"]'; }, /counts\.json holds another kind/],
+  ["counts that are cut off", (t) => { t[1] = '{ "0.1": '; }, /counts\.json cannot be read/],
+  ["an empty name in the counts", inCounts((o) => { o[""] = "xbox.yml"; }), /"" is not a major\.minor/],
+  ["a whole version in the counts", inCounts((o) => { o["0.1.0"] = "xbox.yml"; }), /"0\.1\.0" is not a major\.minor/],
+  ["an empty workflow in the counts", inCounts((o) => { o["0.1"] = ""; }), /0\.1 is counted by "", not a workflow/],
+  ["a missing workflow in the counts", inCounts((o) => { o["0.1"] = null; }), /0\.1 is counted by null/],
+  ["one line twice in the counts", (t) => { t[1] = '{ "0.1": "console.yml", "0.1": "xbox.yml" }'; }, /counts\.json has the same name twice/],
+  ["an empty record", (t) => { t[2] = "[]"; }, /released\.json is empty/],
+  ["an empty version in the record", first(""), /entry 1: version "" is not one/],
+  ["a missing version in the record", first(undefined), /entry 1: version is missing/],
+  ["a version of null in the record", first(null), /entry 1: version null is not one/],
+  ["a version of three numbers in the record", first("0.1.6"), /version "0\.1\.6" is not one/],
+  ["a zero in front of a number in the record", first("0.1.06.0"), /version "0\.1\.06\.0" is not one/],
+  ["a number Windows does not take in the record", first("0.1.70000.0"), /version "0\.1\.70000\.0" is not one/],
+  ["a version twice in one entry", (t) => { t[2] = t[2].replace(/"version": "0\.1\.6\.0",/, '$& "version": "0.1.5.0",'); }, /released\.json has the same name twice/],
+  ["one version handed out twice", inRecord((o) => { o.push(o[0]); }), /has 0\.1\.6\.0 twice/],
+  ["a version handed out that the counts do not know", inRecord(another("0.3.1.0")), /has 0\.3\.1\.0, and counts\.json has no line for 0\.3/],
+  ["a certificate of another version", inRecord((o) => { const f = o[0].files; f["Veyrmarch_0.1.5.0_x64.cer"] = f["Veyrmarch_0.1.6.0_x64.cer"]; delete f["Veyrmarch_0.1.6.0_x64.cer"]; }), /its \.cer is Veyrmarch_0\.1\.5\.0/],
+  ["a package that is not named", inRecord((o) => { delete o[0].files["Veyrmarch_0.1.6.0_x64.msix"]; }), /its \.msix is missing/],
+]) test(`refused: ${name}`, () => { const t = texts(); plant(t); assert.match(sources(...t).join("\n"), says); });
+test("the next version of the project is taken as it is meant to be: its line in the counts, then its entry in the record", () => {
+  const t = texts();
+  inRecord(another("0.1.8.0"))(t); assert.deepEqual(sources(...t), []);
+  inManifest(' Version="0.2.0.0"')(t); inCounts((o) => { o["0.2"] = "xbox.yml"; })(t); assert.deepEqual(sources(...t), []);
+});
 
 test("every file and link the guides name is there", () => {
   const xbox = new URL("../", import.meta.url), there = readdirSync(xbox, { recursive: true }).map((f) => f.replaceAll("\\", "/"));

@@ -43,7 +43,7 @@ export function deliver<H>(host: Authority<H>, sender: H, raw: string, now = Dat
         /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(e.text) || !Number.isSafeInteger(e.seq) || e.seq < 1) return false;
     if (e.channel === "party") {
       if (!a.party || a.party !== b.party || a.party !== e.scope) return false;
-    } else if (e.channel !== "proximity" || !close || e.scope !== p.zone) return false;
+    } else if (e.channel !== "proximity" || !close || e.scope !== a.position.zone) return false;
     packet = { k:"chat2" as const, to:b.cid, seq:e.seq, channel:e.channel, scope:e.scope, text:e.text };
     key = String(e.seq);
   }

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const bundle = await build({ entryPoints: [fileURLToPath(new URL("bridge.ts", import.meta.url))],
   bundle: true, format: "iife", globalName: "VeyrVoice", target: "es2022", write: false });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
-  args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+  args: ["--use-fake-device-for-media-stream"] });
 try {
   const page = await browser.newPage();
   const errors = [];
@@ -32,6 +32,35 @@ try {
     return [state.status, JSON.parse(b.poll()).messages];
   });
   assert.deepEqual(result, ["off", [{ from: "a", text: "Can you hear me?" }]]);
+  const cdp = await page.context().newCDPSession(page);
+  const { targetInfo } = await cdp.send("Target.getTargetInfo");
+  const permission = setting => cdp.send("Browser.setPermission", {
+    permission:{name:"microphone"}, setting, origin:"http://localhost",
+    browserContextId:targetInfo.browserContextId,
+  });
+  // Record only the fake track reference in this throwaway context to verify release.
+  await page.evaluate(() => {
+    const devices = navigator.mediaDevices;
+    const get = devices.getUserMedia.bind(devices);
+    devices.getUserMedia = async opts => {
+      const stream = await get(opts);
+      window.input = stream.getAudioTracks()[0];
+      return stream;
+    };
+  });
+  await permission("denied");
+  await page.click("button");
+  const waitStatus = status => page.waitForFunction(s => JSON.parse(window.a.poll()).state.status === s, status, {timeout:5000});
+  await waitStatus("denied");
+  assert.equal(await page.evaluate(() => !!window.input), false);
+  await permission("granted");
+  await page.click("button");
+  await waitStatus("ready");
+  await page.evaluate(() => window.a.mode("open"));
+  await permission("denied");
+  await waitStatus("interrupted");
+  assert.deepEqual(await page.evaluate(() => [window.input.readyState, JSON.parse(window.a.poll()).state.mode]), ["ended","mute"]);
+  await permission("granted");
   await page.click("button");
   await page.waitForFunction(() => JSON.parse(window.a.poll()).state.status === "ready");
   assert.deepEqual(await page.evaluate(() => {
@@ -42,5 +71,5 @@ try {
     return [s.mode, s.transmitting, JSON.parse(window.a.poll()).state.status, window.b.say("after")];
   }), ["mute", false, "off", false]);
   assert.deepEqual(errors, []);
-  console.log(browser.version(), "browser bridge global, two text clients, fake mic join muted and disposal passed");
+  console.log(browser.version(), "browser bridge global, text, mic denial, live permission withdrawal, muted rejoin and disposal passed");
 } finally { await browser.close(); }

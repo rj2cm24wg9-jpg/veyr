@@ -24,6 +24,8 @@ const SLIP := 5.6
 ## The two roads, on the web's map: hearthfen.gd draws them there.
 const ROADS: Array[Rect2] = [Rect2(-0.6, -36.0, 3.2, 100.0), Rect2(3.0, -1.0, 28.0, 3.0)]
 const RING := 11.0
+## Seconds the game is given to sound its own reward or quest before it is done for it.
+const PATIENCE := 0.3
 
 var main: Main
 var hero: Player
@@ -33,6 +35,7 @@ var _since := TICK
 var _beats: Array[String] = []
 var _level := 1
 var _flags := 0
+var _due: Dictionary[StringName, float] = {}
 var _knocking := -1.0
 var _knock_at := Vector3.ZERO
 var _box_left := 0.0
@@ -49,6 +52,8 @@ func _ready() -> void:
 	add_child(own)
 	_learn()
 	hero.progress.changed.connect(_on_progress)
+	Sound.heard.connect(func(cue: StringName, _at: Variant) -> void:
+		_due.erase(cue))
 	get_viewport().gui_focus_changed.connect(func(_c: Control) -> void:
 		if main.hud.screen != "":
 			Hearing.click(0.5, 1.15))
@@ -83,6 +88,11 @@ func _process(dt: float) -> void:
 		Sound.duck(said is Array and not (said as Array).is_empty())
 	_box(dt)
 	_knocks(dt)
+	for cue: StringName in _due.keys():
+		_due[cue] -= dt
+		if _due[cue] <= 0.0:
+			_due.erase(cue)
+			Sound.play(cue, null, 0.7 if cue == &"quest" else 1.0)
 
 
 func _on_setting(_id: String) -> void:
@@ -177,6 +187,7 @@ func _on_progress() -> void:
 	var p := hero.progress
 	if p.beats.size() < _beats.size() or p.level() < _level or p.flags.size() < _flags: # a new journey
 		_knocking = -1.0
+		_due.clear()
 		_learn()
 		return
 	for b in p.beats:
@@ -190,10 +201,15 @@ func _on_progress() -> void:
 				_knocking = 0.0
 				_knock_at = hero.global_position + Vector3.DOWN * 2.0
 			_:
-				Sound.play(&"quest", null, 0.7)
+				_soon(&"quest")
 	if p.level() > _level or p.flags.size() > _flags:
-		Sound.play(&"reward")
+		_soon(&"reward")
 	_learn()
+
+
+func _soon(cue: StringName) -> void:
+	if Sound.since(cue) > PATIENCE:
+		_due[cue] = PATIENCE
 
 
 func _knocks(dt: float) -> void:

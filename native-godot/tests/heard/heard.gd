@@ -233,6 +233,11 @@ func test_a_goblin_is_heard_where_it_stands() -> void:
 	f.take_hit(5, m.player.global_position)
 	await frames(3)
 	same(count("hit_"), 1, "a blow lands on it")
+	f.take_hit(5, m.player.global_position)
+	Sound.play(&"burn", f.global_position)
+	await frames(3)
+	same(count("hit_"), 1, "but the ember burns, and does not cut")
+	await frames(10)
 	f.take_hit(9999, m.player.global_position)
 	await frames(3)
 	same([count("hit_"), count("shriek")], [2, 1], "its last cry")
@@ -361,7 +366,7 @@ func test_the_bell_with_no_rope() -> void:
 	same(count("second_bell"), 1, "once")
 	_log.clear()
 	m.player.progress.live("bowl")
-	await frames(3)
+	await frames(30)
 	same(count("quest"), 1, "a page of the journal")
 	await stop(m)
 
@@ -508,6 +513,24 @@ func test_words_for_what_is_heard() -> void:
 	await frames(3)
 	same(words.shown().size(), 0, "and stays off")
 	Settings.put("subtitles", true)
+	await stop(m)
+
+
+func test_a_reward_is_heard_once_whoever_gives_it() -> void:
+	var m := await start()
+	alone(m)
+	await frames(30)
+	_log.clear()
+	m.player.progress.gain(int(GameData.level_xp[2]))
+	await frames(40)
+	same(count("reward"), 1, "a new level")
+	_log.clear()
+	m.player.progress.gain(int(GameData.level_xp[4]))
+	if m.get(&"story") == null: # stands for the game's own, a moment later; with lane 4's story there is one
+		await frames(8)
+		Sound.play(&"reward")
+	await frames(40)
+	same(count("reward"), 1, "the game's own is enough")
 	await stop(m)
 
 

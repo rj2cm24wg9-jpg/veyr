@@ -36,7 +36,8 @@ func _process(dt: float) -> void:
 	var at := foe.global_position
 	var mouth := at + Vector3.UP * float(foe._def.height) * 0.8
 	if foe.hp < _hp:
-		Sound.hit(false, mouth)
+		if Sound.since(&"burn") > 0.1: # the ember has a sound of its own
+			Sound.hit(false, mouth)
 		if foe.kind == "cookie" and foe.alive():
 			Sound.play(&"clack", mouth)
 	_hp = foe.hp

@@ -24,8 +24,9 @@ Looks only. Items, numbers, saves, the server and what players send each other a
 | A trinket | 130 to 136 triangles, **no extra draw** | the same |
 
 The hidden body the hero is posed by still issues a draw call with no triangles in it. While a trinket is worn that empty
-call is skipped, which pays for the trinket's own. For the owner of `engine/realskin.ts`: `rig.mesh.layers.disable(0)`
-once the skin is on would save that call for every hero, all the time (its children still draw; layers are not inherited).
+call is skipped, which pays for the trinket's own.
+The five people (24 Dec 2026) save that call all the time: `engine/people-skin.ts` takes the hidden body off the drawn layer
+while a person is worn. The old hero in `engine/realskin.ts`, now only the fallback, still has it.
 
 ## Not covered: other players' screens
 

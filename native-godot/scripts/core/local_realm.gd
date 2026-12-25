@@ -16,6 +16,8 @@ var place := ""
 var people: Dictionary = {}
 ## what the world's rules keep (scripts/world/world_rules.gd): nodes gathered from, finds, the map walked
 var land: Dictionary = {}
+## what the foe rules keep (scripts/foes/foe_rules.gd): when each fallen foe may pay again
+var felled: Dictionary = {}
 
 
 func new_member(_member: String, who: Dictionary) -> void:
@@ -66,6 +68,8 @@ func ask(_member: String, rule: String, args: Dictionary = {}) -> Dictionary:
 		"gather":
 			return _give(args.get("drops", {}))
 		"loot":
+			if args.has("mob"):
+				return FoeRules.loot(self, str(args.mob))
 			progress.gain(int(args.get("xp", 0)))
 			var kind := str(args.get("kind", ""))
 			kills[kind] = int(kills.get(kind, 0)) + 1
@@ -103,7 +107,7 @@ func member_view(_member: String = "me") -> Dictionary:
 
 
 func to_data() -> Dictionary:
-	return {"kind": "local", "name": name, "look": look, "hp": hp, "food": food, "bag": bag.to_data(), "progress": progress.to_data(), "member_flags": member_flags, "kills": kills, "people": people, "land": land}
+	return {"kind": "local", "name": name, "look": look, "hp": hp, "food": food, "bag": bag.to_data(), "progress": progress.to_data(), "member_flags": member_flags, "kills": kills, "people": people, "land": land, "felled": FoeRules.keep(felled)}
 
 
 static func from_data(d: Dictionary) -> LocalRealm:
@@ -118,6 +122,7 @@ static func from_data(d: Dictionary) -> LocalRealm:
 	r.kills = d.get("kills", {})
 	r.people = d.get("people", {})
 	r.land = d.get("land", {})
+	r.felled = FoeRules.recall(d.get("felled", {}))
 	return r
 
 

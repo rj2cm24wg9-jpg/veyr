@@ -1,0 +1,73 @@
+extends Pictures
+## The common foes, a family at a time, in the wood's light; then a pack closing in, and an archer's mark on the ground.
+
+
+func _line(kinds: Array, state := Foe.IDLE) -> Array[Mob]:
+	main.systems.spawner.clear()
+	Tick.drop(main.systems.spawner)
+	var out: Array[Mob] = []
+	for i in kinds.size():
+		var at := Vector3(-6.5 + i * 13.0 / maxf(1.0, kinds.size() - 1), 0.05, -31 + (i % 2) * 1.4)
+		var m := Mob.of(kinds[i])
+		m.position = at
+		main.add_child(m)
+		m.stand_up(at)
+		m.yaw = PI + 0.5
+		Tick.drop(m)
+		if state == Foe.TELL:
+			m.begin(m.attacks[0])
+			m._clock = float(m.attack.tell) * 0.8
+		out.append(m)
+	return out
+
+
+func _show(name_: String, kinds: Array, state := Foe.IDLE) -> void:
+	hero.home = Vector3(0, 0.1, -40)
+	var all := _line(kinds, state)
+	await stand(Vector3(0, 0.1, -40), Vector3.BACK, 8)
+	await take(name_)
+	for m in all:
+		m.queue_free()
+	await frames(2)
+
+
+func shot_1_folk() -> void:
+	await _show("1_folk", ["goblin", "redcap", "soldier", "bandit", "deserter", "warlord", "witch"])
+
+
+func shot_2_armed() -> void:
+	await _show("2_armed", ["black_guard", "keep_knight", "undead_knight", "standard_bearer", "necromancer", "kennelmaster", "grave_confessor"])
+
+
+func shot_3_dead() -> void:
+	await _show("3_dead", ["skeleton", "crypt_dead", "skel_archer", "zombie", "drowned", "ghost", "wraith"])
+
+
+func shot_4_beasts() -> void:
+	await _show("4_beasts", ["wolf", "deer", "rabbit", "boar", "bear", "warg", "hound", "horse"])
+
+
+func shot_5_crawlers() -> void:
+	await _show("5_crawlers", ["spider", "spiderling", "broodmother", "bat", "ooze", "oozeling", "croc", "mouse"])
+
+
+func shot_6_tells() -> void:
+	await _show("6_tells", ["goblin", "redcap", "wolf", "bandit", "bear"], Foe.TELL)
+
+
+func shot_7_fight() -> void:
+	main.systems.spawner.clear()
+	await stand(Vector3(0, 0.1, -40), Vector3.BACK, 2)
+	var all: Array[Mob] = []
+	for i in 5:
+		var m := Mob.of("wolf" if i < 3 else "goblin")
+		m.position = Vector3(-4 + i * 2, 0.05, -33)
+		main.add_child(m)
+		m.stand_up(m.position)
+		all.append(m)
+	for i in 240:
+		hero.hp = 100
+		await get_tree().physics_frame
+		if i > 60 and all.any(func(m: Mob) -> bool: return m.state == Foe.TELL and m._clock > 0.3):
+			break
+	await take("7_fight")

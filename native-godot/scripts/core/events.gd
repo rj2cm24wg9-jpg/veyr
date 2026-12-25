@@ -12,6 +12,10 @@ signal objective(text: String)
 ## fighting. `how`: "hit", "crit", "block", "parry", "dodge", "break"
 signal foe_struck(foe: Node3D, amount: int, how: String, at: Vector3)
 signal foe_fell(foe: Node3D)
+## a foe has seen somebody and comes on (or, a deer, starts and runs)
+signal foe_noticed(foe: Node3D)
+## a wraith fades out here, to come back at your side
+signal foe_vanished(foe: Node3D, at: Vector3)
 signal hero_struck(amount: int, how: String, from: Vector3)
 signal hero_fell
 signal hero_rose

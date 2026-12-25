@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { QUESTS } from "../../../game/data/quests.ts";
 import { manifest, voices } from "./manifest.ts";
-import { bindXbox, intent, pushToTalk, route, speaker, volume, xboxHeld, type LocalRecognizer } from "./index.ts";
+import { bindXbox, browserLocal, intent, pushToTalk, route, speaker, volume, xboxHeld, type LocalRecognizer } from "./index.ts";
 
 test("every game NPC has a cast, default reply and readable captions", () => {
   const ids = ["play/npcs", "world/zones/kingdom_npcs", "world/zones/mire_npcs", "world/zones/waste_npcs"]
@@ -137,4 +137,20 @@ test("Xbox focus loss aborts immediately and holding through return never starts
   host.dispatchEvent(new Event("gamepaddisconnected"));
   dispose();
   assert.deepEqual(events, ["start", "abort", "start", "abort"]);
+});
+
+test("recognition refuses cloud-only engines and explicitly requests local processing", t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "SpeechRecognition");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "SpeechRecognition", previous);
+    else Reflect.deleteProperty(globalThis, "SpeechRecognition");
+  });
+  class CloudOnly { start() { assert.fail("must never start cloud recognition"); } }
+  Object.defineProperty(globalThis, "SpeechRecognition", { configurable: true, value: CloudOnly });
+  assert.equal(browserLocal(), undefined);
+  class Offline extends CloudOnly { processLocally = false; }
+  Object.defineProperty(globalThis, "SpeechRecognition", { configurable: true, value: Offline });
+  const engine = browserLocal();
+  assert.ok(engine instanceof Offline);
+  assert.equal(engine.processLocally, true);
 });

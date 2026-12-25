@@ -180,7 +180,10 @@ export class PadReader {
     this.index = pad?.index ?? -1;
     const next = new Set<number>();
     pad?.buttons.forEach((b, i) => {
-      if (i < PAD_NAMES.length && (b.pressed || b.value > 0.35)) next.add(i);
+      if (i >= PAD_NAMES.length) return;
+      // a trigger goes by how far it is pulled, never by "pressed", which the app and browsers set at a touch; and it
+      // is let go a little lower than it is pressed, so a pull held about the line is one press
+      if (i === 6 || i === 7 ? b.value > (this.down.has(i) ? 0.25 : 0.35) : b.pressed || b.value > 0.35) next.add(i);
     });
     // a press that came and went since the last look counts for this one
     if (pad && tapped) for (const b of tapped(pad)) next.add(b);

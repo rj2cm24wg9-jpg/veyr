@@ -1,6 +1,6 @@
 // The install evidence in RELEASE.md asks for words and fields that the shell really shows, and judges them as the shell does.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r/g, "");
@@ -39,4 +39,26 @@ test("it asks about the version that is waiting for its console, and starts no r
   const waiting = JSON.parse(read("../released.json")).filter((r) => r.console === "not yet run on one").at(-1);
   if (waiting) assert.ok(evidence.includes(`**${waiting.version}** on an Xbox`) && evidence.includes(`\`${waiting.version}\``), waiting.version);
   assert.match(evidence, /No result starts a run by itself/);
+});
+
+const refused = decides.split("\n").filter((l) => /^\| Install (refused|says)/.test(l)).map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+const codes = (t) => t.match(/0x8[0-9A-F]{7}\b/g) ?? [];
+test("every way an install can end has one row, with a next step that says whether a new build is needed", () => {
+  const listed = refused.flatMap((r) => codes(r[0]));
+  assert.equal(new Set(listed).size, listed.length, "a code is in two rows");
+  // Microsoft's list of deployment errors, those that installing a package by hand can give
+  for (const c of ["0x8007000B", "0x80073CF0", "0x80073CF2", "0x80073CF3", "0x80073CF4", "0x80073CF6", "0x80073CF9", "0x80073CFB", "0x80073CFD", "0x80073CFF", "0x80073D01", "0x80073D02", "0x80073D06",
+    "0x80080204", "0x80080205", "0x80080206", "0x800B0100", "0x800B0101", "0x800B0109"]) assert.ok(listed.includes(c), c);
+  for (const [seen, means, next] of refused) assert.ok(means && /new build/i.test(next), seen);
+  assert.equal(refused.filter((r) => /any other code, or none/.test(r[0])).length, 1);
+  assert.equal(refused.filter((r) => /says done, but Veyrmarch is not listed/.test(r[0])).length, 1);
+  assert.match(evidence, /there is one for unknown codes/);
+});
+test("a code named anywhere in the shell's guides or scripts has its row", () => {
+  for (const [dir, kind] of [["../", /\.md$/], ["../tools/", /\.(ps1|mjs)$/]])
+    for (const f of readdirSync(new URL(dir, import.meta.url)).filter((f) => kind.test(f)))
+      for (const c of codes(read(dir + f))) assert.ok(refused.some((r) => r[0].includes(c)), `${c} in ${f}`);
+});
+test("no next step tells anyone to uninstall: that deletes the saves", () => {
+  for (const [seen, , next] of refused) assert.doesNotMatch(next.replace(/(do not|never( by)?) uninstall(ing)?/gi, ""), /uninstall/i, seen);
 });

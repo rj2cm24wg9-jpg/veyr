@@ -144,8 +144,8 @@ sharper screenshots. **Keep out of every picture:** the Device Portal password a
 | | Capture | Pass | Not a pass: next |
 | --- | --- | --- | --- |
 | E1 | Before the first start. Dev Home, Veyrmarch's **View details**: the app type | **Game** | Set it to Game first. No new build |
-| E2 | Device Portal's last message when installing, with any `0x` code | It says it is done | The "Install refused" rows below, by code |
-| E3 | Device Portal, **My games & apps**: Veyrmarch in the list, opened for its details. Also **OS version**, on the **Settings** page | It is listed as `Veyrmarch.Shell` | Not listed: treat as E2 failed. The OS version is only recorded |
+| E2 | Device Portal's last message when installing, with any `0x` code | It says it is done | The "Install refused" row below for its code; there is one for unknown codes. **Try again once at most**, and never uninstall |
+| E3 | Device Portal, **My games & apps**: Veyrmarch in the list, opened for its details. Also **OS version**, on the **Settings** page | It is listed as `Veyrmarch.Shell` | Not listed: the "Install says done" row below. The OS version is only recorded |
 | E4 | TV, title screen, with the box at the top | All lines in the next table | The row below for the verdict shown |
 | E5 | The same after a minute's walk in Hearthfen. **This one decides the frame rate** | 55 or more a second, slowest 1% at 30 or more | The "below that" row: performance work, not a new shell |
 | E6 | Straight after E5: Device Portal, **File explorer**, **LocalAppData**, `Veyrmarch.Shell_…`, **LocalState**: download `renderer.json` | Its fields agree with the next table | No file, but E5 is readable: go by E5. It is written only while the box shows, so bring the box back first |
@@ -184,8 +184,15 @@ The frame rates are this project's working limits, not Microsoft's. Read them fr
 | No box, game runs | The report did not start | Hold both sticks in for 1.5 s. Still none: fix the shell; get `LocalState/renderer.json` if there is one |
 | Install refused: dependency, `0x80073CF3` | A `Microsoft.` file is missing or wrong | Add all five in one go. No new build |
 | Install refused: `0x80073CFB`, `0x80073D06` | Same or newer version already there | New build. Do not uninstall |
-| Install refused: `0x800B0109`, `0x800B0100` | The console does not accept the signature | Check the copy's fingerprints. If they match, per-build certificates do not suit the console: change signing before any other release |
+| Install refused: `0x800B0109`, `0x800B0100` | The console does not accept the signature | Download again and try once more. Refused again: per-build certificates do not suit the console, so a new build only after signing is changed |
 | Install refused: `0x800B0101` | Outside the certificate's dates | Check the console's date and time first. Really expired: new build, see Certificate |
-| Install refused: `0x80073CFD` | The console's system is too old | Update the console |
+| Install refused: `0x80073CFD` | The console's system is too old | Update the console. No new build |
+| Install refused: `0x80073CF0`, `0x80073CF2`, `0x8007000B`, `0x80080204`, `0x80080205`, `0x80080206` | The file cannot be read as a package. 0.1.6.0 is whole in Drive and was installed on Windows, so first suspect the copy on the phone or a broken upload | Download all six files again, keep the phone awake, add them once more. No new build unless a fresh copy gives the same code |
+| Install refused: `0x80073CF4` | No room | Free some space, but never by uninstalling Veyrmarch. No new build |
+| Install refused: `0x80073D02` | Veyrmarch or a file it uses is open | Close it fully, or restart the console, and add again. No new build |
+| Install refused: `0x80073CFF`, `0x80073D01` | The console does not allow it | Is it still in Developer Mode, with an account signed in? No new build |
+| Install refused: `0x80073CF6`, `0x80073CF9` | A general failure that hides the cause | Restart the console, check for space, add again once. The same again: send the whole message. No new build until the cause is known |
+| Install refused: any other code, or none | Not known | Look at **My games & apps** (E3): it may be there. If not, restart the console and add again once. The same again: stop, send the whole message and which files were added. No new build until the cause is known |
+| Install says done, but Veyrmarch is not listed | A `Microsoft.` file was probably chosen as the app | Add again with `Veyrmarch_…_x64.msix` first, then the five others. No new build |
 | Installs, then closes at once | Memory, a dependency, or a shell fault | Confirm Game and all five files. Then a shell fix, from the console's crash report in Device Portal |
 | "Could not be reached" | Network | No new build |

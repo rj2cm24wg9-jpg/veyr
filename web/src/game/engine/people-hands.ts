@@ -4,6 +4,7 @@ import type { Family } from "../data/items.ts";
 import { BODY, type Cut } from "./people-cut.ts";
 import type { Frame } from "./people-skin.ts";
 import { fetchPerson, pointsOf, tints } from "./people.ts";
+import { surface } from "./surface.ts";
 
 /**
  * The chosen person's own hands and sleeves for first person, cut out of the files their body is already drawn from.
@@ -55,7 +56,8 @@ type Hold = "haft" | "fist" | "open" | "string";
  */
 type Pose = { q: THREE.Quaternion[]; turn: THREE.Quaternion; centre: THREE.Vector3; place: THREE.Vector3; axis: THREE.Vector3; free: number };
 /** A haft where it crosses the fist: its middle, its thickness there and under the first and the last finger, and how far its top leans forward. */
-export type Haft = { x: number; z: number; r: number; lean: number; ends?: [number, number] };
+/** `wide`: the broader way across, where that is known; a blade is much broader than it is thick */
+export type Haft = { x: number; z: number; r: number; lean: number; wide?: number; ends?: [number, number] };
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), ONE = new THREE.Vector3(1, 1, 1);
 const _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _n = new THREE.Matrix4();
@@ -351,7 +353,7 @@ export function hafts(weapon: THREE.Object3D, at: number[]): (Haft | null)[] {
   return box.map((b) => {
     if (b.isEmpty()) return null;
     const { x, y } = b.getSize(size), middle = b.getCenter(cut);
-    return { x: middle.x, z: middle.y, r: clamp((x + y) / 4, 0.012, 0.055), lean };
+    return { x: middle.x, z: middle.y, r: clamp((x + y) / 4, 0.012, 0.055), wide: Math.max(x, y), lean };
   });
 }
 /** Where a second hand may go, nearest first; on a greatsword, whose blade is above, it goes below the first. */
@@ -390,6 +392,8 @@ let planks: THREE.Mesh | null = null;
  * two battens, and between them the bar the fist is on. Hangs the shield that much further from the hand.
  */
 function backed(board: THREE.Object3D) {
+  // whoever changes what they wear gets new hands, and the shield stays in them
+  if (board.getObjectByName("shield-back")) return;
   board.position.z -= 0.025;
   board.updateMatrix();
   if (!planks) {
@@ -430,7 +434,7 @@ function backed(board: THREE.Object3D) {
     g.setAttribute("color", new THREE.Float32BufferAttribute(tint, 3));
     g.computeVertexNormals();
     g.userData.owner = "shared";
-    planks = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+    planks = new THREE.Mesh(g, surface({ vertexColors: true, roughness: 0.85 }));
     planks.name = "shield-back";
   }
   board.add(planks.clone());

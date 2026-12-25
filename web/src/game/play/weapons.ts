@@ -45,6 +45,9 @@ const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "a
 export const shieldCode = (id: string | undefined) => Math.max(1, SHIELD_SENT.indexOf(id ?? ""));
 export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
 
+/** What kind of thing another player holds, by the id it is sent under: whatever there is, what is forged at home as well. */
+export const familyOf = (id: string): Family => ITEMS[id]?.family ?? "";
+
 const SECOND: Partial<Record<Family, number>> = { greatsword: -0.11, spear: 0.42, staff: 0.42, pick: 0.28 };
 /** Where the left hand takes hold of what the right one swings, metres up its haft; undefined for what one hand wields. An axe is for both at work only. */
 export const secondHold = (family: Family, work: boolean) => (work && family === "axe" ? 0.2 : SECOND[family]);

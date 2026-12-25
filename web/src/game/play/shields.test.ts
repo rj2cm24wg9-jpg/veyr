@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { PLAY_ITEMS } from "../data/items.ts";
 import { resolveMeshy18Held } from "../engine/meshy18.ts";
 import { wronglyMarked } from "../engine/people-files.ts";
-import { GLB_HELD, shieldCode, shieldSent, weaponModel } from "./weapons.ts";
+import { GLB_HELD, familyOf, secondHold, shieldCode, shieldSent, styleOf, weaponModel } from "./weapons.ts";
 
 const size = (id: string) => new THREE.Box3().setFromObject(weaponModel(id)).getSize(new THREE.Vector3());
 
@@ -23,6 +23,17 @@ test("the shield another player is sent stays the tier they hold, and any code s
   // what games already out there send and understand
   assert.deepEqual(["arm_stump_shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"].map(shieldCode), [1, 2, 3, 4]);
   assert.equal(shieldSent(99), "shield");
+});
+
+test("others hold a weapon as its owner does, one forged at home too", () => {
+  const all = Object.values(PLAY_ITEMS).filter((i) => i.slot === "main");
+  assert.ok(all.length > 40);
+  for (const { id, family } of all) assert.equal(familyOf(id), family, id);
+  assert.equal(familyOf("wpn_nothing"), "");
+  for (const id of ["wpn_home_tongspear", "wpn_home_gold_greatsword", "wpn_home_steel_pick"]) assert.ok(secondHold(familyOf(id), false), `${id} is held in both hands`);
+  assert.equal(styleOf(familyOf("wpn_home_silver_spear")), "spear");
+  // and there is no second, shorter table for them to be looked up in
+  assert.doesNotMatch(readFileSync(new URL("./remote.ts", import.meta.url), "utf8"), /data\/items/);
 });
 
 const SHIELDS = Object.values(PLAY_ITEMS).filter((i) => i.moveset === "shield");

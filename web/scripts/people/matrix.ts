@@ -30,8 +30,8 @@ const OVER: Record<number, readonly number[]> = {
   41: [B.shaft, B.foot],
 };
 
-/** `with`: what the right hand has, where the way it is held matters */
-type Move = { action?: HumanAction; speed?: number; sprint?: boolean; block?: boolean; with?: Family; ride?: boolean; seconds: number; shots: number };
+/** `with`: what the right hand has, where the way it is held matters; `hit`: whose moment of striking it has, where that is not the action's own */
+type Move = { hit?: string; action?: HumanAction; speed?: number; sprint?: boolean; block?: boolean; with?: Family; ride?: boolean; seconds: number; shots: number };
 /**
  * The moves, run at 60 steps a second from standing as the game runs them, and looked at `shots` times on the way. `seconds` is
  * how long the action lasts there; a gait is run up first and then seen over one whole double step.
@@ -56,7 +56,7 @@ export const MOVES: Record<string, Move> = {
   overhead: { action: "heavy", with: "greatsword", seconds: 0.62, shots: 4 },
   spear: { action: "light1", with: "spear", seconds: 0.5, shots: 3 },
   staff: { action: "light1", with: "staff", seconds: 0.5, shots: 3 },
-  mining: { action: "heavy", with: "pick", seconds: 0.62, shots: 4 },
+  mining: { action: "heavy", with: "pick", hit: "gather.mine", seconds: 0.7, shots: 4 },
   felling: { action: "gather", with: "axe", seconds: 0.7, shots: 4 },
   "guard, two hands": { block: true, with: "greatsword", seconds: 0.6, shots: 1 },
   "staff, standing": { with: "staff", seconds: 1, shots: 1 },
@@ -275,14 +275,15 @@ async function run(job: Job, onShot?: (f: Awaited<ReturnType<typeof figure>>, mo
       if (moving) phase = advanceHumanGait(phase, speed, !!m.sprint, dt);
       const pose: HumanPose = {
         t, phase, at, move: moving ? (speed / SPEEDS.walk) * (m.sprint ? 1.45 : 1) : 0, action: moving || at < 0 ? "none" : m.action ?? "none", block: !!m.block && at >= 0, armed: true, ...(m.with ? { style: styleOf(m.with), two: secondHold(m.with, m.action === "gather") } : {}),
-        strikeAt: m.action && /^(light|heavy)/.test(m.action) ? hitWindow(m.action, true).at : undefined, ...(others || m.ride ? {} : { plant: moving ? strideAmp(speed, !!m.sprint) : 0 }),
+        strikeAt: m.action && /^(light|heavy)/.test(m.action) ? hitWindow(m.hit ?? m.action, true).at : undefined, ...(others || m.ride ? {} : { plant: moving ? strideAmp(speed, !!m.sprint) : 0 }),
       };
       poseHuman(poser, pose, dt);
+      // it eases from one pose into the next by the time that has gone by since it last looked, as in the game
+      f.skin.sync();
     };
     f.skin.ride = !!m.ride;
     f.left.visible = !m.with || m.with === "bow";
     const shoot = (shot: number) => {
-      f.skin.sync();
       f.rig.group.updateMatrixWorld(true);
       f.follow();
       if (onShot) onShot(f, name, shot);

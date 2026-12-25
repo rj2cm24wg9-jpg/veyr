@@ -7,6 +7,11 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { CAST, PEOPLE, type PersonId } from "../cast.ts";
 import { PLAY_ITEMS } from "../data/items.ts";
 import { lookToHuman, type Look } from "../look.ts";
+import { LONGSWORD_URL } from "../play/boss-arms.ts";
+import { COOKIE_PICK_URL } from "../play/cookie-gifts.ts";
+import { HEARTWOOD_HATCHET_URL } from "../play/heartwood-hatchet.ts";
+import { HOME_AXE_URL, HOME_SPEAR_URL } from "../play/home-arms.ts";
+import { CROWNBREAKER_URL } from "../play/king-arms.ts";
 import { heldModels, secondHold, weaponModel } from "../play/weapons.ts";
 import { FirstPerson } from "./firstPerson.ts";
 import { cutFor, SUITS } from "./people-cut.ts";
@@ -40,21 +45,24 @@ async function person(who: PersonId, code: string, light = false): Promise<Fetch
   return { who, code, light, plan, worn, body: { frame, body: part(f, "body"), hair: part(f, "hair") } } as Fetched;
 }
 
+async function shipped(file: string) {
+  const b = readFileSync(new URL("../../../public/models/" + file, import.meta.url)), loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.register(() => ({ name: "KHR_texture_basisu", loadTexture: async () => new THREE.Texture() }) as never);
+  return (await loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene;
+}
 /** What Game.ts puts in the hand. */
 async function weapon(id: string) {
   const def = resolveWeapons01Held(PLAY_ITEMS[id]);
   if (!def) return weaponModel(id);
-  const b = readFileSync(new URL("../../../public/models/" + def.file, import.meta.url)), loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  loader.register(() => ({ name: "KHR_texture_basisu", loadTexture: async () => new THREE.Texture() }) as never);
-  const body = (await loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene;
+  const body = await shipped(def.file);
   body.rotation.set(...def.fit.rot);
   body.scale.setScalar(def.fit.scale);
   body.position.set(...def.fit.at);
   return new THREE.Group().add(body);
 }
 
-type Inside = { left: THREE.Group; right: THREE.Group; weapon: THREE.Group; scene: THREE.Scene };
+type Inside = { kit: HandKit; left: THREE.Group; right: THREE.Group; weapon: THREE.Group; scene: THREE.Scene };
 const inside = (h: FirstPerson) => h as unknown as Inside;
 const wide = 16 / 9, look = (who: PersonId) => CAST[who] as Look;
 function move(h: FirstPerson, family: string, action: string, at: number, more: { block?: boolean; pull?: number; aspect?: number; mining?: boolean; steps?: number } = {}) {
@@ -176,30 +184,48 @@ test("the arms seen from inside are the ones others see, drawn in under gauntlet
     for (const m of kit.root.children as THREE.Mesh[]) {
       const drawn = at(m), from = m.name === "own-hands:body" ? [...order] : [];
       if (from.length) assert.equal(drawn.length, from.length, say);
-      let other = 0, further = 0;
+      let other = 0, further = 0, thin = 0;
       drawn.forEach((p, n) => {
         if (!from.length || !shirt(own.section[from[n]])) { if (!seen.has(p)) other++; return; }
         const [here, there] = [p.split(",").map(Number), lie.subarray(from[n] * 4, from[n] * 4 + 3)].map((q) => out(new THREE.Vector3().fromArray(q).multiplyScalar(unit)));
         if (here > there * 0.8 + 0.0005) further++;
+        if (here < there * 0.6 - 0.0005) thin++;
       });
       assert.equal(other, 0, `${say}: ${other} points of ${m.name} lie elsewhere on the body`);
       assert.equal(further, 0, `${say}: ${further} points of the shirt are not drawn in`);
+      assert.equal(thin, 0, `${say}: ${thin} points of the shirt are drawn in too far`);
     }
     kit.dispose();
     body.dispose();
   }
 });
 
+/** The files that players off Low see in place of the small versions weapons.ts builds, hung as held-look.ts hangs them. */
+const PAINTED: Record<string, string> = { wpn_heartwood_axe: HEARTWOOD_HATCHET_URL, wpn_cookie_pick: COOKIE_PICK_URL, wpn_crownbreaker_axe: CROWNBREAKER_URL, wpn_finlay_longsword: LONGSWORD_URL, wpn_home_forged_axe: HOME_AXE_URL, wpn_home_tongspear: HOME_SPEAR_URL };
+async function painted(id: string) {
+  const small = weaponModel(id).children[0] as THREE.Mesh, body = await shipped(PAINTED[id].replace("/models/", ""));
+  // both stand on their foot, which the small one has already been let down by the height of the grip
+  small.geometry.computeBoundingBox();
+  body.position.y = small.geometry.boundingBox!.min.y;
+  body.rotation.y = small.rotation.y;
+  return new THREE.Group().add(body);
+}
+
 test("where others see a second hand take hold, there is haft to hold, on every weapon and tool", async () => {
   let n = 0;
+  const wrong: string[] = [];
   for (const { id, family } of Object.values(PLAY_ITEMS)) {
     const h = secondHold(family, true);
     if (h === undefined) continue;
-    const cut = hafts(new THREE.Group().add(await weapon(id)).children[0], [h - 0.03, h, h + 0.03]);
-    assert.ok(cut.every((c) => c && c.r < 0.05), `${id}: ${cut.map((c) => c?.r.toFixed(3))}`);
-    n++;
+    for (const model of [await weapon(id), ...(PAINTED[id] ? [await painted(id)] : [])]) {
+      const [first, ...cut] = hafts(new THREE.Group().add(model).children[0], [0, h - 0.03, h, h + 0.03]);
+      // whichever way across, no broader than a fist closes round, or than the haft already is in the first hand: no blade, no head
+      if (!first || !cut.every((c) => c && c.wide! < Math.max(0.075, first.wide!))) wrong.push(`${id}: ${cut.map((c) => c?.wide!.toFixed(3))}`);
+      n++;
+    }
   }
-  assert.ok(n > 25, `${n} looked at`);
+  assert.deepEqual(wrong, []);
+  assert.ok(n > 31, `${n} looked at`);
 });
 
 test("the first shield has a whole back for the one who carries it, and only that one", async () => {
@@ -221,12 +247,20 @@ test("the first shield has a whole back for the one who carries it, and only tha
   assert.equal(take(null).length, 0);
   const [again] = take(board(ROUND));
   assert.equal(again.geometry, first[0].geometry, "made once");
+  // other gloves, the same shield: it keeps its one back and its place
+  const shield = again.parent!, at = shield.position.clone();
+  for (const code of ["sssss", "-----"]) {
+    hands.wear(new HandKit(await person("hallam", code), look("hallam")));
+    move(hands, "sword", "none", 0, { steps: 2 });
+  }
+  assert.equal(backs().length, 1, "one back, whatever is worn");
+  assert.ok(shield.position.equals(at), "and the hand is as far from it as before");
   assert.ok(again.geometry.attributes.position.count / 3 < 300);
   const { min, max } = box.setFromBufferAttribute(again.geometry.attributes.position as THREE.BufferAttribute);
   assert.ok(Math.max(-min.x, max.x, -min.y, max.y) < 0.8 * 0.7 / 2, "inside the rim");
   assert.ok(max.z < 0, "behind the face, where the hand is");
   // the bar is in the fist
-  const fist = bone(kit, 0, 2 + 6), bar = again.worldToLocal(fist.clone());
+  const fist = bone(inside(hands).kit, 0, 2 + 6), bar = again.worldToLocal(fist.clone());
   assert.ok(bar.z < max.z + 0.02 && bar.z > min.z - 0.06 && Math.abs(bar.x) < 0.08 && Math.abs(bar.y) < 0.08, bar.toArray().map((x) => x.toFixed(3)).join());
   hands.dispose();
 });

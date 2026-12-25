@@ -51,7 +51,7 @@ const TRUNK: [string, string][] = [["hips", "Hips"], ["spine", "Spine"], ["chest
 const _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _s = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _box = new THREE.Box3(), _haft = new THREE.Vector3(), _fist = new THREE.Vector3(), _hold = new THREE.Vector3(), _wrist = new THREE.Vector3(), _kept = Array.from({ length: 6 }, () => new THREE.Quaternion());
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _t = new THREE.Vector3();
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qd = new THREE.Quaternion(), _euler = new THREE.Euler();
+const _own = new THREE.Quaternion(), _bent = new THREE.Quaternion(), _turn = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qd = new THREE.Quaternion(), _euler = new THREE.Euler();
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, TAU = Math.PI * 2;
 /** how high the knee joint is with the knee on the ground */
 const KNEE = 0.05;
@@ -63,7 +63,7 @@ type Drive = { i: number; bone: THREE.Bone; turn: THREE.Quaternion; anchor: THRE
 type Leg = { side: number; thigh: Drive; shin: Drive; foot: Drive; a: number; b: number; hip: THREE.Vector3; ball: THREE.Vector3; heel: THREE.Vector3; ankle: number; toe: number; x: number; z: number; up: number; tip: number; yaw: number; rigZ: number };
 type Arm = { side: number; upper: Drive; fore: Drive; hand: Drive; a: number; b: number; at: THREE.Vector3 };
 /** how far each correction is in, 0 to 1 */
-type Fade = { walk: number; act: number; kneel: number; dead: number; shield: number; guard: number; left: number; right: number; feet: number; roll: number; still: number; armed: number; two: number };
+type Fade = { walk: number; act: number; kneel: number; dead: number; shield: number; guard: number; left: number; right: number; feet: number; roll: number; still: number; armed: number; two: number; thrust: number; back: number; out: number; heavy: number };
 type Hand = { side: "L" | "R"; sign: number; hinge: THREE.Vector3; joints: { i: number; j: number; f: number }[]; thumb: { i: number; axis: THREE.Vector3; ease: number; shut: number }[] };
 
 export class PersonSkin {
@@ -104,7 +104,7 @@ export class PersonSkin {
   private back: number[] = [];
   /** what this person's legs measure against the ones the distances below were drawn for */
   private size = 1;
-  private fade: Fade = { walk: 0, act: 0, kneel: 0, dead: 0, shield: 0, guard: 0, left: 0, right: 0, feet: 0, roll: 0, still: 0, armed: 0, two: 0 };
+  private fade: Fade = { walk: 0, act: 0, kneel: 0, dead: 0, shield: 0, guard: 0, left: 0, right: 0, feet: 0, roll: 0, still: 0, armed: 0, two: 0, thrust: 0, back: 0, out: 0, heavy: 0 };
   private pose: HumanPose | null = null;
   private clock = -1;
   private since = 0;
@@ -389,6 +389,11 @@ export class PersonSkin {
     const shielded = this.full(L.fore.anchor);
     if (p.two !== undefined) this.hold = p.two;
     this.to("two", p.two !== undefined && (swings || block || action === "charge" || action === "cast" || (action === "gather" && p.armed)) && !this.holds("L") && !this.ride, 9, 6);
+    // a spear is drawn back along the ribs and goes straight out; how far it has come is eased, for a blow may begin or break off anywhere
+    const lunges = p.style === "spear" && (swings || action === "charge" || action === "cast"), drawn = action === "charge" || action === "windup", key = swingKeys(lunges ? p.at : 0, 0.35, p.strikeAt);
+    this.to("thrust", lunges, 12, 8);
+    this.to("back", !lunges ? 0 : drawn ? 1 : key.w * (1 - key.r), 16, 5);
+    this.to("out", !lunges || drawn ? 0 : key.s * (1 - key.r), 40, 7);
     this.to("shield", block && shielded, 7, 6);
     this.to("guard", block && !shielded && p.style !== "bow", 7, 6);
     // an arm the rig does something particular with is left to it: a blow, a parry, a wave
@@ -708,11 +713,22 @@ export class PersonSkin {
   private clasp(n: 0 | 1, at: THREE.Vector3, d: THREE.Vector3) {
     this.round(n, at, d);
     const a = this.arm[n];
-    this.reach(_a, a.a, a.b, _b.set(a.side * 0.6, -0.8, -0.15).applyQuaternion(this.body.chest.now), -1);
-    // half of what the wrist would twist is taken by the forearm
+    this.reach(_a, a.a, a.b, this.elbow(a, _b), -1);
+    // half of what the wrist would twist is taken by the forearm; less where it could as well turn the other way
     _q.copy(_qb).invert().multiply(_qc);
-    const twist = 2 * Math.atan2(_q.y, _q.w);
-    _qb.multiply(_q.setFromAxisAngle(UP, (twist > Math.PI ? twist - 2 * Math.PI : twist < -Math.PI ? twist + 2 * Math.PI : twist) / 2));
+    let twist = 2 * Math.atan2(_q.y, _q.w);
+    if (Math.abs(twist) > Math.PI) twist -= Math.sign(twist) * 2 * Math.PI;
+    _qb.multiply(_q.setFromAxisAngle(UP, (twist / 2) * (1 - smooth(2, Math.PI, Math.abs(twist)))));
+  }
+
+  /**
+   * Which side of an arm that goes from its shoulder, `_a`, to a wrist at `_t` the elbow is on: behind it where the hand is low, under
+   * it where that is ahead, before it overhead, and always a little outwards. Only a hand straight out behind the shoulder has no answer.
+   */
+  private elbow(a: Arm, to: THREE.Vector3) {
+    const chest = this.body.chest.now;
+    to.copy(_t).sub(_a).applyQuaternion(_q.copy(chest).invert()).normalize();
+    return to.set(a.side * 0.5, -to.z - 0.4, to.y).applyQuaternion(chest);
   }
 
   /** Where the right fist has what it holds, in `at`, and which way that runs, in `d`. Answers where that is from the wrist. */
@@ -740,7 +756,9 @@ export class PersonSkin {
     }
     // a rider rests it on the stirrup
     const hips = this.pos[this.back[0]], high = this.ride ? hips.y + 0.1 : 1.06 * this.size, down = k * (this.ride ? 0.62 - this.butt : high - this.butt - 0.09 * walk);
-    this.slid += clamp(down - this.slid, -4 * this.since, 4 * this.since);
+    // what comes to hand after it is not where that had slid to
+    if (!held || !long) this.slid = 0;
+    else this.slid += clamp(down - this.slid, -4 * this.since, 4 * this.since);
     if (grip && this.fade.dead <= 0) grip.socket.position.copy(grip.at).addScaledVector(_v.copy(UP).applyQuaternion(grip.socket.quaternion), -this.slid);
     if (!k) return;
     const tip = run * Math.PI * 0.47;
@@ -754,17 +772,26 @@ export class PersonSkin {
   private both() {
     const { fade: f, pose: p, size } = this, [L, R] = this.arm, held = this.grips[1]?.socket.children.find((c) => c.visible), k = smooth(0, 1, f.two) * (1 - smooth(0, 1, f.dead));
     if (!held || !k || !p) return;
-    const all = this.sleeves, wrist = this.haft(held, _fist, _haft), thrust = p.style === "spear" && !p.block && p.action !== "gather";
+    const all = this.sleeves, wrist = this.haft(held, _fist, _haft), thrust = smooth(0, 1, f.thrust);
     for (let i = 0; i < all.length; i++) _kept[i].copy(all[i].now);
+    _own.copy(_kept[5]);
     if (thrust) {
+      _d.copy(_haft);
       // the point goes straight at the foe: drawn back along the ribs, then out
-      const { w, s, r } = swingKeys(p.action === "none" ? 0 : p.at, 0.35, p.strikeAt), drawn = p.action === "charge" || p.action === "windup", heavy = drawn || p.action === "heavy", back = drawn ? 1 : w * (1 - r), out = drawn ? 0 : s * (1 - r);
+      const { back, out } = f, heavy = p.action === "charge" || p.action === "windup" || p.action === "heavy";
+      this.to("heavy", heavy, 6);
       this.shoulder(R, _a);
-      this.shoulder(L, _fist).add(_a).multiplyScalar(0.5);
-      _fist.addScaledVector(_v.set(-0.2, -0.3, 0.12).lerp(_w.set(-0.26, heavy ? -0.08 : -0.27, heavy ? -0.16 : -0.06), back).lerp(_w.set(-0.07, heavy ? -0.1 : -0.17, heavy ? 0.42 : 0.38), out), size);
-      _haft.set(0.1, 0.22, 1).lerp(_w.set(0.17, heavy ? -0.12 : 0.04, 1), back).lerp(_w.set(0, heavy ? -0.1 : -0.02, 1), out).normalize();
+      this.shoulder(L, _hold).add(_a).multiplyScalar(0.5);
+      const h = f.heavy;
+      _hold.addScaledVector(_v.set(-0.2, -0.3, 0.12).lerp(_w.set(-0.26, lerp(-0.27, -0.22, h), lerp(-0.06, -0.2, h)), back).lerp(_w.set(-0.07, lerp(-0.17, -0.1, h), lerp(0.38, 0.42, h)), out), size);
+      _c.set(0.1, 0.22, 1).lerp(_w.set(0.17, lerp(0.04, 0, h), 1), back).lerp(_w.set(0, lerp(-0.02, -0.1, h), 1), out).normalize();
+      _fist.lerp(_hold, thrust);
+      _haft.lerp(_c, thrust).normalize();
       _v.copy(_fist).sub(_a);
       if (_v.length() > R.a + R.b + 0.05) _fist.copy(_a).addScaledVector(_v.normalize(), R.a + R.b + 0.05);
+      // on the way there or back the hand turns with the haft, and only its roll about that goes over by itself
+      wrist.applyQuaternion(_q.setFromUnitVectors(_d, _haft));
+      _own.premultiply(_q);
     }
     // the shoulders come along with the arms, so each round starts from where the last one left them
     for (let round = 0; round < 3; round++) {
@@ -773,23 +800,32 @@ export class PersonSkin {
         const over = this.round(0, _hold.copy(_fist).addScaledVector(_haft, up), _haft);
         if (over > 0) _fist.addScaledVector(_t.sub(_a).normalize(), -over - 0.002);
       }
-      if (thrust) this.clasp(1, _fist, _haft);
-      else {
-        // the edge stays as the blow has it, and the elbow on its side
+      if (thrust < 1) {
+        // the edge stays as the blow has it, and the elbow on its side, if the arm is bent at all
         this.shoulder(R, _a);
-        _b.copy(DOWN).applyQuaternion(_kept[3]).multiplyScalar(R.a).addScaledVector(_c.copy(_fist).sub(wrist).sub(_a), -0.5);
-        if (_b.lengthSq() < 1e-3) _b.set(-0.6, -0.8, -0.15);
-        this.reach(_a, R.a, R.b, _b, -1, _t.copy(_fist).sub(wrist));
-        _qc.copy(R.hand.now);
+        _t.copy(_fist).sub(wrist);
+        this.elbow(R, _d).multiplyScalar(0.04).add(_b.copy(DOWN).applyQuaternion(_kept[3]).multiplyScalar(R.a)).addScaledVector(_c.copy(_t).sub(_a), -0.5);
+        this.reach(_a, R.a, R.b, _b.copy(_d), -1);
+        _qc.copy(_own);
+        this.lay(R, 1);
       }
-      this.lay(R, 1);
+      if (thrust) {
+        this.clasp(1, _fist, _haft);
+        this.lay(R, thrust);
+        R.hand.now.copy(_own).slerp(_qc, thrust);
+      }
       this.clasp(0, _hold.copy(_fist).addScaledVector(_haft, this.holdAt(_fist, _haft)), _haft);
       this.lay(L, 1);
     }
     this.haft(held, _fist, _haft);
     this.clasp(0, _fist.addScaledVector(_haft, this.holdAt(_fist, _haft)), _haft);
     this.lay(L, 1);
-    for (let i = 0; i < all.length; i++) all[i].now.slerp(_kept[i], 1 - k);
+    if (k < 1) for (let n = 0; n < 2; n++) {
+      _qa.copy(_kept[n * 3]);
+      _qb.copy(_kept[n * 3 + 1]);
+      _qc.copy(_kept[n * 3 + 2]);
+      this.lay(this.arm[n], 1 - k);
+    }
   }
 
   /** How far along a haft the left hand takes hold: where it is meant to, or as near to that as the arm is long. */
@@ -800,11 +836,15 @@ export class PersonSkin {
     return way * clamp(way * clamp(hold, mid - span, mid + span), least, Math.abs(hold));
   }
 
-  /** Moves an arm by `k` towards the pose in `_qa`, `_qb` and `_qc`. */
-  private lay(a: Arm, k: number) {
-    a.upper.now.slerp(_qa, k);
-    a.fore.now.slerp(_qb, k);
-    a.hand.now.slerp(_qc, k);
+  /**
+   * Moves an arm by `k` towards the pose in `_qa`, `_qb` and `_qc`. Joint by joint: a hand's two poses can face opposite ways
+   * in the world, where the shorter way round changes from one frame to the next, but never so on its own wrist.
+   */
+  private lay({ upper, fore, hand }: Arm, k: number) {
+    _bent.copy(upper.now).invert().multiply(fore.now).slerp(_q.copy(_qa).invert().multiply(_qb), k);
+    _turn.copy(fore.now).invert().multiply(hand.now).slerp(_q.copy(_qb).invert().multiply(_qc), k);
+    fore.now.copy(upper.now.slerp(_qa, k)).multiply(_bent);
+    hand.now.copy(fore.now).multiply(_turn);
   }
 
   /** What a fallen hand held turns onto its flat and sinks to the ground. */
@@ -815,6 +855,7 @@ export class PersonSkin {
       const high = _v.copy(at).applyQuaternion(hand.now).y + this.pos[hand.i].y - 0.025, k = smooth(0.4, 0.12, high) * smooth(0, 0.3, this.fade.dead);
       socket.quaternion.copy(turn).multiply(_q.setFromAxisAngle(UP, (k * Math.PI) / 2));
       socket.position.copy(at).add(_v.set(0, -Math.max(0, high) * k, 0).applyQuaternion(_q.copy(hand.now).invert()));
+      if (n) socket.position.addScaledVector(_v.copy(UP).applyQuaternion(turn), -this.slid);
     }
   }
 

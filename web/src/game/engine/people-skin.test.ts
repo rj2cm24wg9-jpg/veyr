@@ -316,6 +316,64 @@ test("a staff whose model is still on its way is waited for, and then carried li
   const at = socket.position.clone();
   for (let i = 0; i < 90; i++) step({ armed: true });
   assert.ok(socket.position.distanceTo(at) > 0.3 && socket.position.length() < 0.2, `the hilt is ${socket.position.length().toFixed(2)} from the wrist`);
+  // and one of another length after that is stood on its own foot
+  held.clear();
+  const spear = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2, 0.04).translate(0, 0.2, 0));
+  held.add(spear);
+  for (let i = 0; i < 90; i++) step({ two: secondHold("spear", false), style: styleOf("spear"), armed: true });
+  assert.ok(Math.abs(spear.localToWorld(new THREE.Vector3(0, -0.8, 0)).y) < 0.03, "the next one's foot stands on the ground");
+});
+
+test("a spear is drawn back and thrust straight ahead", () => {
+  for (const who of WHO) for (const [action, strikeAt, frames] of [["light1", 0.36, 25], ["heavy", 0.3, 37]] as const) {
+    const { step, up, end } = hafted(who, 0.7, 1.3), with_ = { two: secondHold("spear", false), style: styleOf("spear") }, say = `${who} ${action}`;
+    for (let i = 0; i < 40; i++) step(with_);
+    let back = Infinity;
+    for (let i = 1; i <= Math.ceil(strikeAt * frames); i++) { step({ ...with_, action, at: i / frames, strikeAt }); if (i > 2) back = Math.min(back, end(1.3).z); }
+    const point = end(1.3), along = up();
+    assert.ok(point.z > back + 0.35, `${say}: the point goes from ${back.toFixed(2)} to ${point.z.toFixed(2)}`);
+    assert.ok(along.z > 0.97, `${say}: it points ${along.toArray().map((x) => x.toFixed(2))}`);
+    assert.ok(point.y > 0.9 && point.y < 1.6 && Math.abs(point.x) < 0.3, `${say}: it strikes at ${point.toArray().map((x) => x.toFixed(2))}`);
+  }
+});
+
+test("two hands on a haft make no greater leaps than one, whatever a move comes out of or breaks off into", () => {
+  type Part = [n: number, pose: (i: number) => Partial<HumanPose>];
+  const still = (n = 45): Part => [n, () => ({})], guard: Part = [40, () => ({ block: true })];
+  const does = (action: HumanAction, seconds: number, strikeAt?: number, until = 1): Part => [Math.round(seconds * 60 * until), (i) => ({ action, at: Math.min(1, (i + 1) / (seconds * 60)), strikeAt })];
+  const light = (until = 1) => does("light1", 0.42, 0.36, until), heavy = does("heavy", 0.62, 0.3), charge: Part = [50, (i) => ({ action: "charge", at: Math.min(1, i / 40) })], dead: Part = [60, () => ({ action: "dead", at: 1 })];
+  const runs: Record<string, Part[]> = {
+    combo: [still(), light(0.8), does("light2", 0.42, 0.36, 0.8), does("light3", 0.5, 0.36), still()], heavy: [still(), heavy, still()], charge: [still(), charge, heavy, still()], "charge let go": [still(), charge, still()],
+    guard: [still(), guard, light(), guard, still()], hit: [still(), light(0.5), does("hurt", 0.35), still()], roll: [still(), light(0.5), does("dodge", 0.46), still()], work: [still(), does("gather", 0.62), still()], dies: [still(), does("dead", 1.6), dead, still(90)],
+  };
+  const LIMBS = ["RightForeArm", "RightArm", "LeftForeArm", "LeftArm"], wrong: string[] = [];
+  for (const who of ["hallam", "isolde"] as const) for (const [family, foot, head] of [["spear", 0.7, 1.3], ["staff", 0.35, 1.6], ["greatsword", 0.3, 1.2], ["pick", 0.3, 0.7]] as const) for (const run in runs) {
+    // [the weapon's point, the arms' greatest turn in a strike, and out of one, the weapon in the hand]
+    const [both, one] = [secondHold(family, run === "work"), undefined].map((two) => {
+      const { step, end, skin, frame, rig } = hafted(who, foot, head), bones = LIMBS.map((n) => skin.bones[frame.names.indexOf(n)]), leap = { point: 0, strike: 0, turn: 0, grip: 0 };
+      let was: { point: THREE.Vector3; grip: THREE.Vector3; q: THREE.Quaternion[] } | null = null, n = 0;
+      for (const [frames, pose] of runs[run]) for (let i = 0; i < frames; i++, n++) {
+        const over = { two, style: styleOf(family), ...pose(i) }, strikes = /^(light|heavy)/.test(over.action ?? "");
+        step(over);
+        const now = { point: end(head), grip: rig.sockets.gripR.position.clone(), q: bones.map((b) => b.getWorldQuaternion(new THREE.Quaternion())) };
+        if (was && n > 30) {
+          leap.point = Math.max(leap.point, now.point.distanceTo(was.point));
+          leap.grip = Math.max(leap.grip, now.grip.distanceTo(was.grip));
+          const turned = Math.max(...now.q.map((q, j) => q.angleTo(was!.q[j])));
+          if (strikes) leap.strike = Math.max(leap.strike, turned); else leap.turn = Math.max(leap.turn, turned);
+        }
+        was = now;
+      }
+      skin.dispose();
+      return leap;
+    });
+    const say = `${who} ${family} ${run}:`, m = (x: number) => x.toFixed(2);
+    if (both.point > one.point + 0.25) wrong.push(`${say} the point moves ${m(both.point)} m in a frame, ${m(one.point)} with one hand`);
+    if (both.strike > Math.max(1.75, one.strike + 0.2)) wrong.push(`${say} an arm turns ${m(both.strike)} rad in a frame of the strike, ${m(one.strike)} with one hand`);
+    if (both.turn > Math.max(1.05, one.turn + 0.2)) wrong.push(`${say} an arm turns ${m(both.turn)} rad in a frame, ${m(one.turn)} with one hand`);
+    if (both.grip > Math.max(0.1, one.grip + 0.02)) wrong.push(`${say} the haft slides ${m(both.grip)} m through the fist in a frame, ${m(one.grip)} with one hand`);
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("everything hung on the rig is given back", () => {

@@ -3,14 +3,13 @@ import { bearing, cueSays, doing, gotUp, tagSays, plateY, type Box, crafted, CRA
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
-import { secondHold, shieldSent, styleOf, weaponModel } from "./weapons";
+import { familyOf, secondHold, shieldSent, styleOf, weaponModel } from "./weapons";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "../engine/realskin";
 import type { Dressed } from "../engine/people";
 import type { Look } from "../look";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGobkit } from "./gobkit";
 import { armourFromCode } from "./gear";
-import { ITEMS } from "../data/items";
 import { type ModelActor, dressAdventurer, loadMeshyPlayer, loadModel, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
 import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
 import { lowTier } from "../engine/lowTier";
@@ -445,7 +444,7 @@ export class RemotePlayer {
         this.held.name = "peer-held";
         this.held.scale.multiplyScalar(k);
         // a bow is held in the left hand, as its owner sees it
-        const bow = ITEMS[n.w]?.family === "bow";
+        const bow = familyOf(n.w) === "bow";
         (this.actor?.handR ?? this.rig.sockets[bow ? "gripL" : "gripR"]).add(this.held);
         if (!plain) this.finer(this.held, n.w);
       }
@@ -732,7 +731,7 @@ export class RemotePlayer {
     if (this.down < 0.01) this.down = 0;
     // both hands are on the one they are helping
     if (this.held) this.held.visible = this.down < 0.3;
-    const family = ITEMS[n.w]?.family ?? "";
+    const family = familyOf(n.w);
     const hp = {
       t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: knee ? "none" as const : waving && !own ? "cheer" as const : this.action, at: waving && !own ? this.wave / WAVE : this.at,
       block: !!n.b && this.action === "none" && !knee, armed: !!n.w && n.w !== "wpn_fists",

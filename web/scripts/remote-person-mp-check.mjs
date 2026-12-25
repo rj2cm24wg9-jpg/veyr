@@ -113,6 +113,13 @@ try {
   // the sword is the model its owner holds, but on Low, where it stays the simple one; the shield is its file on every tier
   const arms = await until(async () => { r.s = await a.page.evaluate((n) => window.__seen(n), "Tobin"); return r.s?.shield > 500 && (quality === "low" ? r.s.held > 0 && r.s.held < 2000 : r.s.held > 2000); }, { timeout: 60000, every: 250 });
   check(arms.ok, "with sword and shield in hand", r.s);
+  // the finer blade comes as a file, a moment later; on Low nobody else's is to be fetched at all
+  if (quality === "low") {
+    await a.page.waitForTimeout(4000);
+    const fetched = await a.page.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name.split("/").pop()).filter((n) => /^shared_weapon_/.test(n)));
+    r.s = await a.page.evaluate((n) => window.__seen(n), "Tobin");
+    check(r.s?.held > 0 && r.s.held < 2000 && !fetched.some((n) => /longsword/.test(n)), "and the sword stays the simple one", { ...r.s, fetched });
+  }
   await equip(a, "arm_leather_chest", "arm_leather_legs", "wpn_iron_spear");
   r = await seen(b, "Maren", /^isolde -l-l-/);
   check(r.ok, "Maren wears leather on body and legs alone, and Tobin sees just that", r.s);

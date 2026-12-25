@@ -27,6 +27,7 @@ import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { shopBuyLabel } from "./ui/shopBuyLabel";
+import { vendorPadGuide } from "./ui/vendorPadGuide";
 import { finishedQuestMark } from "./ui/finishedQuestMark";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
@@ -1321,6 +1322,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   const { items: carried } = hud;
   const [tab, setTab] = useState<"buy" | "sell">("buy");
   const closeRef = usePanelFocus<HTMLButtonElement>();
+  const padGuide = vendorPadGuide(hud.pad, buys);
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={name}>
@@ -1341,6 +1343,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
+        {padGuide ? <p className="vm-sub">{padGuide}</p> : null}
         <div className="vm-crafts vm-scroll">
           {tab === "buy"
             ? stock.length === 0

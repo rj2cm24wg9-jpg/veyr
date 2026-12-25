@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
-import { BLOOM_SOURCE, createPost, SKY_GLOW, SKY_GLOW_SHARE } from "./post.ts";
+import { AO_OUTPUT, BLOOM_SOURCE, createPost, SKY_GLOW, SKY_GLOW_SHARE } from "./post.ts";
 
 test("post keeps the opaque finite-RGB input before bloom and grades to screen", () => {
   const scene = new THREE.Scene();
@@ -80,4 +80,17 @@ test("by day the open sky is not a lamp: only the sun and its halo feed the glow
   post.setDaylight(1);
   assert.equal(u.uDay.value, 1);
   assert.match(BLOOM_SOURCE, /, v \), uDay \)/, "after dark flames and the moon against the sky keep their glow");
+});
+
+test("contact shading is whole near by and gone before its reach is a pixel wide, where it drew bands over far hills", () => {
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.15, 1500);
+  const post = createPost({ getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer, new THREE.Scene(), camera);
+  const { gtaoMaterial: m } = new Map(post.passes()).get("gtao") as { gtaoMaterial: THREE.ShaderMaterial };
+  assert.equal(m.defines.FRAGMENT_OUTPUT, AO_OUTPUT);
+  assert.match(m.fragmentShader, /#ifndef FRAGMENT_OUTPUT[^]*gl_FragColor = FRAGMENT_OUTPUT;/, "the hook three offers is still there");
+  for (const name of ["vec3 viewPos", "float ao", "uniform float radius", "uniform vec2 resolution", "uniform mat4 cameraProjectionMatrix"]) assert.ok(m.fragmentShader.includes(name), name);
+  const [none, whole] = AO_OUTPUT.match(/smoothstep\(([\d.]+), ([\d.]+),/)!.slice(1).map(Number);
+  const reach = (metres: number, rows: number) => (m.uniforms.radius.value * rows * 0.5 * camera.projectionMatrix.elements[5]) / metres;
+  assert.ok(reach(145, 270) < none, "the foot of the hills across the waste, at the smallest picture that has this pass");
+  assert.ok(reach(40, 270) > whole && reach(80, 540) > whole, "a village street keeps all of it");
 });

@@ -5,7 +5,8 @@ const assert = require("node:assert/strict");
 const { mkdirSync } = require("node:fs");
 const bridge = execFileSync("git", ["show", "9b063c02008fe600cc5b3b8997d523257a731d4f:xbox/Veyrmarch/Bridge/bridge.js"], { encoding: "utf8" });
 
-const packaged = process.env.PACKAGED === "1";
+const xbox = process.env.XBOX === "1";
+const packaged = xbox || process.env.PACKAGED === "1";
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
@@ -26,6 +27,17 @@ async function main() {
     // With PACKAGED=1 only the shipped npc.js can install the bridge.
     const host = packaged ? "" : require("node:fs").readFileSync(process.env.NPC_HOST, "utf8")
       + "\nwindow.VeyrNPC = VeyrNPC;";
+    // Use the same Windows button mapping as a virtual desktop pad for the
+    // opt-in speech tests. Only the console test installs WebView2 on the page.
+    const input = xbox ? "window.chrome.webview = fakePort;\n" + bridge : `
+      const padWindow = {
+        chrome: {webview: fakePort},
+        addEventListener: window.addEventListener.bind(window),
+        dispatchEvent: window.dispatchEvent.bind(window)
+      };
+      padWindow.top = padWindow;
+      ((window) => { ${bridge} })(padWindow);
+    `;
     await page.addInitScript({ content: host + `
       window.turns = [];
       window.SpeechRecognition = class {
@@ -41,11 +53,11 @@ async function main() {
         }
         abort() {}
       };
-      window.chrome.webview = {
+      const fakePort = {
         addEventListener: (name, callback) => window.feed = callback,
         postMessage: message => { if (message.t === "ready") window.ready = message.v; }
       };
-    ` + bridge });
+    ` + input });
     const sample = (b, on = true) => page.evaluate(([b, on]) =>
       window.feed({ data: { t: "pad", v: 1, i: 0, on, b, l: 0, r: 0, lx: 0, ly: 0, rx: 0, ry: 0 } }), [b, on]);
     const frames = () => page.evaluate(() => new Promise(resolve => {
@@ -84,6 +96,32 @@ async function main() {
       assert.equal(await page.evaluate(() => typeof window.VeyrNPC?.create), "function");
       const [first, next] = require("./village_lines.json").map(row => row.subtitle);
       await tap(4, "Third person • Stone 0");
+      if (xbox) {
+        assert.equal(await page.evaluate(() => window.__veyrXbox.bridge), 1);
+        await tap(16, first);
+        await expect("Controller only • Mic off");
+        await shot("xbox-third");
+        await tap(32, first);
+        await tap(32, first);
+        await tap(4, next);
+        await tap(256, next);
+        await tap(8, "Third person • Stone 0");
+        await tap(8192, "First person • Stone 0");
+        await tap(16, first);
+        await tap(512, next);
+        await shot("xbox-first");
+        await sample(0, false);
+        await expect("Controller disconnected");
+        await sample(0);
+        await frames();
+        await tap(1, "First person • Stone 0");
+        await tap(4, "First person • Stone 1");
+        await shot("xbox-stone");
+        assert.deepEqual(await page.evaluate(() => window.turns), []);
+        assert.deepEqual(clips, []);
+        assert.deepEqual(errors, []);
+        return;
+      }
       await tap(4, first);
       await tap(32, "Mic enabled");
       assert.deepEqual(await page.evaluate(() => window.turns), []);

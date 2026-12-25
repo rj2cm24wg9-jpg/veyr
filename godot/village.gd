@@ -23,6 +23,7 @@ var holding := false
 var bridge: JavaScriptObject
 var reply := ""
 var subtitle := ""
+var controller_only := false
 var consent := false
 var poll_time := 0.0
 var speaker := ""
@@ -48,7 +49,7 @@ func setup(parent: Node):
 			bridge = api.create(JSON.stringify(preload("res://village_lines.json").data))
 
 func push(down: bool):
-	if down == holding or speaker == "":
+	if controller_only or down == holding or speaker == "":
 		return
 	if not bridge:
 		reply = "Voice unavailable • subtitles only"

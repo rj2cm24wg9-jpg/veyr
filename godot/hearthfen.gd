@@ -12,7 +12,11 @@ var camera := Camera3D.new()
 var ground := StaticBody3D.new()
 var surface := MeshInstance3D.new()
 var shape := CollisionShape3D.new()
-var hud := Label.new()
+# The development shell denies microphone access. Desktop speech stays opt-in.
+var xbox := OS.has_feature("web") and bool(JavaScriptBridge.eval(
+	"!!(window.__veyrXbox || window.chrome?.webview || /Xbox/i.test(navigator.userAgent))",true))
+var overlay := preload("res://hearthfen_hud.gd").new()
+var hud := overlay.body
 var blade: MeshInstance3D
 var avatar := Node3D.new()
 var dummy := Node3D.new()
@@ -26,7 +30,7 @@ var chat := preload("res://chat.gd").new()
 var chatting := false
 var paused := false
 var bag := false
-var notice := "Approach Tanic or strike the training post"
+var notice := ""
 var hits := 0
 var writable := true
 
@@ -44,7 +48,9 @@ func box(parent: Node, pos: Vector3, size: Vector3, color: Color) -> MeshInstanc
 
 func _ready():
 	Input.joy_connection_changed.connect(_pad_change)
-	controls.configure(0.22, false)
+	controls.configure(0.22, xbox)
+	village.controller_only = xbox
+	overlay.xbox = xbox
 	if FileAccess.file_exists(save_path):
 		writable = quarry.restore(save_path)
 		if not writable:
@@ -103,17 +109,7 @@ func _ready():
 	label(dummy,"Training post")
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	layer.add_child(hud)
-	hud.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hud.offset_left = 42
-	hud.offset_top = -174
-	hud.add_theme_font_size_override("font_size", 19)
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("191724db")
-	panel.set_content_margin_all(10)
-	hud.add_theme_stylebox_override("normal", panel)
-	hud.add_theme_constant_override("outline_size",5)
-	hud.add_theme_color_override("font_outline_color",Color("281c31"))
+	layer.add_child(overlay)
 	update_camera()
 
 func figure(root: Node3D, color: Color):
@@ -160,6 +156,8 @@ func _pad_change(_device: int, connected: bool):
 		interrupt("Controller disconnected")
 
 func interrupt(reason: String):
+	if village.speaker != "":
+		notice = ""
 	village.close()
 	paused = true
 	chatting = false
@@ -173,12 +171,16 @@ func _notification(what: int):
 		interrupt("Focus lost")
 
 func _unhandled_input(event: InputEvent):
+	if event is InputEventJoypadButton or event is InputEventKey:
+		overlay.keyboard = event is InputEventKey
 	if not paused and village.speaker != "":
 		if event.is_action_pressed("bag") or event.is_action_released("bag"):
-			if not chat.online:
+			if not chat.online and not village.controller_only:
 				village.push(event.is_action_pressed("bag"))
 			return
-		if event.is_action_pressed("less") or event.is_action_pressed("more"):
+		# A confirms an open console prompt. It cannot mine behind a subtitle.
+		var confirm: bool = xbox and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A and event.pressed
+		if confirm or event.is_action_pressed("less") or event.is_action_pressed("more"):
 			if village.nearest(player.position) == village.speaker:
 				notice = village.talk(village.speaker, camera, event.is_action_pressed("less"))
 			return
@@ -221,7 +223,7 @@ func _unhandled_input(event: InputEvent):
 		controls.configure(controls.deadzone + (0.05 if event.is_action_pressed("more") else -0.05),controls.swapped)
 	elif paused:
 		return
-	elif event.is_action_pressed("view"):
+	elif event.is_action_pressed("view") or (xbox and event is InputEventJoypadButton and event.is_action_pressed("center")):
 		first = not first
 		update_camera()
 	elif event.is_action_pressed("bag"):
@@ -257,23 +259,8 @@ func _unhandled_input(event: InputEvent):
 		dash = 0.17
 		cooldown = 0.8
 
-func _physics_process(dt: float):
-	var label := "Chat • " + ("online" if chat.online else "offline") if chatting else (
-		"Paused • " + pause_reason if paused else
-		"Quarry • %s person • Stone %d" % ["First" if first else "Third",quarry.holes.size()])
-	if not paused and village.speaker != "":
-		label = village.subtitle + " " + village.reply
-	if label != last_label:
-		last_label = label
-		Display.announce(label)
-	hud.text = "HEARTHFEN    •    %s    |    Stone %d    |    Hits %d    |    Deadzone %.2f\n%s    B dodge    Y bag    RT strike    LT guard    View camera    Menu pause\nD-pad ↑ swap A/X    ← → deadzone    ↓ save    |    WASD + arrows    E/F    J/Q    V\n%s" % [
-		"Paused" if paused else ("First person" if first else "Third person"), quarry.holes.size(),hits,controls.deadzone,
-		"X talk    A mine" if controls.swapped else "A talk    X mine",
-		"Bag • mat_stone × %d    |    %d blocks left\n%s" % [quarry.holes.size(), quarry.COUNT - quarry.holes.size(), notice] if bag else notice]
-	if paused:
-		hud.text = chat.panel() if chatting else "Paused    %s\nMenu / Esc resume    •    Y / I chat    •    X / F restore Low    •    View / V title" % pause_reason
-		return
-	var nearby := village.nearest(player.position)
+func update_hud(dt: float):
+	var nearby := village.nearest(player.position) if not paused else ""
 	if village.speaker != "":
 		village.poll_voice(dt)
 		village.remaining -= dt
@@ -281,14 +268,33 @@ func _physics_process(dt: float):
 			if notice.begins_with(village.CAST[village.speaker][0] + ":"):
 				notice = ""
 			village.close()
-	if nearby != "" and not bag:
-		hud.text += "\n%s / E  %s %s" % ["X" if controls.swapped else "A","Next •" if nearby == village.speaker else "Talk to",village.CAST[nearby][0]]
+	var label := "Chat • " + ("online" if chat.online else "offline") if chatting else (
+		"Paused • " + pause_reason if paused else
+		"Quarry • %s person • Stone %d" % ["First" if first else "Third",quarry.holes.size()])
 	if village.speaker != "":
-		var mic_hint := "Y / I  Enable local mic" if village.bridge and not chat.online else ""
-		if village.consent:
-			mic_hint = "Hold Y / I  Speak"
-		hud.text = "%s\n%s / E  Next    ←  Repeat    B / Space  Close    %s\n%s    %s" % [
-			village.subtitle, "X" if controls.swapped else "A", mic_hint, village.reply, village.clip_status]
+		label = village.subtitle + " " + ("Controller only • Mic off" if village.controller_only else village.reply)
+	if label != last_label:
+		last_label = label
+		Display.announce(label)
+	if paused:
+		overlay.show_game(chat.panel() if chatting else "Paused    %s\nMenu / Esc resume    •    Y / I chat    •    X / F restore Low    •    View / V title" % pause_reason)
+	elif village.speaker != "":
+		overlay.show_turn(village, controls.swapped, chat.online)
+	else:
+		var info := "Bag • mat_stone × %d    |    %d blocks left\n%s" % [quarry.holes.size(), quarry.COUNT - quarry.holes.size(), notice] if bag else notice
+		if nearby != "" and not bag:
+			info = "%s  Talk to %s" % ["E" if overlay.keyboard else ("X" if controls.swapped else "A"), village.CAST[nearby][0]] + ("    •    " + info if info else "")
+		var guide := "%s    B dodge    Y bag    RT strike    LT guard    %s camera    Menu pause\nD-pad up  Swap A/X    Left / Right  Deadzone    Down  Save" % [
+			"X talk    A mine" if controls.swapped else "A talk    X mine","R3" if xbox else "View"]
+		if overlay.keyboard:
+			guide = "WASD move    Arrows look    E talk    F mine    Space dodge    I bag    J strike    Q guard    V camera    Esc pause"
+		overlay.show_game("HEARTHFEN    •    %s    |    Stone %d    |    Hits %d    |    Deadzone %.2f\n%s\n%s" % [
+			"First person" if first else "Third person",quarry.holes.size(),hits,controls.deadzone,guide,info])
+
+func _physics_process(dt: float):
+	update_hud(dt)
+	if paused:
+		return
 	var look := Input.get_vector("left","right","up","down",controls.deadzone)
 	player.rotate_y(-look.x * dt * 2.7)
 	pitch = clampf(pitch + look.y * dt * 1.8,-0.18,0.85)

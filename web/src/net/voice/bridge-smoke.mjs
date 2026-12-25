@@ -70,6 +70,29 @@ try {
     window.b.dispose();
     return [s.mode, s.transmitting, JSON.parse(window.a.poll()).state.status, window.b.say("after")];
   }), ["mute", false, "off", false]);
+  // WebView2 may provide a host port before its shell marker is installed.
+  // A granted site permission must not bypass the shell policy.
+  const shell = await page.evaluate(async () => {
+    window.chrome.webview = new EventTarget();
+    let prompts = 0;
+    navigator.mediaDevices.getUserMedia = async () => { prompts++; throw Error("unexpected capture"); };
+    const link = window.VeyrVoice.createPrivate("a");
+    const pose = {x:0,y:0,z:0,zone:"field"};
+    link.accept(JSON.stringify({k:"roster1",seq:1,to:"a",listener:pose,
+      peers:[{cid:"b",...pose}],audio:["b"],text:["b"]}),1,0);
+    link.join();
+    const before = JSON.parse(link.poll()).state;
+    link.listen();
+    await new Promise(resolve=>setTimeout(resolve,250));
+    link.mode("open");
+    link.hold(true);
+    const queued = link.send("proximity","Ready");
+    const {state,direct} = JSON.parse(link.poll());
+    link.dispose();
+    return [before.shellBlocksMic,before.status,state.status,state.mode,state.transmitting,
+      prompts,queued,direct.map(p=>[p.to,p.text])];
+  });
+  assert.deepEqual(shell,[true,"policy-blocked","listening","mute",false,0,true,[["b","Ready"]]]);
   assert.deepEqual(errors, []);
-  console.log(browser.version(), "browser bridge global, text, mic denial, live permission withdrawal, muted rejoin and disposal passed");
+  console.log(browser.version(), "browser bridge global, text, mic denial, live permission withdrawal, muted rejoin, disposal and missing shell marker fallback passed");
 } finally { await browser.close(); }

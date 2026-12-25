@@ -49,10 +49,14 @@ function gather(pc: RTCPeerConnection, peer: Peer) {
 // WebView2 shell v1 denies every permission. Future hosts must explicitly advertise
 // a scoped prompt. Even then the player must opt in and the browser must grant it.
 export function shellBlocksMic() {
-  const host = (globalThis as typeof globalThis & {
+  const environment = globalThis as typeof globalThis & {
+    chrome?: { webview?: unknown };
     __veyrXbox?: { bridge?: unknown; microphone?: unknown };
-  }).__veyrXbox;
-  return !!host && !(host.bridge === 1 && host.microphone === "prompt");
+  };
+  const host = environment.__veyrXbox;
+  // During WebView2 startup the pad script may be missing or still loading.
+  if (!host) return !!environment.chrome?.webview;
+  return !(host.bridge === 1 && host.microphone === "prompt");
 }
 
 export class ProximityVoice implements VoicePort {
@@ -71,7 +75,7 @@ export class ProximityVoice implements VoicePort {
   private nearby = new Map<string, ReturnType<typeof spatial>>();
   private peers = new Map<string, Peer>();
   private failed = new Set<string>();
-  private retry = new Map<string, number>();
+  private retry = new Map<string, { until: number; delay: number }>();
 
   private iceServers: RTCIceServer[];
 
@@ -222,7 +226,7 @@ export class ProximityVoice implements VoicePort {
       }
     }
     for (const cid of this.nearby.keys()) {
-      if (this.room.cid < cid || this.peers.has(cid) || now < (this.retry.get(cid) ?? 0)) continue;
+      if (this.room.cid < cid || this.peers.has(cid) || now < (this.retry.get(cid)?.until ?? 0)) continue;
       const id = token();
       this.peers.set(cid, { id, started: now });
       this.send(cid, id, "hello");
@@ -238,12 +242,15 @@ export class ProximityVoice implements VoicePort {
         !this.room.live().some(p => p.cid === cid)) return;
     let p = this.peers.get(cid);
     if (e.op === "bye") {
-      if (p?.id === e.id) this.drop(cid, false);
+      if (p?.id === e.id) {
+        this.drop(cid, false);
+        if (!this.peers.size) this.setMode("mute");
+      }
       return;
     }
     // Higher cid invites, lower offers. A random invitation binds all subsequent signals.
     if (e.op === "hello") {
-      if (p || this.room.cid >= cid || performance.now() < (this.retry.get(cid) ?? 0)) return;
+      if (p || this.room.cid >= cid || performance.now() < (this.retry.get(cid)?.until ?? 0)) return;
       p = { id: e.id, started: performance.now() };
       this.peers.set(cid, p);
     } else if (!p || e.id !== p.id) return;
@@ -265,7 +272,10 @@ export class ProximityVoice implements VoicePort {
       if (!current()) return;
       if (["failed", "disconnected", "closed"].includes(pc.connectionState)) this.fail(cid, p);
       else {
-        if (pc.connectionState === "connected") this.failed.delete(cid);
+        if (pc.connectionState === "connected") {
+          this.failed.delete(cid);
+          this.retry.delete(cid);
+        }
         this.sync();
       }
     };
@@ -309,7 +319,13 @@ export class ProximityVoice implements VoicePort {
   private fail(cid: string, p: Peer) {
     if (this.peers.get(cid) !== p) return;
     this.failed.add(cid);
-    this.retry.set(cid, performance.now() + 5000);
+    // No relay is provisioned. Bound repeat offers on networks with no direct route.
+    const delay = Math.min(60000, (this.retry.get(cid)?.delay ?? 2500) * 2);
+    this.retry.set(cid, {until:performance.now() + delay, delay});
+    // A reconnect must not transmit a previously held button or an old open mic.
+    if (![...this.peers.values()].some(other => other !== p && other.pc?.connectionState === "connected")) {
+      this.setMode("mute");
+    }
     this.drop(cid);
   }
   private drop(cid: string, notify = true) {

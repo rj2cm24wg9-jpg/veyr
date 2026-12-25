@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { QUESTS } from "../../../game/data/quests.ts";
+import { manifest, voices } from "./manifest.ts";
+import { intent, pushToTalk, route, speaker, volume, xboxHeld, type LocalRecognizer } from "./index.ts";
+
+test("every game NPC has a cast, default reply and readable captions", () => {
+  const ids = ["play/npcs", "world/zones/kingdom_npcs", "world/zones/mire_npcs", "world/zones/waste_npcs"]
+    .flatMap(path => [...readFileSync(new URL("../../../game/" + path + ".ts", import.meta.url), "utf8")
+      .matchAll(/\bid:\s*"([^"]+)",\s*name:/g)].map(m => m[1]));
+  assert.ok(ids.length >= 41);
+  assert.deepEqual(new Set(manifest.map(r => r.npcId)), new Set(ids));
+  for (const id of ids) assert.equal(route(id, "hello")?.intent, "greet");
+  for (const row of manifest) {
+    assert.ok(row.range > 0 && row.questState && row.line.trim() && voices[row.voiceProfile]);
+    assert.equal(row.line, row.subtitle);
+  }
+  for (const q of QUESTS) {
+    for (const line of [...q.offer, ...q.thanks])
+      assert.ok(manifest.some(r => r.npcId === q.giver && r.line === line));
+    for (const step of q.steps) for (const line of step.lines ?? [])
+      assert.ok(manifest.some(r => r.npcId === step.npc && r.line === line));
+  }
+});
+
+test("only supplied state unlocks an offer, speech has no actions", () => {
+  const q = QUESTS.find(q => q.offer.length)!;
+  assert.equal(route(q.giver, "Hello, any work?", q.id + ":offer")?.line, q.offer[0]);
+  assert.equal(route(q.giver, q.id + ":offer any work?")?.questState, "default");
+  assert.equal(route("hale", "hello", "flag:gate")?.questState, "flag:gate");
+  assert.equal(route("hale", "goodbye", "flag:gate")?.intent, "farewell");
+  assert.equal(route("unknown", "hi"), undefined);
+  assert.equal(intent("this"), "other");
+  assert.equal(intent("Any rumours?"), "advice");
+});
+
+test("spatial gain clamps at range and fails closed", () => {
+  assert.deepEqual([0, 5, 10, 15, -1, NaN, Infinity].map(d => volume(d, 10)), [1, .25, 0, 0, 0, 0, 0]);
+  assert.equal(volume(0, 0), 0);
+});
+
+test("caption precedes local clip playback and survives blocked, distant or absent audio", t => {
+  const events: (number | string)[] = [];
+  const row = route("tanic", "hello")!;
+  const voice = speaker((_, line) => events.push(line), [{ ...row, file: "a".repeat(64) + ".mp3" }]);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "Audio");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "Audio", previous);
+    else Reflect.deleteProperty(globalThis, "Audio");
+  });
+  Object.defineProperty(globalThis, "Audio", { configurable: true, value: class {
+    volume = 0;
+    play() { events.push(this.volume); return Promise.reject(Error("blocked")); }
+    pause() {}
+  } });
+  const near = { npcId: "tanic", distance: 5 };
+  voice.reply(near, "hello");
+  voice.reply({ ...near, distance: 100 }, "hello");
+  voice.play(near, "Dynamic progress");
+  assert.deepEqual(events, [row.line, .25, row.line, "Dynamic progress"]);
+});
+
+test("Xbox chord, mic off, single press, release, late results, target changes and revoke", () => {
+  const buttons = Array.from({ length: 16 }, (_, i) => ({ pressed: i === 4 || i === 11, touched: false, value: 0 }));
+  const pad = { buttons, connected: true, mapping: "standard" as const };
+  assert.ok(xboxHeld(pad));
+  buttons[4].pressed = false;
+  assert.ok(!xboxHeld(pad));
+  let id = "mara";
+  const events: string[] = [];
+  const engines: LocalRecognizer[] = [];
+  const mic = pushToTalk(() => ({ npcId: id, distance: 2 }), (_, text) => events.push(text),
+    () => events.push("error"), () => {
+      const engine = {
+        start() { events.push("start"); }, stop() { events.push("stop"); }, abort() { events.push("abort"); },
+        onresult: null, onend: null, onerror: null,
+      };
+      engines.push(engine);
+      return engine;
+    });
+  const final = { results: [{ 0: { transcript: "hi" }, length: 1, isFinal: true }] };
+  mic.update(true);
+  mic.optIn(true);
+  mic.update(true);
+  mic.update(false);
+  assert.deepEqual(events, []);
+  mic.update(true);
+  mic.update(true);
+  mic.update(false);
+  engines[0].onresult!(final);
+  engines[0].onresult!(final);
+  mic.update(true);
+  id = "sera";
+  engines[1].onresult!(final);
+  mic.update(false);
+  mic.update(true);
+  mic.optIn(false);
+  engines[2].onresult!(final);
+  assert.deepEqual(events, ["start", "stop", "abort", "hi", "start", "abort", "start", "abort"]);
+});
+
+test("unavailable local STT offers text fallback", () => {
+  let failed = false;
+  const mic = pushToTalk(() => ({ npcId: "sera", distance: 1 }), () => assert.fail(),
+    () => { failed = true; }, () => undefined);
+  mic.optIn(true);
+  mic.update(true);
+  assert.ok(failed);
+});

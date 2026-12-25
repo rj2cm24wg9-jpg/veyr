@@ -1,3 +1,6 @@
+import { HAILS } from "../../../game/play/village-life.ts";
+import { NOON_HAILS } from "../../../game/play/village-noon.ts";
+import { MORNING_HAILS, EVENING_HAILS } from "../../../game/play/village-dusk.ts";
 import { MORE_LINES as L } from "../../../game/content.ts";
 import { QUESTS } from "../../../game/data/quests.ts";
 import { wifeLines } from "../../../game/data/second-bell.ts";
@@ -104,6 +107,18 @@ function build(): Dialogue[] {
     const news = latestBossNews(id, flag => flag === boss);
     if (news) add(id, "news:" + boss, [news.line]);
   }
+  for (const [hour, table] of Object.entries({ day: HAILS, morning: MORNING_HAILS, noon: NOON_HAILS, evening: EVENING_HAILS }))
+    for (const [id, lines] of Object.entries(table)) add(id, "hail:" + hour, lines, "greet");
+
+  // Game.talkTo's Ashenhollow branches live outside the quest tables.
+  add("bran", "q_ashen_truth:done", ["Voss has it now. The watch is posted, and the bell comes down. I hope she forgives me."]);
+  add("bran", "q_ashen_mercy:done", ["She rang it once, properly, and then it was quiet. She's coming home. That's worth more than the cart."]);
+  add("bran", "q_ashen_truth:active", ["You told Voss, then. The watch will be posted soon. I hope we did right."]);
+  add("bran", "q_ashen_mercy:active", ["Merren's waiting at the chapel. Three rotcap, and she'll ring it once. Go on."]);
+  add("bran", "q_ashen:done", ["Well? Voss, or the bell? I'll stand by either, but choose soon — the drowned don't wait on us."]);
+  add("merren", "q_ashen_mercy:done", ["The chapel is quiet now. Anselm rests, and so do I. Thank you for standing with me."]);
+  add("merren", "q_ashen_mercy:active", ["Three rotcap, for the candles. Then we ring it once, and I go home."]);
+  add("merren", "q_ashen_truth:done", ["The bell comes down, then. Voss's men, Voss's law. I kept the candles lit as long as I could."]);
   return rows;
 }
 

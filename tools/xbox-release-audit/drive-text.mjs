@@ -2,6 +2,7 @@
 // Writes the text for the Drive copies of the stale guides, from the repository guides. It never touches Drive.
 //   node drive-text.mjs           write Docs/xbox/drive-upload/
 //   node drive-text.mjs --check   exit 1 if those files are out of date
+//   node drive-text.mjs --verify <prepared file> <text read back from Drive>   exit 1 if the upload differs
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -54,19 +55,44 @@ export const UPLOADS = [
       return t.slice(0, at) + START_TAIL;
     },
   },
+  { source: "troubleshooting.md", file: "5 - Troubleshooting.md" },
   {
     source: "install-iphone.md",
     file: "2 - iPhone Safari install guide.md",
     edit: (t, swapIn) => swapIn(t, "record the result\nunder \"Console result intake\" in `release-checklist.md`.", "send back what\n\"0 - Start here\", section 6, lists."),
   },
   { source: "update-reinstall.md", file: "4 - Update and reinstall.md" },
-  { source: "troubleshooting.md", file: "5 - Troubleshooting.md" },
   {
     source: "version-info-template.md",
     file: "Version info template.txt",
     edit: (t, swapIn) => swapIn(t, "Copy this to `versions/<version>.md` for each package, put the version in the heading,", "Copy this for each package, put the version in the heading,"),
   },
 ];
+
+/** The words of a document, without the layout that a Google Docs export changes. */
+export function words(text) {
+  return text.replace(/\r\n/g, "\n").replace(/^\uFEFF/, "")
+    .replace(/\\(?=[^\w\s]|_)/g, "")
+    .replace(/^[ \t]*\|?([ \t]*:?-+:?[ \t]*\|)+[ \t]*$/gm, "")
+    .replace(/^[ \t]*(#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "")
+    .replace(/^[ \t]*(\d+\.)[ \t]+/gm, "")
+    .replace(/\[ \]|\u2610/g, "")
+    .replace(/\*\*|`|<(?=https?:)|(?<=\S)>/g, "")
+    .replaceAll("|", " ")
+    .split(/\s+/).filter(Boolean);
+}
+
+/** null when they say the same, or where they first differ. */
+export function difference(prepared, readBack) {
+  let text = readBack;
+  try { text = JSON.parse(readBack).fileContent ?? readBack; } catch { /* already plain text */ }
+  const want = words(prepared), got = words(text);
+  const at = want.findIndex((w, i) => w !== got[i]);
+  if (at < 0 && got.length === want.length) return null;
+  const from = at < 0 ? want.length : at;
+  const near = (list) => list.slice(Math.max(0, from - 4), from + 6).join(" ") || "(nothing)";
+  return `word ${from + 1}\n  prepared: ${near(want)}\n  in Drive: ${near(got)}`;
+}
 
 export function driveText({ source, file, edit }) {
   let text = read(new URL(source, DOCS));
@@ -79,7 +105,16 @@ export function driveText({ source, file, edit }) {
   return text;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv[2] === "--verify") {
+  const [name, readBack] = process.argv.slice(3);
+  if (!UPLOADS.some((u) => u.file === name) || !readBack) {
+    console.log(`usage: drive-text.mjs --verify <one of: ${UPLOADS.map((u) => u.file).join(" | ")}> <text file>`);
+    process.exit(2);
+  }
+  const found = difference(read(new URL(encodeURIComponent(name), OUT)), readFileSync(readBack, "utf8"));
+  console.log(found ? `DIFFERENT: ${name}, ${found}` : `SAME: ${name} matches what was read back`);
+  process.exit(found ? 1 : 0);
+} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const check = process.argv[2] === "--check";
   if (!check) mkdirSync(OUT, { recursive: true });
   let stale = 0;

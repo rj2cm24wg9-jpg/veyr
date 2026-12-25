@@ -17,5 +17,8 @@ updated. Each was read on 25 December, about 13:02 UTC (modification times uncha
 
 Corrected text for every stale document is ready in `drive-upload/`, with the steps for uploading it.
 
+Checked again later on 25 December: no modification time had moved, and the text of the two current guides, read back
+from Drive, matched the repository word for word (`drive-text.mjs`, `difference`).
+
 Replacing a Drive copy means uploading a new document and removing the old one, because the connector cannot edit a
 document's text. That needs the owner's permission.

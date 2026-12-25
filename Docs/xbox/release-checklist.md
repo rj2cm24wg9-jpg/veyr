@@ -42,11 +42,25 @@ openssl x509 -inform der -in ship/*.cer -noout -fingerprint -sha1 -subject -endd
 
 ## Upload
 
-1. Move whatever is in **Ready to Install** (except the blank template) to **Previous Versions**.
+1. Move whatever is in **Ready to Install** (except the blank template) to **Previous Versions**, including files in
+   any subfolder. The 0.1.6.0 package files are in one the owner made, "Veyrmarch Xbox "; the connector can move the
+   files but not remove that folder, so ask the owner to.
 2. Upload every file from `ship`, unchanged, plus the filled-in version info, named `Version info 0.1.N.0.txt`, not converted
    to a Google Doc.
 3. Change no sharing settings.
 4. Run the release audit (`release-audit.md`) against the new version record. It must end **PASS**.
+
+## Moving to a new version
+
+In this order. The tests fail from step 1 until step 3 is done.
+
+1. Add `versions/0.1.N.0.md`, filled in from `version-info-template.md` with hashes from the new build.
+2. In `README.md`, `install-iphone.md` and `update-reinstall.md`, change the version, file names, build commit and
+   certificate thumbprint.
+3. Run `node tools/xbox-release-audit/drive-text.mjs`, then the tests.
+4. Upload (above), then run the audit against the new record.
+5. Replace any Drive guide whose text changed (`drive-upload/README.md` has the steps; its old-copy IDs are for the first
+   replacement, so look them up again).
 
 ## Install verification (on the console)
 

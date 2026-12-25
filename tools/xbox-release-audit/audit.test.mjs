@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { audit, parseRecord, templateGaps } from "./audit.mjs";
-import { driveText, UPLOADS } from "./drive-text.mjs";
+import { difference, driveText, UPLOADS } from "./drive-text.mjs";
 
 const APP = "App_0.1.9.0_x64.msix", CER = "App_0.1.9.0_x64.cer";
 const bytes = { [APP]: "app", "Microsoft.Dep.appx": "dependency", [CER]: "certificate" };
@@ -227,4 +227,48 @@ test("the failure table covers each case and never tells the reader to remove th
   for (const what of ["Certificate not trusted", "already installed", "dependency", "hang", "closes on launch"])
     assert.ok(rows.some((r) => r.split("|")[1].includes(what)), what);
   for (const row of rows) assert.doesNotMatch(row.split("|")[3], /\b(uninstall|reset|delete|install certificate|trusted people)\b/i);
+});
+
+test("drive-upload holds exactly the generated texts and their checklist, in the checklist's order", () => {
+  const names = readdirSync(new URL("../../Docs/xbox/drive-upload/", import.meta.url)).sort();
+  assert.deepEqual(names, [...UPLOADS.map((u) => u.file), "README.md"].sort());
+  const rows = [...repo("drive-upload/README.md").matchAll(/^\| \d \| `([^`]+)`/gm)].map((m) => m[1]);
+  assert.deepEqual(rows, UPLOADS.map((u) => u.file));
+});
+
+test("the two Drive guides called current have not changed in the repository since they were uploaded", () => {
+  // If this fails, the Drive copy is now stale: add the guide to UPLOADS and to the checklist.
+  const uploaded = { "device-portal.md": "87601f7955a897f5b4f24c2495e9edf02aa0c6ff811ef729d82246a55f4c4c12", "controller.md": "03fa29b8af52f26b0ca7ecb0382073054f096fee294419715076ba83ee311159" };
+  for (const [file, pin] of Object.entries(uploaded)) assert.equal(hash(repo(file).replace(/\r\n/g, "\n")), pin, file);
+});
+
+test("the guides name the newest version record, its files and its certificate", () => {
+  const newest = readdirSync(new URL("../../Docs/xbox/versions/", import.meta.url))
+    .filter((n) => /^\d+(\.\d+){3}\.md$/.test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+  const record = parseRecord(repo(`versions/${newest}`));
+  const start = repo("README.md");
+  assert.ok(start.includes(`Package **${record.version}**`), "README.md names another version");
+  for (const f of record.files) if (!/\.cer$/i.test(f.name)) assert.ok(start.includes(`\`${f.name}\``), `README.md does not list ${f.name}`);
+  assert.ok(repo("install-iphone.md").includes(`first install of ${record.version}`), "install-iphone.md");
+  assert.ok(repo("update-reinstall.md").includes(record.thumbprint), "update-reinstall.md has another certificate");
+  // any other package version written in a guide is a leftover
+  for (const file of ["README.md", "install-iphone.md", "update-reinstall.md", "troubleshooting.md"])
+    for (const v of repo(file).match(/\b0\.1\.\d+\.0\b/g) ?? []) assert.equal(v, record.version, `${file} still says ${v}`);
+});
+
+// the changes a Google Docs export makes: escapes, an empty table header, bold escaped inside tables, reflowed lines
+const asExported = (text) => JSON.stringify({ fileContent: text
+  .replace(/^(\d+)\. /gm, "$1.  ").replace(/^## (\d+)\./gm, "## $1\\.").replace(/_/g, "\\_").replace(/`/g, "")
+  .replace(/^- /gm, "  - ").replace(/^\| --- .*$/gm, "| :-: | :-: |").replace(/^(\|.*)$/m, "|  |  |\n$1").replace(/([^\n])\n(?=  [^ -])/g, "$1") });
+
+test("a read-back check accepts an export of the same words and catches a changed one", () => {
+  for (const u of UPLOADS) {
+    const text = driveText(u);
+    assert.equal(difference(text, asExported(text)), null, u.file);
+    assert.equal(difference(text, text), null, u.file);
+  }
+  const start = driveText(UPLOADS[0]);
+  assert.match(difference(start, asExported(start.replace("five", "four"))), /prepared: .*five/);
+  assert.match(difference(start, start.slice(0, -200)), /word \d+/);
+  assert.match(difference(start, `${start}\nExtra line`), /Extra line/);
 });

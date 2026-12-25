@@ -51,6 +51,7 @@ for (const light of [false, true]) test(`every breastplate's skirt clears the we
   assert.ok(before > 10, `left as they are, the worst of them would show ${before.toFixed(0)} %: that is what this is for`);
 });
 
+const LONG = ["edric", "isolde"];
 for (const light of [false, true]) test(`long hair falls over the back of every breastplate${light ? ", in the light versions too" : ""}`, async () => {
   const tail = light ? "_a_lod1.glb" : "_a.glb", rows = 20;
   let worst = 0;
@@ -59,6 +60,8 @@ for (const light of [false, true]) test(`long hair falls over the back of every 
     for (const letter of LETTERS) {
       const suit = cloth((await read(`shared_armour_${SUITS[letter].id}${tail}`)).parts[0], who), out = again(own);
       layOver(out, [B.hair], suit, [10, 11], unit, neck + 0.12, 0.022);
+      // what ends on the head is no part of this: pulled over the plate it would stand off the nape like the peak of a cap
+      if (!LONG.includes(who)) { assert.deepEqual(out.position, own.position, `${who}'s short hair in ${SUITS[letter].id}`); continue; }
       // of the places on the back where hair and breastplate both are, how many the plate swallows
       const plate = behind(suit, unit, [10, 11], neck + 0.12, rows), under = (c: Cloth) => {
         const hair = behind(c, unit, [B.hair], neck + 0.12, rows), both = [...hair].map((z, e) => (z > -Infinity && plate[e] > -Infinity ? plate[e] - z : null)).filter((d) => d !== null);

@@ -72,7 +72,7 @@ function move(h: FirstPerson, family: string, action: string, at: number, more: 
 }
 const ARM = 18, bone = (kit: HandKit, side: 0 | 1, n: number) => new THREE.Vector3().setFromMatrixPosition(kit.skeleton.bones[side * ARM + n].matrixWorld);
 
-/** How far palm and fingers are from the haft they hold: the thing cut across at the hand, against the nearest drawn points. */
+/** How far palm and fingers are from the haft they hold: the thing cut across at the hand, against the nearest places on what is drawn. */
 function gaps(kit: HandKit, side: 0 | 1, held: THREE.Object3D) {
   // the haft runs along the weapon's y
   const back = held.matrixWorld.clone().invert(), at = (n: number) => bone(kit, side, n).applyMatrix4(back), y = (at(6).y + at(9).y + at(12).y + at(15).y) / 4;
@@ -89,18 +89,27 @@ function gaps(kit: HandKit, side: 0 | 1, held: THREE.Object3D) {
   });
   assert.ok(cut.length, "there is a haft where the hand is");
   const mid = (k: number) => (Math.min(...cut.map((p) => p[k])) + Math.max(...cut.map((p) => p[k]))) / 2, x = mid(0), z = mid(1), r = cut.reduce((s, p) => s + Math.hypot(p[0] - x, p[1] - z), 0) / cut.length;
-  // the palm, the four fingers, the thumb
+  // the palm, the four fingers, the thumb; every triangle is dotted, for the light hands have few corners
   const near = Array(6).fill(Infinity), v = new THREE.Vector3();
   for (const mesh of kit.root.children as THREE.SkinnedMesh[]) {
-    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes, index = mesh.geometry.index!, at: THREE.Vector3[] = [], part: number[] = [];
     for (let i = 0; i < position.count; i++) {
       let j = 0;
       for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, j)) j = k;
       const joint = skinIndex.getComponent(i, j) - side * ARM;
-      if (joint < 2 || joint >= ARM) continue;
-      mesh.getVertexPosition(i, v).applyMatrix4(back);
-      const part = joint === 2 ? 0 : joint < 6 ? 5 : Math.floor((joint - 3) / 3);
-      near[part] = Math.min(near[part], Math.hypot(v.x - x, v.z - z) - r);
+      part.push(joint < 2 || joint >= ARM ? -1 : joint === 2 ? 0 : joint < 6 ? 5 : Math.floor((joint - 3) / 3));
+      at.push(mesh.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(back));
+    }
+    for (let t = 0; t < index.count; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => index.getX(t + k));
+      if (part[a] < 0 && part[b] < 0 && part[c] < 0) continue;
+      const n = Math.max(1, Math.ceil(Math.max(at[a].distanceTo(at[b]), at[b].distanceTo(at[c]), at[c].distanceTo(at[a])) / 0.004));
+      for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
+        const k = n - i - j, of = part[k >= i && k >= j ? a : i >= j ? b : c];
+        if (of < 0) continue;
+        v.copy(at[a]).multiplyScalar(k / n).addScaledVector(at[b], i / n).addScaledVector(at[c], j / n);
+        near[of] = Math.min(near[of], Math.hypot(v.x - x, v.z - z) - r);
+      }
     }
   }
   return near;
@@ -110,11 +119,11 @@ const armed = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon" && d.i
 const MOVES: [string, number, object?][] = [["none", 0], ["none", 0, { block: true }], ["light1", 0.2], ["light1", 0.45], ["light2", 0.45], ["heavy", 0.3], ["heavy", 0.5], ["gather", 0.45, { mining: true }]];
 
 test("every weapon and tool is held: palm, fingers and thumb within 1.5 cm of the haft, elbows below, joints as they bend", async () => {
-  // the biggest and the smallest hands bare, and a pair in gauntlets
-  for (const [who, code] of [["hallam", "-----"], ["isolde", "-----"], ["corin", "--s--"]] as const) await holds(who, code);
+  // the biggest and the smallest hands bare, and a pair in gauntlets; the light ones are those of phones
+  for (const light of [false, true]) for (const [who, code] of [["hallam", "-----"], ["isolde", "-----"], ["corin", "--s--"]] as const) await holds(who, code, light);
 });
-async function holds(who: PersonId, code: string) {
-  const hands = new FirstPerson(lookToHuman(look(who))), kit = new HandKit(await person(who, code), look(who));
+async function holds(who: PersonId, code: string, light: boolean) {
+  const hands = new FirstPerson(lookToHuman(look(who))), kit = new HandKit(await person(who, code, light), look(who));
   hands.wear(kit);
   const two = new Set<string>(), wrong: string[] = [];
   for (const def of armed) {
@@ -143,7 +152,7 @@ async function holds(who: PersonId, code: string) {
     }
   }
   assert.deepEqual([...two].sort(), ["axe", "greatsword", "mace", "pick", "spear", "staff"]);
-  assert.deepEqual(wrong, [], `${who} ${code}`);
+  assert.deepEqual(wrong, [], `${who} ${code}${light ? " light" : ""}`);
   hands.dispose();
 }
 

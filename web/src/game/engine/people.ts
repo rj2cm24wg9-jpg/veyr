@@ -425,15 +425,27 @@ export async function appear(rig: Rig, look: Partial<Look>, code: string, light:
   const bare = rig.mesh.skeleton.bones[0], [url] = files(look, code, light), here = () => soFar(look, code, light);
   const given = ways.get(url)?.refused, body = loadBody(personOf(look), light), coming = cutFor(code).suits.map((s) => loadSuit(s.id, light));
   for (const c of [body, ...coming]) c.catch(() => {});
-  // the picture quality has changed: they stay as they were until all of the other version is there
-  if (here() !== code && soFar(look, code, !light) === code) {
-    rig.mesh.layers.disable(0);
-    const person = await dress(rig, look, code, !light, still);
-    void Promise.all([body, ...coming]).then(() => fetchPerson(look, code, light)).then((all) => { if (person && still()) person.wear(look, all); }).catch(() => {});
+  /** On with what comes later, piece by piece, as soon as that takes nothing off them again. */
+  const later = (person: Dressed | null) => {
+    if (person && (person.code !== code || person.light !== light)) for (const c of [body, ...coming]) void c.then(async () => {
+      const now = here();
+      if (now === null || [...person.code].some((l, i) => l !== "-" && now[i] === "-")) return;
+      const all = await fetchPerson(look, now, light);
+      if (still() && all.code === here() && (all.code !== person.code || all.light !== person.light)) person.wear(look, all);
+    }).catch(() => {});
     return person;
+  };
+  // the picture quality has changed: they stay as they were until the other version is there
+  const other = soFar(look, code, !light);
+  if (other && (here() === null || (here() !== code && other === code))) {
+    rig.mesh.layers.disable(0);
+    return later(await dress(rig, look, other, !light, still));
   }
   // asked for in vain before: nobody waits for it a second time, but it is asked for all the same
-  if (given) throw new Error(`${url} does not arrive`);
+  if (given) {
+    rig.mesh.layers.enable(0);
+    throw new Error(`${url} does not arrive`);
+  }
   // the sword and shield would hang in the air with nobody there to hold them
   bare.visible = false;
   let gone = true;
@@ -441,13 +453,7 @@ export async function appear(rig: Rig, look: Partial<Look>, code: string, light:
   try {
     await body;
     rig.mesh.layers.disable(0);
-    const person = await dress(rig, look, here()!, light, still);
-    if (person && person.code !== code) for (const c of coming) void c.then(async () => {
-      if (here() === person.code) return;
-      const all = await fetchPerson(look, here()!, light);
-      if (still() && all.code === here() && all.code !== person.code) person.wear(look, all);
-    }).catch(() => {});
-    return person;
+    return later(await dress(rig, look, here()!, light, still));
   } finally {
     gone = false;
     bare.visible = true;

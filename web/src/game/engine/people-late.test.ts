@@ -42,7 +42,9 @@ test("a body the host has refused over and over is not waited for again", async 
   corin.person.catch(() => (left = true));
   for (const ms of [4000, 8000, 16000, 30000, 60000]) await wait(ms);
   assert.equal(left, true, "the game is never told to fall back on the old body");
-  await assert.rejects(someone("corin", "iiiii").person, /does not arrive/);
+  const next = someone("corin", "iiiii");
+  await assert.rejects(next.person, /does not arrive/);
+  assert.equal(next.seen(), true, "a sword and a shield hang in the air while the old body is on its way");
   await settle();   // it is asked for all the same, on the clock of this test
 });
 

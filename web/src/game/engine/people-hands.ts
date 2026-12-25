@@ -109,7 +109,7 @@ export class Arm {
   /** A point of the files, seen from the hand. */
   local(p: THREE.Vector3) { return p.sub(this.middle).applyQuaternion(this.bind); }
 
-  /** Reads the thickness of palm and fingers off the points that are drawn, so a gauntlet closes as well as a bare hand. */
+  /** Reads the thickness of palm and fingers off places spread evenly over what is drawn, so a gauntlet closes as well as a bare hand. */
   measure(points: { joint: number; p: THREE.Vector3 }[]) {
     const { at, sign } = this;
     let palm = 0;
@@ -130,14 +130,16 @@ export class Arm {
       if (t < long * 0.2 || t > long * 0.8) continue;
       o.addScaledVector(dir, -t);
       if (f) flesh.push(-o.x * sign);
-      else thumb.push(o.length());
+      // the web of the hand is no part of the thumb's thickness: its last joint only
+      else if (n === 2) thumb.push(o.length());
     }
-    const high = (a: number[], or: number) => (a.length > 4 ? a.sort((x, y) => x - y)[Math.floor(a.length * 0.9)] : or);
+    const high = (a: number[], or: number) => (a.length > 4 ? a.sort((x, y) => x - y)[Math.floor(a.length * 0.92)] : or);
     if (palm) this.palm = palm;
     this.flesh = high(flesh, this.flesh);
     this.thumb = high(thumb, this.thumb);
     if (round.length > 2) {
-      new THREE.Box3().setFromPoints(round).getCenter(this.core);
+      this.core.set(0, 0, 0);
+      for (const p of round) this.core.addScaledVector(p, 1 / round.length);
       this.girth = round.reduce((sum, p) => sum + p.distanceTo(this.core), 0) / round.length;
     }
     this.tips = tips.map((t, i) => t || this.tips[i]);
@@ -200,7 +202,7 @@ export class Arm {
     const bends = this.fingers(hold, centre, { ...haft, r }, lean + tip), q: THREE.Quaternion[] = [];
 
     // the thumb comes round the other way, over the ends of the fingers
-    const thumb = this.fold(hold, centre, (hold === "haft" ? Math.max(r, haft.ends?.[0] ?? 0) : r) + 0.004, lean + tip);
+    const thumb = this.fold(hold, centre, (hold === "haft" ? Math.max(r, haft.ends?.[0] ?? 0) : r) + 0.011, lean + tip);
     for (let n = 0; n < 3; n++) {
       const from = n < 2 ? _v.copy(at[4 + n]).sub(at[3 + n]) : _v.copy(at[5]).sub(at[4]);
       q.push(new THREE.Quaternion().setFromUnitVectors(from.normalize(), thumb[n]));
@@ -491,16 +493,28 @@ export class HandKit {
       for (const k in p.shared) g.setAttribute(k, take(p.shared[k], points));
       if (tinted) g.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(points.flatMap((i) => colours[p.section[i]]?.toArray() ?? [1, 1, 1])), 3));
       // joints beyond the shoulder hold still here: what hangs on them goes with the upper arm
-      const joints = g.attributes.skinIndex.array, weights = g.attributes.skinWeight.array;
-      points.forEach((i, n) => {
+      const joints = g.attributes.skinIndex.array, weights = g.attributes.skinWeight.array, main: number[] = [];
+      points.forEach((_, n) => {
         const side = place[n * 4] < 0 ? 1 : 0;
         let most = 0;
         for (let c = 0; c < 4; c++) {
           joints[n * 4 + c] = Math.max(side * N, old.indexOf(joints[n * 4 + c]));
           if (weights[n * 4 + c] > weights[n * 4 + most]) most = c;
         }
-        if (p.section[i] === BODY.hand || p.section[i] === 21) flesh[side].push({ joint: joints[n * 4 + most] - side * N, p: this.arms[side].local(new THREE.Vector3(place[n * 4], place[n * 4 + 1], place[n * 4 + 2]).multiplyScalar(unit)) });
+        main.push(joints[n * 4 + most] - side * N);
       });
+      // the light hands have a dozen corners on a finger: not enough to tell how thick it is, so every triangle is dotted, 4 mm apart
+      const at3 = [0, 1, 2].map(() => new THREE.Vector3());
+      for (let t = 0; t < index.length; t += 3) {
+        const c = [index[t], index[t + 1], index[t + 2]], of = p.section[points[c[0]]], side = place[c[0] * 4] < 0 ? 1 : 0;
+        if (of !== BODY.hand && of !== 21) continue;
+        const [a, b, d] = c.map((n, k) => this.arms[side].local(at3[k].fromArray(place, n * 4).multiplyScalar(unit)));
+        const n = Math.max(1, Math.round(Math.sqrt(_v.copy(b).sub(a).cross(_w.copy(d).sub(a)).length() / 2) / 0.004));
+        for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
+          const k = n - i - j;
+          flesh[side].push({ joint: main[c[k >= i && k >= j ? 0 : i >= j ? 1 : 2]], p: a.clone().multiplyScalar(k / n).addScaledVector(b, i / n).addScaledVector(d, j / n) });
+        }
+      }
       g.setIndex(index);
       // a copy of the material too: the light is another here, and one material in both scenes would be set up twice a frame
       const material = p.material.clone();

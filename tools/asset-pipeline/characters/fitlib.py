@@ -204,7 +204,7 @@ def bilinear(img, uv):
 
 
 def raster(UV, F, size, attrs, out=None, mask=None):
-    """Interpolate per-corner `attrs` (faces, 3, k) over the UV layout. Returns (size, size, k) and a coverage mask."""
+    """Interpolate per-corner `attrs` (faces, 3, k) over the UV layout. Returns (size, size, k) and a coverage mask. A face whose corners share one point of the sheet, being all of one colour, paints that point."""
     k = attrs.shape[2]; out = np.zeros((size, size, k), np.float32) if out is None else out
     mask = np.zeros((size, size), bool) if mask is None else mask
     T = UV[F] * size - 0.5
@@ -213,7 +213,10 @@ def raster(UV, F, size, attrs, out=None, mask=None):
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, size - 1), min(y1, size - 1)
         if x1 < x0 or y1 < y0: continue
         den = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
-        if abs(den) < 1e-12: continue
+        if abs(den) < 1e-12:
+            x, y = np.clip(np.round(a).astype(int), 0, size - 1)
+            if not mask[y, x]: out[y, x] = attrs[f, 0]; mask[y, x] = True
+            continue
         X, Y = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
         v = ((X - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (Y - a[1])) / den; w = ((b[0] - a[0]) * (Y - a[1]) - (X - a[0]) * (b[1] - a[1])) / den; u = 1 - v - w
         m = (u > -0.02) & (v > -0.02) & (w > -0.02)
@@ -320,6 +323,60 @@ def split(F, field, mask, *arrs):
         k = int(np.flatnonzero(s == (s.sum() == 1))[0]); a, b, c = f[k], f[(k + 1) % 3], f[(k + 2) % 3]; ab, ac = mid(a, b), mid(a, c)
         out += [(a, ab, ac), (ab, b, c), (ab, c, ac)]; src += [fi] * 3
     return (np.array(out), np.array(src)) + tuple(np.array(A) for A in arrs)
+
+
+def carve(F, P, box, *arrs):
+    """Take out what lies in a box, cut along the box's own faces. Returns the same as `parted`."""
+    lo, hi = np.array(box, float).T; src = np.arange(len(F))
+    for ax in range(3):
+        for v in (lo[ax], hi[ax]):
+            if abs(v) < 8: T = P[F]; F, i, P, *arrs = split(F, P[:, ax] - v, ((T.max(1) >= lo) & (T.min(1) <= hi)).all(1), P, *arrs); src = src[i]
+    c = P[F].mean(1); stay = ~((c >= lo) & (c <= hi)).all(1); return (F[stay], src[stay], P) + tuple(arrs)
+
+
+def parted(F, gone, P, *arrs, n=3):
+    """Take the faces `gone` away along a smooth line, not from face to face: the edge that is left has no teeth. `P` finds the points that lie together at seams; it is cut along with `arrs`.
+    Returns the faces that stay, the old number of each, the points, and the arrays."""
+    if not gone.any(): return (F, np.arange(len(F)), P) + arrs
+    w = weld(P); G = w[F]; T = P[F]; size = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) + 1e-9; s, a = np.zeros(w.max() + 1), np.zeros(w.max() + 1)
+    for k in range(3): np.add.at(s, G[:, k], np.where(gone, -size, size)); np.add.at(a, G[:, k], size)
+    s = smooth(s / np.maximum(a, 1e-12), edges(G), n)[w]
+    F, i, s, P, *arrs = split(F, s, np.ones(len(F), bool), s, P, *arrs); stay = s[F].mean(1) > 0
+    return (F[stay], i[stay], P) + tuple(arrs)
+
+
+def reach(E, L, d):
+    """Distances along the edges E of lengths L, from the values `d` already known (inf: not known)."""
+    while True:
+        q = d.copy(); np.minimum.at(q, E[:, 0], d[E[:, 1]] + L); np.minimum.at(q, E[:, 1], d[E[:, 0]] + L)
+        if (q >= d - 1e-7).all(): return q
+        d = q
+
+
+def rims(F, P):
+    """The mesh with its seams closed: point → closed point, a point of each, the edges, and those with one face only. The middle, where a half is mirrored, is no such edge."""
+    w = weld(P); at = np.zeros(w.max() + 1, int); at[w] = np.arange(len(P)); G = w[F]; E, cnt = np.unique(np.sort(np.concatenate([G[:, [0, 1]], G[:, [1, 2]], G[:, [2, 0]]]), 1), axis=0, return_counts=True)
+    return w, at, E, E[(cnt == 1) & (np.abs(P[at][E][:, :, 0]).max(1) > 1e-5)]
+
+
+def comb(F, P, box, wide, *arrs):
+    """Take away what hangs at the open edges inside a box and is narrower than `wide`: rags of a cape, crumbs that a cut leaves. Returns the same as `parted`."""
+    w, at, E, rim = rims(F, P); m = len(at); Q = P[at]; lo, hi = np.array(box, float).T; L = np.linalg.norm(Q[E[:, 0]] - Q[E[:, 1]], axis=1)
+    deep = np.full(m, np.inf); deep[rim] = 0; deep = np.minimum(reach(E, L, deep), 9); h = wide / 2; back = np.where(deep >= h, 0, np.inf)   # how far in from the edge, and how far from there back out
+    for a, b in ((0, 1), (1, 0)):
+        k = (deep[E[:, a]] < h) & (deep[E[:, b]] >= h); u, v = E[k, a], E[k, b]; np.minimum.at(back, u, L[k] * (h - deep[u]) / (deep[v] - deep[u]))
+    s = np.where(((Q >= lo) & (Q <= hi)).all(1), 1.2 * h - np.minimum(reach(E, L, back), 4 * h), h)[w]; F, i, s, P, *arrs = split(F, s, np.ones(len(F), bool), s, P, *arrs); stay = s[F].mean(1) > 0
+    return (F[stay], i[stay], P) + tuple(arrs)
+
+
+def hemmed(F, P, box, X, it=14):
+    """Draw the open edges inside a box smooth: each point of an edge goes between its two neighbours there, and what lies next to it follows part of the way. `P` finds edges and box; the points moved are `X`."""
+    w, at, E, rim = rims(F, P); m = len(at); lo, hi = np.array(box, float).T; two = np.concatenate([rim, rim[:, ::-1]]); two = two[np.argsort(two[:, 0], kind="stable")]; cnt = np.bincount(two[:, 0], minlength=m)
+    on = np.flatnonzero((cnt == 2) & ((P[at] >= lo) & (P[at] <= hi)).all(1)); a = np.searchsorted(two[:, 0], on); a, b = two[a, 1], two[a + 1, 1]; old = X[at]; new = old.copy()
+    for _ in range(it): new[on] = .5 * new[on] + .25 * (new[a] + new[b])
+    d = new - old; s = d.copy()
+    for _ in range(3): s = smooth(s, E, 1); s[cnt > 0] = 0; s[on] = d[on]
+    return (old + s)[w]
 
 
 def swap_sides(bones):

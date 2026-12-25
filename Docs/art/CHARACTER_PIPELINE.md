@@ -83,7 +83,7 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 | `cuff`, `wrist` | Where the glove's cuff and the hand begin, as a share of the way from elbow to wrist. `wrist` is 0.93 if left out. What lies beyond it is thrown away |
 | `boot` | Where the boot begins, as a share of the way from knee to ankle |
 | `waist`, `hem` | Heights: a shell on the legs that reaches above `waist` is a skirt and belongs to the chest, down to `hem`, where it is cut straight |
-| `skirt` | Boxes that belong to the chest whatever they hang near: loincloths, tabards. Wide enough for the whole cloth: one that is too narrow cuts it into rags. Faces that look outwards to the front or the back are kept though no skin lies behind them; a panel at the side is kept only where it lies close to the leg |
+| `skirt` | Boxes that belong to the chest whatever they hang near: loincloths, tabards. Wide enough for the whole cloth: one that is too narrow cuts it into rags. Faces that look outwards to the front or the back are kept though no skin lies behind them; a panel at the side is kept wherever the nearest skin faces the same way, as beside the thigh, however far it hangs from the leg |
 | `breeches` | `false` leaves the breeches under a skirt with the chest piece. Otherwise what a skirt hides goes with the legs. Set it for plates that merely overlap (`mint-skeleton-knight`), and where the skirt is open at the sides |
 | `legs_below` | Trousers that run into the belt: below this height the trunk belongs to the legs. Switches the `waist` rule off |
 | `collar` | Height at which the helm parts from the collar. Left out, or 9: no helm is taken |
@@ -97,7 +97,10 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 | `nasal` | `[wide, top, tip]`: a bar over the nose, `wide` to each side of the middle, between two heights above the neck joint. It is swung forward from its top until it clears each person's nose |
 | `cowl` | How far a second shell inside the helm, such as the dark cloth in a hood, is moved back, metres, so that it ends behind the wearer's brow. What then runs on inside all five heads, or within 24 mm of an eye, is cut away: the game draws armour slightly nearer than it lies, so it would show in the corners of the eyes |
 | `plug` | Boxes round holes that a cut leaves, such as where a pointed ear stood out of a hood (cut the ear by colour with `drop_tone` first): the edge is drawn together and gets a piece of the picture that looks like the cloth round it |
-| `hug` | The furthest the plates may stand off the skin, metres |
+| `hug` | The furthest the plates may stand off the skin of the trunk, metres. For borrowed plates |
+| `open` | Boxes to cut away once the figure is back in the resting pose, so in metres of the reference body: neck joint 1.583, shoulder 1.476, waist about 1.17, back at y > 0. Every figure whose cape has to go gets the same box here, and another figure's back plate |
+| `comb` | `[box, wide]`, in the same metres: what hangs at the open edges in the box and is narrower than `wide` goes (rags of a cape, crumbs of a cut), and the edges that stay are drawn smooth |
+| `lay` | The edges that `open` and `comb` leave come down to this distance from the skin, over 6 cm. A little more than the `hug` of the plates below them, so that they lie on those |
 | `grade`, `grade_metal` | Colour of everything that is not metal, and of metal: `sat`, `tint`, `gamma`, `gain`. Without `grade_metal`, metal takes `grade` |
 | `rough` | `[a, b]`: roughness × a + b |
 | `metal_max` | The most metal a point may be (0.85) |
@@ -106,11 +109,13 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 
 | Field of a set | Meaning |
 | --- | --- |
-| `parts` | Each with `src` (the figure) and `slots`; `sections` to take only some; `under: true` for borrowed plates that fill holes under the suit's own |
+| `parts` | Each with `src` (the figure) and `slots`; `sections` to take only some; `under: true` for borrowed plates that fill holes under the suit's own. A borrowed plate ends 2 to 3 cm under the edge it goes beneath |
 | `slots` | The slots the whole suit has |
 | `glove` | Every suit gets the same modelled hand, painted: `leather` colour, `plate` colour (if armoured), `rough`, `metal`, `bump`, `thick` (metres) |
 | `lining` | What shows between the plates, on the body's own surface: one of `mail`, `quilt`, `leather`, with its colour |
 | `standard` | Adds a standing collar round the neck, fitted to each person; the number is how far below the neck joint it reaches, metres (0.095) |
+| `nape` | How steeply that collar rises behind the neck (0.22). Steeper for a closed helm that is open behind: nobody may look in at the visor and out at the nape |
+| `hem` | Boxes, in metres of the reference body, in which open edges are drawn smooth at the very end: the lower edge of a helm that came away from its collar face by face |
 | `cape` | How far down the back, from the neck joint, cloth that hangs 5 cm off the body does not count as cover, so the lining runs on under a cape |
 | `neck` | Trims the plates round the neck: `z` above the neck joint, `tilt` (higher at the back), `r` (how far out), `back` (how far out behind, where a cape's band is to go too). `helm`: `[z, tilt]` of a cut along the helm's lower edge. `reach`: a piece of helm that stays lower than this above the neck joint is a scrap and goes (0.07) |
 
@@ -119,11 +124,11 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 `fit_armour.py` does this, and prints a line for most of it:
 
 1. Cuts away what the boxes and colours name; cuts at cuff, wrist and boot; keeps the left half.
-2. Poses the reference body into the figure and copies its skin weights. Faces that look at the skin (inner linings) and crumbs go.
-3. Sorts the rest into sections and brings it back to the resting pose. Breeches that a skirt hides are found here (`breeches … under the skirt` is their number) and go with the legs, so that the skirt ends at its own hem.
+2. Poses the reference body into the figure and copies its skin weights. Faces that look at the skin (inner linings) and crumbs go; a patch of twelve faces or fewer that do is a crease of the outside and stays.
+3. Sorts the rest into sections and brings it back to the resting pose. Breeches that a skirt hides are found here (`breeches … under the skirt` is their number) and go with the legs, so that the skirt ends at its own hem. Then `open` and `comb`.
 4. Lifts it off the skin by a gap per section (`GAP`). Helms are scaled as a whole, never dented.
 5. Carries it to each of the five and lifts it again. `moved mean … max …` is how far.
-6. Adds glove, lining and collar, repaints, packs one 1024 px sheet, mirrors, writes one mesh with five morph targets.
+6. Adds glove, lining and collar, repaints, packs one 1024 px sheet, mirrors, writes one mesh with five morph targets. The lining runs on a little way under the plates, sunk by 5 mm there, so that it neither ends in sight nor comes through them.
 
 If it looks wrong, start with the joints, then the `sections` line: a count of nothing where there should be armour means a wrong height or share.
 
@@ -137,7 +142,10 @@ If it looks wrong, start with the joints, then the `sections` line: a count of n
 
 ### 5. Pack it
 
-`pack.mjs` reduces each group of sections to its own number of triangles (`BUDGET`), the outline of a piece kept as long as it can be, and removes slivers and scraps.
+`pack.mjs` reduces each group of sections to its own number of triangles (`BUDGET`), and removes slivers and scraps. On people the outline of a piece and the seams of the
+texture are kept as long as they can be. On suits, whose texture lies in many small islands, edges may close across the seams: kept, they cost the plates up to 3 cm of their
+shape. A corner that ends up on another island than the rest of its triangle gets a texture point of its own there (`corners brought home` is their number), or the triangle
+would show everything that lies between the two.
 
 | | Full | Light (`_lod1`) |
 | --- | --- | --- |
@@ -146,8 +154,7 @@ If it looks wrong, start with the joints, then the `sections` line: a count of n
 | Person: colour, relief, shine, hair | 2048, 1024, 512, 1024 px | 512, none, 256, 512 px |
 | Suit: colour, relief, shine | 1024, 1024, 512 px | 512, none, 256 px |
 
-`--level 0` or `--level 1` packs only the full or only the light one. Where a group will not go down to its number because its triangles share no seams
-(plates, scales), it is reduced a second time with seams allowed to open. Trousers, skin and linings that lie close under plate are sunk a little
+`--level 0` or `--level 1` packs only the full or only the light one. Trousers, skin and linings that lie close under plate are sunk a little
 in the light version, or they would come through its coarser surface; light helms stand 5 mm further out for the same reason, because their few
 triangles cut across the round of the skull. A beard grown by the script (`shell_beard`) is a pile of like sheets: the light version keeps every
 second one whole, 1.5 mm further out. Reduced like other hair, only its thin outer edges are left and the beard is gone.

@@ -137,13 +137,14 @@ export function behind(c: Cloth, unit: number, sections: readonly number[], top:
 }
 /**
  * Lays hair that falls down the back over what is worn there, `gap` clear of it, from the height `top` down. It moves straight
- * back, what lies together moves together, and under an edge that stands out it hangs on from there. Changes `hair` in place.
+ * back, what lies together moves together, and under an edge that stands out it hangs on from there. Hair that ends less than
+ * `long` below `top` lies on the head, not on the back, and stays as it is. Changes `hair` in place.
  */
-export function layOver(hair: Cloth, strands: readonly number[], inner: Cloth, under: readonly number[], unit: number, top: number, gap: number) {
+export function layOver(hair: Cloth, strands: readonly number[], inner: Cloth, under: readonly number[], unit: number, top: number, gap: number, long = 0.14) {
   let end = top;
   each(hair, strands, 0, (i) => { end = Math.min(end, hair.position[i * 4 + 1] * unit); });
+  if (top - end < long) return;
   const rows = Math.ceil((top - end) / STEP) + 1;
-  if (rows < 3) return;
   const worn = behind(inner, unit, under, top, rows);
   // evening out leaves a little undone where the need is sharpest: the second time finishes that
   for (let pass = 0; pass < 2; pass++) {

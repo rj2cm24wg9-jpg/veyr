@@ -91,7 +91,7 @@ can be recognised may raise trademark questions if it is used as a logo, whateve
 
 | Figure (`armour_sources.json`) | Maker's page | Used in | Triangles | Bytes | SHA-256, first 16 | Inventory |
 | --- | --- | --- | --- | --- | --- | --- |
-| `mint-knight-armor` | [medieval-knight-armor](https://mint.gg/free-3d-models/medieval-knight-armor) | steel, grave, bk, silver | 19,478 | 1,850,416 | 5c25abe452626128 | C2-097 |
+| `mint-knight-armor` | [medieval-knight-armor](https://mint.gg/free-3d-models/medieval-knight-armor) | steel, grave, bk, silver, bronze | 19,478 | 1,850,416 | 5c25abe452626128 | C2-097 |
 | `mint-female-knight` | [female-knight-in-armor](https://mint.gg/free-3d-models/female-knight-in-armor) | iron, steel | 19,508 | 2,114,516 | 8b00434177fbfc20 | C2-1484 |
 | `mint-guard` | [medieval-town-guard](https://mint.gg/free-3d-models/medieval-town-guard) | iron | 19,300 | 1,766,528 | fc008a33aeb5b5da | C2-1496 |
 | `mint-elf-archer` | [elf-archer-character](https://mint.gg/free-3d-models/elf-archer-character) | leather | 18,594 | 1,461,976 | e9ba5703a9dd138c | C2-1514 |

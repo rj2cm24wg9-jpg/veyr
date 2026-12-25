@@ -56,10 +56,14 @@ async function pack(level, dst) {
       }
       const strands = secs[0] >= 50, w = want[level] + (POOL.includes(secs[0]) ? POOL.reduce((a, s) => a + (s === secs[0] ? 0 : spare(s)), 0) : 0);
       if (ix.length > w * 3) {
-        const [r] = MeshoptSimplifier.simplifyWithAttributes(ix, pos, 3, at, 5, [0.5, 0.5, 0.5, 1.2, 1.2], null, w * 3, 1, level || strands ? [] : ["LockBorder"]);
-        ix = r.length > w * 3.06 ? MeshoptSimplifier.simplifyWithAttributes(r, pos, 3, at, 5, [0.2, 0.2, 0.2, 0.5, 0.5], null, w * 3, 1, [])[0] : r;
-        // a texture in many small islands stops both short of the mark: let edges close across them, where the picture suffers least
-        if (ix.length > w * 3.06 && !strands) ix = MeshoptSimplifier.simplifyWithAttributes(group(secs), pos, 3, at, 5, [0.5, 0.5, 0.5, 2.4, 2.4], null, w * 3, 1, ["Permissive"])[0];
+        // a suit's texture lies in many small islands: where their seams have to stay, plates give way instead, by up to 3 cm. So edges may close across them, where the picture suffers least
+        const free = () => MeshoptSimplifier.simplifyWithAttributes(group(secs), pos, 3, at, 5, [0.5, 0.5, 0.5, 2.4, 2.4], null, w * 3, 1, ["Permissive"])[0];
+        if (kind === "armour") ix = free();
+        else {
+          const [r] = MeshoptSimplifier.simplifyWithAttributes(ix, pos, 3, at, 5, [0.5, 0.5, 0.5, 1.2, 1.2], null, w * 3, 1, level || strands ? [] : ["LockBorder"]);
+          ix = r.length > w * 3.06 ? MeshoptSimplifier.simplifyWithAttributes(r, pos, 3, at, 5, [0.2, 0.2, 0.2, 0.5, 0.5], null, w * 3, 1, [])[0] : r;
+          if (ix.length > w * 3.06 && !strands) ix = free();
+        }
       }
       for (const v of ix) kept.push(v);
     }
@@ -68,9 +72,10 @@ async function pack(level, dst) {
       const [a, b, c] = [0, 1, 2].map((k) => kept[t + k]), d = (x, y, k) => pos[y * 3 + k] - pos[x * 3 + k], m = [0, 1, 2].map((k) => nor[a * 3 + k] + nor[b * 3 + k] + nor[c * 3 + k]);
       if ((d(a, b, 1) * d(a, c, 2) - d(a, b, 2) * d(a, c, 1)) * m[0] + (d(a, b, 2) * d(a, c, 0) - d(a, b, 0) * d(a, c, 2)) * m[1] + (d(a, b, 0) * d(a, c, 1) - d(a, b, 1) * d(a, c, 0)) * m[2] < 0) { kept[t + 1] = c; kept[t + 2] = b; }
     }
+    const { faces, extra } = kind === "armour" ? homed(kept, index, pos, uv) : { faces: kept, extra: [] };
     // one compact vertex buffer in drawing order
-    const order = Uint32Array.from(kept), [remap, used] = MeshoptEncoder.reorderMesh(order, true, true);
-    const pick = (a, k, T, f = (x) => x) => { const r = new T(used * k); for (let v = 0; v < n; v++) if (remap[v] !== 0xffffffff) for (let c = 0; c < k; c++) r[remap[v] * k + c] = f(a[v * k + c]); return r; };
+    const order = Uint32Array.from(faces), [remap, used] = MeshoptEncoder.reorderMesh(order, true, true);
+    const pick = (a, k, T, f = (x) => x) => { const r = new T(used * k); remap.forEach((to, v) => { if (to !== 0xffffffff) for (let c = 0; c < k; c++) r[to * k + c] = f(v < n ? a[v * k + c] : a === uv ? extra[v - n].uv[c] : a[extra[v - n].of * k + c]); }); return r; };
     const q = (x) => { const v = Math.round(x / UNIT); if (Math.abs(v) > 32767) throw new Error(`${x} m does not fit the grid`); return v; }, acc = (a, type, norm = false) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(a).setNormalized(norm);
     const next = { POSITION: acc(pick(pos, 3, Int16Array, q), "VEC3"), NORMAL: acc(pick(nor, 3, Int8Array, (x) => Math.round(x * 127)), "VEC3", true), TEXCOORD_0: acc(pick(uv, 2, Uint16Array, (x) => Math.round(Math.max(0, Math.min(1, x)) * 65535)), "VEC2", true),
       JOINTS_0: acc(pick(get("JOINTS_0"), 4, Uint8Array), "VEC4"), WEIGHTS_0: acc(weights(pick(get("WEIGHTS_0"), 4, Float32Array)), "VEC4", true), _SECTION: acc(pick(sec, 1, Uint8Array, Math.round), "SCALAR") };
@@ -80,7 +85,7 @@ async function pack(level, dst) {
     const extras = node.getExtras(), name = mesh.getName(), made = doc.createMesh(name).addPrimitive(fresh).setExtras(names.length ? { targetNames: names } : {});
     for (const s of sem) prim.getAttribute(s)?.dispose(); for (const t of prim.listTargets()) t.getAttribute("POSITION")?.dispose(); mesh.dispose();
     node.setMesh(made).setName(name).setExtras(extras); if (!node.getSkin()) node.setScale([UNIT, UNIT, UNIT]);
-    drawn += order.length / 3; console.log(`  ${name}: ${index.length / 3} → ${order.length / 3} triangles, ${used} vertices, ${names.length} people`);
+    drawn += order.length / 3; console.log(`  ${name}: ${index.length / 3} → ${order.length / 3} triangles, ${used} vertices, ${names.length} people${extra.length ? `, ${extra.length} corners brought home` : ""}`);
   }
   // a skinned mesh ignores its node's scale, so the grid unit goes into the inverse bind matrices
   for (const skin of root.listSkins()) { const a = skin.getInverseBindMatrices(), m = a.getArray().slice(); for (let i = 0; i < m.length; i += 16) for (let c = 0; c < 12; c++) m[i + c] *= UNIT; a.setArray(m); }
@@ -188,6 +193,42 @@ function shorn(pos, index) {
   const keep = [...whole, ...scraps.filter((p) => p.tris.every((t) => [0, 1, 2].every((k) => near(at(index[t + k])))))].flatMap((p) => p.tris).sort((a, b) => a - b);
   console.log(`  shorn: ${index.length / 3 - keep.length} of ${index.length / 3} triangles`);
   return Uint32Array.from(keep.flatMap((t) => [index[t], index[t + 1], index[t + 2]]));
+}
+
+/**
+ * Where an edge has closed across a seam of the texture, a face would show all that lies between its corners in the picture.
+ * A corner on another island than the other two gets a point of its own there: the place on their island that is nearest to it.
+ */
+function homed(kept, index, pos, uv) {
+  const up = new Map(), find = (x) => { let r = x; while (up.has(r)) r = up.get(r); while (up.has(x)) { const y = up.get(x); up.set(x, r); x = y; } return r; }, join = (a, b) => { const p = find(a), q = find(b); if (p !== q) up.set(p, q); };
+  const same = new Map(), at = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+  for (const i of index) { const k = [...at(i).map((x) => Math.round(x * 1e5)), Math.round(uv[i * 2] * 1e5), Math.round(uv[i * 2 + 1] * 1e5)].join(); same.has(k) ? join(i, same.get(k)) : same.set(k, i); }
+  for (let t = 0; t < index.length; t += 3) { join(index[t], index[t + 1]); join(index[t], index[t + 2]); }
+  const island = new Map(); for (let t = 0; t < index.length; t += 3) { const k = find(index[t]); if (!island.has(k)) island.set(k, []); island.get(k).push(t); }
+  const sub = (a, b) => a.map((x, c) => x - b[c]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], clamp = (x) => Math.max(0, Math.min(1, x));
+  /** the nearest point of a triangle, as shares of its corners */
+  const nearest = (p, [a, b, c]) => {
+    const u = sub(b, a), v = sub(c, a), w = sub(p, a), uu = dot(u, u), vv = dot(v, v), uv = dot(u, v), wu = dot(w, u), wv = dot(w, v), det = uu * vv - uv * uv, s = (wu * vv - wv * uv) / det, r = (wv * uu - wu * uv) / det;
+    if (det > 1e-18 && s >= 0 && r >= 0 && s + r <= 1) return [1 - s - r, s, r];
+    const e = clamp(wu / (uu || 1)), f = clamp(wv / (vv || 1)), x = sub(c, b), g = clamp(dot(sub(p, b), x) / (dot(x, x) || 1)), all = [[1 - e, e, 0], [1 - f, 0, f], [0, 1 - g, g]], far = (q) => [0, 1, 2].reduce((m, k) => m + (q[0] * a[k] + q[1] * b[k] + q[2] * c[k] - p[k]) ** 2, 0);
+    return all.reduce((m, q) => (far(q) < far(m) ? q : m));
+  };
+  const seen = new Map(), extra = [], place = (v, home) => {
+    const key = v + "|" + home; if (seen.has(key)) return seen.get(key);
+    const p = at(v); let best = null, d = Infinity;
+    for (const t of island.get(home)) {
+      const c = [index[t], index[t + 1], index[t + 2]], corners = c.map(at), q = nearest(p, corners), e = [0, 1, 2].reduce((m, k) => m + (q[0] * corners[0][k] + q[1] * corners[1][k] + q[2] * corners[2][k] - p[k]) ** 2, 0);
+      if (e < d) { d = e; best = [0, 1].map((k) => q[0] * uv[c[0] * 2 + k] + q[1] * uv[c[1] * 2 + k] + q[2] * uv[c[2] * 2 + k]); }
+    }
+    extra.push({ of: v, uv: best, d }); seen.set(key, pos.length / 3 + extra.length - 1); return seen.get(key);
+  };
+  const faces = kept.slice();
+  for (let t = 0; t < faces.length; t += 3) {
+    const v = [0, 1, 2].map((k) => faces[t + k]), on = v.map(find); if (on[0] === on[1] && on[1] === on[2]) continue;
+    const cost = (home) => v.reduce((m, x, k) => m + (on[k] === home ? 0 : extra[place(x, home) - pos.length / 3].d), 0), home = on[0] === on[1] || on[0] === on[2] ? on[0] : on[1] === on[2] ? on[1] : on.reduce((m, h) => (cost(h) < cost(m) ? h : m));
+    v.forEach((x, k) => { if (on[k] !== home) faces[t + k] = place(x, home); });
+  }
+  return { faces, extra };
 }
 
 /** A corner of nothing but slivers has no normal of its own: it takes that of the largest face it has, or points up. */

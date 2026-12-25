@@ -43,3 +43,11 @@ In play, losing the last pad or application focus pauses the slice. Reconnect do
 Menu then View (keyboard Esc then V) unloads the quarry and returns to the 2D Low menu. Enter again to reload the same local quarry. Y opens the bag with stone and remaining blocks. A failed local write leaves the cell, collision and inventory unchanged. Check storage and retry mining. A session-only warning means the browser cannot guarantee persistence. A successful local write is not confirmation of an asynchronous IndexedDB flush.
 
 Run the isolated save failure and recovery checks with `godot --headless --script res://loop_tests.gd`. They use temporary save paths and never modify the player's quarry.
+
+## Hearthfen conversations
+
+The 12 village IDs come from web/src/game/play/npcs.ts on main at 42561bd2. Godot stages them in the quarry for this greybox. A / E starts or advances dialogue, B / Space closes it. Swapping A and X moves talk to X. During dialogue hold Y / I for a voice reply. No host means subtitles only. Move away, time out, pause or lose focus to interrupt.
+
+village_lines.json contains 24 existing entries from web/src/net/voice/npc/manifest.json on codex/xbox-proximity-voice, verified against 2bb63083. Use the first two HAILS per speaker except miners_wife, whose first two bell.initial entries introduce the bell. This does not advance any quest. Import only approved recordings at res://voice/<clip>.mp3 before exporting. The spatial player follows the selected speaker and uses the manifest range. Missing clips stay silent.
+
+The optional Web host must install window.VeyrNpcVoice before world entry. This is an adapter proposal for Task A's local pushToTalk, separate from room voice. Expose ready only after explicit opt-in and local recognition support. beginTurn(npcId,lineId) should start down() and return true only for an accepted turn. endTurn() calls up() on release. cancel() aborts on interruption. The host owns any recognition and routing. This build requests no microphone, sends no transcript and provides no remote service. The smoke test uses a fake host that checks the two IDs and release.

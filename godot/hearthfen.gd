@@ -106,7 +106,7 @@ func _ready():
 	layer.add_child(hud)
 	hud.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hud.offset_left = 42
-	hud.offset_top = -148
+	hud.offset_top = -174
 	hud.add_theme_font_size_override("font_size", 19)
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = Color("191724db")
@@ -125,6 +125,7 @@ func figure(root: Node3D, color: Color):
 func label(root: Node3D, text: String):
 	var tag := Label3D.new()
 	tag.text = text
+	tag.visibility_range_end = 7.0
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position.y = 2.0
 	root.add_child(tag)
@@ -253,6 +254,8 @@ func _physics_process(dt: float):
 	var label := "Chat • " + ("online" if chat.online else "offline") if chatting else (
 		"Paused • " + pause_reason if paused else
 		"Quarry • %s person • Stone %d" % ["First" if first else "Third",quarry.holes.size()])
+	if not paused and village.speaker != "":
+		label = village.subtitle + " " + village.reply
 	if label != last_label:
 		last_label = label
 		Display.announce(label)
@@ -273,7 +276,7 @@ func _physics_process(dt: float):
 	if nearby != "" and not bag:
 		hud.text += "\n%s / E  %s %s" % ["X" if controls.swapped else "A","Next •" if nearby == village.speaker else "Talk to",village.CAST[nearby][0]]
 	if village.speaker != "":
-		hud.text = "%s\n%s / E  Next    B / Space  Close    Hold Y / I  Voice reply\n%s" % [notice,"X" if controls.swapped else "A",village.reply]
+		hud.text = "%s\n%s / E  Next    B / Space  Close    Hold Y / I  Voice reply\n%s" % [village.subtitle,"X" if controls.swapped else "A",village.reply]
 	var look := Input.get_vector("left","right","up","down",controls.deadzone)
 	player.rotate_y(-look.x * dt * 2.7)
 	pitch = clampf(pitch + look.y * dt * 1.8,-0.18,0.85)
@@ -295,7 +298,7 @@ func _physics_process(dt: float):
 	for actor in [dummy] + village.actors.values():
 		if actor:
 			actor.position.y = 1 if quarry.solid(floori(actor.position.x),floori(actor.position.z)) else 0
-	dash -= dt
+	dash = maxf(0,dash - dt)
 	cooldown -= dt
 	var previous := swing
 	swing = maxf(0,swing-dt)

@@ -2,7 +2,7 @@ extends RefCounted
 
 # Quarry staging. Lines come from the Task A manifest subset.
 const CAST := {
-	"tanic": ["Tanic",6,6],
+	"tanic": ["Tanic",6,6.5],
 	"mara": ["Mara",11,5],
 	"penn": ["Old Penn",2,2],
 	"bramble": ["Captain Bramble",8,1],
@@ -22,6 +22,7 @@ var audio := AudioStreamPlayer3D.new()
 var holding := false
 var bridge: JavaScriptObject
 var reply := ""
+var subtitle := ""
 
 func _init():
 	for entry in preload("res://village_lines.json").data:
@@ -34,7 +35,8 @@ func setup(parent: Node):
 	audio.unit_size = 2
 	audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	if OS.has_feature("web"):
-		bridge = JavaScriptBridge.get_interface("VeyrNpcVoice")
+		if JavaScriptBridge.eval("typeof window.VeyrNpcVoice?.beginTurn === 'function' && typeof window.VeyrNpcVoice?.endTurn === 'function' && typeof window.VeyrNpcVoice?.cancel === 'function'",true):
+			bridge = JavaScriptBridge.get_interface("VeyrNpcVoice")
 
 func push(down: bool):
 	if down == holding or speaker == "":
@@ -57,7 +59,7 @@ func play(entry: Dictionary):
 	audio.stream = null
 	audio.position = actors[speaker].position + Vector3.UP * 1.5
 	audio.max_distance = entry.range
-	var path := "res://voice/%s.ogg" % entry.clip
+	var path := "res://voice/%s.mp3" % entry.clip
 	if ResourceLoader.exists(path,"AudioStream"):
 		audio.stream = load(path)
 		audio.play()
@@ -79,17 +81,23 @@ func nearest(point: Vector3) -> String:
 func talk(id: String) -> String:
 	if not CAST.has(id):
 		return ""
-	push(false)
+	if holding and bridge:
+		bridge.cancel()
+	holding = false
 	reply = ""
 	line = (line + 1) % lines[id].size() if speaker == id else 0
 	speaker = id
 	remaining = 9.0
 	var entry: Dictionary = lines[id][line]
 	play(entry)
-	return "%s: %s" % [entry.name,entry.subtitle]
+	subtitle = "%s: %s" % [entry.name,entry.subtitle]
+	return subtitle
 
 func close():
-	push(false)
+	subtitle = ""
+	if holding and bridge:
+		bridge.cancel()
+	holding = false
 	reply = ""
 	audio.stop()
 	speaker = ""

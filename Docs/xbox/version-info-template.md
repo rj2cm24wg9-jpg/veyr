@@ -7,11 +7,14 @@ Copy this for each package. Leave nothing blank: write "not tested" or "unknown"
 | Version (`0.1.N.0`) | |
 | Built (date, UTC) | |
 | Branch and commit | |
+| Workflow name, run number and run id | |
 | Workflow run link | |
+| Artifact name, id and zip SHA-256 | |
+| Validator result (passed/total) and validator commit | |
 | Run result (green / red) | |
 | Replaces version | |
 | Why a new package (shell or bridge change) | |
-| Certificate thumbprint (public `.cer`) | |
+| Certificate SHA-1 thumbprint and expiry (public `.cer`) | |
 
 ## Files
 
@@ -22,7 +25,7 @@ Copy this for each package. Leave nothing blank: write "not tested" or "unknown"
 | `Veyrmarch_0.1.N.0_x64.cer` | | |
 | `INSTALL.txt` | | |
 
-Checked that the folder holds no `.pfx`, `.pvk`, `.p12`, `.key`, `.snk` or `.env`: yes / no
+Checked that the folder holds no `.pfx`, `.pvk`, `.p12`, `.key`, `.pem`, `.snk` or `.env`: yes / no
 
 ## On the console
 

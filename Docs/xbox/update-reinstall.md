@@ -14,8 +14,8 @@ Only needed when the Xbox shell or controller bridge changes.
    **Do not uninstall first.**
 4. Start it and check that your character is there.
 
-Each build is signed with a new certificate under the same publisher name. Installing over an older build is
-expected to keep saves, but **this has not been tried on a console**. If the update is refused, stop and keep the
+Each build is currently signed with a new certificate under the same publisher name. The build notes expect an
+update to install and keep saves; a planning review warns it may fail. **Neither has been tried on a console.** If the update is refused, stop and keep the
 old version: uninstalling to get past the error deletes its saves.
 
 Going back to an older version is likely to be refused without uninstalling, so treat it as losing local saves.

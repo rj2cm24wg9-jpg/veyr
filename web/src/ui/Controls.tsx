@@ -214,7 +214,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{hud.hold ? prompt.split(" · ")[0] : prompt}</div>
       {!hud.home?.building && !hud.home?.chest && !hud.earth?.open && <div className="vm-cluster">
         {prompt && (
-          <button type="button" className={`vm-btn vm-prompt${prompt.length > (hud.hold ? 28 : 34) || hud.note ? " is-long" : ""}${hud.note ? " is-note" : ""}${hud.note === "barred" ? " is-barred" : ""}`} {...(hud.hold || mining.current ? work : {})} onClick={() => { if (mining.current) mining.current = false; else api.press("interact"); }}>
+          <button type="button" className={`vm-btn vm-prompt${prompt.length > (hud.hold ? 26 : 34) || hud.note ? " is-long" : ""}${hud.note ? " is-note" : ""}${hud.note === "barred" ? " is-barred" : ""}`} {...(hud.hold || mining.current ? work : {})} onClick={() => { if (mining.current) mining.current = false; else api.press("interact"); }}>
             <Glyph name={promptIcon as "hand"} size={22} />
             <span>{prompt}</span>
             {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}

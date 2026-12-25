@@ -194,8 +194,10 @@
   #root .vm-home-entry.vm-mining { top: calc(198px + var(--sat)); right: calc(12px + var(--sar)); bottom: auto; left: auto; width: 126px; }
   #root .vm-mining p span { display: block; }
   #root:has(.vm-mining) .vm-top .vm-tracker { justify-self: start; margin-inline: 0 auto; max-width: calc(100vw - 158px - var(--sal) - var(--sar)); }
-  /* that is a banner's column: for the few seconds it is up it has the map's place, as in a boss's fight, in the small type it has there */
-  #root:has(.vm-mining) .vm-banner { top: calc(101px + var(--sat)); animation-name: vm-banner-fade; }
+  /* that is a banner's column: for the few seconds it is up it has the map's place, as in a boss's fight, in the small type it has there
+     (it fades the same way whether the panel is up or not: another animation would begin it again whenever the panel came or went) */
+  #root .vm-banner { animation-name: vm-banner-fade; }
+  #root:has(.vm-mining) .vm-banner { top: calc(101px + var(--sat)); }
   #root:has(.vm-mining) .vm-banner div { padding: 1px 0; font-size: clamp(13px, 3.8vw, 15px); line-height: 1.1; }
   #root:has(.vm-mining) .vm-banner small { padding: 1px 2px 2px; line-height: 1.05; }
   #root:has(.vm-mining):has(.vm-banner) .vm-minimap-button { visibility: hidden; }

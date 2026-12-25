@@ -70,6 +70,8 @@ export type DigHost = {
   nodes: readonly { kind: string; x: number; z: number }[];
   /** Something with its own collision stands here: a trunk, a boulder, a seam. */
   standing: (x: number, z: number) => boolean;
+  /** The turf has changed on this block or, where none is named, anywhere: what grows there has to be looked at again. */
+  turf: (at?: Cell) => void;
   /** The nearest spot to this with room to stand, or null in the river. */
   clear: (x: number, z: number) => { x: number; z: number } | null;
   count: (id: string) => number;
@@ -289,6 +291,8 @@ export class Digging {
     this.heaps = [];
     this.feet = this.signsAt = null;
     this.signs = this.loose = [];
+    this.barren = new Set();
+    this.host.turf();
     this.snug = this.laying = false;
     this.level = this.gap = this.hook = null;
     this.glow = this.showT = this.panelT = 0;
@@ -760,8 +764,21 @@ export class Digging {
     for (const u of this.undo.splice(0).reverse()) u();
     this.clearPlants();
   }
+  /** Has the turf of this square metre been dug out, or built over? */
+  private turned(i: number, l: number) {
+    const f = this.field, j = Math.floor(f.height(i + 0.5, l + 0.5) - 0.5);
+    return f.touched(i, l) && (f.change(i, j, l) !== undefined || f.change(i, j + 1, l) !== undefined);
+  }
+  /** Does nothing grow at this spot? The turf is gone, or it is the worn edge of a hole, or a vein lies under it. */
+  bare(x: number, z: number) {
+    if (this.barren.has(Math.floor(x) + "," + Math.floor(z)) && !this.host.standing(x, z)) return true;
+    for (let i = Math.floor(x - VERGE); i <= x + VERGE; i++) for (let l = Math.floor(z - VERGE); l <= z + VERGE; l++)
+      if (this.turned(i, l) && Math.hypot(Math.max(i - x, 0, x - i - 1), Math.max(l - z, 0, z - l - 1)) < VERGE) return true;
+    return false;
+  }
   /** Grass, ferns and flowers go with the turf they grew on. */
   private clearPlants(only?: Cell) {
+    this.host.turf(only);
     const f = this.field;
     if (!this.plants) {
       this.plants = [];
@@ -775,14 +792,13 @@ export class Digging {
         this.plants!.push({ mesh: m, box: (m.isInstancedMesh ? m.boundingBox : m.geometry.boundingBox)?.clone(), own, reach });
       });
     }
-    const open = (i: number, l: number) => { const j = Math.floor(f.height(i + 0.5, l + 0.5) - 0.5); return f.change(i, j, l) !== undefined || f.change(i, j + 1, l) !== undefined; };
     const gone = (x: number, y: number, z: number) => {
       const i = Math.floor(x), l = Math.floor(z);
       if (only ? i !== only[0] || l !== only[2] : !f.touched(i, l) && !this.barren.has(i + "," + l)) return false;
       const h = f.height(x, z);
       // what is rooted there stays: a tree beside a bare patch keeps its foot
       if (!only && y > h - 1.5 && y < h + 1.9 && this.barren.has(i + "," + l) && !this.host.standing(x, z)) return true;
-      return y > h - 1.5 && y < h + 1.9 && open(i, l);
+      return y > h - 1.5 && y < h + 1.9 && this.turned(i, l);
     };
     /** The blades of a tuft stand up to `wide` metres from its root: the share of that it keeps when none may hang over a hole. */
     const room = (x: number, z: number, wide: number) => {
@@ -790,7 +806,7 @@ export class Digging {
       const r = wide + VERGE, [i0, i1, l0, l1] = only ? [only[0], only[0], only[2], only[2]] : [Math.floor(x - r), x + r, Math.floor(z - r), z + r];
       for (let i = i0; i <= i1; i++) for (let l = l0; l <= l1; l++) {
         const d = Math.hypot(Math.max(i - x, 0, x - i - 1), Math.max(l - z, 0, z - l - 1)) - VERGE;
-        if (d < left && f.touched(i, l) && open(i, l)) left = d;
+        if (d < left && this.turned(i, l)) left = d;
       }
       return left < wide * 0.25 ? 0 : left / wide;
     };

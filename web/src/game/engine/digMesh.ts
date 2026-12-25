@@ -5,7 +5,7 @@ import { type Cell, cellKey, type DigField, LAMP } from "../world/digField.ts";
 import type { Sign } from "../world/geology.ts";
 import { cutTexture } from "./digTexture.ts";
 import { groundTexture } from "./ground.ts";
-import { tagOf } from "./tag.ts";
+import { tag, tagOf } from "./tag.ts";
 
 /**
  * Draws a DigField. The rules work in one-metre blocks; what is seen is a smooth skin over them. Each
@@ -485,6 +485,9 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
   return out;
 }
 
+/** Rain, snow and lightning (look/weathered.ts) reach as far into a hole as the sun does: that is known here even where no picture of the roofs is kept, as on Low. */
+const weathered = (sky: string) => THREE.ShaderChunk.emissivemap_fragment.replace("vkOpen(skP, skN)", `smoothstep(0.35, 1.0, ${sky})`);
+
 /**
  * Cut ground: loose earth or bare rock laid on from three sides, lit by the sky it can see and by lamps.
  * Over the blocks' own colours lie level beds, each with its own tone and its own share of stones, so a wall
@@ -766,6 +769,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
           digMetal = vDigVein.rgb * 0.9 + 0.35;
         }
       }`)
+      .replace("#include <emissivemap_fragment>", weathered("vDig.y"))
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal += (viewMatrix * vec4(digBump, 0.0)).xyz * 0.9;\nnormal = dot(normal, normal) > 0.0001 ? normalize(normal) : vec3(0.0, 0.0, 1.0);")
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
       {
@@ -786,7 +790,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
       }`)
       .replace("#include <fog_fragment>", "vec3 digClear = gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb = mix(digClear, gl_FragColor.rgb, smoothstep(0.0, 0.5, vDig.y));");
   };
-  mat.customProgramCacheKey = () => "dug-ground-114";
+  mat.customProgramCacheKey = () => "dug-ground-115";
   return mat;
 }
 
@@ -889,6 +893,7 @@ function lumpMaterial(lamp: { value: THREE.Vector4 }, day: { value: number }) {
       float run = sin(vLump.x + 1.9 * sin(vLump.y * 0.8 + 0.6) + 1.4 * sin(vLump.z * 0.9)) + 0.35 * sin(vLump.z * 3.1 + vLump.y * 2.3), wide = fwidth(run);
       vec3 host = vec3(1.3, 0.9, 0.66) * clamp(dot(diffuseColor.rgb, vec3(0.17)), 0.06, 0.15);
       diffuseColor.rgb = mix(host, diffuseColor.rgb, mix(smoothstep(-0.55 - wide, 0.45 + wide, run), 0.5, smoothstep(0.8, 2.5, wide)));`)
+      .replace("#include <emissivemap_fragment>", weathered("vLit.x"))
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
       reflectedLight.directDiffuse *= smoothstep(0.35, 1.0, vLit.x);
       reflectedLight.indirectDiffuse *= 0.05 + (0.2 + 0.75 * pow(vLit.x, 1.4)) * smoothstep(0.0, 0.35, vLit.x);
@@ -1142,6 +1147,7 @@ export class DigView {
       const m = new THREE.Mesh(geo, mat);
       m.receiveShadow = true;
       m.name = "dug-" + id;
+      tag(m, "terrain");
       this.group.add(m);
       return m;
     };
@@ -1255,7 +1261,8 @@ export class DigView {
     // things that look alike and are drawn as one (together.ts) stand anywhere: each is looked for by itself
     const joined = (m as unknown as { members?: readonly { mesh: THREE.Mesh }[] }).members;
     if (joined) return joined.some((q) => this.near(q.mesh, !!mouth));
-    if (!m.frustumCulled) return !!mouth || tagOf(m).cat !== "sky";
+    // the sky, a whole wood, a field of grass: drawn wherever the camera is, but all of it is up there
+    if (!m.frustumCulled) return !!mouth || !/^(sky|foliage)$/.test(tagOf(m).cat ?? "");
     return this.near(m, !!mouth);
   }
   private near(m: THREE.Mesh, mouth: boolean) {

@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import * as THREE from "three";
 import { ChunkBatch, fernGeo, flowerGeo, grassGeo, onLeafAtlas, Scatter, treeGeo } from "../engine/kit.ts";
 import { setLowTierModels } from "../engine/lowTier.ts";
+import { CoverWindow, type Land, type Lawn } from "../look/ground-cover.ts";
 import { Digging, type Body, type DigHost } from "./digging.ts";
 import type { GroundChange, GroundResult } from "../../net/dig-save.ts";
 
@@ -11,14 +12,14 @@ afterEach(() => setLowTierModels(() => false));
 const TALL = 1.85, EYE = 1.72, FRAME = 1 / 60;
 type Height = (x: number, z: number) => number;
 /** Open country well away from anything protected, dug by the real code; only the drawing, the sounds and the save are stood in for. */
-async function miner(height: Height, { pick = 4, bag = 40, root = new THREE.Group(), standing = () => false, clear = (x, z) => ({ x, z }), night = () => 0, others = () => [], change }:
-  { night?: () => number; others?: DigHost["others"]; pick?: number; bag?: number | ((id: string) => number); root?: THREE.Group; standing?: DigHost["standing"]; clear?: DigHost["clear"]; change?: (c: GroundChange) => Promise<GroundResult> } = {}) {
+async function miner(height: Height, { pick = 4, bag = 40, root = new THREE.Group(), standing = () => false, clear = (x, z) => ({ x, z }), night = () => 0, others = () => [], turf = () => {}, change }:
+  { turf?: DigHost["turf"]; night?: () => number; others?: DigHost["others"]; pick?: number; bag?: number | ((id: string) => number); root?: THREE.Group; standing?: DigHost["standing"]; clear?: DigHost["clear"]; change?: (c: GroundChange) => Promise<GroundResult> } = {}) {
   const said: string[] = [], sounds: string[] = [], quiet = { burst() {} } as unknown as DigHost["dust"];
   const heard = new Proxy({}, { get: (_, name: string) => () => void sounds.push(name) }) as DigHost["audio"];
   const host = {
     root, ground: { bounds: { minX: -112, maxX: 236, minZ: -72, maxZ: 212 }, waterAt: () => 0, lawnAt: () => ({ color: [0.3, 0.4, 0.2], splat: [1, 0, 0], normal: [0, 1, 0] }), hide() {} },
     heightAt: height, lawnMaterial: new THREE.MeshBasicMaterial(), low: true, groundAt: height, gate: () => false, nodes: [], standing, clear,
-    count: (id: string) => (typeof bag === "number" ? bag : bag(id)), tool: () => "the-pick", tall: () => TALL, others, dust: quiet, sparks: quiet, audio: heard, floater() {}, say: (t: string) => void said.push(t), tip() {}, struck() {}, result() {}, failed() {}, shake() {}, lens() {}, night,
+    count: (id: string) => (typeof bag === "number" ? bag : bag(id)), tool: () => "the-pick", tall: () => TALL, others, dust: quiet, sparks: quiet, audio: heard, turf, floater() {}, say: (t: string) => void said.push(t), tip() {}, struck() {}, result() {}, failed() {}, shake() {}, lens() {}, night,
   } as unknown as DigHost;
   const dig = new Digging(host);
   await dig.open({ load: async () => ({ parts: [], starter: undefined }), change: change ?? (async (c) => ({ items: [], got: c.give?.n ?? 0, dropped: 0 })) }, "test");
@@ -166,6 +167,56 @@ test("no blade of grass hangs over a hole, whether it is dug now or was there wh
   await saved();
   assert.equal(two.field.change(-59, 10, 20), undefined);
   assert.ok(isDeepStrictEqual(feet(third.blocks, cell), after), "grass comes back with the turf that could not be dug");
+});
+
+/** Level turf, green all over, as the new grass reads it off the terrain. */
+function meadowLawn(x0: number, z0: number, squares: number, y: number): Lawn {
+  const nx = squares + 1, three = (at: (i: number, j: number) => number[]) => Float32Array.from(Array.from({ length: nx * nx }, (_, k) => at(k % nx, Math.floor(k / nx))).flat());
+  return { x0, z0, step: 2, nx, nz: nx, pos: three((i, j) => [x0 + i * 2, y, z0 + j * 2]), nor: three(() => [0, 1, 0]), col: three(() => [0.2, 0.3, 0.1]), splat: three(() => [1, 0, 0]) };
+}
+test("the new blades keep off a hole as the old tufts do, and are told of every change to the turf", async () => {
+  const land: Land = { id: "over", lawn: meadowLawn(-80, 0, 40, 10.7), blocks: { hit: () => false }, lore: {}, floors: null }, asked: (string | undefined)[] = [];
+  let full = false;
+  const window = new CoverWindow(256), turf = (at?: readonly number[]) => { asked.push(at?.join()); if (at) window.forget(at[0], at[2], at[0] + 1, at[2] + 1); else window.enter(land); };
+  const { dig } = await miner(() => 10.7, { turf, change: async (c) => { if (full) throw new Error("no room"); return { items: [], got: c.give?.n ?? 0, dropped: 0 }; } });
+  land.lore = { bare: (x, z) => dig.bare(x, z) };
+  window.enter(land);
+  /** How far the nearest half-metre square with grass on it is from this block, and how many there are within three metres. */
+  const grown = ([i, , l]: readonly [number, number, number]) => {
+    let near = Infinity, n = 0;
+    for (let k = 0; k < 400 && window.step(i, l, 26, 9); k++);
+    for (let sx = (i - 3) * 2; sx < (i + 4) * 2; sx++) for (let sz = (l - 3) * 2; sz < (l + 4) * 2; sz++) {
+      if (!window.bytes[(((sz & 255) << 8) + (sx & 255)) * 4]) continue;
+      const x = sx / 2, z = sz / 2;
+      near = Math.min(near, Math.hypot(Math.max(i - x - 0.5, 0, x - i - 1), Math.max(l - z - 0.5, 0, z - l - 1)));
+      n++;
+    }
+    return { near, n };
+  };
+  const cell = [-60, 10, 20] as const, saved = () => (dig as unknown as { saving: Promise<void> }).saving, whole = grown(cell);
+  assert.equal(whole.near, 0, "grass on the block to begin with");
+  breakIt(dig, cell);
+  assert.equal(asked.pop(), cell.join());
+  const cut = grown(cell);
+  assert.equal(cut.near, 0.5, "half a metre round a hole is bare, as the tufts leave it");
+  assert.equal(whole.n - cut.n, 16, "and no more than that");
+  await saved();
+  breakIt(dig, [-60, 9, 20]);
+  await saved();
+  assert.deepEqual(grown(cell), cut, "deeper down there is no turf to lose");
+  full = true;
+  breakIt(dig, [-59, 10, 20]);
+  assert.ok(grown(cell).n < cut.n);
+  await saved();
+  assert.deepEqual(grown(cell), cut, "a hole that could not be saved has its grass again");
+  dig.field.place([-60, 9, 20], "soil");
+  dig.field.place([-60, 10, 20], "soil");
+  dig.redraw([-60, 10, 20]);
+  assert.deepEqual(grown(cell), cut, "nor does grass grow at once on earth that was put back");
+  asked.length = 0;
+  dig.close();
+  assert.ok(asked.includes(undefined));
+  assert.deepEqual(grown(cell), whole, "another world has its grass");
 });
 
 /** Aims at the block straight ahead at the given height, whatever else the eye would see on the way. */

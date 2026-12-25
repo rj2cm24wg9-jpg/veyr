@@ -2484,6 +2484,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       gate: () => !!flags.gate,
       nodes: world.nodes,
       standing: (x, z) => !!world?.col.hit(x, z, 0.45) || piecesNear(homestead, null, { x, z }, 1.5).length > 0,
+      turf: (at) => at ? field.changed(at[0], at[2], at[0] + 1, at[2] + 1) : field.changed(),
       clear: (x, z) => {
         const at = world!.col.resolve(x, z, 0.42);
         return blockedAt(at.x, at.z) ? null : at;
@@ -2561,7 +2562,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     buildHaunts("over", M, world.col, world.groundAt, world.root);
     world.root.add((await import("./world/caveMouths")).buildCaveMouths("over", world.groundAt, mats, world.col, world.glows));
     const { terrain, covers } = world;
-    field.know("over", { path: terrain.pathAt, water: terrain.waterAt, bare: covers, dug: (i, j) => !!terrain.excavation?.field.topRemoved(i, j), pieces: () => homestead.pieces, keepLow: world.nodes });
+    field.know("over", { path: terrain.pathAt, water: terrain.waterAt, bare: (x, z) => covers(x, z) || !!digging?.bare(x, z), dug: (i, j) => !!terrain.excavation?.field.topRemoved(i, j), pieces: () => homestead.pieces, keepLow: world.nodes });
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
     joinNodes(world.root, world.nodes);
     addFarSmall(world.root);

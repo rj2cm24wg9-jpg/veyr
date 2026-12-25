@@ -5,6 +5,7 @@ import { isOre, MATTER, type Matter } from "../data/strata.ts";
 import * as THREE from "three";
 import { buildPiece, daylight, type Built, DigView, type Piece, pieceOf, sidesOf, type Sight, sightFrom, squareOpen } from "./digMesh.ts";
 import { FarSmall } from "./far-small.ts";
+import { installWeathered } from "../look/weathered.ts";
 import { setLowTierModels } from "./lowTier.ts";
 import { NodeBatch } from "../world/node-batch.ts";
 
@@ -651,6 +652,18 @@ test("ore stands in the light of the rock round it: the day's, a hung lamp's, or
   assert.ok(kinds.has("dark") && kinds.has("lamp") && kinds.has("day"), [...kinds].join());
 });
 
+test("rain, snow and lightning come no further into a hole than the sun does", () => {
+  installWeathered();
+  const view = new DigView(new DigField(() => 20, bounds, () => null, 3), { lawnMaterial: new THREE.MeshLambertMaterial(), lawnAt: lawn, hide: () => {}, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 8 });
+  for (const [mat, sky] of [[view.rockMaterial, "vDig.y"], [(view as unknown as { lumpMaterial: THREE.Material }).lumpMaterial, "vLit.x"]] as const) {
+    const s = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+    mat.onBeforeCompile(s as never, null as never);
+    const [, open] = /float skOpen = (.+);/.exec(s.fragmentShader) ?? [];
+    assert.equal(open, `smoothstep(0.35, 1.0, ${sky})`, mat.name + " asks something else how much of the sky is over it");
+  }
+  view.dispose();
+});
+
 test("lumps wait until the pack has taken them, and those it has no room for never fly to the miner", (t) => {
   let now = 9000;
   t.mock.method(performance, "now", () => now);
@@ -733,8 +746,11 @@ test("down a hole the surface is left out of the drawing, and is back the moment
   scene.add(land0.add(view.group));
   const land = add("land", 0, 19.5, 0, 200, grass), house = add("house", 10, 23, 0, 6), over = add("over", 0.5, 30, 0.5), miner = add("miner", 5.5, 8.5, 0.5);
   const mark = add("mark", -30, 25, 0, 1, new THREE.MeshBasicMaterial({ depthTest: false })), sky = add("sky", 0, 0, 0, 300), dust = add("dust", 50, 50, 50);
+  const blades = add("blades", 0, 20, 0, 60), wood = new THREE.Group(); // a field of new grass: culled by itself, and only its group says what it is
+  scene.add(wood.add(blades));
   sky.userData.cat = "sky";
-  sky.frustumCulled = dust.frustumCulled = false;
+  wood.userData.cat = "foliage";
+  sky.frustumCulled = dust.frustumCulled = blades.frustumCulled = false;
   const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
   scene.add(crowd);
   const cells: Cell[] = [];
@@ -742,7 +758,7 @@ test("down a hole the surface is left out of the drawing, and is back the moment
   for (let k = 1; k < 8; k++) cells.push([k, 8, 0], [k, 9, 0]);
   for (const c of cells) { f.dig(c); view.touch(c); }
   for (let n = 0; n < 40; n++) view.update(5.5, 8, 0.5, 9);
-  const all: THREE.Object3D[] = [land, house, over, miner, mark, sky, dust, crowd];
+  const all: THREE.Object3D[] = [land, house, over, miner, mark, sky, dust, blades, crowd];
   const drawn = (x: number, y: number, z: number, at: [number, number, number], shadowMap = { enabled: false, needsUpdate: false, autoUpdate: false }) => {
     camera.position.set(x, y, z); camera.lookAt(...at); camera.updateMatrixWorld(); scene.updateMatrixWorld();
     const hook = [{ shadowMap }, scene, camera, null] as unknown as Parameters<typeof scene.onBeforeRender>;
@@ -772,7 +788,7 @@ test("down a hole the surface is left out of the drawing, and is back the moment
   put(9);
   assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5]), "miner,mark,dust,crowd", "copies that came down into the passage");
   put(22);
-  assert.equal(drawn(0.5, 9.5, 0.5, [0.6, 30, 0.5]), "land,over,mark,sky,dust", "up the shaft, only what stands over it");
+  assert.equal(drawn(0.5, 9.5, 0.5, [0.6, 30, 0.5]), "land,over,mark,sky,dust,blades", "up the shaft, only what stands over it");
   assert.equal(drawn(0.5, 24, 8, [0.5, 20, 0.5]), all.map((o) => o.name || "crowd").join(), "from above, everything");
   house.castShadow = true;
   assert.equal(drawn(7.5, 9.5, 0.5, [0, 9, 0.5], { enabled: true, needsUpdate: true, autoUpdate: false }), "house,miner,mark,dust", "what casts stays in a shadow map that is kept");

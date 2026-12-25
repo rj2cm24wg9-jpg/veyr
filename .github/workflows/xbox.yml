@@ -57,6 +57,9 @@ jobs:
         run: |
           msbuild xbox/Veyrmarch/Veyrmarch.csproj /t:Restore /p:Configuration=Release /p:Platform=x64 /v:m
           if ($LASTEXITCODE) { exit 1 }
+          # before anything of theirs runs: the packages are the listed ones, by their contents
+          node xbox/tools/nuget.mjs
+          if ($LASTEXITCODE) { exit 1 }
           msbuild xbox/Veyrmarch/Veyrmarch.csproj /p:Configuration=Release /p:Platform=x64 "/p:AppxPackageDir=$pwd\out\" /p:GenerateAppxPackageOnBuild=true /m /v:m | Tee-Object build.log
           if ($LASTEXITCODE) { exit 1 }
           # the compiler used Default.rd.xml up, so it is not in the package; this is how it says that it did not

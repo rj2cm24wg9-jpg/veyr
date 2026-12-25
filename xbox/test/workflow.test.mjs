@@ -16,6 +16,11 @@ test("a package is offered only after every check, and nothing after it can turn
   for (const s of ["name: what is inside", "prove.ps1 -Step start", "prove.ps1 -Step update", "check.mjs ship"]) assert.ok(at(s) >= 0 && at(s) < offer, s);
   for (const s of steps.slice(offer + 1)) assert.match(s, /if: failure\(\)|continue-on-error: true/);
 });
+test("NuGet packages are compared with the list after they are restored and before they are used", () => {
+  const build = steps[at("name: build")], order = ["/t:Restore", "tools/nuget.mjs", "GenerateAppxPackageOnBuild"].map((s) => build.indexOf(s));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2]);
+  assert.match(build, /tools\/nuget\.mjs\n\s+if \(\$LASTEXITCODE\) \{ exit 1 \}/);
+});
 test("a failed package says so in its name, and a pull request offers none", () => {
   const packages = steps.filter((s) => /path: ship$/m.test(s));
   assert.equal(packages.length, 2);

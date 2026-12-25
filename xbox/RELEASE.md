@@ -62,8 +62,21 @@ Xbox mode: the shell turns that on only when it finds itself on a console.
 **Do not re-run runs 1 to 6.** A re-run uses the workflow as it was: run 6 would make another 0.1.6.0 with other contents. Also leave
 `Veyrmarch-Xbox-0.1.4.0` on run 4 alone; it was offered before its tests had run, which can no longer happen.
 
-The workflow uses no cache and no secrets, its actions are held to exact commits, and `test/workflow.test.mjs` keeps it so. Still open:
-the NuGet packages are asked for by exact version but not by fingerprint. A lock file needs one restore on Windows to make.
+The workflow uses no cache and no secrets, its actions are held to exact commits, and `test/workflow.test.mjs` keeps it so.
+
+## NuGet packages
+
+[nuget.json](nuget.json) lists every package the build may use, with NuGet's SHA-512 of its contents. CI compares them after
+restoring and before compiling, and stops on a package that is altered or not listed.
+
+- **Changing a version:** edit `Veyrmarch.csproj`, run `node xbox/tools/nuget.mjs --update` (.NET SDK 8 or later, any system),
+  look at the difference, commit both.
+- **"not in nuget.json" though nothing was changed:** Windows resolved more than the list foresaw. Check the package on nuget.org
+  before adding the line CI printed. **"other contents":** do not update the list; find out why first.
+- The list was resolved on Linux from nuget.org. Six files inside the validated 0.1.6.0 (the .NET Native runtime and framework,
+  UI.Xaml, both WebView2 files and clrcompression) are identical to those in the listed packages. Windows has not run the check yet.
+- This is not NuGet's own lock file: that could not be tried on Windows without making a package. It does not cover the Windows SDK and
+  Visual Studio parts, which come with GitHub's machine.
 
 ## What is kept
 

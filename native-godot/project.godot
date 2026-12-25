@@ -14,12 +14,17 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="VeyrmarchNative"
 boot_splash/bg_color=Color(0.11, 0.09, 0.14, 1)
 
+[audio]
+
+buses/default_bus_layout="res://audio/bus_layout.tres"
+
 [autoload]
 
 GameData="*res://scripts/core/game_data.gd"
 Settings="*res://scripts/core/settings.gd"
 Pad="*res://scripts/core/pad.gd"
 Perf="*res://scripts/core/perf.gd"
+Sound="*res://scripts/audio/sound.gd"
 
 [debug]
 

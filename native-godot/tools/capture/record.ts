@@ -43,7 +43,11 @@ export type Subject = {
   atlas?: number;
   /** run after the last clip, before colours are read (lights that only burn in a fight are lit here) */
   finish?: () => void;
+  /** parts to put on: welded to the same skeleton after the figure itself */
+  pieces?: (rig: Rigged, body: Welded) => Record<string, Piece>;
 };
+/** `tuck`: how far each vertex of the body draws in under the piece (indices into the body, then offsets) */
+export type Piece = { mesh: Welded; tuck?: [index: number[], delta: number[]] };
 
 type Pixels = { w: number; h: number; data: Uint8Array };
 let renderer: THREE.WebGLRenderer;
@@ -343,7 +347,7 @@ export function record(sub: Subject) {
     mesh: packMesh(mesh, put), clips,
   };
   scene.remove(sub.root);
-  return { head, bin: join(bin, size), picture: mesh.picture, rig, scene };
+  return { head, bin: join(bin, size), picture: mesh.picture, rig, scene, body: mesh };
 }
 
 export const join = (parts: Uint8Array[], size: number) => {
@@ -352,12 +356,26 @@ export const join = (parts: Uint8Array[], size: number) => {
   for (const p of parts) { out.set(p, o); o += p.byteLength; }
   return out;
 };
-export type Welded = { pos: number[]; nor: number[]; col: number[]; mat: number[]; uv: number[]; bones: number[]; weights: number[]; index: number[]; textured: boolean; twoSided: boolean; opacity: number; picture: Pixels | null };
+export type Welded = { pos: number[]; nor: number[]; col: number[]; mat: number[]; uv: number[]; bones: number[]; weights: number[]; index: number[]; src: number[]; textured: boolean; twoSided: boolean; opacity: number; picture: Pixels | null };
 export const packMesh = (m: Welded, put: (a: ArrayLike<number> & ArrayBufferView) => number) => ({
   verts: m.pos.length / 3, indices: m.index.length, textured: m.textured, twoSided: m.twoSided, opacity: m.opacity,
   pos: put(new Float32Array(m.pos)), nor: put(new Float32Array(m.nor)), col: put(new Uint8Array(m.col)), mat: put(new Uint8Array(m.mat)),
   uv: put(new Float32Array(m.uv)), bones: put(new Uint16Array(m.bones)), weights: put(new Float32Array(m.weights)), index: put(new Uint32Array(m.index)),
 });
+
+/** Pieces in one file of their own, beside the figure's. */
+export function packPieces(pieces: Record<string, Piece>) {
+  const bin: Uint8Array[] = [];
+  let size = 0;
+  const put = (a: ArrayLike<number> & ArrayBufferView) => {
+    const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), off = size, pad = (4 - (b.byteLength % 4)) % 4;
+    bin.push(b, new Uint8Array(pad));
+    size += b.byteLength + pad;
+    return off;
+  };
+  const head = Object.fromEntries(Object.entries(pieces).map(([n, p]) => [n, { mesh: packMesh(p.mesh, put), tuck: p.tuck ? { n: p.tuck[0].length, index: put(new Uint32Array(p.tuck[0])), delta: put(new Float32Array(p.tuck[1])) } : null }]));
+  return { head, bin: join(bin, size) };
+}
 
 const localIn = (m: THREE.Matrix4, parent: THREE.Matrix4 | null) => (parent ? parent.clone().invert().multiply(m) : m.clone());
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
@@ -473,9 +491,11 @@ function swatchError(m: THREE.Mesh, map: THREE.Texture) {
 const _v = new THREE.Vector3(), _n = new THREE.Vector3();
 
 /** Merges the given meshes into one, in the bind space of the kept bones. Fills in `rig.kept[].bind`. */
-export function weld(rig: Rigged, meshes: THREE.Mesh[], sub: Pick<Subject, "slotOf" | "atlas" | "skip">): Welded {
+export const weld = (rig: Rigged, meshes: THREE.Mesh[], sub: Pick<Subject, "slotOf" | "atlas" | "skip">): Welded => tidy(weldRaw(rig, meshes, sub));
+/** The same with every vertex of every mesh still in its place. */
+export function weldRaw(rig: Rigged, meshes: THREE.Mesh[], sub: Pick<Subject, "slotOf" | "atlas" | "skip">): Welded {
   const { kept, byNode, folded, ref } = rig;
-  const w: Welded = { pos: [], nor: [], col: [], mat: [], uv: [], bones: [], weights: [], index: [], textured: false, twoSided: false, opacity: 1, picture: null };
+  const w: Welded = { pos: [], nor: [], col: [], mat: [], uv: [], bones: [], weights: [], index: [], src: [], textured: false, twoSided: false, opacity: 1, picture: null };
   const home = (o: THREE.Object3D) => { for (let p: THREE.Object3D | null = o; p; p = p.parent) { const i = byNode.get(p); if (i !== undefined) return i; } return 0; };
   const world = (o: THREE.Object3D) => ref.get(o) ?? o.matrixWorld;
   // bind matrices of the skinned bones first: rigid pieces settle for what is there
@@ -617,6 +637,7 @@ export function weld(rig: Rigged, meshes: THREE.Mesh[], sub: Pick<Subject, "slot
       const rough = B ? B.getX(i) : mt.roughness ?? 0.88, metal = B ? B.getY(i) : mt.metalness ?? 0;
       w.mat.push(Math.round(255 * Math.min(1, rough)), Math.round(255 * Math.min(1, metal)), rim ? 255 : 0, (slot ? slot[0] : 0) * 32);
       w.uv.push(u, v);
+      w.src.push(base + i);
       if (mt.transparent && mt.opacity < 1) w.opacity = Math.min(w.opacity, mt.opacity);
     }
     const before = w.index.length;
@@ -647,6 +668,7 @@ export function weld(rig: Rigged, meshes: THREE.Mesh[], sub: Pick<Subject, "slot
         w.col.push(...w.col.slice(i * 4, i * 4 + 4));
         w.mat.push(...w.mat.slice(i * 4, i * 4 + 4));
         w.uv.push(...w.uv.slice(i * 2, i * 2 + 2));
+        w.src.push(w.src[i]);
         w.bones.push(...w.bones.slice(i * 4, i * 4 + 4));
         w.weights.push(...w.weights.slice(i * 4, i * 4 + 4));
       }
@@ -654,12 +676,12 @@ export function weld(rig: Rigged, meshes: THREE.Mesh[], sub: Pick<Subject, "slot
     };
     for (let i = a; i < b; i += 3) w.index.push(twin(w.index[i]), twin(w.index[i + 2]), twin(w.index[i + 1]));
   }
-  return tidy(w);
+  return w;
 }
 
 /** Drops vertices no triangle uses and joins the ones that are the same in everything. */
 function tidy(w: Welded): Welded {
-  const o: Welded = { ...w, pos: [], nor: [], col: [], mat: [], uv: [], bones: [], weights: [], index: [] };
+  const o: Welded = { ...w, pos: [], nor: [], col: [], mat: [], uv: [], bones: [], weights: [], index: [], src: [] };
   const seen = new Map<string, number>();
   for (const i of w.index) {
     const p3 = i * 3, p4 = i * 4, p2 = i * 2;
@@ -674,6 +696,7 @@ function tidy(w: Welded): Welded {
       o.col.push(...w.col.slice(p4, p4 + 4));
       o.mat.push(...w.mat.slice(p4, p4 + 4));
       o.uv.push(w.uv[p2], w.uv[p2 + 1]);
+      o.src.push(w.src[i]);
       o.bones.push(...w.bones.slice(p4, p4 + 4));
       o.weights.push(...w.weights.slice(p4, p4 + 4));
     }

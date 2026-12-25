@@ -1,6 +1,6 @@
 /** The recording page: every figure of the browser game, made by its own class and driven by its own pose code. */
 import * as THREE from "three";
-import { record, useRenderer, type Action, type Subject } from "./record.ts";
+import { packPieces, record, useRenderer, type Action, type Subject } from "./record.ts";
 import { MOB_KINDS, Mob, __MODELS, __MOBS } from "/src/game/play/mobs.ts";
 import { setModelRenderer } from "/src/game/engine/models.ts";
 import { setNpcRenderer } from "/src/game/engine/npcdress.ts";
@@ -11,7 +11,6 @@ import { WASTE_NPCS } from "/src/game/world/zones/waste_npcs.ts";
 import { Poser, poseHuman } from "/src/game/engine/rig.ts";
 import { SOLDIER_KINDS, buildSoldier } from "/src/game/engine/soldiers.ts";
 import { weaponModel } from "/src/game/play/weapons.ts";
-import { more } from "./page_more.ts";
 
 type Any = any; // the classes' private fields are read here on purpose
 
@@ -206,7 +205,7 @@ export function human(poser: Any, armed: boolean, after?: (dt: number) => void):
 const lamp = new THREE.DirectionalLight(0xfff0dc, 2.6);
 lamp.position.set(2, 4, 3);
 const fill = new THREE.HemisphereLight(0xc8d4e8, 0x54483c, 1.6);
-async function shots(sub: Subject, head: Any) {
+export async function shots(sub: Subject, head: Any, only?: [Action, number][]) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x55585c);
   scene.add(sub.root, lamp, fill);
@@ -218,7 +217,7 @@ async function shots(sub: Subject, head: Any) {
   cam.lookAt(c);
   head.view = { eye: cam.position.toArray(), at: c.toArray(), fov: 30 };
   const strip = document.createElement("canvas");
-  const pick = picks(sub.actions);
+  const pick = only ?? picks(sub.actions);
   strip.width = 256 * pick.length;
   strip.height = 320;
   const g = strip.getContext("2d")!;
@@ -271,7 +270,13 @@ for (const k of SOLDIER_KINDS) book.set("soldier_" + k, () => soldier(k));
     if (!made) return "own files";
     const notes: string[] = [];
     for (const sub of Array.isArray(made) ? made : [made]) {
-      const { head, bin, picture, scene } = record(sub);
+      const { head, bin, picture, scene, rig, body } = record(sub);
+      if (sub.pieces) {
+        const p = packPieces(sub.pieces(rig, body));
+        await save(sub.id + ".pieces.json", JSON.stringify(p.head));
+        await save(sub.id + ".pieces.bin", p.bin as Any);
+        notes.push(Object.keys(p.head).length + " pieces");
+      }
       await shots(sub, head);
       if (picture) {
         const c = document.createElement("canvas");
@@ -288,4 +293,4 @@ for (const k of SOLDIER_KINDS) book.set("soldier_" + k, () => soldier(k));
     return notes.join(" | ");
   },
 };
-more(book).then(() => ((window as Any).cap.ready = true));
+import("./page_more.ts").then((m) => m.more(book)).then(() => ((window as Any).cap.ready = true));

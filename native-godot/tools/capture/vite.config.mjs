@@ -9,7 +9,11 @@ const out = process.env.OUT;
 const basis = resolve(web, "node_modules/three/examples/jsm/libs/basis");
 
 // private tables the page has to read, handed out in memory only
-const OPEN = { "src/game/play/mobs.ts": "\nexport { MODELS as __MODELS, MOBS as __MOBS };\n" };
+const OPEN = {
+  "src/game/play/mobs.ts": "\nexport { MODELS as __MODELS, MOBS as __MOBS };\n",
+  "src/game/engine/rig.ts": (s) => s.replace("const geos: THREE.BufferGeometry[] = [];", "(globalThis as any).__parts = this.parts.slice(); const geos: THREE.BufferGeometry[] = [];"),
+  "src/game/engine/crowd.ts": "\nexport { parts as __parts, CLIPS as __CLIPS, RATE as __RATE };\n",
+};
 
 export default {
   root: web,
@@ -23,9 +27,10 @@ export default {
   server: { port: Number(process.env.PORT || 4391), strictPort: true, host: "127.0.0.1", hmr: false, watch: null, fs: { allow: [web, here] } },
   plugins: [{
     name: "record",
+    enforce: "pre",
     transform(code, id) {
       const k = Object.keys(OPEN).find((f) => id.split("?")[0].endsWith(f));
-      return k ? { code: code + OPEN[k], map: null } : null;
+      return k ? { code: typeof OPEN[k] === "string" ? code + OPEN[k] : OPEN[k](code), map: null } : null;
     },
     configureServer(server) {
       server.middlewares.use("/basis", (req, res, next) => {

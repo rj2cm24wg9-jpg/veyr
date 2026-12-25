@@ -23,12 +23,16 @@ const until = Date.now() + Number(arg("seconds") ?? 100) * 1000;
 try {
   const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
   page.setDefaultTimeout(110000);
-  page.on("pageerror", (e) => console.log("page error:", e.message));
+  let broken = null;
+  page.on("pageerror", (e) => { broken ??= e; console.log("page error:", e.message); });
   page.on("console", (m) => { if (m.type() === "error" || /\[mob\]|\[cap\]/.test(m.text())) console.log("  >", m.text().slice(0, 300)); });
   // the same dice every time
   await page.addInitScript(() => { let a = 7; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; });
   await page.goto(`http://127.0.0.1:${port}/__page`);
-  await page.waitForFunction(() => window.cap?.ready, null, { timeout: 100000 });
+  for (let i = 0; !(await page.evaluate(() => !!window.cap?.ready)); i++) {
+    if (broken || i > 900) throw broken ?? new Error("the page never got ready");
+    await new Promise((r) => setTimeout(r, 100));
+  }
   const ids = await page.evaluate(() => window.cap.list());
   const only = arg("only") ? new RegExp(arg("only")) : null;
   const todo = ids.filter((id) => (!only || only.test(id)) && (process.argv.includes("--force") || !existsSync(resolve(OUT, "raw", id + ".json"))));

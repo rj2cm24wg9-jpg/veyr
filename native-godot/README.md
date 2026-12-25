@@ -116,7 +116,8 @@ of rock, took at most 17 ms on a 2.3 GHz server core with no GPU. If that hitche
    licence register clears them. Mixamo clips go in baked into a model, never as raw files.
 2. Clean it in Blender: metres, origin at the feet, transforms applied, facing +Z in the glTF file (then turned half round in
    the scene, since this project walks toward -Z). Export one `.glb`.
-3. Put it in `native-godot/art/`. Godot imports it on opening, or with `--headless --import`. Suffixes on object names make
+3. Put it in `native-godot/art/` and add it to `art/ASSETS.md`. `tools/people` and `tools/places` made what is there now.
+   Godot imports it on opening, or with `--headless --import`. Suffixes on object names make
    colliders (`-col`, `-convcol`), and simpler distance meshes are made on import.
 4. Replace the matching piece in `kit.gd` or `hearthfen.gd`. The colliders are separate boxes, so play does not change.
 5. The files the web game ships are meshopt or KTX2 compressed for browsers. Start from the Blender source or the original

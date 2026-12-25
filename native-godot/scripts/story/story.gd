@@ -180,6 +180,7 @@ func _speak(v: Villager) -> void:
 	var p := main.player.progress
 	var who: String = GameData.npc(v.id).name
 	var at := v.global_position
+	v.body.talk(5.0)
 	var ready := _ready_for(v.id)
 	if ready:
 		var said: Array = QuestBook.def(ready).thanks if QuestBook.at_last(p, ready) else [QuestBook.step(p, ready).text]

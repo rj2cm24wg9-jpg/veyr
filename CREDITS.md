@@ -232,3 +232,11 @@ is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/conve
 ## Software — qrcode-generator (MIT)
 
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence; draws the code that carries a player key from a television to a phone.
+
+## Godot game (`native-godot/art/`)
+
+Full list, with sources and changes: `native-godot/art/ASSETS.md`.
+
+- Models created with Meshy – CC BY 4.0 License; thinned, recoloured, rigged and given baked clips in Blender for Veyrmarch: `people/tanic`, `people/penn`, `people/corrin`, `people/edda` (and `wife_coat`), `people/wren`, `places/fire`, `places/hide`. Basis: `Docs/art/evidence/meshy-licence-decision-2026-12-11.md`.
+- Mint (mint.gg) – CC0 1.0: `people/mabry`, `people/mara`, `people/bramble`, `people/sera`.
+- Poly Haven, namaqualand_boulder_03 (Greg Zaal, Rico Cilliers) – CC0 1.0: `places/stone`.

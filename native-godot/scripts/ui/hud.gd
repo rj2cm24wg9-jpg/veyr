@@ -463,6 +463,7 @@ func open(which: String) -> void:
 		"controls":
 			_title.text = "Controls"
 			_controls()
+			_text(Folk.CREDIT)
 		"again":
 			_title.text = "Begin again?"
 			_text("A new journey starts from nothing. This one is saved first and set aside.")

@@ -47,7 +47,7 @@
   <ItemGroup>
     <AppxManifest Include="Package.appxmanifest"><SubType>Designer</SubType></AppxManifest>
     <EmbeddedResource Include="Properties\Default.rd.xml" />
-    <Content Include="Bridge\bridge.js" />
+    <Content Include="Bridge\*.js" />
     <Content Include="Assets\*.png" />
   </ItemGroup>
   <ItemGroup>

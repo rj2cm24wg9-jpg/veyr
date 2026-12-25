@@ -1,0 +1,2 @@
+# The package is built from a plain checkout, which holds only pointers for Git LFS files.
+*.png -filter binary

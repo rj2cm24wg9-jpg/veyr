@@ -4,7 +4,7 @@ name: xbox
 # Standard runners only, which are free for a public repository.
 on:
   push:
-    branches: ["claude/xbox-**", main]
+    branches: ["claude/xbox-**", "claude/eager-ritchie-ur8szf", main]
     paths: ["xbox/**", ".github/workflows/xbox.yml"]
   pull_request:
     paths: ["xbox/**", ".github/workflows/xbox.yml", "web/src/input/**"]
@@ -69,6 +69,9 @@ jobs:
           Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           & $signtool.FullName verify /pa $msix
           if ($LASTEXITCODE) { exit 1 }
+          # the private key has done its work: it leaves the machine's store here and is never written to a file
+          Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
+          Copy-Item xbox/INSTALL.md "$ship\INSTALL.txt"
           "MSIX=$msix" >> $env:GITHUB_ENV
           Get-ChildItem $ship | Format-Table Name, Length
       - name: what is inside
@@ -79,12 +82,27 @@ jobs:
           $id = $m.Package.Identity
           "$($id.Name) $($id.Version) $($id.ProcessorArchitecture) $($id.Publisher)"
           if ($id.ProcessorArchitecture -ne 'x64' -or $id.Version -ne $env:VERSION) { throw "wrong package" }
-          if (-not (Test-Path inside\Bridge\bridge.js)) { throw "the bridge is missing" }
+          foreach ($f in 'Bridge\bridge.js', 'Bridge\diag.js', 'Veyrmarch.exe', 'resources.pri') { if (-not (Test-Path "inside\$f")) { throw "$f is missing" } }
+          # a Git LFS pointer has the name of a picture and the contents of a text file
+          $png = @(Get-ChildItem inside\Assets -Filter *.png)
+          if ($png.Count -lt 5) { throw "pictures are missing" }
+          foreach ($f in $png) { if ([IO.File]::ReadAllBytes($f.FullName)[0] -ne 0x89) { throw "$($f.Name) is not a picture" } }
+          foreach ($d in $m.Package.Dependencies.PackageDependency) {
+            if (-not (Get-ChildItem ship | Where-Object Name -Like "$($d.Name)*")) { throw "$($d.Name) is needed and not in the folder" }
+            "needs $($d.Name) $($d.MinVersion): in the folder"
+          }
+          if (Get-ChildItem ship, inside -Recurse -Include *.pfx, *.pvk, *.key, *.snk, .env*) { throw "a private key file is in the build" }
           $caps = @($m.Package.Capabilities.ChildNodes | ForEach-Object Name)
           if ("$caps" -ne 'internetClient') { throw "unexpected capabilities: $caps" }
           # the package holds no key of any kind: the game it opens has its own public one
           $bad = Get-ChildItem inside -Recurse -File -Include *.js, *.json, *.xml, *.txt, Veyrmarch.* | Select-String -Pattern 'service_role|sb_secret_|eyJ[A-Za-z0-9_-]{20,}\.' -List
           if ($bad) { $bad | ForEach-Object Path; throw "a key is in the package" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Veyrmarch-Xbox-${{ env.VERSION }}
+          path: ship
+          if-no-files-found: error
+          retention-days: 30
       - name: it installs and starts on Windows
         run: |
           $deps = @(Get-ChildItem ship -Include *.appx, *.msix -Recurse | Where-Object Name -NotLike 'Veyrmarch_*' | ForEach-Object FullName)
@@ -92,7 +110,10 @@ jobs:
           $app = Get-AppxPackage Veyrmarch.Shell
           if (-not $app) { throw "not installed" }
           Start-Process "shell:AppsFolder\$($app.PackageFamilyName)!App"
-          Start-Sleep 25
+          # the shell keeps what the page reported: proof that the game's page opened and both scripts ran. No GPU here, so SOFTWARE is right
+          $kept = "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)\LocalState\renderer.json"
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $kept); $i++) { Start-Sleep 2 }
+          Start-Sleep 10
           $p = Get-Process Veyrmarch -ErrorAction SilentlyContinue
           Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Id, WorkingSet64
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -104,15 +125,14 @@ jobs:
           } catch { "no screen to photograph: $_" }
           if (-not $p) { Get-WinEvent -LogName Application -MaxEvents 15 | Format-List TimeCreated, ProviderName, Message; throw "it did not stay open" }
           "running, $([int]($p.WorkingSet64 / 1MB)) MB"
+          if (-not (Test-Path $kept)) { throw "no renderer report: the page did not open, or did not answer" }
+          $said = Get-Content $kept -Raw
+          $said
+          $r = ($said | ConvertFrom-Json).report
+          if ($r.shell -ne $env:VERSION -or $r.page -notlike '*platform=xbox*' -or -not $r.verdict) { throw "the report is not from this build" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: xbox-start-screen
           path: screen.png
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Veyrmarch-Xbox-${{ env.VERSION }}
-          path: ship
-          if-no-files-found: error
-          retention-days: 30

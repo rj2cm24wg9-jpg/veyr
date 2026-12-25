@@ -11,6 +11,7 @@ settings and multiplayer are the web game's own. Xbox mode in the console's Edge
 | `Veyrmarch/App.xaml.cs` | Turns off the mouse pointer and 200% scaling, draws to the screen's edge, keeps B from closing the app, gives the page time to save on suspend |
 | `Veyrmarch/MainPage.xaml.cs` | WebView2, the "no connection, press A" and "not running as a game" screens; only the game's own address may open |
 | `Veyrmarch/PadBridge.cs` | Reads controllers with `Windows.Gaming.Input`; vibration |
+| `Veyrmarch/Bridge/diag.js` | Renderer and frame rate report |
 | `Veyrmarch/Bridge/bridge.js` | Makes them a standard web gamepad, so `web/src/input` (mapping, remapping, sensitivity, dead zones, invert, vibration) works unchanged |
 
 ## Get a package
@@ -20,21 +21,36 @@ download **Veyrmarch-Xbox-0.1.N.0** and unzip it: the `.msix`, its certificate a
 Versions rise with each run, and installing a newer one keeps the app's saves. **Uninstalling deletes them:** first copy
 the player key (Settings) somewhere safe. The app and Edge keep separate saves on one console; the player key joins them.
 
-## Install
+## Install and first check
 
-1. Console in Developer Mode, signed in, with Device Portal turned on in Dev Home.
-2. In Device Portal, **Add**: choose the `.msix`, then add every other `.appx` or `.msix` from the folder as a dependency.
-3. **Set it to run as a game.** An app gets 1 GB of memory, a game 5 GB, and the package cannot ask for this itself. In
-   Device Portal's settings tick **Treat UWP apps as games by default** (or set Veyrmarch's type to Game in Dev Home),
-   then restart the app. If it was missed, the app says so before the game opens.
+[INSTALL.md](INSTALL.md), written for an iPhone and the console. It is also in the download as `INSTALL.txt`.
 
-## First check on the console
+## App or Game
 
-Launch with sound on · no "running as an app" screen · picture reaches every edge · every button once · B never closes
-the app · controller off and on again pauses and resumes · play, quit, relaunch: the save is there · Xbox button and
-back · ten minutes without closing itself. Write down the frame rate setting and anything that looks wrong.
+UWP packages made outside Microsoft's game programme cannot say in `Package.appxmanifest` that they are games: the
+console decides. As an app it gets 1 GB and a share of 45% of the graphics chip; as a game, 5 GB and all of it
+([Microsoft](https://learn.microsoft.com/en-us/windows/uwp/xbox-apps/system-resource-allocation)). INSTALL.md says how to
+set it. The shell reads its memory limit at launch and says so if it is running as an app.
+
+## What is drawing the game
+
+`Bridge/diag.js` shows the WebGL renderer's name, the frame rate and the size drawn, over the running game: by itself on
+the first launch of each version, and whenever both sticks are held in for 1.5 s. **GPU** is the graphics chip, **SOFTWARE**
+the processor. The last report is kept in the app's `LocalState/renderer.json`. Hidden, it does nothing each frame.
+Microsoft's pages do not say whether WebGL in WebView2 on Xbox uses the graphics chip, so this is the evidence.
+
+## Addresses
+
+Opens `https://veyrmarch.vercel.app/?platform=xbox`. Only that address can open, redirects included: the game signs in
+with a player key and never leaves its own address. The parameter marks the visit; `bridge.js` is what starts Xbox mode.
+
+## Signing
+
+CI makes a certificate for each build and deletes its private key straight after signing. Only the public `.cer` is in the
+download. Updates match on the package's name and publisher (`CN=Veyrmarch`), so a new certificate still updates the app.
 
 ## Tested so far
 
-`node --test xbox/test/*.mjs` (the bridge against the game's own controller code), and in CI: builds, is signed, holds
-no key, installs and starts on Windows. Memory, frame rate, sound, controller focus and suspend on a real console are unmeasured.
+`node --test xbox/test/*.mjs` (the bridge against the game's own controller code, and the renderer report). CI builds, signs
+and checks the package, then installs and starts it on Windows and reads its renderer report back. Memory, frame rate,
+sound, controller focus and suspend on a real console are unmeasured.

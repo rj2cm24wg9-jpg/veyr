@@ -245,3 +245,7 @@ Not required by the licence; credited anyway. Every file below has a lighter `_l
 - **Daniel Gruginski** (algumacoisaqq), https://algumacoisaqq.itch.io/fantasy-creatures-wolf-giant-rat-spider-wasp-centipede: `shared_mob_stag_a`, `shared_mob_hind_a`
 - Mint sculpts moving with Daniel Gruginski's wolf bones and clips: `shared_mob_wolf_grey_a`, `shared_mob_hound_grey_a`, `shared_mob_hound_kennel_a`
 - The people's clips are KayKit's (Kay Lousberg, CC0), already shipped with the game.
+
+## Software — qrcode-generator (MIT)
+
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence; draws the code that carries a player key from a television to a phone.

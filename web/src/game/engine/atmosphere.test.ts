@@ -1,19 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { lieStep, soakStep, WeatherScaffold } from "./atmosphere.ts";
+import { FLAKE_MAX, flakeSprite, lieStep, MUD_SOFT, soakStep, WeatherScaffold } from "./atmosphere.ts";
+import { snowTracks } from "./snowtracks.ts";
 import { GROUND_SKY } from "./ground.ts";
+import { FALLING } from "../look/falling.ts";
 
 test("weather amount thins the drawn layer and near-zero amount clears it", () => {
   const w = new WeatherScaffold("high");
   w.setWeather("rain", 0.5, 0);
-  assert.equal(w.drawn(), 450);
+  assert.equal(w.drawn(), FALLING.high.rain / 2);
   w.setWeather("snow", 0.5, 0);
-  assert.equal(w.drawn(), 360);
+  assert.equal(w.drawn(), FALLING.high.snow / 2);
   w.setWeather("rain", 0.01, 0);
   assert.equal(w.drawn(), 0, "amount under the 0.02 threshold is clear sky");
   w.setWeather("rain", 2, 0);
-  assert.equal(w.drawn(), 900, "amount clamps to the full layer");
+  assert.equal(w.drawn(), FALLING.high.rain, "amount clamps to the full layer");
+  assert.ok(FALLING.high.rain >= 900 && FALLING.high.rain * 2 <= 9000, "a full layer, and under nine thousand triangles");
 });
 
 test("the ground soaks fast and dries slowly", () => {
@@ -65,4 +68,42 @@ test("a thaw leaves meltwater, and a roof keeps the snow off", () => {
   w.setWeather("snow", 0.7, 0, -1);
   w.update(0.05, at, 41);
   assert.equal(GROUND_SKY.uGrSnow.value, 0);
+});
+
+test("snowflakes are soft round dots with a ceiling on their size, not squares", () => {
+  const map = flakeSprite(16);
+  const alpha = (x: number, y: number) => (map.image.data as Uint8Array)[(y * 16 + x) * 4 + 3];
+  assert.equal(alpha(0, 0), 0, "the corners are clear");
+  assert.equal(alpha(15, 15), 0);
+  assert.equal(alpha(8, 8), 255, "solid at the heart");
+  assert.ok(alpha(8, 1) > 0 && alpha(8, 1) < 255, "soft at the rim");
+  assert.ok(FLAKE_MAX > 0.01 && FLAKE_MAX < 0.08);
+  const w = new WeatherScaffold("low");
+  const flakes = w.root.children.find((c) => c instanceof THREE.Points && (c.material as THREE.PointsMaterial).color.getHex() === 0xf2f5ed) as THREE.Points;
+  const m = flakes.material as THREE.PointsMaterial;
+  assert.ok(m.map, "it has a sprite");
+  const shader = { vertexShader: THREE.ShaderLib.points.vertexShader };
+  m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  assert.ok(shader.vertexShader.includes("min(gl_PointSize, scale * "), "three still has the line the ceiling hooks on");
+});
+
+test("wet earth takes footprints under an open sky, and dry or roofed ground does not", () => {
+  const w = new WeatherScaffold("low");
+  const press = (x: number, id: string) => { snowTracks.walk(id, x, x); snowTracks.walk(id, x + 0.9, x); };
+  const marked = () => snowTracks.data.some((v) => v > 0);
+  const at = new THREE.Vector3(7000, 0, 7000);
+  w.setWeather("rain", 0.7, 0, 0);
+  w.update(0.016, at, 1);
+  press(7000, "a");
+  assert.ok(marked(), "a print in the mud with no snow about");
+  assert.equal(GROUND_SKY.uGrSnow.value, 0);
+  w.setWeather("clear", 0, 0, 0);
+  w.update(0.016, at.set(8000, 0, 8000), 2);
+  press(8000, "b");
+  assert.ok(!marked(), "dry ground keeps none");
+  w.setWeather("rain", 0.7, 0, -1);
+  w.update(0.016, at.set(9000, 0, 9000), 3);
+  press(9000, "c");
+  assert.ok(!marked(), "nor under a roof");
+  assert.ok(MUD_SOFT > 0 && MUD_SOFT < 0.5);
 });

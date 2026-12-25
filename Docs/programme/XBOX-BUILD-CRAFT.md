@@ -31,5 +31,9 @@ piece a quarter; salvage gives half back, rounded down. There is no crafting que
 time, B closes the backpack and stops the ones not yet started (what was made is charged, the rest never is).
 A craft takes about a frame here, so the test pressed B from inside the page (3 of 4 made); a thumb on a fast
 machine will usually be too late. Rotate and salvage are read through `?bench=1`.
+A third run, `--only invalid`: short of materials, an occupied snap point, a tree in the way and out of reach each
+show a red ghost and their reason; `A` builds and spends nothing; `B` leaves cleanly. 15/15 at 1280x720. The reason
+is 14 px at 720p (a line about 2.2% of screen height), from the Xbox type scale in `ui/xbox.css`; `A` on a refused
+spot adds no sound or message of its own. Neither was changed.
 Only a real Series X can show: the controller in the console's own WebView, 4K output scaling and TV safe
 area, legibility from a sofa, trigger thresholds and feel, frame rate, and suspend/resume while holding RT.

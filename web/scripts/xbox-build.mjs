@@ -6,14 +6,14 @@ import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "xbox-build-out");
-const only = arg("only", ""); // --only cancel: the cancel, rotate and refund checks, on a fresh bag (a second run)
+const only = arg("only", ""); // --only cancel | invalid: the cancel/rotate/refund checks, or the refused-placement checks, each on a fresh bag
 const [width, height] = arg("size", "1920x1080").split("x").map(Number);
 mkdirSync(out, { recursive: true });
 const results = [];
 const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
 
 // ?bench=1 adds a read of the placed pieces (and pins the quality tier); it does not change what the buttons do
-const h = await open({ url: only === "cancel" ? url + (url.includes("?") ? "&" : "?") + "bench=1" : url, width, height, quality: "low", storage: { "veyrmarch.platform": "xbox" } });
+const h = await open({ url: only ? url + (url.includes("?") ? "&" : "?") + "bench=1" : url, width, height, quality: "low", storage: { "veyrmarch.platform": "xbox" } });
 const { page, V } = h;
 await page.addInitScript(() => {
   const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -89,7 +89,7 @@ try {
   await V("god", true);
   await frames(40);
 
-  if (only !== "cancel") {
+  if (!only) {
   // ------------------------------------------------ building: what is short, the chosen piece in sight
   await V("give", "mat_wood", 40); await V("give", "mat_fibre", 40); await V("give", "mat_flint", 40); await V("give", "mat_stone", 1); // one stone: a doorway is one short
   await goTo(12.9, -35); await V("face", Math.PI, 0.55); await frames(8);
@@ -244,6 +244,76 @@ try {
   await shot("5-bag-full");
   await shut();
 
+  }
+
+  if (only === "invalid") {
+  // ------------------------------------------------ building: a placement that is refused says why, and costs nothing
+  const pieces = () => V("homesteadPieces");
+  const mats = async () => (await V("state")).items.filter((i) => i.startsWith("mat_")).sort().join();
+  const status = () => text(".vm-build-status");
+  const inBuild = () => has(".vm-builder");
+  const enter = async (x, z, yaw) => {
+    await goTo(x, z); await V("face", yaw, 0.55); await V("soloPlace"); await frames(10);
+    await chord("Y"); await until(inBuild, 8000);
+    for (let i = 0; i < 12 && !/^Floor/.test(await text(".vm-build-pricing strong")); i++) await press("RB");
+    await frames(10);
+  };
+  /** the reason as a player on a sofa gets it: its size as a share of the screen, and nothing drawn over it */
+  const readable = (sel) => page.evaluate((sel) => {
+    const p = document.querySelector(sel); if (!p) return null;
+    const range = document.createRange(); range.selectNodeContents(p);
+    const r = range.getBoundingClientRect(), px = parseFloat(getComputedStyle(p).fontSize);
+    const shown = r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth &&
+      document.elementFromPoint(r.left + 2, r.top + r.height / 2) === p;
+    return { shown, px, linePercent: Math.round((r.height / innerHeight) * 1000) / 10, colour: getComputedStyle(p).color };
+  }, sel);
+  /** one refused case: the reason shows, A builds and spends nothing, B leaves */
+  const refused = async (name, want, shotName) => {
+    const why = await status(), look = await readable(".vm-build-status");
+    await shot(shotName);
+    check(`${name}: the reason is on screen`, want.test(why) && !!look?.shown, { why, ...look });
+    const n = (await pieces()).length, m = await mats();
+    await press("A"); await frames(30); await page.waitForTimeout(1500);
+    check(`${name}: A builds nothing and spends nothing`, (await pieces()).length === n && (await mats()) === m && (await inBuild()), { pieces: [n, (await pieces()).length], mats: [m, await mats()] });
+    await press("B");
+    const left = await until(async () => !(await inBuild()), 5000); await frames(15);
+    check(`${name}: B leaves cleanly`, left && (await pieces()).length === n && (await mats()) === m && (await mode()) === "play" && !(await has(".vm-build-status")));
+  };
+  await V("loadZone", "over");
+
+  await enter(12.9, -35, Math.PI);
+  check("short of materials: the panel also says what to fetch", !!(await readable(".vm-build-fetch"))?.shown, await text(".vm-build-fetch"));
+  await refused("not enough materials", /^Not enough materials\.$/, "15-invalid-materials");
+
+  await V("give", "mat_wood", 40); await V("give", "mat_stone", 20); await frames(10);
+  await enter(12.9, -35, Math.PI);
+  await press("A");
+  check("a floor goes down to overlap", await until(async () => (await pieces()).length === 1, 15000));
+  await frames(20);
+  await refused("occupied spot", /occupied/, "16-invalid-occupied");
+
+  // a standing thing in the way: walk up to trees until the ghost lands on one
+  let found = "";
+  for (const n of (await V("nodes", "wood")).slice(0, 12)) {
+    for (const back of [3.1, 4]) {
+      await enter(n.x, n.z + back, Math.PI);
+      if (/in the way/.test((found = await status()))) break;
+      await press("B"); await until(async () => !(await inBuild()), 4000);
+    }
+    if (/in the way/.test(found)) break;
+  }
+  await refused("blocked spot", /in the way/, "17-invalid-blocked");
+
+  // out of reach: push the ghost as far as the D-pad will, then turn until the grid snaps it past arm's length
+  let far = "";
+  for (let k = 0; k < 16 && !/Move closer/.test(far); k++) {
+    await enter(12.9, -35, Math.PI + (k * Math.PI) / 8);
+    for (let i = 0; i < 9; i++) await press("Up");
+    await frames(10);
+    far = await status();
+    if (!/Move closer/.test(far)) { await press("B"); await until(async () => !(await inBuild()), 4000); }
+  }
+  await refused("out of range", /Move closer/, "18-invalid-range");
   }
 
   if (only === "cancel") {

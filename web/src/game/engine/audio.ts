@@ -1,4 +1,5 @@
 import type { Music, ThemeId } from "./music";
+import { MenuHold } from "../../audio/menuHold";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import { wakeByPad } from "../../audio/padWake";
 import { type Cue, tellCue } from "../../audio/cues";
@@ -137,6 +138,8 @@ export class Audio {
   }
 
   unlock() {
+    // Xbox Safe Startup: nothing is created or fetched at the menu (audio/menuHold.ts)
+    if (!this.ctx && this.hold.holding) return;
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
@@ -240,7 +243,15 @@ export class Audio {
       });
   }
 
+  private hold = new MenuHold();
+  /** the player turning sound back on is asking to hear it, at the menu too */
+  private asked(unmuted: boolean) {
+    if (!unmuted) return;
+    this.hold.lift();
+    this.unlock();
+  }
   setMuted(m: boolean) {
+    this.asked(this.muted && !m); // the levels set below then bring it up
     this.muted = m;
     if (m) stopVoice();
     if (this.ctx) this.master.gain.setTargetAtTime(this.levels().master, this.ctx.currentTime, 0.05);
@@ -264,6 +275,7 @@ export class Audio {
     }
   }
   setMusicMuted(m: boolean) {
+    this.asked(this.musicMuted && !m); // the levels set below then bring it up
     this.musicMuted = m;
     this.musicLevel();
   }
@@ -896,6 +908,7 @@ export class Audio {
    */
   tick(o: { day: number; forest: number; water: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
+    if (this.hold.see(o.scene?.mode)) this.unlock();
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;

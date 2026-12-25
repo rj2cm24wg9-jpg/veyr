@@ -26,6 +26,7 @@ import { Crafting } from "./ui/Crafting";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
+import { deathBuriedGuide } from "./ui/deathBuriedGuide";
 import { finishedQuestMark } from "./ui/finishedQuestMark";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
@@ -1811,6 +1812,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
   const buried = d.buried;
   const buriedPct = Math.min(100, (buried.have / Math.max(1, buried.need)) * 100);
   const buriedRank = RANK_NAMES[buried.rank] || "";
+  const buriedGuide = deathBuriedGuide(buried.boon, buried.next, buried.rank, MAX_RANK);
 
 
   return (
@@ -1850,6 +1852,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
                 <i style={{ width: `${buriedPct}%` }} />
               </div>
               {buried.boon && <small className="vm-dead-boon">{buried.boon}</small>}
+              {buriedGuide && <small className="vm-dead-boon">{buriedGuide}</small>}
             </div>
           </div>
         </div>

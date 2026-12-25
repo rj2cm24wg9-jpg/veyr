@@ -171,7 +171,7 @@ async function playing() {
   await set("LB", false); await frames(3);
 
   // ------------------------------------------------ menus from play
-  for (const [b, name, sel, tab] of [["Up", "backpack", ".vm-pack .vm-grid", "bag"], ["Down", "crafting", ".vm-craftbook", "craft"], ["View", "equipment", ".vm-gear-tab", "gear"], ["Left", "journal", "[aria-label=Journal].vm-panel", "journal"], ["Right", "map", ".vm-map-panel", "map"], ["Menu", "menu", "[aria-label=Paused]", "pause"]]) {
+  for (const [b, name, sel, tab] of [["View", "backpack", ".vm-pack .vm-grid", "bag"], ["Down", "crafting", ".vm-craftbook", "craft"], ["Up", "equipment", ".vm-gear-tab", "gear"], ["Left", "journal", "[aria-label=Journal].vm-panel", "journal"], ["Right", "map", ".vm-map-panel", "map"], ["Menu", "menu", "[aria-label=Paused]", "pause"]]) {
     await press(b);
     const up = await until(() => page.evaluate((s) => !!document.querySelector(s), sel), 6000);
     await frames(6);
@@ -295,7 +295,7 @@ async function bagging() {
   await frames(40);
   const hud = () => page.evaluate(() => ({ weapon: document.querySelector(".vm-weapon")?.textContent, slots: [...document.querySelectorAll(".vm-hotbar .vm-hot-slot")].map((e) => (e.getAttribute("aria-label") ?? "") + (/is-(sel|equipped|on)/.test(e.className) ? "*" : "")) }));
   await V("give", "wpn_stone_knife", 1); await V("give", "wpn_stone_pick", 1); await V("give", "cons_bandage", 3);
-  await press("Up"); await until(() => page.evaluate(() => !!document.querySelector(".vm-item")), 5000);
+  await press("View"); await until(() => page.evaluate(() => !!document.querySelector(".vm-item")), 5000);
   check("an item is reached and shown", (await go(/^Stone Pick/)) && (await page.evaluate(() => /Stone Pick/.test(document.querySelector(".vm-detail")?.textContent ?? ""))));
   await shot("22-bag");
   await press("X");
@@ -338,7 +338,7 @@ async function places() {
 
   // ------------------------------------------------ skills
   await V("soloXp", 6); await frames(8);
-  await press("Up"); await until(() => has(".vm-tabs"), 5000);
+  await press("View"); await until(() => has(".vm-tabs"), 5000);
   for (let i = 0; i < 6 && (await mode()) === "bag"; i++) { await press("RB"); await frames(5); }
   check("RB reaches Skills from the backpack", (await mode()) === "journal", await mode());
   const free = (await V("talents")).free;

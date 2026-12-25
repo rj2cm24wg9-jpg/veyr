@@ -20,9 +20,9 @@ export const PAD_ACTIONS = {
   earth: ["World", "Earthworks", SHIFT + 13],
   hotNext: ["Items", "Next hotbar slot", 5],
   hotPrevious: ["Items", "Previous hotbar slot", LB],
-  bag: ["Items", "Backpack", 12],
+  bag: ["Items", "Backpack", 8],
   craft: ["Items", "Crafting", 13],
-  gear: ["Items", "Equipment", 8],
+  gear: ["Items", "Equipment", 12],
   journal: ["Camera and menus", "Journal", 14],
   map: ["Camera and menus", "Map", 15],
   perspective: ["Camera and menus", "Switch perspective", 11],
@@ -60,15 +60,18 @@ export function rebindPad(action: PadAction, code: number, over: PadOverrides = 
   return { next, issue: "", swapped: other };
 }
 
+/** View and D-pad up used to be the other way round: a layout saved then keeps them that way if the new pair would clash. */
+const WAS: PadOverrides = { bag: 12, gear: 8 };
+
 /** Stored bindings, dropped whole if any two actions would share a button or a held action sits on LB. */
 export function parsePadBindings(raw: string | null): PadOverrides {
   try {
     const v = JSON.parse(raw ?? "{}") as Record<string, unknown>;
     const next: PadOverrides = {};
     for (const a of padActions) if (validCode(v?.[a])) next[a] = v[a] as number;
-    const all = padActions.map((a) => padCode(a, next));
-    if (new Set(all).size !== all.length || padActions.some((a) => HELD.has(a) && (padCode(a, next) === LB || padCode(a, next) >= SHIFT))) return {};
-    return next;
+    const sound = (o: PadOverrides) =>
+      new Set(padActions.map((a) => padCode(a, o))).size === padActions.length && !padActions.some((a) => HELD.has(a) && (padCode(a, o) === LB || padCode(a, o) >= SHIFT));
+    return [next, { ...WAS, ...next }].find(sound) ?? {};
   } catch {
     return {};
   }

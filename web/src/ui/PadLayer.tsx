@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { LB, PAD_ACTIONS, SHIFT, padActions, padCode, padFrame, pollPad, setInputMethod } from "../input/pad";
 import { PadMenu } from "../input/padMenu";
-import { PadPlay, isWork, type PadUi } from "../input/padPlay";
+import { PadPlay, type PadUi } from "../input/padPlay";
+import { padPrompts } from "../input/padPrompts";
 import { isXbox } from "../input/platform";
 import { usePad, usePlatform } from "../input/usePad";
-import { PadButton, PadGlyph } from "./PadGlyph";
+import { PadButton } from "./PadGlyph";
 import { PadKeyboard } from "./PadKeyboard";
 
 /** Set while the binding editor waits for a button: that press belongs to it, not to the menu. */
@@ -122,45 +123,14 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
   );
 }
 
-const Hint = ({ children, text }: { children: React.ReactNode; text: string }) => <span>{children} {text}</span>;
-
 /** What the buttons do here and now, along the bottom of the television. */
 function PadHints({ hud, leaves }: { hud: Hud; leaves: boolean }) {
   const xbox = usePlatform() === "xbox";
   if (!xbox) return null;
-  const { mode, home } = hud;
-  if (mode === "play" && !home?.chest && !hud.earth?.open) {
-    if (home?.building)
-      return (
-        <div className="vm-pad-hints" aria-hidden="true">
-          <Hint text={home.removing ? "Remove" : "Place"}><PadButton code={0} /></Hint>
-          <Hint text="Rotate"><PadButton code={3} /></Hint>
-          <Hint text={home.removing ? "Build" : "Salvage"}><PadButton code={2} /></Hint>
-          <Hint text="Piece"><PadButton code={4} /><PadButton code={5} /></Hint>
-          <Hint text="Distance"><PadButton code={12} /><PadButton code={13} /></Hint>
-          <Hint text="Leave"><PadButton code={1} /></Hint>
-        </div>
-      );
-    const work = isWork(hud.prompt) && !hud.combat;
-    return (
-      <div className="vm-pad-hints" aria-hidden="true">
-        <Hint text={work ? `Hold: ${hud.prompt.split(" ")[0].toLowerCase()}` : "Attack"}><PadGlyph action="attack" /></Hint>
-        <Hint text="Hold: block"><PadGlyph action="block" /></Hint>
-        <Hint text="Dodge"><PadGlyph action="dodge" /></Hint>
-        <Hint text="Switch"><PadGlyph action="swap" /></Hint>
-        {(hud.combat || hud.locked) && <Hint text={hud.locked ? "Let go" : "Hold in view"}><PadGlyph action="lock" /></Hint>}
-        <Hint text="More"><PadButton code={LB} /></Hint>
-      </div>
-    );
-  }
-  const tabs = mode === "bag" || mode === "journal" || mode === "shop";
+  const { menu, prompts } = padPrompts(hud, leaves);
   return (
-    <div className="vm-pad-hints is-menu" aria-hidden="true">
-      <Hint text="Select"><PadButton code={0} /></Hint>
-      {leaves && <Hint text="Back"><PadButton code={1} /></Hint>}
-      {mode === "bag" && <Hint text="Use, equip or craft"><PadButton code={2} /></Hint>}
-      {tabs && <Hint text="Section"><PadButton code={4} /><PadButton code={5} /></Hint>}
-      {mode === "bag" && <Hint text="Category"><PadButton code={6} /><PadButton code={7} /></Hint>}
+    <div className={menu ? "vm-pad-hints is-menu" : "vm-pad-hints"} aria-hidden="true">
+      {prompts.map(({ text, codes }) => <span key={text}>{codes.map((c) => <PadButton key={c} code={c} />)} {text}</span>)}
     </div>
   );
 }

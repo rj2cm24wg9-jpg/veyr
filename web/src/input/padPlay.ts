@@ -3,9 +3,7 @@
 import type { GameApi, Hud } from "../game/Game";
 import { ITEMS } from "../game/data/items";
 import { PadLayers, assistTurn, padSettings, type PadAction, type PadFrame } from "./pad";
-
-/** Prompts that are work done with the hands or a tool: the attack trigger does these too, and keeps on while held. */
-export const isWork = (prompt: string) => /^(Gather|Mine|Excavate|Chop|Cut|Dig|Quarry|Harvest|Dress|Pick|Skin|Collect|Break)\b/.test(prompt);
+import { isWork } from "./padWork.ts";
 
 /** Weapons that are aimed: the slower camera and the aim assist apply while they are drawn. */
 const isRanged = (id: string) => ITEMS[id]?.family === "bow";

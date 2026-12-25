@@ -1,7 +1,10 @@
+import { heartwoodHatchetIconLabel } from "./heartwoodHatchetIconLabel";
+
 /** The Heartwood Hatchet for the bag, the hotbar and the smith's list: red heartwood, moss wraps, hooked iron, a warm coal in the eye. */
 export function HeartwoodHatchetArt() {
   return (
     <g fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+      <title>{heartwoodHatchetIconLabel("hatchet")}</title>
       <path d="M8 42 L30 15" strokeWidth={6.8} />
       <path d="M8 42 L30 15" stroke="#9c452e" strokeWidth={4} />
       <path d="M12.5 33.5 L17.5 34 M17 28 L22 28.5 M21.5 22.5 L26.5 23" stroke="#4c5a1e" strokeWidth={2.6} />

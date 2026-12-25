@@ -6,7 +6,7 @@ Companion to the shell and pipeline work (`claude/xbox-dev-shell`, `claude/eager
 | --- | --- |
 | [VALIDATION.md](VALIDATION.md) | What a package must pass, and the script that checks it |
 | [DEVICE_PORTAL.md](DEVICE_PORTAL.md) | Installing from an iPhone |
-| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Install and launch errors |
+| [TRIAGE.md](TRIAGE.md) | A failure on install or first launch: likely cause and what to send |
 | [FIRST_LAUNCH_CHECKLIST.md](FIRST_LAUNCH_CHECKLIST.md) | What to test on the first run |
 
 ## Package `0.1.6.0`, built from `8165b2c2` (25 Dec 2026)

@@ -1,15 +1,21 @@
 // Checks an Xbox Developer Mode package before (and just after) it goes on a console. No dependencies.
-//   node xbox/validate/validate-package.mjs <download folder, unzipped>     the package, its dependencies, its certificate
+//   node xbox/validate/validate-package.mjs <download folder, unzipped>     the package, and whether it updates the installed one
 //   node xbox/validate/validate-package.mjs --report renderer.json          what the console itself reported after launch
+//   node xbox/validate/validate-package.mjs --describe <download folder>    the record to keep in installed.json once it is on
+// Options: --same-cert (a changed certificate fails), --version 0.1.N.0 (the version the report must come from).
 // It does not check the signature cryptographically (signtool does that in CI) and it cannot make an app a Game:
 // that is set on the console, and only the report shows whether it took.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { X509Certificate } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
-export const EXPECT = { name: "Veyrmarch.Shell", publisher: "CN=Veyrmarch", capabilities: ["internetClient"] };
+export const EXPECT = {
+  name: "Veyrmarch.Shell", publisher: "CN=Veyrmarch", capabilities: ["internetClient"],
+  dependencies: ["Microsoft.NET.Native.Framework.2.2", "Microsoft.NET.Native.Runtime.2.2", "Microsoft.UI.Xaml.2.8", "Microsoft.VCLibs.140.00", "Microsoft.VCLibs.140.00.UWPDesktop"],
+};
+const thumbprint = (cert) => cert.fingerprint.replaceAll(":", "").toLowerCase();
 const CODE_SIGNING = "1.3.6.1.5.5.7.3.3";
 const KEY_FILES = /\.(pfx|p12|pvk|key|pem|snk)$|(^|\/)\.env/i;
 const SECRETS = [
@@ -89,7 +95,7 @@ function opened(path) {
   return { path, entries, ...manifest(m.data().toString("utf8")) };
 }
 
-export function checkShip(dir) {
+export function checkShip(dir, { installed = null, sameCert = false } = {}) {
   const results = [];
   const check = (name, ok, note = "") => { results.push({ name, ok: !!ok, note }); return !!ok; };
   const all = files(dir);
@@ -111,6 +117,8 @@ export function checkShip(dir) {
   const pngs = app.entries.filter((e) => /^Assets\/.*\.png$/i.test(e.name));
   check("pictures are real PNGs, not LFS pointers", pngs.length >= 5 && pngs.every((e) => e.data().subarray(1, 4).toString() === "PNG"), `${pngs.length} pictures`);
 
+  const needs = app.dependencies.map((d) => d.Name).sort();
+  check("declares the five expected dependencies", needs.join() === [...EXPECT.dependencies].sort().join(), needs.join(", ") || "none");
   for (const d of app.dependencies) {
     const hit = packages.find((p) => p.identity.Name === d.Name && /^(x64|neutral)$/i.test(p.identity.ProcessorArchitecture ?? "neutral") && versionAtLeast(p.identity.Version, d.MinVersion));
     check(`dependency ${d.Name} >= ${d.MinVersion} is in the folder, x64`, hit, hit ? basename(hit.path) : "missing, too old, or wrong architecture");
@@ -137,6 +145,7 @@ export function checkShip(dir) {
       check("certificate is for code signing", cert.keyUsage?.includes(CODE_SIGNING));
       check("certificate is in date", new Date(cert.validFrom) <= new Date() && new Date() < new Date(cert.validTo), cert.validTo);
       check("certificate is the one that signed the package", sig && sig.data().includes(cert.raw));
+      if (installed) checkUpdate(results, id, thumbprint(cert), installed, sameCert);
     } catch (e) {
       check("certificate can be read", false, e.message);
     }
@@ -144,10 +153,39 @@ export function checkShip(dir) {
   return results;
 }
 
+/** Will it go over the installed app and keep its saves? Name and publisher decide that; an older version is refused. */
+function checkUpdate(results, id, thumb, installed, sameCert) {
+  const same = id.Version === installed.version && thumb === installed.thumbprint;
+  results.push({ name: "same name and publisher as the installed app", ok: id.Name === installed.name && id.Publisher === installed.publisher, note: `${id.Name} ${id.Publisher}` });
+  results.push({ name: "version is above the installed one", ok: same || !versionAtLeast(installed.version, id.Version), note: same ? `this is the installed build, ${id.Version}` : `${installed.version} -> ${id.Version}` });
+  const kept = thumb === installed.thumbprint;
+  // every CI build makes its own certificate, so a change is normal and only worth knowing
+  results.push({ name: "signing certificate thumbprint", ok: kept || !sameCert, warn: !kept && !sameCert, note: kept ? thumb : `changed: ${installed.thumbprint} -> ${thumb}` });
+}
+
+/** What installed.json keeps about a package. */
+export function describe(dir) {
+  const all = files(dir);
+  const app = all.filter((f) => /\.(msix|appx)$/i.test(f)).map(opened).find((p) => p.identity.Name === EXPECT.name);
+  if (!app) throw new Error("no Veyrmarch package there");
+  const cert = new X509Certificate(readFileSync(all.find((f) => /\.cer$/i.test(f))));
+  return { name: app.identity.Name, publisher: app.identity.Publisher, version: app.identity.Version, thumbprint: thumbprint(cert) };
+}
+
 /** The report the app keeps in LocalState\renderer.json: the only proof of Game type and of real graphics. */
-export function checkReport(json) {
+export function checkReportFile(path, version) {
+  const absent = (note) => [{ name: "renderer.json from the console is there and readable", ok: false, note }];
+  const file = existsSync(path) && statSync(path).isDirectory() ? join(path, "renderer.json") : path;
+  if (!existsSync(file)) return absent("not found: see TRIAGE.md, \"No renderer.json\"");
+  let json;
+  try { json = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return absent("not complete JSON: download it again"); }
+  return [{ name: "renderer.json from the console is there and readable", ok: true, note: json?.at ?? "" }, ...checkReport(json ?? {}, version)];
+}
+
+export function checkReport(json, version) {
   const { memory = {}, report = {} } = json;
   return [
+    ...(version ? [{ name: "report is from the build just installed", ok: report.shell === version, note: `${report.shell}, wanted ${version}` }] : []),
     { name: "report is from a console", ok: /Xbox/i.test(report.model ?? ""), note: report.model ?? "" },
     { name: "running as a Game (memory limit over 3 GB)", ok: memory.limit >= 3072, note: `${memory.limit} MB` },
     { name: "WebGL2 is drawn by the graphics chip", ok: report.verdict === "GPU", note: `${report.verdict} ${report.renderer ?? ""}` },
@@ -156,13 +194,25 @@ export function checkReport(json) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [a, b] = process.argv.slice(2);
-  if (!a || (a === "--report" && !b)) {
-    console.error("usage: validate-package.mjs <download folder> | --report renderer.json");
+  const args = process.argv.slice(2);
+  const take = (flag, hasValue) => {
+    const i = args.indexOf(flag);
+    if (i < 0) return undefined;
+    return hasValue ? args.splice(i, 2)[1] ?? "" : (args.splice(i, 1), true);
+  };
+  const report = take("--report", true), about = take("--describe", true), version = take("--version", true), sameCert = !!take("--same-cert", false);
+  const dir = args[0]?.replace(/[\\/]+$/, "");
+  if (!(report || about || dir) || version === "") {
+    console.error("usage: validate-package.mjs <download folder> [--same-cert] | --report renderer.json [--version v] | --describe <folder>");
     process.exit(2);
   }
-  const results = a === "--report" ? checkReport(JSON.parse(readFileSync(b, "utf8").replace(/^\uFEFF/, ""))) : checkShip(a.replace(/[\\/]+$/, ""));
-  for (const r of results) console.log(`${r.ok ? "ok  " : "FAIL"} ${r.name}${r.note ? "  (" + r.note + ")" : ""}`);
+  if (about) {
+    console.log(JSON.stringify(describe(about), null, 2));
+    process.exit(0);
+  }
+  const installed = JSON.parse(readFileSync(new URL("./installed.json", import.meta.url), "utf8"));
+  const results = report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
+  for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${r.name}${r.note ? "  (" + r.note + ")" : ""}`);
   const bad = results.filter((r) => !r.ok).length;
   console.log(`${results.length - bad}/${results.length} checks passed`);
   process.exit(bad ? 1 : 0);

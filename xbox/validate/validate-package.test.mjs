@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkReport, checkShip, versionAtLeast, zipEntries } from "./validate-package.mjs";
+import { checkReport, checkReportFile, checkShip, describe, EXPECT, versionAtLeast, zipEntries } from "./validate-package.mjs";
 
 /** A stored (uncompressed) zip, plain or with a zip64 directory as makeappx writes. */
 function zip(entries, zip64 = false) {
@@ -40,7 +40,9 @@ const root = mkdtempSync(join(tmpdir(), "veyr-xbox-"));
 execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=Veyrmarch", "-days", "30", "-addext", "extendedKeyUsage=codeSigning",
   "-keyout", join(root, "throwaway.key"), "-outform", "DER", "-out", join(root, "v.cer")], { stdio: "ignore" });
 const cer = readFileSync(join(root, "v.cer"));
-const xml = ({ name = "Veyrmarch.Shell", arch = "x64", version = "0.1.7.0", caps = '<Capability Name="internetClient" />', deps = '<PackageDependency Name="Microsoft.VCLibs.140.00" MinVersion="14.0.30000.0" />' } = {}) =>
+const DEPS = EXPECT.dependencies;
+const needs = (names) => names.map((d) => `<PackageDependency Name="${d}" MinVersion="14.0.30000.0" />`).join("");
+const xml = ({ name = "Veyrmarch.Shell", arch = "x64", version = "0.1.7.0", caps = '<Capability Name="internetClient" />', deps = needs(DEPS) } = {}) =>
   `<Package><Identity Name="${name}" Publisher="CN=Veyrmarch" Version="${version}" ProcessorArchitecture="${arch}" /><Dependencies><TargetDeviceFamily Name="Windows.Universal" />${deps}</Dependencies><!-- <Capability Name="no" /> --><Capabilities>${caps}</Capabilities></Package>`;
 
 let n = 0;
@@ -53,7 +55,10 @@ function ship({ app = {}, extra = {}, dep = "14.0.33519.0", loose = {} } = {}) {
     ...Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`Assets/a${i}.png`, png])),
     "AppxSignature.p7x": Buffer.concat([Buffer.from("PKCX"), cer]), ...extra,
   }, true));
-  if (dep) writeFileSync(join(dir, "Microsoft.VCLibs.x64.14.00.appx"), zip({ "AppxManifest.xml": xml({ name: "Microsoft.VCLibs.140.00", version: dep, deps: "" }) }));
+  for (const d of DEPS) {
+    const version = d === "Microsoft.VCLibs.140.00" ? dep : "14.0.33519.0";
+    if (version) writeFileSync(join(dir, `${d}.appx`), zip({ "AppxManifest.xml": xml({ name: d, version, deps: "" }) }));
+  }
   writeFileSync(join(dir, "v.cer"), cer);
   for (const [f, c] of Object.entries(loose)) writeFileSync(join(dir, f), c);
   return dir;
@@ -75,6 +80,7 @@ test("catches each fault", () => {
     [{ extra: { "AppxSignature.p7x": "PKCXother" } }, /signed the package/],
     [{ extra: { "Assets/a1.png": "version https://git-lfs.github.com/spec/v1" } }, /PNG/],
     [{ app: { name: "Other.App" } }, /one Veyrmarch/],
+    [{ app: { deps: needs(DEPS.slice(1)) } }, /five expected/],
   ];
   for (const [change, expected] of cases) assert.match(failed(ship(change)).join(), expected);
 });
@@ -83,4 +89,31 @@ test("console report: app type and software drawing fail", () => {
   const good = { memory: { limit: 5120 }, report: { model: "Xbox Series X", verdict: "GPU", platform: "xbox" } };
   assert.ok(checkReport(good).every((r) => r.ok));
   assert.equal(checkReport({ memory: { limit: 1024 }, report: { ...good.report, verdict: "SOFTWARE" } }).filter((r) => !r.ok).length, 2);
+});
+
+test("an update must keep name and publisher and go up in version", () => {
+  const installed = describe(ship());
+  const run = (change, other = installed, sameCert = false) => checkShip(ship(change), { installed: other, sameCert });
+  const bad = (r) => r.filter((x) => !x.ok).map((x) => x.name).join();
+  assert.equal(bad(run({})), "", "the installed build itself passes");
+  assert.equal(bad(run({ app: { version: "0.1.10.0" } }, { ...installed, version: "0.1.9.0" })), "");
+  assert.match(bad(run({ app: { version: "0.1.6.0" } })), /version is above/);
+  assert.match(bad(run({}, { ...installed, thumbprint: "00" })), /version is above/, "same version, another build");
+  assert.match(bad(run({}, { ...installed, publisher: "CN=Other" })), /name and publisher/);
+});
+test("a changed certificate is noted, and fails only when asked", () => {
+  const installed = { ...describe(ship()), version: "0.1.1.0", thumbprint: "00" };
+  const cert = (sameCert) => checkShip(ship(), { installed, sameCert }).find((r) => r.name === "signing certificate thumbprint");
+  assert.deepEqual([cert(false).ok, cert(false).warn], [true, true]);
+  assert.equal(cert(true).ok, false);
+});
+test("renderer.json must be there, whole, and from the new build", () => {
+  const dir = mkdtempSync(join(root, "report-"));
+  const bad = () => checkReportFile(dir, "0.1.7.0").filter((r) => !r.ok).map((r) => r.name).join();
+  assert.match(bad(), /is there and readable/);
+  writeFileSync(join(dir, "renderer.json"), '{"at":');
+  assert.match(bad(), /is there and readable/);
+  const report = { shell: "0.1.6.0", model: "Xbox Series X", verdict: "GPU", platform: "xbox" };
+  writeFileSync(join(dir, "renderer.json"), "\uFEFF" + JSON.stringify({ memory: { limit: 5120 }, report }));
+  assert.equal(bad(), "report is from the build just installed");
 });

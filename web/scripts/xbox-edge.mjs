@@ -6,7 +6,7 @@
 //   VITE_MP_TEST=1 npx vite build --outDir scripts/mp/.build/test --emptyOutDir     (mining needs the test hooks)
 //   npx vite preview --outDir scripts/mp/.build/test --host 127.0.0.1 --port 4175 --strictPort
 //   npm run realm                                                                  (local realm, for --part online)
-//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|reconnect|safe|mine|online] [--out xbox-edge-out]
+//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|reconnect|safe|startup|slowMenu|recover|mine|online] [--out xbox-edge-out]
 import { mkdirSync } from "node:fs";
 import { arg, open, tap } from "./lib/harness.mjs";
 
@@ -16,13 +16,14 @@ if (!["localhost", "127.0.0.1"].includes(new URL(url).hostname)) throw new Error
 mkdirSync(out, { recursive: true });
 const results = [];
 const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
+const known = (name, still, note) => console.log(`${still ? "KNOWN" : "info no longer true:"} ${name}  ${JSON.stringify(note)}`);
 const info = (name, note) => console.log(`info ${name}  ${typeof note === "string" ? note : JSON.stringify(note)}`);
 
 const B = { A: 0, B: 1, X: 2, RT: 7, Menu: 9, Up: 12, Down: 13, Right: 15 };
 
 /** A console: Xbox's user agent, a controller that can be pressed, and a count of anything asking for a microphone. */
-async function console_(storage, { width = 1920, height = 1080 } = {}) {
-  const h = await open({ url, width, height, quality: "low", storage });
+async function console_(storage, { width = 1920, height = 1080, quality = "low", serviceWorkers } = {}) {
+  const h = await open({ url, width, height, quality, storage, serviceWorkers });
   const { page, ctx } = h;
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.setUserAgentOverride", { userAgent: UA });
@@ -38,7 +39,19 @@ async function console_(storage, { width = 1920, height = 1080 } = {}) {
     window.__draw = false;
     for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "drawRangeElements"]) {
       const real = WebGL2RenderingContext.prototype[f];
-      WebGL2RenderingContext.prototype[f] = function (...a) { if (window.__draw) return real.apply(this, a); };
+      // counted whether or not it is drawn: what the game asks the graphics chip for does not depend on this machine
+      const at = f === "drawArrays" || f === "drawArraysInstanced" ? 2 : f === "drawRangeElements" ? 3 : 1, many = f.endsWith("Instanced");
+      WebGL2RenderingContext.prototype[f] = function (...a) {
+        const n = (window.__gl ??= { draws: 0, tris: 0 });
+        n.draws++;
+        if (a[0] === 4) n.tris += (a[at] / 3) * (many ? a[a.length - 1] : 1);
+        // a graphics chip that is too slow: the first draw of a frame holds the thread
+        if (window.__drawCost && window.__costed !== document.timeline.currentTime) {
+          window.__costed = document.timeline.currentTime;
+          for (const until = performance.now() + window.__drawCost; performance.now() < until; );
+        }
+        if (window.__draw) return real.apply(this, a);
+      };
     }
   });
   const frames = (n) => page.evaluate((n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
@@ -46,9 +59,9 @@ async function console_(storage, { width = 1920, height = 1080 } = {}) {
   const press = async (b) => { await set(b, true); await frames(3); await set(b, false); await frames(3); };
   const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await page.waitForTimeout(150); } return false; };
   const shot = async (n) => { await page.evaluate(() => { window.__draw = true; }); await frames(2); await page.screenshot({ path: `${out}/${n}.png` }); await page.evaluate(() => { window.__draw = false; }); };
-  const done = async () => {
+  const done = async (expected = /favicon|net::ERR/) => {
     check("nothing asked for a microphone", (await page.evaluate(() => window.__mic).catch(() => 0)) === 0);
-    const errors = h.errors.filter((e) => !/favicon|net::ERR/.test(e));
+    const errors = h.errors.filter((e) => !/favicon|net::ERR/.test(e) && !expected.test(e));
     check("no page errors", errors.length === 0, errors.slice(0, 3));
     await h.browser.close();
   };
@@ -290,6 +303,13 @@ async function safe() {
     await V("god", true);
     await c.press("B");
     await look("play HUD", `08-hud-${slug}`, "play");
+    const shared = await page.evaluate(() => {
+      const [a, b] = [".vm-compass", ".vm-vitals"].map((q) => document.querySelector(q)?.getBoundingClientRect());
+      return a && b ? [Math.round(Math.min(a.right, b.right) - Math.max(a.left, b.left)), Math.round(Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))] : null;
+    });
+    const crosses = !!shared && shared[0] > 0 && shared[1] > 0;
+    if (size === 135 && margin === 8) known(`${name}: the compass runs over the character panel (TV HUD lane)`, crosses, { overlapPx: shared });
+    else check(`${name}: the compass is clear of the character panel`, !!shared && !crosses, { overlapPx: shared });
     await c.press("Menu");
     await until(async () => (await V("state")).mode === "pause", 8000);
     await look("pause and settings", `09-pause-${slug}`, "pause");
@@ -304,6 +324,121 @@ async function safe() {
     await look("disconnected message", `11-lost-${slug}`, "pause");
     await c.done();
   }
+}
+
+/**
+ * What the game asks of a console on the title and in a world, at each console's starting settings. Sizes, draw calls
+ * and triangles are the same on any machine; the times are this software renderer's and say nothing about a console.
+ */
+async function startup() {
+  const rows = [];
+  // the installed package sets these itself on first launch; a browser gets them from the "Which Xbox is this?" answer
+  for (const [name, which, quality, cap] of [["Series X start", "seriesx", "high", 0], ["Series S start", "seriess", "medium", 0], ["Xbox One start (safe)", "one", "low", 30]]) {
+    const c = await console_({ "veyrmarch.platform": "xbox", "veyrmarch.tv": JSON.stringify({ console: which, margin: 5, cap }) }, { quality });
+    const { page, V, frames, until } = c;
+    await page.addInitScript(() => performance.setResourceTimingBufferSize(5000));
+    const bytes = () => page.evaluate(() => Math.round([...performance.getEntriesByType("navigation"), ...performance.getEntriesByType("resource")].reduce((n, e) => n + e.encodedBodySize, 0) / 1e5) / 10);
+    const perFrame = async (n = 20) => {
+      await page.evaluate(() => (window.__gl = { draws: 0, tris: 0 }));
+      await frames(n);
+      return page.evaluate((n) => ({ draws: Math.round((window.__gl?.draws ?? 0) / n), tris: Math.round((window.__gl?.tris ?? 0) / n), pixels: Math.max(0, ...[...document.querySelectorAll("canvas.vm-canvas, .vm-canvas canvas")].map((e) => e.width * e.height)) }), n);
+    };
+    let t = Date.now();
+    await page.goto(url);
+    await page.waitForSelector(".vm-title");
+    const titleMs = Date.now() - t;
+    await page.waitForTimeout(3000);
+    const title = { ms: titleMs, MB: await bytes(), ...(await perFrame()) };
+    await page.evaluate(() => (window.__padOn = true));
+    await c.press("Down");
+    const moved = await page.evaluate(async () => {
+      const lit = () => document.querySelector("[data-pad-focus]")?.textContent ?? "", was = lit();
+      window.__pad.buttons[13] = { pressed: true, touched: true, value: 1 };
+      let n = 0;
+      while (n < 30 && lit() === was) { await new Promise(requestAnimationFrame); n++; }
+      window.__pad.buttons[13] = { pressed: false, touched: false, value: 0 };
+      return lit() === was ? -1 : n;
+    });
+    check(`${name}: a press on the title moves the highlight within 3 frames`, moved >= 0 && moved <= 3, { frames: moved });
+    t = Date.now();
+    await c.enter("Sleeper");
+    const world = { ms: Date.now() - t, MB: await bytes() };
+    check(`${name}: a world is entered`, await until(async () => (await V("state")).mode === "play", 5000));
+    Object.assign(world, await perFrame());
+    info(`${name}: title`, title);
+    info(`${name}: in the world`, world);
+    rows.push({ title, world });
+    await c.done();
+  }
+  const [x, , safe] = rows;
+  check("the safe start asks for less than the Series X start in the world", safe.world.tris < x.world.tris && safe.world.pixels <= x.world.pixels, { world: [x.world.tris, safe.world.tris], pixels: [x.world.pixels, safe.world.pixels] });
+
+  // the safe start is reachable with the controller alone, on a first visit
+  const c = await console_({ "veyrmarch.platform": "ask" });
+  const { page, until } = c;
+  await page.goto(url);
+  await page.waitForSelector(".vm-plat-card");
+  await page.evaluate(() => { localStorage.removeItem("veyrmarch.quality"); window.__padOn = true; });
+  const lit = () => page.evaluate(() => document.querySelector("[data-pad-focus]")?.textContent ?? "");
+  await c.press("Right");
+  for (let i = 0; i < 4 && !/Xbox/.test(await lit()); i++) await c.press(i < 2 ? "Right" : "Down");
+  await c.press("A");
+  await until(async () => /Which Xbox/.test(await page.evaluate(() => document.body.textContent)), 8000);
+  for (let i = 0; i < 4 && !/Xbox One/.test(await lit()); i++) await c.press(i < 2 ? "Right" : "Down");
+  await c.press("A");
+  const kept = () => page.evaluate(() => ({ quality: localStorage.getItem("veyrmarch.quality"), tv: JSON.parse(localStorage.getItem("veyrmarch.tv") ?? "{}") }));
+  check("first visit, controller only: choosing Xbox One gives Low at a steady 30", await until(async () => { const k = await kept(); return k.quality === "low" && k.tv.console === "one" && k.tv.cap === 30; }, 8000), await kept());
+  await c.done();
+}
+
+/** The 0.1.6.0 report: a console too slow to draw the world must still have a menu that answers. */
+async function slowMenu() {
+  const c = await console_({ "veyrmarch.platform": "xbox" });
+  const { page, frames, until } = c;
+  await page.goto(url);
+  await page.waitForSelector(".vm-title");
+  await page.evaluate(() => { window.__draw = true; window.__drawCost = 600; window.__padOn = true; });
+  const drawn = async (n) => {
+    await page.evaluate(() => (window.__gl = { draws: 0, tris: 0 }));
+    await frames(n);
+    return page.evaluate(() => window.__gl.draws);
+  };
+  check("a slow machine's title stops redrawing the world", await until(async () => (await drawn(3)) === 0, 120000));
+  await c.press("Down");
+  const ms = await page.evaluate(async () => {
+    const lit = () => document.querySelector("[data-pad-focus]")?.textContent ?? "", was = lit(), t = performance.now();
+    window.__pad.buttons[12] = { pressed: true, touched: true, value: 1 };
+    while (lit() === was && performance.now() - t < 8000) await new Promise(requestAnimationFrame);
+    window.__pad.buttons[12] = { pressed: false, touched: false, value: 0 };
+    return Math.round(performance.now() - t);
+  });
+  check("and a press moves the highlight inside a second", ms < 1000, { ms });
+  const png = await page.screenshot({ path: `${out}/20-slow-title.png` });
+  check("with the title's picture still on screen", png.length > 300000, { bytes: png.length });
+  await c.done();
+}
+
+/** One failed database download on the way into Single Player must not leave the player waiting for ever. */
+async function failedStart() {
+  const c = await console_({ "veyrmarch.platform": "xbox" }, { serviceWorkers: "block" });
+  const { page, until } = c;
+  let failed = 0;
+  await page.context().route(/pglite[^/]*\.(wasm|data)$/, (r) => (failed < 1 ? (failed++, info("aborted", r.request().url().split("/").pop()), r.abort()) : r.continue()));
+  await page.goto(url);
+  await page.waitForSelector(".vm-title");
+  // to a world by whatever the screens offer, never reloading
+  const step = () => page.evaluate(() => {
+    if (document.querySelector(".vm-compass, .vm-vitals")) return true;
+    const go = (re) => { const b = [...document.querySelectorAll("button")].find((x) => !x.disabled && x.offsetParent && re.test(x.textContent.trim())); b?.click(); return !!b; };
+    const input = document.querySelector(".vm-creator:not(.vm-select) input");
+    if (input && !input.value) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Sleeper"); input.dispatchEvent(new Event("input", { bubbles: true })); }
+    else if (input) go(/^(Create|Wake in Hearthfen)/);
+    else go(/^Single Player/) || go(/^(Try again|Retry|Continue|Play$)/) || go(/^(New Character|New World|Create)/);
+    return false;
+  });
+  const inWorld = await until(async () => { if (await step()) return true; await page.waitForTimeout(1500); return false; }, 180000);
+  check("after one failed database download the player still reaches a world, without reloading", failed === 1 && inWorld, { failed, inWorld });
+  await c.done(/Failed to fetch/);
 }
 
 async function mine() {
@@ -375,7 +510,7 @@ async function online() {
 }
 
 try {
-  for (const [name, part] of Object.entries({ launch, sound, picker, leave, reconnect, safe, mine, online })) if (!only || only === name) {
+  for (const [name, part] of Object.entries({ launch, sound, picker, leave, reconnect, safe, startup, slowMenu, recover: failedStart, mine, online })) if (!only || only === name) {
     console.log(`=== ${name}`);
     await part().catch((e) => check(`${name} ran to the end`, false, String(e).slice(0, 300)));
   }

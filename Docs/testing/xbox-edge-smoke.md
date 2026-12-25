@@ -29,6 +29,7 @@ node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/
 | Page loses focus: the save is written at once, and the walked-to spot survives a reload | `--part leave` |
 | Controller lost and back on the title, in play and in pause; back in another slot | `--part reconnect` |
 | Labels and buttons inside the TV margin, at default and largest settings, 1080p and 720p | `--part safe` |
+| Each console's starting settings reach a world; a slow machine's menu; a failed database download | `--part startup`, `slowMenu`, `recover` |
 | Mining, and ore kept across a page reload | `xbox-edge.mjs --part mine` |
 | First visit, settings, rebinding, on-screen keyboard, character, world | `xbox.mjs --part start` |
 | Movement, camera, menus, gathering, dialogue, building, crafting, combat, lost controller | `--part play` |
@@ -60,6 +61,39 @@ Note the console model, then mark each pass or fail.
 
 There is no account, password or voice chat: the game asks for no microphone, and there is no proximity voice to test.
 Clearing Edge's site data removes the single-player save and the only copy of the online player key on that console.
+
+## The installed app is slow or stuck: is it the app, or the game?
+
+The app (0.1.6.0) is a window onto the live site, so a fix to `web/` reaches it without a new package. Edge on the same
+Xbox runs the same pages with a different host, which makes it the comparison. Do not uninstall or reinstall the app:
+that deletes its saves. Edge keeps its own saves, so nothing you do there touches them. Times with a phone stopwatch,
+stopping at 3 minutes; write "never" or "unknown" rather than guessing.
+
+| # | Do | Record |
+| --- | --- | --- |
+| 1 | Quit Veyrmarch fully (Menu on its tile, Quit). In Dev Home check its type | **Game** or **App**. If App, set Game |
+| 2 | Start it. Time to the main menu | seconds |
+| 3 | Hold both sticks in for 1.5 s and photograph the box | GPU / SOFTWARE / NO WEBGL2 / UNKNOWN, frames a second, memory |
+| 4 | Press the D-pad once | seconds until the highlight moves |
+| 5 | Single Player to being able to walk | seconds, and what is on screen if it stops (photo) |
+| 6 | Quit the app. In **Edge** open veyrmarch.vercel.app, choose Xbox and your console, and repeat 2, 4 and 5 | the same three times |
+| 7 | Either one shows "Failed to verify your browser" | photograph it and stop: that is the web host's check, not the game |
+
+| What you found | It points to |
+| --- | --- |
+| Slow in both | The game (web). A new package will not help |
+| Edge fine, app slow, box says SOFTWARE or NO WEBGL2 | The app's host is not using the graphics chip (package) |
+| Edge fine, app slow, type was App | The type setting. Retest as Game before anything else |
+| Edge fine, app slow, box says GPU, type Game | Not settled. The app's window is suspected |
+| Both fine now | The web fix worked. Say so, with the times |
+
+Since 25 December the live site starts a console on **Low** once, draws nothing behind the title's painting and redraws
+the character screens only now and then (pull request 289). Nothing about it has been confirmed on a console.
+
+What the simulated checks can show about this: `--part startup` (each console's starting settings reach a world, and the
+controller-only first visit), `--part slowMenu` (with drawing made 600 ms slow, the title stops drawing and a press moves
+the highlight inside a second) and `--part recover` (one failed database download still ends in a world, no reload).
+They say nothing about a console's speed.
 
 ## Controller lost and back, and TV edges
 

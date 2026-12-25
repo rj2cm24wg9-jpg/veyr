@@ -548,6 +548,8 @@ func test_cookie_fight() -> void:
 	var m := await start()
 	var p := m.player
 	check(m.boss != null and m.boss.boss_id == "cookie", "Cookie is the first boss")
+	# nobody comes to this fight without the knife that Tanic asks for
+	check(p.bag.add("wpn_stone_knife") == 1 and p.bag.equip(p.bag.stacks.size() - 1), "knife in hand")
 	# stand and take it: the blow is shown before it lands
 	p.global_position = m.world.ring + Vector3(0, 0.1, 6)
 	p.face(Vector3.FORWARD)

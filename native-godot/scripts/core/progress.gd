@@ -12,6 +12,8 @@ var xp := 0
 var crowns := 0
 var flags: Array[String] = []
 var beats: Array[String] = []
+## The first loop's own flags, by the live game's names: talked, ember. "read" is the noticeboard.
+var marks: Array[String] = []
 
 
 func level() -> int:
@@ -36,6 +38,30 @@ func max_stamina() -> int:
 func gain(n: int) -> void:
 	xp += n
 	changed.emit()
+
+
+func mark(id: String) -> bool:
+	if marks.has(id):
+		return false
+	marks.append(id)
+	changed.emit()
+	return true
+
+
+## Tanic has seen the knife: the ember and the quest's pay, once.
+func finish_first_loop() -> bool:
+	if marks.has("ember"):
+		return false
+	var pay: Dictionary = FirstLoop.data().BELL.rewards
+	marks.append("ember")
+	xp += int(pay.xp)
+	crowns += int(pay.crowns)
+	changed.emit()
+	return true
+
+
+func max_mana() -> int:
+	return int(GameData.level_row(level()).mana) if marks.has("ember") else 0
 
 
 ## The first boss in the order still standing, or "" when all five have fallen.
@@ -88,7 +114,7 @@ func journal() -> Array[Dictionary]:
 
 
 func to_data() -> Dictionary:
-	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate()}
+	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate(), "marks": marks.duplicate()}
 
 
 func from_data(d: Dictionary) -> void:
@@ -96,4 +122,7 @@ func from_data(d: Dictionary) -> void:
 	crowns = maxi(0, int(d.get("crowns", 0)))
 	flags.assign(d.get("flags", []))
 	beats.assign(d.get("sb", []))
+	# a journey from before the first loop was here, already past where it stands, is not sent back to the start
+	var past := not d.has("marks") and (not flags.is_empty() or beats.has("knocks"))
+	marks.assign(["read", "talked", "ember"] if past else d.get("marks", []))
 	changed.emit()

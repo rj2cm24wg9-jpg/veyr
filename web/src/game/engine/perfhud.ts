@@ -1,3 +1,4 @@
+import { diagFlag } from "./diag.ts";
 import { tagOf, type DrawRow } from "./tag.ts";
 import type * as THREE from "three";
 
@@ -178,7 +179,7 @@ export function createPassCounter(renderer: THREE.WebGLRenderer, mainScene: THRE
 const KEY = "veyrmarch.perfhud";
 
 /** Frame-time percentiles and renderer counts, shown as an overlay and recordable to a JSON file. */
-export function createPerfHud(renderer: THREE.WebGLRenderer, tier: () => string, passes: () => Record<string, PassCount> = () => ({})) {
+export function createPerfHud(renderer: THREE.WebGLRenderer, tier: () => string, passes: () => Record<string, PassCount> = () => ({}), more: (s: PerfSample) => string = () => "") {
   const ms = new Float32Array(240);
   let n = 0;
   let head = 0;
@@ -217,13 +218,18 @@ export function createPerfHud(renderer: THREE.WebGLRenderer, tier: () => string,
     if (v && !el) {
       el = document.createElement("pre");
       el.className = "vm-perfhud";
+      // read from a sofa: the 11 px of a desk screen cannot be
+      // On a television it sits along the foot, clear of the health and stamina bars at the top
+      if (document.documentElement.dataset.platform === "xbox") Object.assign(el.style, { fontSize: "1.5vh", top: "auto", bottom: "calc(var(--sab) + 4px)" });
       document.body.appendChild(el);
     } else if (!v && el) {
       el.remove();
       el = null;
     }
   };
-  if (localStorage.getItem(KEY) === "1") set(true);
+  const asked = diagFlag(globalThis.location?.search ?? "");
+  if (asked !== null) set(asked);
+  else if (localStorage.getItem(KEY) === "1") set(true);
 
   return {
     get on() {
@@ -256,7 +262,8 @@ export function createPerfHud(renderer: THREE.WebGLRenderer, tier: () => string,
               .join("") +
             `tex ${s.tex}  geo ${s.geos}  prog ${s.progs}` +
             (s.heapMB === null ? "" : `\nheap ${s.heapMB} MB`) +
-            (downgrades.length ? `\nstepped down ${downgrades.length}×` : "");
+            (downgrades.length ? `\nstepped down ${downgrades.length}×` : "") +
+            more(s);
       }
       if (rec && s.t >= rec.next) {
         rec.samples.push(s);

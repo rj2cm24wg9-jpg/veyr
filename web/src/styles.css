@@ -4675,8 +4675,12 @@ html.vm-sheet-page body {
 }
 /* and in a low one, where the quest reaches down to there, it lies beside the eye with its buttons only */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-height: 560px) {
-  .vm-home-entry.vm-mining { left: calc(66px + var(--sal)); bottom: calc(82px + var(--sab)); }
+  .vm-home-entry.vm-mining { left: calc(66px + var(--sal)); top: auto; bottom: calc(82px + var(--sab)); }
   .vm-mining p { display: none; }
+}
+/* in one both narrow and low the words step up over it instead, as far as the middle of the view lets them */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-width: 1100px) and (max-height: 560px) {
+  .vm-root:has(.vm-mining) .vm-cluster > .vm-prompt { bottom: min(138px, 50vh - 72px); }
 }
 /* the quest's words have been read: the title stays, a tap or a pointer brings them back */
 .vm-tracker > #vm-tracker-details { transition: opacity var(--t-slow); }

@@ -207,10 +207,16 @@ test("the new blades keep off a hole as the old tufts do, and are told of every 
   await saved();
   assert.deepEqual(grown(cell), cut, "deeper down there is no turf to lose");
   full = true;
+  asked.length = 0;
   breakIt(dig, [-59, 10, 20]);
   assert.ok(grown(cell).n < cut.n);
   await saved();
   assert.deepEqual(grown(cell), cut, "a hole that could not be saved has its grass again");
+  assert.deepEqual([...new Set(asked)], ["-59,10,20"], "and only there is it grown again, not over the whole land");
+  asked.length = 0;
+  breakIt(dig, [-60, 8, 20]);
+  await saved();
+  assert.equal(asked.length, 0, "far below, none of it is touched");
   dig.field.place([-60, 9, 20], "soil");
   dig.field.place([-60, 10, 20], "soil");
   dig.redraw([-60, 10, 20]);
@@ -252,6 +258,21 @@ test("a bush of the new woods goes with the ground it stood on, near or far, and
 /** Aims at the block straight ahead at the given height, whatever else the eye would see on the way. */
 const at = (dig: Digging, cell: readonly [number, number, number], before: readonly [number, number, number] = [cell[0], cell[1] + 1, cell[2]]) => { (dig as unknown as { aimed: unknown }).aimed = { cell, before }; };
 const breakIt = (dig: Digging, cell: readonly [number, number, number]) => { for (let n = 0; n < 12 && dig.field.solid(...cell); n++) { at(dig, cell); dig.strike({ x: cell[0] + 0.5, y: cell[1] + 1, z: cell[2] + 0.5 }, 9, 1); } assert.equal(dig.field.solid(...cell), false); };
+
+test("loose ore is never strewn under a floor, whenever that was laid, and lies there again once it is taken up", async () => {
+  let floor: readonly [number, number] | null = null;
+  const { dig } = await miner(() => 10.7, { standing: (x, z) => !!floor && Math.hypot(x - floor[0], z - floor[1]) < 1.5 });
+  const land = dig as unknown as Record<"loose" | "signs", { at: readonly [number, number, number] }[]>, [i, , l] = land.loose[0].at, p = { x: i + 0.5, y: 10.7, z: l + 4 };
+  const lies = () => { dig.update(p, true, true, false, 0, FRAME); return land.signs.some(({ at }) => at[0] === i && at[2] === l); };
+  assert.ok(lies());
+  // the homestead is read in after the ground is
+  floor = [i + 0.5, l + 0.5];
+  dig.built();
+  assert.ok(!lies());
+  floor = null;
+  dig.built();
+  assert.ok(lies());
+});
 
 test("rubble is thrown on a heap beside it on the same level, never on one through the rock", async () => {
   const asked: { cell: string; heaps: number; pick?: string }[] = [];

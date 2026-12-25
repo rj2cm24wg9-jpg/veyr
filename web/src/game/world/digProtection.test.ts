@@ -8,6 +8,7 @@ import { PORTALS, SHRINES } from "../data/zones.ts";
 import { QUEST_SITE_ANCHORS } from "./protectedAnchors.ts";
 import { ENCOUNTERS } from "../data/encounters.ts";
 import { FINDS } from "../data/explore.ts";
+import { SEAMS } from "../data/mining.ts";
 import { DIGGING } from "../data/second-bell.ts";
 import { CACHE_DEFS } from "../data/world.ts";
 import { NIGHT_SLOTS } from "../data/night.ts";
@@ -85,8 +86,33 @@ test("stones, beasts, lairs and trees of the ready-made sets keep their ground o
   }
   assert.ok(spots.length > 50 && NIGHT_SLOTS.some((s) => s.group === "ov_web"));
   for (const { x, z } of spots) for (const j of [-1, -3]) assert.ok(at(x, z, j), `${x}, ${z} would hang over a hole: give it a place in PROPS (digProtection.ts)`);
+  for (const [x, z] of [[-34, 22], [28, -20], [-16, 32]]) for (let a = 0; a < 12; a++)
+    assert.ok(at(x + Math.cos(a * Math.PI / 6) * 1.85, z + Math.sin(a * Math.PI / 6) * 1.85), `the mound of the apple tree at ${x}, ${z} would hang over a hole`);
   assert.equal(at(-34, 22, -6), null, "deep below its roots is anybody's");
   assert.equal(at(-34, 24.5), null, "and so is the ground beside it");
+});
+
+test("trees that Low leaves out keep their ground there too: the hole would still be there on High", () => {
+  const birch = { x: -44.4, z: 24.7, scale: 1 }, told = landRefusal({ height: () => 0, water: () => 0, plot: () => false, gate: () => true, trees: () => [birch] });
+  const cell = (dx: number, j = -1) => told([Math.floor(birch.x + dx), j, Math.floor(birch.z)]);
+  assert.equal(at(birch.x, birch.z), null, "nothing else keeps it");
+  assert.equal(cell(0), "Old roots hold this ground.", "words that make sense where no tree is to be seen");
+  assert.ok(cell(0, -3) && !cell(0, -5) && !cell(2), "no more of it than the tree needs");
+});
+
+test("an ore seam that has been mined out, and flax, keep the ground they grow back on", () => {
+  const seams = SEAMS.filter((s) => s.zone === "over");
+  assert.ok(seams.length >= 13);
+  for (const s of seams) for (const [a, b] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) assert.ok(at(s.x + a, s.z + b), `${s.id} would hang over a hole`);
+  assert.equal(at(-23, 22), "This seam grows back. Dig beside it.");
+  assert.ok([[3, 0], [-3, 0], [0, 3], [0, -3]].some(([a, b]) => !at(-23 + a, 22 + b)), "and beside it one may dig");
+  const flax = readFileSync(new URL("overworld.ts", import.meta.url), "utf8").match(/\(\[(.*)\] as \[number, number\]\[\]\)\.entries\(\)\) mkNode\("fibre_"/)![1].match(/-?[\d.]+, -?[\d.]+/g)!;
+  assert.equal(flax.length, 6);
+  // its stalk is solid 0.2 m round, which keeps the blocks whose middle is within 0.65 m of it
+  for (const f of flax) for (const a of [-0.3, 0.3]) for (const b of [-0.3, 0.3]) {
+    const [x, z] = f.split(", ").map(Number), i = Math.floor(x + a), l = Math.floor(z + b);
+    assert.ok(at(i, l) || Math.hypot(i + 0.5 - x, l + 0.5 - z) < 0.65, `the flax at ${f} would hang over a hole at ${i}, ${l}`);
+  }
 });
 
 test("a cave's mouth keeps the ground under its boulders and before it, and the ground round about is free", () => {

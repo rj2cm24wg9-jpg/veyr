@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import * as THREE from "three";
-import { fernGeo, leafLit, painted, windy } from "../engine/kit.ts";
+import { fernGeo, leafLit, painted, type Plants, windy } from "../engine/kit.ts";
 import { distToPolyline } from "../engine/noise.ts";
 
 registerHooks({
@@ -15,6 +15,9 @@ registerHooks({
     }
   },
 });
+// a canvas that takes every stroke and shows nothing: only the ferns' places are looked at here
+const brush = new Proxy({}, { get: (_, k) => () => (k === "createImageData" ? { data: [] } : { addColorStop() {} }), set: () => true });
+(globalThis as Record<string, unknown>).document = { createElement: () => ({ width: 0, height: 0, getContext: () => brush }) };
 const { CLIMB, VERGE, buildOathVerge, climbFerns, vergeFerns } = await import("./oath_verge.ts");
 const { CLEARINGS, PATH_MAIN, PATH_SHRINE, VILLAGE } = await import("./layout.ts");
 
@@ -65,6 +68,21 @@ test("castle climb: drifts on both sides of the road, never on it, the same for 
     assert.ok(here.some(side) && here.some((f) => !side(f)), `both sides at z ${z}`);
   }
   assert.equal(climbFerns(() => false).length, 0);
+});
+
+test("oath verge: the ferns go with the turf they stood on, and come back when that could not be dug", () => {
+  const root = new THREE.Group(), all = [...vergeFerns(() => true), ...climbFerns(() => true)], [f] = all;
+  buildOathVerge(root, () => 3, () => true);
+  const beds = root.children.map((o) => o.children[0] as THREE.InstancedMesh);
+  const shown = () => beds.reduce((n, m) => n + Array.from({ length: m.count }, (_, i) => +(m.instanceMatrix.array[i * 16 + 5] !== 0)).reduce((a, b) => a + b), 0);
+  const gone = (x: number, z: number) => Math.floor(x) === Math.floor(f.x) && Math.floor(z) === Math.floor(f.z), here = all.filter((o) => gone(o.x, o.z)).length;
+  const pluck = () => beds.map((m) => (m.userData.plants as Plants).pluck(gone));
+  assert.equal(shown(), all.length);
+  const back = pluck();
+  assert.equal(shown(), all.length - here);
+  assert.ok(pluck().every((b) => !b), "nothing is taken twice");
+  for (const b of back) b?.();
+  assert.equal(shown(), all.length);
 });
 
 test("castle climb: on Low its ferns join the wood's own draw and add none", () => {

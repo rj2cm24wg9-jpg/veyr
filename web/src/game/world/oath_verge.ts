@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { distToPolyline, rng } from "../engine/noise";
-import { fernGeo, type Gathered } from "../engine/kit";
+import { fernGeo, type Gathered, type Plants } from "../engine/kit";
 import { fernMaterial } from "../engine/materials";
 import { tag } from "../engine/tag";
 import type { Tint } from "../engine/wind";
@@ -89,6 +89,15 @@ function plantFerns(parent: THREE.Object3D, groundAt: (x: number, z: number) => 
   ferns.forEach((f, i) => mesh.setMatrixAt(i, at(f, cx, cy, cz)));
   if (ferns[0].tone) mesh.instanceColor = new THREE.InstancedBufferAttribute(Float32Array.from(ferns.flatMap((f) => [...(f.tone ?? PLAIN)])), 3);
   mesh.computeBoundingSphere();
+  mesh.userData.plants = {
+    pluck(gone) {
+      const a = mesh.instanceMatrix, was = ferns.flatMap((f, i) => (a.array[i * 16 + 5] && gone(f.x, f.z) ? [[i * 16, a.array.slice(i * 16, i * 16 + 12)] as const] : []));
+      if (!was.length) return null;
+      for (const [o] of was) a.array.fill(0, o, o + 12);
+      a.needsUpdate = true;
+      return () => { for (const [o, v] of was) a.array.set(v, o); a.needsUpdate = true; };
+    },
+  } satisfies Plants;
   const lod = tag(new THREE.LOD(), "foliage", "over");
   lod.position.set(cx, cy, cz);
   lod.addLevel(mesh, 0);

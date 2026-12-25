@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import * as THREE from "three";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -13,7 +14,8 @@ registerHooks({
   },
 });
 
-const { GROVES, groveSpots } = await import("./birch_groves.ts");
+const { GROVES, buildBirchGroves, groveSpots } = await import("./birch_groves.ts");
+const { Colliders } = await import("./collide.ts");
 const { CLEARINGS, VILLAGE } = await import("./layout.ts");
 
 test("groveSpots is deterministic and respects its radius, spacing, and clearings", () => {
@@ -41,4 +43,14 @@ test("groveSpots respects the clear callback", () => {
     assert.ok(spots.length <= g.n);
     assert.ok(spots.every((spot) => spot.x > g.x));
   }
+});
+
+test("Low draws no birches and has no walls where they would be, and still tells where they stand", () => {
+  const root = new THREE.Group(), wood = new THREE.Group(), col = new Colliders();
+  wood.userData.gathered = { add() {} }; // the wood's own ferns, which the road's join on Low
+  root.add(wood);
+  const trees = buildBirchGroves(root, () => 0, col, () => true, "low");
+  assert.deepEqual(trees, GROVES.flatMap((g, index) => groveSpots(g, index, () => true)));
+  assert.ok(trees.length >= 36 && trees.every((t) => !col.hit(t.x, t.z, 0.5)));
+  assert.equal(root.children.length, 1);
 });

@@ -62,16 +62,17 @@ function share(template: ModelTemplate) {
   });
 }
 
+/** Returns where its trees stand, on Low as well, which draws none of them: their ground is not to be dug on any preset. */
 export function buildBirchGroves(
   parent: THREE.Object3D,
   groundAt: (x: number, z: number) => number,
   col: Colliders,
   clear: (x: number, z: number) => boolean,
   quality: "low" | "medium" | "high",
-) {
+): readonly Spot[] {
   buildOathVerge(parent, groundAt, clear);
-  if (quality === "low") return;
-  const groves = GROVES.map((g, index) => ({ g, spots: groveSpots(g, index, clear) }));
+  const groves = GROVES.map((g, index) => ({ g, spots: groveSpots(g, index, clear) })), trees = groves.flatMap(({ spots }) => spots);
+  if (quality === "low") return trees;
 
   void Promise.all(BIRCH_LODS.map((url) => loadGobkit(url))).then((templates) => {
     for (const template of templates) share(template);
@@ -114,4 +115,5 @@ export function buildBirchGroves(
       for (const spot of spots) col.circle(spot.x, spot.z, 0.35 * spot.scale);
     }
   }, () => {});
+  return trees;
 }

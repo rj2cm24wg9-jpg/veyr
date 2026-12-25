@@ -2478,11 +2478,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (disposed) return;
     protectedCut = volumes.makeProtectedVolumeCheck("over", 0, (x, z) => groundAt(x, z));
     if (!W02) void loadModel("/models/over_rock_spoil_a.glb").then((t) => { if (!disposed) terrainPickups.setHeap(mining.plainGeometry(t.scene, false)); }, () => {});
+    let birches: ReturnType<typeof buildBirchGroves> = [];
     if (world.terrain.dig) digging = new mining.Digging({
       root: world.root, ground: world.terrain.dig, heightAt: world.terrain.heightAt, lawnMaterial: world.terrain.mesh.material as THREE.Material, get low() { return quality === "low"; }, // it may step down in play
       groundAt, dust, sparks,
       gate: () => !!flags.gate,
       nodes: world.nodes,
+      trees: () => birches,
       standing: (x, z) => !!world?.col.hit(x, z, 0.45) || piecesNear(homestead, null, { x, z }, 1.5).length > 0,
       turf: (at) => at ? field.changed(at[0], at[2], at[0] + 1, at[2] + 1) : field.changed(),
       clear: (x, z) => {
@@ -2544,7 +2546,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
-    buildBirchGroves(
+    birches = buildBirchGroves(
       world.root,
       world.groundAt,
       world.col,
@@ -4101,6 +4103,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       const moved = [...plot.pieces.filter((p) => !was.has(pieceKey(p))), ...homestead.pieces.filter((p) => !is.has(pieceKey(p)))].map(piecePoint);
       homestead = plot;
       homeView?.refresh(plot, true);
+      digging?.built();
       for (const { x, z } of moved) field.changed(x - 3, z - 3, x + 3, z + 3);
       setItems(bag);
       audio.craft();
@@ -10224,6 +10227,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         homestead = plot;
         homeReady = true;
         homeView?.refresh(plot, true);
+        digging?.built();
         field.changed();
         push();
       }).catch(netError);

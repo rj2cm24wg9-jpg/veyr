@@ -70,6 +70,8 @@ export type DigHost = {
   nodes: readonly { kind: string; x: number; z: number }[];
   /** Something with its own collision stands here: a trunk, a boulder, a seam. */
   standing: (x: number, z: number) => boolean;
+  /** Trees that some presets leave out: see `landRefusal`. */
+  trees?: () => readonly { x: number; z: number; scale: number }[];
   /** The turf has changed on this block or, where none is named, anywhere: what grows there has to be looked at again. */
   turf: (at?: Cell) => void;
   /** The nearest spot to this with room to stand, or null in the river. */
@@ -226,7 +228,7 @@ export class Digging {
     this.host = host;
     this.sounds = new DigSound(host.audio);
     const height = host.heightAt;
-    this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot, gate: host.gate }));
+    this.field = new DigField(height, host.ground.bounds, landRefusal({ height, water: host.ground.waterAt, plot: pointInPlot, gate: host.gate, trees: host.trees }));
     this.tops = host.nodes.flatMap(({ kind, x, z }) => (isLode(kind) ? [{ ore: kind, x, z }] : []));
     this.field.lie(this.field.seed, wallGround, this.tops);
     const lump = new THREE.OctahedronGeometry(0.2, 0);
@@ -280,6 +282,7 @@ export class Digging {
     for (const part of saved.parts) this.field.load(part);
     this.store = store;
     if (this.field.size) { this.view.refresh(); this.syncLamps(); }
+    this.host.turf();
     this.clearPlants();
   }
   close() {
@@ -536,6 +539,8 @@ export class Digging {
       this.host.failed(e);
     });
   }
+  /** Something has been built or taken down: no loose ore lies under a floor. */
+  built() { this.signsAt = null; }
   private waiting(cell: string) { return this.unsaved.some((u) => u.c.join() === cell); }
   /** Shows a block that has changed: the ground itself, what grew on it, and the lamps. */
   redraw(c: Cell) {
@@ -668,7 +673,7 @@ export class Digging {
     if (!under && !(this.signsAt && Math.hypot(this.signsAt.x - p.x, this.signsAt.z - p.z) < 8)) {
       this.signsAt = { x: p.x, z: p.z };
       const far = this.host.low ? 30 : 60;
-      this.signs = this.loose.filter(({ at: [i, , l] }) => Math.hypot(i + 0.5 - p.x, l + 0.5 - p.z) < far && !this.field.touched(i, l));
+      this.signs = this.loose.filter(({ at: [i, , l] }) => Math.hypot(i + 0.5 - p.x, l + 0.5 - p.z) < far && !this.field.touched(i, l) && !this.host.standing(i + 0.5, l + 0.5));
       this.view.strew(this.signs);
     }
     if ((this.hintT -= dt) <= 0) {
@@ -779,7 +784,7 @@ export class Digging {
   }
   /** Grass, ferns and flowers go with the turf they grew on. */
   private clearPlants(only?: Cell) {
-    this.host.turf(only);
+    if (only) this.host.turf(only);
     const f = this.field;
     if (!this.plants) {
       this.plants = [];

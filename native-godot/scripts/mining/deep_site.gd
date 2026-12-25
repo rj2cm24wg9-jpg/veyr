@@ -122,7 +122,7 @@ func follow(where: Vector3) -> void:
 
 ## How many jobs it started toward drawing a chunk.
 func _want(c: Vector3i) -> int:
-	if not DeepRock.in_world(c):
+	if not field.source.in_world(c):
 		_shown[c] = null
 		return 0
 	var missing: Array[Vector3i] = []
@@ -140,12 +140,11 @@ func _want(c: Vector3i) -> int:
 	for n in missing:
 		_busy[n] = true
 	var era := _era
-	var noise := field.noise
-	var world_seed := field.world_seed
+	var source := field.source
 	_tasks.append(WorkerThreadPool.add_task(func() -> void:
 		var grown := {}
 		for n in missing:
-			grown[n] = DeepRock.grow(world_seed, noise, n)
+			grown[n] = source.grow(n)
 		_hand_in({"era": era, "grown": grown}), false, "grow the deep"))
 	return 1
 
@@ -153,23 +152,31 @@ func _want(c: Vector3i) -> int:
 ## Sends a chunk to be drawn. False if there is nothing in it to draw.
 func _start(c: Vector3i) -> bool:
 	var around: Array = []
-	var solid := true
 	for y in 3:
 		for z in 3:
 			for x in 3:
-				var n := field.chunk(c + Vector3i(x - 1, y - 1, z - 1))
-				solid = solid and n.solid
-				around.append(n)
-	if solid:
-		_shown[c] = null
+				around.append(field.chunk(c + Vector3i(x - 1, y - 1, z - 1)))
+	if _plain(c, around):
+		_show(c, {})
 		return false
 	# copies: the hero may dig while the thread reads
 	around = around.map(func(n: Dictionary) -> Array: return [n.density.duplicate(), n.material.duplicate()])
 	_busy[c] = true
 	var era := _era
+	var draw := _drawing(c, around)
 	_tasks.append(WorkerThreadPool.add_task(func() -> void:
-		_hand_in({"era": era, "chunk": c, "mesh": DeepWindow.cut(c, around).draw()}), false, "draw the deep"))
+		_hand_in({"era": era, "chunk": c, "mesh": draw.call()}), false, "draw the deep"))
 	return true
+
+
+## Is there no surface at all in a chunk, from the 27 round it?
+func _plain(_c: Vector3i, around: Array) -> bool:
+	return around.all(func(n: Dictionary) -> bool: return n.solid)
+
+
+## What a thread does to draw a chunk.
+func _drawing(c: Vector3i, around: Array) -> Callable:
+	return func() -> Dictionary: return DeepWindow.cut(c, around).draw()
 
 
 func _hand_in(r: Dictionary) -> void:
@@ -209,7 +216,7 @@ func _harvest() -> void:
 
 
 func _show(c: Vector3i, m: Dictionary) -> void:
-	if m.is_empty():
+	if not m.has("faces"):
 		_remove(c)
 		_shown[c] = null
 		return
@@ -219,23 +226,35 @@ func _show(c: Vector3i, m: Dictionary) -> void:
 		body.collision_layer = 2
 		body.collision_mask = 0
 		body.position = Vector3(c * SPAN - Vector3i.ONE) * DeepRock.CELL
-		var view := MeshInstance3D.new()
-		view.name = "View"
-		view.material_override = _paint
-		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var shape := CollisionShape3D.new()
 		shape.name = "Shape"
-		body.add_child(view)
 		body.add_child(shape)
 		add_child(body)
 		_shown[c] = body
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.arrays)
-	(body.get_node("View") as MeshInstance3D).mesh = mesh
+	_put(body, "View", m.get("arrays", []), _paint)
 	var solid := ConcavePolygonShape3D.new()
 	solid.backface_collision = true
 	solid.set_faces(m.faces)
 	(body.get_node("Shape") as CollisionShape3D).shape = solid
+
+
+## Gives a chunk one of its surfaces, or takes it away.
+func _put(body: Node3D, what: String, arrays: Array, look: Material) -> MeshInstance3D:
+	var view: MeshInstance3D = body.get_node_or_null(what)
+	if arrays.is_empty():
+		if view:
+			view.mesh = null
+		return view
+	if view == null:
+		view = MeshInstance3D.new()
+		view.name = what
+		view.material_override = look
+		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(view)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	view.mesh = mesh
+	return view
 
 
 func _remove(c: Vector3i) -> void:

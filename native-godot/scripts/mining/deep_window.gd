@@ -18,10 +18,13 @@ func generate() -> void:
 	material.resize(SIDE * SIDE * SIDE)
 
 
-## `around` is the 27 chunks from c - 1 to c + 1, x first, then z, then y: [density, material] of each.
 static func cut(c: Vector3i, around: Array) -> DeepWindow:
-	var w := DeepWindow.new()
-	w.shift = c * DeepRock.SPAN - Vector3i.ONE
+	return DeepWindow.new().fill(c, around)
+
+
+## `around` is the 27 chunks from c - 1 to c + 1, x first, then z, then y: [density, material] of each.
+func fill(c: Vector3i, around: Array) -> DeepWindow:
+	shift = c * DeepRock.SPAN - Vector3i.ONE
 	var d := PackedByteArray()
 	var m := PackedByteArray()
 	for y in SIDE:
@@ -31,9 +34,9 @@ static func cut(c: Vector3i, around: Array) -> DeepWindow:
 			for part: Array in [[row, 15, 16], [row + 1, 0, 16], [row + 2, 0, 1]]:
 				d.append_array(around[part[0]][0].slice(at + part[1], at + part[2]))
 				m.append_array(around[part[0]][1].slice(at + part[1], at + part[2]))
-	w.density = d
-	w.material = m
-	return w
+	density = d
+	material = m
+	return self
 
 
 static func _which(n: int) -> int:
@@ -45,17 +48,25 @@ func draw() -> Dictionary:
 	var m := DigMesher.build(self, Vector3i.ONE, DeepRock.SPAN)
 	if m.indices.is_empty():
 		return {}
+	return {"arrays": _arrays(m.vertices, m.normals, m.colors, m.indices), "faces": _faces(m.vertices, m.indices)}
+
+
+static func _arrays(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array) -> Array:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = m.vertices
-	arrays[Mesh.ARRAY_NORMAL] = m.normals
-	arrays[Mesh.ARRAY_COLOR] = m.colors
-	arrays[Mesh.ARRAY_INDEX] = m.indices
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+
+static func _faces(vertices: PackedVector3Array, indices: PackedInt32Array) -> PackedVector3Array:
 	var faces := PackedVector3Array()
-	faces.resize(m.indices.size())
-	for i in m.indices.size():
-		faces[i] = m.vertices[m.indices[i]]
-	return {"arrays": arrays, "faces": faces}
+	faces.resize(indices.size())
+	for i in indices.size():
+		faces[i] = vertices[indices[i]]
+	return faces
 
 
 ## Alpha is how much of its own light the rock gives: 1 for none (deep_rock.gdshader).

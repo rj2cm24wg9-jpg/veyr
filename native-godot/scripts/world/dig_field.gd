@@ -22,6 +22,7 @@ var material := PackedByteArray()
 var tops := PackedFloat32Array() ## the hill's first height at each x, z: how deep a place lies is measured from it
 var edits: Dictionary = {} ## point index -> density
 var spare: Dictionary = {} ## material -> points broken toward the next item
+var skinned := false ## some of its surface is to be drawn apart, as `skin` says
 
 
 func _init(p_size := Vector3i(64, 40, 64), p_ground := 18, p_seed := 1234) -> void:
@@ -154,6 +155,11 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 							var id: String = GameData.ores[ORE[mat]].item
 							out.drops[id] = int(out.drops.get(id, 0)) + 1
 	return out
+
+
+## Whether the face between a solid point and an open one is drawn apart. Asked only if `skinned`.
+func skin(_solid: Vector3i, _open: Vector3i) -> bool:
+	return false
 
 
 ## The colour of a cell's vertex, from its eight corners' densities.

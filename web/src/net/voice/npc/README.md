@@ -2,6 +2,25 @@
 
 This folder has no side effects on game state. A host must import it, supply the current NPC and mount captions. Nothing starts a microphone on import. No changes to save data, input bindings, proximity chat or quest progression are needed here.
 
+## First playable WebView2 handoff
+
+Use the existing single-threaded Hearthfen web ZIP and matching Godot source directory. The NPC packager runs from this directory with web dependencies installed. Set `GAME` to that Godot directory. It uses the same pinned controller and dialogue host as Godot. Fetch the pin if absent.
+
+```sh
+git fetch --depth=1 origin 833e65b090c9114fdf3226555220800c4e0d2b0d
+(cd "$GAME/release" && sha256sum -c SHA256SUMS)
+python3 package_web.py --godot "$GAME" --base-zip "$GAME/release/Hearthfen-WebView2.zip" --release 2026122502 --output handoff/r2026122502
+(cd handoff/r2026122502 && sha256sum -c SHA256SUMS)
+```
+
+This creates a complete private Web content ZIP for release 2026122502 from 2026122501. Keep the game version, stable HTTPS origin, controller bridge, WebView profile and permission denials. Use a **fresh higher release number** and output directory for any changed content. The shell owner mounts the archive intact under the same path as the original. Retain old immutable directories for active games. Switch the no-store launcher and manifest together. Check the root manifest's byte counts and SHA-256 values against the unpacked files before switching. The manifest is a consistency check, not a signature.
+
+The NPC manifest uses the 24 stable IDs in `village_lines.json`, with UTF-8 subtitle lengths and hashes. Missing sound is explicitly null. The host embeds the same metadata so no extra fetch blocks Low startup. It checks active release, caption, speaker, state and range before fetching one immutable clip. Size and SHA-256 must match before decoding. No other audio request, permission prompt or save change is needed for fallback.
+
+After the paid checks below, `--batch village` selects **24 clips, 524 estimated credits**. Its 41 web aliases resolve to those same 24 recordings. Select `--batch story-rest` for the remaining 398 story clips at 27,503 credits. Use these two partitions or the original story batch once. Do not generate both sets. For a later audio release, verify the recordings with `python3 generate.py --verify --batch village`, listen and approve them, then add `--approved-story paid-batch/village` to the packaging command with a new release number. A reviewed complete `paid-batch/story` is also accepted. No credentials or receipts enter the ZIP.
+
+Run `node --test web_cache.test.mjs`, `python3 -m unittest test_package_web.py` and `node smoke_web.mjs handoff/r2026122502/npc-manifest.json "$GAME/village_lines.json"` for cache, partition and headless Web Audio checks. The smoke test uses ffmpeg, Playwright and an in-memory silent fixture. Set CHROMIUM_PATH if needed.
+
 ## Muse batch
 
 Use Node 24 and Python 3.10+ in this directory. Both offline commands run without keys or network access.

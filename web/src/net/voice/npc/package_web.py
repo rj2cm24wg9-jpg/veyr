@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-from generate import HERE, plan, batches, verify
+from generate import HERE, plan, batches, verify, split_story
 
 HOST = "833e65b090c9114fdf3226555220800c4e0d2b0d"
 STATES = {"HAILS": "hail:day", "bell.initial": "default"}
@@ -133,6 +133,8 @@ def package(game, output, approved, base=None, next_release=None):
     rows, jobs = plan()
     _, story, clips = next(batches(rows, jobs))
     if approved:
+        if approved.name == "village":
+            _, story, clips = next(split_story(story, clips))
         verify(approved, story, clips)
     info, files = catalogue(lines, story, release, version, approved)
     files["npc-voice/manifest.json"] = (json.dumps(info, sort_keys=True, separators=(",", ":")) + "\n").encode()
@@ -164,7 +166,7 @@ def package(game, output, approved, base=None, next_release=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", required=True, type=Path)
-    parser.add_argument("--approved-story", type=Path, help="reviewed paid-batch/story with receipts")
+    parser.add_argument("--approved-story", type=Path, help="reviewed paid-batch/village or paid-batch/story with receipts")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--base-zip", type=Path, help="verified Godot WebView2 ZIP for an immutable update")
     parser.add_argument("--release", type=int, help="fresh release number for --base-zip")

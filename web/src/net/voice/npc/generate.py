@@ -126,6 +126,34 @@ def batches(rows, jobs):
         yield batch, part, [by_file[file] for file in files]
 
 
+def split_story(rows, jobs):
+    """First two daylight hails per villager and the two initial bell lines.
+    Move every alias of each selected recording together to avoid repeat charges.
+    """
+    chosen = set()
+    counts = {}
+    for row in rows:
+        npc = row["npcId"]
+        wanted = "default" if npc == "miners_wife" else "hail:day"
+        if row["questState"] == wanted and counts.get(npc, 0) < 2:
+            counts[npc] = counts.get(npc, 0) + 1
+            chosen.add(row["file"])
+    if len(counts) != 12 or len(chosen) != 24:
+        raise ValueError("Reconcile the Hearthfen cast before generation")
+    for name, selected in (("village", True), ("story-rest", False)):
+        yield (name, [r for r in rows if (r["file"] in chosen) == selected],
+               [j for j in jobs if (j[2] in chosen) == selected])
+
+
+def occupied(root, parts):
+    names = {name for name, _, _ in parts}
+    if "story" in names:
+        names.update(("village", "story-rest"))
+    elif names.intersection(("village", "story-rest")):
+        names.add("story")
+    return any((root / name).exists() for name in names)
+
+
 def estimate(jobs):
     return sum(len(line) for _, line, _ in jobs)
 
@@ -158,12 +186,15 @@ if __name__ == "__main__":
     action.add_argument("--generate", action="store_true")
     action.add_argument("--verify", action="store_true", help="check paid outputs with ffprobe offline")
     action.add_argument("--balance", action="store_true", help="read Creator credits without generating")
-    parser.add_argument("--batch", choices=BATCHES)
+    parser.add_argument("--batch", choices=(*BATCHES, "village", "story-rest"))
     parser.add_argument("--confirmed-commercial-non-beta", action="store_true")
     action.add_argument("--manifest", action="store_true", help="print offline manifest to stdout")
     args = parser.parse_args()
     rows, jobs = plan()
-    parts = [(name, part, clips) for name, part, clips in batches(rows, jobs)
+    groups = list(batches(rows, jobs))
+    if args.batch in ("village", "story-rest"):
+        groups = split_story(*groups[0][1:])
+    parts = [(name, part, clips) for name, part, clips in groups
              if args.batch is None or name == args.batch]
     if args.manifest:
         print(json.dumps([row for _, part, _ in parts for row in part], indent=2))
@@ -186,7 +217,7 @@ if __name__ == "__main__":
         if args.manifest or not args.confirmed_commercial_non_beta or not os.getenv("ELEVENLABS_API_KEY"):
             parser.error("Need commercial non-Beta confirmation and ELEVENLABS_API_KEY, without --manifest")
         root.mkdir(exist_ok=True)
-        if any((root / name).exists() for name, _, _ in parts):
+        if occupied(root, parts):
             parser.error("Output already exists. Check receipts and select only an unstarted batch.")
         # Preflight the entire selected run before the first paid call.
         check(api("user/subscription"), sum(estimate(clips) for _, _, clips in parts), time.time())

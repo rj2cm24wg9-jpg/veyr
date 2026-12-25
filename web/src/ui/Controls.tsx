@@ -1,8 +1,9 @@
 import { Eye } from "lucide-react";
 import { HEAL_CAP, isHeal } from "../game/rules";
-import { useEffect, useRef, useState, type PointerEvent as RPE } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPE } from "react";
 import type { GameApi, Hud, Press } from "../game/Game";
 import { Glyph } from "./icons";
+import { dodgeBreath } from "./dodgeBreath";
 import { PadGlyph } from "./PadGlyph";
 import { blockLabel, emberLabel } from "./touchButtonLabel";
 import { codes, keyLabel } from "../game/bindings";
@@ -14,6 +15,25 @@ import { codes, keyLabel } from "../game/bindings";
  */
 
 const R = 54;
+
+/** Gold corner chip, the same shape as the heal count, so a refused roll reads on the round control. */
+const DODGE_BREATH_CHIP: CSSProperties = {
+  position: "absolute",
+  right: -2,
+  bottom: -2,
+  minWidth: 18,
+  height: 18,
+  padding: "0 3px",
+  borderRadius: "var(--r-xl-l)",
+  background: "var(--gold)",
+  color: "#1c1208",
+  fontSize: "var(--fs-caption)",
+  lineHeight: "18px",
+  fontWeight: 700,
+  textAlign: "center",
+  pointerEvents: "none",
+  whiteSpace: "nowrap",
+};
 
 export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   const layer = useRef<HTMLDivElement>(null);
@@ -176,6 +196,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   });
 
   const bandages = hud.items.filter((i) => isHeal(i.id)).reduce((n, i) => n + i.count, 0);
+  const breath = dodgeBreath(hud.stam);
   const prompt = hud.home?.building || hud.home?.chest || hud.earth?.open ? "" : hud.prompt;
   const promptIcon = hud.prompt.startsWith("Talk") ? "speak" : hud.prompt.startsWith("Gather") ? "gather" : /Enter|Leave|Out|door|Gate/i.test(hud.prompt) ? "door" : "hand";
 
@@ -215,8 +236,9 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
           </svg>
           <Glyph name="sword" size={38} />
         </button>
-        <button className="vm-btn vm-dodge" {...btn("dodge")} aria-label="Dodge">
+        <button className={`vm-btn vm-dodge${breath ? " is-dim" : ""}`} {...btn("dodge")} aria-label="Dodge">
           <Glyph name="dodge" size={30} />
+          {breath && <b style={DODGE_BREATH_CHIP}>{breath}</b>}
         </button>
         <button className={`vm-btn vm-block ${hud.shield ? "" : "is-dim"}`} {...btn("blockDown", "blockUp")} aria-label={blockLabel(hud.shield)}>
           <Glyph name="shield" size={26} />

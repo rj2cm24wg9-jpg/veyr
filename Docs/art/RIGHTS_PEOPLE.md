@@ -2,7 +2,7 @@
 
 Checked 2026-12-24 (the shields 2026-12-25), in the source files themselves and on their makers' pages. Covers 33 files in `web/public/models/`:
 `shared_player_{hallam,edric,aldric,corin,isolde}_a.glb`, `shared_armour_{leather,iron,steel,hound,grave,bk,bronze,silver,gilded}_a.glb`
-and the `_lod1.glb` beside each; `shared_shield_{heater_iron,kite_steel,kite_silver,round_oak,buckler_oak}.glb`. How they are made: `Docs/art/CHARACTER_PIPELINE.md`.
+and the `_lod1.glb` beside each; `shared_shield_{heater_iron,kite_steel,kite_silver,round_oak,buckler_oak,ward_grave}.glb`. How they are made: `Docs/art/CHARACTER_PIPELINE.md`.
 
 ## In short
 
@@ -122,6 +122,10 @@ page says "Our assets are all licensed as CC0" (all read on 2026-12-25).
 | Round Wooden Viking Shield | [round-wooden-viking-shield](https://mint.gg/free-3d-models/round-wooden-viking-shield) | `shared_shield_round_oak` | 19,192 | 1,541,280 | d0a804594a43d46f |
 | Steel Round Buckler | [steel-round-buckler](https://mint.gg/free-3d-models/steel-round-buckler) | `shared_shield_buckler_oak` | 19,584 | 1,462,036 | f21f9d8859e73df9 |
 | Kite Shield | [kite_shield](https://polyhaven.com/a/kite_shield) | `shared_shield_kite_silver`; the wood on the back of all five | 10,306 | 3,815,148 | c51ff085b42df5a5 |
+
+The sixth, `shared_shield_ward_grave` (the Grave Iron Ward), has no source model: the library holds no coffin-shaped shield, so
+`tools/asset-pipeline/characters/ward.py` models it, paints it with Blender's own noise and bakes it. It is the project's own work,
+made with an AI assistant writing the script.
 
 ## What was changed
 

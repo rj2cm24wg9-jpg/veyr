@@ -108,9 +108,15 @@ function suit(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParameter
 	diffuseColor.rgb *= 1.0 - mix( 0.42, 0.25, plate ) * pale;
 	metalnessFactor = 0.85 * plate;`);
   f = swap(f, "#include <lights_fragment_maps>", "#include <lights_fragment_maps>" + greySky("plate"));
-  // a lamp at arm's length or the noon sun shines on plate as a bright spot, not as a second lamp that drowns the chest in its glow
+  const sun = "#if ( NUM_DIR_LIGHTS > 0 )";
+  f = swap(f, "#include <lights_fragment_begin>", swap(V.lights_fragment_begin, sun, "vec3 lamps = reflectedLight.directSpecular;\n" + sun));
+  // a lamp at arm's length shines on plate as a bright spot, not as a second lamp that drowns the chest in its glow
   shader.fragmentShader = onePicture(m, swap(f, "#include <lights_fragment_end>", /* glsl */ `#include <lights_fragment_end>
 	reflectedLight.indirectSpecular *= 1.0 + 0.5 * plate * ( 1.0 - pale );
+	#ifdef USE_ENVMAP
+		// the picture of the sky has the sun in it: given once more in full, it lies on polished plate like milk
+		reflectedLight.directSpecular = mix( reflectedLight.directSpecular, lamps + 0.2 * ( reflectedLight.directSpecular - lamps ), plate );
+	#endif
 	vec3 spot = reflectedLight.directSpecular;
 	float glare = plate * max( max( spot.r, max( spot.g, spot.b ) ) - 1.0, 0.0 );
 	reflectedLight.directSpecular *= ( 1.0 + glare / ( 1.0 + 0.5 * glare ) ) / ( 1.0 + glare );`));

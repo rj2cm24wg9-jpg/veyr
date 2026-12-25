@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { CAST, type PersonId } from "../../src/game/cast";
-import { ITEMS } from "../../src/game/data/items";
+import { PLAY_ITEMS as ITEMS } from "../../src/game/data/items";
 import { Hall } from "../../src/game/engine/hall";
 
 type Tier = "low" | "medium" | "high";

@@ -60,7 +60,7 @@ for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
 // the boar and the crocodile: without this they never load, and the stand-in body stays
 for (const u of BEAST_MODELS) KTX2_URLS.add(u);
 // the shields that wear their own pictures (play/weapons.ts)
-for (const n of ["heater_iron", "kite_steel", "kite_silver", "round_oak", "buckler_oak"]) KTX2_URLS.add(`/models/shared_shield_${n}.glb`);
+for (const n of ["heater_iron", "kite_steel", "kite_silver", "round_oak", "buckler_oak", "ward_grave"]) KTX2_URLS.add(`/models/shared_shield_${n}.glb`);
 
 export function loadModel(asked: string): Promise<ModelTemplate> {
   const url = tierPropUrl(asked);

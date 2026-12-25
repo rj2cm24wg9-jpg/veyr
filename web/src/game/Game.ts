@@ -7138,7 +7138,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const hp = {
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action === "gather" && miningSwing ? "heavy" : P.action,
-      style: styleOf(mainWeapon().family),
+      style: mainWeapon().family === "bow" ? "bow" : styleOf(mainWeapon().family),
       two: secondHold(mainWeapon().family, P.action === "gather"),
       at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none",
       armed: (armed || isPick || skims) && !onKnees,

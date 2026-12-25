@@ -404,6 +404,7 @@ export const GLB_HELD: Record<string, GlbHeld> = {
   arm_home_band_shield: { url: "/models/shared_shield_buckler_steel.glb", rot: [Math.PI / 2, 0, 0], at: [0, 0, -0.083], scale: 1.5 },
   arm_iron_shield: shield("heater_iron", 0.424),
   arm_steel_kite: shield("kite_steel", 0.452),
+  arm_gi_shield: shield("ward_grave", 0.47),
   arm_home_silver_shield: shield("kite_silver", 0.611, 0.024),
   arm_oak_shield: shield("round_oak", 0.31),
   arm_home_buckler: shield("buckler_oak", 0.2),

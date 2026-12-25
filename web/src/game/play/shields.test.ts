@@ -46,7 +46,7 @@ test("every shield is drawn as itself, for its bearer and for everyone else", ()
     if (resolveMeshy18Held({ id, family, moveset })) assert.equal(shieldSent(shieldCode(id)), "shield");
     else {
       assert.equal(shieldSent(shieldCode(id)), id);
-      assert.ok(GLB_HELD[id] || id === "arm_gi_shield", `${id} is still the plain plate`);
+      assert.ok(GLB_HELD[id], `${id} is still the plain plate`);
     }
   }
 });

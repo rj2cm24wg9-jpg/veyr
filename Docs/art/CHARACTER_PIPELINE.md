@@ -227,8 +227,9 @@ The gold circlet has no file: `engine/people-circlet.ts` lays a band round each 
 ## A new shield
 
 `node characters/shields.mjs <folder with the library files> ../../web/public/models <name>`, from `tools/asset-pipeline`. An entry in its `SHIELDS` table says how high the
-shield is, how many triangles it keeps (the gate allows 3,000; the five have 900 to 1,300), where the bar for the hand is, and how it is painted. The run prints the line for
-`GLB_HELD` in `play/weapons.ts`. Then:
+shield is, how many triangles it keeps (the gate allows 3,000; the six have 900 to 1,300), where the bar for the hand is, and how it is painted. The run prints the line for
+`GLB_HELD` in `play/weapons.ts`. Where the library has nothing that fits, build it: `blender -b --factory-startup -P characters/ward.py -- <folder>/ward.glb` makes the Grave Iron
+Ward from nothing (a fine model, a plain one under it, and the difference baked into three pictures; about ten minutes), and `shields.mjs` packs it like the others. Then:
 
 - add the id at the end of `SHIELD_SENT` there, or other players see a plain wooden one; the order is what goes over the wire, so never change it;
 - add the file to `KTX2_URLS` in `engine/models.ts`, and a row to the loop in `register.mjs`.

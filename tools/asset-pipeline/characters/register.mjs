@@ -54,6 +54,13 @@ for (const [name, worn, from] of [["heater_iron", "Iron Heater (arm_iron_shield)
   });
 }
 
+rows.push({
+  path: "models/shared_shield_ward_grave.glb", source_url: "this repository", licence: "project", author: "Veyrmarch", version_or_date: "2026-12-25",
+  modifications: `Modelled, painted and baked from nothing in Blender 5.3 by tools/asset-pipeline/characters/ward.py; KTX2 and meshopt by shields.mjs; ${tris("shared_shield_ward_grave")} triangles`,
+  ai_assisted: "y", notes: "Held visual of the Grave Iron Ward (arm_gi_shield) in web/src/game/play/weapons.ts, for its bearer and for everyone who sees them. No file of anyone else's in it; the script was written with an AI assistant",
+  class: "hero_prop", web_delivery_ok: "yes", rights_evidence: RIGHTS, placement: "near",
+});
+
 const cell = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v), line = (r) => cols.map((c) => cell(r[c])).join(","), mine = new Set(rows.map((r) => r.path));
 const before = readFileSync(CSV, "utf8"), kept = before.trimEnd().split("\n").filter((l) => !mine.has(l.split(",")[0])), after = [...kept, ...rows.map(line)].join("\n") + "\n";
 if (/[^\x20-\x7e\n]/.test(rows.map(line).join("\n"))) throw new Error("not plain ASCII");

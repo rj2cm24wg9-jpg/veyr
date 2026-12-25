@@ -98,6 +98,8 @@ simplified by `tools/asset-pipeline/characters/shields.mjs`; the wood on the bac
 | `shared_shield_round_oak.glb` | [Round Wooden Viking Shield](https://mint.gg/free-3d-models/round-wooden-viking-shield), Mint | `arm_oak_shield` |
 | `shared_shield_buckler_oak.glb` | [Steel Round Buckler](https://mint.gg/free-3d-models/steel-round-buckler), Mint | `arm_home_buckler` |
 
+The Grave Iron Ward (`shared_shield_ward_grave.glb`, `arm_gi_shield`) is the project's own, built by `tools/asset-pipeline/characters/ward.py`.
+
 ## 3D models — Meshy (CC BY 4.0) — WORLD-ENV-01
 
 Model created with Meshy – CC BY 4.0 License

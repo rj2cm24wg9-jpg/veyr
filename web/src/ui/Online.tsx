@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { personOf } from "../game/cast";
 import type { GameApi } from "../game/Game";
-import { ITEMS } from "../game/data/items";
+import { PLAY_ITEMS as ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { HallStage } from "./HallStage";

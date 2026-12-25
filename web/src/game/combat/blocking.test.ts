@@ -115,7 +115,7 @@ test("each shield the game can hand you is in view when raised, and leaves the f
     box.position.set(...h.at);
     return [id + ".glb", new THREE.Group().add(box)] as const;
   });
-  assert.equal(modelled.length, 5);
+  assert.equal(modelled.length, 6);
   for (const [id, model] of [...["shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"].map((id) => [id, weaponModel(id)] as const), ...modelled]) {
     const { left, frame } = rig(true);
     const disc = hangShield(model);

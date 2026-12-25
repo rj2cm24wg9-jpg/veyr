@@ -1,5 +1,6 @@
 // The library's shields made ready to carry: one drawing each, about a thousand triangles, KTX2 pictures.
 //   node characters/shields.mjs <folder with the library files> <out folder> [name…]
+// `ward.glb` is not from the library: characters/ward.py builds it, into the same folder.
 // The out folder is web/public/models. Each run prints the line for GLB_HELD in web/src/game/play/weapons.ts: a shield is
 // carried by the point its fist closes round, its face to +z.
 import { readFileSync, statSync } from "node:fs";
@@ -45,6 +46,8 @@ const SHIELDS = {
     paint: (c, p) => p.back || p.bar ? (p.bar ? wood(p, WALNUT) : inside(c, p, 0.05, IRON, 0.4)) : p.metal > 0.5 ? metal(c, IRON, 0.45, p) : { ...wood(p, red(c) > 0.5 ? WALNUT : OAK), c: mix(dyed(c, OAK, 0.88, 1.2), dyed(c, WALNUT, 0.3, 0.9), red(c)).map((x, i) => x * p.grain[i]) } },
   shared_shield_buckler_oak: { from: "mint_steel-round-buckler.glb", high: 0.4, tris: 900, bar: [0.14, -0.4, 0.4, -0.12], at: 0,
     paint: (c, p) => { const far = Math.hypot(p.x, p.y); return p.back || p.bar ? inside(c, p, 0.16, IRON, 0.4) : far > 0.8 ? metal(c, IRON, 0.6, p, 0.5) : far > 0.36 ? { ...wood(p, OAK), c: dyed(c, OAK, 0.88, 0.8).map((x, i) => x * p.grain[i]) } : metal(c, IRON, 0.6, p, 0.42); } },
+  // built by ward.py, which paints it too: only packed here
+  shared_shield_ward_grave: { from: "ward.glb", high: 0.86, tris: 1100, bar: [0.05, 0.34, 0.6, 0], at: 0.47, paint: (c) => ({ c }) },
 };
 
 /** Points across the picture of colour; shine and bumps have half as many. */
@@ -98,7 +101,7 @@ async function make(name, s) {
   const pos = [], nor = [], uv = [], index = [];
   for (const p of parts) {
     const n = p.pos.length / 3, at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([p.nor[i * 3], p.nor[i * 3 + 1], p.nor[i * 3 + 2], p.uv[i * 2], p.uv[i * 2 + 1]], i * 5);
-    const want = Math.round(s.tris * (p.want ?? 1)) * 3; let ix = p.index;
+    const want = Math.min(p.index.length, Math.round(s.tris * (p.want ?? 1)) * 3); let ix = p.index;
     ix = MeshoptSimplifier.simplifyWithAttributes(ix, p.pos, 3, at, 5, [0.2, 0.2, 0.2, 0.5, 0.5], null, want, 1, [])[0];
     if (ix.length > want * 1.05) ix = MeshoptSimplifier.simplifyWithAttributes(p.index, p.pos, 3, at, 5, [0.2, 0.2, 0.2, 1.4, 1.4], null, want, 1, ["Permissive"])[0];
     const first = pos.length / 3; for (const v of ix) index.push(first + v);

@@ -1,6 +1,7 @@
 # Hotfix decision: web fix or new package?
 
-For 0.1.6.0 on Series X (main menu appears, not playable). **The cause is not established and no fix exists.**
+For 0.1.6.0 on Series X (main menu appears, not playable). **The cause is not established.** A web change
+that may help is live (`safe-startup-release.md`) and has not been retested on the console. No new package exists.
 
 ## What a web fix can and cannot reach
 
@@ -11,7 +12,7 @@ production: the shell opens no other address.
 
 ## Decide
 
-Fill `hotfix-capture.md` first. Take the first line that matches.
+Do the retest in `safe-startup-release.md`, then fill `hotfix-capture.md`. Take the first line that matches.
 
 | Finding | Route |
 | --- | --- |
@@ -33,13 +34,16 @@ Gate and rollback criteria for the Safe Startup change: `safe-startup-release.md
 - [ ] Xbox: quit Veyrmarch fully, start it. If only art or models changed, quit and start a second time: the first run
       can still show the kept copy
 - [ ] Charlie runs the capture again
-- [ ] If it is worse: roll the production deployment back to the previous one, then quit and start again
+- [ ] If it is worse: undo **that change** (revert it through the merge queue), then quit and start again. The previous
+      deployment may still contain it
 
 ## Package route
 
 - [ ] Change starts from the shell's branch, and the Xbox build passes, install test included
 - [ ] Version is higher than 0.1.6.0. The build sets it to `0.1.<run number>.0`; check the number it gave
 - [ ] Identity unchanged: name `Veyrmarch.Shell`, publisher `CN=Veyrmarch`
+- [ ] Capabilities unchanged: `internetClient` only. The shell refuses the microphone and the build rejects any other
+      capability, so voice (#296, not used by the game) needs no package now. Adding it is Charlie's decision
 - [ ] A new run, never a re-run; the dry run and console sequence in `update-over-0.1.6.0.md`
 - [ ] **Signing is not the same certificate.** Every build makes a new one and throws its key away. The publisher name
       stays the same; an in-place update on a console has never been tried

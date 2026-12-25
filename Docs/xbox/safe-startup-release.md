@@ -1,14 +1,16 @@
 # Safe Startup: release gate and rollback
 
-**The fix is merged and deployed, and passes the gate locally.** Pull request #289, commit `42561bd2`; production was
-READY on `e6304b63`, which includes it (25 December, about 15:25 UTC). **Not yet retested on the console.** Nothing here
+**The fix is merged and deployed, and passes the gate locally.** Pull request #289, commit `42561bd2`; production is
+READY on `04e2e5fe`, which includes it (checked 25 December, 17:45 UTC). **Not yet retested on the console.** Nothing here
 says why the console is slow.
 
 ## Gate results (headless Chromium, drawing on the processor, not a console)
 
 | Run | Menu | d-pad | Single Player to world | Picture: menu, world | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| Deployed `e6304b63`, local build, shell's High stored | 7 s | moves | 31 s | 1067x600, **640x360** | **PASS** |
+| Deployed `04e2e5fe`, local build, shell's High stored | 7 s | moves | 29 s | 1067x600, **640x360** | **PASS** |
+| `04e2e5fe` with open #294, #295 and #296 merged in, same way | 6 s | moves | 28 s | 1067x600, **640x360** | **PASS** |
+| Earlier deployment `e6304b63`, same way | 7 s | moves | 31 s | 1067x600, **640x360** | **PASS** |
 | Candidate `cd259a4d`, same way, before the merge | 6 s | moves | 28 s | 1067x600, **640x360** | **PASS** |
 | Live site | not reached | not tried | not tried | none read | **UNKNOWN** |
 
@@ -17,7 +19,7 @@ verify your browser"). Earlier live runs gave one menu at 85 s, one at 29 s with
 the timeouts may have been that check, so **do not use those times to compare High with Low**. What stands is from the
 code: a stored High skips the software-renderer guard (`web/src/game/Game.ts`), and the shell stores High for Series X.
 
-**1067x600 against 640x360:** the larger figure is the picture left behind the menu, which the candidate stops drawing.
+**1067x600 against 640x360:** the larger figure is the picture left behind the menu, which the fix stops drawing.
 In the world it is 640x360, as written. It did not affect world entry.
 
 Times are from local files on a server processor. They do not predict the console.
@@ -50,7 +52,16 @@ The gate **does not** judge speed and cannot show the **GPU** case: only the con
 - the controller stops moving the menu, or a world that opened before no longer does
 - any character, Single Player world, player key or setting is missing: stop and report before anything else
 
-Web: put the previous production deployment back, then quit Veyrmarch and start it again. Package: keep what is installed;
-going down to 0.1.6.0 means uninstalling, which deletes the app's saves, so ask first.
+**Web.** Do not just put "the previous deployment" back: every one since `42561bd2` still contains this change. Either:
+
+- **Revert #289 through the merge queue** (preferred). It reverts cleanly on `04e2e5fe` and keeps the later changes; or
+- roll production back to `9b6b446e`, the last deployment without it. That also removes #287 to #293. Vercel's Hobby plan
+  can only go back one deployment, and new merges do not go live until the rollback is undone.
+
+Then quit Veyrmarch and start it again. No save or database format changed between `9b6b446e` and `04e2e5fe`. The
+console stays on **Low** after a rollback, because the setting is stored, and a second release of this change would not
+reset it again.
+
+**Package.** Keep what is installed; going down to 0.1.6.0 means uninstalling, which deletes the app's saves, so ask first.
 
 It is fixed only when the person at the Xbox says so.

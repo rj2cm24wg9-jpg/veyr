@@ -64,7 +64,8 @@ never needed to install.
 | Edges cut off | Settings, Screen margin, raise it |
 | Slow or stuttering | Hold both sticks 1.5 s and photograph the report first, then try Settings: Steady 30 or lower graphics |
 | Stuck on a loading percentage | Wait two minutes, photograph it, close and start again. Report the number |
-| Report says SOFTWARE or NO WEBGL2 | Stop and send the photo and `renderer.json` |
+| Report says SOFTWARE | Photograph it, carry on, and say whether a world loads. Send `renderer.json` |
+| Report says NO WEBGL2 | Stop and send the photo and `renderer.json` |
 | No report box | It shows once per version. Hold both sticks in for 1.5 s |
 | Buttons act twice, or do nothing | Turn the controller off and on. Note which button and screen |
 | Characters missing | The package and Edge save separately; so do Play and Single Player. Paste your player key |

@@ -420,7 +420,7 @@ test("the hotfix pages stay NOT ready, keep 0.1.6.0, and promise no more than th
   const flat = (file) => repo(file).replace(/\s+/g, " ");
   const install = flat("hotfix-install-template.md"), decide = flat("hotfix-decision.md"), capture = flat("hotfix-capture.md");
   // delete this line only in the change that fills the template for a real fix
-  assert.match(install, /NOT READY\. There is no fix and no new package/);
+  assert.match(install, /NOT READY\. There is no new package\. Do not install anything from this page/);
   for (const text of [install, decide]) assert.match(text, /0\.1\.6\.0/);
   assert.match(install, /Do not uninstall it/);
   assert.match(install, /deletes the package's saves/);
@@ -478,4 +478,22 @@ test("the Safe Startup gate passes only a small picture and a moving menu under 
   const page = repo("safe-startup-release.md").replace(/\s+/g, " ");
   for (const must of [/merged and deployed/, /Not yet retested on the console/, /live site was not measured/, /Roll back if/, /does not\*\* judge speed/, /ask first/, /fixed only when the person at the Xbox says so/])
     assert.match(page, must);
+});
+
+test("undoing the web change names a target without it, and SOFTWARE no longer ends the retest", () => {
+  const flat = (file) => repo(file).replace(/\s+/g, " ");
+  const gate = flat("safe-startup-release.md");
+  for (const must of [/Revert #289 through the merge queue/, /roll production back to `9b6b446e`/, /every one since `42561bd2` still contains this change/])
+    assert.match(gate, must);
+  for (const file of ["safe-startup-release.md", "hotfix-decision.md", "hotfix-install-template.md"])
+    assert.doesNotMatch(flat(file), /put the previous production deployment back|back to the previous one|no fix exists|There is no fix/i, file);
+  for (const file of ["README.md", "install-iphone.md", "troubleshooting.md", "release-checklist.md"]) {
+    assert.doesNotMatch(flat(file), /SOFTWARE\W+(or \W*NO WEBGL2\W+)?(:|\|) ?(stop|The processor is drawing\. Stop)/i, file);
+    assert.match(flat(file), /SOFTWARE[^|]*(\|[^|]*)?carry on/, file);
+  }
+  // one answer to where 0.1.6.0 goes, and nobody uploads without a yes
+  assert.match(flat("update-over-0.1.6.0.md"), /until Charlie approves a newer package.*Previous Versions/);
+  assert.match(flat("release-checklist.md"), /Only after Charlie approves this package/);
+  assert.doesNotMatch(repo("release-checklist.md"), /^RUN=\d/m);
+  assert.match(flat("hotfix-decision.md"), /Capabilities unchanged: `internetClient` only/);
 });

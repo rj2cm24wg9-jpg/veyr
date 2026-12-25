@@ -57,7 +57,7 @@ A box appears at the top saying what is drawing the game:
 | It says | It means |
 | --- | --- |
 | GPU | The graphics chip is drawing. This is what we want |
-| SOFTWARE | The processor is drawing. Stop and send a photo |
+| SOFTWARE | The processor is drawing. Send a photo, carry on, and say whether a world loads |
 | NO WEBGL2 | The game cannot draw. Send a photo |
 | UNKNOWN | The browser will not name the chip. Send a photo |
 | NOT RUNNING AS A GAME | Go back to step 3 |

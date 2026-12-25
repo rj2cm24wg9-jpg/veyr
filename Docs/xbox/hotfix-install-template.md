@@ -1,6 +1,7 @@
 # Hotfix: install or update instructions
 
-> **NOT READY. There is no fix and no new package. Do not install anything from this page.**
+> **NOT READY. There is no new package. Do not install anything from this page.**
+> The web change needs no install: follow the retest in `safe-startup-release.md`.
 
 Ready only when every blank is filled, the unused path is deleted and the line above is removed. Which path:
 `hotfix-decision.md`. 0.1.6.0 stays in Ready to Install, untouched.
@@ -12,7 +13,7 @@ Fix: ________  Route: web / package  Live web commit: ________  Deployed (UTC): 
 1. Quit Veyrmarch fully (**Menu** button on its tile, **Quit**), then start it.
 2. Test (below). Nothing is installed.
 
-Going back: the web release is rolled back on the server; then quit and start again. Nothing to remove on the Xbox.
+Going back: the change is undone on the server (`safe-startup-release.md`); then quit and start again. Nothing to remove on the Xbox.
 
 ## Path B: new package 0.1.N.0 (higher than 0.1.6.0)
 

@@ -15,6 +15,9 @@ updated. Each was read on 25 December, about 13:02 UTC (modification times uncha
 
 `INSTALL.txt` in Ready to Install came with the build and is not one of these copies.
 
+The controller guide has one outdated line, here and in Drive: "The package starts Series X on High". Since 25 December
+the first start on any Xbox is on Low, once. No button in it is wrong, so it was left as it is.
+
 Corrected text for every stale document is ready in `drive-upload/`, with the steps for uploading it.
 
 Checked again later on 25 December: no modification time had moved, and the text of the two current guides, read back

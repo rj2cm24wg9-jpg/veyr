@@ -3,6 +3,11 @@
 About ten minutes. Nothing is installed or removed. Do not uninstall Veyrmarch. Write `unknown` for anything you cannot
 get; a photo is better than memory.
 
+The game changed on 25 December without a new package (`safe-startup-release.md`). Quit Veyrmarch fully and start it
+before this, and write the date and time: a reading from before then is of the old game.
+
+Date and time: ________
+
 ## 1. App type
 
 **Dev Home**, highlight Veyrmarch, **View**, **View details**. Answer: **Game / App** = ________

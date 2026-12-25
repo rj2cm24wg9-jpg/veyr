@@ -4,10 +4,10 @@ A package goes into Drive only when **every** gate passes. If one fails, upload 
 
 ## Gates
 
-Set `RUN` to the run id from the address of the `xbox` run.
+Set `RUN` to the run id from the address of the `xbox` run. Use a new run, never a re-run of an old one.
 
 ```bash
-RUN=51785429977
+RUN=RUN_ID
 gh api repos/rj2cm24wg9-jpg/veyr/actions/runs/$RUN --jq '[.name,.run_number,.head_branch,.head_sha,.conclusion]|@tsv'
 gh api repos/rj2cm24wg9-jpg/veyr/actions/runs/$RUN/artifacts --jq '.artifacts[]|[.id,.name,.digest]|@tsv'
 ```
@@ -41,6 +41,8 @@ openssl x509 -inform der -in ship/*.cer -noout -fingerprint -sha1 -subject -endd
 - [ ] 6. No `.pfx`, `.pvk`, `.p12`, `.key`, `.pem`, `.snk` or `.env` anywhere in the folder.
 
 ## Upload
+
+Only after Charlie approves this package. Moving 0.1.6.0 deletes nothing: all its files stay together for rollback.
 
 1. Move whatever is in **Ready to Install** (except the blank template) to **Previous Versions**, including files in
    any subfolder. The 0.1.6.0 package files are in one the owner made, "Veyrmarch Xbox "; the connector can move the
@@ -100,7 +102,7 @@ shows it. Never send the player key or the Device Portal password.
 
 | Item | Pass | Fail | If it fails |
 | --- | --- | --- | --- |
-| Drawing (`verdict`) | `GPU` | `SOFTWARE` or `NO WEBGL2` | Stop testing: send photo and `renderer.json`. `UNKNOWN`: send `renderer` text and frame rate |
+| Drawing (`verdict`) | `GPU` | `SOFTWARE` or `NO WEBGL2` | Send photo and `renderer.json`. `SOFTWARE`: carry on and record whether a world loads. `NO WEBGL2`: stop. `UNKNOWN`: send `renderer` text and frame rate |
 | Loading | Title screen appears **and** a world can be walked in | Stuck, blank or closed | Record the last percentage or message, and how long you waited |
 | Xbox mode (`platform`) | `xbox` | empty or other | Empty in a reading taken during loading proves nothing: read it again in the world |
 | Game, not app (`memory.limit`) | 3072 MB or more (about 5000 expected) | about 1000 MB | Set App type to Game, restart the app, read again |

@@ -56,8 +56,8 @@ Uninstalling happens only if Charlie says yes after step 5, knowing it deletes t
 
 ## Keeping the way back
 
-- The 0.1.6.0 files stay in Ready to Install until a newer one is confirmed on the console, then move to Previous
-  Versions. Nothing is deleted.
+- The 0.1.6.0 files stay in Ready to Install until Charlie approves a newer package. They then move together to
+  Previous Versions, so the two sets cannot be mixed up. Nothing is deleted.
 - Putting 0.1.6.0 back over a newer version is a downgrade: expect to have to uninstall first, losing saves made since.
   Whether Device Portal offers any way round that is unknown.
 - 0.1.6.0's certificate expires 25 Dec 2029 12:40 UTC.

@@ -104,8 +104,12 @@ jobs:
           $caps = @($m.Package.Capabilities.ChildNodes | ForEach-Object Name)
           if ("$caps" -ne 'internetClient') { throw "unexpected capabilities: $caps" }
           # the package holds no key of any kind: the game it opens has its own public one
-          $bad = Get-ChildItem inside -Recurse -File -Include *.js, *.json, *.xml, *.txt, Veyrmarch.* | Select-String -Pattern 'service_role|sb_secret_|eyJ[A-Za-z0-9_-]{20,}\.' -List
-          if ($bad) { $bad | ForEach-Object Path; throw "a key is in the package" }
+          # every file, compiled ones too: they keep text two bytes a letter, so the empty bytes are taken out before looking
+          $latin = [Text.Encoding]::GetEncoding(28591)
+          $bad = @(Get-ChildItem inside -Recurse -File | Where-Object {
+            $latin.GetString([IO.File]::ReadAllBytes($_.FullName)).Replace("$([char]0)", '') -cmatch 'service_role|sb_secret_|eyJ[A-Za-z0-9_-]{20,}\.eyJ'
+          })
+          if ($bad) { $bad | ForEach-Object FullName; throw "a key is in the package" }
       - uses: actions/upload-artifact@v4
         with:
           name: Veyrmarch-Xbox-${{ env.VERSION }}

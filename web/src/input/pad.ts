@@ -37,6 +37,8 @@ export const padActions = Object.keys(PAD_ACTIONS) as PadAction[];
 export type PadOverrides = Partial<Record<PadAction, number>>;
 /** Kept down rather than tapped, so they cannot live on LB or in its layer. */
 const HELD = new Set<PadAction>(["attack", "block", "sprint"]);
+/** LB alone only ever taps; its layer follows a button for as long as it is down, which is enough to put back block after block. */
+const tapOnly = (a: PadAction | null, c: number) => !!a && (HELD.has(a) ? c === LB || c >= SHIFT : a === "putBack" && c === LB);
 
 export const PAD_NAMES = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "D-pad up", "D-pad down", "D-pad left", "D-pad right"] as const;
 export const padLabel = (code: number) => (code >= SHIFT ? "LB + " : "") + (PAD_NAMES[code % SHIFT] ?? "?");
@@ -53,7 +55,6 @@ export function rebindPad(action: PadAction, code: number, over: PadOverrides = 
   const old = padCode(action, over);
   if (!validCode(code)) return no("That button cannot be used.");
   const other = padActionFor(code, over);
-  const tapOnly = (a: PadAction | null, c: number) => !!a && HELD.has(a) && (c === LB || c >= SHIFT);
   if (tapOnly(action, code)) return no(`${PAD_ACTIONS[action][1]} is held down, so it cannot share LB.`);
   if (other === action) return { next: over, issue: "", swapped: null };
   if (tapOnly(other, old)) return no(`${PAD_ACTIONS[other!][1]} is held down, so it cannot move to ${padLabel(old)}.`);
@@ -76,8 +77,13 @@ export function parsePadBindings(raw: string | null): PadOverrides {
       while ((taker = padActions.find((b) => next[b] === code))) code = PAD_ACTIONS[taker][2];
       if (code !== PAD_ACTIONS[a][2]) next[a] = code;
     }
+    // what is left free may be LB: that goes to the one of them that is a tap
+    if (next.putBack === LB) {
+      next.putBack = padCode("nextEarth", next);
+      next.nextEarth = LB;
+    }
     const all = padActions.map((a) => padCode(a, next));
-    if (new Set(all).size !== all.length || padActions.some((a) => HELD.has(a) && (padCode(a, next) === LB || padCode(a, next) >= SHIFT))) return {};
+    if (new Set(all).size !== all.length || padActions.some((a) => tapOnly(a, padCode(a, next)))) return {};
     return next;
   } catch {
     return {};

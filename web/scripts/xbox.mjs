@@ -19,6 +19,9 @@ const h = await open({ url, width, height, quality: "low", query: { falling: "?w
 const { page, V, settle } = h;
 await page.addInitScript(() => {
   const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+  // a motor that only writes down what it was told to do
+  window.__felt = [];
+  pad.vibrationActuator = { playEffect: (kind, how) => { window.__felt.push(how); return Promise.resolve("complete"); } };
   window.__pad = pad;
   window.__padOn = true;
   // a software renderer draws about one frame a second: draw only for pictures, so everything else runs at speed
@@ -483,7 +486,14 @@ async function mining() {
   // into the save, not only the screen: every block dug brings the bag back from there
   await V("homesteadTestFund", [["wpn_iron_pick", 1]]); await frames(10); await press("Y"); await frames(10);
   check("Y takes the pick in hand", await until(() => page.evaluate(() => /Iron Pick/.test(document.querySelector(".vm-vitals")?.textContent ?? "")), 8000));
+  await page.evaluate(() => { window.__felt.length = 0; });
   check("RT held digs on with a pick", await hold("RT", 3), await prompt());
+  const felt = await page.evaluate(() => window.__felt.filter((e) => e.strongMagnitude > 0 && e.weakMagnitude > 0 && e.duration < 100).length);
+  check("the blows are felt in the hands, each a short one", felt >= 3, felt);
+  await set("X", true); await frames(4); await set("RT", true); await frames(4); await set("X", false); await frames(4);
+  const both = await blocks();
+  check("with one of two held buttons let go, the pick goes on", await until(async () => (await blocks()) > both, 25000), await prompt());
+  await set("RT", false); await frames(6);
   const at = await dug();
   check("the way down is dug", at.under && at.hud?.canClimb, at.hud);
   await shot("71-below");
@@ -507,6 +517,12 @@ async function mining() {
   const laid = await until(async () => (await kinds()) < k0, 15000);
   await set("Left", false); await frames(4);
   check("LB and D-pad left put it back", laid, { blocks: [n0, await blocks()], carried: [k0, await kinds()] });
+  const box = (q) => page.evaluate((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r?.width ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null; }, q);
+  await stick(0, 0, 0, -1); await frames(60); await stick(0, 0, 0, 0); await frames(4);
+  await set("LB", true); await frames(3); await press("Left"); await until(async () => !!(await box(".vm-toast")), 4000); await frames(12);
+  const [said, row] = [await box(".vm-toast"), await box(".vm-pad-layer")];
+  check("what the game says about it stands clear of LB's list", said && row && said[3] <= row[1], { said, row });
+  await shot("74-said"); await set("LB", false); await frames(3);
 
   // ------------------------------------------------ a menu lets go; the way out
   await set("RT", true); await frames(6); await press("Up"); await until(async () => (await mode()) === "bag", 6000);
@@ -520,6 +536,10 @@ async function mining() {
   await frames(10);
   check("no steed was called", !(await V("state")).riding);
   await shot("73-out");
+  check("back to the village", await goTo(0, 22)); await down();
+  const [ask, words2] = [await box(".vm-prompt"), await box(".vm-prompt span:not(.vm-pad-b)")];
+  check("a long refusal stays inside its button", /Hearthfen stands/.test(await prompt()) && ask && words2 && words2[0] >= ask[0] && words2[2] <= ask[2] && words2[3] <= ask[3], { prompt: await prompt(), ask, words2 });
+  await shot("75-refused");
 }
 
 try {

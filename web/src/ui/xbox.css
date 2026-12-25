@@ -128,12 +128,15 @@ html[data-platform="xbox"] {
   & #root .vm-cluster { position: absolute; inset: auto auto calc(134px + var(--sab)) 50%; width: auto; height: auto; transform: translateX(-50%); display: block; pointer-events: none; }
   & #root .vm-cluster .vm-prompt { position: static; transform: none; width: auto; max-width: 440px; height: auto; min-height: 42px; padding: 7px 18px 7px 14px; font-size: 17px; border-radius: 6px; }
   & #root .vm-prompt span:not(.vm-pad-b) { white-space: nowrap; overflow: visible; }
-  /* messages clear the prompt and the held-LB row */
+  & #root .vm-prompt.is-long span:not(.vm-pad-b) { white-space: normal; }
+  /* messages clear the prompt and the held-LB row, which is two lines where there is ground to dig */
   & #root .vm-toast { bottom: calc(238px + var(--sab)); }
+  &:has(.vm-pad-layer) #root .vm-toast { bottom: calc(278px + var(--sab)); }
   /* a boss's health and a hint fit between the vitals and the map, however wide the margin */
   & #root :is(.vm-boss, .vm-tip) { width: min(388px, calc(452px - 2 * var(--sal))); max-width: none; }
   /* digging: the list stands in the free corner, under the quest and over the hotbar */
   & #root .vm-mining { left: calc(12px + var(--sal)); bottom: calc(74px + var(--sab)); }
+  &:has(.vm-mining) #root .vm-meal { visibility: hidden; }
   /* building: the panel stands under the vitals; the buttons it would repeat are in the hint column */
   &:has(.vm-builder) #root .vm-tracker { display: none; }
   & #root .vm-builder { top: calc(196px + var(--sat)); bottom: auto; width: 278px; padding: 10px; }

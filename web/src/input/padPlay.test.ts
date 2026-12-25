@@ -31,6 +31,19 @@ test("a rock or a bush that is no ground is worked as before, over and over", ()
   assert.deepEqual(p.hold([]), []);
 });
 
+test("work begun on a bush never goes on into the turf under it; deep down it goes on into the rock", () => {
+  const p = player({ prompt: "Gather berries" });
+  assert.deepEqual(p.hold([RT]), ["interact"]);
+  p.hud.prompt = "Dig soil"; p.hud.hold = true;
+  assert.deepEqual([p.hold([RT], 0.3), p.hold([RT], 0.3)], [[], []]);
+  p.hud.prompt = "Gather berries"; p.hud.hold = false;
+  assert.deepEqual(p.hold([RT], 0.3), ["interact"], "the next bush is gathered as before");
+  const q = player({ prompt: "Pick up 3 × Stone", dig: dig({ depth: 6 }) });
+  q.hold([RT]);
+  q.hud.prompt = "Dig stone"; q.hud.hold = true;
+  assert.deepEqual(q.hold([RT], 0.3), ["interact"]);
+});
+
 test("the interact button digs for as long as it is held, and is let go even when the ground in view has gone", () => {
   const p = player({ prompt: "Dig soil", hold: true });
   assert.deepEqual(p.hold([X]), ["workDown"]);
@@ -77,6 +90,7 @@ test("the screen says what the attack trigger will do with the ground in view", 
   assert.equal(on({ weaponId: "wpn_iron_sword" }), "", "on the grass a sword strikes; the interact button digs");
   assert.equal(on({ weaponId: "wpn_iron_sword", dig: dig({ depth: 4, canClimb: true }) }), "dig", "deep down every blow is for the rock");
   assert.equal(on({ combat: true }), "");
+  assert.equal(on({ prompt: "Beat the turf flat" }), "beat", "levelling is work too");
   assert.equal(on({ prompt: "Granite · needs a Copper Pick", hold: false }), "");
   assert.equal(on({ prompt: "Gather berries", hold: false, weaponId: "wpn_iron_sword" }), "gather", "all other work as before");
 });

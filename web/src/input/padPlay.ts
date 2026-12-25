@@ -5,14 +5,17 @@ import { ITEMS } from "../game/data/items.ts";
 import { PAD_ACTIONS, PadLayers, assistTurn, padSettings, type PadAction, type PadFrame } from "./pad.ts";
 
 /** Prompts that are work done with the hands or a tool: the attack trigger does these too, and keeps on while held. */
-export const isWork = (prompt: string) => /^(Gather|Mine|Excavate|Chop|Cut|Dig|Quarry|Harvest|Dress|Pick|Skin|Collect|Break)\b/.test(prompt);
+export const isWork = (prompt: string) => /^(Gather|Mine|Excavate|Chop|Cut|Dig|Quarry|Harvest|Dress|Pick|Skin|Collect|Break|Beat)\b/.test(prompt);
 
 /** Weapons that are aimed: the slower camera and the aim assist apply while they are drawn. */
 const isRanged = (id: string) => ITEMS[id]?.family === "bow";
 
+/** Deep down there is only rock to strike. */
+const deep = (dig: Hud["dig"]) => (dig?.depth ?? 0) >= 3;
+
 /** What holding the attack button does here, if it is work: the first word of the prompt. Ground is for a pick, or for any hand deep down. */
 export function workNow({ prompt, hold, combat, weaponId, dig }: Pick<Hud, "prompt" | "hold" | "combat" | "weaponId" | "dig">) {
-  if (combat || !isWork(prompt) || (hold && !ITEMS[weaponId]?.moveset.includes("pick") && (dig?.depth ?? 0) < 3)) return "";
+  if (combat || !isWork(prompt) || (hold && !ITEMS[weaponId]?.moveset.includes("pick") && !deep(dig))) return "";
   return prompt.split(" ")[0].toLowerCase();
 }
 
@@ -95,7 +98,8 @@ export class PadPlay {
     if (this.working) {
       this.workT -= dt;
       if (this.workT <= 0) {
-        if (isWork(hud.prompt)) api.press("interact");
+        // begun on a plant or a seam, it stops at the turf underneath
+        if (isWork(hud.prompt) && (!hud.hold || deep(hud.dig))) api.press("interact");
         this.workT = 0.25;
       }
     }

@@ -1115,6 +1115,8 @@ input {
 .vm-mining button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; min-height: 44px; padding: 0 8px; touch-action: none; white-space: nowrap; }
 .vm-mining.is-pad > span { display: flex; align-items: center; gap: 8px; min-height: 26px; white-space: nowrap; }
 .vm-root:has(.vm-pad-layer) .vm-mining { visibility: hidden; }
+/* where the screen is low the supper card (ui/meal-card.css) would lie under it */
+@media (orientation: landscape) and (max-height: 700px) { #root:has(.vm-mining) .vm-meal { visibility: hidden; } }
 .vm-mining button[aria-pressed="true"] { background: #6a4a22; border-color: #e6bd74; color: #fff1d2; }
 .vm-builder {
   position: absolute;

@@ -47,6 +47,17 @@ test("a button chosen before digging had one stays where the player put it, and 
   assert.deepEqual(parsePadBindings(JSON.stringify(own)), own, "and it is the same after the next visit");
 });
 
+test("putting ground back is held down, so it never ends up on LB alone, which only taps", () => {
+  const own = parsePadBindings(JSON.stringify({ hotPrevious: SHIFT + 14 })); // from before digging: that button was free, and LB is what it left
+  assert.equal(padCode("hotPrevious", own), SHIFT + 14);
+  assert.notEqual(padCode("putBack", own), LB);
+  assert.equal(padCode("nextEarth", own), LB, "a tap will do for changing what goes back");
+  assert.equal(new Set(padActions.map((a) => padCode(a, own))).size, padActions.length);
+  assert.match(rebindPad("putBack", LB, {}).issue, /held down/);
+  assert.match(rebindPad("hotPrevious", SHIFT + 14, {}).issue, /held down/, "nor by a swap");
+  assert.equal(rebindPad("putBack", SHIFT + 7, {}).issue, "", "with another button it is followed for as long as that is down");
+});
+
 test("settings are kept inside their ranges", () => {
   const s = parsePadSettings('{"look":9999,"deadLeft":-4,"aim":"fast","invertY":true}');
   assert.deepEqual([s.look, s.deadLeft, s.aim, s.invertY], [220, 5, PAD_DEFAULTS.aim, true]);

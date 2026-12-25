@@ -4109,7 +4109,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     miningSwing = true;
     digSwing = true;
   }
-  let digPrompt = false, digNote: Hud["note"] = "", digSwing = false, working = false;
+  /** `working`: the buttons that keep the pick swinging and are down now, 1 the attack button and 2 the one that does what is in reach. */
+  let digPrompt = false, digNote: Hud["note"] = "", digSwing = false, working = 0;
   function digs() {
     // a foe anywhere about is fought; a deer or a rabbit is only in the way when it is what the pick would hit
     const foe = (m: Mob) => { const x = m.x - P.x, z = m.z - P.z, d = Math.hypot(x, z); return m.alive && m.zone === P.zone && (m.cfg.flees ? d < 2.8 && x * Math.sin(camYaw) + z * Math.cos(camYaw) > d / 2 : d < 9); };
@@ -7734,7 +7735,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       };
       nanCheck("pre");
       // whatever is open in front of the player, nobody is holding a pick behind it
-      if (mode !== "play" || P.dead || building) working = false;
+      if (mode !== "play" || P.dead || building) working = 0;
       playerUpdate(sim ? dt : 0.0001 + (mode === "create" || mode === "select" ? rdt : 0));
       if (!companionAttached && zones.get("over")) { zones.get("over")!.root.add(companion.animal.object); companionAttached = true; }
       if (sim && P.zone === "over") companion.update(dt, P);
@@ -8053,7 +8054,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     keys.clear();
     releases.clear();
     stickX = stickY = 0;
-    working = sprintHeld = false;
+    working = 0;
+    sprintHeld = false;
     digging?.lay(false);
     P.blocking = false;
     P.holding = false;
@@ -8106,7 +8108,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         if (riding) return dismount();
         // below ground there is nothing to fight and every blow is for the rock. So it is on the grass, with a pick over ground it can dig and no foe about
         if (deepDown() || digs()) {
-          working = true;
+          working |= 1;
           return press("interact");
         }
         if (P.action === "none" || P.action.startsWith("light")) {
@@ -8116,7 +8118,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         }
         return;
       case "attackUp":
-        working = false;
+        working &= 2;
         if (!P.holding) return;
         P.holding = false;
         if (P.action === "charge") {
@@ -8166,14 +8168,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       }
       case "workDown":
         // holding the key keeps the pick swinging; a lamp, a heap or anything else offered is one press, as before
-        working = false;
+        working &= 1;
         if (mode === "play" && !P.dead) {
           nearestInteract();
-          working = digPrompt;
+          if (digPrompt) working |= 2;
         }
         return press("interact");
       case "workUp":
-        working = false;
+        working &= 1;
         return;
       case "putBack":
         if (mode !== "play" || P.dead || riding || P.zone !== "over" || P.action !== "none" && P.action !== "gather" || !digging?.active) return;
@@ -9618,7 +9620,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   }
 
   function leaveOnline() {
-    working = digSwing = false;
+    working = 0;
+    digSwing = false;
     void digging?.open(null);
     earthBusy = workOpen = false;
     selected = null;
@@ -9802,7 +9805,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     },
     cancelMouse(attack, block) {
       if (attack) {
-        P.holding = working = false;
+        P.holding = false;
+        working &= 2;
         if (P.action === "charge") P.action = "none";
       }
       if (block) P.blocking = false;

@@ -4,6 +4,9 @@ extends RefCounted
 ## `view` is the canvas after the text size has been applied, so a larger size arrives here as a smaller canvas.
 
 const GAP := 12.0
+## The smallest text anywhere, in canvas units: 27 pixels tall on a 1080p television, where 26 is the least that reads
+## from a sofa (Xbox Accessibility Guideline 101).
+const TEXT := 18
 ## Title, legend, padding and the gaps between them: what a panel needs besides its list.
 const AROUND_LIST := 130.0
 
@@ -16,6 +19,7 @@ static func measure(view: Vector2, safe: float) -> Dictionary:
 		"edge": edge,
 		"boss": boss,
 		"side": minf(320.0, (room.x - boss) / 2.0 - GAP),
-		"slot": minf(92.0, (room.x - 6.0 * 4.0) / 7.0),
-		"list": Vector2(minf(620.0, room.x - 20.0), minf(420.0, room.y - AROUND_LIST)),
+		"slot": minf(100.0, (room.x - 6.0 * 4.0) / 7.0),
+		"line": minf(760.0, room.x - 24.0),
+		"list": Vector2(minf(640.0, room.x - 32.0), minf(470.0, room.y - AROUND_LIST)),
 	}

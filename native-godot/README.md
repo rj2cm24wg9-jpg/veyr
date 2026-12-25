@@ -1,5 +1,8 @@
 # Veyrmarch, native prototype (Godot 4.8)
 
+**Godot is the primary engine and Xbox is the first target.** New work goes here. The Three.js game in `web/` is the
+fallback and the reference for behaviour, art and design.
+
 A playable slice of the game in a native engine: Hearthfen in greybox, a hill that can be dug anywhere, a sword fight and
 the first boss. It stands alone. Nothing here changes the shipping game in `web/`, its saves or its realm.
 

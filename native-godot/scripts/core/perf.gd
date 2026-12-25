@@ -30,16 +30,21 @@ func _ready() -> void:
 	layer = 100
 	_times.resize(WINDOW)
 	RenderingServer.viewport_set_measure_render_time(get_tree().root.get_viewport_rid(), true)
-	_label.position = Vector2(76, 128)
-	_label.add_theme_font_size_override("font_size", 16)
+	# the top right corner is the one the HUD leaves free
+	_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_label.add_theme_font_size_override("font_size", HudLayout.TEXT)
 	_label.add_theme_constant_override("outline_size", 6)
 	_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	add_child(_label)
 	Settings.changed.connect(func(id: String) -> void:
 		if id == "preset":
 			set_picture(Settings.preset().high)
-		visible = Settings.value("show_speed"))
-	visible = Settings.value("show_speed")
+		if id in ["safe_area", "hud_scale"]:
+			_place())
+	get_viewport().size_changed.connect(_place)
+	_place()
 	set_picture(Settings.preset().high)
 
 
@@ -61,9 +66,11 @@ func _process(_dt: float) -> void:
 		_since_log = 0.0
 		print(line())
 	_since_draw += ms / 1000.0
+	# a menu has the screen to itself
+	visible = Settings.value("show_speed") and not Pad.menu
 	if visible and _since_draw > 0.5:
 		_since_draw = 0.0
-		_label.text = line().replace("; ", "\n")
+		_label.text = short()
 
 
 ## Moves the scale in steps, seldom: every change makes the renderer's buffers anew, which is a hitch of its own.
@@ -103,6 +110,24 @@ func numbers() -> Dictionary:
 		if v > late:
 			missed += 1
 	return {"middle": t[t.size() / 2], "slow": t[int(t.size() * 0.99)], "worst": t[t.size() - 1], "missed": missed, "frames": t.size()}
+
+
+## For the corner of a television: a few words a line, so it never reaches the boss bar.
+func short() -> String:
+	var n := numbers()
+	if n.is_empty():
+		return ""
+	return "%.0f fps   %.1f ms\nslowest 1%% %.1f ms\n%d of %d late\ngraphics %.1f ms\nscripts %.1f ms\n%d draws\npicture %d%%" % [
+		1000.0 / n.middle, n.middle, n.slow, n.missed, n.frames, _gpu,
+		(Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), roundi(scale_now * 100.0)]
+
+
+func _place() -> void:
+	var edge: Vector2 = HudLayout.measure(get_viewport().get_visible_rect().size, Settings.part("safe_area")).edge
+	_label.offset_left = -edge.x
+	_label.offset_right = -edge.x
+	_label.offset_top = edge.y
 
 
 func line() -> String:

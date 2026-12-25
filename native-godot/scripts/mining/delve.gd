@@ -36,6 +36,7 @@ func _ready() -> void:
 	player.said.connect(hud.say)
 	player.died.connect(_on_died)
 	Pad.action.connect(_on_action)
+	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
 	hud.saved.connect(func() -> void:

@@ -8,11 +8,13 @@ import { readFileSync } from "node:fs";
 const src = ["../App.tsx", "./Crafting.tsx"].map(path =>
   readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
 test("craft and station-upgrade buttons name recipe, station and cost", () => {
-  assert.ok(src.includes("aria-label={`Craft ${c.name}: ${c.have}"), "craft label does not name recipe and cost");
+  assert.ok(src.includes("const craftLabel = `Craft ${c.name}: ${c.have}"), "craft label does not name recipe and cost");
+  assert.ok(src.includes("aria-label={craftLabel}"), "craft label is not the button name");
   // A station-locked recipe's button is disabled, but the lock reason
   // sat only in row text, so the label still promised "Craft X".
   assert.ok(src.includes("${c.stationLock ? `. ${c.stationLock}` :"), "craft label does not announce station lock");
-  assert.ok(src.includes("aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}"), "upgrade label does not name station and cost");
+  assert.ok(src.includes("const upgradeLabel = `Upgrade ${station.name} to Tier 2: ${station.cost}"), "upgrade label does not name station and cost");
+  assert.ok(src.includes("aria-label={upgradeLabel}"), "upgrade label is not the button name");
   // Disabled for any other reason (wrong station, materials short) the
   // label still promised "Craft X" with no reason.
   assert.ok(src.includes("!c.can ? `. Needs ${station}`"), "craft label does not announce station need");

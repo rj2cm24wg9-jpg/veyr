@@ -122,18 +122,20 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
         {shown.map((r) => {
           if (r.up) {
             const station = { ...r.u, cost: costLabel(r.u.inputs) };
+            const upgradeLabel = `Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`;
             return (
               <div key={r.key} className={`vm-craft${r.u.ok ? " ok" : ""}${sel?.key === r.key ? " on" : ""}`}>
                 <button type="button" className="vm-craft-pick" aria-pressed={sel?.key === r.key} onClick={() => pick(r.key)}>
                   <span className="vm-craft-glyph"><CraftingIcon name="guarded-tower" size={26} /></span>
                   <span className="vm-craft-text"><b>{r.u.name} · Tier {r.u.tier}</b><MaterialSummary inputs={r.u.inputs} /></span>
                 </button>
-                <button className="vm-mbtn small primary" aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} disabled={!r.u.ok || busy} onClick={() => api.upgradeStation(r.u.key)}>Upgrade to Tier 2</button>
+                <button className="vm-mbtn small primary" title={upgradeLabel} aria-label={upgradeLabel} disabled={!r.u.ok || busy} onClick={() => api.upgradeStation(r.u.key)}>Upgrade to Tier 2</button>
               </div>
             );
           }
           const c = { ...r.c, have: costLabel(r.c.inputs) };
           const station = r.station;
+          const craftLabel = `Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : c.locked ? `. Unlocks at level ${c.level}` : c.ok ? "" : !c.can ? `. Needs ${station}` : c.limit === 0 ? ". Healing items full" : ". Not enough materials"}`;
           // gear already carried and short of a second: the row says it is yours, not what is missing
           const yours = r.c.inputs.some((i) => i.have < i.n) ? ownedNote(r.c.out, hud.items) : null;
           return (
@@ -147,7 +149,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                   {r.c.locked && <em className="need">Unlocks at level {r.c.level}</em>}
                 </span>
               </button>
-              <button className="vm-mbtn small primary" aria-label={`Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : c.locked ? `. Unlocks at level ${c.level}` : c.ok ? "" : !c.can ? `. Needs ${station}` : c.limit === 0 ? ". Healing items full" : ". Not enough materials"}`} disabled={!r.c.ok || busy} onClick={() => { pick(r.key); void craft(r.c.id, 1); }}>Craft</button>
+              <button className="vm-mbtn small primary" title={craftLabel} aria-label={craftLabel} disabled={!r.c.ok || busy} onClick={() => { pick(r.key); void craft(r.c.id, 1); }}>Craft</button>
             </div>
           );
         })}

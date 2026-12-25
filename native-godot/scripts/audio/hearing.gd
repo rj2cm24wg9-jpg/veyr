@@ -10,9 +10,6 @@ const VOLUMES := {
 	"vol_master": ["master", 1.0], "vol_music": ["music", 0.875], "vol_effects": ["sfx", 0.8],
 	"vol_ambience": ["ambience", 0.8], "vol_speech": ["voice", 1.0], "vol_chat": ["chat", 1.0],
 }
-## Recordings whose licence for this game is still to be confirmed (CLAUDE.md, "ElevenLabs music held"): in the package,
-## not played. The game's own themes and the CC0 pieces play instead. Take a name out and it is heard.
-const HELD: Array[String] = ["veyrmarch_chronicle", "the_forgotten_kingdom", "war_of_the_veyrmarch", "the_grave_kings_awakening"]
 
 var _clicked := 0
 
@@ -41,7 +38,6 @@ func _volumes() -> void:
 func _on_added(n: Node) -> void:
 	# deferred: what was added is still making its own children
 	if n is Main:
-		_hold()
 		_attach.call_deferred(n, VillageSound)
 	elif n is SliceFoe:
 		_attach.call_deferred(n, FoeSound)
@@ -70,13 +66,3 @@ func click(gain := 1.0, pitch := 1.0) -> void:
 		return
 	_clicked = Engine.get_process_frames()
 	Sound.play(&"ui", null, gain, pitch)
-
-
-func _hold() -> void:
-	var cues := Sound.soundtrack.music_cues
-	for c in cues.duplicate():
-		for id in HELD:
-			if c.playlist.has(id):
-				c.playlist.remove_at(c.playlist.find(id))
-		if c.playlist.is_empty():
-			cues.erase(c)

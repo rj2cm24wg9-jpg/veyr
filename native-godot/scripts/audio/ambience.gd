@@ -7,10 +7,10 @@ const Bank := preload("sound_bank.gd")
 ## The thunder that follows a stroke of lightning, for the sky to flash by (web/src/game/Game.ts).
 signal lightning
 
-const BEDS: Array[StringName] = [&"amb_wind", &"wind_noise", &"moan_noise", &"amb_rain", &"amb_forest", &"amb_night", &"amb_water", &"amb_crypt"]
-enum { WIND, WIND_NOISE, MOAN, RAIN, FOREST, NIGHT, WATER, CRYPT }
+const BEDS: Array[StringName] = [&"amb_wind", &"wind_noise", &"moan_noise", &"amb_rain", &"amb_forest", &"amb_night", &"amb_water", &"amb_crypt", &"rain_noise", &"water_noise", &"leaf_noise"]
+enum { WIND, WIND_NOISE, MOAN, RAIN, FOREST, NIGHT, WATER, CRYPT, RAIN_NOISE, WATER_NOISE, LEAF_NOISE }
 ## Time constants, seconds, as the web eases each bed.
-const EASE: Array[float] = [0.8, 0.8, 1.2, 1.5, 1.5, 1.2, 0.3, 1.5]
+const EASE: Array[float] = [0.8, 0.8, 1.2, 1.5, 1.5, 1.2, 0.3, 1.5, 1.5, 0.3, 0.6]
 ## The web game has no fire sound. This is how loud a hearth is beside it.
 const FIRE_LEVEL := 1.4
 const FIRE_REACH := 30.0
@@ -67,8 +67,9 @@ func setup(bank: Bank) -> void:
 	for i in BEDS.size():
 		var p := AudioStreamPlayer.new()
 		p.bus = &"Ambience"
-		p.stream = bank.beds[BEDS[i]]
-		_gains[i] = bank.bed_gain[BEDS[i]]
+		# one that is not in the package has no stream, stays silent, and its noise takes its place
+		p.stream = bank.beds.get(BEDS[i])
+		_gains[i] = bank.bed_gain.get(BEDS[i], 0.0)
 		add_child(p)
 		_players.append(p)
 	for i in 2:
@@ -114,15 +115,18 @@ func update(delta: float) -> void:
 	var chorus := clampf(0.62 + 0.28 * sin(t * 0.157 + 0.7) + 0.16 * sin(t * 0.09 + 2.1), 0.3, 1.0)
 	var open := not indoor and not grave
 	target[WIND] = wind * 0.9
-	target[WIND_NOISE] = wind * 0.25
-	target[MOAN] = 0.5 * gust * 0.3 if grave else 0.0
+	target[WIND_NOISE] = wind * (0.25 if _there(WIND) else 1.0)
+	target[MOAN] = 0.5 * gust * (0.3 if _there(CRYPT) else 1.0) if grave else 0.0
 	target[RAIN] = 0.6 * rain
 	target[FOREST] = (0.07 + 0.2 * forest) * chorus * light * (1.0 - 0.85 * rain_sky) if open else 0.0
 	target[NIGHT] = 0.3 * (1.0 - light) * (1.0 - 0.7 * rain_sky) if open else 0.0
 	target[WATER] = 0.8 * water
 	target[CRYPT] = 0.55 if grave or theme == &"kennel" else 0.0
+	target[RAIN_NOISE] = 0.0 if _there(RAIN) else 0.16 * rain
+	target[WATER_NOISE] = 0.0 if _there(WATER) else 0.35 * water
+	target[LEAF_NOISE] = 0.07 * maxf(0.0, gust - 0.3) if not _there(FOREST) and not indoor and forest > 0.5 else 0.0
 	for i in BEDS.size():
-		var want := target[i] if live else 0.0
+		var want := target[i] if live and _there(i) else 0.0
 		level[i] += (want - level[i]) * (1.0 - exp(-delta / EASE[i]))
 		var p := _players[i]
 		if level[i] > HUSH:
@@ -136,6 +140,10 @@ func update(delta: float) -> void:
 		return
 	_weather(delta, t, storm, grave)
 	_music_box(delta, t)
+
+
+func _there(bed: int) -> bool:
+	return _players[bed].stream != null
 
 
 ## The two nearest fires are heard, by the web game's rule for distance.

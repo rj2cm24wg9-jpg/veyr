@@ -136,7 +136,7 @@ export function SaveKeeping({ realm, setErr, characters }: { realm: Realm; setEr
     <div className="vm-savefile">
       <input ref={pickRef} type="file" accept=".veyrsave" hidden onChange={(e) => { setSure(e.target.files?.[0] ?? null); e.target.value = ""; }} />
       {busy ? (
-        <p className="vm-sub">{busy}</p>
+        <p className="vm-sub" data-wait={busy}>{busy}</p>
       ) : sure ? (
         <>
           <p className="vm-sub">Loading {sure.name} {replaces}</p>

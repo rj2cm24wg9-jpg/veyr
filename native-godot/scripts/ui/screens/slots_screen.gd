@@ -30,7 +30,7 @@ func open(args: Dictionary) -> void:
 		var j := _all[i]
 		_rows[i].text = Journeys.words(j)
 		if not j.empty and not j.unread:
-			_rows[i].text += "\n%s,  last played %s" % [zones.get(j.zone, {}).get("name", ""), Time.get_datetime_string_from_unix_time(j.at, true).left(16)]
+			_rows[i].text += "\n%s,  last played %s" % [zones.get(j.zone, {}).get("name", ""), Journeys.when(j.at)]
 		_rows[i].disabled = not _new and (j.empty or j.unread)
 		_rows[i].focus_mode = FOCUS_NONE if _rows[i].disabled else FOCUS_ALL
 

@@ -59,6 +59,16 @@ static func tone(t: String) -> Color:
 	return {"up": Ui.BETTER, "down": Ui.WORSE}.get(t, Ui.DUST)
 
 
+## How much of an empty stomach a thing fills; 0 for what is not food.
+static func fills(d: Dictionary) -> int:
+	return int(GameData.table("world").foods.get(d.get("id", ""), {}).get("nourish", 0))
+
+
+## Things made to be used, and raw food, which is a material that can be eaten.
+static func usable(d: Dictionary) -> bool:
+	return d.get("kind", "") == "consumable" or fills(d) > 0
+
+
 ## The numbers worth knowing about a thing, one line each.
 static func facts(d: Dictionary) -> Array[String]:
 	var out: Array[String] = []
@@ -68,6 +78,8 @@ static func facts(d: Dictionary) -> Array[String]:
 		out.append("Defence %d" % int(d.defence))
 	if int(d.get("heal", 0)) > 0:
 		out.append("Restores %d health" % int(d.heal))
+	if fills(d):
+		out.append("Fills %d of 100 hunger" % fills(d))
 	if d.get("kind", "") == "weapon" and float(d.get("range", 0)) > 0:
 		out.append("Reach %.1f m" % float(d.range))
 	if d.get("element", "none") != "none":

@@ -31,6 +31,13 @@ static func latest() -> Dictionary:
 	return best
 
 
+## "25 December, 17:25", by the clock of the console.
+static func when(at: int) -> String:
+	var d := Time.get_datetime_dict_from_unix_time(at + int(Time.get_time_zone_from_system().bias) * 60)
+	var months := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+	return "%d %s, %02d:%02d" % [d.day, months[int(d.month) - 1], d.hour, d.minute]
+
+
 static func words(j: Dictionary) -> String:
 	if j.empty:
 		return "Place %d: empty" % j.slot

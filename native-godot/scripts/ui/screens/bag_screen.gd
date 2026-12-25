@@ -78,8 +78,8 @@ func hints() -> Array:
 		return []
 	var d := GameData.item(s.def)
 	var out: Array = []
-	if d.get("kind", "") == "consumable":
-		out.append(["accept", "Use"])
+	if GearMath.usable(d):
+		out.append(["accept", "Eat" if GearMath.fills(d) else "Use"])
 	elif d.get("slot", "none") != "none":
 		out.append(["accept", "Take off" if s.equipped else ("Hold" if d.slot == "main" else "Wear")])
 	out.append(["use", "Move"])
@@ -151,7 +151,7 @@ func _use(i: int) -> void:
 	var d := GameData.item(s.get("def", ""))
 	if d.is_empty():
 		return
-	if d.kind == "consumable":
+	if GearMath.usable(d):
 		if Game.hero:
 			Game.hero.use(s.uid)
 	elif d.slot != "none":

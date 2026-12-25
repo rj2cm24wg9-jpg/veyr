@@ -9,12 +9,18 @@ var _figure: Node3D
 var _looks: Dictionary = {}
 var _camera := Camera3D.new()
 var _close := 0.0
+var _cloth := StandardMaterial3D.new()
 
 
 func _ready() -> void:
 	Game.playing = false
+	# the colours are kept as they are painted on a screen, not as light
+	_cloth.vertex_color_use_as_albedo = true
+	_cloth.vertex_color_is_srgb = true
+	_cloth.roughness = 0.92
 	get_tree().paused = false
 	_hill()
+	_dim()
 	menus.stops_time = false
 	add_child(menus)
 	for pair: Array in [["title", "title_screen"], ["slots", "slots_screen"], ["create", "create_screen"]]:
@@ -43,6 +49,8 @@ func wear(look: Dictionary) -> void:
 		"skin": Color(str(t.skin[look.skin])).to_rgba32() >> 8, "hair": Color(str(t.hairColor[look.hairColor])).to_rgba32() >> 8,
 		"coat": Color(str(t.coat[look.coat])).to_rgba32() >> 8, "hairStyle": ["tied", "short", "long", "bald"][look.hair],
 		"frame": [0.9, 1.0, 1.12][look.body], "beard": look.beard == 1, "belt": 0x3c2a1c, "coatLong": true}, "")
+	for m: MeshInstance3D in _figure.find_children("*", "MeshInstance3D", true, false):
+		m.material_override = _cloth
 	_figure.scale = Vector3.ONE * ([1.74, 1.8, 1.84][look.body] / 1.8)
 	_figure.rotation.y = PI * 0.92
 	_figure.position = Vector3(1.05, 0.02, 0)
@@ -59,8 +67,30 @@ func _process(dt: float) -> void:
 	_camera.position = _camera.position.lerp(to, 1.0 - exp(-7.0 * dt))
 
 
+## Dark on the left and along the bottom, where the words are.
+func _dim() -> void:
+	var under := CanvasLayer.new()
+	under.layer = 0
+	add_child(under)
+	for way: Array in [[Vector2(0, 0.5), Vector2(0.72, 0.5), 0.88], [Vector2(0.5, 1), Vector2(0.5, 0.78), 0.85]]:
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(0.075, 0.055, 0.095, way[2]), Color(0.075, 0.055, 0.095, 0.0)])
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill_from = way[0]
+		t.fill_to = way[1]
+		var r := TextureRect.new()
+		r.texture = t
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		under.add_child(r)
+
+
 func _hill() -> void:
-	add_child(PaintedDusk.new())
+	var dusk := PaintedDusk.new()
+	add_child(dusk)
+	# softer than in the game, so that skin and coat are the colours that were chosen
+	(dusk.find_child("Sun", true, false) as DirectionalLight3D).light_energy = 1.1
 	_camera.fov = 48
 	_camera.rotation = Vector3(deg_to_rad(-2.0), PI, 0)
 	_camera.position = Vector3(0.9, 1.5, -7.6)

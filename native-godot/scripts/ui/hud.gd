@@ -257,7 +257,7 @@ func think(_dt: float) -> void:
 	var locked: Node3D = hero.lock_on if is_instance_valid(hero.lock_on) else null
 	_target.show_foe(locked if locked != boss else null)
 	_target.position.y = _boss.size.y + 8.0 if _boss.visible else 0.0
-	_dot.visible = screen == "" and (hero.first_person or hero.holding_pick())
+	_dot.visible = screen == "" and not Pad.look_taken and (hero.first_person or hero.holding_pick())
 
 
 # ------------------------------------------------------------------ things that happen

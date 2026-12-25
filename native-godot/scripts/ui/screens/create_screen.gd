@@ -110,6 +110,7 @@ func _paint(b: Button, key: String) -> void:
 			if i == int(look[key]):
 				b.draw_circle(at, 16, Ui.GOLD, true, -1.0, true)
 				b.draw_circle(at, 13.5, Ui.SOOT, true, -1.0, true)
+			b.draw_circle(at, 12, Color(Ui.DUST, 0.6), true, -1.0, true)
 			b.draw_circle(at, 11, Color(str(some[i])), true, -1.0, true)
 		return
 	b.draw_string(Ui.BOLD, Vector2(b.size.x - 210, mid + 8), str(some[int(look[key])]), HORIZONTAL_ALIGNMENT_CENTER, 180, Ui.HEAD, Ui.BONE)

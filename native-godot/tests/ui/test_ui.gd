@@ -132,6 +132,15 @@ func test_bag() -> void:
 	await tap(JOY_BUTTON_A)
 	same([Game.count("mat_copper"), Game.items().size(), m.systems.menus.screen], [0, had - 1, "bag"], "and then it is gone")
 	check(_held() != null and _held().is_visible_in_tree(), "something is still chosen")
+	await give("mat_meat", 2)
+	Game.realm.food = 40.0
+	Game.refresh("bag")
+	await frames(2)
+	for i in Game.items().size():
+		if Game.items()[i].def == "mat_meat":
+			m.systems.menus._screens.bag._slots[i].grab_focus()
+	await tap(JOY_BUTTON_A)
+	same(Game.count("mat_meat"), 1, "raw meat can be eaten from the bag")
 	await stop(m)
 
 

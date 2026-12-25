@@ -20,6 +20,8 @@ Find the row, do the one thing, send what it asks. **Do not uninstall** to fix a
 | Files greyed out | The zip is still packed, or Safari's file picker | Unzip in Files; else use a computer on the same Wi-Fi | Which files were greyed |
 | Upload stops | iPhone slept or Safari went to the back | Keep it unlocked and in front | Which file it was on |
 | Refused at the first file | The `.zip` or `.cer` was chosen | Unzip first; choose `Veyrmarch_…_x64.msix` in **Add**. The Xbox does not need the `.cer` | Which file you chose |
+| Two `Veyrmarch_…msix` files to choose from | An older download, or the same one twice | Choose the higher version number, from a freshly unzipped folder; take the `Microsoft.` files from that same folder | The names of both |
+| Only a folder where the files should be | The zip was unzipped twice, or into its own folder | Open the folder; the files are inside | Nothing |
 | Says done, but no Veyrmarch in the list | A `Microsoft.` file was probably chosen as the app | **Add** again, choosing `Veyrmarch_…_x64.msix` first, then the five `Microsoft.` files. Uninstall nothing | A photo of the list |
 
 ## Install (APPX errors)

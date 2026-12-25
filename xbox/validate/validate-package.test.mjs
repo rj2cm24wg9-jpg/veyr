@@ -803,3 +803,28 @@ test("no message ever advises uninstalling", () => {
   const texts = [...SEND.map(([, t]) => t), ...checkShip(holding()).map((r) => r.send), ...checkShip(holding("a.zip")).map((r) => r.send)];
   for (const text of texts) assert.doesNotMatch(text.replace(/(do not|never) uninstall( anything)?/gi, ""), /uninstall/i, text);
 });
+
+test("two versions, or two copies, of the game in one folder are named, with one next step", () => {
+  for (const second of ["Veyrmarch_0.1.8.0_x64.msix", "Veyrmarch_0.1.7.0_x64 (1).msix", "Veyrmarch_0.1.7.0_x64/Veyrmarch_0.1.7.0_x64.msix"]) {
+    const dir = ship();
+    mkdirSync(join(dir, second, ".."), { recursive: true });
+    copyFileSync(join(dir, APPX), join(dir, second));
+    const results = checkShip(dir);
+    assert.equal(results.length, 1, second);
+    assert.ok(results[0].note.includes(APPX) && results[0].note.includes(second), results[0].note);
+    assert.match(results[0].send, /new empty folder, unzip only the newest zip/);
+    assert.doesNotMatch(results[0].send, /delete|uninstall/i);
+    assert.match(faults(results), /exactly one Veyrmarch/);
+  }
+});
+test("a download one folder down still passes, and says where to look", () => {
+  const dir = ship(), inner = join(dir, "Veyrmarch-Xbox-0.1.7.0");
+  mkdirSync(inner);
+  for (const f of [APPX, CER, ...DEPS.map((d) => `${d}.appx`)]) renameSync(join(dir, f), join(inner, f));
+  const results = checkShip(dir);
+  assert.equal(faults(results), "");
+  const where = results.find((r) => /folder inside this one/.test(r.name));
+  assert.equal(where.warn, true);
+  assert.match(where.note, /^Veyrmarch-Xbox-0\.1\.7\.0\/\. Next: in Device Portal/);
+  assert.ok(!checkShip(ship()).some((r) => /folder inside/.test(r.name)));
+});

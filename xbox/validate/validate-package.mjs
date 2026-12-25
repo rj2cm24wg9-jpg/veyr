@@ -207,6 +207,14 @@ function noPackage(there) {
   return { name: "exactly one Veyrmarch package", ok: false, note, send: `${next} If it still fails, Send: this whole output and the names of the files in the folder.` };
 }
 
+/** Two downloads in one place: say which files, so the wrong one is not picked. */
+function twoPackages(games) {
+  return {
+    name: "exactly one Veyrmarch package", ok: false, note: `${games.length} game packages here: ${games.slice(0, 4).join(", ")}`,
+    send: "Next: do not install from this folder. Make a new empty folder, unzip only the newest zip into it, and run this again with that folder. If it still fails, Send: this whole output and the names of the zips you downloaded.",
+  };
+}
+
 export function checkShip(dir, options) {
   const results = [];
   if (existsSync(dir) && statSync(dir).isFile()) {
@@ -215,7 +223,12 @@ export function checkShip(dir, options) {
   try {
     const there = files(dir).map((f) => f.slice(dir.length + 1).replaceAll("\\", "/")).filter((f) => !LITTER.test(f));
     if (!there.some((f) => /\.msix(bundle)?$/i.test(f))) return sendFor([noPackage(there)]);
+    const games = there.filter((f) => /(^|\/)veyrmarch[^/]*\.msix$/i.test(f)).sort();
+    if (games.length > 1) return sendFor([twoPackages(games)]);
     shipChecks(dir, results, options);
+    // a zip unzipped twice leaves the files a folder down, where Device Portal's file picker will not show them at first
+    const folders = [...new Set(there.filter((f) => /\.(msix|appx|cer)$/i.test(f) && f.includes("/")).map((f) => f.slice(0, f.lastIndexOf("/") + 1)))];
+    if (folders.length) results.push({ name: "some of the download is in a folder inside this one", ok: true, warn: true, note: `${folders.slice(0, 3).join(", ")}. Next: in Device Portal's Add, open that folder to pick the files` });
     // extra files do no harm on their own, but are not to be picked in Device Portal
     const odd = there.filter((f) => !BELONGS.test(f) && !/\.(msix|appx)bundle$/i.test(f));
     if (odd.length) results.push({ name: "files here that are not part of the download", ok: true, warn: true, note: `${odd.slice(0, 5).join(", ")}${odd.length > 5 ? ` and ${odd.length - 5} more` : ""}. Next: leave them out of Device Portal's Add` });

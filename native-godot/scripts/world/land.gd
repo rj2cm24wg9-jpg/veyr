@@ -57,8 +57,8 @@ func go(to: String) -> void:
 		scene = _maker.taken(StringName(to))
 		data = scene.data
 		root.add_child(scene)
-		if not scene.is_settled:
-			await scene.settled
+		# behind the curtain nobody sees one long frame
+		scene.settle_now()
 	travelling = false
 	arrived.emit(to)
 

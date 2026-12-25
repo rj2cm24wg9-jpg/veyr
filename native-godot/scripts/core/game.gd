@@ -104,10 +104,17 @@ func beat() -> void:
 
 ## Asks the realm. {"error": words the player reads} when it says no.
 func ask(rule: String, args: Dictionary = {}) -> Dictionary:
-	if realm == null:
-		return await carrier.call(rule, args) if carrier.is_valid() else {"error": "No journey is open"}
-	var r := realm.ask(hero if hero else player, rule, args)
-	sync()
+	var r: Dictionary
+	if realm:
+		r = realm.ask(hero if hero else player, rule, args)
+		sync()
+	elif carrier.is_valid():
+		r = await carrier.call(rule, args)
+	else:
+		return {"error": "No journey is open"}
+	if rule == "member_flag" and r.has("flags"):
+		member_flags = r["flags"].duplicate()
+		changed.emit(&"flags")
 	return r
 
 

@@ -108,10 +108,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          # web/src: the sound tests compare with the browser game's own tables
+          # web: the sound tests compare with the browser game's own tables
           sparse-checkout: |
             native-godot
             web/src
+            web/public/audio
       - name: editor
         run: |
           curl -sSfL -o godot.zip https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip

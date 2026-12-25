@@ -1,9 +1,12 @@
+import { kingArmsIconLabel } from "./kingArmsIconLabel";
+
 const line = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round", strokeLinecap: "round" } as const;
 
 /** The Crownbreaker Axe: grave iron on the king's own bone, his marrow veined through it, his crown split over the eye. */
 export function CrownbreakerArt() {
   return (
     <g {...line}>
+      <title>{kingArmsIconLabel("crownbreaker")}</title>
       <path d="M32 16 L10 38" strokeWidth={6.6} />
       <path d="M32 16 L10 38" stroke="#e2d4b2" strokeWidth={3.8} />
       <path d="M20.6 27.4 L13.4 34.6" stroke="#5a3a32" strokeWidth={4.4} strokeLinecap="butt" />

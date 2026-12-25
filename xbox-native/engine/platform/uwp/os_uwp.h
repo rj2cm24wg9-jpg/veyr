@@ -11,8 +11,6 @@
 #include "drivers/xaudio2/audio_driver_xaudio2.h"
 #endif
 
-class RenderingDevice;
-
 class OS_UWP : public OS {
 	const VeyrHost *host = nullptr;
 	MainLoop *main_loop = nullptr;
@@ -42,7 +40,7 @@ public:
 	const VeyrHost *get_host() const { return host; }
 	JoypadUWP *get_joypad() const { return joypad; }
 	void want_close() { close_wanted = true; }
-	void suspend(RenderingDevice *p_rendering_device); // Returns when the app is in use again.
+	void suspend(); // Returns when the app is in use again.
 	void run();
 
 	virtual Vector<String> get_video_adapter_driver_info() const override { return Vector<String>(); }

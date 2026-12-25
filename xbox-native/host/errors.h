@@ -15,7 +15,8 @@ inline std::vector<std::string> errors_in(const std::vector<std::string> &p_log,
 			continue;
 		}
 		const std::string text = line.substr(at + 2);
-		if (text.rfind("WARNING:", 0) == 0 || text.rfind(" ", 0) == 0) { // The second: where in the source it was.
+		// Not where in the source it was, and not the reason in the end, which has a place of its own in the report.
+		if (text.rfind("WARNING:", 0) == 0 || text.rfind(" ", 0) == 0 || text.rfind("Cannot go on:", 0) == 0) {
 			continue;
 		}
 		bool known = false;

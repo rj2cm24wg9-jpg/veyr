@@ -2,7 +2,7 @@ class_name QuestPlaces
 extends Node3D
 ## What the quests send people to look at, on the live map's own spots: Penn's hives, the first hearth stone, the timber
 ## patch on the Kingsbridge, the ruined shrine and the goblins' camp on stilts. Rocks, skeps, the camp's fire and its hides
-## are models (art/ASSETS.md); the bridge, the huts and the posts are built here, for want of a model that fits.
+## are models (data/models.json); the bridge, the huts and the posts are built here, for want of a model that fits.
 
 const HIVES := Vector2(21.8, -13.6)
 const HEARTH := Vector2(-34, 62)

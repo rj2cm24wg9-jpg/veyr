@@ -233,10 +233,27 @@ is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/conve
 
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence; draws the code that carries a player key from a television to a phone.
 
-## Godot game (`native-godot/art/`)
+## 3D models in the native Godot game
 
-Full list, with sources and changes: `native-godot/art/ASSETS.md`.
+Every model, its maker, licence, source and changes: `native-godot/data/models.json`. `Models.credits()` gives the same lines; the game shows them, shortened, under Controls.
 
-- Models created with Meshy – CC BY 4.0 License; thinned, recoloured, rigged and given baked clips in Blender for Veyrmarch: `people/tanic`, `people/penn`, `people/corrin`, `people/edda` (and `wife_coat`), `people/wren`, `places/fire`, `places/hide`. Basis: `Docs/art/evidence/meshy-licence-decision-2026-12-11.md`.
-- Mint (mint.gg) – CC0 1.0: `people/mabry`, `people/mara`, `people/bramble`, `people/sera`.
-- Poly Haven, namaqualand_boulder_03 (Greg Zaal, Rico Cilliers) – CC0 1.0: `places/stone`.
+Model created with Meshy – CC BY 4.0 License
+
+- `native-godot/art/gather/over_prop_limb_a.glb`: Moss Covered Fallen Log, Meshy Community. Changes: 3,543 to 1,400 triangles, scaled to 2.1 m, pictures 2048 to 1024 px. Basis: owner's library-plus-Terms policy decision of 11 Dec 2026, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author: unknown.
+- `native-godot/art/people/tanic.glb`: Tanic, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/penn.glb`: The Weary Peasant, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/corrin.glb`: The Jovial Craftsman, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/edda.glb`: Village Maiden, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/wren.glb`: Forest Apprentice, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/fire.glb`: Fire Pit, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/hide.glb`: Common Dwelling Tent, Meshy library (author unknown). Changed for Veyrmarch.
+
+Not required by the licence (CC0 1.0); credited anyway:
+
+- `native-godot/art/gather/over_rock_flint_a.glb`: [Rock 09](https://polyhaven.com/a/rock_09) by Jenelle van Heerden, Poly Haven.
+- `native-godot/art/gather/over_plant_nettle_a.glb`: [Nettle Plant](https://polyhaven.com/a/nettle_plant) by Rob Tuytel and Rico Cilliers, Poly Haven.
+- `native-godot/art/people/mabry.glb`: Medieval Peasant Woman by Mint.
+- `native-godot/art/people/mara.glb`: Female Welder by Mint.
+- `native-godot/art/people/bramble.glb`: Medieval Town Guard by Mint.
+- `native-godot/art/people/sera.glb`: Elf Archer Character by Mint.
+- `native-godot/art/places/stone.glb`: Namaqualand Boulder 03 by Greg Zaal and Rico Cilliers, Poly Haven.

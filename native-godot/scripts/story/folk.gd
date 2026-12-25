@@ -1,15 +1,13 @@
 class_name Folk
 extends Node3D
 ## The body of one of Hearthfen's people: a sculpt with a skeleton, that stands, looks about, walks and talks. Made by
-## tools/people from the models named in art/ASSETS.md. It faces -Z, its feet at the origin.
+## tools/people from the models named in data/models.json. It faces -Z, its feet at the origin.
 
 const TALL := 1.72 ## how tall every body is made
 const STRIDE := 1.34 ## how fast the walk goes at that height, in metres a second
 const SEEN := 95.0
 const STILL := 45.0 ## past this nobody sees them breathe
 const BLEND := 0.3
-## Owed to the makers of the models, and shown under Controls.
-const CREDIT := "Made with\nTanic, Penn, Corrin, Edda, Wren, the miner's wife and the camp's fire and hides: models created with Meshy (meshy.ai), CC BY 4.0, changed for this game. Mara, Mabry, Captain Bramble and Sera: Mint (mint.gg), CC0. Rocks: Poly Haven, CC0."
 
 var state := ""
 

@@ -1,5 +1,5 @@
 """Makes the things that stand about in the quest places out of existing models: fewer triangles, metres, the foot of the thing at the
-origin, colours brought into the game's dusk. Sources and licences: native-godot/art/ASSETS.md.
+origin, colours brought into the game's dusk. Sources and licences: native-godot/data/models.json.
 
 blender --background --python places.py -- <dir of source models> <out dir>
 Sources: fire_pit.glb, tent.glb, over_rock_boulder_namaqualand3_lod1.glb and over_prop_honeyshelf_a.glb, their geometry uncompressed;

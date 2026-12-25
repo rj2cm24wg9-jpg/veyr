@@ -35,12 +35,15 @@ Tests (need `openssl`): `node --test xbox/validate/validate-package.test.mjs`
 | --- | --- |
 | Identity | `Veyrmarch.Shell`, publisher `CN=Veyrmarch` (change either and the console installs a second app, without the saves), four-part version |
 | Architecture | x64; `Windows.Universal` or `Windows.Xbox` |
-| Capabilities | `internetClient` only: no restricted (`rescap`) or device capability |
+| Capabilities | `internetClient` only: no restricted (`rescap`) or device capability. `--source xbox/Veyrmarch` also looks for shell calls that would need more |
+| Console system | Asks for exactly `10.0.17763.0`, as 0.1.6.0 does; the program it starts is in the package |
+| Dependency fit | Each is from the publisher the app asks for, and installs on every console the app does |
 | Contents | `Veyrmarch.exe`, `resources.pri`, both bridge scripts, real PNGs (not LFS pointers) |
 | Damage | Every file in every package unpacks and matches its checksum and length |
 | Dependencies | No other package in the folder; exactly the five expected ones are declared; every one is in the folder, x64 or neutral, at least `MinVersion` |
 | Secrets | No `.pfx`, `.key`, `.pem`, `.snk` or `.env`; no service key, secret key, signed token or private key in any file of the app (8-bit and UTF-16) |
-| Certificate | One `.cer`, subject equal to the publisher, for code signing, in date, the same one found in the package's signature |
+| Certificate window | Started and not expired; under 90 days left is a `note` (no timestamp, so an expired build may stop installing) |
+| Certificate | One `.cer`, subject equal to the publisher, for code signing, the same one found in the package's signature |
 
 **Not checked:** the signature's hashes (CI's `signtool verify` does that) or anything that needs a console.
 

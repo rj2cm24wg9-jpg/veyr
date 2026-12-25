@@ -1,6 +1,7 @@
 // Checks an Xbox Developer Mode package before (and just after) it goes on a console. No dependencies.
 //   node xbox/validate/validate-package.mjs <download folder, unzipped>     the package, and whether it updates the installed one
 //   node xbox/validate/validate-package.mjs --report renderer.json          what the console itself reported after launch
+//   node xbox/validate/validate-package.mjs --source xbox/Veyrmarch          does the shell call anything its capabilities do not cover
 //   node xbox/validate/validate-package.mjs --describe <download folder>    the record to keep in installed.json once it is on
 // Options: --same-cert (a changed certificate fails), --version 0.1.N.0 (the version the report must come from).
 // It does not check the signature cryptographically (signtool does that in CI) and it cannot make an app a Game:
@@ -23,6 +24,8 @@ export const plain = (text) => {
 
 export const EXPECT = {
   name: "Veyrmarch.Shell", publisher: "CN=Veyrmarch", capabilities: ["internetClient"],
+  /** what 0.1.6.0 asks of the console; WinUI 2.8 needs no less, and more could shut a console out */
+  minOs: "10.0.17763.0", warnDays: 90,
   dependencies: ["Microsoft.NET.Native.Framework.2.2", "Microsoft.NET.Native.Runtime.2.2", "Microsoft.UI.Xaml.2.8", "Microsoft.VCLibs.140.00", "Microsoft.VCLibs.140.00.UWPDesktop"],
 };
 const thumbprint = (cert) => cert.fingerprint.replaceAll(":", "").toLowerCase();
@@ -89,6 +92,7 @@ export function manifest(xml) {
     identity: all("Identity")[0] ?? {},
     families: all("TargetDeviceFamily"),
     dependencies: all("PackageDependency"),
+    applications: all("Application"),
     capabilities: [...block.matchAll(/<([\w:]+)\s+Name="([^"]*)"/g)].map((m) => (m[1] === "Capability" ? m[2] : `${m[1]} ${m[2]}`)),
   };
 }
@@ -112,6 +116,7 @@ const SEND = [
   [/running as a Game/, `${REPORT} Also a photo of Veyrmarch's app type in Dev Home (View details).`],
   [/graphics chip/, `${REPORT} Also say whether the same place is smooth in the console's Edge browser.`],
   [/Xbox mode/, `${REPORT} Also a photo of the title screen.`],
+  [/certificate has/, `${BUILD} Also the date shown on the console and on the machine you ran this on.`],
   [/installed app|installed one|thumbprint/, KEEP],
   [/opens$|unpacks|exactly one Veyrmarch|public certificate|certificate can be read|folder can be read/, DOWNLOAD],
   [/./, BUILD],
@@ -140,7 +145,7 @@ export function checkShip(dir, options) {
   return sendFor(results);
 }
 
-function shipChecks(dir, results, { installed = null, sameCert = false } = {}) {
+function shipChecks(dir, results, { installed = null, sameCert = false, now = new Date() } = {}) {
   const check = (name, ok, note = "") => { results.push({ name, ok: !!ok, note }); return !!ok; };
   const all = files(dir);
   const packages = [];
@@ -165,11 +170,22 @@ function shipChecks(dir, results, { installed = null, sameCert = false } = {}) {
   const pngs = app.entries.filter((e) => /^Assets\/.*\.png$/i.test(e.name));
   check("pictures are real PNGs, not LFS pointers", pngs.length >= 5 && pngs.every((e) => e.data().subarray(1, 4).toString() === "PNG"), `${pngs.length} pictures`);
 
+  const onXbox = (f) => /^Windows\.(Universal|Xbox)$/.test(f.Name);
+  const min = app.families.find(onXbox)?.MinVersion ?? "";
+  const tested = app.families.find(onXbox)?.MaxVersionTested ?? "";
+  check(`asks no newer or older console system than ${EXPECT.minOs}`, min === EXPECT.minOs && versionAtLeast(tested, min), `MinVersion ${min || "none"}, tested to ${tested || "none"}`);
+  const start = app.applications.map((a) => a.Executable);
+  check("starts a program that is in the package", start.length === 1 && names.includes(start[0]), start.join(", ") || "none");
+
   const needs = app.dependencies.map((d) => d.Name).sort();
   check("declares the five expected dependencies", needs.join() === [...EXPECT.dependencies].sort().join(), needs.join(", ") || "none");
   for (const d of app.dependencies) {
     const hit = packages.find((p) => p.identity.Name === d.Name && /^(x64|neutral)$/i.test(p.identity.ProcessorArchitecture ?? "neutral") && versionAtLeast(p.identity.Version, d.MinVersion));
     check(`dependency ${d.Name} >= ${d.MinVersion} is in the folder, x64`, hit, hit ? basename(hit.path) : "missing, too old, or wrong architecture");
+    if (!hit) continue;
+    check(`dependency ${d.Name} is from the publisher the app asks for`, !d.Publisher || hit.identity.Publisher === d.Publisher, hit.identity.Publisher);
+    const family = hit.families.find((f) => onXbox(f) && versionAtLeast(min, f.MinVersion));
+    check(`dependency ${d.Name} installs on the same consoles`, family, hit.families.map((f) => `${f.Name} ${f.MinVersion ?? ""}`).join(", ") || "no device family");
   }
 
   const extra = packages.filter((p) => p !== app && !EXPECT.dependencies.includes(p.identity.Name));
@@ -194,13 +210,46 @@ function shipChecks(dir, results, { installed = null, sameCert = false } = {}) {
       const cert = new X509Certificate(readFileSync(cers[0]));
       check("certificate subject matches the publisher", cert.subject === id.Publisher, cert.subject);
       check("certificate is for code signing", cert.keyUsage?.includes(CODE_SIGNING));
-      check("certificate is in date", new Date(cert.validFrom) <= new Date() && new Date() < new Date(cert.validTo), cert.validTo);
+      const days = Math.floor((new Date(cert.validTo) - now) / 86_400_000);
+      check("certificate has started", new Date(cert.validFrom) <= now, `from ${cert.validFrom}`);
+      const inDate = check("certificate has not expired", new Date(cert.validTo) > now, `${days} days left, to ${cert.validTo}`);
+      // the package has no timestamp: once the certificate is out of date it may no longer install
+      if (inDate && days < EXPECT.warnDays) Object.assign(results.at(-1), { warn: true });
       check("certificate is the one that signed the package", sig && sig.data().includes(cert.raw));
       if (installed) checkUpdate(results, id, thumbprint(cert), installed, sameCert);
     } catch (e) {
       check("certificate can be read", false, e.message);
     }
   }
+}
+
+/** Calls that fail at run time without the capability named, in the shell's own source. */
+const GATED = [
+  [/\b(MediaCapture|AudioGraph)\b/, "microphone"],
+  [/\bGeolocator\b/, "location"],
+  [/\b(StreamSocketListener|DatagramSocket)\b/, "privateNetworkClientServer"],
+  [/\bKnownFolders\.PicturesLibrary\b/, "picturesLibrary"],
+  [/\bKnownFolders\.(MusicLibrary|VideosLibrary)\b/, "musicLibrary or videosLibrary"],
+  [/\bKnownFolders\.RemovableDevices\b/, "removableStorage"],
+  [/\bWindows\.Devices\.Bluetooth\b/, "bluetooth"],
+];
+
+/** The source tree, not the package: compiled .NET does not keep these names in a readable way. */
+export function checkSource(dir) {
+  const results = [];
+  try {
+    const all = files(dir);
+    const path = all.find((f) => basename(f) === "Package.appxmanifest");
+    const code = all.filter((f) => /\.cs$/i.test(f) && !/[\\/](bin|obj)[\\/]/.test(f)).map((f) => readFileSync(f, "utf8")).join("\n");
+    if (!path || !code) throw new Error("no Package.appxmanifest with .cs files there");
+    const declared = manifest(readFileSync(path, "utf8")).capabilities;
+    results.push({ name: "declared capabilities are internetClient only", ok: declared.join() === EXPECT.capabilities.join(), note: declared.join(", ") || "none" });
+    const missing = GATED.filter(([re, cap]) => re.test(code) && !declared.includes(cap)).map(([, cap]) => cap);
+    results.push({ name: "no call needs a capability that is not declared", ok: !missing.length, note: missing.join(", ") });
+  } catch (e) {
+    results.push({ name: "the source folder can be read", ok: false, note: e.message });
+  }
+  return sendFor(results);
 }
 
 /** Will it go over the installed app and keep its saves? Name and publisher decide that; an older version is refused. */
@@ -261,10 +310,10 @@ function cli() {
     if (i < 0) return undefined;
     return hasValue ? args.splice(i, 2)[1] ?? "" : (args.splice(i, 1), true);
   };
-  const report = take("--report", true), about = take("--describe", true), version = take("--version", true), sameCert = !!take("--same-cert", false);
+  const source = take("--source", true), report = take("--report", true), about = take("--describe", true), version = take("--version", true), sameCert = !!take("--same-cert", false);
   const dir = args[0]?.replace(/[\\/]+$/, "");
-  if (!(report || about || dir) || version === "") {
-    console.error("usage: validate-package.mjs <download folder> [--same-cert] | --report renderer.json [--version v] | --describe <folder>");
+  if (!(source || report || about || dir) || version === "") {
+    console.error("usage: validate-package.mjs <download folder> [--same-cert] | --report renderer.json [--version v] | --source <shell folder> | --describe <folder>");
     process.exit(2);
   }
   if (about) {
@@ -277,7 +326,7 @@ function cli() {
     process.exit(0);
   }
   const installed = JSON.parse(readFileSync(new URL("./installed.json", import.meta.url), "utf8"));
-  const results = report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
+  const results = source ? checkSource(source) : report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
   for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${plain(r.name)}${r.note ? "  (" + plain(r.note) + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
   const bad = results.filter((r) => !r.ok).length;
   console.log(`${results.length - bad}/${results.length} checks passed`);

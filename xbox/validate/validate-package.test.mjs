@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { X509Certificate } from "node:crypto";
 import { join } from "node:path";
 import { test } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { checkReport, checkReportFile, checkShip, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
+import { checkReport, checkReportFile, checkShip, checkSource, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
 
 /** A zip, stored or deflated, plain or with a zip64 directory as makeappx writes. */
 function zip(entries, zip64 = false, deflate = false) {
@@ -44,8 +45,8 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj
 const cer = readFileSync(join(root, "v.cer"));
 const DEPS = EXPECT.dependencies;
 const needs = (names) => names.map((d) => `<PackageDependency Name="${d}" MinVersion="14.0.30000.0" />`).join("");
-const xml = ({ name = "Veyrmarch.Shell", arch = "x64", version = "0.1.7.0", caps = '<Capability Name="internetClient" />', deps = needs(DEPS) } = {}) =>
-  `<Package><Identity Name="${name}" Publisher="CN=Veyrmarch" Version="${version}" ProcessorArchitecture="${arch}" /><Dependencies><TargetDeviceFamily Name="Windows.Universal" />${deps}</Dependencies><!-- <Capability Name="no" /> --><Capabilities>${caps}</Capabilities></Package>`;
+const xml = ({ name = "Veyrmarch.Shell", arch = "x64", version = "0.1.7.0", caps = '<Capability Name="internetClient" />', deps = needs(DEPS), family = "Windows.Universal", min = "10.0.17763.0", exe = "Veyrmarch.exe" } = {}) =>
+  `<Package><Identity Name="${name}" Publisher="CN=Veyrmarch" Version="${version}" ProcessorArchitecture="${arch}" /><Dependencies><TargetDeviceFamily Name="${family}" MinVersion="${min}" MaxVersionTested="10.0.22621.0" />${deps}</Dependencies><!-- <Capability Name="no" /> --><Capabilities>${caps}</Capabilities><Applications><Application Id="App" Executable="${exe}" /></Applications></Package>`;
 
 let n = 0;
 function ship({ app = {}, extra = {}, dep = "14.0.33519.0", loose = {}, deflate = false } = {}) {
@@ -258,4 +259,38 @@ test("hostile input to every mode ends in a readable verdict", () => {
     assert.doesNotMatch(out.stdout, /^ok\s+all good/m, "a file cannot write its own lines");
   }
   assert.equal(plain("a\nb\u001b" + "c".repeat(400)).length, 303);
+});
+
+test("a console system that is too new or old, or a missing program, is refused", () => {
+  for (const min of ["10.0.19041.0", "10.0.10240.0"]) assert.match(faults(checkShip(ship({ app: { min } }))), /console system than/);
+  assert.match(faults(checkShip(ship({ app: { family: "Windows.Desktop" } }))), /targets Windows.*console system/);
+  assert.match(faults(checkShip(ship({ app: { exe: "Gone.exe" } }))), /starts a program/);
+});
+test("a dependency from another publisher, or one the console cannot take", () => {
+  const asked = needs(DEPS).replace(`Name="${DEPS[0]}"`, `Name="${DEPS[0]}" Publisher="CN=Someone Else"`);
+  assert.match(faults(checkShip(ship({ app: { deps: asked } }))), /publisher the app asks for/);
+  for (const over of [{ family: "Windows.Desktop" }, { min: "10.0.19041.0" }]) {
+    const dir = ship();
+    writeFileSync(join(dir, `${DEPS[1]}.appx`), zip({ "AppxManifest.xml": xml({ name: DEPS[1], version: "99.0.0.0", deps: "", ...over }) }));
+    assert.match(faults(checkShip(dir)), /installs on the same consoles/);
+  }
+});
+test("the certificate's window: noted near the end, refused outside it", () => {
+  const dir = ship(), end = new Date(new X509Certificate(cer).validTo).getTime(), day = 86_400_000;
+  const at = (t) => checkShip(dir, { now: new Date(t) });
+  const expiry = (r) => r.find((x) => x.name === "certificate has not expired");
+  // the throwaway certificate lasts 30 days, inside the 90 that draw a note
+  assert.deepEqual([expiry(at(Date.now())).ok, expiry(at(Date.now())).warn], [true, true]);
+  assert.equal(expiry(at(end - 200 * day)).warn, undefined);
+  assert.match(faults(at(end + day)), /has not expired/);
+  assert.match(faults(at(Date.now() - 2 * day)), /has started/);
+});
+test("the shell's source may not call what its capabilities do not cover", () => {
+  const dir = mkdtempSync(join(root, "source-"));
+  writeFileSync(join(dir, "Package.appxmanifest"), xml());
+  writeFileSync(join(dir, "Page.cs"), "using Windows.Gaming.Input;");
+  assert.equal(faults(checkSource(dir)), "");
+  writeFileSync(join(dir, "Page.cs"), "new MediaCapture(); new Geolocator();");
+  assert.match(checkSource(dir).find((r) => !r.ok).note, /microphone, location/);
+  assert.match(faults(checkSource(join(dir, "nowhere"))), /can be read/);
 });

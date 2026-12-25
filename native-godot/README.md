@@ -136,7 +136,13 @@ of rock, took at most 17 ms on a 2.3 GHz server core with no GPU. If that hitche
 3. Put it in `native-godot/art/`. Godot imports it on opening, or with `--headless --import`. Suffixes on object names make
    colliders (`-col`, `-convcol`), and simpler distance meshes are made on import.
 4. Replace the matching piece in `kit.gd` or `hearthfen.gd`. The colliders are separate boxes, so play does not change.
-5. The files the web game ships are meshopt or KTX2 compressed for browsers. Start from the Blender source or the original
+5. Add its row to `data/models.json` in the same commit: file, name, maker, licence, source, changes, kind, triangles, where
+   it is used, lane. `tests/models` fails on a model with no row, a licence that may not be used, too many triangles, a pivot
+   off the ground, or a picture over 2048 pixels or not compressed for the graphics card. An import with no window leaves
+   pictures uncompressed: set `compress/mode=2` in each picture's `.import` file (and `compress/normal_map=1` for a normal
+   map), and import again. A file with many shapes has the kind `set`; shapes from several makers go in `parts`. `Models.credits()`
+   gives the lines for a credits page; no page shows them yet, and one has to before a build is given to anyone. `tools/models/gather.py` is a worked example of step 2.
+6. The files the web game ships are meshopt or KTX2 compressed for browsers. Start from the Blender source or the original
    `.glb`, not from those.
 
 ## Where it can go

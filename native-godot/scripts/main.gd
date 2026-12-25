@@ -71,12 +71,12 @@ func _ready() -> void:
 	else:
 		restore(kept)
 	world.wilds.focus = player
-	_make_systems()
 	coop = Coop.new()
 	coop.main = self
 	add_child(coop)
 	story = Story.make(self)
 	add_child(story)
+	_make_systems()
 	_call_foes()
 	Net.said.connect(hud.say.bind(6.0))
 	Net.heard.connect(hud.told)

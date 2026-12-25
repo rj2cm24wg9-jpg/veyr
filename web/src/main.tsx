@@ -4,6 +4,7 @@ import App from "./App";
 import { applyFlags } from "./ui/flags";
 import { applyHudText } from "./ui/hudText";
 import { applyPlatform } from "./input/platform";
+import { keepStorage } from "./net/keep-storage";
 import "@fontsource/cinzel/latin-500.css";
 import "@fontsource/cinzel/latin-700.css";
 import "@fontsource/alegreya-sans/latin-400.css";
@@ -37,6 +38,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   });
 }
 
+keepStorage();
 applyFlags();
 applyHudText();
 applyPlatform();

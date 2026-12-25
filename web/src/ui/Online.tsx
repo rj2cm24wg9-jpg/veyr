@@ -4,6 +4,7 @@ import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
+import { KeyLink } from "./KeyLink";
 import { KeyQr } from "./KeyQr";
 import { onlineStatusLabel } from "./onlineStatusLabel";
 
@@ -644,7 +645,7 @@ export function PlayerKey() {
     };
   }, []);
   if (!realm) return null;
-  const switchTo = async (k: string) => {
+  const switchTo = async (k: string): Promise<boolean> => {
     try {
       await realm.useDeviceKey(k);
       setKey(realm.deviceKey);
@@ -653,9 +654,18 @@ export function PlayerKey() {
       scannedKey = "";
       setConfirm(false);
       setMsg("This device now plays as that key. Your previous key is kept here: Switch back undoes this.");
+      return true;
     } catch (e) {
       setMsg(errText(e));
+      return false;
     }
+  };
+  /** Said before another device's key replaces this one: nothing, unless something would be left behind. */
+  const leavingBehind = async () => {
+    if (!key) return "";
+    const p = await realm.profile().catch(() => null);
+    if (p && !p.characters.length && !p.worlds.length) return "";
+    return "This device already has a player of its own. It is kept: Switch back in Settings returns to it.";
   };
   const tryUse = async () => {
     if (paste.trim() === key) return setMsg("That is already this device's key.");
@@ -710,6 +720,7 @@ export function PlayerKey() {
         )}
       </div>
       {msg && <p>{msg}</p>}
+      <KeyLink realm={realm} has={leavingBehind} use={switchTo} />
     </div>
   );
 }

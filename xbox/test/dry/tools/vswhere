@@ -1,0 +1,5 @@
+#!/bin/sh
+case "$*" in
+  *installationVersion*) [ "$FAULT" = vs ] && echo 18.1.2.3 || echo 17.14.37930.15 ;;
+  *) echo "$PWD/pf/vs" ;;
+esac

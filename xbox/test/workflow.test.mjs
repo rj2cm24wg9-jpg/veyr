@@ -1,6 +1,6 @@
 // Rules of .github/workflows/xbox.yml that decide which package people are offered. Read as text: no YAML reader is installed here.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { START, explain } from "../tools/explain.mjs";
 
@@ -12,7 +12,7 @@ const offer = at("name: Veyrmarch-Xbox-");
 
 test("the package waits for the controller and tool tests", () => assert.match(job, /^    needs: bridge$/m));
 test("a package is offered only after every check, and nothing after it can turn the run red", () => {
-  assert.match(steps[offer], /if: success\(\) && github\.event_name != 'pull_request'/);
+  assert.match(steps[offer], /if: success\(\) && env\.MAKE == 'package' && github\.event_name != 'pull_request'/);
   assert.match(steps[offer], /if-no-files-found: error/);
   for (const s of ["name: what is inside", "prove.ps1 -Step start", "prove.ps1 -Step update", "check.mjs ship"]) assert.ok(at(s) >= 0 && at(s) < offer, s);
   for (const s of steps.slice(offer + 1)) assert.match(s, /if: failure\(\)|continue-on-error: true/);
@@ -46,13 +46,33 @@ test("nothing is taken from a cache, a secret, or an action that can change unde
 test("every step that can stop the package has a name and a place to start, and no check fails with a bare throw", () => {
   const ids = [...job.matchAll(/^        id: (\w+)$/gm)].map((m) => m[1]);
   assert.deepEqual(ids.sort(), Object.keys(START).sort());
-  for (const s of steps.slice(0, offer).filter((s) => /\brun: /.test(s))) assert.match(s, /^        id: /m, s.split("\n")[0]);
+  for (const s of steps.slice(0, offer).filter((s) => /\brun: /.test(s) && !/if: env\.MAKE != 'package'/.test(s))) assert.match(s, /^        id: /m, s.split("\n")[0]);
   assert.doesNotMatch(yml, /\bthrow\b/);
-  assert.doesNotMatch(readFileSync(new URL("../tools/prove.ps1", import.meta.url), "utf8"), /\bthrow '|\bthrow "/);
+  for (const [f, s] of Object.entries(scripts)) if (f !== "say.ps1") assert.doesNotMatch(s, /^[^#\n]*\bthrow\b/m, f);
   assert.match(steps[at("explain.mjs")], /if: failure\(\)/);
 });
+const scripts = Object.fromEntries(readdirSync(new URL("../tools/", import.meta.url)).filter((f) => f.endsWith(".ps1")).map((f) => [f, readFileSync(new URL(`../tools/${f}`, import.meta.url), "utf8")]));
+test("no package is made unless run.json says so, and everything is rehearsed before the build", () => {
+  assert.match(JSON.parse(readFileSync(new URL("../run.json", import.meta.url), "utf8")).make, /^(preflight|package)$/);
+  const build = steps.findIndex((s) => /^        id: build$/m.test(s));
+  for (const s of ["id: rehearse", "preflight.ps1 -Install", "toolchain.mjs before"]) assert.ok(at(s) > 0 && at(s) < build, s);
+  for (const s of steps.slice(build, offer + 1).filter((s) => /^        id: /m.test(s))) assert.match(s, /^        if: .*env\.MAKE == 'package'/m, s.split("\n")[0]);
+  assert.ok(steps.slice(build, offer).filter((s) => /\brun: /.test(s)).every((s) => /^        id: /m.test(s)));
+});
+test("one place signs, its key cannot be exported or left behind, and ship appears only when finished", () => {
+  const all = yml + Object.values(scripts).join("\n");
+  assert.equal(all.match(/New-SelfSignedCertificate -/g).length, 1);
+  assert.match(scripts["package.ps1"], /-KeyExportPolicy NonExportable[^]*finally \{ if \(\$cert\) \{ Remove-Item [^\n]*-DeleteKey/);
+  assert.doesNotMatch(all, /Export-PfxCertificate|\.pfx['"]? *-|signtool[^\n]*\/f /);
+  const s = scripts["sign.ps1"];
+  assert.ok(s.indexOf("Set-Trust") < s.indexOf("Rename-Item $making ship") && s.indexOf("SHA256SUMS.txt") < s.indexOf("Rename-Item $making ship"));
+});
+test("the scripts are plain ASCII: Windows PowerShell 5.1 reads anything else wrongly", () => {
+  for (const [f, s] of Object.entries(scripts)) assert.match(s, /^[\x00-\x7F]*$/, f);
+  for (const s of steps.filter((s) => /shell: powershell/.test(s))) assert.doesNotMatch(s, />> \$env:GITHUB/, "5.1 writes UTF-16 there");
+});
 test("the tools used are the held SDK's, never the newest on the machine", () => {
-  const all = yml + readFileSync(new URL("../tools/prove.ps1", import.meta.url), "utf8");
+  const all = yml + Object.values(scripts).join("\n");
   assert.doesNotMatch(all, /Windows Kits/);
   assert.match(all, /\$env:KIT/);
 });

@@ -37,13 +37,21 @@ jobs:
     needs: bridge
     runs-on: windows-2022
     # more than the steps' own limits together: a step that hangs then fails by itself, and what it left is still uploaded
-    timeout-minutes: 60
+    timeout-minutes: 70
     defaults:
       run: { shell: pwsh }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
       - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2.0.0
+      # xbox/run.json: "preflight" stops before the build and makes no package, "package" goes all the way
+      - name: what to make
+        id: what
+        timeout-minutes: 1
+        run: |
+          $make = "$((Get-Content xbox/run.json -Raw | ConvertFrom-Json).make)"
+          if ($make -cnotin 'preflight', 'package') { . ./xbox/tools/say.ps1; Stop-Check 'make in xbox/run.json' 'preflight or package' "'$make'" 'Correct the file: xbox/FIRST-RUN.md.' }
+          "MAKE=$make" >> $env:GITHUB_ENV
       - name: version
         id: version
         timeout-minutes: 2
@@ -69,8 +77,25 @@ jobs:
           # before anything of theirs runs: the packages are the listed ones, by their contents
           node xbox/tools/nuget.mjs
           if ($LASTEXITCODE) { exit 1 }
+      # everything after the build is tried on a scrap package first, in the two PowerShells that will do it
+      - name: rehearse signing
+        id: rehearse
+        timeout-minutes: 3
+        run: ./xbox/tools/preflight.ps1
+      - name: rehearse the update and look at the install service
+        id: windows
+        timeout-minutes: 4
+        shell: powershell
+        run: .\xbox\tools\preflight.ps1 -Install
+      - name: preflight passed
+        if: env.MAKE != 'package'
+        timeout-minutes: 1
+        run: |
+          . ./xbox/tools/say.ps1
+          Add-Summary "## Preflight passed. No package was made: xbox/run.json says so.`n`nNot tried: the build, installing, starting and updating the real app. Next step: xbox/FIRST-RUN.md."
       - name: build
         id: build
+        if: env.MAKE == 'package'
         timeout-minutes: 15
         run: |
           msbuild xbox/Veyrmarch/Veyrmarch.csproj /p:Configuration=Release /p:Platform=x64 "/p:AppxPackageDir=$pwd\out\" /p:GenerateAppxPackageOnBuild=true /m /v:m | Tee-Object build.log
@@ -80,36 +105,12 @@ jobs:
       # A certificate made for this build and thrown away: no secret is stored. Updates are matched on the publisher's name.
       - name: sign
         id: sign
+        if: env.MAKE == 'package'
         timeout-minutes: 5
-        run: |
-          . ./xbox/tools/say.ps1
-          $pkg = Get-ChildItem out -Recurse -Include Veyrmarch*.msix, Veyrmarch*.appx | Where-Object FullName -NotMatch 'Dependencies' | Select-Object -First 1
-          if (-not $pkg) { Get-ChildItem out -Recurse | Select-Object FullName; Stop-Check 'a package was built' 'out\...\Veyrmarch*.msix' 'none: the files there are listed above' 'Read the build step for a packaging error.' }
-          $ship = New-Item -ItemType Directory ship -Force
-          $name = "Veyrmarch_${env:VERSION}_x64"
-          $msix = "$ship\$name.msix"
-          Copy-Item $pkg.FullName $msix
-          Get-ChildItem $pkg.Directory -Recurse -Include *.appx, *.msix | Where-Object FullName -Match 'Dependencies\\x64' | Copy-Item -Destination $ship
-          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Veyrmarch" -KeyUsage DigitalSignature -FriendlyName Veyrmarch -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(3) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
-          Export-Certificate -Cert $cert -FilePath "$ship\$name.cer" | Out-Null
-          & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint $msix
-          $signed = $LASTEXITCODE
-          # the private key has done its work: it leaves the machine's store here, signed or not, and is never written to a file
-          Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
-          if ($signed) { Stop-Check 'signing' 'signtool sign to end with 0' "$signed" 'Read signtool''s lines above this.' }
-          Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
-          Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-          & "$env:KIT\signtool.exe" verify /pa $msix
-          if ($LASTEXITCODE) { Stop-Check 'the signature holds' 'signtool verify to end with 0' "$LASTEXITCODE" 'Read signtool''s lines above this.' }
-          Copy-Item xbox/INSTALL.md "$ship\INSTALL.txt"
-          "MSIX=$msix" >> $env:GITHUB_ENV
-          # what to compare a copy with, once this run's download has expired
-          Get-ChildItem $ship | Get-FileHash | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
-          Move-Item SHA256SUMS.txt $ship
-          Get-Content "$ship\SHA256SUMS.txt"
-          Get-ChildItem $ship | Format-Table Name, Length
+        run: ./xbox/tools/sign.ps1
       - name: what is inside
         id: inside
+        if: env.MAKE == 'package'
         timeout-minutes: 5
         run: |
           . ./xbox/tools/say.ps1
@@ -151,12 +152,14 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: it installs, starts and opens the game on Windows
         id: start
+        if: env.MAKE == 'package'
         # the app package commands do not load in PowerShell 7
         timeout-minutes: 7
         shell: powershell
         run: .\xbox\tools\prove.ps1 -Step start
       - name: an update under another certificate keeps its files and starts
         id: update
+        if: env.MAKE == 'package'
         timeout-minutes: 7
         shell: powershell
         run: .\xbox\tools\prove.ps1 -Step update
@@ -174,6 +177,7 @@ jobs:
           retention-days: 90
       - name: what is offered is what was signed
         id: whole
+        if: env.MAKE == 'package'
         timeout-minutes: 2
         run: |
           node xbox/tools/check.mjs ship
@@ -182,12 +186,18 @@ jobs:
       # offered at all: anyone can open one. 90 days is GitHub's longest for a public repository; xbox/RELEASE.md says what is kept after.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: offered
-        if: success() && github.event_name != 'pull_request'
+        if: success() && env.MAKE == 'package' && github.event_name != 'pull_request'
         with:
           name: Veyrmarch-Xbox-${{ env.VERSION }}
           path: ship
           if-no-files-found: error
           retention-days: 90
+      # signed, but it failed a check: under a name that does not install by a double click or in the Device Portal's list
+      - name: mark a failed package
+        if: failure()
+        continue-on-error: true
+        timeout-minutes: 1
+        run: Get-ChildItem ship -Filter Veyrmarch_*.msix -ErrorAction SilentlyContinue | Rename-Item -NewName { "$($_.Name).failed" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure() && github.event_name != 'pull_request'
         with:
@@ -201,10 +211,16 @@ jobs:
         env: { STEPS: "${{ toJSON(steps) }}" }
         run: node xbox/tools/explain.mjs
       - name: the line for released.json
-        if: success() && github.event_name != 'pull_request'
+        if: success() && env.MAKE == 'package' && github.event_name != 'pull_request'
         continue-on-error: true
         timeout-minutes: 2
         run: |
           $line = node xbox/tools/check.mjs ship --record ${{ github.sha }} ${{ github.run_id }} ${{ steps.offered.outputs.artifact-digest }}
           if ($LASTEXITCODE) { exit 1 }
           @('If this package is handed out, add this to `xbox/released.json`:', '', '```json') + $line + '```' >> $env:GITHUB_STEP_SUMMARY
+      - name: take the app and the certificates off this machine
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: powershell
+        run: .\xbox\tools\prove.ps1 -Step clean

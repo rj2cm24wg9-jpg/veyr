@@ -1,0 +1,4 @@
+{
+  "make": "preflight",
+  "why": "The signing, install and update steps have not run on Windows in their present form. See xbox/FIRST-RUN.md before changing this to package."
+}

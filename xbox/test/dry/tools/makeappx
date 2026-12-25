@@ -1,0 +1,9 @@
+#!/usr/bin/python3 -I
+import os, sys, zipfile
+a = sys.argv; d, p = a[a.index('/d') + 1], a[a.index('/p') + 1]
+if a[1] == 'unpack': zipfile.ZipFile(p).extractall(d)
+else:
+    if not os.path.exists(d + '/AppxManifest.xml') or os.path.exists(d + '/AppxSignature.p7x'): print('MakeAppx : error: not a folder to pack'); sys.exit(1)
+    with zipfile.ZipFile(p, 'w') as z:
+        for r, _, f in os.walk(d):
+            for n in f: z.write(os.path.join(r, n), os.path.relpath(os.path.join(r, n), d))

@@ -2,10 +2,13 @@
 
 Only a change to the shell needs a release. The game updates itself from the live site.
 
+**The next run is the first one of its kind on Windows: follow [FIRST-RUN.md](FIRST-RUN.md).** Until `make` in [run.json](run.json) is `package`, a run
+stops before the build and makes no package.
+
 ## Steps
 
 1. Push to `claude/xbox-**`, `claude/eager-ritchie-ur8szf` or `main`. A push that changes the shell, its
-   tools or tests, or the workflow builds one; a push of only guides (`.md`) or `released.json` does not. (**Run workflow**
+   tools or tests, or the workflow builds one (if `run.json` says `package`); a push of only guides (`.md`) or `released.json` does not. (**Run workflow**
    appears once `xbox.yml` is on `main`.)
 2. Wait for a green run. Only a package that passed every step is called `Veyrmarch-Xbox-<version>`. One that failed is
    `failed-do-not-install-<version>`, kept 7 days for finding out why.
@@ -43,8 +46,7 @@ which starts its count again), raise the minor number in the manifest. Leave the
 ## What a green run proves
 
 On Windows, with no graphics chip: the package installs with only the files beside it, starts, opens the live game, draws it and
-reports back from the right version; and an update keeps the app's files and starts. The update step is new and first runs with
-the next build. It does **not** prove graphics speed, a controller, sound, suspend, a real game save kept through an update, or
+reports back from the right version; and an update keeps the app's files and starts. It does **not** prove graphics speed, a controller, sound, suspend, a real game save kept through an update, or
 Xbox mode: the shell turns that on only when it finds itself on a console.
 
 ## When a run goes wrong
@@ -54,7 +56,7 @@ what to do. The log says the same after `FAILED CHECK:`. A step that crashed or 
 
 | What happens | What people are offered | Do |
 | --- | --- | --- |
-| A test or check fails | Nothing; `failed-do-not-install-…` if a package was made | Fix it and push |
+| A test or check fails | Nothing; `failed-do-not-install-…` with a `.msix.failed` in it if a package was signed | Fix it and push |
 | Cancelled, by hand or by a newer push to the same branch | Nothing, unless the package had already passed and uploaded | Use the newer run |
 | A step hangs | It is stopped at its own limit and the run fails, as above | Read that step's log |
 | The live game is down during the start test | Nothing: the test needs the real page | **Re-run failed jobs** once it is back; the version goes up by itself |

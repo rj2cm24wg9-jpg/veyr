@@ -1,15 +1,39 @@
 # On a Windows build machine: the package installs, starts and opens the game; then an update signed with ANOTHER
 # certificate goes over it, keeps the app's files, and starts too. Windows PowerShell 5.1 (Appx does not load in 7).
-#   xbox\tools\prove.ps1 -Step start|update
+#   xbox\tools\prove.ps1 -Step start|update|clean
 # Run after the workflow's "sign": needs ship\, $env:MSIX, $env:VERSION and $env:KIT (the SDK's tools, set by toolchain.mjs).
-param([Parameter(Mandatory)][ValidateSet('start', 'update')][string]$Step)
+param([Parameter(Mandatory)][ValidateSet('start', 'update', 'clean')][string]$Step)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\say.ps1"
+. "$PSScriptRoot\package.ps1"
+$ours = "$pwd\installed-by-test"
+
+# Takes away only what this script put on the machine. The packages and certificates in ship\ stay as they are.
+if ($Step -eq 'clean') {
+  if (Test-Path $ours) {
+    Get-Process Veyrmarch -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-AppxPackage Veyrmarch.Shell | Remove-AppxPackage
+  }
+  foreach ($cer in @(Get-ChildItem ship\*.cer, making\*.cer, update.cer -ErrorAction SilentlyContinue)) { Remove-Trust $cer.FullName }
+  "removed: the app and the trust in this build's certificates"
+  return
+}
+if (-not $env:MSIX -or -not (Test-Path -LiteralPath $env:MSIX)) { Stop-Check 'a signed package to test' 'MSIX, set by the sign step' "'$env:MSIX'" 'Run sign.ps1 first.' }
 $deps = @(Get-ChildItem ship\* -Include *.appx, *.msix | Where-Object Name -NotLike 'Veyrmarch_*' | ForEach-Object FullName)
 
+# What is on the machine now: after a refused update this says whether Windows put the old one back.
+function Get-State {
+  $a = Get-AppxPackage Veyrmarch.Shell
+  if (-not $a) { return 'nothing is installed' }
+  "installed now: $($a.Version); its test file: $(if (Test-Path "$env:LOCALAPPDATA\Packages\$($a.PackageFamilyName)\LocalState\keep.txt") { 'there' } else { 'not there' })"
+}
 function Install($path) {
   try { Add-AppxPackage -Path $path -DependencyPath $deps -ForceApplicationShutdown }
-  catch { $why = "$_"; Get-AppxLog -ErrorAction SilentlyContinue | Select-Object -First 20 | Format-List TimeCreated, Message | Out-String; Stop-Check "install $(Split-Path $path -Leaf)" 'installed' $why 'The 0x code is the cause: xbox/RELEASE.md lists the common ones. The deployment log is above.' }
+  catch {
+    $why = "$_"
+    Get-AppxLog -ErrorAction SilentlyContinue | Select-Object -First 20 | Format-List TimeCreated, Message | Out-Host
+    Stop-Check "install $(Split-Path $path -Leaf)" 'installed' "$why`n$(Get-State)" 'The 0x code is the cause: xbox/RELEASE.md lists the common ones. The deployment log is above.'
+  }
 }
 
 function Photograph($to) {
@@ -47,6 +71,8 @@ function Start-Game($version, $picture) {
 }
 
 if ($Step -eq 'start') {
+  if (Get-AppxPackage Veyrmarch.Shell) { Stop-Check 'no Veyrmarch here yet' 'none installed' (Get-State) 'This would test, and then remove, somebody''s own app. Use a clean machine.' }
+  Set-Content $ours 'by prove.ps1: -Step clean may remove the app'
   Install $env:MSIX
   $r = Start-Game $env:VERSION 'screen.png'
   $r | ConvertTo-Json | Set-Content proof.json
@@ -56,30 +82,14 @@ if ($Step -eq 'start') {
 # ---- update: the same contents, one version up, signed by a certificate made for this and thrown away
 $v = [version]$env:VERSION
 $up = "$($v.Major).$($v.Minor).$($v.Build).$($v.Revision + 1)"
-$sdk = $env:KIT
-& "$sdk\makeappx.exe" unpack /o /p $env:MSIX /d update | Select-Object -Last 3
-if ($LASTEXITCODE) { Stop-Check 'unpack for the update test' 'makeappx to end with 0' "$LASTEXITCODE" 'Read makeappx''s lines above.' }
-foreach ($made in 'AppxSignature.p7x', 'AppxBlockMap.xml', '[Content_Types].xml', 'AppxMetadata') { Remove-Item -LiteralPath "update\$made" -Recurse -ErrorAction SilentlyContinue }
-$at = "$pwd\update\AppxManifest.xml"
-$m = New-Object Xml.XmlDocument
-$m.PreserveWhitespace = $true
-$m.Load($at)
-$m.Package.Identity.SetAttribute('Version', $up)
-$m.Save($at)
-& "$sdk\makeappx.exe" pack /o /d update /p update.msix | Select-Object -Last 3
-if ($LASTEXITCODE) { Stop-Check 'pack the update' 'makeappx to end with 0' "$LASTEXITCODE" 'Read makeappx''s lines above.' }
-$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Veyrmarch' -KeyUsage DigitalSignature -FriendlyName 'Veyrmarch update test' -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(2) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-try {
-  $first = (New-Object Security.Cryptography.X509Certificates.X509Certificate2 (Get-Item ship\*.cer).FullName).Thumbprint
-  if ($first -eq $cert.Thumbprint) { Stop-Check 'the update test''s certificate' 'another than the package''s' $first 'The test proves nothing with the same one.' }
-  & "$sdk\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint update.msix
-  if ($LASTEXITCODE) { Stop-Check 'sign the update' 'signtool to end with 0' "$LASTEXITCODE" 'Read signtool''s lines above.' }
-  Export-Certificate -Cert $cert -FilePath update.cer | Out-Null
-  Import-Certificate -FilePath update.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
-  Import-Certificate -FilePath update.cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-} finally { Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey }
+New-Update $env:MSIX "$pwd\update.msix" $up "$pwd\update"
+Set-Signature "$pwd\update.msix" "$pwd\update.cer" 2
+$first = Get-Thumbprint (Get-Item ship\*.cer).FullName
+if ($first -eq (Get-Thumbprint "$pwd\update.cer")) { Stop-Check 'the update test''s certificate' 'another than the package''s' $first 'The test proves nothing with the same one.' }
+Set-Trust "$pwd\update.msix" "$pwd\update.cer"
 
 $before = Get-AppxPackage Veyrmarch.Shell
+if (-not $before) { Stop-Check 'something to update' $env:VERSION 'nothing is installed' 'Run -Step start first, on the same machine.' }
 $state = "$env:LOCALAPPDATA\Packages\$($before.PackageFamilyName)\LocalState"
 Set-Content "$state\keep.txt" 'kept'
 Get-Process Veyrmarch -ErrorAction SilentlyContinue | Stop-Process -Force

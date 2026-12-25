@@ -1,0 +1,22 @@
+#!/usr/bin/python3 -I
+# Stand-in: a signature is the certificate's thumbprint and a digest of the contents, so unsigned, altered and untrusted all fail.
+import hashlib, os, sys, zipfile
+a, p = sys.argv[1:], sys.argv[-1]
+SIG, name = 'AppxSignature.p7x', os.path.basename(p)
+z = zipfile.ZipFile(p); files = {n: z.read(n) for n in z.namelist() if n != SIG}; sig = z.read(SIG).decode().split() if SIG in z.namelist() else None; z.close()
+digest = hashlib.sha256(b''.join(n.encode() + b for n, b in sorted(files.items()))).hexdigest()
+def no(why): print('SignTool Error: ' + why, file=sys.stderr); sys.exit(1)
+bad = os.environ.get('FAULT', '').split('=')
+if bad[0] == a[0] and bad[1] in name:
+    if a[0] == 'sign': open(p, 'r+b').truncate(100)
+    no('An unexpected internal error has occurred.')
+if a[0] == 'sign':
+    t = a[a.index('/sha1') + 1]
+    if not os.path.exists('cert/CurrentUser/My/' + t): no('No certificates were found that met all the given criteria.')
+    if b'Publisher="CN=Veyrmarch"' not in files['AppxManifest.xml']: no('SignerSign() failed. (0x8007000B)')
+    with zipfile.ZipFile(p, 'a') as z: z.writestr(SIG, t + ' ' + digest)
+else:
+    if not sig: no('No signature found.')
+    if sig[1] != digest: no('The digital signature of the object did not verify.')
+    if not os.path.exists('cert/LocalMachine/Root/' + sig[0]): no('A certificate chain terminated in a root which is not trusted.')
+print('Successfully done: ' + name)

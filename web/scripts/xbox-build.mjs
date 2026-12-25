@@ -448,7 +448,9 @@ try {
   check("Down opens crafting", await until(() => has(".vm-craftbook"), 8000));
   await frames(4);
   check("the highlight is on a control when it opens", !!(await at()), await at());
-  for (let i = 0; i < 14 && !(await has(".vm-qty-pad")); i++) await hold(i ? "Down" : "Right");
+  // by name: at this rate the quantity line is drawn late, and walking until it shows can pass onto a locked recipe
+  check("the bandage recipe is reached", await reach(/^Bandage/) && (await until(async () => (await text(".vm-craft-detail h3")) === "Bandage", 8000)), await at());
+  await frames(3);
   const bag = async () => (await V("state")).items.join();
   const title = () => text(".vm-craft-detail h3"), count = (items) => Number((items.split(",").find((i) => i.startsWith("cons_bandage:")) ?? ":0").split(":")[1]);
   const c0 = count(await bag()), made = await title();
@@ -462,6 +464,30 @@ try {
   check("opened again, the highlight is on a control", !!(await at()), await at());
   await hold("B"); await frames(3);
   check("B leaves it again", (await mode()) === "play", await mode());
+  // how long a tap must last to be read: the pad is sampled once a frame, so a shorter one is seen only by luck
+  const sweep = await page.evaluate(async () => {
+    const read = navigator.getGamepads, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let polled = [], down = false, hit = false;
+    navigator.getGamepads = () => { polled.push(performance.now()); hit ||= down; return read.call(navigator); };
+    await sleep(3000);
+    const gaps = polled.slice(1).map((t, i) => t - polled[i]).sort((a, b) => a - b);
+    const out = { frameMs: Math.round(gaps[gaps.length >> 1]), longestMs: Math.round(gaps.at(-1)), seen: {} };
+    // B with nothing open does nothing that matters; only whether the poll saw it is counted
+    for (const ms of [50, 100, 200, 300, 400, 500, 600, 700]) {
+      let n = 0;
+      for (let i = 0; i < 12; i++) {
+        await sleep(137 + 71 * i); // start at a different point of the frame each time
+        hit = false; down = true; window.__pad.buttons[1] = { pressed: true, touched: true, value: 1 };
+        await sleep(ms);
+        down = false; window.__pad.buttons[1] = { pressed: false, touched: false, value: 0 };
+        n += hit ? 1 : 0;
+      }
+      out.seen[ms] = `${n}/12`;
+    }
+    navigator.getGamepads = read;
+    return out;
+  });
+  console.log(`     tap sweep ${JSON.stringify(sweep)}`);
   }
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 300));

@@ -65,3 +65,10 @@ desktop run. Now seeded as the shell seeds it, same software renderer: title men
 Held presses act once, LB+Y in one frame opens build, one B closes one layer, the highlight stays on a control.
 A button pressed and released between two frames is not seen: the pad is read once a frame (`input/pad.ts`, and the
 shell's bridge.js keeps only the latest state). Input lane and package, not fixed here.
+
+### #289 (cd259a4d) checked with these harnesses, then on the live site after its merge (e6304b63)
+Software renderer, Xbox mode, 1920x1080; not console timings. `xbox-boot.mjs` 4/4: title menu 9.0 s (live 11.3),
+world 54 s (live 55). `xbox-build.mjs --only slow` 11/11 at a 501 ms frame.
+**Quick taps:** seen about in proportion to tap length over frame length, certain only from one frame (500 ms here).
+Two sweeps of 12 taps each, seen of 24: 50 ms 3, 100 ms 2, 200 ms 10, 300 ms 13, 400 ms 18, 500 ms 23, 600 ms 24.
+Input lane's to fix. At 30 fps the same rule would give a threshold near 33 ms (not measured).

@@ -158,6 +158,22 @@ void name_module(HMODULE p_module, const char *p_name) {
 	}
 }
 
+// What a library of the system or of the graphics card calls itself. Read from its memory: whoever could be asked may be locked in a crash.
+static const char *own_name(DWORD64 p_base) {
+	__try {
+		const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(p_base);
+		if (!p_base || dos->e_magic != IMAGE_DOS_SIGNATURE) {
+			return "?";
+		}
+		const auto *headers = reinterpret_cast<const IMAGE_NT_HEADERS64 *>(p_base + dos->e_lfanew);
+		const DWORD exports = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
+		const char *name = exports ? reinterpret_cast<const char *>(p_base + reinterpret_cast<const IMAGE_EXPORT_DIRECTORY *>(p_base + exports)->Name) : "?";
+		return *name ? name : "?";
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return "?";
+	}
+}
+
 static LONG WINAPI on_crash(EXCEPTION_POINTERS *p_info) {
 	if (crashed.test_and_set()) {
 		return EXCEPTION_CONTINUE_SEARCH;
@@ -178,13 +194,13 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *p_info) {
 	for (int i = 0; i < 48 && context.Rip; i++) {
 		DWORD64 base = 0;
 		RUNTIME_FUNCTION *function = RtlLookupFunctionEntry(context.Rip, &base, nullptr);
-		const char *name = "?";
+		const char *name = own_name(base);
 		for (int m = 0; m < module_count && m < 8; m++) {
 			if (DWORD64(modules[m].module) == base) {
 				name = modules[m].name;
 			}
 		}
-		put("%s+%llX\n", name, (unsigned long long)(context.Rip - base));
+		put("%.60s+%llX\n", name, (unsigned long long)(context.Rip - base));
 		if (function) {
 			void *data = nullptr;
 			DWORD64 frame = 0;

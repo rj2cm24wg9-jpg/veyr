@@ -31,7 +31,7 @@ if ($Listen) {
 if ($failed) { throw $failed }
 if (-not ($own -match '^A device is made')) { throw 'The app did not use the stand-in.' }
 if ($Listen) {
-  if (-not ($own -match 'the debug layer listens')) { throw 'The debug layer was not on.' }
+  if (-not (Select-String -Path "$Name-said.txt" -Pattern 'whether the debug layer is heard')) { throw 'Nobody heard the debug layer: its silence means nothing.' }
   $errors = Select-String -Path "$Name-heard.txt" -Pattern ' ERROR | CORRUPTION '
   if ($errors) {
     Get-Content "$Name-said.txt" | Where-Object { $_ -match ' ERROR | CORRUPTION ' } | Select-Object -First 6

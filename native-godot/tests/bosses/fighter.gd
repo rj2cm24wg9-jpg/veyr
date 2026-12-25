@@ -114,6 +114,9 @@ func _guard_now(b: Boss, p: Hero) -> bool:
 			return true
 	if b.moment in ["tell", "blow"] and b.table[b.move_id].how == Boss.How.WHIRL:
 		return false
+	# every other single blow it lifts the guard late enough to parry
+	if b.moment == "tell" and tells % 2 == 1 and b.table[b.move_id].how == Boss.How.STRIKE:
+		return b.t < 0.12
 	return b.state == Foe.TELL and b.moment in ["tell", "blow"] and str(b.table[b.move_id].get("guard", "parry")) != "none" and b.t < 0.7 or b.state == Foe.STRIKE
 
 
@@ -128,7 +131,7 @@ func _escape(b: Boss, p: Hero) -> Vector3:
 		var off := p.global_position - b.global_position
 		off.y = 0.0
 		return _inward(b, p, off) if off.length() < float(b.table[b.move_id].r) + 0.4 else Vector3.ZERO
-	if b.moment in ["tell", "blow"] and str(b.table[b.move_id].get("guard", "parry")) == "none":
+	if b.moment in ["tell", "blow"]:
 		var mv: Dictionary = b.table[b.move_id]
 		if mv.how == Boss.How.LEAP:
 			var off: Vector3 = p.global_position - b.spot
@@ -154,6 +157,37 @@ func _close(b: Boss, p: Hero) -> bool:
 	if b.moment == "blow" and b.table[b.move_id].how == Boss.How.WAVE:
 		return absf(b._wave - Boss.span(p.global_position - b.global_position)) < 1.6
 	return b.moment == "tell" and b.t < 0.5
+
+
+## One boss from both ends: a careful hero of that stage wins and sees every phase, and one who stands still loses.
+func both_ways(id: String, weapon: String, lvl: int, armour: Array[String] = [], story := true) -> void:
+	var m := await start()
+	if story:
+		for before: String in GameData.boss_order:
+			if before == id:
+				break
+			Game.realm.progress.flags.append(GameData.bosses[before].flag)
+	for a in armour:
+		await give(a)
+		m.hero.equip_def(a)
+	await give("cons_bandage", 8)
+	var b := await meet(m, id, weapon, lvl)
+	check(await stand_still(b), "%s: standing still is the end" % id)
+	await frames(60 * 6)
+	same([b.moment, b.hp, b.phase], ["asleep", b.max_hp, 1], "%s starts over" % id)
+	b = await meet(m, id, weapon, lvl)
+	var began := b.clock
+	check(await duel(b), "%s falls (hero %d, boss %d of %d, phase %d, %d s)" % [id, m.hero.hp, b.hp, b.max_hp, b.phase, b.clock - began])
+	print("  %s: %d s, hero left with %d of %d" % [id, b.clock - began, m.hero.hp, m.hero.max_hp()])
+	var all: Array[int] = []
+	for i in b.steps.size() + 1:
+		all.append(i + 1)
+	same(phases_seen, all, "%s: every phase is reached" % id)
+	await frames(5)
+	if story:
+		check(Game.has_flag(GameData.bosses[id].flag), "%s: the realm knows" % id)
+	await all_clear(b)
+	await stop(m)
 
 
 ## Nothing of the fight is left: no marks out, no blocks, no company, nobody to fight.

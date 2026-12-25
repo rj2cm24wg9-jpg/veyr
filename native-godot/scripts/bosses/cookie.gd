@@ -24,6 +24,7 @@ var _lid: Node3D
 
 
 func _init() -> void:
+	parry_open = 1.9
 	greeting = "Caller Cookie, button and bow, count the toys and don't be slow."
 	phase_names = ["", "Peck and call", "The coat opens.", "Cookie climbs the music box!"]
 	var peck: Dictionary = GameData.table("boss_fights").cookie.peck
@@ -176,7 +177,7 @@ func _build() -> void:
 	Kit.put(_head, Kit.tube(0.0, 0.17, 0.6, 6), Vector3(0, 0.12, 0.8), Kit.COPPER, Vector3(PI / 2, 0, 0))
 	for s: float in [-1.0, 1.0]:
 		Kit.put(_head, Kit.tube(0.15, 0.15, 0.06, 10), Vector3(s * 0.2, 0.33, 0.55), Kit.SOOT, Vector3(PI / 2, 0, 0))
-		Kit.put(_head, Kit.ball(0.085), Vector3(s * 0.2, 0.33, 0.58), Kit.AMBER, Vector3.ZERO, 6.0)
+		Kit.put(_head, Kit.ball(0.085), Vector3(s * 0.2, 0.33, 0.58), Kit.AMBER, Vector3.ZERO, 2.2)
 		Kit.put(_head, Kit.tube(0.0, 0.2, 0.42, 6), Vector3(s * 0.22, -0.3, 0.62), Color("a03038"), Vector3(0, 0, s * PI / 2))
 	_key = Node3D.new()
 	_key.position = Vector3(0, 1.2, -0.85)
@@ -212,9 +213,9 @@ func _build_box() -> void:
 		var a := TAU * (i + 0.5) / 8
 		Kit.put(_box, Kit.box(Vector3(0.12, 0.8, 0.06)), Vector3(sin(a), 0, cos(a)) * (BOX_R + 0.06) + Vector3(0, 0.75, 0), Kit.AMBER, Vector3(0, a, 0), 1.6)
 	_lid = Node3D.new()
-	_lid.position = Vector3(0, BOX_TOP, -BOX_R)
+	_lid.position = Vector3(0, BOX_TOP, 0)
 	_box.add_child(_lid)
-	Kit.put(_lid, Kit.box(Vector3(1.9, 1.9, 0.12)), Vector3(0, 0.95, -0.1), Color("6b2c34"))
+	Kit.put(_lid, Kit.box(Vector3(1.9, 1.9, 0.12)), Vector3(0, 0.9, -BOX_R - 0.15), Color("6b2c34"))
 	_box.hide()
 
 
@@ -301,7 +302,7 @@ func _pose(k: float, dt: float) -> void:
 	var out := _coat * (1.0 if turning or move_id == "spin" and moment == "tell" else 0.45)
 	_arms.visible = out > 0.05
 	_arms.scale = Vector3.ONE * maxf(0.01, lerpf(_arms.scale.x, out, ease_in))
-	_lid.rotation.x = -0.25 + (sin(clock * 8.0) * 0.1 if phase == 3 else 0.0)
+	_lid.rotation = Vector3(-0.12 + (sin(clock * 8.0) * 0.05 if phase == 3 else 0.0), yaw if lift > 0.1 else _lid.rotation.y, 0)
 	_show_beam()
 
 

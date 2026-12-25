@@ -30,6 +30,29 @@ func shot_cookie_box() -> void:
 	await take("cookie_box")
 
 
+func shot_bram_cut() -> void:
+	await _catch("bram", 1, "cut0", 0.9, 4.0)
+
+
+func shot_bram_leap() -> void:
+	await _catch("bram", 2, "leap", 0.9, 9.0)
+
+
+func shot_finlay_rush() -> void:
+	await _catch("finlay", 1, "rush", 0.9, 7.0)
+
+
+func shot_stevie_cut() -> void:
+	await _catch("stevie", 2, "cut0", 0.9, 4.5)
+
+
+func shot_grave_king_rite() -> void:
+	await _catch("grave_king", 3, "cut0", 0.0, 6.0, false, func(b: Boss) -> void:
+		b._rite()
+		for i in 150:
+			await get_tree().physics_frame)
+
+
 func _boss(id: String, phase: int) -> Boss:
 	var b: Boss = main.systems.boss_keeper.start(id, main.world.ring)
 	b.phase = phase
@@ -38,7 +61,7 @@ func _boss(id: String, phase: int) -> Boss:
 
 
 ## Sets a move off in front of the hero and takes it `k` of the way through its warning.
-func _catch(id: String, phase: int, move: String, k: float, far: float, blow := false) -> void:
+func _catch(id: String, phase: int, move: String, k: float, far: float, blow := false, instead := Callable()) -> void:
 	hero.hp = hero.max_hp()
 	hero.global_position = main.world.ring + Vector3(0, 0.1, -far)
 	hero.face(Vector3.BACK)
@@ -51,7 +74,10 @@ func _catch(id: String, phase: int, move: String, k: float, far: float, blow := 
 		b.pause = 9.0
 		b.near = 99.0
 		await get_tree().physics_frame
-	b.use_move(move)
+	if instead.is_valid():
+		await instead.call(b)
+	else:
+		b.use_move(move)
 	await _until(b, k)
 	if blow:
 		while b.moment == "tell":

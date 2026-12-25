@@ -6,6 +6,10 @@ extends Node3D
 ## The bosses that have a fight here.
 const BUILT := {
 	"cookie": preload("res://scripts/bosses/cookie.gd"),
+	"bram": preload("res://scripts/bosses/bram.gd"),
+	"finlay": preload("res://scripts/bosses/finlay.gd"),
+	"stevie": preload("res://scripts/bosses/stevie.gd"),
+	"grave_king": preload("res://scripts/bosses/grave_king.gd"),
 }
 
 var boss: Boss

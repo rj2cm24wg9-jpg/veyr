@@ -27,6 +27,7 @@ var speeds: Array = [0.0, 2.3, 2.9, 2.9]
 var near := 2.6 ## how close it walks up
 var size := Vector2(0.9, 2.4) ## of its body: how wide (radius), how tall
 var word_height := 3.5
+var parry_open := 1.7 ## seconds it stands open after a parry
 ## "asleep", "intro", "walk", "tell", "blow", "open", "change", "hop", "fallen", or one of the boss's own
 var moment := "asleep"
 var t := 0.0
@@ -184,7 +185,7 @@ func fighters() -> Array[Node3D]:
 
 
 func reach() -> float:
-	return minf(float(def.get("reach", 34.0)), ring_r * 2.0)
+	return ring_r + 3.0
 
 
 func _physics_process(dt: float) -> void:
@@ -284,7 +285,13 @@ func _walk(dt: float) -> void:
 		if id:
 			use_move(id)
 			return
-	if far > near and lift <= 0.01:
+	if lift <= 0.01:
+		_feet(far, dt)
+
+
+## How it goes about while it waits for its next move.
+func _feet(far: float, dt: float) -> void:
+	if far > near:
 		forward_by(speeds[phase], dt)
 
 
@@ -350,7 +357,7 @@ func _swing() -> void:
 		if CombatRules.in_arc(global_position, forward(), f.global_position, float(_mv.r), float(_mv.half)):
 			if hurt(f, _mv) == "parry" and _mv.get("guard", "parry") == "parry":
 				word("Parried!", 1.2)
-				open_up(1.9)
+				open_up(parry_open)
 				return
 	Events.impact.emit(0.25, global_position)
 
@@ -466,6 +473,9 @@ func _give(f: Node3D, amount: float, guard: String, knock: float, from: Vector3)
 	if how in ["hit", "block"] and f is CharacterBody3D:
 		var away: Vector3 = f.global_position - from
 		away.y = 0.0
+		# never thrown out of the ring: leaving it is the hero's own choice
+		var out := span(f.global_position - centre)
+		knock = minf(knock, maxf(0.0, ring_r - out)) if away.dot(f.global_position - centre) > 0.0 else knock
 		f.velocity = away.normalized() * sqrt(80.0 * knock * (1.0 if how == "hit" else 0.4)) # `knock` in metres, against the hero's own braking
 	return how
 

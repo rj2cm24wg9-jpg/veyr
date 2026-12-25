@@ -6,9 +6,11 @@ import { Repeat, nearest, type Dir } from "./spatial";
 /** Screens that take the controller, nearest the player last. */
 const ROOTS = [".vm-title", ".vm-creator", ".earth-panel", ".vm-talk-wrap", ".vm-panel-screen", ".vm-home-modal", ".vm-reward", ".vm-dead", ".vm-platform", ".vm-osk", ".vm-qr"];
 const STOPS = "button:not(:disabled), input:not(:disabled):not([type=file]), select:not(:disabled), summary, [role=button][tabindex='0']";
-const FIRST = [".vm-osk-key", "[data-pad-first]", ".vm-item", ".vm-reply", ".vm-craft-pick", ".vm-card .primary", ".primary", "[aria-pressed=true]"];
+const FIRST = [".vm-osk-key", "[data-pad-first]", ".vm-item", ".vm-reply", ".vm-craft-pick", ".vm-card.sel .primary", ".vm-card .primary", ".primary", "[aria-pressed=true]"];
 const SHOWN = ".vm-item[aria-pressed=true], .vm-craft-pick[aria-pressed=true]";
 const NO_BACK = ".vm-dead, .vm-title, .vm-platform";
+/** Even on those, a screen's own Back button still answers B ("Which Xbox is this?"). */
+const stays = (root: Element) => root.matches(NO_BACK) && !root.querySelector("[aria-label=Back]");
 const MARK = "data-pad-focus";
 
 const shown = (el: Element) => {
@@ -38,7 +40,7 @@ export class PadMenu {
   /** a menu has the controller */
   open = false;
   /** B leaves this menu */
-  get leaves() { return !!this.root && !this.root.matches(NO_BACK); }
+  get leaves() { return !!this.root && !stays(this.root); }
   private root: HTMLElement | null = null;
   private at: HTMLElement | null = null;
   private detail = false;
@@ -68,6 +70,9 @@ export class PadMenu {
     if (isText(el)) (document.activeElement as HTMLElement | null)?.blur?.();
     else el.focus({ preventScroll: true });
     el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // moving onto a character's card shows that character, as tapping the card does
+    const card = el.closest<HTMLElement>(".vm-card[role=button]:not(.sel)");
+    if (card) card.click();
     // moving onto an item or recipe shows it, as touching it does
     if (el.matches(".vm-item, .vm-craft-pick") && el.getAttribute("aria-pressed") !== "true") el.click();
   }
@@ -80,7 +85,8 @@ export class PadMenu {
   private settle(root: HTMLElement) {
     // a list that arrives late (characters, worlds) takes the highlight, as long as the player has not moved it
     if (!this.touched && this.at?.matches(".vm-icon, .vm-creator-actions .primary") && root.contains(this.at)) {
-      const late = this.stops(root).find((el) => el.matches(".vm-card .primary"));
+      const all = this.stops(root);
+      const late = all.find((el) => el.matches(".vm-card.sel .primary")) ?? all.find((el) => el.matches(".vm-card .primary"));
       if (late) return this.focus(late);
     }
     if (this.at && this.at.isConnected && root.contains(this.at) && !(this.at as HTMLButtonElement).disabled && shown(this.at)) {
@@ -153,7 +159,7 @@ export class PadMenu {
   }
 
   private back(root: HTMLElement) {
-    if (root.matches(NO_BACK)) return;
+    if (stays(root)) return;
     // out of an item's details, back to the item
     if (this.at?.closest(".vm-detail")) {
       const item = root.querySelector<HTMLElement>(SHOWN);

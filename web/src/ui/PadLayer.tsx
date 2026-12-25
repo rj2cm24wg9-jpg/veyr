@@ -85,6 +85,8 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
       const inMenu = menu.step(f, dt, using || f.pressed.length > 0);
       if (menu.leaves !== wasLeaves) setLeaves((wasLeaves = menu.leaves));
       if (!api || !hud) return;
+      // the chosen hero turns with the right stick, as by dragging
+      if (inMenu && f.rx && document.querySelector(".vm-select")) api.spinPreview(f.rx * dt * 3);
       if (playApi !== api) {
         play = new PadPlay(api, { open: (what) => now.current.open(what) });
         playApi = api;

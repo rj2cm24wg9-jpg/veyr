@@ -1,9 +1,11 @@
 import { FirstPerson } from "./engine/firstPerson";
 import { aimScore, eyeHeight, pitchLimit, readView, sanitize, saveView, type View } from "./perspective";
-import { createPassCounter, createPerfHud } from "./engine/perfhud";
+import { createPassCounter, createPerfHud, type PerfSample } from "./engine/perfhud";
 import { codes, isNativeControlKey, matches, type Binding } from "./bindings";
 import { inputMethod, onInputMethod, rumble } from "../input/pad";
-import { PIXELS, isXbox, tv, tvRatio } from "../input/platform";
+import { CONSOLE_LABEL, isXbox, tv, tvRatio } from "../input/platform";
+import { XBOX_PROFILE, overBudget, xboxPixels } from "../input/xboxProfile";
+import { diagPin, sceneGeometryBytes } from "./engine/diag";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
@@ -493,6 +495,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
   const W02 = QS.get("w02") === "1";
+  const PINNED = diagPin(location.search); // ?diag=pin: the preset stays as picked while it is being read
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && isQuality(QS.get("tier"))) preset = QS.get("tier") as Quality;
@@ -564,7 +567,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const post = createPost(renderer, scene, camera);
   post.enabled = quality !== "low";
   const passCounter = createPassCounter(renderer, scene, post.passes);
-  const perfHud = createPerfHud(renderer, () => quality, passCounter.passes);
+  // the overlay's second half: what is being drawn and held, and on Xbox which of the console's budgets it is over.
+  // Walking the scene costs a few milliseconds, so memory is counted every five seconds.
+  let held3d = { at: -Infinity, texMB: 0, geoMB: 0 };
+  let gpuName: string | null = null;
+  const diagnostics = (s: PerfSample) => {
+    if (s.t - held3d.at >= 5000) held3d = { at: s.t, texMB: Math.round(sceneTextureStats(renderer, scene).bytes / 1048576), geoMB: Math.round(sceneGeometryBytes(scene) / 1048576) };
+    gpuName ??= probeGpu() || "not said";
+    const console3d = isXbox() ? tv().console : null;
+    const over = console3d ? overBudget(console3d, { calls: s.calls, tris: s.tris, texMB: held3d.texMB, geoMB: held3d.geoMB, heapMB: s.heapMB }) : [];
+    return `\n${canvas.width}×${canvas.height}  res ${Math.round((gfx.adaptive ? pace.share : 1) * gfx.scale * 100)}%  view ${VIEW_METRES[gfx.view]} m  shadows ${gfx.shadows}` +
+      `\ntex ~${held3d.texMB} MB  geo ~${held3d.geoMB} MB` +
+      `\nzone ${P.zone}  built ${zones.size}  loading ${zoneLoads.size + modelsLoading() + groundLoading()}` +
+      `\ngpu ${gpuName.slice(0, 60)}  max tex ${renderer.capabilities.maxTextureSize}` +
+      (console3d ? `\n${CONSOLE_LABEL[console3d]}  ${tv().cap || 60} fps aim  ${XBOX_PROFILE[console3d].budget.calls} calls ${XBOX_PROFILE[console3d].budget.tris} tris\n${over.length ? `OVER ${over.join(", ")}` : "within budget"}` : "");
+  };
+  const perfHud = createPerfHud(renderer, () => quality, passCounter.passes, diagnostics);
   passCounter.set(BENCH || perfHud.on);
   passCounter.arm(BENCH);
   const fireLayer = new FireLayer(renderer, { resolution: quality === "low" ? 0.42 : 0.5, samples: 0, bloom: 0, exposure: 1 });
@@ -7463,7 +7481,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // frame rate stays under ~24 fps. This used to run in play only, so the
     // title screen — which renders the full Hearthfen scene — could saturate
     // a weak GPU with no way down (playtest blocker #11 / M2).
-    if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH) {
+    if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH && !PINNED) {
       // fewer pixels first, for as long as that helps; a whole preset only when it does not (or things are far too slow)
       // (it aims for 60: a frame held back to a steady 30 on purpose counts as one that was on time)
       if (gfx.adaptive && !FIXED) pace.frame(xbox && tv().cap ? (real * tv().cap) / 60 : real);
@@ -7754,7 +7772,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const cap = PIXEL_CAP[preset] * Math.max(1, gfx.scale);
     const most = Math.min(window.devicePixelRatio || 1, cap);
     // a television is held to a number of pixels, whatever its own resolution
-    const pr = (isXbox() && !BENCH ? tvRatio(most, w, h, PIXELS[quality]) : most) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
+    const pr = (isXbox() && !BENCH ? tvRatio(most, w, h, xboxPixels(tv().console, quality)) : most) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
     if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) {
       renderer.setPixelRatio(pr);
       renderer.setSize(w, h, false);

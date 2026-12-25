@@ -1,5 +1,5 @@
 {
- "_note": "Hand-kept: what the native build needs that web/src/game/data does not export. 'source' says where each figure comes from.",
+ "_note": "Hand-kept: what the native build needs that the exported tables do not hold. 'source' says where each figure comes from.",
  "bossOrder": ["cookie", "bram", "shift_below", "keeper_of_tolls", "boe"],
  "bosses": {
   "shift_below": {

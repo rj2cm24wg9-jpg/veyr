@@ -1,0 +1,11 @@
+[
+{"flag":"slab"},
+{"flag":"nursery","needsMob":"dh"},
+{"flag":"gate","needsFlag":"cookie"},
+{"flag":"kennel_plates"},
+{"flag":"kennel_gate","needsMob":"knm"},
+{"flag":"keep_winch"},
+{"flag":"armoury","needsMob":"kk1"},
+{"flag":"crypt","needsFlag":"armoury"},
+{"flag":"citadel_gate","needsMob":"wgc"}
+]

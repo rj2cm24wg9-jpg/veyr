@@ -26,6 +26,7 @@ import { Crafting } from "./ui/Crafting";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
+import { shopQtyTitle } from "./ui/shopQtyTitle";
 import { finishedQuestMark } from "./ui/finishedQuestMark";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
@@ -1322,6 +1323,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
               ? <p className="vm-sub">Nothing for sale here.</p>
               : stock.map((it) => {
                 const price = countLabel(it.price, "crown");
+                const have = carried.reduce((n, row) => n + (row.id === it.id ? row.count : 0), 0);
                 return (
                 <div key={it.id} className={`vm-craft ${it.ok ? "ok" : ""}`}>
                   <ItemIcon id={it.id} size={40} />
@@ -1330,7 +1332,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                     <span>{price}</span>
                     <GearCompare id={it.id} held={carried} tier />
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > crowns ? ", not enough crowns" : ""}`} title={shopQtyTitle(it.name, "buy", have)} onClick={() => api.buy(it.id, 1)}>
                     Buy
                   </button>
                 </div>
@@ -1347,11 +1349,11 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                       <b>{it.name}{it.count > 1 ? ` ×${it.count}` : ""}</b>
                       <span>{price} each</span>
                     </div>
-                    <button className="vm-mbtn small" aria-label={`Sell one ${it.name} for ${price}`} onClick={() => api.sell(it.uid, 1)}>
+                    <button className="vm-mbtn small" aria-label={`Sell one ${it.name} for ${price}`} title={shopQtyTitle(it.name, "sell", it.count)} onClick={() => api.sell(it.uid, 1)}>
                       Sell
                     </button>
                     {it.count > 1 && (
-                      <button className="vm-mbtn small" aria-label={`Sell all ${it.count} ${it.name} for ${countLabel(it.price * it.count, "crown")}`} onClick={() => api.sell(it.uid, it.count)}>
+                      <button className="vm-mbtn small" aria-label={`Sell all ${it.count} ${it.name} for ${countLabel(it.price * it.count, "crown")}`} title={shopQtyTitle(it.name, "all", it.count)} onClick={() => api.sell(it.uid, it.count)}>
                         All
                       </button>
                     )}

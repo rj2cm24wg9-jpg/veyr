@@ -48,11 +48,11 @@ A box appears at the top saying what is drawing the game:
 
 | It says | It means |
 | --- | --- |
-| **GPU** | The graphics chip is drawing. This is what we want |
-| **SOFTWARE** | The processor is drawing. Stop and send a photo |
-| **NO WEBGL2** | The game cannot draw. Send a photo |
-| **UNKNOWN** | The browser will not name the chip. Send a photo |
-| **NOT RUNNING AS A GAME** | Go back to step 3 |
+| GPU | The graphics chip is drawing. This is what we want |
+| SOFTWARE | The processor is drawing. Stop and send a photo |
+| NO WEBGL2 | The game cannot draw. Send a photo |
+| UNKNOWN | The browser will not name the chip. Send a photo |
+| NOT RUNNING AS A GAME | Go back to step 3 |
 
 Photograph the box on the title screen and again after a minute in Hearthfen. **Hold both sticks in for 1.5
 seconds** to hide it; the same brings it back. Then fill in "On the console" in the version info.

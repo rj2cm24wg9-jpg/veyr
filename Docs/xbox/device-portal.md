@@ -35,6 +35,6 @@ Keep this on your home network. Never forward the port or open Device Portal to 
 
 | Page | For |
 | --- | --- |
-| Home, **My games & apps** | **Add** installs a package; the list shows what is installed and can launch it |
-| Settings | **Treat UWP apps as games by default**: tick it |
-| Media capture | **Capture Screenshot**, for reporting a problem |
+| Home, My games & apps | Add installs a package; the list shows what is installed and can launch it |
+| Settings | Treat UWP apps as games by default: tick it |
+| Media capture | Capture Screenshot, for reporting a problem |

@@ -4,11 +4,15 @@ import { readFileSync } from "node:fs";
 
 // App.tsx is JSX, so node cannot import it; pin the swatch labels in source.
 // Creator swatches announced zero-based ("skin 0") with no selected state.
+// The name is now the shared option label: group, 1-based option, selected.
 test("creator swatches are labelled from 1 and announce selection", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  for (const [field, label] of [["skin", "skin"], ["hairColor", "hair colour"], ["coat", "coat"]] as const) {
-    assert.ok(app.includes(`aria-label={"${label} " + (i + 1)}`), `${label} swatches still zero-based`);
-    assert.ok(app.includes(`aria-pressed={look.${field} === i}`), `${label} swatches do not announce selection`);
+  for (const [field, group] of [["skin", "Skin"], ["hairColor", "Hair colour"], ["coat", "Coat"]] as const) {
+    const call = `appearanceOptionLabel("${group}", String(i + 1), look.${field} === i)`;
+    assert.ok(app.includes(`aria-label={${call}}`), `${group} swatches are not named from 1`);
+    assert.ok(app.includes(`title={${call}}`), `${group} swatches have no hover title`);
+    assert.ok(app.includes(`aria-pressed={look.${field} === i}`), `${group} swatches do not announce selection`);
+    assert.ok(app.includes("String(i + 1)"), `${group} swatches still zero-based`);
   }
 });
 

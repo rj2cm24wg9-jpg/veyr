@@ -36,6 +36,7 @@ import { bossFinishing } from "./ui/bossFinishing";
 import { compassLabel } from "./ui/compassLabel";
 import { compassNear } from "./ui/compassNear";
 import { bagItemLabel } from "./ui/bagItemLabel";
+import { appearanceOptionLabel } from "./ui/appearanceOptionLabel";
 import { GearCompare } from "./ui/GearCompare";
 import { gearCompare } from "./ui/gearCompare";
 import { ItemTip, Pips, tipAt, walkGrid, type PackTip } from "./ui/packGrid";
@@ -495,7 +496,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Build</label>
           <div className="vm-seg" role="group" aria-label="Build">
             {BODY_NAMES.map((b, i) => (
-              <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as Look["body"] })}>
+              <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} title={appearanceOptionLabel("Build", b, look.body === i)} aria-label={appearanceOptionLabel("Build", b, look.body === i)} onClick={() => set({ body: i as Look["body"] })}>
                 {b}
               </button>
             ))}
@@ -505,7 +506,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Skin</label>
           <div className="vm-swatches" role="group" aria-label="Skin">
             {SKINS.map((c, i) => (
-              <button key={c} className={look.skin === i ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={look.skin === i} />
+              <button key={c} className={look.skin === i ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} title={appearanceOptionLabel("Skin", String(i + 1), look.skin === i)} aria-label={appearanceOptionLabel("Skin", String(i + 1), look.skin === i)} aria-pressed={look.skin === i} />
             ))}
           </div>
         </div>
@@ -513,24 +514,24 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Hair</label>
           <div className="vm-seg" role="group" aria-label="Hair style">
             {STYLES.map((s, i) => (
-              <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} onClick={() => set({ hair: i as Look["hair"] })}>
+              <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} title={appearanceOptionLabel("Hair style", s, look.hair === i)} aria-label={appearanceOptionLabel("Hair style", s, look.hair === i)} onClick={() => set({ hair: i as Look["hair"] })}>
                 {s}
               </button>
             ))}
           </div>
           <div className="vm-swatches" role="group" aria-label="Hair colour">
             {HAIRS.map((c, i) => (
-              <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={look.hairColor === i} />
+              <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} title={appearanceOptionLabel("Hair colour", String(i + 1), look.hairColor === i)} aria-label={appearanceOptionLabel("Hair colour", String(i + 1), look.hairColor === i)} aria-pressed={look.hairColor === i} />
             ))}
           </div>
         </div>
         <div className="vm-field">
           <label>Beard</label>
           <div className="vm-seg" role="group" aria-label="Beard">
-            <button className={look.beard === 0 ? "on" : ""} aria-pressed={look.beard === 0} onClick={() => set({ beard: 0 })}>
+            <button className={look.beard === 0 ? "on" : ""} aria-pressed={look.beard === 0} title={appearanceOptionLabel("Beard", "Clean-shaven", look.beard === 0)} aria-label={appearanceOptionLabel("Beard", "Clean-shaven", look.beard === 0)} onClick={() => set({ beard: 0 })}>
               Clean-shaven
             </button>
-            <button className={look.beard === 1 ? "on" : ""} aria-pressed={look.beard === 1} onClick={() => set({ beard: 1 })}>
+            <button className={look.beard === 1 ? "on" : ""} aria-pressed={look.beard === 1} title={appearanceOptionLabel("Beard", "Bearded", look.beard === 1)} aria-label={appearanceOptionLabel("Beard", "Bearded", look.beard === 1)} onClick={() => set({ beard: 1 })}>
               Bearded
             </button>
           </div>
@@ -539,7 +540,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Coat</label>
           <div className="vm-swatches" role="group" aria-label="Coat">
             {COATS.map((c, i) => (
-              <button key={c} className={look.coat === i ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={look.coat === i} />
+              <button key={c} className={look.coat === i ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} title={appearanceOptionLabel("Coat", String(i + 1), look.coat === i)} aria-label={appearanceOptionLabel("Coat", String(i + 1), look.coat === i)} aria-pressed={look.coat === i} />
             ))}
           </div>
         </div>

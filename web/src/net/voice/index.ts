@@ -2,6 +2,7 @@ import { mixPeers, type VoicePort, type Transport, type Status } from "./protoco
 import { audible, spatial, valid, type Listener, type Mode, type Position, type Signal } from "./protocol.ts";
 
 type Peer = {
+  sender?: RTCRtpSender; attached?: boolean;
   id: string; started: number; pc?: RTCPeerConnection; answered?: boolean;
   meter?: ReturnType<typeof meter>; gain?: GainNode; pan?: StereoPannerNode;
   element?: HTMLAudioElement; cancel?: () => void;
@@ -127,6 +128,12 @@ export class ProximityVoice implements VoicePort {
   private sync() {
     if (this.track) this.track.enabled = audible(this.mode, this.held,
       this.fresh() && [...this.peers.values()].some(p => p.pc?.connectionState === "connected"));
+    for (const [cid,p] of this.peers) {
+      const attach = !!this.track?.enabled && p.pc?.connectionState === "connected";
+      if (!p.sender || p.attached === attach) continue;
+      p.attached = attach;
+      void p.sender.replaceTrack(attach ? this.track! : null).catch(() => this.fail(cid,p));
+    }
   }
   setMode(mode: Mode) { this.mode = mode; this.held = false; this.sync(); }
   hold(down: boolean) {
@@ -238,7 +245,10 @@ export class ProximityVoice implements VoicePort {
         track.onended = () => this.fail(cid, p);
       } catch { this.fail(cid, p); }
     };
-    pc.addTrack(this.track!);
+    // Do not rely on track.enabled alone. Negotiate with the sender detached.
+    p.sender = pc.addTrack(this.track!);
+    if (p.sender) await p.sender.replaceTrack(null);
+    p.attached = false;
     if (offer) await pc.setRemoteDescription({ type: "offer", sdp: offer });
     await pc.setLocalDescription(offer ? await pc.createAnswer() : await pc.createOffer());
     if (!current()) return;

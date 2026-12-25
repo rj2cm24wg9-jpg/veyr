@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
-import { LB, PAD_ACTIONS, SHIFT, padActions, padCode, padFrame, pollPad, setInputMethod } from "../input/pad";
+import { LB, PAD_ACTIONS, PadReturn, SHIFT, padActions, padCode, padFrame, pollPad, setInputMethod } from "../input/pad";
 import { PadMenu } from "../input/padMenu";
 import { PadPlay, type PadUi } from "../input/padPlay";
 import { padPrompts } from "../input/padPrompts";
@@ -34,6 +34,7 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
     let wasLeaves = false;
     let marked = false;
     const menu = new PadMenu(setField);
+    const back = new PadReturn();
     if (isXbox()) setInputMethod("pad");
     // asks Edge on Xbox for the buttons themselves rather than its own cursor; browsers without it ignore this
     try { (navigator as Navigator & { gamepadInputEmulation?: string }).gamepadInputEmulation = "gamepad"; } catch { /* read-only there */ }
@@ -47,6 +48,8 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
         play?.release();
         // on a television there may be nothing else to press, so the game waits rather than play on alone
         if (isXbox() || hud?.pad) {
+          // in play the game pauses, and the next press carries on; in a menu that press could buy or close something
+          if (hud?.mode !== "play") back.lose();
           setLost(true);
           if (hud?.mode === "play") api?.press("pause");
         }
@@ -62,8 +65,9 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
         setInputMethod("pad");
         setLost(false);
       }
+      if (back.take(f)) return;
       const using = hud?.pad ?? isXbox();
-      if (padCapture.take) {
+      if (padCapture.take && f.on) {
         if (f.pressed.length || f.released.length) captured = true;
         // LB waits for its partner; let go alone, it is itself
         const b = f.pressed.find((x) => x !== LB);
@@ -91,8 +95,8 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
       if (show !== wasLayer) setLayer((wasLayer = show));
     };
     raf = requestAnimationFrame(tick);
-    const key = (e: KeyboardEvent) => { if (!e.isTrusted) return; setInputMethod("keys"); setLost(false); };
-    const pointer = (e: PointerEvent) => { if (!e.isTrusted) return; setInputMethod(e.pointerType === "touch" ? "touch" : "keys"); setLost(false); };
+    const key = (e: KeyboardEvent) => { if (!e.isTrusted) return; back.clear(); setInputMethod("keys"); setLost(false); };
+    const pointer = (e: PointerEvent) => { if (!e.isTrusted) return; back.clear(); setInputMethod(e.pointerType === "touch" ? "touch" : "keys"); setLost(false); };
     // a mouse only counts once it is really moved: some browsers send a stray move when the page changes under it
     const mouse = (e: MouseEvent) => { if (e.isTrusted && Math.hypot(e.movementX, e.movementY) > 6 && padFrame().down.size === 0) setInputMethod("keys"); };
     window.addEventListener("keydown", key, true);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LB, PAD_DEFAULTS, PadLayers, PadReader, SHIFT, assistTurn, padActionFor, padActions, padCode, padLabel, parsePadBindings, parsePadSettings, rebindPad, stick, type PadLike } from "./pad.ts";
+import { LB, PAD_DEFAULTS, PadLayers, PadReader, PadReturn, SHIFT, assistTurn, padActionFor, padActions, padCode, padLabel, parsePadBindings, parsePadSettings, rebindPad, stick, type PadLike } from "./pad.ts";
 
 const pad = (index: number, down: number[] = [], axes = [0, 0, 0, 0]): PadLike => ({
   index, connected: true, axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i), value: down.includes(i) ? 1 : 0 })),
@@ -112,3 +112,21 @@ test("aim assist only nudges, and only near the middle of the view", () => {
 });
 
 test("labels name the layer", () => assert.equal(padLabel(SHIFT + 1), "LB + B"));
+
+test("the press that answers a lost controller does nothing else", () => {
+  const back = new PadReturn(), r = new PadReader();
+  const take = (...down: number[]) => back.take(r.read([pad(0, down)], PAD_DEFAULTS));
+  assert.equal(take(0), false, "nothing was lost");
+  take();
+  back.lose();
+  assert.equal(take(), false, "it is back, untouched");
+  assert.deepEqual([take(1), take(1), take()], [true, true, true], "pressed, held, let go");
+  assert.equal(take(1), false, "the next press is the player's");
+});
+
+test("a lost controller answered by touch or keys costs no later press", () => {
+  const back = new PadReturn();
+  back.lose();
+  back.clear();
+  assert.equal(back.take({ down: new Set([0]), pressed: [0] }), false);
+});

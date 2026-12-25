@@ -48,6 +48,8 @@ export class PadMenu {
   private repeat = new Repeat();
   /** a button has been pressed since this menu opened */
   private touched = false;
+  /** the field the letters were opened for: the highlight goes back to it */
+  private typing: HTMLElement | null = null;
 
   constructor(private editText: (el: HTMLInputElement) => void) {}
 
@@ -140,7 +142,7 @@ export class PadMenu {
     const at = this.at;
     if (root.matches(".vm-talk-wrap") && !at) return root.querySelector<HTMLElement>(".vm-talk")?.click();
     if (!at) return;
-    if (isText(at)) return this.editText(at);
+    if (isText(at)) return this.editText((this.typing = at));
     if (at.matches(".vm-item, .vm-craft-pick") && at.getAttribute("aria-pressed") === "true") {
       const act = [...(root.querySelector(".vm-detail")?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])].filter(shown);
       const main = act.find((b) => b.matches(".primary")) ?? act[0];
@@ -184,8 +186,10 @@ export class PadMenu {
       return this.open;
     }
     if (root !== this.root) {
+      const typed = this.root?.matches(".vm-osk") ? this.typing : null;
       this.clear();
       this.touched = false;
+      if (typed && root.contains(typed)) this.focus(typed);
     }
     this.settle(root);
     this.root = root;
@@ -203,7 +207,7 @@ export class PadMenu {
     for (const b of f.pressed) {
       if (b === 0) this.confirm(root);
       else if (b === 1) this.back(root);
-      else if (b === 9 && !root.matches(".vm-osk")) this.back(root);
+      else if (b === 9) this.back(root); // on the letters, Menu is Done, as on the console's own
       else if (b === 4 || b === 5) {
         if (!root.matches(".vm-osk")) this.cycle(root, ".vm-tabs button", b === 5 ? 1 : -1);
       } else if (b === 6 || b === 7) this.cycle(root, ".vm-bag-cats button", b === 7 ? 1 : -1);

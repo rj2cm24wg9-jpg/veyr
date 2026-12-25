@@ -12,7 +12,8 @@ export function PadKeyboard({ field, close }: { field: HTMLInputElement; close: 
   const put = (next: string) => {
     if (field.maxLength > 0 && next.length > field.maxLength) return;
     typeInto(field, next);
-    setText(field.value);
+    // the screen may rewrite what it is given (a world code drops dashes): show what it kept, once it has
+    queueMicrotask(() => setText(field.value));
   };
   // the screen beneath may close (a realm answering late): the letters have nowhere to go then
   useEffect(() => {
@@ -28,14 +29,14 @@ export function PadKeyboard({ field, close }: { field: HTMLInputElement; close: 
           <div className="vm-osk-row" key={row}>
             {[...row].map((c) => {
               const k = caps ? c.toUpperCase() : c;
-              return <button key={c} type="button" className="vm-osk-key" onClick={() => { put(text + k); setCaps(false); }}>{k}</button>;
+              return <button key={c} type="button" className="vm-osk-key" onClick={() => { put(field.value + k); setCaps(false); }}>{k}</button>;
             })}
           </div>
         ))}
         <div className="vm-osk-row">
           <button type="button" className="vm-osk-key is-wide" aria-pressed={caps} onClick={() => setCaps(!caps)}>Capitals</button>
-          <button type="button" className="vm-osk-key is-wide" data-pad-y="" onClick={() => { put(text + " "); setCaps(true); }}>Space <PadButton code={3} /></button>
-          <button type="button" className="vm-osk-key is-wide" data-pad-x="" onClick={() => put(text.slice(0, -1))}>Delete <PadButton code={2} /></button>
+          <button type="button" className="vm-osk-key is-wide" data-pad-y="" onClick={() => { put(field.value + " "); setCaps(true); }}>Space <PadButton code={3} /></button>
+          <button type="button" className="vm-osk-key is-wide" data-pad-x="" onClick={() => put(field.value.slice(0, -1))}>Delete <PadButton code={2} /></button>
           <button type="button" className="vm-osk-key is-wide is-done" aria-label="Close keyboard" onClick={close}>Done <PadButton code={1} /></button>
         </div>
       </div>

@@ -189,6 +189,27 @@ export class PadReader {
   }
 }
 
+/**
+ * After a controller is lost, the press that answers the notice only answers it: it must not also close, buy or
+ * resume whatever is under it. `take` says whether this frame's buttons are that press.
+ */
+export class PadReturn {
+  private gone = false;
+  private holding = false;
+  lose() { this.gone = true; this.holding = false; }
+  /** the player carried on by touch or keys instead */
+  clear() { this.gone = this.holding = false; }
+  take(f: Pick<PadFrame, "down" | "pressed">): boolean {
+    if (this.gone && f.pressed.length) {
+      this.gone = false;
+      this.holding = true;
+    }
+    if (!this.holding) return false;
+    this.holding = f.down.size > 0;
+    return true;
+  }
+}
+
 export type PadEvent = { action: PadAction; down: boolean };
 
 /** Buttons into actions, with the LB layer: LB alone acts when it is let go, unless it was used with another button. */

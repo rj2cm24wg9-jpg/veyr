@@ -2,8 +2,24 @@ class_name Main
 extends Node3D
 ## Puts the village, the hero, the foes and The Second Bell together, and saves.
 
-## Buttons that are mapped but lead nowhere yet. Pressing one says so.
-const NOT_YET := {"steed": "The steed", "build": "Building", "earth": "Earthworks", "gear": "The equipment page", "map": "The map"}
+## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
+## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
+const SYSTEMS: Array[String] = []
+## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told
+## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
+## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.
+const NOT_YET := {
+	"build": {"says": "Building", "path": "res://scripts/build/builder.gd", "ticket": "GB-GODOT-43", "lane": 3},
+	"earth": {"says": "Earthworks", "path": "res://scripts/dig/digging.gd", "ticket": "GB-GODOT-40", "lane": 3},
+	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
+	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
+	"map": {"says": "The map", "path": "res://scripts/ui/screens/map_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
+	"ember magic": {"path": "res://scripts/hero/ember.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd throws it"},
+	"techniques": {"path": "res://scripts/hero/techniques.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd holds the first ones"},
+	"foe spawner": {"path": "res://scripts/foes/spawner.gd", "ticket": "GB-GODOT-12", "lane": 2, "until": "foes/foes.gd puts them in their places"},
+	"two-player party": {"path": "res://scripts/net/party.gd", "ticket": "GB-GODOT-80", "lane": 6},
+	"zone builder": {"path": "res://scripts/world/zone_scene.gd", "ticket": "GB-GODOT-10", "lane": 1},
+}
 ## The bosses that have a fight here. The rest keep their place in the order.
 const BUILT := {"cookie": "cookie"}
 const AUTOSAVE := 60.0
@@ -16,7 +32,10 @@ const GATHER_MOST := 10
 ## Tests turn this off, and save only where they say.
 static var saving := true
 static var slot := 1
+static var _told := false
 
+## File name without .gd -> the system's node.
+var systems: Dictionary[String, Node] = {}
 var world: Hearthfen
 var player: Player
 var hud: Hud
@@ -57,6 +76,7 @@ func _ready() -> void:
 	add_child(coop)
 	story = Story.make(self)
 	add_child(story)
+	_make_systems()
 	_call_foes()
 	Net.said.connect(hud.say.bind(6.0))
 	Net.heard.connect(hud.told)
@@ -78,6 +98,38 @@ func _ready() -> void:
 	# only for somebody who plays: tests and pictures look at the world from its first moment
 	if saving and DisplayServer.get_name() != "headless":
 		add_child(Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled))
+
+
+func _make_systems() -> void:
+	var lost := absent(SYSTEMS)
+	for path in SYSTEMS:
+		if path in lost:
+			push_error("%s does not load: the game goes on without it" % path)
+			continue
+		var id := path.get_file().get_basename()
+		systems[id] = (load(path) as GDScript).new()
+		systems[id].name = id.to_pascal_case()
+		add_child(systems[id])
+	if not _told:
+		_told = true
+		for line in missing():
+			print("not in the game yet: ", line)
+
+
+## Those of `paths` that cannot be made: no such file, or a script that does not compile.
+static func absent(paths: Array[String]) -> Array[String]:
+	return paths.filter(func(path: String) -> bool:
+		var s := load(path) as GDScript if ResourceLoader.exists(path) else null
+		return s == null or not s.can_instantiate())
+
+
+## NOT_YET in words, a line for each.
+static func missing() -> Array[String]:
+	var out: Array[String] = []
+	for id: String in NOT_YET:
+		var row: Dictionary = NOT_YET[id]
+		out.append("%s (%s), lane %d, %s%s" % [id, row.path.trim_prefix("res://scripts/"), row.lane, row.ticket, "; until then " + row.until if row.has("until") else ""])
+	return out
 
 
 func _process(dt: float) -> void:
@@ -169,7 +221,7 @@ func _on_action(a: String, down: bool) -> void:
 		if not near.is_empty():
 			near.act.call()
 	elif NOT_YET.has(a):
-		hud.say(NOT_YET[a] + " is not in the native prototype yet.")
+		hud.say(NOT_YET[a].says + " is not in the native prototype yet.")
 
 
 ## The controller switched off or ran flat: the game waits.

@@ -17,6 +17,11 @@ func _ready() -> void:
 	var p := m.player
 	p.controls = false
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
+	# the far trees come in over the first seconds: count when they are all there
+	p.global_position = Vector3(-1.5, 0.1, 23)
+	await get_tree().process_frame
+	if not m.world.wilds.is_settled:
+		await m.world.wilds.settled
 	await _take(folder, "1_hearthfen", p, Vector3(-1.5, 0.1, 23), Vector3(3, 0, -14))
 	p.swap()
 	await _take(folder, "2_copper_hill", p, hill + Vector3(17.5, 0.1, 5), Vector3(-1, 0, -0.25))

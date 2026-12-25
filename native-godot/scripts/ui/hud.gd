@@ -18,7 +18,7 @@ const GOLD := Color("c79a45")
 const BRIGHT := Color("e9bd68")
 const PLATE_SIDE := 8
 ## A screen opened from the pause menu, and the row there that leads to it. B goes back to that row.
-const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "again": 5}
+const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "credits": 5, "again": 6}
 ## Written lines end at least this far above the foot of the page: over the hotbar and what X would do.
 const LEGEND := 36.0 ## one line of buttons at the foot of a screen
 const CHAT_ABOVE := 120.0
@@ -552,10 +552,17 @@ func open(which: String) -> void:
 			_button("Options", open.bind("options"))
 			_button("Controls", open.bind("controls"))
 			_button("Play together", open.bind("together"))
+			_button("Credits", open.bind("credits"))
 			_button("Begin again", open.bind("again"))
 		"controls":
 			_title.text = "Controls"
 			_controls()
+		"credits":
+			_title.text = "Credits"
+			for part: Array in Credits.rows():
+				_text(part[1])
+				if part[0] == "head":
+					(_list.get_child(-1) as Label).add_theme_color_override("font_color", BRIGHT)
 		"again":
 			_title.text = "Begin again?"
 			_text("A new journey starts from nothing. This one is saved first and set aside.")
@@ -619,7 +626,7 @@ func _draw_legend() -> void:
 	var says: Array = [[1, "Escape", "Back"]]
 	if screen == "options" or not MenuFocus.buttons(_list).is_empty():
 		says.push_front([0, "Enter", "Choose"])
-	elif screen in ["journal", "controls"]:
+	elif screen in ["journal", "controls", "credits"]:
 		says.append_array([[12, "Up", ""], [13, "Down", "Read on"]])
 	if screen == "options":
 		says.append_array([[14, "Left", ""], [15, "Right", "Change"]])

@@ -22,6 +22,9 @@ buses/default_bus_layout="res://audio/bus_layout.tres"
 
 GameData="*res://scripts/core/game_data.gd"
 Settings="*res://scripts/core/settings.gd"
+Events="*res://scripts/core/events.gd"
+Tick="*res://scripts/core/tick.gd"
+Spare="*res://scripts/core/spare.gd"
 Pad="*res://scripts/core/pad.gd"
 Game="*res://scripts/core/game.gd"
 Land="*res://scripts/world/land.gd"
@@ -30,6 +33,7 @@ Fx="*res://scripts/play/fx.gd"
 Foes="*res://scripts/foes/foes.gd"
 Perf="*res://scripts/core/perf.gd"
 Sound="*res://scripts/audio/sound.gd"
+Play="*res://scripts/core/play.gd"
 Net="*res://scripts/net/net.gd"
 
 [debug]

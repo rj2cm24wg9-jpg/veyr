@@ -2,13 +2,17 @@
 const { chromium } = require(process.env.PLAYWRIGHT || "../web/node_modules/playwright");
 const { execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
-const { mkdirSync } = require("node:fs");
+const { mkdirSync, copyFileSync, readFileSync, writeFileSync, unlinkSync, rmdirSync } = require("node:fs");
+const { createHash } = require("node:crypto");
 const bridge = execFileSync("git", ["show", "9b063c02008fe600cc5b3b8997d523257a731d4f:xbox/Veyrmarch/Bridge/bridge.js"], { encoding: "utf8" });
 
-const handoff = process.env.HANDOFF === "1";
+const updateTest = process.env.UPDATE_TEST === "1";
+const handoff = updateTest || process.env.HANDOFF === "1";
 const xbox = handoff || process.env.XBOX === "1";
 const packaged = xbox || process.env.PACKAGED === "1";
 async function main() {
+  const staged = [];
+  let fixture;
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
     args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--disable-dev-shm-usage"],
@@ -93,6 +97,63 @@ async function main() {
     };
     if (packaged) {
       const url = "http://127.0.0.1:8181/" + (handoff ? "handoff" : "packaged") + "/index.html";
+      if (updateTest) {
+        // Simulate a new directory with the identical game payload, on this origin
+        // only. No new version is published or written into the release.
+        const old = require("./release/content-manifest.json");
+        // AudioWorklet requests bypass page.route in Chromium. Serve a real
+        // second directory beside the unpacked test fixture, including worklets.
+        const release = Date.now();
+        const from = "r" + old.release + "/", to = "r" + release + "/";
+        const next = JSON.parse(JSON.stringify(old).replaceAll(from, to));
+        next.release = release;
+        const base = __dirname + "/build/handoff/";
+        mkdirSync(base + to); // exclusive, never touch a pre-existing directory
+        fixture = base + to;
+        for (const file of Object.keys(old.files).filter(path => path.startsWith(from))) {
+          const dest = file.replace(from, to);
+          if (file === old.entry) {
+            const html = readFileSync(base + file, "utf8").replace(
+              'data-release="' + old.release + '"', 'data-release="' + next.release + '"');
+            next.files[dest] = { bytes: Buffer.byteLength(html), sha256: createHash("sha256").update(html).digest("hex") };
+            writeFileSync(base + dest, html);
+          } else copyFileSync(base + file, base + dest);
+          staged.push(base + dest);
+        }
+        const newURL = new URL(next.entry, url).href;
+        let checks = 0;
+        await page.route("**/handoff/content-manifest.json", r => {
+          checks++;
+          return r.fulfill({ json: checks === 1 ? {} : next });
+        });
+        await page.goto(url);
+        await page.waitForURL("**/" + old.entry);
+        await start();
+        await expect("Update check unavailable");
+        await tap(4, "Third person • Stone 0");
+        await tap(4, "Third person • Stone 1");
+        assert.equal(checks, 1);
+        assert.equal(await page.evaluate(() => window.VeyrContent.available()), false);
+        await tap(1, "Paused");
+        await tap(2, "Enter the quarry • Low");
+        await expect("Update " + next.version + " available");
+        await tap(1, "Diagnostics •");
+        await shot("update");
+        assert.equal(page.url(), new URL(old.entry, url).href);
+        const launcher = url + "?release=" + next.release;
+        await page.route(launcher, r => r.fulfill({
+          contentType: "text/html",
+          body: '<meta http-equiv="refresh" content="0;url=./' + next.entry + '">',
+        }));
+        await Promise.all([page.waitForURL(newURL, { timeout: 60000 }), sample(16)]);
+        await start();
+        await expect("Content up to date");
+        await tap(4, "Third person • Stone 1");
+        await shot("updated-save");
+        assert.deepEqual(errors, []);
+        assert.equal(checks, 3);
+        return;
+      }
       await page.goto(url);
       if (handoff) await page.waitForURL("**/" + require("./release/content-manifest.json").entry);
       await start();
@@ -225,6 +286,8 @@ async function main() {
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
+    for (const file of staged) unlinkSync(file);
+    if (fixture) rmdirSync(fixture);
   }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

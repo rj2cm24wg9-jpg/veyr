@@ -5,7 +5,8 @@ const assert = require("node:assert/strict");
 const { mkdirSync } = require("node:fs");
 const bridge = execFileSync("git", ["show", "9b063c02008fe600cc5b3b8997d523257a731d4f:xbox/Veyrmarch/Bridge/bridge.js"], { encoding: "utf8" });
 
-const xbox = process.env.XBOX === "1";
+const handoff = process.env.HANDOFF === "1";
+const xbox = handoff || process.env.XBOX === "1";
 const packaged = xbox || process.env.PACKAGED === "1";
 async function main() {
   const browser = await chromium.launch({
@@ -29,7 +30,7 @@ async function main() {
       + "\nwindow.VeyrNPC = VeyrNPC;";
     // Use the same Windows button mapping as a virtual desktop pad for the
     // opt-in speech tests. Only the console test installs WebView2 on the page.
-    const input = xbox ? "window.chrome.webview = fakePort;\n" + bridge : `
+    const input = xbox ? "window.chrome.webview = fakePort;\n" + bridge.replace("%SHELL%", "0.1.6.0").replace("%MODEL%", "Xbox Series X") : `
       const padWindow = {
         chrome: {webview: fakePort},
         addEventListener: window.addEventListener.bind(window),
@@ -91,10 +92,24 @@ async function main() {
       await frames();
     };
     if (packaged) {
-      await page.goto("http://127.0.0.1:8181/packaged/index.html");
+      const url = "http://127.0.0.1:8181/" + (handoff ? "handoff" : "packaged") + "/index.html";
+      await page.goto(url);
+      if (handoff) await page.waitForURL("**/" + require("./release/content-manifest.json").entry);
       await start();
       assert.equal(await page.evaluate(() => typeof window.VeyrNPC?.create), "function");
       const [first, next] = require("./village_lines.json").map(row => row.subtitle);
+      if (handoff) {
+        const info = require("./release/content-manifest.json");
+        await expect("Hearthfen " + info.version);
+        await expect("0.1.6.0");
+        await expect("Content up to date");
+        await shot("title");
+        await tap(1, "Diagnostics • Software renderer detected");
+        await shot("diagnostics");
+        await tap(4, "Enter the quarry • Low");
+        assert.equal(await page.evaluate(() => crossOriginIsolated), false);
+        assert.equal(await page.evaluate(() => window.VeyrContent.available()), false);
+      }
       await tap(4, "Third person • Stone 0");
       if (xbox) {
         assert.equal(await page.evaluate(() => window.__veyrXbox.bridge), 1);
@@ -117,6 +132,16 @@ async function main() {
         await tap(1, "First person • Stone 0");
         await tap(4, "First person • Stone 1");
         await shot("xbox-stone");
+        if (handoff) {
+          await tap(1, "Paused");
+          await tap(2, "Enter the quarry • Low");
+          await expect("Content up to date");
+          await page.goto(url);
+          await page.waitForURL("**/" + require("./release/content-manifest.json").entry);
+          await start();
+          await tap(4, "Third person • Stone 1");
+          await shot("reloaded");
+        }
         assert.deepEqual(await page.evaluate(() => window.turns), []);
         assert.deepEqual(clips, []);
         assert.deepEqual(errors, []);

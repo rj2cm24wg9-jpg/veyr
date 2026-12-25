@@ -1,7 +1,11 @@
-/** Smacko for the bag, the hotbar and the reward card: a chewed blade, Boe's red collar and its bell. */
+import { smackoIconDecor } from "./smackoIconLabel";
+
+/** Smacko for the bag, the hotbar and the reward card: a chewed blade, Boe's red collar and its bell.
+ *  Those slots already name the weapon, so this drawing stays decorative. */
 export function SmackoArt() {
+  const decor = smackoIconDecor();
   return (
-    <g fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+    <g aria-hidden={decor.ariaHidden} focusable={decor.focusable} fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
       <path d="M15.5 26 L20.5 21 L22.8 22 L23 18.6 L27 14.6 L29.4 15.6 L29.4 12.2 L36 6.4 L44 4 L42.6 12.6 L22 33 Z" fill="#8d949c" />
       <path d="M43 5 L41.4 12 L22 31.4 L20.4 29.8 Z" fill="#c9ced3" stroke="none" />
       <path d="M17.5 30.5 L9 39" strokeWidth={7} />

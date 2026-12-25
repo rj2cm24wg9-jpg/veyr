@@ -1,11 +1,13 @@
 // Game-ready packing for the character pipeline.
-//   node characters/pack.mjs <in.glb> <out stem> --kind person|armour [--level 0|1|2]
+//   node characters/pack.mjs <in.glb> <out stem> --kind person|armour [--level 0|1|2] [--pictures <folder>]
 // Writes <stem>.glb (full detail) and <stem>_lod1.glb (the light version for the Low tier and for people further off).
-// Level 2 writes <stem>_x.glb for the Godot game (native-godot/tools/people): every triangle there is, and no pictures.
+// Level 2 writes <stem>_x.glb for the Godot game (native-godot/tools/people): every triangle there is, and no pictures; those
+// go to <folder> as they are, for the engine to compress.
 // Positions sit on a fixed 1/12288 m grid (0.08 mm, reaching 2.66 m: a plumed helm on the tallest person needs 2.2), so a
 // garment, its morph for one person and that person's body can be added up as whole numbers without unpacking.
 // One morph target per person, KTX2 textures, meshopt.
 import { statSync } from "node:fs";
+import { resolve } from "node:path";
 import sharp from "sharp";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from "@gltf-transform/extensions";
@@ -78,7 +80,7 @@ async function pack(level, dst, whole) {
     const order = Uint32Array.from(faces), [remap, used] = MeshoptEncoder.reorderMesh(order, true, true);
     const pick = (a, k, T, f = (x) => x) => { const r = new T(used * k); remap.forEach((to, v) => { if (to !== 0xffffffff) for (let c = 0; c < k; c++) r[to * k + c] = f(v < n ? a[v * k + c] : a === uv ? extra[v - n].uv[c] : a[extra[v - n].of * k + c]); }); return r; };
     const q = (x) => { const v = Math.round(x / UNIT); if (Math.abs(v) > 32767) throw new Error(`${x} m does not fit the grid`); return v; }, acc = (a, type, norm = false) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(a).setNormalized(norm);
-    const next = { POSITION: acc(pick(pos, 3, Int16Array, q), "VEC3"), NORMAL: acc(pick(nor, 3, Int8Array, (x) => Math.round(x * 127)), "VEC3", true), TEXCOORD_0: acc(pick(uv, 2, Uint16Array, (x) => Math.round(Math.max(0, Math.min(1, x)) * 65535)), "VEC2", true),
+    const next = { POSITION: acc(pick(pos, 3, Int16Array, q), "VEC3"), NORMAL: acc(whole ? pick(nor, 3, Int16Array, (x) => Math.round(x * 32767)) : pick(nor, 3, Int8Array, (x) => Math.round(x * 127)), "VEC3", true), TEXCOORD_0: acc(pick(uv, 2, Uint16Array, (x) => Math.round(Math.max(0, Math.min(1, x)) * 65535)), "VEC2", true),
       JOINTS_0: acc(pick(get("JOINTS_0"), 4, Uint8Array), "VEC4"), WEIGHTS_0: acc(weights(pick(get("WEIGHTS_0"), 4, Float32Array)), "VEC4", true), _SECTION: acc(pick(sec, 1, Uint8Array, Math.round), "SCALAR") };
     const names = mesh.getExtras().targetNames ?? [], fresh = doc.createPrimitive().setMaterial(prim.getMaterial()).setIndices(acc(used < 65536 ? Uint16Array.from(order) : order, "SCALAR"));
     for (const [k, v] of Object.entries(next)) fresh.setAttribute(k, v);
@@ -96,11 +98,18 @@ async function pack(level, dst, whole) {
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
   for (const t of root.listTextures()) {
     const what = t.getName().split("_").pop(), size = whole ? 0 : SIZE[what][level];
+    if (whole && arg("pictures")) await picture(what === "hair" ? await grey(t.getImage(), hairUv) : t.getImage(), what, resolve(arg("pictures"), t.getName() + ".webp"));
     if (!size) { t.dispose(); continue; }
     const colour = what === "base" || what === "hair", png = what === "hair" ? await grey(t.getImage(), hairUv) : t.getImage();
     t.setImage(await ktx(png, size, { colour, uastc: what === "normal" })).setMimeType("image/ktx2");
   }
   await io.write(dst, doc); console.log(dst, drawn, "triangles", statSync(dst).size >> 10, "kB");
+}
+
+/** Colour may lose a little; which way a surface faces and what it is made of may not: a picture's three channels are then not one colour. */
+async function picture(bytes, what, file) {
+  const { width } = await sharp(bytes).metadata(), full = what === "orm" ? Math.min(width, 1024) : width;
+  await sharp(bytes).resize(full, full).webp(what === "base" ? { quality: 93, smartSubsample: true } : { nearLossless: true, quality: 50, alphaQuality: 100 }).toFile(file);
 }
 
 /** Where a joint rests: the rest pose turns nothing, so its place is the sum of the steps down to it. */

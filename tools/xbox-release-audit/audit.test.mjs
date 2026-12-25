@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { audit, parseRecord, templateGaps } from "./audit.mjs";
 import { difference, driveText, UPLOADS } from "./drive-text.mjs";
 import { higher, identity, problems, zipEntry } from "./update-check.mjs";
+import { judge, LOW_PIXELS } from "./safe-start-check.mjs";
 import { deflateRawSync } from "node:zlib";
 
 const APP = "App_0.1.9.0_x64.msix", CER = "App_0.1.9.0_x64.cer";
@@ -459,4 +460,18 @@ test("the update page keeps 0.1.6.0 and never offers uninstalling without a yes"
     /Uninstalling happens only if Charlie says yes/, /Keep 0\.1\.6\.0 installed/]) assert.match(page, must);
   // the rollback record is frozen
   assert.equal(hash(repo("versions/0.1.6.0.md")), "ad224d803c7d8ffaddc5ac490a261e60a36c902b645fea763c95866ea37e576c");
+});
+
+test("the Safe Startup gate passes only a small picture and a moving menu under software drawing", () => {
+  const good = { menu: true, renderer: "SOFTWARE", canvas: "1200x675", pixels: 1200 * 675, moved: true };
+  assert.equal(judge(good).verdict, "PASS");
+  assert.equal(judge({ ...good, pixels: LOW_PIXELS }).verdict, "FAIL");
+  assert.equal(judge({ ...good, moved: false }).verdict, "FAIL");
+  for (const m of [{ menu: false }, { ...good, renderer: "GPU" }, { ...good, renderer: "" }, { ...good, pixels: 0 }, {}])
+    assert.equal(judge(m).verdict, "UNKNOWN", JSON.stringify(m));
+  // the budget is Low's own, as the game has it
+  assert.match(readFileSync(new URL("../../web/src/input/platform.ts", import.meta.url), "utf8"), /PIXELS[^\n]*low: 1600 \* 900/);
+  const page = repo("safe-startup-release.md").replace(/\s+/g, " ");
+  for (const must of [/The fix is not written/, /Roll back if/, /does not\*\* judge speed/, /ask first/, /fixed only when the person at the Xbox says so/])
+    assert.match(page, must);
 });

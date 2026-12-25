@@ -26,6 +26,8 @@ means **package**.
 
 ## Web route (no new MSIX)
 
+Gate and rollback criteria for the Safe Startup change: `safe-startup-release.md`.
+
 - [ ] Fix on a branch, targeted tests, merge through the merge queue on core gates
 - [ ] Production deploy is READY; write down the commit
 - [ ] Xbox: quit Veyrmarch fully, start it. If only art or models changed, quit and start a second time: the first run

@@ -42,6 +42,7 @@ func _ready() -> void:
 	_village()
 	_forest(hill, half)
 	_ring()
+	Batch.join(self)
 	for spot: String in ["bell", "wife", "spawn", "ring", "digging", "lid"]:
 		set(spot, -get(spot))
 	for i in foe_spots.size():
@@ -191,6 +192,7 @@ static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> No
 	var n := Node3D.new()
 	n.position = at
 	n.rotation.y = turn
+	n.set_meta(&"loose", true)
 	parent.add_child(n)
 	Kit.put(n, Kit.tube(0.2, 0.42, 1.35, 9), Vector3(0, 0.68, 0), cloth)
 	Kit.put(n, Kit.ball(0.17), Vector3(0, 1.52, 0), Color("c99a78"))

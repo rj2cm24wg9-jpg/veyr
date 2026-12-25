@@ -203,7 +203,7 @@ describe("the talk panel", () => {
 });
 
 describe("without sound", () => {
-  for (const [why, off] of [["before the first tap", (g: Game) => (g.speech = null)], ["while muted", (g: Game) => (g.muted = true)]] as const)
+  for (const [why, off] of [["before the first tap", (g: Game) => (g.speech = null)], ["while muted", (g: Game) => (g.muted = true)], ["with their sliders at nothing", (g: Game) => (g.volume = { master: 1, voice: 0, boss: 0 })], ["with the whole game turned down", (g: Game) => (g.volume = { master: 0, voice: 1, boss: 1 })]] as const)
     it(`nothing is fetched ${why}, and everything still happens`, async () => {
       const g = new Game();
       off(g);
@@ -241,6 +241,15 @@ describe("greetings, goodbyes and the crowd", () => {
     g.close();
     await run(s, 0.5);
     assert.deepEqual(g.sound.played, ["mara", "crowd_f1", "mara"]);
+  });
+  it("go on when somebody else with the same voice says something", async () => {
+    const g = new Game(), s = start(g);
+    g.shouts = [["stall-sweeper", 4, 1.7, 4, "Morning."]];
+    await run(s, 0.3);
+    g.shouts.push(["lane-carrier", 20, 1.7, 4, "Morning."]);
+    await run(s, 0.3);
+    assert.deepEqual(g.sound.played, ["crowd_f1", "crowd_f1"]);
+    assert.deepEqual(g.sound.sources.map((q) => q.stopped), [false, false]);
   });
   it("a goodbye follows you out of a talk, and not every time", async () => {
     const g = new Game(), s = start(g, { rand: () => 0.1 });

@@ -167,13 +167,13 @@ export class Speech {
     this.kit?.speaker.under(this.t < u.boss ? "boss" : this.t < u.talk ? "talk" : this.t < u.near ? "near" : "none");
   }
 
-  /** A boss speaks: how long the recording takes, or 0 when there is none. */
+  /** A boss speaks: how long the recording takes, or 0 when there is none to hear. */
   boss(text: string): number {
     const b = this.host.boss(), { muted, volume } = this.host.audio;
     const clip = this.index.findAny(b ? [b.def.id, ...BOSSES] : BOSSES, text);
     if (!clip && !muted) readOut(text, volume.master * volume.boss);
-    if (!clip || !this.kit) return 0;
-    this.play("boss", clip, b ?? { ...this.host.me, y: 0 }, 2.2, LATE.boss, () => true, "boss");
+    if (!clip || !this.audible("boss")) return 0;
+    this.play("boss", clip.who, clip, b ?? { ...this.host.me, y: 0 }, 2.2, LATE.boss, () => true, "boss");
     return clip.seconds;
   }
 
@@ -210,18 +210,27 @@ export class Speech {
     return a.speech && !a.muted ? kitFor(a.speech) : null;
   }
 
-  private clip(who: string, text: string): Clip | null {
-    return this.kit && this.index.find(who, text);
+  /** With their slider at nothing it is as if nobody had been recorded: nothing is fetched, and the music stays up. */
+  private audible(ch: Channel): boolean {
+    const v = this.host.audio.volume;
+    return !!this.kit && v.master * v[ch] > 0;
   }
 
-  /** Play it from where they stand, unless it comes too late or is no longer wanted by the time it does. Only a voice that is really heard leans on the music. */
-  private play(ch: Channel, clip: Clip, from: Vec3, up: number, late: number, wanted: () => boolean, lean?: Exclude<Lean, "none">): void {
+  private clip(voice: string, text: string): Clip | null {
+    return this.audible("voice") ? this.index.find(voice, text) : null;
+  }
+
+  /**
+   * Play it from their mouth, unless it comes too late or is no longer wanted by the time it does. `who` is whose mouth it is, and
+   * not whose voice: some villagers share one. Only a voice that is really heard leans on the music.
+   */
+  private play(ch: Channel, who: string, clip: Clip, from: Vec3, up: number, late: number, wanted: () => boolean, lean?: Exclude<Lean, "none">): void {
     const k = this.kit!, asked = this.t;
     const go = (b: AudioBuffer | null) => {
       if (!b || this.over || this.t - asked > late || !wanted()) return;
-      const voice = k.speaker.say(ch, clip.who, b, mouth(from, up));
+      const voice = k.speaker.say(ch, who, b, mouth(from, up));
       if (!voice) return;
-      this.live.set(clip.who, { voice, from, up });
+      this.live.set(who, { voice, from, up });
       if (lean) this.until[lean] = this.t + clip.seconds;
     };
     const b = k.clips.ready(clip.file);
@@ -235,8 +244,7 @@ export class Speech {
   }
 
   private want(who: string, lines: readonly string[]): void {
-    const k = this.kit;
-    if (k) k.clips.want(lines.flatMap((t) => this.index.find(who, t)?.file ?? []));
+    this.kit?.clips.want(lines.flatMap((t) => this.clip(who, t)?.file ?? []));
   }
 
   // -------------------------------------------------------------------- the talk panel
@@ -269,7 +277,7 @@ export class Speech {
     // the hands go with the words: about as long as they take to say
     this.gesture = clip ? clip.seconds : readingSeconds(words) * 0.75;
     if (!p) return;
-    if (clip) this.play("voice", clip, p, 1.5, LATE.talk, () => this.words === words, "talk");
+    if (clip) this.play("voice", p.def.id, clip, p, 1.5, LATE.talk, () => this.words === words, "talk");
     this.want(p.def.id, this.host.queue.length ? this.host.queue.slice(0, 2) : this.answers());
   }
 
@@ -315,7 +323,7 @@ export class Speech {
       if (p.zone !== h.zone) continue;
       if (p.hail !== (this.hailed.get(p) ?? "")) {
         this.hailed.set(p, p.hail);
-        if (p.hail) this.bark(p.def.id, p.hail, p, 1.5);
+        if (p.hail) this.bark(p.def.id, p.def.id, p.hail, p, 1.5);
       }
       // about to come by: have their greeting ready, so it is said as it is read
       if (ahead && !p.indoors && apart(p, h.me) < 12) this.want(p.def.id, [p.nextHail]);
@@ -323,15 +331,15 @@ export class Speech {
     h.crowd((id, x, y, z, text) => {
       const had = this.crowd.get(id), at = had?.at ?? { x, y, z };
       at.x = x; at.y = y; at.z = z;
-      if (had?.text !== text || had.tick < this.ticks - 1) this.bark(CROWD_VOICES[id] ?? "", text, at, -0.2);
+      if (had?.text !== text || had.tick < this.ticks - 1) this.bark(id, CROWD_VOICES[id] ?? "", text, at, -0.2);
       if (had) { had.text = text; had.tick = this.ticks; }
       else this.crowd.set(id, { text, tick: this.ticks, at });
     });
   }
 
-  private bark(who: string, text: string, from: Vec3, up: number): void {
-    const clip = this.clip(who, text);
-    if (clip) this.play("voice", clip, from, up, LATE.bark, () => this.host.mode !== "talk");
+  private bark(who: string, voice: string, text: string, from: Vec3, up: number): void {
+    const clip = this.clip(voice, text);
+    if (clip) this.play("voice", who, clip, from, up, LATE.bark, () => this.host.mode !== "talk");
   }
 
   // -------------------------------------------------------------------- people talking to each other
@@ -380,7 +388,7 @@ export class Speech {
         // before it is played: a recording that is ready plays at once, and asks whether this is still the line
         this.drop();
         this.line = { who: p, text, until: this.t + seconds, unseen: 0, caption: 0 };
-        if (clip) this.play("voice", clip, p, 1.5, LATE.near, () => this.line?.text === text, "near");
+        if (clip) this.play("voice", id, clip, p, 1.5, LATE.near, () => this.line?.text === text, "near");
         return seconds;
       },
       soon: (lines) => {

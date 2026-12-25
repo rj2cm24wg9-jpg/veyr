@@ -3,7 +3,7 @@
  * made from. How it all fits together is in README.md.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { lineKey, plain } from "../../web/src/voice/key.ts";
@@ -54,7 +54,8 @@ export const hashOf = ({ text, prompt, voice_id, model, settings }) =>
 export const PICK = { who: { type: "string" }, place: { type: "string" }, own: { type: "boolean" } };
 export const picks = (o) => (l) => (!o.who || o.who === l.who) && (!o.place || o.place === l.place) && (!o.own || l.own);
 
-export const isMain = (url) => !!process.argv[1] && fileURLToPath(url) === process.argv[1];
+/** Was this file the one that was started? By whatever path: through a link it is the same file. */
+export const isMain = (url) => existsSync(process.argv[1] ?? "") && fileURLToPath(url) === realpathSync(process.argv[1]);
 export function args(options, allowPositionals = false) {
   try {
     return parseArgs({ options, allowPositionals });

@@ -16,7 +16,7 @@ const root = new URL("../../../", import.meta.url);
 const tool = (name: string) => import(new URL(`tools/voice/${name}`, root).href);
 const { PEOPLE, allLines } = await tool("lines.mjs");
 const { check } = await tool("delivery.mjs");
-const { heardOf, packOf, registerOf } = await tool("build.mjs");
+const { heardOf, packOf, registerOf, today } = await tool("build.mjs");
 const { CAST, MODEL, hashOf, readDelivery, readManifest, spoiled } = await tool("shared.mjs");
 
 type Line = { who: string; key: string; text: string; where: string[]; channel: string; place: string };
@@ -62,6 +62,20 @@ describe("the recordings", () => {
       assert.ok(Math.abs(clip!.seconds - r.seconds) <= 0.051, `${r.files[0]} is ${r.seconds} s, and ${clip!.seconds} in the pack`);
       assert.equal(r.hash, hashOf({ ...r, voice_id: r.voice.id }), `${r.files[0]}: its words or its direction were changed by hand`);
       assert.deepEqual(spoiled(r), [], "cut short: take it in again with tools/voice/ingest.mjs");
+    }
+  });
+
+  it("keep what was last said about their voice when somebody is given another", () => {
+    const voice = { id: "one", name: "One", source: "the voice library" }, cast = CAST.mara.voice;
+    let row = [{ who: "mara", key: "0000000", version: 1, text: "Well?", where: [], voice, model: MODEL, licence: "confirmed", files: ["audio/voice/mara/0000000-1.opus"], flow: "f", made: "2026-12-24" }];
+    try {
+      for (const now of [{ ...voice, licence: "refused" }, { ...voice, id: "two", licence: "confirmed" }, null]) {
+        CAST.mara.voice = now;
+        row = today(row);
+        assert.match(registerOf(row), /,refused,/, `with ${now?.id ?? "nobody"} cast`);
+      }
+    } finally {
+      CAST.mara.voice = cast;
     }
   });
 

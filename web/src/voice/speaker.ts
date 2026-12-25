@@ -33,9 +33,10 @@ export const LEAN = {
 export type Lean = keyof typeof LEAN;
 const DOWN = 0.09, UP = 0.5;
 
-/** A voice carries: full at arm's length to 4 m, half at 8 m, a fifth at 20 m. A boss fills the arena. */
+/** A voice carries: full at arm's length to 4 m, half at 8 m, a fifth at 20 m. A boss fills the arena. Hearthfen at its
+ *  busiest has five of its crowd speaking at once: there is room for more, so that nobody is cut off for another. */
 const REACH: Record<Channel, SpatialOptions> = {
-  voice: { refDistance: 4, rolloffFactor: 1, maxDistance: 60, cullGain: 0, cullDistance: Infinity, maxVoices: 4, maxVoicesPerKey: 1 },
+  voice: { refDistance: 4, rolloffFactor: 1, maxDistance: 60, cullGain: 0, cullDistance: Infinity, maxVoices: 8, maxVoicesPerKey: 1 },
   boss: { refDistance: 14, rolloffFactor: 0.8, maxDistance: 120, cullGain: 0, cullDistance: Infinity, maxVoices: 2, maxVoicesPerKey: 1 },
 };
 /** how much of each goes into the room: a boss is heard in the hall he stands in */

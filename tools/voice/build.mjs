@@ -30,9 +30,12 @@ export const heardOf = (rows) => `// Written by tools/voice/build.mjs from tools
 export const RECORDED = { voice: ${rows.some((r) => r.channel === "voice")}, boss: ${rows.some((r) => r.channel === "boss")} };
 `;
 
-const cell = (s) => (/[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
 /** What the owner has said about the voice it was made with: as cast.json has it today, or as it was when that voice was given up. */
 const licenceOf = (r) => (CAST[r.who].voice?.id === r.voice.id ? CAST[r.who].voice.licence : r.licence);
+/** The recordings as things stand: a line can move to another quest or hour and keep its own, and what was last said about a voice stays with whatever it recorded. */
+export const today = (rows, live = recorded(allLines())) => rows.map((r) => ({ ...r, licence: licenceOf(r), where: live.get(`${r.who}/${r.key}`)?.where ?? r.where }));
+
+const cell = (s) => (/[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
 /** The columns of Docs/art/ASSET_REGISTER.csv: the same gate reads both (web/scripts/check-assets.mjs). */
 export function registerOf(rows) {
   const out = rows.flatMap((r) => r.files.map((path) => [
@@ -74,8 +77,7 @@ if (isMain(import.meta.url)) {
       }
       rows = rows.filter((r) => !gone.includes(r));
     }
-    // a line can move to another quest or hour and keep its recording: say where it is said today
-    rows = writeManifest(rows.map((r) => ({ ...r, where: live.get(`${r.who}/${r.key}`)?.where ?? r.where })));
+    rows = writeManifest(today(rows, live));
     writeFileSync(at(PACK), packOf(rows));
     writeFileSync(at(HEARD), heardOf(rows));
     writeFileSync(at(REGISTER), registerOf(rows));

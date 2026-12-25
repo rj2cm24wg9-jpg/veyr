@@ -17,6 +17,10 @@
   text-align: center;
   pointer-events: none;
 }
+/* with a mouse, a prompt lifts the plaque over itself (styles.css), and the words go up with it */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  #root:where(:has(.vm-prompt):has(.vm-guard-read)) .vm-captions { bottom: calc(max(12%, 170px) + 80px + var(--sab)); }
+}
 :where(body:has(.vm-toast, .vm-dawn-won)) #root .vm-captions { bottom: calc(26% + 62px + var(--sab)); } /* over a message */
 #root .vm-captions.is-s { --size: 0.86; }
 #root .vm-captions.is-l { --size: 1.22; }

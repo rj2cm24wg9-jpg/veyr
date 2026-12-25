@@ -1777,7 +1777,8 @@ input {
   margin: 8px 0 6px;
 }
 .vm-replies .vm-reply {
-  text-align: center;
+  justify-content: flex-start;
+  text-align: left;
   min-height: 44px;
   white-space: normal;
 }

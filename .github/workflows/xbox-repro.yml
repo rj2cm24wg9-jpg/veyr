@@ -1,0 +1,23 @@
+name: xbox-repro
+
+# Temporary, once: which functions of the software renderer were running when it died of the lost card (crash record of run 51846029061).
+on:
+  push:
+    branches: ["claude/sleepy-gates-05ck02"]
+    paths: [".github/workflows/xbox-repro.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - shell: powershell
+        run: |
+          (Get-Item C:\Windows\System32\d3d10warp.dll).VersionInfo.FileVersion
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          if (-not (Test-Path $cdb)) { throw 'no debugger here' }
+          $ask = '20D14B', '1FE48E', '95388', '950B8' | ForEach-Object { "ln d3d10warp+$_" }
+          & $cdb -z C:\Windows\System32\d3d10warp.dll -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -c (($ask -join '; ') + '; ub d3d10warp+20D14B L12; u d3d10warp+20D14B L3; q')

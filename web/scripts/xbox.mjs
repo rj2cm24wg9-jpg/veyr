@@ -132,10 +132,14 @@ async function start() {
   await shot("05-keyboard");
   await press("B");
   check("the name is typed", typed && (await page.evaluate(() => document.querySelector("#vm-creator-name").value === "Bram")));
-  check("look: Bearded", await go(/^Bearded$/));
+  check("someone else to be", (await go(/^Aldric Thane/)) && (await page.evaluate(() => document.querySelector(".vm-people [aria-pressed=true]")?.getAttribute("aria-label").startsWith("Aldric"))));
+  const turned = () => page.evaluate(() => window.__veyr.hall()?.turned ?? 0), before = await turned();
+  await stick(0, 0, 1, 0); await frames(40); await stick(0, 0, 0, 0); await frames(3);
+  check("the right stick turns the figure", Math.abs((await turned()) - before) > 0.3, { before, after: await turned() });
   await shot("06-creator");
   check("Create", await go(/^Create$/));
   await page.waitForSelector(".vm-select");
+  await shot("06-list");
   check("Play", await go(/^Play$/));
   check("New World", await go(/^New World$/));
   check("Create world", await go(/^Create$/));

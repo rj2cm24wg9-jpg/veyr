@@ -374,6 +374,9 @@ export class Hall {
   /** The one in front, turned by hand. */
   turn(dx: number) { this.front.yaw += dx; }
 
+  /** test hook: who is in front, and how far round they have been turned (radians) */
+  shown() { return { who: this.front.who, turned: this.front.yaw }; }
+
   /** `zoom` 0 the whole figure, 1 the face; `free` the part of the window that no panel covers. */
   view(zoom: number, free: Free) {
     this.zoom = THREE.MathUtils.clamp(zoom, 0, 1);

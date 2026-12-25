@@ -10074,6 +10074,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
     sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
+    /** test hook: who stands in front on the character screens */
+    hall: () => hall?.shown() ?? null,
     stowInfo: () => {
       const socket = stowSocket();
       if (!socket) return null;

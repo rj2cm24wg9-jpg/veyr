@@ -583,6 +583,8 @@ input {
   /* room for focus rings and the marker on the rail, which the scroll edge would cut */
   margin: 0 calc(-1 * var(--sp-2));
   padding: var(--sp-1) var(--sp-2) var(--sp-5);
+  /* what the keys or a controller come to stops clear of both edges */
+  scroll-padding-block: var(--sp-2) var(--sp-5);
   /* what lies further down fades out rather than being cut */
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - var(--sp-5)), transparent);
   mask-image: linear-gradient(180deg, #000 calc(100% - var(--sp-5)), transparent);
@@ -811,6 +813,14 @@ input {
 .vm-view .on::before {
   left: 50%;
   bottom: -1px;
+}
+
+/* on a television the page is 600 px tall and drawn larger, and the bottom line names the controller's buttons (ui/xbox.css) */
+html[data-platform="xbox"] #root .vm-creator {
+  padding-block: calc(var(--sp-4) + var(--sat)) calc(var(--sp-6) + var(--sab));
+}
+html[data-platform="xbox"] #root .vm-view {
+  bottom: calc(var(--sp-6) + var(--sab));
 }
 
 /* a saved character: who, where, and what they carry */

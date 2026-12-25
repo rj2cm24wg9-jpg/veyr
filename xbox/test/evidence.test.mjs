@@ -36,9 +36,9 @@ test("the limits are the shell's and the decision table's own", () => {
   for (const t of ["55 or more a second", "30 or more"]) assert.ok(evidence.includes(t) && decides.includes(t), t);
   for (const t of ["below that", "Install refused", "Xbox Series X"]) assert.ok(evidence.includes(t) && decides.includes(t), t);
 });
-test("it asks about the version that is waiting for its console, and starts no run", () => {
-  const waiting = JSON.parse(read("../released.json")).filter((r) => r.console === "not yet run on one").at(-1);
-  if (waiting) assert.ok(evidence.includes(`**${waiting.version}** on an Xbox`) && evidence.includes(`\`${waiting.version}\``), waiting.version);
+test("it asks about the last version handed out, and starts no run", () => {
+  const last = JSON.parse(read("../released.json")).at(-1);
+  assert.ok(evidence.includes(`**${last.version}** on an Xbox`) && evidence.includes(`\`${last.version}\``), last.version);
   assert.match(evidence, /No result starts a run by itself/);
 });
 
@@ -85,8 +85,8 @@ test("version, console, graphics, memory, frame rate and file each have their mi
   has(/^`SOFTWARE`/, "Fail"); has(/neither `AMD`/, "Pass"); has(/^`UNKNOWN`/, "Not known");
   has(/Average 55 or more, slowest 1% under 30/, "Fail"); has(/Average under 55/, "Fail");
   has(/differ from E5/, "Not known"); has(/`at` is well before/, "Not known"); has(/`report\.platform` is not `xbox`/, "Not known");
-  const waiting = JSON.parse(read("../released.json")).filter((r) => r.console === "not yet run on one").at(-1);
-  if (waiting) for (const r of odd.filter((r) => /`shell` is/.test(r[1]))) assert.ok(r[1].includes(`\`${waiting.version}\``), r[1]);
+  const last = JSON.parse(read("../released.json")).at(-1);
+  for (const r of odd.filter((r) => /`shell` is/.test(r[1]))) assert.ok(r[1].includes(`\`${last.version}\``), r[1]);
 });
 test("the words and names in the mismatches are the shell's own, and it judges them as the table says", () => {
   const window = { addEventListener() {}, chrome: { webview: { addEventListener() {}, postMessage() {} } } };

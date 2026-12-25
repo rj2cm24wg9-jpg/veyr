@@ -45,21 +45,24 @@
   const put = (i, axes, values) => {
     pads[i] = { ...pads[i], axes, buttons: values.map((value) => ({ pressed: value > 0.12, touched: value > 0, value })), timestamp: performance.now() };
   };
-  // The game reads the controller once a frame. A press that came and went between two reads is shown to the whole of the
-  // next frame, or a slow frame would swallow it.
-  // `missed` gathers for the next frame while `now` is given to every reader in this one.
-  let missed = [], now = null;
-  const read = [];
-  const shown = () => {
-    if (!now) { now = missed; missed = []; setTimeout(() => { now = null; }, 0); }
-    return pads.map((p, i) => {
-      if (!p) return null;
-      read[i] = true;
-      const m = now[i];
-      return m ? { ...p, buttons: p.buttons.map((b, n) => (m[n] > b.value ? { pressed: m[n] > 0.12, touched: true, value: m[n] } : b)) } : p;
-    });
+  // The game reads the controller once a frame. A press is shown until the next frame is over, even if it was let go of
+  // before that, or a slow frame would swallow it. It goes by the frame and not by who has read it: the rumble reads too.
+  // `soon` waits for its frame, `now` is in it.
+  let soon = [], now = [], asked = false;
+  const keep = (i, values) => {
+    const up = values.map((v, n) => (v > pads[i].buttons[n].value ? v : 0));
+    if (!up.some(Boolean)) return;
+    soon[i] = up.map((v, n) => Math.max(v, soon[i]?.[n] ?? 0));
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => { asked = false; now = soon; soon = []; setTimeout(() => { now = []; }, 0); });
   };
-  const rest = () => { missed = []; now = null; pads.forEach((p, i) => p && put(i, [0, 0, 0, 0], FLAGS.map(() => 0))); };
+  const shown = () => pads.map((p, i) => {
+    if (!p) return null;
+    if (!soon[i] && !now[i]) return p;
+    return { ...p, buttons: p.buttons.map((b, n) => { const v = Math.max(b.value, soon[i]?.[n] ?? 0, now[i]?.[n] ?? 0); return { pressed: v > 0.12, touched: v > 0, value: v }; }) };
+  });
+  const rest = () => { soon = []; now = []; pads.forEach((p, i) => p && put(i, [0, 0, 0, 0], FLAGS.map(() => 0))); };
   const tell = (name, gamepad) => { const e = new Event(name); Object.defineProperty(e, "gamepad", { value: gamepad }); window.dispatchEvent(e); };
 
   // Where the browser also sees the controller, two copies would press everything twice. One source only: the shell's,
@@ -96,7 +99,7 @@
     if (!m.on) {
       const gone = pads[i];
       if (!gone) return;
-      pads[i] = null;
+      pads[i] = soon[i] = now[i] = null;
       tell("gamepaddisconnected", { ...gone, connected: false });
       return;
     }
@@ -105,10 +108,7 @@
     const flags = clamp(m.b, 0, 0xffff);
     const values = FLAGS.map((f, n) => (n === 6 ? clamp(m.l, 0, 1) : n === 7 ? clamp(m.r, 0, 1) : flags & f ? 1 : 0));
     // Windows has up positive and the web has it negative: turned over here and nowhere else (0 - y keeps a still stick at 0, not -0)
-    // what is about to be let go of without the game having seen it
-    const was = pads[i].buttons;
-    if (!read[i]) missed[i] = values.map((v, n) => Math.max(missed[i]?.[n] ?? 0, was[n].value));
-    read[i] = false;
+    keep(i, values);
     put(i, [clamp(m.lx, -1, 1), 0 - clamp(m.ly, -1, 1), clamp(m.rx, -1, 1), 0 - clamp(m.ry, -1, 1)], values);
     if (!source && moved(pads[i])) source = "shell";
     if (fresh) tell("gamepadconnected", pads[i]);

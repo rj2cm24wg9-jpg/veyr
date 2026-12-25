@@ -6,7 +6,7 @@
     "run": 51785871867,
     "zipSha256": "1ba1f0f6ab1eea4febfe4bb42e09614fd7451c1bf1dd5462eff723ebd8f2763c",
     "installableUntil": "2029-12-25T12:40:23Z",
-    "console": "not yet run on one",
+    "console": "2026-12-25, Series X: installs and starts, menu too slow to use, not playable (RETEST.md)",
     "files": {
       "INSTALL.txt": "49e7dbe9725913148adb150ecb611350a860b8f2f0f6fc352a1846f26d5bff98",
       "Microsoft.NET.Native.Framework.2.2.appx": "c195047f4af9c3ff3d92c40e55a901cf7cfa08a679b8ca2543bb104bab2f7ff1",

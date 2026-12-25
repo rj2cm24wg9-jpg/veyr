@@ -11,31 +11,34 @@ const SOURCE = readFileSync(new URL("../Veyrmarch/Bridge/bridge.js", import.meta
 const F = { menu: 1, view: 2, a: 4, b: 8, x: 16, y: 32, up: 64, down: 128, left: 256, right: 512, lb: 1024, rb: 2048, l3: 4096, r3: 8192 };
 
 function page({ model = "Xbox Series X", stored = {}, native = [], webview = true, framed = false } = {}) {
-  const window = new EventTarget(), host = new EventTarget(), sent = [], store = new Map(Object.entries(stored));
+  const window = new EventTarget(), host = new EventTarget(), sent = [], frames = [], store = new Map(Object.entries(stored));
   host.postMessage = (m) => sent.push(m);
   Object.assign(window, { chrome: webview ? { webview: host } : {}, top: framed ? {} : window });
   const navigator = { getGamepads: () => native };
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  vm.runInNewContext(SOURCE.replace("%SHELL%", "0.1.0.0").replace("%MODEL%", model), { window, navigator, localStorage, performance, Event, Object, Promise, setTimeout });
+  vm.runInNewContext(SOURCE.replace("%SHELL%", "0.1.0.0").replace("%MODEL%", model), { window, navigator, localStorage, performance, Event, Object, Promise, setTimeout, requestAnimationFrame: (f) => frames.push(f) });
   const say = (data) => host.dispatchEvent(Object.assign(new Event("message"), { data }));
   const pad = (over = {}) => say({ t: "pad", v: 1, i: 0, on: true, b: 0, l: 0, r: 0, lx: 0, ly: 0, rx: 0, ry: 0, ...over });
-  return { window, navigator, store, sent, say, pad };
+  const draw = () => { for (const f of frames.splice(0)) f(0); };
+  return { window, navigator, store, sent, say, pad, draw };
 }
 const nativePad = (over = {}) => ({ index: 0, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), ...over });
 
-test("every button lands on the number the game's controls use", () => {
-  const p = page(), order = ["a", "b", "x", "y", "lb", "rb", null, null, "view", "menu", "l3", "r3", "up", "down", "left", "right"];
-  order.forEach((name, n) => {
-    if (!name) return;
+test("every button lands on the number the game's controls use", async () => {
+  const p = page(), frame = () => (p.draw(), new Promise((r) => setTimeout(r, 1))), order = ["a", "b", "x", "y", "lb", "rb", null, null, "view", "menu", "l3", "r3", "up", "down", "left", "right"];
+  for (const [n, name] of order.entries()) {
+    if (!name) continue;
     p.pad({ b: F[name] });
     assert.deepEqual([...new PadReader().read(p.navigator.getGamepads(), PAD_DEFAULTS).down], [n], name);
-  });
+    await frame();
+  }
   p.pad({ l: 1 }); assert.deepEqual([...new PadReader().read(p.navigator.getGamepads(), PAD_DEFAULTS).down], [6]);
+  await frame();
   p.pad({ r: 0.8 }); assert.deepEqual([...new PadReader().read(p.navigator.getGamepads(), PAD_DEFAULTS).down], [7]);
 });
 
 test("a press that came and went inside one slow frame still counts, once", async () => {
-  const p = page(), reader = new PadReader(), frame = () => reader.read(p.navigator.getGamepads(), PAD_DEFAULTS), next = () => new Promise((r) => setTimeout(r, 5));
+  const p = page(), reader = new PadReader(), frame = () => (p.draw(), reader.read(p.navigator.getGamepads(), PAD_DEFAULTS)), next = () => new Promise((r) => setTimeout(r, 5));
   p.pad(); frame(); await next();
   p.pad({ b: F.a }); p.pad(); p.pad({ r: 1 }); p.pad();
   p.navigator.getGamepads(); // someone else in the same frame, as the rumble does

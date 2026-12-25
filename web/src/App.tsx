@@ -28,6 +28,7 @@ import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { shopBuyLabel } from "./ui/shopBuyLabel";
 import { finishedQuestMark } from "./ui/finishedQuestMark";
+import { journalPadGuide } from "./ui/journalPadGuide";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
 import { emberSpent } from "./ui/emberSpent";
@@ -1459,6 +1460,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
     return hint ?? "quests";
   });
   const closeRef = usePanelFocus<HTMLButtonElement>();
+  const padGuide = journalPadGuide(usePlatform(), hud.pad);
   const codex = hud.codex;
   const { focusFree, talentFree } = hud;
   const bounties = codex?.bounties ?? [];
@@ -1485,6 +1487,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
+        {padGuide && <p className="vm-sub">{padGuide}</p>}
         <div className="vm-tabs" role="group" aria-label="Journal sections">
           <button className={tab === "quests" ? "on" : ""} aria-pressed={tab === "quests"} aria-label={`Quests, ${live.length} active`} onClick={() => setTab("quests")}>
             Quests <em>{live.length}</em>

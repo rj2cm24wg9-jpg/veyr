@@ -105,8 +105,8 @@ func _process(_delta):
     if state.status == "ready" and other.status == "ready":
         a.link.approve("b",true,true)
         b.link.approve("a",true,true)
-        var invitation = tick(b,"a").events[0]
-        var accepted = a.incoming("b",invitation)
+        var invitation = tick(b,"a").direct[0]
+        var accepted = not a.incoming("b",invitation) and a.direct("b",invitation)
         a.link.mode("ptt")
         a.link.hold(true)
         var active = tick(a,"b").state

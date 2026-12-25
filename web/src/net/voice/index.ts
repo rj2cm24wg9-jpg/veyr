@@ -80,6 +80,9 @@ export class ProximityVoice implements VoicePort {
       this.status = "unsupported";
       return;
     }
+    const policy = (document as Document & { permissionsPolicy?: { allowsFeature(name: string): boolean } }).permissionsPolicy
+      ?? (document as Document & { featurePolicy?: { allowsFeature(name: string): boolean } }).featurePolicy;
+    if (policy && !policy.allowsFeature("microphone")) { this.status = "policy-blocked"; return; }
     const epoch = ++this.epoch;
     this.status = "requesting";
     try {
@@ -95,6 +98,8 @@ export class ProximityVoice implements VoicePort {
       this.track = track;
       track.enabled = false;
       track.onended = this.interrupt;
+      track.onmute = this.interrupt;
+      navigator.mediaDevices.addEventListener?.("devicechange", this.interrupt);
       // Some embedded browsers leave resume pending after a permission prompt.
       let timeout: ReturnType<typeof setTimeout> | undefined;
       const running = await Promise.race([resume, new Promise<boolean>(resolve => {
@@ -116,6 +121,7 @@ export class ProximityVoice implements VoicePort {
       this.leave();
       const name = (error as Error)?.name;
       this.status = name === "NotAllowedError" || name === "SecurityError" ? "denied" :
+        name === "NotFoundError" ? "no-input" : name === "NotReadableError" ? "device-busy" :
         name === "NotSupportedError" ? "unsupported" : "unavailable";
     }
   }
@@ -293,7 +299,8 @@ export class ProximityVoice implements VoicePort {
     this.failed.clear();
     this.retry.clear();
     clearInterval(this.timer);
-    if (this.track) { this.track.onended = null; this.track.stop(); }
+    globalThis.navigator?.mediaDevices?.removeEventListener?.("devicechange", this.interrupt);
+    if (this.track) { this.track.onmute = this.track.onended = null; this.track.stop(); }
     this.track = undefined;
     this.local?.close();
     this.local = undefined;

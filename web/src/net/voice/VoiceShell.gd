@@ -24,11 +24,11 @@ func tick(listener: Dictionary, peers: Array, connected: bool, party: Dictionary
     return result if result is Dictionary else {}
 
 func incoming(sender_cid: String, event: Dictionary) -> bool:
-    return link != null and event.get("k") != "chat2" and link.receive(sender_cid, JSON.stringify(event))
+    return link != null and event.get("k") == "chat1" and link.receive(sender_cid, JSON.stringify(event))
 
 # Only call for authenticated, recipient-only packets.
 func direct(sender_cid: String, event: Dictionary) -> bool:
-    return link != null and event.get("k") == "chat2" and link.receive(sender_cid, JSON.stringify(event))
+    return link != null and event.get("k") in ["chat2", "voice1"] and link.receive(sender_cid, JSON.stringify(event))
 
 func send_text(channel: String, text: String) -> bool:
     return link != null and link.send(channel, text)

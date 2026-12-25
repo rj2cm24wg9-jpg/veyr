@@ -31,8 +31,8 @@ export function deliver<H>(host: Authority<H>, sender: H, raw: string, now = Dat
     !!p.zone && p.zone === q.zone && Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z) < 24;
   let packet, key;
   if (valid(e, b.cid)) {
-    if (!close) return false;
-    packet = { k:e.k, to:b.cid, op:e.op, id:e.id, sdp:e.sdp };
+    if (e.party === undefined ? !close : !a.party || a.party !== b.party || e.party !== a.party) return false;
+    packet = { k:e.k, to:b.cid, op:e.op, party:e.party, id:e.id, sdp:e.sdp };
     key = e.id + ":" + e.op;
   } else {
     if (e.k !== "chat2" || typeof e.text !== "string" || !e.text.trim() || e.text.length > 240 ||

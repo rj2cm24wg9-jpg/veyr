@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { checkReport, checkReportFile, checkShip, checkSource, GATED, SHELL_APIS, WEB_APIS, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
+import { checkReport, checkReportFile, checkShip, checkSource, SEND, GATED, SHELL_APIS, WEB_APIS, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
 
 /** The block map makeappx would write for these files. */
 function blockMap(entries) {
@@ -704,4 +704,28 @@ for (const [route, [run, want]] of Object.entries(WASM)) test(`WebAssembly ${rou
   const results = run();
   assert.match(lines(results, "WebAssembly").join(" | "), want);
   assert.equal(faults(results), "");
+});
+
+test("every failure message says the next step, then what to send", () => {
+  for (const [pattern, text] of SEND) assert.match(text, /^Next: .+Send[,:]/s, String(pattern));
+});
+const next = (results, name) => results.find((r) => !r.ok && name.test(r.name)).send;
+test("an incomplete or corrupt download says to download and unzip again", () => {
+  const gone = ship();
+  rmSync(join(gone, `${DEPS[0]}.appx`));
+  assert.match(next(checkShip(gone), /is in the folder/), /Download the zip again/);
+  const cut = ship();
+  writeFileSync(join(cut, APPX), readFileSync(join(cut, APPX)).subarray(0, 500));
+  assert.match(next(checkShip(cut), /opens/), /Download the zip again/);
+});
+test("a renamed file says to unzip again, an older version says to keep what is installed", () => {
+  const dir = ship();
+  renameSync(join(dir, APPX), join(dir, "copy.msix"));
+  assert.match(next(checkShip(dir), /file name/), /rename nothing/);
+  const installed = { ...describe(ship()), version: "0.1.9.0" };
+  assert.match(next(checkShip(ship(), { installed }), /version is above/), /do not uninstall.*higher version/);
+  assert.match(next(checkShip(join(root, "nowhere")), /folder can be read/), /path of the unzipped folder/);
+});
+test("a missing or old build says to run the build", () => {
+  assert.match(lines(page({ "package.json": "{}" }), "build output").join(), /Next: run `npm run build`/);
 });

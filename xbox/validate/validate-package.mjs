@@ -105,23 +105,28 @@ export function versionAtLeast(have, need) {
   return true;
 }
 
-const DOWNLOAD = "Do not install it. Send: this whole output, the name and size in bytes of the zip you downloaded, and the link of the CI run it came from.";
-const BUILD = "Do not install it: the build is at fault. Send: this whole output and the link of the CI run it came from.";
-const KEEP = "Do not install it over your game, and do not uninstall anything. Send: this whole output, the CI run link, and the version on the console (Dev Home > Veyrmarch > View details).";
-const SHOW = "Send: a photo of the report box, the console model, and whether renderer.json is listed under LocalAppData > Veyrmarch.Shell > LocalState in Device Portal.";
+// every failure says the next step first, then what to send back if that does not settle it
+const DOWNLOAD = "Next: do not install it. Download the zip again from the same CI run, unzip it into a new folder and run this again. Send, if it fails the same way: this whole output, the name and size in bytes of the zip, and the CI run link.";
+const RENAMED = "Next: do not install it. Unzip the zip again into a new folder, rename nothing, and run this again. Send, if it fails the same way: this whole output, the zip's name and the CI run link.";
+const BUILD = "Next: do not install it, and downloading again will not help: it needs a new build. Send: this whole output and the link of the CI run it came from.";
+const KEEP = "Next: do not install it over your game, and do not uninstall anything. Keep what is on the console until there is a build with a higher version. Send: this whole output, the CI run link, and the version on the console (Dev Home > Veyrmarch > View details).";
+const SHOW = "Next: start Veyrmarch, wait a minute, and download renderer.json again (TRIAGE.md, \"No renderer.json\"). Send, if it is still not there: a photo of the report box, the console model, and whether renderer.json is listed under LocalAppData > Veyrmarch.Shell > LocalState in Device Portal.";
 const REPORT = "Send: renderer.json itself, a photo of the report box, the console model and the package version you installed.";
+const AGAIN = `Next: keep it installed, and find this line's row in TRIAGE.md. ${REPORT}`;
 /** Matched in order against a failed check's name. A test holds that every failure has one. */
-const SEND = [
+export const SEND = [
   [/renderer\.json from the console/, SHOW],
-  [/report is from the build/, `${REPORT} Also say whether you closed Veyrmarch fully and opened it again after installing.`],
-  [/report is from a console/, REPORT],
-  [/running as a Game/, `${REPORT} Also a photo of Veyrmarch's app type in Dev Home (View details).`],
-  [/graphics chip/, `${REPORT} Also say whether the same place is smooth in the console's Edge browser.`],
-  [/Xbox mode/, `${REPORT} Also a photo of the title screen.`],
-  [/^microphone/, "Do not release this. Send: this whole output, the name of the branch, and whether voice chat is meant to work on Xbox. Nothing on the console needs doing."],
-  [/certificate has/, `${BUILD} Also the date shown on the console and on the machine you ran this on.`],
+  [/report is from the build/, `Next: close Veyrmarch fully, open it, wait a minute, download renderer.json again and run this again. ${REPORT}`],
+  [/report is from a console/, `Next: download renderer.json from the Xbox's Device Portal, not from a computer, and run this again. ${REPORT}`],
+  [/running as a Game/, `Next: set the app type to Game in Dev Home (View details), restart Veyrmarch and download the report again. ${REPORT}`],
+  [/graphics chip/, `${AGAIN} Also say whether the same place is smooth in the console's Edge browser.`],
+  [/Xbox mode/, `${AGAIN} Also a photo of the title screen.`],
+  [/^microphone/, "Next: do not release this until the voice chat question is decided. Send: this whole output, the name of the branch, and whether voice chat is meant to work on Xbox. Nothing on the console needs doing."],
+  [/certificate has/, "Next: check the date on the console and on this machine, correct it and run this again. If the dates are right, do not install: it needs a new build. Send: this whole output and both dates."],
   [/installed app|installed one|thumbprint/, KEEP],
-  [/opens$|unpacks|block map|file name|SHA256SUMS|exactly one Veyrmarch|public certificate|certificate can be read|folder can be read/, DOWNLOAD],
+  [/file name/, RENAMED],
+  [/folder can be read/, "Next: give the path of the unzipped folder (the one holding the .msix) and run this again. Send, if it still fails: this whole output."],
+  [/opens$|unpacks|block map|SHA256SUMS|exactly one Veyrmarch|^dependency .* is in the folder|public certificate|certificate can be read/, DOWNLOAD],
   [/./, BUILD],
 ];
 const sendFor = (results) => {
@@ -379,12 +384,12 @@ function buildFiles(web, game, note, results, wasm, list) {
   const dist = join(web, "dist"), pub = join(web, "public");
   if (!existsSync(dist)) {
     // a folder with no package.json is not a project that builds
-    if (existsSync(join(web, "package.json"))) note("unknown build output: there is no dist/ folder", "run `npm run build` first to list what the build writes");
+    if (existsSync(join(web, "package.json"))) note("unknown build output: there is no dist/ folder", "Next: run `npm run build` in web/, then run this again. The build's output is not checked until then");
     return;
   }
   const all = files(dist), name = (f) => relative(dist, f).replaceAll("\\", "/");
   const newest = Math.max(...files(game).map((f) => statSync(f).mtimeMs));
-  if (all.every((f) => statSync(f).mtimeMs < newest)) note("unknown build output: dist/ is older than the source", "build again: this lists an earlier build");
+  if (all.every((f) => statSync(f).mtimeMs < newest)) note("unknown build output: dist/ is older than the source", "Next: run `npm run build` in web/ again, then run this again. This lists an earlier build");
   let copied = 0, listed = 0;
   const groups = new Map();
   for (const f of all.sort()) {

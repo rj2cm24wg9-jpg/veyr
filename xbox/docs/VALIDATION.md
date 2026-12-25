@@ -12,6 +12,20 @@ Exit code 0 means every check passed. Under each `FAIL` is a line saying what to
 node xbox/validate/validate-package.mjs --report renderer.json
 ```
 
+## If a line says FAIL
+
+Each `FAIL` has a `Next:` line under it. **Never uninstall** to fix one: Single Player worlds would be lost.
+
+| It says | Next step |
+| --- | --- |
+| Cannot open or unpack, block map or `SHA256SUMS.txt` mismatch, a file missing from the folder | Download the zip again, unzip into a new folder, check again |
+| A file name does not match | Unzip again and rename nothing |
+| Version not above the installed one | Keep what is on the console; a higher version is needed |
+| No `dist/`, or `dist/` older than the source (a note, `--game` only) | `npm run build` in `web/`, check again |
+| Anything else about the package | It needs a new build: send the whole output and the CI run link |
+
+An error on the console itself, during install, is in [TRIAGE.md](TRIAGE.md#install-appx-errors).
+
 ## The next package
 
 The same command also checks it against [installed.json](../validate/installed.json), the build on the console (`0.1.6.0`):

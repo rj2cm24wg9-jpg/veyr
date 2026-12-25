@@ -3,6 +3,7 @@ import type { Chart, ChartMark } from "../game/data/chart";
 import { CAVE_TIERS } from "../game/data/caves";
 import { CaveSketch } from "./CaveSketch";
 import { exploredProgress, unseenCaveLabel } from "./exploredProgress";
+import { mapCanvasLabel, caveTierLabel } from "./mapCanvasLabel";
 import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
@@ -95,6 +96,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
     notes.push(`${labels[m.k]}: ${m.label}`);
   }
   const kinds = order.filter((k) => k === "me" || present.has(k));
+  const label = mapCanvasLabel(name, notes);
   return (
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">
@@ -102,7 +104,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <span className="vm-chart-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.now} aria-valuetext={progress.text}>{explored}% explored</span>
       </div>
       <div className="vm-chart-field" ref={field}>
-        <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`} />
+        <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={label} title={label} />
         <svg className="vm-chart-leaders" aria-hidden="true">
           {pins.filter((p) => p.ax !== p.x || p.ay !== p.y).map((p) => <line key={p.id} x1={p.ax} y1={p.ay} x2={p.x} y2={p.y} />)}
         </svg>
@@ -132,15 +134,18 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <div className="vm-caves" aria-label="Cave journal">
           <b>Caves found</b>
           <ul>
-            {caves.map((c) => (
-              <li key={c.id} data-cave={c.id} className={`${c.here ? "here" : ""} ${c.entered ? "" : "unseen"}`} aria-label={unseenCaveLabel(c.name, c.land, c.entered)}>
-                <span className="vm-cave-name">{c.name}</span>
-                <span className="vm-cave-land">{c.land}</span>
-                <span className="vm-cave-tier" style={{ color: CAVE_TIERS[c.tier].color }}
-                  aria-label={`${CAVE_TIERS[c.tier].name}, danger ${c.skulls} of 5`}>{CAVE_TIERS[c.tier].name} {"◆".repeat(c.skulls)}</span>
-                <span className="vm-cave-level">{c.level}</span>
-              </li>
-            ))}
+            {caves.map((c) => {
+              const tierLabel = caveTierLabel(CAVE_TIERS[c.tier].name, c.skulls);
+              return (
+                <li key={c.id} data-cave={c.id} className={`${c.here ? "here" : ""} ${c.entered ? "" : "unseen"}`} aria-label={unseenCaveLabel(c.name, c.land, c.entered)}>
+                  <span className="vm-cave-name">{c.name}</span>
+                  <span className="vm-cave-land">{c.land}</span>
+                  <span className="vm-cave-tier" style={{ color: CAVE_TIERS[c.tier].color }}
+                    aria-label={tierLabel} title={tierLabel}>{CAVE_TIERS[c.tier].name} {"◆".repeat(c.skulls)}</span>
+                  <span className="vm-cave-level">{c.level}</span>
+                </li>
+              );
+            })}
           </ul>
           {caves.flatMap((c) => c.sketches).map((s) => <CaveSketch key={s.id} sketch={s} />)}
         </div>

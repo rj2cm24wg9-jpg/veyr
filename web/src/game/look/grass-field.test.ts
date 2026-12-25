@@ -53,6 +53,23 @@ test("Low draws and makes nothing; High keeps to the triangles of the tufts it r
   field.dispose();
 });
 
+test("grass that something else has hidden stays hidden, and a land without a field shows none", () => {
+  const field = new GrassField();
+  const grow = (zone: string) => { for (let i = 0; i < 40; i++) field.update(zone, root, none, resolveGfx("high"), "high", camera, 720, []); };
+  const drawn = () => field.root.visible && field.root.children.some((m) => m.visible);
+  look(-14, 56);
+  grow("over");
+  assert.equal(drawn(), true);
+  field.root.visible = false; // as the benchmark's scene of ten boxes does (Docs/perf/README.md §3)
+  grow("over");
+  assert.equal(drawn(), false);
+  field.root.visible = true;
+  assert.equal(drawn(), true);
+  grow("mire");
+  assert.equal(drawn(), false);
+  field.dispose();
+});
+
 test("the blade shader finds every place in three's own that it writes to", () => {
   const field = new GrassField();
   look(-14, 56);

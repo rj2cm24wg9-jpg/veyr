@@ -445,8 +445,12 @@ export class GrassField {
   /** Once a frame, before drawing. `low` draws none. `pixels` is the height of the picture. */
   update(zone: string, root: THREE.Object3D | undefined, blocks: Land["blocks"], g: Gfx, tier: "low" | "medium" | "high", camera: THREE.PerspectiveCamera, pixels: number, tells: readonly Decal[]) {
     const s = tier !== "low" && g.grass > 0 && SOWN[zone] && root ? this.settle(zone, root, blocks) : null;
-    this.active = this.root.visible = !!s;
-    if (!s) return;
+    this.active = !!s;
+    if (!s) {
+      // the blades are put away, not the root: whoever hides the whole field must find it still hidden
+      for (const m of this.meshes) m.visible = false;
+      return;
+    }
     const key = g.grass + tier;
     if (key !== this.key) this.rebuild(g, tier === "high");
     this.key = key;

@@ -19,3 +19,21 @@ For local desktop verification open http://127.0.0.1:8181/index.html. The Xbox p
 D-pad moves the selection, A chooses, Menu opens diagnostics, and A there restores Low. In the quarry use View for first person, X to mine ahead and Y for inventory. Menu then Y shows offline chat. Left and right choose a phrase, A tries to send, B closes. Resume with Menu. Reopen the same origin to verify the stone count after IndexedDB sync.
 
 The chat adapter follows Task A at 6fc9f1b4. It emits method names and argument arrays for a future multiplayer host. No bridge is attached in solo. An authorised online implementation must own consent, trust lists, room updates, voice1 signalling, connection loss and microphone permissions. Never put voice data in save files or diagnostics. No PTT button has been reserved.
+
+## Repeatable Xbox bridge smoke test
+
+The test reads the unmodified bridge from the shell commit. Fetch that history if missing. Use Node and the repo's Playwright dependency. From godot/ run
+
+    git fetch origin claude/xbox-dev-shell
+    mkdir -p build/release
+    godot --headless --export-release Web build/release/index.html
+    GODOT_WEB_DIR=build/release python3 web_check.py
+    python3 -m http.server 8181 --bind 127.0.0.1 --directory build
+
+In another terminal from godot/ run
+
+    SHOTS=build/smoke node xbox_smoke.cjs
+
+Set CHROMIUM_PATH for system Chromium or PLAYWRIGHT for a separate absolute module path. The smoke test opens an isolated local browser profile. It uses simulated Windows button flags and checks the canvas accessible name after each transition. It allows multiple animation frames for each input. This tests routing, not very short taps or real hardware latency.
+
+In play, losing the last pad or application focus pauses the slice. Reconnect does not resume. While paused, physical X (keyboard F) restores Low without leaving the world. Menu resumes. Browser storage is origin-specific. Do not switch hosts or ports when checking persistence.

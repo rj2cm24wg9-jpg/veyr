@@ -1,0 +1,91 @@
+// Run against a local Web release with the real shell bridge, never live saves.
+const { chromium } = require(process.env.PLAYWRIGHT || "../web/node_modules/playwright");
+const { execFileSync } = require("node:child_process");
+const assert = require("node:assert/strict");
+const { mkdirSync } = require("node:fs");
+const bridge = execFileSync("git", ["show", "9b063c02008fe600cc5b3b8997d523257a731d4f:xbox/Veyrmarch/Bridge/bridge.js"], { encoding: "utf8" });
+
+async function main() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--disable-dev-shm-usage"],
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", m => {
+      if (m.type() === "error" || /SCRIPT ERROR/.test(m.text())) errors.push(m.text());
+    });
+    await page.addInitScript({ content: `
+      window.chrome.webview = {
+        addEventListener: (name, callback) => window.feed = callback,
+        postMessage: message => { if (message.t === "ready") window.ready = message.v; }
+      };
+    ` + bridge });
+    const sample = (b, on = true) => page.evaluate(([b, on]) =>
+      window.feed({ data: { t: "pad", v: 1, i: 0, on, b, l: 0, r: 0, lx: 0, ly: 0, rx: 0, ry: 0 } }), [b, on]);
+    const frames = () => page.evaluate(() => new Promise(resolve => {
+      let left = 6;
+      const frame = () => --left ? requestAnimationFrame(frame) : resolve();
+      requestAnimationFrame(frame);
+    }));
+    const expect = async text => {
+      await page.waitForFunction(text => document.querySelector("#canvas")?.getAttribute("aria-label")?.includes(text),
+        text, { timeout: 60000 });
+      console.log("Verified", text);
+    };
+    const tap = async (button, expected) => {
+      await sample(button);
+      await frames();
+      await sample(0);
+      await frames();
+      await expect(expected);
+    };
+    const shot = async name => {
+      if (process.env.SHOTS) {
+        mkdirSync(process.env.SHOTS, { recursive: true });
+        await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png" });
+      }
+    };
+    const start = async () => {
+      await expect("Enter the quarry • Low");
+      assert.equal(await page.evaluate(() => window.ready), 1);
+      await sample(0);
+      await frames();
+    };
+    await page.goto("http://127.0.0.1:8181/release/index.html");
+    await start();
+    await shot("start");
+    await tap(128, "Graphics • Low");
+    await tap(512, "Graphics • Medium");
+    await tap(512, "Graphics • High");
+    await tap(1, "Diagnostics •");
+    await shot("diagnostics");
+    await tap(4, "Enter the quarry • Low");
+    await tap(4, "Third person • Stone 0");
+    await shot("quarry");
+    await tap(2, "First person • Stone 0");
+    await tap(16, "First person • Stone 1");
+    await shot("mined");
+    await sample(0, false);
+    await expect("Controller disconnected");
+    await sample(0);
+    await frames();
+    await expect("Controller disconnected");
+    await tap(16, "Low restored");
+    await shot("recovery");
+    await tap(32, "Chat • offline");
+    await shot("chat");
+    await tap(8, "Paused");
+    await tap(1, "First person • Stone 1");
+    await page.reload();
+    await start();
+    await tap(4, "Third person • Stone 1");
+    await shot("reload");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
+main().catch(e => { console.error(e); process.exitCode = 1; });

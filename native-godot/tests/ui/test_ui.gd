@@ -326,3 +326,34 @@ func test_weapon_ring() -> void:
 	await tap(JOY_BUTTON_Y)
 	check(Game.equipped("main").get("id", "") != "wpn_steel_sword" and not ring.open, "a quick press only changes")
 	await stop(m)
+
+
+## Right on the map is right in front of the hero, whichever way the land's numbers run.
+func test_map_agrees_with_the_eyes() -> void:
+	var m := await start()
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	same(m.systems.menus.screen, "map", "the map opens")
+	var page: Object = m.systems.menus._screens.map
+	var here := Vector2(m.hero.global_position.x, m.hero.global_position.z)
+	var ahead := Vector3(sin(m.hero.heading), 0, cos(m.hero.heading))
+	var right := ahead.cross(Vector3.UP)
+	var land := Rect2(here - Vector2(50, 50), Vector2(100, 100))
+	var from: Vector2 = page._spot(here, land, 1.0)
+	var up: Vector2 = page._spot(here + Vector2(ahead.x, ahead.z) * 10.0, land, 1.0) - from
+	var side: Vector2 = page._spot(here + Vector2(right.x, right.z) * 10.0, land, 1.0) - from
+	check(up.angle_to(side) > 1.5 and up.angle_to(side) < 1.6, "the right hand is a quarter turn clockwise of the way ahead")
+	await stop(m)
+
+
+func test_map_at_a_shrine_offers_the_way() -> void:
+	var m := await start()
+	Game.realm.member_flags["sh_forest"] = true
+	Game.refresh("flags")
+	Events.screen_wanted.emit("map", {"here": "forest"})
+	await frames(3)
+	var gone: Array = []
+	Events.travel_wanted.connect(func(s: String) -> void: gone.append(s), CONNECT_ONE_SHOT)
+	check(_held() != null and _held().text != "" , "a shrine to go to is chosen")
+	await tap(JOY_BUTTON_A)
+	same([gone, m.systems.menus.screen], [["hearthfen"], ""], "A sends the hero there and closes the map")
+	await stop(m)

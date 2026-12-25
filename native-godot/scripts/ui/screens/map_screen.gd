@@ -56,6 +56,8 @@ func open(args: Dictionary) -> void:
 		_middle = Vector2(Game.hero.global_position.x, Game.hero.global_position.z)
 	_near = 1.6
 	_mark()
+	if _here:
+		_sub.text = "Where will you go?" if _marks.size() > 1 else "You have found no other shrine yet."
 	if _painted != Game.zone:
 		_painted = Game.zone
 		_image = Image.create_empty(CELLS, CELLS, false, Image.FORMAT_RGB8)
@@ -67,6 +69,11 @@ func open(args: Dictionary) -> void:
 
 func hints() -> Array:
 	return ([["accept", "Travel"]] if _here else []) + [["page_next", "Nearer"], ["page_previous", "Farther"]]
+
+
+## At a shrine, the first place to go to; otherwise the hero.
+func first() -> Control:
+	return _rows[1] if _here and _marks.size() > 1 else _rows[0]
 
 
 func on_menu(a: String) -> bool:
@@ -129,7 +136,7 @@ func _far(at: Vector2) -> String:
 	var d := at - Vector2(Game.hero.global_position.x, Game.hero.global_position.z)
 	if d.length() < 2.0:
 		return ""
-	# +Z is north and +X is east as the web game's compass has it
+	# +Z is north and +X is east, as the signs in the land have it
 	var way: String = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][posmod(roundi(atan2(d.x, d.y) / (PI / 4)), 8)]
 	return ",  %d m %s" % [int(d.length()), way]
 
@@ -158,7 +165,7 @@ func _process(dt: float) -> void:
 		var till := mini(_next + 8, CELLS)
 		for y in range(_next, till):
 			for x in CELLS:
-				var p := b.position + Vector2((x + 0.5) / CELLS, 1.0 - (y + 0.5) / CELLS) * b.size
+				var p := b.position + Vector2(1.0 - (x + 0.5) / CELLS, 1.0 - (y + 0.5) / CELLS) * b.size
 				_image.set_pixel(x, y, _ground(p))
 		_next = till
 		_picture.update(_image)
@@ -166,7 +173,7 @@ func _process(dt: float) -> void:
 	var v := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.2)
 	if v != Vector2.ZERO:
 		var b := _bounds()
-		_middle = (_middle + Vector2(v.x, -v.y) * dt * b.size.y * 0.7 / _near).clamp(b.position, b.end)
+		_middle = (_middle + Vector2(-v.x, -v.y) * dt * b.size.y * 0.7 / _near).clamp(b.position, b.end)
 		_field.queue_redraw()
 
 
@@ -182,8 +189,10 @@ func _ground(p: Vector2) -> Color:
 	return c.darkened(0.06 * absf(sin(p.x * 0.73 + p.y * 0.31) * cos(p.y * 0.47)))
 
 
+## What is on the hero's right as they walk north is on the right here. In this land that is -X, which its signs call west,
+## so east lies on the left of the map, and the map says so.
 func _spot(at: Vector2, land: Rect2, k: float) -> Vector2:
-	return _field.size * 0.5 + Vector2(at.x - land.get_center().x, -(at.y - land.get_center().y)) * k
+	return _field.size * 0.5 + (land.get_center() - at) * k
 
 
 func _paint() -> void:
@@ -195,14 +204,14 @@ func _paint() -> void:
 	var mid := _middle.clamp(b.get_center() - room, b.get_center() + room)
 	var seen := Rect2(mid - b.size * 0.5, b.size)
 	_field.draw_rect(Rect2(Vector2.ZERO, _field.size), Color("2a2430"))
-	_field.draw_texture_rect(_picture, Rect2(_field.size * 0.5 + Vector2(b.position.x - mid.x, mid.y - b.end.y) * k, b.size * k), false)
+	_field.draw_texture_rect(_picture, Rect2(_field.size * 0.5 + (mid - b.end) * k, b.size * k), false)
 	for i in range(_marks.size() - 1, -1, -1):
 		var m := _marks[i]
 		if m.get("away", false):
 			continue
 		var p := _spot(m.at, seen, k)
 		if m.has("me"):
-			var way := Vector2(sin(Game.hero.heading), -cos(Game.hero.heading))
+			var way := Vector2(-sin(Game.hero.heading), -cos(Game.hero.heading))
 			var side := Vector2(-way.y, way.x)
 			var tri := PackedVector2Array([p + way * 14, p - way * 9 + side * 9, p - way * 4, p - way * 9 - side * 9])
 			_field.draw_colored_polygon(tri, Ui.BONE)
@@ -220,4 +229,6 @@ func _paint() -> void:
 			var at := Vector2(clampf(p.x - w * 0.5, 6, _field.size.x - w - 6), p.y - 16)
 			_field.draw_string_outline(Ui.BOLD, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.BODY, 7, Ui.SOOT)
 			_field.draw_string(Ui.BOLD, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.BODY, Ui.BONE)
-	_field.draw_string(Ui.SERIF, Vector2(_field.size.x - 26, 26), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.HEAD, Ui.GOLD)
+	for l: Array in [["N", Vector2(_field.size.x * 0.5 - 8, 26)], ["E", Vector2(12, _field.size.y * 0.5 + 8)], ["W", Vector2(_field.size.x - 34, _field.size.y * 0.5 + 8)]]:
+		_field.draw_string_outline(Ui.SERIF, l[1], l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.HEAD, 7, Ui.SOOT)
+		_field.draw_string(Ui.SERIF, l[1], l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.HEAD, Ui.GOLD)

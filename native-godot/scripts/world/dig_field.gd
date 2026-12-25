@@ -151,6 +151,23 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	return out
 
 
+## The colour of a cell's vertex, from its eight corners' densities.
+func paint(p: Vector3i, c: PackedInt32Array) -> Color:
+	var sum := Color(0, 0, 0)
+	var n := 0
+	for k in 8:
+		if c[k] >= SURFACE:
+			sum += DigMesher.COLORS[material[index(p + DigMesher.CORNERS[k])]]
+			n += 1
+	sum = sum / n
+	# a little unevenness in the brush, the same every time the chunk is drawn
+	var tone := 0.88 + 0.24 * float(absi(hash(p)) % 1000) / 1000.0
+	# the sky's light does not follow a tunnel in: rock under the first surface goes toward soot
+	var deep := tops[clampi(p.x, 0, size.x - 1) + size.x * clampi(p.z, 0, size.z - 1)] - p.y
+	tone *= lerpf(1.0, 0.34, smoothstep(2.0, 9.0, deep))
+	return Color(sum.r * tone, sum.g * tone, sum.b * tone)
+
+
 func to_data() -> Dictionary:
 	var at_ := PackedInt32Array(edits.keys())
 	var is_ := PackedByteArray(edits.values())

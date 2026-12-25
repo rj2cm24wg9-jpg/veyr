@@ -9,6 +9,7 @@ Get Godot 4.8 stable (the standard build, not .NET) from <https://godotengine.or
 
 ```sh
 godot --path native-godot                              # play
+godot --path native-godot res://scenes/deep.tscn       # the deep: five layers of ore. R pick, J dig, C (LB + D-pad down) lay a stone
 native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 15 s)
 node native-godot/tools/export_data.mjs                # after a change to items, ores, bosses or bindings in web/src
 node native-godot/tools/export_data.mjs --check        # fails if the shared data is out of date

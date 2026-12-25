@@ -3,6 +3,7 @@ import type { Chart, ChartMark } from "../game/data/chart";
 import { CAVE_TIERS } from "../game/data/caves";
 import { CaveSketch } from "./CaveSketch";
 import { exploredProgress, unseenCaveLabel } from "./exploredProgress";
+import { mapLegendLabel } from "./mapLegendLabel";
 import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
@@ -123,7 +124,10 @@ export function PaintedMap({ chart }: { chart: Chart }) {
           : <><b>Survey notes</b><span>Hover, tap, or focus a pin to inspect it.</span></>}
       </div>
       <div className="vm-chart-key" role="group" aria-label="Map legend">
-        {kinds.map((k) => <span key={k}><i className={k}><Seal kind={k} /></i>{labels[k]}</span>)}
+        {kinds.map((k) => {
+          const legend = mapLegendLabel(k);
+          return <span key={k} role="img" title={legend} aria-label={legend}><i className={k}><Seal kind={k} /></i>{labels[k]}</span>;
+        })}
       </div>
       {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}
       {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}

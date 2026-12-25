@@ -1,6 +1,6 @@
 """The knight's own coat, painted black where it lies on the body: surcoat soot black with a worn grey hem, shield near-black, its cross old gold. The mesh is untouched.
 
-python3 black_guard_coat.py <raw>/mint_medieval-knight-character.glb <raw>/prepared/black_guard.glb      (needs numpy and Pillow)
+python3 black_guard_coat.py <raw>/mint_medieval-knight-character.glb <raw>/prepared/black_guard_coat.glb      (needs numpy and Pillow)
 """
 import json,struct,io,sys,numpy as np
 from PIL import Image, ImageFilter

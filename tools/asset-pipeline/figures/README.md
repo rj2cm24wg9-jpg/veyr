@@ -18,8 +18,9 @@ node figures/pack.mjs figures/figures.json NAME[,NAME] <raw dir> <stage dir> ../
 ```
 
 About ten seconds each per figure. `rigged.py`, `beast.py` and `fourlegs.py` take the same arguments without the models dir. The raw
-sculpts stay in the Drive library; `Docs/art/ASSET_REGISTER.csv` names each one. Three sources are made ready first, into
-`<raw dir>/prepared/`, by the scripts in `prepare/`: the black guard's dyed coat and the two keep knights' closed fists.
+sculpts stay in the Drive library; `Docs/art/ASSET_REGISTER.csv` names each one. Four sources are made ready first, into
+`<raw dir>/prepared/`, by the scripts in `prepare/`: the black guard's dyed coat and closed fist, the two keep knights' closed fists, and
+the folds in Finlay's cloak.
 
 ## An entry
 
@@ -73,7 +74,7 @@ Only for `rigged.py`: `paint` recolours a cloth by its name. Only for `beast.py`
 off a side view as `[y, z]` (facing -Y): `hips back chest neck nape head nose`, `tail1` to `tail6`, and for one side
 `shoulder.l elbow.l wrist.l toe.l`, `hip.l knee.l hock.l hindtoe.l`, with `ear.l eartip.l` as `[x, y, z]` if the ears stand up.
 The middle of each leg from the front is found by itself. `hang` (0 to 1) says how far a tail held high in the sculpt is let down to
-the kit's own; `calm` ties a bone to its parent (`{"Ear": 0.5}`). The mouth stays shut: the sculpts have none to open.
+the kit's own; `calm` ties a bone to its parent (`{"Ear": 0.5}`). `mouth` cuts the sculpt's shut mouth open along its lip line and gives it a jaw, teeth and a tongue (`corner`, `lip`, `teeth`, `paint`, `wide`).
 
 A shape is `{"box": [[x,x],[y,y],[z,z]]}`, `{"a": [..], "b": [..], "r": ..}`, `{"path": [[..],[..]], "r": ..}` or
 `{"disc": [..], "normal": [..], "r": .., "deep": ..}` or `{"side": [point], "normal": [..]}` (all that lies on that side of a plane), any

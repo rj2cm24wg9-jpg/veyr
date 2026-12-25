@@ -37,7 +37,7 @@ jobs:
     needs: bridge
     runs-on: windows-2022
     # more than the steps' own limits together: a step that hangs then fails by itself, and what it left is still uploaded
-    timeout-minutes: 55
+    timeout-minutes: 60
     defaults:
       run: { shell: pwsh }
     steps:
@@ -45,31 +45,46 @@ jobs:
         with: { persist-credentials: false }
       - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2.0.0
       - name: version
+        id: version
         timeout-minutes: 2
         run: |
           # major.minor from the manifest, this run's number, and how often it was repeated (xbox/tools/version.mjs)
           $v = node xbox/tools/version.mjs ${{ github.run_number }} ${{ github.run_attempt }}
           if ($LASTEXITCODE) { exit 1 }
-          if (-not (Select-String -Path xbox/Veyrmarch/Package.appxmanifest -SimpleMatch "Version=`"$v`"")) { throw "the version was not set" }
+          if (-not (Select-String -Path xbox/Veyrmarch/Package.appxmanifest -SimpleMatch "Version=`"$v`"")) { . ./xbox/tools/say.ps1; Stop-Check 'version in the manifest' $v 'another version' 'version.mjs wrote nothing: read its output above.' }
           "VERSION=$v" >> $env:GITHUB_ENV
-      - name: build
-        timeout-minutes: 18
+      # Visual Studio and the Windows SDK come with GitHub's machine and change without us: xbox/toolchain.json
+      - name: build tools
+        id: tools
+        timeout-minutes: 3
+        run: |
+          node xbox/tools/toolchain.mjs before
+          if ($LASTEXITCODE) { exit 1 }
+      - name: restore
+        id: restore
+        timeout-minutes: 6
         run: |
           msbuild xbox/Veyrmarch/Veyrmarch.csproj /t:Restore /p:Configuration=Release /p:Platform=x64 /v:m
           if ($LASTEXITCODE) { exit 1 }
           # before anything of theirs runs: the packages are the listed ones, by their contents
           node xbox/tools/nuget.mjs
           if ($LASTEXITCODE) { exit 1 }
+      - name: build
+        id: build
+        timeout-minutes: 15
+        run: |
           msbuild xbox/Veyrmarch/Veyrmarch.csproj /p:Configuration=Release /p:Platform=x64 "/p:AppxPackageDir=$pwd\out\" /p:GenerateAppxPackageOnBuild=true /m /v:m | Tee-Object build.log
           if ($LASTEXITCODE) { exit 1 }
           # the compiler used Default.rd.xml up, so it is not in the package; this is how it says that it did not
-          if (Select-String -Path build.log -SimpleMatch 'ILT0027') { throw "the native compiler did not read Default.rd.xml" }
+          if (Select-String -Path build.log -SimpleMatch 'ILT0027') { . ./xbox/tools/say.ps1; Stop-Check 'native compiler directives' 'Default.rd.xml read' 'warning ILT0027: it was ignored' 'Without them the app can crash at launch. In Veyrmarch.csproj, Properties\Default.rd.xml must be Content.' }
       # A certificate made for this build and thrown away: no secret is stored. Updates are matched on the publisher's name.
       - name: sign
+        id: sign
         timeout-minutes: 5
         run: |
+          . ./xbox/tools/say.ps1
           $pkg = Get-ChildItem out -Recurse -Include Veyrmarch*.msix, Veyrmarch*.appx | Where-Object FullName -NotMatch 'Dependencies' | Select-Object -First 1
-          if (-not $pkg) { Get-ChildItem out -Recurse | Select-Object FullName; throw "no package was built" }
+          if (-not $pkg) { Get-ChildItem out -Recurse | Select-Object FullName; Stop-Check 'a package was built' 'out\...\Veyrmarch*.msix' 'none: the files there are listed above' 'Read the build step for a packaging error.' }
           $ship = New-Item -ItemType Directory ship -Force
           $name = "Veyrmarch_${env:VERSION}_x64"
           $msix = "$ship\$name.msix"
@@ -77,16 +92,15 @@ jobs:
           Get-ChildItem $pkg.Directory -Recurse -Include *.appx, *.msix | Where-Object FullName -Match 'Dependencies\\x64' | Copy-Item -Destination $ship
           $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Veyrmarch" -KeyUsage DigitalSignature -FriendlyName Veyrmarch -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(3) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
           Export-Certificate -Cert $cert -FilePath "$ship\$name.cer" | Out-Null
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
-          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix
+          & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint $msix
           $signed = $LASTEXITCODE
           # the private key has done its work: it leaves the machine's store here, signed or not, and is never written to a file
           Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
-          if ($signed) { exit 1 }
+          if ($signed) { Stop-Check 'signing' 'signtool sign to end with 0' "$signed" 'Read signtool''s lines above this.' }
           Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-          & $signtool.FullName verify /pa $msix
-          if ($LASTEXITCODE) { exit 1 }
+          & "$env:KIT\signtool.exe" verify /pa $msix
+          if ($LASTEXITCODE) { Stop-Check 'the signature holds' 'signtool verify to end with 0' "$LASTEXITCODE" 'Read signtool''s lines above this.' }
           Copy-Item xbox/INSTALL.md "$ship\INSTALL.txt"
           "MSIX=$msix" >> $env:GITHUB_ENV
           # what to compare a copy with, once this run's download has expired
@@ -95,19 +109,21 @@ jobs:
           Get-Content "$ship\SHA256SUMS.txt"
           Get-ChildItem $ship | Format-Table Name, Length
       - name: what is inside
+        id: inside
         timeout-minutes: 5
         run: |
+          . ./xbox/tools/say.ps1
           Add-Type -A System.IO.Compression.FileSystem
           [IO.Compression.ZipFile]::ExtractToDirectory($env:MSIX, "$pwd\inside")
           $m = [xml](Get-Content inside\AppxManifest.xml)
           $id = $m.Package.Identity
           "$($id.Name) $($id.Version) $($id.ProcessorArchitecture) $($id.Publisher)"
-          if ($id.ProcessorArchitecture -ne 'x64' -or $id.Version -ne $env:VERSION) { throw "wrong package" }
-          foreach ($f in 'Bridge\bridge.js', 'Bridge\diag.js', 'Veyrmarch.exe', 'resources.pri') { if (-not (Test-Path "inside\$f")) { throw "$f is missing" } }
+          if ($id.ProcessorArchitecture -ne 'x64' -or $id.Version -ne $env:VERSION) { Stop-Check 'package identity' "x64 $env:VERSION" "$($id.ProcessorArchitecture) $($id.Version)" 'The version step and the build used different manifests.' }
+          foreach ($f in 'Bridge\bridge.js', 'Bridge\diag.js', 'Veyrmarch.exe', 'resources.pri') { if (-not (Test-Path "inside\$f")) { Stop-Check "in the package: $f" 'there' 'missing' 'Check that Veyrmarch.csproj still includes it.' } }
           # a Git LFS pointer has the name of a picture and the contents of a text file
           $png = @(Get-ChildItem inside\Assets -Filter *.png)
-          if ($png.Count -lt 5) { throw "pictures are missing" }
-          foreach ($f in $png) { if ([IO.File]::ReadAllBytes($f.FullName)[0] -ne 0x89) { throw "$($f.Name) is not a picture" } }
+          if ($png.Count -lt 5) { Stop-Check 'pictures in the package' '5 or more' "$($png.Count)" 'Check Assets in Veyrmarch.csproj.' }
+          foreach ($f in $png) { if ([IO.File]::ReadAllBytes($f.FullName)[0] -ne 0x89) { Stop-Check "picture: $($f.Name)" 'PNG data' 'something else, probably a Git LFS pointer' 'xbox/.gitattributes must keep PNGs out of LFS; add the file again.' } }
           # by the name inside each file: Microsoft.VCLibs.140.00 comes in a file called Microsoft.VCLibs.x64.14.00.appx
           $have = @(Get-ChildItem "ship\*" -Include *.appx, *.msix | ForEach-Object {
             $zip = [IO.Compression.ZipFile]::OpenRead($_.FullName)
@@ -118,25 +134,29 @@ jobs:
             } finally { $zip.Dispose() }
           })
           foreach ($d in $m.Package.Dependencies.PackageDependency) {
-            if ($have -notcontains $d.Name) { throw "$($d.Name) is needed and not in the folder, which has: $have" }
+            if ($have -notcontains $d.Name) { Stop-Check "dependency: $($d.Name)" "in the folder, $($d.MinVersion) or later" "$have" 'The build made no x64 copy of it: see out\...\Dependencies in the build.' }
             "needs $($d.Name) $($d.MinVersion): in the folder"
           }
-          if (Get-ChildItem ship, inside -Recurse -Include *.pfx, *.pvk, *.key, *.snk, .env*) { throw "a private key file is in the build" }
+          if (Get-ChildItem ship, inside -Recurse -Include *.pfx, *.pvk, *.key, *.snk, .env*) { Stop-Check 'no private key files' 'none' 'one in ship or inside' 'Nothing is uploaded under the install name. Find which step wrote it before running again.' }
           $caps = @($m.Package.Capabilities.ChildNodes | ForEach-Object Name)
-          if ("$caps" -ne 'internetClient') { throw "unexpected capabilities: $caps" }
+          if ("$caps" -ne 'internetClient') { Stop-Check 'capabilities' 'internetClient' "$caps" 'Take the others out of Package.appxmanifest.' }
           # the package holds no key of any kind: the game it opens has its own public one
           # every file, compiled ones too: they keep text two bytes a letter, so the empty bytes are taken out before looking
           $latin = [Text.Encoding]::GetEncoding(28591)
           $bad = @(Get-ChildItem inside -Recurse -File | Where-Object {
             $latin.GetString([IO.File]::ReadAllBytes($_.FullName)).Replace("$([char]0)", '') -cmatch 'service_role|sb_secret_|eyJ[A-Za-z0-9_-]{20,}\.eyJ'
           })
-          if ($bad) { $bad | ForEach-Object FullName; throw "a key is in the package" }
+          if ($bad) { Stop-Check 'no keys in the package' 'none' "something like one in: $(($bad | ForEach-Object Name) -join ', ')" 'Take it out of the source and revoke it. The value is not printed here.' }
+          node xbox/tools/toolchain.mjs after inside ship
+          if ($LASTEXITCODE) { exit 1 }
       - name: it installs, starts and opens the game on Windows
+        id: start
         # the app package commands do not load in PowerShell 7
         timeout-minutes: 7
         shell: powershell
         run: .\xbox\tools\prove.ps1 -Step start
       - name: an update under another certificate keeps its files and starts
+        id: update
         timeout-minutes: 7
         shell: powershell
         run: .\xbox\tools\prove.ps1 -Step update
@@ -149,9 +169,11 @@ jobs:
             screen.png
             screen-update.png
             proof.json
+            toolchain-seen.json
           if-no-files-found: ignore
           retention-days: 90
       - name: what is offered is what was signed
+        id: whole
         timeout-minutes: 2
         run: |
           node xbox/tools/check.mjs ship
@@ -173,6 +195,11 @@ jobs:
           path: ship
           if-no-files-found: ignore
           retention-days: 7
+      - name: what went wrong
+        if: failure()
+        timeout-minutes: 2
+        env: { STEPS: "${{ toJSON(steps) }}" }
+        run: node xbox/tools/explain.mjs
       - name: the line for released.json
         if: success() && github.event_name != 'pull_request'
         continue-on-error: true

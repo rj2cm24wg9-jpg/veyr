@@ -4,6 +4,7 @@
 // a repeated run makes different contents, and Windows refuses those under a version it already has (0x80073CFB).
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { failed } from "./say.mjs";
 
 const IDENTITY = /(<Identity\b[^>]*\bVersion=")(\d+)\.(\d+)\.(\d+)\.(\d+)(")/;
 
@@ -29,7 +30,14 @@ export function next(manifest, run, attempt, handedOut) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = new URL("../Veyrmarch/Package.appxmanifest", import.meta.url);
   const released = JSON.parse(readFileSync(new URL("../released.json", import.meta.url), "utf8"));
-  const { version, manifest } = next(readFileSync(at, "utf8"), Number(process.argv[2]), Number(process.argv[3]), released.map((r) => r.version));
-  writeFileSync(at, manifest);
-  console.log(version);
+  try {
+    const { version, manifest } = next(readFileSync(at, "utf8"), Number(process.argv[2]), Number(process.argv[3]), released.map((r) => r.version));
+    writeFileSync(at, manifest);
+    console.log(version);
+  } catch (e) {
+    // to the error stream: the workflow reads the version from the other
+    failed([{ check: "package version", expected: `above ${released.at(-1)?.version ?? "0.0.0.0"}, from a manifest version ending .0.0`, actual: e.message,
+      fix: "Raise the minor number in xbox/Veyrmarch/Package.appxmanifest (0.1.0.0 to 0.2.0.0). Never lower released.json." }], process.env, console.error);
+    process.exit(1);
+  }
 }

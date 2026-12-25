@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { failed } from "./say.mjs";
 
 const SUMS = "SHA256SUMS.txt";
 export const hashes = (dir) => Object.fromEntries(readdirSync(dir).sort().map((f) => [f, createHash("sha256").update(readFileSync(join(dir, f))).digest("hex")]));
@@ -38,7 +39,11 @@ export function check(dir, released) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [dir, record, commit, run, zip] = process.argv.slice(2);
   const { version, against, wrong, files } = check(dir, JSON.parse(readFileSync(new URL("../released.json", import.meta.url), "utf8")));
-  if (wrong.length) { console.error(wrong.join("\n")); process.exit(1); }
+  if (wrong.length) {
+    failed([{ check: "the package folder is whole", expected: `the files and SHA-256 in ${against} for ${version}`, actual: wrong.join("\n"),
+      fix: "Do not install or hand out this folder. Download the run's package again; on a build machine, find the step that changed the file." }]);
+    process.exit(1);
+  }
   if (record === "--record") {
     console.log(JSON.stringify({ version, date: new Date().toISOString().slice(0, 10), commit: commit.slice(0, 7), run: Number(run), zipSha256: zip.replace(/^sha256:/, ""), console: "not yet run on one", files }, null, 2));
   } else console.log(`${version}: whole and unaltered, by ${against}`);

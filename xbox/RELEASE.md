@@ -49,6 +49,9 @@ Xbox mode: the shell turns that on only when it finds itself on a console.
 
 ## When a run goes wrong
 
+Start at the run's **summary page**. It names the step that stopped, and for each failed check what was expected, what was found and
+what to do. The log says the same after `FAILED CHECK:`. A step that crashed or ran out of time is named too, without the two values.
+
 | What happens | What people are offered | Do |
 | --- | --- | --- |
 | A test or check fails | Nothing; `failed-do-not-install-…` if a package was made | Fix it and push |
@@ -75,8 +78,26 @@ restoring and before compiling, and stops on a package that is altered or not li
   before adding the line CI printed. **"other contents":** do not update the list; find out why first.
 - The list was resolved on Linux from nuget.org. Six files inside the validated 0.1.6.0 (the .NET Native runtime and framework,
   UI.Xaml, both WebView2 files and clrcompression) are identical to those in the listed packages. Windows has not run the check yet.
-- This is not NuGet's own lock file: that could not be tried on Windows without making a package. It does not cover the Windows SDK and
-  Visual Studio parts, which come with GitHub's machine.
+- This is not NuGet's own lock file: that could not be tried on Windows without making a package. The next section covers what comes with GitHub's machine.
+
+## Build tools
+
+Visual Studio and the Windows SDK come with GitHub's machine, which GitHub updates about every two weeks. [toolchain.json](toolchain.json)
+holds what made 0.1.6.0, read from that package's own manifest, its run's log and GitHub's list for that machine.
+
+| Changes | The run |
+| --- | --- |
+| Visual Studio or MSBuild leaves 17.14, the packaging tool likewise, or the SDK leaves 10.0.22621 | Stops |
+| The .NET Native compiler, or any byte of the five `Microsoft.` packages shipped beside the app | Stops |
+| An SDK or UWP file the build needs is gone | Stops, and lists the SDKs that are there |
+| Microsoft's servicing within those versions; a new machine image | Goes on, with a note on the summary page |
+
+Servicing only gives a note because stopping on it would block a fix for the console about twice a month. Signing and packing use the
+held SDK's own tools, not the newest on the machine.
+
+**To accept a change:** read what changed, then replace `toolchain.json` with `toolchain-seen.json` from the run's `xbox-start-proof`
+download (its text is on the summary page too), commit and push. A run that stops before building has seen only Visual Studio and MSBuild, so
+a second round may be needed. After any change to the SDK, compiler or shipped packages, test on a console before calling it released.
 
 ## What is kept
 

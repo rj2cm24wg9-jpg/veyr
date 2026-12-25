@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { failed } from "./say.mjs";
 
 const at = (p) => new URL(p, import.meta.url);
 const read = (p) => readFileSync(at(p), "utf8").replace(/^\uFEFF/, "");
@@ -23,9 +24,14 @@ export function asked(csproj) {
 export const restored = (assets) => Object.fromEntries(Object.entries(assets.libraries ?? {}).filter(([, v]) => v.type === "package").map(([k, v]) => [k.toLowerCase(), v.sha512]));
 
 export function compare(got, want, direct) {
-  const wrong = [];
-  for (const [k, h] of Object.entries(got)) if (!want[k]) wrong.push(`not in nuget.json: ${k} ${h}`); else if (want[k] !== h) wrong.push(`other contents: ${k}\n  expected ${want[k]}\n  restored ${h}`);
-  for (const [n, v] of direct) if (!got[`${n}/${v}`.toLowerCase()]) wrong.push(`asked for and not restored: ${n} ${v}`);
+  const wrong = [], look = (k) => `Look at nuget.org/packages/${k}.`;
+  for (const [k, h] of Object.entries(got)) {
+    if (!want[k]) wrong.push({ check: `NuGet package not listed: ${k}`, expected: "only packages in xbox/nuget.json", actual: `${k} ${h}`,
+      fix: `${look(k)} If a version in Veyrmarch.csproj was changed, run node xbox/tools/nuget.mjs --update. If not and it belongs, add "${k}": "${h}" to xbox/nuget.json.` });
+    else if (want[k] !== h) wrong.push({ check: `NuGet package altered: ${k}`, expected: want[k], actual: h, fix: `Do not refresh the list. A published package never changes, so find out where this one came from first. ${look(k)}` });
+  }
+  for (const [n, v] of direct) if (!got[`${n}/${v}`.toLowerCase()]) wrong.push({ check: `NuGet package not restored: ${n}`, expected: v,
+    actual: Object.keys(got).filter((k) => k.startsWith(`${n.toLowerCase()}/`)).join(", ") || "no version of it", fix: "Read the restore's own log above this; then check the version in Veyrmarch.csproj." });
   return wrong;
 }
 
@@ -57,7 +63,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     const got = restored(JSON.parse(read("../Veyrmarch/obj/project.assets.json")));
     const wrong = compare(got, JSON.parse(read("../nuget.json")), asked(csproj));
-    if (wrong.length) { console.error(wrong.join("\n")); process.exit(1); }
+    if (wrong.length) { failed(wrong); process.exit(1); }
     console.log(`${Object.keys(got).length} NuGet packages, all as listed in nuget.json`);
   }
 }

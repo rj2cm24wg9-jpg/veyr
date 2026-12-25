@@ -1,0 +1,48 @@
+{
+  "from": "0.1.6.0, run 51785871867",
+  "image": "20261213.394.1",
+  "sdk": "10.0.22621.0",
+  "before": {
+    "Visual Studio": {
+      "seen": "17.14.37930.15",
+      "hold": 2
+    },
+    "MSBuild": {
+      "seen": "17.14.60",
+      "hold": 2
+    }
+  },
+  "files": {
+    "visualStudio": [
+      "MSBuild/Microsoft/WindowsXaml/v17.0/Microsoft.Windows.UI.Xaml.CSharp.targets"
+    ],
+    "windowsKit": [
+      "Platforms/UAP/{sdk}/Platform.xml",
+      "UnionMetadata/{sdk}/Windows.winmd",
+      "bin/{sdk}/x64/makepri.exe",
+      "bin/{sdk}/x64/makeappx.exe",
+      "bin/{sdk}/x64/signtool.exe"
+    ]
+  },
+  "after": {
+    "Microsoft.Build.AppxPackage.dll": {
+      "seen": "17.14.40598.3191",
+      "hold": 2
+    },
+    "MakePri.exe": {
+      "seen": "10.0.22621.5040",
+      "hold": 3
+    },
+    "ilc.exe": {
+      "seen": "2.2.31116.00",
+      "hold": 4
+    }
+  },
+  "dependencies": {
+    "Microsoft.NET.Native.Framework.2.2.appx": "c195047f4af9c3ff3d92c40e55a901cf7cfa08a679b8ca2543bb104bab2f7ff1",
+    "Microsoft.NET.Native.Runtime.2.2.appx": "27fae660d8c609e020703bb463b6601e62811dc75db19975bcb7d68d959b527d",
+    "Microsoft.UI.Xaml.2.8.appx": "1421dba0b7f1da87e6ad52e17c25d38bcd2159bd7f91c85034cfa837238abaaa",
+    "Microsoft.VCLibs.x64.14.00.Desktop.appx": "077a3d1a5d0622bd3004dca85f5e192d6e98ec79b83d4aa06766759ea6c09c3d",
+    "Microsoft.VCLibs.x64.14.00.appx": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283"
+  }
+}

@@ -3,6 +3,8 @@ extends Node
 ## track the new scene's cue also lists carries on; an interrupted one is parked and picked up where it left off if its
 ## cue comes back soon; a finished one is followed by a pause and then the next in the cue's list.
 
+const Fetch := preload("fetch.gd")
+
 const ROOT := "res://audio/"
 const SETTLE := 1.5
 const RESUME_WITHIN := 600.0
@@ -334,7 +336,7 @@ func stop_all() -> void:
 ## Lets a deck's recording go.
 func _release(d: Deck) -> void:
 	if d.loading:
-		ResourceLoader.load_threaded_get(tracks[d.track].path)
+		Fetch.give_up(tracks[d.track].path)
 		d.loading = false
 	d.player.stop()
 	d.player.stream_paused = false

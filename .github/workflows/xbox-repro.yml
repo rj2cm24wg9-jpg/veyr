@@ -1,6 +1,6 @@
 name: xbox-repro
 
-# Temporary: the packages that exist, with a driver that behaves like the console's (xbox-native/tests/stand_in.c). Second run.
+# Temporary, once: 0.2.14.0 on a Windows that offers enhanced barriers, with and without them, and with the shaders' reads and writes checked.
 on:
   push:
     branches: ["claude/sleepy-gates-05ck02"]
@@ -12,18 +12,18 @@ permissions:
 
 jobs:
   start:
-    name: "${{ matrix.package }} ${{ matrix.name }}"
+    name: "${{ matrix.name }}"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { package: "0.2.7.0", run: 51827109718, name: console, with: "" }
-          - { package: "0.2.8.0", run: 51836768695, name: console, with: "" }
-          - { package: "0.2.9.0", run: 51842281153, name: console, with: "-Listen" }
-          - { package: "0.2.9.0", run: 51842281153, name: lost-at-start, with: "-Order 'pipeline 40'" }
-          - { package: "0.2.9.0", run: 51842281153, name: lost-in-play, with: "-Order 'second 30'" }
+          - { name: barriers-offered, with: "" }
+          - { name: barriers-used, with: "--try-enhanced-barriers" }
+          - { name: barriers-used-simple, with: "--try-enhanced-barriers --rendering-method mobile" }
+          - { name: simple-graphics, with: "--rendering-method mobile" }
+          - { name: shader-access, with: "--check-shader-access" }
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -32,23 +32,23 @@ jobs:
       - name: tools
         shell: cmd
         run: xbox-native\tests\build.cmd tools
-      - name: who asks Windows' d3d12.dll for what
-        if: always()
-        shell: cmd
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          dumpbin /nologo /exports C:\Windows\System32\d3d12.dll
-          dumpbin /nologo /imports C:\Windows\System32\d3d12SDKLayers.dll | findstr /i "d3d12 dxgi .dll"
-          dumpbin /nologo /imports C:\Windows\System32\D3D12Core.dll | findstr /i "d3d12 dxgi .dll"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Veyrmarch_xbox
-          run-id: ${{ matrix.run }}
+          run-id: 51845191100
           github-token: ${{ github.token }}
           path: ship
-      - name: start it
+      - name: start it, listening to Direct3D
         shell: powershell
-        run: xbox-native\tests\like_a_console.ps1 -Folder ship -Tools tools -Name ${{ matrix.name }} ${{ matrix.with }}
+        run: |
+          $ear = Start-Process tools\listen.exe -ArgumentList 'Veyrmarch.exe', '120', 'said.txt' -PassThru -NoNewWindow -RedirectStandardOutput heard.txt
+          try { xbox-native\package\prove.ps1 -Folder ship -Name ${{ matrix.name }} -Seconds 1500 -Engine -Arguments "--verbose --gpu-validation ${{ matrix.with }}" }
+          finally {
+            $ear.WaitForExit(20000) | Out-Null
+            Copy-Item heard.txt, said.txt proof -ErrorAction SilentlyContinue
+            Get-Content heard.txt
+          }
+          if (Select-String -Path heard.txt -Pattern ' ERROR | CORRUPTION ') { throw 'Direct3D has errors to tell.' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
-        with: { name: "console-${{ matrix.package }}-${{ matrix.name }}", path: proof }
+        with: { name: "once-${{ matrix.name }}", path: proof }

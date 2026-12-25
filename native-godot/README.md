@@ -12,7 +12,8 @@ Get Godot 4.8 stable (the standard build, not .NET) from <https://godotengine.or
 ```sh
 godot --path native-godot                              # play
 godot --path native-godot res://scenes/deep.tscn       # the deep: five layers of ore. R pick, J dig, C (LB + D-pad down) lay a stone
-native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 15 s)
+native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 30 s)
+godot --headless --fixed-fps 60 --path native-godot res://tests/one_suite.tscn -- tests/core/test_systems.gd    # one file of them
 node native-godot/tools/export_data.mjs                # after a change to items, ores, bosses or bindings in web/src
 node native-godot/tools/export_data.mjs --check        # fails if the shared data is out of date
 godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
@@ -25,6 +26,17 @@ first fight. A new scene can use it with one line, as `scripts/main.gd` does; te
 Without `run.sh`: `godot --headless --path native-godot --import` once, then
 `godot --headless --fixed-fps 60 --path native-godot res://tests/tests.tscn`. The exit code is 0 only if every check held;
 `run.sh` also fails on any script error.
+
+## How it is put together
+
+`scripts/main.gd` holds two lists. `SYSTEMS` are the parts that look after themselves: each is one script, made when the game
+starts and found in `main.systems` by its file's name. `NOT_YET` is what the design has and the game does not, with the ticket
+and the lane that bring it; the log says it once and `tests/core/test_systems.gd` names each one. A path in `SYSTEMS` that does
+not load prints an error and fails the tests. A script that arrives fails them too, until its row moves from one list to the other.
+
+What every part may use, all autoloads: `Play` (the journey being played, one place to ask), `Events` (what happened, for whoever
+shows, sounds or counts it), `Game` (the realm's answers and the save), `Near` (what X does here), `Tick` (thinking shared out over
+frames) and `Spare` (things made once and lent out). A new test is a file `tests/<area>/test_<what>.gd` that extends `Suite`.
 
 ## Controls
 

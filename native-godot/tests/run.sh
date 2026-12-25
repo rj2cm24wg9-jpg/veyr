@@ -6,28 +6,33 @@ cd "$(dirname "$0")/.."
 godot="${1:-${GODOT:-godot}}"
 command -v "$godot" >/dev/null || { echo "Godot 4.8 not found: $godot"; exit 2; }
 echo "engine: $("$godot" --headless --version)"
-log="$(mktemp)"; trap 'rm -f "$log" "$log".*' EXIT
+log="$(mktemp)"; data="$(mktemp -d)"; trap 'rm -rf "$log" "$log".* "$data"' EXIT
 
 # the first import also compiles every script
 "$godot" --headless --path . --import >"$log" 2>&1
 if grep -qE "SCRIPT ERROR|Parse Error|^ERROR" "$log"; then cat "$log"; echo "import failed"; exit 1; fi
 
-# --fixed-fps runs the clock as fast as the machine allows; --quit-after stops a hang. The parts share nothing, so they
-# run side by side, as many at a time as there are processors: the two halves of tests.gd and every scene in tests/*/.
+# --fixed-fps runs the clock as fast as the machine allows; --quit-after stops a hang. The parts share nothing, not even a
+# user:// folder, so they run side by side, as many at a time as there are processors: the two halves of tests.gd, every
+# scene in tests/*/ and every tests/*/test_*.gd (see suite.gd).
 part() { # name, scene, arguments
 	local name="$1" scene="$2"; shift 2
-	timeout 600 "$godot" --headless --fixed-fps 60 --quit-after 60000 --path . "$scene" -- "$@" >"$log.$name" 2>&1
+	mkdir -p "$data/$name"
+	XDG_DATA_HOME="$data/$name" timeout 600 "$godot" --headless --fixed-fps 60 --quit-after 60000 --path . "$scene" -- "$@" >"$log.$name" 2>&1
 	echo $? >"$log.$name.code"
 }
 names=(rules game)
 part rules res://tests/tests.tscn rules &
 part game res://tests/tests.tscn game &
-for scene in tests/*/*.tscn; do
-	[ -e "$scene" ] || continue
-	name="$(basename "$scene" .tscn)"
+for file in tests/*/*.tscn tests/*/test_*.gd; do
+	[ -e "$file" ] || continue
+	name="$(basename "${file%.*}")"
 	names+=("$name")
 	while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
-	part "$name" "res://$scene" &
+	case "$file" in
+		*.gd) part "$name" res://tests/one_suite.tscn "$file" & ;;
+		*) part "$name" "res://$file" & ;;
+	esac
 done
 wait
 bad=0

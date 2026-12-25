@@ -1,0 +1,5 @@
+paid-batch/
+__pycache__/
+.env*
+/npc-plan.json
+/handoff/

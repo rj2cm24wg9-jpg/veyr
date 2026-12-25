@@ -4,10 +4,13 @@ import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
 import { PICK_DONE_MS, pickCard, pickNext, pickStep, type PickState } from "../game/systems/pick-lead.ts";
 import { HOME_TOAST_MS, shelterCard, shelterNext, type ShelterState } from "../game/systems/shelter-lead.ts";
+import { heard } from "../game/data/second-bell.ts";
 import { BOX_TOAST, FOUND_MS, opened, soldierLies, toyCard, type ToyState } from "../game/systems/toy-lead.ts";
 import { SPOTS, setToy, toyWay } from "../game/world/toy-find";
 import { pickOf, shelterOf, toyOf, useBoardRead } from "./boardRead";
 import { Glyph } from "./icons";
+import { toyDistLabel } from "./toyDistLabel";
+import { useFold } from "./useFold";
 import "./toy-lead.css";
 
 /** A newcomer's side leads, one card at a time: the chest by the home door, and the soldier on the road with the box it points to. */
@@ -17,6 +20,12 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
   const { state: kept, mark } = useBoardRead(toyOf(who));
   const state = (kept === "read" || kept === "done" || kept === "over" ? kept : "") as ToyState;
   const here = hud.zone === "over" && !!hud.online && !hud.home?.building && !hud.prologue;
+  // for the Journal: Tanic has seen the knife (game/world/second-bell.ts takes it from here)
+  // and whether there is a pick to carry to the copper, for the light over it
+  useEffect(() => {
+    heard.edge = hud.ember;
+    heard.pick = hud.items.some((i) => i.id.endsWith("_pick") && i.count > 0);
+  });
   const lies = here && soldierLies(state, hud);
   const seeking = here && state === "read";
 
@@ -100,6 +109,7 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
   // the supper card has this place on the screen while it is up
   const toy = here && !hud.meal ? toyCard(state) : null;
   const card = toy ?? atHome ?? trail;
+  const { phone, open, toggle } = useFold(card ? card.title : null);
   // the last reading may be for the step before this one: show none until it has caught up
   const to = toy ? way?.box : way?.goal && spots?.some((p) => p === way.goal!.at) ? way.goal : undefined;
   const aim = to && !toy ? (to as NonNullable<typeof way>["goal"]).at : null;
@@ -117,13 +127,14 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
         </div>
       )}
       {card && (
-        <div className={`vm-toy${card.done ? " is-done" : ""}`} role="status">
+        <div className={`vm-toy${card.done ? " is-done" : ""}${open ? "" : " is-folded"}`} role="status">
+          {phone && <button type="button" className="vm-fold" aria-expanded={open} aria-label={`${card.title}. ${open ? "Hide" : "Show"} the details`} onClick={toggle} />}
           <b>{card.title}</b>
           <span>{card.sub}</span>
           {!card.done && to && !(card === trail && step === "make" && atBench) && (
             <em>
               <i style={{ transform: `rotate(${to.turn}rad)` }} aria-hidden="true">▲</i>
-              {Math.round(to.dist)} m
+              {toyDistLabel(to.dist)}
             </em>
           )}
         </div>

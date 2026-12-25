@@ -11,6 +11,7 @@ import { SWORD_ID } from "../game/systems/sword-loop.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
 import { boardRead, markBoard, nextRead, capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
+import { needChip } from "./needChip";
 import { usePanelFocus } from "./usePanelFocus";
 import "./noticeboard.css";
 
@@ -86,7 +87,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [dressed] = useState(() => !!worn && ["new", "read", "done"].includes(boardRead(capOf(who))));
   // the morning after the first supper: the castle notice is new, and taken from here
   const morning = useBoardRead(dawnOf(who));
-  const [fresh] = useState(() => ["new", "read"].includes(boardRead(dawnOf(who))) && quiet && notices.some((n) => n.id === CASTLE_ID && n.state !== "done"));
+  const [fresh] = useState(() => boardRead(dawnOf(who)) === "read" && quiet && notices.some((n) => n.id === CASTLE_ID && n.state !== "done"));
   const take = () => { morning.mark("done"); api.follow(CASTLE_ID); api.press("close"); };
   const beaten = notices.some((n) => n.id === CASTLE_ID && n.state === "done");
   const [sixth] = useState(() => beaten && ["new", "done"].includes(boardRead(castleOf(who))));
@@ -173,7 +174,10 @@ function Pinned({ n, onFollow, pick, take }: { n: Notice; onFollow: () => void; 
               {s.state === "now" && <small>{s.where}</small>}
               {s.state === "now" && n.needs.length > 0 && (
                 <span className="vm-nb-needs">
-                  {n.needs.map((i) => <span key={i.id} className={i.have >= i.n ? "is-got" : ""}><ItemIcon id={i.id} size={22} />{i.name} {i.have}/{i.n}</span>)}
+                  {n.needs.map((i) => {
+                    const chip = needChip(i.name, i.have, i.n);
+                    return <span key={i.id} className={i.have >= i.n ? "is-got" : ""} aria-label={chip.label}><ItemIcon id={i.id} size={22} />{i.name} {i.have}/{i.n}</span>;
+                  })}
                 </span>
               )}
             </li>

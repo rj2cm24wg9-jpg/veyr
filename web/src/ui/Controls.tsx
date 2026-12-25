@@ -3,6 +3,7 @@ import { HEAL_CAP, isHeal } from "../game/rules";
 import { useEffect, useRef, useState, type PointerEvent as RPE } from "react";
 import type { GameApi, Hud, Press } from "../game/Game";
 import { Glyph } from "./icons";
+import { blockLabel, emberLabel } from "./touchButtonLabel";
 import { codes, keyLabel } from "../game/bindings";
 
 /**
@@ -201,7 +202,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{prompt}</div>
       {!hud.home?.building && !hud.home?.chest && !hud.earth?.open && <div className="vm-cluster">
         {prompt && (
-          <button type="button" className="vm-btn vm-prompt" onClick={() => api.press("interact")}>
+          <button type="button" className={`vm-btn vm-prompt${prompt.length > 34 ? " is-long" : ""}`} onClick={() => api.press("interact")}>
             <Glyph name={promptIcon as "hand"} size={22} />
             <span>{prompt}</span>
             {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
@@ -216,11 +217,11 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
         <button className="vm-btn vm-dodge" {...btn("dodge")} aria-label="Dodge">
           <Glyph name="dodge" size={30} />
         </button>
-        <button className={`vm-btn vm-block ${hud.shield ? "" : "is-dim"}`} {...btn("blockDown", "blockUp")} aria-label="Block">
+        <button className={`vm-btn vm-block ${hud.shield ? "" : "is-dim"}`} {...btn("blockDown", "blockUp")} aria-label={blockLabel(hud.shield)}>
           <Glyph name="shield" size={26} />
         </button>
         {hud.ember && (
-          <button className={`vm-btn vm-ember ${hud.emberReady ? "" : "is-dim"}`} {...btn("ember")} aria-label="Ember">
+          <button className={`vm-btn vm-ember ${hud.emberReady ? "" : "is-dim"}`} {...btn("ember")} aria-label={emberLabel(hud.emberReady)}>
             <Glyph name="flame" size={28} />
           </button>
         )}

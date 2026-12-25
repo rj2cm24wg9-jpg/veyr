@@ -15,6 +15,9 @@ import { clipGroundSpeed, gaitPick, NPC_PACE_REF } from "./gait.ts";
 
 export { gaitPick } from "./gait.ts";
 
+/** Low: shorter triangle lists for a person seen from afar (far-body.ts). Its own file; without it the whole body stays. */
+const thinFarBody = (a: ModelActor) => import("./far-body.ts").then((m) => m.thinFarBody(a), () => {});
+
 /**
  * NPC dressing on the KayKit adventurer bodies (CC0). One body per person, a bare head swapped in for the hair
  * style, the stock hats, helmets and capes hidden unless the person wears one, the body proportioned from the
@@ -235,7 +238,10 @@ export function dressMeshy(url: string, height: number, clips: MeshyClips): Prom
     const rootSpeeds = await meshGaitSpeed(url, body, animationNames, template.clips);
     const a = new ModelActor(template, 1);
     a.fit(height);
-    if (lowTier()) cullOutOfView(a);
+    if (lowTier()) {
+      cullOutOfView(a);
+      await thinFarBody(a);
+    }
     const fitScale = a.root.scale.y;
     const walkV = rootSpeeds.walk * fitScale;
     const runV = rootSpeeds.run === undefined ? undefined : rootSpeeds.run * fitScale;
@@ -323,6 +329,7 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
     if (lowTier()) {
       mergeSkinnedParts(a);
       cullOutOfView(a);
+      await thinFarBody(a);
     }
     return {
       actor: a,

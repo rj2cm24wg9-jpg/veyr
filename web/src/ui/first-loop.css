@@ -46,3 +46,25 @@
 .vm-dawn-won b { font-size: 1.7rem; font-weight: 600; }
 @keyframes vm-dawn-won { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 @media (orientation: portrait) { .vm-dawn-won { top: 61%; } }
+/* upright, the turn-your-phone note sits where the news lands: it waits while the news is up */
+body:has(.vm-dawn-won) .vm-rotate { visibility: hidden; }
+/* one more line under the objective while the Second Bell's light stands over the next thing (world/second-bell.ts) */
+.vm-lit-way { display: none; box-sizing: border-box; align-self: flex-start; max-width: 42%; padding: 3px 10px 4px; border-left: 2px solid var(--gold); border-radius: var(--r-sm); color: #f0d79a; font-size: var(--fs-body-s); line-height: 1.2; text-align: left; background: rgba(14, 12, 10, 0.74); }
+body[data-bell-light="copper"] .vm-lit-way[data-step="copper"],
+body[data-bell-light="bank"] .vm-lit-way[data-step="bank"],
+body[data-bell-light="ruts"] .vm-lit-way[data-step="ruts"],
+body[data-bell-light="wife"] .vm-lit-way[data-step="wife"] { display: block; }
+/* a desktop keeps the objective in the side panel, nowhere near the light: one line, the panel's width */
+@media (min-width: 900px) and (min-height: 560px) { .vm-lit-way { max-width: none; } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .vm-lit-way { max-width: 36%; }
+  /* the news lands just there: the line waits for it, as the tracker's own words do (phoneHud.css) */
+  #root:has(.vm-toast:not(.vm-build-toast)) .vm-lit-way { visibility: hidden; }
+}
+/* upright, the objective keeps to the left of the light with all its words, and the side lead waits */
+@media (orientation: portrait) and (max-width: 600px) {
+  .vm-lit-way { width: 40vw; max-width: none; }
+  body[data-bell-light]:not([data-bell-light=""]) .vm-toy { display: none; }
+  body[data-bell-light]:not([data-bell-light=""]) #root .vm-top .vm-tracker { width: 40vw; max-width: 40vw; justify-self: start; margin-inline: 0 auto; align-self: start; text-align: left; }
+  body[data-bell-light]:not([data-bell-light=""]) #root .vm-top .vm-tracker-head b { white-space: normal; overflow: visible; }
+}

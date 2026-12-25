@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { trackerHeadTitle } from "./trackerHeadTitle";
 import { WornMark } from "./WornMark";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -57,9 +58,10 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
       /* private mode: the choice lasts for this visit */
     }
   };
+  const headTitle = trackerHeadTitle(title, open);
   return (
     <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}`}>
-      <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${open ? "Hide" : "Show"} the quest details`} onClick={toggle}>
+      <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={open && sub ? "vm-tracker-details" : undefined} title={headTitle} aria-label={headTitle} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>
         <i className="vm-tracker-chev" aria-hidden="true" />

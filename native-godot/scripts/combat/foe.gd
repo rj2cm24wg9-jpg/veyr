@@ -4,6 +4,8 @@ extends CharacterBody3D
 ## stands open. Goblins and Cookie both run on this; only their numbers and shape differ.
 
 signal fell(foe: SliceFoe)
+## A puppet was struck: its host has to say what that did.
+signal asked(foe: SliceFoe, damage: int)
 
 enum { IDLE, CHASE, TELL, STRIKE, RECOVER, DEAD }
 
@@ -13,7 +15,14 @@ var state := IDLE
 var hp := 1.0
 var max_hp := 1.0
 var radius := 0.5
-var target: Player
+var target: Node3D ## the Player, or a Friend on the host's console
+## Everybody it may go for. Empty when we are alone: then it is `target` and nobody else.
+var company: Array[Node3D] = []
+## Its number between consoles, 0 while nobody else needs one.
+var number := 0
+## On a guest's console: the host moves it, and here it is only drawn.
+var puppet := false
+var trail := NetTrail.new()
 
 var _def: Dictionary
 var _hit: Dictionary
@@ -79,8 +88,13 @@ func alive() -> bool:
 func _physics_process(dt: float) -> void:
 	if state == DEAD:
 		return
-	_cool = maxf(0.0, _cool - dt)
 	_clock += dt
+	if puppet:
+		_follow()
+		return
+	_cool = maxf(0.0, _cool - dt)
+	if state in [IDLE, CHASE]:
+		_choose()
 	var to := target.global_position - global_position
 	to.y = 0.0
 	var far := to.length()
@@ -115,11 +129,9 @@ func _physics_process(dt: float) -> void:
 		STRIKE:
 			if not _landed:
 				_landed = true
-				if absf(target.global_position.y - global_position.y) < 2.0 and CombatRules.in_arc(global_position, _look, target.global_position, float(_hit.size), float(_hit.half)):
-					if target.take_hit(int(_hit.dmg), global_position) == "parry":
-						_cool = 1.2
-						_enter(RECOVER)
-						_clock = -1.0 # a parry leaves it open for a second longer
+				for hero: Node3D in company if company else [target] as Array[Node3D]:
+					if absf(hero.global_position.y - global_position.y) < 2.0 and CombatRules.in_arc(global_position, _look, hero.global_position, float(_hit.size), float(_hit.half)):
+						_strike(hero)
 			elif _clock >= float(_hit.active):
 				_enter(RECOVER)
 		RECOVER:
@@ -131,26 +143,108 @@ func _physics_process(dt: float) -> void:
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 22.0 * dt
 	move_and_slide()
 	rotation.y = lerp_angle(rotation.y, atan2(-_look.x, -_look.z), 1.0 - exp(-12.0 * dt)) if state != STRIKE else atan2(-_look.x, -_look.z)
+	_pose()
+
+
+func _pose() -> void:
 	_mark.visible = state == TELL
 	_body.rotation.x = 0.35 * minf(1.0, _clock / float(_hit.tell)) if state == TELL else (-0.5 if state == STRIKE else 0.0)
+
+
+func _strike(hero: Node3D) -> void:
+	if hero is Friend:
+		if hero.alive():
+			(hero as Friend).struck.emit(hero, self, int(_hit.dmg))
+	elif (hero as Player).take_hit(int(_hit.dmg), global_position) == "parry":
+		parried()
+
+
+## A parry leaves it open for a second longer. A friend's arrives a moment after the blow.
+func parried() -> void:
+	if state in [STRIKE, RECOVER]:
+		_cool = 1.2
+		_enter(RECOVER)
+		_clock = -1.0
+
+
+## The nearest who still stands. It changes its mind only for somebody clearly nearer.
+func _choose() -> void:
+	if company.is_empty():
+		return
+	var best: Node3D = target if is_instance_valid(target) and target in company and target.hp > 0.0 else null
+	var near := global_position.distance_to(best.global_position) * 0.75 if best else INF
+	for hero in company:
+		var far := global_position.distance_to(hero.global_position)
+		if hero != best and hero.hp > 0.0 and far < near:
+			best = hero
+			near = far
+	if best:
+		target = best
+
+
+## Who is here, and a boss's health for that many. What it has lost so far, it has still lost.
+func meet(heroes: Array[Node3D]) -> void:
+	company = heroes
+	if not target in heroes:
+		target = heroes[0]
+	if boss_id and is_inside_tree():
+		var left := hp / max_hp
+		max_hp = CombatRules.boss_hp(GameData.bosses[boss_id], heroes.size())
+		hp = maxf(1.0, roundf(max_hp * left)) if state != DEAD else 0.0
+
+
+## What the host says of it: x, y, z, facing, state, how long in it, health, the most.
+func hear(r: PackedFloat32Array) -> void:
+	if state == DEAD:
+		return
+	if trail.is_empty():
+		global_position = Vector3(r[0], r[1], r[2])
+	trail.add(Time.get_ticks_msec() / 1000.0, Vector3(r[0], r[1], r[2]), r[3])
+	state = clampi(int(r[4]), IDLE, RECOVER)
+	_clock = r[5]
+	max_hp = maxf(1.0, r[7])
+	hp = clampf(r[6], 1.0, max_hp)
+
+
+func report() -> PackedFloat32Array:
+	var at := global_position
+	return PackedFloat32Array([at.x, at.y, at.z, rotation.y, state, _clock, hp, max_hp])
+
+
+func _follow() -> void:
+	if not trail.is_empty():
+		var at := trail.where(Time.get_ticks_msec() / 1000.0)
+		global_position = at.pos
+		rotation.y = at.yaw
+	_pose()
 
 
 func take_hit(n: int, _from: Vector3) -> void:
 	if state == DEAD:
 		return
+	if puppet:
+		asked.emit(self, n)
+		return
 	hp = maxf(0.0, hp - n)
 	if state == IDLE:
 		_enter(CHASE)
 	if hp <= 0.0:
-		state = DEAD
-		remove_from_group("foes")
-		collision_layer = 0
-		_mark.visible = false
-		fell.emit(self)
-		var t := create_tween()
-		t.tween_property(_body, "rotation:x", -PI / 2, 0.45)
-		t.tween_interval(2.0)
-		t.tween_callback(queue_free)
+		fall()
+
+
+func fall() -> void:
+	if state == DEAD:
+		return
+	state = DEAD
+	hp = 0.0
+	remove_from_group("foes")
+	collision_layer = 0
+	_mark.visible = false
+	fell.emit(self)
+	var t := create_tween()
+	t.tween_property(_body, "rotation:x", -PI / 2, 0.45)
+	t.tween_interval(2.0)
+	t.tween_callback(queue_free)
 
 
 func _enter(s: int) -> void:

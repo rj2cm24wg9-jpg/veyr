@@ -9,9 +9,13 @@ signal restarted
 const INK := Color("1c1720")
 const BONE := Color("e8e0d0")
 const GOLD := Color("c79a45")
+## Written lines end this far above the foot of the page: over the hotbar, the prompt and three lines of speech.
+const CHAT_ABOVE := 190.0
 
 var player: Player
 var screen := ""
+## The screen this one was opened from.
+var came_from := ""
 
 var _health := ProgressBar.new()
 var _breath := ProgressBar.new()
@@ -33,6 +37,8 @@ var _frame := SafeFrame.new()
 var _slot_width := 92.0
 var _was_focus: Control
 var _safe := MarginContainer.new()
+var _party := VBoxContainer.new()
+var _chat := ChatLog.new()
 
 
 func _ready() -> void:
@@ -67,6 +73,11 @@ func _ready() -> void:
 	_objective.custom_minimum_size.x = 320
 	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(_objective)
+	left.add_child(_party)
+	page.add_child(_chat)
+	_chat.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_chat.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_chat.offset_bottom = -CHAT_ABOVE
 	var top := _stack(page, Control.PRESET_CENTER_TOP)
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_boss_name)
@@ -119,6 +130,7 @@ func _process(dt: float) -> void:
 	_breath.value = player.stamina
 	_line_left -= dt
 	_line.modulate.a = clampf(_line_left, 0.0, 1.0)
+	_chat.visible = screen == ""
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
 	if screen:
 		MenuFocus.keep(_list)
@@ -148,6 +160,8 @@ func _edges() -> void:
 	_objective.custom_minimum_size.x = fit.side
 	_boss.custom_minimum_size.x = fit.boss
 	_scroll.custom_minimum_size = fit.list
+	_chat.custom_minimum_size.x = fit.side
+	_chat.most = clampi(int((get_viewport().get_visible_rect().size.y - size.y * 2.0 - CHAT_ABOVE - 200.0) / 40.0), 2, 6)
 	_slot_width = fit.slot
 	for c: Control in _slots.get_children():
 		c.custom_minimum_size.x = _slot_width
@@ -160,6 +174,46 @@ func turn(by: int) -> void:
 	for c in _list.get_children():
 		if c is SettingsPage:
 			(c as SettingsPage).turn(by)
+
+
+## A page with buttons of its own hears them first. True if it took this one.
+func page_takes(a: String) -> bool:
+	for c in _list.get_children():
+		if c is TogetherPage:
+			return (c as TogetherPage).takes(a)
+	return false
+
+
+## A line a friend wrote, or news of them when `who` is empty.
+func told(who: String, text: String) -> void:
+	_chat.add(who, text)
+
+
+## How the friends in this world fare.
+func party(friends: Array) -> void:
+	if friends.size() != _party.get_child_count():
+		for c in _party.get_children():
+			_party.remove_child(c)
+			c.queue_free()
+		for f in friends:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			var l := Label.new()
+			l.custom_minimum_size.x = 150
+			l.clip_text = true
+			l.add_theme_font_size_override("font_size", 17)
+			var b := ProgressBar.new()
+			_bar(b, Color("a8433c"), Vector2(100, 10))
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(l)
+			row.add_child(b)
+			_party.add_child(row)
+	for i in friends.size():
+		var f: Friend = friends[i]
+		(_party.get_child(i).get_child(0) as Label).text = f.who
+		var bar := _party.get_child(i).get_child(1) as ProgressBar
+		bar.max_value = f.max_hp
+		bar.value = f.hp
 
 
 func say(text: String, seconds := 4.0) -> void:
@@ -188,6 +242,7 @@ func boss(foe: SliceFoe) -> void:
 
 func open(which: String) -> void:
 	var from := screen
+	came_from = from
 	screen = which
 	Pad.menu = which != ""
 	_panel.visible = which != ""
@@ -216,10 +271,11 @@ func open(which: String) -> void:
 				var d: Dictionary = GameData.bosses[id]
 				_text(d.name + ("   (fallen)" if player.progress.flags.has(d.flag) else ""))
 		"pause":
-			_title.text = "Paused"
+			_title.text = "The world goes on" if Net.shared() else "Paused"
 			_button("Return to Hearthfen", resumed.emit)
 			_button("Save", saved.emit)
 			_button("Options", open.bind("options"))
+			_button("Play together", open.bind("together"))
 			_button("Begin again", restarted.emit)
 			_controls()
 		"options":
@@ -228,12 +284,20 @@ func open(which: String) -> void:
 			options.turned.connect(func() -> void:
 				_frame.visible = Settings.PAGES[options.page] == "Screen")
 			_list.add_child(options)
-	if which != "options":
+		"together", "talk":
+			var page := TogetherPage.make("main" if which == "together" else "talk", _scroll.custom_minimum_size.x)
+			page.done.connect(resumed.emit)
+			page.turned.connect(func() -> void:
+				_title.text = page.title()
+				_scroll.scroll_vertical = 0
+				_draw_legend())
+			_list.add_child(page)
+	if not which in ["options", "together", "talk"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		# back from the options, on the row that led there
 		if not rows.is_empty():
-			rows[2 if which == "pause" and from == "options" else 0].grab_focus()
+			rows[{"options": 2, "together": 3}.get(from, 0) if which == "pause" else 0].grab_focus()
 	_was_focus = get_viewport().gui_get_focus_owner()
 	_draw_legend()
 
@@ -247,6 +311,9 @@ func _draw_legend() -> void:
 		says.push_front([0, "Enter", "Choose"])
 	if screen == "options":
 		says.append_array([[14, "Left", ""], [15, "Right", "Change"]])
+	for c in _list.get_children():
+		if c is TogetherPage:
+			says = (c as TogetherPage).hints()
 	for s: Array in says:
 		_legend.add_child(PadGlyph.fixed(s[0], s[1]))
 		if s[2]:

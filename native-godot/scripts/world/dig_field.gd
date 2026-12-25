@@ -173,7 +173,8 @@ func to_data() -> Dictionary:
 	var is_ := PackedByteArray(edits.values())
 	return {
 		"shape": SHAPE, "seed": field_seed, "size": [size.x, size.y, size.z], "n": at_.size(),
-		"at": Marshalls.raw_to_base64(at_.to_byte_array()), "is": Marshalls.raw_to_base64(is_),
+		# the engine calls an empty list an error, and a whole hill has one
+		"at": Marshalls.raw_to_base64(at_.to_byte_array()) if edits else "", "is": Marshalls.raw_to_base64(is_) if edits else "",
 		"spare": ORE.keys().map(func(m: int) -> int: return spare.get(m, 0)),
 	}
 

@@ -16,6 +16,7 @@ var world: Hearthfen
 var player: Player
 var hud: Hud
 var boss: SliceFoe
+var coop: Coop
 var _clock := 0.0
 var _since_save := 0.0
 
@@ -38,9 +39,12 @@ func _ready() -> void:
 	else:
 		restore(kept)
 	world.wilds.focus = player
-	for at in world.foe_spots:
-		_spawn("goblin", at)
-	_call_boss()
+	coop = Coop.new()
+	coop.main = self
+	add_child(coop)
+	wake_foes()
+	Net.said.connect(hud.say.bind(6.0))
+	Net.heard.connect(hud.told)
 	player.said.connect(hud.say)
 	player.mined.connect(_on_mined)
 	player.died.connect(_on_died)
@@ -78,7 +82,7 @@ func save() -> Error:
 
 
 func snapshot() -> Dictionary:
-	return {"player": player.to_data(), "dig": world.site.field.to_data()}
+	return coop.own({"player": player.to_data(), "dig": world.site.field.to_data()})
 
 
 func restore(d: Dictionary) -> void:
@@ -91,7 +95,7 @@ func restore(d: Dictionary) -> void:
 
 func show_screen(which: String) -> void:
 	hud.open(which)
-	get_tree().paused = which != ""
+	hold()
 	if which:
 		player.controls = false
 	else:
@@ -102,11 +106,18 @@ func show_screen(which: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if which else Input.MOUSE_MODE_CAPTURED
 
 
+## An open screen stops the world, unless there are friends in it.
+func hold() -> void:
+	get_tree().paused = hud.screen != "" and not Net.shared()
+
+
 func _on_action(a: String, down: bool) -> void:
 	if not down:
 		return
 	if hud.screen != "":
-		if hud.screen == "options" and a == "dodge": # back to where it was opened from
+		if hud.page_takes(a):
+			return
+		if a == "dodge" and (hud.screen == "options" or hud.screen == "together" and hud.came_from == "pause"): # back to where it was opened from
 			hud.open("pause")
 		elif a in ["pause", "dodge"] or a == hud.screen and hud.may_close(): # Menu, B, or the button that opened it
 			show_screen("")
@@ -114,6 +125,9 @@ func _on_action(a: String, down: bool) -> void:
 			hud.turn(1 if a == "hotNext" else -1)
 	elif a in ["bag", "journal", "pause"]:
 		show_screen(a)
+	elif a == "talk":
+		if player.controls: # the Enter that sent a line must not open the page again
+			show_screen("talk" if Net.shared() else "together")
 	elif a == "interact":
 		var near := _near()
 		if not near.is_empty():
@@ -170,10 +184,18 @@ func _on_mined(r: Dictionary, _where: Vector3) -> void:
 			_objective()
 
 
+## The foes of our own world, as they stand at the start.
+func wake_foes() -> void:
+	for at in world.foe_spots:
+		_spawn("goblin", at)
+	_call_boss()
+
+
 func _spawn(kind: String, at: Vector3, id := "") -> SliceFoe:
 	var f := SliceFoe.make(kind, at, player, id)
 	f.fell.connect(_on_fell)
 	add_child(f)
+	coop.know(f)
 	return f
 
 
@@ -192,7 +214,8 @@ func _on_fell(f: SliceFoe) -> void:
 	hud.say("%s has fallen." % GameData.bosses[f.boss_id].name, 6.0)
 	if saving:
 		save()
-	_call_boss()
+	if not coop.visiting: # there the host calls the next
+		_call_boss()
 	_objective()
 
 
@@ -204,6 +227,7 @@ func _on_died() -> void:
 
 func _begin_again() -> void:
 	show_screen("")
+	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
 	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
@@ -213,6 +237,7 @@ func _begin_again() -> void:
 	player.revive()
 	world.site.load_data({})
 	if is_instance_valid(boss):
+		coop.forget(boss)
 		boss.queue_free()
 	_call_boss()
 	_clock = 0.0

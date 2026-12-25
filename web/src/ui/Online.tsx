@@ -5,6 +5,7 @@ import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
 import { onlineStatusLabel } from "./onlineStatusLabel";
+import { saveSlotTitle } from "./saveSlotTitle";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -529,63 +530,67 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           )}
           <div className="vm-cards vm-scroll vm-select-cards">
             {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."} Characters live on this device. {solo ? "Moved devices? Use Load from file below." : "Moved devices? Paste your player key in Settings."}</p>}
-            {profile?.characters.map((c) => (
-              <div
-                key={c.id}
-                className={`vm-card ${c.id === charId ? "sel" : ""}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => select(c)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    select(c);
-                  }
-                }}
-              >
-                <div className="vm-card-main">
-                  <b>{c.name}</b>
-                  <span>
-                    Level {c.level} · {c.weapon} · {c.place ?? "Hearthfen"}
-                  </span>
-                  <span>{wornNames(c)}</span>
-                </div>
-                <div className="vm-card-actions">
-                  <button
-                    className="vm-mbtn small primary"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      pick(c);
-                    }}
-                  >
-                    Play
-                  </button>
-                  {confirmDel === c.id ? (
+            {profile?.characters.map((c, i) => {
+              const slotTitle = saveSlotTitle(i + 1, c);
+              return (
+                <div
+                  key={c.id}
+                  className={`vm-card ${c.id === charId ? "sel" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  title={slotTitle}
+                  onClick={() => select(c)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      select(c);
+                    }
+                  }}
+                >
+                  <div className="vm-card-main">
+                    <b>{c.name}</b>
+                    <span>
+                      Level {c.level} · {c.weapon} · {c.place ?? "Hearthfen"}
+                    </span>
+                    <span>{wornNames(c)}</span>
+                  </div>
+                  <div className="vm-card-actions">
                     <button
-                      className="vm-mbtn small danger"
+                      className="vm-mbtn small primary"
                       onClick={(e) => {
                         e.stopPropagation();
-                        del(c.id);
+                        pick(c);
                       }}
                     >
-                      Really delete
+                      Play
                     </button>
-                  ) : (
-                    <button
-                      className="vm-mbtn small"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        e.currentTarget.blur();
-                        setConfirmDel(c.id);
-                      }}
-                      aria-label={"Delete " + c.name}
-                    >
-                      Delete
-                    </button>
-                  )}
+                    {confirmDel === c.id ? (
+                      <button
+                        className="vm-mbtn small danger"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          del(c.id);
+                        }}
+                      >
+                        Really delete
+                      </button>
+                    ) : (
+                      <button
+                        className="vm-mbtn small"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.currentTarget.blur();
+                          setConfirmDel(c.id);
+                        }}
+                        aria-label={"Delete " + c.name}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           {err && <p className="vm-err">{err}</p>}
           <div className="vm-creator-actions">

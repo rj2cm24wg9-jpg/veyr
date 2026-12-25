@@ -57,8 +57,10 @@ Xbox button and back · quit, start again, and your save is there.
 ## Updates and saves
 
 - Changes to the game arrive by themselves. Only a new shell needs installing: repeat steps 1 and 3. Saves stay.
-- **Uninstalling deletes this app's saves.** First copy your player key (Settings) somewhere safe.
-- Edge on the Xbox and this app keep separate saves. The player key joins them.
+- **Uninstalling deletes this app's saves.** The player key (Settings) brings back characters made under **Play**, and
+  nothing else: keep a copy of it somewhere safe. **Single Player** worlds are only on this Xbox. The game's
+  **Save to file** is untested in this app, so do not count on it here: treat uninstalling as losing those worlds.
+- Edge on the Xbox and this app keep separate saves. The player key joins the **Play** characters only.
 
 ## If it goes wrong
 

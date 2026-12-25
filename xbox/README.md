@@ -18,8 +18,9 @@ settings and multiplayer are the web game's own. Xbox mode in the console's Edge
 
 The `xbox` workflow builds one on each push to a `claude/xbox-**` branch that touches this folder. Open the run,
 download **Veyrmarch-Xbox-0.1.N.0** and unzip it: the `.msix`, its certificate and the packages it depends on.
-Versions rise with each run, and installing a newer one keeps the app's saves. **Uninstalling deletes them:** first copy
-the player key (Settings) somewhere safe. The app and Edge keep separate saves on one console; the player key joins them.
+Versions rise with each run, and installing a newer one keeps the app's saves. **Uninstalling deletes them.** The player
+key (Settings) brings back online characters only; Single Player worlds stay on the console, and the game's "Save to file" is
+untested in the shell. The app and Edge keep separate saves on one console.
 
 ## Install and first check
 

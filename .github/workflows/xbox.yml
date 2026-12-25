@@ -87,8 +87,17 @@ jobs:
           $png = @(Get-ChildItem inside\Assets -Filter *.png)
           if ($png.Count -lt 5) { throw "pictures are missing" }
           foreach ($f in $png) { if ([IO.File]::ReadAllBytes($f.FullName)[0] -ne 0x89) { throw "$($f.Name) is not a picture" } }
+          # by the name inside each file: Microsoft.VCLibs.140.00 comes in a file called Microsoft.VCLibs.x64.14.00.appx
+          $have = @(Get-ChildItem "ship\*" -Include *.appx, *.msix | ForEach-Object {
+            $zip = [IO.Compression.ZipFile]::OpenRead($_.FullName)
+            try {
+              $read = New-Object IO.StreamReader ($zip.GetEntry('AppxManifest.xml').Open())
+              ([xml]$read.ReadToEnd()).Package.Identity.Name
+              $read.Dispose()
+            } finally { $zip.Dispose() }
+          })
           foreach ($d in $m.Package.Dependencies.PackageDependency) {
-            if (-not (Get-ChildItem ship | Where-Object Name -Like "$($d.Name)*")) { throw "$($d.Name) is needed and not in the folder" }
+            if ($have -notcontains $d.Name) { throw "$($d.Name) is needed and not in the folder, which has: $have" }
             "needs $($d.Name) $($d.MinVersion): in the folder"
           }
           if (Get-ChildItem ship, inside -Recurse -Include *.pfx, *.pvk, *.key, *.snk, .env*) { throw "a private key file is in the build" }

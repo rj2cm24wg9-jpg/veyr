@@ -15,6 +15,7 @@ import { Glyph, ItemIcon } from "./icons";
 import { needChip } from "./needChip";
 import { usePanelFocus } from "./usePanelFocus";
 import { noticeActionLabel } from "./noticeActionLabel";
+import { noticePadHint } from "./noticePadHint";
 import "./noticeboard.css";
 
 /**
@@ -134,6 +135,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   useEffect(() => { if (dressed) markBoard(capOf(who), "over"); }, [who, dressed]);
   useEffect(() => { if (beaten) markBoard(castleOf(who), "over"); }, [who, beaten]);
   useEffect(() => markBoard(who, nextRead(boardRead(who), hud.ember)), [who, hud.ember]);
+  const padHint = noticePadHint(hud.pad);
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel wide vm-game-menu vm-nb" role="dialog" aria-modal="true" aria-label="Hearthfen noticeboard">
@@ -145,6 +147,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
         </div>
         {won && <p className="vm-nb-won" role="status"><b>{won[1]}</b> {won[2]}{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
         <p className="vm-nb-lead">{done === of ? "Every notice here is answered. The road is yours." : `Work for a newcomer, in the order it is best done. ${done} of ${of} done.`}</p>
+        {padHint && <p className="vm-nb-lead">{padHint}</p>}
         <ol className="vm-nb-list vm-scroll">
           {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={pick(n)} take={fresh && n.id === CASTLE_ID ? take : undefined} />)}
         </ol>

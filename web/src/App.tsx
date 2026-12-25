@@ -36,6 +36,7 @@ import { bossFinishing } from "./ui/bossFinishing";
 import { compassLabel } from "./ui/compassLabel";
 import { compassNear } from "./ui/compassNear";
 import { bagItemLabel } from "./ui/bagItemLabel";
+import { bagCategoryLabel } from "./ui/bagCategoryLabel";
 import { GearCompare } from "./ui/GearCompare";
 import { gearCompare } from "./ui/gearCompare";
 import { ItemTip, Pips, tipAt, walkGrid, type PackTip } from "./ui/packGrid";
@@ -1141,7 +1142,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 {BAG_CATS.map(([c, label, icon]) => {
                   const n = c === "all" ? items.length : catCounts.get(c) ?? 0;
                   return (
-                    <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} aria-label={`${label}, ${countLabel(n, "item")}`} onClick={() => setCat(c)}>
+                    <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} aria-label={`${label}, ${countLabel(n, "item")}`} title={bagCategoryLabel(label, n)} onClick={() => setCat(c)}>
                       {icon ? <ItemIcon id={icon} size={22} /> : <Glyph name="bag" size={20} />}
                       <span>{label}</span>
                       <em>{n}</em>

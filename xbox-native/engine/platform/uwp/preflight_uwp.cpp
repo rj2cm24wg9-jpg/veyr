@@ -59,7 +59,7 @@ bool preflight_uwp(const VeyrHost *p_host) {
 		p_host->fatal(("The graphics card refused the first texture (" + facts + "). The line above it in the log has the error number.").utf8().get_data());
 		return false;
 	}
-	// Written by the copy queue, read by the main queue and waited for: the way of every texture in the game.
+	// Sent the way of every texture in the game, read back and waited for.
 	const bool same = rd->texture_get_data(texture, 0) == pixels;
 	rd->free_rid(texture);
 	if (graphics_check_uwp(device, "sending the first texture")) {

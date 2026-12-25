@@ -37,14 +37,17 @@ int main() {
 	device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS12, &options12, sizeof(options12));
 	expect("enhanced barriers", options12.EnhancedBarriersSupported, FALSE);
 
-	const D3D12_ROOT_SIGNATURE_DESC desc = {};
-	ID3DBlob *blob = nullptr;
-	expect("a signature is written", D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &blob, nullptr), S_OK);
-	if (!blob) {
-		return 2;
+	// Two different ones: for one that is there already, Direct3D does not ask the driver again.
+	ID3DBlob *blobs[2] = {};
+	for (int i = 0; i < 2; i++) {
+		const D3D12_ROOT_SIGNATURE_DESC desc = { 0, nullptr, 0, nullptr, i ? D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT : D3D12_ROOT_SIGNATURE_FLAG_NONE };
+		if (FAILED(D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &blobs[i], nullptr))) {
+			puts("no root signature could be written");
+			return 2;
+		}
 	}
 	ID3D12RootSignature *signature = nullptr;
-	expect("CreateRootSignature", device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&signature)), S_OK);
+	expect("CreateRootSignature", device->CreateRootSignature(0, blobs[0]->GetBufferPointer(), blobs[0]->GetBufferSize(), IID_PPV_ARGS(&signature)), S_OK);
 
 	// What the console's driver does: the call seems to work, and what fails is the next one.
 	ID3D12Device1 *device_1 = nullptr;
@@ -52,6 +55,6 @@ int main() {
 	expect("ID3D12Device1", device->QueryInterface(IID_PPV_ARGS(&device_1)), S_OK);
 	expect("CreatePipelineLibrary", device_1->CreatePipelineLibrary(nullptr, 0, IID_PPV_ARGS(&library)), S_OK);
 	expect("GetDeviceRemovedReason", device->GetDeviceRemovedReason(), (unsigned long)DXGI_ERROR_DEVICE_REMOVED);
-	expect("CreateRootSignature after it", device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&signature)), (unsigned long)DXGI_ERROR_DEVICE_REMOVED);
+	expect("CreateRootSignature after it", device->CreateRootSignature(0, blobs[1]->GetBufferPointer(), blobs[1]->GetBufferSize(), IID_PPV_ARGS(&signature)), (unsigned long)DXGI_ERROR_DEVICE_REMOVED);
 	return wrong ? 1 : 0;
 }

@@ -1,6 +1,6 @@
 name: xbox-repro
 
-# Temporary: the packages that exist, with a driver that behaves like the console's (xbox-native/tests/stand_in.c).
+# Temporary: the packages that exist, with a driver that behaves like the console's (xbox-native/tests/stand_in.c). Second run.
 on:
   push:
     branches: ["claude/sleepy-gates-05ck02"]

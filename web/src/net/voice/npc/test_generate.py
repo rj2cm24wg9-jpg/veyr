@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from generate import CAP, PLAN, START, END, check, generate, plan
+from generate import PLAN, START, END, check, generate, plan
 
 ACCOUNT = dict(tier="creator", status="active", character_count=100,
                character_limit=PLAN, next_character_count_reset_unix=END)
@@ -14,13 +14,13 @@ class BatchTest(unittest.TestCase):
         rows, jobs = plan()
         self.assertEqual(len(jobs), len({(r["voice"], r["line"]) for r in rows}))
         self.assertEqual({j[2] for j in jobs}, {r["file"] for r in rows})
-        self.assertLessEqual(sum(len(j[1]) for j in jobs), CAP)
+        self.assertLessEqual(sum(len(j[1]) for j in jobs), PLAN)
         self.assertEqual(len({r["npcId"] for r in rows}), 41)
 
     def test_limits(self):
-        self.assertEqual(check(ACCOUNT, CAP, START), 100)
+        self.assertEqual(check(ACCOUNT, PLAN - 100, START), 100)
         for change, budget, now in [
-            ({}, CAP + 1, START), ({}, 1, START - 1), ({}, 1, END),
+            ({}, PLAN + 1, START), ({}, 1, START - 1), ({}, 1, END),
             (dict(tier="free"), 1, START), (dict(status="canceled"), 1, START),
             (dict(character_limit=100), 1, START),
             (dict(character_count=PLAN, character_limit=PLAN + 1), 1, START),

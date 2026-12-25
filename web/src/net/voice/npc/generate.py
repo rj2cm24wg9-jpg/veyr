@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 HERE = Path(__file__).resolve().parent
 MODEL = "eleven_multilingual_v2"
-CAP, PLAN = 33000, 131000
+PLAN = 131000
 START, END = (datetime.fromisoformat(day).timestamp() for day in
               ("2026-12-24T00:00:00+00:00", "2027-01-24T00:00:00+00:00"))
 
@@ -41,8 +41,8 @@ def check(account, remaining, now):
     used, limit = account["character_count"], account["character_limit"]
     if any(type(n) is not int or n < 0 for n in (used, limit, remaining)):
         raise ValueError("Invalid metering")
-    if remaining > CAP or used + remaining > min(limit, PLAN):
-        raise ValueError("Batch or included plan credits exceeded")
+    if used + remaining > min(limit, PLAN):
+        raise ValueError("Included plan credits exceeded")
     return used
 
 
@@ -116,9 +116,7 @@ if __name__ == "__main__":
     if args.manifest:
         print(json.dumps(rows, indent=2))
     else:
-        print(f"{len(rows)} rows, {len(jobs)} clips, {cost}/{CAP} estimated credits, plan ceiling {PLAN}")
-    if cost > CAP:
-        parser.error("Batch exceeds cap")
+        print(f"{len(rows)} rows, {len(jobs)} clips, {cost} estimated credits, plan ceiling {PLAN}")
     if args.generate:
         if args.manifest or not args.confirmed_commercial_non_beta or not os.getenv("ELEVENLABS_API_KEY"):
             parser.error("Need commercial non-Beta confirmation and ELEVENLABS_API_KEY, without --manifest")

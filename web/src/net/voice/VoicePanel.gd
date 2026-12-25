@@ -374,6 +374,9 @@ func _input(event: InputEvent) -> void:
                 _ui.nearby.grab_focus()
                 return
             var key := str(focus.name)
+            if direction == 3 and key in ["party","nearby"] and _ui.join.disabled and not _ui.mode.disabled:
+                _ui.mode.grab_focus()
+                return
             while key != "":
                 key = NEIGHBORS[key][direction]
                 if key != "" and (not _ui[key] is Button or not _ui[key].disabled):

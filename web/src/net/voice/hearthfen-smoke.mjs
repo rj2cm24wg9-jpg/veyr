@@ -63,6 +63,11 @@ func run():
     console.log(name,result);
     assert.match(result,/passed/i);
   }
+  if (process.env.GODOT_WEB_TEMPLATE) {
+    execFileSync(process.execPath,["--experimental-strip-types",source("godot-smoke.mjs")],{
+      env:{...process.env,VOICE_HEARTHFEN_CHAT:join(game,"chat.gd")},stdio:"inherit",
+    });
+  }
 } finally {
   rmSync(tmp,{recursive:true,force:true});
 }

@@ -11,6 +11,13 @@ const pw = await import(process.env.PLAYWRIGHT || "playwright");
 const browser = await pw.chromium.launch({ args: ["--use-angle=swiftshader", "--use-gl=angle", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage();
 page.setDefaultTimeout(400000);
+// Xbox mode is a stored choice, not the query string: seed what the shell's bridge.js writes on a Series X's first run
+await page.addInitScript(() => {
+  const set = (k, v) => localStorage.getItem(k) === null && localStorage.setItem(k, v);
+  set("veyrmarch.platform", "xbox");
+  set("veyrmarch.tv", JSON.stringify({ console: "seriesx", margin: 5, cap: 0 }));
+  set("veyrmarch.quality", "high");
+});
 await page.addInitScript(() => {
   window.__draws = 0;
   for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "drawRangeElements"]) {
@@ -32,6 +39,7 @@ const press = (re) => page.evaluate((s) => [...document.querySelectorAll("button
 
 await page.goto(url + "?platform=xbox");
 await page.waitForSelector(".vm-title"); say("title menu");
+check("the page is in Xbox mode", (await page.evaluate(() => document.documentElement.dataset.platform)) === "xbox");
 const title = await watch();
 await shot("1-title");
 check("the covered world is not drawn behind the title menu", title.draws === 0, title);

@@ -44,3 +44,24 @@ title menu drew the whole village behind its opaque art: 0.86 fps, 70 s from Sin
 `worldHidden` (`engine/menuCover.ts`) stops that draw in `title` mode: 19 fps and 4 s in the same run.
 `node scripts/xbox-boot.mjs` checks it. Not confirmed on hardware. Still slow without a GPU: the character screens and
 the world. Ask for the shell's report (hold both sticks in 1.5 s): first line GPU or SOFTWARE, fps, shell memory.
+
+### Verdict on hotfix 48a4be77 against the performance candidate (fc6994b4, cd259a4d on determined-noether)
+**Duplicate, and textually conflicting: do not cherry-pick it if that candidate merges.** cd259a4d also draws nothing
+behind the title on Xbox (and fc6994b4 adds Low on first start, fewer pixels, slower drawing behind character screens).
+
+| 48a4be77 web/ file | onto main | onto cd259a4d |
+|---|---|---|
+| `web/src/game/Game.ts` (import, one draw line) | clean | conflict on the draw line: keep theirs |
+| `web/src/game/engine/menuCover.ts`, `menuCover.test.ts` | new, clean | not needed; the test expects my line in Game.ts |
+| `web/scripts/xbox-boot.mjs` | new, clean | clean; take the later version (it seeds Xbox mode) |
+
+Only if the candidate is dropped: apply all four (main has no overlap). The one behaviour theirs lacks is skipping the
+covered title on desktop and phones, which no emergency needs.
+**Correction:** the first `xbox-boot.mjs` used `?platform=xbox` only, which does not select Xbox mode, so its 3/3 was a
+desktop run. Now seeded as the shell seeds it, same software renderer: title menu 8 s and world 51 s with cd259a4d,
+109 s and 239 s with this branch; 4/4 both. Not console timings.
+
+### Two frames a second (`xbox-build.mjs --only slow`, 10/10, simulated)
+Held presses act once, LB+Y in one frame opens build, one B closes one layer, the highlight stays on a control.
+A button pressed and released between two frames is not seen: the pad is read once a frame (`input/pad.ts`, and the
+shell's bridge.js keeps only the latest state). Input lane and package, not fixed here.

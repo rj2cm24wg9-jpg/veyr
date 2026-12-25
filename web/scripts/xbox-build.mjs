@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "xbox-build-out");
-const only = arg("only", ""); // --only cancel | invalid: the cancel/rotate/refund checks, or the refused-placement checks, each on a fresh bag
+const only = arg("only", ""); // --only cancel | invalid | slow: cancel/rotate/refund, refused placement, or two frames a second; each on a fresh bag
 const [width, height] = arg("size", "1920x1080").split("x").map(Number);
 mkdirSync(out, { recursive: true });
 const results = [];
@@ -26,6 +26,18 @@ await page.addInitScript(() => {
     WebGL2RenderingContext.prototype[f] = function (...a) { if (window.__draw) return real.apply(this, a); };
   }
   navigator.getGamepads = () => (window.__padOn ? [pad] : [null]);
+  // --only slow: hold every frame back by __slow ms, as on a console that draws a couple of frames a second
+  window.__slow = 0;
+  const next = window.requestAnimationFrame.bind(window), stop = window.cancelAnimationFrame.bind(window), waiting = new Map();
+  let id = 0;
+  window.requestAnimationFrame = (cb) => {
+    const mine = ++id;
+    const ask = () => waiting.set(mine, { frame: next((t) => { waiting.delete(mine); cb(t); }) });
+    if (window.__slow) waiting.set(mine, { timer: setTimeout(ask, window.__slow) });
+    else ask();
+    return mine;
+  };
+  window.cancelAnimationFrame = (n) => { const w = waiting.get(n); if (!w) return; waiting.delete(n); if (w.timer) clearTimeout(w.timer); else stop(w.frame); };
 });
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, L3: 10, R3: 11, Up: 12, Down: 13, Left: 14, Right: 15 };
 const frames = (n) => page.evaluate((n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
@@ -413,6 +425,43 @@ try {
   const times = (got[out] ?? 0) / one[out];
   check("B during Craft N closes the backpack and stops the rest", (await mode()) === "play" && asked > 1 && times >= 0 && times < asked, { asked, made: times });
   check("only what was made is charged: nothing to refund", Number.isInteger(times) && Object.keys(one).every((k) => (got[k] ?? 0) === one[k] * times), { one, got });
+  }
+  if (only === "slow") {
+  // ------------------------------------------------ two frames a second: a held press acts once, B closes one layer
+  for (const [id, n] of [["mat_wood", 40], ["mat_fibre", 40], ["mat_flint", 40], ["mat_stone", 20]]) await V("give", id, n);
+  await V("loadZone", "over"); await goTo(12.9, -35); await V("face", Math.PI, 0.55); await V("soloPlace"); await frames(10);
+  await page.evaluate(() => { window.__slow = 500; });
+  const hold = async (b) => { await set(b, true); await frames(2); await set(b, false); await frames(2); };
+  const tap = (...bs) => page.evaluate((is) => { for (const i of is) { window.__pad.buttons[i] = { pressed: true, touched: true, value: 1 }; window.__pad.buttons[i] = { pressed: false, touched: false, value: 0 }; } }, bs.map((b) => B[b]));
+  const building = () => has(".vm-builder");
+  // both buttons first seen in the same frame
+  await page.evaluate((is) => { for (const i of is) window.__pad.buttons[i] = { pressed: true, touched: true, value: 1 }; }, [B.LB, B.Y]);
+  await frames(2); await set("Y", false); await set("LB", false); await frames(2);
+  check("LB and Y seen in one frame open build mode", await building());
+  await tap("B"); await frames(3);
+  console.log(`     a B tapped between two frames: ${(await building()) ? "not seen (the pad is read once a frame)" : "seen"}`);
+  if (await building()) await hold("B");
+  await frames(3);
+  check("one held B closes build mode, and only that", !(await building()) && (await mode()) === "play", await mode());
+
+  await hold("Down");
+  check("Down opens crafting", await until(() => has(".vm-craftbook"), 8000));
+  await frames(4);
+  check("the highlight is on a control when it opens", !!(await at()), await at());
+  for (let i = 0; i < 14 && !(await has(".vm-qty-pad")); i++) await hold(i ? "Down" : "Right");
+  const bag = async () => (await V("state")).items.join();
+  const title = () => text(".vm-craft-detail h3"), count = (items) => Number((items.split(",").find((i) => i.startsWith("cons_bandage:")) ?? ":0").split(":")[1]);
+  const c0 = count(await bag()), made = await title();
+  await hold("X"); await frames(4);
+  const c1 = count(await bag());
+  check("one held X crafts once", c1 - c0 === 1, { made, before: c0, after: c1 });
+  check("the highlight stays on a control after crafting", !!(await at()), await at());
+  await hold("B"); await frames(3);
+  check("one held B closes crafting, and only that", (await mode()) === "play" && !(await has(".vm-craftbook")), await mode());
+  await hold("Down"); await until(() => has(".vm-craftbook"), 8000); await frames(4);
+  check("opened again, the highlight is on a control", !!(await at()), await at());
+  await hold("B"); await frames(3);
+  check("B leaves it again", (await mode()) === "play", await mode());
   }
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 300));

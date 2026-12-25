@@ -1,5 +1,5 @@
 // Writes native-godot/data/*.json from the shipping game's own tables, so the native build keeps the same ids and values.
-// Reads web/; never writes there. Nothing in data/ is edited by hand except native_data.json.
+// Reads web/; never writes there. Nothing in data/ is edited by hand except native_data.json and models.json.
 //   node tools/export_data.mjs           write
 //   node tools/export_data.mjs --check   fail if any committed file is out of date
 // Needs Node 22.15+ and web/node_modules (three, typescript): web/node_modules, or VEYR_WEB_MODULES=<folder>, or the
@@ -763,7 +763,7 @@ async function main() {
   files.set("index.json", text(index));
   files.set("coverage.json", text(account));
 
-  const hand = new Set(["native_data.json"]);
+  const hand = new Set(["native_data.json", "models.json"]);
   const stale = readdirSync(DATA).filter((f) => f.endsWith(".json") && !files.has(f) && !hand.has(f));
   if (process.argv.includes("--check")) {
     const old = [...files].filter(([f, body]) => !existsSync(join(DATA, f)) || readFileSync(join(DATA, f), "utf8") !== body).map(([f]) => f).concat(stale);

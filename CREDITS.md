@@ -232,3 +232,16 @@ is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/conve
 ## Software — qrcode-generator (MIT)
 
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence; draws the code that carries a player key from a television to a phone.
+
+## 3D models in the native Godot game
+
+Every model, its maker, licence, source and changes: `native-godot/data/models.json`. The game's own credits page is made from the same list (`Models.credits()`).
+
+Model created with Meshy – CC BY 4.0 License
+
+- `native-godot/art/gather/over_prop_limb_a.glb`: Moss Covered Fallen Log, Meshy Community. Changes: 3,543 to 1,400 triangles, scaled to 2.1 m, pictures 2048 to 1024 px. Basis: owner's library-plus-Terms policy decision of 11 Dec 2026, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author: unknown.
+
+Not required by the licence (CC0 1.0); credited anyway:
+
+- `native-godot/art/gather/over_rock_flint_a.glb`: [Rock 09](https://polyhaven.com/a/rock_09) by Jenelle van Heerden, Poly Haven.
+- `native-godot/art/gather/over_plant_nettle_a.glb`: [Nettle Plant](https://polyhaven.com/a/nettle_plant) by Rob Tuytel and Rico Cilliers, Poly Haven.

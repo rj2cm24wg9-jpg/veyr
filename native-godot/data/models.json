@@ -1,0 +1,38 @@
+[
+	{
+		"file": "res://art/gather/over_prop_limb_a.glb",
+		"name": "Moss Covered Fallen Log",
+		"maker": "Meshy Community",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T120716.195920338Z-46-Meshy_AI_Moss_Covered_Fallen_Log_20260807_texture.glb, 1kidaeCNDMaImPpoH0OoF5bU6FlIHoo_U (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "3,543 to 1,400 triangles, 2.1 m long, pictures 2048 to 1024, glow and metal maps left out (tools/models/gather.py)",
+		"kind": "prop",
+		"triangles": 1400,
+		"used": "every fallen limb that gives wood",
+		"lane": 1
+	},
+	{
+		"file": "res://art/gather/over_rock_flint_a.glb",
+		"name": "Rock 09",
+		"maker": "Jenelle van Heerden, Poly Haven",
+		"licence": "CC0-1.0",
+		"source": "Drive: polyhaven_rock_09.glb, 1ulTtCu_vQq_NJzWUw8gmXE2MxQUxD2Zp; polyhaven.com/a/rock_09",
+		"changes": "12,416 to 420 triangles, six laid out as split flint, coloured blue-grey (tools/models/gather.py)",
+		"kind": "rock",
+		"triangles": 2520,
+		"used": "every heap of flint",
+		"lane": 1
+	},
+	{
+		"file": "res://art/gather/over_plant_nettle_a.glb",
+		"name": "Nettle Plant",
+		"maker": "Rob Tuytel and Rico Cilliers, Poly Haven",
+		"licence": "CC0-1.0",
+		"source": "Drive: polyhaven_nettle_plant.glb, 1n8w95F3x6IdLGDyQdqbo8vjJvu1QXnlx; polyhaven.com/a/nettle_plant",
+		"changes": "four of its six plants, thinned, set in a clump of six a metre high (tools/models/gather.py)",
+		"kind": "prop",
+		"triangles": 2938,
+		"used": "every plant that gives fibre",
+		"lane": 1
+	}
+]

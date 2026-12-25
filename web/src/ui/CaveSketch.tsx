@@ -1,4 +1,5 @@
 import type { CaveSketch as Sketch } from "../game/data/caveSketch";
+import { sketchTitle } from "./sketchTitle";
 import "./CaveSketch.css";
 
 /** One glowcap in ink, its foot at (x, y), `h` tall: a warm wash first, then the line over it. */
@@ -140,6 +141,7 @@ export function CaveSketch({ sketch }: { sketch: Sketch }) {
     <figure className="vm-sketch" data-sketch={sketch.id}>
       <svg viewBox="0 0 200 116" fill="none" stroke="#3a2a1c" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round"
         role="img" aria-label={drawing.alt}>
+        <title>{sketchTitle(drawing)}</title>
         {drawing.lines}
       </svg>
       <figcaption><b>{sketch.title}</b><span>{sketch.note}</span></figcaption>

@@ -24,16 +24,16 @@ func _init() -> void:
 ## Builds what an attack needs while loading, so nothing is made in the fight.
 static func prepare(attack: Dictionary) -> void:
 	_shape(attack)
-	paint(_color(attack), 0.22)
-	paint(_color(attack), 0.5)
+	paint(_color(attack), 0.13)
+	paint(_color(attack), 0.32)
 
 
 ## Takes the shape of an attack. Once for each blow; follow() then moves and fills it.
 func begin(attack: Dictionary) -> void:
 	_edge.mesh = _shape(attack)
 	_fill.mesh = _edge.mesh
-	_edge.material_override = paint(_color(attack), 0.22)
-	_fill.material_override = paint(_color(attack), 0.5)
+	_edge.material_override = paint(_color(attack), 0.13)
+	_fill.material_override = paint(_color(attack), 0.32)
 	_fill.scale = Vector3(0.01, 1.0, 0.01)
 	visible = true
 
@@ -58,7 +58,7 @@ static func paint(color: Color, strength: float) -> StandardMaterial3D:
 
 
 static func _color(attack: Dictionary) -> Color:
-	return Color.hex(int(attack.color) * 256 + 255) if attack.has("color") else Color("ff5c29")
+	return Color.hex(int(attack.color) * 256 + 255) if attack.has("color") else Color("d9663a")
 
 
 static func _shape(attack: Dictionary) -> ArrayMesh:

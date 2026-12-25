@@ -81,3 +81,35 @@ func shot_7_fight() -> void:
 		if i > 60 and all.any(func(m: Mob) -> bool: return m.state == Foe.TELL and m._clock > 0.3):
 			break
 	await take("7_fight")
+
+
+## The land as the spawner fills it: a deer at graze, its carcass with the button's words, and the warg by night.
+func shot_8_deer() -> void:
+	main.systems.spawner.settle()
+	Tick.add(main.systems.spawner, 4.0)
+	hero.global_position = Vector3(60, 0.1, 40)
+	await frames(40)
+	var d: Mob
+	for s: Variant in main.systems.spawner.stands:
+		if s.kind == "deer" and s.mob:
+			d = s.mob
+	if d == null:
+		return
+	var at := d.global_position
+	await stand(at + Vector3(0, 0.1, -9), Vector3.BACK, 4)
+	await take("8_deer")
+	d.take_hit(500, hero.global_position)
+	await stand(d.global_position + Vector3(0.6, 0.1, -1.7), Vector3.BACK, 50)
+	await take("8_deer_dressed")
+
+
+func shot_9_night() -> void:
+	Game.hour = 22.5
+	await stand(Vector3(0, 0.1, 30), Vector3.BACK, 60)
+	for s: Variant in main.systems.spawner.stands:
+		if s.night and s.mob:
+			var at: Vector3 = s.mob.global_position
+			await stand(at + Vector3(0, 0.1, -8), Vector3.BACK, 30)
+			break
+	hero.hp = 100
+	await take("9_night")

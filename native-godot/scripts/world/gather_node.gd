@@ -5,6 +5,7 @@ extends Node3D
 ## does there. One piece a press.
 
 const REGROW := 75.0 ## seconds after the last piece was taken, as in Realm
+## What has no look of its own yet lies there as a limb.
 const LOOKS := {"mat_flint": "gather/over_rock_flint_a", "mat_wood": "gather/over_prop_limb_a", "mat_fibre": "gather/over_plant_nettle_a"}
 const GLOW := {"mat_flint": 0.4, "mat_wood": 0.3, "mat_fibre": 0.9}
 
@@ -35,24 +36,26 @@ func _ready() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(id)
 	_mesh = MeshInstance3D.new()
-	_mesh.mesh = Models.mesh(LOOKS[item])
+	_mesh.mesh = Models.mesh(LOOKS.get(item, LOOKS.mat_wood))
 	_mesh.material_override = _paint(item)
 	_mesh.rotation.y = r.randf() * TAU
 	_size = r.randf_range(0.9, 1.15)
 	_mesh.scale = Vector3.ONE * _size
 	_mesh.visibility_range_end = 75.0
+	if item == "mat_fibre":
+		_mesh.lod_bias = 128.0 # the distance meshes made on import drop whole leaves
 	add_child(_mesh)
 
 
 ## The model's own colours, with a soft light in them so it is seen in the grass at dusk. One material for each kind.
 static func _paint(kind: String) -> StandardMaterial3D:
 	if not _paints.has(kind):
-		var m := Models.mesh(LOOKS[kind]).surface_get_material(0).duplicate() as StandardMaterial3D
+		var m := Models.mesh(LOOKS.get(kind, LOOKS.mat_wood)).surface_get_material(0).duplicate() as StandardMaterial3D
 		m.emission_enabled = true
 		m.emission = Color.WHITE
 		m.emission_texture = m.albedo_texture
 		m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-		m.emission_energy_multiplier = GLOW[kind]
+		m.emission_energy_multiplier = GLOW.get(kind, GLOW.mat_wood)
 		if kind == "mat_fibre":
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = 0.5

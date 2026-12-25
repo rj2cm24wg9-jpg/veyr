@@ -15,6 +15,9 @@ const LICENCES := {
 const MOST := {"prop": 3000, "rock": 5000, "tree": 10000, "building": 12000, "terrain": 20000, "weapon": 6000, "character": 16000, "boss": 35000, "set": 20000}
 ## These are set down on the ground, so their lowest point has to be their own zero.
 const STANDS: Array[String] = ["prop", "rock", "tree", "building"]
+## The smallest and largest a model that stands on the ground may be, in metres: outside this the unit is wrong.
+const SMALLEST := 0.05
+const LARGEST := 100.0
 const FIELDS: Array[String] = ["file", "name", "maker", "licence", "source", "changes", "kind", "triangles", "used", "lane"]
 
 static var _kept := {}
@@ -25,7 +28,8 @@ static func mesh(name: String) -> Mesh:
 	if not _kept.has(name):
 		var scene := (load(FOLDER + name + ".glb") as PackedScene).instantiate()
 		var all := meshes(scene)
-		assert(all.size() == 1, name + " is not one piece")
+		if all.size() != 1 or not _place(all[0]).is_equal_approx(Transform3D.IDENTITY):
+			push_error(name + " has to be one mesh with its transforms applied: load the whole scene, or apply them in Blender")
 		_kept[name] = all[0].mesh
 		scene.free()
 	return _kept[name]
@@ -40,16 +44,31 @@ static func meshes(scene: Node) -> Array[MeshInstance3D]:
 	return all
 
 
+## Where a mesh sits in its own file.
+static func _place(n: Node) -> Transform3D:
+	var at := Transform3D.IDENTITY
+	while n is Node3D:
+		at = (n as Node3D).transform * at
+		n = n.get_parent()
+	return at
+
+
 ## For the credits page: rows of ["head" or "line", words]. A CC BY model has to name its maker, its licence and that
 ## it was changed, inside the game.
 static func credits() -> Array:
 	var out := [["head", "3D models"]]
 	for r: Dictionary in GameData.rows("models"):
 		for p: Dictionary in _parts(r):
+			if p.licence == "CC-BY-4.0" and _by_meshy(p) and out.size() == 1:
+				out.append(["line", "Model created with Meshy – CC BY 4.0 License"])
 			var line := ["line", "%s, by %s. %s.%s" % [p.name, p.maker, LICENCES[p.licence], " Changed for this game." if r.changes else ""]]
 			if line not in out:
 				out.append(line)
 	return out
+
+
+static func _by_meshy(p: Dictionary) -> bool:
+	return "meshy" in (p.name + p.source + p.maker).to_lower()
 
 
 ## Whose work is in a file: its own row, or each of its "parts" when it holds shapes from several makers.
@@ -72,8 +91,11 @@ static func faults(r: Dictionary) -> Array[String]:
 				return bad
 		if not LICENCES.has(p.licence):
 			bad.append("a licence we may not use: " + p.licence)
-		if "meshy" in (p.source + p.maker).to_lower() and p.licence != "CC-BY-4.0":
+		if _by_meshy(p) and p.licence != "CC-BY-4.0":
 			bad.append("Meshy models are CC-BY-4.0")
+		var whose: String = (p.name + p.source + p.maker).to_lower()
+		if "quaternius" in whose and "medieval weapons" not in whose:
+			bad.append("Quaternius packs are quarantined, except Medieval Weapons")
 	if not MOST.has(r.kind):
 		bad.append("an unknown kind: " + r.kind)
 	elif r.kind != "set" and r.triangles > MOST[r.kind]:
@@ -85,20 +107,33 @@ static func faults(r: Dictionary) -> Array[String]:
 	return bad
 
 
+## A model file as a scene, whatever it was imported as; null when it is neither a scene nor a mesh.
+static func open(file: String) -> Node:
+	var r := load(file)
+	if r is PackedScene:
+		return r.instantiate()
+	if r is Mesh:
+		var n := MeshInstance3D.new()
+		n.mesh = r
+		return n
+	return null
+
+
 static func _look(r: Dictionary) -> Array[String]:
 	var bad: Array[String] = []
-	var scene := (load(r.file) as PackedScene).instantiate()
+	var scene := open(r.file)
+	if scene == null:
+		return ["is not a scene or a mesh"]
+	if scene is MultiMeshInstance3D or scene.find_children("*", "MultiMeshInstance3D", true, false):
+		bad.append("holds a MultiMesh, which cannot be counted here: list the model it repeats")
 	var triangles := 0
 	var largest := 0
-	var low := INF
+	var box := AABB()
+	var all := meshes(scene)
 	var pictures := {}
-	for n in meshes(scene):
-		var at := Transform3D.IDENTITY
-		var up: Node = n
-		while up is Node3D:
-			at = (up as Node3D).transform * at
-			up = up.get_parent()
-		low = minf(low, (at * n.mesh.get_aabb()).position.y)
+	for n in all:
+		var its := _place(n) * n.mesh.get_aabb()
+		box = box.merge(its) if box.has_surface() or box.has_volume() else its
 		var before := triangles
 		for i in n.mesh.get_surface_count():
 			var a := n.mesh.surface_get_arrays(i)
@@ -114,10 +149,14 @@ static func _look(r: Dictionary) -> Array[String]:
 		bad.append("the list says %d triangles, the file has %d" % [r.triangles, triangles])
 	if largest == 0:
 		bad.append("nothing to draw in it")
+	if r.kind == "set" and all.size() < 2:
+		bad.append("one shape is not a set: give it its own kind")
 	if r.kind == "set" and largest > MOST.set:
 		bad.append("one of its shapes has %d triangles, and may have %d" % [largest, MOST.set])
-	if r.kind in STANDS and absf(low) > 0.05:
-		bad.append("its lowest point is %.2f m from the ground" % low)
+	if r.kind in STANDS and absf(box.position.y) > 0.05:
+		bad.append("its lowest point is %.2f m from the ground" % box.position.y)
+	if r.kind != "set" and (box.get_longest_axis_size() < SMALLEST or box.get_longest_axis_size() > LARGEST):
+		bad.append("it is %.2f m long: the unit is wrong" % box.get_longest_axis_size())
 	for t: Texture2D in pictures:
 		var name := t.resource_path.get_file()
 		if maxi(t.get_width(), t.get_height()) > 2048:

@@ -15,7 +15,7 @@ import { codes, keyLabel } from "../game/bindings";
 
 const R = 54;
 
-/** Corner count, same chip the heal button uses, so a refused roll reads on the round control. */
+/** Gold corner chip, the same shape as the heal count, so a refused roll reads on the round control. */
 const DODGE_BREATH_CHIP: CSSProperties = {
   position: "absolute",
   right: -2,

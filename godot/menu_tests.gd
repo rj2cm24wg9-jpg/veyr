@@ -44,5 +44,24 @@ func run():
 	for i in 6:
 		await process_frame
 	check(current_scene != null and current_scene.name == "Hearthfen","entered world")
+	var game = current_scene
+	var before = game.quarry.holes.duplicate()
+	game.swing = 0.3
+	game.dash = 0.1
+	game._pad_change(0,false)
+	check(game.paused and game.swing == 0 and game.dash == 0,"controller loss cancels motion")
+	game._pad_change(0,true)
+	check(game.paused,"reconnect requires explicit resume")
+	game.controls.configure(0.2,true)
+	var x := InputEventJoypadButton.new()
+	x.button_index = JOY_BUTTON_X
+	x.pressed = true
+	Engine.max_fps = 60
+	game._unhandled_input(x)
+	check(game.paused and Engine.max_fps == 30 and game.pause_reason == "Low restored","physical X restores Low even after rebind")
+	check(game.quarry.holes == before,"recovery cannot mine or alter inventory")
+	game.paused = false
+	game.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(game.paused and not game.chat.online,"focus loss interrupts gameplay")
 	print(checks-failures,"/",checks," startup checks passed")
 	quit(1 if failures else 0)

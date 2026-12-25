@@ -1,8 +1,7 @@
 extends Control
 
 # No camera, light, terrain, saves, network or world preload on this screen.
-const PROFILES := ["Low", "Medium", "High"]
-const SCALES := [0.55, 0.75, 1.0]
+const Display = preload("res://display_state.gd")
 const GOLD := Color("efbd77")
 const IVORY := Color("f7ead4")
 var profile := 0
@@ -33,8 +32,7 @@ func _connection(_device: int, _connected: bool):
 
 func apply_profile(index: int):
 	profile = posmod(index, 3)
-	get_viewport().scaling_3d_scale = SCALES[profile]
-	Engine.max_fps = 30 if profile == 0 else 60
+	Display.apply(get_viewport(),profile)
 	queue_redraw()
 
 func renderer_hint() -> String:
@@ -108,6 +106,9 @@ func line_at(text: String, y: float, height: int, ink: Color = IVORY):
 	draw_string(ThemeDB.fallback_font,Vector2(0,y),text,HORIZONTAL_ALIGNMENT_CENTER,size.x,height,ink)
 
 func _draw():
+	var selection: String = ["Enter the quarry","Graphics","Diagnostics"][row]
+	Display.announce("Entering quarry" if entering else "%s • %s • %s" % [
+		"Diagnostics" if details else "Hearthfen", renderer_hint() if details else selection,Display.PROFILES[profile]])
 	draw_rect(Rect2(Vector2.ZERO,size),Color("191724"))
 	draw_set_transform(Vector2(0,(size.y-720)*0.5))
 	line_at("V E Y R M A R C H    /    T H E   S E C O N D   B E L L",106,18,GOLD)
@@ -119,11 +120,11 @@ func _draw():
 		line_at(renderer_hint(),285,26,GOLD)
 		line_at(gpu.left(94) if gpu else "No adapter information",330,18)
 		line_at("%s    •    %s    •    %d controllers" % [OS.get_name(),RenderingServer.get_current_rendering_method(),Input.get_connected_joypads().size()],380,21)
-		line_at("%s    •    %d%% 3D scale    •    %d FPS cap" % [PROFILES[profile],roundi(SCALES[profile]*100),Engine.max_fps],425,22)
+		line_at("%s    •    %d%% 3D scale    •    %d FPS cap" % [Display.PROFILES[profile],roundi(Display.SCALES[profile]*100),Engine.max_fps],425,22)
 		line_at(error if error else "Recovery changes graphics only. Your save stays intact.",492,20)
 		line_at("A  Restore Low       B  Back",616,23,GOLD)
 		return
-	var labels := ["Enter the quarry","Graphics     ‹  %s  ›" % PROFILES[profile],"Diagnostics & recovery"]
+	var labels := ["Enter the quarry","Graphics     ‹  %s  ›" % Display.PROFILES[profile],"Diagnostics & recovery"]
 	for i in 3:
 		var rect := Rect2(size.x/2-235,266+i*76,470,62)
 		draw_rect(rect,Color("403344") if i == row else Color("252231"))

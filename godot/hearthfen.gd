@@ -1,6 +1,9 @@
 extends Node3D
 
 # Independent greybox. No access to Three.js saves, accounts or realms.
+const Display = preload("res://display_state.gd")
+var pause_reason := ""
+var last_label := ""
 const SAVE := "user://hearthfen_quarry_v1.json"
 var quarry := preload("res://quarry.gd").new()
 var controls := preload("res://controls.gd").new()
@@ -40,6 +43,7 @@ func box(parent: Node, pos: Vector3, size: Vector3, color: Color) -> MeshInstanc
 	return model
 
 func _ready():
+	Input.joy_connection_changed.connect(_pad_change)
 	controls.configure(0.22, false)
 	if FileAccess.file_exists(SAVE):
 		writable = quarry.restore(SAVE)
@@ -140,9 +144,21 @@ func persist():
 func _exit_tree():
 	chat.leave()
 
+func _pad_change(_device: int, connected: bool):
+	if not connected and Input.get_connected_joypads().is_empty():
+		interrupt("Controller disconnected")
+
+func interrupt(reason: String):
+	paused = true
+	chatting = false
+	pause_reason = reason
+	dash = 0
+	swing = 0
+	chat.leave()
+
 func _notification(what: int):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
-		chat.leave()
+		interrupt("Focus lost")
 
 func _unhandled_input(event: InputEvent):
 	if chatting:
@@ -155,12 +171,17 @@ func _unhandled_input(event: InputEvent):
 		elif event.is_action_pressed("talk" if not controls.swapped else "mine"):
 			chat.feedback = "Requested" if chat.send_text(chat.QUICK[chat.choice]) else "Offline • no message sent"
 		return
+	if paused and event.is_action_pressed("talk" if controls.swapped and event is InputEventJoypadButton else "mine"):
+		Display.apply(get_viewport(),0)
+		pause_reason = "Low restored"
+		return
 	if paused and event.is_action_pressed("bag"):
 		chatting = true
 		chat.hold(false)
 		return
 	if event.is_action_pressed("pause"):
 		paused = not paused
+		pause_reason = ""
 		chat.hold(false)
 	elif event.is_action_pressed("swap"):
 		controls.configure(controls.deadzone, not controls.swapped)
@@ -193,12 +214,18 @@ func _unhandled_input(event: InputEvent):
 		cooldown = 0.8
 
 func _physics_process(dt: float):
+	var label := "Chat • " + ("online" if chat.online else "offline") if chatting else (
+		"Paused • " + pause_reason if paused else
+		"Quarry • %s person • Stone %d" % ["First" if first else "Third",quarry.holes.size()])
+	if label != last_label:
+		last_label = label
+		Display.announce(label)
 	hud.text = "HEARTHFEN    •    %s    |    Stone %d    |    Hits %d    |    Deadzone %.2f\n%s    B dodge    Y bag    RT strike    LT guard    View camera    Menu pause\nD-pad ↑ swap A/X    ← → deadzone    ↓ save    |    WASD + arrows    E/F    J/Q    V\n%s" % [
 		"Paused" if paused else ("First person" if first else "Third person"), quarry.holes.size(),hits,controls.deadzone,
 		"X talk    A mine" if controls.swapped else "A talk    X mine",
 		"Bag • mat_stone × %d" % quarry.holes.size() if bag else notice]
 	if paused:
-		hud.text = chat.panel() if chatting else "Paused    •    Menu / Esc resume    •    Y / I chat"
+		hud.text = chat.panel() if chatting else "Paused    %s\nMenu / Esc resume    •    Y / I chat    •    X / F restore Low" % pause_reason
 		return
 	var look := Input.get_vector("left","right","up","down",controls.deadzone)
 	player.rotate_y(-look.x * dt * 2.7)

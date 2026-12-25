@@ -4665,6 +4665,18 @@ html.vm-sheet-page body {
   /* the prompt sits where the parry plaque reads: the plaque steps up over it */
   .vm-root:has(.vm-prompt) .vm-guard-read { bottom: max(12%, 170px); }
   .vm-home-entry { bottom: calc(14px + var(--sab)); }
+  /* the digging panel is wider than the way to the hotbar: it stands over the eye, which keeps its corner */
+  .vm-home-entry.vm-mining { bottom: calc(122px + var(--sab)); }
+}
+/* in a narrow window it keeps clear of the words in the middle */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-width: 1100px) {
+  .vm-home-entry.vm-mining { bottom: calc(148px + var(--sab)); }
+  .vm-mining-word { display: none; }
+}
+/* and in a low one, where the quest reaches down to there, it lies beside the eye with its buttons only */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-height: 560px) {
+  .vm-home-entry.vm-mining { left: calc(66px + var(--sal)); bottom: calc(82px + var(--sab)); }
+  .vm-mining p { display: none; }
 }
 /* the quest's words have been read: the title stays, a tap or a pointer brings them back */
 .vm-tracker > #vm-tracker-details { transition: opacity var(--t-slow); }

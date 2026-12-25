@@ -438,7 +438,8 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const bare = worked(f, i0 + a, l0 + c) ? TRODDEN : 0, soil = tintOf("soil");
     g.position.push(...v.p); g.normal.push(...(v.lawn ? v.n : lie(f.height, v.p[0], v.p[2])));
     g.color.push(...[soil.r, soil.g, soil.b].map((c, k) => s.color[k] + (c - s.color[k]) * bare));
-    g.splat.push(...[0, 1, 0].map((w, k) => s.splat[k] + (w - s.splat[k]) * bare));
+    // only the shares count for the painted ground; the photographed one reads how far it is worn off what they add up to over one
+    g.splat.push(...[0, 1, 0].map((w, k) => (s.splat[k] + (w - s.splat[k]) * bare) * (1 + bare)));
     lawnIds.set(id, n);
     return n;
   };

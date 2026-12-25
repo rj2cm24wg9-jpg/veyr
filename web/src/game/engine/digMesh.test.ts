@@ -145,7 +145,8 @@ test("the grass is worn to soil at the edge of a hole and nowhere else", () => {
     const [x, , z] = g.position.slice(n * 3, n * 3 + 3), { color, splat } = lawn(), beside = x > 2.4 && x < 4.6 && z > 2.4 && z < 4.6;
     const own = [...color, ...splat].every((v, k) => Math.abs(v - (k < 3 ? g.color[n * 3 + k] : g.splat[n * 3 + k - 3])) < 1e-6);
     assert.equal(own, !beside, `turf at ${x.toFixed(2)},${z.toFixed(2)}`);
-    if (beside) { worn++; assert.ok(g.splat[n * 3 + 1] > 0.8, "bare earth, not grass"); } else green++;
+    const [turf, soil, rock] = g.splat.slice(n * 3, n * 3 + 3), sum = turf + soil + rock;
+    if (beside) { worn++; assert.ok(soil / sum > 0.8 && sum > 1.8, "bare earth, not grass, and said to be worn"); } else { green++; assert.ok(Math.abs(sum - 1) < 1e-6, "whole turf is the land's own"); }
   }
   assert.ok(worn >= 4 && green > 8, `${worn} worn, ${green} green`);
 });

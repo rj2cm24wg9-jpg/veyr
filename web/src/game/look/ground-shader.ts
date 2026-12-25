@@ -52,6 +52,9 @@ const body = (field: boolean, track: boolean, sky: string) => `
     kind = vec3(a.a, b.a, max(0.0, 1.0 - a.a - b.a));
     paved = max(0.0, c.a * 2.0 - 1.0); wet = max(0.0, 1.0 - c.a * 2.0);
   }` : ""}
+  // turf worn down round a hole carries weights that add up to more than one (engine/digMesh.ts): earth, in the colour of its own corners
+  float worn = clamp(total - 1.0, 0.0, 1.0);
+  kind = mix(kind, vec3(0.0, 1.0, 0.0), worn); cSoil = mix(cSoil, vColor.rgb, smoothstep(0.0, 0.5, worn));
   float steep = smoothstep(0.93, 0.74, vGrUp + ragged * 0.12);
   // a wooded hillside is moss and dark earth, and rock only where it is too steep to hold them
   float freed = total > 0.75 ? kind.z * uGrWay.z * smoothstep(0.58, 0.7, vGrUp + ragged * 0.12) : 0.0;
@@ -85,7 +88,8 @@ const body = (field: boolean, track: boolean, sky: string) => `
   float w[8];
   float drift = smoothstep(0.42, 0.62, broad * 0.65 + nA * 0.35 + ragged * 0.25);
   w[0] = grass_ * (1.0 - drift); w[1] = grass_ * drift;
-  float patch_ = smoothstep(0.46, 0.64, grNoise(gu * 0.31 + 90.0) * 0.7 + nB * 0.3 + ragged * 0.2);
+  // (no leaves lie on earth that was just trodden)
+  float patch_ = max(smoothstep(0.0, 0.3, worn), smoothstep(0.46, 0.64, grNoise(gu * 0.31 + 90.0) * 0.7 + nB * 0.3 + ragged * 0.2));
   w[2] = bare * (1.0 - patch_); w[3] = bare * patch_;
   w[4] = way * (1.0 - grass_); w[5] = stone_; w[6] = 0.0; w[7] = 0.0;
   float rest = 1.0;

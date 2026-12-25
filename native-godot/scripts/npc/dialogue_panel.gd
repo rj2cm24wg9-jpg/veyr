@@ -3,9 +3,6 @@ extends CanvasLayer
 ## What is said, at the bottom of the screen: the speaker, a line at a time, and up to four answers. The stick or D-pad
 ## moves, A goes on or chooses, B leaves. The camera turns gently to whoever is speaking.
 
-const INK := Color("1c1720")
-const BONE := Color("e8e0d0")
-const GOLD := Color("c79a45")
 const ROWS := 4
 
 var open := false
@@ -18,10 +15,12 @@ var face: Node3D
 var _lines: Array = []
 var _end := Callable()
 var _chosen := Callable()
-var _who := Label.new()
-var _text := Label.new()
+var _who := Ui.words("", Ui.HEAD, Ui.GOLD, Ui.SERIF)
+var _text := Ui.para("", Ui.HEAD, Ui.BONE)
 var _rows: Array[Label] = []
-var _hint := Label.new()
+var _keys := Ui.row(8)
+var _words: Array[Label] = []
+var _page := Control.new()
 var _plate := PanelContainer.new()
 
 
@@ -29,29 +28,46 @@ func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
-	_plate.add_theme_stylebox_override("panel", plate(Color(INK, 0.95), 18))
+	# inside the safe area, at the player's size, like the rest of the television's words
+	_page.theme = Ui.theme()
+	_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_page)
+	_plate.add_theme_stylebox_override("panel", Ui.plate(0.94, 18))
 	_plate.custom_minimum_size = Vector2(900, 0)
 	_plate.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_plate.offset_bottom = -36
-	_plate.offset_top = -36
-	add_child(_plate)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	_page.add_child(_plate)
+	var box := Ui.column(6)
 	_plate.add_child(box)
-	words(_who, 22, GOLD, box)
-	words(_text, 23, BONE, box)
-	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_who)
+	box.add_child(_text)
 	_text.custom_minimum_size.x = 860
 	for i in ROWS:
-		var l := Label.new()
-		words(l, 21, BONE, box)
+		var l := Ui.words("", 21)
+		box.add_child(l)
 		_rows.append(l)
-	words(_hint, 18, Color(BONE, 0.7), box)
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_keys.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(_keys)
+	for a: String in ["accept", "back"]:
+		_keys.add_child(Glyph.make(a))
+		var l := Ui.words("", Ui.BODY, Ui.DUST)
+		_keys.add_child(l)
+		_words.append(l)
+	_words[1].text = "Leave"
+	_fit()
+	Settings.changed.connect(func(_key: String) -> void: _fit())
+	get_viewport().size_changed.connect(_fit)
 	Pad.menu.connect(_on_menu)
 	Events.hero_struck.connect(func(_n: int, _how: String, _from: Vector3) -> void: close())
+
+
+func _fit() -> void:
+	var r := Ui.safe_rect(get_viewport().get_visible_rect().size)
+	var k := clampf(Settings.num("hud_scale") / 100.0, 0.8, minf(1.3, r.size.x / 920.0))
+	_page.scale = Vector2(k, k)
+	_page.position = r.position
+	_page.size = r.size / k
 
 
 ## Says some lines. After the last one come the answers, if any, else `end` is called as the talk closes.
@@ -103,9 +119,9 @@ func _draw() -> void:
 		_rows[i].visible = ask and i < choices.size()
 		if _rows[i].visible:
 			_rows[i].text = ("▶  " if i == at else "     ") + str(choices[i])
-			_rows[i].add_theme_color_override("font_color", GOLD if i == at else BONE)
+			_rows[i].add_theme_color_override("font_color", Ui.GOLD if i == at else Ui.BONE)
 	var more := not _lines.is_empty()
-	_hint.text = "%s  %s      %s  Leave" % [button("accept"), "Choose" if ask else ("Continue" if more else "Done"), button("back")]
+	_words[0].text = ("Choose" if ask else ("Continue" if more else "Done")) + "     "
 	_plate.reset_size.call_deferred()
 
 
@@ -141,26 +157,3 @@ static func turn_to(at: Vector3, dt: float) -> void:
 	var to := at - Game.hero.global_position
 	var turn := wrapf(atan2(to.x, to.z) + 0.3 - Game.hero.heading, -PI, PI)
 	Game.hero.look(turn * (1.0 - exp(-3.0 * dt)), 0.0)
-
-
-## A menu button's name, for the hint line.
-static func button(word: String) -> String:
-	if Pad.method == "keys":
-		return OS.get_keycode_string(Pad.MENU_KEYS[word][0])
-	return Pad.name_of(Pad.codes_for(word, "menu")[0])
-
-
-static func plate(fill: Color, margin: int) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = fill
-	s.border_color = Color(GOLD, 0.7)
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(5)
-	s.set_content_margin_all(margin)
-	return s
-
-
-static func words(l: Label, size: int, color: Color, into: Node) -> void:
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	into.add_child(l)

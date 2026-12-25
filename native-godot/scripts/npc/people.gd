@@ -6,6 +6,7 @@ var villagers: Array[Villager] = []
 var paths := NpcPaths.new()
 var panel := DialoguePanel.new()
 var shop := ShopPanel.new()
+var menus: Menus
 var talk := Talk.new()
 var wayside := Wayside.new()
 
@@ -17,14 +18,18 @@ func _ready() -> void:
 	panel.name = "Dialogue"
 	shop.name = "Shop"
 	add_child(panel)
-	add_child(shop)
 	add_child(talk)
 	add_child(wayside)
 	talk.panel = panel
 	talk.shop = shop
 	wayside.panel = panel
 	panel.visibility_changed.connect(_let_go)
-	shop.visibility_changed.connect(_let_go)
+	Events.screen_opened.connect(func(which: String) -> void:
+		if which != "talk":
+			panel.close())
+	Events.screen_closed.connect(func(which: String) -> void:
+		if which == "shop":
+			_let_go())
 	Events.zone_entered.connect(enter)
 
 
@@ -33,7 +38,10 @@ func enter(zone: String) -> void:
 	_zone = zone
 	talk.quests = get_parent().get_node_or_null(^"Quests")
 	panel.close()
-	shop.close()
+	# the menus are added after the people, so the counter joins them on the first entry
+	if menus == null:
+		menus = get_parent().systems.menus
+		menus.register("shop", shop)
 	for o in _offers:
 		Game.withdraw(o)
 	_offers.clear()
@@ -77,7 +85,7 @@ func enter(zone: String) -> void:
 					break
 		add_child(v)
 		villagers.append(v)
-		var o := Interact.make(v.position, func() -> String: return "" if v.indoors or panel.open or shop.open else "Talk to %s" % n.name, talk.talk_to.bind(v), 2.4)
+		var o := Interact.make(v.position, func() -> String: return "" if v.indoors or panel.open else "Talk to %s" % n.name, talk.talk_to.bind(v), 2.4)
 		o.node = v
 		o.owner = v
 		o.rank = 1
@@ -123,6 +131,6 @@ func _table(at: Vector3) -> void:
 
 
 func _let_go() -> void:
-	if not panel.visible and not shop.visible:
+	if not panel.visible:
 		for v in villagers:
 			v.talking = false

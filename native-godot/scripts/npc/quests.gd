@@ -15,6 +15,7 @@ func _ready() -> void:
 	Events.objective.connect(func(text: String) -> void:
 		if _objective != "" and text != _objective:
 			_say_objective.call_deferred())
+	Events.view_changed.connect(func(_what: String) -> void: _write_journal())
 
 
 func think(dt: float) -> void:
@@ -109,6 +110,23 @@ func objective_text() -> String:
 		return ""
 	var count := progress(q.id)
 	return str(_step(q.id).text) + ("  " + count if count else "")
+
+
+## The journal screen reads a "quests" table of {name, text}: kept as the story of each quest taken stands now.
+func _write_journal() -> void:
+	var table: Dictionary = GameData.table("quests")
+	table.clear()
+	for q: Dictionary in _all():
+		if not book().has(q.id):
+			continue
+		var out: PackedStringArray = []
+		if is_done(q.id):
+			out.append("Done.")
+		for s: Dictionary in steps(q.id):
+			if s.current:
+				out.append(str(s.text) + ("  " + progress(q.id) if progress(q.id) else ""))
+				out.append(str(s.sub))
+		table[q.id] = {"name": q.name + ("  (done)" if is_done(q.id) else ""), "text": "\n\n".join(out)}
 
 
 ## "2/4" for a step that counts, else "".

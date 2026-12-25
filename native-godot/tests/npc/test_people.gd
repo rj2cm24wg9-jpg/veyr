@@ -105,6 +105,10 @@ func test_penn_tanic_and_mara_from_offer_to_pay() -> void:
 	check(quests.objective_text().begins_with("Find Cookie"), "the main road keeps the objective line")
 	check(quests.active().any(func(q: Dictionary) -> bool: return q.id == "q_mara"), "the journal lists it")
 	same(quests.steps("q_mara").size(), 1, "with its step")
+	Events.screen_wanted.emit("journal", {})
+	await frames(5)
+	check(str(GameData.table("quests").q_mara.text).contains("Bring Mara four copper  0/4"), "the journal screen is told the step")
+	await tap(JOY_BUTTON_B)
 
 	# kept through a save in the middle of it
 	# one bite out of the hill first: the dig save logs an engine error when nothing has ever been dug
@@ -142,7 +146,7 @@ func test_buy_and_sell_at_corrins() -> void:
 	for i in people.panel.choices.find("Show me what you sell."):
 		await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_A)
-	check(shop.open and not people.panel.open, "the counter opens")
+	check(shop.open_now and not people.panel.open, "the counter opens")
 	same(shop.goods[0].item, "cons_bandage", "bandages first")
 	await give("cons_bandage", 4)
 	await tap(JOY_BUTTON_A)
@@ -165,7 +169,7 @@ func test_buy_and_sell_at_corrins() -> void:
 	same(count(first.item), held - 1, "one sold")
 	same(count("coin_crown"), purse + int(first.price), "at three tenths of its worth")
 	await tap(JOY_BUTTON_B)
-	check(not shop.open and Pad.mode == "play", "B leaves the counter")
+	check(not shop.open_now and Pad.mode == "play", "B leaves the counter")
 	Game.hero.global_position = Vector3(0, 0.1, 50)
 	var far: Dictionary = await Game.ask("buy", {"shop": "hf_corrin", "item": "cons_bandage", "n": 1})
 	same(far.get("error", ""), "Stand at the counter", "nothing is sold from across the fen")

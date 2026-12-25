@@ -1,102 +1,87 @@
 class_name ShopPanel
-extends CanvasLayer
-## A counter: what is sold and what they will buy, with the count, the price, the crowns carried and what is worn beside
-## it. LB and RB change sides, up and down the thing, left and right how many, A trades, B leaves.
+extends MenuScreen
+## A counter, as a screen of the menus: what is sold and what they will buy, with the count, the price, the crowns
+## carried and what is worn beside it. LB and RB change sides, up and down the thing, left and right how many, A trades.
 
-const INK := DialoguePanel.INK
-const BONE := DialoguePanel.BONE
-const GOLD := DialoguePanel.GOLD
 const ROWS := 9
 const SLOT_WORDS := {"main": "In hand", "off": "Off hand", "head": "Head", "chest": "Chest", "hands": "Hands", "legs": "Legs", "feet": "Feet"}
 
-var open := false
 var shop_id := ""
 var selling := false
 var at := 0
 var n := 1
-var face: Node3D
+## whether the counter is what is showing
+var open_now := false
 ## {item, price, uid, count} on the side shown
 var goods: Array[Dictionary] = []
 
-var _title := Label.new()
-var _sides := Label.new()
-var _purse := Label.new()
+var _sides := Ui.words("", Ui.HEAD, Ui.DUST)
+var _purse := Ui.words("", Ui.HEAD, Ui.GOLD)
 var _rows: Array[Label] = []
-var _detail := Label.new()
-var _said := Label.new()
-var _hint := Label.new()
+var _detail := Ui.para("", Ui.HEAD, Ui.BONE)
+var _said := Ui.words("", Ui.HEAD, Ui.GOLD)
 
 
-func _ready() -> void:
-	layer = 10
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	visible = false
-	var plate := PanelContainer.new()
-	plate.add_theme_stylebox_override("panel", DialoguePanel.plate(Color(INK, 0.95), 20))
-	plate.custom_minimum_size = Vector2(980, 0)
-	plate.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	plate.grow_vertical = Control.GROW_DIRECTION_BOTH
-	add_child(plate)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	plate.add_child(box)
-	var head := HBoxContainer.new()
+func _init() -> void:
+	focus_mode = Control.FOCUS_ALL
+	var box := Ui.column(10)
+	add_child(box)
+	Ui.fill(box)
+	var head := Ui.row(24)
 	box.add_child(head)
-	DialoguePanel.words(_title, 28, GOLD, head)
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	DialoguePanel.words(_purse, 24, BONE, head)
-	DialoguePanel.words(_sides, 21, BONE, box)
-	var middle := HBoxContainer.new()
-	middle.add_theme_constant_override("separation", 24)
+	_sides.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_sides)
+	head.add_child(_purse)
+	var middle := Ui.row(24)
+	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(middle)
-	var list := VBoxContainer.new()
-	list.custom_minimum_size = Vector2(560, 340)
-	middle.add_child(list)
+	var plate := PanelContainer.new()
+	plate.custom_minimum_size.x = 540
+	middle.add_child(plate)
+	var list := Ui.column(6)
+	plate.add_child(list)
 	for i in ROWS:
-		var l := Label.new()
+		var l := Ui.words("", 21)
 		l.clip_text = true
-		DialoguePanel.words(l, 21, BONE, list)
+		list.add_child(l)
 		_rows.append(l)
-	DialoguePanel.words(_detail, 20, BONE, middle)
-	_detail.custom_minimum_size.x = 360
-	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	DialoguePanel.words(_said, 20, GOLD, box)
-	DialoguePanel.words(_hint, 18, Color(BONE, 0.7), box)
-	Pad.menu.connect(_on_menu)
-	Events.hero_struck.connect(func(_a: int, _b: String, _c: Vector3) -> void: close())
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	middle.add_child(card)
+	_detail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card.add_child(_detail)
+	box.add_child(_said)
 
 
-func open_shop(id: String) -> void:
-	shop_id = id
+func open(args: Dictionary) -> void:
+	shop_id = args.get("id", shop_id)
+	title = str(PeopleRules.shop_def(shop_id).name)
+	open_now = true
 	selling = false
 	at = 0
 	n = 1
 	_said.text = ""
-	open = true
-	visible = true
-	Pad.mode = "menu"
-	Events.screen_opened.emit("shop")
 	_refresh()
 
 
 func close() -> void:
-	if not open:
-		return
-	open = false
-	visible = false
-	face = null
-	Pad.mode = "play"
-	Events.screen_closed.emit("shop")
+	open_now = false
 
 
-func _on_menu(a: String, down: bool) -> void:
-	if not down or not open:
-		return
+func first() -> Control:
+	return self
+
+
+func hints() -> Array:
+	var out: Array = [["accept", "Sell" if selling else "Buy"], ["left", "Fewer"], ["right", "More"]]
+	if PeopleRules.shop_def(shop_id).get("buys", false):
+		out.append(["section_next", "Buy / Sell"])
+	out.append(["back", "Leave"])
+	return out
+
+
+func on_menu(a: String) -> bool:
 	match a:
-		"back", "pause":
-			close()
-			return
 		"section_previous", "section_next":
 			if PeopleRules.shop_def(shop_id).buys:
 				selling = not selling
@@ -110,8 +95,12 @@ func _on_menu(a: String, down: bool) -> void:
 			n += 1 if a == "right" else -1
 		"accept":
 			_trade()
-			return
+			return true
+		_:
+			return false
 	_refresh()
+	menus.rehint()
+	return true
 
 
 func _trade() -> void:
@@ -146,14 +135,11 @@ func _refresh() -> void:
 	at = clampi(at, 0, maxi(0, goods.size() - 1))
 	n = clampi(n, 1, mini(20, goods[at].count) if not goods.is_empty() else 1)
 	var crowns := Game.count("coin_crown")
-	_title.text = s.name
 	_purse.text = coins(crowns)
-	_sides.text = "%s  Buy      Sell  %s" % [DialoguePanel.button("section_previous"), DialoguePanel.button("section_next")] if s.buys else "They only sell here."
-	if s.buys:
-		_sides.text += "          Now: " + ("selling yours" if selling else "buying theirs")
-	var first := clampi(at - ROWS / 2, 0, maxi(0, goods.size() - ROWS))
+	_sides.text = ("Selling yours" if selling else "Buying theirs") if s.buys else "They only sell here."
+	var top := clampi(at - ROWS / 2, 0, maxi(0, goods.size() - ROWS))
 	for i in ROWS:
-		var k := first + i
+		var k := top + i
 		var l := _rows[i]
 		l.visible = k < goods.size() or (i == 0 and goods.is_empty())
 		if k >= goods.size():
@@ -164,9 +150,8 @@ func _refresh() -> void:
 		if selling and g.count > 1:
 			label += "  x%d" % g.count
 		l.text = "%s%s   ·   %s" % ["▶  " if k == at else "     ", label, coins(g.price)]
-		l.add_theme_color_override("font_color", GOLD if k == at else (BONE if selling or g.price <= crowns else Color(BONE, 0.45)))
+		l.add_theme_color_override("font_color", Ui.GOLD if k == at else (Ui.BONE if selling or g.price <= crowns else Color(Ui.DUST, 0.6)))
 	_detail.text = _about(goods[at]) if not goods.is_empty() else ""
-	_hint.text = "%s  %s      Left / Right  How many      %s  Leave" % [DialoguePanel.button("accept"), "Sell" if selling else "Buy", DialoguePanel.button("back")]
 
 
 func _about(g: Dictionary) -> String:
@@ -192,9 +177,3 @@ static func _figures(d: Dictionary) -> String:
 		if float(d.get(pair[0], 0)) > 0 and (pair[0] != "tier" or d.get("family", "") == "pick"):
 			out.append("%s %d" % [pair[1], int(d[pair[0]])])
 	return ", ".join(out)
-
-
-func _process(dt: float) -> void:
-	if not open or face == null or not is_instance_valid(face) or Game.hero == null:
-		return
-	DialoguePanel.turn_to(face.global_position, dt)

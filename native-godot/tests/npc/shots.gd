@@ -24,11 +24,11 @@ func shot_3_counter() -> void:
 	await Game.ask("gather", {"drops": {"coin_crown": 60}})
 	var v: Villager = main.systems.people.villager("corrin")
 	await _meet(v)
-	main.systems.people.shop.open_shop("hf_corrin")
+	Events.screen_wanted.emit("shop", {"id": "hf_corrin"})
 	for i in 20:
 		await get_tree().process_frame
 	await take("3_counter")
-	main.systems.people.shop.close()
+	main.systems.menus.close()
 
 
 func shot_4_supper() -> void:
@@ -51,3 +51,14 @@ func shot_5_board() -> void:
 
 func _meet(v: Villager) -> void:
 	await stand(v.position + Vector3(0.3, 0.1, -2.2), Vector3(-0.1, 0, 1), 30)
+
+
+func shot_6_journal() -> void:
+	Game.hour = 11.0
+	await Game.ask("char_flag", {"flag": "talked"})
+	await main.systems.quests.start("q_penn")
+	Events.screen_wanted.emit("journal", {})
+	for i in 20:
+		await get_tree().process_frame
+	await take("6_journal")
+	main.systems.menus.close()

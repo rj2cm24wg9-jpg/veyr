@@ -47,7 +47,7 @@ func _draw() -> void:
 	draw_colored_polygon(rim, Color(Hud.INK, 0.85))
 	draw_colored_polygon(d, Hud.GOLD)
 	var f := get_theme_default_font()
-	var wide := f.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var wide := f.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, HudLayout.TEXT).x
 	var to := Vector2(-wide / 2.0, 34)
-	draw_string_outline(f, to, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color(Hud.INK, 0.9))
-	draw_string(f, to, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.BONE)
+	draw_string_outline(f, to, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, HudLayout.TEXT, 6, Color(Hud.INK, 0.9))
+	draw_string(f, to, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, HudLayout.TEXT, Hud.BONE)

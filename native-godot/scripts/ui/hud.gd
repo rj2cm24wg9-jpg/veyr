@@ -1,7 +1,9 @@
 class_name Hud
 extends CanvasLayer
 ## Health, stamina, ember breath, the hotbar, the step to do now and the mark over it, what X would do here, the pay when
-## something is finished, and the screens that exist: bag, crafting, noticeboard, journal, pause, options.
+## something is finished, and the screens that exist: bag, crafting, noticeboard, journal, pause and what pause leads to.
+## Made for a television across a room: nothing under HudLayout.TEXT, words on a plate, all of it inside the safe area.
+## While a screen is open the rest of the HUD is put away, so nothing shows through or beside it.
 
 signal resumed
 signal saved
@@ -11,6 +13,11 @@ signal crafted(recipe: Dictionary)
 const INK := Color("1c1720")
 const BONE := Color("e8e0d0")
 const GOLD := Color("c79a45")
+## Gold for words: the darker one is for lines and edges.
+const BRIGHT := Color("e9bd68")
+const PLATE_SIDE := 8
+## A screen opened from the pause menu, and the row there that leads to it. B goes back to that row.
+const UNDER_PAUSE := {"options": 2, "controls": 3, "again": 4}
 
 var player: Player
 var screen := ""
@@ -21,6 +28,8 @@ var _boss := ProgressBar.new()
 var _boss_name := Label.new()
 var _mana := ProgressBar.new()
 var _worth := Label.new()
+## Seconds left of showing level and crowns: when they change, not all the time. The bag, crafting and journal show them too.
+var _worth_left := 0.0
 var _card := StepCard.new()
 var _mark := Waymark.new()
 var _banner := PanelContainer.new()
@@ -37,12 +46,25 @@ var _list := VBoxContainer.new()
 var _line_left := 0.0
 var _prompt_row := HBoxContainer.new()
 var _legend := HBoxContainer.new()
+var _notice := Label.new()
+var _shade := ColorRect.new()
+var _page := Control.new()
+var _line_plate := PanelContainer.new()
+var _repeat := MenuRepeat.new()
 var _scroll := ScrollContainer.new()
 var _frame := SafeFrame.new()
-var _slot_width := 92.0
-var _list_high := 420.0
+var _slot_width := 100.0
 var _was_focus: Control
 var _safe := MarginContainer.new()
+var _frame_safe := MarginContainer.new()
+var _line_room := 760.0
+var _boss_id := ""
+## Frames left in which the lit row is brought into sight: new rows have no place until they have been laid out.
+var _bring := 0
+var _list_room := Vector2(640, 470)
+var _slot_style := _box(0.62, 0.3, 1, 4, 2)
+var _held_style := _box(0.72, 1.0, 2, 4, 2)
+var _empty_style := _box(0.4, 0.25, 1, 0, 0)
 
 
 func _ready() -> void:
@@ -61,29 +83,35 @@ func _ready() -> void:
 		if id in ["safe_area", "hud_scale"]:
 			_edges())
 	root.add_child(safe)
-	var page := Control.new()
+	var page := _page
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_mark)
 	_mark.from = player
 	safe.add_child(page)
-	safe.add_child(_frame)
 	_frame.visible = false
-	_bar(_health, Color("a8433c"), Vector2(260, 18))
-	_bar(_breath, Color("8f9a4f"), Vector2(220, 10))
-	_bar(_mana, Color("d9803a"), Vector2(180, 8))
-	_bar(_boss, Color("a8433c"), Vector2(440, 14))
+	_bar(_health, Color("a8433c"), Vector2(260, 20))
+	_bar(_breath, Color("8f9a4f"), Vector2(220, 12))
+	_bar(_mana, Color("d9803a"), Vector2(180, 10))
+	_bar(_boss, Color("a8433c"), Vector2(440, 16))
 	var left := _stack(page, Control.PRESET_TOP_LEFT)
+	left.add_theme_constant_override("separation", 10)
 	left.add_child(_health)
 	left.add_child(_breath)
 	left.add_child(_mana)
 	_worth.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_worth.add_theme_font_size_override("font_size", 15)
-	left.add_child(_worth)
+	_worth.add_theme_font_size_override("font_size", HudLayout.TEXT)
+	_worth.add_theme_constant_override("line_spacing", -2)
+	_worth.visible = false
+	_card.add_theme_stylebox_override("panel", _box(0.5, 0.0, 0, PLATE_SIDE, 3))
 	left.add_child(_card)
+	left.add_child(_worth)
 	var top := _stack(page, Control.PRESET_CENTER_TOP)
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_boss_name)
 	top.add_child(_boss)
+	# until there is one: the deep has none, and never says so
+	_boss_name.visible = false
+	_boss.visible = false
 	_banner.visible = false
 	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
 	_banner.add_child(_banner_rows)
@@ -91,11 +119,18 @@ func _ready() -> void:
 	var low := _stack(page, Control.PRESET_CENTER_BOTTOM)
 	low.alignment = BoxContainer.ALIGNMENT_END
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_who.add_theme_color_override("font_color", GOLD)
-	low.add_child(_who)
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	low.add_child(_line)
+	_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_who.add_theme_color_override("font_color", BRIGHT)
+	_who.visible = false
+	var said := VBoxContainer.new()
+	said.add_theme_constant_override("separation", 0)
+	said.add_child(_who)
+	said.add_child(_line)
+	_plate(_line_plate, said)
+	_line_plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_line_plate.visible = false
+	low.add_child(_line_plate)
 	_prompt_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_prompt_row.add_theme_constant_override("separation", 10)
 	_prompt_row.add_child(PadGlyph.of("interact"))
@@ -103,11 +138,18 @@ func _ready() -> void:
 	_prompt_row.visible = false
 	low.add_child(_prompt_row)
 	_slots.alignment = BoxContainer.ALIGNMENT_CENTER
+	_make_slots()
 	low.add_child(_slots)
 	_dot.text = "·"
 	_dot.add_theme_font_size_override("font_size", 34)
 	_dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	root.add_child(_dot)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.visible = false
+	root.add_child(_shade)
+	# the edge marks stay over the shade
+	root.move_child(_frame_holder(), -1)
 	var middle := CenterContainer.new()
 	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -118,8 +160,15 @@ func _ready() -> void:
 	inner.add_theme_constant_override("separation", 10)
 	_panel.add_child(inner)
 	_title.add_theme_font_size_override("font_size", 30)
-	_title.add_theme_color_override("font_color", GOLD)
-	inner.add_child(_title)
+	_title.add_theme_color_override("font_color", BRIGHT)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	head.add_child(_title)
+	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(_notice)
+	inner.add_child(head)
 	var scroll := _scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
@@ -148,16 +197,30 @@ func _process(dt: float) -> void:
 	_health.value = player.hp
 	_breath.max_value = player.progress.max_stamina()
 	_breath.value = player.stamina
-	_line_left -= dt
-	_line.modulate.a = clampf(_line_left, 0.0, 1.0)
-	_who.modulate.a = _line.modulate.a
+	_line_left = maxf(0.0, _line_left - dt)
+	_line_plate.modulate.a = minf(_line_left, 1.0)
+	_line_plate.visible = _line_left > 0.0 and _line.text != ""
+	if screen == "":
+		_worth_left = maxf(0.0, _worth_left - dt)
+	_worth.visible = _worth_left > 0.0
+	# with the largest text there is not always room for both: what is being said goes first
+	for c: Control in [_card, _worth]:
+		c.modulate.a = 0.0 if _line_plate.visible and _line_plate.get_global_rect().intersects(c.get_global_rect()) else 1.0
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
-	_card.modulate.a = 0.0 if screen else 1.0
 	if screen:
-		# no taller than what it holds; the options keep one height, so turning a page moves nothing
-		_scroll.custom_minimum_size.y = _list_high if screen == "options" else minf(_list_high, _list.get_combined_minimum_size().y)
+		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
+		var news := _line_left > 0.0 and _who.text == ""
+		_notice.text = "The controller is not connected." if Pad.missing else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
+		_fit_list()
 		MenuFocus.keep(_list)
+		if _asking():
+			_repeat.rest()
+		else:
+			_repeat.run(get_viewport(), dt)
 		_was_focus = get_viewport().gui_get_focus_owner()
+		if _bring > 0 and _was_focus and _list.is_ancestor_of(_was_focus):
+			_bring -= 1
+			_scroll.ensure_control_visible(_was_focus)
 		# either stick reads on where there is nothing to choose, and the camera stick everywhere
 		var push := Input.get_axis("look_up", "look_down")
 		if _was_focus == null:
@@ -181,18 +244,28 @@ func _edges() -> void:
 	_health.custom_minimum_size.x = minf(260.0, fit.side)
 	_breath.custom_minimum_size.x = minf(220.0, fit.side)
 	# narrow enough to stay clear of the boss bar in the middle
+	_worth.custom_minimum_size.x = fit.side
 	_card.custom_minimum_size.x = fit.side
 	_boss.custom_minimum_size.x = fit.boss
 	_banner.custom_minimum_size.x = fit.boss
 	_mark.margin = size.x
-	_line.custom_minimum_size.x = minf(860.0, get_viewport().get_visible_rect().size.x - size.x * 2.0)
-	_scroll.custom_minimum_size = fit.list
-	_list_high = fit.list.y
+	_list_room = fit.list
+	_fit_list()
 	_slot_width = fit.slot
-	for c: Control in _slots.get_children():
-		c.custom_minimum_size.x = _slot_width
+	_line_room = fit.line
+	_fit_line()
+	if player.bag:
+		_draw_slots()
 	for side: String in ["left", "right", "top", "bottom"]:
-		_safe.add_theme_constant_override("margin_" + side, int(size.x if side in ["left", "right"] else size.y))
+		var margin := int(size.x if side in ["left", "right"] else size.y)
+		_safe.add_theme_constant_override("margin_" + side, margin)
+		_frame_safe.add_theme_constant_override("margin_" + side, margin)
+
+
+## A short screen covers no more of the picture than it needs. One with pages keeps its size, so turning them moves nothing.
+func _fit_list() -> void:
+	var tall := _list_room.y if screen == "options" else clampf(_list.get_combined_minimum_size().y, 90.0, _list_room.y)
+	_scroll.custom_minimum_size = Vector2(_list_room.x, tall)
 
 
 ## LB and RB in a screen with pages.
@@ -208,6 +281,17 @@ func say(text: String, seconds := 4.0, who := "") -> void:
 	_who.text = who
 	_who.visible = who != ""
 	_line_left = seconds
+	_line_plate.visible = text != ""
+	_line_plate.modulate.a = 1.0
+	_fit_line()
+
+
+## The plate is as wide as its words, up to the room there is.
+func _fit_line() -> void:
+	var f := _line.get_theme_font("font")
+	var wide := f.get_multiline_string_size(_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _line.get_theme_font_size("font_size")).x
+	_line.custom_minimum_size.x = minf(wide + 12.0, _line_room)
+	_line_plate.reset_size()
 
 
 ## What to do now: FirstLoop.card, or just a title and where.
@@ -225,7 +309,7 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 	for c in _banner_rows.get_children():
 		_banner_rows.remove_child(c)
 		c.queue_free()
-	for r: Array in [[title, 30, GOLD], [pay, 20, BONE], [next, 17, StepCard.DIM]]:
+	for r: Array in [[title, 30, BRIGHT], [pay, 20, BONE], [next, HudLayout.TEXT, StepCard.DIM]]:
 		var l := Label.new()
 		l.text = r[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -255,7 +339,10 @@ func objective(text: String) -> void:
 func _draw_worth() -> void:
 	var p := player.progress
 	var next: int = GameData.level_xp[p.level()] if p.level() < GameData.level_xp.size() else 0
+	var was := _worth.text
 	_worth.text = "Level %d   %s   %d crowns" % [p.level(), "%d / %d XP" % [p.xp, next] if next else "%d XP" % p.xp, p.crowns]
+	if was and was != _worth.text:
+		_worth_left = 6.0
 
 
 func prompt(text: String) -> void:
@@ -265,21 +352,37 @@ func prompt(text: String) -> void:
 
 
 func boss(foe: SliceFoe) -> void:
-	_boss.visible = foe != null
-	_boss_name.visible = foe != null
+	if _boss.visible != (foe != null):
+		_boss.visible = foe != null
+		_boss_name.visible = foe != null
 	if foe:
-		_boss_name.text = GameData.bosses[foe.boss_id].name
+		if foe.boss_id != _boss_id:
+			_boss_id = foe.boss_id
+			_boss_name.text = GameData.bosses[_boss_id].name
 		_boss.max_value = foe.max_hp
 		_boss.value = foe.hp
 
 
+## B: one screen back where there is one. False when it should leave the menus.
+func back() -> bool:
+	if not UNDER_PAUSE.has(screen):
+		return false
+	open("pause")
+	return true
+
+
 func open(which: String) -> void:
 	var from := screen
+	var row := UNDER_PAUSE.get(from, 0) as int if which == "pause" else 0
 	screen = which
 	if which:
 		_prompt_row.visible = false # Main stands still behind a screen, so nobody else would take it down
 	Pad.menu = which != ""
 	_panel.visible = which != ""
+	_page.visible = which == ""
+	_shade.visible = which != ""
+	_shade.color = Color(INK, 0.55)
+	_repeat.rest()
 	_frame.visible = false
 	_scroll.scroll_vertical = 0
 	for c in _list.get_children():
@@ -293,7 +396,11 @@ func open(which: String) -> void:
 				var name_: String = GameData.item(s.def).get("name", s.def)
 				_button("%s%s%s" % [name_, "  x%d" % s.count if s.count > 1 else "", "   (in use)" if s.equipped else ""], func() -> void:
 					if player.bag.equip(i):
-						open("bag"))
+						open("bag")
+						# still on the thing just used, not back at the top
+						_light(i))
+			if player.bag.stacks.is_empty():
+				_text("Nothing yet.")
 		"craft":
 			_title.text = "Crafting, by hand"
 			for r: Dictionary in GameData.rows("recipes"):
@@ -328,22 +435,46 @@ func open(which: String) -> void:
 			_button("Return to Hearthfen", resumed.emit)
 			_button("Save", saved.emit)
 			_button("Options", open.bind("options"))
-			_button("Begin again", restarted.emit)
+			_button("Controls", open.bind("controls"))
+			_button("Begin again", open.bind("again"))
+		"controls":
+			_title.text = "Controls"
 			_controls()
+		"again":
+			_title.text = "Begin again?"
+			_text("A new journey starts from nothing. This one is saved first and set aside.")
+			_button("Keep this journey", back)
+			_button("Begin a new journey", restarted.emit)
 		"options":
 			_title.text = "Options"
 			var options := SettingsPage.new()
 			options.turned.connect(func() -> void:
-				_frame.visible = Settings.PAGES[options.page] == "Screen")
+				_frame.visible = Settings.PAGES[options.page] == "Screen"
+				# brightness and the rest are chosen by looking at the picture
+				_shade.color.a = 0.0 if Settings.PAGES[options.page] == "Picture" else 0.55)
 			_list.add_child(options)
 	if which != "options":
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
-		# back from the options, on the row that led there
 		if not rows.is_empty():
-			rows[2 if which == "pause" and from == "options" else 0].grab_focus()
+			_light(row)
 	_was_focus = get_viewport().gui_get_focus_owner()
+	_fit_list()
 	_draw_legend()
+
+
+func _light(row: int) -> void:
+	var rows := MenuFocus.buttons(_list)
+	rows[clampi(row, 0, rows.size() - 1)].grab_focus()
+	_bring = 3
+
+
+## A row in the options is waiting for a button: whatever is held is the answer, not a way through the list.
+func _asking() -> bool:
+	for c in _list.get_children():
+		if c is SettingsPage and (c as SettingsPage)._waiting:
+			return true
+	return false
 
 
 func _draw_legend() -> void:
@@ -351,8 +482,10 @@ func _draw_legend() -> void:
 		_legend.remove_child(c)
 		c.queue_free()
 	var says: Array = [[1, "Escape", "Back"]]
-	if screen != "journal":
+	if screen == "options" or not MenuFocus.buttons(_list).is_empty():
 		says.push_front([0, "Enter", "Choose"])
+	elif screen in ["journal", "controls"]:
+		says.append_array([[12, "Up", ""], [13, "Down", "Read on"]])
 	if screen == "options":
 		says.append_array([[14, "Left", ""], [15, "Right", "Change"]])
 	for s: Array in says:
@@ -377,7 +510,7 @@ func _controls() -> void:
 		row.add_child(PadGlyph.of(a))
 		var l := Label.new()
 		l.text = str(GameData.pad[a].label)
-		l.add_theme_font_size_override("font_size", 16)
+		l.add_theme_font_size_override("font_size", HudLayout.TEXT)
 		row.add_child(l)
 		grid.add_child(row)
 	_list.add_child(grid)
@@ -399,25 +532,70 @@ func _text(text: String) -> void:
 	_list.add_child(l)
 
 
-func _draw_slots() -> void:
-	for c in _slots.get_children():
-		_slots.remove_child(c)
-		c.queue_free()
+## The seven plates are made once. Only what is written on them changes, so picking up ore builds nothing.
+func _make_slots() -> void:
 	for i in Inventory.HOTBAR:
 		var p := PanelContainer.new()
-		p.custom_minimum_size = Vector2(_slot_width, 52)
 		var l := Label.new()
-		l.add_theme_font_size_override("font_size", 14)
+		l.name = "Name"
+		l.add_theme_font_size_override("font_size", HudLayout.TEXT)
+		l.add_theme_constant_override("line_spacing", -4)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		if i < player.bag.stacks.size():
-			var s := player.bag.stacks[i]
-			l.text = str(GameData.item(s.def).get("name", s.def)) + (" %d" % s.count if s.count > 1 else "")
-			if s.equipped:
-				l.add_theme_color_override("font_color", GOLD)
+		l.max_lines_visible = 2
+		l.custom_minimum_size.y = 50
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		p.add_child(l)
 		_slots.add_child(p)
+
+
+## A full place shows its name. An empty one is a small mark: it is still counted, and hides nothing of the ground.
+func _draw_slots() -> void:
+	for i in Inventory.HOTBAR:
+		var p := _slots.get_child(i) as PanelContainer
+		var l := p.get_node("Name") as Label
+		var full := i < player.bag.stacks.size()
+		l.visible = full
+		p.size_flags_vertical = Control.SIZE_FILL if full else Control.SIZE_SHRINK_END
+		p.custom_minimum_size = Vector2(_slot_width, 56) if full else Vector2(22, 10)
+		p.add_theme_stylebox_override("panel", _slot_style if full else _empty_style)
+		if full:
+			var s := player.bag.stacks[i]
+			l.text = str(GameData.item(s.def).get("name", s.def)) + (" %d" % s.count if s.count > 1 else "")
+			l.add_theme_color_override("font_color", BRIGHT if s.equipped else BONE)
+			if s.equipped:
+				p.add_theme_stylebox_override("panel", _held_style)
+
+
+## Words over the world: a soft plate, so they read against sky, snow or fire.
+func _plate(plate: PanelContainer, words: Control) -> void:
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	plate.add_theme_stylebox_override("panel", _box(0.5, 0.0, 0, PLATE_SIDE, 3))
+	plate.add_child(words)
+
+
+static func _box(dark: float, gold: float, edge: int, side: int, top: int) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = Color(INK, dark)
+	b.border_color = Color(GOLD, gold)
+	b.set_border_width_all(edge)
+	b.set_corner_radius_all(4)
+	b.content_margin_left = side
+	b.content_margin_right = side
+	b.content_margin_top = top
+	b.content_margin_bottom = top
+	return b
+
+
+## The edge marks sit in a safe area of their own, over the shade.
+func _frame_holder() -> Control:
+	_frame_safe.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_frame_safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame_safe.add_child(_frame)
+	_safe.get_parent().add_child(_frame_safe)
+	return _frame_safe
 
 
 func _stack(parent: Control, where: Control.LayoutPreset) -> VBoxContainer:
@@ -441,8 +619,10 @@ func _bar(b: ProgressBar, color: Color, size: Vector2) -> void:
 	fill.bg_color = color
 	fill.set_corner_radius_all(3)
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(INK, 0.75)
-	back.set_corner_radius_all(3)
+	back.bg_color = Color(INK, 0.8)
+	back.set_corner_radius_all(4)
+	# a dark edge all round, so a full bar stands off a sky of its own colour
+	back.set_expand_margin_all(3)
 	b.add_theme_stylebox_override("fill", fill)
 	b.add_theme_stylebox_override("background", back)
 
@@ -450,24 +630,20 @@ func _bar(b: ProgressBar, color: Color, size: Vector2) -> void:
 func _theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 19
-	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color(INK, 0.86)
-	plate.border_color = Color(GOLD, 0.55)
-	plate.set_border_width_all(1)
-	plate.set_corner_radius_all(4)
-	plate.set_content_margin_all(8)
-	t.set_stylebox("panel", "PanelContainer", plate)
-	var lit := plate.duplicate() as StyleBoxFlat
-	lit.border_color = GOLD
-	lit.set_border_width_all(2)
+	t.set_stylebox("panel", "PanelContainer", _box(0.95, 0.55, 1, 14, 12))
+	var lit := _box(1.0, 1.0, 2, 12, 6)
 	lit.bg_color = Color("3a2f3c")
 	for state: String in ["normal", "hover", "pressed"]:
-		t.set_stylebox(state, "Button", plate if state == "normal" else lit)
-	var ring := lit.duplicate() as StyleBoxFlat
-	ring.draw_center = false
+		t.set_stylebox(state, "Button", _box(0.5, 0.22, 1, 12, 6) if state == "normal" else lit)
+	# the lit row has to be found at a glance from across the room: filled, with a thick edge
+	var ring := _box(1.0, 1.0, 3, 12, 6)
+	ring.bg_color = Color("54402f")
+	ring.border_color = BRIGHT
 	t.set_stylebox("focus", "Button", ring)
 	for kind: String in ["Label", "Button"]:
 		t.set_color("font_color", kind, BONE)
 	t.set_color("font_outline_color", "Label", Color(INK, 0.9))
-	t.set_constant("outline_size", "Label", 5)
+	t.set_constant("outline_size", "Label", 6)
+	for state: String in ["font_focus_color", "font_hover_color", "font_pressed_color"]:
+		t.set_color(state, "Button", Color.WHITE)
 	return t

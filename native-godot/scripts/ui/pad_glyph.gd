@@ -9,7 +9,7 @@ const EDGE := Color("8f8796")
 ## A, B, X, Y in the controller's colours, dimmed for dusk.
 const FACE := [Color("8fae5c"), Color("c4574c"), Color("5d8fb8"), Color("d2a548")]
 const SHORT := {4: "LB", 5: "RB", 6: "LT", 7: "RT", 10: "L3", 11: "R3"}
-const HIGH := 30.0
+const HIGH := 36.0
 
 var action_name := ""
 ## A button that means the same in every layout (menus), with its key. Used when there is no action.
@@ -65,15 +65,15 @@ func refresh() -> void:
 	for p in _parts:
 		wide += _width(p)
 	if _parts.size() > 1:
-		wide += 18.0
+		wide += 22.0
 	if _parts.is_empty():
-		wide = maxf(HIGH, _measure(_text, 15) + 16.0)
+		wide = maxf(HIGH, _measure(_text, 18) + 16.0)
 	custom_minimum_size = Vector2(wide, HIGH)
 	queue_redraw()
 
 
 func _width(p: int) -> float:
-	return 42.0 if SHORT.has(p) and p < 10 else HIGH
+	return 50.0 if SHORT.has(p) and p < 10 else HIGH
 
 
 func _measure(t: String, size_: int) -> float:
@@ -83,13 +83,13 @@ func _measure(t: String, size_: int) -> float:
 func _draw() -> void:
 	if _parts.is_empty():
 		_plate(Rect2(Vector2.ZERO, Vector2(custom_minimum_size.x, HIGH)), 4)
-		_write(_text, Vector2(custom_minimum_size.x / 2.0, HIGH / 2.0), 15, BONE)
+		_write(_text, Vector2(custom_minimum_size.x / 2.0, HIGH / 2.0), 18, BONE)
 		return
 	var x := 0.0
 	for i in _parts.size():
 		if i > 0:
-			_write("+", Vector2(x + 9.0, HIGH / 2.0), 18, BONE)
-			x += 18.0
+			_write("+", Vector2(x + 11.0, HIGH / 2.0), 21, BONE)
+			x += 22.0
 		var w := _width(_parts[i])
 		_one(_parts[i], Rect2(x, 0, w, HIGH))
 		x += w
@@ -98,40 +98,40 @@ func _draw() -> void:
 func _one(p: int, r: Rect2) -> void:
 	var mid := r.get_center()
 	if p < 4:
-		draw_circle(mid, 14.5, FACE[p], true, -1.0, true)
-		draw_circle(mid, 12.5, INK, true, -1.0, true)
-		_write(Pad.NAMES[p], mid, 18, FACE[p])
+		draw_circle(mid, 17.5, FACE[p], true, -1.0, true)
+		draw_circle(mid, 15.0, INK, true, -1.0, true)
+		_write(Pad.NAMES[p], mid, 22, FACE[p])
 	elif p in [6, 7]: # a trigger is taller at its outer side
 		_plate(r.grow_individual(-1, -1, -1, -1), 11)
-		_write(SHORT[p], mid, 15, BONE)
+		_write(SHORT[p], mid, 18, BONE)
 	elif p in [4, 5]: # a bumper is flat
 		_plate(r.grow_individual(-1, -4, -1, -4), 6)
-		_write(SHORT[p], mid, 15, BONE)
+		_write(SHORT[p], mid, 18, BONE)
 	elif p in [10, 11]:
-		draw_circle(mid, 14.0, EDGE, true, -1.0, true)
-		draw_circle(mid, 12.0, INK, true, -1.0, true)
-		_write(SHORT[p], mid, 13, BONE)
+		draw_circle(mid, 17.5, EDGE, true, -1.0, true)
+		draw_circle(mid, 15.0, INK, true, -1.0, true)
+		_write(SHORT[p], mid, 18, BONE)
 	elif p >= 12:
 		_cross(p, mid)
 	else:
-		draw_circle(mid, 13.5, EDGE, true, -1.0, true)
-		draw_circle(mid, 12.0, INK, true, -1.0, true)
+		draw_circle(mid, 16.5, EDGE, true, -1.0, true)
+		draw_circle(mid, 15.0, INK, true, -1.0, true)
 		if p == 9:
-			for y: float in [-4.0, 0.0, 4.0]:
-				draw_line(mid + Vector2(-6, y), mid + Vector2(6, y), BONE, 2.0)
+			for y: float in [-5.0, 0.0, 5.0]:
+				draw_line(mid + Vector2(-7, y), mid + Vector2(7, y), BONE, 2.5)
 		else:
-			draw_rect(Rect2(mid + Vector2(-6, -5), Vector2(8, 7)), BONE, false, 1.5)
-			draw_rect(Rect2(mid + Vector2(-2, -2), Vector2(8, 7)), BONE, true)
+			draw_rect(Rect2(mid + Vector2(-7, -6), Vector2(10, 8)), BONE, false, 2.0)
+			draw_rect(Rect2(mid + Vector2(-2, -2), Vector2(10, 8)), BONE, true)
 
 
 func _cross(p: int, mid: Vector2) -> void:
-	draw_rect(Rect2(mid - Vector2(14, 5), Vector2(28, 10)), EDGE)
-	draw_rect(Rect2(mid - Vector2(5, 14), Vector2(10, 28)), EDGE)
-	draw_rect(Rect2(mid - Vector2(12.5, 3.5), Vector2(25, 7)), INK)
-	draw_rect(Rect2(mid - Vector2(3.5, 12.5), Vector2(7, 25)), INK)
+	draw_rect(Rect2(mid - Vector2(17, 6), Vector2(34, 12)), EDGE)
+	draw_rect(Rect2(mid - Vector2(6, 17), Vector2(12, 34)), EDGE)
+	draw_rect(Rect2(mid - Vector2(15, 4), Vector2(30, 8)), INK)
+	draw_rect(Rect2(mid - Vector2(4, 15), Vector2(8, 30)), INK)
 	var way: Vector2 = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT][p - 12]
-	var side := way.orthogonal() * 5.0
-	draw_colored_polygon([mid + way * 13.0, mid + way * 4.0 + side, mid + way * 4.0 - side], BONE)
+	var side := way.orthogonal() * 7.0
+	draw_colored_polygon([mid + way * 16.0, mid + way * 5.0 + side, mid + way * 5.0 - side], BONE)
 
 
 func _plate(r: Rect2, round_: int) -> void:

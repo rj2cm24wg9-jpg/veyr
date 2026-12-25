@@ -208,7 +208,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
             {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
           </button>
         )}
-        <button className={`vm-btn vm-attack ${hud.charge > 0 ? "is-charging" : ""}`} {...btn("attackDown", "attackUp")} aria-label="Attack">
+        <button className={`vm-btn vm-attack${hud.charge > 0 ? " is-charging" : ""}${hud.charge > 0.4 ? " is-drawn" : ""}`} {...btn("attackDown", "attackUp")} aria-label="Attack">
           <svg className="vm-charge" viewBox="0 0 100 100">
             <circle cx="50" cy="50" r="46" pathLength={1} strokeDasharray={`${hud.charge} 1`} />
           </svg>

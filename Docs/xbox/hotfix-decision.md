@@ -38,6 +38,7 @@ means **package**.
 - [ ] Change starts from the shell's branch, and the Xbox build passes, install test included
 - [ ] Version is higher than 0.1.6.0. The build sets it to `0.1.<run number>.0`; check the number it gave
 - [ ] Identity unchanged: name `Veyrmarch.Shell`, publisher `CN=Veyrmarch`
+- [ ] A new run, never a re-run; the dry run and console sequence in `update-over-0.1.6.0.md`
 - [ ] **Signing is not the same certificate.** Every build makes a new one and throws its key away. The publisher name
       stays the same; an in-place update on a console has never been tried
 - [ ] New checksums, new certificate thumbprint and expiry, new version record; audit passes

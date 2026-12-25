@@ -73,3 +73,8 @@ A subfolder is an entry with `"type": "folder"` (its sharing is checked too), an
 | `--template <text of the Drive template>` shows missing fields | a `note`; the verdict is unchanged |
 
 Tests: `node --test tools/xbox-release-audit/audit.test.mjs`
+
+## Before offering a newer package
+
+`node tools/xbox-release-audit/update-check.mjs <new .msix>` reads its manifest and says whether it can update 0.1.6.0.
+See `update-over-0.1.6.0.md`.

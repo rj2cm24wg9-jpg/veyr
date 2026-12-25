@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { audit, parseRecord, templateGaps } from "./audit.mjs";
 import { difference, driveText, UPLOADS } from "./drive-text.mjs";
+import { higher, identity, problems, zipEntry } from "./update-check.mjs";
+import { deflateRawSync } from "node:zlib";
 
 const APP = "App_0.1.9.0_x64.msix", CER = "App_0.1.9.0_x64.cer";
 const bytes = { [APP]: "app", "Microsoft.Dep.appx": "dependency", [CER]: "certificate" };
@@ -425,4 +427,36 @@ test("the hotfix pages stay NOT ready, keep 0.1.6.0, and promise no more than th
   for (const must of [/`Veyrmarch\.Shell`/, /`CN=Veyrmarch`/, /higher than 0\.1\.6\.0/]) assert.match(decide, must);
   for (const must of [/Game \/ App/, /GPU \/ SOFTWARE \/ NO WEBGL2 \/ UNKNOWN/, /Memory:/, /renderer\.json/, /Edge/, /Choosing a world/, /menu answering/])
     assert.match(capture, must);
+});
+
+/** A one-file zip, enough for the reader: local header, central directory, end record. */
+const zip = (name, text, method) => {
+  const data = method === 8 ? deflateRawSync(Buffer.from(text)) : Buffer.from(text), n = Buffer.from(name);
+  const head = (size, sig, fill) => { const b = Buffer.alloc(size); b.writeUInt32LE(sig, 0); fill(b); return b; };
+  const local = head(30, 0x04034b50, (b) => { b.writeUInt16LE(method, 8); b.writeUInt16LE(n.length, 26); });
+  const central = head(46, 0x02014b50, (b) => { b.writeUInt16LE(method, 10); b.writeUInt32LE(data.length, 20); b.writeUInt16LE(n.length, 28); });
+  const at = local.length + n.length + data.length;
+  const end = head(22, 0x06054b50, (b) => { b.writeUInt16LE(1, 10); b.writeUInt32LE(at, 16); });
+  return Buffer.concat([local, n, data, central, n, end]);
+};
+const manifest = (v, name = "Veyrmarch.Shell", pub = "CN=Veyrmarch") => `<Package><Identity Name="${name}" Publisher="${pub}" Version="${v}" ProcessorArchitecture="x64" /></Package>`;
+const dryRun = (v, ...who) => problems(identity(zipEntry(zip("AppxManifest.xml", manifest(v, ...who), 8), "AppxManifest.xml").toString()), `Veyrmarch_${v}_x64.msix`);
+
+test("the update dry run passes a higher version of the same app and nothing else", () => {
+  for (const v of ["0.1.7.0", "0.1.10.0", "0.2.0.0"]) assert.deepEqual(dryRun(v), [], v);
+  for (const v of ["0.1.6.0", "0.1.5.0", "0.0.9.0"]) assert.match(dryRun(v).join(), /not higher/, v);
+  assert.match(dryRun("0.1.7.0", "Veyrmarch.Other").join(), /second app/);
+  assert.match(dryRun("0.1.7.0", "Veyrmarch.Shell", "CN=veyrmarch").join(), /letter case/);
+  assert.match(problems(identity(manifest("0.1.7.0")), "Veyrmarch_0.1.6.0_x64.msix").join(), /does not match/);
+  assert.equal(higher("0.1.10.0", "0.1.9.0"), true);
+  assert.equal(zipEntry(zip("a.txt", "stored", 0), "a.txt").toString(), "stored");
+  assert.throws(() => zipEntry(Buffer.from("not a zip at all, just some words"), "a"), /not a zip/);
+});
+
+test("the update page keeps 0.1.6.0 and never offers uninstalling without a yes", () => {
+  const page = repo("update-over-0.1.6.0.md").replace(/\s+/g, " ");
+  for (const must of [/always different/, /Never re-run an old build/, /expected, not established/, /Nothing is deleted/,
+    /Uninstalling happens only if Charlie says yes/, /Keep 0\.1\.6\.0 installed/]) assert.match(page, must);
+  // the rollback record is frozen
+  assert.equal(hash(repo("versions/0.1.6.0.md")), "ad224d803c7d8ffaddc5ac490a261e60a36c902b645fea763c95866ea37e576c");
 });

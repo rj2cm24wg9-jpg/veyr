@@ -10,18 +10,27 @@ if 't:Restore' in a:
     json.dump({'libraries': {k: {'type': 'package', 'sha512': h} for k, h in n.items()}}, open('xbox/Veyrmarch/obj/project.assets.json', 'w')); sys.exit()
 if fault == 'compile': print('MainPage.xaml.cs(1,1): error CS1002: ; expected'); sys.exit(1)
 held = json.load(open('xbox/toolchain.json'))
-version = re.search(r'<Identity[^>]*Version="([^"]+)', open('xbox/Veyrmarch/Package.appxmanifest').read())[1]
+name, publisher, version = re.search(r'<Identity Name="([^"]+)" Publisher="([^"]+)" Version="([^"]+)', open('xbox/Veyrmarch/Package.appxmanifest').read()).groups()
+cpu = 'x64'
+if fault == 'built name': name = 'Veyrmarch.Game'
+if fault == 'built publisher': publisher = 'CN=Charlie'
+if fault == 'built version': version = '0.1.6.0'
+if fault == 'built for arm': cpu = 'arm64'
 os.makedirs('out/p/Dependencies/x64')
 names = []
 for i, f in enumerate(held['dependencies']):
     names.append('Dep%d' % i)
+    if fault == 'built without dependencies': continue
     with zipfile.ZipFile('out/p/Dependencies/x64/' + f, 'w') as z:
         z.writestr(zipfile.ZipInfo('AppxManifest.xml'), '<Package><Identity Name="Dep%d" /></Package>' % i)
         if fault == 'dependency': z.writestr('more', 'x')
 tools = ''.join('<build:Item Name="%s" Version="%s" />' % (n, v['seen']) for n, v in held['after'].items())
 if fault == 'sdk': tools = tools.replace('10.0.22621.5040', '10.0.26100.1')
 with zipfile.ZipFile('out/p/Veyrmarch.msix', 'w') as z:
-    z.writestr('AppxManifest.xml', '<Package xmlns:build="b"><Identity Name="Veyrmarch.Shell" Publisher="CN=Veyrmarch" Version="%s" ProcessorArchitecture="x64" /><Dependencies>%s</Dependencies><Capabilities><Capability Name="internetClient" /></Capabilities><build:Metadata>%s</build:Metadata></Package>' % (version, ''.join('<PackageDependency Name="%s" MinVersion="1" />' % n for n in names), tools))
+    z.writestr('AppxManifest.xml', '<Package xmlns:build="b"><Identity Name="%s" Publisher="%s" Version="%s" ProcessorArchitecture="%s" /><Dependencies>%s</Dependencies><Capabilities><Capability Name="internetClient" /></Capabilities><build:Metadata>%s</build:Metadata></Package>' % (name, publisher, version, cpu, ''.join('<PackageDependency Name="%s" MinVersion="1" />' % n for n in names), tools))
     for f in ('Bridge/bridge.js', 'Bridge/diag.js', 'Veyrmarch.exe', 'resources.pri'): z.writestr(f, f)
     for i in range(5): z.writestr('Assets/%d.png' % i, b'\x89PNG')
+if fault == 'built nothing': os.remove('out/p/Veyrmarch.msix')
+if fault == 'built twice': os.makedirs('out/a'); open('out/a/Veyrmarch_0.1.6.0_x64.msix', 'wb').write(open('out/p/Veyrmarch.msix', 'rb').read())
+if fault == 'built broken': open('out/p/Veyrmarch.msix', 'r+b').truncate(100)
 print('Veyrmarch -> out')

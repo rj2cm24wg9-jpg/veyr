@@ -66,6 +66,11 @@ export function sources(manifest, countsText, releasedText) {
   }
   const counts = read["counts.json"], released = read["released.json"], m = IDENTITY.exec(manifest), now = m && `${m[2]}.${m[3]}`;
   if (!now) out.push("the manifest's Identity has no version of four numbers");
+  // what consoles match an update and its saves on, and what the certificate is made for
+  for (const [k, right] of [["Name", "Veyrmarch.Shell"], ["Publisher", "CN=Veyrmarch"]]) {
+    const has = new RegExp(`<Identity\\b[^>]*\\s${k}="([^"]*)"`).exec(manifest)?.[1];
+    if (has !== right) out.push(`the manifest's ${k.toLowerCase()} is ${has || "missing"}, not ${right}: a console would install a second app without the first one's saves`);
+  }
   if (counts) {
     for (const [k, v] of Object.entries(counts)) {
       if (!SERIES.test(k)) out.push(`counts.json: "${k}" is not a major.minor`);

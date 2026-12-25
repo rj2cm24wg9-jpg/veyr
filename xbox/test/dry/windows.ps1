@@ -14,10 +14,11 @@ function Get-ItemProperty($Path) { if ($Path -like '*EdgeUpdate*' -and $fault -n
 function Invoke-WebRequest { if ($fault -eq 'site') { throw 'The remote server returned an error: (503)' }; [pscustomobject]@{ StatusCode = 200 } }
 
 function New-SelfSignedCertificate($Type, $Subject, $KeyUsage, $FriendlyName, $KeyExportPolicy, $CertStoreLocation, $NotAfter, $TextExtension) {
+  if ($fault -eq 'certificate subject') { $Subject = 'CN=Charlie' }
   if ($fault -eq 'certificate') { throw 'Access is denied. 0x80070005' }
   $key = [Security.Cryptography.RSA]::Create(2048)
   $c = [Security.Cryptography.X509Certificates.CertificateRequest]::new($Subject, $key, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned((Get-Date).AddDays($(if ($fault -eq 'expired') { -10 } else { 0 })), $(if ($fault -eq 'expired') { (Get-Date).AddDays(-1) } else { $NotAfter }))
-  New-Item "$CertStoreLocation/$($c.Thumbprint)" -Force | Out-Null
+  New-Item "$CertStoreLocation/$($c.Thumbprint)" -Value $c.Subject -Force | Out-Null
   $c
 }
 function Export-Certificate($Cert, $FilePath) { [IO.File]::WriteAllBytes($FilePath, $Cert.RawData) }

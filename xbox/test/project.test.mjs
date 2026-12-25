@@ -92,7 +92,12 @@ const inJson = (n, change) => (t) => { const o = JSON.parse(t[n]); t[n] = JSON.s
 const inCounts = (change) => inJson(1, change), inRecord = (change) => inJson(2, change);
 const another = (v) => (o) => { const r = structuredClone(o[0]); r.version = v; r.files = Object.fromEntries(Object.entries(r.files).map(([k, h]) => [k.replace(o[0].version, v), h])); o.push(r); };
 const first = (v) => inRecord((o) => { o[0].version = v; });
+const rename = (a, b) => (t) => { assert.ok(t[0].includes(a), a); t[0] = t[0].replace(a, b); };
 for (const [name, plant, says] of [
+  ["another app name in the manifest", rename('Name="Veyrmarch.Shell"', 'Name="Veyrmarch.Game"'), /name is Veyrmarch\.Game, not Veyrmarch\.Shell/],
+  ["an empty app name in the manifest", rename('Name="Veyrmarch.Shell"', 'Name=""'), /name is missing/],
+  ["another publisher in the manifest", rename('Publisher="CN=Veyrmarch"', 'Publisher="CN=Charlie"'), /publisher is CN=Charlie, not CN=Veyrmarch/],
+  ["no publisher in the manifest", rename(' Publisher="CN=Veyrmarch"', ""), /publisher is missing/],
   ["no version in the manifest", inManifest(""), /Identity has no version/],
   ["an empty version in the manifest", inManifest(' Version=""'), /Identity has no version/],
   ["a manifest lowered below what was handed out", inManifest(' Version="0.0.0.0"'), /0\.1\.6\.0, above the manifest's 0\.0/],

@@ -55,6 +55,12 @@ async function run(fault, make = "package") {
   if (fault === "signtool") rmSync(join(dir, `pf/Windows Kits/10/bin/${sdk}/x64/signtool.exe`));
   writeFileSync(join(dir, "xbox/run.json"), JSON.stringify({ make }));
   for (const f of readdirSync(join(dir, "xbox/tools")).filter((f) => f.endsWith(".ps1"))) writeFileSync(join(dir, "xbox/tools", f), linux(readFileSync(join(dir, "xbox/tools", f), "utf8")));
+  // what the signing steps are given, made wrong
+  const manifest = join(dir, "xbox/Veyrmarch/Package.appxmanifest"), install = join(dir, "xbox/INSTALL.md");
+  const swap = { "manifest name": ['Name="Veyrmarch.Shell"', 'Name="Veyrmarch.Game"'], "manifest publisher": ['Publisher="CN=Veyrmarch"', 'Publisher="CN=Charlie"'] }[fault];
+  if (swap) writeFileSync(manifest, readFileSync(manifest, "utf8").replace(...swap));
+  if (fault === "guide gone") rmSync(install);
+  if (fault === "guide empty") writeFileSync(install, "\n");
   for (const s of ["CurrentUser/My", "LocalMachine/Root", "LocalMachine/TrustedPeople"]) mkdirSync(join(dir, "cert", s), { recursive: true });
   const env = { ...process.env, FAULT: fault, GITHUB_ACTIONS: "true", GITHUB_ENV: join(dir, "env"), GITHUB_STEP_SUMMARY: join(dir, "summary"), ImageVersion: held.image, "ProgramFiles(x86)": join(dir, "pf"), PATH: join(dir, "bin") + delimiter + process.env.PATH };
   writeFileSync(env.GITHUB_ENV, ""); writeFileSync(env.GITHUB_STEP_SUMMARY, "");
@@ -77,6 +83,9 @@ async function run(fault, make = "package") {
     writeFileSync(join(dir, "step.ps1"), `$ErrorActionPreference = 'Stop'\n${linux(s.run.replace(/\$\{\{ (.*?) \}\}/g, (_, k) => values[k]))}\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\n`);
     const r = await ps.ask(JSON.stringify(got.ids));
     got.log += `\n== ${s.name}\n${r.out}`;
+    // the version the later steps read: lost, cut short, or left from an earlier build
+    const other = { "version lost": "", "version short": "VERSION=0.1.7\n", "version stale": "VERSION=0.1.6.0\n" }[fault];
+    if (s.id === "version" && other !== undefined) writeFileSync(env.GITHUB_ENV, readFileSync(env.GITHUB_ENV, "utf8").replace(/^VERSION=.*\r?\n/m, other));
     if (s.id) got.ids[s.id] = { outcome: r.code ? "failure" : "success" };
     if (r.code && !bad) got.stopped = s.id ?? s.name;
     if (!r.code) got.ran.push(s.id ?? s.name); else if (bad) got.log += "\nTHE CLEANING UP FAILED TOO";
@@ -107,6 +116,22 @@ const BREAKS = {
   policy: ["windows", /apps from outside the Store/],
   installed: ["windows", /no Veyrmarch here yet[^]*0\.1\.6\.0/],
   site: ["windows", /the live game answers[^]*503/],
+  "manifest name": ["version", /name is Veyrmarch\.Game, not Veyrmarch\.Shell/],
+  "manifest publisher": ["version", /publisher is CN=Charlie, not CN=Veyrmarch/],
+  "certificate subject": ["rehearse", /FAILED CHECK: signing[^]*0x8007000B/],
+  "version lost": ["sign", /the version to sign[^]*found: +''/],
+  "version short": ["sign", /the version to sign[^]*found: +'0\.1\.7'/],
+  "version stale": ["sign", /the built package's identity[^]*expected: .*0\.1\.6\.0[^]*found: .*0\.1\.7\.0/],
+  "guide gone": ["sign", /the install guide[^]*missing/],
+  "guide empty": ["sign", /the install guide[^]*empty/],
+  "built nothing": ["sign", /a package was built/],
+  "built twice": ["sign", /one package was built[^]*Veyrmarch_0\.1\.6\.0_x64\.msix/],
+  "built name": ["sign", /the built package's identity[^]*found: +Veyrmarch\.Game/],
+  "built publisher": ["sign", /the built package's identity[^]*found: .*CN=Charlie/],
+  "built version": ["sign", /the built package's identity[^]*found: .*0\.1\.6\.0/],
+  "built for arm": ["sign", /the built package's identity[^]*found: .*arm64/],
+  "built broken": ["sign", /the built package's identity[^]*cannot be read/],
+  "built without dependencies": ["inside", /dependency: Dep0/, true],
   compile: ["build", /error CS1002/],
   "sign=Veyrmarch_": ["sign", /FAILED CHECK: signing[^]*internal error/],
   "verify=Veyrmarch_": ["sign", /the signature holds/],

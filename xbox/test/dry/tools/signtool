@@ -13,7 +13,8 @@ if bad[0] == a[0] and bad[1] in name:
 if a[0] == 'sign':
     t = a[a.index('/sha1') + 1]
     if not os.path.exists('cert/CurrentUser/My/' + t): no('No certificates were found that met all the given criteria.')
-    if b'Publisher="CN=Veyrmarch"' not in files['AppxManifest.xml']: no('SignerSign() failed. (0x8007000B)')
+    # as Windows: the manifest's publisher has to be the certificate's subject
+    if ('Publisher="%s"' % open('cert/CurrentUser/My/' + t).read().strip()).encode() not in files['AppxManifest.xml']: no('SignerSign() failed. (0x8007000B)')
     with zipfile.ZipFile(p, 'a') as z: z.writestr(SIG, t + ' ' + digest)
 else:
     if not sig: no('No signature found.')

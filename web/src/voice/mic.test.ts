@@ -2,8 +2,9 @@
 // and says so.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeMic, micLive, micSilent, openMic } from "./device.ts";
-import { micSays, micShort, SHELL_SAYS } from "./words.ts";
+import { closeMic, micLive, micRefusal, micSilent, openMic } from "./device.ts";
+import { codeText, reportText } from "../diag/report.ts";
+import { micSays, micShort, micVerdict, SHELL_SAYS } from "./words.ts";
 
 const browser = (getUserMedia?: () => Promise<unknown>) =>
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: getUserMedia ? { mediaDevices: { getUserMedia } } : {} });
@@ -61,4 +62,22 @@ test("outside the Xbox app the browser's own reasons are kept", () => {
   assert.match(micSays("denied", false), /browser's settings/);
   assert.equal(micShort("none", false), "No mic: listening only");
   assert.equal(micSays("asking", true), micSays("asking", false));
+});
+
+test("a tester's line tells listen-only, open but silent, and working apart, and fits the scanned code", async () => {
+  console.warn = () => {};
+  browser(refuse("NotAllowedError"));
+  const refused = await openMic(1000);
+  const lines = [
+    micVerdict({ tried: null, picked: false, refusal: "", heard: false }),
+    micVerdict({ tried: refused, picked: false, refusal: micRefusal(), heard: true }),
+    micVerdict({ tried: "on", picked: false, refusal: "", heard: false }),
+    micVerdict({ tried: "on", picked: true, refusal: "", heard: false }),
+  ];
+  assert.match(lines[0], /^NOT TRIED/);
+  assert.equal(lines[1], "LISTEN-ONLY (denied: NotAllowedError); heard another player: yes");
+  assert.match(lines[2], /^MIC OPEN, NO SOUND YET/);
+  assert.match(lines[3], /^MIC WORKING/);
+  const report = reportText({ now: { started: 0, alive: 0, ended: false, entries: [], dropped: 0, stalls: 0, worstStall: 0 }, before: null }, { "mic test": lines[1] });
+  assert.ok(codeText(report).includes(`mic test: ${lines[1]}`));
 });

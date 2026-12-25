@@ -67,8 +67,10 @@ function facts(): Facts {
   }
   const memory = (performance as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
   // microphone and calls, without names
-  const voice = (window as { __veyrVoice?: () => { on: boolean; mic: string; sound: string; people: { connected: boolean; trouble: boolean; muted: boolean; blocked: boolean }[] } }).__veyrVoice?.();
+  const voice = (window as { __veyrVoice?: () => { test: string; on: boolean; mic: string; sound: string; people: { connected: boolean; trouble: boolean; muted: boolean; blocked: boolean }[] } }).__veyrVoice?.();
   return {
+    // first, so it is at the top of the screen and inside the code a tester scans
+    "mic test": voice?.test ?? "no voice chat on this device",
     "mic support": "mediaDevices" in navigator && "getUserMedia" in navigator.mediaDevices ? "yes" : "no",
     voice: voice ? `${voice.on ? "on" : "off"}, mic ${voice.mic}, sound ${voice.sound}, ${voice.people.filter((p) => p.connected).length} calls, ${voice.people.filter((p) => p.trouble).length} unreachable, ${voice.people.filter((p) => p.muted).length} muted, ${voice.people.filter((p) => p.blocked).length} blocked` : undefined,
     time: new Date().toISOString(),

@@ -10,6 +10,9 @@ const GATHER_MS = 2500;
 let context: AudioContext | null = null;
 let mic: MediaStreamTrack | null = null;
 const senders = new Set<RTCRtpSender>();
+/** measures the player's own microphone, so that "open" and "working" can be told apart; connected to no speaker */
+let own: { source: MediaStreamAudioSourceNode; meter: AnalyserNode } | null = null;
+let refusal = "";
 
 /** Call from a press: browsers will not start sound before one. */
 export function wake() {
@@ -24,6 +27,7 @@ export type MicResult = "on" | "denied" | "none" | "unsupported" | "failed";
 /** \`askMs\` is for a host that answers by itself (the Xbox app): no answer by then is a failure, not a wait. */
 export async function openMic(askMs?: number): Promise<MicResult> {
   if (mic?.readyState === "live") return "on";
+  refusal = "";
   if (!navigator.mediaDevices?.getUserMedia) return "unsupported";
   try {
     const ask = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -35,21 +39,54 @@ export async function openMic(askMs?: number): Promise<MicResult> {
       // an answer that comes too late must not leave a microphone open
       void ask.then((late) => late.getTracks().forEach((t) => t.stop()), () => {});
       console.warn(`[voice] microphone: no answer in ${askMs} ms`);
+      refusal = "no answer";
       return "failed";
     }
     mic = stream.getAudioTracks()[0] ?? null;
     if (!mic) return "none";
     for (const s of senders) void s.replaceTrack(mic).catch(() => {});
+    listenToSelf(mic);
     return "on";
   } catch (e) {
     const name = (e as Error)?.name;
+    refusal = name || "error";
     console.warn(`[voice] microphone: ${name}: ${(e as Error)?.message}`);
     return name === "NotAllowedError" || name === "SecurityError" ? "denied" : name === "NotFoundError" ? "none" : "failed";
   }
 }
 
+function listenToSelf(track: MediaStreamTrack) {
+  own?.source.disconnect();
+  own = null;
+  if (typeof AudioContext === "undefined") return;
+  try {
+    const ctx = wake();
+    const source = ctx.createMediaStreamSource(new MediaStream([track]));
+    const meter = ctx.createAnalyser();
+    meter.fftSize = 256;
+    source.connect(meter);
+    own = { source, meter };
+  } catch (e) {
+    console.warn(`[voice] microphone meter: ${(e as Error)?.message}`);
+  }
+}
+
+const rms = (meter: AnalyserNode) => {
+  const data = new Uint8Array(meter.fftSize);
+  meter.getByteTimeDomainData(data);
+  let sum = 0;
+  for (const x of data) sum += ((x - 128) / 128) ** 2;
+  return Math.sqrt(sum / data.length);
+};
+/** how loud the player's own microphone is now, 0 when there is none */
+export const micLevel = () => (own && micLive() ? rms(own.meter) : 0);
+/** why the last try to open it failed, in the system's own word */
+export const micRefusal = () => refusal;
+
 /** Stops the track itself, so the device's recording light goes out. */
 export function closeMic() {
+  own?.source.disconnect();
+  own = null;
   mic?.stop();
   mic = null;
   for (const s of senders) void s.replaceTrack(null).catch(() => {});

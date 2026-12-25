@@ -52,6 +52,30 @@ Hold View + Menu for two seconds, or add `?diag=1` to the address. It shows erro
 controllers, microphone and voice state, and whether the last run stopped while on screen, with a QR code of the
 short form. B closes it. Join codes, tokens and ids are removed before anything is kept.
 
+## The microphone result to report back
+
+**The console loads the live site.** Voice chat and these diagnostics are on it only after this branch is merged and
+deployed. Until then, a test with 0.1.6.0 shows neither, and says nothing about the microphone.
+
+Join an online world, turn Voice chat on in Settings, say something, then hold View + Menu. The second line,
+`mic test`, is the answer (photograph it, or scan the code with a phone and copy the text):
+
+| mic test | Meaning |
+| --- | --- |
+| `LISTEN-ONLY (denied: NotAllowedError)` | The app or browser refused. Expected in 0.1.6.0. |
+| `LISTEN-ONLY (failed: no answer)`, or another reason in brackets | The microphone could not be had; the reason is the system's. |
+| `MIC OPEN, NO SOUND YET` | Allowed, but nothing has come out of it. Speak and look again; if it stays, the audio is silent. |
+| `MIC WORKING (sound picked up)` | Sound is coming from the microphone on this device. |
+| `NOT TRIED` | Voice chat was not turned on in an online world. |
+
+Holding View + Menu also opens the backpack or pause menu underneath: after closing the diagnostics, press B again.
+
+`heard another player: yes` means another player's voice arrived and was played.
+
+What 0.1.6.0 can prove: that it falls back to listen-only cleanly and whether the console can hear others. It cannot
+show whether Xbox WebView2 can capture a microphone, because that package neither declares nor allows one. Whether to
+build a package that does is a separate decision. `MIC WORKING` in Edge on the console would show it for Edge only.
+
 ## On the console, check
 
 1. Join a world from a phone or computer with the on-screen keys; each sees the other move.
@@ -59,7 +83,7 @@ short form. B closes it. Join codes, tokens and ids are removed before anything 
 3. Buy or sell at a stall. Fight a shared boss: both see the same health.
 4. Press the Xbox button, return: still connected to the same world.
 5. View + Menu: photograph the report, note the gpu and fps lines.
-6. Turn voice chat on in Settings: note what it says about the microphone; hear a phone player; walk away and hear
+6. Turn voice chat on in Settings: note the `mic test` line; hear a phone player; walk away and hear
    them fade.
 
 Player-to-player trading has server functions but no screen, so there is nothing to test for it.

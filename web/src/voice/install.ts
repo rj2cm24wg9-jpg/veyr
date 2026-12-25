@@ -2,9 +2,9 @@
 // the player turns it on. While on, in an online world, the microphone is open and near players hear it.
 // Plain DOM, added into the settings list, so a controller works it like the rest of Settings (input/padMenu.ts).
 import { createChoices, Proximity, transmits, type Choices } from "./core";
-import { closeMic, createLink, micLive, micSilent, openMic, soundState, wake } from "./device";
+import { closeMic, createLink, micLevel, micLive, micRefusal, micSilent, openMic, soundState, wake } from "./device";
 import { roomTap } from "./tap";
-import { micSays, micShort, SHELL_SAYS, type MicState } from "./words";
+import { micSays, micShort, micVerdict, SHELL_SAYS, type MicState } from "./words";
 
 const ON_KEY = "veyrmarch.voice";
 
@@ -28,6 +28,8 @@ const inShell = () => "__veyrXbox" in window;
 const SHELL_ASK_MS = 8000;
 /** the Xbox app has refused the microphone once: say so wherever the setting is shown */
 let shellCannot = false;
+/** for the diagnostics, kept after voice is turned off: the last try at the microphone and what has been proven */
+const proven = { tried: null as MicState | null, picked: false, refusal: "", heard: false };
 
 /** Makes the calls and the microphone match the setting and whether there is an online world. */
 async function apply() {
@@ -42,16 +44,20 @@ async function apply() {
   if (micLive() || mic === "asking") return;
   const asked = room;
   mic = "asking";
+  Object.assign(proven, { tried: "asking", picked: false, refusal: "" });
   refresh();
   const result = await openMic(inShell() ? SHELL_ASK_MS : undefined);
   // turned off, or the world left, while the question was up
   if (asked !== room || !on) {
     closeMic();
     mic = "off";
+    proven.tried = null;
     // a new world may have been waiting behind the old question
     if (on && room) void apply();
   } else {
     mic = result === "on" && !micLive() ? "failed" : result;
+    proven.tried = mic;
+    proven.refusal = micRefusal();
     if (inShell()) shellCannot = mic !== "on";
   }
   refresh();
@@ -226,7 +232,10 @@ export function installVoice() {
     // the room stops sending while the game is busy elsewhere: keep calls and volumes right regardless
     room?.tick();
     refresh();
-    mark(new Set(room?.on ? room.list().filter((x) => x.speaking).map((x) => x.name) : []));
+    const speaking = room?.on ? room.list().filter((x) => x.speaking).map((x) => x.name) : [];
+    mark(new Set(speaking));
+    if (speaking.length) proven.heard = true;
+    if (micLevel() > 0.01) proven.picked = true;
   }, 200);
-  (window as { __veyrVoice?: unknown }).__veyrVoice = () => ({ ...state(), room: !!room, mic, sending: transmits(state()), sound: soundState(), people: room?.list() ?? [] });
+  (window as { __veyrVoice?: unknown }).__veyrVoice = () => ({ ...state(), test: micVerdict(proven), room: !!room, mic, sending: transmits(state()), sound: soundState(), people: room?.list() ?? [] });
 }

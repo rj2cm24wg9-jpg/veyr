@@ -30,3 +30,22 @@ export const SHELL_SAYS = "Listen-only: this Xbox app cannot use a microphone. Y
 
 export const micSays = (mic: MicState, inShell: boolean) => (appCannot(mic, inShell) ? SHELL_SAYS : SAYS[mic]);
 export const micShort = (mic: MicState, inShell: boolean) => (appCannot(mic, inShell) ? "Xbox app: listening only" : SHORT[mic]);
+
+/** What a tester reports back about the microphone: one plain line for the diagnostics, ASCII so the code holds it. */
+export function micVerdict(t: {
+  /** the outcome of the last try this visit; null if the microphone was never asked for */
+  tried: MicState | null;
+  /** sound has come out of the microphone since it was opened */
+  picked: boolean;
+  refusal: string;
+  /** another player's voice has arrived and been played */
+  heard: boolean;
+}) {
+  const mic =
+    t.tried === null || t.tried === "off" ? "NOT TRIED (join an online world, turn Voice chat on in Settings, then look again)"
+    : t.tried === "asking" ? "WAITING for an answer"
+    : t.tried !== "on" ? `LISTEN-ONLY (${t.tried}${t.refusal ? `: ${t.refusal}` : ""})`
+    : t.picked ? "MIC WORKING (sound picked up)"
+    : "MIC OPEN, NO SOUND YET (speak, then look again)";
+  return `${mic}; heard another player: ${t.heard ? "yes" : "no"}`;
+}

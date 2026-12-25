@@ -1,3 +1,4 @@
+import { StallGuard } from "./ui/StallGuard";
 import { MealCard } from "./ui/MealCard";
 import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
@@ -142,6 +143,7 @@ export default function App() {
         api?.press("bag");
       }} />
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
+      <StallGuard />
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
       {!loadingZone && hud?.mode === "play" && !hud.home?.building && !hud.banner && !hud.tip && !hud.prompt && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>

@@ -2,6 +2,8 @@
 
 #include "host.h"
 
+#include "errors.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -283,6 +285,9 @@ static Report report_of_last_start() {
 		report.summary = "It stopped while " + (last.stage.empty() ? std::string("opening the app") : last.stage) + ". Your saves are not touched. Press A to try again; if it stops at the same place, turn on simpler graphics with X.";
 		if (!last.why.empty()) {
 			report.details.push_back(last.why);
+		}
+		for (const std::string &error : errors_in(last.log, 4)) { // Before the crash: the crash is often only what they led to.
+			report.details.push_back("! " + error);
 		}
 		if (!last.crash.empty()) {
 			report.details.push_back("It crashed. The details are for whoever repairs it:");

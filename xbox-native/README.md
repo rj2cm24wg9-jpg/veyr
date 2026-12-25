@@ -18,6 +18,10 @@ software renderer. **What it does not prove:** that it runs on a console, or how
 On the console hold **View + Menu** while the app opens for the report screen. The type must be **Game** (Dev Home, View details):
 an App gets 1 GB of memory and less than half of the graphics card.
 
+Before the first scene the engine makes one small texture (`preflight_uwp.cpp`). When the console refuses it, the report screen says so
+instead of a crash, and `start.log` has a `Graphics check:` line with what decides how textures are made.
+`sh xbox-native/tests/run.sh` tries the parts of the host that need no Windows.
+
 The logs are in `LocalState\logs` (Device Portal, File explorer): `start.log`, `start-1.log`, `crash.txt`. Extra engine
 arguments can be put in `LocalState\engine-arguments.txt`.
 

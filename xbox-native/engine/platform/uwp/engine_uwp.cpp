@@ -1,5 +1,7 @@
 #include "os_uwp.h"
 
+#include "preflight_uwp.h"
+
 #include "main/main.h"
 
 #include <windows.h>
@@ -34,6 +36,10 @@ extern "C" __declspec(dllexport) int32_t veyr_engine_main(const VeyrHost *p_host
 	Error err = Main::setup(argv[0], argv.size() - 1, argv.ptrw() + 1);
 	if (err != OK) {
 		return err == ERR_HELP ? 0 : 2;
+	}
+	if (!preflight_uwp(p_host)) {
+		Main::cleanup(true); // Lets go of the swap chain, so that the host can show why.
+		return 2;
 	}
 	p_host->stage("loading the title screen");
 	if (Main::start() == EXIT_SUCCESS) {

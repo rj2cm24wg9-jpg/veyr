@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GROUND_SKY } from "../engine/ground.ts";
 import { retierSurfaces } from "../engine/surface.ts";
+import { decoderReady } from "../engine/ktx2.ts";
 
 /**
  * What the game's buildings are made of on Medium and up: scanned stone, lime plaster, thatch, shakes, boards and hewn
@@ -218,8 +219,9 @@ let loaderOf: ((url: string) => Promise<THREE.Texture>) | null = null;
 function loader(renderer: THREE.WebGLRenderer) {
   if (!loaderOf) {
     const l = import("three/examples/jsm/loaders/KTX2Loader.js").then(({ KTX2Loader }) =>
-      new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(renderer));
+      decoderReady(new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(renderer)));
     loaderOf = (url) => l.then((k) => k.loadAsync(url));
+    l.catch(() => (loaderOf = null)); // the next scan asked for tries afresh
   }
   return loaderOf;
 }

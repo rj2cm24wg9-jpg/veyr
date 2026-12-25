@@ -1,4 +1,6 @@
+import { paintLeaves, type LeafKind } from "../look/leaves.ts";
 import * as THREE from "three";
+import { lowTier } from "./lowTier.ts";
 import { rng, type Rand } from "./noise.ts";
 
 /**
@@ -317,7 +319,7 @@ export const barkTex = (pale = false) =>
 
 /** A cluster of leaves on transparent ground, for alpha-tested foliage cards. */
 export const leafTex = (kind: "oak" | "beech" | "pine" | "bush" = "oak") =>
-  make("leaf_" + kind, 256, 256, (g, w, h, r) => paintLeaves(g, w, h, r, kind), { repeat: false });
+  make("leaf_" + kind, 256, 256, (g, _w, _h, r) => paintLeaves(g, r, kind), { repeat: false });
 
 /** Below this alpha a leaf texel is cut away; the same number as `alphaTest` on the foliage material. */
 export const FOLIAGE_CUTOFF = 0.45;
@@ -334,6 +336,8 @@ const toByte = (v: number) => SRGB[Math.round(Math.sqrt(Math.min(1, v)) * 4096)]
 const FAR_BLUR = [0, 1, 4, 6, 4];
 /** How far each level's leaf colour moves to that of the level two smaller, so a far crown is masses of tone and not single leaves. */
 const FAR_CALM = [0, 0.15, 0.55, 0.8, 0.8];
+/** Above Low the picture is antialiased and the sprays are painted open, so the gaps between their twigs are kept as far as they go. */
+const FINE_BLUR = [0], FINE_CALM = [0, 0, 0.12, 0.3, 0.5];
 
 /**
  * The mip chain for cut-out leaves, built by hand because the GPU's own chain turns distant crowns to grain:
@@ -343,7 +347,7 @@ const FAR_CALM = [0, 0.15, 0.55, 0.8, 0.8];
  * the alpha test equal to the full-size painting, separately for each of the `tiles` x `tiles` leaf kinds.
  * Input is canvas RGBA (top row first); output is texture order (bottom row first). No shader or draw cost.
  */
-export function foliageMips(src: ArrayLike<number>, size: number, tiles: number, cutoff = FOLIAGE_CUTOFF) {
+export function foliageMips(src: ArrayLike<number>, size: number, tiles: number, cutoff = FOLIAGE_CUTOFF, blurs = FAR_BLUR, calms = FAR_CALM) {
   // premultiplied linear colour, so empty texels carry no weight
   const pyramid: { n: number; px: Float32Array }[] = [];
   const base = new Float32Array(size * size * 4);
@@ -376,7 +380,7 @@ export function foliageMips(src: ArrayLike<number>, size: number, tiles: number,
     colour[l] = out;
   }
   const calm = (level: number, x: number, y: number, c: number) => {
-    const { n } = pyramid[level], own = colour[level][(y * n + x) * 3 + c], amount = FAR_CALM[Math.min(level, FAR_CALM.length - 1)];
+    const { n } = pyramid[level], own = colour[level][(y * n + x) * 3 + c], amount = calms[Math.min(level, calms.length - 1)];
     if (!amount) return own;
     const far = Math.min(level + 2, pyramid.length - 1 - Math.log2(tiles)); // never past one texel per tile
     if (far <= level) return own;
@@ -396,7 +400,7 @@ export function foliageMips(src: ArrayLike<number>, size: number, tiles: number,
       const x0 = (tile % across) * t, y0 = Math.floor(tile / across) * t;
       let alpha = new Float32Array(t * t);
       for (let i = 0; i < t * t; i++) alpha[i] = px[((y0 + Math.floor(i / t)) * n + x0 + (i % t)) * 4 + 3];
-      for (let k = FAR_BLUR[Math.min(level, FAR_BLUR.length - 1)]; k > 0; k--) alpha = blur(alpha, t);
+      for (let k = blurs[Math.min(level, blurs.length - 1)]; k > 0; k--) alpha = blur(alpha, t);
       if (level === 0) want[tile] = alpha.reduce((s, a) => s + (a > cutoff ? 1 : 0), 0) / (t * t);
       else if (across === tiles) {
         // put the cut at the level that keeps `want`, with the full 0..1 range either side of it so rounding to a byte loses nothing
@@ -424,21 +428,23 @@ function blur(a: Float32Array, t: number) {
 }
 
 /** All foliage in one texture: oak, beech, pine, bush quadrants, plus a solid patch that trunks sample. */
-const foliagePaint = () =>
-  make("foliage", 512, 512, (g, w, h, r) => {
+const foliagePaint = (size = lowTier() ? 512 : 1024) =>
+  make("foliage", size, size, (g, w, h, r) => {
     g.clearRect(0, 0, w, h);
-    const quads: [string, number, number][] = [["oak", 0, 256], ["beech", 256, 256], ["pine", 0, 0], ["bush", 256, 0]];
+    const half = w / 2, patch = (w * 12) / 512;
+    const quads: [LeafKind, number, number][] = [["oak", 0, half], ["beech", half, half], ["pine", 0, 0], ["bush", half, 0]];
     for (const [k, x, y] of quads) {
       g.save();
       g.translate(x, y);
       g.beginPath();
-      g.rect(0, 0, 256, 256);
+      g.rect(0, 0, half, half);
       g.clip();
-      paintLeaves(g, 256, 256, r, k as "oak");
+      g.scale(half / 256, half / 256);
+      paintLeaves(g, r, k, !lowTier());
       g.restore();
     }
     g.fillStyle = "rgb(214,206,194)";
-    g.fillRect(0, h - 12, 12, 12);
+    g.fillRect(0, h - patch, patch, patch);
   }, { repeat: false });
 
 let foliageMap: THREE.Texture | undefined;
@@ -453,7 +459,7 @@ export function foliageFrom(painted: THREE.Texture): THREE.Texture {
   const px = (x: number, y: number, channel: number) => src![(y * c.width + x) * 4 + channel];
   const near = (v: number, want: number) => Math.abs(v - want) < 12;
   if (!src || ![214, 206, 194, 255].every((v, i) => near(px(6, c.height - 6, i), v)) || !near(px(c.width - 1, 0, 3), 0)) return painted;
-  const mips = foliageMips(src, c.width, 2);
+  const mips = lowTier() ? foliageMips(src, c.width, 2) : foliageMips(src, c.width, 2, FOLIAGE_CUTOFF, FINE_BLUR, FINE_CALM);
   const t = new THREE.DataTexture(mips[0].data, c.width, c.height);
   t.mipmaps = mips;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -462,42 +468,6 @@ export function foliageFrom(painted: THREE.Texture): THREE.Texture {
   t.anisotropy = painted.anisotropy;
   t.needsUpdate = true;
   return t;
-}
-
-function paintLeaves(g: CanvasRenderingContext2D, w: number, h: number, r: Rand, kind: "oak" | "beech" | "pine" | "bush") {
-  {
-    const palettes: Record<string, number[][]> = {
-      oak: [[96, 120, 58], [124, 144, 68], [150, 160, 76], [82, 104, 50], [172, 168, 84]],
-      beech: [[138, 156, 72], [164, 176, 84], [118, 138, 62], [188, 184, 96]],
-      pine: [[62, 86, 58], [78, 104, 66], [52, 74, 52], [96, 116, 72]],
-      bush: [[92, 116, 56], [114, 136, 64], [80, 98, 50], [140, 150, 74]],
-    };
-    const pal = palettes[kind];
-    const cx = w / 2;
-    const cy = h / 2;
-    const count = kind === "pine" ? 420 : 300;
-    for (let i = 0; i < count; i++) {
-      const a = r() * Math.PI * 2;
-      const rad = Math.sqrt(r()) * (w * 0.46);
-      const x = cx + Math.cos(a) * rad;
-      const y = cy + Math.sin(a) * rad;
-      const c = pal[Math.floor(r() * pal.length)];
-      const shade = 0.75 + (1 - (y / h)) * 0.4 + r() * 0.1;
-      g.fillStyle = rgb(c[0] * shade, c[1] * shade, c[2] * shade);
-      g.save();
-      g.translate(x, y);
-      g.rotate(a + (r() - 0.5));
-      if (kind === "pine") {
-        g.fillRect(-1, -9, 2.2, 18);
-      } else {
-        const s = kind === "beech" ? 8 : 9;
-        g.beginPath();
-        g.ellipse(0, 0, s * (0.6 + r() * 0.5), s * 0.42, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.restore();
-    }
-  }
 }
 
 export const fernTex = () =>
@@ -527,23 +497,52 @@ export const fernTex = () =>
     }
   }, { repeat: false });
 
+/** Ripe wheat, under 3 mm a pixel: ears of paired grains with whiskers, nodding on thin stalks among dry blades. */
 export const wheatTex = () =>
-  make("wheat", 128, 256, (g, w, h, r) => {
+  make("wheat", 512, 512, (g, w, h, r) => {
     g.clearRect(0, 0, w, h);
-    for (let i = 0; i < 26; i++) {
-      const x = 8 + r() * (w - 16);
-      const top = 20 + r() * 60;
-      const v = 0.8 + r() * 0.35;
-      g.strokeStyle = rgb(170 * v, 146 * v, 80 * v);
-      g.lineWidth = 2;
+    // too faint to be drawn close by (the material's alphaTest); far off, where a stalk is thinner than a pixel, it keeps the field standing
+    g.fillStyle = "rgba(174,152,102,0.2)";
+    g.fillRect(0, 120, w, h - 120);
+    g.lineCap = "round";
+    for (let i = 0; i < 46; i++) {
+      const v = 0.62 + (i / 46) * 0.36 + r() * 0.12, x = 16 + r() * (w - 32), lean = (r() - 0.5) * 44, top = 78 + r() * 84;
+      g.strokeStyle = rgb(176 * v, 156 * v, 106 * v);
+      g.lineWidth = 3.2;
       g.beginPath();
       g.moveTo(x, h);
-      g.quadraticCurveTo(x + (r() - 0.5) * 10, (top + h) / 2, x + (r() - 0.5) * 8, top);
+      g.quadraticCurveTo(x, (top + h) / 2, x + lean, top);
       g.stroke();
-      g.fillStyle = rgb(206 * v, 170 * v, 92 * v);
-      g.beginPath();
-      g.ellipse(x, top, 3.2, 12, (r() - 0.5) * 0.4, 0, Math.PI * 2);
-      g.fill();
+      if (r() < 0.7) {
+        const y = h * (0.45 + r() * 0.45), out = (r() < 0.5 ? -1 : 1) * (34 + r() * 40), up = 30 + r() * 50;
+        g.fillStyle = rgb(160 * v, 146 * v, 100 * v);
+        g.beginPath();
+        g.moveTo(x - 2, y);
+        g.quadraticCurveTo(x + out * 0.4, y - up, x + out, y - up * 0.35);
+        g.quadraticCurveTo(x + out * 0.45, y - up + 9, x + 2, y + 9);
+        g.fill();
+      }
+      // the ear: grains in pairs up a stem that nods over
+      let a = Math.atan2(top - (top + h) / 2, lean), px = x + lean, py = top;
+      const nod = (lean < 0 ? -1 : 1) * (0.02 + r() * 0.11);
+      for (let k = 0; k < 9; k++, a += nod) {
+        const fat = k < 1 || k > 7 ? 0.75 : 1;
+        for (const side of [-1, 1]) {
+          const gx = px - Math.sin(a) * 2.9 * side, gy = py + Math.cos(a) * 2.9 * side, t = v * (side * nod > 0 ? 0.84 : 1.06);
+          g.strokeStyle = rgb(204 * v, 180 * v, 126 * v);
+          g.lineWidth = 1.1;
+          g.beginPath();
+          g.moveTo(gx, gy);
+          g.lineTo(gx + Math.cos(a + side * 0.34) * 23, gy + Math.sin(a + side * 0.34) * 23);
+          g.stroke();
+          g.fillStyle = rgb(214 * t, 182 * t, 118 * t);
+          g.beginPath();
+          g.ellipse(gx, gy, 5.2 * fat, 2.9 * fat, a + side * 0.42, 0, Math.PI * 2);
+          g.fill();
+        }
+        px += Math.cos(a) * 5.4;
+        py += Math.sin(a) * 5.4;
+      }
     }
   }, { repeat: false });
 

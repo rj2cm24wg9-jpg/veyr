@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { trackerHeadTitle } from "./trackerHeadTitle";
 import { WornMark } from "./WornMark";
 
@@ -50,7 +50,21 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
       return true;
     }
   });
+  // a new objective, or a new count in it, is read; then the words step back to the title alone. A player who chose keeps their choice
+  const [rest, setRest] = useState(false);
+  useEffect(() => {
+    setRest(false);
+    try {
+      if (localStorage.getItem(TRACKER_KEY) !== null) return;
+    } catch {
+      /* private mode */
+    }
+    const t = window.setTimeout(() => setRest(true), 14000);
+    return () => window.clearTimeout(t);
+  }, [title, sub]);
   const toggle = () => {
+    setRest(false);
+    if (open && rest) return;
     setOpen(!open);
     try {
       localStorage.setItem(TRACKER_KEY, open ? "0" : "1");
@@ -60,7 +74,7 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
   };
   const headTitle = trackerHeadTitle(title, open);
   return (
-    <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}`}>
+    <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}${open && rest ? " is-resting" : ""}`}>
       <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={open && sub ? "vm-tracker-details" : undefined} title={headTitle} aria-label={headTitle} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>

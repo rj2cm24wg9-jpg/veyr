@@ -244,7 +244,12 @@ function overAndUnder(code: string, who: PersonId, { body, frame: f }: Body, w: 
     if (w.chest) collar(c, body, f);
     if (w.chest && !w.hands) both("Arm", "ForeArm", (l) => drawIn(c, [B.cuffed], cloth(w.chest!, who), CHEST.slice(1), unit, l, gap));
     if (w.hands) both("ForeArm", "Hand", (l) => drawIn(c, [B.cuffed], cloth(w.hands!, who), HANDS, unit, l, gap));
-    if (w.legs && !w.chest) thigh((l) => letOut(c, [B.tunic], cloth(w.legs!, who), LEGS.slice(0, 1), unit, l, gap));
+    if (w.legs && !w.chest) {
+      thigh((l) => letOut(c, [B.tunic], cloth(w.legs!, who), LEGS.slice(0, 1), unit, l, gap));
+      // the leg piece is drawn nearer than it lies, as all armour is: so is the tunic then, from the waist down, and by a little more
+      const waist = f.at[f.names.indexOf("LeftUpLeg")].y + 0.2;
+      for (let i = 0; i < c.section.length; i++) if (c.section[i] === B.tunic || c.section[i] === B.belt) c.position[i * 4 + 3] += 2 * OVERLIES * THREE.MathUtils.smoothstep(waist - c.position[i * 4 + 1] * unit, 0, 0.05);
+    }
     if (!w.feet || legs?.greaves) return;
     if (feet?.tall) shin((l) => drawIn(c, [B.thigh, B.knee, B.shin], cloth(w.feet!, who), FEET.slice(0, 1), unit, l, 2 * gap));
     else shin((l) => { standIn(c, [B.shaft], unit, l.side, 0.02); drawIn(c, [B.shaft], cloth(w.feet!, who), FEET, unit, l, gap); });

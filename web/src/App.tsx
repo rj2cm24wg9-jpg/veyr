@@ -27,6 +27,8 @@ import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { shopBuyLabel } from "./ui/shopBuyLabel";
+import { weaponFamilyLine } from "./ui/weaponFamilyLine";
+import { ff } from "./ui/flags";
 import { finishedQuestMark } from "./ui/finishedQuestMark";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
@@ -1107,6 +1109,12 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
   const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;
+  const fight = weaponFamilyLine(selected ? ITEMS[selected.id]?.family ?? "" : "", {
+    dagger: ff("cb09"),
+    axe: ff("cb10"),
+    greatsword: ff("cb11"),
+    movesets: ff("movesets"),
+  });
   const load = hud.load;
   const overloaded = load !== null && load > LOAD_LIMIT;
   const hungerState = hud.hungerState;
@@ -1213,6 +1221,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       <dt>Quantity</dt><dd>{selected.count}</dd>
                       {selected.equipped && <><dt>Status</dt><dd>Equipped</dd></>}
                     </dl>
+                    {fight && <p className="vm-sub">{fight}</p>}
                     {!selected.equipped && <GearCompare id={selected.id} held={all} uid={selected.uid} />}
                     {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                     {selected.passive && <p className="vm-passive">{selected.passive}</p>}

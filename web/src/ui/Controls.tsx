@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import type { GameApi, Hud, Press } from "../game/Game";
 import { Glyph } from "./icons";
 import { dodgeBreath } from "./dodgeBreath";
-import { PadGlyph } from "./PadGlyph";
+import { actionLabel, PadGlyph } from "./PadGlyph";
+import { padGuideLine } from "./padGuideLine";
 import { blockLabel, emberLabel } from "./touchButtonLabel";
 import { codes, keyLabel } from "../game/bindings";
 
@@ -15,6 +16,20 @@ import { codes, keyLabel } from "../game/bindings";
  */
 
 const R = 54;
+
+/** Controller line above the play cluster. Same colour as the television hints. */
+const PAD_GUIDE_LINE: CSSProperties = {
+  position: "absolute",
+  left: "50%",
+  bottom: "100%",
+  transform: "translate(-50%, -8px)",
+  margin: 0,
+  color: "#e9dcc2",
+  lineHeight: 1.3,
+  whiteSpace: "nowrap",
+  pointerEvents: "none",
+  textShadow: "0 1px 2px #000, 0 0 5px #000",
+};
 
 /** Gold corner chip, the same shape as the heal count, so a refused roll reads on the round control. */
 const DODGE_BREATH_CHIP: CSSProperties = {
@@ -198,6 +213,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   const bandages = hud.items.filter((i) => isHeal(i.id)).reduce((n, i) => n + i.count, 0);
   const breath = dodgeBreath(hud.stam);
   const prompt = hud.home?.building || hud.home?.chest || hud.earth?.open ? "" : hud.prompt;
+  const guide = hud.pad ? padGuideLine({ attack: actionLabel("attack"), block: actionLabel("block"), dodge: actionLabel("dodge") }, prompt, hud.combat) : "";
   const promptIcon = hud.prompt.startsWith("Talk") ? "speak" : hud.prompt.startsWith("Gather") ? "gather" : /Enter|Leave|Out|door|Gate/i.test(hud.prompt) ? "door" : "hand";
 
   return (
@@ -223,6 +239,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       )}
       <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{prompt}</div>
       {!hud.home?.building && !hud.home?.chest && !hud.earth?.open && <div className="vm-cluster">
+        {guide && <p style={PAD_GUIDE_LINE}>{guide}</p>}
         {prompt && (
           <button type="button" className={`vm-btn vm-prompt${prompt.length > 34 ? " is-long" : ""}`} onClick={() => api.press("interact")}>
             <Glyph name={promptIcon as "hand"} size={22} />

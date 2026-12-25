@@ -2,6 +2,7 @@ import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { homesteadButtonTitle } from "./homesteadButtonTitle";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
+import { settlementNeedMet, settlementNeedText } from "./settlementNeed";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
@@ -53,7 +54,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>
           <strong>{settlement.name}</strong>
           {next && <span>Next: {next.name} · {next.needs.map((n) =>
-            <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
+            <em key={n.label} className={settlementNeedMet(n.have, n.need) ? "is-met" : ""}>{settlementNeedText(n.label, n.have, n.need)}</em>)}</span>}
         </div>
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-read">

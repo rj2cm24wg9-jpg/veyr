@@ -15,9 +15,9 @@ Reproduced in Chromium with 0.1.6.0's own scripts. The processor draws there, so
 | The game reads the controller once a frame: a tap inside a slow frame is lost | The page keeps it for the next frame | `claude/upbeat-darwin-ydseuf` at `7eb950f4`, not merged |
 | With no characters the highlight is on the cross, so A goes back | It goes to **New Character** | The same branch (`b3c19865`), not merged |
 
-**Left to merge: the controller branch.** It conflicts with `main` (`d74ba132`) in `web/src/ui/PadLayer.tsx`, which its lane has to settle,
-and it needs a pull request slot. Pull requests 293 and 294 hold both and touch neither cause. The shell's own changes here wait for the next
-package, which is Charlie's decision.
+**Left to merge: two commits of the controller branch**, `9ab3299a` then `b3c19865`. Picked onto `main` (`d74ba132`) in that order they apply
+without a conflict, five files in `web/src/input`. The whole branch still conflicts in `web/src/ui/PadLayer.tsx`. They need a pull request slot:
+293 and 294 hold both and touch neither cause. The shell's own changes here wait for the next package, which is Charlie's decision.
 
 ## Charlie's retest
 

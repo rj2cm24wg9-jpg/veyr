@@ -1,5 +1,14 @@
 import type { CaveSketch as Sketch } from "../game/data/caveSketch";
+import { usePad, usePlatform } from "../input/usePad";
 import "./CaveSketch.css";
+import { caveSketchPadGuide } from "./caveSketchPadGuide";
+
+/** Sits under the note. The drawing's colours already carry the page. */
+const PAD_GUIDE_STYLE: React.CSSProperties = {
+  margin: 0,
+  fontSize: "var(--fs-caption)",
+  lineHeight: 1.4,
+};
 
 /** One glowcap in ink, its foot at (x, y), `h` tall: a warm wash first, then the line over it. */
 function Cap({ x, y, h }: { x: number; y: number; h: number }) {
@@ -136,13 +145,18 @@ const DRAWINGS: Record<Sketch["id"], { alt: string; lines: React.ReactNode }> = 
 /** A page of the cave journal: the delver's own drawing of a sight, and a line under it. */
 export function CaveSketch({ sketch }: { sketch: Sketch }) {
   const drawing = DRAWINGS[sketch.id];
+  const guide = caveSketchPadGuide(usePlatform(), usePad());
   return (
     <figure className="vm-sketch" data-sketch={sketch.id}>
       <svg viewBox="0 0 200 116" fill="none" stroke="#3a2a1c" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round"
         role="img" aria-label={drawing.alt}>
         {drawing.lines}
       </svg>
-      <figcaption><b>{sketch.title}</b><span>{sketch.note}</span></figcaption>
+      <figcaption>
+        <b>{sketch.title}</b>
+        <span>{sketch.note}</span>
+        {guide && <p className="vm-sketch-pad" style={PAD_GUIDE_STYLE}>{guide}</p>}
+      </figcaption>
     </figure>
   );
 }

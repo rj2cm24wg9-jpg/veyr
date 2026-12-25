@@ -626,6 +626,32 @@ test("ore struck out of the rock falls as lumps, stays out of the walls, and com
   view.dispose();
 });
 
+test("loose ore costs a drawing only while some of it is in view", () => {
+  const f = new DigField(() => 10, bounds, () => null, 3);
+  const view = new DigView(f, { lawnMaterial: new THREE.MeshLambertMaterial(), lawnAt: lawn, hide: () => {}, lump: new THREE.OctahedronGeometry(0.2), maxLumps: 48 });
+  view.strew([{ ore: "copper", at: [14, 9, 0] }, { ore: "tin", at: [0, 9, 14] }]);
+  view.update(0, 10, 0);
+  const ore = view.group.getObjectByName("dug-ore") as THREE.InstancedMesh, all = ore.count, eye = new THREE.PerspectiveCamera(50, 1.6, 0.1, 200);
+  assert.equal(all, 12);
+  const drawn = (x: number, z: number) => {
+    eye.position.set(0, 10 + EYE, 0); eye.lookAt(x, 10, z); eye.updateMatrixWorld();
+    ore.onBeforeRender(null!, null!, eye, ore.geometry, ore.material as THREE.Material, null!);
+    const n = ore.count;
+    ore.onAfterRender(null!, null!, eye, ore.geometry, ore.material as THREE.Material, null!);
+    assert.equal(ore.count, all, "what was left out of one drawing is missing from the next");
+    return n;
+  };
+  assert.equal(drawn(14, 0), all, "ore straight ahead");
+  assert.equal(drawn(0, 14), all, "ore straight ahead, the other way");
+  assert.equal(drawn(-14, 0), 0, "all of it lies behind");
+  assert.equal(drawn(0, -14), 0, "all of it lies behind, the other way");
+  // half the picture is 36 degrees wide: just past that a piece still reaches in, well past it does not
+  const turned = (deg: number) => drawn(14 * Math.cos(deg * Math.PI / 180), -14 * Math.sin(deg * Math.PI / 180));
+  assert.equal(turned(39), all, "ore at the very edge blinks out");
+  assert.equal(turned(60), 0);
+  view.dispose();
+});
+
 test("ore stands in the light of the rock round it: the day's, a hung lamp's, or none", () => {
   const f = new DigField(() => 40, bounds, () => null, 3), kinds = new Set<string>();
   // a cut open to the sky, and from its end a passage on into the rock, past whatever ore lies there

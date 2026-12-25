@@ -875,7 +875,7 @@ export function sightFrom(f: DigField, eye: { x: number; y: number; z: number },
 
 /** A lump of ore knocked out of the rock: it tumbles, lies a moment, and is gathered in. */
 type Loose = { from: string; at: THREE.Vector3; way: THREE.Vector3; axis: THREE.Vector3; turn: number; spin: number; age: number; rest: number; size: number; color: number; lit: Lit; /** not taken up: it goes where it lies */ stays?: boolean };
-const SPOT = new THREE.Vector3(), SIZE = new THREE.Vector3(), POSE = new THREE.Matrix4(), TURN = new THREE.Quaternion(), TINT = new THREE.Color();
+const SPOT = new THREE.Vector3(), SIZE = new THREE.Vector3(), POSE = new THREE.Matrix4(), TURN = new THREE.Quaternion(), TINT = new THREE.Color(), VIEW = new THREE.Frustum(), BALL = new THREE.Sphere();
 /** Ore still in the ground is duller than what a pick has just laid open: rock clings to it, to some pieces more than to others. */
 const CRUST = new THREE.Color(0x6a6157), raw = (m: Matter, crust: number, key: number) => TINT.set(MATTER[m].color).lerp(CRUST, key < 0.35 ? crust + 0.4 : crust);
 /** How many pieces of loose ore lie together in the grass. */
@@ -972,11 +972,21 @@ export class DigView {
       old.dispose();
     }
   }
-  /** Up to `most` pieces of ore drawn in one go, each in its own light. */
+  /** Up to `most` pieces of ore drawn in one go, each in its own light. While none of them is in view the draw is left out. */
   private pieces(name: string, most: number) {
     const m = new THREE.InstancedMesh(this.opts.lump.clone().setAttribute("lit", new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2)), this.lumpMaterial, most);
     m.name = name;
+    // they lie all round the player: one ball about the lot would nearly always be in view
     m.frustumCulled = false;
+    let all = 0;
+    m.onBeforeRender = (_renderer, _scene, camera) => {
+      all = m.count;
+      VIEW.setFromProjectionMatrix(POSE.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+      let n = 0;
+      while (n < all && !VIEW.intersectsSphere(BALL.set(SPOT.fromArray(m.instanceMatrix.array, n * 16 + 12), 1))) n++;
+      if (n === all) m.count = 0;
+    };
+    m.onAfterRender = () => { m.count = all; };
     this.group.add(m);
     return m;
   }

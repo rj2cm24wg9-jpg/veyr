@@ -80,12 +80,12 @@ Provide a target with `npcId`, current nonnegative world-unit `distance` and opt
 
 In NPC focus, reserve standard Xbox LB + R3 only when free under custom bindings. Suppress competing proximity transmission and controller actions while that chord owns input. On remap use `mic.update(held)` with the host binding instead of polling. Call `mic.cancel()` on target change and `mic.optIn(false)` on revocation. No consent persists.
 
-Browser SpeechRecognition may use a remote service. The adapter requires explicit on-device support (`processLocally`) and a working local en-US pack. Unsupported browsers, missing permissions and some WebView2 runtimes require typed input. No cloud fallback, automatic pack download, audio recorder, transcript log or storage. For local Whisper, supply a fourth argument to `pushToTalk` returning a fresh LocalRecognizer backed by whisper.cpp in a native host or WASM worker. Use a bundled licensed model, feed transient mono 16 kHz PCM only while pressed, stop tracks on release, deliver one final result, then clear buffers. Abort must stop capture and discard pending results. This is an adapter contract, not a bundled Whisper engine.
+Browser SpeechRecognition may use a remote service. The adapter requires explicit on-device support (`processLocally`) and a working local en-US pack. Unsupported browsers, missing permissions and some WebView2 runtimes require typed input. No cloud fallback, automatic pack download, audio recorder, transcript log or storage. For local Whisper, import `localWhisper` from `./whisper.ts` and pass `localWhisper(nativeHost)` as the fourth argument to `pushToTalk`. Implement `WhisperHost.listen(signal)` in the native host. It returns an object with `finish()` which releases input immediately and resolves the decoded text. The abort signal cancels capture and pending inference. Use a bundled licensed model, feed transient mono 16 kHz PCM only while pressed, stop tracks on release, deliver one final result, then clear buffers. Abort must stop capture and discard pending results. This is an adapter contract, not a bundled Whisper engine.
 
 ## Checks
 
 ```sh
-node --test npc.test.ts
+node --test npc.test.ts whisper.test.ts
 python3 -m unittest test_generate.py
 ```
 

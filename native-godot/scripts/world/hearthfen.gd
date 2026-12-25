@@ -63,6 +63,7 @@ func _ready() -> void:
 	wilds = TerrainStream.new()
 	add_child(wilds)
 	_lookout()
+	Still.join(self)
 
 
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.
@@ -138,7 +139,7 @@ func _village() -> void:
 		at.append(Transform3D(Basis(), Vector3(sin(a) * 30.0, 1.4 + 0.15 * sin(i * 2.7), cos(a) * 30.0)))
 		if i % 3 == 0:
 			Kit.block(self, Vector3(3.0, 3, 0.5), Vector3(sin(a) * 30.0, 1.5, cos(a) * 30.0), a)
-	_many(stake, at, Kit.TIMBER)
+	_many(stake, at, Kit.paint(Kit.TIMBER))
 	# The Second Bell's old digging, and the lid caught in the wheel ruts
 	Kit.put(self, Kit.box(Vector3(2.6, 0.5, 1.6)), digging + Vector3(0, 0.2, 0.9), Color("6d5a49"), Vector3(0.3, 0.4, 0))
 	for s: float in [-0.25, 0.25]:
@@ -151,6 +152,7 @@ func _board() -> void:
 	var n := Node3D.new()
 	n.position = board
 	n.rotation.y = BOARD_TURN
+	Still.mark(n)
 	add_child(n)
 	var frame: Array = []
 	for s: float in [-0.95, 0.95]:
@@ -178,8 +180,8 @@ func _board() -> void:
 func _forest(hill: Vector3, half: Vector2) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 1234
-	var trunks: Array[Transform3D] = []
-	var crowns: Array[Transform3D] = []
+	# whole trees, by square of the ground: what is behind the camera or out of the sun's reach is not drawn
+	var squares: Dictionary[Vector2i, Array] = {}
 	for i in 520:
 		var p := Vector3(r.randf_range(-HALF + 3, HALF - 3), 0, r.randf_range(-HALF + 3, HALF - 3))
 		var web := Vector2(-p.x, -p.z)
@@ -194,12 +196,21 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 		# after the dice, so the rest of the forest stands where it always has
 		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z):
 			continue
-		trunks.append(Transform3D(turn, p + Vector3(0, 2.2 * s, 0)))
-		for k in 3:
-			crowns.append(Transform3D(turn.scaled(Vector3.ONE * (1.0 - 0.24 * k)), p + Vector3(0, (4.0 + 1.9 * k) * s, 0)))
+		var k := Still.square(p)
+		if not squares.has(k):
+			squares[k] = []
+		squares[k].append(Transform3D(turn, p))
 		Kit.block(self, Vector3(0.7 * s, 5, 0.7 * s), p + Vector3(0, 2.5, 0))
-	_many(Kit.tube(0.22, 0.38, 4.4, 7), trunks, Color("453642"))
-	_many(Kit.tube(0.0, 2.3, 3.4, 8), crowns, Color("4a5236"))
+	var tree := SurfaceTool.new()
+	tree.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Still.add(tree, Kit.tube(0.22, 0.38, 4.4, 7), Transform3D(Basis(), Vector3(0, 2.2, 0)), Color("453642"))
+	for i in 3:
+		Still.add(tree, Kit.tube(0.0, 2.3, 3.4, 8), Transform3D(Basis().scaled(Vector3.ONE * (1.0 - 0.24 * i)), Vector3(0, 4.0 + 1.9 * i, 0)), Color("4a5236"))
+	var mesh := Still.finish(tree)
+	for k in squares:
+		var at: Array[Transform3D] = []
+		at.assign(squares[k])
+		_many(mesh, at, Still.plain())
 
 
 func _ring() -> void:
@@ -233,7 +244,7 @@ static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> No
 	return n
 
 
-func _many(mesh: Mesh, at: Array[Transform3D], color: Color) -> void:
+func _many(mesh: Mesh, at: Array[Transform3D], look: Material) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -242,5 +253,5 @@ func _many(mesh: Mesh, at: Array[Transform3D], color: Color) -> void:
 		mm.set_instance_transform(i, at[i])
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
-	n.material_override = Kit.paint(color)
+	n.material_override = look
 	add_child(n)

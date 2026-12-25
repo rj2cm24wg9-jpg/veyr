@@ -132,8 +132,8 @@ func _on_action(a: String, down: bool) -> void:
 	if not down:
 		return
 	if hud.screen != "":
-		if hud.screen == "options" and a == "dodge": # back to where it was opened from
-			hud.open("pause")
+		if a == "dodge" and hud.back(): # one screen back, where there is one
+			pass
 		elif a in ["pause", "dodge"] or a == hud.screen and hud.may_close(): # Menu, B, or the button that opened it
 			show_screen("")
 		elif a in ["hotNext", "hotPrevious"]:
@@ -152,7 +152,6 @@ func _on_action(a: String, down: bool) -> void:
 func _on_pad_lost() -> void:
 	if hud.screen == "":
 		show_screen("pause")
-	hud.say("The controller is not connected.", 6.0)
 
 
 ## What X would do here.

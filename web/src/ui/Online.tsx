@@ -5,6 +5,7 @@ import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
 import { onlineStatusLabel } from "./onlineStatusLabel";
+import { partyButtonLabel } from "./partyButtonLabel";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -323,6 +324,13 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
     }
   };
 
+  const joinWorldLabel = partyButtonLabel("joinWorld", { player: char?.name });
+  const joinLabel = partyButtonLabel("join", { player: char?.name, code });
+  const inviteWho = { player: char?.name, realm: made?.name, code: made?.code };
+  const inviteLabel = partyButtonLabel("invite", inviteWho);
+  const copyLabel = partyButtonLabel(copied ? "copied" : "copy", inviteWho);
+  const enterLabel = partyButtonLabel("enter", inviteWho);
+
   const head = (title: string, onBack: () => void) => (
     <div className="vm-panel-head">
       <h2>{title}</h2>
@@ -383,6 +391,8 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           {profile?.worlds.length === 0 && <p className="vm-sub">{solo ? "No world yet. Start one: it lives on this device and plays offline." : "No worlds yet. Create one and give the code to your friends, or join theirs."}</p>}
           {profile?.worlds.map((w) => {
             const presence = solo ? null : onlineStatusLabel(w.online);
+            const playLabel = partyButtonLabel("play", { player: char.name, realm: w.name });
+            const dropLabel = partyButtonLabel(confirmDel === w.id ? (w.mine ? "reallyDelete" : "reallyLeave") : (w.mine ? "delete" : "leave"), { player: char.name, realm: w.name });
             return (
               <div key={w.id} className="vm-card">
                 <div className="vm-card-main">
@@ -396,15 +406,15 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                   {presence && <span role="status" aria-label={presence}>{presence}</span>}
                 </div>
                 <div className="vm-card-actions">
-                  <button className="vm-mbtn small primary" onClick={() => enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "worlds")}>
+                  <button className="vm-mbtn small primary" onClick={() => enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "worlds")} title={playLabel} aria-label={playLabel}>
                     Play
                   </button>
                   {confirmDel === w.id ? (
-                    <button className="vm-mbtn small danger" onClick={() => dropWorld(w)}>
+                    <button className="vm-mbtn small danger" onClick={() => dropWorld(w)} title={dropLabel} aria-label={dropLabel}>
                       {w.mine ? "Really delete" : "Really leave"}
                     </button>
                   ) : (
-                    <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(w.id); }} aria-label={(w.mine ? "Delete " : "Leave ") + w.name}>
+                    <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(w.id); }} title={dropLabel} aria-label={dropLabel}>
                       {w.mine ? "Delete" : "Leave"}
                     </button>
                   )}
@@ -416,7 +426,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
         {err && <p className="vm-err">{err}</p>}
         <div className="vm-row">
           {!solo && (
-            <button className="vm-mbtn" onClick={() => { setErr(""); setPhase("join"); }}>
+            <button className="vm-mbtn" onClick={() => { setErr(""); setPhase("join"); }} title={joinWorldLabel} aria-label={joinWorldLabel}>
               Join World
             </button>
           )}
@@ -457,15 +467,15 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           <span>Give this code to your friends.</span>
         </div>
         <div className="vm-row center">
-          <button className="vm-mbtn" onClick={async () => setCopied(await copyText(made.code))}>
+          <button className="vm-mbtn" onClick={async () => setCopied(await copyText(made.code))} title={copyLabel} aria-label={copyLabel}>
             {copied ? "Copied" : "Copy Code"}
           </button>
           {typeof navigator.share === "function" && (
-            <button className="vm-mbtn" onClick={() => navigator.share({ title: "VEYRMARCH", text: `Join my VEYRMARCH world. Code: ${made.code}`, url: link }).catch(() => {})}>
+            <button className="vm-mbtn" onClick={() => navigator.share({ title: "VEYRMARCH", text: `Join my VEYRMARCH world. Code: ${made.code}`, url: link }).catch(() => {})} title={inviteLabel} aria-label={inviteLabel}>
               Share
             </button>
           )}
-          <button className="vm-mbtn primary" onClick={() => enter(`Entering ${made.name}…`, () => realm!.enter(made.id, char.id), "code")}>
+          <button className="vm-mbtn primary" onClick={() => enter(`Entering ${made.name}…`, () => realm!.enter(made.id, char.id), "code")} title={enterLabel} aria-label={enterLabel}>
             Enter World
           </button>
         </div>
@@ -498,7 +508,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           <button className="vm-mbtn" onClick={() => setPhase("worlds")}>
             Back
           </button>
-          <button className="vm-mbtn primary" disabled={code.length !== 6} onClick={() => enter("Looking for that world…", () => realm!.join(code, char.id), "join")}>
+          <button className="vm-mbtn primary" disabled={code.length !== 6} onClick={() => enter("Looking for that world…", () => realm!.join(code, char.id), "join")} title={joinLabel} aria-label={joinLabel}>
             Join
           </button>
         </div>

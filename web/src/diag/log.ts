@@ -74,16 +74,19 @@ export function describe(x: unknown): string {
   }
 }
 
+const finite = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
+const count = (v: unknown, or = 0) => Math.max(or, Math.floor(finite(v, or)));
+
 export function parseStore(raw: string | null): Run | null {
   try {
     const run = (JSON.parse(raw ?? "null") as Store | null)?.now;
-    if (!run || typeof run.started !== "number" || !Array.isArray(run.entries)) return null;
+    if (!run || !Number.isFinite(run.started) || !Array.isArray(run.entries)) return null;
     // what is stored may be from an older version, or spoiled: held to the same limits as what is written now
     const entries = run.entries
-      .filter((e) => typeof e?.at === "number" && typeof e.kind === "string" && typeof e.msg === "string")
+      .filter((e) => Number.isFinite(e?.at) && typeof e.kind === "string" && typeof e.msg === "string")
       .slice(-MAX_ENTRIES)
-      .map((e) => ({ at: e.at, kind: e.kind.slice(0, 20), msg: tidy(e.msg), n: Number(e.n) || 1 }));
-    return { ...newRun(run.started), ...run, entries };
+      .map((e) => ({ at: e.at, kind: e.kind.slice(0, 20), msg: tidy(e.msg), n: count(e.n, 1) }));
+    return { started: run.started, alive: finite(run.alive, run.started), ended: run.ended === true, entries, dropped: count(run.dropped), stalls: count(run.stalls), worstStall: count(run.worstStall) };
   } catch {
     return null;
   }
@@ -105,13 +108,29 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
   } catch {
     /* storage may be off: this run is still recorded in memory */
   }
-  const now = newRun(clock());
+  // The clock, never going back: a console that corrects its time would otherwise disorder the run and, for as long as
+  // the correction was, stop repeats being written.
+  let raw = -Infinity, ahead = 0, latest = 0;
+  const time = () => {
+    const t = clock();
+    if (!Number.isFinite(t)) return latest;
+    if (t < raw) ahead += raw - t;
+    raw = t;
+    return (latest = t + ahead);
+  };
+  const now = newRun(time());
   const save = () => {
-    now.alive = clock();
-    try {
-      store.setItem(key, JSON.stringify({ now, before }));
-    } catch {
-      /* full or off: nothing to do, and the game must not be disturbed */
+    now.alive = time();
+    // Storage full: the run before is only held for show (what is read back is `now`), so it goes first, then the
+    // older entries of this run.
+    for (const keep of [null, MAX_ENTRIES, 10, 1]) {
+      const cut = keep === null ? 0 : Math.max(0, now.entries.length - keep);
+      try {
+        store.setItem(key, JSON.stringify(keep === null ? { now, before } : { now: { ...now, entries: now.entries.slice(cut), dropped: now.dropped + cut }, before: null }));
+        return;
+      } catch {
+        /* full or off: try with less, and the game must not be disturbed */
+      }
     }
   };
   save();
@@ -126,14 +145,14 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
         // back to the newest end, with the time it came back
         if (i < now.entries.length - 1) {
           now.entries.splice(i, 1);
-          same.at = clock();
+          same.at = time();
           now.entries.push(same);
         }
         // written now and then only: a loop of errors must not write to storage every frame
-        if (clock() - now.alive > 5000) save();
+        if (time() - now.alive > 5000) save();
         return;
       }
-      now.entries.push({ at: clock(), kind, msg, n: 1 });
+      now.entries.push({ at: time(), kind, msg, n: 1 });
       if (now.entries.length > MAX_ENTRIES) {
         now.entries.shift();
         now.dropped++;
@@ -141,6 +160,7 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
       save();
     },
     stall(ms) {
+      if (!(Number.isFinite(ms) && ms > 0)) return;
       now.stalls++;
       now.worstStall = Math.max(now.worstStall, Math.round(ms));
       // kept at once: a freeze is often what comes before the app is closed

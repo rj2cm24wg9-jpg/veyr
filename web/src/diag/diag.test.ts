@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLog, describe, redact, MAX_ENTRIES, MAX_MSG } from "./log.ts";
-import { codeText, reportText, MAX_RUN_CHARS } from "./report.ts";
+import { codeText, gather, reportText, MAX_RUN_CHARS } from "./report.ts";
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -138,4 +138,80 @@ test("an older or spoiled stored log is held to the same limits and cannot break
   assert.deepEqual(before.entries.map((e) => [e.kind, e.n]), [["error", 1], ["warn", 3]]);
   assert.ok(before.entries[0].msg.length <= MAX_MSG);
   assert.match(reportText(createLog(store).read(), {}), /This run/);
+});
+
+test("a clock set back does not stop saving, reorder the run or shorten it", () => {
+  const store = memory();
+  let t = 1_000_000;
+  const log = createLog(store, () => t);
+  t += 60_000;
+  log.add("error", "boom");
+  t -= 3_600_000; // the console corrects its clock an hour back
+  t += 1000;
+  log.add("warn", "after the correction");
+  for (let i = 0; i < 10; i++) {
+    t += 1000;
+    log.add("warn", "after the correction");
+  }
+  const saved = JSON.parse(store.getItem("veyrmarch.diag")!).now;
+  assert.ok(saved.entries[1].n > 5, `the count was still being written (${saved.entries[1].n})`);
+  assert.ok(saved.entries[1].at >= saved.entries[0].at && saved.alive >= saved.entries[1].at);
+  t += 30_000;
+  log.alive();
+  assert.match(reportText(log.read(), {}), /This run: 1:40, running\n {2}1:00 warn x11: after the correction\n {2}1:00 error: boom/);
+});
+
+test("a clock that answers nonsense is ignored", () => {
+  let t = 5000;
+  const log = createLog(memory(), () => t);
+  t = NaN;
+  log.add("error", "boom");
+  log.stall(NaN);
+  log.stall(-5);
+  log.alive();
+  assert.doesNotMatch(reportText(log.read(), {}), /NaN|Infinity|stalls/);
+});
+
+test("junk numbers and times out of order in a stored run are read as something sensible", () => {
+  const store = memory();
+  const run = { started: 100_000, alive: "soon", ended: "yes", entries: [{ at: 1e9, kind: "error", msg: "from the future", n: -4 }, { at: 0, kind: "warn", msg: "before it began", n: 2.5 }], dropped: "lots", stalls: null, worstStall: {} };
+  store.setItem("veyrmarch.diag", JSON.stringify({ now: run }));
+  const text = reportText(createLog(store).read(), {});
+  assert.doesNotMatch(text, /NaN|undefined|null|object|lots|-4|x2\.5/);
+  assert.match(text, /Run before: 16665:00, /);
+});
+
+test("when storage is too full for both runs, the current one is still kept", () => {
+  const kept = new Map<string, string>();
+  let limit = Infinity;
+  const store = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (v.length > limit) throw new DOMException("full", "QuotaExceededError");
+      kept.set(k, v);
+    },
+  };
+  const first = createLog(store);
+  for (let i = 0; i < MAX_ENTRIES; i++) first.add("error", `old ${i} ${"word ".repeat(50)}`);
+  for (const room of [6000, 900]) {
+    limit = room;
+    const log = createLog(store);
+    for (let i = 0; i < 12; i++) log.add("error", `new ${i} ${"word ".repeat(30)}`);
+    assert.match(JSON.parse(kept.get("veyrmarch.diag")!).now.entries.at(-1).msg, /^new 11 /, `with ${room}`);
+    assert.equal(log.read().now.entries.length, 12, "all of it is still in memory");
+    assert.match(reportText(createLog(store).read(), {}), /Run before: [^\n]*\n(?: {2}\(\d+ older entries dropped\)\n)? {2}\d+:\d\d error: new 11 /);
+    limit = Infinity;
+    const again = createLog(store);
+    for (let i = 0; i < MAX_ENTRIES; i++) again.add("error", `old ${i} ${"word ".repeat(50)}`);
+  }
+});
+
+test("a fact that cannot be read does not stop the report", () => {
+  const facts = gather(() => {
+    throw new Error("join=ABC234");
+  });
+  const text = reportText(createLog(memory()).read(), facts);
+  assert.match(text, /facts: could not be read \(Error: join=\[hidden\]/);
+  assert.match(text, /This run/);
+  assert.deepEqual(gather(() => ({ a: 1 })), { a: 1 });
 });

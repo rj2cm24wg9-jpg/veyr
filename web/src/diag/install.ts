@@ -1,7 +1,7 @@
 // Starts the error record, and opens it: hold View + Menu on a controller for two seconds, or add ?report=1 to the
 // address. It reads the controller itself and changes nothing in the game's own input (web/src/input).
 import { createLog, describe, type Log } from "./log";
-import { reportText, type Facts } from "./report";
+import { gather, reportText, type Facts } from "./report";
 import type { Panel } from "./panel";
 
 const VIEW = 8, MENU = 9, A = 0, B = 1, UP = 12, DOWN = 13;
@@ -98,7 +98,7 @@ async function open() {
     const { showPanel } = await import("./panel");
     // so that the length of this run is as of now, not the last quarter minute
     log.alive();
-    panel = showPanel(reportText(log.read(), facts()), { stopped, onClose: close });
+    panel = showPanel(reportText(log.read(), gather(facts)), { stopped, onClose: close });
   } catch (e) {
     log.add("diag", e);
   }

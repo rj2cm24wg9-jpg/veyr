@@ -13,7 +13,8 @@ export const MAX_RUN_CHARS = 4000;
 const MAX_FACT = 300;
 
 function runLines(run: Run, label: string, running: boolean) {
-  const length = clockOf(run, run.alive);
+  // at least as long as its latest entry, whatever the clock did when it was written
+  const length = clockOf(run, Math.max(run.alive, ...run.entries.map((e) => e.at)));
   const how = running ? "running" : run.ended ? "closed normally" : "STOPPED WHILE ON SCREEN";
   const out = [`${label}: ${length}, ${how}${run.stalls ? `, ${run.stalls} stalls (worst ${run.worstStall} ms)` : ""}`];
   if (run.dropped) out.push(`  (${run.dropped} older entries dropped)`);
@@ -51,4 +52,12 @@ export function codeText(report: string, max = 800): string {
     out += short + "\n";
   }
   return out;
+}
+/** The report must open even when something it would describe is broken: that is when it is wanted. */
+export function gather(read: () => Facts): Facts {
+  try {
+    return read();
+  } catch (e) {
+    return { facts: `could not be read (${(e as Error)?.name}: ${(e as Error)?.message})` };
+  }
 }

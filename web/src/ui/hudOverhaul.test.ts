@@ -48,3 +48,15 @@ test("the quest tracker is one component, shown under the vitals in the referenc
   assert.match(app, /\{!ref && tracker\}/);
   assert.equal(app.match(/<QuestTracker /g)?.length, 1);
 });
+
+test("the action prompt keeps its gold plate: its dark words cannot be read on the other buttons' dark one", () => {
+  const css = read("../styles.css"), last = (rule: RegExp) => [...css.matchAll(rule)].at(-1)?.index ?? -1;
+  const plate = last(/^\.vm-prompt \{[^}]*background: var\(--gold\)/gm);
+  assert.ok(plate > last(/^\.vm-btn \{[^}]*background:/gm), "a later rule of the same weight wins");
+});
+
+test("a held blow shows its ring to a mouse and keyboard, and the quest's words come back when its count moves", () => {
+  assert.match(read("../styles.css"), /\.vm-attack:not\(\.is-drawn\)[^{]*\{ display: none; \}/);
+  assert.match(read("./Controls.tsx"), /hud\.charge > 0\.4 \? " is-drawn"/);
+  assert.match(read("./HudParts.tsx"), /\}, \[title, sub\]\);/);
+});

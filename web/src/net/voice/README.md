@@ -1,8 +1,58 @@
-# Proximity voice integration
+# Xbox-first Godot web shell
+
+The web export can load the voice bundle independently of React, Three.js, Supabase SDK or the existing game. It does not run in a native Xbox export. A native host needs platform capture, permissions and signalling adapters with the same behaviour.
+
+## Build and load
+
+From web, run the following and package the output beside the Godot web export.
+
+```sh
+node_modules/.bin/esbuild src/net/voice/bridge.ts --bundle --format=iife --global-name=VeyrVoice --target=es2022 --outfile=/tmp/voice.js
+```
+
+Use a classic script tag before engine startup, `<script src="voice.js"></script>`. Use HTTPS with microphone permission, including iframe permission where embedded. On WebView2 the host must permit microphone access for the trusted origin. No script injection or JavaScriptBridge.eval needed.
+
+Copy VoiceShell.gd into the shell project. Instantiate once per live room. Keep control of presence, transport and permission policy in the shell. The adapter deliberately has no database credentials or network subscription.
+
+```gdscript
+var comms = preload("res://VoiceShell.gd").new()
+
+func entered_room(my_connection_id: String):
+    if not comms.start(my_connection_id):
+        print("Browser communications unavailable")
+
+func network_tick(camera: Camera3D, feet: Vector3, zone: String, peers: Array, connected: bool):
+    var right := camera.global_basis.x
+    var listener := {"zone": zone, "x": feet.x, "y": feet.y, "z": feet.z,
+                     "rightX": right.x, "rightZ": right.z}
+    var batch := comms.tick(listener, peers, connected)
+    # Forward each batch.events entry once through the existing room event queue.
+    # Render batch.state and append batch.messages as plain text.
+    return batch
+```
+
+## Wire contract v1
+
+- JavaScriptBridge.get_interface("VeyrVoice").create(cid) returns a session. Connection IDs and zone keys use 1–96 ASCII letters, digits, underscores or hyphens. Use fresh connection IDs for a new session. Never use a device key. Pass metres in a common coordinate system. Convert both listener and peer vectors consistently if mirroring Z between engines.
+- At 5–10 Hz send frame(JSON.stringify({connected,listener,peers})). Peers are up to 64 fresh, unique, eligible same-zone players with {cid,x,y,z,zone}, excluding self. Source positions from multiplayer state, never from voice events. Omit stale or blocked players. A malformed frame fails closed. Supply the first frame before joining.
+- Call link.join() directly on a Join action. A gamepad poll may lack browser activation. Offer a focusable HTML Join button with a direct click handler if needed. Wait for state.status == "ready" before link.approve(cid, audio_bool, text_bool). Both peers must explicitly approve audio. Text reception works independently, even if microphone permission fails. Resubmit both flags together when changing one. Reapprove after peer removal, zone change or disconnect.
+- Use link.mode("mute"), link.mode("ptt") or link.mode("open"), link.hold(true/false), link.leaveVoice(). Release PTT on controller loss and menu changes. Call link.disconnect() on transport loss. This silences peers and clears routing but keeps the muted capture device allocated. For suspend, account switch or room exit call comms.stop() to dispose and release capture, then start fresh.
+- Each poll() returns one JSON string with {state,events,messages}. VoiceShell.tick already calls it. Only one consumer should drain it. State contains status, mode, transmitting, speaking and peers[{cid,state,speaking}]. Send events through Room.event or its equivalent. At the incoming bundle boundary call comms.incoming(bundle_sender_cid,event) for voice1 and chat1 only. The first argument must come from the transport, never the payload. Never log descriptions, addresses or text.
+- protocol.ts contains the pure TypeScript ports, microphone gating, signal validation, spatial math and peer selection. index.ts owns browser capture and WebRTC. bridge.ts adapts the ports to JSON. Outgoing and incoming queues are bounded. A stalled shell stops transmission after the 1.5 s freshness window plus up to one watchdog tick.
+
+## Text alongside voice
+
+link.say(text) queues an explicit public zone message {k:"chat1",seq,zone,text}. Return true means queued only. Use a plain Label, never HTML, BBCode or commands. Resolve display names from room presence. Receive filtering is opt-in per connection. Messages are best effort, single line, at most 240 UTF-16 units, one per second per sender. Receivers reject duplicate or older sequence numbers during continuous approval. The in-memory inbox holds the newest 32 lines until poll. No history, read receipts, transcription, private messages or offline delivery.
+
+Zone filtering and recipient fields do not hide broadcasts from other room members. Warn the sender before posting. Keep public rollout gated on platform communication privileges, authenticated senders, moderation, reporting and server-side abuse controls. UI blocks must apply to both channels and persist in the shell's eligibility list.
+
+## Verification
+
+Run node --experimental-strip-types --test src/net/voice/*.test.ts and node src/net/voice/bridge-smoke.mjs from web. The latter loads the IIFE in Chromium with synthetic input, exchanges text between two sessions and verifies muted join and disposal. It does not test Godot WASM, real console permissions or a media route. Check VoiceShell.gd with Godot --headless --check-only --script in a Godot 4 project. Repeat on the actual export and Series X before claiming readiness.
 
 Branch module only. No game entry point imports this code yet. Keep it out of solo play and the default startup bundle. No assets, migrations, persistent preferences, recording, transcription or service keys.
 
-## Main lane wiring on 9b6b446e
+## Existing browser game alternative on 9b6b446e
 
 1. In Game.ts where Room callbacks are installed (~9982), prepare a lazy import of ../net/voice/index when the multiplayer voice settings panel opens. Use only for realm.backend.kind === "supabase". Construct one ProximityVoice(room) per session. Finish loading before enabling Join so join() runs directly in a user gesture. Inform players about direct network addresses, microphone access and trusted peers first.
 2. In onBundle (~8567) route events with ev?.k === "voice1" to voice?.receive(b.c, ev) and continue. Drop them if voice is off. Preserve existing game event dispatch for everything else. Never place SDP in game logs, chat, diagnostics, durable event retries or saves. Outbound Room.event uses the regular tick queue, including Stage A sequence numbers. No new channel or heartbeat.

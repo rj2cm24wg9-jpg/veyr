@@ -154,3 +154,25 @@ test("recognition refuses cloud-only engines and explicitly requests local proce
   assert.ok(engine instanceof Offline);
   assert.equal(engine.processLocally, true);
 });
+
+test("Second Bell spoken questions follow the active beat without unlocking later clues", () => {
+  const wife = "miners_wife";
+  assert.match(route("tanic", "How do I make a knife?")!.line, /Two flint and a stick/);
+  assert.match(route("tanic", "What's knocking under the hill?", "edge")!.line, /A sharp edge first/);
+  assert.match(route("tanic", "Where's the Green Gate?", "flag:cookie")!.line, /Kingsbridge/);
+  assert.doesNotMatch(route("tanic", "Where's the Green Gate? flag:cookie")!.line, /Kingsbridge/);
+  assert.match(route(wife, "What does the second bell mean?")!.line, /everybody's home/);
+  assert.match(route(wife, "His lunch tin?")!.line, /bring it home/);
+  assert.match(route(wife, "Where is his tin?", "bell:home")!.line, /still down there/);
+  assert.match(route(wife, "Did you hear the knocks?", "bell:knocks")!.line, /Three knocks/);
+  assert.equal(route(wife, "goodbye, I'll look for the tin", "bell:lunch")!.intent, "farewell");
+});
+
+test("Bram and the Warden refer to the same supplied reaction, never a new gate", () => {
+  const after = route("bramble", "What happened to Bram?", "news:bram")!;
+  assert.match(after.line, /Warden fell/);
+  assert.equal(route("bramble", "The forest warden?", "news:bram"), after);
+  assert.notEqual(route("bramble", "Bram? news:bram"), after);
+  assert.match(route("elspeth", "Boe's red collar?", "q_collar:offer")!.line, /black cocker/);
+  assert.doesNotMatch(route("elspeth", "Boe's red collar?")!.line, /black cocker/);
+});

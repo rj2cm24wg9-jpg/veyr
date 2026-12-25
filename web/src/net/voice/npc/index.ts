@@ -8,15 +8,44 @@ export function intent(text: string): Dialogue["intent"] {
   return "other";
 }
 
+// Spoken aliases only. These never become quest keys or save flags.
+const topics: [RegExp, RegExp][] = [
+  [/\b(knocks?|knocking|under the hill)\b/i, /knock|creek/i],
+  [/\b(knife|flint|stick|wood|sharp edge)\b/i, /make a knife|sharp edge/i],
+  [/\b(tin|lunch|dinner|husband)\b/i, /\btin\b/i],
+  [/\b(second bell|first bell|bell)\b/i, /\bbell\b/i],
+  [/\b(bram|(?:forest )?warden)\b/i, /\b(warden|bram)\b/i],
+  [/\b(boe|dog|hound|red collar|kennels?)\b/i, /\b(dog|hounds?|kennels?|collar)\b/i],
+  [/\b(gate|kingsbridge)\b/i, /green gate|kingsbridge/i],
+  [/\b(copper|forge|pickaxe)\b/i, /copper|forge/i],
+  [/\b(food|hungry|rabbit|meat)\b/i, /rabbit|meat/i],
+];
+
 // Only the host supplies a state that the player may currently hear. Speech
 // cannot choose a graph edge, claim rewards or execute an interaction.
 export function route(id: string, text: string, state = "default") {
   const kind = intent(text);
-  const rows = manifest.filter(r => r.npcId === id);
-  const normal = rows.filter(r => r.questState === "default");
-  const eligible = rows.find(r => r.questState === state && state !== "default");
-  if (eligible && kind !== "farewell" && kind !== "other" &&
-      (eligible.intent !== "work" || kind === "work")) return eligible;
+  const normal: Dialogue[] = [];
+  const eligible: Dialogue[] = [];
+  for (const row of manifest) {
+    if (row.npcId !== id) continue;
+    if (row.questState === "default") normal.push(row);
+    else if (row.questState === state) eligible.push(row);
+  }
+  if (kind === "farewell") return normal.find(r => r.intent === kind);
+  // Keep the player's question within the current beat. In particular, never
+  // repeat the request to find the tin after the lid has come home.
+  if (kind === "advice" || kind === "other") {
+    const subject = topics.find(([question]) => question.test(text));
+    if (subject) {
+      const pool = eligible.length ? eligible : normal;
+      const match = pool.find(r => r.batch !== "replies" && subject[1].test(r.line));
+      if (match) return match;
+      if (eligible.length && eligible[0].intent !== "work") return eligible[0];
+    }
+  }
+  if (eligible.length && kind !== "other" &&
+      (eligible[0].intent !== "work" || kind === "work")) return eligible[0];
   return normal.find(r => r.intent === kind) ?? normal.find(r => r.intent === "greet");
 }
 

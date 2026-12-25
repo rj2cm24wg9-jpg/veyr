@@ -30,7 +30,7 @@ Do not tap the `.msix` or `.appx` files to open them: they are zip files inside 
 still end `.msix` or `.appx`. If one has gained `.zip`, rename it back.
 
 **About the `.cer` file:** leave it. It is the public half of the signing certificate. The Xbox is not expected to need
-it (that comes from community guides; Microsoft does not say). Use it only as described under error `0x800B0109`.
+it (that comes from community guides; Microsoft does not say). If an install complains about a certificate, stop and report it (error `0x800B0109`).
 
 ## 2. Open Device Portal
 

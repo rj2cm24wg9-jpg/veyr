@@ -220,3 +220,11 @@ test("version bump: a new record that carried over an old hash fails even when t
 test("version bump: a heading that disagrees with the version row is refused", () => {
   assert.throws(() => parseRecord(next.text.replace("| Package version | 0.1.7.0 |", "| Package version | 0.1.6.0 |")), /version row says 0\.1\.6\.0/);
 });
+
+test("the failure table covers each case and never tells the reader to remove the app or trust a certificate", () => {
+  const section = repo("troubleshooting.md").split("## If the install or the first launch fails")[1].split("\n## ")[0];
+  const rows = section.split("\n").filter((l) => l.startsWith("| ") && !/^\| (What you see|---)/.test(l));
+  for (const what of ["Certificate not trusted", "already installed", "dependency", "hang", "closes on launch"])
+    assert.ok(rows.some((r) => r.split("|")[1].includes(what)), what);
+  for (const row of rows) assert.doesNotMatch(row.split("|")[3], /\b(uninstall|reset|delete|install certificate|trusted people)\b/i);
+});

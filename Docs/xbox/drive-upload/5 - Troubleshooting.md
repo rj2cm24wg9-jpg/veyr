@@ -2,6 +2,22 @@
 
 Before uninstalling anything, read "Back up before uninstalling" in Update and reinstall.
 
+## If the install or the first launch fails
+
+Find what you see, take the pictures, then do only the step in the last column. **Never, to get past a failure:**
+uninstall or reset Veyrmarch (that deletes its saves), add a certificate, change a security or network setting, or
+leave Developer Mode. Keep the player key, the Device Portal password and your network address out of pictures.
+
+| What you see | Screenshot | Safe next step |
+| --- | --- | --- |
+| Certificate not trusted while installing (`0x800B0109`, or words like "root certificate") | The whole message with its code; the list of files you chose | Stop. Add nothing. Send the pictures. Safari's warning when opening Device Portal is a different thing and is expected |
+| Version already installed (`0x80073CFB`, or `0x80073D06` for a higher one) | The message and code; My games & apps showing Veyrmarch and its version | Start the copy that is already there. Send both pictures and say which version you were adding |
+| A dependency or package is missing (`0x80073CF3`, or "dependency", "framework") | The message with the name it asks for; the list of files you chose | Choose all five `Microsoft.` files in the same Add and try once more. If one is not on the iPhone, save it from Drive again |
+| Install seems to hang | The progress screen, and the time you started | Wait ten minutes with the page open and the Xbox on. Then reload Device Portal and look in My games & apps. If it is not there, restart the console and try once more |
+| App closes on launch | The last thing on screen (a short video is best); the app's details showing App type and version | Check App type is Game, restart the console, start it once more. If it closes again, stop and send the pictures, with `renderer.json` if there is one |
+
+If the second try fails the same way, stop and send what you have. Nothing is lost by waiting.
+
 ## Install error codes
 
 These are Microsoft's meanings for Windows in general; none of the fixes has been tried on a console. Photograph the
@@ -16,11 +32,11 @@ whole message first.
 | `0x80073CFF` | Sideloading is not allowed | Check the console is in Developer Mode |
 | `0x80073CF6`, `0x80073CF9` | Registration or general failure | Restart the console, check free space, try again |
 | `0x800B0100` | Signature missing or broken | Download the files again |
-| `0x800B0109` | Signing certificate not trusted | If Device Portal offers Install Certificate, add `Veyrmarch_…_x64.cer`, then install again. Report it either way |
+| `0x800B0109` | Signing certificate not trusted | Stop and report it. Add no certificate |
 | `0x80080204` | Invalid manifest | A build fault: report it |
 
-A public `.cer` is safe to hold; a private key (`.pfx`, `.pvk`) is never needed to install. On a Windows PC only, the
-`.cer` goes in **Trusted People** and nowhere else.
+A public `.cer` is safe to hold, but do not add it anywhere to get past an error. A private key (`.pfx`, `.pvk`) is
+never needed to install.
 
 ## Problems
 

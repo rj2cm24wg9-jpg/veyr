@@ -54,7 +54,7 @@ var listener = {"x":0,"y":1,"z":2,"zone":"over","rightX":1,"rightZ":0}
 func tick(client, other):
     var peer = listener.duplicate()
     peer.cid = other
-    return client.tick(listener, [peer], true)
+    return client.tick(listener, [peer], true, {"id":"team","members":["a","b"]})
 
 func _ready():
     if not a.start("a") or not b.start("b"):
@@ -68,6 +68,28 @@ func _ready():
     b.incoming("a",packet)
     b.incoming("a",packet)
     var lines = tick(b,"a").messages
+    a.link.approve("b",false,true)
+    b.send_text("party","party only")
+    var party = tick(b,"a").direct[0]
+    var broadcast = a.incoming("b",party)
+    var accepted = a.direct("b",party)
+    var team = tick(a,"b").messages[0]
+    var c = Shell.new()
+    c.start("c")
+    var peer = listener.duplicate()
+    peer.cid = "a"
+    c.tick(listener,[peer],true)
+    c.send_text("proximity","near")
+    var near = c.tick(listener,[peer],true).direct[0]
+    tick(a,"c")
+    a.link.approve("c",false,true)
+    var local = a.direct("c",near)
+    a.mute_text("c",true)
+    var remaining = tick(a,"c").messages.size()
+    a.block_peer("c",true)
+    var denied = not a.link.approve("c",true,true)
+    c.stop()
+    print("VOICE_ROUTES=" + JSON.stringify([broadcast,accepted,team.channel,team.text,local,remaining,denied]))
     print("VOICE_TEXT=" + JSON.stringify([first.state.status,lines]))
 
 func _input(event):
@@ -102,9 +124,10 @@ func _process(_delta):
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader"] });
   const page = await browser.newPage();
   const errors = [];
-  let text;
+  let text, routes;
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => {
+    if (m.text().startsWith("VOICE_ROUTES=")) routes = JSON.parse(m.text().split("=")[1]);
     if (m.text().startsWith("VOICE_TEXT=")) text = JSON.parse(m.text().split("=")[1]);
     if (m.type() === "error") console.error(m.text().slice(0, 240));
   });
@@ -125,6 +148,7 @@ func _process(_delta):
   const done = page.waitForEvent("console", { predicate: m => m.text().startsWith("VOICE_DONE="), timeout: 20000 });
   await page.mouse.click(100, 100);
   const result = await done;
+  assert.deepEqual(routes, [false, true, "party", "party only", true, 0, true]);
   assert.deepEqual(text, ["off", [{ from: "a", text: "Hello from Godot" }]]);
   assert.deepEqual(JSON.parse(result.text().split("=")[1]), ["mute", "ptt", false, true, true, "hello", true]);
   assert.deepEqual(errors, []);

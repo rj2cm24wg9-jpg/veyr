@@ -135,17 +135,30 @@ def face_beard(spec, D, V, jr, W):
     return dict(P=np.concatenate(P), F=np.concatenate(Fs), t=np.concatenate(R), N=np.tile(n, (c["layers"], 1)), W=np.tile(W[src], (c["layers"], 1)))
 
 
+def even(im):
+    """Hair painted ever darker towards the tips gets one brightness from root to tip; its strands keep one contrast."""
+    a = (im[..., 3] > .5).astype(float); g = im[..., :3] @ [.3, .59, .11]; r = im.shape[0] // 24
+    def blur(x):
+        for _ in range(3):
+            for ax in (0, 1): c = np.cumsum(np.pad(x, [(r + 1, r) if k == ax else (0, 0) for k in (0, 1)], mode="edge"), ax); x = (np.take(c, range(2 * r + 1, c.shape[ax]), ax) - np.take(c, range(c.shape[ax] - 2 * r - 1), ax)) / (2 * r + 1)
+        return x
+    w = np.maximum(blur(a), 1e-4); low = blur(g * a) / w; rough = np.sqrt(blur((g - low) ** 2 * a) / w); on = a > 0
+    out = im.copy(); out[..., :3] = np.clip(np.median(g[on]) + (g - low) * np.clip(np.median(rough[on]) / np.maximum(rough, 1e-4), .5, 4), 0, 1)[..., None]; return out
+
+
 def hair(pid, spec, got, D, bones, G, jr, V, size=1024):
     """Hair, beard, brows and lashes on one alpha sheet, greyed so the game can colour them."""
     slots = [("hair", "hair", spec.get("hair"), HAIR, (0, 0, .75, 1)), ("beard", "clothes", spec.get("beard"), BEARD, (.75, .5, 1, 1)), (spec.get("moustache"), "clothes", spec.get("moustache"), BEARD, (.75, .25, 1, .5)), ("eyebrows", "eyebrows", spec["eyebrows"], BROW, (.75, .125, 1, .25)), ("eyelashes", "eyelashes", spec.get("eyelashes", "eyelashes01"), LASH, (.75, 0, 1, .125))]
     sheet = np.zeros((size, size, 4), np.float32); sheet[..., :3] = .5; P, N, UV, W, F, S = ([] for _ in range(6)); o = 0; centre = np.array([0, jr["neck"][1] + .01, jr["neck"][2] + .62 * (jr["top"][2] - jr["neck"][2])])
     for key, kind, name, sec, (x0, y0, x1, y1) in slots:
         if not name: continue
-        q = part(got[key], bones); im = image(texture_of(kind, name)); lo, hi = np.clip(q["UV"].min(0) - .004, 0, 1), np.clip(q["UV"].max(0) + .004, 0, 1); pad = 3 / size; a, b = np.array([x0 + pad, y0 + pad]), np.array([x1 - pad, y1 - pad])
+        q = part(got[key], bones); im = image(texture_of(kind, name)); im = even(im) if key == "hair" and spec.get("even") else im; lo, hi = np.clip(q["UV"].min(0) - .004, 0, 1), np.clip(q["UV"].max(0) + .004, 0, 1); pad = 3 / size; a, b = np.array([x0 + pad, y0 + pad]), np.array([x1 - pad, y1 - pad])
         X, Y = np.meshgrid((np.arange(size) + .5) / size, (np.arange(size) + .5) / size); m = (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1); t = np.clip((np.stack([X[m], Y[m]], 1) - a) / (b - a), 0, 1); k = im.shape[0] // size; im = im[: im.shape[0] // k * k, : im.shape[1] // k * k].reshape(im.shape[0] // k, k, im.shape[1] // k, k, 4).mean((1, 3)) if k > 1 else im
         px = bilinear(im, lo + t * (hi - lo)); al = px[:, 3]; g = px[:, :3] @ [.3, .59, .11]; on = al > .5; mean = np.median(g[on]) if on.any() else .5
         g = np.clip(.62 + (g - mean) * spec.get("strand", 1.0) * (.55 / max(np.std(g[on]) * 3, .12) if on.any() else 1), .12, 1); sheet[m] = np.concatenate([np.repeat(g[:, None], 3, 1), np.clip(al * {HAIR: 1.35, BEARD: 1.35, BROW: 2.6}.get(sec, 1.3), 0, 1)[:, None]], 1)
-        n = q["P"] - centre; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); sg = np.sign((q["N"] * n).sum(1, keepdims=True)); n = n * .7 + q["N"] * np.where(sg == 0, 1, sg) * .3 if sec in (HAIR, BEARD) else n
+        n = q["P"] - centre   # hair is lit as one round mass: outwards from the head and, where it hangs lower, from the upright line below its middle
+        if sec == HAIR: n[:, 2] = np.maximum(n[:, 2], 0)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); sg = np.sign((q["N"] * n).sum(1, keepdims=True)); n = n * .7 + q["N"] * np.where(sg == 0, 1, sg) * .3 if sec in (HAIR, BEARD) else n
         P.append(q["P"]); N.append(n / np.linalg.norm(n, axis=1, keepdims=True)); UV.append(a + (np.clip(q["UV"], lo, hi) - lo) / (hi - lo) * (b - a)); W.append(q["W"]); F.append(q["F"] + o); S.append(np.full(len(q["P"]), sec)); o += len(q["P"])
     if spec.get("shell_beard"):   # strands are drawn per shell in a strip of the beard's quarter of the sheet
         q = face_beard(spec, D, V, jr, D["W"].astype(float)); x0, y0, x1, y1 = .75, .5, 1, 1; n = 8; Y, X = np.mgrid[0:size, 0:size]; X, Y = X / size, Y / size; m = (X >= x0) & (Y >= y0); lev = np.clip(((Y[m] - y0) / (y1 - y0) * n).astype(int), 0, n - 1); u = (X[m] - x0) / (x1 - x0); r = np.random.default_rng(7)

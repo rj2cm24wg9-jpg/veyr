@@ -63,6 +63,11 @@ async function pack(level, dst) {
       }
       for (const v of ix) kept.push(v);
     }
+    // hair is drawn from both sides, and which one is seen is told by the winding: a sheet wound against its own normals is lit as from behind
+    if (mesh.getName() === "hair") for (let t = 0; t < kept.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => kept[t + k]), d = (x, y, k) => pos[y * 3 + k] - pos[x * 3 + k], m = [0, 1, 2].map((k) => nor[a * 3 + k] + nor[b * 3 + k] + nor[c * 3 + k]);
+      if ((d(a, b, 1) * d(a, c, 2) - d(a, b, 2) * d(a, c, 1)) * m[0] + (d(a, b, 2) * d(a, c, 0) - d(a, b, 0) * d(a, c, 2)) * m[1] + (d(a, b, 0) * d(a, c, 1) - d(a, b, 1) * d(a, c, 0)) * m[2] < 0) { kept[t + 1] = c; kept[t + 2] = b; }
+    }
     // one compact vertex buffer in drawing order
     const order = Uint32Array.from(kept), [remap, used] = MeshoptEncoder.reorderMesh(order, true, true);
     const pick = (a, k, T, f = (x) => x) => { const r = new T(used * k); for (let v = 0; v < n; v++) if (remap[v] !== 0xffffffff) for (let c = 0; c < k; c++) r[remap[v] * k + c] = f(a[v * k + c]); return r; };
@@ -131,9 +136,18 @@ function tuck(pos, nor, sec, index, joint, level) {
     const k = Math.max(0, Math.min(1, (top - 0.004 - p[1]) / (level ? 0.015 : 0.05))), by = (level ? 0.02 : 0.013) * k * k * (3 - 2 * k);
     for (let c = 0; c < 3; c++) pos[i * 3 + c] -= nor[i * 3 + c] * by;
   }
-  const cuffs = rim(12, 12), sides = ["Left", "Right"].map((s) => [joint(s + "Hand"), joint(s + "ForeArm")]), line = cuffs.filter((p) => sides.some(([hand]) => far(p, hand) < 0.09));
-  // towards the hand from the cuff the skin shows
-  sink(2, line, (p, near) => { const [hand, elbow] = sides[p[0] * sides[0][0][0] > 0 ? 0 : 1]; return [0, 1, 2].reduce((a, c) => a + (p[c] - near[c]) * (elbow[c] - hand[c]), 0) <= 0; }, level ? 0.013 : 0.007);
+  // wrists into the cuffs. These are folded in as well: the edge is as far as the sleeve reaches on that side of the arm. The fold itself draws in a little, or it would come through the cloth
+  for (const side of ["Left", "Right"]) {
+    const hand = joint(side + "Hand"), elbow = joint(side + "ForeArm"), long = far(hand, elbow), axis = hand.map((x, c) => (x - elbow[c]) / long), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sleeve = [], arm = [];
+    for (let i = 0; i < pos.length / 3; i++) {
+      const s = Math.round(sec[i]); if (pos[i * 3] * hand[0] <= 0 || ![2, 3, 12].includes(s)) continue;
+      const d = at(i).map((x, c) => x - hand[c]), along = dot(d, axis), r = d.map((x, c) => x - axis[c] * along), l = Math.hypot(...r) || 1;
+      (s === 12 ? sleeve : arm).push({ i, along, out: r.map((x) => x / l) });
+    }
+    const inside = (p) => sleeve.reduce((m, q) => (q.along > m && dot(p.out, q.out) > 0.85 ? q.along : m), -1) - p.along, step = (x) => (x = Math.max(0, Math.min(1, x))) * x * (3 - 2 * x), move = (p, by) => { for (let c = 0; c < 3; c++) pos[p.i * 3 + c] += nor[p.i * 3 + c] * by; };
+    for (const p of arm) move(p, (level ? -0.013 : -0.008) * step((inside(p) - 0.002) / (level ? 0.012 : 0.02)));
+    for (const p of sleeve) if (dot([0, 1, 2].map((c) => nor[p.i * 3 + c]), p.out) < -0.3) move(p, (level ? 0.003 : 0.002) * step(inside(p) / 0.006));
+  }
   // the belt lies over the shirt, and the light shirt a little looser over the shoulders
   for (let i = 0; i < pos.length / 3; i++) {
     const s = Math.round(sec[i]), by = s === 13 ? 0.007 : level && (s === 10 || s === 11) ? 0.006 * Math.max(0, Math.min(1, (pos[i * 3 + 1] - ny + 0.3) / 0.12)) : 0;

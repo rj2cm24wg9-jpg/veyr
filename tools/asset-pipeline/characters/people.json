@@ -78,6 +78,7 @@
   "eyebrows": "eyebrow006",
   "hair": "long01",
   "beard": null,
+  "even": true,
   "shell_beard": {
    "faces": 340
   },

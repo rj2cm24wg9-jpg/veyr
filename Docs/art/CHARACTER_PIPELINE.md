@@ -147,7 +147,11 @@ If it looks wrong, start with the joints, then the `sections` line: a count of n
 in the light version, or they would come through its coarser surface; light helms stand 5 mm further out for the same reason, because their few
 triangles cut across the round of the skull. A beard grown by the script (`shell_beard`) is a pile of like sheets: the light version keeps every
 second one whole, 1.5 mm further out. Reduced like other hair, only its thin outer edges are left and the beard is gone.
-In both versions a person's trousers sink a little where they go into the boots (`tuck`), 13 mm in the full one and 20 mm in the light one.
+In both versions a person's trousers sink a little where they go into the boots (`tuck`), 13 mm in the full one and 20 mm in the light one, and the wrists
+where they go into the cuffs. Both are folded edges: the edge you see is a fold, and the open end of the cloth lies a few centimetres inside.
+
+Hair is seen from both sides, and the game tells the sides apart by the winding of the triangles. The packer turns every triangle of hair that is wound
+against its own normals; left alone it is lit as if from behind and shows as a dark or bright patch.
 
 Textures become KTX2, everything else is packed with meshopt. The light version is for the player's own body on Low and for other players below High.
 
@@ -165,7 +169,7 @@ The game sends both codes to other players: `ar` (old) and `as` (this one). Noth
 ## A new person
 
 1. `people.json`: `macro` (build, age, height), `targets` (`folder/name` of MPFB's shape files, 0 to 1), `skin`, `eyes`, `eyebrows`, `hair` or `null`, `beard` or `null`.
-   Optional: `eyelashes`, `moustache`, `stubble`, `moust` (how strong on the lip), `shell_beard` (grown by the script), `scars`, `relief` (skin), `strand` (contrast of the hair). `_ref` is the body suits are fitted to: do not touch it.
+   Optional: `eyelashes`, `moustache`, `stubble`, `moust` (how strong on the lip), `shell_beard` (grown by the script), `scars`, `relief` (skin), `strand` (contrast of the hair), `even` (for a hair picture that is painted darker and darker towards the tips: one brightness from root to tip). `_ref` is the body suits are fitted to: do not touch it.
 2. Everyday clothes are the same for all: `DRESS` in `build_people.py`. **Their licence is an open question** (`RIGHTS_PEOPLE.md`); settle it before building more on them.
 3. The new id goes **last**, in the same place, in all of these. They are the order of the shifts in every suit: `PEOPLE` in `fit_armour.py`, `FITS` in `engine/people.ts`, the list in `engine/people-hands.ts`, `PEOPLE` in `scripts/people/matrix.mjs`, `FITS` in `engine/people.assets.test.ts`.
 4. Run `extract_bodies.py`, then build the person, then **fit and pack every suit again**: each needs one more shift.

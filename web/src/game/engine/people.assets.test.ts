@@ -6,6 +6,7 @@ import { ITEMS } from "../content.ts";
 import { suitCode } from "../play/wardrobe.ts";
 import { BODY, SLOT_SECTIONS, SUITS, cutFor } from "./people-cut.ts";
 import { Shell, placed, readPeopleFile, wronglyMarked, type FilePart, type PeopleFile } from "./people-files.ts";
+import { underHair } from "./people.ts";
 
 /** The order the shifts are stored in; people.ts picks one by its place, so a file in another order dresses everyone wrongly. */
 const FITS = ["hallam", "edric", "aldric", "corin", "isolde"], SETS = Object.values(SUITS), GRID = 12288;
@@ -192,6 +193,21 @@ test("nothing of an open helm is drawn over its wearer's eyes", () => {
     }
   });
   assert.deepEqual(over, []);
+});
+
+test("hair throws a soft shade on the skin beside it, and a beard or open skin has none", () => {
+  const four = (p: FilePart) => Int16Array.from({ length: p.count * 4 }, (_, i) => (i % 4 < 3 ? p.position[(i >> 2) * 3 + (i % 4)] : 0));
+  for (const f of people) {
+    const [body, hair] = ["body", "hair"].map((n) => f.parts.find((p) => p.name === n)!), way = (c: number) => (i: number) => body.normal[i * 3 + c] / 127, at = placed(body);
+    const shade = underHair({ position: four(body), section: body.section, shared: { normal: { getX: way(0), getY: way(1), getZ: way(2) } } }, { position: four(hair), section: hair.section, index: hair.index }, body.unit);
+    const face = [...body.section.keys()].filter((i) => body.section[i] === BODY.face), z = (i: number) => at[i * 3 + 2], y = (i: number) => at[i * 3 + 1];
+    const nose = face.reduce((a, b) => (z(b) > z(a) ? b : a)), top = Math.max(...face.map(y)), brow = face.filter((i) => y(i) > top - 0.02 && z(i) > 0.05);
+    assert.ok(shade.every((v) => v >= 0 && v <= 1), f.file);
+    assert.ok(shade[nose] < 0.01, `${f.file}: the tip of the nose is in the open`);
+    assert.ok(Math.max(...brow.map((i) => shade[i])) > 0.5, `${f.file}: the forehead goes dark under the hair`);
+    assert.ok(shade.every((v, i) => v === 0 || ([BODY.face, BODY.neck, BODY.scalp] as number[]).includes(body.section[i])), `${f.file}: skin alone`);
+    if (f.file.includes("aldric")) assert.ok(face.every((i) => y(i) > Math.min(...face.map(y)) + 0.03 || shade[i] < 0.01), `${f.file}: the beard on his chin is drawn with its own shade`);
+  }
 });
 
 test("every piece of armour in the game leads to a suit whose files are there", () => {

@@ -208,6 +208,9 @@ Where two layers touch, the outer one is drawn as if it were a little nearer (`l
 
 The gold circlet has no file: `engine/people-circlet.ts` lays a band round each head, over the hair.
 
+Hair needs no shade painted into any picture: `underHair` in `people.ts` works out, once for each person file, how much of the sky the hair hides from
+every point of skin near it, and the point's colour is darkened by that much. A new head of hair gets its soft edge without any work.
+
 ## Poses, hands and what is carried
 
 - `PersonSkin.sync()` runs after the pose of the frame is set. Limbs follow the rig's; trunk, neck and head keep the person's own posture. `Spine1`, collarbones, toes and fingers are worked out there, and the feet are put on the ground.

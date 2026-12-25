@@ -33,6 +33,8 @@ type Part = {
   cuts: Map<string, THREE.BufferAttribute>;
   /** of a body: how much of the hair's shade its scalp has at each point */
   shade?: Float32Array;
+  /** of a body: how much of the light the hair keeps from the skin beside it, 0 to 1 */
+  under?: Float32Array;
 };
 type Body = { frame: Frame; body: Part; hair: Part };
 
@@ -129,6 +131,38 @@ export function hairline({ position: at, section: s }: Pick<Part, "position" | "
   return out;
 }
 
+/**
+ * The soft shade hair throws on the skin beside it, too fine for any shadow map: without it a head of hair looks cut out and laid on.
+ * Every point of the hair is a small disc between the skin and the sky. 0 in the open, 1 where nothing but hair is above.
+ */
+export function underHair(skin: Pick<Part, "position" | "section"> & { shared: { normal: Pick<Attr, "getX" | "getY" | "getZ"> } }, hair: Pick<Part, "position" | "section" | "index">, unit: number) {
+  const { position: at, section, shared: { normal } } = skin, out = new Float32Array(section.length), size = new Float32Array(hair.section.length), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t = 0; t < hair.index.length; t += 3) {
+    const i = hair.index[t], j = hair.index[t + 1], k = hair.index[t + 2];
+    if (hair.section[i] !== BODY.hair) continue;
+    a.fromArray(hair.position, i * 4);
+    const third = b.fromArray(hair.position, j * 4).sub(a).cross(c.fromArray(hair.position, k * 4).sub(a)).length() * unit * unit / 6;
+    size[i] += third; size[j] += third; size[k] += third;
+  }
+  // in metres: place and size, one after the other
+  const discs = new Float32Array(size.length * 4), FAR = 0.05;
+  let n = 0;
+  size.forEach((m, i) => { if (m) { for (let e = 0; e < 3; e++) discs[n++] = hair.position[i * 4 + e] * unit; discs[n++] = m; } });
+  for (let i = 0; i < section.length; i++) {
+    if (section[i] !== BODY.face && section[i] !== BODY.neck && section[i] !== BODY.scalp) continue;
+    const px = at[i * 4] * unit, py = at[i * 4 + 1] * unit, pz = at[i * 4 + 2] * unit, nx = normal.getX(i), ny = normal.getY(i), nz = normal.getZ(i);
+    let dark = 0;
+    for (let j = 0; j < n; j += 4) {
+      const y = discs[j + 1] - py;
+      if (y > FAR || y < -FAR) continue;
+      const x = discs[j] - px, z = discs[j + 2] - pz, d = x * x + y * y + z * z, above = x * nx + y * ny + z * nz;
+      if (above > 0 && d < FAR * FAR) dark += (discs[j + 3] * above) / (Math.sqrt(d) * Math.PI * (d + 4e-5));
+    }
+    out[i] = 1 - Math.exp(-2 * dark);
+  }
+  return out;
+}
+
 const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", id, light), (scene) => {
   const m = meshes(scene), skinned = m.get("body") as THREE.SkinnedMesh, body = part(skinned, "body"), hair = part(m.get("hair")!, "hair"), { bones, boneInverses } = skinned.skeleton;
   const at = boneInverses.map((i) => new THREE.Vector3(-i.elements[12], -i.elements[13], -i.elements[14]));
@@ -142,6 +176,7 @@ const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", i
     if (body.section[i] === BODY.scalp) top = Math.max(top, y);
   }
   body.shade = hairline(body, unit);
+  body.under = underHair(body as never, hair, unit);
   const foot = at[names.indexOf("LeftFoot")], toe = at[names.indexOf("LeftToeBase")];
   return { frame: { names, parent, at, inverses: boneInverses, height: top, heel: foot.z - back, toe: front - toe.z }, body, hair };
 });
@@ -311,9 +346,17 @@ export function tints(look: Partial<Look>): Record<number, THREE.Color> {
     [B.hair]: hair, [B.beard]: hair, [B.brows]: hair.clone().multiplyScalar(0.75), [B.lashes]: dark,
   };
 }
+const shadow = new THREE.Color();
 function paint(p: Part, colours: Record<number, THREE.Color>) {
   const out = new Float32Array(p.section.length * 3).fill(1), c = new THREE.Color();
-  p.section.forEach((s, i) => (p.shade && s === BODY.scalp ? c.lerpColors(colours[BODY.face], colours[s], p.shade[i]) : colours[s])?.toArray(out, i * 3));
+  p.section.forEach((s, i) => {
+    if (!colours[s]) return;
+    c.copy(colours[s]);
+    if (p.shade && s === BODY.scalp) c.lerpColors(colours[BODY.face], colours[s], p.shade[i]);
+    // skin in the shade goes a little redder: some light still comes through it
+    if (p.under?.[i]) c.multiply(shadow.setRGB(1 - 0.5 * p.under[i], 1 - 0.62 * p.under[i], 1 - 0.68 * p.under[i]));
+    c.toArray(out, i * 3);
+  });
   return new THREE.BufferAttribute(out, 3);
 }
 

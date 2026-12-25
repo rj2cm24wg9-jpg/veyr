@@ -133,8 +133,15 @@ func _process(_delta):
         var invitation = tick(b,"a").direct[0]
         var accepted = not a.incoming("b",invitation) and a.direct("b",invitation)
         a.link.mode("ptt")
-        a.link.hold(true)
+        a.pad_ptt(2,true)
         var active = tick(a,"b").state
+        Input.joy_connection_changed.emit(1,false)
+        var other_pad = tick(a,"b").state.pttHeld
+        Input.joy_connection_changed.emit(2,false)
+        var released = tick(a,"b").state.pttHeld
+        Input.joy_connection_changed.emit(2,true)
+        var reconnected = tick(a,"b").state.pttHeld
+        print("VOICE_PAD=" + JSON.stringify([active.pttHeld,other_pad,released,reconnected]))
         a.stop()
         b.stop()
         print("VOICE_DONE=" + JSON.stringify([state.mode,active.mode,active.transmitting,a.link == null,b.link == null,invitation.op,accepted]))
@@ -149,9 +156,10 @@ func _process(_delta):
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader"] });
   const page = await browser.newPage();
   const errors = [];
-  let text, routes;
+  let text, routes, pad;
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => {
+    if (m.text().startsWith("VOICE_PAD=")) pad = JSON.parse(m.text().split("=")[1]);
     if (m.text().startsWith("VOICE_ROUTES=")) routes = JSON.parse(m.text().split("=")[1]);
     if (m.text().startsWith("VOICE_TEXT=")) text = JSON.parse(m.text().split("=")[1]);
     if (m.type() === "error") console.error(m.text().slice(0, 240));
@@ -208,6 +216,7 @@ func _process(_delta):
   const done = page.waitForEvent("console", { predicate: m => m.text().startsWith("VOICE_DONE="), timeout: 20000 });
   await page.mouse.click(100, 100);
   const result = await done;
+  assert.deepEqual(pad, [true, true, false, false]);
   assert.deepEqual(routes, [false, true, "party", "party only", true, 0, true]);
   assert.deepEqual(text, ["off", [{ from: "a", text: "Hello from Godot" }]]);
   assert.deepEqual(JSON.parse(result.text().split("=")[1]), ["mute", "ptt", false, true, true, "hello", true]);

@@ -3,6 +3,7 @@ extends RefCounted
 
 var link: JavaScriptObject
 var _private := false
+var _ptt_device := -1
 
 func start(cid: String, authenticated_socket := false) -> bool:
     stop()
@@ -13,7 +14,28 @@ func start(cid: String, authenticated_socket := false) -> bool:
         return false
     _private = authenticated_socket
     link = api.createPrivate(cid) if _private else api.create(cid)
+    if link != null:
+        Input.joy_connection_changed.connect(_joy_changed)
     return link != null
+
+# Forward edges from the configured PTT action, never a per-frame button level.
+func pad_ptt(device: int, pressed: bool) -> void:
+    if link == null or device < 0:
+        return
+    if pressed and _ptt_device == -1:
+        _ptt_device = device
+        link.hold(true)
+    elif not pressed and _ptt_device == device:
+        release_ptt()
+
+func release_ptt() -> void:
+    _ptt_device = -1
+    if link != null:
+        link.hold(false)
+
+func _joy_changed(device: int, connected: bool) -> void:
+    if not connected and device == _ptt_device:
+        release_ptt()
 
 # Feed only the dedicated authenticated connection. Never a public Room event.
 func host_packet(raw: String, right: Vector3) -> bool:
@@ -29,6 +51,9 @@ func tick(listener: Dictionary, peers: Array, connected: bool, party: Dictionary
     if link == null:
         return {}
     if _private:
+        if not connected:
+            stop()
+            return {}
         return drain()
     var frame := {"connected": connected, "listener": listener, "peers": peers}
     if not party.is_empty():
@@ -55,6 +80,9 @@ func block_peer(cid: String, blocked: bool) -> void:
         link.block(cid, blocked)
 
 func stop() -> void:
+    if Input.joy_connection_changed.is_connected(_joy_changed):
+        Input.joy_connection_changed.disconnect(_joy_changed)
+    release_ptt()
     if link != null:
         link.dispose()
         link = null

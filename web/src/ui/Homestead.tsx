@@ -1,5 +1,6 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
+import { homesteadButtonTitle } from "./homesteadButtonTitle";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
@@ -21,7 +22,7 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
-  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
+  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" title={homesteadButtonTitle("open")} onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
   const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;
   const kinds = pieceKinds();
   const knownSet = new Set(known);
@@ -39,7 +40,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
       <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={count} data-valid={valid}>
         <header>
           <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <Capacity count={count} limit={limit} unit="pieces placed" /></h2></div>
-          <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
+          <button aria-label="Exit build mode" title={homesteadButtonTitle("exit")} onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
           {kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {
@@ -90,7 +91,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chest.name} <Capacity count={stock.length} limit={chest.slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chest.name} <Capacity count={stock.length} limit={chest.slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${chest.name}`} title={homesteadButtonTitle("close", chest.name)} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{stock.length === 0 && <p>Nothing stored yet.</p>}

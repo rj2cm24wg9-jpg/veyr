@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { QUESTS } from "../../../game/data/quests.ts";
 import { manifest, voices } from "./manifest.ts";
-import { intent, pushToTalk, route, speaker, volume, xboxHeld, type LocalRecognizer } from "./index.ts";
+import { bindXbox, intent, pushToTalk, route, speaker, volume, xboxHeld, type LocalRecognizer } from "./index.ts";
 
 test("every game NPC has a cast, default reply and readable captions", () => {
   const ids = ["play/npcs", "world/zones/kingdom_npcs", "world/zones/mire_npcs", "world/zones/waste_npcs"]
@@ -107,4 +107,34 @@ test("unavailable local STT offers text fallback", () => {
   mic.optIn(true);
   mic.update(true);
   assert.ok(failed);
+});
+
+test("Xbox focus loss aborts immediately and holding through return never starts the mic", () => {
+  let tick!: FrameRequestCallback;
+  const host = Object.assign(new EventTarget(), {
+    document: { hasFocus: () => true },
+    requestAnimationFrame(fn: FrameRequestCallback) { tick = fn; return 1; },
+    cancelAnimationFrame() {},
+  });
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
+  const pad = { buttons, connected: true, mapping: "standard" } as unknown as Gamepad;
+  const events: string[] = [];
+  const mic = pushToTalk(() => ({ npcId: "sera", distance: 1 }), () => assert.fail(),
+    () => assert.fail(), () => ({
+      start() { events.push("start"); }, stop() { events.push("stop"); }, abort() { events.push("abort"); },
+      onresult: null, onend: null, onerror: null,
+    }));
+  mic.optIn(true);
+  const dispose = bindXbox(mic, () => pad, host as unknown as Window);
+  buttons[4].pressed = buttons[11].pressed = true;
+  tick(1);
+  host.dispatchEvent(new Event("blur"));
+  tick(2);
+  buttons[11].pressed = false;
+  tick(3);
+  buttons[11].pressed = true;
+  tick(4);
+  host.dispatchEvent(new Event("gamepaddisconnected"));
+  dispose();
+  assert.deepEqual(events, ["start", "abort", "start", "abort"]);
 });

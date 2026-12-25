@@ -144,3 +144,37 @@ export function pushToTalk(target: () => Target | undefined,
     },
   };
 }
+
+/** Bind only while the NPC interaction owns input. Keep the host's remap
+ * and proximity voice arbitration outside this module. */
+export function bindXbox(mic: ReturnType<typeof pushToTalk>, pad: () => Gamepad | null,
+                         host: Window = window) {
+  let frame: number;
+  let armed = false;
+  function interrupt() {
+    armed = false;
+    mic.cancel();
+    mic.update(false);
+  }
+  function poll() {
+    const controller = host.document.hasFocus() ? pad() : null;
+    if (!controller?.connected || controller.mapping !== "standard") {
+      if (armed) interrupt();
+    } else {
+      const held = xboxHeld(controller);
+      if (!held) armed = true; // require a fresh press after focus or reconnect
+      if (armed) mic.update(held);
+    }
+    frame = host.requestAnimationFrame(poll);
+  }
+  host.addEventListener("blur", interrupt);
+  host.addEventListener("gamepaddisconnected", interrupt);
+  poll();
+  return () => {
+    host.cancelAnimationFrame(frame);
+    host.removeEventListener("blur", interrupt);
+    host.removeEventListener("gamepaddisconnected", interrupt);
+    interrupt();
+    mic.optIn(false);
+  };
+}

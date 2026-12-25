@@ -2,6 +2,7 @@
 // Used for screen tests and for checking a token change in one place. The game does not start here.
 import { GLYPH_NAMES, Glyph, IconDefs, ItemIcon } from "./icons";
 import { PLAY_ITEMS as ITEM_DEFS } from "../game/data/items";
+import { sheetPadGuide } from "./sheetPadGuide";
 
 const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-text", "--c-text-dim", "--c-accent", "--c-danger", "--c-good", "--c-surface", "--c-line", "--c-focus"];
 const TYPE = ["micro", "caption", "vbar", "small", "body-s", "body", "body-l", "lead", "h4", "h3-s", "h3", "h2", "h1"];
@@ -20,11 +21,13 @@ function Sec({ id, title, children }: { id: string; title: string; children: Rea
 }
 
 export function Sheet() {
+  const padGuide = sheetPadGuide({ sections: true, closes: true });
   return (
     <div className="vm-sheet">
       <IconDefs />
       <h2 className="vm-wordmark">VEYRMARCH</h2>
       <p className="vm-sub">Interface sheet. Every component below uses the tokens in styles.css.</p>
+      {padGuide && <p className="vm-sub">{padGuide}</p>}
 
       <Sec id="colour" title="Colour">
         {COLOURS.map((c) => (

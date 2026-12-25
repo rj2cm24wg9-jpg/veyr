@@ -13,3 +13,9 @@ For local desktop verification open http://127.0.0.1:8181/index.html. The Xbox p
 - Require WebGL 2, WebAssembly, browser storage and canvas focus. Allow the generated inline bootstrap via a matching CSP hash or nonce, same-origin requests and WASM compilation. Check IndexedDB persistence after closing the shell. Do not erase site storage to recover startup.
 - Single-threaded compatibility renderer. No SharedArrayBuffer, pthreads, COOP/COEP requirement or isolation service worker. Do not turn threads on without verifying crossOriginIsolated, COOP same-origin and COEP require-corp or credentialless, all resource policies and WebView2 support.
 - The injected shell bridge provides navigator.getGamepads() and posts ready. Do not add another reader. Check a neutral sample, A, B, Menu, loss/rest, focus return and a fresh press. Verify renderer and input on the actual device. Browser emulation cannot prove Xbox speed or capture unsampled taps.
+
+## Controller checks
+
+D-pad moves the selection, A chooses, Menu opens diagnostics, and A there restores Low. In the quarry use View for first person, X to mine ahead and Y for inventory. Menu then Y shows offline chat. Left and right choose a phrase, A tries to send, B closes. Resume with Menu. Reopen the same origin to verify the stone count after IndexedDB sync.
+
+The chat adapter follows Task A at 6fc9f1b4. It emits method names and argument arrays for a future multiplayer host. No bridge is attached in solo. An authorised online implementation must own consent, trust lists, room updates, voice1 signalling, connection loss and microphone permissions. Never put voice data in save files or diagnostics. No PTT button has been reserved.

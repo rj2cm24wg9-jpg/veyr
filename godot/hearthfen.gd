@@ -15,10 +15,12 @@ var avatar := Node3D.new()
 var dummy := Node3D.new()
 var tanic := Vector3(6,1,6)
 var first := false
-var pitch := 0.22
+var pitch := 0.34
 var swing := 0.0
 var dash := 0.0
 var cooldown := 0.0
+var chat := preload("res://chat.gd").new()
+var chatting := false
 var paused := false
 var bag := false
 var notice := "Approach Tanic or strike the training post"
@@ -118,14 +120,41 @@ func rebuild():
 func update_camera():
 	avatar.visible = not first
 	camera.rotation.x = -pitch
-	camera.position = Vector3(0,1.52,0) + camera.basis.z * (0.0 if first else 3.6)
+	camera.position = Vector3(0,1.52,0) + camera.basis.z * (0.0 if first else 3.6) + Vector3.RIGHT * (0.0 if first else 0.72)
 
 func persist():
-	notice = "Quarry saved" if writable and quarry.save_to(SAVE) else "Save unavailable. Check storage."
+	if not writable or not quarry.save_to(SAVE):
+		notice = "Save unavailable. Check storage."
+	elif OS.has_feature("web") and not OS.is_userfs_persistent():
+		notice = "Session only. Browser storage is unavailable."
+	else:
+		notice = "Quarry saved"
+
+func _exit_tree():
+	chat.leave()
+
+func _notification(what: int):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		chat.leave()
 
 func _unhandled_input(event: InputEvent):
+	if chatting:
+		if event.is_action_pressed("pause") or event.is_action_pressed("dodge"):
+			chatting = false
+		elif event.is_action_pressed("less"):
+			chat.choice = posmod(chat.choice - 1,chat.QUICK.size())
+		elif event.is_action_pressed("more"):
+			chat.choice = (chat.choice + 1) % chat.QUICK.size()
+		elif event.is_action_pressed("talk" if not controls.swapped else "mine"):
+			chat.feedback = "Requested" if chat.send_text(chat.QUICK[chat.choice]) else "Offline • no message sent"
+		return
+	if paused and event.is_action_pressed("bag"):
+		chatting = true
+		chat.hold(false)
+		return
 	if event.is_action_pressed("pause"):
 		paused = not paused
+		chat.hold(false)
 	elif event.is_action_pressed("swap"):
 		controls.configure(controls.deadzone, not controls.swapped)
 	elif event.is_action_pressed("less") or event.is_action_pressed("more"):
@@ -138,7 +167,7 @@ func _unhandled_input(event: InputEvent):
 	elif event.is_action_pressed("bag"):
 		bag = not bag
 	elif event.is_action_pressed("center"):
-		pitch = 0.22
+		pitch = 0.34
 	elif event.is_action_pressed("save"):
 		persist()
 	elif event.is_action_pressed("talk"):
@@ -162,6 +191,7 @@ func _physics_process(dt: float):
 		"X talk    A mine" if controls.swapped else "A talk    X mine",
 		"Bag • mat_stone × %d" % quarry.holes.size() if bag else notice]
 	if paused:
+		hud.text = chat.panel() if chatting else "Paused    •    Menu / Esc resume    •    Y / I chat"
 		return
 	var look := Input.get_vector("left","right","up","down",controls.deadzone)
 	player.rotate_y(-look.x * dt * 2.7)

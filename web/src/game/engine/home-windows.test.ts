@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { BREAKFAST, HALO_ON, TURN_GLSL, armWaking, wakeTurn, waking, NOTICE_TURN, turnGlow, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
+import { BREAKFAST, HALO_ON, TURN_GLSL, armWaking, wakeTurn, waking, NOTICE_TURN, turnGlow, OWN_HOME, noticePaneColor, hearthPuff, homeChimney, homeLightsAt, homePaneColor, homeTurn, homeWindows, smokeTone } from "./home-windows.ts";
 
 /** the seeds of the Hearthfen houses (world/overworld.ts) */
 const HOMES = [1, 2, 3, 4, 5, 6, 8];
@@ -53,6 +53,12 @@ test("a home's chimney thickens as its windows come on, and thins when the lamps
 
 test("other smoke is left alone", () => {
   assert.equal(hearthPuff({}, 1, 0), null);
+});
+
+test("other smoke keeps the grey it had by day, and loses its glow with the light", () => {
+  assert.equal(smokeTone(0), 0x9a928a);
+  const red = (hex: number) => new THREE.Color(hex).r;
+  assert.ok(red(smokeTone(0.6)) < red(smokeTone(0)) && red(smokeTone(1)) < red(smokeTone(0)) * 0.25);
 });
 
 test("your own home is alight before any neighbour has begun", () => {
@@ -133,6 +139,27 @@ test("a home getting up at dawn sends out a full plume that settles", () => {
   waking.value = 0; // every lamp out: the order goes back to evening, the fire is still going
   assert.ok(hearthPuff(chimney, 0, 10 + BREAKFAST / 2)!.size > hearthPuff(chimney, 0, 10 + BREAKFAST)!.size);
   assert.ok(hearthPuff(chimney, 0, 10 + BREAKFAST * 2)!.a < 0.13, "a thin day thread again");
+});
+
+test("smoke from a home never stands as a solid or a glowing column, at any hour", () => {
+  const chimney = {};
+  homeChimney(chimney, 5);
+  waking.value = 0;
+  const day = hearthPuff(chimney, 0, 0)!, dusk = hearthPuff(chimney, 0.55, 0)!, night = hearthPuff(chimney, 1, 0)!;
+  waking.value = 1;
+  hearthPuff(chimney, 1, 0);
+  const up = hearthPuff(chimney, 0, 10)!;
+  waking.value = 0;
+  // a puff leaves every 0.18 s (Game.ts), so about fourteen lie over one another half way up, each at some 60% of its strength
+  const hides = (a: number) => 1 - (1 - a * 0.6) ** 14;
+  for (const [hour, p] of Object.entries({ day, dusk, night, up })) assert.ok(hides(p.a) < 0.9, `${hour}: ${hides(p.a).toFixed(2)} of what is behind it is gone`);
+  // nothing lights a particle, so its colour has to be the hour's own: dim at night, and no paler at dawn than smoke by day
+  const light = (hex: number) => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+  assert.ok(light(night.color) < light(day.color) * 0.25, `night ${light(night.color).toFixed(3)} beside day ${light(day.color).toFixed(3)}`);
+  assert.ok(light(up.color) < light(day.color) * 1.3, `dawn ${light(up.color).toFixed(3)} beside day ${light(day.color).toFixed(3)}`);
+  // the puffs burn out at different heights, so the top of the column frays instead of ending in a dome
+  const lives = [0, 0.18, 0.36, 0.54, 0.72, 0.9].map((t) => hearthPuff(chimney, 1, t)!.life);
+  assert.ok(Math.max(...lives) - Math.min(...lives) > 0.8 && lives.every((l) => l > 3 && l < 6), lives.map((l) => l.toFixed(1)).join(" "));
 });
 
 test("no breakfast plume in the evening or for someone who joins by day", () => {

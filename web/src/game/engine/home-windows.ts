@@ -147,11 +147,14 @@ const ease = (x: number, a: number, b: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-const COLD = new THREE.Color(0x9a928a), DUSK = new THREE.Color(0xc4a096), NIGHT = new THREE.Color(0x645e86), mixed = new THREE.Color();
+const COLD = new THREE.Color(0x9a928a), DUSK = new THREE.Color(0x9c8884), NIGHT = new THREE.Color(0x464858), mixed = new THREE.Color();
+
+/** The grey of any other smoke out of doors (the forge, a camp fire): what it is by day, dimmed as the lamps come on. */
+export const smokeTone = (lamps: number) => mixed.copy(COLD).lerp(NIGHT, ease(lamps, 0.35, 1)).getHex();
 
 /** how long a home's breakfast fire smokes hard after its window goes dark, in seconds */
 export const BREAKFAST = 45;
-const MORNING = new THREE.Color(0xd8cbb8);
+const MORNING = new THREE.Color(0xa69b9c);
 /** when each chimney's home got up, this morning */
 const woke = new WeakMap<object, number>();
 
@@ -166,9 +169,11 @@ function breakfast(at: object, lamps: number, due: number, time: number) {
 /**
  * One puff from a home's chimney, or null for any other smoke (left as it was). The fire is built up
  * just before the windows light and banked again with the lamps at dawn: a thin grey thread by day, then
- * a thicker curl, warm grey at dusk and violet-grey against the night, and a full pale plume when its home
+ * a thicker curl, warm grey at dusk and dim blue-grey against the night, and a fuller, paler plume when its home
  * gets up at dawn. Only the look of the puff changes;
  * the game emits them at the same rate from the same particles, so nothing is added to draw.
+ * Two limits keep it smoke. No light falls on a particle, so the colours are what each hour would leave of it. And
+ * some fourteen puffs lie over one another half way up, so past about 0.24 each the column is a solid balloon.
  */
 export function hearthPuff(at: object, lamps: number, time: number) {
   const turn = chimneys.get(at);
@@ -177,12 +182,14 @@ export function hearthPuff(at: object, lamps: number, time: number) {
   const lit = ease(lamps, Math.max(0, due - 0.12), due + 0.1);
   const sway = time * 1.4 + turn * Math.PI * 2;
   const up = breakfast(at, lamps, due, time);
-  const a = 0.12 + 0.24 * lit - 0.05 * lit * ease(lamps, 0.5, 1);
+  const a = 0.1 + 0.115 * lit - 0.01 * lit * ease(lamps, 0.5, 1);
   return {
     color: mixed.copy(COLD).lerp(DUSK, lit).lerp(NIGHT, lit * ease(lamps, 0.5, 1)).lerp(MORNING, up).getHex(),
-    a: a + (0.44 - a) * up,
+    a: a + (0.23 - a) * up,
+    // about 4.5 s, no two alike: the top of the column frays where puffs of one age would end it in a dome
+    life: 3.24 + 2.52 * (Math.abs(Math.sin(time * 78.233 + turn * 12.9898) * 43758.5453) % 1),
     size: 0.8 + 0.3 * lit + 0.5 * up,
-    grow: 3 + 0.6 * lit + 1.2 * up,
+    grow: 3 + 0.6 * lit + up,
     vx: 0.3 + 0.45 * lit * Math.sin(sway),
     vz: 0.15 + 0.3 * lit * Math.cos(sway),
   };

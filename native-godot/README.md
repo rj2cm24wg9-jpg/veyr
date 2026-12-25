@@ -1,8 +1,9 @@
 # Veyrmarch, native prototype (Godot 4.8)
 
-**Godot is the game's primary engine and Xbox its first target.** `web/` is the fallback, and the reference for ids, words and
-numbers; new work goes here. What plays today: Hearthfen in greybox and its whole first loop (below), a hill that can be dug
-anywhere, a sword fight and the first boss. It stands alone. Nothing here changes the shipping game in `web/`, its saves or its realm.
+**Godot is the primary engine and Xbox is the first target.** New work goes here. The Three.js game in `web/` is the fallback,
+and the reference for ids, words, numbers, art and design. What plays today: Hearthfen in greybox and its whole first loop
+(below), a hill that can be dug anywhere, a sword fight and the first boss. It stands alone. Nothing here changes the shipping
+game in `web/`, its saves or its realm.
 
 ## Run it
 
@@ -14,8 +15,9 @@ godot --path native-godot res://scenes/deep.tscn       # the deep: five layers o
 native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 15 s)
 node native-godot/tools/export_data.mjs                # after a change to items, ores, bosses or bindings in web/src
 node native-godot/tools/export_data.mjs --check        # fails if the shared data is out of date
-godot --path native-godot res://tests/shots.tscn -- /absolute/folder    # pictures; needs a screen or xvfb
+godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
 godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/folder    # the first loop, step by step
+godot --path native-godot res://tests/story/shots/story_shots.tscn -- /absolute/folder    # the villagers and their quests
 ```
 
 Without `run.sh`: `godot --headless --path native-godot --import` once, then
@@ -37,13 +39,19 @@ The shipping game's own layout, read from `web/src/game/`.
 | LB held + X | throw the ember, once Tanic has given it | Q |
 | L3 / R3 | sprint / first or third person | Shift / V |
 | D-pad up / down / left | bag / crafting / journal | I / O / L |
-| Menu | pause, save, begin again | Esc |
+| Menu | pause: save, options, controls, begin again | Esc |
 | View, D-pad right, LB + A, Y, D-pad down | gear, map, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
 
 Options, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
 action that was there takes the old place. Dead zones, camera curve, trigger point and stick swap are there too. In a menu
 A chooses, B goes back and LB / RB turn the page, whatever the layout in play. Prompts show the button or the key, by what
-was touched last. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `PadGlyph.of("interact")`.
+was touched last. Holding the D-pad or a stick in a menu goes on moving. If the controller in use goes away, the game pauses
+and says so. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `PadGlyph.of("interact")`.
+
+## On a television
+
+Text is never under `HudLayout.TEXT` (27 pixels at 1080p), every part of the HUD stays inside the player's safe area, and the
+HUD is put away while a menu is open. `tests/controller/` checks the real nodes at text sizes 80 to 140 % and edges 0 to 10 %.
 
 ## The first loop
 
@@ -60,6 +68,24 @@ Falling wakes the hero in Hearthfen with everything still carried. **Menu, Begin
 the first step, with the ground whole and every foe standing. A journey saved before the loop existed keeps its place: one that
 had already heard the knocks or beaten Cookie counts it as done. Rules: `scripts/play/first_loop.gd`. Played from end to end by
 controller events in `tests/loop/loop_tests.tscn`.
+
+## The village
+
+Eight of Hearthfen's people walk their live rounds. A gold stone over a head is work to offer, an ember one is work that can be
+paid. X hears them out and agrees; walking off does not. Words, steps, levels and pay are the live game's (`data/quests.json`).
+
+| Quest | From | Opens | What it asks | Pays |
+| --- | --- | --- | --- | --- |
+| Smoke and Bees | Old Penn | from the start | 4 fibre | 60 XP, 15 crowns |
+| Copper for Mara | Mara | after Tanic, level 2 | 4 copper from the hill | 110 XP, 30 crowns, 2 bandages |
+| Timber over Stone | Captain Bramble | after Tanic, level 2 | walk to the bridge's timber patch and back | 55 XP, 14 crowns |
+| Where the Hearth Was Lit | Old Mabry | after Tanic, level 2 | find the hearth stone and the shrine | 65 XP, 12 crowns, a bandage |
+| Smoke on Stilts | Edda | after Tanic, level 3 | find the camp, beat 2 goblins | 90 XP, 20 crowns, 2 bandages |
+
+Several can be open at once. The journal chooses which one the card and the mark follow, or the road. Pay that finds no room in
+the pack is kept, saved, and handed over when there is some. Sera's wolves wait for a wolf, and the rest for their places. The
+rules are `scripts/story/quest_book.gd`, the people and talk `story.gd`, the places `quest_places.gd`; Main and Hud only ask.
+Played by controller events in `tests/story/story_tests.tscn`. The people and places are greybox.
 
 ## What is here
 

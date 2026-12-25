@@ -64,6 +64,37 @@ static func merge(parts: Array) -> ArrayMesh:
 	return st.commit()
 
 
+## Several shapes and their colours as one mesh. Each part: [mesh, where, colour as 0xrrggbb]. Drawn with brush().
+static func painted(parts: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	for p: Array in parts:
+		var arrays := (p[0] as PrimitiveMesh).get_mesh_arrays()
+		var tint := PackedColorArray()
+		tint.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		tint.fill(Color.hex((int(p[2]) << 8) | 0xff))
+		arrays[Mesh.ARRAY_COLOR] = tint
+		var one := ArrayMesh.new()
+		one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		st.append_from(one, 0, Transform3D(Basis(), p[1]))
+	return st.commit()
+
+
+## Paint that takes its colour from the mesh.
+static func brush() -> StandardMaterial3D:
+	if not _mats.has("brush"):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.92
+		_mats["brush"] = m
+	return _mats["brush"]
+
+
+## A cut stone, point up and point down.
+static func gem(r: float) -> ArrayMesh:
+	return merge([[tube(0.0, r, r * 1.5, 4), Transform3D(Basis(), Vector3(0, r * 0.75, 0))], [tube(r, 0.0, r * 1.5, 4), Transform3D(Basis(), Vector3(0, -r * 0.75, 0))]])
+
+
 static func put(parent: Node3D, mesh: Mesh, at: Vector3, color: Color, turn := Vector3.ZERO, glow := 0.0) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
 	n.mesh = mesh
@@ -91,6 +122,7 @@ static func house(parent: Node3D, at: Vector3, size: Vector2, turn: float, thatc
 	var h := Node3D.new()
 	h.position = at
 	h.rotation.y = turn
+	Still.mark(h)
 	parent.add_child(h)
 	var wall := 2.5
 	put(h, box(Vector3(size.x, 0.5, size.y)), Vector3(0, 0.25, 0), STONE)
@@ -101,7 +133,7 @@ static func house(parent: Node3D, at: Vector3, size: Vector2, turn: float, thatc
 	var roof := PrismMesh.new()
 	roof.size = Vector3(size.y + 1.2, 2.3, size.x + 0.9)
 	put(h, roof, Vector3(0, wall + 1.1, 0), THATCH if thatch else SOOT, Vector3(0, PI / 2, 0))
-	put(h, box(Vector3(1.0, 1.9, 0.12)), Vector3(0, 0.95, size.y / 2), TIMBER.darkened(0.25))
+	put(h, box(Vector3(1.0, 1.9, 0.12)), Vector3(0, 0.95, size.y / 2 + 0.015), TIMBER.darkened(0.25))
 	for x: float in [-0.3, 0.3]:
 		put(h, box(Vector3(0.75, 0.7, 0.1)), Vector3(x * size.x, 1.5, size.y / 2 - 0.04), AMBER, Vector3.ZERO, 2.6)
 	put(h, box(Vector3(0.7, 2.6, 0.7)), Vector3(size.x * 0.32, wall + 1.6, -0.5), STONE)

@@ -2,7 +2,7 @@ class_name SettingsPage
 extends VBoxContainer
 ## The options, for a stick and two buttons: up and down choose, left and right change, LB and RB turn the page.
 
-const GOLD := Color("c79a45")
+const BRIGHT := Color("e9bd68")
 
 ## How long a row waits for its new button before it gives up.
 const PATIENCE := 6.0
@@ -11,6 +11,8 @@ signal turned
 
 var page := 0
 var _waiting := ""
+## The way the stick has already been taken, until it comes back.
+var _pushed := ""
 
 
 func _ready() -> void:
@@ -36,7 +38,7 @@ func draw_page(focus := 0) -> void:
 	for i in Settings.PAGES.size():
 		var l := Label.new()
 		l.text = Settings.PAGES[i]
-		l.add_theme_color_override("font_color", GOLD if i == page else Color("8f8796"))
+		l.add_theme_color_override("font_color", BRIGHT if i == page else Color("b9b1bf"))
 		tabs.add_child(l)
 	tabs.add_child(PadGlyph.fixed(5, "]"))
 	add_child(tabs)
@@ -59,6 +61,11 @@ func draw_page(focus := 0) -> void:
 	MenuFocus.chain(rows)
 	rows[clampi(focus, 0, rows.size() - 1)].grab_focus()
 	turned.emit()
+
+
+func _process(_dt: float) -> void:
+	if _pushed and not Input.is_action_pressed(_pushed):
+		_pushed = ""
 
 
 func _exit_tree() -> void:
@@ -96,8 +103,16 @@ func _row(id: String) -> Button:
 		(b.get_node("Value") as Label).text = Settings.text(id)
 	b.gui_input.connect(func(e: InputEvent) -> void:
 		for by: int in [-1, 1]:
-			if e.is_action_pressed("ui_left" if by < 0 else "ui_right", true):
-				change.call(by)
+			var way := "ui_left" if by < 0 else "ui_right"
+			if e.is_action_pressed(way, true):
+				# a stick tells every small move of its way across: one push is one step, and holding it is MenuRepeat's
+				# holding on runs through numbers only: a switch or a list of names would spin past what was wanted
+				if e is InputEventAction and not Settings.ALL[id].has("step"):
+					pass
+				elif not e is InputEventJoypadMotion or _pushed != way:
+					change.call(by)
+				if e is InputEventJoypadMotion:
+					_pushed = way
 				b.accept_event())
 	b.pressed.connect(change.bind(1))
 	return b

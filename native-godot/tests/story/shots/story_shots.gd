@@ -9,6 +9,7 @@ var _only: PackedStringArray
 
 func _ready() -> void:
 	Main.saving = false
+	Settings.file = "user://story_shots_settings_%d.json" % OS.get_process_id() # never the player's own
 	Settings.put("show_speed", false)
 	_folder = OS.get_cmdline_user_args()[0]
 	_only = OS.get_cmdline_user_args().slice(1)

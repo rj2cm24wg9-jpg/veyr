@@ -17,6 +17,7 @@ func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0 # as fast as this machine goes
 	SaveGame.folder = SAVES
+	Settings.file = SAVES + "_settings.json" # never the player's own
 	var part := OS.get_cmdline_user_args()
 	await get_tree().process_frame
 	for m: Dictionary in get_script().get_script_method_list():
@@ -32,6 +33,8 @@ func _ready() -> void:
 			print("%s %s (%d)" % ["ok  " if _failed.size() == bad else "FAIL", _now, _checks - had])
 	_clear_saves()
 	DirAccess.remove_absolute(SAVES)
+	Settings.write()
+	DirAccess.remove_absolute(Settings.file)
 	if _checks == 0:
 		_failed.append("no test ran")
 	for f in _failed:

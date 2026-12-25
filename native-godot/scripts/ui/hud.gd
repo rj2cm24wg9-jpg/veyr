@@ -110,6 +110,9 @@ func _ready() -> void:
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_boss_name)
 	top.add_child(_boss)
+	# until there is one: the deep has none, and never says so
+	_boss_name.visible = false
+	_boss.visible = false
 	_banner.visible = false
 	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
 	_banner.add_child(_banner_rows)

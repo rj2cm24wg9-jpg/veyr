@@ -61,13 +61,13 @@ func lit() -> Control:
 func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
+	Settings.file = "user://test_controller_%d.json" % OS.get_process_id()
+	Settings.reset("Screen") # the player's own text size was read as the engine started
+	Settings.read()
+	Settings.changed.emit("buttons")
 	# with no screen the window is square, and everything fits a square
 	await _screen(Vector2i(1920, 1080))
 	ok(get_viewport().get_visible_rect().size.is_equal_approx(Vector2(1280, 720)), "the shape of a television", get_viewport().get_visible_rect())
-	Settings.file = "user://test_controller_%d.json" % OS.get_process_id()
-	Settings.read()
-	Settings.changed.emit("buttons")
-	await frames(2)
 	_layouts()
 	_kept_layouts()
 	_curves()
@@ -543,6 +543,7 @@ func _the_deep_too() -> void:
 	await press(JOY_BUTTON_B)
 	await press(JOY_BUTTON_B)
 	same([d.hud.screen, get_tree().paused, Pad.menu], ["", false, false], "and its menus work the same")
+	ok(not d.hud._boss.is_visible_in_tree(), "no boss bar where there is no boss")
 	d.queue_free()
 	await frames(3)
 

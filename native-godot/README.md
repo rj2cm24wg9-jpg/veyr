@@ -17,6 +17,7 @@ node native-godot/tools/export_data.mjs                # after a change to items
 node native-godot/tools/export_data.mjs --check        # fails if the shared data is out of date
 godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
 godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/folder    # the first loop, step by step
+godot --path native-godot res://tests/story/shots/story_shots.tscn -- /absolute/folder    # the villagers and their quests
 ```
 
 Without `run.sh`: `godot --headless --path native-godot --import` once, then
@@ -68,6 +69,24 @@ Falling wakes the hero in Hearthfen with everything still carried. **Menu, Begin
 the first step, with the ground whole and every foe standing. A journey saved before the loop existed keeps its place: one that
 had already heard the knocks or beaten Cookie counts it as done. Rules: `scripts/play/first_loop.gd`. Played from end to end by
 controller events in `tests/loop/loop_tests.tscn`.
+
+## The village
+
+Eight of Hearthfen's people walk their live rounds. A gold stone over a head is work to offer, an ember one is work that can be
+paid. X hears them out and agrees; walking off does not. Words, steps, levels and pay are the live game's (`data/quests.json`).
+
+| Quest | From | Opens | What it asks | Pays |
+| --- | --- | --- | --- | --- |
+| Smoke and Bees | Old Penn | from the start | 4 fibre | 60 XP, 15 crowns |
+| Copper for Mara | Mara | after Tanic, level 2 | 4 copper from the hill | 110 XP, 30 crowns, 2 bandages |
+| Timber over Stone | Captain Bramble | after Tanic, level 2 | walk to the bridge's timber patch and back | 55 XP, 14 crowns |
+| Where the Hearth Was Lit | Old Mabry | after Tanic, level 2 | find the hearth stone and the shrine | 65 XP, 12 crowns, a bandage |
+| Smoke on Stilts | Edda | after Tanic, level 3 | find the camp, beat 2 goblins | 90 XP, 20 crowns, 2 bandages |
+
+Several can be open at once. The journal chooses which one the card and the mark follow, or the road. Pay that finds no room in
+the pack is kept, saved, and handed over when there is some. Sera's wolves wait for a wolf, and the rest for their places. The
+rules are `scripts/story/quest_book.gd`, the people and talk `story.gd`, the places `quest_places.gd`; Main and Hud only ask.
+Played by controller events in `tests/story/story_tests.tscn`. The people and places are greybox.
 
 ## What is here
 

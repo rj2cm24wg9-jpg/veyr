@@ -112,6 +112,7 @@ func _on_parted(id: int) -> void:
 	if friends.has(id):
 		(friends[id] as Friend).queue_free()
 		friends.erase(id)
+		_ground_under_friends()
 	_purse.erase(id)
 	_mended.erase(id)
 	if not visiting:
@@ -138,6 +139,12 @@ func _drop_friends() -> void:
 	for f: Friend in friends.values():
 		f.queue_free()
 	friends.clear()
+	_ground_under_friends()
+
+
+## The host moves the foes, so the hills must be solid where a friend meets one, however far from the host that is.
+func _ground_under_friends() -> void:
+	main.world.wilds.also.assign(friends.values() if Net.is_host() else [])
 
 
 func _add_friend(id: int) -> void:
@@ -150,6 +157,7 @@ func _add_friend(id: int) -> void:
 	f.struck.connect(_on_struck)
 	friends[id] = f
 	main.add_child(f)
+	_ground_under_friends()
 
 
 func _go_home() -> void:
@@ -187,8 +195,12 @@ func know(f: SliceFoe) -> void:
 		Net.send(&"foe", _paper(f))
 
 
+## It is taken away, and nobody is the better for it.
 func forget(f: SliceFoe) -> void:
-	foes.erase(f.number)
+	if foes.get(f.number) == f:
+		foes.erase(f.number)
+		if not visiting:
+			Net.send(&"gone", f.number)
 
 
 func _on_foe_fell(f: SliceFoe) -> void:
@@ -447,6 +459,12 @@ func _from_host(what: StringName, data: Variant) -> void:
 				var f: SliceFoe = foes[data]
 				foes.erase(data)
 				f.fall()
+		&"gone":
+			if data is int and foes.has(data):
+				var f: SliceFoe = foes[data]
+				foes.erase(data)
+				f.remove_from_group("foes")
+				f.queue_free()
 		&"blow":
 			if _list(data, [TYPE_INT, TYPE_INT, TYPE_VECTOR3]) and main.player.take_hit(maxi(0, data[1]), data[2]) == "parry":
 				Net.send(&"parry", data[0])

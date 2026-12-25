@@ -24,6 +24,7 @@ const LEGEND := 36.0 ## one line of buttons at the foot of a screen
 const CHAT_ABOVE := 120.0
 
 var player: Player
+var story: Story ## null where there is nobody to talk to
 var screen := ""
 ## The screen this one was opened from.
 var came_from := ""
@@ -124,6 +125,9 @@ func _ready() -> void:
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_boss_name)
 	top.add_child(_boss)
+	# until there is one: the deep has none, and never says so
+	_boss_name.visible = false
+	_boss.visible = false
 	_banner.visible = false
 	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
 	_banner.add_child(_banner_rows)
@@ -505,12 +509,34 @@ func open(which: String) -> void:
 			var bell: Dictionary = FirstLoop.data().BELL
 			var note: Dictionary = GameData.table("loops").first_ten.ORDER[0]
 			_text("%s%s" % [bell.name, "   (answered)" if player.progress.marks.has("ember") else ""])
-			_text("“%s”\n%s. %s." % [note.plea, note.who, note.where])
-			_text("Make a Stone Knife: two flint from the creek banks, and wood from the fallen limbs by the forest path.")
-			_text("Pays %d XP, %d crowns and the ember." % [bell.rewards.xp, bell.rewards.crowns])
+			if not player.progress.marks.has("ember"):
+				_text("“%s”\n%s. %s." % [note.plea, note.who, note.where])
+				_text("Make a Stone Knife: two flint from the creek banks, and wood from the fallen limbs by the forest path.")
+				_text("Pays %d XP, %d crowns and the ember." % [bell.rewards.xp, bell.rewards.crowns])
+			if story:
+				var later := 0
+				for n in story.notices():
+					if n.state == "after Tanic's notice":
+						later += 1
+						continue
+					if n.state == "answered":
+						_text("%s   (answered)" % n.name)
+						continue
+					_text("%s%s\n%s" % [n.name, "   (%s)" % n.state if n.state else "", n.about])
+				if later:
+					_text("%d more once Tanic's is answered." % later)
 			_button("Back to the road", resumed.emit)
 		"journal":
-			_title.text = "The Second Bell"
+			_title.text = "Journal"
+			if story and not player.progress.quests.is_empty():
+				_follow_row("", "The road", "Cookie, and what comes after him" if player.progress.marks.has("ember") else "Tanic's notice, and what comes after it")
+				for n in story.notices():
+					if n.state == "taken":
+						_follow_row(n.id, n.name, n.about)
+				for n in story.notices():
+					if n.state == "answered":
+						_text("%s   (answered)" % n.name)
+			_text("The Second Bell")
 			for e in player.progress.journal():
 				_text("%s\n%s" % [e.name, e.text])
 			if player.progress.beats.is_empty():
@@ -563,6 +589,13 @@ func open(which: String) -> void:
 	_was_focus = get_viewport().gui_get_focus_owner()
 	_fit_list()
 	_draw_legend()
+
+
+## A quest in the journal: choosing it puts the card and the mark on it.
+func _follow_row(id: String, name_: String, about: String) -> void:
+	_button("%s%s\n%s" % [name_, "   (following)" if player.progress.follow == id else "", about], func() -> void:
+		story.follow(id)
+		resumed.emit())
 
 
 func _light(row: int) -> void:

@@ -286,7 +286,9 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 		said.emit("The rock here goes no deeper." if mat == DigField.BEDROCK else "Your pick skates off the %s. It wants a better one." % DigField.ORE[mat])
 	var full := false
 	for id: String in r.drops:
-		full = bag.add(id, r.drops[id]) < int(r.drops[id]) or full
+		var n := int(r.drops[id])
+		var got := bag.add(id, mini(n, QuestBook.owed(progress, bag, id)), true)
+		full = got + bag.add(id, n - got) < n or full
 	if full:
 		said.emit("Your pack is full.")
 	mined.emit(r, where)

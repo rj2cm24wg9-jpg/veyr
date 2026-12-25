@@ -73,7 +73,7 @@ func see() -> Dictionary:
 		"rock": hash(main.world.site.field.density), "ground": main.coop.ground, "paused": get_tree().paused, "said": said,
 		"lines": Net.lines, "shown": main.hud._chat.get_children().map(func(c: Node) -> String: return c.get_meta("words")),
 		"group": get_tree().get_nodes_in_group("foes").size(), "screen": main.hud.screen,
-		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home,
+		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home, "camp": main.story.camp.size(),
 	}
 
 
@@ -233,6 +233,11 @@ func bury() -> void:
 
 func die() -> void:
 	main.player.take_hit(100000, main.player.global_position + Vector3.FORWARD)
+
+
+## The goblins' camp on stilts, far out in the hills.
+func camp() -> Vector3:
+	return main.story.places.ground(QuestPlaces.CAMP)
 
 
 func talk() -> void:

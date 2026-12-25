@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameApi } from "../game/Game";
 import { ITEMS } from "../game/data/items";
+import { usePlatform } from "../input/usePad";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
 import { KeyQr } from "./KeyQr";
+import { onlinePadGuide } from "./onlinePadGuide";
 import { onlineStatusLabel } from "./onlineStatusLabel";
 
 /**
@@ -158,6 +160,7 @@ function SaveFile({ realm, setErr }: { realm: Realm; setErr: (s: string) => void
 }
 
 export function Online({ api, back, newCharacter, solo = false }: { api: GameApi; back: () => void; newCharacter: () => void; solo?: boolean }) {
+  const guide = onlinePadGuide(usePlatform());
   const [realm, setRealm] = useState<Realm | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -519,6 +522,8 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
     );
   else body = <>{head("Play", back)}</>;
 
+  const guideLine = guide ? <p className="vm-sub">{guide}</p> : null;
+
   // CHARSELECT-01: the character selection screen. The chosen character stands
   // as a live 3D model on the title scene, right of this panel (the same
   // framing as the creator); drag anywhere but the panel to turn them.
@@ -533,6 +538,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
             </button>
           </div>
           <p className="vm-sub">Choose your hero. Drag them to turn them around.</p>
+          {guideLine}
           {imported > 0 && (
             <p className="vm-note">
               {solo
@@ -613,7 +619,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
 
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel wide vm-online">{body}</div>
+      <div className="vm-panel wide vm-online">{body}{guideLine}</div>
     </div>
   );
 }

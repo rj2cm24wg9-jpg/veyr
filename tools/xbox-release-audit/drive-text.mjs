@@ -49,7 +49,7 @@ export const UPLOADS = [
     source: "README.md",
     file: "0 - Start here.md",
     edit: (t, swapIn) => {
-      t = swapIn(t, " The full form is \"Console result intake\" in\n`release-checklist.md`.", "");
+      t = swapIn(t, " The full form is `install-result-template.md`.", "");
       const at = t.indexOf("## Other guides");
       if (at < 0) throw new Error("README.md: no 'Other guides' heading");
       return t.slice(0, at) + START_TAIL;

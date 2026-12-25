@@ -69,6 +69,7 @@ A box at the top says what is drawing the game.
 
 ## 6. Photograph and send back
 
+- [ ] The version Device Portal shows under **My games & apps** (it should be 0.1.6.0)
 - [ ] The box on the title screen
 - [ ] The box after a minute in Hearthfen (GPU, frames a second, slowest 1%, memory)
 - [ ] Any error message, with its code

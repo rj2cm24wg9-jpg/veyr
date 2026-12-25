@@ -61,8 +61,9 @@ under 90 days left.
 In this order. The tests fail from step 1 until step 3 is done.
 
 1. Add `versions/0.1.N.0.md`, filled in from `version-info-template.md` with hashes from the new build.
-2. In `README.md`, `install-iphone.md` and `update-reinstall.md`, change the version, file names, build commit and
-   certificate thumbprint.
+2. In `README.md`, `install-iphone.md`, `update-reinstall.md` and `troubleshooting.md`, change the version, file
+   names, build commit, certificate thumbprint and expiry date. Replace `drive-upload/post-install-<version>.md` with
+   one for the new version and change its name in `audit.test.mjs`.
 3. Run `node tools/xbox-release-audit/drive-text.mjs`, then the tests.
 4. Upload (above), then run the audit against the new record.
 5. Replace any Drive guide whose text changed (`drive-upload/README.md` has the steps; its old-copy IDs are for the first

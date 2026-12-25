@@ -69,6 +69,7 @@ A box at the top says what is drawing the game.
 
 ## 6. Photograph and send back
 
+- [ ] The version Device Portal shows under **My games & apps** (it should be 0.1.6.0)
 - [ ] The box on the title screen
 - [ ] The box after a minute in Hearthfen (GPU, frames a second, slowest 1%, memory)
 - [ ] Any error message, with its code
@@ -81,8 +82,7 @@ And say, in words:
 - Picture to every edge? Sound? Every controller button? Does **B** ever close the game?
 - Gather something, wait ten seconds, quit fully, start again: is it still there? After restarting the console?
 
-**Never send your player key or the Device Portal password.** The full form is "Console result intake" in
-`release-checklist.md`.
+**Never send your player key or the Device Portal password.** The full form is `install-result-template.md`.
 
 ## Other guides
 

@@ -363,3 +363,38 @@ test("the result template stays in step with the troubleshooting guide", () => {
   for (const file of [form, guide]) assert.ok(file.includes("renderer.json"));
   for (const code of form.match(/0x[0-9A-F]{8}/g) ?? []) assert.ok(guide.includes(code), code);
 });
+
+test("file names, counts, folder names, install order and step references agree across the release docs", () => {
+  const all = readdirSync(new URL("../../Docs/xbox/", import.meta.url), { recursive: true })
+    .map((n) => n.replaceAll("\\", "/")).filter((n) => /\.(md|txt)$/.test(n) && !n.startsWith("versions/"));
+  const record = parseRecord(repo("versions/0.1.6.0.md"));
+  const names = record.files.map((f) => f.name);
+  const deps = names.filter((n) => n.startsWith("Microsoft."));
+  const word = (n) => ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"][n];
+  for (const file of all) {
+    const text = repo(file).replace(/\\_/g, "_");
+    // a package file is either one the record lists or the placeholder for a later version
+    for (const name of text.match(/Microsoft\.[\w.]+?\.appx|Veyrmarch_[\w.]+?_x64\.(msix|cer)/g) ?? [])
+      assert.ok(names.includes(name) || name.includes("0.1.N.0"), `${file}: ${name}`);
+    for (const [, n] of text.matchAll(/\b(\w+)\*{0,2} `?Microsoft\.`? files/g))
+      if (!/^(every|the|several|all)$/i.test(n)) assert.equal(n, word(deps.length), `${file}: ${n} Microsoft files`);
+    assert.doesNotMatch(text, /Ready To Install|Ready-to-Install|Ready for Install|Previous versions/, `${file}: folder name`);
+    for (const path of text.match(/Veyrmarch \/ [^*\n]+?(?=\*\*)/g) ?? [])
+      assert.match(path, /^Veyrmarch \/ Xbox Development \/ (Ready to Install|Guides)$/, `${file}: ${path}`);
+  }
+  // the first-install table lists what the record lists (not the .cer), app first; the failure list has the same order
+  const start = repo("README.md");
+  const rows = [...start.matchAll(/^\| `([^`]+)` \| (step 3, the app|step 3, dependency|reading only) \|/gm)].map((m) => m[1]);
+  assert.deepEqual([...rows].sort(), names.filter((n) => !n.endsWith(".cer")).sort());
+  assert.match(rows[0], /\.msix$/);
+  assert.ok(start.includes(`save these ${word(rows.length)} files`));
+  const listed = [...repo(`drive-upload/${POST_INSTALL}`).matchAll(/^- `([^`]+)`$/gm)].map((m) => m[1]);
+  assert.deepEqual(listed, rows.slice(0, -1));
+  // "step 4" and "steps 3 and 4" point at the sections of the first-install guide that they mean
+  const heading = (n) => new RegExp(`^## ${n}\\. (.*)$`, "m").exec(start)?.[1];
+  assert.match(heading(3), /^Install/);
+  assert.match(heading(4), /Game/);
+  assert.match(heading(6), /send back/);
+  assert.ok(repo("troubleshooting.md").includes("(`README.md`, step 4)"));
+  assert.ok(repo("update-reinstall.md").includes("steps 3 and 4"));
+});

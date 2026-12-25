@@ -26,7 +26,7 @@ This checks the files but cannot see sharing, so it ends **INCOMPLETE**. Then ch
 
 The files cannot be hashed there, so this is a partial check, not a pass:
 
-- [ ] The folder holds the files listed in the version record and `Version info <version>` (the blank template may be
+- [ ] The folder holds the files listed in the version record and `Version info 0.1.6.0.txt` (the blank template may be
       there too), some possibly in a subfolder. Nothing else, and no name twice
 - [ ] Each size matches the record (Drive rounds sizes, so this is approximate)
 
@@ -69,6 +69,7 @@ A subfolder is an entry with `"type": "folder"` (its sharing is checked too), an
 | Record says the run did not succeed, or names another version's package | **FAIL** or refused |
 | A newer or older version's file is in the folder | **FAIL**, saying which way round it is |
 | A new record repeats an older record's package or certificate SHA-256 | **FAIL** (compared with the other files in `versions/`) |
+| The signing certificate has expired, or the record gives no readable date | **FAIL**, or **INCOMPLETE**; under 90 days left is a `note` |
 | `--template <text of the Drive template>` shows missing fields | a `note`; the verdict is unchanged |
 
 Tests: `node --test tools/xbox-release-audit/audit.test.mjs`

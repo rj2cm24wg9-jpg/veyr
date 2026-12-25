@@ -24,6 +24,7 @@ read it, never change it from here.
 | `scripts/rules/` | `Realm`: every rule of the game (bag, craft, loot, quests, bosses, trade), ported from `web/server/schema.sql`. No nodes. |
 | `scripts/hero/`, `foes/`, `bosses/`, `npc/` | Who moves and fights. |
 | `scripts/world/`, `dig/`, `build/` | Zones, sky, weather, water, digging, homestead. |
+| `scripts/input/` | The rules of the controller layout: who may hold which button, repair of a kept layout, stick and trigger curves. |
 | `scripts/ui/` | HUD, menus, prompts, the controller keyboard. |
 | `scripts/audio/`, `net/`, `gfx/` | Sound, co-op and chat, presets and effects. |
 | `tests/` | One file for each area. All headless. |

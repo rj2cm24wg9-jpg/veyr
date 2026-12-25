@@ -23,6 +23,9 @@ const ALL := {
 	"invert_x": {"page": "Controller", "label": "Invert left and right", "default": false},
 	"dead_left": {"page": "Controller", "label": "Left stick dead zone", "default": 15, "min": 0, "max": 40, "step": 1, "unit": "%"},
 	"dead_right": {"page": "Controller", "label": "Right stick dead zone", "default": 12, "min": 0, "max": 40, "step": 1, "unit": "%"},
+	"look_curve": {"page": "Controller", "label": "Camera stick", "default": "even", "of": {"even": "Even", "fine": "Finer near the middle", "finest": "Finest near the middle"}},
+	"trigger_point": {"page": "Controller", "label": "How far to pull a trigger", "default": 35, "min": 10, "max": 90, "step": 5, "unit": "%"},
+	"swap_sticks": {"page": "Controller", "label": "Swap the sticks", "default": false},
 	"vibration": {"page": "Controller", "label": "Vibration", "default": 100, "min": 0, "max": 100, "step": 10, "unit": "%"},
 	"vol_master": {"page": "Sound", "label": "Everything", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
 	"vol_music": {"page": "Sound", "label": "Music", "default": 80, "min": 0, "max": 100, "step": 5, "unit": "%"},
@@ -158,7 +161,8 @@ func read() -> void:
 				_values[id] = v
 	if kept.get("buttons") is Dictionary:
 		for a: String in kept.buttons:
-			buttons[a] = int(kept.buttons[a])
+			if kept.buttons[a] is int or kept.buttons[a] is float:
+				buttons[a] = int(kept.buttons[a])
 
 
 func write() -> void:

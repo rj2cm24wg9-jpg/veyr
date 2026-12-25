@@ -44,6 +44,7 @@ func _ready() -> void:
 	player.mined.connect(_on_mined)
 	player.died.connect(_on_died)
 	Pad.action.connect(_on_action)
+	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
 	hud.saved.connect(func() -> void:
@@ -106,7 +107,7 @@ func _on_action(a: String, down: bool) -> void:
 	if hud.screen != "":
 		if hud.screen == "options" and a == "dodge": # back to where it was opened from
 			hud.open("pause")
-		elif a in ["pause", "dodge", hud.screen]: # Menu, B, or the button that opened it
+		elif a in ["pause", "dodge"] or a == hud.screen and hud.may_close(): # Menu, B, or the button that opened it
 			show_screen("")
 		elif a in ["hotNext", "hotPrevious"]:
 			hud.turn(1 if a == "hotNext" else -1)
@@ -118,6 +119,13 @@ func _on_action(a: String, down: bool) -> void:
 			near.act.call()
 	elif NOT_YET.has(a):
 		hud.say(NOT_YET[a] + " is not in the native prototype yet.")
+
+
+## The controller switched off or ran flat: the game waits.
+func _on_pad_lost() -> void:
+	if hud.screen == "":
+		show_screen("pause")
+	hud.say("The controller is not connected.", 6.0)
 
 
 ## What X would do here.

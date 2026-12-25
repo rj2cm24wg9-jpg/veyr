@@ -4,9 +4,13 @@ extends Node
 ## when it is let go, unless it was used with another button.
 
 signal action(name: String, down: bool)
+## The player picked up the controller, or went to the keyboard: prompts redraw.
+signal device_changed
+## The last controller went away while it was in use.
+signal lost
 
-const SHIFT := 100
-const LB := 4
+const SHIFT := PadLayout.SHIFT
+const LB := PadLayout.LB
 const TAP_SECONDS := 0.45
 
 ## W3C button number (what the shared table uses) -> Godot button. LT (6) and RT (7) are axes.
@@ -18,6 +22,9 @@ const BUTTONS := {
 }
 const TRIGGERS := {6: JOY_AXIS_TRIGGER_LEFT, 7: JOY_AXIS_TRIGGER_RIGHT}
 const NAMES := ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "D-pad up", "D-pad down", "D-pad left", "D-pad right"]
+
+const OPENERS := ["bag", "journal", "map", "craft", "gear"]
+const MOUSE := {"attack": "Left mouse", "block": "Right mouse"}
 
 const STICKS := {
 	"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
@@ -33,7 +40,16 @@ const KEYS := {
 	"build": [KEY_B], "swap": [KEY_R], "journal": [KEY_L], "pause": [KEY_ESCAPE], "hotNext": [KEY_BRACKETRIGHT], "hotPrevious": [KEY_BRACKETLEFT],
 }
 
+## A screen is open: the buttons mean what PadLayout.IN_MENU says, wherever the player has moved them.
+var menu := false
+## The last thing touched was a controller. The first target is an Xbox, so that is what a new game assumes.
+var using_pad := true
+## True only while an action from a D-pad arrow is being told: the same press may also have moved the focus.
+var from_arrow := false
+
+var _codes: Dictionary = {}
 var _by_code: Dictionary = {}
+var _pulled: Dictionary = {}
 var _live: Dictionary = {}
 var _keys_live: Dictionary = {}
 var _held: Dictionary = {}
@@ -50,14 +66,12 @@ func _ready() -> void:
 		if id == "buttons":
 			_bind()
 		elif id.begins_with("dead_"):
-			_dead())
+			_dead()
+		elif id == "swap_sticks":
+			_sticks())
 	for a: String in STICKS:
-		_add(a, Settings.part("dead_left" if a.begins_with("move") else "dead_right"))
-		var e := InputEventJoypadMotion.new()
-		e.device = -1
-		e.axis = STICKS[a][0]
-		e.axis_value = STICKS[a][1]
-		InputMap.action_add_event(a, e)
+		_add(a, 0.15)
+	_sticks()
 	for code: int in BUTTONS:
 		_add(raw(code), 0.5)
 		var b := InputEventJoypadButton.new()
@@ -78,21 +92,36 @@ func _ready() -> void:
 			var e := InputEventKey.new()
 			e.physical_keycode = k
 			InputMap.action_add_event(name_, e)
+	# the engine's own menu keys have no controller button for "choose"
+	var choose := InputEventJoypadButton.new()
+	choose.device = -1
+	choose.button_index = JOY_BUTTON_A
+	InputMap.action_add_event("ui_accept", choose)
 	Input.joy_connection_changed.connect(func(_id: int, connected: bool) -> void:
 		if not connected:
-			release_all())
+			release_all()
+			if using_pad and Input.get_connected_joypads().is_empty():
+				lost.emit())
 
 
 func _process(dt: float) -> void:
 	var codes: Array[int] = []
-	codes.assign(BUTTONS.keys() + TRIGGERS.keys())
+	codes.assign(BUTTONS.keys())
 	for code in codes:
 		if Input.is_action_just_pressed(raw(code)):
 			button(code, true)
 		if Input.is_action_just_released(raw(code)):
 			button(code, false)
+	var point := Settings.part("trigger_point")
+	for code: int in TRIGGERS:
+		var was: bool = _pulled.get(code, false)
+		var now := PadLayout.pulled(was, Input.get_action_raw_strength(raw(code)), point)
+		if now != was:
+			_pulled[code] = now
+			button(code, now)
 	for a: String in KEYS:
-		if STICKS.has(a):
+		# in a menu Space chooses, so it must not also be the dodge that goes back
+		if STICKS.has(a) or menu and a == "dodge":
 			continue
 		if Input.is_action_just_pressed("key_" + a):
 			_keys_live[a] = true
@@ -106,10 +135,26 @@ func _process(dt: float) -> void:
 ## One controller button going down or up, by its W3C number. Tests drive this directly.
 func button(code: int, down: bool) -> void:
 	if _listener.is_valid():
-		if down:
+		# LB alone is only an answer once it is let go: until then it may be the start of LB + a button
+		if code == LB and down:
+			_shift = true
+		elif down or code == LB and _shift:
 			var tell := _listener
-			_listener = Callable()
-			tell.call(code)
+			var with_lb := _shift and code != LB
+			stop_listening()
+			tell.call(SHIFT + code if with_lb else code)
+		return
+	if menu:
+		if down:
+			var said: String = PadLayout.IN_MENU.get(code, "")
+			# the button that opened a screen closes it, except A, which chooses
+			if not said and code != PadLayout.A and _by_code.get(code, "") in OPENERS:
+				said = _by_code[code]
+			if said:
+				from_arrow = code >= 12
+				send(said, true)
+				send(said, false)
+				from_arrow = false
 		return
 	if code == LB:
 		if down:
@@ -158,25 +203,38 @@ func label(a: String) -> String:
 
 
 func code_of(a: String) -> int:
-	return int(Settings.buttons.get(a, GameData.pad[a].code))
+	return int(_codes[a])
 
 
-## The next button pressed goes to `tell` and does nothing else.
+## The key for an action, or "" if the keyboard has none.
+func key_label(a: String) -> String:
+	if MOUSE.has(a):
+		return MOUSE[a]
+	return OS.get_keycode_string(KEYS[a][0]) if KEYS.has(a) else ""
+
+
+## The camera stick after its dead zone and the player's curve.
+func look_stick() -> Vector2:
+	return PadLayout.bend(Input.get_vector("look_left", "look_right", "look_up", "look_down"), Settings.value("look_curve"))
+
+
+## The next button pressed goes to `tell` and does nothing else. With LB held it is told as SHIFT + the button.
 func listen(tell: Callable) -> void:
 	release_all()
 	_listener = tell
 
 
+func stop_listening() -> void:
+	_listener = Callable()
+	_shift = false
+
+
 ## Gives an action a button. Whatever had that button gets the old one, so nothing is ever without.
 func give(a: String, code: int) -> bool:
-	if code in [LB, 8, 9] or code >= SHIFT or not GameData.pad.has(a):
+	var next := PadLayout.trade(GameData.pad, _codes, a, code)
+	if next.is_empty():
 		return false
-	var to := Settings.buttons.duplicate()
-	var other: String = _by_code.get(code, "")
-	if other and other != a:
-		to[other] = code_of(a)
-	to[a] = code
-	Settings.set_buttons(to)
+	Settings.set_buttons(PadLayout.changes(GameData.pad, next))
 	return true
 
 
@@ -190,14 +248,41 @@ func rumble(low: float, high: float, seconds: float) -> void:
 
 func _bind() -> void:
 	release_all()
+	_codes = PadLayout.codes(GameData.pad, Settings.buttons)
 	_by_code.clear()
-	for a: String in GameData.pad:
-		_by_code[code_of(a)] = a
+	for a: String in _codes:
+		_by_code[_codes[a]] = a
+
+
+## Which stick moves and which looks. A dead zone belongs to the stick itself, so it stays with the thumb.
+func _sticks() -> void:
+	for a: String in STICKS:
+		for old in InputMap.action_get_events(a):
+			if old is InputEventJoypadMotion:
+				InputMap.action_erase_event(a, old)
+		var e := InputEventJoypadMotion.new()
+		e.device = -1
+		e.axis = (int(STICKS[a][0]) + 2) % 4 if Settings.value("swap_sticks") else STICKS[a][0]
+		e.axis_value = STICKS[a][1]
+		InputMap.action_add_event(a, e)
+	_dead()
 
 
 func _dead() -> void:
 	for a: String in STICKS:
-		InputMap.action_set_deadzone(a, Settings.part("dead_left" if a.begins_with("move") else "dead_right"))
+		var left: bool = a.begins_with("move") != Settings.value("swap_sticks")
+		InputMap.action_set_deadzone(a, Settings.part("dead_left" if left else "dead_right"))
+
+
+func _input(e: InputEvent) -> void:
+	var pad := using_pad
+	if e is InputEventJoypadButton or e is InputEventJoypadMotion and absf(e.axis_value) > 0.5:
+		pad = true
+	elif e is InputEventKey or e is InputEventMouseButton or e is InputEventMouseMotion and e.relative.length() > 3.0:
+		pad = false
+	if pad != using_pad:
+		using_pad = pad
+		device_changed.emit()
 
 
 static func raw(code: int) -> String:

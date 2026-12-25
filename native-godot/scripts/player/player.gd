@@ -148,7 +148,7 @@ func _physics_process(dt: float) -> void:
 	var live := controls and hp > 0.0
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if live else Vector2.ZERO
 	if live:
-		var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		var turn := Pad.look_stick()
 		var speed_ := LOOK_SPEED * (Settings.part("aim_speed") if blocking else 1.0) * dt
 		look(-turn.x * speed_, -turn.y * speed_ * 0.75)
 	_hold_lock(dt)

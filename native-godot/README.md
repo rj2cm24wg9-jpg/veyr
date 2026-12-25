@@ -36,6 +36,11 @@ The shipping game's own layout, read from `web/src/game/`.
 | Menu | pause, save, begin again | Esc |
 | View, D-pad down / right, LB + X, A, Y, D-pad down | gear, craft, map, ember, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
 
+Options, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
+action that was there takes the old place. Dead zones, camera curve, trigger point and stick swap are there too. In a menu
+A chooses, B goes back and LB / RB turn the page, whatever the layout in play. Prompts show the button or the key, by what
+was touched last. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `PadGlyph.of("interact")`.
+
 ## What is here
 
 | | State |

@@ -4,8 +4,10 @@ extends VBoxContainer
 
 const GOLD := Color("c79a45")
 
-## Buttons that may trade places. The rest (LB itself, Menu, View) stay, so the way out of a menu is never lost.
-const SWAPPABLE := ["attack", "block", "dodge", "interact", "swap", "lock", "sprint", "perspective"]
+## How long a row waits for its new button before it gives up.
+const PATIENCE := 6.0
+
+signal turned
 
 var page := 0
 var _waiting := ""
@@ -30,19 +32,22 @@ func draw_page(focus := 0) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation", 26)
+	tabs.add_child(PadGlyph.fixed(Pad.LB, "["))
 	for i in Settings.PAGES.size():
 		var l := Label.new()
 		l.text = Settings.PAGES[i]
 		l.add_theme_color_override("font_color", GOLD if i == page else Color("8f8796"))
 		tabs.add_child(l)
+	tabs.add_child(PadGlyph.fixed(5, "]"))
 	add_child(tabs)
 	var rows: Array[Button] = []
 	for id: String in Settings.ALL:
 		if Settings.ALL[id].page == Settings.PAGES[page]:
 			rows.append(_row(id))
 	if Settings.PAGES[page] == "Controller":
-		for a: String in SWAPPABLE:
-			rows.append(_button_row(a))
+		for a: String in GameData.pad:
+			if PadLayout.may_move(a, GameData.pad):
+				rows.append(_button_row(a))
 	var back := _plain("Put this page back to normal")
 	back.pressed.connect(func() -> void:
 		Settings.reset(Settings.PAGES[page])
@@ -51,9 +56,15 @@ func draw_page(focus := 0) -> void:
 	for i in rows.size():
 		add_child(rows[i])
 	# the ends meet, so a long list is never far from either
-	rows[0].focus_neighbor_top = rows[-1].get_path()
-	rows[-1].focus_neighbor_bottom = rows[0].get_path()
+	MenuFocus.chain(rows)
 	rows[clampi(focus, 0, rows.size() - 1)].grab_focus()
+	turned.emit()
+
+
+func _exit_tree() -> void:
+	# a page closed while it waits must not take the next press in play
+	if _waiting:
+		Pad.stop_listening()
 
 
 func _plain(words: String) -> Button:
@@ -93,17 +104,31 @@ func _row(id: String) -> Button:
 
 
 func _button_row(a: String) -> Button:
-	var b := _with_value("Button: " + str(GameData.pad[a].get("label", a)), Pad.label(a))
+	var b := _with_value(str(GameData.pad[a].get("label", a)), "")
+	var l := b.get_node("Value") as Label
+	var g := PadGlyph.fixed(Pad.code_of(a), "")
+	g.name = "Glyph"
+	b.add_child(g)
+	g.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE)
+	g.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	g.offset_right = -14
+	g.offset_left = -14 - g.custom_minimum_size.x
 	b.pressed.connect(func() -> void:
 		if _waiting:
 			return
-		(b.get_node("Value") as Label).text = "Press a button"
+		l.text = "Press a button (Menu leaves it)"
+		g.hide()
 		_waiting = a
+		var row := b.get_index() - 1
 		# the press that chose this row has to end first
 		await get_tree().create_timer(0.25, true).timeout
-		if _waiting == a and is_inside_tree():
-			Pad.listen(func(code: int) -> void:
-				if is_inside_tree():
-					Pad.give(a, code)
-					draw_page(b.get_index() - 1)))
+		if not is_instance_valid(b) or _waiting != a or not is_inside_tree():
+			return
+		Pad.listen(func(code: int) -> void:
+			Pad.give(a, code)
+			draw_page(row))
+		await get_tree().create_timer(PATIENCE, true).timeout
+		if is_instance_valid(b) and b.is_inside_tree() and _waiting == a:
+			Pad.stop_listening()
+			draw_page(row))
 	return b

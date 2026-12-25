@@ -1,6 +1,6 @@
 // Starts the error record, and opens it: hold View + Menu on a controller for two seconds, or add ?report=1 to the
 // address. It reads the controller itself and changes nothing in the game's own input (web/src/input).
-import { createLog, type Log } from "./log";
+import { createLog, describe, type Log } from "./log";
 import { reportText, type Facts } from "./report";
 import type { Panel } from "./panel";
 
@@ -86,7 +86,7 @@ function facts(): Facts {
     "heap MB": memory ? `${Math.round(memory.usedJSHeapSize / 1048576)} of ${Math.round(memory.jsHeapSizeLimit / 1048576)}` : undefined,
     network: navigator.onLine ? "online" : "offline",
     controllers: pads().map((p) => `${p.id} [${p.mapping || "no mapping"}]`).join("; ") || "none",
-    game: state.mode ? `${state.mode}, ${state.zone}, ${state.fps} fps` : "not started",
+    game: state.mode ? `${state.mode}, ${state.zone}, ${Math.round(Number(state.fps) * 10) / 10} fps` : "not started",
     online,
   };
 }
@@ -96,6 +96,8 @@ async function open() {
   opening = true;
   try {
     const { showPanel } = await import("./panel");
+    // so that the length of this run is as of now, not the last quarter minute
+    log.alive();
     panel = showPanel(reportText(log.read(), facts()), { stopped, onClose: close });
   } catch (e) {
     log.add("diag", e);
@@ -126,7 +128,7 @@ export function installDiagnostics() {
     console[level] = (...args: unknown[]) => {
       real(...args);
       try {
-        record.add(level, args.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+        record.add(level, args.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : describe(a))).join(" "));
       } catch {
         /* a value that cannot be written down */
       }
@@ -148,10 +150,14 @@ export function installDiagnostics() {
     record.ended(true);
   });
   window.addEventListener("pageshow", () => record.ended((putAway = 0) > 0));
-  document.addEventListener("visibilitychange", () => record.ended(document.hidden));
+  let last = 0;
+  document.addEventListener("visibilitychange", () => {
+    // frames stop while the page is out of sight: the gap on coming back is not a freeze
+    last = 0;
+    record.ended(document.hidden);
+  });
   setInterval(() => !document.hidden && record.alive(), 15_000);
 
-  let last = 0;
   let since = 0;
   let fired = false;
   let was: boolean[] = [];

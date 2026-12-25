@@ -18,12 +18,15 @@ function runLines(run: Run, label: string, running: boolean) {
   return out;
 }
 
+/** These say which app and browser, in version numbers that look like network addresses. */
+const VERSIONS = new Set(["shell", "browser"]);
+
 export function reportText(store: Store, facts: Facts): string {
   const lines = ["Veyrmarch diagnostics"];
-  for (const [k, v] of Object.entries(facts)) if (v !== undefined && v !== null && v !== "") lines.push(`${k}: ${v}`);
-  lines.push(...runLines(store.now, "This run", true));
-  if (store.before) lines.push(...runLines(store.before, "Run before", false));
-  return redact(lines.join("\n"));
+  for (const [k, v] of Object.entries(facts)) if (v !== undefined && v !== null && v !== "") lines.push(redact(`${k}: ${v}`, { ip: !VERSIONS.has(k) }));
+  const runs = runLines(store.now, "This run", true);
+  if (store.before) runs.push(...runLines(store.before, "Run before", false));
+  return [...lines, ...runs.map((l) => redact(l))].join("\n");
 }
 
 /** As much of the report as one code can carry and still be read off a television. Plain ASCII, whole lines. */

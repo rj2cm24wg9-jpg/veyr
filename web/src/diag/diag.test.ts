@@ -57,3 +57,37 @@ test("the code holds whole ASCII lines and fits", () => {
   assert.ok(code.startsWith("Veyrmarch diagnostics\nnote: ?\n"));
   assert.ok(code.endsWith("\n"));
 });
+
+test("network addresses, emails, call descriptions and sign-in headers never reach a report", () => {
+  const sdp = "v=0\r\no=- 46117 2 IN IP4 127.0.0.1\r\na=ice-pwd:s3cretpassw0rd";
+  const s = redact(
+    `peer 192.168.1.24 and 81.2.69.160:54321, fe80::1ff:fe23:4567:890a, 2001:0db8:85a3:0000:0000:8a2e:0370:7334, ::1 ` +
+    `mail a.player+x@example.co.uk Authorization: Bearer abc.def-123 https://x.supabase.co/rest/v1/r?select=name&code=ABC234 {"p_code":"QRS789"} ${JSON.stringify({ sdp })}`,
+  );
+  for (const bad of ["192.168", "81.2.69", "1ff:fe23", "8a2e", "::1", "example.co", "a.player", "abc.def", "ABC234", "select=name", "QRS789", "s3cretpass", "46117"]) assert.ok(!s.includes(bad), `${bad} in ${s}`);
+  assert.ok(!redact(sdp).includes("s3cretpass"));
+});
+
+test("times, places in code, and version numbers are left as they are", () => {
+  for (const ok of ["1:05", "12:34:56", "2026-12-25T13:56:50.890Z", "at frame (/assets/Game-abc.js:1:2)", "Error::stack", "screen: 1920x1080 at 1.5"]) assert.equal(redact(ok), ok);
+  const text = reportText(createLog(memory()).read(), { shell: "0.1.6.0 on Xbox Series X", browser: "Chrome/130.0.0.0 Edg/130.0.0.0", network: "online 10.0.0.7" });
+  assert.match(text, /shell: 0\.1\.6\.0 on Xbox Series X/);
+  assert.match(text, /browser: Chrome\/130\.0\.0\.0 Edg\/130\.0\.0\.0/);
+  assert.doesNotMatch(text, /10\.0\.0\.7/);
+});
+
+test("what an object holds is never written down", () => {
+  assert.equal(describe({ name: "PostgrestError", message: "refused", code: "28000", details: "Key (name)=(Wren)" }), "PostgrestError refused code 28000");
+  assert.equal(describe({ c: "abc", ev: [{ t: "say", text: "meet at mine" }] }), "[object: c, ev]");
+  assert.equal(describe([{ name: "Wren" }]), "[list of 1]");
+  assert.equal(describe(null), "null");
+  const log = createLog(memory());
+  log.add("promise", { payload: "meet at mine" });
+  assert.ok(!reportText(log.read(), {}).includes("meet at mine"));
+});
+
+test("a freeze is in the run before even if nothing was written after it", () => {
+  const store = memory();
+  createLog(store, () => 0).stall(9000);
+  assert.match(reportText(createLog(store).read(), {}), /Run before: .*1 stalls \(worst 9000 ms\)/);
+});

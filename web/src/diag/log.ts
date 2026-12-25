@@ -20,16 +20,31 @@ export const MAX_MSG = 300;
 
 const newRun = (at: number): Run => ({ started: at, alive: at, ended: false, entries: [], dropped: 0, stalls: 0, worstStall: 0 });
 
-/** A report gets photographed and passed on, so anything that opens a character or a world is taken out. */
-export function redact(text: string): string {
-  return text
+/**
+ * A report gets photographed and passed on, so anything that opens a character or a world, or says who or where the
+ * player is, is taken out. `ip: false` is for the facts that hold version numbers, which look like addresses.
+ */
+export function redact(text: string, { ip = true } = {}): string {
+  let out = text
+    // a call's description, raw or written as JSON: addresses, ports and passwords all through it
+    .replace(/\bv=0(?:\\r\\n|\r?\n)o=[\s\S]*/g, "[sdp]")
+    .replace(/(https?:\/\/[^\s?#"']+)[?#][^\s"']*/g, "$1?[hidden]")
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]")
+    .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]+/g, "$1 [hidden]")
     .replace(/VM1\.[0-9a-f.-]+/gi, "VM1.[key]")
     .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[token]")
     .replace(/sb_(publishable|secret)_[\w-]+/g, "[apikey]")
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[id]")
     .replace(/\b[0-9a-f]{32,}\b/gi, "[hex]")
     .replace(/\b((?:join|key|apikey|api_key|token|access_token|refresh_token|secret|p_secret|password)=)[^&#\s"']+/gi, "$1[hidden]")
-    .replace(/(["'](?:p_secret|secret|apikey|access_token)["']\s*:\s*["'])[^"']*/gi, "$1[hidden]");
+    .replace(/(["'](?:p_secret|secret|apikey|access_token|refresh_token|token|password|p_code|join_code|join)["']\s*:\s*["'])[^"']*/gi, "$1[hidden]");
+  if (ip)
+    out = out
+      .replace(/(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.]*\d)/g, "[ip]")
+      // written out in full, or shortened with "::"; a time of day has too few parts to match
+      .replace(/(?<![\w:])(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}(?![\w:])/gi, "[ip]")
+      .replace(/(?<![\w:])(?=[0-9a-f:]*[0-9a-f])(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?![\w:])/gi, "[ip]");
+  return out;
 }
 
 /** One line for whatever was thrown or logged. */
@@ -38,11 +53,16 @@ export function describe(x: unknown): string {
     const where = x.stack?.split("\n").find((l) => /^\s*at |@/.test(l))?.trim() ?? "";
     return `${x.name}: ${x.message}${where ? ` | ${where.replace(/https?:\/\/[^/\s)]+/g, "")}` : ""}`;
   }
-  if (typeof x === "string") return x;
+  if (typeof x !== "object" || x === null) return String(x);
+  // never what an object holds: it may be a row from the save or a message from another player
   try {
-    return JSON.stringify(x) ?? String(x);
+    if (Array.isArray(x)) return `[list of ${x.length}]`;
+    const { name, message, code, status } = x as { name?: unknown; message?: unknown; code?: unknown; status?: unknown };
+    const plain = (v: unknown) => typeof v === "string" || typeof v === "number";
+    const said = [plain(name) && name, plain(message) && message, plain(code) && `code ${code}`, plain(status) && `status ${status}`].filter(Boolean);
+    return said.length ? said.join(" ") : `[object: ${Object.keys(x).slice(0, 8).join(", ")}]`;
   } catch {
-    return String(x);
+    return "[object]";
   }
 }
 
@@ -103,6 +123,8 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
     stall(ms) {
       now.stalls++;
       now.worstStall = Math.max(now.worstStall, Math.round(ms));
+      // kept at once: a freeze is often what comes before the app is closed
+      save();
     },
     alive: save,
     ended(yes) {

@@ -85,7 +85,9 @@ func enter(zone: String) -> void:
 					break
 		add_child(v)
 		villagers.append(v)
-		var o := Interact.make(v.position, func() -> String: return "" if v.indoors or panel.open else "Talk to %s" % n.name, talk.talk_to.bind(v), 2.4)
+		# made once: the prompt is asked for every frame
+		var words := "Talk to %s" % n.name
+		var o := Interact.make(v.position, func() -> String: return "" if v.indoors or panel.open else words, talk.talk_to.bind(v), 2.4)
 		o.node = v
 		o.owner = v
 		o.rank = 1

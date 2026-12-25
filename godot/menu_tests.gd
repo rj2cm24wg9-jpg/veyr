@@ -63,5 +63,13 @@ func run():
 	game.paused = false
 	game.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	check(game.paused and not game.chat.online,"focus loss interrupts gameplay")
+	var back := InputEventAction.new()
+	back.action = "view"
+	back.pressed = true
+	game._unhandled_input(back)
+	for i in 4:
+		await process_frame
+	check(current_scene.name == "Startup" and current_scene.profile == 0,"pause to Safe Startup")
+	check(root.find_children("*","Node3D",true,false).is_empty(),"previous quarry unloaded")
 	print(checks-failures,"/",checks," startup checks passed")
 	quit(1 if failures else 0)

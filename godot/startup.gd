@@ -121,7 +121,8 @@ func _draw():
 		line_at(gpu.left(94) if gpu else "No adapter information",330,18)
 		line_at("%s    •    %s    •    %d controllers" % [OS.get_name(),RenderingServer.get_current_rendering_method(),Input.get_connected_joypads().size()],380,21)
 		line_at("%s    •    %d%% 3D scale    •    %d FPS cap" % [Display.PROFILES[profile],roundi(Display.SCALES[profile]*100),Engine.max_fps],425,22)
-		line_at(error if error else "Recovery changes graphics only. Your save stays intact.",492,20)
+		line_at("Storage: local persistence available" if OS.is_userfs_persistent() else "Storage: session only",466,18,GOLD)
+		line_at(error if error else "Recovery changes graphics only. Your save stays intact.",510,20)
 		line_at("A  Restore Low       B  Back",616,23,GOLD)
 		return
 	var labels := ["Enter the quarry","Graphics     ‹  %s  ›" % Display.PROFILES[profile],"Diagnostics & recovery"]

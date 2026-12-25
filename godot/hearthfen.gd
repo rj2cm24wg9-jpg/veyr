@@ -175,6 +175,10 @@ func _unhandled_input(event: InputEvent):
 		Display.apply(get_viewport(),0)
 		pause_reason = "Low restored"
 		return
+	if paused and event.is_action_pressed("view"):
+		# Mining commits immediately. Never overwrite a damaged save on exit.
+		get_tree().change_scene_to_file("res://startup.tscn")
+		return
 	if paused and event.is_action_pressed("bag"):
 		chatting = true
 		chat.hold(false)
@@ -225,7 +229,7 @@ func _physics_process(dt: float):
 		"X talk    A mine" if controls.swapped else "A talk    X mine",
 		"Bag • mat_stone × %d" % quarry.holes.size() if bag else notice]
 	if paused:
-		hud.text = chat.panel() if chatting else "Paused    %s\nMenu / Esc resume    •    Y / I chat    •    X / F restore Low" % pause_reason
+		hud.text = chat.panel() if chatting else "Paused    %s\nMenu / Esc resume    •    Y / I chat    •    X / F restore Low    •    View / V title" % pause_reason
 		return
 	var look := Input.get_vector("left","right","up","down",controls.deadzone)
 	player.rotate_y(-look.x * dt * 2.7)

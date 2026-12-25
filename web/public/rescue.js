@@ -1,5 +1,6 @@
 // Emergency diagnostics and recovery. A plain script that runs before the game's own code, so that it still answers when
-// the game is slow, stuck or never starts. Open it: hold View + Menu on a controller for two seconds, or add ?rescue=1.
+// the game is slow, stuck or never starts. Open it: hold LB + RB + View on a controller for two seconds, or add ?rescue=1.
+// Not View + Menu, which the multiplayer panel (src/diag) takes, nor both sticks, which the Xbox shell takes.
 // It never deletes a save or a sign-in: it clears downloaded files and graphics choices, nothing else.
 (function () {
   "use strict";
@@ -8,7 +9,7 @@
   var GFX = ["veyrmarch.quality", "veyrmarch.preset", "veyrmarch.gfx"];
   var NOTE = "veyrmarch.rescue";
   var HOLD = 2000, STUCK = 90000;
-  var VIEW = 8, MENU = 9, A = 0, B = 1, UP = 12, DOWN = 13;
+  var LB = 4, RB = 5, VIEW = 8, MENU = 9, A = 0, B = 1, UP = 12, DOWN = 13;
   var NAMES = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "Up", "Down", "Left", "Right", "Guide"];
 
   var born = Date.now();
@@ -110,12 +111,20 @@
   watch("resource", function (r) { loaded++; bytes += r.encodedBodySize || r.transferSize || 0; });
   watch("longtask", function (t) { blocked += t.duration; });
 
-  // the controller as the game sees it (the Xbox shell has already put its own in place); hidden from the game while open
+  // the controller as the game sees it (the Xbox shell has already put its own in place). While the screen is up, and
+  // until every button is let go afterwards, the game is shown a controller nobody is touching: not a missing one.
   var pads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : function () { return []; };
-  var open = false, box = null, chosen = 0, message = "";
+  var open = false, muted = false, box = null, chosen = 0, message = "";
   try {
-    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: function () { return open ? [] : pads(); } });
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: function () { return muted ? Array.prototype.map.call(pads(), idle) : pads(); } });
   } catch (e) { /* the game keeps its controller while the screen is up */ }
+  function idle(p) {
+    return p && {
+      id: p.id, index: p.index, connected: p.connected, mapping: p.mapping, timestamp: p.timestamp, vibrationActuator: p.vibrationActuator,
+      axes: Array.prototype.map.call(p.axes, function () { return 0; }),
+      buttons: Array.prototype.map.call(p.buttons, function () { return { pressed: false, touched: false, value: 0 }; }),
+    };
+  }
   function connected() {
     try { return Array.prototype.filter.call(pads(), function (p) { return p && p.connected; }); } catch (e) { return []; }
   }
@@ -220,7 +229,7 @@
     if (message) box.appendChild(el("div", message, "color:#d9a860"));
     box.appendChild(el("pre", report(), "white-space:pre-wrap;font:inherit;margin:1.5vh 0 0"));
   }
-  function show() { open = true; message = ""; chosen = 0; draw(); }
+  function show() { open = muted = true; message = ""; chosen = 0; draw(); }
   function close() {
     open = false;
     if (box) box.remove();
@@ -247,7 +256,7 @@
     var age = Math.round((Date.now() - stageAt) / 1000), v = speed();
     var ready = stage === "main menu" || stage === "in the world" || stage === "choosing a character" || stage === "in a menu";
     var slow = v.fps > 0 && v.fps < 12;
-    corner(console_ && ((!ready && age >= 8) || slow) ? stage + " · " + age + " s · " + v.fps + " fps · hold View + Menu for help" : "");
+    corner(console_ && ((!ready && age >= 8) || slow) ? stage + " · " + age + " s · " + v.fps + " fps · hold LB + RB + View for help" : "");
     if (console_ && !ready && !offered && Date.now() - stageAt > STUCK) { offered = true; show(); }
   }
 
@@ -258,7 +267,8 @@
     last = t;
     var all = connected();
     var held = function (i) { return all.some(function (p) { return p.buttons[i] && p.buttons[i].pressed; }); };
-    if (held(VIEW) && held(MENU)) {
+    if (muted && !open && !all.some(function (p) { return p.buttons.some(function (b) { return b.pressed; }); })) muted = false;
+    if (held(LB) && held(RB) && held(VIEW) && !held(MENU)) {
       since = since || t;
       if (!fired && t - since >= HOLD) { fired = true; if (open) close(); else show(); }
     } else { since = 0; fired = false; }

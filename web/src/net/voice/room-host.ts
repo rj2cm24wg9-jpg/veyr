@@ -44,6 +44,9 @@ export function privateRoom<H extends object>(world: string, binding: Binding<H>
     send: (payload: string) => void;
   };
   const sockets = new Map<string, Socket>();
+  // A delayed packet must never be delivered to a replacement socket. Connection
+  // IDs are single-use while any sender from this room can still be connected.
+  const retired = new Set<string>();
   const handles = new WeakSet<H>();
 
   function resolve(s: Socket, now: number) {
@@ -57,6 +60,8 @@ export function privateRoom<H extends object>(world: string, binding: Binding<H>
   function end(s: Socket) {
     if (sockets.get(s.cid) !== s) return;
     sockets.delete(s.cid);
+    if (sockets.size) retired.add(s.cid);
+    else retired.clear();
     try { s.send('{"k":"end1"}'); } catch { /* already offline */ }
   }
   function write(s: Socket, data: unknown) {
@@ -94,7 +99,7 @@ export function privateRoom<H extends object>(world: string, binding: Binding<H>
 
   function attach(handle: H, send: Socket["send"]) {
     const p = binding.resolve(handle);
-    if (!p || !p.cid || p.world !== world || !(p.expires > clock()) ||
+    if (!p || typeof p.cid !== "string" || !/^[a-zA-Z0-9_-]{1,96}$/.test(p.cid) || retired.has(p.cid) || p.world !== world || !(p.expires > clock()) ||
         handles.has(handle) || sockets.has(p.cid) || sockets.size >= 64)
       throw new Error("Unavailable communications session");
     const s: Socket = { handle, cid:p.cid, seq:0, consume:limits(), send };

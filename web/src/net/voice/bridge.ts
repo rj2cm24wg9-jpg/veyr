@@ -62,8 +62,8 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
   }
   function reset() {
     last = -Infinity;
-    // Cancel a pending permission request too. A late grant must stop its tracks.
-    if (voice.snapshot().status === "requesting") voice.leave();
+    // A lease loss must release live hardware as well as pending prompts.
+    if (["ready","requesting","listening"].includes(voice.snapshot().status)) voice.leave();
     else {
       voice.setMode("mute");
       voice.silence();

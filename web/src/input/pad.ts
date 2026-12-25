@@ -158,41 +158,74 @@ export type PadFrame = {
   down: ReadonlySet<number>;
   pressed: number[];
   released: number[];
+  /** what was let go went with the controller or the screen, not by the player's hand */
+  cut?: boolean;
   /** a menu took this frame's buttons: play must not act on them as well */
   used: boolean;
 };
 export type PadLike = Pick<Gamepad, "index" | "connected"> & { axes: readonly number[]; buttons: readonly { pressed: boolean; value: number }[] };
 
+/** Pressed, given that it was (or was not) before. */
+function isDown(b: PadLike["buttons"][number], i: number, was: boolean) {
+  // a trigger goes by how far it is pulled, never by "pressed", which the app and browsers set at a touch; and it
+  // is let go a little lower than it is pressed, so a pull held about the line is one press
+  return i === 6 || i === 7 ? b.value > (was ? 0.25 : 0.35) : b.pressed || b.value > 0.35;
+}
+
 export class PadReader {
   private down = new Set<number>();
   private index = -1;
+  /** every controller seen so far, and whether it was there at the last look */
+  private seen = new Map<number, boolean>();
+  /** held since before the controller or the screen came back: nothing until let go and pressed again */
+  private waiting = new Map<number, Set<number>>();
+  private away = false;
+
+  /** The window lost the screen: what is held is let go, and waits like a button held through a reconnection. */
+  rest() { this.away = true; }
+
+  private settle(live: PadLike[]) {
+    const gone = this.seen.size > 0 && ![...this.seen.values()].some(Boolean);
+    for (const p of live) {
+      const back = this.away || gone || this.seen.get(p.index) === false;
+      const old = this.waiting.get(p.index);
+      this.waiting.set(p.index, new Set(p.buttons.flatMap((b, i) => ((back || old?.has(i)) && isDown(b, i, !!old?.has(i)) ? [i] : []))));
+    }
+    for (const i of this.seen.keys()) this.seen.set(i, false);
+    for (const p of live) this.seen.set(p.index, true);
+  }
 
   private busy(p: PadLike) {
     return p.buttons.some((b) => b.pressed || b.value > 0.5) || p.axes.slice(0, 4).some((a) => Math.abs(a) > 0.5);
   }
 
-  read(pads: readonly (PadLike | null)[], s: Pick<PadSettings, "deadLeft" | "deadRight">, tapped?: (pad: PadLike) => readonly number[]): PadFrame {
+  read(pads: readonly (PadLike | null)[], s: Pick<PadSettings, "deadLeft" | "deadRight">, tapped?: (pad: PadLike) => readonly number[], stale?: (pad: PadLike) => ReadonlySet<number>): PadFrame {
     const live = pads.filter((p): p is PadLike => !!p && p.connected && p.buttons.length >= 10);
+    this.settle(live);
+    const cut = this.away || (this.index >= 0 && !live.some((p) => p.index === this.index));
+    this.away = false;
     let pad = live.find((p) => p.index === this.index) ?? null;
     // with several controllers, the one being used leads; it is not taken away while its own buttons are down
     if (!pad || !this.busy(pad)) pad = live.find((p) => p !== pad && this.busy(p)) ?? pad ?? live[0] ?? null;
     const lost = !pad && this.index >= 0;
     this.index = pad?.index ?? -1;
     const next = new Set<number>();
+    const taps = (pad && tapped?.(pad)) ?? [];
+    const waiting = pad && this.waiting.get(pad.index);
+    // the app saw it let go and pressed again between two looks
+    for (const b of taps) waiting?.delete(b);
+    const held = pad && stale?.(pad);
     pad?.buttons.forEach((b, i) => {
-      if (i >= PAD_NAMES.length) return;
-      // a trigger goes by how far it is pulled, never by "pressed", which the app and browsers set at a touch; and it
-      // is let go a little lower than it is pressed, so a pull held about the line is one press
-      if (i === 6 || i === 7 ? b.value > (this.down.has(i) ? 0.25 : 0.35) : b.pressed || b.value > 0.35) next.add(i);
+      if (i < PAD_NAMES.length && !waiting?.has(i) && !held?.has(i) && isDown(b, i, this.down.has(i))) next.add(i);
     });
     // a press that came and went since the last look counts for this one
-    if (pad && tapped) for (const b of tapped(pad)) next.add(b);
+    for (const b of taps) next.add(b);
     const pressed = [...next].filter((b) => !this.down.has(b));
     const released = [...this.down].filter((b) => !next.has(b));
     this.down = next;
     const [lx, ly] = pad ? stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0, s.deadLeft) : [0, 0];
     const [rx, ry] = pad ? stick(pad.axes[2] ?? 0, pad.axes[3] ?? 0, s.deadRight) : [0, 0];
-    return { on: !!pad, lost, lx, ly, rx, ry, down: next, pressed, released, used: false };
+    return { on: !!pad, lost, lx, ly, rx, ry, down: next, pressed, released, cut, used: false };
   }
 }
 
@@ -225,7 +258,7 @@ export class PadLayers {
   private chord = false;
   private held = 0;
 
-  events(f: Pick<PadFrame, "down" | "pressed" | "released">, dt: number, over: PadOverrides = overrides): PadEvent[] {
+  events(f: Pick<PadFrame, "down" | "pressed" | "released" | "cut">, dt: number, over: PadOverrides = overrides): PadEvent[] {
     const out: PadEvent[] = [];
     const shift = f.down.has(LB);
     if (f.pressed.includes(LB)) {
@@ -245,7 +278,7 @@ export class PadLayers {
     for (const b of f.released) {
       if (b === LB) {
         const tap = padActionFor(LB, over);
-        if (tap && !this.chord && this.held < 0.45) out.push({ action: tap, down: true }, { action: tap, down: false });
+        if (tap && !f.cut && !this.chord && this.held < 0.45) out.push({ action: tap, down: true }, { action: tap, down: false });
         continue;
       }
       const action = this.live.get(b);
@@ -268,9 +301,17 @@ const reader = new PadReader();
 const taps = new ShellTaps();
 // only the Xbox app has this; in a browser nothing is listened for
 (globalThis as { chrome?: { webview?: { addEventListener?: (type: "message", on: (e: { data: unknown }) => void) => void } } })
-  .chrome?.webview?.addEventListener?.("message", (e) => taps.hear(e.data));
+  .chrome?.webview?.addEventListener?.("message", (e) => {
+    taps.hear(e.data);
+    const t = (e.data as { t?: string } | null)?.t;
+    if (t === "rest" || t === "suspend") reader.rest();
+  });
+(globalThis as { addEventListener?: typeof addEventListener }).addEventListener?.("blur", () => { taps.rest(); reader.rest(); });
 /** Only the app's own controller: the browser's copy of the same one is sampled as it always was. */
-const tapped = (p: PadLike) => ((p as { id?: string }).id?.includes("Veyrmarch shell") ? taps.take(p.index) : []);
+const isApp = (p: PadLike) => !!(p as { id?: string }).id?.includes("Veyrmarch shell");
+const tapped = (p: PadLike) => (isApp(p) ? taps.take(p.index) : []);
+const none: ReadonlySet<number> = new Set();
+const stale = (p: PadLike) => (isApp(p) ? taps.stale(p.index) : none);
 let frame: PadFrame = { on: false, lost: false, lx: 0, ly: 0, rx: 0, ry: 0, down: new Set(), pressed: [], released: [], used: false };
 export function pollPad(): PadFrame {
   let pads: readonly (Gamepad | null)[] = [];
@@ -279,7 +320,7 @@ export function pollPad(): PadFrame {
   } catch {
     /* a page may be refused the gamepad by its host */
   }
-  frame = reader.read(pads, settings, tapped);
+  frame = reader.read(pads, settings, tapped, stale);
   return frame;
 }
 export const padFrame = () => frame;

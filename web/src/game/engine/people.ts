@@ -31,6 +31,8 @@ type Part = {
   index: ArrayLike<number>;
   worn: Map<string, Attr>;
   cuts: Map<string, THREE.BufferAttribute>;
+  /** of a body: how much of the hair's shade its scalp has at each point */
+  shade?: Float32Array;
 };
 type Body = { frame: Frame; body: Part; hair: Part };
 
@@ -114,6 +116,19 @@ export const tried = (look: Partial<Look>, code: string, light: boolean) => Prom
 export const soFar = (look: Partial<Look>, code: string, light: boolean) => (arrived.has(files(look, "-----", light)[0]) ? [...code].map((l) => (SUITS[l] && !arrived.has(file("armour", SUITS[l].id, light)) ? "-" : l)).join("") : null);
 const meshes = (scene: THREE.Object3D) => { const out = new Map<string, THREE.Mesh>(); scene.traverse((o) => (o as THREE.Mesh).isMesh && out.set(o.name, o as THREE.Mesh)); return out; };
 
+/** None of the hair's shade along the edge of the scalp, all of it 12 mm further in: under a hood or a helm that edge is all there is to see of the hair. */
+export function hairline({ position: at, section: s }: Pick<Part, "position" | "section">, unit: number) {
+  const place = (i: number) => `${at[i * 4]},${at[i * 4 + 1]},${at[i * 4 + 2]}`, skin = new Set<string>(), rim: number[] = [], out = new Float32Array(s.length);
+  s.forEach((n, i) => (n === BODY.face || n === BODY.neck) && skin.add(place(i)));
+  s.forEach((n, i) => n === BODY.scalp && skin.has(place(i)) && rim.push(i));
+  s.forEach((n, i) => {
+    if (n !== BODY.scalp) return;
+    const near = rim.reduce((d, j) => Math.min(d, Math.hypot(at[i * 4] - at[j * 4], at[i * 4 + 1] - at[j * 4 + 1], at[i * 4 + 2] - at[j * 4 + 2])), Infinity);
+    out[i] = THREE.MathUtils.smoothstep(near * unit, 0, 0.012);
+  });
+  return out;
+}
+
 const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", id, light), (scene) => {
   const m = meshes(scene), skinned = m.get("body") as THREE.SkinnedMesh, body = part(skinned, "body"), hair = part(m.get("hair")!, "hair"), { bones, boneInverses } = skinned.skeleton;
   const at = boneInverses.map((i) => new THREE.Vector3(-i.elements[12], -i.elements[13], -i.elements[14]));
@@ -126,6 +141,7 @@ const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", i
     if (body.section[i] === BODY.foot && y < 0.02) { back = Math.min(back, z); front = Math.max(front, z); }
     if (body.section[i] === BODY.scalp) top = Math.max(top, y);
   }
+  body.shade = hairline(body, unit);
   const foot = at[names.indexOf("LeftFoot")], toe = at[names.indexOf("LeftToeBase")];
   return { frame: { names, parent, at, inverses: boneInverses, height: top, heel: foot.z - back, toe: front - toe.z }, body, hair };
 });
@@ -291,8 +307,8 @@ export function tints(look: Partial<Look>): Record<number, THREE.Color> {
   };
 }
 function paint(p: Part, colours: Record<number, THREE.Color>) {
-  const out = new Float32Array(p.section.length * 3).fill(1);
-  p.section.forEach((s, i) => colours[s]?.toArray(out, i * 3));
+  const out = new Float32Array(p.section.length * 3).fill(1), c = new THREE.Color();
+  p.section.forEach((s, i) => (p.shade && s === BODY.scalp ? c.lerpColors(colours[BODY.face], colours[s], p.shade[i]) : colours[s])?.toArray(out, i * 3));
   return new THREE.BufferAttribute(out, 3);
 }
 

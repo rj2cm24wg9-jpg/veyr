@@ -97,10 +97,18 @@ def fit(sid, spec, D, figures):
         F, _, P, UV = split(F, P[:, ax] - v, np.ones(len(F), bool), P, UV); c = P[F].mean(1); F = F[~((c >= lo) & (c <= hi)).all(1)]; w = weld(P); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); k = w[e]; key = np.sort(k, 1) @ [len(P), 1]; _, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
         rim = e[(cnt[inv.ravel()] == 1) & (np.abs(P[e][..., ax] - v) < 1e-4).all(1)]
         if len(rim): P = np.concatenate([P, P[rim].mean((0, 1))[None]]); UV = np.concatenate([UV, UV[rim[0]].mean(0)[None]]); F = np.concatenate([F, np.stack([rim[:, 1], rim[:, 0], np.full(len(rim), len(P) - 1)], 1)])
-    def toned(tests):   # faces by colour: `chroma` is red over blue, `hue` 0 red, .5 brown, 1 yellow, `green` over the other two, `light` the least green
+    if spec.get("soles"):   # boots sawn off a plinth are open below: each loop of that edge is closed over its middle, in one colour of the boot
+        w = weld(P); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); _, inv, cnt = np.unique(np.sort(w[e], 1) @ [len(P), 1], return_inverse=True, return_counts=True)
+        rim = e[(cnt[inv.ravel()] == 1) & (np.abs(P[e][..., 2] - spec["floor"]) < 1e-4).all(1)]; loop = components(w[rim][:, [0, 1, 1]], w.max() + 1); made = 0
+        for k in np.unique(loop):
+            r = rim[loop == k]; o = len(P)
+            if len(r) < 8: continue
+            P = np.concatenate([P, np.stack([P[r[:, 1]], P[r[:, 0]], np.repeat(P[r].mean((0, 1))[None], len(r), 0)], 1).reshape(-1, 3)]); shade = bilinear(img["diffuse"], UV[r[:, 0]]).sum(1); UV = np.concatenate([UV, np.repeat(UV[r[np.argsort(shade)[len(r) // 3], 0]][None], 3 * len(r), 0)]); F = np.concatenate([F, np.arange(o, len(P)).reshape(-1, 3)]); made += len(r)
+        print("   soles", made)
+    def toned(tests):   # faces by colour: `chroma` is red over blue, `hue` 0 red, .5 brown, 1 yellow, `green` or `blue` over the other two, `light` the least green
         c = bilinear(img["diffuse"], UV[F].mean(1)); f = P[F].mean(1); bad = np.zeros(len(F), bool); ch = c[:, 0] - c[:, 2]; hue = (c[:, 1] - c[:, 2]) / np.maximum(ch, 1e-3)
         for t in tests:
-            lo, hi = np.array(t.get("box", [[-9, 9]] * 3), float).T; on = c[:, 1] - np.maximum(c[:, 0], c[:, 2]) > t["green"] if "green" in t else (ch > t["chroma"]) & (hue >= t.get("hue", [-9, 9])[0]) & (hue <= t.get("hue", [-9, 9])[1])
+            lo, hi = np.array(t.get("box", [[-9, 9]] * 3), float).T; on = c[:, 1] - np.maximum(c[:, 0], c[:, 2]) > t["green"] if "green" in t else c[:, 2] - np.maximum(c[:, 0], c[:, 1]) > t["blue"] if "blue" in t else (ch > t["chroma"]) & (hue >= t.get("hue", [-9, 9])[0]) & (hue <= t.get("hue", [-9, 9])[1])
             bad |= on & (c[:, 1] > t.get("light", -1)) & ((f >= lo) & (f <= hi)).all(1)
         return tidy(bad, neighbours(weld(P)[F]))
     if "drop_tone" in spec: F = F[~toned(spec["drop_tone"])]   # faces, hair, bare bone and capes
@@ -186,6 +194,9 @@ def fit(sid, spec, D, figures):
         if "cowl" in spec: own = components(G[sec == HELM], n); ids, cnt = np.unique(own, return_counts=True); R[np.unique(G[sec == HELM][own != ids[cnt.argmax()]]), 1] += spec["cowl"]   # dark cloth inside a hood goes back behind the wearer's brow
         if "brim" in spec:   # a hat pulled over the eyes goes up, from its brim on; the hood under it stretches along
             z, rise, crown = spec["brim"]; h = R[hv, 2] - jr["neck"][2] - z; R[hv, 2] += np.clip(h / .085 + 1, 0, 1) ** 1.3 * (rise - np.maximum(h, 0) * (1 - crown)); print("    brim at %.3f, neck joint at %.3f" % (jr["neck"][2] + z, jr["neck"][2]))
+        if "brow" in spec:   # the edge over the brow, ragged where the figure's face was cut away, becomes one line
+            z, wide, rise = spec["brow"]; e = G[sec == HELM]; e = np.sort(np.concatenate([e[:, [0, 1]], e[:, [1, 2]], e[:, [2, 0]]]), 1); u, cnt = np.unique(e, axis=0, return_counts=True); v = np.unique(u[cnt == 1]); goal = jr["neck"][2] + z + rise * (R[:, 0] / wide) ** 2
+            v = v[(np.abs(R[v, 0]) < wide) & (R[v, 1] < mid[1]) & (np.abs(R[v, 2] - goal[v]) < .04)]; print("    brow: %d points moved by up to %.3f" % (len(v), np.abs(R[v, 2] - goal[v]).max())); R[v, 2] = goal[v]
     def settle(p, b):
         p = lift(p, b)
         if "hug" not in spec: return p
@@ -194,7 +205,12 @@ def fit(sid, spec, D, figures):
     for p in PEOPLE:
         T = D["V_" + p].astype(float); c = carry(R, NR, ref, T, E)
         if helm.any(): a, M, t = similarity(V[head], T[head]); c = np.where(helm[:, None], a * R @ M.T + t, c)
-        pos[p] = settle(c, Body(T, FB, body)); d = np.linalg.norm(pos[p] - R, axis=1)[used]; print("   ", p, "moved mean %.3f max %.3f" % (d.mean(), d.max()))
+        pos[p] = settle(c, Body(T, FB, body))
+        if "nasal" in spec:   # the bar before the nose stands off it, as far as this nose needs
+            wide, top, tip = spec["nasal"]; h = R[:, 2] - jr["neck"][2]; t = np.clip((top - h) / (top - tip), 0, 1) * (helm & (np.abs(R[:, 0]) < wide) & (h > tip - .03) & (R[:, 1] < V[head][:, 1].min())); k = np.flatnonzero(t > .5); b = Body(T, FB, body); was = pos[p][:, 1].copy()
+            for _ in range(8): pos[p][:, 1] -= t * max(0, max(.004 - b.depth(pos[p][i]) for i in k))
+            print("    nose bar of", len(k), "points forward by %.3f" % (was - pos[p][:, 1]).max())
+        d = np.linalg.norm(pos[p] - R, axis=1)[used]; print("   ", p, "moved mean %.3f max %.3f" % (d.mean(), d.max()))
     return dict(F=F, UV=UV, W=BW[w], sec=sec, mid=np.abs(P[:, 0]) < 1e-5, pos={k: v[w] for k, v in pos.items()}, img=img, spec=spec)
 
 
@@ -289,6 +305,15 @@ def assemble(sid, spec, D, parts, out, size=1024):
     for v in pos.values(): v[seam, 0] = 0   # fitting nudges the cut edge off the middle: put it back, or the two halves part down the back
     if "neck" in spec:
         names = [k for k in pos if k != "_ref"]; F, sec, src, (UV, W, *ps) = trim_neck(body_joints(D["bones"], D["H__ref"], D["T__ref"]), spec["neck"], F, sec, src, [UV, W, *(pos[k] for k in names), pos["_ref"]], pos["_ref"]); pos = {"_ref": ps[-1], **dict(zip(names, ps))}; nf = len(F)
+    for n, r in enumerate(parts):   # of the cloth in a hood, what runs on inside every wearer's head goes: nobody should see it, least of all through the corner of an eye
+        if "cowl" in r["spec"]:
+            own = (src == n) & (sec == HELM); v = np.unique(F[own]); deep = np.ones(len(UV)); deep[v] = -1
+            for p in pos:
+                if p != "_ref": b = Body(D["V_" + p].astype(float), D["F"], D["body"]); deep[v] = np.maximum(deep[v], [b.depth(pos[p][i]) for i in v])
+            for p in pos:   # and round the eyes, whose sockets are open
+                if p != "_ref":
+                    for s in "lr": eye = D["V_" + p][D["G"][:, D["groups"].tolist().index("joint-%s-eye" % s)]].mean(0); deep[v] = np.minimum(deep[v], np.linalg.norm(pos[p][v] - eye, axis=1) - .024)
+            F, i, UV, W, deep, *ps = split(F, deep + .002, own, UV, W, deep, *pos.values()); sec, src, own = sec[i], src[i], own[i]; pos = dict(zip(pos, ps)); gone = own & (deep[F].mean(1) < -.002); F, sec, src = F[~gone], sec[~gone], src[~gone]; nf = len(F); print("   cowl inside the head", int(gone.sum()))
     extra = lining(D, spec["slots"], pos["_ref"], F, sec, spec.get("cape", 0)) if "lining" in spec else []
     if spec.get("standard"): extra.append(standard(D, spec["standard"]))
     # a vertex shared by two sections is doubled, so a section can be shown on its own

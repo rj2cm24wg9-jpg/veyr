@@ -152,6 +152,18 @@ class Body:
         qn = np.array(qn); v = p - np.array(q)
         return float(v @ qn) if abs(v @ qn) > 0.3 * (d or 1e-9) else float(np.sign(v @ qn) * d), qn
 
+    def depth(self, p):
+        """Distance from the skin, below nought inside the body. Mouth and nostrils do not deceive it: most ways out of a body cross the skin an odd number of times."""
+        odd = 0
+        for way in ((0, -1, 0.01), (0, 1, 0.01), (1, 0, 0.01), (-1, 0, 0.01), (0.1, 0.1, 1)):
+            at, n = np.array(p, float), 0
+            while n < 30:
+                q = self.bvh.ray_cast(at, way)[0]
+                if q is None: break
+                n += 1; at = np.array(q) + np.array(way) * 1e-5
+            odd += n % 2
+        return float(self.bvh.find_nearest(p)[3]) * (-1 if odd > 2 else 1)
+
 
 def carry(P, N, body_ref, V_to, E=None, k=40, sigma=0.05, it=6):
     """Move points fitted to the reference body onto another body of the same topology."""

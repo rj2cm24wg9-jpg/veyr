@@ -75,9 +75,10 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 | `mirror` | `false` keeps both halves; default: the left one, mirrored |
 | `lat` | How much wider than the reference body the figure is: `all`, or per segment (`head`, `torso`, `arm`, `fore`, `hand`, `thigh`, `shin`, `foot`) |
 | `floor` | Cut everything below this height: a plinth |
+| `soles` | `true` closes the hole that the `floor` cut leaves under each boot, in a colour of the boot. Without it a rolling or fallen wearer shows hollow boots |
 | `drop` | Boxes to cut away: weapons, capes. A cape hangs further back at the calves than at the shoulders: give each height its own box, or the box bites into the legs |
 | `cap` | Boxes to cut away and close behind the cut: horns |
-| `drop_tone` | Remove faces by colour: `chroma` (red over blue, at least), `hue` (from, to; 0 red, 0.5 brown, 1 yellow) or `green` (over the other two); `light` (the least green); `box` |
+| `drop_tone` | Remove faces by colour: `chroma` (red over blue, at least), `hue` (from, to; 0 red, 0.5 brown, 1 yellow), `green` or `blue` (over the other two); `light` (the least green); `box` |
 | `patch_tone` | The same tests, but the faces are repainted like their nearest neighbour. Both fields take a list of tests |
 | `cuff`, `wrist` | Where the glove's cuff and the hand begin, as a share of the way from elbow to wrist. `wrist` is 0.93 if left out. What lies beyond it is thrown away |
 | `boot` | Where the boot begins, as a share of the way from knee to ankle |
@@ -92,7 +93,9 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 | `loose` | Extra room between skin and armour, metres (0) |
 | `helm`, `helm_at` | Helm: the size to start from (1; it grows until it clears the skull), and a nudge in metres |
 | `brim` | `[z, rise, crown]`: a hat that hides the eyes goes up by `rise` from its brim on, `z` above the neck joint, and its height is multiplied by `crown` |
-| `cowl` | How far a second shell inside the helm, such as the dark cloth in a hood, is moved back, metres, so that it ends behind the wearer's brow |
+| `brow` | `[z, wide, rise]`: the open edge of the helm over the brow, ragged where the figure's face was cut away, becomes one line `z` above the neck joint, `rise` higher at `wide` from the middle. Takes the edge's points within 4 cm of that line |
+| `nasal` | `[wide, top, tip]`: a bar over the nose, `wide` to each side of the middle, between two heights above the neck joint. It is swung forward from its top until it clears each person's nose |
+| `cowl` | How far a second shell inside the helm, such as the dark cloth in a hood, is moved back, metres, so that it ends behind the wearer's brow. What then runs on inside all five heads, or within 24 mm of an eye, is cut away: the game draws armour slightly nearer than it lies, so it would show in the corners of the eyes |
 | `plug` | Boxes round holes that a cut leaves, such as where a pointed ear stood out of a hood (cut the ear by colour with `drop_tone` first): the edge is drawn together and gets a piece of the picture that looks like the cloth round it |
 | `hug` | The furthest the plates may stand off the skin, metres |
 | `grade`, `grade_metal` | Colour of everything that is not metal, and of metal: `sat`, `tint`, `gamma`, `gain`. Without `grade_metal`, metal takes `grade` |

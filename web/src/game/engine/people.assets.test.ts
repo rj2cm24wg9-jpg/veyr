@@ -135,15 +135,16 @@ test("sections: every piece ends cleanly, and every piece the table promises is 
   }
 });
 
+/** the triangles of some sections of a part, as somebody wears it, ready to be met */
+const shell = (p: FilePart, sections: readonly number[], shift = -1) => {
+  const index: number[] = [];
+  for (let t = 0; t < p.index.length; t += 3) if (sections.includes(p.section[p.index[t]])) index.push(p.index[t], p.index[t + 1], p.index[t + 2]);
+  return new Shell(placed(p, shift), index);
+};
+
 test("nobody is ever without a leg: any leg piece with any boots is closed all round from hip to ankle", () => {
   // the wearer's own trousers are left out under armour (people-cut.ts), so where nothing drawn is met there is no leg at all
   const open: string[] = [], letters = ["-", ...Object.keys(SUITS)], suit = (l: string, far: boolean) => suits.find((f) => f.file === name("armour", SUITS[l].id, far))!.parts[0];
-  /** the triangles of some sections of a part, as somebody wears it, ready to be met */
-  const shell = (p: FilePart, sections: readonly number[], shift = -1) => {
-    const index: number[] = [];
-    for (let t = 0; t < p.index.length; t += 3) if (sections.includes(p.section[p.index[t]])) index.push(p.index[t], p.index[t + 1], p.index[t + 2]);
-    return new Shell(placed(p, shift), index);
-  };
   for (const far of [false, true]) for (const [i, id] of FITS.entries()) {
     const body = people.find((b) => b.file === name("player", id, far))!, own = body.parts.find((p) => p.name === "body")!;
     // from the middle of the leg outwards, twelve ways, at eleven heights of the thigh and eleven of the shin
@@ -162,6 +163,35 @@ test("nobody is ever without a leg: any leg piece with any boots is closed all r
     }));
   }
   assert.deepEqual(open, []);
+});
+
+test("no boot is hollow from below: a roll and a fall show the soles", () => {
+  for (const f of suits) {
+    const [p] = f.parts, at = placed(p);
+    let sole = 0;
+    for (let t = 0; t < p.index.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => p.index[t + k] * 3);
+      if (p.section[a / 3] !== BODY.foot || Math.max(at[a + 1], at[b + 1], at[c + 1]) > 0.05) continue;
+      // twice the ground a triangle covers, below nought where it looks down
+      sole += Math.max(0, -((at[b + 2] - at[a + 2]) * (at[c] - at[a]) - (at[b] - at[a]) * (at[c + 2] - at[a + 2]))) / 2;
+    }
+    assert.ok(sole > 0.03, `${f.file}: ${(sole * 1e4).toFixed(0)} square centimetres of sole under two feet`);
+  }
+});
+
+test("nothing of an open helm is drawn over its wearer's eyes", () => {
+  // armour is drawn a centimetre nearer than it lies (`lift`), so what runs behind the eyes counts as well: the cloth of a hood once filled their corners
+  const NEARER = 0.01, over: string[] = [];
+  for (const [l, { id: set }] of Object.entries(SUITS)) if (l !== "c" && cutFor(`${l}----`).body.includes(BODY.eyes)) for (const far of [false, true]) FITS.forEach((id, i) => {
+    const helm = shell(suits.find((f) => f.file === name("armour", set, far))!.parts[0], SLOT_SECTIONS[0], i), body = people.find((f) => f.file === name("player", id, far))!.parts.find((p) => p.name === "body")!, at = placed(body);
+    for (const side of [-1, 1]) {
+      const eye = [...body.section].flatMap((s, v) => (s === BODY.eyes && at[v * 3] * side > 0 ? [[at[v * 3], at[v * 3 + 1], at[v * 3 + 2]]] : [])), mid = (c: number) => (Math.min(...eye.map((p) => p[c])) + Math.max(...eye.map((p) => p[c]))) / 2;
+      const front = Math.max(...eye.map((p) => p[2])), rays = [-0.009, 0, 0.009].flatMap((x) => [-0.004, 0, 0.004].map((y) => [mid(0) + x, mid(1) + y, front + 0.08]));
+      const hidden = rays.filter((o) => helm.hit(o, [0, 0, -1], 0.08 + NEARER) !== null).length;
+      if (hidden) over.push(`${set}${far ? " far" : ""} on ${id}, ${side > 0 ? "left" : "right"} eye: ${hidden} of ${rays.length}`);
+    }
+  });
+  assert.deepEqual(over, []);
 });
 
 test("every piece of armour in the game leads to a suit whose files are there", () => {

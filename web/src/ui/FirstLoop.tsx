@@ -13,10 +13,13 @@ import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { pathLost } from "../game/systems/lost-path.ts";
 import { LIGHT } from "../game/data/second-bell.ts";
+import { usePad } from "../input/usePad";
 import { setFitting, setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsake } from "../game/world/loop-mark-spot";
 import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { firstLoopNeedLabel } from "./firstLoopNeedLabel";
+import { firstLoopPadGuide } from "./firstLoopPadGuide";
+import { actionLabel } from "./PadGlyph";
 import { ToyLead } from "./ToyLead";
 import { SHORT_PHONE } from "./HudParts";
 import { useFold } from "./useFold";
@@ -160,10 +163,21 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { setFitting("sword", armed); }, [armed]);
   useEffect(() => { setFitting("cap", capped); }, [capped]);
   useEffect(() => () => { setFitting("sword", false); setFitting("cap", false); }, []);
+  const pad = usePad();
   // where the Second Bell's light stands, under whatever else is in hand: first-loop.css shows the one that is lit
   const light = Object.entries(LIGHT).map(([step, line]) => <span key={step} className="vm-lit-way" data-step={step}>{line}</span>);
   if (!card) return <>{children}{light}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
+  // play bindings only: a menu, a chest or earthworks has taken the buttons by then
+  const guide = pad && hud.mode === "play" && !hud.home?.chest && !hud.earth?.open
+    ? firstLoopPadGuide({ stage: card.stage, title: card.title, act: card.act, mark: card.mark }, {
+      attack: actionLabel("attack"),
+      interact: actionLabel("interact"),
+      craft: actionLabel("craft"),
+      swap: actionLabel("swap"),
+      gear: actionLabel("gear"),
+    })
+    : "";
   return (
     <>
     {morning && done && createPortal(<div className="vm-dawn-won" aria-hidden="true"><small>First dawn</small><b>Notice taken</b></div>, document.body)}
@@ -186,6 +200,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
               ))}
             </div>
           )}
+          {guide && <span>{guide}</span>}
         </div>
       )}
       {card.act && (

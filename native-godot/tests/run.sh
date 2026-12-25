@@ -6,20 +6,36 @@ cd "$(dirname "$0")/.."
 godot="${1:-${GODOT:-godot}}"
 command -v "$godot" >/dev/null || { echo "Godot 4.8 not found: $godot"; exit 2; }
 echo "engine: $("$godot" --headless --version)"
-log="$(mktemp)"; trap 'rm -f "$log" "$log.rules" "$log.game"' EXIT
+log="$(mktemp)"; trap 'rm -f "$log" "$log".*' EXIT
 
 # the first import also compiles every script
 "$godot" --headless --path . --import >"$log" 2>&1
 if grep -qE "SCRIPT ERROR|Parse Error|^ERROR" "$log"; then cat "$log"; echo "import failed"; exit 1; fi
 
-# --fixed-fps runs the clock as fast as the machine allows; --quit-after stops a hang. The two halves share nothing.
-part() { "$godot" --headless --fixed-fps 60 --quit-after 60000 --path . res://tests/tests.tscn -- "$1" >"$log.$1" 2>&1; }
-part rules & rules=$!
-part game & game=$!
-wait "$rules"; a=$?
-wait "$game"; b=$?
-cat "$log.rules" "$log.game"
-# an engine or script error fails the run even if every check held
-if grep -qE "SCRIPT ERROR|^ERROR" "$log.rules" "$log.game"; then echo "errors were printed: failing"; exit 1; fi
-[ "$(cat "$log.rules" "$log.game" | grep -c "^RESULT PASS")" = 2 ] || exit 1
-exit $((a + b))
+# --fixed-fps runs the clock as fast as the machine allows; --quit-after stops a hang. The parts share nothing, so they
+# run side by side, as many at a time as there are processors: the two halves of tests.gd and every scene in tests/*/.
+part() { # name, scene, arguments
+	local name="$1" scene="$2"; shift 2
+	timeout 600 "$godot" --headless --fixed-fps 60 --quit-after 60000 --path . "$scene" -- "$@" >"$log.$name" 2>&1
+	echo $? >"$log.$name.code"
+}
+names=(rules game)
+part rules res://tests/tests.tscn rules &
+part game res://tests/tests.tscn game &
+for scene in tests/*/*.tscn; do
+	[ -e "$scene" ] || continue
+	name="$(basename "$scene" .tscn)"
+	names+=("$name")
+	while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
+	part "$name" "res://$scene" &
+done
+wait
+bad=0
+for name in "${names[@]}"; do
+	echo "== $name"
+	cat "$log.$name"
+	# an engine or script error fails the run even if every check held
+	if grep -qE "SCRIPT ERROR|^ERROR" "$log.$name"; then echo "errors were printed: failing"; bad=1; fi
+	grep -q "^RESULT PASS" "$log.$name" && [ "$(cat "$log.$name.code")" = 0 ] || { echo "FAILED: $name"; bad=1; }
+done
+exit $bad

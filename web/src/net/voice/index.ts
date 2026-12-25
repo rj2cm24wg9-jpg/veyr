@@ -54,6 +54,7 @@ export class ProximityVoice implements VoicePort {
   private ctx?: AudioContext;
   private track?: MediaStreamTrack;
   private local?: ReturnType<typeof meter>;
+  private permission?: PermissionStatus;
   private epoch = 0;
   private timer?: ReturnType<typeof setInterval>;
   private updated = -Infinity;
@@ -85,6 +86,10 @@ export class ProximityVoice implements VoicePort {
     if (policy && !policy.allowsFeature("microphone")) { this.status = "policy-blocked"; return; }
     const epoch = ++this.epoch;
     this.status = "requesting";
+    // A native permission prompt can blur the page. Watch actual suspension immediately.
+    window.addEventListener("pagehide", this.interrupt);
+    document.addEventListener("visibilitychange", this.visibility);
+    if (document.hidden) { this.interrupt(); return; }
     try {
       const ctx = this.ctx = new AudioContext();
       const resume = ctx.resume().then(() => true, () => false);
@@ -111,8 +116,7 @@ export class ProximityVoice implements VoicePort {
       this.local = meter(ctx, stream);
       this.status = "ready";
       window.addEventListener("blur", this.interrupt);
-      window.addEventListener("pagehide", this.interrupt);
-      document.addEventListener("visibilitychange", this.visibility);
+      void this.watchPermission(epoch);
       ctx.onstatechange = () => { if (ctx.state !== "running") this.interrupt(); };
       this.timer = setInterval(() => { if (!this.fresh()) this.silence(); }, 250);
       if (document.hidden) this.interrupt();
@@ -126,6 +130,19 @@ export class ProximityVoice implements VoicePort {
     }
   }
 
+  private async watchPermission(epoch: number) {
+    // Some WebViews support getUserMedia without the microphone Permissions descriptor.
+    try {
+      const permission = await navigator.permissions?.query({ name: "microphone" as PermissionName });
+      if (!permission || epoch !== this.epoch) return;
+      this.permission = permission;
+      permission.addEventListener("change", this.permissionChange);
+      if (permission.state === "denied") this.interrupt();
+    } catch { /* Track mute, device change and ended remain active. */ }
+  }
+  private permissionChange = () => {
+    if (this.permission && this.permission.state !== "granted") this.interrupt();
+  };
   private interrupt = () => { this.leave(); this.status = "interrupted"; };
   private visibility = () => { if (document.hidden) this.interrupt(); };
   private fresh() {
@@ -141,7 +158,11 @@ export class ProximityVoice implements VoicePort {
       void p.sender.replaceTrack(attach ? this.track! : null).catch(() => this.fail(cid,p));
     }
   }
-  setMode(mode: Mode) { this.mode = mode; this.held = false; this.sync(); }
+  setMode(mode: Mode) {
+    this.mode = this.status === "ready" ? mode : "mute";
+    this.held = false;
+    this.sync();
+  }
   hold(down: boolean) {
     this.held = down && this.status === "ready" && this.mode === "ptt" && this.fresh();
     this.sync();
@@ -299,6 +320,8 @@ export class ProximityVoice implements VoicePort {
     this.failed.clear();
     this.retry.clear();
     clearInterval(this.timer);
+    this.permission?.removeEventListener("change", this.permissionChange);
+    this.permission = undefined;
     globalThis.navigator?.mediaDevices?.removeEventListener?.("devicechange", this.interrupt);
     if (this.track) { this.track.onmute = this.track.onended = null; this.track.stop(); }
     this.track = undefined;

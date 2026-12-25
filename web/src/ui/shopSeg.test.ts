@@ -7,14 +7,15 @@ import { readFileSync } from "node:fs";
 // the labels in source.
 test("shop buy/sell buttons name item, price and count", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-label={`Buy ${it.name} for ${price}"), "buy label hides item/price");
+  assert.ok(src.includes("const buyLabel = shopBuyLabel({ name: it.name, price: it.price, ok: it.ok }, crowns, price);"), "buy label hides item/price");
+  assert.ok(src.includes("aria-label={buyLabel} title={buyLabel}"), "buy name is not spoken and shown");
   assert.ok(src.includes("aria-label={`Sell one ${it.name} for ${price}`}"), "sell label hides item/price");
   assert.ok(src.includes("aria-label={`Sell all ${it.count} ${it.name} for ${countLabel(it.price * it.count, \"crown\")}`}"), "sell-all label hides count/total");
 });
 
 test("buy button says when crowns are short", () => {
-  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("it.price > crowns ? \", not enough crowns\""), "buy label hides shortfall");
+  const src = readFileSync(new URL("./shopBuyLabel.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("item.price > crowns") && src.includes(", not enough crowns"), "buy label hides shortfall");
 });
 
 test("empty buy stock says so instead of a blank panel", () => {
@@ -26,7 +27,7 @@ test("empty buy stock says so instead of a blank panel", () => {
 test("shop rows compute the price label once, not per span and button", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(src.split('countLabel(it.price, "crown")').length - 1, 2, "price label computed more than once per row");
-  assert.ok(src.includes("aria-label={`Buy ${it.name} for ${price}"), "buy label does not read the shared price");
+  assert.ok(src.includes("shopBuyLabel({ name: it.name, price: it.price, ok: it.ok }, crowns, price)"), "buy label does not read the shared price");
   assert.ok(src.includes("aria-label={`Sell one ${it.name} for ${price}`}"), "sell label does not read the shared price");
 });
 

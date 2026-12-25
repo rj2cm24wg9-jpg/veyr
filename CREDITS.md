@@ -232,3 +232,7 @@ is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/conve
 ## Software — qrcode-generator (MIT)
 
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence; draws the code that carries a player key from a television to a phone.
+
+## Voices — ElevenLabs
+
+The people of Veyrmarch are spoken by ElevenLabs' stock voices (`eleven_multilingual_v2`), generated for the project on 25 December 2026. Nobody real was imitated. Evidence: `Docs/audio/RIGHTS_ELEVENLABS_VOICE.md`; every generation: `Docs/audio/npc-voice-receipts.json`.

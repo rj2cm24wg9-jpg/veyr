@@ -114,4 +114,7 @@ export const ENCOUNTERS: EncounterDef[] = [
   },
 ];
 
+/** The toll-keepers, when you cannot pay. */
+export const TOLL_FIGHT = ["\"No coin? Then the road takes its price in steel.\"", "\"Boys. Earn your supper.\""];
+
 export const ENCOUNTERS_BY_ID: Record<string, EncounterDef> = Object.fromEntries(ENCOUNTERS.map((e) => [e.id, e]));

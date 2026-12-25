@@ -54,6 +54,8 @@ export class Audio {
   ctx: AudioContext | null = null;
   private master!: GainNode;
   private sfx!: GainNode;
+  /** people speaking: at the effects level, but dry and clear of the room and the compressor */
+  private voice!: GainNode;
   private amb!: GainNode;
   private mus!: GainNode;
   private noise!: AudioBuffer;
@@ -175,6 +177,9 @@ export class Audio {
       this.sfx.gain.value = this.vol.sfx;
       this.sfx.connect(comp);
       send(this.sfx, 0.55);
+      this.voice = c.createGain();
+      this.voice.gain.value = this.vol.sfx;
+      this.voice.connect(this.master);
       this.amb = c.createGain();
       this.amb.gain.value = this.ambLevel;
       this.amb.connect(comp);
@@ -236,6 +241,12 @@ export class Audio {
       });
   }
 
+  /** where recorded speech plays; null while there is nothing to hear it with, so that nothing is fetched for it */
+  speech(): { ctx: AudioContext; to: AudioNode } | null {
+    const { vol } = this;
+    return this.ctx && this.enabled && !this.muted && vol.master > 0 && vol.sfx > 0 ? { ctx: this.ctx, to: this.voice } : null;
+  }
+
   setMuted(m: boolean) {
     this.muted = m;
     if (this.ctx) this.master.gain.setTargetAtTime(this.levels().master, this.ctx.currentTime, 0.05);
@@ -254,7 +265,10 @@ export class Audio {
     if (kind === "music") this.musicLevel();
     else if (kind === "master") this.master.gain.setTargetAtTime(l.master, t, 0.05);
     else {
-      if (kind === "sfx") this.sfx.gain.setTargetAtTime(l.sfx, t, 0.05);
+      if (kind === "sfx") {
+        this.sfx.gain.setTargetAtTime(l.sfx, t, 0.05);
+        this.voice.gain.setTargetAtTime(l.sfx, t, 0.05);
+      }
       this.amb.gain.setTargetAtTime(l.amb, t, 0.05);
     }
   }

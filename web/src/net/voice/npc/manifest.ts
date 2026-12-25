@@ -12,67 +12,38 @@ import { BOSS_ORDER, latestBossNews, TROPHY_REMARKS } from "../../../game/data/n
 import { KINGDOM_NPCS } from "../../../game/world/zones/kingdom_npcs.ts";
 import { MIRE_NPCS } from "../../../game/world/zones/mire_npcs.ts";
 import { WASTE_NPCS } from "../../../game/world/zones/waste_npcs.ts";
-
-export const voices = {
-  "Bella": "hpp4J3VqNfWAUOO0d1Us",
-  "Roger": "CwhRBWXzGAHq8TQ4Fs17",
-  "Sarah": "EXAVITQu4vr4xnSDxMaL",
-  "Laura": "FGY2WhTYpPnrIDTdsKH5",
-  "Charlie": "IKne3meq5aSn9XLyUdCD",
-  "George": "JBFqnCBsd6RMkjVDRZzb",
-  "Callum": "N2lVS1w4EtoT3dr4eOWO",
-  "River": "SAz9YHcvj6GT2YYXdXww",
-  "Harry": "SOYHLrjzK2X1ezoPC6cr",
-  "Alice": "Xb7hH8MSUJpSbSDYk0k2",
-  "Matilda": "XrExE9yKIg1WjnnlVkGX",
-  "Jessica": "cgSgspJ2msm6clMCkdW9",
-  "Eric": "cjVigY5qzO86Huf0OWal",
-  "Chris": "iP95p4xoKVk53GoZ742B",
-  "Brian": "nPczCjzI2devNBz1zQrb",
-  "Daniel": "onwK4e9ZLuTAKqWW03F9",
-  "Lily": "pFZP5JQG7iQjIQuC4Bku",
-  "Adam": "pNInz6obpgDQGcFmaJgB",
-  "Bill": "pqHfZKP75CvOlQylNhV4"
-} as const;
-
-const cast: Record<string, keyof typeof voices> = {
-  tanic: "George", mara: "Alice", penn: "Bill", bramble: "Daniel", sera: "Lily",
-  corrin: "Charlie", child1: "River", child2: "Jessica", v1: "George", v2: "Sarah",
-  v3: "Roger", miners_wife: "Matilda", hale: "Adam", guard1: "Callum", guard2: "Harry",
-  voss: "Brian", elspeth: "Laura", holt: "Eric", brannoc: "Adam", wenna: "Bella",
-  odo: "Roger", maree: "Lily", aldo: "George", watch1: "Chris", watch2: "Callum",
-  watch3: "Harry", watch4: "Alice", hob: "Charlie", nell: "Sarah", ivo: "Daniel",
-  ros: "Matilda", kit: "River", phem: "Alice", liss: "Laura", tam: "Chris",
-  wenda: "Lily", gorse: "Bill", nell_abb: "Sarah", bran: "Eric", merren: "Matilda",
-  caldus: "Brian",
-};
+import { ENCOUNTERS, TOLL_FIGHT } from "../../../game/data/encounters.ts";
+import { HEARTHFEN_LIFE } from "../../../game/play/village-life.ts";
+import { CORRIN_SAYS, SMALL_TALK } from "../../../game/play/small-talk.ts";
+import { bossLines, bossVoice, cast, clipKey, spoken, voiceOf, type Voice } from "./cast.ts";
 
 export type Dialogue = Readonly<{
-  batch: "story" | "states" | "replies" | "progress" | "ambient" | "rumours" | "renown";
+  batch: "story" | "states" | "progress" | "ambient" | "rumours" | "renown" | "crowd" | "road" | "bosses";
   npcId: string;
-  voiceProfile: keyof typeof voices;
-  line: string;
+  voice: Voice;
+  /** the line as the game shows it */
   subtitle: string;
-  range: number;
+  /** what is said aloud */
+  line: string;
+  /** the recording's file name, without its extension */
+  key: string;
   questState: string;
-  intent: "greet" | "advice" | "work" | "farewell" | "other";
 }>;
 
 function build(): Dialogue[] {
   const rows: Dialogue[] = [];
   let batch: Dialogue["batch"] = "story";
-  function add(id: string, state: string, lines: readonly string[], intent: Dialogue["intent"] = "other") {
-    for (const line of lines) {
-      if (!Object.hasOwn(cast, id) || !line.trim()) throw Error("Invalid NPC line for " + id);
-      // Keep Odo’s shared graph/flag line in the same clip batch.
-      const stateVariant = (state.startsWith("flag:") && id !== "odo") || state === "bell:cookie";
-      rows.push({ batch: batch === "story" && stateVariant ? "states" : batch, npcId: id, voiceProfile: cast[id], range: /^(guard|watch|hale)/.test(id) ? 16 : 10,
-        questState: state, line, subtitle: line, intent });
+  function add(id: string, state: string, lines: readonly string[]) {
+    for (const subtitle of lines) {
+      const voice = batch === "bosses" ? bossVoice(subtitle) : voiceOf(id);
+      if (!voice || !subtitle.trim()) throw Error("Invalid NPC line for " + id);
+      const line = spoken(id, subtitle);
+      if (!line) continue; // told, not said
+      rows.push({ batch, npcId: id, voice, subtitle, line, key: clipKey(voice, line), questState: state });
     }
   }
   function ordinary(id: string, lines: readonly string[]) {
-    add(id, "default", lines.slice(0, 1), "greet");
-    add(id, "default", lines.slice(1), "advice");
+    add(id, "default", lines);
   }
   ordinary("tanic", L.tanicHello);
   for (const id of ["mara", "penn", "bramble", "sera", "corrin"]) ordinary(id, L[id]);
@@ -85,11 +56,11 @@ function build(): Dialogue[] {
     ordinary(npc.id, npc.lines ?? []);
     if (npc.after) add(npc.id, "flag:" + npc.after.flag, npc.after.lines);
   }
-  for (const q of QUESTS) add(q.giver, q.id + ":offer", q.offer, "work");
+  for (const q of QUESTS) add(q.giver, q.id + ":offer", q.offer);
   for (const q of QUESTS) {
-    add(q.giver, q.id + ":thanks", q.thanks, "work");
+    add(q.giver, q.id + ":thanks", q.thanks);
     q.steps.forEach((step, i) => {
-      if (step.npc && step.lines) add(step.npc, q.id + ":step:" + i, step.lines, "work");
+      if (step.npc && step.lines) add(step.npc, q.id + ":step:" + i, step.lines);
     });
   }
   add("tanic", "edge", L.tanicKnife);
@@ -107,7 +78,7 @@ function build(): Dialogue[] {
     if (news) add(id, "news:" + boss, [news.line]);
   }
   for (const [hour, table] of Object.entries({ day: HAILS, morning: MORNING_HAILS, noon: NOON_HAILS, evening: EVENING_HAILS }))
-    for (const [id, lines] of Object.entries(table)) add(id, "hail:" + hour, lines, "greet");
+    for (const [id, lines] of Object.entries(table)) add(id, "hail:" + hour, lines);
 
   // Game.talkTo's Ashenhollow branches live outside the quest tables.
   add("bran", "q_ashen_truth:done", ["Voss has it now. The watch is posted, and the bell comes down. I hope she forgives me."]);
@@ -118,16 +89,7 @@ function build(): Dialogue[] {
   add("merren", "q_ashen_mercy:done", ["The chapel is quiet now. Anselm rests, and so do I. Thank you for standing with me."]);
   add("merren", "q_ashen_mercy:active", ["Three rotcap, for the candles. Then we ring it once, and I go home."]);
   add("merren", "q_ashen_truth:done", ["The bell comes down, then. Voss's men, Voss's law. I kept the candles lit as long as I could."]);
-  batch = "replies";
-  for (const id of Object.keys(cast)) {
-    if (!rows.some(r => r.npcId === id && r.intent === "greet")) throw Error("Missing greeting " + id);
-    add(id, "default", ["Safe roads."], "farewell");
-    add(id, "default", ["Did you want news, or work?"], "other");
-    add(id, "default", ["I've no work for you just now."], "work");
-  }
-
   batch = "progress";
-  add("tanic", "edge", ["Tanic presses a warm coal into your palm. Ember. It spends a little breath, and it burns what is made of cloth and wax."]);
   for (const quest of QUESTS) {
     for (let level = 1; level < quest.level; level++) {
       const warning = levelWarning(quest, level);
@@ -137,15 +99,16 @@ function build(): Dialogue[] {
       if (step.k !== "give" || !step.npc || !step.item) return;
       const count = step.n ?? 1;
       const state = quest.id + ":step:" + i;
-      if (!step.lines?.length) add(step.npc, state, [`You hand over ${count} ${ITEMS[step.item.split("|")[0]].name}.`], "work");
       for (let have = 0; have < count; have++)
-        add(step.npc, state + ":have:" + have, [`${step.text}. You have ${have} of ${count}.`], "work");
+        add(step.npc, state + ":have:" + have, [`${step.text}. You have ${have} of ${count}.`]);
     });
   }
 
-  // Match the game's deterministic per-speaker weather and trophy choices.
+  // Game.talkTo adds these only for someone with no conversation of their own who is saying a single line.
+  // Hale and the miner's wife always say more than one, or have something to do when they finish.
+  const ordinaryIds = Object.keys(cast).filter((id) => !DIALOGUES[id] && id !== "hale" && id !== "miners_wife");
   batch = "ambient";
-  for (const id of Object.keys(cast)) {
+  for (const id of [...ordinaryIds, ...Object.keys(DIALOGUES)]) {
     for (const kind of ["hurt", "storm", "rain", "snow", "fog", "night", "dawn"] as const) {
       const line = ambientRemark(newTalkMemory(), id, {
         hour: kind === "night" ? 22 : kind === "dawn" ? 5 : 12,
@@ -154,12 +117,10 @@ function build(): Dialogue[] {
       });
       if (line) add(id, "ambient:" + kind, [line]);
     }
-    if (id !== "tanic" && !id.startsWith("child") && !DIALOGUES[id])
-      for (const [weapon, lines] of Object.entries(TROPHY_REMARKS))
-        add(id, "trophy:" + weapon, [speakerPick(id, lines)]);
   }
-  // Graph conversations return before the ordinary villager's rumour/mark branch.
-  const ordinaryIds = Object.keys(cast).filter(id => !DIALOGUES[id]);
+  for (const id of ordinaryIds)
+    if (id !== "tanic" && !id.startsWith("child"))
+      for (const [weapon, lines] of Object.entries(TROPHY_REMARKS)) add(id, "trophy:" + weapon, [speakerPick(id, lines)]);
   batch = "rumours";
   for (const id of ordinaryIds)
     for (const [key, place] of Object.entries(RUMOURS)) add(id, "rumour:" + key, [place.line]);
@@ -168,6 +129,18 @@ function build(): Dialogue[] {
     const reaction = remark([{ id: mark, rank, name: "", how: "", boon: "", next: "", have: 0, need: 0 }]);
     if (reaction) for (const id of ordinaryIds) add(id, "mark:" + reaction.key, [reaction.line]);
   }
+
+  batch = "crowd";
+  for (const job of HEARTHFEN_LIFE) {
+    add("crowd:" + job.id, "work", [...job.lines, ...job.stops.flatMap((s) => s.say ?? [])]);
+    for (const [when, lines] of Object.entries(SMALL_TALK)) add("crowd:" + job.id, when, lines);
+  }
+  batch = "road";
+  add("corrin", "notice", Object.values(CORRIN_SAYS));
+  for (const e of ENCOUNTERS) if (voiceOf(e.id)) add(e.id, "meet", [...e.lines, ...(e.needLines ?? [])]);
+  add("e_toll", "fight", TOLL_FIGHT);
+  batch = "bosses";
+  for (const line of Object.keys(bossLines)) add("boss", "speak", [line]);
   return rows;
 }
 

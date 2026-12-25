@@ -125,7 +125,10 @@ import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { HEARTHFEN_LIFE } from "./play/village-life";
-import { NpcPlates, type Label } from "./play/npc-plates";
+import { CORRIN_SAYS } from "./play/small-talk";
+import { NpcVoice } from "../net/voice/npc/player";
+import { voiceOf } from "../net/voice/npc/cast";
+import { NpcPlates, walled, type Label } from "./play/npc-plates";
 import "./play/npc-plates.css";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
@@ -154,7 +157,7 @@ import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talent
 import { TECH, TECHNIQUES, cleanFocus, disciplinesView, focusSlots, openTechniques, toggleFocus, type DisciplinesView, type TechniqueId } from "./data/disciplines.ts";
 import { createTechniques } from "./systems/techniques.ts";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
-import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
+import { ENCOUNTERS, TOLL_FIGHT, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, isNightHour, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { makeProtectedVolumeCheck } from "./world/protectedVolumes";
@@ -731,6 +734,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
+  const npcVoice = new NpcVoice(() => audio.speech());
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
   audio.setMusicMuted(localStorage.getItem("veyrmarch.muted.music") === "1"); // AUD
   for (const k of ["master", "music", "ambience", "sfx"] as const) {
@@ -839,21 +843,24 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  /** A boss line: a subtitle for everyone, and a voice where the device has one. */
+  /** A boss line: a subtitle for everyone, and its recording, or failing that the device's own voice. */
   function speak(text: string, broadcast: boolean) {
     bossLine = { text, at: performance.now() };
     if (broadcast && online) online.room.event({ k: "say", t: text }, true);
-    try {
-      if (!audio.muted && "speechSynthesis" in window) {
-        const u = new SpeechSynthesisUtterance(text);
-        u.pitch = 0.55;
-        u.rate = 0.92;
-        u.volume = 0.9;
-        window.speechSynthesis.speak(u);
+    void npcVoice.boss(text).then((heard) => {
+      if (heard || disposed) return;
+      try {
+        if (audio.speech() && "speechSynthesis" in window) {
+          const u = new SpeechSynthesisUtterance(text);
+          u.pitch = 0.55;
+          u.rate = 0.92;
+          u.volume = 0.9;
+          window.speechSynthesis.speak(u);
+        }
+      } catch {
+        /* no voice on this device: the subtitle carries it */
       }
-    } catch {
-      /* no voice on this device: the subtitle carries it */
-    }
+    });
     push();
   }
 
@@ -1527,6 +1534,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function say(text: string) {
     toast = text;
     toastId++;
+    // what a shopkeeper calls across the counter is said aloud too
+    const corrin = /^Corrin: “(.+)”$/.exec(text);
+    if (corrin) void npcVoice.announce(voiceOf("corrin"), corrin[1]);
     push();
   }
 
@@ -1582,6 +1592,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
     }
     npcPlates.update(dt, npcLabels, P, camera.position, project, (x, z) => world!.col.hit(x, z, 0));
+    if (mode !== "talk") {
+      talkVoice = "";
+      npcVoice.quiet();
+    }
+    if (mode === "play") npcVoice.callers(npcLabels, P, (x, z) => walled((wx, wz) => world!.col.hit(wx, wz, 0), P.x, P.z, x, z));
+    else npcVoice.hush();
   }
 
   function updateOverlay(dt: number) {
@@ -3202,12 +3218,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Meet whoever — or whatever — is at the encounter's spot. */
   function takeEncounter(e: EncounterDef) {
     if (!encounterVisible(e, encounterCtx())) return;
+    talkVoice = e.id;
     if (e.kind === "traveller" && travellerOutcome(countOf(items, e.need!) > 0) === "ask") {
       openTalkLines(e.name, e.role, e.needLines ?? e.lines);
       return;
     }
     if (e.kind === "toll" && tollOutcome(countOf(items, "coin_crown"), e.toll!) === "fight") {
-      openTalkLines(e.name, e.role, ["\"No coin? Then the road takes its price in steel.\"", "\"Boys. Earn your supper.\""], () => {
+      openTalkLines(e.name, e.role, TOLL_FIGHT, () => {
         markEncounter(e.id);
         const mesh = encounterMeshes.get(e.id);
         if (mesh) mesh.root.visible = false;
@@ -4391,8 +4408,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     talkTrades = trades;
     onTalkEnd = end ?? null;
     mode = "talk";
+    sayTalk();
     audio.ui();
     push();
+  }
+  /** whose words the talk box shows: someone of the town or met on the road; "" for a sign or a sight */
+  let talkVoice = "";
+  function sayTalk() {
+    if (talkVoice && talk?.name) npcVoice.talk(talkVoice, talk.text, talkQueue[0]);
+    else npcVoice.quiet();
   }
   function tradeList() {
     return TRADES.map((t) => ({ id: t.id, label: t.label, ok: t.give.every((g) => countOf(items, g.id) >= g.n) }));
@@ -4401,6 +4425,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!talk) return;
     if (talkQueue.length) {
       talk = { ...talk, text: talkQueue.shift()!, more: talkQueue.length > 0, trades: talkTrades && !talkQueue.length ? tradeList() : [], shop: talkShop, choices: talkQueue.length ? [] : talkChoices };
+      sayTalk();
       audio.ui();
       push();
       return;
@@ -4415,6 +4440,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     talk = null;
     if (talkNpc) talkNpc.talkT = 0.5;
     talkNpc = null;
+    talkVoice = "";
+    npcVoice.quiet();
     mode = "play";
     const cb = onTalkEnd;
     onTalkEnd = null;
@@ -4488,6 +4515,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function talkTo(npc: Npc) {
     talkNpc = npc;
+    talkVoice = npc.def.id;
     npc.talkT = 999;
     const id = npc.def.id;
     const keeps = SHOPS.find((sh) => sh.keeper === id && sh.zone === npc.zone);
@@ -4512,7 +4540,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const lines = step.lines?.length ? step.lines : step.k === "give" ? [`You hand over ${step.n ?? 1} ${item(step.item!.split("|")[0]).name}.`] : [];
         const after = () =>
           questCall(q.id, "step", false, (r) => {
-            if (r.done && q.thanks.length) openTalkLines(npc.def.name, npc.def.role, q.thanks);
+            if (!r.done || !q.thanks.length) return;
+            talkVoice = id;
+            openTalkLines(npc.def.name, npc.def.role, q.thanks);
           });
         if (lines.length) openTalkLines(npc.def.name, npc.def.role, lines, after);
         else {
@@ -4807,6 +4837,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
     dismount();
+    if (z !== P.zone || mode === "title") npcVoice.leave();
     P.zone = z;
     lastZonePresent.set(z, simNow());
     lockOn = null;
@@ -9377,7 +9408,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!shopId || healFull(itemId, n)) return;
     // Corrin sells only what is on the counter (hearthfen-stock.ts)
     const corrin = shopId === "hf_corrin", answered = corrin ? corrinStock.hold(itemId, n, hour) : undefined;
-    if (answered === null) return say("Corrin: “Sold out. There’s more at dawn.”");
+    if (answered === null) return say(`Corrin: “${CORRIN_SAYS.soldOut}”`);
     rpc<{ items: StackJson[]; crowns: number }>("vm_buy", { p_shop: shopId, p_item: itemId, p_n: n })
       .then((r) => {
         setItems(r.items);
@@ -9515,6 +9546,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     dispose() {
       disposed = true;
+      npcVoice.dispose();
       cancelAnimationFrame(raf);
       hands?.dispose();
       reducedMotion.removeEventListener("change", applyMotionBlur);
@@ -10259,6 +10291,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     talkView: () => (talk ? { mode, name: talk.name, text: talk.text, more: talk.more, choices: talk.choices ?? [] } : null),
     talkNext: () => advanceTalk(),
+    /** which recordings of speech have been played, and which could not be */
+    voiceLog: () => npcVoice.log,
+    mute: (on: boolean) => audio.setMuted(on),
+    /** a boss or notice line, as the fight itself would say it */
+    speak: (text: string) => speak(text, false),
     choose: (i: number) => chooseReply(i),
     /** NIGHT-01: the night director's foes standing now, with their state and distance from the player */
     night: () => [...nightMobs].map(([key, m]) => ({ key, kind: m.kind, state: m.state, alive: m.alive, puppet: m.puppet, d: Math.round(Math.hypot(m.x - P.x, m.z - P.z)) })),

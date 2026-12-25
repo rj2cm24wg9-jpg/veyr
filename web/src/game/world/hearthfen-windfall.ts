@@ -6,6 +6,7 @@ import { APPLES_MESH, BASKET_MESH, HEAP_MESH } from "./hearthfen-market-meshes.t
 import { note, recall } from "./hearthfen-memory.ts";
 import { AWAY_MS } from "./hearthfen-stock.ts";
 import { whose } from "./seam-memory.ts";
+import { CORRIN_SAYS } from "../play/small-talk.ts";
 
 /** Where they fell (world x, z): clear of every other prompt. */
 export const APPLES = [[3.2, -2.2], [1.4, -4.6], [1.4, -8.2], [8.8, -6.8], [6.2, -0.4]] as const;
@@ -17,7 +18,7 @@ export const BASKET_AT = [0.8, 0.9, 0.85] as const;
 /** `turn` (from the barrow's own heading) faces it up the lane to the stall, the way you come with the apples. */
 export const CARD = { w: 0.76, h: 0.43, y: 1.66, stake: 0.05, turn: -1 } as const;
 export const CARD_CORNERS = 24;
-const THANKS = "Corrin: “Every one! You’ve saved my morning.”";
+const THANKS = `Corrin: “${CORRIN_SAYS.thanks}”`;
 
 export class Windfall {
   private taken = new Set<number>();

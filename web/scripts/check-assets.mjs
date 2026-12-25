@@ -156,14 +156,26 @@ const family = (p) => stem(p).replace(LOD, "");
 const lodOf = (p) => stem(p).match(LOD)?.[1] ?? "lod0";
 
 /** Returns { errors: [{rule, path, msg}], excepted: [{rule, path, msg}], files, rows }. `errors` is what fails the gate. */
-export function checkAssets({ publicDir, registerPath, exceptionsPath, decisionsPath, repoRoot }) {
+export function checkAssets({ publicDir, registerPath, exceptionsPath, decisionsPath, repoRoot, voicePath }) {
   const found = [];
   const fail = (rule, path, msg) => found.push({ rule, path, msg });
   const rows = parseCsv(readFileSync(registerPath, "utf8"));
   const files = new Set(walkDir(publicDir));
   const byPath = new Map();
   for (const r of rows) { if (byPath.has(r.path)) fail("register", r.path, "registered twice"); byPath.set(r.path, r); }
-  for (const f of files) if (!byPath.has(f)) fail("register", f, "unregistered asset: no row in the asset register");
+  // Recorded speech: thousands of files with one origin. The receipts name every clip each paid generation gave, so they
+  // are its register; a voice file they do not name is unregistered like any other.
+  const takes = voicePath && existsSync(voicePath) ? JSON.parse(readFileSync(voicePath, "utf8")) : [];
+  if (takes.length) {
+    const evidence = join(repoRoot, "Docs", "audio", "RIGHTS_ELEVENLABS_VOICE.md");
+    if (!existsSync(evidence) || !statSync(evidence).size) fail("rights", "audio/voice", "no rights evidence: Docs/audio/RIGHTS_ELEVENLABS_VOICE.md");
+  }
+  const spoken = new Set(takes.flatMap((t) => t.clips.flatMap((c) => [`audio/voice/${c}.opus`, `audio/voice/${c}.m4a`])));
+  for (const p of spoken) {
+    if (!files.has(p)) fail("register", p, "in the voice receipts but absent from web/public");
+    else if (!statSync(join(publicDir, p)).size) fail("register", p, "empty recording");
+  }
+  for (const f of files) if (!byPath.has(f) && !spoken.has(f)) fail("register", f, "unregistered asset: no row in the asset register");
   const glb = new Map();
   const bytes = new Map();
 
@@ -256,7 +268,7 @@ export function checkAssets({ publicDir, registerPath, exceptionsPath, decisions
     }
   }
   const excepted = found.filter((f) => waived.has(`${f.path}\n${f.rule}`));
-  return { errors: found.filter((f) => !waived.has(`${f.path}\n${f.rule}`)), excepted, files: files.size, rows: rows.length };
+  return { errors: found.filter((f) => !waived.has(`${f.path}\n${f.rule}`)), excepted, files: files.size, rows: rows.length, spoken: spoken.size };
 }
 
 // every package in the lockfile states a licence, and it is one already accepted in THIRD_PARTY_NOTICES.md
@@ -284,10 +296,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const root = i > 0 ? process.argv[i + 1] : null;
   const repo = join(web, "..");
   const r = checkAssets(root
-    ? { publicDir: join(root, "public"), registerPath: join(root, "ASSET_REGISTER.csv"), exceptionsPath: join(root, "ASSET_GATE_EXCEPTIONS.json"), decisionsPath: join(root, "DECISIONS.md"), repoRoot: root }
-    : { publicDir: join(web, "public"), registerPath: join(repo, "Docs", "art", "ASSET_REGISTER.csv"), exceptionsPath: join(repo, "Docs", "art", "ASSET_GATE_EXCEPTIONS.json"), decisionsPath: join(repo, "Docs", "programme", "DECISIONS.md"), repoRoot: repo });
+    ? { publicDir: join(root, "public"), registerPath: join(root, "ASSET_REGISTER.csv"), exceptionsPath: join(root, "ASSET_GATE_EXCEPTIONS.json"), decisionsPath: join(root, "DECISIONS.md"), repoRoot: root, voicePath: join(root, "npc-voice-receipts.json") }
+    : { publicDir: join(web, "public"), registerPath: join(repo, "Docs", "art", "ASSET_REGISTER.csv"), exceptionsPath: join(repo, "Docs", "art", "ASSET_GATE_EXCEPTIONS.json"), decisionsPath: join(repo, "Docs", "programme", "DECISIONS.md"), repoRoot: repo, voicePath: join(repo, "Docs", "audio", "npc-voice-receipts.json") });
   for (const e of r.errors) console.error(`[${e.rule}] ${e.path}: ${e.msg}`);
-  console.log(`${r.files} files, ${r.rows} registered, ${r.errors.length} failures`);
+  console.log(`${r.files} files, ${r.rows} registered, ${r.spoken} recorded lines on receipts, ${r.errors.length} failures`);
   const waivedFiles = [...new Set(r.excepted.map((e) => e.path))];
   if (waivedFiles.length) {
     console.log(`${waivedFiles.length} files pass only by a listed exception (ASSET_GATE_EXCEPTIONS.json):`);

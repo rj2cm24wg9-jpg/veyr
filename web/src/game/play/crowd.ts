@@ -6,6 +6,7 @@ import { DOOR_GAP, DOUSE_LINES, DUSK, EVENINGS, EVENING_LINES, HOMES, LAMP_LINES
 import type { DisposeLater } from "../engine/dispose";
 import type { Stop } from "./npcs";
 import { YardView } from "./yardView.ts";
+import { DOORSTEP_LINES, NIGHT_LINES, OFF_LINES, CALL_LINES, ANSWER_LINES, MEET_LINES, DOWN_LINES, BACK_LINES, PART_LINES, TILL_LINES } from "./small-talk.ts";
 
 /**
  * Background villagers: people at the edges of the street scenes who are there when you talk to nobody. Those with
@@ -172,31 +173,15 @@ export function crowdPlan(spots: Spot[], jobs: Job[], tier: CrowdTier, seed: str
 /** hours before LEAVE that those without a lantern to light start for home, so there is light to see them by;
  * seconds spent by the door once there; and the hour by which everybody turns in */
 const EARLY = 0.7, LINGER = 20, TURN_IN = 20.5;
-/** to whoever comes by as they stand there, and over the shoulder as they go in. Plain words: no quest or story news. */
-const DOORSTEP_LINES = ["That's me home. Good evening.", "Good to be off my feet.", "Lanterns look well tonight.", "Get yourself somewhere warm.", "Quiet evening. I like them quiet."];
-const NIGHT_LINES = ["Good night.", "Good night to you.", "Sleep well.", "That's me. Good night."];
 
-/** seconds a morning is looked over from the step before work, by those with no lanterns to put out; and what they say as they go */
+/** seconds a morning is looked over from the step before work, by those with no lanterns to put out */
 const LOOK = 6;
-const OFF_LINES = ["Well. Work won't do itself.", "Best make a start.", "I'll be off, then. Mind how you go.", "Right. To it."];
 
 /** seconds of work between breathers, how long one shared with a neighbour lasts, and how far off a neighbour may be */
 const SPELL = 16, BEAT = 5, CALL = 8;
-/** called across to whoever is working nearby, and back. Plain words: no quest or story news. */
-const CALL_LINES = ["How goes it?", "Warm work, this.", "All well?", "Nearly done?"];
-const ANSWER_LINES = ["Getting there.", "Can't complain.", "Slow but sure.", "Ask me at supper."];
 
-/** how near two people pass before they stop for a word, seconds before either does so again, and how it opens */
+/** how near two people pass before they stop for a word, seconds before either does so again */
 const MEET = 2.2, MEET_REST = 45;
-const MEET_LINES = ["Busy day?", "Off again?", "How are you keeping?"];
-
-/** as they put their work down for the midday meal, and as they get up from it. Plain words: no quest or story news. */
-const DOWN_LINES = ["That's midday.", "That'll keep.", "Time to eat, I'd say."];
-const BACK_LINES = ["Back to it, then.", "That was good broth.", "No rest for some."];
-
-/** the end of the day: as they put their work down or meet on the way home, and what comes back. Plain words: no quest or story news. */
-const PART_LINES = ["That's me done.", "Enough for one day.", "Lamps are coming on. Home.", "Leave it for the morning."];
-const TILL_LINES = ["Till morning, then.", "Good night to you.", "Mind how you go.", "Sleep well."];
 
 /** the way round the houses from one place to another, or straight there when there is none */
 const way = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boolean) => {

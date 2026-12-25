@@ -12,7 +12,7 @@ import { bad, glb, good, ktx2, png, write } from "./fixtures/asset-gate/make.mjs
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..");
 const cli = (...args) => spawnSync(process.execPath, [join(here, "check-assets.mjs"), ...args], { encoding: "utf8" });
-const at = (root) => ({ publicDir: join(root, "public"), registerPath: join(root, "ASSET_REGISTER.csv"), exceptionsPath: join(root, "ASSET_GATE_EXCEPTIONS.json"), decisionsPath: join(root, "DECISIONS.md"), repoRoot: root });
+const at = (root) => ({ publicDir: join(root, "public"), registerPath: join(root, "ASSET_REGISTER.csv"), exceptionsPath: join(root, "ASSET_GATE_EXCEPTIONS.json"), decisionsPath: join(root, "DECISIONS.md"), repoRoot: root, voicePath: join(root, "npc-voice-receipts.json") });
 const CC0 = "https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture";
 
 // the good fixture plus one change; returns the gate's failures as "rule path"
@@ -99,7 +99,7 @@ test("an exception covers one file as it was, and nothing else", () => {
 });
 
 test("the repository passes, and only the files that predate the gate are excepted", () => {
-  const r = checkAssets({ publicDir: join(repo, "web", "public"), registerPath: join(repo, "Docs", "art", "ASSET_REGISTER.csv"), exceptionsPath: join(repo, "Docs", "art", "ASSET_GATE_EXCEPTIONS.json"), decisionsPath: join(repo, "Docs", "programme", "DECISIONS.md"), repoRoot: repo });
+  const r = checkAssets({ publicDir: join(repo, "web", "public"), registerPath: join(repo, "Docs", "art", "ASSET_REGISTER.csv"), exceptionsPath: join(repo, "Docs", "art", "ASSET_GATE_EXCEPTIONS.json"), decisionsPath: join(repo, "Docs", "programme", "DECISIONS.md"), repoRoot: repo, voicePath: join(repo, "Docs", "audio", "npc-voice-receipts.json") });
   assert.deepEqual(r.errors, []);
   // Frozen on purpose. A new asset with unknown rights must not be added here or to ASSET_GATE_EXCEPTIONS.json: this list only shrinks (D26).
   const unknownRights = ["art/keyart-sm.webp", "art/keyart.webp", "art/panel.webp", "art/zone-castle.webp", "art/zone-citadel.webp", "art/zone-hunt.webp", "art/zone-keep.webp",
@@ -119,6 +119,18 @@ test("image sizes are read from every format a class allows", () => {
   assert.deepEqual(imageSize(avif), [4096, 2048]);
   assert.deepEqual(imageSize(png(640, 480)), [640, 480]);
   assert.deepEqual(imageSize(ktx2(512, 256)), [512, 256]);
+});
+
+test("recorded speech is registered by its receipts, and only by them", () => {
+  const clip = (name) => (f) => { f.files[`audio/voice/${name}`] = Buffer.from("sound"); };
+  const receipts = (...clips) => (f) => { f.extra["npc-voice-receipts.json"] = JSON.stringify([{ id: "t", clips }]); };
+  const rights = (f) => { f.extra["Docs/audio/RIGHTS_ELEVENLABS_VOICE.md"] = "rights"; };
+  const all = (...changes) => withChange((f) => changes.forEach((c) => c(f)));
+  assert.deepEqual(all(clip("a.opus"), clip("a.m4a"), receipts("a"), rights), []);
+  assert.deepEqual(all(clip("a.opus"), clip("a.m4a"), receipts("a")), ["rights audio/voice"]);
+  assert.deepEqual(all(clip("a.opus"), receipts("a"), rights), ["register audio/voice/a.m4a"], "one format is missing");
+  assert.deepEqual(all(clip("a.opus"), clip("a.m4a"), clip("b.opus"), receipts("a"), rights), ["register audio/voice/b.opus"], "nobody recorded b");
+  assert.deepEqual(all(clip("a.opus")), ["register audio/voice/a.opus"], "no receipts at all");
 });
 
 test("bounds are reported only when they are exact", () => {

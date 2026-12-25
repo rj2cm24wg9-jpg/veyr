@@ -48,6 +48,8 @@ Do not add the file to `ASSET_GATE_EXCEPTIONS.json`. If the gate fails, fix the 
 | `audio` | `.mp3`, `.ogg`, `.opus`, `.m4a`, `.wav` | — |
 | `app_file` | `.webmanifest`, `.js`, `.json`, `.txt`, `.xml` | — |
 
+Recorded speech (`web/public/audio/voice/`) has no rows in the register. `Docs/audio/npc-voice-receipts.json` names the clips of every paid generation and stands in for them: a voice file it does not name, or a clip on it with either format missing, fails the gate.
+
 A new class or format is added in `CLASSES` in the script, in the pull request that needs it.
 
 ## What the gate does not check

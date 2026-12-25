@@ -29,7 +29,7 @@ node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/
 | Page loses focus: the save is written at once, and the walked-to spot survives a reload | `--part leave` |
 | Controller lost and back on the title, in play and in pause; back in another slot | `--part reconnect` |
 | Labels and buttons inside the TV margin, at default and largest settings, 1080p and 720p | `--part safe` |
-| Each console's starting settings reach a world; a slow machine's menu; a failed database download | `--part startup`, `slowMenu`, `recover` |
+| Each console's starting settings reach a world; a slow machine's menu; failed database downloads | `--part startup`, `slowMenu`, `recover`, `savefail` |
 | Mining, and ore kept across a page reload | `xbox-edge.mjs --part mine` |
 | First visit, settings, rebinding, on-screen keyboard, character, world | `xbox.mjs --part start` |
 | Movement, camera, menus, gathering, dialogue, building, crafting, combat, lost controller | `--part play` |
@@ -94,6 +94,25 @@ What the simulated checks can show about this: `--part startup` (each console's 
 controller-only first visit), `--part slowMenu` (with drawing made 600 ms slow, the title stops drawing and a press moves
 the highlight inside a second) and `--part recover` (one failed database download still ends in a world, no reload).
 They say nothing about a console's speed.
+
+## When something fails: what is covered
+
+| Failure | Simulated | On the console |
+| --- | --- | --- |
+| Leaving the game for Edge or the dashboard | `--part leave`: the save is written on losing focus and survives a reload | Rows 8 and 9 above |
+| One database download fails, new player | `--part recover`: still reaches a world | Not needed |
+| Downloads fail for a player with a save | `--part savefail`: the save is kept, and the player is never shown an empty list without a message | Check below |
+| Killed while a save is being written | No | Row 9: the last moments can be lost |
+| No connection when the game is reopened | Title only (`smoke.mjs`): reaching the character list offline is not tested | Check below |
+
+**Known fault:** if the database cannot be downloaded at all, the game says so, but **Try again** then answers "Single
+Player is already open in another tab or window" until the page is reloaded. The save is not harmed. The tab lock in
+`web/src/net/solo.ts` is kept by the open that failed; the fix belongs to the save work on that file. `savefail` prints
+KNOWN until it is gone. In Edge, reload the page. In the installed app, quit it and start it again.
+
+Console check, after a world has been saved: turn the network off in the console's settings, open the game, choose
+Single Player. Record what it says and whether your character is listed. Turn the network on, press Try again, then
+reload: record which one brought the character back.
 
 ## Controller lost and back, and TV edges
 

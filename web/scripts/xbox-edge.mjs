@@ -6,7 +6,7 @@
 //   VITE_MP_TEST=1 npx vite build --outDir scripts/mp/.build/test --emptyOutDir     (mining needs the test hooks)
 //   npx vite preview --outDir scripts/mp/.build/test --host 127.0.0.1 --port 4175 --strictPort
 //   npm run realm                                                                  (local realm, for --part online)
-//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|reconnect|safe|startup|slowMenu|recover|mine|online] [--out xbox-edge-out]
+//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|reconnect|safe|startup|slowMenu|recover|savefail|mine|online] [--out xbox-edge-out]
 import { mkdirSync } from "node:fs";
 import { arg, open, tap } from "./lib/harness.mjs";
 
@@ -441,6 +441,52 @@ async function failedStart() {
   await c.done(/Failed to fetch/);
 }
 
+/**
+ * A player with a save, whose database download fails on a later visit. However long it fails, the save must still be
+ * there once it stops; and while the game cannot read it, the player must not be shown an empty list as if it were gone.
+ */
+async function savedThenFailed() {
+  for (const [what, failures] of [["two downloads fail", 2], ["every download fails until the connection returns", Infinity]]) {
+    const c = await console_({ "veyrmarch.platform": "xbox" }, { serviceWorkers: "block" });
+    const { page, until } = c;
+    await c.enter("Sleeper");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.waitForTimeout(6000);
+    let left = 0, failed = 0;
+    await page.context().route(/pglite[^/]*\.(wasm|data)$/, (r) => (left > 0 ? (left--, failed++, r.abort()) : r.continue()));
+    const click = (re) => page.evaluate((s) => { const b = [...document.querySelectorAll("button")].find((x) => !x.disabled && x.offsetParent && new RegExp(s).test(x.textContent.trim())); b?.click(); return !!b; }, re);
+    const screen = () => page.evaluate(() => ({ listed: document.body.textContent.includes("Sleeper"), said: [...document.querySelectorAll(".vm-err, [role=alert]")].map((e) => e.textContent).join(" ").trim(), empty: !document.body.textContent.includes("Sleeper") && ([...document.querySelectorAll("button")].some((b) => /New Character/.test(b.textContent)) || !!document.querySelector(".vm-creator:not(.vm-select) input")) }));
+    const visit = async () => {
+      await page.goto(url);
+      await page.waitForSelector(".vm-title");
+      await click("^Single Player");
+      await until(async () => { const s = await screen(); return s.listed || s.said || s.empty; }, 150000);
+      await page.waitForTimeout(2000);
+      return screen();
+    };
+    check(`${what}: control, an ordinary next visit lists the character`, (await visit()).listed, await screen());
+    left = failures;
+    const during = await visit();
+    const hidden = !during.listed && !during.said && during.empty;
+    if (failures === 2) check(`${what}: the player is not shown an empty list without being told`, !hidden, { failed, ...during });
+    else check(`${what}: the player is told`, !!during.said && !during.empty, { failed, ...during });
+    left = 0;
+    if (failures === Infinity) {
+      await click("^Try again");
+      await until(async () => (await screen()).listed || /another tab/.test((await screen()).said), 150000);
+      const retried = await screen();
+      // the tab lock is kept by an open that failed: a fault of net/solo.ts, printed until it is gone
+      known(`${what}: Try again says "already open in another tab" (save lane)`, /another tab/.test(retried.said), retried);
+      const after = await visit();
+      check(`${what}: reloading the page finds the character`, after.listed, after);
+    } else {
+      const after = await visit();
+      check(`${what}: the character is still there on the next visit`, after.listed, after);
+    }
+    await c.done(/Failed to fetch/);
+  }
+}
+
 async function mine() {
   const c = await console_({ "veyrmarch.platform": "xbox" });
   const { page, V, frames, set, until } = c;
@@ -510,7 +556,7 @@ async function online() {
 }
 
 try {
-  for (const [name, part] of Object.entries({ launch, sound, picker, leave, reconnect, safe, startup, slowMenu, recover: failedStart, mine, online })) if (!only || only === name) {
+  for (const [name, part] of Object.entries({ launch, sound, picker, leave, reconnect, safe, startup, slowMenu, recover: failedStart, savefail: savedThenFailed, mine, online })) if (!only || only === name) {
     console.log(`=== ${name}`);
     await part().catch((e) => check(`${name} ran to the end`, false, String(e).slice(0, 300)));
   }

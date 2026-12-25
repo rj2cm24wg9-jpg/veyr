@@ -82,7 +82,7 @@ jobs:
           $id = $m.Package.Identity
           "$($id.Name) $($id.Version) $($id.ProcessorArchitecture) $($id.Publisher)"
           if ($id.ProcessorArchitecture -ne 'x64' -or $id.Version -ne $env:VERSION) { throw "wrong package" }
-          foreach ($f in 'Bridge\bridge.js', 'Bridge\diag.js', 'Veyrmarch.exe', 'resources.pri') { if (-not (Test-Path "inside\$f")) { throw "$f is missing" } }
+          foreach ($f in 'Bridge\bridge.js', 'Bridge\diag.js', 'Veyrmarch.exe', 'resources.pri', 'Properties\Default.rd.xml') { if (-not (Test-Path "inside\$f")) { throw "$f is missing" } }
           # a Git LFS pointer has the name of a picture and the contents of a text file
           $png = @(Get-ChildItem inside\Assets -Filter *.png)
           if ($png.Count -lt 5) { throw "pictures are missing" }
@@ -117,6 +117,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: it installs and starts on Windows
+        # the app package commands do not load in PowerShell 7
+        shell: powershell
         run: |
           $deps = @(Get-ChildItem ship -Include *.appx, *.msix -Recurse | Where-Object Name -NotLike 'Veyrmarch_*' | ForEach-Object FullName)
           Add-AppxPackage -Path $env:MSIX -DependencyPath $deps

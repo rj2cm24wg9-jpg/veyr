@@ -287,3 +287,20 @@ test("the post-install list names the newest package and exactly the record's ha
   // every other checksum written anywhere in it must be one the record holds
   for (const sum of doc.match(/\b[0-9a-f]{64}\b/g)) assert.ok(text.includes(sum), sum);
 });
+
+test("the post-install failure table covers each case, the right files and a section to go to", () => {
+  const doc = repo(`drive-upload/${POST_INSTALL}`).replace(/\r\n/g, "\n");
+  const section = doc.split("## 4. If the install failed")[1].split("\n## ")[0];
+  const rows = section.split("\n").filter((l) => l.startsWith("| ") && !/^\| (Case|---)/.test(l)).map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+  assert.deepEqual(rows.map((r) => r[0]), ["Certificate trust", "Wrong file set", "Version already installed", "Portal unreachable"]);
+  const headings = [...doc.matchAll(/^## (\d)\./gm)].map((m) => m[1]);
+  for (const [name, seen, capture, step, then] of rows) {
+    assert.ok(seen && capture && step, name);
+    assert.ok(headings.includes(/^Section (\d)/.exec(then)?.[1]), `${name} points nowhere`);
+    assert.doesNotMatch(step, /\b(uninstall|reset|delete|install certificate|trusted people|turn off|disable|forward)\b/i, name);
+  }
+  // the files to choose are the record's app and every dependency, no more and no fewer
+  const listed = [...section.matchAll(/^- `([^`]+)`$/gm)].map((m) => m[1]).sort();
+  const wanted = parseRecord(repo(`versions/${POST_INSTALL.match(/\d+(\.\d+){3}/)[0]}.md`)).files.map((f) => f.name).filter((n) => /\.(msix|appx)$/i.test(n)).sort();
+  assert.deepEqual(listed, wanted);
+});

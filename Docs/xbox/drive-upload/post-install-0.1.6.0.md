@@ -37,7 +37,7 @@ A check that was not done is **unknown**, not a pass.
 1. If it installed but misbehaves: quit it and **leave it installed**. That keeps its saves. Send the captures above.
 2. To keep playing meanwhile: open <https://veyrmarch.vercel.app> in **Edge on the Xbox** and choose Xbox. Online characters
    come across with the player key; Single Player characters in the package do not.
-3. If the install failed: nothing to undo. Follow the failure table in "5 - Troubleshooting".
+3. If the install failed: nothing to undo. Find the case in section 4.
 4. Uninstalling is **not** a repair step: it deletes the package's saves. Only if the owner decides to remove it anyway,
    first copy the player key (**Menu**, **Settings**, **Player key**) somewhere private, accept that Single Player saves
    will be lost, then use Device Portal, **My games & apps**, uninstall.
@@ -47,7 +47,31 @@ Do not leave Developer Mode, reset the app, add a certificate or change security
 For a later package: keep the version that works until the new one has passed section 2. Going back to a lower version is
 likely to be refused without uninstalling, so treat it as losing local saves.
 
-## 4. What this package is, for comparison
+## 4. If the install failed: which case is it
+
+Take the capture, do only the safe step, then go to the section in the last column. One retry, no more. **Never, to get
+past a failure:** uninstall or reset Veyrmarch, add a certificate, change a security, router or firewall setting, or leave
+Developer Mode. Error codes are Microsoft's meanings for Windows; none has been seen on this console.
+
+| Case | What you see | Capture | Safe step | Then |
+| --- | --- | --- | --- | --- |
+| Certificate trust | `0x800B0109`, or words like "root certificate" or "publisher not trusted" | The whole message and code; the files you chose | Stop. Add nothing. Compare the files with section 5 by running the release audit | Section 3, point 3 |
+| Wrong file set | `0x80073CF3`, "dependency" or "framework"; a `.zip` or " (1)" in a name; the `.cer` chosen as a file | The message; the list of files you chose | Choose the six files below, unchanged, in one Add, and try once | Section 1 |
+| Version already installed | `0x80073CFB`, or `0x80073D06` for a higher one | The message and code; My games & apps with the version | Do not add again. If it shows 0.1.6.0, start that copy. If it shows another, stop | Section 1 |
+| Portal unreachable | Safari cannot open the page, times out, or sign-in fails | Safari's message; Dev Home showing Remote Access (crop the address) | Check the iPhone is on the same Wi-Fi, not mobile data; type `https://` and the address Dev Home shows now; say if a VPN or Private Relay is on | Section 2, once it installs |
+
+Safari's warning about the Xbox's own web certificate is expected, and is not the certificate trust case.
+
+The six files to choose: the app, then five dependencies.
+
+- `Veyrmarch_0.1.6.0_x64.msix`
+- `Microsoft.NET.Native.Framework.2.2.appx`
+- `Microsoft.NET.Native.Runtime.2.2.appx`
+- `Microsoft.UI.Xaml.2.8.appx`
+- `Microsoft.VCLibs.x64.14.00.appx`
+- `Microsoft.VCLibs.x64.14.00.Desktop.appx`
+
+## 5. What this package is, for comparison
 
 Run 51785871867, artifact zip SHA-256 `1ba1f0f6ab1eea4febfe4bb42e09614fd7451c1bf1dd5462eff723ebd8f2763c`.
 Certificate SHA-1 thumbprint `EE:61:9C:50:BF:14:26:12:CF:1F:88:D6:87:4D:3C:BD:E9:EF:C6:50`.

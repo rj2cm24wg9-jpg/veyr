@@ -6,8 +6,8 @@
 import { downstream, type Station } from "./river.ts";
 
 type At = { x: number; z: number };
-/** How near one must be for it to run rather than die down; how fast it runs, how far ahead at most; how often it leaves a ring. */
-export const RUN = { near: 13, pace: 6, ahead: 9, lost: 24, ring: 2.4 };
+/** How near one must be for it to run rather than die down; how fast it runs, how far ahead at most; how often it leaves a ring; how low it burns while it waits, and how many seconds lie between the rings it leaves then. */
+export const RUN = { near: 13, pace: 6, ahead: 9, lost: 24, ring: 2.4, low: 0.65, beat: 2.2 };
 
 export class Glimmer {
   x = 0;
@@ -19,13 +19,19 @@ export class Glimmer {
   on = false;
   /** how far down the stream it is while it runs, or NaN */
   along = NaN;
+  /** 1 for what is there to be had, less while it waits for it to come back */
+  full = 1;
+  private still = 0;
   private to: At | null = null;
   private rung = 0;
 
   get running() { return !Number.isNaN(this.along); }
 
   /** `water` finds the place on the water by a thing on the bank, `faceAt` how high the water stands. */
-  update(dt: number, me: At, seek: At | null, line: readonly Station[], water: (at: At) => (At & { y: number }) | null, faceAt: (x: number, z: number) => number | null, ring?: (x: number, z: number) => void) {
+  update(dt: number, me: At, seek: At | null, line: readonly Station[], water: (at: At) => (At & { y: number }) | null, faceAt: (x: number, z: number) => number | null, ring?: (x: number, z: number) => void, waits = false) {
+    // it burns low while it waits, and is up again at once, with a ring on the water, when what it waits for is back
+    if (!waits && this.full < 0.8 && this.lit > 0.5 && !this.running) ring?.(this.x, this.z);
+    this.full = waits ? Math.max(RUN.low, this.full - dt) : Math.min(1, this.full < 0.8 ? 0.8 : this.full + dt);
     const off = Math.hypot(me.x - this.x, me.z - this.z);
     if (seek?.x !== this.to?.x || seek?.z !== this.to?.z) {
       if (seek && this.on && this.lit > 0 && off < (this.running ? RUN.lost : RUN.near) && water(seek)) {
@@ -45,6 +51,8 @@ export class Glimmer {
     }
     if (!this.on) return;
     this.lit = Math.min(1, this.lit + dt * 1.2);
+    this.still = waits && !this.running ? this.still + dt : 0;
+    if (this.still > RUN.beat) { this.still = 0; ring?.(this.x, this.z); }
     if (!this.running) return;
     const end = water(this.to!)!, goal = this.by(line, end).along, left = goal - this.along;
     if (off > RUN.lost) { this.to = null; this.along = NaN; return; } // nobody follows: down here, and up there

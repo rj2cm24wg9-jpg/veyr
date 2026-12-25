@@ -178,6 +178,10 @@ func _unhandled_input(event: InputEvent):
 			if not chat.online:
 				village.push(event.is_action_pressed("bag"))
 			return
+		if event.is_action_pressed("less") or event.is_action_pressed("more"):
+			if village.nearest(player.position) == village.speaker:
+				notice = village.talk(village.speaker, camera, event.is_action_pressed("less"))
+			return
 		if event.is_action_pressed("dodge"):
 			village.close()
 			notice = ""
@@ -280,7 +284,11 @@ func _physics_process(dt: float):
 	if nearby != "" and not bag:
 		hud.text += "\n%s / E  %s %s" % ["X" if controls.swapped else "A","Next •" if nearby == village.speaker else "Talk to",village.CAST[nearby][0]]
 	if village.speaker != "":
-		hud.text = "%s\n%s / E  Next    B / Space  Close    Y / I  Enable local mic, then hold to reply\n%s" % [village.subtitle,"X" if controls.swapped else "A",village.reply]
+		var mic_hint := "Y / I  Enable local mic" if village.bridge and not chat.online else ""
+		if village.consent:
+			mic_hint = "Hold Y / I  Speak"
+		hud.text = "%s\n%s / E  Next    ←  Repeat    B / Space  Close    %s\n%s    %s" % [
+			village.subtitle, "X" if controls.swapped else "A", mic_hint, village.reply, village.clip_status]
 	var look := Input.get_vector("left","right","up","down",controls.deadzone)
 	player.rotate_y(-look.x * dt * 2.7)
 	pitch = clampf(pitch + look.y * dt * 1.8,-0.18,0.85)

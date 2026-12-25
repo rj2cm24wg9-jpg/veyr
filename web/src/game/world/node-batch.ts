@@ -15,7 +15,11 @@ export class NodeBatch extends BatchedMesh {
     this.castShadow = this.receiveShadow = true;
     this.holders = meshes.map((m) => m.parent!);
     this.position.copy(this.holders[0].position); // each is placed from here: lands lie thousands of metres out, where a phone's numbers are coarse
+    // one draw takes only what every piece carries: a herb's sway beside a stone without it would stop the whole land from building
+    const shared = (k: string) => meshes.every((m) => m.geometry.hasAttribute(k));
+    const extra = [...new Set(meshes.flatMap((m) => Object.keys(m.geometry.attributes)))].filter((k) => !shared(k));
     for (const m of meshes) {
+      for (const k of extra) m.geometry.deleteAttribute(k);
       this.addInstance(this.addGeometry(m.geometry));
       m.parent!.remove(m);
       m.geometry.dispose();

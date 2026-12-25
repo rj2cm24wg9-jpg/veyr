@@ -3,6 +3,9 @@ import { surface } from "../engine/surface";
 import { Batch, boxUV, prep, tint } from "../engine/kit";
 import { lowTier } from "../engine/lowTier";
 import type { Mats } from "../engine/materials";
+import { lay } from "../look/lay";
+import { buildHome } from "../look/homes";
+import { homeTurn, turnGlow } from "../engine/home-windows";
 import { rng } from "../engine/noise";
 import type { Colliders } from "./collide";
 
@@ -43,6 +46,8 @@ export class Frame {
 
 export function put(ctx: Ctx, key: keyof Mats, geo: THREE.BufferGeometry, f: Frame, lx: number, ly: number, lz: number, rx = 0, ry = 0, rz = 0, color: THREE.ColorRepresentation = 0xffffff, shadow = true) {
   if (!geo.getAttribute("color")) tint(geo, color);
+  lay(key, geo, color);
+  if (key === "timber" && lowTier()) key = "flat"; // no shadow to throw there, so no draw to spend on it
   R.makeRotationFromEuler(new THREE.Euler(rx, ry, rz));
   T.makeTranslation(lx, ly, lz).multiply(R);
   geo.applyMatrix4(T).applyMatrix4(f.m);
@@ -71,107 +76,21 @@ export function groundMin(ctx: Ctx, x: number, z: number, w: number, d: number, 
 
 export type CottageOpts = { roof: "thatch" | "shingle"; chimney?: boolean; doorX?: number; pitch?: number; h?: number; seed?: number; stoneGround?: boolean };
 
-/** One bloom of a window box, a few centimetres across. Low: 8 triangles for 30, a little fuller to keep its outline (a town has hundreds). */
-const bloom = (r: number) => (lowTier() ? new THREE.SphereGeometry(r * 1.15, 4, 2) : new THREE.SphereGeometry(r, 5, 4));
-
 export function cottage(ctx: Ctx, x: number, z: number, w: number, d: number, rot: number, o: CottageOpts) {
   const base = groundMin(ctx, x, z, w, d, rot);
   const f = new Frame(x, base, z, rot);
-  const r = rng(o.seed ?? Math.floor(x * 13 + z * 7));
+  const seed = Math.abs(o.seed ?? Math.floor(x * 13 + z * 7));
+  const r = rng(seed);
   const H = o.h ?? 2.7;
   const pitch = o.pitch ?? 0.92;
   const plinth = 0.55;
-  const top = plinth + H;
-  put(ctx, "stone", boxUV(w + 0.4, 1.0, d + 0.4, 2, 1), f, 0, plinth - 0.5, 0);
-  if (o.stoneGround) {
-    put(ctx, "stone", boxUV(w, 1.3, d, 2, 1), f, 0, plinth + 0.65, 0);
-    put(ctx, "plaster", boxUV(w - 0.02, H - 1.3, d - 0.02, 4, 3), f, 0, plinth + 1.3 + (H - 1.3) / 2, 0);
-  } else put(ctx, "plaster", boxUV(w, H, d, 4, 3), f, 0, plinth + H / 2, 0);
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(ctx, "flat", new THREE.BoxGeometry(0.24, H + 0.1, 0.24), f, (sx * w) / 2, plinth + H / 2, (sz * d) / 2, 0, 0, 0, C.timber);
-  put(ctx, "flat", new THREE.BoxGeometry(w + 0.2, 0.22, 0.24), f, 0, top, d / 2, 0, 0, 0, C.timber);
-  put(ctx, "flat", new THREE.BoxGeometry(w + 0.2, 0.22, 0.24), f, 0, top, -d / 2, 0, 0, 0, C.timber);
-  put(ctx, "flat", new THREE.BoxGeometry(w + 0.2, 0.2, 0.22), f, 0, plinth + 0.08, d / 2 + 0.01, 0, 0, 0, C.timber);
-  // half-timber framing: studs, a mid rail and corner braces on the long walls
-  if (!o.stoneGround) {
-    for (const s of [1, -1]) {
-      const zf = s * (d / 2 + 0.015);
-      put(ctx, "flat", new THREE.BoxGeometry(w, 0.13, 0.1), f, 0, plinth + H * 0.42, zf, 0, 0, 0, C.timber, false);
-      const n = Math.max(2, Math.round(w / 1.9));
-      for (let i = 1; i < n; i++) put(ctx, "flat", new THREE.BoxGeometry(0.13, H * 0.58, 0.1), f, -w / 2 + (i * w) / n, plinth + H * 0.71, zf, 0, 0, 0, C.timber, false);
-      for (const e of [1, -1]) put(ctx, "flat", new THREE.BoxGeometry(0.11, 1.25, 0.09), f, e * (w / 2 - 0.5), plinth + H - 0.5, zf, 0, 0, e * s * 0.78, C.timber, false);
-    }
-  }
-  // roof
-  const over = 0.5;
-  const half = d / 2 + over;
-  const rise = (d / 2) * Math.tan(pitch);
-  const ridge = top + rise;
-  const slabL = half / Math.cos(pitch);
-  const thick = o.roof === "thatch" ? 0.42 : 0.16;
-  const key = o.roof === "thatch" ? "thatch" : "shingle";
-  for (const s of [1, -1]) {
-    const g = boxUV(w + over * 2, thick, slabL, 2, 2);
-    const n = new THREE.Vector3(0, Math.cos(pitch), s * Math.sin(pitch));
-    put(ctx, key, g, f, n.x * thick * 0.5, ridge - (half * Math.tan(pitch)) / 2 + n.y * thick * 0.5, s * (half / 2) + n.z * thick * 0.5, s * pitch, 0, 0, o.roof === "thatch" ? 0xf0e4cc : 0xffffff);
-  }
-  put(ctx, key, new THREE.CylinderGeometry(thick * 0.8, thick * 0.8, w + over * 2, 6), f, 0, ridge + thick * 0.45, 0, 0, 0, Math.PI / 2, o.roof === "thatch" ? 0xc8b48c : 0xbbbbbb);
-  // gables
-  const shape = new THREE.Shape();
-  shape.moveTo(-d / 2, 0);
-  shape.lineTo(d / 2, 0);
-  shape.lineTo(0, rise);
-  shape.closePath();
-  for (const s of [1, -1]) {
-    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false });
-    const uv = g.getAttribute("uv");
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 3 + 0.5);
-    g.rotateY(Math.PI / 2);
-    put(ctx, "plaster", g, f, s * (w / 2) - (s > 0 ? 0.2 : 0), top, 0);
-    put(ctx, "flat", new THREE.BoxGeometry(0.18, 0.18, Math.hypot(d / 2, rise) + 0.1), f, s * (w / 2 + 0.02), top + rise / 2, d / 4, Math.atan2(rise, d / 2), 0, 0, C.timber);
-    put(ctx, "flat", new THREE.BoxGeometry(0.18, 0.18, Math.hypot(d / 2, rise) + 0.1), f, s * (w / 2 + 0.02), top + rise / 2, -d / 4, -Math.atan2(rise, d / 2), 0, 0, C.timber);
-    put(ctx, "flat", new THREE.BoxGeometry(0.16, rise, 0.16), f, s * (w / 2 + 0.03), top + rise / 2, 0, 0, 0, 0, C.timber);
-  }
-  // door and windows
   const dx = o.doorX ?? (r() - 0.5) * (w - 2.4);
-  put(ctx, "planksDark", boxUV(1.05, 1.95, 0.12, 1, 2), f, dx, plinth + 0.98, d / 2 + 0.04);
-  put(ctx, "flat", new THREE.BoxGeometry(1.35, 0.18, 0.2), f, dx, plinth + 2.0, d / 2 + 0.06, 0, 0, 0, C.timber);
-  for (const hy of [0.45, 1.5]) put(ctx, "metal", new THREE.BoxGeometry(0.6, 0.07, 0.03), f, dx - 0.2, plinth + hy, d / 2 + 0.115, 0, 0, 0, 0x2e3034, false);
-  put(ctx, "metal", new THREE.SphereGeometry(0.05, 6, 4), f, dx + 0.35, plinth + 1.0, d / 2 + 0.13, 0, 0, 0, C.copper, false);
-  put(ctx, "stone", boxUV(1.6, 0.18, 0.7, 1, 1), f, dx, plinth - 0.05, d / 2 + 0.45);
-  const wins: [number, number, number][] = [];
-  for (const wx of [-w / 2 + 1.1, w / 2 - 1.1]) if (Math.abs(wx - dx) > 1.3) wins.push([wx, d / 2 + 0.05, 0]);
-  wins.push([0, -d / 2 - 0.05, Math.PI]);
-  wins.push([w / 2 + 0.05, 0, Math.PI / 2]);
-  for (const [wx, wz, wr] of wins) {
-    const lx = wr === Math.PI / 2 ? w / 2 + 0.06 : wx;
-    const lz = wr === Math.PI / 2 ? (r() - 0.5) * (d - 2) : wz;
-    put(ctx, "window", new THREE.BoxGeometry(0.72, 0.62, 0.08), f, lx, plinth + 1.55, lz, 0, wr, 0, 0xffffff, false);
-    put(ctx, "flat", new THREE.BoxGeometry(0.9, 0.1, 0.2), f, lx, plinth + 1.2, lz, 0, wr, 0, C.timber);
-    put(ctx, "flat", new THREE.BoxGeometry(0.06, 0.62, 0.1), f, lx, plinth + 1.55, lz, 0, wr, 0, C.timber);
-    for (const s of [-1, 1]) {
-      const sx = wr === Math.PI / 2 ? lx + 0.04 : lx + s * 0.55;
-      const sz = wr === Math.PI / 2 ? lz + s * 0.55 : lz + (wr === Math.PI ? -0.04 : 0.04);
-      put(ctx, "planks", boxUV(0.36, 0.66, 0.05, 0.5, 1), f, sx, plinth + 1.55, sz, 0, wr + s * 0.25, 0, 0xc0b0a0);
-    }
-    if (wr === 0) {
-      // window box with a few blooms
-      put(ctx, "planksDark", boxUV(0.86, 0.16, 0.2, 1, 0.3), f, lx, plinth + 1.07, lz + 0.14);
-      for (let i = 0; i < 5; i++) {
-        const bx = lx - 0.32 + i * 0.16;
-        put(ctx, "flat", bloom(0.075), f, bx, plinth + 1.2 + r() * 0.04, lz + 0.14, 0, 0, 0, 0x4f7a3a, false);
-        put(ctx, "flat", bloom(0.045), f, bx + (r() - 0.5) * 0.06, plinth + 1.27 + r() * 0.04, lz + 0.17, 0, 0, 0, [0xd8584a, 0xe8c04a, 0xe6dccc, 0xb86ad0][Math.floor(r() * 4)], false);
-      }
-    }
-    const wp = f.at(lx, plinth + 1.55, lz);
-    ctx.glows.push({ x: wp.x, y: wp.y, z: wp.z, size: 2.2, color: 0xffa040 });
-  }
-  if (o.chimney !== false) {
-    const cx = w / 2 - 0.9;
-    const ch = rise + 1.6;
-    put(ctx, "stone", boxUV(0.75, ch, 0.75, 1, 1), f, cx, top + ch / 2 - 0.4, -d * 0.18);
-    put(ctx, "stone", boxUV(0.9, 0.15, 0.9, 1, 1), f, cx, top + ch - 0.35, -d * 0.18);
-    ctx.smoke.push(f.at(cx, top + ch - 0.2, -d * 0.18));
-  }
+  const windows: [number, number, number][] = [];
+  for (const wx of [-w / 2 + 1.1, w / 2 - 1.1]) if (Math.abs(wx - dx) > 1.3) windows.push([wx, d / 2 + 0.05, 0]);
+  windows.push([0, -d / 2 - 0.05, Math.PI], [w / 2 + 0.06, (r() - 0.5) * (d - 2), Math.PI / 2]);
+  const home = buildHome(ctx, f, { w, d, h: H, plinth, pitch, over: 0.5, roof: o.roof, stone: o.stoneGround ? 1.3 : 0, doorX: dx, chimney: o.chimney !== false, seed, windows, flowers: true, plain: true });
+  for (const p of home.panes) ctx.glows.push(turnGlow(p, 2.2, homeTurn(seed)));
+  if (home.chimney) ctx.smoke.push(home.chimney);
   ctx.col.box(x, z, w + 0.5, d + 0.5, rot);
   return { frame: f, door: f.at(dx, 0, d / 2 + 1.2), base };
 }

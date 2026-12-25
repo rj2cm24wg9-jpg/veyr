@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { lowTier } from "../engine/lowTier.ts";
+import { decoderReady } from "../engine/ktx2.ts";
 
 /**
  * What the shared foliage material draws besides painted leaves: scanned bark and rock on whatever carries `aBark`
@@ -22,7 +23,7 @@ function fetchScan(renderer: THREE.WebGLRenderer | null | undefined) {
   if (asked || !renderer?.getContext) return;
   asked = true;
   void import("three/examples/jsm/loaders/KTX2Loader.js").then(async ({ KTX2Loader }) => {
-    const loader = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(1).detectSupport(renderer);
+    const loader = await decoderReady(new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(1).detectSupport(renderer));
     try {
       const t = await loader.loadAsync(`${import.meta.env.BASE_URL}${URL}`);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;

@@ -6,6 +6,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { decoderReady, ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
+import { spectral } from "./spectral.ts";
 import { StruckPaint } from "./struckpaint.ts";
 import { foldBind, usedBones } from "./skin.ts";
 import { LOW_TIER_MODELS, lowTier, tierPropUrl } from "./lowTier.ts";
@@ -18,7 +19,7 @@ import { meshy18Ktx2Urls } from "./meshy18.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
 import { weapons01Ktx2Urls } from "./weapons01.ts";
 import { NIGHT_CREATURE_MODELS } from "./nightCreatures.ts";
-import { BEAST_MODELS } from "./beasts.ts";
+import { BEAST_MODELS, beastLow, FINLAY_HELM } from "./beasts.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -58,6 +59,7 @@ KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
 for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
 // the boar and the crocodile: without this they never load, and the stand-in body stays
 for (const u of BEAST_MODELS) KTX2_URLS.add(u);
+for (const u of [FINLAY_HELM, beastLow(FINLAY_HELM)]) KTX2_URLS.add(u);
 
 export function loadModel(asked: string): Promise<ModelTemplate> {
   const url = tierPropUrl(asked);
@@ -219,7 +221,7 @@ export class ModelActor {
         if (!mine.roughnessMap) mine.roughness = Math.max(mine.roughness, 0.85);
         own.set(src, mine);
         this.allMats.push(mine);
-        if (!src.emissiveMap && src.emissive.getHex() === 0) this.mats.push(mine);
+        this.mats.push(mine);
       }
       m.material = mine;
     });
@@ -398,11 +400,13 @@ export class ModelActor {
     return this;
   }
 
-  /** See-through, for spirits. */
-  fade(opacity: number) {
+  private mist = { value: 0 };
+  /** See-through, for spirits; with a `glow` they also thin out and are lit round the edge in that colour. */
+  fade(opacity: number, glow?: number) {
     this.root.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (!m) return;
+      if (glow !== undefined && !m.transparent) spectral(m, (o as THREE.Mesh).geometry, glow, this.mist);
       m.transparent = true;
       m.opacity = opacity;
       m.depthWrite = false;
@@ -566,6 +570,7 @@ export class ModelActor {
       x.setEffectiveWeight(w + ((n === name ? 1 : 0) - w) * k);
     }
     this.mixer.update(dt);
+    this.mist.value += dt;
     if (this.head && this.headScale !== 1) this.head.scale.setScalar(this.headScale);
   }
 

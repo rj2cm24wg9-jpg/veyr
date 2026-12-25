@@ -61,6 +61,22 @@ test("Low blends its haze after display encoding, so the glow colour is encoded 
   assert.deepEqual([AIR[3], AIR[7], AIR[8]], [0.5, 1, 2]);
 });
 
+test("rough iron gathers the sky's light as matt cloth does, and cloth does not mirror it", () => {
+  const shares = [...THREE.ShaderChunk.lights_fragment_maps.matchAll(/float vkShare = (.+);/g)].map((m) => m[1]);
+  assert.equal(shares.length, 2, "one share where shadows are drawn, one for Low");
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+  const smoothstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const share = (glsl: string, roughness: number, metalness: number, mirror: number, fill: number) =>
+    new Function("mix", "smoothstep", "max", "material", "vkAir", `return ${glsl}`)(mix, smoothstep, Math.max, { roughness, metalness }, [0, 0, { x: mirror, y: fill }]) as number;
+  for (const [i, glsl] of shares.entries()) {
+    assert.equal(share(glsl, 0.1, 0, 2.4, 1.5), 2.4, "polish mirrors the sky in full");
+    assert.equal(share(glsl, 0.1, 1, 2.4, 1.5), 2.4);
+    assert.ok(share(glsl, 0.9, 0, 2.4, 1.5) <= [0.24, 0.55][i], "matt cloth");
+    assert.equal(share(glsl, 0.9, 1, 2.4, 1.5), 1.5, "rough iron has no other light in the shade");
+    assert.equal(share(glsl, 0.9, 1, 1, 0), 1, "and under a roof");
+  }
+});
+
 test("reflections follow the air: full under a bright sky, dim under a dark one, untouched under a roof", () => {
   const day = iblSpecular(false, new THREE.Color(0xcfd0c6)), storm = iblSpecular(false, new THREE.Color(0x3a4048));
   assert.ok(day > 2 && storm < 0.6 && storm > 0);

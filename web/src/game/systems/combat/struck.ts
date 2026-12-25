@@ -13,8 +13,8 @@ export type Matter = "flesh" | "bone" | "wood" | "metal" | "spirit";
 /** What each foe is made of where a weapon meets it. Anything not listed is flesh. */
 const MATTER: Record<string, Matter> = {
   soldier: "wood", horse: "wood", mouse: "wood",
-  skeleton: "bone", crypt_dead: "bone", necromancer: "bone", grave_confessor: "bone",
-  black_guard: "metal", keep_knight: "metal", undead_knight: "metal", standard_bearer: "metal",
+  skeleton: "bone", crypt_dead: "bone", necromancer: "bone", grave_confessor: "bone", grave_king: "bone",
+  black_guard: "metal", keep_knight: "metal", undead_knight: "metal", standard_bearer: "metal", finlay: "metal",
   ghost: "spirit",
 };
 export const matterOf = (kind: string): Matter => MATTER[kind] ?? "flesh";

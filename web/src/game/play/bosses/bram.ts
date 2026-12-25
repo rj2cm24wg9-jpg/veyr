@@ -1,7 +1,10 @@
 import { rng } from "../../engine/rng.ts";
 import * as THREE from "three";
-import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models.ts";
-import { lowTier } from "../../engine/lowTier.ts";
+import { again } from "../../engine/again.ts";
+import { ModelActor, loadModel } from "../../engine/models.ts";
+import { softEdges } from "../../engine/softedge.ts";
+import { BRAM_BODY } from "../../engine/beasts.ts";
+import { lowTier, tierModelUrl } from "../../engine/lowTier.ts";
 import { cullOutOfView, mergeSkinnedParts } from "../../engine/partmerge.ts";
 import { selectDisposable, type DisposeLater } from "../../engine/dispose.ts";
 import type { Decal } from "../../engine/fx.ts";
@@ -9,6 +12,7 @@ import { Poser, buildHuman, characterMaterial, poseHuman, type HumanAction, type
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
 import { BossPoise, Pressure, fightersOf } from "../../data/bosstune.ts";
 import { Flinch } from "../../systems/combat/react.ts";
+import { flashLevel, struckLook } from "../../systems/combat/struck.ts";
 import { ff } from "../../../ui/flags.ts";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi.ts";
@@ -405,6 +409,7 @@ export class Bram implements Boss {
     const glow = this.phaseN >= 3 && this.fighting ? 0x2a3a0c : this.phaseN === 2 && this.fighting ? 0x1a2408 : 0x000000;
     this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : glow);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.6;
+    this.actor?.flash(flashLevel(this.flash), STRUCK.tint, STRUCK.gain); // the body he wears lights up too, not only the one under it
     if (this.puppet) {
       for (const add of this.adds) add.update(dt);
       return this.puppetUpdate(dt);
@@ -441,17 +446,17 @@ export class Bram implements Boss {
   }
 
   /** Swap the code-built body for a modelled one once it has loaded; the rig stays as the fallback. */
-  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void) {
-    Promise.all([loadModel(url), loadModel(anim)]).then(([tpl, clips]) => {
+  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void, head = 0.62) {
+    again(() => Promise.all([loadModel(url), loadModel(anim)])).then(([tpl, clips]) => {
       if (this.disposed) return;
       const g = this.rig.group;
       for (const c of g.children) c.visible = false;
-      const a = new ModelActor(tpl, height / 1.72, 0.62, tint, clips).emptyHands();
+      const a = new ModelActor(tpl, height / 1.72, head, tint, clips).emptyHands();
       dress?.(a);
       if (lowTier()) {
         mergeSkinnedParts(a);
         cullOutOfView(a, height / 1.72); // his glade is in sight of the village: draw him only when he is
-      }
+      } else softEdges(a.root);
       if (a.handR) {
         this.holder.scale.multiplyScalar(1.72 / height);
         a.handR.add(this.holder);
@@ -1022,10 +1027,12 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (x: number) => x * x * (3 - 2 * x);
 
 const BRAM_TALL = 2.1;
+const STRUCK = struckLook({ matter: "flesh" });
 
 export function createBram(env: BossEnv, parent: THREE.Object3D): Boss {
   const b = new Bram(env, parent);
-  // the warden in moss and bark; the code-built body stays as the fallback
-  b.wear(ADV.barbarian, ADV_ANIMS, BRAM_TALL, 0x6a7a52);
+  // the warden sculpted whole (engine/beasts.ts); the code-built body stays as the fallback
+  const body = tierModelUrl(BRAM_BODY);
+  b.wear(body, body, BRAM_TALL, 0xffffff, undefined, 1);
   return b;
 }

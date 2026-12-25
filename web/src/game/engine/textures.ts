@@ -713,6 +713,76 @@ export const bannerTex = () =>
     g.fill();
   }, { repeat: false });
 
+/** FIGURES-01: the Standard Bearer's sheet (play/standard.ts): a dead kingdom's red with its crown split, gone to rags; on the right a strip of wood over one of iron. */
+export const deadStandardTex = () =>
+  make("dead_standard", 256, 256, (g, w, h, r) => {
+    const c = w * 0.875, brush = (n: number, colours: string[], thick: number, long: number) => {
+      for (let i = 0; i < n; i++) {
+        g.fillStyle = colours[(r() * colours.length) | 0];
+        g.globalAlpha = 0.1 + r() * 0.25;
+        g.fillRect(r() * c, r() * h, 1 + r() * thick, long * (0.3 + r()));
+      }
+      g.globalAlpha = 1;
+    };
+    const ground = g.createLinearGradient(0, 0, 0, h);
+    for (const [k, col] of [[0, "#6e2322"], [0.55, "#56191c"], [1, "#33161a"]] as const) ground.addColorStop(k, col);
+    g.fillStyle = ground;
+    g.fillRect(0, 0, c, h);
+    brush(260, ["#8a3329", "#3d1216", "#7a2a24", "#2a1216"], 4, 44);
+    // a tarnished hem down both sides
+    g.fillStyle = "#8f7440";
+    for (const x of [7, c - 13]) g.fillRect(x, 0, 6, h);
+    g.fillStyle = "#5c4826";
+    for (let y = 0; y < h; y += 9) for (const x of [7, c - 13]) g.fillRect(x, y, 6, 2);
+    // the crown, split from its middle point to the band, one half slipped
+    for (const s of [-1, 1]) {
+      g.save();
+      g.translate(c / 2 + s * 4, h * 0.4 + (s > 0 ? 9 : 0));
+      g.rotate(s * 0.09);
+      g.beginPath();
+      for (const [x, y] of [[0, 26], [s * 50, 26], [s * 58, -26], [s * 36, -2], [s * 24, -36], [s * 11, -4], [0, -20]]) g.lineTo(x, y);
+      g.closePath();
+      g.lineWidth = 5;
+      g.strokeStyle = "#241012";
+      g.stroke();
+      g.fillStyle = "#a98a4a";
+      g.fill();
+      g.fillStyle = "#6f5628";
+      g.fillRect(s > 0 ? 0 : -50, 13, 50, 7);
+      g.fillStyle = "#c9ab66";
+      g.fillRect(s > 0 ? 2 : -48, 22, 46, 2);
+      g.restore();
+    }
+    brush(90, ["#2a1216", "#54201f", "#7c5a3a"], 2, 30);
+    // moth, blade and weather: a torn foot, holes, slits up from the hem
+    g.globalCompositeOperation = "destination-out";
+    g.beginPath();
+    g.moveTo(0, h);
+    for (let x = 0; x <= c; x += 7) g.lineTo(x, h - 8 - r() * 46 * (0.5 + 0.5 * Math.sin(x * 0.11 + 1)));
+    g.lineTo(c, h);
+    g.fill();
+    for (let i = 0; i < 5; i++) {
+      const x = 20 + r() * (c - 40);
+      g.beginPath();
+      g.moveTo(x - 4 - r() * 5, h);
+      g.lineTo(x + (r() - 0.5) * 8, h - 50 - r() * 60);
+      g.lineTo(x + 4 + r() * 5, h);
+      g.fill();
+    }
+    for (let i = 0; i < 7; i++) {
+      g.beginPath();
+      g.ellipse(16 + r() * (c - 32), h * (0.55 + r() * 0.35), 2 + r() * 5, 3 + r() * 9, r() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalCompositeOperation = "source-over";
+    for (const [y, a, b] of [[0, "#4a3521", "#2f2115"], [h / 2, "#55534f", "#383633"]] as const) {
+      g.fillStyle = a;
+      g.fillRect(c, y, w - c, h / 2);
+      g.fillStyle = b;
+      for (let i = 0; i < 26; i++) g.fillRect(c + r() * (w - c), y + r() * h * 0.4, 1 + r() * 2, 6 + r() * 26);
+    }
+  }, { repeat: false });
+
 export const signTex = (mark: "anvil" | "bench" | "hive" | "bed" | "east" | "north" | "trade") =>
   make("sign_" + mark, 128, 64, (g, w, h, r) => {
     g.fillStyle = "#6e5436";

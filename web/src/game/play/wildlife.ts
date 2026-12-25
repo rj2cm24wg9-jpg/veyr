@@ -51,3 +51,11 @@ export function shadeTint(hex: number, shade: number): number {
   const b = Math.min(255, Math.max(0, Math.round((hex & 0xff) * shade)));
   return (r << 16) | (g << 8) | b;
 }
+
+/** Tones for figures who stand in company: as painted, then a little warmer, colder, paler and older. */
+const COMPANY = [0xffffff, 0xeae0d4, 0xdfe4ea, 0xf6eee4, 0xd8d0cc];
+/** Five of a kind are not cast in one mould: `hex` as the foe with this id wears it. */
+export function companyTint(hex: number, id: number): number {
+  const tone = COMPANY[id % COMPANY.length], c = (at: number) => Math.round((((hex >> at) & 0xff) * ((tone >> at) & 0xff)) / 0xff) << at;
+  return c(16) | c(8) | c(0);
+}

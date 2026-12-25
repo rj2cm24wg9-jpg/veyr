@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { BOSSES } from "../data/bosses.ts";
 import { QUESTS } from "../data/quests.ts";
 import { PORTALS, SHRINES } from "../data/zones.ts";
@@ -93,4 +94,10 @@ test("route corridors follow every authored polyline and stop at a rounded edge"
 
 test("survey anchor IDs are unique across all kinds", () => {
   assert.equal(new Set(PROTECTED_ANCHORS.map(({ id }) => id)).size, PROTECTED_ANCHORS.length);
+});
+
+test("no prop of MESHY-ENV-01 stands in the middle of a boss arena: a tree on the shrine's altar once hid Bram's whole introduction", () => {
+  const placed = [...readFileSync(new URL("./meshy-env01.ts", import.meta.url), "utf8").matchAll(/\{ x: (-?[\d.]+), z: (-?[\d.]+)/g)].map(([, x, z]) => ({ x: +x, z: +z }));
+  assert.ok(placed.length > 30, `${placed.length} placements read`);
+  for (const a of BOSS_ARENA_ANCHORS.filter((b) => b.zone === "over")) for (const p of placed) assert.ok(Math.hypot(p.x - a.x, p.z - a.z) > 4, `${a.id} ${JSON.stringify(p)}`);
 });

@@ -278,12 +278,16 @@ const MORE_TAPS = `int taps = max( 5, int( vkView[ 5 ].z ) );
 const PHI = "interleavedGradientNoise( gl_FragCoord.xy ) * PI2;";
 
 const ENV_ADD = "radiance += iblRadiance;";
-// Matt ground and cloth must not mirror a pale sky: that bleaches the painted colour. Only smooth surfaces get the full share
+// Matt ground and cloth must not mirror a pale sky: that bleaches the painted colour. Only smooth surfaces get the full share.
+// Bare metal has no other light in the shade than what it mirrors: rough iron gathers as much of the sky as cloth is lit by
+const share = (matt: number) => `mix( vkAir[ 2 ].x, mix( ${matt}, max( 1.0, vkAir[ 2 ].y ), material.metalness ), smoothstep( 0.3, 0.75, material.roughness ) )`;
 const REFLECT = `#ifdef USE_SHADOWMAP
 		vec4 vkSsr = vkReflect( geometryPosition, geometryNormal, geometryViewDir, material.roughness );
-		iblRadiance = mix( iblRadiance * mix( vkAir[ 2 ].x, 0.24, smoothstep( 0.3, 0.75, material.roughness ) ), vkSsr.rgb, vkSsr.a );
+		float vkShare = ${share(0.24)};
+		iblRadiance = mix( iblRadiance * vkShare, vkSsr.rgb, vkSsr.a );
 	#else
-		iblRadiance *= mix( vkAir[ 2 ].x, 0.55, smoothstep( 0.3, 0.75, material.roughness ) );
+		float vkShare = ${share(0.55)};
+		iblRadiance *= vkShare;
 	#endif
 	${ENV_ADD}`;
 

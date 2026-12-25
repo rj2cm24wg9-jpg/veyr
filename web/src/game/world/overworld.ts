@@ -225,10 +225,18 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     return false;
   };
 
+  // a trunk stands on the lowest ground under it, or its foot hangs in the air down the slope
+  const foot = (x: number, z: number, wide: number) => Math.min(h(x, z), h(x - wide, z), h(x + wide, z), h(x, z - wide), h(x, z + wide));
   const giants: [number, number][] = [[-26, 134], [36, 62], [-48, 66], [28, 142], [-60, 120], [56, 100]];
   for (const [x, z] of giants) {
-    forest.add("leaf", M.foliage, giant.whole, x, h(x, z) - 0.6, z, r() * 6, 1, 1, true, { from: 14, scale: 12 }, giant.far);
+    forest.add("leaf", M.foliage, giant.whole, x, foot(x, z, giant.radius) - 0.6, z, r() * 6, 1, 1, true, { from: 14, scale: 12 }, giant.far);
     col.circle(x, z, giant.radius + 0.8);
+  }
+  // five by themselves at the forest's edge, two of them on the near bank of the creek (none on Low, which has no draws to spare)
+  if (!low) for (const [x, z, k, sc] of [[-34, 22, "young", 1.2], [28, -20, "young", 1.3], [-16, 32, "young", 1.1], [-48, 70, "beech", 0.9], [-60, 32, "oak", 0.8]] as const) {
+    const tg = treeGeos[k][0];
+    forest.add("leaf", M.foliage, tg.whole, x, foot(x, z, radiusOf(k) * sc) - 0.15, z, x + z, sc, sc, true, sway(k), tg.far);
+    col.circle(x, z, 0.6);
   }
 
   const spacing = 6.2;
@@ -253,7 +261,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
       const yaw = r() * Math.PI * 2;
       const sy = s * (0.9 + r() * 0.25);
       if (pointInPlot(x, z, 2)) continue;
-      forest.add("leaf", M.foliage, tg.whole, x, h(x, z) - 0.15, z, yaw, s, sy, true, sway(k), tg.far);
+      forest.add("leaf", M.foliage, tg.whole, x, foot(x, z, radiusOf(k) * s) - 0.15, z, yaw, s, sy, true, sway(k), tg.far);
       col.circle(x, z, radiusOf(k) * s + 0.15);
     }
 

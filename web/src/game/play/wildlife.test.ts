@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shadeTint, wildlifeVariant } from "./wildlife.ts";
+import { companyTint, shadeTint, wildlifeVariant } from "./wildlife.ts";
 
 test("wildlife variants are seeded: the same animal always looks the same", () => {
   assert.deepEqual(wildlifeVariant("wolf", 7), wildlifeVariant("wolf", 7));
@@ -38,4 +38,13 @@ test("shadeTint scales a coat without going black or blown out", () => {
   assert.equal(shadeTint(0xffffff, 0.85), 0xd9d9d9);
   assert.equal(shadeTint(0xffffff, 1.15), 0xffffff);
   assert.equal(shadeTint(0x000000, 1.15), 0x000000);
+});
+
+test("five of a kind are not cast in one mould: each foe's coat is its own, the same every time, and never far from the painted one", () => {
+  const at = (hex: number, c: number) => (hex >> (16 - 8 * c)) & 0xff, looks = [0, 1, 2, 3, 4].map((id) => companyTint(0xffffff, id));
+  assert.equal(new Set(looks).size, 5);
+  assert.deepEqual([5, 6, 7, 8, 9].map((id) => companyTint(0xffffff, id)), looks);
+  for (const look of looks) for (const c of [0, 1, 2]) assert.ok(at(look, c) >= 0.8 * 255, look.toString(16));
+  assert.equal(companyTint(0x9cc4c0, 0), 0x9cc4c0);
+  for (const c of [0, 1, 2]) assert.ok(at(companyTint(0x9cc4c0, 4), c) <= at(0x9cc4c0, c), "a kind's own tint stays under it");
 });

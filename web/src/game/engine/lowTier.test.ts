@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readGlb } from "./glbInfo.ts";
+import { beastLow, BRAM_BODY, CORPSES, DEER_BODIES, FIGURE_BODIES, FINLAY_BODY, GRAVE_KING_BODY, PACK_BODIES } from "./beasts.ts";
 import { LOW_TIER_MODELS, LOW_TIER_PROPS, setLowTierModels, starterScatter, tierModelUrl, tierPropUrl } from "./lowTier.ts";
 
 test("starter scatter reductions are opt-in and exclusive to Low", () => {
@@ -36,6 +37,14 @@ function readGlbJson(path: string): GlbJson {
   }
   throw new Error(`${path}: no JSON chunk`);
 }
+
+/** Whose a body is and on what terms, as its register row must say (path, source, licence, author). The rest are Meshy's, CC BY 4.0. */
+const RIGHTS = new Map<string, { licence: string; maker: RegExp }>(([
+  [CORPSES, "CC-BY-4.0", /vinish/],
+  [DEER_BODIES, "CC0-1.0", /Gruginski/],
+  [[...FIGURE_BODIES, ...PACK_BODIES], "CC0-1.0", /\bMint\b/],
+] as const).flatMap(([urls, licence, maker]) => urls.map((u): [string, { licence: string; maker: RegExp }] => [beastLow(u), { licence, maker }])));
+assert.ok([BRAM_BODY, GRAVE_KING_BODY, FINLAY_BODY].every((u) => RIGHTS.has(beastLow(u))));
 
 for (const [baseUrl, lowUrl] of Object.entries(LOW_TIER_MODELS)) {
   const baseFile = baseUrl.split("/").pop()!;
@@ -72,8 +81,14 @@ for (const [baseUrl, lowUrl] of Object.entries(LOW_TIER_MODELS)) {
     for (const extension of lowJson.extensionsRequired ?? []) assert.ok(allowedRequired.includes(extension), extension);
 
     const rows = readFileSync(REGISTER_CSV, "utf8").split(/\r?\n/);
-    const row = rows.find((line) => line.includes(lowFile));
-    assert.ok(row?.includes("CC-BY-4.0"), `${lowFile} register row must use CC-BY-4.0`);
+    const rights = RIGHTS.get(lowUrl);
+    for (const file of rights ? [baseFile, lowFile] : [lowFile]) {
+      const row = rows.find((line) => line.startsWith(`models/${file},`));
+      assert.ok(row, `${file} has no register row`);
+      const [, , licence, author] = row.split(",");
+      assert.equal(licence, rights?.licence ?? "CC-BY-4.0", `${file} register row licence`);
+      if (rights) assert.match(author!, rights.maker, `${file} register row names its maker`);
+    }
   });
 }
 

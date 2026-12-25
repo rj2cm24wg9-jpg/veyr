@@ -11,7 +11,7 @@ import {
 // ---------------------------------------------------------------------------
 
 const VALID_MOB_KINDS = ['boar', 'skeleton', 'mouse', 'croc', 'hound', 'bandit'] as const;
-const VALID_WIRINGS: readonly string[] = ['replaces-procedural', 'variant'];
+const VALID_WIRINGS: readonly string[] = ['replaces-procedural', 'variant', 'retired'];
 const VALID_RIGS: readonly string[] = ['none', 'meshy', 'veyrmarch'];
 
 // ---------------------------------------------------------------------------
@@ -232,11 +232,11 @@ describe('pinned shipped values', () => {
     assert.equal(a.animations, 9);
   });
 
-  it('shared_mob_rat_a: tris=11577, mobKind=mouse, wiring=replaces-procedural, rig=meshy', () => {
+  it('shared_mob_rat_a: tris=11577, mobKind=mouse, wiring=retired, rig=meshy', () => {
     const a = byKey.get('shared_mob_rat_a')!;
     assert.equal(a.tris, 11577);
     assert.equal(a.mobKind, 'mouse');
-    assert.equal(a.wiring, 'replaces-procedural');
+    assert.equal(a.wiring, 'retired');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
     assert.equal(a.animations, 1);
@@ -252,11 +252,11 @@ describe('pinned shipped values', () => {
     assert.equal(a.animations, 7);
   });
 
-  it('shared_mob_amberfang_a: tris=2496, mobKind=hound, wiring=variant, rig=meshy', () => {
+  it('shared_mob_amberfang_a: tris=2496, mobKind=hound, wiring=retired, rig=meshy', () => {
     const a = byKey.get('shared_mob_amberfang_a')!;
     assert.equal(a.tris, 2496);
     assert.equal(a.mobKind, 'hound');
-    assert.equal(a.wiring, 'variant');
+    assert.equal(a.wiring, 'retired');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
     assert.equal(a.animations, 7);
@@ -278,23 +278,19 @@ describe('pinned shipped values', () => {
 // ---------------------------------------------------------------------------
 
 describe('cross-entry checks', () => {
-  it('replaces-procedural entries: boar, mouse, croc (exactly 3)', () => {
-    const rp = MESHY_CREATURES.filter((a) => a.wiring === 'replaces-procedural');
-    assert.equal(rp.length, 3);
-    const kinds = new Set(rp.map((a) => a.mobKind));
-    assert.ok(kinds.has('boar'));
-    assert.ok(kinds.has('mouse'));
-    assert.ok(kinds.has('croc'));
+  it('replaces-procedural entries: boar and croc (exactly 2)', () => {
+    assert.deepEqual(MESHY_CREATURES.filter((a) => a.wiring === 'replaces-procedural').map((a) => a.mobKind), ['boar', 'croc']);
   });
 
-  it('variant entries: skeleton, hound and four bandits (exactly 6)', () => {
+  it('variant entries: skeleton and four bandits (exactly 5)', () => {
     const v = MESHY_CREATURES.filter((a) => a.wiring === 'variant');
-    assert.equal(v.length, 6);
+    assert.equal(v.length, 5);
     assert.equal(v.filter((a) => a.mobKind === 'bandit').length, 4);
-    const kinds = new Set(v.map((a) => a.mobKind));
-    assert.ok(kinds.has('skeleton'));
-    assert.ok(kinds.has('hound'));
-    assert.ok(kinds.has('bandit'));
+    assert.deepEqual(v.filter((a) => a.mobKind !== 'bandit').map((a) => a.mobKind), ['skeleton']);
+  });
+
+  it('retired entries: the rat and the amberfang hound', () => {
+    assert.deepEqual(MESHY_CREATURES.filter((a) => a.wiring === 'retired').map((a) => [a.key, a.mobKind]), [['shared_mob_rat_a', 'mouse'], ['shared_mob_amberfang_a', 'hound']]);
   });
 
   it('no entry is left without a rig; only the boar was rigged here', () => {

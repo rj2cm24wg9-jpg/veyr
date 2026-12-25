@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { MESHY_CREATURES, MESHY_CREDIT_LINE } from "./meshy-creatures.ts";
+import { ANIMAL_BODIES, BANDIT_BODIES, RAIDER_BODY } from "./beasts.ts";
 import { readGlb } from "./glbInfo.ts";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
@@ -78,21 +79,31 @@ test("the boar is rigged here; the rest are Meshy rigs, each with its own clips"
   assert.deepEqual(MESHY_CREATURES.filter((x) => x.rig !== "meshy").map((a) => [a.key, a.rig, a.skins, a.animations]), [["shared_mob_boar_a", "veyrmarch", 1, 7]]);
 });
 
-test("the three procedural replacements and the six variants are wired as the sheet says", () => {
+test("the two procedural replacements, the five variants and the two retired bodies are as the sheet says", () => {
   assert.deepEqual(
     MESHY_CREATURES.map((a) => [a.key, a.mobKind, a.wiring]),
     [
       ["shared_mob_boar_a", "boar", "replaces-procedural"],
       ["shared_mob_raider_a", "skeleton", "variant"],
-      ["shared_mob_rat_a", "mouse", "replaces-procedural"],
+      ["shared_mob_rat_a", "mouse", "retired"],
       ["shared_mob_caiman_a", "croc", "replaces-procedural"],
-      ["shared_mob_amberfang_a", "hound", "variant"],
+      ["shared_mob_amberfang_a", "hound", "retired"],
       ["shared_mob_pathfinder_a", "bandit", "variant"],
       ["shared_mob_outlaw_ragged_a", "bandit", "variant"],
       ["shared_mob_outlaw_cutthroat_a", "bandit", "variant"],
       ["shared_mob_outlaw_packman_a", "bandit", "variant"],
     ],
   );
+});
+
+test("a retired body is worn by nothing, and every other one is still worn", () => {
+  const mobs = readFileSync(fileURLToPath(new URL("../play/mobs.ts", import.meta.url)), "utf8");
+  const listed = [...ANIMAL_BODIES, RAIDER_BODY, ...BANDIT_BODIES];
+  for (const a of MESHY_CREATURES) {
+    const url = `/models/${a.file}`, worn = mobs.includes(`"${url}"`);
+    assert.equal(worn, a.wiring !== "retired", `${a.key} is ${a.wiring}`);
+    if (a.wiring === "retired") assert.ok(!listed.includes(url), `${a.key} is still listed in beasts.ts`);
+  }
 });
 
 const register = readFileSync(REGISTER_CSV, "utf8").split(/\r?\n/);

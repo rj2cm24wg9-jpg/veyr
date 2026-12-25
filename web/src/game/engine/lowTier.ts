@@ -1,4 +1,4 @@
-import { BEAST_MODELS, beastLow } from "./beasts.ts";
+import { BEAST_MODELS, beastLow, FINLAY_HELM } from "./beasts.ts";
 import { meshy19Url } from "./meshy19.ts";
 
 /** PERF-02: Low-tier stand-ins: same rig, clips and KTX2 texture as the base model, fewer triangles. */
@@ -10,6 +10,7 @@ export const LOW_TIER_MODELS: Readonly<Record<string, string>> = {
 /** Still props with a lighter model on Low: no rig or clips. loadModel swaps these wherever they are placed. */
 export const LOW_TIER_PROPS: Readonly<Record<string, string>> = {
   [meshy19Url("over_tree_birch_a.glb")]: meshy19Url("over_tree_birch_a_lod1.glb"),
+  [FINLAY_HELM]: beastLow(FINLAY_HELM),
 };
 
 let isLow: () => boolean = () => false;

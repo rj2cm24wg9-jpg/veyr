@@ -5,14 +5,13 @@ import type { ModelTemplate } from "../engine/models";
 import type { Colliders } from "./collide";
 
 /**
- * MESHY-ENV-01 (visuals only): 36 Meshy library models (CC-BY-4.0, CREDITS.md) placed in the overworld.
- * 3 trees (apple, verdant, shrine — with Blender-Decimate LOD1/LOD2 + Cycles impostor each),
+ * MESHY-ENV-01 (visuals only): 33 Meshy library models (CC-BY-4.0, CREDITS.md) placed in the overworld. The batch's
+ * three trees no longer are: the forest's own stand in their places (world/overworld.ts), and none on the shrine's altar.
  * 6 crops, 7 rocks/crystals, 2 buildings (post set, timber gateway), 3 furniture pieces,
  * 5 crafting stations/blocks, 3 containers, 2 resources, 4 food props, 1 haystack. (The stone bridge in this batch duplicated main's shared_building_stone_bridge.glb byte-for-byte and was dropped.)
  * No new items, stats, AI, quests, spawns or saves. They load through the KTX2-aware loader
  * in play/gobkit.ts (their atlas is embedded KTX2).
  *
- *   trees     fixed spots at forest edges + the shrine clearing (40, 114)
  *   crops     patches on the Hearthfen west plots, beside the MESHY-20 pumpkins
  *   crystals  instanced scatter near the iron node (96, -15) and the river bank
  *   gateway   the east road out of Hearthfen (10, 1)
@@ -24,9 +23,6 @@ import type { Colliders } from "./collide";
  * prop, so Low shows none of these. The code-built crate/hay/bench stay untouched.
  */
 export const MESHYENV01 = {
-  treeApple: "/models/over_tree_apple_a.glb",
-  treeVerdant: "/models/over_tree_verdant_a.glb",
-  treeShrine: "/models/over_tree_shrine_a.glb",
   cropRaspberry: "/models/over_crop_raspberry_a.glb",
   cropCarrot: "/models/over_crop_carrot_a.glb",
   cropPotato: "/models/over_crop_potato_a.glb",
@@ -112,17 +108,6 @@ export function buildMeshyEnv01(parent: THREE.Object3D, groundAt: (x: number, z:
       im.computeBoundingSphere();
       root.add(im);
     }, () => {});
-
-  // Trees — fixed spots at the forest edge; the shrine tree stands in the shrine clearing
-  void single(MESHYENV01.treeApple, { x: -34, z: 22, yaw: 0.7 }, 0.6);
-  void single(MESHYENV01.treeApple, { x: 28, z: -20, yaw: 2.4 }, 0.6);
-  // (-16, 32): the creek winds through z ~41 at this x, so the tree sits south of it, not in it
-  void single(MESHYENV01.treeApple, { x: -16, z: 32, yaw: 4.1, scale: 0.9 }, 0.6);
-  void single(MESHYENV01.treeVerdant, { x: -48, z: 70, yaw: 1.2 }, 0.6);
-  // (30, 60) dropped: it sits inside WORLD-VEG-01's birch grove at (28, 58)
-  // (-60, 32): same creek fix — the creek is at z ~38 at this x
-  void single(MESHYENV01.treeVerdant, { x: -60, z: 32, yaw: 5.2, scale: 0.9 }, 0.6);
-  void single(MESHYENV01.treeShrine, { x: 40, z: 114, yaw: 0.4 }, 0.8);
 
   // Crops — patches on the Hearthfen west plots, beside the MESHY-20 pumpkins
   void instanced(MESHYENV01.cropRaspberry, [

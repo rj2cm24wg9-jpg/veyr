@@ -28,6 +28,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { WOLF_BODY } from "./beasts.ts";
 import { MESHY19, MESHY19_HELD, MESHY19_HELD_FALLBACKS, meshy19Ktx2Urls, meshy19Url } from "./meshy19.ts";
 // Game.ts imports ITEMS from content.ts, which re-exports PLAY_ITEMS
 // (data ITEMS + BASE_ITEMS), so lookups here use PLAY_ITEMS too.
@@ -67,8 +68,13 @@ for (const [name, file] of PLACED) {
   });
 }
 
-test("existing wolf spawns use the Meshy wolf", () => {
-  assert.ok(/wolf:\s*\{\s*urls:\s*\["\/models\/shared_mob_wolf_a\.glb"\]/.test(MOBS_TS), "MODELS.wolf still points at animal_wolf.glb");
+// FIGURES-01: the wolves have a grey wolf with its own bones and blows now; the Meshy wolf stays as the camp's roast (createCampMeal).
+test("existing wolf spawns use the grey wolf, never the stock one or the one-clip Meshy wolf", () => {
+  assert.match(MOBS_TS, /\n  wolf: \{ urls: \[WOLF_BODY\], [^\n]*beast: HOUND \},/);
+  assert.match(MOBS_TS, /\n  blackwolf: \{ urls: \[WOLF_BODY\], [^\n]*beast: HOUND \},/);
+  assert.equal(WOLF_BODY, "/models/shared_mob_wolf_grey_a.glb");
+  assert.ok(!/animal_wolf\.glb|shared_mob_wolf_a\.glb/.test(MOBS_TS), "a row still wears an old wolf");
+  assert.equal(GAME_TS.split('meshy19Url("shared_mob_wolf_a.glb")').length - 1, 1, "the Meshy wolf is placed once, on the camp spit");
 });
 
 test("wolf clip is named Walk so the mob pose lookup finds it", () => {

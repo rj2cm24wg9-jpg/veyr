@@ -1,8 +1,10 @@
 // DRIVE-01: the Gobkit bodies taken from the owner's Drive asset library ship as KTX2, keep their rig and clips,
-// are in the asset register as CC0, and are worn by the foes they were picked for.
+// are in the asset register as CC0. The foes they were picked for wear sculpts of their own since FIGURES-01 (goblins two,
+// redcaps one, the knights of the Keep two); how those move is held in engine/beasts.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { FIGURES } from "../engine/beasts.ts";
 
 const at = (p: string) => new URL(p, import.meta.url);
 const MOBS = readFileSync(at("./mobs.ts"), "utf8");
@@ -34,9 +36,13 @@ for (const url of urls) {
   });
 }
 
-test("the foes wear them as extra looks beside their first body", () => {
-  assert.match(MOBS, /goblin: \{ urls: \[GOB\.minion, GOB_MORE\.minionB, GOB_MORE\.minionC, GOB_MORE\.minionD\], gob: true/);
-  assert.match(MOBS, /redcap: \{ urls: \[GOB\.orc, GOB_MORE\.legionary, GOB_MORE\.ironguard, GOB_MORE\.chainbrute\], gob: true/);
-  assert.match(MOBS, /keep_knight: \{ urls: \[GOB\.knight, GOB_MORE\.grunt, GOB_MORE\.halberdier, GOB_MORE\.shieldwall, GOB_MORE\.juggernaut\], gob: true/);
+// FIGURES-01: goblins, redcaps and the knights of the Keep have sculpted bodies of their own now; the Gobkit ones are not on them.
+test("the foes that wore them have sculpted looks of their own, shared out among them", () => {
+  for (const [kind, looks] of [["goblin", ["goblin_a", "goblin_shaman_a"]], ["redcap", ["redcap_a"]], ["keep_knight", ["keep_knight_a", "keep_knight_b"]]] as const) {
+    assert.match(MOBS, new RegExp(`\\n  ${kind}: \\{ urls: FIGURES\\.${kind}, `), kind);
+    assert.deepEqual(FIGURES[kind], looks.map((n) => `/models/shared_mob_${n}.glb`));
+    for (const url of FIGURES[kind]) assert.equal(gltf(url).skins.length, 1, url);
+  }
+  assert.match(MOBS, /urls\[this\.id % worn\.urls\.length\]/); // a kind with several looks shares them out
   assert.doesNotMatch(MOBS, /bandit: \{ urls: \[[^\]]*GOB/); // the bandits have their own bodies now (engine/beasts.ts)
 });

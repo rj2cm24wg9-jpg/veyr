@@ -23,8 +23,8 @@ export interface MeshyCreaturesAsset {
   readonly tris: number;
   /** Mob kind the file is wired to. */
   readonly mobKind: string;
-  /** 'replaces-procedural' or 'variant' (extra urls[] entry on an existing kind). */
-  readonly wiring: 'replaces-procedural' | 'variant';
+  /** 'replaces-procedural', 'variant' (extra urls[] entry on an existing kind) or 'retired' (still shipped and registered, worn by nothing). */
+  readonly wiring: 'replaces-procedural' | 'variant' | 'retired';
   /** Skins / animation clips the shipped file must keep. */
   readonly skins: number;
   readonly animations: number;
@@ -53,7 +53,7 @@ export const MESHY_CREATURES: readonly MeshyCreaturesAsset[] = [
   {
     key: 'shared_mob_rat_a', file: 'shared_mob_rat_a.glb', gateClass: 'creature', tris: 11577,
     sourceFile: '05-mammals-wildlife/browser-download-20261208T051211.932326929Z-59-Meshy_AI_Low_Poly_Rat_20260603_animate.glb',
-    mobKind: 'mouse', wiring: 'replaces-procedural',
+    mobKind: 'mouse', wiring: 'retired', // its texture was never on the loader's list, so no player has seen it: Cookie's mice stay clockwork
     skins: 1, animations: 1, rig: RIG, ...LIC,
     // Optimiser lifts the rig +0.001 m (yOffset): the armature rotates -90 deg X,
     // so the POSITION-Y pivot leaves the evaluated base 1 mm low; fit() would
@@ -68,7 +68,7 @@ export const MESHY_CREATURES: readonly MeshyCreaturesAsset[] = [
   {
     key: 'shared_mob_amberfang_a', file: 'shared_mob_amberfang_a.glb', gateClass: 'creature', tris: 2496,
     sourceFile: '00-unsorted/browser-download-20261208T152135.203423395Z-13-Meshy_AI_Amber_Fang_20261202_animate.glb',
-    mobKind: 'hound', wiring: 'variant',
+    mobKind: 'hound', wiring: 'retired', // the hounds wear sculpted bodies now (engine/beasts.ts); mobKind is the kind it served
     skins: 1, animations: 7, rig: RIG, ...LIC, // a fox reshaped into a hound (scripts/beasts/foes.py)
   },
   {

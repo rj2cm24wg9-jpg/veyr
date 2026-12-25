@@ -1,7 +1,11 @@
 import { rng } from "../../engine/rng";
 import * as THREE from "three";
 import { surface } from "../../engine/surface.ts";
-import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models";
+import { again } from "../../engine/again";
+import { FINLAY_BODY, FINLAY_HELM } from "../../engine/beasts.ts";
+import { lowTier, tierModelUrl } from "../../engine/lowTier";
+import { ModelActor, loadModel } from "../../engine/models";
+import { softEdges } from "../../engine/softedge";
 import { selectDisposable, type DisposeLater } from "../../engine/dispose";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Decal } from "../../engine/fx";
@@ -9,6 +13,7 @@ import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanActi
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
 import { BossPoise, Pressure } from "../../data/bosstune.ts";
 import { Flinch } from "../../systems/combat/react";
+import { flashLevel, matterOf, struckLook } from "../../systems/combat/struck";
 import { ff } from "../../../ui/flags";
 import { ThreatTable } from "../../systems/net/events";
 import { ZONES } from "../../data/zones.ts";
@@ -219,6 +224,9 @@ export class Finlay implements Boss {
   plateMat: THREE.MeshStandardMaterial;
   helm: THREE.Mesh;
   helmOn = true;
+  /** The sculpted helm of a sculpted body, and where it sits in the space of the head bone. It goes wherever the code-built one goes. */
+  private iron: ModelActor | null = null;
+  private seat = new THREE.Matrix4();
   holder = new THREE.Group();
   actor: ModelActor | null = null;
   x: number;
@@ -241,6 +249,7 @@ export class Finlay implements Boss {
   side = 1;
   gait = 0;
   flash = 0;
+  private struck: ReturnType<typeof struckLook>;
   kx = 0;
   kz = 0;
   tx = 0;
@@ -280,6 +289,7 @@ export class Finlay implements Boss {
   private might: number;
   constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string; riteLine?: string; riteDmg?: number; might?: number } = {}) {
     this.def = def;
+    this.struck = struckLook({ matter: matterOf(def.id) });
     this.tide = new Pressure<PlayerState>(def.id);
     this.poise = new BossPoise(def.id);
     this.greeting = o.greeting ?? "You're late.";
@@ -356,6 +366,9 @@ export class Finlay implements Boss {
     this.actor = null;
     const actorObjects = new Set<THREE.Object3D>();
     actor?.root.traverse((o) => actorObjects.add(o));
+    this.iron?.root.parent?.remove(this.iron.root);
+    this.iron?.dispose(defer);
+    this.iron = null;
     const geometries = new Set<THREE.BufferGeometry>();
     const helmetMaterials = new Set<THREE.Material>();
     this.helm.traverse((o) => {
@@ -539,6 +552,7 @@ export class Finlay implements Boss {
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.6;
     this.plateMat.emissive.setHex(this.flash > 0 ? 0xff9966 : 0x000000);
     this.plateMat.emissiveIntensity = 0.7;
+    for (const a of [this.actor, this.iron]) a?.flash(flashLevel(this.flash), this.struck.tint, this.struck.gain); // the body he wears lights up too, not only the one under it
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.fighting) this.poise.tick(dt, this.phaseN);
     // not during his own rite: one set of circles at a time
@@ -571,13 +585,14 @@ export class Finlay implements Boss {
   }
 
   /** Swap the code-built body for a modelled one once it has loaded; the rig stays as the fallback. */
-  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void, fit: { native: number; head: number } = { native: 1.72, head: 0.62 }) {
-    Promise.all([loadModel(url), loadModel(anim)]).then(([tpl, clips]) => {
+  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void, fit: { native: number; head: number } = { native: 1.72, head: 0.62 }, helm?: string) {
+    again(() => Promise.all([loadModel(url), loadModel(anim), helm ? loadModel(helm) : null])).then(([tpl, clips, iron]) => {
       if (this.disposed) return;
       const g = this.rig.group;
       for (const c of g.children) c.visible = false;
       const a = new ModelActor(tpl, height / fit.native, fit.head, tint, clips).emptyHands();
       dress?.(a);
+      if (!lowTier()) softEdges(a.root);
       if (a.handR) {
         this.holder.scale.multiplyScalar(fit.native / height);
         a.handR.add(this.holder);
@@ -585,13 +600,40 @@ export class Finlay implements Boss {
       }
       g.add(a.root);
       this.actor = a;
+      this.helm.visible = false; // a sculpted body throws down a helm of its own or none: the king keeps his crown
+      const head = a.node("head");
+      if (!iron || !head) return;
+      this.iron = new ModelActor(iron, 1);
+      const o = this.iron.root;
+      a.root.add(o);
+      o.position.copy(HELM_AT);
+      a.root.updateMatrixWorld(true); // still as it was sculpted: no clip has moved the head yet
+      head.attach(o);
+      o.updateMatrix();
+      this.seat.copy(o.matrix);
+      this.seatHelm();
     }, () => {});
+  }
+
+  /** The sculpted helm: on his head, or on its side where the other one lies. */
+  private seatHelm() {
+    const o = this.iron?.root, a = this.actor, head = a?.node("head");
+    if (!o || !a || !head) return;
+    if (this.helmOn) {
+      head.add(o);
+      this.seat.decompose(o.position, o.quaternion, o.scale);
+      return;
+    }
+    this.parent.add(o);
+    o.scale.copy(a.root.scale);
+    o.rotation.set(0.12, this.yaw + 0.9, 1.4);
+    o.position.copy(this.helm.position);
+    o.updateMatrixWorld(true);
+    o.position.y += this.ground(o.position.x, o.position.z) - new THREE.Box3().setFromObject(o, true).min.y - 0.01;
   }
 
   private poseModel(a: ModelActor, dt: number, action: HumanAction, at: number, over: Over) {
     const k = Math.min(1, Math.max(0, at));
-    const helmet = a.node("Knight_Helmet");
-    if (helmet) helmet.visible = this.helmOn;
     const pick = (...n: string[]) => n.find((x) => a.has(x)) ?? "Idle";
     if (over === "rite" || over === "helm" || over === "throw") return a.pose(pick("Spellcast_Raise", "Spellcast_Shoot"), dt, over === "rite" ? 0.5 + Math.sin(this.env.time * 3) * 0.2 : over === "helm" ? 0.3 : 0.8, 1, 10);
     if (over === "guard") return a.pose(pick("Blocking"), dt, undefined, 1, 12);
@@ -645,6 +687,7 @@ export class Finlay implements Boss {
       this.helm.rotation.set(1.35, this.yaw + 0.7, 0.2);
       this.helm.scale.setScalar(this.rig.height / 1.8);
     }
+    this.seatHelm();
   }
 
   private go(st: St, dur: number) {
@@ -1350,10 +1393,13 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (x: number) => x * x * (3 - 2 * x);
 
 const FINLAY_TALL = 1.95;
+/** Where the helm's lowest point is on the body as it was sculpted, 1.72 m tall: the slit before the eyes, the rim over the collar. */
+const HELM_AT = new THREE.Vector3(0, 1.4, 0.03);
 
 export function createFinlay(env: BossEnv, parent: THREE.Object3D): Boss {
   const b = new Finlay(env, parent);
-  // the captain in black plate; his helmet comes off with the code-built one in phase two
-  b.wear(ADV.knight, ADV_ANIMS, FINLAY_TALL, 0x5c5c68);
+  // the captain sculpted whole, in black plate and a bear's fur, his helm a thing of its own that comes off in phase two
+  const body = tierModelUrl(FINLAY_BODY);
+  b.wear(body, body, FINLAY_TALL, 0xffffff, undefined, { native: 1.72, head: 1 }, FINLAY_HELM);
   return b;
 }

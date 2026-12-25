@@ -4751,3 +4751,44 @@ html.vm-sheet-page body {
   .vm-settings::after { content: "▾"; color: transparent; text-align: center; font-size: var(--fs-h4); line-height: 56px; animation: vm-more linear both; animation-timeline: scroll(nearest); }
 }
 @keyframes vm-more { 0%, 92% { color: var(--gold); } 100% { color: transparent; } }
+
+/* ---- credits: a quiet word under the title menu, and the list it opens ---- */
+.vm-title .vm-credits-link {
+  align-self: flex-start;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-body-s);
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  text-shadow: var(--sk-ink-shadow);
+}
+.vm-title .vm-credits-link:focus-visible { outline: 1px solid var(--c-focus); outline-offset: -1px; color: var(--bone); }
+@media (hover: hover) { .vm-title .vm-credits-link:hover { color: var(--bone); text-decoration: underline; } }
+.vm-mbtn.small.vm-credits-open { min-height: 44px; }
+/* a phone on its side has no height to spare: Credits shares the Settings row */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vm-title .vm-menu { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .vm-title .vm-menu > :not(:nth-last-child(-n + 2)) { grid-column: 1 / -1; }
+  .vm-title .vm-menu > :nth-last-child(2) { border-bottom-color: transparent; }
+}
+.vm-credits { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sk-line-hi) transparent; font-size: var(--fs-body); color: var(--bone); }
+/* the same fade as Settings: it says there is more below */
+.vm-credits::after { content: ""; display: block; height: 36px; position: sticky; bottom: 0; margin-top: -12px; pointer-events: none; background: linear-gradient(transparent, var(--sk-panel) 90%); }
+.vm-credits:focus-visible { outline: 1px solid var(--c-focus); outline-offset: -1px; }
+.vm-credits h3, .vm-credits h4 { font-family: var(--font-display); letter-spacing: 0.08em; margin: 0; }
+.vm-credits h3 { font-size: var(--fs-lead); color: var(--gold); margin-top: var(--sp-5); }
+.vm-credits h4 { font-size: var(--fs-body-l); color: var(--gold); }
+.vm-credits p { margin: var(--sp-1) 0; font-size: var(--fs-body-s); color: var(--muted); }
+.vm-credit { padding: var(--sp-3) 0 var(--sp-1); border-bottom: 1px solid var(--sk-line); }
+.vm-credit:last-of-type { border-bottom: 0; }
+.vm-credit ul { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.vm-credit li { padding: 2px 0; line-height: 1.35; }
+.vm-credit li small { display: block; font-size: var(--fs-small); color: var(--muted); }
+.vm-credit-links { display: flex; flex-wrap: wrap; column-gap: var(--sp-4); }
+.vm-credit-links a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; font-size: var(--fs-body-s); color: var(--parch); text-decoration: underline; text-decoration-color: var(--sk-line-hi); text-underline-offset: 3px; }
+.vm-credit-links a:focus-visible { outline: 2px solid var(--c-focus); outline-offset: -2px; }

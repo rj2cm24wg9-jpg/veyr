@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
 import { bindingChangeLabel, bindingCustomMark, bindingIsCustom, bindingKeyTitle } from "./bindingsCustom";
+import { bindingCancelTitle, bindingResetTitle } from "./bindingRowTitle";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
 const grouped = groups.map(group => [group, actions.filter(action => BINDINGS[action][0] === group)] as const);
@@ -30,6 +31,8 @@ export function Bindings() {
         const isEditing = editing === action;
         const rebound = bindingIsCustom(custom[action]);
         const mark = bindingCustomMark(rebound);
+        const resetLabel = bindingResetTitle(name, defaults);
+        const cancelLabel = bindingCancelTitle(name);
         return <div className="vm-binding-row" key={action}>
           <span>{name}</span>
           <button type="button" className="vm-mbtn small" title={bindingKeyTitle(defaults, rebound)} aria-label={isEditing ? `Press a key for ${name}, or Escape to cancel` : bindingChangeLabel(name, keys, rebound)}
@@ -52,7 +55,7 @@ export function Bindings() {
             {!isEditing && mark ? <small>{mark}</small> : null}
           </button>
           {custom[action] && !isEditing && <button type="button" className="vm-mbtn small vm-binding-reset"
-            aria-label={`Reset ${name} to ${defaults.join(" or ")}`}
+            title={resetLabel} aria-label={resetLabel}
             onClick={() => {
               const issue = restoreIssue(action, custom);
               if (issue) { setMessage(`${name} cannot go back to its default yet: ${issue}`); return; }
@@ -61,7 +64,7 @@ export function Bindings() {
               update(next);
               setMessage(`${name} reset to ${defaults.join(" / ")}.`);
             }}>Reset</button>}
-          {isEditing && <button type="button" className="vm-mbtn small vm-binding-cancel" aria-label={`Cancel changing ${name}`}
+          {isEditing && <button type="button" className="vm-mbtn small vm-binding-cancel" title={cancelLabel} aria-label={`Cancel changing ${name}`}
             onPointerDown={event => event.preventDefault()}
             onClick={() => { setEditing(null); setMessage(""); }}>Cancel</button>}
         </div>;

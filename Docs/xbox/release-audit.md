@@ -27,7 +27,7 @@ This checks the files but cannot see sharing, so it ends **INCOMPLETE**. Then ch
 The files cannot be hashed there, so this is a partial check, not a pass:
 
 - [ ] The folder holds the files listed in the version record and `Version info <version>` (the blank template may be
-      there too). Nothing else, and no name twice
+      there too), some possibly in a subfolder. Nothing else, and no name twice
 - [ ] Each size matches the record (Drive rounds sizes, so this is approximate)
 
 ## Sharing by hand
@@ -53,5 +53,20 @@ In Drive, open **Share** on the folder and on **every** file: only you are liste
 
 `complete` is true only when no further page of results remains. The permissions are as Drive returns them.
 `--owner you@example.com` also requires that the single owner is that account.
+
+A subfolder is an entry with `"type": "folder"` (its sharing is checked too), and a file inside it carries
+`"in": "<subfolder name>"`. `complete` then means every subfolder was listed as well.
+
+## What it says about common changes
+
+| Change | Result |
+| --- | --- |
+| Files gathered into a subfolder (handy for picking them on a phone) | **PASS**, with a `note` |
+| A file renamed (for example gained `.zip`) | **FAIL**, naming the new name |
+| Two copies of one file, or a file from another version | **FAIL** |
+| Sharing not read, or returned empty | **INCOMPLETE** |
+| Record saved with Windows line endings | Treated as the same record |
+| Record says the run did not succeed, or names another version's package | **FAIL** or refused |
+| `--template <text of the Drive template>` shows missing fields | a `note`; the verdict is unchanged |
 
 Tests: `node --test tools/xbox-release-audit/audit.test.mjs`

@@ -13,7 +13,8 @@ on an iPhone or a console. If a screen differs from what is written here, photog
 
 ## 1. Get the files onto the iPhone
 
-In Safari or the Drive app, signed in to the account that holds the folder, save these seven files to **Files**:
+In Safari or the Drive app, signed in to the account that holds the folder, save these seven files to **Files**. Some
+may be in a subfolder of Ready to Install:
 
 | File | Choose it in |
 | --- | --- |
@@ -97,4 +98,4 @@ And say, in words:
 Version record: `versions/0.1.6.0.md`. Built from `claude/eager-ritchie-ur8szf` at `8165b2c2`; which of the two shell
 branches is kept long term is not decided. Keep the folders private. **Never put a private key there** (`.pfx`,
 `.pvk`, `.p12`, `.key`, `.pem`, `.snk`), nor a password, player key or `.env` file. Some copies of these guides in
-Drive are older than this one.
+Drive are older than this one (`drive-copies.md`).

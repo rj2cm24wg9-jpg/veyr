@@ -1,6 +1,8 @@
-# Veyrmarch Xbox package: version info
+# Version info 0.1.N.0
 
-Copy this for each package. Leave nothing blank: write "not tested" or "unknown".
+Copy this to `versions/<version>.md` for each package, put the version in the heading, and leave nothing blank: write
+"not tested" or "unknown". Upload it unchanged (not converted to a Google Doc) as `Version info <version>.txt`. The
+release audit reads the heading, the Run result and thumbprint rows, and the Files table.
 
 | Field | Value |
 | --- | --- |
@@ -11,19 +13,20 @@ Copy this for each package. Leave nothing blank: write "not tested" or "unknown"
 | Workflow run link | |
 | Artifact name, id and zip SHA-256 | |
 | Validator result (passed/total) and validator commit | |
-| Run result (green / red) | |
+| Run result | |
 | Replaces version | |
 | Why a new package (shell or bridge change) | |
-| Certificate SHA-1 thumbprint and expiry (public `.cer`) | |
+| Certificate SHA-1 thumbprint | |
+| Certificate expires | |
 
 ## Files
 
-| File | Size | SHA-256 |
+| File | Bytes | SHA-256 |
 | --- | --- | --- |
-| `Veyrmarch_0.1.N.0_x64.msix` | | |
-| `Microsoft.…` (one row each) | | |
-| `Veyrmarch_0.1.N.0_x64.cer` | | |
-| `INSTALL.txt` | | |
+| Veyrmarch_0.1.N.0_x64.msix | | |
+| Microsoft.… (one row each) | | |
+| Veyrmarch_0.1.N.0_x64.cer | | |
+| INSTALL.txt | | |
 
 Checked that the folder holds no `.pfx`, `.pvk`, `.p12`, `.key`, `.pem`, `.snk` or `.env`: yes / no
 

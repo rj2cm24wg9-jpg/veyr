@@ -1,0 +1,19 @@
+# Drive copies of the guides: which are out of date
+
+**Use the guides in this repository.** The copies in Drive were uploaded early on 25 December 2026 and have not been
+updated. Each was read on 25 December, about 13:02 UTC, and compared with this folder. Nothing in Drive was changed.
+
+| Drive document | Repository file | State | What is wrong in the Drive copy |
+| --- | --- | --- | --- |
+| **0 - Start here** | `README.md` | **Stale, misleading** | Says no package is ready. 0.1.6.0 is in Ready to Install. No first-install steps |
+| 1 - Device Portal guide | `device-portal.md` | Current | |
+| 2 - iPhone Safari install guide | `install-iphone.md` | Stale | Does not say to keep the report box up until a world loads; points to the old result form |
+| 3 - Controller guide | `controller.md` | Current | |
+| 4 - Update and reinstall | `update-reinstall.md` | Stale | Says an update is expected to keep saves. It is disputed and untested |
+| 5 - Troubleshooting | `troubleshooting.md` | Stale | No install error codes or `.cer` advice; says no package has been built |
+| Version info template | `version-info-template.md` | Stale | Lacks run number, artifact checksum, validator result and certificate expiry |
+
+`INSTALL.txt` in Ready to Install came with the build and is not one of these copies.
+
+Replacing a Drive copy means uploading a new document and removing the old one, because the connector cannot edit a
+document's text. That needs the owner's permission.

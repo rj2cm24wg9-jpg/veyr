@@ -4,17 +4,29 @@ Only a change to the shell needs a release. The game updates itself from the liv
 
 ## Steps
 
-1. Push to `claude/xbox-**`, `claude/eager-ritchie-ur8szf` or `main`. A push touching `xbox/` or the workflow builds; `[skip ci]`
-   in the last commit's message stops it, and the next push without it builds. (**Run workflow** appears once `xbox.yml` is on `main`.)
+1. Push to `claude/xbox-**`, `claude/eager-ritchie-ur8szf` or `main`. A push that changes the shell, its
+   tools or tests, or the workflow builds one; a push of only guides (`.md`) or `released.json` does not. (**Run workflow**
+   appears once `xbox.yml` is on `main`.)
 2. Wait for a green run. Only a package that passed every step is called `Veyrmarch-Xbox-<version>`. One that failed is
    `failed-do-not-install-<version>`, kept 7 days for finding out why.
 3. Copy the unzipped folder to where players get it, then add a line to [released.json](released.json): version, date, commit,
-   run, the zip's SHA-256, and what a console said. Commit it with the next change.
+   run, the zip's SHA-256, and what a console said. This may be pushed at once: it starts no build.
+
+## Merging: mind `[skip ci]`
+
+`[skip ci]` in the last commit of a push or pull request stops **every** workflow, and a change skipped this way is not picked up by
+a later push that does not touch the shell again. This branch has commits that carry it, so:
+
+- Before opening the pull request, push one more commit without it. Otherwise no check runs on the pull request.
+- This repository's squash merge copies every commit message into the new one. **Write the squash message by hand, without
+  `[skip ci]`**, or `main` skips its full test run and the Xbox build.
+
+Do not use it for new work here: guides and the record no longer need it.
 
 ## Version
 
 `major.minor.run.repeat`: the first two from `Package.appxmanifest`, then the workflow's run number, then how often that run was
-repeated. `tools/version.mjs` refuses a version not above the last one in `released.json`. If it does (the workflow was renamed,
+repeated. Every run uses up a number, failed, cancelled and pull request runs too, so numbers may be missing. `tools/version.mjs` refuses a version not above the last one in `released.json`. If it does (the workflow was renamed,
 which starts its count again), raise the minor number in the manifest. Leave the manifest's last two numbers 0.
 
 ## Certificate

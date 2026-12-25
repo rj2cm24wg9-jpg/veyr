@@ -5,7 +5,8 @@ name: xbox
 on:
   push:
     branches: ["claude/xbox-**", "claude/eager-ritchie-ur8szf", main]
-    paths: ["xbox/**", ".github/workflows/xbox.yml"]
+    # Not for the guides or the record of versions: writing down what a console said must not make a newer package
+    paths: ["xbox/**", "!xbox/**/*.md", "!xbox/released.json", ".github/workflows/xbox.yml"]
   pull_request:
     paths: ["xbox/**", ".github/workflows/xbox.yml", "web/src/input/**"]
   workflow_dispatch:

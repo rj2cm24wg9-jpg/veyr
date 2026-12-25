@@ -19,6 +19,7 @@ import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
 import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
+import { clockPhase } from "./ui/clockPhase";
 import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { BAG_CATS, bagCategory, inBagCategory, type BagCat } from "./ui/bagCategory";
@@ -694,7 +695,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.stroke();
   }, [radar, hud.camYaw]);
   if (!radar) return null;
-  const clock = clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0);
+  const clock = clockPhase(clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0), hud.hour);
   const place = hud.place;
   return (
     <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label={`Minimap${place ? `, ${place}` : ""}, ${clock}. Open the map`} onClick={onOpen}>

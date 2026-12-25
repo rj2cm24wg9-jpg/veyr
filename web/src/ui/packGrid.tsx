@@ -1,7 +1,9 @@
 import type { KeyboardEvent } from "react";
 import { RARITY_COLOR, type Rarity } from "../game/data/items";
 import type { Hud } from "../game/Game";
+import { usePlatform } from "../input/usePad";
 import { GearCompare } from "./GearCompare";
+import { packGridPadGuide } from "./packGridPadGuide";
 
 export type PackItem = Hud["items"][number];
 export type PackTip = { uid: string; x: number; y: number } | null;
@@ -35,17 +37,23 @@ export function tipAt(el: HTMLElement, uid: string): PackTip {
 
 /** The card beside a pocket: what it is, what it does, and how it stands against what is worn. */
 export function ItemTip({ tip, items }: { tip: PackTip; items: PackItem[] }) {
-  const it = tip && items.find((i) => i.uid === tip.uid);
-  if (!it) return null;
+  const guide = packGridPadGuide(usePlatform());
+  const it = tip ? items.find((i) => i.uid === tip.uid) : undefined;
+  if (!it && !guide) return null;
   return (
-    <div className="vm-itemtip" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>
-      <b style={{ color: RARITY_COLOR[it.rarity as Rarity] }}>{it.name}</b>
-      <span className="vm-rarity"><Pips rarity={it.rarity} />{it.rarity} · tier {it.tier}{it.equipped ? " · equipped" : ""}</span>
-      {it.dmg > 0 && <i><span>Damage</span>{it.dmg}</i>}
-      {it.def > 0 && <i><span>Defence</span>{it.def}</i>}
-      {it.food > 0 && <i><span>Food</span>{it.food}</i>}
-      {!it.equipped && <GearCompare id={it.id} held={items} uid={it.uid} />}
-      {it.desc && <small>{it.desc}</small>}
-    </div>
+    <>
+      {guide && <p id="vm-pack-guide" className="vm-sub">{guide}</p>}
+      {it && tip && (
+        <div className="vm-itemtip" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>
+          <b style={{ color: RARITY_COLOR[it.rarity as Rarity] }}>{it.name}</b>
+          <span className="vm-rarity"><Pips rarity={it.rarity} />{it.rarity} · tier {it.tier}{it.equipped ? " · equipped" : ""}</span>
+          {it.dmg > 0 && <i><span>Damage</span>{it.dmg}</i>}
+          {it.def > 0 && <i><span>Defence</span>{it.def}</i>}
+          {it.food > 0 && <i><span>Food</span>{it.food}</i>}
+          {!it.equipped && <GearCompare id={it.id} held={items} uid={it.uid} />}
+          {it.desc && <small>{it.desc}</small>}
+        </div>
+      )}
+    </>
   );
 }

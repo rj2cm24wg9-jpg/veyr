@@ -1,3 +1,5 @@
+import { cookieGiftIconLabel } from "./cookieGiftIconLabel";
+
 /** Cookie's Blade and Cookie's Pickaxe for the bag, the hotbar and the reward card: red paint, brass, and a keyhole. */
 const Clock = ({ x, y, r }: { x: number; y: number; r: number }) => (
   <>
@@ -10,8 +12,10 @@ const Clock = ({ x, y, r }: { x: number; y: number; r: number }) => (
 );
 
 export function CookieBladeArt() {
+  const name = cookieGiftIconLabel("blade");
   return (
-    <g fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+    <g role="img" aria-label={name} fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+      <title>{name}</title>
       <path d="M16.5 26 L13.5 23.5 L16 20.8 L18.4 22.8 L20 21 L17.6 18.8 L20.2 16 L22.6 18 L24.4 16 L22 14 L24.6 11.2 L27 13.2 L34.5 7 L44 4 L41.5 13.5 L22 32 Z" fill="#8e6826" />
       <path d="M20.5 26.5 L36 10 L39 9.2 L38.2 12.2 L22.6 28.6 Z" fill="#8e2c22" strokeWidth={1.1} />
       <path d="M11 21 L27.5 37.5" strokeWidth={5.4} />
@@ -26,8 +30,10 @@ export function CookieBladeArt() {
 }
 
 export function CookiePickArt() {
+  const name = cookieGiftIconLabel("pick");
   return (
-    <g fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+    <g role="img" aria-label={name} fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+      <title>{name}</title>
       <path d="M9 43 L33 12" strokeWidth={7} />
       <path d="M9 43 L33 12" stroke="#8e2c22" strokeWidth={4.2} />
       <path d="M10 41.7 L15.5 34.6" stroke="#b8a888" strokeWidth={4.8} />

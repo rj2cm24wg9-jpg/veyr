@@ -7,8 +7,10 @@ const FADE := 1.0
 const GOLD := Color("c79a45")
 const PALE := Color("a79fae")
 
-## How many there is room for.
-var most := 6
+const MOST := 6
+
+## How high it may grow before it meets what stands above it. The newest line is always shown.
+var room := 400.0
 
 
 func _init() -> void:
@@ -43,7 +45,7 @@ func add(who: String, text: String) -> void:
 	plate.set_meta("left", STAY)
 	plate.set_meta("words", (who + ": " if who else "") + text)
 	add_child(plate)
-	while get_child_count() > most:
+	while get_child_count() > MOST:
 		var old := get_child(0)
 		remove_child(old)
 		old.queue_free()
@@ -59,3 +61,8 @@ func _process(dt: float) -> void:
 		c.modulate.a = clampf(left / FADE, 0.0, 1.0)
 		if left <= 0.0:
 			c.queue_free()
+	var high := 0.0
+	for i in range(get_child_count() - 1, -1, -1):
+		var c := get_child(i) as Control
+		high += c.get_combined_minimum_size().y + get_theme_constant("separation")
+		c.visible = high <= room or i == get_child_count() - 1

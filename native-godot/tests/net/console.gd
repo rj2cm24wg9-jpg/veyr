@@ -23,6 +23,12 @@ func begin(args: Dictionary) -> void:
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	add_child(main)
 	main.player.controls = false
+	# somebody who has made Tanic's knife already
+	var bag := main.player.bag
+	bag.add("wpn_stone_knife", 1)
+	for i in bag.stacks.size():
+		if bag.stacks[i].def == "wpn_stone_knife":
+			bag.equip(i)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_physics_priority = 100 # after the hero, who would lower the shield again
 	_tcp.connect_to_host("127.0.0.1", int(args.line))
@@ -123,6 +129,17 @@ func swap() -> String:
 
 func strike() -> void:
 	main.player.strike()
+
+
+## With the ember Tanic gives, thrown ahead.
+func throw_ember() -> bool:
+	main.player.progress.mark("ember")
+	main.player.mana = 100.0
+	return main.player.cast_ember()
+
+
+func bolts() -> int:
+	return main.get_children().filter(func(n: Node) -> bool: return n is FriendBolt).size()
 
 
 func heal() -> void:

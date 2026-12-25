@@ -56,6 +56,14 @@ static func ball(radius: float) -> SphereMesh:
 	return m
 
 
+## Several shapes as one mesh, so they cost one draw. Each part: [mesh, transform].
+static func merge(parts: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	for p: Array in parts:
+		st.append_from(p[0], 0, p[1])
+	return st.commit()
+
+
 static func put(parent: Node3D, mesh: Mesh, at: Vector3, color: Color, turn := Vector3.ZERO, glow := 0.0) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
 	n.mesh = mesh
@@ -83,6 +91,7 @@ static func house(parent: Node3D, at: Vector3, size: Vector2, turn: float, thatc
 	var h := Node3D.new()
 	h.position = at
 	h.rotation.y = turn
+	Still.mark(h)
 	parent.add_child(h)
 	var wall := 2.5
 	put(h, box(Vector3(size.x, 0.5, size.y)), Vector3(0, 0.25, 0), STONE)
@@ -93,7 +102,7 @@ static func house(parent: Node3D, at: Vector3, size: Vector2, turn: float, thatc
 	var roof := PrismMesh.new()
 	roof.size = Vector3(size.y + 1.2, 2.3, size.x + 0.9)
 	put(h, roof, Vector3(0, wall + 1.1, 0), THATCH if thatch else SOOT, Vector3(0, PI / 2, 0))
-	put(h, box(Vector3(1.0, 1.9, 0.12)), Vector3(0, 0.95, size.y / 2), TIMBER.darkened(0.25))
+	put(h, box(Vector3(1.0, 1.9, 0.12)), Vector3(0, 0.95, size.y / 2 + 0.015), TIMBER.darkened(0.25))
 	for x: float in [-0.3, 0.3]:
 		put(h, box(Vector3(0.75, 0.7, 0.1)), Vector3(x * size.x, 1.5, size.y / 2 - 0.04), AMBER, Vector3.ZERO, 2.6)
 	put(h, box(Vector3(0.7, 2.6, 0.7)), Vector3(size.x * 0.32, wall + 1.6, -0.5), STONE)

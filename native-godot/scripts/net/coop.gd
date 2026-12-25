@@ -34,6 +34,8 @@ var _sum_wait := 0.0
 var _dug_at := -10000
 var _purse: Dictionary = {} ## host: id -> {left, at}
 var _hits: Dictionary = {} ## host: [id, foe number] -> msec
+var _embers := {} ## friend -> when they last threw one
+var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
 var _mended: Dictionary = {} ## host: id -> msec
 var _held := ""
 
@@ -47,6 +49,9 @@ func _ready() -> void:
 	Net.got.connect(_on_got)
 	main.world.site.swung.connect(_on_swung)
 	main.player.bag.changed.connect(_look)
+	main.child_entered_tree.connect(func(n: Node) -> void:
+		if n is EmberBolt and not n is FriendBolt:
+			_on_thrown.call_deferred(n)) # once it is where it starts from
 
 
 func _exit_tree() -> void:
@@ -117,6 +122,8 @@ func _on_closed(_why: String) -> void:
 	_drop_friends()
 	_purse.clear()
 	_hits.clear()
+	_embers.clear()
+	_lit.clear()
 	_mended.clear()
 	ground = ""
 	if visiting:
@@ -155,7 +162,7 @@ func _go_home() -> void:
 	main.player.velocity = Vector3.ZERO
 	main.player.global_position = Vector3(pos[0], pos[1], pos[2])
 	main.player.yaw.rotation.y = yaw
-	main.wake_foes()
+	main._call_foes()
 	if Main.saving and main.player.hp > 0.0:
 		main.save()
 	Net.note("back in our own world")
@@ -203,7 +210,8 @@ func _puppet(paper: Array) -> void:
 	f.puppet = true
 	f.number = paper[0]
 	f.fell.connect(main._on_fell)
-	f.asked.connect(func(foe: SliceFoe, n: int) -> void: Net.send(&"hit", [foe.number, n]))
+	# a blow comes from where we stand; anything else was thrown
+	f.asked.connect(func(foe: SliceFoe, n: int, from: Vector3) -> void: Net.send(&"hit" if from == main.player.global_position else &"burn", [foe.number, n]))
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
@@ -274,6 +282,12 @@ func _look() -> void:
 			Net.send(&"look", now)
 
 
+## We threw the ember.
+func _on_thrown(b: EmberBolt) -> void:
+	if is_instance_valid(b) and (arrived or not visiting):
+		Net.send(&"ember", [b.global_position, b.way])
+
+
 func _give_world(id: int) -> void:
 	var papers: Array = foes.values().map(_paper)
 	Net.send(&"world", {"dig": main.world.site.field.to_data(), "foes": papers}, id)
@@ -314,6 +328,12 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 		&"hit":
 			if _list(data, [TYPE_INT, TYPE_INT]) and foes.has(data[0]):
 				_hit(f, foes[data[0]], data[1])
+		&"ember":
+			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3]):
+				_ember(f, data)
+		&"burn":
+			if _list(data, [TYPE_INT, TYPE_INT]) and foes.has(data[0]):
+				_burn(f, foes[data[0]], data[1])
 		&"parry":
 			if data is int and foes.has(data):
 				(foes[data] as SliceFoe).parried()
@@ -336,6 +356,32 @@ func _hit(f: Friend, foe: SliceFoe, n: int) -> void:
 	var level := clampi(roundi((f.max_hp - 100.0) / 9.0), 0, GameData.level_xp.size())
 	var most := CombatRules.strike(w.damage, false, 1.0 + 0.03 * level)
 	foe.take_hit(clampi(n, 1, most), f.trail.last)
+
+
+## A friend threw their ember: once in the time it takes to throw one.
+func _ember(f: Friend, d: Array) -> void:
+	var now := Time.get_ticks_msec()
+	var from: Vector3 = d[0]
+	var rest: float = GameData.table("combat").staff.EMBER_BASE.cd
+	if not f.alive() or not from.is_finite() or not (d[1] as Vector3).is_normalized() or from.distance_to(f.trail.last) > 3.0 + HIT_SLACK \
+			or now - int(_embers.get(f.id, -10000)) < rest * 800.0:
+		return
+	_embers[f.id] = now
+	_lit[f.id] = now
+	FriendBolt.seen(main, from, d[1])
+	for other: int in friends:
+		if other != f.id:
+			Net.send(&"ember", d, other)
+
+
+## It struck a foe. One ember, one burn, as hard as embers are and no further off than they fly.
+func _burn(f: Friend, foe: SliceFoe, n: int) -> void:
+	var far := Vector2(f.trail.last.x - foe.global_position.x, f.trail.last.z - foe.global_position.z).length()
+	var lit: int = _lit.get(f.id, -10000)
+	if not foe.alive() or Time.get_ticks_msec() - lit > (EmberBolt.LIFE + 1.0) * 1000.0 or far > EmberBolt.SPEED * EmberBolt.LIFE + foe.radius + EmberBolt.REACH + HIT_SLACK:
+		return
+	_lit.erase(f.id)
+	foe.take_hit(clampi(n, 1, roundi(EmberBolt.HURT * float(GameData.table("combat").staff.EMBER_BASE.power))), f.trail.last)
 
 
 func _dig(f: Friend, d: Array) -> void:
@@ -384,6 +430,9 @@ func _from_host(what: StringName, data: Variant) -> void:
 		&"look":
 			if _list(data, [TYPE_INT, TYPE_STRING]) and friends.has(data[0]):
 				(friends[data[0]] as Friend).hold(data[1])
+		&"ember":
+			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3]) and (data[0] as Vector3).is_finite() and (data[1] as Vector3).is_normalized():
+				FriendBolt.seen(main, data[0], data[1])
 		&"foe":
 			if _is_paper(data):
 				_puppet(data)

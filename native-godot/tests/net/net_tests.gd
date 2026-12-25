@@ -259,6 +259,7 @@ func _foes(ash: Console, bea: Console) -> void:
 	until(ash, "for both of them", func(d: Dictionary) -> bool: return not d.foes.has(g) and d.xp == 14)
 	bea.ask(["heal"])
 	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
+	_embers_fly(ash, bea, boss)
 	# a parry is decided where the hero is, and felt where the foe is
 	var g2 := goblins[2] # one that has not been roused yet, so it is where it stood
 	var at: Vector3 = ash.see().foes[g2].pos
@@ -280,6 +281,29 @@ func _foes(ash: Console, bea: Console) -> void:
 	s = until(ash, "Cookie falls", func(d: Dictionary) -> bool: return d.flags.has("cookie"))
 	var b := until(bea, "for the guest as well", func(d: Dictionary) -> bool: return d.flags.has("cookie"))
 	same(b.xp - xp - 14, s.xp - 14, "with the same reward")
+
+
+func _embers_fly(ash: Console, bea: Console, g: int) -> void:
+	var at: Vector3 = ash.see().foes[g].pos
+	var had: float = ash.see().foes[g].hp
+	bea.ask(["forge", &"burn", [g, 14]])
+	OS.delay_msec(200)
+	same(ash.see().foes[g].hp, had, "no burn without an ember")
+	bea.ask(["stand", at + Vector3(0, 0.1, 9), Vector3.FORWARD])
+	OS.delay_msec(200)
+	ok(bea.ask(["throw_ember"]), "a guest throws the ember")
+	var seen := false
+	for i in 40:
+		seen = seen or int(ash.ask(["bolts"])) > 0
+		OS.delay_msec(10)
+	ok(seen, "and the host sees it fly")
+	var s := until(ash, "it burns a foe from nine metres", func(d: Dictionary) -> bool: return foe(d, g).hp < had)
+	same(had - s.foes[g].hp, 14.0, "as hard as an ember")
+	bea.ask(["forge", &"burn", [g, 14]])
+	OS.delay_msec(200)
+	same(ash.see().foes[g].hp, s.foes[g].hp, "and only once")
+	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
+	bea.ask(["heal"])
 
 
 func _rock(ash: Console, bea: Console) -> void:

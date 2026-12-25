@@ -136,7 +136,6 @@ func _show(lit: String) -> void:
 			go("main"), PadBoard.NUMBERS)
 		"details":
 			_details = _text("\n".join(Net.report()), PALE)
-			_details.add_theme_font_size_override("font_size", 16)
 	var rows := _rows()
 	if rows.is_empty():
 		return

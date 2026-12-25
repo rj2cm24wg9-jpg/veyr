@@ -295,7 +295,7 @@ func _read() -> void:
 	same(_main.hud.screen, "", "without anything opening over the game")
 	await frames(4)
 	var log_: Rect2 = _main.hud._chat.get_global_rect()
-	ok(not log_.intersects(_main.hud._slots.get_global_rect()) and not log_.intersects(_main.hud._objective.get_global_rect()), "clear of the hotbar and the objective", [log_, _main.hud._slots.get_global_rect()])
+	ok(not log_.intersects(_main.hud._slots.get_global_rect()) and not log_.intersects(_main.hud._left.get_global_rect()), "clear of the hotbar and of what stands above", [log_, _main.hud._slots.get_global_rect()])
 	await shot("5_chat")
 	await press(JOY_BUTTON_DPAD_UP, JOY_BUTTON_LEFT_SHOULDER)
 	ok(says("Bea: On my way."), "and stays on the page to read again", texts())

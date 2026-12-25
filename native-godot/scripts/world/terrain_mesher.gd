@@ -66,10 +66,9 @@ static func arrays(shape: WildsShape, x0: float, z0: float, size: float) -> Arra
 	return out
 
 
-## MultiMesh buffers for the trees of a square: [trunks, crowns]. Near squares get three tiers of crown, far ones a single one.
-static func trees(shape: WildsShape, x0: float, z0: float, size: float, tiers: int) -> Array[PackedFloat32Array]:
-	var trunks := PackedFloat32Array()
-	var crowns := PackedFloat32Array()
+## The MultiMesh buffer for the trees of a square: one place for each whole tree (see `tree`).
+static func trees(shape: WildsShape, x0: float, z0: float, size: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
 	if size <= TREES_UP_TO:
 		var n := roundi(size / WildsShape.TREE_CELL)
 		var first := Vector2i(roundi(x0 / WildsShape.TREE_CELL), roundi(z0 / WildsShape.TREE_CELL))
@@ -77,18 +76,24 @@ static func trees(shape: WildsShape, x0: float, z0: float, size: float, tiers: i
 			for i in n:
 				for t in shape.trees(first + Vector2i(i, j)):
 					var p := Vector3(t.x - x0, t.y, t.z - z0)
-					_put(trunks, p + Vector3(0, 2.0 * t.w, 0), t.w, t.w)
-					if tiers == 1:
-						_put(crowns, p + Vector3(0, 5.9 * t.w, 0), t.w, t.w * 2.1)
-					else:
-						for k in tiers:
-							var s := t.w * (1.0 - 0.24 * k)
-							_put(crowns, p + Vector3(0, (4.0 + 1.9 * k) * t.w, 0), s, s)
-	return [trunks, crowns]
+					out.append_array([t.w, 0.0, 0.0, p.x, 0.0, t.w, 0.0, p.y, 0.0, 0.0, t.w, p.z])
+	return out
 
 
-static func _put(to: PackedFloat32Array, p: Vector3, wide: float, tall: float) -> void:
-	to.append_array([wide, 0.0, 0.0, p.x, 0.0, tall, 0.0, p.y, 0.0, 0.0, wide, p.z])
+## A whole tree in one mesh, so a square's wood is one draw call: three crowns near by, one tall one far off.
+static func tree(near: bool) -> ArrayMesh:
+	var s := SurfaceTool.new()
+	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bark := Color("453642")
+	var leaf := Color("4a5236")
+	if near:
+		Still.add(s, Kit.tube(0.22, 0.38, 4.4, 6), Transform3D(Basis(), Vector3(0, 2.0, 0)), bark)
+		for k in 3:
+			Still.add(s, Kit.tube(0.0, 2.3, 3.4, 8), Transform3D(Basis().scaled(Vector3.ONE * (1.0 - 0.24 * k)), Vector3(0, 4.0 + 1.9 * k, 0)), leaf)
+	else:
+		Still.add(s, Kit.tube(0.22, 0.38, 4.4, 3), Transform3D(Basis(), Vector3(0, 2.0, 0)), bark)
+		Still.add(s, Kit.tube(0.0, 2.3, 3.4, 5), Transform3D(Basis().scaled(Vector3(1.0, 2.1, 1.0)), Vector3(0, 5.9, 0)), leaf)
+	return Still.finish(s)
 
 
 ## Heights a metre apart for a HeightMapShape3D, row by row.

@@ -5,7 +5,7 @@ extends CharacterBody3D
 
 signal fell(foe: SliceFoe)
 ## A puppet was struck: its host has to say what that did.
-signal asked(foe: SliceFoe, damage: int)
+signal asked(foe: SliceFoe, damage: int, from: Vector3)
 
 enum { IDLE, CHASE, TELL, STRIKE, RECOVER, DEAD }
 
@@ -219,11 +219,11 @@ func _follow() -> void:
 	_pose()
 
 
-func take_hit(n: int, _from: Vector3) -> void:
+func take_hit(n: int, from: Vector3) -> void:
 	if state == DEAD:
 		return
 	if puppet:
-		asked.emit(self, n)
+		asked.emit(self, n, from)
 		return
 	hp = maxf(0.0, hp - n)
 	if state == IDLE:

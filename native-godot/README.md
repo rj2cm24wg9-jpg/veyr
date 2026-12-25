@@ -1,7 +1,9 @@
 # Veyrmarch, native prototype (Godot 4.8)
 
-A playable slice of the game in a native engine: Hearthfen in greybox, a hill that can be dug anywhere, a sword fight and
-the first boss. It stands alone. Nothing here changes the shipping game in `web/`, its saves or its realm.
+**Godot is the primary engine and Xbox is the first target.** New work goes here. The Three.js game in `web/` is the fallback,
+and the reference for ids, words, numbers, art and design. What plays today: Hearthfen in greybox and its whole first loop
+(below), a hill that can be dug anywhere, a sword fight and the first boss. It stands alone. Nothing here changes the shipping
+game in `web/`, its saves or its realm.
 
 ## Run it
 
@@ -13,7 +15,8 @@ godot --path native-godot res://scenes/deep.tscn       # the deep: five layers o
 native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 15 s)
 node native-godot/tools/export_data.mjs                # after a change to items, ores, bosses or bindings in web/src
 node native-godot/tools/export_data.mjs --check        # fails if the shared data is out of date
-godot --path native-godot res://tests/shots.tscn -- /absolute/folder    # pictures; needs a screen or xvfb
+godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
+godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/folder    # the first loop, step by step
 ```
 
 Without `run.sh`: `godot --headless --path native-godot --import` once, then
@@ -32,15 +35,38 @@ The shipping game's own layout, read from `web/src/game/`.
 | A, B, X, Y | target lock, dodge, interact, sword or pick | T, Space or K, E, R |
 | LB / RB | hotbar | [ and ] |
 | LB held + B | heal | H |
+| LB held + X | throw the ember, once Tanic has given it | Q |
 | L3 / R3 | sprint / first or third person | Shift / V |
-| D-pad up / left | bag / journal | I / L |
-| Menu | pause, save, begin again | Esc |
-| View, D-pad down / right, LB + X, A, Y, D-pad down | gear, craft, map, ember, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
+| D-pad up / down / left | bag / crafting / journal | I / O / L |
+| Menu | pause: save, options, controls, begin again | Esc |
+| View, D-pad right, LB + A, Y, D-pad down | gear, map, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
 
 Options, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
 action that was there takes the old place. Dead zones, camera curve, trigger point and stick swap are there too. In a menu
 A chooses, B goes back and LB / RB turn the page, whatever the layout in play. Prompts show the button or the key, by what
-was touched last. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `PadGlyph.of("interact")`.
+was touched last. Holding the D-pad or a stick in a menu goes on moving. If the controller in use goes away, the game pauses
+and says so. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `PadGlyph.of("interact")`.
+
+## On a television
+
+Text is never under `HudLayout.TEXT` (27 pixels at 1080p), every part of the HUD stays inside the player's safe area, and the
+HUD is put away while a menu is open. `tests/controller/` checks the real nodes at text sizes 80 to 140 % and edges 0 to 10 %.
+
+## The first loop
+
+What a new journey opens with, and what it pays, are the live game's own quest `q_bell` (`data/loops.json`). The card at the
+top left says the step, what is still wanted and where; the gold mark stands over the place, or waits at the side to turn to.
+
+1. **Read the noticeboard**, beside the road ahead. It is not a gate: Tanic can be met first.
+2. **Speak to Tanic**, in Workshop lane. X hears each line; walking off agrees to nothing.
+3. **Gather** two flint and a piece of wood, north of the palisade. Three to a place, back after 75 s.
+4. **Make a Stone Knife** on the crafting screen. It goes straight into an empty hand.
+5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper hill and Cookie.
+
+Falling wakes the hero in Hearthfen with everything still carried. **Menu, Begin again** sets the journey aside and starts from
+the first step, with the ground whole and every foe standing. A journey saved before the loop existed keeps its place: one that
+had already heard the knocks or beaten Cookie counts it as done. Rules: `scripts/play/first_loop.gd`. Played from end to end by
+controller events in `tests/loop/loop_tests.tscn`.
 
 ## What is here
 
@@ -48,13 +74,14 @@ was touched last. The rules are in `scripts/input/pad_layout.gd`; a new prompt i
 | --- | --- |
 | Digging | A 32 x 20 x 32 m density field at half-metre points, rounded rock, redrawn a chunk at a time. Pick tiers and ore drops are the live game's. You can tunnel in, and climb out. |
 | The hills | Past the village floor the land is streamed: `wilds_shape.gd` says what it is, `terrain_stream.gd` draws it in squares of 32 m and up and keeps colliders near the hero. Detail follows the preset, and `detail_governor.gd` lowers it if frames stay late. Times: `tests/world/world_tests.tscn`. |
-| Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping peck's timing. No heavy attack, ember or beam. |
+| Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping peck's timing. The ember flies and burns. No heavy attack or beam. |
 | Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Only Cookie has a fight.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
 | The Second Bell | Chapter one's beats, words and ids. It opens and closes no boss, as in the live game. |
-| Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. No crafting, trading or moving stacks. |
+| Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage); no benches, trading or moving stacks. |
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |
-| Multiplayer, sound, touch controls | None. |
+| Sound | A few cues in this scene: gathering, crafting, the ember, the reward. The rest of `scripts/audio/` is not wired in here yet. |
+| Multiplayer, touch controls | None in this scene. |
 
 ## GDScript, not C#
 

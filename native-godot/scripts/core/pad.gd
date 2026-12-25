@@ -6,7 +6,7 @@ extends Node
 signal action(name: String, down: bool)
 ## The player picked up the controller, or went to the keyboard: prompts redraw.
 signal device_changed
-## The last controller went away while it was in use.
+## The controller in use went away. `missing` stays true until one is back.
 signal lost
 
 const SHIFT := PadLayout.SHIFT
@@ -36,7 +36,7 @@ const STICKS := {
 const KEYS := {
 	"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN], "move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 	"sprint": [KEY_SHIFT], "attack": [KEY_J], "dodge": [KEY_SPACE, KEY_K], "block": [KEY_F], "ember": [KEY_Q], "heal": [KEY_H],
-	"steed": [KEY_G], "lock": [KEY_T], "interact": [KEY_E], "bag": [KEY_I, KEY_TAB], "perspective": [KEY_V], "map": [KEY_M],
+	"steed": [KEY_G], "lock": [KEY_T], "interact": [KEY_E], "bag": [KEY_I, KEY_TAB], "perspective": [KEY_V], "map": [KEY_M], "craft": [KEY_O],
 	"build": [KEY_B], "swap": [KEY_R], "journal": [KEY_L], "pause": [KEY_ESCAPE], "talk": [KEY_ENTER], "hotNext": [KEY_BRACKETRIGHT], "hotPrevious": [KEY_BRACKETLEFT],
 }
 
@@ -48,6 +48,8 @@ var also := {}
 var using_pad := true
 ## True only while an action from a D-pad arrow is being told: the same press may also have moved the focus.
 var from_arrow := false
+## The controller that was in use is gone and none has taken its place.
+var missing := false
 
 var _codes: Dictionary = {}
 var _by_code: Dictionary = {}
@@ -59,6 +61,11 @@ var _shift := false
 var _chord := false
 var _shift_time := 0.0
 var _listener := Callable()
+## The controller last touched, or -1.
+var _device := -1
+## Action names, made once: the frame clock below asks for each of them every frame.
+var _raw: Dictionary[int, StringName] = {}
+var _keyed: Dictionary[String, StringName] = {}
 
 
 func _ready() -> void:
@@ -99,39 +106,52 @@ func _ready() -> void:
 	choose.device = -1
 	choose.button_index = JOY_BUTTON_A
 	InputMap.action_add_event("ui_accept", choose)
-	Input.joy_connection_changed.connect(func(_id: int, connected: bool) -> void:
-		if not connected:
-			release_all()
-			if using_pad and Input.get_connected_joypads().is_empty():
-				lost.emit())
+	for code: int in BUTTONS.keys() + TRIGGERS.keys():
+		_raw[code] = StringName(raw(code))
+	for a: String in KEYS:
+		# a stick's keys are read as the stick
+		if not STICKS.has(a):
+			_keyed[a] = StringName("key_" + a)
+	Input.joy_connection_changed.connect(_on_connection)
 
 
 func _process(dt: float) -> void:
-	var codes: Array[int] = []
-	codes.assign(BUTTONS.keys())
-	for code in codes:
-		if Input.is_action_just_pressed(raw(code)):
+	for code: int in BUTTONS:
+		var it := _raw[code]
+		if Input.is_action_just_pressed(it):
 			button(code, true)
-		if Input.is_action_just_released(raw(code)):
+		if Input.is_action_just_released(it):
 			button(code, false)
 	var point := Settings.part("trigger_point")
 	for code: int in TRIGGERS:
 		var was: bool = _pulled.get(code, false)
-		var now := PadLayout.pulled(was, Input.get_action_raw_strength(raw(code)), point)
+		var now := PadLayout.pulled(was, Input.get_action_raw_strength(_raw[code]), point)
 		if now != was:
 			_pulled[code] = now
 			button(code, now)
-	for a: String in KEYS:
+	for a: String in _keyed:
 		# in a menu Space chooses, so it must not also be the dodge that goes back
-		if STICKS.has(a) or menu and a == "dodge":
+		if menu and a == "dodge":
 			continue
-		if Input.is_action_just_pressed("key_" + a):
+		if Input.is_action_just_pressed(_keyed[a]):
 			_keys_live[a] = true
 			send(a, true)
-		elif Input.is_action_just_released("key_" + a) and _keys_live.erase(a):
+		elif Input.is_action_just_released(_keyed[a]) and _keys_live.erase(a):
 			send(a, false)
 	if _shift:
 		_shift_time += dt
+
+
+## With two controllers on, only the one being played with counts: the other must not keep the game running alone.
+func _on_connection(id: int, connected: bool) -> void:
+	if connected:
+		missing = false
+		return
+	release_all()
+	if using_pad and not missing and (id == _device or Input.get_connected_joypads().is_empty()):
+		_device = -1
+		missing = true
+		lost.emit()
 
 
 ## One controller button going down or up, by its W3C number. Tests drive this directly.
@@ -278,6 +298,11 @@ func _dead() -> void:
 
 func _input(e: InputEvent) -> void:
 	var pad := using_pad
+	if e is InputEventJoypadButton or e is InputEventJoypadMotion and absf(e.axis_value) > 0.5:
+		_device = e.device
+		missing = false
+	elif missing and (e is InputEventKey or e is InputEventMouseButton):
+		missing = false # they went on with the keyboard
 	if e is InputEventJoypadButton or e is InputEventJoypadMotion and absf(e.axis_value) > 0.5:
 		pad = true
 	elif e is InputEventKey or e is InputEventMouseButton or e is InputEventMouseMotion and e.relative.length() > 3.0:

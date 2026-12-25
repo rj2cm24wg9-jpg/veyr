@@ -1,3 +1,4 @@
+import { lampGlass } from "../look/lay.ts";
 import { buildWindfall, windfall } from "./hearthfen-windfall.ts";
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
@@ -191,6 +192,7 @@ export const frame = (ctx: Ctx, s: Spot) => new Matrix4().makeRotationY(s.yaw).s
 const pane = () => {
   const g = new BoxGeometry(0.16, 0.25, 0.16), faces = [...g.index!.array];
   faces.splice(12, 12);
+  lampGlass(g);
   return g.setIndex(faces);
 };
 
@@ -264,10 +266,10 @@ export function buildMarket(ctx: Ctx) {
   return { covers };
 }
 
-/** Lays a box's or a card's 0..1 picture onto one rectangle of the sheet. */
+/** Lays a box's or a card's 0..1 picture onto one rectangle of the sheet. A box wears it front and back only: its edges are the bare wood of the rim. */
 function onSheet(geo: BufferGeometry, [x, y, w, h]: readonly number[]) {
-  const uv = geo.getAttribute("uv");
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / SHEET.w, 1 - (y + (1 - uv.getY(i)) * h) / SHEET.h);
+  const uv = geo.getAttribute("uv"), edges = geo.type === "BoxGeometry" ? 16 : 0; // sides, top and bottom come first
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + (i < edges ? 0.006 : uv.getX(i)) * w) / SHEET.w, 1 - (y + (i < edges ? 0.5 : 1 - uv.getY(i)) * h) / SHEET.h);
   return geo;
 }
 const cell = (m: Mark) => { const i = MARKS.indexOf(m); return [(i % 2) * 256, Math.floor(i / 2) * 128, 256, 128]; };

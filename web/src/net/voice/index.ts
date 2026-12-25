@@ -1,0 +1,297 @@
+import type { Room } from "../room";
+import { audible, spatial, valid, type Listener, type Mode, type Position, type Signal } from "./protocol.ts";
+
+type Transport = Pick<Room, "cid" | "live" | "event" | "status">;
+type Status = "off" | "requesting" | "ready" | "unsupported" | "denied" | "unavailable" | "interrupted";
+type Peer = {
+  id: string; started: number; pc?: RTCPeerConnection; answered?: boolean;
+  meter?: ReturnType<typeof meter>; gain?: GainNode; pan?: StereoPannerNode;
+  element?: HTMLAudioElement; cancel?: () => void;
+};
+
+function meter(ctx: AudioContext, stream: MediaStream) {
+  const source = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 512;
+  source.connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  return {
+    source,
+    speaking() {
+      analyser.getFloatTimeDomainData(samples);
+      let power = 0;
+      for (const sample of samples) power += sample * sample;
+      return power > samples.length * 0.0004;
+    },
+    close() { source.disconnect(); analyser.disconnect(); },
+  };
+}
+
+function token() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+}
+
+function gather(pc: RTCPeerConnection, peer: Peer) {
+  return new Promise<void>((resolve, reject) => {
+    const finish = () => {
+      clearTimeout(timeout);
+      pc.onicegatheringstatechange = null;
+      peer.cancel = undefined;
+      if (pc.iceGatheringState === "complete") resolve();
+      else reject(new Error("ICE incomplete"));
+    };
+    const timeout = setTimeout(finish, 6000);
+    peer.cancel = finish;
+    pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === "complete") finish(); };
+    if (pc.iceGatheringState === "complete") finish();
+  });
+}
+
+export class ProximityVoice {
+  private room: Transport;
+  private status: Status = "off";
+  private mode: Mode = "mute";
+  private held = false;
+  private ctx?: AudioContext;
+  private track?: MediaStreamTrack;
+  private local?: ReturnType<typeof meter>;
+  private epoch = 0;
+  private timer?: ReturnType<typeof setInterval>;
+  private updated = -Infinity;
+  private allowed = new Set<string>();
+  private nearby = new Map<string, ReturnType<typeof spatial>>();
+  private peers = new Map<string, Peer>();
+  private failed = new Set<string>();
+  private retry = new Map<string, number>();
+
+  constructor(room: Transport) { this.room = room; }
+
+  // Call directly from an explicit Join voice gesture. Never from room entry or a retry.
+  async join() {
+    if (this.status === "ready" || this.status === "requesting") return;
+    if (!globalThis.isSecureContext || !globalThis.navigator?.mediaDevices?.getUserMedia ||
+        !globalThis.AudioContext || !globalThis.RTCPeerConnection || !globalThis.StereoPannerNode) {
+      this.status = "unsupported";
+      return;
+    }
+    const epoch = ++this.epoch;
+    this.status = "requesting";
+    try {
+      const ctx = this.ctx = new AudioContext();
+      const resume = ctx.resume().then(() => true, () => false);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true }, video: false,
+      });
+      const [track, ...extra] = stream.getTracks();
+      extra.forEach(t => t.stop());
+      if (epoch !== this.epoch) { track?.stop(); return; }
+      if (!track) throw new Error("No input");
+      this.track = track;
+      track.enabled = false;
+      track.onended = this.interrupt;
+      if (!await resume || ctx.state !== "running" || track.readyState !== "live") throw new Error("Audio unavailable");
+      if (epoch !== this.epoch) return;
+      this.local = meter(ctx, stream);
+      this.status = "ready";
+      window.addEventListener("blur", this.interrupt);
+      window.addEventListener("pagehide", this.interrupt);
+      document.addEventListener("visibilitychange", this.visibility);
+      ctx.onstatechange = () => { if (ctx.state !== "running") this.interrupt(); };
+      this.timer = setInterval(() => { if (!this.fresh()) this.silence(); }, 250);
+      if (document.hidden) this.interrupt();
+    } catch (error) {
+      if (epoch !== this.epoch) return;
+      this.leave();
+      const name = (error as Error)?.name;
+      this.status = name === "NotAllowedError" || name === "SecurityError" ? "denied" :
+        name === "NotSupportedError" ? "unsupported" : "unavailable";
+    }
+  }
+
+  private interrupt = () => { this.leave(); this.status = "interrupted"; };
+  private visibility = () => { if (document.hidden) this.interrupt(); };
+  private fresh() {
+    return this.room.status === "connected" && performance.now() - this.updated < 1500;
+  }
+  private sync() {
+    if (this.track) this.track.enabled = audible(this.mode, this.held,
+      this.fresh() && [...this.peers.values()].some(p => p.pc?.connectionState === "connected"));
+  }
+  setMode(mode: Mode) { this.mode = mode; this.held = false; this.sync(); }
+  hold(down: boolean) {
+    this.held = down && this.status === "ready" && this.mode === "ptt" && this.fresh();
+    this.sync();
+  }
+  // Deny is a two-way block. No peer is approved by default.
+  allow(cid: string, yes: boolean) {
+    if (yes && this.status === "ready" && this.room.live().some(p => p.cid === cid)) this.allowed.add(cid);
+    else {
+      this.allowed.delete(cid);
+      this.nearby.delete(cid);
+      this.retry.delete(cid);
+      this.failed.delete(cid);
+      this.drop(cid);
+    }
+  }
+  snapshot() {
+    return { status: this.status, mode: this.mode, transmitting: !!this.track?.enabled,
+      speaking: !!this.track?.enabled && !!this.local?.speaking(),
+      peers: [...this.allowed].map(cid => {
+        const p = this.peers.get(cid);
+        return { cid, state: p?.pc?.connectionState ?? (this.failed.has(cid) ? "unreachable" :
+          this.nearby.has(cid) ? "waiting" : "away"), speaking: !!p?.meter?.speaking() };
+      }) };
+  }
+
+  // Supply fresh remote positions only, 5–10 Hz. No per-frame renderer work.
+  update(listener: Listener, positions: ReadonlyMap<string, Position>) {
+    if (this.status !== "ready") return;
+    if (this.room.status !== "connected") { this.silence(); return; }
+    const now = this.updated = performance.now();
+    const live = new Set(this.room.live().map(p => p.cid));
+    this.nearby.clear();
+    for (const cid of this.allowed) {
+      const pos = positions.get(cid);
+      if (!pos || !live.has(cid) || cid === this.room.cid) continue;
+      const mix = spatial(listener, pos);
+      if (mix.gain > 0 && this.nearby.size < 3) this.nearby.set(cid, mix);
+    }
+    for (const [cid, p] of this.peers) {
+      const mix = this.nearby.get(cid);
+      if (!mix) { this.drop(cid); continue; }
+      if (p.pc?.connectionState !== "connected" && now - p.started > 15000) {
+        this.fail(cid, p);
+        continue;
+      }
+      if (p.gain && p.pan) {
+        p.gain.gain.setTargetAtTime(mix.gain, this.ctx!.currentTime, 0.04);
+        p.pan.pan.setTargetAtTime(mix.pan, this.ctx!.currentTime, 0.04);
+      }
+    }
+    for (const cid of this.nearby.keys()) {
+      if (this.room.cid < cid || this.peers.has(cid) || now < (this.retry.get(cid) ?? 0)) continue;
+      const id = token();
+      this.peers.set(cid, { id, started: now });
+      this.send(cid, id, "hello");
+    }
+    this.sync();
+  }
+
+  private send(to: string, id: string, op: Signal["op"], sdp?: string) {
+    if (this.room.status === "connected") this.room.event({ k: "voice1", to, id, op, sdp });
+  }
+  receive(cid: string, e: unknown) {
+    if (!this.fresh() || !this.nearby.has(cid) || !valid(e, this.room.cid) ||
+        !this.room.live().some(p => p.cid === cid)) return;
+    let p = this.peers.get(cid);
+    if (e.op === "bye") {
+      if (p?.id === e.id) this.drop(cid, false);
+      return;
+    }
+    // Higher cid invites, lower offers. A random invitation binds all subsequent signals.
+    if (e.op === "hello") {
+      if (p || this.room.cid >= cid || performance.now() < (this.retry.get(cid) ?? 0)) return;
+      p = { id: e.id, started: performance.now() };
+      this.peers.set(cid, p);
+    } else if (!p || e.id !== p.id) return;
+    if (e.op === "answer") {
+      if (!p.pc || p.pc.signalingState !== "have-local-offer" || p.answered) return;
+      p.answered = true;
+      const current = p;
+      void p.pc.setRemoteDescription({ type: "answer", sdp: e.sdp }).catch(() => this.fail(cid, current));
+    } else if (!p.pc && (e.op === "hello" || this.room.cid > cid)) {
+      const current = p;
+      void this.connect(cid, current, e.sdp).catch(() => this.fail(cid, current));
+    }
+  }
+
+  private async connect(cid: string, p: Peer, offer?: string) {
+    const pc = p.pc = new RTCPeerConnection({ iceServers: [] });
+    const current = () => this.peers.get(cid) === p;
+    pc.onconnectionstatechange = () => {
+      if (!current()) return;
+      if (["failed", "disconnected", "closed"].includes(pc.connectionState)) this.fail(cid, p);
+      else {
+        if (pc.connectionState === "connected") this.failed.delete(cid);
+        this.sync();
+      }
+    };
+    pc.ontrack = ({ track }) => {
+      if (!current() || p.meter || track.kind !== "audio") { track.stop(); return; }
+      try {
+        const stream = new MediaStream([track]);
+        // Chromium needs an attached media sink for WebRTC -> Web Audio. Never play dry audio.
+        const element = p.element = new Audio();
+        element.muted = true;
+        element.autoplay = true;
+        element.srcObject = stream;
+        const ctx = this.ctx!;
+        p.meter = meter(ctx, stream);
+        p.gain = ctx.createGain();
+        p.gain.gain.value = 0;
+        p.pan = ctx.createStereoPanner();
+        p.meter.source.connect(p.gain).connect(p.pan).connect(ctx.destination);
+        track.onended = () => this.fail(cid, p);
+      } catch { this.fail(cid, p); }
+    };
+    pc.addTrack(this.track!);
+    if (offer) await pc.setRemoteDescription({ type: "offer", sdp: offer });
+    await pc.setLocalDescription(offer ? await pc.createAnswer() : await pc.createOffer());
+    if (!current()) return;
+    await gather(pc, p);
+    if (current() && this.fresh()) this.send(cid, p.id, offer ? "answer" : "offer", pc.localDescription!.sdp);
+  }
+
+  private fail(cid: string, p: Peer) {
+    if (this.peers.get(cid) !== p) return;
+    this.failed.add(cid);
+    this.retry.set(cid, performance.now() + 5000);
+    this.drop(cid);
+  }
+  private drop(cid: string, notify = true) {
+    const p = this.peers.get(cid);
+    if (!p) return;
+    this.peers.delete(cid);
+    p.cancel?.();
+    p.meter?.close();
+    p.gain?.disconnect();
+    p.pan?.disconnect();
+    if (p.element) p.element.srcObject = null;
+    if (p.pc) {
+      p.pc.onconnectionstatechange = p.pc.ontrack = null;
+      for (const { track } of p.pc.getReceivers()) { track.onended = null; track.stop(); }
+      p.pc.close();
+    }
+    this.sync();
+    if (notify) this.send(cid, p.id, "bye");
+  }
+  silence() {
+    this.updated = -Infinity;
+    this.held = false;
+    this.nearby.clear();
+    this.sync();
+    for (const cid of this.peers.keys()) this.drop(cid);
+  }
+  leave() {
+    ++this.epoch;
+    this.silence();
+    this.allowed.clear();
+    this.failed.clear();
+    this.retry.clear();
+    clearInterval(this.timer);
+    if (this.track) { this.track.onended = null; this.track.stop(); }
+    this.track = undefined;
+    this.local?.close();
+    this.local = undefined;
+    if (this.ctx) {
+      this.ctx.onstatechange = null;
+      void this.ctx.close().catch(() => {});
+      this.ctx = undefined;
+    }
+    globalThis.window?.removeEventListener("blur", this.interrupt);
+    globalThis.window?.removeEventListener("pagehide", this.interrupt);
+    globalThis.document?.removeEventListener("visibilitychange", this.visibility);
+    this.mode = "mute";
+    this.status = "off";
+  }
+}

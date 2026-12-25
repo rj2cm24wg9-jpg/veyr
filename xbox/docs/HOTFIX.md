@@ -20,17 +20,35 @@
 
 `node xbox/validate/validate-package.mjs --report renderer.json --version 0.1.6.0` judges the file.
 
+## Safe Startup: where each guard stands
+
+Shell guards were run on `d135b61a` (its scripts are what 0.1.6.0 was built from). No other branch changes the shell.
+The web candidate is `claude/determined-noether-2ud854` at `fc6994b4`: **not merged or deployed**. It was built and run with
+0.1.6.0's `bridge.js` in headless Chromium, which draws in software.
+
+| Guard | Shell today | Web candidate `fc6994b4` (no new package) |
+| --- | --- | --- |
+| Software drawing starts on Low | FAIL | Meets it: Low on the console's first run of it, also over a stored `high`. A later pick of High is kept |
+| Software drawing at 85% resolution or less | FAIL | Meets it: 640x360 drawn, against 1600x900 on `main`. A second 1067x600 canvas is unchanged |
+| A graphics chip keeps the player's quality | pass | Differs on purpose: resets to Low once on every console, then keeps the player's pick |
+| `renderer.json` tells GPU from software | pass | No change |
+| `renderer.json` records the quality in use | FAIL | No: that is the shell's report |
+| Controller reaches the menu | pass | Bridge unchanged; its slower drawing behind menus is unit tested only here |
+
+On `main` under software drawing the quality also ends as Low, after the title screen's automatic step-down, but only once
+High has been loaded, and still at 1600x900. CI: [CI_GUARD.md](CI_GUARD.md).
+
 ## What has been checked without a console
 
 - The package's `bridge.js` and `diag.js` match the source. Driven with them in headless Chromium against the live site, the
   D-pad moves the menu, A opens Single Player and the character list loads. No failed requests. World entry was not traced.
 - Headless draws on the processor, so it says nothing about speed.
-- The package saves `veyrmarch.quality` = `high` for Series X on first launch. **A web fix that only changes the default will
-  not reach this console**: it has to override the stored value, or the player lowers it in Settings.
+- The package saves `veyrmarch.quality` = `high` for Series X on first launch. A web fix that only changes the default would
+  not reach this console; one that overrides the stored value, as `fc6994b4` does, would.
 
 ## If a package above 0.1.6.0 is needed
 
-- [ ] Safe Startup passes: check with `--source` ([VALIDATION.md](VALIDATION.md#safe-startup-every-package-above-0160)). Today's shell fails three of its guards.
+- [ ] Safe Startup passes: check with `--source` ([VALIDATION.md](VALIDATION.md#safe-startup-every-package-above-0160)). Today's shell fails three guards (table above).
 - [ ] Version above 0.1.6.0; name `Veyrmarch.Shell` and publisher `CN=Veyrmarch` unchanged.
 - [ ] `node xbox/validate/validate-package.mjs <new folder> --source <shell>` with no `FAIL`. Read its certificate and dependency lines.
 - [ ] Install **over** 0.1.6.0 with Device Portal **Add**. **Never uninstall**: Single Player worlds are kept in the app.

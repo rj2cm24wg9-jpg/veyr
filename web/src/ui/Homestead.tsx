@@ -1,6 +1,7 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
+import { chestTransferTitle } from "./chestTransferTitle";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
@@ -94,10 +95,16 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{stock.length === 0 && <p>Nothing stored yet.</p>}
-            {stock.map(({ id, name, n }) => <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${busy ? ", busy" : ""}`}>{name} <span>×{n} ↗</span></button>)}
+            {stock.map(({ id, name, n }) => {
+              const label = chestTransferTitle({ action: "withdraw", name, n, busy });
+              return <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={label} title={label}>{name} <span>×{n} ↗</span></button>;
+            })}
           </section>
           <section aria-label="Bag contents"><h3>In your bag</h3>{bag.length === 0 && <p>No storable items.</p>}
-            {bag.map(({ id, name }) => <button key={id} disabled={busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}${busy ? ", busy" : ""}`}>{name}<span>↙</span></button>)}
+            {bag.map(({ id, name }) => {
+              const label = chestTransferTitle({ action: "deposit", name, busy });
+              return <button key={id} disabled={busy} onClick={() => api.chest("deposit", id)} aria-label={label} title={label}>{name}<span>↙</span></button>;
+            })}
           </section>
         </div>
       </section>

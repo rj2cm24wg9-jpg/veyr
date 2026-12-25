@@ -7,8 +7,12 @@ import { readFileSync } from "node:fs";
 // is JSX, so pin the label in source.
 test("chest withdraw announces the stored count", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  const title = readFileSync(new URL("./chestTransferTitle.ts", import.meta.url), "utf8");
   assert.ok(!src.includes("aria-label={`Take ${name}`}"), "withdraw label still hides count");
-  assert.ok(src.includes("aria-label={`Take ${name}, ${n} stored"), "withdraw label missing stored count");
+  // The count lives in the shared title helper. The button uses that
+  // string for both the name and the tooltip.
+  assert.ok(title.includes("`Take ${name}, ${n} stored"), "withdraw label missing stored count");
+  assert.ok(src.includes('chestTransferTitle({ action: "withdraw", name, n, busy })'), "withdraw button does not announce through the shared title");
 });
 
 test("place button names the piece and why it is disabled", () => {
@@ -21,8 +25,9 @@ test("place button names the piece and why it is disabled", () => {
 });
 
 test("chest buttons announce busy while disabled", () => {
-  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("./chestTransferTitle.ts", import.meta.url), "utf8");
   // Both directions disable while busy but labels promised the action.
+  // The words live in the shared title helper, used for the name and the tooltip.
   assert.ok(src.includes('stored${busy ? ", busy" : ""}'), "withdraw label hides busy");
   assert.ok(src.includes('Store ${name}${busy ? ", busy" : ""}'), "deposit label hides busy");
 });

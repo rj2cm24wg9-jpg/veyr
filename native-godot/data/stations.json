@@ -1,0 +1,17 @@
+[
+{"id":"hf_bench","kind":"bench","zone":"over","x":6.6,"z":14.3,"r":3.4,"name":"Workbench"},
+{"id":"hf_forge","kind":"forge","zone":"over","x":10,"z":5.9,"r":3.6,"name":"Mara's Forge"},
+{"id":"glade_camp","kind":"cook","zone":"over","x":-11,"z":53,"r":3.4,"name":"Hunters' campfire"},
+{"id":"hv_smith","kind":"blacksmith","zone":"kingdom","x":-16,"z":16,"r":3.6,"name":"Holt's Smithy"},
+{"id":"hv_forge","kind":"forge","zone":"kingdom","x":-19,"z":18.5,"r":3.4,"name":"Holt's Forge"},
+{"id":"hv_armour","kind":"armourer","zone":"kingdom","x":-18,"z":-12,"r":3.6,"name":"Brannoc's Armoury"},
+{"id":"hv_bench","kind":"bench","zone":"kingdom","x":-21,"z":-15.5,"r":3,"name":"Armourer's bench"},
+{"id":"hv_cook","kind":"cook","zone":"kingdom","x":20,"z":18,"r":3.4,"name":"The Gilded Ox hearth"},
+{"id":"hv_alch","kind":"alchemist","zone":"kingdom","x":22,"z":-20,"r":3.4,"name":"Infirmary still"},
+{"id":"hv_ench","kind":"enchanter","zone":"kingdom","x":0,"z":27,"r":3.4,"name":"The Old Tower lectern"},
+{"id":"lodge_cook","kind":"cook","zone":"hunt","x":-24,"z":-78,"r":3.4,"name":"Lodge firepit"},
+{"id":"drear_alch","kind":"alchemist","zone":"mire","x":-44,"z":64,"r":3.4,"name":"Mother Phem's kettle"},
+{"id":"drear_cook","kind":"cook","zone":"mire","x":-38,"z":58,"r":3,"name":"Drear smokehouse"},
+{"id":"caldus_alch","kind":"alchemist","zone":"waste","x":-34,"z":-102,"r":3.4,"name":"Brother Caldus's censer"},
+{"id":"caldus_cook","kind":"cook","zone":"waste","x":-20,"z":-102,"r":3,"name":"Pilgrims' fire"}
+]

@@ -7,6 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
 import { ItemIcon } from "./icons";
+import { PadButton } from "./PadGlyph";
+import { PadY } from "./PadBench";
+import { nextQty } from "./padBench.ts";
 import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
 import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, ownedNote, stationHint, type Seeker } from "./materialHint.ts";
@@ -240,6 +243,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 <button type="button" aria-label="One fewer" disabled={n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
                 <output aria-live="polite">{qtyLabel.text}</output>
                 <button type="button" aria-label="One more" disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
+                {hud.pad && max > 1 && <span className="vm-sub vm-qty-pad"><PadButton code={3} /> More<PadY press={() => { if (!busy) setQty(nextQty(n, max)); }} /></span>}
               </div>}
               {spare ? (
                 <button type="button" className="vm-mbtn primary vm-craft-go vm-craft-equip" onClick={() => { setSelKey(sel.key); setWas({ key: sel.key, defence: hud.defence }); api.equip(spare.uid); }}>{PLAY_ITEMS[sel.c.out]?.kind === "armour" ? "Wear it" : "Equip"}</button>

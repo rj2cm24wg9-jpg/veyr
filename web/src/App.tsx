@@ -43,6 +43,7 @@ import { ItemTip, Pips, tipAt, walkGrid, type PackTip } from "./ui/packGrid";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { PadLayer } from "./ui/PadLayer";
+import { PadHotbar } from "./ui/PadBench";
 import { PlatformSelect } from "./ui/PlatformSelect";
 import { PadSettingsField, PlatformSettings } from "./ui/PlatformSettings";
 import { PadButton, PadGlyph } from "./ui/PadGlyph";
@@ -819,7 +820,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {showControls && !building && hud.meal && <MealCard meal={hud.meal} />}
       {showControls && <NoticeboardPrompt api={api} hud={hud} />}
       {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
-      {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
+      {showControls && home && <Homestead api={api} home={home} pad={hud.pad} seeker={hud} />}
       <div className="vm-hud">
         <div className={hud.combat || hud.boss ? "vm-vitals is-fight" : "vm-vitals"}>
           <div className="vm-id">
@@ -1219,6 +1220,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
                     {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
+                      {hud.pad && usable && <PadHotbar api={api} slots={hud.hotbar.slots} id={selected.id} />}
                       {(selected.kind === "consumable" || selected.raw) && (
                         <button className="vm-mbtn primary small" aria-label={`${selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"} ${selected.name}`} onClick={() => api.use(selected.uid)}>
                           {selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"}

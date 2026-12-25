@@ -4,9 +4,12 @@ import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabe
 import { capacityAnnounced, capacityState, capacitySuffix } from "./capacityState";
 import { CHEST_FULL_TEXT, chestFull, depositBlocked, depositLabelSuffix } from "./chestFull";
 import { settlementNeedMet, settlementNeedText } from "./settlementNeed";
+import { materialHint, type Seeker } from "./materialHint";
+import { aimHint, shortfall } from "./padBench";
+import { useEffect, useRef } from "react";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
-import { BUILD, pieceKinds } from "../game/systems/homestead";
+import { BUILD, pieceKinds, price } from "../game/systems/homestead";
 import { actionLabel } from "./PadGlyph";
 import { codes, keyLabel, type Binding } from "../game/bindings";
 import { usePanelFocus } from "./usePanelFocus";
@@ -25,7 +28,13 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 }
 
 
-export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
+export function Homestead({ home, api, pad, seeker }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean; seeker?: Seeker }) {
+  // LB and RB can pick a piece the list has scrolled past: bring it back into sight
+  const picker = useRef<HTMLElement>(null);
+  const { kind: picked, building: open } = home;
+  useEffect(() => {
+    if (pad) picker.current?.parentElement?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [pad, picked, open]);
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
   if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? actionLabel("build") : key("build")}</kbd></button>;
@@ -36,12 +45,15 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const piece = BUILD[selected].name;
   const settlement = home.settlement;
   const next = settlement.next;
+  // by controller there is no pointer to ask with, so the panel says outright what is short and where it is
+  const ids = price(selected);
+  const fetch = pad && !removing ? shortfall(cost.map((c, i) => ({ ...c, id: ids[i]?.id ?? "" })), (id) => materialHint(id, seeker)) : "";
   return (
     <>
       <div className={`vm-home-reticle ${valid ? "is-valid" : "is-invalid"}`} aria-hidden="true" />
       {home.first && <div className={`vm-build-aim ${valid ? "is-valid" : "is-invalid"}`} aria-hidden="true">
         <strong><b>{valid ? "✓" : "✕"}</b> {removing ? "Salvage" : piece}{status ? ` · ${status}` : ""}</strong>
-        <span>{pad ? "A place · Y rotate · X salvage" : `Click ${removing ? "remove" : "place"} · ${key("rotate")} rotate · Wheel pick · ${key("salvage")} ${removing ? "build" : "salvage"}`}</span>
+        <span>{pad ? aimHint(removing) : `Click ${removing ? "remove" : "place"} · ${key("rotate")} rotate · Wheel pick · ${key("salvage")} ${removing ? "build" : "salvage"}`}</span>
       </div>}
       <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={count} data-valid={valid}>
         <header>
@@ -49,6 +61,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
+          <i ref={picker} hidden />
           {kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
             const def = BUILD[kind];
@@ -68,6 +81,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           {cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={!removing && have < n ? "is-invalid" : ""}>{name} {removing ? `+${n}` : `${have}/${n}`}</span>)}
         </div>
         <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
+        {fetch && <p className="vm-craft-where need vm-build-fetch">{fetch}</p>}
         </div>
         <div className="vm-build-actions">
           <button aria-label={`Rotate ${piece}`} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>

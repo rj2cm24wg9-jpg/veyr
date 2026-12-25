@@ -27,7 +27,7 @@ Every file with its source page: `AUDIO_ASSET_CREDITS.md`, `Docs/audio/SFX_MANIF
 
 | What | Files (`audio/`) | Source | Licence |
 | --- | --- | --- | --- |
-| Music: Veyrmarch Chronicle, The Forgotten Kingdom, War of the Veyrmarch, The Grave King's Awakening | `music/` 4 | ElevenLabs Music, the owner's account | Starter plan terms, `Docs/audio/RIGHTS_ELEVENLABS.md`. **Held until the owner confirms:** private test packages only |
+| Music: Veyrmarch Chronicle, The Forgotten Kingdom, War of the Veyrmarch, The Grave King's Awakening | `music/` 4 | ElevenLabs Music, the owner's account | Starter plan terms, `Docs/audio/RIGHTS_ELEVENLABS.md`. **Held until the owner confirms:** in the package, never played (`HELD` in `scripts/audio/hearing.gd`) |
 | Music: Battle Theme A, Battle Theme B for RPG, Sinister Boss Appears! | `music/cc0-*` 3 | cynicmusic, opengameart.org | CC0 1.0 |
 | Effects and ambience not named below | `sfx/`, `amb/amb_*` | ElevenLabs Sound Effects, the owner's account | `Docs/audio/RIGHTS_ELEVENLABS_SFX.md`. **The plan on the day is for the owner to confirm** |
 | Steps on grass and stone 3 to 5 | `sfx/step_grass_*`, `sfx/step_stone_*` | Fantozzi, opengameart.org | CC0 1.0 |

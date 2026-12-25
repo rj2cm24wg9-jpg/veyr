@@ -1,5 +1,6 @@
 import type { GameApi, Hud } from "../game/Game";
 import { earthworksApplyLabel } from "./earthworksApplyLabel";
+import { earthworksCellTitle } from "./earthworksCellTitle";
 
 export function Earthworks({ api, state }: { api: GameApi; state: NonNullable<Hud["earth"]> }) {
   const command = api.earthCommand;
@@ -15,7 +16,7 @@ export function Earthworks({ api, state }: { api: GameApi; state: NonNullable<Hu
     <div className="earth-body">
       <div className="earth-grid" role="group" aria-label="North up, depth in half-metre layers">
         {state.cells.map(c => <button key={c.x + "," + c.z} data-cell={c.x + "," + c.z}
-          aria-label={`Cell ${c.x}, ${c.z}, depth ${c.depth / 2} m`}
+          aria-label={earthworksCellTitle(c)} title={earthworksCellTitle(c)}
           aria-pressed={c.index >= 0} className={c.depth ? "dug" : ""}
           onClick={() => command("select", c.x, c.z)}>
           {c.actor ? "You" : c.index === 0 ? "A" : c.index === 1 ? "B" : c.depth || "·"}

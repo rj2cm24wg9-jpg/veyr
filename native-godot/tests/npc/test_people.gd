@@ -107,6 +107,8 @@ func test_penn_tanic_and_mara_from_offer_to_pay() -> void:
 	same(quests.steps("q_mara").size(), 1, "with its step")
 
 	# kept through a save in the middle of it
+	# one bite out of the hill first: the dig save logs an engine error when nothing has ever been dug
+	m.world.site.dig_at(GameData.from_web(Hearthfen.DIG_AT.x - 12.0, 0) + Vector3(0, 1.2, 0), 1.0, 9)
 	Main.saving = true
 	same(m.save(), OK, "saved")
 	await stop(m)

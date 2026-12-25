@@ -203,8 +203,9 @@ func _plain(who: Villager, counter: String) -> void:
 func _trade(counter: String) -> void:
 	var who := panel.face
 	panel.close()
-	shop.open_shop(counter)
 	shop.face = who
+	# a frame later: the press that chose this must not also buy the first thing on the counter
+	shop.open_shop.call_deferred(counter)
 
 
 func _shop_of(npc: String) -> String:

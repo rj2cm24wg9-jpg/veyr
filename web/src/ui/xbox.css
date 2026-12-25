@@ -127,6 +127,8 @@ html[data-platform="xbox"] {
   & #root .vm-prompt span:not(.vm-pad-b) { white-space: nowrap; overflow: visible; }
   /* messages clear the prompt and the held-LB row */
   & #root .vm-toast { bottom: calc(238px + var(--sab)); }
+  /* a boss's health and a hint fit between the vitals and the map, however wide the margin */
+  & #root :is(.vm-boss, .vm-tip) { width: min(388px, calc(452px - 2 * var(--sal))); max-width: none; }
   /* building: the panel stands under the vitals; the buttons it would repeat are in the hint column */
   &:has(.vm-builder) #root .vm-tracker { display: none; }
   & #root .vm-builder { top: calc(196px + var(--sat)); bottom: auto; width: 278px; padding: 10px; }

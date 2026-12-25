@@ -1,8 +1,9 @@
 // Xbox mode end to end with a SIMULATED controller (navigator.getGamepads is replaced; Chromium, software renderer).
 // It proves the wiring: every step below is done with controller input alone. It says nothing about a real Xbox:
 // Edge's own controller handling, speed, memory and the television's edges need the console itself.
-// Four parts: "start" (first visit, settings, character, world) "play" (from inside the world), "save" (quit and come back), "bag" (items and hotbar).
-//   node scripts/xbox.mjs --url http://127.0.0.1:4173/ --out xbox-out --part start|play|save|bag [--size 1920x1080]
+// Parts: "start" (first visit, settings, character, world) "play" (from inside the world), "save" (quit and come back), "bag" (items and hotbar),
+// "places" (stall, skills, chest), "falling" (earthworks, death), "arms" (sprint, heal, bow, staff), "bosses" (Bram, Stevie).
+//   node scripts/xbox.mjs --url http://127.0.0.1:4173/ --out xbox-out --part start|play|save|bag|places|falling|arms|bosses [--size 1920x1080]
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
@@ -13,7 +14,7 @@ mkdirSync(out, { recursive: true });
 const results = [];
 const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
 
-const h = await open({ url, width, height, quality: "low", storage: part === "start" ? { "veyrmarch.platform": "ask", "veyrmarch.hint": "" } : { "veyrmarch.platform": "xbox" } });
+const h = await open({ url, width, height, quality: "low", query: part === "falling" ? "?w02=1" : "", storage: part === "start" ? { "veyrmarch.platform": "ask", "veyrmarch.hint": "" } : { "veyrmarch.platform": "xbox" } });
 const { page, V, settle } = h;
 await page.addInitScript(() => {
   const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -184,7 +185,9 @@ async function playing() {
     // some stand beside something else that is offered first
     for (const n of (await V("nodes", kind)).filter((n) => n.left > 0).slice(0, 12)) {
       await goTo(n.x + 1, n.z);
-      if (await until(async () => /^Gather/.test(await V("prompt")), 1200)) break;
+      // with a foe about, RT is the sword: the button column says which it is
+      if ((await until(async () => /^Gather/.test(await V("prompt")), 1200)) &&
+        (await until(() => page.evaluate(() => /Hold: gather/.test(document.querySelector(".vm-pad-hints")?.textContent)), 4000))) break;
     }
     const before = await bag(id), prompt = await V("prompt");
     if (kind === "wood") await shot("13-gather");
@@ -304,8 +307,154 @@ async function bagging() {
   check("RB steps along the hotbar", r.weapon !== c || r.slots.join() !== before, r);
 }
 
+const closeAll = async () => { for (let i = 0; i < 12 && (await mode()) !== "play"; i++) { await press("B"); await frames(4); } return (await mode()) === "play"; };
+const has = (sel) => page.evaluate((s) => !!document.querySelector(s), sel);
+const count = async (id) => { const i = (await V("state")).items.find((x) => x.startsWith(id + ":")); return i ? Number(i.split(":")[1]) : 0; };
+const enter = async () => { await h.enter("Bram"); await page.evaluate(() => { window.__draw = false; }); await V("god", true); await frames(40); };
+
+async function places() {
+  await enter();
+  // ------------------------------------------------ trading
+  await V("give", "mat_leather", 4);
+  await goTo(4.6, -2.8); await V("aim", 4.6, -4.2); await frames(6);
+  const said = await V("prompt"); await press("X");
+  for (let i = 0; i < 8 && (await mode()) === "talk"; i++) { if (await reach(/wares|trade|buy|shop|stall/i).catch(() => false)) { await press("A"); await frames(6); break; } await press("A"); await frames(4); }
+  check("X opens a stall", await until(async () => (await mode()) === "shop", 5000), said);
+  await shot("30-shop");
+  const l0 = await count("mat_leather");
+  await press("RB"); await frames(6);
+  check("goods sell with A", (await go(/^Sell one /)) && await until(async () => (await count("mat_leather")) < l0, 6000), await at());
+  await go(/^Sell all .*Leather/); await frames(12);
+  await press("LB"); await frames(6);
+  check("the highlight is still in the shop", !!(await at()), await at());
+  check("B leaves the shop", await closeAll());
+
+  // ------------------------------------------------ skills
+  await V("soloXp", 6); await frames(8);
+  await press("Up"); await until(() => has(".vm-tabs"), 5000);
+  for (let i = 0; i < 6 && (await mode()) === "bag"; i++) { await press("RB"); await frames(5); }
+  check("RB reaches Skills from the backpack", (await mode()) === "journal", await mode());
+  const free = (await V("talents")).free;
+  await shot("31-skills");
+  check("a talent is learned", free > 0 && (await go(/Learn/)) && await until(async () => (await V("talents")).free < free, 5000), { free, at: await at() });
+  await shot("32-skills-after"); await closeAll();
+
+  // ------------------------------------------------ a chest, built and used
+  await V("give", "mat_wood", 60); await V("give", "mat_fibre", 40); await V("give", "mat_stone", 40); await V("give", "mat_leather", 20); await V("give", "mat_iron", 6);
+  const building = () => page.evaluate(() => ({ ...document.querySelector(".vm-builder")?.dataset, on: document.querySelector(".vm-builder [aria-pressed=true]")?.textContent }));
+  const put = async (re, x, z) => {
+    await goTo(x, z); await V("face", Math.PI, 0.55); await frames(8);
+    await chord("Y"); await until(() => has(".vm-builder"), 4000);
+    for (let i = 0; i < 30 && !re.test((await building()).on ?? ""); i++) { await press("RB"); await frames(2); }
+    const n = Number((await building()).pieceCount); await until(async () => (await building()).valid === "true", 5000); await press("A");
+    const ok = await until(async () => Number((await building()).pieceCount) > n, 5000); if (!ok) console.log("     not placed", await building(), await page.evaluate(() => document.querySelector(".vm-builder")?.textContent.slice(-120)));
+    await press("B"); await frames(4); return ok;
+  };
+  check("a camp and a chest are built", (await put(/Bedroll/, 12.9, -35)) && (await put(/Campfire/, 17, -35)) && (await put(/Chest/, 21, -35)));
+  let chest = false;
+  for (const dz of [1, 1.6, 2.2, 0.5]) { await V("teleport", 21, -35 - dz, "over"); await frames(5); if (/chest/i.test(await V("prompt"))) { await press("X"); chest = await until(() => has(".vm-storage"), 3000); break; } }
+  await shot("33-chest");
+  check("X opens the chest", chest, await V("prompt"));
+  check("the highlight starts on something to move", /^Store /.test((await at()) ?? ""), await at());
+  const w0 = await count("mat_wood");
+  check("an item goes in", (await go(/^Store Wood/)) && await until(async () => (await count("mat_wood")) < w0, 6000));
+  await frames(10);
+  check("and comes out", (await go(/^Take Wood/)) && await until(async () => (await count("mat_wood")) === w0, 6000), await at());
+  await frames(6); check("taking the last one does not leave the highlight on Close", !/^Close/.test((await at()) ?? "Close"), await at());
+  await press("B"); await frames(6);
+  check("B closes the chest", !(await has(".vm-storage")) && (await mode()) === "play");
+}
+
+async function falling() {
+  await enter();
+  // ------------------------------------------------ earthworks, by the starter cut
+  await V("give", "wpn_stone_pick", 1);
+  // still behind its switch (?w02=1) in the game itself
+  await goTo(-68, 20); await frames(6);
+  const entry = await has(".earth-entry");
+  if (entry) {
+    await chord("Down"); await frames(6);
+    check("LB and D-pad down open earthworks", await has(".earth-panel"));
+    check("the tools are reached", (await go(/^Flatten$/)) && await page.evaluate(() => /Flatten/.test(document.querySelector(".earth-tools [aria-pressed=true]")?.textContent)), await at());
+    check("a cell is chosen", (await reach(/^Cell /)), await at()); await press("A");
+    await shot("40-earth"); await press("B"); await frames(6);
+    check("B closes earthworks", !(await has(".earth-panel")) && (await mode()) === "play");
+  } else check("earthworks are offered at the starter cut", false);
+
+  // ------------------------------------------------ falling and waking
+  await goTo(12.9, -30); await V("god", false); await frames(4);
+  await set("RT", true); await frames(2); await V("takeBlow", 9999); await set("RT", false);
+  check("the fall screen opens", await until(async () => (await mode()) === "dead", 15000), await mode());
+  await frames(10); await shot("41-dead");
+  check("Wake is highlighted", /Wake/.test((await at()) ?? ""), await at());
+  await press("B"); await frames(4);
+  check("B does not skip it", (await mode()) === "dead");
+  await press("A");
+  check("A wakes the player", await until(async () => (await mode()) === "play" && (await V("state")).hp > 0, 20000), await mode());
+  const p0 = await V("state"); await stick(0, -1, 0, 0); await frames(40); await stick(0, 0, 0, 0); const p1 = await V("state");
+  check("and they can walk again", Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.5);
+}
+
+async function arms() {
+  await enter(); await V("setLevel", 12);
+  await goTo(12.9, -30);
+  // ------------------------------------------------ sprint, heal, steed
+  const run = async () => { const a = await V("state"); await stick(0, -0.85, 0, 0); await frames(40); const b = await V("state"); await stick(0, 0, 0, 0); await frames(6); return Math.hypot(b.x - a.x, b.z - a.z) / (b.time - a.time); };
+  const walk = await run(); await goTo(12.9, -30);
+  await stick(0, -0.85, 0, 0); await press("L3"); const b0 = await V("state"); await frames(40); const b1 = await V("state"); await stick(0, 0, 0, 0); await frames(6);
+  const fast = Math.hypot(b1.x - b0.x, b1.z - b0.z) / (b1.time - b0.time);
+  check("L3 sprints", fast > walk * 1.15, { walk, fast });
+  await V("give", "cons_bandage", 3); await V("god", false); await V("takeBlow", 40); await V("god", true);
+  const hp0 = (await V("state")).hp, n0 = await count("cons_bandage"); await chord("B");
+  check("LB and B heal", await until(async () => (await V("state")).hp > hp0 + 5 && (await count("cons_bandage")) < n0, 8000), { hp0, hp: (await V("state")).hp });
+
+  // ------------------------------------------------ each kind of weapon
+  const foe = async () => (await V("mobs"))[0];
+  const total = (k) => page.evaluate((k) => window.__veyr.mobs().filter((m) => m.k === k).reduce((n, m) => n + m.hp, 0), k);
+  for (const [id, name, far] of [["wpn_hunting_bow", "a bow", 6], ["wpn_ash_staff", "a staff", 6], ...(process.env.EXTRA ? JSON.parse(process.env.EXTRA) : [])]) {
+    await V("heal"); await V("wield", id); await V("give", "ammo_arrow", 20).catch(() => {}); await frames(10);
+    const f = await foe(); if (!f) { check(`${name}: a foe`, false); continue; }
+    let hurt = false;
+    for (let i = 0; i < 12 && !hurt; i++) {
+      const now = (await V("mobs")).filter((m) => m.k === f.k)[0]; if (!now) break;
+      const h0 = await total(f.k); await V("teleport", now.x + far, now.z, "over"); await V("aim", now.x, now.z); await frames(2);
+      await set("LT", true); await frames(6); await set("RT", true); await frames(24); await set("RT", false); await frames(4); await set("LT", false); await frames(30);
+      hurt = (await total(f.k)) < h0; await V("heal");
+    }
+    await shot(`50-${id}`); check(`${name} hits by controller`, hurt, f.k);
+  }
+}
+
+async function bosses() {
+  await enter(); await V("setLevel", 20); await V("wield", "wpn_steel_sword");
+  for (const [id, zone, x, z] of [["bram", "over", 40, 114], ["stevie", "burger", 0, 72]]) {
+    await V("loadZone", zone); await V("teleport", x, z - 6, zone); await frames(30);
+    // zones sit side by side in the world, so the fight is found where the boss says it is
+    let b = await V("bossState", id); if (!b) { check(`${id} is there`, false); continue; }
+    await V("teleport", b.x, b.z - 5, zone); await frames(60);
+    b = await V("bossState", id);
+    const hp0 = b.hp; let hit = false, locked = false;
+    for (let i = 0; i < 40 && !hit; i++) {
+      if ((await mode()) !== "play") { await press("A"); await frames(8); continue; }
+      b = await V("bossState", id); await V("teleport", b.x, b.z - 2.6, zone); await V("aim", b.x, b.z); await V("soloPlace"); await frames(2);
+      if (!locked) { await press("A"); locked = !!(await V("lock")).at; }
+      await press("RT"); await frames(22); hit = (await V("bossState", id)).hp < hp0; await V("heal");
+    }
+    await shot(`60-${id}`);
+    check(`${id}: A holds it in view`, locked); check(`${id}: RT lands`, hit, await V("bossState", id));
+    const clear = await page.evaluate(() => {
+      const at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r?.width ? r : null; };
+      const bar = at(".vm-boss"), over = (r) => r && bar && Math.min(bar.right, r.right) - Math.max(bar.left, r.left) > 1 && Math.min(bar.bottom, r.bottom) - Math.max(bar.top, r.top) > 1;
+      return bar ? [".vm-vitals", ".vm-minimap", ".vm-tracker"].filter((q) => over(at(q))).join() || "clear" : "no bar";
+    });
+    check(`${id}: the boss bar is up and covers nothing`, clear === "clear", clear);
+    const s0 = await V("state"); await stick(0, 1, 0, 0); await press("B"); const roll = (await V("state")).action; await stick(0, 0, 0, 0);
+    check(`${id}: B dodges`, /dodge|roll/.test(roll), roll); void s0;
+  }
+}
+
 try {
-  await ({ bag: bagging, start, play: playing, save })[part]();
+  await ({ places, falling, arms, bosses, bag: bagging, start, play: playing, save })[part]();
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 300) + ` (highlight: ${await at().catch(() => "?")})`);
   await shot("99-stopped").catch(() => {});

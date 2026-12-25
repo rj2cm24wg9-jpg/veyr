@@ -20,6 +20,8 @@ export function menuRoot(): HTMLElement | null {
     for (const el of document.querySelectorAll<HTMLElement>(ROOTS[i])) if (shown(el)) return el;
   return null;
 }
+/** A cross in the corner: never highlighted unless the player goes there, or the next A would shut the screen. */
+const isClose = (el: Element) => el.classList.contains("vm-icon") || /^Close\b/.test(el.getAttribute("aria-label") ?? "");
 const isText = (el: Element | null): el is HTMLInputElement => el instanceof HTMLInputElement && !/^(range|checkbox|radio)$/.test(el.type);
 
 /** Sets a React-controlled field and tells React. */
@@ -38,6 +40,8 @@ export class PadMenu {
   private root: HTMLElement | null = null;
   private at: HTMLElement | null = null;
   private detail = false;
+  /** frames spent with nothing but a cross to land on */
+  private waits = 0;
   private box = { left: 0, top: 0, right: 0, bottom: 0 };
   private repeat = new Repeat();
   /** a button has been pressed since this menu opened */
@@ -51,6 +55,7 @@ export class PadMenu {
   }
 
   private focus(el: HTMLElement) {
+    this.waits = 0;
     if (el === this.at && el.hasAttribute(MARK)) return;
     this.clear();
     this.at = el;
@@ -90,12 +95,15 @@ export class PadMenu {
       // the control went (sold, crafted, moved): take the one nearest to where it was
       const mx = (this.box.left + this.box.right) / 2, my = (this.box.top + this.box.bottom) / 2;
       const far = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return Math.hypot((r.left + r.right) / 2 - mx, (r.top + r.bottom) / 2 - my); };
-      next = all.reduce((a, b) => (far(b) < far(a) ? b : a));
+      const safe = all.filter((el) => !isClose(el));
+      // everything else is switched off while an item moves: wait that out
+      if (!safe.length && this.waits++ < 120) return;
+      next = (safe.length ? safe : all).reduce((a, b) => (far(b) < far(a) ? b : a));
     } else {
       const active = document.activeElement as HTMLElement | null;
-      next = active && all.includes(active) && !active.classList.contains("vm-icon") ? active : undefined;
+      next = active && all.includes(active) && !isClose(active) ? active : undefined;
       for (const s of FIRST) next ??= all.find((el) => el.matches(s));
-      next ??= all.find((el) => !el.classList.contains("vm-icon")) ?? all[0];
+      next ??= all.find((el) => !isClose(el)) ?? all[0];
     }
     if (next) this.focus(next);
   }

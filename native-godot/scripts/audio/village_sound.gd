@@ -15,6 +15,8 @@ const TICK := 0.25
 ## How far a sound that carries is heard at all, metres (web: play/second-bell.ts and Game.ts).
 const BELL_CARRIES := 110.0
 const BOX_CARRIES := 40.0
+## A fight further off than this is a friend's, and has no music here.
+const FIGHT_NEAR := 45.0
 ## The music box runs down as its owner does: whole, below two thirds, below one third; and then it stops.
 const BOX_RATES: Array[float] = [1.0, 0.86, 0.72]
 const BOX_DIES := 2.5
@@ -26,6 +28,25 @@ const ROADS: Array[Rect2] = [Rect2(-0.6, -36.0, 3.2, 100.0), Rect2(3.0, -1.0, 28
 const RING := 11.0
 ## Seconds the game is given to sound its own reward or quest before it is done for it.
 const PATIENCE := 0.3
+
+
+## Somebody's steps, on what is underfoot where they are.
+class Feet:
+	var id: String
+	var world: Hearthfen
+	var _ground := ""
+	var _looked := Vector3.INF
+
+	func _init(p_id: String, p_world: Hearthfen) -> void:
+		id = p_id
+		world = p_world
+
+	func go(at: Vector3, grounded: bool, loudness := 1.0) -> void:
+		if at.distance_to(_looked) > 0.5:
+			_looked = at
+			_ground = VillageSound.ground(world, at)
+		Sound.walker(id, at, grounded, _ground, loudness)
+
 
 var main: Main
 var hero: Player
@@ -40,6 +61,7 @@ var _knocking := -1.0
 var _knock_at := Vector3.ZERO
 var _box_left := 0.0
 var _box_at := Vector3.ZERO
+var _dug: Array[Array] = [] ## by friends, since the last frame: [result, place]
 
 
 func _ready() -> void:
@@ -59,6 +81,10 @@ func _ready() -> void:
 			Hearing.click(0.5, 1.15))
 	Settings.changed.connect(_on_setting)
 	if main.world:
+		main.world.site.dug.connect(func(r: Dictionary, where: Vector3) -> void:
+			_dug.append([r, where]))
+		main.world.site.swung.connect(func(_where: Vector3, _radius: float, _tier: int) -> void:
+			_dug.pop_back()) # said right after: that one was ours, which HeroSound hears
 		Sound.set_fires([GameData.from_web(10.5, 7.5) + Vector3(0, 1.1, 0), main.world.lookout + Vector3(1.8, 2.5, 0)])
 
 
@@ -88,6 +114,9 @@ func _process(dt: float) -> void:
 		Sound.duck(said is Array and not (said as Array).is_empty())
 	_box(dt)
 	_knocks(dt)
+	for d in _dug:
+		HeroSound.rock(d[0], d[1], main.world.site)
+	_dug.clear()
 	for cue: StringName in _due.keys():
 		_due[cue] -= dt
 		if _due[cue] <= 0.0:
@@ -148,14 +177,18 @@ static func ground(world: Hearthfen, at: Vector3) -> String:
 
 func _fight() -> void:
 	var b := main.boss
-	if is_instance_valid(b) and b.alive() and b.state != SliceFoe.IDLE:
+	if is_instance_valid(b) and b.alive() and b.state != SliceFoe.IDLE and _near(b):
 		Sound.fight(true, b.boss_id, 0.2 + _phase(b) / 3.0)
 		return
 	var roused := 0
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
-		if f.state != SliceFoe.IDLE:
+		if f.state != SliceFoe.IDLE and _near(f):
 			roused += 1
 	Sound.fight(roused > 0, "", roused / 2.0)
+
+
+func _near(f: SliceFoe) -> bool:
+	return f.global_position.distance_to(hero.global_position) < FIGHT_NEAR
 
 
 static func _phase(b: SliceFoe) -> int:

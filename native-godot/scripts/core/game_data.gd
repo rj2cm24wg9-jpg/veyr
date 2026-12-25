@@ -38,7 +38,9 @@ func _init() -> void:
 	foes.cookie.xp = bosses.cookie.xp
 	foes.cookie.attack.merge({"tell": peck.tell, "size": peck.reach, "half": peck.half}, true)
 	story = table("second_bell")
-	pad = table("pad_actions")
+	# the shipping buttons, and those only this game has
+	pad = table("pad_actions").duplicate()
+	pad.merge(native.pad)
 	pad_defaults = table("pad").pad.PAD_DEFAULTS
 	for row: Dictionary in rows("levels"):
 		level_xp.append(row.xp)

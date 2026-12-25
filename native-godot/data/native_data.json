@@ -25,5 +25,8 @@
    "source": "peck tell, reach and half-angle come from cookieFight.ts; run, dmg, recover and cooldown are native values"
   }
  },
+ "pad": {
+  "talk": {"group": "Camera and menus", "label": "Friends and messages", "code": 112, "glyph": "LB + D-pad up", "source": "native only: playing together over the home network"}
+ },
  "starterItems": [["wpn_stone_knife", 1], ["wpn_stone_pick", 1], ["arm_stump_shield", 1], ["cons_bandage", 2]]
 }

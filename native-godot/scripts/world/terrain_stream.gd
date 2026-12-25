@@ -20,7 +20,7 @@ class Job:
 	var task := -1
 	var usec := 0
 	var arrays: Array = []
-	var trees: Array = []
+	var trees: PackedFloat32Array
 	var heights: PackedFloat32Array
 	var trunks: Array = []
 
@@ -31,11 +31,12 @@ class Job:
 			trunks = shape.trees(Vector2i(key.x, key.y) / TerrainLod.LEAF)
 		else:
 			arrays = TerrainMesher.arrays(shape, key.x, key.y, key.z)
-			trees = TerrainMesher.trees(shape, key.x, key.y, key.z, 3 if key.z == TerrainLod.LEAF else 1)
+			trees = TerrainMesher.trees(shape, key.x, key.y, key.z)
 		usec = Time.get_ticks_usec() - t
 
 var shape := WildsShape.new()
 var focus: Node3D
+var also: Array[Node3D] = [] ## friends elsewhere in our world: the ground is solid round them too, for the foes they fight
 var governor := DetailGovernor.new()
 ## Off where there is no screen: frame times there say nothing.
 var governed := DisplayServer.get_name() != "headless"
@@ -55,7 +56,8 @@ var _queue: Array[Vector3i] = []
 var _from := Vector2.INF
 var _last := 0
 var _paint := StandardMaterial3D.new()
-var _meshes: Array[Mesh] = []
+var _near_tree := TerrainMesher.tree(true)
+var _far_tree := TerrainMesher.tree(false)
 
 
 func _init() -> void:
@@ -65,7 +67,6 @@ func _init() -> void:
 	_paint.vertex_color_use_as_albedo = true
 	_paint.vertex_color_is_srgb = true
 	_paint.roughness = 0.95
-	_meshes = [Kit.tube(0.22, 0.38, 4.4, 6), Kit.tube(0.0, 2.3, 3.4, 8), Kit.tube(0.22, 0.38, 4.4, 3), Kit.tube(0.0, 2.3, 3.4, 5)]
 
 
 func _ready() -> void:
@@ -109,7 +110,7 @@ func _process(_dt: float) -> void:
 		_pick(here)
 	_collect(now)
 	_start()
-	if not _want.is_empty() and _want.keys().all(func(k: Vector3i) -> bool: return shown.has(k) or _made.has(k)):
+	if not _want.is_empty() and _queue.is_empty() and _jobs.is_empty(): # everything wanted is made
 		_show()
 
 
@@ -166,18 +167,15 @@ func _place(j: Job) -> Node3D:
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, j.arrays)
 		n.mesh = m
 		n.material_override = _paint
-	for i in j.trees.size():
-		var places: PackedFloat32Array = j.trees[i]
-		if places.is_empty():
-			continue
+	if not j.trees.is_empty():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _meshes[i if near else i + 2]
-		mm.instance_count = places.size() / 12
-		mm.buffer = places
+		mm.mesh = _near_tree if near else _far_tree
+		mm.instance_count = j.trees.size() / 12
+		mm.buffer = j.trees
 		var t := MultiMeshInstance3D.new()
 		t.multimesh = mm
-		t.material_override = Kit.paint(Color("453642") if i == 0 else Color("4a5236"))
+		t.material_override = Still.plain()
 		t.cast_shadow = n.cast_shadow
 		n.add_child(t)
 	add_child(n)
@@ -202,6 +200,8 @@ func _show() -> void:
 func _physics_process(_dt: float) -> void:
 	if focus:
 		make_solid(focus.global_position)
+		for n in also:
+			make_solid(n.global_position)
 
 
 ## Colliders for the ground round a point. The square under it is there when this returns.
@@ -231,8 +231,12 @@ func make_solid(at: Vector3) -> void:
 				made_on_the_spot += 1
 			else:
 				_solid_jobs[k] = _job(k, true)
+	var kept: Array[Vector2] = [here]
+	for n: Node3D in also + ([focus] as Array[Node3D]):
+		if n:
+			kept.append(Vector2(n.global_position.x, n.global_position.z))
 	for k: Vector3i in solid.keys():
-		if TerrainLod.distance(k, here) > SOLID_KEEP:
+		if kept.all(func(p: Vector2) -> bool: return TerrainLod.distance(k, p) > SOLID_KEEP):
 			(solid[k] as Node).queue_free()
 			solid.erase(k)
 

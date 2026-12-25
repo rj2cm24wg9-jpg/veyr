@@ -516,6 +516,130 @@ func test_words_for_what_is_heard() -> void:
 	await stop(m)
 
 
+## What a friend's console reports of them.
+func tell(f: Friend, at: Vector3, hp := 100.0, flags := 0, swing := 0.0) -> void:
+	f.hear(PackedFloat32Array([at.x, at.y, at.z, 0.0, hp, 100.0, flags, swing]))
+
+
+func test_a_friend_is_heard_from_where_they_are() -> void:
+	var m := await start()
+	await alone(m)
+	await put(m.player, Vector3(-1.5, 0.1, 20), Vector3.FORWARD)
+	var f := Friend.new()
+	f.id = 7
+	f.held = "wpn_stone_knife"
+	m.add_child(f)
+	await frames(10)
+	_log.clear()
+	var at := m.player.global_position + Vector3(6, 0, 0)
+	tell(f, at)
+	await frames(5)
+	same(_log.size(), 0, "somebody who stands there makes no sound")
+	tell(f, at, 100.0, 0, 0.4)
+	await frames(6)
+	tell(f, at, 100.0, 0, 0.36) # the same swing, told a little late
+	await frames(3)
+	same(count("swing_light"), 1, "one swing")
+	check((all("swing_light")[0][1] as Vector3).distance_to(at) < 1.5, "from where they stand")
+	await frames(30)
+	f.hold("wpn_stone_pick")
+	tell(f, at, 100.0, 0, 0.4)
+	await frames(3)
+	same([count("swing_light"), count("swing_heavy")], [1, 1], "the pick swings heavier")
+	for i in 3:
+		tell(f, at, 100.0, Friend.DODGING)
+		await frames(3)
+	same(count("dodge"), 1, "one dodge")
+	tell(f, at, 80.0)
+	await frames(3)
+	tell(f, at, 75.0, Friend.BLOCKING)
+	await frames(3)
+	same([count("hurt"), count("block")], [1, 1], "a wound, and one on the shield")
+	tell(f, at, 0.0)
+	await frames(3)
+	tell(f, at, 100.0)
+	await frames(3)
+	same([count("death"), count("hurt")], [1, 1], "their fall, and waking is no wound")
+	same(count("step_"), 0, "all that without a step")
+	f.trail.clear()
+	for i in 60:
+		f.global_position = at + Vector3(0, 0, i * -0.07)
+		await frames(1)
+	check(count("step_grass") >= 3 and count("step_grass") <= 6, "their steps")
+	await stop(m)
+
+
+func test_what_a_friend_does_is_heard() -> void:
+	var m := await start()
+	await alone(m)
+	var rock := _find(m.world.site, DigField.STONE)
+	await put(m.player, rock + Vector3(0, 0, 1.0), Vector3.FORWARD)
+	_log.clear()
+	for i in 2:
+		m.world.site.dig_at(rock, Player.DIG_RADIUS, 1)
+	m.world.site.dig_for_friend(rock, Player.DIG_RADIUS, 1)
+	m.world.site.dig_at(rock, Player.DIG_RADIUS, 1)
+	await frames(3)
+	same(count("gather_rock") + count("thud"), 1, "of four swings at once one is a friend's, and ours are the hero's to sound")
+	for i in 6:
+		m.world.site.dig_for_friend(rock, Player.DIG_RADIUS, 1)
+		await frames(2)
+	check(count("gather_rock") > 0, "under the soil it rings")
+	check(all("gather_rock").all(func(e: Array) -> bool: return (e[1] as Vector3).distance_to(rock) < 0.1), "where it strikes")
+	FriendBolt.seen(m, m.player.global_position + Vector3(4, 1.3, 0), Vector3.FORWARD)
+	await frames(3)
+	same(count("ember"), 1, "their ember")
+	_log.clear()
+	Net.heard.emit(Net.my_name, "Hello!")
+	await frames(3)
+	same(count("ui"), 0, "what we write ourselves is no news")
+	Net.heard.emit("Bea", "Hello!")
+	await frames(3)
+	same(count("ui"), 1, "a friend's line is")
+	await stop(m)
+
+
+func test_foes_that_the_host_moves() -> void:
+	var m := await start()
+	await alone(m, m.boss)
+	await put(m.player, Vector3(-1.5, 0.1, 20), Vector3.FORWARD)
+	var f := SliceFoe.make("goblin", m.player.global_position + Vector3(0, 0, -6), m.player)
+	f.puppet = true
+	m.add_child(f)
+	await frames(5)
+	_log.clear()
+	for i in 60:
+		f.global_position.x += 0.05
+		await frames(1)
+	check(count("step_") >= 2, "it is heard to walk")
+	f.take_hit(5, m.player.global_position)
+	await frames(3)
+	same(count("hit_"), 1, "our own blow at once")
+	f.hp -= 5.0
+	await frames(3)
+	same(count("hit_"), 1, "and not again when the host tells of it")
+	f.hp -= 5.0
+	await frames(3)
+	same(count("hit_"), 2, "a friend's blow")
+	f.fall()
+	await frames(3)
+	same(count("shriek"), 1, "its last cry")
+	_log.clear()
+	var friend := Friend.new()
+	m.add_child(friend)
+	m.boss.meet([m.player, friend] as Array[Node3D])
+	await frames(3)
+	m.boss.meet([m.player] as Array[Node3D])
+	await frames(3)
+	same(count("hit_"), 0, "a boss who has less health for fewer heroes is not wounded")
+	m.boss.state = SliceFoe.CHASE
+	m.boss.set_physics_process(false)
+	await frames(30)
+	check(m.boss.global_position.distance_to(m.player.global_position) > VillageSound.FIGHT_NEAR, "she is far off")
+	same(Sound._combat, 0.0, "and a friend's fight has no music here")
+	await stop(m)
+
+
 func test_a_reward_is_heard_once_whoever_gives_it() -> void:
 	var m := await start()
 	alone(m)

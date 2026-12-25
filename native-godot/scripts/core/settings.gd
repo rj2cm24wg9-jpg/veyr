@@ -32,6 +32,7 @@ const ALL := {
 	"vol_effects": {"page": "Sound", "label": "Effects", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
 	"vol_ambience": {"page": "Sound", "label": "Surroundings", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
 	"vol_speech": {"page": "Sound", "label": "Voices of the realm", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
+	"text_chat": {"page": "Sound", "label": "Written messages from friends", "default": true},
 	"voice_chat": {"page": "Sound", "label": "Voice chat", "default": false},
 	"vol_chat": {"page": "Sound", "label": "Other players' voices", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
 }

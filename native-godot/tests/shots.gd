@@ -1,11 +1,17 @@
 extends Node
 ## Pictures of the real game for a person to look at. Needs a screen (or xvfb) and Vulkan or OpenGL, software will do:
-##   godot --path native-godot res://tests/shots.tscn -- /absolute/folder
+##   godot --path native-godot res://tests/shots.tscn -- /absolute/folder [performance|balanced|quality]
+## It also prints what each view asks of the graphics card. Those are counts, the same on any machine; the time is not.
 
 
 func _ready() -> void:
 	Main.saving = false
 	var folder := OS.get_cmdline_user_args()[0]
+	# never the player's own options
+	Settings.file = "user://shots_%d.json" % OS.get_process_id()
+	Settings.read()
+	if OS.get_cmdline_user_args().size() > 1:
+		Settings.put("preset", OS.get_cmdline_user_args()[1])
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
 	var p := m.player
@@ -41,6 +47,15 @@ func _ready() -> void:
 	Settings.put("show_speed", true)
 	await _take(folder, "5_options", p, p.global_position, Vector3.FORWARD, 6)
 	print(Perf.line())
+	for which: String in ["pause", "bag"]:
+		m.show_screen(which)
+		await _take(folder, "8_" + which, p, p.global_position, Vector3.FORWARD, 3)
+	m.show_screen("")
+	# the largest text and the widest edge
+	Settings.put("hud_scale", 140)
+	Settings.put("safe_area", 10)
+	m.hud.say("\n".join(GameData.story.wife), 60.0)
+	await _take(folder, "9_large_text", p, p.global_position, Vector3.FORWARD, 6)
 	print("draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), ", triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	get_tree().quit()
 
@@ -52,4 +67,9 @@ func _take(folder: String, name_: String, p: Player, at: Vector3, way: Vector3, 
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(folder.path_join(name_ + ".png"))
-	print(name_, "  draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	var seen: Array[int] = []
+	var view := get_viewport().get_viewport_rid()
+	for pass_: RenderingServer.ViewportRenderInfoType in [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS]:
+		for what: RenderingServer.ViewportRenderInfo in [RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME]:
+			seen.append(RenderingServer.viewport_get_render_info(view, pass_, what))
+	print("%s, %s: seen %d draw calls %d triangles, shadows %d draw calls %d triangles, HUD %d draw calls, nodes %d" % ([name_, Settings.preset_name()] + seen.slice(0, 5) + [Performance.get_monitor(Performance.OBJECT_NODE_COUNT)]))

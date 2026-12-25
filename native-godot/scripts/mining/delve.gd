@@ -36,8 +36,10 @@ func _ready() -> void:
 	player.said.connect(hud.say)
 	player.died.connect(_on_died)
 	Pad.action.connect(_on_action)
+	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
+	hud.crafted.connect(_on_crafted)
 	hud.saved.connect(func() -> void:
 		show_screen("")
 		hud.say("Saved." if save() == OK else "That save belongs to a newer version of the game, or could not be written. Nothing was changed."))

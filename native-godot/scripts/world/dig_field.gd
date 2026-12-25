@@ -43,6 +43,11 @@ func at(p: Vector3i) -> int:
 	return density[index(p)] if inside(p) else 0
 
 
+## Whether a place, in the site's own metres, is within the rock.
+func solid(p: Vector3) -> bool:
+	return at(Vector3i((p / CELL).round())) >= SURFACE
+
+
 func generate() -> void:
 	var hills := FastNoiseLite.new()
 	hills.seed = field_seed
@@ -171,9 +176,10 @@ func paint(p: Vector3i, c: PackedInt32Array) -> Color:
 func to_data() -> Dictionary:
 	var at_ := PackedInt32Array(edits.keys())
 	var is_ := PackedByteArray(edits.values())
+	# the engine calls packing nothing an error, and a hill nobody has dug has nothing to pack
 	return {
 		"shape": SHAPE, "seed": field_seed, "size": [size.x, size.y, size.z], "n": at_.size(),
-		"at": Marshalls.raw_to_base64(at_.to_byte_array()), "is": Marshalls.raw_to_base64(is_),
+		"at": Marshalls.raw_to_base64(at_.to_byte_array()) if at_ else "", "is": Marshalls.raw_to_base64(is_) if is_ else "",
 		"spare": ORE.keys().map(func(m: int) -> int: return spare.get(m, 0)),
 	}
 

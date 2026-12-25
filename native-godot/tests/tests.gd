@@ -17,6 +17,7 @@ func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0 # as fast as this machine goes
 	SaveGame.folder = SAVES
+	Settings.file = SAVES + "_settings.json" # never the player's own
 	var part := OS.get_cmdline_user_args()
 	await get_tree().process_frame
 	for m: Dictionary in get_script().get_script_method_list():
@@ -32,6 +33,8 @@ func _ready() -> void:
 			print("%s %s (%d)" % ["ok  " if _failed.size() == bad else "FAIL", _now, _checks - had])
 	_clear_saves()
 	DirAccess.remove_absolute(SAVES)
+	Settings.write()
+	DirAccess.remove_absolute(Settings.file)
 	if _checks == 0:
 		_failed.append("no test ran")
 	for f in _failed:
@@ -548,6 +551,8 @@ func test_cookie_fight() -> void:
 	var m := await start()
 	var p := m.player
 	check(m.boss != null and m.boss.boss_id == "cookie", "Cookie is the first boss")
+	# nobody comes to this fight without the knife that Tanic asks for
+	check(p.bag.add("wpn_stone_knife") == 1 and p.bag.equip(p.bag.stacks.size() - 1), "knife in hand")
 	# stand and take it: the blow is shown before it lands
 	p.global_position = m.world.ring + Vector3(0, 0.1, 6)
 	p.face(Vector3.FORWARD)

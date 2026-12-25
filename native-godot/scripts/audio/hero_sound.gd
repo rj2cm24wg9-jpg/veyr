@@ -4,8 +4,6 @@ extends Node
 ## the rock, eating, and the small refusals. It reads Player and changes nothing. (hero/hero.gd makes its own.)
 
 const HAND := Vector3(0, 1.1, 0)
-## Metres walked before the ground underfoot is looked at again.
-const LOOK_AGAIN := 0.5
 const GUARD := {"parry": &"parry", "block": &"block", "hit": &"hurt"}
 ## What the rock is, for Sound.mine; the deep's other ores ring like iron.
 const ROCK := {DigField.STONE: "rock", DigField.COPPER: "copper", DigField.COAL: "rock"}
@@ -13,17 +11,17 @@ const ROCK := {DigField.STONE: "rock", DigField.COPPER: "copper", DigField.COAL:
 var hero: Player
 var world: Hearthfen
 
+var _feet: VillageSound.Feet
 var _swing := 0.0
 var _dodge := 0.0
 var _hp := 0.0
 var _held := ""
-var _ground := "grass"
-var _ground_at := Vector3.INF
 var _refused := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	_feet = VillageSound.Feet.new("hero", world)
 	_hp = hero.hp
 	_held = hero.bag.equipped("main").get("id", "")
 	hero.mined.connect(_on_mined)
@@ -47,10 +45,7 @@ func _process(_dt: float) -> void:
 		Sound.play(&"dodge", at)
 	_dodge = hero._dodge
 	if _dodge <= 0.0 and hero.hp > 0.0:
-		if at.distance_to(_ground_at) > LOOK_AGAIN:
-			_ground_at = at
-			_ground = VillageSound.ground(world, at)
-		Sound.walker("hero", at, hero.is_on_floor(), _ground)
+		_feet.go(at, hero.is_on_floor())
 	# eaten; waking in the village fills it from nothing, and is not a meal
 	if hero.hp > _hp + 0.5 and _hp > 0.0:
 		Sound.play(&"pickup", at)
@@ -72,19 +67,25 @@ func _on_mined(r: Dictionary, where: Vector3) -> void:
 	_refused = _refused and r.changed # a full pack is still said
 	if skated: # too hard for this pick
 		Sound.play(&"block", where, 0.5, 1.35)
-		return
+	elif rock(r, where, hero.site):
+		Sound.play(&"pickup")
+
+
+## A pick in the rock, ours or a friend's, rings of what it struck. True when ore came out of it.
+static func rock(r: Dictionary, where: Vector3, site: DigSite) -> bool:
 	var what := -1
 	for m: int in r.broke:
 		what = maxi(what, m)
-	if what < 0 and hero.site: # struck, and still standing
-		what = hero.site.field.material_near(hero.site.to_local(where))
+	if what < 0 and site: # struck, and still standing
+		what = site.field.material_near(site.to_local(where))
 	if what == DigField.SOIL:
 		Sound.step("dirt", where, true, 1.5)
 		Sound.play(&"thud", where, 0.35, 1.3)
-		return
+		return false
 	var kind: String = ROCK.get(what, "iron") if what >= 0 else "rock"
 	Sound.mine(kind, where)
 	# stone falls out at every swing and is not worth a fuss
-	if r.drops.keys().any(func(id: String) -> bool: return id != "mat_stone"):
-		Sound.spent(kind, where)
-		Sound.play(&"pickup")
+	if not r.drops.keys().any(func(id: String) -> bool: return id != "mat_stone"):
+		return false
+	Sound.spent(kind, where)
+	return true

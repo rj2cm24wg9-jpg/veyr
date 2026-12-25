@@ -2,5 +2,12 @@
   "name": "Veyrmarch.Shell",
   "publisher": "CN=Veyrmarch",
   "version": "0.1.6.0",
-  "thumbprint": "ee619c50bf142612cf1f88d6874d3cbde9efc650"
+  "thumbprint": "ee619c50bf142612cf1f88d6874d3cbde9efc650",
+  "dependencies": {
+    "Microsoft.NET.Native.Framework.2.2.appx": "c195047f4af9c3ff3d92c40e55a901cf7cfa08a679b8ca2543bb104bab2f7ff1",
+    "Microsoft.NET.Native.Runtime.2.2.appx": "27fae660d8c609e020703bb463b6601e62811dc75db19975bcb7d68d959b527d",
+    "Microsoft.UI.Xaml.2.8.appx": "1421dba0b7f1da87e6ad52e17c25d38bcd2159bd7f91c85034cfa837238abaaa",
+    "Microsoft.VCLibs.x64.14.00.Desktop.appx": "077a3d1a5d0622bd3004dca85f5e192d6e98ec79b83d4aa06766759ea6c09c3d",
+    "Microsoft.VCLibs.x64.14.00.appx": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283"
+  }
 }

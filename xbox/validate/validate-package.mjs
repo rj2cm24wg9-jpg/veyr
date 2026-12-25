@@ -332,7 +332,7 @@ function shipChecks(dir, results, { installed = null, sameCert = false, now = ne
       // the package has no timestamp: once the certificate is out of date it may no longer install
       if (inDate && days < EXPECT.warnDays) Object.assign(results.at(-1), { warn: true });
       check("certificate is the one that signed the package", sig && sig.data().includes(cert.raw));
-      if (installed) checkUpdate(results, id, thumbprint(cert), installed, sameCert);
+      if (installed) checkUpdate(results, id, thumbprint(cert), installed, sameCert, dependencyHashes(all));
     } catch (e) {
       check("certificate can be read", false, e.message);
     }
@@ -569,13 +569,23 @@ export function checkSource(dir, game, { list = false } = {}) {
 }
 
 /** Will it go over the installed app and keep its saves? Name and publisher decide that; an older version is refused. */
-function checkUpdate(results, id, thumb, installed, sameCert) {
+function checkUpdate(results, id, thumb, installed, sameCert, deps) {
   const same = id.Version === installed.version && thumb === installed.thumbprint;
   results.push({ name: "same name and publisher as the installed app", ok: id.Name === installed.name && id.Publisher === installed.publisher, note: `${id.Name} ${id.Publisher}` });
   results.push({ name: "version is above the installed one", ok: same || !versionAtLeast(installed.version, id.Version), note: same ? `this is the installed build, ${id.Version}` : `${installed.version} -> ${id.Version}` });
   const kept = thumb === installed.thumbprint;
   // every CI build makes its own certificate, so a change is normal and only worth knowing
   results.push({ name: "signing certificate thumbprint", ok: kept || !sameCert, warn: !kept && !sameCert, note: kept ? thumb : `changed: ${installed.thumbprint} -> ${thumb}` });
+  if (!installed.dependencies) return;
+  // the console keeps what the first install added: only a new or different file is news
+  const changed = Object.keys(deps).filter((f) => deps[f] !== installed.dependencies[f]);
+  results.push({ name: "dependencies compared with the installed build", ok: true, warn: changed.length > 0, note: changed.length ? `new or different, add these with the .msix: ${changed.join(", ")}` : "the same files as the installed build" });
+}
+
+/** The files an install adds beside the game, by name and content. */
+function dependencyHashes(all) {
+  return Object.fromEntries(all.filter((f) => /^Microsoft\..*\.appx$/i.test(basename(f))).sort()
+    .map((f) => [basename(f), createHash("sha256").update(readFileSync(f)).digest("hex")]));
 }
 
 /** What installed.json keeps about a package. */
@@ -584,7 +594,7 @@ export function describe(dir) {
   const app = all.filter((f) => /\.(msix|appx)$/i.test(f)).map(opened).find((p) => p.identity.Name === EXPECT.name);
   if (!app) throw new Error("no Veyrmarch package there");
   const cert = new X509Certificate(readFileSync(all.find((f) => /\.cer$/i.test(f))));
-  return { name: app.identity.Name, publisher: app.identity.Publisher, version: app.identity.Version, thumbprint: thumbprint(cert) };
+  return { name: app.identity.Name, publisher: app.identity.Publisher, version: app.identity.Version, thumbprint: thumbprint(cert), dependencies: dependencyHashes(all) };
 }
 
 /** The report the app keeps in LocalState\renderer.json: the only proof of Game type and of real graphics. */

@@ -1,5 +1,7 @@
 # Xbox package validation
 
+**Installed but slow or stuck? Start at [HOTFIX.md](HOTFIX.md).**
+
 Companion to the shell and pipeline work (`claude/xbox-dev-shell`, `claude/eager-ritchie-ur8szf`). Nothing here has run on a console.
 
 | File | For |

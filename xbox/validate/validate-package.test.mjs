@@ -828,3 +828,17 @@ test("a download one folder down still passes, and says where to look", () => {
   assert.match(where.note, /^Veyrmarch-Xbox-0\.1\.7\.0\/\. Next: in Device Portal/);
   assert.ok(!checkShip(ship()).some((r) => /folder inside/.test(r.name)));
 });
+
+test("an update says whether the console already has the dependencies", () => {
+  const installed = { ...describe(ship()), version: "0.1.1.0" };
+  assert.equal(Object.keys(installed.dependencies).length, DEPS.length);
+  const find = (dir) => checkShip(dir, { installed }).find((r) => /dependencies compared/.test(r.name));
+  assert.deepEqual([find(ship()).ok, find(ship()).warn], [true, false]);
+  const dir = ship(), file = `${DEPS[0]}.appx`;
+  writeFileSync(join(dir, file), Buffer.concat([readFileSync(join(dir, file)), Buffer.from("x")]));
+  const changed = find(dir);
+  assert.equal(changed.warn, true);
+  assert.ok(changed.note.includes(file) && !changed.note.includes(`${DEPS[1]}.appx`), changed.note);
+  const { dependencies, ...old } = installed;
+  assert.ok(!checkShip(ship(), { installed: old }).some((r) => /dependencies compared/.test(r.name)));
+});

@@ -2,7 +2,9 @@ import { ProximityVoice } from "./index.ts";
 import { valid, type Listener, type Position, type Signal, type Transport, type VoicePort } from "./protocol.ts";
 
 type Chat = { k: "chat1"; seq: number; text: string; zone: string };
-type Line = { from: string; text: string };
+type Channel = "proximity" | "party";
+type Routed = { k: "chat2"; channel: Channel; scope: string; seq: number; text: string; to: string };
+type Line = { from: string; text: string; channel?: Channel; scope?: string };
 const id = (s: unknown): s is string => typeof s === "string" && /^[a-zA-Z0-9_-]{1,96}$/.test(s);
 const clean = (s: unknown): s is string => typeof s === "string" && s.length <= 240 &&
   !!s.trim() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s);
@@ -21,6 +23,19 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
   let closed = false, last = -Infinity, zone = "", seq = 0, sent = -Infinity;
   let positions = new Map<string, Position>();
   const chat = new Map<string, { seq: number; at: number }>();
+  let listener: Position | undefined;
+  let party = "";
+  let members = new Set<string>();
+  const blocked = new Set<string>();
+  const muted = new Set<string>();
+  const routed: Routed[] = [];
+  function eligible(cid: string, channel: Channel, scope: string) {
+    if (blocked.has(cid)) return false;
+    if (channel === "party") return !!party && scope === party && members.has(cid);
+    const p = positions.get(cid);
+    return channel === "proximity" && scope === zone && !!listener && !!p &&
+      Math.hypot(listener.x - p.x, listener.y - p.y, listener.z - p.z) < 24;
+  }
   const outbound: (Chat | Signal)[] = [];
   const lines: Line[] = [];
   const fresh = () => !closed && now() - last < 1500;
@@ -43,6 +58,9 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     }
     for (const cid of positions.keys()) voice.allow(cid, false);
     positions.clear();
+    members.clear();
+    party = "";
+    routed.length = 0;
     chat.clear();
     outbound.length = lines.length = 0;
   }
@@ -79,9 +97,21 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       }
       next.set(p.cid, p);
     }
+    const roster = f.party;
+    if (roster != null && (!id(roster.id) || !Array.isArray(roster.members) ||
+        roster.members.length > 64 || !roster.members.every(id) || !roster.members.includes(self))) {
+      reset();
+      return false;
+    }
     if (!fresh() || zone !== me.zone) reset();
+    const group = new Set<string>(roster?.members);
+    group.delete(self);
+    for (const cid of chat.keys()) if (!next.has(cid) && !group.has(cid)) revoke(cid, false, true);
+    members = group;
+    party = roster?.id ?? "";
+    listener = me;
     for (const cid of positions.keys()) if (!next.has(cid)) {
-      revoke(cid, true, true);
+      revoke(cid, true, !members.has(cid));
     }
     positions = next;
     zone = me.zone;
@@ -96,24 +126,54 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       if (fresh()) voice.setMode(value === "open" || value === "ptt" ? value : "mute");
     },
     hold(value: boolean) { if (!closed) voice.hold(fresh() && value === true); },
+    muteText(cid: string, yes: boolean) {
+      if (closed || !id(cid)) return;
+      if (yes) {
+        muted.add(cid);
+        for (let i = lines.length - 1; i >= 0; i--) if (lines[i].from === cid) lines.splice(i, 1);
+      } else if (yes === false) muted.delete(cid);
+    },
+    block(cid: string, yes: boolean) {
+      if (closed || !id(cid)) return;
+      if (yes) {
+        blocked.add(cid);
+        revoke(cid, true, true);
+        for (let i = routed.length - 1; i >= 0; i--) if (routed[i].to === cid) routed.splice(i, 1);
+      } else if (yes === false) blocked.delete(cid);
+    },
     approve(cid: string, audio: boolean, text: boolean) {
-      if (!fresh() || !positions.has(cid)) return false;
+      if (!fresh() || blocked.has(cid) || (!positions.has(cid) && !members.has(cid))) return false;
       revoke(cid, audio !== true, text !== true);
       if (audio === true) voice.allow(cid, true);
       if (text === true && !chat.has(cid)) chat.set(cid, { seq: 0, at: -Infinity });
       return true;
     },
     receive(from: string, json: string) {
-      if (!fresh() || !positions.has(from)) return false;
+      if (!fresh() || blocked.has(from) || (!positions.has(from) && !members.has(from))) return false;
       const e = parse(json, 65536);
-      if (valid(e, self)) { voice.receive(from, e); return true; }
+      if (positions.has(from) && valid(e, self)) { voice.receive(from, e); return true; }
       const peer = chat.get(from);
-      if (!peer || e?.k !== "chat1" || e.zone !== zone || !clean(e.text) ||
+      const direct = e?.k === "chat2";
+      if (direct ? e.to !== self || !eligible(from, e.channel, e.scope)
+                 : e?.k !== "chat1" || e.zone !== zone || !positions.has(from)) return false;
+      if (!peer || muted.has(from) || !clean(e.text) ||
           !Number.isSafeInteger(e.seq) || e.seq <= peer.seq || now() - peer.at < 1000) return false;
       peer.seq = e.seq;
       peer.at = now();
       if (lines.length === 32) lines.shift();
-      lines.push({ from, text: e.text });
+      lines.push(direct ? { from, text: e.text, channel: e.channel, scope: e.scope } : { from, text: e.text });
+      return true;
+    },
+    // Routed packets never enter the public room queue.
+    send(channel: Channel, text: string) {
+      if (!fresh() || !clean(text) || now() - sent < 1000 || routed.length) return false;
+      const scope = channel === "party" ? party : zone;
+      const ids = channel === "party" ? members : positions.keys();
+      for (const to of ids) if (eligible(to, channel, scope))
+        routed.push({ k: "chat2", channel, scope, seq: seq + 1, text, to });
+      if (!routed.length) return false;
+      seq++;
+      sent = now();
       return true;
     },
     // Explicit public zone message. No private-chat guarantee over anonymous broadcast.
@@ -128,7 +188,9 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       return JSON.stringify({
         state: voice.snapshot(),
         events: outbound.splice(0).filter(e => e.k === "chat1" || positions.has(e.to)),
-        messages: lines.splice(0).filter(line => chat.has(line.from)),
+        direct: routed.splice(0).filter(e => eligible(e.to, e.channel, e.scope)),
+        messages: lines.splice(0).filter(line => chat.has(line.from) &&
+          (line.channel ? eligible(line.from, line.channel, line.scope!) : positions.has(line.from))),
       });
     },
     disconnect() { if (!closed) reset(); },
@@ -140,6 +202,8 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     dispose() {
       if (closed) return;
       closed = true;
+      blocked.clear();
+      muted.clear();
       reset();
       voice.leave();
     },

@@ -7,12 +7,12 @@
 // It does not check the signature cryptographically (signtool does that in CI) and it cannot make an app a Game:
 // that is set on the console, and only the report shows whether it took.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import * as zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { X509Certificate } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { followImports, MICROPHONE, scanScripts } from "./scan-web.mjs";
+import { followImports, MICROPHONE, pageParts, scanScripts } from "./scan-web.mjs";
 
 /** zlib.crc32 is what decides it: Node 22.2 and later have it. */
 export const nodeProblem = (version = process.versions.node, crc32 = zlib.crc32) =>
@@ -317,7 +317,7 @@ export const WEB_APIS = {
   maxTouchPoints: "ok", hardwareConcurrency: "ok", deviceMemory: "ok", platform: "ok", standalone: "ok",
   "clipboard.writeText": "ok", clipboard: "ok", requestFullscreen: "ok", requestPointerLock: "ok",
   "clipboard.read": "clipboard", "clipboard.readText": "clipboard", locks: "ok", gamepadInputEmulation: "ok",
-  mediaDevices: "microphone", getUserMedia: "microphone", webkitGetUserMedia: "microphone", mozGetUserMedia: "microphone",
+  mediaDevices: "microphone", getUserMedia: "microphone", allowMicrophone: "microphone", webkitGetUserMedia: "microphone", mozGetUserMedia: "microphone",
   SpeechRecognition: "microphone", webkitSpeechRecognition: "microphone",
   geolocation: "location", Notification: "notifications", requestMIDIAccess: "MIDI", bluetooth: "bluetooth", usb: "USB",
 };
@@ -363,6 +363,48 @@ function thirdParty(gameFiles, read, short, note, results) {
   return [...mic].sort();
 }
 
+/** index.html and public/, which the build copies as they are: read them, and say which run-time loads lead to nothing read. */
+function pageFiles(game, loads, note, results) {
+  const web = dirname(game), pub = join(web, "public"), index = join(web, "index.html");
+  const all = [...(existsSync(index) ? [index] : []), ...(existsSync(pub) ? files(pub) : [])];
+  if (basename(game) === "src" && !existsSync(index)) note("unknown route: no index.html beside the game folder", "the page itself was not read");
+  const name = (f) => relative(web, f).replaceAll("\\", "/");
+  const scripts = [], mic = new Set();
+  let pages = 0;
+  for (const f of all) {
+    if (/\.[cm]?js$/i.test(f)) scripts.push({ path: name(f), text: readFileSync(f, "utf8") });
+    else if (/\.(html?|svg|xhtml)$/i.test(f)) {
+      const part = pageParts(name(f), readFileSync(f, "utf8"));
+      pages++;
+      scripts.push(...part.scripts);
+      loads.push(...part.loads);
+      for (const where of part.microphone) mic.add(where);
+    } else if (/\.(wasm|[cm]?tsx?|jsx)$/i.test(f)) note(`unknown route: ${name(f)} is served as it is`, "not read");
+  }
+  const found = scanScripts(scripts);
+  loads.push(...found.loads);
+  for (const [use, where] of [...found.uses].sort()) {
+    if (MICROPHONE.test(use)) for (const x of where) mic.add(x);
+    else if (WEB_APIS[use] !== "ok") note(`third-party page file: navigator.${use}`, `first at ${where[0]}: ${Object.hasOwn(WEB_APIS, use) ? `asks for ${WEB_APIS[use]}, which the shell refuses` : "not checked"}`);
+  }
+  for (const what of found.unchecked) note(`unknown route: ${what}`, "not checked: read it by eye");
+  // a load is answered for when it names a script that was read
+  const seen = new Set();
+  for (const { how, ref, from, where } of loads) {
+    const path = ref?.replace(/[?#].*$/, "");
+    const local = path !== undefined && !/^([a-z]+:|\/\/)/i.test(path);
+    const served = from.startsWith("public/") ? join(web, from) : index;
+    const target = local ? (path.startsWith("/") ? [join(pub, path), join(web, path)] : [join(dirname(served), path), join(pub, path)]) : [];
+    if (target.some((t) => /\.([cm]?[jt]sx?|html?)$/i.test(t) && existsSync(t) && statSync(t).isFile() && (t.startsWith(pub + sep) || t.startsWith(game + sep)))) continue;
+    const why = ref === undefined ? "the address is worked out while running" : local ? "no such file was read" : "it comes from another address";
+    const label = `unknown route: run-time load, ${how}${ref === undefined ? "" : ` "${ref}"`}`;
+    if (!seen.has(`${label} ${where}`)) note(label, `at ${where}: ${why}, not judged`);
+    seen.add(`${label} ${where}`);
+  }
+  results.push({ name: `page files read: index.html ${existsSync(index) ? "yes" : "no"}, ${scripts.length} script(s), ${pages} page(s) or picture(s) with markup`, ok: true, note: "" });
+  return [...mic].sort();
+}
+
 /** The source tree, not the package: compiled .NET does not keep these names in a readable way. */
 export function checkSource(dir, game) {
   const results = [];
@@ -399,14 +441,18 @@ export function checkSource(dir, game) {
     const scripts = [...sources(all, /\.js$/i), ...(game ? sources(files(game), /\.[cm]?[jt]sx?$/i) : [])];
     // short names: from inside the folder that was scanned
     const short = (f) => (game && !relative(game, f).startsWith("..") ? relative(game, f) : relative(dir, f));
-    const { uses, unchecked } = scanScripts(scripts.map((f) => ({ path: short(f), text: readFileSync(f, "utf8") })));
+    const { uses, unchecked, loads } = scanScripts(scripts.map((f) => ({ path: short(f), text: readFileSync(f, "utf8") })));
     for (const [use] of [...uses].sort()) {
       if (!Object.hasOwn(WEB_APIS, use)) note(`unknown web API: navigator.${use}`, `not checked: add it to WEB_APIS (${uses.get(use)[0]})`);
       else if (!["ok", "microphone"].includes(WEB_APIS[use])) note(`will not work on Xbox: ${use}`, `asks for ${WEB_APIS[use]}, and the shell refuses every permission request (${uses.get(use)[0]})`);
     }
     for (const what of unchecked) note(`unknown route: ${what}`, "not checked: read it by eye");
     const mic = [...new Set([...uses].filter(([use]) => MICROPHONE.test(use)).flatMap(([, where]) => where))].sort();
-    if (game) mic.push(...thirdParty(sources(files(game), /\.[cm]?[jt]sx?$/i), scripts, short, note, results));
+    if (game) {
+      mic.push(...thirdParty(sources(files(game), /\.[cm]?[jt]sx?$/i), scripts, short, note, results));
+      // import() in the game's own files is already answered for by following its imports
+      mic.push(...pageFiles(resolve(game), loads.filter((l) => l.how !== "import()"), note, results));
+    }
     if (needed.has("microphone")) mic.push("the shell's own code");
     results.push(microphoneCheck(mic, declared, code));
   } catch (e) {

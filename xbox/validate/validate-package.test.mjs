@@ -386,7 +386,7 @@ const WEB_CASES = {
   platform: "navigator.platform", standalone: "navigator.standalone", "clipboard.writeText": "navigator.clipboard.writeText(t)",
   clipboard: "navigator.clipboard", requestFullscreen: "el.requestFullscreen()", requestPointerLock: "el.requestPointerLock()",
   "clipboard.read": "navigator.clipboard.read()", "clipboard.readText": "navigator.clipboard?.readText()", mediaDevices: "navigator.mediaDevices",
-  getUserMedia: "getUserMedia({audio:true})", webkitGetUserMedia: "navigator.webkitGetUserMedia({audio:true}, ok, no)",
+  getUserMedia: "getUserMedia({audio:true})", allowMicrophone: "frame.allow = 'camera; microphone'", webkitGetUserMedia: "navigator.webkitGetUserMedia({audio:true}, ok, no)",
   mozGetUserMedia: "navigator.mozGetUserMedia({audio:true}, ok, no)", SpeechRecognition: "new SpeechRecognition()",
   webkitSpeechRecognition: "new window.webkitSpeechRecognition()", locks: "(navigator as Navigator & { locks?: L }).locks",
   gamepadInputEmulation: "(navigator as any).gamepadInputEmulation = 'gamepad'", geolocation: "navigator.geolocation", Notification: "new Notification('x')",
@@ -505,6 +505,7 @@ function app(main, npm = {}, more = {}) {
   put(join(shell, "Package.appxmanifest"), xml());
   put(join(shell, "Page.cs"), "using System;");
   put(join(web, "main.ts"), main);
+  if (!("../index.html" in more)) put(join(top, "index.html"), '<div id="root"></div><script type="module" src="/src/main.ts"></script>');
   for (const [f, text] of Object.entries(more)) put(join(web, f), text);
   for (const [f, text] of Object.entries(npm)) {
     const name = f.split("/").slice(0, f.startsWith("@") ? 2 : 1).join("/"), json = join(top, "node_modules", name, "package.json");
@@ -575,4 +576,60 @@ test("an import that cannot be followed is reported", () => {
 test("workers and the game's files outside its folder are read too", () => {
   assert.match(faults(app('new Worker(new URL("./db.worker.ts", import.meta.url))', { "w/index.js": "navigator.mediaDevices" }, { "db.worker.ts": 'import "w"' })), /^microphone/);
   assert.match(faults(app('import "../shared";', { "s/index.js": "1" }, { "../shared.ts": "navigator.mediaDevices" })), /^microphone/);
+});
+
+/** A game with these page files beside it: names are from web/, so "public/sw.js" or "index.html". */
+const page = (files, main = "1") => app(main, {}, Object.fromEntries(Object.entries(files).map(([f, text]) => [`../${f}`, text])));
+const said = (results) => results.filter((r) => r.warn).map((r) => `${r.name} ${r.note}`).join(" | ");
+
+test("a clean page passes with no notes, and what was read is counted", () => {
+  const results = page({ "public/sw.js": "self.addEventListener('fetch', f)", "public/icon.svg": "<svg/>" }, 'navigator.serviceWorker.register("/sw.js")');
+  assert.equal(said(results), "");
+  assert.equal(faults(results), "");
+  assert.match(results.map((r) => r.name).join(), /page files read: index\.html yes, 1 script\(s\), 2 page\(s\)/);
+});
+const PAGE_MIC = {
+  "public script": ["public/voice.js", "navigator.mediaDevices.getUserMedia({audio:true})"],
+  "public worker, deeper": ["public/a/b/w.mjs", "const {mediaDevices:m}=navigator"],
+  "inline script": ["index.html", "<script>navigator.mediaDevices</script>"],
+  "inline module": ["index.html", "<script type=module>const r = new webkitSpeechRecognition()</script>"],
+  "event handler": ["index.html", '<button onclick="navigator.mediaDevices.getUserMedia({audio:true})">x</button>'],
+  "handler with entities": ["public/help.html", '<a onclick="navigator[&quot;mediaDevices&quot;]">x</a>'],
+  "javascript: link": ["index.html", '<a href="javascript:navigator.mediaDevices">x</a>'],
+  "frame allowed it": ["index.html", '<iframe allow="camera; microphone" src="/x.html"></iframe>'],
+  "script in a picture": ["public/icon.svg", "<svg><script>navigator.mediaDevices</script></svg>"],
+  "frame made in code": ["public/x.js", "el.setAttribute('allow', 'microphone')"],
+};
+for (const [route, [file, text]] of Object.entries(PAGE_MIC)) test(`microphone in the page, ${route}: fails and names the place`, () => {
+  const results = page({ [file]: text, ...(route === "frame allowed it" ? { "public/x.html": "" } : {}) });
+  assert.match(faults(results), /^microphone/);
+  assert.ok(results.find((r) => !r.ok).note.includes(file), results.find((r) => !r.ok).note);
+});
+const LOADS = {
+  "script from another host": [{ "index.html": '<script src="https://cdn.example/a.js"></script>' }, "1", /cdn\.example.*another address/],
+  "script with no host scheme": [{ "index.html": "<script src=//cdn.example/a.js></script>" }, "1", /another address/],
+  "script that is not there": [{ "index.html": '<script src="/gone.js"></script>' }, "1", /gone\.js.*no such file/],
+  "import map": [{ "index.html": '<script type="importmap">{}</script>' }, "1", /import map/],
+  "remote frame": [{ "index.html": '<iframe src="https://pay.example/"></iframe>' }, "1", /pay\.example/],
+  "preloaded script": [{ "index.html": '<link rel="modulepreload" href="https://cdn.example/m.js">' }, "1", /cdn\.example/],
+  "importScripts in the service worker": [{ "public/sw.js": "importScripts('https://cdn.example/w.js')" }, "1", /importScripts.*another address/],
+  "remote import": [{ "public/a.js": "import x from 'https://cdn.example/m.js'" }, "1", /cdn\.example/],
+  "computed import in public": [{ "public/a.js": "import(name)" }, "1", /import\(\).*worked out/],
+  "worker by a computed address": [{}, "new Worker(where)", /new Worker.*worked out/],
+  "service worker not there": [{}, 'navigator.serviceWorker.register("/nope.js")', /nope\.js.*no such file/],
+  "decoder folder": [{}, "loader.setTranscoderPath(base + 'basis/')", /setTranscoderPath.*worked out/],
+  "script element": [{}, "document.createElement('script')", /script element/],
+  "audio worklet": [{}, "ctx.audioWorklet.addModule('/w.js')", /addModule "\/w\.js"/],
+  "wasm served as it is": [{ "public/m.wasm": "x" }, "1", /m\.wasm is served as it is/],
+  "eval in the page": [{ "index.html": "<script>eval(x)</script>" }, "1", /code built from text at index\.html/],
+};
+for (const [route, [files, main, want]] of Object.entries(LOADS)) test(`${route}: reported, not judged`, () => {
+  const results = page(files, main);
+  assert.match(said(results), want);
+  assert.equal(faults(results), "", "a note, not a failure");
+});
+test("comments, data blocks and links are not scripts", () => {
+  const results = page({ "index.html": '<!-- <script>navigator.mediaDevices</script> --><script type="application/ld+json">{"a":"mediaDevices"}</script><a href="https://x.example">x</a><link rel="icon" href="/i.png">' });
+  assert.equal(faults(results), "");
+  assert.equal(said(results), "");
 });

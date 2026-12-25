@@ -7,7 +7,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Names that mean the microphone wherever they appear: on navigator, on an alias, re-exported, or in a string. */
-export const MICROPHONE = /^(mediaDevices|getUserMedia|webkitGetUserMedia|mozGetUserMedia|SpeechRecognition|webkitSpeechRecognition)$/;
+export const MICROPHONE = /^(allowMicrophone|mediaDevices|getUserMedia|webkitGetUserMedia|mozGetUserMedia|SpeechRecognition|webkitSpeechRecognition)$/;
 /** Names that count on any object, not only on navigator. */
 const ANYWHERE = /^(requestMIDIAccess|requestFullscreen|requestPointerLock|Notification)$/;
 
@@ -90,10 +90,10 @@ export function followImports(entries, fallback = fileURLToPath(new URL("../../w
   return { third: third.sort((a, b) => a.path.localeCompare(b.path)), own, unfollowed: [...unfollowed].sort() };
 }
 
-/** @returns {{uses: Map<string,string[]>, unchecked: string[]}} what is used (name -> the first place in each file), and what could not be read */
+/** @returns {{uses: Map<string,string[]>, unchecked: string[], loads: {how: string, ref?: string, from: string, where: string}[]}} what is used (name -> the first place in each file), what could not be read, and scripts fetched by address */
 export function scanScripts(scripts) {
   const ts = typescript();
-  const uses = new Map(), unchecked = [];
+  const uses = new Map(), unchecked = [], loads = [];
   for (const { path, text } of scripts) {
     const tree = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind(ts, path));
     const at = (node) => `${path}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`;
@@ -153,6 +153,29 @@ export function scanScripts(scripts) {
       if (!tested(n, p)) lost("navigator.clipboard handed on or computed", n);
     };
 
+    /** A script fetched while running: by a written address, or one worked out (ref undefined). */
+    const load = (how, arg, node) => {
+      // new URL("./x", import.meta.url) is followed with the imports
+      if (arg && ts.isNewExpression(arg) && arg.arguments?.[1]?.getText(tree) === "import.meta.url" && literal(arg.arguments[0]) !== undefined) return;
+      loads.push({ how, ref: literal(arg), from: path, where: at(node) });
+    };
+    const loading = (node) => {
+      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && /^(https?:)?\/\//.test(literal(node.moduleSpecifier) ?? "")) load("import", node.moduleSpecifier, node);
+      if (ts.isCallExpression(node)) {
+        const called = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : node.expression.getText(tree);
+        const first = node.arguments[0];
+        if (node.expression.kind === ts.SyntaxKind.ImportKeyword && (literal(first) === undefined || /^(https?:)?\/\//.test(literal(first)))) load("import()", first, node);
+        if (called === "importScripts") for (const a of node.arguments) load(called, a, node);
+        if (called === "addModule" || /^set(TranscoderPath|DecoderPath|WorkerURL)$/.test(called) || (called === "register" && /serviceWorker/.test(node.expression.getText(tree)))) load(called, first, node);
+        if (called === "createElement" && /^(script|iframe)$/.test(literal(first) ?? "")) load(`a ${literal(first)} element made in code`, undefined, node);
+        if (called === "setAttribute" && literal(first) === "allow" && /\bmicrophone\b/.test(literal(node.arguments[1]) ?? "")) use("allowMicrophone", node);
+      }
+      if (ts.isNewExpression(node) && /(^|\.)(Shared)?Worker$/.test(node.expression.getText(tree))) load("new Worker", node.arguments?.[0], node);
+      // a frame allowed the microphone, in code or in JSX
+      const allow = ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && /\.allow$/.test(node.left.getText(tree)) ? node.right
+        : ts.isJsxAttribute(node) && node.name.getText(tree) === "allow" ? node.initializer : undefined;
+      if (allow && /\bmicrophone\b/.test(allow.getText(tree))) use("allowMicrophone", node);
+    };
     /** The name of something being declared, not a use of it. */
     const declares = (p, node) => p.name === node || p.propertyName === node;
     const visit = (node) => {
@@ -181,9 +204,36 @@ export function scanScripts(scripts) {
         if (global || (!member && !asked && !declares(p, node))) lost("code built from text", node);
       }
       if (ts.isCallExpression(node) && /(^|\.)set(Timeout|Interval)$/.test(node.expression.getText(tree)) && node.arguments[0] && (ts.isStringLiteralLike(node.arguments[0]) || ts.isTemplateExpression(node.arguments[0]))) lost("code built from text", node);
+      loading(node);
       ts.forEachChild(node, visit);
     };
     visit(tree);
   }
-  return { uses, unchecked };
+  return { uses, unchecked, loads };
+}
+
+/** The scripts written into a page (or an SVG), the addresses it loads them from, and frames given the microphone. */
+export function pageParts(path, text) {
+  const page = text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ""));
+  const at = (index) => `${path}:${page.slice(0, index).split("\n").length}`;
+  const attr = (tag, name) => { const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i")); return m && (m[1] ?? m[2] ?? m[3]); };
+  const plain = (s) => s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const scripts = [], loads = [], microphone = [];
+  const inline = (code, index) => scripts.push({ path: `${path} (line ${page.slice(0, index).split("\n").length})`, text: code });
+  const rest = page.replace(/(<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>)([\s\S]*?)(<\/script\s*>|$)/gi, (all, open, body, close, index) => {
+    const type = (attr(open, "type") ?? "").toLowerCase(), src = attr(open, "src");
+    if (src !== null) loads.push({ how: "<script src>", ref: src, from: path, where: at(index) });
+    else if (type === "importmap") loads.push({ how: "an import map", from: path, where: at(index) });
+    else if (!/json/.test(type) && body.trim()) inline(body, index);
+    return all.replace(/[^\n]/g, " ");
+  });
+  for (const m of rest.matchAll(/<[a-zA-Z][^\s/>]*(?:"[^"]*"|'[^']*'|[^>"'])*>/g)) {
+    const tag = m[0];
+    for (const h of tag.matchAll(/\s(on[a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) inline(`function h(event){${plain(h[2] ?? h[3])}}`, m.index);
+    for (const h of tag.matchAll(/\s(?:href|src)\s*=\s*(?:"javascript:([^"]*)"|'javascript:([^']*)')/gi)) inline(plain(h[1] ?? h[2]), m.index);
+    if (/\bmicrophone\b/.test(attr(tag, "allow") ?? "")) microphone.push(at(m.index));
+    const ref = /^<(iframe|frame|object|embed)\b/i.test(tag) ? attr(tag, "src") ?? attr(tag, "data") : /^<link\b/i.test(tag) && /modulepreload|script/i.test(`${attr(tag, "rel")} ${attr(tag, "as")}`) ? attr(tag, "href") : null;
+    if (ref !== null && !ref.startsWith("javascript:")) loads.push({ how: `<${tag.slice(1).match(/^\w+/)[0].toLowerCase()}>`, ref, from: path, where: at(m.index) });
+  }
+  return { scripts, loads, microphone };
 }

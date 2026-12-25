@@ -67,8 +67,12 @@ game outside the folder are read too. A microphone need fails as above. `eval`, 
 that cannot be followed are printed per package with a count. It reads whole files the game imports, including parts the build
 may drop, so a finding says the code is there, not that it runs.
 
-Not covered: scripts loaded by address at run time, `web/public` and `index.html`, WebAssembly, and whatever version the live site
-is serving.
+**The page.** `--game web/src` also reads `web/index.html` and `web/public` (scripts, inline scripts, event handlers, frames given
+the microphone, markup in SVG). A run-time load is quiet only when it names a script that was read; a computed address, another
+host or a missing file is printed as not judged.
+
+Not covered: what is inside those unjudged loads, WebAssembly, files the build writes into `dist/`, and whatever version the live
+site is serving.
 
 ## Game classification
 

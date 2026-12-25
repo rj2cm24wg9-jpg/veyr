@@ -356,7 +356,7 @@ test("the result template stays in step with the troubleshooting guide", () => {
   for (const field of [/Version shown in Device Portal/, /First launch: .*copy it exactly/, /\*\*exactly\*\*, with the whole code/])
     assert.match(form, field);
   // the form asks for the same report-box answers and files the guides explain
-  for (const word of ["GPU", "SOFTWARE", "NO WEBGL2", "UNKNOWN"]) {
+  for (const word of ["GPU", "SOFTWARE", "NO WEBGL2", "UNKNOWN", "NOT RUNNING AS A GAME"]) {
     assert.ok(form.includes(word), word);
     assert.ok(repo("install-iphone.md").includes(word), `install-iphone.md: ${word}`);
   }
@@ -397,4 +397,18 @@ test("file names, counts, folder names, install order and step references agree 
   assert.match(heading(6), /send back/);
   assert.ok(repo("troubleshooting.md").includes("(`README.md`, step 4)"));
   assert.ok(repo("update-reinstall.md").includes("steps 3 and 4"));
+});
+
+test("the iPhone to Device Portal path never orders a setting changed, and matches the form at each step", () => {
+  const flat = (file) => repo(file).replace(/\s+/g, " ");
+  for (const file of ["README.md", "troubleshooting.md", `drive-upload/${POST_INSTALL}`]) {
+    assert.doesNotMatch(flat(file), /turn off (VPN|a VPN)|Private Relay off/i, file);
+    assert.match(flat(file), /VPN/, file);
+  }
+  const start = flat("README.md");
+  for (const must of [/copy its words exactly/, /Add no certificate, change no setting and do not uninstall/, /NOT RUNNING AS A GAME\*\*: go back to step 4/,
+    /version Device Portal shows/, /OS version/, /`INSTALL\.txt` came with the package and is older than this page/])
+    assert.match(start, must);
+  // wherever the certificate file is mentioned as not needed, a complaint about certificates means stop
+  for (const file of ["README.md", "install-iphone.md"]) assert.match(flat(file), /complains about a certificate, stop and report/, file);
 });

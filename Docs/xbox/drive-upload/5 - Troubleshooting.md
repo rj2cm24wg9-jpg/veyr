@@ -10,6 +10,7 @@ leave Developer Mode. Keep the player key, the Device Portal password and your n
 
 | What you see | Screenshot | Safe next step |
 | --- | --- | --- |
+| Device Portal will not open or sign in (before anything is installed) | Safari's message; Dev Home showing Remote Access, with the address cropped out | Check the iPhone is on the same Wi-Fi, type `https://` and the address Dev Home shows now. Say if a VPN or Private Relay is on |
 | Certificate not trusted while installing (`0x800B0109`, or words like "root certificate") | The whole message with its code; the list of files you chose | Stop. Add nothing. Send the pictures. Safari's warning when opening Device Portal is a different thing and is expected |
 | Version already installed (`0x80073CFB`, or `0x80073D06` for a higher one) | The message and code; My games & apps showing Veyrmarch and its version | Start the copy that is already there. Send both pictures and say which version you were adding |
 | A dependency or package is missing (`0x80073CF3`, or "dependency", "framework") | The message with the name it asks for; the list of files you chose | Choose all five `Microsoft.` files in the same Add and try once more. If one is not on the iPhone, save it from Drive again |
@@ -49,7 +50,7 @@ never needed to install.
 | Developer Mode will not activate | Developer account fully registered? Use the Xbox Dev Mode app and the code it shows now |
 | No `.zip` or Artifacts on GitHub | Signed in? Request the desktop website. The run must have a green tick |
 | No green run listed | Use the files in Drive, Ready to Install ("0 - Start here") |
-| Device Portal will not open | Same Wi-Fi? `https://` typed? Address as Dev Home shows it now? Turn off VPN and iCloud Private Relay |
+| Device Portal will not open | Same Wi-Fi? `https://` typed? Address as Dev Home shows it now? A VPN or iCloud Private Relay can block it: pausing one is your choice |
 | Certificate warning | Expected for the Xbox's own address: Show Details, visit this website |
 | Portal sign-in fails | It is the portal's username and password, not your Microsoft account. Set new ones in Dev Home |
 | Files greyed out in Safari | Upload from a computer browser on the same Wi-Fi |

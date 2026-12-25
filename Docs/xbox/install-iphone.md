@@ -27,7 +27,8 @@ You should have:
 
 - `Veyrmarch_0.1.N.0_x64.msix`: the game
 - several files starting `Microsoft.`: what it needs
-- a `.cer` file: for a Windows PC only; the Xbox should not ask for it
+- a `.cer` file: for a Windows PC only; the Xbox should not ask for it. If an install complains about a certificate,
+  stop and report it; add nothing
 
 ## 2. Install
 

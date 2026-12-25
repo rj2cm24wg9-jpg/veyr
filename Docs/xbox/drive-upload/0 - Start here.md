@@ -7,7 +7,8 @@ on an iPhone or a console. If a screen differs from what is written here, photog
 ## Before you start
 
 - [ ] Xbox in **Developer Mode** with someone signed in ("1 - Device Portal guide", section 1). If anything asks for payment, stop.
-- [ ] iPhone on the **same home Wi-Fi** as the Xbox; VPN and iCloud Private Relay off.
+- [ ] iPhone on the **same home Wi-Fi** as the Xbox, not mobile data. A VPN or iCloud Private Relay can stop it reaching
+      the Xbox; whether to pause one is your choice, and turn it back on afterwards.
 - [ ] About 20 MB free on the iPhone.
 - [ ] If you already have an online character: copy its player key somewhere private (**Settings**, **Player key**).
 
@@ -28,6 +29,9 @@ may be in a subfolder of Ready to Install:
 | `Microsoft.VCLibs.x64.14.00.appx` | step 3, dependency |
 | `Microsoft.VCLibs.x64.14.00.Desktop.appx` | step 3, dependency |
 | `INSTALL.txt` | reading only |
+
+`INSTALL.txt` came with the package and is older than this page: where they differ, follow this page. It says saves stay
+when a newer package is installed; that has not been tried.
 
 Do not tap the `.msix` or `.appx` files to open them: they are zip files inside and must stay whole. Their names must
 still end `.msix` or `.appx`. If one has gained `.zip`, rename it back.
@@ -50,7 +54,8 @@ Never forward the port or open Device Portal to the internet.
 2. Choose `Veyrmarch_0.1.6.0_x64.msix`, **Next**.
 3. Add **all five** `Microsoft.` files as dependencies, **Start**. Wait until it says it is done.
 
-If it fails, photograph the message **with its code** and look it up in "5 - Troubleshooting".
+If it fails, photograph the message **with its code**, copy its words exactly, and look it up in "5 - Troubleshooting".
+Add no certificate, change no setting and do not uninstall to get past it.
 If Safari shows the files greyed out, use a browser on a computer on the same Wi-Fi.
 
 ## 4. Set it as a Game, before the first launch
@@ -62,7 +67,8 @@ button, **View details**, **App type: Game**. A game gets about 5 GB of memory; 
 
 A box at the top says what is drawing the game.
 
-1. It should say **GPU**. **SOFTWARE** or **NO WEBGL2**: stop, photograph it, send it.
+1. It should say **GPU**. **SOFTWARE** or **NO WEBGL2**: stop, photograph it, send it. **UNKNOWN**: photograph it and
+   carry on. **NOT RUNNING AS A GAME**: go back to step 4.
 2. **Leave the box up.** Go into a world and walk around Hearthfen for a minute. The app saves `renderer.json` only
    while the box is showing.
 3. Then hide it: hold both sticks in for 1.5 seconds (the same shows it again).
@@ -77,7 +83,7 @@ A box at the top says what is drawing the game.
 
 And say, in words:
 
-- Console model, and whether the install worked first time
+- Console model and OS version, whether it was set to Game first, and whether the install worked first time
 - Did the title screen appear? Did a world load? If stuck, at what percentage or message, and for how long?
 - Picture to every edge? Sound? Every controller button? Does **B** ever close the game?
 - Gather something, wait ten seconds, quit fully, start again: is it still there? After restarting the console?

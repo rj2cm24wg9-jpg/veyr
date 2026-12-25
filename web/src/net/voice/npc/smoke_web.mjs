@@ -6,7 +6,16 @@ import { readFileSync } from "node:fs";
 
 const [catalogue, village] = process.argv.slice(2);
 const info = JSON.parse(readFileSync(catalogue));
-const line = JSON.parse(readFileSync(village))[0];
+const rows = JSON.parse(readFileSync(village));
+const line = rows[0];
+const captions = execFileSync("python3", ["-c", `
+import sys, json
+from package_web import host
+info=json.load(open(sys.argv[1]))
+for row in info["lines"].values():
+    row["audio"] = None
+sys.stdout.buffer.write(host(info))
+`, catalogue], { encoding: "utf8" });
 const audio = execFileSync("ffmpeg", ["-v","error","-f","lavfi","-i","anullsrc=r=44100:cl=mono",
   "-t","1.5","-b:a","128k","-f","mp3","pipe:1"]);
 const host = execFileSync("python3", ["-c", `
@@ -52,6 +61,52 @@ try {
     console.log(mode, "caption-first and expected Web Audio state");
   }
   assert.equal(requests, 3);
+  await page.evaluate(() => {
+    client.dispose();
+    window.__veyrXbox = Object.freeze({ bridge: 1 });
+    window.VeyrVoice = Object.freeze({ owner: "room" });
+    window.devices = [];
+    for (const key of ["AudioContext", "SpeechRecognition", "webkitSpeechRecognition"]) {
+      window[key] = class { constructor() { devices.push(key); throw Error(key); } };
+    }
+    // Even a release with an available voice clip cannot opt into input on Xbox.
+  });
+  await page.evaluate(l => {
+    const c = window.VeyrNPC.create(JSON.stringify([l]));
+    c.open(JSON.stringify({ npc: l.npc, listener: {}, source: {}, choices: {} }));
+    c.optIn(true);
+    c.down();
+    c.up();
+    c.dispose();
+  }, line);
+  await page.addScriptTag({ content: captions });
+  const result = await page.evaluate(rows => {
+    const c = window.VeyrNPC.create(JSON.stringify(rows));
+    const source = { x: 0, y: 0, z: 0, zone: "hearthfen" };
+    const listener = { ...source, x: 1, rightX: 1, rightZ: 0 };
+    const states = rows.map(row => {
+      c.open(JSON.stringify({ npc: row.npc, source, listener,
+        choices: { repeat: { id: row.id, questState: row.questState } } }));
+      c.optIn(true);
+      c.down();
+      c.up();
+      c.choose("repeat");
+      return JSON.parse(c.poll());
+    });
+    window.dispatchEvent(new Event("blur"));
+    c.choose("repeat");
+    const cleared = JSON.parse(c.poll());
+    c.dispose();
+    return { states, cleared, devices, room: window.VeyrVoice.owner };
+  }, rows);
+  assert.deepEqual(result.states, rows.map(row => ({
+    caption: row.name + " — " + row.subtitle, audio: "caption-only", mic: "off",
+  })));
+  assert.equal(result.cleared.caption, "");
+  assert.equal(result.room, "room");
+  assert.deepEqual(result.devices, []);
+  assert.equal(requests, 3);
+  console.log(rows.length, "Xbox captions without audio contexts, requests or recognition");
 } finally {
   await browser.close();
 }

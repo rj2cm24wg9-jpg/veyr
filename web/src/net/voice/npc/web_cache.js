@@ -8,7 +8,8 @@ function installNPC(info, makeHost) {
   window.VeyrNPC = Object.freeze({
     create(json) {
       const allowed = new Map();
-      for (const row of JSON.parse(json)) {
+      const rows = JSON.parse(json);
+      for (const row of rows) {
         const line = info.lines[row.id];
         if (current && line?.audio && row.npc === line.npc && row.clip === line.clip &&
             row.questState === line.questState && row.line === line.subtitle &&
@@ -17,7 +18,7 @@ function installNPC(info, makeHost) {
           allowed.set("./" + line.audio.path, line.audio);
         }
       }
-      return makeHost(async (path, options) => {
+      const host = makeHost(async (path, options) => {
         const expected = allowed.get(path);
         if (!expected || !crypto.subtle) throw Error("Captions only");
         const controller = new AbortController();
@@ -52,7 +53,62 @@ function installNPC(info, makeHost) {
           clearTimeout(timeout);
           options.signal.removeEventListener("abort", abort);
         }
-      }).create(json);
+      });
+      if (window.__veyrXbox?.bridge !== 1) return host.create(json);
+      if (!allowed.size) return controllerCaptions(rows, host.route);
+
+      // The controller-only shell never owns microphone consent, even in voiced releases.
+      const client = host.create(json);
+      const ignore = () => {};
+      return { ...client, optIn: ignore, down: ignore, up: ignore };
+
     },
   });
+}
+
+
+// The Godot HUD already draws the subtitle. Return its chosen line immediately,
+// without constructing an audio graph, polling a device or attaching another pad.
+function controllerCaptions(rows, route) {
+  let scene, disposed = false;
+  const idle = JSON.stringify({ caption: "", audio: "idle", mic: "off" });
+  let status = idle;
+  function close() {
+    scene = undefined;
+    status = idle;
+  }
+  function suspend() { if (document.hidden) close(); }
+  window.addEventListener("blur", close);
+  window.addEventListener("pagehide", close);
+  document.addEventListener("visibilitychange", suspend);
+  return {
+    open(json) {
+      close();
+      if (disposed) return false;
+      try {
+        const next = JSON.parse(json);
+        if (!next?.npc || !next.choices || !next.listener || !next.source) return false;
+        scene = next;
+        return true;
+      } catch { return false; }
+    },
+    choose(option) {
+      if (!scene || !["greet", "repeat", "quest", "trade"].includes(option)) return;
+      const cue = route(rows, scene, option);
+      status = JSON.stringify({
+        caption: cue ? cue.speaker + " — " + cue.subtitle : "Choose an available dialogue option.",
+        audio: "caption-only", mic: "off",
+      });
+    },
+    poll() { return status; },
+    optIn() {}, down() {}, up() {}, cancel() {},
+    close,
+    dispose() {
+      close();
+      disposed = true;
+      window.removeEventListener("blur", close);
+      window.removeEventListener("pagehide", close);
+      document.removeEventListener("visibilitychange", suspend);
+    },
+  };
 }

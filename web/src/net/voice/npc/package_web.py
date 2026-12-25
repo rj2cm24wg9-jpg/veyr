@@ -60,8 +60,10 @@ def host(info):
             dst.parent.mkdir(exist_ok=True)
             dst.write_bytes(subprocess.check_output(
                 ["git", "show", HOST + ":web/src/net/voice/" + name], cwd=HERE))
+        (Path(tmp) / "entry.ts").write_text(
+            'export {create} from "./npc/shell.ts"; export {route} from "./npc/dialogue.ts";')
         js = subprocess.check_output([HERE.parents[3] / "node_modules/.bin/esbuild",
-            "npc/shell.ts", "--bundle", "--minify", "--target=es2022",
+            "entry.ts", "--bundle", "--minify", "--target=es2022",
             "--format=iife", "--global-name=VeyrNPC"], cwd=tmp, text=True)
     # Keep the fetch binding private to this instance, even with another WebView client.
     runtime = (HERE / "web_cache.js").read_text()
@@ -83,7 +85,7 @@ def update(base, output, release, version, info, overlay):
             raise ValueError("Unexpected release contents")
         files = {}
         for path, expected in meta["files"].items():
-            if path != "index.html" and not re.fullmatch(prefix + r"(?:index[.a-z0-9-]+|npc\.js|content\.js|npc-voice/(?:manifest\.json|[a-f0-9]{20}\.mp3))", path):
+            if path != "index.html" and not re.fullmatch(prefix + r"(?:index[.a-z0-9-]+|npc\.js|content\.js|proximity\.js|npc-voice/(?:manifest\.json|[a-f0-9]{20}\.mp3))", path):
                 raise ValueError("Unexpected path " + path)
             data = z.read(path)
             if digest(data) != expected:
@@ -98,6 +100,11 @@ def update(base, output, release, version, info, overlay):
                 tag = f'data-release="{old}"'.encode()
                 if data.count(tag) != 1 or data.count(b'src="npc.js"') != 1:
                     raise ValueError("Unexpected content bootstrap")
+                # Pass through a previously packaged room bridge. Never add one to solo builds.
+                room = b'<script src="proximity.js"></script>'
+                expected_room = int(prefix + "proximity.js" in meta["files"])
+                if data.count(room) != expected_room or (expected_room and data.index(room) > data.index(b'src="npc.js"')):
+                    raise ValueError("Mismatched proximity bridge")
                 data = data.replace(tag, f'data-release="{release}"'.encode())
             files[path.replace(prefix, target, 1)] = data
     if not all(target + name in files for name in ["index.html", "index.js", "index.wasm", "index.pck", "content.js"]):

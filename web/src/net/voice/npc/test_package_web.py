@@ -45,3 +45,50 @@ class WebPackageTest(unittest.TestCase):
         for invalid in ([line, line], [dict(line, subtitle="wrong")], [dict(line, clip="../bad")]):
             self.assertRaises(ValueError, catalogue, invalid, [row], 1, "0.1.0")
         self.assertRaises(ValueError, catalogue, [line], [row, row], 1, "0.1.0")
+
+    def test_optional_proximity_handoff_is_preserved_and_verified(self):
+        import json
+        from zipfile import ZipFile
+        from package_web import digest, update
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "source.zip"
+            target = root / "updated"
+            tag = b'<script src="proximity.js"></script>'
+            data = {
+                "index.html": b'<a href="./r1/index.html">Play</a>',
+                "r1/index.html": b'<script src="content.js" data-release="1"></script>' +
+                                 tag + b'<script src="npc.js"></script>',
+                "r1/proximity.js": b"/* opaque host-owned room bridge */",
+                "r1/npc.js": b"old",
+                **{"r1/" + path: b"game" for path in ("index.pck", "index.wasm", "index.js", "content.js")},
+            }
+            overlay = {"npc.js": b"new", "npc-voice/manifest.json": b"{}"}
+
+            def pack():
+                meta = dict(schema=1, game="hearthfen", version="0.1.0", release=1,
+                            entry="r1/index.html", threads=False, requiresCrossOriginIsolation=False,
+                            cache={"r1/*": "immutable"}, files={k: digest(v) for k, v in data.items()})
+                with ZipFile(src, "w") as z:
+                    z.writestr("content-manifest.json", json.dumps(meta))
+                    for name, contents in data.items():
+                        z.writestr(name, contents)
+
+            def advance():
+                update(src, target, 2, "0.1.0", {"lines": {}}, overlay)
+
+            pack()
+            advance()
+            with ZipFile(target / "Hearthfen-WebView2.zip") as z:
+                meta = json.loads(z.read("content-manifest.json"))
+                self.assertEqual(z.read("r2/proximity.js"), data["r1/proximity.js"])
+                self.assertEqual(meta["files"]["r2/proximity.js"], digest(data["r1/proximity.js"]))
+                self.assertEqual(z.read("r2/index.html"), data["r1/index.html"].replace(b'"1"', b'"2"'))
+                self.assertEqual(z.read("r2/npc.js"), b"new")
+            data["r1/index.html"] = data["r1/index.html"].replace(tag, b"")
+            pack()
+            self.assertRaisesRegex(ValueError, "Mismatched proximity", advance)
+            data["r1/index.html"] += tag
+            pack()
+            self.assertRaisesRegex(ValueError, "Mismatched proximity", advance)

@@ -39,6 +39,7 @@ for (const { id, name, role, lines, after } of actors) {
     add("bell."+beat, d.wifeLines([beat], ["cookie","hand"].includes(beat)));
   for (const [node, data] of Object.entries(d.DIALOGUES[id]?.nodes ?? {})) add("node."+node, data.lines);
   add("idle", lines);
+  if (/^v[123]$/.test(id)) add("villager", d.MORE_LINES.villager);
   if (after) add("flag."+after.flag, after.lines);
   if (["bran","merren"].includes(id)) {
     const branch = script.split('else if (id === "' + id + '") {')[1].split("else lines = pick")[0];

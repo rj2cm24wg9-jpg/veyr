@@ -1,5 +1,6 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
+import { craftDetailLabel } from "./craftDetailLabel";
 import { craftMissing } from "./craftMissing";
 import { craftQtyLabel } from "./craftQtyLabel";
 import { useEffect, useRef, useState } from "react";
@@ -38,6 +39,31 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
   const n = Math.min(qty, max);
   const qtyLabel = craftQtyLabel(n, max);
+  const detailUpgradeLabel = sel?.up
+    ? craftDetailLabel({
+        kind: "upgrade",
+        name: sel.u.name,
+        cost: costLabel(sel.u.inputs),
+        ok: sel.u.ok,
+        homeBusy: !!hud.home?.busy,
+        busy,
+      })
+    : "";
+  const detailCraftLabel = sel && !sel.up
+    ? craftDetailLabel({
+        kind: "craft",
+        name: sel.c.name,
+        cost: costLabel(sel.c.inputs),
+        station: sel.station,
+        stationLock: sel.c.stationLock,
+        locked: sel.c.locked,
+        level: sel.c.level,
+        ok: sel.c.ok,
+        can: sel.c.can,
+        limit: sel.c.limit,
+        busy,
+      })
+    : "";
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
   const seeker: Seeker = { zone: hud.zone, items: hud.items, crowns: hud.crowns };
   // a tool you already carry: lead with the next rung instead of where to make a second one
@@ -168,7 +194,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               <Needs inputs={sel.u.inputs} seeker={seeker} />
             </div>
             <div className="vm-craft-act">
-              <button className="vm-mbtn primary vm-craft-go" disabled={!sel.u.ok || busy} onClick={() => api.upgradeStation(sel.u.key)}>Upgrade to Tier 2</button>
+              <button className="vm-mbtn primary vm-craft-go" aria-label={detailUpgradeLabel} disabled={!sel.u.ok || busy} onClick={() => api.upgradeStation(sel.u.key)}>Upgrade to Tier 2</button>
             </div>
           </>
         ) : (
@@ -218,7 +244,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {spare ? (
                 <button type="button" className="vm-mbtn primary vm-craft-go vm-craft-equip" onClick={() => { setSelKey(sel.key); setWas({ key: sel.key, defence: hud.defence }); api.equip(spare.uid); }}>{PLAY_ITEMS[sel.c.out]?.kind === "armour" ? "Wear it" : "Equip"}</button>
               ) : (
-                <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => { setSelKey(sel.key); void craft(sel.c.id, n); }}>
+                <button className="vm-mbtn primary vm-craft-go" aria-label={detailCraftLabel} disabled={!sel.c.ok || busy} onClick={() => { setSelKey(sel.key); void craft(sel.c.id, n); }}>
                   {busy ? "Crafting…" : n > 1 ? `Craft ${n}` : "Craft"}
                 </button>
               )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { REF_LAYOUT, useMedia } from "./useMedia";
 import type { GameApi, Hud } from "../game/Game";
 import { ItemIcon } from "./icons";
+import { actionLabel } from "./PadGlyph";
 import { GuardRead } from "./GuardRead";
 import { hotbarKey } from "./hotbarKey";
 import { hotbarCount } from "./hotbarCount";
@@ -78,7 +79,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
             <>
               {" · "}
               <span style={{ color: "#b7cd8e" }}>
-                {touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`}
+                {hud.pad ? `${actionLabel("interact")} to use` : touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`}
               </span>
             </>
           )}

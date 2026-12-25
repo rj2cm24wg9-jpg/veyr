@@ -31,6 +31,7 @@ export async function open({ url, width = 1280, height = 720, dpr = 1, quality =
       const set = (k, v) => localStorage.getItem(k) === null && localStorage.setItem(k, v);
       set("veyrmarch.hint", "1"); set("veyrmarch.quality", q); set("veyrmarch.muted", "1"); set("veyrmarch.realm", "off");
       for (const [k, v] of Object.entries(extra)) set(k, v);
+      set("veyrmarch.platform", "desktop"); // already answered; pass "ask" to see the first-visit screen
     } catch {}
   }, [quality, storage]);
   const page = await ctx.newPage();

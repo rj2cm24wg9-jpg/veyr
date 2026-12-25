@@ -1,14 +1,26 @@
 // node --test xbox/validate/validate-package.test.mjs   (needs openssl for the throwaway certificate)
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { X509Certificate } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { join } from "node:path";
 import { test } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { checkReport, checkReportFile, checkShip, checkSource, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
+import { checkReport, checkReportFile, checkShip, checkSource, GATED, SHELL_APIS, WEB_APIS, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
+
+/** The block map makeappx would write for these files. */
+function blockMap(entries) {
+  const files = Object.entries(entries).filter(([n]) => !/^(AppxSignature\.p7x)$/.test(n)).map(([name, content]) => {
+    const full = Buffer.from(content), blocks = [];
+    for (let at = 0; at < full.length; at += 65536) blocks.push(`<Block Hash="${createHash("sha256").update(full.subarray(at, at + 65536)).digest("base64")}"/>`);
+    return `<File Name="${name.replaceAll("/", "\\")}" Size="${full.length}" LfhSize="30">${blocks.join("")}</File>`;
+  });
+  return `<BlockMap>${files.join("")}</BlockMap>`;
+}
+/** A package: its files and their block map. */
+const pack = (entries, zip64, deflate) => zip({ "AppxBlockMap.xml": blockMap(entries), ...entries }, zip64, deflate);
 
 /** A zip, stored or deflated, plain or with a zip64 directory as makeappx writes. */
 function zip(entries, zip64 = false, deflate = false) {
@@ -53,16 +65,17 @@ function ship({ app = {}, extra = {}, dep = "14.0.33519.0", loose = {}, deflate 
   const dir = join(root, `ship${n++}`);
   mkdirSync(dir);
   const png = Buffer.from("\x89PNG....", "latin1");
-  writeFileSync(join(dir, "Veyrmarch_0.1.7.0_x64.msix"), zip({
+  const stem = `Veyrmarch_${app.version ?? "0.1.7.0"}_${app.arch ?? "x64"}`;
+  writeFileSync(join(dir, `${stem}.msix`), pack({
     "AppxManifest.xml": xml(app), "Veyrmarch.exe": "MZ", "resources.pri": "pri", "Bridge/bridge.js": "1", "Bridge/diag.js": "1",
     ...Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`Assets/a${i}.png`, png])),
     "AppxSignature.p7x": Buffer.concat([Buffer.from("PKCX"), cer]), ...extra,
   }, true, deflate));
   for (const d of DEPS) {
     const version = d === "Microsoft.VCLibs.140.00" ? dep : "14.0.33519.0";
-    if (version) writeFileSync(join(dir, `${d}.appx`), zip({ "AppxManifest.xml": xml({ name: d, version, deps: "" }) }));
+    if (version) writeFileSync(join(dir, `${d}.appx`), pack({ "AppxManifest.xml": xml({ name: d, version, deps: "" }) }));
   }
-  writeFileSync(join(dir, "v.cer"), cer);
+  writeFileSync(join(dir, `${stem}.cer`), cer);
   for (const [f, c] of Object.entries(loose)) writeFileSync(join(dir, f), c);
   return dir;
 }
@@ -121,7 +134,7 @@ test("renderer.json must be there, whole, and from the new build", () => {
   assert.equal(bad(), "report is from the build just installed");
 });
 
-const APPX = "Veyrmarch_0.1.7.0_x64.msix";
+const APPX = "Veyrmarch_0.1.7.0_x64.msix", CER = "Veyrmarch_0.1.7.0_x64.cer";
 /** The names of what failed; each failure must also say what to send back. */
 function faults(results) {
   const bad = results.filter((r) => !r.ok);
@@ -151,7 +164,7 @@ test("a folder that is not there, or holds nothing, fails without crashing", () 
 test("wrong architecture, in the app or in a dependency", () => {
   for (const arch of ["x86", "arm", "arm64", "neutral"]) assert.match(faults(checkShip(ship({ app: { arch } }))), /architecture is x64/);
   const dir = ship();
-  writeFileSync(join(dir, `${DEPS[2]}.appx`), zip({ "AppxManifest.xml": xml({ name: DEPS[2], arch: "arm64", version: "99.0.0.0", deps: "" }) }));
+  writeFileSync(join(dir, `${DEPS[2]}.appx`), pack({ "AppxManifest.xml": xml({ name: DEPS[2], arch: "arm64", version: "99.0.0.0", deps: "" }) }));
   assert.match(faults(checkShip(dir)), /dependency Microsoft\.UI\.Xaml/);
 });
 test("missing and extra dependencies", () => {
@@ -162,7 +175,7 @@ test("missing and extra dependencies", () => {
   }
   assert.match(faults(checkShip(ship({ app: { deps: needs([...DEPS, "Microsoft.Extra.1.0"]) } }))), /five expected.*Extra/);
   const dir = ship();
-  writeFileSync(join(dir, "Other.appx"), zip({ "AppxManifest.xml": xml({ name: "Other.Framework", deps: "" }) }));
+  writeFileSync(join(dir, "Other.appx"), pack({ "AppxManifest.xml": xml({ name: "Other.Framework", deps: "" }) }));
   assert.match(faults(checkShip(dir)), /unexpected package/);
 });
 test("a version not above 0.1.6.0 is refused against the real record", () => {
@@ -220,7 +233,7 @@ test("cut and mutated packages always end in a readable verdict", () => {
   let passed = 0, failed = 0;
   for (const deflate of [false, true]) {
     const dir = ship({ deflate });
-    const files = [APPX, `${DEPS[0]}.appx`, "v.cer"];
+    const files = [APPX, `${DEPS[0]}.appx`, CER];
     const good = Object.fromEntries(files.map((f) => [f, readFileSync(join(dir, f))]));
     assert.equal(cli([dir]).status, 0, "the unharmed package passes");
     for (let i = 0; i < 60; i++) {
@@ -239,7 +252,7 @@ test("cut and mutated packages always end in a readable verdict", () => {
       writeFileSync(join(dir, name), out);
       const result = cli([dir]);
       readable(result, `case ${i}${deflate ? " deflated" : ""}: ${kind} of ${name} at ${at}`);
-      if (/cut|noise/.test(kind) && name !== "v.cer") assert.equal(result.status, 1, `case ${i}: ${kind} of ${name} passed`);
+      if (/cut|noise/.test(kind) && name !== CER) assert.equal(result.status, 1, `case ${i}: ${kind} of ${name} passed`);
       result.status ? failed++ : passed++;
       writeFileSync(join(dir, name), whole);
     }
@@ -271,7 +284,7 @@ test("a dependency from another publisher, or one the console cannot take", () =
   assert.match(faults(checkShip(ship({ app: { deps: asked } }))), /publisher the app asks for/);
   for (const over of [{ family: "Windows.Desktop" }, { min: "10.0.19041.0" }]) {
     const dir = ship();
-    writeFileSync(join(dir, `${DEPS[1]}.appx`), zip({ "AppxManifest.xml": xml({ name: DEPS[1], version: "99.0.0.0", deps: "", ...over }) }));
+    writeFileSync(join(dir, `${DEPS[1]}.appx`), pack({ "AppxManifest.xml": xml({ name: DEPS[1], version: "99.0.0.0", deps: "", ...over }) }));
     assert.match(faults(checkShip(dir)), /installs on the same consoles/);
   }
 });
@@ -293,4 +306,92 @@ test("the shell's source may not call what its capabilities do not cover", () =>
   writeFileSync(join(dir, "Page.cs"), "new MediaCapture(); new Geolocator();");
   assert.match(checkSource(dir).find((r) => !r.ok).note, /microphone, location/);
   assert.match(faults(checkSource(join(dir, "nowhere"))), /can be read/);
+});
+
+test("file names must say what the manifest says", () => {
+  for (const [from, to, want] of [[APPX, "Veyrmarch_0.1.8.0_x64.msix", /package file name/], [APPX, "Veyrmarch_0.1.7.0_x64 (1).msix", /package file name/], [CER, "Veyrmarch_0.1.6.0_x64.cer", /certificate file name/]]) {
+    const dir = ship();
+    renameSync(join(dir, from), join(dir, to));
+    assert.match(faults(checkShip(dir)), want, to);
+  }
+  assert.match(faults(checkShip(ship({ loose: { "Veyrmarch_0.1.7.0_x64.msixbundle": "x" } }))), /no bundle/);
+});
+test("a package's files must match its block map", () => {
+  const good = { "AppxManifest.xml": xml({ name: DEPS[0], version: "99.0.0.0", deps: "" }), "lib/a.dll": "a".repeat(70000) };
+  const run = (entries) => {
+    const dir = ship();
+    writeFileSync(join(dir, `${DEPS[0]}.appx`), zip(entries));
+    return faults(checkShip(dir));
+  };
+  const map = blockMap(good);
+  assert.equal(run({ ...good, "AppxBlockMap.xml": map }), "");
+  for (const [label, entries] of [
+    ["no map", good],
+    ["changed, same size", { ...good, "lib/a.dll": "a".repeat(69999) + "b", "AppxBlockMap.xml": map }],
+    ["other size", { ...good, "lib/a.dll": "a", "AppxBlockMap.xml": map }],
+    ["file gone", { "AppxManifest.xml": good["AppxManifest.xml"], "AppxBlockMap.xml": map }],
+    ["file added", { ...good, "evil.dll": "x", "AppxBlockMap.xml": map }],
+    ["empty map", { ...good, "AppxBlockMap.xml": "<BlockMap/>" }],
+  ]) assert.match(run(entries), /block map/, label);
+});
+test("SHA256SUMS.txt, when the download has one, must match", () => {
+  const sums = (dir, names) => names.map((f) => `${createHash("sha256").update(readFileSync(join(dir, f))).digest("hex")}  ${f}`).join("\r\n");
+  const dir = ship(), names = [APPX, CER, ...DEPS.map((d) => `${d}.appx`)];
+  const run = (text) => (writeFileSync(join(dir, "SHA256SUMS.txt"), text), faults(checkShip(dir)));
+  assert.equal(run(sums(dir, names)), "");
+  assert.match(run(sums(dir, names.slice(1))), /SHA256SUMS/, "one not listed");
+  assert.match(run(sums(dir, names).replace(/^[0-9a-f]{4}/, "0000")), /SHA256SUMS/);
+  assert.match(run(""), /SHA256SUMS/);
+});
+
+/** A shell folder with this C# in it, and this script beside it. */
+function source(cs, js = "") {
+  const dir = mkdtempSync(join(root, "api-"));
+  writeFileSync(join(dir, "Package.appxmanifest"), xml());
+  writeFileSync(join(dir, "Page.cs"), cs);
+  writeFileSync(join(dir, "bridge.js"), js);
+  return checkSource(dir);
+}
+const notes = (results) => results.filter((r) => r.warn).map((r) => r.name);
+const SHELL_CASES = {
+  "Windows.Devices.Geolocation": "location", "Windows.Media.Capture": "microphone", "Windows.Media.Audio": "microphone",
+  "Windows.Devices.Bluetooth": "bluetooth", "Windows.Devices.Usb": "usb", "Windows.Devices.SerialCommunication": "serialcommunication",
+  "Windows.Devices.HumanInterfaceDevice": "humaninterfacedevice", "Windows.Devices.Radios": "radios",
+  "Windows.ApplicationModel.Contacts": "contacts", "Windows.ApplicationModel.Appointments": "appointments",
+};
+test("every namespace that needs a capability has its own case here", () => {
+  assert.deepEqual(Object.entries(SHELL_APIS).filter(([, c]) => c).sort(), Object.entries(SHELL_CASES).sort());
+});
+for (const [name, cap] of Object.entries(SHELL_APIS)) test(`shell API ${name} needs ${cap ?? "nothing"}`, () => {
+  const results = source(`using ${name};`);
+  assert.deepEqual(notes(results), []);
+  assert.equal(results.find((r) => /needs a capability/.test(r.name)).note, cap ?? "");
+});
+const TYPE_CASES = [["new MediaCapture()", "microphone"], ["new Geolocator()", "location"], ["new DatagramSocket()", "privateNetworkClientServer"],
+  ["KnownFolders.PicturesLibrary", "picturesLibrary"], ["KnownFolders.VideosLibrary", "musicLibrary or videosLibrary"], ["KnownFolders.RemovableDevices", "removableStorage"]];
+test("every gated type has its own case here", () => { for (const [re] of GATED) assert.ok(TYPE_CASES.some(([code]) => re.test(code)), String(re)); });
+for (const [code, cap] of TYPE_CASES) test(`shell type: ${code} needs ${cap}`, () => assert.match(faults(source(`var x = ${code};`)), /needs a capability/));
+test("an API nobody has mapped is noted, not passed over", () => {
+  for (const cs of ["using Windows.Devices.Sensors;", "using P = Windows.Storage.Pickers;", "new Windows.Graphics.Display.DisplayRequest();"]) {
+    const results = source(cs);
+    assert.match(notes(results).join(), /unknown API: Windows\.(Devices\.Sensors|Storage\.Pickers|Graphics\.Display)/, cs);
+    assert.equal(faults(results), "", "a note, not a failure");
+  }
+  assert.match(notes(source("using System;", "navigator.wakeLock.request()")).join(), /unknown web API: navigator\.wakeLock/);
+});
+const WEB_CASES = {
+  getGamepads: "navigator.getGamepads()", vibrate: "navigator.vibrate(1)", userAgent: "navigator.userAgent", serviceWorker: "navigator.serviceWorker",
+  share: "navigator?.share({})", webdriver: "navigator.webdriver", language: "navigator.language", onLine: "navigator.onLine",
+  maxTouchPoints: "navigator.maxTouchPoints", hardwareConcurrency: "navigator.hardwareConcurrency", deviceMemory: "navigator.deviceMemory",
+  platform: "navigator.platform", standalone: "navigator.standalone", "clipboard.writeText": "navigator.clipboard.writeText(t)",
+  clipboard: "navigator.clipboard", requestFullscreen: "el.requestFullscreen()", requestPointerLock: "el.requestPointerLock()",
+  "clipboard.read": "navigator.clipboard.read()", "clipboard.readText": "navigator.clipboard?.readText()", mediaDevices: "navigator.mediaDevices",
+  getUserMedia: "getUserMedia({audio:true})", geolocation: "navigator.geolocation", Notification: "new Notification('x')",
+  requestMIDIAccess: "requestMIDIAccess()", bluetooth: "navigator.bluetooth", usb: "navigator.usb",
+};
+test("every web API mapped has its own case here", () => assert.deepEqual(Object.keys(WEB_APIS).sort(), Object.keys(WEB_CASES).sort()));
+for (const [name, verdict] of Object.entries(WEB_APIS)) test(`web API ${name}: ${verdict}`, () => {
+  const got = notes(source("using System;", WEB_CASES[name]));
+  if (verdict === "ok") assert.deepEqual(got, []);
+  else assert.ok(got.includes(`will not work on Xbox: ${name}`), got.join());
 });

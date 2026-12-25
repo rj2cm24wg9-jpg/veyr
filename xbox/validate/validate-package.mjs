@@ -1,7 +1,7 @@
 // Checks an Xbox Developer Mode package before (and just after) it goes on a console. No dependencies.
 //   node xbox/validate/validate-package.mjs <download folder, unzipped>     the package, and whether it updates the installed one
 //   node xbox/validate/validate-package.mjs --report renderer.json          what the console itself reported after launch
-//   node xbox/validate/validate-package.mjs --source xbox/Veyrmarch          does the shell call anything its capabilities do not cover
+//   node xbox/validate/validate-package.mjs --source xbox/Veyrmarch [--game web/src]   what the shell and game call, and what each needs
 //   node xbox/validate/validate-package.mjs --describe <download folder>    the record to keep in installed.json once it is on
 // Options: --same-cert (a changed certificate fails), --version 0.1.N.0 (the version the report must come from).
 // It does not check the signature cryptographically (signtool does that in CI) and it cannot make an app a Game:
@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import * as zlib from "node:zlib";
+import { createHash } from "node:crypto";
 import { X509Certificate } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
@@ -118,7 +119,7 @@ const SEND = [
   [/Xbox mode/, `${REPORT} Also a photo of the title screen.`],
   [/certificate has/, `${BUILD} Also the date shown on the console and on the machine you ran this on.`],
   [/installed app|installed one|thumbprint/, KEEP],
-  [/opens$|unpacks|exactly one Veyrmarch|public certificate|certificate can be read|folder can be read/, DOWNLOAD],
+  [/opens$|unpacks|block map|file name|SHA256SUMS|exactly one Veyrmarch|public certificate|certificate can be read|folder can be read/, DOWNLOAD],
   [/./, BUILD],
 ];
 const sendFor = (results) => {
@@ -127,6 +128,45 @@ const sendFor = (results) => {
 };
 
 const files = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
+
+/** AppxBlockMap.xml lists every file of a package with its size and the SHA-256 of each 64 KB: Windows holds it to that at install. */
+export function blockMapProblem(entries) {
+  const map = entries.find((e) => e.name === "AppxBlockMap.xml");
+  if (!map) return "no AppxBlockMap.xml";
+  const own = /^(AppxBlockMap\.xml|AppxSignature\.p7x|\[Content_Types\]\.xml|AppxMetadata\/CodeIntegrity\.cat)$/;
+  const unnamed = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+  const left = new Map(entries.filter((e) => !own.test(unnamed(e.name)) && !e.name.endsWith("/")).map((e) => [unnamed(e.name), e]));
+  const listed = [...map.data().toString("utf8").matchAll(/<File\s([^>]*?)(?:\/>|>([\s\S]*?)<\/File>)/g)];
+  if (!listed.length) return "the block map lists nothing";
+  for (const [, tag, body = ""] of listed) {
+    const { Name = "", Size } = attrs(tag);
+    const name = Name.replaceAll("\\", "/").replaceAll("&amp;", "&");
+    const entry = left.get(name);
+    if (!entry) return `${name} is listed but not in the package, or listed twice`;
+    left.delete(name);
+    const data = entry.data();
+    if (data.length !== Number(Size)) return `${name} is ${data.length} bytes, the block map says ${Size}`;
+    const hashes = [...body.matchAll(/<Block\s[^>]*?Hash="([^"]*)"/g)].map((m) => m[1]);
+    const real = [];
+    for (let at = 0; at < data.length; at += 65536) real.push(createHash("sha256").update(data.subarray(at, at + 65536)).digest("base64"));
+    if (hashes.join() !== real.join()) return `${name} is not the file the block map was made from`;
+  }
+  return left.size ? `${[...left.keys()][0]} is in the package but not in the block map` : "";
+}
+
+/** Downloads after 0.1.6.0 carry SHA256SUMS.txt: when it is there, the copy must match it. */
+function checkSums(dir, all, check) {
+  const sums = all.find((f) => basename(f) === "SHA256SUMS.txt");
+  if (!sums) return;
+  const listed = new Map([...readFileSync(sums, "utf8").matchAll(/^([0-9a-f]{64}) [ *]([^\r\n]+)/gim)].map((m) => [m[2].trim(), m[1].toLowerCase()]));
+  const wrong = [];
+  for (const [name, hash] of listed) {
+    const file = all.find((f) => basename(f) === name);
+    if (!file || createHash("sha256").update(readFileSync(file)).digest("hex") !== hash) wrong.push(name);
+  }
+  for (const f of all.filter((x) => /\.(msix|appx|cer)$/i.test(x))) if (!listed.has(basename(f))) wrong.push(`${basename(f)} (not listed)`);
+  check("the files match SHA256SUMS.txt", listed.size && !wrong.length, wrong.join(", "));
+}
 
 function opened(path) {
   const entries = zipEntries(readFileSync(path));
@@ -156,10 +196,24 @@ function shipChecks(dir, results, { installed = null, sameCert = false, now = ne
   for (const p of packages) {
     try { for (const e of p.entries) e.data(); } catch (e) { whole = check(`${basename(p.path)} unpacks whole`, false, e.message); }
   }
+  for (const p of packages) {
+    if (!whole) break;
+    const wrong = blockMapProblem(p.entries);
+    check(`${basename(p.path)} matches its own block map`, !wrong, wrong);
+  }
+  const bundles = all.filter((f) => /\.(msix|appx)bundle$/i.test(f));
+  check("no bundle: the build makes one package", !bundles.length, bundles.map((f) => basename(f)).join(", "));
+  checkSums(dir, all, check);
   const mine = packages.filter((p) => p.identity.Name === EXPECT.name);
   if (!check("exactly one Veyrmarch package", mine.length === 1, `found ${mine.length}`) || !whole) return;
   const app = mine[0], id = app.identity;
   const names = app.entries.map((e) => e.name);
+
+  // what Charlie picks in Device Portal is a file name: it must say what is inside
+  const stem = `${EXPECT.name.split(".")[0]}_${id.Version}_${id.ProcessorArchitecture}`;
+  check("package file name matches its manifest", basename(app.path) === `${stem}.msix`, `${basename(app.path)}, manifest says ${stem}.msix`);
+  const certNames = all.filter((f) => /\.cer$/i.test(f)).map((f) => basename(f));
+  check("certificate file name matches the package", certNames.every((f) => f === `${stem}.cer`), `${certNames.join(", ")}, wanted ${stem}.cer`);
 
   check("publisher is CN=Veyrmarch (updates keep saves)", id.Publisher === EXPECT.publisher, id.Publisher);
   check("version has four numbers", /^\d+\.\d+\.\d+\.\d+$/.test(id.Version ?? ""), id.Version);
@@ -223,29 +277,81 @@ function shipChecks(dir, results, { installed = null, sameCert = false, now = ne
   }
 }
 
-/** Calls that fail at run time without the capability named, in the shell's own source. */
-const GATED = [
+/** Namespaces (and, for code that writes them in full, types) the shell may call, and the capability each needs. null: none. */
+export const SHELL_APIS = {
+  System: null, "System.Collections.Generic": null, "System.Globalization": null, "System.IO": null, "System.Linq": null,
+  "System.Reflection": null, "System.Threading.Tasks": null,
+  "Microsoft.UI.Xaml.Controls": null, "Microsoft.Web.WebView2.Core": null,
+  "Windows.ApplicationModel": null, "Windows.ApplicationModel.Activation": null, "Windows.Data.Json": null, "Windows.Foundation": null,
+  "Windows.Gaming.Input": null, "Windows.Storage": null, "Windows.System": null, "Windows.System.Profile": null,
+  "Windows.System.Profile.AnalyticsInfo": null, "Windows.UI.Core": null, "Windows.UI.ViewManagement": null,
+  "Windows.UI.Xaml": null, "Windows.UI.Xaml.Controls": null, "Windows.UI.Xaml.Media": null,
+  "Windows.Devices.Geolocation": "location", "Windows.Media.Capture": "microphone", "Windows.Media.Audio": "microphone",
+  "Windows.Devices.Bluetooth": "bluetooth", "Windows.Devices.Usb": "usb", "Windows.Devices.SerialCommunication": "serialcommunication",
+  "Windows.Devices.HumanInterfaceDevice": "humaninterfacedevice", "Windows.Devices.Radios": "radios",
+  "Windows.ApplicationModel.Contacts": "contacts", "Windows.ApplicationModel.Appointments": "appointments",
+};
+/** Types that need more than their namespace does. */
+export const GATED = [
   [/\b(MediaCapture|AudioGraph)\b/, "microphone"],
   [/\bGeolocator\b/, "location"],
   [/\b(StreamSocketListener|DatagramSocket)\b/, "privateNetworkClientServer"],
   [/\bKnownFolders\.PicturesLibrary\b/, "picturesLibrary"],
   [/\bKnownFolders\.(MusicLibrary|VideosLibrary)\b/, "musicLibrary or videosLibrary"],
   [/\bKnownFolders\.RemovableDevices\b/, "removableStorage"],
-  [/\bWindows\.Devices\.Bluetooth\b/, "bluetooth"],
 ];
+/** The page's side. "ok" works in the shell; anything else asks permission, and the shell refuses every request. */
+export const WEB_APIS = {
+  getGamepads: "ok", vibrate: "ok", userAgent: "ok", serviceWorker: "ok", share: "ok", webdriver: "ok", language: "ok", onLine: "ok",
+  maxTouchPoints: "ok", hardwareConcurrency: "ok", deviceMemory: "ok", platform: "ok", standalone: "ok",
+  "clipboard.writeText": "ok", clipboard: "ok", requestFullscreen: "ok", requestPointerLock: "ok",
+  "clipboard.read": "clipboard", "clipboard.readText": "clipboard", mediaDevices: "microphone or camera", getUserMedia: "microphone or camera",
+  geolocation: "location", Notification: "notifications", requestMIDIAccess: "MIDI", bluetooth: "bluetooth", usb: "USB",
+};
+
+export function webUses(code) {
+  const used = [...code.matchAll(/\bnavigator\??\.([A-Za-z]+)(?:\??\.(read(?:Text)?|writeText)\b)?/g)]
+    .map(([, a, b]) => (a === "clipboard" && b ? `clipboard.${b}` : a));
+  for (const [, x] of code.matchAll(/\b(getUserMedia|requestMIDIAccess|requestFullscreen|requestPointerLock)\b|\bnew (Notification)\b/g)) if (x) used.push(x);
+  if (/\bnew Notification\b|\bNotification\.requestPermission\b/.test(code)) used.push("Notification");
+  return [...new Set(used)].sort();
+}
+
+const read = (all, ext) => all.filter((f) => ext.test(f) && !/[\\/](bin|obj|node_modules)[\\/]|\.test\./.test(f)).map((f) => readFileSync(f, "utf8")).join("\n");
 
 /** The source tree, not the package: compiled .NET does not keep these names in a readable way. */
-export function checkSource(dir) {
+export function checkSource(dir, game) {
   const results = [];
+  const note = (name, why) => results.push({ name, ok: true, warn: true, note: why });
   try {
     const all = files(dir);
     const path = all.find((f) => basename(f) === "Package.appxmanifest");
-    const code = all.filter((f) => /\.cs$/i.test(f) && !/[\\/](bin|obj)[\\/]/.test(f)).map((f) => readFileSync(f, "utf8")).join("\n");
+    const code = read(all, /\.(cs|xaml)$/i);
     if (!path || !code) throw new Error("no Package.appxmanifest with .cs files there");
     const declared = manifest(readFileSync(path, "utf8")).capabilities;
     results.push({ name: "declared capabilities are internetClient only", ok: declared.join() === EXPECT.capabilities.join(), note: declared.join(", ") || "none" });
-    const missing = GATED.filter(([re, cap]) => re.test(code) && !declared.includes(cap)).map(([, cap]) => cap);
+
+    const known = (ref) => Object.hasOwn(SHELL_APIS, ref) ? ref : undefined;
+    const needed = new Set(GATED.filter(([re]) => re.test(code)).map(([, cap]) => cap));
+    const unknown = new Set();
+    const refs = [...code.matchAll(/\busing\s+(?:static\s+)?(?:\w+\s*=\s*)?((?:System|Windows|Microsoft)[\w.]*)\s*;/g)].map((m) => [m[1], true])
+      .concat([...code.replace(/^\s*using\b.*;$/gm, "").matchAll(/\b(?:Windows|Microsoft|System)(?:\.[A-Z]\w*)+/g)].map((m) => [m[0], false]));
+    for (const [ref, whole] of refs) {
+      // written in full, the last word or two are a type and its member
+      const parts = ref.split(".");
+      const hit = whole ? known(ref) : known(ref) ?? known(parts.slice(0, -1).join(".")) ?? Object.keys(SHELL_APIS).find((k) => k.endsWith("AnalyticsInfo") && ref.startsWith(`${k}.`));
+      if (hit === undefined) unknown.add(ref);
+      else if (SHELL_APIS[hit]) needed.add(SHELL_APIS[hit]);
+    }
+    const missing = [...needed].filter((cap) => !declared.includes(cap));
     results.push({ name: "no call needs a capability that is not declared", ok: !missing.length, note: missing.join(", ") });
+    for (const ref of [...unknown].sort()) note(`unknown API: ${ref}`, "not checked: add it to SHELL_APIS with the capability it needs");
+
+    const web = read(all, /\.js$/i) + (game ? `\n${read(files(game), /\.[cm]?[jt]sx?$/i)}` : "");
+    for (const use of webUses(web)) {
+      if (!Object.hasOwn(WEB_APIS, use)) note(`unknown web API: navigator.${use}`, "not checked: add it to WEB_APIS");
+      else if (WEB_APIS[use] !== "ok") note(`will not work on Xbox: ${use}`, `asks for ${WEB_APIS[use]}, and the shell refuses every permission request`);
+    }
   } catch (e) {
     results.push({ name: "the source folder can be read", ok: false, note: e.message });
   }
@@ -310,10 +416,10 @@ function cli() {
     if (i < 0) return undefined;
     return hasValue ? args.splice(i, 2)[1] ?? "" : (args.splice(i, 1), true);
   };
-  const source = take("--source", true), report = take("--report", true), about = take("--describe", true), version = take("--version", true), sameCert = !!take("--same-cert", false);
+  const game = take("--game", true), source = take("--source", true), report = take("--report", true), about = take("--describe", true), version = take("--version", true), sameCert = !!take("--same-cert", false);
   const dir = args[0]?.replace(/[\\/]+$/, "");
   if (!(source || report || about || dir) || version === "") {
-    console.error("usage: validate-package.mjs <download folder> [--same-cert] | --report renderer.json [--version v] | --source <shell folder> | --describe <folder>");
+    console.error("usage: validate-package.mjs <download folder> [--same-cert] | --report renderer.json [--version v] | --source <shell folder> [--game web/src] | --describe <folder>");
     process.exit(2);
   }
   if (about) {
@@ -326,7 +432,7 @@ function cli() {
     process.exit(0);
   }
   const installed = JSON.parse(readFileSync(new URL("./installed.json", import.meta.url), "utf8"));
-  const results = source ? checkSource(source) : report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
+  const results = source ? checkSource(source, game) : report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
   for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${plain(r.name)}${r.note ? "  (" + plain(r.note) + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
   const bad = results.filter((r) => !r.ok).length;
   console.log(`${results.length - bad}/${results.length} checks passed`);

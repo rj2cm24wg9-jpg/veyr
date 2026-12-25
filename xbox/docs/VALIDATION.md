@@ -35,7 +35,9 @@ Tests (need `openssl`): `node --test xbox/validate/validate-package.test.mjs`
 | --- | --- |
 | Identity | `Veyrmarch.Shell`, publisher `CN=Veyrmarch` (change either and the console installs a second app, without the saves), four-part version |
 | Architecture | x64; `Windows.Universal` or `Windows.Xbox` |
-| Capabilities | `internetClient` only: no restricted (`rescap`) or device capability. `--source xbox/Veyrmarch` also looks for shell calls that would need more |
+| Capabilities | `internetClient` only: no restricted (`rescap`) or device capability. `--source` (below) checks what is called |
+| Names | `.msix` and `.cer` are named for the manifest's version and architecture; no bundle (the build makes one package) |
+| Block map | Every file in every package matches `AppxBlockMap.xml` by name, size and hash; `SHA256SUMS.txt` matches when present |
 | Console system | Asks for exactly `10.0.17763.0`, as 0.1.6.0 does; the program it starts is in the package |
 | Dependency fit | Each is from the publisher the app asks for, and installs on every console the app does |
 | Contents | `Veyrmarch.exe`, `resources.pri`, both bridge scripts, real PNGs (not LFS pointers) |
@@ -46,6 +48,16 @@ Tests (need `openssl`): `node --test xbox/validate/validate-package.test.mjs`
 | Certificate | One `.cer`, subject equal to the publisher, for code signing, the same one found in the package's signature |
 
 **Not checked:** the signature's hashes (CI's `signtool verify` does that) or anything that needs a console.
+
+## What the code calls
+
+```bash
+node xbox/validate/validate-package.mjs --source xbox/Veyrmarch --game web/src
+```
+
+Fails when the shell calls something whose capability is not declared. Prints a `note` for an API that is not mapped yet, and for
+a web API that asks permission (the shell refuses every request, so it will not work on Xbox). It reads names in the source:
+it covers shell namespaces, a few gated types, `navigator.*` and a few calls, not every way of reaching a device.
 
 ## Game classification
 

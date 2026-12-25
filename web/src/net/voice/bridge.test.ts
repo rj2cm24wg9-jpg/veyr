@@ -28,8 +28,10 @@ test("Godot JSON transport drains once, rejects stale and forged senders, tears 
   const hello = { k: "voice1", op: "hello", id: "a".repeat(32), to: "b" } as const;
   assert.ok(b.frame(frame));
   port.event(hello);
-  assert.deepEqual(JSON.parse(b.poll()).events, [hello]);
-  assert.deepEqual(JSON.parse(b.poll()).events, []);
+  const first = JSON.parse(b.poll());
+  assert.deepEqual(first.events, []);
+  assert.deepEqual(first.direct, [hello]);
+  assert.deepEqual(JSON.parse(b.poll()).direct, []);
   const incoming = JSON.stringify({ ...hello, to: "a" });
   assert.ok(!b.receive("unknown", incoming));
   assert.ok(!b.receive("b", JSON.stringify(hello)));
@@ -38,7 +40,7 @@ test("Godot JSON transport drains once, rejects stale and forged senders, tears 
   port.event(hello);
   time = 1500;
   assert.ok(!b.receive("b", incoming));
-  assert.deepEqual(JSON.parse(b.poll()).events, []);
+  assert.deepEqual(JSON.parse(b.poll()).direct, []);
   assert.ok(!b.frame("{"));
   assert.ok(!b.frame(frame.replace('"x":0', '"x":null')));
   assert.ok(b.frame(frame));
@@ -172,5 +174,35 @@ test("proximity rechecks vertical range on drain and rejects false scopes and re
   assert.deepEqual([batch.messages, batch.direct], [[], []]);
   assert.ok(!b.frame(JSON.stringify({ ...JSON.parse(frame), party: { id: "team", members: ["b"] } })));
   assert.ok(!b.send("party", "outside"));
+  b.dispose();
+});
+
+test("party voice is centred for distant members, resets and revokes on group change", () => {
+  let port!: Transport;
+  let audible = false;
+  const b = session("a", t => {
+    port = t;
+    return {
+      async join() {}, hold() {}, allow() {}, setMode() {}, silence() {}, leave() {}, receive() {},
+      update(listener, positions) { audible = positions.get("b") === listener; },
+      snapshot: () => ({ status:"ready",mode:"mute",transmitting:false,speaking:false,peers:[] }),
+    };
+  }, () => 1);
+  const update = (id:string) => b.frame(JSON.stringify({listener:me,connected:true,peers:[],party:{id,members:["a","b"]}}));
+  update("party1");
+  assert.ok(!audible);
+  assert.ok(b.voiceChannel("party"));
+  update("party1");
+  assert.ok(audible);
+  const hello = { k:"voice1",op:"hello",id:"b".repeat(32),to:"b" } as const;
+  port.event(hello);
+  const batch = JSON.parse(b.poll());
+  assert.deepEqual(batch.events, []);
+  assert.deepEqual(batch.direct, [{...hello,party:"party1"}]);
+  port.event(hello);
+  update("party2");
+  assert.ok(!audible);
+  assert.equal(JSON.parse(b.poll()).state.channel,"proximity");
+  assert.ok(!b.receive("b", JSON.stringify({...hello,to:"a",party:"party1"})));
   b.dispose();
 });

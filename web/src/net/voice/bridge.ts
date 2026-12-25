@@ -25,6 +25,8 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
   const chat = new Map<string, { seq: number; at: number }>();
   let listener: Position | undefined;
   let party = "";
+  let partyVoice = false;
+  const participants = () => partyVoice ? members : positions;
   let members = new Set<string>();
   const blocked = new Set<string>();
   const muted = new Set<string>();
@@ -42,12 +44,19 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
   const transport: Transport = {
     cid: self,
     get status() { return fresh() ? "connected" : "closed"; },
-    live: () => fresh() ? Array.from(positions.keys(), cid => ({ cid })) : [],
+    live: () => fresh() ? Array.from(participants().keys(), cid => ({ cid })) : [],
     event(signal) {
-      if (fresh() && outbound.length < 32 && positions.has(signal.to)) outbound.push(signal);
+      if (fresh() && outbound.length < 32 && participants().has(signal.to)) outbound.push(signal);
     },
   };
   const voice = factory(transport);
+  function switchVoice(partyMode: boolean) {
+    voice.setMode("mute");
+    voice.silence();
+    for (const cid of participants().keys()) voice.allow(cid,false);
+    for (let i = outbound.length - 1; i >= 0; i--) if (outbound[i].k === "voice1") outbound.splice(i,1);
+    partyVoice = partyMode;
+  }
   function reset() {
     last = -Infinity;
     // Cancel a pending permission request too. A late grant must stop its tracks.
@@ -56,7 +65,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       voice.setMode("mute");
       voice.silence();
     }
-    for (const cid of positions.keys()) voice.allow(cid, false);
+    switchVoice(false);
     positions.clear();
     members.clear();
     party = "";
@@ -107,20 +116,27 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     const group = new Set<string>(roster?.members);
     group.delete(self);
     for (const cid of chat.keys()) if (!next.has(cid) && !group.has(cid)) revoke(cid, false, true);
+    if (partyVoice && party !== roster?.id) switchVoice(false);
+    if (partyVoice) for (const cid of members) if (!group.has(cid)) revoke(cid,true,false);
     members = group;
     party = roster?.id ?? "";
     listener = me;
     for (const cid of positions.keys()) if (!next.has(cid)) {
-      revoke(cid, true, !members.has(cid));
+      revoke(cid, !partyVoice, !members.has(cid));
     }
     positions = next;
     zone = me.zone;
     last = now();
-    voice.update(f.listener as Listener, next);
+    voice.update(f.listener as Listener, partyVoice ? new Map(Array.from(group, cid => [cid, me])) : next);
     return true;
   }
   return {
     frame,
+    voiceChannel(channel: Channel) {
+      if (!fresh() || (channel !== "proximity" && !(channel === "party" && party))) return false;
+      if (partyVoice !== (channel === "party")) switchVoice(channel === "party");
+      return true;
+    },
     join() { if (fresh()) void voice.join(); },
     mode(value: string) {
       if (fresh()) voice.setMode(value === "open" || value === "ptt" ? value : "mute");
@@ -151,7 +167,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     receive(from: string, json: string) {
       if (!fresh() || blocked.has(from) || (!positions.has(from) && !members.has(from))) return false;
       const e = parse(json, 65536);
-      if (positions.has(from) && valid(e, self)) { voice.receive(from, e); return true; }
+      if (participants().has(from) && valid(e, self) && (partyVoice ? e.party === party : e.party === undefined)) { voice.receive(from, e); return true; }
       const peer = chat.get(from);
       const direct = e?.k === "chat2";
       if (direct ? e.to !== self || !eligible(from, e.channel, e.scope)
@@ -185,10 +201,13 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     },
     poll() {
       if (!fresh() && !closed) reset();
+      const queue = outbound.splice(0);
+      const signals = queue.filter((e): e is Signal => e.k === "voice1" && participants().has(e.to));
       return JSON.stringify({
-        state: voice.snapshot(),
-        events: outbound.splice(0).filter(e => e.k === "chat1" || positions.has(e.to)),
-        direct: routed.splice(0).filter(e => eligible(e.to, e.channel, e.scope)),
+        state: { ...voice.snapshot(), channel: partyVoice ? "party" : "proximity" },
+        events: queue.filter(e => e.k === "chat1"),
+        direct: [...routed.splice(0).filter(e => eligible(e.to, e.channel, e.scope)),
+          ...signals.map(e => partyVoice ? {...e, party} : e)],
         messages: lines.splice(0).filter(line => chat.has(line.from) &&
           (line.channel ? eligible(line.from, line.channel, line.scope!) : positions.has(line.from))),
       });

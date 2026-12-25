@@ -145,6 +145,20 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
   v.leave();
   assert.equal(stops, 2);
   assert.equal(closes, 3);
+  Object.assign(host, { featurePolicy: { allowsFeature: () => false } });
+  await v.join();
+  assert.equal(v.snapshot().status, "policy-blocked");
+  assert.equal(requests, 3);
+  Object.assign(host, { featurePolicy: undefined });
+  await v.join();
+  (track as typeof track & { onmute(): void }).onmute();
+  assert.equal(v.snapshot().status, "interrupted");
+  assert.equal(stops, 3);
+  for (const [name, expected] of [["NotFoundError","no-input"],["NotReadableError","device-busy"]]) {
+    globals.navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("input",name); };
+    await v.join();
+    assert.equal(v.snapshot().status, expected);
+  }
 });
 
 test("no credentials, TURN or arbitrary URLs accepted as optional STUN", () => {

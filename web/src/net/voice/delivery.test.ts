@@ -31,3 +31,16 @@ test("authenticated handles determine sender and destination, permission and quo
   b.world = "w"; b.expires = 99; assert.ok(!send(team));
   assert.equal(sent.length,3);
 });
+
+test("party voice may cross zones only for the same current party", () => {
+  let party = "team";
+  const host: Authority<string> = {
+    resolve: cid => ({cid,world:"w",party:cid==="a"?"team":party,expires:100,positionAt:1,
+      position:{x:0,y:0,z:0,zone:cid}}),
+    lookup: (_,cid)=>cid, permitted:()=>true, consume:()=>true, unicast:()=>{},
+  };
+  const raw = JSON.stringify({ k:"voice1",op:"hello",id:"f".repeat(32),to:"b",party:"team" });
+  assert.ok(deliver(host,"a",raw,2));
+  party = "other";
+  assert.ok(!deliver(host,"a",raw,2));
+});

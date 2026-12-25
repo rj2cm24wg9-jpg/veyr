@@ -19,7 +19,7 @@ export function spatial(a: Listener, b: Position) {
 }
 
 export type Signal = {
-  k: "voice1"; to: string; id: string; op: "hello" | "offer" | "answer" | "bye"; sdp?: string;
+  k: "voice1"; party?: string; to: string; id: string; op: "hello" | "offer" | "answer" | "bye"; sdp?: string;
 };
 
 // Caller must additionally check Bundle.c against Room.live and explicit peer consent.
@@ -36,7 +36,7 @@ export function valid(e: unknown, self: string): e is Signal {
 }
 
 // Structural ports. Neither engine nor browser types cross this boundary.
-export type Status = "off" | "requesting" | "ready" | "unsupported" | "denied" | "unavailable" | "interrupted";
+export type Status = "policy-blocked" | "no-input" | "device-busy" | "off" | "requesting" | "ready" | "unsupported" | "denied" | "unavailable" | "interrupted";
 export interface Transport {
   readonly cid: string;
   readonly status: "connecting" | "connected" | "closed";

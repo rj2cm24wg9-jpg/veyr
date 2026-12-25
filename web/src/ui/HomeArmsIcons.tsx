@@ -1,9 +1,12 @@
+import { homeArmsIconLabel } from "./homeArmsIconLabel";
+
 const line = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round", strokeLinecap: "round" } as const;
 
 /** The Hearthforged Blade for the bag, the hotbar and the craft list: hammered copper over a coal-black heart. */
 export function HearthforgedArt() {
   return (
     <g {...line}>
+      <title>{homeArmsIconLabel("hearthforged")}</title>
       <path d="M15 33 L8 40" strokeWidth={7} />
       <path d="M15 33 L8 40" stroke="#8a5f3c" strokeWidth={4} />
       <circle cx={7} cy={41} r={3.2} fill="#c0714a" />
@@ -21,6 +24,7 @@ export function HearthforgedArt() {
 export function RivetedAxeArt() {
   return (
     <g {...line}>
+      <title>{homeArmsIconLabel("riveted")}</title>
       <path d="M32 16 L8 40" strokeWidth={7} />
       <path d="M32 16 L8 40" stroke="#94693f" strokeWidth={4.2} />
       <path d="M20 28 L12.6 35.4" stroke="#65402f" strokeWidth={4.6} strokeLinecap="butt" />
@@ -41,6 +45,7 @@ export function RivetedAxeArt() {
 export function EmberTipArt() {
   return (
     <g {...line}>
+      <title>{homeArmsIconLabel("ember")}</title>
       <path d="M27 21 L5 43" strokeWidth={5.6} />
       <path d="M27 21 L5 43" stroke="#94693f" strokeWidth={3} />
       <path d="M27 21 L18 30" stroke="#443a36" strokeWidth={3.2} strokeLinecap="butt" />

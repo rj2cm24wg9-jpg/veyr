@@ -354,26 +354,36 @@ func _every_screen_by_controller() -> void:
 	var m := await _start()
 	await press(JOY_BUTTON_START)
 	var names: Array = MenuFocus.buttons(m.hud._list).map(func(b: Button) -> String: return b.text)
-	same(names, ["Return to Hearthfen", "Save", "Options", "Controls", "Play together", "Begin again"], "the pause menu")
-	for leads: Array in [[2, "options"], [3, "controls"], [4, "together"], [5, "again"]]:
+	same(names, ["Return to Hearthfen", "Save", "Options", "Controls", "Play together", "Credits", "Begin again"], "the pause menu")
+	for leads: Array in [[2, "options"], [3, "controls"], [4, "together"], [5, "credits"], [6, "again"]]:
 		for i: int in leads[0]:
 			await press(JOY_BUTTON_DPAD_DOWN)
 		await press(JOY_BUTTON_A)
 		same(m.hud.screen, leads[1], "A opens it")
-		ok(m.hud.screen == "controls" or lit() != null, "with a row lit")
+		ok(m.hud.screen in ["controls", "credits"] or lit() != null, "with a row lit")
 		await press(JOY_BUTTON_B)
 		same([m.hud.screen, (lit() as Button).text], ["pause", names[leads[0]]], "B comes back to its row")
 		while lit() != MenuFocus.buttons(m.hud._list)[0]:
 			await press(JOY_BUTTON_DPAD_UP)
-	# the controls have nothing to choose, so the D-pad reads on
-	m.hud.open("controls")
-	await frames(3)
-	ok(lit() == null, "no row in the controls")
-	_hold(JOY_BUTTON_DPAD_DOWN, true)
-	await frames(60)
-	_hold(JOY_BUTTON_DPAD_DOWN, false)
-	var bar := m.hud._scroll.get_v_scroll_bar()
-	ok(m.hud._scroll.scroll_vertical > 0 or bar.max_value <= bar.page, "the D-pad scrolls", m.hud._scroll.scroll_vertical)
+	# the controls and the credits have nothing to choose, so the D-pad reads on
+	for which: String in ["controls", "credits"]:
+		m.hud.open(which)
+		await frames(3)
+		ok(lit() == null, "no row in the " + which)
+		_hold(JOY_BUTTON_DPAD_DOWN, true)
+		await frames(60)
+		_hold(JOY_BUTTON_DPAD_DOWN, false)
+		await frames(2)
+		var bar := m.hud._scroll.get_v_scroll_bar()
+		ok(m.hud._scroll.scroll_vertical > 0 or bar.max_value <= bar.page, "the D-pad scrolls the " + which, m.hud._scroll.scroll_vertical)
+	# a CC BY model is credited in the game itself: its name, its maker, its licence, and that it was changed
+	var words := "\n".join(m.hud._list.get_children().map(func(l: Label) -> String: return l.text))
+	for r: Dictionary in GameData.rows("models"):
+		for part: Dictionary in Models._parts(r):
+			for told: String in [part.name, part.maker, Models.LICENCES[part.licence]]:
+				ok(told in words, "the credits name " + told)
+	for told: String in ["Kenney", "cynicmusic", "Juan Linietsky", "ENet", "Lee Salzman", "Permission is hereby granted"]:
+		ok(told in words, "the credits name " + told)
 	await press(JOY_BUTTON_START)
 	same(m.hud.screen, "", "Menu leaves from any depth")
 	# starting over asks first, and the safe answer is the one lit
@@ -599,7 +609,7 @@ func _reads_from_a_sofa() -> void:
 				middle = Rect2(view.size * Vector2(0.35, 0.35), view.size * Vector2(0.3, 0.15))
 			for a: String in parts:
 				ok(not middle.intersects((parts[a] as Control).get_global_rect()), "%s: %s leaves the middle free" % [what, a], (parts[a] as Control).get_global_rect())
-			for which: String in ["", "pause", "options", "controls", "again", "bag", "craft", "board", "journal"]:
+			for which: String in ["", "pause", "options", "controls", "credits", "again", "bag", "craft", "board", "journal"]:
 				m.show_screen(which)
 				await frames(2)
 				var seen: Array[Control] = []

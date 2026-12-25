@@ -141,7 +141,7 @@ of rock, took at most 17 ms on a 2.3 GHz server core with no GPU. If that hitche
    off the ground, or a picture over 2048 pixels or not compressed for the graphics card. An import with no window leaves
    pictures uncompressed: set `compress/mode=2` in each picture's `.import` file (and `compress/normal_map=1` for a normal
    map), and import again. A file with many shapes has the kind `set`; shapes from several makers go in `parts`. `Models.credits()`
-   gives the lines for a credits page; until there is one, `Models.thanks()` shows them, shortened, under Controls. `tools/models/gather.py`, `tools/people` and `tools/places` are worked examples of step 2.
+   gives the lines for the Credits page in the menu. `tools/models/gather.py`, `tools/people` and `tools/places` are worked examples of step 2.
 6. The files the web game ships are meshopt or KTX2 compressed for browsers. Start from the Blender source or the original
    `.glb`, not from those.
 

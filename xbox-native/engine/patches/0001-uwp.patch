@@ -1,16 +1,8 @@
 diff --git a/drivers/d3d12/rendering_context_driver_d3d12.cpp b/drivers/d3d12/rendering_context_driver_d3d12.cpp
-index 93234d4..8ac9e51 100644
+index 93234d4..3d9da28 100644
 --- a/drivers/d3d12/rendering_context_driver_d3d12.cpp
 +++ b/drivers/d3d12/rendering_context_driver_d3d12.cpp
-@@ -32,6 +32,7 @@
- 
- #include "core/config/engine.h"
- #include "core/config/project_settings.h"
-+#include "core/os/os.h"
- #include "core/string/ustring.h"
- #include "core/templates/local_vector.h"
- 
-@@ -75,12 +76,14 @@ RenderingContextDriverD3D12::~RenderingContextDriverD3D12() {
+@@ -75,12 +75,14 @@ RenderingContextDriverD3D12::~RenderingContextDriverD3D12() {
  	device_factory.Reset();
  	dxgi_factory.Reset();
  
@@ -25,7 +17,7 @@ index 93234d4..8ac9e51 100644
  #ifdef DCOMP_ENABLED
  	if (lib_dcomp) {
  		FreeLibrary(lib_dcomp);
-@@ -89,6 +92,16 @@ RenderingContextDriverD3D12::~RenderingContextDriverD3D12() {
+@@ -89,6 +91,16 @@ RenderingContextDriverD3D12::~RenderingContextDriverD3D12() {
  }
  
  Error RenderingContextDriverD3D12::_init_device_factory() {
@@ -42,7 +34,7 @@ index 93234d4..8ac9e51 100644
  	uint32_t agility_sdk_version = GLOBAL_GET("rendering/rendering_device/d3d12/agility_sdk_version");
  	String agility_sdk_path = String(".\\") + Engine::get_singleton()->get_architecture_name();
  
-@@ -119,6 +132,7 @@ Error RenderingContextDriverD3D12::_init_device_factory() {
+@@ -119,6 +131,7 @@ Error RenderingContextDriverD3D12::_init_device_factory() {
  		// If both calls failed, device factory is going to be nullptr, and D3D12CreateDevice is going to be used as fallback.
  	}
  	return OK;
@@ -50,22 +42,7 @@ index 93234d4..8ac9e51 100644
  }
  
  Error RenderingContextDriverD3D12::_initialize_debug_layers() {
-@@ -136,6 +150,14 @@ Error RenderingContextDriverD3D12::_initialize_debug_layers() {
- 
- 	ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_QUERY_FAILED);
- 	debug_controller->EnableDebugLayer();
-+#ifdef UWP_ENABLED
-+	// Also what the shaders read and write. Many times slower.
-+	ComPtr<ID3D12Debug1> debug_controller_1;
-+	if (OS::get_singleton()->get_cmdline_args().find("--check-shader-access") && SUCCEEDED(debug_controller.As(&debug_controller_1))) {
-+		debug_controller_1->SetEnableGPUBasedValidation(TRUE);
-+		print_line("Direct3D 12: checking what the shaders read and write.");
-+	}
-+#endif
- 	return OK;
- }
- 
-@@ -157,7 +179,9 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
+@@ -157,7 +170,9 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
  	Error err = _create_dxgi_factory();
  	ERR_FAIL_COND_V(err != OK, err);
  
@@ -75,7 +52,7 @@ index 93234d4..8ac9e51 100644
  
  	// Enumerate all possible adapters.
  	LocalVector<IDXGIAdapter1 *> adapters;
-@@ -194,6 +218,7 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
+@@ -194,6 +209,7 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
  		adapters[i]->Release();
  	}
  
@@ -83,7 +60,7 @@ index 93234d4..8ac9e51 100644
  	ComPtr<IDXGIFactory5> factory_5;
  	dxgi_factory.As(&factory_5);
  	if (factory_5 != nullptr) {
-@@ -206,6 +231,7 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
+@@ -206,6 +222,7 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
  			ERR_PRINT("CheckFeatureSupport failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
  		}
  	}
@@ -91,7 +68,7 @@ index 93234d4..8ac9e51 100644
  
  	return OK;
  }
-@@ -254,7 +280,11 @@ void RenderingContextDriverD3D12::driver_free(RenderingDeviceDriver *p_driver) {
+@@ -254,7 +271,11 @@ void RenderingContextDriverD3D12::driver_free(RenderingDeviceDriver *p_driver) {
  RenderingContextDriver::SurfaceID RenderingContextDriverD3D12::surface_create(const void *p_platform_data) {
  	const WindowPlatformData *wpd = (const WindowPlatformData *)(p_platform_data);
  	Surface *surface = memnew(Surface);
@@ -139,7 +116,7 @@ index 3892a1b..65352ad 100644
  		uint32_t height = 0;
  		DisplayServerEnums::VSyncMode vsync_mode = DisplayServerEnums::VSYNC_ENABLED;
 diff --git a/drivers/d3d12/rendering_device_driver_d3d12.cpp b/drivers/d3d12/rendering_device_driver_d3d12.cpp
-index db01f0b..cd1e952 100644
+index db01f0b..2bbdb6a 100644
 --- a/drivers/d3d12/rendering_device_driver_d3d12.cpp
 +++ b/drivers/d3d12/rendering_device_driver_d3d12.cpp
 @@ -36,6 +36,15 @@
@@ -209,23 +186,24 @@ index db01f0b..cd1e952 100644
  	} else if (p_cmd_queue_family_bits.has_flag(COMMAND_QUEUE_FAMILY_COMPUTE_BIT)) {
  		return CommandQueueFamilyID(D3D12_COMMAND_LIST_TYPE_COMPUTE + 1);
  	} else if (p_cmd_queue_family_bits.has_flag(COMMAND_QUEUE_FAMILY_TRANSFER_BIT)) {
-@@ -2622,7 +2645,15 @@ RDD::CommandQueueID RenderingDeviceDriverD3D12::command_queue_create(CommandQueu
+@@ -2620,10 +2643,16 @@ RDD::CommandQueueFamilyID RenderingDeviceDriverD3D12::command_queue_family_get(B
+ 
+ RDD::CommandQueueID RenderingDeviceDriverD3D12::command_queue_create(CommandQueueFamilyID p_cmd_queue_family, bool p_identify_as_main_queue) {
  	ComPtr<ID3D12CommandQueue> d3d_queue;
- 	D3D12_COMMAND_QUEUE_DESC queue_desc = {};
- 	queue_desc.Type = (D3D12_COMMAND_LIST_TYPE)(p_cmd_queue_family.id - 1);
 +#ifdef UWP_ENABLED
 +	// One queue for everything, also for what fills the card's memory. So do the programs that are known to run in an app on a console;
 +	// a queue of another kind has cost one of them the graphics card there.
-+	HRESULT res = only_queue ? S_OK : device->CreateCommandQueue(&queue_desc, IID_PPV_ARGS(only_queue.GetAddressOf()));
-+	d3d_queue = only_queue;
++	d3d_queue = only_queue; // From _get_device_limits().
 +#else
+ 	D3D12_COMMAND_QUEUE_DESC queue_desc = {};
+ 	queue_desc.Type = (D3D12_COMMAND_LIST_TYPE)(p_cmd_queue_family.id - 1);
  	HRESULT res = device->CreateCommandQueue(&queue_desc, IID_PPV_ARGS(d3d_queue.GetAddressOf()));
-+#endif
-+	CHECK_CARD("making a queue");
  	ERR_FAIL_COND_V(!SUCCEEDED(res), CommandQueueID());
++#endif
  
  	if (p_identify_as_main_queue && D3D12Hooks::get_singleton() != nullptr) {
-@@ -2631,6 +2662,9 @@ RDD::CommandQueueID RenderingDeviceDriverD3D12::command_queue_create(CommandQueu
+ 		D3D12Hooks::get_singleton()->set_command_queue(d3d_queue.Get());
+@@ -2631,6 +2660,9 @@ RDD::CommandQueueID RenderingDeviceDriverD3D12::command_queue_create(CommandQueu
  
  	CommandQueueInfo *command_queue = memnew(CommandQueueInfo);
  	command_queue->d3d_queue = d3d_queue;
@@ -235,7 +213,7 @@ index db01f0b..cd1e952 100644
  	return CommandQueueID(command_queue);
  }
  
-@@ -2650,6 +2684,7 @@ Error RenderingDeviceDriverD3D12::command_queue_execute_and_present(CommandQueue
+@@ -2650,6 +2682,7 @@ Error RenderingDeviceDriverD3D12::command_queue_execute_and_present(CommandQueue
  		}
  
  		command_queue->d3d_queue->ExecuteCommandLists(command_lists.size(), command_lists.ptr());
@@ -243,7 +221,7 @@ index db01f0b..cd1e952 100644
  
  		for (uint32_t i = 0; i < p_cmd_semaphores.size(); i++) {
  			SemaphoreInfo *semaphore = (SemaphoreInfo *)(p_cmd_semaphores[i].id);
-@@ -2672,6 +2707,7 @@ Error RenderingDeviceDriverD3D12::command_queue_execute_and_present(CommandQueue
+@@ -2672,6 +2705,7 @@ Error RenderingDeviceDriverD3D12::command_queue_execute_and_present(CommandQueue
  		if (!SUCCEEDED(res)) {
  			print_verbose(vformat("D3D12: Presenting swapchain failed with error 0x%08ux.", (uint64_t)res));
  			any_present_failed = true;
@@ -251,7 +229,7 @@ index db01f0b..cd1e952 100644
  		}
  	}
  
-@@ -2812,6 +2848,9 @@ void RenderingDeviceDriverD3D12::command_buffer_end(CommandBufferID p_cmd_buffer
+@@ -2812,6 +2846,9 @@ void RenderingDeviceDriverD3D12::command_buffer_end(CommandBufferID p_cmd_buffer
  	CommandBufferInfo *cmd_buf_info = (CommandBufferInfo *)p_cmd_buffer.id;
  	HRESULT res = cmd_buf_info->cmd_list->Close();
  
@@ -261,7 +239,7 @@ index db01f0b..cd1e952 100644
  	ERR_FAIL_COND_MSG(!SUCCEEDED(res), "Close failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
  	cmd_buf_info->graphics_pso = nullptr;
  	cmd_buf_info->graphics_root_signature_crc = 0;
-@@ -2962,6 +3001,7 @@ Error RenderingDeviceDriverD3D12::swap_chain_resize(CommandQueueID p_cmd_queue,
+@@ -2962,6 +2999,7 @@ Error RenderingDeviceDriverD3D12::swap_chain_resize(CommandQueueID p_cmd_queue,
  	if (swap_chain->d3d_swap_chain != nullptr) {
  		_swap_chain_release_buffers(swap_chain);
  		res = swap_chain->d3d_swap_chain->ResizeBuffers(p_desired_framebuffer_count, surface->width, surface->height, DXGI_FORMAT_UNKNOWN, creation_flags);
@@ -269,7 +247,7 @@ index db01f0b..cd1e952 100644
  		ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_UNAVAILABLE);
  	} else {
  		DEV_ASSERT(swap_chain->render_pass.id == 0);
-@@ -2994,19 +3034,28 @@ Error RenderingDeviceDriverD3D12::swap_chain_resize(CommandQueueID p_cmd_queue,
+@@ -2994,19 +3032,28 @@ Error RenderingDeviceDriverD3D12::swap_chain_resize(CommandQueueID p_cmd_queue,
  				has_comp_alpha[(uint64_t)p_cmd_queue.id] = false;
  				create_for_composition = false;
  
@@ -299,7 +277,7 @@ index db01f0b..cd1e952 100644
  	}
  
  	if (swap_chain->color_space != new_color_space) {
-@@ -3502,6 +3551,10 @@ RDD::ShaderID RenderingDeviceDriverD3D12::shader_create_from_container(const Ref
+@@ -3502,6 +3549,10 @@ RDD::ShaderID RenderingDeviceDriverD3D12::shader_create_from_container(const Ref
  
  	ComPtr<ID3D12RootSignature> root_signature;
  	res = device->CreateRootSignature(0, shader_refl_d3d12.root_signature_bytes.ptr(), shader_refl_d3d12.root_signature_bytes.size(), IID_PPV_ARGS(shader_info_in.root_signature.GetAddressOf()));
@@ -310,16 +288,16 @@ index db01f0b..cd1e952 100644
  	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ShaderID(), "CreateRootSignature failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
  
  	shader_info_in.root_signature_desc = shader_info_in.root_signature_deserializer->GetRootSignatureDesc();
-@@ -4446,6 +4499,8 @@ void RenderingDeviceDriverD3D12::command_bind_push_constants(CommandBufferID p_c
+@@ -4446,6 +4497,8 @@ void RenderingDeviceDriverD3D12::command_bind_push_constants(CommandBufferID p_c
  // ----- CACHE -----
  
  bool RenderingDeviceDriverD3D12::pipeline_cache_create(const Vector<uint8_t> &p_data) {
 +	// Leave it so for the console: in an app its driver takes the graphics card away as soon as somebody calls CreatePipelineLibrary
-+	// or GetCachedBlob, and the next call to fail is a shader's CreateRootSignature.
++	// or GetCachedBlob. Every texture, buffer and root signature after that fails with 0x887a0005.
  	return false;
  }
  
-@@ -5589,6 +5644,7 @@ RDD::PipelineID RenderingDeviceDriverD3D12::render_pipeline_create(
+@@ -5589,6 +5642,7 @@ RDD::PipelineID RenderingDeviceDriverD3D12::render_pipeline_create(
  		D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = pipeline_desc.GraphicsDescV0();
  		res = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(pso.GetAddressOf()));
  	}
@@ -327,7 +305,7 @@ index db01f0b..cd1e952 100644
  	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), PipelineID(), "Create(Graphics)PipelineState failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
  
  	PipelineInfo *pipeline_info = memnew(PipelineInfo);
-@@ -5732,6 +5788,7 @@ RDD::PipelineID RenderingDeviceDriverD3D12::compute_pipeline_create(ShaderID p_s
+@@ -5732,6 +5786,7 @@ RDD::PipelineID RenderingDeviceDriverD3D12::compute_pipeline_create(ShaderID p_s
  		D3D12_COMPUTE_PIPELINE_STATE_DESC desc = pipeline_desc.ComputeDescV0();
  		res = device->CreateComputePipelineState(&desc, IID_PPV_ARGS(pso.GetAddressOf()));
  	}
@@ -335,7 +313,7 @@ index db01f0b..cd1e952 100644
  	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), PipelineID(), "Create(Compute)PipelineState failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
  
  	PipelineInfo *pipeline_info = memnew(PipelineInfo);
-@@ -5859,7 +5916,10 @@ void RenderingDeviceDriverD3D12::timestamp_query_pool_get_results(QueryPoolID p_
+@@ -5859,7 +5914,10 @@ void RenderingDeviceDriverD3D12::timestamp_query_pool_get_results(QueryPoolID p_
  	ID3D12Resource *results_buffer = tqp_info->results_buffer_allocation->GetResource();
  
  	void *results_buffer_data = nullptr;
@@ -347,7 +325,7 @@ index db01f0b..cd1e952 100644
  	memcpy(r_results, results_buffer_data, sizeof(uint64_t) * p_query_count);
  	results_buffer->Unmap(0, &VOID_RANGE);
  }
-@@ -6208,6 +6268,9 @@ RenderingDeviceDriverD3D12::~RenderingDeviceDriverD3D12() {
+@@ -6208,6 +6266,9 @@ RenderingDeviceDriverD3D12::~RenderingDeviceDriverD3D12() {
  }
  
  bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
@@ -357,7 +335,7 @@ index db01f0b..cd1e952 100644
  	HKEY hkey = nullptr;
  	LSTATUS result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock", 0, KEY_READ, &hkey);
  	if (result != ERROR_SUCCESS) {
-@@ -6224,6 +6287,7 @@ bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
+@@ -6224,6 +6285,7 @@ bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
  	}
  
  	return (value != 0);
@@ -365,7 +343,7 @@ index db01f0b..cd1e952 100644
  }
  
  Error RenderingDeviceDriverD3D12::_initialize_device() {
-@@ -6260,6 +6324,11 @@ Error RenderingDeviceDriverD3D12::_initialize_device() {
+@@ -6260,6 +6322,11 @@ Error RenderingDeviceDriverD3D12::_initialize_device() {
  		adapter = desired_adapter;
  	}
  
@@ -377,7 +355,7 @@ index db01f0b..cd1e952 100644
  	ID3D12DeviceFactory *device_factory = context_driver->device_factory_get();
  	if (device_factory != nullptr) {
  		res = device_factory->CreateDevice(adapter.Get(), requested_feature_level, IID_PPV_ARGS(device.GetAddressOf()));
-@@ -6410,7 +6479,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
+@@ -6410,7 +6477,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
  	D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
  	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));
  	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ERR_UNAVAILABLE, "CheckFeatureSupport failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
@@ -393,7 +371,7 @@ index db01f0b..cd1e952 100644
  
  	D3D12_FEATURE_DATA_D3D12_OPTIONS1 options1 = {};
  	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, &options1, sizeof(options1));
-@@ -6463,7 +6540,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
+@@ -6463,7 +6538,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
  	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS12, &options12, sizeof(options12));
  	if (SUCCEEDED(res)) {
  		format_capabilities.relaxed_casting_supported = options12.RelaxedFormatCastingSupported;
@@ -410,7 +388,23 @@ index db01f0b..cd1e952 100644
  	}
  
  	D3D12_FEATURE_DATA_D3D12_OPTIONS19 options19 = {};
-@@ -6683,17 +6768,20 @@ Error RenderingDeviceDriverD3D12::initialize(uint32_t p_device_index, uint32_t p
+@@ -6538,10 +6621,15 @@ Error RenderingDeviceDriverD3D12::_get_device_limits() {
+ 	}
+ 
+ 	// Retrieving the timestamp frequency requires creating a command queue that will be discarded immediately.
++#ifdef UWP_ENABLED
++	ComPtr<ID3D12CommandQueue> &unused_command_queue = only_queue; // Not here: see command_queue_create().
++#else
+ 	ComPtr<ID3D12CommandQueue> unused_command_queue;
++#endif
+ 	D3D12_COMMAND_QUEUE_DESC queue_desc = {};
+ 	queue_desc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+ 	res = device->CreateCommandQueue(&queue_desc, IID_PPV_ARGS(unused_command_queue.GetAddressOf()));
++	CHECK_CARD("making its queue");
+ 	ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_CANT_CREATE);
+ 
+ 	res = unused_command_queue->GetTimestampFrequency(&device_limits.timestamp_frequency);
+@@ -6683,17 +6771,20 @@ Error RenderingDeviceDriverD3D12::initialize(uint32_t p_device_index, uint32_t p
  
  	err = _check_capabilities();
  	ERR_FAIL_COND_V(err != OK, ERR_CANT_CREATE);
@@ -538,6 +532,21 @@ index cd21046..f2ac05b 100644
  env.Append(CPPDEFINES=["XAUDIO2_ENABLED"])
 -env.Append(LINKFLAGS=["xaudio2_8.lib"])
 +env.Append(LINKFLAGS=["xaudio2.lib" if env["platform"] == "uwp" else "xaudio2_8.lib"])
+diff --git a/drivers/xaudio2/audio_driver_xaudio2.cpp b/drivers/xaudio2/audio_driver_xaudio2.cpp
+index c74f098..423d4b3 100644
+--- a/drivers/xaudio2/audio_driver_xaudio2.cpp
++++ b/drivers/xaudio2/audio_driver_xaudio2.cpp
+@@ -169,7 +169,9 @@ void AudioDriverXAudio2::finish() {
+ 		}
+ 	}
+ 
+-	mastering_voice->DestroyVoice();
++	if (mastering_voice) { // There is none without a sound output, and this is called all the same.
++		mastering_voice->DestroyVoice();
++	}
+ }
+ 
+ AudioDriverXAudio2::AudioDriverXAudio2() {
 diff --git a/main/main.cpp b/main/main.cpp
 index a1352e6..e4ee48c 100644
 --- a/main/main.cpp

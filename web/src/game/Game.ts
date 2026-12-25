@@ -10119,14 +10119,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** become someone else for a picture, and who is drawn now ("" while they load) */
     become: (l: Look) => { look = l; buildPlayer(); },
     person: () => { const s = playerSkin as Dressed | null; return s?.who ? `${s.who} ${s.code}${s.light ? " light" : ""}` : ""; },
-    /** Stands another player's avatar beside this one, to look at without a second client. */
+    /** Stands another player's avatar beside this one, to look at without a second client. What it returns sends them away. */
     ghost: (lk: Look, ar: string, w: string, a: HumanAction = "none", sh = 1, turn = Math.PI) => {
       const r = new RemotePlayer("ghost", "ghost", "Ghost", lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay, lk);
       const x = P.x + Math.sin(P.yaw) * 2;
       const z = P.z + Math.cos(P.yaw) * 2;
-      let last = performance.now();
+      let last = performance.now(), gone = false;
       const tick = () => {
-        if (!playerRig) return r.remove();
+        if (gone || !playerRig) return r.remove();
         const now = performance.now();
         r.apply({ x, z, y: groundAt(x, z), yw: P.yaw + turn, a, at: 0.5, du: 1e6, ac: 1, mv: 0, sp: 0, b: 0, d: 0, zn: P.zone, hp: 100, mh: 100, w, sh, ar }, now);
         r.update((now - last) / 1000, now + 500, env.time, P.zone);
@@ -10134,6 +10134,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         requestAnimationFrame(tick);
       };
       tick();
+      return () => { gone = true; };
     },
     give: async (id: string, n: number) => {
       items = addItem(items, id, n, uid);

@@ -300,6 +300,24 @@ test("a staff and a spear stand on the ground beside whoever stands, are carried
   }
 });
 
+test("a staff whose model is still on its way is waited for, and then carried like any other", () => {
+  const { step, rig, joint } = person("corin"), held = new THREE.Group(), with_ = { two: secondHold("staff", false), style: styleOf("staff"), armed: true }, socket = rig.sockets.gripR;
+  socket.add(held);
+  for (let i = 0; i < 30; i++) step(with_);
+  for (let i = 0; i < 30; i++) step({ ...with_, action: "light1", at: i / 30 });
+  assert.ok([...socket.position.toArray(), ...joint("RightHand").toArray()].every(Number.isFinite), `lost: ${socket.position.toArray()}`);
+  const model = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2, 0.04).translate(0, 0.7, 0));
+  held.add(model);
+  for (let i = 0; i < 90; i++) step(with_);
+  assert.ok(Math.abs(model.localToWorld(new THREE.Vector3(0, -0.3, 0)).y) < 0.03, "its foot stands on the ground");
+  // and a sword after it is held where swords are
+  held.clear();
+  held.add(new THREE.Mesh(new THREE.BoxGeometry(0.04, 1, 0.04).translate(0, 0.4, 0)));
+  const at = socket.position.clone();
+  for (let i = 0; i < 90; i++) step({ armed: true });
+  assert.ok(socket.position.distanceTo(at) > 0.3 && socket.position.length() < 0.2, `the hilt is ${socket.position.length().toFixed(2)} from the wrist`);
+});
+
 test("everything hung on the rig is given back", () => {
   const p = person("isolde", { blade: true, shield: true }), before = p.rig.bones.foreL.children.length;
   p.step({ block: true });

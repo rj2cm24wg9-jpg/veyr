@@ -727,15 +727,16 @@ export class PersonSkin {
 
   /** A staff or a spear goes upright beside its bearer, its foot on the ground while they stand, and level at their side when they run. */
   private stave(k: number, walk: number, run: number, sw: number) {
-    const long = this.pose!.style === "staff" || this.pose!.style === "spear", grip = this.grips[1], held = grip?.socket.children.find((c) => c.visible) ?? null;
+    const long = this.pose!.style === "staff" || this.pose!.style === "spear", grip = this.grips[1], held = grip?.socket.children.find((c) => c.visible) ?? null, model = held && (held.children[0] ?? held);
     if (!held || !long) k = 0;
-    if (k > 0 && this.tool !== held!.children[0]) {
+    if (k > 0 && this.tool !== model) {
       const box = new THREE.Box3(), back = new THREE.Matrix4();
       held!.updateWorldMatrix(true, true);
       back.copy(held!.matrixWorld).invert();
       held!.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) { g.boundingBox ?? g.computeBoundingBox(); box.union(_box.copy(g.boundingBox!).applyMatrix4(_m.multiplyMatrices(back, o.matrixWorld))); } });
-      this.tool = held!.children[0];
-      this.butt = -box.min.y;
+      // its model may still be on the way
+      if (box.isEmpty()) k = 0;
+      else { this.tool = model; this.butt = -box.min.y; }
     }
     // a rider rests it on the stirrup
     const hips = this.pos[this.back[0]], high = this.ride ? hips.y + 0.1 : 1.06 * this.size, down = k * (this.ride ? 0.62 - this.butt : high - this.butt - 0.09 * walk);

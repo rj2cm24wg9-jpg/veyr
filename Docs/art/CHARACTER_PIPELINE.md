@@ -199,8 +199,13 @@ The gold circlet has no file: `engine/people-circlet.ts` lays a band round each 
 - Every person is scaled to the rig's height, so reach and hit tests are the same for all.
 - How each of the five stands on the choice screen is `STANCE` in `engine/hall.ts`; `PersonSkin.stance` takes it. In the world everybody stands the same way.
 - **Sockets stay on the rig.** `gripL` and `gripR` are moved into the fist while the person is worn. `holder("foreL")` is where a shield hangs. Things that hung on a rig bone move to an anchor at the visible joint. A hand closes when its socket holds something visible.
+- **Two hands.** `secondHold` in `play/weapons.ts` says for each family how far up the haft from the right fist the left one takes hold (below it for a greatsword, whose grip runs on to the pommel). `PersonSkin` then puts both hands on whatever the right one holds, in blows, on guard and at work, and lets it out only as far as the shorter arm reaches. A shield on the arm keeps the left hand to itself. A new long weapon needs plain haft at that height, at most 5 cm in radius: a test in `people-hands.test.ts` measures every item in the game.
+- `styleOf` in the same file names the families with moves of their own: the bow, the staff, and the spear, which thrusts. Staffs and spears are carried upright with the foot on the ground, level at a run. How long they are below the fist is read off the model.
 - First person (`people-hands.ts`) cuts its arms out of the same files. There is no second model to make.
 - Materials: `people-shade.ts` adds skin, eyes, soft hair and metal in the shade to three's own material. A new file needs nothing for it, as long as its mesh is called `body` or `hair` (a person) or is the only one (a suit).
+
+**A sword that comes as one matt picture**, blade and hilt together, looks like painted wood. `steel` on its entry in `engine/weapons01.ts` draws whatever is painted a cold grey as steel (`bareSteel` in `engine/surface.ts`).
+`light` brings the paint to the grey of worked steel, `cold` is the bluest it may be and still count: try values on the hands page below, with the blade held to the light.
 
 ## A new shield
 
@@ -252,6 +257,7 @@ A job for the stage; `flat` paints the wearer red and the suit green, which show
 ```
 
 `code` is head, chest, hands, legs, feet; `-` is an empty slot. All fields: `Cell` in `scripts/people/stage.ts` and `hands.ts`.
+The hands page is lit like the game at ten in the morning if the job says `"day":[3.1,0.35,1,1.66]`: sun, sky, reflections, exposure (`__veyr.lights()` tells them for any other hour).
 `matrix.mjs` has four sets: `full`, `light`, `single` (one piece alone) and `mixed` (121 mixtures). `1/50` is the first of 50 parts, so parts can run side by side.
 What it found last is in `PEOPLE_COMPATIBILITY.md`.
 

@@ -12,6 +12,8 @@ import { dress, fetchPerson, type Dressed } from "../../src/game/engine/people";
 import { BODY, SUITS } from "../../src/game/engine/people-cut";
 import { advanceHumanGait, strideAmp } from "../../src/game/engine/procedural-locomotion";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanPose, type Rig } from "../../src/game/engine/rig";
+import type { Family } from "../../src/game/data/items";
+import { secondHold, styleOf } from "../../src/game/play/weapons";
 
 /** What each suit section is worn over (tools/asset-pipeline/characters numbers both): the wearer's own may not show through it. */
 const B = BODY;
@@ -28,7 +30,8 @@ const OVER: Record<number, readonly number[]> = {
   41: [B.shaft, B.foot],
 };
 
-type Move = { action?: HumanAction; speed?: number; sprint?: boolean; block?: boolean; style?: "bow"; ride?: boolean; seconds: number; shots: number; held?: number };
+/** `with`: what the right hand has, where the way it is held matters */
+type Move = { action?: HumanAction; speed?: number; sprint?: boolean; block?: boolean; with?: Family; ride?: boolean; seconds: number; shots: number };
 /**
  * The moves, run at 60 steps a second from standing as the game runs them, and looked at `shots` times on the way. `seconds` is
  * how long the action lasts there; a gait is run up first and then seen over one whole double step.
@@ -48,7 +51,15 @@ export const MOVES: Record<string, Move> = {
   hurt: { action: "hurt", seconds: 0.35, shots: 2 },
   dead: { action: "dead", seconds: 1.4, shots: 3 },
   riding: { ride: true, seconds: 1, shots: 1 },
-  bow: { action: "light1", style: "bow", seconds: 0.6, shots: 3 },
+  bow: { action: "light1", with: "bow", seconds: 0.6, shots: 3 },
+  greatsword: { action: "light1", with: "greatsword", seconds: 0.5, shots: 4 },
+  overhead: { action: "heavy", with: "greatsword", seconds: 0.62, shots: 4 },
+  spear: { action: "light1", with: "spear", seconds: 0.5, shots: 3 },
+  staff: { action: "light1", with: "staff", seconds: 0.5, shots: 3 },
+  mining: { action: "heavy", with: "pick", seconds: 0.62, shots: 4 },
+  felling: { action: "gather", with: "axe", seconds: 0.7, shots: 4 },
+  "guard, two hands": { block: true, with: "greatsword", seconds: 0.6, shots: 1 },
+  "staff, standing": { with: "staff", seconds: 1, shots: 1 },
 };
 
 /**
@@ -124,7 +135,8 @@ function measured(drawn: THREE.BufferGeometry, part: Part, base: number, index: 
 async function figure(who: PersonId, code: string, light: boolean, extra: number[] = [], without: number[] = [], thin: Record<number, number> = {}) {
   const look = CAST[who], rig: Rig = buildRealisticHuman(lookToHuman(look)), { body, plan, worn } = await fetchPerson(look, code, light);
   // something in each hand, so that the fists are closed as in a fight
-  for (const grip of ["gripL", "gripR"]) rig.sockets[grip].add(new THREE.Object3D());
+  const [left, right] = ["gripL", "gripR"].map((grip) => { const held = new THREE.Object3D(); rig.sockets[grip].add(held); return held; });
+  right.add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.8, 0.03).translate(0, 0.4, 0), new THREE.MeshStandardMaterial({ color: 0x6b4423 })));
   const skin = (await dress(rig, look, code, light)) as Dressed, joints = body.frame.names, parts = new Map<string, Part>([["body", body.body], ["hair", body.hair], ...worn.map((w): [string, Part] => [w.name, w])]);
   const figure = new THREE.Scene(), suit = new THREE.Scene(), whole = new THREE.Scene(), skirts = new THREE.Scene(), made: THREE.BufferGeometry[] = [], mats: THREE.Material[] = [];
   const add = (scene: THREE.Scene, g: THREE.BufferGeometry, m: THREE.Material) => {
@@ -183,7 +195,7 @@ async function figure(who: PersonId, code: string, light: boolean, extra: number
   const free = () => { skin.dispose(); for (const g of made) g.dispose(); for (const m of mats) m.dispose(); };
   // without greaves the shin of a leg piece is hose, and the wearer's boot goes over it
   const hose = !SUITS[code[3]]?.greaves;
-  return { rig, skin, figure, suit, whole, skirts, follow, free, joints, plan, hose };
+  return { rig, skin, figure, suit, whole, skirts, follow, free, joints, plan, hose, left };
 }
 function triangles(part: Part, on: (section: number) => boolean) {
   const out: number[] = [];
@@ -262,12 +274,13 @@ async function run(job: Job, onShot?: (f: Awaited<ReturnType<typeof figure>>, mo
       t += dt;
       if (moving) phase = advanceHumanGait(phase, speed, !!m.sprint, dt);
       const pose: HumanPose = {
-        t, phase, at, move: moving ? (speed / SPEEDS.walk) * (m.sprint ? 1.45 : 1) : 0, action: moving || at < 0 ? "none" : m.action ?? "none", block: !!m.block && at >= 0, armed: true, style: m.style,
+        t, phase, at, move: moving ? (speed / SPEEDS.walk) * (m.sprint ? 1.45 : 1) : 0, action: moving || at < 0 ? "none" : m.action ?? "none", block: !!m.block && at >= 0, armed: true, ...(m.with ? { style: styleOf(m.with), two: secondHold(m.with, m.action === "gather") } : {}),
         strikeAt: m.action && /^(light|heavy)/.test(m.action) ? hitWindow(m.action, true).at : undefined, ...(others || m.ride ? {} : { plant: moving ? strideAmp(speed, !!m.sprint) : 0 }),
       };
       poseHuman(poser, pose, dt);
     };
     f.skin.ride = !!m.ride;
+    f.left.visible = !m.with || m.with === "bow";
     const shoot = (shot: number) => {
       f.skin.sync();
       f.rig.group.updateMatrixWorld(true);

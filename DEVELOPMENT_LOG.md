@@ -1,5 +1,22 @@
 # Development log
 
+## A refused texture decoder no longer leaves the traveller white (25 Dec)
+
+- Found on the live site after #271: once, after a reload, the traveller stood there as a plain white figure and the console held "Couldn't load texture blob" errors. Refusing the two files of the texture decoder (`/basis/basis_transcoder.js` and `.wasm`) on a return visit gives exactly that picture. Three keeps a decoder download that failed for as long as the loader lives, and its glTF loader then hands over models without their textures instead of failing.
+- `decoderReady()` in `engine/ktx2.ts`: every loader of compressed textures waits for its decoder, asks again three times when it is refused, and otherwise fails, so that the stand-in stays instead of a white model. The next model asks afresh.
+- `again()` in `engine/again.ts`, used by `loadGobkit()`: the traveller's body, other players' and the scenery that share this loader are asked for again over two minutes, so one bad moment does not cost a player their looks for the whole visit.
+- `public/sw.js`: a file the host refuses (status 400 and up) comes from the kept copy when there is one. The build now lists the decoder first among the files the worker keeps, and `check:bundle` fails if it is missing there.
+- Tested: `npx tsc --noEmit`; `npm test` (8,596 tests, 8,595 pass, 0 fail, 1 skipped); `npm run seed` (no diff); `check:assets`, `check:normals`, `check:bundle`; `npm run bench:validate`; `e2e/smoke.mjs`. New tests: `sw.test.ts`, `ktx2.test.ts` (three's own loader against a host that refuses) and `again.test.ts`. In a headless browser: decoder refused once, the body is painted; refused until the player had stood in the world for a while, the painted body arrived by itself 23 s after the host relented; never served, the stand-in in its tan coat. No white model in any of them.
+- Not tested: why the host refused those files on the live site is not known, so that this was the cause there is a close match, not proof. No real phone or graphics card.
+
+## Graphics overhaul, stage one, is live (25 Dec)
+
+- Pull request #271, merge commit `a544a854`, production deployment `dpl_22dkFf1EvU3kmwgyZKDpDcUhwtaR`, live since 25 Dec 02:00 UTC. To go back: `dpl_EFpVAVohH9zJQsVqrFdykbL3CEB6` (main `49b2af1a`).
+- What a player sees: five quality settings that pick themselves on a first visit and can be changed in Settings; a graded sky, height fog and near and far shadows; layered ground, dense grass that bends, new trees and forest floor; timber, plaster, thatch and stone with real surfaces, lit interiors; a creek and river with foam and depth; rain that wets the ground; a redrawn HUD and menus in one dark-medieval style, with safe areas for phones.
+- Checked on the live site: the new build is served, a new character enters the world, a hit lands on a wolf, position and bag survive a reload, an offline reload still plays. That run also found the fault above.
+- Counts (headless, so never a frame rate): Low stays inside 120 draw calls and 250,000 triangles in all six benchmark views and draws no shadows.
+- Not tested: frame rate on a real phone or graphics card. On GitHub the long browser jobs were cancelled when the pull request was merged, so they did not finish there; "location notice and map" is red for a reason older than this work (it expects an overlap that neither layout has).
+
 ## Combat flag accepted: daggers (18 Dec)
 
 - `cb09` (CB-09) joins `ACCEPTED` in `web/src/ui/flags.ts`: daggers use their own quick moveset (`systems/combat/dagger.ts`), step instead of rolling (quickstep: 0.34 s, 0.24 s invulnerable, 0.6× stamina), and a backstab on an unaware foe hits ×2 instead of the ×1.25 opening. A stored `veyrmarch.ff.cb09` = "0" brings back the old shared chain on a device.

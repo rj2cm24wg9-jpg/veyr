@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { decoderReady } from "../engine/ktx2.ts";
 
 /**
  * The photographed ground's two texture arrays, and when they are used. Nothing is fetched on Low, the download starts once
@@ -27,7 +28,7 @@ const frame = () => new Promise<void>((done) => (typeof document !== "undefined"
 
 async function fetchSet(level: number, renderer: THREE.WebGLRenderer): Promise<THREE.Texture[]> {
   const { KTX2Loader } = await import("three/examples/jsm/loaders/KTX2Loader.js");
-  const base = import.meta.env.BASE_URL, loader = new KTX2Loader().setTranscoderPath(`${base}basis/`).setWorkerLimit(2).detectSupport(renderer);
+  const base = import.meta.env.BASE_URL, loader = await decoderReady(new KTX2Loader().setTranscoderPath(`${base}basis/`).setWorkerLimit(2).detectSupport(renderer));
   try {
     const got = await Promise.allSettled(GROUND_FILES[level].map((file) => loader.loadAsync(`${base}textures/shared_ground_layers_${file}.ktx2`)));
     const maps = got.flatMap((g) => (g.status === "fulfilled" ? [g.value as THREE.Texture] : []));

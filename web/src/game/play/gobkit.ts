@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { ModelTemplate } from "../engine/models";
+import { lightByTheWorld } from "../look/selflit.ts";
 
 /**
  * Artwork handover, mobs: the nine Gobkit bodies (CC0). Rigged, with their own clips (Idle, Walk, Run, Attack, Hit, Death,
@@ -67,6 +68,7 @@ export function loadGobkit(url: string): Promise<ModelTemplate> {
   const p = shared()
     .loadAsync(url)
     .then((g) => {
+      lightByTheWorld(g.scene);
       g.scene.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;

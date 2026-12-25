@@ -1,0 +1,14 @@
+config_version=5
+
+[application]
+config/name="Hearthfen Quarry"
+run/main_scene="res://hearthfen.tscn"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.62, 0.37, 0.33, 1)

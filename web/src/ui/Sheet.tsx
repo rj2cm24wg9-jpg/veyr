@@ -152,7 +152,7 @@ export function Sheet() {
           </div>
           <div className="vm-row">
             {ITEMS.map((id, i) => (
-              <button key={id} aria-label={ITEM_DEFS[id]?.name ?? id} className={`vm-item ${i === 0 ? "on" : ""} ${i === 1 ? "eq" : ""}`}>
+              <button key={id} aria-label={ITEM_DEFS[id]?.name ?? id} title={ITEM_DEFS[id]?.name ?? id} className={`vm-item ${i === 0 ? "on" : ""} ${i === 1 ? "eq" : ""}`}>
                 <ItemIcon id={id} />
               </button>
             ))}

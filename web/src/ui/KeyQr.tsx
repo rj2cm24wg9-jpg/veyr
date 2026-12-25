@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePlatform } from "../input/usePad";
+import { keyQrPadGuide } from "./keyQrPadGuide";
 import { usePanelFocus } from "./usePanelFocus";
 
 /**
@@ -9,6 +11,7 @@ import { usePanelFocus } from "./usePanelFocus";
 export function KeyQr({ playerKey, close }: { playerKey: string; close: () => void }) {
   const [path, setPath] = useState<{ d: string; n: number } | null>(null);
   const ref = usePanelFocus<HTMLButtonElement>();
+  const guide = keyQrPadGuide(usePlatform());
   useEffect(() => {
     let alive = true;
     void import("qrcode-generator").then(({ default: qrcode }) => {
@@ -34,12 +37,13 @@ export function KeyQr({ playerKey, close }: { playerKey: string; close: () => vo
   }, [close]);
   // over the whole screen, not inside the scrolling settings list it is opened from
   return createPortal(
-    <div className="vm-qr" role="dialog" aria-modal="true" aria-label="Carry on on your phone">
+    <div className="vm-qr" role="dialog" aria-modal="true" aria-label="Carry on on your phone" aria-describedby={guide ? "vm-qr-guide" : undefined}>
       <div className="vm-qr-card">
         <h2>Carry on on your phone</h2>
         {path ? <svg viewBox={`-4 -4 ${path.n + 8} ${path.n + 8}`} role="img" aria-label="Code to scan"><rect x={-4} y={-4} width={path.n + 8} height={path.n + 8} fill="#fff" /><path d={path.d} fill="#000" shapeRendering="crispEdges" /></svg> : <p>Drawing the code…</p>}
         <p>Point your phone's camera at this. Anyone who scans it can play as you, so do not show it on a stream.</p>
-        <button ref={ref} className="vm-mbtn primary" onClick={close}>Close</button>
+        {guide && <p id="vm-qr-guide">{guide}</p>}
+        <button ref={ref} className="vm-mbtn primary" aria-describedby={guide ? "vm-qr-guide" : undefined} onClick={close}>Close</button>
       </div>
     </div>,
     document.querySelector(".vm-root") ?? document.body,

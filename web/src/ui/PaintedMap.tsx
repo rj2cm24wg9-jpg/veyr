@@ -4,6 +4,7 @@ import { CAVE_TIERS } from "../game/data/caves";
 import { CaveSketch } from "./CaveSketch";
 import { exploredProgress, unseenCaveLabel } from "./exploredProgress";
 import { mapPoint, paintMap } from "./mapPaint";
+import { mapPinTitle } from "./mapPinTitle";
 
 type Kind = ChartMark["k"] | "me";
 const labels: Record<Kind, string> = {
@@ -106,17 +107,21 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <svg className="vm-chart-leaders" aria-hidden="true">
           {pins.filter((p) => p.ax !== p.x || p.ay !== p.y).map((p) => <line key={p.id} x1={p.ax} y1={p.ay} x2={p.x} y2={p.y} />)}
         </svg>
-        {pins.map((pin) => (
-          <button key={pin.id} type="button" className={`vm-chart-pin ${pin.k}`}
-            style={{ left: pin.x, top: pin.y, ...(pin.tier ? { "--pin-ground": CAVE_TIERS[pin.tier].color } as React.CSSProperties : null) }} aria-label={`${labels[pin.k]}: ${pin.label}`}
-            aria-pressed={selection === pin.id}
-            onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(pin.id); }}
-            onPointerLeave={() => setHover(undefined)}
-            onFocus={() => setFocus(pin.id)} onBlur={() => setFocus(undefined)}
-            onClick={() => setSelection((old) => old === pin.id ? undefined : pin.id)}>
-            <i><Seal kind={pin.k} yaw={pin.k === "me" ? me.yaw : undefined} /></i>
-          </button>
-        ))}
+        {pins.map((pin) => {
+          const title = mapPinTitle(labels[pin.k], pin.label);
+          return (
+            <button key={pin.id} type="button" className={`vm-chart-pin ${pin.k}`}
+              style={{ left: pin.x, top: pin.y, ...(pin.tier ? { "--pin-ground": CAVE_TIERS[pin.tier].color } as React.CSSProperties : null) }}
+              aria-label={title} title={title}
+              aria-pressed={selection === pin.id}
+              onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(pin.id); }}
+              onPointerLeave={() => setHover(undefined)}
+              onFocus={() => setFocus(pin.id)} onBlur={() => setFocus(undefined)}
+              onClick={() => setSelection((old) => old === pin.id ? undefined : pin.id)}>
+              <i><Seal kind={pin.k} yaw={pin.k === "me" ? me.yaw : undefined} /></i>
+            </button>
+          );
+        })}
       </div>
       <div className="vm-chart-inspect">
         {inspected ? <><b>{labels[inspected.k]}</b><span>{inspected.label}</span></>

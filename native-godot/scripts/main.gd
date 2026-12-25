@@ -37,6 +37,7 @@ func _ready() -> void:
 		player.give_starter()
 	else:
 		restore(kept)
+	world.wilds.focus = player
 	for at in world.foe_spots:
 		_spawn("goblin", at)
 	_call_boss()

@@ -5,16 +5,19 @@ extends Node3D
 
 const DIG_AT := Vector2(46, 0)
 const RING_AT := Vector2(5, 62)
-const HALF := 90.0
+const LOOKOUT_AT := Vector2(12, 150)
+const HALF := WildsShape.INNER
 const FLOOR_DEEP := 12.0
 
 var site: DigSite
+var wilds: TerrainStream
 var bell: Vector3
 var wife: Vector3
 var spawn: Vector3
 var ring: Vector3
 var digging: Vector3
 var lid: Vector3
+var lookout: Vector3
 var foe_spots: Array[Vector3] = []
 
 
@@ -41,6 +44,9 @@ func _ready() -> void:
 	_village()
 	_forest(hill, half)
 	_ring()
+	wilds = TerrainStream.new()
+	add_child(wilds)
+	_lookout()
 
 
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.
@@ -57,8 +63,10 @@ func _floor(hill: Vector3, half: Vector2) -> void:
 		var at := Vector3(r.get_center().x, -FLOOR_DEEP / 2, r.get_center().y)
 		block_view(size, at, Kit.MOSS)
 	for s: float in [-1.0, 1.0]:
-		Kit.block(self, Vector3(1, 12, HALF * 2), Vector3(s * HALF, 6, 0))
-		Kit.block(self, Vector3(HALF * 2, 12, 1), Vector3(0, 6, s * HALF))
+		# the village floor runs on into the hills; the walk ends far out in them
+		var end := WildsShape.LIMIT
+		Kit.block(self, Vector3(1, 200, end * 2), Vector3(s * end, 60, 0))
+		Kit.block(self, Vector3(end * 2, 200, 1), Vector3(0, 60, s * end))
 
 
 func block_view(size: Vector3, at: Vector3, color: Color) -> void:
@@ -154,6 +162,16 @@ func _ring() -> void:
 		Kit.put(self, Kit.box(Vector3(1.0, 1.6 + (i % 3) * 0.5, 0.7)), at + Vector3(0, 0.8, 0), Kit.STONE, Vector3(0.08, a, 0.05))
 		if i % 3 == 1:
 			Kit.lamp(self, ring + Vector3(sin(a), 0, cos(a)) * 10.8, 2.6)
+
+
+## A lit cairn in the hills past Cookie's ring, to be seen from the wood's edge and walked to.
+func _lookout() -> void:
+	lookout = GameData.from_web(LOOKOUT_AT.x, LOOKOUT_AT.y)
+	lookout.y = wilds.shape.height(lookout.x, lookout.z)
+	for i in 4:
+		Kit.put(self, Kit.box(Vector3(2.2 - i * 0.45, 0.7, 2.0 - i * 0.4)), lookout + Vector3(0, 0.25 + i * 0.65, 0), Kit.STONE, Vector3(0, i * 0.5, 0))
+	Kit.block(self, Vector3(2, 3, 2), lookout + Vector3(0, 1.5, 0))
+	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0)
 
 
 static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> Node3D:

@@ -22,6 +22,15 @@ func _ready() -> void:
 	await _take(folder, "3_tunnel", p, hill + Vector3(7.5, 0.6, 0.0), Vector3(-1, -0.05, 0.1))
 	p.set_first_person(false)
 	p.swap()
+	# out in the hills, once the land there is drawn
+	for v: Array in [["6_wilds", Vector3(-9, 0, 9)], ["7_look_back", Vector3(4, 0, -9)]]:
+		var at: Vector3 = m.world.lookout + v[1]
+		at.y = m.world.wilds.shape.height(at.x, at.z) + 0.1
+		p.global_position = at
+		await get_tree().process_frame
+		if not m.world.wilds.is_settled:
+			await m.world.wilds.settled
+		await _take(folder, v[0], p, at, (m.world.lookout - at) * Vector3(1, 0, 1))
 	p.global_position = m.world.ring + Vector3(0.6, 0.1, 5.5)
 	p.face(Vector3.FORWARD)
 	while m.boss.state != SliceFoe.TELL:

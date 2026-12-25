@@ -497,3 +497,82 @@ test("every file that needs the microphone is named", () => {
   assert.match(note, /a\.ts:1/);
   assert.match(note, /z\.ts:1/);
 });
+
+/** A game with packages installed beside it. `npm` is {"name/file": text}; a package gets a package.json unless given one. */
+function app(main, npm = {}, more = {}) {
+  const top = mkdtempSync(join(root, "app-")), shell = join(top, "shell"), web = join(top, "src");
+  const put = (file, text) => (mkdirSync(join(file, ".."), { recursive: true }), writeFileSync(file, text));
+  put(join(shell, "Package.appxmanifest"), xml());
+  put(join(shell, "Page.cs"), "using System;");
+  put(join(web, "main.ts"), main);
+  for (const [f, text] of Object.entries(more)) put(join(web, f), text);
+  for (const [f, text] of Object.entries(npm)) {
+    const name = f.split("/").slice(0, f.startsWith("@") ? 2 : 1).join("/"), json = join(top, "node_modules", name, "package.json");
+    put(join(top, "node_modules", f), text);
+    if (!(`${name}/package.json` in npm)) put(json, "{}");
+  }
+  return checkSource(shell, web);
+}
+const counted = (results) => results.find((r) => /^npm scripts/.test(r.name)).name.replace(/.*read: /, "");
+
+test("npm scripts the game imports are read and counted, and only those", () => {
+  const results = app('import "a"; export * from "@s/b"; const c = require("c"); import("d");', {
+    "a/index.js": "import './more.js'", "a/more.js": "1", "@s/b/index.js": "1", "c/index.js": "1", "d/index.js": "1",
+    "unused/index.js": "navigator.mediaDevices",
+  });
+  assert.equal(counted(results), "5 files from 4 packages");
+  assert.equal(faults(results), "");
+  assert.deepEqual(notes(results), []);
+});
+const NPM_CASES = {
+  "eval": ["eval(src)", /code built from text x1/],
+  "indirect eval": ["(0, eval)(src)", /code built from text/],
+  "eval off window": ["window.eval(src)", /code built from text/],
+  "eval held": ["const run = eval", /code built from text/],
+  "new Function": ["new Function('a', src)", /code built from text/],
+  "Function called": ["Function('return this')()", /code built from text/],
+  "Function held": ["const F = globalThis.Function", /code built from text/],
+  "Function.apply": ["Function.apply(null, parts)", /code built from text/],
+  "timer with text": ["setTimeout('go()', 1)", /code built from text/],
+  "navigator alias": ["const n = navigator", /navigator handed on/],
+  "unmapped navigator": ["navigator.wakeLock.request()", /navigator\.wakeLock in 1 file/],
+  "refused navigator": ["navigator.geolocation.watchPosition(f)", /navigator\.geolocation in 1 file/],
+  "computed window": ["window[k]", /window\[computed\]/],
+};
+for (const [route, [code, want]] of Object.entries(NPM_CASES)) test(`npm, ${route}: reported`, () => {
+  const results = app('import "lib";', { "lib/index.js": code });
+  assert.match(notes(results).join(" | "), want);
+  assert.match(notes(results).join(), /third-party lib/);
+});
+test("what only asks about Function or eval builds nothing", () => {
+  const results = app('import "lib";', { "lib/index.js": "x instanceof Function; typeof eval; Function.prototype.toString; o.eval(); const p = { Function: 1 }; setTimeout(go, 1)" });
+  assert.deepEqual(notes(results), []);
+});
+for (const code of ["navigator.mediaDevices.getUserMedia({audio:true})", "const {mediaDevices:m}=navigator", "new webkitSpeechRecognition()"])
+  test(`npm microphone fails: ${code}`, () => {
+    const results = app('import "voice";', { "voice/index.js": code });
+    assert.match(faults(results), /^microphone/);
+    assert.match(results.find((r) => !r.ok).note, /voice\/index\.js:1/);
+  });
+test("a package is entered the way a browser build enters it", () => {
+  const exports = JSON.stringify({ exports: { ".": { types: "./t.d.ts", node: "./node.js", browser: { import: "./web.js" }, default: "./node.js" }, "./x/*": "./parts/*.js" } });
+  const results = app('import "p"; import "p/x/one"; import "q"; import "r";', {
+    "p/package.json": exports, "p/web.js": "eval(a)", "p/node.js": "navigator.mediaDevices", "p/parts/one.js": "eval(b)",
+    "q/package.json": '{"browser":"b.js","main":"n.js"}', "q/b.js": "1", "q/n.js": "navigator.mediaDevices",
+    "r/index.js": "if (process.env.NODE_ENV === 'production') require('./r.production.js'); else require('./r.development.js')",
+    "r/r.production.js": "1", "r/r.development.js": "eval(c)",
+  });
+  assert.equal(faults(results), "");
+  assert.equal(counted(results), "5 files from 3 packages".replace("5", "5"));
+  assert.match(notes(results).join(), /third-party p: code built from text x2/);
+});
+test("an import that cannot be followed is reported", () => {
+  const results = app('import "gone"; import "./nowhere"; import(name); import "./style.css"; import "p/y";', { "p/package.json": '{"exports":{".":"./i.js"}}', "p/i.js": "1" });
+  const said = notes(results).join(" | ");
+  for (const what of ["gone", "./nowhere", "computed name", "p/y"]) assert.ok(said.includes(what), `${what}: ${said}`);
+  assert.doesNotMatch(said, /style\.css/);
+});
+test("workers and the game's files outside its folder are read too", () => {
+  assert.match(faults(app('new Worker(new URL("./db.worker.ts", import.meta.url))', { "w/index.js": "navigator.mediaDevices" }, { "db.worker.ts": 'import "w"' })), /^microphone/);
+  assert.match(faults(app('import "../shared";', { "s/index.js": "1" }, { "../shared.ts": "navigator.mediaDevices" })), /^microphone/);
+});

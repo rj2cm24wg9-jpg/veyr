@@ -7,12 +7,12 @@
 // It does not check the signature cryptographically (signtool does that in CI) and it cannot make an app a Game:
 // that is set on the console, and only the report shows whether it took.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import * as zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { X509Certificate } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { MICROPHONE, scanScripts } from "./scan-web.mjs";
+import { followImports, MICROPHONE, scanScripts } from "./scan-web.mjs";
 
 /** zlib.crc32 is what decides it: Node 22.2 and later have it. */
 export const nodeProblem = (version = process.versions.node, crc32 = zlib.crc32) =>
@@ -336,6 +336,33 @@ const microphoneCheck = (places, declared, shellCode) => {
 const sources = (all, ext) => all.filter((f) => ext.test(f) && !/[\\/](bin|obj|node_modules)[\\/]|\.test\./.test(f));
 const read = (all, ext) => sources(all, ext).map((f) => readFileSync(f, "utf8")).join("\n");
 
+/** The npm scripts the game imports: what they ask of the browser is reported per package. Returns where they need the microphone. */
+function thirdParty(gameFiles, read, short, note, results) {
+  // what a build starts from; a folder without one has every file followed
+  const starts = gameFiles.filter((f) => /^(main\.[jt]sx?|.*worker\.[jt]s)$/.test(basename(f)));
+  const { third, own, unfollowed } = followImports(starts.some((f) => basename(f).startsWith("main.")) ? starts : gameFiles);
+  for (const what of unfollowed) note(`unknown route: import not followed: ${what}`, "not checked");
+  const done = new Set(read.map((f) => resolve(f)));
+  const outside = own.filter((f) => !done.has(f) && /\.[cm]?[jt]sx?$/.test(f)).map((f) => ({ path: short(f), pkg: "(the game's own, outside the folder)", text: readFileSync(f, "utf8") }));
+  const mic = new Set(), packages = new Map();
+  for (const f of [...third, ...outside]) (packages.get(f.pkg) ?? packages.set(f.pkg, []).get(f.pkg)).push(f);
+  for (const [pkg, group] of packages) {
+    const { uses, unchecked } = scanScripts(group);
+    for (const [use, where] of [...uses].sort()) {
+      if (MICROPHONE.test(use)) for (const x of where) mic.add(x);
+      else if (WEB_APIS[use] !== "ok") note(`third-party ${pkg}: navigator.${use} in ${where.length} file(s)`, `first at ${where[0]}: ${Object.hasOwn(WEB_APIS, use) ? `asks for ${WEB_APIS[use]}, which the shell refuses` : "not checked"}`);
+    }
+    const kinds = new Map();
+    for (const what of unchecked) {
+      const [kind, where = ""] = what.split(" at ");
+      (kinds.get(kind) ?? kinds.set(kind, []).get(kind)).push(where);
+    }
+    for (const [kind, where] of kinds) note(`third-party ${pkg}: ${kind} x${where.length}`, `${where[0] ? `first at ${where[0]}: ` : ""}not checked`);
+  }
+  results.push({ name: `npm scripts the game imports were read: ${third.length} files from ${new Set(third.map((f) => f.pkg)).size} packages`, ok: true, note: "" });
+  return [...mic].sort();
+}
+
 /** The source tree, not the package: compiled .NET does not keep these names in a readable way. */
 export function checkSource(dir, game) {
   const results = [];
@@ -379,6 +406,7 @@ export function checkSource(dir, game) {
     }
     for (const what of unchecked) note(`unknown route: ${what}`, "not checked: read it by eye");
     const mic = [...new Set([...uses].filter(([use]) => MICROPHONE.test(use)).flatMap(([, where]) => where))].sort();
+    if (game) mic.push(...thirdParty(sources(files(game), /\.[cm]?[jt]sx?$/i), scripts, short, note, results));
     if (needed.has("microphone")) mic.push("the shell's own code");
     results.push(microphoneCheck(mic, declared, code));
   } catch (e) {
@@ -464,7 +492,7 @@ function cli() {
   const results = source ? checkSource(source, game) : report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
   for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${plain(r.name)}${r.note ? "  (" + plain(r.note) + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
   const bad = results.filter((r) => !r.ok).length;
-  const unread = results.filter((r) => r.warn && /^unknown/.test(r.name)).length;
+  const unread = results.filter((r) => r.warn && /^(unknown|third-party)/.test(r.name)).length;
   console.log(`${results.length - bad}/${results.length} checks passed${unread ? `, ${unread} thing(s) NOT CHECKED (the notes above)` : ""}`);
   if (bad) console.log("Never send the Device Portal password or your player key.");
   process.exit(bad ? 1 : 0);

@@ -62,7 +62,13 @@ The scripts are parsed (with the TypeScript under `web/`, so run `npm ci` there 
 literal computed names and `in` checks are read; an alias, a computed name, a hand-over of `navigator` or code built from text is
 printed as `NOT CHECKED` and counted in the last line. So are unmapped APIs and, in the shell, reflection and native calls.
 
-Not covered: npm packages the game imports, files outside the folder given, and the live site's own version.
+**npm packages.** With `--game`, the imports are followed from `main.tsx` and the workers into `web/node_modules`, and files of the
+game outside the folder are read too. A microphone need fails as above. `eval`, `new Function`, other `navigator` use and imports
+that cannot be followed are printed per package with a count. It reads whole files the game imports, including parts the build
+may drop, so a finding says the code is there, not that it runs.
+
+Not covered: scripts loaded by address at run time, `web/public` and `index.html`, WebAssembly, and whatever version the live site
+is serving.
 
 ## Game classification
 

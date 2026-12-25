@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import vm from "node:vm";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r/g, "");
 const doc = read("../RELEASE.md"), diag = read("../Veyrmarch/Bridge/diag.js"), page = read("../Veyrmarch/MainPage.xaml.cs");
@@ -61,4 +62,42 @@ test("a code named anywhere in the shell's guides or scripts has its row", () =>
 });
 test("no next step tells anyone to uninstall: that deletes the saves", () => {
   for (const [seen, , next] of refused) assert.doesNotMatch(next.replace(/(do not|never( by)?) uninstall(ing)?/gi, ""), /uninstall/i, seen);
+});
+
+const odd = doc.split("## When a value does not match")[1].split("\n## ")[0].split("\n").filter((l) => /^\| E\d/.test(l)).map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+const has = (what, result) => assert.ok(odd.some((r) => what.test(r[1]) && r[3] === result), `${what} as ${result}`);
+test("every mismatch has a capture, a result and a next step that says whether a new build is needed", () => {
+  assert.ok(odd.length >= 20);
+  assert.equal(new Set(odd.map((r) => r[1])).size, odd.length);
+  for (const [capture, seen, means, result, next] of odd) {
+    assert.match(capture, /^E[456](, E5)?$/, seen);
+    assert.match(result, /^(Pass|Fail|Not known)$/, seen);
+    assert.ok(means && /new build/i.test(next), seen);
+    assert.doesNotMatch(next, /uninstall|reset|delete/i, seen);
+    if (result === "Not known") assert.match(next, /again|new picture|decides|find out/i, `${seen}: nothing that would settle it`);
+  }
+  assert.match(doc, /Never uninstall for any of these/);
+});
+test("version, console, graphics, memory, frame rate and file each have their mismatches", () => {
+  has(/`shell` is lower than `0\.1\.6\.0`/, "Not known"); has(/`shell` is higher than `0\.1\.6\.0`/, "Not known");
+  has(/NOT RUNNING AS A GAME.*under 3072 MB/, "Fail"); has(/nine tenths/, "Fail");
+  has(/`Xbox Series S`/, "Fail"); has(/^`Desktop`$/, "Fail");
+  has(/^`SOFTWARE`/, "Fail"); has(/neither `AMD`/, "Pass"); has(/^`UNKNOWN`/, "Not known");
+  has(/Average 55 or more, slowest 1% under 30/, "Fail"); has(/Average under 55/, "Fail");
+  has(/differ from E5/, "Not known"); has(/`at` is well before/, "Not known"); has(/`report\.platform` is not `xbox`/, "Not known");
+  const waiting = JSON.parse(read("../released.json")).filter((r) => r.console === "not yet run on one").at(-1);
+  if (waiting) for (const r of odd.filter((r) => /`shell` is/.test(r[1]))) assert.ok(r[1].includes(`\`${waiting.version}\``), r[1]);
+});
+test("the words and names in the mismatches are the shell's own, and it judges them as the table says", () => {
+  const window = { chrome: { webview: { addEventListener() {}, postMessage() {} } } };
+  window.top = window;
+  vm.runInNewContext(diag, { window });
+  const { judge } = window.__veyrDiag;
+  for (const n of ["SwiftShader", "Microsoft Basic Render Driver"]) { assert.ok(odd.some((r) => /SOFTWARE/.test(r[1]) && r[1].includes(n)), n); assert.equal(judge(true, n), "SOFTWARE"); }
+  assert.equal(judge(true, "ANGLE (AMD, AMD Radeon Graphics Direct3D11 vs_5_0 ps_5_0)"), "GPU");
+  assert.equal(judge(true, "ANGLE (Vulkan 1.3)"), "GPU");
+  assert.equal(judge(true, ""), "UNKNOWN");
+  for (const t of ["no renderer name", "nothing yet"]) assert.ok(odd.some((r) => r[1].includes(t)) && diag.includes(t), t);
+  assert.match(page, /return "Desktop";/);
+  assert.ok(page.includes('{{\\"at\\":\\"{DateTimeOffset.UtcNow:s}Z'));
 });

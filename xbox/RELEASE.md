@@ -146,7 +146,7 @@ sharper screenshots. **Keep out of every picture:** the Device Portal password a
 | E1 | Before the first start. Dev Home, Veyrmarch's **View details**: the app type | **Game** | Set it to Game first. No new build |
 | E2 | Device Portal's last message when installing, with any `0x` code | It says it is done | The "Install refused" row below for its code; there is one for unknown codes. **Try again once at most**, and never uninstall |
 | E3 | Device Portal, **My games & apps**: Veyrmarch in the list, opened for its details. Also **OS version**, on the **Settings** page | It is listed as `Veyrmarch.Shell` | Not listed: the "Install says done" row below. The OS version is only recorded |
-| E4 | TV, title screen, with the box at the top | All lines in the next table | The row below for the verdict shown |
+| E4 | TV, title screen, with the box at the top | All lines in the next table | "When a value does not match", then the row below for the verdict shown |
 | E5 | The same after a minute's walk in Hearthfen. **This one decides the frame rate** | 55 or more a second, slowest 1% at 30 or more | The "below that" row: performance work, not a new shell |
 | E6 | Straight after E5: Device Portal, **File explorer**, **LocalAppData**, `Veyrmarch.Shell_…`, **LocalState**: download `renderer.json` | Its fields agree with the next table | No file, but E5 is readable: go by E5. It is written only while the box shows, so bring the box back first |
 | E7 | Quit, start again, load: the TV back in the same save | Same place, same character | Hold. Do not uninstall; send E7 and what was lost |
@@ -159,14 +159,43 @@ Only if it goes wrong: the message on the TV, and when it happened (at once, whi
 | `frames a second`, `slowest 1%`, `worst frame` | `report.fps`, `report.low`, `report.worst` | As E5. Not judged on the title screen |
 | `game drawn at` | `report.drawn`, `report.screen` | A size, not `nothing yet` |
 | The console's name | `report.model` | `Xbox Series X` |
-| `shell` and a version | `report.shell` | `0.1.6.0`. Another: the wrong package is installed |
+| `shell` and a version | `report.shell` | `0.1.6.0` |
 | `shell memory` … `of` … `MB` | `memory.used`, `memory.limit` | Limit 3072 or more, about 5000 expected, and no `NOT RUNNING AS A GAME` |
-| Not shown | `report.page` | Contains `platform=xbox` |
+| Not shown | `report.page`, `report.platform` | Contains `platform=xbox`; is `xbox` |
 
 **Judging it.** Take E1 to E7 in order; the first that is not a pass decides the next step. A missing or unreadable picture is **not known**: ask for that
 one again, never count it as a pass or a fail. All seven pass: change `console` in `released.json` to the date, model and frame rates. That proves
 install, graphics and a kept save only; controller, sound and sign-in have the game checklist in `xbox/docs`.
 **No result starts a run by itself:** the preflight and the package run each need Charlie's own go-ahead ([FIRST-RUN.md](FIRST-RUN.md)).
+
+## When a value does not match
+
+For E4 to E6. Go from the top: a row can make the ones under it meaningless. **Never uninstall for any of these:** it deletes the saves.
+
+| Capture | What does not match | It means | Result | Next |
+| --- | --- | --- | --- | --- |
+| E4, E5 | `shell` is lower than `0.1.6.0` | An earlier package is installed | Not known | Add 0.1.6.0 over it: saves stay. Then E2 to E7 again. No new build |
+| E4, E5 | `shell` is higher than `0.1.6.0` | Not a package that was handed out | Not known | Stop and find out where it came from. 0.1.6.0 cannot go over it. No new build until that is known |
+| E4, E5 | `NOT RUNNING AS A GAME`, or a limit under 3072 MB | App type is not Game: every other number is void | Fail | Set Game, close it fully, start again, new E4 to E6. No new build |
+| E4, E5 | No memory line | The box had only just opened | Not known | Wait ten seconds, new picture. No new build |
+| E4, E5 | A limit of 3072 MB or more, but not about 5000 | It runs as a game with another share of memory | Pass | Write the number down. No new build |
+| E5 | Memory used is over nine tenths of the limit | It may close itself later | Fail | Send E5 and E6, and say if it closed. Performance work in the game. No new build |
+| E4, E5 | `Xbox Series S`, `Xbox One` or another console's name | The console names itself differently, or it is another console | Fail | Check which console it is. If it is a Series X, set that in the game's Settings and take E5 again. The name check then needs a new build |
+| E4, E5 | `Desktop` | The shell did not know it was on an Xbox, so Xbox mode and its own memory check are off | Fail | Send E4 and the OS version. Needs a new build |
+| E4, E5 | `GPU`, but the name has neither `AMD` nor `Direct3D11` in it | The chip is drawing under a name not seen before | Pass | Send the full name, and let E5 decide. No new build |
+| E4, E5 | `SOFTWARE`, for example `SwiftShader` or `Microsoft Basic Render Driver` | The processor is drawing | Fail | The SOFTWARE row below. No new build before Edge has been compared |
+| E4, E5 | `UNKNOWN`, or `no renderer name` | The name is hidden | Not known | The UNKNOWN row below: E5 decides. No new build |
+| E4, E5 | `nothing yet` where the size should be | The game has not drawn | Not known | Wait for the title screen, new picture. Still so after two minutes: fail, send it. No new build until the cause is known |
+| E5 | 0 frames a second, or taken within ten seconds of opening the box | Too little was measured | Not known | Keep walking for a minute, new picture. No new build |
+| E5 | Average 55 or more, slowest 1% under 30 | It stutters | Fail | The "below that" row: performance work. No new build |
+| E5 | Average under 55 | Too slow | Fail | The "below that" row: performance work. No new build |
+| E5 | Only the worst frame is long | One hitch, often loading | Pass | Write it down. No new build |
+| E6 | `report.shell`, `report.model`, `report.verdict` or `report.renderer` differ from E5 | The file is from an earlier start | Not known | Show the box for ten seconds, download it again. No new build |
+| E6 | `at` is well before E5 (it is in UTC) | The box was already away: the file is written only while it shows | Not known | Show the box for ten seconds, download it again. No new build |
+| E6 | Only frame rates, memory used or worst frame differ a little | They change every second | Pass | Go by E5. No new build |
+| E6 | `report.platform` is not `xbox`, model is an Xbox | Written while loading, or Xbox mode did not come on | Not known | A minute in the game, download again. The same again: fail, a fix in the game. No new build |
+| E6 | `report.page` has no `platform=xbox` | The game was not opened the shell's way | Fail | Close it fully, start again, download again. The same again: send it. No new build until the cause is known |
+| E6 | It is empty or cut off | Caught while being written | Not known | Download it again. No new build |
 
 ## What the console's answer decides
 

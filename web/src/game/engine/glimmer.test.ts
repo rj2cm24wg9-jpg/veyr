@@ -58,3 +58,17 @@ test("with nothing more to gather it goes out; a change of mind on the way turns
   for (let i = 0; i < 20; i++) g.update(0.05, me, null, line, water, face);
   assert.deepEqual([g.on, g.lit, g.running], [false, 0, false]);
 });
+
+test("it burns low by what is to come back, and is up at once with a ring when it does", () => {
+  const me = { ...first }, g = lit(me);
+  let rings = 0;
+  const go = (waits: boolean) => g.update(0.05, me, first, line, water, face, () => rings++, waits);
+  for (let i = 0; i < 200; i++) go(true);
+  assert.deepEqual([g.full, g.lit], [RUN.low, 1]);
+  assert.equal(rings, 4, "a slow ring now and then in 10 s");
+  go(false);
+  assert.ok(g.full >= 0.8);
+  assert.equal(rings, 5);
+  for (let i = 0; i < 200; i++) go(false);
+  assert.deepEqual([g.full, rings], [1, 5]);
+});

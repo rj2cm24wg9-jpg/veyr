@@ -65,11 +65,20 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // What the menus, the single-player realm and the world all read and three.js has no part in: a chunk of its own, so the title
+          // screen need not fetch the engine to appear, and so the chunks below never need each other to start.
+          if (id.includes("vite/preload-helper") || /\/src\/(ui\/flags|game\/(bindings|content|data\/(items|world|caves|mining|second-bell|base-stations)|world\/layout|engine\/(gfx|lowTier|noise|beasts|nightCreatures|meshy1[89]|meshy21|toolkit|refcount|tag|ktx2-manifest)))\.ts$/.test(id)) return "shared";
+          // the building kit leans on the woods (look/grove.ts) and the grass on the kit: together
+          if (/\/src\/game\/engine\/(kit|brush)\.ts$/.test(id)) return "look";
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
-          // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
-          if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble))\.ts$/.test(id)) return "hearthfen";
+          // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game. The trees and flax to cut go with them.
+          if (/\/src\/game\/(world\/(hearthfen-[^/]+|yard-props)|(world|data)\/second-bell|systems\/(timber|tumble)|woodcutting|fibre)\.ts$/.test(id)) return "hearthfen";
           // its people: their rounds, their evening, their name plates and their bodies
           if (/\/src\/game\/(play\/(village-[^/]+|npc-plates)|engine\/crowd)\.ts$/.test(id)) return "hearthfen";
+          // its houses and what they are made of: with the kit they are built from, which this chunk already carries, so no two chunks need each other to start
+          if (/\/src\/game\/look\/(fabric|lay|homes|walls)\.ts$/.test(id)) return "hearthfen";
+          // the sky's shaders and the fireflies: the same arrangement, for the same budget
+          if (/\/src\/game\/engine\/(sky|sky-dusk|sky-phase|fireflies)\.ts$/.test(id)) return "sky";
           // The fire library is third-party and seldom changes: its own cached chunk, loaded with the game as before.
           if (id.includes("/src/game/vendor/patch-fire/")) return "patch-fire";
           // The ore seams' packed rocks and spoil tub: data alone, for the same reason.
@@ -78,6 +87,8 @@ export default defineConfig({
           if (id.endsWith("/src/game/engine/steel-armour.data.ts")) return "steel-armour";
           // the creek and river: mostly shader text, and Game-*.js has no room to spare for it
           if (/\/src\/game\/engine\/(river|riverlife|ford|reeds|shoals|waymark)\.ts$/.test(id)) return "water";
+          // materials, grass, foliage, water, weather and effects of the graphics presets: mostly shader text, for the same reason
+          if (id.includes("/src/game/look/")) return "look";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

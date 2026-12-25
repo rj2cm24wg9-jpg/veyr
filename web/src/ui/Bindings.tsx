@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
 import { bindingChangeLabel, bindingCustomMark, bindingIsCustom, bindingKeyTitle } from "./bindingsCustom";
+import { bindingCancelTitle, bindingDefaultsTitle, bindingResetTitle } from "./bindingsResetTitle";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
 const grouped = groups.map(group => [group, actions.filter(action => BINDINGS[action][0] === group)] as const);
@@ -52,6 +53,7 @@ export function Bindings() {
             {!isEditing && mark ? <small>{mark}</small> : null}
           </button>
           {custom[action] && !isEditing && <button type="button" className="vm-mbtn small vm-binding-reset"
+            title={bindingResetTitle(name, defaults)}
             aria-label={`Reset ${name} to ${defaults.join(" or ")}`}
             onClick={() => {
               const issue = restoreIssue(action, custom);
@@ -61,14 +63,14 @@ export function Bindings() {
               update(next);
               setMessage(`${name} reset to ${defaults.join(" / ")}.`);
             }}>Reset</button>}
-          {isEditing && <button type="button" className="vm-mbtn small vm-binding-cancel" aria-label={`Cancel changing ${name}`}
+          {isEditing && <button type="button" className="vm-mbtn small vm-binding-cancel" title={bindingCancelTitle(name)} aria-label={`Cancel changing ${name}`}
             onPointerDown={event => event.preventDefault()}
             onClick={() => { setEditing(null); setMessage(""); }}>Cancel</button>}
         </div>;
       })}
     </fieldset>)}
     <p>Fixed shortcuts: 1–9 and 0 select hotbar slots, Esc pauses or closes, and R locks a target (or swaps weapons when enabled). Drag to look; the mouse wheel cycles slots or targets.</p>
-    <button type="button" className="vm-mbtn small" disabled={noCustoms} aria-label={noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults"} onClick={() => {
+    <button type="button" className="vm-mbtn small" disabled={noCustoms} title={bindingDefaultsTitle(noCustoms)} aria-label={noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults"} onClick={() => {
       update({}); setEditing(null); setMessage("Default bindings restored.");
     }}>Reset to defaults</button>
     <p role="status">{message}</p>

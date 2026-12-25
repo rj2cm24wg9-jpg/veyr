@@ -1,6 +1,6 @@
 // Safe Startup gate, no build: loads a deployed or locally previewed game the way the Xbox shell does (the shell's own
 // bridge.js and diag.js, a Series X name, 1920x1080) in headless Chromium, which draws on the processor, and asks whether
-// a software renderer gets a small picture and whether Single Player reaches a world (the hotbar on screen). It does not use
+// a software renderer gets a small picture and whether Single Player reaches a world (the vitals panel on screen). It does not use
 // ?bench=1, which would pin the preset. Database requests are blocked. Timings are reported and never judged:
 // a headless browser says nothing about speed on a console.
 //   node tools/xbox-release-audit/safe-start-check.mjs [url] [shell-commit]      PRESET=low for a control run
@@ -26,7 +26,7 @@ export function judge(m) {
   return { verdict: why.length ? "FAIL" : "PASS", why };
 }
 
-/** Single Player, a new character if there is none, Play: until the hotbar is on screen. Writes how far it got. */
+/** Single Player, a new character if there is none, Play: until the vitals panel (only drawn in play) is on screen. Writes how far it got. */
 async function enterWorld(page, out) {
   const click = (re) => page.evaluate((s) => {
     const r = new RegExp(s);
@@ -40,7 +40,7 @@ async function enterWorld(page, out) {
   await click("^Single Player");
   while (seconds() < WORLD_LIMIT) {
     const at = await page.evaluate(() => ({
-      hud: !!document.querySelector(".vm-hud .vm-hotbar"),
+      hud: !!document.querySelector(".vm-hud .vm-vitals"),
       creator: !!document.querySelector(".vm-creator:not(.vm-select) input"),
       select: !!document.querySelector(".vm-select"),
     }));

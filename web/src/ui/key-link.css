@@ -1,3 +1,9 @@
 /* the code and check digits for moving a player to another device */
 .vm-qr-card .vm-link-code { font-size: 34px; letter-spacing: .12em; }
 .vm-link-digits { color: var(--parch); letter-spacing: .2em; }
+.vm-savefile input {
+  box-sizing: border-box; width: 100%; margin-bottom: 6px; padding: 9px 12px; font: inherit; text-transform: uppercase;
+  color: var(--parch); background: rgba(0, 0, 0, .35); border: 1px solid #7a6040; border-radius: 6px;
+}
+.vm-savefile input::placeholder { text-transform: none; }
+.vm-savefile .vm-row { flex-wrap: wrap; }

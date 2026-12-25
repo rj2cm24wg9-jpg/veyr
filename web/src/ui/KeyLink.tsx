@@ -1,11 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CODE_LEN, linkTopic, newLinkCode, normalizeLinkCode, receiveKey, sendKey, showLinkCode } from "../net/key-link";
+import { CODE_LEN, linkTopic, newLinkCode, normalizeLinkCode, receive, send, showLinkCode } from "../net/key-link";
+import type { Backend } from "../net/backend";
 import type { Realm } from "../net/realm";
 import { usePanelFocus } from "./usePanelFocus";
 import "./key-link.css";
 
-type Ask = { mode: "get" } | { mode: "send"; code: string };
+export type Ask = { mode: "get" } | { mode: "send"; code: string };
+
+/** What is moving, in the words the player sees. */
+export type Parcel = {
+  what: "key" | "save";
+  title: { get: string; send: string };
+  where: string;
+  warn: string;
+  received: string;
+  delivered: string;
+  refused: string;
+  unused: string;
+};
+const KEY_PARCEL: Parcel = {
+  what: "key",
+  title: { get: "Get my characters", send: "Send my characters" },
+  where: "On the device that has your characters: Settings, Player key, type this code and press Send.",
+  warn: "Whoever receives this can play as you. Only send it to a screen you can see and own.",
+  received: "Done. This device now has your characters.",
+  delivered: "Done. The other device now has your characters.",
+  refused: "The other device could not use the key. Try again.",
+  unused: "That key could not be used here. Try again.",
+};
 
 /**
  * Settings, under Player key: bring this player to another device with a short code instead of the whole key.
@@ -32,75 +55,127 @@ export function KeyLink({ realm, has, use }: { realm: Realm; has: () => Promise<
           </div>
         </>
       )}
-      {ask && <LinkDialog ask={ask} realm={realm} has={has} use={use} close={() => setAsk(null)} />}
+      {ask && (
+        <LinkDialog
+          ask={ask}
+          backend={realm.backend}
+          parcel={KEY_PARCEL}
+          has={has}
+          load={async () => new TextEncoder().encode(realm.deviceKey)}
+          take={(data) => use(new TextDecoder().decode(data))}
+          close={() => setAsk(null)}
+        />
+      )}
     </>
   );
 }
 
-function LinkDialog({ ask, realm, has, use, close }: { ask: Ask; realm: Realm; has: () => Promise<string>; use: (key: string) => Promise<boolean>; close: () => void }) {
+type DialogProps = {
+  ask: Ask;
+  backend: Backend;
+  parcel: Parcel;
+  /** what receiving would leave behind, or nothing */
+  has: () => Promise<string>;
+  load: () => Promise<Uint8Array<ArrayBuffer>>;
+  take: (data: Uint8Array<ArrayBuffer>) => Promise<boolean>;
+  close: () => void;
+  /** the other device took what this one sent */
+  delivered?: () => void;
+  /** shown on the receiver once it has what was sent */
+  after?: React.ReactNode;
+};
+
+/**
+ * Escape (B on a controller) is the open dialog's alone. Listening starts when this file loads, ahead of the app's
+ * own "back": a controller sends the key straight to the window, where whoever listened first hears it first.
+ */
+let escapeDialog: (() => void) | null = null;
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.code !== "Escape" || !escapeDialog) return;
+      e.stopImmediatePropagation();
+      escapeDialog();
+    },
+    true,
+  );
+
+/** The channel to the other device: the online realm's, whatever backend the screen is playing on. */
+export function LinkDialog({ ask, backend, parcel, has, load, take, delivered, close, after }: DialogProps) {
   const [code] = useState(() => (ask.mode === "send" ? ask.code : newLinkCode()));
   const [digits, setDigits] = useState("");
   const [sent, setSent] = useState(false);
+  const [share, setShare] = useState(0);
   const [end, setEnd] = useState("");
+  const [ok, setOk] = useState(false);
   const [leaving, setLeaving] = useState("");
-  const sender = useRef<ReturnType<typeof sendKey> | null>(null);
-  const useRefd = useRef(use);
-  useRefd.current = use;
+  const sender = useRef<ReturnType<typeof send> | null>(null);
+  const takeRef = useRef(take);
+  takeRef.current = take;
   const ref = usePanelFocus<HTMLButtonElement>();
+  // once something here needs the next step (restart), there is no closing past it
+  const held = ok && !!after;
   useEffect(() => {
-    const ch = realm.backend.channel(linkTopic(code), Math.random().toString(36).slice(2));
+    const ch = backend.channel(linkTopic(code, parcel.what), Math.random().toString(36).slice(2));
     const expired = () => setEnd("The code ran out. Close this and try again.");
     if (ask.mode === "send") {
-      sender.current = sendKey(ch, {
+      sender.current = send(ch, {
         digits: setDigits,
         expired,
-        done: (ok) => setEnd(ok ? "Done. The other device now has your characters." : "The other device could not use the key. Try again."),
+        progress: setShare,
+        done: (good) => {
+          if (good) delivered?.();
+          setEnd(good ? parcel.delivered : parcel.refused);
+        },
       });
       return sender.current.close;
     }
     void has().then(setLeaving);
-    return receiveKey(ch, {
+    return receive(ch, {
       digits: setDigits,
       expired,
-      take: async (key) => {
-        const ok = await useRefd.current(key);
-        setEnd(ok ? "Done. This device now has your characters." : "That key could not be used here. Try again.");
-        return ok;
+      progress: setShare,
+      take: async (data) => {
+        const good = await takeRef.current(data);
+        setOk(good);
+        setEnd(good ? parcel.received : parcel.unused);
+        return good;
       },
     }).close;
   }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Escape (B on a controller) closes this, not the settings beneath it as well
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.code !== "Escape") return;
-      e.stopImmediatePropagation();
-      close();
+    escapeDialog = held ? () => {} : close;
+    return () => {
+      escapeDialog = null;
     };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [close]);
-  const title = ask.mode === "get" ? "Get my characters" : "Send my characters";
+  }, [close, held]);
+  const title = parcel.title[ask.mode];
+  const percent = share > 0 && share < 1 ? ` ${Math.round(share * 100)}%` : "";
   return createPortal(
     <div className="vm-qr" role="dialog" aria-modal="true" aria-label={title}>
       <div className="vm-qr-card">
         <h2>{title}</h2>
         {end ? (
-          <p role="status">{end}</p>
+          <>
+            <p role="status">{end}</p>
+            {ok && after}
+          </>
         ) : ask.mode === "get" ? (
           <>
-            <p>On the device that has your characters: Settings, Player key, type this code and press Send.</p>
+            <p>{parcel.where}</p>
             <h2 className="vm-link-code">{showLinkCode(code)}</h2>
-            <p role="status">{digits ? <>Check digits <b className="vm-link-digits">{digits}</b>. Confirm on the other device if it shows the same.</> : "Waiting for the other device…"}</p>
+            <p role="status">{percent ? `Receiving…${percent}` : digits ? <>Check digits <b className="vm-link-digits">{digits}</b>. Confirm on the other device if it shows the same.</> : "Waiting for the other device…"}</p>
             {leaving && <p>{leaving}</p>}
           </>
         ) : digits ? (
           <>
             <p>The other screen should show <b className="vm-link-digits">{digits}</b>.</p>
-            <p>Whoever receives this can play as you. Only send it to a screen you can see and own.</p>
+            <p>{parcel.warn}</p>
             {sent ? (
-              <p role="status">Sending…</p>
+              <p role="status">Sending…{percent}</p>
             ) : (
-              <button className="vm-mbtn danger" onClick={() => (setSent(true), void sender.current?.send(realm.deviceKey))}>
+              <button className="vm-mbtn danger" onClick={() => (setSent(true), void load().then((data) => sender.current?.send(data)).catch(() => setEnd("It could not be read on this device.")))}>
                 The digits match: send
               </button>
             )}
@@ -108,9 +183,11 @@ function LinkDialog({ ask, realm, has, use, close }: { ask: Ask; realm: Realm; h
         ) : (
           <p role="status">Looking for the other device… Check the code if nothing happens.</p>
         )}
-        <button ref={ref} className="vm-mbtn primary" onClick={close}>
-          {end ? "Close" : "Cancel"}
-        </button>
+        {!held && (
+          <button ref={ref} className="vm-mbtn primary" onClick={close}>
+            {end ? "Close" : "Cancel"}
+          </button>
+        )}
       </div>
     </div>,
     document.querySelector(".vm-root") ?? document.body,

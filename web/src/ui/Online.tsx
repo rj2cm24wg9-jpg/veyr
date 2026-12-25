@@ -7,6 +7,7 @@ import { Glyph } from "./icons";
 import { KeyLink } from "./KeyLink";
 import { KeyQr } from "./KeyQr";
 import { onlineStatusLabel } from "./onlineStatusLabel";
+import { SaveKeeping, SaveNotice } from "./SaveKeeping";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -91,71 +92,6 @@ export const hasScannedKey = () => scannedKey !== "";
 
 function hourText(h: number) {
   return h >= 20.5 || h < 5.5 ? "night" : h < 7.5 ? "dawn" : h < 17.5 ? "day" : "dusk";
-}
-
-/** Single player only: write the whole save to a file, or replace it from one (to move to another device). */
-function SaveFile({ realm, setErr }: { realm: Realm; setErr: (s: string) => void }) {
-  const [sure, setSure] = useState<File | null>(null);
-  const [busy, setBusy] = useState("");
-  const pickRef = useRef<HTMLInputElement>(null);
-  const solo = realm.backend as unknown as { backup?: () => Promise<Blob>; restore?: (f: Blob) => Promise<void> };
-  if (!solo.backup || !solo.restore) return null;
-  const save = async () => {
-    setErr("");
-    setBusy("Writing your save…");
-    try {
-      const blob = await solo.backup!();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `veyrmarch-${new Date().toISOString().slice(0, 10)}.veyrsave`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    } catch (e) {
-      setErr(errText(e));
-    }
-    setBusy("");
-  };
-  const load = async (f: File) => {
-    setErr("");
-    setBusy("Loading that save…");
-    try {
-      await solo.restore!(f);
-      location.reload();
-    } catch (e) {
-      setErr(errText(e));
-      setBusy("");
-      setSure(null);
-    }
-  };
-  return (
-    <div className="vm-savefile">
-      <input ref={pickRef} type="file" accept=".veyrsave" hidden onChange={(e) => { setSure(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-      {busy ? (
-        <p className="vm-sub">{busy}</p>
-      ) : sure ? (
-        <>
-          <p className="vm-sub">Loading {sure.name} replaces every single player character and world on this device.</p>
-          <div className="vm-row">
-            <button className="vm-mbtn small" onClick={() => setSure(null)}>
-              Cancel
-            </button>
-            <button className="vm-mbtn small danger" onClick={() => void load(sure)}>
-              Replace my save
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className="vm-row">
-          <button className="vm-mbtn small" onClick={() => void save()}>
-            Save to file
-          </button>
-          <button className="vm-mbtn small" onClick={() => pickRef.current?.click()}>
-            Load from file
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }
 
 export function Online({ api, back, newCharacter, solo = false }: { api: GameApi; back: () => void; newCharacter: () => void; solo?: boolean }) {
@@ -534,6 +470,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
             </button>
           </div>
           <p className="vm-sub">Choose your hero. Drag them to turn them around.</p>
+          {solo && realm && <SaveNotice realm={realm} characters={profile?.characters.length ?? 0} />}
           {imported > 0 && (
             <p className="vm-note">
               {solo
@@ -542,7 +479,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
             </p>
           )}
           <div className="vm-cards vm-scroll vm-select-cards">
-            {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."} Characters live on this device. {solo ? "Moved devices? Use Load from file below." : "Moved devices? Paste your player key in Settings."}</p>}
+            {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."} Characters live on this device. {solo ? "Moved devices? Use Get a save or Load from file below." : "Moved devices? Paste your player key in Settings."}</p>}
             {profile?.characters.map((c) => (
               <div
                 key={c.id}
@@ -607,7 +544,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
               New Character
             </button>
           </div>
-          {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
+          {solo && realm && <SaveKeeping realm={realm} setErr={setErr} />}
         </div>
       </div>
     );

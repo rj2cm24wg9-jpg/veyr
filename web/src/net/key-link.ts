@@ -1,18 +1,20 @@
 import type { Channel } from "./backend";
 
 /**
- * Carries the player key from the device that has it (a phone) to one where typing it is hopeless (an Xbox).
+ * Carries the player key, or a whole single player save, from the device that has it to one where typing it or
+ * picking a file is hopeless (an Xbox).
  * The receiving device shows a short code; the key holder types it. They talk over a realtime channel named
  * after the code, which anyone may listen to, so the key only crosses it encrypted (ECDH + AES-GCM) and both
  * screens show the same four digits before it is sent. The key holder commits to its public key before seeing
  * the other one, so someone sitting between the two cannot choose keys that make the digits agree.
- * Nothing is stored and there is no server change.
+ * Nothing is stored and there is no server change. What is sent is encrypted once and goes in parts.
  *
  *   sender                        receiver
  *   hello {hash of pub}   ──▶
  *                         ◀──     tv {pub}
  *   reveal {pub}          ──▶     both now show the digits
- *   key {iv, data}        ──▶     (after the player says they match)
+ *   part {i, n, iv, data} ──▶     (after the player says they match)
+ *                         ◀──     need {i} for any that did not arrive
  *                         ◀──     done
  */
 
@@ -27,16 +29,29 @@ export function newLinkCode() {
 }
 export const normalizeLinkCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LEN);
 export const showLinkCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
-export const linkTopic = (code: string) => `link:${code}`;
+/** Keys and saves have their own topics, so a sender of one never reaches a receiver of the other. */
+export const linkTopic = (code: string, what: "key" | "save" = "key") => `${what === "key" ? "link" : "save"}:${code}`;
+
+/** Well inside a realtime message's size limit once in base64. */
+export const PART_BYTES = 48_000;
+/** between parts: about eight a second, inside the channel's rate limit */
+const PART_MS = 120;
+const MAX_PARTS = 1400; // about 64 MB
 
 type Msg =
   | { t: "hello"; commit: string }
   | { t: "tv"; pub: string }
   | { t: "reveal"; pub: string }
-  | { t: "key"; iv: string; data: string }
+  | { t: "part"; i: number; n: number; iv: string; data: string }
+  | { t: "need"; i: number[] }
   | { t: "done"; ok: boolean };
 
-const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer)));
+const b64 = (b: ArrayBuffer | Uint8Array) => {
+  const u = new Uint8Array(b as ArrayBuffer);
+  let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+};
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const sha = async (data: Uint8Array<ArrayBuffer>) => new Uint8Array(await crypto.subtle.digest("SHA-256", data));
 const curve = { name: "ECDH", namedCurve: "P-256" } as const;
@@ -79,10 +94,15 @@ function wire(ch: Channel, ms: number, expired: () => void, handle: (m: Msg) => 
     clearTimeout(timer);
     ch.leave();
   };
-  const timer = setTimeout(() => {
-    close();
-    expired();
-  }, ms);
+  let timer: ReturnType<typeof setTimeout>;
+  const touch = () => {
+    clearTimeout(timer);
+    if (!closed) timer = setTimeout(() => {
+      close();
+      expired();
+    }, ms);
+  };
+  touch();
   ch.onMessage((p) => {
     // a stranger on the channel may send anything: what does not parse or decrypt is ignored
     chain = chain.then(() => (closed || !p || typeof p !== "object" ? undefined : handle(p as Msg))).catch(() => {});
@@ -90,6 +110,10 @@ function wire(ch: Channel, ms: number, expired: () => void, handle: (m: Msg) => 
   ch.onStatus((s) => s === "connected" && again && say(again));
   return {
     say,
+    touch,
+    get closed() {
+      return closed;
+    },
     keep(m: Msg | null) {
       again = m;
       if (m) say(m);
@@ -99,13 +123,16 @@ function wire(ch: Channel, ms: number, expired: () => void, handle: (m: Msg) => 
 }
 
 /**
- * The device showing the code. `take` is given the key that arrived and answers whether this device now uses it.
+ * The device showing the code. `take` is given what arrived and answers whether this device now uses it.
  * Only the first sender to say hello is listened to.
  */
-export function receiveKey(ch: Channel, on: LinkEvents & { take: (key: string) => Promise<boolean> }, ms = LINK_MS) {
+export function receive(ch: Channel, on: LinkEvents & { take: (data: Uint8Array<ArrayBuffer>) => Promise<boolean>; progress?: (share: number) => void }, ms = LINK_MS) {
   const mine = pair();
   let commit = "";
   let link: Awaited<ReturnType<typeof agree>> | null = null;
+  let parts: (Uint8Array | undefined)[] = [];
+  let have = 0;
+  let iv = "";
   let answered: boolean | null = null;
   const w = wire(ch, ms, on.expired, async (m) => {
     const me = await mine;
@@ -116,10 +143,44 @@ export function receiveKey(ch: Channel, on: LinkEvents & { take: (key: string) =
       if (b64(await sha(bytes(m.pub))) !== commit) return;
       link = await agree(me.priv, m.pub);
       on.digits(link.digits);
-    } else if (m.t === "key" && link) {
-      if (answered === null) {
-        const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(m.iv) }, link.aes, bytes(m.data));
-        answered = await on.take(new TextDecoder().decode(clear));
+    } else if (m.t === "part" && link) {
+      if (answered !== null) return w.say({ t: "done", ok: answered });
+      if (!Number.isInteger(m.n) || m.n < 1 || m.n > MAX_PARTS || !Number.isInteger(m.i) || m.i < 0 || m.i >= m.n) return;
+      if (!iv) {
+        iv = m.iv;
+        parts = new Array(m.n);
+      }
+      if (m.iv !== iv || m.n !== parts.length) return;
+      if (!parts[m.i]) {
+        parts[m.i] = bytes(m.data);
+        have++;
+        w.touch();
+        on.progress?.(have / m.n);
+      }
+      if (have < m.n) {
+        // the sender repeats its last part until it hears something: that is when to ask for the gaps
+        if (m.i === m.n - 1) {
+          const missing: number[] = [];
+          for (let i = 0; i < m.n && missing.length < 50; i++) if (!parts[i]) missing.push(i);
+          w.say({ t: "need", i: missing });
+        }
+        return;
+      }
+      const sealed = new Uint8Array(parts.reduce((sum, p) => sum + p!.length, 0));
+      let at = 0;
+      for (const p of parts) {
+        sealed.set(p!, at);
+        at += p!.length;
+      }
+      try {
+        const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(iv) }, link.aes, sealed);
+        answered = await on.take(new Uint8Array(clear));
+      } catch {
+        // parts that were tampered with: start again
+        parts = [];
+        have = 0;
+        iv = "";
+        return;
       }
       w.say({ t: "done", ok: answered });
     }
@@ -127,31 +188,67 @@ export function receiveKey(ch: Channel, on: LinkEvents & { take: (key: string) =
   return { close: w.close };
 }
 
-/** The device holding the key. `send` goes out only when the player has seen the digits match. */
-export function sendKey(ch: Channel, on: LinkEvents & { done: (ok: boolean) => void }, ms = LINK_MS) {
+/** The device holding the data. `send` goes out only when the player has seen the digits match. */
+export function send(ch: Channel, on: LinkEvents & { done: (ok: boolean) => void; progress?: (share: number) => void }, ms = LINK_MS) {
   const mine = pair();
   let link: Awaited<ReturnType<typeof agree>> | null = null;
   let sent = false;
+  let part: ((i: number) => Msg) | null = null;
+  let count = 0;
+  const queue: number[] = [];
+  let pump: ReturnType<typeof setInterval> | undefined;
+  const stop = () => {
+    clearInterval(pump);
+    pump = undefined;
+  };
+  /** One part at a time; once the queue is empty the last part is repeated until the other side answers. */
+  const drain = () => {
+    if (pump !== undefined || !part) return;
+    w.keep(null);
+    const step = () => {
+      const i = queue.shift();
+      if (i === undefined || w.closed) {
+        stop();
+        if (part) w.keep(part(count - 1));
+        return;
+      }
+      w.say(part!(i));
+      w.touch();
+      on.progress?.(1 - queue.length / count);
+    };
+    pump = setInterval(step, PART_MS);
+    step();
+  };
   const w = wire(ch, ms, on.expired, async (m) => {
     const me = await mine;
     if (m.t === "tv" && !link) {
       link = await agree(me.priv, m.pub);
       w.keep({ t: "reveal", pub: me.pub });
       on.digits(link.digits);
+    } else if (m.t === "need" && part && Array.isArray(m.i)) {
+      for (const i of m.i) if (Number.isInteger(i) && i >= 0 && i < count && !queue.includes(i)) queue.push(i);
+      drain();
     } else if (m.t === "done" && sent) {
+      stop();
       w.close();
       on.done(m.ok);
     }
   });
   void mine.then(async (me) => w.keep({ t: "hello", commit: b64(await sha(bytes(me.pub))) }));
   return {
-    async send(key: string) {
+    async send(data: Uint8Array<ArrayBuffer>) {
       if (!link || sent) return;
       sent = true;
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, link.aes, new TextEncoder().encode(key));
-      w.keep({ t: "key", iv: b64(iv), data: b64(data) });
+      const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, link.aes, data));
+      count = Math.ceil(sealed.length / PART_BYTES);
+      part = (i) => ({ t: "part", i, n: count, iv: b64(iv), data: b64(sealed.subarray(i * PART_BYTES, (i + 1) * PART_BYTES)) });
+      for (let i = 0; i < count; i++) queue.push(i);
+      drain();
     },
-    close: w.close,
+    close() {
+      stop();
+      w.close();
+    },
   };
 }

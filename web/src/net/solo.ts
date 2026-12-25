@@ -6,6 +6,7 @@ import { newerCodex, primeCodex } from "../game/data/codex";
 import { backfillSoloCrafts } from "./solo-crafts";
 import { soloPortalSeed } from "./solo-portal-seed";
 import { createSaver } from "./solo-save";
+import { openSave, type SaveHealth, type SnapKey } from "./solo-recover";
 import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
@@ -43,6 +44,10 @@ function hash(s: string) {
 }
 
 export type SoloBackend = Backend & {
+  /** how the save opened: anything but "ok" is said to the player */
+  health: () => SaveHealth;
+  /** Replaces a save that will not open with an empty one. The page must be reloaded afterwards. */
+  startOver: () => Promise<void>;
   loadExcavation: (world: string) => Promise<unknown>;
   loadEarth: (world: string, char: string) => ReturnType<typeof loadEarth>;
   commitEarth: (world: string, char: string, plan: Parameters<typeof commitEarth>[3]) => ReturnType<typeof commitEarth>;
@@ -115,9 +120,9 @@ function staged(op: "get" | "put" | "clear", v?: Staged): Promise<Staged | null>
  * IndexedDB value. One put replaces it whole, so a save is either all there or not there at all.
  */
 const SNAP_DB = "veyrmarch-solo-snapshot";
-function snapshotStore(op: "get"): Promise<Blob | null>;
-function snapshotStore(op: "put", v: Blob): Promise<null>;
-function snapshotStore(op: "get" | "put", v?: Blob): Promise<Blob | null> {
+function snapshotStore(op: "get", key?: SnapKey): Promise<Blob | null>;
+function snapshotStore(op: "put", key: SnapKey, v: Blob): Promise<null>;
+function snapshotStore(op: "get" | "put", key: SnapKey = "db", v?: Blob): Promise<Blob | null> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(SNAP_DB, 1);
     open.onupgradeneeded = () => open.result.createObjectStore("s");
@@ -128,7 +133,7 @@ function snapshotStore(op: "get" | "put", v?: Blob): Promise<Blob | null> {
       try {
         const tx = db.transaction("s", op === "get" ? "readonly" : "readwrite", { durability: "strict" });
         const st = tx.objectStore("s");
-        const req = op === "get" ? st.get("db") : st.put(v, "db");
+        const req = op === "get" ? st.get(key) : st.put(v, key);
         tx.oncomplete = () => {
           db.close();
           resolve(op === "get" ? ((req.result as Blob | undefined) ?? null) : null);
@@ -233,54 +238,75 @@ async function openDb(dump?: Blob): Promise<SoloDb> {
   return db;
 }
 
+/** Opens, and for a snapshot proves it holds a save before it is trusted. */
+async function openProved(dump?: Blob): Promise<SoloDb> {
+  const db = await openDb(dump);
+  if (!dump) return db;
+  try {
+    await db.query("select count(*) from vm_solo_meta");
+    return db;
+  } catch (e) {
+    dropDb(db);
+    throw e;
+  }
+}
+
+/**
+ * A save from before snapshots, read once from the old store. The old store is left as it was.
+ */
+async function legacyDump(): Promise<Blob | null> {
+  if (!(await hasLegacySave())) return null;
+  const legacy = new PGlite({ fs: soloFs(), relaxedDurability: true });
+  await legacy.waitReady;
+  const dump = await legacy.dumpDataDir("gzip");
+  void legacy.close().catch(() => {});
+  return dump;
+}
+
+/** Set once a save has been written here: if the save is later missing, the browser cleared it. */
+const SAVED_MARK = "veyrmarch.solo.savedAt";
+const hadSave = () => {
+  try {
+    return !!localStorage.getItem(SAVED_MARK);
+  } catch {
+    return false;
+  }
+};
+const noteSave = () => {
+  try {
+    localStorage.setItem(SAVED_MARK, String(Date.now()));
+  } catch {
+    /* local storage blocked */
+  }
+};
+
 let opened: Promise<SoloBackend> | null = null;
 
 export function soloBackend(): Promise<SoloBackend> {
   if (opened) return opened;
   opened = (async () => {
     await holdTabLock();
-    let pg: SoloDb;
-    // the database opened in the try below, so a failure after it opened does not leave it running
-    let first: SoloDb | undefined;
-    // false when this browser keeps nothing (private browsing without IndexedDB): play in memory for this visit
-    let durable = true;
-    let swapped = false;
-    try {
-      const swap = await staged("get").catch(() => null);
-      const snap = swap ? null : await snapshotStore("get");
-      if (swap) {
-        pg = first = await openDb(swap.dump);
-        await pg.query("select 1");
-        try {
-          const drop: string[] = [];
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k?.startsWith("veyrmarch.codex.")) drop.push(k);
-          }
-          for (const k of drop) localStorage.removeItem(k);
-          if (swap.ident) localStorage.setItem(SOLO_IDENT, swap.ident);
-        } catch {
-          /* local storage blocked */
+    const save = await openSave<SoloDb, Staged>({
+      staged: { get: () => staged("get"), clear: () => staged("clear") },
+      snaps: { get: (k) => snapshotStore("get", k), put: (k, v) => snapshotStore("put", k, v) },
+      open: openProved,
+      legacy: legacyDump,
+      hadSave: hadSave(),
+    });
+    const pg = save.db, durable = save.durable, swapped = !!save.swap;
+    const health: SaveHealth = save.health;
+    if (save.swap) {
+      try {
+        const drop: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k?.startsWith("veyrmarch.codex.")) drop.push(k);
         }
-        swapped = true;
-      } else if (snap) {
-        pg = first = await openDb(snap);
-      } else if (await hasLegacySave()) {
-        // A save from before snapshots: read it once from the old store and carry on from a snapshot.
-        // The old store is left as it was.
-        const legacy = new PGlite({ fs: soloFs(), relaxedDurability: true });
-        await legacy.waitReady;
-        const dump = await legacy.dumpDataDir("gzip");
-        void legacy.close().catch(() => {});
-        pg = first = await openDb(dump);
-        await snapshotStore("put", dump);
-      } else {
-        pg = first = await openDb();
+        for (const k of drop) localStorage.removeItem(k);
+        if (save.swap.ident) localStorage.setItem(SOLO_IDENT, save.swap.ident);
+      } catch {
+        /* local storage blocked */
       }
-    } catch {
-      if (first) dropDb(first);
-      durable = false;
-      pg = await openDb();
     }
     const version = hash(schemaSql + seedSql + soloPortalSeed);
     await pg.exec("create table if not exists vm_solo_meta (k text primary key, v text not null)");
@@ -300,7 +326,8 @@ export function soloBackend(): Promise<SoloBackend> {
     // Saving: see solo-save.ts. The snapshot is taken in the query queue, after every change already queued.
     const saver = createSaver(async () => {
       const dump = await queue(() => pg.dumpDataDir("gzip"));
-      await snapshotStore("put", dump);
+      await snapshotStore("put", "db", dump);
+      noteSave();
     }, { durable });
     const persist = () => saver.persist();
     const changed = (routine = false) => saver.changed(routine);
@@ -360,6 +387,13 @@ export function soloBackend(): Promise<SoloBackend> {
     } else void persist();
     const backend: SoloBackend = {
       kind: "solo",
+      health: () => health,
+      async startOver() {
+        // only the unreadable case gets here: the damaged save was set aside when it was found
+        const damaged = await snapshotStore("get", "damaged");
+        if (health !== "unreadable" || !damaged) throw new RealmError("Nothing was changed: this device could not set the old save aside.");
+        await snapshotStore("put", "db", await queue(() => pg.dumpDataDir("gzip")));
+      },
       loadExcavation: (world) => queue(async () => {
         const { rows: [row] } = await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", ["excavation.v1." + world]);
         try { return row ? JSON.parse(row.v) : undefined; } catch { return undefined; }

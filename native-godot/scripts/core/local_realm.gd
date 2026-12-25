@@ -18,6 +18,10 @@ var people: Dictionary = {}
 var land: Dictionary = {}
 ## what the foe rules keep (scripts/foes/foe_rules.gd): when each fallen foe may pay again
 var felled: Dictionary = {}
+## deeds counted toward marks: {parries, dodges, burns, arrows}
+var marks: Dictionary = {}
+
+const DEEDS := {"parry": "parries", "dodge": "dodges", "burn": "burns", "arrow": "arrows"}
 
 
 func new_member(_member: String, who: Dictionary) -> void:
@@ -84,6 +88,12 @@ func ask(_member: String, rule: String, args: Dictionary = {}) -> Dictionary:
 		"member_flag", "char_flag", "world_flag":
 			member_flags[str(args.get("flag", ""))] = true
 			return {"flags": member_flags}
+		"mark_note":
+			var what := str(args.get("what", ""))
+			if not DEEDS.has(what):
+				return _no("Unknown mark note")
+			marks[DEEDS[what]] = int(marks.get(DEEDS[what], 0)) + 1
+			return {"ok": true, "marks": marks}
 		"save_health":
 			hp = clampf(float(args.get("hp", hp)), 0.0, progress.max_hp())
 			food = clampf(float(args.get("food", food)), 0.0, 100.0)
@@ -103,11 +113,12 @@ func member_view(_member: String = "me") -> Dictionary:
 		"level": l, "xp": progress.xp, "xp_lo": int(xp[l - 1]), "xp_hi": int(xp[mini(l, xp.size() - 1)]), "crowns": progress.crowns,
 		"items": bag.stacks, "flags": progress.flags, "beats": progress.beats, "member_flags": member_flags, "kill_counts": kills, "quests": people.get("quests", {}),
 		"nodes": land.get("nodes", {}), "finds": land.get("finds", []), "survey": land.get("survey", {}),
+		"marks": marks,
 	}
 
 
 func to_data() -> Dictionary:
-	return {"kind": "local", "name": name, "look": look, "hp": hp, "food": food, "bag": bag.to_data(), "progress": progress.to_data(), "member_flags": member_flags, "kills": kills, "people": people, "land": land, "felled": FoeRules.keep(felled)}
+	return {"kind": "local", "name": name, "look": look, "hp": hp, "food": food, "bag": bag.to_data(), "progress": progress.to_data(), "member_flags": member_flags, "kills": kills, "people": people, "land": land, "marks": marks, "felled": FoeRules.keep(felled)}
 
 
 static func from_data(d: Dictionary) -> LocalRealm:
@@ -123,6 +134,7 @@ static func from_data(d: Dictionary) -> LocalRealm:
 	r.people = d.get("people", {})
 	r.land = d.get("land", {})
 	r.felled = FoeRules.recall(d.get("felled", {}))
+	r.marks = d.get("marks", {})
 	return r
 
 

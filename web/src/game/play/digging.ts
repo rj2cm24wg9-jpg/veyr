@@ -276,7 +276,7 @@ export class Digging {
     const saved = await store.load();
     if (mine !== this.epoch) return;
     const { minX, maxX, minZ, maxZ } = this.field.bounds;
-    this.loose = this.field.signs((minX + maxX) / 2, (minZ + maxZ) / 2, Math.hypot(maxX - minX, maxZ - minZ) / 2).filter(({ at: [i, , l] }) => !this.host.standing(i + 0.5, l + 0.5));
+    this.loose = this.strewn((minX + maxX) / 2, (minZ + maxZ) / 2, Math.hypot(maxX - minX, maxZ - minZ) / 2);
     this.barren = new Set(this.loose.flatMap(({ at: [i, , l] }) => BARREN.map(([a, c]) => i + a + "," + (l + c))));
     this.field.loadStarterCut(saved.starter);
     for (const part of saved.parts) this.field.load(part);
@@ -312,6 +312,8 @@ export class Digging {
     for (const t of this.cracks) t.dispose();
   }
   get active() { return !!this.store; }
+  /** The loose ore that lies about there: where a vein comes up, unless something stands on it. */
+  strewn(x: number, z: number, far: number) { return this.field.signs(x, z, far).filter(({ at: [i, , l] }) => !this.host.standing(i + 0.5, l + 0.5)); }
 
   // ---------------------------------------------------------------- where the player is
   /** Under the ground far enough that nothing on the surface can touch or reach them. */

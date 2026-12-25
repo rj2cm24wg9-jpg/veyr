@@ -63,6 +63,20 @@ const down = async (most) => {
   }
   assert.fail(`nothing too hard in ${most} blocks`);
 };
+/** Every run has a world of its own, with its own veins. Goes to a place about there where `what` is the first thing met straight down through `through`, the least deep first. */
+const over = async (what, through, X, Z) => {
+  const found = await page.evaluate(([what, through, X, Z]) => {
+    const g = window.__veyr.groundIs, soft = new RegExp(`^(${through})$`), out = [];
+    for (let x = X - 18; x < X + 18; x++) for (let z = Z - 18; z < Z + 18; z++) {
+      let top = 24; while (!g(x, top, z) && top > -30) top--;
+      let j = top; while (soft.test(g(x, j, z))) j--;
+      if (top > j && g(x, j, z) === what) out.push([x + 0.5, z + 0.5, top - j]);
+    }
+    return out.sort((a, b) => a[2] - b[2] || Math.hypot(a[0] - X, a[1] - Z) - Math.hypot(b[0] - X, b[1] - Z));
+  }, [what, through, Math.floor(X), Math.floor(Z)]);
+  for (const [x, z] of found.slice(0, 20)) { await go(x, z); await look(0, 1.5); if (/^(Dig|Mine) /.test(await V("prompt"))) return [x, z]; }
+  assert.fail(`${what} is the first thing down at ${found.length} places about ${X}, ${Z}, and none of the nearest may be dug: "${await V("prompt")}"`);
+};
 /** Gathers what lies about by hand until there are `n` in the bag. */
 const gather = async (kind, id, n) => {
   for (const node of await V("nodes", kind)) {
@@ -85,9 +99,14 @@ const gather = async (kind, id, n) => {
 /** Makes something at a bench or forge, by its button in the crafting list. */
 const make = async (name, id, x, z, yaw) => {
   await go(x, z); await V("face", yaw, 0.3); await h.settle(6);
+  const button = `^Craft ${name}`, listed = (ms) => until((s) => [...document.querySelectorAll("button")].some((b) => new RegExp(s).test(b.getAttribute("aria-label") ?? "")), button, ms);
+  // a villager who has stopped at the bench is spoken to first: hear them out and ask again
   await V("press", "interact");
-  const button = `^Craft ${name}`;
-  assert.ok(await until((s) => [...document.querySelectorAll("button")].some((b) => new RegExp(s).test(b.getAttribute("aria-label") ?? "")), button), `${name} is in the list`);
+  for (let w = 0; w < 20 && !(await listed(3000)) && (await V("state")).mode === "talk"; w++) {
+    for (let c = 0; c < 8 && (await V("state")).mode === "talk"; c++) { await V("press", c < 4 ? "close" : "interact"); await h.settle(4); }
+    await h.settle(20); await V("face", yaw, 0.3); await h.settle(4); await V("press", "interact");
+  }
+  assert.ok(await listed(60000), `${name} is in the list: "${await V("prompt")}", ${(await V("state")).mode}`);
   // the world believes nobody crosses the land faster than a runner, so it takes as long as the walk before it lets the bench be used
   for (let w = 0; w < 120 && !(await has(id)); w++) { if (w % 8 === 0) await click(new RegExp(button)); await page.waitForTimeout(500); }
   assert.equal(await has(id), 1, `${name}: ${JSON.stringify(await bag())}`);
@@ -99,7 +118,7 @@ try {
   await V("god", true);
   assert.ok(!Object.keys(await bag()).some((id) => /pick|mat_/.test(id)), "a new character has nothing to dig with: " + JSON.stringify(await bag()));
 
-  await go(-70, 26);
+  await over("stone", "soil|sand|clay|gravel", -70, 26);
   const soft = await down(12);
   assert.match(soft.offer, /needs a Stone Pick/, "rock names the pick it wants");
   assert.ok(soft.n >= 1 && Object.keys(await bag()).some((id) => /mat_(soil|sand|clay|gravel)/.test(id)), JSON.stringify(await bag()));
@@ -142,7 +161,7 @@ try {
   await said(`${copper} copper dug with it, from ${tried} vein${tried > 1 ? "s" : ""}`);
 
   // deeper there is rock it cannot break, until it has been made into a better one
-  await go(...hole);
+  hole = await over("granite", "soil|sand|clay|gravel|stone", ...hole);
   const hard = await down(24);
   assert.match(hard.offer, /needs a Copper Pick/);
   await said(`further down: "${hard.offer}"`);

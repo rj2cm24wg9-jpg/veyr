@@ -10629,7 +10629,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
             for (const [id, n] of materials) await backend.exec("select vm_add_item($1, $2, $3)", [o.charId, id, n]);
             setItems((await o.realm.character(o.charId)).items);
           },
-          signs: (x: number, z: number) => digging?.field.signs(x, z, 8) ?? [],
+          signs: (x: number, z: number) => digging?.strewn(x, z, 8) ?? [],
           /** Opens blocks unpaid and unsaved, and stands the player below: to look at what lies deep without an hour's digging. `fair`: only what a player may dig. */
           delve: (cells: [number, number, number][], stand?: [number, number, number], fair = false) => {
             for (const c of cells) if (!(fair && digging?.["refusal"](c)) && digging?.field.dig(c)) digging.redraw(c);

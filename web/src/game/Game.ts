@@ -7758,10 +7758,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         cull();
       }
     } else if (!BATCH_STEPS || (!held && stepLeft === 0)) {
-      // on a console the scene behind a menu gives way to the menu: none while loading, and a slow one only now and then
+      // on a console the scene gives way to the menu: none while it is covered (loading, and the title's painting), and a
+      // slow one behind character select and create only now and then
       const menu = xbox && (mode === "loading" || mode === "title" || mode === "select" || mode === "create");
       if (drewLast) menuCost = real * 1000;
-      drewLast = !menu || (mode !== "loading" && menuDrawDue(now - drewAt, menuCost));
+      drewLast = !menu || (mode !== "loading" && mode !== "title" && menuDrawDue(now - drewAt, menuCost));
       if (drewLast) {
         drewAt = now;
         updateFireFx(rdt);

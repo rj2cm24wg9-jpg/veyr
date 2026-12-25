@@ -77,17 +77,18 @@ Low holds more geometry than the higher presets in both places. It has not been 
 
 - The first start on a console begins on Low, once. A preset picked in the menu afterwards is kept.
 - Low draws at most 1280×720; a renderer that names itself software draws 640×360.
-- Behind the loading screen nothing is drawn. Behind title, select and create, a frame that takes over 50 ms is
-  followed by at least three times as long without drawing (2 s at most), so the page can read the controller.
+- Behind the loading screen and the title screens, whose painting covers the canvas, nothing is drawn. Behind
+  select and create, a frame that takes over 50 ms is followed by at least three times as long without drawing
+  (2 s at most), so the page can read the controller.
 
 Measured with `node scripts/xbox-startup.mjs` (Chromium software renderer, 1920×1080, the storage the shell writes on
 a Series X). These compare two builds on one machine; they are not console times.
 
 | | before | after |
 | --- | --- | --- |
-| Title ready | 84.8 s | 11.2 s |
-| Longest freeze up to the title | 19.1 s | 5.9 s |
-| World reached | 198 s | 60.2 s |
+| Title ready | 84.8 s | 5.3 s |
+| Longest freeze up to the title | 19.1 s | 1.5 s |
+| World reached | 198 s | 48.8 s |
 | Canvas | 1600×900 (after the step-down) | 640×360 |
 
 Before, the game compiled High's shaders, stepped down at the title screen and compiled Low's as well.

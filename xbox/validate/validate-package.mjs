@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { X509Certificate } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { followImports, MICROPHONE, pageParts, scanScripts } from "./scan-web.mjs";
+import { startupChecks } from "./safe-startup.mjs";
 
 /** zlib.crc32 is what decides it: Node 22.2 and later have it. */
 export const nodeProblem = (version = process.versions.node, crc32 = zlib.crc32) =>
@@ -114,6 +115,36 @@ const SHOW = "Next: start Veyrmarch, wait a minute, and download renderer.json a
 const REPORT = "Send: renderer.json itself, a photo of the report box, the console model and the package version you installed.";
 const AGAIN = `Next: keep it installed, and find this line's row in TRIAGE.md. ${REPORT}`;
 const INCOMPLETE = "Next: do not install it. Unzip the zip again into a new folder, wait until it has finished, and run this again. Download the zip again if files are still missing. If they still are, Send: this whole output, the zip's name and size in bytes, and the CI run link.";
+/** The last package made without Safe Startup: everything above it must have it. */
+export const UNGUARDED = "0.1.6.0";
+export const MENU_FPS = 20, MENU_WORST_MS = 500;
+const script = (text) => text.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
+const bridgeFiles = (shell) => ["bridge.js", "diag.js"].map((f) => join(shell, "Bridge", f));
+
+/** The shell's own scripts, from its source, run and judged. */
+export function checkStartup(shell) {
+  const [bridge, diag] = bridgeFiles(shell).map((f) => script(readFileSync(f, "utf8")));
+  return sendFor(startupChecks(bridge, diag));
+}
+
+/** A package above 0.1.6.0: its scripts must be the reviewed source's, and that source must start safely. */
+export function checkPackageStartup(dir, source) {
+  let version;
+  try { version = describe(dir).version; } catch { return []; } // no package to read: the other checks have said so
+  if (versionAtLeast(UNGUARDED, version)) return [];
+  const results = [];
+  if (!source || !bridgeFiles(source).every((f) => existsSync(f))) {
+    return sendFor([{ name: "Safe Startup: checked against the shell's source", ok: false, note: `${version} is above ${UNGUARDED}: add --source <shell folder> holding Bridge/bridge.js and diag.js` }]);
+  }
+  const app = files(dir).filter((f) => /\.msix$/i.test(f)).map(opened).find((p) => p.identity.Name === EXPECT.name);
+  const differ = bridgeFiles(source).filter((f) => {
+    const inside = app.entries.find((e) => e.name === `Bridge/${basename(f)}`);
+    return !inside || script(inside.data().toString("utf8")) !== script(readFileSync(f, "utf8"));
+  });
+  results.push({ name: "Safe Startup: the package's scripts are the source's", ok: !differ.length, note: differ.map((f) => basename(f)).join(", ") });
+  return sendFor([...results, ...checkStartup(source)]);
+}
+
 /** Matched in order against a failed check's name. A test holds that every failure has one. */
 export const SEND = [
   [/renderer\.json from the console/, SHOW],
@@ -123,6 +154,9 @@ export const SEND = [
   [/graphics chip/, `${AGAIN} Also say whether the same place is smooth in the console's Edge browser.`],
   [/Xbox mode/, `${AGAIN} Also a photo of the title screen.`],
   [/^microphone/, "Next: do not release this until the voice chat question is decided. Send: this whole output, the name of the branch, and whether voice chat is meant to work on Xbox. Nothing on the console needs doing."],
+  [/^Safe Startup: (checked|the package)/, "Next: do not install it. Run this again with --source pointing at the shell folder of the exact commit CI built. Send, if it still fails: this whole output and the CI run link.".replace("Send, if it still fails:", "If it still fails, Send:")],
+  [/^Safe Startup/, "Next: do not release this build; the shell needs the safeguard named here. Send: this whole output to whoever owns the shell. Nothing on the console needs doing."],
+  [/menu answers/, `Next: keep it installed; lower Settings > Graphics to Low if the menu lets you, and report again. ${REPORT}`],
   [/certificate has/, "Next: check the date on the console and on this machine, correct it and run this again. If the dates are right, do not install: it needs a new build. Send: this whole output and both dates."],
   [/installed app|installed one|thumbprint/, KEEP],
   [/file name/, RENAMED],
@@ -621,6 +655,9 @@ export function checkReport(json, version) {
     { name: "running as a Game (memory limit over 3 GB)", ok: typeof memory.limit === "number" && memory.limit >= 3072, note: `${memory.limit} MB` },
     { name: "WebGL2 is drawn by the graphics chip", ok: report.verdict === "GPU", note: `${report.verdict} ${report.renderer ?? ""}` },
     { name: "Xbox mode is on", ok: report.platform === "xbox", note: report.platform ?? "" },
+    typeof report.fps === "number" && typeof report.worst === "number"
+      ? { name: `the menu answers (${MENU_FPS} frames a second or more, no frame over ${MENU_WORST_MS} ms)`, ok: report.fps >= MENU_FPS && report.worst <= MENU_WORST_MS, note: `${report.fps} fps, worst ${report.worst} ms` }
+      : { name: "frame rate not in this report", ok: true, warn: true, note: "speed is not judged" },
   ]);
 }
 
@@ -639,7 +676,7 @@ function cli() {
   const list = !!take("--list", false), game = take("--game", true), source = take("--source", true), report = take("--report", true), about = take("--describe", true), version = take("--version", true), sameCert = !!take("--same-cert", false);
   const dir = args[0]?.replace(/[\\/]+$/, "");
   if (!(source || report || about || dir) || version === "") {
-    console.error("usage: validate-package.mjs <download folder> [--same-cert] | --report renderer.json [--version v] | --source <shell folder> [--game web/src [--list]] | --describe <folder>");
+    console.error("usage: validate-package.mjs <download folder> [--same-cert] [--source <shell folder>] | --report renderer.json [--version v] | --source <shell folder> [--game web/src [--list]] | --describe <folder>");
     process.exit(2);
   }
   if (about) {
@@ -652,7 +689,10 @@ function cli() {
     process.exit(0);
   }
   const installed = JSON.parse(readFileSync(new URL("./installed.json", import.meta.url), "utf8"));
-  const results = source ? checkSource(source, game, { list }) : report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
+  const bridged = source && bridgeFiles(source).every((f) => existsSync(f));
+  const results = report ? checkReportFile(report, version ?? installed.version)
+    : dir ? [...checkShip(dir, { installed, sameCert }), ...checkPackageStartup(dir, source)]
+    : [...checkSource(source, game, { list }), ...(bridged ? checkStartup(source) : [])];
   for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${plain(r.name)}${r.note ? "  (" + plain(r.note) + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
   const bad = results.filter((r) => !r.ok).length;
   // a grouped line stands for as many files as it counts

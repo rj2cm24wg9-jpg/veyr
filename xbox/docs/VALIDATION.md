@@ -12,6 +12,27 @@ Exit code 0 means every check passed. Under each `FAIL` is a line saying what to
 node xbox/validate/validate-package.mjs --report renderer.json
 ```
 
+## Safe Startup (every package above 0.1.6.0)
+
+```bash
+node xbox/validate/validate-package.mjs <download folder> --source <xbox/Veyrmarch of the commit CI built>
+```
+
+Without `--source` such a package fails. The downloaded scripts are never run: they must match the source's (line endings
+aside), and the source's `bridge.js` and `diag.js` are run in a stand-in page.
+
+| Guard | What the shell must do |
+| --- | --- |
+| Low on software drawing | On SwiftShader, Basic Render Driver or no WebGL2, `veyrmarch.quality` ends as `low`, also over 0.1.6.0's stored `high` |
+| Less resolution | There, `veyrmarch.gfx` holds `scale` 0.85 or less |
+| Graphics chip left alone | A stored `high` stays `high` |
+| Diagnostics | `renderer.json` says GPU, SOFTWARE or NO WEBGL2, and holds renderer, frame rates, size drawn and `quality` |
+| Controller | A, B, up and down reach `navigator.getGamepads()` and let go again |
+
+`--report` also fails a report under 20 frames a second or with a frame over 500 ms. These limits are this validator's choice,
+not a measured console target. **Not covered:** how fast the menu really is, the web game's own menu and loading, and CI does
+not run this validator.
+
 ## If a line says FAIL
 
 Each `FAIL` has a `Next:` line under it. **Never uninstall** to fix one: Single Player worlds would be lost.

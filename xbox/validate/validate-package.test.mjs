@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { checkReport, checkReportFile, checkShip, checkSource, SEND, GATED, SHELL_APIS, WEB_APIS, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
+import { checkReport, checkReportFile, checkShip, checkSource, SEND, checkStartup, checkPackageStartup, GATED, SHELL_APIS, WEB_APIS, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
 
 /** The block map makeappx would write for these files. */
 function blockMap(entries) {
@@ -232,10 +232,11 @@ const random = (n) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; re
 test("cut and mutated packages always end in a readable verdict", () => {
   let passed = 0, failed = 0;
   for (const deflate of [false, true]) {
-    const dir = ship({ deflate });
+    // a package above 0.1.6.0 also needs its shell's source, or it cannot pass at all
+    const dir = ship({ deflate, extra: { "Bridge/bridge.js": SAFE_BRIDGE, "Bridge/diag.js": SAFE_DIAG } }), source = ["--source", shell()];
     const files = [APPX, `${DEPS[0]}.appx`, CER];
     const good = Object.fromEntries(files.map((f) => [f, readFileSync(join(dir, f))]));
-    assert.equal(cli([dir]).status, 0, "the unharmed package passes");
+    assert.equal(cli([dir, ...source]).status, 0, "the unharmed package passes");
     for (let i = 0; i < 60; i++) {
       const name = i % 5 < 3 ? APPX : files[1 + (i % 2)];
       const whole = good[name], bytes = Buffer.from(whole);
@@ -250,7 +251,7 @@ test("cut and mutated packages always end in a readable verdict", () => {
       if (kind === "huge numbers") bytes.fill(0xff, Math.max(0, bytes.length - 1 - random(300)), bytes.length - random(20));
       if (kind === "noise") out = Buffer.from(Array.from({ length: at }, () => random(256)));
       writeFileSync(join(dir, name), out);
-      const result = cli([dir]);
+      const result = cli([dir, ...source]);
       readable(result, `case ${i}${deflate ? " deflated" : ""}: ${kind} of ${name} at ${at}`);
       if (/cut|noise/.test(kind) && name !== CER) assert.equal(result.status, 1, `case ${i}: ${kind} of ${name} passed`);
       result.status ? failed++ : passed++;
@@ -841,4 +842,80 @@ test("an update says whether the console already has the dependencies", () => {
   assert.ok(changed.note.includes(file) && !changed.note.includes(`${DEPS[1]}.appx`), changed.note);
   const { dependencies, ...old } = installed;
   assert.ok(!checkShip(ship(), { installed: old }).some((r) => /dependencies compared/.test(r.name)));
+});
+
+// a shell that starts safely: the smallest script that does all of it
+const SAFE_BRIDGE = `(function () {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl || /swiftshader|basic render/i.test(gl.getParameter(gl.RENDERER))) {
+    localStorage.setItem("veyrmarch.quality", "low");
+    localStorage.setItem("veyrmarch.gfx", JSON.stringify({ scale: 0.75 }));
+  }
+  const pads = [];
+  navigator.getGamepads = () => pads;
+  window.chrome.webview.addEventListener("message", ({ data: m }) => {
+    if (m.t !== "pad") return;
+    const first = !pads[0];
+    pads[0] = { buttons: [4, 8, 16, 32, 1024, 2048, 0, 0, 2, 1, 4096, 8192, 64, 128].map((f) => ({ pressed: !!(m.b & f) })) };
+    if (first) window.dispatchEvent(new Event("gamepadconnected"));
+  });
+})();`;
+const SAFE_DIAG = `(function () {
+  window.chrome.webview.addEventListener("message", ({ data: m }) => {
+    if (m.t !== "diag") return;
+    const gl = document.createElement("canvas").getContext("webgl2");
+    const renderer = gl ? gl.getParameter(gl.RENDERER) : "";
+    const verdict = !gl ? "NO WEBGL2" : /swiftshader/i.test(renderer) ? "SOFTWARE" : "GPU";
+    window.chrome.webview.postMessage({ t: "report", report: { verdict, renderer, fps: 30, low: 20, worst: 40, drawn: "1x1", screen: "1x1", quality: "high" } });
+  });
+})();`;
+function shell(bridge = SAFE_BRIDGE, diag = SAFE_DIAG) {
+  const dir = mkdtempSync(join(root, "safe-"));
+  mkdirSync(join(dir, "Bridge"));
+  writeFileSync(join(dir, "Bridge", "bridge.js"), bridge);
+  writeFileSync(join(dir, "Bridge", "diag.js"), diag);
+  return dir;
+}
+const packed = (bridge = SAFE_BRIDGE, diag = SAFE_DIAG, version) => ship({ app: version ? { version } : {}, extra: { "Bridge/bridge.js": "\uFEFF" + bridge.replaceAll("\n", "\r\n"), "Bridge/diag.js": diag } });
+const startFailed = (results) => results.filter((r) => !r.ok).map((r) => r.name).join("|");
+
+test("a shell that starts safely passes every Safe Startup check", () => {
+  const results = checkStartup(shell());
+  assert.equal(faults(results), "");
+  assert.equal(results.length, 6);
+});
+test("each safeguard taken away fails its own check", () => {
+  for (const [bridge, diag, want] of [
+    [SAFE_BRIDGE.replace('"veyrmarch.quality", "low"', '"veyrmarch.quality", "high"'), SAFE_DIAG, /starts on Low/],
+    [SAFE_BRIDGE.replace("scale: 0.75", "scale: 1"), SAFE_DIAG, /of the resolution/],
+    [SAFE_BRIDGE.replace("!gl || /swiftshader|basic render/i.test(gl.getParameter(gl.RENDERER))", "true"), SAFE_DIAG, /keeps the player/],
+    [SAFE_BRIDGE, SAFE_DIAG.replace('? "SOFTWARE"', '? "GPU"'), /tells the graphics chip/],
+    [SAFE_BRIDGE, SAFE_DIAG.replace(', quality: "high"', ""), /holds what is needed/],
+    [SAFE_BRIDGE.replace("!!(m.b & f)", "false"), SAFE_DIAG, /controller reaches/],
+    ["throw 1", SAFE_DIAG, /controller reaches/],
+  ]) {
+    const results = checkStartup(shell(bridge, diag));
+    assert.match(startFailed(results), want);
+    faults(results);
+  }
+});
+test("a package above 0.1.6.0 cannot pass without Safe Startup", () => {
+  const dir = packed();
+  assert.match(startFailed(checkPackageStartup(dir)), /checked against the shell's source/);
+  assert.equal(cli([dir]).status, 1);
+  assert.equal(faults(checkPackageStartup(dir, shell())), "");
+  assert.equal(cli([dir, "--source", shell()]).status, 0);
+  // the source starts safely, but it is not what was packaged
+  assert.match(startFailed(checkPackageStartup(packed("1", "1"), shell())), /package's scripts are the source's/);
+  assert.match(startFailed(checkPackageStartup(packed(), shell("1", "1"))), /starts on Low/);
+  assert.deepEqual(checkPackageStartup(packed("1", "1", "0.1.6.0")), []);
+});
+test("a report of a menu too slow to use fails", () => {
+  const good = { memory: { limit: 5120 }, report: { model: "Xbox Series X", verdict: "GPU", platform: "xbox", fps: 30, worst: 90 } };
+  assert.equal(startFailed(checkReport(good)), "");
+  for (const change of [{ fps: 6 }, { worst: 2000 }]) {
+    const results = checkReport({ ...good, report: { ...good.report, ...change } });
+    assert.match(startFailed(results), /menu answers/);
+    faults(results);
+  }
 });

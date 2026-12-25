@@ -30,8 +30,9 @@
 
 ## If a package above 0.1.6.0 is needed
 
+- [ ] Safe Startup passes: check with `--source` ([VALIDATION.md](VALIDATION.md#safe-startup-every-package-above-0160)). Today's shell fails three of its guards.
 - [ ] Version above 0.1.6.0; name `Veyrmarch.Shell` and publisher `CN=Veyrmarch` unchanged.
-- [ ] `node xbox/validate/validate-package.mjs <new folder>` with no `FAIL`. Read its certificate and dependency lines.
+- [ ] `node xbox/validate/validate-package.mjs <new folder> --source <shell>` with no `FAIL`. Read its certificate and dependency lines.
 - [ ] Install **over** 0.1.6.0 with Device Portal **Add**. **Never uninstall**: Single Player worlds are kept in the app.
 - [ ] Dependencies: if the line says they are the same files, the console has them already.
 - [ ] After it: app type still Game, the character list still holds the same characters.

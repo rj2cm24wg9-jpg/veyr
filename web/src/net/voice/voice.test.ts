@@ -219,3 +219,51 @@ test("WebView2 shell v1 denies capture before prompting, listen-only cannot tran
   assert.equal(voice.snapshot().status,"interrupted");
   assert.deepEqual(voice.snapshot().peers,[]);
 });
+
+test("failed direct routes back off, disarm capture and recover only muted", async t => {
+  let now = 0;
+  t.mock.method(performance,"now",()=>now);
+  const sent: any[] = [];
+  const host = new EventTarget();
+  const track = {enabled:false,readyState:"live",stop(){}};
+  const globals = {
+    window:host,document:host,isSecureContext:true, StereoPannerNode:class {},
+    RTCPeerConnection:class {},
+    navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[track]};}}},
+    AudioContext:class {
+      state = "running";
+      async resume() {} async close() {}
+      createMediaStreamSource(){return {connect(){},disconnect(){}};}
+      createAnalyser(){return {disconnect(){}};}
+    },
+  };
+  for (const [key,value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(() => old ? Object.defineProperty(globalThis,key,old) : Reflect.deleteProperty(globalThis,key));
+  }
+  const voice = new ProximityVoice({...room,event:e=>sent.push(e)});
+  t.after(()=>voice.leave());
+  await voice.join();
+  voice.allow("a",true);
+  const tick = () => voice.update(here,new Map([["a",here]]));
+  tick();
+  for (const delay of [5000,10000,20000,40000,60000,60000]) {
+    voice.setMode("open");
+    const previous = sent.at(-1);
+    assert.equal(previous.op,"hello");
+    now += 15001;
+    tick();
+    assert.equal(voice.snapshot().mode,"mute");
+    assert.equal(voice.snapshot().peers[0].state,"unreachable");
+    assert.equal(sent.at(-1).op,"bye");
+    now += delay - 1;
+    tick();
+    assert.equal(sent.at(-1).op,"bye");
+    now++;
+    tick();
+    assert.equal(sent.at(-1).op,"hello");
+    assert.notEqual(sent.at(-1).id,previous.id);
+    assert.equal(track.enabled,false);
+  }
+});

@@ -19,6 +19,7 @@ import { Glyph, ItemIcon } from "./icons";
 import { firstLoopNeedLabel } from "./firstLoopNeedLabel";
 import { ToyLead } from "./ToyLead";
 import { SHORT_PHONE } from "./HudParts";
+import { needShort } from "./trackerCount";
 import { useFold } from "./useFold";
 import "./first-loop.css";
 
@@ -92,8 +93,8 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const free = !road || road === castle || road.stage === "done";
   const morning = here && castleAhead && free ? dawnCard({ state: dawn, night: hud.night }) : null;
   const card = morning ?? errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
-  // a phone on its side shows each step, and each thing gathered, for a moment; elsewhere the kept choice stands
-  const fold = useFold(card ? `${card.title} ${card.needs.map((n) => n.have).join()}` : null, SHORT_PHONE);
+  // a phone on its side shows each step for a moment, then folds it: the folded line keeps the count; elsewhere the kept choice stands
+  const fold = useFold(card ? card.title : null, SHORT_PHONE);
   const open = fold.phone ? fold.open : wide;
   const ate = hud.meal?.stage === "done";
   useEffect(() => { if (dawnBegins(dawn, ate, castleAhead)) markDawn("new"); }, [dawn, ate, castleAhead, markDawn]);
@@ -163,7 +164,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   // where the Second Bell's light stands, under whatever else is in hand: first-loop.css shows the one that is lit
   const light = Object.entries(LIGHT).map(([step, line]) => <span key={step} className="vm-lit-way" data-step={step}>{line}</span>);
   if (!card) return <>{children}{light}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
-  const done = card.stage === "done";
+  const done = card.stage === "done", short = needShort(card.needs);
   return (
     <>
     {morning && done && createPortal(<div className="vm-dawn-won" aria-hidden="true"><small>First dawn</small><b>Notice taken</b></div>, document.body)}
@@ -172,7 +173,8 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
         onClick={() => { if (fold.phone) return fold.toggle(); setWide(!open); save(OPEN_KEY, open ? "0" : "1"); }}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{card.title}</b>
-        {!done && <small className="vm-loop-of">{card.step}/{card.of}</small>}
+        {short && !open && <small className="vm-tracker-count">{short.id ? <ItemIcon id={short.id} size={16} /> : <Glyph name="target" size={16} />}{short.have}/{short.n}</small>}
+        {!done && !short && <small className="vm-loop-of">{card.step}/{card.of}</small>}
         <i className="vm-tracker-chev" aria-hidden="true" />
       </button>
       {open && (

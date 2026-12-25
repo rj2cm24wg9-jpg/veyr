@@ -35,6 +35,7 @@ import { healthLow } from "./ui/healthLow";
 import { bossFinishing } from "./ui/bossFinishing";
 import { compassLabel } from "./ui/compassLabel";
 import { compassNear } from "./ui/compassNear";
+import { compassTurn } from "./ui/trackerCount";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { GearCompare } from "./ui/GearCompare";
 import { gearCompare } from "./ui/gearCompare";
@@ -578,6 +579,7 @@ function Compass({ hud }: { hud: Hud }) {
   const span = Math.PI * 0.9;
   const { bearing, camYaw, dist } = hud;
   const near = compassNear(bearing, dist);
+  const turn = bearing === null ? null : compassTurn(bearing, span);
   const marks = useMemo(() => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map((l, i) => [l, i < 5 ? (i * Math.PI) / 4 : ((i - 8) * Math.PI) / 4] as const), []);
   return (
     <div className="vm-compass" role="img" aria-label={compassLabel(bearing, dist)}>
@@ -591,7 +593,7 @@ function Compass({ hud }: { hud: Hud }) {
         );
       })}
       {bearing !== null && (
-        <span className={`vm-cobj ${Math.abs(bearing) > span / 2 ? "edge" : ""}${near ? " is-near" : ""}`} style={{ left: `${50 + (Math.max(-span / 2, Math.min(span / 2, bearing)) / span) * 100}%` }}>
+        <span data-turn={turn ?? undefined} className={`vm-cobj ${Math.abs(bearing) > span / 2 ? "edge" : ""}${near ? " is-near" : ""}`} style={turn ? undefined : { left: `${50 + (bearing / span) * 100}%` }}>
           ◆<small>{dist > 3 ? `${Math.round(dist)}m` : ""}</small>
         </span>
       )}

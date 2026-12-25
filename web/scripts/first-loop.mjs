@@ -47,7 +47,9 @@ const card = () => page.evaluate(() => {
 async function expect(title, step, needs = []) {
   if (before) { await V("step", 8); return; }
   let c;
-  for (let i = 0; i < 60; i++) { c = await card(); if (c?.title === title && c.needs.join() === needs.join()) break; await V("step", 4); await page.waitForTimeout(80); }
+  // a phone on its side folds the card and keeps the count on that line: a tap has the whole list back
+  const unfold = () => page.evaluate(() => { const head = document.querySelector(".vm-loop.is-collapsed .vm-tracker-head"); if (head) head.click(); });
+  for (let i = 0; i < 60; i++) { if (needs.length) await unfold(); c = await card(); if (c?.title === title && c.needs.join() === needs.join()) break; await V("step", 4); await page.waitForTimeout(80); }
   assert.deepEqual(c, { title, step, needs });
   // on screen, and clear of the thumb stick and the minimap
   const overlaps = () => page.evaluate(() => {

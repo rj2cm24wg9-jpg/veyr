@@ -1,0 +1,392 @@
+class_name Player
+extends CharacterBody3D
+## The hero: first and third person, stick or mouse look, melee, block and parry, dodge, target lock and digging.
+
+signal mined(result: Dictionary, where: Vector3)
+signal hurt(amount: int, how: String)
+signal said(text: String)
+signal died
+
+const GRAVITY := 22.0
+const LOOK_SPEED := 2.9 ## radians a second with the stick at its rim
+const MOUSE := 0.0024
+const DIG_RADIUS := 0.95
+const DODGE_COST := 12.0
+const DODGE_TIME := 0.42
+const DODGE_SAFE := 0.3
+const SWING_TIME := 0.42
+const HIT_AT := 0.16
+const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit is never a trap
+
+@onready var yaw: Node3D = $Yaw
+@onready var arm: SpringArm3D = $Yaw/Arm
+@onready var camera: Camera3D = $Yaw/Arm/Camera
+@onready var body: Node3D = $Body
+
+var bag := Inventory.new()
+var progress := Progress.new()
+var site: DigSite
+var hp := 100.0
+var stamina := 100.0
+var first_person := false
+var controls := true
+var blocking := false
+var block_time := 0.0
+var lock_on: Foe
+var home := Vector3.ZERO
+
+var _pitch := -0.18
+var _swing := 0.0
+var _landed := false
+var _dodge := 0.0
+var _dodge_dir := Vector3.ZERO
+var _tired := 0.0
+var _held_item: Node3D
+var _hand: Node3D
+
+
+func _ready() -> void:
+	floor_block_on_wall = false
+	arm.add_excluded_object(get_rid())
+	Kit.put(body, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
+	Kit.put(body, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
+	Kit.put(body, Kit.tube(0.2, 0.46, 1.15, 9), Vector3(0, 0.9, 0.12), Color("5a3438"))
+	for s: float in [-0.14, 0.14]:
+		Kit.put(body, Kit.box(Vector3(0.17, 0.55, 0.22)), Vector3(s, 0.27, 0), Kit.SOOT)
+	Kit.put(body, Kit.ball(0.18), Vector3(0, 1.58, 0), Color("c99a78"))
+	Kit.put(body, Kit.tube(0.05, 0.27, 0.42, 9), Vector3(0, 1.72, 0.05), Color("5a3438"))
+	# a lantern at the belt, for the dark of a tunnel
+	var glow := OmniLight3D.new()
+	glow.light_color = Kit.AMBER
+	glow.light_energy = 1.1
+	glow.omni_range = 6.0
+	glow.position = Vector3(0, 1.3, 0)
+	add_child(glow)
+	_hand = Node3D.new()
+	_hand.position = Vector3(0.36, 1.1, -0.12)
+	body.add_child(_hand)
+	bag.changed.connect(_show_held)
+	Pad.action.connect(_on_action)
+
+
+func give_starter() -> void:
+	for s: Array in GameData.starter_items:
+		bag.add(s[0], int(s[1]))
+	for id: String in ["arm_stump_shield", "wpn_stone_knife"]:
+		for i in bag.stacks.size():
+			if bag.stacks[i].def == id:
+				bag.equip(i)
+
+
+func forward() -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.UP, yaw.rotation.y)
+
+
+func aim() -> Vector3:
+	return -camera.global_basis.z
+
+
+func holding_pick() -> bool:
+	return bag.equipped("main").get("family", "") == "pick"
+
+
+func set_first_person(on: bool) -> void:
+	first_person = on
+	arm.spring_length = 0.0 if on else 4.2
+	arm.position = Vector3.ZERO if on else Vector3(0.95, 0.3, 0)
+	body.visible = not on
+
+
+func look(turn: float, tilt: float) -> void:
+	yaw.rotation.y = wrapf(yaw.rotation.y + turn, -PI, PI)
+	_pitch = clampf(_pitch + tilt, -1.35, 1.2)
+	arm.rotation.x = _pitch
+
+
+func face(dir: Vector3) -> void:
+	yaw.rotation.y = atan2(-dir.x, -dir.z)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not controls:
+		return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		look(-e.relative.x * MOUSE, -e.relative.y * MOUSE)
+	elif e is InputEventMouseButton:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			if e.pressed:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			Pad.send("attack", e.pressed)
+		elif e.button_index == MOUSE_BUTTON_RIGHT:
+			Pad.send("block", e.pressed)
+
+
+func _on_action(a: String, down: bool) -> void:
+	if not down or not controls or hp <= 0.0:
+		return
+	match a:
+		"dodge": dodge()
+		"swap": swap()
+		"heal": heal()
+		"lock": toggle_lock()
+		"perspective": set_first_person(not first_person)
+		"hotNext": step_hotbar(1)
+		"hotPrevious": step_hotbar(-1)
+
+
+func _physics_process(dt: float) -> void:
+	var live := controls and hp > 0.0
+	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if live else Vector2.ZERO
+	if live:
+		var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		var slow := 0.6 if blocking else 1.0
+		look(-turn.x * LOOK_SPEED * slow * dt, -turn.y * LOOK_SPEED * 0.75 * slow * dt)
+	_hold_lock(dt)
+	_guard(live and Pad.held("block"), dt)
+	var want := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y)
+	var running := live and Pad.held("sprint") and stick.length() > 0.3 and stamina > 0.0 and not blocking
+	var speed := GameData.sprint_speed if running else GameData.walk_speed
+	if blocking or _swing > 0.0:
+		speed *= 0.45
+	_tired = maxf(0.0, _tired - dt)
+	if running:
+		_spend(7.0 * dt, 0.3)
+	elif _tired <= 0.0:
+		stamina = minf(progress.max_stamina(), stamina + (10.0 if blocking else 32.0) * dt)
+	var flat := want * speed
+	if _dodge > 0.0:
+		_dodge -= dt
+		flat = _dodge_dir * 9.0
+	velocity.x = move_toward(velocity.x, flat.x, 40.0 * dt)
+	velocity.z = move_toward(velocity.z, flat.z, 40.0 * dt)
+	velocity.y = 0.0 if is_on_floor() and velocity.y <= 0.0 else velocity.y - GRAVITY * dt
+	if live and is_on_floor() and is_on_wall() and want.length() > 0.3:
+		_climb(want.normalized())
+	move_and_slide()
+	if global_position.y < -20.0:
+		global_position = home
+		velocity = Vector3.ZERO
+	_attack(live, dt)
+	var way := want if lock_on == null and _swing <= 0.0 and not blocking else forward()
+	if way.length() > 0.1:
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(-way.x, -way.z), 1.0 - exp(-14.0 * dt))
+	_hand.rotation.x = -1.9 * sin(PI * clampf(_swing / SWING_TIME, 0.0, 1.0))
+
+
+## A low ledge ahead with room above it: hop onto it.
+func _climb(dir: Vector3) -> void:
+	if get_wall_normal().dot(dir) > -0.3:
+		return
+	var up := Vector3.UP * FOOT_LIFT
+	if test_move(global_transform, up) or test_move(global_transform.translated(up), dir * 0.5):
+		return
+	velocity.y = sqrt(2.0 * GRAVITY * (FOOT_LIFT + 0.1))
+
+
+func _guard(on: bool, dt: float) -> void:
+	on = on and _dodge <= 0.0 and _swing <= 0.0
+	block_time = block_time + dt if on and blocking else 0.0
+	blocking = on
+
+
+func dodge() -> bool:
+	if _dodge > 0.0 or stamina < DODGE_COST:
+		return false
+	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	_dodge_dir = Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y).normalized() if stick.length() > 0.2 else -forward()
+	_dodge = DODGE_TIME
+	_spend(DODGE_COST, 0.6)
+	return true
+
+
+func dodging() -> bool:
+	return _dodge > DODGE_TIME - DODGE_SAFE
+
+
+func _attack(live: bool, dt: float) -> void:
+	if _swing > 0.0:
+		_swing -= dt
+		if not _landed and _swing <= SWING_TIME - HIT_AT:
+			_landed = true
+			strike()
+	elif live and Pad.held("attack") and _dodge <= 0.0 and not blocking:
+		var cost: float = _weapon().stamLight
+		if stamina >= cost * 0.5:
+			_spend(cost * (0.5 if holding_pick() else 1.0), 0.5)
+			_swing = SWING_TIME
+			_landed = false
+
+
+## The moment a swing lands: rock if a pick is held and rock is what it points at, otherwise whatever is in the arc.
+func strike() -> void:
+	if holding_pick():
+		var hit := rock_ahead()
+		if not hit.is_empty():
+			mine(hit.position, hit.normal)
+			return
+	var w := _weapon()
+	for f: Foe in get_tree().get_nodes_in_group("foes"):
+		if f.alive() and CombatRules.in_arc(global_position, forward(), f.global_position, float(w.range) + f.radius + 0.35, 0.95):
+			f.take_hit(CombatRules.strike(w.damage, false, progress.power()), global_position)
+
+
+func rock_ahead() -> Dictionary:
+	var from := camera.global_position
+	# from the eye, not the shoulder camera: rock behind the hero is never in reach
+	var eye := global_position + Vector3.UP * 1.6
+	var far := from.distance_to(eye) + GameData.reach
+	var q := PhysicsRayQueryParameters3D.create(from, from + aim() * far, 3, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not (hit.collider as CollisionObject3D).get_collision_layer_value(2):
+		return {}
+	return hit if eye.distance_to(hit.position) <= GameData.reach else {}
+
+
+func mine(where: Vector3, normal: Vector3) -> Dictionary:
+	# a little into the rock, so the bite is out of the wall and not out of the air in front
+	var at := where - normal * 0.3
+	var tier := int(_weapon().tier)
+	var mat := site.field.material_near(site.to_local(where - normal * 0.15))
+	var r := site.dig_at(at, DIG_RADIUS, tier)
+	# softer rock at the edge of the bite may still give, so it is what was aimed at that decides
+	if DigField.bite(mat, tier) <= 0.0:
+		said.emit("The rock here goes no deeper." if mat == DigField.BEDROCK else "Your pick skates off the %s. It wants a better one." % DigField.ORE[mat])
+	var full := false
+	for id: String in r.drops:
+		full = bag.add(id, r.drops[id]) < int(r.drops[id]) or full
+	if full:
+		said.emit("Your pack is full.")
+	mined.emit(r, where)
+	return r
+
+
+## A blow coming in. Returns "dodge", "parry", "block" or "hit".
+func take_hit(damage: int, from: Vector3) -> String:
+	if hp <= 0.0 or dodging():
+		return "dodge"
+	var facing := CombatRules.in_arc(global_position, forward(), from, 99.0, 1.3)
+	if blocking and facing and block_time <= CombatRules.PARRY_WINDOW:
+		hurt.emit(0, "parry")
+		return "parry"
+	var shield := not bag.equipped("off").is_empty()
+	var held_off := blocking and facing and stamina > 0.0
+	var n := CombatRules.strike(damage, false, 1.0, held_off, shield, _defence())
+	if held_off:
+		_spend(damage * 0.9, 0.7)
+	hp = maxf(0.0, hp - n)
+	var how := "block" if held_off else "hit"
+	hurt.emit(n, how)
+	if hp <= 0.0:
+		lock_on = null
+		died.emit()
+	return how
+
+
+func swap() -> void:
+	var i := bag.next_main(not holding_pick())
+	if i >= 0:
+		bag.equip(i)
+
+
+func step_hotbar(way: int) -> void:
+	var n := mini(Inventory.HOTBAR, bag.stacks.size())
+	var at := 0
+	for i in n:
+		if bag.stacks[i].equipped and GameData.item(bag.stacks[i].def).slot == "main":
+			at = i
+	for k in range(1, n + 1):
+		var i := posmod(at + way * k, n)
+		if GameData.item(bag.stacks[i].def).get("slot", "") == "main":
+			bag.equip(i)
+			return
+
+
+func heal() -> bool:
+	if hp >= progress.max_hp():
+		return false
+	for s in bag.stacks:
+		var d := GameData.item(s.def)
+		if d.get("kind", "") == "consumable" and d.heal > 0:
+			hp = minf(progress.max_hp(), hp + d.heal)
+			return bag.take(s.def, 1)
+	said.emit("Nothing to heal with.")
+	return false
+
+
+func toggle_lock() -> void:
+	if lock_on != null:
+		lock_on = null
+		return
+	var best := 16.0
+	for f: Foe in get_tree().get_nodes_in_group("foes"):
+		var far := f.global_position.distance_to(global_position)
+		if f.alive() and far < best and CombatRules.in_arc(global_position, forward(), f.global_position, 16.0, 0.9):
+			best = far
+			lock_on = f
+
+
+func _hold_lock(dt: float) -> void:
+	if lock_on == null:
+		return
+	if not is_instance_valid(lock_on) or not lock_on.alive() or lock_on.global_position.distance_to(global_position) > 20.0:
+		lock_on = null
+		return
+	var to := lock_on.global_position - global_position
+	yaw.rotation.y = lerp_angle(yaw.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-10.0 * dt))
+
+
+func revive() -> void:
+	hp = progress.max_hp()
+	stamina = progress.max_stamina()
+	global_position = home
+	velocity = Vector3.ZERO
+
+
+func _weapon() -> Dictionary:
+	var w := bag.equipped("main")
+	return w if not w.is_empty() else GameData.item("wpn_fists")
+
+
+func _defence() -> float:
+	var n := 0.0
+	for slot: String in ["head", "chest", "hands", "legs", "feet"]:
+		n += float(bag.equipped(slot).get("defence", 0))
+	return n
+
+
+func _spend(n: float, wait: float) -> void:
+	stamina = maxf(0.0, stamina - n)
+	_tired = maxf(_tired, wait)
+
+
+func _show_held() -> void:
+	if _held_item:
+		_held_item.queue_free()
+	_held_item = Node3D.new()
+	_hand.add_child(_held_item)
+	var w := bag.equipped("main")
+	if w.is_empty():
+		return
+	var pick: bool = w.family == "pick"
+	Kit.put(_held_item, Kit.tube(0.025, 0.03, 0.75 if pick else 0.24, 6), Vector3(0, 0.15 if pick else 0.0, 0), Kit.TIMBER)
+	Kit.put(_held_item, Kit.box(Vector3(0.05, 0.07, 0.62) if pick else Vector3(0.03, 0.55, 0.08)), Vector3(0, 0.5 if pick else 0.38, 0), Kit.STONE)
+
+
+func to_data() -> Dictionary:
+	return {
+		"pos": [global_position.x, global_position.y, global_position.z], "yaw": yaw.rotation.y, "hp": hp,
+		"first": first_person, "bag": bag.to_data(), "progress": progress.to_data(),
+	}
+
+
+func from_data(d: Dictionary) -> void:
+	bag.from_data(d.get("bag", []))
+	progress.from_data(d.get("progress", {}))
+	var p: Array = d.get("pos", [])
+	if p.size() == 3:
+		global_position = Vector3(p[0], p[1], p[2])
+	yaw.rotation.y = float(d.get("yaw", 0.0))
+	hp = clampf(float(d.get("hp", 100.0)), 1.0, progress.max_hp())
+	stamina = progress.max_stamina()
+	set_first_person(bool(d.get("first", false)))

@@ -1,12 +1,21 @@
+import { buttress, corbels, loop, merlon } from "../../look/walls";
 import * as THREE from "three";
+import { lowTier } from "../../engine/lowTier";
+import { bouldersOf, bushesOf, logsOf, stand, stumpsOf } from "../../look/grove";
+import { ridges } from "../../look/horizon";
+import { kinAt, Woodland, type Kin } from "../../look/woodland";
+import { treeHeight } from "../../engine/wind";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
+import { WATER, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
 import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { GROUND_SETS } from "../../look/ground-field.ts";
 import { viewSpans } from "../../engine/view-span.ts";
 import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
+import { pool } from "../../look/water.ts";
+import { depthMap } from "../../look/watertex.ts";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
@@ -171,7 +180,7 @@ const COL = {
 
 const TMP = new THREE.Color();
 
-type Samp = { h: number; color: THREE.Color; path: number; water: number };
+type Samp = { h: number; color: THREE.Color; path: number; water: number; paved: number };
 
 /** Everything about the ground at a local point. Also records road distance for the scatter passes. */
 function groundSample(x: number, z: number): Samp & { rd: number } {
@@ -247,7 +256,7 @@ function groundSample(x: number, z: number): Samp & { rd: number } {
   const wet = clamp((WL + 0.15 - h) / 0.6, 0, 1);
   c.lerp(COL.marsh, wet * marsh);
   // the town floor: packed earth and tired grass, cobbles on the streets and the square
-  let street = 0;
+  let street = 0, paved = cw > 0.6 ? 1 : 0;
   if (r < 44) {
     const k = smoothstep(44, 42.5, r);
     TMP.copy(COL.earth).lerp(COL.townGrass, smoothstep(0.35, 0.65, n1));
@@ -255,6 +264,7 @@ function groundSample(x: number, z: number): Samp & { rd: number } {
     street = r < 43 ? 1 - smoothstep(2.6, 3.4, streetDist(x, z)) : 0;
     const cob = Math.max(street, 1 - smoothstep(12.5, 13.5, r));
     c.lerp(noise2(x * 1.3, z * 1.3) > 0.5 ? COL.cobble : COL.cobbleB, cob * k);
+    paved = Math.max(paved, cob * k);
   }
   // roads: lighter dirt, worn in the middle
   c.lerp(noise2(x * 0.5, z * 0.5) > 0.45 ? COL.road : COL.roadB, path * (r < 43 ? 0 : 1));
@@ -262,7 +272,7 @@ function groundSample(x: number, z: number): Samp & { rd: number } {
   c.lerp(COL.deck, cw > 0.6 ? 1 : 0);
   const water = marsh > 0.02 ? clamp((WL - h + 0.1) / 0.8, 0, 1) : 0;
   const pathOut = Math.max(path, street, cw > 0.6 ? 1 : 0);
-  return { h, color: c, path: pathOut, water, rd };
+  return { h, color: c, path: pathOut, water, rd, paved };
 }
 
 /** A cylinder whose UVs are in 2 m tiles, so stone drums keep the same block size as the walls. */
@@ -270,7 +280,7 @@ function cylUV(rt: number, rb: number, h: number, seg: number) {
   const g = new THREE.CylinderGeometry(rt, rb, h, seg);
   const uv = g.getAttribute("uv");
   const around = (Math.PI * (rt + rb)) / 2;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * around, uv.getY(i) * (h / 2));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(around / 2)), uv.getY(i) * (h / 2));
   return g;
 }
 
@@ -293,6 +303,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     ox: X,
     bounds: gb,
     step,
+    ground: { set: GROUND_SETS.kingdom, tracks: ROADS.map((line) => ({ line, half: 2.8 })), ruts: 1 },
     sample: (x, z) => {
       const s = groundSample(x, z);
       const i = Math.round((x - gb.minX) / step);
@@ -352,7 +363,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     cyl("stone", rad + 0.25, rad + 0.25, 0.5, 14, f, 0, tall - 0.4, 0, 0xd8d0c0);
     for (let k = 0; k < 10; k++) {
       const q = (k / 10) * Math.PI * 2;
-      box("stone", 0.8, 0.9, 0.5, f, Math.cos(q) * (rad + 0.05), tall + 0.3, Math.sin(q) * (rad + 0.05), 0, -q + Math.PI / 2, 0);
+      merlon(ctx, f, 0.8, 0.9, 0.5, Math.cos(q) * (rad + 0.05), tall + 0.3, Math.sin(q) * (rad + 0.05), -q + Math.PI / 2);
     }
     if (roof) put(ctx, "shingle", new THREE.ConeGeometry(rad + 0.7, rad * 1.6, 12), f, 0, tall + 0.2 + rad * 0.8, 0, 0, 0, 0, T.slate);
     // arrow slits
@@ -384,7 +395,11 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
         box("stone", len, 0.35, WALL_T + 0.3, f, 0, H - 0.6, 0, 0, 0, 0, 0xd8d0c0);
         box("stone", len, 0.6, 0.35, f, 0, H + 0.2, WALL_T / 2 - 0.1);
         const m = Math.max(2, Math.round(len / 1.8));
-        for (let k = 0; k < m; k++) box("stone", 0.85, 0.95, 0.5, f, -len / 2 + (len / m) * (k + 0.5), H + 0.45, -WALL_T / 2 + 0.25);
+        for (let k = 0; k < m; k++) merlon(ctx, f, 0.85, 0.95, 0.5, -len / 2 + (len / m) * (k + 0.5), H + 0.45, -WALL_T / 2 + 0.25);
+        buttress(ctx, f, len / 2 - 0.25, -WALL_T / 2, -1, H - 1.6, 0.72);
+        corbels(ctx, f, len, H - 0.75, -WALL_T / 2, -1);
+        corbels(ctx, f, len, H - 0.75, WALL_T / 2, 1);
+        loop(ctx, f, 0, H * 0.62, -WALL_T / 2, -1);
         col.box(W(cx), cz, len + 0.2, WALL_T + 0.5, wallRot(am));
       }
     }
@@ -1355,9 +1370,9 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   layChain();
 
   // ------------------------------------------------------------ water: the marsh to the south
-  const waterMat = watery(new THREE.MeshPhongMaterial({
-    color: 0x24352c, specular: 0x000000, shininess: 10, transparent: true, opacity: 0.9, normalMap: waterNormalTex(), normalScale: new THREE.Vector2(0.001, 0.001),
-  }), { flow: [0.06, 0.04], scale: 0.7, murk: 0.1, bank: true });
+  const waterMat = pool(new THREE.MeshPhongMaterial({
+    color: 0xffffff, specular: 0x000000, shininess: 10, transparent: true, depthWrite: false, normalMap: waterNormalTex(), normalScale: new THREE.Vector2(0.001, 0.001),
+  }), WATER, { flow: [0.06, 0.04], scum: 0.45, murk: 0.3, woods: 0.35, depth: depthMap({ x: W(gb.minX), z: gb.minZ, w: gb.maxX - gb.minX, d: -104 - gb.minZ }, WL, terrain.heightAt, 384) });
   {
     const g = new THREE.PlaneGeometry(700, 340, 1, 1);
     g.rotateX(-Math.PI / 2);
@@ -1366,10 +1381,6 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     m.renderOrder = 2;
     m.receiveShadow = true;
     root.add(m);
-    if (waterMat.normalMap) {
-      waterMat.normalMap.repeat.set(30, 15);
-      waterMat.normalMap.wrapS = waterMat.normalMap.wrapT = THREE.RepeatWrapping;
-    }
   }
 
   // ------------------------------------------------------------ signs and milestones along the roads
@@ -1414,18 +1425,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ far horizon: fogged hills all round, a white tooth north
   {
     const parts: THREE.BufferGeometry[] = [];
-    const fr = rng(57);
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * Math.PI * 2;
-      const d = 280 + fr() * 70;
-      const x = Math.cos(a) * d;
-      const z = Math.sin(a) * d;
-      if (z < -120 && Math.abs(x) < 220) continue; // the Mire stays flat
-      const g = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-      g.scale(60 + fr() * 50, 22 + fr() * 26 + (z > 100 ? 18 : 0), 60 + fr() * 50);
-      g.translate(W(x), -6, z);
-      parts.push(tint(g, z > 80 ? 0x24301e : 0x3a4a2c));
-    }
+    parts.push(ridges(X, 0, [
+      { far: 350, high: 58, tooth: 5.6, color: new THREE.Color(0x4a5a44), seed: 6 },
+      { far: 285, high: 34, tooth: 4.4, color: new THREE.Color(0x34462a), seed: 5 },
+    ], (x, z) => z < -120 && Math.abs(x - X) < 220)); // the Mire stays flat
     const mtn = new THREE.ConeGeometry(240, 300, 24, 4);
     mtn.translate(W(-60), 150 - 100, 1100);
     parts.push(tint(mtn, 0xc8ccd4));
@@ -1452,7 +1455,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   }
 
   const scatters: Cullable[] = [];
-  const forest = new ChunkBatch(96, 170);
+  const low = lowTier();
+  const forest = low ? new ChunkBatch(96, 170) : new Woodland(96, 340);
   const clutter = new ChunkBatch(64, 110);
   clutter.cat = "prop";
   const wheatSet = new Scatter([{ geo: wheatGeo(), mat: M.wheat }], 64, 130);
@@ -1464,12 +1468,13 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   for (const k of ["oak", "beech", "pine", "young"] as TreeKind[]) trees[k] = [0, 1].map((v) => treeGeo(k, v + 21));
   const sway = (k: TreeKind) => ({ from: k === "pine" ? 6 : k === "young" ? 2 : 5, scale: 10 });
   const radiusOf = (k: TreeKind) => (k === "oak" ? 0.7 : k === "pine" ? 0.4 : k === "beech" ? 0.3 : 0.2);
-  const hedgeG = bushGeo(91, 1.2, true);
-  const bushGs = [bushGeo(5, 1, true), bushGeo(6, 1, true)];
+  const hedgeG = low ? bushGeo(91, 1.2, true) : stand(bushesOf(1.2));
+  const bushGs = low ? [bushGeo(5, 1, true), bushGeo(6, 1, true)] : [stand(bushesOf()), stand(bushesOf())];
   const rocks = [rockGeo(3), rockGeo(4)];
   const rocksFar = [rockGeo(3, true, 0x8a847a, 1), rockGeo(4, true, 0x8a847a, 1)]; // PERF-04: far clutter chunks on Low
   const logG = logGeo(4, 0.36);
   const stumpG = stumpGeo(0.45, 0.5);
+  const boulder = low ? null : stand(bouldersOf()), fallen = low ? logG : stand(logsOf(4, 0.36)), felled = low ? stumpG : stand(stumpsOf(0.45, 0.5));
   const marigold = flowerGeo(77);
   tint(marigold, (_x, y) => (y > 0.15 ? new THREE.Color(0xe88a2a) : new THREE.Color(0x4e5e34)));
   const wild = flowerGeo(13);
@@ -1492,7 +1497,17 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   };
   const tree = (k: TreeKind, x: number, z: number, scale: number, solid: boolean) => {
     const tg = trees[k][Math.floor(r() * 2)];
-    forest.add("leaf", M.foliage, tg.whole, W(x), hL(x, z) - 0.15, z, r() * Math.PI * 2, scale, scale * (0.9 + r() * 0.25), true, sway(k), tg.far);
+    const turn = r() * Math.PI * 2, y = hL(x, z) - 0.15;
+    let tall = scale * (0.9 + r() * 0.25);
+    const kin = low ? undefined : (tg.whole.userData.kin as Kin | undefined), far = Math.hypot(x, z);
+    if (kin && far > WALL_R && far < 260) {
+      // from the square, a crown whose tip alone clears the town wall hangs there with no trunk: such a tree stays below it
+      const g = kin[kinAt(W(x), z, kin.length)][0], sill = TOWN_H + 3.5 + (far * 6) / WALL_R - 0.4 - y;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const top = g.boundingBox!.max.y * tall * treeHeight(W(x), z);
+      if (top > sill && top < sill + 6 && sill > top * 0.55) tall *= sill / top;
+    }
+    forest.add("leaf", M.foliage, tg.whole, W(x), y, z, turn, scale, tall, true, sway(k), tg.far);
     if (solid) col.circle(W(x), z, radiusOf(k) * scale + 0.15);
   };
   const spacing = 7;
@@ -1546,14 +1561,16 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     const roll2 = r();
     if (roll2 < 0.012 && clearOf(x, z)) {
       const sc = 0.4 + r() * 0.8;
-      clutter.add("flat", M.clutter, rocks[i % 2], W(x), y - 0.1 * sc, z, r() * 6, sc, sc * (0.7 + r() * 0.5), false, undefined, rocksFar[i % 2]);
+      if (boulder) forest.add("leaf", M.foliage, boulder, W(x), y - 0.1 * sc, z, r() * 6, sc, sc * (0.7 + r() * 0.5));
+      else clutter.add("flat", M.clutter, rocks[i % 2], W(x), y - 0.1 * sc, z, r() * 6, sc, sc * (0.7 + r() * 0.5), false, undefined, rocksFar[i % 2]);
       if (sc > 0.85) col.circle(W(x), z, sc * 0.7);
     } else if (roll2 < 0.02) {
       clutter.add("flat", M.clutter, wild, W(x), y, z, r() * 6, 0.9 + r() * 0.5, undefined, false, undefined, null);
     } else if (roll2 < 0.026 && clearOf(x, z)) {
       forest.add("leaf", M.foliage, bushGs[i % 2], W(x), y - 0.15, z, r() * 6, 0.6 + r() * 0.6, 0.6 + r() * 0.5, false, { from: 0.2, scale: 5 });
     } else if (roll2 < 0.0275 && clearOf(x, z) && rd > 8) {
-      clutter.add("flat", M.clutter, roll2 < 0.027 ? logG : stumpG, W(x), y + 0.15, z, r() * 6, 0.7 + r() * 0.5);
+      if (boulder) forest.add("leaf", M.foliage, roll2 < 0.027 ? fallen : felled, W(x), y + (roll2 < 0.027 ? 0.15 : 0), z, r() * 6, 0.7 + r() * 0.5);
+      else clutter.add("flat", M.clutter, roll2 < 0.027 ? logG : stumpG, W(x), y + 0.15, z, r() * 6, 0.7 + r() * 0.5);
     }
   }
   // the wheat: a jittered grid over every wheat plot

@@ -26,5 +26,10 @@ Not touched: `input/*`, `ui/PadLayer.tsx`, `ui/xbox.css`, `scripts/xbox.mjs`, `x
 `node scripts/xbox-build.mjs` with a simulated controller in Chromium: 23/23 at 1280x720 and at 3840x2160,
 including a full hotbar, hold-RT wood gathering and hold-RT seam mining (mine creatures cleared first by a
 test hook). It needs a test build: `VITE_MP_TEST=1 npm run build`. 1920x1080 was run before the new cases.
+A second run, `--only cancel`, checks these, 9/9 at 1280x720: B leaves build mode with nothing placed or spent; Y turns the
+piece a quarter; salvage gives half back, rounded down. There is no crafting queue: "Craft N" makes one at a
+time, B closes the backpack and stops the ones not yet started (what was made is charged, the rest never is).
+A craft takes about a frame here, so the test pressed B from inside the page (3 of 4 made); a thumb on a fast
+machine will usually be too late. Rotate and salvage are read through `?bench=1`.
 Only a real Series X can show: the controller in the console's own WebView, 4K output scaling and TV safe
 area, legibility from a sofa, trigger thresholds and feel, frame rate, and suspend/resume while holding RT.

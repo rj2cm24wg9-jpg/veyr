@@ -6,12 +6,14 @@ import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "xbox-build-out");
+const only = arg("only", ""); // --only cancel: the cancel, rotate and refund checks, on a fresh bag (a second run)
 const [width, height] = arg("size", "1920x1080").split("x").map(Number);
 mkdirSync(out, { recursive: true });
 const results = [];
 const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
 
-const h = await open({ url, width, height, quality: "low", storage: { "veyrmarch.platform": "xbox" } });
+// ?bench=1 adds a read of the placed pieces (and pins the quality tier); it does not change what the buttons do
+const h = await open({ url: only === "cancel" ? url + (url.includes("?") ? "&" : "?") + "bench=1" : url, width, height, quality: "low", storage: { "veyrmarch.platform": "xbox" } });
 const { page, V } = h;
 await page.addInitScript(() => {
   const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -87,6 +89,7 @@ try {
   await V("god", true);
   await frames(40);
 
+  if (only !== "cancel") {
   // ------------------------------------------------ building: what is short, the chosen piece in sight
   await V("give", "mat_wood", 40); await V("give", "mat_fibre", 40); await V("give", "mat_flint", 40); await V("give", "mat_stone", 1); // one stone: a doorway is one short
   await goTo(12.9, -35); await V("face", Math.PI, 0.55); await frames(8);
@@ -225,7 +228,7 @@ try {
   const names = await page.evaluate(() => [...document.querySelectorAll(".vm-item")].map((e) => (e.getAttribute("aria-label") || e.textContent).trim()).filter(Boolean));
   console.log("     bag:", names.join("; "));
   let tried = 0, said = false, most = 0;
-  for (const n of names) {
+  for (const n of [...names, ...names]) { // twice: the slot that fills the bar may be the last item looked at
     if (said) break;
     // a thumb walks back to the grid for each one: A leaves the highlight on the detail's own button
     if (!(await go(new RegExp("^" + n.replace(/[^A-Za-z0-9 ]/g, ".") + "$")))) continue;
@@ -241,6 +244,106 @@ try {
   await shot("5-bag-full");
   await shut();
 
+  }
+
+  if (only === "cancel") {
+  // ------------------------------------------------ building: B cancels, Y rotates, salvage gives half back
+  const bag = async () => Object.fromEntries((await V("state")).items.map((i) => { const [d, n] = i.split(":"); return [d, Number(n)]; }));
+  const pieces = () => V("homesteadPieces");
+  const mats = async () => { const b = await bag(); return ["mat_wood", "mat_stone", "mat_fibre", "mat_flint"].map((m) => b[m] ?? 0); };
+  for (const [id, n] of [["mat_wood", 40], ["mat_fibre", 40], ["mat_flint", 40], ["mat_stone", 20]]) await V("give", id, n);
+  const enterBuild = async () => {
+    await V("loadZone", "over"); await goTo(12.9, -35); await V("face", Math.PI, 0.55); await V("soloPlace"); await frames(10);
+    await chord("Y"); await until(() => has(".vm-builder"), 8000);
+    for (let i = 0; i < 12 && !/^Floor/.test(await text(".vm-build-pricing strong")); i++) await press("RB");
+    await frames(10);
+  };
+  await enterBuild();
+  const m0 = await mats(), p0 = (await pieces()).length;
+  await shot("8-build-preview");
+  await press("Y"); await frames(6);
+  await shot("9-build-rotated");
+  await press("B");
+  check("B cancels a placement: build mode closes", await until(async () => !(await has(".vm-builder")), 5000));
+  await frames(20);
+  check("a cancelled placement places nothing and costs nothing", (await pieces()).length === p0 && (await mats()).join() === m0.join(), { pieces: (await pieces()).length, before: m0, after: await mats() });
+
+  await enterBuild();
+  const place = async () => {
+    const had = (await pieces()).length;
+    await press("A");
+    const ok = await until(async () => (await pieces()).length > had, 15000);
+    return ok ? (await pieces()).at(-1) : null;
+  };
+  const salvage = async () => {
+    const had = (await pieces()).length;
+    await press("X"); await frames(10); await press("A");
+    const ok = await until(async () => (await pieces()).length < had, 15000);
+    await press("X"); await frames(6);
+    return ok;
+  };
+  const before = await mats();
+  const first = await place(); await frames(20);
+  const paid = await mats();
+  await shot("10-build-placed");
+  check("A places the piece and charges for it", !!first && paid.join() !== before.join(), { piece: first, before, paid });
+  const cost = before.map((n, i) => n - paid[i]);
+  const gone = await salvage(); await frames(20);
+  const back = await mats();
+  await shot("11-build-salvaged");
+  check("salvage removes it and gives half back, rounded down", gone && back.every((n, i) => n - paid[i] === Math.floor(cost[i] / 2)), { cost, refund: back.map((n, i) => n - paid[i]) });
+  await press("Y"); await frames(10);
+  const turned = await place(); await frames(10);
+  await shot("12-build-placed-rotated");
+  check("Y turns the piece a quarter before it is placed", !!first && !!turned && turned.turn === (first.turn + 1) % 4, [first?.turn, turned?.turn]);
+  await salvage();
+  await press("B"); await until(async () => !(await has(".vm-builder")), 5000);
+
+  // ------------------------------------------------ crafting: there is no queue; "Craft N" makes one at a time and B stops it
+  const openCraft = async () => {
+    await press("Down"); await until(() => has(".vm-craftbook"), 8000); await frames(4);
+    for (let i = 0; i < 14 && !(await has(".vm-qty-pad")); i++) { await press(i ? "Down" : "Right"); await frames(3); }
+    return has(".vm-qty-pad");
+  };
+  const settle = async () => { let last = ""; for (let i = 0; i < 40; i++) { const now = JSON.stringify(await bag()); if (now === last) return; last = now; await page.waitForTimeout(700); } };
+  const delta = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (b[k] ?? 0) - (a[k] ?? 0)]).filter(([, n]) => n));
+  check("a recipe that makes several is reached", await openCraft(), await text(".vm-craft-detail h3"));
+  const output = () => text(".vm-qty output");
+  const out = "cons_bandage";
+  for (let i = 0; i < 8; i++) { const [n, max] = (await output()).split("/").map(Number); if (n === max) break; await press("Y"); await frames(3); }
+  const asked = Number((await output()).split("/")[0]);
+  await shot("13-craft-batch");
+  const c1 = await bag();
+  // here a craft takes about a frame, too quick for any thumb: slow the processor so a batch can be interrupted
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
+  // press X, then B the moment the first one lands: timed inside the page, where no round trip can outrun the batch
+  const seen = await page.evaluate(([out]) => new Promise((done) => {
+    const count = () => Number((window.__veyr.state().items.find((i) => i.startsWith(out + ":")) || ":0").split(":")[1]);
+    const press = (i, on) => { window.__pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; };
+    const from = count(), log = { frames: 0, madeAtB: null, madeAtClose: null };
+    let b = 0;
+    press(2, true);
+    const tick = () => {
+      log.frames++;
+      if (log.frames === 3) press(2, false);
+      if (!b && count() > from) { press(1, true); b = log.frames; log.madeAtB = count() - from; }
+      if (b && log.madeAtClose === null && window.__veyr.state().mode === "play") log.madeAtClose = count() - from;
+      if ((b && log.frames > b + 3 && log.madeAtClose !== null) || log.frames > 1200) { press(1, false); press(2, false); return done(log); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }), [out]);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  console.log(`     ${JSON.stringify(seen)}`);
+  await until(async () => (await mode()) === "play", 8000); await settle();
+  const got = delta(c1, await bag());
+  await shot("14-craft-stopped");
+  const one = { mat_fibre: -2, cons_bandage: 1 }; // one bandage's price, as the recipe reads
+  const times = (got[out] ?? 0) / one[out];
+  check("B during Craft N closes the backpack and stops the rest", (await mode()) === "play" && asked > 1 && times >= 0 && times < asked, { asked, made: times });
+  check("only what was made is charged: nothing to refund", Number.isInteger(times) && Object.keys(one).every((k) => (got[k] ?? 0) === one[k] * times), { one, got });
+  }
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 300));
   await shot("99-stopped").catch(() => {});

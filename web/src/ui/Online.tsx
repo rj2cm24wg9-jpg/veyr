@@ -5,9 +5,9 @@ import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
 import { KeyLink } from "./KeyLink";
+import { SaveKeeping, SaveNotice } from "./SaveKeeping";
 import { KeyQr } from "./KeyQr";
 import { onlineStatusLabel } from "./onlineStatusLabel";
-import { SaveKeeping, SaveNotice } from "./SaveKeeping";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -470,7 +470,6 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
             </button>
           </div>
           <p className="vm-sub">Choose your hero. Drag them to turn them around.</p>
-          {solo && realm && <SaveNotice realm={realm} characters={profile?.characters.length ?? 0} />}
           {imported > 0 && (
             <p className="vm-note">
               {solo
@@ -478,6 +477,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                 : `Copied ${imported} character${imported > 1 ? "s" : ""} from this device's single player saves. Those saves are untouched.`}
             </p>
           )}
+          {solo && realm && <SaveNotice realm={realm} characters={profile?.characters.length ?? 0} />}
           <div className="vm-cards vm-scroll vm-select-cards">
             {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."} Characters live on this device. {solo ? "Moved devices? Use Get a save or Load from file below." : "Moved devices? Paste your player key in Settings."}</p>}
             {profile?.characters.map((c) => (

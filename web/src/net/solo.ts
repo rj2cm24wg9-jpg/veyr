@@ -44,10 +44,6 @@ function hash(s: string) {
 }
 
 export type SoloBackend = Backend & {
-  /** how the save opened: anything but "ok" is said to the player */
-  health: () => SaveHealth;
-  /** Replaces a save that will not open with an empty one. The page must be reloaded afterwards. */
-  startOver: () => Promise<void>;
   loadExcavation: (world: string) => Promise<unknown>;
   loadEarth: (world: string, char: string) => ReturnType<typeof loadEarth>;
   commitEarth: (world: string, char: string, plan: Parameters<typeof commitEarth>[3]) => ReturnType<typeof commitEarth>;
@@ -64,6 +60,10 @@ export type SoloBackend = Backend & {
   /** Direct SQL on this device's own world database (used to migrate old saves). */
   exec: (sql: string, params?: unknown[]) => Promise<unknown[]>;
   moveByWaystone: (char: string, world: string, at: { zone: ZoneId; x: number; z: number }) => Promise<void>;
+  /** how the save opened: anything but "ok" is said to the player */
+  health: () => SaveHealth;
+  /** Replaces a save that will not open with an empty one. The page must be reloaded afterwards. */
+  startOver: () => Promise<void>;
 };
 
 /** Where the single player key is kept (see Realm.openSolo); a backup carries it so its characters are still yours. */
@@ -387,13 +387,6 @@ export function soloBackend(): Promise<SoloBackend> {
     } else void persist();
     const backend: SoloBackend = {
       kind: "solo",
-      health: () => health,
-      async startOver() {
-        // only the unreadable case gets here: the damaged save was set aside when it was found
-        const damaged = await snapshotStore("get", "damaged");
-        if (health !== "unreadable" || !damaged) throw new RealmError("Nothing was changed: this device could not set the old save aside.");
-        await snapshotStore("put", "db", await queue(() => pg.dumpDataDir("gzip")));
-      },
       loadExcavation: (world) => queue(async () => {
         const { rows: [row] } = await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", ["excavation.v1." + world]);
         try { return row ? JSON.parse(row.v) : undefined; } catch { return undefined; }
@@ -490,6 +483,13 @@ export function soloBackend(): Promise<SoloBackend> {
         }
         // The swap happens on the next page load, before the save is opened: it cannot be cleared while in use.
         await staged("put", { ident, dump });
+      },
+      health: () => health,
+      async startOver() {
+        // only the unreadable case gets here: the damaged save was set aside when it was found
+        const damaged = await snapshotStore("get", "damaged");
+        if (health !== "unreadable" || !damaged) throw new RealmError("Nothing was changed: this device could not set the old save aside.");
+        await snapshotStore("put", "db", await queue(() => pg.dumpDataDir("gzip")));
       },
     };
     return backend;

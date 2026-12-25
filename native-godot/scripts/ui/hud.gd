@@ -135,7 +135,7 @@ func prompt(text: String) -> void:
 	_prompt.text = "X / E   " + text if text else ""
 
 
-func boss(foe: Foe) -> void:
+func boss(foe: SliceFoe) -> void:
 	_boss.visible = foe != null
 	_boss_name.visible = foe != null
 	if foe:

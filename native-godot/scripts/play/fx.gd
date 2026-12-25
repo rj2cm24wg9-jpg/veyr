@@ -222,7 +222,8 @@ func hold(seconds: float) -> void:
 func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * 1.6)
 	if stop > 0.0:
-		stop -= dt
+		# the pause slows the clock it is measured by: count it in real time
+		stop -= dt / Engine.time_scale
 		Engine.time_scale = 0.05 if stop > 0.0 and not Game.shared() else 1.0
 	if _screen.visible:
 		_screen.color.a -= dt * 0.9

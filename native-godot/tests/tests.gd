@@ -554,7 +554,7 @@ func test_cookie_fight() -> void:
 	var told := false
 	for i in 400:
 		await get_tree().physics_frame
-		told = told or m.boss.state == Foe.TELL
+		told = told or m.boss.state == SliceFoe.TELL
 		if p.hp < 100.0:
 			break
 	check(told and p.hp < 100.0, "it warns, then lands (%s)" % p.hp)
@@ -566,7 +566,7 @@ func test_cookie_fight() -> void:
 	for i in 60 * 120:
 		if not is_instance_valid(cookie) or not cookie.alive() or p.hp <= 0.0:
 			break
-		var winding := cookie.state == Foe.TELL
+		var winding := cookie.state == SliceFoe.TELL
 		var near := p.global_position.distance_to(cookie.global_position) < 2.4
 		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding else 0.0)
 		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding else 0.0)

@@ -1,9 +1,9 @@
-class_name Foe
+class_name SliceFoe
 extends CharacterBody3D
 ## One fighter with one honest blow: it closes in, shows the blow for `tell` seconds, strikes where it was aiming, then
 ## stands open. Goblins and Cookie both run on this; only their numbers and shape differ.
 
-signal fell(foe: Foe)
+signal fell(foe: SliceFoe)
 
 enum { IDLE, CHASE, TELL, STRIKE, RECOVER, DEAD }
 
@@ -26,8 +26,8 @@ var _body: Node3D
 var _mark: MeshInstance3D
 
 
-static func make(p_kind: String, at: Vector3, p_target: Player, p_boss := "") -> Foe:
-	var f := Foe.new()
+static func make(p_kind: String, at: Vector3, p_target: Player, p_boss := "") -> SliceFoe:
+	var f := SliceFoe.new()
 	f.kind = p_kind
 	f.boss_id = p_boss
 	f.target = p_target

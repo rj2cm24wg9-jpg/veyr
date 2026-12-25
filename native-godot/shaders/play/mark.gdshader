@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-// Marks lying on the ground: 0 a circle, 1 a wedge ahead (+Z), 2 a lane ahead, 3 a ring that spreads.
+// Marks lying on the ground: 0 a circle, 1 a wedge ahead (+Z), 2 a lane ahead, 3 a ring that spreads, 4 a still ring.
 // They stand off the ground by reading its depth, so a slope never cuts them: what is hidden by less than half a metre still shows.
 
 uniform int shape = 0;
@@ -35,6 +35,9 @@ void fragment() {
 		inside = step(abs(at.x), half_width) * step(0.0, at.y) * step(at.y, 1.0);
 		edge = max(smoothstep(half_width - line * 2.0, half_width - line, abs(at.x)), smoothstep(1.0 - line * 2.0, 1.0 - line, at.y));
 		front = at.y;
+	} else if (shape == 4) {
+		inside = smoothstep(0.80, 0.86, r) * smoothstep(1.0, 0.94, r);
+		edge = 1.0;
 	} else {
 		float w = 0.12 * (1.0 - fill) + 0.02;
 		inside = smoothstep(w, 0.0, abs(r - fill)) * (1.0 - fill);

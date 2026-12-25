@@ -32,7 +32,7 @@ var first_person := false
 var controls := true
 var blocking := false
 var block_time := 0.0
-var lock_on: Foe
+var lock_on: SliceFoe
 var home := Vector3.ZERO
 
 var _pitch := -0.18
@@ -235,7 +235,7 @@ func strike() -> void:
 			mine(hit.position, hit.normal)
 			return
 	var w := _weapon()
-	for f: Foe in get_tree().get_nodes_in_group("foes"):
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f.alive() and CombatRules.in_arc(global_position, forward(), f.global_position, float(w.range) + f.radius + 0.35, 0.95):
 			f.take_hit(CombatRules.strike(w.damage, false, progress.power()), global_position)
 
@@ -328,7 +328,7 @@ func toggle_lock() -> void:
 		lock_on = null
 		return
 	var best := 16.0
-	for f: Foe in get_tree().get_nodes_in_group("foes"):
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		var far := f.global_position.distance_to(global_position)
 		if f.alive() and far < best and CombatRules.in_arc(global_position, forward(), f.global_position, 16.0, 0.9):
 			best = far

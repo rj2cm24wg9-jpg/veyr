@@ -11,6 +11,8 @@ signal entered
 signal left
 ## A line for the player: refusals, finds, small news.
 signal said(text: String)
+## Something was paid out: {drops, xp_gained, level, full}. The HUD shows it.
+signal paid(what: Dictionary)
 
 const FOLDER := "user://journeys"
 const SLOTS := 4
@@ -43,6 +45,8 @@ var earth: Dictionary = {}
 var ground: Dictionary = {}
 var trade: Dictionary = {}
 var member_flags: Dictionary = {}
+## This character's diary: what was seen, read, met and set. Kept with the save, by the web game's own short keys.
+var codex: Dictionary = {}
 var hour := 7.3
 var day := 1
 
@@ -119,6 +123,13 @@ func say(text: String) -> void:
 	said.emit(text)
 
 
+## Shows what an answer paid: `drops`, `xp_gained`, `full` (things the bag had no room for).
+func gained(r: Dictionary) -> void:
+	paid.emit(r)
+	if int(r.get("full", 0)) > 0:
+		say("Your bag is full")
+
+
 ## Takes in what the realm changed since we last looked.
 func sync() -> void:
 	if realm and playing() and realm.revision != _seen:
@@ -159,6 +170,18 @@ func take(v: Dictionary) -> void:
 				else:
 					mine[id] = v[part][id]
 			changed.emit(part)
+
+
+## Writes something in the diary.
+func note(what: String, value: Variant) -> void:
+	codex[what] = value
+	codex["at"] = Time.get_unix_time_from_system() * 1000.0
+	ask("codex_save", {"codex": codex})
+
+
+## Something only we saw our hero do, that a Mark counts: parry, dodge, burn, arrow, gather, zone.
+func deed(what: String) -> void:
+	ask("mark_note", {"what": what})
 
 
 # ------------------------------------------------------------------ what we hold
@@ -276,6 +299,7 @@ func admit(r: Dictionary) -> void:
 	bag = sheet["items"]
 	world = r.world
 	hp = sheet["hp"]
+	codex = (await ask("codex")).duplicate(true)
 	var m: Dictionary = r.member
 	zone = m["zone"] if Zones.def(m["zone"]) else "over"
 	yaw = m["yaw"]

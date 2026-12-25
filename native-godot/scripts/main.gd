@@ -15,7 +15,7 @@ static var slot := 1
 var world: Hearthfen
 var player: Player
 var hud: Hud
-var boss: Foe
+var boss: SliceFoe
 var _clock := 0.0
 var _since_save := 0.0
 
@@ -62,7 +62,7 @@ func _process(dt: float) -> void:
 		_live("bell", "toll")
 	var near := _near()
 	hud.prompt(near.get("label", ""))
-	hud.boss(boss if is_instance_valid(boss) and boss.alive() and boss.state != Foe.IDLE else null)
+	hud.boss(boss if is_instance_valid(boss) and boss.alive() and boss.state != SliceFoe.IDLE else null)
 
 
 func _notification(what: int) -> void:
@@ -161,8 +161,8 @@ func _on_mined(r: Dictionary, _where: Vector3) -> void:
 			_objective()
 
 
-func _spawn(kind: String, at: Vector3, id := "") -> Foe:
-	var f := Foe.make(kind, at, player, id)
+func _spawn(kind: String, at: Vector3, id := "") -> SliceFoe:
+	var f := SliceFoe.make(kind, at, player, id)
 	f.fell.connect(_on_fell)
 	add_child(f)
 	return f
@@ -174,7 +174,7 @@ func _call_boss() -> void:
 		boss = _spawn(BUILT[id], world.ring, id)
 
 
-func _on_fell(f: Foe) -> void:
+func _on_fell(f: SliceFoe) -> void:
 	if f.boss_id == "":
 		player.progress.gain(int(GameData.foes[f.kind].xp))
 		return

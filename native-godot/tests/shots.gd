@@ -24,7 +24,7 @@ func _ready() -> void:
 	p.swap()
 	p.global_position = m.world.ring + Vector3(0.6, 0.1, 5.5)
 	p.face(Vector3.FORWARD)
-	while m.boss.state != Foe.TELL:
+	while m.boss.state != SliceFoe.TELL:
 		await get_tree().physics_frame
 	await _take(folder, "4_cookie", p, p.global_position, Vector3.FORWARD, 6)
 	m.show_screen("options")

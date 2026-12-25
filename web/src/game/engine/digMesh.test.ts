@@ -149,6 +149,24 @@ test("the grass is worn to soil at the edge of a hole and nowhere else", () => {
   assert.ok(worn >= 4 && green > 8, `${worn} worn, ${green} green`);
 });
 
+test("on a slope that soil runs out into the grass too, with no hard line where the land climbs a block", () => {
+  let shared = 0, worn = 0;
+  for (const slope of [0.1, 0.2, 0.35]) for (let n = 0; n < 24; n++) {
+    const f = new DigField((x, z) => 10.23 + slope * (x + 0.4 * z), bounds, () => null, 3), i = 2 + n % 6 * 2, l = 3 + Math.floor(n / 6) * 3, c: Cell = [i, Math.floor(f.height(i + 0.5, l + 0.5) - 0.5), l], seen = new Map<string, string>();
+    assert.ok(f.dig(c));
+    for (const j of [0, 1]) {
+      const { lawn: g } = buildPiece(f, [0, j, 0], lawn);
+      for (let v = 0; v < g.position.length / 3; v++) {
+        const at = g.position.slice(v * 3, v * 3 + 3).map((q) => q.toFixed(4)).join(), paint = [...g.color.slice(v * 3, v * 3 + 3), ...g.splat.slice(v * 3, v * 3 + 3)].map((q) => q.toFixed(4)).join(), had = seen.get(at);
+        if (had) { shared++; assert.equal(paint, had, `slope ${slope}, hole ${c}, turf at ${at}`); }
+        if (g.splat[v * 3 + 1] > 0.8) worn++;
+        seen.set(at, paint);
+      }
+    }
+  }
+  assert.ok(shared > 100 && worn > 200, `${shared} shared, ${worn} worn`);
+});
+
 test("every face of cut ground can tell which side of its block it is", () => {
   // the paint is laid on from that side: were a face to take itself for another, its stones would be drawn out into streaks
   const f = new DigField(bumpy, bounds, () => null, 7), y = Math.floor(bumpy(3.5, 3.5) - 0.5);
@@ -571,10 +589,13 @@ test("ore struck out of the rock falls as lumps, stays out of the walls, and com
     f.dig(c); view.touch(c); step(p);
     return p;
   };
-  const at = new THREE.Matrix4(), spot = new THREE.Vector3();
+  const at = new THREE.Matrix4(), spot = new THREE.Vector3(), lit = (name: string, n = 0) => { const a = (view.group.getObjectByName(name) as THREE.InstancedMesh).geometry.getAttribute("lit"); return [a.getX(n), a.getY(n)]; };
   for (const kind of [(m: Matter) => isOre(m) && !isGem(m), (m: Matter) => isGem(m)]) {
     const c = find(kind), was = f.matter(...c)!, p = strike(c), color = MATTER[was].color, tint = new THREE.Color();
     assert.equal(lumps()?.count, 5);
+    assert.deepEqual(lit("dug-loose"), [0, 0], "a lump shines in a room where there is no light");
+    view.setLump(new THREE.BoxGeometry(0.2, 0.2, 0.2));
+    assert.deepEqual(lit("dug-loose"), [0, 0], "its light goes with it to the model that has loaded");
     lumps()!.getColorAt(0, tint);
     assert.equal(tint.getHex(), color, "lumps of some other ore");
     let fell = 0;
@@ -601,6 +622,33 @@ test("ore struck out of the rock falls as lumps, stays out of the walls, and com
   f.dig(c); view.refresh(); step(p, 60);
   assert.equal(lumps(), null, "opening a world knocks ore about");
   view.dispose();
+});
+
+test("ore stands in the light of the rock round it: the day's, a hung lamp's, or none", () => {
+  const f = new DigField(() => 40, bounds, () => null, 3), kinds = new Set<string>();
+  // a cut open to the sky, and from its end a passage on into the rock, past whatever ore lies there
+  for (let i = -14; i < -2; i++) for (let j = 39; j > 26; j--) for (const l of [0, 1]) f.dig([i, j, l]);
+  for (let i = -2; i < 15; i++) for (const j of [27, 28]) for (const l of [0, 1]) f.dig([i, j, l]);
+  const look = () => {
+    let n = 0;
+    for (const p of [[-1, 1, -1], [0, 1, -1], [-1, 1, 0], [0, 1, 0], [-1, 2, 0], [0, 2, 0], [-1, 2, -1], [0, 2, -1]] as Piece[]) {
+      const { ore, bare } = buildPiece(f, p, lawn), light = daylight(f, p);
+      for (const e of ore) {
+        // the open block it looks into
+        const open = [e.x + e.nx * 0.5, e.y + e.ny * 0.5, e.z + e.nz * 0.5].map(Math.floor) as unknown as Cell, own = [e.x - e.nx * 0.5, e.y - e.ny * 0.5, e.z - e.nz * 0.5].map(Math.floor).join();
+        assert.deepEqual(e.lit, light(...open), `${e.matter} at ${own}`);
+        const struck = bare.get(own)!;
+        assert.ok(struck.m === e.matter && struck.lit[0] + struck.lit[1] >= e.lit[0] + e.lit[1], "what is struck off it is as bright as its brightest face");
+        kinds.add(e.lit[1] > 0.3 ? "lamp" : e.lit[0] > 0.3 ? "day" : e.lit[0] < 0.05 ? "dark" : "dusk");
+        n++;
+      }
+    }
+    return n;
+  };
+  assert.ok(look() > 8);
+  for (const i of [-10, 0, 10]) f.hang([i, 28, 0]);
+  look();
+  assert.ok(kinds.has("dark") && kinds.has("lamp") && kinds.has("day"), [...kinds].join());
 });
 
 test("lumps wait until the pack has taken them, and those it has no room for never fly to the miner", (t) => {

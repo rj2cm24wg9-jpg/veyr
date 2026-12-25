@@ -1,5 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import * as THREE from "three";
 import { ChunkBatch, fernGeo, flowerGeo, grassGeo, onLeafAtlas, Scatter, treeGeo } from "../engine/kit.ts";
 import { setLowTierModels } from "../engine/lowTier.ts";
@@ -149,9 +150,22 @@ test("no blade of grass hangs over a hole, whether it is dug now or was there wh
   const loaded = meadow(), other = await miner(() => 10.7, { root: loaded.root });
   assert.ok(other.dig.field.dig([...cell]));
   (other.dig as unknown as { clearPlants(): void }).clearPlants();
-  assert.deepEqual(feet(loaded.blocks, cell), after, "a hole that was there already looks the same");
+  // (told as yes or no: to spell out how two meadows differ takes gigabytes)
+  assert.ok(isDeepStrictEqual(feet(loaded.blocks, cell), after), "a hole that was there already looks the same");
   dig.close();
-  assert.deepEqual(feet(now.blocks, cell), before, "another world has its grass");
+  assert.ok(isDeepStrictEqual(feet(now.blocks, cell), before), "another world has its grass");
+  // of two holes the second could not be saved: that ground has its grass again, and the first is as bare as it was
+  let full = false;
+  const third = meadow(), { dig: two } = await miner(() => 10.7, { root: third.root, change: async (c) => { if (full) throw new Error("no room"); return { items: [], got: c.give?.n ?? 0, dropped: 0 }; } });
+  const saved = () => (two as unknown as { saving: Promise<void> }).saving;
+  breakIt(two, cell);
+  await saved();
+  full = true;
+  breakIt(two, [-59, 10, 20]);
+  assert.ok(!isDeepStrictEqual(feet(third.blocks, cell), after), "the second hole clears its own grass");
+  await saved();
+  assert.equal(two.field.change(-59, 10, 20), undefined);
+  assert.ok(isDeepStrictEqual(feet(third.blocks, cell), after), "grass comes back with the turf that could not be dug");
 });
 
 /** Aims at the block straight ahead at the given height, whatever else the eye would see on the way. */
@@ -227,7 +241,7 @@ test("somebody who left the game under the river comes back on its bank, and the
 
 test("on ground that may not be dug, the panel leaves its place to the build button", async () => {
   const { dig, look } = await miner(() => 10.7, { standing: () => true }), p = { x: -59.5, y: 10.7, z: 20.5 };
-  assert.equal(look(p, 0, 1.2)?.can, false, "whoever holds a pick is told why");
+  assert.deepEqual(look(p, 0, 1.2), { text: "Something is rooted here.", can: false, barred: true }, "whoever holds a pick is told why");
   assert.equal(dig.hud(p, true), null);
   assert.equal(dig.look(p, p.y + EYE, [0, -1, 0], 1.5, 0), null, "empty hands have not asked");
   const open = await miner(() => 10.7);
@@ -336,6 +350,15 @@ test("levelling fills what can be filled from here, and passes over a gap at one
   assert.equal(two.field.solid(-60, 9, 21) || two.field.solid(-60, 9, 22), false, "neither is roofed over");
   assert.ok(two.field.solid(-60, 8, 23) || told.length, `${told}`);
   assert.match(see2(q, 0, 0.8)!.text, /lamp|way|filled/);
+  // only what stands in the way is a refusal: level ground, or a hollow to fill, is not
+  const three = await miner(() => 10);
+  three.dig.flatten(q);
+  for (let n = 0; n < 40 && three.look(q, 0, 0.8)?.can; n++) three.dig.strike(q, 4, 1);
+  assert.deepEqual(three.look(q, 0, 0.8), { text: "Level here", can: false, barred: false });
+  three.dig.field.dig([-60, 9, 22]);
+  assert.deepEqual(three.look(q, 0, 0.8), { text: "Low ground ahead can be filled", can: false, barred: false });
+  three.dig.field.hang([-60, 9, 22]);
+  assert.deepEqual(three.look(q, 0, 0.8), { text: "A lamp hangs there. Take it down first.", can: false, barred: true });
 });
 
 test("while levelling, a lamp still goes where the miner looks", async () => {

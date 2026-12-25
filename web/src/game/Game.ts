@@ -330,7 +330,7 @@ export type Hud = {
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
   /** below ground, or about to dig; `hold`: the prompt is worked by holding it */
-  dig: DigHud | null; hold: boolean; /** the prompt says why this ground cannot be dug */ barred: boolean;
+  dig: DigHud | null; hold: boolean; /** the prompt is only to be read: why this ground cannot be dug, or that there is nothing left to do here */ note: "" | "barred" | "done";
 };
 
 export type Press =
@@ -2311,7 +2311,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       prologue: !!cold,
       ember: flags.ember, homeChest: flags.chest, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
-      prompt, hold: digPrompt, barred: digBarred, dig: P.zone === "over" && mode === "play" && !building ? digging?.hud(P, mainWeapon().moveset.includes("pick")) ?? null : null, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
+      prompt, hold: digPrompt, note: digNote, dig: P.zone === "over" && mode === "play" && !building ? digging?.hud(P, mainWeapon().moveset.includes("pick")) ?? null : null, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
       bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
@@ -3827,7 +3827,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   function nearestInteract() {
     prompt = "";
     promptAct = null;
-    digPrompt = digBarred = false;
+    digPrompt = false;
+    digNote = "";
     if (!digSwing) digging?.forget(); // a blow on its way still lands where it was aimed
     const field = W02 && online?.realm.solo && P.zone === "over" && !riding ? world?.terrain.excavation?.field : undefined;
     if (field?.belowSurface(P.x, P.y, P.z) && camPitch <= 0.2) {
@@ -3987,11 +3988,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (canDig && free && !board) digInteract();
     else if (free && !board && sharedNow() && P.zone === "over" && camPitch > 0.8 && mainWeapon().moveset.includes("pick")) {
       prompt = "The ground here can only be dug in Single Player";
+      digNote = "barred";
       promptAct = () => audio.deny();
     }
     // standing at the water with nothing else to hand: a stone to skim (engine/skim.ts). A bank that may not be dug is nothing to hand
     if (free && !digPrompt && world && P.zone === "over" && !riding && combatT <= 0 && P.speed < 1 && world.riverLife.canSkim(P.x, P.z, camYaw)) {
       prompt = "Skim a stone";
+      digNote = "";
       promptAct = () => {
         if (P.action !== "none") return;
         P.yaw = camYaw;
@@ -4033,7 +4036,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     }
     if (!offer) return;
     prompt = offer.text;
-    digBarred = !(digPrompt = offer.can);
+    digPrompt = offer.can;
+    digNote = offer.can ? "" : offer.barred ? "barred" : "done";
     promptAct = offer.can ? swingPick : () => { if (P.action === "none") audio.deny(); };
   }
   function swingPick() {
@@ -4045,7 +4049,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     miningSwing = true;
     digSwing = true;
   }
-  let digPrompt = false, digBarred = false, digSwing = false, working = false;
+  let digPrompt = false, digNote: Hud["note"] = "", digSwing = false, working = false;
   function digs() {
     // a foe anywhere about is fought; a deer or a rabbit is only in the way when it is what the pick would hit
     const foe = (m: Mob) => { const x = m.x - P.x, z = m.z - P.z, d = Math.hypot(x, z); return m.alive && m.zone === P.zone && (m.cfg.flees ? d < 2.8 && x * Math.sin(camYaw) + z * Math.cos(camYaw) > d / 2 : d < 9); };

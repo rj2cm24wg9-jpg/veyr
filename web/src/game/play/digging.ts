@@ -56,7 +56,7 @@ export type DigHud = {
   level: boolean;
 };
 export type Body = { x: number; y: number; z: number };
-export type Prompt = { text: string; can: boolean };
+export type Prompt = { text: string; can: boolean; /** it may not be done, or not with this tool, and the text says why: not merely nothing left to do */ barred?: boolean };
 type Store = { load: () => Promise<GroundSave>; change: (c: GroundChange) => Promise<GroundResult> };
 export type DigHost = {
   root: THREE.Object3D;
@@ -232,8 +232,8 @@ export class Digging {
     // nothing flies into a pack before it is known to be in it
     this.view.held = (cell) => this.waiting(cell);
     host.root.add(this.view.group);
-    // both lie on the ground just as it is drawn, so rock never hides them, and whoever stands before them does
-    const laid = { transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
+    // both lie on the ground just as it is drawn, so rock never hides them, and whoever stands before them does; flat as they are, one drawing shows both sides
+    const laid = { transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
     // one flat patch of ground for each of `sides` sides, its corners in the order that sidesOf tells them
     const patch = (sides: number) => {
       const of = (corners: readonly number[]) => Array.from({ length: sides }, (_, k) => corners.map((c) => c + k * 4)).flat(), uv = Array.from({ length: sides }, () => [0, 0, 1, 0, 0, 1, 1, 1]).flat();
@@ -419,21 +419,23 @@ export class Digging {
       this.turf = true;
       return { text: "Beat the turf flat", can: true };
     }
-    return cut ? this.offer(cut, power, true)! : { text: this.gap ? this.taken(this.gap, p) ?? "Low ground ahead can be filled" : "Level here", can: false };
+    if (cut) return this.offer(cut, power, true)!;
+    const why = this.gap && this.taken(this.gap, p);
+    return { text: why ?? (this.gap ? "Low ground ahead can be filled" : "Level here"), can: false, barred: !!why };
   }
   private offer(aim: Aim, power: number, under: boolean): Prompt | null {
     this.aimed = aim;
     const m = this.field.matter(...aim.cell)!, d = MATTER[m], why = this.refusal(aim.cell);
     this.refused = !!why;
     // empty hands have not asked: only somebody with a pick, or already in a hole, is told why not
-    if (why) return power || under ? { text: why, can: false } : null;
+    if (why) return power || under ? { text: why, can: false, barred: true } : null;
     if (!blow(m, power)) {
       if (m === "iron") this.host.tip("iron");
-      return { text: `${d.name} · needs ${NEEDS[d.tier] ?? `a tier ${d.tier} pick`}`, can: false };
+      return { text: `${d.name} · needs ${NEEDS[d.tier] ?? `a tier ${d.tier} pick`}`, can: false, barred: true };
     }
     if (power && !under) this.host.tip("dig");
     const left = blowsFor(m, power), done = this.wear?.key === aim.cell.join() ? this.wear.hits : 0;
-    const sign = under ? undefined : this.signs.find(({ at }) => Math.hypot(at[0] - aim.cell[0], at[2] - aim.cell[2]) < 2.3);
+    const sign = under || isOre(m) ? undefined : this.signs.find(({ at }) => Math.hypot(at[0] - aim.cell[0], at[2] - aim.cell[2]) < 2.3);
     const more = done ? ` · ${Math.max(1, Math.ceil(left - done / blow(m, power)))} left` : sign ? ` · loose ${MATTER[sign.ore].name.toLowerCase()} here` : "";
     return { text: `${d.rock > 0.5 ? "Mine" : "Dig"} ${d.name.toLowerCase()}${more}`, can: true };
   }
@@ -526,7 +528,7 @@ export class Digging {
       // nothing was saved, so nothing happened: the block goes back unless it has changed again since
       this.unsaved.shift();
       const next = this.unsaved.find((u) => u.c.join() === c.join());
-      if (next) next.was = was; else { this.field.revert(c, was); this.redraw(c); }
+      if (next) next.was = was; else { this.field.revert(c, was); this.regrow(); this.redraw(c); }
       this.host.failed(e);
     });
   }
@@ -753,6 +755,11 @@ export class Digging {
 
   /** Nothing much grows over a vein that has reached the turf: the bare patch is what a prospector looks for. */
   private barren = new Set<string>();
+  /** Ground that was open is whole again: all that grew comes back, but for what stands where ground is open still. */
+  private regrow() {
+    for (const u of this.undo.splice(0).reverse()) u();
+    this.clearPlants();
+  }
   /** Grass, ferns and flowers go with the turf they grew on. */
   private clearPlants(only?: Cell) {
     const f = this.field;

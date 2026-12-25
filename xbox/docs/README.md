@@ -9,17 +9,17 @@ Companion to the shell and pipeline work (`claude/xbox-dev-shell`, `claude/eager
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Install and launch errors |
 | [FIRST_LAUNCH_CHECKLIST.md](FIRST_LAUNCH_CHECKLIST.md) | What to test on the first run |
 
-## Review of the pipeline branch at `2805aecf` (25 Dec 2026)
+## Package `0.1.6.0`, built from `8165b2c2` (25 Dec 2026)
 
-`claude/xbox-dev-shell` is at `9b063c02`; it adds a `--bridge 1` controller test that the pipeline branch does not have.
-At `07766439` the two merged without conflicts. No package has been built and checked yet: run 51782359014 was queued.
+[CI run 51785871867](https://github.com/rj2cm24wg9-jpg/veyr/actions/runs/51785871867) passed, and the downloaded
+`Veyrmarch-Xbox-0.1.6.0` passes all 24 checks of `validate-package.mjs`. CI also installed and started it on Windows,
+where it drew in software, as expected on a machine with no graphics chip. **It has not run on a console.**
 
-| | Finding | State |
-| --- | --- | --- |
-| Build blocker | CI looked for `Microsoft.VCLibs.140.00` by filename; the file is `Microsoft.VCLibs.x64.14.00.appx` | Fixed in `2805aecf` (read, not yet run) |
-| Save loss risk | The install guide said the player key keeps saves; it covers online characters only | Guide fixed in `2805aecf`. **Save to file** is still untested on a console: treat uninstalling as losing Single Player worlds |
-| Small gap | CI's secret scan reads text one way; strings compiled into .NET binaries are UTF-16 and are missed | Open; `validate-package.mjs` reads both |
-| Unknown | No Microsoft page says the WebView2 runtime is on every console, or that WebGL in it uses the graphics chip | The first-launch report answers both |
+| Open | |
+| --- | --- |
+| Graphics | Whether WebView2 on the console uses the graphics chip. The first-launch report answers it |
+| Game type | Set by hand on the console; `--report` checks that it took |
+| Single Player saves | **Save to file** is untested in the shell: treat uninstalling as losing those worlds |
 
 ## Sources
 

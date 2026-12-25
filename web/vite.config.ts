@@ -26,7 +26,7 @@ function basisTranscoder(): Plugin {
   };
 }
 
-// P0-13: embed the built JS/CSS/font asset list into dist/sw.js so one visit can cache every
+// P0-13: embed the texture decoder and the built JS/CSS/font asset list into dist/sw.js so one visit can cache every
 // dynamically imported chunk in the background for offline play without fetching them before title interactive.
 function swPrecacheManifest(): Plugin {
   let outDir = "dist";
@@ -37,10 +37,12 @@ function swPrecacheManifest(): Plugin {
       outDir = resolve(cfg.root, cfg.build.outDir);
     },
     generateBundle(_opts, bundle) {
-      precache = Object.keys(bundle)
+      const chunks = Object.keys(bundle)
         .filter((f) => f.startsWith("assets/") && /\.(js|css|woff2)$/.test(f))
         .map((f) => `/${f}`)
         .sort();
+      // the decoder first: without it every compressed texture is lost, and on a first visit it loads before the worker is there to keep it
+      precache = [...BASIS.map((n) => `/basis/${n}`), ...chunks];
     },
     closeBundle() {
       const swPath = resolve(outDir, "sw.js");

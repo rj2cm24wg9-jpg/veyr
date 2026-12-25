@@ -2479,7 +2479,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     protectedCut = volumes.makeProtectedVolumeCheck("over", 0, (x, z) => groundAt(x, z));
     if (!W02) void loadModel("/models/over_rock_spoil_a.glb").then((t) => { if (!disposed) terrainPickups.setHeap(mining.plainGeometry(t.scene, false)); }, () => {});
     if (world.terrain.dig) digging = new mining.Digging({
-      root: world.root, ground: world.terrain.dig, heightAt: world.terrain.heightAt, lawnMaterial: world.terrain.mesh.material as THREE.Material, low: quality === "low",
+      root: world.root, ground: world.terrain.dig, heightAt: world.terrain.heightAt, lawnMaterial: world.terrain.mesh.material as THREE.Material, get low() { return quality === "low"; }, // it may step down in play
       groundAt, dust, sparks,
       gate: () => !!flags.gate,
       nodes: world.nodes,

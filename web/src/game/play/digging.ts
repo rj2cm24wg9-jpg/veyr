@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { blow, blowsFor, hash3, heapFits, isLode, isOre, LAYERS, layerAt, type Matter, MATTER, PLACEABLE, SEASON_DAYS } from "../data/strata.ts";
-import { DigView, type Lawn, sidesOf } from "../engine/digMesh.ts";
+import { DigView, LAMPLIGHT, LAMPLIGHT_NIGHT, type Lawn, sidesOf } from "../engine/digMesh.ts";
 import type { Plants } from "../engine/kit.ts";
 import { loadModel } from "../engine/models.ts";
 import type { Particles } from "../engine/particles.ts";
@@ -687,6 +687,7 @@ export class Digging {
     this.glow += (lit - this.glow) * (1 - Math.exp(-dt * 5));
     this.view.lamp.value.set(p.x, p.y + 1.7, p.z, this.glow * (0.94 + Math.sin(t * 9) * 0.03 + Math.sin(t * 23) * 0.02));
     this.view.day.value = 1 - night;
+    this.view.warm.value.lerpVectors(LAMPLIGHT, LAMPLIGHT_NIGHT, this.host.low ? 0 : ease(night, 0.5, 1));
     this.dark.visible = under;
     if (under) {
       let low = Infinity;

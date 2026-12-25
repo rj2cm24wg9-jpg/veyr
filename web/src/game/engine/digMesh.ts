@@ -490,6 +490,12 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
 const weathered = (sky: string) => THREE.ShaderChunk.emissivemap_fragment.replace("vkOpen(skP, skN)", `smoothstep(0.35, 1.0, ${sky})`);
 
 /**
+ * Lamplight on rock: by day and always on Low, and at night on Medium and above. There the lens is stopped down by night and
+ * the finished picture tinted blue (Game.ts), which left the same lamp a third of its light; down a hole the hour hardly counts.
+ */
+export const LAMPLIGHT = new THREE.Vector3(1.5, 1.0, 0.58), LAMPLIGHT_NIGHT = new THREE.Vector3(4.2, 2.7, 1.2);
+
+/**
  * Cut ground: loose earth or bare rock laid on from three sides, lit by the sky it can see and by lamps.
  * Over the blocks' own colours lie level beds, each with its own tone and its own share of stones, so a wall
  * reads as ground laid down in order; bare rock is split into faces that each catch the light differently.
@@ -532,16 +538,16 @@ const weathered = (sky: string) => THREE.ShaderChunk.emissivemap_fragment.replac
  * - the deepest rock is nearly black: give it enough of its own to be read by
  * - the dark is violet, never black; flame is amber
  */
-export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) {
+export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }, warm = { value: LAMPLIGHT }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.name = "dug-ground";
   const cut = cutTexture(); // painted while the world loads, not at the first blow of the pick
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uDigSoil: { value: groundTexture("soil") }, uDigCut: { value: cut }, uDigLamp: lamp, uDigDay: day });
+    Object.assign(s.uniforms, { uDigSoil: { value: groundTexture("soil") }, uDigCut: { value: cut }, uDigLamp: lamp, uDigDay: day, uDigWarm: warm });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 dig;\nattribute vec3 own;\nattribute vec3 at;\nattribute vec4 kind; attribute vec4 vein;\nvarying vec4 vDig;\nvarying vec3 vDigOwn;\nvarying vec3 vDigAt;\nvarying vec4 vDigKind; varying vec4 vDigVein;\nvarying vec3 vDigW;\nvarying vec3 vDigN;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvDig = dig;\nvDigOwn = own;\nvDigAt = at;\nvDigKind = kind;\nvDigVein = vein;\nvDigW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDigN = normal;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      uniform sampler2D uDigSoil; uniform sampler2D uDigCut; uniform vec4 uDigLamp; uniform float uDigDay;
+      uniform sampler2D uDigSoil; uniform sampler2D uDigCut; uniform vec4 uDigLamp; uniform float uDigDay; uniform vec3 uDigWarm;
       varying vec4 vDig; varying vec3 vDigOwn; varying vec3 vDigAt; varying vec4 vDigKind; varying vec4 vDigVein; varying vec3 vDigW; varying vec3 vDigN;
       vec3 digBump = vec3(0.0); vec3 digMetal = vec3(0.0);
       float digHash(float n) { return fract(sin(mod(n, 97.0) * 12.9898 + 4.1) * 437.585); }
@@ -782,16 +788,16 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
         vec3 nw = vDigN + digBump * 0.9;
         nw /= max(length(nw), 0.001);
         float carried = uDigLamp.w * (1.0 - sky * uDigDay * 0.75) * (0.35 + 0.65 * max(0.0, dot(nw, toLamp / max(far, 0.01)))) * pow(max(0.0, 1.0 - far / (vDigKind.w > 2.5 ? 13.0 : 11.0)), 2.0);
-        vec3 lit = vec3(0.045, 0.038, 0.075) * (1.0 - sky) + vec3(1.5, 1.0, 0.58) * carried + vec3(1.5, 0.8, 0.34) * vDig.z * vDig.z;
+        vec3 lit = vec3(0.045, 0.038, 0.075) * (1.0 - sky) + uDigWarm * (carried + vec3(1.0, 0.8, 0.59) * vDig.z * vDig.z);
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
         if (digMetal.r + digMetal.g + digMetal.b > 0.0) {
           vec3 half1 = normalize(toLamp / max(far, 0.01) + normalize(cameraPosition - vDigW));
-          reflectedLight.indirectDiffuse += digMetal * vec3(1.5, 1.1, 0.75) * carried * pow(max(0.0, dot(nw, half1)), 14.0) * 0.8;
+          reflectedLight.indirectDiffuse += digMetal * uDigWarm * vec3(1.0, 1.1, 1.29) * carried * pow(max(0.0, dot(nw, half1)), 14.0) * 0.8;
         }
       }`)
       .replace("#include <fog_fragment>", "vec3 digClear = gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb = mix(digClear, gl_FragColor.rgb, smoothstep(0.0, 0.5, vDig.y));");
   };
-  mat.customProgramCacheKey = () => "dug-ground-115";
+  mat.customProgramCacheKey = () => "dug-ground-116";
   return mat;
 }
 
@@ -882,14 +888,14 @@ const LUMPS = 5, MOST_LOOSE = 30, GATHER = 0.34;
  * cool sheen, black coal most of all. Sun, sky, the miner's lamp and hung lamps come to them as to the wall they stand in,
  * but in half shade they keep more of the sky, to be found by; where no light comes they are as dark as the rock.
  */
-function lumpMaterial(lamp: { value: THREE.Vector4 }, day: { value: number }) {
+function lumpMaterial(lamp: { value: THREE.Vector4 }, day: { value: number }, warm: { value: THREE.Vector3 }) {
   const mat = new THREE.MeshLambertMaterial();
   mat.name = "dug-ore";
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uDigLamp: lamp, uDigDay: day });
+    Object.assign(s.uniforms, { uDigLamp: lamp, uDigDay: day, uDigWarm: warm });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 lit; varying vec2 vLit; varying vec3 vLump; varying vec3 vLumpW;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvLit = lit;\nvLump = position * 26.0;\nvLumpW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uDigLamp; uniform float uDigDay; varying vec2 vLit; varying vec3 vLump; varying vec3 vLumpW;")
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uDigLamp; uniform float uDigDay; uniform vec3 uDigWarm; varying vec2 vLit; varying vec3 vLump; varying vec3 vLumpW;")
       .replace("#include <color_fragment>", `#include <color_fragment>
       float run = sin(vLump.x + 1.9 * sin(vLump.y * 0.8 + 0.6) + 1.4 * sin(vLump.z * 0.9)) + 0.35 * sin(vLump.z * 3.1 + vLump.y * 2.3), wide = fwidth(run);
       vec3 host = vec3(1.3, 0.9, 0.66) * clamp(dot(diffuseColor.rgb, vec3(0.17)), 0.06, 0.15);
@@ -900,7 +906,7 @@ function lumpMaterial(lamp: { value: THREE.Vector4 }, day: { value: number }) {
       reflectedLight.indirectDiffuse *= 0.05 + (0.2 + 0.75 * pow(vLit.x, 1.4)) * smoothstep(0.0, 0.35, vLit.x);
       vec3 toLamp = (viewMatrix * vec4(uDigLamp.xyz - vLumpW, 0.0)).xyz;
       float far = length(toLamp), carried = uDigLamp.w * (1.0 - vLit.x * uDigDay * 0.75) * (0.35 + 0.65 * max(0.0, dot(normal, toLamp / max(far, 0.01)))) * pow(max(0.0, 1.0 - far / 11.0), 2.0);
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * (vec3(0.045, 0.038, 0.075) * (1.0 - vLit.x) + vec3(1.5, 1.0, 0.58) * carried + vec3(1.5, 0.8, 0.34) * vLit.y * vLit.y);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * (vec3(0.045, 0.038, 0.075) * (1.0 - vLit.x) + uDigWarm * (carried + vec3(1.0, 0.8, 0.59) * vLit.y * vLit.y));
       vec3 falls = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.02));
       reflectedLight.indirectDiffuse += falls * vec3(0.09, 0.1, 0.14) * pow(max(0.0, dot(normal, normalize(normalize(vViewPosition) + vec3(0.3, 0.8, 0.1)))), 10.0);`);
   };
@@ -918,7 +924,9 @@ export class DigView {
   readonly lamp = { value: new THREE.Vector4(0, 0, 0, 0) };
   /** 1 while the sun outshines a lamp in any open hole, 0 at night. */
   readonly day = { value: 1 };
-  readonly rockMaterial = digMaterial(this.lamp, this.day);
+  /** Colour and strength of lamplight on rock. */
+  readonly warm = { value: LAMPLIGHT.clone() };
+  readonly rockMaterial = digMaterial(this.lamp, this.day, this.warm);
   private slots = new Map<string, Slot>();
   private queue = new Map<string, Piece>();
   /** Pieces too far off to be drawn: neither built nor kept, only remembered, until somebody comes near them again. */
@@ -928,7 +936,7 @@ export class DigView {
   private hidden = new Set<string>();
   private lumps: THREE.InstancedMesh | null = null;
   private lumpsStale = false;
-  private readonly lumpMaterial = lumpMaterial(this.lamp, this.day);
+  private readonly lumpMaterial = lumpMaterial(this.lamp, this.day, this.warm);
   private loose: Loose[] = [];
   private looseMesh: THREE.InstancedMesh | null = null;
   private clock = 0;

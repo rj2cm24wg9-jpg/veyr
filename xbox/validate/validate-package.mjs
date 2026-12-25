@@ -106,11 +106,11 @@ export function versionAtLeast(have, need) {
 }
 
 // every failure says the next step first, then what to send back if that does not settle it
-const DOWNLOAD = "Next: do not install it. Download the zip again from the same CI run, unzip it into a new folder and run this again. Send, if it fails the same way: this whole output, the name and size in bytes of the zip, and the CI run link.";
-const RENAMED = "Next: do not install it. Unzip the zip again into a new folder, rename nothing, and run this again. Send, if it fails the same way: this whole output, the zip's name and the CI run link.";
+const DOWNLOAD = "Next: do not install it. Download the zip again from the same CI run, unzip it into a new folder and run this again. If it fails the same way, Send: this whole output, the name and size in bytes of the zip, and the CI run link.";
+const RENAMED = "Next: do not install it. Unzip the zip again into a new folder, rename nothing, and run this again. If it fails the same way, Send: this whole output, the zip's name and the CI run link.";
 const BUILD = "Next: do not install it, and downloading again will not help: it needs a new build. Send: this whole output and the link of the CI run it came from.";
 const KEEP = "Next: do not install it over your game, and do not uninstall anything. Keep what is on the console until there is a build with a higher version. Send: this whole output, the CI run link, and the version on the console (Dev Home > Veyrmarch > View details).";
-const SHOW = "Next: start Veyrmarch, wait a minute, and download renderer.json again (TRIAGE.md, \"No renderer.json\"). Send, if it is still not there: a photo of the report box, the console model, and whether renderer.json is listed under LocalAppData > Veyrmarch.Shell > LocalState in Device Portal.";
+const SHOW = "Next: start Veyrmarch, wait a minute, and download renderer.json again (TRIAGE.md, \"No renderer.json\"). If it is still not there, Send: a photo of the report box, the console model, and whether renderer.json is listed under LocalAppData > Veyrmarch.Shell > LocalState in Device Portal.";
 const REPORT = "Send: renderer.json itself, a photo of the report box, the console model and the package version you installed.";
 const AGAIN = `Next: keep it installed, and find this line's row in TRIAGE.md. ${REPORT}`;
 /** Matched in order against a failed check's name. A test holds that every failure has one. */
@@ -125,7 +125,7 @@ export const SEND = [
   [/certificate has/, "Next: check the date on the console and on this machine, correct it and run this again. If the dates are right, do not install: it needs a new build. Send: this whole output and both dates."],
   [/installed app|installed one|thumbprint/, KEEP],
   [/file name/, RENAMED],
-  [/folder can be read/, "Next: give the path of the unzipped folder (the one holding the .msix) and run this again. Send, if it still fails: this whole output."],
+  [/folder can be read/, "Next: give the path of the unzipped folder (the one holding the .msix) and run this again. If it still fails, Send: this whole output."],
   [/opens$|unpacks|block map|SHA256SUMS|exactly one Veyrmarch|^dependency .* is in the folder|public certificate|certificate can be read/, DOWNLOAD],
   [/./, BUILD],
 ];

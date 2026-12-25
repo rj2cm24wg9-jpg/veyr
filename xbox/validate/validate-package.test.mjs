@@ -707,7 +707,7 @@ for (const [route, [run, want]] of Object.entries(WASM)) test(`WebAssembly ${rou
 });
 
 test("every failure message says the next step, then what to send", () => {
-  for (const [pattern, text] of SEND) assert.match(text, /^Next: .+Send[,:]/s, String(pattern));
+  for (const [pattern, text] of SEND) assert.match(text, /^Next: .+Send: /s, String(pattern));
 });
 const next = (results, name) => results.find((r) => !r.ok && name.test(r.name)).send;
 test("an incomplete or corrupt download says to download and unzip again", () => {

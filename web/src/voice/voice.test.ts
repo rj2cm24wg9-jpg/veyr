@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createChoices, loudness, transmits, Proximity, CONNECT_MS, DROP, FAR, GAP_MS, NEAR, type Choices, type Link, type LinkState } from "./core.ts";
+import { createChoices, loudness, transmits, Proximity, CONNECT_MS, DROP, FAR, GAP_MS, JOIN, NEAR, type Choices, type Link, type LinkState } from "./core.ts";
 import type { VoiceRoom } from "./tap.ts";
 import type { Ev } from "../net/room.ts";
 
@@ -25,7 +25,7 @@ const settle = () => new Promise((r) => setImmediate(r));
 function pair(choices: { a?: Choices; b?: Choices } = {}, net = { state: "connected" as LinkState }) {
   let now = 0;
   const log: string[] = [];
-  const at = { a: 0, b: 3 };
+  const at = { a: 0, b: 3, zoneB: "over" };
   const made = (who: "a" | "b") => {
     const other = who === "a" ? "b" : "a";
     const queue: Ev[] = [];
@@ -52,9 +52,9 @@ function pair(choices: { a?: Choices; b?: Choices } = {}, net = { state: "connec
     for (let t = 0; t < ms; t += 200) {
       now += 200;
       a.p.sent({ c: "a", s: { x: at.a, z: 0, zn: "over" } });
-      b.p.sent({ c: "b", s: { x: at.b, z: 0, zn: "over" } });
+      b.p.sent({ c: "b", s: { x: at.b, z: 0, zn: at.zoneB } });
       b.p.heard({ c: "a", s: { x: at.a, z: 0, zn: "over" }, ev: a.queue.splice(0) });
-      a.p.heard({ c: "b", s: { x: at.b, z: 0, zn: "over" }, ev: b.queue.splice(0) });
+      a.p.heard({ c: "b", s: { x: at.b, z: 0, zn: at.zoneB }, ev: b.queue.splice(0) });
       await settle();
     }
   };
@@ -216,4 +216,76 @@ test("spoiled or missing storage does not break mute and block", () => {
   assert.equal(c.get("x"), "block");
   c.set("x", null);
   assert.equal(c.get("x"), undefined);
+});
+
+test("falloff edges: no step at either end, never louder further out, nothing from a nonsense distance", () => {
+  assert.ok(loudness(NEAR + 0.01) > 0.99);
+  assert.ok(loudness(FAR - 0.01) >= 0 && loudness(FAR - 0.01) < 0.001);
+  assert.equal(loudness(-1), 0);
+  assert.equal(loudness(-0), 1);
+  for (let d = 0; d < FAR + 2; d += 0.25) assert.ok(loudness(d + 0.25) <= loudness(d), `at ${d}`);
+});
+
+test("a call is set up at the join range and not just beyond it", async () => {
+  for (const [d, calls] of [[JOIN, 1], [JOIN + 0.01, 0]] as const) {
+    const p = pair();
+    p.at.b = d;
+    await both(p);
+    assert.equal(p.a.links.length, calls, `at ${d}`);
+  }
+});
+
+test("between silent and dropped the call is kept without sound, a fault or a speaking mark", async () => {
+  const p = pair();
+  await both(p);
+  for (const d of [FAR, JOIN + 1, DROP]) {
+    p.at.b = d;
+    await p.run();
+    assert.equal(p.a.links.length, 1, `at ${d}`);
+    assert.equal(p.a.links[0].closed, false, `at ${d}`);
+    assert.equal(p.a.links[0].volume, 0, `at ${d}`);
+    const [other] = p.a.p.list();
+    assert.deepEqual([other.connected, other.speaking, other.trouble], [true, false, false], `at ${d}`);
+  }
+  p.at.b = DROP + 0.01;
+  await p.run();
+  assert.equal(p.a.links[0].closed, true);
+});
+
+test("a player in another zone is silent however close, and heard again on return", async () => {
+  const p = pair();
+  await both(p);
+  p.at.zoneB = "cave";
+  await p.run();
+  for (const side of [p.a, p.b]) {
+    assert.equal(side.links[0].closed, true);
+    assert.equal(side.p.list()[0].distance, Infinity);
+  }
+  p.at.zoneB = "over";
+  await p.run(20_000);
+  assert.equal(p.b.p.list()[0].connected, true);
+  assert.equal(p.b.links.at(-1)!.volume, 1);
+});
+
+test("mute stops the speaking mark at once, holds through walking and rejoining, and unmuting far off stays silent", async () => {
+  const p = pair();
+  await both(p);
+  assert.equal(p.a.p.list()[0].speaking, true);
+  p.a.p.choose("b", "mute");
+  assert.equal(p.a.p.list()[0].speaking, false);
+  for (const d of [20, DROP + 5, 1]) {
+    p.at.b = d;
+    await p.run(10_000);
+  }
+  assert.equal(p.a.links.at(-1)!.volume, 0, "a new call to a muted player starts silent");
+  p.b.p.setOn(false);
+  await p.run();
+  p.b.p.setOn(true);
+  await p.run(10_000);
+  assert.equal(p.a.links.at(-1)!.volume, 0);
+  p.at.b = FAR + 1;
+  await p.run();
+  p.a.p.choose("b", null);
+  assert.equal(p.a.links.at(-1)!.volume, 0);
+  assert.equal(p.a.p.list()[0].speaking, false);
 });

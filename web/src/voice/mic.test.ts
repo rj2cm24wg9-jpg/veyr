@@ -81,3 +81,26 @@ test("a tester's line tells listen-only, open but silent, and working apart, and
   const report = reportText({ now: { started: 0, alive: 0, ended: false, entries: [], dropped: 0, stalls: 0, worstStall: 0 }, before: null }, { "mic test": lines[1] });
   assert.ok(codeText(report).includes(`mic test: ${lines[1]}`));
 });
+
+test("allowed after a refusal: the next try opens, and the old reason is gone", async () => {
+  console.warn = () => {};
+  browser(refuse("NotAllowedError"));
+  assert.equal(await openMic(1000), "denied");
+  assert.equal(micRefusal(), "NotAllowedError");
+  const t = track();
+  browser(async () => stream(t));
+  assert.equal(await openMic(1000), "on");
+  assert.equal(micRefusal(), "");
+  closeMic();
+});
+
+test("a refusal that arrives after the wait is over changes nothing", async () => {
+  console.warn = () => {};
+  let refuseNow = (_: unknown) => {};
+  browser(() => new Promise((_, no) => (refuseNow = no)));
+  assert.equal(await openMic(20), "failed");
+  refuseNow(new DOMException("no", "NotAllowedError"));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(micRefusal(), "no answer");
+  assert.equal(micLive(), false);
+});

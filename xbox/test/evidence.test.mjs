@@ -12,7 +12,7 @@ const ticks = (s) => [...s.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
 
 test("the seven captures are there once each, in the order they are judged", () => {
   assert.deepEqual([...evidence.matchAll(/^\| (E\d) \|/gm)].map((m) => m[1]), ["E1", "E2", "E3", "E4", "E5", "E6", "E7"]);
-  assert.equal(rows.length, 7);
+  assert.equal(rows.length, 9, "seven lines of the box as 0.1.6.0 has it, and the step and the problems since");
 });
 test("every word looked for on the TV is one the box shows", () => {
   for (const [shown] of rows) for (const t of ticks(shown)) assert.ok(diag.includes(t), t);
@@ -89,9 +89,9 @@ test("version, console, graphics, memory, frame rate and file each have their mi
   if (waiting) for (const r of odd.filter((r) => /`shell` is/.test(r[1]))) assert.ok(r[1].includes(`\`${waiting.version}\``), r[1]);
 });
 test("the words and names in the mismatches are the shell's own, and it judges them as the table says", () => {
-  const window = { chrome: { webview: { addEventListener() {}, postMessage() {} } } };
+  const window = { addEventListener() {}, chrome: { webview: { addEventListener() {}, postMessage() {} } } };
   window.top = window;
-  vm.runInNewContext(diag, { window });
+  vm.runInNewContext(diag, { window, document: { addEventListener() {} } });
   const { judge } = window.__veyrDiag;
   for (const n of ["SwiftShader", "Microsoft Basic Render Driver"]) { assert.ok(odd.some((r) => /SOFTWARE/.test(r[1]) && r[1].includes(n)), n); assert.equal(judge(true, n), "SOFTWARE"); }
   assert.equal(judge(true, "ANGLE (AMD, AMD Radeon Graphics Direct3D11 vs_5_0 ps_5_0)"), "GPU");

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 HERE = Path(__file__).resolve().parent
 MODEL = "eleven_multilingual_v2"
 PLAN = 131000
+BATCHES = ("story", "replies", "states", "progress", "ambient", "rumours", "renown")
 START, END = (datetime.fromisoformat(day).timestamp() for day in
               ("2026-12-24T00:00:00+00:00", "2027-01-24T00:00:00+00:00"))
 
@@ -23,12 +24,15 @@ def plan():
         ["node", "--input-type=module", "-e", source], cwd=HERE,
         env={k: v for k, v in os.environ.items() if k != "ELEVENLABS_API_KEY"}))
     jobs = {}
+    owners = {}
     for row in rows:
         voice, line = row["voice"], row["line"]
         if not line.strip() or line != row["subtitle"]:
             raise ValueError("Invalid subtitle")
         key = hashlib.sha256(json.dumps([MODEL, voice, line]).encode()).hexdigest()
         row["file"] = key + ".mp3"
+        if row["batch"] not in BATCHES or owners.setdefault(key, row["batch"]) != row["batch"]:
+            raise ValueError("Assign identical clips to the same batch before generation")
         jobs[key] = (voice, line, row["file"])
     return rows, list(jobs.values())
 
@@ -71,7 +75,7 @@ def generate(rows, jobs, directory, request=api, clock=time.time):
     subscription = "user/subscription"
     account = request(subscription)
     start = check(account, remaining, clock())
-    print("Credits used before:", start, flush=True)
+    print("Credits used before:", start, "included remaining:", min(account["character_limit"], PLAN) - start, flush=True)
     directory.mkdir(exist_ok=False)
     before = start
     try:
@@ -98,26 +102,52 @@ def generate(rows, jobs, directory, request=api, clock=time.time):
         (directory / "manifest.json").write_text(json.dumps(rows, indent=2), encoding="utf8")
     finally:
         try:
-            end = request(subscription)["character_count"]
+            final = request(subscription)
+            end = final["character_count"]
+            print("Included remaining:", min(final["character_limit"], PLAN) - end)
             print("Credits used after:", end, "account delta:", end - start)
         except Exception:
             print("After balance unknown. Check dashboard before proceeding.")
             raise
 
 
+def batches(rows, jobs):
+    by_file = {job[2]: job for job in jobs}
+    for batch in BATCHES:
+        part = [row for row in rows if row["batch"] == batch]
+        files = dict.fromkeys(row["file"] for row in part)
+        yield batch, part, [by_file[file] for file in files]
+
+
+def estimate(jobs):
+    return sum(len(line) for _, line, _ in jobs)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--generate", action="store_true")
+    parser.add_argument("--batch", choices=BATCHES)
     parser.add_argument("--confirmed-commercial-non-beta", action="store_true")
     parser.add_argument("--manifest", action="store_true", help="print offline manifest to stdout")
     args = parser.parse_args()
     rows, jobs = plan()
-    cost = sum(len(line) for _, line, _ in jobs)
+    parts = [(name, part, clips) for name, part, clips in batches(rows, jobs)
+             if args.batch is None or name == args.batch]
     if args.manifest:
-        print(json.dumps(rows, indent=2))
+        print(json.dumps([row for _, part, _ in parts for row in part], indent=2))
     else:
-        print(f"{len(rows)} rows, {len(jobs)} clips, {cost} estimated credits, plan ceiling {PLAN}")
+        for name, part, clips in parts:
+            print(f"{name}: {len(part)} rows, {len(clips)} clips, {estimate(clips)} credits")
+        print(f"Full estimate: {len(rows)} rows, {len(jobs)} clips, {estimate(jobs)} credits")
     if args.generate:
         if args.manifest or not args.confirmed_commercial_non_beta or not os.getenv("ELEVENLABS_API_KEY"):
             parser.error("Need commercial non-Beta confirmation and ELEVENLABS_API_KEY, without --manifest")
-        generate(rows, jobs, HERE / "paid-batch")
+        root = HERE / "paid-batch"
+        root.mkdir(exist_ok=True)
+        if any((root / name).exists() for name, _, _ in parts):
+            parser.error("Output already exists. Check receipts and select only an unstarted batch.")
+        # Preflight the entire selected run before the first paid call.
+        check(api("user/subscription"), sum(estimate(clips) for _, _, clips in parts), time.time())
+        for name, part, clips in parts:
+            print("Starting", name, flush=True)
+            generate(part, clips, root / name)

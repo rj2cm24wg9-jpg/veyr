@@ -19,6 +19,13 @@ await page.addInitScript(() => {
   const t = setInterval(() => { if (!window.__veyr) return; window.__veyr.renderMin(60); clearInterval(t); }, 50);
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => raf((now) => { window.__veyr?.setHour?.(13); f(now); });
+  // when the device's save is begun and when it is down
+  window.saves = [];
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function (...a) {
+    if (this.transaction.db.name === "veyrmarch-solo-snapshot") { const s = { from: performance.now(), down: false }; window.saves.push(s); this.transaction.addEventListener("complete", () => { s.down = true; }); }
+    return put.apply(this, a);
+  };
 });
 
 const t0 = Date.now(), size = touch ? "touch" : "desktop";
@@ -98,15 +105,15 @@ const gather = async (kind, id, n) => {
 };
 /** Makes something at a bench or forge, by its button in the crafting list. */
 const make = async (name, id, x, z, yaw) => {
-  await go(x, z); await V("face", yaw, 0.3); await h.settle(6);
-  const button = `^Craft ${name}`, listed = (ms) => until((s) => [...document.querySelectorAll("button")].some((b) => new RegExp(s).test(b.getAttribute("aria-label") ?? "")), button, ms);
-  // a villager who has stopped at the bench is spoken to first: hear them out and ask again
-  await V("press", "interact");
-  for (let w = 0; w < 20 && !(await listed(3000)) && (await V("state")).mode === "talk"; w++) {
-    for (let c = 0; c < 8 && (await V("state")).mode === "talk"; c++) { await V("press", c < 4 ? "close" : "interact"); await h.settle(4); }
-    await h.settle(20); await V("face", yaw, 0.3); await h.settle(4); await V("press", "interact");
+  // the button speaks to a villager who is nearer than the bench: stand to one side of them, or let them pass
+  for (let w = 0; w < 40; w++) {
+    await go(x + [0, 0.6, -0.6][w % 3], z); await V("face", yaw, 0.3); await h.settle(6);
+    if (!/^Talk/.test(await V("prompt"))) break;
+    await h.settle(20);
   }
-  assert.ok(await listed(60000), `${name} is in the list: "${await V("prompt")}", ${(await V("state")).mode}`);
+  await V("press", "interact");
+  const button = `^Craft ${name}`;
+  assert.ok(await until((s) => [...document.querySelectorAll("button")].some((b) => new RegExp(s).test(b.getAttribute("aria-label") ?? "")), button), `${name} is in the list: "${await V("prompt")}", ${(await V("state")).mode}`);
   // the world believes nobody crosses the land faster than a runner, so it takes as long as the walk before it lets the bench be used
   for (let w = 0; w < 120 && !(await has(id)); w++) { if (w % 8 === 0) await click(new RegExp(button)); await page.waitForTimeout(500); }
   assert.equal(await has(id), 1, `${name}: ${JSON.stringify(await bag())}`);
@@ -185,7 +192,9 @@ try {
   await said("ground put back on the grass");
 
   const kept = (await dug()).blocks.map(String).sort(), goods = await bag();
-  await V("soloPlace"); await h.settle(20);
+  // the save is written a second and a half after the last change: whoever reloads sooner loses it, ground and goods together
+  await V("soloPlace");
+  assert.ok(await until((t) => window.saves.some((s) => s.down && s.from > t + 1400), await page.evaluate(() => performance.now())), "the save is written");
   await h.enter("Novice");
   assert.ok(await until((n) => window.__veyr.dug().blocks.length === n, kept.length));
   assert.deepEqual((await dug()).blocks.map(String).sort(), kept, "every changed block is as it was left");

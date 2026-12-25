@@ -43,7 +43,8 @@ openssl x509 -inform der -in ship/*.cer -noout -fingerprint -sha1 -subject -endd
 ## Upload
 
 1. Move whatever is in **Ready to Install** (except the blank template) to **Previous Versions**.
-2. Upload every file from `ship`, unchanged, plus the filled-in version info, named `Version info 0.1.N.0`.
+2. Upload every file from `ship`, unchanged, plus the filled-in version info, named `Version info 0.1.N.0.txt`, not converted
+   to a Google Doc.
 3. Change no sharing settings.
 4. Run the release audit (`release-audit.md`) against the new version record. It must end **PASS**.
 
@@ -56,7 +57,7 @@ openssl x509 -inform der -in ship/*.cer -noout -fingerprint -sha1 -subject -endd
 - [ ] `renderer.json` saved: Device Portal, File explorer, LocalAppData, `Veyrmarch.Shell_…`, LocalState
 - [ ] `node validate-package.mjs --report renderer.json` passes
 - [ ] First launch checklist done (`xbox/docs/FIRST_LAUNCH_CHECKLIST.md`, same branch as the validator)
-- [ ] Results written into the version info
+- [ ] Results recorded with `install-result-template.md` (never in the version record)
 
 Passing gates 1 to 6 means the package is well formed and starts on Windows. It does not mean it works on an Xbox.
 
@@ -101,22 +102,7 @@ node validate-package.mjs --report renderer.json
 
 ### Entry to fill in
 
-```
-Package version:            Date:
-Console model and OS:
-Install:                    (error code: )
-Update over previous:       (from version: )
-Drawing (verdict):          renderer:
-Loading: title yes/no, world yes/no, stuck at:
-Xbox mode (platform):
-Memory limit (MB):
-Frames a second / slowest 1%:
-Saves after relaunch:       Single Player:      Online:
-Saves after console restart: Single Player:     Online:
-Saves after update:         Single Player:      Online:
-Evidence: report photo yes/no, renderer.json yes/no, error photos:
-Validator --report: passed / total
-```
+Copy `install-result-template.md` to `results/<version>-attempt-<n>.md`.
 
 ## Build history, 25 December 2026
 

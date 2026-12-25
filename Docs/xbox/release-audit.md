@@ -67,6 +67,8 @@ A subfolder is an entry with `"type": "folder"` (its sharing is checked too), an
 | Sharing not read, or returned empty | **INCOMPLETE** |
 | Record saved with Windows line endings | Treated as the same record |
 | Record says the run did not succeed, or names another version's package | **FAIL** or refused |
+| A newer or older version's file is in the folder | **FAIL**, saying which way round it is |
+| A new record repeats an older record's package or certificate SHA-256 | **FAIL** (compared with the other files in `versions/`) |
 | `--template <text of the Drive template>` shows missing fields | a `note`; the verdict is unchanged |
 
 Tests: `node --test tools/xbox-release-audit/audit.test.mjs`

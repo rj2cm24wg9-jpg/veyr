@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { audit, parseRecord, templateGaps } from "./audit.mjs";
 import { driveText, UPLOADS } from "./drive-text.mjs";
 
@@ -160,4 +164,59 @@ test("a plain-text blank template is an allowed extra", () => {
   const f = files();
   f.set("Version info template.txt", Buffer.from("blank"));
   assert.deepEqual(fails(run(f)), []);
+});
+
+// two releases side by side: the dependency is the same in both, the package and certificate are not
+const release = (v) => {
+  const rows = { [`App_${v}_x64.msix`]: `app ${v}`, "Microsoft.Dep.appx": "dependency", [`App_${v}_x64.cer`]: `cert ${v}` };
+  const text = `# Version info ${v}\n\n| Package version | ${v} |\n| Run result | success |\n\n${Object.entries(rows).map(([n, b]) => `| ${n} | ${b.length} | ${hash(b)} |`).join("\n")}\n`;
+  const folder = () => new Map([...Object.entries(rows), [`Version info ${v}.txt`, text]].map(([n, b]) => [n, Buffer.from(b)]));
+  const drive = (f = folder()) => ({ complete: true, folder: { permissions: mine }, files: [...f].map(([name, b]) => ({ name, size: String(b.length), permissions: mine })) });
+  return { v, text, folder, drive };
+};
+const old = release("0.1.6.0"), next = release("0.1.7.0");
+const check = (record, files, others = [old.text, next.text]) => audit({ recordText: record.text, files, listing: record.drive(files), others });
+const actions = (r) => r.results.filter((x) => x.status === "fail").map((x) => x.action).join("\n");
+
+test("version bump: each release passes only against its own record", () => {
+  for (const r of [old, next]) assert.deepEqual(fails(check(r, r.folder())), []);
+  assert.equal(check(next, old.folder()).verdict, "FAIL");
+  assert.equal(check(old, next.folder()).verdict, "FAIL");
+});
+
+test("version bump: a folder holding both releases fails, with advice that fits which is newer", () => {
+  const both = () => new Map([...old.folder(), ...next.folder()]);
+  assert.match(actions(check(next, both())), /version 0\.1\.6\.0: it should be in Previous Versions/);
+  const behind = actions(check(old, both()));
+  assert.match(behind, /version 0\.1\.7\.0, newer than this record/);
+  assert.doesNotMatch(behind, /Previous Versions/);
+});
+
+test("version bump: the old package under the new name fails", () => {
+  const f = next.folder();
+  f.set("App_0.1.7.0_x64.msix", old.folder().get("App_0.1.6.0_x64.msix"));
+  assert.equal(check(next, f).verdict, "FAIL");
+});
+
+test("version bump: a new record that carried over an old hash fails even when the folder agrees with it", () => {
+  const text = next.text.replace(hash("app 0.1.7.0"), hash("app 0.1.6.0"));
+  const f = next.folder();
+  f.set("App_0.1.7.0_x64.msix", Buffer.from("app 0.1.6.0"));
+  f.set("Version info 0.1.7.0.txt", Buffer.from(text));
+  assert.deepEqual(fails(check({ ...next, text }, f)), ["The record gives App_0.1.7.0_x64.msix the same SHA-256 as a file of 0.1.6.0."]);
+
+  const dir = mkdtempSync(join(tmpdir(), "records-"));
+  try {
+    writeFileSync(join(dir, "0.1.6.0.md"), old.text);
+    writeFileSync(join(dir, "0.1.7.0.md"), text);
+    const tool = fileURLToPath(new URL("./audit.mjs", import.meta.url));
+    assert.throws(() => execFileSync(process.execPath, [tool, "--record", join(dir, "0.1.7.0.md")], { encoding: "utf8" }),
+      (e) => e.status === 1 && e.stdout.includes("same SHA-256 as a file of 0.1.6.0"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("version bump: a heading that disagrees with the version row is refused", () => {
+  assert.throws(() => parseRecord(next.text.replace("| Package version | 0.1.7.0 |", "| Package version | 0.1.6.0 |")), /version row says 0\.1\.6\.0/);
 });

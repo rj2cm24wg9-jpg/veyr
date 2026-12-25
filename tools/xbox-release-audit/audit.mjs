@@ -5,7 +5,7 @@
 // Exit code: 0 PASS, 1 FAIL, 2 INCOMPLETE (something could not be checked) or bad usage.
 import { createHash, X509Certificate } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const KEY_FILE = /\.(pfx|p12|pvk|key|pem|snk)$|(^|\.)env$/i;
@@ -25,6 +25,8 @@ export function parseRecord(raw) {
     if (!files.some((f) => re.test(f.name))) throw new Error(`the record's file table does not list ${what}`);
   if (new Set(files.map((f) => f.name)).size !== files.length) throw new Error("the record lists a file name twice");
   for (const f of files) if (/\.(msix|cer)$/i.test(f.name) && !f.name.includes(`_${version}_`)) throw new Error(`the record is for ${version} but lists ${f.name}`);
+  const stated = /^\| (?:Package version|Version \([^|]*\)) \| *([^|]*?) *\|\s*$/m.exec(text)?.[1];
+  if (stated && stated !== version) throw new Error(`the heading says ${version} but the version row says ${stated}`);
   const runResult = /^\| Run result[^|]*\| ([^|]*?) *\|\s*$/m.exec(text)?.[1];
   return { version, files, thumbprint, runResult };
 }
@@ -37,7 +39,12 @@ const ownerOnly = (permissions, owner) =>
 function strayAction(name, version) {
   if (KEY_FILE.test(name)) return "This looks like a key or secret file. Do not share it; report it now.";
   const other = /(?:Veyrmarch_|Version info )(\d+\.\d+\.\d+\.\d+)/.exec(name)?.[1];
-  if (other && other !== version) return `It belongs to version ${other}: it should be in Previous Versions. Do not mix versions in one install.`;
+  if (other && other !== version) {
+    const newer = other.localeCompare(version, "en", { numeric: true }) > 0;
+    return newer
+      ? `It belongs to version ${other}, newer than this record: do not mix them. Check which version this folder should hold.`
+      : `It belongs to version ${other}: it should be in Previous Versions. Do not mix versions in one install.`;
+  }
   return "Do not install it. Find out where it came from.";
 }
 
@@ -51,7 +58,7 @@ export function templateGaps(repoTemplate, driveText) {
 }
 
 /** results: [{ status: "pass" | "note" | "fail" | "unknown", text, action }] */
-export function audit({ recordText: rawRecord, files, listing, owner, template }) {
+export function audit({ recordText: rawRecord, files, listing, owner, template, others = [] }) {
   const recordText = lf(rawRecord);
   const record = parseRecord(recordText);
   const results = [];
@@ -59,6 +66,15 @@ export function audit({ recordText: rawRecord, files, listing, owner, template }
   const recordName = `Version info ${record.version}.txt`;
   const expected = [...record.files.map((f) => f.name), recordName];
   const extra = (name) => !expected.includes(name) && !TEMPLATE.test(name);
+
+  // every build makes its own package and certificate, so a repeat means a row was carried over from an older record
+  for (const text of others) {
+    let old;
+    try { old = parseRecord(text); } catch { continue; }
+    if (old.version === record.version) continue;
+    for (const f of record.files.filter((f) => /\.(msix|cer)$/i.test(f.name)))
+      if (old.files.some((o) => o.sha256 === f.sha256)) add("fail", `The record gives ${f.name} the same SHA-256 as a file of ${old.version}.`, "Take the hashes again from the new build.");
+  }
 
   if (record.runResult === undefined) add("unknown", "The record does not say whether the build run succeeded.", "Fill in its Run result row.");
   else if (!/^(success|green)\b/i.test(record.runResult)) add("fail", `The record's run result is "${record.runResult}", not success.`, "Do not install a package from a run that did not succeed.");
@@ -158,6 +174,12 @@ export function report({ version, verdict, results }) {
   return `Release audit, version ${version}\n\n${lines.join("\n")}\n\n${summary}`;
 }
 
+/** The other version records beside this one. */
+function siblings(recordPath) {
+  const dir = dirname(resolve(recordPath));
+  return readdirSync(dir).filter((n) => /^\d+(\.\d+){3}\.md$/.test(n)).map((n) => readFileSync(join(dir, n), "utf8"));
+}
+
 /** Every file under the folder, named by its path from it, so that nothing in a download goes unseen. */
 export function readFolder(dir) {
   const out = new Map();
@@ -184,6 +206,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const result = audit({
       recordText: readFileSync(args.record, "utf8"),
+      others: siblings(args.record),
       files: args.files && readFolder(args.files),
       listing: args.listing && JSON.parse(readFileSync(args.listing, "utf8")),
       owner: args.owner,

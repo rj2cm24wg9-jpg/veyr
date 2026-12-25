@@ -28,7 +28,8 @@ test("withdraw and deposit buttons share one title for the tooltip and the name"
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('import { chestTransferTitle } from "./chestTransferTitle";'), "chest does not use the title helper");
   assert.equal(src.split('const label = chestTransferTitle({ action: "withdraw", name, n, busy });').length - 1, 1, "withdraw title is not computed once");
-  assert.equal(src.split('const label = chestTransferTitle({ action: "deposit", name, busy });').length - 1, 1, "deposit title is not computed once");
+  // A full chest appends ", chest full" on that same string, so the tooltip still matches the name.
+  assert.equal(src.split('const label = `${chestTransferTitle({ action: "deposit", name, busy })}${depositSuffix}`;').length - 1, 1, "deposit title is not computed once");
   assert.ok(
     src.includes('onClick={() => api.chest("withdraw", id)} aria-label={label} title={label}'),
     "withdraw tooltip does not match its name",

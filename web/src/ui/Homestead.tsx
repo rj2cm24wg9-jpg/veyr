@@ -2,6 +2,7 @@ import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { capacityAnnounced, capacityState, capacitySuffix } from "./capacityState";
+import { CHEST_FULL_TEXT, chestFull, depositBlocked, depositLabelSuffix } from "./chestFull";
 import { chestTransferTitle } from "./chestTransferTitle";
 import { settlementNeedMet, settlementNeedText } from "./settlementNeed";
 import { PLAY_ITEMS } from "../game/data/items";
@@ -85,6 +86,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
   if (!chest) return null;
   const { busy } = home;
   const { stock, bag } = chest;
+  const full = chestFull(stock.length, chest.slots);
   return (
     <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={chest.name}>
       <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
@@ -96,7 +98,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chest.name} <Capacity count={stock.length} limit={chest.slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chest.name} <Capacity count={stock.length} limit={chest.slots} unit="slots used" /></h2>{full && <p>{CHEST_FULL_TEXT}</p>}</div><button ref={closeRef} aria-label={`Close ${chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{stock.length === 0 && <p>Nothing stored yet.</p>}
@@ -105,10 +107,12 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
               return <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={label} title={label}>{name} <span>×{n} ↗</span></button>;
             })}
           </section>
-          <section aria-label="Bag contents"><h3>In your bag</h3>{bag.length === 0 && <p>No storable items.</p>}
+          <section aria-label="Bag contents"><h3>In your bag</h3>{full && <p>{CHEST_FULL_TEXT}</p>}{bag.length === 0 && <p>No storable items.</p>}
             {bag.map(({ id, name }) => {
-              const label = chestTransferTitle({ action: "deposit", name, busy });
-              return <button key={id} disabled={busy} onClick={() => api.chest("deposit", id)} aria-label={label} title={label}>{name}<span>↙</span></button>;
+              const blocked = depositBlocked(full, stock.find((s) => s.id === id)?.n);
+              const depositSuffix = depositLabelSuffix(blocked);
+              const label = `${chestTransferTitle({ action: "deposit", name, busy })}${depositSuffix}`;
+              return <button key={id} disabled={busy || blocked} onClick={() => api.chest("deposit", id)} aria-label={label} title={label}>{name}<span>↙</span></button>;
             })}
           </section>
         </div>

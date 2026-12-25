@@ -4,7 +4,7 @@ name: xbox-native
 # one signed package, and a start of it on Windows. xbox-native/README.md. Standard runners only: free for a public repository.
 on:
   push:
-    branches: ["claude/amazing-mendel-9nl1rm", "xbox-native/**", main]
+    branches: ["claude/sharp-archimedes-g0u5b1", "claude/amazing-mendel-9nl1rm", "claude/sleepy-gates-05ck02", "xbox-native/**", main]
     paths: ["xbox-native/**", "native-godot/**", ".github/workflows/xbox-native.yml", "!**/*.md"]
   workflow_dispatch:
 
@@ -113,8 +113,11 @@ jobs:
           # web: the sound tests compare with the browser game's own tables and recordings
           sparse-checkout: |
             native-godot
+            xbox-native
             web/src
             web/public/audio
+      - name: tests of the app's plain parts
+        run: sh xbox-native/tests/run.sh
       - name: editor
         run: |
           curl -sSfL -o godot.zip https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip

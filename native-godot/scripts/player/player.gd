@@ -16,6 +16,7 @@ const DODGE_TIME := 0.42
 const DODGE_SAFE := 0.3
 const SWING_TIME := 0.42
 const HIT_AT := 0.16
+const EMBER_REACH := 14.0 ## how far off a foe the throw turns to
 const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit is never a trap
 
 @onready var yaw: Node3D = $Yaw
@@ -26,8 +27,10 @@ const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit i
 var bag := Inventory.new()
 var progress := Progress.new()
 var site: DigSite
+var may_dig := true ## false while the rock before us is a friend's and they cannot be reached
 var hp := 100.0
 var stamina := 100.0
+var mana := 0.0
 var first_person := false
 var controls := true
 var blocking := false
@@ -41,6 +44,7 @@ var _landed := false
 var _dodge := 0.0
 var _dodge_dir := Vector3.ZERO
 var _tired := 0.0
+var _ember_wait := 0.0
 var _held_item: Node3D
 var _hand: Node3D
 
@@ -48,13 +52,7 @@ var _hand: Node3D
 func _ready() -> void:
 	floor_block_on_wall = false
 	arm.add_excluded_object(get_rid())
-	Kit.put(body, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
-	Kit.put(body, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
-	Kit.put(body, Kit.tube(0.2, 0.46, 1.15, 9), Vector3(0, 0.9, 0.12), Color("5a3438"))
-	for s: float in [-0.14, 0.14]:
-		Kit.put(body, Kit.box(Vector3(0.17, 0.55, 0.22)), Vector3(s, 0.27, 0), Kit.SOOT)
-	Kit.put(body, Kit.ball(0.18), Vector3(0, 1.58, 0), Color("c99a78"))
-	Kit.put(body, Kit.tube(0.05, 0.27, 0.42, 9), Vector3(0, 1.72, 0.05), Color("5a3438"))
+	_hand = build(body, Color("5a3438"))
 	# a lantern at the belt, for the dark of a tunnel
 	var glow := OmniLight3D.new()
 	glow.light_color = Kit.AMBER
@@ -62,9 +60,6 @@ func _ready() -> void:
 	glow.omni_range = 6.0
 	glow.position = Vector3(0, 1.3, 0)
 	add_child(glow)
-	_hand = Node3D.new()
-	_hand.position = Vector3(0.36, 1.1, -0.12)
-	body.add_child(_hand)
 	bag.changed.connect(_show_held)
 	camera.fov = Settings.value("fov")
 	camera.far = Settings.preset().far
@@ -76,8 +71,26 @@ func _ready() -> void:
 	Pad.action.connect(_on_action)
 
 
-func give_starter() -> void:
+## The hero's shape, ours and a friend's alike. Returns the hand that holds things.
+static func build(on: Node3D, cloak: Color) -> Node3D:
+	Kit.put(on, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
+	Kit.put(on, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
+	Kit.put(on, Kit.tube(0.2, 0.46, 1.15, 9), Vector3(0, 0.9, 0.12), cloak)
+	for s: float in [-0.14, 0.14]:
+		Kit.put(on, Kit.box(Vector3(0.17, 0.55, 0.22)), Vector3(s, 0.27, 0), Kit.SOOT)
+	Kit.put(on, Kit.ball(0.18), Vector3(0, 1.58, 0), Color("c99a78"))
+	Kit.put(on, Kit.tube(0.05, 0.27, 0.42, 9), Vector3(0, 1.72, 0.05), cloak)
+	var hand := Node3D.new()
+	hand.position = Vector3(0.36, 1.1, -0.12)
+	on.add_child(hand)
+	return hand
+
+
+## `without`: what this journey has the hero find or make instead.
+func give_starter(without: Array[String] = []) -> void:
 	for s: Array in GameData.starter_items:
+		if without.has(s[0]):
+			continue
 		bag.add(s[0], int(s[1]))
 	for id: String in ["arm_stump_shield", "wpn_stone_knife"]:
 		for i in bag.stacks.size():
@@ -138,6 +151,7 @@ func _on_action(a: String, down: bool) -> void:
 		"dodge": dodge()
 		"swap": swap()
 		"heal": heal()
+		"ember": cast_ember()
 		"lock": toggle_lock()
 		"perspective": set_first_person(not first_person)
 		"hotNext": step_hotbar(1)
@@ -159,6 +173,8 @@ func _physics_process(dt: float) -> void:
 	if blocking or _swing > 0.0:
 		speed *= 0.45
 	_tired = maxf(0.0, _tired - dt)
+	_ember_wait = maxf(0.0, _ember_wait - dt)
+	mana = minf(progress.max_mana(), mana + 3.0 * dt)
 	if running:
 		_spend(7.0 * dt, 0.3)
 	elif _tired <= 0.0:
@@ -209,6 +225,10 @@ func dodge() -> bool:
 	return true
 
 
+func swing_left() -> float:
+	return maxf(0.0, _swing)
+
+
 func dodging() -> bool:
 	return _dodge > DODGE_TIME - DODGE_SAFE
 
@@ -253,6 +273,9 @@ func rock_ahead() -> Dictionary:
 
 
 func mine(where: Vector3, normal: Vector3) -> Dictionary:
+	if not may_dig:
+		said.emit("The rock waits for your friend.")
+		return {"removed": 0, "drops": {}}
 	# a little into the rock, so the bite is out of the wall and not out of the air in front
 	var at := where - normal * 0.3
 	var tier := int(_weapon().tier)
@@ -263,7 +286,9 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 		said.emit("The rock here goes no deeper." if mat == DigField.BEDROCK else "Your pick skates off the %s. It wants a better one." % DigField.ORE[mat])
 	var full := false
 	for id: String in r.drops:
-		full = bag.add(id, r.drops[id]) < int(r.drops[id]) or full
+		var n := int(r.drops[id])
+		var got := bag.add(id, mini(n, QuestBook.owed(progress, bag, id)), true)
+		full = got + bag.add(id, n - got) < n or full
 	if full:
 		said.emit("Your pack is full.")
 	mined.emit(r, where)
@@ -290,6 +315,49 @@ func take_hit(damage: int, from: Vector3) -> String:
 		lock_on = null
 		died.emit()
 	return how
+
+
+## Throws the ember: at the foe that is held, else at the nearest one ahead, else where the hero looks.
+func cast_ember() -> bool:
+	if not progress.marks.has("ember"):
+		said.emit("You carry no ember. Tanic has one to give.")
+		return false
+	var base: Dictionary = GameData.table("combat").staff.EMBER_BASE
+	if _ember_wait > 0.0 or _dodge > 0.0 or _swing > 0.0:
+		return false
+	if mana < float(base.cost):
+		said.emit("No breath for Ember.")
+		return false
+	mana -= float(base.cost)
+	_ember_wait = base.cd
+	var from := global_position + Vector3.UP * 1.3
+	var way := aim() if first_person else forward()
+	var at := lock_on
+	var best := EMBER_REACH
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes") if at == null and not first_person else []:
+		var far := f.global_position.distance_to(global_position)
+		if f.alive() and far < best and CombatRules.in_arc(global_position, forward(), f.global_position, EMBER_REACH, 0.7):
+			best = far
+			at = f
+	if at != null:
+		way = at.global_position + Vector3.UP * 0.9 - from
+	# at arm's length, unless something stands between: then it bursts on that
+	var out := from + way.normalized() * 0.7
+	if get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, out, 3, [get_rid()])):
+		out = from
+	EmberBolt.loose(get_parent(), out, way, roundi(EmberBolt.HURT * float(base.power)))
+	Sound.play(&"ember")
+	Pad.rumble(0.2, 0.3, 0.1)
+	return true
+
+
+## The hands reach down for something. False while they are busy.
+func reach_down() -> bool:
+	if _swing > 0.0 or _dodge > 0.0 or blocking:
+		return false
+	_swing = SWING_TIME
+	_landed = true # nothing is struck by it
+	return true
 
 
 func swap() -> void:
@@ -348,6 +416,7 @@ func _hold_lock(dt: float) -> void:
 func revive() -> void:
 	hp = progress.max_hp()
 	stamina = progress.max_stamina()
+	mana = progress.max_mana()
 	global_position = home
 	velocity = Vector3.ZERO
 
@@ -370,16 +439,21 @@ func _spend(n: float, wait: float) -> void:
 
 
 func _show_held() -> void:
-	if _held_item:
-		_held_item.queue_free()
-	_held_item = Node3D.new()
-	_hand.add_child(_held_item)
-	var w := bag.equipped("main")
+	_held_item = put_in_hand(_hand, _held_item, bag.equipped("main"))
+
+
+## Puts a weapon's shape in a hand in place of what was there, and returns it.
+static func put_in_hand(hand: Node3D, was: Node3D, w: Dictionary) -> Node3D:
+	if was:
+		was.queue_free()
+	var it := Node3D.new()
+	hand.add_child(it)
 	if w.is_empty():
-		return
+		return it
 	var pick: bool = w.family == "pick"
-	Kit.put(_held_item, Kit.tube(0.025, 0.03, 0.75 if pick else 0.24, 6), Vector3(0, 0.15 if pick else 0.0, 0), Kit.TIMBER)
-	Kit.put(_held_item, Kit.box(Vector3(0.05, 0.07, 0.62) if pick else Vector3(0.03, 0.55, 0.08)), Vector3(0, 0.5 if pick else 0.38, 0), Kit.STONE)
+	Kit.put(it, Kit.tube(0.025, 0.03, 0.75 if pick else 0.24, 6), Vector3(0, 0.15 if pick else 0.0, 0), Kit.TIMBER)
+	Kit.put(it, Kit.box(Vector3(0.05, 0.07, 0.62) if pick else Vector3(0.03, 0.55, 0.08)), Vector3(0, 0.5 if pick else 0.38, 0), Kit.STONE)
+	return it
 
 
 func to_data() -> Dictionary:
@@ -398,4 +472,5 @@ func from_data(d: Dictionary) -> void:
 	yaw.rotation.y = float(d.get("yaw", 0.0))
 	hp = clampf(float(d.get("hp", 100.0)), 1.0, progress.max_hp())
 	stamina = progress.max_stamina()
+	mana = progress.max_mana()
 	set_first_person(bool(d.get("first", false)))

@@ -202,10 +202,9 @@ func play(cue: StringName, at: Variant = null, gain := 1.0, pitch := 1.0, event_
 			return false
 		scale *= near
 		placed = true
-	if c.rest > 0.0:
-		if _clock - c.last_at < c.rest:
-			return false
-		c.last_at = _clock
+	if _clock - c.last_at < c.rest:
+		return false
+	c.last_at = _clock
 	var serial := pool.claim(c)
 	var began := false
 	for i in c.layers.size():
@@ -218,6 +217,11 @@ func play(cue: StringName, at: Variant = null, gain := 1.0, pitch := 1.0, event_
 	if began:
 		heard.emit(cue, at if placed else null)
 	return began
+
+
+## Seconds since a cue was last played, by anybody.
+func since(cue: StringName) -> float:
+	return _clock - bank.cues[cue].last_at
 
 
 func distance_gain(d: float) -> float:

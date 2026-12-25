@@ -12,6 +12,14 @@ var xp := 0
 var crowns := 0
 var flags: Array[String] = []
 var beats: Array[String] = []
+## The first loop's own flags, by the live game's names: talked, ember. "read" is the noticeboard.
+var marks: Array[String] = []
+## Every other quest: id -> {s, b, done} (see QuestBook); which one is followed, "" for the road; who has been beaten;
+## and what is earned but found no room in the pack yet, id -> how many.
+var quests: Dictionary = {}
+var follow := ""
+var kills: Dictionary = {}
+var owed: Dictionary = {}
 
 
 func level() -> int:
@@ -36,6 +44,39 @@ func max_stamina() -> int:
 func gain(n: int) -> void:
 	xp += n
 	changed.emit()
+
+
+func count_kill(kind: String) -> void:
+	kills[kind] = int(kills.get(kind, 0)) + 1
+	changed.emit()
+
+
+func owe(id: String, n: int) -> void:
+	owed[id] = int(owed.get(id, 0)) + n
+
+
+func mark(id: String) -> bool:
+	if marks.has(id):
+		return false
+	marks.append(id)
+	changed.emit()
+	return true
+
+
+## Tanic has seen the knife: the ember and the quest's pay, once.
+func finish_first_loop() -> bool:
+	if marks.has("ember"):
+		return false
+	var pay: Dictionary = FirstLoop.data().BELL.rewards
+	marks.append("ember")
+	xp += int(pay.xp)
+	crowns += int(pay.crowns)
+	changed.emit()
+	return true
+
+
+func max_mana() -> int:
+	return int(GameData.level_row(level()).mana) if marks.has("ember") else 0
 
 
 ## The first boss in the order still standing, or "" when all five have fallen.
@@ -88,7 +129,8 @@ func journal() -> Array[Dictionary]:
 
 
 func to_data() -> Dictionary:
-	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate()}
+	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate(), "marks": marks.duplicate(),
+		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate()}
 
 
 func from_data(d: Dictionary) -> void:
@@ -96,4 +138,26 @@ func from_data(d: Dictionary) -> void:
 	crowns = maxi(0, int(d.get("crowns", 0)))
 	flags.assign(d.get("flags", []))
 	beats.assign(d.get("sb", []))
+	# a journey from before the first loop was here, already past where it stands, is not sent back to the start
+	var past := not d.has("marks") and (not flags.is_empty() or beats.has("knocks"))
+	marks.assign(["read", "talked", "ember"] if past else d.get("marks", []))
+	quests = _read(d.get("quests"), func(q: Variant) -> Variant: return {"s": int(q.get("s", 0)), "b": int(q.get("b", 0)), "done": bool(q.get("done", false))} if q is Dictionary else null)
+	kills = _read(d.get("kills"), _whole)
+	owed = _read(d.get("owed"), _whole)
+	follow = str(d.get("follow", ""))
 	changed.emit()
+
+
+static func _whole(n: Variant) -> Variant:
+	return int(n) if (n is float or n is int) and n > 0 else null
+
+
+## A saved table with every entry read by `as_`; one that cannot be read is left out.
+static func _read(d: Variant, as_: Callable) -> Dictionary:
+	var out: Dictionary = {}
+	if d is Dictionary:
+		for k: Variant in d:
+			var v: Variant = as_.call(d[k])
+			if v != null:
+				out[str(k)] = v
+	return out

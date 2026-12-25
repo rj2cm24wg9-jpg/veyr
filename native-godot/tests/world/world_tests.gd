@@ -201,3 +201,50 @@ func test_flight_benchmark() -> void:
 	check(tris < 500000, "a bounded number of triangles: %d" % tris)
 	w.free()
 	eye.free()
+
+
+## Joined pieces are the same pieces: as many triangles, in the same places and colours. What may move is not joined.
+func test_still_pieces_are_joined() -> void:
+	var root := Node3D.new()
+	add_child(root)
+	Kit.house(root, Vector3(4, 0, 6), Vector2(6, 4), 0.4, true)
+	Kit.put(root, Kit.ball(0.5), Vector3(40, 1, 3), Kit.COPPER)
+	Kit.put(root, Kit.box(Vector3(100, 1, 3)), Vector3.ZERO, Kit.MOSS)
+	var who := Hearthfen.figure(root, Vector3(2, 0, 2), Kit.BONE)
+	var before := _drawn(root)
+	Still.join(root)
+	var after := _drawn(root)
+	check(before.tris == after.tris, "triangles: %d, then %d" % [before.tris, after.tris])
+	check((before.box as AABB).is_equal_approx(after.box), "bounds: %s, then %s" % [before.box, after.box])
+	check(who.get_child_count() == 3 and who.get_child(0) is MeshInstance3D, "a person stays whole")
+	check(int(before.nodes) == 18 and int(after.nodes) == 7, "18 pieces become 7: %d, %d" % [before.nodes, after.nodes])
+	var colours := {}
+	for n in root.get_children():
+		if n is MeshInstance3D and n.material_override == Still.plain():
+			for c: Color in (n.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+				colours[c.to_html(false)] = true
+	for c: Color in [Kit.STONE, Kit.BONE, Kit.TIMBER, Kit.THATCH]:
+		check(colours.has(c.to_html(false)), "the colour %s is kept: %s" % [c.to_html(false), colours.keys()])
+	root.free()
+	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_child(m)
+	await frames(2)
+	var own := 0
+	for n in m.world.get_children():
+		own += int(n is GeometryInstance3D)
+	check(own <= 80, "the village is a few pieces: %d" % own)
+	print("BENCH the village itself: %d things to draw" % own)
+	m.free()
+
+
+func _drawn(root: Node3D) -> Dictionary:
+	var out := {"tris": 0, "nodes": 0, "box": AABB()}
+	for n: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		out.nodes += 1
+		out.tris += n.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() / 3
+		var box := AABB()
+		for p: Vector3 in n.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var q := n.global_transform * p
+			box = AABB(q, Vector3.ZERO) if box == AABB() else box.expand(q)
+		out.box = box if out.nodes == 1 else (out.box as AABB).merge(box)
+	return out

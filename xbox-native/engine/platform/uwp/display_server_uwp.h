@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graphics_lost_uwp.h"
 #include "veyr_host.h"
 
 #include "servers/display/display_server.h"
@@ -114,8 +115,9 @@ public:
 	virtual void window_request_attention(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) override {}
 	virtual void window_move_to_foreground(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) override {}
 	virtual bool window_is_focused(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return focused; }
-	virtual bool window_can_draw(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return visible; }
-	virtual bool can_any_window_draw() const override { return visible; }
+	// Drawing on after the graphics card is lost would write to buffers that could not be made.
+	virtual bool window_can_draw(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return visible && !graphics_lost_uwp(); }
+	virtual bool can_any_window_draw() const override { return visible && !graphics_lost_uwp(); }
 
 	virtual void window_set_vsync_mode(DisplayServerEnums::VSyncMode p_vsync_mode, DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) override;
 	virtual DisplayServerEnums::VSyncMode window_get_vsync_mode(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override;

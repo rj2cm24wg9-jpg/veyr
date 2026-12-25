@@ -1,0 +1,46 @@
+# What is in the native game that somebody made
+
+The manifest that goes with every Xbox package. Whoever adds, replaces or takes out a model, picture, sound or font changes the
+row here in the same commit. Order of choice for 3D: an existing model from the project's Google Drive (Meshy or other),
+finished in Blender; built in code only where that looks or runs better, and the row says why.
+
+## 3D
+
+| What | Name and place | Source | Licence | Why this and not a model from Drive |
+| --- | --- | --- | --- | --- |
+| Houses, bell, board, lamps, tents, fences, quest places | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox. No Drive model is in the game yet: open, lanes 4 and 5 |
+| Hero, friends, villagers, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/story/villager.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
+| Weapons, tools, things to pick up | `scripts/player/player.gd`, `scripts/world/gather_node.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
+| Hills, trees, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
+
+## Pictures and letters
+
+| What | Name and place | Source | Licence |
+| --- | --- | --- | --- |
+| Title picture, HUD, controller buttons | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
+| App icon and store pictures | `icon.svg`, `xbox-native/package/Assets/` | the project's own | the project's own |
+| Letters | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |
+
+## Sound
+
+Every file with its source page: `AUDIO_ASSET_CREDITS.md`, `Docs/audio/SFX_MANIFEST.md`, `Docs/audio/AUDIO_MANIFEST.md`.
+
+| What | Files (`audio/`) | Source | Licence |
+| --- | --- | --- | --- |
+| Music: Veyrmarch Chronicle, The Forgotten Kingdom, War of the Veyrmarch, The Grave King's Awakening | `music/` 4 | ElevenLabs Music, the owner's account | Starter plan terms, `Docs/audio/RIGHTS_ELEVENLABS.md`. **Held until the owner confirms:** in the package, never played (`HELD` in `scripts/audio/hearing.gd`) |
+| Music: Battle Theme A, Battle Theme B for RPG, Sinister Boss Appears! | `music/cc0-*` 3 | cynicmusic, opengameart.org | CC0 1.0 |
+| Effects and ambience not named below | `sfx/`, `amb/amb_*` | ElevenLabs Sound Effects, the owner's account | `Docs/audio/RIGHTS_ELEVENLABS_SFX.md`. **The plan on the day is for the owner to confirm** |
+| Steps on grass and stone 3 to 5 | `sfx/step_grass_*`, `sfx/step_stone_*` | Fantozzi, opengameart.org | CC0 1.0 |
+| Steps on earth 3 to 5, `chop_3`, `ui_2`, `ui_3`, `deny_1`, `deny_2` | `sfx/` | Kenney, kenney.nl | CC0 1.0 |
+| Steps on wood 3 to 5 | `sfx/step_wood_*` | TinyWorlds, opengameart.org | CC0 1.0 |
+| `chop_4`, `chop_5`, `mine_3` to `mine_5`, `hit_l_4`, `hit_l_5`, `hit_h_3`, `hit_h_4`, `block_2`, `block_3`, `wolf_1`, `drip_1`, `drip_2` | `sfx/` | rubberduck, opengameart.org | CC0 1.0 |
+| `wolf_2`; `thunder_1` | `sfx/` | CaveboyTup; WuxiaScrub, opengameart.org | CC0 1.0 |
+| Instruments, themes, noise beds | `synth/`, `themes/`, the rest of `amb/` | the game's own synthesiser | the project's own |
+
+## Programs in the package
+
+| What | Source | Licence |
+| --- | --- | --- |
+| The engine | Godot 4.8, with the platform layer in `xbox-native/engine` | MIT |
+| Shader compiler | Mesa NIR 25.3.1, from godotengine/godot-nir-static | MIT and others (Mesa's licence file) |
+| `Microsoft.VCLibs.x64.14.00.appx` | Microsoft, from the Windows SDK | redistributable by Microsoft's terms |

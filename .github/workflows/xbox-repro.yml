@@ -1,0 +1,60 @@
+name: xbox-repro
+
+# Temporary: what Direct3D's debug layer says about the packages that exist, on both ways of drawing.
+on:
+  push:
+    branches: ["claude/sleepy-gates-05ck02"]
+    paths: [".github/workflows/xbox-repro.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  layers:
+    name: "${{ matrix.package }} ${{ matrix.os }} ${{ matrix.renderer }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, package: "0.2.7.0", run: 51827109718, renderer: forward_plus }
+          - { os: windows-2025, package: "0.2.8.0", run: 51836768695, renderer: forward_plus }
+          - { os: windows-2025, package: "0.2.7.0", run: 51827109718, renderer: mobile }
+          - { os: windows-2022, package: "0.2.8.0", run: 51836768695, renderer: forward_plus }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: xbox-native
+      - name: tools
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /EHsc /std:c++17 xbox-native\tests\listen.cpp advapi32.lib || exit /b 1
+          cl /nologo /EHsc /std:c++17 xbox-native\tests\barriers_probe.cpp d3d12.lib dxgi.lib && barriers_probe.exe
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Veyrmarch_xbox
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: ship
+      - name: start it with the debug layer
+        shell: powershell
+        run: |
+          $ear = Start-Process .\listen.exe -ArgumentList 'Veyrmarch.exe', '120', 'said.txt' -PassThru -NoNewWindow -RedirectStandardOutput heard.txt
+          try { xbox-native\package\prove.ps1 -Folder ship -Name layers -Seconds 420 -Engine -Arguments "--verbose --gpu-validation --rendering-method ${{ matrix.renderer }}" 6>&1 | Out-File proof-log.txt -Width 400 }
+          catch { "$_" | Tee-Object -Append proof-log.txt }
+          $ear.WaitForExit(20000) | Out-Null
+          Get-Content heard.txt
+          '---- first of each'
+          $seen = @{}
+          if (Test-Path said.txt) { foreach ($l in Get-Content said.txt) { $k = [regex]::Match($l, '\[ [A-Z_ ]+#\d+: \w+').Value; if (-not $k) { $k = $l.Substring(0, [Math]::Min(80, $l.Length)) }; $seen[$k]++; if ($seen[$k] -le 3) { $l.Substring(0, [Math]::Min(1400, $l.Length)) } } }
+          '---- the app'
+          Get-Content proof-log.txt | Where-Object { $_ -notmatch 'Loading resource|Completed load' } | Select-Object -Last 90
+          New-Item -ItemType Directory -Force proof | Out-Null
+          Copy-Item said.txt, heard.txt, proof-log.txt proof -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: "layers-${{ matrix.os }}-${{ matrix.package }}-${{ matrix.renderer }}", path: proof }

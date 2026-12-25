@@ -1,3 +1,5 @@
+import { createPrivate, privateSession } from "./bridge.ts";
+import { ProximityVoice } from "./index.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { privateRoom } from "./room-host.ts";
@@ -77,4 +79,51 @@ test("signal retries and bursts are bounded per authenticated session", () => {
   assert.ok(alice.receive(signal(13)));
   b.party = "new";
   assert.ok(!alice.receive(signal(14)));
+});
+
+test("restricted bridge accepts only ordered authority snapshots and purges queued work on revocation", () => {
+  const {a,b,host,attach,blocked} = fixture();
+  const alice = attach(a), bob = attach(b);
+  const client = createPrivate("a");
+  const read = () => client.accept(JSON.stringify(alice.inbox.shift()),1,0);
+  assert.ok(!client.send("party","offline"));
+  assert.ok(!("frame" in client || "receive" in client || "say" in client));
+  host.refresh();
+  const first = JSON.stringify(alice.inbox[0]);
+  assert.ok(read());
+  assert.ok(client.approve("b",false,true));
+  assert.ok(bob.receive(chat("a",1)));
+  assert.ok(read());
+  assert.ok(client.send("party","queued"));
+  blocked.add("abchat2");
+  host.refresh();
+  assert.ok(read());
+  assert.ok(!client.accept(first,1,0));
+  assert.ok(!client.approve("b",false,true));
+  blocked.clear();
+  host.refresh();
+  assert.ok(read());
+  const batch = JSON.parse(client.poll());
+  assert.deepEqual([batch.messages,batch.events,batch.direct],[[],[],[]]);
+  alice.close();
+  assert.ok(read());
+  assert.ok(!client.accept(first,1,0));
+  assert.ok(!client.send("party","offline"));
+});
+
+test("fresh game ticks and repeated server packets cannot keep an expired privilege alive", () => {
+  const {a,b,host,attach} = fixture();
+  const alice = attach(a);
+  attach(b);
+  let time = 50;
+  const client = privateSession("a", t=>new ProximityVoice(t), ()=>time);
+  host.refresh();
+  const roster = JSON.stringify(alice.inbox[0]);
+  assert.ok(client.accept(roster,0,1));
+  assert.ok(client.send("party","draft"));
+  time += 1501;
+  assert.ok(!client.accept(roster,0,1));
+  assert.ok(!client.send("party","stale"));
+  assert.deepEqual(JSON.parse(client.poll()).direct,[]);
+  client.dispose();
 });

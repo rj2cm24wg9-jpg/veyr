@@ -18,7 +18,8 @@ function parse(s: string, limit: number) {
 
 // A single session, one JSON string per crossing. Never call the engine from an async
 // browser callback. The host drains outbox messages in its normal network tick.
-export function session(self: string, factory: (t: Transport) => VoicePort, now: () => number) {
+type Access = { audio: Set<string>; text: Set<string> };
+export function session(self: string, factory: (t: Transport) => VoicePort, now: () => number, access?: Access) {
   if (!id(self)) throw new TypeError("Invalid connection ID");
   let closed = false, last = -Infinity, zone = "", seq = 0, sent = -Infinity;
   let positions = new Map<string, Position>();
@@ -32,7 +33,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
   const muted = new Set<string>();
   const routed: Routed[] = [];
   function eligible(cid: string, channel: Channel, scope: string) {
-    if (blocked.has(cid)) return false;
+    if (blocked.has(cid) || (access && !access.text.has(cid))) return false;
     if (channel === "party") return !!party && scope === party && members.has(cid);
     const p = positions.get(cid);
     return channel === "proximity" && scope === zone && !!listener && !!p &&
@@ -118,6 +119,16 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     for (const cid of chat.keys()) if (!next.has(cid) && !group.has(cid)) revoke(cid, false, true);
     if (partyVoice && party !== roster?.id) switchVoice(false);
     if (partyVoice) for (const cid of members) if (!group.has(cid)) revoke(cid,true,false);
+    if (access) {
+      for (const cid of chat.keys()) if (!access.text.has(cid)) revoke(cid,false,true);
+      for (const cid of participants().keys()) if (!access.audio.has(cid)) revoke(cid,true,false);
+      // Purge queued entries on removal even if access is restored before the next poll.
+      for (let i = routed.length - 1; i >= 0; i--) {
+        const packet = routed[i];
+        if (!access.text.has(packet.to) || (packet.channel === "party" &&
+            (roster?.id !== packet.scope || !group.has(packet.to)))) routed.splice(i, 1);
+      }
+    }
     members = group;
     party = roster?.id ?? "";
     listener = me;
@@ -159,6 +170,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     },
     approve(cid: string, audio: boolean, text: boolean) {
       if (!fresh() || blocked.has(cid) || (!positions.has(cid) && !members.has(cid))) return false;
+      if (access && ((audio && !access.audio.has(cid)) || (text && !access.text.has(cid)))) return false;
       revoke(cid, audio !== true, text !== true);
       if (audio === true) voice.allow(cid, true);
       if (text === true && !chat.has(cid)) chat.set(cid, { seq: 0, at: -Infinity });
@@ -167,7 +179,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     receive(from: string, json: string) {
       if (!fresh() || blocked.has(from) || (!positions.has(from) && !members.has(from))) return false;
       const e = parse(json, 65536);
-      if (participants().has(from) && valid(e, self) && (partyVoice ? e.party === party : e.party === undefined)) { voice.receive(from, e); return true; }
+      if ((!access || access.audio.has(from)) && participants().has(from) && valid(e, self) && (partyVoice ? e.party === party : e.party === undefined)) { voice.receive(from, e); return true; }
       const peer = chat.get(from);
       const direct = e?.k === "chat2";
       if (direct ? e.to !== self || !eligible(from, e.channel, e.scope)
@@ -194,7 +206,7 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     },
     // Explicit public zone message. No private-chat guarantee over anonymous broadcast.
     say(text: string) {
-      if (!fresh() || !clean(text) || now() - sent < 1000 || outbound.length >= 32) return false;
+      if (access || !fresh() || !clean(text) || now() - sent < 1000 || outbound.length >= 32) return false;
       sent = now();
       outbound.push({ k: "chat1", seq: ++seq, zone, text });
       return true;
@@ -202,7 +214,8 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
     poll() {
       if (!fresh() && !closed) reset();
       const queue = outbound.splice(0);
-      const signals = queue.filter((e): e is Signal => e.k === "voice1" && participants().has(e.to));
+      const signals = queue.filter((e): e is Signal => e.k === "voice1" &&
+        participants().has(e.to) && (!access || access.audio.has(e.to)));
       return JSON.stringify({
         state: { ...voice.snapshot(), channel: partyVoice ? "party" : "proximity" },
         events: queue.filter(e => e.k === "chat1"),
@@ -231,4 +244,54 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
 
 export function create(cid: string) {
   return session(cid, t => new ProximityVoice(t), () => performance.now());
+}
+
+// Authenticated socket mode. Only the host can refresh presence. Local render ticks,
+// approvals and packets must never extend the lifetime of a stale roster.
+export function privateSession(self: string, factory: (t: Transport) => VoicePort, now: () => number) {
+  const access: Access = { audio: new Set(), text: new Set() };
+  const s = session(self, factory, now, access);
+  let sequence = 0;
+  let ended = false;
+  function dispose() {
+    ended = true;
+    access.audio.clear();
+    access.text.clear();
+    s.dispose();
+  }
+  function reject() {
+    access.audio.clear();
+    access.text.clear();
+    s.disconnect();
+    return false;
+  }
+  const list = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 64 && v.every(id);
+  return {
+    // Deliberately no public say(), receive(), or client-controlled frame().
+    join:s.join, mode:s.mode, hold:s.hold, voiceChannel:s.voiceChannel, approve:s.approve,
+    muteText:s.muteText, block:s.block, leaveVoice:s.leaveVoice, send:s.send, poll:s.poll,
+    dispose, disconnect:dispose,
+    accept(raw: string, rightX: number, rightZ: number) {
+      if (ended) return false;
+      const e = parse(raw, 65536);
+      if (e?.k === "end1") { dispose(); return true; }
+      if (e?.k === "direct1") {
+        const packet = e.packet;
+        if (!id(e.from) || (packet?.k !== "chat2" && packet?.k !== "voice1")) return false;
+        return s.receive(e.from,JSON.stringify(packet));
+      }
+      if (e?.k !== "roster1" || e.to !== self || !Number.isSafeInteger(e.seq) ||
+          !list(e.audio) || !list(e.text) || !point(e.listener)) return reject();
+      if (e.seq <= sequence) return false;
+      sequence = e.seq;
+      access.audio = new Set(e.audio);
+      access.text = new Set(e.text);
+      return s.frame(JSON.stringify({ connected:true, peers:e.peers, party:e.party,
+        listener:{ ...e.listener, rightX, rightZ } }));
+    },
+  };
+}
+
+export function createPrivate(cid: string) {
+  return privateSession(cid, t => new ProximityVoice(t), () => performance.now());
 }

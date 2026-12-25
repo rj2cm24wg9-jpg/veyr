@@ -73,3 +73,36 @@ covers part of the button until it is put away.
 4. When ready, disconnect the Xbox network, reopen: does the title appear, and does Single Player load your world?
 
 **Not verified:** a real console, or WebView2. Tested in Chromium with a simulated controller.
+
+## Handoff for the owner of `Game.ts`: hold the decorative props until the title is left
+
+Not implemented. Lines are as on `main` at `e6304b63`.
+
+**File:** `web/src/game/Game.ts` only. **What:** `loadWorldProp` (line 2449), used by 14 calls in `init()` (lines 2483-2511).
+They fetch about 12.9 MB of the 19.4 MB asked for before the menu responds (measured on `cd259a4d`, Low preset), all
+hidden behind the opaque title painting, and nothing waits for them.
+
+**Trigger:** queue inside `loadWorldProp`, and release once from `frame()`. The calls stay as written, which the
+`meshy18`/`meshy19` wiring tests read from the source.
+
+```ts
+let heldProps: (() => void)[] | null = [];
+// in loadWorldProp: wrap the existing body as `const go = () => void loadModel(url).then(...)`, then
+if (heldProps) heldProps.push(go); else go();
+// in frame():
+if (heldProps && mode !== "loading" && mode !== "title") { const q = heldProps; heldProps = null; q.forEach((go) => go()); }
+```
+
+Testing `mode` in `frame()` covers select, create and a direct entry to play without touching each path. Settings opened
+from the title stays in `title`, so it releases nothing.
+
+**Risks**
+- Pop-in: a direct entry to the world may show boulders, trees and the chest arriving late.
+- `renderer.compile` at the end of `init()` will no longer see them, so their shaders compile on first sight: a possible
+  hitch. It is moved, not removed.
+- Entering the world competes with these downloads; time to menu should be measured with time to world.
+- Benchmarks wait on `modelsLoading()`; check one that starts from the title.
+- Not covered: the roast on the camp fire, the noticeboard, birch groves and all character and creature models.
+
+**Done when:** none of those files is requested while `mode` is `title`, each is requested once after leaving it, and
+time to menu and to world are no worse.

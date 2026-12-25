@@ -12,7 +12,7 @@ extends Node3D
 ##   p.act(&"light1", 0.42)                       once for each blow, dodge, cast …
 ##
 ## Dressing happens on a worker thread; until it is done they go on in what they had on.
-## Godot is the game (Xbox first); how the bodies and moves were made is told in tools/people/README.md.
+## Godot is the game (Xbox first); how the bodies and moves were made is told in tools/heroes/README.md.
 
 signal dressed
 
@@ -133,6 +133,11 @@ func _stand() -> void:
 	hand_r = _socket("GripR")
 	hand_l = _socket("GripL")
 	strap = _socket("Shield")
+	var had := [_main, _off]
+	_main = ""
+	_off = ""
+	_main_thing = null
+	_off_thing = null
 	_circlet = MeshInstance3D.new()
 	_circlet.mesh = _data.circlet
 	_circlet.visible = false
@@ -148,9 +153,9 @@ func _stand() -> void:
 	if _graph == null:
 		_graph = _make_graph()
 	_tree.tree_root = _graph
-	var was := held
 	held = &""
-	_take(was if was != &"" else &"bare")
+	_take(&"bare")
+	hold(had[0], had[1])
 	_tree.active = true
 
 
@@ -234,9 +239,35 @@ static func _suit_material(letter: String, j: PersonBuild) -> ShaderMaterial:
 func hold(main: String, off: String) -> void:
 	var family := str(GameData.item(main).get("family", ""))
 	var set_: StringName = HOLDS.get(family, &"bare")
-	if off != "" and set_ != &"bow":
+	var bow := set_ == &"bow"
+	# a bow takes both hands: what was on the arm is put away
+	if bow:
+		off = ""
+	if off != "":
 		set_ = StringName(set_ + "_shield")
 	_take(set_)
+	if main != _main:
+		_main = main
+		_main_thing = _hang(_main_thing, hand_l if bow else hand_r, main)
+	if off != _off:
+		_off = off
+		_off_thing = _hang(_off_thing, strap, off)
+
+
+var _main := ""
+var _off := ""
+var _main_thing: Held
+var _off_thing: Held
+
+
+func _hang(was: Held, on: Node3D, item: String) -> Held:
+	if was != null:
+		was.queue_free()
+	if item == "" or on == null:
+		return null
+	var it := Held.make(GameData.item(item))
+	on.add_child(it)
+	return it
 
 
 func _take(set_: StringName) -> void:
@@ -269,8 +300,10 @@ func ride(on: bool) -> void:
 	_riding = on
 
 
-## One move from its beginning to its end, over `seconds`: light1 light2 light3 heavy dodge hurt gather mine fell cast dead.
-func act(name_: StringName, seconds: float) -> void:
+## One move from its beginning to its end, over `seconds` (0: as long as it was made): light1 light2 light3 heavy dodge hurt
+## gather mine fell cast dead.
+## `lands`: the second in which the blow falls, for rules that count it; the move is fitted to them, never they to it.
+func act(name_: StringName, seconds: float, lands := -1.0) -> void:
 	var a := _clip(name_)
 	if a == null:
 		return
@@ -278,14 +311,33 @@ func act(name_: StringName, seconds: float) -> void:
 	_pose.move = a
 	_pose.at = 0.0
 	_pose.whole = WHOLE.has(name_)
-	_pace = float(a.get_meta(&"seconds", a.length)) / maxf(seconds, 0.05)
 	_stays = name_ == &"dead"
+	var main := float(a.get_meta(&"seconds", a.length)) if not _stays else a.length
+	seconds = main if seconds <= 0.0 else maxf(seconds, 0.05)
+	_acted = 0.0
+	_long = seconds
+	_ends = main
+	_falls = main * float(a.get_meta(&"strike", 0.5))
+	_lands = lands if lands > 0.0 and lands < seconds else seconds * _falls / main
 	_worn.custom_aabb = LYING if _stays else BOX
 	_hair.custom_aabb = _worn.custom_aabb
 
 
-var _pace := 1.0
+var _acted := 0.0 ## seconds since the move began
+var _long := 1.0 ## how long it may take, and when its blow falls
+var _lands := 0.5
+var _ends := 1.0 ## the same two in the move's own time
+var _falls := 0.5
 var _stays := false
+
+
+## Where in the move they are: its blow falls when the rules say so, and a little of the way back follows its end.
+func _in_move() -> float:
+	if _acted < _lands:
+		return _acted / _lands * _falls
+	if _acted < _long:
+		return _falls + (_acted - _lands) / (_long - _lands) * (_ends - _falls)
+	return _ends + _acted - _long
 
 
 ## Back on their feet, whatever they were doing.
@@ -299,11 +351,30 @@ func stop() -> void:
 	_hair.custom_aabb = BOX
 
 
+## They light up for a moment: a blow went home.
+func flash(seconds: float) -> void:
+	_lit = seconds
+	_light(1.0)
+
+
+var _lit := 0.0
+
+
+func _light(much: float) -> void:
+	for m: MeshInstance3D in [_worn, _hair, _circlet]:
+		if m != null:
+			m.set_instance_shader_parameter(&"struck", much)
+
+
 func _process(dt: float) -> void:
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
 		_done()
 	if _tree == null:
 		return
+	if _lit > 0.0:
+		_lit -= dt
+		if _lit <= 0.0:
+			_light(0.0)
 	_going = _going.lerp(_want, 1.0 - exp(-12.0 * dt))
 	var speed := _going.length()
 	var back := _going.y < -0.1 and _going.y < -0.35 * absf(_going.x)
@@ -314,8 +385,8 @@ func _process(dt: float) -> void:
 	_pose.still = 1.0 - walking
 	_pose.raised = move_toward(_pose.raised, 1.0 if _guarding else 0.0, dt / (0.12 if _guarding else 0.18))
 	if _pose.move != null:
-		var main := float(_pose.move.get_meta(&"seconds", _pose.move.length))
-		_pose.at += dt * (_pace if _pose.at < main else 1.0)
+		_acted += dt
+		_pose.at = _in_move()
 		if _pose.at >= _pose.move.length and not _stays:
 			_pose.move = null
 	_sat = move_toward(_sat, 1.0 if _riding else 0.0, dt / 0.25)

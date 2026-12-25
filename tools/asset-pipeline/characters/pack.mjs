@@ -1,7 +1,7 @@
 // Game-ready packing for the character pipeline.
 //   node characters/pack.mjs <in.glb> <out stem> --kind person|armour [--level 0|1|2] [--pictures <folder>]
 // Writes <stem>.glb (full detail) and <stem>_lod1.glb (the light version for the Low tier and for people further off).
-// Level 2 writes <stem>_x.glb for the Godot game (native-godot/tools/people): every triangle there is, and no pictures; those
+// Level 2 writes <stem>_x.glb for the Godot game (native-godot/tools/heroes): every triangle there is, and no pictures; those
 // go to <folder> as they are, for the engine to compress.
 // Positions sit on a fixed 1/12288 m grid (0.08 mm, reaching 2.66 m: a plumed helm on the tallest person needs 2.2), so a
 // garment, its morph for one person and that person's body can be added up as whole numbers without unpacking.

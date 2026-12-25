@@ -1,6 +1,6 @@
 class_name PersonData
 extends Resource
-## One of the five: joints, body, hair. Written by tools/people/bake.gd.
+## One of the five: joints, body, hair. Written by tools/heroes/bake.gd.
 
 @export_storage var who: StringName
 ## the joints, parents first: names, which hangs on which, and where each rests, seen from the ground between the feet

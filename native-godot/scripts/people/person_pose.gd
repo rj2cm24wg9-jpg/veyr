@@ -4,7 +4,7 @@ extends SkeletonModifier3D
 ## and take part once they stand still. It also turns the legs to where the feet go while the chest looks elsewhere, and
 ## carries the body softly from any pose to the next. Nothing of it runs while there is nothing to do.
 
-## the tracks of every baked move (tools/people/bake.gd): a turn for each joint, the hips' place, then place and turn of the
+## the tracks of every baked move (tools/heroes/bake.gd): a turn for each joint, the hips' place, then place and turn of the
 ## three things held
 const JOINTS := 54
 const HELD := 3

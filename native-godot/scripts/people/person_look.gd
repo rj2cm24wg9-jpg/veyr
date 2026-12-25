@@ -35,6 +35,45 @@ const OWN: Dictionary[StringName, Vector3i] = {
 }
 
 
+## The six numbers a journey keeps for each of the five; build, hair and beard say who, the rest is theirs to change. A look
+## saved long before there were five is still one of them, and nothing new has to be kept (web/src/game/cast.ts).
+const CAST: Dictionary[StringName, Dictionary] = {
+	&"hallam": {"body": 1, "hair": 0, "beard": 0, "skin": 1, "hairColor": 1, "coat": 0},
+	&"edric": {"body": 2, "hair": 2, "beard": 1, "skin": 0, "hairColor": 2, "coat": 1},
+	&"aldric": {"body": 2, "hair": 0, "beard": 1, "skin": 1, "hairColor": 5, "coat": 5},
+	&"corin": {"body": 0, "hair": 1, "beard": 0, "skin": 2, "hairColor": 0, "coat": 2},
+	&"isolde": {"body": 0, "hair": 2, "beard": 0, "skin": 0, "hairColor": 4, "coat": 3},
+}
+
+
+## Who a kept look is. Anything at all gives an answer: a friend's look arrives unchecked.
+static func of(look: Dictionary) -> StringName:
+	if PEOPLE.has(StringName(str(look.get("who", "")))):
+		return StringName(str(look["who"]))
+	var body := _number(look, "body")
+	var hair := _number(look, "hair")
+	var beard := _number(look, "beard")
+	if body == 0:
+		return &"isolde" if hair == 2 and beard != 1 else &"corin"
+	if hair == 2:
+		return &"edric"
+	if hair == 3:
+		return &"aldric"
+	if body == 2:
+		return &"hallam" if hair == 1 and beard != 1 else &"aldric"
+	return &"aldric" if beard == 1 else &"hallam"
+
+
+## Skin, hair colour and coat of a kept look, -1 for their own.
+static func choice(look: Dictionary) -> Vector3i:
+	return Vector3i(_number(look, "skin"), _number(look, "hairColor"), _number(look, "coat"))
+
+
+static func _number(look: Dictionary, key: String) -> int:
+	var n: Variant = look.get(key)
+	return int(n) if n is int or n is float else -1
+
+
 ## Anyone this build does not know is Hallam.
 static func known(who: Variant) -> StringName:
 	return StringName(str(who)) if PEOPLE.has(StringName(str(who))) else PEOPLE[0]

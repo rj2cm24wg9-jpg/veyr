@@ -2,7 +2,7 @@ class_name PersonCut
 extends RefCounted
 ## Which parts of a person and of their armour are drawn together. Bodies and suits are made in numbered sections; what a
 ## piece covers is left out altogether, so nothing can poke through it and nothing hidden is paid for. This table is the
-## whole rule: a new suit needs a letter here, its files under art/people, and no other code.
+## whole rule: a new suit needs a letter here, its files under art/heroes, and no other code.
 ## Godot is the game, the browser version (web/src/game/engine/people-cut.ts) is where the rule was first proved.
 
 enum { CLOSED = 1, GREAVES = 2, TALL = 4, GORGET = 8 }

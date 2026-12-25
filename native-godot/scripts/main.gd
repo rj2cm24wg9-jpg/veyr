@@ -97,7 +97,7 @@ func _ready() -> void:
 	_objective()
 	# only for somebody who plays: tests and pictures look at the world from its first moment
 	if saving and DisplayServer.get_name() != "headless":
-		add_child(Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled))
+		add_child(Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled and player.figure.ready_to_show()))
 
 
 func _make_systems() -> void:

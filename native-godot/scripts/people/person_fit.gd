@@ -1,7 +1,7 @@
 class_name PersonFit
 extends Resource
 ## How a PersonMesh lies on one of the five, and how it gives way to what is worn with it: a sleeve drawn in under a
-## gauntlet, a skirt let out over greaves. Written by tools/people/bake.gd.
+## gauntlet, a skirt let out over greaves. Written by tools/heroes/bake.gd.
 
 @export_storage var at: PackedVector3Array
 ## four bytes a point: shade of the hair on the skin, how much hair shows on the scalp there, how much nearer than it

@@ -32,6 +32,7 @@ void fragment() {
 	ALBEDO = c * (1.0 + 0.5 * plate * (1.0 - pale));
 	NORMAL = bumped(NORMAL, VERTEX, UV, texture(bumps, UV).rg);
 	AO = s.r;
+	EMISSION = smart(ALBEDO);
 }
 
 void light() {

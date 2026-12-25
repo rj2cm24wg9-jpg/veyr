@@ -3,7 +3,7 @@ extends RefCounted
 ## Dressing one person: everything they show, joined into as few draws as there are materials. It is lists being joined, so
 ## it runs on a worker thread and the frame never waits for it; only `done` is for the main thread.
 
-const ART := "res://art/people/"
+const ART := "res://art/heroes/"
 ## suit letters → the name of their pictures
 const PICTURES: Dictionary[String, String] = {
 	"l": "leather", "i": "iron", "s": "steel", "h": "hound", "g": "grave", "b": "bk", "z": "bronze", "v": "silver", "o": "gilded",

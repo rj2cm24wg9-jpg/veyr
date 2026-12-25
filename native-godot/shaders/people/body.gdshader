@@ -46,7 +46,7 @@ void fragment() {
 	AO = s.r;
 	// the bit of sky or window every wet eye mirrors, high on one side, as bright as the light about
 	glint = kind.y * (1.0 - smoothstep(0.05, 0.12, distance(across, vec2(-0.16, 0.1))));
-	EMISSION = vec3(0.02 * glint);
+	EMISSION = vec3(0.02 * glint) + smart(c);
 }
 
 void light() {

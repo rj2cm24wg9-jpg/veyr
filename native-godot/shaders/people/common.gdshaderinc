@@ -5,6 +5,14 @@
 // lies it is drawn (steps of 0.2 mm), which of the wearer's colours it has
 #define MARK CUSTOM1
 
+// 1 for the moment after a blow went home
+instance uniform float struck : hint_range(0.0, 1.0) = 0.0;
+
+/** What someone who was just struck gives off, over their own colour. */
+vec3 smart(vec3 colour) {
+	return struck * (0.5 * colour + vec3(0.16, 0.05, 0.03));
+}
+
 /** What lies over something else is drawn as if it were that much nearer, so the small slips between two layers that bend do
  *  not show: no thread of shirt in a joint of plate, no plate through a skirt. This is what the depth row of the projection
  *  is multiplied by; POSITION is left alone, for a shader that writes it anywhere casts no shadow. */

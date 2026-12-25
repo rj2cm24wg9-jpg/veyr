@@ -29,6 +29,7 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(base, 0));
+	EMISSION = smart(ALBEDO);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.25; // the sky's reflection turns dark hair grey and blue
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;

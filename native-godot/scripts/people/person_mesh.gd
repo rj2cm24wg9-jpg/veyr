@@ -3,7 +3,7 @@ extends Resource
 ## Something drawn on the skeleton all people share: a body, a head of hair or a suit of armour. It is made in numbered
 ## sections (PersonCut says which of them show), and its points stay where they are whatever is left out, so putting it
 ## together is a matter of joining lists. How the points lie on one of the five is a PersonFit.
-## Written by tools/people/bake.gd.
+## Written by tools/heroes/bake.gd.
 
 ## for each section three numbers: which, its first point, how many points
 @export_storage var sections: PackedInt32Array

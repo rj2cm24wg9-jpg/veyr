@@ -2,7 +2,7 @@
 
 Package **0.1.6.0** is in Drive, **Veyrmarch / Xbox Development / Ready to Install**. It passed the package checks and
 started on a Windows build machine. **On a Series X it reaches the main menu but is not playable** (very slow, loads without end,
-menu not responding; 25 December). Do not reinstall or uninstall it. Wait for the hotfix instructions.
+menu not responding; 25 December). Do not reinstall or uninstall it. Send the details asked for in the hotfix capture, then wait for the hotfix instructions.
 
 ## Before you start
 

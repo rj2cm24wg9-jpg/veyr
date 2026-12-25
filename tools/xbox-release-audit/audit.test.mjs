@@ -412,3 +412,17 @@ test("the iPhone to Device Portal path never orders a setting changed, and match
   // wherever the certificate file is mentioned as not needed, a complaint about certificates means stop
   for (const file of ["README.md", "install-iphone.md"]) assert.match(flat(file), /complains about a certificate, stop and report/, file);
 });
+
+test("the hotfix pages stay NOT ready, keep 0.1.6.0, and promise no more than the build does", () => {
+  const flat = (file) => repo(file).replace(/\s+/g, " ");
+  const install = flat("hotfix-install-template.md"), decide = flat("hotfix-decision.md"), capture = flat("hotfix-capture.md");
+  // delete this line only in the change that fills the template for a real fix
+  assert.match(install, /NOT READY\. There is no fix and no new package/);
+  for (const text of [install, decide]) assert.match(text, /0\.1\.6\.0/);
+  assert.match(install, /Do not uninstall it/);
+  assert.match(install, /deletes the package's saves/);
+  assert.match(decide, /Signing is not the same certificate/);
+  for (const must of [/`Veyrmarch\.Shell`/, /`CN=Veyrmarch`/, /higher than 0\.1\.6\.0/]) assert.match(decide, must);
+  for (const must of [/Game \/ App/, /GPU \/ SOFTWARE \/ NO WEBGL2 \/ UNKNOWN/, /Memory:/, /renderer\.json/, /Edge/, /Choosing a world/, /menu answering/])
+    assert.match(capture, must);
+});

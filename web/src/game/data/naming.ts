@@ -37,3 +37,42 @@ export function graveLabel(g: Grave, nd: string[] | undefined, carried: string):
   if (carried === g.id) return null;
   return `Take up the name: ${g.name}`;
 }
+
+/**
+ * A grave-name in hand. The id is session state only (it is not written to the codex).
+ * Null when nothing is carried, or the id is not one of the stones.
+ */
+export type CarriedName = {
+  /** Journal entry id. It is not a quest, so Follow does not retarget the objective. */
+  id: string;
+  grave: string;
+  name: string;
+  /** Short reminder kept on the objective title, which stays up when the tracker folds. */
+  reminder: string;
+  /** The line spoken when the name is taken up. The Journal splits it into step and sub. */
+  line: string;
+  step: string;
+  sub: string;
+};
+
+export function carriedName(carried: string): CarriedName | null {
+  const g = GRAVES.find((x) => x.id === carried);
+  if (!g) return null;
+  const step = `You carry the name ${g.name}`;
+  const sub = "Strike one of the walking dead and it will hear it";
+  return { id: "grave-name", grave: g.id, name: g.name, reminder: `Carrying ${g.name}`, line: `${step}. ${sub}.`, step, sub };
+}
+
+/**
+ * Hearthfen and Cookie's Castle match the objective text exactly (the first-loop cards).
+ * A carried name is still recorded in the Journal there. Everywhere else it stays on the title.
+ */
+const EXACT_OBJECTIVE = new Set(["over", "castle"]);
+
+export function objectiveWithName(zone: string, text: string, sub: string, carried: string): { text: string; sub: string } {
+  const held = carriedName(carried);
+  if (!held || EXACT_OBJECTIVE.has(zone)) return { text, sub };
+  if (!text) return { text: held.reminder, sub: sub || held.sub };
+  if (text === held.reminder || text.endsWith(` · ${held.reminder}`)) return { text, sub };
+  return { text: `${text} · ${held.reminder}`, sub };
+}

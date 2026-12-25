@@ -157,7 +157,7 @@ import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, vein
 import { makeProtectedVolumeCheck } from "./world/protectedVolumes";
 import { footprint, planEarth, type Work, type Fill, type Earth, type Intent } from "./systems/earthworks";
 import { BLOCK_WIDTH, type Block } from "./world/excavation";
-import { GRAVES, NAME_ALL, NAME_CROWNS, QUEST_STONES, canName, graveLabel, laid, namesLeft } from "./data/naming";
+import { GRAVES, NAME_ALL, NAME_CROWNS, QUEST_STONES, canName, carriedName, graveLabel, laid, namesLeft, objectiveWithName } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { DIALOGUES } from "./data/dialogues";
 import { choose as chooseNode, show as showNode, startOf, type DialogueCtx, type Effect as TalkEffect, type Graph } from "./systems/dialogue/dialogue";
@@ -2278,6 +2278,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return craftsKnownCache;
   }
 
+  /** Quests, plus the grave-name in hand. Empty outside the Journal and the pause menu, as before. */
+  function journalHud(): JournalEntry[] {
+    if (!online || (mode !== "journal" && mode !== "pause")) return [];
+    const list = journal(quests, questCtx(), followQuest);
+    if (sharedNow()) return list;
+    const held = carriedName(carried);
+    if (!held) return list;
+    list.unshift({
+      id: held.id, name: held.name, main: false, tracked: false, shared: false, done: false,
+      step: held.step, sub: held.sub, progress: "", stepN: 1, steps: 1,
+    });
+    return list;
+  }
+
   // ------------------------------------------------------------ hud
   function snapshot(): Hud {
     learnRecipes();
@@ -2292,6 +2306,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const w = mainWeapon();
     const obj = objective();
+    // a carried grave-name stays on the title, except in lands whose objective text is matched exactly
+    const named = sharedNow() ? obj : objectiveWithName(P.zone, obj.text, obj.sub, carried);
     let bearing: number | null = null;
     let dist = 0;
     if (obj.at && zoneAt(obj.at.x) === P.zone) {
@@ -2309,7 +2325,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       prologue: !!cold,
       ember: flags.ember, homeChest: flags.chest, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
-      prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
+      prompt, objective: named.text, objectiveSub: named.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
       bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
@@ -2330,7 +2346,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       }),
       level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
-      journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx(), followQuest) : [],
+      journal: journalHud(),
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
       craftsHidden: RECIPES.length + homesteadCraftList().length - craftBook().length,
@@ -3245,11 +3261,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let carried = "";
   function takeName(id: string) {
     const g = GRAVES.find((x) => x.id === id);
-    if (!g || laid(codex.nd, id)) return;
+    const held = carriedName(id);
+    if (!g || !held || laid(codex.nd, id)) return;
     carried = id;
     audio.quest();
     say(g.text);
-    say(`You carry the name ${g.name}. Strike one of the walking dead and it will hear it.`);
+    say(held.line);
   }
   /** Says the carried name to a foe about to be struck. True if it was one of the dead and it has lain down. */
   function sayName(m: Mob) {

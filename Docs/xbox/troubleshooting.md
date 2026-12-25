@@ -16,7 +16,7 @@ whole message first.
 | `0x80073CFF` | Sideloading is not allowed | Check the console is in Developer Mode |
 | `0x80073CF6`, `0x80073CF9` | Registration or general failure | Restart the console, check free space, try again |
 | `0x800B0100` | Signature missing or broken | Download the files again |
-| `0x800B0109` | Signing certificate not trusted | If Device Portal offers **Install Certificate**, add `Veyrmarch_…_x64.cer`, then install again. Report it either way |
+| `0x800B0109` | Signing certificate not trusted | If Device Portal offers Install Certificate, add `Veyrmarch_…_x64.cer`, then install again. Report it either way |
 | `0x80080204` | Invalid manifest | A build fault: report it |
 
 A public `.cer` is safe to hold; a private key (`.pfx`, `.pvk`) is never needed to install. On a Windows PC only, the
@@ -33,7 +33,7 @@ A public `.cer` is safe to hold; a private key (`.pfx`, `.pvk`) is never needed 
 | Certificate warning | Expected for the Xbox's own address: Show Details, visit this website |
 | Portal sign-in fails | It is the portal's username and password, not your Microsoft account. Set new ones in Dev Home |
 | Files greyed out in Safari | Upload from a computer browser on the same Wi-Fi |
-| Install fails, "dependency" | Add all five `Microsoft.` files in the same **Add** |
+| Install fails, "dependency" | Add all five `Microsoft.` files in the same Add |
 | Install fails, other | Is someone signed in on the Xbox? Photograph the message and code. Do not uninstall to get past it |
 | "Running Veyrmarch as an app" | Set App type to Game (`README.md`, step 4), close it, start it again |
 | Closes by itself | Same: check it runs as a game |

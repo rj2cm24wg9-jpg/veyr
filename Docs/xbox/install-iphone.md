@@ -7,8 +7,9 @@ iPhone on the **same Wi-Fi**. These steps have not yet been run on an iPhone or 
 
 ## 1. Get the files onto the iPhone
 
-From Drive, when a package is in **Veyrmarch / Xbox Development / Ready to Install**: save **every** file there
-to the Files app (in the Drive app, the file's menu, **Open in**, **Save to Files**).
+From Drive, when a package is in **Veyrmarch / Xbox Development / Ready to Install**: save **every** file there,
+including any in a subfolder, to the Files app (in the Drive app, the file's menu, **Open in**, **Save to Files**).
+Do not tap the `.msix` or `.appx` files to open them.
 
 Or from GitHub:
 

@@ -9,7 +9,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const KEY_FILE = /\.(pfx|p12|pvk|key|pem|snk)$|(^|\.)env$/i;
-const TEMPLATE = /^Version info template(\.docx)?$/i;
+const TEMPLATE = /^Version info template(\.docx|\.txt)?$/i;
 const NOISE = /^(\.DS_Store|desktop\.ini|Thumbs\.db)$/i;
 const lf = (text) => text.replace(/\r\n/g, "\n");
 const base = (path) => path.slice(path.lastIndexOf("/") + 1);

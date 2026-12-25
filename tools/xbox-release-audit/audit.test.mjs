@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { audit, parseRecord, templateGaps } from "./audit.mjs";
+import { driveText, UPLOADS } from "./drive-text.mjs";
 
 const APP = "App_0.1.9.0_x64.msix", CER = "App_0.1.9.0_x64.cer";
 const bytes = { [APP]: "app", "Microsoft.Dep.appx": "dependency", [CER]: "certificate" };
@@ -147,4 +148,16 @@ test("a template that lacks a field is reported without changing the verdict", (
   const r = audit({ recordText, files: files(), listing: listing(), template: old });
   assert.deepEqual(fails(r), []);
   assert.ok(r.results.some((x) => x.status === "note" && x.text.includes("Validator result")));
+});
+
+test("the prepared Drive texts are current and name no repository file", () => {
+  for (const u of UPLOADS) assert.equal(repo(`drive-upload/${u.file}`).replace(/\r\n/g, "\n"), driveText(u), u.file);
+  const template = repo("drive-upload/Version info template.txt");
+  assert.deepEqual(templateGaps(repo("version-info-template.md"), template), []);
+});
+
+test("a plain-text blank template is an allowed extra", () => {
+  const f = files();
+  f.set("Version info template.txt", Buffer.from("blank"));
+  assert.deepEqual(fails(run(f)), []);
 });

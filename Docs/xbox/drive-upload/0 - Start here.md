@@ -1,0 +1,98 @@
+# Start here: first install on Xbox Series X, from an iPhone
+
+Package **0.1.6.0** is in Drive, **Veyrmarch / Xbox Development / Ready to Install**. It passed the package checks and
+started on a Windows build machine. **It has never been installed on an Xbox**, and the steps below have not been tried
+on an iPhone or a console. If a screen differs from what is written here, photograph it.
+
+## Before you start
+
+- [ ] Xbox in **Developer Mode** with someone signed in ("1 - Device Portal guide", section 1). If anything asks for payment, stop.
+- [ ] iPhone on the **same home Wi-Fi** as the Xbox; VPN and iCloud Private Relay off.
+- [ ] About 20 MB free on the iPhone.
+- [ ] If you already have an online character: copy its player key somewhere private (**Settings**, **Player key**).
+
+## 1. Get the files onto the iPhone
+
+In Safari or the Drive app, signed in to the account that holds the folder, save these seven files to **Files**. Some
+may be in a subfolder of Ready to Install:
+
+| File | Choose it in |
+| --- | --- |
+| `Veyrmarch_0.1.6.0_x64.msix` | step 3, the app |
+| `Microsoft.NET.Native.Framework.2.2.appx` | step 3, dependency |
+| `Microsoft.NET.Native.Runtime.2.2.appx` | step 3, dependency |
+| `Microsoft.UI.Xaml.2.8.appx` | step 3, dependency |
+| `Microsoft.VCLibs.x64.14.00.appx` | step 3, dependency |
+| `Microsoft.VCLibs.x64.14.00.Desktop.appx` | step 3, dependency |
+| `INSTALL.txt` | reading only |
+
+Do not tap the `.msix` or `.appx` files to open them: they are zip files inside and must stay whole. Their names must
+still end `.msix` or `.appx`. If one has gained `.zip`, rename it back.
+
+**About the `.cer` file:** leave it. It is the public half of the signing certificate. The Xbox is not expected to need
+it (that comes from community guides; Microsoft does not say). Use it only as described under error `0x800B0109`.
+
+## 2. Open Device Portal
+
+1. Xbox: **Dev Home**, **Remote Access Settings**, tick **Enable Xbox Device Portal**, set a new username and password.
+2. iPhone: in Safari, type the address Dev Home shows, with `https://` (such as `https://192.168.1.50:11443`).
+3. Safari says the connection is not private, because the Xbox made its own web certificate. This is not the signing
+   certificate above. **For that address on your own Wi-Fi only:** **Show Details**, **visit this website**. Sign in.
+
+Never forward the port or open Device Portal to the internet.
+
+## 3. Install
+
+1. **My games & apps**, **Add**.
+2. Choose `Veyrmarch_0.1.6.0_x64.msix`, **Next**.
+3. Add **all five** `Microsoft.` files as dependencies, **Start**. Wait until it says it is done.
+
+If it fails, photograph the message **with its code** and look it up in "5 - Troubleshooting".
+If Safari shows the files greyed out, use a browser on a computer on the same Wi-Fi.
+
+## 4. Set it as a Game, before the first launch
+
+Device Portal **Settings**: tick **Treat UWP apps as games by default**. Or in Dev Home: highlight Veyrmarch, **View**
+button, **View details**, **App type: Game**. A game gets about 5 GB of memory; an app gets 1 GB.
+
+## 5. First launch
+
+A box at the top says what is drawing the game.
+
+1. It should say **GPU**. **SOFTWARE** or **NO WEBGL2**: stop, photograph it, send it.
+2. **Leave the box up.** Go into a world and walk around Hearthfen for a minute. The app saves `renderer.json` only
+   while the box is showing.
+3. Then hide it: hold both sticks in for 1.5 seconds (the same shows it again).
+
+## 6. Photograph and send back
+
+- [ ] The box on the title screen
+- [ ] The box after a minute in Hearthfen (GPU, frames a second, slowest 1%, memory)
+- [ ] Any error message, with its code
+- [ ] `renderer.json`: Device Portal, **File explorer**, **LocalAppData**, `Veyrmarch.Shell_…`, **LocalState**
+
+And say, in words:
+
+- Console model, and whether the install worked first time
+- Did the title screen appear? Did a world load? If stuck, at what percentage or message, and for how long?
+- Picture to every edge? Sound? Every controller button? Does **B** ever close the game?
+- Gather something, wait ten seconds, quit fully, start again: is it still there? After restarting the console?
+
+**Never send your player key or the Device Portal password.**
+
+## Other guides
+
+In **Veyrmarch / Xbox Development / Guides**:
+
+| Guide | For |
+| --- | --- |
+| 1 - Device Portal guide | Developer Mode and Device Portal in detail |
+| 2 - iPhone Safari install guide | Installing a later package, including from GitHub |
+| 3 - Controller guide | Buttons |
+| 4 - Update and reinstall | Before installing a second package, or uninstalling |
+| 5 - Troubleshooting | Errors and problems |
+
+## About this package and the Drive folder
+
+The file list and checksums are in "Version info 0.1.6.0.txt", in Ready to Install. Keep the folders private. **Never
+put a private key there** (`.pfx`, `.pvk`, `.p12`, `.key`, `.pem`, `.snk`), nor a password, player key or `.env` file.

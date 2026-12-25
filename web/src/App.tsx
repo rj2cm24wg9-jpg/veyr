@@ -41,6 +41,7 @@ import { GearCompare } from "./ui/GearCompare";
 import { gearCompare } from "./ui/gearCompare";
 import { ItemTip, Pips, tipAt, walkGrid, type PackTip } from "./ui/packGrid";
 import { ZoneLoading } from "./ui/ZoneLoading";
+import { UpdateNotice } from "./update/UpdateNotice";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { PadLayer } from "./ui/PadLayer";
 import { PlatformSelect } from "./ui/PlatformSelect";
@@ -143,6 +144,7 @@ export default function App() {
       }} />
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
+      <UpdateNotice mode={hud?.mode} />
       {!loadingZone && hud?.mode === "play" && !hud.home?.building && !hud.banner && !hud.tip && !hud.prompt && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );

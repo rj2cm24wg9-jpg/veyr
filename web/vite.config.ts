@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin, type ResolvedConfig } from "vite";
+import { releasePlugin } from "./scripts/release-manifest.mjs";
 
 // GX-B02: KTX2Loader fetches the Basis transcoder by fixed file name from one directory. The two files are served from
 // three's own copy at /basis/ (dev) and written to dist/basis/ (build), so nothing is fetched from another host.
@@ -55,7 +56,7 @@ function swPrecacheManifest(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), basisTranscoder(), swPrecacheManifest()],
+  plugins: [react(), tailwindcss(), basisTranscoder(), swPrecacheManifest(), releasePlugin()],
   // procedural-animals uses module workers when vendored; keep this compatible with its Vite entry.
   worker: { format: "es" },
   // single player runs the realm's SQL in the browser (PGlite ships its own wasm and data files)

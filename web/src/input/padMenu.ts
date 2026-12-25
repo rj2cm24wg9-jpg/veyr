@@ -6,6 +6,8 @@ import { Repeat, nearest, type Dir } from "./spatial";
 /** Screens that take the controller, nearest the player last. */
 const ROOTS = [".vm-title", ".vm-creator", ".earth-panel", ".vm-talk-wrap", ".vm-panel-screen", ".vm-home-modal", ".vm-reward", ".vm-dead", ".vm-platform", ".vm-osk", ".vm-qr"];
 const STOPS = "button:not(:disabled), input:not(:disabled):not([type=file]), select:not(:disabled), summary, [role=button][tabindex='0']";
+/** Buttons that stand outside every screen but take the controller with whichever is open. */
+const ALSO = ".vm-update button";
 const FIRST = [".vm-osk-key", "[data-pad-first]", ".vm-item", ".vm-reply", ".vm-craft-pick", ".vm-card .primary", ".primary", "[aria-pressed=true]"];
 const SHOWN = ".vm-item[aria-pressed=true], .vm-craft-pick[aria-pressed=true]";
 const NO_BACK = ".vm-dead, .vm-title, .vm-platform";
@@ -53,7 +55,7 @@ export class PadMenu {
 
   private stops(root: HTMLElement) {
     // a card with buttons of its own is not a stop as well: the buttons inside it could never be reached
-    return [...root.querySelectorAll<HTMLElement>(STOPS)].filter((el) => shown(el) && !(el.matches("[role=button]") && el.querySelector("button")));
+    return [...root.querySelectorAll<HTMLElement>(STOPS), ...document.querySelectorAll<HTMLElement>(ALSO)].filter((el) => shown(el) && !(el.matches("[role=button]") && el.querySelector("button")));
   }
 
   private focus(el: HTMLElement) {
@@ -81,7 +83,7 @@ export class PadMenu {
       const late = this.stops(root).find((el) => el.matches(".vm-card .primary"));
       if (late) return this.focus(late);
     }
-    if (this.at && this.at.isConnected && root.contains(this.at) && !(this.at as HTMLButtonElement).disabled && shown(this.at)) {
+    if (this.at && this.at.isConnected && (root.contains(this.at) || this.at.matches(ALSO)) && !(this.at as HTMLButtonElement).disabled && shown(this.at)) {
       if (!this.at.hasAttribute(MARK)) this.at.setAttribute(MARK, "");
       this.box = this.at.getBoundingClientRect();
       this.detail = !!this.at.closest(".vm-detail");

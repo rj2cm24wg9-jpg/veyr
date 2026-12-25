@@ -1,0 +1,31 @@
+.vm-update {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 6rem);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: min(92vw, 34rem);
+  width: max-content;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid #8a6b3a;
+  border-radius: 6px;
+  background: rgba(28, 25, 22, 0.92);
+  color: #e7dcc8;
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+/* the title screens keep their name top left and their menu down the left: the far corner is free */
+.vm-update.is-menu {
+  left: auto;
+  right: max(env(safe-area-inset-right, 0px), 4vw);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 7vh);
+  transform: none;
+  pointer-events: auto;
+}
+.vm-update button {
+  min-height: 44px;
+  white-space: nowrap;
+}

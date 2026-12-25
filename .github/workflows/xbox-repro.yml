@@ -28,18 +28,11 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: xbox-native
-      - name: Direct3D's debug layer
-        shell: powershell
-        run: |
-          Get-WindowsCapability -Online -Name 'Tools.Graphics.DirectX*' | Format-List Name, State
-          $t = Get-Date
-          Add-WindowsCapability -Online -Name 'Tools.Graphics.DirectX~~~~0.0.1.0' | Format-List
-          "took $([int]((Get-Date) - $t).TotalSeconds) s; layer there: $(Test-Path C:\Windows\System32\d3d12SDKLayers.dll)"
       - name: tools
         shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          cl /nologo /EHsc /std:c++17 xbox-native\tests\listen.cpp advapi32.lib
+          cl /nologo /EHsc /std:c++17 xbox-native\tests\listen.cpp advapi32.lib || exit /b 1
           cl /nologo /EHsc /std:c++17 xbox-native\tests\barriers_probe.cpp d3d12.lib dxgi.lib && barriers_probe.exe
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

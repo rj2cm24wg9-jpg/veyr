@@ -30,7 +30,7 @@ static void allow_debugging() {
 	if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &token)) {
 		TOKEN_PRIVILEGES want = { 1 };
 		want.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
-		LookupPrivilegeValueW(nullptr, SE_DEBUG_NAME, &want.Privileges[0].Luid);
+		LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &want.Privileges[0].Luid);
 		AdjustTokenPrivileges(token, FALSE, &want, 0, nullptr, nullptr);
 		CloseHandle(token);
 	}

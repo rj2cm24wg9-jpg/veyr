@@ -251,7 +251,7 @@ void DisplayServerUWP::process_events() {
 			} break;
 			case VEYR_EVENT_SUSPEND: {
 				RenderingServer::get_singleton()->sync(); // Nothing of ours is on its way to the graphics card any more.
-				os->suspend();
+				os->suspend(rendering_device);
 			} break;
 			case VEYR_EVENT_CLOSE: {
 				os->want_close();

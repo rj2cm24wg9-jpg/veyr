@@ -101,7 +101,7 @@ public:
 static std::string clear_shaders() {
 	std::error_code error;
 	uintmax_t count = 0;
-	for (const std::wstring &folder : { paths::local + L"\\shader_cache", paths::cache + L"\\shader_cache", paths::cache + L"\\pipelines" }) {
+	for (const std::wstring &folder : { paths::local + L"\\shader_cache", paths::cache + L"\\shader_cache", paths::local + L"\\vulkan" }) {
 		const uintmax_t n = std::filesystem::remove_all(folder, error);
 		count += error ? 0 : n;
 	}

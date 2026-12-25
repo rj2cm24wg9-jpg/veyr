@@ -3,6 +3,7 @@
 #include "display_server_uwp.h"
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/os/main_loop.h"
 #include "drivers/windows/dir_access_windows.h"
@@ -12,6 +13,7 @@
 #include "drivers/windows/thread_windows.h"
 #include "main/main.h"
 #include "servers/audio/audio_server.h"
+#include "servers/rendering/rendering_device.h"
 
 #include <windows.h>
 
@@ -126,13 +128,16 @@ void OS_UWP::run() {
 	main_loop->finalize();
 }
 
-void OS_UWP::suspend() {
+void OS_UWP::suspend(RenderingDevice *p_rendering_device) {
 	if (joypad) {
 		joypad->stop_rumble();
 	}
 	Input::get_singleton()->release_pressed_events();
 	if (main_loop) {
 		main_loop->notification(MainLoop::NOTIFICATION_APPLICATION_PAUSED); // The game saves here, before it returns.
+	}
+	if (GLOBAL_GET("rendering/rendering_device/pipeline_cache/enable")) {
+		p_rendering_device->update_pipeline_cache(true); // Players put a game aside; they hardly ever close it.
 	}
 	host->suspend_ready();
 	host->wait_for_resume();

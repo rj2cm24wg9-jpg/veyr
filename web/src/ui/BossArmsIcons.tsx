@@ -1,9 +1,12 @@
+import { bossArmsIconLabel } from "./bossArmsIconLabel";
+
 const line = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round", strokeLinecap: "round" } as const;
 
 /** Stevie's Flipper for the bag, the hotbar and the reward card: a slotted plate, still hot at the edge, an apron tied to the neck. */
 export function FlipperArt() {
   return (
     <g {...line}>
+      <title>{bossArmsIconLabel("flipper")}</title>
       <path d="M24 24 L16.5 31.5" strokeWidth={5.4} />
       <path d="M24 24 L16.5 31.5" stroke="#7d8086" strokeWidth={2.6} />
       <path d="M22 18.6 L29.4 26 L37.6 24.4 L45 17 L31 3 L23.6 10.4 Z" fill="#4a4240" />
@@ -23,6 +26,7 @@ export function FlipperArt() {
 export function LongswordArt() {
   return (
     <g {...line}>
+      <title>{bossArmsIconLabel("longsword")}</title>
       <path d="M13.6 31 L38 6.6 L45 3 L41.4 10 L17 34.4 Z" fill="#2f3138" />
       <path d="M44 4 L40.4 9.4 L17 32.8 L16.2 32 Z" fill="#b9bec6" stroke="none" />
       <path d="M21.4 26 L24 23.4 M26 21.4 L28.6 18.8 M30.6 16.8 L32.6 14.8" stroke="#d8a64a" strokeWidth={1.7} />

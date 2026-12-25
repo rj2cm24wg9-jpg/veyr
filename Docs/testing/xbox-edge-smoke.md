@@ -27,6 +27,8 @@ node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/
 | Sound held back from a controller: asked for on a press, said on screen, freed by one click | `--part sound` |
 | "Load from file" refused from the controller: said on screen, works with the pointer | `--part picker` |
 | Page loses focus: the save is written at once, and the walked-to spot survives a reload | `--part leave` |
+| Controller lost and back on the title, in play and in pause; back in another slot | `--part reconnect` |
+| Labels and buttons inside the TV margin, at default and largest settings, 1080p and 720p | `--part safe` |
 | Mining, and ore kept across a page reload | `xbox-edge.mjs --part mine` |
 | First visit, settings, rebinding, on-screen keyboard, character, world | `xbox.mjs --part start` |
 | Movement, camera, menus, gathering, dialogue, building, crafting, combat, lost controller | `--part play` |
@@ -58,3 +60,37 @@ Note the console model, then mark each pass or fail.
 
 There is no account, password or voice chat: the game asks for no microphone, and there is no proximity voice to test.
 Clearing Edge's site data removes the single-player save and the only copy of the online player key on that console.
+
+## Controller lost and back, and TV edges
+
+On the console, in Edge. The live site has the disconnect and margin behaviour below. The "Sound is off" line, the
+"Load from file" message and the save on losing focus are only on the site once their branch is merged and deployed.
+
+### Controller
+
+| Do | What the player should see | Simulated | On the console, record |
+| --- | --- | --- | --- |
+| On the title, hold the Xbox button and turn the controller off | "Controller disconnected" at the top | Yes | Does Edge report it at all, or does the message never show? |
+| Turn it on, press the D-pad once | The message goes and the menu moves | Yes | Did the first press both clear and move? |
+| In play, pull the batteries while running and holding RT | Game pauses with the message | Yes | Paused? Any running or attacking after it is back? |
+| Reconnect, press B (again with A) | Back in play, character standing still | Yes | One press enough? |
+| In pause, turn off and on | Same screen, same button highlighted | Yes | Highlight kept? |
+| Turn on a second controller, use only that one | It takes over | Another slot only | Does it take over, with no double presses? |
+| Open the Xbox guide over the game, then close it | Game as it was, or paused | No | Which, and any stuck movement? |
+
+A press that brings the controller back also does its usual job on the screen underneath.
+
+### TV edges (Settings in the pause screen: Interface size, Screen margin)
+
+| Setting | What the player should see | Simulated | On the console, record |
+| --- | --- | --- | --- |
+| Size 100, margin 3 (default) | Nothing within 3% of an edge | Yes, 1080p | Anything cut off on the television? Which edge? |
+| Size 100, margin 0 | HUD at the very edges | No | Is anything lost? This shows how much the television crops |
+| Size 100, raise the margin until nothing is cut | HUD moves in as the slider moves | No | The margin needed, and the television model |
+| Size 135, margin 8 (largest) | All inside the margin, but crowded | Yes, 1080p and 720p | Is it usable? |
+
+Known at size 135 with margin 8 (simulated, not changed): the compass runs over the character panel, a message can
+too, and the bag's Journal tab is cut short and Map is off the row (LB and RB still move between sections). The default
+is clean.
+
+Also record: the console model, the television resolution, and whether Edge is showing its own address bar over the game.

@@ -6,7 +6,7 @@
 //   VITE_MP_TEST=1 npx vite build --outDir scripts/mp/.build/test --emptyOutDir     (mining needs the test hooks)
 //   npx vite preview --outDir scripts/mp/.build/test --host 127.0.0.1 --port 4175 --strictPort
 //   npm run realm                                                                  (local realm, for --part online)
-//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|mine|online] [--out xbox-edge-out]
+//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|reconnect|safe|mine|online] [--out xbox-edge-out]
 import { mkdirSync } from "node:fs";
 import { arg, open, tap } from "./lib/harness.mjs";
 
@@ -18,11 +18,11 @@ const results = [];
 const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
 const info = (name, note) => console.log(`info ${name}  ${typeof note === "string" ? note : JSON.stringify(note)}`);
 
-const B = { A: 0, B: 1, X: 2, RT: 7, Up: 12, Down: 13, Right: 15 };
+const B = { A: 0, B: 1, X: 2, RT: 7, Menu: 9, Up: 12, Down: 13, Right: 15 };
 
 /** A console: Xbox's user agent, a controller that can be pressed, and a count of anything asking for a microphone. */
-async function console_(storage) {
-  const h = await open({ url, width: 1920, height: 1080, quality: "low", storage });
+async function console_(storage, { width = 1920, height = 1080 } = {}) {
+  const h = await open({ url, width, height, quality: "low", storage });
   const { page, ctx } = h;
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.setUserAgentOverride", { userAgent: UA });
@@ -30,7 +30,7 @@ async function console_(storage) {
     const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
     window.__pad = pad;
     window.__padOn = false;
-    navigator.getGamepads = () => (window.__padOn ? [pad] : [null]);
+    navigator.getGamepads = () => (window.__padOn ? (pad.index ? [null, pad] : [pad]) : [null]);
     window.__mic = 0;
     const md = navigator.mediaDevices;
     if (md) md.getUserMedia = () => (window.__mic++, Promise.reject(new DOMException("no microphone", "NotAllowedError")));
@@ -185,6 +185,127 @@ async function leave() {
   await c.done();
 }
 
+/** The controller goes and comes back, wherever the player is. The one-pad case in play is also in xbox.mjs --part play. */
+async function reconnect() {
+  const c = await console_({ "veyrmarch.platform": "xbox" });
+  const { page, V, frames, until } = c;
+  const banner = () => page.evaluate(() => document.querySelector(".vm-pad-lost")?.textContent ?? "");
+  const lit = () => page.evaluate(() => document.querySelector("[data-pad-focus]")?.textContent?.trim() ?? "");
+  const off = async () => { await page.evaluate(() => { window.__padOn = false; }); await frames(6); };
+  const on = async (index = 0) => { await page.evaluate((i) => { window.__pad.index = i; window.__padOn = true; }, index); await frames(4); };
+  const mode = async () => (await V("state")).mode;
+
+  await page.goto(url);
+  await page.waitForSelector(".vm-title");
+  await c.press("Down");
+  await off();
+  check("title: a lost controller is said", /Controller disconnected/.test(await banner()), await banner());
+  await on();
+  await c.press("Down");
+  check("title: a press brings it back and clears the message", (await banner()) === "" && (await lit()) !== "", await lit());
+
+  await c.enter("Sleeper");
+  await V("god", true);
+  await c.press("Menu"); // any press, so the game knows a controller is in hand
+  await until(async () => (await mode()) !== "play", 5000);
+  await c.press("B");
+  await until(async () => (await mode()) === "play", 5000);
+
+  await page.evaluate(() => { window.__pad.axes = [0, -1, 0, 0]; });
+  await c.set("RT", true);
+  await frames(6);
+  await off();
+  check("play, stick and RT held: pauses and says so", (await mode()) === "pause" && /Controller disconnected/.test(await banner()), await mode());
+  await c.shot("06-lost-in-play");
+  await page.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; });
+  await c.set("RT", false);
+  await off(); // set() switches the pad on again: keep it off
+  await on(1);
+  check("back in another slot: still paused until a press", (await mode()) === "pause");
+  await c.press("B");
+  check("B carries on", await until(async () => (await mode()) === "play" && (await banner()) === "", 5000), await mode());
+  const a = await V("state");
+  await page.waitForTimeout(2000);
+  const b = await V("state");
+  check("nothing is left held: the player stands still", Math.hypot(b.x - a.x, b.z - a.z) < 0.3, { a: [a.x, a.z], b: [b.x, b.z] });
+
+  await off();
+  await on();
+  await c.press("A");
+  check("A on the pause screen carries on too", await until(async () => (await mode()) === "play", 5000), { mode: await mode(), lit: await lit() });
+
+  await c.press("Menu");
+  await until(async () => (await mode()) === "pause", 5000);
+  await c.press("Down");
+  const was = await lit();
+  await off();
+  await on();
+  check("menu: still open, highlight kept", (await mode()) === "pause" && (await lit()) === was, { was, now: await lit() });
+  await c.done();
+}
+
+/** Every label and button on screen, checked against the strip the player keeps clear for the television. */
+async function safe() {
+  const cases = [["default 1080p", 100, 3, 1920, 1080], ["largest, widest margin 1080p", 135, 8, 1920, 1080], ["largest, widest margin 720p", 135, 8, 1280, 720]];
+  for (const [name, size, margin, width, height] of cases) {
+    const c = await console_({ "veyrmarch.platform": "xbox", "veyrmarch.tv": JSON.stringify({ size, margin }) }, { width, height });
+    const { page, V, frames, until } = c;
+    const outside = (m = margin) => page.evaluate((m) => {
+      const x = (innerWidth * m) / 100 - 2, y = (innerHeight * m) / 100 - 2, out = [];
+      let seen = 0;
+      for (const e of document.querySelectorAll(".vm-root *")) {
+        if (e.closest(".vm-overlay, .vm-touch, .vm-fade")) continue;
+        const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        if (!own && !e.matches("button, input")) continue;
+        if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        let { left, top, right, bottom } = e.getBoundingClientRect();
+        // what a scrolling or clipping box hides is not on screen
+        for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+          if (getComputedStyle(p).overflow === "visible") continue;
+          const r = p.getBoundingClientRect();
+          left = Math.max(left, r.left); top = Math.max(top, r.top); right = Math.min(right, r.right); bottom = Math.min(bottom, r.bottom);
+        }
+        if (right - left < 2 || bottom - top < 2) continue;
+        seen++;
+        const over = Math.round(Math.max(x - left, y - top, right - (innerWidth - x), bottom - (innerHeight - y)));
+        if (over > 0) out.push(`${String(e.className).split(" ")[0] || e.tagName} "${e.textContent.trim().slice(0, 24)}" ${over}px`);
+      }
+      return { seen, bad: [...new Set(out)].slice(0, 8) };
+    }, m);
+    const look = async (where, file, want) => {
+      await frames(8);
+      const mode = await V("state").then((s) => s.mode, () => "title");
+      const { seen, bad } = await outside();
+      check(`${name}: ${where} is inside the margin`, seen >= 2 && bad.length === 0 && (!want || mode === want), { mode, seen, ...(bad.length ? { bad } : {}) });
+      if (file) await c.shot(file);
+    };
+    const slug = `${width}-${size}-${margin}`;
+    await page.goto(url);
+    await page.waitForSelector(".vm-title");
+    await c.press("Down");
+    await look("title", `07-title-${slug}`);
+    // the control: a strip far wider than the one set must be reported as crossed, or the check sees nothing
+    check(`${name}: the check does report what crosses a strip`, (await outside(margin + 15)).bad.length > 0);
+    await c.enter("Sleeper");
+    await V("god", true);
+    await c.press("B");
+    await look("play HUD", `08-hud-${slug}`, "play");
+    await c.press("Menu");
+    await until(async () => (await V("state")).mode === "pause", 8000);
+    await look("pause and settings", `09-pause-${slug}`, "pause");
+    await c.press("B");
+    await c.press("Up"); // the bag
+    await until(async () => (await V("state")).mode === "bag", 8000);
+    await look("bag", `10-bag-${slug}`, "bag");
+    await c.press("B");
+    await until(async () => (await V("state")).mode === "play", 8000);
+    await page.evaluate(() => { window.__padOn = false; });
+    await frames(8);
+    await look("disconnected message", `11-lost-${slug}`, "pause");
+    await c.done();
+  }
+}
+
 async function mine() {
   const c = await console_({ "veyrmarch.platform": "xbox" });
   const { page, V, frames, set, until } = c;
@@ -254,7 +375,7 @@ async function online() {
 }
 
 try {
-  for (const [name, part] of Object.entries({ launch, sound, picker, leave, mine, online })) if (!only || only === name) {
+  for (const [name, part] of Object.entries({ launch, sound, picker, leave, reconnect, safe, mine, online })) if (!only || only === name) {
     console.log(`=== ${name}`);
     await part().catch((e) => check(`${name} ran to the end`, false, String(e).slice(0, 300)));
   }

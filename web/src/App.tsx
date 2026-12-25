@@ -50,6 +50,7 @@ import { usePlatform, usePlatformLayout } from "./input/usePad";
 import { Homestead } from "./ui/Homestead";
 import { CapTalk } from "./ui/CapTalk";
 import { BossLine, TalkHint } from "./ui/dialogue/Subtitle";
+import { SubtitleSettings } from "./ui/dialogue/SubtitleSettings";
 import { FirstLoopOr } from "./ui/FirstLoop";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
@@ -464,6 +465,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <p aria-live="polite">{muted || musicMuted || vol.music === 0 ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
       <HudTextField />
+      <SubtitleSettings />
       <div className="vm-field">
         <label>Controls</label>
         <p>

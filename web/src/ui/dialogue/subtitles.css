@@ -12,9 +12,22 @@
 @keyframes vm-sub-in { from { opacity: 0; } }
 @keyframes vm-sub-out { to { opacity: 0; } }
 
-/* Settings > HUD text also sizes what people say. */
-:root[data-hud-text="large"] :is(.vm-bossline p, .vm-talk p) { font-size: calc(var(--fs-h4) + 1px); }
-:root[data-hud-text="largest"] :is(.vm-bossline p, .vm-talk p) { font-size: var(--fs-h3-s); }
+/* Settings > HUD text also sizes what people say; Settings > Subtitles (Xbox) scales that again. */
+:root[data-hud-text="large"] :is(.vm-bossline, .vm-talk) { --sub-base: calc(var(--fs-h4) + 1px); }
+:root[data-hud-text="largest"] :is(.vm-bossline, .vm-talk) { --sub-base: var(--fs-h3-s); }
+:root[data-hud-text="large"] :is(.vm-bossline p, .vm-talk p) { font-size: var(--sub-base); }
+:root[data-hud-text="largest"] :is(.vm-bossline p, .vm-talk p) { font-size: var(--sub-base); }
+html[data-platform="xbox"][data-sub-size="s"] { --sub-scale: 0.86; }
+html[data-platform="xbox"][data-sub-size="l"] { --sub-scale: 1.22; }
+html[data-platform="xbox"][data-sub-size] #root :is(.vm-bossline p, .vm-talk p) { font-size: calc(var(--sub-base, var(--fs-h4)) * var(--sub-scale, 1)); }
+html[data-platform="xbox"][data-sub-size] #root .vm-cues p { font-size: calc(19px * var(--sub-scale, 1)); }
+/* no plate: an inked edge keeps the words readable over snow and fire */
+html[data-platform="xbox"][data-sub-plate="off"] #root :is(.vm-bossline p, .vm-cues p) {
+  background: none; text-shadow: 0 0 3px #000, 0 0 3px #000, 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+}
+/* the sample line in Settings */
+.vm-sub-sample p { margin: 8px 0 0; padding: 6px 12px; width: fit-content; border-radius: var(--r-md); background: rgba(14, 11, 9, .86); color: var(--bone); font: 500 calc(var(--fs-h4) * var(--sub-scale, 1))/1.35 var(--font-body); }
+html[data-platform="xbox"][data-sub-plate="off"] #root .vm-sub-sample p { background: none; text-shadow: 0 0 3px #000, 1px 1px 0 #000; }
 
 /* On the television: above the button prompt, below the notices; and a hint that can be read from a chair. */
 html[data-platform="xbox"] #root .vm-bossline { bottom: calc(182px + var(--sab)); }

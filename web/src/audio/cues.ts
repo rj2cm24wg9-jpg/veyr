@@ -8,19 +8,22 @@ export const CUES = {
   screech: "A thin screech",
   chitter: "Chittering",
   gurgle: "A wet gurgle",
+  roar: "A roar",
+  wail: "A wail",
+  draw: "A bowstring creaks",
   parry: "Steel rings: a parry",
   block: "A blow is blocked",
   timber: "Timber falls",
   stems: "Stems tear free",
   seam: "Rock breaks loose",
-  gate: "A bell tolls",
+  bell: "A bell tolls",
   quest: "A quest chime",
   reward: "A reward chime",
 } as const;
 export type Cue = keyof typeof CUES;
 
 /** creatures are a warning: a clink of steel or stone never pushes one off the screen */
-const WARNINGS: readonly Cue[] = ["growl", "howl", "shriek", "screech", "chitter", "gurgle"];
+const WARNINGS: readonly Cue[] = ["growl", "howl", "shriek", "screech", "chitter", "gurgle", "roar", "wail", "draw"];
 export const warns = (cue: Cue): boolean => WARNINGS.includes(cue);
 
 /** which of the lines up, oldest first, makes way when there are too many: the oldest that is no warning, else the oldest */

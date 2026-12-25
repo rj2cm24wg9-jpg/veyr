@@ -744,6 +744,7 @@ export class Audio {
   /** NIGHT-01: a bear's roar: deep, broad and long */
   roar(at?: At) {
     this.at(at, () => {
+      this.tell("roar");
       this.tone(110, 1.1, "sawtooth", 0.14, { to: 70, attack: 0.12 });
       this.tone(116, 1.1, "sawtooth", 0.1, { to: 74, attack: 0.12, detune: 40 });
       this.hiss(1.0, 500, 0.2, { type: "lowpass", to: 260 });
@@ -752,6 +753,7 @@ export class Audio {
   /** NIGHT-01: a wraith's wail: two thin voices that never agree */
   wail(at?: At) {
     this.at(at, () => {
+      this.tell("wail");
       this.tone(620, 1.2, "sine", 0.07, { to: 410, attack: 0.3 });
       this.tone(655, 1.2, "sine", 0.05, { to: 395, attack: 0.3 });
       this.hiss(1.1, 2200, 0.03, { type: "bandpass", q: 6, to: 1400 });
@@ -759,7 +761,10 @@ export class Audio {
   }
   /** NIGHT-01: a bowstring drawn back */
   draw(at?: At) {
-    this.at(at, () => this.hiss(0.45, 900, 0.06, { type: "bandpass", q: 4, to: 1500 }));
+    this.at(at, () => {
+      this.tell("draw");
+      this.hiss(0.45, 900, 0.06, { type: "bandpass", q: 4, to: 1500 });
+    });
   }
   /** NIGHT-01: the string let go */
   twang(at?: At) {
@@ -781,6 +786,11 @@ export class Audio {
     this.tone(1100, 0.15, "sine", 0.12, { to: 1600, attack: 0.01 });
   }
   bell(vol = 0.25, base = 392) {
+    this.tell("bell");
+    this.peal(vol, base);
+  }
+  /** the bell's sound alone, for cues that caption themselves */
+  private peal(vol: number, base: number) {
     for (const [m, v] of [[1, 1], [2.76, 0.4], [5.4, 0.2], [0.5, 0.5]] as const) this.tone(base * m, 2.4, "sine", vol * v, { attack: 0.002 });
   }
   /** WATER-01: a leap, a wet footfall, reeds brushed aside (engine/riversound.ts); each rests a moment before it is heard again. */
@@ -821,7 +831,7 @@ export class Audio {
       if (this.rec1("death", 0.8, { spread: 0 })) return;
       this.tone(220, 1.6, "triangle", 0.2, { to: 55 });
       this.tone(110, 2.2, "sine", 0.3, { to: 41, attack: 0.05 });
-      this.bell(0.14, 98);
+      this.peal(0.14, 98);
       this.hiss(1.4, 900, 0.14, { type: "lowpass", to: 120 });
     });
   }
@@ -830,16 +840,16 @@ export class Audio {
     if (this.rec1("reward", 0.55, { spread: 0 })) return;
     const notes = [62, 66, 69, 74, 78, 81];
     notes.forEach((n, i) => this.tone(midi(n), 0.9, "triangle", 0.14, { delay: i * 0.11 }));
-    this.bell(0.2, midi(74));
+    this.peal(0.2, midi(74));
   }
   gate() {
-    this.tell("gate");
+    this.tell("bell");
     if (this.rec1("gate", 0.6, { spread: 0.02 })) {
-      this.bell(0.16, 196);
+      this.peal(0.16, 196);
       return;
     }
-    this.bell(0.3, 196);
-    this.bell(0.22, 247);
+    this.peal(0.3, 196);
+    this.peal(0.22, 247);
     for (let i = 0; i < 6; i++) this.tone(midi(62 + i * 5), 2.5, "sine", 0.05, { delay: 0.4 + i * 0.25, attack: 0.3 });
   }
   quest() {

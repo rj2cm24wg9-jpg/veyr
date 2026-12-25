@@ -1,6 +1,10 @@
 import type { CSSProperties } from "react";
 import { PadButton } from "../PadGlyph";
+import { showSubLook, subLook } from "./subtitleLook";
 import "./subtitles.css";
+
+// the kept choice applies from the first line, before Settings is ever opened
+if (typeof document !== "undefined") showSubLook(subLook(), document.documentElement.dataset);
 
 /** A line called out during play, with who is saying it when a boss is up. */
 export function BossLine({ line, speaker }: { line: { text: string; at: number; ms: number }; speaker?: string }) {

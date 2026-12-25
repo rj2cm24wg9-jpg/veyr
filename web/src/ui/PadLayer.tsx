@@ -108,6 +108,11 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
   }, []);
 
   const pad = usePad();
+  // for the stylesheet, on any way of playing: the touch buttons stand down while a controller is in the hands
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-pad", pad);
+    return () => document.documentElement.removeAttribute("data-pad");
+  }, [pad]);
   return (
     <>
       {field && <PadKeyboard field={field} close={() => setField(null)} />}

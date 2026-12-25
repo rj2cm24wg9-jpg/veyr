@@ -108,6 +108,15 @@ svg.is-round.vm-pad-b .on { fill: none; stroke: #f0d48f; stroke-width: 1.8; }
 .vm-pad-hints span:not(.vm-pad-b) { white-space: nowrap; }
 .vm-pad-hints.is-menu { z-index: 85; right: 50%; transform: translateX(50%); flex-direction: row; gap: 20px; bottom: calc(2px + var(--sab)); padding: 3px 14px; background: rgba(14, 11, 9, .82); border-radius: 5px; }
 
+/* ---------------------------------------------------------------- a controller on a phone, tablet or computer */
+/* the screen itself still takes a touch, which brings every button back */
+html[data-pad] {
+  & :is(.vm-stick, .vm-eye, .vm-topright, .vm-home-toggle, .vm-rotate, .earth-entry, .vm-fold),
+  & .vm-cluster > .vm-btn:not(.vm-prompt) { display: none !important; }
+  /* room for the highlight's glow where a list scrolls it into view */
+  & .vm-scroll { scroll-padding-block: 12px; }
+}
+
 /* ---------------------------------------------------------------- the television */
 html[data-platform="xbox"] {
   /* one 600 px tall layout drawn as large as the screen, apart from the 3D view and its overlay */
@@ -134,5 +143,26 @@ html[data-platform="xbox"] {
   & #root .vm-builder { top: calc(196px + var(--sat)); bottom: auto; width: 278px; padding: 10px; }
   & #root .vm-builder :is(.vm-build-actions, .vm-build-help, header button, header small) { display: none; }
   & #root .vm-hot-key { display: none; }
+  /* what is said stands clear of the row that names the buttons */
+  & #root .vm-talk-wrap { padding-bottom: calc(34px + var(--sab)); }
+  & #root .vm-talk { width: min(760px, 100%); }
+  & #root .vm-talk p { font-size: 19px; }
+  /* a boss speaks as a subtitle: on its own plate, above the prompt */
+  & #root .vm-bossline {
+    left: 50%; right: auto; width: max-content; max-width: 640px; translate: -50% 0; bottom: calc(186px + var(--sab));
+    padding: 6px 18px; font-size: 20px; line-height: 1.35; background: rgba(14, 11, 9, .82); border-radius: 5px;
+  }
+  &:has(.vm-bossline) #root .vm-toast { bottom: calc(262px + var(--sab)); }
+  /* earthworks stands where the hotbar ends */
+  &:has(.earth-panel) #root .vm-hotbar { display: none; }
+  /* the whole of character creation on one screen */
+  & #root .vm-creator-panel { gap: 5px; padding-block: 2px; }
+  & #root .vm-creator-panel h2 { font-size: 17px; }
+  & #root .vm-creator-panel .vm-sub { margin: 0; font-size: 13px; }
+  & #root .vm-creator-panel .vm-field { gap: 3px; }
+  & #root .vm-creator-panel .vm-field input { height: 32px; }
+  & #root .vm-creator-panel .vm-seg button { min-height: 28px; }
+  & #root .vm-creator-panel .vm-swatches button { width: 27px; height: 27px; }
+  & #root .vm-creator-panel .vm-creator-actions .vm-mbtn { min-height: 36px; }
   & #root .vm-panel-screen { padding-bottom: calc(30px + var(--sab)); }
 }

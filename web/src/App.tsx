@@ -43,10 +43,11 @@ import { ItemTip, Pips, tipAt, walkGrid, type PackTip } from "./ui/packGrid";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { PadLayer } from "./ui/PadLayer";
+import { padText } from "./ui/padText";
 import { PlatformSelect } from "./ui/PlatformSelect";
 import { PadSettingsField, PlatformSettings } from "./ui/PlatformSettings";
 import { PadButton, PadGlyph } from "./ui/PadGlyph";
-import { usePlatform, usePlatformLayout } from "./input/usePad";
+import { usePad, usePlatform, usePlatformLayout } from "./input/usePad";
 import { Homestead } from "./ui/Homestead";
 import { CapTalk } from "./ui/CapTalk";
 import { FirstLoopOr } from "./ui/FirstLoop";
@@ -369,6 +370,7 @@ function HudTextField() {
 function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: React.ReactNode }) {
   const muted = hud.muted;
   const touch = useMedia("(pointer: coarse)");
+  const pad = usePad();
   const musicMuted = hud.musicMuted;
   const view = hud.view;
   const perfHud = hud.perfHud;
@@ -388,7 +390,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
               onClick={() => api.setView({ first })}>{first ? "First person" : "Third person"}</button>
           ))}
         </div>
-        <p>{touch ? "Switch in play with the eye. Drag to look." : <>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</>}</p>
+        <p>{pad ? "Press the right stick to switch view in play; move it to look." : touch ? "Switch in play with the eye. Drag to look." : <>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</>}</p>
         {view.first && <>
           {(Object.keys(CAMERA_RANGE) as (keyof typeof VIEW_RANGES)[]).map((key) => {
             const [label, step] = CAMERA_RANGE[key];
@@ -465,9 +467,9 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <HudTextField />
       <div className="vm-field">
         <label>Controls</label>
-        <p>
+        {!pad && <p>
           Touch: left thumb moves (push to the edge to run), right thumb drags the view. Tap the sword for quick strikes, hold it for a heavy blow. Roll with the arrow. Hold the shield to block; block just as a blow lands to parry. The ring button holds the view on one foe; tap it again to let go.
-        </p>
+        </p>}
         <Bindings />
       </div>
       <PadSettingsField connected={hud.pad} />
@@ -910,7 +912,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {tip && showControls && (
         <div className="vm-tip" key={tip.at} role="status">
           <b>Hint</b>
-          {tip.text}
+          {padText(tip.text, hud.pad)}
         </div>
       )}
       {hud.bossLine && (
@@ -927,7 +929,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       )}
       {toast && showControls && (
         <div className={building ? "vm-toast vm-build-toast" : "vm-toast"} key={toastId} role="status">
-          {toast}
+          {padText(toast, hud.pad)}
         </div>
       )}
       {hint && showControls && (

@@ -188,6 +188,9 @@ func _fit() -> void:
 	_target.set_wide(minf(wide, 260.0))
 	for b: HudFoeBar in [_boss, _target]:
 		b.position = Vector2((_page.size.x - b.size.x) * 0.5, 0)
+	var dark := 0.97 if Settings.on("high_contrast") else 0.75
+	(_subtitle.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = dark
+	(_prompt_box.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = dark
 	var words := int(Ui.HUD * Settings.num("subtitle_size") / 100.0)
 	for l: Label in [_speaker, _spoken]:
 		l.add_theme_font_size_override("font_size", words)
@@ -240,6 +243,8 @@ func think(_dt: float) -> void:
 	var hero := Game.hero
 	if hero == null:
 		return
+	# talk and trade put their own panel where the hotbar is
+	_low.visible = Pad.mode != "menu"
 	if Game.prompt != _prompt_was:
 		_prompt_was = Game.prompt
 		_prompt.text = _prompt_was

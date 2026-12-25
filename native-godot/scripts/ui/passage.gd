@@ -71,6 +71,9 @@ func _process(_dt: float) -> void:
 func _arrive(scene: PackedScene) -> void:
 	get_tree().paused = false
 	if stage:
+		for c in stage.get_children():
+			c.queue_free()
+		await get_tree().process_frame
 		stage.add_child(scene.instantiate())
 	else:
 		get_tree().change_scene_to_packed(scene)

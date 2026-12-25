@@ -40,7 +40,7 @@ const SECTIONS := {
 		["subtitles", "Subtitles", "Shows what is said, and who says it."],
 		["subtitle_size", "Subtitle size", "Larger is easier to read from a sofa."],
 		["damage_numbers", "Damage numbers", "Shows how much each blow does."],
-		["high_contrast", "High contrast", "Darker panels and brighter words."],
+		["high_contrast", "High contrast", "Darkens what is behind words, so that they stand out more."],
 	],
 	"Play together": [
 		["voice_chat", "Voice chat", "On: other players hear you, and you hear them."],

@@ -1,12 +1,13 @@
 extends MenuScreen
 ## The land the hero is in, painted from its own ground: water, paths and slopes, with the places and people on it. The
 ## right stick moves over it and LT and RT bring it nearer. North is up.
+## args: here, a shrine's id: then the list is the shrines the hero has found, and A says where to go.
 
 const CELLS := 128
 const PAINT := {"grass": Color("6f7448"), "path": Color("b39a6c"), "stone": Color("8d8577"), "wood": Color("7d5f41"), "sand": Color("c2a871"),
 	"snow": Color("d8d8dc"), "mud": Color("6a5640"), "water": Color("4d6a78"), "ash": Color("7b7480"), "floor": Color("8d8577")}
 
-var _name := Ui.para("", Ui.TITLE - 4, Ui.GOLD)
+var _name := Ui.para("", Ui.HEAD + 4, Ui.GOLD)
 var _sub := Ui.para("", Ui.BODY, Ui.DUST)
 var _list := Ui.column(4)
 var _rows: Array[Button] = []
@@ -19,6 +20,8 @@ var _next := 0
 var _near := 1.0
 var _middle := Vector2.ZERO
 var _lit := -1
+## the shrine the hero stands at, when the map was opened to travel from it
+var _here := ""
 
 
 func _init() -> void:
@@ -44,13 +47,14 @@ func _init() -> void:
 	side.add_child(Ui.scroll(_list))
 
 
-func open(_args: Dictionary) -> void:
+func open(args: Dictionary) -> void:
+	_here = str(args.get("here", ""))
 	var z: Dictionary = GameData.table("console").zones.get(Game.zone, {})
 	_name.text = str(z.get("name", ""))
 	_sub.text = str(z.get("sub", ""))
 	if Game.hero:
 		_middle = Vector2(Game.hero.global_position.x, Game.hero.global_position.z)
-	_near = 1.0
+	_near = 1.6
 	_mark()
 	if _painted != Game.zone:
 		_painted = Game.zone
@@ -62,7 +66,7 @@ func open(_args: Dictionary) -> void:
 
 
 func hints() -> Array:
-	return [["page_next", "Nearer"], ["page_previous", "Farther"]]
+	return ([["accept", "Travel"]] if _here else []) + [["page_next", "Nearer"], ["page_previous", "Farther"]]
 
 
 func on_menu(a: String) -> bool:
@@ -84,6 +88,12 @@ func _mark() -> void:
 	_marks.clear()
 	if Game.hero:
 		_marks.append({"at": Vector2(Game.hero.global_position.x, Game.hero.global_position.z), "words": "You", "color": Ui.BONE, "me": true})
+	if _here:
+		for s: Dictionary in GameData.table("console").shrines:
+			if s.id != _here and (s.id == "hearthfen" or Game.has_flag("sh_" + s.id) or (s.id == "forest" and Game.has_flag("shrine"))):
+				_marks.append({"at": Vector2(s.x, s.z), "words": s.name, "color": Ui.AMBER, "shrine": s.id, "away": s.zone != Game.zone})
+		_list_marks()
+		return
 	for f in Game.foes:
 		if is_instance_valid(f) and f.get(&"boss_id"):
 			_marks.append({"at": Vector2(f.global_position.x, f.global_position.z), "words": str(GameData.bosses[f.get(&"boss_id")].name), "color": Ui.BLOOD})
@@ -96,9 +106,13 @@ func _mark() -> void:
 		var words := o.words()
 		if words:
 			_marks.append({"at": Vector2(o.at.x, o.at.z), "words": words.trim_prefix("Talk to "), "color": Ui.GOLD})
+	_list_marks()
+
+
+func _list_marks() -> void:
 	for i in maxi(_marks.size(), _rows.size()):
 		if i >= _rows.size():
-			var b := Ui.button("", _go.bind(i))
+			var b := Ui.button("", _take.bind(i))
 			b.custom_minimum_size.y = 38
 			b.clip_text = true
 			b.focus_entered.connect(_go.bind(i))
@@ -106,7 +120,7 @@ func _mark() -> void:
 			_list.add_child(b)
 		_rows[i].visible = i < _marks.size()
 		if i < _marks.size():
-			_rows[i].text = "%s%s" % [_marks[i].words, _far(_marks[i].at)]
+			_rows[i].text = "%s%s" % [_marks[i].words, _far(_marks[i].at) if not _marks[i].get("away", false) else ""]
 
 
 func _far(at: Vector2) -> String:
@@ -120,9 +134,17 @@ func _far(at: Vector2) -> String:
 	return ",  %d m %s" % [int(d.length()), way]
 
 
+func _take(i: int) -> void:
+	if _marks[i].has("shrine"):
+		menus.close()
+		Events.travel_wanted.emit(_marks[i].shrine)
+	else:
+		_go(i)
+
+
 func _go(i: int) -> void:
 	_lit = i
-	if i < _marks.size():
+	if i < _marks.size() and not _marks[i].get("away", false):
 		_middle = _marks[i].at
 	_field.queue_redraw()
 
@@ -176,6 +198,8 @@ func _paint() -> void:
 	_field.draw_texture_rect(_picture, Rect2(_field.size * 0.5 + Vector2(b.position.x - mid.x, mid.y - b.end.y) * k, b.size * k), false)
 	for i in range(_marks.size() - 1, -1, -1):
 		var m := _marks[i]
+		if m.get("away", false):
+			continue
 		var p := _spot(m.at, seen, k)
 		if m.has("me"):
 			var way := Vector2(sin(Game.hero.heading), -cos(Game.hero.heading))

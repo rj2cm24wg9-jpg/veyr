@@ -74,8 +74,9 @@ func _ready() -> void:
 	Events.screen_wanted.connect(open)
 	Events.said.connect(_on_said)
 	Pad.menu.connect(_on_menu)
+	Pad.method_changed.connect(func(_m: String) -> void: _mouse(screen != ""))
 	Settings.changed.connect(func(key: String) -> void:
-		if key in ["hud_scale", "safe_area"]:
+		if key in ["hud_scale", "safe_area", "high_contrast"]:
 			_fit())
 	_root.get_viewport().size_changed.connect(_fit)
 	_fit()
@@ -115,8 +116,14 @@ func _fit() -> void:
 	var r := Ui.safe_rect(_root.get_viewport_rect().size)
 	var k := maxf(minf(maxf(1.0, Settings.num("hud_scale") / 100.0), minf(r.size.x / 1010.0, r.size.y / 560.0)), 0.75)
 	_frame.scale = Vector2(k, k)
+	_shade.color = Color(0.075, 0.055, 0.095, shade())
 	_frame.position = r.position
 	_frame.size = r.size / k
+
+
+## How dark it is behind a page.
+static func shade() -> float:
+	return 0.97 if Settings.on("high_contrast") else 0.86
 
 
 # ------------------------------------------------------------------ screens
@@ -345,4 +352,5 @@ func _on_said(text: String, seconds: float, kind: String) -> void:
 
 func _mouse(free: bool) -> void:
 	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if free or not stops_time else Input.MOUSE_MODE_CAPTURED
+		# with a controller in hand the arrow is put away, or it would light whatever it happens to lie on
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (free or not stops_time) and Pad.method == "keys" else Input.MOUSE_MODE_CAPTURED

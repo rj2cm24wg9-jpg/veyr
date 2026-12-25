@@ -61,7 +61,7 @@ func first() -> Control:
 
 
 func hints() -> Array:
-	return [["left", ""], ["other", "Put this page back as it was"], ["accept", "Change"]].filter(func(h: Array) -> bool: return h[1] != "")
+	return [["left", ""], ["other", "Put this page back"], ["accept", "Change"]].filter(func(h: Array) -> bool: return h[1] != "")
 
 
 func on_menu(a: String) -> bool:

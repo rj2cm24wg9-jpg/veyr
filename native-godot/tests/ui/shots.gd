@@ -79,3 +79,38 @@ func _dress_up() -> void:
 	for b: String in ["bell", "knocks"]:
 		Game.realm.progress.live(b)
 	Game.refresh("quest")
+
+
+func shot_title() -> void:
+	SaveGame.folder = SAVES # never the player's own
+	SaveGame.write(1, {"realm": {"kind": "local", "name": "Wren", "progress": {"xp": 900}}, "day": 4, "zone": "over"})
+	main.queue_free()
+	await get_tree().process_frame
+	var t := (load("res://scenes/title.tscn") as PackedScene).instantiate() as TitleScene
+	add_child(t)
+	for i in 30:
+		await get_tree().process_frame
+	await take("title")
+	t.menus.open("create")
+	var page: Object = t.menus._screens.create
+	page.name_ = "Wren"
+	page.look = {"body": 1, "skin": 1, "hair": 2, "hairColor": 4, "coat": 3, "beard": 0}
+	page._show()
+	for i in 60:
+		await get_tree().process_frame
+	await take("create")
+	page._write()
+	for i in 6:
+		await get_tree().process_frame
+	await take("keyboard")
+	page._shut_keys()
+	t.menus.open("slots", {"for": "new", "who": {"name": "Tam"}})
+	for i in 12:
+		await get_tree().process_frame
+	await take("slots")
+	t.menus.back()
+	t.menus.open("credits")
+	for i in 12:
+		await get_tree().process_frame
+	await take("credits")
+	_clear_saves()

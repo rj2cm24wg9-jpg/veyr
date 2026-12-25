@@ -8,6 +8,7 @@ const KINDS := {
 	"soldier": {"hp": 30, "run": 3.4, "radius": 0.45, "tall": 1.4, "range": 2.8, "tell": 0.55, "active": 0.22, "recover": 0.9, "len": 3.2, "w": 0.6, "dmg": 10, "cool": 1.4},
 	"mouse": {"hp": 12, "run": 6.8, "radius": 0.3, "tall": 0.5, "range": 1.3, "tell": 0.4, "active": 0.15, "recover": 0.6, "len": 1.4, "w": 0.5, "dmg": 5, "cool": 0.9},
 	"goblin": {"hp": 30, "run": 4.8, "radius": 0.45, "tall": 1.3, "range": 2.4, "tell": 0.42, "active": 0.2, "recover": 0.6, "len": 2.8, "w": 0.6, "dmg": 9, "cool": 1.0},
+	"pan": {"hp": 60, "radius": 0.8, "tall": 1.6, "still": true}, # a pan of the Keeper's scales: it only hangs there
 }
 
 var boss: Node3D
@@ -103,6 +104,9 @@ func _physics_process(dt: float) -> void:
 		if _t > 2.0:
 			park()
 		return
+	if _is.has("still"):
+		figure.rotation.z = sin(_t * 2.0) * 0.06
+		return
 	var f: Node3D = boss.foe_now
 	if f == null or not is_instance_valid(f):
 		return
@@ -181,3 +185,14 @@ func _build_goblin() -> void:
 		Kit.put(figure, Kit.tube(0.0, 0.07, 0.3, 5), Vector3(s * 0.27, 1.16, 0), skin, Vector3(0, 0, -s * 1.3))
 		Kit.put(figure, Kit.ball(0.035), Vector3(s * 0.08, 1.13, 0.2), Kit.AMBER, Vector3.ZERO, 3.0)
 	Kit.put(figure, Kit.box(Vector3(0.05, 0.06, 0.6)), Vector3(0.3, 0.72, 0.4), Kit.BONE)
+
+
+func _build_pan() -> void:
+	Kit.put(figure, Kit.tube(0.85, 0.35, 0.35, 10), Vector3(0, 0.6, 0), Kit.COPPER)
+	Kit.put(figure, Kit.tube(0.9, 0.9, 0.08, 10), Vector3(0, 0.8, 0), Kit.GOLD)
+	for i in 5:
+		var a := TAU * i / 5
+		Kit.put(figure, Kit.tube(0.2, 0.2, 0.09, 8), Vector3(sin(a) * 0.4, 0.88 + (i % 3) * 0.08, cos(a) * 0.4), Kit.GOLD, Vector3(0.2, 0, 0.1), 0.5)
+	for i in 3:
+		var a := TAU * i / 3
+		Kit.put(figure, Kit.box(Vector3(0.05, 1.7, 0.05)), Vector3(sin(a) * 0.4, 1.6, cos(a) * 0.4), Kit.SOOT, Vector3(-cos(a) * 0.45, 0, sin(a) * 0.45))

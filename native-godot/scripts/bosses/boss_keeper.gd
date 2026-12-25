@@ -7,6 +7,9 @@ extends Node3D
 const BUILT := {
 	"cookie": preload("res://scripts/bosses/cookie.gd"),
 	"bram": preload("res://scripts/bosses/bram.gd"),
+	"shift_below": preload("res://scripts/bosses/shift_below.gd"),
+	"keeper_of_tolls": preload("res://scripts/bosses/keeper_of_tolls.gd"),
+	"boe": preload("res://scripts/bosses/boe.gd"),
 	"finlay": preload("res://scripts/bosses/finlay.gd"),
 	"stevie": preload("res://scripts/bosses/stevie.gd"),
 	"grave_king": preload("res://scripts/bosses/grave_king.gd"),

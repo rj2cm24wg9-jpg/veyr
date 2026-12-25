@@ -105,7 +105,7 @@ func _nearest(b: Boss, p: Hero) -> Foe:
 	for a in b.adds:
 		if a.up and a.global_position.distance_to(p.global_position) < 3.0:
 			return a
-	return b
+	return b.call("in_the_way") if b is KeeperOfTolls and b.call("in_the_way") else b
 
 
 func _guard_now(b: Boss, p: Hero) -> bool:
@@ -122,6 +122,10 @@ func _guard_now(b: Boss, p: Hero) -> bool:
 
 ## The way out of whatever no guard answers.
 func _escape(b: Boss, p: Hero) -> Vector3:
+	if b is KeeperOfTolls:
+		var way: Vector3 = b.safe_way(p.global_position)
+		if way != Vector3.ZERO:
+			return way
 	for d in b.falling:
 		var off: Vector3 = p.global_position - d.at
 		off.y = 0.0

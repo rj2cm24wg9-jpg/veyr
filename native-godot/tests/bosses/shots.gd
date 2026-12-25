@@ -82,9 +82,42 @@ func _catch(id: String, phase: int, move: String, k: float, far: float, blow := 
 	if blow:
 		while b.moment == "tell":
 			await get_tree().physics_frame
-	await take("%s_%s" % [id, move])
+	await take("%s_%s" % [id, move if move else str(b.moment)])
 
 
 func _until(b: Boss, k: float) -> void:
 	while b.moment == "tell" and 1.0 - b.t / b.dur < k:
 		await get_tree().physics_frame
+
+
+func shot_shift_below_sway() -> void:
+	await _catch("shift_below", 1, "sway", 0.9, 5.0)
+
+
+func shot_shift_below_cage() -> void:
+	await _catch("shift_below", 2, "", 0.0, 7.0, false, func(b: Boss) -> void:
+		b._hoist()
+		for i in 62:
+			await get_tree().physics_frame)
+
+
+func shot_boe_nip() -> void:
+	await _catch("boe", 1, "nip", 0.9, 4.0)
+
+
+func shot_boe_dive() -> void:
+	await _catch("boe", 3, "", 0.0, 8.0, false, func(b: Boss) -> void:
+		b.lift = 3.6
+		b.use_move("dive")
+		await _until(b, 0.8))
+
+
+func shot_keeper_of_tolls_weigh() -> void:
+	await _catch("keeper_of_tolls", 2, "", 0.0, 7.0, false, func(b: Boss) -> void:
+		b._weigh()
+		for i in 70:
+			await get_tree().physics_frame)
+
+
+func shot_keeper_of_tolls_sweep() -> void:
+	await _catch("keeper_of_tolls", 1, "sweep", 0.9, 5.0)

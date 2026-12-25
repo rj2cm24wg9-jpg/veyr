@@ -26,6 +26,7 @@ var greeting := ""
 var speeds: Array = [0.0, 2.3, 2.9, 2.9]
 var near := 2.6 ## how close it walks up
 var size := Vector2(0.9, 2.4) ## of its body: how wide (radius), how tall
+var own_hp := 0.0
 var word_height := 3.5
 var parry_open := 1.7 ## seconds it stands open after a parry
 ## "asleep", "intro", "walk", "tell", "blow", "open", "change", "hop", "fallen", or one of the boss's own
@@ -82,7 +83,7 @@ func _ready() -> void:
 	title = def.name
 	height = size.y
 	stock()
-	max_hp = CombatRules.boss_hp({"hp": def.get("hp", 0), "scale": def.get("scale", 0.6)}, 1)
+	max_hp = _health(1)
 	hp = max_hp
 	radius = size.x
 	centre = global_position
@@ -113,6 +114,11 @@ func _ready() -> void:
 	_build()
 	_retune()
 	_settle()
+
+
+## Its health against so many. `own_hp` stands in for a boss the game's table gives none.
+func _health(fighting_it: int) -> float:
+	return CombatRules.boss_hp({"hp": def.get("hp", own_hp), "scale": def.get("scale", 0.6)}, fighting_it)
 
 
 # ------------------------------------------------------------------ what a boss fills in
@@ -233,7 +239,7 @@ func _look_round(dt: float) -> void:
 	if all.size() > _party:
 		_party = mini(all.size(), 4)
 		var share := hp / max_hp
-		max_hp = CombatRules.boss_hp({"hp": def.get("hp", max_hp), "scale": def.get("scale", 0.6)}, _party)
+		max_hp = _health(_party)
 		hp = roundf(max_hp * share)
 		_retune()
 	_alone = _alone + maxf(dt, 0.0) if all.is_empty() else 0.0

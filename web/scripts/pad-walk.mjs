@@ -144,6 +144,9 @@ try {
 
   await choose(".vm-title", /^Play/);
   await appears(".vm-select");
+  await frames(10);
+  const landed = await page.evaluate(() => document.querySelector("[data-pad-focus]")?.textContent?.trim());
+  check("no characters yet: the highlight is on New Character", landed === "New Character", landed);
   await walk("no characters yet", ".vm-creator");
   await press(1); await frames(6);
   check("characters: B returns to the menu", await has(".vm-title .vm-menu"));

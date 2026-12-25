@@ -5,7 +5,7 @@ import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
 import { backfillSoloCrafts } from "./solo-crafts";
 import { soloPortalSeed } from "./solo-portal-seed";
-import { createSaver } from "./solo-save";
+import { createSaver, onLeaving } from "./solo-save";
 import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
@@ -310,11 +310,6 @@ export function soloBackend(): Promise<SoloBackend> {
       void p.then(mark, mark);
       return p;
     };
-    if (typeof document !== "undefined") {
-      const leave = () => void persist();
-      document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && leave());
-      addEventListener("pagehide", leave);
-    }
     // Codexes: bring the device copies into the save if they are newer, then keep the save written.
     const CODEX = "veyrmarch.codex.";
     const upsert = "insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v";
@@ -352,6 +347,18 @@ export function soloBackend(): Promise<SoloBackend> {
       waiting.set(id, json);
       timer ??= setTimeout(() => void flush(), 500);
     });
+    if (typeof document !== "undefined") {
+      onLeaving(() => {
+        // a codex copy waits half a second of its own
+        if (timer) {
+          clearTimeout(timer);
+          void flush();
+        }
+        void persist();
+        // a call still running has not counted its change yet: write again once it has
+        void queue(async () => {}).then(persist);
+      }, window, document);
+    }
     // The opened state (new, restored from a file, carried over, or with a newer schema) is written once.
     // A restored file stays staged until its snapshot is stored, so a failed write repeats the restore.
     saver.bump();

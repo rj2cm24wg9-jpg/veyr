@@ -1,4 +1,5 @@
 import type { Music, ThemeId } from "./music";
+import { soundEngine } from "../../input/padSound.ts";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
@@ -128,6 +129,7 @@ export class Audio {
     // browsers only allow sound after a gesture: the first touch, click or key anywhere wakes it
     if (typeof window === "undefined") return;
     // it stays for the page's life: a later piece may also need its play() to come from a gesture
+    soundEngine(this);
     const wake = () => this.unlock();
     for (const e of ["pointerdown", "keydown", "touchend"]) window.addEventListener(e, wake, true);
   }

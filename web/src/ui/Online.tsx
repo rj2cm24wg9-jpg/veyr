@@ -6,6 +6,8 @@ import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile,
 import { Glyph } from "./icons";
 import { KeyQr } from "./KeyQr";
 import { onlineStatusLabel } from "./onlineStatusLabel";
+import { openPicker, pickerRefused } from "./openPicker";
+import { isXbox } from "../input/platform";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -148,7 +150,7 @@ function SaveFile({ realm, setErr }: { realm: Realm; setErr: (s: string) => void
           <button className="vm-mbtn small" onClick={() => void save()}>
             Save to file
           </button>
-          <button className="vm-mbtn small" onClick={() => pickRef.current?.click()}>
+          <button className="vm-mbtn small" onClick={() => setErr(openPicker(pickRef.current) ? "" : pickerRefused(isXbox()))}>
             Load from file
           </button>
         </div>

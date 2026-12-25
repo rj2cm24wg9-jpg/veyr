@@ -6,7 +6,7 @@
 //   VITE_MP_TEST=1 npx vite build --outDir scripts/mp/.build/test --emptyOutDir     (mining needs the test hooks)
 //   npx vite preview --outDir scripts/mp/.build/test --host 127.0.0.1 --port 4175 --strictPort
 //   npm run realm                                                                  (local realm, for --part online)
-//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|mine|online] [--out xbox-edge-out]
+//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|mine|online] [--out xbox-edge-out]
 import { mkdirSync } from "node:fs";
 import { arg, open, tap } from "./lib/harness.mjs";
 
@@ -18,7 +18,7 @@ const results = [];
 const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
 const info = (name, note) => console.log(`info ${name}  ${typeof note === "string" ? note : JSON.stringify(note)}`);
 
-const B = { A: 0, B: 1, X: 2, RT: 7, Up: 12 };
+const B = { A: 0, B: 1, X: 2, RT: 7, Up: 12, Down: 13, Right: 15 };
 
 /** A console: Xbox's user agent, a controller that can be pressed, and a count of anything asking for a microphone. */
 async function console_(storage) {
@@ -73,7 +73,115 @@ async function launch() {
   await c.click("^Settings");
   await page.waitForSelector(".vm-settings");
   const offered = await c.click("^Full screen$");
-  check("a refused full screen says so", offered && await c.until(() => page.evaluate(() => /did not allow/.test(document.querySelector(".vm-settings")?.textContent ?? "")), 5000));
+  check("a refused full screen says so, and how to get it", offered && await c.until(() => page.evaluate(() => /did not allow.*hold Menu/.test(document.querySelector(".vm-settings")?.textContent ?? "")), 5000));
+  await c.done();
+}
+
+/** A browser that does not count a controller press as a gesture: audio stays suspended until a real click or key. */
+async function sound() {
+  const c = await console_({ "veyrmarch.platform": "xbox" });
+  const { page, until } = c;
+  await page.addInitScript(() => {
+    localStorage.setItem("veyrmarch.muted", "0");
+    window.__gesture = false;
+    window.__asked = 0;
+    for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, (ev) => { if (ev.isTrusted) window.__gesture = true; }, true);
+    const real = window.AudioContext;
+    window.AudioContext = class extends real {
+      get state() { return window.__gesture ? super.state : "suspended"; }
+      resume() { window.__asked++; return window.__gesture ? super.resume() : Promise.resolve(); }
+    };
+  });
+  await page.goto(url);
+  await page.waitForSelector(".vm-title");
+  const notice = () => page.evaluate(() => document.querySelector(".vm-pad-sound")?.textContent ?? "");
+  await c.frames(10);
+  check("no sound notice before the controller is touched", (await notice()) === "");
+  await c.press("Down");
+  check("a controller press alone asks the browser for sound", await until(() => page.evaluate(() => window.__asked > 0), 5000));
+  check("sound held back is said, with the way out", await until(async () => /Hold Menu/.test(await notice()), 8000), await notice());
+  await c.shot("04-sound-off");
+  await c.enter("Sleeper");
+  await c.press("B");
+  check("it is still said in play", await until(async () => /Hold Menu/.test(await notice()), 8000));
+  await c.frames(10);
+  await c.shot("04b-sound-off-play");
+  await page.mouse.click(5, 5);
+  check("one click frees it and the notice goes", await until(async () => (await notice()) === "", 8000));
+  await c.done();
+}
+
+/** "Load from file" from the controller, where a controller press cannot open a file picker. */
+async function picker() {
+  const c = await console_({ "veyrmarch.platform": "xbox" });
+  const { page, until } = c;
+  let choosers = 0;
+  page.on("filechooser", () => choosers++);
+  // the harness's own scripting counts as a gesture in Chromium, so stand in for a browser that does not count the controller
+  await page.addInitScript(() => {
+    let clicked = 0;
+    window.addEventListener("pointerdown", (e) => { if (e.isTrusted) clicked = performance.now(); }, true);
+    const real = HTMLInputElement.prototype.showPicker;
+    HTMLInputElement.prototype.showPicker = function () {
+      if (performance.now() - clicked > 1000) throw new DOMException("needs a user gesture", "NotAllowedError");
+      return real.call(this);
+    };
+  });
+  await page.goto(url);
+  await page.waitForSelector(".vm-title");
+  const lit = () => page.evaluate(() => document.querySelector("[data-pad-focus]")?.textContent?.trim() ?? "");
+  const reach = async (re) => { for (let i = 0; i < 14 && !re.test(await lit()); i++) { const was = await lit(); await c.press("Down"); if ((await lit()) === was) await c.press("Right"); } return re.test(await lit()); };
+  check("the controller reaches Single Player", await reach(/^Single Player/));
+  await c.press("A");
+  await page.waitForSelector(".vm-savefile", { timeout: 60000 });
+  await c.frames(6);
+  check("the controller reaches Load from file", await reach(/^Load from file$/), await lit());
+  await c.press("A");
+  const said = () => page.evaluate(() => document.querySelector(".vm-err")?.textContent ?? "");
+  check("a refused picker is said, with the way out", await until(async () => /Hold Menu/.test(await said()), 5000), { said: await said(), choosers });
+  check("no picker opened from the controller", choosers === 0);
+  await c.shot("05-load-refused");
+  const at = await page.evaluate(() => { const r = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Load from file").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await page.mouse.click(...at);
+  check("with the pointer the picker opens and the message goes", await until(async () => choosers === 1 && (await said()) === "", 8000), { choosers, said: await said() });
+  await c.done();
+}
+
+/** The page losing focus writes what would otherwise wait up to a minute (where the player stands). */
+async function leave() {
+  const c = await console_({ "veyrmarch.platform": "xbox" });
+  const { page, V, frames, until } = c;
+  await page.addInitScript(() => {
+    window.__writes = [];
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...a) { if (this.name === "s") window.__writes.push(Date.now()); return put.apply(this, a); };
+  });
+  await c.enter("Sleeper");
+  await V("god", true);
+  // the realm first records a character only where one can wake, so start at the bedroll
+  await V("teleport", -7.4, -9, "over");
+  await frames(6);
+  await V("beat");
+  const writes = () => page.evaluate(() => window.__writes.length);
+  // right after a save the next routine one is about a minute away, so whatever is written now is the blur's doing
+  const seen = await writes();
+  check("a save has just been written", await until(async () => (await writes()) > seen, 100000));
+  const from = await V("state");
+  await page.evaluate(() => { window.__padOn = true; window.__pad.axes = [0, -1, 0, 0]; });
+  await until(async () => { const s = await V("state"); return Math.hypot(s.x - from.x, s.z - from.z) > 2; }, 15000);
+  await page.evaluate(() => (window.__pad.axes = [0, 0, 0, 0]));
+  await frames(6);
+  const to = await V("state");
+  await V("beat");
+  await page.waitForTimeout(1500);
+  const before = await writes();
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  check("losing focus writes the save at once", await until(async () => (await writes()) > before, 15000), { before, after: await writes() });
+  await page.waitForTimeout(2000);
+  await page.reload();
+  await c.enter("Sleeper");
+  const s = await V("state");
+  check("and where the player walked to is kept", Math.hypot(s.x - to.x, s.z - to.z) < 0.5 && Math.hypot(to.x - from.x, to.z - from.z) > 1.5, { from: [from.x, from.z], to: [to.x, to.z], back: [s.x, s.z] });
   await c.done();
 }
 
@@ -85,7 +193,7 @@ async function mine() {
   check("mining is offered in single player", await until(() => page.evaluate(() => window.__veyr.mining?.().available !== undefined), 5000), "needs a VITE_MP_TEST=1 build");
   // handed out through the device's own realm (the server judges every strike), then equipped as a player would
   await V("give", "wpn_stone_pick", 1);
-  await c.press("Up");
+  await c.press("B");
   await tap(page, /^Stone Pick/);
   await frames(6);
   await c.press("X");
@@ -146,7 +254,7 @@ async function online() {
 }
 
 try {
-  for (const [name, part] of Object.entries({ launch, mine, online })) if (!only || only === name) {
+  for (const [name, part] of Object.entries({ launch, sound, picker, leave, mine, online })) if (!only || only === name) {
     console.log(`=== ${name}`);
     await part().catch((e) => check(`${name} ran to the end`, false, String(e).slice(0, 300)));
   }

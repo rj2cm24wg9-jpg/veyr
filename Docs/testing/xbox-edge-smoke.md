@@ -24,6 +24,9 @@ node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/
 | --- | --- |
 | Launch under Xbox Edge's user agent, refused full screen, no microphone request | `xbox-edge.mjs --part launch` |
 | Sign-in (device key) kept across a reload, local realm | `xbox-edge.mjs --part online` |
+| Sound held back from a controller: asked for on a press, said on screen, freed by one click | `--part sound` |
+| "Load from file" refused from the controller: said on screen, works with the pointer | `--part picker` |
+| Page loses focus: the save is written at once, and the walked-to spot survives a reload | `--part leave` |
 | Mining, and ore kept across a page reload | `xbox-edge.mjs --part mine` |
 | First visit, settings, rebinding, on-screen keyboard, character, world | `xbox.mjs --part start` |
 | Movement, camera, menus, gathering, dialogue, building, crafting, combat, lost controller | `--part play` |
@@ -41,16 +44,16 @@ Note the console model, then mark each pass or fail.
 | --- | --- | --- |
 | 1 | Open the site with the controller only | "Play on Xbox" is suggested, and the D-pad and A move and choose |
 | 2 | Watch the first presses | Each press acts once, and no Edge mouse pointer appears over the game |
-| 3 | Start a world without touching anything but the controller | **Sound and music play.** The game starts audio on a key, click or touch, or a game action; Edge may not count a controller press |
-| 4 | Settings, Full screen | It goes full screen, or says the browser did not allow it. If refused, use Edge's own full screen |
+| 3 | Start a world without touching anything but the controller | **Sound and music play.** If not, the game shows "Sound is off": hold Menu, click the game once, and sound starts. Record which happened |
+| 4 | Settings, Full screen | It goes full screen, or says the browser did not allow it. If refused, hold Menu and click it with Edge's pointer, or use Edge's own full screen |
 | 5 | Press B many times in play and in menus | The game is never left by the browser's Back |
 | 6 | Turn the controller off and on | Paused with "Controller disconnected", then carries on |
 | 7 | Look at the screen edges | Nothing is cut off; otherwise raise Screen margin |
 | 8 | Play, press the Xbox button, wait 5 min, return | Still in play, or Continue has your character and backpack |
-| 9 | Wait 15 s after picking something up, close Edge, reopen | It is still there (single player: the last few seconds can be lost if Edge is killed) |
+| 9 | Wait 15 s after picking something up, close Edge, reopen | It is still there. Also try closing within a second or two: the game saves when it loses focus, but a kill before the write finishes can still lose the last moments |
 | 10 | Play (online), make a character and a world | The realm answers; a second visit shows the same character |
 | 11 | Settings: show the player key or code, use it on a phone | Same characters on both |
-| 12 | Single Player, "Load from file" and "Save to file" | A picker or download appears. A controller press may not be allowed to open one; if nothing happens, record it |
+| 12 | Single Player, "Load from file" and "Save to file" | A picker or download appears, or "Load from file" says how to open it with Edge's pointer. If nothing happens and nothing is said, record it |
 | 13 | Walk Hearthfen, then fight a boss, on each graphics level | Note any stutter or reload (no frame rate has been measured on a console) |
 
 There is no account, password or voice chat: the game asks for no microphone, and there is no proximity voice to test.

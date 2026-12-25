@@ -50,7 +50,7 @@ export function PlatformSettings({ api }: { api: GameApi }) {
         <Choice label="Frame rate" options={[[0, "Up to 60"], [30, "Steady 30"]] as const} value={set.cap} onPick={(cap) => change({ cap: cap as 0 | 30 })} />
         {document.fullscreenEnabled && <button className="vm-mbtn small" onClick={() => {
           const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-          done.then(() => setFull(""), () => setFull("The browser did not allow it. Its own menu may offer full screen."));
+          done.then(() => setFull(""), () => setFull("The browser did not allow it from here. On Xbox, hold Menu for Edge's pointer and click Full screen, or use Edge's own full screen."));
         }}>Full screen</button>}
         {full && <p role="status">{full}</p>}
         <p>Interface size does not change how sharp the world is: that is under Graphics. If the edges of the screen are cut off, raise the margin.</p>

@@ -3,10 +3,12 @@ import type { GameApi, Hud } from "../game/Game";
 import { LB, PAD_ACTIONS, SHIFT, padActions, padCode, padFrame, pollPad, setInputMethod } from "../input/pad";
 import { PadMenu } from "../input/padMenu";
 import { PadPlay, isWork, type PadUi } from "../input/padPlay";
+import { padPressed } from "../input/padSound";
 import { isXbox } from "../input/platform";
 import { usePad, usePlatform } from "../input/usePad";
 import { PadButton, PadGlyph } from "./PadGlyph";
 import { PadKeyboard } from "./PadKeyboard";
+import { PadSoundNotice } from "./PadSoundNotice";
 
 /** Set while the binding editor waits for a button: that press belongs to it, not to the menu. */
 export const padCapture: { take: ((code: number) => void) | null } = { take: null };
@@ -41,6 +43,7 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
       const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000));
       last = t;
       const f = pollPad();
+      if (f.pressed.length) padPressed();
       const { api, hud } = now.current;
       if (f.lost) {
         play?.release();
@@ -117,6 +120,7 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
           {padActions.filter((a) => padCode(a) >= SHIFT).map((a) => <span key={a}><PadButton code={padCode(a) - SHIFT} /> {PAD_ACTIONS[a][1]}</span>)}
         </div>
       )}
+      {pad && <PadSoundNotice />}
       {pad && hud && !field && <PadHints hud={hud} leaves={leaves} />}
     </>
   );

@@ -30,6 +30,17 @@ const realTimers: Timers = {
 
 export class SaveFailed extends Error {}
 
+/**
+ * Calls `write` when the page may be about to go and there is no later chance: hidden, left, frozen by the browser,
+ * or no longer in front (on a console the guide can cover the page without hiding it).
+ */
+export function onLeaving(write: () => void, win: EventTarget, doc: EventTarget & { visibilityState: string }) {
+  win.addEventListener("pagehide", write);
+  win.addEventListener("blur", write);
+  doc.addEventListener("freeze", write);
+  doc.addEventListener("visibilitychange", () => doc.visibilityState === "hidden" && write());
+}
+
 export function createSaver(write: () => Promise<void>, opts: { durable: boolean; timers?: Timers; warn?: (msg: string, e: unknown) => void }) {
   const t = opts.timers ?? realTimers;
   const warn = opts.warn ?? ((m, e) => console.warn(m, e));

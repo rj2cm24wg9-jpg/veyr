@@ -637,11 +637,40 @@ test("comments, data blocks and links are not scripts", () => {
 const built = (files, more = {}, main = "1") => page({ "package.json": "{}", ...more, ...Object.fromEntries(Object.entries(files).map(([f, c]) => [`dist/${f}`, c])) }, main);
 const lines = (results, kind) => results.filter((r) => r.warn && r.name.startsWith(`unknown ${kind}`)).map((r) => `${r.name} ${r.note}`);
 
-test("every script, page and module the build wrote is listed and counted, without failing", () => {
-  const results = built({ "index.html": "<p>", "assets/index-a1.js": "x", "assets/w.mjs": "y", "assets/a.css": "z", "i.png": "p", "sw.js": "same", "other.svg": "<svg/>" }, { "public/sw.js": "same" });
+const FILES = { "index.html": "<p>", "assets/index-a1.js": "xx", "assets/b.js": "y", "assets/w.mjs": "y", "assets/a.css": "z", "i.png": "p", "sw.js": "same", "other.svg": "<svg/>" };
+test("what the build wrote is grouped by kind and folder, with every file still counted", () => {
+  const results = built(FILES, { "public/sw.js": "same" });
   assert.equal(faults(results), "");
-  assert.deepEqual(lines(results, "build output").map((l) => l.split(" ")[3]).sort(), ["assets/index-a1.js", "assets/w.mjs", "index.html", "other.svg"]);
-  assert.match(results.map((r) => r.name).join("\n"), /dist\/ files: 7 in all, 1 copied from public\/ and read there, 4 scripts, pages and modules not read, 2 other/);
+  assert.deepEqual(lines(results, "build output").map((l) => l.replace("unknown build output: ", "").replace(/: written.*/, "")), [
+    "1 .html in the top folder 3 bytes, largest index.html", "2 .js in assets/ 3 bytes, largest assets/index-a1.js",
+    "1 .mjs in assets/ 1 bytes, largest assets/w.mjs", "1 .svg in the top folder 6 bytes, largest other.svg",
+  ]);
+  assert.equal(results.reduce((sum, r) => sum + (r.count ?? 0), 0), 5);
+  assert.match(results.map((r) => r.name).join("\n"), /dist\/ files: 8 in all, 1 copied from public\/ and read there, 5 scripts, pages and modules not read, 2 other/);
+});
+test("every file that mentions the microphone keeps its own line, outside the groups", () => {
+  const results = built({ "assets/a.js": "1", "assets/v.js": "navigator.mediaDevices", "assets/s.js": "new SpeechRecognition()" });
+  const out = lines(results, "build output");
+  assert.equal(out.filter((l) => /MENTIONS THE MICROPHONE/.test(l)).length, 2);
+  assert.ok(out.some((l) => l.includes("assets/v.js")) && out.some((l) => l.includes("assets/s.js")));
+  assert.ok(out.some((l) => l.includes("1 .js in assets/")), out.join());
+});
+test("--list prints each file, and the total printed is the same either way", () => {
+  const top = mkdtempSync(join(root, "list-")), shell = join(top, "shell"), web = join(top, "src");
+  for (const d of [shell, web, join(top, "dist", "assets")]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(shell, "Package.appxmanifest"), xml());
+  writeFileSync(join(shell, "P.cs"), "using System;");
+  writeFileSync(join(top, "index.html"), "<p>");
+  writeFileSync(join(web, "main.ts"), "1");
+  for (const f of ["a", "b", "c"]) writeFileSync(join(top, "dist", "assets", `${f}.js`), "1");
+  const run = (more) => cli(["--source", shell, "--game", web, ...more]).stdout;
+  const short = run([]), long = run(["--list"]);
+  assert.match(short, /3 \.js in assets\//);
+  assert.doesNotMatch(short, /assets\/b\.js/);
+  assert.match(long, /assets\/b\.js/);
+  const total = (out) => out.match(/(\d+) thing\(s\) NOT CHECKED/)[1];
+  assert.equal(total(short), total(long));
+  assert.equal(total(short), "3");
 });
 test("a public file the build rewrote is listed, not taken as read", () => {
   assert.equal(lines(built({ "sw.js": "changed" }, { "public/sw.js": "same" }), "build output").length, 1);

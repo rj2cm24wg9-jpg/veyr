@@ -72,8 +72,9 @@ the microphone, markup in SVG). A run-time load is quiet only when it names a sc
 host or a missing file is printed as not judged.
 
 **WebAssembly and `dist/`** are listed, not read, and never fail the check. Each `.wasm` named or found is a line; so is each
-script, page and module in `web/dist` that is not an unchanged copy from `public/`. Run `npm run build` first; a missing or old
-`dist/` is said.
+script, page and module in `web/dist` that is not an unchanged copy from `public/`, grouped by extension and folder; a file that
+mentions the microphone keeps its own line. Add `--list` to name every file. The total on the last line counts files, not lines.
+Run `npm run build` first; a missing or old `dist/` is said.
 
 Not covered: what is inside anything listed as not checked, and whatever version the live site is serving.
 

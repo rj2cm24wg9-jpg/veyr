@@ -7,7 +7,7 @@
 // It does not check the signature cryptographically (signtool does that in CI) and it cannot make an app a Game:
 // that is set on the console, and only the report shows whether it took.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import * as zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { X509Certificate } from "node:crypto";
@@ -375,7 +375,7 @@ function noteWebAssembly(wasm, note) {
 }
 
 /** What `npm run build` wrote into dist/: the minified output is not judged, so every script, page and module in it is listed. */
-function buildFiles(web, game, note, results, wasm) {
+function buildFiles(web, game, note, results, wasm, list) {
   const dist = join(web, "dist"), pub = join(web, "public");
   if (!existsSync(dist)) {
     // a folder with no package.json is not a project that builds
@@ -386,6 +386,7 @@ function buildFiles(web, game, note, results, wasm) {
   const newest = Math.max(...files(game).map((f) => statSync(f).mtimeMs));
   if (all.every((f) => statSync(f).mtimeMs < newest)) note("unknown build output: dist/ is older than the source", "build again: this lists an earlier build");
   let copied = 0, listed = 0;
+  const groups = new Map();
   for (const f of all.sort()) {
     if (!/\.([cm]?js|html?|xhtml|svg|wasm)$/i.test(f)) continue;
     // byte for byte a file of public/ that was read above
@@ -393,7 +394,23 @@ function buildFiles(web, game, note, results, wasm) {
     if (!/\.wasm$/i.test(f) && existsSync(from) && readFileSync(from).equals(readFileSync(f))) { copied++; continue; }
     listed++;
     if (/\.wasm$/i.test(f)) wasm.push({ name: basename(f), where: `dist/${name(f)}` });
-    else note(`unknown build output: ${name(f)}`, `${statSync(f).size} bytes${/\b(getUserMedia|mediaDevices|SpeechRecognition|webkitSpeechRecognition)\b/.test(readFileSync(f, "utf8")) ? ", MENTIONS THE MICROPHONE" : ""}: written by the build, not judged`);
+    else {
+      const size = statSync(f).size;
+      // a file that mentions the microphone keeps a line of its own, and so does every file when the list is asked for
+      const mic = /\b(getUserMedia|mediaDevices|SpeechRecognition|webkitSpeechRecognition)\b/.test(readFileSync(f, "utf8"));
+      if (mic || list) note(`unknown build output: ${name(f)}`, `${size} bytes${mic ? ", MENTIONS THE MICROPHONE" : ""}: written by the build, not judged`);
+      else {
+        const top = name(f).includes("/") ? `${name(f).split("/")[0]}/` : "the top folder";
+        const key = `${extname(f).toLowerCase()} in ${top}`;
+        const group = groups.get(key) ?? groups.set(key, []).get(key);
+        group.push({ file: name(f), size });
+      }
+    }
+  }
+  for (const [kind, group] of [...groups].sort()) {
+    const largest = group.reduce((a, b) => (b.size > a.size ? b : a));
+    note(`unknown build output: ${group.length} ${kind}`, `${group.reduce((sum, g) => sum + g.size, 0)} bytes, largest ${largest.file}: written by the build, not judged`);
+    results.at(-1).count = group.length;
   }
   results.push({ name: `dist/ files: ${all.length} in all, ${copied} copied from public/ and read there, ${listed} scripts, pages and modules not read, ${all.length - copied - listed} other`, ok: true, note: "" });
 }
@@ -443,7 +460,7 @@ function pageFiles(game, loads, note, results, wasm) {
 }
 
 /** The source tree, not the package: compiled .NET does not keep these names in a readable way. */
-export function checkSource(dir, game) {
+export function checkSource(dir, game, { list = false } = {}) {
   const results = [];
   const note = (name, why) => results.push({ name, ok: true, warn: true, note: why });
   try {
@@ -489,7 +506,7 @@ export function checkSource(dir, game) {
       mic.push(...thirdParty(sources(files(game), /\.[cm]?[jt]sx?$/i), scripts, short, note, results, wasm));
       // import() in the game's own files is already answered for by following its imports
       mic.push(...pageFiles(resolve(game), loads.filter((l) => l.how !== "import()"), note, results, wasm));
-      buildFiles(dirname(resolve(game)), resolve(game), note, results, wasm);
+      buildFiles(dirname(resolve(game)), resolve(game), note, results, wasm, list);
     }
     noteWebAssembly(wasm, note);
     if (needed.has("microphone")) mic.push("the shell's own code");
@@ -558,10 +575,10 @@ function cli() {
     if (i < 0) return undefined;
     return hasValue ? args.splice(i, 2)[1] ?? "" : (args.splice(i, 1), true);
   };
-  const game = take("--game", true), source = take("--source", true), report = take("--report", true), about = take("--describe", true), version = take("--version", true), sameCert = !!take("--same-cert", false);
+  const list = !!take("--list", false), game = take("--game", true), source = take("--source", true), report = take("--report", true), about = take("--describe", true), version = take("--version", true), sameCert = !!take("--same-cert", false);
   const dir = args[0]?.replace(/[\\/]+$/, "");
   if (!(source || report || about || dir) || version === "") {
-    console.error("usage: validate-package.mjs <download folder> [--same-cert] | --report renderer.json [--version v] | --source <shell folder> [--game web/src] | --describe <folder>");
+    console.error("usage: validate-package.mjs <download folder> [--same-cert] | --report renderer.json [--version v] | --source <shell folder> [--game web/src [--list]] | --describe <folder>");
     process.exit(2);
   }
   if (about) {
@@ -574,10 +591,11 @@ function cli() {
     process.exit(0);
   }
   const installed = JSON.parse(readFileSync(new URL("./installed.json", import.meta.url), "utf8"));
-  const results = source ? checkSource(source, game) : report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
+  const results = source ? checkSource(source, game, { list }) : report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
   for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${plain(r.name)}${r.note ? "  (" + plain(r.note) + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
   const bad = results.filter((r) => !r.ok).length;
-  const unread = results.filter((r) => r.warn && /^(unknown|third-party)/.test(r.name)).length;
+  // a grouped line stands for as many files as it counts
+  const unread = results.filter((r) => r.warn && /^(unknown|third-party)/.test(r.name)).reduce((sum, r) => sum + (r.count ?? 1), 0);
   console.log(`${results.length - bad}/${results.length} checks passed${unread ? `, ${unread} thing(s) NOT CHECKED (the notes above)` : ""}`);
   if (bad) console.log("Never send the Device Portal password or your player key.");
   process.exit(bad ? 1 : 0);

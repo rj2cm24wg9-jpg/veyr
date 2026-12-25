@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
+import { bindingDefaultsReason } from "./bindingDefaultsReason";
 import { bindingChangeLabel, bindingCustomMark, bindingIsCustom, bindingKeyTitle } from "./bindingsCustom";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
@@ -17,6 +18,7 @@ export function Bindings() {
     setCustom(next);
   };
   const noCustoms = Object.keys(custom).length === 0;
+  const defaultsReason = bindingDefaultsReason(noCustoms);
 
   return <details className="vm-bindings" onToggle={event => { if (!event.currentTarget.open) { setEditing(null); setMessage(""); } }}>
     <summary>Keyboard bindings</summary>
@@ -71,6 +73,7 @@ export function Bindings() {
     <button type="button" className="vm-mbtn small" disabled={noCustoms} aria-label={noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults"} onClick={() => {
       update({}); setEditing(null); setMessage("Default bindings restored.");
     }}>Reset to defaults</button>
+    {defaultsReason ? <p>{defaultsReason}</p> : null}
     <p role="status">{message}</p>
   </details>;
 }

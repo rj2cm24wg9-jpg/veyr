@@ -19,11 +19,15 @@ func save_to(path: String) -> bool:
 	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if not file:
 		return false
-	file.store_string(JSON.stringify({"version": 1, "holes": holes.keys()}))
+	var payload := JSON.stringify({"version": 1, "holes": holes.keys()})
+	var written := file.store_string(payload)
 	file.flush()
 	var ok := file.get_error() == OK
 	file.close()
-	return ok and DirAccess.rename_absolute(path + ".tmp", path) == OK
+	# Confirm the entire temporary payload before replacing the last good file.
+	if not written or not ok or FileAccess.get_file_as_string(path + ".tmp") != payload:
+		return false
+	return DirAccess.rename_absolute(path + ".tmp", path) == OK
 
 func restore(path: String) -> bool:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))

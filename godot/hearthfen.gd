@@ -4,7 +4,7 @@ extends Node3D
 const Display = preload("res://display_state.gd")
 var pause_reason := ""
 var last_label := ""
-const SAVE := "user://hearthfen_quarry_v1.json"
+var save_path := "user://hearthfen_quarry_v1.json"
 var quarry := preload("res://quarry.gd").new()
 var controls := preload("res://controls.gd").new()
 var player := CharacterBody3D.new()
@@ -45,8 +45,8 @@ func box(parent: Node, pos: Vector3, size: Vector3, color: Color) -> MeshInstanc
 func _ready():
 	Input.joy_connection_changed.connect(_pad_change)
 	controls.configure(0.22, false)
-	if FileAccess.file_exists(SAVE):
-		writable = quarry.restore(SAVE)
+	if FileAccess.file_exists(save_path):
+		writable = quarry.restore(save_path)
 		if not writable:
 			notice = "Unknown save format. Mining disabled."
 	var sun := DirectionalLight3D.new()
@@ -133,13 +133,15 @@ func update_camera():
 	camera.rotation.x = -pitch
 	camera.position = Vector3(0,1.52,0) + camera.basis.z * (0.0 if first else 3.6) + Vector3.RIGHT * (0.0 if first else 0.72)
 
-func persist():
-	if not writable or not quarry.save_to(SAVE):
-		notice = "Save unavailable. Check storage."
+func persist() -> bool:
+	if not writable or not quarry.save_to(save_path):
+		notice = "Save unavailable. Check storage and retry."
+		return false
 	elif OS.has_feature("web") and not OS.is_userfs_persistent():
 		notice = "Session only. Browser storage is unavailable."
 	else:
 		notice = "Quarry saved"
+	return true
 
 func _exit_tree():
 	chat.leave()
@@ -204,11 +206,18 @@ func _unhandled_input(event: InputEvent):
 		persist()
 	elif event.is_action_pressed("talk"):
 		notice = "Tanic: Cut stone ahead of you. Each block goes straight into your bag." if player.position.distance_to(tanic) < 2.6 else "Move closer to Tanic"
-	elif event.is_action_pressed("mine") and writable:
+	elif event.is_action_pressed("mine"):
+		if not writable:
+			notice = "Save could not be read. Mining disabled."
+			return
 		var target := player.position - player.basis.z * 1.45
-		if quarry.mine(floori(target.x),floori(target.z)):
-			rebuild()
-			persist()
+		var x := floori(target.x)
+		var z := floori(target.z)
+		if quarry.mine(x,z):
+			if persist():
+				rebuild()
+			else:
+				quarry.holes.erase(x + z * quarry.SIDE)
 		else:
 			notice = "No stone ahead"
 	elif event.is_action_pressed("attack") and swing <= 0 and not Input.is_action_pressed("block"):
@@ -227,7 +236,7 @@ func _physics_process(dt: float):
 	hud.text = "HEARTHFEN    •    %s    |    Stone %d    |    Hits %d    |    Deadzone %.2f\n%s    B dodge    Y bag    RT strike    LT guard    View camera    Menu pause\nD-pad ↑ swap A/X    ← → deadzone    ↓ save    |    WASD + arrows    E/F    J/Q    V\n%s" % [
 		"Paused" if paused else ("First person" if first else "Third person"), quarry.holes.size(),hits,controls.deadzone,
 		"X talk    A mine" if controls.swapped else "A talk    X mine",
-		"Bag • mat_stone × %d" % quarry.holes.size() if bag else notice]
+		"Bag • mat_stone × %d    |    %d blocks left\n%s" % [quarry.holes.size(), quarry.COUNT - quarry.holes.size(), notice] if bag else notice]
 	if paused:
 		hud.text = chat.panel() if chatting else "Paused    %s\nMenu / Esc resume    •    Y / I chat    •    X / F restore Low    •    View / V title" % pause_reason
 		return

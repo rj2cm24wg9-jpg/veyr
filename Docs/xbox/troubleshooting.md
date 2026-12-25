@@ -33,7 +33,10 @@ whole message first.
 | `0x80073CF6`, `0x80073CF9` | Registration or general failure | Restart the console, check free space, try again |
 | `0x800B0100` | Signature missing or broken | Download the files again |
 | `0x800B0109` | Signing certificate not trusted | Stop and report it. Add no certificate |
+| `0x800B0101` | Signing certificate expired | Stop and report it. A new package is needed. Do not change the console's clock |
 | `0x80080204` | Invalid manifest | A build fault: report it |
+
+0.1.6.0's signing certificate expires on **25 Dec 2029 12:40 UTC**. Do not try to install it after that.
 
 A public `.cer` is safe to hold, but do not add it anywhere to get past an error. A private key (`.pfx`, `.pvk`) is
 never needed to install.

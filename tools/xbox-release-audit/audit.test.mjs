@@ -12,7 +12,7 @@ import { difference, driveText, UPLOADS } from "./drive-text.mjs";
 const APP = "App_0.1.9.0_x64.msix", CER = "App_0.1.9.0_x64.cer";
 const bytes = { [APP]: "app", "Microsoft.Dep.appx": "dependency", [CER]: "certificate" };
 const hash = (s) => createHash("sha256").update(s).digest("hex");
-const recordText = `# Version info 0.1.9.0\n\n| Run result | success |\n\n| File | Bytes | SHA-256 |\n| --- | --- | --- |\n${Object.entries(bytes).map(([n, b]) => `| ${n} | ${b.length} | ${hash(b)} |`).join("\n")}\n`;
+const recordText = `# Version info 0.1.9.0\n\n| Run result | success |\n| Certificate expires | 1 Jan 2099 00:00 UTC |\n\n| File | Bytes | SHA-256 |\n| --- | --- | --- |\n${Object.entries(bytes).map(([n, b]) => `| ${n} | ${b.length} | ${hash(b)} |`).join("\n")}\n`;
 const RECORD = "Version info 0.1.9.0.txt";
 const mine = [{ role: "owner", type: "user", emailAddress: "owner@example.com" }];
 const files = () => new Map([...Object.entries(bytes), [RECORD, recordText]].map(([n, b]) => [n, Buffer.from(b)]));
@@ -169,7 +169,7 @@ test("a plain-text blank template is an allowed extra", () => {
 // two releases side by side: the dependency is the same in both, the package and certificate are not
 const release = (v) => {
   const rows = { [`App_${v}_x64.msix`]: `app ${v}`, "Microsoft.Dep.appx": "dependency", [`App_${v}_x64.cer`]: `cert ${v}` };
-  const text = `# Version info ${v}\n\n| Package version | ${v} |\n| Run result | success |\n\n${Object.entries(rows).map(([n, b]) => `| ${n} | ${b.length} | ${hash(b)} |`).join("\n")}\n`;
+  const text = `# Version info ${v}\n\n| Package version | ${v} |\n| Run result | success |\n| Certificate expires | 1 Jan 2099 00:00 UTC |\n\n${Object.entries(rows).map(([n, b]) => `| ${n} | ${b.length} | ${hash(b)} |`).join("\n")}\n`;
   const folder = () => new Map([...Object.entries(rows), [`Version info ${v}.txt`, text]].map(([n, b]) => [n, Buffer.from(b)]));
   const drive = (f = folder()) => ({ complete: true, folder: { permissions: mine }, files: [...f].map(([name, b]) => ({ name, size: String(b.length), permissions: mine })) });
   return { v, text, folder, drive };
@@ -303,4 +303,31 @@ test("the post-install failure table covers each case, the right files and a sec
   const listed = [...section.matchAll(/^- `([^`]+)`$/gm)].map((m) => m[1]).sort();
   const wanted = parseRecord(repo(`versions/${POST_INSTALL.match(/\d+(\.\d+){3}/)[0]}.md`)).files.map((f) => f.name).filter((n) => /\.(msix|appx)$/i.test(n)).sort();
   assert.deepEqual(listed, wanted);
+});
+
+test("an expired certificate fails, a near one is noted, and a missing date is never a pass", () => {
+  const at = (now, text = recordText) => audit({ recordText: text, now: new Date(now) }).results.filter((x) => /certificate (is|expires|expired)|expiry/.test(x.text)).map((x) => x.status);
+  const dated = recordText.replace("1 Jan 2099 00:00 UTC", "25 Dec 2029 12:40 UTC");
+  assert.deepEqual(at("2026-12-25T13:00:00Z", dated), ["pass"]);
+  assert.deepEqual(at("2029-10-01T00:00:00Z", dated), ["note"]);
+  assert.deepEqual(at("2029-12-25T12:39:00Z", dated), ["note"]);
+  assert.deepEqual(at("2029-12-25T12:40:00Z", dated), ["fail"]);
+  assert.deepEqual(at("2030-06-01T00:00:00Z", dated), ["fail"]);
+  for (const bad of ["", "three years"]) assert.deepEqual(at("2026-12-25T00:00:00Z", recordText.replace("1 Jan 2099 00:00 UTC", bad)), ["unknown"]);
+});
+
+test("the guides state the record's certificate expiry and warn against installing after it", () => {
+  const newest = readdirSync(new URL("../../Docs/xbox/versions/", import.meta.url))
+    .filter((n) => /^\d+(\.\d+){3}\.md$/.test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+  const { expires } = parseRecord(repo(`versions/${newest}`));
+  assert.ok(Date.parse(expires) > Date.parse("2026-12-25"), `unreadable expiry: ${expires}`);
+  const guides = ["README.md", "troubleshooting.md", "update-reinstall.md", `drive-upload/${POST_INSTALL}`, "drive-upload/0 - Start here.md"];
+  for (const file of guides) {
+    const text = repo(file).replace(/\s+/g, " ");
+    assert.ok(text.includes(`**${expires}**`), `${file} does not state the expiry`);
+    assert.match(text, /after that[^.]*(do not try to install|should be refused)|do not try to install it after/i, `${file} does not warn`);
+  }
+  // no other expiry date is written anywhere in them
+  for (const file of guides)
+    for (const date of repo(file).match(/\b\d{1,2} [A-Z][a-z]{2} 20[3-9]\d|\b\d{1,2} Dec 2029/g) ?? []) assert.ok(expires.startsWith(date), `${file}: ${date}`);
 });

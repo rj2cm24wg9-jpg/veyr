@@ -28,7 +28,8 @@ export function parseRecord(raw) {
   const stated = /^\| (?:Package version|Version \([^|]*\)) \| *([^|]*?) *\|\s*$/m.exec(text)?.[1];
   if (stated && stated !== version) throw new Error(`the heading says ${version} but the version row says ${stated}`);
   const runResult = /^\| Run result[^|]*\| ([^|]*?) *\|\s*$/m.exec(text)?.[1];
-  return { version, files, thumbprint, runResult };
+  const expires = /^\| Certificate expires \| *([^|]*?) *\|\s*$/m.exec(text)?.[1];
+  return { version, files, thumbprint, runResult, expires };
 }
 
 const ownerOnly = (permissions, owner) =>
@@ -58,7 +59,7 @@ export function templateGaps(repoTemplate, driveText) {
 }
 
 /** results: [{ status: "pass" | "note" | "fail" | "unknown", text, action }] */
-export function audit({ recordText: rawRecord, files, listing, owner, template, others = [] }) {
+export function audit({ recordText: rawRecord, files, listing, owner, template, others = [], now = new Date() }) {
   const recordText = lf(rawRecord);
   const record = parseRecord(recordText);
   const results = [];
@@ -78,6 +79,14 @@ export function audit({ recordText: rawRecord, files, listing, owner, template, 
 
   if (record.runResult === undefined) add("unknown", "The record does not say whether the build run succeeded.", "Fill in its Run result row.");
   else if (!/^(success|green)\b/i.test(record.runResult)) add("fail", `The record's run result is "${record.runResult}", not success.`, "Do not install a package from a run that did not succeed.");
+
+  // the build signs without a timestamp, so the package can only be installed while its certificate is in date
+  const expires = Date.parse(record.expires ?? "");
+  const days = Math.floor((expires - now) / 86400000);
+  if (Number.isNaN(expires)) add("unknown", "The record does not give a readable certificate expiry date.", "Fill in its Certificate expires row, such as 25 Dec 2029 12:40 UTC.");
+  else if (expires <= now) add("fail", `The signing certificate expired on ${record.expires}.`, "Do not install this package. A new build with a higher version is needed.");
+  else if (days < 90) add("note", `The signing certificate expires on ${record.expires}, in ${days} days.`, "Plan a new build before then.");
+  else add("pass", `The signing certificate is in date until ${record.expires}.`);
 
   if (!files) {
     add("unknown", "File contents were not checked (no downloaded folder given).", "Download the folder and run again with --files.");

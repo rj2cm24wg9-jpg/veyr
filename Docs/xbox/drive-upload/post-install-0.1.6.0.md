@@ -55,7 +55,7 @@ Developer Mode. Error codes are Microsoft's meanings for Windows; none has been 
 
 | Case | What you see | Capture | Safe step | Then |
 | --- | --- | --- | --- | --- |
-| Certificate trust | `0x800B0109`, or words like "root certificate" or "publisher not trusted" | The whole message and code; the files you chose | Stop. Add nothing. Compare the files with section 5 by running the release audit | Section 3, point 3 |
+| Certificate trust | `0x800B0109` or `0x800B0101` (expired, after 25 Dec 2029), or words like "root certificate" or "publisher not trusted" | The whole message and code; the files you chose | Stop. Add nothing. Compare the files with section 5 by running the release audit | Section 3, point 3 |
 | Wrong file set | `0x80073CF3`, "dependency" or "framework"; a `.zip` or " (1)" in a name; the `.cer` chosen as a file | The message; the list of files you chose | Choose the six files below, unchanged, in one Add, and try once | Section 1 |
 | Version already installed | `0x80073CFB`, or `0x80073D06` for a higher one | The message and code; My games & apps with the version | Do not add again. If it shows 0.1.6.0, start that copy. If it shows another, stop | Section 1 |
 | Portal unreachable | Safari cannot open the page, times out, or sign-in fails | Safari's message; Dev Home showing Remote Access (crop the address) | Check the iPhone is on the same Wi-Fi, not mobile data; type `https://` and the address Dev Home shows now; say if a VPN or Private Relay is on | Section 2, once it installs |
@@ -74,6 +74,7 @@ The six files to choose: the app, then five dependencies.
 ## 5. What this package is, for comparison
 
 Run 51785871867, artifact zip SHA-256 `1ba1f0f6ab1eea4febfe4bb42e09614fd7451c1bf1dd5462eff723ebd8f2763c`.
+Certificate expires **25 Dec 2029 12:40 UTC**. After that date do not try to install or reinstall this package.
 Certificate SHA-1 thumbprint `EE:61:9C:50:BF:14:26:12:CF:1F:88:D6:87:4D:3C:BD:E9:EF:C6:50`.
 
 | File | Bytes | SHA-256 |

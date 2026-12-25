@@ -50,6 +50,12 @@ openssl x509 -inform der -in ship/*.cer -noout -fingerprint -sha1 -subject -endd
 3. Change no sharing settings.
 4. Run the release audit (`release-audit.md`) against the new version record. It must end **PASS**.
 
+## Certificate expiry
+
+0.1.6.0's signing certificate expires on 25 Dec 2029 12:40 UTC (`versions/0.1.6.0.md`; the workflow makes it for three
+years and sets no timestamp server). The release audit fails a record whose certificate has expired and notes one with
+under 90 days left.
+
 ## Moving to a new version
 
 In this order. The tests fail from step 1 until step 3 is done.

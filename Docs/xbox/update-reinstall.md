@@ -16,6 +16,9 @@ Only needed when the Xbox shell or controller bridge changes. For the first inst
 
 ### The signing certificate
 
+0.1.6.0's certificate expires on **25 Dec 2029 12:40 UTC**. After that, installing or reinstalling it should be refused, so do not
+uninstall a copy you want to keep.
+
 Each build is signed with a new certificate under the same publisher name, `CN=Veyrmarch`. 0.1.6.0's thumbprint is
 `EE:61:9C:50:BF:14:26:12:CF:1F:88:D6:87:4D:3C:BD:E9:EF:C6:50`. The build notes expect an update to install over it
 and keep saves; a planning review warns it may fail. **Neither has been tried on a console.** If an update is refused,

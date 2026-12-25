@@ -60,6 +60,13 @@
 @media (orientation: portrait) and (min-width: 601px) {
   #root .vm-captions { bottom: calc(240px + var(--sab)); width: calc(100vw - 140px); }
 }
+/* while building, at a desk and on a tablet: low down and beside the panel, under the aim and the messages */
+@media (pointer: fine) {
+  #root:where(:has(.vm-builder)) .vm-captions { bottom: 40px; width: clamp(300px, 100vw - 690px, 1000px); }
+}
+@media (pointer: coarse) and (min-width: 601px) and (min-height: 461px) {
+  #root:where(:has(.vm-builder)) .vm-captions { left: calc(50vw + 188px); bottom: calc(90px + var(--sab)); width: calc(100vw - 400px); }
+}
 
 /* phones: with a message up there is room for one line: the boss's, or else the newest */
 @media (orientation: landscape) and (max-height: 460px) and (pointer: coarse), (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
@@ -99,6 +106,7 @@
 /* the smaller phones, sideways: one line at a time, beside the plaque, and no large type under a message */
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
   #root .vm-captions { top: calc(98px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar)) / 2); width: calc(100vw - 392px - var(--sal) - var(--sar)); }
+  #root:where(:has(.vm-boss)) .vm-captions { --most: 18px; top: calc(110px + var(--sat)); }
   #root:where(:has(.vm-guard-read):not(:has(.vm-boss))) .vm-captions { top: calc(74px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar) + 54px) / 2); width: calc(100vw - 446px - var(--sal) - var(--sar)); }
   #root:where(:has(.vm-toast)) .vm-captions { --most: 17px; top: calc(172px + var(--sat)); left: calc((100vw + var(--sal) - var(--sar) - 40px) / 2); width: calc(100vw - 456px - var(--sal) - var(--sar)); }
   #root:has(.is-talking) :is(.vm-tracker, .vm-loop-body) > span { visibility: hidden; }

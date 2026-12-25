@@ -79,6 +79,9 @@ async function main() {
     await shot("chat");
     await tap(8, "Paused");
     await tap(1, "First person • Stone 1");
+    await tap(1, "Paused");
+    await tap(2, "Enter the quarry • Low");
+    await tap(4, "Third person • Stone 1");
     await page.reload();
     await start();
     await tap(4, "Third person • Stone 1");

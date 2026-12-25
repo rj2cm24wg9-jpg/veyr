@@ -37,3 +37,9 @@ In another terminal from godot/ run
 Set CHROMIUM_PATH for system Chromium or PLAYWRIGHT for a separate absolute module path. The smoke test opens an isolated local browser profile. It uses simulated Windows button flags and checks the canvas accessible name after each transition. It allows multiple animation frames for each input. This tests routing, not very short taps or real hardware latency.
 
 In play, losing the last pad or application focus pauses the slice. Reconnect does not resume. While paused, physical X (keyboard F) restores Low without leaving the world. Menu resumes. Browser storage is origin-specific. Do not switch hosts or ports when checking persistence.
+
+## Save and return
+
+Menu then View (keyboard Esc then V) unloads the quarry and returns to the 2D Low menu. Enter again to reload the same local quarry. Y opens the bag with stone and remaining blocks. A failed local write leaves the cell, collision and inventory unchanged. Check storage and retry mining. A session-only warning means the browser cannot guarantee persistence. A successful local write is not confirmation of an asynchronous IndexedDB flush.
+
+Run the isolated save failure and recovery checks with `godot --headless --script res://loop_tests.gd`. They use temporary save paths and never modify the player's quarry.

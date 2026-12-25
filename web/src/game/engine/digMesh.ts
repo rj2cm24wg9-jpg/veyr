@@ -457,7 +457,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
         crystals(out.gem, m, q.map((n) => out.rock.position.slice(n * 3, n * 3 + 3)), [da * s, db * s, dc * s], lit, (n) => hash3(oi * 3 + da, oj * 3 + db, ol * 3 + dc, (up ? 200 : 600) + n));
         continue;
       }
-      out.ore.push({ x: oi + 0.5 + da * s * 0.46, y: oj + 0.5 + db * s * 0.46, z: ol + 0.5 + dc * s * 0.46, nx: da * s, ny: db * s, nz: dc * s,
+      out.ore.push({ x: oi + 0.5 + da * s * 0.44, y: oj + 0.5 + db * s * 0.44, z: ol + 0.5 + dc * s * 0.44, nx: da * s, ny: db * s, nz: dc * s,
         matter: m, light: Math.max(lit[0], lit[1]), key: hash3(oi * 3 + da, oj * 3 + db, ol * 3 + dc, up ? 97 : 98) });
     }
   }
@@ -844,9 +844,25 @@ export function sightFrom(f: DigField, eye: { x: number; y: number; z: number },
 /** A lump of ore knocked out of the rock: it tumbles, lies a moment, and is gathered in. */
 type Loose = { from: string; at: THREE.Vector3; way: THREE.Vector3; axis: THREE.Vector3; turn: number; spin: number; age: number; rest: number; size: number; color: number; /** not taken up: it goes where it lies */ stays?: boolean };
 const SPOT = new THREE.Vector3(), SIZE = new THREE.Vector3(), POSE = new THREE.Matrix4(), TURN = new THREE.Quaternion(), TINT = new THREE.Color();
+/** Ore still in the ground is duller than what a pick has just laid open: rock clings to it, to some pieces more than to others. */
+const CRUST = new THREE.Color(0x6a6157), raw = (m: Matter, crust: number, key: number) => TINT.set(MATTER[m].color).lerp(CRUST, key < 0.35 ? crust + 0.4 : crust);
 /** How many pieces of loose ore lie together in the grass. */
 const STREWN = 6;
 const LUMPS = 5, MOST_LOOSE = 30, GATHER = 0.34;
+
+/** Pieces of ore are broken rock with the metal running through it in streaks, which far off melt into one dull tone. */
+function lumpMaterial() {
+  const mat = new THREE.MeshLambertMaterial();
+  mat.name = "dug-ore";
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLump;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLump = position * 26.0;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLump;").replace("#include <color_fragment>", `#include <color_fragment>
+      float run = sin(vLump.x + 1.9 * sin(vLump.y * 0.8 + 0.6) + 1.4 * sin(vLump.z * 0.9)) + 0.35 * sin(vLump.z * 3.1 + vLump.y * 2.3), wide = fwidth(run);
+      vec3 host = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))), 0.8) * vec3(0.5, 0.44, 0.4);
+      diffuseColor.rgb = mix(host, diffuseColor.rgb, mix(smoothstep(-0.15 - wide, 0.15 + wide, run), 0.5, smoothstep(0.8, 2.5, wide)));`);
+  };
+  return mat;
+}
 
 type Slot = { at: Piece; rock?: THREE.Mesh; lawn?: THREE.Mesh; built?: Pick<Built, "ore" | "bare">; changed: boolean;
   /** How much of the rock there is to draw for someone up on the grass: stone in the dark is for those below. */
@@ -869,7 +885,7 @@ export class DigView {
   private hidden = new Set<string>();
   private lumps: THREE.InstancedMesh | null = null;
   private lumpsStale = false;
-  private readonly lumpMaterial = new THREE.MeshLambertMaterial({ vertexColors: false });
+  private readonly lumpMaterial = lumpMaterial();
   private loose: Loose[] = [];
   private looseMesh: THREE.InstancedMesh | null = null;
   private clock = 0;
@@ -1231,8 +1247,8 @@ export class DigView {
     const all: (Built["ore"][number] & { size?: number })[] = [...this.slots.values()].flatMap((s) => s.built?.ore ?? []);
     // the largest piece in the middle, the rest strewn round it
     for (const { ore, at: [i, , l] } of this.signs) for (let n = 0; n < STREWN; n++) {
-      const h = (k: number) => hash3(i, n * 9 + k, l, 321), a = n * 2.4 + h(0), out = n ? 0.3 + n * 0.17 * (0.7 + 0.6 * h(1)) : 0, u = i + 0.5 + Math.cos(a) * out, v = l + 0.5 + Math.sin(a) * out, size = (n ? 1.25 - n * 0.12 : 2.1) * (0.85 + 0.3 * h(2));
-      all.push({ x: u, y: this.field.height(u, v) - 0.02 * size, z: v, nx: h(3) - 0.5, ny: 1.1, nz: h(4) - 0.5, matter: ore, light: 1, key: h(5), size });
+      const h = (k: number) => hash3(i, n * 9 + k, l, 321), a = n * 2.4 + h(0), out = n ? 0.3 + n * 0.17 * (0.7 + 0.6 * h(1)) : 0, u = i + 0.5 + Math.cos(a) * out, v = l + 0.5 + Math.sin(a) * out, size = (n ? 1.15 - n * 0.11 : 1.7) * (0.85 + 0.3 * h(2));
+      all.push({ x: u, y: this.field.height(u, v) - 0.02 * size, z: v, nx: h(3) - 0.5, ny: 1.1, nz: h(4) - 0.5, matter: ore, light: 0.5, key: h(5), size });
     }
     if (!all.length) { if (this.lumps) this.lumps.count = 0; return; }
     if (!this.lumps) {
@@ -1242,7 +1258,7 @@ export class DigView {
       this.group.add(this.lumps);
     }
     all.sort((a, b) => (a.x - x) ** 2 + (a.y - y) ** 2 + (a.z - z) ** 2 - ((b.x - x) ** 2 + (b.y - y) ** 2 + (b.z - z) ** 2));
-    const o = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), spin = new THREE.Quaternion(), col = new THREE.Color();
+    const o = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), spin = new THREE.Quaternion();
     const count = Math.min(all.length, this.opts.maxLumps);
     for (let k = 0; k < count; k++) {
       const e = all[k];
@@ -1252,7 +1268,7 @@ export class DigView {
       o.scale.setScalar(e.size ?? 0.85 + e.key * 0.4);
       o.updateMatrix();
       this.lumps.setMatrixAt(k, o.matrix);
-      this.lumps.setColorAt(k, col.set(MATTER[e.matter].color).multiplyScalar(0.45 + 0.75 * e.light));
+      this.lumps.setColorAt(k, raw(e.matter, e.size ? 0.4 : 0.15, e.key).multiplyScalar(0.45 + 0.75 * e.light));
     }
     this.lumps.count = count;
     this.lumps.instanceMatrix.needsUpdate = true;

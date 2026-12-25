@@ -33,8 +33,10 @@ const VERGE = 0.5;
 /** A level is let go by whoever climbs or falls this far from it. */
 const LEVEL_FAR = 6;
 const ease = (v: number, from: number, to: number) => THREE.MathUtils.smoothstep(v, from, to);
-/** The light along the edges of the block in hand: how far in over each side, and how strong there. A clear line that melts into the ground. */
-const GLOW = [[0, 0.6], [0.02, 0.5], [0.03, 0.09], [0.15, 0]] as const, ROUND = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
+/** The light round an open side of the block in hand: a line as fine near by as far off, and a breath of light inside it. */
+const EDGE = `#include <color_fragment>
+  vec2 px = fwidth(vUv) + 1e-5, inward = min(vUv, 1. - vUv), off = (inward - max(px * 1.5, vec2(.01))) / px;
+  diffuseColor.a = max(.6 * clamp(.5 - min(off.x, off.y), 0., 1.), .045 * pow(max(0., 1. - min(inward.x, inward.y) / .1), 2.));`;
 /** What breaks rock of each hardness, by the names players know: short, for the button on a phone. */
 const NEEDS: Record<number, string> = { 1: "a Stone Pick", 2: "a Stone Pick", 3: "a Copper Pick", 4: "an Iron Pick" };
 const PALE = new THREE.Color(0xffe6c0);
@@ -232,18 +234,16 @@ export class Digging {
     host.root.add(this.view.group);
     // both lie on the ground just as it is drawn, so rock never hides them, and whoever stands before them does
     const laid = { transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
-    const edge: number[] = [], strength: number[] = [];
-    for (let k = 0; k < 6; k++) GLOW.forEach(([, a], r) => ROUND.forEach((_, c) => {
-      strength.push(1, 1, 1, a);
-      if (!r) return;
-      const q = (k * GLOW.length + r) * 4 + c, next = q - c + (c + 1) % 4;
-      edge.push(q - 4, next - 4, q, q, next - 4, next);
-    }));
-    this.outline = new THREE.Mesh(new THREE.BufferGeometry().setIndex(edge).setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(strength.length / 4 * 3), 3))
-      .setAttribute("color", new THREE.Float32BufferAttribute(strength, 4)), new THREE.MeshBasicMaterial({ ...laid, vertexColors: true, fog: false }));
+    // one flat patch of ground for each of `sides` sides, its corners in the order that sidesOf tells them
+    const patch = (sides: number) => {
+      const of = (corners: readonly number[]) => Array.from({ length: sides }, (_, k) => corners.map((c) => c + k * 4)).flat(), uv = Array.from({ length: sides }, () => [0, 0, 1, 0, 0, 1, 1, 1]).flat();
+      return new THREE.BufferGeometry().setIndex(of([0, 1, 2, 2, 1, 3])).setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(sides * 12), 3)).setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    };
+    this.outline = new THREE.Mesh(patch(6), new THREE.MeshBasicMaterial({ ...laid, fog: false }));
+    this.outline.material.defines = { USE_UV: "" };
+    this.outline.material.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", EDGE); };
     this.outline.renderOrder = 5;
-    this.crack = new THREE.Mesh(new THREE.BufferGeometry().setIndex([0, 1, 2, 2, 1, 3]).setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(12), 3))
-      .setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2)), new THREE.MeshBasicMaterial(laid));
+    this.crack = new THREE.Mesh(patch(1), new THREE.MeshBasicMaterial(laid));
     // seen only from below ground, past the last piece of rock that has been drawn: the dark, never the sky
     this.dark = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0, -80), new THREE.Vector2(30, -80), new THREE.Vector2(30, 0)], 20), new THREE.MeshBasicMaterial({ color: 0x08060d, side: THREE.DoubleSide, fog: false }));
     this.ghost = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.98, 0.98), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, depthWrite: false, fog: false }));
@@ -717,17 +717,9 @@ export class Digging {
     if (key === this.lit) return;
     this.lit = key;
     const sides = sidesOf(this.field, a.cell), glow = this.outline.geometry.getAttribute("position"), cracks = this.crack.geometry.getAttribute("position"), { n } = this.face(a);
-    let v = 0;
-    for (const { at: [o, p, q, far] } of sides) {
-      // a side is two flat triangles, and each strip of light keeps to one of them
-      const put = (x: number, y: number) => {
-        const [r, c, d, s, t] = x + y <= 1 ? [o, p, q, x, y] : [far, q, p, 1 - x, 1 - y];
-        glow.setXYZ(v++, r[0] + (c[0] - r[0]) * s + (d[0] - r[0]) * t, r[1] + (c[1] - r[1]) * s + (d[1] - r[1]) * t, r[2] + (c[2] - r[2]) * s + (d[2] - r[2]) * t);
-      };
-      for (const [into] of GLOW) for (const [x, y] of ROUND) put(x ? 1 - into : into, y ? 1 - into : into);
-    }
+    sides.forEach(({ at }, k) => at.forEach((c, m) => glow.setXYZ(k * 4 + m, ...c)));
     (sides.find(({ n: way }) => way.every((d, k) => d === n[k])) ?? sides[0])?.at.forEach((c, k) => cracks.setXYZ(k, ...c));
-    this.outline.geometry.setDrawRange(0, sides.length * (GLOW.length - 1) * 24);
+    this.outline.geometry.setDrawRange(0, sides.length * 6);
     glow.needsUpdate = cracks.needsUpdate = true;
   }
   hud(p: Body, tool: boolean): DigHud | null {

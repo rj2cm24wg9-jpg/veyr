@@ -1,10 +1,10 @@
-class_name Player
+class_name Hero
 extends CharacterBody3D
 ## The hero: first and third person, stick or mouse look, melee, block and parry, dodge, target lock and digging.
+## `heading` is the way it looks: 0 is north (+Z), and it grows toward +X. The body, a Node3D that faces +Z, turns with it.
 
 signal mined(result: Dictionary, where: Vector3)
 signal hurt(amount: int, how: String)
-signal said(text: String)
 signal died
 
 const GRAVITY := 22.0
@@ -23,8 +23,6 @@ const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit i
 @onready var camera: Camera3D = $Yaw/Arm/Camera
 @onready var body: Node3D = $Body
 
-var bag := Inventory.new()
-var progress := Progress.new()
 var site: DigSite
 var hp := 100.0
 var stamina := 100.0
@@ -34,6 +32,7 @@ var blocking := false
 var block_time := 0.0
 var lock_on: Foe
 var home := Vector3.ZERO
+var heading := 0.0
 
 var _pitch := -0.18
 var _swing := 0.0
@@ -42,19 +41,23 @@ var _dodge := 0.0
 var _dodge_dir := Vector3.ZERO
 var _tired := 0.0
 var _held_item: Node3D
+var _held_id := "?"
 var _hand: Node3D
 
 
 func _ready() -> void:
 	floor_block_on_wall = false
+	var shapes := Node3D.new()
+	shapes.rotation.y = PI # the greybox body faces -Z; everything in the world faces +Z
+	body.add_child(shapes)
 	arm.add_excluded_object(get_rid())
-	Kit.put(body, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
-	Kit.put(body, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
-	Kit.put(body, Kit.tube(0.2, 0.46, 1.15, 9), Vector3(0, 0.9, 0.12), Color("5a3438"))
+	Kit.put(shapes, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
+	Kit.put(shapes, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
+	Kit.put(shapes, Kit.tube(0.2, 0.46, 1.15, 9), Vector3(0, 0.9, 0.12), Color("5a3438"))
 	for s: float in [-0.14, 0.14]:
-		Kit.put(body, Kit.box(Vector3(0.17, 0.55, 0.22)), Vector3(s, 0.27, 0), Kit.SOOT)
-	Kit.put(body, Kit.ball(0.18), Vector3(0, 1.58, 0), Color("c99a78"))
-	Kit.put(body, Kit.tube(0.05, 0.27, 0.42, 9), Vector3(0, 1.72, 0.05), Color("5a3438"))
+		Kit.put(shapes, Kit.box(Vector3(0.17, 0.55, 0.22)), Vector3(s, 0.27, 0), Kit.SOOT)
+	Kit.put(shapes, Kit.ball(0.18), Vector3(0, 1.58, 0), Color("c99a78"))
+	Kit.put(shapes, Kit.tube(0.05, 0.27, 0.42, 9), Vector3(0, 1.72, 0.05), Color("5a3438"))
 	# a lantern at the belt, for the dark of a tunnel
 	var glow := OmniLight3D.new()
 	glow.light_color = Kit.AMBER
@@ -64,22 +67,30 @@ func _ready() -> void:
 	add_child(glow)
 	_hand = Node3D.new()
 	_hand.position = Vector3(0.36, 1.1, -0.12)
-	body.add_child(_hand)
-	bag.changed.connect(_show_held)
+	shapes.add_child(_hand)
+	Events.view_changed.connect(func(_what: String) -> void: _show_held())
 	Pad.action.connect(_on_action)
+	set_first_person(false)
 
 
 func give_starter() -> void:
+	var kit: Dictionary = {}
 	for s: Array in GameData.starter_items:
-		bag.add(s[0], int(s[1]))
+		kit[s[0]] = int(s[1])
+	Game.ask("gather", {"drops": kit})
 	for id: String in ["arm_stump_shield", "wpn_stone_knife"]:
-		for i in bag.stacks.size():
-			if bag.stacks[i].def == id:
-				bag.equip(i)
+		equip_def(id)
+
+
+func equip_def(id: String) -> void:
+	for s: Dictionary in Game.items():
+		if s.def == id:
+			Game.ask("equip", {"uid": s.uid})
+			return
 
 
 func forward() -> Vector3:
-	return Vector3.FORWARD.rotated(Vector3.UP, yaw.rotation.y)
+	return Vector3(sin(heading), 0, cos(heading))
 
 
 func aim() -> Vector3:
@@ -87,7 +98,7 @@ func aim() -> Vector3:
 
 
 func holding_pick() -> bool:
-	return bag.equipped("main").get("family", "") == "pick"
+	return Game.equipped("main").get("family", "") == "pick"
 
 
 func set_first_person(on: bool) -> void:
@@ -97,21 +108,25 @@ func set_first_person(on: bool) -> void:
 	body.visible = not on
 
 
+## Turns the view: `turn` to the left, `tilt` upward, radians.
 func look(turn: float, tilt: float) -> void:
-	yaw.rotation.y = wrapf(yaw.rotation.y + turn, -PI, PI)
+	heading = wrapf(heading + turn, -PI, PI)
+	yaw.rotation.y = heading + PI # a camera looks down its own -Z
 	_pitch = clampf(_pitch + tilt, -1.35, 1.2)
 	arm.rotation.x = _pitch
 
 
 func face(dir: Vector3) -> void:
-	yaw.rotation.y = atan2(-dir.x, -dir.z)
+	heading = atan2(dir.x, dir.z)
+	look(0, 0)
 
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not controls:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		look(-e.relative.x * MOUSE, -e.relative.y * MOUSE)
+		var k := MOUSE * Settings.num("mouse") / 100.0
+		look(-e.relative.x * k, -e.relative.y * k)
 	elif e is InputEventMouseButton:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			if e.pressed:
@@ -137,14 +152,13 @@ func _on_action(a: String, down: bool) -> void:
 
 func _physics_process(dt: float) -> void:
 	var live := controls and hp > 0.0
-	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if live else Vector2.ZERO
+	var stick := Pad.move() if live else Vector2.ZERO
 	if live:
-		var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-		var slow := 0.6 if blocking else 1.0
-		look(-turn.x * LOOK_SPEED * slow * dt, -turn.y * LOOK_SPEED * 0.75 * slow * dt)
+		var turn := Pad.look(blocking)
+		look(-turn.x * LOOK_SPEED * dt, turn.y * LOOK_SPEED * 0.62 * dt)
 	_hold_lock(dt)
 	_guard(live and Pad.held("block"), dt)
-	var want := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y)
+	var want := from_stick(stick)
 	var running := live and Pad.held("sprint") and stick.length() > 0.3 and stamina > 0.0 and not blocking
 	var speed := GameData.sprint_speed if running else GameData.walk_speed
 	if blocking or _swing > 0.0:
@@ -153,7 +167,7 @@ func _physics_process(dt: float) -> void:
 	if running:
 		_spend(7.0 * dt, 0.3)
 	elif _tired <= 0.0:
-		stamina = minf(progress.max_stamina(), stamina + (10.0 if blocking else 32.0) * dt)
+		stamina = minf(max_stamina(), stamina + (10.0 if blocking else 32.0) * dt)
 	var flat := want * speed
 	if _dodge > 0.0:
 		_dodge -= dt
@@ -170,7 +184,7 @@ func _physics_process(dt: float) -> void:
 	_attack(live, dt)
 	var way := want if lock_on == null and _swing <= 0.0 and not blocking else forward()
 	if way.length() > 0.1:
-		body.rotation.y = lerp_angle(body.rotation.y, atan2(-way.x, -way.z), 1.0 - exp(-14.0 * dt))
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(way.x, way.z), 1.0 - exp(-14.0 * dt))
 	_hand.rotation.x = -1.9 * sin(PI * clampf(_swing / SWING_TIME, 0.0, 1.0))
 
 
@@ -193,11 +207,24 @@ func _guard(on: bool, dt: float) -> void:
 func dodge() -> bool:
 	if _dodge > 0.0 or stamina < DODGE_COST:
 		return false
-	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	_dodge_dir = Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y).normalized() if stick.length() > 0.2 else -forward()
+	var stick := Pad.move()
+	_dodge_dir = from_stick(stick).normalized() if stick.length() > 0.2 else -forward()
 	_dodge = DODGE_TIME
 	_spend(DODGE_COST, 0.6)
 	return true
+
+
+## A lean of the stick (x right, y forward) as a way in the world, seen from the camera.
+func from_stick(v: Vector2) -> Vector3:
+	return forward() * v.y + Vector3(-cos(heading), 0, sin(heading)) * v.x
+
+
+func max_hp() -> float:
+	return float(Game.view.get("max_hp", 100))
+
+
+func max_stamina() -> float:
+	return float(Game.view.get("max_stamina", 100))
 
 
 func dodging() -> bool:
@@ -226,9 +253,9 @@ func strike() -> void:
 			mine(hit.position, hit.normal)
 			return
 	var w := _weapon()
-	for f: Foe in get_tree().get_nodes_in_group("foes"):
+	for f: Foe in Game.foes.duplicate():
 		if f.alive() and CombatRules.in_arc(global_position, forward(), f.global_position, float(w.range) + f.radius + 0.35, 0.95):
-			f.take_hit(CombatRules.strike(w.damage, false, progress.power()), global_position)
+			f.take_hit(CombatRules.strike(w.damage, false, Game.power()), global_position)
 
 
 func rock_ahead() -> Dictionary:
@@ -251,13 +278,14 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 	var r := site.dig_at(at, DIG_RADIUS, tier)
 	# softer rock at the edge of the bite may still give, so it is what was aimed at that decides
 	if DigField.bite(mat, tier) <= 0.0:
-		said.emit("The rock here goes no deeper." if mat == DigField.BEDROCK else "Your pick skates off the %s. It wants a better one." % DigField.ORE[mat])
-	var full := false
-	for id: String in r.drops:
-		full = bag.add(id, r.drops[id]) < int(r.drops[id]) or full
-	if full:
-		said.emit("Your pack is full.")
+		Game.say("The rock here goes no deeper." if mat == DigField.BEDROCK else "Your pick skates off the %s. It wants a better one." % DigField.ORE[mat])
+	if not r.drops.is_empty():
+		var got: Dictionary = Game.realm.ask(Game.member, "gather", {"drops": r.drops})
+		Game.refresh("bag")
+		if not got.get("left", {}).is_empty():
+			Game.say("Your pack is full.")
 	mined.emit(r, where)
+	Events.mined.emit(r, where)
 	return r
 
 
@@ -268,8 +296,9 @@ func take_hit(damage: int, from: Vector3) -> String:
 	var facing := CombatRules.in_arc(global_position, forward(), from, 99.0, 1.3)
 	if blocking and facing and block_time <= CombatRules.PARRY_WINDOW:
 		hurt.emit(0, "parry")
+		Events.hero_struck.emit(0, "parry", from)
 		return "parry"
-	var shield := not bag.equipped("off").is_empty()
+	var shield := not Game.equipped("off").is_empty()
 	var held_off := blocking and facing and stamina > 0.0
 	var n := CombatRules.strike(damage, false, 1.0, held_off, shield, _defence())
 	if held_off:
@@ -277,41 +306,57 @@ func take_hit(damage: int, from: Vector3) -> String:
 	hp = maxf(0.0, hp - n)
 	var how := "block" if held_off else "hit"
 	hurt.emit(n, how)
+	Events.hero_struck.emit(n, how, from)
 	if hp <= 0.0:
 		lock_on = null
 		died.emit()
 	return how
 
 
+## The next main-hand item after the one held: a weapon if a pick is held, else a pick.
 func swap() -> void:
-	var i := bag.next_main(not holding_pick())
-	if i >= 0:
-		bag.equip(i)
+	_next_main(1, func(d: Dictionary) -> bool: return (d.family == "pick") != holding_pick(), Game.items().size())
 
 
 func step_hotbar(way: int) -> void:
-	var n := mini(Inventory.HOTBAR, bag.stacks.size())
+	_next_main(way, func(_d: Dictionary) -> bool: return true, mini(Inventory.HOTBAR, Game.items().size()))
+
+
+func _next_main(way: int, want: Callable, n: int) -> void:
+	var all := Game.items()
 	var at := 0
 	for i in n:
-		if bag.stacks[i].equipped and GameData.item(bag.stacks[i].def).slot == "main":
+		if all[i].equipped and GameData.item(all[i].def).get("slot", "") == "main":
 			at = i
 	for k in range(1, n + 1):
 		var i := posmod(at + way * k, n)
-		if GameData.item(bag.stacks[i].def).get("slot", "") == "main":
-			bag.equip(i)
+		var d := GameData.item(all[i].def)
+		if d.get("slot", "") == "main" and not all[i].equipped and want.call(d):
+			Game.ask("equip", {"uid": all[i].uid})
 			return
 
 
 func heal() -> bool:
-	if hp >= progress.max_hp():
+	if hp >= max_hp():
 		return false
-	for s in bag.stacks:
+	for s: Dictionary in Game.items():
 		var d := GameData.item(s.def)
 		if d.get("kind", "") == "consumable" and d.heal > 0:
-			hp = minf(progress.max_hp(), hp + d.heal)
-			return bag.take(s.def, 1)
-	said.emit("Nothing to heal with.")
+			return use(s.uid)
+	Game.say("Nothing to heal with.")
 	return false
+
+
+## Eats, drinks or binds one of a stack.
+func use(uid: String) -> bool:
+	Game.realm.ask(Game.member, "save_health", {"hp": hp})
+	var r: Dictionary = Game.realm.ask(Game.member, "use", {"uid": uid})
+	if r.has("error"):
+		Game.say(r.error)
+		return false
+	hp = float(r.get("hp", hp))
+	Game.refresh("bag")
+	return true
 
 
 func toggle_lock() -> void:
@@ -319,7 +364,7 @@ func toggle_lock() -> void:
 		lock_on = null
 		return
 	var best := 16.0
-	for f: Foe in get_tree().get_nodes_in_group("foes"):
+	for f: Foe in Game.foes:
 		var far := f.global_position.distance_to(global_position)
 		if f.alive() and far < best and CombatRules.in_arc(global_position, forward(), f.global_position, 16.0, 0.9):
 			best = far
@@ -333,25 +378,26 @@ func _hold_lock(dt: float) -> void:
 		lock_on = null
 		return
 	var to := lock_on.global_position - global_position
-	yaw.rotation.y = lerp_angle(yaw.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-10.0 * dt))
+	heading = lerp_angle(heading, atan2(to.x, to.z), 1.0 - exp(-10.0 * dt))
+	look(0, 0)
 
 
 func revive() -> void:
-	hp = progress.max_hp()
-	stamina = progress.max_stamina()
+	hp = max_hp()
+	stamina = max_stamina()
 	global_position = home
 	velocity = Vector3.ZERO
 
 
 func _weapon() -> Dictionary:
-	var w := bag.equipped("main")
+	var w := Game.equipped("main")
 	return w if not w.is_empty() else GameData.item("wpn_fists")
 
 
 func _defence() -> float:
 	var n := 0.0
 	for slot: String in ["head", "chest", "hands", "legs", "feet"]:
-		n += float(bag.equipped(slot).get("defence", 0))
+		n += float(Game.equipped(slot).get("defence", 0))
 	return n
 
 
@@ -361,11 +407,14 @@ func _spend(n: float, wait: float) -> void:
 
 
 func _show_held() -> void:
+	var w := Game.equipped("main")
+	if w.get("id", "") == _held_id and _held_item:
+		return
+	_held_id = w.get("id", "")
 	if _held_item:
 		_held_item.queue_free()
 	_held_item = Node3D.new()
 	_hand.add_child(_held_item)
-	var w := bag.equipped("main")
 	if w.is_empty():
 		return
 	var pick: bool = w.family == "pick"
@@ -374,19 +423,15 @@ func _show_held() -> void:
 
 
 func to_data() -> Dictionary:
-	return {
-		"pos": [global_position.x, global_position.y, global_position.z], "yaw": yaw.rotation.y, "hp": hp,
-		"first": first_person, "bag": bag.to_data(), "progress": progress.to_data(),
-	}
+	return {"pos": [global_position.x, global_position.y, global_position.z], "heading": heading, "hp": hp, "first": first_person}
 
 
 func from_data(d: Dictionary) -> void:
-	bag.from_data(d.get("bag", []))
-	progress.from_data(d.get("progress", {}))
 	var p: Array = d.get("pos", [])
 	if p.size() == 3:
 		global_position = Vector3(p[0], p[1], p[2])
-	yaw.rotation.y = float(d.get("yaw", 0.0))
-	hp = clampf(float(d.get("hp", 100.0)), 1.0, progress.max_hp())
-	stamina = progress.max_stamina()
+	heading = float(d.get("heading", 0.0))
+	look(0, 0)
+	hp = clampf(float(d.get("hp", 100.0)), 1.0, max_hp())
+	stamina = max_stamina()
 	set_first_person(bool(d.get("first", false)))

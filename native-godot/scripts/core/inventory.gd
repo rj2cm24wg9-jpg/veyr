@@ -8,8 +8,9 @@ signal changed
 const HOTBAR := 7
 const SLOTS := 27
 
-## Each: {def: String, count: int, equipped: bool}. The first seven are the hotbar.
+## Each: {uid: String, def: String, count: int, equipped: bool}. The first seven are the hotbar.
 var stacks: Array[Dictionary] = []
+var _next_uid := 1
 
 
 func count_of(def: String) -> int:
@@ -56,7 +57,7 @@ func add(def: String, n: int = 1) -> int:
 			left -= take
 	while left > 0:
 		var take := mini(left, size)
-		stacks.append({"def": def, "count": take, "equipped": false})
+		stacks.append({"uid": _uid(), "def": def, "count": take, "equipped": false})
 		left -= take
 	changed.emit()
 	return added
@@ -119,10 +120,22 @@ func to_data() -> Array:
 ## A stack whose id this build does not know is kept as it is, so an older build never deletes a newer item.
 func from_data(data: Array) -> void:
 	stacks.clear()
+	_next_uid = 1
+	for raw: Variant in data:
+		var uid := str(raw.get("uid", "")) if raw is Dictionary else ""
+		if uid.begins_with("i") and uid.substr(1).is_valid_int():
+			_next_uid = maxi(_next_uid, uid.substr(1).to_int() + 1)
 	for raw: Variant in data:
 		if raw is Dictionary and raw.get("def") is String and int(raw.get("count", 0)) > 0:
-			stacks.append({"def": raw.def, "count": int(raw.count), "equipped": bool(raw.get("equipped", false))})
+			var uid := str(raw.get("uid", ""))
+			stacks.append({"uid": uid if uid else _uid(), "def": raw.def, "count": int(raw.count), "equipped": bool(raw.get("equipped", false))})
 	changed.emit()
+
+
+## "i1", "i2"...: the realm's own form, never used twice in one bag.
+func _uid() -> String:
+	_next_uid += 1
+	return "i%d" % (_next_uid - 1)
 
 
 func _is_heal(d: Dictionary) -> bool:

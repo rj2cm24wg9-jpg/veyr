@@ -20,19 +20,20 @@ var foe_spots: Array[Vector3] = []
 
 func _init() -> void:
 	name = "Hearthfen"
-	bell = GameData.from_web(-4.5, 3)
-	wife = GameData.from_web(GameData.story.wifeAt.x, GameData.story.wifeAt.z)
-	spawn = GameData.from_web(1.5, -22)
-	ring = GameData.from_web(RING_AT.x, RING_AT.y)
-	digging = GameData.from_web(GameData.story.digging.x, GameData.story.digging.z)
-	lid = GameData.from_web(GameData.story.lid.x, GameData.story.lid.z)
+	rotation.y = PI # the greybox was laid out facing Godot's -Z; the world faces +Z
+	bell = _at(-4.5, 3)
+	wife = _at(GameData.story.wifeAt.x, GameData.story.wifeAt.z)
+	spawn = _at(1.5, -22)
+	ring = _at(RING_AT.x, RING_AT.y)
+	digging = _at(GameData.story.digging.x, GameData.story.digging.z)
+	lid = _at(GameData.story.lid.x, GameData.story.lid.z)
 	for p: Vector2 in [Vector2(-18, 46), Vector2(-14, 52), Vector2(24, 48)]:
-		foe_spots.append(GameData.from_web(p.x, p.y))
+		foe_spots.append(_at(p.x, p.y))
 
 
 func _ready() -> void:
 	site = DigSite.new()
-	var hill := GameData.from_web(DIG_AT.x, DIG_AT.y)
+	var hill := _at(DIG_AT.x, DIG_AT.y)
 	var half := site.half_width()
 	site.position += hill - Vector3(half.x, 0, half.y)
 	add_child(site)
@@ -41,6 +42,14 @@ func _ready() -> void:
 	_village()
 	_forest(hill, half)
 	_ring()
+	for spot: String in ["bell", "wife", "spawn", "ring", "digging", "lid"]:
+		set(spot, -get(spot))
+	for i in foe_spots.size():
+		foe_spots[i] = -foe_spots[i]
+
+
+static func _at(x: float, z: float) -> Vector3:
+	return Vector3(-x, 0.0, -z)
 
 
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.
@@ -73,10 +82,10 @@ func _village() -> void:
 		[-19, 16.5, 6, 4.6, PI / 2 + 0.55, true], [14.5, -7, 6, 4.8, -PI / 2 - 0.12, false], [20.5, 7.5, 5.2, 4.4, -PI / 2 + 0.3, true],
 		[12, 19.5, 5.6, 4.4, PI + 0.2, true], [-8.5, 23, 4.2, 3.8, PI - 0.4, false],
 	]:
-		Kit.house(self, GameData.from_web(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
+		Kit.house(self, _at(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
 	# the road: north to the forest, east to the quarry
 	for p: Array in [[1.0, 14.0, 3.2, 100.0], [17.0, 0.5, 28.0, 3.0]]:
-		var at := GameData.from_web(p[0], p[1])
+		var at := _at(p[0], p[1])
 		Kit.put(self, Kit.box(Vector3(p[2], 0.04, p[3])), at + Vector3(0, 0.02, 0), Color("7a6450"))
 	# the bell with no rope
 	for s: float in [-1.1, 1.1]:
@@ -85,13 +94,13 @@ func _village() -> void:
 	Kit.put(self, Kit.tube(0.22, 0.55, 0.85), bell + Vector3(0, 2.95, 0), Kit.GOLD)
 	Kit.block(self, Vector3(2.6, 3.6, 0.4), bell + Vector3(0, 1.8, 0))
 	# the well, the forge and the stall
-	var well := GameData.from_web(-3.6, -6)
+	var well := _at(-3.6, -6)
 	Kit.put(self, Kit.tube(1.0, 1.1, 0.9, 12), well + Vector3(0, 0.45, 0), Kit.STONE)
 	Kit.put(self, Kit.tube(0.05, 1.5, 0.9, 4), well + Vector3(0, 2.7, 0), Kit.SOOT)
 	for s: float in [-0.95, 0.95]:
 		Kit.put(self, Kit.box(Vector3(0.14, 2.0, 0.14)), well + Vector3(s, 1.4, 0), Kit.TIMBER)
 	Kit.block(self, Vector3(2, 1.2, 2), well + Vector3(0, 0.6, 0))
-	var forge := GameData.from_web(10.5, 7.5)
+	var forge := _at(10.5, 7.5)
 	Kit.put(self, Kit.box(Vector3(2.0, 1.1, 1.6)), forge + Vector3(0, 0.55, 0), Kit.STONE)
 	Kit.put(self, Kit.box(Vector3(1.3, 0.12, 1.0)), forge + Vector3(0, 1.12, 0), Color("ff6a2a"), Vector3.ZERO, 5.0)
 	Kit.put(self, Kit.box(Vector3(4.6, 0.2, 4.0)), forge + Vector3(0, 3.1, 0), Kit.SOOT, Vector3(0.12, 0, 0))
@@ -103,7 +112,7 @@ func _village() -> void:
 		Kit.put(self, Kit.tube(0.16, 0.09, 0.1), wife + Vector3(-1.1, 0.9, s), Kit.COPPER)
 	figure(self, wife, Color("6b4a5e"), PI / 2)
 	for p: Vector2 in [Vector2(-7, -16), Vector2(4.5, 2.5), Vector2(-13, 4), Vector2(15, 1.8), Vector2(3.6, 27), Vector2(28, 2.4)]:
-		Kit.lamp(self, GameData.from_web(p.x, p.y))
+		Kit.lamp(self, _at(p.x, p.y))
 	# palisade, open where the roads pass
 	var stake := Kit.tube(0.02, 0.2, 3.0, 5)
 	var at: Array[Transform3D] = []

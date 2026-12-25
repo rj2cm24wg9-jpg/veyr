@@ -1,11 +1,18 @@
 class_name Main
 extends Node3D
-## Puts the village, the hero, the foes and The Second Bell together, and saves.
+## Puts the world, the hero and the systems together, and saves. What each system does is its own business: it is a node
+## with a script in SYSTEMS, added here if the script is there, that listens to Events and uses Game.
 
-## Buttons that are mapped but lead nowhere yet. Pressing one says so.
-const NOT_YET := {"ember": "Ember", "steed": "The steed", "build": "Building", "earth": "Earthworks", "craft": "Crafting", "gear": "The equipment page", "map": "The map"}
-## The bosses that have a fight here. The rest keep their place in the order.
-const BUILT := {"cookie": "cookie"}
+const SYSTEMS: Array[String] = [
+	"res://scripts/gfx/gfx.gd", "res://scripts/gfx/effects.gd", "res://scripts/gfx/frame_report.gd",
+	"res://scripts/world/daylight.gd", "res://scripts/world/weather.gd", "res://scripts/world/gathering.gd", "res://scripts/world/travel.gd",
+	"res://scripts/foes/spawner.gd", "res://scripts/bosses/boss_keeper.gd", "res://scripts/npc/people.gd", "res://scripts/npc/quests.gd",
+	"res://scripts/build/builder.gd", "res://scripts/dig/digging.gd",
+	"res://scripts/hero/ember.gd", "res://scripts/hero/techniques.gd", "res://scripts/hero/steed.gd",
+	"res://scripts/net/party.gd",
+	"res://scripts/world/hearthfen_story.gd",
+	"res://scripts/ui/hud.gd", "res://scripts/ui/menus.gd",
+]
 const AUTOSAVE := 60.0
 
 ## Tests turn this off, and save only where they say.
@@ -13,60 +20,57 @@ static var saving := true
 static var slot := 1
 
 var world: Hearthfen
-var player: Player
-var hud: Hud
-var boss: Foe
-var _clock := 0.0
+var hero: Hero
+## script name without .gd -> the node
+var systems: Dictionary = {}
 var _since_save := 0.0
 
 
 func _ready() -> void:
 	world = Hearthfen.new()
 	add_child(world)
-	player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
-	add_child(player)
-	player.site = world.site
-	player.home = world.spawn + Vector3(0, 0.1, 0)
-	player.global_position = player.home
-	player.set_first_person(false)
-	hud = Hud.new()
-	hud.player = player
-	add_child(hud)
+	hero = (load("res://scenes/hero.tscn") as PackedScene).instantiate()
 	var kept := SaveGame.read(slot) if saving else {}
+	Game.open_realm(kept.get("realm", {}))
+	Game.world = world
+	Game.hero = hero
+	hero.site = world.site
+	hero.home = world.spawn + Vector3(0, 0.1, 0)
+	add_child(hero)
+	hero.global_position = hero.home
+	for path in SYSTEMS:
+		if ResourceLoader.exists(path):
+			var s: Node = (load(path) as GDScript).new()
+			s.name = path.get_file().get_basename().to_pascal_case()
+			systems[path.get_file().get_basename()] = s
+			add_child(s)
 	if kept.is_empty():
-		player.give_starter()
+		hero.give_starter()
 	else:
 		restore(kept)
-	for at in world.foe_spots:
-		_spawn("goblin", at)
-	_call_boss()
-	player.said.connect(hud.say)
-	player.mined.connect(_on_mined)
-	player.died.connect(_on_died)
+	hero.died.connect(_on_died)
 	Pad.action.connect(_on_action)
-	hud.resumed.connect(show_screen.bind(""))
-	hud.restarted.connect(_begin_again)
-	hud.saved.connect(func() -> void:
-		show_screen("")
-		hud.say("Saved." if save() == OK else "That save belongs to a newer version of the game, or could not be written. Nothing was changed."))
-	_objective()
+	Game.playing = true
+	Events.zone_entered.emit(Game.zone)
+
+
+func _exit_tree() -> void:
+	Game.playing = false
+	Game.offers.clear()
+	Game.foes.clear()
+	Game.hero = null
+	Game.world = null
+	Pool.recall()
 
 
 func _process(dt: float) -> void:
-	_clock += dt
 	_since_save += dt
-	if saving and _since_save > AUTOSAVE and player.hp > 0.0:
+	if saving and _since_save > AUTOSAVE and hero.hp > 0.0:
 		save()
-	var here := player.global_position
-	if _clock > float(GameData.story.firstToll) and here.distance_to(world.bell) < 32.0:
-		_live("bell", "toll")
-	var near := _near()
-	hud.prompt(near.get("label", ""))
-	hud.boss(boss if is_instance_valid(boss) and boss.alive() and boss.state != Foe.IDLE else null)
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and player.hp > 0.0:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and hero and hero.hp > 0.0:
 		save()
 
 
@@ -75,145 +79,49 @@ func save() -> Error:
 	return SaveGame.write(slot, snapshot())
 
 
+## Each system keeps its own part of the save, under its own name, if it has to_data() and from_data().
 func snapshot() -> Dictionary:
-	return {"player": player.to_data(), "dig": world.site.field.to_data()}
+	Game.ask("save_health", {"hp": hero.hp})
+	var d := {"realm": Game.realm.to_data(), "hero": hero.to_data(), "dig": world.site.field.to_data(), "zone": Game.zone, "hour": Game.hour, "day": Game.day}
+	for id: String in systems:
+		if systems[id].has_method("to_data"):
+			d[id] = systems[id].to_data()
+	return d
 
 
 func restore(d: Dictionary) -> void:
-	player.from_data(d.get("player", {}))
+	Game.hour = float(d.get("hour", Game.hour))
+	Game.day = int(d.get("day", 1))
+	hero.from_data(d.get("hero", {}))
 	if not world.site.load_data(d.get("dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
-		player.global_position = player.home
-		hud.say("The hill has filled in since you were last here.")
+		hero.global_position = hero.home
+		Game.say("The hill has filled in since you were last here.")
+	for id: String in systems:
+		if systems[id].has_method("from_data") and d.has(id):
+			systems[id].from_data(d[id])
 
 
-func show_screen(which: String) -> void:
-	hud.open(which)
-	get_tree().paused = which != ""
-	if which:
-		player.controls = false
-	else:
-		# a frame later, so the press that closed the menu is not also a press in play
-		get_tree().process_frame.connect(func() -> void: player.controls = hud.screen == "", CONNECT_ONE_SHOT)
-	Pad.release_all()
-	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if which else Input.MOUSE_MODE_CAPTURED
-
-
-func _on_action(a: String, down: bool) -> void:
-	if not down:
-		return
-	if hud.screen != "":
-		if a in ["pause", "dodge", hud.screen]: # Menu, B, or the button that opened it
-			show_screen("")
-	elif a in ["bag", "journal", "pause"]:
-		show_screen(a)
-	elif a == "interact":
-		var near := _near()
-		if not near.is_empty():
-			near.act.call()
-	elif NOT_YET.has(a):
-		hud.say(NOT_YET[a] + " is not in the native prototype yet.")
-
-
-## What X would do here.
-func _near() -> Dictionary:
-	var p := player.progress
-	var here := player.global_position
-	if here.distance_to(world.wife) < 3.2:
-		if p.can_live("home"):
-			return {"label": "Give her the lid", "act": func() -> void: _live("home", "home")}
-		if p.can_live("hand"):
-			return {"label": "Look up at the door", "act": func() -> void: _live("hand", "hand")}
-		return {"label": "The miner's wife", "act": func() -> void:
-			p.live("bowl")
-			hud.say("\n".join(GameData.story.wife), 9.0)
-			_objective()}
-	if here.distance_to(world.digging) < 2.6 and p.can_live("lunch"):
-		return {"label": "An old digging", "act": func() -> void:
-			p.live("lunch")
-			hud.say("\n".join(GameData.story.words.lunch), 10.0)
-			_objective()}
-	if here.distance_to(world.lid) < 2.2 and p.can_live("lid"):
-		return {"label": "Search the wheel ruts", "act": func() -> void: _live("lid", "found")}
-	if here.distance_to(world.bell) < 2.6:
-		return {"label": "The bell", "act": func() -> void: hud.say("\n".join(GameData.story.words.rope), 7.0)}
-	return {}
-
-
-func _live(beat: String, word: String) -> bool:
-	if not player.progress.live(beat):
+## Begins again in this slot. The journey so far is set aside, never deleted.
+func begin_again() -> bool:
+	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
 		return false
-	hud.say(str(GameData.story.words[word]), 6.0)
-	_objective()
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
 	return true
 
 
-## The first ore broken is answered from below.
-func _on_mined(r: Dictionary, _where: Vector3) -> void:
-	if r.broke.has(DigField.COPPER) or r.broke.has(DigField.IRON):
-		if player.progress.live("knocks"):
-			hud.say("%s\n%s" % [GameData.story.words.knocks, GameData.story.words.bank], 7.0)
-			_objective()
-
-
-func _spawn(kind: String, at: Vector3, id := "") -> Foe:
-	var f := Foe.make(kind, at, player, id)
-	f.fell.connect(_on_fell)
-	add_child(f)
-	return f
-
-
-func _call_boss() -> void:
-	var id := player.progress.next_boss()
-	if BUILT.has(id):
-		boss = _spawn(BUILT[id], world.ring, id)
-
-
-func _on_fell(f: Foe) -> void:
-	if f.boss_id == "":
-		player.progress.gain(int(GameData.foes[f.kind].xp))
+func _on_action(a: String, down: bool) -> void:
+	if not down or not Game.playing:
 		return
-	for r: Array in player.progress.defeat(f.boss_id):
-		player.bag.add(r[0], int(r[1]))
-	hud.say("%s has fallen." % GameData.bosses[f.boss_id].name, 6.0)
-	if saving:
-		save()
-	_call_boss()
-	_objective()
+	match a:
+		"interact": Game.interact()
+		"bag", "craft", "gear", "journal", "map", "pause": Events.screen_wanted.emit(a, {})
 
 
 func _on_died() -> void:
-	hud.say("You wake in Hearthfen.", 5.0)
+	Events.hero_fell.emit()
 	await get_tree().create_timer(2.5).timeout
-	player.revive()
-
-
-func _begin_again() -> void:
-	show_screen("")
-	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
-		hud.say("The last journey could not be set aside, so nothing was changed.")
-		return
-	player.bag.from_data([])
-	player.progress.from_data({})
-	player.give_starter()
-	player.revive()
-	world.site.load_data({})
-	if is_instance_valid(boss):
-		boss.queue_free()
-	_call_boss()
-	_clock = 0.0
-	_objective()
-	hud.say("A new journey. The last one is set aside in the saves folder.")
-
-
-func _objective() -> void:
-	var p := player.progress
-	if not p.beats.has("knocks"):
-		hud.objective("Take a pick to the copper hill at the end of the quarry road")
-	elif not p.flags.has("cookie"):
-		hud.objective("Answer Cookie, in the ring north of Hearthfen")
-	elif p.next_boss():
-		hud.objective("Next: %s (not in the native prototype yet)" % GameData.bosses[p.next_boss()].name)
-	else:
-		hud.objective("")
+	if is_instance_valid(hero):
+		hero.revive()
+		Events.hero_rose.emit()

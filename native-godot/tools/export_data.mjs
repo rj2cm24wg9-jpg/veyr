@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, "../data/game_data.json");
 const web = (p) => import(new URL(`../../web/src/${p}`, import.meta.url).href);
 
-const [{ ITEMS, SPEEDS, RARITY_COLOR }, { ORES, SEAM_REACH }, { BOSSES }, { LEVEL_XP }, story, cookie, rules, pad] = await Promise.all([
+const [{ ITEMS, SPEEDS, RARITY_COLOR, RECIPES, DESCRIPTIONS }, { ORES, SEAM_REACH }, { BOSSES }, { LEVEL_XP }, story, cookie, rules, pad] = await Promise.all([
   web("game/content.ts"), web("game/data/mining.ts"), web("game/data/bosses.ts"), web("game/data/progression.ts"),
   web("game/data/second-bell.ts"), web("game/data/cookieFight.ts"), web("game/rules.ts"), web("input/pad.ts"),
 ]);
@@ -24,6 +24,8 @@ const data = {
   seamReach: SEAM_REACH,
   levelXp: LEVEL_XP,
   items: ITEMS,
+  descriptions: DESCRIPTIONS,
+  recipes: RECIPES,
   ores: ORES,
   bosses: BOSSES,
   cookie: { peck: cookie.cookiePeck, beam: cookie.cookieBeam },

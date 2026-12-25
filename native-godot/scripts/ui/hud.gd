@@ -2,15 +2,10 @@ class_name Hud
 extends CanvasLayer
 ## Health, stamina, the hotbar, the objective, what X would do here, and the three screens that exist: bag, journal, pause.
 
-signal resumed
-signal saved
-signal restarted
-
 const INK := Color("1c1720")
 const BONE := Color("e8e0d0")
 const GOLD := Color("c79a45")
 
-var player: Player
 var screen := ""
 
 var _health := ProgressBar.new()
@@ -93,18 +88,31 @@ func _ready() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
 	inner.add_child(scroll)
-	player.bag.changed.connect(_draw_slots)
+	Events.view_changed.connect(func(_what: String) -> void: _draw_slots())
+	Events.said.connect(func(text: String, seconds: float, _kind: String) -> void: say(text, seconds))
+	Events.objective.connect(objective)
+	Events.screen_wanted.connect(func(which: String, _args: Dictionary) -> void: show_screen(which))
+	Pad.menu.connect(_on_menu)
 	_draw_slots()
 
 
 func _process(dt: float) -> void:
-	_health.max_value = player.progress.max_hp()
-	_health.value = player.hp
-	_breath.max_value = player.progress.max_stamina()
-	_breath.value = player.stamina
+	var hero := Game.hero
+	if hero == null:
+		return
+	_health.max_value = hero.max_hp()
+	_health.value = hero.hp
+	_breath.max_value = hero.max_stamina()
+	_breath.value = hero.stamina
+	prompt(Game.prompt)
+	var top: Foe
+	for f in Game.foes:
+		if f is Foe and f.boss_id != "" and f.state != Foe.IDLE:
+			top = f
+	boss(top)
 	_line_left -= dt
 	_line.modulate.a = clampf(_line_left, 0.0, 1.0)
-	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
+	_dot.visible = screen == "" and (hero.first_person or hero.holding_pick())
 
 
 func say(text: String, seconds := 4.0) -> void:
@@ -117,7 +125,7 @@ func objective(text: String) -> void:
 
 
 func prompt(text: String) -> void:
-	_prompt.text = "X / E   " + text if text else ""
+	_prompt.text = "%s   %s" % [Pad.label("interact"), text] if text else ""
 
 
 func boss(foe: Foe) -> void:
@@ -129,6 +137,42 @@ func boss(foe: Foe) -> void:
 		_boss.value = foe.hp
 
 
+func show_screen(which: String) -> void:
+	open(which)
+	get_tree().paused = which != "" and not Game.online
+	Pad.mode = "menu" if which else "play"
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if which else Input.MOUSE_MODE_CAPTURED
+
+
+func _on_menu(a: String, down: bool) -> void:
+	if not down or screen == "":
+		return
+	var at := get_viewport().gui_get_focus_owner()
+	match a:
+		"back", "pause": show_screen("")
+		"accept":
+			if at is Button:
+				at.pressed.emit()
+		"up", "down":
+			if at:
+				var to := at.find_valid_focus_neighbor(SIDE_TOP if a == "up" else SIDE_BOTTOM)
+				if to:
+					to.grab_focus()
+
+
+func _save() -> void:
+	show_screen("")
+	var main := get_parent() as Main
+	say("Saved." if main and main.save() == OK else "That save belongs to a newer version of the game, or could not be written. Nothing was changed.")
+
+
+func _restart() -> void:
+	if not (get_parent() as Main).begin_again():
+		show_screen("")
+		say("The last journey could not be set aside, so nothing was changed.")
+
+
 func open(which: String) -> void:
 	screen = which
 	_panel.visible = which != ""
@@ -137,28 +181,27 @@ func open(which: String) -> void:
 		c.queue_free()
 	match which:
 		"bag":
-			_title.text = "Backpack   %d / %d" % [player.bag.load_used(), GameData.load_limit]
-			for i in player.bag.stacks.size():
-				var s := player.bag.stacks[i]
+			_title.text = "Backpack"
+			for s: Dictionary in Game.items():
 				var name_: String = GameData.item(s.def).get("name", s.def)
 				_button("%s%s%s" % [name_, "  x%d" % s.count if s.count > 1 else "", "   (in use)" if s.equipped else ""], func() -> void:
-					if player.bag.equip(i):
-						open("bag"))
+					Game.ask("equip", {"uid": s.uid})
+					open("bag"))
 		"journal":
 			_title.text = "The Second Bell"
-			for e in player.progress.journal():
+			for e: Dictionary in GameData.story.entries.filter(func(x: Dictionary) -> bool: return Game.view.get("beats", []).has(x.id)):
 				_text("%s\n%s" % [e.name, e.text])
-			if player.progress.beats.is_empty():
+			if Game.view.get("beats", []).is_empty():
 				_text("Nothing yet.")
 			_text("Bosses")
 			for id in GameData.boss_order:
 				var d: Dictionary = GameData.bosses[id]
-				_text(d.name + ("   (fallen)" if player.progress.flags.has(d.flag) else ""))
+				_text(d.name + ("   (fallen)" if Game.has_flag(d.flag) else ""))
 		"pause":
 			_title.text = "Paused"
-			_button("Return to Hearthfen", resumed.emit)
-			_button("Save", saved.emit)
-			_button("Begin again", restarted.emit)
+			_button("Return to Hearthfen", show_screen.bind(""))
+			_button("Save", _save)
+			_button("Begin again", _restart)
 			_text("LS move   RS look   RT attack or mine   LT block   B dodge   X interact\nY sword or pick   A target lock   L3 sprint   R3 view   LB / RB hotbar\nD-pad up bag   D-pad left journal   LB + B heal   Menu pause")
 	for c in _list.get_children():
 		if c is Button:
@@ -194,8 +237,8 @@ func _draw_slots() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		if i < player.bag.stacks.size():
-			var s := player.bag.stacks[i]
+		if i < Game.items().size():
+			var s: Dictionary = Game.items()[i]
 			l.text = str(GameData.item(s.def).get("name", s.def)) + (" %d" % s.count if s.count > 1 else "")
 			if s.equipped:
 				l.add_theme_color_override("font_color", GOLD)

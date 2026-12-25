@@ -17,6 +17,7 @@ var sprint_speed: float = 6.4
 var load_limit: int = 40
 var heal_cap: int = 4
 var reach: float = 3.0
+var _recipes: Array = []
 
 
 func _init() -> void:
@@ -42,15 +43,21 @@ func _init() -> void:
 	load_limit = int(shared.loadLimit)
 	heal_cap = int(shared.healCap)
 	reach = shared.seamReach
+	_recipes = shared.get("recipes", [])
 
 
 func item(id: String) -> Dictionary:
 	return items.get(id, {})
 
 
-## The web map (+x, +z north) turned half way round, so north is Godot's -Z and left stays left.
+## A place on the web game's map. The axes are the same: +X east, +Z north.
 static func from_web(x: float, z: float) -> Vector3:
-	return Vector3(-x, 0.0, -z)
+	return Vector3(x, 0.0, z)
+
+
+## Every recipe: {id, out, station, level, inputs: [{id, n}]}. Empty until the exported tables hold them.
+func recipes() -> Array:
+	return _recipes
 
 
 static func _read(path: String) -> Dictionary:

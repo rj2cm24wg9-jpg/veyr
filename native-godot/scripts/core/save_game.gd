@@ -49,7 +49,13 @@ static func read(slot: int) -> Dictionary:
 ## Puts a journey out of the way, under a name nothing writes to again, before a new one begins in its slot.
 static func set_aside(slot: int) -> Error:
 	var to := "%s/slot_%d_set_aside_%d.json" % [folder, slot, int(Time.get_unix_time_from_system() * 1000)]
-	return DirAccess.rename_absolute(path(slot), to)
+	# the kept copy would bring the old journey back into the slot. Where the save itself is sound the copy adds nothing;
+	# where it is not, the copy is the journey
+	var sound := not _read(path(slot)).is_empty()
+	var err := DirAccess.rename_absolute(path(slot) if sound else path(slot) + ".bak", to)
+	if err == OK and FileAccess.file_exists(path(slot) + ".bak"):
+		DirAccess.remove_absolute(path(slot) + ".bak")
+	return err
 
 
 static func _read(p: String) -> Dictionary:

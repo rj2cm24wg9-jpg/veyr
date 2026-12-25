@@ -13,7 +13,7 @@ var state := IDLE
 var hp := 1.0
 var max_hp := 1.0
 var radius := 0.5
-var target: Player
+var target: Hero
 
 var _def: Dictionary
 var _hit: Dictionary
@@ -21,12 +21,12 @@ var _clock := 0.0
 var _cool := 0.0
 var _landed := false
 var _post := Vector3.ZERO
-var _look := Vector3.FORWARD
+var _look := Vector3.BACK
 var _body: Node3D
 var _mark: MeshInstance3D
 
 
-static func make(p_kind: String, at: Vector3, p_target: Player, p_boss := "") -> Foe:
+static func make(p_kind: String, at: Vector3, p_target: Hero, p_boss := "") -> Foe:
 	var f := Foe.new()
 	f.kind = p_kind
 	f.boss_id = p_boss
@@ -45,6 +45,8 @@ func _ready() -> void:
 	collision_layer = 8
 	collision_mask = 7
 	add_to_group("foes")
+	Game.foes.append(self)
+	tree_exiting.connect(func() -> void: Game.foes.erase(self))
 	var shape := CollisionShape3D.new()
 	var c := CapsuleShape3D.new()
 	c.radius = radius
@@ -53,7 +55,10 @@ func _ready() -> void:
 	shape.position.y = c.height / 2.0
 	add_child(shape)
 	_body = Node3D.new()
-	add_child(_body)
+	var turned := Node3D.new()
+	turned.rotation.y = PI # the greybox shapes face -Z; everything in the world faces +Z
+	turned.add_child(_body)
+	add_child(turned)
 	if kind == "cookie":
 		_cookie()
 	else:
@@ -130,7 +135,7 @@ func _physics_process(dt: float) -> void:
 	velocity.z = go.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 22.0 * dt
 	move_and_slide()
-	rotation.y = lerp_angle(rotation.y, atan2(-_look.x, -_look.z), 1.0 - exp(-12.0 * dt)) if state != STRIKE else atan2(-_look.x, -_look.z)
+	rotation.y = lerp_angle(rotation.y, atan2(_look.x, _look.z), 1.0 - exp(-12.0 * dt)) if state != STRIKE else atan2(_look.x, _look.z)
 	_mark.visible = state == TELL
 	_body.rotation.x = 0.35 * minf(1.0, _clock / float(_hit.tell)) if state == TELL else (-0.5 if state == STRIKE else 0.0)
 
@@ -144,9 +149,11 @@ func take_hit(n: int, _from: Vector3) -> void:
 	if hp <= 0.0:
 		state = DEAD
 		remove_from_group("foes")
+		Game.foes.erase(self)
 		collision_layer = 0
 		_mark.visible = false
 		fell.emit(self)
+		Events.foe_fell.emit(self)
 		var t := create_tween()
 		t.tween_property(_body, "rotation:x", -PI / 2, 0.45)
 		t.tween_interval(2.0)
@@ -189,7 +196,7 @@ static func _fan(reach: float, half: float) -> ArrayMesh:
 	for i in 16:
 		var a := lerpf(-half, half, i / 16.0)
 		var b := lerpf(-half, half, (i + 1) / 16.0)
-		v.append_array([Vector3.ZERO, Vector3(sin(a), 0, -cos(a)) * reach, Vector3(sin(b), 0, -cos(b)) * reach])
+		v.append_array([Vector3.ZERO, Vector3(sin(a), 0, cos(a)) * reach, Vector3(sin(b), 0, cos(b)) * reach])
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = v

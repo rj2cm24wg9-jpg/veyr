@@ -1,6 +1,6 @@
 // Starts the error record, and opens it: hold View + Menu on a controller for two seconds, or add ?report=1 to the
 // address. It reads the controller itself and changes nothing in the game's own input (web/src/input).
-import { createLog, describe, type Log } from "./log";
+import { createLog, describe, NO_STORAGE, type Log } from "./log";
 import { gather, reportText, type Facts } from "./report";
 import type { Panel } from "./panel";
 
@@ -113,11 +113,11 @@ function close() {
 
 export function installDiagnostics() {
   if (log) return;
-  let storage: Storage | { getItem: () => null; setItem: () => void };
+  let storage: Storage | typeof NO_STORAGE;
   try {
     storage = localStorage;
   } catch {
-    storage = { getItem: () => null, setItem: () => {} };
+    storage = NO_STORAGE;
   }
   const record = (log = createLog(storage));
 

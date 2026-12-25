@@ -13,7 +13,12 @@ export type Run = {
   stalls: number;
   worstStall: number;
 };
-export type Store = { now: Run; before: Run | null };
+export type Store = {
+  now: Run;
+  before: Run | null;
+  /** the last try at writing this run down failed: it is only in memory. Told to the report, never stored. */
+  unsaved?: boolean;
+};
 
 export const MAX_ENTRIES = 40;
 export const MAX_MSG = 300;
@@ -100,8 +105,19 @@ export type Log = {
   read: () => Store;
 };
 
+/** For a page that is refused storage: it fails, as the real one does, so that the report can say so. */
+export const NO_STORAGE = {
+  getItem: (_key: string): string | null => null,
+  setItem(_key: string, _value: string) {
+    throw new Error("storage is off");
+  },
+};
+
+/** The date in ms, counted from when the page opened: setting the device's clock does not move it. */
+const steady = () => Math.round(performance.timeOrigin + performance.now());
+
 /** The run before this one is kept beside it, so a crash that reloaded the page can still be read. */
-export function createLog(store: { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void }, clock: () => number = Date.now, key = "veyrmarch.diag"): Log {
+export function createLog(store: { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void }, clock: () => number = steady, key = "veyrmarch.diag"): Log {
   let before: Run | null = null;
   try {
     before = parseStore(store.getItem(key));
@@ -119,6 +135,7 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
     return (latest = t + ahead);
   };
   const now = newRun(time());
+  let unsaved = false;
   const save = () => {
     now.alive = time();
     // Storage full: the run before is only held for show (what is read back is `now`), so it goes first, then the
@@ -127,11 +144,13 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
       const cut = keep === null ? 0 : Math.max(0, now.entries.length - keep);
       try {
         store.setItem(key, JSON.stringify(keep === null ? { now, before } : { now: { ...now, entries: now.entries.slice(cut), dropped: now.dropped + cut }, before: null }));
+        unsaved = false;
         return;
       } catch {
         /* full or off: try with less, and the game must not be disturbed */
       }
     }
+    unsaved = true;
   };
   save();
   return {
@@ -171,6 +190,6 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
       now.ended = yes;
       save();
     },
-    read: () => ({ now, before }),
+    read: () => ({ now, before, unsaved }),
   };
 }

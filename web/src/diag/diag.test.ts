@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createLog, describe, redact, MAX_ENTRIES, MAX_MSG } from "./log.ts";
+import { createLog, describe, redact, MAX_ENTRIES, MAX_MSG, NO_STORAGE } from "./log.ts";
 import { codeText, gather, reportText, MAX_RUN_CHARS } from "./report.ts";
 
 const memory = () => {
@@ -178,7 +178,7 @@ test("junk numbers and times out of order in a stored run are read as something 
   store.setItem("veyrmarch.diag", JSON.stringify({ now: run }));
   const text = reportText(createLog(store).read(), {});
   assert.doesNotMatch(text, /NaN|undefined|null|object|lots|-4|x2\.5/);
-  assert.match(text, /Run before: 16665:00, /);
+  assert.match(text, /Run before: over 24 h \(or the clock was changed\), /);
 });
 
 test("when storage is too full for both runs, the current one is still kept", () => {
@@ -214,4 +214,66 @@ test("a fact that cannot be read does not stop the report", () => {
   assert.match(text, /facts: could not be read \(Error: join=\[hidden\]/);
   assert.match(text, /This run/);
   assert.deepEqual(gather(() => ({ a: 1 })), { a: 1 });
+});
+
+const NOTICE = /This run: [^\n]*\n {2}\(not saved on this device: lost if the game restarts\)/;
+
+test("with storage blocked, or no room for one entry, the report says it is only in memory", () => {
+  const refuse = () => {
+    throw new DOMException("full", "QuotaExceededError");
+  };
+  const blocked = [NO_STORAGE, { getItem: refuse, setItem: refuse }, null as unknown as typeof NO_STORAGE];
+  for (const store of blocked) {
+    const log = createLog(store);
+    log.add("error", "boom");
+    const text = reportText(log.read(), {});
+    assert.match(text, NOTICE);
+    assert.match(text, /error: boom/);
+    assert.doesNotMatch(text, /Run before/);
+  }
+});
+
+test("the notice is there only while saving fails, and is never stored", () => {
+  const store = memory();
+  let full = false;
+  const log = createLog({ getItem: store.getItem, setItem: (k, v) => { if (full) throw new Error("full"); store.setItem(k, v); } });
+  assert.doesNotMatch(reportText(log.read(), {}), /not saved/);
+  full = true;
+  log.add("error", "boom");
+  assert.match(reportText(log.read(), {}), NOTICE);
+  full = false;
+  log.alive();
+  assert.doesNotMatch(reportText(log.read(), {}), /not saved/);
+  assert.deepEqual(Object.keys(JSON.parse(store.getItem("veyrmarch.diag")!)), ["now", "before"]);
+});
+
+test("the device's clock jumping forward or back mid-run does not change how long the run was", () => {
+  const real = Date.now;
+  let jump = 0;
+  Date.now = () => real() + jump;
+  try {
+    const log = createLog(memory());
+    for (jump of [400 * 86_400_000, -400 * 86_400_000]) {
+      log.add("warn", `jump ${jump}`);
+      log.alive();
+      assert.match(reportText(log.read(), {}), /This run: 0:0\d, running/);
+    }
+    const { started } = log.read().now;
+    assert.ok(Math.abs(started - real()) < 60_000 && Number.isInteger(started), "times are still stored as dates in ms");
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("a length no one could trust is not given as a number", () => {
+  let t = 0;
+  const store = memory();
+  const log = createLog(store, () => t);
+  t = 23 * 3_600_000;
+  log.add("warn", "a long day");
+  assert.match(reportText(log.read(), {}), /This run: 1380:00, running\n {2}1380:00 warn: a long day/);
+  t = 9000 * 3_600_000;
+  log.add("error", "after a jump");
+  for (const text of [reportText(log.read(), {}), reportText(createLog(store).read(), {})])
+    assert.match(text, /: over 24 h \(or the clock was changed\), [^\n]*\n {2}>24h error: after a jump\n {2}1380:00 warn: a long day/);
 });

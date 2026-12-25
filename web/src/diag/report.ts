@@ -3,7 +3,11 @@ import { redact, type Run, type Store } from "./log.ts";
 /** Facts about the device and the game at this moment; every one is optional because any may be unavailable. */
 export type Facts = Record<string, string | number | boolean | null | undefined>;
 
+/** Longer than anyone plays in one go: more likely a clock that was changed, or a page left open for days. */
+const LONGEST_MS = 24 * 3_600_000;
+
 const clockOf = (run: Run, at: number) => {
+  if (at - run.started > LONGEST_MS) return ">24h";
   const s = Math.max(0, Math.round((at - run.started) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
@@ -12,11 +16,13 @@ const clockOf = (run: Run, at: number) => {
 export const MAX_RUN_CHARS = 4000;
 const MAX_FACT = 300;
 
-function runLines(run: Run, label: string, running: boolean) {
+function runLines(run: Run, label: string, running: boolean, unsaved = false) {
   // at least as long as its latest entry, whatever the clock did when it was written
-  const length = clockOf(run, Math.max(run.alive, ...run.entries.map((e) => e.at)));
+  const end = Math.max(run.alive, ...run.entries.map((e) => e.at));
+  const length = end - run.started > LONGEST_MS ? "over 24 h (or the clock was changed)" : clockOf(run, end);
   const how = running ? "running" : run.ended ? "closed normally" : "STOPPED WHILE ON SCREEN";
   const out = [`${label}: ${length}, ${how}${run.stalls ? `, ${run.stalls} stalls (worst ${run.worstStall} ms)` : ""}`];
+  if (unsaved) out.push("  (not saved on this device: lost if the game restarts)");
   if (run.dropped) out.push(`  (${run.dropped} older entries dropped)`);
   // newest first: what matters most is at the top of the screen and inside the code
   let room = MAX_RUN_CHARS;
@@ -38,7 +44,7 @@ const VERSIONS = new Set(["shell", "browser"]);
 export function reportText(store: Store, facts: Facts): string {
   const lines = ["Veyrmarch diagnostics"];
   for (const [k, v] of Object.entries(facts)) if (v !== undefined && v !== null && v !== "") lines.push(redact(`${k}: ${v}`, { ip: !VERSIONS.has(k) }).slice(0, MAX_FACT));
-  const runs = runLines(store.now, "This run", true);
+  const runs = runLines(store.now, "This run", true, store.unsaved);
   if (store.before) runs.push(...runLines(store.before, "Run before", false));
   return [...lines, ...runs.map((l) => redact(l))].join("\n");
 }

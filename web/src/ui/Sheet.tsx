@@ -1,6 +1,7 @@
 // `?ui=sheet`: every interface component on one page, drawn with the real classes and tokens.
 // Used for screen tests and for checking a token change in one place. The game does not start here.
 import { GLYPH_NAMES, Glyph, IconDefs, ItemIcon } from "./icons";
+import { sheetEmptyGuide } from "./sheetEmptyGuide";
 import { PLAY_ITEMS as ITEM_DEFS } from "../game/data/items";
 
 const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-text", "--c-text-dim", "--c-accent", "--c-danger", "--c-good", "--c-surface", "--c-line", "--c-focus"];
@@ -20,6 +21,7 @@ function Sec({ id, title, children }: { id: string; title: string; children: Rea
 }
 
 export function Sheet() {
+  const findsGuide = sheetEmptyGuide("Finds", 0);
   return (
     <div className="vm-sheet">
       <IconDefs />
@@ -150,6 +152,12 @@ export function Sheet() {
             <b>The Bell</b>
             <p>Done.</p>
           </div>
+          {findsGuide && (
+            <div className="vm-journal">
+              <h3>Finds</h3>
+              <p className="vm-sub">{findsGuide}</p>
+            </div>
+          )}
           <div className="vm-row">
             {ITEMS.map((id, i) => (
               <button key={id} aria-label={ITEM_DEFS[id]?.name ?? id} className={`vm-item ${i === 0 ? "on" : ""} ${i === 1 ? "eq" : ""}`}>

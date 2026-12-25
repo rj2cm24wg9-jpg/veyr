@@ -49,6 +49,7 @@ import { PadButton, PadGlyph } from "./ui/PadGlyph";
 import { usePlatform, usePlatformLayout } from "./input/usePad";
 import { Homestead } from "./ui/Homestead";
 import { CapTalk } from "./ui/CapTalk";
+import { BossLine, TalkHint } from "./ui/dialogue/Subtitle";
 import { FirstLoopOr } from "./ui/FirstLoop";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
@@ -361,7 +362,7 @@ function HudTextField() {
           </button>
         ))}
       </div>
-      <p>Makes the names, numbers and notices on the play screen larger. Menus are unchanged.</p>
+      <p>Makes the names, numbers, notices and spoken lines on the play screen larger. Menus are unchanged.</p>
     </div>
   );
 }
@@ -914,9 +915,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {hud.bossLine && (
-        <div className="vm-bossline" key={hud.bossLine.at}>
-          “{hud.bossLine.text}”
-        </div>
+        <BossLine line={hud.bossLine} speaker={hud.boss?.name} />
       )}
       {title && title.boss && (
         <div className="vm-region" key={title.at}>
@@ -1776,7 +1775,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             ))}
           </div>
         )}
-        <div className="vm-talk-more">{done ? (more ? (hud.pad ? "A to continue" : "Tap to continue") : choices?.length ? "Choose a reply" : hud.pad ? "B to close" : "Tap to close") : ""}</div>
+        <div className="vm-talk-more">{done && <TalkHint more={more} choices={!!choices?.length} pad={!!hud.pad} />}</div>
       </div>
     </div>
   );

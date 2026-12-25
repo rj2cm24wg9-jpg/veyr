@@ -1,5 +1,6 @@
 import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
+import { stopVoice } from "../../audio/voice.ts";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
@@ -238,6 +239,7 @@ export class Audio {
 
   setMuted(m: boolean) {
     this.muted = m;
+    if (m) stopVoice();
     if (this.ctx) this.master.gain.setTargetAtTime(this.levels().master, this.ctx.currentTime, 0.05);
   }
 

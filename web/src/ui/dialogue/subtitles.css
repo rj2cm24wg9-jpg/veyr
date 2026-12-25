@@ -1,0 +1,28 @@
+/* Spoken lines. A dark plate behind the words, so they read over snow, fire or sky alike. */
+.vm-bossline {
+  position: absolute; z-index: 25; left: 8%; right: 8%; bottom: 22%; display: flex; justify-content: center; pointer-events: none;
+  animation: vm-sub-in 200ms ease both, vm-sub-out 400ms ease calc(var(--sub-ms, 4200ms) - 400ms) forwards;
+}
+.vm-bossline p {
+  margin: 0; max-width: 34em; padding: 7px 16px 8px; text-align: center; border-radius: var(--r-md); background: rgba(14, 11, 9, .86);
+  font: 500 var(--fs-h4)/1.35 var(--font-body); color: var(--bone); text-wrap: balance;
+}
+.vm-bossline b { display: block; font: 700 var(--fs-body)/1.3 var(--font-display); letter-spacing: .1em; color: var(--gold); }
+@keyframes vm-sub-in { from { opacity: 0; } }
+@keyframes vm-sub-out { to { opacity: 0; } }
+
+/* Settings > HUD text also sizes what people say. */
+:root[data-hud-text="large"] :is(.vm-bossline p, .vm-talk p) { font-size: calc(var(--fs-h4) + 1px); }
+:root[data-hud-text="largest"] :is(.vm-bossline p, .vm-talk p) { font-size: var(--fs-h3-s); }
+
+/* On the television: above the button prompt, below the notices; and a hint that can be read from a chair. */
+html[data-platform="xbox"] #root .vm-bossline { bottom: calc(182px + var(--sab)); }
+html[data-platform="xbox"] #root .vm-talk-more { font-size: var(--fs-body-l); min-height: 1.7em; }
+/* the talk box stands above the A/B hints instead of under them */
+html[data-platform="xbox"] #root .vm-talk-wrap { padding-bottom: calc(40px + var(--sab)); }
+/* a phone held sideways: above the action prompt, so the plate does not hide it */
+@media (pointer: coarse) and (max-height: 500px) {
+  .vm-bossline { bottom: calc(172px + var(--sab)); }
+  /* the boss bar just above already says who it is, and there is no room to say it twice */
+  .vm-bossline b { display: none; }
+}

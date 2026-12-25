@@ -11,6 +11,7 @@ import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
 import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, ownedNote, stationHint, type Seeker } from "./materialHint.ts";
 import { craftLockProgress } from "./craftLockProgress.ts";
+import { craftPadGuide, type CraftPadAct } from "./craftPadGuide";
 import { handBackAfterUpgrade, type ToolUpgrade } from "../game/play/tool-upgrade.ts";
 
 type Craft = Hud["crafts"][number];
@@ -115,6 +116,17 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const [was, setWas] = useState<{ key: string; defence: number } | null>(null);
   const change = was && sel?.key === was.key && was.defence !== hud.defence && owned === "Yours: you are wearing it" ? was : null;
 
+  // X presses the detail button, A steps minus or plus, B leaves. Say so on a controller.
+  const padAct: CraftPadAct = !sel
+    ? "none"
+    : sel.up
+      ? (sel.u.ok && !busy ? "upgrade" : "none")
+      : spare
+        ? (PLAY_ITEMS[sel.c.out]?.kind === "armour" ? "wear" : "equip")
+        : (sel.c.ok && !busy ? "craft" : "none");
+  const padGuide = craftPadGuide(hud.pad, padAct, padAct === "craft" && !owned && max > 1);
+  const padLine = padGuide ? <p className="vm-sub">{padGuide}</p> : null;
+
   const craft = async (id: string, times: number) => {
     setWas({ key: id, defence: hud.defence });
     made.current = hud.items;
@@ -183,7 +195,10 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
       </div>
       <section className="vm-detail vm-craft-detail" aria-label="Recipe details" key={sel?.key}>
         {!sel ? (
-          <p className="vm-sub">Select a recipe to see it here.</p>
+          <>
+            <p className="vm-sub">Select a recipe to see it here.</p>
+            {padLine}
+          </>
         ) : sel.up ? (
           <>
             <div className="vm-craft-info vm-scroll">
@@ -193,6 +208,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
               <Needs inputs={sel.u.inputs} seeker={seeker} />
             </div>
+            {padLine}
             <div className="vm-craft-act">
               <button className="vm-mbtn primary vm-craft-go" aria-label={detailUpgradeLabel} disabled={!sel.u.ok || busy} onClick={() => api.upgradeStation(sel.u.key)}>Upgrade to Tier 2</button>
             </div>
@@ -233,6 +249,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {lock && !next && !lockFirst && <p className="vm-craft-where need vm-craft-earn">{lock.earn}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}
             </div>
+            {padLine}
             <div className="vm-craft-act">
               {/* short of something there is nothing to count, and a phone needs the room for where to get it */}
               {/* nor for gear already carried: a second is made one at a time, and the card needs the height */}

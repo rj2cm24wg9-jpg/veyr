@@ -30,6 +30,7 @@ So a push by accident, or a merge to `main`, makes no package until someone chan
 8. **Write it down.** Add the entry from the summary page to `released.json` only if the package is handed out. In `RELEASE.md`, take out what is said to be
    unproven and now is proven. Leave `make` at `package` from then on.
 9. **Stop there.** Whether it goes to Drive or replaces 0.1.6.0 is a separate decision, made after the console's answer about 0.1.6.0.
+   Its first answer was a menu too slow to use. The repair is in the live game, so the retest ([RETEST.md](RETEST.md)) needs no package and comes first.
 
 ## What each step proves, and what it leaves if it fails
 

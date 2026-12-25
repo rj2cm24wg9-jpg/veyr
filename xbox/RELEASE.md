@@ -138,6 +138,9 @@ loses saves, so **go back by building the old code as a new version**, not by in
 
 ## Install evidence: what to capture on the console
 
+**Do [RETEST.md](RETEST.md) first:** its photo 1 is E4 and photo 2 is E5. Charlie has installed and started it, so E2 and E3 are met unless a
+message was seen.
+
 For **0.1.6.0** on an Xbox Series X. Whole screen, text readable. The phone's camera will do; Device Portal's **Media capture** page takes
 sharper screenshots. **Keep out of every picture:** the Device Portal password and the player key.
 

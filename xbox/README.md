@@ -4,7 +4,8 @@ A small UWP app (WinUI 2, WebView2, x64) that opens the live game, <https://veyr
 The game itself is not in the package: a web deploy reaches the console the next time the app starts, and saves,
 settings and multiplayer are the web game's own. Xbox mode in the console's Edge browser stays as the fallback.
 
-**Not yet run on a console.** What is tested today is listed at the end.
+**0.1.6.0 installs and starts on a Series X, but was too slow to play there.** The repair is in the live game and waits for a retest:
+[RETEST.md](RETEST.md). What is tested today is listed at the end.
 
 | File | Does |
 | --- | --- |
@@ -24,7 +25,8 @@ settings and multiplayer are the web game's own. Xbox mode in the console's Edge
 
 ## Get a package
 
-The `xbox` workflow builds one on each push to a `claude/xbox-**` branch that touches this folder. Open the run,
+The `xbox` workflow builds one on a push that touches the shell, once `run.json` says `package`. It says `preflight` now, so no push makes a
+package; both kinds of run need Charlie's go-ahead ([FIRST-RUN.md](FIRST-RUN.md)). Open a green package run,
 download **Veyrmarch-Xbox-0.1.N.0** and unzip it: the `.msix`, its certificate and the packages it depends on.
 Versions rise with each run ([RELEASE.md](RELEASE.md)), and installing a newer one keeps the app's saves. **Uninstalling deletes them.** The player
 key (Settings) brings back online characters only; Single Player worlds stay on the console, and the game's "Save to file" is

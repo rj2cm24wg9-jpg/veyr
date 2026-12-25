@@ -5,6 +5,7 @@ import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
 import { onlineStatusLabel } from "./onlineStatusLabel";
+import { onlineWorldActionLabel } from "./onlineWorldActionLabel";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -326,7 +327,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
   const head = (title: string, onBack: () => void) => (
     <div className="vm-panel-head">
       <h2>{title}</h2>
-      <button className="vm-icon" onClick={onBack} aria-label="Back">
+      <button className="vm-icon" onClick={onBack} title="Back" aria-label="Back">
         <Glyph name="close" size={22} />
       </button>
     </div>
@@ -383,6 +384,8 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           {profile?.worlds.length === 0 && <p className="vm-sub">{solo ? "No world yet. Start one: it lives on this device and plays offline." : "No worlds yet. Create one and give the code to your friends, or join theirs."}</p>}
           {profile?.worlds.map((w) => {
             const presence = solo ? null : onlineStatusLabel(w.online);
+            const playLabel = onlineWorldActionLabel("play", w.name);
+            const dropLabel = onlineWorldActionLabel(confirmDel === w.id ? (w.mine ? "reallyDelete" : "reallyLeave") : (w.mine ? "delete" : "leave"), w.name);
             return (
               <div key={w.id} className="vm-card">
                 <div className="vm-card-main">
@@ -396,15 +399,15 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                   {presence && <span role="status" aria-label={presence}>{presence}</span>}
                 </div>
                 <div className="vm-card-actions">
-                  <button className="vm-mbtn small primary" onClick={() => enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "worlds")}>
+                  <button className="vm-mbtn small primary" onClick={() => enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "worlds")} title={playLabel} aria-label={playLabel}>
                     Play
                   </button>
                   {confirmDel === w.id ? (
-                    <button className="vm-mbtn small danger" onClick={() => dropWorld(w)}>
+                    <button className="vm-mbtn small danger" onClick={() => dropWorld(w)} title={dropLabel} aria-label={dropLabel}>
                       {w.mine ? "Really delete" : "Really leave"}
                     </button>
                   ) : (
-                    <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(w.id); }} aria-label={(w.mine ? "Delete " : "Leave ") + w.name}>
+                    <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(w.id); }} title={dropLabel} aria-label={dropLabel}>
                       {w.mine ? "Delete" : "Leave"}
                     </button>
                   )}
@@ -515,7 +518,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
         <div className="vm-creator-panel vm-scroll vm-select-panel">
           <div className="vm-panel-head">
             <h2>{solo ? "My Characters · Single Player" : "My Characters · Online"}</h2>
-            <button className="vm-icon" onClick={backToMain} aria-label="Back">
+            <button className="vm-icon" onClick={backToMain} title="Back" aria-label="Back">
               <Glyph name="close" size={22} />
             </button>
           </div>

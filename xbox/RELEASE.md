@@ -162,6 +162,8 @@ after how many minutes). For SOFTWARE: the same place in the console's Edge, and
 | The console's name | `report.model` | `Xbox Series X` |
 | `shell` and a version | `report.shell` | `0.1.6.0` |
 | `shell memory` … `of` … `MB` | `memory.used`, `memory.limit` | Limit 3072 or more, about 5000 expected, and no `NOT RUNNING AS A GAME` |
+| `step:` and for how long (after 0.1.6.0 only) | `report.steps` | Not judged: when it stops, this is where. `title` is the menu, `play` the world |
+| `problem:` (after 0.1.6.0 only) | `report.problems` | None. Any: send it word for word |
 | Not shown | `report.page`, `report.platform` | Contains `platform=xbox`; is `xbox` |
 
 **Judging it.** Take E1 to E7 in order; the first that is not a pass decides the next step. A missing or unreadable picture is **not known**: ask for that

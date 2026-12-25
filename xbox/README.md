@@ -45,7 +45,12 @@ set it. The shell reads its memory limit at launch and says so if it is running 
 
 `Bridge/diag.js` shows the WebGL renderer's name, the frame rate and the size drawn, over the running game: by itself on
 the first launch of each version, and whenever both sticks are held in for 1.5 s. **GPU** is the graphics chip, **SOFTWARE**
-the processor. The last report is kept in the app's `LocalState/renderer.json`. Hidden, it does nothing each frame.
+the processor. The last report is kept in the app's `LocalState/renderer.json`. Hidden, it does nothing each frame. It also says which step
+the game is on, for how long, and what went wrong in the page (never a player key).
+
+The game reads the controller once a frame. The bridge holds a press that came and went between two frames for the next
+one: without that, at 750 ms a frame, none of ten quick taps reached the menu, and with it all ten did.
+
 Microsoft's pages do not say whether WebGL in WebView2 on Xbox uses the graphics chip, so this is the evidence.
 
 ## Addresses

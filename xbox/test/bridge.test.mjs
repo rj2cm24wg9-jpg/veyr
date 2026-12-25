@@ -16,7 +16,7 @@ function page({ model = "Xbox Series X", stored = {}, native = [], webview = tru
   Object.assign(window, { chrome: webview ? { webview: host } : {}, top: framed ? {} : window });
   const navigator = { getGamepads: () => native };
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  vm.runInNewContext(SOURCE.replace("%SHELL%", "0.1.0.0").replace("%MODEL%", model), { window, navigator, localStorage, performance, Event, Object, Promise });
+  vm.runInNewContext(SOURCE.replace("%SHELL%", "0.1.0.0").replace("%MODEL%", model), { window, navigator, localStorage, performance, Event, Object, Promise, setTimeout });
   const say = (data) => host.dispatchEvent(Object.assign(new Event("message"), { data }));
   const pad = (over = {}) => say({ t: "pad", v: 1, i: 0, on: true, b: 0, l: 0, r: 0, lx: 0, ly: 0, rx: 0, ry: 0, ...over });
   return { window, navigator, store, sent, say, pad };
@@ -32,6 +32,27 @@ test("every button lands on the number the game's controls use", () => {
   });
   p.pad({ l: 1 }); assert.deepEqual([...new PadReader().read(p.navigator.getGamepads(), PAD_DEFAULTS).down], [6]);
   p.pad({ r: 0.8 }); assert.deepEqual([...new PadReader().read(p.navigator.getGamepads(), PAD_DEFAULTS).down], [7]);
+});
+
+test("a press that came and went inside one slow frame still counts, once", async () => {
+  const p = page(), reader = new PadReader(), frame = () => reader.read(p.navigator.getGamepads(), PAD_DEFAULTS), next = () => new Promise((r) => setTimeout(r, 5));
+  p.pad(); frame(); await next();
+  p.pad({ b: F.a }); p.pad(); p.pad({ r: 1 }); p.pad();
+  p.navigator.getGamepads(); // someone else in the same frame, as the rumble does
+  assert.deepEqual([...frame().pressed].sort(), [0, 7]);
+  await next();
+  let f = frame(); assert.deepEqual([[...f.pressed], [...f.released].sort()], [[], [0, 7]]);
+  await next();
+  f = frame(); assert.deepEqual([f.pressed.length, f.released.length, f.down.size], [0, 0, 0]);
+  // a press straight after a frame's reading waits for the next frame
+  p.pad({ b: F.y }); p.pad(); await next();
+  assert.deepEqual([...frame().pressed], [3]); await next(); frame(); await next();
+  // held as usual: pressed once, for as long as it is held
+  p.pad({ b: F.x }); assert.deepEqual([...frame().pressed], [2]); await next();
+  assert.deepEqual([frame().pressed.length, frame().down.has(2)], [0, true]);
+  // let go of because the app lost the screen: nothing is left over to act later
+  p.pad(); await next(); frame(); p.pad({ b: F.b }); p.say({ t: "rest" });
+  assert.equal(frame().pressed.length, 0);
 });
 
 test("pushing a stick up is up in the game: turned over once", () => {

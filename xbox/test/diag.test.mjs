@@ -7,11 +7,11 @@ import vm from "node:vm";
 const SOURCE = readFileSync(new URL("../Veyrmarch/Bridge/diag.js", import.meta.url), "utf8");
 const XBOX = "ANGLE (AMD, AMD Radeon Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)";
 
-function page({ renderer = XBOX, webgl2 = true, framed = false } = {}) {
+function page({ renderer = XBOX, webgl2 = true, framed = false, game = null, heading = () => "" } = {}) {
   const window = new EventTarget(), host = new EventTarget(), sent = [], root = [], frames = [];
   let contexts = 0, lost = 0;
   host.postMessage = (m) => sent.push(m);
-  Object.assign(window, { chrome: { webview: host }, top: framed ? {} : window });
+  Object.assign(window, { chrome: { webview: host }, top: framed ? {} : window, __veyr: game });
   const gl = {
     VERSION: 1, MAX_TEXTURE_SIZE: 2, getParameter: (e) => ({ 1: "WebGL 2.0", 2: 16384, 3: "Google Inc. (AMD)", 4: renderer })[e],
     getExtension: (n) => (n === "WEBGL_debug_renderer_info" ? { UNMASKED_VENDOR_WEBGL: 3, UNMASKED_RENDERER_WEBGL: 4 } : { loseContext: () => lost++ }),
@@ -21,7 +21,7 @@ function page({ renderer = XBOX, webgl2 = true, framed = false } = {}) {
     remove() { root.splice(root.indexOf(this), 1); }, getContext: () => { contexts++; return webgl2 ? gl : null; },
   });
   const document = Object.assign(new EventTarget(), {
-    readyState: "complete", createElement: element, querySelectorAll: () => [{ width: 64, height: 64 }, { width: 2560, height: 1440 }],
+    readyState: "complete", createElement: element, querySelector: () => ({ textContent: heading() }), querySelectorAll: () => [{ width: 64, height: 64 }, { width: 2560, height: 1440 }],
     documentElement: { dataset: { platform: "xbox" }, append: (e) => root.push(e) },
   });
   vm.runInNewContext(SOURCE.replace("%SHELL%", "0.1.7.0").replace("%MODEL%", "Xbox Series X"), {
@@ -31,7 +31,7 @@ function page({ renderer = XBOX, webgl2 = true, framed = false } = {}) {
   const say = (data) => host.dispatchEvent(Object.assign(new Event("message"), { data }));
   let now = 1000;
   const run = (n, ms) => { while (n--) { now += ms; for (const f of frames.splice(0)) f(now); } };
-  return { window, sent, root, frames, say, run, counts: () => [contexts, lost], reports: () => sent.filter((m) => m.t === "report").map((m) => m.report), text: () => root[0].kids.map((k) => k.textContent).join("\n") };
+  return { window, document, sent, root, frames, say, run, counts: () => [contexts, lost], reports: () => sent.filter((m) => m.t === "report").map((m) => m.report), text: () => root[0].kids.map((k) => k.textContent).join("\n") };
 }
 const both = { t: "pad", v: 1, i: 0, on: true, b: 4096 | 8192 };
 
@@ -90,3 +90,33 @@ test("both sticks held in for a second and a half hide it and show it; a tap, or
 });
 
 test("nothing happens in a frame inside the page", () => assert.equal(page({ framed: true }).window.__veyrDiag, undefined));
+
+test("it says which step the game is on and for how long, so a photo shows where it stopped", () => {
+  let mode = "loading", head = "";
+  const p = page({ game: { state: () => ({ mode }) }, heading: () => head });
+  p.say({ t: "diag", v: 1, show: true });
+  p.run(4, 1000); mode = "title"; p.run(3, 1000); head = "My  Characters"; p.run(12, 1000);
+  assert.match(p.text(), /step: title, My Characters +for 1[12] s/);
+  const steps = [...p.reports().at(-1).steps].map((s) => s.step);
+  assert.deepEqual(steps, ["loading", "title", "title, My Characters"]);
+  for (let i = 0; i < 40; i++) { head = "x".repeat(200) + i; p.run(1, 1000); }
+  assert.ok(p.reports().at(-1).steps.length <= 12);
+  assert.ok(JSON.stringify(p.reports().at(-1)).length < 4000, "the shell keeps no longer report");
+});
+test("before the game is there, or if it breaks, the step says so", () => {
+  const p = page(); p.say({ t: "diag", v: 1, show: true }); p.run(2, 1000);
+  assert.match(p.text(), /step: the page, before the game/);
+  const q = page({ game: { state() { throw new Error("x"); } } }); q.say({ t: "diag", v: 1, show: true }); q.run(2, 1000);
+  assert.match(q.text(), /step: the game does not answer/);
+});
+test("what went wrong in the page is on the box, without keys or addresses' extras, even from before it was shown", () => {
+  const p = page(), fire = (t, x, on = p.window) => on.dispatchEvent(Object.assign(new Event(t), x));
+  fire("error", { message: "boom at https://a.b/c.js?k=SECRET with VM1.abc-def.123" });
+  fire("unhandledrejection", { reason: new Error("no wasm") });
+  fire("webglcontextlost", {}, p.document);
+  for (let i = 0; i < 20; i++) fire("error", { message: "again" });
+  p.say({ t: "diag", v: 1, show: true }); p.run(2, 1000);
+  const said = [...p.reports().at(-1).problems];
+  assert.deepEqual(said, ["boom at https://a.b/c.js with (key)", "no wasm", "the graphics context was lost", "again"]);
+  assert.match(p.text(), /problem: .*no wasm/s);
+});

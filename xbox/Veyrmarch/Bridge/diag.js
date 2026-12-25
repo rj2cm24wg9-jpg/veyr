@@ -38,6 +38,28 @@
     return { fps: one(1000 / mean(times)), low: one(1000 / mean(slow.slice(0, n))), worst: one(slow[0]) };
   };
 
+  // What went wrong in the page, from its very start. Never a player key, nor what follows ? or # in an address.
+  const problems = [];
+  const trouble = (x) => {
+    const t = String((x && x.message) || x || "unknown").replace(/VM1\.[\w.-]+/gi, "(key)").replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, "$1").replace(/\s+/g, " ").slice(0, 140);
+    if (problems.length < 5 && !problems.includes(t)) problems.push(t);
+  };
+  // caught on the way down: a file that fails to load, and a lost graphics context, do not come back up
+  window.addEventListener("error", (e) => trouble(e.message || `could not load ${(e.target && (e.target.src || e.target.href)) || "a file"}`), true);
+  window.addEventListener("unhandledrejection", (e) => trouble(e.reason));
+  document.addEventListener("webglcontextlost", () => trouble("the graphics context was lost"), true);
+
+  /** Where the game has got to: its mode and the heading on the screen. */
+  const where = () => {
+    if (!window.__veyr) return "the page, before the game";
+    try {
+      const mode = String(window.__veyr.state().mode), head = document.querySelector(".vm-panel-screen h2, .vm-creator h2");
+      const title = ((head && head.textContent) || "").replace(/\s+/g, " ").trim().slice(0, 40);
+      return title ? `${mode}, ${title}` : mode;
+    } catch { return "the game does not answer"; }
+  };
+  const steps = [];
+
   let on = false, box = null, gpu = null, memory = null, frame = 0, last = 0, told = 0, times = [];
   const line = (text, css) => { const d = document.createElement("div"); d.textContent = text; d.style.cssText = css || ""; box.append(d); };
   const COLOUR = { GPU: "#9fc08a", SOFTWARE: "#e0785a", "NO WEBGL2": "#e0785a", UNKNOWN: "#d9a860" };
@@ -46,10 +68,12 @@
   const tell = (now) => {
     let game = null;
     for (const c of document.querySelectorAll("canvas")) if (!game || c.width * c.height > game.width * game.height) game = c;
-    const recent = rate(times);
+    const recent = rate(times), step = where(), at = Math.round(now / 100) / 10;
+    if (!steps.length || steps[steps.length - 1].step !== step) { steps.push({ step, at }); if (steps.length > 12) steps.shift(); }
     const report = {
       ...gpu, ...recent, frames: times.length, drawn: game ? `${game.width}x${game.height}` : "", screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`,
       model, shell, browser: (/Edg\/[\d.]+/.exec(navigator.userAgent) || [""])[0], platform: document.documentElement.dataset.platform || "", page: location.pathname + location.search,
+      steps, problems,
     };
     post({ t: "report", v: 1, report });
     box.replaceChildren();
@@ -58,6 +82,8 @@
     line(gpu.renderer || "no renderer name");
     line(`game drawn at ${report.drawn || "nothing yet"} on ${report.screen}   ${model}   ${report.browser}   shell ${shell}`);
     if (memory) line(`shell memory ${memory.used} of ${memory.limit} MB${memory.limit < 3072 ? "   NOT RUNNING AS A GAME" : ""}`);
+    line(`step: ${step}   for ${Math.round(at - steps[steps.length - 1].at)} s`);
+    for (const p of problems) line(`problem: ${p}`, "color:#e0785a");
     line("Hold both sticks in to hide or show this", "color:#a89c88");
   };
 

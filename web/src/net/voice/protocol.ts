@@ -44,7 +44,7 @@ export interface Transport {
   event(signal: Signal): void;
 }
 export type VoiceState = {
-  status: Status; mode: Mode; transmitting: boolean; speaking: boolean;
+  status: Status; mode: Mode; pttHeld?: boolean; transmitting: boolean; speaking: boolean;
   peers: { cid: string; state: string; speaking: boolean }[];
 };
 export interface VoicePort {

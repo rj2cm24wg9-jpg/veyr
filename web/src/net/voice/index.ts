@@ -179,7 +179,7 @@ export class ProximityVoice implements VoicePort {
     }
   }
   snapshot() {
-    return { status: this.status, mode: this.mode, transmitting: !!this.track?.enabled,
+    return { status: this.status, mode: this.mode, pttHeld: this.held, transmitting: !!this.track?.enabled,
       speaking: !!this.track?.enabled && !!this.local?.speaking(),
       peers: [...this.allowed].map(cid => {
         const p = this.peers.get(cid);

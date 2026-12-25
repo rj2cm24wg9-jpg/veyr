@@ -30,7 +30,10 @@ html[data-platform="xbox"][data-sub-plate="off"] #root :is(.vm-bossline p, .vm-c
 html[data-platform="xbox"][data-sub-plate="off"] #root .vm-sub-sample p { background: none; text-shadow: 0 0 3px #000, 1px 1px 0 #000; }
 
 /* On the television: above the button prompt, below the notices; and a hint that can be read from a chair. */
-html[data-platform="xbox"] #root .vm-bossline { bottom: calc(182px + var(--sab)); }
+html[data-platform="xbox"] #root .vm-bossline { bottom: calc(182px + var(--sab)); left: 3%; right: 3%; }
+/* and short: at the largest sizes the health, stamina and food bars are just above, so the speaker shares the first row */
+html[data-platform="xbox"] #root .vm-bossline p { max-width: none; padding: 3px 14px 4px; line-height: 1.2; }
+html[data-platform="xbox"] #root .vm-bossline b { display: inline; margin-right: .6em; }
 html[data-platform="xbox"] #root .vm-talk-more { font-size: var(--fs-body-l); min-height: 1.7em; }
 /* the talk box stands above the A/B hints instead of under them */
 html[data-platform="xbox"] #root .vm-talk-wrap { padding-bottom: calc(40px + var(--sab)); }

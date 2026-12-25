@@ -38,6 +38,10 @@ On Xbox nothing audio is created or fetched until a world screen is up or the pl
 | `main` without the fix | 20 | 1 |
 | `main` with `377962c9` | 0 | 0 |
 
-**Keep out:** every other commit on `claude/friendly-bohr-p29tqq` (dialogue subtitles, sound captions, subtitle settings,
-controller sound wake). If `claude/wonderful-noether-9f0a2n` lands its `padSound.ts`, its `unlock()` call is held at the
-menu by this fix too, and `301e8dd2` here (a second controller wake) should be dropped, not merged beside it.
+**Keep out:** every other commit on `claude/friendly-bohr-p29tqq` (dialogue subtitles, sound captions, subtitle settings).
+
+## Overlap with the Edge QA lane (`claude/wonderful-noether-9f0a2n`)
+Keep theirs. This branch's second controller wake (`301e8dd2`, `audio/padWake.ts`) is removed in `0d9db180`.
+Their `padPressed()` calls `unlock()`, which the hotfix holds at the menu. Merging their branch after `377962c9`
+conflicts in `web/src/game/engine/audio.ts`: **keep both sides** (their `soundEngine` import and the `MenuHold` import).
+Their "Sound is off" notice stays quiet at the held menu, because no engine exists there to be blocked.

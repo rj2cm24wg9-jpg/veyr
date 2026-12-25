@@ -23,11 +23,15 @@ try {
   mkdirSync(game);
   mkdirSync(out);
   copyFileSync(new URL("VoiceShell.gd", import.meta.url), join(game, "VoiceShell.gd"));
+  copyFileSync(new URL("VoicePanel.gd", import.meta.url), join(game, "VoicePanel.gd"));
   const write = (name, text) => writeFileSync(join(game, name), text);
   write("project.godot", `config_version=5
 [application]
 config/name="VoiceSmoke"
 run/main_scene="res://Main.tscn"
+[display]
+window/size/viewport_width=1920
+window/size/viewport_height=1080
 [rendering]
 renderer/rendering_method="gl_compatibility"
 `);
@@ -53,6 +57,9 @@ const Shell = preload("res://VoiceShell.gd")
 var a = Shell.new()
 var b = Shell.new()
 var secure = Shell.new()
+var panel = preload("res://VoicePanel.gd").new()
+var showing := false
+var elapsed := 0.0
 var socket := WebSocketPeer.new()
 var authenticated := false
 var queued := false
@@ -65,6 +72,7 @@ func tick(client, other):
     return client.tick(listener, [peer], true, {"id":"team","members":["a","b"]})
 
 func _ready():
+    add_child(panel)
     var window = JavaScriptBridge.get_interface("window")
     socket.connect_to_url("ws://" + str(window.location.host) + "/voice")
     if not a.start("a") or not b.start("b"):
@@ -108,6 +116,26 @@ func _input(event):
         b.link.join()
 
 func _process(_delta):
+    elapsed += _delta
+    if received and a.link == null and elapsed > 0.08:
+        elapsed = 0.0
+        var window = JavaScriptBridge.get_interface("window")
+        var batch = secure.pump(socket,Vector3.RIGHT)
+        if not showing:
+            showing = true
+            panel.show_room(secure,batch,{"friend":"Rowan"})
+        else:
+            panel.display(batch,{"friend":"Rowan"})
+        var command = window.fixturePad
+        if command != null:
+            window.fixturePad = null
+            var press = InputEventJoypadButton.new()
+            press.device = 3
+            press.button_index = int(command) % 100
+            press.pressed = int(command) < 100
+            Input.parse_input_event(press)
+        var focus = get_viewport().gui_get_focus_owner()
+        window.fixtureState = JSON.stringify([str(focus.name) if focus else "",panel.visible,panel._ui.message.text,panel._ui.mic.text,panel._ui.text.text,panel._ui.block.text,panel._ui.talk.text,panel._channel,panel._ui.notice.text])
     if not received:
         socket.poll()
         if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -121,8 +149,7 @@ func _process(_delta):
             if not batch.get("messages",[]).is_empty():
                 received = true
                 print("VOICE_SOCKET=" + JSON.stringify(batch.messages))
-                secure.stop()
-                socket.close()
+
     if a.link == null:
         return
     var state = tick(a,"b").state
@@ -154,7 +181,7 @@ func _process(_delta):
   run("--export-release", "Web", join(out, "index.html"));
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader"] });
-  const page = await browser.newPage();
+  const page = await browser.newPage({viewport:{width:1920,height:1080}});
   const errors = [];
   let text, routes, pad;
   page.on("pageerror", e => errors.push(e.message));
@@ -183,7 +210,7 @@ func _process(_delta):
       positionAt:Date.now()-100, position:{x:0,y:0,z:0,zone:h.cid} }),
     permitted: (a,b) => a.cid !== "blocked" && b.cid !== "blocked",
   });
-  const observer = [];
+  const observer = [], requests = [];
   for (const cid of ["observer","blocked"]) hub.attach({cid}, raw => {
     if (JSON.parse(raw).k === "direct1") observer.push(raw);
   });
@@ -191,8 +218,10 @@ func _process(_delta):
     const message = JSON.parse(raw);
     if (message.k !== "direct1") return;
     assert.equal(message.from,"player");
-    assert.equal(message.packet.text,"from Godot");
-    assert.ok(friend.receive(JSON.stringify({ ...message.packet, to:"player", text:"from host" })));
+    if (message.packet.k === "voice1") return;
+    requests.push(message.packet.text);
+    const text = requests.length === 1 ? "from host" : "On my way. Meet you by the bridge.";
+    assert.ok(friend.receive(JSON.stringify({ ...message.packet, to:"player", text })));
   });
   sockets = new WebSocketServer({ server, path:"/voice", maxPayload:65536 });
   sockets.on("connection", socket => {
@@ -220,6 +249,68 @@ func _process(_delta):
   assert.deepEqual(routes, [false, true, "party", "party only", true, 0, true]);
   assert.deepEqual(text, ["off", [{ from: "a", text: "Hello from Godot" }]]);
   assert.deepEqual(JSON.parse(result.text().split("=")[1]), ["mute", "ptt", false, true, true, "hello", true]);
+  await page.waitForFunction(() => window.fixtureState);
+  const state = () => page.evaluate(() => JSON.parse(window.fixtureState));
+  const capture = async name => {
+    await page.waitForTimeout(350);
+    if (process.env.VOICE_SHOTS) await page.screenshot({ path: join(process.env.VOICE_SHOTS,name+".png") });
+  };
+  const padEdge = async code => {
+    await page.evaluate(c => {window.fixturePad = c;},code);
+    await page.waitForFunction(() => window.fixturePad === null);
+  };
+  const tap = async code => { await padEdge(code); await padEdge(code+100); };
+  await capture("nearby");
+  assert.equal((await state())[0],"nearby");
+  await tap(14);
+  assert.equal((await state())[0],"party");
+  await tap(0);
+  await capture("party");
+
+  assert.equal((await state())[7],"party");
+  const move = async (code,key) => {
+    await tap(code);
+    assert.equal((await state())[0],key);
+  };
+  await move(12,"text"); // Talk and player selector disabled before joining.
+  await move(14,"ready");
+  await move(14,"coming");
+  await tap(0);
+  await page.waitForFunction(() => JSON.parse(window.fixtureState)[2] === "On my way. Meet you by the bridge.");
+  assert.deepEqual(requests,["from Godot","On my way"]);
+  await capture("reply");
+  await move(13,"ready");
+  await move(13,"text");
+  await tap(0);
+  assert.equal((await state())[4],"Unmute text");
+  assert.equal((await state())[2],"Text muted for this player.");
+  await move(12,"block");
+  await tap(0);
+  assert.equal((await state())[5],"Unblock player");
+  await capture("blocked");
+  await tap(0);
+  await move(11,"text");
+  assert.equal((await state())[4],"Allow text");
+  await tap(0);
+  assert.equal((await state())[4],"Mute text");
+  await move(11,"join");
+  await tap(0);
+  await page.waitForFunction(() => JSON.parse(window.fixtureState)[3] === "Mic muted");
+  await move(12,"voice");
+  await tap(0);
+  await move(11,"join");
+  await move(14,"talk");
+  await padEdge(0);
+  await page.waitForFunction(() => JSON.parse(window.fixtureState)[6] === "Waiting");
+  await capture("ptt");
+  await padEdge(100);
+  await page.waitForFunction(() => JSON.parse(window.fixtureState)[6] === "Hold to talk");
+  await move(13,"join");
+  await tap(0);
+  assert.equal((await state())[3],"Mic off");
+  await tap(1);
+  assert.equal((await state())[1],false);
+  assert.deepEqual(observer,[]);
   assert.deepEqual(errors, []);
   console.log(browser.version(), "Godot WASM private socket round trip, observer isolation, text, duplicate suppression, voice invitation, fake mic, PTT and disposal passed");
 } finally {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { trackerMeterLabel } from "./trackerMeterLabel";
 import { WornMark } from "./WornMark";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -62,6 +63,8 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
     return () => window.clearTimeout(t);
   }, [title, sub]);
   const shown = open && !rest;
+  // The detail often ends " · 2/5". That count is the objective's progress. The place words stay on the detail line.
+  const meter = trackerMeterLabel(sub);
   const toggle = () => {
     setRest(false);
     if (open && rest) return;
@@ -74,11 +77,14 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
   };
   return (
     <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}${open && rest ? " is-resting" : ""}`}>
-      <button type="button" className="vm-tracker-head" aria-expanded={shown} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${shown ? "Hide" : "Show"} the quest details`} onClick={toggle}>
+      <button type="button" className="vm-tracker-head" aria-expanded={shown} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${shown ? "Hide" : "Show"} the quest details`} title={meter?.valueText} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>
         <i className="vm-tracker-chev" aria-hidden="true" />
       </button>
+      {meter && (
+        <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={meter.max} aria-valuenow={meter.now} aria-valuetext={meter.valueText} title={meter.valueText} style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", pointerEvents: "none" }} />
+      )}
       {open && sub && <span id="vm-tracker-details">{sub}</span>}
     </div>
   );

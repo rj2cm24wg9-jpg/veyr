@@ -26,7 +26,7 @@ bool preflight_uwp(const VeyrHost *p_host) {
 		const bool barriers = SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS12, &options, sizeof(options))) && options.EnhancedBarriersSupported;
 		Microsoft::WRL::ComPtr<ID3D12Device10> device_10;
 		const HRESULT has_10 = device->QueryInterface(IID_PPV_ARGS(device_10.GetAddressOf()));
-		facts = vformat("enhanced barriers %d, ID3D12Device10 %s, device state %s", (int)barriers, hex(has_10), hex(device->GetDeviceRemovedReason()));
+		facts = vformat("enhanced barriers offered %d, ID3D12Device10 %s, device state %s", (int)barriers, hex(has_10), hex(device->GetDeviceRemovedReason()));
 	} else {
 		facts = "no Direct3D 12 device";
 	}

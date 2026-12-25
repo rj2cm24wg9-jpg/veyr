@@ -20,6 +20,12 @@ an App gets 1 GB of memory and less than half of the graphics card.
 
 Before the first scene the engine makes one small texture (`preflight_uwp.cpp`). When the console refuses it, the report screen says so
 instead of a crash, and `start.log` has a `Graphics check:` line with what decides how textures are made.
+When the system takes the graphics card away (error `0x887a0005`), every later call fails with that number too. The first
+`! ERROR: The system took the graphics card away` line in `start.log` has the reason, and the `Graphics card:` lines after it what the
+card was doing (`graphics_lost_uwp.cpp`; the numbers are `D3D12_AUTO_BREADCRUMB_OP`). The recording costs a little speed and is always on for now.
+
+The app does not use Direct3D's enhanced barriers, even when the console offers them: the automatic run's Windows does not have
+them, so nothing has proven them (`barriers_uwp.h`).
 `sh xbox-native/tests/run.sh` tries the parts of the host that need no Windows.
 
 The logs are in `LocalState\logs` (Device Portal, File explorer): `start.log`, `start-1.log`, `crash.txt`. Extra engine

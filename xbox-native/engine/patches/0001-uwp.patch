@@ -90,10 +90,56 @@ index 3892a1b..65352ad 100644
  		uint32_t height = 0;
  		DisplayServerEnums::VSyncMode vsync_mode = DisplayServerEnums::VSYNC_ENABLED;
 diff --git a/drivers/d3d12/rendering_device_driver_d3d12.cpp b/drivers/d3d12/rendering_device_driver_d3d12.cpp
-index db01f0b..9bef512 100644
+index db01f0b..57a8c54 100644
 --- a/drivers/d3d12/rendering_device_driver_d3d12.cpp
 +++ b/drivers/d3d12/rendering_device_driver_d3d12.cpp
-@@ -2994,19 +2994,27 @@ Error RenderingDeviceDriverD3D12::swap_chain_resize(CommandQueueID p_cmd_queue,
+@@ -36,6 +36,11 @@
+ #include "drivers/d3d12/d3d12_hooks.h"
+ #include "drivers/d3d12/rendering_context_driver_d3d12.h"
+ 
++#ifdef UWP_ENABLED
++#include "barriers_uwp.h"
++#include "graphics_lost_uwp.h"
++#endif
++
+ #include <drivers/d3d12/godot_d3d12ma.h>
+ #include <drivers/d3d12/godot_nir.h>
+ #include <dxgi1_6.h>
+@@ -961,6 +966,11 @@ RDD::BufferID RenderingDeviceDriverD3D12::buffer_create(uint64_t p_size, BitFiel
+ 				IID_PPV_ARGS(buffer.GetAddressOf()));
+ 	}
+ 
++#ifdef UWP_ENABLED
++	if (FAILED(res)) {
++		graphics_check_uwp(device.Get(), "making a buffer");
++	}
++#endif
+ 	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), BufferID(), "Can't create buffer of size: " + itos(p_size) + ", error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 
+ 	// If device address usage is requested, create a UAV descriptor expected by spirv2dxil.
+@@ -1554,6 +1564,11 @@ RDD::TextureID RenderingDeviceDriverD3D12::texture_create(const TextureFormat &p
+ 					IID_PPV_ARGS(main_texture.GetAddressOf()));
+ 			initial_state = D3D12_RESOURCE_STATE_COPY_DEST;
+ 		}
++#ifdef UWP_ENABLED
++		if (FAILED(res)) {
++			graphics_check_uwp(device.Get(), "making a texture");
++		}
++#endif
+ 		ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), TextureID(), "CreateResource failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 		texture = main_texture.Get();
+ 	}
+@@ -2650,6 +2665,9 @@ Error RenderingDeviceDriverD3D12::command_queue_execute_and_present(CommandQueue
+ 		}
+ 
+ 		command_queue->d3d_queue->ExecuteCommandLists(command_lists.size(), command_lists.ptr());
++#ifdef UWP_ENABLED
++		graphics_check_uwp(device.Get(), "drawing");
++#endif
+ 
+ 		for (uint32_t i = 0; i < p_cmd_semaphores.size(); i++) {
+ 			SemaphoreInfo *semaphore = (SemaphoreInfo *)(p_cmd_semaphores[i].id);
+@@ -2994,19 +3012,27 @@ Error RenderingDeviceDriverD3D12::swap_chain_resize(CommandQueueID p_cmd_queue,
  				has_comp_alpha[(uint64_t)p_cmd_queue.id] = false;
  				create_for_composition = false;
  
@@ -122,7 +168,19 @@ index db01f0b..9bef512 100644
  	}
  
  	if (swap_chain->color_space != new_color_space) {
-@@ -4445,20 +4453,112 @@ void RenderingDeviceDriverD3D12::command_bind_push_constants(CommandBufferID p_c
+@@ -3502,6 +3528,11 @@ RDD::ShaderID RenderingDeviceDriverD3D12::shader_create_from_container(const Ref
+ 
+ 	ComPtr<ID3D12RootSignature> root_signature;
+ 	res = device->CreateRootSignature(0, shader_refl_d3d12.root_signature_bytes.ptr(), shader_refl_d3d12.root_signature_bytes.size(), IID_PPV_ARGS(shader_info_in.root_signature.GetAddressOf()));
++#ifdef UWP_ENABLED
++	if (FAILED(res)) {
++		graphics_check_uwp(device.Get(), "making a shader");
++	}
++#endif
+ 	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ShaderID(), "CreateRootSignature failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 
+ 	shader_info_in.root_signature_desc = shader_info_in.root_signature_deserializer->GetRootSignatureDesc();
+@@ -4445,20 +4476,112 @@ void RenderingDeviceDriverD3D12::command_bind_push_constants(CommandBufferID p_c
  
  // ----- CACHE -----
  
@@ -239,7 +297,7 @@ index db01f0b..9bef512 100644
  }
  
  /*******************/
-@@ -5584,7 +5684,44 @@ RDD::PipelineID RenderingDeviceDriverD3D12::render_pipeline_create(
+@@ -5584,7 +5707,44 @@ RDD::PipelineID RenderingDeviceDriverD3D12::render_pipeline_create(
  		D3D12_PIPELINE_STATE_STREAM_DESC pssd = {};
  		pssd.pPipelineStateSubobjectStream = &pipeline_desc;
  		pssd.SizeInBytes = sizeof(pipeline_desc);
@@ -285,7 +343,7 @@ index db01f0b..9bef512 100644
  	} else {
  		D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = pipeline_desc.GraphicsDescV0();
  		res = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(pso.GetAddressOf()));
-@@ -5727,7 +5864,11 @@ RDD::PipelineID RenderingDeviceDriverD3D12::compute_pipeline_create(ShaderID p_s
+@@ -5727,7 +5887,11 @@ RDD::PipelineID RenderingDeviceDriverD3D12::compute_pipeline_create(ShaderID p_s
  		D3D12_PIPELINE_STATE_STREAM_DESC pssd = {};
  		pssd.pPipelineStateSubobjectStream = &pipeline_desc;
  		pssd.SizeInBytes = sizeof(pipeline_desc);
@@ -298,7 +356,7 @@ index db01f0b..9bef512 100644
  	} else {
  		D3D12_COMPUTE_PIPELINE_STATE_DESC desc = pipeline_desc.ComputeDescV0();
  		res = device->CreateComputePipelineState(&desc, IID_PPV_ARGS(pso.GetAddressOf()));
-@@ -6208,6 +6349,9 @@ RenderingDeviceDriverD3D12::~RenderingDeviceDriverD3D12() {
+@@ -6208,6 +6372,9 @@ RenderingDeviceDriverD3D12::~RenderingDeviceDriverD3D12() {
  }
  
  bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
@@ -308,7 +366,7 @@ index db01f0b..9bef512 100644
  	HKEY hkey = nullptr;
  	LSTATUS result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock", 0, KEY_READ, &hkey);
  	if (result != ERROR_SUCCESS) {
-@@ -6224,6 +6368,7 @@ bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
+@@ -6224,6 +6391,7 @@ bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
  	}
  
  	return (value != 0);
@@ -316,7 +374,17 @@ index db01f0b..9bef512 100644
  }
  
  Error RenderingDeviceDriverD3D12::_initialize_device() {
-@@ -6410,7 +6555,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
+@@ -6260,6 +6428,9 @@ Error RenderingDeviceDriverD3D12::_initialize_device() {
+ 		adapter = desired_adapter;
+ 	}
+ 
++#ifdef UWP_ENABLED
++	graphics_watch_uwp(context_driver->lib_d3d12);
++#endif
+ 	ID3D12DeviceFactory *device_factory = context_driver->device_factory_get();
+ 	if (device_factory != nullptr) {
+ 		res = device_factory->CreateDevice(adapter.Get(), requested_feature_level, IID_PPV_ARGS(device.GetAddressOf()));
+@@ -6410,7 +6581,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
  	D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
  	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));
  	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ERR_UNAVAILABLE, "CheckFeatureSupport failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
@@ -332,7 +400,24 @@ index db01f0b..9bef512 100644
  
  	D3D12_FEATURE_DATA_D3D12_OPTIONS1 options1 = {};
  	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, &options1, sizeof(options1));
-@@ -6675,7 +6828,12 @@ Error RenderingDeviceDriverD3D12::initialize(uint32_t p_device_index, uint32_t p
+@@ -6463,7 +6642,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
+ 	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS12, &options12, sizeof(options12));
+ 	if (SUCCEEDED(res)) {
+ 		format_capabilities.relaxed_casting_supported = options12.RelaxedFormatCastingSupported;
+-		barrier_capabilities.enhanced_barriers_supported = options12.EnhancedBarriersSupported;
++		// With enhanced barriers every resource is made through ID3D12Device10, so one without the other is of no use.
++		ComPtr<ID3D12Device10> device_10;
++		const bool has_device_10 = SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(device_10.GetAddressOf())));
++#ifdef UWP_ENABLED
++		barrier_capabilities.enhanced_barriers_supported = use_enhanced_barriers(options12.EnhancedBarriersSupported, has_device_10, ENHANCED_BARRIERS_PROVEN);
++		print_line(vformat("Direct3D 12: enhanced barriers offered %d, ID3D12Device10 %d, used %d.", (int)options12.EnhancedBarriersSupported, (int)has_device_10, (int)barrier_capabilities.enhanced_barriers_supported));
++#else
++		barrier_capabilities.enhanced_barriers_supported = options12.EnhancedBarriersSupported && has_device_10;
++#endif
+ 	}
+ 
+ 	D3D12_FEATURE_DATA_D3D12_OPTIONS19 options19 = {};
+@@ -6675,7 +6862,12 @@ Error RenderingDeviceDriverD3D12::initialize(uint32_t p_device_index, uint32_t p
  	ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_CANT_CREATE);
  
  	// Set the pipeline cache ID based on the adapter information.
@@ -473,3 +558,42 @@ index acaa0d3..7c420c6 100644
          env_ws.Append(CPPDEFINES=["HAVE_WINSOCK2_H"])
      else:
          env_ws.Append(CPPDEFINES=["HAVE_NETINET_IN_H"])
+diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+index a5157cb..553d0fb 100644
+--- a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+@@ -4460,7 +4460,9 @@ void TextureStorage::_clear_render_target(RenderTarget *rt) {
+ 	rt->color_multisample = RID();
+ 	if (rt->texture.is_valid()) {
+ 		Texture *tex = get_texture(rt->texture);
+-		tex->render_target = nullptr;
++		if (tex) { // Null when the placeholder could not be made.
++			tex->render_target = nullptr;
++		}
+ 	}
+ }
+ 
+@@ -4474,6 +4476,10 @@ void TextureStorage::_update_render_target(RenderTarget *rt) {
+ 		rt->texture = texture_allocate();
+ 		texture_2d_placeholder_initialize(rt->texture);
+ 		Texture *tex = get_texture(rt->texture);
++		if (!tex) {
++			rt->texture = RID(); // The next update tries again.
++			ERR_FAIL_MSG("The placeholder of a render target could not be made.");
++		}
+ 		tex->is_render_target = true;
+ 		tex->path = "Render Target (Internal)";
+ 	}
+@@ -4638,8 +4644,10 @@ void TextureStorage::render_target_free(RID p_rid) {
+ 
+ 	if (rt->texture.is_valid()) {
+ 		Texture *tex = get_texture(rt->texture);
+-		tex->is_render_target = false;
+-		texture_free(rt->texture);
++		if (tex) {
++			tex->is_render_target = false;
++			texture_free(rt->texture);
++		}
+ 	}
+ 
+ 	render_target_owner.free(p_rid);

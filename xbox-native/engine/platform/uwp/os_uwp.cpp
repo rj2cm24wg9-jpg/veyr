@@ -1,6 +1,7 @@
 #include "os_uwp.h"
 
 #include "display_server_uwp.h"
+#include "graphics_lost_uwp.h"
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
@@ -109,12 +110,15 @@ void OS_UWP::run() {
 	if (!main_loop) {
 		return;
 	}
+	if (graphics_lost_uwp()) {
+		return; // The host knows why.
+	}
 	host->stage("opening the first screen");
 	main_loop->initialize();
 	int shown = 0;
 	while (!close_wanted) {
 		DisplayServer::get_singleton()->process_events();
-		if (close_wanted || Main::iteration()) {
+		if (close_wanted || Main::iteration() || graphics_lost_uwp()) {
 			break;
 		}
 		// A few frames in, everything that can go wrong at the start has had its chance.
@@ -122,7 +126,7 @@ void OS_UWP::run() {
 			host->running();
 		}
 	}
-	if (close_wanted) {
+	if (close_wanted || (graphics_lost_uwp() && shown == 10)) {
 		main_loop->notification(MainLoop::NOTIFICATION_APPLICATION_PAUSED); // Saves.
 	}
 	main_loop->finalize();

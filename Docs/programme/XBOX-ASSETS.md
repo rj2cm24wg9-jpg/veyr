@@ -123,7 +123,7 @@ The 12.9 MB of props above is not repeated here. Paths are under `web/src`.
 | `adv_barbarian`, `rogue`, `rogue_hooded`, `mage` | 570 | `engine/models.ts:618-621`, via `engine/npcdress.ts:320` | Could wait with their villagers |
 | `shared_npc_tanic_a`, `maiden_a` | 1054 | `game/play/npcs.ts:59,147`; built at `Game.ts:2551-2553` | Could wait; Tanic is the first quest giver, so check arrival |
 | `orcchainbrute`, `minion_a/b/c`, `wolf_a_lod1`, `animal_stag/deer` | 1468 | `play/gobkit.ts:24,34`, `play/mobs.ts:1010`, `engine/lowTier.ts:6`; spawned at `Game.ts:2555` | Could wait; a foe must not be able to act before its body is in |
-| `shared_boss_warlord_ironclad_lod1` | 414 | `engine/beasts.ts:10`, `play/mobs.ts:1043`; `spawnZoneBosses` is awaited at `Game.ts:2540` | **Keep** unless the owner separates the await: boot waits on the bosses |
+| `shared_boss_warlord_ironclad_lod1` | 414 | `engine/beasts.ts:10`, `play/mobs.ts:1043`; `spawnZoneBosses` is awaited at `Game.ts:2540` | Could wait. Corrected: the menu did not wait for this model when it never answered (checklist below) |
 
 All of these are started by `init()` in `Game.ts`. There is no switch in another file that knows the title has been left,
 so deferring them is the `Game.ts` owner's work.
@@ -158,3 +158,51 @@ Re-encoding changes file hashes and needs `npm run check:assets` and a look in t
 4. Look at entry to Hearthfen: no stand-in body left, no unarmed or invisible foe, Tanic and the noticeboard present.
 5. Run the wiring and asset tests; several read `Game.ts` and model paths as text.
 6. Offline: after a full download, the deferred files still load with no network.
+
+## First playable: acceptance when a file fails or is slow
+
+**Tested** on `main` `e6304b63`, headless Chromium, 1280x720, `veyrmarch.platform=xbox` preset, service worker blocked.
+Each group was refused (HTTP 503), then left unanswered. With nothing broken: menu 6 s, new character in the world 36 s.
+This is not Xbox Edge or the app's WebView2, and nobody looked at the degraded scenes: "in the world" means the harness
+got there with no page error.
+
+| Group (path pattern) | Today: 503 / unanswered | Player should see | Retried |
+| --- | --- | --- | --- |
+| **Keep:** `assets/hearthfen-*` (boot code) | **Fails: no menu in 60 s, no text on screen** | A plain message and a way to try again | Not seen to |
+| **Keep:** `basis/*` | Menu and world | Textured models may be missing or plain | On a later request |
+| **Keep:** `models/adv_knight.glb` | Menu and world | Stand-in bodies; nothing frozen | On a later request |
+| **Keep:** `art/keyart*` | Menu and world | Dark background, menu readable | By the browser |
+| Player model `shared_player_archer_a` | Menu and world | Stand-in hero | On a later request |
+| Villagers `adv_mage`, `rogue*`, `barbarian`, `shared_npc_*` | Menu and world | Stand-ins; Tanic can still be spoken to | On a later request |
+| Creatures `shared_mob*`, `animal_*` | Menu and world | A visible stand-in for any foe that can act | On a later request |
+| Warlord `*warlord*` | Menu and world | Stand-in, or the boss not yet there | On a later request |
+| Props `over_tree*`, `over_rock*`, `shared_prop*` and others | Menu and world | Scenery missing | Not until reload |
+| Sky and yard `*.hdr`, `*.bin` | Menu and world | Plainer light, no yard animals | Not until reload |
+
+"On a later request": a failed model is dropped from the cache (`engine/models.ts:93-97`), so asking again fetches it.
+An unanswered request is not timed out by the game.
+
+### Steps and pass criteria
+
+For each row, in Playwright with `serviceWorkers: "block"`, route the pattern to a 503, then in a second run never answer
+it. Load `/?platform=xbox`, then make a character in Single Player.
+
+- [ ] Menu answers within 5 s of the unbroken run on the same machine.
+- [ ] Character is in the world within 15 s of the unbroken run.
+- [ ] No page error other than the refused request itself.
+- [ ] Screenshot matches "Player should see": **not yet checked for any row**.
+- [ ] Boot code row: within 30 s the screen says it could not load and offers a retry. **Fails today.**
+
+Not tested: the `Game` and `three` code files, a slow but steady connection, a connection lost during play, and the
+page itself failing (the shell then shows its own "could not be reached" screen, per `xbox/INSTALL.md`).
+
+**The fatal gap, for its owner:** a missing boot file stops the page's script, and the shell has already taken its cover
+away because the page itself loaded. `main.tsx:17-28` reloads once for a failed lazy import only. A boot screen written
+into `web/index.html` (this branch has one, not merged) gives words to look at, but still needs a timeout and a retry.
+
+### Needs Charlie's Series X (nothing above is a console result)
+
+- [ ] App set to **Game**, then the diagnostics photo (both sticks, 1.5 s).
+- [ ] Start the app on the home network: menu appears and answers the controller; note the seconds.
+- [ ] Single Player, new character: in the world; note the seconds, or photograph where it stops.
+- [ ] Switch the Xbox's network off, then start the app: photograph what it shows.

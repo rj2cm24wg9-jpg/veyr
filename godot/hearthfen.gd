@@ -95,7 +95,14 @@ func _ready():
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
-	hud.position = Vector2(20,16)
+	hud.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	hud.offset_left = 42
+	hud.offset_top = -148
+	hud.add_theme_font_size_override("font_size", 19)
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color("191724db")
+	panel.set_content_margin_all(10)
+	hud.add_theme_stylebox_override("normal", panel)
 	hud.add_theme_constant_override("outline_size",5)
 	hud.add_theme_color_override("font_outline_color",Color("281c31"))
 	update_camera()

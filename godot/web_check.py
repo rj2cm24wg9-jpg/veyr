@@ -1,18 +1,20 @@
 """Run from godot/ after godot --headless --export-release Web build/index.html."""
 from pathlib import Path
 import json
+import os
 import re
 import unittest
 
 class Export(unittest.TestCase):
     def setUp(self):
-        self.base = Path("build")
+        self.base = Path(os.getenv("GODOT_WEB_DIR", "build"))
         self.html = (self.base / "index.html").read_text()
         self.cfg = json.loads(re.search(r"const GODOT_CONFIG = (.*);", self.html)[1])
 
     def test_single_thread(self):
         self.assertIn("const GODOT_THREADS_ENABLED = false;", self.html)
         self.assertFalse(self.cfg.get("serviceWorker"))
+        self.assertFalse(self.cfg["ensureCrossOriginIsolationHeaders"])
         self.assertFalse(self.cfg["gdextensionLibs"])
 
     def test_relative_package(self):

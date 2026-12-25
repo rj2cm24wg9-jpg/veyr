@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: xbox-native-${{ github.ref }}
-  cancel-in-progress: false
-
 env:
   GODOT: 4.8-stable
   VERSION: 0.2.${{ github.run_number }}.0
@@ -47,6 +43,10 @@ jobs:
     name: game engine
     runs-on: windows-2022
     timeout-minutes: 150
+    # one at a time: the next run then finds this one's work in the cache
+    concurrency:
+      group: xbox-engine-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
@@ -58,7 +58,7 @@ jobs:
           key: uwp-engine-${{ hashFiles('xbox-native/engine/**', 'xbox-native/shared/**') }}
       - name: compiler cache
         if: steps.built.outputs.cache-hit != 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: scons-cache
           key: uwp-scons-${{ github.run_id }}
@@ -84,6 +84,12 @@ jobs:
           Get-ChildItem bin | Format-Table Name, Length
           Copy-Item (Get-ChildItem bin\veyrmarch_engine*.dll | Select-Object -First 1).FullName "$here\engine-out\veyrmarch_engine.dll"
           Get-ChildItem bin -Filter veyrmarch_engine*.map | Copy-Item -Destination "$here\engine-out"
+      - name: keep what was compiled, also when something failed
+        if: always() && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: scons-cache
+          key: uwp-scons-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: { name: engine, path: "engine-out\nengine.log" }

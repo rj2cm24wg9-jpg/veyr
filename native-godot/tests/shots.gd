@@ -27,6 +27,11 @@ func _ready() -> void:
 	while m.boss.state != Foe.TELL:
 		await get_tree().physics_frame
 	await _take(folder, "4_cookie", p, p.global_position, Vector3.FORWARD, 6)
+	m.show_screen("options")
+	(m.hud._list.get_child(0) as SettingsPage).turn(2)
+	Settings.put("show_speed", true)
+	await _take(folder, "5_options", p, p.global_position, Vector3.FORWARD, 6)
+	print(Perf.line())
 	print("draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), ", triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	get_tree().quit()
 

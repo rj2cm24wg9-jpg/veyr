@@ -104,8 +104,12 @@ func _on_action(a: String, down: bool) -> void:
 	if not down:
 		return
 	if hud.screen != "":
-		if a in ["pause", "dodge", hud.screen]: # Menu, B, or the button that opened it
+		if hud.screen == "options" and a == "dodge": # back to where it was opened from
+			hud.open("pause")
+		elif a in ["pause", "dodge", hud.screen]: # Menu, B, or the button that opened it
 			show_screen("")
+		elif a in ["hotNext", "hotPrevious"]:
+			hud.turn(1 if a == "hotNext" else -1)
 	elif a in ["bag", "journal", "pause"]:
 		show_screen(a)
 	elif a == "interact":

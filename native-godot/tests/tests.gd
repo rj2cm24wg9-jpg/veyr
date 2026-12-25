@@ -4,7 +4,7 @@ extends Node
 ## Exit code 0 only when every check held.
 
 ## The tests that load the whole game. run.sh runs these and the rest side by side: `-- game` or `-- rules`.
-const GAME := ["test_walk_look_and_views", "test_mine_with_the_controller", "test_way_out_of_a_pit", "test_first_ore_is_answered", "test_a_poor_pick_says_so", "test_block_and_parry", "test_cookie_fight", "test_menus", "test_leave_and_come_back"]
+const GAME := ["test_walk_look_and_views", "test_mine_with_the_controller", "test_way_out_of_a_pit", "test_first_ore_is_answered", "test_a_poor_pick_says_so", "test_block_and_parry", "test_cookie_fight", "test_menus", "test_options_with_the_controller", "test_leave_and_come_back"]
 
 var SAVES := "user://test_saves_%d" % OS.get_process_id()
 
@@ -15,6 +15,7 @@ var _now := ""
 
 func _ready() -> void:
 	Main.saving = false
+	Engine.max_fps = 0 # as fast as this machine goes
 	SaveGame.folder = SAVES
 	var part := OS.get_cmdline_user_args()
 	await get_tree().process_frame
@@ -115,6 +116,93 @@ func test_map_keeps_its_handedness() -> void:
 
 
 # ---------------------------------------------------------------- controller
+
+func test_settings_keep_and_refuse() -> void:
+	var was := Settings.file
+	Settings.file = "user://test_settings_%d.json" % OS.get_process_id()
+	Settings.read()
+	same(Settings.value("look_speed"), 100, "starts at its default")
+	Settings.put("look_speed", 9999)
+	same(Settings.value("look_speed"), 250, "held at its highest")
+	Settings.put("preset", "ultra")
+	same(Settings.value("preset"), "auto", "a name that does not exist changes nothing")
+	Settings.step("preset", 1)
+	same(Settings.value("preset"), "performance", "the next choice")
+	same(get_tree().root.msaa_3d, Viewport.MSAA_DISABLED, "the preset reaches the renderer")
+	Settings.step("preset", -2)
+	same(Settings.value("preset"), "quality", "goes round")
+	same(Engine.max_fps, 30, "the quality preset holds 30")
+	Settings.step("invert_y", 1)
+	same(Settings.value("invert_y"), true, "a switch")
+	Settings.write()
+	Settings.read()
+	same([Settings.value("look_speed"), Settings.value("preset"), Settings.value("invert_y")], [250, "quality", true], "kept in the file")
+	var f := FileAccess.open(Settings.file, FileAccess.WRITE)
+	f.store_string("{\"version\":1,\"values\":{\"fov\":\"wide\",\"gone\":3,\"vibration\":40.0}")
+	f.close()
+	Settings.read()
+	same(Settings.value("vibration"), 100, "a damaged file is the same as none")
+	for page: String in Settings.PAGES:
+		Settings.reset(page)
+	same(Settings.value("preset"), "auto", "back to normal")
+	DirAccess.remove_absolute(Settings.file)
+	Settings.file = was
+	Settings.read()
+	Settings.apply_picture()
+	Engine.max_fps = 0
+
+
+func test_buttons_trade_places() -> void:
+	var was := Settings.file
+	Settings.file = "user://test_settings_%d.json" % OS.get_process_id()
+	var attack := Pad.code_of("attack")
+	var dodge := Pad.code_of("dodge")
+	check(Pad.give("attack", dodge), "attack takes the dodge button")
+	same([Pad.code_of("attack"), Pad.code_of("dodge")], [dodge, attack], "and dodge gets the old one")
+	Pad.button(dodge, true)
+	check(Pad.held("attack") and not Pad.held("dodge"), "the button does its new action")
+	Pad.button(dodge, false)
+	check(not Pad.give("attack", Pad.LB) and not Pad.give("attack", 9), "LB and Menu cannot be taken")
+	var used: Dictionary = {}
+	for a: String in GameData.pad:
+		check(not used.has(Pad.code_of(a)), a + " has a button of its own")
+		used[Pad.code_of(a)] = true
+	Settings.set_buttons({})
+	same(Pad.code_of("attack"), attack, "back to normal")
+	Settings.write()
+	DirAccess.remove_absolute(Settings.file)
+	Settings.file = was
+
+
+func test_options_with_the_controller() -> void:
+	var m := await start()
+	m.show_screen("pause")
+	m.hud.open("options")
+	await frames(2)
+	var page: SettingsPage
+	for c in m.hud._list.get_children():
+		if c is SettingsPage:
+			page = c
+	check(page != null, "the options are there")
+	check(get_viewport().gui_get_focus_owner() is Button, "a row has the focus")
+	var fov: int = Settings.value("fov")
+	press(JOY_BUTTON_DPAD_DOWN, true)
+	await frames(2)
+	press(JOY_BUTTON_DPAD_DOWN, false)
+	press(JOY_BUTTON_DPAD_RIGHT, true)
+	await frames(2)
+	press(JOY_BUTTON_DPAD_RIGHT, false)
+	same(Settings.value("fov"), fov + 5, "right makes the second row larger")
+	same(int(m.player.camera.fov), fov + 5, "and the camera follows")
+	Settings.put("fov", fov)
+	m._on_action("hotNext", true)
+	same(page.page, 1, "RB turns the page")
+	m._on_action("dodge", true)
+	same(m.hud.screen, "pause", "B goes back to the pause menu")
+	m._on_action("dodge", true)
+	same(m.hud.screen, "", "and then to the game")
+	await stop(m)
+
 
 func test_every_controller_button_is_mapped() -> void:
 	for code in 16:
@@ -541,6 +629,7 @@ func test_leave_and_come_back() -> void:
 	Main.saving = true
 	m = await start()
 	Main.saving = false
+	Engine.max_fps = 0 # as fast as this machine goes
 	p = m.player
 	check(m.world.site.field.density == dug, "the hill is as it was dug")
 	same(p.bag.to_data(), bag, "the pack")
@@ -550,6 +639,7 @@ func test_leave_and_come_back() -> void:
 	Main.saving = true
 	m._begin_again()
 	Main.saving = false
+	Engine.max_fps = 0 # as fast as this machine goes
 	check(p.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.boss != null, "a new journey starts clean")
 	var kept := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside"))
 	same(kept.size(), 1, "and the old one is set aside, not deleted")

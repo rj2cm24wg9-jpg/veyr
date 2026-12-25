@@ -8,6 +8,9 @@ const SKY_LOW := Color("f09a55")
 const SHADE := Color("6b5a8c")
 const SUN := Color("ffb066")
 
+var _env: Environment
+var _sun: DirectionalLight3D
+
 
 func _init() -> void:
 	name = "PaintedDusk"
@@ -38,7 +41,6 @@ func _init() -> void:
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.04
-	env.ssao_enabled = true
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
@@ -49,5 +51,21 @@ func _init() -> void:
 	sun.light_energy = 1.9
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.6
-	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
+	_env = env
+	_sun = sun
+
+
+func _ready() -> void:
+	_apply()
+	Settings.changed.connect(func(id: String) -> void:
+		if id in ["preset", "brightness"]:
+			_apply())
+
+
+func _apply() -> void:
+	var p := Settings.preset()
+	_env.ssao_enabled = p.ssao
+	_env.tonemap_exposure = 1.05 * Settings.part("brightness")
+	_sun.directional_shadow_max_distance = p.shadow_far
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if p.shadow_splits == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

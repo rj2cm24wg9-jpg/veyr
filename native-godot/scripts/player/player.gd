@@ -66,6 +66,13 @@ func _ready() -> void:
 	_hand.position = Vector3(0.36, 1.1, -0.12)
 	body.add_child(_hand)
 	bag.changed.connect(_show_held)
+	camera.fov = Settings.value("fov")
+	camera.far = Settings.preset().far
+	Settings.changed.connect(func(id: String) -> void:
+		if id == "fov":
+			camera.fov = Settings.value("fov")
+		elif id == "preset":
+			camera.far = Settings.preset().far)
 	Pad.action.connect(_on_action)
 
 
@@ -98,6 +105,8 @@ func set_first_person(on: bool) -> void:
 
 
 func look(turn: float, tilt: float) -> void:
+	turn *= Settings.part("look_speed") * (-1.0 if Settings.value("invert_x") else 1.0)
+	tilt *= Settings.part("look_speed") * (-1.0 if Settings.value("invert_y") else 1.0)
 	yaw.rotation.y = wrapf(yaw.rotation.y + turn, -PI, PI)
 	_pitch = clampf(_pitch + tilt, -1.35, 1.2)
 	arm.rotation.x = _pitch
@@ -140,8 +149,8 @@ func _physics_process(dt: float) -> void:
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if live else Vector2.ZERO
 	if live:
 		var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-		var slow := 0.6 if blocking else 1.0
-		look(-turn.x * LOOK_SPEED * slow * dt, -turn.y * LOOK_SPEED * 0.75 * slow * dt)
+		var speed_ := LOOK_SPEED * (Settings.part("aim_speed") if blocking else 1.0) * dt
+		look(-turn.x * speed_, -turn.y * speed_ * 0.75)
 	_hold_lock(dt)
 	_guard(live and Pad.held("block"), dt)
 	var want := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y)

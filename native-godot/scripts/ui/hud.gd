@@ -26,6 +26,7 @@ var _panel := PanelContainer.new()
 var _title := Label.new()
 var _list := VBoxContainer.new()
 var _line_left := 0.0
+var _safe := MarginContainer.new()
 
 
 func _ready() -> void:
@@ -35,14 +36,15 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = _theme()
 	add_child(root)
-	# 5% in from every edge: a television may hide what is outside that
-	var safe := MarginContainer.new()
+	# a television may hide what is near its edges
+	var safe := _safe
 	safe.set_anchors_preset(Control.PRESET_FULL_RECT)
 	safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side: String in ["left", "right"]:
-		safe.add_theme_constant_override("margin_" + side, 64)
-	for side: String in ["top", "bottom"]:
-		safe.add_theme_constant_override("margin_" + side, 36)
+	_edges()
+	get_viewport().size_changed.connect(_edges)
+	Settings.changed.connect(func(id: String) -> void:
+		if id in ["safe_area", "hud_scale"]:
+			_edges())
 	root.add_child(safe)
 	var page := Control.new()
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -87,7 +89,7 @@ func _ready() -> void:
 	_title.add_theme_color_override("font_color", GOLD)
 	inner.add_child(_title)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(520, 380)
+	scroll.custom_minimum_size = Vector2(620, 420)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -105,6 +107,19 @@ func _process(dt: float) -> void:
 	_line_left -= dt
 	_line.modulate.a = clampf(_line_left, 0.0, 1.0)
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
+
+
+func _edges() -> void:
+	var size := get_viewport().get_visible_rect().size * Settings.part("safe_area")
+	for side: String in ["left", "right", "top", "bottom"]:
+		_safe.add_theme_constant_override("margin_" + side, int(size.x if side in ["left", "right"] else size.y))
+
+
+## LB and RB in a screen with pages.
+func turn(by: int) -> void:
+	for c in _list.get_children():
+		if c is SettingsPage:
+			(c as SettingsPage).turn(by)
 
 
 func say(text: String, seconds := 4.0) -> void:
@@ -158,8 +173,12 @@ func open(which: String) -> void:
 			_title.text = "Paused"
 			_button("Return to Hearthfen", resumed.emit)
 			_button("Save", saved.emit)
+			_button("Options", open.bind("options"))
 			_button("Begin again", restarted.emit)
 			_text("LS move   RS look   RT attack or mine   LT block   B dodge   X interact\nY sword or pick   A target lock   L3 sprint   R3 view   LB / RB hotbar\nD-pad up bag   D-pad left journal   LB + B heal   Menu pause")
+		"options":
+			_title.text = "Options"
+			_list.add_child(SettingsPage.new())
 	for c in _list.get_children():
 		if c is Button:
 			c.grab_focus()

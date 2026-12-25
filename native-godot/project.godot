@@ -17,7 +17,9 @@ boot_splash/bg_color=Color(0.11, 0.09, 0.14, 1)
 [autoload]
 
 GameData="*res://scripts/core/game_data.gd"
+Settings="*res://scripts/core/settings.gd"
 Pad="*res://scripts/core/pad.gd"
+Perf="*res://scripts/core/perf.gd"
 
 [debug]
 

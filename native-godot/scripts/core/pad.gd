@@ -40,14 +40,19 @@ var _held: Dictionary = {}
 var _shift := false
 var _chord := false
 var _shift_time := 0.0
+var _listener := Callable()
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for a: String in GameData.pad:
-		_by_code[int(GameData.pad[a].code)] = a
+	_bind()
+	Settings.changed.connect(func(id: String) -> void:
+		if id == "buttons":
+			_bind()
+		elif id.begins_with("dead_"):
+			_dead())
 	for a: String in STICKS:
-		_add(a, float(GameData.pad_defaults.deadLeft if a.begins_with("move") else GameData.pad_defaults.deadRight) / 100.0)
+		_add(a, Settings.part("dead_left" if a.begins_with("move") else "dead_right"))
 		var e := InputEventJoypadMotion.new()
 		e.device = -1
 		e.axis = STICKS[a][0]
@@ -100,6 +105,12 @@ func _process(dt: float) -> void:
 
 ## One controller button going down or up, by its W3C number. Tests drive this directly.
 func button(code: int, down: bool) -> void:
+	if _listener.is_valid():
+		if down:
+			var tell := _listener
+			_listener = Callable()
+			tell.call(code)
+		return
 	if code == LB:
 		if down:
 			_shift = true
@@ -142,8 +153,51 @@ func release_all() -> void:
 func label(a: String) -> String:
 	if not GameData.pad.has(a):
 		return ""
-	var code := int(GameData.pad[a].code)
+	var code := code_of(a)
 	return ("LB + " if code >= SHIFT else "") + str(NAMES[code % SHIFT])
+
+
+func code_of(a: String) -> int:
+	return int(Settings.buttons.get(a, GameData.pad[a].code))
+
+
+## The next button pressed goes to `tell` and does nothing else.
+func listen(tell: Callable) -> void:
+	release_all()
+	_listener = tell
+
+
+## Gives an action a button. Whatever had that button gets the old one, so nothing is ever without.
+func give(a: String, code: int) -> bool:
+	if code in [LB, 8, 9] or code >= SHIFT or not GameData.pad.has(a):
+		return false
+	var to := Settings.buttons.duplicate()
+	var other: String = _by_code.get(code, "")
+	if other and other != a:
+		to[other] = code_of(a)
+	to[a] = code
+	Settings.set_buttons(to)
+	return true
+
+
+## The pad shakes: `low` is the heavy motor, `high` the light one, 0..1.
+func rumble(low: float, high: float, seconds: float) -> void:
+	var much := Settings.part("vibration")
+	if much > 0.0:
+		for id in Input.get_connected_joypads():
+			Input.start_joy_vibration(id, high * much, low * much, seconds)
+
+
+func _bind() -> void:
+	release_all()
+	_by_code.clear()
+	for a: String in GameData.pad:
+		_by_code[code_of(a)] = a
+
+
+func _dead() -> void:
+	for a: String in STICKS:
+		InputMap.action_set_deadzone(a, Settings.part("dead_left" if a.begins_with("move") else "dead_right"))
 
 
 static func raw(code: int) -> String:

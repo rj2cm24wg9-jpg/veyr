@@ -3,6 +3,7 @@
 // The parts of Veyrmarch.exe. Everything the engine sees goes through ../shared/veyr_host.h.
 
 #include <windows.h>
+#include <unknwn.h> // before winrt: it only knows the old interfaces if they came first
 
 #include <deque>
 #include <mutex>

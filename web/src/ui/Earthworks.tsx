@@ -1,8 +1,11 @@
 import type { GameApi, Hud } from "../game/Game";
+import { usePad } from "../input/usePad";
 import { earthworksApplyLabel } from "./earthworksApplyLabel";
+import { earthworksPadGuide } from "./earthworksPadGuide";
 
 export function Earthworks({ api, state }: { api: GameApi; state: NonNullable<Hud["earth"]> }) {
   const command = api.earthCommand;
+  const padGuide = earthworksPadGuide(usePad());
   if (!state.open) return <button className="vm-mbtn earth-entry" onClick={() => command("toggle")}>Earthworks</button>;
   return <section className="earth-panel" aria-label="Earthworks" onPointerDown={e => e.stopPropagation()}>
     <header><b>Earthworks</b><span>{state.soil} soil · {state.stones} stone</span>
@@ -30,5 +33,6 @@ export function Earthworks({ api, state }: { api: GameApi; state: NonNullable<Hu
       </div>
     </div>
     <button disabled={!state.valid || state.busy} aria-label={earthworksApplyLabel(state)} onClick={() => command("apply", state.revision)}>{state.busy ? "Saving…" : "Apply " + state.work}</button>
+    {padGuide && <small>{padGuide}</small>}
   </section>;
 }

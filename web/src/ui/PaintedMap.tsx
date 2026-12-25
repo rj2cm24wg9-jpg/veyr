@@ -3,6 +3,7 @@ import type { Chart, ChartMark } from "../game/data/chart";
 import { CAVE_TIERS } from "../game/data/caves";
 import { CaveSketch } from "./CaveSketch";
 import { exploredProgress, unseenCaveLabel } from "./exploredProgress";
+import { mapLandLabel } from "./mapLandLabel";
 import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
@@ -148,7 +149,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       <ol className="vm-lands" aria-label="Lands">
         {lands.map((l) => (
           <li key={l.id} data-zone={l.id} className={`${l.here ? "here" : ""} ${l.visited ? "" : "unseen"}`} aria-current={l.here ? "location" : undefined}>
-            {l.visited ? l.name : "Not yet reached"}
+            {mapLandLabel(l.name, l.level, l.visited)}
           </li>
         ))}
       </ol>

@@ -2,6 +2,7 @@ import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
 import { craftMissing } from "./craftMissing";
 import { craftQtyLabel } from "./craftQtyLabel";
+import { craftTabLabel } from "./craftTabLabel";
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
@@ -111,13 +112,17 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   return (
     <div className="vm-bag vm-pack vm-craftbook">
       <div className="vm-bag-cats vm-scroll" role="group" aria-label="Recipe categories">
-        {CRAFT_CATS.map(([c, label, icon]) => (
-          <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} onClick={() => { setCat(c); setSelKey(null); setQty(1); }}>
-            {icon ? <ItemIcon id={icon} size={22} /> : <CraftingIcon name={c === "all" ? "anvil" : "guarded-tower"} size={20} />}
-            <span>{label}</span>
-            <em>{rows.filter((r) => inCat(r, c)).length}</em>
-          </button>
-        ))}
+        {CRAFT_CATS.map(([c, label, icon]) => {
+          const n = rows.filter((r) => inCat(r, c)).length;
+          const selected = cat === c;
+          return (
+            <button key={c} type="button" className={selected ? "on" : ""} aria-pressed={selected} title={craftTabLabel(label, n, selected)} onClick={() => { setCat(c); setSelKey(null); setQty(1); }}>
+              {icon ? <ItemIcon id={icon} size={22} /> : <CraftingIcon name={c === "all" ? "anvil" : "guarded-tower"} size={20} />}
+              <span>{label}</span>
+              <em>{n}</em>
+            </button>
+          );
+        })}
       </div>
       <div className="vm-crafts vm-scroll" ref={list}>
         {shown.map((r) => {

@@ -48,9 +48,26 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
   const stream = { getTracks: () => [track] };
   let grant!: (s: typeof stream) => void;
   const pending = new Promise<typeof stream>(resolve => { grant = resolve; });
+  let closedPeers = 0;
+  const description = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA\r\n";
+  class ConnectedPeer {
+    connectionState = "new";
+    iceGatheringState = "complete";
+    onconnectionstatechange?: () => void;
+    localDescription = { sdp: description };
+    addTrack(input: unknown) { assert.equal(input, track); }
+    async setRemoteDescription() {}
+    async createAnswer() { return this.localDescription; }
+    async setLocalDescription() {
+      this.connectionState = "connected";
+      this.onconnectionstatechange?.();
+    }
+    getReceivers() { return []; }
+    close() { closedPeers++; }
+  }
   const globals = {
     window: host, document: host, isSecureContext: true, StereoPannerNode: class {},
-    RTCPeerConnection: class {},
+    RTCPeerConnection: ConnectedPeer,
     navigator: { mediaDevices: { async getUserMedia() {
       if (++requests === 1) throw new DOMException("No", "NotAllowedError");
       return pending;
@@ -60,7 +77,7 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
       async resume() {}
       async close() { closes++; }
       createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
-      createAnalyser() { return { disconnect() {} }; }
+      createAnalyser() { return { disconnect() {}, getFloatTimeDomainData(data: Float32Array) { data.fill(0.2); } }; }
     },
   };
   for (const [key, value] of Object.entries(globals)) {
@@ -98,6 +115,29 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
   assert.equal(sent[1].op, "bye");
   v.update(here, positions);
   assert.notEqual(sent[2].id, sent[0].id);
+  const invitation = { ...sent[2], to: "b", op: "offer", sdp: description };
+  v.receive("stranger", invitation);
+  v.receive("a", { ...invitation, id: sent[0].id });
+  assert.equal(sent.length, 3);
+  v.receive("a", invitation);
+  v.receive("a", invitation);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent.length, 4);
+  assert.equal(sent[3].op, "answer");
+  assert.equal(v.snapshot().peers[0].state, "connected");
+  assert.equal(track.enabled, false);
+  v.hold(true);
+  assert.equal(v.snapshot().speaking, true);
+  v.hold(false);
+  assert.equal(track.enabled, false);
+  v.setMode("open");
+  assert.equal(track.enabled, true);
+  v.setMode("mute");
+  assert.equal(track.enabled, false);
+  v.setMode("open");
+  v.update(here, new Map([["a", { ...here, x: 25 }]]));
+  assert.equal(track.enabled, false);
+  assert.equal(closedPeers, 1);
   host.dispatchEvent(new Event("blur"));
   assert.equal(v.snapshot().status, "interrupted");
   assert.equal(v.snapshot().peers.length, 0);
@@ -105,4 +145,10 @@ test("permission denial, cancellation while prompting, consent and cleanup", asy
   v.leave();
   assert.equal(stops, 2);
   assert.equal(closes, 3);
+});
+
+test("no credentials, TURN or arbitrary URLs accepted as optional STUN", () => {
+  for (const server of ["turn:relay.invalid", "stun:user:pass@host", "https://host"])
+    assert.throws(() => new ProximityVoice(room, server), /Invalid STUN/);
+  assert.equal(new ProximityVoice(room, "stun:example.invalid:3478").snapshot().status, "off");
 });

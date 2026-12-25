@@ -133,8 +133,13 @@ func _on_menu(a: String, down: bool) -> void:
 func _process(dt: float) -> void:
 	if not open or face == null or not is_instance_valid(face) or Game.hero == null:
 		return
-	var to := face.global_position - Game.hero.global_position
-	var turn := wrapf(atan2(to.x, to.z) - Game.hero.heading, -PI, PI)
+	turn_to(face.global_position, dt)
+
+
+## Turns the camera gently so that whoever is at `at` stands beside the hero, not hidden behind them.
+static func turn_to(at: Vector3, dt: float) -> void:
+	var to := at - Game.hero.global_position
+	var turn := wrapf(atan2(to.x, to.z) + 0.3 - Game.hero.heading, -PI, PI)
 	Game.hero.look(turn * (1.0 - exp(-3.0 * dt)), 0.0)
 
 

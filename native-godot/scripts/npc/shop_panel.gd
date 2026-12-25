@@ -122,7 +122,7 @@ func _trade() -> void:
 	var r: Dictionary = await Game.ask("sell" if selling else "buy",
 		{"shop": shop_id, "uid": g.uid, "n": many} if selling else {"shop": shop_id, "item": g.item, "n": many})
 	var thing: String = GameData.item(g.item).name
-	_said.text = str(r.error) if r.has("error") else "%s %s%s for %d crowns." % ["Sold" if selling else "Bought", "%d " % many if many > 1 else "", thing, g.price * many]
+	_said.text = str(r.error) if r.has("error") else "%s %s%s for %s." % ["Sold" if selling else "Bought", "%d " % many if many > 1 else "", thing, coins(g.price * many)]
 	n = 1
 	_refresh()
 
@@ -147,7 +147,7 @@ func _refresh() -> void:
 	n = clampi(n, 1, mini(20, goods[at].count) if not goods.is_empty() else 1)
 	var crowns := Game.count("coin_crown")
 	_title.text = s.name
-	_purse.text = "%d crowns" % crowns
+	_purse.text = coins(crowns)
 	_sides.text = "%s  Buy      Sell  %s" % [DialoguePanel.button("section_previous"), DialoguePanel.button("section_next")] if s.buys else "They only sell here."
 	if s.buys:
 		_sides.text += "          Now: " + ("selling yours" if selling else "buying theirs")
@@ -163,7 +163,7 @@ func _refresh() -> void:
 		var label: String = GameData.item(g.item).name
 		if selling and g.count > 1:
 			label += "  x%d" % g.count
-		l.text = "%s%s   ·   %d crowns" % ["▶  " if k == at else "     ", label, g.price]
+		l.text = "%s%s   ·   %s" % ["▶  " if k == at else "     ", label, coins(g.price)]
 		l.add_theme_color_override("font_color", GOLD if k == at else (BONE if selling or g.price <= crowns else Color(BONE, 0.45)))
 	_detail.text = _about(goods[at]) if not goods.is_empty() else ""
 	_hint.text = "%s  %s      Left / Right  How many      %s  Leave" % [DialoguePanel.button("accept"), "Sell" if selling else "Buy", DialoguePanel.button("back")]
@@ -172,7 +172,7 @@ func _refresh() -> void:
 func _about(g: Dictionary) -> String:
 	var d := GameData.item(g.item)
 	var out: PackedStringArray = [str(d.name), _figures(d), "",
-		"How many:  < %d >" % n, "%s:  %d crowns" % ["You get" if selling else "Costs", g.price * n], "You carry:  %d" % Game.count(g.item)]
+		"How many:  < %d >" % n, "%s:  %s" % ["You get" if selling else "Costs", coins(g.price * n)], "You carry:  %d" % Game.count(g.item)]
 	if d.slot != "none":
 		var worn := Game.equipped(d.slot)
 		out.append("")
@@ -180,6 +180,10 @@ func _about(g: Dictionary) -> String:
 		if not worn.is_empty():
 			out.append(_figures(worn))
 	return "\n".join(out)
+
+
+static func coins(c: int) -> String:
+	return "1 crown" if c == 1 else "%d crowns" % c
 
 
 static func _figures(d: Dictionary) -> String:
@@ -193,5 +197,4 @@ static func _figures(d: Dictionary) -> String:
 func _process(dt: float) -> void:
 	if not open or face == null or not is_instance_valid(face) or Game.hero == null:
 		return
-	var to := face.global_position - Game.hero.global_position
-	Game.hero.look(wrapf(atan2(to.x, to.z) - Game.hero.heading, -PI, PI) * (1.0 - exp(-3.0 * dt)), 0.0)
+	DialoguePanel.turn_to(face.global_position, dt)

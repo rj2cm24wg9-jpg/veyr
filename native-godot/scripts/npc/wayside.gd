@@ -147,7 +147,7 @@ func _bounty(id: String) -> Dictionary:
 func _pay_words(b: Dictionary) -> String:
 	var out := "%d crowns" % int(b.crowns)
 	if b.has("item"):
-		out += " and %d %s" % [int(b.item[1]), GameData.item(b.item[0]).get("name", b.item[0])]
+		out += " and %s ×%d" % [GameData.item(b.item[0]).get("name", b.item[0]), int(b.item[1])]
 	return out
 
 

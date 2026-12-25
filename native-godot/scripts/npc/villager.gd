@@ -4,7 +4,7 @@ extends Node3D
 ## they pass. Thinks through Tick, a few times a second near the hero and once a second far off.
 
 const NEAR := 45.0
-const NAMED := 9.0
+const NAMED := 8.0
 const HAIL := 5.5
 const HAIL_REST := 45.0
 
@@ -44,7 +44,7 @@ func setup(p_def: Dictionary, p_paths: NpcPaths) -> void:
 	_leg_r = _body.get_node("LegR")
 	_tag = Label3D.new()
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_tag.pixel_size = 0.0036
+	_tag.pixel_size = 0.0052
 	_tag.font_size = 46
 	_tag.outline_size = 14
 	_tag.modulate = Color("f0e6d0")
@@ -175,9 +175,12 @@ func _process(dt: float) -> void:
 			_place(Vector3(at.x, 0, at.y))
 			_stride += step * 4.2
 			moved = true
+	# on the bench at supper, thighs forward
+	var sitting := not moved and not talking and doing == "supper" and _leg >= _way.size()
+	_body.position.y = -0.22 if sitting else 0.0
 	var swing := sin(_stride) * 0.55 if moved else 0.0
-	_leg_l.rotation.x = swing
-	_leg_r.rotation.x = -swing
+	_leg_l.rotation.x = -1.4 if sitting else swing
+	_leg_r.rotation.x = -1.4 if sitting else -swing
 	rotation.y = rotate_toward(rotation.y, _yaw, dt * 5.0)
 
 

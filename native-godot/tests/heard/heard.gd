@@ -1,0 +1,531 @@
+extends Node
+## Plays the real game with a controller and writes down every sound that begins, and where: that what happens is heard,
+## once, from the right place, and that nothing else is.
+##   godot --headless --fixed-fps 60 --path native-godot res://tests/heard/heard.tscn
+
+var _checks := 0
+var _failed: Array[String] = []
+var _now := ""
+## Every sound since the last clear(): [cue, place or null, second]
+var _log: Array[Array] = []
+var _clock := 0.0
+
+
+func _ready() -> void:
+	Main.saving = false
+	Engine.max_fps = 0
+	var only := OS.get_cmdline_user_args()
+	Sound.heard.connect(func(cue: StringName, at: Variant) -> void:
+		_log.append([String(cue), at, _clock]))
+	await get_tree().process_frame
+	for m: Dictionary in get_script().get_script_method_list():
+		if not m.name.begins_with("test_") or not (only.is_empty() or only.has(m.name)):
+			continue
+		_now = m.name
+		var bad := _failed.size()
+		var had := _checks
+		_log.clear()
+		await call(m.name)
+		for a: JoyAxis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+			axis(a, 0.0)
+		Pad.release_all()
+		if _checks == had:
+			_failed.append(_now + ": checked nothing")
+		print("%s %s (%d)" % ["ok  " if _failed.size() == bad else "FAIL", _now, _checks - had])
+	for f in _failed:
+		print("  ", f)
+	print("RESULT %s: %d checks, %d failed" % ["PASS" if _failed.is_empty() and _checks > 0 else "FAIL", _checks, _failed.size()])
+	get_tree().quit(0 if _failed.is_empty() and _checks > 0 else 1)
+
+
+func _process(dt: float) -> void:
+	_clock += dt
+
+
+func check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed.append("%s: %s" % [_now, what])
+
+
+func same(got: Variant, want: Variant, what: String) -> void:
+	check(got == want, "%s: got %s, want %s" % [what, got, want])
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func press(button: JoyButton, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = down
+	e.pressure = 1.0 if down else 0.0
+	Input.parse_input_event(e)
+
+
+func tap(button: JoyButton) -> void:
+	press(button, true)
+	await frames(3)
+	press(button, false)
+	await frames(3)
+
+
+func axis(a: JoyAxis, value: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = a
+	e.axis_value = value
+	Input.parse_input_event(e)
+
+
+func start() -> Main:
+	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_child(m)
+	await frames(20)
+	_log.clear()
+	return m
+
+
+func stop(m: Main) -> void:
+	get_tree().paused = false
+	m.queue_free()
+	await frames(3)
+
+
+## The sounds whose names begin so, in order.
+func all(cue: String) -> Array[Array]:
+	var out: Array[Array] = []
+	for e in _log:
+		if str(e[0]).begins_with(cue):
+			out.append(e)
+	return out
+
+
+func count(cue: String) -> int:
+	return all(cue).size()
+
+
+func until(cue: String, most := 600) -> bool:
+	for i in most:
+		if count(cue) > 0:
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func put(p: Player, at: Vector3, way: Vector3) -> void:
+	p.global_position = at
+	p.velocity = Vector3.ZERO
+	p.face(way)
+	await frames(4)
+
+
+## The foes are sent away, but for one or none.
+func alone(m: Main, but: SliceFoe = null) -> void:
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		if f != but:
+			f.remove_from_group("foes")
+			f.queue_free()
+	if but != m.boss:
+		m.boss = null
+	await frames(2)
+
+
+# ---------------------------------------------------------------- the hero
+
+func test_steps_follow_the_ground() -> void:
+	var m := await start()
+	alone(m)
+	await frames(60)
+	same(count("step_"), 0, "standing still is silent")
+	for g: Array in [["step_dirt", Vector3(-1, 0.1, 12)], ["step_grass", Vector3(-12, 0.1, 20)], ["step_stone", m.world.ring + Vector3(0, 0.1, 6)]]:
+		await put(m.player, g[1], Vector3.FORWARD)
+		_log.clear()
+		var from := m.player.global_position
+		axis(JOY_AXIS_LEFT_Y, -1.0)
+		await frames(120)
+		axis(JOY_AXIS_LEFT_Y, 0.0)
+		var far := from.distance_to(m.player.global_position)
+		var steps := count("step_")
+		check(far > 6.0, "walked, %.1f m" % far)
+		same(count(g[0]), steps, "all of them on %s" % g[0])
+		check(steps >= floori(far / 1.3) and steps <= ceili(far / 0.8), "%d steps in %.1f m" % [steps, far])
+		await frames(20)
+	await stop(m)
+
+
+func test_a_swing_a_dodge_and_a_new_hand() -> void:
+	var m := await start()
+	alone(m)
+	await put(m.player, Vector3(-1, 0.1, 12), Vector3.FORWARD)
+	_log.clear()
+	axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await frames(4)
+	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await frames(40)
+	same(count("swing_"), 1, "one swing, heard once")
+	same(count("hit_"), 0, "it struck nothing")
+	_log.clear()
+	check(m.player.dodge(), "dodged")
+	await frames(60)
+	same(count("dodge"), 1, "one dodge")
+	check(count("step_") <= 2, "no steps in the roll, two to find the feet again")
+	_log.clear()
+	m.player.swap()
+	await frames(6)
+	same(count("ui"), 1, "another tool in the hand is a click")
+	await stop(m)
+
+
+func test_the_shield_and_a_wound() -> void:
+	var m := await start()
+	alone(m)
+	var p := m.player
+	_log.clear()
+	p.take_hit(5, p.global_position + p.forward())
+	await frames(3)
+	same([count("hurt"), count("block"), count("parry")], [1, 0, 0], "a wound")
+	p.blocking = true
+	p.block_time = 5.0
+	p.take_hit(5, p.global_position + p.forward())
+	same([count("hurt"), count("block"), count("parry")], [1, 1, 0], "the shield")
+	p.blocking = true
+	p.block_time = 0.01
+	p.take_hit(5, p.global_position + p.forward())
+	same([count("hurt"), count("block"), count("parry")], [1, 1, 1], "a parry")
+	_log.clear()
+	p.hp = 20.0
+	await frames(3)
+	check(p.heal(), "ate")
+	await frames(3)
+	same(count("pickup"), 1, "eating is heard")
+	_log.clear()
+	p.blocking = false
+	p.take_hit(9999, p.global_position + p.forward())
+	await frames(3)
+	same(count("death"), 1, "and falling")
+	await frames(200)
+	same(count("pickup"), 0, "waking in the village is not a meal")
+	await stop(m)
+
+
+# ---------------------------------------------------------------- foes
+
+func test_a_goblin_is_heard_where_it_stands() -> void:
+	var m := await start()
+	var f: SliceFoe
+	for g: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		if g.kind == "goblin":
+			f = g
+	await alone(m, f)
+	await put(m.player, f.global_position + Vector3(0, 0.1, 9), Vector3.FORWARD)
+	check(await until("shriek"), "it cries when it sees the hero")
+	var at: Vector3 = all("shriek")[0][1]
+	check(at.distance_to(f.global_position) < 2.5, "from where it stands")
+	check(await until("growl"), "a snarl before the blow")
+	check(await until("swing_"), "the blow")
+	check(all("swing_")[0][2] - all("growl")[0][2] > 0.35, "the snarl comes a third of a second before it")
+	check(count("step_") > 3, "and it was heard to run")
+	same(count("shriek"), 1, "one cry for one meeting")
+	check(Sound._combat > 0.4, "the fight is on")
+	_log.clear()
+	f.take_hit(5, m.player.global_position)
+	await frames(3)
+	same(count("hit_"), 1, "a blow lands on it")
+	f.take_hit(9999, m.player.global_position)
+	await frames(3)
+	same([count("hit_"), count("shriek")], [2, 1], "its last cry")
+	await frames(40)
+	same(count("thud"), 1, "and it reaches the ground")
+	await frames(30)
+	same(Sound._combat, 0.0, "the fight is over")
+	await stop(m)
+
+
+func test_cookie_and_her_music_box() -> void:
+	var m := await start()
+	await alone(m, m.boss)
+	var b := m.boss
+	await put(m.player, m.world.ring + Vector3(0, 0.1, 25), Vector3.FORWARD)
+	await frames(120)
+	check(count("box_") > 2, "the music box, from the wood's edge")
+	var here: Vector3 = all("box_")[0][1]
+	check(Sound.ear().distance_to(here) < 2.1 and (here - Sound.ear()).normalized().dot(Sound.ear().direction_to(b.global_position)) > 0.95, "from her side")
+	var calm := Sound.beds.box_level
+	await put(m.player, m.world.ring + Vector3(0, 0.1, 10), Vector3.FORWARD)
+	check(await until("bell_660"), "she rings when she sees the hero")
+	check(await until("charge"), "her blow is wound up first")
+	check(await until("thud"), "and comes down")
+	check(all("thud")[0][2] - all("charge")[0][2] > 0.35, "with time to move")
+	check(Sound.beds.box_level > calm, "the box is louder in the ring")
+	same(Sound._boss, "cookie", "the boss's own music")
+	b.hp = b.max_hp * 0.3
+	await frames(3)
+	same(Sound.beds.box_rate, 0.72, "the box runs down with her")
+	b.take_hit(99999, m.player.global_position)
+	await frames(30)
+	check(Sound.beds.box_level > 0.0 and Sound.beds.box_rate < 0.72, "it winds down when she falls")
+	await frames(180)
+	same(Sound.beds.box_level, 0.0, "and stops")
+	same(Sound._boss, "", "so does the fight")
+	check(count("reward") == 1, "a boss's fall is rewarded, once")
+	await stop(m)
+
+
+# ---------------------------------------------------------------- the rock
+
+func test_the_pick_in_the_rock() -> void:
+	var m := await start()
+	alone(m)
+	var p := m.player
+	if not p.holding_pick():
+		p.swap()
+	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
+	await put(p, hill + Vector3(14.5, 1.5, 0), Vector3(-1, -0.2, 0))
+	for want: Array in [[DigField.SOIL, "step_dirt"], [DigField.STONE, "gather_rock"], [DigField.COPPER, "gather_copper"]]:
+		var where := _find(m.world.site, want[0])
+		_log.clear()
+		await put(p, where + Vector3(0, 0, 1.0), Vector3.FORWARD)
+		for i in 12:
+			if count(want[1]) > 0 and (want[0] != DigField.COPPER or count("spent_copper") > 0):
+				break
+			p.mine(where, Vector3.ZERO)
+			await frames(2)
+		check(count(want[1]) > 0, "%s sounds like %s" % [want[0], want[1]])
+	check(count("spent_copper") > 0 and count("pickup") > 0, "ore that comes loose falls and is taken up")
+	await stop(m)
+
+
+func test_a_poor_pick_skates() -> void:
+	var m := await start()
+	alone(m)
+	var where := _find(m.world.site, DigField.BEDROCK)
+	await put(m.player, where + Vector3(0, 0, 1.0), Vector3.FORWARD)
+	_log.clear()
+	m.player.mine(where, Vector3.ZERO)
+	await frames(3)
+	same([count("block"), count("gather_"), count("deny")], [1, 0, 0], "iron on rock that will not give")
+	m.player.said.emit("Nothing to heal with.")
+	await frames(3)
+	same(count("deny"), 1, "any other refusal")
+	await stop(m)
+
+
+func test_three_knocks_from_below() -> void:
+	var m := await start()
+	alone(m)
+	var p := m.player
+	await put(p, GameData.from_web(1.0, -18.0) + Vector3(0, 0.1, 0), Vector3.FORWARD)
+	_log.clear()
+	check(p.progress.live("knocks"), "the first ore is answered")
+	await frames(400)
+	var knocks := all("thud")
+	same(knocks.size(), 3, "three knocks")
+	for i in knocks.size():
+		check((knocks[i][1] as Vector3).y < p.global_position.y + 0.1, "from under the ground")
+		if i > 0:
+			check(absf(knocks[i][2] - knocks[i - 1][2] - 1.0) < 0.1, "a second apart")
+	same(count("spent_rock"), 1, "then the bank slips")
+	await frames(300)
+	same(count("thud"), 3, "and never again")
+	await stop(m)
+
+
+## A place in the field, not at its edge, where the rock is this.
+func _find(site: DigSite, mat: int) -> Vector3:
+	var f := site.field
+	for y in range(f.size.y - 6, 0, -1):
+		for z in range(16, f.size.z - 16, 2):
+			for x in range(16, f.size.x - 16, 2):
+				var p := Vector3i(x, y, z)
+				if f.at(p) == 255 and f.material[f.index(p)] == mat:
+					return site.to_global(Vector3(p) * DigField.CELL)
+	check(false, "no %d in the hill" % mat)
+	return Vector3.ZERO
+
+
+# ---------------------------------------------------------------- the place
+
+func test_the_bell_with_no_rope() -> void:
+	var m := await start()
+	alone(m)
+	await put(m.player, m.world.bell + Vector3(-12, 0.1, 0), Vector3.FORWARD) # it hangs to the right
+	_log.clear()
+	m._clock = float(GameData.story.firstToll) + 1.0
+	check(await until("second_bell", 30), "it rings")
+	var at: Vector3 = all("second_bell")[0][1]
+	check(at.x > m.player.global_position.x + 1.5, "from where it hangs")
+	check(_captions().shown().has("A bell, to the right"), "and is written: %s" % [_captions().shown()])
+	await frames(120)
+	same(count("second_bell"), 1, "once")
+	_log.clear()
+	m.player.progress.live("bowl")
+	await frames(3)
+	same(count("quest"), 1, "a page of the journal")
+	await stop(m)
+
+
+func test_the_air() -> void:
+	var m := await start()
+	alone(m)
+	await put(m.player, Vector3(-1, 0.1, 12), Vector3.FORWARD)
+	await frames(240)
+	var a := Sound.beds
+	check(a.level[a.WIND] > 0.02 and a.level[a.FOREST] > 0.005 and a.level[a.NIGHT] > 0.02, "wind, birds and crickets: %s" % a.level)
+	same(Sound.theme, &"hearthfen", "the village's tune")
+	var birds: float = a.level[a.FOREST]
+	await put(m.player, GameData.from_web(8, 45) + Vector3(0, 0.1, 0), Vector3.FORWARD)
+	await frames(240)
+	check(a.level[a.FOREST] > birds * 2.0, "more birds in the wood")
+	same(Sound.theme, &"forest", "and the wood's tune")
+	# the forge, and a tunnel
+	await put(m.player, GameData.from_web(10.5, 5.0) + Vector3(0, 0.1, 0), Vector3.FORWARD)
+	await frames(4)
+	check(a._fire[0].playing and db_to_linear(a._fire[0].volume_db) > 0.05, "the forge")
+	await put(m.player, GameData.from_web(-18, -20) + Vector3(0, 0.1, 0), Vector3.FORWARD)
+	await frames(4)
+	check(not a._fire[0].playing, "not from across the village")
+	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
+	for i in 18:
+		for k in 3:
+			m.world.site.dig_at(hill + Vector3(12.5 - i * 0.6, 1.3, 0), 1.45, 9)
+	await frames(20)
+	var open: float = a.target[a.WIND]
+	await put(m.player, hill + Vector3(5.0, 0.6, 0), Vector3(-1, 0, 0))
+	await frames(30)
+	check(a.indoor and a.target[a.WIND] < open * 0.6, "a tunnel shuts the wind out")
+	await stop(m)
+
+
+func test_music_with_a_licence_only() -> void:
+	var m := await start()
+	alone(m)
+	for i in 30 * 60: # a minute of calm, a minute of fight
+		Sound.advance(1.0 / 30.0)
+	same(Sound.soundtrack.track, "", "no recording is held to be confirmed and played")
+	same(Sound.themes.playing, &"hearthfen", "the game's own tune plays")
+	for id: String in ["", "cookie", "grave_king"]:
+		for i in 30 * 30:
+			Sound.fight(true, id, 1.0)
+			Sound.advance(1.0 / 30.0)
+		check(Sound.soundtrack.track.begins_with("cc0_"), "in a fight, %s" % Sound.soundtrack.track)
+	for id in Hearing.HELD:
+		check(not Sound.soundtrack.starts.has(id), id + " was not started")
+	await stop(m)
+	await frames(30)
+	check(Sound.pool.busy() == 0 and Sound.theme == &"none" and not Sound.beds.live, "leaving the game is quiet")
+
+
+## Going from place to place faster than a tune is read from the disk must leave none of them with the loader, which keeps
+## what nobody takes and reports it as an error when the game quits.
+func test_a_tune_given_up_is_let_go() -> void:
+	var m := await start()
+	for id: String in ["title", "kingdom", "hunt", "kennel", "mire", "keep", "waste", "title", "forest", "none"]:
+		Sound.music(id)
+		Sound.advance(0.01)
+		Sound.advance(2.0) # wanted long enough to be sent for
+	same(Sound.themes.playing, &"", "silence was asked for last")
+	await frames(300)
+	var left: Array[String] = []
+	for t in Sound.themes.themes.values():
+		for path: String in [t.base, t.fight]:
+			if path != "" and ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				left.append(path.get_file())
+	same(left, [] as Array[String], "nothing is left with the loader")
+	Sound.music("")
+	await stop(m)
+
+
+# ---------------------------------------------------------------- menus and words
+
+func test_menus_and_volumes() -> void:
+	var m := await start()
+	alone(m)
+	_log.clear()
+	m.show_screen("pause")
+	await frames(8)
+	same(count("ui"), 1, "a screen opens with one click")
+	_log.clear()
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	same(count("ui"), 1, "moving is a click")
+	_log.clear()
+	m.show_screen("options")
+	await frames(8)
+	(m.hud._list.get_child(0) as SettingsPage).turn(3)
+	await frames(8)
+	var music := AudioServer.get_bus_index(&"Music")
+	var ambience := AudioServer.get_bus_index(&"Ambience")
+	var before := AudioServer.get_bus_volume_db(ambience)
+	_log.clear()
+	Settings.put("vol_music", 40)
+	Settings.put("vol_effects", 50)
+	await frames(8)
+	check(count("ui") >= 1, "a slider answers")
+	check(absf(db_to_linear(AudioServer.get_bus_volume_db(music)) - 0.35) < 0.01, "the music goes down with its slider")
+	check(absf(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Effects"))) - 0.4) < 0.01, "and the effects")
+	check(absf(AudioServer.get_bus_volume_db(ambience) - before) < 0.2, "the surroundings keep their own")
+	Settings.put("vol_master", 0)
+	await frames(4)
+	check(AudioServer.get_bus_volume_db(0) < -80.0, "nothing at all")
+	for id: String in ["vol_master", "vol_music", "vol_effects"]:
+		Settings.put(id, Settings.ALL[id].default)
+	await frames(8)
+	_log.clear()
+	m.show_screen("")
+	await frames(8)
+	same(count("ui"), 1, "and it closes with one")
+	await stop(m)
+
+
+func test_words_for_what_is_heard() -> void:
+	var m := await start()
+	alone(m)
+	var words := _captions()
+	await put(m.player, Vector3(-1, 0.1, 12), Vector3.FORWARD)
+	await frames(300)
+	var here := m.player.global_position
+	Sound.play(&"howl", here + Vector3(9, 0, 0))
+	Sound.play(&"roar", here + Vector3(0, 0, 9))
+	Sound.play(&"wail", here + Vector3(0, 0, -9))
+	await frames(3)
+	same(words.shown(), ["A howl, to the right", "A roar, behind you", "A wail"] as Array[String], "what, and from where")
+	Sound.play(&"howl", here + Vector3(-9, 0, 0))
+	await frames(3)
+	same(words.shown().size(), 3, "the same again is not news")
+	await frames(240)
+	same(words.shown().size(), 0, "and they go")
+	var plate := words._rows[0].plate
+	Sound.play(&"screech", here + Vector3(-9, 0, 0))
+	await frames(3)
+	var view := get_viewport().get_visible_rect().size
+	check(plate.get_global_rect().end.x <= view.x * 0.951 and plate.get_global_rect().position.x > view.x * 0.6, "inside the television's edge, at the right")
+	check(words._rows[0].label.get_theme_font_size("font_size") * 1080.0 / 720.0 >= 26.0, "large enough to read from a sofa")
+	Settings.put("subtitles", false)
+	await frames(3)
+	same(words.shown().size(), 0, "off is off")
+	Sound.play(&"gurgle", here + Vector3(-9, 0, 0))
+	await frames(3)
+	same(words.shown().size(), 0, "and stays off")
+	Settings.put("subtitles", true)
+	await stop(m)
+
+
+func test_a_new_journey_starts_clean() -> void:
+	var m := await start()
+	alone(m)
+	m.player.progress.live("knocks")
+	await frames(30)
+	_log.clear()
+	m._begin_again()
+	await frames(300)
+	same(count("thud"), 0, "the last journey's knocks do not follow")
+	same(count("reward") + count("quest"), 0, "nor does anything else")
+	m.player.progress.live("knocks")
+	await frames(130)
+	same(count("thud"), 1, "this one has its own")
+	await stop(m)
+
+
+func _captions() -> SoundCaptions:
+	return Hearing.get_child(0)

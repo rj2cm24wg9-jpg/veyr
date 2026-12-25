@@ -1,0 +1,27 @@
+class_name CombatRules
+## Pure combat sums, the same as web/src/game/rules.ts, so both games price a blow alike.
+
+const PARRY_WINDOW := 0.22
+
+
+static func strike(damage: float, heavy := false, power := 1.0, blocking := false, shield := false, defence := 0.0) -> int:
+	var raw := damage * (1.6 if heavy else 1.0) * power
+	if blocking and shield:
+		raw *= 0.35
+	elif not blocking and defence > 0.0:
+		raw *= 1.0 - defence / (defence + 40.0)
+	return maxi(1, roundi(raw))
+
+
+## Is `target` within `reach` of `from`, inside `half` radians either side of `forward`? Heights are ignored.
+static func in_arc(from: Vector3, forward: Vector3, target: Vector3, reach: float, half: float) -> bool:
+	var to := Vector2(target.x - from.x, target.z - from.z)
+	if to.length() > reach:
+		return false
+	if to.length() < 0.05:
+		return true
+	return absf(Vector2(forward.x, forward.z).angle_to(to)) <= half
+
+
+static func boss_hp(def: Dictionary, fighters: int) -> int:
+	return roundi(float(def.hp) * (1.0 + float(def.scale) * (clampi(fighters, 1, 4) - 1)))

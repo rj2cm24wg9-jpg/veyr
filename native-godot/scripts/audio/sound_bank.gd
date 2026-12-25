@@ -1,0 +1,91 @@
+extends RefCounted
+## audio/data/audio.json as typed things, with every short stream loaded at start: nothing is read from disk in play.
+
+const DATA := "res://audio/data/audio.json"
+const ROOT := "res://audio/"
+
+
+## One stream of a cue, with the takes it picks between.
+class Layer:
+	var streams: Array[AudioStreamOggVorbis] = []
+	var gains := PackedFloat32Array()
+	var gain := 1.0
+	var rate := 1.0
+	var spread := 0.0
+	var _last := -1
+
+	## A take at random, never the one that played last (web/src/audio/samples.ts pickTake).
+	func take() -> int:
+		var n := streams.size()
+		if n < 2:
+			return 0
+		var k := randi() % (n - 1) if _last >= 0 else randi() % n
+		if _last >= 0 and k >= _last:
+			k += 1
+		_last = k
+		return k
+
+
+class Cue:
+	var id: StringName
+	var bus: StringName
+	var pri := 5
+	var limit := 4
+	var positional := true
+	## The least time between two of them, seconds (the creek's cues).
+	var rest := 0.0
+	var last_at := -1000.0
+	var layers: Array[Layer] = []
+
+
+var data: Dictionary
+var cues: Dictionary[StringName, Cue] = {}
+## Loop players' streams by name (amb_wind, fire, ...) and the gain that gives the web's level.
+var beds: Dictionary[StringName, AudioStreamOggVorbis] = {}
+var bed_gain: Dictionary[StringName, float] = {}
+## Bytes of compressed sound held in memory by what was loaded here.
+var held_bytes := 0
+
+var _loaded: Dictionary[String, AudioStreamOggVorbis] = {}
+
+
+func _init() -> void:
+	data = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+	var table: Dictionary = data.cues
+	for id: String in table:
+		var c: Dictionary = table[id]
+		var cue := Cue.new()
+		cue.id = id
+		cue.bus = c.bus
+		cue.pri = int(c.pri)
+		cue.limit = int(c.limit)
+		cue.positional = c.positional
+		cue.rest = float(c.get("rest", 0.0))
+		for l: Dictionary in c.layers:
+			var layer := Layer.new()
+			layer.gain = float(l.gain)
+			layer.rate = float(l.rate)
+			layer.spread = float(l.spread)
+			for f: Array in l.files:
+				layer.streams.append(_stream(f[0], false))
+				layer.gains.append(float(f[1]))
+			cue.layers.append(layer)
+		cues[cue.id] = cue
+	var loops: Dictionary = data.beds
+	for id: String in loops:
+		var f: Array = loops[id]
+		beds[id] = _stream(f[0], true)
+		bed_gain[id] = float(f[1])
+
+
+func _stream(file: String, loop: bool) -> AudioStreamOggVorbis:
+	if _loaded.has(file):
+		return _loaded[file]
+	var s: AudioStreamOggVorbis = load(ROOT + file)
+	assert(s != null, "missing sound " + file)
+	s.loop = loop
+	for page: Array in s.packet_sequence.packet_data:
+		for packet: PackedByteArray in page:
+			held_bytes += packet.size()
+	_loaded[file] = s
+	return s

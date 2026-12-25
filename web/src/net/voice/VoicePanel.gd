@@ -10,16 +10,28 @@ const SOOT := Color("17141c")
 const COPPER := Color("936444")
 const SIZE := Vector2(1580, 876)
 const MIC := {
-    "off":"Mic off", "requesting":"Check permission", "denied":"Mic denied",
+    "listening":"Listening only", "off":"Mic off", "requesting":"Check permission", "denied":"Mic denied",
     "policy-blocked":"Mic blocked by host", "unsupported":"Mic unsupported",
     "no-input":"No microphone", "device-busy":"Check headset", "interrupted":"Mic interrupted",
     "unavailable":"Mic unavailable"
+}
+const HELP := {
+    "unsupported":"Voice unavailable here. You can still use text.",
+    "policy-blocked":"The host has blocked the mic. Use Listen or text.",
+    "denied":"Allow the mic in site settings and retry, or use Listen or text.",
+    "no-input":"Connect a headset and retry, or use Listen or text.",
+    "device-busy":"Check other apps using the headset and retry. Text stays on.",
+    "interrupted":"Voice stopped. Check the headset or controller before rejoining.",
+    "unavailable":"No audio. Check your output and try again, or use text.",
+    "requesting":"Check the permission prompt. Cancel to stay in text chat.",
+    "listening":"Your mic is off. Allow a player to hear their voice."
 }
 # Left, right, up, down. Skip unavailable actions without leaving the modal.
 const NEIGHBORS := {
     "nearby":["","party","","join"], "party":["nearby","back","","talk"],
     "back":["party","","","send"],
-    "join":["","talk","nearby","person"], "talk":["join","draft","party","text"],
+    "join":["","talk","nearby","person"], "talk":["join","mode","party","text"],
+    "mode":["talk","draft","party","text"],
     "person":["","draft","join","voice"],
     "voice":["","text","person","block"], "text":["voice","ready","person","block"],
     "block":["","ready","text",""],
@@ -38,6 +50,7 @@ var _sender := ""
 var _channel := ""
 var _focus_before: Control
 var _pad := -1
+var _confirm_until := 0
 
 func _box(fill: Color, edge: Color, border := 2, corners := 10) -> StyleBoxFlat:
     var style := StyleBoxFlat.new()
@@ -104,11 +117,13 @@ func _ready() -> void:
     _button("party","Party",Rect2(416,140,260,78),_switch.bind("party"))
     _label("scope","",Rect2(728,146,800,65),28,DIM)
     _label("voice_heading","VOICE",Rect2(52,248,620,44),26,GOLD)
-    _button("join","Join voice",Rect2(52,306,300,78),_join)
-    var talk := _button("talk","Hold to talk",Rect2(368,306,308,78),func(): pass)
+    _button("join","Join voice",Rect2(52,306,206,78),_join)
+    var talk := _button("talk","Hold to talk",Rect2(270,306,196,78),func(): pass)
     talk.button_down.connect(_talk.bind(true))
     talk.button_up.connect(_talk.bind(false))
     talk.focus_exited.connect(_release)
+    _button("mode","Listen",Rect2(478,306,198,78),_mode)
+    _ui.mode.focus_exited.connect(_cancel_confirm)
     _label("hint","",Rect2(52,398,625,90),26,DIM)
     _ui.hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _label("contacts","PLAYERS",Rect2(52,505,620,44),26,GOLD)
@@ -159,6 +174,7 @@ func _release() -> void:
     if _shell != null:
         _shell.release_ptt()
     _pad = -1
+    _cancel_confirm()
 
 func close() -> void:
     if not visible:
@@ -180,7 +196,7 @@ func _clear_chat() -> void:
     _sender = ""
     _ui.draft.clear()
     _ui.author.text = "No messages yet"
-    _ui.message.text = "Allow text from a player to see their replies here."
+    _ui.message.text = ""
     _ui.notice.text = ""
 
 func _name_for(cid: String) -> String:
@@ -223,10 +239,29 @@ func display(batch: Dictionary, names: Dictionary) -> void:
             recipients += 1
     _ui.scope.text = ("Party" if party else "Nearby   ·   24 m") + " chat   ·   " + str(recipients) + (" recipient" if recipients == 1 else " recipients")
     _ui.mic.text = MIC.get(s.status,"Speaking" if s.speaking else "On air" if s.transmitting else "Mic muted")
-    _ui.join.text = "Leave voice" if s.status == "ready" else "Cancel" if s.status == "requesting" else "Join voice"
-    _ui.talk.disabled = s.status != "ready"
+    var live: bool = s.status in ["ready","listening"]
+    var open: bool = s.mode == "open"
+    if s.status != "ready" or open or Time.get_ticks_msec() > _confirm_until:
+        _cancel_confirm()
+    _ui.join.text = "Leave voice" if live else "Cancel" if s.status == "requesting" else "Join mic" if s.status == "off" else "Retry mic"
+    _ui.join.disabled = s.shellBlocksMic and not live and s.status != "requesting"
+    if _ui.join.disabled:
+        _ui.join.text = "Mic blocked"
+        _ui.mic.text = "Xbox mic blocked"
+    _ui.talk.disabled = s.status != "ready" or open
     _ui.talk.text = "Talking" if s.transmitting else "Waiting" if s.pttHeld else "Hold to talk"
-    _ui.hint.text = "Both players must allow voice. Hold to talk while connected." if s.status == "ready" else "Joining starts muted. Direct calls may share your network address with peers."
+    _ui.mode.disabled = s.status in ["requesting","listening"]
+    _ui.mode.text = "Mute now" if open else "Confirm" if _confirm_until > 0 else "Open mic" if s.status == "ready" else "Listen"
+    _ui.hint.text = HELP.get(s.status,"Both players must allow voice. Hold to talk while connected." if live else "Joining starts muted. Direct calls may share your network address with peers.")
+    if _ui.join.disabled:
+        _ui.hint.text = "This Xbox app blocks the mic. Listen may share your network address. Text stays on."
+    elif open:
+        _ui.mic.text = "Speaking" if s.speaking else "Open mic"
+        _ui.hint.text = "Approved players can hear you. Choose Mute now to stop."
+    elif _confirm_until > 0:
+        _ui.hint.text = "Open mic stays on during play. Confirm to let approved players hear you."
+    elif current.get("state") == "unreachable":
+        _ui.hint.text = "No direct voice route. Retrying without a relay. Text stays on."
     _ui.contacts.text = "PLAYERS   ·   " + str(_people.size())
     var absent := current.is_empty()
     var blocked: bool = current.get("blocked",false)
@@ -237,7 +272,7 @@ func display(batch: Dictionary, names: Dictionary) -> void:
     _ui.person.disabled = _people.size() < 2
     _ui.person.add_theme_color_override("font_disabled_color", DIM if absent else BONE)
     _ui.text.disabled = absent or blocked or not current.canText
-    _ui.voice.disabled = absent or blocked or not current.canVoice or s.status != "ready"
+    _ui.voice.disabled = absent or blocked or not current.canVoice or not live
     _ui.block.disabled = absent
     _ui.block.text = "Unblock player" if blocked else "Block player"
     _ui.voice.text = "Stop voice" if current.get("audio",false) else "Allow voice"
@@ -245,7 +280,16 @@ func display(batch: Dictionary, names: Dictionary) -> void:
     for key in ["ready","coming","help","send"]:
         _ui[key].disabled = recipients == 0
     if _sender == "":
-        _ui.message.text = "Choose a player and allow text to see their replies." if not current.get("text",false) else "Waiting for a reply." if not current.muted else "Text muted for this player."
+        if absent:
+            _ui.message.text = "No one nearby. Join a party or move closer." if not party else "No other party members here."
+        elif blocked:
+            _ui.message.text = "This player is blocked. Voice and text are off for both of you."
+        elif not current.canText:
+            _ui.message.text = "Text is unavailable for this player."
+        elif not current.text:
+            _ui.message.text = "Choose Allow text to see replies from this player."
+        else:
+            _ui.message.text = "Text muted for this player." if current.muted else "Waiting for a reply."
 
 func _next() -> void:
     var ids := _people.keys()
@@ -258,11 +302,25 @@ func _switch(channel: String) -> void:
         _shell.link.voiceChannel(channel)
 
 func _join() -> void:
-    if _state.status in ["ready","requesting"]:
+    if _state.status in ["ready","listening","requesting"]:
         _release()
         _shell.link.leaveVoice()
     else:
         _shell.link.join()
+
+func _cancel_confirm() -> void:
+    _confirm_until = 0
+
+func _mode() -> void:
+    if _state.status != "ready":
+        _shell.link.listen()
+    elif _state.mode == "open":
+        _shell.link.mode("mute")
+    elif _confirm_until > Time.get_ticks_msec():
+        _cancel_confirm()
+        _shell.link.mode("open")
+    else:
+        _confirm_until = Time.get_ticks_msec() + 5000
 
 func _talk(down: bool) -> void:
     if not down:
@@ -299,7 +357,7 @@ func _send(value: String) -> void:
         _ui.notice.text = "Check your text and recipients, then retry in a second."
 
 func _input(event: InputEvent) -> void:
-    if not visible:
+    if not is_visible_in_tree():
         return
     if event.is_action_pressed("ui_cancel") or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B and event.pressed):
         get_viewport().set_input_as_handled()

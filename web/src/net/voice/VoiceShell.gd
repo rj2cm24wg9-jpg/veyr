@@ -1,13 +1,28 @@
 # Godot 4 web adapter. Instantiate once per multiplayer room.
 extends RefCounted
 
+const PROTOCOL_VERSION := 1
+var failure := ""
 var link: JavaScriptObject
 var _private := false
 var _ptt_device := -1
 
 func start(cid: String, authenticated_socket := false) -> bool:
     stop()
+    failure = "Chat unavailable outside the web export"
     if not OS.has_feature("web"):
+        return false
+    failure = "Chat session unavailable"
+    if cid.is_empty() or cid.length() > 96 or not ("c"+cid.replace("-","_")).is_valid_ascii_identifier():
+        return false
+    failure = "Chat bridge unavailable"
+    # A JavaScript null can be a non-null JavaScriptObject in an exported game.
+    var version := str(JavaScriptBridge.eval(
+        "!globalThis.VeyrVoice ? 'missing' : typeof VeyrVoice.create === 'function' && typeof VeyrVoice.createPrivate === 'function' ? String(VeyrVoice.protocolVersion) : 'unknown'",true))
+    if version == "missing":
+        return false
+    failure = "Chat bridge update needed"
+    if version != str(PROTOCOL_VERSION):
         return false
     var api := JavaScriptBridge.get_interface("VeyrVoice")
     if api == null:
@@ -15,6 +30,7 @@ func start(cid: String, authenticated_socket := false) -> bool:
     _private = authenticated_socket
     link = api.createPrivate(cid) if _private else api.create(cid)
     if link != null:
+        failure = ""
         Input.joy_connection_changed.connect(_joy_changed)
     return link != null
 

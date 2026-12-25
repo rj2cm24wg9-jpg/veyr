@@ -7,7 +7,7 @@ import { readFile } from "node:fs";
 import { chromium } from "playwright";
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -74,9 +74,18 @@ func tick(client, other):
 func _ready():
     add_child(panel)
     var window = JavaScriptBridge.get_interface("window")
+    var probe = Shell.new()
+    var bad = probe.start("bad id",true)
+    JavaScriptBridge.eval("window.savedBridge = window.VeyrVoice; window.VeyrVoice = {protocolVersion: 0}",true)
+    var old = probe.start("test",true)
+    var old_failure = probe.failure
+    JavaScriptBridge.eval("window.VeyrVoice = null",true)
+    var missing = probe.start("test",true)
+    JavaScriptBridge.eval("window.VeyrVoice = window.savedBridge; delete window.savedBridge",true)
+    window.bridgeFailures = JSON.stringify([bad,old,old_failure,missing,probe.failure])
     socket.connect_to_url("ws://" + str(window.location.host) + "/voice")
     if not a.start("a") or not b.start("b"):
-        push_error("Missing voice bridge")
+        push_error("Missing voice bridge " + a.failure + " " + b.failure + " " + str(window.bridgeFailures) + " " + str(JavaScriptBridge.eval("typeof globalThis.VeyrVoice",true)))
         return
     var first = tick(a,"b")
     tick(b,"a")
@@ -135,7 +144,7 @@ func _process(_delta):
             press.pressed = int(command) < 100
             Input.parse_input_event(press)
         var focus = get_viewport().gui_get_focus_owner()
-        window.fixtureState = JSON.stringify([str(focus.name) if focus else "",panel.visible,panel._ui.message.text,panel._ui.mic.text,panel._ui.text.text,panel._ui.block.text,panel._ui.talk.text,panel._channel,panel._ui.notice.text])
+        window.fixtureState = JSON.stringify([str(focus.name) if focus else "",panel.visible,panel._ui.message.text,panel._ui.mic.text,panel._ui.text.text,panel._ui.block.text,panel._ui.talk.text,panel._channel,panel._ui.notice.text,panel._ui.mode.text,panel._ui.hint.text,panel._ui.join.disabled])
     if not received:
         socket.poll()
         if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -238,8 +247,10 @@ func _process(_delta):
   const reply = page.waitForEvent("console", { predicate: m => m.text().startsWith("VOICE_SOCKET=") });
   const ready = page.waitForEvent("console", { predicate: m => m.text().startsWith("VOICE_TEXT=") });
   await page.goto("http://127.0.0.1:" + server.address().port + "/index.html");
-  await ready;
-  assert.deepEqual(JSON.parse((await reply).text().split("=")[1]),
+  const [,firstResponse] = await Promise.all([ready, reply]);
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(window.bridgeFailures)),
+    [false,false,"Chat bridge update needed",false,"Chat bridge unavailable"]);
+  assert.deepEqual(JSON.parse(firstResponse.text().split("=")[1]),
     [{from:"friend",text:"from host",channel:"party",scope:"team"}]);
   assert.deepEqual(observer,[]);
   const done = page.waitForEvent("console", { predicate: m => m.text().startsWith("VOICE_DONE="), timeout: 20000 });
@@ -305,9 +316,53 @@ func _process(_delta):
   await capture("ptt");
   await padEdge(100);
   await page.waitForFunction(() => JSON.parse(window.fixtureState)[6] === "Hold to talk");
+  await move(14,"mode");
+  await tap(0);
+  assert.equal((await state())[9],"Confirm");
+  assert.equal((await state())[3],"Mic muted");
+  await tap(0);
+  assert.equal((await state())[3],"Open mic");
+  await tap(0);
+  assert.equal((await state())[3],"Mic muted");
+  await move(13,"talk");
   await move(13,"join");
   await tap(0);
   assert.equal((await state())[3],"Mic off");
+  if (process.env.VOICE_XBOX_BRIDGE) {
+    // Execute the Xbox lane's actual pad script against a mock CoreWebView2 message port.
+    await page.evaluate(() => {
+      window.chrome.webview = new EventTarget();
+      window.chrome.webview.postMessage = msg => { window.fixtureReady = msg; };
+      window.micCalls = 0;
+      navigator.mediaDevices.getUserMedia = () => { window.micCalls++; throw Error("Mic blocked"); };
+    });
+    await page.addScriptTag({content:readFileSync(process.env.VOICE_XBOX_BRIDGE,"utf8")
+      .replace("%SHELL%","test").replace("%MODEL%","Xbox Series X")});
+    assert.deepEqual(await page.evaluate(()=>window.fixtureReady),{t:"ready",v:1});
+    await page.waitForFunction(()=>JSON.parse(window.fixtureState)[11] === true);
+    const buttons = async b => {
+      await page.evaluate(b => window.chrome.webview.dispatchEvent(new MessageEvent("message",
+        {data:{t:"pad",v:1,i:0,on:true,b,l:0,r:0,lx:0,ly:0,rx:0,ry:0}})),b);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))));
+    };
+    await buttons(0);
+    await buttons(512);
+    await buttons(0);
+    assert.equal((await state())[0],"mode");
+    await buttons(4);
+    await buttons(0);
+    await page.waitForFunction(()=>JSON.parse(window.fixtureState)[3] === "Listening only", null, {timeout:7000});
+    await capture("xbox-listening");
+    assert.equal(await page.evaluate(()=>window.micCalls),0);
+    await buttons(256);
+    await buttons(0);
+    assert.equal((await state())[0],"join");
+    await buttons(4);
+    await buttons(0);
+    await page.waitForFunction(()=>JSON.parse(window.fixtureState)[3] === "Xbox mic blocked");
+    await capture("xbox-text");
+    console.log("WebView2 pad script, no capture, listen and leave passed");
+  }
   await tap(1);
   assert.equal((await state())[1],false);
   assert.deepEqual(observer,[]);

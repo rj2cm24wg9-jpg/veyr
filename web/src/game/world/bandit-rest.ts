@@ -1,4 +1,5 @@
 import { CylinderGeometry, type Vector3 } from "three";
+import { warmthReadout } from "../../ui/warmthReadout.ts";
 import type { PlayerState } from "../play/env.ts";
 import type { Place } from "./fire-warmth.ts";
 import type { Ctx, Frame, put as Put } from "./props.ts";
@@ -139,8 +140,8 @@ export function warmthCard() {
   let card: HTMLElement | null = null, was = "", gone: ReturnType<typeof setTimeout> | undefined, look = 0;
   return ({ warm, sitting }: Warmth) => {
     if (typeof document === "undefined") return;
-    const left = Math.ceil(warm * REST.last), clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-    const now = warm <= 0 && !sitting ? "" : sitting ? (warm < 1 ? `Warming|${Math.round(warm * 20) * 5}%` : "Warm through|") : `Warmed|${clock}`;
+    const read = warmthReadout(warm, sitting, REST.last);
+    const now = read ? `${read.name}|${read.figure}` : "";
     const t = performance.now();
     if (now === was && t < look) return;
     look = t + 400;

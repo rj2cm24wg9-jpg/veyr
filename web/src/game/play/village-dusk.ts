@@ -94,9 +94,10 @@ const CELL = 4, REACH = 28;
 
 /**
  * The way from one place to another round the houses: over a coarse grid of the village, joined where a person can
- * walk straight, then pulled tight. `clear` says whether a person can stand at a point. Null when there is no way.
+ * walk straight, then pulled tight. `clear` says whether a person can stand at a point, `cell` how coarse the grid is.
+ * Null when there is no way.
  */
-export function wayHome(from: Pt, to: Pt, clear: (x: number, z: number) => boolean): Pt[] | null {
+export function wayHome(from: Pt, to: Pt, clear: (x: number, z: number) => boolean, cell = CELL): Pt[] | null {
   const seen = new Map<string, boolean>();
   const open = (a: Pt, b: Pt) => {
     const key = `${a.x},${a.z}>${b.x},${b.z}`;
@@ -111,7 +112,7 @@ export function wayHome(from: Pt, to: Pt, clear: (x: number, z: number) => boole
   };
   if (open(from, to)) return [to];
   const nodes: Pt[] = [from, to];
-  for (let x = -REACH; x <= REACH; x += CELL) for (let z = -REACH; z <= REACH; z += CELL) if (Math.hypot(x, z) <= REACH && clear(x, z)) nodes.push({ x, z });
+  for (let x = -REACH; x <= REACH; x += cell) for (let z = -REACH; z <= REACH; z += cell) if (Math.hypot(x, z) <= REACH && clear(x, z)) nodes.push({ x, z });
   // A*: only the links it looks at are walked, so a short way home is a cheap one
   const cost = nodes.map(() => Infinity), back = nodes.map(() => -1), done = nodes.map(() => false);
   cost[0] = 0;
@@ -126,7 +127,7 @@ export function wayHome(from: Pt, to: Pt, clear: (x: number, z: number) => boole
     done[at] = true;
     for (let j = 1; j < nodes.length; j++) {
       const d = Math.hypot(nodes[j].x - nodes[at].x, nodes[j].z - nodes[at].z);
-      if (done[j] || d > CELL * 1.5 || cost[at] + d >= cost[j] || !open(nodes[at], nodes[j])) continue;
+      if (done[j] || d > cell * 1.5 || cost[at] + d >= cost[j] || !open(nodes[at], nodes[j])) continue;
       cost[j] = cost[at] + d;
       back[j] = at;
     }

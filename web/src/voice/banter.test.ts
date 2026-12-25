@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Banter, lintScenes, type Body, type Scene, type Spot, type Stage } from "./banter.ts";
+import { roundYou } from "../game/play/npc-movement.ts";
 import type { DialogueCtx } from "../game/systems/dialogue/dialogue.ts";
 
 const ctx = (o: Partial<DialogueCtx> = {}): DialogueCtx => ({
@@ -23,22 +24,26 @@ class Village implements Stage {
   }
   body(id: string) { return this.people.get(id) ?? null; }
   stop(id: string, i: number) { return ROUNDS[id]?.[i] ?? null; }
-  send(id: string, to: number | Spot) { this.people.get(id)!.to = typeof to === "number" ? ROUNDS[id][to] : to; }
+  /** corners to walk round, by who; null when there is no way */
+  corners: Record<string, Spot[] | null> = {};
+  asked = 0;
+  way(id: string, to: Spot): Spot[] | null { this.asked++; const c = this.corners[id]; return c === null ? null : [...(c ?? []), to]; }
+  send(id: string, to: Spot) { this.people.get(id)!.to = to; }
   hold(id: string, to: Spot, say: string) { this.held.set(id, { to: { x: to.x, z: to.z }, say }); }
-  release(id: string) { this.held.delete(id); }
+  release(id: string) { this.held.delete(id); this.people.get(id)!.to = null; }
   speak(id: string, text: string) { this.said.push(`${id}: ${text}`); return this.seconds; }
   hush() { this.hushed++; }
   coming: string[] = [];
   soon(lines: Scene["lines"]) { for (const [, text] of lines) if (!this.coming.includes(text)) this.coming.push(text); }
-  /** walk everyone who has been sent somewhere */
+  /** walk everyone who has been sent somewhere, as Npc.update does: round you, and to a step short of the spot */
   walk(dt: number) {
     for (const [id, p] of this.people) {
       if (p.to === null || this.held.has(id)) continue;
       const t = p.to, d = Math.hypot(t.x - p.x, t.z - p.z);
-      if (d < 0.1) continue;
-      const k = Math.min(1, (p.pace * dt) / d);
-      p.x += (t.x - p.x) * k;
-      p.z += (t.z - p.z) * k;
+      if (d <= 0.35) continue;
+      const go = roundYou((t.x - p.x) / d, (t.z - p.z) / d, p.x - this.me.x, p.z - this.me.z);
+      p.x += go.x * p.pace * dt;
+      p.z += go.z * p.pace * dt;
     }
   }
 }
@@ -84,12 +89,68 @@ describe("a scene", () => {
     assert.equal(v.said.length, 2);
     assert.ok(Math.hypot(v.people.get("b")!.x - 1.5, v.people.get("b")!.z - 1) < 4.8);
   });
-  it("gives up on somebody who never arrives", () => {
+  it("walks them round what stands between, corner by corner", () => {
     const b = new Banter([TWO], [], stream());
-    const v = new Village({ a: { x: 0, z: 0 }, b: { x: 18, z: 0 } });
-    v.send = () => {}; // they will not budge
-    run(b, v, 60);
+    const v = new Village({ a: { x: 0, z: 0 }, b: { x: 18, z: 0 } }), at = v.people.get("b")!;
+    v.corners.b = [{ x: 16, z: 6 }, { x: 6, z: 6 }];
+    let z = 0;
+    run(b, v, 60, ctx(), () => { if (at.x < 15 && at.x > 7) z = Math.max(z, at.z); });
+    assert.ok(z > 5.4, `${z}: straight through the house`);
+    assert.equal(v.said.length, 3);
+    assert.equal(v.asked, 2, "the way is worked out once for each of them");
+  });
+  it("is not begun when somebody has no way there, or too long a one, and another is", () => {
+    const other: Scene = { id: "other", cast: ["a", "c"], lines: [["a", "New."], ["c", "News."]] };
+    for (const way of [null, [{ x: 18, z: 20 }, { x: 2, z: 20 }]]) {
+      const b = new Banter([TWO, other], [], stream()), told: string[] = [];
+      b.onStart = (id) => told.push(id);
+      const v = new Village({ a: { x: 0, z: 0 }, b: { x: 18, z: 0 }, c: { x: 1, z: 2 } });
+      v.corners.b = way;
+      run(b, v, 40);
+      assert.deepEqual(told, ["other"]);
+      assert.equal(v.said.length, 2);
+    }
+  });
+  it("gives up soon on somebody who is held up, and leaves nobody walking on the spot", () => {
+    const b = new Banter([TWO], [], stream());
+    const v = new Village({ a: { x: 0, z: 0 }, b: { x: 18, z: 0 } }), at = v.people.get("b")!;
+    v.corners.b = [{ x: 10, z: 0 }];
+    let held = 0;
+    run(b, v, 60, ctx(), () => {
+      if (at.x < 12) at.x = 12; // a cart in the way that was not there when they set off
+      if (b.state.on === "walk" && at.x === 12) held += 0.1;
+    });
     assert.deepEqual(v.said, []);
+    assert.ok(held > 3 && held < 6.5, `${held.toFixed(1)} s`);
+  });
+  it("is spoken by people who have both stopped a step short, wherever the script lets them meet", () => {
+    // the furthest apart it allows (lintScenes), and each of them stops on the far side of their own spot
+    const far = (d: number): Scene => ({ ...TWO, id: "far", at: [[0, 0], [d, 0]] });
+    const ok = (d: number) => !lintScenes([far(d)], (id) => ROUNDS[id] ?? null).length;
+    let d = 2;
+    while (ok(d + 0.05)) d += 0.05;
+    assert.ok(d >= 3.4, `${d.toFixed(2)} m: the village's own meeting places are up to that far apart`);
+    const b = new Banter([far(d)], [], stream()), v = new Village({ a: { x: -6, z: 0 }, b: { x: d + 6, z: 0 } });
+    v.me = { x: 1, z: 6 };
+    run(b, v, 60);
+    assert.equal(v.said.length, 3);
+  });
+  it("is spoken beside you when you stand where they were to meet, and by somebody who had to turn a corner round you", () => {
+    for (const [corner, me] of [[null, { x: 2, z: 0 }], [{ x: 10, z: 5 }, { x: 10, z: 5 }], [{ x: 10, z: 5 }, { x: 14, z: 2.4 }]] as [Spot | null, Spot][]) {
+      const b = new Banter([TWO], [], stream()), v = new Village({ a: { x: 0, z: -1 }, b: { x: 18, z: 0 } }), at = v.people.get("b")!;
+      if (corner) v.corners.b = [corner];
+      v.me = me;
+      let near = Infinity, turns = 0, yaw = NaN;
+      run(b, v, 60, ctx(), () => {
+        near = Math.min(near, Math.hypot(at.x - me.x, at.z - me.z));
+        const now = Math.atan2(at.z - me.z, at.x - me.x);
+        if (near < 2 && !Number.isNaN(yaw)) turns += Math.abs(Math.atan2(Math.sin(now - yaw), Math.cos(now - yaw)));
+        yaw = now;
+      });
+      assert.equal(v.said.length, 3, `you at ${me.x},${me.z}`);
+      assert.ok(near > 0.7, `${near.toFixed(2)} m, in steps of 14 cm: through you`);
+      assert.ok(turns < 4, `${turns.toFixed(1)}: round and round you`);
+    }
   });
   it("faces the speaker, and shows only the speaker's words", () => {
     const b = new Banter([TWO], [], stream());
@@ -183,23 +244,33 @@ describe("choosing", () => {
     assert.equal(b.state.on, "rest");
     assert.deepEqual(v.said, []);
   });
-  it("joins in with a scene another player has started, and does not announce it again", () => {
+  it("joins in with a scene another player has started, and answers once with how long its own people need", () => {
     const b = new Banter([TWO], ["two"], stream());
-    const told: string[] = [];
-    b.onStart = (id) => told.push(id);
-    const v = near();
-    b.cue("nobody_knows_this_one");
+    const told: [string, number][] = [];
+    b.onStart = (id, need) => told.push([id, need]);
+    const v = new Village({ a: { x: 0, z: 0 }, b: { x: 9, z: 0 } });
+    b.cue("nobody_knows_this_one", 0);
     run(b, v, 0.2);
-    b.cue("two");
+    b.cue("two", 0);
+    run(b, v, 20);
+    assert.equal(v.said.length, 3);
+    assert.deepEqual(told.map(([id]) => id), ["two"]);
+    assert.ok(Math.abs(told[0][1] - 7 / 1.4) < 0.3, `${told[0][1]} s for seven metres`);
+  });
+  it("is not said twice over because a friend who was held up starts it when it has just been heard here", () => {
+    const b = new Banter([TWO], [], stream()), v = near();
+    b.cue("two", 0);
     run(b, v, 12);
     assert.equal(v.said.length, 3);
-    assert.deepEqual(told, []);
+    b.cue("two", 0);
+    run(b, v, 12);
+    assert.equal(v.said.length, 3);
   });
   it("joins a friend's scene a little late when somebody was busy, and not once it is half over", () => {
     for (const busy of [4, 12]) {
       const b = new Banter([TWO], ["two"], stream()), v = near(), a = v.people.get("a")!;
       a.free = false;
-      b.cue("two");
+      b.cue("two", 0);
       run(b, v, busy);
       assert.deepEqual(v.said, []);
       a.free = true;
@@ -211,10 +282,46 @@ describe("choosing", () => {
     const theirs = { ...TWO, when: { said: "goat_share" } };
     for (const mine of [false, true]) {
       const b = new Banter([theirs], ["two"], stream()), v = near();
-      b.cue("two");
+      b.cue("two", 0);
       run(b, v, 12, ctx({ said: () => mine }));
       assert.equal(v.said.length, mine ? 3 : 0);
     }
+  });
+});
+
+describe("friends side by side", () => {
+  /** everybody's game with its own people in its own places; what one says reaches the others a tenth of a second later */
+  const together = (homes: number[]) => {
+    const post: { at: number; run: () => void }[] = [];
+    let t = 0;
+    const games = homes.map((x, i) => {
+      const b = new Banter([TWO], [], stream(i + 1)), v = new Village({ a: { x: 0, z: 0 }, b: { x, z: 0 } }), at: number[] = [];
+      v.speak = () => { at.push(t); return 2; };
+      return { b, v, at };
+    });
+    let sent = 0;
+    for (const g of games) g.b.onStart = (id, need) => { sent++; for (const o of games) if (o !== g) post.push({ at: t + 0.1, run: () => o.b.cue(id, need) }); };
+    for (; t < 60; t += 0.05) {
+      for (const g of games) { g.b.update(0.05, g.v, ctx()); g.v.walk(0.05); }
+      for (let i = post.length - 1; i >= 0; i--) if (post[i].at <= t) post.splice(i, 1)[0].run();
+    }
+    return { games, sent };
+  };
+  it("hear it together from the first line to the last, whoever's people had furthest to come", () => {
+    for (const homes of [[2, 18], [18, 2], [2, 9, 18], [12, 3, 2, 18]]) {
+      const { games, sent } = together(homes);
+      for (const g of games) assert.equal(g.at.length, 3);
+      for (let line = 0; line < 3; line++) {
+        const at = games.map((g) => g.at[line]);
+        assert.ok(Math.max(...at) - Math.min(...at) <= 0.3, `${homes}: line ${line} at ${at.map((x) => x.toFixed(1))}`);
+      }
+      assert.equal(sent, homes.length, "a word from each and no more");
+    }
+  });
+  it("wait for nobody when there is nobody to wait for", () => {
+    const { games: [g] } = together([18]);
+    // sixteen metres, less the few it takes to be in earshot of each other
+    assert.ok(g.at[0] < 16 + (18 - 4.8) / 1.4 + 2, `${g.at[0]}`);
   });
 });
 

@@ -189,7 +189,7 @@ export const HEARTHFEN_SCENES: readonly Scene[] = [
   {
     id: "hf_snare",
     cast: ["sera", "bramble"],
-    at: [0, 0],
+    at: [0, [0.6, 25.9]],
     lines: [
       ["sera", "How's the ankle, Captain?"],
       ["bramble", "What ankle?"],
@@ -236,7 +236,7 @@ export const HEARTHFEN_SCENES: readonly Scene[] = [
   {
     id: "hf_carrot",
     cast: ["v2", "child1", "child2"],
-    at: [2, 0, 2],
+    at: [2, [-2.9, -1.6], [-2.0, -1.2]],
     lines: [
       ["v2", "Someone has taken a carrot."],
       ["child1", "It wasn't us."],

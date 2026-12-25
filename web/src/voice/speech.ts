@@ -60,8 +60,10 @@ export interface Host {
   /** scenes this character has overheard, and one more of them */
   readonly heard: readonly string[];
   hear(scene: string): void;
-  /** a scene starts here: the others in this world may follow it too */
-  tell(scene: string): void;
+  /** the way on foot from one place to another, corner by corner, as near as anybody can stand to it; null when there is none */
+  way(from: Spot, to: Spot): readonly Spot[] | null;
+  /** a scene starts here, and its people need this many seconds to come together: the others in this world may follow it too */
+  tell(scene: string, need: number): void;
 }
 
 /** A boss line comes with its words alone: whoever is fought here is asked first, then the rest. */
@@ -142,7 +144,7 @@ export class Speech {
     this.rand = o.rand ?? Math.random;
     const scenes = o.scenes ?? SCENES;
     this.banter = new Banter(scenes, host.heard, this.rand);
-    this.banter.onStart = (id) => host.tell(id);
+    this.banter.onStart = (id, need) => host.tell(id, need);
     this.banter.onHeard = (id) => host.hear(id);
     this.stage = this.makeStage();
     host.audio.tells = (what) => this.sound(what);
@@ -177,9 +179,9 @@ export class Speech {
     return clip.seconds;
   }
 
-  /** Somebody in your party is listening to this one: hear it too, if you are near enough. */
-  cue(scene: string): void {
-    this.banter.cue(scene);
+  /** Somebody in your party is listening to this one, whose people need this many seconds to come together: hear it too, if you are near enough. */
+  cue(scene: string, need: number): void {
+    this.banter.cue(scene, need);
   }
 
   /** Off, for good: another character, or none. */
@@ -364,9 +366,13 @@ export class Speech {
         return b;
       },
       stop: (id, i) => this.person(id)?.def.stops[i] ?? null,
-      send: (id, to) => {
-        const p = this.person(id), at = typeof to === "number" ? p?.def.stops[to] : to;
-        if (!p || !at) return;
+      way: (id, to) => {
+        const p = this.person(id);
+        return p && h.way(p, to);
+      },
+      send: (id, at) => {
+        const p = this.person(id);
+        if (!p) return;
         const c = (p.chat ??= { x: 0, z: 0, to: null, say: "" });
         c.x = at.x;
         c.z = at.z;

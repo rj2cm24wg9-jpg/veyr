@@ -7,7 +7,7 @@ import { dressNpc, dressMeshy, type Dressed, type MeshyClips } from "../engine/n
 import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
-import { npcMoveSpeed, skipsAhead } from "./npc-movement";
+import { npcMoveSpeed, roundYou, skipsAhead } from "./npc-movement";
 import { NPC_PACE_REF } from "../engine/gait";
 import { hailsOf } from "./village-hails";
 import { HAIL_REST } from "./village-life";
@@ -315,7 +315,7 @@ export class Npc {
     }
     const d = Math.hypot(tx - this.x, tz - this.z);
     const dp = Math.hypot(player.x - this.x, player.z - this.z);
-    let move = 0;
+    let move = 0, go = { x: (tx - this.x) / d, z: (tz - this.z) / d };
     // a greeting as you come by: once, then not again for a while. Not from the other side of the village at night.
     this.hailT -= dt;
     this.hailRest -= dt;
@@ -340,9 +340,11 @@ export class Npc {
       this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
       act = "talk";
     } else if (d > 0.35) {
-      if (dp > 1.3) move = npcMoveSpeed(def, d, !!goHome);
+      // on their rounds they stop when you come right up to them; whoever is expected somewhere goes round you
+      if (chat) go = roundYou(go.x, go.z, this.x - player.x, this.z - player.z);
+      if (chat || dp > 1.3) move = npcMoveSpeed(def, d, !!goHome);
       act = "none";
-      this.faceYaw = Math.atan2(tx - this.x, tz - this.z);
+      this.faceYaw = Math.atan2(go.x, go.z);
     } else if (!chat) {
       if (goHome) this.indoors = true;
       this.faceYaw = faceAt ?? this.yaw;
@@ -373,9 +375,7 @@ export class Npc {
         } else if (goHome) this.indoors = true;
         else if (!chat) this.i = (this.i + 1) % def.stops.length;
       }
-      const nx = this.x + ((tx - this.x) / d) * move * dt;
-      const nz = this.z + ((tz - this.z) / d) * move * dt;
-      const s = resolve(nx, nz);
+      const s = resolve(this.x + go.x * move * dt, this.z + go.z * move * dt);
       this.x = s.x;
       this.z = s.z;
     }

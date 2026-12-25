@@ -120,6 +120,7 @@ import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { HEARTHFEN_LIFE } from "./play/village-life";
+import { wayOnFoot } from "./play/way-on-foot";
 import { NpcPlates, type Label } from "./play/npc-plates";
 import "./play/npc-plates.css";
 import { setNpcRenderer } from "./engine/npcdress";
@@ -838,7 +839,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             codex.vo = [...(codex.vo ?? []), id];
             saveCodex(codexId, codex);
           },
-          tell: (id) => online?.room.event({ k: "ban", s: id, z: P.zone }),
+          way: (from, to) => wayOnFoot(from, to, (x, z) => world!.col.resolve(x, z, 0.38)),
+          tell: (id, need) => online?.room.event({ k: "ban", s: id, z: P.zone, n: need }),
         });
       })
       .catch(() => setTimeout(() => (speechDue = true), 20000)); // no signal: ask again
@@ -8713,7 +8715,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (typeof ev.t === "string" && (o.remotes.get(from)?.state.zone ?? P.zone) === P.zone) speak(ev.t.slice(0, 120), false);
         return;
       case "ban":
-        if (ev.z === P.zone) speech?.cue(String(ev.s));
+        if (ev.z === P.zone) speech?.cue(String(ev.s), Math.min(30, num(ev.n, 0)));
         return;
       case "flag":
         applyWorldFlag(String(ev.f));
@@ -10327,7 +10329,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return true;
     },
     /** VOICE-01: what speech is doing; `scene` starts an overheard conversation as a friend's client would */
-    speech: (scene?: string) => (scene && speech?.cue(scene), speech?.state ?? null),
+    speech: (scene?: string) => (scene && speech?.cue(scene, 0), speech?.state ?? null),
     talkView: () => (talk ? { mode, name: talk.name, text: talk.text, more: talk.more, choices: talk.choices ?? [] } : null),
     talkNext: () => advanceTalk(),
     choose: (i: number) => chooseReply(i),

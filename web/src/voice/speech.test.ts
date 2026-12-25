@@ -110,6 +110,7 @@ class Game implements Host {
   plate = () => this.seen;
   hear = (id: string) => void this.heard.push(id);
   tell = (id: string) => void this.told.push(id);
+  way: Host["way"] = (_from, to) => [to];
   /** open the talk panel on these words */
   say(name: string, words: string) { this.mode = "talk"; this.talk = { name }; this.words = words; }
   close() { this.mode = "play"; this.talk = null; this.words = ""; }
@@ -333,7 +334,7 @@ describe("people talking among themselves", () => {
     const coming: { at: number; come: () => void }[] = [], step = () => { t += 0.1; for (const c of coming) if (t >= c.at) c.come(); };
     globalThis.fetch = ((url: string) => new Promise((ok) => {
       fetched.push(url);
-      coming.push({ at: t + 1.2, come: () => ok({ ok: true, arrayBuffer: async () => new TextEncoder().encode(url).buffer } as Response) });
+      coming.push({ at: t + 2, come: () => ok({ ok: true, arrayBuffer: async () => new TextEncoder().encode(url).buffer } as Response) });
     })) as typeof fetch;
     while (s.state.banter.on === "rest") await run(s, 0.1, step);
     assert.equal(fetched.length, 3, "before anybody has said a word");
@@ -373,11 +374,22 @@ describe("people talking among themselves", () => {
       assert.deepEqual([g.mara.chat, g.corrin.chat], [null, null], "neither is left standing there");
       assert.ok(g.sound.sources[1]?.stopped ?? true);
     });
-  it("follow a friend's: the same scene, not announced again", async () => {
+  it("follow a friend's: the same scene, answered once", async () => {
     const g = new Game(), s = start(g, { scenes: [CHAT] });
-    s.cue("chat");
+    s.cue("chat", 0);
     await run(s, 9);
-    assert.deepEqual([g.sound.played.length, g.told], [3, []]);
+    assert.deepEqual([g.sound.played.length, g.told], [3, ["chat"]]);
+  });
+  it("walk to each other the way the game says, from where they are, and stand where it ends", async () => {
+    const g = new Game(), s = start(g, { scenes: [CHAT] }), asked: unknown[] = [];
+    Object.assign(g.corrin, { x: 9, z: 0 });
+    g.way = (from, to) => { asked.push([from.x, to.x]); return to.x === 2 ? [{ x: 9, z: 4 }, { x: 2.5, z: 0 }] : [to]; };
+    while (s.state.banter.on === "rest") await run(s, 0.1);
+    assert.deepEqual(asked, [[0, 0], [9, 2]]);
+    assert.deepEqual([g.corrin.chat!.x, g.corrin.chat!.z], [9, 4], "the first corner");
+    Object.assign(g.corrin, { x: 9, z: 3.8 });
+    await run(s, 0.1);
+    assert.deepEqual([g.corrin.chat!.x, g.corrin.chat!.z], [2.5, 0], "and then the next");
   });
 });
 

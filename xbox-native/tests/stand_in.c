@@ -255,7 +255,8 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 		say("A device is made. Pipeline to lose it at: %ld; seconds until it is lost: %ld.", lose_at_pipeline, lose_after_seconds);
 		ID3D12InfoQueue *layer = NULL;
 		if (SUCCEEDED(IUnknown_QueryInterface((IUnknown *)*r_device, &IID_ID3D12InfoQueue, (void **)&layer))) {
-			say("On it the debug layer listens.");
+			// Through the layer itself, for the one who listens to it to know that he hears it.
+			ID3D12InfoQueue_AddApplicationMessage(layer, D3D12_MESSAGE_SEVERITY_MESSAGE, "The stand-in tries whether the debug layer is heard.");
 			ID3D12InfoQueue_Release(layer);
 		}
 	}
